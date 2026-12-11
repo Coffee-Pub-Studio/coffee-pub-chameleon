@@ -20,41 +20,47 @@
   <header class="topbar"></header>
   <main class="admin">
     <a class="module-config-back" href="/admin#modules" data-fill><i class="fa-solid fa-arrow-left fa-fw" aria-hidden="true"></i> {Modules}</a>
+    <!-- The module's configuration on the section skeleton (plan-settings-cleanup.md, step 5): .sdk-section groups of
+         .sdk-field rows, a helper of one short line (.sdk-hint), long help behind More (.sdk-more). Manage draws the same
+         markup in the module's place (moduleConfigMarkup). -->
     <section class="panel module-config" id="config" hidden>
       <div class="module-head">
         <i class="module-icon fa-solid fa-fw" id="cfg-icon" aria-hidden="true"></i>
-        <div class="grow"><h1 id="cfg-name" data-fill>{Module}</h1><div class="hint" id="cfg-version"></div></div>
+        <div class="grow"><h1 id="cfg-name" data-fill>{Module}</h1><span class="sdk-card-sub" id="cfg-version"></span></div>
         <span class="sdk-status" id="cfg-state"></span>
       </div>
       <p id="cfg-desc"></p>
       <!-- Drawn by the host, not the module (plan-space-calendars.md, section 4), above the module's own settings and
            stored in the environment's settings: for a module that takes part in calendar sharing (GET /api/modules'
            `sharing`), the switches, each saved as it is flipped; one whose hook waits for approval is off and
-           disabled with the reason (`sharingReasons`). -->
-      <div class="host-section" id="cfg-sharing" hidden>
-        <h3>Calendar sharing</h3>
-        <p class="hint" id="sharing-off" hidden></p>
+           disabled with the reason (`sharingReasons`), said in its row. -->
+      <section class="sdk-section host-section" id="cfg-sharing" aria-labelledby="cfg-sharing-title" hidden>
+        <h4 class="sdk-section-title" id="cfg-sharing-title">Calendar sharing</h4>
+        <span class="sdk-hint" id="sharing-off" hidden></span>
         <div class="checks switch-list">
-          <label class="sdk-choice-row"><input id="set-calendar-feeds" type="checkbox" class="sdk-switch" role="switch" aria-describedby="calendar-feeds-hint"><span class="sdk-choice-text">Private addresses</span></label>
-          <p class="hint" id="calendar-feeds-hint" data-fill>Lets each person add this {environment}'s events, or one {space}'s, to their own calendar app with a private address.</p>
-          <label class="sdk-choice-row"><input id="set-other-calendars" type="checkbox" class="sdk-switch" role="switch" aria-describedby="other-calendars-hint"><span class="sdk-choice-text">Other calendars and busy times</span></label>
-          <p class="hint" id="other-calendars-hint" data-fill>Lets each person see their own calendars beside these events, only to them, and share when they are busy with {a space}'s {members}, never what they are doing.</p>
-          <label class="sdk-choice-row"><input id="set-booking-pages" type="checkbox" class="sdk-switch" role="switch" aria-describedby="booking-pages-hint"><span class="sdk-choice-text">Booking pages</span></label>
-          <p class="hint" id="booking-pages-hint" data-fill>Lets people publish a page where anyone with the link can pick a free time and book it. Visitors see when a person is free, never what they are doing.</p>
-          <label class="sdk-choice-row"><input id="set-published-calendar" type="checkbox" class="sdk-switch" role="switch" aria-describedby="published-calendar-hint"><span class="sdk-choice-text">Published calendar</span></label>
-          <p class="hint" id="published-calendar-hint" data-fill>One address with every {space}'s events, for anyone you give it to.</p>
+          <label class="sdk-choice-row"><span class="sdk-choice-text"><span class="sdk-choice-label">Private addresses</span><span class="sdk-choice-desc" id="calendar-feeds-hint" data-fill>Adds events, or one {space}'s, to a person's calendar app.</span></span><input id="set-calendar-feeds" type="checkbox" class="sdk-switch" role="switch" aria-describedby="calendar-feeds-hint"></label>
+          <label class="sdk-choice-row"><span class="sdk-choice-text"><span class="sdk-choice-label">Other calendars and busy times</span><span class="sdk-choice-desc" id="other-calendars-hint">People see their own calendars and share busy times.</span></span><input id="set-other-calendars" type="checkbox" class="sdk-switch" role="switch" aria-describedby="other-calendars-hint"></label>
+          <label class="sdk-choice-row"><span class="sdk-choice-text"><span class="sdk-choice-label">Booking pages</span><span class="sdk-choice-desc" id="booking-pages-hint">A page where anyone with the link books a free time.</span></span><input id="set-booking-pages" type="checkbox" class="sdk-switch" role="switch" aria-describedby="booking-pages-hint"></label>
+          <label class="sdk-choice-row"><span class="sdk-choice-text"><span class="sdk-choice-label">Published calendar</span><span class="sdk-choice-desc" id="published-calendar-hint" data-fill>One address with every {space}'s events.</span></span><input id="set-published-calendar" type="checkbox" class="sdk-switch" role="switch" aria-describedby="published-calendar-hint"></label>
         </div>
+        <details class="sdk-more"><summary>More</summary><div class="sdk-more-body">
+          <p data-fill>Private addresses let each person add this {environment}'s events, or one {space}'s, to their own calendar app.</p>
+          <p data-fill>Other calendars show beside these events, only to the person. They can share when they are busy with {a space}'s {members}, never what they are doing.</p>
+          <p>Visitors to a booking page see when a person is free, never what they are doing.</p>
+          <p data-fill>The published calendar is one address with every {space}'s events, for anyone you give it to.</p>
+        </div></details>
         <span class="status" id="calendar-feeds-status" role="status"></span>
         <!-- The published calendar's one address (plan-space-calendars.md, section 2), shown while its switch is on: made,
              replaced and turned off here; answered once by the server, shown until the page is left. -->
         <div class="published-calendar" id="published-calendar" hidden>
-          <p class="hint" id="published-state"></p>
+          <p class="sdk-card-sub" id="published-state"></p>
           <div class="feed-made" id="published-made" hidden>
             <div class="row">
               <code class="key link" id="published-url"></code>
               <button class="btn btn-small" id="published-copy" type="button">Copy</button>
             </div>
-            <p class="hint"><strong>Copy it now. It will not be shown again.</strong> Give it to whoever should have it; anyone with the address can read every event in it, without signing in. Google can take 8 to 24 hours to show a change.</p>
+            <span class="sdk-hint"><strong>Copy it now: it won't be shown again.</strong></span>
+            <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>Give it to whoever should have it; anyone with the address can read every event in it, without signing in. Google can take 8 to 24 hours to show a change.</p></div></details>
           </div>
           <div class="row">
             <button class="btn btn-primary btn-small" id="published-make" type="button" hidden>Make an address</button>
@@ -63,36 +69,37 @@
             <span class="status" id="published-status" role="status"></span>
           </div>
         </div>
-      </div>
+      </section>
       <!-- For a module whose page is a top bar destination's main part (surfaces.destination): Show in the top bar,
            moved here from Manage (decision 11). Off and disabled with the reason when it cannot show for anyone
            (GET /api/settings' topBarReasons). The switch is drawn by module-config.js, one per destination. -->
-      <div class="host-section" id="cfg-top-bar" hidden>
-        <h3>Menu</h3>
+      <section class="sdk-section host-section" id="cfg-top-bar" aria-labelledby="cfg-top-bar-title" hidden>
+        <h4 class="sdk-section-title" id="cfg-top-bar-title">Menu</h4>
         <div class="checks switch-list" id="top-bar-checks"></div>
         <span class="status" id="top-bar-status" role="status"></span>
-      </div>
-      <p class="hint" id="cfg-off" hidden></p>
-      <p class="hint" id="cfg-none" data-fill hidden>This {module} has no settings.</p>
+      </section>
+      <p class="sdk-card-sub" id="cfg-off" hidden></p>
+      <p class="sdk-card-sub" id="cfg-none" data-fill hidden>This {module} has no settings.</p>
       <div id="settings"></div>
       <!-- for a module that can cut a region from a world file (its manifest has `regionSource`): find a place, confirm the size, cut it in -->
-      <div class="region-section" id="cfg-region" hidden>
-        <h3>Add a region</h3>
-        <p class="hint">Type a place — a country, a city, a region — and the server will find it, show roughly how large the cut would be, and add it to the file list above once you confirm. Nothing downloads until you say so. For basic coverage everywhere, skip the search and <button type="button" class="linklike" id="region-world-btn">cover the whole world</button> instead, at a low zoom — meant to sit underneath detailed regional cuts, not replace them.</p>
+      <section class="sdk-section region-section" id="cfg-region" aria-labelledby="cfg-region-title" hidden>
+        <h4 class="sdk-section-title" id="cfg-region-title">Add a region</h4>
+        <span class="sdk-hint">Find a place, check the size, then cut it.</span>
+        <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>Type a place (a country, a city, a region) and the server will find it, show roughly how large the cut would be, and add it to the files above once you confirm. Nothing downloads until you say so.</p></div></details>
+        <p class="sdk-hint">Or <button type="button" class="linklike" id="region-world-btn">cover the whole world</button> at a low zoom, under regional cuts.</p>
         <form class="row" id="region-find-form">
-          <input type="text" id="region-q" placeholder="Mexico, Lisbon, the Algarve..." maxlength="200" autocomplete="off">
+          <input type="text" id="region-q" placeholder="Mexico, Lisbon, the Algarve..." maxlength="200" autocomplete="off" aria-label="Find a region">
           <button class="btn btn-primary btn-small" type="submit" id="region-find-btn">Find it</button>
           <span class="status" id="region-find-status" role="status"></span>
         </form>
         <div class="region-confirm" id="region-confirm" hidden>
           <p id="region-confirm-name"></p>
-          <div class="row">
-            <label>Minimum zoom <input type="number" id="region-min-zoom" min="0" max="15" value="0" step="1"></label>
-            <label>Maximum zoom <input type="number" id="region-zoom" min="0" max="15" value="14" step="1"></label>
-            <label>File name <input type="text" id="region-filename" maxlength="100"></label>
-            <label class="sdk-choice-row"><input type="checkbox" id="region-replace"><span class="sdk-choice-text">Replace a file already there with that name</span></label>
-          </div>
-          <p class="hint">Maximum zoom is how much detail the cut keeps, not how far it covers. 10 or below shows towns and the roads between them, not individual streets; 14, the default, shows streets and buildings; 15 is the most detail this can offer. Higher means a far bigger file for the same area. Minimum zoom trims the shallow end: leave it at 0 for a file meant to stand alone, or raise it when a wider, lower-zoom file (like "cover the whole world", above) already covers those zooms, so the two do not both carry the same low-zoom tiles. Check size shows the real cost for the box and zoom range you've chosen before anything downloads.</p>
+          <label class="sdk-field"><span class="sdk-label">Minimum zoom</span><input type="number" id="region-min-zoom" min="0" max="15" value="0" step="1"></label>
+          <label class="sdk-field"><span class="sdk-label">Maximum zoom</span><input type="number" id="region-zoom" min="0" max="15" value="14" step="1"></label>
+          <label class="sdk-field"><span class="sdk-label">File name</span><input type="text" id="region-filename" maxlength="100"></label>
+          <label class="sdk-choice-row"><input type="checkbox" id="region-replace"><span class="sdk-choice-text">Replace a file already there with that name</span></label>
+          <span class="sdk-hint">Higher zoom keeps more detail and makes a far bigger file.</span>
+          <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>Maximum zoom is how much detail the cut keeps, not how far it covers. 10 or below shows towns and the roads between them, not individual streets; 14, the default, shows streets and buildings; 15 is the most detail this can offer.</p><p>Minimum zoom trims the shallow end: leave it at 0 for a file meant to stand alone, or raise it when a wider, lower-zoom file already covers those zooms. Check size shows the real cost before anything downloads.</p></div></details>
           <div class="row">
             <button class="btn btn-small" type="button" id="region-estimate-btn">Check size</button>
             <span class="status" id="region-estimate-status" role="status"></span>
@@ -105,13 +112,14 @@
         <div class="region-progress" id="region-progress" hidden>
           <p id="region-progress-name"></p>
           <progress class="sdk-progress" max="100" value="0" id="region-progress-bar" aria-label="Progress"></progress>
-          <p class="hint" id="region-progress-message"></p>
+          <p class="sdk-card-sub" id="region-progress-message"></p>
         </div>
-      </div>
+      </section>
       <!-- for a module that keeps what an outside search returns (its manifest has `geocoder`): how much is kept, and purging it -->
-      <div class="cache-section" id="cfg-cache" hidden>
-        <h3>Saved search results</h3>
-        <p class="hint">Places the outside search service has returned are kept on this server, so later searches use them first. A place is <strong>used</strong> when someone picks it or saves it as one of their places; used places are kept when you purge the unused ones.</p>
+      <section class="sdk-section cache-section" id="cfg-cache" aria-labelledby="cfg-cache-title" hidden>
+        <h4 class="sdk-section-title" id="cfg-cache-title">Saved search results</h4>
+        <span class="sdk-hint">Places the search service found, kept on this server.</span>
+        <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>Places the outside search service has returned are kept on this server, so later searches use them first. A place is <strong>used</strong> when someone picks it or saves it as one of their places; used places are kept when you purge the unused ones.</p></div></details>
         <dl class="cache-stats"><div><dt>Saved</dt><dd id="cache-saved">-</dd></div><div><dt>Used</dt><dd id="cache-used">-</dd></div><div><dt>Unused</dt><dd id="cache-unused">-</dd></div><div><dt>Oldest</dt><dd id="cache-oldest">-</dd></div></dl>
         <div class="cache-actions">
           <button class="btn" type="button" data-purge="unused">Purge unused</button>
@@ -119,11 +127,11 @@
           <button class="btn btn-danger" type="button" data-purge="all">Purge everything</button>
           <span class="status" id="cache-status" role="status"></span>
         </div>
-      </div>
-      <p class="hint" id="cfg-other" hidden></p>
+      </section>
+      <p class="sdk-card-sub" id="cfg-other" hidden></p>
     </section>
-    <p class="hint" id="cfg-missing" data-fill hidden>No such {module} is installed.</p>
-    <p class="hint" id="cfg-denied" role="status" hidden></p>
+    <p class="sdk-card-sub" id="cfg-missing" data-fill hidden>No such {module} is installed.</p>
+    <p class="sdk-card-sub" id="cfg-denied" role="status" hidden></p>
   </main>
   <!-- the SDK, for the colour picker on a module's colour settings (window.hostColour) -->
   <script src="/sdk/host.js" data-host-sdk></script>

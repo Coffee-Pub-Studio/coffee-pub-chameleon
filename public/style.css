@@ -2412,8 +2412,39 @@ button.whoami:focus-visible {
   min-width: 0;
 }
 
-.profile-title h1 {
-  margin: 0;
+.profile-name {
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+  font-size: var(--text-16);
+  font-weight: var(--weight-strong);
+}
+
+/* Profile's account facts and fields, and its groups of picture slots: a column of the section skeleton's rows. */
+.profile-facts,
+.profile-image-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--field-gap);
+  min-width: 0;
+}
+
+#background-slot {
+  align-self: flex-start;
+}
+
+.profile-image-groups .group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.fact-value {
+  display: flex;
+  align-items: center;
+  min-height: var(--field-h);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-14);
 }
 
 .slot-pick.big {
@@ -2439,31 +2470,11 @@ button.whoami:focus-visible {
   outline: none;
 }
 
-.facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 8px 16px;
-}
-
-.fact {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-medium);
-  background: var(--bg-card);
-}
-
 .fact-key {
   color: var(--text-dim);
   font-size: var(--text-11);
   text-transform: uppercase;
   letter-spacing: var(--tracking-caps);
-}
-
-.fact-value {
-  font-size: var(--text-13);
 }
 
 .tile .placeholder {
@@ -2547,24 +2558,25 @@ button.whoami:focus-visible {
   margin: 0;
 }
 
-/* Manage is a settings place (plan-settings-cleanup.md, step 3; public/settings-place.js, the Settings place block of
-   public/sdk/system.css): the page scrolls, and the side list stays in view under the top bar (--manage-top, the bar's
-   height, set by admin.js). Its parts keep their own markup: lists of cards (.manage-list) and the form standard's groups. */
-.admin.manage {
+/* Manage and Profile are settings places that fill the page (plan-settings-cleanup.md, steps 3 and 5; public/settings-place.js,
+   the Settings place block of public/sdk/system.css): the page scrolls, and the side list stays in view under the top bar
+   (--manage-top, the bar's height, set by admin.js and profile.js). Their parts keep their own markup: lists of cards
+   (.manage-list) and the form standard's groups. */
+.admin:is(.manage, .profile-page) {
   max-width: 1120px;
   padding: 0;
   gap: 0;
 }
 
-.manage > .sdk-place {
+:is(.manage, .profile-page) > .sdk-place {
   min-height: calc(100dvh - var(--manage-top, 44px));
 }
 
-.manage .sdk-place-frame {
+:is(.manage, .profile-page) .sdk-place-frame {
   flex: 1 1 auto;
 }
 
-.manage .sdk-place-nav {
+:is(.manage, .profile-page) .sdk-place-nav {
   position: sticky;
   top: var(--manage-top, 44px);
   align-self: start;
@@ -2572,7 +2584,7 @@ button.whoami:focus-visible {
   height: calc(100dvh - var(--manage-top, 44px));
 }
 
-.manage .sdk-place-body {
+:is(.manage, .profile-page) .sdk-place-body {
   overflow: visible;
 }
 
@@ -4842,9 +4854,7 @@ a.crumb-here:hover {
 .credit { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-medium); background: var(--bg-card); min-width: 0; }
 .credit-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); min-width: 0; overflow-wrap: anywhere; }
 .credit-meta { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); font-size: var(--text-12); color: var(--text-dim); overflow-wrap: anywhere; }
-.credit-text summary { cursor: pointer; width: fit-content; min-height: var(--space-6); color: var(--text-link, var(--accent)); font-size: var(--text-12); }
-.credit-text summary:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-.credit-text p { margin-top: var(--space-1); overflow-wrap: anywhere; }
+.credit-notice { overflow-wrap: anywhere; }
 
 .studio-logo {
   display: block;
@@ -5121,8 +5131,24 @@ a.crumb-here:hover {
   min-width: 0;
 }
 
-.space-section-heading h2 {
+.space-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-3);
+}
+
+.space-section-head .sdk-section-title {
   margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.space-section-head .btn {
+  margin-left: auto;
 }
 
 /* Token-sized: a nod to which space this is, not a picture of it. */
@@ -5246,13 +5272,13 @@ a.crumb-here:hover {
 .tp-reaction, .tp-icon { flex-wrap: wrap; }
 .tp-dropped { flex: 1 1 100%; margin: 0; }
 .tp-dropped[hidden] { display: none; }
-.tp-fold > summary { font-weight: 600; color: var(--text); }
-.tp-fold .fold-list { max-height: 70vh; overflow-y: auto; margin: 8px 0; padding-right: 4px; }
-.tp-fold .fold-list .reaction-row { padding: 2px 0; }
-.tp-fold .fold-list .reaction-row .btn { min-width: 44px; --btn-pad-x: 0; }
+.set-fold > summary { font-size: var(--text-14); font-weight: var(--weight-strong); }
+.fold-list { max-height: 70vh; overflow-y: auto; margin: 8px 0; padding-right: 4px; }
+.fold-list .reaction-row { padding: 2px 0; }
+.fold-list .reaction-row .btn { min-width: 44px; --btn-pad-x: 0; }
 /* A focused row scrolls clear of the sticky Save bar (WCAG 2.4.11): the page and each list keep room for it. */
 html:has(#lists-save-bar) { scroll-padding-bottom: 96px; }
-.tp-fold .fold-list { scroll-padding-bottom: 8px; }
+.fold-list { scroll-padding-bottom: 8px; }
 .save-bar { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; padding: 12px 0; background: var(--surface-panel); border-top: 1px solid var(--border); }
 .save-bar .status:empty { display: none; }
 
@@ -5451,11 +5477,6 @@ html.has-background .panel.login {
 .module-finding-group ul {
   margin: 2px 0 8px;
   padding-left: 20px;
-}
-
-.module-findings-more summary {
-  cursor: pointer;
-  margin: 4px 0;
 }
 
 .module-hash {
@@ -6734,8 +6755,9 @@ body.chat-window {
   gap: 12px;
 }
 
-.module-setting .hint {
-  margin: 2px 0 0;
+.module-setting > .sdk-hint,
+.module-setting > .sdk-more {
+  margin-top: var(--space-1);
 }
 
 /* ---- a module's own configuration page (Manage > Modules > Module Configuration) ---- */
@@ -6846,8 +6868,6 @@ body.chat-window {
 .list-actions > .status { flex: 1 1 12em; }
 
 /* the saved search results of a module (Module Configuration): counts and purge buttons */
-.cache-section { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 12px; }
-.cache-section h3 { margin: 0; font-size: var(--text-16); }
 .cache-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin: 0; }
 .cache-stats > div { padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-medium); background: var(--bg-card); }
 .cache-stats dt { color: var(--text-dim); font-size: var(--text-11); text-transform: uppercase; letter-spacing: var(--tracking-caps); }
@@ -6856,12 +6876,9 @@ body.chat-window {
 .cache-older { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 100%; color: var(--text-dim); }
 .cache-older input { width: 72px; text-align: center; }
 
-.region-section { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 12px; }
-.region-section h3 { margin: 0; font-size: var(--text-16); }
 .region-section #region-q { flex: 1; min-width: 180px; }
 .region-confirm, .region-progress { display: flex; flex-direction: column; gap: 8px; padding: 12px 12px; border: 1px solid var(--border); border-radius: var(--radius-medium); background: var(--bg-card); }
 .region-confirm p, .region-progress p { margin: 0; }
-.region-confirm label { display: inline-flex; align-items: center; gap: 8px; color: var(--text-dim); }
 #region-zoom { width: 60px; text-align: center; }
 #region-filename { width: 200px; }
 
@@ -6940,9 +6957,9 @@ body.chat-window {
 .feed-made { margin: 8px 0 12px; padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--radius-large); background: var(--bg-card, var(--bg)); }
 .feed-made .row { flex-wrap: wrap; }
 .feed-made .key { flex: 1 1 16em; min-width: 0; }
-.feed-made h3 { margin: 12px 0 4px; }
+.feed-step-title { margin: var(--space-3) 0 var(--space-1); font-size: var(--text-13); }
 .feed-made .feed-steps { margin: 0; padding-left: 20px; white-space: normal; } /* .panel .hint keeps line breaks; a list has its own */
-.feed-made .row + .hint { margin-top: 8px; }
+.feed-made .row + .sdk-card-sub { margin-top: var(--space-2); }
 .feed-steps li + li { margin-top: 2px; }
 
 /* Profile's other calendars (plan-google-calendar.md, Part 2): a row per calendar (its name, the address's host, when it
@@ -6952,19 +6969,14 @@ body.chat-window {
 .external-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-medium); background: var(--bg-card, var(--bg)); }
 .external-what { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; min-width: 0; flex: 1 1 14em; }
 .external-what strong { overflow-wrap: anywhere; }
-.external-what .hint { overflow-wrap: anywhere; }
+.external-what .sdk-card-sub { overflow-wrap: anywhere; }
 .external-state.error { color: var(--danger-text, var(--danger)); font-size: var(--text-13); flex-basis: 100%; }
 .external-actions { flex: none; }
 .external-row-status { flex-basis: 100%; font-size: var(--text-13); }
 .external-row-status:empty { display: none; }
-.external-add { margin-top: 4px; }
-.external-add h3 { margin: 0 0 8px; }
-.external-fields { display: grid; grid-template-columns: minmax(8em, 1fr) minmax(12em, 3fr); gap: 8px 12px; }
-.external-fields .fact input { width: 100%; min-width: 0; }
-.external-add .hint { margin: 8px 0; white-space: normal; }
+.external-add { display: flex; flex-direction: column; gap: var(--field-gap); }
 .external-add[aria-busy="true"] #external-add-btn { cursor: progress; }
 @media (max-width: 640px) {
-  .external-fields { grid-template-columns: minmax(0, 1fr); }
   .external-actions { width: 100%; }
 }
 
@@ -7112,14 +7124,7 @@ body.in-space .sdk-banner[data-page-banner="template"], body:not(.in-space) .sdk
 .tpl-save { margin-top: 16px; }
 .tpl-own-words { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
 .tpl-own-words p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-.tf-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: end; min-width: 0; }
-.tf-field { display: grid; gap: 4px; min-width: 0; }
-.tf-field input[type="text"], .tf-field select { width: 100%; min-width: 0; box-sizing: border-box; }
-.tf-wide { grid-column: 1 / -1; }
-.tf-lobby { margin-top: 16px; }
-.tf-labels h3, .tf-locked h3 { margin: 16px 0 4px; font-size: var(--text-14); color: var(--text); text-transform: none; letter-spacing: var(--tracking-normal); }
-.tf-locked { margin-top: 24px; padding-top: 4px; border-top: 1px solid var(--border); }
-.tf-locked .hint { margin: 0 0 8px; }
+.tf-lobby { margin-top: var(--space-2); }
 .tf-read { display: grid; margin: 0; }
 .tf-line { display: grid; grid-template-columns: minmax(8em, 14em) minmax(0, 1fr); gap: 4px 12px; padding: 8px 0; border-top: 1px solid var(--border); }
 .tf-line:first-child { border-top: none; }
@@ -7146,7 +7151,7 @@ body.in-space .sdk-banner[data-page-banner="template"], body:not(.in-space) .sdk
   .tf-word-name { grid-column: 1 / -1; }
 }
 @media (max-width: 640px) {
-  .tf-form, .tf-locked-list { grid-template-columns: minmax(0, 1fr); }
+  .tf-locked-list { grid-template-columns: minmax(0, 1fr); }
   .tf-locked-list .tf-line:nth-child(2) { border-top: 1px solid var(--border); }
   .tf-word { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .tf-word > label:last-of-type, .tf-word > span:last-child { grid-column: 1 / -1; }
@@ -7162,14 +7167,13 @@ body.in-space .sdk-banner[data-page-banner="template"], body:not(.in-space) .sdk
 .tp-phases { display: grid; gap: 8px; margin: 8px 0; }
 .tp-phase { display: grid; grid-template-columns: minmax(0, 2fr) auto minmax(0, 1.4fr) auto auto; gap: 8px 12px; align-items: end; padding: 8px 0; border-top: 1px solid var(--border); min-width: 0; }
 .tp-phase:first-child { border-top: none; }
-.tp-phase .tf-field input { width: 100%; min-width: 0; box-sizing: border-box; }
+.tp-phase .sdk-field input { width: 100%; min-width: 0; box-sizing: border-box; }
 .tp-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .tp-phase-list { margin: 4px 0 0; padding-left: 1.4em; }
 .tp-phase-list li { padding: 2px 0; overflow-wrap: anywhere; }
 .tp-phase-swatch { display: inline-block; width: 10px; height: 10px; margin-right: var(--space-2); border-radius: var(--radius-min); background: var(--tint, var(--accent)); vertical-align: baseline; } /* the phase's own colour (--tint, decision 32) */
 .tp-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; max-height: 12em; overflow-y: auto; }
 .tp-chip { display: inline-flex; align-items: center; justify-content: center; min-width: 34px; height: 34px; padding: 0 6px; border: 1px solid var(--border); border-radius: var(--radius-small); background: var(--surface); font-size: var(--text-16, 1rem); }
-#manage-content-template .tf-labels h4 { margin: 12px 0 2px; font-size: var(--text-13); color: var(--text-dim); font-weight: 600; text-transform: none; letter-spacing: var(--tracking-normal); }
 .tp-modules { display: grid; gap: 8px; margin: 8px 0 16px; }
 .tp-module { border: 1px solid var(--border); border-radius: var(--radius-medium); background: var(--surface); min-width: 0; }
 .tp-module-head { display: grid; grid-template-columns: auto minmax(0, 1fr) 11rem; align-items: center; gap: 4px 12px; padding: 8px 12px; min-height: 44px; cursor: pointer; }
@@ -7200,7 +7204,7 @@ body.in-space .sdk-banner[data-page-banner="template"], body:not(.in-space) .sdk
 .tp-module-head .tp-uses:empty { display: none; }
 @media (max-width: 640px) { .tp-layout .tp-layout-button, .tp-shared-box .tp-layout-button { --btn-h: 44px; min-height: 44px; } }
 .tp-module-body { padding: 4px 12px 12px; border-top: 1px solid var(--border); min-width: 0; }
-.tp-module-body .tf-form { margin-top: 8px; }
+.tp-module-body > .sdk-section:first-child { margin-top: var(--space-2); }
 .tp-settings { display: grid; gap: 0; }
 .tp-setting { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 4px 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--border); min-width: 0; }
 .tp-setting:first-child { border-top: none; }
@@ -7215,8 +7219,7 @@ body.in-space .sdk-banner[data-page-banner="template"], body:not(.in-space) .sdk
 .tp-list[inert] :is(.list-setting > :not(.list-rows), .list-row > :not(.sdk-picker)) { opacity: .6; }
 .tp-list[inert] .sdk-picker { border-style: dashed; }
 .tp-list .list-setting > .hint { display: none; } /* the setting's own name is on the row above */
-.tp-label-group h4 { display: flex; align-items: center; gap: var(--space-2); }
-#manage-content-template .tp-module-labels .tp-label-group { margin-top: 8px; }
+.tp-label-group h4 { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-3) 0 var(--space-0); color: var(--text-dim); font-size: var(--text-13); font-weight: var(--weight-strong); }
 /* A module setting a template drives or seeds, wherever the form is drawn (Manage > Modules, Set up, Profile). */
 .module-setting .setting-mark { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 4px 0 0; }
 .module-setting .setting-mark .btn { --btn-h: 32px; }
@@ -7232,14 +7235,9 @@ body.in-space .sdk-banner[data-page-banner="template"], body:not(.in-space) .sdk
 .follows-repo + .follows-repo { border-top: 1px solid var(--edge-hairline); }
 .follows-repo-name { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
 .follows-repo-note { flex-basis: 100%; }
-.follows-public, .follows-install { border-top: 1px solid var(--edge-hairline); padding-top: var(--space-2); }
-.follows-public > summary, .follows-install > summary { cursor: pointer; display: flex; align-items: center; min-height: 44px; color: var(--text-link, var(--accent)); font-size: var(--text-13, 13px); }
-.follows-public > summary::before, .follows-install > summary::before { content: ""; flex: none; width: 6px; height: 6px; margin: 0 var(--space-3) 2px 2px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); }
-.follows-public[open] > summary::before, .follows-install[open] > summary::before { transform: rotate(45deg); }
 .follows-keep-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .follows-keep-row input { width: 6rem; min-height: 44px; box-sizing: border-box; }
 .follows-pull [data-follows-line]:focus { outline: none; }
-.follows-public > summary:focus-visible, .follows-install > summary:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .follows-public-row, .follows-address { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .follows-public-row input { flex: 1 1 14rem; min-width: 0; }
 .follows-address code { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; padding: var(--space-2) var(--space-3); border: 1px solid var(--edge-hairline); border-radius: var(--radius-small); background: var(--bg-section); color: var(--text); }
@@ -7271,11 +7269,10 @@ body.in-space .sdk-banner[data-page-banner="template"], body:not(.in-space) .sdk
   #env-reactions-card .icon-row .reaction-label { flex: 1 1 0; min-width: 6em; }
   #env-reactions-card .row .btn, #env-reactions-card .save-bar .btn { --btn-h: 44px; }
   #env-reactions-card .reaction-row input[type="text"] { min-height: 44px; box-sizing: border-box; }
-  #env-reactions-card .tp-fold > summary { min-height: 44px; }
   .tp-switch { min-height: 44px; min-width: 44px; }
   .module-display .btn { --btn-h: 44px; min-width: 44px; }
   .module-display .icon-pick summary, .module-display .icon-pick .icon-grid button, .module-display input[type="text"] { min-width: 44px; min-height: 44px; box-sizing: border-box; }
-  .tp-checks .sdk-choice-row, .template-offer .sdk-choice-row, .tp-module-body .sdk-choice-row, .tp-module-body .tf-field input:not([type="checkbox"]), .tp-module-body .tf-field select, .tp-module-body .tp-setting-value input:not([type="checkbox"]), .tp-module-body .tp-setting-value select, .tp-module-body .tf-word input, .tp-phase input[type="text"], #tpl-part-workspace select, #tpl-part-phases select, .tp-offer.sdk-choice-row, .reaction-row input[type="text"] { min-height: 44px; box-sizing: border-box; }
+  .tp-checks .sdk-choice-row, .template-offer .sdk-choice-row, .tp-module-body .sdk-choice-row, .tp-module-body .sdk-field input:not([type="checkbox"]), .tp-module-body .sdk-field select, .tp-module-body .tp-setting-value input:not([type="checkbox"]), .tp-module-body .tp-setting-value select, .tp-module-body .tf-word input, .tp-phase input[type="text"], #tpl-part-workspace select, #tpl-part-phases select, .tp-offer.sdk-choice-row, .reaction-row input[type="text"] { min-height: 44px; box-sizing: border-box; }
   .template-offer .offer-which, .template-offer .btn, #template-banner .btn, #tabs-banner .btn { --btn-h: 44px; min-width: 44px; }
 }
 
@@ -7521,9 +7518,6 @@ body.in-space .sdk-banner[data-page-banner="template"], body:not(.in-space) .sdk
 }
 
 /* Module Configuration's sections the host draws above the module's own settings. */
-.host-section { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 12px; }
-.host-section h3 { margin: 0; font-size: var(--text-16); }
-.host-section > .hint { margin: 0; }
 
 /* calendars-tab:start -- Profile's Calendars tab (plan-space-calendars.md, section 4): one row per address (Everything,
    then each space), its icon and name, on or off, Last read, the reason it can't be used, its buttons; the address
@@ -7535,7 +7529,7 @@ body.in-space .sdk-banner[data-page-banner="template"], body:not(.in-space) .sdk
 .address-what { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; }
 .address-what .address-icon { color: var(--icon, var(--text-dim)); }
 .address-what .address-name { overflow-wrap: anywhere; }
-.address-row .hint { margin: 0; white-space: normal; }
+.address-row .sdk-card-sub { margin: 0; }
 .address-row .address-actions { margin-top: 2px; }
 .address-row .address-actions:not(:has(button:not([hidden]))) { display: none; }
 .address-row .feed-made { margin: 4px 0 0; }
@@ -11109,10 +11103,6 @@ a.guest-space:focus-visible { outline: 2px solid var(--focus-ring, var(--accent)
 .guest-docs h2 { font-size: var(--text-14); margin: 8px 0 4px; }
 #guest-unavailable { margin: 8px 0 0; padding-left: 18px; }
 #guest-leave { margin-top: 12px; }
-
-/* The environment's set on a template's Additional Reactions and Icons (the built-in lists on the console): folded, read only. */
-.tp-builtin { margin: 4px 0 12px; }
-.tp-builtin > summary { cursor: pointer; min-height: 44px; display: list-item; list-style-position: inside; line-height: 44px; color: var(--text-muted); }
 
 /* An agent's page in Manage > Users (agent-page.js): its name box, the token's dialog and What it did. */
 .section-head #add-agent-toggle:not([hidden]) + .btn { margin-left: 0; } /* both buttons sit at the right: only the first takes the free space */

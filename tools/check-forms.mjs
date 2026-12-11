@@ -29,10 +29,11 @@
 //      each module's settings of scope space and person from its module.json): each such setting's help follows rule 11, a
 //      template word ({space}, {owner}) counting as its default. A module whose words its module agent has not fixed yet is on
 //      MODULE_HELP_NOT_YET, and is skipped; a module on that list whose words now pass fails too, so the list only shrinks.
-//      A later step adds its file to SETTINGS_PLACES when its panel moves (Manage is on it, step 3; the host console,
-//      public/host.js and public/host.html, step 4; Profile, the module and template settings pages after them). Manage's module
-//      places draw settings of scope environment; their help is not held here yet (the plan has each module agent fix its
-//      own words), so Manage draws any long help behind More (public/module-settings.js, its place mode).
+//      A step adds its file to SETTINGS_PLACES when its panel moves (Manage is on it, step 3; the host console,
+//      public/host.js and public/host.html, step 4; the module's page, the form drawn from a module's manifest and the
+//      template pages, step 5; Profile, step 5). Settings of scope environment are drawn in Manage and on the module's page;
+//      their help is not held here yet (the plan has each module agent fix its own words), so any long help is drawn behind
+//      More (public/module-settings.js, helpHtml).
 // The self-tests plant each violation in a fixture and require it to fail, and a clean fixture to pass.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -207,9 +208,9 @@ export function checkModuleCss(css, names, allow = [], file = 'css') {
 }
 
 // ---- the settings place's helper rule ----
-export const SETTINGS_PLACES = ['public/space-setup.js', 'public/admin.js', 'public/admin.html', 'public/host.js', 'public/host.html'];
+export const SETTINGS_PLACES = ['public/space-setup.js', 'public/admin.js', 'public/admin.html', 'public/host.js', 'public/host.html', 'public/module-config.html', 'public/module-config.js', 'public/module-settings.js', 'public/template-pages.js', 'public/template-fields.js', 'public/profile.html', 'public/profile.js'];
 // The modules whose space or person setting help is longer than the helper rule allows (rule 13): until their own agents
-// shorten it, the Configuration panel draws that help behind More (public/module-settings.js, its draft mode).
+// shorten it, every form draws that help behind More (public/module-settings.js, helpHtml).
 export const MODULE_HELP_NOT_YET = ['goals', 'polls', 'schedule'];
 const PLACE_SCOPES = ['space', 'person'];
 export const HINT_MAX = 60;

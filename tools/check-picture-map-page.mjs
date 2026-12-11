@@ -25,7 +25,7 @@ test('an upload setting draws a .pmtiles picker, Clear, and the "acts at once" l
   assert.match(ms, /def\.upload && !draft \? uploadRow\(def\)/);
   assert.match(ms, /type="file" accept="\.pmtiles"/);
   assert.match(ms, /data-clear-file/);
-  assert.match(ms, /Neither waits for Save\./);
+  assert.match(ms, /<span class="sdk-hint" id="up-\$\{key\}-hint">Upload and Clear act at once, without Save\.<\/span>/);
 });
 test('the upload is an XHR PUT of the file, as octet-stream, with progress and the server\'s sentence', () => {
   assert.match(ms, /new XMLHttpRequest\(\)/);
@@ -37,7 +37,7 @@ test('the upload is an XHR PUT of the file, as octet-stream, with progress and t
   assert.match(ms, /accessKeyHeaders/);
 });
 test('after an upload or a Clear the settings are read again; Clear and delete name the folder', () => {
-  assert.equal((ms.match(/await renderModuleSettings\(container, \{ scope, space, only, heading, place \}\);\n\s+sayUpload/g) || []).length, 2);
+  assert.equal((ms.match(/await renderModuleSettings\(container, \{ scope, space, only, heading }\);\n\s+sayUpload/g) || []).length, 2);
   assert.match(ms, /files\/\$\{encodeURIComponent\(name\)\}\?folder=\$\{encodeURIComponent\(row\.dataset\.folder\)\}/);
   assert.match(ms, /\$\{folder \? `\?folder=\$\{encodeURIComponent\(folder\)\}` : ''\}/);
 });

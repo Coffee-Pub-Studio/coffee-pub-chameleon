@@ -302,23 +302,27 @@
           </div>
 
           <div id="reactions-section">
-          <details class="tp-builtin tp-fold" id="reactions-fold" open>
+          <details class="sdk-more set-fold" id="reactions-fold" open>
             <summary><span id="reactions-count">Reactions</span></summary>
+            <div class="sdk-more-body">
             <span class="sdk-hint">In a call, keys 1 to 6 follow the first six.</span>
             <p class="sdk-hint" id="reactions-none" hidden>None yet: add one, or start from the built-in set.</p>
             <div class="reactions-list fold-list" id="reactions-list"></div>
             <div class="row"><button class="btn btn-small" id="reaction-add" type="button">Add reaction</button></div>
+            </div>
           </details>
           </div>
 
           <div id="icons-section">
-          <details class="tp-builtin tp-fold" id="icons-fold">
+          <details class="sdk-more set-fold" id="icons-fold">
             <summary><span id="icons-count">Icons</span></summary>
+            <div class="sdk-more-body">
             <span class="sdk-hint">Paste an icon's HTML from fontawesome.com.</span>
             <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>On fontawesome.com, copy an icon's HTML (like <code>&lt;i class="fa-solid fa-dice"&gt;&lt;/i&gt;</code>) and paste it here; the preview shows what it draws. Only the Free icons that ship with this server show.</p></div></details>
             <p class="sdk-hint" id="icons-none" hidden>None yet: add one, or start from the built-in set.</p>
             <div class="reactions-list fold-list" id="icons-list"></div>
             <div class="row"><button class="btn btn-small" id="icon-add" type="button">Add icon</button></div>
+            </div>
           </details>
           </div>
 
@@ -469,9 +473,9 @@
             <ul class="list-rows tpl-list" id="tpl-list"></ul>
             <form class="tpl-copy" id="tpl-copy-form" hidden novalidate>
               <h3 id="tpl-copy-title">Copy a template</h3>
-              <div class="tf-form">
-                <label class="tf-field"><span class="sdk-label">Template name</span><input type="text" id="tpl-copy-name" maxlength="40" autocomplete="off"></label>
-                <label class="tf-field"><span class="sdk-label">Id</span><input type="text" id="tpl-copy-id" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false" pattern="[a-z][a-z0-9\-]*"></label>
+              <div class="sdk-section">
+                <label class="sdk-field"><span class="sdk-label">Template name</span><input type="text" id="tpl-copy-name" maxlength="40" autocomplete="off"></label>
+                <label class="sdk-field"><span class="sdk-label">Id</span><input type="text" id="tpl-copy-id" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false" pattern="[a-z][a-z0-9\-]*"></label>
               </div>
               <div class="row">
                 <button class="btn btn-primary" type="submit" id="tpl-copy-go">Make the copy</button>

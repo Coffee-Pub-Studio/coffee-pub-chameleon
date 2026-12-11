@@ -10,6 +10,7 @@ import { loadBranding, api, wireOverlayBack, renderTopbar, renderPageBar, hasOwn
 import { formatHotkey, comboFromEvent } from '/hotkeys.js';
 import { goToIssueService } from '/issue-service.js';
 import { mountEnrolment, mountDisable } from '/mfa-enrol.js';
+import { createSettingsPlace, pickSegment } from '/settings-place.js';
 
 const $ = (id) => document.getElementById(id);
 const editingKey = decodeURIComponent(location.pathname.split('/')[2] || '') || null;
@@ -30,6 +31,7 @@ let feed = null;
 let feedUrl = ''; // the address just made: answered once by the server, kept only until the page is left
 let feedUrlFor = ''; // whose it is: 'everything', or a space's id
 let feedsAllowed = false; // an owner editing someone: whether the environment allows calendar feeds (settings.calendarFeeds)
+let lateAsk = null; // the address's section, while it is not shown yet
 let external = null; // your own other calendars, from GET /api/me/external-calendars: { allowed, calendars: [{ id, name, host, readAt, error }] }
 let externalBusy = false; // a calendar is being read for Add (up to 15 seconds)
 let conferenceOn = true; // the conference is on in this environment (branding.conferenceEnabled, and the server has a call service: branding.callService): the Conference tab shows
@@ -114,20 +116,17 @@ function render() {
   if (hasBg) $('background').src = imgUrl('background');
   $('background-slot').querySelector('.unset').hidden = hasBg;
   $('background-clear').hidden = !hasBg || !canImg('background');
-  // Background Style is on the Conference tab (#263), shown while the conference is on.
-  const styleThere = conferenceOn ? ', and used as their real call background too if Background Style on the Conference tab is set to Image Background' : '';
-  $('background-hint').textContent = editing
-    ? `Shown behind ${user.displayName}'s portrait when their camera is off${styleThere}. Unset shows the plain color instead.`
-    : `Shown behind your portrait when your camera is off${styleThere.replace('their real', 'your real')}. Leave it unset to use the plain color instead.`;
+  // One short line, the rest behind More (the helper rule). Background style is in Conference (#263), shown while the
+  // conference is on.
+  $('background-hint').textContent = editing ? `Behind ${user.displayName}'s portrait when their camera is off.` : 'Behind your portrait when your camera is off.';
+  $('background-more-text').textContent = `Unset shows the plain colour.${conferenceOn ? ` With Background style set to Image in Conference, it is ${editing ? 'their' : 'your'} call background too.` : ''}`;
 
-  // The Conference tab (#263). Someone's own mic and camera setup is not an owner's to adjust for them: an owner opening
-  // someone's profile sees only their Background Style there.
-  document.querySelector('#subtabs > [data-tab="conference"]').hidden = !conferenceOn;
+  // Conference (#263). Someone's own mic and camera setup is not an owner's to adjust for them: an owner opening someone's
+  // profile sees only their Background style there.
+  showSection('conference', conferenceOn);
   $('call-prefs-fields').hidden = editing;
-  $('call-prefs-hint').textContent = editing
-    ? `${user.displayName}'s call background. Their mic and camera settings are their own.`
-    : 'Your own mic and camera settings, applied automatically wherever you join a call from. Which device to use is separate -- that stays on this device, in the call itself.';
-  if (!document.activeElement?.id?.startsWith('cp-')) {
+  $('call-prefs-hint').textContent = editing ? 'Their mic and camera settings are their own.' : 'Your device is chosen in the call itself.';
+  if (!document.activeElement?.id?.startsWith('cp-') && !document.activeElement?.closest?.('#cp-background, #cp-talk-mode')) {
     const cp = user.callPrefs;
     $('cp-gain').value = String(cp.gain);
     $('cp-gain-value').textContent = `${cp.gain}%`;
@@ -136,11 +135,11 @@ function render() {
     $('cp-noise').checked = cp.noise;
     $('cp-echo').checked = cp.echo;
     $('cp-agc').checked = cp.agc;
-    $('cp-talk-mode').value = cp.ptt ? 'ptt' : 'open';
+    pickSegment($('cp-talk-mode'), cp.ptt ? 'ptt' : 'open');
     $('cp-quality').value = String(cp.quality);
     $('cp-screen-quality').value = cp.screenQuality;
     $('cp-mirror').checked = cp.mirror;
-    $('cp-background').value = cp.background;
+    pickSegment($('cp-background'), cp.background);
     $('cp-master-volume').value = String(cp.masterVolume);
     $('cp-volume-value').textContent = `${cp.masterVolume}%`;
     $('cp-mute-key').textContent = formatHotkey(cp.muteKey);
@@ -148,9 +147,7 @@ function render() {
     $('cp-cam-key').textContent = formatHotkey(cp.camKey);
   }
 
-  $('portrait-hint').textContent = editing
-    ? `${user.displayName}'s own photo: it shows next to their name in the header and on their tile in the call. Click it to change it, or paste a picture -- it is not the picture used in the recording, that's below.`
-    : 'Your own photo: it shows next to your name in the header and on your tile in the call. Click it to change it, or paste a picture; square images look best. It is not the picture used in the recording; that one is set in Manage.';
+  $('portrait-hint').textContent = editing ? `Click to change ${user.displayName}'s photo, or paste one.` : 'Click to change your photo, or paste one.';
 
   // Account: read-only facts normally, editable fields for an owner. Same
   // boxed layout either way (see .facts/.fact in style.css) -- only
@@ -184,8 +181,8 @@ function render() {
     roleSelect.disabled = fixed;
     $('e-role-note').hidden = !fixed;
     $('e-role-note').textContent = user.hostAdmin
-      ? "The host admin's own account. It signs in through the host console, so its role and sign-in can't be changed here."
-      : "The server's admin. It signs in with the settings in the server's configuration, so its role and sign-in can't be changed here.";
+      ? 'Signs in through the host console, so it is set there.'
+      : "Signs in with the server's configuration, so it is set there.";
     // You can't make yourself a member here -- the disabled option says enough.
     const self = me && user.key === me.key;
     roleSelect.querySelector('option[value="member"]').disabled = self;
@@ -206,13 +203,8 @@ function render() {
     $('link-new').textContent = user.link ? 'Regenerate' : 'Create';
   }
 
-  $('images-heading').textContent = editing ? 'Default Profile Images' : 'Your Default Profile Images';
-  $('player-images-hint').textContent = editing
-    ? "The participant's video box. Offline shows the Offline picture (or nothing). Online shows the camera, or the Online picture when the camera is off. Talking and muted lay their pictures on top, and draw the borders set under Settings."
-    : 'Your video box. Offline shows the Offline picture (or nothing). Online shows your camera, or the Online picture when your camera is off. Talking and muted lay their pictures on top, and draw the borders set under Settings.';
-  $('character-images-hint').textContent = editing
-    ? 'A second box for OBS. Offline shows the Offline picture, Online the character picture, with Talking and Muted laid on top while they speak or while their microphone is off. Any picture left unset is transparent, so with no Online picture the box can sit over a character bar.'
-    : 'A second box for OBS. Offline shows the Offline picture, Online the character picture, with Talking and Muted laid on top while you speak or while your microphone is off. Any picture left unset is transparent, so with no Online picture the box can sit over a character bar.';
+  $('images-heading').textContent = editing ? 'Default profile images' : 'Your default profile images';
+  $('player-images-hint').textContent = editing ? 'Their video box in OBS.' : 'Your video box in OBS.';
   for (const slot of document.querySelectorAll('#other-images .slot')) {
     const name = slot.dataset.slot;
     const set = !!user.images[name];
@@ -230,6 +222,8 @@ function render() {
   renderCalendarsTab();
 
   $('danger-row').hidden = !editing;
+  // Look is your own (a theme is yours alone): not offered on someone else's profile, nor until the themes are read.
+  showSection('look', !$('section-theme').hidden);
   if (editing) {
     const self = me && user.key === me.key;
     $('delete-btn').hidden = self || (fixed && !user.hostAdmin); // the server's admin can't be removed here
@@ -248,6 +242,7 @@ function render() {
 
 function buildSpaceSection(spaceId) {
   const section = $('space-section-template').content.firstElementChild.cloneNode(true);
+  section.setAttribute('aria-label', '');
   applyWords(section); // the template's data-fill, in this environment's words
   section.id = `section-space-${spaceId}`;
   section.dataset.space = spaceId;
@@ -258,6 +253,7 @@ function buildSpaceSection(spaceId) {
 function fillSpaceSection(section, space, spaceImages) {
   const editing = !!editingKey;
   section.querySelector('.space-section-title').textContent = space.name;
+  section.setAttribute('aria-label', space.name);
   const token = section.querySelector('.space-token');
   token.hidden = !space.hasImage;
   if (space.hasImage && token.dataset.for !== `${space.id}`) {
@@ -273,18 +269,16 @@ function fillSpaceSection(section, space, spaceImages) {
     box.disabled = !editing || hasOwnerRights(user);
   }
   section.querySelector('[data-permissions-hint]').textContent = hasOwnerRights(user)
-    ? `${user.hostAdmin ? 'The host admin' : isAdminAccount(user) ? 'The admin' : word('owner', { many: true, cap: true })} can always do all of this, in every ${word('space')}.`
+    ? `${user.hostAdmin ? 'The host admin' : isAdminAccount(user) ? 'The admin' : word('owner', { many: true, cap: true })} can do all of this in every ${word('space')}.`
     : editing
-      ? `${word('moderator', { cap: true })} makes ${user.displayName} ${word('moderator', { a: true })} in ${space.name} only -- they get everything the ${word('moderator', { cap: true })} role has (Manage > Roles) here, and nothing extra elsewhere.`
-      : `Set in Manage. ${word('moderator', { cap: true })} gives you the ${word('moderator', { cap: true })} role's permissions in ${space.name} only.`;
+      ? `The ${word('moderator')} role's rights, in ${space.name} only.`
+      : `Set in Manage; the ${word('moderator')} role's rights here only.`;
   const useDefault = spaceImages.useDefaultImages !== false;
   const useBox = section.querySelector('[data-use-default]');
   useBox.checked = useDefault;
   useBox.disabled = !canSpaceImages();
   section.querySelector('[data-space-images]').hidden = useDefault;
-  section.querySelector('.space-section-hint').textContent = editing
-    ? `${user.displayName}'s images just for ${space.name}. Anything left unset here uses the Default Profile Images above.`
-    : `Your images just for ${space.name}. Anything left unset here uses your Default Profile Images above.`;
+  section.querySelector('.space-section-hint').textContent = `Pictures for ${space.name} only; unset ones use the defaults.`;
 
   section.querySelector('[data-group="participant"]').hidden = false;
   section.querySelector('[data-group="character"]').hidden = false;
@@ -316,6 +310,8 @@ function renderSpaceSections() {
     if (keep.has(section.dataset.space)) continue;
     section.remove();
   }
+  // The section is there while the person is in a {space}.
+  showSection('spaces', $('space-sections').children.length > 0);
 }
 
 $('space-sections').addEventListener('change', (event) => {
@@ -467,10 +463,19 @@ $('cp-gate').addEventListener('input', (e) => {
 for (const id of ['noise', 'echo', 'agc', 'mirror']) {
   $(`cp-${id}`).addEventListener('change', (e) => patchCallPrefs({ [id]: e.target.checked }));
 }
-$('cp-talk-mode').addEventListener('change', (e) => patchCallPrefs({ ptt: e.target.value === 'ptt' }));
+// Talking and Background style are segmented switches (a choice of a few): a press picks and saves.
+function segmentPicked(group, save) {
+  group.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-value]');
+    if (!b || b.getAttribute('aria-checked') === 'true') return;
+    pickSegment(group, b.dataset.value);
+    save(b.dataset.value);
+  });
+}
+segmentPicked($('cp-talk-mode'), (v) => patchCallPrefs({ ptt: v === 'ptt' }));
 $('cp-quality').addEventListener('change', (e) => patchCallPrefs({ quality: Number(e.target.value) }));
 $('cp-screen-quality').addEventListener('change', (e) => patchCallPrefs({ screenQuality: e.target.value }));
-$('cp-background').addEventListener('change', (e) => patchCallPrefs({ background: e.target.value }));
+segmentPicked($('cp-background'), (v) => patchCallPrefs({ background: v }));
 $('cp-master-volume').addEventListener('input', (e) => {
   $('cp-volume-value').textContent = `${e.target.value}%`;
   patchCallPrefs({ masterVolume: Number(e.target.value) });
@@ -639,7 +644,7 @@ function renderFeed(editing) {
     const holds = theirs.on || spaces.some((s) => s.address.on);
     section.hidden = !(feedsAllowed || holds);
     if (section.hidden) return;
-    $('feed-hint').textContent = `${user.displayName}'s private addresses: whether each is on and when their calendar app last read it. You can turn one off; they can make a new one.`;
+    $('feed-hint').textContent = 'Whether each is on; you can turn one off.';
     $('feed-why').hidden = true;
     fillAddress(everythingParts(), { ...theirs, allowed: feedsAllowed }, { editing, place });
     renderAddressRows(spaces, editing, place);
@@ -651,7 +656,7 @@ function renderFeed(editing) {
   const holds = Boolean(feed) && (everything.on || spaces.some((s) => s.address.on));
   section.hidden = !feed || !(everything.allowed || spaces.some((s) => s.address.allowed) || holds || reasons.addresses);
   if (section.hidden) return;
-  $('feed-hint').textContent = `Add events from ${place} to Google Calendar, Apple Calendar or Outlook. Anyone with an address can see its events, so keep each private.`;
+  $('feed-hint').textContent = 'Events from here, in your own calendar app.';
   // The environment's reason once, above the rows, when it stops every address; a kept address still says so on its row.
   const whyAll = !everything.allowed && everything.reason && spaces.every((s) => !s.address.allowed) ? everything.reason : '';
   reasonInto($('feed-why'), whyAll);
@@ -681,17 +686,15 @@ function calendarsTabShown() {
 }
 function renderCalendarsTab() {
   const shown = calendarsTabShown();
-  const tab = document.querySelector('#subtabs > [data-tab="calendars"]');
-  tab.hidden = !shown;
-  // Named and drawn as this environment shows the Calendar (its display name and icon), else as before.
+  // Named as this environment shows the Calendar (its display name), else as before; the place moves off it when it goes.
   const m = calendarModule();
   const name = (m && m.name) || (feed && feed.module && feed.module.name) || 'Calendars';
-  if (tab.textContent !== name) tab.textContent = name;
-  const icon = (m && ICON_ID.test(m.icon || '') && m.icon) || 'calendar-days';
-  if (tab.dataset.icon !== icon) tab.dataset.icon = icon;
-  // The line about calendars coming in and going out only above those sections.
+  place.setLabel('calendars', name);
+  const title = place.section('calendars')?.querySelector('.sdk-place-title');
+  if (title && title.textContent !== name) title.textContent = name;
+  // The line about calendars coming in and going out only above those groups.
   if (!editingKey) $('calendars-intro').hidden = $('section-external').hidden && $('section-feed').hidden;
-  if (!shown && !$('tab-calendars').hidden) selectTab('profile');
+  showSection('calendars', shown);
 }
 
 async function loadFeed() {
@@ -859,7 +862,7 @@ function externalRow(id) {
   what.className = 'external-what';
   const name = document.createElement('strong');
   const host = document.createElement('span');
-  host.className = 'hint';
+  host.className = 'sdk-card-sub';
   const state = document.createElement('span');
   what.append(name, host, state);
   const actions = document.createElement('div');
@@ -881,7 +884,7 @@ function externalFill(parts, c) {
   const put = (el, prop, value) => { if (el[prop] !== value) el[prop] = value; };
   put(parts.name, 'textContent', c.name);
   put(parts.host, 'textContent', c.host || 'address unreadable');
-  put(parts.state, 'className', c.error ? 'external-state error' : 'external-state hint');
+  put(parts.state, 'className', c.error ? 'external-state error' : 'external-state sdk-card-sub');
   put(parts.state, 'textContent', c.error || (c.readAt ? `Read ${timeAgo(c.readAt)}` : 'Not read yet'));
   parts.remove.setAttribute('aria-label', `Remove ${c.name}`);
   if (external.allowed && !parts.refresh) {
@@ -912,7 +915,7 @@ function renderExternal(editing) {
   if (!editing) $('calendars-intro').hidden = section.hidden && $('section-feed').hidden;
   if (section.hidden) return;
   const place = environmentName || `this ${word('environment')}`;
-  $('external-hint').textContent = `Their events show in your Calendar, only to you. In ${word('space', { a: true })}, you can share when you are busy, never what you are doing.`;
+  $('external-hint').textContent = 'Their events show in your Calendar, only to you.';
   $('external-off').hidden = external.allowed;
   $('external-off').textContent = external.allowed ? ''
     : [external.why || `Other calendars are off in ${place} for now.`, calendars.length ? 'Until then their events do not show. You can still remove them.' : ''].filter(Boolean).join(' ');
@@ -1069,14 +1072,15 @@ function renderMfa(editing) {
   const othersAdmin = isAdminAccount(user) && !(me && user.key === me.key);
   $('mfa-reset').hidden = !editing || !on || othersAdmin;
   $('mfa-self-reset').hidden = editing || !on || !mfaBypass;
+  // One short line each (the helper rule).
   $('mfa-hint').textContent = editing
-    ? (on && othersAdmin ? `${user.displayName} signs in with a code from an authenticator app. Only they can reset it.`
-      : on ? `${user.displayName} signs in with a code from an authenticator app. Reset it if the app is gone; they are signed out everywhere and asked nothing until they set it up again.` : `${user.displayName} signs in with a password only.`)
+    ? (on && othersAdmin ? 'An app code after the password; only they can reset it.'
+      : on ? 'Reset signs them out until they set it up again.' : 'A password only.')
     : mfaBypass
-      ? (on ? 'The lockout bypass is on, so you are not asked for a code. Reset your factor here if the app is gone, then turn the bypass off on the server.' : 'The lockout bypass is on; turn it off on the server once you are back in.')
+      ? (on ? 'The lockout bypass is on, so no code is asked.' : 'The lockout bypass is on; turn it off once you are in.')
       : on
-        ? (mfaRequired ? `A code from your authenticator app, after the password. This ${word('environment')} requires it.` : 'A code from your authenticator app, after the password.')
-        : (mfaRequired ? `This ${word('environment')} requires a second step. Set it up now.` : 'A code from an authenticator app after the password, if you want one.');
+        ? (mfaRequired ? `A code after the password; this ${word('environment')} requires it.` : 'A code from your authenticator app, after the password.')
+        : (mfaRequired ? `This ${word('environment')} requires it; set it up now.` : 'A code from an authenticator app, if you want one.');
   if (!editing && !on && mfaRequired && !mfaBypass && $('mfa-block').hidden) $('mfa-on').click();
 }
 // Your GitHub account: only on your own profile (nobody else reads your link, not an owner editing you). Linked: who, what it
@@ -1091,9 +1095,9 @@ function renderGithub(editing) {
   $('github-link').hidden = linked || !githubApp.on;
   $('github-unlink').hidden = !linked;
   $('github-hint').textContent = linked
-    ? `Linked as ${github.login}. Your GitHub assignments show as you in plans that follow GitHub.`
+    ? `Linked as ${github.login}; your GitHub issues show as you.`
     : githubApp.on
-      ? 'Once linked, GitHub decides which issues are yours in plans that follow GitHub: an issue is yours exactly while you are assigned to it there.'
+      ? 'Then the issues assigned to you on GitHub show as yours.'
       : githubApp.why;
 }
 $('github-link').addEventListener('click', () => run(async () => {
@@ -1208,57 +1212,90 @@ $('delete-btn').addEventListener('click', () => run(async () => {
   location.href = '/admin';
 }));
 
-// --- a tab per module (#263) ---------------------------------------------------------------------------------------
-// Each module that is on here and has settings of your own gets a tab with them: the Calendar's are on its Calendars tab,
-// any other module's on a tab of its own after it, named as this environment shows the module. Its address is the
-// module's id (#research), or module-<id> when that is one of the page's own tabs.
-const OWN_TABS = ['profile', 'conference', 'spaces', 'calendars'];
+// --- a section per module (#263) ----------------------------------------------------------------------------------
+// Each module that is on here and has settings of your own gets a section in the Modules group: the Calendar's are in its
+// Calendars section, any other module's in a section of its own after it, named as this environment shows the module. Its
+// address is the module's id (#research), or module-<id> when that is one of the page's own sections.
+const OWN_TABS = ['account', 'signin', 'look', 'pictures', 'spaces', 'conference', 'calendars'];
 const calendarModule = () => personModules.find((m) => m.id === ((feed && feed.module && feed.module.id) || 'calendar')) || null;
 const moduleTabName = (id) => (OWN_TABS.includes(id) ? `module-${id}` : id);
 
-// Draws a module's settings into its tab's section (the section stays hidden when there is nothing to set).
+// Draws a module's settings into its group (the group stays hidden when there is nothing to set).
 function fillModuleSettings(section, m) {
-  section.querySelector('[data-module-hint]').textContent = `How ${m.name} behaves for you.`;
   const box = section.querySelector('[data-module-settings]');
   return renderModuleSettings(box, { scope: 'person', only: m.id, heading: false }).then(() => { section.hidden = box.hidden; });
 }
 
 function buildModuleTabs() {
-  const strip = $('subtabs');
   const calendar = calendarModule();
   if (calendar) fillModuleSettings($('section-module-calendar'), calendar);
   for (const m of personModules) {
     if (m === calendar || !/^[a-z0-9-]{1,60}$/.test(m.id)) continue;
     const tab = moduleTabName(m.id);
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'subtab';
-    button.dataset.tab = tab;
-    button.dataset.icon = ICON_ID.test(m.icon || '') ? m.icon : 'puzzle-piece';
-    button.textContent = m.name;
-    // Before the strip's "..." (page-tabs.js), after the tabs already there.
-    strip.insertBefore(button, strip.querySelector(':scope > .layout-tabs-more'));
-    const stack = $('module-tab-template').content.firstElementChild.cloneNode(true);
-    stack.id = `tab-${tab}`;
-    stack.dataset.module = m.id;
-    document.querySelector('main').appendChild(stack);
-    fillModuleSettings(stack.querySelector('.module-own-settings'), m);
+    const section = place.add('modules', { id: tab, label: m.name, icon: ICON_ID.test(m.icon || '') ? m.icon : 'puzzle-piece', lede: `How ${m.name} works for you.` });
+    if (!section) continue;
+    section.dataset.module = m.id;
+    const group = $('module-tab-template').content.firstElementChild.cloneNode(true);
+    section.append(group);
+    fillModuleSettings(group, m);
   }
 }
 
-// Profile / Conference / Spaces / Calendars and the modules' tabs, remembered in the address -- same pattern as
-// admin.html's tabs. #calendars&space=<id> (the
-// Calendar's menu in a space, plan-space-calendars.md decision 10) opens Calendars on that space's row. A tab not shown
-// (a module that is off, the conference off) opens Profile.
-function selectTab(name) {
-  const [asked, ...rest] = String(name || '').split('&');
-  const wanted = asked || 'profile';
-  const button = [...document.querySelectorAll('#subtabs > .subtab')].find((b) => b.dataset.tab === wanted);
-  const tab = button && !button.hidden ? wanted : 'profile';
-  for (const stack of document.querySelectorAll('main > .tab-stack')) stack.hidden = stack.id !== `tab-${tab}`;
-  for (const b of document.querySelectorAll('#subtabs > .subtab')) b.classList.toggle('active', b.dataset.tab === tab);
-  const spaceId = tab === 'calendars' ? new URLSearchParams(rest.join('&')).get('space') : null;
-  const hash = spaceId ? `#calendars&space=${encodeURIComponent(spaceId)}` : `#${tab}`;
+// --- the settings place (plan-settings-cleanup.md, step 5) ----------------------------------------------------------
+// Profile is a settings place (public/settings-place.js): the person's own sections, then the Modules group. Each part's
+// markup is in profile.html (#profile-parts) and moves into its section once, so every element keeps its id and listener.
+// The address names the section: #account, #signin, #look, #pictures, #spaces, #conference, #calendars (with &space=<id>,
+// the Calendar's menu in a space, plan-space-calendars.md decision 10, on that space's row) and a module's id. An address
+// that names no section shown (an old one, a module that is off, the conference off) opens the first section.
+const SECTIONS = {
+  account: { label: 'Account', icon: 'user', lede: () => (editingKey ? 'Their picture, name and role.' : 'Your picture, name and role.') },
+  signin: { label: 'Sign-in', icon: 'right-to-bracket', lede: () => 'Two-step sign-in and the personal link.' },
+  look: { label: 'Look', icon: 'palette', lede: () => 'The colours you see.' },
+  pictures: { label: 'Pictures', icon: 'image', lede: () => (editingKey ? 'What OBS and the call show for them.' : 'What OBS and the call show for you.') },
+  spaces: { label: () => word('space', { many: true, cap: true }), icon: 'door-open', lede: () => (editingKey ? `Their role and pictures in each ${word('space')}.` : `Your role and pictures in each ${word('space')}.`) },
+  conference: { label: 'Conference', icon: 'video', lede: () => (editingKey ? 'Their call background.' : 'Your mic and camera, wherever you join.') },
+  calendars: { label: 'Calendars', icon: 'calendar-days', lede: () => 'Calendars coming in, and addresses going out.' },
+};
+const labelOf = (id) => (typeof SECTIONS[id].label === 'function' ? SECTIONS[id].label() : SECTIONS[id].label);
+const itemOf = (id, extra = {}) => ({ id, label: labelOf(id), icon: SECTIONS[id].icon, lede: SECTIONS[id].lede(), ...extra });
+const place = createSettingsPlace({
+  idPrefix: 'profile',
+  label: 'Profile',
+  groups: [
+    { id: 'own', heading: 'Profile', items: ['account', 'signin', 'look', 'pictures', 'spaces'].map((id) => itemOf(id, { hidden: id === 'look' || id === 'spaces' })) },
+    { id: 'modules', heading: '', items: [itemOf('conference', { hidden: true }), itemOf('calendars', { hidden: true })] },
+  ],
+  onSelect: (id) => onSection(id),
+});
+for (const id of Object.keys(SECTIONS)) {
+  const from = document.querySelector(`#profile-parts > [data-part="${id}"]`);
+  if (from) place.section(id).append(...from.childNodes);
+}
+$('profile-parts').remove();
+$('profile').prepend(place.el);
+// The side list stays in view under the top bar as the page scrolls (as Manage's): the bar's height, as it changes.
+const topbar = document.querySelector('.topbar');
+if (topbar && 'ResizeObserver' in window) new ResizeObserver(() => $('profile').style.setProperty('--manage-top', `${topbar.offsetHeight}px`)).observe(topbar);
+
+// The words of the labels and ledes follow the environment's words and whose profile it is: drawn again once they are in.
+function paintPlaceWords() {
+  for (const id of Object.keys(SECTIONS)) {
+    if (id !== 'calendars') place.setLabel(id, labelOf(id));
+    const section = place.section(id);
+    if (id !== 'calendars') section.querySelector('.sdk-place-title').textContent = labelOf(id);
+    section.querySelector('.sdk-place-lede').textContent = SECTIONS[id].lede();
+  }
+  place.setHeading('own', editingKey && user ? user.displayName : 'Profile');
+  place.setHeading('modules', word('module', { many: true, cap: true }));
+}
+
+// What showing a section does: the address follows (#calendars&space=<id> keeps its space while Calendars is shown).
+let spaceAsked = null;
+function onSection(id) {
+  lateAsk = null; // a section picked (or the fallback) ends the wait for one asked before it could show
+  const spaceId = id === 'calendars' ? spaceAsked : null;
+  spaceAsked = null;
+  const hash = spaceId ? `#calendars&space=${encodeURIComponent(spaceId)}` : `#${id}`;
   if (location.hash !== hash) history.replaceState(null, '', hash);
   if (spaceId) {
     const row = $('address-list').querySelector(`[data-space="${CSS.escape(spaceId)}"]`);
@@ -1266,20 +1303,28 @@ function selectTab(name) {
     (row?.querySelector('.row button:not([hidden])') || row)?.focus?.();
   }
 }
-$('subtabs').addEventListener('click', (event) => {
-  const b = event.target.closest('.subtab');
-  if (b) selectTab(b.dataset.tab);
-});
-window.addEventListener('hashchange', () => selectTab(location.hash.slice(1)));
+function openAddress(hash) {
+  const [asked, ...rest] = String(hash || '').split('&');
+  spaceAsked = asked === 'calendars' ? new URLSearchParams(rest.join('&')).get('space') : null;
+  lateAsk = null;
+  if (!place.select(asked)) {
+    place.select(place.shownIds()[0]);
+    lateAsk = asked; // a section that shows once its data is in (Look, Calendars, the spaces) opens then, unless one is picked first
+  }
+}
+// Shows or hides a section; the one the address asked for before it could show opens as it appears.
+function showSection(id, on) {
+  place.setShown(id, on);
+  if (on && lateAsk === id) place.select(id);
+}
+window.addEventListener('hashchange', () => openAddress(location.hash.slice(1)));
 
 async function init() {
   renderTopbar();
-  // The page bar (plan-two-zone-nav.md): "Profile", its tabs in the top bar (#263, as Manage's are, #262; no space
-  // switcher here), its row left for navigation inside a tab; someone else's profile, opened from Manage > Users, is
-  // named once loaded, with a Manage link in the row.
-  $('subtabs').toggleAttribute('data-top-bar', true);
-  renderPageBar({ name: editingKey ? '' : 'Profile', icon: 'user', manage: editingKey ? '/admin#users' : '', controls: [$('subtabs')] });
-  if (editingKey) $('subtabs').setAttribute('aria-label', 'Profile');
+  // The page bar (plan-two-zone-nav.md): "Profile"; its sections are the settings place's list (plan-settings-cleanup.md,
+  // step 5), so it holds no row of tabs. Someone else's profile, opened from Manage > Users, is named once loaded, with a
+  // Manage link in the row.
+  renderPageBar({ name: editingKey ? '' : 'Profile', icon: 'user', manage: editingKey ? '/admin#users' : '' });
   const branding = await loadBranding();
   environmentName = branding.environmentName || '';
   conferenceOn = branding.conferenceEnabled !== false && branding.callService !== false;
@@ -1304,11 +1349,12 @@ async function init() {
   document.title = `${document.title.split(' - ')[0]} - ${user.displayName}`;
   // An owner editing someone: the page bar names them (its Manage link is the way back).
   if (editingKey) renderPageBar({ name: user.displayName, icon: 'user' });
-  // Your own modules' tabs (not when an owner is editing someone else's profile), before the address picks a tab.
+  paintPlaceWords();
+  // Your own modules' sections (not when an owner is editing someone else's profile), before the address picks one.
   buildModuleTabs();
   render();
+  openAddress(location.hash.slice(1));
   loadThemeChoice();
-  selectTab(location.hash.slice(1));
 }
 
 // Your own theme (decision 13): one of the environment's themes, or the environment's own ("" in the list). Own profile only;
@@ -1324,6 +1370,7 @@ async function loadThemeChoice() {
   pick.replaceChildren(new Option(`The ${word('environment')}'s${usual ? `: ${usual.name}` : ''}`, ''), ...themes.map((t) => new Option(t.name, t.id)));
   pick.value = answer.theme && themes.some((t) => t.id === answer.theme) ? answer.theme : '';
   section.hidden = false;
+  showSection('look', true);
   pick.addEventListener('change', async () => {
     const was = answer.theme || '';
     pick.disabled = true;

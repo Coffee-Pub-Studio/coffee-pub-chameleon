@@ -6,6 +6,7 @@
 // fields (`readBasics`, `readLabels`). A template that is not editable draws plain lines instead of fields. Nothing here
 // talks to the server: the page decides where the fields go.
 import { escapeHtml } from '/brand.js';
+import { moreHtml } from '/settings-place.js';
 import { DEFAULTS, homeDefault, LOCKED } from '/words.js';
 
 const e = escapeHtml;
@@ -15,10 +16,13 @@ const PROFILES = [['', 'The usual images'], ['roleplaying', 'Roleplaying'], ['pa
 const usualArticle = (one) => `${/^[aeiou]/i.test(one) ? 'an' : 'a'} ${one}`;
 const profileLabel = (v) => (PROFILES.find(([p]) => p === v) || PROFILES[0])[1];
 
-// The reason for the locked words: one line, shown once above them.
-export const LOCKED_REASON = 'These read the same everywhere, so every guide, every sign-in page and every message matches.';
+// The reason for the locked words: one short line, shown once above them, the rest behind More (the helper rule,
+// plan-settings-cleanup.md, decision 6).
+export const LOCKED_REASON = 'These read the same everywhere.';
+const LOCKED_MORE = 'So every guide, every sign-in page and every message matches.';
 
-const field = (label, input, wide = false) => `<label class="tf-field${wide ? ' tf-wide' : ''}"><span class="field-label">${e(label)}</span>${input}</label>`;
+// A field on the section skeleton (.sdk-field, .sdk-label; plan-settings-cleanup.md, step 5). `wide` keeps it stacked.
+const field = (label, input, wide = false) => `<label class="sdk-field${wide ? ' sdk-field-wide' : ''}"><span class="sdk-label">${e(label)}</span>${input}</label>`;
 const line = (label, value) => `<div class="tf-line"><dt>${e(label)}</dt><dd>${value}</dd></div>`;
 const iconTag = (name) => `<i class="fa-solid fa-${e(name)} fa-fw" aria-hidden="true"></i>`;
 
@@ -37,9 +41,9 @@ export function basicsHtml(t, { editable, icons = null, withName = true }) {
       + `<button type="button" data-tf-icon="" aria-label="The usual icon" data-tip="The usual icon">${iconTag(DEFAULT_HOME_ICON)}</button>`
       + `${icons.map((i) => `<button type="button" data-tf-icon="${e(i.id)}" aria-label="${e(i.label || i.id)}" data-tip="${e(i.label || i.id)}"><i class="${e(i.classes)} fa-fw" aria-hidden="true"></i></button>`).join('')}</div></div>`
     : `<span class="icon-field"><i class="fa-solid fa-${e(home || DEFAULT_HOME_ICON)} fa-fw" data-tf-preview aria-hidden="true"></i><input type="text" data-tf="home" maxlength="40" value="${e(home)}" placeholder="${DEFAULT_HOME_ICON} (a Font Awesome name)" aria-label="Home Icon, a Font Awesome name" autocapitalize="off" spellcheck="false"></span>`;
-  return `<div class="tf-form">`
-    + (withName ? `${field('Template Name', `<input type="text" data-tf="name" maxlength="40" autocomplete="off" value="${e(t ? t.name : '')}">`)}${field('Template Description', `<input type="text" data-tf="description" maxlength="200" autocomplete="off" value="${e(t ? t.description : '')}">`, true)}` : '')
-    + `<div class="tf-field tf-wide"><span class="field-label">Home Icon</span>${iconField}</div>`
+  return `<div class="sdk-section">`
+    + (withName ? `${field('Template Name', `<input type="text" data-tf="name" maxlength="40" autocomplete="off" value="${e(t ? t.name : '')}">`)}${field('Template Description', `<input type="text" data-tf="description" maxlength="200" autocomplete="off" value="${e(t ? t.description : '')}">`)}` : '')
+    + `<div class="sdk-field${icons ? ' sdk-field-wide' : ''}"><span class="sdk-label">Home Icon</span>${iconField}</div>`
     + field('Default Profile Image', `<select data-tf="profile">${PROFILES.map(([v, l]) => `<option value="${e(v)}"${v === profile ? ' selected' : ''}>${e(l)}</option>`).join('')}</select>`)
     + `</div>`;
 }
@@ -59,13 +63,13 @@ export function readBasics(root, { editing = true } = {}) {
 const WORD_ROWS = ['space', 'member'].map((key) => [key, cap(DEFAULTS[key].one)]);
 const wordRow = (key, name, w, base, { editable, article }) => {
   if (!editable) {
-    const text = w ? `${e(w.one)} / ${e(w.many)}` : `<span class="hint">${e(base.one)} / ${e(base.many)}, the usual</span>`;
+    const text = w ? `${e(w.one)} / ${e(w.many)}` : `<span class="sdk-card-sub">${e(base.one)} / ${e(base.many)}, the usual</span>`;
     return line(name, text);
   }
   return `<div class="tf-word" data-tf-word="${key}" role="group" aria-label="${e(name)}"><strong class="tf-word-name">${e(name)}</strong>`
-    + `<label><span class="field-label">Singular</span><input type="text" data-tf-part="one" maxlength="30" autocomplete="off" spellcheck="false" value="${e(w ? w.one : '')}" placeholder="${e(base.one)}" aria-label="${e(name)}, singular"></label>`
-    + `<label><span class="field-label">Plural</span><input type="text" data-tf-part="many" maxlength="30" autocomplete="off" spellcheck="false" value="${e(w ? w.many : '')}" placeholder="${e(base.many)}" aria-label="${e(name)}, plural"></label>`
-    + (article ? `<label><span class="field-label">With its article</span><input type="text" data-tf-part="a" maxlength="41" autocomplete="off" spellcheck="false" value="${e(w && w.a ? w.a : '')}" placeholder="${e(usualArticle((w && w.one) || base.one))}" aria-label="${e(name)}, with its article (optional)"></label>` : '<span></span>')
+    + `<label><span class="sdk-label">Singular</span><input type="text" data-tf-part="one" maxlength="30" autocomplete="off" spellcheck="false" value="${e(w ? w.one : '')}" placeholder="${e(base.one)}" aria-label="${e(name)}, singular"></label>`
+    + `<label><span class="sdk-label">Plural</span><input type="text" data-tf-part="many" maxlength="30" autocomplete="off" spellcheck="false" value="${e(w ? w.many : '')}" placeholder="${e(base.many)}" aria-label="${e(name)}, plural"></label>`
+    + (article ? `<label><span class="sdk-label">With its article</span><input type="text" data-tf-part="a" maxlength="41" autocomplete="off" spellcheck="false" value="${e(w && w.a ? w.a : '')}" placeholder="${e(usualArticle((w && w.one) || base.one))}" aria-label="${e(name)}, with its article (optional)"></label>` : '<span></span>')
     + `</div>`;
 };
 // `environmentParts`: the Home plural and the Lobby's name and description, which belong to the environment's default
@@ -78,13 +82,13 @@ export function labelsHtml(t, { editable, environmentParts = true, extra = '' })
   const home = environmentParts ? wordRow('home', 'Home page', t && t.home, homeDefault({ many: spaceMany }), { editable, article: false }) : '';
   const lobby = (t && t.lobby) || {};
   const lobbyPart = !environmentParts ? '' : editable
-    ? `<div class="tf-form tf-lobby"><label class="tf-field"><span class="field-label">Lobby name</span><input type="text" data-tf="lobby-name" maxlength="40" autocomplete="off" value="${e(lobby.name || '')}" placeholder="Lobby"></label>`
-      + `<label class="tf-field tf-wide"><span class="field-label">Lobby description</span><input type="text" data-tf="lobby-description" maxlength="300" autocomplete="off" value="${e(lobby.description || '')}"></label></div>`
-    : `<dl class="tf-read">${line('Lobby name', lobby.name ? e(lobby.name) : '<span class="hint">Lobby, the usual</span>')}${line('Lobby description', lobby.description ? e(lobby.description) : '<span class="hint">None</span>')}</dl>`;
-  const locked = `<div class="tf-locked"><h3>Words that never change</h3><p class="hint">${e(LOCKED_REASON)}</p><dl class="tf-read tf-locked-list">`
-    + `${LOCKED.map((k) => line(cap(DEFAULTS[k].one), `${e(DEFAULTS[k].one)} / ${e(DEFAULTS[k].many)}`)).join('')}</dl></div>`;
+    ? `<div class="sdk-section tf-lobby">${field('Lobby name', `<input type="text" data-tf="lobby-name" maxlength="40" autocomplete="off" value="${e(lobby.name || '')}" placeholder="Lobby">`)}`
+      + `${field('Lobby description', `<input type="text" data-tf="lobby-description" maxlength="300" autocomplete="off" value="${e(lobby.description || '')}">`)}</div>`
+    : `<dl class="tf-read">${line('Lobby name', lobby.name ? e(lobby.name) : '<span class="sdk-card-sub">Lobby, the usual</span>')}${line('Lobby description', lobby.description ? e(lobby.description) : '<span class="sdk-card-sub">None</span>')}</dl>`;
+  const locked = `<section class="sdk-section tf-locked"><h4 class="sdk-section-title">Words that never change</h4><span class="sdk-hint">These read the same everywhere.</span>${moreHtml(`<p>${e(LOCKED_MORE)}</p>`)}<dl class="tf-read tf-locked-list">`
+    + `${LOCKED.map((k) => line(cap(DEFAULTS[k].one), `${e(DEFAULTS[k].one)} / ${e(DEFAULTS[k].many)}`)).join('')}</dl></section>`;
   const wordsBox = editable ? `<div class="tf-words">${rows}${home}</div>` : `<dl class="tf-read">${rows}${home}</dl>`;
-  return `<div class="tf-labels"><h3>Words you can change</h3>${editable ? '<p class="hint">Leave a word blank for the usual one. Give both the singular and the plural.</p>' : ''}${wordsBox}${lobbyPart}</div>${extra}${locked}`;
+  return `<section class="sdk-section tf-labels"><h4 class="sdk-section-title">Words you can change</h4>${editable ? '<span class="sdk-hint">Blank keeps the usual word; give both forms.</span>' : ''}${wordsBox}${lobbyPart}</section>${extra}${locked}`;
 }
 export function readLabels(root, { editing = true } = {}) {
   const words = {};

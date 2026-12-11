@@ -3501,9 +3501,11 @@ input[type="checkbox"].sdk-switch:checked::before {
   margin: 0;
 }
 
-/* A segmented switch in a field wraps when the place is narrow; its parts keep the field's height. */
+/* A segmented switch in a field wraps when the place is narrow; its parts keep the field's height. It is as wide as its parts,
+   at the start of its column, never stretched across the field (a wide place lays the field out as a grid). */
 .sdk-field .mf-switch.sdk-segmented {
   flex-wrap: wrap;
+  justify-self: start;
   height: auto;
   min-height: var(--field-h);
   max-width: 100%;

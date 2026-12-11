@@ -77,7 +77,7 @@ async function main() {
       const t = (s) => { const e = c.querySelector(s); return e ? e.textContent.replace(/\\s+/g, ' ').trim() : null; };
       return { approve: !!c.querySelector('[data-module-action="server-run-approve"]'), withdraw: !!c.querySelector('[data-module-action="server-run-withdraw"]'), waiting: t('.module-waiting'), why: t('.module-why'),
         hash: t('.module-hash'), status: t('.module-serverrun .sdk-status'), warn: t('.module-warning'), groups: c.querySelectorAll('.module-finding-group').length,
-        shown: c.querySelectorAll('.module-findings > .module-finding-group li').length, more: t('.module-findings-more summary'),
+        shown: c.querySelectorAll('.module-findings > .module-finding-group li').length, more: t('.module-findings .sdk-more summary'),
         overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth }; })()`);
     const shoot = async (tab, name) => {
       if (!shots) return;
