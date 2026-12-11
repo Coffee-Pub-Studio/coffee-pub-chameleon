@@ -100,61 +100,88 @@
   // --- Share ---------------------------------------------------------------------------------------------------------------------
   // Offered for a sent or a paid invoice only: a draft can still change, and a void one is not a bill to send (the planner's lean).
   const mayShare = (inv) => Boolean(inv) && (inv.state === 'sent' || inv.state === 'paid');
-  // The kinds of detail the share sheet switches: one, the invoice itself, on. Every line of the page is of that kind; the notes are a
-  // row of their own, which the sheet's Leave out takes off like any other row.
+  // The kinds of detail the share sheet switches: one, the invoice itself, on. Every block of the page is of that kind; the details
+  // and the notes are rows of their own, which the sheet's Leave out takes off like any other row. The lines (with the totals) and
+  // the payments are required: a line the client was billed for, and what the invoice comes to, can't be left out of a copy (#1652).
   const SHARE_KINDS = [{ id: 'invoice', label: 'The invoice', note: 'Who it is from and to, the lines, the totals and the notes', icon: 'file-invoice-dollar', on: true }];
-  // Text the shared page can carry: the server refuses anything that reads as an HTML tag (server/page-share.js), so a "<" before a
-  // letter, "/", "!" or "?" becomes "‹"; one line where the field is one line; within the field's limit.
-  const shareLine = (s, n) => String(s == null ? '' : s).replace(/[\x00-\x1f\x7f-\x9f]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/<(?=\s*[A-Za-z/!?])/g, '‹').slice(0, n);
-  const shareMany = (s, n) => String(s == null ? '' : s).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g, '').replace(/\r\n?/g, '\n').trim().replace(/<(?=\s*[A-Za-z/!?])/g, '‹').slice(0, n);
+  // Text the shared page can carry (server/page-share.js): no control characters, one line where the field is one line, within the
+  // field's limit. A "<" is a character like any other: the page draws every word as text.
+  const shareLine = (s, n) => Array.from(String(s == null ? '' : s).replace(/[\x00-\x1f\x7f-\x9f]+/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, n).join('');
+  const shareMany = (s, n) => Array.from(String(s == null ? '' : s).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g, '').replace(/\r\n?/g, '\n').trim()).slice(0, n).join('');
+  // The stamp on a shared invoice: only a sent or a paid one is shared (mayShare).
+  const SHARE_STAMPS = { paid: { text: 'Paid', tone: 'ok' }, sent: { text: 'Sent', tone: 'neutral' } };
 
-  // The shared page's document (host.share.page's shape): one section for the details (from, billed to, the number, the days and the
-  // currency), one row per line, and a last section for the totals (subtotal, each tax, total, paid, left). Plain text only, no
-  // pictures. `leftOut` the rows the person left out in the sheet (the totals stay the whole invoice's, and the page says so).
-  function shareDocument(inv, fmt, leftOut) {
+  // The shared page's document, in the block model (host.share.page; plan-shared-pages-rich.md, "What invoices and itineraries need"):
+  //   Details   one row: two columns, who it is from with the number and the days on the left, who it is billed to and a stamp
+  //             for its state on the right;
+  //   Lines     one row, required: the lines as a table (Description, Hours and Rate when any line is time, Amount; the money columns
+  //             right aligned) with the subtotal, each tax and the total in its footer, the total last and so the heaviest;
+  //   Payments  one row, required: each payment (its day, note and amount), then Paid and Left to pay;
+  //   Notes     one row, when there are notes: a paragraph, its line breaks kept.
+  // Every amount is one the invoice stores, formatted by `fmt.money`; nothing is worked out again.
+  function shareDocument(inv, fmt) {
     const cur = inv.currency;
     const m = (c) => shareLine(fmt.money(c, cur), 2000);
-    const line = (label, text) => ({ kind: 'invoice', ...(label ? { label: shareLine(label, 80) } : {}), text: shareMany(text, 2000) });
-    const partyText = (p) => partyLines(p, false).map((x) => x.text);
+    const K = 'invoice';
     const business = inv.business || {};
     const billedTo = { ...(inv.billedTo || {}), name: (inv.billedTo && inv.billedTo.name) || inv.clientName || '' };
-    const details = [
-      { id: 'invoice', icon: 'file-invoice-dollar', title: shareLine(inv.number || 'Invoice', 300), lines: [
-        inv.issued ? line('Issued', fmt.day(inv.issued)) : null,
-        inv.due ? line('Due', fmt.day(inv.due)) : null,
-        line('Currency', cur),
-      ].filter(Boolean) },
-      business.name || partyText(business).length ? { id: 'from', icon: 'briefcase', title: shareLine(business.name ? `From ${business.name}` : 'From', 300), lines: partyText(business).map((t) => line('', t)) } : null,
-      billedTo.name ? { id: 'billed-to', icon: 'user', title: shareLine(`Billed to ${billedTo.name}`, 300), lines: partyText(billedTo).map((t) => line('', t)) } : null,
-    ].filter(Boolean);
-    const rows = (inv.lines || []).map((l, i) => ({
-      id: `line-${i + 1}`,
-      title: shareLine(l.text || `Line ${i + 1}`, 300),
-      lines: [
-        l.minutes && l.rate ? line('Hours', fmt.hours(l.minutes)) : null,
-        l.minutes && l.rate ? line('Rate', `${fmt.money(l.rate, cur)} an hour`) : null,
-        line('Amount', fmt.money(l.amount, cur)),
-      ].filter(Boolean),
-    }));
+    // A party as one field: its name in bold, then the rest of what is there, one to a line.
+    const party = (label, p) => {
+      const name = shareLine(p.name, 300);
+      const rest = shareMany(partyLines(p, false).map((x) => x.text).join('\n'), 4000);
+      if (!name && !rest) return null;
+      const text = name ? [{ text: name, marks: ['bold'] }, ...(rest ? [{ text: `\n${rest}` }] : [])] : rest;
+      return { type: 'field', kind: K, label, text };
+    };
+    const field = (label, raw) => { const text = shareLine(raw, 2000); return text ? { type: 'field', kind: K, label, text } : null; };
+    const stamp = SHARE_STAMPS[inv.state];
+    const details = {
+      id: 'details', icon: 'file-invoice-dollar',
+      blocks: [{ type: 'columns', kind: K, columns: [
+        [party('From', business), field('Number', inv.number), field('Issued', inv.issued ? fmt.day(inv.issued) : ''), field('Due', inv.due ? fmt.day(inv.due) : ''), field('Currency', cur)].filter(Boolean),
+        [stamp ? { type: 'stamp', kind: K, text: stamp.text, tone: stamp.tone } : null, party('Billed to', billedTo)].filter(Boolean),
+      ] }],
+    };
+    // The lines and the totals: the labels of the footer sit beside the amounts, in the right-aligned column before them.
+    const anyTime = (inv.lines || []).some((l) => l.minutes && l.rate);
+    const head = anyTime ? ['Description', 'Hours', 'Rate', 'Amount'] : ['Description', 'Amount'];
+    const sum = (label, cents) => (anyTime ? ['', '', shareLine(label, 200), m(cents)] : [shareLine(label, 200), m(cents)]);
     const t = inv.totals;
-    const paid = paidCents(inv);
-    const total = (id, title, cents) => ({ id, title: shareLine(title, 300), lines: [line('', m(cents))] });
-    const totals = [
-      total('subtotal', 'Subtotal', t.subtotal),
-      ...(inv.taxes || []).map((x, i) => total(`tax-${i + 1}`, taxWords(x), taxAmount(x))),
-      total('total', 'Total', t.total),
-      total('paid', 'Paid', paid),
-      total('left', 'Left to pay', leftCents(inv)),
-      ...(inv.notes ? [{ id: 'notes', title: 'Notes', lines: [line('', inv.notes)] }] : []),
-    ];
-    const someOut = (leftOut || []).some((id) => /^line-/.test(id));
+    const lines = {
+      id: 'lines', icon: 'list',
+      blocks: [{
+        type: 'table', kind: K, head,
+        rows: (inv.lines || []).map((l, i) => {
+          const timed = Boolean(l.minutes && l.rate);
+          const words = shareMany(l.text, 2000) || `Line ${i + 1}`;
+          return anyTime ? [words, timed ? shareLine(fmt.hours(l.minutes), 200) : '', timed ? m(l.rate) : '', m(l.amount)] : [words, m(l.amount)];
+        }),
+        footer: [sum('Subtotal', t.subtotal), ...(inv.taxes || []).map((x) => sum(taxWords(x), taxAmount(x))), sum('Total', t.total)],
+        align: anyTime ? ['left', 'right', 'right', 'right'] : ['left', 'right'],
+        compact: true,
+      }],
+    };
+    const pays = inv.payments || [];
+    const payments = {
+      id: 'payments', icon: 'money-bill',
+      blocks: [{
+        type: 'table', kind: K,
+        ...(pays.length ? { head: ['Day', 'Note', 'Amount'] } : {}),
+        rows: pays.map((p) => [shareLine(p.day ? fmt.day(p.day) : '', 200), shareMany(p.note, 2000), m(p.amount)]),
+        footer: [['', 'Paid', m(paidCents(inv))], ['', 'Left to pay', m(leftCents(inv))]],
+        align: ['left', 'right', 'right'],
+        compact: true,
+      }],
+    };
+    const notes = shareMany(inv.notes, 2000);
     return {
       title: shareLine(inv.number ? `Invoice ${inv.number}` : 'Invoice', 200),
       ...(inv.issued ? { when: shareLine(`Issued ${fmt.day(inv.issued)}`, 200) } : {}),
       sections: [
-        { heading: 'Details', rows: details },
-        { heading: 'Lines', rows },
-        { heading: 'Totals', ...(someOut ? { note: 'Some lines are left out of this copy. The totals are the whole invoice\'s.' } : {}), rows: totals },
+        { heading: 'Details', rows: [details] },
+        { heading: 'Lines', required: true, rows: [lines] },
+        { heading: 'Payments', required: true, rows: [payments] },
+        ...(notes ? [{ heading: 'Notes', rows: [{ id: 'notes', icon: 'note-sticky', blocks: [{ type: 'paragraph', kind: K, text: notes }] }] }] : []),
       ],
     };
   }

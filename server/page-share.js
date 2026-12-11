@@ -145,7 +145,9 @@ function inline(v, { at, need = true }) {
     const rat = `${at}[${i}]`;
     if (!isPlain(r)) refuse(`"${where(rat)}" must be a run: its text, and its marks or link if any.`);
     onlyKeys(r, RUN_KEYS, rat);
-    const run = { text: text(r.text, { at: `${rat}.text`, max: LIMIT.run, many: true }) };
+    // A run may be only spaces (the one between "**a** *b*"), never empty; the text as a whole still needs a word.
+    const run = { text: text(r.text, { at: `${rat}.text`, max: LIMIT.run, many: true, need: false }) };
+    if (run.text === undefined || run.text === '') refuse(`"${where(`${rat}.text`)}" can't be empty.`);
     total += chars(run.text);
     if (r.marks !== undefined) {
       if (!Array.isArray(r.marks) || r.marks.some((m) => !MARKS.includes(m)) || new Set(r.marks).size !== r.marks.length) refuse(`"${where(`${rat}.marks`)}" may list only bold, italic, strike and code, each once.`);
@@ -155,6 +157,7 @@ function inline(v, { at, need = true }) {
     return run;
   });
   if (total > LIMIT.text) refuse(`"${where(at)}" is over ${LIMIT.text} characters.`);
+  if (need && runs.every((r) => !r.text.trim())) refuse(`"${where(at)}" can't be empty.`);
   return runs;
 }
 

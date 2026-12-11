@@ -6,10 +6,11 @@
  *  - "Draft" across a draft, "Void" across a void one, neither across a sent or paid one; the tax words for the editor never print;
  *  - it reads nothing but the invoice and the formatter: a changed rate, client or setting changes nothing; the money printed is
  *    the invoice's own totals, never worked out again;
- *  - the shared page's document has the shape server/page-share.js accepts (checked by the server's own cleanDocument): a
- *    details section, one row per line, a totals section with the right amounts; plain text, no pictures;
+ *  - the shared page's document is the block model server/page-share.js accepts (checked by the server's own cleanDocument): a
+ *    two-column header with a stamp, the lines as a table with the totals in its footer, the payments, the notes; the lines and the
+ *    totals required (a leave-out of them is refused, #1652); `about` the invoice's id; plain text, no pictures;
  *  - Share is offered for a sent or paid invoice only, never a draft or a void one;
- *  - a client's name or a line's text with <script> or & is escaped on paper and plain (and accepted) on the shared page;
+ *  - a client's name or a line's text with <script> or & is escaped on paper and kept as written (and accepted) on the shared page;
  *  - the manifest declares the share page and the logo's uploads.
  * Exits 1 on failure.
  */
@@ -101,17 +102,17 @@ test('paid, void and draft: Void and Draft across them; what is paid and left as
 });
 test('Print reads nothing but the invoice: a changed rate, client or setting changes nothing', () => {
   assert.equal(lib.printHtml.length, 2, 'printHtml(invoice, formatter)');
-  assert.equal(lib.shareDocument.length, 3, 'shareDocument(invoice, formatter, leftOut)');
+  assert.equal(lib.shareDocument.length, 2, 'shareDocument(invoice, formatter)');
   const s = sent();
   const before = lib.printHtml(s, FMT);
-  const share = docText(lib.shareDocument(s, FMT, []));
+  const share = docText(lib.shareDocument(s, FMT));
   // Everything the invoice was made from changes afterwards.
   RATES.set('u-ana', { amount: 99900 });
   Object.assign(ACME, { name: 'Renamed Co', address: 'Elsewhere' });
   Object.assign(SETTINGS, { businessName: 'New name', businessTaxId: 'NEW' });
   try {
     assert.equal(lib.printHtml(s, FMT), before, 'the same printed page');
-    assert.equal(docText(lib.shareDocument(s, FMT, [])), share, 'the same shared page');
+    assert.equal(docText(lib.shareDocument(s, FMT)), share, 'the same shared page');
     assert.ok(!before.includes('Renamed Co') && !before.includes('New name'));
   } finally {
     RATES.set('u-ana', { amount: 8550 });
@@ -123,34 +124,67 @@ test('Print reads nothing but the invoice: a changed rate, client or setting cha
   const body = (name) => src.slice(src.indexOf(`function ${name}(`), src.indexOf('\n  }\n', src.indexOf(`function ${name}(`)));
   for (const f of ['printHtml', 'shareDocument']) for (const word of ['state.', 'host.', 'settings', 'rates', 'clientOf', 'totalsOf', 'timeCents']) assert.ok(!body(f).includes(word), `${f} does not read ${word}`);
 });
-test('the shared page\'s document: the shape the server accepts, one row per line, the totals in cents formatted', () => {
+test('the shared page\'s document: the block model the server accepts, a two-column header, the lines and totals as a table', () => {
   const s = part();
-  const doc = lib.shareDocument(s, FMT, []);
+  const doc = lib.shareDocument(s, FMT);
   const kept = cleanDocument(doc, lib.SHARE_KINDS.map((k) => k.id), []);
   assert.deepEqual(kept, doc, 'the server keeps it whole');
-  assert.deepEqual(doc.sections.map((x) => x.heading), ['Details', 'Lines', 'Totals']);
+  assert.deepEqual(doc.sections.map((x) => x.heading), ['Details', 'Lines', 'Payments', 'Notes']);
   assert.equal(doc.title, 'Invoice INV-2026-0014');
-  const [details, lines, totals] = doc.sections;
-  assert.deepEqual(details.rows.map((r) => r.title), ['INV-2026-0014', 'From Coffee Studio', 'Billed to Acme Ltd']);
-  assert.deepEqual(details.rows[0].lines.map((l) => [l.label, l.text]), [['Issued', 'day 2026-12-10'], ['Due', 'day 2027-01-09'], ['Currency', 'USD']]);
-  assert.deepEqual(details.rows[2].lines.map((l) => l.text), ['Jo Bloggs', '1 Road\nTown', 'jo@acme.test', 'Tax number GB123']);
-  assert.equal(lines.rows.length, s.lines.length, 'one row per line');
-  assert.deepEqual(lines.rows[0].lines.map((l) => [l.label, l.text]), [['Hours', '0 h 50 m'], ['Rate', 'USD 85.50 an hour'], ['Amount', 'USD 71.25']]);
-  assert.deepEqual(lines.rows[2].lines.map((l) => [l.label, l.text]), [['Amount', 'USD 50.00']], 'a hand line: its amount only');
-  const amount = (id) => totals.rows.find((r) => r.id === id).lines[0].text;
-  assert.deepEqual(['subtotal', 'tax-1', 'tax-2', 'total', 'paid', 'left'].map(amount), [s.totals.subtotal, s.taxes[0].amount, s.taxes[1].amount, s.totals.total, lib.paidCents(s), lib.leftCents(s)].map((c) => FMT.money(c, 'USD')));
-  assert.deepEqual(totals.rows.map((r) => r.title), ['Subtotal', 'VAT (20%)', 'City tax (2.5%)', 'Total', 'Paid', 'Left to pay', 'Notes']);
-  assert.equal(totals.note, undefined);
-  // No HTML, no pictures, no addresses to fetch: only the keys the shape has.
-  const keys = new Set();
-  const walk = (v) => { if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { keys.add(k); walk(x); } };
-  walk(doc);
-  assert.deepEqual([...keys].filter((k) => !['title', 'when', 'sections', 'heading', 'note', 'rows', 'id', 'icon', 'lines', 'kind', 'label', 'text'].includes(k)), []);
+  const [details, lines, payments, notes] = doc.sections;
+  // The header: two columns, from with the number and the days on the left, billed to and the state's stamp on the right.
+  const head = details.rows[0].blocks[0];
+  assert.equal(head.type, 'columns');
+  assert.equal(head.columns.length, 2);
+  const [left, right] = head.columns;
+  assert.deepEqual(left.map((b) => [b.type, b.label]), [['field', 'From'], ['field', 'Number'], ['field', 'Issued'], ['field', 'Due'], ['field', 'Currency']]);
+  assert.deepEqual(left[0].text, [{ text: 'Coffee Studio', marks: ['bold'] }, { text: '\n2 Lane\nCity\nTax number VAT999' }]);
+  assert.deepEqual(left.slice(1).map((b) => b.text), ['INV-2026-0014', 'day 2026-12-10', 'day 2027-01-09', 'USD']);
+  assert.deepEqual(right[0], { type: 'stamp', kind: 'invoice', text: 'Sent', tone: 'neutral' }, 'a sent invoice: a neutral stamp');
+  assert.deepEqual(right[1].label, 'Billed to');
+  assert.deepEqual(right[1].text, [{ text: 'Acme Ltd', marks: ['bold'] }, { text: '\nJo Bloggs\n1 Road\nTown\njo@acme.test\nTax number GB123' }]);
+  assert.deepEqual(lib.shareDocument(paid(), FMT).sections[0].rows[0].blocks[0].columns[1][0], { type: 'stamp', kind: 'invoice', text: 'Paid', tone: 'ok' }, 'a paid one: Paid, ok');
+  // The lines: a table, the money columns right aligned, the totals in its footer with the total last.
+  const table = lines.rows[0].blocks[0];
+  assert.equal(table.type, 'table');
+  assert.deepEqual(table.head, ['Description', 'Hours', 'Rate', 'Amount']);
+  assert.deepEqual(table.align, ['left', 'right', 'right', 'right']);
+  assert.equal(table.compact, true);
+  assert.equal(table.rows.length, s.lines.length, 'one table row per line');
+  assert.deepEqual(table.rows[0], ['Design work', '0 h 50 m', 'USD 85.50', 'USD 71.25']);
+  assert.deepEqual(table.rows[2], ['Setup fee', '', '', 'USD 50.00'], 'a hand line: its amount only');
+  assert.deepEqual(table.footer, [
+    ['', '', 'Subtotal', FMT.money(s.totals.subtotal, 'USD')], ['', '', 'VAT (20%)', FMT.money(s.taxes[0].amount, 'USD')],
+    ['', '', 'City tax (2.5%)', FMT.money(s.taxes[1].amount, 'USD')], ['', '', 'Total', FMT.money(s.totals.total, 'USD')],
+  ], 'subtotal, each tax, then the total last (the heaviest row), the stored amounts in cents formatted');
+  assert.equal(lines.required, true, 'the lines and the total can\'t be left out');
+  // The payments, then Paid and Left to pay.
+  const pays = payments.rows[0].blocks[0];
+  assert.equal(payments.required, true);
+  assert.deepEqual(pays.head, ['Day', 'Note', 'Amount']);
+  assert.deepEqual(pays.rows, [['day 2026-12-12', '', 'USD 10.00']]);
+  assert.deepEqual(pays.footer, [['', 'Paid', FMT.money(lib.paidCents(s), 'USD')], ['', 'Left to pay', FMT.money(lib.leftCents(s), 'USD')]]);
+  assert.deepEqual(notes.rows[0].blocks, [{ type: 'paragraph', kind: 'invoice', text: 'Pay by bank transfer.\nThank you.' }], 'the notes: a paragraph, line breaks kept');
+  // An invoice with no time line: Description and Amount only; with no payment, Paid and Left to pay alone.
+  const plain = sent({ draft: draft({ lines: [{ id: 'x1', text: 'Setup fee', amount: 5000 }], taxes: [] }) });
+  const pd = lib.shareDocument(plain, FMT);
+  assert.deepEqual(pd.sections[1].rows[0].blocks[0].head, ['Description', 'Amount']);
+  assert.deepEqual(pd.sections[1].rows[0].blocks[0].footer.map((r) => r[0]), ['Subtotal', 'Total']);
+  assert.equal(pd.sections[2].rows[0].blocks[0].head, undefined);
+  assert.doesNotThrow(() => cleanDocument(pd, ['invoice'], []), 'the server takes it');
+  // No HTML, no pictures, no addresses to fetch.
   assert.ok(!/https?:|\/api\/|<img|uploads/.test(docText(doc)), 'no picture and no address in it');
-  // A line left out in the sheet: the totals stay the whole invoice's, and the page says so.
-  const out = lib.shareDocument(s, FMT, ['line-2']);
-  assert.match(out.sections[2].note, /Some lines are left out/);
-  assert.equal(cleanDocument(out, ['invoice'], ['line-2']).sections[1].rows.length, s.lines.length - 1);
+});
+test('the lines and the totals can\'t be left out of a shared copy (#1652); the details and the notes can', () => {
+  const s = part();
+  const doc = lib.shareDocument(s, FMT);
+  for (const id of ['lines', 'payments']) assert.throws(() => cleanDocument(doc, ['invoice'], [id]), /can't be left out/, `leaving out ${id} is refused`);
+  const out = cleanDocument(doc, ['invoice'], ['details', 'notes']);
+  assert.deepEqual(out.sections.map((x) => x.rows.length), [0, 1, 1, 0], 'the details and the notes may go');
+  assert.equal(out.sections[1].rows[0].blocks[0].rows.length, s.lines.length, 'every line stays');
+});
+test('Share sends the invoice\'s id as what the link is about', () => {
+  assert.ok(page.includes("about: inv.id, build: () => shareDocument(inv, fmt) });"), 'about: the invoice\'s id');
 });
 test('Share is offered for a sent or paid invoice only', () => {
   assert.equal(lib.mayShare(sent()), true);
@@ -168,12 +202,13 @@ test('a <script> or & in a client\'s name or a line\'s text: escaped on paper, p
   assert.ok(!/<script|<b>|<img src/.test(html), 'no tag from the invoice reaches the page');
   assert.ok(html.includes('Bad &lt;script&gt;alert(1)&lt;/script&gt; &amp; Sons &quot;q&quot; &#39;a&#39;'));
   assert.ok(html.includes('Line &lt;b&gt;bold&lt;/b&gt; &amp; more'));
-  const doc = lib.shareDocument(s, FMT, []);
-  const kept = cleanDocument(doc, ['invoice'], []); // the server would refuse it (one sentence) if anything read as HTML
-  assert.ok(docText(kept).includes('& Sons') && docText(kept).includes('‹script>') && docText(kept).includes('Line ‹b>bold‹/b> & more'), 'plain text, the "<" that would read as a tag made a "‹"');
-  assert.ok(!/&amp;|&lt;/.test(docText(kept)), 'never HTML-escaped: the shared page draws plain text');
-  assert.equal(cleanDocument(lib.shareDocument({ ...s, notes: '3<4 and x < 5' }, FMT, []), ['invoice'], []).sections[2].rows.at(-1).lines[0].text, '3<4 and x < 5', 'a "<" that can\'t read as a tag stays');
-  assert.equal(cleanDocument(lib.shareDocument({ ...s, notes: 'a < b' }, FMT, []), ['invoice'], []).sections[2].rows.at(-1).lines[0].text, 'a ‹ b', 'one the server would read as a tag becomes "‹"');
+  const doc = lib.shareDocument(s, FMT);
+  const kept = cleanDocument(doc, ['invoice'], []); // the server takes text as text: no swap, no escape
+  assert.ok(docText(kept).includes('Bad <script>alert(1)</script> & Sons') && docText(kept).includes('Line <b>bold</b> & more') && docText(kept).includes('<img src=x onerror=alert(1)>'), 'a "<" stays as written');
+  assert.ok(!/&amp;|&lt;|‹/.test(docText(kept)), 'never HTML-escaped and never swapped: the shared page draws plain text');
+  const notesOf = (notes) => cleanDocument(lib.shareDocument({ ...s, notes }, FMT), ['invoice'], []).sections.at(-1).rows[0].blocks[0].text;
+  assert.equal(notesOf('3<4 and x < 5'), '3<4 and x < 5');
+  assert.equal(notesOf('a <b> c'), 'a <b> c', 'one that reads like a tag stays too');
 });
 test('the manifest: the share page and the logo\'s uploads; the page wires Print and the logo', () => {
   assert.deepEqual(raw.share, { page: true });

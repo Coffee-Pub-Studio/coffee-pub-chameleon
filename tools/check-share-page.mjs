@@ -118,6 +118,10 @@ const DOC = {
   bad({ type: 'paragraph', text: [{ text: '' }] }, /can't be empty/, 'an empty run is refused');
   bad({ type: 'paragraph', text: [] }, /can't be empty/, 'empty runs are refused');
   bad({ type: 'paragraph', text: [{ text: 'a\u0000b' }] }, /characters a shared page can't show/, 'a control character in a run is refused');
+  same(keep({ type: 'paragraph', text: [{ text: 'a', marks: ['bold'] }, { text: ' ' }, { text: 'b', marks: ['italic'] }] }).text[1], { text: ' ' }, 'a run that is only a space is taken (the one between "**a** *b*")');
+  bad({ type: 'paragraph', text: [{ text: 'a' }, { text: '' }] }, /text\[1\]\.text" can't be empty/, 'an empty run beside others is still refused');
+  bad({ type: 'paragraph', text: [{ text: 'a' }, { text: '\u0007' }] }, /characters a shared page can't show/, 'a run of only a control character is still refused');
+  bad({ type: 'paragraph', text: [{ text: '  ' }, { text: ' ', marks: ['bold'] }] }, /can't be empty/, 'runs that are all spaces are refused (the text needs a word)');
   bad({ type: 'paragraph', text: 'a⁦b' }, /characters a shared page can't show/, 'a character that turns text around in a block is refused');
   same(keep({ type: 'paragraph', text: 'x'.repeat(LIMIT.run) }).text.length, 2000, 'a string of 2000 characters is taken');
   bad({ type: 'paragraph', text: 'x'.repeat(LIMIT.run + 1) }, /over 2000 characters/, 'a string over 2000 characters is refused');

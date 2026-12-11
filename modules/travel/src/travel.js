@@ -1681,8 +1681,8 @@
   // (host.share.page): the kinds of detail as switches (none of them on, a shared link starts with the plan only), a Leave out on
   // each object, the preview of exactly what leaves, then the name, the end and Make link. The sheet asks `build` for the page
   // whenever a switch changes. It comes from the same rule as Print (shareView, travel-lib-share.js), so a link and a printed
-  // copy leave out and keep the same things; shareDocument words it as plain text for the server. Nothing here is sent until
-  // the person presses Make link, and the page is a copy as of that day.
+  // copy leave out and keep the same things; shareDocument builds it as blocks for the server (a note's Markdown through
+  // host.share.blocks). Nothing here is sent until the person presses Make link, and the page is a copy as of that day.
   function sharedPage({ included, leftOut }) {
     const on = new Set(included);
     const choice = { leave: leftOut, details: Object.fromEntries(SHARE_DETAILS.map((d) => [d.id, on.has(d.id)])), from: null, to: null };
@@ -1698,6 +1698,7 @@
       jointHeading: (j) => jointLabel(j.after),
       unscheduledHeading: () => 'Not on a day yet',
       time: tt, longDay, money, later: laterText, list: listWords, nights: (n) => words(n, 'night', 'nights'),
+      notes: (md) => host.share.blocks(md, { kind: 'notes' }),
     });
   }
   async function openShare() {

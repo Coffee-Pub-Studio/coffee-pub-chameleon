@@ -20,8 +20,8 @@
     "hash": "47c015dbea21f4b7"
   },
   "invoices": {
-    "version": "0.1.2",
-    "hash": "5c4c2455c6e08d7f"
+    "version": "0.1.3",
+    "hash": "55886b37ac6c954a"
   },
   "maps": {
     "version": "0.10.23",
@@ -52,8 +52,8 @@
     "hash": "2b11d273b70eb09e"
   },
   "travel": {
-    "version": "0.16.50",
-    "hash": "5b98858d0da24392"
+    "version": "0.16.51",
+    "hash": "2592dc0b12f345a3"
   },
   "vault": {
     "version": "0.4.11",

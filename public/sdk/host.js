@@ -392,14 +392,6 @@
       flush();
     };
     walk(src, [], null);
-    // A run of only spaces between two marked ones goes with the run before it (the server takes no run without a word in it).
-    for (let k = runs.length - 1; k >= 0; k--) {
-      if (runs[k].text.trim() || runs.length < 2) continue;
-      const plainish = (r) => r && !r.link && !(r.marks || []).includes('code'); // a space drawn in code or a link would show
-      const toPrev = k > 0 && (plainish(runs[k - 1]) || !plainish(runs[k + 1]));
-      if (toPrev) runs[k - 1].text += runs[k].text; else runs[k + 1].text = runs[k].text + runs[k + 1].text;
-      runs.splice(k, 1);
-    }
     // The server's limits: a run at most 2000 characters, 10,000 in all, 200 runs.
     const out = [];
     let total = 0;
@@ -408,7 +400,7 @@
       if (total + chars.length > SB.text) chars = [...chars.slice(0, Math.max(0, SB.text - total - 1)), '…'];
       for (let k = 0; k < chars.length && out.length < SB.runs; k += SB.run) {
         const piece = chars.slice(k, k + SB.run).join('');
-        if (piece.trim()) out.push({ ...r, text: piece });
+        out.push({ ...r, text: piece }); // a run of only spaces is fine (the server needs a word only in the text as a whole)
       }
       total += chars.length;
       if (total >= SB.text || out.length >= SB.runs) break;
@@ -417,7 +409,7 @@
     if (out.length === 1 && !out[0].marks && !out[0].link) return out[0].text;
     return out;
   }
-  const sbEmpty = (t) => (typeof t === 'string' ? !t.trim() : !t.length);
+  const sbEmpty = (t) => (typeof t === 'string' ? !t.trim() : t.every((r) => !r.text.trim()));
   // One table line into its cells ("| a | b |", a \| stays in its cell).
   const sbCells = (line) => {
     let s = line.trim();
