@@ -400,8 +400,8 @@ try {
   const layoutsOf = async (id) => (await as('GET', `/api/spaces/${id}/layouts`)).json;
   const sharedOf = async (id) => (await layoutsOf(id)).shared;
   const storedSpace = (dir, id) => readJson(path.join(dir, 'app.json')).spaces.find((x) => x.id === id);
-  // Each space's tabs and first visit as stored, whole: "byte for byte".
-  const barsOf = (dir, ids) => JSON.stringify(ids.map((id) => { const r = storedSpace(dir, id); return [r.tabs ?? null, r.defaultLayout ?? null]; }));
+  // Each space's tabs as stored, whole: "byte for byte" (the first shown tab opens first; there is no defaultLayout).
+  const barsOf = (dir, ids) => JSON.stringify(ids.map((id) => { const r = storedSpace(dir, id); return [r.tabs ?? null, 'defaultLayout' in r]; }));
   assert.equal((await as('POST', '/api/modules/bundled/calendar/install')).status, 201);
   assert.equal((await as('PATCH', '/api/modules/calendar', { enabled: true, allSpaces: true })).status, 200);
   // One and Two are made on Gaming, whose Workspace is one empty area, then set to read Travel: they read Travel and still hold the empty
@@ -741,9 +741,10 @@ try {
   await test('tabs: the offer names 20 of the spaces it could reset and counts the rest; resetSpaces resets every one, the full one is named and left, Other is not touched, the others with a space open are told', async () => {
     const extra = [];
     for (let i = 1; i <= 17; i += 1) extra.push(await readsMyWs(`Extra ${i}`));
-    // A space made on the template as it is now is not behind: it is left as it is, though the owner changed its first visit.
+    // A space made on the template as it is now is not behind: it is left as it is, though the owner changed its order of tabs.
     const current = await makeSpace('Current', { template: 'my-ws' });
-    assert.equal((await as('PATCH', `/api/spaces/${current}`, { defaultLayout: null })).status, 200);
+    const currentTabs = (await layoutsOf(current)).tabs;
+    assert.equal((await as('PATCH', `/api/spaces/${current}`, { tabs: { order: [...currentTabs.order].reverse(), hide: currentTabs.hide } })).status, 200);
     const currentBefore = stored([current]);
     const o = (await as('GET', '/api/environment/template')).json.offer;
     assert.deepEqual([o.resettable.count, o.resettable.spaces.length, o.resettable.more], [22, 20, 2], '22 behind: 20 named, 2 more');
@@ -762,7 +763,7 @@ try {
     assert.deepEqual([JSON.stringify(await layoutsOf(nine)), storedKey(nine)], ninePlace, 'and left as it was, key too');
     assert.equal((await layoutsOf(nine)).tabsBehind, true, 'it still shows the notice');
     assert.equal(stored([other]), otherBefore, 'Other reads Project: not touched');
-    assert.equal(stored([current]), currentBefore, 'a space that is not behind is not reset: its own first visit stays');
+    assert.equal(stored([current]), currentBefore, 'a space that is not behind is not reset: its own order of tabs stays');
     const fresh = await makeSpace('Fresh', { template: 'my-ws' });
     for (const id of [t1, t2, mine, dark, ...extra]) {
       assert.equal(storedKey(id), storedKey(fresh), `${id}: the key of the template as it is now`);
@@ -771,7 +772,7 @@ try {
     const one = await layoutsOf(t1);
     const byName = Object.fromEntries(one.shared.map((l) => [l.name, l.id]));
     assert.deepEqual(one.tabs.order.slice(0, 3), [byName.Board, byName.Plan, byName.Notes], 'the template\'s order, as a new space has it');
-    assert.deepEqual([one.tabs.hide.includes(byName.Notes), one.tabs.hide.includes(byName.Plan), one.defaultLayout], [true, false, byName.Board], 'Notes hidden, the first shown opens first');
+    assert.deepEqual([one.tabs.hide.includes(byName.Notes), one.tabs.hide.includes(byName.Plan), one.firstVisit.layout, 'defaultLayout' in one], [true, false, byName.Board, false], 'Notes hidden, the first shown opens first');
     assert.equal((await layoutsOf(extra.at(-1))).tabs.order[0], (await sharedOf(extra.at(-1))).find((l) => l.name === 'Board').id, 'one past the 20 named was reset too');
     // Told: once for the tabs of each space, to the others with it open.
     await sT1.until((e) => e.type === 'workspace-changed' && e.change === 'tabs');
