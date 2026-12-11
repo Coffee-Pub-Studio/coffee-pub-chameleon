@@ -23,7 +23,12 @@
 // Ids, for a page and its checks: the list `${idPrefix}-tabs`, each row `${idPrefix}-tab-<id>`, each section
 // `${idPrefix}-content-<id>`, the phone selector `${idPrefix}-pick`. Each row and section carries data-tab="<id>".
 // Returns { el, select(id, { focus }), current(), ids(), shownIds(), section(id), setShown(id, on), setLabel(id, words),
-// setBar(bar), paint({ dirty, anyDirty }) }.
+// add(groupId, item, { before }), setBar(bar), paint({ dirty, anyDirty }) }.
+//
+// A group may have an `id`, so a page can add a section to it later with add(groupId, item, { before }): a section whose
+// existence is known only once an answer comes (a module's place in the Modules group, once the module's settings are read).
+// The row goes before the row `before` names (else last in its group); add answers the new section, or the one already there
+// under that id. A group with no row shown is hidden, heading and all.
 //
 // The pieces a section's html uses, as strings (every word in them is escaped by the caller or here):
 //   moreHtml(inner)              the "More" disclosure (.sdk-more): long help, opened by a tap or the keyboard (a <details>)
@@ -41,7 +46,7 @@ export function createSettingsPlace({ doc = document, idPrefix = 'place', label 
   const el = doc.createElement('div');
   el.className = 'sdk-place';
   const rowHtml = (it) => `<button type="button" role="tab" class="sdk-place-item" id="${p}-tab-${esc(it.id)}" data-tab="${esc(it.id)}" aria-controls="${p}-content-${esc(it.id)}" aria-selected="false" tabindex="-1"${it.hidden ? ' hidden' : ''}>${ICON.test(it.icon || '') ? `<i class="fa-solid fa-${it.icon} fa-fw" aria-hidden="true"></i>` : ''}<span class="sdk-place-label">${esc(it.label)}</span><span class="sdk-place-dot" aria-hidden="true" hidden></span><span class="visually-hidden sdk-place-unsaved"></span></button>`;
-  const groupHtml = (g) => `<div class="sdk-place-group" role="none">${g.heading ? `<p class="sdk-place-group-head" aria-hidden="true">${esc(g.heading)}</p>` : ''}${(g.items || []).map(rowHtml).join('')}</div>`;
+  const groupHtml = (g) => `<div class="sdk-place-group" role="none"${g.id ? ` data-group="${esc(g.id)}"` : ''}>${g.heading ? `<p class="sdk-place-group-head" aria-hidden="true">${esc(g.heading)}</p>` : ''}${(g.items || []).map(rowHtml).join('')}</div>`;
   const sectionHtml = (it) => `<section role="tabpanel" class="sdk-place-section" id="${p}-content-${esc(it.id)}" data-tab="${esc(it.id)}" aria-labelledby="${p}-title-${esc(it.id)}" tabindex="-1" hidden>
       <header class="sdk-place-head"><h3 class="sdk-place-title" id="${p}-title-${esc(it.id)}">${esc(it.title || it.label)}</h3>${it.lede ? `<p class="sdk-place-lede">${esc(it.lede)}</p>` : ''}</header>
       ${it.html || ''}</section>`;
@@ -57,6 +62,11 @@ export function createSettingsPlace({ doc = document, idPrefix = 'place', label 
   const rowOf = (id) => [...list.querySelectorAll('.sdk-place-item')].find((b) => b.dataset.tab === id) || null;
   const sectionOf = (id) => [...body.querySelectorAll(':scope > .sdk-place-section')].find((s) => s.dataset.tab === id) || null;
   const shownIds = () => [...list.querySelectorAll('.sdk-place-item')].filter((b) => !b.hidden).map((b) => b.dataset.tab);
+  const fromHtml = (html) => { const box = doc.createElement('div'); box.innerHTML = html; return box.firstElementChild; };
+  // A group with no row shown is hidden, its heading too.
+  function paintGroups() {
+    for (const g of list.querySelectorAll('.sdk-place-group')) g.hidden = ![...g.querySelectorAll('.sdk-place-item')].some((b) => !b.hidden);
+  }
   let now = null;
   let bar = null;
   let last = { dirty: new Set(), anyDirty: false };
@@ -124,8 +134,30 @@ export function createSettingsPlace({ doc = document, idPrefix = 'place', label 
     const row = rowOf(id);
     if (!row || row.hidden === !on) return;
     row.hidden = !on;
+    paintGroups();
     if (!on && now === id) select(shownIds()[0]);
     fillPick();
+  }
+  // A section added once the page knows it is wanted, to the group `groupId` names, before the row `before` names.
+  function add(groupId, item, { before = null } = {}) {
+    const g = groups.find((x) => x.id === groupId);
+    const box = g ? [...list.querySelectorAll('.sdk-place-group')].find((x) => x.dataset.group === groupId) : null;
+    if (!g || !box || !item || !item.id) return null;
+    if (rowOf(item.id)) return sectionOf(item.id);
+    const it = { ...item, group: g };
+    const at = before ? (g.items || []).findIndex((x) => x.id === before) : -1;
+    if (!g.items) g.items = [];
+    if (at < 0) g.items.push(item); else g.items.splice(at, 0, item);
+    items.push(it);
+    const row = fromHtml(rowHtml(it));
+    const next = at < 0 ? null : rowOf(before);
+    if (next) box.insertBefore(row, next); else box.appendChild(row);
+    const section = fromHtml(sectionHtml(it));
+    body.appendChild(section);
+    if (last.dirty.has(item.id)) paint(last);
+    paintGroups();
+    fillPick();
+    return section;
   }
   function setLabel(id, words) {
     const row = rowOf(id);
@@ -148,6 +180,7 @@ export function createSettingsPlace({ doc = document, idPrefix = 'place', label 
     select(all[(to + all.length) % all.length].dataset.tab, { focus: true });
   });
   pick.addEventListener('change', () => select(pick.value));
+  paintGroups();
   fillPick();
 
   return {
@@ -159,6 +192,7 @@ export function createSettingsPlace({ doc = document, idPrefix = 'place', label 
     section: sectionOf,
     setShown,
     setLabel,
+    add,
     setBar: (b) => { bar = b; paintBar(); },
     paint,
   };

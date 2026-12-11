@@ -1,13 +1,25 @@
 // The forms for the settings modules declare (module.json `settings`): one card per module that has settings of
 // a scope, one control per setting, a Save on each card. Used on the Modules tab (the server's), a space's page (the
 // space's), the page a space's moderators use (module-settings.html) and the profile page (a person's own); and,
-// without the cards' Saves (`draft: true`), in the Set up panel's modules tab, whose own Save sends them. The
+// without the cards' Saves (`draft: true`), in the Set up panel's module places (one module each), whose own Save sends them. The
 // server decides who may change what; this only draws what it is given.
 import { api, escapeHtml, word, accessKeyHeaders, hasOwnerRights } from '/brand.js';
 import { goToIssueService } from '/issue-service.js';
 import { confirmDialog } from '/confirm.js';
 import { colourFields } from '/colour-field.js';
 import { listControl, readList, wireList, listWords } from '/list-rows.js';
+import { moreHtml } from '/settings-place.js';
+
+// A setting's help in the draft mode (the settings place, plan-settings-cleanup.md, decision 6): one sentence of at most 60
+// characters is a helper line (.sdk-hint); longer help goes behind More (.sdk-more), so a module whose words are long still
+// draws tidily until its agent shortens them (tools/check-forms.mjs lists those modules). Elsewhere it stays the old line.
+export const HELP_MAX = 60;
+export const shortHelp = (text) => String(text).length <= HELP_MAX && (String(text).match(/[.!?](?=\s|$)/g) || []).length <= 1;
+function helpHtml(text, draft) {
+  if (!text) return '';
+  if (!draft) return `<p class="hint">${escapeHtml(text)}</p>`;
+  return shortHelp(text) ? `<span class="sdk-hint">${escapeHtml(text)}</span>` : moreHtml(`<p>${escapeHtml(text)}</p>`);
+}
 
 // A secret setting (a key): a write-only box. It is always empty when drawn; the server never sends the value, only whether one
 // is set. "Replace" opens the box, "Clear" takes the key away now. Only an owner is ever given this form (the settings route is
@@ -389,20 +401,26 @@ function readCard(card, module) {
 // left hidden when there is nothing to set. Two modes:
 //   - each card with its own Save (the default: Manage's Modules tab, Profile, the old space pages), which sends its
 //     values as it is pressed;
-//   - `draft: true` (the Set up panel, plan-setup-panel.md, step 5): no Save on the cards; nothing is sent from here
+//   - `draft: true` (the Set up panel's module places, plan-settings-cleanup.md, step 2): no Save on the cards, and each
+//     setting's help a helper line or behind More (helpHtml); nothing is sent from here
 //     but deleting a file (an action, at once). The answer reports the values and what changed, so the surface's own
 //     Save sends them: { modules, changes(), saved(id), sectionOf(id) }. `changes()` is [{ id, name, values }] for each
 //     module whose values differ from what was drawn; `saved(id)` makes the values now shown the ones to compare with;
 //     `sectionOf(id)` is the module's section (its element). `onChange()` is told after any edit (and after a file is deleted).
-// The answer is null when there is nothing to set (or the person may not set it).
-export async function renderModuleSettings(container, { scope, space = null, only = '', heading = true, draft = false, onChange = null }) {
+// The answer is null when there is nothing to set (or the person may not set it). `modules`, when given, is the list
+// GET /api/module-settings/<scope> answered already (the Set up panel reads it once and draws each module in its own place),
+// so it is not asked again.
+export async function renderModuleSettings(container, { scope, space = null, only = '', heading = true, draft = false, onChange = null, modules: given = null }) {
   container.hidden = true;
   let modules;
-  try {
-    const q = space ? `?space=${encodeURIComponent(space)}` : '';
-    modules = (await api('GET', `/api/module-settings/${scope}${q}`)).modules;
-  } catch {
-    return null; // not something this person may set here
+  if (Array.isArray(given)) modules = given;
+  else {
+    try {
+      const q = space ? `?space=${encodeURIComponent(space)}` : '';
+      modules = (await api('GET', `/api/module-settings/${scope}${q}`)).modules;
+    } catch {
+      return null; // not something this person may set here
+    }
   }
   if (only) modules = modules.filter((m) => m.id === only);
   if (!modules.length) return null;
@@ -411,9 +429,9 @@ export async function renderModuleSettings(container, { scope, space = null, onl
     ? `<h4 class="module-settings-name" id="module-settings-name-${escapeHtml(m.id)}"><i class="fa-solid fa-${escapeHtml(m.icon)} fa-fw" aria-hidden="true"></i> ${escapeHtml(m.name)}</h4>`
     : `<h3><i class="fa-solid fa-${escapeHtml(m.icon)} fa-fw" aria-hidden="true"></i> ${escapeHtml(m.name)}</h3>`);
   container.innerHTML = modules.map((m) => `
-    <div class="module-settings-card${draft ? ' module-settings-draft' : ''}" data-module="${escapeHtml(m.id)}"${draft ? ` role="group" aria-labelledby="module-settings-name-${escapeHtml(m.id)}"` : ''}>
+    <div class="module-settings-card${draft ? ' module-settings-draft' : ''}" data-module="${escapeHtml(m.id)}"${draft && heading ? ` role="group" aria-labelledby="module-settings-name-${escapeHtml(m.id)}"` : ''}>
       ${heading ? headingHtml(m) : ''}
-      <div class="module-settings-fields">${m.settings.map((d) => `<div class="module-setting"${d.locked ? ' data-locked' : ''}${d.showWhen ? ` data-when-key="${escapeHtml(d.showWhen.key)}" ${d.showWhen.not !== undefined ? `data-when-not="${escapeHtml(d.showWhen.not)}"` : `data-when-value="${escapeHtml(d.showWhen.value)}"`}` : ''}>${control(d, draft)}${d.help ? `<p class="hint">${escapeHtml(d.help)}</p>` : ''}${markLine(d, draft)}</div>`).join('')}</div>
+      <div class="module-settings-fields">${m.settings.map((d) => `<div class="module-setting"${d.locked ? ' data-locked' : ''}${d.showWhen ? ` data-when-key="${escapeHtml(d.showWhen.key)}" ${d.showWhen.not !== undefined ? `data-when-not="${escapeHtml(d.showWhen.not)}"` : `data-when-value="${escapeHtml(d.showWhen.value)}"`}` : ''}>${control(d, draft)}${helpHtml(d.help, draft)}${markLine(d, draft)}</div>`).join('')}</div>
       ${draft ? '' : '<div class="row"><button class="btn btn-primary btn-small" data-save type="button">Save</button><span class="status" data-status></span></div>'}
     </div>`).join('');
   // What the chosen option says (its own help, more than a line can hold), and the settings that only apply to a choice.
