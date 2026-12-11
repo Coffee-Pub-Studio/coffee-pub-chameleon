@@ -328,6 +328,253 @@
     return out.join('');
   }
 
+  // host.share.blocks (documentation/plans/plan-shared-pages-rich.md, "The SDK and the sheet"): the small Markdown that host.util.markdown
+  // reads, plus ~~strike~~, task lists (- [ ] and - [x]), GFM tables and a --- divider, turned into a shared page's blocks for one row's
+  // `blocks` (server/page-share.js, the block model). A pure function: no HTML ever passes through (a "<" stays a character, the page draws
+  // text as text), a link that is not an absolute https, http or mailto address stays as the words written, and what is over the server's
+  // limits is cut short with "…" rather than refused. `kind` is the kind of detail every block gets.
+  const SB = { run: 2000, text: 10000, runs: 200, blocks: 100, cols: 20, rows: 1000, items: 500, depth: 3, link: 2000 };
+  const SB_KIND_RE = /^[a-z][a-z0-9-]{0,31}$/;
+  // Control characters the server refuses (a line break and a tab stay), and the ones that turn or hide text.
+  const SB_DROP_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F‪-‮⁦-⁩​-‍⁠﻿]/g;
+  const sbChars = (s) => Array.from(s);
+  const sbCut = (s, max) => { const a = sbChars(s); return a.length > max ? `${a.slice(0, max - 1).join('')}…` : s; };
+  function sbLink(v) {
+    if (typeof v !== 'string' || !/^(?:https?:\/\/|mailto:)/i.test(v) || /[\s\u0000-\u001F\u007F-\u009F]/.test(v) || sbChars(v).length > SB.link) return null;
+    let u;
+    try { u = new URL(v); } catch (err) { return null; }
+    if (!['https:', 'http:', 'mailto:'].includes(u.protocol) || u.username || u.password || (u.protocol !== 'mailto:' && !u.hostname) || u.href.length > SB.link) return null;
+    return u.href;
+  }
+  // Inline Markdown to runs: [{ text, marks?, link? }], merged where they match; a plain string when there is nothing but text.
+  function sbInline(src) {
+    const runs = [];
+    const push = (text, marks, link) => {
+      if (!text) return;
+      const m = ['bold', 'italic', 'strike', 'code'].filter((k) => marks.includes(k));
+      const last = runs[runs.length - 1];
+      if (last && (last.link || null) === (link || null) && (last.marks || []).join() === m.join()) { last.text += text; return; }
+      runs.push({ text, ...(m.length ? { marks: m } : {}), ...(link ? { link } : {}) });
+    };
+    const isWord = (c) => Boolean(c) && /[\p{L}\p{N}_]/u.test(c);
+    const walk = (s, marks, link) => {
+      let plain = '';
+      const flush = () => { push(plain, marks, link); plain = ''; };
+      let i = 0;
+      while (i < s.length) {
+        const c = s[i];
+        const rest = s.slice(i);
+        let m;
+        if (c === '\\' && i + 1 < s.length && /[\\`*_~[\]()#>|!-]/.test(s[i + 1])) { plain += s[i + 1]; i += 2; continue; }
+        if (c === '`' && (m = /^`([^`\n]+)`/.exec(rest))) { flush(); push(m[1], [...marks, 'code'], link); i += m[0].length; continue; }
+        if (c === '[' && !link && (m = /^\[([^\]\n]+)\]\(([^\s)]+)\)/.exec(rest))) {
+          const href = sbLink(m[2]);
+          if (href) { flush(); walk(m[1], marks, href); i += m[0].length; continue; }
+          plain += m[0]; i += m[0].length; continue; // not an address a page may link to: the words as written
+        }
+        if (!link && (c === 'h' || c === 'H') && !isWord(s[i - 1]) && (m = /^https?:\/\/[^\s<]+[^\s<.,;:!?)"']/i.exec(rest))) {
+          const href = sbLink(m[0]);
+          if (href) { flush(); push(m[0], marks, href); i += m[0].length; continue; }
+        }
+        if (c === '*' && s[i + 1] === '*') {
+          // **bold**, which may hold *italic*: the closing pair is the last two of a run of stars ("**a *b***").
+          let close = s.indexOf('**', i + 2);
+          while (close > 0 && s[close + 2] === '*') close += 1;
+          if (close > i + 2 && !s.slice(i + 2, close).includes('\n')) { flush(); walk(s.slice(i + 2, close), [...marks, 'bold'], link); i = close + 2; continue; }
+        }
+        if (c === '_' && s[i + 1] === '_' && !isWord(s[i - 1]) && (m = /^__([^_\n]+)__(?![\p{L}\p{N}_])/u.exec(rest))) { flush(); walk(m[1], [...marks, 'bold'], link); i += m[0].length; continue; }
+        if (c === '~' && s[i + 1] === '~' && (m = /^~~([^~\n]+)~~/.exec(rest))) { flush(); walk(m[1], [...marks, 'strike'], link); i += m[0].length; continue; }
+        if (c === '*' && (m = /^\*((?:\*\*[^*\n]+\*\*|[^*\n])+)\*/.exec(rest))) { flush(); walk(m[1], [...marks, 'italic'], link); i += m[0].length; continue; }
+        if (c === '_' && !isWord(s[i - 1]) && (m = /^_([^_\n]+)_(?![\p{L}\p{N}_])/u.exec(rest))) { flush(); walk(m[1], [...marks, 'italic'], link); i += m[0].length; continue; }
+        plain += c;
+        i += 1;
+      }
+      flush();
+    };
+    walk(src, [], null);
+    // A run of only spaces between two marked ones goes with the run before it (the server takes no run without a word in it).
+    for (let k = runs.length - 1; k >= 0; k--) {
+      if (runs[k].text.trim() || runs.length < 2) continue;
+      const plainish = (r) => r && !r.link && !(r.marks || []).includes('code'); // a space drawn in code or a link would show
+      const toPrev = k > 0 && (plainish(runs[k - 1]) || !plainish(runs[k + 1]));
+      if (toPrev) runs[k - 1].text += runs[k].text; else runs[k + 1].text = runs[k].text + runs[k + 1].text;
+      runs.splice(k, 1);
+    }
+    // The server's limits: a run at most 2000 characters, 10,000 in all, 200 runs.
+    const out = [];
+    let total = 0;
+    for (const r of runs) {
+      let chars = sbChars(r.text);
+      if (total + chars.length > SB.text) chars = [...chars.slice(0, Math.max(0, SB.text - total - 1)), '…'];
+      for (let k = 0; k < chars.length && out.length < SB.runs; k += SB.run) {
+        const piece = chars.slice(k, k + SB.run).join('');
+        if (piece.trim()) out.push({ ...r, text: piece });
+      }
+      total += chars.length;
+      if (total >= SB.text || out.length >= SB.runs) break;
+    }
+    if (!out.length) return '';
+    if (out.length === 1 && !out[0].marks && !out[0].link) return out[0].text;
+    return out;
+  }
+  const sbEmpty = (t) => (typeof t === 'string' ? !t.trim() : !t.length);
+  // One table line into its cells ("| a | b |", a \| stays in its cell).
+  const sbCells = (line) => {
+    let s = line.trim();
+    if (s.startsWith('|')) s = s.slice(1);
+    if (s.endsWith('|') && !s.endsWith('\\|')) s = s.slice(0, -1);
+    const cells = [];
+    let cur = '';
+    for (let i = 0; i < s.length; i++) {
+      if (s[i] === '\\' && s[i + 1] === '|') { cur += '|'; i += 1; } else if (s[i] === '|') { cells.push(cur.trim()); cur = ''; } else cur += s[i];
+    }
+    cells.push(cur.trim());
+    return cells;
+  };
+  const SB_DELIM_RE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+  const SB_ITEM_RE = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/;
+  const SB_RULE_RE = /^\s{0,3}([-*_])(\s*\1){2,}\s*$/;
+  function shareBlocks(markdown, opts) {
+    const o = opts && typeof opts === 'object' ? opts : {};
+    const kind = o.kind;
+    if (typeof kind !== 'string' || !SB_KIND_RE.test(kind)) throw Object.assign(new Error('host.share.blocks needs { kind }: one of the ids of your list of what is included.'), { status: 400 });
+    const lines = String(markdown == null ? '' : markdown).replace(SB_DROP_RE, '').replace(/\r\n?/g, '\n').split('\n');
+    return sbParse(lines, kind, false).slice(0, SB.blocks);
+  }
+  // Lines into blocks. `inQuote`: only paragraphs and lists come out (a quote holds nothing else).
+  function sbParse(lines, kind, inQuote) {
+    const out = [];
+    let count = 0;
+    const add = (b) => {
+      const n = 1 + (b.blocks ? b.blocks.length : 0);
+      if (count + n > SB.blocks) return;
+      count += n;
+      out.push(b);
+    };
+    const para = (text) => { const t = sbInline(text); if (!sbEmpty(t)) add({ type: 'paragraph', kind, text: t }); };
+    let i = 0;
+    const blank = (l) => !l.trim();
+    const startsBlock = (l, next) => /^\s*```/.test(l) || /^\s*>/.test(l) || /^#{1,6}\s+\S/.test(l) || SB_RULE_RE.test(l) || SB_ITEM_RE.test(l) || (l.includes('|') && next !== undefined && SB_DELIM_RE.test(next) && next.includes('-'));
+    while (i < lines.length && count < SB.blocks) {
+      const line = lines[i];
+      if (blank(line)) { i += 1; continue; }
+      // A fenced code block, to its closing fence (or the end, when it has none).
+      if (/^\s*```/.test(line)) {
+        const code = [];
+        i += 1;
+        while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) { code.push(lines[i]); i += 1; }
+        i += 1;
+        const text = sbCut(code.join('\n').replace(/\t/g, '    '), SB.text);
+        if (text.trim()) {
+          if (inQuote) para(text);
+          else add({ type: 'code', kind, text });
+        }
+        continue;
+      }
+      // A quote: its lines read again as blocks; only its paragraphs and lists are kept.
+      if (/^\s*>/.test(line)) {
+        const inner = [];
+        while (i < lines.length && /^\s*>/.test(lines[i])) { inner.push(lines[i].replace(/^\s*>\s?/, '')); i += 1; }
+        const blocks = sbParse(inner, kind, true);
+        if (inQuote) blocks.forEach(add);
+        else if (blocks.length) add({ type: 'quote', kind, blocks });
+        continue;
+      }
+      const hd = /^(#{1,6})\s+(.+?)(?:\s+#+)?\s*$/.exec(line);
+      if (hd) {
+        i += 1;
+        const text = sbInline(hd[2]);
+        if (sbEmpty(text)) continue;
+        if (inQuote) add({ type: 'paragraph', kind, text });
+        else add({ type: 'heading', kind, level: Math.min(3, hd[1].length), text });
+        continue;
+      }
+      if (SB_RULE_RE.test(line)) { i += 1; if (!inQuote) add({ type: 'divider', kind }); continue; }
+      // A table: a line of cells, then the line of dashes that says how each column aligns, then its rows.
+      if (line.includes('|') && i + 1 < lines.length && SB_DELIM_RE.test(lines[i + 1]) && lines[i + 1].includes('-')) {
+        const head = sbCells(line).slice(0, SB.cols);
+        const width = head.length;
+        const align = sbCells(lines[i + 1]).slice(0, width).map((c) => (/^:-+:$/.test(c) ? 'center' : /-:$/.test(c) ? 'right' : 'left'));
+        while (align.length < width) align.push('left');
+        i += 2;
+        const rows = [];
+        while (i < lines.length && !blank(lines[i]) && lines[i].includes('|')) {
+          if (rows.length < SB.rows) {
+            const cells = sbCells(lines[i]).slice(0, width);
+            while (cells.length < width) cells.push('');
+            rows.push(cells.map((c) => sbInline(c)));
+          }
+          i += 1;
+        }
+        if (inQuote) {
+          for (const r of [head.map((c) => sbInline(c)), ...rows]) para(r.map((c) => (typeof c === 'string' ? c : c.map((x) => x.text).join(''))).join(' | '));
+          continue;
+        }
+        add({ type: 'table', kind, head: head.map((c) => sbInline(c)), rows, ...(align.some((a) => a !== 'left') ? { align } : {}) });
+        continue;
+      }
+      // A list: its entries by their indent, at most 3 deep; a list whose entries all start [ ] or [x] is a task list.
+      if (SB_ITEM_RE.test(line)) {
+        const first = SB_ITEM_RE.exec(line);
+        const ordered = /\d/.test(first[2]);
+        const entries = []; // { indent, text }
+        while (i < lines.length) {
+          const l = lines[i];
+          const m = SB_ITEM_RE.exec(l);
+          if (m) {
+            if (m[1].length === 0 && /\d/.test(m[2]) !== ordered && entries.length) break; // another kind of list starts
+            entries.push({ indent: m[1].replace(/\t/g, '    ').length, text: m[3] });
+            i += 1;
+            continue;
+          }
+          if (blank(l) || startsBlock(l, lines[i + 1]) || !/^\s+\S/.test(l)) break;
+          entries[entries.length - 1].text += `\n${l.trim()}`; // an indented line goes on with the entry above
+          i += 1;
+        }
+        const top = entries.filter((e) => e.indent <= entries[0].indent);
+        const task = /^\[([ xX])\]\s+/;
+        if (!inQuote && top.every((e) => task.test(e.text))) {
+          const items = [];
+          for (const e of entries) {
+            if (items.length >= SB.items) break;
+            const tm = task.exec(e.text);
+            const text = sbInline(tm ? e.text.slice(tm[0].length) : e.text);
+            if (!sbEmpty(text)) items.push({ done: Boolean(tm && tm[1] !== ' '), text });
+          }
+          if (items.length) add({ type: 'tasks', kind, items });
+          continue;
+        }
+        // Nest by indent: deeper than the entry above goes under it, at most 3 deep.
+        const root = [];
+        const stack = [{ indent: -1, items: root }];
+        let seen = 0;
+        for (const e of entries) {
+          if (seen >= SB.items) break;
+          const text = sbInline(e.text);
+          if (sbEmpty(text)) continue;
+          while (stack.length > 1 && e.indent <= stack[stack.length - 1].indent) stack.pop();
+          const entry = { text };
+          stack[stack.length - 1].items.push(entry);
+          seen += 1;
+          if (stack.length < SB.depth) { // an entry 3 deep takes no entries of its own: deeper ones go beside it
+            entry.items = [];
+            stack.push({ indent: e.indent, items: entry.items });
+          }
+        }
+        const prune = (list) => list.map((x) => (x.items && x.items.length ? { text: x.text, items: prune(x.items) } : { text: x.text }));
+        const items = prune(root);
+        if (items.length) add({ type: 'list', kind, ...(ordered ? { ordered: true } : {}), items });
+        continue;
+      }
+      // A paragraph: its lines, a line break kept between them, to a blank line or another block.
+      const words = [line];
+      i += 1;
+      while (i < lines.length && !blank(lines[i]) && !startsBlock(lines[i], lines[i + 1])) { words.push(lines[i]); i += 1; }
+      para(words.map((w) => w.trim()).join('\n'));
+    }
+    return out;
+  }
+
   // Markdown and HTML to plain text, for a field a module shows as plain text (a title, a form field, a description):
   // **bold**, *italic*, ~~struck~~ and `code` unmarked; [text](address) as "text (address)" and a picture as its words;
   // headings and quotes unmarked; a list's lines start "- " (a numbered list keeps its numbers); fences, rules and the
@@ -7339,21 +7586,40 @@
     // a "Leave out" for each object), a preview of exactly what leaves the server, a name, when it ends (Never, 7, 30 or 90 days),
     // an optional password, Make link (the address is shown once, with Copy) and the links already made (Update the shared copy,
     // Turn off). The link keeps a copy as of the day it was made; the maker updates it.
-    //   page({ title?, list, build, words? })  opens the sheet. Resolves true when it is up (false when the person may not share).
+    //   page({ title?, list, build, words?, about? })  opens the sheet. Resolves true when it is up (false when the person may not share).
     //     list    the kinds of detail: [{ id, label, note?, icon?, on? }] -- `id` lower case letters, digits and dashes; `label` and `note`
     //             the plain words beside the switch; `on` whether it starts on (the module's defaults). At most 30.
     //     build   ({ included: [id], leftOut: [objectId] }) -> a document (or a promise of one), called whenever the person changes a
-    //             switch. { title, when?, sections: [{ heading, note?, rows: [{ id, time?, icon?, title, lines: [{ kind, label?, text }] }] }] }:
-    //             plain text only (no HTML, files or addresses to fetch), `icon` a Font Awesome name such as plane, `kind` one of the
-    //             list's ids. Build the whole page for these two lists; the sheet and the server also drop a line whose kind is off
-    //             and a row in `leftOut`, so a mistake here cannot send what the person switched off. The limits are the server's
-    //             (server/page-share.js, LIMIT): a refusal is shown to the person in its own words.
+    //             switch. { title, when?, sections: [{ heading, note?, required?, rows: [{ id, time?, icon?, title?, required?, blocks }] }] },
+    //             the block model of documentation/plans/plan-shared-pages-rich.md ("The contract"; server/page-share.js, its header):
+    //             every block is { type, kind, ... }, `kind` one of the list's ids, and `type` one of
+    //               heading { level: 1|2|3, text }   paragraph { text }   field { label?, text }   code { text }   divider {}
+    //               list { ordered?, items: [{ text, items? }] } (3 deep)   tasks { items: [{ done, text }] }
+    //               table { head?: [text], rows: [[text]], footer?: [[text]], align?: ['left'|'center'|'right'], compact? }
+    //               quote { blocks: [paragraph|list] }   columns { columns: [[block]] } (2 or 3)   stamp { text, tone: neutral|ok|warn|danger }
+    //             `text` is a string or runs [{ text, marks?: [bold|italic|strike|code], link?: https, http or mailto address }]; a line
+    //             break shows as one. Never HTML: a "<" is a character, and the page draws every word as text. `icon` a Font Awesome name
+    //             such as plane. `required: true` on a row or a section: the sheet offers no Leave out for it ("Always shown"). Build
+    //             the whole page for these two lists; the sheet and the server also drop a block whose kind is off and a row in
+    //             `leftOut`, so a mistake here cannot send what the person switched off. The limits are the server's (server/page-share.js,
+    //             LIMIT): a refusal is shown to the person in its own words. share.blocks(markdown, { kind }) makes blocks from Markdown.
     //     words   { section, row } what a section and a row are called in the sheet's sentence ('day' and 'thing'); default 'section' and 'thing'.
-    //   links()  opens the list of the links already made (Update the shared copy, Turn off); Update needs the last page() call's list and build.
+    //     about   the module's own id of what it shares (an invoice's, a document's): letters, digits and _ : . -, at most 64. The links
+    //             are made about it, and the sheet's "Links already made" and links() show only its links. Without it, every link of
+    //             the module in the space.
+    //   links()  opens the list of the links already made (Update the shared copy, Turn off); Update needs the last page() call's list and
+    //            build, and the list keeps that call's `about`.
+    //   blocks(markdown, { kind }) -> [block]  (not a promise) Markdown turned into blocks for a row's `blocks`, each of kind `kind`:
+    //            headings (# to ###; deeper ones are ###), paragraphs (a line break kept), **bold**, *italic* or _italic_, ~~strike~~,
+    //            `code`, [words](address) and bare addresses (https, http and mailto only; any other stays as the words written),
+    //            - and 1. lists (3 deep), task lists (- [ ] and - [x]), tables (| a | b | with its |---| line; :--: and --: align),
+    //            > quotes (their paragraphs and lists), ``` fenced code and a --- divider. No HTML passes: "<b>" stays those three
+    //            characters. Cut short with "…" at the server's limits, never refused. Throws when `kind` is not an id.
     // The module hears 'sharechanged' when a link is made, updated or turned off.
     share: {
       page: (spec) => sharePage(spec),
       links: () => call('share.links'),
+      blocks: (markdown, o) => shareBlocks(markdown, o),
     },
 
     // Booking pages (documentation/plans/plan-booking-pages.md): a person publishes when they are free, and a visitor with no account picks a
@@ -8066,7 +8332,7 @@
     const s = spec && typeof spec === 'object' ? spec : {};
     if (typeof s.build !== 'function') return Promise.reject(Object.assign(new Error('host.share.page needs a build function'), { status: 400 }));
     shareBuild = s.build;
-    return readyPromise.then(() => call('share.page', { title: s.title, list: s.list, words: s.words }));
+    return readyPromise.then(() => call('share.page', { title: s.title, list: s.list, words: s.words, ...(s.about !== undefined && s.about !== null ? { about: s.about } : {}) }));
   }
   host.on('sharebuild', async (e) => {
     const id = e && e.id;
@@ -8604,7 +8870,8 @@
   // `esc`, `markdown`, `plain`, `localWhen` and `detailLines` need no per-module env, so the call page (which loads this file directly for the modules
   // it hosts in the page, not as a module itself) can use the very same rendering Chat and every module share,
   // rather than a second copy. See host.util.markdown above for what this covers.
-  global.hostText = { esc, markdown, plain: plainText, localWhen, detailLines, parseClockText, clockText };
+  // `shareBlocks` is host.share.blocks, for the checks (tools/check-share-blocks.mjs) and any host page that builds a shared page.
+  global.hostText = { esc, markdown, shareBlocks, plain: plainText, localWhen, detailLines, parseClockText, clockText };
   // host.ui.progress likewise, for the host's own pages: the status strip's side by side bars and the phases sheet's list of them
   // (public/space.js, public/phase-sheet.js; plan-progress-tracks.md step 3) draw each bar with it, never a copy.
   global.hostProgress = createProgress;

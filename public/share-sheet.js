@@ -8,14 +8,16 @@
 //   sharePage({ doc, place, spec, link?, onChange, onDone, returnFocus })   the sheet for a page of a module (host.share.page; plan-share-link.md): what is
 //                                                            included, the preview, Make link; with `link`, Update the shared copy of that link
 //   pageLinks({ doc, place, spec, onChange, returnFocus })   the list of a module's page links: Update the shared copy, Turn off
-//   `spec` is { title, list: [{ id, label, note, icon, on }], words: { section, row }, build({ included, leftOut }) -> document }.
+//   `spec` is { title, list: [{ id, label, note, icon, on }], words: { section, row }, about?, build({ included, leftOut }) -> document }. With
+//   `about` (the module's id of what it shares) the links are made about that, and the list shows only that page's links.
+//   A row marked `required` (or every row of a section marked so) has no Leave out: it reads "Always shown".
 // `place` is { module, space }. The routes are the server's (server/vault-share.js, "the seam"); the sentences it sends are shown as written.
 import { api, showNote } from '/brand.js';
 import { actionBar } from '/action-bar.js';
 import { confirmDialog } from '/confirm.js';
 import { KINDS, kindOf, size, h, fa, btn } from '/file-viewer-views.js';
 import { switchListHtml, wireSwitchList } from '/switch-list.js';
-import { drawDocument, keep } from '/shared-document.js';
+import { drawDocument, keep, rowLabel } from '/shared-document.js';
 
 const enc = encodeURIComponent;
 const DAYS = [1, 7, 30];
@@ -452,7 +454,9 @@ export async function shareLinks({ doc = document, place, onChange, returnFocus,
 }
 
 // ---- a page of a module, shared by a link (host.share.page; documentation/plans/plan-share-link.md) ----------------------------------------------
-const pageUrl = (p, path = '') => `${base(p)}/shared-pages${path}?${q(p)}`;
+const pageUrl = (p, path = '', about = null) => `${base(p)}/shared-pages${path}?${q(p)}${about ? `&about=${enc(about)}` : ''}`;
+// Whether a row may be left out: not when it, or its section, is required (the server refuses that leftOut too).
+const mustShow = (s, r) => Boolean((s && s.required === true) || (r && r.required === true));
 const listOf = (items) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
 const PAGE_DAYS = [null, 7, 30, 90];
 const mayNot = (err) => (err.status === 403 || err.status === 404 ? 'You can\'t share this page here.' : err.message);
@@ -461,7 +465,8 @@ const mayNot = (err) => (err.status === 403 || err.status === 404 ? 'You can\'t 
 // the name, the end, an optional password and Make link. With `link` it updates that link's copy instead (the address stays the same).
 export async function sharePage({ doc = document, place, spec, link = null, onChange, onDone, returnFocus }) {
   let links;
-  try { const [got] = await Promise.all([api('GET', pageUrl(place)), styles(doc)]); links = got.links || []; } catch (err) { showNote(mayNot(err)); return false; }
+  const about = spec.about || null;
+  try { const [got] = await Promise.all([api('GET', pageUrl(place, '', about)), styles(doc)]); links = got.links || []; } catch (err) { showNote(mayNot(err)); return false; }
   const kinds = spec.list || [];
   const words = spec.words || { section: 'section', row: 'thing' };
   const included = new Set(link ? (link.included || []).filter((id) => kinds.some((k) => k.id === id)) : kinds.filter((k) => k.on).map((k) => k.id));
@@ -571,13 +576,25 @@ export async function sharePage({ doc = document, place, spec, link = null, onCh
       return;
     }
     if (mine !== ticket) return;
-    for (const s of raw.sections) for (const r of s.rows || []) if (r && typeof r.id === 'string') seen.set(r.id, { title: String(r.title) });
+    for (const s of raw.sections) {
+      for (const r of (s && s.rows) || []) {
+        if (!r || typeof r.id !== 'string') continue;
+        seen.set(r.id, { title: rowLabel(r) });
+        if (mustShow(s, r)) leftOut.delete(r.id); // a part that is always shown can't stay left out, whatever the sheet held before
+      }
+    }
     current = keep(raw, [...included], [...leftOut]);
     docBox.replaceChildren(drawDocument(current, {
       level: 4,
-      row: (li, r, body) => {
+      row: (li, r, body, s) => {
         li.dataset.id = r.id;
-        const leave = btn('btn btn-small btn-quiet sh-leave', { label: 'Leave out', icon: 'eye-slash', aria: `Leave out ${r.title}` });
+        if (mustShow(s, r)) {
+          const always = h('span', 'sh-always');
+          always.append(fa('lock'), 'Always shown');
+          body.append(always);
+          return;
+        }
+        const leave = btn('btn btn-small btn-quiet sh-leave', { label: 'Leave out', icon: 'eye-slash', aria: `Leave out ${rowLabel(r)}` });
         leave.addEventListener('click', () => { leftOut.add(r.id); refresh(`out:${r.id}`); });
         body.append(leave);
       },
@@ -605,7 +622,7 @@ export async function sharePage({ doc = document, place, spec, link = null, onCh
       const name = nameIn.value.trim();
       if (!name) { nameIn.setAttribute('aria-invalid', 'true'); nameHint.className = 'sdk-error'; nameHint.textContent = 'Give the link a name.'; nameIn.focus(); return false; }
       if (!current) { failure.textContent = 'The page is not ready yet. Wait a moment, then try again.'; failure.hidden = false; return false; }
-      const body = { included: [...included], leftOut: [...leftOut], document: current };
+      const body = { included: [...included], leftOut: [...leftOut], document: current, ...(about ? { about } : {}) };
       try {
         if (link) {
           await api('PUT', pageUrl(place, `/${enc(link.id)}`), { ...body, name });
@@ -644,7 +661,8 @@ export async function sharePage({ doc = document, place, spec, link = null, onCh
 // The list of a module's page links: when each ends, what it shares and leaves out, how often it was opened; Update the shared copy (its maker) and Turn off.
 export async function pageLinks({ doc = document, place, spec = null, onChange, returnFocus }) {
   let cx; let names; let got;
-  try { [cx, names, got] = await Promise.all([api('GET', `${base(place)}/context?scope=space&space=${enc(place.space)}`), peopleNames(), api('GET', pageUrl(place)), styles(doc)]); } catch (err) { showNote(mayNot(err)); return false; }
+  const about = (spec && spec.about) || null;
+  try { [cx, names, got] = await Promise.all([api('GET', `${base(place)}/context?scope=space&space=${enc(place.space)}`), peopleNames(), api('GET', pageUrl(place, '', about)), styles(doc)]); } catch (err) { showNote(mayNot(err)); return false; }
   const me = (cx.user && cx.user.key) || '';
   const labels = new Map(((spec && spec.list) || []).map((k) => [k.id, k.label.toLowerCase()]));
   let shares = got.links || [];
@@ -663,7 +681,7 @@ export async function pageLinks({ doc = document, place, spec = null, onChange, 
   const byWord = (key) => (key === me ? 'You' : names.get(key) || 'someone who left');
 
   async function reload(keep_) {
-    try { shares = (await api('GET', pageUrl(place))).links || []; } catch (err) { body.replaceChildren(h('p', 'sdk-form-error', err.message)); return; }
+    try { shares = (await api('GET', pageUrl(place, '', about))).links || []; } catch (err) { body.replaceChildren(h('p', 'sdk-form-error', err.message)); return; }
     draw(keep_);
   }
   function draw(keepId) {

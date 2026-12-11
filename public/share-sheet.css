@@ -31,6 +31,8 @@
 .sh-summary { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-small); background: var(--surface-card); font-size: var(--text-14); }
 .sh-doc { max-height: calc(100dvh - 18rem); min-height: 12rem; padding: var(--space-4); overflow: auto; border: 1px solid var(--edge-hairline); border-radius: var(--radius-medium); background: var(--surface-panel); }
 .sh-leave { align-self: flex-start; }
+/* A part the module always shows (`required`): no Leave out, the words instead. */
+.sh-always { display: inline-flex; align-self: flex-start; align-items: center; gap: var(--space-1); color: var(--text-muted); font-size: var(--text-12); }
 .sh-leftout { display: flex; flex-direction: column; gap: var(--space-2); }
 .sh-leftlist { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
 .sh-leftrow { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }

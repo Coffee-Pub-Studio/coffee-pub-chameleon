@@ -1,10 +1,15 @@
 // check-share-page-ui.mjs: the front end of shared pages (documentation/plans/plan-share-link.md, steps 3 and 4): the public page of a page link
 // (public/shared.js, shared-document.js and .css), the sheet and the list of links (public/share-sheet.js) and host.share.page (public/sdk/host.js,
 // public/module-host.js).
-//   1. Read from the files, no browser: the drawing piece writes text only; the SDK and the host's bridge name the same calls and events.
+//   1. Read from the files, no browser: nothing draws a shared page's text as HTML (shared-document.js and host.share.blocks in host.js hold no
+//      innerHTML, outerHTML, insertAdjacentHTML or document.write); the SDK and the host's bridge name the same calls and events, `about` included.
+//      The drawing of every block, at 1280, 390 and 320, and text as text in a browser: tools/check-shared-document.mjs; the Markdown helper:
+//      tools/check-share-blocks.mjs.
 //   2. Live (headless Chromium, the screenshot seed, a throwaway server; the Itinerary's manifest is the module that shares a page): the sheet
 //      opened by a real module (the Itinerary's own host) through host.share.page, its build asked for and answered over the bridge; the switches taking lines out of
 //      the preview at once, Leave out and Put back, the plain sentence; Make link (30 days chosen first, Never allowed), the address shown once;
+//      a row marked required has no Leave out ("Always shown"), nor has a row of a required section; `about` lists only that page's links;
+//      text such as <img src=x onerror=...> in a paragraph, a table cell, a list entry, a stamp and a link's words draws as characters;
 //      the public page in a fresh context (title, who shared it, the date of the copy, when it ends, plain text, Print hidden on paper, no
 //      sideways scroll at 390, no console error, no policy violation, no request to another site, no inline style); the list of links, Update the
 //      shared copy (same address, new copy) and Turn off ("This link has ended.").
@@ -24,8 +29,16 @@ const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 
 // ---- 1. the files ----
 {
+  // Nothing draws a shared page's text as HTML: the drawing piece, and the Markdown helper in the SDK.
   const doc = read('public/shared-document.js').replace(/\/\/.*$/gm, '');
-  if (/innerHTML|insertAdjacentHTML|document\.write|eval\(|new Function|\.setAttribute\(\s*['"]style['"]|cssText/.test(doc)) fail('shared-document.js writes HTML, evaluates text or sets a style (it draws with textContent only)');
+  if (/innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function|\.setAttribute\(\s*['"]style['"]|cssText/.test(doc)) fail('shared-document.js writes HTML, evaluates text or sets a style (it draws with textContent only)');
+  if (/\.href\s*=/.test(doc) && !/a\.href = href;/.test(doc)) fail('shared-document.js sets an href other than the checked link');
+  if ((doc.match(/\.href\s*=/g) || []).length !== 1 || !/const href = safeLink\(r\.link\)/.test(doc)) fail('shared-document.js sets an href from anything but a run\'s checked link');
+  const sdk = read('public/sdk/host.js');
+  const from = sdk.indexOf('// host.share.blocks (');
+  const to = sdk.indexOf('return out;\n  }', sdk.indexOf('function sbParse('));
+  if (from < 0 || to < from) fail('host.share.blocks is not where this check looks in public/sdk/host.js');
+  else if (/innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function/.test(sdk.slice(from, to).replace(/\/\/.*$/gm, ''))) fail('host.share.blocks writes HTML');
   const page = read('public/shared.js').replace(/\/\/.*$/gm, '');
   if (!/kind === 'page'/.test(page) || !/drawDocument/.test(page)) fail('shared.js does not branch on kind: "page"');
   const host = read('public/sdk/host.js');
@@ -35,21 +48,36 @@ const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
     if (!mh.includes(`'${name}'`)) fail(`the host's bridge does not answer ${name}`);
   }
   if (!host.includes("host.on('sharebuild'") || !mh.includes("send('sharebuild'")) fail('the sharebuild event is not on both sides of the bridge');
+  if (!/call\('share\.page', \{[^}]*about/.test(host) || !/'share\.page'\(\{[^}]*about[^}]*\}\)/.test(mh)) fail('`about` does not cross the bridge from host.share.page to the sheet');
+  const sheet = read('public/share-sheet.js');
+  if (!/&about=/.test(sheet) || !/about \? \{ about \}/.test(sheet)) fail('the sheet does not list by about or send it with the link');
   for (const f of ['public/shared-document.css', 'public/shared-document.js']) if (!fs.existsSync(path.join(ROOT, f))) fail(`${f} is missing`);
   if (!read('public/shared.html').includes('/shared-document.css')) fail('shared.html does not load shared-document.css');
 }
 
+// The page a module sends: rows of blocks (server/page-share.js, the block model). Test data of this check, in the shape the Itinerary moves to in
+// step 3 of plan-shared-pages-rich.md. EVIL is text that would make an element and run a handler if anything drew it as HTML.
+const EVIL = '<img src=x onerror="window.__pwned=1"> <b>x</b>';
+const field = (kind, label, text) => ({ type: 'field', kind, ...(label ? { label } : {}), text });
 const DOC_FULL = {
   title: 'Rome in May',
   when: '3 to 9 May 2027',
   sections: [
     { heading: 'Saturday 3 May', note: 'Arrive in the morning.', rows: [
-      { id: 'plan:1', time: '10:40', icon: 'plane', title: 'Fly to Rome', lines: [{ kind: 'plan', label: 'From', text: 'Oslo' }, { kind: 'plan', label: 'To', text: 'Fiumicino' }, { kind: 'confirm', label: 'Booking', text: 'XK3J9' }, { kind: 'costs', label: 'Cost', text: 'EUR 240' }] },
-      { id: 'plan:2', time: '14:00', icon: 'bed', title: 'Hotel Roma', lines: [{ kind: 'plan', text: 'Check in' }, { kind: 'notes', label: 'Note', text: 'Ask for a quiet floor\nnear the back. Tom & Jerry &lt;b&gt;bold&lt;/b&gt;' }] },
+      { id: 'plan:1', time: '10:40', icon: 'plane', title: 'Fly to Rome', blocks: [field('plan', 'From', 'Oslo'), field('plan', 'To', 'Fiumicino'), field('confirm', 'Booking', 'XK3J9'), field('costs', 'Cost', 'EUR 199'), { type: 'stamp', kind: 'plan', text: 'Booked', tone: 'ok' }] },
+      { id: 'plan:2', time: '14:00', icon: 'bed', title: 'Hotel Roma', blocks: [field('plan', null, 'Check in'), field('notes', 'Note', 'Ask for a quiet floor\nnear the back. Tom & Jerry &lt;b&gt;bold&lt;/b&gt;'),
+        { type: 'paragraph', kind: 'notes', text: [{ text: `Para ${EVIL} ` }, { text: `Link ${EVIL}`, marks: ['bold'], link: 'https://example.org/hotel' }] },
+        { type: 'list', kind: 'notes', items: [{ text: `Entry ${EVIL}` }] },
+        { type: 'table', kind: 'notes', head: ['What', 'Cost'], rows: [[`Cell ${EVIL}`, '']], align: ['left', 'right'] },
+        { type: 'stamp', kind: 'notes', text: '<b>x</b> stamp', tone: 'warn' }] },
     ] },
     { heading: 'Sunday 4 May', rows: [
-      { id: 'plan:3', time: '09:00', icon: 'landmark', title: 'The Vatican', lines: [{ kind: 'plan', text: 'Meet at the gate' }, { kind: 'people', label: 'With', text: 'Anna and Per' }] },
-      { id: 'plan:4', title: 'Free evening', lines: [] },
+      { id: 'plan:3', time: '09:00', icon: 'landmark', title: 'The Vatican', blocks: [field('plan', null, 'Meet at the gate'), field('people', 'With', 'Anna and Per')] },
+      { id: 'plan:4', title: 'Free evening', blocks: [] },
+      { id: 'plan:5', title: 'Pay the deposit', required: true, blocks: [field('plan', null, 'At the desk')] },
+    ] },
+    { heading: 'Totals', required: true, rows: [
+      { id: 'total', blocks: [{ type: 'table', kind: 'plan', rows: [['Flights', 'EUR 240']], footer: [['Total', 'EUR 240']], align: ['left', 'right'], compact: true }] },
     ] },
   ],
 };
@@ -107,12 +135,17 @@ async function main() {
       const builds = await tab.eval('window.__builds');
       if (!builds.length || JSON.stringify(builds[0].included) !== JSON.stringify(['plan']) || builds[0].leftOut.length) fail(`the first build was asked for ${JSON.stringify(builds[0])}, not the module's defaults`);
       const sheet = await tab.eval(`document.querySelector('${D}').innerText`);
-      for (const need of ['Share a copy', 'What is included', 'The plan', 'Booking references', 'Name', 'Ends', 'Never', '7 days', '30 days', '90 days', 'Password', 'Make link', 'Anyone with the link can read this. It shows 2 days and 4 things. It leaves out notes, booking references, costs and people.']) if (!sheet.includes(need)) fail(`the share sheet lacks "${need}" ("${sheet.replace(/\n/g, ' ').slice(0, 300)}")`);
+      for (const need of ['Share a copy', 'What is included', 'The plan', 'Booking references', 'Name', 'Ends', 'Never', '7 days', '30 days', '90 days', 'Password', 'Make link', 'Anyone with the link can read this. It shows 3 days and 6 things. It leaves out notes, booking references, costs and people.']) if (!sheet.includes(need)) fail(`the share sheet lacks "${need}" ("${sheet.replace(/\n/g, ' ').slice(0, 300)}")`);
       const chosen = await tab.eval(`document.querySelector('${D} [role=radio][aria-checked=true]')?.innerText`);
       if (chosen !== '30 days') fail(`the first end is "${chosen}", not 30 days`);
       const pre = await tab.eval(`document.querySelector('${D} .sh-doc').innerText`);
       if (!pre.includes('Oslo') || !pre.includes('Fiumicino')) fail('the preview lacks the plan lines');
-      for (const bad of ['XK3J9', 'EUR 240', 'quiet floor', 'Anna and Per']) if (pre.includes(bad)) fail(`the preview shows "${bad}" though its kind is off`);
+      for (const bad of ['XK3J9', 'EUR 199', 'quiet floor', 'Anna and Per']) if (pre.includes(bad)) fail(`the preview shows "${bad}" though its kind is off`);
+      // Required: a row marked so, and the rows of a section marked so, have no Leave out; they read "Always shown".
+      const req = await tab.eval(`(() => { const li = (id) => document.querySelector('${D} li[data-id="' + id + '"]'); return ['plan:5', 'total', 'plan:1'].map((id) => li(id) ? { leave: !!li(id).querySelector('.sh-leave'), always: (li(id).querySelector('.sh-always') || {}).innerText || '' } : null); })()`);
+      if (!req[0] || req[0].leave || req[0].always.trim() !== 'Always shown') fail(`a required row offers Leave out or does not say "Always shown": ${JSON.stringify(req[0])}`);
+      if (!req[1] || req[1].leave || req[1].always.trim() !== 'Always shown') fail(`a row of a required section offers Leave out: ${JSON.stringify(req[1])}`);
+      if (!req[2] || !req[2].leave || req[2].always) fail(`a row that is not required has no Leave out: ${JSON.stringify(req[2])}`);
       const name = await tab.eval(`document.querySelector('${D} input[type=text]').value`);
       if (name !== 'Rome in May') fail(`the name starts as "${name}", not the page's title`);
       await shot(tab, 'sheet-1280-light');
@@ -123,8 +156,9 @@ async function main() {
       if (!(await tab.eval(`document.querySelector('${D} .sh-summary').innerText.includes('leaves out notes, costs and people.')`))) fail('the plain sentence did not follow the switch');
       await tab.click(`${D} input[data-kind="notes"]`);
       await until(tab, `document.querySelector('${D} .sh-doc').innerText.includes('quiet floor')`, Boolean);
-      const literal = await tab.eval(`document.querySelector('${D} .sh-doc').innerText.includes('Tom & Jerry &lt;b&gt;bold&lt;/b&gt;') && !document.querySelector('${D} .sh-doc b')`);
-      if (!literal) fail('text with HTML-looking characters is not drawn as plain text');
+      await sleep(500);
+      const lit = await tab.eval(`(() => { const d = document.querySelector('${D} .sh-doc'); const t = d.textContent; return { amp: t.includes('Tom & Jerry &lt;b&gt;bold&lt;/b&gt;'), made: d.querySelectorAll('img, b, script').length, pwned: window.__pwned || 0, shown: (t.match(/<img src=x onerror=/g) || []).length, stamp: t.includes('<b>x</b> stamp'), link: (d.querySelector('a.sd-link') || {}).textContent || '' }; })()`);
+      if (!lit.amp || lit.made || lit.pwned || lit.shown !== 4 || !lit.stamp || !lit.link.includes('<img src=x')) fail(`text with HTML in it is not drawn as plain text in the preview: ${JSON.stringify(lit)}`);
       await tab.click(`${D} input[data-kind="notes"]`);
       await until(tab, `!document.querySelector('${D} .sh-doc').innerText.includes('quiet floor')`, Boolean);
       // Leave out a row, then put it back.
@@ -132,8 +166,10 @@ async function main() {
       await until(tab, `!document.querySelector('${D} .sh-doc').innerText.includes('The Vatican')`, Boolean);
       const out = await tab.eval(`document.querySelector('${D} .sh-leftout').innerText`);
       if (!/Left out \(1\)/.test(out) || !out.includes('The Vatican') || !out.includes('Put back')) fail(`the left out list reads "${out}"`);
-      if (!(await tab.eval(`document.querySelector('${D} .sh-summary').innerText.includes('3 things') && document.querySelector('${D} .sh-summary').innerText.includes('1 thing.')`))) fail('the sentence does not count the thing left out');
+      if (!(await tab.eval(`document.querySelector('${D} .sh-summary').innerText.includes('5 things') && document.querySelector('${D} .sh-summary').innerText.includes('1 thing.')`))) fail('the sentence does not count the thing left out');
       if (!(await tab.eval(`document.activeElement && document.activeElement.closest('.sh-leftout') !== null`))) fail('focus is lost after Leave out');
+      // (The fixture's preview is long: bring Put back clear of the sheet's action bar, which stays at the bottom.)
+      await tab.eval(`(() => { document.querySelector('${D} .sh-leftout button').scrollIntoView({ block: 'center' }); return true; })()`);
       await tab.click(`${D} .sh-leftout button`);
       await until(tab, `document.querySelector('${D} .sh-doc').innerText.includes('The Vatican')`, Boolean);
       await tab.click(`${D} li[data-id="plan:4"] .sh-leave`); // left out for good: the public copy must not have it
@@ -206,9 +242,9 @@ async function main() {
         if (g.title !== 'Rome in May' || g.doc !== 'Rome in May') fail(`${size}/${mode}: the title reads "${g.title}" and the tab "${g.doc}"`);
         if (g.when !== '3 to 9 May 2027') fail(`${size}/${mode}: when reads "${g.when}"`);
         if (!/^Shared by \S+ · A copy as of \d{1,2} [A-Z][a-z]+( \d{4})? · Ends \d{1,2} [A-Z][a-z]+( \d{4})?$/.test(g.by)) fail(`${size}/${mode}: the line under the title reads "${g.by}"`);
-        if (g.rows !== 3 || g.sections !== 2) fail(`${size}/${mode}: ${g.rows} rows in ${g.sections} sections, not 3 in 2 (a row left out must not be there)`);
-        for (const need of ['Fly to Rome', '10:40', 'XK3J9', 'Anna and Per', 'The Vatican', 'Arrive in the morning.']) if (!g.text.includes(need)) fail(`${size}/${mode}: the page lacks "${need}"`);
-        for (const bad of ['EUR 240', 'quiet floor', 'Free evening']) if (g.text.includes(bad)) fail(`${size}/${mode}: the page shows "${bad}", which was switched off or left out`);
+        if (g.rows !== 5 || g.sections !== 3) fail(`${size}/${mode}: ${g.rows} rows in ${g.sections} sections, not 5 in 3 (a row left out must not be there)`);
+        for (const need of ['Fly to Rome', '10:40', 'XK3J9', 'Anna and Per', 'The Vatican', 'Arrive in the morning.', 'Pay the deposit', 'EUR 240']) if (!g.text.includes(need)) fail(`${size}/${mode}: the page lacks "${need}"`);
+        for (const bad of ['EUR 199', 'quiet floor', 'Free evening', '<img src=x']) if (g.text.includes(bad)) fail(`${size}/${mode}: the page shows "${bad}", which was switched off or left out`);
         if (g.wide > 0) fail(`${size}/${mode}: the page scrolls sideways by ${g.wide}px`);
         if (g.h1 !== 1 || !g.print) fail(`${size}/${mode}: ${g.h1} h1 and Print ${g.print ? 'is' : 'is not'} there`);
         if (g.dom.styles || g.dom.inlineScripts || g.dom.styleAttrs) fail(`${size}/${mode}: the DOM has inline code: ${JSON.stringify(g.dom)}`);
@@ -347,7 +383,7 @@ async function main() {
     tab = await open(1000, 'light');
     try {
       await until(tab, `!!(${frameHost})`, Boolean);
-      await tab.eval(`(() => { ${frameHost}.share.page({ list: ${JSON.stringify(LIST)}, build: () => (${JSON.stringify(DOC_FULL)}) }); return true; })()`);
+      await tab.eval(`(() => { ${frameHost}.share.page({ about: 'page-a', list: ${JSON.stringify(LIST)}, build: () => (${JSON.stringify(DOC_FULL)}) }); return true; })()`);
       await tab.waitFor(`${D} .sd-doc`);
       await tab.click(`${D} [role=radio]`, 'Never');
       await tab.click(`${D} .action-bar-save`);
@@ -358,6 +394,35 @@ async function main() {
     const nl = (await links())[0];
     if (!nl || nl.ends !== null) fail(`a link made with Never has ends ${JSON.stringify(nl && nl.ends)}`);
     say('Never chosen: a link with no end');
+
+    // ---- about: the links of one page ----
+    if (!nl || nl.about !== 'page-a') fail(`the link made with about 'page-a' has about ${JSON.stringify(nl && nl.about)}`);
+    {
+      const other = await api('POST', `/api/modules/travel/shared-pages?space=${trip}`, { name: 'Other page', about: 'page-b', included: ['plan'], leftOut: [], document: DOC_FULL });
+      if (other.status !== 201) fail(`a second link about page-b was not made: ${other.status} ${JSON.stringify(other.json)}`);
+      const a = (await api('GET', `/api/modules/travel/shared-pages?space=${trip}&about=page-a`)).json.links.map((l) => l.name);
+      if (a.length !== 1 || a.includes('Other page')) fail(`the links about page-a are ${JSON.stringify(a)}`);
+    }
+    tab = await open(1000, 'light');
+    try {
+      await until(tab, `!!(${frameHost})`, Boolean);
+      for (const [about, want] of [['page-a', 1], ['page-c', 0]]) {
+        await tab.eval(`(() => { ${frameHost}.share.page({ about: ${JSON.stringify(about)}, list: ${JSON.stringify(LIST)}, build: () => (${JSON.stringify(DOC_FULL)}) }); return true; })()`);
+        await tab.waitFor(`${D} .sd-doc`);
+        const btnText = await tab.eval(`[...document.querySelectorAll('${D} .sh-side button')].map((b) => b.innerText).find((t) => t.includes('Links already made')) || ''`);
+        if (want ? btnText !== `Links already made (${want})` : btnText) fail(`about ${about}: the sheet offers "${btnText}", not ${want} link(s) of that page`);
+        if (want) {
+          await tab.click(`${D} .sh-side button`, 'Links already made');
+          await tab.waitFor(`${D} .sh-links`);
+          const names = await tab.eval(`[...[...document.querySelectorAll('dialog[open]')].pop().querySelectorAll('.sdk-card-title')].map((e) => e.innerText)`);
+          if (names.length !== 1 || names.includes('Other page')) fail(`about ${about}: the list of links shows ${JSON.stringify(names)}`);
+          await tab.eval(`(() => { [...document.querySelectorAll('dialog[open]')].pop().close(); return true; })()`);
+        }
+        await tab.eval(`(() => { for (const d of [...document.querySelectorAll('dialog[open]')]) d.close(); return true; })()`);
+        await until(tab, `document.querySelectorAll('${D}').length`, (v) => v === 0);
+      }
+    } finally { await tab.close(); }
+    say('about: a link carries it, and the sheet and its list show only that page\'s links');
   } finally {
     if (browser) { try { browser.child.kill(); } catch { /* gone */ } }
     if (server) await stopServer(server);
