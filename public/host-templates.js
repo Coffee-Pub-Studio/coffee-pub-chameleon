@@ -6,7 +6,7 @@
 // /new), its parts as tabs, one at a time, each with its own address (#templates/<id>/<part>; decision 52).
 import { api, escapeHtml, word } from '/brand.js';
 import { basicsHtml, labelsHtml, readBasics, readLabels, wireFields } from '/template-fields.js';
-import { tabListHtml, tabListClick, tabListChange, readTabList, syncSharedRows, syncModuleRows, sharedCards } from '/tab-list.js';
+import { tabListHtml, tabListClick, readTabList, syncSharedRows, syncModuleRows, sharedCards } from '/tab-list.js';
 import { workspacesOf } from './layout-ids.js';
 import { setFoldHtml, setReactionChips, setIconChips, problemPlaces } from '/template-pages.js';
 import { mountTemplateWorkspaces, templateLayoutModules, usesNote } from '/template-layout.js';
@@ -522,7 +522,6 @@ $('te-modules').addEventListener('change', () => {
   markLayoutUses();
 });
 $('te-tabs').addEventListener('click', tabListClick);
-$('te-tabs').addEventListener('change', tabListChange);
 $('te-module-display').addEventListener('change', () => { if (layoutPart) layoutPart.update(layoutModules()); });
 
 $('te-module-display').addEventListener('input', (e) => {

@@ -1,8 +1,8 @@
 // A template's tab list (plan-template-tab-list.md; plan-shared-workspaces.md, step 6): one row per workspace in the order a new
-// space shows them, each with a Show check, Move up and Move down. A row is a module's workspace (the Conference's too) or one of
-// the template's shared workspaces. The rows are Set up's Tabs in the bar rows (space-setup.js, the Layout tab: the same classes
-// and markup, without its Opens first radio): the first shown row is the one that opens first, so it carries the mark. The list
-// lives in the page: a move reorders the rows, and `readTabList` reads them back as the template's `workspace.tabs`,
+// space shows them, each with its pin (shown in the bar, or not) and two arrows. A row is a module's workspace (the Conference's
+// too) or one of the template's shared workspaces. The rows are Set up's Tabs in the bar rows (space-setup.js, the Layout tab: the
+// same classes and markup, drawn with the same pieces below): the first shown row opens first (plan-settings-cleanup.md,
+// decision 12). The list lives in the page: a move reorders the rows, and `readTabList` reads them back as the template's `workspace.tabs`,
 // [{ id, show } | { shared: <name>, show }]. Both template editors (the host console and Manage) draw and read it through here.
 //
 // A template's list names only the modules the template lists, and the Conference (the server refuses another): the editors draw a row
@@ -68,42 +68,53 @@ export function tabRows(tabs, workspaces = [], shared = [], listed = null) {
   if (!rows.length) return ids.map((id) => ({ id, show: true }));
   return [...rows, ...ids.filter((id) => !seen.has(id)).map((id) => ({ id, show: id.startsWith(SHARED) }))];
 }
-// The row that opens first: the first one shown.
-const firstOf = (rows) => (rows.find((r) => r.show) || {}).id;
-const mark = '<span class="sdk-status" data-tone="ok" data-tab-first>Opens first</span>';
-
-function rowHtml(r, known, { first, top, bottom }) {
-  const name = e(nameIn(known, r.id));
-  return `<li class="setup-layout-row" data-tab-id="${e(r.id)}">
-        <div class="setup-layout-head"><i class="fa-solid fa-${e(iconIn(known, r.id))} fa-fw" aria-hidden="true"></i><span class="setup-layout-name" data-tab-name>${name}</span>${first ? mark : ''}
-          <span class="setup-layout-move"><button type="button" class="btn btn-small" data-tab-move="up" aria-label="Move ${name} up"${top ? ' disabled' : ''}><i class="fa-solid fa-arrow-up" aria-hidden="true"></i> Move up</button><button type="button" class="btn btn-small" data-tab-move="down" aria-label="Move ${name} down"${bottom ? ' disabled' : ''}><i class="fa-solid fa-arrow-down" aria-hidden="true"></i> Move down</button></span></div>
-        <div class="setup-layout-controls">
-          <label class="sdk-choice-row setup-layout-show"><span class="sdk-choice-text"><span class="sdk-choice-label">Show in the bar</span></span><input type="checkbox" class="sdk-switch" role="switch" data-tab-show aria-label="Show ${name} in the bar"${r.show ? ' checked' : ''}></label>
-        </div></li>`;
+// The two drawn pieces of a tab row (plan-settings-cleanup.md, decision 11), one place for every list that has them: Set up's
+// Tabs in the bar (space-setup.js), the template editors (this list) and the Manage tabs sheet (manage-tabs.js).
+// The pin: one toggle button with two states, pinned (shown in the bar for everyone) and not pinned. `aria-pressed` carries the
+// state, the shared tooltip (public/tooltip.js) says it, and the glyph is filled when pinned and an outline when not.
+// `attr` is the row's own data attribute for it (`data-layout-show="<id>"`, `data-tab-show`).
+export const PIN_ON = 'Pinned: shown in the bar for everyone';
+export const PIN_OFF = 'Not pinned';
+export function pinButtonHtml({ name, pinned, attr, disabled = false }) {
+  return `<button type="button" class="btn sdk-icon-btn btn-small btn-quiet setup-layout-pin" ${attr} aria-pressed="${pinned ? 'true' : 'false'}" aria-label="Pin ${name}" data-tip="${pinned ? PIN_ON : PIN_OFF}"${disabled ? ' disabled' : ''}><i class="fa-solid fa-thumbtack" aria-hidden="true"></i></button>`;
+}
+// A pin pressed: its state flips in place (the caller decides whether it may, and what it writes).
+export function setPin(button, pinned) {
+  button.setAttribute('aria-pressed', pinned ? 'true' : 'false');
+  button.dataset.tip = pinned ? PIN_ON : PIN_OFF;
+}
+export const isPinned = (button) => Boolean(button) && button.getAttribute('aria-pressed') === 'true';
+// The arrows: icon only, each named for a screen reader ("Move Calendar up") and labelled by the tooltip ("Move up"). `attr` is
+// the row's data attribute for a move (`data-move`, `data-tab-move`), given "up" or "down".
+export function moveButtonsHtml({ name, attr = 'data-move', top = false, bottom = false, disabled = false }) {
+  const one = (way, off) => `<button type="button" class="btn sdk-icon-btn btn-small" ${attr}="${way}" aria-label="Move ${name} ${way}" data-tip="Move ${way}"${off || disabled ? ' disabled' : ''}><i class="fa-solid fa-arrow-${way}" aria-hidden="true"></i></button>`;
+  return one('up', top) + one('down', bottom);
 }
 
-// The list as markup. Read only: names in order, hidden ones said, the first one marked, no controls.
+function rowHtml(r, known, { top, bottom }) {
+  const name = e(nameIn(known, r.id));
+  return `<li class="setup-layout-row" data-tab-id="${e(r.id)}">
+        <div class="setup-layout-head"><i class="fa-solid fa-${e(iconIn(known, r.id))} fa-fw" aria-hidden="true"></i><span class="setup-layout-name" data-tab-name>${name}</span>
+          <span class="setup-layout-move">${pinButtonHtml({ name, pinned: r.show, attr: 'data-tab-show' })}${moveButtonsHtml({ name, attr: 'data-tab-move', top, bottom })}</span></div></li>`;
+}
+
+// The list as markup. Read only: names in order, hidden ones said, no controls.
 export function tabListHtml(tabs, { editable, workspaces = [], shared = [], listed = null }) {
   const known = KNOWN(listedWorkspaces(workspaces, listed), shared);
   const rows = tabRows(tabs, workspaces, shared, listed);
-  const first = firstOf(rows);
   if (!editable) {
-    return `<ol class="tp-phase-list" data-tab-read>${rows.map((r) => `<li>${e(nameIn(known, r.id))}${r.show ? '' : ' <span class="hint">(hidden)</span>'}${r.id === first ? ` ${mark}` : ''}</li>`).join('')}</ol>`;
+    return `<ol class="tp-phase-list" data-tab-read>${rows.map((r) => `<li>${e(nameIn(known, r.id))}${r.show ? '' : ' <span class="hint">(hidden)</span>'}</li>`).join('')}</ol>`;
   }
-  const items = rows.map((r, i) => rowHtml(r, known, { first: r.id === first, top: i === 0, bottom: i === rows.length - 1 })).join('');
+  const items = rows.map((r, i) => rowHtml(r, known, { top: i === 0, bottom: i === rows.length - 1 })).join('');
   return `<ul class="setup-layout-rows" data-tab-list data-tab-default="${e(known.map((k) => k.id).join(' '))}">${items}</ul><p class="visually-hidden" data-tab-live role="status" aria-live="polite"></p>`;
 }
 
-// What the rows say now, the first shown one marked and the ends' buttons off. Called after every move or Show change.
+// The ends' buttons off. Called after every move or pin.
 function settle(list) {
   const items = [...list.querySelectorAll('[data-tab-id]')];
-  const first = items.find((li) => li.querySelector('[data-tab-show]').checked);
   items.forEach((li, i) => {
     li.querySelector('[data-tab-move="up"]').disabled = i === 0;
     li.querySelector('[data-tab-move="down"]').disabled = i === items.length - 1;
-    const has = li.querySelector('[data-tab-first]');
-    if (li === first && !has) li.querySelector('.setup-layout-move').insertAdjacentHTML('beforebegin', mark);
-    else if (li !== first && has) has.remove();
   });
 }
 export const settleTabList = (root) => { const list = root.querySelector('[data-tab-list]'); if (list) settle(list); };
@@ -125,12 +136,12 @@ export function syncSharedRows(root, shared = []) {
       label.textContent = name;
       li.querySelector('[data-tab-move="up"]').setAttribute('aria-label', `Move ${name} up`);
       li.querySelector('[data-tab-move="down"]').setAttribute('aria-label', `Move ${name} down`);
-      li.querySelector('[data-tab-show]').setAttribute('aria-label', `Show ${name} in the bar`);
+      li.querySelector('[data-tab-show]').setAttribute('aria-label', `Pin ${name}`);
     }
   }
   for (const k of known) {
     if (list.querySelector(`[data-tab-id="${CSS.escape(k.id)}"]`)) continue;
-    list.insertAdjacentHTML('beforeend', rowHtml({ id: k.id, show: true }, known, { first: false, top: false, bottom: false }));
+    list.insertAdjacentHTML('beforeend', rowHtml({ id: k.id, show: true }, known, { top: false, bottom: false }));
   }
   const modules = String(list.dataset.tabDefault || '').split(' ').filter((id) => id && !id.startsWith(SHARED));
   list.dataset.tabDefault = [...known.map((k) => k.id), ...modules].join(' ');
@@ -151,16 +162,24 @@ export function syncModuleRows(root, workspaces = [], listed = []) {
   }
   for (const w of allowed) {
     if (list.querySelector(`[data-tab-id="${CSS.escape(w.id)}"]`)) continue;
-    list.insertAdjacentHTML('beforeend', rowHtml({ id: w.id, show: true }, known, { first: false, top: false, bottom: false }));
+    list.insertAdjacentHTML('beforeend', rowHtml({ id: w.id, show: true }, known, { top: false, bottom: false }));
   }
   const sharedIds = String(list.dataset.tabDefault || '').split(' ').filter((id) => id.startsWith(SHARED));
   list.dataset.tabDefault = [...sharedIds, ...allowed.map((w) => w.id)].join(' ');
   settle(list);
 }
 
-// A press on a Move button anywhere under `root`: the row goes past its neighbour, the live region says where it is now,
-// and the focus stays on the pressed button (the other one when that end has no further to go). True when it was one.
+// A press on a pin or an arrow anywhere under `root`. A pin flips (pinned or not); an arrow moves the row past its neighbour,
+// the live region says where it is now, and the focus stays on the pressed button (the other one when that end has no further
+// to go). True when it was one.
 export function tabListClick(ev) {
+  const pin = ev.target.closest ? ev.target.closest('[data-tab-show]') : null;
+  if (pin && !pin.disabled) {
+    setPin(pin, !isPinned(pin));
+    const live = pin.closest('[data-tab-list]')?.parentElement.querySelector('[data-tab-live]');
+    if (live) live.textContent = `${pin.closest('[data-tab-id]').querySelector('[data-tab-name]').textContent}: ${isPinned(pin) ? 'pinned' : 'not pinned'}.`;
+    return true;
+  }
   const button = ev.target.closest ? ev.target.closest('[data-tab-move]') : null;
   if (!button || button.disabled) return false;
   const li = button.closest('[data-tab-id]');
@@ -177,12 +196,6 @@ export function tabListClick(ev) {
   (button.disabled ? li.querySelector('[data-tab-move]:not(:disabled)') : button)?.focus();
   return true;
 }
-// A change of a Show check anywhere under `root`; True when it was one.
-export function tabListChange(ev) {
-  if (!ev.target.matches || !ev.target.matches('[data-tab-show]')) return false;
-  settle(ev.target.closest('[data-tab-list]'));
-  return true;
-}
 
 // The rows as the template's `workspace.tabs`, in the order on the page (a shared row as { shared: <its name>, show }); null
 // while they are the default (every workspace shown, in the default order), which a template says by leaving the list out.
@@ -191,7 +204,7 @@ export function tabListChange(ev) {
 export function readTabList(root) {
   const items = [...root.querySelectorAll('[data-tab-id]')];
   if (!items.length) return null;
-  const rows = items.map((li) => ({ id: li.dataset.tabId, show: li.querySelector('[data-tab-show]').checked, name: li.querySelector('[data-tab-name]')?.textContent || '' }));
+  const rows = items.map((li) => ({ id: li.dataset.tabId, show: isPinned(li.querySelector('[data-tab-show]')), name: li.querySelector('[data-tab-name]')?.textContent || '' }));
   const standard = String(root.querySelector('[data-tab-list]')?.dataset.tabDefault || '').split(' ');
   if (rows.length === standard.length && rows.every((r, i) => r.show && r.id === standard[i])) return null;
   return rows.map((r) => (r.id.startsWith(SHARED) ? { shared: r.name.trim(), show: r.show } : { id: r.id, show: r.show }));

@@ -46,10 +46,10 @@ export function switchConfirm(name) {
 // `t` is the template record the server answers: { offerOpen, appliedAt, version, appliedVersion }.
 export const templateUpdated = (t) => Boolean(t && t.offerOpen && t.appliedAt && t.version && t.appliedVersion && t.version > t.appliedVersion);
 
-// The heads-up, true to how a reset behaves (resetTabs, server/templates.js): the tab order, which tabs show and which opens first are the
-// template's; a workspace the template names takes its shape, areas and icon and keeps the space's own title; a person's own workspaces
+// The heads-up, true to how a reset behaves (resetTabs, server/templates.js): the tab order and which tabs show are the
+// template's (the first one opens first); a workspace the template names takes its shape, areas and icon and keeps the space's own title; a person's own workspaces
 // are not touched; a shared workspace the template does not name is kept and hidden. Nothing is deleted.
-export const headsUp = (w) => `Heads-up: in the ${w('space', { many: true })} you reset, the tab order, which tabs show and which opens first are replaced by the template's. A workspace the template names takes its shape, areas and icon, and keeps its own title. A person's own workspaces are not touched. Shared workspaces the template doesn't name are kept and hidden. Nothing is deleted.`;
+export const headsUp = (w) => `Heads-up: in the ${w('space', { many: true })} you reset, the tab order and which tabs show are replaced by the template's. A workspace the template names takes its shape, areas and icon, and keeps its own title. A person's own workspaces are not touched. Shared workspaces the template doesn't name are kept and hidden. Nothing is deleted.`;
 
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 // Names for a line: 'A, B and C', or 'A, B, and 2 more'. `more` are the ones the server did not name.

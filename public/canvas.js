@@ -2620,7 +2620,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
   // column's conference and chat (wider than a phone), then a fresh request to open one module on one object, which wins
   // and is remembered nowhere until the person changes something; else workspace `tab` as this person left it
   // (openWorkspace, from `start`: its shape or what it names, and `base`, a shared workspace's `at`). The page picks `tab`
-  // (opens-with.js firstVisitLayout: the person's last, else the space's first visit); null when the space has no workspace
+  // (opens-with.js firstVisitLayout: the person's last while they keep it, else the first tab in the bar); null when the space has no workspace
   // for them, and then the canvas stays empty (a phone shows the chat, and the call for a guest).
   function restore({ tab = null, start = null, base = null, locked: lock = false } = {}) {
     suspended = true;

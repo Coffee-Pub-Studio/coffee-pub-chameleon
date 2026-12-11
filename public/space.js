@@ -3528,7 +3528,7 @@ function setupSaved(space, said, saved = []) {
   loadPresence();
   updateCrumb();
   if (saved.includes('template') || saved.includes('call')) refreshSpaceLook(); // a change of the space's template: its words and phases follow at once
-  if (saved.includes('defaultLayout') || saved.includes('tabs')) refreshLayouts(); // the bar follows the owner's tabs and what opens first
+  if (saved.includes('tabs')) refreshLayouts(); // the bar follows the owner's tabs (the first one opens first)
   if (said) saySetup(said);
 }
 // After Delete (the panel's own question; it does not wait for Save): the space is gone, so this page leaves it and
@@ -3619,9 +3619,11 @@ document.addEventListener('app:unread', () => { if (entered) agentReview.refresh
 document.addEventListener('visibilitychange', () => { if (!document.hidden && entered) agentReview.refresh(); });
 
 // --- the workspaces of the space (plan-workspaces.md, decisions 39, 40, 44; plan-shared-workspaces.md, step 3) ---------------
-// GET /api/spaces/:id/layouts answers { system, shared, bar, defaultLayout, canShare, canSetDefault, firstVisit, tabs?, last? }:
+// GET /api/spaces/:id/layouts answers { system, shared, bar, canShare, canSetDefault, firstVisit, tabs?, rememberLast?, last? }:
 // the modules' workspaces (`system`, the Conference's too), the shared workspaces (`shared`, each with `shown`), and the bar
-// (`bar`: every one shown for everyone that this person can open, in the owner's order). GET /api/spaces/:id/workspaces
+// (`bar`: every one shown for everyone that this person can open, in the owner's order). `rememberLast` is this person's own
+// Remember the last tab I used (plan-settings-cleanup.md, decision 13; left out for a guest), and `last` comes only while it is
+// on; `firstVisit.layout` is the first tab in this person's bar. GET /api/spaces/:id/workspaces
 // answers this person's own (server/workspaces.js): the ones they added are tabs after the bar (`own`: { id, name, shape }).
 // A guest has no tabs (decision 14). A tab with something to offer wears ONE caret (Thomas, 2026-12-03) whose one menu holds
 // everything: Bring everyone here for those who may and who is here (tabMenuLead), then on the tab shown the canvas's
@@ -3629,7 +3631,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && en
 // share (the owner, the admin and the space's moderators), Edit layout, Rename, Change icon and Delete; on one the person
 // added, Edit layout, Rename and Delete. On a tab that is not shown the menu has the page's entries only (no Arrange). New workspace and, for those who may share, New workspace for everyone are
 // in the tabs' "...". The server keeps the limits and says what it refuses; its sentence is shown as it is.
-const emptyLayoutList = (spaceId = null) => ({ spaceId, shared: [], system: [], bar: [], own: [], ownLimit: 0, cantOpen: null, firstVisit: null, defaultLayout: null, last: null, canShare: false, canSetDefault: false, tabsBehind: false });
+const emptyLayoutList = (spaceId = null) => ({ spaceId, shared: [], system: [], bar: [], own: [], ownLimit: 0, cantOpen: null, firstVisit: null, rememberLast: false, last: null, canShare: false, canSetDefault: false, tabsBehind: false });
 let layoutList = emptyLayoutList();
 let layoutAsk = 0; // the latest request for the list; an older answer arriving late is dropped
 const layoutSpaceId = () => (currentSpace && !currentSpace.isAside ? currentSpace.id : null); // an aside has no workspaces
@@ -3716,7 +3718,7 @@ async function refreshLayouts() {
     if (ask !== layoutAsk || layoutSpaceId() !== id) return;
     const added = (own && Array.isArray(own.workspaces) ? own.workspaces : []).filter((w) => w && typeof w.id === 'string' && typeof w.name === 'string')
       .map((w) => ({ id: w.id, name: w.name, shape: w.shape || null }));
-    layoutList = { spaceId: id, own: added, ownLimit: Number(own?.limits?.added) || 0, shared: got.shared || [], system: Array.isArray(got.system) ? got.system : [], bar: Array.isArray(got.bar) ? got.bar.filter((x) => typeof x === 'string') : [], cantOpen: got.cantOpen && typeof got.cantOpen === 'object' && !Array.isArray(got.cantOpen) ? got.cantOpen : null, names: got.cantOpen && got.names && typeof got.names === 'object' && !Array.isArray(got.names) ? got.names : null, firstVisit: got.firstVisit && typeof got.firstVisit.layout === 'string' ? got.firstVisit : null, defaultLayout: got.defaultLayout || null, last: typeof got.last === 'string' && got.last ? got.last : null, canShare: Boolean(got.canShare), canSetDefault: Boolean(got.canSetDefault), tabsBehind: got.tabsBehind === true };
+    layoutList = { spaceId: id, own: added, ownLimit: Number(own?.limits?.added) || 0, shared: got.shared || [], system: Array.isArray(got.system) ? got.system : [], bar: Array.isArray(got.bar) ? got.bar.filter((x) => typeof x === 'string') : [], cantOpen: got.cantOpen && typeof got.cantOpen === 'object' && !Array.isArray(got.cantOpen) ? got.cantOpen : null, names: got.cantOpen && got.names && typeof got.names === 'object' && !Array.isArray(got.names) ? got.names : null, firstVisit: got.firstVisit && typeof got.firstVisit.layout === 'string' ? got.firstVisit : null, rememberLast: got.rememberLast === true, last: typeof got.last === 'string' && got.last ? got.last : null, canShare: Boolean(got.canShare), canSetDefault: Boolean(got.canSetDefault), tabsBehind: got.tabsBehind === true };
   } catch {
     if (ask !== layoutAsk) return;
     layoutList = emptyLayoutList(id);
@@ -4571,17 +4573,18 @@ function paintNoWorkspace() {
 canvasEmptySetup?.addEventListener('click', () => { if (currentSpace && canSetUp()) enterSetup({ tab: '#layout' }); });
 // The layout this person last used in this space (workspaces step 6), when it can still be shown now: the server only
 // answers one that exists and is not hidden by the owner; here also one this person has not turned off for themselves.
-// A guest and an Aside have none (a guest follows the owner's default). Else null, quietly: the first visit rules apply.
+// A guest and an Aside have none (a guest opens the first tab). Else null, quietly: the first tab in the bar opens.
 function restorableLast() {
   const id = layoutList.spaceId && layoutList.spaceId === layoutSpaceId() ? layoutList.last : null;
   if (!id || guestToken || guestMode || !mayOwn()) return null;
   return layoutTabList().some((t) => t.layout === id) ? id : null;
 }
 // A change of layout by the person is written for them (PUT .../last-layout), so the next visit, in any browser, opens
-// it. Never for a guest, and never for a restore. A refusal is dropped quietly: the layout is shown all the same.
+// it, only while their Remember the last tab I used is on (the server answers 409 while it is off). Never for a guest, and
+// never for a restore. A refusal is dropped quietly: the layout is shown all the same.
 function rememberLayout(id) {
   const space = layoutSpaceId();
-  if (!space || guestToken || guestMode || !mayOwn() || layoutList.spaceId !== space || layoutList.last === id) return;
+  if (!space || guestToken || guestMode || !mayOwn() || layoutList.spaceId !== space || !layoutList.rememberLast || layoutList.last === id) return;
   const before = layoutList.last;
   layoutList.last = id;
   layoutRequest('PUT', `/api/spaces/${encodeURIComponent(space)}/last-layout`, { layout: id }).catch(() => {

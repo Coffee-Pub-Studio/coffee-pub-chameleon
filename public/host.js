@@ -52,7 +52,7 @@ const SECTION_WORDS = {
   plans: ['Plans', 'tags', 'What an environment may use, by plan.'],
   log: ['Log', 'list-ul', 'What went wrong on this server.', 'Server log'],
   modules: ['Installed', 'puzzle-piece', 'The modules this host ships.'],
-  you: ['Your account', 'user', 'You, signed in to this console.'],
+  you: ['Account', 'user', 'You, signed in to this console.'],
 };
 const placeItem = (id) => { const [label, icon, lede, title] = SECTION_WORDS[id]; return { id, label, title: title || label, icon, lede }; };
 // A module's place: `module-<id>`; its address `modules/<id>`.
@@ -1370,7 +1370,7 @@ function renderHostMfa() {
     b.dataset.mfaBypass = '1';
     b.setAttribute('role', 'status');
     b.innerHTML = '<span class="sdk-banner-icon" aria-hidden="true"><i class="fa-solid fa-triangle-exclamation"></i></span><span class="sdk-banner-text"></span>';
-    b.querySelector('.sdk-banner-text').textContent = 'The admin lockout bypass is on: host admins are not asked for their two-step code. Reset your factor under Your account if you need to, then turn ADMIN_MFA_LOCKOUT_BYPASS off on the server.';
+    b.querySelector('.sdk-banner-text').textContent = 'The admin lockout bypass is on: host admins are not asked for their two-step code. Reset your factor under Account if you need to, then turn ADMIN_MFA_LOCKOUT_BYPASS off on the server.';
     const topbar = document.querySelector('.topbar');
     if (topbar) topbar.after(b); else document.body.prepend(b);
   }

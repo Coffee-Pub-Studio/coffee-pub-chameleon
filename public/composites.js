@@ -85,7 +85,7 @@ export function composeList(modules, shown = []) {
   return out;
 }
 
-// Opens with, grouped as the canvas groups (Set up's First visit): the Calendar
+// Opens with, grouped as the canvas groups: the Calendar
 // switch for To-do. The stored list is never reshaped except by a switch being turned: a list naming the main or any of
 // its parts reads as the main being on; turning it on stores the main; turning it off takes the main and the parts out,
 // so nothing is left that no switch can turn off.

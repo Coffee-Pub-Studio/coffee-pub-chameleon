@@ -96,7 +96,7 @@ function imgUrl(key, slot) {
 const OWN_SECTIONS = ['basics', 'signin', 'joining', 'language', 'look', 'roles', 'agents', 'template', 'ai'];
 const LIST_SECTIONS = ['users', 'spaces', 'about', 'log'];
 const SECTION_ICON = { basics: 'sliders', signin: 'right-to-bracket', joining: 'user-plus', language: 'language', look: 'palette', roles: 'user-shield', agents: 'robot', template: 'shapes', ai: 'wand-magic-sparkles', users: 'users', spaces: 'door-open', about: 'circle-info', log: 'list-ul', modules: 'toggle-on', others: 'puzzle-piece', you: 'user' };
-const sectionLabel = (id) => ({ basics: 'Basics', signin: 'Sign-in', joining: 'Joining', language: 'Language', look: 'Look', roles: 'Roles', agents: 'Agents', template: 'Template', ai: 'AI', users: 'Users', spaces: word('space', { many: true, cap: true }), about: 'About', log: 'Log', modules: 'Turn on', others: 'Others', you: 'Your account' })[id] || id;
+const sectionLabel = (id) => ({ basics: 'Basics', signin: 'Sign-in', joining: 'Joining', language: 'Language', look: 'Look', roles: 'Roles', agents: 'Agents', template: 'Template', ai: 'AI', users: 'Users', spaces: word('space', { many: true, cap: true }), about: 'About', log: 'Log', modules: 'Turn on', others: 'Others', you: 'Account' })[id] || id;
 const sectionLede = (id) => ({
   basics: 'Its name and icon, and the note people see first.',
   signin: 'What people see when they sign in.',
