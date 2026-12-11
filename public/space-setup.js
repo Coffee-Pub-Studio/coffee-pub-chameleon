@@ -17,23 +17,36 @@
 //             and for a moderator the open and close switch (an owner's is in Who can enter, on People)
 //   tags      "Tags": the space's shared tags (each change at once, so the bar hides here while nothing waits for Save)
 //   ai        "AI": Turn AI off and What AI may see (an owner's, while AI Assistant is on and set up)
-//   The Modules group, until each module has its own place (plan-settings-cleanup.md, step 2):
-//   modules   "All modules": the call (Join on entry, Position, Layout, and an owner's Faces in the call), the budget, the
-//             published calendar switch, then a section per module with its settings for this space (module-settings.js,
-//             its draft mode) and the switches a Fixed Workspace offers for it (the server's list, server/fixed-workspaces.js,
-//             answered with GET /api/spaces/:id/layouts); a moderator also reads the template here
+//   The Modules group (plan-settings-cleanup.md, decision 1 and step 2): one place per module that has settings here, named
+//   after the module (the name test: a setting lives under the thing it belongs to), id `module-<module id>`, Conference
+//   first, then by name. Each is drawn from what the server already says, as it comes:
+//     module-conference  the call (Join on entry, Position, Layout) and an owner's Faces in the call (space fields)
+//     the budget         target and currency, in the place of the module that reads it (Budget; budgetWanted)
+//     the calendar       an owner's "In the published calendar" switch, in the place of the module that carries it
+//     For everyone here  the module's space settings (GET /api/module-settings/space, drawn by module-settings.js in its
+//                        draft mode) and the switches a Fixed Workspace offers for it (server/fixed-workspaces.js, answered
+//                        with GET /api/spaces/:id/layouts)
+//     Just for you       the person's own settings of a module that is on here (GET /api/module-settings/person: Calendar's
+//                        and Goals' Open on), saved with Save through the same person route Profile uses
+//     For the whole environment  an owner's link to the module in Manage, naming its settings kept one level up
+//                        (Budget's categories, when polls close): a link, never a copy
+//   A module with nothing for this space has no place.
+//   The You group: you-tabs "Your tabs" (the Manage tabs sheet), you-call "Your call" (what this person picked for the call in
+//   this space, in this browser; read here, picked in the call's menu) and you-profile "Profile" (their pictures for this
+//   space and the link to Profile). Each acts at once or only reads, so the bar hides there while nothing waits for Save.
 // Delete is not a section: it is the bar's Delete (its own question there; it does not wait for Save), for an owner.
-// What is personal (Open for you, Arrange, the layout picker) is not here: it is the menu on a workspace's tab (canvas.js,
-// space.js tabMenuItems), because it changes only this person's own canvas.
-// An owner and the admin see every section; a moderator sees Phases, Layout, Tags and All modules (the server lets a
-// moderator PATCH exactly `phases`, `defaultLayout`, `tabs`, `closed`, `budget` and the call's settings, and set a space's
-// module settings); a member has no Set up. Phases is left out when the template has none, Tags in the Lobby, and AI shows
-// once the environment's AI is known to be on and set up.
+// What is personal to a workspace (Open for you, Arrange, the layout picker) is not here: it is the menu on a workspace's
+// tab (canvas.js, space.js tabMenuItems), because it changes only this person's own canvas.
+// An owner and the admin see every section; a moderator sees Phases, Layout (with the template it reads), Tags, the module
+// places and You (the server lets a moderator PATCH exactly `phases`, `defaultLayout`, `tabs`, `closed`, `budget` and the
+// call's settings, and set a space's module settings); a member has no Set up. Phases is left out when the template has
+// none, Tags in the Lobby, and AI shows once the environment's AI is known to be on and set up.
 //
 // Every field is a draft until Save. Save sends, in order, and stops at the first refusal: PATCH /api/spaces/:id with
 // what changed (one body; a moderator's holds only their fields), the call's own PATCH, the picture (PUT or DELETE
-// /api/spaces/:id/image), each changed module's settings (PUT /api/modules/:id/settings/space), then each changed Fixed
-// Workspace switch (PUT /api/modules/:id/settings/<its scope>). A refusal keeps the panel open on that field's section with
+// /api/spaces/:id/image), each changed module's settings (PUT /api/modules/:id/settings/space), each changed module's own
+// settings of the person (PUT /api/modules/:id/settings/person), then each changed Fixed Workspace switch (PUT
+// /api/modules/:id/settings/<its scope>). A refusal keeps the panel open on that field's section with
 // the server's sentence and the keyboard on the field, and says what did save. After a full save the panel closes. A section
 // with unsaved changes shows a dot. Cancel drops every draft; Escape cancels at once when nothing changed and asks "Discard
 // your changes?" when something did; a click outside does nothing. A helper under a field is one sentence of at most 60
@@ -59,18 +72,27 @@ export const CONFIGURATION_LABEL = 'Configuration';
 const WELCOME_MAX = 4000; // the most characters a welcome note may have (server/welcome-note.js, MAX_NOTE)
 // How often the welcome note shows, in the segmented switch's order (the server's values, server/welcome-note.js).
 const WELCOME_HOW = Object.freeze([['off', 'Off'], ['once', 'Once'], ['always', 'Every visit'], ['every', 'Every']]);
-export const SETUP_TABS = Object.freeze(['details', 'members', 'phases', 'layout', 'tags', 'ai', 'modules']);
+// The space's own sections, then the You group's. The module places (`module-<id>`) are added as the server says which
+// modules have settings here, so they are not in these lists.
+export const OWN_TABS = Object.freeze(['details', 'members', 'phases', 'layout', 'tags', 'ai']);
+export const YOU_TABS = Object.freeze(['you-tabs', 'you-call', 'you-profile']);
+export const SETUP_TABS = Object.freeze([...OWN_TABS, ...YOU_TABS]);
 export const OWNER_TABS = SETUP_TABS;
-export const MODERATOR_TABS = Object.freeze(['phases', 'layout', 'tags', 'modules']);
+export const MODERATOR_TABS = Object.freeze(['phases', 'layout', 'tags', ...YOU_TABS]);
+// A module's place: its section id (and address fragment), and the module id it names, else null.
+export const moduleTab = (id) => `module-${id}`;
+export const moduleOfTab = (tab) => (/^module-[a-z0-9_-]+$/i.test(String(tab)) ? String(tab).slice(7) : null);
 // The fields a moderator's PATCH may hold (server/index.js, MODERATOR_SPACE_FIELDS; the call goes in its own PATCH).
 export const MODERATOR_FIELDS = Object.freeze(['phases', 'defaultLayout', 'tabs', 'budget', 'closed']);
-// `phases`: the template has phases; `lobby`: the Lobby, which has no tags. AI is drawn for an owner and shown only once
-// the environment's AI is known to be on (the panel hides its row until then).
-export function setupTabs({ owner = false, moderator = false, phases = true, lobby = false } = {}) {
+// `phases`: the template has phases; `lobby`: the Lobby, which has no tags, is never entered (no call, no tabs of one's own)
+// and has no pictures of its own; `ownTabs`: the person may keep tabs of their own here (the Manage tabs sheet). AI is drawn
+// for an owner and shown only once the environment's AI is known to be on (the panel hides its row until then).
+export function setupTabs({ owner = false, moderator = false, phases = true, lobby = false, ownTabs = true } = {}) {
   const tabs = owner ? OWNER_TABS : moderator ? MODERATOR_TABS : [];
-  return tabs.filter((t) => (t !== 'phases' || phases) && (t !== 'tags' || !lobby));
+  return tabs.filter((t) => (t !== 'phases' || phases) && (t !== 'tags' || !lobby) && (t !== 'you-tabs' || (ownTabs && !lobby)) && (t !== 'you-call' || !lobby));
 }
-// The section an address fragment asks for, else the first the person may see (an unknown fragment is never an error).
+// The section an address fragment asks for, else the first the person may see (an unknown fragment is never an error). A
+// module's place is added once the server answers, so the panel asks again then (`#modules` is the Modules group's first).
 export function pickTab(tabs, hash = '') {
   const id = String(hash || '').replace(/^#/, '');
   return tabs.includes(id) ? id : tabs[0] || null;
@@ -82,9 +104,9 @@ export function setupAddress(search = '', hash = '') {
   if (!id || !/^[A-Za-z0-9_-]{1,64}$/.test(id)) return null;
   return { id, tab: String(hash || '').replace(/^#/, '') };
 }
-// A section's name in the list. `word` is the page's word helper: the modules group follows the template's word.
-export const tabLabelOf = (id, word = (w, o = {}) => (o.many ? `${w}s` : w)) => ({
-  details: 'Basics', members: 'People', phases: 'Phases', layout: 'Layout', tags: 'Tags', ai: 'AI', modules: `All ${word('module', { many: true })}`,
+// A section's name in the list (a module's place is named after the module, as the server names it).
+export const tabLabelOf = (id) => ({
+  details: 'Basics', members: 'People', phases: 'Phases', layout: 'Layout', tags: 'Tags', ai: 'AI', 'you-tabs': 'Your tabs', 'you-call': 'Your call', 'you-profile': 'Profile',
 })[id] || id;
 
 // Which section each saved field lives on (the dirty dots, and the section a refusal opens).
@@ -94,10 +116,13 @@ export const FIELD_TAB = Object.freeze({
   phases: 'phases',
   defaultLayout: 'layout', tabs: 'layout',
   aiOff: 'ai', aiSees: 'ai',
-  call: 'modules', profile: 'modules', budget: 'modules', publishCalendar: 'modules',
+  // The space's fields that name a module live in that module's place (decision 2): the call and Faces under Conference, the
+  // budget under the module that reads it, the published calendar under the module that carries it. These are the places'
+  // usual ids; the panel names the module it found (`homes`, budget: 'module-travel'), as tabOfField takes it.
+  call: 'module-conference', profile: 'module-conference', budget: 'module-budget', publishCalendar: 'module-calendar',
 });
-// A module's settings, in the save's lists and its words, are `module:<id>`, and a Fixed Workspace switch `fixed:<module>:<key>`;
-// both live in All modules, with the call, the budget and the published calendar (until step 2 gives each module its place).
+// A module's settings, in the save's lists and its words, are `module:<id>`, the person's own settings of a module
+// `person:<id>`, and a Fixed Workspace switch `fixed:<module>:<key>`: each lives in its module's place.
 // Closing a space is an owner's in Who can enter on People, and a moderator's on Layout (a moderator has no People).
 export const closedTabOf = (tabs) => (tabs.includes('members') ? 'members' : 'layout');
 
@@ -158,7 +183,13 @@ export function callPatch(before = {}, after = {}) {
   for (const k of Object.keys(was)) if (was[k] !== now[k]) call[k] = now[k];
   return Object.keys(call).length ? { call } : {};
 }
-export const tabOfField = (f, tabs = null) => (f === 'closed' && tabs ? closedTabOf(tabs) : FIELD_TAB[f] || (/^(module|fixed):/.test(String(f)) ? 'modules' : null));
+export function tabOfField(f, tabs = null, homes = {}) {
+  if (f === 'closed' && tabs) return closedTabOf(tabs);
+  if (homes && homes[f]) return homes[f];
+  if (FIELD_TAB[f]) return FIELD_TAB[f];
+  const m = String(f).match(/^(?:module|person|fixed):([a-z0-9_-]+)/i);
+  return m ? moduleTab(m[1]) : null;
+}
 
 // The four switches of Who can enter, from the stored fields: `open` (Members of the space; off = closed for set up),
 // `accounts` (all the environment's members), `invited` (Invited guests: the guest link) and `visiting` (Visiting guests, from
@@ -208,12 +239,14 @@ export function budgetEntryProblem(v) {
 // manifest says `"budget": true`; `installed` is the module list the person may read: GET /api/modules for an owner,
 // GET /api/modules/for-space for a moderator, every enabled module being on in every space but the Lobby keeping its
 // own), a module reported a fact marked `budget` (`reported`, { name }), or a target is set already, an amount or a
-// currency alone. { show, name }.
+// currency alone. { show, name, id }: `id` the module whose place holds the target (Budget's when it is on here, else the
+// first module that reads it, else 'budget'), and `icon` its icon.
 export function budgetWanted({ lobby = false, installed = [], reported = null, stored = null } = {}) {
-  if (lobby) return { show: false, name: '' };
-  const reads = (Array.isArray(installed) ? installed : []).find((m) => m && m.enabled !== false && m.budget === true && Array.isArray(m.scope) && m.scope.includes('space'));
+  if (lobby) return { show: false, name: '', id: 'budget', icon: '' };
+  const readers = (Array.isArray(installed) ? installed : []).filter((m) => m && m.enabled !== false && m.budget === true && Array.isArray(m.scope) && m.scope.includes('space'));
+  const reads = readers.find((m) => m.id === 'budget') || readers[0];
   const name = (reported && reported.name) || (reads ? reads.displayName || reads.name || '' : '');
-  return { show: Boolean(reads || reported || budgetText(stored).amount || budgetText(stored).currency), name };
+  return { show: Boolean(reads || reported || budgetText(stored).amount || budgetText(stored).currency), name, id: reads ? reads.id : 'budget', icon: reads && reads.icon ? reads.icon : '' };
 }
 function budgetSent(v) {
   const b = budgetText(v);
@@ -349,12 +382,13 @@ export function setupPatch(before = {}, after = {}, { phaseIds = null } = {}) {
   return patch;
 }
 
-// The sections with unsaved changes: the PATCH's fields, the picture when one was chosen or removed, and a module's
-// settings (or a Fixed Workspace switch) when any changed.
-export function dirtyTabs(patch = {}, { image = false, modules = false, tabs: have = null } = {}) {
-  const tabs = new Set(Object.keys(patch).map((f) => (FIELD_TAB[f] ? tabOfField(f, have) : null)).filter(Boolean));
+// The sections with unsaved changes: the PATCH's fields, the picture when one was chosen or removed, and the places of the
+// modules (`modules`, their ids) whose settings, own settings of the person or Fixed Workspace switches changed. `homes` is
+// tabOfField's.
+export function dirtyTabs(patch = {}, { image = false, modules = [], tabs: have = null, homes = {} } = {}) {
+  const tabs = new Set(Object.keys(patch).map((f) => (FIELD_TAB[f] ? tabOfField(f, have, homes) : null)).filter(Boolean));
   if (image) tabs.add('details');
-  if (modules) tabs.add('modules');
+  for (const id of modules || []) tabs.add(moduleTab(id));
   return tabs;
 }
 
@@ -389,7 +423,7 @@ export function setupSaidWords({ saved = [], failed = null, problem = '' } = {},
   if (failed) {
     const what = wordOf(failed);
     const why = problem ? ` ${problem[0].toUpperCase()}${problem.slice(1).replace(/\.?$/, '.')}` : '';
-    const many = ['members', 'phases', 'call'].includes(failed) || String(failed).startsWith('module:'); // "the players", "the Maps settings"
+    const many = ['members', 'phases', 'call'].includes(failed) || /^(module|person):/.test(String(failed)); // "the players", "the Maps settings"
     return `${what[0].toUpperCase()}${what.slice(1)} ${many ? 'were' : 'was'} not saved.${why}${names.length ? ` ${list[0].toUpperCase()}${list.slice(1)} ${names.length > 1 ? 'were' : 'was'} saved.` : ''}${/open Set up again/i.test(problem) ? '' : ' Change it and press Save again, or Cancel.'}`; // a refusal that says what to do ends there: Save again would be refused the same
   }
   if (!names.length) return `Nothing changed. Press ${setUp} to change something.`;
@@ -479,7 +513,7 @@ export function createSpaceSetup(deps) {
   const modulesWord = (cap = false) => word('module', { many: true, cap });
   // A switch row (the form standard's .sdk-choice-row): its words, an optional helper under them, the switch at the end.
   const switchRow = (id, label, hint = '') => `<label class="sdk-choice-row"><span class="sdk-choice-text"><span class="sdk-choice-label">${label}</span>${hint ? `<span class="sdk-choice-desc">${hint}</span>` : ''}</span><input type="checkbox" class="sdk-switch" role="switch" id="${id}"></label>`;
-  const tabLabel = (id) => tabLabelOf(id, word);
+  const tabLabel = (id) => tabLabelOf(id);
   // A group of a section (the form standard's .sdk-section): its title, then its fields. `id` is its data-section, what the
   // panel shows and hides by.
   const groupHtml = (id, title, inner, { hidden = false, titleId = '' } = {}) => `<fieldset class="sdk-section" data-section="${id}"${hidden ? ' hidden' : ''}><legend class="sdk-section-title"${titleId ? ` id="${titleId}"` : ''}>${title}</legend>${inner}</fieldset>`;
@@ -529,12 +563,12 @@ export function createSpaceSetup(deps) {
     return parts.join('');
   }
 
-  // The budget (#216): an amount and its currency, a draft saved with Save, in All modules (Budget's place, step 2). Drawn for
-  // every space but the Lobby, and shown while a module here reads it or one is set (budgetWanted; paintBudgetSection), which
-  // is known only once the person's own record, the module list and the facts have come: hidden until then, so nothing
-  // typed is lost. An owner, the admin and a moderator of the space have it; a member has no Set up.
+  // The budget (#216): an amount and its currency, a draft saved with Save, in the place of the module that reads it (Budget;
+  // decision 2). Drawn for every space but the Lobby, parked until a module here reads it or one is set (budgetWanted;
+  // paintBudgetSection), which is known only once the person's own record, the module list and the facts have come; then it
+  // moves into that module's place, so nothing typed is lost. An owner, the admin and a moderator of the space have it.
   function budgetSectionHtml() {
-    return groupHtml('budget', 'Budget', `
+    return `<div class="setup-module-field" data-section="budget" hidden>
         <div class="sdk-field" role="group" aria-labelledby="setup-budget-heading"><span class="sdk-label" id="setup-budget-heading">Target <span class="sdk-optional">(optional)</span></span>
           <div class="setup-budget">
             <label class="setup-budget-amount"><span class="visually-hidden">Amount</span><input type="number" id="setup-budget-amount" min="0" step="any" inputmode="decimal" placeholder="No budget" autocomplete="off"></label>
@@ -542,13 +576,13 @@ export function createSpaceSetup(deps) {
           </div>
           ${hintHtml('Leave it empty for no budget.', 'setup-budget-hint')}
           ${moreHtml('<p id="setup-budget-more"></p>', { id: 'setup-budget-more-box' })}
-        </div>`, { hidden: true });
+        </div></div>`;
   }
 
-  // The call (plan-templates-redesign.md, step 4; plan-workspaces.md, decision 38), in All modules until Conference has its
-  // place (step 2): Join on entry, Position and Layout, each the template's until set, for every space but the Lobby and an
-  // aside, shown once the stored values are in (hidden until then, so nothing typed is lost) and saved with Save as its own
-  // request (a person's own Position and Layout, picked in the call, win over these); then, an owner's, Faces in the call.
+  // The call (plan-templates-redesign.md, step 4; plan-workspaces.md, decision 38), in Conference's place (decision 2): Join
+  // on entry, Position and Layout, each the template's until set, for every space but the Lobby and an aside, shown once the
+  // stored values are in (hidden until then, so nothing typed is lost) and saved with Save as its own request (a person's own
+  // Position and Layout, picked in the call, win over these: Your call shows them); then, an owner's, Faces in the call.
   function callSectionHtml() {
     const options = (list) => `<option value="">${esc(CALL_SAME)}</option>${list.map(([v, label]) => `<option value="${v}">${esc(label)}</option>`).join('')}`;
     const field = (id, label, list) => `<label class="sdk-field"><span class="sdk-label">${esc(label)}</span><select id="${id}">${list}</select>${hintHtml('', `${id}-now`)}</label>`;
@@ -722,8 +756,11 @@ export function createSpaceSetup(deps) {
   // Layout (plan-workspaces.md, decision 38): Tabs in the bar, Shared workspaces, then First visit; for a moderator, who has
   // no People, the one switch of Who can enter that is theirs, closing the space while it is set up. It sits here because it
   // decides who can come in to see what this section sets out (the owner's own is in Who can enter, on People).
+  // A moderator also reads the template this space reads here, first (an owner chooses it in Basics): it is what Reset tabs
+  // to the template follows.
   function layoutTabHtml() {
     const parts = [layoutsSectionHtml(), sharedSectionHtml(), firstVisitHtml()];
+    if (!state.owner && !state.space.isLobby) parts.unshift(groupHtml('template-seen', 'Template', `<p id="setup-template-seen"></p>${hintHtml(`Only the ${esc(word('owner'))} can change it.`)}`, { hidden: true }));
     if (!state.owner && !state.space.isLobby) {
       parts.push(groupHtml('open', 'Who can enter', `${switchRow('setup-open', '<span id="setup-open-label"></span>', `Off closes the ${esc(spaceWord())} while you set it up.`)}${hintHtml(`Closed: only ${esc(word('owner', { many: true }))}, ${esc(word('moderator', { many: true }))} and the ${esc(word('admin'))} can enter.`, 'setup-closed-note', { hidden: true })}`, { titleId: 'setup-open-heading' }));
     }
@@ -737,23 +774,61 @@ export function createSpaceSetup(deps) {
       ${groupHtml('ai-sees', 'What AI may see', `${hintHtml('It never sees what the person asking could not open.')}<label class="sdk-choice-row"><span class="sdk-choice-text"><span class="sdk-choice-label" id="setup-ai-sees-follow-label">Same as the ${esc(word('environment'))}'s choice</span></span><input type="checkbox" class="sdk-switch" role="switch" id="setup-ai-sees-follow"></label><div id="setup-ai-sees-box"></div>`, { hidden: true })}`;
   }
 
-  // All modules (id `modules`; plan-settings-cleanup.md, step 1): what the old tabs held that has no section of the space's
-  // own, until step 2 gives each module its place. For a moderator first the template this space reads (an owner chooses it
-  // in Basics); the call and Faces in the call; the budget; the published calendar switch; then a section per module with its
-  // settings for this space (module-settings.js in its draft mode, no Save on each) and, in it, the switches a Fixed
-  // Workspace offers for that module (paintFixed).
-  function modulesTabHtml() {
+  // The module places (plan-settings-cleanup.md, decision 1 and step 2). Each is the same skeleton: For everyone here (the
+  // space's own fields that name the module, moved in once it is known which module they name; the module's space settings;
+  // its Fixed Workspace switches), Just for you (the person's own settings of the module) and, for an owner, For the whole
+  // environment (a link to the module in Manage, naming what is kept there). Every group is hidden until it has something.
+  const placeSkeleton = (id) => `<div class="setup-module-place" data-place-of="${esc(id)}">
+      ${groupHtml('module-everyone', 'For everyone here', `<div class="setup-module-fields" data-slot="fields"></div><div class="setup-module-settings" data-settings-of="${esc(id)}"></div><div class="setup-fixed-modules" data-fixed-for="${esc(id)}"></div>`, { hidden: true })}
+      ${groupHtml('module-you', 'Just for you', `<div class="setup-module-settings" data-person-of="${esc(id)}"></div>`, { hidden: true })}
+      ${groupHtml('module-up', `For the whole ${esc(word('environment'))}`, `<p class="setup-module-up"><span class="sdk-hint" data-up-words></span> <a class="btn btn-small" data-up-link target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square fa-fw" aria-hidden="true"></i> Open in Manage</a></p>`, { hidden: true })}
+    </div>`;
+  // Conference's place, drawn with the panel (what it holds is known at once): the call, and an owner's Faces in the call.
+  const conferenceWanted = () => callAsked() || state.owner;
+  function conferenceHtml() {
+    return `${callAsked() ? callSectionHtml() : ''}${state.owner ? facesHtml() : ''}`;
+  }
+  // The space's fields whose module is known only once an answer comes: parked, hidden, in the panel (so they are filled and
+  // wired with the rest) until paintBudgetSection or loadCalendarSwitch moves them into their module's place.
+  function parkedHtml() {
     const { space } = state;
     const parts = [];
-    if (!state.owner && !space.isLobby) parts.push(groupHtml('template-seen', 'Template', `<p id="setup-template-seen"></p>${hintHtml(`Only the ${esc(word('owner'))} can change it.`)}`, { hidden: true }));
-    if (callAsked()) parts.push(callSectionHtml());
-    if (state.owner) parts.push(facesHtml());
     if (!space.isLobby) parts.push(budgetSectionHtml());
     if (state.owner && !space.isLobby) {
-      parts.push(groupHtml('calendar', 'Calendar', switchRow('setup-publish-calendar', 'In the published calendar', `${esc(word('owner', { many: true, cap: true }))} can publish one calendar of every ${esc(spaceWord())}.`), { hidden: true, titleId: 'setup-calendar-heading' }));
+      parts.push(`<div class="setup-module-field" data-section="calendar" hidden>${switchRow('setup-publish-calendar', 'In the published calendar', `${esc(word('owner', { many: true, cap: true }))} can publish one calendar of every ${esc(spaceWord())}.`)}</div>`);
     }
-    parts.push(groupHtml('module-settings', `${esc(word('module', { cap: true }))} settings`, `${state.owner ? hintHtml(`${esc(modulesWord(true))} are turned on for the whole ${esc(word('environment'))} in Manage.`, 'setup-modules-note') : ''}<div class="setup-module-settings" id="setup-module-settings">${hintHtml('Loading…')}</div><div class="setup-fixed-modules" id="setup-fixed-modules"></div>`));
+    return `<div class="setup-parked" id="setup-parked" hidden>${parts.join('')}</div>`;
+  }
+
+  // The You group: the person in this space (decision 1). Only what exists: the Manage tabs sheet, what they picked for the
+  // call here (kept in this browser, picked in the call's own menu), their pictures for this space and the link to Profile.
+  function youTabsHtml() {
+    return groupHtml('you-tabs', `In this ${esc(spaceWord())}`, `<p class="setup-you-action"><button type="button" class="btn btn-small" id="setup-manage-tabs" aria-describedby="setup-manage-tabs-hint"><i class="fa-solid fa-sliders fa-fw" aria-hidden="true"></i> Manage tabs</button></p>
+        ${hintHtml('Put your own tabs in order, or remove them.', 'setup-manage-tabs-hint')}`);
+  }
+  function youCallHtml() {
+    const row = (id, label) => `<div class="sdk-field" role="group" aria-labelledby="${id}-label"><span class="sdk-label" id="${id}-label">${label}</span><p class="setup-you-value" id="${id}"></p></div>`;
+    return groupHtml('you-call', `In this ${esc(spaceWord())}`, `${row('setup-you-call-position', 'Position')}${row('setup-you-call-layout', 'Layout')}
+        ${hintHtml("Picked in the call's own menu, in this browser.")}`);
+  }
+  function youProfileHtml() {
+    const parts = [];
+    if (!state.space.isLobby) {
+      parts.push(groupHtml('you-pictures', `Pictures in this ${esc(spaceWord())}`, `<p class="setup-you-action"><a class="btn btn-small" id="setup-you-pictures" href="/profile#spaces" target="_blank" rel="noopener"><i class="fa-solid fa-image fa-fw" aria-hidden="true"></i> Your pictures</a></p>
+        ${hintHtml('Your own pictures here, on your profile.')}`));
+    }
+    parts.push(groupHtml('you-everywhere', 'Everywhere', `<p class="setup-you-action"><a class="btn btn-small" id="setup-you-profile" href="/profile" target="_blank" rel="noopener"><i class="fa-solid fa-user fa-fw" aria-hidden="true"></i> Open your profile</a></p>
+        ${hintHtml('Your picture, sign-in and look.')}`));
     return parts.join('');
+  }
+  // What this person picked for the call here (deps' ownCall, the page's own record), in the words the call's menu uses.
+  function paintYouCall() {
+    const pos = q('#setup-you-call-position');
+    if (!pos) return;
+    const own = typeof state.opts.ownCall === 'function' ? state.opts.ownCall() || {} : {};
+    const same = `Same as the ${spaceWord()}`;
+    pos.textContent = callWord(CALL_POSITION_CHOICES, own.position) || same;
+    q('#setup-you-call-layout').textContent = callWord(CALL_LAYOUT_CHOICES, own.layout) || same;
   }
 
   // Tags (plan-tags.md, decisions 4 and 8): the space's shared tag list, renamed, recoloured and deleted here by the people the
@@ -895,9 +970,9 @@ export function createSpaceSetup(deps) {
     paintTags();
   }
 
-  const TAB_HTML = { details: detailsTabHtml, members: membersTabHtml, phases: phasesTabHtml, layout: layoutTabHtml, tags: tagsSectionHtml, ai: aiTabHtml, modules: modulesTabHtml };
+  const TAB_HTML = { details: detailsTabHtml, members: membersTabHtml, phases: phasesTabHtml, layout: layoutTabHtml, tags: tagsSectionHtml, ai: aiTabHtml, 'you-tabs': youTabsHtml, 'you-call': youCallHtml, 'you-profile': youProfileHtml };
   // Each section's icon and its one line under the title (plan-settings-cleanup.md, "A section").
-  const TAB_ICON = { details: 'circle-info', members: 'user-group', phases: 'flag', layout: 'table-columns', tags: 'tag', ai: 'wand-magic-sparkles', modules: 'puzzle-piece' };
+  const TAB_ICON = { details: 'circle-info', members: 'user-group', phases: 'flag', layout: 'table-columns', tags: 'tag', ai: 'wand-magic-sparkles', 'you-tabs': 'sliders', 'you-call': 'video', 'you-profile': 'user' };
   const tabLede = (id) => ({
     details: `What this ${spaceWord()} is, and what people see first.`,
     members: `Who is in this ${spaceWord()}, and who else can come in.`,
@@ -905,19 +980,45 @@ export function createSpaceSetup(deps) {
     layout: 'The tabs everyone sees, and what opens first.',
     tags: `Shared by every ${word('module')} here, and changed at once.`,
     ai: `What AI may do and see in this ${spaceWord()}.`,
-    modules: `The call, the budget and each ${word('module')}'s settings here.`,
+    'you-tabs': `Your own tabs in this ${spaceWord()}.`,
+    'you-call': 'Where your call sits, and how it is laid out.',
+    'you-profile': 'Your pictures, and your profile for everywhere.',
   })[id] || '';
-  // The list's groups: the space's own sections under its name, then the Modules group.
-  const OWN_GROUP = ['details', 'members', 'phases', 'layout', 'tags', 'ai'];
+  const moduleLede = (name) => `How ${name} works in this ${spaceWord()}.`;
+  // The sections that act at once or only read: the bar hides there while nothing waits for Save.
+  const INSTANT = ['tags', ...YOU_TABS];
+
+  // A module's place in the Modules group (moduleTab(id)), made the first time something of it is known: Conference first,
+  // then by name. Answers its section. `html` is what goes above the skeleton's groups (Conference's call, drawn with the
+  // panel). An address that asked for this place opens it now, unless the person has already picked a section.
+  function modulePlace(id, name, icon = '', html = '') {
+    const tab = moduleTab(id);
+    const had = state.place.section(tab);
+    if (had) return had;
+    const label = String(name || id);
+    const later = [...state.modulePlaces.entries()].filter(([mid, n]) => mid !== 'conference' && id !== 'conference' && n.localeCompare(label) > 0).map(([mid]) => moduleTab(mid));
+    const ids = state.place.shownIds(); // the list's order (a module's row is never hidden)
+    const before = id === 'conference' ? ids.find((x) => moduleOfTab(x)) || null : ids.find((x) => later.includes(x)) || null;
+    state.modulePlaces.set(id, label);
+    const section = state.place.add('modules', { id: tab, label, title: label, icon, lede: moduleLede(label), html: `${html}${placeSkeleton(id)}` }, { before });
+    if (!state.tabs.includes(tab)) state.tabs.push(tab);
+    paintUp(id);
+    const asked = state.askedTab;
+    if (!state.picked && (asked === tab || (asked === 'modules' && !state.tabs.some((t) => t !== tab && moduleOfTab(t))))) select(tab);
+    return section;
+  }
+  // Show a place's group once something is in it.
+  const showGroup = (id, which) => { const g = state.place.section(moduleTab(id))?.querySelector(`[data-section="${which}"]`); if (g) g.hidden = false; };
 
   function draw() {
     const { tabs, space } = state;
     const one = tabs.length === 1;
-    const item = (id) => ({ id, label: tabLabel(id), title: tabLabel(id), icon: TAB_ICON[id], lede: tabLede(id), html: TAB_HTML[id](), instant: id === 'tags', hidden: id === 'ai' });
+    const item = (id) => ({ id, label: tabLabel(id), title: tabLabel(id), icon: TAB_ICON[id], lede: tabLede(id), html: TAB_HTML[id](), instant: INSTANT.includes(id), hidden: id === 'ai' });
     const groups = [
-      { heading: space.name || spaceWord(), items: tabs.filter((id) => OWN_GROUP.includes(id)).map(item) },
-      { heading: modulesWord(true), items: tabs.filter((id) => !OWN_GROUP.includes(id)).map(item) },
-    ].filter((g) => g.items.length);
+      { id: 'own', heading: space.name || spaceWord(), items: tabs.filter((id) => OWN_TABS.includes(id)).map(item) },
+      { id: 'modules', heading: modulesWord(true), items: [] },
+      { id: 'you', heading: 'You', items: tabs.filter((id) => YOU_TABS.includes(id)).map(item) },
+    ];
     el.innerHTML = `
       <div class="setup-head">
         <h2 id="space-setup-title">${esc(one ? tabLabel(tabs[0]) : CONFIGURATION_LABEL)}</h2>
@@ -931,6 +1032,13 @@ export function createSpaceSetup(deps) {
       onSelect: (id) => { if (!state) return; state.tab = id; if (typeof state.opts.onTab === 'function') state.opts.onTab(id); },
     });
     el.appendChild(state.place.el);
+    // A section picked by hand: a module's place that comes later no longer takes the panel over (the address's ask is done).
+    const picked = (event) => { if (state && (event.type === 'change' || event.target.closest('.sdk-place-item'))) state.picked = true; };
+    state.place.el.querySelector('.sdk-place-list').addEventListener('click', picked);
+    state.place.el.querySelector('.sdk-place-list').addEventListener('keydown', picked);
+    state.place.el.querySelector('.sdk-place-select').addEventListener('change', picked);
+    el.insertAdjacentHTML('beforeend', parkedHtml());
+    if (conferenceWanted()) modulePlace('conference', 'Conference', 'video', conferenceHtml());
     el.insertAdjacentHTML('beforeend', '<p class="setup-status status" id="space-setup-status" role="status" aria-live="polite"></p>');
     // Delete is the bar's (plan-settings-cleanup.md, decision 2): an owner's, never the Lobby's, with its own question there.
     const mayDelete = state.owner && !space.isLobby;
@@ -951,39 +1059,24 @@ export function createSpaceSetup(deps) {
     wire();
   }
 
-  // The Fixed Workspaces' switches (fixedRows), each under its module's section on the Modules tab: in the module's own card
-  // when it has settings for this space, else in a section of its own named after it. A switch is a draft, saved with Save
-  // through the module's own settings route for its scope (what Manage writes); `state.fixedDraft` holds what was changed.
-  // Drawn again whenever either part arrives (the layouts list, the module settings); the labels come from module
-  // manifests and are set with textContent.
+  // The Fixed Workspaces' switches (fixedRows), each in its module's place, under For everyone here. A switch is a draft, saved
+  // with Save through the module's own settings route for its scope (what Manage writes); `state.fixedDraft` holds what was
+  // changed. Drawn again whenever the layouts list arrives; the labels come from module manifests and are set with textContent.
   function paintFixed() {
     if (!state) return;
-    const holder = q('#setup-fixed-modules');
-    if (!holder) return;
     for (const old of el.querySelectorAll('[data-fixed-block]')) old.remove();
     const rows = fixedRows(state.layouts.system, word);
     state.fixedRows = rows;
     const byModule = new Map();
     for (const r of rows) { if (!byModule.has(r.module)) byModule.set(r.module, []); byModule.get(r.module).push(r); }
     for (const [moduleId, list] of byModule) {
+      const icon = ((state.options.modules || []).find((m) => m.id === moduleId) || {}).icon || '';
+      const section = modulePlace(moduleId, list[0].moduleName, icon);
+      const holder = section && section.querySelector(`[data-fixed-for="${CSS.escape(moduleId)}"]`);
+      if (!holder) continue;
       const block = doc.createElement('div');
       block.className = 'setup-fixed-block';
       block.dataset.fixedBlock = moduleId;
-      const card = state.moduleSettings && state.moduleSettings.sectionOf(moduleId);
-      const icon = ((state.options.modules || []).find((m) => m.id === moduleId) || {}).icon || '';
-      if (!card) {
-        block.classList.add('module-settings-card', 'module-settings-draft');
-        const head = doc.createElement('h4');
-        head.className = 'module-settings-name';
-        if (/^[a-z0-9-]{1,40}$/.test(icon)) {
-          const i = doc.createElement('i');
-          i.className = `fa-solid fa-${icon} fa-fw`;
-          i.setAttribute('aria-hidden', 'true');
-          head.append(i, doc.createTextNode(' '));
-        }
-        head.append(doc.createTextNode(list[0].moduleName));
-        block.appendChild(head);
-      }
       for (const r of list) {
         const sub = doc.createElement('p');
         sub.className = 'setup-subheading';
@@ -1005,10 +1098,10 @@ export function createSpaceSetup(deps) {
         if (sub.textContent) block.appendChild(sub);
         block.appendChild(box);
       }
-      (card ? (card.querySelector('.module-settings-fields') || card) : holder).appendChild(block);
+      holder.appendChild(block);
+      showGroup(moduleId, 'module-everyone');
+      paintUp(moduleId); // a switch drawn here is not named again in the link one level up
     }
-    const section = q('[data-section="module-settings"]');
-    if (section && rows.length) section.hidden = false;
   }
   // The Fixed Workspace switches changed and not yet saved: [{ id, row, on }].
   const fixedChanges = () => (state && state.fixedRows ? state.fixedRows.filter((r) => r.id in state.fixedDraft && state.fixedDraft[r.id] !== r.on).map((r) => ({ id: r.id, row: r, on: state.fixedDraft[r.id] })) : []);
@@ -1046,7 +1139,7 @@ export function createSpaceSetup(deps) {
     about.textContent = (options.find((o) => o.value === q('#setup-template').value) || {}).description || '';
     about.hidden = !about.textContent;
   }
-  // A moderator reads the template and does not choose it (decision 2): a line on the Modules tab, named when the server says the name.
+  // A moderator reads the template and does not choose it (decision 2): a line in Layout, named when the server says the name.
   function paintTemplateSeen(record, on) {
     const section = q('[data-section="template-seen"]');
     if (!section) return;
@@ -1099,6 +1192,7 @@ export function createSpaceSetup(deps) {
     paintBudgetSection();
     paintBudget();
     paintCall();
+    paintYouCall();
     paintPhases();
     if (q('#setup-phase-list') && !state.phaseStatesAsked) { state.phaseStatesAsked = true; loadPhaseStates(); }
     if (opts.nameInput && state.owner) opts.nameInput.value = draft.name;
@@ -1144,8 +1238,15 @@ export function createSpaceSetup(deps) {
   function paintBudgetSection() {
     const section = q('[data-section="budget"]');
     if (!section) return;
-    const { show, name } = budgetNow();
-    if (show && state.ownerPartsIn) section.hidden = false;
+    const { show, name, id, icon } = budgetNow();
+    // Shown once it is known, in the place of the module that reads it (once moved it stays there for this opening).
+    if (show && state.ownerPartsIn && section.closest('#setup-parked')) {
+      const reader = (state.installed || (state.options && state.options.budgetModules) || []).find((m) => m.id === id);
+      const place = modulePlace(id, reader ? reader.displayName || reader.name : name || 'Budget', icon || (reader && reader.icon) || 'wallet');
+      const slot = place && place.querySelector('[data-slot="fields"]');
+      if (slot) { slot.appendChild(section); state.homes.budget = moduleTab(id); showGroup(id, 'module-everyone'); }
+    }
+    if (show && state.ownerPartsIn && !section.closest('#setup-parked')) section.hidden = false;
     // The helper stays one short line (tools/check-forms.mjs); who reads the target, and its currency, is behind More.
     const more = q('#setup-budget-more');
     if (more) more.textContent = name ? `What you plan to spend. ${name} shows what is spent against it, and uses its currency for costs.` : 'What you plan to spend.';
@@ -1814,6 +1915,9 @@ export function createSpaceSetup(deps) {
       q('#setup-phase-first-go').addEventListener('click', phaseStartFirst);
       q('#setup-phase-first-day').addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); phaseStartFirst(); } });
     }
+    // Your tabs: the page's Manage tabs sheet (public/manage-tabs.js), over the panel; it saves on its own.
+    const sheet = q('#setup-manage-tabs');
+    if (sheet) sheet.addEventListener('click', () => { if (typeof state.opts.manageTabs === 'function') state.opts.manageTabs(); });
     const copy = q('#setup-copy-mine');
     if (copy) copy.addEventListener('click', () => copyMine(copy));
     const reset = q('#setup-reset-tabs');
@@ -1850,16 +1954,20 @@ export function createSpaceSetup(deps) {
     return patch;
   }
   const imageChanged = () => Boolean(state.image.file) || Boolean(state.image.remove && state.space.hasImage);
-  // The modules whose settings were changed here: [{ id, name, values }] (module-settings.js, its draft mode).
-  const moduleChanges = () => (state.moduleSettings ? state.moduleSettings.changes() : []);
+  // The modules whose settings were changed here: [{ id, name, values }] (module-settings.js, its draft mode, one answer per
+  // module place), for the space's settings and for the person's own.
+  const changesOf = (answers) => (state ? [...answers.values()].flatMap((a) => (a ? a.changes() : [])) : []);
+  const moduleChanges = () => changesOf(state.spaceAnswers);
+  const personChanges = () => changesOf(state.personAnswers);
   function dirtyNow() {
-    return dirtyTabs({ ...patchNow(), ...callPatchNow() }, { image: imageChanged(), modules: moduleChanges().length > 0 || fixedChanges().length > 0, tabs: state.tabs });
+    const modules = [...moduleChanges(), ...personChanges()].map((c) => c.id).concat(fixedChanges().map((c) => c.row.module));
+    return dirtyTabs({ ...patchNow(), ...callPatchNow() }, { image: imageChanged(), modules, tabs: state.tabs, homes: state.homes });
   }
   // Whether something would be lost on Cancel: the PATCH has something in it, a picture was chosen or removed, or a
   // module's settings changed.
   function isDirty() {
     if (!state) return false;
-    return Object.keys(patchNow()).length > 0 || Object.keys(callPatchNow()).length > 0 || imageChanged() || moduleChanges().length > 0 || fixedChanges().length > 0;
+    return Object.keys(patchNow()).length > 0 || Object.keys(callPatchNow()).length > 0 || imageChanged() || moduleChanges().length > 0 || personChanges().length > 0 || fixedChanges().length > 0;
   }
 
   // What the panel draws comes from the server: the space's whole record and the accounts (an owner's tabs), the
@@ -2022,41 +2130,81 @@ export function createSpaceSetup(deps) {
     refresh();
     if (!space.isLobby) loadCalendarSwitch(space);
   }
-  // The modules' own settings for this space, drawn without their Saves (module-settings.js, `draft: true`): the panel's
-  // Save sends them. With none (and no Fixed Workspace switch) the section is hidden; Tags stay.
+  // For the whole environment (an owner's): each module place names the settings of its module kept one level up, with a
+  // link to the module in Manage (the plan's lean: a link, never a copy). A Fixed Workspace switch drawn in the place is
+  // not named again. Painted as each place is made, once the list is in.
+  async function loadEnvironmentSettings(space) {
+    const list = await api('GET', '/api/module-settings/environment').then((r) => r.modules || []).catch(() => null);
+    if (!state || state.space.id !== space.id || !list) return;
+    state.envModules = list;
+    for (const id of state.modulePlaces.keys()) paintUp(id);
+  }
+  function paintUp(id) {
+    if (!state || !state.envModules) return;
+    const m = state.envModules.find((x) => x.id === id);
+    const section = state.place.section(moduleTab(id));
+    if (!m || !section) return;
+    const drawn = new Set((state.fixedRows || []).filter((r) => r.module === id && r.scope === 'environment').map((r) => r.key));
+    const labels = (m.settings || []).filter((d) => !drawn.has(d.key) && d.type !== 'note').map((d) => String(d.label || d.key));
+    const group = section.querySelector('[data-section="module-up"]');
+    if (!group) return;
+    group.hidden = !labels.length;
+    if (!labels.length) return;
+    const list = labels.length > 1 ? `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}` : labels[0];
+    group.querySelector('[data-up-words]').textContent = `${list}: set in Manage.`;
+    group.querySelector('[data-up-link]').href = `/admin#modules/${encodeURIComponent(id)}`;
+  }
+  // The modules' own settings (module-settings.js in its draft mode, no Save on each: the panel's Save sends them), each in
+  // its module's place: the space's under For everyone here (GET /api/module-settings/space, the server's say on who may
+  // set them), and the person's own of a module that is on here under Just for you (GET /api/module-settings/person). Each
+  // list is read once and each module drawn from it in its own place (renderModuleSettings' `modules`).
   async function loadModuleSettings(space) {
-    const box = q('#setup-module-settings');
-    if (!box) return;
-    const answer = typeof deps.renderModuleSettings === 'function'
-      ? await deps.renderModuleSettings(box, { scope: 'space', space: space.id, draft: true, onChange: () => refresh() }).catch(() => null)
-      : null;
+    if (typeof deps.renderModuleSettings !== 'function') return;
+    const read = (scope) => api('GET', `/api/module-settings/${scope}${scope === 'space' ? `?space=${encodeURIComponent(space.id)}` : ''}`).then((r) => r.modules || []).catch(() => []);
+    const [here, mine] = await Promise.all([read('space'), read('person'), state.optionsIn]);
     if (!state || state.space.id !== space.id) return;
-    state.moduleSettings = answer;
-    const section = q('[data-section="module-settings"]');
-    if (section) section.hidden = !answer;
-    paintFixed(); // a Fixed Workspace's switches go into the module's card now that it is drawn (and show the section)
+    const onHere = new Set((state.options.budgetModules || []).map((m) => m.id)); // the modules on in this space for this person
+    const draw = async (m, scope) => {
+      const section = modulePlace(m.id, m.name, m.icon);
+      const box = section && section.querySelector(scope === 'space' ? `[data-settings-of="${CSS.escape(m.id)}"]` : `[data-person-of="${CSS.escape(m.id)}"]`);
+      if (!box) return;
+      const answer = await deps.renderModuleSettings(box, { scope, space: space.id, draft: true, heading: false, modules: [m], onChange: () => refresh() }).catch(() => null);
+      if (!state || state.space.id !== space.id || !answer) return;
+      (scope === 'space' ? state.spaceAnswers : state.personAnswers).set(m.id, answer);
+      showGroup(m.id, scope === 'space' ? 'module-everyone' : 'module-you');
+      // Back from GitHub (space.js asks for `follows`): the place of the module whose follow control this is.
+      if (state.askedTab === 'follows' && !state.picked && box.querySelector('[data-follows]')) select(moduleTab(m.id));
+    };
+    for (const m of here) await draw(m, 'space');
+    for (const m of mine.filter((x) => onHere.has(x.id))) await draw(m, 'person');
+    if (!state || state.space.id !== space.id) return;
     refresh();
   }
   // The space's place in the published calendar (plan-space-calendars.md, section 2): shown only while an owner has
-  // turned publishing on and the module whose events it carries is on, named after it.
+  // turned publishing on and the module whose events it carries is on, in that module's place.
   async function loadCalendarSwitch(space) {
     try {
       const settings = await api('GET', '/api/settings').then((r) => r.settings || {});
       if (!state || state.space.id !== space.id) return;
       const mods = state.installed || [];
       const m = mods.find((x) => x.sharing === true && x.sharingReasons && 'publishedCalendar' in x.sharingReasons);
-      const section = q('[data-section="calendar"]');
-      if (!section) return;
-      q('#setup-calendar-heading').textContent = m ? (m.displayName || m.name) : 'Calendar';
-      section.hidden = settings.publishedCalendar !== true || !(m && m.enabled);
+      const group = q('[data-section="calendar"]');
+      if (!group || settings.publishedCalendar !== true || !(m && m.enabled)) return;
+      const place = modulePlace(m.id, m.displayName || m.name, m.icon || 'calendar');
+      const slot = place && place.querySelector('[data-slot="fields"]');
+      if (!slot) return;
+      slot.appendChild(group);
+      group.hidden = false;
+      showGroup(m.id, 'module-everyone');
+      state.homes.publishCalendar = moduleTab(m.id);
     } catch {
-      /* the switch stays hidden */
+      /* the switch stays parked */
     }
   }
 
   async function loadOptions() {
     const { space } = state;
-    const asks = state.tabs.includes('layout') || state.tabs.includes('modules');
+    const asks = true; // Layout's rows and the module places both need them, for an owner and a moderator alike
     const [answer, layouts] = await Promise.all([
       asks ? api('GET', `/api/modules/for-space?space=${encodeURIComponent(space.id)}`).catch(() => ({})) : Promise.resolve({}),
       asks ? api('GET', `/api/spaces/${encodeURIComponent(space.id)}/layouts`).catch(() => ({})) : Promise.resolve({}),
@@ -2080,6 +2228,15 @@ export function createSpaceSetup(deps) {
       state.before.tabs = tabsWhole(layouts.tabs);
       state.draft.tabs = tabsWhole(layouts.tabs);
     }
+    // Conference's place is named as the environment names the module (a template may theme it).
+    const conference = (state.options.builtin || []).find((b) => b && b.id === 'conference');
+    const confName = conference && (conference.displayName || conference.name);
+    if (confName && state.place.section(moduleTab('conference'))) {
+      state.place.setLabel(moduleTab('conference'), confName);
+      state.place.section(moduleTab('conference')).querySelector('.sdk-place-title').textContent = confName;
+      state.place.section(moduleTab('conference')).querySelector('.sdk-place-lede').textContent = moduleLede(confName);
+      state.modulePlaces.set('conference', confName);
+    }
     state.layouts = { system: Array.isArray(layouts.system) ? layouts.system : [], shared: Array.isArray(layouts.shared) ? layouts.shared : [], canSetDefault: layouts.canSetDefault !== false, canShare: layouts.canShare === true, resetTabs: layouts.resetTabs === true, tabsBehind: layouts.tabsBehind === true };
   }
 
@@ -2089,14 +2246,19 @@ export function createSpaceSetup(deps) {
     // The template's phases (a list) and the rule (public/phases.js); without either, no phases tab.
     const rule = opts.rule || null;
     const phaseList = rule && Array.isArray(opts.phases) ? rule.cleanPhases(opts.phases) : [];
-    const tabs = setupTabs({ owner: opts.owner, moderator: opts.moderator, phases: phaseList.length > 0, lobby: Boolean(space && space.isLobby) });
+    const tabs = setupTabs({ owner: opts.owner, moderator: opts.moderator, phases: phaseList.length > 0, lobby: Boolean(space && space.isLobby), ownTabs: typeof opts.manageTabs === 'function' });
     if (!tabs.length) return false;
     const before = beforeOf(space);
     state = {
       space, tabs, tab: null, opts, owner: Boolean(opts.owner), before, draft: copyOf(before),
       options: { modules: [], builtin: [] }, layouts: { system: [], shared: [], canSetDefault: true },
       image: { file: null, url: '', remove: false }, links: { guestToken: space.guestToken || null, allowGuests: space.allowGuests !== false },
-      users: null, saving: false, rule, phaseList, measure: opts.measure || 'dates', today: opts.today || null, installed: null, moduleSettings: null, fixedRows: [], fixedDraft: {},
+      users: null, saving: false, rule, phaseList, measure: opts.measure || 'dates', today: opts.today || null, installed: null, fixedRows: [], fixedDraft: {},
+      // The module places: their names by module id; each module's draft answer (module-settings.js) for the space's settings
+      // and the person's own; where the budget and the published calendar were put (tabOfField's `homes`); the
+      // environment's module settings (an owner's, for the links one level up); the address's ask, until a section is picked.
+      modulePlaces: new Map(), spaceAnswers: new Map(), personAnswers: new Map(), homes: {}, envModules: null,
+      askedTab: String(opts.tab || '').replace(/^#/, ''), picked: false,
     };
     el.dataset.who = opts.owner ? 'owner' : opts.moderator ? 'moderator' : 'member';
     draw();
@@ -2107,22 +2269,23 @@ export function createSpaceSetup(deps) {
     }
     el.hidden = false;
     if (!el.isConnected) doc.body.appendChild(el);
-    // The section the address asks for; AI's row shows only once AI is known to be on, so until then the first section (and
-    // AI opens when the answer comes, loadOwnerParts).
-    state.askedTab = pickTab(tabs, opts.tab);
-    if (!state.place.select(state.askedTab)) state.place.select(state.place.shownIds()[0]);
+    // The section the address asks for; AI's row shows only once AI is known to be on, and a module's place once its module
+    // is known, so until then the first section (and the one asked for opens when the answer comes: loadOwnerParts,
+    // modulePlace). `#modules` asks for the Modules group's first place.
+    const asked = state.askedTab === 'modules' ? state.tabs.find((t) => moduleOfTab(t)) : pickTab(state.tabs, state.askedTab);
+    if (!asked || !state.place.select(asked)) state.place.select(state.place.shownIds()[0]);
     focusFirst();
     refresh();
-    loadOptions().then(() => { if (state && state.space.id === space.id) { if (q('#setup-first-visit')) paintLayouts(); paintFixed(); paintBudgetSection(); refresh(); } });
-    if (state.owner) loadOwnerParts(space);
+    state.optionsIn = loadOptions().then(() => { if (state && state.space.id === space.id) { if (q('#setup-first-visit')) paintLayouts(); paintFixed(); paintBudgetSection(); refresh(); } });
+    if (state.owner) { loadOwnerParts(space); loadEnvironmentSettings(space); }
     else if (opts.moderator && !space.isLobby) loadModeratorParts(space);
-    if (state.tabs.includes('modules')) loadModuleSettings(space);
+    loadModuleSettings(space);
     if (state.tabs.includes('tags')) loadTags(space);
     return true;
   }
   // The keyboard goes to the section's first field that shows: the name, the first member's switch, the first phase's start
   // (or the first step's day), the first tab in the bar's switch (or the first visit's choice), the first tag, Turn AI off,
-  // then in All modules the call's Join on entry (or Faces, the budget, the modules' fields).
+  // Manage tabs, the pictures' link; in a module's place its first field (the call's Join on entry in Conference's).
   const FIRST_FIELD = {
     details: '#setup-name',
     members: '#setup-members input, #setup-open',
@@ -2130,13 +2293,15 @@ export function createSpaceSetup(deps) {
     layout: '#setup-layout-rows [data-layout-show]:not(:disabled), #setup-first-visit input:checked, #setup-first-visit input:not(:disabled), #setup-open',
     tags: '#setup-tags input',
     ai: '#setup-ai-off, #setup-ai-sees-follow',
-    modules: '#setup-call-join, #setup-profile, #setup-budget-amount, #setup-publish-calendar, #setup-module-settings input, #setup-module-settings select, #setup-fixed-modules input:not(:disabled)',
+    'you-tabs': '#setup-manage-tabs',
+    'you-profile': '#setup-you-pictures, #setup-you-profile',
   };
-  const shownField = (sel) => [...el.querySelectorAll(sel || ':not(*)')].find((f) => f.getClientRects().length > 0 && !f.disabled) || null;
+  const PLACE_FIELD = 'input:not([type="hidden"]), select, textarea';
+  const shownField = (sel, within = el) => [...(within || el).querySelectorAll(sel || ':not(*)')].find((f) => f.getClientRects().length > 0 && !f.disabled) || null;
   function focusFirst() {
     const content = state.place.section(state.tab);
     const firstStep = state.tab === 'phases' && q('#setup-phase-first') && !q('#setup-phase-first').hidden ? q('#setup-phase-first-day') : null;
-    const first = firstStep || shownField(FIRST_FIELD[state.tab]);
+    const first = firstStep || (moduleOfTab(state.tab) ? shownField(PLACE_FIELD, content) : shownField(FIRST_FIELD[state.tab]));
     if (first) first.focus();
     else if (content) content.focus();
   }
@@ -2170,16 +2335,17 @@ export function createSpaceSetup(deps) {
   // The fields in this environment's words: the members, the guest link switch, and each module's settings by its name.
   function fieldWords() {
     const words = { members: `the ${membersWord()}`, allowGuests: `invited ${word('guest', { many: true })}`, entry: 'who can enter', closed: `whether the ${spaceWord()} is closed for set up` };
-    for (const m of (state && state.moduleSettings ? state.moduleSettings.modules : [])) words[`module:${m.id}`] = `the ${m.name} settings`;
+    for (const [id, name] of (state ? state.modulePlaces : [])) { words[`module:${id}`] = `the ${name} settings`; words[`person:${id}`] = `your ${name} settings`; }
     for (const r of (state ? state.fixedRows : [])) words[`fixed:${r.id}`] = `${r.label} (${r.moduleName})`;
     return words;
   }
   function refused(saved, failed, problem) {
     say(setupSaidWords({ saved, failed, problem }, { setUp: CONFIGURATION_LABEL, words: fieldWords() }));
-    const tab = tabOfField(failed, state.tabs);
+    const tab = tabOfField(failed, state.tabs, state.homes);
     if (tab && state.tabs.includes(tab)) select(tab);
-    const moduleId = String(failed).startsWith('module:') ? failed.slice(7) : null;
-    const card = moduleId && state.moduleSettings ? state.moduleSettings.sectionOf(moduleId) : null;
+    const [, kind, moduleId] = String(failed).match(/^(module|person):(.+)$/) || [];
+    const answer = moduleId ? (kind === 'person' ? state.personAnswers : state.spaceAnswers).get(moduleId) : null;
+    const card = answer ? answer.sectionOf(moduleId) : null;
     const fixedId = String(failed).startsWith('fixed:') ? failed.slice(6) : null;
     const fixedInput = fixedId ? [...el.querySelectorAll('[data-fixed]')].find((f) => f.dataset.fixed === fixedId) : null;
     const input = fixedInput || (card ? card.querySelector('input, select, textarea, button') : q(FIELD_INPUT[failed] || '') || (failed === 'name' && state.opts.nameInput));
@@ -2190,7 +2356,7 @@ export function createSpaceSetup(deps) {
   }
 
   // One save, in order, stopping at the first refusal: the PATCH for what changed, the call's, the picture, each changed
-  // module's settings, then each changed Fixed Workspace switch. (No module on/off switches: availability per space was
+  // module's settings, the person's own, then each changed Fixed Workspace switch. (No module on/off switches: availability per space was
   // removed; the server ignores `spaces`.)
   async function done() {
     if (!state || state.saving) return false;
@@ -2270,10 +2436,21 @@ export function createSpaceSetup(deps) {
         try {
           await api('PUT', `/api/modules/${encodeURIComponent(change.id)}/settings/space`, { values: change.values, space: space.id });
           saved.push(`module:${change.id}`);
-          state.moduleSettings.saved(change.id); // what went through is now what was
+          state.spaceAnswers.get(change.id).saved(change.id); // what went through is now what was
         } catch (err) {
           if (saved.length && typeof opts.onSaved === 'function') opts.onSaved(answered, saved);
           return refused(saved, `module:${change.id}`, err.message);
+        }
+      }
+      // The person's own settings of a module (Just for you): the route Profile saves them through, for everywhere.
+      for (const change of personChanges()) {
+        try {
+          await api('PUT', `/api/modules/${encodeURIComponent(change.id)}/settings/person`, { values: change.values });
+          saved.push(`person:${change.id}`);
+          state.personAnswers.get(change.id).saved(change.id);
+        } catch (err) {
+          if (saved.length && typeof opts.onSaved === 'function') opts.onSaved(answered, saved);
+          return refused(saved, `person:${change.id}`, err.message);
         }
       }
       // A Fixed Workspace's switches: the module's own setting, through its own route for its scope (what Manage writes).
@@ -2309,5 +2486,5 @@ export function createSpaceSetup(deps) {
     paintBudget();
   }
 
-  return { el, open, close, done, cancel, offerBudget, select: (id) => select(id, { focus: true }), isOpen: () => Boolean(state) };
+  return { el, open, close, done, cancel, offerBudget, select: (id) => { if (state) state.picked = true; select(id, { focus: true }); }, isOpen: () => Boolean(state) };
 }
