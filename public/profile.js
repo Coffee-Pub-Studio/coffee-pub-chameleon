@@ -1263,7 +1263,7 @@ const place = createSettingsPlace({
   label: 'Profile',
   groups: [
     { id: 'own', heading: 'Profile', items: ['account', 'signin', 'look', 'pictures', 'spaces'].map((id) => itemOf(id, { hidden: id === 'look' || id === 'spaces' })) },
-    { id: 'modules', heading: 'Modules', items: [itemOf('conference', { hidden: true }), itemOf('calendars', { hidden: true })] },
+    { id: 'modules', heading: '', items: [itemOf('conference', { hidden: true }), itemOf('calendars', { hidden: true })] },
   ],
   onSelect: (id) => onSection(id),
 });
