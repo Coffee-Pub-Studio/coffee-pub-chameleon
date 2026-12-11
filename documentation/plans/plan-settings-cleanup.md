@@ -1,9 +1,10 @@
 # Settings Cleanup Plan
 
-**Audience:** Thomas, who decides the three questions at the end. experience-design builds the shared pieces and moves
+**Audience:** Thomas, who decided the three questions on 2026-12-11. experience-design builds the shared pieces and moves
 each panel onto them; server-development extends the form check; content-manager documents once Thomas calls for it.
 
-**Status:** drafted 2026-12-11 by product-planner; not decided, nothing built. From Thomas, 2026-12-11, with a
+**Status:** decided 2026-12-11 (Thomas took the planner's lean on all three questions); nothing built, step 1 is
+unblocked. From Thomas, 2026-12-11, with a
 screenshot of the space Configuration panel's Details tab: "Core: Settings: I would like to clean this panel (all of
 them) up". He asked for it simple and fast: one small design, built once in shared pieces, then panel by panel. Builds
 on [plan-form-standard](plan-form-standard.md) (the field pieces, step 1 built) and
@@ -43,6 +44,26 @@ The problems, seen in the Details tab:
 - **Six disclosures, each its own**: `.credit-text`, `.module-findings-more`, `.follows-public`, `.follows-install`,
   `.tp-fold` and `.te-module-display` (`style.css:4748`, `5149`, `5356`; `module-settings.js:106`, `:141`;
   `host.html:391`).
+
+## Decisions
+
+Thomas, 2026-12-11, each taking the planner's lean:
+
+1. **Long help goes behind a shared "More" disclosure** (`.sdk-more`), not a tooltip and not cut. Reason: it opens on
+   tap and keyboard, so it works on a phone and with a screen reader, and nothing is lost.
+2. **A tool checks the helper rule:** one sentence of at most 60 characters (`tools/check-forms.mjs`). Reason: without
+   a check, the paragraphs come back.
+3. **This plan takes over [plan-form-standard](plan-form-standard.md)'s steps 10 and 12 for the settings panels** (Set
+   up; Manage, the profile, the host console, module settings and the AI settings), so they are not built twice. The
+   Phases sheet stays that plan's step 11.
+
+Taken on the planner's lean (small; Thomas can change any of them):
+
+- The note at the top of each tab goes.
+- Field labels are sentence case; only section titles stay in capitals.
+- How often is a segmented switch, with the number shown only for "Every".
+- The preview is a Write | Preview switch on the field, not a button under it.
+- "(optional)" stays on labels for now (the form standard left it as an assumption).
 
 ## The design
 
@@ -129,7 +150,7 @@ Each step is a try build: one builder, one pass, its scoped checks, no module ve
    the two rules; move the Configuration Details tab as above and drop the tab notes. experience-design, then
    server-development for the check.
 2. **The rest of Configuration:** Members, Phases, Call, Layout, Modules. experience-design.
-3. **Manage, Profile and the host console.** experience-design.
+3. **Manage, Profile, the AI settings and the host console.** experience-design.
 4. **Module settings, template settings, overridable words, permissions, the Modules page**; the six local disclosures
    go. experience-design.
 
@@ -143,20 +164,6 @@ Each step is a try build: one builder, one pass, its scoped checks, no module ve
 - Seen in a browser on the local server at 1280 px and 390 px, light and dark: the Details tab against the sketch.
 - Nothing here needs a LiveKit call.
 
-## Open questions
+## What is not decided
 
-These need Thomas. The planner's lean is marked; small choices are taken on that lean and listed after.
-
-1. **Where long help goes.** (a) behind a "More" disclosure, (b) in a tooltip, (c) cut. Lean (a): it opens on tap and
-   keyboard, so it works on a phone and with a screen reader, and nothing is lost. A tooltip doesn't open on tap.
-2. **The 60-character helper rule, checked by a tool.** Lean yes: without a check, the paragraphs come back.
-3. **This plan does the form standard's steps 10 and 12 for the settings panels** (Set up; Manage, Profile, host
-   console, module and AI settings), so they are not built twice. Lean yes. The Phases sheet stays that plan's step 11.
-
-Taken on the planner's lean (small, say if not):
-
-- The note at the top of each tab goes.
-- Field labels are sentence case; only section titles stay in capitals.
-- How often is a segmented switch, with the number shown only for "Every".
-- The preview is a Write | Preview switch on the field, not a button under it.
-- "(optional)" stays on labels for now (the form standard left it as an assumption).
+Nothing blocks the build. The small choices under Decisions stand until Thomas changes one.
