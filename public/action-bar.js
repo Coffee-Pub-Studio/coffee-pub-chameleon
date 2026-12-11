@@ -16,9 +16,9 @@
 // would be lost. `readOnly` shows no Save, only Close.
 //
 // The Delete slot (plan-settings-cleanup.md, decision 2): a settings place where deleting exists gives `onDelete`, and the bar
-// draws a Delete button before Cancel and Save. Delete asks its own question in the bar ("Delete Lisbon?", `deleteAsk()` the
+// draws a Delete button at the LEFT end of the bar, set apart from Cancel and Save at the right. Delete asks its own question in the bar ("Delete Lisbon?", `deleteAsk()` the
 // words, read when it is pressed) with Keep and Delete; it does not wait for Save and never mixes with the draft. `onDelete()`
-// returns false (or throws, its message said in the bar) when it did not go through. `deleteLabel` is the button's word.
+// returns false (or throws, its message said in the bar) when it did not go through. `deleteLabel` is the button's word (the page says what is deleted: "Delete trip").
 // `setShown(on)` hides the whole bar (a section with nothing to save, plan-settings-cleanup.md).
 // Returns { el, refresh, save, requestCancel, bindEscape, say, setBusy, saved, isAsking, setShown, askDelete, saveButton,
 // cancelButton, deleteButton }.
@@ -48,9 +48,9 @@ export function actionBar({
   el.setAttribute('role', 'group');
   el.setAttribute('aria-label', label);
   el.innerHTML = `
+    <button type="button" class="btn btn-small btn-danger action-bar-delete" aria-haspopup="true" aria-expanded="false" hidden></button>
     <p class="action-bar-status" role="status" aria-live="polite"></p>
     <div class="action-bar-buttons">
-      <button type="button" class="btn btn-small btn-danger action-bar-delete" aria-haspopup="true" aria-expanded="false" hidden></button>
       <button type="button" class="btn btn-small action-bar-cancel"></button>
       <button type="${submit ? 'submit' : 'button'}" class="btn btn-small btn-primary action-bar-save"></button>
     </div>
@@ -83,7 +83,11 @@ export function actionBar({
   deleteText.id = `action-bar-delete-${Math.random().toString(36).slice(2, 8)}`;
   deleteAskEl.setAttribute('aria-labelledby', deleteText.id);
   deleteButton.textContent = deleteLabel;
-  deleteButton.hidden = typeof onDelete !== 'function' || readOnly;
+  const mayDelete = typeof onDelete === 'function' && !readOnly;
+  deleteButton.hidden = !mayDelete;
+  el.classList.toggle('has-delete', mayDelete);
+  // Cancel and Save, and Delete with them: shown together, hidden together while a question shows in the bar.
+  const showButtons = (on) => { buttons.hidden = !on; deleteButton.hidden = !on || !mayDelete; };
   if (ids.delete) deleteButton.id = ids.delete;
   if (ids.deleteYes) deleteYes.id = ids.deleteYes;
   if (ids.deleteKeep) deleteKeep.id = ids.deleteKeep;
@@ -138,14 +142,14 @@ export function actionBar({
     const back = asking.focus;
     asking = null;
     askEl.hidden = true;
-    buttons.hidden = false;
+    showButtons(true);
     if (back && back.isConnected && typeof back.focus === 'function' && !back.disabled) back.focus(); else cancelButton.focus();
   }
 
   function ask() {
     const active = doc.activeElement;
     asking = { focus: active && !el.contains(active) ? active : null };
-    buttons.hidden = true;
+    showButtons(false);
     askEl.hidden = false;
     keepButton.focus();
     say('');
@@ -153,11 +157,11 @@ export function actionBar({
 
   // Delete's own question, in the bar: Keep puts the buttons back, Delete runs onDelete. Not part of the draft.
   function askDelete() {
-    if (deleteButton.hidden || busy) return;
+    if (!mayDelete || busy) return;
     if (asking) keep();
     deleting = true;
     deleteText.textContent = String(deleteAsk() || '');
-    buttons.hidden = true;
+    showButtons(false);
     deleteAskEl.hidden = false;
     deleteButton.setAttribute('aria-expanded', 'true');
     say('');
@@ -167,7 +171,7 @@ export function actionBar({
     if (!deleting) return false;
     deleting = false;
     deleteAskEl.hidden = true;
-    buttons.hidden = false;
+    showButtons(true);
     deleteButton.setAttribute('aria-expanded', 'false');
     if (focus) deleteButton.focus();
     return true;
@@ -205,7 +209,7 @@ export function actionBar({
   function leave() {
     asking = null;
     askEl.hidden = true;
-    buttons.hidden = false;
+    showButtons(true);
     if (typeof onCancel === 'function') onCancel();
   }
 

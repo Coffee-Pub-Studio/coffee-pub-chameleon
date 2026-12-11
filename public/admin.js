@@ -14,7 +14,7 @@ import { confirmDialog } from '/confirm.js';
 import { fileText } from '/file-text.js';
 import { rowTabs } from '/page-tabs.js';
 import { createSettingsPlace, writePreview, moreHtml } from '/settings-place.js';
-import { welcomeHtml } from '/welcome-note.js';
+import { previewWelcome } from '/welcome-note.js';
 import { mountAgentPage, agentName } from '/agent-page.js';
 import { drawMadeMark } from '/made-mark.js';
 import { moduleConfigMarkup, drawModuleConfig } from '/module-config.js';
@@ -938,8 +938,8 @@ async function saveWelcome(text, statusText) {
   } catch (err) { say(status, err.message, true); }
 }
 $('set-welcome').addEventListener('input', countWelcome);
-// Write | Preview (plan-settings-cleanup.md, decision 7): the note as people will see it, drawn as the welcome dialog draws it.
-writePreview($('set-welcome-field'), { textarea: $('set-welcome'), render: welcomeHtml, empty: 'No note yet.', idPrefix: 'set-welcome' });
+// Preview: opens the welcome dialog as people meet it, for the text as it stands (nothing is marked seen or saved).
+writePreview($('set-welcome-field'), { textarea: $('set-welcome'), launch: (text) => previewWelcome(text), empty: 'No note yet.', idPrefix: 'set-welcome' });
 $('save-welcome').addEventListener('click', () => saveWelcome($('set-welcome').value, 'saved'));
 $('remove-welcome').addEventListener('click', () => saveWelcome('', 'removed'));
 api('GET', '/api/environment/welcome').then(paintWelcome).catch(() => {});

@@ -75,7 +75,9 @@ export function welcomeOnArrival(link = null) {
 //   spaceWelcomeOnEnter(space, { link, stillIn })   called by space.js each time a space is entered; one entry is one visit.
 //                        `space`: { id, name }; `stillIn()`: whether the person is still in that space (they may have left
 //                        while a note was open).
-//   welcomeHtml(text)                 Set up's Write | Preview: the note as the dialog renders it, marking and counting nothing.
+//   welcomeHtml(text)                 the note as the dialog renders it, for a caller that draws it elsewhere.
+//   previewWelcome(text)              Set up's and Manage's Preview button: opens the real dialog for the draft text, closed with
+//                                     "Close"; it marks nothing seen, counts no visit and asks the server for nothing.
 // GET /api/spaces/:id/welcome?visit=1 counts the visit and answers { note, seen, guest, show, how, every, version, maxLength };
 // for an account `show` is the verdict. Closing the dialog posts .../welcome/seen (the person has read this text). A guest has
 // nothing stored: the page keeps { v: the text's version, n: visits } per space in sessionStorage and applies the same rule.
@@ -133,4 +135,18 @@ export function spaceWelcomeOnEnter(space, { link = null, stillIn = () => true }
 export function welcomeHtml(text) {
   if (!text || !window.hostText || typeof window.hostText.markdown !== 'function') return '';
   return `<div class="sdk-welcome">${window.hostText.markdown(text)}</div>`;
+}
+
+// The Preview button of the welcome note's text area (settings-place.js writePreview, `launch`): the dialog a person meets,
+// for the draft as it stands (unsaved included). A preview only: "Close" is its one button, and nothing is marked or sent.
+// Answers true when the dialog opened (false for no text, or when the page cannot draw it).
+export async function previewWelcome(text, { title = 'Welcome' } = {}) {
+  const note = String(text ?? '').trim();
+  if (!note || !window.hostText || typeof window.hostText.markdown !== 'function') return false;
+  try {
+    await confirmDialog({ title, html: window.hostText.markdown(note), action: 'Close', single: true });
+  } catch {
+    return false;
+  }
+  return true;
 }

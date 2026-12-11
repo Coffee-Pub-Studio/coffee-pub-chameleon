@@ -58,7 +58,7 @@
 import { actionBar } from './action-bar.js';
 import { WORKSPACE_ID, isSavedLayoutId } from './layout-ids.js';
 import { confirmDialog } from './confirm.js';
-import { welcomeHtml } from './welcome-note.js';
+import { previewWelcome } from './welcome-note.js';
 import { createSettingsPlace, moreHtml, segmentedHtml, pickSegment, writePreview } from './settings-place.js';
 import { mountSees, fullSees, sameSees } from './ai-sees.js';
 import { loadTemplateChoices, fillSelect, optionList, changeQuestion, NONE } from './template-choice.js';
@@ -1052,7 +1052,7 @@ export function createSpaceSetup(deps) {
       dirty: isDirty,
       onSave: () => done(),
       onCancel: () => close(),
-      ...(mayDelete ? { onDelete: () => deleteSpace(), deleteLabel: 'Delete', deleteAsk: () => `Delete ${state ? state.space.name : ''}? Its ${membersWord()} stay in the Lobby.` } : {}),
+      ...(mayDelete ? { onDelete: () => deleteSpace(), deleteLabel: `Delete ${spaceWord()}`, deleteAsk: () => `Delete ${state ? state.space.name : ''}? Its ${membersWord()} stay in the Lobby.` } : {}),
     });
     el.appendChild(state.bar.el);
     state.place.setBar(state.bar);
@@ -1817,8 +1817,8 @@ export function createSpaceSetup(deps) {
         if (state.draft.welcomeShow !== 'every') { state.draft.welcomeShow = 'every'; paintHow(); refresh(); }
       });
     }
-    // Write | Preview (plan-settings-cleanup.md, decision 7): the note as the dialog renders it, in the text's place.
-    if (welcome) writePreview(q('#setup-welcome-field'), { textarea: welcome, render: welcomeHtml, empty: 'No note yet.', idPrefix: 'setup-welcome' });
+    // Preview: the real welcome dialog, for the draft as it stands (it marks nothing seen and asks the server for nothing).
+    if (welcome) writePreview(q('#setup-welcome-field'), { textarea: welcome, launch: (text) => previewWelcome(text, { title: `Welcome to ${state.space.name}` }), empty: 'No note yet.', idPrefix: 'setup-welcome' });
     field('#setup-link', 'link');
     const template = q('#setup-template');
     if (template) template.addEventListener('change', () => { state.draft.template = template.value; paintTemplate(); refresh(); });
