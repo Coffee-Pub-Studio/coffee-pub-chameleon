@@ -386,7 +386,7 @@ try {
     const mod = (await mo.as('GET', `/api/spaces/${campaign.id}`)).json;
     assert.equal(mod.space.template, 'games', 'a moderator reads it');
     assert.equal(mod.look.words.space.one, 'game');
-    assert.deepEqual(Object.keys(mod.space).filter((k) => !['id', 'template', 'templateName', 'phases', 'defaultLayout', 'tabs', 'budget', 'closed'].includes(k)), [], 'and nothing more than the name of that template');
+    assert.deepEqual(Object.keys(mod.space).filter((k) => !['id', 'template', 'templateName', 'phases', 'tabs', 'budget', 'closed'].includes(k)), [], 'and nothing more than the name of that template');
     assert.equal(mod.space.templateName, templates.get('games').name, "a moderator reads the name of that same template, the one the owner's list shows");
     assert.equal('templateName' in (await asAdmin('GET', `/api/spaces/${campaign.id}`)).json.space, false, "the admin's answer is unchanged");
     assert.equal('templateName' in (await owner.as('GET', `/api/spaces/${campaign.id}`)).json.space, false, "an owner's answer is unchanged");

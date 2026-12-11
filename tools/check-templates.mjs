@@ -207,7 +207,10 @@ try {
         travel: { order: [wid, 'travel', 'research', 'budget', 'calendar', 'todo', 'maps', 'vault', 'documents', 'whiteboard', 'polls', 'conference'] },
       };
       assert.deepEqual(space.tabs, before[t.id], `${t.id}: its tabs`);
-      assert.equal(space.defaultLayout, t.workspace.tabs[0].shared !== undefined ? wid : t.workspace.tabs[0].id, `${t.id}: what opens first`);
+      // What opens first is the first tab shown (plan-settings-cleanup.md, decision 12): the template's first row, shown; no default is stored.
+      assert.ok(!('defaultLayout' in space), `${t.id}: no defaultLayout is stored`);
+      assert.equal(t.workspace.tabs[0].show, true, `${t.id}: its first row is shown`);
+      assert.equal(space.tabs.order.find((id) => !(space.tabs.hide || []).includes(id)), t.workspace.tabs[0].shared !== undefined ? wid : t.workspace.tabs[0].id, `${t.id}: what opens first is its first tab`);
       // The key of what it was set from (plan-template-tab-list.md, decision 6): the template's whole workspace, shared workspaces and tab list.
       assert.equal(space.tabsFrom, workspaceFingerprint(t.workspace), `${t.id}: tabsFrom is the fingerprint of the template's workspace`);
       assert.match(space.tabsFrom, /^[0-9a-f]{16}$/, `${t.id}: 16 hex characters`);
@@ -215,7 +218,11 @@ try {
       for (const r of t.workspace.tabs) assert.equal(r.shared !== undefined || r.id === 'conference' || Object.hasOwn(t.modules, r.id), true, `${t.id}: the row ${r.shared ?? r.id} names a module it lists`);
     }
     const gaming = env.store.spaces.find((x) => x.template === 'games');
-    assert.deepEqual([gaming.defaultLayout, gaming.tabs.hide], ['conference', undefined], 'Gaming opens on the Conference, which is shown, and hides nothing');
+    assert.deepEqual([gaming.tabs.order[0], gaming.tabs.hide], ['conference', undefined], 'Gaming opens on the Conference, its first tab, which is shown, and hides nothing');
+    // What each shipped template opens first, as before the first tab decided it (Thomas, 2026-12-11).
+    const firstTab = (tid) => { const sp = env.store.spaces.find((x) => x.template === tid); return sp.tabs.order.find((id) => !(sp.tabs.hide || []).includes(id)); };
+    for (const tid of ['games', 'mentoring', 'social']) assert.equal(firstTab(tid), 'conference', `${tid}: the Conference opens first`);
+    for (const tid of ['learning', 'project', 'travel', 'school']) assert.match(firstTab(tid), /^l[a-z0-9]{6}$/, `${tid}: its shared workspace opens first`);
   });
 
   await test('a tab list is a part of its own: a change of it alone moves the `tabs` fingerprint and no other, and the space key follows the whole workspace', () => {
