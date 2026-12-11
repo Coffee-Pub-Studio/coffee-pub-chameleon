@@ -70,7 +70,7 @@ server carries"); the Documents and Whiteboard user guides. In code: `server/age
 - A person who has a document open for editing holds `ydoc:<id>:w:<person>`, renewed every 5 seconds and dead after 60
   **(code, `DL_LEASE`)**. The server can read it, so it can tell "someone is editing this now".
 - Tags are core's (`"tags": true`, `server/tags.js`); a document's tag ids sit in `tags:<id>`. Documents is the only
-  module with `"tags": true` **(code)**. The space's tag list is not on the gate.
+  module with `"tags": true` **(code)**. The space's tag names are on the agent's `read_context` for a module that says `"tags": true` (#1668); nothing else of a tag is.
 
 **The Whiteboard, the parts that matter here.**
 

@@ -9,6 +9,8 @@
  *     unticked row of the Agent column is the gate's 403 as a tool error; a tool call counts once, as the route it wraps (a read, or a
  *     write for ask_for_change and post_chat), and is logged as that route, with the address the call came from; every
  *     other message on /mcp is one read, logged as /mcp;
+ *   - read_context carries the space's tag names (and only names) for a module that says `"tags": true`, to an agent that may read it
+ *     there: [] with none, no `tags` for another module or a person's read, none to an agent that may not read the module (#1668);
  *   - a space the agent is not in is refused (the route's own 404 sentence, as a tool error), and so are bad arguments;
  *   - 20 writes a minute, then the gate's 429 sentence as a tool error, every write in the log, no text in it;
  *   - a revoked token, and Agents turned off, are 401 with WWW-Authenticate: Bearer and the sign-in server's resource_metadata; a person's session (a cookie) is
@@ -372,6 +374,51 @@ try {
     assert.ok(Array.isArray(kinds.json.kinds));
     const search = result(await tool(server, 'search_objects', { space: S1, from: 'todo', q: 'x' }, T), 'search_objects');
     assert.equal(search.isError, false, search.text);
+  });
+
+  // plan-agent-documents-whiteboard.md, contract 4 (issue #1668): read_context carries the space's tag NAMES, for an agent, for a
+  // module that says `"tags": true` (Documents), only where the agent may read that module.
+  await test('read_context carries the space\'s tag names for a module that uses tags, to an agent that may read it', async () => {
+    const G = { token: (await makeAgent('Tagger', [S1])).token }; // its own limits, so the other tests' counts stay as they were
+    ok(await call(server, 'POST', '/api/modules/bundled/documents/install', { cookie: admin, body: {} }), 'Documents installs', 201);
+    ok(await call(server, 'PATCH', '/api/modules/documents', { cookie: admin, body: { enabled: true } }), 'Documents is on');
+    const ask = () => tool(server, 'read_context', { space: S1, module: 'documents' }, G);
+    const names = async () => { const out = result(await ask(), 'read_context'); assert.equal(out.isError, false, out.text); return out.json; };
+    // A space with no tags: [].
+    assert.deepEqual((await names()).tags, [], 'no tags: an empty list');
+    // Names only, as the list spells them, in name order; nothing else of a tag.
+    const make = async (name) => ok(await call(server, 'POST', `/api/spaces/${S1}/tags`, { cookie: admin, body: { name, color: '#aa3300', from: 'documents' } }), `tag ${name}`, 201);
+    await make('testing');
+    await make('Bug Fix'); // the list keeps it as bug-fix
+    let got = await names();
+    assert.deepEqual(got.tags, (await call(server, 'GET', `/api/spaces/${S1}/tags?from=documents`, { cookie: admin })).json.tags.map((t) => t.name), 'the names the list has, in its order');
+    assert.deepEqual([...got.tags].sort(), ['bug-fix', 'testing'].sort());
+    assert.ok(got.tags.every((t) => typeof t === 'string'), 'plain names: no id, colour, count or maker');
+    assert.equal(got.module.id, 'documents');
+    // A tag added later shows at the next read (not a stale copy); a tag of another space does not.
+    await make('module');
+    got = await names();
+    assert.ok(got.tags.includes('module') && got.tags.length === 3, `the new tag: ${got.tags}`);
+    ok(await call(server, 'POST', `/api/spaces/${S2}/tags`, { cookie: admin, body: { name: 'elsewhere-only', from: 'documents' } }), 'a tag in another space', 201);
+    assert.ok(!(await names()).tags.includes('elsewhere-only'), 'only this space\'s tags');
+    // A module without `"tags": true` carries no tags at all.
+    const plain = result(await tool(server, 'read_context', { space: S1, module: 'todo' }, G), 'read_context todo');
+    assert.equal(plain.isError, false, plain.text);
+    assert.equal('tags' in plain.json, false, 'To-do says no tags');
+    // A person's read of the same context is the page's, with no tag names added.
+    const person = await call(server, 'GET', `/api/modules/documents/context?scope=space&space=${S1}`, { cookie: admin });
+    ok(person, 'a person reads the context');
+    assert.equal('tags' in person.json, false, 'a person\'s context has no tags');
+    // An agent that may not read the module gets the refusal and no names.
+    ok(await call(server, 'PATCH', '/api/roles/agent', { cookie: admin, body: { 'module.documents.view': false } }), 'agents lose Documents');
+    const shut = result(await ask(), 'read_context refused');
+    assert.equal(shut.isError, true, 'refused');
+    assert.ok(!shut.text.includes('testing') && !shut.text.includes('bug-fix') && !shut.text.includes('tags'), `no names in the refusal: ${shut.text}`);
+    ok(await call(server, 'PATCH', '/api/roles/agent', { cookie: admin, body: { 'module.documents.view': true } }), 'and have it back');
+    assert.equal((await names()).tags.length, 3, 'back again');
+    // The tool says it.
+    const help = (await rpc(server, 'tools/list', {}, T)).json.result.tools.find((t) => t.name === 'read_context').description;
+    assert.match(help, /tags: the names of the tags the space has/);
   });
 
   await test('an agent finds a saved place by name, with its pointer; never a person\'s own list or another space\'s', async () => {

@@ -92,7 +92,7 @@ const TOOLS = [
   {
     name: 'read_context',
     title: 'Read a module\'s context',
-    description: 'What a module is in a space: its name, version, what you may do in it, and the space\'s words, language, clock and currency.',
+    description: 'What a module is in a space: its name, version, what you may do in it, and the space\'s words, language, clock and currency. For a module that uses tags (Documents), also tags: the names of the tags the space has. You may only use a tag that is listed; you can\'t make one.',
     inputSchema: object({ space: SPACE, module: MODULE }, ['space', 'module']),
     annotations: READ_ONLY,
     plan: (a) => ({ method: 'GET', path: `/api/modules/${seg(a.module)}/context${query({ scope: 'space', space: a.space })}` }),
