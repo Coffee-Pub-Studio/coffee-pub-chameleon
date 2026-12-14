@@ -41,7 +41,7 @@
 
   // Pictures for the Markdown box: one line each, set apart from the words around them by a blank line.
   function dlPictureText(list, before, after) {
-    const lines = list.map((p) => `![${dlEscapeLabel(p.alt || '').replace(/\\\|/g, '|')}](upload:${p.id})`).join('\n\n');
+    const lines = list.map((p) => `![${dlEscapeLabel(p.alt || '').replace(/\\\|/g, '|')}](${dlPictureAddress(p.id)})`).join('\n\n');
     const b = String(before || '');
     const a = String(after || '');
     const lead = !b || /\n\n$/.test(b) ? '' : /\n$/.test(b) ? '\n' : '\n\n';
@@ -55,6 +55,13 @@
   //   (owner or admin: may remove any), minAgeMs }. -> { unused, mine, bytes } where `unused` is every upload in no text and added
   //   more than minAgeMs ago (a week unless given), `mine` the ones o.me may remove (the adder; every one for o.all) and `bytes` their size.
   const DL_PICTURE_TIDY = Object.freeze({ minAgeMs: 7 * 24 * 3600 * 1000 });
+  // The Vault files a text uses as pictures, once each, in order: ['<module>:file:<id>', ...] (decision 15). The document links them (host.files.link).
+  function dlFilePictureIds(text) {
+    const seen = [];
+    for (const m of String(text == null ? '' : text).matchAll(/!\[(?:[^\[\]\\\n]|\\.)*\]\(object:([a-z][a-z0-9-]{1,31}:file:[A-Za-z0-9_-]{1,64})(?: "[^"\n]*")?\)/g)) if (!seen.includes(m[1])) seen.push(m[1]);
+    return seen;
+  }
+  const DL_FILE_PICTURES_MOST = 20; // host.objects.setLinks takes at most 20 targets
   function dlPictureUnused(files, texts, o = {}) {
     const used = new Set();
     for (const t of texts || []) for (const m of String(t || '').matchAll(/upload:([0-9a-f]{24})/g)) used.add(m[1]);

@@ -3,8 +3,8 @@
   // The text exactly as stored, except that each link with an object: address becomes its text alone (the address means nothing
   // outside the app). A picture's address means nothing outside it either, and the file holds no picture: each picture keeps its words
   // and an empty address, ![words]() (plan-documents-pictures.md, decision 7). Fenced code is left alone. The file is <title>.md.
-  const DL_OBJECT_LINK = /\[((?:[^\[\]\\\n]|\\.)*)\]\(\s*<?\s*object:[^)\n]*\)/gi;
-  const DL_PICTURE_LINK = /(!\[(?:[^\[\]\\\n]|\\.)*\])\(upload:[0-9a-f]{24}(?: "([^"\n]*)")?\)/g;
+  const DL_OBJECT_LINK = /(?<!!)\[((?:[^\[\]\\\n]|\\.)*)\]\(\s*<?\s*object:[^)\n]*\)/gi;
+  const DL_PICTURE_LINK = /(!\[(?:[^\[\]\\\n]|\\.)*\])\((?:upload:[0-9a-f]{24}|object:[a-z][a-z0-9-]{1,31}:file:[A-Za-z0-9_-]{1,64})(?: "([^"\n]*)")?\)/g;
   // Which pictures a text holds, once each, in order, outside fenced code: [id]. The download fetches these.
   function dlExportPictureIds(text) {
     let fence = null;
@@ -13,7 +13,7 @@
       const f = /^ {0,3}(`{3,}|~{3,})/.exec(line);
       if (f) { if (!fence) fence = f[1][0]; else if (f[1][0] === fence) fence = null; continue; }
       if (fence) continue;
-      for (const m of line.matchAll(DL_PICTURE_LINK)) { const id = /upload:([0-9a-f]{24})/.exec(m[0])[1]; if (!seen.includes(id)) seen.push(id); }
+      for (const m of line.matchAll(DL_PICTURE_LINK)) { const id = dlPictureIdOf(/\((?:upload:[0-9a-f]{24}|object:[^\s)]+)/.exec(m[0])[0].slice(1)); if (!seen.includes(id)) seen.push(id); }
     }
     return seen;
   }
@@ -28,7 +28,7 @@
         else if (f[1][0] === fence) fence = null;
         return line;
       }
-      return fence ? line : line.replace(DL_OBJECT_LINK, (m, label) => label).replace(DL_PICTURE_LINK, (m, head, title) => { const bar = String(title || '').indexOf(':'); const cap = bar >= 0 ? title.slice(bar + 1).trim() : ''; const file = files && files[/upload:([0-9a-f]{24})/.exec(m)[1]]; return `${head}(${file || ''})${cap ? `\n\n*${cap}*` : ''}`; });
+      return fence ? line : line.replace(DL_OBJECT_LINK, (m, label) => label).replace(DL_PICTURE_LINK, (m, head, title) => { const bar = String(title || '').indexOf(':'); const cap = bar >= 0 ? title.slice(bar + 1).trim() : ''; const file = files && files[dlPictureIdOf(/\((?:upload:[0-9a-f]{24}|object:[^\s)]+)/.exec(m)[0].slice(1))]; return `${head}(${file || ''})${cap ? `\n\n*${cap}*` : ''}`; });
     }).join('\n');
   }
   // A file name: / \ : * ? " < > | and control characters dropped, cut to 80 characters, never empty, .md (or the given ending) added.

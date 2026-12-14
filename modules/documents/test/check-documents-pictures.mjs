@@ -27,7 +27,7 @@ import { loadRich } from './support/rich-corpus.mjs';
 const t0 = Date.now();
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const src = path.resolve(process.argv.slice(2).find((a) => !a.startsWith('--')) || path.join(root, 'modules/documents/src'));
-const { PM, L, lex } = loadRich(src, ['DL', 'DL_MARKED_MATH', 'DL_MARKED_HOOKS', 'dlDescribe', 'dlDescribedText', 'dlBuild', 'dlRichSchema', 'dlRichRead', 'dlRichText', 'dlRichEditor',
+const { PM, L, lex } = loadRich(src, ['DL', 'dlFilePictureIds', 'dlPictureAddress', 'dlPictureIdOf', 'dlPictureIsFile', 'DL_MARKED_MATH', 'DL_MARKED_HOOKS', 'dlDescribe', 'dlDescribedText', 'dlBuild', 'dlRichSchema', 'dlRichRead', 'dlRichText', 'dlRichEditor',
   'dlPictureAdd', 'dlPicturesAdd', 'dlPictureFiles', 'dlPictureText', 'dlPictureUnused', 'dlCleanCaption', 'dlExportMarkdown', 'dlExportPictureIds', 'dlExportName', 'dlZip', 'dlCrc32', 'DL_PICTURE']);
 const N = L.dlRichSchema(PM).nodes;
 
@@ -140,6 +140,46 @@ test('download with pictures: the ids once in order (not in code), the files nam
     }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   assert.throws(() => L.dlZip(new Array(65536).fill({ name: 'a', bytes: new Uint8Array(0) })), /Too many/);
+});
+// ---- a picture from the Vault: ![words](object:<module>:file:<id>) (decision 15)
+const FILE_ID = 'vault:file:abc_DEF-123';
+test('a Vault picture: read from the object address, written back as it was, with its size, place and caption', () => {
+  const md = `A ![the box](object:${FILE_ID} "50% right: At dusk") b\n`;
+  const doc = L.dlRichRead(PM, md, lex).doc;
+  let found = null;
+  doc.descendants((n) => { if (n.type === N.picture) found = n; });
+  assert.ok(found, 'a picture');
+  assert.equal(found.attrs.id, FILE_ID);
+  assert.equal(found.attrs.alt, 'the box');
+  assert.equal(found.attrs.caption, 'At dusk');
+  assert.equal(open(md).getText(), md);
+  assert.equal(L.dlPictureAddress(FILE_ID), `object:${FILE_ID}`);
+  assert.equal(L.dlPictureAddress(ID), `upload:${ID}`);
+  assert.equal(L.dlPictureIsFile(FILE_ID), true);
+  assert.equal(L.dlPictureIsFile(ID), false);
+  assert.equal(L.dlPictureIdOf('object:vault:file:x1'), 'vault:file:x1');
+  assert.equal(L.dlPictureIdOf('object:vault:note:x1'), null, 'only a file is a picture');
+  assert.equal(L.dlPictureIdOf('object:vault:file:a/b'), null);
+});
+test('a Vault picture reads as a picture (an <img> with its id) and a link to the same file stays a link', () => {
+  const imgs = [];
+  const d = fakeDoc();
+  const root = L.dlBuild(L.dlDescribe(`![x](object:${FILE_ID})`, lex), d, { picture: (img, p) => { imgs.push(p.id); } });
+  assert.deepEqual(imgs, [FILE_ID]);
+  assert.ok(root);
+  const kinds = JSON.stringify(L.dlDescribe(`[the file](object:${FILE_ID})`, lex));
+  assert.ok(!kinds.includes('"picture"'), 'a link is not a picture');
+});
+test('Vault pictures in a text: once each, in order, not an upload and not a link; the download names them like the others', () => {
+  const text = `![a](object:${FILE_ID}) ![b](upload:${ID}) [c](object:vault:file:zzz) ![d](object:${FILE_ID} "30%") ![e](object:vault:file:two)\n`;
+  assert.deepEqual(L.dlFilePictureIds(text), [FILE_ID, 'vault:file:two']);
+  assert.deepEqual(L.dlExportPictureIds(text), [FILE_ID, ID, 'vault:file:two']);
+  assert.equal(L.dlExportMarkdown(`![a](object:${FILE_ID} "30%: Cap") [l](object:vault:file:q)`, { [FILE_ID]: 'pictures/1.png' }), '![a](pictures/1.png)\n\n*Cap* l');
+  assert.equal(L.dlExportMarkdown(`![a](object:${FILE_ID})`, {}), '![a]()');
+  assert.deepEqual(L.dlFilePictureIds('```\n![a](object:vault:file:x)\n```'), ['vault:file:x'], 'the one place that reads fences is the tidy-up and the download, not this list');
+});
+test('the Markdown box: a Vault picture is written as its object address', () => {
+  assert.equal(L.dlPictureText([{ id: FILE_ID, alt: 'a' }], '', ''), `![a](object:${FILE_ID})`);
 });
 test('with the page\'s hook a picture is an <img> with its id and words, and the hook gives the address', () => {
   const seen = [];

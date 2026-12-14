@@ -1265,7 +1265,15 @@
   // A picture is a file in this module's own uploads, named in the text by ![words](upload:<id>). The page asks the host for the
   // address of a file once and keeps it; a picture that cannot be loaded shows its words (the <img>'s alt).
   const pictureUrls = new Map(); // id -> the promise of its address ('' when the host gave none)
+  // A picture from the Vault is the pointer of a file of this space (decision 15). The host keeps its address a few minutes and lets it go when the
+  // file is removed or shown to other people, so it is asked for each time a picture is drawn, not kept here.
+  function filePointer(id) {
+    const [module, , fid] = String(id).split(':');
+    const at = host.objects.make('document', 'x');
+    return { module, kind: 'file', id: fid, scope: at.scope, ...(at.space ? { space: at.space } : {}) };
+  }
   function pictureSrc(id) {
+    if (dlPictureIsFile(id)) return Promise.resolve().then(() => host.files.src(filePointer(id))).then((u) => String(u || ''), () => '');
     if (!pictureUrls.has(id)) pictureUrls.set(id, Promise.resolve().then(() => host.uploads.url(id, { scope: 'space' })).then((u) => String(u || ''), () => { pictureUrls.delete(id); return ''; }));
     return pictureUrls.get(id);
   }
@@ -1373,6 +1381,52 @@
       note(`${removed} ${removed === 1 ? 'picture' : 'pictures'} removed.${stayed ? ` ${stayed} could not be removed and stay.` : ''}`);
     } catch (err) { note('The pictures could not be checked. Try again in a moment.'); } finally { tidying = false; }
   }
+  // Pictures from the Vault (decision 15): the object picker kept to files, then only the pictures among them go in, each as
+  // ![words](object:<module>:file:<id>). The document links the files first (host.files.src shows only what the module links), and keeps
+  // those links true as the text changes (syncFileLinks).
+  let fileLinked = new Map(); // document id -> the Vault pictures last linked, as a text
+  async function syncFileLinks(docId, text) {
+    if (!host.files || !host.objects || !host.objects.make) return;
+    const ids = dlFilePictureIds(text).slice(0, DL_FILE_PICTURES_MOST);
+    const key = ids.join(',');
+    if ((fileLinked.get(docId) || '') === key) return;
+    try { await host.objects.setLinks(host.objects.make('document', docId), ids.map(filePointer), { kind: 'file' }); fileLinked.set(docId, key); } catch (err) { /* asked again at the next change */ }
+  }
+  let fileLinkTimer = 0;
+  function syncFileLinksSoon() {
+    clearTimeout(fileLinkTimer);
+    fileLinkTimer = setTimeout(() => { if (ed && !ed.lost && !joining() && ed.editor) syncFileLinks(ed.id, ed.editor.getText()); }, 1500);
+  }
+  let picking = false;
+  async function pickVaultPictures() {
+    if (!canEdit || !ed || ed.lost || joining() || !ed.editor.insertPictures || picking || !host.files || !host.files.pick || (ed.co && coReadOnly())) return;
+    const mine = ed;
+    const editor = ed.editor;
+    const live = () => ed === mine && !mine.lost && mine.editor === editor;
+    picking = true;
+    try {
+      let got = [];
+      try { got = await host.files.pick({ multiple: true, title: 'Add a picture from the Vault' }); } catch (err) { note(cleanMsg(err)); return; }
+      if (!got.length || !live()) return;
+      let facts = [];
+      try { facts = await host.files.resolve(got); } catch (err) { note('Those files could not be checked. Try again in a moment.'); return; }
+      const have = dlFilePictureIds(editor.getText());
+      const list = [];
+      got.forEach((p, i) => {
+        const f = facts[i];
+        const id = `${p.module}:file:${p.id}`;
+        if (f && f.group === 'image' && !f.state && !list.some((x) => x.id === id)) list.push({ id, pointer: p, alt: dlCleanLine(String(f.name || '').replace(/\.[A-Za-z0-9]{1,5}$/, ''), DL.altMax) });
+      });
+      const canTake = Math.max(0, DL_FILE_PICTURES_MOST - have.filter((id) => !list.some((x) => x.id === id)).length);
+      const take = list.slice(0, canTake);
+      if (!take.length) { note(list.length ? `A document can hold ${DL_FILE_PICTURES_MOST} pictures from the Vault.` : 'Only pictures can go in a document.'); return; }
+      try { await host.files.link(host.objects.make('document', mine.id), take.map((x) => x.pointer)); } catch (err) { note(cleanMsg(err)); return; }
+      if (!live()) { note('The document closed before the picture went in.'); return; }
+      editor.insertPictures(take.map((x) => ({ id: x.id, alt: x.alt })));
+      fileLinked.set(mine.id, dlFilePictureIds(editor.getText()).slice(0, DL_FILE_PICTURES_MOST).join(','));
+      note(take.length < got.length ? 'Only the pictures went in.' : '');
+    } finally { picking = false; }
+  }
   let pictureInput = null;
   function pickPictures() {
     if (!canEdit || !ed || ed.lost || joining()) return;
@@ -1405,6 +1459,8 @@
     const big = { sizeMax: DL.sizeMax, onTooBig: () => note(PASTE_TOO_BIG), onFiles: addPictures, onPicture: pictureMenu, pictureSrc, onPictureLoad: () => { if (ed && ed.editor && ed.editor.measurePages) ed.editor.measurePages(); } };
     ed.editor = shared ? dlRichEditor(DlPM, doc, lex, box, { shared, ...big }) : rich ? dlRichEditor(DlPM, doc, lex, box, big) : dlTextareaEditor(ta, doc, { ...big, PM: DlPM });
     ed.editor.onChange(typed);
+    if (!fileLinked.has(ed.id)) fileLinked.set(ed.id, dlFilePictureIds(ed.editor.getText()).slice(0, DL_FILE_PICTURES_MOST).join(',')); // what the text holds as it opens is what is linked
+    ed.editor.onChange(syncFileLinksSoon);
     ed.editor.onChange(() => { sizeEditSoon(); keepCaret(); });
     if (ed.editor.onSelect) ed.editor.onSelect(paintActive);
     if (ed.co && ed.editor.cursorOut) { ed.editor.onSelect(() => coCursorSoon(ed.co)); ed.editor.onChange(() => coCursorPaintSoon(ed.co)); } // a shared document: my cursor goes out, theirs are drawn again as the text moves
@@ -2375,7 +2431,7 @@
     const entry = (id, label, icon) => ({ id, label, icon, ...(rich && !dlRichCan(id) ? { disabled: true } : {}), onClick: () => applyFormat(id) });
     host.menu.show({
       id: 'insert', at: { x: e && Number.isFinite(e.x) ? e.x : 100000, y: 4 },
-      items: dlRichInsertItems([entry('grid', 'Table', 'table-cells'), entry('formula', 'Formula', 'square-root-variable'), { id: 'picture', label: 'Picture', icon: 'image', onClick: pickPictures }, { id: 'break', label: 'Page break', icon: 'scissors', onClick: () => applyFormat('pagebreak') }], gridItems()),
+      items: dlRichInsertItems([entry('grid', 'Table', 'table-cells'), entry('formula', 'Formula', 'square-root-variable'), { id: 'picture', label: 'Picture', icon: 'image', onClick: pickPictures }, ...(host.files && host.files.pick ? [{ id: 'vault-picture', label: 'Picture from the Vault', icon: 'folder-open', onClick: pickVaultPictures }] : []), { id: 'break', label: 'Page break', icon: 'scissors', onClick: () => applyFormat('pagebreak') }], gridItems()),
       onClose: () => { if (ed && !ed.lost) ed.editor.focus(); }, // Escape or a press outside: the keyboard goes back to the editor
     });
   }
