@@ -120,7 +120,7 @@ Thomas, 2026-12-04, step 3 (size and alignment), answering with clickable choice
     the `<img>` uses, four at a time; one that cannot be fetched stays `![words]()` and the person is told how many.
     The zip is stored (not squeezed) and written by a small function in the lib; no library is added.
 
-15. **A Vault picture (Thomas, 2026-12-14, answering with clickable choices).** A picture picked from the Vault is written `![words](object:<module>:file:<id>)`, the address a link to that Vault file already uses, with the same title slot for size, place and caption; no new address. The document links the file (`host.files.link`) and keeps those links true as its text changes, up to 20 Vault pictures a document (`setLinks` takes 20). It is shown with `host.files.src`; core's rules decide who sees it. The manifest consumes `vault:file`, which an owner approves.
+15. **A Vault picture (Thomas, 2026-12-14, answering with clickable choices).** A picture picked from the Vault is written as a picture whose address is `object:<module>:file:<id>`, the address a link to that Vault file already uses, with the same title slot for size, place and caption; no new address. The document links the file (`host.files.link`) and keeps those links true as its text changes, up to 20 Vault pictures a document (`setLinks` takes 20). It is shown with `host.files.src`; core's rules decide who sees it. The manifest consumes `vault:file`, which an owner approves.
 
 ## The contract
 
