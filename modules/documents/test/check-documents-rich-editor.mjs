@@ -918,16 +918,30 @@ test('the marks stay words where Markdown would not read them', () => {
     }
   }
 });
-test('no mark is read inside an address being typed, and a bare address stays words', () => {
+test('no mark is read inside an address being typed; a bare address then a space is made a link', () => {
   const bare = typedIn('', 'see https://example.com/_a_/*b*/~~c~~ now');
-  assert.deepEqual(marksOf(bare), [['see https://example.com/_a_/*b*/~~c~~ now', '']]);
-  assert.equal(linksOf(bare.state().doc).length, 0, 'a bare address is not made a link');
-  assert.equal(linksOf(L.dlRichRead(PM, bare.getText(), lex).doc).length, 0, 'nor is it one when the saved text is read again');
+  assert.deepEqual(marksOf(bare), [['see ', ''], ['https://example.com/_a_/*b*/~~c~~', 'link'], [' now', '']]);
+  assert.deepEqual(linksOf(bare.state().doc), ['https://example.com/_a_/*b*/~~c~~'], 'one link, no strong, italic or strike inside it');
+  assert.equal(linksOf(L.dlRichRead(PM, bare.getText(), lex).doc).length, 1, 'and it is one link when the saved text is read again');
   assert.equal(bare.lastWrite().same, true);
-  assert.equal(typedIn('', 'https://example.com ').getText(), 'https\\://example.com\n');
   assert.deepEqual(marksOf(typedIn('', 'mailto:a_b_c@example.com')).filter((m) => m[1]), []);
   const link = typedIn('', '[x](https://example.com/_a_/b)');
   assert.deepEqual(linksOf(link.state().doc), ['https://example.com/_a_/b']);
+});
+test('a bare address is made a link by the space after it: https, www and email; punctuation and other words are left out', () => {
+  const made = (typed) => linksOf(typedIn('', typed).state().doc);
+  assert.deepEqual(made('go to https://example.com/x now'), ['https://example.com/x']);
+  assert.deepEqual(made('go to http://example.com now'), ['http://example.com']);
+  assert.deepEqual(made('go to www.example.org now'), ['https://www.example.org']);
+  assert.deepEqual(made('write to ana@example.com now'), ['mailto:ana@example.com']);
+  assert.deepEqual(made('see https://example.com/x. Then'), ['https://example.com/x'], 'the full stop is not part of it');
+  assert.deepEqual(made('see https://example.com/x'), [], 'no space after it yet: still words');
+  assert.deepEqual(made('see (https://example.com/x) now'), [], 'inside a bracket it stays words');
+  assert.deepEqual(made('see www.localhost now'), [], 'www needs a name and an ending');
+  assert.deepEqual(made('see ftp://example.com/x now'), [], 'only http and https');
+  const ed = typedIn('', 'a https://example.com/x b');
+  assert.equal(ed.getText(), 'a https://example.com/x b\n', 'written as the words typed, no marks around it');
+  assert.deepEqual(marksOf(ed), [['a ', ''], ['https://example.com/x', 'link'], [' b', '']]);
 });
 test('link: "[words](address)" closes into a link for an address the reader allows', () => {
   for (const [address, href] of [['https://example.com/a?b=1&c=2', 'https://example.com/a?b=1&c=2'], ['http://example.com', 'http://example.com'], ['mailto:ana@example.com', 'mailto:ana@example.com'], ['HTTPS://Example.com/x', 'https://Example.com/x']]) {
@@ -1362,7 +1376,7 @@ test('Add a link at a caret: the address itself is the words, in the form it is 
   assert.deepEqual(selOf(ed), [at + 21, at + 21], 'the caret is after it');
   ed.type(' ');
   assert.deepEqual(marksOf(ed)[5], [' now', ''], 'what is typed next is not in the link');
-  assert.equal(ed.getText(), 'Intro __stays__ exact.\n\nsee the site <https://Example.com/x> now\n\nEnd _it_ here\n');
+  assert.equal(ed.getText(), 'Intro __stays__ exact.\n\nsee the site https://Example.com/x now\n\nEnd _it_ here\n');
   assert.equal(ed.lastWrite().same, true);
   assert.deepEqual(linksOf(L.dlRichRead(PM, ed.getText(), lex).doc), ['https://Example.com/x'], 'and reads back as that link');
   const mail = open('write to \n');
