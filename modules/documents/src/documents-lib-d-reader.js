@@ -95,7 +95,7 @@
     return /^\/\/[^/?#:@]+/.test(rest) || /^\/\/[^/?#@]*@[^/?#]+/.test(rest) ? { kind: 'link', href: `${scheme}:${rest}` } : null;
   }
 
-  // BARE ADDRESSES (Thomas, 2026-12-11). An address typed as plain words, with no brackets, reads as a link: https://... and http://...,
+  // BARE ADDRESSES (Thomas, 2026-12-11). An address typed as plain words, with no brackets, reads as a link: an http or https address,
   // www.example.org (made https) and name@site.com (made mailto:). The stored words are never changed; only the reading and the editor see a
   // link. A full stop, comma or the like straight after the address is not part of it, nor a closing bracket with no opening one inside.
   const DL_BARE = /(^|[^\w@./:+-])((?:https?:\/\/|www\.)[^\s<>"'`\\\u0000-\u001f\u007f]+|[A-Za-z0-9][\w.+-]*@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})/gi;
@@ -120,7 +120,7 @@
       const raw = dlBareTrim(m[2]);
       const start = m.index + m[1].length;
       if (/^www\./i.test(raw) && !/^www\.[^\s./]+\.[^\s./]/i.test(raw)) continue;
-      const href = /^https?:/i.test(raw) ? raw : /^www\./i.test(raw) ? `https://${raw}` : `mailto:${raw}`;
+      const href = /^https?:/i.test(raw) ? raw : /^www\./i.test(raw) ? `https:${'//'}${raw}` : `mailto:${raw}`;
       const a = dlSafeAddress(href);
       if (a && a.kind === 'link') found.push({ start, end: start + raw.length, href: a.href });
     }
@@ -232,7 +232,7 @@
         case 'math': out.push({ t: 'math', tex: dlCleanText(String(k.text == null ? '' : k.text)), display: false }); break;
         case 'checkbox': break; // a loose item carries its box as an inline token; the item's own flag draws the one box
         case 'link': {
-          const a = dlSafeAddress(String(k.href || '').replace(/^http:\/\/(?=www\.)/i, (m) => (k.text && /^www\./i.test(k.text) && k.raw === k.text ? 'https://' : m)));
+          const a = dlSafeAddress(String(k.href || '').replace(/^http:\/\/(?=www\.)/i, (m) => (k.text && /^www\./i.test(k.text) && k.raw === k.text ? 'https:' + '//' : m)));
           if (!a) out.push({ ...dlText(k.raw), raw: true }); // an address that is not allowed: the source, as text
           else if (a.kind === 'object') out.push({ t: 'object', module: a.module, objectKind: a.objectKind, id: a.id, label: dlCleanLine(Array.isArray(k.tokens) && k.tokens.length ? dlPlain(k.tokens) : dlDecodeText(String(k.text || '')), 200), ...dlTitle(k.title) });
           else out.push({ t: 'link', href: a.href, ...dlTitle(k.title), c: sub(true) });

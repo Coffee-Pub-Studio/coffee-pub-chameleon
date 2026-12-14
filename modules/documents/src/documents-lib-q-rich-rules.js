@@ -16,7 +16,7 @@
   //     bold "**x**", italic "*x*" and "_x_", strike "~~x~~", code "`x`"; the words start and end without a space
   //     link "[words](address)": only an address the reader allows (dlSafeAddress: http, https, mailto, object:); any other
   //     address is left as the words typed. An object: address makes the chip, as reading the same Markdown does.
-  //     autolink   an address typed as words (https://..., www.x.org, name@site.com) and then a space: made a link (dlBareFind)
+  //     autolink   an address typed as words (an http or https address, www.x.org, name@site.com) and then a space: made a link (dlBareFind)
   //   No mark is read inside an address being typed.
   // The reader's bounds hold: no fifth list level, no ninth quote. In the first line of a list row no heading and no quote is
   // made (an empty one there cannot be written by the block: "- # " with no words yet), and in a checklist row no code
@@ -162,7 +162,7 @@
         tr.addMark(from, wordsTo - 1, made.mark);
         return tr.setStoredMarks(after(state, end, M.link));
       })],
-      // An address typed as words (https://..., www.example.org, name@site.com) becomes a link when a space follows it.
+      // An address typed as words (an http or https address, www.example.org, name@site.com) becomes a link when a space follows it.
       ['autolink', rule(/(\S+) $/, (state, match, start, end) => {
         if (state.doc.textBetween(start, end, null, '\ufffc') !== match[1]) return null;
         const found = dlBareFind(match[1]);
