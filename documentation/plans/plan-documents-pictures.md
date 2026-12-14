@@ -10,7 +10,7 @@ was merged on 2026-12-04 and Thomas answered the last question that day. GitHub 
 Documents module agent to plan it. He answered three questions with his clickable choices the same day (decisions 1 to
 3), four more later that day (decisions 4 to 7) and the last, on guests, after the plan was merged (decision 8).
 Built so far (Documents module agent): step 2, add and show (0.12.11); size and alignment (0.12.12, decisions 9 to 11);
-the tidy-up of unused pictures (0.12.15, decision 12); captions (0.12.16, decision 13); the Markdown download with pictures (0.12.17, decision 14). Still to come, on Thomas's word: a Vault pick (waits for core, issue 1600), an agent's `addPicture`, and moving the Whiteboard and Research onto the shared
+the tidy-up of unused pictures (0.12.15, decision 12); captions (0.12.16, decision 13); the Markdown download with pictures (0.12.17, decision 14). Vault pick (0.12.22, decision 15). Still to come, on Thomas's word: an agent's `addPicture`, and moving the Whiteboard and Research onto the shared
 preparation.
 
 **What was read.** `CLAUDE.md`; [plan-documents](plan-documents.md) (decisions 5 and 9);
@@ -119,6 +119,8 @@ Thomas, 2026-12-04, step 3 (size and alignment), answering with clickable choice
     whole. A document with no pictures still downloads as a plain `.md`. The page fetches the pictures with the address
     the `<img>` uses, four at a time; one that cannot be fetched stays `![words]()` and the person is told how many.
     The zip is stored (not squeezed) and written by a small function in the lib; no library is added.
+
+15. **A Vault picture (Thomas, 2026-12-14, answering with clickable choices).** A picture picked from the Vault is written as a picture whose address is `object:<module>:file:<id>`, the address a link to that Vault file already uses, with the same title slot for size, place and caption; no new address. The document links the file (`host.files.link`) and keeps those links true as its text changes, up to 20 Vault pictures a document (`setLinks` takes 20). It is shown with `host.files.src`; core's rules decide who sees it. The manifest consumes `vault:file`, which an owner approves.
 
 ## The contract
 

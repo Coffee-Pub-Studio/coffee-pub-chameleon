@@ -7,7 +7,15 @@
 
   const DL_SCHEMES = ['http', 'https', 'mailto', 'object'];
   // The one address a picture has: the id of a file in this module's uploads (24 hex, as the server makes it). Nothing else is a picture.
+  // A picture can also be a file of the Vault, named as any link to that file is (object:<module>:file:<id>); its id is then <module>:file:<id>
+  // (decision 15). A picture's id is one or the other, and dlPictureAddress writes the address back.
   const DL_PICTURE_ADDRESS = /^upload:([0-9a-f]{24})$/;
+  const DL_PICTURE_FILE = /^object:([a-z][a-z0-9-]{1,31}:file:[A-Za-z0-9_-]{1,64})$/;
+  const DL_PICTURE_UPLOAD_ID = /^[0-9a-f]{24}$/;
+  const DL_PICTURE_FILE_ID = /^[a-z][a-z0-9-]{1,31}:file:[A-Za-z0-9_-]{1,64}$/;
+  const dlPictureIdOf = (href) => { const a = DL_PICTURE_ADDRESS.exec(href); if (a) return a[1]; const f = DL_PICTURE_FILE.exec(href); return f ? f[1] : null; };
+  const dlPictureAddress = (id) => (DL_PICTURE_UPLOAD_ID.test(id) ? `upload:${id}` : `object:${id}`);
+  const dlPictureIsFile = (id) => DL_PICTURE_FILE_ID.test(String(id));
   // The title a picture is written with: ` "45% right"` (a leading space), or nothing when it has neither width nor place.
   // With a caption: ` "45% right: Caption words"`, or ` ": Caption words"` when it has no size or place.
   const dlPictureTitleOf = (a) => {
@@ -239,12 +247,12 @@
           break;
         }
         case 'image': {
-          // A picture is ![alt](upload:<24 hex>) or with a title of its size and place (dlPictureTitle), an alt of at most DL.altMax characters.
+          // A picture is ![alt](upload:<24 hex>) or ![alt](object:<module>:file:<id>) (a Vault file), or with a title of its size and place (dlPictureTitle), an alt of at most DL.altMax characters.
           // Any other picture stays its source.
-          const id = DL_PICTURE_ADDRESS.exec(String(k.href || ''));
+          const id = dlPictureIdOf(String(k.href || ''));
           const place = id ? dlPictureTitle(k.title) : null;
           const alt = place ? dlCleanLine(Array.isArray(k.tokens) && k.tokens.length ? dlPlain(k.tokens) : dlDecodeText(String(k.text == null ? '' : k.text)), DL.altMax + 1) : '';
-          if (place && alt.length <= DL.altMax) out.push({ t: 'picture', id: id[1], alt, width: place.width, align: place.align, caption: place.caption });
+          if (place && alt.length <= DL.altMax) out.push({ t: 'picture', id, alt, width: place.width, align: place.align, caption: place.caption });
           else out.push({ ...dlText(k.raw), raw: true });
           break;
         }

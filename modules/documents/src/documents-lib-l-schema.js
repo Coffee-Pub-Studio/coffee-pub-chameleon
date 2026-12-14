@@ -19,7 +19,7 @@
   const DL_RICH_ALIGN = ['left', 'center', 'right'];
   const DL_RICH_PART = /^[a-z][a-z0-9_-]{0,39}$/;
   const DL_RICH_ID = /^[A-Za-z0-9._-]{1,64}$/;
-const DL_RICH_PICTURE_ID = /^[0-9a-f]{24}$/; // a picture's file: the id the server made for it in this module's uploads
+const DL_RICH_PICTURE_ID = /^(?:[0-9a-f]{24}|[a-z][a-z0-9-]{1,31}:file:[A-Za-z0-9_-]{1,64})$/; // a picture's file: the id the server made for it in this module's uploads, or <module>:file:<id> for a Vault file
 
   // An address in the one form dlSafeAddress hands back, or null. Reading the result again gives the same result (an address
   // whose entities hide entities is taken down until it stops changing), so a stored address never changes on the next reading.

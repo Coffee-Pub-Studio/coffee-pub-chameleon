@@ -112,7 +112,7 @@
       onChange: (fn) => { fns.push(fn); },
       revision: () => rev,
       run: (action) => { if (dlActionFn(action)) change(`${value}[${action}]`); },
-      insertPictures: (list) => { change(`${value}${list.map((p) => `![${p.alt || ''}](upload:${p.id})`).join('')}`); return true; },
+      insertPictures: (list) => { change(`${value}${list.map((p) => `![${p.alt || ''}](${dlPictureAddress(p.id)})`).join('')}`); return true; },
       destroy: () => { fns.length = 0; },
       type: (v) => change(v),
     };

@@ -149,6 +149,7 @@ export const CASES = [
 export const PICTURE_CASES = [
   ["picture", "A line ![a map](upload:0123456789abcdef01234567) and more.\n"],
   ["picture with no words", "![](upload:0123456789abcdef01234567)\n"],
+  ["picture from the Vault", "A line ![a box](object:vault:file:abc_DEF-123) and ![b](object:vault:file:two \"50% right: Cap\").\n"],
   ["picture alone and in bold", "![a](upload:0123456789abcdef01234567) **![b](upload:fedcba9876543210fedcba98)**\n"],
   ["picture with escapes in its words", "![a \\[b\\] \\* c \\| d](upload:0123456789abcdef01234567)\n", "![a \\[b\\] \\* c | d](upload:0123456789abcdef01234567)\n"],
   ["picture in a list row", "- one ![a](upload:0123456789abcdef01234567)\n- two\n"],
