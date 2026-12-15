@@ -7070,7 +7070,8 @@ body.chat-window {
 .template-offer > .sdk-banner { margin: 0; }
 .offer-ws { display: grid; min-width: 0; }
 .template-offer .offer-here { cursor: default; padding-left: calc(var(--space-2) * 2 + 16px); }
-.template-offer .offer-replace { padding-top: 0; margin-left: var(--space-5); width: calc(100% - var(--space-5)); }
+.template-offer .offer-replace { align-items: center; margin-left: var(--space-5); width: calc(100% - var(--space-5)); } /* one line, centred in its row, so its padding is the same above and below */
+.template-offer .offer-replace input { margin-top: 0; }
 .template-offer .offer-replace-note { margin-left: var(--space-5); display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); }
 .template-offer .offer-replace-note[hidden] { display: none; }
 .template-offer .offer-which-list { flex: 1 1 100%; overflow-wrap: anywhere; }

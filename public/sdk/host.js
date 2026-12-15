@@ -5338,7 +5338,15 @@
         first.addEventListener('blur', back);
         first.addEventListener('pointerover', back); // before the tooltip's own listener on the document, so a hover shows it
       }
-      (first || hexIn).focus({ preventScroll: true });
+      const take = first || hexIn;
+      take.focus({ preventScroll: true });
+      // A module in its frame: the press that opened this was in the page (its toolbar), and a browser keeps the keyboard there
+      // until the page gives the frame the focus, so the focus above did not take. The host focuses the frame; then this focuses again.
+      let inFrame = false;
+      try { inFrame = window.parent !== window && env.root === document; } catch (err) { inFrame = true; }
+      if (inFrame && document.activeElement !== take) {
+        Promise.resolve(call('focus.frame', {})).then((done) => { if (done && pop.isConnected && openMenu === mine) take.focus({ preventScroll: true }); }).catch(() => {});
+      }
 
       // Escape answers null; Tab goes round inside the picker; a press outside answers what is showing (the anchor's own press is the
       // toggle, so it is left to the call).
