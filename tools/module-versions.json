@@ -16,8 +16,8 @@
     "hash": "ff84d7d03a3eb35e"
   },
   "goals": {
-    "version": "0.1.14",
-    "hash": "47c015dbea21f4b7"
+    "version": "0.1.15",
+    "hash": "6c359d687e72f166"
   },
   "invoices": {
     "version": "0.1.4",
@@ -28,8 +28,8 @@
     "hash": "f3960ca819324096"
   },
   "polls": {
-    "version": "1.15.40",
-    "hash": "04044295746c62a4"
+    "version": "1.15.41",
+    "hash": "87ce9392545c028b"
   },
   "research": {
     "version": "0.4.43",
