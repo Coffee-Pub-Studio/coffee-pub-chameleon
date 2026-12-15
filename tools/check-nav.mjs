@@ -1910,7 +1910,9 @@ function homeHarness({ present = true, inSpace = true, home = false, overlayOpen
   const listeners = [];
   const doc = { addEventListener: (type, f) => { if (type === 'click') listeners.push(f); }, body: { classList: { contains: (c) => state.classes.has(c), remove: (c) => state.classes.delete(c) } } };
   const $ = (id) => (id === 'page-overlay-frame' ? { get hidden() { return state.frameHidden; }, set hidden(v) { state.frameHidden = v; }, src: '' } : {});
-  const api = new Function('document', '$', 'setAway', 'state', 'currentSpace', 'guestToken', 'guestMode', `
+  // closeOverlay() also asks the signed-in person's rights (an owner or the admin sees the template notice), so the
+  // harness stands in for who is signed in (`me`, null here: nobody to show it to), the rights test and the notice.
+  const api = new Function('document', '$', 'setAway', 'state', 'currentSpace', 'guestToken', 'guestMode', 'me', 'hasOwnerRights', 'templateNotice', `
     let viewingHome = ${home};
     function showSpaceList() { setAway(true); viewingHome = true; document.body.classList.remove('in-space'); }
     function refreshNotices() {}
@@ -1919,7 +1921,7 @@ function homeHarness({ present = true, inSpace = true, home = false, overlayOpen
     ${links}
     ${listener}
     return { closeOverlay, viewingHome: () => viewingHome };
-  `)(doc, $, (on) => state.away.push(on), state, present ? { id: 'lobby' } : null, null);
+  `)(doc, $, (on) => state.away.push(on), state, present ? { id: 'lobby' } : null, null, null, null, () => false, () => {});
   const click = () => {
     const event = { target: { closest: (sel) => (sel.includes('#spaces-link') ? {} : null) }, preventDefault() { state.navigated = false; } };
     for (const f of listeners) f(event);
@@ -2260,7 +2262,7 @@ test('the status strip: the chip and its journey bar, a tool of the space bar\'s
   assert.match(space, /phaseChip\.id = 'phase-chip';/);
   assert.match(space, /phaseChip\.className = 'sdk-strip-chip sdk-strip-phase';/, 'the phase chip is a header chip');
   assert.match(space, /phaseChip\.setAttribute\('aria-haspopup', 'dialog'\)/);
-  assert.match(space, /phaseChip\.innerHTML = '<span class="sdk-strip-of"><\/span><span class="sdk-strip-name"><span class="sdk-strip-dot" aria-hidden="true"><\/span><span class="sdk-strip-sentence"><\/span><\/span>';/, 'the label block: "Phase 2 of 3" over the dot and the name, no caret, one label at every width');
+  assert.match(space, /phaseChip\.innerHTML = '<span class="sdk-strip-of"><\/span><span class="sdk-strip-name"><span class="sdk-strip-dot" aria-hidden="true"><\/span><span class="sdk-strip-sentence"><\/span><\/span><span class="sdk-status sdk-strip-pace" hidden><\/span>';/, 'the label block: "Phase 2 of 3" over the dot and the name, then the pace (hidden until a phase has one; phase pace, #1633), no caret, one label at every width');
   assert.ok(!/phase-chip-caret|phase-chip-short/.test(space + css), 'no caret class on the chip, and no phone-only short words');
   assert.ok(!/▾/.test(space.slice(space.indexOf('// --- the status strip'), space.indexOf('// --- end the status strip ---')) + stripCssOf(css) + look), 'no caret, not even in the comments (plan-space-story-strip.md, decision 1)');
   assert.ok(!/\b(status-track|status-band|status-togo|status-today|phase-chip-label|phase-dot|attention-count)\b/.test(css + sys + space.replace(/'attention-count'/g, '')), 'the old class names are gone from the page and its stylesheets');
@@ -2297,9 +2299,9 @@ test('the status strip: the chip and its journey bar, a tool of the space bar\'s
   // The words are Phases.phaseTrack's (public/phases.js), under the phase states of a measure when there are some; the label is written
   // only when they change (the status is polite, and the presence poll runs this every few seconds).
   const chipUpdate = space.slice(space.indexOf('function updatePhaseChip('), space.indexOf('async function savePhases('));
-  assert.match(chipUpdate, /const track = R\.phaseTrack\(bands, today, phaseStates, phaseIcons\);/, 'the label, the track and the closing block are the rule\'s words, under the measure\'s states');
+  assert.match(chipUpdate, /const track = R\.phaseTrack\(bands, today, phaseStates \|\| \{ measure: phaseMeasure, phases: \[\] \}, phaseIcons, phaseRoleWords\(\)\);/, 'the label, the track and the closing block are the rule\'s words, under the measure\'s states');
   assert.ok(!/storyParts|storyWords|chipWords|measuredStory/.test(space), 'the story sentence is gone');
-  assert.match(chipUpdate, /if \(phaseChip\.dataset\.said !== track\.said\) \{\n\s*phaseChip\.dataset\.said = track\.said;\n\s*writeLabel\(track\.label\);/, 'the status changes only when the words change');
+  assert.match(chipUpdate, /if \(phaseChip\.dataset\.said !== track\.said\) \{\n\s*phaseChip\.dataset\.said = track\.said;\n\s*writeLabel\(track\.label, track\.close\.pace\);/, 'the status changes only when the words change');
   assert.match(chipUpdate, /phaseChip\.querySelector\('\.sdk-strip-dot'\)\.style\.setProperty\('--tint', track\.label\.color\);/, 'the dot takes the tint of the phase the label names');
   // Shown only with phases, never for a guest, in an aside, or with home over the space; redrawn from the presence poll.
   assert.match(space, /const phaseChipWanted = \(\) => Boolean\(currentSpace\) && !inAside\(\) && !viewingHome && !guestToken && me\?\.role !== 'guest' && \(phasesWanted\(\) \|\| attentionSeen\);/, 'no strip with no phases (unless a count has arrived), for a guest, in an aside, or with home over the space');
@@ -2339,7 +2341,7 @@ test('the status strip: the chip and its journey bar, a tool of the space bar\'s
   assert.match(look, /\.sdk-strip \.sdk-journey \{ position: absolute;[^}]*left: 0; right: 0; bottom: var\(--jr-line-foot\);[^}]*height: var\(--jr-line\);/, 'on a phone a 2px line along the foot');
   assert.match(look, /--jr-line: 2px;/);
   assert.match(look, /\.sdk-strip \.sdk-journey > \.sdk-gap \{ display: none; \}/, 'on a phone no gap slice');
-  assert.match(look, /\.sdk-strip \.sdk-band > :not\(\.sdk-band-progress\) \{ display: none; \}/, 'on a phone no names or dates, only the dot at today');
+  assert.match(look, /\.sdk-strip \.sdk-band > :not\(\.sdk-band-progress, \.sdk-band-work\) \{ display: none; \}/, 'on a phone no names or dates, only the dot at today and the work\'s fill (phase pace, #1633)');
   assert.match(look, /\.sdk-strip :is\(\.sdk-strip-count, \.sdk-strip-facts\) \{ display: none; \}/, 'on a phone no days to go and no facts');
   // The facts give way first, at 760px (FACT_CHIPS_HIDDEN_AT); the sentence's later clauses whole, the first cut last.
   assert.match(look, /\.sdk-strip-facts \{ display: flex; flex: none;/, 'the facts give way whole rather than squeeze');
@@ -2468,7 +2470,7 @@ test('the sheet: one row per phase with native date inputs, Skip and Add dates, 
   assert.match(sheet, /if \(!typing && v === '' && input\.dataset\.edge === 'end' && current\(\) !== ''\) commit\(input\.dataset\.id, 'end', ''\);/, 'an emptied end is given up, on leaving or Enter');
   assert.match(sheet, /end\.disabled = !canEdit \|\| !r\.endEditable;/);
   assert.match(sheet, /\? `\$\{me\.label\} runs \$\{fmt\(me\.start\)\} to \$\{fmt\(me\.end\)\}\.`/, 'the last phase ended: "Post-trip runs Oct 20 to Oct 25."');
-  assert.match(fs.readFileSync(path.join(ROOT, 'public/space-setup.js'), 'utf8'), /phaseSet\(input\.dataset\.id, 'end', ''\)/, 'Set up\'s rows give an end up the same way');
+  assert.match(fs.readFileSync(path.join(ROOT, 'public/space-setup.js'), 'utf8'), /if \(!typing && v === '' && \(input\.dataset\.edge === 'end' \|\| state\.measure === 'parallel'\) && current\(\) !== ''\) phaseSet\(input\.dataset\.id, input\.dataset\.edge, ''\)/, 'Set up\'s rows give an end up the same way (and, side by side, a start too: each bar has its own dates)');
   assert.match(sheet, /if \(opener && typeof opener\.focus === 'function' && opener\.isConnected\) opener\.focus\(\);/, 'focus goes back to the chip');
   assert.ok(!/Set when \$\{/.test(sheet), 'no "Set when X starts" buttons');
   const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
