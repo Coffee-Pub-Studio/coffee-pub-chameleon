@@ -462,12 +462,15 @@
   function scrollDay() {
     const k = ymd(anchor);
     if (scrolledFor === k) return;
+    const body = $('body');
+    // A frame that has no height yet (the page lays the module out after its first draw) cannot scroll: the day is not marked
+    // as opened, so the next draw (the one the frame's own resize brings) opens it, instead of leaving it at midnight for good.
+    if (!body || !body.clientHeight) return;
     scrolledFor = k;
     const first = root.querySelector('.sdk-cal-hours .sdk-cal-hour .sdk-cal-event');
     const now = root.querySelector('.sdk-cal-hours .sdk-cal-hour.is-now');
     const row = (first && first.closest('.sdk-cal-hour')) || now || root.querySelector('.sdk-cal-hours .sdk-cal-hour[data-hour="7"]');
-    const body = $('body');
-    if (!row || !body) return;
+    if (!row) return;
     // The phase bar and the all-day row stick to the top of the scroll, so the row stops just beneath them, not under them.
     const top = body.querySelector('.daytop');
     const go = () => { body.scrollTop = Math.max(0, row.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop - 4 - (top ? top.offsetHeight + 6 : 0)); };
