@@ -1,7 +1,7 @@
 {
   "id": "whiteboard",
   "name": "Whiteboard",
-  "version": "0.2.7",
+  "version": "0.2.8",
   "icon": "chalkboard",
   "color": "teal",
   "content": "flush",
@@ -76,6 +76,9 @@
           "block"
         ]
       }
+    ],
+    "consumes": [
+      "vault:file"
     ]
   },
   "actions": {

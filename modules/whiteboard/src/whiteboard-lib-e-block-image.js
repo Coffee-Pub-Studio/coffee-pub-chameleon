@@ -1,6 +1,8 @@
   // ---- whiteboard-lib-e-block-image.js: a picture ------------------------------------------------------------------------
-  // { ...block, upload, w, h, alt, stroke, weight }: a picture from the person's computer, kept as one of the module's
-  // uploads (upload: its id; the bytes are never in the block), drawn w by h board units, with a few words that say what it
+  // { ...block, upload | file, w, h, alt, stroke, weight }: a picture from the person's computer, kept as one of the module's
+  // uploads (upload: its id; the bytes are never in the block), or a picture of the Vault (file: { module, id }, the pointer of
+  // a file of this space, never copied: the board links it and draws it with host.files.src, the page's source below); one
+  // or the other, never both. Drawn w by h board units, with a few words that say what it
   // shows (alt: what a screen reader reads, and the tooltip) and a border only when one is picked (stroke 'none' at first).
   // Crop and Blur (the Picture tool, lib-f-tool-picture) change what is shown and never the file: crop { x, y, w, h } is the
   // part of the picture shown and blur [{ x, y, w, h }] the boxes drawn blurred, both as fractions of the WHOLE picture
@@ -16,13 +18,23 @@
   // A corner changes its size and always keeps its shape. Double-click (or Enter) to describe it. Copies share the upload,
   // and deleting the block leaves the upload where it is, so an undo brings the same picture back (lib-i, and the page).
   //
-  // Where a picture is read from is the page's: it sets source(upload, thumb) -> a promise of the address. The thumbnail
+  // Where a picture is read from is the page's: it sets source(key, thumb) -> a promise of the address, key being keyOf(block): the
+  // upload's id, or 'f.<module>.<id>' for a Vault file (which the SDK keeps and lets go of itself, so it is asked each
+  // time the picture is drawn afresh, never kept here). The thumbnail
   // (about 400 px) is shown while the block is small enough for it (its longest side, in the screen's pixels at 100%, fits
   // 400), else the whole picture, and the whole picture when there is no thumbnail. A picture that is not there any more
-  // (its upload was removed) shows "Picture not found" in its place.
+  // (its upload was removed, or its Vault file was removed or is not shown to this person) shows "Picture not found" in its place.
   {
     const THUMB = 400;
     const UPLOAD = /^[a-f0-9]{24}$/;
+    const FILE_MODULE = /^[a-z][a-z0-9-]{1,31}$/;
+    const FILE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+    // A Vault file's pointer as the block holds it ({ module, id }; the space is the board's own), or null.
+    const fileOf = (v) => (v && typeof v === 'object' && typeof v.module === 'string' && typeof v.id === 'string' && FILE_MODULE.test(v.module) && FILE_ID.test(v.id) ? { module: v.module, id: v.id } : null);
+    // What the page reads a picture by: its upload's id, or 'f.<module>.<id>' (a file of the Vault). No ':' in it (the address cache's key has one).
+    const keyOf = (b) => (b.file ? `f.${b.file.module}.${b.file.id}` : b.upload);
+    const isFileKey = (key) => typeof key === 'string' && key.startsWith('f.');
+    const filePart = (key) => { const [, module, id] = String(key).split('.'); return { module, id }; };
     const addresses = new Map(); // `${upload}:${thumb}` -> a promise of the address
     const noThumb = new Set(); // uploads whose thumbnail could not be read: the whole picture from then on
     // The words that describe a picture: one line, at most 300 characters.
@@ -138,9 +150,11 @@
       img.dataset.want = want;
       delete el.dataset.missing;
       if (!def.source) return;
-      let address = addresses.get(want);
-      if (!address) { address = Promise.resolve(def.source(upload, t)); addresses.set(want, address); }
-      address.then((src) => { if (img.dataset.want === want) img.src = src; }, () => { addresses.delete(want); el.dataset.missing = 'true'; });
+      // A Vault file's address is the SDK's to keep (it lets go of it when the file is removed or hidden): never held here.
+      const keep = !isFileKey(upload);
+      let address = keep ? addresses.get(want) : null;
+      if (!address) { address = Promise.resolve(def.source(upload, t)); if (keep) addresses.set(want, address); }
+      address.then((src) => { if (img.dataset.want === want) img.src = src; }, () => { addresses.delete(want); if (img.dataset.want === want) el.dataset.missing = 'true'; });
     }
 
     blockTypes.register({
@@ -158,9 +172,10 @@
       weight: true,
       create: () => ({ upload: '', w: 320, h: 240, alt: '', stroke: 'none', weight: 2 }),
       clean(raw) {
-        // A picture with no upload is not a block: nothing is ever saved that points at a file that is not there yet.
-        if (typeof raw.upload !== 'string' || !UPLOAD.test(raw.upload)) return null;
-        const out = { upload: raw.upload, w: wb.size(raw.w, 24, 320), h: wb.size(raw.h, 24, 240), alt: altOf(raw.alt) };
+        // A picture with no upload and no Vault file is not a block: nothing is ever saved that points at a file that is not there yet.
+        const file = fileOf(raw.file);
+        if (!file && (typeof raw.upload !== 'string' || !UPLOAD.test(raw.upload))) return null;
+        const out = { ...(file ? { file } : { upload: raw.upload }), w: wb.size(raw.w, 24, 320), h: wb.size(raw.h, 24, 240), alt: altOf(raw.alt) };
         const crop = partOf(raw.crop);
         // A crop of the whole picture is no crop.
         if (crop && !(crop.x === 0 && crop.y === 0 && crop.w >= 0.9999 && crop.h >= 0.9999)) out.crop = crop;
@@ -176,6 +191,11 @@
         return out;
       },
       altOf,
+      keyOf,
+      isFileKey,
+      filePart,
+      // A Vault file changed (removed, shown to other people, a new thumbnail): the next draw asks for the picture again.
+      forget(el) { for (const img of el.querySelectorAll('img')) delete img.dataset.want; delete el.dataset.missing; },
       radius: true,
       shadow: true,
       cropOf,
@@ -243,7 +263,7 @@
         place(img, c, WHOLE);
         // The picture is shown through the crop (and clipped to it, so the page can let the rest show while it is cropped).
         img.style.clipPath = b.crop ? `inset(${c.y * 100}% ${(1 - c.x - c.w) * 100}% ${(1 - c.y - c.h) * 100}% ${c.x * 100}%)` : '';
-        show(this, el, img, b.upload, thumb);
+        show(this, el, img, keyOf(b), thumb);
         // While the Crop tool has it picked (el.dataset.cropping), the whole picture shows faintly round the part kept: a copy
         // of it behind, hidden the rest of the time.
         let ghost = el.querySelector('.wb-crop-ghost');
@@ -256,7 +276,7 @@
           ghost.setAttribute('aria-hidden', 'true');
           pic.insertBefore(ghost, img);
         } else if (!b.crop && ghost) { ghost.remove(); ghost = null; }
-        if (ghost) { place(ghost, c, WHOLE); show(this, el, ghost, b.upload, thumb); }
+        if (ghost) { place(ghost, c, WHOLE); show(this, el, ghost, keyOf(b), thumb); }
         // The holes (Cut): the picture and its blurred copies are drawn through a mask that is see-through in each hole (the masks
         // are of the whole picture, and each of those images is the whole picture, only placed differently).
         const hole = holeMask(b.cut);
@@ -290,7 +310,7 @@
           const side = Math.min((q.w / c.w) * b.w, (q.h / c.h) * b.h);
           copy.style.filter = `blur(${Math.max(8, Math.min(32, Math.round(side * 0.2)))}px)`;
           setMask(copy, hole);
-          show(this, el, copy, b.upload, thumb);
+          show(this, el, copy, keyOf(b), thumb);
         });
       },
       textOf: (el) => el.querySelector('.wb-alt'),
@@ -313,7 +333,7 @@
         const img = el.querySelector('.wb-picture');
         if (!img) return;
         const c = cropOf(b);
-        const src = await ctx.picture(b.upload, Math.max(b.w / c.w, b.h / c.h) * ctx.scale <= THUMB);
+        const src = await ctx.picture(keyOf(b), Math.max(b.w / c.w, b.h / c.h) * ctx.scale <= THUMB);
         // The blurred copies hold the picture too (the same address as the picture itself).
         for (const one of el.querySelectorAll('.wb-picture')) {
           one.removeAttribute('decoding');

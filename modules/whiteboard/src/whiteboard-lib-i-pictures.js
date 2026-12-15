@@ -1,4 +1,8 @@
-  // ---- whiteboard-lib-i-pictures.js: pictures from the person's computer ----------------------------------------------
+  // ---- whiteboard-lib-i-pictures.js: pictures from the person's computer, and the Vault files a board points at ---------
+  //
+  // The second half of this file (wbFileKeys, wbFileLinkPlan, createFileLinks) is for pictures of the Vault: a picture block that
+  // holds a file's pointer ({ file: { module, id } }, lib-e-block-image) instead of an upload. Nothing is copied; the board links
+  // the file (host.files.link) so host.files.src draws it, and keeps those links true as blocks come and go.
   //
   // A picture pasted, dropped or chosen with "Add a picture" becomes an image block (lib-e-block-image) in four steps, one
   // picture at a time: its true type is read from its first bytes in the page (wbSniffType; nothing else about it is kept
@@ -202,5 +206,54 @@
       get count() { return jobs.length; },
       mine: (id) => mine.has(id),
       forget,
+    };
+  }
+
+  // ---- the Vault files a board points at ----------------------------------------------------------------------------------
+  // The files the picture blocks of a board hold, once each: Map 'module|id' -> { module, id }.
+  function wbFileKeys(blocks) {
+    const out = new Map();
+    for (const b of blocks || []) if (b && b.type === 'image' && b.file) out.set(`${b.file.module}|${b.file.id}`, { module: b.file.module, id: b.file.id });
+    return out;
+  }
+  // What to tell the host so the board's links to files are the files its blocks hold. `wanted` and `last` are Maps as wbFileKeys
+  // makes them; `last` is what this page last told the host about this board, or null when it has not yet (the page was just opened:
+  // the first answer replaces the links to files whole, and says nothing when there is nothing to hold). Later only the difference
+  // is sent (add what came, unlink what went), so another person's change at the same moment is never undone by a whole replace.
+  function wbFileLinkPlan(wanted, last) {
+    if (last === null) return wanted.size ? { replace: [...wanted.values()], add: [], remove: [] } : { replace: null, add: [], remove: [] };
+    return { replace: null, add: [...wanted].filter(([k]) => !last.has(k)).map(([, v]) => v), remove: [...last].filter(([k]) => !wanted.has(k)).map(([, v]) => v) };
+  }
+  // The board's file links, kept true. host: the SDK (files.link, files.unlink, objects.setLinks, objects.make); pointer(file) -> the
+  // file's full pointer; object(boardId) -> the board's pointer (host.objects.make). sync(boardId, blocks) makes the links match the
+  // blocks (a failure leaves them as they were: the next change asks again); known(boardId, files) says files that were just linked
+  // (host.files.take links them), so a block that never reached the board is unlinked at the next sync.
+  function createFileLinks({ host, pointer, object }) {
+    const last = new Map(); // board id -> Map 'module|id' -> file, what the host was told
+    const running = new Map(); // board id -> a promise (one call at a time for a board)
+    async function sync(boardId, blocks) {
+      while (running.has(boardId)) { try { await running.get(boardId); } catch { /* its own caller heard */ } }
+      const plan = wbFileLinkPlan(wbFileKeys(blocks), last.has(boardId) ? last.get(boardId) : null);
+      const wanted = wbFileKeys(blocks);
+      const run = (async () => {
+        const from = object(boardId);
+        if (plan.replace) await host.objects.setLinks(from, plan.replace.map(pointer), { kind: 'file' });
+        else if (plan.replace === null && last.has(boardId)) {
+          if (plan.add.length) await host.files.link(from, plan.add.map(pointer));
+          if (plan.remove.length) await host.files.unlink(from, plan.remove.map(pointer));
+        }
+        last.set(boardId, wanted);
+      })();
+      running.set(boardId, run);
+      try { await run; return true; } catch { return false; } finally { if (running.get(boardId) === run) running.delete(boardId); }
+    }
+    return {
+      sync,
+      known(boardId, files) {
+        const m = last.get(boardId);
+        if (!m) return;
+        for (const f of files) m.set(`${f.module}|${f.id}`, { module: f.module, id: f.id });
+      },
+      last: (boardId) => (last.has(boardId) ? new Map(last.get(boardId)) : null),
     };
   }
