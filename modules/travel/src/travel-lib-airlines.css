@@ -16,7 +16,6 @@
 .airline-line { color: var(--text-muted); font-size: var(--text-13); }
 .airline-go { color: var(--text-muted); }
 .airline-go svg { width: 1em; height: 1em; fill: currentColor; }
-#airline-name[readonly], #airline-code[readonly] { color: var(--text-muted); }
 #airlines-list:empty { display: none; }
 @media (max-width: 640px) {
   .airlines-bar { flex-wrap: wrap; }

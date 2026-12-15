@@ -5,7 +5,6 @@
 
 /* ---- the sheet ---- */
 .print-lead { margin: 0; color: var(--text-muted); font-size: var(--text-13); }
-.print-section .sdk-choice-list { gap: 0; }
 .print-bulk { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .print-groups { display: flex; flex-direction: column; gap: var(--space-2); }
 .print-group { border: 1px solid var(--edge-hairline); border-radius: var(--radius-medium); background: var(--bg-card); padding: var(--space-1) 0; }
@@ -116,7 +115,7 @@
 .tdoc-head + .tdoc-divider { margin-top: 0; }
 
 /* narrow (a phone, as the share view will be): the time goes beside the kind, over the words; the rail stays */
-@media (max-width: 520px) {
+@media (max-width: 640px) {
   .tdoc { --tdoc-rail: 30px; }
   .tdoc-title { font-size: var(--text-28); }
   .tdoc-entry { grid-template-columns: var(--tdoc-rail) minmax(0, 1fr); }
