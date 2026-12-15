@@ -6,8 +6,9 @@
  * one icon-only button (.sdk-icon-btn) live in the block between `buttons:start` and `buttons:end` of system.css. This fails when:
  *   - the block is missing or has no rule for a role, a size, a state or the phone hit area; the heights are not 38px, 44px on a
  *     phone and 30px; a colour in the block is not a token; a state sets a border colour;
- *   - the old button selectors (.action-btn, .sdk-field-btn, .sdk-more, .icon-btn, .msg-btn, .tb-btn, .mod-add, .btn-accent, .sdk-dp-btn) are
- *     used in a stylesheet, in a script, or in the pages' markup;
+ *   - the old button selectors (.action-btn, .sdk-field-btn, .icon-btn, .msg-btn, .tb-btn, .mod-add, .btn-accent, .sdk-dp-btn) are
+ *     used in a stylesheet, in a script, or in the pages' markup. (.sdk-more was the old "..." button, now .sdk-icon-btn; the name is
+ *     the settings place's "More" disclosure, a <details>, plan-settings-cleanup.md, so it fails only on a <button>);
  *   - a rule outside system.css, ending in a button class, restyles it (colour, fill, edge, size, type, corners): the page, the
  *     module stylesheets, host.css and the UI_CSS string may lay a button out (margin, flex, position) and may set the role's
  *     custom properties (--b-*, --btn-h), nothing more;
@@ -77,7 +78,7 @@ else {
 }
 
 // 2. The old names are gone everywhere.
-const OLD = /(^|[^-\w])(action-btn|sdk-field-btn|sdk-more|icon-btn|msg-btn|tb-btn|mod-add|btn-accent|sdk-dp-btn|sdk-editor-close-btn)(?![-\w])/;
+const OLD = /(^|[^-\w])(action-btn|sdk-field-btn|icon-btn|msg-btn|tb-btn|mod-add|btn-accent|sdk-dp-btn|sdk-editor-close-btn)(?![-\w])/;
 const files = [];
 const walk = (dir, accept) => {
   for (const e of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
@@ -96,6 +97,8 @@ for (const rel of files) {
     // "sdk-icon-btn" contains "icon-btn" after a hyphen, which the pattern skips; .menu-btn and .look-btn are other things.
     const m = OLD.exec(code);
     if (m) fail(`${rel}:${i + 1}: the old button name "${m[2]}"; the button is .btn or .sdk-icon-btn with a role class`);
+    // .sdk-more is the "More" disclosure (a <details>); on a <button> it is the old "..." button.
+    if (/<button\b[^>]*class="[^"]*(?<![-\w])sdk-more(?![-\w])/.test(code)) fail(`${rel}:${i + 1}: .sdk-more on a <button> is the old "..." button; use host.ui.moreButton or .sdk-icon-btn (.sdk-more is the More disclosure, a <details>)`);
   });
 }
 
