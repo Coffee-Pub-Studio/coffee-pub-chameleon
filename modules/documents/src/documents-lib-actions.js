@@ -318,6 +318,7 @@
       if (rec.lock) throw new Error('That document is locked.');
       const space = ctx.util && typeof ctx.util.word === 'function' ? ctx.util.word('space') : 'space';
       const byName = new Map(ctx.tags.map((t) => [t.name, t.id]));
+      const have = byName.size ? `Tags here: ${[...byName.keys()].join(', ')}.` : 'There are no tags here.';
       const named = (v, what) => {
         if (!dlaGiven(v)) return [];
         if (typeof v !== 'string') throw new Error(`Name the tags to ${what} in one line, with commas between them.`);
@@ -326,7 +327,7 @@
           const name = raw.normalize('NFKC').replace(/[\s\p{Z}]+/gu, '-').toLowerCase().replace(/-{2,}/g, '-').replace(/^-+|-+$/g, '');
           if (!name) continue;
           const tag = byName.get(name);
-          if (!tag) throw new Error(`That tag isn't in this ${space}.`);
+          if (!tag) throw new Error(`That tag isn't in this ${space}. ${have}`);
           if (!ids.includes(tag)) ids.push(tag);
         }
         return ids;
