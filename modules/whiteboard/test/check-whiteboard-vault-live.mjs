@@ -5,11 +5,13 @@
  * the real one: a Vault row pressed, carried across the host's relay and let go over the board with the mouse.
  *   - a picture row dropped on the board becomes a picture block where it was let go, drawn from the Vault (a blob: address), stored
  *     as a pointer (`file`, no `upload`), and the Vault's row says it is used once; a refresh shows it again (saved and read back);
- *   - a PDF dropped on the board is refused with "Only pictures can go here." and nothing is put on the board or linked;
+ *   - a PDF dropped on the board becomes a file card (plan-vault-drop.md, step 4b) where it was let go: the shared file chip with its
+ *     name and size, stored as a pointer (`file`, no upload), the Vault's row says it is used once, a click on the chip opens the file
+ *     window, a refresh shows it again, a removed file reads "File removed" on it, a card deleted drops its link and Ctrl Z brings it back;
  *   - "Add from the Vault" in the + opens the Vault's file chooser and a picked picture goes in the middle of what is in sight;
  *   - a file removed in the Vault reads "Picture not found" on its block (the existing missing look);
  *   - deleting the block drops the link (the Vault says it is used by nothing); Ctrl Z brings the block back and links it again;
- *   - 390 wide: the + has the same "Add from the Vault" (there is no drag on a phone) and a picture goes in.
+ *   - 390 wide: the + has the same "Add from the Vault" (there is no drag on a phone); a picture goes in, and so does a PDF, as a card.
  * With no Chromium it says SKIPPED (set CHROME_PATH); that is not a pass. SHOTS_KEEP=<dir> keeps the pictures.
  */
 import fs from 'node:fs';
@@ -76,7 +78,7 @@ try {
   // The tool freezes the page's clock and seeds Math.random the same way on every load, so a second page (or the same page after a
   // refresh) would make the same block ids and one block would replace another. Real pages never do; this gives each load its own.
   const reseed = (tab) => tab.eval(`(() => { let s = ${Math.floor(Math.random() * 2 ** 31) + 1}; Math.random = () => { s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296; }; return true; })()`);
-  const blocks = (tab) => tab.eval(`__all('[data-module-root=whiteboard] >>> .wb-block').map((e) => { const r = e.getBoundingClientRect(); const i = e.querySelector('img.wb-picture'); return { id: e.dataset.id, type: e.dataset.type, missing: e.dataset.missing === 'true', src: i ? i.src.slice(0, 5) : '', loaded: i ? i.naturalWidth > 0 : false, cx: r.x + r.width / 2, cy: r.y + r.height / 2 }; })`);
+  const blocks = (tab) => tab.eval(`__all('[data-module-root=whiteboard] >>> .wb-block').map((e) => { const r = e.getBoundingClientRect(); const i = e.querySelector('img.wb-picture'); const c = e.querySelector('.wb-file-chips'); return { id: e.dataset.id, type: e.dataset.type, missing: e.dataset.missing === 'true', src: i ? i.src.slice(0, 5) : '', loaded: i ? i.naturalWidth > 0 : false, chip: c ? c.innerText.replace(/\\s+/g, ' ').trim() : '', cx: r.x + r.width / 2, cy: r.y + r.height / 2 }; })`);
   const toasts = (tab) => tab.eval(`__all('[role=status], .toast, .sdk-toast').map((e) => e.innerText.replace(/\\s+/g, ' ').trim()).filter(Boolean).join(' | ')`);
   // Press a Vault row, carry it across the page and let go at (x, y): the host draws the drag and hands the drop to the board.
   async function drag(tab, name, x, y) {
@@ -136,16 +138,30 @@ try {
     check(await until(async () => (await uses(files.png)) === 1), `the Vault says the file is used once (got ${await uses(files.png)})`);
     await shoot(tab, 'dropped-1280');
   }
-  // A file that is not a picture: refused, nothing put on the board, nothing linked.
+  // A file that is not a picture: a file card where it was let go, the chip with its name, linked, opened by a click on the chip.
   {
-    const before = (await blocks(tab)).length;
-    const d = await drag(tab, 'Booking.pdf', at.x + 120, at.y + 80);
+    const to = { x: at.x + 160, y: at.y + 90 };
+    const d = await drag(tab, 'Booking.pdf', to.x, to.y);
     await d.release();
-    check(await until(async () => /Only pictures can go here/.test(await toasts(tab)), 6000), `a PDF dropped on the board is refused with "Only pictures can go here." (toasts: ${await toasts(tab)})`);
-    await sleep(500);
-    check((await blocks(tab)).length === before, 'and nothing is put on the board');
-    check((await uses(files.pdf)) === 0, 'and the file is not linked');
-    await shoot(tab, 'refused-1280');
+    check(await until(async () => (await blocks(tab)).filter((b) => b.type === 'file').length === 1), 'a PDF dropped on the board becomes one file card');
+    check(!/Only pictures can go here/.test(await toasts(tab)), 'and it is not refused');
+    const card = async () => (await blocks(tab)).find((x) => x.type === 'file');
+    check(await until(async () => /Booking\.pdf/.test((await card() || {}).chip || '')), `the card shows the file's name in the shared chip (got "${(await card() || {}).chip}")`);
+    const b = await card();
+    check(b && Math.hypot(b.cx - to.x, b.cy - to.y) < 24, `it is centred where it was let go (middle ${b && Math.round(b.cx)},${b && Math.round(b.cy)}; dropped at ${Math.round(to.x)},${Math.round(to.y)})`);
+    check(await until(async () => (await stored()).some((v) => v.type === 'file' && v.file && v.file.module === 'vault' && v.file.id === files.pdf.id && v.upload === undefined && v.name === undefined)), 'it is stored as a pointer to the Vault file, with no upload and no name');
+    check(await until(async () => (await uses(files.pdf)) === 1), `the Vault says the file is used once (got ${await uses(files.pdf)})`);
+    await shoot(tab, 'card-1280');
+    // A click on the chip opens the file in the file window.
+    const chip = await tab.rect('[data-module-root=whiteboard] >>> .wb-file-chips .sdk-file-chip');
+    await tab.mouse('mouseMoved', chip.x + chip.w / 2, chip.y + chip.h / 2, { button: 'none', clickCount: 0 });
+    await tab.mouse('mousePressed', chip.x + chip.w / 2, chip.y + chip.h / 2);
+    await tab.mouse('mouseReleased', chip.x + chip.w / 2, chip.y + chip.h / 2);
+    check(await until(async () => tab.eval(`Boolean(document.querySelector('.fv-layer'))`), 6000), 'a click on the chip opens the file window');
+    await shoot(tab, 'card-open-1280');
+    await tab.cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }, tab.sid);
+    await tab.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }, tab.sid);
+    await until(async () => tab.eval(`!document.querySelector('.fv-layer')`), 4000);
   }
   // A refresh: saved and read back.
   await tab.cdp.send('Page.reload', {}, tab.sid);
@@ -154,11 +170,17 @@ try {
   await tab.waitFor('[data-module-root=whiteboard] >>> .wb-block');
   await reseed(tab);
   check(await until(async () => (await blocks(tab)).some((x) => x.type === 'image' && x.loaded)), 'after a refresh the Vault picture is on the board and drawn again');
+  check(await until(async () => (await blocks(tab)).some((x) => x.type === 'file' && /Booking\.pdf/.test(x.chip))), 'after a refresh the file card is on the board and shows the name again');
+  check((await uses(files.pdf)) === 1, 'and the file is still linked once (the refresh did not drop or double it)');
   // A removed file: the picture reads "Picture not found".
   await call('DELETE', `/api/modules/vault/library/${files.png.id}?space=${space}`);
   check(await until(async () => (await blocks(tab)).some((x) => x.type === 'image' && x.missing), 8000), 'a file removed in the Vault: its block shows the missing look (Picture not found)');
   await shoot(tab, 'removed-1280');
   check((await tab.eval(`(() => { const e = __q('[data-module-root=whiteboard] >>> .wb-type-image .wb-missing'); return e ? getComputedStyle(e).display + ' ' + e.textContent.trim() : ''; })()`)) === 'flex Picture not found', 'and it says "Picture not found"');
+  // A removed file: the card reads "File removed" (the chip's own words); its link is the Vault's to forget.
+  await call('DELETE', `/api/modules/vault/library/${files.pdf.id}?space=${space}`);
+  check(await until(async () => (await blocks(tab)).some((x) => x.type === 'file' && /File removed/.test(x.chip)), 8000), 'a file removed in the Vault: its card reads "File removed"');
+  await shoot(tab, 'card-removed-1280');
   // Add from the Vault in the +: the picker, a picked picture goes in the middle of what is in sight.
   {
     const was = new Set((await blocks(tab)).map((b) => b.id));
@@ -188,6 +210,28 @@ try {
     check(await until(async () => (await uses(hold)) === 1, 8000), 'undo brings the block back and links the file again');
     check(await until(async () => (await blocks(tab)).some((x) => x.type === 'image' && !x.missing && x.loaded)), 'and its picture is drawn again');
   }
+  // A card deleted drops its link; undo brings the card and the link back.
+  {
+    const sheet = await put('Rooming list.pdf', 'plain.pdf', 'application/pdf');
+    const spot = { x: at.x - 40, y: at.y + 120 };
+    const d = await drag(tab, 'Rooming list.pdf', spot.x, spot.y);
+    await d.release();
+    check(await until(async () => (await uses(sheet)) === 1), 'a second PDF dropped: used once');
+    await until(async () => (await blocks(tab)).some((x) => x.type === 'file' && /Rooming list/.test(x.chip)));
+    const mine = (await blocks(tab)).find((x) => x.type === 'file' && /Rooming list/.test(x.chip));
+    // A press on the card's edge (not the chip) picks it.
+    const r = await tab.eval(`(() => { const e = [...__all('[data-module-root=whiteboard] >>> .wb-type-file')].find((x) => x.dataset.id === ${JSON.stringify(mine && mine.id)}); const b = e.getBoundingClientRect(); return { x: b.x + 4, y: b.y + b.height / 2 }; })()`);
+    await tab.mouse('mouseMoved', r.x, r.y, { button: 'none', clickCount: 0 });
+    await tab.mouse('mousePressed', r.x, r.y);
+    await tab.mouse('mouseReleased', r.x, r.y);
+    await sleep(300);
+    const key = async (k, code, modifiers = 0) => { const vk = k.length === 1 ? k.toUpperCase().charCodeAt(0) : { Delete: 46 }[k]; await tab.cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code, modifiers, windowsVirtualKeyCode: vk }, tab.sid); await tab.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, modifiers, windowsVirtualKeyCode: vk }, tab.sid); };
+    await key('Delete', 'Delete');
+    check(await until(async () => (await uses(sheet)) === 0, 8000), `deleting the card drops the link (got ${await uses(sheet)})`);
+    await key('z', 'KeyZ', 2);
+    check(await until(async () => (await uses(sheet)) === 1, 8000), 'undo brings the card back and links the file again');
+    check(await until(async () => (await blocks(tab)).some((x) => x.type === 'file' && /Rooming list/.test(x.chip))), 'and the card shows its file again');
+  }
 
   // ---- 390 wide: the + has Add from the Vault (a phone has no drag) ----
   {
@@ -205,6 +249,10 @@ try {
     await sleep(1500);
     check(await until(async () => (await blocks(phone)).filter((b) => b.type === 'image').length === before + 1), '390 wide: "Add from the Vault" in the + puts the picture on the board');
     check(await until(async () => (await blocks(phone)).some((b) => b.type === 'image' && b.loaded)), '390 wide: and it is drawn');
+    const cards = (await blocks(phone)).filter((b) => b.type === 'file').length;
+    await addFromVault(phone, 'Rooming list.pdf');
+    check(await until(async () => (await blocks(phone)).filter((b) => b.type === 'file').length === cards + 1), '390 wide: "Add from the Vault" puts a PDF on the board as a file card');
+    check(await until(async () => (await blocks(phone)).some((b) => b.type === 'file' && /Rooming list/.test(b.chip))), '390 wide: and the card shows the file\'s name');
     const wide = await phone.eval(`document.documentElement.scrollWidth <= window.innerWidth + 1`);
     check(wide, '390 wide: the page does not scroll sideways');
     await shoot(phone, 'added-390');

@@ -2143,7 +2143,7 @@
     return out;
   }
   // The icon of a kind of block (the tools' own icons; a stroke's is its brush's).
-  const BLOCK_ICONS = { note: 'note-sticky', text: 'font', frame: 'crop-simple', table: 'table', image: 'image', timer: 'stopwatch', connector: 'arrows-turn-right', highlight: 'highlighter' };
+  const BLOCK_ICONS = { note: 'note-sticky', text: 'font', frame: 'crop-simple', table: 'table', image: 'image', file: 'file', timer: 'stopwatch', connector: 'arrows-turn-right', highlight: 'highlighter' };
   const blockIcon = (b) => (b.type === 'stroke' ? KIND_ICONS[b.brush] || 'pen' : b.type === 'line' ? (b.arrow ? 'arrow-right-long' : 'minus') : BLOCK_ICONS[b.type] || KIND_ICONS[b.type] || 'arrow-pointer');
   function updatePaint() {
     if (!paintButtons.size) return;
@@ -2878,13 +2878,25 @@
     pictures.add(list, at || renderer.center(), { batch: { tag: `pictures:${host.util.id()}`, made: [], picked: [...sel], home: { board: session.id, epoch: session.epoch } } });
   }
   // ---- pictures from the Vault ------------------------------------------------------------------------------------------
-  // A picture of the Vault is dropped on the board (a Vault row dragged here: host.objects.dropTarget) or chosen with "Add from the
+  // A file of the Vault is dropped on the board (a Vault row dragged here: host.objects.dropTarget) or chosen with "Add from the
   // Vault" in the +, both through host.files.take (core, plan-vault-drop.md): it checks the file with this person's and this
-  // module's rights, keeps pictures only (any other file is refused with the sentence take gives; the file card is a later step) and
-  // links the file to this board, so host.files.src draws it. The block is the SAME picture block (lib-e-block-image), with `file`
-  // (the pointer) where a computer's picture has `upload`: nothing is copied. A file removed or shown to others later reads "Picture
-  // not found" (the block's missing look), and the link is dropped when the last block holding the file goes (createFileLinks).
+  // module's rights, takes any file (no `accept`) and links it to this board. A JPEG, PNG, WebP or GIF becomes the SAME picture block
+  // (lib-e-block-image), with `file` (the pointer) where a computer's picture has `upload`, drawn by host.files.src; any other file
+  // (a PDF, a sheet, a picture of another kind) becomes a file card (lib-e-block-file), drawn by host.ui.fileChips and opened with
+  // host.files.open. Nothing is copied. A file removed or shown to others later reads "Picture not found" on the picture block and
+  // "File removed" or "Not available to you" on the card, and the link is dropped when the last block holding the file goes
+  // (createFileLinks).
   const DROP_SUB = 'JPEG, PNG, WebP or GIF pictures. Everyone who can see the board sees them.';
+  // host.files.src serves only these four; any other picture is a card.
+  const PICTURE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+  const isPicture = (t) => t.group === 'image' && PICTURE_TYPES.includes(t.type);
+  // A file card's chip (lib-e-block-file): the SDK's file chip, opened with host.files.open. The file's name is never kept on the board.
+  const fileDef = blockTypes.get('file');
+  if (fileDef && host.ui && host.ui.fileChips) {
+    fileDef.chips = (container, file) => host.ui.fileChips(container, [filePointer(file)], {
+      onOpen: (p) => { host.files.open(p).catch((err) => note(vaultWords(err))); },
+    });
+  }
   const vaultAble = () => Boolean(host.files && typeof host.files.take === 'function' && host.files.isFile && policy.canCreate());
   const fileLinks = policy.canEdit && host.files && host.objects && host.objects.setLinks ? createFileLinks({ host, pointer: filePointer, object: (id) => host.objects.make('board', id) }) : null;
   let boardOpening = true; // a board is being read: its blocks are not all here, so no link is judged from them
@@ -2924,29 +2936,35 @@
     try {
       let taken;
       try {
-        taken = await host.files.take(host.objects.make('board', session.id), { dropped, accept: ['image'], multiple: true, title: 'Add from the Vault' });
+        taken = await host.files.take(host.objects.make('board', session.id), { dropped, multiple: true, title: 'Add from the Vault' });
       } catch (err) { note(vaultWords(err)); return; }
       if (!taken.length) return;
-      const files = taken.map((t) => ({ module: t.pointer.module, id: t.pointer.id, name: t.name }));
+      const files = taken.map((t) => ({ module: t.pointer.module, id: t.pointer.id, name: t.name, picture: isPicture(t) }));
       if (fileLinks) fileLinks.known(home.board, files);
-      if (wbLateHome(home, session) !== 'here' || presenting || !policy.canCreate()) { note('You changed board before the picture went in. It was not added.'); if (fileLinks) fileLinksSoon(); return; }
-      const sizes = await Promise.all(files.map(vaultSize));
-      if (session.epoch !== my || presenting) { note('You changed board before the picture went in. It was not added.'); return; }
+      if (wbLateHome(home, session) !== 'here' || presenting || !policy.canCreate()) { note('You changed board before the file went in. It was not added.'); if (fileLinks) fileLinksSoon(); return; }
+      // A card has its own size; a picture is as big as its small picture says.
+      const sizes = await Promise.all(files.map((f) => (f.picture ? vaultSize(f) : fileDef.create())));
+      if (session.epoch !== my || presenting) { note('You changed board before the file went in. It was not added.'); return; }
       const where = at || renderer.center();
       const made = [];
+      let pictured = false;
       let z = Math.floor(board.topZ());
       if (history) history.tag(`pictures:${host.util.id()}`);
       files.forEach((f, i) => {
         const box = wbCentred(wbFanOut(where, i), sizes[i].w, sizes[i].h);
         z += 1;
         const alt = imageDef.altOf(String(f.name || '').replace(/\.[A-Za-z0-9]{1,5}$/, ''));
-        const b = wbClean({ ...imageDef.create(), id: host.util.id(), type: 'image', x: box.x, y: box.y, w: box.w, h: box.h, file: { module: f.module, id: f.id }, alt, z });
+        const b = wbClean(f.picture
+          ? { ...imageDef.create(), id: host.util.id(), type: 'image', x: box.x, y: box.y, w: box.w, h: box.h, file: { module: f.module, id: f.id }, alt, z }
+          : { ...fileDef.create(), id: host.util.id(), type: 'file', x: box.x, y: box.y, w: box.w, h: box.h, file: { module: f.module, id: f.id }, z });
         if (!b) return;
         commit(b, 'now');
         made.push(b.id);
+        if (f.picture) pictured = true;
       });
       if (!made.length) return;
-      if (family !== 'picture') setTool(allowed.some((t) => t.id === lastKind.picture) ? lastKind.picture : 'crop', 'picture');
+      if (pictured && family !== 'picture') setTool(allowed.some((t) => t.id === lastKind.picture) ? lastKind.picture : 'crop', 'picture');
+      else if (!pictured && tool.id !== 'select') setTool('select'); // cards only: the Picture tool, or a drawing tool, is not about a card
       select(made);
       fileLinksSoon();
     } finally { vaulting = false; }
@@ -2964,7 +2982,7 @@
   // A Vault row dragged over the board shows what a drop does; anything else dragged here does nothing (the board holds no other object).
   if (host.objects && host.objects.dropTarget && host.files && host.files.isFile) {
     const showVaultOver = (on) => {
-      if (on) $('drop-sub').textContent = 'A picture from the Vault. It stays in the Vault, and shows only to those who may see the file.';
+      if (on) $('drop-sub').textContent = 'A file from the Vault. It stays in the Vault, and shows only to those who may see the file.';
       else $('drop-sub').textContent = DROP_SUB;
       showDropOver(on);
     };
@@ -3076,7 +3094,7 @@
         ],
       },
       // The host's + takes at most 8 choices on its first level (module-chrome ADD_LIMITS), so the two ways to add a picture share one.
-      ...(pictures && vaultAble() ? [{ label: 'Add a picture', icon: 'image', items: [{ id: 'picture', label: 'Add from this computer', icon: 'image' }, { id: 'vault', label: 'Add from the Vault', icon: 'folder-open' }] }]
+      ...(pictures && vaultAble() ? [{ label: 'Add a picture or file', icon: 'image', items: [{ id: 'picture', label: 'Add from this computer', icon: 'image' }, { id: 'vault', label: 'Add from the Vault', icon: 'folder-open' }] }]
         : pictures ? [{ id: 'picture', label: 'Add a picture', icon: 'image' }]
           : vaultAble() ? [{ id: 'vault', label: 'Add from the Vault', icon: 'folder-open' }] : []),
       { divider: true },

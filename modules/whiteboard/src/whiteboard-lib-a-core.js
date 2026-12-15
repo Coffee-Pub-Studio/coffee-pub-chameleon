@@ -463,6 +463,14 @@
   // and event.
   const tools = wbRegistry('tool', 'id', ['label', 'icon', 'down']);
 
+  // A Vault file's pointer as a block holds it ({ module, id }; the space is the board's own), or null when it is not one the server's
+  // own pointer rules would take. Shared by the picture block (lib-e-block-image) and the file card
+  // (lib-e-block-file); here and not in lib-i, which the server's runner does not load.
+  const WB_FILE_MODULE = /^[a-z][a-z0-9-]{1,31}$/;
+  const WB_FILE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+  function wbFileOf(v) {
+    return v && typeof v === 'object' && typeof v.module === 'string' && typeof v.id === 'string' && WB_FILE_MODULE.test(v.module) && WB_FILE_ID.test(v.id) ? { module: v.module, id: v.id } : null;
+  }
   // A block read from anywhere (storage, a change from someone else) made safe to draw, or null when it is not a block.
   function wbClean(raw) {
     if (!raw || typeof raw !== 'object') return null;
