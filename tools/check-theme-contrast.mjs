@@ -12,6 +12,11 @@
 //   selected text                 text-selected (accent 55% mixed into text) on the selected fill (accent at 28%) over a panel and the page
 //   marks (need 3)                the accent on the page (bars, focus ring), each status fill on the page (the OK green by its
 //                                 picked mark), the scrollbar thumb (muted text) on its track
+//   the accent as typed text      the accent itself (--accent, which 50-odd rules use as a text colour) on each bar and fill a theme sets
+//                                 (the brand and right zones, the module title bar, a chosen or hovered row): #1503
+//   the tones as text             each tone the theme sets (tone-gold ... tone-pink) on the page and a panel: #1503
+//   muted text on a tint          text-muted on a phase's tint (a tone at 24% over a panel, as a phase's chip in the Itinerary and the
+//                                 Calendar) and on a poll's voted bar (the accent at 24% over a field): #1532
 //   border on the page            no minimum, reported only
 // Every text pair must reach 4.5 and every mark 3. The ones that do not today are recorded in
 // tools/check-theme-contrast-allow.json as the ratio they have now (a floor). The check fails when a pair below its minimum is
@@ -81,6 +86,26 @@ for (const theme of THEMES) {
     add('selected text on selected fill (page)', selInk, over(wash, washPct, page), 4.5);
     add('selected text on selected fill (panel)', selInk, over(wash, washPct, panel), 4.5);
     if (c['fill-chosen']) add('text on the chosen fill', c['text-on-chosen'] || c['text-on-accent'], c['fill-chosen'], 4.5);
+    // The accent as typed text (color: var(--accent)) on the bars and fills a theme sets for itself; the picked text-accent above only covers the page and a panel.
+    const accentOn = [['surface-bar-brand', 'the brand zone'], ['surface-bar-right', 'the right zone'], ['surface-bar-top', 'the top bar'], ['surface-bar-nav', 'the nav bar'], ['mf-surface-title', 'a module title bar'],
+      ['mf-surface-toolbar', 'a module toolbar'], ['mf-surface-row', 'a module row'], ['mf-surface-row-hover', 'a hovered row'], ['fill-chosen', 'the chosen fill'], ['fill-secondary-hover', 'a hovered secondary button']];
+    const seenBg = new Set();
+    if (mode === 'light') for (const [role, name] of accentOn) {
+      const bg = c[role];
+      if (!bg || seenBg.has(bg.join())) continue;
+      seenBg.add(bg.join());
+      add(`accent as typed text on ${name}`, c['accent-fill'], bg, 4.5);
+    }
+    // (Light mode only: these are #1503 and #1532, the light theme's pairs.) Each tone a theme sets, as text on the page and a panel; and text-muted on its tint (a phase's chip: the tone at 24% over a panel).
+    if (mode === 'light') for (const tone of ['gold', 'blue', 'green', 'teal', 'purple', 'red', 'orange', 'pink']) {
+      const t = c[`tone-${tone}`];
+      if (!t) continue;
+      add(`tone ${tone} as text on the page`, t, page, 4.5);
+      add(`tone ${tone} as text on a panel`, t, panel, 4.5);
+      add(`muted text on a ${tone} phase tint`, c['text-muted'], mix(t, 24, panel), 4.5);
+    }
+    // A poll's voted bar: the accent at 24% behind the row, the count in text-muted on it (.sdk-progress-behind, system.css).
+    if (mode === 'light') add('muted text on a poll voted bar', c['text-muted'], mix(c['accent-fill'], 24, c['surface-field'] || panel), 4.5);
     add('scrollbar thumb (muted text) on its track', c['text-muted'], mix(panel, 88, text), 3);
   }
 }
