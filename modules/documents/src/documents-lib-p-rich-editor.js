@@ -623,54 +623,23 @@
       dispatch(tr.scrollIntoView().setMeta('paste', true).setMeta('uiEvent', 'paste'));
       return true;
     };
-    // Nodes the page made (pictures it has sent, link lines to Vault files) go in as one change (one undo step), at the selection or at `at`.
-    // Where they cannot stand (a code block, a grid's edge) a paragraph of them goes after the block. -> true when they went in.
-    const place = (nodes, at) => {
-      if (readOnly || !nodes.length) return false;
+    // Pictures the page has already sent (dlPicturesAdd): [{ id, alt }] go in as one change (one undo step), at the selection or at `at`.
+    // Where a picture cannot stand (a code block, a grid's edge) a paragraph of them goes after the block. -> true when they went in.
+    const insertPictures = (list, at) => {
+      if (readOnly || !Array.isArray(list) || !list.length) return false;
       const tr = now().tr;
       if (Number.isInteger(at)) tr.setSelection(PM.Selection.near(tr.doc.resolve(Math.max(0, Math.min(at, tr.doc.content.size)))));
+      const pics = list.map((p) => N.picture.create({ id: p.id, alt: dlCleanLine(String(p.alt || ''), DL_RICH.altMax) }));
       const $at = tr.selection.$to;
-      if ($at.parent.inlineContent && !$at.parent.type.spec.code && $at.parent.canReplaceWith($at.index(), $at.index(), nodes[0].type)) {
-        // A link line stands apart from the words (and from another line) around it: a space goes in where there is none.
-        const gap = (node, edge) => Boolean(node) && (node.isText ? !edge.test(node.text) : true);
-        if (nodes[0].type === N.object && gap(tr.selection.$from.nodeBefore, /\s$/)) nodes.unshift(N.paragraph.schema.text(' '));
-        if (nodes[nodes.length - 1].type === N.object && gap(tr.selection.$to.nodeAfter, /^\s/)) nodes.push(N.paragraph.schema.text(' '));
-        tr.replaceWith(tr.selection.from, tr.selection.to, nodes);
+      if ($at.parent.inlineContent && !$at.parent.type.spec.code && $at.parent.canReplaceWith($at.index(), $at.index(), N.picture)) {
+        tr.replaceWith(tr.selection.from, tr.selection.to, pics);
       } else {
         const top = $at.depth > 0 ? $at.after(1) : $at.pos;
-        tr.insert(top, N.paragraph.create(null, nodes));
+        tr.insert(top, N.paragraph.create(null, pics));
       }
       if (env && env.sizeMax && dlRichText(PM, dlRichTidy(PM, tr.doc, stored), stored, lex).text.length > env.sizeMax) { if (env.onTooBig) env.onTooBig(); return false; }
       dispatch(tr.scrollIntoView().setMeta('uiEvent', 'paste'));
       return true;
-    };
-    // Pictures the page has already sent (dlPicturesAdd): [{ id, alt }].
-    const insertPictures = (list, at) => (Array.isArray(list) ? place(list.map((p) => N.picture.create({ id: p.id, alt: dlCleanLine(String(p.alt || ''), DL_RICH.altMax) })), at) : false);
-    // Files of the Vault: [{ id: '<module>:file:<id>', alt, link? }]. A picture goes in as a picture; an entry with `link` as a link line (the chip of
-    // an object address, named by `alt`), a space before it when something comes first in the same go.
-    const insertFiles = (list, at) => {
-      if (!Array.isArray(list)) return false;
-      const nodes = [];
-      for (const f of list) {
-        if (!f.link) { nodes.push(N.picture.create({ id: f.id, alt: dlCleanLine(String(f.alt || ''), DL_RICH.altMax) })); continue; }
-        const [module, kind, id] = String(f.id).split(':');
-        if (nodes.length) nodes.push(N.paragraph.schema.text(' '));
-        nodes.push(N.object.create({ module, kind, id, label: dlCleanLine(String(f.alt || ''), DL_RICH.labelMax) }));
-      }
-      return place(nodes, at);
-    };
-    // The place in the text under a point of the page (client coordinates), or null when the point is not over the text.
-    const posAt = (pt) => {
-      if (!view || !pt) return null;
-      const r = view.dom.getBoundingClientRect();
-      if (pt.x < r.left || pt.x > r.right || pt.y < r.top || pt.y > r.bottom) return null;
-      const at = view.posAtCoords({ left: pt.x, top: pt.y });
-      return at ? at.pos : null;
-    };
-    // The link line to a Vault file that is picked (the arrow keys select one): { module, kind, id } or null.
-    const pickedFile = () => {
-      const sel = now().selection;
-      return sel && sel.node && sel.node.type === N.object && sel.node.attrs.kind === 'file' ? { module: sel.node.attrs.module, kind: 'file', id: sel.node.attrs.id } : null;
     };
     // The page is asked for a link's address (the Link button, Mod-k): never in a read-only editor. -> was anybody asked
     const askLink = () => {
@@ -726,18 +695,6 @@
         // A picture is drawn as an <img> whose address the page gives (env.pictureSrc(id) -> a promise of the address, or none: the words show).
         // The page measures its sheets again when a picture has loaded, because the picture changes how tall its block is.
         nodeViews: {
-          // A link line to a Vault file: the page draws its name and says when the file is gone or not for this person (env.fileLine). Every other
-          // object link is what its schema draws.
-          object: (node) => {
-            const dom = doc.createElement('span');
-            dom.className = 'dl-object';
-            dom.setAttribute('data-module', node.attrs.module);
-            dom.setAttribute('data-kind', node.attrs.kind);
-            dom.setAttribute('data-id', node.attrs.id);
-            dom.textContent = node.attrs.label || 'Link';
-            if (node.attrs.kind === 'file' && env && env.fileLine) env.fileLine(dom, { module: node.attrs.module, kind: 'file', id: node.attrs.id, label: node.attrs.label });
-            return { dom, update: (n) => n.type === node.type && n.attrs.module === node.attrs.module && n.attrs.kind === node.attrs.kind && n.attrs.id === node.attrs.id && n.attrs.label === node.attrs.label, ignoreMutation: () => true };
-          },
           picture: (node, v, getPos) => {
             // A box around the <img> so a handle can sit on its corner. The box is as wide as the picture's width (a percent of the line) and
             // the <img> fills it; a picture with a place is a block on a line of its own (dl-picture-left, -center, -right).
@@ -831,9 +788,6 @@
       setReadOnly: (on) => { readOnly = Boolean(on); if (view) view.setProps({ editable: () => !readOnly }); },
       focus: () => { if (view) view.focus(); },
       insertPictures,
-      insertFiles,
-      posAt,
-      pickedFile,
       // A picture's size and place: setPicture(pos, { width, align }) changes the picture at pos (null for none) -> true when it did.
       setPicture(pos, change) {
         if (readOnly) return false;

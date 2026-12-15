@@ -63,8 +63,7 @@ ok(/Allow \{guest\} sign-in on this \{environment\}\. \{Owners\} then choose whi
 const setupSrc = read('public/space-setup.js');
 ok(/switchRow\('setup-allow-guests', esc\(`Invited \$\{guestsMany\}`\)\)/.test(setupSrc) && /switchRow\('setup-entry-guests', esc\(`Visiting \$\{guestsMany\}`\)\)/.test(setupSrc) && !/Lets you make a link that brings someone/.test(setupSrc), 'set up: Invited guests (the guest link) and Visiting guests are two of the four Who can enter switches');
 ok(/guests can see costs and booking codes|can see costs and booking codes/.test(setupSrc), 'set up: Guests can see costs and booking codes stays');
-// The long hint sits behind More (setup-entry-more) and the door line is one short helper (settings plan, step 1, #1671; a helper is at most 60 characters).
-ok(/setup-entry-more/.test(read('public/space-setup.js')) && /come in from the sign-in page with just a name/.test(read('public/space-setup.js')) && /sign-in off, so this does nothing yet/.test(read('public/space-setup.js')) && /'setup-door-note'/.test(read('public/space-setup.js')), 'set up: the hint (behind More) names visiting guests, and one line says the host has guest sign-in off');
+ok(/setup-entry-hint/.test(read('public/space-setup.js')) && /come in from the sign-in page with just a name/.test(read('public/space-setup.js')) && /The host has not turned/.test(read('public/space-setup.js')), 'set up: the hint names visiting guests, and one line says the host has not turned guest sign-in on');
 const html = read('public/space.html');
 ok(/id="guest-banner"/.test(html) && /id="guest-banner-leave"/.test(html) && /fa-solid fa-right-from-bracket/.test(html), 'space.html: banner with Leave, solid icon');
 

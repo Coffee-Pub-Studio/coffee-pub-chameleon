@@ -62,19 +62,16 @@
       if (files.length && !ta.readOnly) opts.onFiles(files);
     };
     ta.addEventListener('drop', dropped);
-    // Pictures and link lines to Vault files ({ id, alt, link? }) at the caret: the box has no place under a point, so `at` is not used.
-    const putFiles = (list) => {
-      if (ta.readOnly || !Array.isArray(list) || !list.length) return false;
-      const text = dlPictureText(list, ta.value.slice(0, ta.selectionStart), ta.value.slice(ta.selectionEnd));
-      const max = opts && opts.sizeMax;
-      if (max && ta.value.length - (ta.selectionEnd - ta.selectionStart) + text.length > max) { if (opts.onTooBig) opts.onTooBig(); return false; }
-      ta.focus();
-      if (!doc.execCommand || !doc.execCommand('insertText', false, text)) { ta.setRangeText(text, ta.selectionStart, ta.selectionEnd, 'end'); bump(); }
-      return true;
-    };
     return {
-      insertPictures: putFiles,
-      insertFiles: putFiles,
+      insertPictures(list) {
+        if (ta.readOnly || !Array.isArray(list) || !list.length) return false;
+        const text = dlPictureText(list, ta.value.slice(0, ta.selectionStart), ta.value.slice(ta.selectionEnd));
+        const max = opts && opts.sizeMax;
+        if (max && ta.value.length - (ta.selectionEnd - ta.selectionStart) + text.length > max) { if (opts.onTooBig) opts.onTooBig(); return false; }
+        ta.focus();
+        if (!doc.execCommand || !doc.execCommand('insertText', false, text)) { ta.setRangeText(text, ta.selectionStart, ta.selectionEnd, 'end'); bump(); }
+        return true;
+      },
       getText: () => ta.value,
       setText: (text) => { ta.value = text; rev += 1; },
       setReadOnly: (on) => { ta.readOnly = Boolean(on); },
@@ -116,7 +113,6 @@
       revision: () => rev,
       run: (action) => { if (dlActionFn(action)) change(`${value}[${action}]`); },
       insertPictures: (list) => { change(`${value}${list.map((p) => `![${p.alt || ''}](${dlPictureAddress(p.id)})`).join('')}`); return true; },
-      insertFiles: (list) => { change(`${value}${list.map((p) => `${p.link ? '' : '!'}[${p.alt || ''}](${dlPictureAddress(p.id)})`).join('')}`); return true; },
       destroy: () => { fns.length = 0; },
       type: (v) => change(v),
     };

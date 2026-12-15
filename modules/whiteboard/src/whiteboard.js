@@ -2810,7 +2810,12 @@
   // added at once (one drop, one paste, one choice) are one undo step together.
   // Only for someone who may change the board; everyone who may see the board sees the pictures (the uploads are the
   // space's, read with the module's view permission). Deleting a picture block leaves its upload (see lib-i).
-  blockTypes.get('image').source = (upload, thumb) => host.uploads.url(upload, { thumb, scope: 'space' });
+  // A picture is read by its key (lib-e-block-image keyOf): an upload's id, or 'f.<module>.<id>' for a file of the Vault, which the SDK
+  // draws (host.files.src) from the file this board links. The first is the module's own bytes, the second only a pointer.
+  const imageDef = blockTypes.get('image');
+  const filePointer = (f) => ({ module: f.module, kind: 'file', id: f.id, scope: 'space', space: spaceId });
+  const pictureAddress = (key, thumb) => (imageDef.isFileKey(key) ? host.files.src(filePointer(imageDef.filePart(key)), { thumb }) : host.uploads.url(key, { thumb, scope: 'space' }));
+  imageDef.source = pictureAddress;
   const PICTURE_STEPS = { waiting: 'Waiting', reading: 'Getting it ready', sending: 'Sending' };
   const sentence = (text) => { const t = String(text || '').trim(); return t ? `${t[0].toUpperCase()}${t.slice(1)}${/[.!?]$/.test(t) ? '' : '.'}` : ''; };
   const pictures = policy.canAddPicture() ? createPictures({
@@ -2872,6 +2877,110 @@
     // The pictures added together share a batch, so they are picked together as they arrive.
     pictures.add(list, at || renderer.center(), { batch: { tag: `pictures:${host.util.id()}`, made: [], picked: [...sel], home: { board: session.id, epoch: session.epoch } } });
   }
+  // ---- pictures from the Vault ------------------------------------------------------------------------------------------
+  // A picture of the Vault is dropped on the board (a Vault row dragged here: host.objects.dropTarget) or chosen with "Add from the
+  // Vault" in the +, both through host.files.take (core, plan-vault-drop.md): it checks the file with this person's and this
+  // module's rights, keeps pictures only (any other file is refused with the sentence take gives; the file card is a later step) and
+  // links the file to this board, so host.files.src draws it. The block is the SAME picture block (lib-e-block-image), with `file`
+  // (the pointer) where a computer's picture has `upload`: nothing is copied. A file removed or shown to others later reads "Picture
+  // not found" (the block's missing look), and the link is dropped when the last block holding the file goes (createFileLinks).
+  const DROP_SUB = 'JPEG, PNG, WebP or GIF pictures. Everyone who can see the board sees them.';
+  const vaultAble = () => Boolean(host.files && typeof host.files.take === 'function' && host.files.isFile && policy.canCreate());
+  const fileLinks = policy.canEdit && host.files && host.objects && host.objects.setLinks ? createFileLinks({ host, pointer: filePointer, object: (id) => host.objects.make('board', id) }) : null;
+  let boardOpening = true; // a board is being read: its blocks are not all here, so no link is judged from them
+  let fileLinkTimer = 0;
+  function fileLinksSoon() {
+    if (!fileLinks || fileLinkTimer) return;
+    const my = session.epoch;
+    fileLinkTimer = setTimeout(async () => {
+      fileLinkTimer = 0;
+      if (boardOpening || !started || session.epoch !== my || !surface.isConnected) return;
+      const id = session.id;
+      await fileLinks.sync(id, board.all().filter((b) => !drafts.has(b.id)));
+      // Another change came while it asked: look again.
+      if (session.id === id && fileLinks.last(id) && [...wbFileKeys(board.all()).keys()].join() !== [...fileLinks.last(id).keys()].join()) fileLinksSoon();
+    }, 1200);
+  }
+  // The words for a refused take: a plain sentence.
+  const vaultWords = (err) => sentence((err && err.message) || 'That file could not be added.');
+  // How big a picture of the Vault is on the board: its own shape, from its small picture (as a computer's is, lib-i wbPictureSize).
+  async function vaultSize(file) {
+    try {
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = await host.files.src(filePointer(file), { thumb: true });
+      await img.decode();
+      if (img.naturalWidth > 0 && img.naturalHeight > 0) return wbPictureSize(img.naturalWidth, img.naturalHeight);
+    } catch { /* the usual size */ }
+    return { w: 320, h: 240 };
+  }
+  // Take what was dropped (`dropped`, with `at` a point on the board) or chosen (none, in sight), and put each picture on the board.
+  let vaulting = false;
+  async function addFromVault(dropped, at = null) {
+    if (!vaultAble() || presenting || vaulting) return;
+    vaulting = true;
+    const my = session.epoch;
+    const home = { board: session.id, epoch: my };
+    try {
+      let taken;
+      try {
+        taken = await host.files.take(host.objects.make('board', session.id), { dropped, accept: ['image'], multiple: true, title: 'Add from the Vault' });
+      } catch (err) { note(vaultWords(err)); return; }
+      if (!taken.length) return;
+      const files = taken.map((t) => ({ module: t.pointer.module, id: t.pointer.id, name: t.name }));
+      if (fileLinks) fileLinks.known(home.board, files);
+      if (wbLateHome(home, session) !== 'here' || presenting || !policy.canCreate()) { note('You changed board before the picture went in. It was not added.'); if (fileLinks) fileLinksSoon(); return; }
+      const sizes = await Promise.all(files.map(vaultSize));
+      if (session.epoch !== my || presenting) { note('You changed board before the picture went in. It was not added.'); return; }
+      const where = at || renderer.center();
+      const made = [];
+      let z = Math.floor(board.topZ());
+      if (history) history.tag(`pictures:${host.util.id()}`);
+      files.forEach((f, i) => {
+        const box = wbCentred(wbFanOut(where, i), sizes[i].w, sizes[i].h);
+        z += 1;
+        const alt = imageDef.altOf(String(f.name || '').replace(/\.[A-Za-z0-9]{1,5}$/, ''));
+        const b = wbClean({ ...imageDef.create(), id: host.util.id(), type: 'image', x: box.x, y: box.y, w: box.w, h: box.h, file: { module: f.module, id: f.id }, alt, z });
+        if (!b) return;
+        commit(b, 'now');
+        made.push(b.id);
+      });
+      if (!made.length) return;
+      if (family !== 'picture') setTool(allowed.some((t) => t.id === lastKind.picture) ? lastKind.picture : 'crop', 'picture');
+      select(made);
+      fileLinksSoon();
+    } finally { vaulting = false; }
+  }
+  // A file of the Vault removed or shown to other people (or a new thumbnail): the pictures that hold it ask for it again, and read "Picture
+  // not found" when it is not there. The SDK has let go of what it held of the file before this is heard.
+  host.on('library', (d) => {
+    if (!d || !['removed', 'visibility', 'thumb'].includes(d.op)) return;
+    for (const b of board.all()) {
+      if (b.type !== 'image' || !b.file || b.file.id !== d.id || b.file.module !== d.module) continue;
+      const el = renderer.element(b.id);
+      if (el) { imageDef.forget(el); renderer.draw(b); }
+    }
+  });
+  // A Vault row dragged over the board shows what a drop does; anything else dragged here does nothing (the board holds no other object).
+  if (host.objects && host.objects.dropTarget && host.files && host.files.isFile) {
+    const showVaultOver = (on) => {
+      if (on) $('drop-sub').textContent = 'A picture from the Vault. It stays in the Vault, and shows only to those who may see the file.';
+      else $('drop-sub').textContent = DROP_SUB;
+      showDropOver(on);
+    };
+    host.objects.dropTarget({
+      over: (pt, ref, dragged) => { showVaultOver(Boolean(ref) && host.files.isFile(dragged) && vaultAble() && !presenting); },
+      leave: () => showVaultOver(false),
+      drop: (ref, pt, dragged) => {
+        if (!ref || !host.files.isFile(dragged)) return;
+        if (!policy.canEdit) { note('You may not change this whiteboard.'); return; }
+        if (!vaultAble() || presenting) return;
+        const hr = host.rootElement.getBoundingClientRect();
+        const p = renderer.toBoard(pt.x + hr.left, pt.y + hr.top);
+        addFromVault(dragged, { x: p.x, y: p.y });
+      },
+    });
+  }
   // Flatten (the Picture tool): the picture as it is shown (its crop, blur and holes) and its marks become ONE new picture, which takes
   // their place. The exporter draws them to a see-through PNG (the picture's own border, corners and shadow left out: they stay the block's
   // own), and that goes up as any picture does; when its upload is in, the new block is put on the board and the picture and its marks are
@@ -2896,7 +3005,7 @@
       // The picture's own pixels per board unit (at most 2000 pixels on the long edge, which the upload keeps to anyway).
       let scale = 1;
       try {
-        const bitmap = await createImageBitmap(await pictureBlob(b.upload, false));
+        const bitmap = await createImageBitmap(await pictureBlob(imageDef.keyOf(b), false));
         scale = (bitmap.width * blockTypes.get('image').cropOf(b).w) / plan.content.w;
         if (bitmap.close) bitmap.close();
       } catch { /* drawn at the board's own scale */ }
@@ -2966,7 +3075,10 @@
           { id: 'connect', label: 'Connect the 2 picked blocks', icon: 'arrows-turn-right', disabled: !addCanConnect },
         ],
       },
-      ...(pictures ? [{ id: 'picture', label: 'Add a picture', icon: 'image' }] : []),
+      // The host's + takes at most 8 choices on its first level (module-chrome ADD_LIMITS), so the two ways to add a picture share one.
+      ...(pictures && vaultAble() ? [{ label: 'Add a picture', icon: 'image', items: [{ id: 'picture', label: 'Add from this computer', icon: 'image' }, { id: 'vault', label: 'Add from the Vault', icon: 'folder-open' }] }]
+        : pictures ? [{ id: 'picture', label: 'Add a picture', icon: 'image' }]
+          : vaultAble() ? [{ id: 'vault', label: 'Add from the Vault', icon: 'folder-open' }] : []),
       { divider: true },
       { id: 'paste', label: 'Paste', icon: 'paste', hint: keyHint(`${MOD} V`), disabled: !clipboard.has() },
     ]).catch(() => {});
@@ -2977,6 +3089,7 @@
       if (presenting) return;
       if (id === 'paste') { paste(); return; }
       if (id === 'picture') { if (pictures) $('picker').click(); return; }
+      if (id === 'vault') { addFromVault(undefined); return; }
       if (id === 'connect') { connectPicked(); return; }
       if (id === 'timer') { toggleTimer(true); return; }
       const def = blockTypes.get(id);
@@ -3018,6 +3131,7 @@
       overviewRefresh();
       if (finding) findSoon(); // the matches, as the board now is
       if (commenter) commenter.refresh(); // a block may have come or gone: the comment badges and which threads are detached
+      fileLinksSoon(); // and the board's links to the Vault files its pictures hold
     });
   }
   function updateHint() {
@@ -3043,8 +3157,8 @@
   // Not here yet (the host has no way for it): saving the picture to the Vault, and Print from a key or a button of the
   // board's own (only the title bar's menu starts the host's Print, so Ctrl or Cmd P stays the browser's).
   // The bytes of an upload (the whole picture, or its thumbnail), for the saved image and for copying an area.
-  async function pictureBlob(upload, thumb) {
-    const address = await host.uploads.url(upload, { thumb, scope: 'space' });
+  async function pictureBlob(key, thumb) {
+    const address = await pictureAddress(key, thumb);
     const res = await fetch(address, { credentials: 'same-origin' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res.blob();
@@ -3062,7 +3176,7 @@
     if (!b) return;
     if (!navigator.clipboard || !navigator.clipboard.write || typeof ClipboardItem === 'undefined') { note('This browser cannot put a picture on the clipboard.'); return; }
     const made = (async () => {
-      const bitmap = await createImageBitmap(await pictureBlob(b.upload, false));
+      const bitmap = await createImageBitmap(await pictureBlob(imageDef.keyOf(b), false));
       const r = wbPictureRegion(bitmap.width, bitmap.height, a.part);
       const canvas = document.createElement('canvas');
       canvas.width = r.sw;
@@ -4729,7 +4843,7 @@
   function showDropOver(on) {
     $('drop').hidden = !on;
   }
-  $('drop-sub').textContent = 'JPEG, PNG, WebP or GIF pictures. Everyone who can see the board sees them.';
+  $('drop-sub').textContent = DROP_SUB;
   surface.addEventListener('dragenter', (e) => { if (!pictures || !carriesFiles(e) || presenting) return; dragDepth += 1; showDropOver(true); });
   surface.addEventListener('dragleave', () => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) showDropOver(false); });
   surface.addEventListener('dragover', (e) => {
@@ -4974,8 +5088,10 @@
     historyButtons();
     boardsDraw();
     const my = session.epoch;
+    boardOpening = true;
     try { await openBoard(my); } catch { if (session.current(my)) host.ui.toast('That board could not be read. Reload the page.').catch(() => {}); return true; }
     if (!session.current(my)) return true;
+    boardOpening = false;
     timerForBoard();
     commentsShow();
     sweepSoon();
@@ -5082,6 +5198,7 @@
   history = histories.get(landing);
   try { await openBoard(session.epoch); } catch (err) { showMsg('The whiteboard could not be read', err.message); return; }
   sweepSoon();
+  boardOpening = false;
   started = true;
   commentsStart();
   session.replayOthers(); // R4: the kept writes of the other boards, each into its own board

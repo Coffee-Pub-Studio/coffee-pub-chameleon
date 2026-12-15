@@ -365,24 +365,6 @@
       return updateItem(id, { files: keep });
     }
 
-    // A file dropped on the plan (plan-vault-drop.md): on a stay or a journey it is linked to it, on anything else it goes nowhere. One
-    // call, host.files.take, checks it (the person's and this module's own rights; a removed or hidden file is refused with its
-    // sentence) and the plan keeps the pointer, which tells the host the link as it does for the editor's files.
-    const takesFiles = (id) => { const cur = id ? items.get(id) : null; return Boolean(cur) && (cur.item.kind === 'stay' || cur.item.kind === 'journey'); };
-    async function takeFile(id, dropped) {
-      if (!takesFiles(id)) {
-        await host.files.take(null, { dropped, refuse: FILES_REFUSAL });
-        throw new Error(FILES_REFUSAL);
-      }
-      const cur = items.get(id).item;
-      const files = cur.files || [];
-      if (files.length >= MAX_FILES) throw new Error(`A ${cur.kind} can have up to ${MAX_FILES} files.`);
-      const kept = await host.files.take(null, { dropped });
-      const next = mergeFiles(files, kept.map((k) => k.pointer));
-      if (next.length === files.length) return cur;
-      return updateItem(id, { files: next });
-    }
-
     async function removeItem(id) {
       const cur = items.get(id);
       if (!cur) return;
@@ -605,7 +587,7 @@
     const withDetails = (input, fields) => actDetails(input, fields, host.util);
 
     return {
-      refreshSummaries: () => resolveSummaries(true), refreshPhases, load, list, onLine, atJoint, sortable, days, byDay, dayOf, jointOf, summaries, suggest, provide, onFromText, onSaid, saveTrip, redateCopies, coverDay, bands, phased, addItem, updateItem, removeItem, removeFile, takeFile, takesFiles, addRoundTrip, returnFor, outboundFor, extraReturns, removeLeg, applyChanges, moveTo, moveToJoint, previewMove, moveDays, previewClear, clearDay: clearDayOf, nudgeItem, addLink, fromSuggestion, fromObject, addObject, bookingContext, withDetails,
+      refreshSummaries: () => resolveSummaries(true), refreshPhases, load, list, onLine, atJoint, sortable, days, byDay, dayOf, jointOf, summaries, suggest, provide, onFromText, onSaid, saveTrip, redateCopies, coverDay, bands, phased, addItem, updateItem, removeItem, removeFile, addRoundTrip, returnFor, outboundFor, extraReturns, removeLeg, applyChanges, moveTo, moveToJoint, previewMove, moveDays, previewClear, clearDay: clearDayOf, nudgeItem, addLink, fromSuggestion, fromObject, addObject, bookingContext, withDetails,
       get trip() { return withDates(trip); },
       get suggestions() { return suggested; },
       get waiting() { return waiting; },

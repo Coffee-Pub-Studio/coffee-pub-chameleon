@@ -3,9 +3,9 @@
  * check-todo-phase.mjs -- a To-do task can name a phase (documentation/plans/plan-progress-tracks.md, step 2): the manifest's summary
  * maps it, and the task editor offers it, run through the real page code (src/todo.js against a stand-in host and a stand-in form).
  * Covers: the manifest's task summary carries `phase` (and the server's own manifest reader keeps it); in a space the choice shows
- * while the template has phases, under any measure, with None first, the phases in the template's order and
+ * only while the template has phases and the measure is `goals` or `parallel`, with None first, the phases in the template's order and
  * a skipped one left out; a save writes the chosen phase, None writes none, and a task that already has one keeps it when the form is
- * saved on To-do's own page (choice hidden); on To-do's own page (many spaces' tasks) the choice is never shown and a save there keeps the stored
+ * saved with the choice hidden; on To-do's own page (many spaces' tasks) the choice is never shown and a save there keeps the stored
  * phase; a phase that is not offered (skipped, or gone from the template) stays as a choice so a save does not drop it.
  * What this does NOT cover: how it looks (see the screenshots in the pull request) or a real browser's select.
  * Usage: node modules/todo/test/check-todo-phase.mjs. Exits 1 on any failure.
@@ -121,8 +121,8 @@ await test('the manifest: the task summary maps phase to the stored phase, and t
   assert.equal(kept.done, 'done');
 });
 
-await test('in a space, under every measure: the choice shows, None first, then the template\'s phases in order, a skipped one left out', async () => {
-  for (const measure of ['goals', 'parallel', 'dates', 'progress']) {
+await test('in a space, under goals and under parallel: the choice shows, None first, then the template\'s phases in order, a skipped one left out', async () => {
+  for (const measure of ['goals', 'parallel']) {
     const p = await page({ phases: PHASES, measure, tasks: { 'task:a': TASK } });
     await p.openNew();
     assert.equal(p.shown(), true, `${measure}: shown`);
@@ -134,8 +134,8 @@ await test('in a space, under every measure: the choice shows, None first, then 
   }
 });
 
-await test('with no phases, under any measure, the choice is not shown', async () => {
-  for (const [measure, phases] of [['dates', []], ['progress', []], ['goals', []], ['parallel', []]]) {
+await test('under dates and progress, or with no phases, the choice is not shown', async () => {
+  for (const [measure, phases] of [['dates', PHASES], ['progress', PHASES], ['goals', []], ['parallel', []]]) {
     const p = await page({ phases, measure, tasks: { 'task:a': TASK } });
     await p.openNew();
     assert.equal(p.shown(), false, `${measure} with ${phases.length} phases`);
@@ -186,20 +186,15 @@ await test('a task\'s phase the choice does not offer (skipped, or gone from the
   assert.equal(last(p).phase, 'design', 'and it can be moved');
 });
 
-await test('under dates and progress a task can be given a phase and keeps it', async () => {
+await test('a save with the choice hidden (the measure has no use for it) keeps the stored phase', async () => {
   for (const measure of ['dates', 'progress']) {
     const p = await page({ phases: PHASES, measure, tasks: { 'task:a': { ...TASK, phase: 'dev' } } });
     await p.openTask('a');
-    assert.equal(p.shown(), true, measure);
-    assert.equal(p.$('f-phase').value, 'dev');
+    assert.equal(p.shown(), false);
     p.$('f-title').value = 'Renamed';
     await p.save();
     assert.equal(last(p).phase, 'dev', measure);
     assert.equal(last(p).title, 'Renamed');
-    await p.openTask('a');
-    p.$('f-phase').value = 'ops';
-    await p.save();
-    assert.equal(last(p).phase, 'ops', measure);
   }
 });
 

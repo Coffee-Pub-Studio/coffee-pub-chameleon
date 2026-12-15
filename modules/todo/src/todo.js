@@ -328,7 +328,7 @@
     const notes = t.notes ? `<small>${esc(t.notes.split('\n')[0].slice(0, 90))}</small>` : '';
     const links = (t.links || []).length ? `<span class="links">${t.links.map((r) => linkChip(r, false)).join('')}</span>` : '';
     return `<div class="sdk-row task ${t.done ? 'done' : ''}" data-task="${esc(x.key)}">
-      <label class="sdk-row-tick"><input class="tick" type="checkbox" data-tick="${esc(x.key)}" ${t.done ? 'checked' : ''} ${editable ? '' : 'disabled'} aria-label="${esc(`Done: ${t.title}`)}"></label>
+      <label class="sdk-row-tick"><input class="tick" type="checkbox" data-tick="${esc(x.key)}" ${t.done ? 'checked' : ''} ${editable ? '' : 'disabled'} aria-label="Done"></label>
       <button class="sdk-open text" type="button" data-open="${esc(x.key)}">${inCalendarTab && x.scope === 'spaces' ? spaceIcon(x.spaceId) : ''}<span class="t-title">${esc(t.title)}</span>${notes}${links}</button>
       ${due && !t.done ? `<span class="due ${due.cls}">${esc(due.text)}</span>` : ''}
     </div>`;
@@ -368,16 +368,10 @@
     return due <= weekEnd ? 'week' : 'later';
   }
   const DUE_GROUPS = [['late', 'Overdue'], ['today', 'Today'], ['week', 'This week'], ['later', 'Later'], ['none', 'No date']];
-  // The tasks the list can show under the Filters (the environment's own, unless hidden, and each space not hidden), done or not.
-  const visibleTasks = () => [...tasks.values()].filter((x) => (x.scope === 'own' ? !hideOwn : !hiddenSpaces.has(x.spaceId)));
-  // The Open badge counts the open tasks the list shows, under the current Filters.
-  function syncOpenBadge(shown) {
+  function renderByDue() {
+    const shown = [...tasks.values()].filter((x) => (x.scope === 'own' ? !hideOwn : !hiddenSpaces.has(x.spaceId)));
     const openCount = shown.filter((x) => !x.t.done).length;
     filterSwitch.set(show, FILTERS.map((f) => (f.id === 'open' && openCount ? { ...f, count: openCount } : f)));
-  }
-  function renderByDue() {
-    const shown = visibleTasks();
-    syncOpenBadge(shown);
     if (!inSpace && hideOwn && ![...spaceInfo.keys()].some((id) => !hiddenSpaces.has(id))) {
       $('body').innerHTML = `<p class="sdk-empty">Pick at least one in ${esc(word('space', { many: true, cap: true }))}.</p>`;
       return;
@@ -401,8 +395,9 @@
     syncStatus();
     if (inCalendarTab) return renderByDue();
     const own = [...tasks.values()].filter((x) => x.scope === 'own');
+    const openCount = own.filter((x) => !x.t.done).length;
     syncToolbar();
-    syncOpenBadge(visibleTasks());
+    filterSwitch.set(show, FILTERS.map((f) => (f.id === 'open' && openCount ? { ...f, count: openCount } : f)));
 
     let html = hideOwn ? '' : groupHtml(spaceInfo.size ? esc(envName()) : '', own);
     for (const r of spaceInfo.values()) {
@@ -574,13 +569,14 @@
 
   // --- the phase a task fills -------------------------------------------------------
   // Offered only in a space (not on this module's page of many spaces' tasks, where there is no one list of phases to pick from),
-  // while its template has phases, under any measure: core counts a task that names a phase as that phase's work and judges its
-  // pace (plan-phase-pace.md, step 6). None is first, then the phases in the template's order, a skipped one left out. A task's phase that is not offered (skipped, or the
+  // while its template has phases and fills them from work: the measure `goals` or `parallel` (host.phases().measure). None is
+  // first, then the phases in the template's order, a skipped one left out. A task's phase that is not offered (skipped, or the
   // template dropped it) stays as an extra choice, so a save does not drop it.
   function phaseChoices() {
     if (!inSpace || typeof host.phases !== 'function') return null;
     const list = host.phases() || [];
-    return list.length ? list : null;
+    if (!list.length || (list.measure !== 'goals' && list.measure !== 'parallel')) return null;
+    return list;
   }
   function fillPhase(t) {
     const list = phaseChoices();
@@ -741,7 +737,7 @@
   // Cancel goes the way the SDK's own Close does (editor.cancel), so it asks "Discard your changes?" after typing.
   $('f-cancel').addEventListener('click', () => editor.cancel());
   // The phase to write: the choice's, while it shows; else the one the task already has (a save from this module's page of many
-  // spaces' tasks) keeps it. Nothing when there is none.
+  // spaces' tasks, or under a measure that has no use for it, keeps it). Nothing when there is none.
   function phaseOnSave(current) {
     const phase = $('f-phase-wrap').hidden ? (current && current.t.phase) : $('f-phase').value;
     return phase ? { phase } : {};

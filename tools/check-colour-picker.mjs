@@ -1413,9 +1413,7 @@ host.ready().then(() => { window.__host = host; window.__ready = true; });`);
     else {
       await press(send, coarse, trig.x, trig.y);
       ok(await waitOpen(), `${label}: S1: the field's trigger opened no picker`);
-      // A mouse press, also on a phone: the bar's one bare spot at 390px is 12px from the bell, and a finger's tap there snaps to the bell
-      // (Chromium's touch adjustment) and opens it. What is tried is a press outside the module, which a mouse press is.
-      await press(send, false, bar.x, bar.y); // press() waits 60ms
+      await press(send, coarse, bar.x, bar.y); // press() waits 60ms
       ok(!(await pickerOpen()), `${label}: S1: a press on the page's top bar left the picker open`);
       await press(send, coarse, trig.x, trig.y); // within 600ms of the bar press
       await sleep(100);

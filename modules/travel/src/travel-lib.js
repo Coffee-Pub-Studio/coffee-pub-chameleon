@@ -133,11 +133,6 @@
     return out;
   }
 
-  // What a file is added to: the files it has, then the new ones, each once, up to MAX_FILES (the editor's Add files and a file dropped on a card).
-  const mergeFiles = (have, add) => cleanFiles([...(have || []), ...(add || [])]);
-  // Said when a file is dropped where it cannot go (a day, or anything that is not a stay or a journey): host.files.take(..., { refuse }).
-  const FILES_REFUSAL = 'Files go on a stay or a journey.';
-
   function cleanItem(raw) {
     if (!raw || typeof raw !== 'object') return null;
     const kind = KINDS.includes(raw.kind) ? raw.kind : 'stop';

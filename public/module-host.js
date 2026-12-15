@@ -2825,13 +2825,6 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
     // module's own page, a destination's page, a composite's window on a space's canvas.
     // A menu the module drew with no anchor closed (Escape or a pick) and left its focus on nothing: focus goes back to the
     // host control it was answering (a toolbar button, a title bar icon), if the keyboard is still in the module.
-    // A module's popup (the colour picker) opened by a press in the page: a browser keeps the keyboard in the page until the
-    // page gives the frame the focus, and the module's own focus() in its frame does not take until then. The module asks for it.
-    async 'focus.frame'() {
-      if (pageMode || !frame || !frame.isConnected) return false;
-      try { frame.focus({ preventScroll: true }); } catch { return false; }
-      return frame.ownerDocument.activeElement === frame;
-    },
     async 'focus.opener'() {
       const o = opener;
       const doc = frame && frame.ownerDocument;

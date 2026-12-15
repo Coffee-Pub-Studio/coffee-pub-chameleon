@@ -2921,18 +2921,9 @@
       return { after: best.joint.dataset.after, el: best.joint, row: inJoint ? spot.row : null, where: inJoint ? spot.where : null };
     };
     const foreign = (ref, dragged) => (ref ? ref.module !== info.module.id : Boolean(dragged && dragged.summary));
-    // A file (from the Vault) goes only on a stay or a journey, through host.files.take (plan-vault-drop.md). On a day, a line or any
-    // other entry it does nothing: it is never put on the plan as a link. A file of the person's own (not the space's) is no use here either.
-    const isFileDrag = (ref) => Boolean(ref) && (host.files.isFile(ref) || ref.kind === 'file');
     host.objects.dropTarget({
       over: (pt, ref, dragged) => {
         clearDrop(true);
-        if (isFileDrag(ref)) {
-          closeJoints();
-          const spot = spotAt(pt);
-          if (spot && spot.row && plan.takesFiles(spot.row.dataset.id)) { spot.row.dataset.drop = 'into'; lastTarget = spot.row; }
-          return;
-        }
         if (!ownRef(ref) && !foreign(ref, dragged)) return closeJoints();
         openJoints();
         if (ownRef(ref)) {
@@ -2949,7 +2940,6 @@
         const spot = ownRef(ref) && isLane(ref) ? laneSpot(pt, ref.id) : spotAt(pt);
         clearDrop();
         if (!spot) return;
-        if (isFileDrag(ref)) { attempt(async () => { await plan.takeFile(spot.row && spot.row.dataset.id, { ref }); }); return; }
         if (ownRef(ref)) { attempt(() => moveOwn(ref.id, spot)); return; }
         if (!foreign(ref, dragged)) return;
         const place = spot.after !== undefined ? { after: spot.after } : { date: spot.date };
@@ -3320,7 +3310,7 @@
   let filesAvailable;
   async function filesAsk() {
     if (filesAvailable !== undefined) return filesAvailable;
-    try { filesAvailable = Boolean(host.files && host.files.take && (await host.objects.kinds()).some((k) => k.kind === 'file')); } catch (err) { filesAvailable = false; }
+    try { filesAvailable = Boolean(host.files && host.files.pick && (await host.objects.kinds()).some((k) => k.kind === 'file')); } catch (err) { filesAvailable = false; }
     return filesAvailable;
   }
   let editorChips = null;
@@ -3351,9 +3341,10 @@
     if (!ed) return;
     add.disabled = true;
     try {
-      const taken = await host.files.take(null, { multiple: true });
+      const picked = await host.files.pick({ multiple: true });
       if (state.editing !== ed) return;
-      ed.files = mergeFiles(ed.files, taken.map((t) => t.pointer));
+      const have = new Set(ed.files.map(host.util.objectKey));
+      for (const r of picked) if (!have.has(host.util.objectKey(r)) && ed.files.length < MAX_FILES) { ed.files.push(r); have.add(host.util.objectKey(r)); }
     } catch (err) {
       host.ui.toast(err.message);
     }

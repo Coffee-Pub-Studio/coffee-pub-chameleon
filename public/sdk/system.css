@@ -3195,7 +3195,6 @@ input[type="checkbox"].sdk-switch:checked::before {
    - .sdk-more           "More": long help behind a <details>; it opens on a tap and on the keyboard (not a tooltip).
    - .sdk-segmented      a segmented switch in a field (.mf-switch): wraps on a narrow place, never scrolls sideways.
    - .sdk-write-preview  the rendered text in Write | Preview's place, the text area's size.
-   - .sdk-preview-button the Preview button at the end of a field's head: it opens the real thing for the draft.
    Colours, sizes and corners from the tokens only. */
 /* settings:start */
 :root {
@@ -3466,13 +3465,6 @@ input[type="checkbox"].sdk-switch:checked::before {
 
 .sdk-field .sdk-field-head > .mf-switch {
   height: auto;
-}
-
-/* The Preview button stays at the end of the head and keeps its one line, whatever the label does. */
-.sdk-field-head > .sdk-preview-button {
-  flex: none;
-  margin-inline-start: auto;
-  white-space: nowrap;
 }
 
 .sdk-field-head > .mf-switch > .mf-switch-btn {

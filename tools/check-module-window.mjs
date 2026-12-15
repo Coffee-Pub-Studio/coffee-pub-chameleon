@@ -76,10 +76,8 @@ for (const id of EDITOR_MIGRATED) {
     // opens with focus on the window itself, not on a picker or a button.
     if (name === `${id}.js` && (id === 'todo' || id === 'calendar')) {
       const text = lines.join('\n');
-      // The form's own window (`#editor`); Calendar's booking-page form (`#bk-editor`) is another editor with its own isDirty.
-      const dirty = /ui\.editor\(\s*\$\(\s*['"]editor['"]\s*\)\s*,\s*\{[^]*?isDirty:\s*\(\)\s*=>[^\n]*/.exec(text);
-      const dirtyLine = dirty && dirty[0].slice(dirty[0].indexOf('isDirty:'));
-      if (!dirty || !/readOnly/.test(dirtyLine)) problems.push(`${rel}: isDirty must answer false for a read-only form (editing.readOnly)`);
+      const dirty = /isDirty:\s*\(\)\s*=>[^\n]*/.exec(text);
+      if (!dirty || !/readOnly/.test(dirty[0])) problems.push(`${rel}: isDirty must answer false for a read-only form (editing.readOnly)`);
       if (!/focus:\s*readOnly\s*\?\s*\$\('editor'\)/.test(text)) problems.push(`${rel}: a read-only form opens with focus on the window itself (focus: readOnly ? $('editor') : ...)`);
     }
     if (name === 'research.js' && !/setFormEditable[^\n]*#f-icons button/.test(lines.join('\n'))) problems.push(`${rel}: setFormEditable must disable the type buttons (#f-icons button) too`);

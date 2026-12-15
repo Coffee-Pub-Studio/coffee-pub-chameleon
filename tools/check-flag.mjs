@@ -97,10 +97,7 @@ const test = async (name, fn) => {
     const calendar = all.find((m) => m.id === 'calendar');
     assert.ok(calendar.surfaces.destination.every((p) => p.showWhenSetting === undefined), 'the Calendar\'s own parts carry no flag');
     const todo = all.find((m) => m.id === 'todo');
-    // To-do declares its own workspace now (#1472), its main part first; the one that shows in the Calendar is its panel.
-    const inCalendar = todo.surfaces.destination.filter((p) => p.showWhenSetting);
-    assert.deepEqual(inCalendar.map((p) => [p.id, p.part, p.showWhenSetting]), [['calendar', 'panel', 'inCalendar']], 'the To-do list\'s panel in the Calendar is the one part with a flag');
-    assert.equal(todo.surfaces.destination[0].showWhenSetting, undefined, 'To-do\'s own page carries no flag');
+    assert.equal(todo.surfaces.destination[0].showWhenSetting, 'inCalendar');
     assert.equal(todo.settings.find((d) => d.key === 'inCalendar').needsModule, 'calendar');
   });
 }
