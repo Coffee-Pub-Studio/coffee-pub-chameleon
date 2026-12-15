@@ -6143,6 +6143,7 @@ body.chat-window {
        home-screen app). Measured on an iPhone 13 Pro Max, see documentation/architecture. */
     position: fixed;
     top: 0;
+    top: var(--app-top, 0px); /* the visible part's top: iOS pans it down when the keyboard opens (syncViewportHeight in space.js) */
     left: 0;
     right: 0;
     height: 100vh;

@@ -8631,13 +8631,19 @@ function onKey(event) {
 // On a phone the keyboard overlays the page, and CSS's own `dvh` is slow to follow the browser's address and tab
 // bars: visualViewport.height keeps the shell (and so the Chat input) above both (see body.in-space in style.css).
 // Only at phone width (the max-width: 640px rule). A tablet's keyboard or shortcut bar must not shrink the shell,
-// so wider than that the property is removed and the shell is plain 100dvh.
+// so wider than that the properties are removed and the shell is plain 100dvh.
+// iOS also pans the visual viewport down (offsetTop) to bring a focused field above the keyboard, and the fixed shell does not
+// move with it, so a Chat input made to fit the shrunk height could still sit above the visible part. The shell follows the
+// visual viewport's top (--app-top) as well as its height, and so on its scroll, not only its resize.
 function syncViewportHeight() {
   const root = document.documentElement;
-  if (window.innerWidth > 640) { root.style.removeProperty('--app-vh'); return; }
-  root.style.setProperty('--app-vh', `${window.visualViewport?.height || window.innerHeight}px`);
+  if (window.innerWidth > 640) { root.style.removeProperty('--app-vh'); root.style.removeProperty('--app-top'); return; }
+  const vv = window.visualViewport;
+  root.style.setProperty('--app-vh', `${vv?.height || window.innerHeight}px`);
+  root.style.setProperty('--app-top', `${vv?.offsetTop || 0}px`);
 }
 window.visualViewport?.addEventListener('resize', syncViewportHeight);
+window.visualViewport?.addEventListener('scroll', syncViewportHeight);
 window.addEventListener('resize', syncViewportHeight);
 syncViewportHeight();
 

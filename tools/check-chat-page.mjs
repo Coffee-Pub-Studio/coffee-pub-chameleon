@@ -1134,6 +1134,15 @@ test('the Assistant\'s empty line cannot start a loop: its words are set only wh
   assert.match(chat, /r\.type === 'childList' && \(own\(r\.target\) \|\| \[\.\.\.r\.addedNodes, \.\.\.r\.removedNodes\]\.every\(own\)\)/, 'the observer skips the empty line\'s own changes, a text node in it included');
 });
 
+test('on a phone the shell follows the visual viewport, its top as well as its height, so the Chat input stays in view when iOS pans for the keyboard (#770)', () => {
+  const sync = fnBody(read('public/space.js'), 'function syncViewportHeight() {');
+  assert.match(sync, /setProperty\('--app-vh', /, 'the visible height');
+  assert.match(sync, /setProperty\('--app-top', `\$\{vv\?\.offsetTop \|\| 0\}px`\)/, 'the visible top (offsetTop)');
+  assert.match(sync, /removeProperty\('--app-top'\)/, 'wider than a phone the top is not kept');
+  assert.match(read('public/space.js'), /visualViewport\?\.addEventListener\('scroll', syncViewportHeight\)/, 'a pan is a scroll of the visual viewport, not a resize');
+  assert.match(css, /@media \(max-width: 640px\) \{\n  body\.in-space \{[^}]*top: var\(--app-top, 0px\);/, 'the phone shell sits at the visible top');
+});
+
 console.log(`check-chat-page: OK (${n} tests)`);
 
 
