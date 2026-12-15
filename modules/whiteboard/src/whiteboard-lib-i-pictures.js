@@ -210,10 +210,10 @@
   }
 
   // ---- the Vault files a board points at ----------------------------------------------------------------------------------
-  // The files the picture blocks of a board hold, once each: Map 'module|id' -> { module, id }.
+  // The files the picture blocks and file cards of a board hold, once each: Map 'module|id' -> { module, id }.
   function wbFileKeys(blocks) {
     const out = new Map();
-    for (const b of blocks || []) if (b && b.type === 'image' && b.file) out.set(`${b.file.module}|${b.file.id}`, { module: b.file.module, id: b.file.id });
+    for (const b of blocks || []) if (b && (b.type === 'image' || b.type === 'file') && b.file) out.set(`${b.file.module}|${b.file.id}`, { module: b.file.module, id: b.file.id });
     return out;
   }
   // What to tell the host so the board's links to files are the files its blocks hold. `wanted` and `last` are Maps as wbFileKeys

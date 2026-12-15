@@ -125,7 +125,7 @@
       const blocks = wbActBlocks(board, ctx);
       const was = wbActBlock(board, String(input.block || ''), ctx, blocks);
       if (was.locked === true) throw new Error('that block is locked');
-      if (was.type === 'connector' || was.type === 'table' || was.type === 'image' || was.type === 'stroke' || was.type === 'highlight') throw new Error('that kind of block is changed another way');
+      if (was.type === 'connector' || was.type === 'table' || was.type === 'image' || was.type === 'file' || was.type === 'stroke' || was.type === 'highlight') throw new Error('that kind of block is changed another way');
       const f = wbActFields(input, was.type);
       for (const k of ['x', 'y']) { const n = wbActNum(input[k], k, -WB_LIMITS.coord, WB_LIMITS.coord); if (n !== null) f[k] = n; }
       if (input.locked !== undefined && input.locked !== null) {

@@ -27,10 +27,8 @@
   {
     const THUMB = 400;
     const UPLOAD = /^[a-f0-9]{24}$/;
-    const FILE_MODULE = /^[a-z][a-z0-9-]{1,31}$/;
-    const FILE_ID = /^[A-Za-z0-9_-]{1,64}$/;
-    // A Vault file's pointer as the block holds it ({ module, id }; the space is the board's own), or null.
-    const fileOf = (v) => (v && typeof v === 'object' && typeof v.module === 'string' && typeof v.id === 'string' && FILE_MODULE.test(v.module) && FILE_ID.test(v.id) ? { module: v.module, id: v.id } : null);
+    // A Vault file's pointer as the block holds it ({ module, id }; the space is the board's own), or null (lib-a, shared with the file card).
+    const fileOf = wbFileOf;
     // What the page reads a picture by: its upload's id, or 'f.<module>.<id>' (a file of the Vault). No ':' in it (the address cache's key has one).
     const keyOf = (b) => (b.file ? `f.${b.file.module}.${b.file.id}` : b.upload);
     const isFileKey = (key) => typeof key === 'string' && key.startsWith('f.');
