@@ -354,6 +354,7 @@
   }
   // Show a search result on the map: pan and zoom to it, with a pin and its callout. Nothing is saved or opened.
   function showResult(r) {
+    panned += 1;
     if (state.selected) select(null);
     state.preview = r;
     render();
@@ -403,6 +404,7 @@
   // (`o.quiet`).
   let told = null; // the selection last told to the page or heard from it (an object key, '' for none)
   function select(id, o) {
+    if (id) panned += 1;
     if (id) state.preview = null;
     state.selected = id || null;
     render();
@@ -650,6 +652,7 @@
   // The search is another module's (found by what it offers, below): say whose, and where it is switched on.
   const noSearch = () => `Search is not set up. It is the ${state.searcher && state.searcher.moduleName ? state.searcher.moduleName : 'place search'} ${word('module')}'s: choose a place search in its configuration (Manage, ${word('module', { many: true, cap: true })}).`;
   let searchToken = 0;
+  let panned = 0; // how many times the map was sent to a result or a saved place (a search's answer does not undo that)
   let hits = [];
   let hit = -1;
   function drawResults() {
@@ -679,6 +682,7 @@
   async function search(text) {
     const q = String(text || '').trim();
     const mine = ++searchToken;
+    const pannedAt = panned;
     hits = [];
     hit = -1;
     state.searchMessage = '';
@@ -701,7 +705,9 @@
       state.searchMessage = 'Search is not available right now';
     }
     state.candidates = hits;
-    fitCandidates();
+    // The list shows the answer a moment before it gets here: a result clicked in that moment has already moved the map to it, and
+    // fitting all of them now would pull the map away from what the person chose (#998).
+    if (panned === pannedAt) fitCandidates();
     drawPins();
     drawResults();
   }

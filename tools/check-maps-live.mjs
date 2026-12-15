@@ -8,15 +8,15 @@
 //   4. A member whose role may not edit places is not shown the "+" on the Map page (it did nothing, silently).
 //   5. The search field's words fit its field: short enough to be read whole.
 //   5b. The search's clear (x), a shared piece of the module frame: it is there only while the field has text, empties the field and
-//      leaves the focus in it, can be reached with the Tab key, and is a 44 px target at 390 px. And the field's words follow the panel's
+//      leaves the focus in it, can be reached with the Tab key, and is a 44 px target at 390 px. And at 390 px the search is the toolbar's magnifier first (the phone folds it, #1366), so the check opens it; and the field's words follow the panel's
 //      settings: switching the place search on in Maps' settings changes "Filter places" to "Find a place" with no reload.
 //   6. The window (plan-places-and-maps.md, J2). With no map file the list is Maps' main view, with a short notice that a map needs a
 //      file, and a place can be added with no map (no position, or one typed). With a map file the list sits beside the map when the
 //      window is wide, and a List | Map switch shows one at a time when it is narrow. The list is there once.
 //   7. The map and its search (GitHub #998): a saved place that has a position has a pin on the map (the host's objects search leaves a
-//      module's own kind out, so the map reads its own places from storage); a click on a saved place in the list selects it and its
-//      pin and callout show; with a place search switched on while the page is open (no refresh) Enter finds places, a click on a
-//      result shows it on the map (a pin and a callout with Save) and opens no dialog, and Save, its own button, opens the dialog.
+//      module's own kind out, so the map reads its own places from storage); a click on a saved place in the list selects it, pans the map to it,
+//      and its pin and callout show (the map's middle is its pin); with a place search switched on while the page is open (no refresh) Enter finds places, a click on a
+//      result pans the map to it and shows it (a pin and a callout with Save) and opens no dialog, and Save, its own button, opens the dialog.
 // Usage: node tools/check-maps-live.mjs. With no Chromium it says SKIPPED and exits 0 (a skip, never a pass).
 import fs from 'node:fs';
 import os from 'node:os';
@@ -46,6 +46,9 @@ const DIALOG = `(() => { ${ROOTS} for (const r of roots) for (const d of r.query
 const PLUS = `(() => { ${ROOTS} for (const r of roots) for (const b of r.querySelectorAll('button[aria-label="Add a place"]')) if (b.getClientRects().length) return true; return false; })()`;
 const WIN = `(() => { const r = document.getElementById('module-frame') && document.getElementById('module-frame').shadowRoot; if (!r) return null; const q = (s) => r.querySelector(s); const box = (e) => { if (!e || !e.getClientRects().length) return null; const b = e.getBoundingClientRect(); return { x: Math.round(b.x), w: Math.round(b.width), h: Math.round(b.height) }; }; const win = q('#window'); if (!win) return null; return { mode: win.dataset.mode, list: box(q('#list-view')), map: box(q('#map-view')), lists: r.querySelectorAll('#list-app').length, rows: r.querySelectorAll('.place-row').length, nopos: [...r.querySelectorAll('.place-row .nopos')].filter((e) => e.getClientRects().length).length, pinned: [...r.querySelectorAll('.place-row .pinned')].filter((e) => e.getClientRects().length).length, notice: box(q('#list-nomap')) ? q('#list-nomap').textContent.trim().replace(/\\s+/g, ' ') : '', switches: [...document.querySelectorAll('.mf-switch-btn')].map((b) => b.textContent.trim()) }; })()`;
 const PINS = `(() => { ${ROOTS} const out = []; for (const r of roots) for (const p of r.querySelectorAll('.pin')) out.push({ name: p.getAttribute('aria-label') || '', cls: p.className, shown: p.getClientRects().length > 0 }); return out; })()`;
+// How far the selected pin is from the middle of the map (px): a click on a place or a result pans the map to it (#998), so the pin
+// ends in the middle (a pin's icon sits a few px above the point it marks).
+const OFFCENTRE = `(() => { ${ROOTS} let c = null; let p = null; for (const r of roots) { const cv = r.querySelector('.maplibregl-canvas'); if (cv && cv.getClientRects().length) { const b = cv.getBoundingClientRect(); c = { x: b.x + b.width / 2, y: b.y + b.height / 2 }; } for (const e of r.querySelectorAll('.pin.selected')) if (e.getClientRects().length) { const b = e.getBoundingClientRect(); p = { x: b.x + b.width / 2, y: b.y + b.height / 2 }; } } return c && p ? { dx: Math.round(Math.abs(c.x - p.x)), dy: Math.round(Math.abs(c.y - p.y)) } : null; })()`;
 const CALLOUT = `(() => { ${ROOTS} for (const r of roots) for (const h of r.querySelectorAll('#callout .callout h3')) if (h.getClientRects().length) { const box = h.closest('.callout'); return { title: h.textContent.trim(), save: [...box.querySelectorAll('[data-action="save-result"]')].some((b) => b.getClientRects().length) }; } return null; })()`;
 const ROWS = `(() => { ${ROOTS} const out = { on: [], found: 0 }; for (const r of roots) { for (const e of r.querySelectorAll('.place-row.on .title')) out.on.push(e.textContent.trim()); out.found += r.querySelectorAll('.found-row').length; } return out; })()`;
 const FIELD = `(() => { ${ROOTS} for (const r of roots) for (const i of r.querySelectorAll('.mf-search input')) if (i.getClientRects().length) return { placeholder: i.placeholder, width: Math.round(i.getBoundingClientRect().width) }; return null; })()`;
@@ -121,7 +124,16 @@ async function main() {
     for (const size of [1280, 390]) {
       const v = await open(browser, S, size, 'mia', url, wait);
       try {
-        const none = await v.tab.eval(CLEAR);
+        let none = await v.tab.eval(CLEAR);
+        // A phone's toolbar folds the search to a magnifier (module-frame.js, the SEARCH_FOLD_W rule, #1366): the person taps it and
+        // the field opens over the row. So a field that is not shown at 390 px is right, if the magnifier is there and opens it.
+        if (!none && size === 390) {
+          const opener = await v.tab.eval(`(() => { ${ROOTS} for (const r of roots) for (const b of r.querySelectorAll('.mf-search-open')) if (b.getClientRects().length) return true; return false; })()`);
+          if (!opener) { failures.push(`the Map page at ${size}px: no search field and no magnifier that opens it`); continue; }
+          await v.tab.click('.mf-search-open');
+          await sleep(300);
+          none = await v.tab.eval(CLEAR);
+        }
         if (!none) { failures.push(`the Map page at ${size}px: no search field for the clear`); continue; }
         if (none.shown) failures.push(`the clear (x) is shown at ${size}px with an empty field`);
         await v.tab.typeInto('.mf-search input', 'par');
@@ -183,6 +195,10 @@ async function main() {
         if (await v.tab.eval(DIALOG)) failures.push('a click on a saved place opened the dialog');
         const sel = (await v.tab.eval(PINS)).filter((p) => /\bselected\b/.test(p.cls));
         if (!sel.some((p) => /Napa winery/.test(p.name))) failures.push(`the selected place's pin is not marked (${JSON.stringify(sel.map((p) => p.name))})`);
+        // The map moved to it: the selected pin is in the middle of the map (the map eases there in about half a second).
+        let off = null;
+        for (let i = 0; i < 20; i += 1) { await sleep(250); off = await v.tab.eval(OFFCENTRE); if (off && off.dx < 40 && off.dy < 60) break; }
+        if (!off || off.dx >= 40 || off.dy >= 60) failures.push(`a click on a saved place did not pan the map to it (its pin is ${JSON.stringify(off)} px from the middle)`);
         say(`saved place clicked: callout "${c && c.title}", rows on ${JSON.stringify(rows.on)}, selected pins ${sel.length}`);
         await v.tab.key('Escape');
 
@@ -207,6 +223,9 @@ async function main() {
           if (await v.tab.eval(DIALOG)) failures.push('a click on a search result opened the edit dialog');
           const cand = (await v.tab.eval(PINS)).filter((p) => /\bcandidate\b/.test(p.cls) && /\bselected\b/.test(p.cls));
           if (!cand.length) failures.push('a click on a search result shows no pin for it');
+          let away = null;
+          for (let i = 0; i < 20; i += 1) { await sleep(250); away = await v.tab.eval(OFFCENTRE); if (away && away.dx < 40 && away.dy < 60) break; }
+          if (!away || away.dx >= 40 || away.dy >= 60) failures.push(`a click on a search result did not pan the map to it (its pin is ${JSON.stringify(away)} px from the middle)`);
           say(`search result clicked: callout "${r && r.title}", Save ${r && r.save}, selected result pins ${cand.length}`);
           // Save is its own button.
           await v.tab.click('.dest-part-root >>> .found-row [data-action="save-found"]');
