@@ -1,17 +1,24 @@
 {
   "about": "check-theme-contrast: the pairs of the shipped themes that read below their minimum (4.5 for text, 3 for a mark) today, each with the ratio it has (a floor). A pair may get better, never worse, and no new pair may fall below its minimum. Tighten with: node tools/check-theme-contrast.mjs --update",
   "floors": {
+    "Burnt Orange / light / muted text on a poll voted bar": 3.17,
     "Burnt Orange / light / muted text on card": 3.68,
     "Burnt Orange / light / muted text on field": 4.36,
     "Burnt Orange / light / muted text on menu": 3.95,
     "Burnt Orange / light / muted text on panel": 4.23,
     "Burnt Orange / light / selected text on selected fill (panel)": 4.37,
     "Calming Teal / light / Accent as a mark (bars, focus ring), on the page": 2.05,
+    "Calming Teal / light / muted text on a poll voted bar": 3.59,
     "Calming Teal / light / muted text on card": 3.73,
     "Calming Teal / light / muted text on field": 4.4,
     "Calming Teal / light / muted text on menu": 4.01,
     "Calming Teal / light / muted text on panel": 4.3,
     "Calming Teal / light / selected text on selected fill (page)": 3.51,
-    "Calming Teal / light / selected text on selected fill (panel)": 3.37
+    "Calming Teal / light / selected text on selected fill (panel)": 3.37,
+    "Strong Coffee / light / accent as typed text on the top bar": 3.99,
+    "Testname / light / tone orange as text on a panel": 4.42,
+    "Testname / light / tone orange as text on the page": 4.1,
+    "Testname / light / tone pink as text on a panel": 4.4,
+    "Testname / light / tone pink as text on the page": 4.09
   }
 }

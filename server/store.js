@@ -500,7 +500,7 @@ const DEFAULT_THEME = {
   // fill-chosen is the --sand family deepened so that a 30% wash over white or cream reads as the studio's sand (#EEE0C6).
   // The field edge is --line2 with 30% ink mixed in (the least that reaches 3:1 on a white field; --line2 alone is 1.75:1).
   light: {
-    'surface-page': '#fbf6ec', 'surface-panel': '#ffffff', 'edge-hairline': '#e2d3b3', 'text-primary': '#14243b', 'text-muted': '#475569', 'accent-fill': '#0b7a84', 'text-on-accent': '#ffffff',
+    'surface-page': '#fbf6ec', 'surface-panel': '#ffffff', 'edge-hairline': '#e2d3b3', 'text-primary': '#14243b', 'text-muted': '#475569', 'accent-fill': '#0b757e', 'text-on-accent': '#ffffff',
     'surface-card': '#ffffff', 'surface-field': '#ffffff', 'surface-menu': '#ffffff', 'edge-field': '#9a937e', 'icon-default': '#14243b', 'icon-bar': '#14243b',
     'fill-secondary': '#ffffff', 'fill-secondary-hover': '#f3e9d4',
     'wash-ink': '#cfae6c', 'fill-chosen': '#f3e9d4', 'text-on-chosen': '#14243b', 'ink-chosen': '#14243b',
@@ -513,8 +513,8 @@ const DEFAULT_THEME = {
     // at the low strength modules and phases wash them, as soft tints (purple and pink, which the studio has none of, become taupe and coral); danger is --coral-text.
     'surface-bar-brand': '#f7f0e0', 'surface-bar-right': '#f7f0e0', 'accent-fill-hover': '#096870',
     'ink-neutral': '#c9962a',
-    'status-danger-fill': '#b83a26', 'status-ok-fill': '#2f7f77', 'status-warn-fill': '#8c6d2c', 'status-info-fill': '#2f6f8f',
-    'tone-gold': '#8c6d2c', 'tone-blue': '#2c6498', 'tone-green': '#2f7f77', 'tone-teal': '#0b7a84', 'tone-purple': '#7d6b4f', 'tone-red': '#b83a26', 'tone-orange': '#b8602a', 'tone-pink': '#b4614f',
+    'status-danger-fill': '#b83a26', 'status-ok-fill': '#2e7d75', 'status-warn-fill': '#8b6c2c', 'status-info-fill': '#2f6f8f',
+    'tone-gold': '#8b6c2c', 'tone-blue': '#2c6498', 'tone-green': '#2e7d75', 'tone-teal': '#0b7a84', 'tone-purple': '#7d6b4f', 'tone-red': '#b83a26', 'tone-orange': '#b8602a', 'tone-pink': '#b4614f',
   },
 };
 deepFreeze(DEFAULT_THEME);
