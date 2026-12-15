@@ -1,7 +1,7 @@
 {
   "id": "goals",
   "name": "Goals",
-  "version": "0.1.14",
+  "version": "0.1.15",
   "icon": "bullseye",
   "color": "green",
   "description": "Plan goals together: each goal with its steps and how far along it is, dates optional.",
@@ -224,7 +224,7 @@
       "type": "choice",
       "scope": "space",
       "default": "optional",
-      "help": "Whether goals and steps show a date at all. Dates are never required.",
+      "help": "Whether goals and steps can have a date.",
       "options": [
         { "value": "optional", "label": "Optional" },
         { "value": "off", "label": "Off" }
@@ -237,7 +237,7 @@
       "type": "choice",
       "scope": "space",
       "default": "steps",
-      "help": "Steps: a goal is as far along as its steps that are done, and done when they all are. Done: a goal is ticked done or not.",
+      "help": "Follow the goal's steps, or tick the goal itself.",
       "options": [
         { "value": "steps", "label": "Its steps" },
         { "value": "done", "label": "Done or not" }
