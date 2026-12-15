@@ -172,6 +172,52 @@
     return { ref, summary };
   }
 
+  // host.files.take, the SDK's half (plan-vault-drop.md): a file dropped on a module, or chosen with its button, as a checked file.
+  // One call for the drop, the button and the phone route: given `dropped` (what dropTarget handed over) it uses that pointer; with
+  // nothing dropped it opens the picker. A pointer is never trusted: every one goes through resolve, which the server answers with the
+  // person's and the module's own rights, and a removed, missing or hidden file, or one not in `accept`, is left out. When nothing is
+  // left it rejects with a plain sentence. With an `object` it links what is left (so files.src and ui.fileChips work at once).
+  // `pick`, `resolve` and `link` are handed in (the check hands in its own).
+  const isFileRef = (ref) => {
+    const r = ref && typeof ref === 'object' && ref.ref !== undefined ? ref.ref : ref;
+    const c = r && typeof r === 'object' ? cleanRef(r) : null;
+    return Boolean(c && c.kind === 'file' && c.scope === 'space');
+  };
+  const takeError = (message, status, state) => Object.assign(new Error(message), { status }, state ? { state } : {});
+  const TAKE_WORDS = { removed: 'File removed.', missing: 'File missing.', hidden: 'Not available to you.' };
+  function fileTake({ pick, resolve, link }) {
+    return async function take(object, o) {
+      const t = o && typeof o === 'object' ? o : {};
+      if (typeof t.refuse === 'string' && t.refuse.trim()) throw takeError(t.refuse.trim().slice(0, 200), 403);
+      const groups = (Array.isArray(t.accept) ? t.accept : typeof t.accept === 'string' ? [t.accept] : []).filter((g) => typeof g === 'string' && g);
+      let pointers;
+      if (t.dropped !== undefined && t.dropped !== null) {
+        if (!isFileRef(t.dropped)) throw takeError('That is not a file.', 400);
+        pointers = [normalizeDragged(t.dropped).ref];
+      } else {
+        pointers = await pick({ multiple: t.multiple === true, ...(t.title !== undefined ? { title: t.title } : {}) });
+        pointers = (Array.isArray(pointers) ? pointers : []).filter(isFileRef);
+        if (t.multiple !== true) pointers = pointers.slice(0, 1);
+      }
+      const seen = new Set();
+      pointers = pointers.filter((p) => { const k = `${p.module}|${p.space}|${p.id}`; if (seen.has(k)) return false; seen.add(k); return true; });
+      if (!pointers.length) return [];
+      const facts = await resolve(pointers);
+      const kept = [];
+      let first = null;
+      facts.forEach((f, i) => {
+        let why = null;
+        if (!f || f.state) why = takeError(TAKE_WORDS[f && f.state] || TAKE_WORDS.hidden, 404, (f && f.state) || 'hidden');
+        else if (groups.length && !groups.includes(f.group)) why = takeError(groups.length === 1 && groups[0] === 'image' ? 'Only pictures can go here.' : 'That kind of file cannot go here.', 415);
+        if (why) { if (!first) first = why; return; }
+        kept.push({ pointer: pointers[i], name: f.name, group: f.group, type: f.type, size: f.size });
+      });
+      if (!kept.length) throw first || takeError('Not available to you.', 404, 'hidden');
+      if (object) await link(object, kept.map((k) => k.pointer));
+      return kept;
+    };
+  }
+
   // The drop fill rules (see plan-drop.md, "The drop context"). For each `name: type` an action takes:
   //   ref:<module>:<kind>  the dropped pointer, when it is that kind
   //   ref                  the dropped pointer; a second one, or one named `target`, the target's own object under the pointer
@@ -4083,6 +4129,8 @@
   const call = env.call;
   // host.files.src's pictures, held for this module (fileSrcCache above).
   const fileSrc = fileSrcCache({ call, urls: { createObjectURL: (b) => URL.createObjectURL(b), revokeObjectURL: (u) => URL.revokeObjectURL(u) } });
+  // host.files.take, made on this module's own pick, resolve and link (fileTake above).
+  const fileTaker = fileTake({ pick: (o) => host.files.pick(o), resolve: (pointers) => resolveFiles(pointers), link: (object, pointers) => fileLinks(object, pointers, 'add') });
   ensureTooltips();
   // The one toolbar row: its view switches and toolbar buttons (host.ui.viewSwitch, host.ui.toolbarButton) in the order
   // they were made lead it, then the module's own items (host.toolbar.set), so a switch never moves when the module's
@@ -6594,6 +6642,22 @@
       link: (object, pointers) => fileLinks(object, pointers, 'add'),
       unlink: (object, pointers) => fileLinks(object, pointers, 'remove'),
       resolve: (pointers) => resolveFiles(pointers),
+      //   take(object, { dropped?, accept?, multiple?, title?, refuse? }) -> [{ pointer, name, group, type, size }]
+      //                            A file dropped on the module, or chosen with its button, as a checked file: the one call for the drop,
+      //                            "Add from the Vault" and the phone route (plan-vault-drop.md). With `dropped` (what host.objects.dropTarget
+      //                            handed: { ref }, or a pointer) it uses that pointer; with nothing dropped it opens the picker
+      //                            (pick, with `multiple` and `title`) and answers [] when the person cancels. Every pointer goes through
+      //                            resolve with this module's own rights, never trusted: a file that is removed, missing, hidden or not in
+      //                            `accept` is left out, and when nothing is left it rejects with a plain sentence ("File removed.", "File
+      //                            missing.", "Not available to you.", "Only pictures can go here.", "That is not a file.") and err.status
+      //                            (404 with err.state as resolve, 415, 400). `accept` is a list of file groups (['image']); none means any file.
+      //                            `refuse` is a sentence: with it nothing is resolved or linked and it rejects with that sentence (403), for a
+      //                            spot that takes no file. With `object` (from host.objects.make()) the files left are linked to it before
+      //                            the answer, so files.src and ui.fileChips work at once; without it nothing is linked (link later, on Save).
+      //   isFile(ref) -> boolean   Whether a dragged pointer ({ ref } as dropTarget handed it, or a pointer) is a file of a space: for a
+      //                            drop target's `over`. It asks nothing of the server, so it does not say the person may see it.
+      take: (object, o) => fileTaker(object, o),
+      isFile: (ref) => isFileRef(ref),
       //   src(pointer, { thumb }) -> a blob: address for an <img>, made in this module's own document, in the page and in a frame
       //                            alike (plan-vault-picture-address.md). Only a picture (JPEG, PNG, WebP, GIF) of this space's Vault
       //                            that this module links from one of its objects (link it first). `thumb: true` asks for the small
