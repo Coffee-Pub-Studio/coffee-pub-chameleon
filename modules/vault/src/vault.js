@@ -1230,6 +1230,24 @@
   }
   $('details-close').addEventListener('click', () => detailsEditor.close());
 
+  // ---- drag a file out (plan-vault-drop.md, step 2) ------------------------------------------------------------------------------------
+  // A file's row or card can be dragged onto another tool (a document, a board, a booking): the drag carries a pointer to the file,
+  // { module: 'vault', kind: 'file', id, scope: 'space', space }, never its bytes. host.objects.draggable does the rest (the label at the
+  // pointer, the hand-over to the tool under it; mouse and pen, never touch, so a phone scrolls as before). The other tool decides
+  // what a drop does and the server decides who may use the file, so this only offers what this person can see now: a row whose file
+  // is no longer in the list (removed, or no longer shared with them) is not a drag. The press that does not move still clicks, ticks and
+  // opens as before (a drag ends without a click); the tick and the More button are not drag handles; the keyboard has no drag
+  // (the other tool's own "Add from the Vault" button is the route there).
+  function dragOfFile(target) {
+    if (info.context.scope !== 'space' || !target || !target.closest) return null;
+    if (target.closest('.menu-btn, .vt-tick, .vt-more, input, textarea, select')) return null;
+    const item = target.closest('.vt-row, .vt-card');
+    if (!item || !item.dataset.id) return null;
+    const f = state.files.find((x) => x.id === item.dataset.id);
+    return f ? { kind: 'file', id: f.id, label: f.name } : null;
+  }
+  if (host.objects && host.objects.draggable) host.objects.draggable($('body'), dragOfFile);
+
   // ---- go -----------------------------------------------------------------------------------------------------------------------------------
   try { const ro = new ResizeObserver(() => { if (!$('app')) { ro.disconnect(); return; } if (!state.loaded) return; if (narrow() !== renderedNarrow && state.view === 'grid') renderBody(); else fitCuts(); }); ro.observe($('app')); } catch { /* no observer */ }
   $('details-body').addEventListener('submit', (e) => e.preventDefault());

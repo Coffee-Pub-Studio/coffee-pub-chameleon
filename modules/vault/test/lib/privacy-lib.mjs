@@ -104,10 +104,11 @@ export async function stop(env, browser, tab) {
 }
 
 // A tab signed in as `who` on the Vault page of the space, in a size and a mode.
-export async function openVault(env, browser, who, { size = 1280, mode = 'light', space, wait = '#module-frame >>> .vt-app:not([hidden])', touch = false } = {}) {
+export async function openVault(env, browser, who, { size = 1280, mode = 'light', space, wait = '#module-frame >>> .vt-app:not([hidden])', touch = false, init = '' } = {}) {
   const tab = new Tab(browser.cdp, {});
   await tab.open(size, mode);
   if (touch) { await tab.cdp.send('Emulation.setDeviceMetricsOverride', { width: size, height: 900, deviceScaleFactor: 1, mobile: true }, tab.sid); await tab.cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }, tab.sid); }
+  if (init) await tab.cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: init }, tab.sid);
   for (const kv of env.jars[who].split('; ')) { const i = kv.indexOf('='); await tab.cdp.send('Network.setCookie', { name: kv.slice(0, i), value: kv.slice(i + 1), url: env.server.base, httpOnly: true }, tab.sid); }
   // A busy machine (the Vault with 200 people, or other checks running) can be slow to draw: one more try before it counts as a failure.
   for (let attempt = 1; ; attempt += 1) {
