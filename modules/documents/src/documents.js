@@ -905,7 +905,7 @@
     $('read-meta').textContent = `Edited by ${got.rec.editedByName}, ${when(got.rec.editedAt)}`;
     paintTags();
     restoreHead();
-    const built = dlBuild(dlDescribe(got.text, lex), doc, { picture: drawPicture });
+    const built = dlBuild(dlDescribe(got.text, lex), doc, { picture: drawPicture, object: drawFileLineRead });
     flow = { root: built, entries: flowEntries(built) };
     paginateRead();
     $('read').scrollTop = top;
@@ -1381,13 +1381,15 @@
       note(`${removed} ${removed === 1 ? 'picture' : 'pictures'} removed.${stayed ? ` ${stayed} could not be removed and stay.` : ''}`);
     } catch (err) { note('The pictures could not be checked. Try again in a moment.'); } finally { tidying = false; }
   }
-  // Pictures from the Vault (decision 15): the object picker kept to files, then only the pictures among them go in, each as
-  // ![words](object:<module>:file:<id>). The document links the files first (host.files.src shows only what the module links), and keeps
-  // those links true as the text changes (syncFileLinks).
-  let fileLinked = new Map(); // document id -> the Vault pictures last linked, as a text
+  // Files from the Vault (plan-vault-drop.md, plan-documents-pictures.md decision 15). The button and a file dropped on the text are one call,
+  // host.files.take, which picks (or takes the drop), checks every file with this module's own rights and leaves out one that is gone or hidden.
+  // A picture goes in as ![words](object:<module>:file:<id>), any other file as a link line, [name](object:<module>:file:<id>): both point at the
+  // Vault file, nothing is copied. The document links the files first (host.files.src shows only what the module links, and "where it is
+  // used" comes from the links) and keeps those links true as the text changes (syncFileLinks).
+  let fileLinked = new Map(); // document id -> the Vault files last linked, as a text
   async function syncFileLinks(docId, text) {
     if (!host.files || !host.objects || !host.objects.make) return;
-    const ids = dlFilePictureIds(text).slice(0, DL_FILE_PICTURES_MOST);
+    const ids = dlFileIds(text).slice(0, DL_FILES_MOST);
     const key = ids.join(',');
     if ((fileLinked.get(docId) || '') === key) return;
     try { await host.objects.setLinks(host.objects.make('document', docId), ids.map(filePointer), { kind: 'file' }); fileLinked.set(docId, key); } catch (err) { /* asked again at the next change */ }
@@ -1397,35 +1399,113 @@
     clearTimeout(fileLinkTimer);
     fileLinkTimer = setTimeout(() => { if (ed && !ed.lost && !joining() && ed.editor) syncFileLinks(ed.id, ed.editor.getText()); }, 1500);
   }
+  // `dropped` is what the drop handed over (it is used as the one file); with none the picker opens. `at` is the place in the text it landed.
   let picking = false;
-  async function pickVaultPictures() {
-    if (!canEdit || !ed || ed.lost || joining() || !ed.editor.insertPictures || picking || !host.files || !host.files.pick || (ed.co && coReadOnly())) return;
+  async function addFromVault(dropped, at) {
+    if (!canEdit || !ed || ed.lost || joining() || !ed.editor.insertFiles || picking || !host.files || !host.files.take || (ed.co && coReadOnly())) return;
     const mine = ed;
     const editor = ed.editor;
     const live = () => ed === mine && !mine.lost && mine.editor === editor;
     picking = true;
     try {
       let got = [];
-      try { got = await host.files.pick({ multiple: true, title: 'Add a picture from the Vault' }); } catch (err) { note(cleanMsg(err)); return; }
+      try { got = await host.files.take(null, dropped ? { dropped } : { multiple: true, title: 'Add from the Vault' }); } catch (err) { note(cleanMsg(err)); return; }
       if (!got.length || !live()) return;
-      let facts = [];
-      try { facts = await host.files.resolve(got); } catch (err) { note('Those files could not be checked. Try again in a moment.'); return; }
-      const have = dlFilePictureIds(editor.getText());
-      const list = [];
-      got.forEach((p, i) => {
-        const f = facts[i];
-        const id = `${p.module}:file:${p.id}`;
-        if (f && f.group === 'image' && !f.state && !list.some((x) => x.id === id)) list.push({ id, pointer: p, alt: dlCleanLine(String(f.name || '').replace(/\.[A-Za-z0-9]{1,5}$/, ''), DL.altMax) });
-      });
-      const canTake = Math.max(0, DL_FILE_PICTURES_MOST - have.filter((id) => !list.some((x) => x.id === id)).length);
-      const take = list.slice(0, canTake);
-      if (!take.length) { note(list.length ? `A document can hold ${DL_FILE_PICTURES_MOST} pictures from the Vault.` : 'Only pictures can go in a document.'); return; }
+      const { take, over } = dlFilesPlan(got, dlFileIds(editor.getText()));
+      if (!take.length) { note(`A document can hold ${DL_FILES_MOST} files from the Vault.`); return; }
       try { await host.files.link(host.objects.make('document', mine.id), take.map((x) => x.pointer)); } catch (err) { note(cleanMsg(err)); return; }
-      if (!live()) { note('The document closed before the picture went in.'); return; }
-      editor.insertPictures(take.map((x) => ({ id: x.id, alt: x.alt })));
-      fileLinked.set(mine.id, dlFilePictureIds(editor.getText()).slice(0, DL_FILE_PICTURES_MOST).join(','));
-      note(take.length < got.length ? 'Only the pictures went in.' : '');
+      if (!live()) { note('The document closed before the file went in.'); return; }
+      editor.insertFiles(take.map((x) => ({ id: x.id, alt: x.alt, link: x.link })), at);
+      fileLinked.set(mine.id, dlFileIds(editor.getText()).slice(0, DL_FILES_MOST).join(','));
+      note(over ? `A document can hold ${DL_FILES_MOST} files from the Vault. The rest did not go in.` : '');
     } finally { picking = false; }
+  }
+  // A link line draws as the file's name, from what the Vault says about the file now (a rename follows). A file that was removed, is missing
+  // or is not for this person reads so, as the shared file chip does, and is not opened. Many lines ask in one call, and ask again when the
+  // library changes. A press opens the file in the file window (the reading view; Ctrl or Cmd with a click, or Enter on a picked line, in the editor).
+  const factCache = new Map(); // '<module>:<id>' -> the promise of what resolve said
+  let factQueue = [];
+  async function flushFacts() {
+    const batch = factQueue;
+    factQueue = [];
+    for (let i = 0; i < batch.length; i += 40) {
+      const part = batch.slice(i, i + 40);
+      let got = [];
+      try { got = await host.files.resolve(part.map((x) => filePointer(`${x.ref.module}:file:${x.ref.id}`))); } catch (err) { got = []; }
+      part.forEach((x, k) => { if (!got[k]) factCache.delete(x.key); x.done(got[k] || { state: 'hidden' }); });
+    }
+  }
+  function fileFact(ref) {
+    const key = `${ref.module}:${ref.id}`;
+    if (factCache.has(key)) return factCache.get(key);
+    const p = new Promise((done) => { factQueue.push({ key, ref, done }); if (factQueue.length === 1) setTimeout(flushFacts, 0); });
+    factCache.set(key, p);
+    return p;
+  }
+  const fileLines = new Set(); // { e, ref, inEditor }
+  async function paintFileLine(line) {
+    const f = await fileFact(line.ref);
+    const e = line.e;
+    const words = dlFileLineWords(f, e.textContent);
+    e.setAttribute('data-state', words.state);
+    e.textContent = words.text;
+    if (words.state !== 'ok') { e.removeAttribute('tabindex'); e.removeAttribute('role'); e.removeAttribute('title'); return; }
+    e.title = line.inEditor ? 'Ctrl or Cmd with a click opens the file' : 'Open the file';
+    if (!line.inEditor) { e.tabIndex = 0; e.setAttribute('role', 'link'); }
+  }
+  function drawFileLine(e, ref, inEditor) {
+    if (!ref || ref.kind !== 'file' || !host.files || !host.files.resolve) return;
+    e.classList.add('dl-file');
+    const line = { e, ref, inEditor: Boolean(inEditor) };
+    fileLines.add(line);
+    paintFileLine(line);
+  }
+  const drawFileLineRead = (e, ref) => drawFileLine(e, ref, false);
+  const drawFileLineEdit = (e, ref) => drawFileLine(e, ref, true);
+  function repaintFileLines() {
+    factCache.clear();
+    for (const line of fileLines) { if (!line.e.isConnected) fileLines.delete(line); else paintFileLine(line); }
+  }
+  host.on('library', repaintFileLines);
+  host.on('links', repaintFileLines);
+  function openFileLine(e) {
+    if (!e || e.getAttribute('data-state') !== 'ok') return;
+    Promise.resolve().then(() => host.files.open(filePointer(`${e.getAttribute('data-module')}:file:${e.getAttribute('data-id')}`))).catch((err) => note(cleanMsg(err)));
+  }
+  const fileLineOf = (target) => (target && target.closest ? target.closest('.dl-object.dl-file') : null);
+  $('page').addEventListener('click', (e) => { const l = fileLineOf(e.target); if (l) { e.preventDefault(); openFileLine(l); } });
+  $('page').addEventListener('keydown', (e) => { const l = fileLineOf(e.target); if (l && e.key === 'Enter') { e.preventDefault(); openFileLine(l); } });
+  $('edit-rich').addEventListener('click', (e) => { const l = fileLineOf(e.target); if (l && (e.ctrlKey || e.metaKey)) { e.preventDefault(); openFileLine(l); } });
+  $('edit-rich').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || !ed || !ed.editor.pickedFile) return;
+    const picked = ed.editor.pickedFile();
+    if (!picked) return;
+    e.preventDefault(); e.stopPropagation(); // Enter on a picked link line opens it (it would otherwise replace it with a new line)
+    openFileLine(fileLinesFor(picked));
+  }, true);
+  // The drawn line of a picked file (the editor holds the node, the page the element).
+  function fileLinesFor(picked) {
+    for (const line of fileLines) if (line.inEditor && line.e.isConnected && line.e.getAttribute('data-id') === picked.id && line.e.getAttribute('data-module') === picked.module) return line.e;
+    return null;
+  }
+  // A Vault file dropped on the text (plan-drop.md's drop target, one call for every module: host.files.take). Over the editor it is marked; let
+  // go there, it goes in where it landed. Anything that is not a file is left alone, and so is a drop on the reading view or a read-only text.
+  if (host.objects && host.objects.dropTarget && host.files && host.files.take) {
+    const editing = () => canEdit && ed && !ed.lost && !joining() && ed.editor && ed.editor.insertFiles && !(ed.co && coReadOnly());
+    const boxAt = (pt) => { const t = host.objects.elementAt(pt); const b = t && t.closest ? t.closest('#edit-rich, #edit-text') : null; return b && !b.hidden ? b : null; };
+    let dropMarked = null;
+    const clearDrop = () => { if (dropMarked) dropMarked.classList.remove('is-drop'); dropMarked = null; };
+    host.objects.dropTarget({
+      over: (pt, ref) => { clearDrop(); if (!ref || !host.files.isFile(ref) || !editing()) return; const b = boxAt(pt); if (b) { b.classList.add('is-drop'); dropMarked = b; } },
+      leave: clearDrop,
+      drop: (ref, pt, dragged) => {
+        clearDrop();
+        if (!ref || !host.files.isFile(ref) || !editing() || !boxAt(pt)) return;
+        const box = host.rootElement.getBoundingClientRect();
+        const at = ed.editor.posAt ? ed.editor.posAt({ x: pt.x + box.left, y: pt.y + box.top }) : null;
+        addFromVault(dragged, at === null ? undefined : at);
+      },
+    });
   }
   let pictureInput = null;
   function pickPictures() {
@@ -1456,10 +1536,10 @@
     const box = $('edit-rich');
     $('editor').scrollTop = 0; // a new document starts at its top, not where the last one was scrolled to
     ta.hidden = rich || Boolean(shared); box.hidden = !(rich || shared);
-    const big = { sizeMax: DL.sizeMax, onTooBig: () => note(PASTE_TOO_BIG), onFiles: addPictures, onPicture: pictureMenu, pictureSrc, onPictureLoad: () => { if (ed && ed.editor && ed.editor.measurePages) ed.editor.measurePages(); } };
+    const big = { sizeMax: DL.sizeMax, onTooBig: () => note(PASTE_TOO_BIG), onFiles: addPictures, onPicture: pictureMenu, pictureSrc, fileLine: drawFileLineEdit, onPictureLoad: () => { if (ed && ed.editor && ed.editor.measurePages) ed.editor.measurePages(); } };
     ed.editor = shared ? dlRichEditor(DlPM, doc, lex, box, { shared, ...big }) : rich ? dlRichEditor(DlPM, doc, lex, box, big) : dlTextareaEditor(ta, doc, { ...big, PM: DlPM });
     ed.editor.onChange(typed);
-    if (!fileLinked.has(ed.id)) fileLinked.set(ed.id, dlFilePictureIds(ed.editor.getText()).slice(0, DL_FILE_PICTURES_MOST).join(',')); // what the text holds as it opens is what is linked
+    if (!fileLinked.has(ed.id)) fileLinked.set(ed.id, dlFileIds(ed.editor.getText()).slice(0, DL_FILES_MOST).join(',')); // what the text holds as it opens is what is linked
     ed.editor.onChange(syncFileLinksSoon);
     ed.editor.onChange(() => { sizeEditSoon(); keepCaret(); });
     if (ed.editor.onSelect) ed.editor.onSelect(paintActive);
@@ -2431,7 +2511,7 @@
     const entry = (id, label, icon) => ({ id, label, icon, ...(rich && !dlRichCan(id) ? { disabled: true } : {}), onClick: () => applyFormat(id) });
     host.menu.show({
       id: 'insert', at: { x: e && Number.isFinite(e.x) ? e.x : 100000, y: 4 },
-      items: dlRichInsertItems([entry('grid', 'Table', 'table-cells'), entry('formula', 'Formula', 'square-root-variable'), { id: 'picture', label: 'Picture', icon: 'image', onClick: pickPictures }, ...(host.files && host.files.pick ? [{ id: 'vault-picture', label: 'Picture from the Vault', icon: 'folder-open', onClick: pickVaultPictures }] : []), { id: 'break', label: 'Page break', icon: 'scissors', onClick: () => applyFormat('pagebreak') }], gridItems()),
+      items: dlRichInsertItems([entry('grid', 'Table', 'table-cells'), entry('formula', 'Formula', 'square-root-variable'), { id: 'picture', label: 'Picture', icon: 'image', onClick: pickPictures }, ...(host.files && host.files.take ? [{ id: 'vault-file', label: 'Add from the Vault', icon: 'folder-open', onClick: () => addFromVault() }] : []), { id: 'break', label: 'Page break', icon: 'scissors', onClick: () => applyFormat('pagebreak') }], gridItems()),
       onClose: () => { if (ed && !ed.lost) ed.editor.focus(); }, // Escape or a press outside: the keyboard goes back to the editor
     });
   }
@@ -3064,7 +3144,7 @@
       sheet.id = 'dl-print';
       sheet.append(el('h1', 'doc-title', cur.title));
       const body = el('div', 'page dl-flow');
-      body.append(dlBuild(dlDescribe(cur.text, lex), doc, { picture: drawPicture }));
+      body.append(dlBuild(dlDescribe(cur.text, lex), doc, { picture: drawPicture, object: drawFileLineRead }));
       sheet.append(body);
       app.append(sheet);
       await picturesLoaded(body); // the printout starts with its pictures drawn
