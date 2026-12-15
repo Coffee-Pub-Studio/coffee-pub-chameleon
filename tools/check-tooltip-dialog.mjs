@@ -9,7 +9,10 @@
  *   - moving straight from one control to the next inside one shadow root (a module's window), pointer glided in steps, does not
  *     change the label, or the label stays when the pointer goes away (over/out stop at a shadow root; tooltip.js follows pointermove);
  *   - after the dialog closes, the label is left in the closed dialog (it must go back to the body) or a control on the page
- *     under it no longer shows its label on top.
+ *     under it no longer shows its label on top;
+ *   - Tab moving between controls inside one shadow root (a module) does not show each control's label, or the label stays when
+ *     Tab reaches a control with none (the document hears no focusin/focusout for moves inside a shadow root; tooltip.js listens
+ *     on each shadow root it meets).
  * Skipped, and said so, when there is no Chromium (set CHROME_PATH). A skip is not a pass.
  */
 import fs from 'node:fs';
@@ -30,6 +33,7 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8"><link rel="styles
 <button id="a" data-tip="Close" style="position:absolute;left:200px;top:100px">A</button>
 <button id="b" data-tip="Second" style="position:absolute;left:300px;top:100px">B</button>
 <div id="host" style="position:absolute;left:100px;top:200px"></div></dialog>
+<div id="khost" style="position:fixed;left:20px;top:300px"></div>
 <script src="/tooltip.js"></script></body></html>`;
 
 // The label's centre, the topmost element there, and whether that is the label (or inside it).
@@ -120,6 +124,32 @@ else {
     ok(after, 'after the dialog closed, the label is still inside it (it must go back to the body)');
     p = await hover("document.getElementById('page')");
     ok(p.shown && p.text === 'On the page' && p.onTop && p.parent === 'BODY', 'after the dialog closed, a control on the page does not show its label on top');
+
+    // Keyboard: Tab through the controls of one shadow root. Only the first entry reaches the document; the moves after it stay inside.
+    await tab.eval(`(() => {
+      const s = document.getElementById('khost').attachShadow({ mode: 'open' });
+      s.innerHTML = '<button id="k1" data-tip="First by keyboard">1</button><button id="k2" data-tip="Second by keyboard">2</button><button id="k3">3</button><button id="k4" data-tip="Fourth by keyboard">4</button>';
+    })()`);
+    await tab.eval('document.activeElement && document.activeElement.blur()');
+    const tabKey = async () => {
+      const k = { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9 };
+      await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...k }, tab.sid);
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...k }, tab.sid);
+    };
+    const focusedId = () => tab.eval("(() => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return a ? a.id : ''; })()");
+    for (let i = 0; i < 8 && (await focusedId()) !== 'k1'; i += 1) { await tabKey(); await sleep(60); }
+    ok((await focusedId()) === 'k1', 'Tab did not reach the first control in the shadow root (the check itself is broken)');
+    p = await waitText('First by keyboard');
+    ok(p.shown && p.text === 'First by keyboard', 'by keyboard, the first control in a shadow root does not show its label');
+    await tabKey();
+    p = await waitText('Second by keyboard');
+    ok(p.shown && p.text === 'Second by keyboard', 'by keyboard, the next control in the same shadow root does not show its label (the document hears no focusin for it)');
+    await tabKey();
+    p = await waitText(null);
+    ok(!p.shown, 'by keyboard, a control with no label in the same shadow root: the previous label stays on screen');
+    await tabKey();
+    p = await waitText('Fourth by keyboard');
+    ok(p.shown && p.text === 'Fourth by keyboard', 'by keyboard, a later control in the same shadow root does not show its label');
     await tab.close();
   } finally {
     try { child.kill(); } catch { /* gone */ }

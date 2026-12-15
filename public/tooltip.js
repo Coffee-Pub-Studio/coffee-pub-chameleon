@@ -120,14 +120,39 @@
     over = null; // the pointer left the window
     if (cur || timer) hide();
   });
-  document.addEventListener('focusin', (e) => {
+  // Focus is followed on the document and on every shadow root it meets. Moving focus between two controls inside one shadow root (a
+  // module) makes a focusin/focusout whose target and relatedTarget are the same host for the page, and the browser stops such an event
+  // at the shadow root, so the document hears only the first control. The roots on an event's path get the same listeners, once each, so
+  // the next controls are heard too (a nested root is met on the path of the event at its parent root). An event heard on a root and again
+  // on the document is handled once.
+  const seen = new WeakSet();
+  const handled = new WeakSet();
+  function meet(e) {
+    for (const n of e.composedPath()) {
+      if (n instanceof ShadowRoot && !seen.has(n)) {
+        seen.add(n);
+        n.addEventListener('focusin', onFocusIn);
+        n.addEventListener('focusout', onFocusOut);
+      }
+    }
+  }
+  function onFocusIn(e) {
+    if (handled.has(e)) return;
+    handled.add(e);
+    meet(e);
     const el = asker(e);
     if (!el) return;
     // Keyboard focus only: a click focuses a button too, and must not show a label.
     const target = e.composedPath()[0];
     if (target instanceof Element && target.matches(':focus-visible')) show(el);
-  });
-  document.addEventListener('focusout', hide);
+  }
+  function onFocusOut(e) {
+    if (handled.has(e)) return;
+    handled.add(e);
+    hide();
+  }
+  document.addEventListener('focusin', onFocusIn);
+  document.addEventListener('focusout', onFocusOut);
   document.addEventListener('close', hide, true); // a dialog closing (close does not bubble): the label goes back to the body
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && cur) hide(); }, true);
   document.addEventListener('pointerdown', (e) => {
