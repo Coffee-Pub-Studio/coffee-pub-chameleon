@@ -273,6 +273,9 @@ try {
     const after = (await me(A)).limits;
     assert.equal(after.writes.usedToday - before.writes.usedToday, 1, 'one write');
     assert.deepEqual([after.files.usedToday, after.files.bytesToday, after.files.perDay, after.files.bytesPerDay, after.files.fileBytes], [1, first.size, 20, 200 * MB, 25 * MB]);
+    // The owner's page reads the same numbers from the log's first page (it cannot read the agent's me): an ordinary agent's usedToday carries them.
+    const logged = (await call(server, 'GET', `/api/users/${A.key}/agent-log`, { cookie: admin })).json.usedToday;
+    assert.deepEqual(logged.files, after.files, 'the log\'s usedToday.files is the me answer\'s limits.files');
     const line = logLines(dataDir, A.key).find((l) => l.file === first.id);
     assert.ok(line, 'a log line names the file');
     assert.deepEqual([line.route, line.method, line.space, line.module, line.status, line.kind, line.size], ['/api/modules/:id/library', 'POST', S1, 'vault', 201, 'write', first.size]);

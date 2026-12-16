@@ -11,7 +11,7 @@
  *     is off, the server's sentence is read), Delete (typed confirm) and What it did (the log in plain words, notes for a line over
  *     its limit or a refused token, paged with Show older);
  *   - no Post in Chat switch: the agent's page says what agents may do is set on Roles (plan-agent-matrix.md); What it did
- *     reads the Chat lines (Read Chat, Posted in Chat, Refused post);
+ *     reads the Chat lines (Read Chat, Posted in Chat, Refused post) and the Vault lines (Added a file to Vault, Refused file), and the Limits panel draws the file lines;
  *   - the Roles grid (plan-agent-matrix.md, step 2): the Agent column only when the server's `columns` has it; a cell on the server's
  *     `never.agent` list has no box (and is kept aligned); the Agents row has a box only under Agent; the sentence of what an agent
  *     never does is under the grid; a tick saves as it is clicked and is kept; the links to Roles resolve; 1280 and 390 wide;
@@ -432,6 +432,9 @@ async function main() {
     lines.push({ at: at(204), agent: agent.key, token: 'tok1', method: 'GET', route: '/api/agent/me', space: null, module: null, action: null, request: null, message: null, status: 401, address: '203.0.113.9', kind: null });
     const chatLine = (n, method, status, message) => ({ at: at(n), agent: agent.key, token: 'tok1', method, route: '/api/spaces/:id/chat', space: space.id, action: null, request: null, message, status, address: '203.0.113.9', kind: method === 'GET' ? 'read' : 'write' });
     lines.push(chatLine(205, 'GET', 200, 12), chatLine(206, 'GET', 200, 1), chatLine(207, 'POST', 200, 'a1b2c3d4e5f6'), chatLine(208, 'POST', 403, null), chatLine(209, 'GET', 200, 0));
+    // A file added to the Vault (plan-agent-vault.md, step 3): a kept one has its id and size (never a name), any refusal reads "Refused file".
+    const fileLine = (n, status, extra) => ({ at: at(n), agent: agent.key, token: 'tok1', method: 'POST', route: '/api/modules/:id/library', space: space.id, module: 'vault', action: null, request: null, message: null, status, address: '203.0.113.9', kind: 'write', ...extra });
+    lines.push(fileLine(212, 201, { file: 'a1b2c3d4e5f6a1b2c3d4e5f6', size: 2048 }), fileLine(213, 400, {}), fileLine(214, 429, {}));
     // The shapes are the server's own (server/agent-log.js): a read's count is a NUMBER, a post's id a 12-hex string.
     fs.writeFileSync(path.join(logDir, '2026-10-14.jsonl'), lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
 
@@ -532,6 +535,14 @@ async function main() {
       expect(chatRows.some((r) => r.what === 'Read Chat in ' + SPACE_NAME && r.text.includes('12 messages')) && chatRows.some((r) => r.what === 'Read Chat in ' + SPACE_NAME && /1 message(?!s)/.test(r.text)) && chatRows.some((r) => r.what === 'Read Chat in ' + SPACE_NAME && r.text.includes('0 messages')), 'a Chat read (count as a number) does not say "12 messages", "1 message" and "0 messages"');
       expect(row('Posted in Chat in ' + SPACE_NAME) && !row('Posted in Chat in ' + SPACE_NAME).text.includes('a1b2c3d4e5f6'), 'a post is not "Posted in Chat in <space>", or it shows the message id');
       expect(row('Refused post in ' + SPACE_NAME) && row('Refused post in ' + SPACE_NAME).text.includes('didn\'t work (403)'), 'a refused post is not "Refused post in <space>"');
+    }
+    {
+      const fileRows = await tab.eval(`[...document.querySelectorAll('[data-agent-log] li')].filter((l) => /file/.test(l.querySelector('.agent-log-what').textContent)).map((l) => ({ what: l.querySelector('.agent-log-what').textContent, text: l.textContent }))`);
+      expect(fileRows.filter((r) => r.what === 'Added a file to Vault in ' + SPACE_NAME).length === 1 && !fileRows.find((r) => r.what === 'Added a file to Vault in ' + SPACE_NAME).text.includes('a1b2c3d4e5f6'), `a kept file is not "Added a file to Vault in <space>" without its id (${fileRows.map((r) => r.what).join(' | ')})`);
+      expect(fileRows.filter((r) => r.what === 'Refused file in ' + SPACE_NAME && /didn't work \((400|429)\)/.test(r.text)).length === 2, `a refused file is not "Refused file in <space>" with its status (${fileRows.map((r) => r.what + ' / ' + r.text).join(' | ')})`);
+      // The Limits panel's file lines, from the numbers the agent's own me answer carries (limits.files).
+      const fl = await tab.eval(`import('/agent-page.js').then((m) => ({ some: m.fileLines({ fileBytes: 26214400, perDay: 20, usedToday: 3, bytesPerDay: 209715200, bytesToday: 5242880 }), none: m.fileLines(undefined), over: m.fileLines({ fileBytes: 26214400, perDay: 20, usedToday: 25, bytesPerDay: 209715200, bytesToday: 300000000 }) }))`);
+      expect(fl.some.join('|') === 'Files left today: 17 of 20, up to 25 MB each|File size left today: 195 MB of 200 MB' && fl.none.length === 0 && fl.over[0].startsWith('Files left today: 0 of 20') && fl.over[1].startsWith('File size left today: 0 B of 200 MB'), `the Limits panel's file lines read ${JSON.stringify(fl)}`);
     }
     await shot(tab, 'agent-page-1280-dark');
     await tab.switchMode('light'); await tab.settle();
