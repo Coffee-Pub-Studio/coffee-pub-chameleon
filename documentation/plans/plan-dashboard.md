@@ -4,6 +4,8 @@
 
 **Status:** Built: the contract, the dashboard on the rooms page, Who is around, the Calendar, To-do and Polls widgets, opening an item in its room's pane, and retiring the header items for modules that have a widget. What is left is the open questions and customising the layout. The decisions below were made with the author. Phase 5, a rollup of what is happening in a space on that space's tile on home, was added as a direction on 2026-10-02 (Thomas); it is not a contract yet. This plan predates the Names: a room is now a space, a widget a tile, a pane a module on the canvas, an item an object, and Magpie is Collaborator.
 
+**See also, 2026-12-16:** [plan-today](plan-today.md), a draft for Thomas, proposes a Today section on Home; its phase 3 would answer phase 5 here (the space tile's rollup) and its question 5 is about which tiles stay. Nothing in this plan is changed by it until Thomas decides.
+
 ## What it is
 
 A dashboard on the rooms page, in a sidebar on the left with the room cards in two columns on the right under a Who is around strip, across all of a person's rooms: what is coming up, what is due, which polls need a vote, and who is around. It replaces the dedicated module pages in the header. It is made of widgets, small views that modules provide and Magpie hosts.
