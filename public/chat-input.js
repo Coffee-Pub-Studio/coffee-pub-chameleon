@@ -779,6 +779,11 @@ export const ASK_MAX = 1000;
 export const ATTACH_TEXT_MAX = 8000;
 export const ATTACH_LABEL_MAX = 60;
 export const ATTACH_REFS_MAX = 12;
+// A question cut to ASK_MAX characters as people count them (code points), so an emoji is never split in half. The one place a
+// question is cut: the bridge (module-host.js) uses it for host.chat.ask, host.ai.ask and the Assistant action.
+export function cutQuestion(question) {
+  return [...String(question ?? '').trim()].slice(0, ASK_MAX).join('');
+}
 export function questionTooLong(question) {
   const n = [...String(question || '')].length;
   return n > ASK_MAX ? `A question is at most ${ASK_MAX.toLocaleString('en-US')} characters; this one is ${n.toLocaleString('en-US')}.` : '';
