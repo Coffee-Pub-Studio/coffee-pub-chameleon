@@ -130,7 +130,7 @@
       {
         "name": "addFile",
         "label": "Put a Vault file on the board",
-        "description": "Put a file of the {space}'s Vault on a board, as a picture block for a JPEG, PNG, WebP or GIF and as a file card for any other, to the right of what is there unless a place is given.",
+        "description": "Put a file of the {space}'s Vault on a board, as a picture block for a JPEG, PNG, WebP or GIF and as a file block for any other, to the right of what is there unless a place is given.",
         "effect": "write",
         "aiChat": false,
         "input": {
@@ -144,7 +144,7 @@
         },
         "inputHints": {
           "board": "the board's id; leave it out for the first board",
-          "file": "The file's pointer, as add_file answered it. Only a file of this space that you may see.",
+          "file": "The file's pointer, as add_file answered it. Only a file of this {space} that you may see.",
           "alt": "For a picture: a few words that say what it shows.",
           "w": "For a picture: its width on the board. It is 320 by 240 when w and h are left out, and a picture of another shape is stretched, so give the picture's own shape.",
           "h": "For a picture: its height on the board. See w."
