@@ -293,8 +293,10 @@ await test('pages: Profile\'s Calendar feed section and the owner\'s row, Manage
   const calendarsTab = profileHtml.slice(profileHtml.indexOf('data-part="calendars"'), profileHtml.indexOf('data-part="spaces"'));
   assert.ok(calendarsTab.includes('id="section-external"') && calendarsTab.includes('id="section-feed"'), 'both sections are in the Calendar section');
   assert.ok(calendarsTab.indexOf('id="section-external"') < calendarsTab.indexOf('id="section-feed"'), 'coming in, then going out');
-  // Profile is a settings place (plan-settings-cleanup.md, step 5): Calendars sits under Modules, hidden until there is something to show.
-  assert.match(profileJs, /\{ id: 'modules', heading: 'Modules', items: \[[^\n]*itemOf\('calendars', \{ hidden: true \}\)/, 'the section is under Modules and starts hidden');
+  // Profile is a settings place (plan-settings-cleanup.md, step 5): Calendars sits in the modules group, hidden until there is something to show.
+  // The group's heading is the environment's word for modules, set once the page knows its words (not a fixed "Modules").
+  assert.match(profileJs, /\{ id: 'modules', heading: '', items: \[[^\n]*itemOf\('calendars', \{ hidden: true \}\)/, 'the section is in the modules group and starts hidden');
+  assert.match(profileJs, /place\.setHeading\('modules', word\('module', \{ many: true, cap: true \}\)\);/, 'the group is headed with the environment\'s word for modules');
   assert.match(profileJs, /showSection\('calendars', shown\);/, 'shown once there is something to show');
   assert.match(calendarsTab, /<li class="address-row" id="feed-row">[\s\S]*?<strong class="address-name">Everything<\/strong>\s*<span class="sdk-status" id="feed-row-state">/, 'Everything is the first row, with the owner\'s pill');
   assert.match(profileHtml, /<template id="address-row-template">\s*<li class="address-row" data-space>/, 'a space row comes from the template');
