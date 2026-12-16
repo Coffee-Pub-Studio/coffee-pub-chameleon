@@ -496,7 +496,9 @@
   const airlineStore = new Map();
   const airlineRowsNow = () => airlineRowsFrom([...airlineStore].map(([code, v]) => ({ key: airlineKeyOf(code), value: v.value })));
   const useAirlines = () => { airlines = airlineListWith(airlineRowsNow()); };
-  const mayAirlines = host.can('airlines');
+  // Owners and the admin only (Thomas, 2026-12-08, #1552): the airlines are environment data, saved for every trip, which the server
+  // gives to owners alone; a moderator's rights belong to one space, so the space's own answer to the permission is not asked.
+  const mayAirlines = Boolean(info.user && (info.user.role === 'owner' || info.user.role === 'admin'));
   // The phase boundaries of a space with phases, grouped by the joint they sit at (drawn, never stored). A phase starting on S is a
   // boundary after the day before S; a dated phase ending on E, after E. Boundaries before the first shown day gather at the head
   // (key ''), those from the last shown day on at the tail (key = the last day). Every start and every end is a cap of its own,

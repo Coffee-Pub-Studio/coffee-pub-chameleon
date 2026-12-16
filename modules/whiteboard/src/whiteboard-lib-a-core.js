@@ -246,6 +246,9 @@
   const WB_VALIGN_BY_ID = new Map(WB_VALIGNS.map((x) => [x.id, x]));
   // How a block's words sit now: its own choice, else its type's usual (null: the type has none). `def` is the block type.
   const wbValignOf = (block, def) => (!def || !def.valign ? null : WB_VALIGN_BY_ID.has(block.valign) ? block.valign : def.valign);
+  // How a block's vertical align is said to a screen reader, as part of the block's name ('' for a block type with none).
+  const WB_VALIGN_SAYS = { top: 'text at the top', middle: 'text in the middle', bottom: 'text at the bottom' };
+  const wbValignSays = (block, def) => WB_VALIGN_SAYS[wbValignOf(block, def)] || '';
   // The one value every block has for a words field (size, align, valign), undefined when they differ, null when none has
   // the field. get(block) gives the block's value.
   function wbAgreedWords(list, get) {

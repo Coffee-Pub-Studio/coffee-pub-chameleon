@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const src = path.resolve(process.argv[2] || path.join(root, 'modules/whiteboard/src'));
-const NAMES = ['createHistory', 'wbApplyChanges', 'wbClean', 'blockTypes', 'wbValignOf', 'wbFontsShown', 'wbNextWords', 'wbBearsWords', 'wbStripPlan'];
+const NAMES = ['createHistory', 'wbApplyChanges', 'wbClean', 'blockTypes', 'wbValignOf', 'wbValignSays', 'wbFontsShown', 'wbNextWords', 'wbBearsWords', 'wbStripPlan'];
 let passed = 0;
 const fails = [];
 const check = (ok, what) => { if (ok) passed += 1; else fails.push(what); };
@@ -30,7 +30,7 @@ const missing = NAMES.filter((n) => typeof lib[n] === 'undefined');
 if (missing.length) fails.push(`the libs have no ${missing.join(', ')}`);
 
 if (!missing.length && !fails.length) {
-  const { wbClean, blockTypes, wbValignOf, wbFontsShown, wbBearsWords, wbStripPlan } = lib;
+  const { wbClean, blockTypes, wbValignOf, wbValignSays, wbFontsShown, wbBearsWords, wbStripPlan } = lib;
   const make = (type, extra = {}) => wbClean({ ...blockTypes.get(type).create(), id: `${type}1`, type, x: 0, y: 0, ...extra });
   const defOf = (b) => blockTypes.get(b.type);
 
@@ -47,6 +47,12 @@ if (!missing.length && !fails.length) {
   const old = wbClean({ ...blockTypes.get('table').create(), id: 't', type: 'table', x: 0, y: 0, valign: undefined, align: 'left' });
   check(!('valign' in old) && wbValignOf(old, defOf(old)) === 'top' && old.align === 'left', 'an existing table (no valign, left) reads as top and left');
   check(wbValignOf(make('text'), defOf(make('text'))) === null, 'a text block has none');
+
+  // said to a screen reader (the block's name): where its words sit, its own choice or its type's usual; nothing for a type with none
+  const says = (type, extra) => wbValignSays(make(type, extra), defOf(make(type)));
+  check(says('note') === 'text at the top' && says('rect') === 'text in the middle' && says('table', { valign: undefined }) === 'text at the top', 'a block without valign says its type\'s usual place');
+  check(says('note', { valign: 'middle' }) === 'text in the middle' && says('rect', { valign: 'bottom' }) === 'text at the bottom' && says('table', { valign: 'bottom' }) === 'text at the bottom', 'a block says its own choice');
+  check(says('text') === '' && says('frame') === '', 'a text block and a frame say nothing');
 
   // a new table
   const fresh = make('table');

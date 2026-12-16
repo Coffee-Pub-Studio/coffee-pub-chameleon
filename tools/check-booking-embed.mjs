@@ -31,7 +31,7 @@ import { findBrowser } from './shots.mjs';
 import { launchBrowser, stopBrowser } from './browser-launch.mjs';
 
 const require = createRequire(import.meta.url);
-const { embedOrigin, frameAncestors, PAGE_CSP } = require('../server/share-links.js');
+const { embedOrigin, embedAllowed, frameAncestors, PAGE_CSP } = require('../server/share-links.js');
 let n = 0;
 const ok = (cond, msg) => { assert.ok(cond, msg); n += 1; };
 const same = (a, b, msg) => { assert.deepEqual(a, b, msg); n += 1; };
@@ -53,10 +53,24 @@ const ORIGIN_SAY = 'A website is the start of its address, such as https://examp
   }
   same(frameAncestors([]), "'none'", 'no origins: none');
   same(frameAncestors(undefined), "'none'", 'nothing kept: none');
-  same(frameAncestors(['https://a.com']), 'https://a.com', 'one origin');
+  same(frameAncestors(['https://a.com']), 'https://a.com https://www.a.com', 'one origin, and its www twin');
   const five = ['https://a.com', 'https://b.com:8443', 'https://c.example', 'https://d.example', 'https://e.example'];
-  same(frameAncestors(five), five.join(' '), 'five origins');
-  same(frameAncestors([...five, 'https://f.example']), five.join(' '), 'never more than five, whatever is kept');
+  const twins = (l) => l.map((o) => o.replace('https://', 'https://www.'));
+  same(frameAncestors(five), [...five, ...twins(five)].join(' '), 'five origins: the five, then their twins (ten sources)');
+  same(frameAncestors([...five, 'https://f.example']), [...five, ...twins(five)].join(' '), 'never more than five listed, whatever is kept; the twins are not counted');
+  // The www twin, both ways (Thomas, 2026-12-11).
+  same(frameAncestors(['https://www.x.test']), 'https://www.x.test https://x.test', 'a listed www host also allows the bare host');
+  same(frameAncestors(['https://x.test']), 'https://x.test https://www.x.test', 'a listed bare host also allows the www host');
+  same(frameAncestors(['https://x.test:8443']), 'https://x.test:8443 https://www.x.test:8443', 'the twin keeps the port');
+  same(frameAncestors(['https://x.test', 'https://www.x.test']), 'https://x.test https://www.x.test', 'both listed: each once');
+  same(frameAncestors(['https://www.x.test', 'https://x.test']), 'https://www.x.test https://x.test', 'both listed, the other way: each once');
+  same(frameAncestors(['https://blog.x.test']), 'https://blog.x.test https://www.blog.x.test', 'another subdomain is listed as itself (and gets only its own www twin, never the bare host)');
+  same(embedAllowed(['https://x.test', 'https://blog.x.test']).includes('https://blog.x.test'), true, 'a listed host is kept');
+  same(embedAllowed(['https://x.test']).includes('https://blog.x.test'), false, 'no other subdomain is added');
+  for (const none of ['https://localhost', 'https://localhost:4431', 'https://www.localhost', 'https://intranet', 'https://10.8.0.1', 'https://10.8.0.1:8443', 'https://192.168.1.20']) {
+    same(frameAncestors([none]), none, `${none}: an IP address, localhost or a single label gets no twin`);
+  }
+  same(frameAncestors(['https://www.com']), 'https://www.com', 'www.com: the twin would be a single label, so none');
   same(frameAncestors(['*', 'https://a.com; script-src *', 'http://a.com']), "'none'", 'a bad origin kept on disk is never written into the header');
   ok(PAGE_CSP.endsWith("frame-ancestors 'none'"), 'the shared page itself is still never framed');
 
@@ -113,6 +127,7 @@ async function main() {
 
     // --- the signed-in answers --------------------------------------------------------------------------------------------------------
     const FIVE = ['https://a.example', 'https://b.example:8443', 'https://c.example', 'https://d.example', 'https://e.example'];
+    const FIVE_ALL = [...FIVE, ...FIVE.map((o) => o.replace('https://', 'https://www.'))];
     const made0 = await mk({ ...OPEN_PAGE });
     const made1 = await mk({ ...OPEN_PAGE, origins: ['https://localhost:4431'] });
     const made5 = await mk({ ...OPEN_PAGE, origins: [' HTTPS://A.example/ ', ...FIVE.slice(1)] });
@@ -130,7 +145,7 @@ async function main() {
       same([p.status, p.json], [400, { error: ORIGIN_SAY }], `and on a change: 400`);
     }
     same((await send(S, 'GET', `/api/shared/${T0}`, { ip: nextIp() })).json.origins, [], 'the public answer: no origins');
-    same((await send(S, 'GET', `/api/shared/${T5}`, { ip: nextIp() })).json.origins, FIVE, 'the public answer lists the origins the embed\'s header names');
+    same((await send(S, 'GET', `/api/shared/${T5}`, { ip: nextIp() })).json.origins, FIVE_ALL, 'the public answer lists the origins the embed\'s header names, twins included');
 
     // --- the headers ------------------------------------------------------------------------------------------------------------------
     const pageHeaders = (r, list, label) => {
@@ -143,7 +158,7 @@ async function main() {
     };
     pageHeaders(await page(S, `/embed/${T0}`), "'none'", 'a page with no origins');
     pageHeaders(await page(S, `/embed/${T1}`), 'https://localhost:4431', 'a page with one origin');
-    pageHeaders(await page(S, `/embed/${T5}`), FIVE.join(' '), 'a page with five origins');
+    pageHeaders(await page(S, `/embed/${T5}`), FIVE_ALL.join(' '), 'a page with five origins: the five, then their www twins');
     for (const p of [`/shared/${T1}`, `/shared/${T5}`, '/shared.html']) {
       const r = await page(S, p);
       same([r.status, r.headers['x-frame-options'], /frame-ancestors 'none'$/.test(r.headers['content-security-policy'])], [200, 'DENY', true], `${p.slice(0, 8)}: still DENY and frame-ancestors 'none'`);
