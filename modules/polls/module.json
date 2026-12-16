@@ -1,7 +1,7 @@
 {
   "id": "polls",
   "name": "Polls",
-  "version": "1.15.42",
+  "version": "1.15.43",
   "icon": "square-poll-vertical",
   "color": "purple",
   "description": "Quick polls and votes for the whole {environment} and for each {space}, with live results.",
@@ -247,7 +247,8 @@
           "doneAt": "closesAt"
         },
         "dated": { "title": "question", "start": "closesAt" },
-        "marker": true
+        "marker": true,
+        "today": { "answer": "vote:{id}:{person}" }
       }
     ],
     "consumes": [

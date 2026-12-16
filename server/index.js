@@ -32,6 +32,7 @@ const { cleanReport: cleanAttention } = require('./attention');
 const { cleanFacts, iconKnown } = require('./facts');
 const { TagError, runnerTags, agentTagsRefusal, tagNotHere } = require('./tags');
 const { mountComments, objectAlive: commentObjectAlive, AGENT_SAY: COMMENT_AGENT_SAY } = require('./comments');
+const { mountToday } = require('./today');
 const { FIXED_WORKSPACE_SETTINGS } = require('./fixed-workspaces');
 const { LayoutError, cleanLayout, tabsOf, KEEP_ONE } = require('./layouts');
 const { declaredWorkspaces } = require('./module-workspaces');
@@ -13059,6 +13060,35 @@ app.get('/api/modules/:id/markers', (req, res) => {
   const sortMs = (m) => (m.allDay ? Date.parse(`${m.start}T00:00:00Z`) : m.start);
   markers.sort((a, b) => sortMs(a) - sortMs(b) || a.title.localeCompare(b.title));
   res.json({ markers: markers.slice(0, MARKER_CAP) });
+});
+
+// --- Today (documentation/plans/plan-today.md, phase 1a; server/today.js) -------------------------------------------------
+// GET /api/today: what needs the signed-in person, what is on today and the one next step, read across the spaces they may
+// enter through the same helpers the cross-space reads use (readableSpacesOf, refScope, objectRows, copySight).
+const isHomeSpace = (r) => Boolean(r) && !r.isLobby && r.id !== LOBBY;
+mountToday(app, {
+  word,
+  modules,
+  moduleData,
+  currentUser,
+  guestOf,
+  hasStreamKey,
+  readableSpacesOf,
+  refScope,
+  objectRows,
+  isFileKind,
+  objectSummary,
+  markPair,
+  pairIndex: () => moduleLinks.pairIndex(),
+  copySight,
+  moduleCan,
+  modulePerms,
+  spaceIcon,
+  shownModule,
+  livePlaces: () => live.places(),
+  serverZone: () => ics.serverZone(),
+  enterableSpace: (id, user) => { const r = store.spaceById(String(id)); return isHomeSpace(r) && userIsIn(user, r) ? r : null; },
+  hasSpaces: (user) => store.spaces.some((r) => isHomeSpace(r) && userIsIn(user, r)),
 });
 
 // Links: a module tells the host which items one of its items points at, so the items pointed at can
