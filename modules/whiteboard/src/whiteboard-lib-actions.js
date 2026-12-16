@@ -10,6 +10,8 @@
   const WB_ACT_SHAPES = ['rect', 'ellipse', 'rounded', 'diamond', 'pill', 'parallelogram'];
   const WB_ACT_GAP = 40;
   const WB_ACT_COMMENT_MAX = 2000; // a comment's words (core's comment rules)
+  const WB_ACT_FILES_MOST = 20; // the files one board links (server/module-links.js LIMITS.perItem); a plain sentence before the server's
+  const WB_ACT_PICTURES = ['JPEG', 'PNG', 'WebP', 'GIF']; // the Vault's words for the pictures host.files.src draws (server/index.js FILE_WORDS)
   const WB_ACT_REMOVE_MAX = 10; // the keys one request may write or remove (server/module-actions.js LIMITS.writes)
   const WB_ACT_ARRANGE = ['align-left', 'align-center', 'align-right', 'align-top', 'align-middle', 'align-bottom', 'distribute-horizontal', 'distribute-vertical', 'group', 'ungroup', 'lock', 'unlock', 'front', 'back'];
 
@@ -108,6 +110,24 @@
     return b;
   }
   const wbActWrite = (board, block) => ({ key: wbActKey(board, block.id), value: block });
+  // The Vault file a request points at, as the asker may see it (the request's facts, ctx.refs): { file: { module, id }, picture } or the
+  // sentence. The pointer must be a file of THIS space; a picture is a file whose fact says group image (else, a fact with no group: the type word at the end of the
+  // summary's subtitle, "12 KB \u00b7 PNG"), any other file is a card. Nothing here reads the file itself: the board keeps only the pointer.
+  function wbActFile(v, ctx) {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('Name a file of the Vault: its pointer, as it was answered when the file was added.');
+    const file = wbFileOf(v);
+    if (!file || v.kind !== 'file' || v.scope !== 'space') throw new Error('That is not a file of the Vault.');
+    if (v.space !== ctx.space.id) throw new Error(`That file is not in this ${ctx.util.word('space')}.`);
+    const seen = (ctx.refs || {})[ctx.util.objectKey({ module: file.module, kind: 'file', id: file.id, scope: 'space', space: ctx.space.id })];
+    if (!seen || seen.error === 'unavailable') throw new Error(`That file is not in this ${ctx.util.word('space')}.`);
+    if (seen.error === 'gone') throw new Error('That file was removed from the Vault.');
+    if (seen.error) throw new Error('That file is not shared with you.');
+    if (seen.kind !== 'file') throw new Error('That is not a file of the Vault.');
+    // The summary's group (image, audio, video or document) decides; only a fact without one falls back to the type word.
+    if (typeof seen.group === 'string' && seen.group) return { file, picture: seen.group === 'image' };
+    const type = String(seen.subtitle || '').split('\u00b7').pop().trim();
+    return { file, picture: WB_ACT_PICTURES.includes(type) };
+  }
 
   const ACTION_HANDLERS = {
     // One note, text block, shape, frame or timer. Placed to the right of what is there when no x and y are given.
@@ -118,6 +138,38 @@
       const block = wbClean(raw);
       if (!block) throw new Error('that block could not be made');
       return { writes: [wbActWrite(board, block)], ref: wbActRef(board, ctx), data: { note: `Added ${(blockTypes.get(block.type) || { label: 'a block' }).label.toLowerCase()}`, block: block.id } };
+    },
+    // A file of the Vault, as the block a person's drop makes: a picture block for a JPEG, PNG, WebP or GIF, else a file card. The block holds
+    // only the file's pointer (the bytes stay in the Vault), and the board is linked to the file (the `links` effect, as a drop's take does).
+    // A picture is 320 by 240 unless w and h say otherwise (the module can't see the picture's own shape: a different one is stretched).
+    addFile(input, ctx) {
+      const board = wbActBoard(input, ctx);
+      const blocks = wbActBlocks(board, ctx);
+      const { file, picture } = wbActFile(input.file, ctx);
+      const held = new Set(blocks.filter((b) => (b.type === 'image' || b.type === 'file') && b.file).map((b) => `${b.file.module}|${b.file.id}`));
+      if (!held.has(`${file.module}|${file.id}`) && held.size >= WB_ACT_FILES_MOST) throw new Error(`A board can hold ${WB_ACT_FILES_MOST} different files at most.`);
+      const def = blockTypes.get(picture ? 'image' : 'file');
+      const usual = def.create();
+      let w = usual.w;
+      let h = usual.h;
+      let alt = '';
+      if (picture) {
+        const gw = wbActNum(input.w, 'w', 24, WB_LIMITS.size);
+        const gh = wbActNum(input.h, 'h', 24, WB_LIMITS.size);
+        // Only one given: the other follows at the usual 4 by 3.
+        w = gw !== null ? gw : gh !== null ? Math.min(WB_LIMITS.size, Math.round(gh * 4 / 3 * 10) / 10) : w;
+        h = gh !== null ? gh : gw !== null ? Math.max(24, Math.round(gw * 3 / 4 * 10) / 10) : h;
+        alt = (wbActWords(input.alt, 'alt', 300) || '').replace(/[\r\n\t]+/g, ' ').trim();
+      }
+      const at = wbActGiven(input.x) || wbActGiven(input.y) ? { x: wbActNum(input.x, 'x', -WB_LIMITS.coord, WB_LIMITS.coord) ?? 0, y: wbActNum(input.y, 'y', -WB_LIMITS.coord, WB_LIMITS.coord) ?? 0 } : wbActFree(blocks, w);
+      const block = wbClean({ ...usual, id: ctx.util.id(), type: def.type, x: at.x, y: at.y, w, h, file, ...(alt ? { alt } : {}), z: wbActTop(blocks), ...wbActWho(ctx) });
+      if (!block || !block.file) throw new Error('that file could not be put on the board');
+      const to = { module: file.module, kind: 'file', id: file.id, scope: 'space', space: ctx.space.id };
+      const writes = [wbActWrite(board, block)];
+      // The first board has no record until something names it (lib-s: opening a space writes nothing), and the server links only from an object
+      // that is there, so the record the page would read as it is goes in with the block (as renameBoard writes it).
+      if (board === 'main' && !ctx.read('board:main')) writes.push({ key: 'board:main', value: { id: 'main', type: 'board-record', name: 'Board 1', order: 0, ...wbActWho(ctx) } });
+      return { writes, ref: wbActRef(board, ctx), links: [{ add: { from: wbActRef(board, ctx), to } }], data: { note: picture ? 'Added a picture from the Vault' : 'Added a file from the Vault', block: block.id } };
     },
     // Only the fields given. A locked block refuses.
     updateBlock(input, ctx) {
