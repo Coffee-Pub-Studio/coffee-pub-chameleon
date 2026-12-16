@@ -804,6 +804,15 @@ await test('pace on the track: each segment\'s pace, the fill is work, the line 
   assert.deepEqual([t.close.pace.state, t.close.pace.days, t.close.pace.words, t.close.pace.tone], ['behind', 6, 'Behind by 6 days', 'warn']);
   assert.equal(t.said, 'Phase 2 of 6, Booking. 1 of 15 done. Behind by 6 days. Set by the dates on the timeline. Buffer in 9 days');
   assert.deepEqual(t.segments.map((g) => (g.pace ? g.pace.words : null)), ['Late: 3 left', 'Behind by 6 days', null, null, null, null], 'a past phase with work open is late; ahead and workless phases are not judged');
+  // A past phase with work open is late, and says only that: never "done" and "late" in one sentence (issue 1635).
+  assert.deepEqual([t.segments[0].state, t.segments[0].dates, t.segments[0].tip], ['past', ['Sep 1 to 9'], 'Planning, Sep 1 to 9, late, 3 left'], 'late, not done');
+  assert.ok(!t.segments.some((g) => /done.*late|late.*done/i.test(g.tip + g.dates.join())), 'no segment says both');
+  // A past phase with all its work done, or with none named, is still "done".
+  const allDone = track('2026-09-16', { measure: 'dates', phases: [{ id: 'planning', work: { done: 4, total: 4 } }] });
+  assert.deepEqual([allDone.segments[0].dates[0], allDone.segments[0].tip], ['Sep 1 to 9, done', 'Planning, Sep 1 to 9, done'], 'done once, not twice');
+  assert.equal(track('2026-09-16', work).segments[0].dates.length, 1);
+  assert.equal(track('2026-09-16', null).segments[0].dates[0], 'Sep 1 to 9, done', 'no states: past by the dates is done');
+  assert.ok(!t.segments.some((g) => /done.*late|late.*done/.test(g.tip)), 'no tip says both');
   assert.ok(Math.abs(t.segments[1].fill - 1 / 15) < 1e-9, 'the fill is the work');
   assert.ok(Math.abs(t.segments[1].progress - 6.5 / 15) < 1e-9, 'the line is today');
   assert.deepEqual(t.segments.filter((g) => g.state !== 'current').map((g) => g.fill), [null, null, null, null, null], 'only the phase now has a fill');
@@ -827,6 +836,11 @@ await test('pace on the track: each segment\'s pace, the fill is work, the line 
   t = track('2026-09-16', null);
   assert.ok(t.segments.every((g) => g.pace === null && g.fill === null));
   assert.equal(t.close.pace, null);
+  // The sheet's sentence for work that names a skipped phase, in the space's own object word (issue 1634).
+  assert.equal(P.skippedWorkWords(2, { object: 'task', objects: 'tasks' }), '2 tasks name a skipped phase.');
+  assert.equal(P.skippedWorkWords(1, { object: 'quest', objects: 'quests' }), '1 quest names a skipped phase.');
+  assert.equal(P.skippedWorkWords(3), '3 objects name a skipped phase.', 'no words given: the plain object word');
+  assert.deepEqual([P.skippedWorkWords(0, {}), P.skippedWorkWords(undefined), P.skippedWorkWords('x')], ['', '', ''], 'none: nothing said');
   // tallyWords reads `work` only: a `goals` field is not read.
   assert.equal(P.tallyWords({ measure: 'goals', phases: [{ id: 'a', current: true, goals: { done: 1, total: 3 } }] }), '0 of 1 phases done', 'the removed field is not read');
   assert.equal(P.tallyWords({ measure: 'goals', phases: [{ id: 'a', current: true, work: { done: 1, total: 3 } }] }), '1 of 3 done');

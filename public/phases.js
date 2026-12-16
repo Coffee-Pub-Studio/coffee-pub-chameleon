@@ -484,6 +484,16 @@
     if (measure === 'parallel') return 'Fills as work is done.';
     return 'Set by the dates on the timeline.';
   }
+  // How many objects still name a phase skipped on purpose, in one sentence for the sheet ("2 tasks name a skipped phase."), so that
+  // work is not lost silently (plan-phase-pace.md, small choice 6). `n` is the server's `skippedWork`; `words` { object, objects } the
+  // space's own words for an object (themed). '' when there is none.
+  function skippedWorkWords(n, words) {
+    const count = Math.floor(Number(n));
+    if (!(count > 0)) return '';
+    const one = (words && words.object) || 'object';
+    const many = (words && words.objects) || `${one}s`;
+    return `${count} ${count === 1 ? one : many} ${count === 1 ? 'names' : 'name'} a skipped phase.`;
+  }
   // What the measure counts, in words, outside the track ('' when it counts nothing): `measured` is the server's phase states
   // ({ measure, phases }, each phase with work carrying `work: { done, total }` under every measure). Phases in order: the work in
   // the phase now ("3 of 5 done": the measure's current phase, or under dates the one `current` names, the band today is in),
@@ -539,12 +549,15 @@
       const span = b.end ? spanWords(b.start, b.end) : `from ${monthDay(b.start)}`;
       const inside = holds(b) && day;
       const k = inside ? daysBetween(b.start, day) + 1 : 0;
-      const dates = state === 'past' ? [`${span}, done`, span] : now && inside ? [`${span} · day ${k}${b.end ? ` of ${daysBetween(b.start, b.end) + 1}` : ''}`, span] : [span];
       // `progress` is where today is (the thin line); `fill` the work's share in the phase now when it has work (else null: the
       // fill runs to the line, as time), never both (small choice 3). `pace` is paceOf's answer, or null when not judged.
       const work = workOf(b);
       const pace = work ? paceOf(b, work, day) : null;
-      segments.push({ id: b.id, kind: 'phase', state, color: b.color, icon: (icons && icons[b.id]) || '', days, names, dates, progress: inside ? (k - 0.5) / days : null, fill: now && work ? work.done / work.total : null, pace, tip: `${b.label}, ${dates[0]}${now ? ', now' : ''}${pace ? `, ${pace.said}` : ''}` });
+      // A past phase says "done" unless its work is not: under the dates one that is over with work open is late, and says only
+      // that ("late, 3 left"), never "done, late" in one sentence (issue 1635).
+      const over = state === 'past' && !(pace && pace.state === 'late');
+      const dates = over ? [`${span}, done`, span] : now && inside ? [`${span} · day ${k}${b.end ? ` of ${daysBetween(b.start, b.end) + 1}` : ''}`, span] : [span];
+      segments.push({ id: b.id, kind: 'phase', state, color: b.color, icon: (icons && icons[b.id]) || '', days, names, dates, progress: inside ? (k - 0.5) / days : null, fill: now && work ? work.done / work.total : null, pace, tip: `${b.label}, ${dates[0]}${now ? ', now' : ''}${pace && !(over && pace.state === 'done') ? `, ${pace.said}` : ''}` });
       // The days no phase covers (the main phase ends before the next dated phase starts): an empty slice.
       const after = b.end ? list.find((c, j) => j > i && c.dated) : null;
       if (after && after.start > addDays(b.end, 1)) {
@@ -691,5 +704,5 @@
     return out;
   }
 
-  return { COLORS, colorOf, isDay, addDays, daysBetween, dayOf, cleanPhases, cleanDates, problemOf, timelineOf, moveBoundary, setPhaseDate, addDatesFor, skipPhase, unskipPhase, coverMain, chipWords, spanWords, ruleWords, tallyWords, paceOf, barSpansOf, phaseTrack, phaseBars, countdown, whenWords, factsToday };
+  return { COLORS, colorOf, isDay, addDays, daysBetween, dayOf, cleanPhases, cleanDates, problemOf, timelineOf, moveBoundary, setPhaseDate, addDatesFor, skipPhase, unskipPhase, coverMain, chipWords, spanWords, ruleWords, tallyWords, skippedWorkWords, paceOf, barSpansOf, phaseTrack, phaseBars, countdown, whenWords, factsToday };
 }));

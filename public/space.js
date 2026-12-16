@@ -3292,7 +3292,7 @@ function openPhaseSheetFrom(opener) {
     save: savePhases,
     rule: phaseRule(),
     opener,
-    words: { owner: word('owner'), moderator: word('moderator') },
+    words: { owner: word('owner'), moderator: word('moderator'), object: word('object'), objects: word('object', { many: true }) },
     // Where the strip shows no chips (760px and below, the phone's slim line too) or cannot fit them all, the facts
     // head the sheet instead (plan-space-story-strip.md, "The phone line").
     facts: factsHiddenInStrip() ? factsInOrder().map((f) => ({ icon: f.icon, text: f.text, value: f.value, progress: f.progress, name: f.name, title: f.weather ? 'Open the forecast' : '', open: f.weather ? () => setTimeout(() => openHostMenu(phaseChip, () => weatherMenuItems()), 0) /* after the sheet's close gives the chip the keyboard */ : () => openAttentionTarget(f.module) })) : [],
