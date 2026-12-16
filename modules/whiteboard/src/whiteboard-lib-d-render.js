@@ -288,7 +288,8 @@
         const box = def.box(block);
         showLock(block, def, { x: block.x + box.x + box.w, y: block.y + box.y });
       }
-      el.setAttribute('aria-label', `${def.describe(block, find)}${block.locked ? ', locked' : ''}`);
+      const says = wbValignSays(block, def);
+      el.setAttribute('aria-label', `${def.describe(block, find)}${says ? `, ${says}` : ''}${block.locked ? ', locked' : ''}`);
       if (selected.has(block.id)) frameSoon();
       if (!def.attached) redrawDeps(block.id);
       return el;
@@ -701,7 +702,7 @@
   // Editing a block's words in place: a text box over the words, the same size and look. Enter makes a new line; leaving
   // the box, or Ctrl or Cmd with Enter, keeps what was typed; Escape puts the words back. done(text) is called once, with
   // the words to keep (the same words when nothing changed). grow: the box grows with the words (a text block); else it
-  // fills the block (a note, a shape's label). line: one line (a picture's description), where Enter keeps it; label: the
+  // fills the block (a note, a shape's label; fit: only as tall as its words, so the block's vertical align places it). line: one line (a picture's description), where Enter keeps it; label: the
   // box's name for a screen reader; max: the most characters; home: what takes the focus back when the editing is ended
   // by a key (else el); keys(e, finish): a key of the caller's first, true when it took it (a table's Tab and Enter).
   // bar: words that take markup get a small formatting bar over the block ({ layer: the board, the element it sits in;
@@ -709,7 +710,7 @@
   // buttons and Ctrl or Cmd with B, I, E and K change the words in the box (lib-j), the box's own undo keeps each change;
   // the words are still saved once, when the editing ends. A press on the bar keeps the box open; Link asks for the
   // address in a field of the bar.
-  function wbEditText(el, target, value, done, { grow: grows = false, line = false, label = 'Words', max = 0, bar = null, home = null, keys = null } = {}) {
+  function wbEditText(el, target, value, done, { grow: grows = false, fit = false, line = false, label = 'Words', max = 0, bar = null, home = null, keys = null } = {}) {
     const box = document.createElement('textarea');
     box.className = `wb-text-edit${line ? ' wb-text-line' : ''}`;
     box.value = value;
@@ -722,12 +723,23 @@
     let over = false;
     let marks = null; // the formatting bar, while there is one
     const inside = (n) => Boolean(n && (n === box || (marks && marks.el.contains(n))));
-    const grow = () => { if (!grows) return; box.style.height = 'auto'; box.style.height = `${box.scrollHeight}px`; };
+    // fit: the box is only as tall as its words (at most the room the words have), so the block's vertical align (a note's or
+    // a shape's, whiteboard.css) puts it where the shown words are; height 0 first, as an empty auto height would fill the room.
+    const grow = () => {
+      if (fit) { box.style.height = '0px'; box.style.height = `${Math.min(box.scrollHeight, target.clientHeight || box.scrollHeight)}px`; return; }
+      if (!grows) return;
+      box.style.height = 'auto';
+      box.style.height = `${box.scrollHeight}px`;
+    };
+    // A size (or other style) put on the block while it is edited changes how tall the words are.
+    const watch = fit && typeof MutationObserver === 'function' ? new MutationObserver(grow) : null;
+    if (watch) watch.observe(el, { attributes: true, attributeFilter: ['style', 'data-valign'] });
     const finish = (keep) => {
       if (over) return;
       over = true;
       const text = keep ? box.value : value;
       if (marks) marks.remove();
+      if (watch) watch.disconnect();
       box.remove();
       el.classList.remove('wb-editing');
       done(text);

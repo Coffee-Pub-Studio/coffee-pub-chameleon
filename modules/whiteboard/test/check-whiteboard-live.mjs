@@ -7,7 +7,9 @@
  *   - three pictures dropped at once: each spends one counted upload call (no inspect), and they are one undo step (one
  *     Ctrl Z takes all three away, one Ctrl Shift Z brings all three back, on the board and on the server);
  *   - an undo of a line this person moved, stretched by someone else since: the line stays as they left it, the page's
- *     own linkedOf and the words the person is told ("Left a block as it is: someone else changed it since.").
+ *     own linkedOf and the words the person is told ("Left a block as it is: someone else changed it since.");
+ *   - the box shown while a note's or a shape's words are edited lines up with the block's vertical align (top, middle, bottom), at the
+ *     start, as words are added and when the align is changed while editing (a table cell's too), and the block's name says where its words sit (#1314, #1315).
  * Clipboard and drop events are sent as synthetic events (a headless browser has no computer clipboard to paste from).
  * With no Chromium it says SKIPPED (set CHROME_PATH); that is not a pass.
  */
@@ -148,6 +150,66 @@ try {
     await sleep(800);
     const after = (await stored(space)).find((x) => x.key === 'block:main:l1').value;
     check(after.x === 110 && after.dx === 380, `the line stays as the other person left it (got x ${after.x}, dx ${after.dx})`);
+  }
+  // ---- the edit box lines up with the vertical align (#1314), and the block says it (#1315) ----
+  {
+    const base = { z: 1, w: 240, h: 200, text: 'One\nTwo', fill: 'gold', stroke: 'auto', ink: 'ink', weight: 1 };
+    const blocks = [];
+    for (const [i, v] of ['top', 'middle', 'bottom'].entries()) {
+      blocks.push({ ...base, id: `n-${v}`, type: 'note', x: i * 300, y: 0, valign: v });
+      blocks.push({ ...base, id: `r-${v}`, type: 'rect', x: i * 300, y: 260, valign: v });
+    }
+    for (const [i, v] of ['top', 'middle', 'bottom'].entries()) blocks.push({ id: `t-${v}`, type: 'table', x: i * 300, y: 520, z: 1, w: 240, cols: [120, 120], rows: [100, 100], cells: [['One\nTwo', 'One\nTwo'], ['One\nTwo', 'One\nTwo']], head: false, fill: 'none', stroke: 'ink', ink: 'ink', weight: 1, size: 'small', align: 'left', valign: v });
+    const { tab } = await board('Valign', blocks);
+    // The words' top and bottom (a range round what is drawn) and, while editing, the box's top and where its words end (the box
+    // has no padding, its words start at its top); only the box's height set to fit makes a middle or bottom one line up.
+    const words = (id) => tab.eval(`(() => { const w = __q('#module-frame >>> .wb-block[data-id="${id}"] .wb-words'); const r = document.createRange(); r.selectNodeContents(w); const b = r.getBoundingClientRect(); return { top: b.top, bottom: b.bottom }; })()`);
+    const edit = (id) => tab.eval(`(() => { const t = __q('#module-frame >>> .wb-block[data-id="${id}"] .wb-text-edit'); if (!t) return null; const b = t.getBoundingClientRect(); return { top: b.top - t.scrollTop, bottom: b.top - t.scrollTop + t.scrollHeight }; })()`);
+    for (const id of ['n-top', 'n-middle', 'n-bottom', 'r-top', 'r-middle', 'r-bottom']) {
+      const was = await words(id);
+      const label = await tab.eval(`__q('#module-frame >>> .wb-block[data-id="${id}"]').getAttribute('aria-label')`);
+      const v = id.split('-')[1];
+      check(label.includes(`text ${v === 'middle' ? 'in the middle' : `at the ${v}`}`), `${id}: the block says where its words sit (aria-label "${label}")`);
+      await tab.click(`#module-frame >>> .wb-block[data-id="${id}"]`);
+      await sleep(250);
+      await press(tab, 'Enter', 'Enter');
+      check(await until(async () => Boolean(await edit(id)), 3000), `${id}: Enter opens the edit box`);
+      const now = await edit(id);
+      check(Boolean(now) && Math.abs(now.top - was.top) <= 2 && Math.abs(now.bottom - was.bottom) <= 3, `${id}: the words do not jump when editing starts (words ${Math.round(was.top)}-${Math.round(was.bottom)}, box ${now ? `${Math.round(now.top)}-${Math.round(now.bottom)}` : 'none'})`);
+      await press(tab, 'Escape', 'Escape');
+      await until(async () => !(await edit(id)), 3000);
+      await sleep(150);
+      const after = await words(id);
+      check(Math.abs(after.top - was.top) <= 1, `${id}: and not when it ends (${Math.round(was.top)} -> ${Math.round(after.top)})`);
+    }
+    // A table's cell too (the cell that was pressed, in the middle of the table): its box is in the cell, so the cell's align places it.
+    for (const v of ['top', 'middle', 'bottom']) {
+      const id = `t-${v}`;
+      const sel = `#module-frame >>> .wb-block[data-id="${id}"]`;
+      const cells = await tab.eval(`[...__all('${sel} td')].map((td) => { const r = document.createRange(); r.selectNodeContents(td.querySelector(':scope > .wb-words')); const b = r.getBoundingClientRect(); return { top: b.top, bottom: b.bottom }; })`);
+      await tab.click(sel);
+      await sleep(250);
+      await press(tab, 'Enter', 'Enter');
+      check(await until(async () => tab.eval(`Boolean(__q('${sel} .wb-text-edit'))`), 3000), `${id}: Enter opens a cell's box`);
+      const now = await tab.eval(`(() => { const t = __q('${sel} .wb-text-edit'); const b = t.getBoundingClientRect(); return { n: [...__all('${sel} td')].indexOf(t.closest('td')), top: b.top, bottom: b.top + t.scrollHeight }; })()`);
+      const was = cells[now.n] || { top: 0, bottom: 0 };
+      check(Math.abs(now.top - was.top) <= 2 && Math.abs(now.bottom - was.bottom) <= 3, `${id}: the cell's words do not jump when editing starts (words ${Math.round(was.top)}-${Math.round(was.bottom)}, box ${Math.round(now.top)}-${Math.round(now.bottom)})`);
+      await press(tab, 'Escape', 'Escape');
+      await until(async () => tab.eval(`!__q('${sel} .wb-text-edit')`), 3000);
+    }
+    // Typing more words keeps a bottom one anchored to the bottom, and changing the vertical align while editing moves the box.
+    await tab.click(`#module-frame >>> .wb-block[data-id="n-bottom"]`);
+    await sleep(250);
+    await press(tab, 'Enter', 'Enter');
+    await until(async () => Boolean(await edit('n-bottom')), 3000);
+    await tab.eval(`(() => { const t = __q('#module-frame >>> .wb-block[data-id="n-bottom"] .wb-text-edit'); const bottom = t.getBoundingClientRect().bottom; t.value += '\\nThree'; t.dispatchEvent(new Event('input', { bubbles: true })); return bottom; })()`);
+    const grown = await tab.eval(`(() => { const t = __q('#module-frame >>> .wb-block[data-id="n-bottom"] .wb-text-edit'); const w = __q('#module-frame >>> .wb-block[data-id="n-bottom"] .wb-words'); return { box: t.getBoundingClientRect().bottom, words: w.getBoundingClientRect().bottom }; })()`);
+    check(Math.abs(grown.box - grown.words) <= 2, `a bottom note's box stays at the bottom as words are added (box ${Math.round(grown.box)}, words area ${Math.round(grown.words)})`);
+    // The bar's vertical align buttons, while editing: the box follows, and the block's name says the new place.
+    await tab.eval(`__q('#module-frame >>> .wb-format [data-format="valign-top"]').click()`);
+    check(await until(async () => tab.eval(`(() => { const t = __q('#module-frame >>> .wb-block[data-id="n-bottom"] .wb-text-edit'); const w = __q('#module-frame >>> .wb-block[data-id="n-bottom"] .wb-words'); return Math.abs(t.getBoundingClientRect().top - w.getBoundingClientRect().top) <= 1; })()`), 3000), 'choosing top in the bar while editing moves the box to the top');
+    check(await until(async () => (await tab.eval(`__q('#module-frame >>> .wb-block[data-id="n-bottom"]').getAttribute('aria-label')`)).includes('text at the top'), 3000), 'and the block says its words are at the top');
+    await press(tab, 'Escape', 'Escape');
   }
   for (const t of tabs) { const errors = await t.eval('window.__wbErrors'); check(errors.length === 0, `no page errors (${errors.join(' | ')})`); }
 } catch (err) {

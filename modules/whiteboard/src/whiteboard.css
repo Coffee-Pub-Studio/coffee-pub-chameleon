@@ -238,7 +238,7 @@
 .wb-tbl td.wb-cell-on { box-shadow: inset 0 0 0 calc(2px / var(--wb-scale, 1)) var(--accent); }
 .wb-tbl .wb-words { min-height: 1.35em; }
 .wb-tbl td.wb-editing > .wb-words { display: none; }
-.wb-tbl .wb-text-edit { text-align: var(--wb-align, left); }
+.wb-tbl .wb-text-edit { min-height: 0; text-align: var(--wb-align, left); }
 
 /* a picture: the upload drawn to its box, with a border only when one is picked; "Picture not found" when it is gone */
 .wb-type-image { border: var(--wb-weight) solid var(--wb-stroke); cursor: grab; }
@@ -347,7 +347,7 @@
   -webkit-user-select: text;
   text-align: var(--wb-align, inherit);
 }
-.wb-type-note .wb-text-edit { position: absolute; inset: 12px; width: auto; height: auto; }
+.wb-type-note .wb-text-edit { position: absolute; inset: 12px; width: auto; height: auto; min-height: 0; }
 .wb-type-text .wb-text-edit { position: absolute; left: 4px; top: 4px; width: calc(100% - 8px); }
 .wb-type-image .wb-text-edit {
   position: absolute;
@@ -361,7 +361,10 @@
   color: var(--text-primary);
   font-size: var(--text-14);
 }
-.wb-shape .wb-text-edit { position: absolute; inset: var(--wb-inset, 8px); width: auto; height: auto; text-align: var(--wb-align, center); font-size: var(--wb-size, var(--text-16)); }
+.wb-shape .wb-text-edit { position: absolute; inset: var(--wb-inset, 8px); width: auto; height: auto; min-height: 0; text-align: var(--wb-align, center); font-size: var(--wb-size, var(--text-16)); }
+/* the box is as tall as its words (wbEditText, fit), so auto margins put it where the shown words sit: the middle, or the bottom */
+.wb-type-note.wb-editing[data-valign="middle"] .wb-text-edit, .wb-shape.wb-editing:not([data-valign="top"], [data-valign="bottom"]) .wb-text-edit { margin-block: auto; }
+.wb-type-note.wb-editing[data-valign="bottom"] .wb-text-edit, .wb-shape.wb-editing[data-valign="bottom"] .wb-text-edit { margin-top: auto; }
 
 /* the formatting bar over a block whose words are being edited (lib-d, wbFormatBar): a small raised strip of quiet icon
    buttons on the board, above the block (below it when there is no room), that wraps onto two rows when narrow; Link
