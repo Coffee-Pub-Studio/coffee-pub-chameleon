@@ -2,24 +2,24 @@
 
 **Audience:** Thomas, who decides what a person lands on and what it shows. Then server-development (the read, the manifest block, the visits record, the checks), experience-design (the Today section on Home, the space rows) and the module agents (one manifest line each, filed as issues). The onboarding planner reads the last section.
 
-**Status:** Draft for Thomas, 2026-12-16, by product-planner. Nothing is decided and nothing is built. Every "lean" below is the planner's suggestion, not a decision. Read against `main` at `bc7c27d0`. Home and one space were looked at live on a throwaway server with three demo spaces, at 1280 and 390 px wide (no LiveKit, so no call). The other products named under "What good products do" are from the planner's own knowledge; nothing was looked up in this session.
+**Status:** Decided by Thomas, 2026-12-16, on the planner's leans: he took the lean on all six open questions (relayed by the project manager; his answer was "Build phase 1"). Phase 1 is approved to build. Thomas has not named a build kind, so it is a try build, the default. Phases 2 to 5 wait for his go. Nothing is built. Drafted the same day by product-planner. Read against `main` at `bc7c27d0`. Home and one space were looked at live on a throwaway server with three demo spaces, at 1280 and 390 px wide (no LiveKit, so no call). The other products named under "What good products do" are from the planner's own knowledge; nothing was looked up in this session.
 
 Thomas, 2026-12-16: "Right now we dump our user into a bunch of spaces. Ideally, we would dump them someplace that lets them think through what they need to do today, know what's important, tell them the thing that they need to know, show them the data that they need to see, and guide them into the space they need to be in to get work done. Our lobby is not that place. [...] It's time this product grows up and stops being just a bunch of tools in a toolbox."
 
 ## Decisions
 
-None yet. These are the choices, each with the planner's lean. The six that need Thomas are repeated as questions at the end.
+Thomas, 2026-12-16, taking the planner's lean on each of the six questions asked (rows 1, 2 and 4 to 7). Rows 3 and 8 were not asked: they are still the planner's leans, taken as small choices, and Thomas may reverse them.
 
-| # | Choice | Lean | Why |
+| # | Choice | Decided | Why |
 |---|---|---|---|
 | 1 | Where Today lives | **It becomes the middle of Home.** Chat stays on the left. | One place to land, not two. Home keeps its name and its word (Trips, Campaigns). |
 | 2 | What a module gives | **A `today` block on a kind, in the manifest. The server reads the stored objects.** No module code runs. | Works for a space nobody has opened today. Works for an uploaded module. Core names no module. |
-| 3 | The next step | **Rules, in a fixed order, first match wins.** No AI. | The same answer every time, and it can be checked by a tool. |
+| 3 | The next step | **Rules, in a fixed order, first match wins.** No AI. (Planner's lean, not asked.) | The same answer every time, and it can be checked by a tool. |
 | 4 | The space cards | **They become short rows that say where each space stands.** | The big portraits say nothing about the work. This is the rollup asked for on 2026-10-02. |
-| 5 | The tiles | **Keep Coming up. Retire Due soon and Need your vote once Today shows the same rows.** | Two lists of the same things is the toolbox feel. |
+| 5 | The tiles | **Keep Coming up. Retire Due soon and Need your vote once Today shows the same rows.** The retirement itself is decided after Thomas has tried phase 1. | Two lists of the same things is the toolbox feel. |
 | 6 | A task with no person on it | **It needs everyone who can write in that module there.** | To-do has no assignee today. Hiding shared tasks would hide the work. |
 | 7 | One space only | **Still land on Today.** | The space says what the group is doing. Today says what needs you. |
-| 8 | AI | **Optional and later.** The page never waits for it. | A page that needs AI is empty on a server with none set up. |
+| 8 | AI | **Optional and later.** The page never waits for it. (Planner's lean, not asked.) | A page that needs AI is empty on a server with none set up. |
 
 ## What a person needs on arrival, in order
 
@@ -246,7 +246,7 @@ Each is a try build Thomas can try. Thomas names the build kind.
    - **1b, the page** (experience-design): the date, the next step, Needs you and Today above Who's around, with loading, empty and error. Checks: `check-nav`; live in headless Chromium at 1280 and 390 px.
 2. **What changed.** Size M. The visits record, `changed` and `notices`, `POST /api/today/seen`, the New group. Checks: `check-today` (my own changes are not counted; nothing from a space I cannot enter), `check-presence`.
 3. **Where things stand.** Size L, a layout change. The space rows with phase, pace, facts, faces and "N need you"; `ask` rows for owners. Checks: `check-phases`, `check-facts`, `check-nav`; live at 1920, 1280, 1000 and 390 px.
-4. **More modules, fewer tiles.** Size S each. Itinerary, Project and Goals add their block (one issue each). If Thomas agrees, To-do and Polls drop their tile.
+4. **More modules, fewer tiles.** Size S each. Itinerary, Project and Goals add their block (one issue each). To-do and Polls drop their tile once Thomas has tried phase 1 and says so (decision 5).
 5. **Optional AI.** Size S each. **Brief me**, and the agent's `read_today`.
 
 **Not verifiable locally:** a real call, so the `now` step from a running call, entering from it, and Home over a call. Also two real people changing things at once, a real phone and a real screen reader. Those are Thomas's to try.
@@ -275,14 +275,10 @@ Thomas may reverse any.
 
 ## Open questions for Thomas
 
-In the order they block the build.
+None block the build. The six asked on 2026-12-16 are answered and are under Decisions (rows 1, 2 and 4 to 7).
 
-1. **Where does Today live?** (A) The middle of Home, above Who's around and the spaces. (B) Its own page that sign-in lands on, with Home one click away. (C) A thin strip above the cards. *Lean: A. Fallback: B, if Home should stay exactly the lobby it is.* Blocks 1b.
-2. **How does a module contribute?** (A) A `today` block in the manifest, read by the server. (B) Each module reports through `host.attention` and its tile. (C) Each module runs a function on the server. *Lean: A, with B kept as a second source.* Blocks 1a.
-3. **A task with no person on it: who does it need?** (A) Everyone who can write there. (B) Only the person who made it. (C) Nobody, until To-do has an assignee. *Lean: A, and file "To-do: assign a task to a person" as its own issue.* Blocks 1a.
-4. **What happens to the space cards?** (A) Short rows with status. (B) The cards as they are, with one status line added. *Lean: A.* Blocks phase 3.
-5. **What happens to the tiles?** (A) Keep Coming up; retire Due soon and Need your vote. (B) Keep all three. (C) Remove the Modules column. *Lean: A, decided after trying phase 1.* Blocks phase 4.
-6. **With one space, land on Today or in the space?** *Lean: Today.* Blocks nothing; one line to change.
+- **Still to come, from decision 5:** after trying phase 1, Thomas says when Due soon and Need your vote leave Home. Coming up stays. Until then all three tiles stay as they are.
+- **Filed, not asked:** "To-do: assign a task to a person", as its own issue (decision 6 holds until then).
 
 ## What onboarding will need from Today
 
