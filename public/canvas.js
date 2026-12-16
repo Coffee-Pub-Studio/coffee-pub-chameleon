@@ -114,7 +114,7 @@ const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', 
 // handoff a page over the call gets: from=space and the names for its header), so a link inside it that leads on to
 // another page keeps its way back. `onCompositeLoad(frame)`: each page that loads in a composite's frame, so the page
 // can take the header links inside it (home, which must not navigate the top window away from the call).
-export function createCanvas({ guestToken = null, guest = Boolean(guestToken), onChatAsk = null, onChatAttach = null, onNote = null, onMenu = null, noteEl = null, frameParams = null, onCompositeLoad = null, onTabs = null, onPopBlocked = null, onArrange = null, onOpening = null } = {}) {
+export function createCanvas({ guestToken = null, guest = Boolean(guestToken), onChatAsk = null, onChatAttach = null, onNote = null, onMenu = null, noteEl = null, frameParams = null, onCompositeLoad = null, onTabs = null, onPopBlocked = null, onOpening = null } = {}) {
   // The phone's tab bar (#modules-menu, `sdk-tabbar-tabs` while the window is a phone's width: space.js's placeSubnav):
   // a tab per module, Chat first; the conference is not a tab there (the call is the bar's pinned call item, space.js).
   // Wider than a phone the tab menu (openMenu, below) is the one place to show and hide modules: the page's shared menu
@@ -241,7 +241,6 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
   let arrangeOnWide = false;
   function persist() {
     if (undoArrange && !undoArrange.busy && arrangeSig() !== undoArrange.after) dropUndo(); // any other change ends Undo
-    if (spaceId && !suspended && !restoring) onArrange?.(); // the arrangement changed (space.js checks for Modified, once a frame)
     if (!spaceId || holdStore) return; // an aside remembers nothing
     if (guest) {
       guestSaved = saved;

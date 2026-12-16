@@ -9485,9 +9485,8 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
 }
 
 /* The workspaces (space.js, #layout-tabs): one row each, the tab the row's whole width with its faces and caret drawn
-   over its right end (the tabs' own rules, .layout-tab-side and .layout-tab-menu below), each row a line of its own; the
-   Modified mark on a line of its own under the one shown. Named three classes deep, past the
-   Tabs block's bar look (public/sdk/system.css), which keeps the tabs on one line. */
+   over its right end (the tabs' own rules, .layout-tab-side and .layout-tab-menu below), each row a line of its own. Named three classes
+   deep, past the Tabs block's bar look (public/sdk/system.css), which keeps the tabs on one line. */
 .space-nav > .space-nav-list > .layout-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -9503,11 +9502,6 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   height: var(--tab-h-default); /* a row of the nav, as tall as its switcher and Set up (the Tabs block's are small) */
   justify-content: flex-start;
   min-width: 0;
-}
-
-.space-nav > .space-nav-list > .layout-tabs > .layout-modified {
-  flex: 1 0 100%;
-  padding-left: calc(var(--tab-pad-x) + var(--tab-icon) + var(--tab-gap));
 }
 
 /* The foot, under a rule: the fold button at its start, then the plus (New workspace's menu), then Set up (shown pressed while
@@ -9576,8 +9570,8 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
 
 /* Folded (step 5, decision 2; board H): the nav strip, --space-nav-w-folded wide, one column of icons a row's height
    square. The switcher is the space's icon, each workspace its icon (the one shown keeps the chosen fill), and at the
-   foot the open button, the plus and Set up, one under another. No names, no carets and no Modified
-   mark; who is on a workspace is a small count on its icon's corner, not faces. Each control names itself with the
+   foot the open button, the plus and Set up, one under another. No names and no carets;
+   who is on a workspace is a small count on its icon's corner, not faces. Each control names itself with the
    shared tooltip (space-nav.js, nameRows). */
 .space-nav.space-nav-folded {
   width: var(--space-nav-w-folded);
@@ -9586,8 +9580,7 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
 .space-nav.space-nav-folded .core-label,
 .space-nav.space-nav-folded .crumb-label,
 .space-nav.space-nav-folded .space-switcher-caret,
-.space-nav.space-nav-folded > .space-nav-list > .layout-tabs > .layout-tab-menu,
-.space-nav.space-nav-folded > .space-nav-list > .layout-tabs > .layout-modified {
+.space-nav.space-nav-folded > .space-nav-list > .layout-tabs > .layout-tab-menu {
   display: none;
 }
 
@@ -10951,17 +10944,6 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
   border-top: 0;
 }
 
-/* Modified, beside the layout tab shown (space.js, placeModified): a short word in the muted text and, where this person
-   may change the layout, the Update link in the top bar's link look. The temporary tab's heart pins it as a favorite. */
-.layout-tabs > .layout-modified {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-4, 4px);
-  color: var(--text-muted);
-  font-size: var(--text-12);
-  white-space: nowrap;
-}
-.layout-tabs > .layout-modified[hidden] { display: none; }
 /* Who is on each tab (plan-workspaces.md, decision 47; space.js, paintTabSides): inside the tab's pill, after its name, the
    faces of the people on it (the shared .sdk-avatar-stack: 22px faces overlapping 8px, the ring in the bar's colour, three
    and a muted "+N"); its press opens the tab's one menu, as the tab's caret does (.layout-tab-menu, after it).

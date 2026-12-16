@@ -79,7 +79,7 @@ const same = (got, want, label) => { assert.deepEqual(got, want, label); n += 1;
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   const peopleJs = fs.readFileSync(path.join(ROOT, 'public/space-people.js'), 'utf8');
   const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
-  const press = space.slice(space.indexOf('function pressLayoutTab('), space.indexOf('// Modified (Thomas'));
+  const press = space.slice(space.indexOf('function pressLayoutTab('), space.indexOf("layoutTabsEl.addEventListener('click'"));
   ok((press.match(/\n {2,4}sayWhere\(\);/g) || []).length === 1, 'every tab shown is said, remembered or not (one path for every tab)');
   ok(/if \(spaceId\) sayWhere\(\); \/\/ a new stream starts with no tab said/.test(space), 'said again on every ready');
   ok(/api\('PUT', `\/api\/spaces\/\$\{encodeURIComponent\(space\)\}\/where`, \{ layout, stream: ready\.stream \}\)/.test(space), 'PUT .../where, naming the stream');

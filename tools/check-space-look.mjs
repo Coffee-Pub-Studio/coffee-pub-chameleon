@@ -175,6 +175,37 @@ try {
     await tab.close();
   });
 
+  await test('a template saved in Set up while the read is slow, then Home: Back shows the new words, not the old look (GitHub #814)', async () => {
+    try {
+      const tab = await open(`/?setup=${ctx.second}`, 'admin', 1280);
+      await tab.waitFor('#setup-template');
+      await sleep(1200);
+      assert.equal((await state(tab)).space, 'game');
+      // The page's reads of the look wait until released: the save's read of it is still out while Home shows.
+      await tab.eval(`(() => { window.__held = []; const f = window.fetch; window.fetch = (u, o) => (String(u && u.url || u).includes('/look') && !(o && o.method && o.method !== 'GET') ? new Promise((res) => window.__held.push(() => res(f(u, o)))) : f(u, o)); })()`);
+      await tab.eval(`(() => { const s = document.getElementById('setup-template'); s.value = 'learning'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+      await tab.eval(`document.querySelector('.action-bar-save').click()`);
+      await tab.waitFor('dialog.sdk-dialog-confirm');
+      await tab.eval(`document.querySelector('dialog.sdk-dialog-confirm [data-ok]').click()`);
+      for (let i = 0; i < 25 && !(await tab.eval(`window.__held.length`)); i++) await sleep(200);
+      assert.equal(await tab.eval(`window.__held.length`), 1, 'the save asked for the look and it is held');
+      await tab.eval(`document.getElementById('spaces-link').click()`);
+      await sleep(600);
+      assert.equal((await state(tab)).inSpace, false, 'Home shows');
+      await tab.eval(`window.__held.forEach((release) => release())`);
+      await sleep(900);
+      await tab.eval(`document.querySelector('[data-space="${ctx.second}"] [data-join]').click()`);
+      await tab.waitFor('body.in-space');
+      await sleep(900);
+      const back = await state(tab);
+      assert.notEqual(back.space, 'game', 'Back shows the look the save made, not the one held before it');
+      assert.equal(back.space, (await api('GET', `/api/spaces/${ctx.second}/look`)).json.look.words.space.one);
+      await tab.close();
+    } finally { // Kyoto is the Games space again for the tests after, pass or fail
+      assert.equal((await api('PATCH', `/api/spaces/${ctx.second}`, { template: 'games' })).status, 200);
+    }
+  });
+
   for (const width of [1280, 390]) {
     await test(`a plain member of Kyoto at ${width}: the server's look, the game words`, async () => {
       assert.equal((await api('GET', `/api/spaces/${ctx.second}`, undefined, 'mia')).status, 403, 'Mia is no moderator of Kyoto, so the full read is refused her');
