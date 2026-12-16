@@ -1,7 +1,7 @@
 {
   "id": "maps",
   "name": "Maps",
-  "version": "0.10.24",
+  "version": "0.10.25",
   "content": "flush",
   "icon": "map-location-dot",
   "color": "pink",

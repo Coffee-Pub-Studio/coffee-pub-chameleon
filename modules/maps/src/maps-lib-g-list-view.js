@@ -1690,7 +1690,9 @@ async function runList(env) {
   // manifest declares them. After a write the stores it touched are read again, so the list shows it at once.
   const LIBRARY_KINDS = [{ kind: 'place', key: 'place:{id}', marks: 'spaces' }];
   const LIBRARY_LOOKUPS = { addPlace: { address: 'geocode' }, findPlace: { q: 'geocode' } };
-  const libraryAfter = async ({ writes }) => {
+  const libraryAfter = async ({ action, writes }) => {
+    // A place added from a search result marks that result used, as a pick in the page's own search does (markUsed).
+    if (action === 'addPlace') for (const w of writes || []) if (String(w.key).startsWith(PLACE_PREFIX) && w.value && w.value.origin) markUsed(w.value.origin);
     const touched = new Set((writes || []).map((w) => (w.scope === 'environment' ? 'global' : w.scope === 'person' ? (String(w.key).startsWith(SAVED_PREFIX) ? 'saved' : 'my') : 'space')));
     for (const w of touched) {
       if (w === 'saved') { if (saved) await saved.load().catch(() => {}); } else if (loadedStores.has(w) && stores[w]) await stores[w].load().catch(() => {});
@@ -1801,12 +1803,26 @@ async function runList(env) {
       const lib = library(['addPlace', 'setPlacePoint', 'updatePlace']);
       Object.assign(handlers, lib);
       if (lib.addPlace) {
+        // A bookmark beside a shared place goes on the person's own list, which holds at most MAX_SAVED (as the form's Add to
+        // my list): counted from their own store before anything is written. The library can't read that store. Someone else's
+        // request never writes to this person's list (the adapter refuses it), so only their own is counted; an `in` the
+        // library refuses is left to it, for its own sentence.
+        const addTo = async (i, ctx) => {
+          let asked = null;
+          try { asked = ticksFromIn(i.in, here); } catch (err) { asked = null; }
+          const mineHere = !ctx || ctx.mine === true || ctx.byKey === undefined || ownRequest(ctx);
+          if (asked && asked.mine && mineHere && !(ctx && ctx.agent === true) && homeFor(asked).mine) {
+            const list = await host.storage.list(SAVED_PREFIX, { scope: 'person' });
+            if ((list || []).length >= MAX_SAVED) throw new Error(`your list holds at most ${MAX_SAVED} places`);
+          }
+          return lib.addPlace(i, ctx);
+        };
         handlers.addPlace = (input, ctx) => {
           const i = input || {};
-          if (i.in !== undefined && i.in !== null && i.in !== '') return lib.addPlace(i, ctx);
+          if (i.in !== undefined && i.in !== null && i.in !== '') return addTo(i, ctx);
           const t = defaultTicks('space', here, { everyone: canEveryone(), here: canHere(), mine: ownRequest(ctx) && canMine() });
           const words = [t.everyone ? 'environment' : '', t.spaces.includes(here) ? 'space' : '', t.mine ? 'person' : ''].filter(Boolean).join(' ');
-          return lib.addPlace(words ? { ...i, in: words } : i, ctx);
+          return addTo(words ? { ...i, in: words } : i, ctx);
         };
       }
     }
