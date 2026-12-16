@@ -11512,7 +11512,7 @@ function ownObjectAt(manifest, scopeKey, key) {
 //     phase timeline, public/phases.js timelineOf, today where the server is; [] without phases) };
 //   people: [{ key, name }], the space's members, as host.people() gives them;
 //   tags: [{ id, name }], the space's tag list in name order, only for a module that says `"tags": true` (server/tags.js runnerTags);
-//   refs: { <objectKey>: { title, subtitle, kind, copy?, original?: { module, name } } } for each pointer in the input (its own
+//   refs: { <objectKey>: { title, subtitle, kind, group? (a library file only), copy?, original?: { module, name } } } for each pointer in the input (its own
 //     fields), resolved as the agent may see it, through this module as the page's host.objects.resolve does (its own kinds
 //     with no approval to link needed). A pointer into
 //     another space, or an environment object not marked for this one, resolves to { error: 'unavailable' }; one that is gone
@@ -11557,6 +11557,10 @@ function actionRefFact(who, spaceId, consumer, ref) {
   const s = seen(ref);
   if (s.error) return { error: s.error };
   const out = { title: typeof s.title === 'string' ? s.title : '', subtitle: typeof s.subtitle === 'string' ? s.subtitle : '', kind: s.kind || ref.kind };
+  // A library's file (the Vault's) also says what kind of file it is: `group`, the record's own ('image', 'audio', 'video' or
+  // 'document'), and nothing else of it (no path, no owner). A file this agent may not see never gets here (resolveRef
+  // refused it through fileVisible above), so its fact is { error: 'hidden' }.
+  if (isLibraryFileRef(ref) && typeof s.group === 'string' && s.group) out.group = s.group;
   if (s.copy === true && s.twinOf) {
     const o = seen(s.twinOf);
     out.copy = true;

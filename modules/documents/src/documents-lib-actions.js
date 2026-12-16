@@ -243,8 +243,9 @@
   // ---- a Vault file in a document (plan-agent-vault.md, step 2) -----------------------------------------------------------------------
   // The file an agent points at: a file of THIS space's Vault, as the agent may see it (the server checked that before the run: the pointer is a
   // Vault file, in one of the agent's spaces, seen by it; ctx.refs holds what the Vault says of it). -> { pointer, name, picture } or the sentence.
-  // The Vault's fact for a file carries its name and not its kind, so a picture is told by its name's ending: the Vault takes a picture only as
-  // JPEG, PNG, WebP or GIF and refuses a name that does not agree with its bytes. A file named without an ending is a link line, never a picture.
+  // The Vault's fact for a file carries its name and its `group` ('image', 'audio', 'video' or 'document'): a picture is a file of group 'image', so
+  // a picture saved with no ending in its name is still one. Only when the fact has no group, the name's ending tells (the Vault takes a picture only as
+  // JPEG, PNG, WebP or GIF); a file with neither is a link line, never a picture.
   const dlaPictureName = (name) => /\.(jpe?g|png|webp|gif)$/i.test(String(name || ''));
   function dlaFile(v, ctx) {
     const space = ctx.util && typeof ctx.util.word === 'function' ? ctx.util.word('space') : 'space';
@@ -256,7 +257,7 @@
     if (fact.error === 'gone' || /no longer there/.test(String(fact.error))) throw new Error('That file is no longer in the Vault.');
     if (fact.error) throw new Error('That file is not available to you.');
     const name = dlCleanLine(fact.title, DL.altMax);
-    return { pointer, name, picture: dlaPictureName(name) };
+    return { pointer, name, picture: typeof fact.group === 'string' && fact.group ? fact.group === 'image' : dlaPictureName(name) };
   }
   // Puts one Vault file in a document, as a person's drop does (plan-vault-drop.md): a picture as ![words](object:vault:file:<id>), any other file as
   // the link line [name](object:vault:file:<id>), at the end or at the end of a section (appendText's `after`); the document links the file. An open
