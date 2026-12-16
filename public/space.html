@@ -39,6 +39,15 @@
         <div class="side-column-splitter side-column-splitter-v home-chat-splitter" id="home-chat-splitter" role="separator" aria-orientation="vertical" aria-label="Resize the chat column" tabindex="0" title="Drag to resize"></div>
       </aside>
       <div class="home-main">
+        <!-- Today (plan-today.md, phase 1b): the date, the next step, Needs you and Today, drawn by public/today.js from
+             GET /api/today. Hidden until it has something to say; never shown to a guest (the route refuses them).
+             #today-start is the start slot onboarding will fill. -->
+        <section class="today" id="today" aria-labelledby="today-date" hidden>
+          <h2 class="space-list-title" id="today-date"></h2>
+          <div class="today-body" id="today-body"></div>
+          <div class="today-start" id="today-start" hidden></div>
+          <div class="visually-hidden" id="today-said" role="status" aria-live="polite"></div>
+        </section>
         <section class="whos-around" id="whos-around" hidden></section>
         <!-- The space cards' heading (the home word). Adding one (GitHub #233) is the dashed card last in the grid. -->
         <div class="space-list-head" id="space-list-head">

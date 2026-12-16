@@ -36,6 +36,7 @@ const section = () => document.getElementById('dashboard');
 // space takes the person into that space with the module open on its canvas (the page supplies how, since it owns
 // joining), and anything else goes to the module's own page, given the pointer in the address (the page hands it on).
 // Asked for a new tab (Ctrl or middle click in the tile), the same address opens in one, leaving this page and the call.
+// Today on Home (public/today.js) opens its rows the same way (exported at the end of this file).
 let openInSpace = null;
 function openRef(ref, { page = '', module = '', newTab = false } = {}) {
   const to = tileRefTarget(ref, { page, module });
@@ -187,3 +188,6 @@ export async function initDashboard(presence, hooks = {}) {
   renderWho(presence);
   root.hidden = root.children.length === 0;
 }
+
+// Today on Home opens its rows as a tile opens its objects.
+export { openRef };

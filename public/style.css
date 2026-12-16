@@ -6518,6 +6518,68 @@ body.chat-window {
   border-radius: var(--radius-large);
 }
 
+/* Today (plan-today.md, phase 1b; public/today.js): the top of Home's middle column, above Who's around. No box of its own:
+   the date as Home's other headings, then the shared pieces (the banner, the group heads, the rows, the empty line). */
+.today {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.today[hidden],
+.today-start[hidden] {
+  display: none;
+}
+
+.today-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-group);
+  min-width: 0;
+}
+
+.today-body:empty {
+  display: none;
+}
+
+/* The loading rows stand where the rows will be, at a fixed height, so what is below does not jump. */
+.today-loading {
+  min-height: 184px;
+}
+
+.today-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.today-row {
+  color: var(--text-primary);
+  text-decoration: none;
+}
+
+/* The groups are spaced by the body's gap (the shared group spacing), not twice. */
+.today-body > .sdk-list-group + .sdk-list-group {
+  margin-top: 0;
+}
+
+.today-row-go {
+  flex: none;
+  color: var(--icon-default);
+  font-size: var(--text-12);
+}
+
+/* A late row says so in the readable red, its words as well as the colour. */
+.today-row[data-why="overdue"] .sdk-row-meta {
+  color: var(--status-danger-text);
+}
+
+.today-more {
+  align-self: flex-start;
+  margin-top: var(--gap-in);
+}
+
 /* Who is around: a titled section above the space cards, its people in a grid. */
 .whos-around {
   display: flex;
