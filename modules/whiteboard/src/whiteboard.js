@@ -1020,6 +1020,7 @@
       settle(id);
     }, {
       grow: b.type === 'text',
+      fit: Boolean(def.valign), // a note's or a shape's box lines up with the words' vertical align
       line: Boolean(def.textLine),
       label: def.textLabel || 'Words',
       max: def.textMax || 0,
