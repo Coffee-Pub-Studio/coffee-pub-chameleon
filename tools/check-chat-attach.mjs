@@ -26,6 +26,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { startFakeModel } from './fake-model.mjs';
 import { plainData } from './lib/plain-data.mjs';
+import { cutQuestion, ASK_MAX } from '../public/chat-input.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -56,7 +57,7 @@ const makeBridge = ({ spaceId = 'sp1', attachTo = 'ok', askTo = true } = {}) => 
   const onChatAttach = attachTo ? async (input) => { seen.attach.push(input); return attachTo === 'ok' ? { ok: true } : { ok: false, why: attachTo }; } : null;
   const onChatAsk = askTo ? async (input) => { seen.ask.push(input); return { ok: true }; } : null;
   const api = async (...args) => { seen.api.push(args); return {}; };
-  const handlers = new Function('word', 'spaceId', 'onChatAttach', 'onChatAsk', 'api', `let attachTimes = []; let lastAttach = { same: '', at: 0 };\n${helpers}\nconst h = { ${attachSrc},\n${askSrc} };\nreturn h;`)(wordStub, spaceId, onChatAttach, onChatAsk, api);
+  const handlers = new Function('word', 'spaceId', 'onChatAttach', 'onChatAsk', 'api', 'cutQuestion', `let attachTimes = []; let lastAttach = { same: '', at: 0 };\n${helpers}\nconst h = { ${attachSrc},\n${askSrc} };\nreturn h;`)(wordStub, spaceId, onChatAttach, onChatAsk, api, cutQuestion);
   return { seen, attach: handlers['chat.attach'], ask: handlers['chat.ask'] };
 };
 const refuses = async (fn, re, why) => {
@@ -167,6 +168,21 @@ await test('bridge: chat.ask still sends at once with a question and objects, an
   }
   assert.equal(b.seen.ask.length, 0, 'nothing was asked');
   assert.equal(b.seen.attach.length, 0);
+});
+
+await test('bridge: chat.ask cuts a long question by characters as Chat counts them, never splitting an emoji, and agrees with Chat', async () => {
+  const b = makeBridge();
+  // 600 emoji are 600 characters to Chat (under its limit) but 1,200 browser string units: a unit cut would drop 100 of them.
+  await b.ask({ question: '\u{1F600}'.repeat(600), refs: [] });
+  assert.equal([...b.seen.ask[0].question].length, 600, 'a question Chat accepts reaches Chat whole');
+  // Over the limit: cut at exactly Chat's limit in characters, with no half of an emoji left.
+  await b.ask({ question: `a${'\u{1F600}'.repeat(ASK_MAX + 5)}`, refs: [] });
+  const cut = b.seen.ask[1].question;
+  assert.equal([...cut].length, ASK_MAX, 'the cut is at the same limit Chat counts');
+  assert.ok(!/[\uD800-\uDBFF]$/.test(cut) && !/^[\uDC00-\uDFFF]/.test(cut) && cut.isWellFormed(), 'no emoji is split in half');
+  assert.equal(cutQuestion(cut), cut, 'Chat takes what the bridge sent without cutting it again');
+  // The three places a module's question is cut in the bridge all use the one helper.
+  assert.ok(!/slice\(0, 1000\)/.test(bridgeSrc.replace(/\/\/.*$/gm, '')), 'a question is cut with .slice(0, 1000) in module-host.js');
 });
 
 await test('SDK: attach goes to chat.attach only; ask goes to chat.ask only; the bridge\'s ask handler never reads what attach held', () => {

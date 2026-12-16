@@ -9,6 +9,7 @@ import { api, accessKeyHeaders, word, words, withinSpacePage, showNote, progress
 import { confirmDialog, cleanConfirm } from '/confirm.js';
 import { promptDialog, cleanPrompt } from '/prompt.js';
 import { pickObjects } from '/object-pick.js';
+import { cutQuestion } from '/chat-input.js';
 import { nav as navBar } from '/nav-bar.js';
 import { openHostMenu, closeHostMenu } from '/host-menu.js';
 import { cleanAddEntries, foldBarItems, cleanStatusItems, statusKey, statusSpoken, statusFrame, createAnnouncer, topmostAt, cleanToolbarItems, cleanHeaderItems, titlebarActions, frameToolbar, frameAdd, cleanStandardActions, cleanShareResult } from '/module-chrome.js';
@@ -2100,7 +2101,7 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
       if (name === 'assistant:askAssistant' || name === 'askAssistant') {
         if (typeof onChatAsk !== 'function') throw Object.assign(new Error(`Ask this from Chat in ${word('space', { a: true })}.`), { status: 400 });
         // No question with an object is fine: the server asks its own default (What should I know about it?).
-        const q = String(input?.question || '').trim().slice(0, 1000);
+        const q = cutQuestion(input?.question);
         if (!q && !input?.ref) throw Object.assign(new Error('Type a question.'), { status: 400 });
         const refs = input?.ref ? [input.ref] : [];
         await onChatAsk({ question: q, refs });
@@ -2272,7 +2273,7 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
       return api('GET', url('/ai', scopeOf()));
     },
     async 'ai.ask'({ task, question, objects }) {
-      return api('POST', url('/ai', scopeOf()), { task: String(task ?? ''), question: String(question ?? '').slice(0, 1000), objects: Array.isArray(objects) ? objects.slice(0, 12) : [], tz: browserZone() });
+      return api('POST', url('/ai', scopeOf()), { task: String(task ?? ''), question: cutQuestion(question), objects: Array.isArray(objects) ? objects.slice(0, 12) : [], tz: browserZone() });
     },
     // Bookings read out of pasted text, in this frame's space only, as the person and as this module (its `ai` hook and write
     // access are checked by the server).
@@ -2306,7 +2307,7 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
       // attached (chat.attach) and sent by the person pressing Send.
       if (attached !== undefined || text !== undefined || picture !== undefined) throw Object.assign(new Error(`Ask takes a question and ${word('object', { many: true })}. To send words or a picture, attach them and let the person press Send.`), { status: 400 });
       if (typeof onChatAsk !== 'function') throw Object.assign(new Error(`Ask this from Chat in ${word('space', { a: true })}.`), { status: 400 });
-      const q = String(question || '').trim().slice(0, 1000);
+      const q = cutQuestion(question);
       const list = (Array.isArray(refs) ? refs : []).filter(REF_SHAPE).slice(0, 12).map(cleanPointer);
       if (!q && !list.length) throw Object.assign(new Error('Type a question.'), { status: 400 });
       return onChatAsk({ question: q, refs: list });
