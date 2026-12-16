@@ -35,6 +35,7 @@
  *
  * Usage: node modules/documents/test/check-documents-rich-editor.mjs [path to the src folder]. Exits 1 on any failure.
  */
+import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
@@ -1314,6 +1315,13 @@ test('the address rule: the reader\'s own, the space around it off; blank, too l
   for (const m of Object.values(L.DL_LINK_SAY)) assert.ok(m.length <= 200 && !/[<>]/.test(m), 'short and plain');
   assert.equal(L.dlLinkShown('https://example.com/'), 'https://example.com/');
   assert.equal(L.dlLinkShown(`https://example.com/${'a'.repeat(200)}`).length, L.DL_LINK.shown);
+});
+test('the link menu shows its address as a { text } line (kept in case, wrapping), not a capitalled heading (#631)', () => {
+  const js = fs.readFileSync(path.join(src, 'documents.js'), 'utf8');
+  const css = fs.readFileSync(path.join(src, 'documents.css'), 'utf8');
+  assert.ok(js.includes('{ text: dlLinkShown(link.href) }'), 'the address is a { text } entry');
+  assert.ok(!js.includes('{ heading: dlLinkShown('), 'not a heading');
+  assert.ok(!js.includes('dl-link-menu') && !css.includes('dl-link-menu'), 'no case workaround of its own');
 });
 test('which link: a caret inside or at either end of a link, a selection the link holds; not one that reaches out of it', () => {
   const md = 'a [one two](https://one.example/ "T") b [**x** y](https://two.example/)[z](https://three.example/) c\n\nplain\n';

@@ -4456,6 +4456,19 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
   background: var(--edge-menu);
 }
 
+/* A plain line of words in a menu ({ text }): the heading's place and colour, but as written (not in capitals) and wrapping. */
+.sdk-menu-text {
+  box-sizing: border-box;
+  margin: 0;
+  padding: var(--space-2) calc(var(--space-2) + var(--space-0)) var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-12);
+  font-weight: var(--weight-regular);
+  line-height: 16px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 /* ---- The kind picker's list: the menu surface and item, kind-coloured icons ---- */
 /* Under its field, as wide as the field (the script sets the width), so the 320px of a menu does not cap it. */
 .sdk-kind-list { position: fixed; z-index: var(--z-popover); max-width: none; }

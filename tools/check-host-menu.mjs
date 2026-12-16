@@ -246,6 +246,23 @@ test('a menu row that is a link sends no referrer', () => {
   assert.ok(show.includes("b.referrerPolicy = 'no-referrer';"), 'referrerpolicy is no-referrer');
 });
 
+test('host.menu.show: { text } is a plain line that keeps its case and wraps; { heading } stays in capitals (#631)', () => {
+  const show = sdkSrc.slice(sdkSrc.indexOf('  function showMenu('), sdkSrc.indexOf('  const host = {\n'));
+  assert.ok(show.includes("if (item.text) {\n        const tx = document.createElement('div');\n        tx.className = 'sdk-menu-text';"), 'a { text } entry is drawn as a .sdk-menu-text line');
+  assert.ok(show.includes("tx.textContent = String(item.text);"), 'its words are set as text, never as markup');
+  assert.ok(show.indexOf('sdk-menu-text') < show.indexOf("const category = !inFlyout"), 'drawn before a row is made: no button, never in the keyboard rows');
+  assert.ok(sdkSrc.includes('{ text } is a\n    // plain line of words'), 'the contract says so');
+  const css = read('public/sdk/system.css');
+  const block = css.slice(css.indexOf('.sdk-menu-text {'));
+  const body = block.slice(0, block.indexOf('\n}'));
+  assert.ok(css.includes('.sdk-menu-text {'), 'the line has a style');
+  assert.ok(!/text-transform:\s*uppercase/.test(body), 'it is not set in capitals');
+  assert.match(body, /overflow-wrap:\s*anywhere;/, 'a long address wraps');
+  assert.match(body, /white-space:\s*normal;/, 'it wraps');
+  assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(body), 'colours come from theme tokens');
+  assert.ok(/:is\(\.sdk-menu-heading[^)]*\) \{[^}]*text-transform: uppercase;/.test(css), 'a heading is still in capitals');
+});
+
 if (failures.length) {
   console.error(`check-host-menu: ${failures.length} failed`);
   for (const f of failures) console.error(`  - ${f}`);
