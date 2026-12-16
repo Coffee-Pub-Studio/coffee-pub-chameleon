@@ -24,6 +24,8 @@ In a space, the open polls you have not voted in are counted at the right end of
 
 An admin can set, on the Modules tab, to **close new polls after** a number of days (0 means never); a new poll's closing time then starts filled in, and can be changed. A space's moderators can choose, from the space's module settings, whether new polls in that space start with **let people suggest options** ticked.
 
+Each setting has one short sentence of help under its name.
+
 ## Start a poll
 
 To type the question, use `/v` in Chat while Polls is open, and the New poll form opens with it filled in. A day in what you type, such as `/v where to stay by sep 29`, becomes the closing time (noon that day, or the time you typed) when it is still ahead of you. See [Chat](userguide-chat.md), "Commands".

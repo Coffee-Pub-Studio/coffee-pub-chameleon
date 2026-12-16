@@ -118,6 +118,14 @@ The choice is fixed when you pick a file. It goes back to everyone in the space 
 
 **What is not shown to everyone.** The Vault tells only the person who added a file, the owners and the admin what a file's setting is. Another member sees a file shared with them as an ordinary file, with no mark and no line about who else can see it.
 
+## Drag a file onto another tool
+
+With a mouse or a pen, press a file's row, card or picture and drag it onto another tool open beside the Vault: a document, a whiteboard, a stay or a journey in the Itinerary. A label with the file's name follows the pointer. The other tool decides what a drop does, and the file is never copied: the tool points at the Vault file, so it shows only to people who may see it.
+
+- [Documents](userguide-documents.md) puts a picture in as a picture and any other file as a link line, where you let go. The [Whiteboard](userguide-whiteboard.md) puts a picture or a file block where you let go. The [Itinerary](userguide-planner.md) links it to a stay or a journey.
+- A file that is no longer in your list (removed, or no longer shared with you) cannot be dragged. The tick and the **More** button do not start a drag, and a press that does not move still opens or ticks as before.
+- A touch screen and the keyboard have no drag. Each of those tools has an **Add from the Vault** or **Add file** choice for that.
+
 ## Where a file is used
 
 Other tools link to files without copying them; the Planner attaches them to a stay or a journey ([Planner](userguide-planner.md), "Attach files to a stay or a journey"). **Properties** in a file's menu, and in a file window's **Properties**, lists the objects that link to it that you may see, and says how many others there are. Where a link points at a file that was removed, that tool shows **File removed**.

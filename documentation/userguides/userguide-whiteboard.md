@@ -46,7 +46,7 @@ The **Paint** and **Flowchart** buttons open menus of more tools, and the **Time
 
 After a note, a text block, a shape, a connector, a timer or a table, the tool goes back to Select. The Pen and the other drawing tools and the Fill tool stay on for the next go. Press **Escape** to go back to Select from any tool; it works when the keyboard is on the toolbar or the title bar as well as on the board.
 
-The **+** in the title bar puts a block in the middle of what is in sight, without choosing a tool: **Add a note**, **Add text**, **Add a rectangle**, **Add a timer** and **Add a table**. **Add a flowchart shape** opens a list of the **Rounded box**, **Diamond**, **Pill** and **Parallelogram**, and **Connect the 2 picked blocks**. The **+** also has **Add a picture** (see "Add pictures") and **Paste**. It is the way to add blocks from the keyboard.
+The **+** in the title bar puts a block in the middle of what is in sight, without choosing a tool: **Add a note**, **Add text**, **Add a rectangle**, **Add a timer** and **Add a table**. **Add a flowchart shape** opens a list of the **Rounded box**, **Diamond**, **Pill** and **Parallelogram**, and **Connect the 2 picked blocks**. The **+** also has **Add a picture or file**, with **Add from this computer** and **Add from the Vault** (see "Add pictures and files"). It is the way to add blocks from the keyboard. The **+** holds at most eight choices, so it has no **Paste**: use the **Paste** button in the toolbar, **Ctrl+V** (**Cmd+V**) or the right-click menu (see [known issues](../known-issues.md)).
 
 ## Paint
 
@@ -292,6 +292,7 @@ A link in the words opens in a new tab with **Ctrl+click** (**Cmd+click**) on it
 
 The **Text size and alignment** button in the toolbar sets the words of the picked notes, text blocks, shapes and tables. Under **Text size**: **Small**, **Medium**, **Large** and **Huge**. Under **Align**: **Left**, **Centre** and **Right**. The same two lists are **Text size** and **Align** in the right-click menu.
 
+- A note or a shape also has **Vertical align** (**Align top**, **Align middle**, **Align bottom**) in the same button. The box you type in while editing sits where the words will sit, and a screen reader hears where a block's words are at the end of its name: "text at the top", "text in the middle" or "text at the bottom".
 - With nothing picked, it sets the size and alignment for the new blocks you make, and **Default** puts back each kind's own. A size or alignment picked on blocks is also kept for new blocks while the page is open.
 - With picked blocks that differ, no choice is marked. If the picked blocks have no words to change, the menu says "Pick a note, text, shape or table to change its words".
 - The default is Large and left for a text block, and Small and left for a table.
@@ -367,7 +368,7 @@ A comment is a conversation pinned to one block: a teacher can comment on a stud
 2. Press **Add comment** in the toolbar. The comments column opens at the right of the board, with a box ready for your words.
 3. Type your comment and send it.
 
-**Comment on a spot.** To point at a place, not a whole block, press **Comment on a spot** in the toolbar and then press the place on the board. The cursor is a crosshair while it waits; **Escape**, or choosing a tool, stops the wait. The comments column opens with a box ready, and nothing is made until you send your words. The thread is pinned there: a small pin with the number of comments stays at that spot. If you pressed on a word, the comment is headed by that word; otherwise by the block's name, or "a spot on the board". If you pressed inside a frame, the pin sits on the block you pressed there, else on the frame (the smallest, when frames are inside frames). If you pressed on a block, the pin sits on that block and moves and resizes with it. If that block is deleted, the pin is hidden and its comments stay, and **Undo** brings the pin back. A pin on empty board stays where it is. To move a pin, press it and drag: it follows the pointer, and where you let go it is pinned, to the block under it if there is one, else to that spot. A press on a pin that does not move opens its thread.
+**Comment on a spot.** To point at a place, not a whole block, press **Comment on a spot** in the toolbar and then press the place on the board. The cursor is a crosshair while it waits; **Escape**, or choosing a tool, stops the wait. The comments column opens with a box ready, and nothing is made until you send your words. The thread is pinned there: a small pin with the number of comments stays at that spot. If you pressed on a word, the comment is headed by that word; otherwise by the block's name, or "a spot on the board". If you pressed inside a frame, the pin sits on the block you pressed there, else on the frame (the smallest, when frames are inside frames). If you pressed on a block, the pin sits on that block and moves and resizes with it. If that block is deleted, the pin is hidden and its comments stay, and **Undo** brings the pin back. A pin on empty board stays where it is. To move a pin, press it and drag: it follows the pointer, and where you let go it is pinned, to the block under it if there is one, else to that spot. A press on a pin that does not move opens its thread. Only the person who started a thread, or someone who may manage comments, can move its pin; for everyone else the pin has no drag and a press only opens the thread.
 
 - A small badge with the number of comments sits at the block's top right. Press it to open that thread. A thread you have resolved has a quieter badge.
 - The **Comments** button in the title bar, at the right beside Zoom and Find, opens and closes the column. The column lists every thread on the board you are looking at, and each has **Reply** and **Resolve** (**Reopen** once it is resolved).
@@ -414,7 +415,7 @@ On a touch screen, one finger on the empty board moves the board. Turn on **Sele
 ## Copy, cut, paste and duplicate
 
 - **Ctrl+C** copies the picked blocks, **Ctrl+X** cuts them and **Ctrl+V** pastes them (**Cmd** on a Mac). **Ctrl+D** (**Cmd+D**) duplicates them at once.
-- The same four are in a block's right-click menu, and **Paste** is in the **+**. On the empty board, **Paste here** pastes where you right-clicked.
+- The same four are in a block's right-click menu. On the empty board, **Paste here** pastes where you right-clicked.
 - Each paste lands a step down and to the right of the last one, so copies never hide each other. After a cut, the first paste lands where the blocks were.
 - The copies are new blocks, yours, on top of the others, and are picked once they are there.
 
@@ -449,20 +450,33 @@ Or pick **Hand** (H) in the **Tools** switch and drag anywhere, over blocks too;
 
 Drag with the right mouse button to move the board, on the empty board or over a block. The block stays where it is and is not picked. A right-click that does not move opens the menu as before. A right-click straight after a right-drag opens its menu too.
 
-## Add pictures
+## Add pictures and files
 
 Put a picture from your computer on the board in one of three ways:
 
 - Paste it (**Ctrl+V** or **Cmd+V**) after copying it elsewhere. It goes where the pointer is over the board, or in the middle of what is in sight.
 - Drag picture files onto the board. "Drop to add to the board" shows while you drag, and the pictures land where you let go.
-- Choose **Add a picture** in the **+** and pick files.
+- Choose **Add a picture or file** in the **+**, then **Add from this computer**, and pick files.
 
-The board takes JPEG, PNG, WebP and GIF pictures (a GIF becomes a still picture of its first frame). Other files are left out with "Only pictures can go on the board." Each picture is made smaller in your browser first, to about 2000 pixels on its long edge, and is sent one at a time; a placeholder shows where it will be, and the status line says how many are on their way. Several pictures land a step apart and are picked together, and are one undo step.
+The board takes JPEG, PNG, WebP and GIF pictures (a GIF becomes a still picture of its first frame). Other files from your computer are left out with "Only pictures can go on the board." Each picture is made smaller in your browser first, to about 2000 pixels on its long edge, and is sent one at a time; a placeholder shows where it will be, and the status line says how many are on their way. Several pictures land a step apart and are picked together, and are one undo step.
 
 - A picture is a block: move it, resize it from a corner (it always keeps its shape), give it a border, layer it, copy it. To crop, blur, cut, flatten or round it, see "Edit a picture".
 - Double-click it, press **Enter**, or choose **Describe** in its right-click menu, to give it a short description (one line, up to 300 characters). A screen reader reads it, and it shows as the tooltip.
 - Everyone who can see the board sees the pictures.
 - Deleting a picture block does not delete the picture's file: an undo brings it back. See "Limits".
+
+### From the Vault
+
+A file in the Vault can go on the board without being copied. It stays in the Vault, and the board only points at it. Your role needs to be allowed to add to the board, and the board must be in a space that has the Vault on.
+
+1. Choose **Add a picture or file** in the **+**, then **Add from the Vault**, and tick the files in the list. They land in the middle of what is in sight. Or drag a file from a row in the Vault onto the board: "Drop to add to the board" shows while you drag, with a line saying the file stays in the Vault, and the file lands where you let go.
+2. A JPEG, PNG, WebP or GIF picture becomes a picture block, as a picture from your computer does.
+3. Any other file (a PDF, a sheet, a picture of another kind) becomes a **File** block: a chip with the file's type, name and size. Press the chip to open the file; press the rest of the block to pick and move it.
+
+- Only people who may see the file see it. A picture shows "Picture not found", and a file block "File removed", "File missing" or "Not available to you", when the file is removed, its bytes are gone or it is not shown to that person.
+- The name, type and size follow the Vault: rename the file there and the block shows the new name.
+- The file stays linked to the board while a block holds it, so the Vault counts it as in use. When the last block holding it is deleted, the link goes; an undo brings both back.
+- Saved as an image or printed, a file block is a plain card with the file's name and size.
 
 The server takes up to 30 pictures a minute from one person; each picture counts once. Past that, the board says "Adding a lot of pictures at once. The rest follow in a few seconds." and carries on.
 
