@@ -621,13 +621,14 @@ try {
           count: shown(row.querySelector('.phase-row-count')) ? row.querySelector('.phase-row-count').textContent : null,
         }));
         const note = document.getElementById('setup-phases-measure');
-        return { rows, note: shown(note) ? note.textContent : null, first: shown(document.getElementById('setup-phase-first')), now: document.getElementById('setup-phases-now').textContent, hint: document.getElementById('setup-phases-hint').textContent, overflow: document.documentElement.scrollWidth > innerWidth + 1 };
+        return { rows, note: shown(note) ? note.textContent : null, first: shown(document.getElementById('setup-phase-first')), now: document.getElementById('setup-phases-now').textContent, hint: document.getElementById('setup-phases-hint').textContent, more: (document.querySelector('#setup-phases-hint + .sdk-more .sdk-more-body') || {}).textContent, overflow: document.documentElement.scrollWidth > innerWidth + 1 };
       })()`);
       assert.equal(seen.note, 'Fills as work is done.', 'the note is the rule line');
       assert.deepEqual(seen.rows.map((r) => [r.id, r.dates, r.main, r.switches]), [['design', 2, false, 0], ['dev', 2, false, 0], ['product', 2, false, 0]], 'a start and an end per bar (plan-phase-pace.md, decision 4), no Main, no switches');
       assert.deepEqual(seen.rows.map((r) => r.buttons), [[], ['Skip'], ['Skip']], 'Skip kept for the owner (not on the first phase)');
       assert.deepEqual(seen.rows.map((r) => r.count), ['4 of 9', '2 of 10', 'No work yet'], 'each row says its bar');
-      assert.deepEqual([seen.first, seen.now, seen.hint], [false, '', 'Give a phase dates to see if it is on pace. Skip a phase to leave it out of the bars.']);
+      // The pace sentence is long help, so it sits behind More (plan-settings-cleanup.md, decision 5), under the one-line hint.
+      assert.deepEqual([seen.first, seen.now, seen.hint, seen.more], [false, '', 'Skip a phase to leave it out of the bars.', 'Give a phase dates to see if it is on pace.']);
       assert.equal(seen.overflow, false);
       if (shotsDir) fs.writeFileSync(path.join(shotsDir, `side-setup-${width}.png`), await tab.shoot());
       // Skip Product: only it is marked skipped; Save sends it, and the strip draws two bars.
