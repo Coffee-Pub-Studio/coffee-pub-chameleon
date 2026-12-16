@@ -83,6 +83,10 @@ check(JSON.stringify(lib.wbCommentSpot({ block: 'n' }, where)) === '{"x":100,"y"
 const pinBadges = lib.wbCommentBadges([{ id: 'p1', anchor: freePin, count: 3, alive: true }, { id: 'p2', anchor: onBlock, count: 1, resolved: true, alive: true }, { id: 'p3', anchor: onBlock, count: 1, alive: false }, { id: 'b1', anchor: { block: 'n' }, count: 2, alive: true }], 'p2', where);
 check(pinBadges.map((b) => `${b.id}:${b.pin}`).join() === 'p1:true,p2:true,b1:false', 'badges: the live pins and block threads, a detached one left out');
 check(pinBadges[1].resolved && pinBadges[1].current && pinBadges[0].count === 3, 'a pin\'s badge says its count, and whether it is resolved or open');
+// A pin is movable only where the host says this person may move it (`mayMove`); a block's badge is never a pin to drag.
+const mv = lib.wbCommentBadges([{ id: 'm1', anchor: freePin, count: 1, alive: true, mayMove: true }, { id: 'm2', anchor: freePin, count: 1, alive: true, mayMove: false }, { id: 'm3', anchor: onBlock, count: 1, alive: true, mayMove: false }, { id: 'm4', anchor: onBlock, count: 1, alive: true, mayMove: true }, { id: 'm5', anchor: { block: 'n' }, count: 1, alive: true, mayMove: true }, { id: 'm6', anchor: freePin, count: 1, alive: true }], null, where);
+check(mv.map((b) => `${b.id}:${b.movable}`).join() === 'm1:true,m2:false,m3:false,m4:true,m5:false,m6:false', 'badges: a pin is movable only when mayMove is true; a pin with mayMove false or none, and a block\'s badge, are not');
+check(mv[1].pin && mv[1].id === 'm2' && mv[1].thread.mayMove === false, 'a pin that may not be moved is still a pin and still opens its thread');
 const words2 = (b) => (b.type === 'note' ? 'Check this' : '');
 check(lib.wbCommentPinQuote(null, words2) === 'a spot on the board', 'a free pin is quoted "a spot on the board"');
 check(lib.wbCommentPinQuote({ type: 'note' }, words2) === 'Check this' && lib.wbCommentPinQuote({ type: 'image' }, words2) === 'a picture', 'a pin on a block is quoted by the block\'s words, else its name');

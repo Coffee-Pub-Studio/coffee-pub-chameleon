@@ -109,14 +109,16 @@
     const r = id ? reach(id) : null;
     return r ? { x: r.x1, y: r.y0, pin: false } : null;
   }
-  // The badges to draw: for each live thread that is on something drawn, { id, count, resolved, current, x, y, pin }, at wbCommentSpot.
+  // The badges to draw: for each live thread that is on something drawn, { id, count, resolved, current, x, y, pin, movable }, at
+  // wbCommentSpot. `movable`: a pin this person may drag (the host says so with the thread's `mayMove`: its starter, or someone who
+  // manages comments); any other pin, and a block's badge, opens its thread and does not move.
   function wbCommentBadges(threads, current, where) {
     const out = [];
     for (const t of Array.isArray(threads) ? threads : []) {
       if (!t || t.alive === false) continue;
       const spot = wbCommentSpot(t.anchor, where);
       if (!spot) continue;
-      out.push({ id: t.id, count: Number(t.count) > 0 ? Math.floor(Number(t.count)) : 0, resolved: Boolean(t.resolved), current: t.id === current, x: spot.x, y: spot.y, pin: spot.pin, thread: t });
+      out.push({ id: t.id, count: Number(t.count) > 0 ? Math.floor(Number(t.count)) : 0, resolved: Boolean(t.resolved), current: t.id === current, x: spot.x, y: spot.y, pin: spot.pin, movable: spot.pin && t.mayMove === true, thread: t });
     }
     return out;
   }
