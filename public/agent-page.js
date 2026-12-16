@@ -6,6 +6,7 @@
 // textContent, never as markup (tools/check-agent-pages.mjs drives a script-looking name and address through it).
 import { confirmDialog } from '/confirm.js';
 import { createReview } from '/agent-review.js';
+import { size as sizeText } from '/file-viewer-views.js';
 
 const MAX_NAME = 40;
 const POLL_MS = 10000; // how often the live "Connected" line asks while it is on screen
@@ -99,6 +100,8 @@ const CHANGE_WORDS = { renamed: 'Renamed', described: 'Changed the description o
 const ASK_WORDS = { 'ask:add': () => 'Asked to add a person to', 'ask:remove': () => 'Asked to take a person off', 'ask:moderator': (w) => `Asked to change ${w('moderator', { a: true })} of` };
 // Chat lines depend on the method (GET reads, POST posts), so they are told apart in logLine, not in READS.
 const CHAT_ROUTE = '/api/spaces/:id/chat';
+// A file added to the Vault: a 201 reads from READS ("Added a file to Vault"), any refusal is "Refused file".
+const LIBRARY_ROUTE = '/api/modules/:id/library';
 // A comment thread's route: POST replies, PATCH resolves or reopens.
 const THREAD_ROUTE = '/api/spaces/:id/comments/:thread';
 // The methods the gate lets through on each route; any other method on it was refused. A read route is GET (HEAD too); the
@@ -149,6 +152,7 @@ export function logLine(entry, { spaceName = () => '', moduleName: lookup = () =
   else if (e.route === CHAT_ROUTE && e.method === 'GET') text = `Read Chat${where}`;
   else if (e.route === CHAT_ROUTE && e.method === 'POST' && status === 200) text = `Posted in Chat${where}`;
   else if (e.route === CHAT_ROUTE && e.method === 'POST' && status === 403) text = `Refused post${where}`;
+  else if (e.route === LIBRARY_ROUTE && status !== null && status >= 400) text = `Refused file${where}`; // a file the Vault would not take: its kind, its size, the day's count (the status says which)
   else if (typeof e.text === 'string' && e.text) text = `${e.text}${where}${typeof e.outcome === 'string' && e.outcome ? `, ${e.outcome}` : ''}`; // a delete ask: the server's words, then how it went
   else if (e.route === THREAD_ROUTE && e.method === 'POST' && status === 201) text = `Replied to a comment${where}`;
   else if (e.route === THREAD_ROUTE && e.method === 'PATCH' && status === 200) text = `Resolved or reopened a comment thread${where}`;
@@ -504,6 +508,17 @@ export function changeText(c, word = (w) => w) {
 // What it has left of a daily limit, in plain words: "Spaces it can still make today: 3 of 5".
 const numberText = (n) => n.toLocaleString('en-US');
 export const leftText = (label, limit) => (limit && Number.isInteger(limit.perDay) ? `${label}: ${numberText(Math.max(0, limit.perDay - (limit.usedToday || 0)))} of ${numberText(limit.perDay)}` : '');
+// The files an ordinary agent may add to the Vault, as the log's first page tells them (the same numbers as `limits.files` in the
+// agent's own /api/agent/me: fileBytes a file, perDay files and bytesPerDay bytes a day, what it has used today): what it has left
+// today, and the most one file may be. A set-up agent has none, so nothing is drawn.
+export function fileLines(files) {
+  if (!files || !Number.isInteger(files.perDay) || !Number.isInteger(files.bytesPerDay)) return [];
+  const bytesLeft = Math.max(0, files.bytesPerDay - (files.bytesToday || 0));
+  return [
+    `${leftText('Files left today', files)}${Number.isInteger(files.fileBytes) ? `, up to ${sizeText(files.fileBytes)} each` : ''}`,
+    `File size left today: ${sizeText(bytesLeft)} of ${sizeText(files.bytesPerDay)}`,
+  ];
+}
 
 // The numbers an agent is counted against, as the server works them out (plan-agent-limits.md, "The effective number"): its own
 // number if set, else the server's default; then at most the server's ceiling; then a minute at most a day. `own` is the agent's
@@ -540,7 +555,7 @@ export function mountAgentPage(ctx) {
   let timer = null;
   let changeLimits = null; // the daily limits the changes route carries
   let serverLimits = null; // GET /api/settings' agentLimits: the server's default and the most any agent may be given (null: not known, no panel)
-  let usedToday = null; // the log's first page's usedToday: { reads, writes }
+  let usedToday = null; // the log's first page's usedToday: { reads, writes, files? } (files: as /api/agent/me's limits.files)
   const tokenUrl = () => `/api/users/${encodeURIComponent(agent.key)}/token`;
   const spaceHint = () => { const first = ctx.spaces()[0]; return { spaceWord: ctx.word('space'), spaceName: first ? first.name : '', spaceWords: (n) => ctx.word('space', { many: n !== 1 }), agentLabel: agentName(agent), setup: agent.kind === 'setup', word: ctx.word }; };
   // The names of the spaces the agent is a member of (the Lobby is never one), from the spaces list.
@@ -709,7 +724,7 @@ export function mountAgentPage(ctx) {
     $('[data-agent-limits-hint]').textContent = limitsHint(serverLimits);
     $('[data-agent="limits-clear"]').hidden = !(own.reads && Object.keys(own.reads).length) && !(own.writes && Object.keys(own.writes).length);
     const now = effectiveLimits(own, serverLimits);
-    const lines = usedToday ? [leftText('Reads left today', { perDay: now.reads.perDay, usedToday: usedToday.reads }), leftText('Writes left today', { perDay: now.writes.perDay, usedToday: usedToday.writes })].filter(Boolean) : [];
+    const lines = usedToday ? [leftText('Reads left today', { perDay: now.reads.perDay, usedToday: usedToday.reads }), leftText('Writes left today', { perDay: now.writes.perDay, usedToday: usedToday.writes }), ...fileLines(usedToday.files)].filter(Boolean) : [];
     $('[data-agent-left]').replaceChildren(...lines.map((t) => make('li', '', t)));
   }
   async function loadServerLimits() {

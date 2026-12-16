@@ -10,6 +10,7 @@
 //                                     Approving a delete ask opens the approval dialog first; any other ask is answered at once.
 //     drawDone(ul, changes, status)   What it changed: each change in words with Undo, or its `why` greyed in Undo's place. A delete
 //                                     made without asking (`direct`) says "Deleted without asking" beside its time; no one approved it.
+//                                     Undo of an added file (a library's `file`) asks "Remove this file from <Vault>?" first: it takes the file out for good.
 //   approvalDialog(ask, { word })     the question before a delete: what it is, where, who made it, what goes with it, the agent's
 //                                     own words, then Delete and Decline. Resolves 'approve', 'decline' or null (closed).
 //   mountSpaceReview({ nav, api, word, hour12, space(), mayReview() })   the space's Agents view and its nav entry.
@@ -17,6 +18,7 @@
 // Text only: every value from the server (a title, a name, the agent's reason) goes in through textContent. The words of an entry are
 // the server's (`text`, `why`); nothing here makes up a title from an id.
 import { api as brandApi, actionToast, word as brandWord } from '/brand.js';
+import { confirmDialog } from '/confirm.js';
 
 // How long ago, in plain words: "just now", "2 minutes ago", "3 hours ago", "4 days ago".
 export function agoWords(iso, now = Date.now()) {
@@ -170,6 +172,9 @@ export function approvalDialog(ask, { word = brandWord, run, doc = document } = 
   });
 }
 
+// A change that added a file to a library module's space (the Vault): the one kind of added object whose Undo removes bytes.
+const isFile = (c) => Boolean(c && c.change === 'added' && c.object && c.object.kind === 'file');
+
 // The two lists. `answerUrl(ask)` and `undoUrl(change)` are the routes of the place drawing them (the agent's page or the space).
 export function createReview({ api = brandApi, say = null, hour12 = () => true, word = brandWord, answerUrl, undoUrl, textOf = (c) => String(c.text || ''), beforeUndo = null, onChanged = () => {}, toastUndo = true, doc = document } = {}) {
   const asks = new Map();
@@ -215,6 +220,8 @@ export function createReview({ api = brandApi, say = null, hour12 = () => true, 
 
   async function undo(change, status) {
     tell(status, '');
+    // An agent's file in the Vault (plan-agent-vault.md, step 3): Undo takes it out of the Vault for good, so it says so first.
+    if (isFile(change) && !(await confirmDialog({ title: `Remove this file from ${change.moduleName || 'the Vault'}?`, message: `Everyone in the ${word('space')} loses it. It can't be put back.`, action: 'Remove', kind: 'final' }, doc))) return;
     if (beforeUndo && !(await beforeUndo(change))) return;
     try {
       await api('POST', undoUrl(change), { tz: timeZone() });

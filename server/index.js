@@ -6753,9 +6753,10 @@ app.get('/api/users/:key/agent-log', requireOwner, (req, res) => {
     const outcome = deleteAskOutcome(a);
     return { ...e, text: deleteAskLogText(a), ...(outcome ? { outcome } : {}) };
   };
-  // The first page also says what the agent has used today, so its page can say what is left (plan-agent-limits.md, decision 6).
+  // The first page also says what the agent has used today, so its page can say what is left (plan-agent-limits.md, decision 6);
+  // an ordinary agent's `files` are the same object as limits.files in its own /api/agent/me (plan-agent-vault.md, step 3).
   const used = before === null ? currentEnvironment().agentLog.usedToday(agent.key) : null;
-  res.set('Cache-Control', 'no-store').json({ ...page, entries: page.entries.map(named).map(asked), ...(used ? { usedToday: { reads: used.read, writes: used.write } } : {}) });
+  res.set('Cache-Control', 'no-store').json({ ...page, entries: page.entries.map(named).map(asked), ...(used ? { usedToday: { reads: used.read, writes: used.write, ...(agentKindOf(agent) === 'setup' ? {} : { files: { fileBytes: AGENT_FILE_LIMITS.fileBytes, perDay: AGENT_FILE_LIMITS.perDay, usedToday: used.files, bytesPerDay: AGENT_FILE_LIMITS.bytesPerDay, bytesToday: used.fileBytes } }) } } : {}) });
 });
 // A delete without asking on the agent's log: its line through the action route (`action`, a module's delete action, status
 // 200) says it in words, with no content: `text` "Deleted a task in To-do". Any other line is as it is.

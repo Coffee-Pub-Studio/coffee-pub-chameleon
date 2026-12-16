@@ -270,7 +270,7 @@ try {
   await test('the agent log\'s first page says what it used today; a later page does not', async () => {
     const first = await call(server, 'GET', `/api/users/${two.key}/agent-log`, { cookie: admin });
     ok(first, 'the first page');
-    assert.deepEqual(first.json.usedToday, { reads: (await me(two)).reads.usedToday - 1, writes: 5 });
+    assert.deepEqual(first.json.usedToday, { reads: (await me(two)).reads.usedToday - 1, writes: 5, files: { fileBytes: 25 * 1024 * 1024, perDay: 20, usedToday: 0, bytesPerDay: 200 * 1024 * 1024, bytesToday: 0 } }); // an ordinary agent's files too (plan-agent-vault.md, step 3)
     const later = await call(server, 'GET', `/api/users/${two.key}/agent-log?before=${encodeURIComponent(new Date().toISOString())}`, { cookie: admin });
     ok(later, 'a later page');
     assert.equal(later.json.usedToday, undefined);
