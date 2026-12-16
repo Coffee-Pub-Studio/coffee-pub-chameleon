@@ -4400,15 +4400,25 @@
     return tip && label && tip !== label && tip.toLowerCase().includes(label.toLowerCase()) ? tip : null;
   }
 
-  function showMenu({ id, items, at, anchor, className, maxWidth, onClose } = {}) {
+  // Where the person is typing: a text box, a text field or an editable area (what a `keepFocus` menu leaves the keyboard in).
+  const typingIn = (el) => Boolean(el && el.nodeType === 1 && (el.isContentEditable || el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !/^(button|checkbox|radio|submit|reset|range|color|file|image)$/i.test(el.type))));
+
+  function showMenu({ id, items, at, anchor, className, maxWidth, onClose, keepFocus } = {}) {
     const reopening = openMenu && openMenu.id === id;
     closeMenu();
     if (reopening) return { close: closeMenu }; // the same trigger clicked again: toggle off, do not reopen
     const list = (items || []).filter(Boolean);
     if (!list.length) return { close: closeMenu };
+    // `keepFocus`: the person is typing somewhere in this page when the menu opens (a toolbar button with keepFocus took no focus)
+    // and the menu leaves the keyboard there, to be worked by the pointer; its rows take no focus on a press, Escape and Tab still
+    // close it, and when it closes the focus is back where it was. Opened with the keyboard on a button (the focus is not in a typing
+    // place, or not in this page at all), the menu takes the focus and its arrow keys as ever.
+    const before = document.activeElement;
+    const kept = keepFocus === true && document.hasFocus() && typingIn(before);
     const menu = document.createElement('div');
     menu.className = `sdk-menu${className ? ` ${className}` : ''}`;
     menu.setAttribute('role', 'menu');
+    if (kept) menu.addEventListener('mousedown', (e) => e.preventDefault());
     if (maxWidth) menu.style.maxWidth = `${maxWidth}px`;
     let rows = [];
     let sub = null; // { items, back, label } while a category is drilled into
@@ -4456,6 +4466,7 @@
       const el = document.createElement('div');
       el.className = `sdk-menu sdk-menu-flyout${narrow ? ' narrow' : ''}${className ? ` ${className}` : ''}`;
       el.setAttribute('role', 'menu');
+      if (kept) el.addEventListener('mousedown', (e) => e.preventDefault());
       el.setAttribute('aria-label', item.label || '');
       const flyRows = [];
       for (const entry of entries) addEntry(el, entry, flyRows, true);
@@ -4620,7 +4631,7 @@
       }
       placeMenu();
       const target = rows[Math.max(0, Math.min(rows.length - 1, focus || 0))];
-      if (target) target.focus();
+      if (target && !kept) target.focus();
     }
 
     // Positioned like host.actions.pick's own menu and the date picker's popover: clamped inside the
@@ -4671,6 +4682,12 @@
       const next = menuStep(set.length, set.indexOf(now), action === 'next' ? 1 : action === 'prev' ? -1 : action);
       if (set[next]) set[next].focus();
     };
+    // A keepFocus menu's close: the focus never left the typing place; put it back only if closing the menu dropped it (it is on
+    // nothing, or was in the menu).
+    const keepBack = () => {
+      const now = document.activeElement;
+      if (now !== before && (!now || now === document.body || menu.contains(now))) { try { before.focus({ preventScroll: true }); } catch (err) { /* not focusable */ } }
+    };
     let outside = false; // closed by a press elsewhere: the person put the focus there
     const onOutside = (e) => { if (!menu.contains(e.target) && !(fly && fly.el.contains(e.target)) && e.target !== anchor) { outside = true; closeMenu(); } };
     document.addEventListener('keydown', onKey, true);
@@ -4683,7 +4700,8 @@
         menu.remove();
         document.removeEventListener('keydown', onKey, true);
         env.root.removeEventListener('pointerdown', onOutside, true);
-        if (anchor && anchor.focus) { try { anchor.focus(); } catch (err) { /* not focusable */ } }
+        if (kept && before.isConnected) keepBack();
+        else if (anchor && anchor.focus) { try { anchor.focus(); } catch (err) { /* not focusable */ } }
         else if (!outside && framed) { const now = document.activeElement; if (!now || now === document.body) Promise.resolve(call('focus.opener', {})).catch(() => {}); } // no anchor: the host control that opened it
         if (typeof onClose === 'function') { const done = onClose; onClose = null; try { done(); } catch (err) { console.error(err); } } // once, whatever closed it
       },
@@ -6514,12 +6532,14 @@
         commenter = mine;
         return mine;
       },
-      toolbarButton: ({ id, label, icon, iconOnly, on, disabled, onClick, zone }) => {
-        let state = { label, icon, iconOnly: Boolean(iconOnly), on: on === undefined || on === null ? undefined : Boolean(on), disabled: Boolean(disabled) };
+      // `keepFocus: true`: pressing the button with a pointer does not take the keyboard from where it was (an editor keeps its focus
+      // and its selection); a key press on the button works as ever. For a button that acts on what the person is typing in.
+      toolbarButton: ({ id, label, icon, iconOnly, on, disabled, onClick, zone, keepFocus }) => {
+        let state = { label, icon, iconOnly: Boolean(iconOnly), on: on === undefined || on === null ? undefined : Boolean(on), disabled: Boolean(disabled), keepFocus: Boolean(keepFocus) };
         const off = host.on('toolbar', (e) => {
           if (e.id === id && typeof onClick === 'function') onClick(e);
         });
-        const mine = { item: () => ({ type: 'button', id, ...(state.iconOnly && state.icon ? { label: '', title: state.label } : { label: state.label }), icon: state.icon, ...(state.on === undefined ? {} : { on: Boolean(state.on) }), ...(state.disabled ? { disabled: true } : {}), ...zoneOf(zone) }) };
+        const mine = { item: () => ({ type: 'button', id, ...(state.iconOnly && state.icon ? { label: '', title: state.label } : { label: state.label }), icon: state.icon, ...(state.on === undefined ? {} : { on: Boolean(state.on) }), ...(state.disabled ? { disabled: true } : {}), ...(state.keepFocus ? { keepFocus: true } : {}), ...zoneOf(zone) }) };
         switches.push(mine);
         drawSwitches();
         return {
@@ -7839,12 +7859,15 @@
     // first. Showing the same id again while it is already open closes it instead of reopening it, so a
     // "..." button toggles rather than always opening a fresh copy. Returns { close }.
     menu: {
-      // host.menu.show({ id, items, at?, anchor?, className?, maxWidth?, onClose? }) opens the one menu a module has open at a time.
+      // host.menu.show({ id, items, at?, anchor?, className?, maxWidth?, onClose?, keepFocus? }) opens the one menu a module has open at a time.
       // `onClose()` is called once when the menu closes, however it closes: a pick, Escape, a press outside it, host.menu.close(),
       // the same `id` shown again (a toggle off) or another menu opening in its place. It gets no arguments, and a pick's own
       // onClick has run by then. The menu is drawn by the SDK in the module's own page, so this is a plain function, also in a sandboxed frame.
-      show({ id, items, at, anchor, className, maxWidth, onClose } = {}) {
-        return showMenu({ id, items, at, anchor, className, maxWidth, onClose });
+      // `keepFocus: true`: opened from a toolbar button that has keepFocus (host.ui.toolbarButton), while the person is typing in
+      // an editor, the menu leaves the keyboard in the editor (rows are worked by the pointer; Escape closes) and the focus is
+      // there when it closes. Opened with the keyboard it works as ever.
+      show({ id, items, at, anchor, className, maxWidth, onClose, keepFocus } = {}) {
+        return showMenu({ id, items, at, anchor, className, maxWidth, onClose, keepFocus });
       },
       close: () => closeMenu(),
     },

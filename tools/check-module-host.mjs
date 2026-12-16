@@ -893,7 +893,7 @@ console.log(`check-module-host: OK (${n} groups)`);
 // host.ui.toolbarButton: `on` left out stays out (no pressed state, no tick in the folded More menu); on: true or false is a toggle;
 // set({ on }) makes it one later. Run the SDK's own lines with stand-ins for the toolbar row.
 test('toolbarButton leaves `on` out unless given', () => {
-  const src = slice('public/sdk/host.js', 'toolbarButton: ({ id, label, icon, iconOnly, on, disabled, onClick, zone }) => {', '\n      },\n    },\n\n    // Whether the viewer');
+  const src = slice('public/sdk/host.js', 'toolbarButton: ({ id, label, icon, iconOnly, on, disabled, onClick, zone, keepFocus }) => {', '\n      },\n    },\n\n    // Whether the viewer');
   const make = () => {
     const switches = [];
     const host = { on: () => () => {} };
@@ -918,8 +918,8 @@ test('toolbarButton leaves `on` out unless given', () => {
 // another menu opening). The SDK draws the menu in the module's own page, so a function is fine also in a frame.
 test('host.menu.show takes onClose and calls it once from the one cleanup', () => {
   const sdk = fs.readFileSync(new URL('../public/sdk/host.js', import.meta.url), 'utf8');
-  assert.match(sdk, /function showMenu\(\{ id, items, at, anchor, className, maxWidth, onClose \} = \{\}\)/, 'showMenu takes onClose');
-  assert.match(sdk, /show\(\{ id, items, at, anchor, className, maxWidth, onClose \} = \{\}\) \{\s*return showMenu\(\{ id, items, at, anchor, className, maxWidth, onClose \}\);/, 'host.menu.show passes onClose');
+  assert.match(sdk, /function showMenu\(\{ id, items, at, anchor, className, maxWidth, onClose, keepFocus \} = \{\}\)/, 'showMenu takes onClose');
+  assert.match(sdk, /show\(\{ id, items, at, anchor, className, maxWidth, onClose, keepFocus \} = \{\}\) \{\s*return showMenu\(\{ id, items, at, anchor, className, maxWidth, onClose, keepFocus \}\);/, 'host.menu.show passes onClose');
   assert.match(sdk, /cleanup: \(\) => \{[\s\S]{0,700}const done = onClose; onClose = null; try \{ done\(\);/, 'the cleanup calls onClose once');
   assert.equal((sdk.match(/done\(\)/g) || []).length, 1, 'onClose is called in one place only');
   // Every way out goes through closeMenu -> cleanup.

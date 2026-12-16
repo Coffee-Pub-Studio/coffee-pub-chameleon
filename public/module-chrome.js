@@ -238,7 +238,9 @@ export function topmostAt(candidates, x, y) {
 //                                                           `label`: switches (each `on`; applied while it is not its
 //                                                           `default`, which is on unless given), or with `single` one
 //                                                           choice (`value`; the first option is "nothing applied")
-//   { type: 'button', id, label?, title?, icon?, regular?, on?, primary?, disabled?, overflow?, placement? }  (the default type)
+//   { type: 'button', id, label?, title?, icon?, regular?, on?, primary?, disabled?, overflow?, placement?, keepFocus? }  (the default type)
+//                                                           `keepFocus` (exactly true): a pointer press does not take the focus (an editor keeps its
+//                                                           focus and selection); only a button in the row has it
 //                                                           `placement`: 'titlebar' (an icon beside the title bar's menu)
 //                                                           or 'menu' (in the title bar's menu); else in the row, and
 //                                                           `overflow` always in the row's "More"
@@ -320,6 +322,7 @@ export function cleanToolbarItems(items) {
       disabled: Boolean(i.disabled),
       overflow: Boolean(i.overflow),
       placement: i.placement === 'titlebar' || i.placement === 'menu' ? i.placement : 'row',
+      keepFocus: i.keepFocus === true,
       ...own,
       ...pageZone(i),
     };
@@ -510,7 +513,7 @@ export function frameToolbar(clean) {
         type: 'button', id: i.id, label: i.label || i.title, icon: i.icon || undefined, ...(i.regular ? { regular: true } : {}),
         kind: i.primary ? 'primary' : i.icon && !i.label ? 'icon' : 'secondary',
         ...(i.title && i.title !== i.label ? { tip: i.title } : {}), ...(typeof i.on === 'boolean' ? { on: i.on } : {}),
-        ...(i.disabled ? { disabled: true } : {}), ...(i.overflow ? { more: true } : {}), ...(i.send ? { send: i.send } : {}),
+        ...(i.disabled ? { disabled: true } : {}), ...(i.overflow ? { more: true } : {}), ...(i.keepFocus ? { keepFocus: true } : {}), ...(i.send ? { send: i.send } : {}),
       }, i);
     }
   }

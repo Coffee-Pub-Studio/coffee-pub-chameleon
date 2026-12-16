@@ -24,6 +24,11 @@
  *     drawn by the real frame in Chromium at 1280 and 390 px, is not before the icon and the title, is not first in the Tab
  *     order with its label as its name and a focus ring, folds away or lands in the menu on a narrow bar, is smaller than
  *     44 px on a phone, or its click is not { area: 'titlebar', id, el }.
+ *   - a toolbar button's `keepFocus` (host.ui.toolbarButton, and an item of host.toolbar.set; host.menu.show's too) is not kept
+ *     by the cleaner (exactly true) and drawn on the row's button, or, in Chromium with real pointer presses, a keepFocus button
+ *     moves the focus or the selection out of a text box or an editable area, a plain button stops taking the focus, a keepFocus
+ *     menu takes the keyboard from the editor, its rows take it on a press, Escape does not close it or give the focus back, or one
+ *     opened with the keyboard on a button stops taking the focus and its arrow keys.
  * The browser part is skipped, and said so, when there is no Chromium (set CHROME_PATH). A skip is not a pass.
  */
 import assert from 'node:assert/strict';
@@ -546,6 +551,12 @@ test('the toolbar row: items cleaned, the rest dropped', () => {
   assert.equal((hostSrc.match(/\.\.\.zoneOf\(zone\)/g) || []).length, 2, 'both draw the whitelisted zone');
   // A toolbar button with no `on` is not a toggle: the SDK sends no `on`, and the page keeps none (no tick in More); true or false is kept.
   assert.ok(!/on: Boolean\(on\)/.test(hostSrc), 'toolbarButton does not turn a missing on into false');
+  // keepFocus: the SDK sends it only when true, the cleaner keeps exactly true, the row draws it as a mousedown that does not take the focus.
+  assert.ok(/keepFocus: Boolean\(keepFocus\)/.test(hostSrc) && /\.\.\.\(state\.keepFocus \? \{ keepFocus: true \} : \{\}\)/.test(hostSrc), 'toolbarButton sends keepFocus only when true');
+  assert.deepEqual(R.cleanToolbarItems([{ id: 'k1', label: 'K', keepFocus: true }, { id: 'k2', label: 'K', keepFocus: 'yes' }, { id: 'k3', label: 'K' }]).map((i) => i.keepFocus), [true, false, false], 'only exactly true is kept');
+  assert.equal(R.frameToolbar(R.cleanToolbarItems([{ id: 'k1', label: 'K', keepFocus: true }]))[0].keepFocus, true, 'the row item carries it');
+  assert.ok(!('keepFocus' in R.frameToolbar(R.cleanToolbarItems([{ id: 'k3', label: 'K' }]))[0]), 'a button without it carries none');
+  assert.match(read('public/module-frame.js'), /if \(it\.keepFocus\) b\.addEventListener\('mousedown', \(e\) => e\.preventDefault\(\)\);/, 'the frame stops the press taking the focus');
   const plain = R.cleanToolbarItems([{ type: 'button', id: 'b1', label: 'One' }, { type: 'button', id: 'b2', label: 'Two', on: false }, { type: 'button', id: 'b3', label: 'Three', on: true }]);
   assert.deepEqual(plain.map((i) => i.on), [null, false, true], 'on stays unset, false or true as given');
   assert.deepEqual(R.cleanStatusItems(Array.from({ length: 8 }, (_, i) => ({ text: `item ${i}` })), 6).length, 6, 'a page may keep more status items than the default');
@@ -868,6 +879,7 @@ else {
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
     if (url.pathname === '/t.html') { res.setHeader('content-type', 'text/html'); res.end(PAGE); return; }
+    if (url.pathname === '/k.html') { res.setHeader('content-type', 'text/html'); res.end(PAGE.replace('<body>', '<body><script src="/sdk/host.js" data-host-sdk></script><textarea id="ta" rows="2">Hello there</textarea><div id="ce" contenteditable="true">Hello there</div>')); return; }
     const root = path.join(ROOT, 'public');
     const file = path.join(root, path.normalize(url.pathname).replace(/^(\.\.[/\\])+/, ''));
     if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.statusCode = 404; res.end(); return; }
@@ -948,6 +960,103 @@ else {
     }
   } catch (err) {
     failures.push(`the start icon, drawn: ${err.message}`);
+  }
+  // keepFocus, drawn: the real SDK (host.ui.toolbarButton, host.menu.show) feeds the real frame, pressed with the real pointer.
+  try {
+    const tab = new Tab(cdp, {});
+    await tab.open(1280, 'light');
+    await cdp.send('Page.navigate', { url: `${base}/k.html` }, tab.sid);
+    await waitFor(() => tab.eval("document.readyState === 'complete' && typeof window.createHost === 'function'").catch(() => false), { what: 'the keepFocus page' });
+    await tab.eval(`(async () => {
+      const [{ createModuleFrame }, { cleanToolbarItems, frameToolbar }] = await Promise.all([import('/module-frame.js'), import('/module-chrome.js')]);
+      window.__log = [];
+      let frame = null;
+      let emit = null;
+      // The page's side of host.toolbar.set: the cleaned items drawn in the frame's row; a press goes back as the 'toolbar' event.
+      const call = async (m, p) => { if (m === 'toolbar.set') { frame.setToolbar(frameToolbar(cleanToolbarItems(p.items))); return true; } return {}; };
+      ({ host: window.__host, emit } = window.createHost({ call, root: document, rootElement: document.body }));
+      const host = window.__host;
+      frame = createModuleFrame({ title: 'T', bands: { titlebar: false, status: false }, onAction: (e) => { window.__log.push('press:' + e.id); emit('toolbar', { id: e.id }); } });
+      document.getElementById('mount').append(frame.el);
+      const menu = (keepFocus) => host.menu.show({ id: 'm', at: { x: 20, y: 120 }, keepFocus, items: [{ label: 'One', onClick: () => window.__log.push('one') }, { label: 'Two', onClick: () => window.__log.push('two') }], onClose: () => window.__log.push('closed') });
+      host.ui.toolbarButton({ id: 'plain', label: 'Plain' });
+      host.ui.toolbarButton({ id: 'keep', label: 'Keep', keepFocus: true });
+      host.ui.toolbarButton({ id: 'kmenu', label: 'KMenu', keepFocus: true, onClick: () => menu(true) });
+      host.ui.toolbarButton({ id: 'pmenu', label: 'PMenu', onClick: () => menu(false) });
+      await document.fonts.ready;
+      return true;
+    })()`);
+    const st = () => tab.eval(`(() => { const a = document.activeElement; const t = document.getElementById('ta'); return { tag: a && a.tagName, id: a && a.id, key: a && a.dataset && a.dataset.key, row: Boolean(a && a.classList.contains('sdk-menu-item')), label: a && a.textContent, sel: [t.selectionStart, t.selectionEnd], menu: Boolean(document.querySelector('.sdk-menu')), log: window.__log.join(), page: document.hasFocus(), text: String(getSelection()) }; })()`);
+    const focusTa = () => tab.eval(`(() => { const t = document.getElementById('ta'); t.focus(); t.setSelectionRange(2, 5); window.__log.length = 0; return true; })()`);
+    const focusCe = () => tab.eval(`(() => { const c = document.getElementById('ce'); c.focus(); const r = document.createRange(); r.setStart(c.firstChild, 1); r.setEnd(c.firstChild, 4); const s = getSelection(); s.removeAllRanges(); s.addRange(r); window.__log.length = 0; return true; })()`);
+    let r;
+    // A plain button takes the focus (the control: the cases below mean something).
+    await focusTa();
+    ok((await st()).page, 'keepFocus: the test page has the focus');
+    await tab.click('.mf-toolbar [data-key="btn:plain"]');
+    r = await st();
+    ok(r.key === 'btn:plain', `keepFocus: a plain button takes the focus (${r.tag} ${r.key})`);
+    ok(r.log === 'press:plain', `keepFocus: the plain button's press arrived (${r.log})`);
+    // A keepFocus button does not, in a text box and in an editable area; the selection stays.
+    await focusTa();
+    await tab.click('.mf-toolbar [data-key="btn:keep"]');
+    r = await st();
+    ok(r.id === 'ta' && r.sel.join() === '2,5', `keepFocus: a keepFocus button leaves the text box focused with its selection (${r.id} ${r.sel})`);
+    ok(r.log === 'press:keep', `keepFocus: the keepFocus button's press arrived (${r.log})`);
+    await focusCe();
+    await tab.click('.mf-toolbar [data-key="btn:keep"]');
+    r = await st();
+    ok(r.id === 'ce' && r.text === 'ell', `keepFocus: a keepFocus button leaves the editable area focused with its selection (${r.id} "${r.text}")`);
+    // Its menu: the keyboard stays in the editor, a row takes none on a press, a pick runs and closes it, the focus is still there.
+    await focusTa();
+    await tab.click('.mf-toolbar [data-key="btn:kmenu"]');
+    await tab.waitFor('.sdk-menu');
+    r = await st();
+    ok(r.id === 'ta' && !r.row && r.sel.join() === '2,5', `keepFocus: a keepFocus menu opened by a press leaves the focus in the text box (${r.tag} ${r.id} row=${r.row})`);
+    await tab.click('.sdk-menu-item', 'Two');
+    r = await st();
+    ok(r.log === 'press:kmenu,two,closed' && !r.menu, `keepFocus: a row's pick runs once and closes the menu (${r.log})`);
+    ok(r.id === 'ta' && r.sel.join() === '2,5', `keepFocus: after a pick the focus and selection are in the text box (${r.id} ${r.sel})`);
+    // Escape closes it and the focus is where it was; typing keys stay the editor's.
+    await focusTa();
+    await tab.click('.mf-toolbar [data-key="btn:kmenu"]');
+    await tab.waitFor('.sdk-menu');
+    await tab.key('ArrowDown');
+    r = await st();
+    ok(r.id === 'ta' && r.menu && r.sel.join() !== '2,5', `keepFocus: Arrow Down is the editor's, not the menu's (${r.id} ${r.sel})`);
+    await tab.key('Escape');
+    r = await st();
+    ok(!r.menu && r.id === 'ta' && /closed/.test(r.log), `keepFocus: Escape closes it and the focus is where it was, in the text box (${r.id} ${r.log})`);
+    // An outside press on the editor closes it and keeps the focus there.
+    await focusTa();
+    await tab.click('.mf-toolbar [data-key="btn:kmenu"]');
+    await tab.waitFor('.sdk-menu');
+    await tab.click('#ce');
+    r = await st();
+    ok(!r.menu && r.id === 'ce', `keepFocus: a press elsewhere closes it and the focus goes where the person pressed (${r.id})`);
+    // Without keepFocus on the menu, the menu takes the focus into its first row, as ever.
+    await focusTa();
+    await tab.click('.mf-toolbar [data-key="btn:pmenu"]');
+    await tab.waitFor('.sdk-menu');
+    r = await st();
+    ok(r.row && r.label === 'One', `keepFocus: a menu without it takes the focus into its first row (${r.tag} ${r.label})`);
+    await tab.key('Escape');
+    // Opened with the keyboard on a button (the focus is not in a typing place): the menu takes the focus and its arrows, keepFocus or not.
+    await tab.eval(`(() => { document.querySelector('.mf-toolbar [data-key="btn:kmenu"]').focus(); window.__log.length = 0; return true; })()`);
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }, tab.sid);
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }, tab.sid);
+    await tab.waitFor('.sdk-menu');
+    r = await st();
+    ok(r.row && r.label === 'One', `keepFocus: a keepFocus menu opened by the keyboard on its button takes the focus into its first row (${r.tag} ${r.label})`);
+    await tab.key('ArrowDown');
+    r = await st();
+    ok(r.row && r.label === 'Two', `keepFocus: and its Arrow Down moves to the next row (${r.label})`);
+    await tab.key('Escape');
+    r = await st();
+    ok(!r.menu && /closed/.test(r.log), `keepFocus: Escape closes it (${r.log})`);
+    await tab.close();
+  } catch (err) {
+    failures.push(`keepFocus, drawn: ${err.message}`);
   } finally {
     try { child.kill(); } catch { /* gone */ }
     server.close();
