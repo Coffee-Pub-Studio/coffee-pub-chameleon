@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /*
  * check-travel-airlines-screen.mjs -- the Itinerary's Airlines screen: the environment's own airline changes are module data
- * ("airline:<CODE>" keys, environment scope), not a setting, and only whoever has the `airlines` permission changes them.
+ * ("airline:<CODE>" keys, environment scope), not a setting, and only owners and the admin change them (a moderator's rights belong to one space; the server refuses them, #1552).
  *   - the manifest: the `airlines` permission (off for everyone but owners), a guards.keys rule that needs it and types the
  *     fields, no `airlines` setting; the server's own guard code run on that rule (a member is refused, a moderator may, bad values are
  *     refused)
  *   - the pure part (travel-lib-airlines.js): rows from stored keys layered on the built-in list, what the screen lists and says,
  *     the value an airline is stored as, Copy as JSON and Paste JSON (one bad row writes nothing)
- *   - the page's wiring, read as code: the plane icon only for host.can('airlines'), the dialogs and templates, no settings read,
+ *   - the page's wiring, read as code: the plane icon only for an owner or the admin, the dialogs and templates, no settings read,
  *     and no way to write the checked month
  * Exits 1 on any failure.
  */
@@ -193,13 +193,24 @@ test('Paste JSON refuses the whole paste for one bad row, in a plain sentence na
 // --- the page's wiring, read as code ----------------------------------------------------------------------------------------------
 test('the plane icon is offered only to whoever can change airlines, and it opens the screen', () => {
   const js = read('travel.js');
-  assert.ok(js.includes("const mayAirlines = host.can('airlines');"));
+  assert.ok(js.includes("const mayAirlines = Boolean(info.user && (info.user.role === 'owner' || info.user.role === 'admin'));"), 'owners and the admin only');
+  assert.ok(!/host\.can\('airlines'\)/.test(js), 'a moderator is not let in by the space\'s permission: environment data is the owner\'s');
   assert.ok(js.includes("if (mayAirlines) items.push({ id: 'airlines', icon: 'plane', title: 'Airline links' });"));
   assert.ok(js.includes("if (e.id === 'airlines') return openAirlines();"));
   assert.ok(/function openAirlines\(\) \{\s*if \(!mayAirlines\) return;/.test(js), 'the screen does not open without the permission');
   assert.ok(/function openAirline\(code, from\) \{\s*if \(!mayAirlines\) return;/.test(js));
   assert.ok(/if \(!ed \|\| !mayAirlines/.test(js), 'a save is held to it too');
 });
+test('the screen is offered to owners and the admin, not to a moderator the space\'s permission lets in', () => {
+  const js = read('travel.js');
+  const line = js.match(/const mayAirlines = (.*);\n/)[1];
+  const offered = (role, can) => new Function('info', 'host', `return ${line};`)({ user: { role } }, { can: () => can });
+  assert.equal(offered('owner', true), true);
+  assert.equal(offered('admin', true), true);
+  for (const role of ['moderator', 'member', 'guest', 'agent', 'setup']) assert.equal(offered(role, true), false, `${role} is not offered it, even where host.can('airlines') is true`);
+  assert.equal(new Function('info', 'host', `return ${line};`)({}, { can: () => true }), false, 'no signed-in person, no screen');
+});
+
 test('the airlines are read from environment-scope module data, on a change too, and not from settings', () => {
   const js = read('travel.js');
   assert.ok(js.includes("host.storage.list(AIRLINE_KEY, { scope: 'environment' })"));
