@@ -242,7 +242,8 @@ Taken on the planner's lean, not asked, flagged for Thomas to correct:
 
 5. **Who an agent's comment tells:** as a person's comment does: the people mentioned and the earlier writers of the
    thread; never the agent.
-6. **Pictures:** the agent's own picture route behind an **Add pictures** row in the Agent column, off at first, 20
+6. **Pictures:** (Replaced by [plan-agent-vault](plan-agent-vault.md), decision 2, Thomas 2026-12-16: an agent adds
+   pictures to the Vault; this route, contract 6 and step 8 will not be built.) The agent's own picture route behind an **Add pictures** row in the Agent column, off at first, 20
    pictures a day, and the MCP tool `add_picture` taking up to 7 MB (option 4B).
 7. **The flow is given as a small Mermaid subset** (option 5A).
 8. **Writes in one request:** an action may declare up to 50 writes, and the request counts as one of the agent's
