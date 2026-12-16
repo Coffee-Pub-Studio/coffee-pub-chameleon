@@ -19028,6 +19028,9 @@ app.use((err, _req, res, _next) => {
     return res.status(413).json({ error: `${_req.path.startsWith('/api/modules') ? 'the zip' : 'image'} is larger than ${limit / (1024 * 1024)} MB` });
   }
   if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'bad JSON' });
+  // A path with a malformed percent-escape (/api/spaces/%E0%A4%A): the router's own param decoding throws a URIError marked 400.
+  // It is the person's address that is wrong, not the server, and its message holds the raw value, so only the sentence goes out.
+  if (err instanceof URIError && err.status === 400) return res.status(400).json({ error: 'that address is not valid' });
   // Anything else is the server's own fault: the stack goes to the container's output as before, and the line (with the same
   // ref) to the log; the answer carries the ref so the person can quote it (plan-server-log.md, section 7).
   console.error(err);

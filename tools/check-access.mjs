@@ -306,6 +306,18 @@ try {
     const pres = (await call('GET', `/api/presence?guest=${link}`)).json.spaces;
     assert.deepEqual(pres.map((s) => s.id), [inv]);
   });
+
+  // The router's own param decoding throws on a malformed percent-escape; one answer in the shared error handler (#842), not one per route.
+  await test('a malformed percent-escape in a path answers 400 with one plain sentence, signed in or not, on any method; never 500', async () => {
+    for (const token of [admin, undefined]) {
+      for (const [method, urlPath] of [['GET', '/api/spaces/%E0%A4%A/look'], ['GET', '/api/spaces/%E0%A4%A'], ['PUT', '/api/spaces/%E0%A4%A/phases/x/done'], ['POST', '/api/spaces/%E0%A4%A/phases/cover']]) {
+        const r = await call(method, urlPath, { token, body: method === 'GET' ? undefined : {} });
+        assert.equal(r.status, 400, `${method} ${urlPath} ${token ? 'signed in' : 'signed out'}: ${r.status} ${r.text}`);
+        assert.deepEqual(r.json, { error: 'that address is not valid' }, `${method} ${urlPath}`);
+      }
+    }
+    assert.equal((await call('GET', `/api/spaces/${inv}`, { token: admin })).status, 200, 'a good address still answers');
+  });
 } catch (err) {
   failed += 1;
   console.error(err.stack || err);
