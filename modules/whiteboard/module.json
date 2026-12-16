@@ -130,7 +130,7 @@
       {
         "name": "addFile",
         "label": "Put a Vault file on the board",
-        "description": "Put a file of the {space}'s Vault on a board: a picture block for a JPEG, PNG, WebP or GIF, a file card for any other, as a person's drop makes. To the right of what is there when no place is given.",
+        "description": "Put a file of the {space}'s Vault on a board, as a picture block for a JPEG, PNG, WebP or GIF and as a file card for any other, to the right of what is there unless a place is given.",
         "effect": "write",
         "aiChat": false,
         "input": {
