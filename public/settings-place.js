@@ -34,6 +34,8 @@
 //   moreHtml(inner)              the "More" disclosure (.sdk-more): long help, opened by a tap or the keyboard (a <details>)
 //   segmentedHtml({ ... })       a segmented switch (.mf-switch, a radio group of .mf-switch-btn) for two to four short choices
 //   pickSegment(group, value)    show which part is chosen (aria-checked, one Tab stop)
+//   instantNoteHtml(words)       the one line a control that acts the moment it is pressed carries ("Applies at once, not with Save.");
+//                                a section that mixes such controls with drafts puts it on them, so Save is never expected for them
 //   writePreview(field, opts)    a Preview button on a text area whose text renders (the welcome note), or Write | Preview
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -212,6 +214,11 @@ export function createSettingsPlace({ doc = document, idPrefix = 'place', label 
 // The "More" disclosure (decision 5): long help behind one word, opened by a tap, a click or the keyboard (Enter or Space
 // on its summary), read by a screen reader as a disclosure. `inner` is HTML the caller has escaped.
 export const moreHtml = (inner, { label = 'More', id = '' } = {}) => `<details class="sdk-more"${id ? ` id="${esc(id)}"` : ''}><summary>${esc(label)}</summary><div class="sdk-more-body">${inner}</div></details>`;
+
+// The note for a control that applies at once (plan-settings-cleanup.md, the planner's lean: "an action that happens at once says so on itself").
+// One short sentence, drawn as a helper (.sdk-hint) under the control's name; `role="note"` so a screen reader reads it with it.
+export const INSTANT_WORDS = 'Applies at once, not with Save.';
+export const instantNoteHtml = (words = INSTANT_WORDS) => `<p class="sdk-hint sdk-instant-note" role="note">${esc(words)}</p>`;
 
 // A segmented switch (decision 7; the Tabs block's .mf-switch): a radio group of buttons, one Tab stop, the arrows move and
 // choose (public/sdk/host.js, hostSwitch, on every page that loads the SDK). `choices`: [[value, words]]. The page listens for

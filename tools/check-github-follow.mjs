@@ -169,15 +169,26 @@ try {
   text = await body(tab);
   ok(/o\/r/.test(text) && /o\/secret/.test(text), `both repositories are listed: ${text}`);
   const rows = await tab.eval(`__all('.follows-repo').map((r) => r.innerText.replace(/\\s+/g, ' ').trim())`);
-  ok(rows.some((r) => /^o\/secret Private Follow/.test(r) && /You can read this repository but not change it\./.test(r)), `the private one says Private and that it cannot be changed: ${JSON.stringify(rows)}`);
-  ok(rows.some((r) => /^o\/r Follow$/.test(r)), `the writable one has only Follow: ${JSON.stringify(rows)}`);
+  ok(rows.some((r) => /^o\/secret Private Use this repository/.test(r) && /You can read this repository but not change it\./.test(r)), `the private one says Private and that it cannot be changed: ${JSON.stringify(rows)}`);
+  ok(rows.some((r) => /^o\/r Use this repository$/.test(r)), `the writable one has only Use this repository: ${JSON.stringify(rows)}`);
+  ok(!rows.some((r) => /\bFollow$/.test(r)), `no row's button says Follow, which reads as read only: ${JSON.stringify(rows)}`);
+  ok(/Sending changes back is a separate switch/.test(text), `the list says sending changes back is its own switch: ${text}`);
   ok(/Install on GitHub/.test(await tab.eval(`__all('[data-follows-install]')[0].textContent`)), 'the install help is there');
   ok(await tab.eval(`__all('[data-follows-install] a')[0].href.includes('/apps/follow-check/installations/new')`), 'Install on GitHub goes to the app\'s install address');
   await shot(tab, 'follow-1280-light-list');
 
+  same(await tab.eval(`__all('[data-follows-pick="55"]')[0].getAttribute('aria-label')`), 'Use o/r', 'the button names its repository for a screen reader');
   await tab.eval(`__all('[data-follows-pick="55"]')[0].click()`);
   await waitFor(tab, '[data-follows-stop]', 'following: Stop following');
   text = await body(tab);
+  // What acts at once says so, and the panel closes with Done (the Cancel button reads Done while nothing is changed, Cancel with a draft).
+  same(await tab.eval(`(() => { const n = __all('.follows-pull .sdk-instant-note')[0]; return n ? n.textContent : null; })()`), 'Applies at once, not with Save.', 'the follow control says it applies at once');
+  same(await tab.eval(`__all('#setup-cancel-button')[0].textContent`), 'Done', 'nothing changed: the bar closes with Done');
+  same(await tab.eval(`[__all('#setup-save')[0].disabled, __all('#setup-save')[0].textContent]`), [true, 'Save'], 'and Save waits for a change');
+  await tab.eval(`(() => { const c = __all('[data-settings-of] input[type=checkbox]')[0]; c.click(); })()`);
+  same(await tab.eval(`__all('#setup-cancel-button')[0].textContent`), 'Cancel', 'a change waiting for Save: Cancel again');
+  await tab.eval(`(() => { const c = __all('[data-settings-of] input[type=checkbox]')[0]; c.click(); })()`);
+  same(await tab.eval(`__all('#setup-cancel-button')[0].textContent`), 'Done', 'put back: Done again');
   ok(/Following o\/r/.test(text) || /Waiting for the first pull/.test(text), `the state line: ${text}`);
   ok(/follow-check\[bot\]/.test(text) && /Follow check/.test(text), `the switch's words name the app: ${text}`);
   ok(!/server's token/.test(text), 'no word of the old token');

@@ -130,6 +130,12 @@ test('the phase sheet: one PATCH from Save, edits held until then, no Close-and-
   assert.ok(!/save\(/.test(close.slice(0, 200)), 'closing saves nothing');
 });
 
+test('Done is opt-in: doneLabel is the Cancel button\'s word while nothing is changed, and the Set up panel gives it', () => {
+  assert.match(bar, /doneLabel = ''/, 'no Done unless a surface asks');
+  assert.match(bar, /doneLabel && !d \? doneLabel/, 'Done only while nothing is changed');
+  assert.match(read('public/space-setup.js'), /doneLabel: 'Done'/, 'the Set up panel closes with Done');
+});
+
 test('the Set up panel: Save and Cancel are the panel\'s bar, not the top bar\'s; the dates and the module settings are drafts saved with it; no outside close', () => {
   const setup = read('public/space-setup.js');
   const space = read('public/space.js');

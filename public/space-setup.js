@@ -1030,6 +1030,7 @@ export function createSpaceSetup(deps) {
       doc,
       ids: { save: 'setup-save', cancel: 'setup-cancel-button', delete: 'setup-delete', deleteYes: 'setup-delete-yes', deleteKeep: 'setup-delete-keep' },
       discardWords: 'Discard your changes?',
+      doneLabel: 'Done', // Cancel reads Done while nothing is changed: what acts at once (Follows GitHub) is finished with it
       dirty: isDirty,
       onSave: () => done(),
       onCancel: () => close(),
