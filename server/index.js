@@ -105,11 +105,11 @@ const { tokenView, LIFETIMES, DEFAULT_LIFETIME: DEFAULT_TOKEN_LIFETIME } = requi
 const { readAgentLimits, agentLimitsOf, changeAgentLimits, routeTrie, refusedRoute, matchRoute, safeModule } = require('./agent-log');
 const serverLogLib = require('./server-log');
 const pageReport = require('./page-report');
-const { AGENT_ROUTES, SETUP_LIMITS, SETUP_ASKS, DELETE_ASK_LIMITS, DELETE_ASK_CHANGE, AGENT_ASK_DAYS, AGENT_UNDO_DAYS, agentMayAsk, isDeleteAction, deleteKindOf, deleteActionFor, agentDeleteDirectKey } = require('./agent-routes');
+const { AGENT_ROUTES, SETUP_LIMITS, SETUP_ASKS, DELETE_ASK_LIMITS, DELETE_ASK_CHANGE, AGENT_ASK_DAYS, AGENT_UNDO_DAYS, AGENT_FILE_LIMITS, agentMayAsk, isDeleteAction, deleteKindOf, deleteActionFor, agentDeleteDirectKey } = require('./agent-routes');
 const { RecordsError, writtenByOthers, groupKeyOf: agentGroupKeyOf, directDelete } = require('./agent-records');
 const { createDeletePath, UNDO_WHY, keyOfChange } = require('./delete-path');
 const { partOf: objectPartOf } = require('./object-parts');
-const { createMcp, isMcpPath, isToolCall } = require('./mcp');
+const { createMcp, isMcpPath, isToolCall, mcpTakesLarge } = require('./mcp');
 const { createOauth } = require('./oauth');
 const { DEFAULT_THEME, Store, StoreError, AGENT_CANT_BE, SLOTS, PARTICIPANT_SLOTS, CHARACTER_SLOTS, SPACE_PROFILES, SPACE_PROFILE_SLOTS, LEGACY_SLOTS, ROLE_PERMISSIONS, hasOwnerRights, IMAGE_TYPES, MAX_IMAGE_BYTES, LOBBY, randomToken, cleanText, cleanLogin, UNNAMED_ENVIRONMENT, MAX_EXTERNAL_CALENDARS, displayNameProblem } = require('./store');
 // The phase timeline rule (plan-one-bar.md, step 1), the one copy the pages use too.
@@ -2548,11 +2548,20 @@ const EXTRACT_ROUTE = /^\/api\/spaces\/[^/]+\/ai\/extract\/?$/i;
 // the check that someone is signed in or holds a guest link.
 const ISSUE_TEXT_ROUTE = /^\/api\/spaces\/[^/]+\/issues(?:\/\d+\/(?:description|comments(?:\/\d+)?))?\/?$/i;
 const jsonBody = express.json({ limit: '64kb', type: (req) => !(req.method === 'PUT' && MODULE_FILE_UPLOAD.test(req.path)) && !LIBRARY_ROUTE.test(req.path) && !SHARED_PAGES_ROUTE.test(req.path) && !TEMPLATE_ROUTE.test(req.path) && !(req.method === 'PATCH' && SETTINGS_ROUTE.test(req.path)) && !(req.method === 'POST' && EXTRACT_ROUTE.test(req.path)) && !(['POST', 'PUT', 'PATCH'].includes(req.method) && ISSUE_TEXT_ROUTE.test(req.path)) && Boolean(req.is('application/json')), verify: (req, _res, buf) => { req.rawBody = buf; } });
+// POST /mcp with an agent's token is read up to 3 MB, so add_file can carry a small file as base64 (plan-agent-vault.md,
+// "MCP: add_file"); any other message over the 64 KB every other body is held to is refused as before (the same 413).
+// Without an agent's token, /mcp is read as any other route.
+const JSON_MAX = 64 * 1024;
+const MCP_JSON_MAX = 3 * 1024 * 1024;
+const mcpJsonBody = express.json({ limit: MCP_JSON_MAX, type: (req) => Boolean(req.is('application/json')), verify: (req, _res, buf) => { req.rawBody = buf; } });
+const largeMcp = (req) => agentTokensOn && req.method === 'POST' && isMcpPath(req.path) && agentBearer(req) !== null;
+const overJsonMax = () => Object.assign(new Error('request entity too large'), { type: 'entity.too.large', status: 413, statusCode: 413, expose: true, limit: JSON_MAX });
 // A body that can't be read (not JSON, too big) sent with an agent's token is held (req.bodyError) and answered only once
 // the agent gate has counted and logged the call, so an agent can't call past its limits or its log with bad bodies
 // (plan-agent-access.md). Every other request is answered here, as before. Nothing reads a held body: the gate, the host
 // console's first step and the step right after the gate hand the error on.
-app.use((req, res, next) => jsonBody(req, res, (err) => {
+app.use((req, res, next) => (largeMcp(req) ? mcpJsonBody : jsonBody)(req, res, (err) => {
+  if (!err && largeMcp(req) && req.rawBody && req.rawBody.length > JSON_MAX && !mcpTakesLarge(req.body)) err = overJsonMax();
   if (err && agentTokensOn && agentBearer(req) !== null) {
     req.bodyError = err;
     return next();
@@ -4200,6 +4209,9 @@ const agentAt = {
     if (req.query.scope !== 'space') return { status: 403, error: AGENT_CANT };
     return agentSpaceOf(agent, req.query.space) ? null : agentNoSuchSpace();
   },
+  // A route that names its space in the query alone (POST /api/modules/:id/library?space=): one of the agent's spaces, else
+  // the unknown space's 404.
+  spaceQuery: (req, agent) => (agentSpaceOf(agent, req.query.space) ? null : agentNoSuchSpace()),
   // GET /api/objects/links: the object asked about must be in one of its spaces. One that is not a pointer at all is left
   // to the route's own 400.
   linkRef: (req, agent) => {
@@ -4224,6 +4236,7 @@ const agentLogSpace = {
   spaceParam: (req) => req.params.id,
   madeParam: (req) => req.params.id,
   spaceScope: (req) => req.query.space,
+  spaceQuery: (req) => req.query.space,
   linkRef: (req) => { try { return JSON.parse(String(req.query.ref || '')).space; } catch { return null; } },
 };
 // The gate's list is server/agent-routes.js (AGENT_ROUTES): every route an agent may reach, with what it counts as, its
@@ -4408,7 +4421,7 @@ function agentGate(req, res, next) {
       const extra = res.locals.agentLog || {};
       // The space a set-up agent just made is named by the route (extra.space), and kept only when it is one it made.
       const space = (rule && rule.space) || (typeof extra.space === 'string' && agentMadeOf(agent, extra.space) ? extra.space : null);
-      env.agentLog.write({ ...line(), space, action: extra.action, request: extra.request, message: extra.message, change: extra.change, ask: extra.ask, status: res.statusCode, kind });
+      env.agentLog.write({ ...line(), space, action: extra.action, request: extra.request, message: extra.message, change: extra.change, ask: extra.ask, file: extra.file, size: extra.size, status: res.statusCode, kind });
     };
     res.once('finish', writeLine);
     res.once('close', writeLine);
@@ -6926,6 +6939,7 @@ function agentChangeText(c, found, title, withSpace, { count = 1, kinds = [c.obj
 // object; `change` is `added` when the request made every object it names, else `edited`; `count` is how many objects it names
 // when more than one. An object's parts are the object: a request that wrote a board's blocks changed the board.
 function agentChangeOut(given, who, { withSpace = false } = {}) {
+  if (!Array.isArray(given) && given.library) return agentFileChangeOut(given, who, { withSpace });
   // Oldest first, in the order the records were kept (two changes in the same millisecond keep theirs).
   const group = Array.isArray(given) ? agentRecordsHere().groupOf(given[0].id) : [given];
   const c = group[0];
@@ -6987,6 +7001,7 @@ function agentChangeLines(changes, who, opts = {}, other = null) {
   const lines = [];
   const groups = new Map();
   for (const c of changes) {
+    if (c.library && !agentFileSeen(who, c)) continue; // a file this person can't see: its add is not theirs to read
     const key = c.object ? agentGroupKeyOf(c) : null;
     if (!key) { lines.push(c); continue; }
     const g = groups.get(key);
@@ -7005,6 +7020,7 @@ async function undoAgentObject(req, res, given, match) {
   const user = currentUser(req);
   const who = moduleViewer(req);
   const tz = typeof req.body?.tz === 'string' ? req.body.tz : null;
+  if (given.library) return undoAgentFile(req, res, given, match);
   // A core comment the agent added (plan-agent-documents-whiteboard.md, contract 7): its Undo takes the comment out, as this
   // person, who must still reach the module there.
   if (given.change === 'commented' && given.thread) {
@@ -7171,6 +7187,68 @@ async function undoComment(who, c) {
   });
   if (out.error) return { status: out.status, error: out.error };
   return { by: at.ctx.by };
+}
+// --- an agent's file in the Vault (plan-agent-vault.md, step 1): its review line and its Undo ------------------------------
+// The record of an agent's file (`library: true`) as `who` may know it, through the library's one rule (fileVisible):
+// { r } while it is there and they see it, { r: null } when it is gone (removed, its module off or gone), { hidden: true }
+// when it is there and hidden from them. No other function reads an agent's file's record.
+function agentFileFor(who, c) {
+  const found = modules.enabled(c.object.module);
+  const r = found && found.manifest.library ? vault.get(c.object.module, c.space, c.object.id) : null;
+  if (r && !fileVisible(who, c.space, c.object.module, r)) return { r: null, hidden: true };
+  return { r };
+}
+// Whether `who` may know of the agent's file `c`: they see it now, or it is gone. A file hidden from them is neither listed
+// for them nor undone by them: its change answers as one that is not there.
+const agentFileSeen = (who, c) => !agentFileFor(who, c).hidden;
+// Why `who` may not undo the agent's file `c` now, as { status, error }, or null: undone already, the file gone (or its module
+// off in the space), or their role there may not remove other people's files (an owner and the admin always may).
+function agentFileUndoWhy(who, c) {
+  if (c.undoneAt) return { status: 409, error: UNDO_WHY.undone };
+  const found = modules.enabled(c.object.module);
+  const space = store.spaceById(c.space);
+  const { r } = agentFileFor(who, c);
+  if (!found || !space || !r || !who || !who.user || !moduleSpaceAccess(found.entry, who, space)) return { status: 409, error: UNDO_WHY.gone };
+  if (!hasOwnerRights(who.user) && !modulePerms(who, space.id)[`module.${found.manifest.id}.remove_any`]) return { status: 403, error: `Your role can't remove other people's files in ${modules.shownName(found.manifest)}.` };
+  return null;
+}
+// The review line of an agent's file, as agentChangeOut draws any other change: its name as the title while it is there.
+function agentFileChangeOut(c, who, { withSpace = false } = {}) {
+  const found = modules.enabled(c.object.module) || null;
+  const { r } = agentFileFor(who, c);
+  const title = r ? String(r.name).slice(0, 120) : '';
+  const space = store.spaceById(c.space);
+  const why = agentFileUndoWhy(who, c)?.error || null;
+  const undoer = c.undoneBy ? store.userByKey(c.undoneBy) : null;
+  return {
+    id: c.id, change: c.change, agent: { key: c.agent, name: store.userByKey(c.agent)?.displayName ?? null },
+    space: { id: c.space, name: space?.name ?? null },
+    object: { module: c.object.module, kind: c.object.kind, id: c.object.id, scope: 'space', space: c.space },
+    moduleName: found ? modules.shownName(found.manifest) : null, title, at: isoOf(c.at),
+    text: agentChangeText(c, found, title, withSpace),
+    undone: Boolean(c.undoneAt), ...(c.undoneAt ? { undoneAt: isoOf(c.undoneAt) } : {}),
+    ...(c.undoneBy ? { undoneBy: { key: c.undoneBy, name: undoer?.displayName ?? null } } : {}),
+    undoable: !why, ...(why ? { why } : {}),
+  };
+}
+// Undoes the agent's file `given`: the file is removed, as the signed-in person's removal (takeOutLibraryFile), when they may
+// see it and remove other people's files there (agentFileUndoWhy). A file hidden from them is 404, as no such change. Answers
+// 200 { ok: true, change: 'added', object }, 404, 409 or 403 with the sentence.
+function undoAgentFile(req, res, given, match) {
+  const who = moduleViewer(req);
+  try {
+    const done = agentRecordsHere().undo(given.id, (c) => match(c) && Boolean(c.library) && agentFileSeen(who, c), currentUser(req).key, (c) => {
+      const why = agentFileUndoWhy(who, c);
+      if (why) throw new RecordsError(why.error, why.status);
+      const { r } = agentFileFor(who, c);
+      takeOutLibraryFile(c.object.module, c.space, r);
+      if (visibilityOf(r) === 'everyone') noteActivity(c.object.module, `undid ${agentShownName(store.userByKey(c.agent))}'s change`, who.user.key, `space:${c.space}`);
+    });
+    res.json({ ok: true, change: done.change, object: { module: done.object.module, kind: done.object.kind, id: done.object.id, scope: 'space', space: done.space } });
+  } catch (err) {
+    if (!(err instanceof RecordsError)) throw err;
+    res.status(err.status).json({ error: err.message });
+  }
 }
 // Whether `user` may approve an agent's ask and see and undo its changes in the space `spaceId` (decision 5): owners and the
 // admin anywhere, and that space's moderators. Never an agent.
@@ -7379,7 +7457,10 @@ app.get('/api/agent/me', (req, res) => {
         made: { perDay: SETUP_LIMITS.made, usedToday: used.made },
         changes: { perDay: SETUP_LIMITS.changes, usedToday: used.changes },
         asks: { waitingAtOnce: SETUP_LIMITS.waiting, waiting: waiting.length },
-      } : {}),
+      } : {
+        // Files added to the Vault (plan-agent-vault.md, step 1): at most fileBytes each, perDay and bytesPerDay a day.
+        files: { fileBytes: AGENT_FILE_LIMITS.fileBytes, perDay: AGENT_FILE_LIMITS.perDay, usedToday: used.files, bytesPerDay: AGENT_FILE_LIMITS.bytesPerDay, bytesToday: used.fileBytes },
+      }),
     },
     ...(kind === 'setup' ? { asks: waiting.map(askForAgent) } : {}),
   });
@@ -14519,11 +14600,19 @@ app.get('/api/modules/:id/library', (req, res) => {
 // add one file, the raw body with its Content-Length. A picture loses where it was taken unless keepPosition=1 (the
 // person's choice, "Remove where it was taken", on by default). Who may see it is everyone unless `visibility` says
 // otherwise (askedVisibility; `people` members of the space, at most 200).
+// An ordinary agent reaches it through the gate (server/agent-routes.js: the "Add files to the Vault" row, a space of its
+// own) and then goes through every check above as anyone, plus its own (plan-agent-vault.md, step 1): at most
+// AGENT_FILE_LIMITS.fileBytes a file, and perDay files and bytesPerDay a day; where a picture was taken is always removed; the
+// answer adds the file's `pointer`; the call's log line names the file's id and size (never its name); and the add is kept
+// in the agents' records for an Undo for AGENT_UNDO_DAYS (undoAgentFile).
+const AGENT_FILE_TOO_BIG = `An agent can add files of at most ${sizeText(AGENT_FILE_LIMITS.fileBytes)}.`;
+const AGENT_FILES_DAY = 'The agent has added as many files as it may today.';
 app.post('/api/modules/:id/library', async (req, res) => {
   // A refusal of the server's own (500) also writes its server line, and the answer carries the line's ref.
   const refuse = (status, error, headers = {}) => { const ref = status >= 500 ? serverFaultLine(req, status, SERVER_SAY.fileSave) : null; if (!res.headersSent) res.set(headers).status(status).json({ error, ...(ref && status === 500 ? { ref } : {}) }); dropUploadBody(req); };
   const ctx = libraryAccess(req, res, 'add');
   if (!ctx) return dropUploadBody(req);
+  const agent = ctx.who.user.agent ? ctx.who.user : null;
   const name = cleanName(req.query.name);
   if (!name) return refuse(400, 'Name the file in ?name=.');
   const sight = askedVisibility(req.query.visibility, req.query.people, ctx.space);
@@ -14531,6 +14620,7 @@ app.post('/api/modules/:id/library', async (req, res) => {
   if (req.headers['transfer-encoding'] || !/^\d{1,15}$/.test(String(req.headers['content-length'] || ''))) return refuse(411, 'Send the file with its size (Content-Length).');
   const declared = Number(req.headers['content-length']);
   if (!declared) return refuse(400, 'There is no file in that.');
+  if (agent && declared > AGENT_FILE_LIMITS.fileBytes) return refuse(413, AGENT_FILE_TOO_BIG);
   const sentType = req.headers['content-type'];
   const claimRefused = vaultTypes.claimRefusal(name, sentType);
   if (claimRefused) return refuse(400, librarySentence(claimRefused));
@@ -14546,9 +14636,14 @@ app.post('/api/modules/:id/library', async (req, res) => {
   if (wait) return refuse(429, `You have sent a lot in the last minute. Wait ${wait} seconds and try again.`, { 'Retry-After': String(wait) });
   const full = vaultFullRefusal(ctx, keys, declared);
   if (full) return refuse(full.status, full.error, full.retry ? { 'Retry-After': String(full.retry) } : {});
+  // An agent's day: this file takes its place now, and gives it back unless it is kept (`kept`, in finally).
+  const dayTurn = agent ? currentEnvironment().agentLog.takeFile(agent.key, declared, AGENT_FILE_LIMITS) : null;
+  if (dayTurn && !dayTurn.ok) return refuse(429, AGENT_FILES_DAY, { 'Retry-After': String(dayTurn.retrySeconds) });
   const slot = takeSlot(libraryRunning.uploads, keys, LIBRARY_UPLOADS);
+  if (typeof slot === 'string' && dayTurn) dayTurn.done(null);
   if (slot === 'person') return refuse(429, 'Another upload is still running. Wait for it to finish.', { 'Retry-After': '5' });
   if (slot === 'environment') return refuse(429, 'Other uploads are still running here. Try again in a moment.', { 'Retry-After': '5' });
+  let keptSize = null; // the kept file's size, once it is in
   const release = reserveVault(keys, declared);
   const flight = trackLibraryUpload(ctx.manifest.id);
   const removedWhileArriving = `${ctx.name} was removed while the file was arriving, so it wasn't added.`;
@@ -14581,7 +14676,7 @@ app.post('/api/modules/:id/library', async (req, res) => {
     let viewable = true;
     // The whole file's check, in a worker (server/vault-scan.js): the main thread only waits for it.
     if (group === 'image' || type === 'application/pdf' || vaultTypes.STRUCTURED.includes(type)) {
-      const checked = await vaultScanner.scan({ file: part, type, keepPosition: req.query.keepPosition === '1' });
+      const checked = await vaultScanner.scan({ file: part, type, keepPosition: !agent && req.query.keepPosition === '1' });
       // A PDF the scan could not judge (pdf-unchecked: encrypted, a part it can't read within its bounds) or could not
       // finish (unsafe: over its time or memory) is kept as download only (decision 18): never sent inline, never shown.
       // What it positively finds, and a damaged PDF, are still refused.
@@ -14620,10 +14715,16 @@ app.post('/api/modules/:id/library', async (req, res) => {
       return refuse(500, LIBRARY_NOT_SAVED);
     }
     part = null;
+    keptSize = record.size;
     // A file not everyone may see writes no activity line: the line alone would tell the others something was added.
     if (sight.visibility === 'everyone') noteActivity(ctx.manifest.id, `added a file to ${ctx.name}`, ctx.by, `space:${ctx.spaceId}`);
-    res.status(201).json({ file: fileView(ctx, record) });
+    if (!agent) return void res.status(201).json({ file: fileView(ctx, record) });
+    // An agent's: its log line names the file's id and size, never its name; an approver may undo it (undoAgentFile).
+    res.locals.agentLog = { file: record.id, size: record.size };
+    agentRecordsHere().noteObject({ agent: agent.key, space: ctx.spaceId, change: 'added', object: { module: ctx.manifest.id, kind: 'file', id: record.id, scope: 'space', key: `file:${record.id}` }, versionAfter: 0, held: false, library: true });
+    res.status(201).json({ file: fileView(ctx, record), pointer: fileRef(ctx, record.id) });
   } finally {
+    if (dayTurn) dayTurn.done(keptSize);
     flight.done();
     release();
     slot();
@@ -14788,15 +14889,20 @@ app.delete('/api/modules/:id/library/:fid', (req, res) => {
   if (!found) return;
   const { ctx, r, mayChange } = found;
   if (!mayChange) return res.status(403).json({ error: 'Only the person who added it, or someone who may remove other people\'s files, can remove it.' });
-  const holders = moduleLinks.to(fileRef(ctx, r.id));
-  const was = { ...r };
-  vault.remove(ctx.manifest.id, ctx.spaceId, r.id);
-  // The objects that link to it are told, so their chips read "File removed" at once; their links stay. `file` (never
-  // sent) lets each stream tell only the viewers who could see the file.
-  if (holders.length) moduleLinks.emit('change', { refs: [fileRef(ctx, r.id), ...holders.map((h) => ({ ...h }))], file: { module: ctx.manifest.id, spaceId: ctx.spaceId, record: was } });
-  if (visibilityOf(was) === 'everyone') noteActivity(ctx.manifest.id, `removed a file from ${ctx.name}`, ctx.by, `space:${ctx.spaceId}`);
+  takeOutLibraryFile(ctx.manifest.id, ctx.spaceId, r);
+  if (visibilityOf(r) === 'everyone') noteActivity(ctx.manifest.id, `removed a file from ${ctx.name}`, ctx.by, `space:${ctx.spaceId}`);
   res.json({ ok: true });
 });
+// Takes a library file out (its record, bytes and small picture) and tells the objects that link to it, so their chips read
+// "File removed" at once; their links stay. `file` (never sent) lets each stream tell only the viewers who could see the file.
+// The DELETE route above and the Undo of an agent's file (undoAgentFile) both remove a file this way.
+function takeOutLibraryFile(moduleId, spaceId, r) {
+  const ref = { module: moduleId, kind: 'file', id: r.id, scope: 'space', space: spaceId };
+  const holders = moduleLinks.to(ref);
+  const was = { ...r };
+  vault.remove(moduleId, spaceId, r.id);
+  if (holders.length) moduleLinks.emit('change', { refs: [ref, ...holders.map((h) => ({ ...h }))], file: { module: moduleId, spaceId, record: was } });
+}
 // GET /api/modules/:id/library/:fid/uses?space= -- where it is linked: the summaries of the objects this person may see,
 // and how many others there are.
 app.get('/api/modules/:id/library/:fid/uses', (req, res) => {

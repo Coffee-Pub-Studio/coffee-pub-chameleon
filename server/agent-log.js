@@ -19,6 +19,8 @@
 //           An ordinary agent's delete ask is "ask:delete" (plan-agent-edit-delete.md, "The contract", 3), with
 //   ask     the ask's id (16 hex characters), so its page can say how the ask went; on no other line. Never the object, its
 //           title or the agent's reason.
+//   file    a file the agent added to a space's Vault (plan-agent-vault.md, "The log"): the file's id (24 hex characters),
+//   size    and its size in bytes, on that call's own line only. Never the file's name or its bytes.
 //   event   a sign-in connection's start or end (server/oauth.js, plan-mcp-oauth.md): "connected" (an owner allowed an app),
 //           "ended" (an owner revoked it, made a token, or connected the agent again) or "reused" (an old code or refresh
 //           token was used again, so it ended); on no other line. With it, `app` (the name the app gave, plain text, at most 60
@@ -44,6 +46,10 @@
 // A set-up agent's daily caps (SETUP_LIMITS in server/agent-routes.js: spaces made, and changes to them) are counted the same
 // way: from the lines of the day with a `change` and status 200, read back from the file the first time it is asked that
 // day, so a restart does not reset them either.
+//
+// An ordinary agent's files added to the Vault (AGENT_FILE_LIMITS in server/agent-routes.js: files and bytes a day) are counted
+// the same way, from the day's lines with a `file` and status 201; an upload still arriving holds its place and its declared
+// bytes (takeFile) until it is kept or refused.
 
 const fs = require('fs');
 const path = require('path');
@@ -193,6 +199,7 @@ const NOTE_MS = 60 * 1000;
 const KEY_RE = /^[a-z0-9]{4,16}$/;
 const MESSAGE_ID_RE = /^[a-f0-9]{12}$/;
 const MODULE_RE = /^[a-z0-9-]{1,40}$/;
+const FILE_ID_RE = /^[a-f0-9]{24}$/; // a library file's id (server/vault-store.js)
 // A sign-in connection's lines (`event`).
 const EVENTS = ['connected', 'ended', 'reused'];
 // A `change` as it may be written: "made", or one or more of the other change words, each once, joined by commas.
@@ -319,12 +326,13 @@ class AgentLog {
   countsOf(agent) {
     let c = this.counts.get(agent);
     if (c) return c;
-    c = { read: 0, write: 0, made: 0, changes: 0 };
+    c = { read: 0, write: 0, made: 0, changes: 0, files: 0, fileBytes: 0 };
     const folder = this.folderOf(agent);
     if (folder) {
       for (const l of folder.read(this.today)) {
         if (dayOf(Date.parse(l.at)) !== this.today) continue;
         if (KINDS.includes(l.kind) && l.status !== 429) c[l.kind] += 1;
+        if (l.status === 201 && typeof l.file === 'string' && FILE_ID_RE.test(l.file) && Number.isSafeInteger(l.size) && l.size >= 0) { c.files += 1; c.fileBytes += l.size; }
         const change = cleanChange(l.change);
         // An ask is not a change: it changes nothing until an owner says yes, and its own cap is the asks waiting.
         if (change && l.status === 200 && !SETUP_ASK_CHANGES.includes(change) && change !== DELETE_ASK_CHANGE) c[change === 'made' ? 'made' : 'changes'] += 1;
@@ -357,11 +365,38 @@ class AgentLog {
     return { ok: true };
   }
 
-  // What `agent` has used today: { read, write, made, changes }.
+  // What `agent` has used today: { read, write, made, changes, files, fileBytes }.
   usedToday(agent) {
     this.roll(this.now());
     const c = this.countsOf(agent);
-    return { read: c.read, write: c.write, made: c.made, changes: c.changes };
+    return { read: c.read, write: c.write, made: c.made, changes: c.changes, files: c.files, fileBytes: c.fileBytes };
+  }
+
+  // One more file of `bytes` for `agent` today, against `limits` ({ perDay, bytesPerDay }, AGENT_FILE_LIMITS): { ok: false,
+  // retrySeconds } when it would pass either, else { ok: true, done(kept) }, the file and its bytes counted at once, so two
+  // uploads at the same time can't both take the last place. `done(size)` once it is kept counts its kept size instead;
+  // `done(null)` when it was not kept gives the place back. Either only once, and only on the same day.
+  takeFile(agent, bytes, limits) {
+    const now = this.now();
+    this.roll(now);
+    const c = this.countsOf(agent);
+    if (c.files + 1 > limits.perDay || c.fileBytes + bytes > limits.bytesPerDay) {
+      const midnight = Date.parse(`${this.today}T00:00:00.000Z`) + 86400000;
+      return { ok: false, retrySeconds: Math.max(1, Math.ceil((midnight - now) / 1000)) };
+    }
+    c.files += 1;
+    c.fileBytes += bytes;
+    let settled = false;
+    return {
+      ok: true,
+      done: (kept) => {
+        if (settled) return;
+        settled = true;
+        if (this.counts.get(agent) !== c) return; // the day rolled over: today's counts are read afresh
+        if (Number.isSafeInteger(kept) && kept >= 0) c.fileBytes += kept - bytes;
+        else { c.files -= 1; c.fileBytes -= bytes; }
+      },
+    };
   }
 
   // A set-up agent's daily cap (`what`: made or changes, at most `cap` a day): { ok: true } while it has room, else
@@ -403,6 +438,8 @@ class AgentLog {
       address: typeof entry.address === 'string' && net.isIP(entry.address) ? entry.address : null, // an IP address, never free text
       kind: KINDS.includes(entry.kind) ? entry.kind : null,
       change: cleanChange(entry.change),
+      // A file added to the Vault: its id and size only, on its own line.
+      ...(typeof entry.file === 'string' && FILE_ID_RE.test(entry.file) && Number.isSafeInteger(entry.size) && entry.size >= 0 ? { file: entry.file, size: entry.size } : {}),
       // A delete ask's id, on its own line only.
       ...(entry.change === DELETE_ASK_CHANGE && typeof entry.ask === 'string' && /^[a-f0-9]{16}$/.test(entry.ask) ? { ask: entry.ask } : {}),
       // Only on a connection's own line, so every other line keeps its fields.

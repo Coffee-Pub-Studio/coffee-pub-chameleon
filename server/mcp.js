@@ -21,7 +21,7 @@
 // mount() registers the routes.
 const http = require('node:http');
 const { Duplex } = require('node:stream');
-const { SETUP_LIMITS, SETUP_ASKS, DELETE_ASK_LIMITS, AGENT_ASK_DAYS, AGENT_UNDO_DAYS } = require('./agent-routes');
+const { SETUP_LIMITS, SETUP_ASKS, DELETE_ASK_LIMITS, AGENT_ASK_DAYS, AGENT_UNDO_DAYS, AGENT_FILE_LIMITS } = require('./agent-routes');
 
 // The protocol versions spoken, newest first. initialize answers the client's own when it is one of these, else the newest.
 const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
@@ -79,12 +79,20 @@ const COMMENT_ID = { type: 'string', pattern: '^c-[a-z0-9]{10}$', description: '
 const COMMENT_OBJECT = { type: 'string', pattern: '^[A-Za-z0-9_.:/-]{1,128}$', description: 'The stored key of the object the threads are on.' };
 const MENTIONS = { type: 'array', maxItems: 20, items: { type: 'string' }, description: 'People to tell, by key (from list_members).' };
 const COMMENT_AGENT_PER_DAY = require('./comments').LIMITS.agentPerDay;
+// add_file (plan-agent-vault.md, "MCP: add_file"): the Vault's id, and strict base64 (whole groups of four, padding only at
+// the end, nothing else), so what is decoded is exactly what was sent.
+const VAULT_ID = 'vault';
+const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+const PERSON_KEY = /^[a-z0-9]{4,16}$/;
+const MB_OF = (bytes) => `${Math.round(bytes / (1024 * 1024))} MB`;
+// The tools whose message may be larger than the 64 KB every other message is held to (up to 3 MB; server/index.js).
+const LARGE_TOOLS = new Set(['add_file']);
 
 const TOOLS = [
   {
     name: 'me',
     title: 'Who I am',
-    description: 'Your agent account: your name, your spaces (id and name), your permissions (chatRead: read_chat may run; chat: post_chat may run; agentMembers: list_members may run; agentDelete: ask_to_delete may run; comment: read_comments, reply_comment, resolve_comment, edit_comment and a module\'s comment action may run; module.<id>.agentDeleteDirect: that module deletes what you made without asking), when your token ends, and your limits with what you have used today. Call this first: the other tools need a space id from here.',
+    description: 'Your agent account: your name, your spaces (id and name), your permissions (chatRead: read_chat may run; chat: post_chat may run; agentMembers: list_members may run; agentDelete: ask_to_delete may run; comment: read_comments, reply_comment, resolve_comment, edit_comment and a module\'s comment action may run; agentFiles: add_file may run; module.<id>.agentDeleteDirect: that module deletes what you made without asking), when your token ends, and your limits with what you have used today. Call this first: the other tools need a space id from here.',
     inputSchema: object({}),
     annotations: READ_ONLY,
     plan: () => ({ method: 'GET', path: '/api/agent/me' }),
@@ -277,6 +285,35 @@ const TOOLS = [
     annotations: WRITES,
     plan: (a) => ({ method: 'PATCH', path: `/api/spaces/${seg(a.space)}/comments/${seg(a.thread)}/${seg(a.comment)}${query({ module: a.module })}`, body: body(a, ['text', 'rev', 'mentions']) }),
   },
+  // Adding one file to a space's Vault (plan-agent-vault.md, "MCP: add_file"): sent to POST /api/modules/vault/library as the
+  // raw bytes, so every check is the route's own (the gate's row and space, the types, the sniff and scan, the sizes, the
+  // quotas, the agent's day caps, who sees it).
+  {
+    name: 'add_file',
+    title: 'Add a file to the Vault',
+    description: `Add one file to a space's Vault: exactly one of text (Markdown; name ends .md) or data (base64). Pictures, audio, video, PDF and Markdown only; never SVG, HTML or a program. At most ${MB_OF(AGENT_FILE_LIMITS.fileBytes)} a file (about 2 MB through this tool), ${AGENT_FILE_LIMITS.perDay} files and ${MB_OF(AGENT_FILE_LIMITS.bytesPerDay)} a day. Everyone in the space sees it unless visibility is only-me or people (keys from list_members). Answers file and pointer: give the pointer to a module's action to show it there. Needs agentFiles in me. Undoable by the people who run the space for ${AGENT_UNDO_DAYS} days. Counts as a write.`,
+    inputSchema: object({
+      space: SPACE,
+      name: { type: 'string', minLength: 1, maxLength: 255, description: 'The file\'s name, like sketch.png or notes.md.' },
+      text: { type: 'string', description: 'Markdown, for a .md file.' },
+      data: { type: 'string', description: 'The file\'s bytes, base64.' },
+      visibility: { type: 'string', enum: ['everyone', 'only-me', 'people'], description: 'Who sees it: everyone (the default), only-me or people.' },
+      people: { type: 'array', minItems: 1, maxItems: 200, items: { type: 'string' }, description: 'With visibility people: who, by key (from list_members).' },
+    }, ['space', 'name']),
+    check: (a) => {
+      if ((a.text === undefined) === (a.data === undefined)) return 'Send exactly one of text or data.';
+      if (a.text !== undefined && !/\.md$/i.test(a.name)) return 'With text, the name ends in .md.';
+      if (a.data !== undefined && !BASE64.test(a.data)) return 'data is not base64.';
+      if (a.people !== undefined && a.people.some((k) => typeof k !== 'string' || !PERSON_KEY.test(k))) return 'Each of people is a person\'s key.';
+      return null;
+    },
+    annotations: WRITES,
+    plan: (a) => ({
+      method: 'POST',
+      path: `/api/modules/${VAULT_ID}/library${query({ space: a.space, name: a.name, visibility: a.visibility, people: a.people === undefined ? undefined : a.people.join(',') })}`,
+      raw: a.text !== undefined ? { bytes: Buffer.from(a.text, 'utf8'), type: 'text/markdown' } : { bytes: Buffer.from(a.data, 'base64'), type: 'application/octet-stream' },
+    }),
+  },
 ];
 
 // The set-up agent's tools (plan-admin-agent.md, "MCP"): each wraps one route of its own list. What goes in a route's
@@ -363,7 +400,7 @@ const SETUP_TOOLS = [
 ];
 
 // Each kind's tools, by name, and what tools/list answers for it: everything but plan and routeChecks.
-const listed = (tools) => tools.map(({ plan, routeChecks, ...shown }) => shown);
+const listed = (tools) => tools.map(({ plan, routeChecks, check, ...shown }) => shown);
 const TOOLSETS = {
   agent: { byName: new Map(TOOLS.map((t) => [t.name, t])), list: listed(TOOLS) },
   setup: { byName: new Map(SETUP_TOOLS.map((t) => [t.name, t])), list: listed(SETUP_TOOLS) },
@@ -408,6 +445,14 @@ function checkArgs(schema, args, routeChecks = []) {
   }
   return null;
 }
+
+// The arguments against the tool: its schema (checkArgs), then its own check of how they go together (`check`): null when they
+// fit, else one sentence.
+const argProblem = (tool, args) => checkArgs(tool.inputSchema, args, tool.routeChecks) || (tool.check ? tool.check(args || {}) : null);
+
+// Whether this parsed message may be larger than 64 KB: a tools/call of a tool in LARGE_TOOLS (server/index.js reads /mcp up
+// to 3 MB for an agent's token, and refuses any other message over 64 KB as before).
+const mcpTakesLarge = (msg) => Boolean(msg) && typeof msg === 'object' && !Array.isArray(msg) && msg.method === 'tools/call' && Boolean(msg.params) && typeof msg.params === 'object' && LARGE_TOOLS.has(msg.params.name);
 
 // --- JSON-RPC ---------------------------------------------------------------------------------------------------------
 const validId = (id) => (typeof id === 'string' && id.length <= MAX_ID_LENGTH) || (typeof id === 'number' && Number.isFinite(id));
@@ -526,7 +571,7 @@ function createMcp(base) {
     const params = msg.params;
     if (!params || typeof params !== 'object' || typeof params.name !== 'string') return null;
     const tool = toolsOf(req).byName.get(params.name);
-    if (!tool || checkArgs(tool.inputSchema, params.arguments, tool.routeChecks)) return null;
+    if (!tool || argProblem(tool, params.arguments)) return null;
     return { id: msg.id, tool: tool.name, plan: tool.plan(params.arguments || {}) };
   }
 
@@ -547,11 +592,12 @@ function createMcp(base) {
       req.httpVersion = '1.1';
       const headers = { accept: 'application/json', authorization: outer.get('authorization') };
       for (const h of ['host', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto']) if (outer.get(h) !== undefined) headers[h] = outer.get(h);
-      const payload = plan.body === undefined ? null : Buffer.from(JSON.stringify(plan.body));
-      if (payload) { headers['content-type'] = 'application/json'; headers['content-length'] = String(payload.length); }
+      // A JSON body, or (add_file) the raw bytes with their type, as a person's upload sends them.
+      const payload = plan.raw ? plan.raw.bytes : plan.body === undefined ? null : Buffer.from(JSON.stringify(plan.body));
+      if (payload) { headers['content-type'] = plan.raw ? plan.raw.type : 'application/json'; headers['content-length'] = String(payload.length); }
       req.headers = headers;
       req.rawHeaders = Object.entries(headers).flat();
-      if (payload) req.push(payload);
+      if (payload && payload.length) req.push(payload);
       req.push(null);
       req.complete = true;
 
@@ -663,7 +709,7 @@ function createMcp(base) {
         const tool = typeof params.name === 'string' ? toolsOf(req).byName.get(params.name) : null;
         if (!tool) return send(res, 200, rpcError(msg.id, INVALID_PARAMS, `There is no tool named ${typeof params.name === 'string' ? params.name.slice(0, 60) : 'that'}.`));
         // Arguments that do not fit: a tool's error the model can correct (counted as one read by the gate).
-        return send(res, 200, rpcResult(msg.id, textResult(checkArgs(tool.inputSchema, params.arguments, tool.routeChecks) || 'Those arguments do not fit this tool.', true)));
+        return send(res, 200, rpcResult(msg.id, textResult(argProblem(tool, params.arguments) || 'Those arguments do not fit this tool.', true)));
       }
       default:
         return send(res, 200, rpcError(msg.id, METHOD_NOT_FOUND, 'There is no such method.'));
@@ -676,7 +722,8 @@ function createMcp(base) {
   function mcpBodyError(err, req, res, next) {
     if (!enabled || !req.agent || req.method !== 'POST' || !MCP_PATH.test(req.path)) return next(err);
     refused(req, err.type === 'entity.too.large' ? 'body is over the size limit' : 'body is not valid JSON-RPC');
-    if (err.type === 'entity.too.large') return send(res, 413, rpcError(null, INVALID_REQUEST, `The message is over ${Math.round((Number(err.limit) || 65536) / 1024)} KB.`));
+    const limit = Number(err.limit) || 65536;
+    if (err.type === 'entity.too.large') return send(res, 413, rpcError(null, INVALID_REQUEST, `The message is over ${limit >= 1024 * 1024 ? `${Math.round(limit / (1024 * 1024))} MB` : `${Math.round(limit / 1024)} KB`}.`));
     return send(res, 400, rpcError(null, PARSE_ERROR, 'That is not JSON.'));
   }
 
@@ -694,4 +741,4 @@ function createMcp(base) {
   return { toolCallOf, mount, refused, refusedAnonymous };
 }
 
-module.exports = { createMcp, PROTOCOL_VERSIONS, TOOLS: TOOL_LIST, SETUP_TOOLS: SETUP_TOOL_LIST, checkArgs, isMcpPath, isToolCall };
+module.exports = { createMcp, PROTOCOL_VERSIONS, TOOLS: TOOL_LIST, SETUP_TOOLS: SETUP_TOOL_LIST, checkArgs, isMcpPath, isToolCall, mcpTakesLarge };

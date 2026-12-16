@@ -77,6 +77,8 @@ const READS = {
   '/api/spaces/:id/actions': () => 'Listed what it can ask for',
   '/api/spaces/:id/action/:requestId': () => 'Checked on a request',
   '/api/spaces/:id/delete-asks': (w) => `Asked a person to delete ${w('object', { a: true })}`,
+  // A file added to the Vault (plan-agent-vault.md, step 1): the log keeps its id and size, never its name.
+  '/api/modules/:id/library': (_w, name) => `Added a file to ${name || 'the Vault'}`,
   // Comments (plan-agent-documents-whiteboard.md, contract 7): a reply and a resolve share a route, told apart by method in logLine.
   '/api/spaces/:id/comments': () => 'Read comments',
   '/api/spaces/:id/comments/:thread': () => 'Wrote in a comment thread',
@@ -101,7 +103,7 @@ const CHAT_ROUTE = '/api/spaces/:id/chat';
 const THREAD_ROUTE = '/api/spaces/:id/comments/:thread';
 // The methods the gate lets through on each route; any other method on it was refused. A read route is GET (HEAD too); the
 // action and objects/resolve routes are POST; Chat is GET or POST.
-const ROUTE_METHODS = { '/api/objects/resolve': ['POST'], '/api/spaces/:id/action': ['POST'], '/api/spaces/:id/delete-asks': ['POST'], [CHAT_ROUTE]: ['GET', 'POST'], '/mcp': ['GET', 'POST'], '/api/agent/spaces': ['POST'], '/api/agent/spaces/:id': ['PATCH'], '/api/agent/spaces/:id/asks': ['POST'], '/api/spaces/:id/comments/:thread': ['POST', 'PATCH'], '/api/spaces/:id/comments/:thread/:comment': ['PATCH'] };
+const ROUTE_METHODS = { '/api/objects/resolve': ['POST'], '/api/spaces/:id/action': ['POST'], '/api/spaces/:id/delete-asks': ['POST'], '/api/modules/:id/library': ['POST'], [CHAT_ROUTE]: ['GET', 'POST'], '/mcp': ['GET', 'POST'], '/api/agent/spaces': ['POST'], '/api/agent/spaces/:id': ['PATCH'], '/api/agent/spaces/:id/asks': ['POST'], '/api/spaces/:id/comments/:thread': ['POST', 'PATCH'], '/api/spaces/:id/comments/:thread/:comment': ['PATCH'] };
 const methodFits = (route, method) => (ROUTE_METHODS[route] || ['GET', 'HEAD']).includes(String(method || '').toUpperCase());
 const known = (route) => typeof route === 'string' && Object.hasOwn(READS, route);
 // "addMilestone" -> "add milestone"; the module's id before the colon is left out.

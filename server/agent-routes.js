@@ -16,8 +16,9 @@
 //   method: the Express method, lower case (get, post, patch).
 //   path:   the route as the app registers it.
 //   counts: what a call costs against the agent's limits: `read`, `write`, or `mcp` (POST /mcp, see server/index.js).
-//   place:  the gate's check of the place a call names (agentAt in server/index.js): none, spaceParam, spaceScope, linkRef,
-//           resolveRefs, madeParam (a space the set-up agent made, plan-admin-agent decision 3).
+//   place:  the gate's check of the place a call names (agentAt in server/index.js): none, spaceParam, spaceScope, spaceQuery
+//           (the `space` in the query, with no `scope`), linkRef, resolveRefs, madeParam (a space the set-up agent made,
+//           plan-admin-agent decision 3).
 //   needs:  a permission key, `module` or `always`. An entry without one stops the server at start.
 //
 // Not on it: GET /api/spaces/:id (Set up's read, which answers a member "owners only"), every other chat route (the
@@ -60,6 +61,11 @@ const AGENT_ROUTES = Object.freeze([
   { kind: 'agent', method: 'post', path: '/api/spaces/:id/comments/:thread', counts: 'write', place: 'spaceParam', needs: 'comment' },
   { kind: 'agent', method: 'patch', path: '/api/spaces/:id/comments/:thread', counts: 'write', place: 'spaceParam', needs: 'comment' },
   { kind: 'agent', method: 'patch', path: '/api/spaces/:id/comments/:thread/:comment', counts: 'write', place: 'spaceParam', needs: 'comment' },
+  // Adding one file to a space's Vault (plan-agent-vault.md, step 1; MCP add_file): with the Agents group's "Add files to the
+  // Vault" row, then the Vault's own `add` row in the Agent column, as for anyone. The route adds the agent's own limits
+  // (AGENT_FILE_LIMITS). Never reading a file's bytes, removing, renaming, changing who sees it, a thumbnail or a share link:
+  // none of those routes is on this list.
+  { kind: 'agent', method: 'post', path: '/api/modules/:id/library', counts: 'write', place: 'spaceQuery', needs: 'agentFiles' },
   { kind: 'agent', method: 'post', path: '/mcp', counts: 'mcp', place: 'none', needs: 'always' },
   { kind: 'agent', method: 'get', path: '/mcp', counts: 'read', place: 'none', needs: 'always' },
   // The set-up agent (plan-admin-agent.md, steps 1 and 2): its own reads, making and changing the spaces it made, the
@@ -86,6 +92,8 @@ const AGENT_ONLY_PERMISSIONS = Object.freeze([
   Object.freeze({ key: 'agentMembers', label: 'See who is in {a space}', group: 'Agents', agentOnly: true, column: 'agent' }),
   // Off by default; with it an agent may ask, never delete: a person approves each ask (plan-agent-edit-delete.md, decision 2).
   Object.freeze({ key: 'agentDelete', label: 'Ask to delete {objects}', group: 'Agents', agentOnly: true, column: 'agent' }),
+  // Off by default; with it an agent may add files to a space's Vault (plan-agent-vault.md, decision 1).
+  Object.freeze({ key: 'agentFiles', label: 'Add files to the Vault', group: 'Agents', agentOnly: true, column: 'agent' }),
   Object.freeze({ key: 'agentMakeSpaces', label: 'Make {spaces}', group: 'Agents', agentOnly: true, column: 'setup' }),
   Object.freeze({ key: 'agentChangeSpaces', label: 'Rename and change {spaces}', group: 'Agents', agentOnly: true, column: 'setup' }),
   Object.freeze({ key: 'agentAskPeople', label: 'Ask to add people', group: 'Agents', agentOnly: true, column: 'setup' }),
@@ -94,12 +102,12 @@ const AGENT_ONLY_PERMISSIONS = Object.freeze([
 // The built-in rows the Agent column may ever tick. Every other built-in row is never an agent's (the call, pictures,
 // reactions, screen share, asides, private calls, mute, kick, guest links, tags, AI, the images). Module rows are worked
 // out from the manifests (agentModuleKeys).
-const AGENT_BUILT_IN = Object.freeze(['chatRead', 'chat', 'agentMembers', 'agentDelete', 'comment']);
+const AGENT_BUILT_IN = Object.freeze(['chatRead', 'chat', 'agentMembers', 'agentDelete', 'comment', 'agentFiles']);
 
-// The Agent column as agents work today (decision 5): read Chat and see members on, Send chat messages, Ask to delete and
-// Comment off (plan-agent-documents-whiteboard.md, contract 7: an owner or the admin ticks it). Module rows start at their
-// member default (store.roleSetRaw).
-const AGENT_DEFAULTS = Object.freeze({ chatRead: true, chat: false, agentMembers: true, agentDelete: false, comment: false });
+// The Agent column as agents work today (decision 5): read Chat and see members on, Send chat messages, Ask to delete,
+// Comment and Add files off (plan-agent-documents-whiteboard.md, contract 7, and plan-agent-vault.md: an owner or the admin
+// ticks it). Module rows start at their member default (store.roleSetRaw).
+const AGENT_DEFAULTS = Object.freeze({ chatRead: true, chat: false, agentMembers: true, agentDelete: false, comment: false, agentFiles: false });
 
 // The rows the set-up agent's column may ever tick: only its own. Every other row, built-in or a module's, is never the
 // set-up agent's (it reads nothing in a space). They start off (plan-agent-matrix.md, decision 5): nothing it can do
@@ -122,6 +130,12 @@ const SETUP_ASKS = Object.freeze(['add', 'remove', 'moderator']);
 const DELETE_ASK_LIMITS = Object.freeze({ waiting: 10, perDay: 30, cooldownDays: 7 });
 const AGENT_ASK_DAYS = 7;
 const AGENT_UNDO_DAYS = 7;
+// What an ordinary agent may add to the Vault (plan-agent-vault.md, "The contract", step 1), on top of what the Vault holds
+// anyone to (its types, their sizes, the space's and the person's quotas): a file of at most `fileBytes`, and at most `perDay`
+// files and `bytesPerDay` in a (UTC) day for each agent, counted from its log so a restart keeps them. In code, as the set-up
+// agent's day caps are (plan-agent-limits.md, decision 8).
+const MB = 1024 * 1024;
+const AGENT_FILE_LIMITS = Object.freeze({ fileBytes: 25 * MB, perDay: 20, bytesPerDay: 200 * MB });
 
 // The words a log line keeps for a set-up change (server/agent-log.js `change`): never a name or a description. An ask is
 // `ask:<what>`, alone on its line.
@@ -133,7 +147,7 @@ const DELETE_ASK_CHANGE = 'ask:delete';
 const KINDS = ['agent', 'setup'];
 const METHODS = ['get', 'post', 'patch'];
 const COUNTS = ['read', 'write', 'mcp'];
-const PLACES = ['none', 'spaceParam', 'spaceScope', 'linkRef', 'resolveRefs', 'madeParam'];
+const PLACES = ['none', 'spaceParam', 'spaceScope', 'spaceQuery', 'linkRef', 'resolveRefs', 'madeParam'];
 // The built-in rows each kind's column may tick.
 const TICKABLE = Object.freeze({ agent: AGENT_BUILT_IN, setup: SETUP_BUILT_IN });
 
@@ -273,4 +287,4 @@ function assertAgentRoutes(list = AGENT_ROUTES) {
 
 assertAgentRoutes();
 
-module.exports = { AGENT_ROUTES, AGENT_ONLY_PERMISSIONS, AGENT_BUILT_IN, AGENT_DEFAULTS, SETUP_BUILT_IN, SETUP_DEFAULTS, SETUP_LIMITS, SETUP_CHANGES, SETUP_ASK_CHANGES, SETUP_ASKS, DELETE_ASK_LIMITS, DELETE_ASK_CHANGE, AGENT_ASK_DAYS, AGENT_UNDO_DAYS, agentMayAsk, isDeleteAction, deleteKindOf, deleteActionFor, agentModuleRows, agentModuleKeys, agentModuleOffKeys, AGENT_DELETE_DIRECT, agentDeleteDirectKey, agentDeleteDirectRow, agentRouteProblems, assertAgentRoutes };
+module.exports = { AGENT_ROUTES, AGENT_ONLY_PERMISSIONS, AGENT_BUILT_IN, AGENT_DEFAULTS, SETUP_BUILT_IN, SETUP_DEFAULTS, SETUP_LIMITS, SETUP_CHANGES, SETUP_ASK_CHANGES, SETUP_ASKS, DELETE_ASK_LIMITS, DELETE_ASK_CHANGE, AGENT_ASK_DAYS, AGENT_UNDO_DAYS, AGENT_FILE_LIMITS, agentMayAsk, isDeleteAction, deleteKindOf, deleteActionFor, agentModuleRows, agentModuleKeys, agentModuleOffKeys, AGENT_DELETE_DIRECT, agentDeleteDirectKey, agentDeleteDirectRow, agentRouteProblems, assertAgentRoutes };
