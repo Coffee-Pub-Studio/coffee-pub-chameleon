@@ -261,7 +261,9 @@ try {
   }
   await expect('a door guest', 403, 'PUT', `${LAST(A)}?space=${A}`, { cookie: doorCookie, body: { layout: SHA } });
   await expect('a door guest with no space named', 403, 'PUT', LAST(A), { cookie: doorCookie, body: { layout: SHA } });
-  await expect('a guest link of this space on another', 403, 'PUT', `${LAST(B)}${asGuest}`, { body: { layout: SHA } });
+  // The guest's link is for A: they may not enter B, so B reads as an unknown id (404), as for one that does not exist (#685, #1734).
+  r = await expect('a guest link of this space on another', 404, 'PUT', `${LAST(B)}${asGuest}`, { body: { layout: SHA } });
+  same(r.json.error, 'There is no such space.', 'the unknown-id sentence');
   for (const [who, query, extra] of [['guest link', asGuest, {}], ['door guest', `?space=${A}`, { cookie: doorCookie }]]) {
     const g = await call('GET', `${L(A)}${query}`, extra);
     same([g.status, 'last' in (g.json || {}), 'rememberLast' in (g.json || {})], [200, false, false], `${who}: reads the layouts and has no last or rememberLast`);

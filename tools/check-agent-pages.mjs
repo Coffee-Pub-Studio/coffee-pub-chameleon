@@ -232,7 +232,11 @@ async function main() {
       expect(v.hint === "Leave a field empty to use the server's number. The most this server allows: 100 and 3,000 reads, 20 and 400 writes.", `limits: the hint is "${v.hint}"`);
       expect(v.save === 'Save limits' && v.clear === "Use the server's numbers" && !v.clearShown, `limits: the buttons are ${v.save} / ${v.clear} (clear shown: ${v.clearShown})`);
       expect(v.held.every((x) => x === ''), `limits: a held note shows with nothing held: ${v.held}`);
-      expect(v.left.join('|') === `Reads left today: ${fmt(3000 - used.reads)} of 3,000|Writes left today: 300 of 300`, `limits: what is left reads ${JSON.stringify(v.left)}`);
+      // An ordinary agent also has the Vault's file lines (#1758), from the numbers the log answer carries in `usedToday.files`; whole megabytes here.
+      const uf = used.files;
+      const mb = (n) => `${n / 1048576} MB`;
+      expect(uf && Number.isInteger(uf.perDay) && Number.isInteger(uf.bytesPerDay) && Number.isInteger(uf.fileBytes), `limits: the log's usedToday.files is ${JSON.stringify(uf)}`);
+      expect(v.left.join('|') === [`Reads left today: ${fmt(3000 - used.reads)} of 3,000`, 'Writes left today: 300 of 300', `Files left today: ${fmt(uf.perDay - uf.usedToday)} of ${fmt(uf.perDay)}, up to ${mb(uf.fileBytes)} each`, `File size left today: ${mb(uf.bytesPerDay - uf.bytesToday)} of ${mb(uf.bytesPerDay)}`].join('|'), `limits: what is left reads ${JSON.stringify(v.left)}`);
       expect(await t.eval(`(() => { const p = document.querySelector('[data-agent-own-limits]'); const c = document.querySelector('[data-agent-connect]').closest('.panel'); const w = document.querySelector('[data-agent-changes-section]'); return !!(c.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING) && !!(p.compareDocumentPosition(w) & Node.DOCUMENT_POSITION_FOLLOWING); })()`), 'limits: the panel is not between the connect guide and What it changed');
       await shot(t, 'limits-1280-dark');
 
@@ -296,6 +300,7 @@ async function main() {
         await s.waitFor('[data-agent-own-limits]:not([hidden])');
         const sv = await view(s);
         expect(sv.shown && sv.placeholders.join() === '60,3000,20,300', `limits: the set-up agent's panel is ${JSON.stringify(sv)}`);
+        expect(sv.left.length === 2 && sv.left.every((x) => /^(Reads|Writes) left today: /.test(x)), `limits: the set-up agent's panel has no file lines, it reads ${JSON.stringify(sv.left)}`);
         expect(await s.eval(`document.querySelectorAll('[data-agent-setup]:not([hidden]) [data-agent-limits] li').length`) >= 1, 'limits: the set-up agent lost its own "what it has left" list');
         await s.close();
       }
@@ -1057,7 +1062,10 @@ async function main() {
       await press(t, `[data-agent-undo="${renameId}"]`);
       expect(await waitText(t, '[data-agent-changes-status]', 'Undone'), `Undo said "${await text(t, '[data-agent-changes-status]')}"`);
       expect(await nameOf(lisbon.id) === 'Lisbon', `the name after Undo is ${await nameOf(lisbon.id)}`);
-      expect(await t.eval(`(() => { const li = [...document.querySelectorAll('[data-agent-change]')].find((x) => x.textContent.includes('Renamed')); return !!li && li.classList.contains('is-undone') && !li.querySelector('[data-agent-undo]') && /Undone/.test(li.textContent); })()`), 'an undone change still offers Undo');
+      // The page tells "Undone" first and draws the list again a moment after (agent-review.js `undo`), so wait for the row rather than read it at once.
+      const undoneRow = () => t.eval(`(() => { const li = [...document.querySelectorAll('[data-agent-change]')].find((x) => x.textContent.includes('Renamed')); return !!li && li.classList.contains('is-undone') && !li.querySelector('[data-agent-undo]') && /Undone/.test(li.textContent); })()`);
+      await waitForPage(t, undoneRow, { soft: true });
+      expect(await undoneRow(), 'an undone change still offers Undo');
       const quietId = await undoIdOf('Made the space Quiet');
       await press(t, `[data-agent-undo="${quietId}"]`);
       expect(await waitDialog(t, true), 'undoing a made space asked nothing');

@@ -2797,7 +2797,11 @@ await live('the link: only the owner who started it, in that space, reads or fol
     assert.equal((await followFrom({ call: asCall(who), space: S.other, link: t.link, repositoryId: 777 })).status, 403, `${name} cannot follow`);
   }
   assert.equal((await call('POST', `/api/spaces/${S.other}/issues-link`, { body: { provider: 'issues-standin' } })).status, 401, 'nobody signed in');
-  assert.equal((await call('POST', `/api/spaces/${S.other}/issues-link?guest=${encodeURIComponent(S.guest)}`, { body: { provider: 'issues-standin' } })).status, 403, 'a guest');
+  assert.equal((await call('POST', `/api/spaces/${S.bugs}/issues-link?guest=${encodeURIComponent(S.guest)}`, { body: { provider: 'issues-standin' } })).status, 403, 'a guest, in their own space');
+  // This guest's link is for another space: they may not enter this one, so it reads as an unknown id (404), as for one that does not exist (#685, #1734).
+  const strange = await call('POST', `/api/spaces/${S.other}/issues-link?guest=${encodeURIComponent(S.guest)}`, { body: { provider: 'issues-standin' } });
+  assert.equal(strange.status, 404, strange.text);
+  assert.match(strange.json.error, /no such space/i);
   assert.equal((await call('GET', `/api/spaces/${S.bugs}/issues-link?link=${t.link}&done=${t.done}`, { token: S.admin })).status, 404, 'the same link in another space');
   assert.equal((await call('GET', `/api/spaces/${S.other}/issues-link`, { token: S.admin })).status, 404, 'no link named');
   assert.equal((await call('GET', `/api/spaces/${S.other}/issues-link?link=nonsense&done=x`, { token: S.admin })).status, 404);
