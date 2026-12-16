@@ -24,6 +24,7 @@ import { nav } from '/nav-bar.js';
 import { attachChatInput, viewOf, discussionWord, placeAbove, stripSummaryMarkers, clearChoices, ofClearType, inClearScope, clearTakesPicture, clearNoticeTakes, cleanPreview, cleanKept, siteName, linkKeeper, previewNoticeTakes, keptNoticeTakes } from '/chat-input.js';
 import { openHostMenu, openConfirmMenu, closeHostMenu, setGuestPass } from '/module-host.js';
 import { confirmDialog } from '/confirm.js';
+import { copyOrShow } from '/prompt.js';
 import { refreshTemplateBanner } from '/template-banner.js';
 import { welcomeOnArrival, spaceWelcomeOnEnter } from '/welcome-note.js';
 import { drawMadeMark } from '/made-mark.js';
@@ -8434,12 +8435,7 @@ function say(el, text, error = false) {
   if (text && !error) setTimeout(() => el.textContent === text && (el.textContent = ''), 3000);
 }
 async function copyText(text, statusEl) {
-  try {
-    await navigator.clipboard.writeText(text);
-    if (statusEl) say(statusEl, 'copied');
-  } catch (err) {
-    window.prompt('Copy this:', text);
-  }
+  if (await copyOrShow(text) && statusEl) say(statusEl, 'copied');
 }
 function renderGuestLink() {
   if (guestMode || !currentSpace) return; // a guest has no session to manage this with

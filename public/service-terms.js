@@ -7,6 +7,7 @@
 // are shown as they come.
 import { api, word } from '/brand.js';
 import { confirmDialog } from '/confirm.js';
+import { copyOrShow } from '/prompt.js';
 
 const ACCEPT_WORDS = 'I have read the terms and accept them for this server.';
 const when = (iso) => {
@@ -94,12 +95,7 @@ export function wireServiceTerms(route, where = 'single') {
       const copy = el('button', 'btn btn-small', 'Copy');
       copy.type = 'button';
       copy.addEventListener('click', async () => {
-        try {
-          await navigator.clipboard.writeText(app.callback);
-          say('Copied.');
-        } catch {
-          window.prompt('Copy this:', app.callback);
-        }
+        if (await copyOrShow(app.callback)) say('Copied.');
       });
       row.append(copy);
       box.append(row);
