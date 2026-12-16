@@ -357,7 +357,10 @@ try {
 
   await test('server: a guest reads only their space\'s', async () => {
     assert.deepEqual(titles(await call('GET', `/api/modules/mk-calendar/markers?scope=space&space=${spaceA}&${OCT}&guest=${guestToken}`)), ['Pack the bags', 'Where for dinner?']);
-    assert.equal((await call('GET', `/api/modules/mk-calendar/markers?scope=space&space=${spaceB}&${OCT}&guest=${guestToken}`)).status, 403);
+    // Another space's guest may not enter space B, so it reads as an unknown id (404), the same as a space that does not exist (#685, #1734).
+    const other = await call('GET', `/api/modules/mk-calendar/markers?scope=space&space=${spaceB}&${OCT}&guest=${guestToken}`);
+    assert.equal(other.status, 404, other.text);
+    assert.match(other.json.error, /no such space/i);
     assert.equal((await call('GET', `/api/modules/mk-calendar/markers?${OCT}&guest=${guestToken}`)).status, 403);
     assert.equal((await call('GET', `/api/modules/mk-calendar/markers?${OCT}`)).status, 401, 'signed out');
   });
