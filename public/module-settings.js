@@ -9,7 +9,7 @@ import { confirmDialog } from '/confirm.js';
 import { copyOrShow } from '/prompt.js';
 import { colourFields } from '/colour-field.js';
 import { listControl, readList, wireList, listWords } from '/list-rows.js';
-import { moreHtml } from '/settings-place.js';
+import { moreHtml, instantNoteHtml } from '/settings-place.js';
 
 // A setting's help (the settings place, plan-settings-cleanup.md, decision 6): one sentence of at most 60 characters is a
 // helper line (.sdk-hint); longer help goes behind More (.sdk-more), so a module whose words are long still draws tidily until
@@ -79,7 +79,7 @@ function control(def, draft = false) {
   // A repository the space follows (`follows: "issues"`): one block, drawn by wireFollows once the card is drawn (plan-github-app.md,
   // section 14). It shows one thing to do at a time and has no part in Save: the server's record is the truth. With no space yet the
   // block is left out.
-  if (def.follows === 'issues') return `<div class="follows-pull" data-follows="${escapeHtml(def.key)}" data-follows-maxlength="${Number(def.maxLength) || 200}"><span class="sdk-label">${escapeHtml(def.label)}</span><div data-follows-body><p class="sdk-card-sub" role="status">Looking...</p></div></div>`;
+  if (def.follows === 'issues') return `<div class="follows-pull" data-follows="${escapeHtml(def.key)}" data-follows-maxlength="${Number(def.maxLength) || 200}"><span class="sdk-label">${escapeHtml(def.label)}</span>${instantNoteHtml()}<div data-follows-body><p class="sdk-card-sub" role="status">Looking...</p></div></div>`;
   return `${head}<input id="${id}" type="text" data-key="${escapeHtml(def.key)}" value="${escapeHtml(def.value)}" maxlength="${def.maxLength || 100}"></label>`;
 }
 
@@ -98,9 +98,9 @@ export function holdLinkReturn(back) {
 // The block under "Follows GitHub" (see control; plan-github-app.md, section 14). It reads the space's pull (GET /api/spaces/:id/issues-pull)
 // and shows one thing to do at a time:
 //   not following   Connect to GitHub (goes to GitHub, back to Set up), and, quieter, a public repository read only;
-//   back from GitHub   the repositories the person can reach, each with Follow; how to install the app on one that is not there;
+//   back from GitHub   the repositories the person can reach, each with Use this repository; how to install the app on one that is not there;
 //   following   how it stands, Stop following, and the switch for changes going to GitHub (only where the person could write).
-// Every button acts at once; none waits for Save. A refusal is the server's own sentence in the line. Only an owner (and the admin) is
+// Every button acts at once; none waits for Save (the block says so under its name: instantNoteHtml). A refusal is the server's own sentence in the line. Only an owner (and the admin) is
 // given buttons: the server refuses anyone else, and this says so instead of offering them.
 function wireFollows(box, space) {
   const body = box.querySelector('[data-follows-body]');
@@ -149,10 +149,10 @@ function wireFollows(box, space) {
   // The list of repositories (the link's own, answered only to this person).
   function drawList(list) {
     const repos = Array.isArray(list.repositories) ? list.repositories : [];
-    const rows = repos.map((r) => `<li class="follows-repo"><span class="follows-repo-name"><strong>${escapeHtml(r.repo)}</strong>${r.private ? ' <span class="sdk-status" data-tone="neutral">Private</span>' : ''}</span><button type="button" class="btn btn-primary btn-small" data-follows-pick="${escapeHtml(String(r.repositoryId))}" aria-label="Follow ${escapeHtml(r.repo)}">Follow</button>${r.canWrite ? '' : '<span class="sdk-card-sub follows-repo-note">You can read this repository but not change it.</span>'}</li>`).join('');
+    const rows = repos.map((r) => `<li class="follows-repo"><span class="follows-repo-name"><strong>${escapeHtml(r.repo)}</strong>${r.private ? ' <span class="sdk-status" data-tone="neutral">Private</span>' : ''}</span><button type="button" class="btn btn-primary btn-small" data-follows-pick="${escapeHtml(String(r.repositoryId))}" aria-label="Use ${escapeHtml(r.repo)}">Use this repository</button>${r.canWrite ? '' : '<span class="sdk-card-sub follows-repo-note">You can read this repository but not change it.</span>'}</li>`).join('');
     const install = githubAddress(list.installUrl) ? list.installUrl : '';
     const help = `<details class="sdk-more" data-follows-install${repos.length ? '' : ' open'}><summary>Is your repository not here?</summary><div class="sdk-more-body"><p>Install the app on it on GitHub, then press Connect to GitHub again.</p><div class="row">${install ? `<a class="btn btn-small" href="${escapeHtml(install)}" target="_blank" rel="noopener noreferrer">Install on GitHub</a>` : ''}<button type="button" class="btn btn-small" data-follows-connect>Connect to GitHub</button></div>${install ? `<p>If the repository belongs to someone else, send them this address. Only they, or an administrator of their organization, can install the app on it. Then press Connect to GitHub again.</p><div class="follows-address"><code data-follows-address>${escapeHtml(install)}</code><button type="button" class="btn btn-small" data-follows-copy>Copy</button></div>` : ''}</div></details>`;
-    body.innerHTML = `<p class="sdk-card-sub" data-follows-line role="status" aria-live="polite">${repos.length ? 'Pick the repository to follow.' : 'GitHub shows no repository the app is installed on yet.'}</p>${repos.length ? `<ul class="follows-repos" role="list">${rows}</ul>` : ''}${list.more ? '<p class="sdk-card-sub">This list is not complete: there are more repositories than it shows.</p>' : ''}${repos.some((r) => r.private) ? '<p class="sdk-card-sub">This repository is private. Everyone who can see this plan will see its issues: their text, comments and who is assigned.</p>' : ''}${help}${publicBox(false)}<div class="row"><button type="button" class="btn btn-small" data-follows-cancel>Cancel</button></div>`;
+    body.innerHTML = `<p class="sdk-card-sub" data-follows-line role="status" aria-live="polite">${repos.length ? 'Pick the repository to use. Sending changes back is a separate switch, after this.' : 'GitHub shows no repository the app is installed on yet.'}</p>${repos.length ? `<ul class="follows-repos" role="list">${rows}</ul>` : ''}${list.more ? '<p class="sdk-card-sub">This list is not complete: there are more repositories than it shows.</p>' : ''}${repos.some((r) => r.private) ? '<p class="sdk-card-sub">This repository is private. Everyone who can see this plan will see its issues: their text, comments and who is assigned.</p>' : ''}${help}${publicBox(false)}<div class="row"><button type="button" class="btn btn-small" data-follows-cancel>Cancel</button></div>`;
   }
 
   function drawFollowing(v) {

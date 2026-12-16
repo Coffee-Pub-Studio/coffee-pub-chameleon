@@ -19,6 +19,8 @@
 // draws a Delete button at the LEFT end of the bar, set apart from Cancel and Save at the right. Delete asks its own question in the bar ("Delete Lisbon?", `deleteAsk()` the
 // words, read when it is pressed) with Keep and Delete; it does not wait for Save and never mixes with the draft. `onDelete()`
 // returns false (or throws, its message said in the bar) when it did not go through. `deleteLabel` is the button's word (the page says what is deleted: "Delete trip").
+// `doneLabel` (opt-in; the Set up panel gives "Done"): the word the Cancel button wears while nothing is changed, so a surface whose
+// controls act at once (Follows GitHub) closes with a Done and not a Cancel that sounds like an undo. With changes it is Cancel again.
 // `setShown(on)` hides the whole bar (a section with nothing to save, plan-settings-cleanup.md).
 // Returns { el, refresh, save, requestCancel, bindEscape, say, setBusy, saved, isAsking, setShown, askDelete, saveButton,
 // cancelButton, deleteButton }.
@@ -32,6 +34,7 @@ export function actionBar({
   saveLabel = 'Save',
   cancelLabel = 'Cancel',
   closeLabel = 'Close',
+  doneLabel = '', // the Cancel button's word while nothing is changed (above); empty keeps Cancel, then Close after a save
   savedWord = 'Saved',
   discardWords = DISCARD_WORDS, // the question on Cancel and Escape while dirty (the Set up panel asks host.ui.editor's "Discard your changes?")
   readOnly = false,
@@ -92,7 +95,7 @@ export function actionBar({
   if (ids.deleteYes) deleteYes.id = ids.deleteYes;
   if (ids.deleteKeep) deleteKeep.id = ids.deleteKeep;
   saveButton.textContent = saveLabel;
-  cancelButton.textContent = readOnly ? closeLabel : cancelLabel;
+  cancelButton.textContent = readOnly ? closeLabel : doneLabel || cancelLabel; // refresh() below sets it by what is changed
   if (ids.save) saveButton.id = ids.save;
   if (ids.cancel) cancelButton.id = ids.cancel;
   saveButton.hidden = readOnly;
@@ -113,7 +116,7 @@ export function actionBar({
     cancelButton.disabled = busy;
     deleteButton.disabled = busy;
     deleteYes.disabled = busy;
-    cancelButton.textContent = readOnly || justSaved ? closeLabel : cancelLabel;
+    cancelButton.textContent = readOnly ? closeLabel : doneLabel && !d ? doneLabel : justSaved ? closeLabel : cancelLabel;
     el.classList.toggle('dirty', d);
   }
 
