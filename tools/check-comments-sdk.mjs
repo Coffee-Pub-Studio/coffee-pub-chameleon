@@ -7,7 +7,7 @@
  * Part 1, Node only: the session (sliced out of host.js between its "comments:start" and "comments:end" markers) with a tiny adapter
  * over an array; the handle through the real SDK; the pure rules; and the page's source read as text. It fails when: an adapter
  * missing a function is not refused with a sentence; the module is handed a comment's words, a name or a mention; mark() is not
- * given { id, anchor, resolved, count, alive } and nothing else; a thread whose place is gone is not alive: false; a fresher
+ * given { id, anchor, resolved, count, mayMove, alive } and nothing else; a thread whose place is gone is not alive: false; a fresher
  * anchor (refind) is offered twice; an adapter that throws breaks the column; Add comment is on with nothing selected; the handle
  * has no open, close, toggle, isOpen, onToggle, refresh, add or destroy; a person's words reach the page by anything but
  * textContent and the one markdown call; a guest, an agent or a module without `comments` could be offered the column.
@@ -89,18 +89,36 @@ await test('an adapter missing a function is refused with a sentence that names 
   assert.equal(commentsAdapterProblem({ ...fakeModule().adapter, refind: undefined }), '', 'refind is optional');
 });
 
-await test('mark() is given { id, anchor, resolved, count, alive } and nothing else; the module never hears a word', () => {
+await test('mark() is given { id, anchor, resolved, count, mayMove, alive } and nothing else; the module never hears a word', () => {
   const m = fakeModule();
   const { s } = now(m);
   s.on({ op: 'threads', object: 'doc:a1', threads: THREADS.map((t) => ({ ...t, text: 'SECRET', who: 'Ann', mentions: ['k'] })), current: 't-1' });
   assert.equal(m.marked.length, 2);
-  assert.deepEqual(m.marked.map((t) => Object.keys(t).sort()), [['alive', 'anchor', 'count', 'id', 'resolved'], ['alive', 'anchor', 'count', 'id', 'resolved']]);
-  assert.deepEqual(m.marked[0], { id: 't-1', anchor: { line: 'a' }, resolved: false, count: 2, alive: true });
+  assert.deepEqual(m.marked.map((t) => Object.keys(t).sort()), [['alive', 'anchor', 'count', 'id', 'mayMove', 'resolved'], ['alive', 'anchor', 'count', 'id', 'mayMove', 'resolved']]);
+  assert.deepEqual(m.marked[0], { id: 't-1', anchor: { line: 'a' }, resolved: false, count: 2, mayMove: false, alive: true }, 'a mark with no mayMove from the host is not movable');
   assert.equal(m.marked[1].resolved, true);
   assert.equal(m.current, 't-1');
   assert.ok(!JSON.stringify(m.marked).includes('SECRET') && !JSON.stringify(m.marked).includes('Ann'), 'no text or name');
   const sent = JSON.stringify(R.commentMarks([{ id: 't-9', anchor: { line: 'a' }, resolved: null, quote: 'Q', who: 'Ann', comments: [{ id: 'c-1', text: 'SECRET', who: 'Ann', mentions: ['abcd1234'], deleted: null }, { id: 'c-2', text: '', deleted: 5 }] }]));
-  assert.equal(sent, '[{"id":"t-9","anchor":{"line":"a"},"resolved":false,"count":1}]', 'the host hands the module marks only, a deleted comment not counted');
+  assert.equal(sent, '[{"id":"t-9","anchor":{"line":"a"},"resolved":false,"count":1,"mayMove":false}]', 'the host hands the module marks only, a deleted comment not counted; no rights, no move');
+  // mayMove (#1697): the host's rule for each thread, handed on to the module as a boolean and never as a name.
+  const two = [{ id: 't-1', anchor: 1, by: 'k', comments: [] }, { id: 't-2', anchor: 2, by: 'z', comments: [] }];
+  assert.deepEqual(R.commentMarks(two, { ok: true, comment: true, manage: false, key: 'k' }).map((t) => t.mayMove), [true, false], 'its starter only');
+  assert.deepEqual(R.commentMarks(two, { ok: true, comment: true, manage: true, key: 'k' }).map((t) => t.mayMove), [true, true], 'manageComments');
+  assert.deepEqual(R.commentMarks(two, { ok: true, comment: false, manage: true, key: 'k' }).map((t) => t.mayMove), [false, false], 'no comment right');
+  assert.deepEqual(R.commentMarks(two, R.commentRights(null, 'sp')).map((t) => t.mayMove), [false, false], 'a guest or nobody');
+  assert.ok(!JSON.stringify(R.commentMarks(two, { ok: true, comment: true, manage: true, key: 'k' })).includes('"by"'), 'no author in a mark');
+  const m2 = fakeModule();
+  const { s: s2 } = now(m2);
+  s2.on({ op: 'threads', object: 'doc:a1', threads: [{ ...THREADS[0], mayMove: true }, { ...THREADS[1], mayMove: 'yes' }, { ...THREADS[1], id: 't-3', mayMove: false }] });
+  assert.deepEqual(m2.marked.map((t) => t.mayMove), [true, false, false], 'the adapter keeps mayMove, and only a true counts');
+  const m3 = fakeModule();
+  const { s: s3 } = now(m3);
+  s3.on({ op: 'threads', object: 'doc:a1', threads: [{ ...THREADS[0], mayMove: false }] });
+  const before = m3.marked;
+  s3.on({ op: 'threads', object: 'doc:a1', threads: [{ ...THREADS[0], mayMove: true }] });
+  assert.notEqual(m3.marked, before, 'a change of mayMove alone draws the marks again');
+  assert.equal(m3.marked[0].mayMove, true);
 });
 
 await test('a place that is gone is alive: false, and the host is told which', () => {
@@ -341,7 +359,8 @@ await test('the page: a person\'s words go in by textContent and the one markdow
   assert.equal(inner.length, 1, `one innerHTML: ${inner.join(' | ')}`);
   assert.match(inner[0], /box\.innerHTML = md\(c\.text\)/, 'hostText.markdown\'s output, into a div of its own');
   assert.match(col, /window\.hostText|win\.hostText/, 'the safe subset Chat uses');
-  assert.match(col, /tell\(\{ op: 'threads', object, threads: commentMarks\(list\(\)\), current \}\)/, 'the module hears commentMarks and nothing else');
+  assert.match(col, /tell\(\{ op: 'threads', object, threads: commentMarks\(list\(\), rights\), current \}\)/, 'the module hears commentMarks, with this person\'s rights, and nothing else');
+  assert.match(col, /shell\.offer\(\{ on: allowed \}\);\s*if \(allowed && object && threads\.size\) marks\(\);/, 'the marks are told again when the rights arrive');
   assert.ok(!/tell\(\{[^}]*(text|who|mentions|quote)\b/.test(col), 'no comment word in anything told to the module');
   assert.ok(!/console\.(log|error|warn)/.test(col), 'nothing is logged');
   const bridge = rd('public/module-host.js');
@@ -389,7 +408,7 @@ const PAGE_JS = `(async () => {
     describe: (a) => (lines.find((l) => l.id === a.line) || {}).text || '',
     where: () => 'Session notes',
     isAlive: (a) => lines.some((l) => l.id === a.line),
-    mark: (threads, cur) => { marks = threads; current = cur; draw(); probe('marks', { n: ++seq, keys: threads.map((t) => Object.keys(t).sort().join()), threads: threads.map((t) => ({ id: t.id, line: t.anchor && t.anchor.line, resolved: t.resolved, count: t.count, alive: t.alive })), current: cur, canAdd: cm.canAdd() }); },
+    mark: (threads, cur) => { marks = threads; current = cur; draw(); probe('marks', { n: ++seq, keys: threads.map((t) => Object.keys(t).sort().join()), threads: threads.map((t) => ({ id: t.id, line: t.anchor && t.anchor.line, resolved: t.resolved, count: t.count, mayMove: t.mayMove, alive: t.alive })), current: cur, canAdd: cm.canAdd() }); },
     clear: () => { marks = []; current = null; draw(); probe('marks', { n: ++seq, keys: [], threads: [], current: null, canAdd: cm.canAdd() }); },
     scrollTo: (a) => { scrolls += 1; probe('scrolled', { line: a.line, n: scrolls }); },
   });
@@ -564,7 +583,8 @@ else {
       const server1 = await threadsOf(sp);
       ok(server1.length === 1 && server1[0].anchor.line === 'l1' && server1[0].where === 'Session notes' && server1[0].quote === 'The cat sat on the mat.', `${L}: the server holds the anchor, the quote and where the module gave`);
       const pr = await waitForPage(ann, async () => probeOf(sp, 'marks'), { what: `${L}: the module's marks`, test: (p) => p && p.threads.some((x) => x.id === server1[0].id && x.count === 1), timeoutMs: 15000 });
-      ok(pr.keys.every((k) => k === 'alive,anchor,count,id,resolved'), `${L}: the module was given only { id, anchor, resolved, count, alive } (${pr.keys})`);
+      ok(pr.keys.every((k) => k === 'alive,anchor,count,id,mayMove,resolved'), `${L}: the module was given only { id, anchor, resolved, count, mayMove, alive } (${pr.keys})`);
+      ok(pr.threads.find((x) => x.id === server1[0].id).mayMove === true, `${L}: the starter's own page is told she may move her pin`);
       ok(!JSON.stringify(pr).includes('First thought') && !JSON.stringify(pr).includes('Ann Lee'), `${L}: the module was told no word of the comment`);
       const sc = await waitForPage(ann, async () => probeOf(sp, 'scrolled'), { what: `${L}: scrollTo`, test: (p) => p && p.line === 'l1', timeoutMs: 15000 });
       ok(Boolean(sc), `${L}: scrollTo(anchor) ran for the new thread`);
