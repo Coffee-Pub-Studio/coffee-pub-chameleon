@@ -509,7 +509,7 @@ try {
       store: { userByKey: (k) => accounts[k] || null }, chatHistory: history, moduleLinks: { from: () => [], to: () => [] },
       policy: { sees: () => ({ chat: true }), secrets: () => [], redact: (t) => t, admit: () => ({ ok: false }) },
       word: (w) => w, listObjects: () => [], roleWordOf: () => 'member', guestsIn: () => [], serverZone: () => 'UTC',
-      timelineOf: () => [], templatePhases: () => [], canReadChat: () => true,
+      phaseRule: require(path.join(ROOT, 'public', 'phases.js')), phaseStates: () => ({ measure: 'dates', phases: [] }), canReadChat: () => true,
     });
     const built = builder.build({ user: { key: 'askr1234', displayName: 'Asker' } }, { id: 'sp1', name: 'Camp', members: [], phases: [] }, {
       template: { inputs: ['context'], budget: { total: 100000, instructions: 0, history: 1000, material: 1000 } },

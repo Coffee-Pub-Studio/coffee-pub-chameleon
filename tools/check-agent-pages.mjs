@@ -1230,7 +1230,9 @@ async function main() {
         await sleep(200);
         const bellOf = () => t.eval(`(() => { const b = document.getElementById('notifications-bell'); return b ? { n: (b.querySelector('.sdk-badge-micro') || {}).textContent || '', label: b.getAttribute('aria-label') || '' } : null; })()`);
         const b = await bellOf();
-        expect(b && /2 asks waiting for you/.test(b.label) && Number(b.n) >= 2, `review ${width} ${mode}: the bell reads ${JSON.stringify(b)}`);
+        // The badge stops at "9+": the start's "X is available" lines for the bundled modules not installed are in this bell too
+        // (the seeded data is not a fresh install), unread on the first look, so the count may be capped.
+        expect(b && /2 asks waiting for you/.test(b.label) && (b.n === '9+' || Number(b.n) >= 2), `review ${width} ${mode}: the bell reads ${JSON.stringify(b)}`);
         const agentsEntry = await t.eval(`(() => { const e = document.getElementById('agent-review'); return e && e.getClientRects().length ? [e.getAttribute('aria-label') || e.textContent, (e.querySelector('.sdk-badge-micro, .sdk-badge') || {}).textContent || ''].join('|') : ''; })()`);
         if (width === 1280) expect(/Agents, 2 asks waiting for you\|2$/.test(agentsEntry), `review: the Agents entry reads "${agentsEntry}"`);
         await t.eval(`document.getElementById('notifications-bell').click()`);
