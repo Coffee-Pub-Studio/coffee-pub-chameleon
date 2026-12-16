@@ -6,8 +6,8 @@
 //              object: { module, kind, id, scope, key }, version, reason? }], (an ordinary agent's ask: delete)
 //     changes: [{ id, agent, space, change, at, undoneBy?, undoneAt?,
 //                 before?, after?                           (a set-up change: made, changed)
-//                 object: { module, kind, id, scope, key }, part?, versionAfter, held, request?, ask?, fields?, comment?, thread? }] }
-//                                                           (added, edited, deleted, commented)
+//                 object: { module, kind, id, scope, key }, part?, versionAfter, held, request?, ask?, fields?, comment?, thread?,
+//                 library? }] }                             (added, edited, deleted, commented)
 // A set-up ask (`ask`: add, remove or moderator; `on` for the moderator tick) is about one person (`person`, a key) in a space
 // the agent made. A delete ask (`ask`: delete) is about one object at one version (the key's version when it was asked), with
 // the agent's own short reason; keys and ids only, never the object's content. `state` is waiting, approved, declined,
@@ -29,7 +29,9 @@
 // (Project's addComment): the work's pointer and `comment`, the service's id for it; nothing is held, and its Undo deletes
 // the comment (plan-github-full-sync.md, section 8). Or a core comment the agent added (server/comments.js; plan-agent-documents-
 // whiteboard.md, contract 7): `thread` and `comment` are its thread's and its own ids ("t-..." and "c-..."), `object` the object
-// it is on; nothing is held, and its Undo takes the comment out.
+// it is on; nothing is held, and its Undo takes the comment out. `library: true` marks a file the agent added to a library module's
+// files (the Vault; plan-agent-vault.md, step 1): `added`, its `object` the file's pointer (kind `file`, key `file:<id>`), nothing
+// held, no request; its Undo removes the file (server/index.js undoAgentFile).
 // Keys and ids only, never a person's name or an object's content; the names a set-up change holds are the space's own, as
 // Set up shows them.
 // Every method is synchronous from its check to its write, so two answers to one ask cannot both win. Written whole each
@@ -135,6 +137,7 @@ function cleanChange(c) {
     if (typeof c.ask === 'string' && ID_RE.test(c.ask)) out.ask = c.ask;
     if (c.change !== 'commented' && typeof c.part === 'string' && DATA_KEY_RE.test(c.part) && c.part !== object.key) out.part = c.part;
     if (c.change === 'edited' && Array.isArray(c.fields)) out.fields = PARTS.filter((k) => c.fields.includes(k));
+    if (c.change === 'added' && c.library === true) { out.library = true; out.held = false; }
     if (c.change === 'commented') {
       const core = typeof c.thread === 'string' && CORE_THREAD_RE.test(c.thread) && typeof c.comment === 'string' && CORE_COMMENT_RE.test(c.comment);
       if (!core && (c.thread !== undefined || !Number.isSafeInteger(c.comment) || c.comment <= 0)) return null;

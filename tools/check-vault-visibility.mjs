@@ -58,9 +58,12 @@ const expect = (cond, what) => { if (cond) passed += 1; else failures.push(what)
     let last = null;
     for (const m of before.matchAll(fn)) last = m;
     const where = last ? (last[1] || `${last[2]} ${last[3]}`) : '?';
-    const ok = ['libraryFile', 'objectValue', 'refFileSeen'].includes(where) || /^patch \/api\/modules\/:id\/library\/:fid$/.test(where);
+    const ok = ['libraryFile', 'objectValue', 'refFileSeen', 'agentFileFor'].includes(where) || /^patch \/api\/modules\/:id\/library\/:fid$/.test(where);
     expect(ok, `part 1: server/index.js:${g.at} reads a library record outside the door (${where})`);
   }
+  // An agent's file in its review line and its Undo (plan-agent-vault.md, step 1) is read by agentFileFor, which asks the rule.
+  const agentDoor = /function agentFileFor\([^)]*\) \{([\s\S]*?)\n\}/.exec(src);
+  expect(agentDoor && /fileVisible\(who, /.test(agentDoor[1]), 'part 1: agentFileFor reads an agent\'s file without the rule (fileVisible)');
   for (const x of src.split('\n').map((line, i) => ({ line, at: i + 1 })).filter((y) => /\bvault\.list\(/.test(y.line))) {
     expect(/\.filter\((ctx|at)\.sees\)/.test(x.line), `part 1: server/index.js:${x.at} lists library records without the rule (.filter(ctx.sees))`);
   }

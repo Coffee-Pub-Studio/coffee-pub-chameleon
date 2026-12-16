@@ -202,6 +202,9 @@ const GATE_LIST = new Set([
   // Comments (plan-agent-documents-whiteboard.md, contract 7): reading, replying, resolving its own thread and editing its own
   // comment; tools/check-agent-comments.mjs checks them. Starting a thread by the route and every delete are never on the list.
   'GET /api/spaces/:id/comments', 'POST /api/spaces/:id/comments/:thread', 'PATCH /api/spaces/:id/comments/:thread', 'PATCH /api/spaces/:id/comments/:thread/:comment',
+  // Adding one file to a space's Vault (plan-agent-vault.md, step 1); tools/check-agent-vault.mjs checks it. Every other library
+  // route (a file's bytes, its thumbnail, renaming, removing, share links) is never on the list.
+  'POST /api/modules/:id/library',
   // The MCP door (server/mcp.js): tools/check-mcp.mjs checks it.
   'GET /mcp', 'POST /mcp',
 ]);

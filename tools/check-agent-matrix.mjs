@@ -384,8 +384,14 @@ try {
     assert.equal(roles.roles.agent.agentDelete, false, 'off by default');
     assert.ok(!roles.never.agent.includes('agentDelete'), 'tickable for an agent');
     if (roles.never.setup) assert.ok(roles.never.setup.includes('agentDelete'), 'never the set-up agent\'s');
+    // Add files to the Vault (plan-agent-vault.md, step 1): an Agent-column row, off by default, no box for the set-up agent.
+    const files = roles.permissions.find((p) => p.key === 'agentFiles');
+    assert.ok(files && files.agentOnly === true && files.group === 'Agents' && files.label === 'Add files to the Vault', 'the Add files row');
+    assert.equal(roles.roles.agent.agentFiles, false, 'off by default');
+    assert.ok(!roles.never.agent.includes('agentFiles'), 'tickable for an agent');
+    if (roles.never.setup) assert.ok(roles.never.setup.includes('agentFiles'), 'never the set-up agent\'s');
     const direct = (k) => /^module\.[a-z0-9-]+\.agentDeleteDirect$/.test(k);
-    for (const p of roles.permissions.filter((x) => x.key !== 'agentMembers' && x.key !== 'agentDelete' && !direct(x.key))) assert.ok(!p.agentOnly, `${p.key} is not agent-only`);
+    for (const p of roles.permissions.filter((x) => !['agentMembers', 'agentDelete', 'agentFiles'].includes(x.key) && !direct(x.key))) assert.ok(!p.agentOnly, `${p.key} is not agent-only`);
   });
 
   await test('the Agent column starts as agents work today', async () => {
