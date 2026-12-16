@@ -28,8 +28,8 @@
 //   GET  /embed/<token>             the page for the person's own website, framed only by the page's `origins`
 //                                   (server/share-links.js; plan step 8); a page with none: frame-ancestors 'none'
 //   GET  /api/shared/<token>        200 { kind, title, description, showAs, lengths, step, tz, ahead, questions, origins,
-//                                   stamp }  (`origins`: the sites it may be framed by, as /embed's header says; the
-//                                   embedded page tells only those its height)
+//                                   stamp }  (`origins`: the sites it may be framed by, as /embed's header says, with each
+//                                   listed host's www or non-www twin; the embedded page tells only those its height)
 //   GET  /api/shared/<token>/slots?from=YYYY-MM-DD&to=YYYY-MM-DD&length=&tz=   200 { slots: [ISO instant] }
 //   POST /api/shared/<token>/book   { start, length, name, email, answers, tz, stamp, website }
 //                                   201 { booking: { title, showAs, start, end, place }, manage, calendarFile }; 409 taken
@@ -47,7 +47,7 @@
 'use strict';
 
 const crypto = require('crypto');
-const { LinkError, Window, ENDED, embedOrigin, EMBED_ORIGINS_MAX } = require('./share-links');
+const { LinkError, Window, ENDED, embedOrigin, embedAllowed, EMBED_ORIGINS_MAX } = require('./share-links');
 const busyTimes = require('./busy-times');
 const ics = require('./ics');
 
@@ -574,7 +574,7 @@ function mountBooking(app, deps) {
       res.json({
         kind: 'booking-page', title: s.title, description: s.description, showAs: s.showAs, lengths: [...s.lengths], step: s.step,
         tz: s.tz, ahead: s.ahead, questions: (s.questions || []).map((q) => ({ id: q.id, label: q.label, long: q.long, needed: q.needed })),
-        origins: embedOrigins(s), stamp: stampOf(s),
+        origins: embedAllowed(embedOrigins(s)), stamp: stampOf(s),
       });
     },
     // May be put on the person's own website: GET /embed/<token> is framed by these origins only (none: by no site).
