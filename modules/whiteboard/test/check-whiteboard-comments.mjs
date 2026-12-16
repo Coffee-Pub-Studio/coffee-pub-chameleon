@@ -111,6 +111,7 @@ try {
   const free = await call('POST', `/api/spaces/${space}/comments`, { module: 'whiteboard', object: 'board:main', anchor: { at: { x: 700, y: 480 } }, quote: 'a spot on the board', where: 'Board 1', text: 'Look here', mentions: [] });
   const onBlock = await call('POST', `/api/spaces/${space}/comments`, { module: 'whiteboard', object: 'board:main', anchor: { at: { x: 180, y: 170 }, block: 's1', dx: 0.5, dy: 0.5 }, quote: 'a rectangle', where: 'Board 1', text: 'This corner', mentions: [] });
   check(await until(async () => (await pinsOf()).length === 2), 'a pin on a spot and a pin on a block each draw a pin with its count');
+  check(await tab.eval(`__all('#module-frame >>> .wb-comment-pin').every((e) => e.classList.contains('wb-comment-movable'))`), 'a pin this person started (or may manage) is drawn movable: it has the grab cursor class');
   const r1 = await blockRect();
   const near = (a, b) => Math.abs(a - b) < 6;
   let both = await pinsOf();

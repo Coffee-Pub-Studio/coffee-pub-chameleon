@@ -4228,7 +4228,8 @@
       b.classList.toggle('wb-comment-pin', m.pin);
       b.dataset.thread = m.id;
       b.onclick = () => { if (pinSuppressClick) return; if (commenter) commenter.open(commentObject(), m.id); };
-      b.onpointerdown = m.pin ? (e) => pinDragStart(e, b, m) : null;
+      b.classList.toggle('wb-comment-movable', m.movable);
+      b.onpointerdown = m.movable ? (e) => pinDragStart(e, b, m) : null; // a pin this person may not move starts no drag; it still opens on click
     });
   }
   // Dragging a pin by its badge: its tip follows the pointer (a press that does not move is a plain press, which opens the thread); the drop
