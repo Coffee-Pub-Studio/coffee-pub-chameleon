@@ -1456,17 +1456,22 @@ test('an address full of Markdown stays one address: written so that it reads ba
     }
   }
 });
-test('a mail address with brackets in it, put in at a caret: not kept exactly (the person is told), and never a link to anything else', () => {
-  const address = 'mailto:a@b.example?subject=[x](javascript:alert(1))';
-  const over = at_(LINK_TEXT, 'the site', 8, 0);
-  assert.equal(linkWith(over, [address]).changed, true);
-  assert.deepEqual(linksOf(L.dlRichRead(PM, over.getText(), lex).doc), [address], 'over words it is kept exactly');
-  assert.equal(over.lastWrite().same, true);
-  const caret = at_(LINK_TEXT, 'the site', 0, 0);
-  assert.equal(linkWith(caret, [address]).changed, true);
-  const text = caret.getText();
-  assert.equal(caret.lastWrite().same, false, 'the write says so, and the page tells the person');
-  for (const l of linksOf(L.dlRichRead(PM, text, lex).doc)) assert.ok(/^mailto:a@b\.example/.test(l), `${l}: only the mail address`);
+test('a mail address with brackets in it, put in at a caret as over words: kept exactly, one link to the same address (#632)', () => {
+  for (const address of ['mailto:a@b.example?subject=[x](javascript:alert(1))', 'mailto:a@b.example?subject=[x]', 'mailto:a@b.example?subject=]x[', 'https://example.com/[x](y)']) {
+    const over = at_(LINK_TEXT, 'the site', 8, 0);
+    assert.equal(linkWith(over, [address]).changed, true);
+    assert.deepEqual(linksOf(L.dlRichRead(PM, over.getText(), lex).doc), [address], `${address}: over words it is kept exactly`);
+    assert.equal(over.lastWrite().same, true);
+    const caret = at_(LINK_TEXT, 'the site', 0, 0);
+    assert.equal(linkWith(caret, [address]).changed, true);
+    const text = caret.getText();
+    assert.equal(caret.lastWrite().same, true, `${address}: at a caret the write is exact, so the page says nothing`);
+    const back = L.dlRichRead(PM, text, lex).doc;
+    assert.deepEqual(linksOf(back), [address], `${address}: one link, the same address, when read back`);
+    let words = '';
+    back.descendants((n) => { if (n.isText && n.marks.some((m) => m.type === M.link)) words += n.text; });
+    assert.equal(words, address, `${address}: the words of the link are the address`);
+  }
 });
 test('Edit link: the whole link gets the new address, its title is kept; the same address changes nothing', () => {
   const md = 'Intro __stays__ exact.\n\nsee [the **big** site](https://old.example/ "Old title") now\n\nEnd _it_ here\n';
