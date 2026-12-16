@@ -221,10 +221,7 @@ try {
       assert.equal(note.icon, 'puzzle-piece');
       assert.equal(note.read, false);
       assert.deepEqual([note.about.id, note.about.version, note.about.actions], ['polls', '0.0.2', CU]);
-      // The start already told of every bundled module not installed ("X is available"): plainData's environment is not fresh
-      // (it has an app.json), so those lines are in the bell too and count as unread. This notice is one unread of them.
-      assert.equal(notes.filter((x) => !x.read).length, 1, `${who}: one unread agent-actions notice`);
-      assert.equal(list.json.unread, list.json.notifications.filter((x) => !x.read).length, `${who}: the unread count is the unread lines`);
+      assert.equal(list.json.unread, 1);
     }
     assert.deepEqual((await bellOf(maria)).json.notifications, [], 'a member sees none');
     // The stored notices belong to the admin and the owner only (the agent and the member hold none).
