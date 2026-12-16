@@ -1,0 +1,357 @@
+#!/usr/bin/env node
+/*
+ * check-today.mjs -- Today, the read (documentation/plans/plan-today.md, phase 1a).
+ *   - The rules (server/today-rules.js) as pure cases: each of the nine in its place, the first match winning; Needs you
+ *     overdue first (oldest first), then due today, then answers (closing soonest, else oldest); Today by time; 50 at most.
+ *   - The manifest: a `today` block is an object of on, due, answer and people; each part refused when it names what the
+ *     kind lacks (as check-feed does for "feed"); the bundled Calendar, To-do and Polls give `on`, `due` and `answer`.
+ *   - A real server (TZ America/New_York, no LiveKit) with the Calendar, To-do and Polls on, two members and a space closed
+ *     for set up: GET /api/today answers what needs the person and what is on today, only from spaces they may enter; a
+ *     closed space and a space they are not in give no row and no name; a vote cast clears its row for that person only; a
+ *     task done leaves; signed out and the access key 401, a guest 403, an agent's token 403, a bad tz 400.
+ *   - A person in 30 spaces, each with tasks, events and polls: one request answers, in a sensible time, with at most 50
+ *     rows a group.
+ * No network beyond localhost.
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { plainData } from './lib/plain-data.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const require = createRequire(import.meta.url);
+const { cleanManifest } = require('../server/modules.js');
+const { pickNext, orderNeeds, orderOn } = require('../server/today-rules.js');
+const { occurrences } = require('../server/today.js');
+
+let n = 0;
+let failed = 0;
+const test = async (name, fn) => {
+  try { await fn(); n += 1; } catch (err) { failed += 1; console.error(`FAIL ${name}\n${err.stack || err}`); }
+};
+
+// --- the rules, pure -------------------------------------------------------------------------------------------------
+const NOW = Date.parse('2026-12-16T15:00:00Z'); // 10:00 in New York
+const HOUR = 3600000;
+const sp = (name) => ({ id: name.toLowerCase(), name, icon: 'folder' });
+const row = (why, title, more = {}) => ({ why, title, space: sp('Portugal'), module: { id: 'm', name: 'M', icon: 'x' }, kind: 'k', ref: { module: 'm', kind: 'k', scope: 'space', space: 'portugal', id: title.replace(/\W/g, '') }, ...more });
+const all = {
+  now: NOW,
+  tz: 'America/New_York',
+  calls: [],
+  needs: [row('answer', 'Where do we eat', { closes: NOW + 2 * 86400000, made: 1, days: 2 }), row('due', 'Buy euros', { days: 0, at: NOW - HOUR }), row('overdue', 'Old one', { days: -5, at: NOW - 5 * 86400000 }), row('overdue', 'Newer one', { days: -2, at: NOW - 2 * 86400000 }), row('ask', 'Mia asks to join')],
+  on: [row('on', 'Check-in', { at: NOW + 30 * 60000, allDay: false })],
+  upcoming: row('next', 'Flight to Lisbon', { days: 3, when: '2026-12-19', allDay: true, at: NOW + 3 * 86400000 }),
+  changed: [{ space: sp('Portugal'), count: 15, text: '12 new messages and 3 changes in Portugal.' }],
+  back: { space: sp('Bakery') },
+};
+await test('rules: each of the nine in order, the first match wins', () => {
+  const steps = [];
+  const input = { ...all, calls: [{ space: sp('Salt Crown'), people: 3 }] };
+  const drop = [
+    (i) => ({ ...i, calls: [] }),
+    (i) => ({ ...i, on: [] }),
+    (i) => ({ ...i, needs: i.needs.filter((r) => r.why !== 'overdue') }),
+    (i) => ({ ...i, needs: i.needs.filter((r) => r.why !== 'due') }),
+    (i) => ({ ...i, needs: i.needs.filter((r) => r.why !== 'answer') }),
+    (i) => ({ ...i, needs: [] }),
+    (i) => ({ ...i, changed: [] }),
+    (i) => ({ ...i, upcoming: null }),
+    (i) => ({ ...i, back: null }),
+  ];
+  let cur = input;
+  for (let k = 0; k <= drop.length; k += 1) {
+    const got = pickNext(cur);
+    steps.push(got ? [got.why, got.text] : null);
+    if (k < drop.length) cur = drop[k](cur);
+  }
+  assert.deepEqual(steps, [
+    ['now', '3 people are in a call in Salt Crown now.'],
+    ['now', 'Check-in starts at 10:30 AM in Portugal.'],
+    ['overdue', 'Old one is overdue by 5 days in Portugal.'],
+    ['due', 'Buy euros is due today in Portugal.'],
+    ['answer', 'Answer "Where do we eat" in Portugal. It closes Friday.'],
+    ['ask', 'Mia asks to join in Portugal.'],
+    ['catch-up', '12 new messages and 3 changes in Portugal.'],
+    ['next', 'Flight to Lisbon, Saturday in Portugal.'],
+    ['back', 'Back to Bakery.'],
+    null,
+  ]);
+});
+await test('rules: "now" is something on within the hour or on right now, never later, never a whole day', () => {
+  const later = pickNext({ ...all, needs: [], on: [row('on', 'Later', { at: NOW + 2 * HOUR })], upcoming: null, changed: [], back: null });
+  assert.equal(later, null, 'two hours away is not now');
+  const running = pickNext({ ...all, needs: [], on: [row('on', 'Running', { at: NOW - HOUR, endAt: NOW + HOUR })] });
+  assert.deepEqual([running.why, running.text], ['now', 'Running is on now in Portugal.']);
+  const whole = pickNext({ ...all, needs: [], on: [row('on', 'All day', { allDay: true, at: NOW - 10 * HOUR })], upcoming: null, changed: [], back: null });
+  assert.equal(whole, null);
+  assert.equal(pickNext({ ...all, calls: [{ space: sp('X'), people: 0 }] }).why, 'now', 'nobody in a call is no call, but the check-in still is now');
+  assert.equal(pickNext({ ...all, calls: [{ space: sp('X'), people: 0 }], on: [] }).why, 'overdue');
+});
+await test('rules: Needs you is overdue (oldest first), due, answers (closing soonest, else oldest), asks; Today by time; 50 at most', () => {
+  const answers = [row('answer', 'Open-ended old', { made: 1 }), row('answer', 'Open-ended new', { made: 5 }), row('answer', 'Closes later', { closes: NOW + 5 * HOUR }), row('answer', 'Closes soon', { closes: NOW + HOUR })];
+  assert.deepEqual(orderNeeds([...answers, ...all.needs]).map((r) => r.title), ['Old one', 'Newer one', 'Buy euros', 'Closes soon', 'Closes later', 'Where do we eat', 'Open-ended old', 'Open-ended new', 'Mia asks to join']);
+  assert.deepEqual(orderOn([row('on', 'B', { at: NOW + HOUR }), row('on', 'Whole', { allDay: true, at: NOW - 15 * HOUR }), row('on', 'A', { at: NOW - HOUR }), row('due', 'not on')]).map((r) => r.title), ['Whole', 'A', 'B']);
+  assert.equal(orderNeeds(Array.from({ length: 80 }, (_, i) => row('due', `T${i}`, { at: i }))).length, 50);
+  assert.equal(orderOn(Array.from({ length: 80 }, (_, i) => row('on', `T${i}`, { at: i }))).length, 50);
+});
+await test('occurrences: a weekly repeat on its day, a skipped day, a whole-day span, a monthly whole day', () => {
+  const tz = 'America/New_York';
+  const from = Date.parse('2026-12-16T05:00:00Z');
+  const to = Date.parse('2026-12-17T05:00:00Z');
+  const weekly = { allDay: false, start: Date.parse('2026-12-02T14:30:00Z'), end: Date.parse('2026-12-02T15:00:00Z'), repeat: { every: 'week', until: null } };
+  assert.deepEqual(occurrences(weekly, tz, from, to), [{ at: Date.parse('2026-12-16T14:30:00Z'), endAt: Date.parse('2026-12-16T15:00:00Z') }]);
+  assert.deepEqual(occurrences({ ...weekly, repeat: { every: 'week', until: null, skips: ['2026-12-16'] } }, tz, from, to), []);
+  assert.deepEqual(occurrences({ ...weekly, repeat: { every: 'week', until: '2026-12-10' } }, tz, from, to), []);
+  const span = { allDay: true, start: '2026-12-15', end: '2026-12-17', repeat: null };
+  assert.deepEqual(occurrences(span, tz, Date.parse('2026-12-16T00:00:00Z'), Date.parse('2026-12-17T00:00:00Z')), [{ day: '2026-12-15', last: '2026-12-17' }]);
+  const monthly = { allDay: true, start: '2026-10-16', end: null, repeat: { every: 'month', until: null } };
+  assert.deepEqual(occurrences(monthly, tz, Date.parse('2026-12-16T00:00:00Z'), Date.parse('2026-12-17T00:00:00Z')), [{ day: '2026-12-16', last: null }]);
+});
+
+// --- the manifest ------------------------------------------------------------------------------------------------------
+await test('manifest: a bad "today" is refused, a good one kept, and the bundled three give on, due and answer', () => {
+  const files = { has: () => true };
+  const manifest = (extra) => ({
+    id: 'today-test', name: 'Today test', version: '1.0.0', scope: ['space'], description: 'x',
+    surfaces: { canvas: { entry: 'a.html' } },
+    refs: { produces: [{ kind: 'task', key: 'task:{id}', summary: { title: 'title', when: 'due', done: 'done' }, ...extra }] },
+  });
+  const refused = (extra, message) => assert.throws(() => cleanManifest(manifest(extra), files), { message: `module.json: refs "task" ${message}` });
+  refused({ today: true }, 'today must be an object');
+  refused({ today: [] }, 'today must be an object');
+  refused({ today: { soon: true } }, 'today.soon is not used');
+  refused({ today: { on: 'yes' } }, 'today.on must be true or false');
+  refused({ today: { on: true } }, 'today.on needs "dated"');
+  refused({ today: { due: 1 } }, 'today.due must be true or false');
+  refused({ summary: { title: 'title', when: 'due' }, today: { due: true } }, 'today.due needs a summary.done');
+  refused({ summary: { title: 'title', done: 'done' }, today: { due: true } }, 'today.due needs a summary.when or summary.end');
+  const ANSWER = 'today.answer must be a stored key like "vote:{id}:{person}", with {id} and {person} once each';
+  for (const a of ['vote:{id}', 'vote:{person}', 'vote:{id}:{id}:{person}', 'Vote:{id}:{person}', 'vote:{poll}:{person}', '', 3, 'vote:{id}:{person}/x']) refused({ today: { answer: a } }, ANSWER);
+  refused({ today: { due: true, people: 'a b' } }, 'today.people must name a stored field');
+  refused({ today: { people: 'who' } }, 'today.people needs today.due');
+  const kept = cleanManifest(manifest({ dated: { title: 'title', day: 'due' }, today: { on: true, due: true, answer: 'vote:{id}:{person}', people: 'who' } }), files).refs.produces[0];
+  assert.deepEqual(kept.today, { on: true, due: true, answer: 'vote:{id}:{person}', people: 'who' });
+  assert.equal('today' in cleanManifest(manifest({ today: { due: false } }), files).refs.produces[0], false, 'nothing on gives nothing');
+  assert.equal('today' in cleanManifest(manifest({}), files).refs.produces[0], false);
+  const bundled = (id) => cleanManifest(JSON.parse(fs.readFileSync(path.join(ROOT, 'modules', id, 'module.json'), 'utf8')), files).refs.produces[0].today;
+  assert.deepEqual([bundled('calendar'), bundled('todo'), bundled('polls')], [{ on: true }, { due: true }, { answer: 'vote:{id}:{person}' }]);
+});
+
+// --- a real server -----------------------------------------------------------------------------------------------------
+const NY = 'America/New_York';
+const servers = [];
+async function startServer(dir) {
+  plainData(dir);
+  const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
+    cwd: ROOT,
+    env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dir, TZ: NY, ADMIN_PASSWORD: 'testpass1234', AGENT_TOKENS: 'true', LIVEKIT_API_KEY: 'devkey', LIVEKIT_API_SECRET: 'devsecretdevsecret' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let out = '';
+  const port = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { child.kill(); reject(new Error(`the server did not start in time:\n${out}`)); }, 20000);
+    const onData = (d) => { out += d; const m = /listening on :(\d+)/.exec(out); if (m) { clearTimeout(timer); resolve(Number(m[1])); } };
+    child.stdout.on('data', onData);
+    child.stderr.on('data', onData);
+    child.once('exit', (code) => { clearTimeout(timer); reject(new Error(`the server stopped (${code}):\n${out}`)); });
+  });
+  const srv = { child, dir, port };
+  srv.call = async (method, urlPath, { body, token, cookie } = {}) => {
+    const headers = { accept: 'application/json' };
+    if (body !== undefined) headers['content-type'] = 'application/json';
+    if (token) headers.authorization = `Bearer ${token}`;
+    if (cookie) headers.cookie = cookie;
+    const res = await fetch(`http://127.0.0.1:${port}${urlPath}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    const text = await res.text();
+    let json = null;
+    try { json = JSON.parse(text); } catch { /* not JSON */ }
+    return { status: res.status, json, text };
+  };
+  servers.push(srv);
+  return srv;
+}
+const stop = (s) => new Promise((resolve) => { if (s.child.exitCode !== null || s.child.signalCode !== null) return resolve(); s.child.once('exit', resolve); s.child.kill('SIGTERM'); });
+const stopAll = () => Promise.all(servers.map(stop));
+
+// The day in New York, as YYYY-MM-DD, `n` days from now.
+const nyDay = (n = 0) => new Intl.DateTimeFormat('en-CA', { timeZone: NY, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() + n * 86400000));
+
+async function seedBase(srv) {
+  const admin = (await srv.call('POST', '/api/login', { body: { login: 'admin', password: 'testpass1234' } })).json.token;
+  for (const m of ['calendar', 'todo', 'polls']) {
+    assert.equal((await srv.call('POST', `/api/modules/bundled/${m}/install`, { token: admin, body: {} })).status, 201, `${m} installs`);
+    assert.equal((await srv.call('PATCH', `/api/modules/${m}`, { token: admin, body: { enabled: true, allSpaces: true } })).status, 200, `${m} turns on`);
+  }
+  const mk = async (login) => {
+    const r = await srv.call('POST', '/api/users', { token: admin, body: { login, displayName: login, role: 'member', password: 'memberpass1234' } });
+    assert.equal(r.status, 201, r.text);
+    return { key: r.json.user.key, token: (await srv.call('POST', '/api/login', { body: { login, password: 'memberpass1234' } })).json.token };
+  };
+  const space = async (name, members) => {
+    const r = await srv.call('POST', '/api/spaces', { token: admin, body: { name, members } });
+    assert.equal(r.status, 200, r.text);
+    await srv.call('PATCH', `/api/spaces/${r.json.space.id}`, { token: admin, body: { members } }); // the admin outside it
+    return r.json.space.id;
+  };
+  const put = async (moduleId, key, value, spaceId, token = admin) => {
+    const r = await srv.call('PUT', `/api/modules/${moduleId}/data/${encodeURIComponent(key)}?scope=space&space=${spaceId}`, { token, body: { value } });
+    assert.equal(r.status, 200, `${moduleId} ${key}: ${r.text}`);
+  };
+  return { admin, mk, space, put };
+}
+const task = (id, title, due, done = false) => ['todo', `task:${id}`, { id, title, notes: '', due, done }];
+const poll = (id, question, closesAt = null) => ['polls', `poll:${id}`, { id, question, options: [{ id: 'a', text: 'Yes' }, { id: 'b', text: 'No' }], multi: false, closed: false, closesAt }];
+const event = (id, title, start, end, more = {}) => ['calendar', `event:${id}`, { id, title, desc: '', start, end, allDay: false, ...more }];
+// Today at hh:mm in New York, as an ISO time (the offset read from Intl).
+function nyAt(hh, mm, dayOffset = 0) {
+  const day = nyDay(dayOffset);
+  const guess = Date.parse(`${day}T${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:00Z`);
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: NY, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(guess)).map((p) => [p.type, p.value]));
+  const shown = Date.parse(`${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:00Z`);
+  return new Date(guess + (guess - shown)).toISOString();
+}
+
+try {
+  const srv = await startServer(fs.mkdtempSync(path.join(os.tmpdir(), 'check-today-')));
+  const { admin, mk, space, put } = await seedBase(srv);
+  const mia = await mk('mia');
+  const otto = await mk('otto');
+  const A = await space('Portugal', [mia.key, otto.key]);
+  const B = await space('Hidden Bakery', [mia.key, otto.key]); // closed for set up below
+  const C = await space('Otto Only', [otto.key]);
+  for (const [m, key, value] of [
+    task('t1', 'Renew passport', nyDay(-3)), task('t2', 'Buy euros', nyDay(0)), task('t3', 'Pack', nyDay(4)), task('t4', 'Done long ago', nyDay(-9), true), task('t5', 'No day', ''),
+    poll('p1', 'Where do we eat?', Date.now() + 2 * 86400000), poll('p2', 'Closed by time', Date.now() - 60000),
+    event('e1', 'Weekly check-in', nyAt(9, 30, -7), nyAt(10, 0, -7), { repeat: { every: 'week', until: null } }),
+    event('e2', 'Level 4: update', nyDay(0), nyDay(0), { allDay: true }),
+    event('e3', 'Flight to Lisbon', nyAt(8, 0, 3), nyAt(11, 0, 3)),
+  ]) await put(m, key, value, A);
+  for (const [m, key, value] of [task('b1', 'SECRET closed task', nyDay(-1)), poll('b2', 'SECRET closed poll'), event('b3', 'SECRET closed event', nyAt(12, 0, 0), nyAt(13, 0, 0))]) await put(m, key, value, B);
+  for (const [m, key, value] of [task('c1', 'SECRET other task', nyDay(-1)), poll('c2', 'SECRET other poll'), event('c3', 'SECRET other event', nyAt(12, 0, 0), nyAt(13, 0, 0))]) await put(m, key, value, C);
+  assert.equal((await srv.call('PATCH', `/api/spaces/${B}`, { token: admin, body: { closed: true } })).status, 200, 'B is closed for set up');
+  const today = (who, q = `tz=${NY}`) => srv.call('GET', `/api/today?${q}`, { token: who.token });
+
+  await test('server: needs and on for a member, from the spaces they may enter only', async () => {
+    const r = await today(mia);
+    assert.equal(r.status, 200, r.text);
+    assert.equal(r.json.day, nyDay(0));
+    assert.deepEqual(r.json.needs.map((x) => [x.why, x.title, x.days]), [['overdue', 'Renew passport', -3], ['due', 'Buy euros', 0], ['answer', 'Where do we eat?', 2]]);
+    assert.deepEqual(r.json.on.map((x) => [x.title, x.allDay]), [['Level 4: update', true], ['Weekly check-in', false]]);
+    assert.equal(r.json.on[1].when, nyAt(9, 30, 0), 'the weekly check-in on today, at its time');
+    const row = r.json.needs[0];
+    assert.deepEqual(Object.keys(row).sort(), ['allDay', 'days', 'end', 'kind', 'module', 'ref', 'space', 'title', 'when', 'why']);
+    assert.deepEqual([row.space.id, row.space.name, row.module.id, row.kind, row.ref], [A, 'Portugal', 'todo', 'task', { module: 'todo', kind: 'task', scope: 'space', space: A, id: 't1' }]);
+    assert.ok(r.json.next && ['now', 'overdue'].includes(r.json.next.why), 'the next step is the call-free first rule that holds');
+    assert.equal(r.json.start, null);
+    assert.doesNotMatch(r.text, /SECRET|Hidden Bakery|Otto Only/, 'nothing of a closed space or one they are not in, not even its name');
+    assert.ok(!r.text.includes(B) && !r.text.includes(C), 'nor its id');
+  });
+  await test('server: a closed space gives nothing, and opening it gives its rows back', async () => {
+    const o = await today(otto);
+    assert.doesNotMatch(o.text, /SECRET closed|Hidden Bakery/);
+    assert.match(o.text, /SECRET other task/, 'otto sees his own space');
+    assert.equal((await srv.call('PATCH', `/api/spaces/${B}`, { token: admin, body: { closed: false } })).status, 200);
+    assert.match((await today(mia)).text, /SECRET closed task/, 'open again, it counts');
+    assert.equal((await srv.call('PATCH', `/api/spaces/${B}`, { token: admin, body: { closed: true } })).status, 200);
+    assert.doesNotMatch((await today(mia)).text, /SECRET closed/, 'closed again, nothing (the kept rows are not read for it)');
+  });
+  await test('server: a vote cast clears its row for that person only; a task done leaves', async () => {
+    const r = await srv.call('PUT', `/api/modules/polls/data/${encodeURIComponent(`vote:p1:${mia.key}`)}?scope=space&space=${A}`, { token: mia.token, body: { value: { options: ['a'] } } });
+    assert.equal(r.status, 200, r.text);
+    assert.deepEqual((await today(mia)).json.needs.map((x) => x.title), ['Renew passport', 'Buy euros']);
+    assert.ok((await today(otto)).json.needs.some((x) => x.title === 'Where do we eat?'), 'otto has not voted');
+    await put(...task('t2', 'Buy euros', nyDay(0), true).slice(0, 3), A);
+    assert.deepEqual((await today(mia)).json.needs.map((x) => x.title), ['Renew passport']);
+  });
+  await test('server: who may not write gets no needs; who may not read gets nothing', async () => {
+    const role = (body) => srv.call('PATCH', '/api/roles/member', { token: admin, body });
+    assert.equal((await role({ 'module.todo.edit': false, 'module.polls.vote': false })).status, 200);
+    const o = await today(otto);
+    assert.deepEqual(o.json.needs, [], `nothing needs otto without To-do's edit and Polls' vote: ${JSON.stringify(o.json.needs.map((x) => x.title))}`);
+    assert.ok(o.json.on.some((x) => x.space.id === A), 'he still sees what is on');
+    assert.equal((await role({ 'module.calendar.view': false })).status, 200);
+    assert.deepEqual((await today(otto)).json.on, [], 'without read, the Calendar gives nothing');
+    assert.equal((await role({ 'module.todo.edit': true, 'module.polls.vote': true, 'module.calendar.view': true })).status, 200);
+    assert.ok((await today(otto)).json.on.length > 0, 'back again');
+  });
+  await test('server: signed out, the access key, a guest, an agent, a bad tz', async () => {
+    const out = await srv.call('GET', '/api/today');
+    assert.deepEqual([out.status, out.json.error], [401, 'sign in first']);
+    const me = (await srv.call('GET', '/api/me', { token: admin })).json;
+    const key = await srv.call('GET', `/api/today?s=${encodeURIComponent(me.streamKey)}`);
+    assert.deepEqual([key.status, key.json.error], [401, 'The access key has no Today. Sign in to see yours.']);
+    const link = (await srv.call('POST', `/api/spaces/${A}/guest-link`, { token: admin, body: {} })).json.space.guestToken;
+    const guest = await srv.call('GET', `/api/today?guest=${encodeURIComponent(link)}`);
+    assert.deepEqual([guest.status, guest.json.error], [403, 'Guests have no Today.']);
+    assert.equal((await srv.call('PATCH', '/api/settings', { token: admin, body: { agents: true } })).status, 200);
+    const agent = (await srv.call('POST', '/api/users', { token: admin, body: { agent: true, displayName: 'Claude' } })).json.user;
+    assert.equal((await srv.call('PATCH', `/api/spaces/${A}`, { token: admin, body: { members: [mia.key, otto.key, agent.key] } })).status, 200);
+    const agentToken = (await srv.call('POST', `/api/users/${agent.key}/token`, { token: admin })).json.token;
+    const asAgent = await srv.call('GET', '/api/today', { token: agentToken });
+    assert.deepEqual([asAgent.status, asAgent.json.error], [403, "An agent can't do that."]);
+    const bad = await today(mia, 'tz=Not/AZone');
+    assert.deepEqual([bad.status, bad.json.error], [400, 'tz is a time zone, such as Europe/Lisbon.']);
+    assert.equal((await today(mia, '')).status, 200, 'no tz reads the server\'s zone');
+  });
+  await test('server: nobody in a space has start no-spaces; spaces with nothing say nothing', async () => {
+    const lone = await mk('lone');
+    const r = await today(lone);
+    assert.deepEqual([r.status, r.json.next, r.json.needs, r.json.on, r.json.start], [200, null, [], [], { reason: 'no-spaces' }]);
+    await space('Empty', [lone.key]);
+    assert.deepEqual((await today(lone)).json.start, { reason: 'nothing' });
+  });
+
+  // 30 spaces, each with 20 tasks (some overdue), 10 events and 5 polls, written to the data files while the server is stopped
+  // (a module takes 240 writes a minute from one person), so the first read after the start loads them all.
+  await test('server: a person in 30 spaces is answered in one request, in a sensible time, 50 rows a group at most', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-today-big-'));
+    let big2 = await startServer(dir);
+    const seeded = await seedBase(big2);
+    const big = await seeded.mk('big');
+    const ids = [];
+    for (let s = 0; s < 30; s += 1) ids.push(await seeded.space(`Space ${s}`, [big.key]));
+    await stop(big2);
+    let count = 0;
+    for (const id of ids) {
+      const files = { todo: {}, calendar: {}, polls: {} };
+      const at = new Date().toISOString();
+      const add = ([m, key, value]) => { files[m][key] = { value, version: 1, updatedAt: at, by: 'admin' }; count += 1; };
+      for (let i = 0; i < 20; i += 1) add(task(`t${i}`, `Task ${i}`, nyDay((i % 7) - 3)));
+      for (let i = 0; i < 10; i += 1) add(event(`e${i}`, `Event ${i}`, nyAt(8 + i, 0, i % 3), nyAt(9 + i, 0, i % 3)));
+      for (let i = 0; i < 5; i += 1) add(poll(`p${i}`, `Poll ${i}`, Date.now() + (i + 1) * 3600000));
+      for (const [m, data] of Object.entries(files)) {
+        fs.mkdirSync(path.join(dir, 'modules', m, 'data'), { recursive: true });
+        fs.writeFileSync(path.join(dir, 'modules', m, 'data', `space-${id}.json`), JSON.stringify(data));
+      }
+    }
+    big2 = await startServer(dir);
+    const token = (await big2.call('POST', '/api/login', { body: { login: 'big', password: 'memberpass1234' } })).json.token;
+    const read = async () => { const t = performance.now(); const r = await big2.call('GET', `/api/today?tz=${NY}`, { token }); return [r, performance.now() - t]; };
+    const [first, cold] = await read();
+    const [again, warm] = await read();
+    assert.equal(first.status, 200, first.text);
+    assert.equal(first.json.needs.length, 50);
+    assert.equal(first.json.on.length, 50);
+    assert.deepEqual(again.json, first.json);
+    console.log(`check-today: 30 spaces, ${count} objects: ${Math.round(cold)} ms the first time (files loaded), ${Math.round(warm)} ms again (rows kept)`);
+    assert.ok(cold < 3000, `the first read took ${Math.round(cold)} ms`);
+    assert.ok(warm < 1000, `a kept read took ${Math.round(warm)} ms`);
+  });
+} catch (err) {
+  failed += 1;
+  console.error(`FAIL the server could not be set up\n${err.stack || err}`);
+} finally {
+  await stopAll();
+  for (const s of servers) fs.rmSync(s.dir, { recursive: true, force: true });
+}
+
+if (failed) {
+  console.error(`check-today: ${failed} failed, ${n} passed`);
+  process.exit(1);
+}
+console.log(`check-today: ok (${n} checks)`);

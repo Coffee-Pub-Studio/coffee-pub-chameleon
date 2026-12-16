@@ -308,6 +308,7 @@
   {"kind":"route","method":"GET","path":"/api/objects/format/schema","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/api/modules/:id/objects/:kind/:objectId","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/api/modules/:id/markers","name":null,"part":null},
+  {"kind":"route","method":"GET","path":"/api/today","name":null,"part":null},
   {"kind":"route","method":"POST","path":"/api/objects/links","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/api/objects/links","name":null,"part":null},
   {"kind":"route","method":"POST","path":"/api/objects/links/batch","name":null,"part":null},
