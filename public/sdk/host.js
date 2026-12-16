@@ -1737,7 +1737,17 @@
     const idOf = (node) => { const li = node && node.closest ? node.closest('li.sdk-outline-item') : null; return li && el.contains(li) ? ids.get(li) || '' : ''; };
     const svg = async (parent, name) => { try { const s = await deps.icon(name); if (s && !dead) parent.innerHTML = s; } catch (err) { /* no icon */ } };
 
+    // The phone look (44px lines, the "..." handle) follows the outline's own width, never the window's: a narrow docked frame in a wide
+    // window gets it. `.is-stacked` on the outline is what the stylesheet reads (the way the board does it, same width). An outline that
+    // is not shown (no width yet) keeps what it had; a touch screen gets the look from the stylesheet whatever the width.
+    const win = doc.defaultView || window;
+    const STACK_AT = 640;
+    let isNarrow = false;
+    const measure = () => { const w = el.clientWidth; return w > 0 ? w <= STACK_AT : isNarrow; };
+
     el.classList.add('sdk-outline');
+    isNarrow = measure();
+    el.classList.toggle('is-stacked', isNarrow);
     el.setAttribute('role', 'group');
     el.setAttribute('aria-label', typeof options.name === 'string' && options.name ? options.name : words.name);
     const live = make('div', 'sdk-outline-live');
@@ -1986,12 +1996,18 @@
     const dragEnd = () => { clearDrop(); drag = null; for (const li of el.querySelectorAll('li.dragging')) li.classList.remove('dragging'); };
     const on = [['click', onClick], ['keydown', onKey], ['focusin', onFocusIn], ['dragstart', dragStart], ['dragover', dragOver], ['dragleave', dragLeave], ['drop', drop], ['dragend', dragEnd], ['focusout', onFocusOut]];
     for (const [t, f] of on) el.addEventListener(t, f);
+    const watch = typeof win.ResizeObserver === 'function' ? new win.ResizeObserver(() => {
+      if (dead) return;
+      isNarrow = measure();
+      el.classList.toggle('is-stacked', isNarrow);
+    }) : null;
+    if (watch) watch.observe(el);
 
     const api = {
       set(entries) { tree = outlineTree(entries); draw(); },
       fold(id, to) { toggle(String(id), to); },
       focus(id) { const h = handleOf(String(id)) || foldOf(String(id)); if (h) h.focus(); },
-      destroy() { dead = true; for (const [t, f] of on) el.removeEventListener(t, f); el.replaceChildren(); el.classList.remove('sdk-outline'); el.removeAttribute('role'); el.removeAttribute('aria-label'); },
+      destroy() { dead = true; for (const [t, f] of on) el.removeEventListener(t, f); if (watch) watch.disconnect(); el.replaceChildren(); el.classList.remove('sdk-outline', 'is-stacked'); el.removeAttribute('role'); el.removeAttribute('aria-label'); },
     };
     api.set(options.entries);
     return api;

@@ -217,7 +217,7 @@ const DATA = `[{ id: 'e', order: 'k', title: 'Send the invites' }, { id: 'd', pa
 const pageHtml = (q) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/sdk/system.css"><link rel="stylesheet" href="/sdk/host.css">
 <script data-host-sdk src="/sdk/host.js"></script>
-<style>html,body{margin:0;background:var(--bg);color:var(--text);font:14px system-ui,sans-serif}#wrap{padding:12px;max-width:520px}</style></head>
+<style>html,body{margin:0;background:var(--bg);color:var(--text);font:14px system-ui,sans-serif}#wrap{padding:12px;max-width:720px}</style></head>
 <body><div id="wrap"><div id="ol"></div><div id="ol2" style="margin-top:12px"></div><div id="pg" style="margin-top:12px"></div><div id="who" style="margin-top:12px"></div><div id="who1" style="margin-top:12px"></div><button id="other" type="button">Other</button></div>
 <script>
 document.documentElement.dataset.themeMode = ${JSON.stringify(q.get('mode') || 'light')};
@@ -607,9 +607,29 @@ async function chromium() {
         }
         await page.shot(`${tag}-pieces`);
 
+        // --- the look follows the outline's own width, not the window's ---
+        const look = `(() => { const h = ${J.handle(TITLE.b)}; const row = h.closest('.sdk-outline-row'); return { g: getComputedStyle(h.querySelector('.sdk-outline-grip')).display, d: getComputedStyle(h.querySelector('.sdk-outline-dots')).display, rowH: Math.round(row.getBoundingClientRect().height), w: document.getElementById('ol').clientWidth, stacked: document.getElementById('ol').classList.contains('is-stacked') }; })()`;
+        await page.ev(`document.getElementById('wrap').style.maxWidth = '320px'; 1`); await sleep(200);
+        const narrow = await page.ev(look);
+        same([narrow.g, narrow.d, narrow.stacked, narrow.rowH >= 44], ['none', 'block', true, true], `${tag}: an outline 320 px wide has the "..." handle and 44 px lines (${JSON.stringify(narrow)})`);
+        await page.ev(`document.getElementById('wrap').style.maxWidth = '900px'; 1`); await sleep(200);
+        const wide = await page.ev(look);
+        if (!phone) same([wide.stacked, wide.g, wide.d, wide.rowH >= 44], [false, 'block', 'none', false], `${tag}: an outline ${wide.w} px wide has the grip and the small lines again (${JSON.stringify(wide)})`);
+        await page.ev(`document.getElementById('wrap').style.maxWidth = '720px'; 1`); await sleep(150);
+
         // --- destroy ---
         await page.ev('T.ol.destroy(); 1');
-        same(await page.ev(`document.getElementById('ol').children.length + (document.getElementById('ol').className || '').length`), 0, `${tag}: destroy empties the element`);
+        same(await page.ev(`document.getElementById('ol').children.length + (document.getElementById('ol').className || '').length`), 0, `${tag}: destroy empties the element (and takes off its classes)`);
+      } finally { await page.close(); }
+    }
+
+    // --- a touch screen keeps its 44 px lines and "..." at any width ---
+    {
+      const page = await openPage(`${base}/__outline`, 1280, true);
+      try {
+        await page.ev('window.__ready'); await page.ev('document.fonts.ready.then(() => 1)'); await sleep(200);
+        const t = await page.ev(`(() => { const h = ${J.handle(TITLE.b)}; return { stacked: document.getElementById('ol').classList.contains('is-stacked'), g: getComputedStyle(h.querySelector('.sdk-outline-grip')).display, d: getComputedStyle(h.querySelector('.sdk-outline-dots')).display, rowH: Math.round(h.closest('.sdk-outline-row').getBoundingClientRect().height) }; })()`);
+        same([t.stacked, t.g, t.d, t.rowH >= 44], [false, 'none', 'block', true], `touch 1280: a wide outline on a touch screen keeps the "..." and the 44 px lines (${JSON.stringify(t)})`);
       } finally { await page.close(); }
     }
 
