@@ -1,7 +1,7 @@
 {
   "id": "documents",
   "name": "Documents",
-  "version": "0.12.26",
+  "version": "0.12.27",
   "icon": "file-lines",
   "color": "orange",
   "description": "Shared notes for the {space}: session notes, handouts and plans. One person edits at a time and everyone reads along.",
@@ -135,6 +135,19 @@
         "inputHints": {
           "text": "What to add, as Markdown. Up to 8,000 characters; call again for more.",
           "after": "A heading's words: the text goes at the end of that section (before the next heading of its level). Leave it out to add at the end of the document."
+        }
+      },
+      {
+        "name": "addFile",
+        "label": "Add a file to this document",
+        "description": "Put a file from the Vault in a document: a picture shows as a picture, any other file as a link.",
+        "effect": "write",
+        "aiChat": false,
+        "input": { "document": "ref:documents:document", "file": "ref:vault:file", "after": "string?", "alt": "string?" },
+        "inputHints": {
+          "file": "The file's pointer, as add_file or a Vault search answered it. It must be a file in this {space}'s Vault that you can see.",
+          "after": "A heading's words: the file goes at the end of that section (before the next heading of its level). Leave it out to add at the end of the document.",
+          "alt": "A picture's words, or the link's name. Leave it out to use the file's name."
         }
       },
       {
