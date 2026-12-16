@@ -13,6 +13,7 @@ import { mountTemplateWorkspaces, templateLayoutModules, usesNote } from '/templ
 import { partsFor } from '/layout-picker.js';
 import { fileText } from '/file-text.js';
 import { confirmDialog } from '/confirm.js';
+import { promptDialog } from '/prompt.js';
 import { openHostMenu } from '/host-menu.js';
 import { colourFields } from '/colour-field.js';
 
@@ -198,9 +199,9 @@ $('template-notices').addEventListener('click', async (e) => {
 });
 
 async function duplicateTemplate(t) {
-  const id = window.prompt('Id for the copy (lowercase letters, digits and dashes):', '');
+  const id = await promptDialog({ title: 'Id for the copy', label: 'Lowercase letters, digits and dashes', action: 'Next' }).catch(() => null);
   if (!id || !id.trim()) return;
-  const name = window.prompt('Name for the copy:', t.name || '');
+  const name = await promptDialog({ title: 'Name for the copy', label: 'Name', value: t.name || '', action: 'Copy' }).catch(() => null);
   if (!name || !name.trim()) return;
   try {
     const made = await api('POST', `/api/host/templates/${encodeURIComponent(t.id)}/duplicate`, { id: id.trim().toLowerCase(), name: name.trim() });
@@ -281,7 +282,7 @@ $('template-import-file').addEventListener('change', async () => {
       return say(status, `Imported ${template.name}.${left}`);
     } catch (err) {
       if (/^There is already a template called /.test(err.message)) {
-        const next = window.prompt(`${err.message} Give this one another id (lowercase letters, digits and dashes):`, id);
+        const next = await promptDialog({ title: 'Give this one another id', label: 'Lowercase letters, digits and dashes', value: id, action: 'Import', error: err.message }).catch(() => null);
         if (next && next.trim()) { id = next.trim().toLowerCase(); continue; }
         return say(status, 'Not imported.');
       }

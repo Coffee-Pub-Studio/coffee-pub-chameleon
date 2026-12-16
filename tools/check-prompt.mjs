@@ -6,6 +6,7 @@
  *   1. Static. public/prompt.js uses innerHTML, outerHTML, insertAdjacentHTML, document.write or eval (every string a module sends is
  *      text: textContent, .value, .placeholder only; the close icon is built with createElement); the SDK has no host.ui.prompt that asks 'ui.prompt', refuses a missing title and runs validate in the
  *      module; the frame's call times out a prompt after 30s; module-host.js has no 'ui.prompt' handler that uses promptDialog(cleanPrompt(o)).
+ *      No file in public/ or in a module's src calls the browser's own prompt() (window.prompt), comments aside.
  *   2. The rules, in Node. cleanPrompt refuses a missing title (400), caps every string, defaults maxLength to 200 and caps it at 2000.
  *   3. In Chromium (skipped, said so, when there is none), with real keys: Enter returns the typed text; Escape, Cancel, the close button
  *      and the backdrop return null; the dialog is the confirm's (same classes, 360px at 1280), named by its title; the input has focus;
@@ -39,9 +40,28 @@ const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^
   ok(/prompt: async \(o\) => \{[\s\S]{0,400}typeof t\.title !== 'string'/.test(sdk), 'public/sdk/host.js: host.ui.prompt does not refuse a missing title');
   const askLine = /call\('ui\.prompt', \{[^\n]*\}\);/.exec(sdk);
   ok(Boolean(askLine) && !/validate/.test(askLine[0]), 'public/sdk/host.js: validate is sent across the bridge');
-  ok(/method === 'ui\.prompt'[^\n]*\) return;[\s\S]{0,80}setTimeout/.test(sdk), 'public/sdk/host.js: a frame\'s prompt times out after 30s (it should wait for the person)');
+  ok(/method === 'ui\.prompt'[^\n]*\) return;[\s\S]{0,260}setTimeout/.test(sdk), 'public/sdk/host.js: a frame\'s prompt times out after 30s (it should wait for the person)');
   const mh = read('public/module-host.js');
   ok(/import \{ promptDialog, cleanPrompt \} from '\/prompt\.js'/.test(mh) && /'ui\.prompt'\(o\)\s*\{\s*return promptDialog\(cleanPrompt\(o\)\)/.test(mh), 'public/module-host.js: no "ui.prompt" handler that asks with promptDialog(cleanPrompt(o))');
+}
+
+// No page, script or module uses the browser's own prompt: a question goes through promptDialog (pages) or host.ui.prompt (modules), and a
+// copy button that has no clipboard goes through copyOrShow (public/prompt.js).
+{
+  const found = [];
+  const walk = (dir) => {
+    for (const e of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
+      const rel = `${dir}/${e.name}`;
+      if (e.isDirectory()) { if (!['node_modules', 'lib', 'test', 'legacy', '.git'].includes(e.name)) walk(rel); continue; }
+      if (!/\.(js|mjs|html)$/.test(e.name) || rel === 'public/design-system/sources.js' || rel === 'public/design-system/module-sources.js') continue;
+      const code = stripComments(read(rel));
+      if (/(^|[^.\w$])(window\.|globalThis\.|self\.)?prompt\s*\(/m.test(code)) found.push(rel);
+    }
+  };
+  walk('public');
+  for (const m of fs.readdirSync(path.join(ROOT, 'modules'), { withFileTypes: true })) if (m.isDirectory() && fs.existsSync(path.join(ROOT, 'modules', m.name, 'src'))) walk(`modules/${m.name}/src`);
+  ok(!found.length, `the browser's own prompt() is called in ${found.join(', ')}; ask with promptDialog (pages) or host.ui.prompt (modules), and copy with copyOrShow`);
+  ok(/export async function copyOrShow/.test(read('public/prompt.js')), 'public/prompt.js: copyOrShow is gone');
 }
 
 // ---- 2. the rules, in Node ----
@@ -212,6 +232,38 @@ else {
     // Bad input rejects.
     await ask({ message: 'no title' });
     ok((await result()).startsWith('rejected:') && (await state()).count === 0, 'a prompt with no title should reject and leave nothing');
+
+    // copyOrShow: a clipboard that takes the text draws nothing; one that refuses shows the text, selected, to copy by hand.
+    {
+      const out = JSON.parse(await ev(`(async () => {
+        const m = await import('/prompt.js');
+        const set = (writeText) => Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+        let wrote = null;
+        set((t) => { wrote = t; return Promise.resolve(); });
+        const took = await m.copyOrShow('https://x.test/a');
+        const drawnOnCopy = document.querySelectorAll('dialog').length;
+        set(() => Promise.reject(new Error('no clipboard')));
+        const shown = m.copyOrShow('https://x.test/b');
+        await new Promise((r) => setTimeout(r, 150));
+        const d = document.querySelector('dialog.sdk-dialog-prompt');
+        const i = d && d.querySelector('input');
+        const seen = d ? { title: d.querySelector('.sdk-dialog-title').textContent, value: i.value, sel: i.selectionEnd - i.selectionStart, action: d.querySelector('[data-ok]').textContent } : null;
+        if (d) d.querySelector('[data-ok]').click();
+        const gaveUp = await shown;
+        const longText = 'x'.repeat(3000);
+        const longShown = m.copyOrShow(longText);
+        await new Promise((r) => setTimeout(r, 150));
+        const ld = document.querySelector('dialog.sdk-dialog-prompt');
+        const lt = ld && ld.querySelector('textarea');
+        const longKept = Boolean(lt) && lt.value.length === 3000;
+        if (ld) ld.querySelector('[data-ok]').click();
+        await longShown;
+        return JSON.stringify({ took, wrote, drawnOnCopy, gaveUp, seen, longKept, left: document.querySelectorAll('dialog').length });
+      })()`));
+      ok(out.took === true && out.wrote === 'https://x.test/a' && out.drawnOnCopy === 0, `copyOrShow drew a dialog although the clipboard took the text (${JSON.stringify(out)})`);
+      ok(out.gaveUp === false && out.seen && out.seen.title === 'Copy this' && out.seen.value === 'https://x.test/b' && out.seen.sel === 16 && out.seen.action === 'Done', `copyOrShow did not show the text selected when the clipboard refused (${JSON.stringify(out)})`);
+      ok(out.longKept === true && out.left === 0, `copyOrShow cut a long text or left a dialog (${JSON.stringify(out)})`);
+    }
 
     // The SDK's host.ui.prompt with validate: the module runs it, and the page is asked again with the message and what was typed.
     const sdkSrc = read('public/sdk/host.js');

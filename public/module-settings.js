@@ -6,6 +6,7 @@
 import { api, escapeHtml, word, accessKeyHeaders, hasOwnerRights } from '/brand.js';
 import { goToIssueService } from '/issue-service.js';
 import { confirmDialog } from '/confirm.js';
+import { copyOrShow } from '/prompt.js';
 import { colourFields } from '/colour-field.js';
 import { listControl, readList, wireList, listWords } from '/list-rows.js';
 import { moreHtml } from '/settings-place.js';
@@ -233,7 +234,7 @@ function wireFollows(box, space) {
     if (t.matches('[data-follows-cancel]')) { listFor = null; listLast = null; draw(last, { focus: true }); return; }
     if (t.matches('[data-follows-copy]')) {
       const text = (q('[data-follows-address]') || {}).textContent || '';
-      try { await navigator.clipboard.writeText(text); t.textContent = 'Copied'; setTimeout(() => { t.textContent = 'Copy'; }, 2500); } catch { window.prompt('Copy this:', text); }
+      if (await copyOrShow(text)) { t.textContent = 'Copied'; setTimeout(() => { t.textContent = 'Copy'; }, 2500); }
       return;
     }
     if (t.matches('[data-follows-public-go]')) {

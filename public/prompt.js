@@ -135,3 +135,14 @@ export function promptDialog(options, doc = document) {
     input.select();
   });
 }
+
+// When the clipboard is not there: the text in a prompt, selected, for the person to copy by hand. Resolves true when the clipboard took it
+// (nothing is drawn), false when the person was shown it instead. Every page's "Copy" button goes through here, never window.prompt.
+// A text longer than a one-line field holds is shown in the wider text area, whole.
+export async function copyOrShow(text, doc = document) {
+  const value = String(text == null ? '' : text);
+  try { await (doc.defaultView || window).navigator.clipboard.writeText(value); return true; } catch (err) { /* no clipboard: show it */ }
+  const long = value.length > PROMPT_MAX_LIMIT;
+  try { await promptDialog({ title: 'Copy this', label: 'Select it and copy it', value, action: 'Done', multiline: long, maxLength: Math.max(value.length, 1) }, doc); } catch (err) { /* nothing to draw on */ }
+  return false;
+}

@@ -1,5 +1,6 @@
 import { loadBranding, api, wireOverlayBack, renderTopbar, renderPageBar, escapeHtml, getIcons, setUpdateBadge, setManageBadge, manageBadgeLabel, waitsForApproval, hasOwnerRights, roleLabel, word, setWords, applyWords, themeMode, productName, productMarkSrc, overCall, showNote } from '/brand.js';
 import { pickBackground } from '/background-picker.js';
+import { promptDialog, copyOrShow } from '/prompt.js';
 import { basicsHtml, labelsHtml, readBasics, readLabels, wireFields, showChosenIcon } from '/template-fields.js';
 import { wireFlightSchedule } from '/flight-schedule.js';
 import { wireServiceTerms } from '/service-terms.js';
@@ -68,12 +69,7 @@ function say(el, text, error = false) {
 }
 
 async function copy(text, statusEl) {
-  try {
-    await navigator.clipboard.writeText(text);
-    if (statusEl) say(statusEl, 'copied');
-  } catch (err) {
-    window.prompt('Copy this:', text);
-  }
+  if (await copyOrShow(text) && statusEl) say(statusEl, 'copied');
 }
 
 function imgUrl(key, slot) {
@@ -1356,7 +1352,7 @@ $('theme-import-file').addEventListener('change', async () => {
   }
 });
 $('theme-save-new').addEventListener('click', async () => {
-  const name = window.prompt('Name this theme:');
+  const name = await promptDialog({ title: 'Name this theme', label: 'Name', action: 'Save' }).catch(() => null);
   if (!name) return;
   const colors = themeColors();
   try {
@@ -3096,7 +3092,7 @@ $('template-import-file').addEventListener('change', async () => {
     } catch (err) {
       // A clash: the same file under another id, if the owner gives one.
       if (/^There is already a template called /.test(err.message)) {
-        const next = window.prompt(`${err.message} Give this one another id (lowercase letters, digits and dashes):`, id || '');
+        const next = await promptDialog({ title: 'Give this one another id', label: 'Lowercase letters, digits and dashes', value: id || '', action: 'Import', error: err.message }).catch(() => null);
         if (next && next.trim()) { id = next.trim().toLowerCase(); continue; }
         return say(status, 'Not imported.');
       }

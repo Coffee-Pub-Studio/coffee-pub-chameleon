@@ -7,6 +7,7 @@
 import { loadBranding, api, renderTopbar, renderPageBar, wireOverlayBack, word, fill, hasOwnerRights, refreshDestinations } from '/brand.js';
 import { renderModuleSettings } from '/module-settings.js';
 import { confirmDialog } from '/confirm.js';
+import { copyOrShow } from '/prompt.js';
 import { wireRegionCut } from '/region-cut.js';
 
 const $ = (id) => document.getElementById(id);
@@ -276,7 +277,7 @@ async function wireHostSections(m, name, live = () => true) {
       } catch (err) { say(publishedStatus, failure(err), true); }
     });
     $('published-copy').addEventListener('click', async () => {
-      try { await navigator.clipboard.writeText(publishedUrl); say(publishedStatus, 'copied'); } catch { window.prompt('Copy this:', publishedUrl); }
+      if (await copyOrShow(publishedUrl)) say(publishedStatus, 'copied');
     });
   }
   if (mains.length) {

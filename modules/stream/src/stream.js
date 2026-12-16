@@ -92,13 +92,15 @@
     const button = event.target.closest('[data-copy]');
     if (!button) return;
     const key = button.closest('.person').dataset.key;
+    const address = link(key, button.dataset.copy);
     try {
-      await navigator.clipboard.writeText(link(key, button.dataset.copy));
+      await navigator.clipboard.writeText(address);
       const was = button.textContent;
       button.textContent = 'Copied';
       setTimeout(() => { button.textContent = was; }, 1500);
     } catch {
-      window.prompt('Copy this link', link(key, button.dataset.copy));
+      // No clipboard: show the link, selected, to copy by hand.
+      try { await host.ui.prompt({ title: 'Copy this link', label: 'Select it and copy it', value: address, action: 'Done', maxLength: 2000 }); } catch { /* nothing to show it on */ }
     }
   });
   host.presence.onChange(drawPeople, { every: 10000 });

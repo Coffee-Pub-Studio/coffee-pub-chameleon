@@ -6,6 +6,7 @@ import { renderModuleSettings } from '/module-settings.js';
 import { pickBackground } from '/background-picker.js';
 import '/slot-paste.js'; // paste a picture into any image slot
 import { confirmDialog } from '/confirm.js';
+import { copyOrShow } from '/prompt.js';
 import { loadBranding, api, wireOverlayBack, renderTopbar, renderPageBar, hasOwnerRights, isAdminAccount, roleLabel, word, applyWords, maskPassword, spaceIconId } from '/brand.js';
 import { formatHotkey, comboFromEvent } from '/hotkeys.js';
 import { goToIssueService } from '/issue-service.js';
@@ -60,12 +61,7 @@ function sayField(el, text, error = false) {
 }
 
 async function copy(text, statusEl) {
-  try {
-    await navigator.clipboard.writeText(text);
-    sayField(statusEl, 'copied');
-  } catch (err) {
-    window.prompt('Copy this:', text);
-  }
+  if (await copyOrShow(text)) sayField(statusEl, 'copied');
 }
 
 function imgUrl(slot) {
