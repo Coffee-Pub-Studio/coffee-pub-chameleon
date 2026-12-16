@@ -67,7 +67,7 @@
 //       tag's colour, is the row's dot: host-menu.js `colour`). A single
 //       group is applied while its value is not its first option; a switch is applied while `on` is not its `default`
 //       (false unless given), and Clear filters puts each back
-//   { type: 'button', id, label, icon?, regular?, kind: 'primary' | 'secondary' | 'icon', tip?, on?, disabled?, more? }
+//   { type: 'button', id, label, icon?, regular?, kind: 'primary' | 'secondary' | 'icon', tip?, on?, disabled?, more?, keepFocus? }
 //       `on` a pressed state; `more` always in the "More" menu
 //   { type: 'title', text }                                               words in the row
 //   { type: 'text', text }                                                quieter words in the row (a short note)
@@ -602,6 +602,8 @@ export function createModuleFrame(opts = {}) {
     if (kind !== 'icon' && it.tip) b.dataset.tipOwn = '';
     if (typeof it.on === 'boolean') { b.setAttribute('aria-pressed', String(it.on)); b.classList.toggle('is-on', it.on); }
     b.disabled = Boolean(it.disabled);
+    // keepFocus: the press does not move the focus (a mousedown's default is the focus), so an editor keeps it and its selection.
+    if (it.keepFocus) b.addEventListener('mousedown', (e) => e.preventDefault());
     b.addEventListener('click', (e) => { fire({ id: it.id, el: b }); if (e.detail === 0) keepFocusOn(b.dataset.key); });
     return [b];
   }
