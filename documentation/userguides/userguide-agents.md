@@ -13,12 +13,13 @@ It can:
 - Post a plain-text message in Chat, only while you have turned on **Post in Chat** for it (see below).
 - Ask a module to add or change something, when the module offers that as a change it can make: for example add a milestone or tick one off in Planner - Projects, add a stop or change a flight's gate in the Itinerary, add or change an event in the Calendar, or end a poll. The change is made at once and the agent is told how it went.
 - Ask a person to delete one object, only while you have turned on **Ask to delete** for it (see below).
+- Add one file at a time to a space's Vault, only while you have ticked **Add files to the Vault** for it (see "Let it add files" below).
 - Read the weather on the days of a module that has days, such as the Itinerary, or at the space's own place, when weather is set up (the Weather module is on, a service is chosen and the administrator has accepted its terms).
 
 It can't:
 
 - Sign in, join the call, or use any page.
-- Delete anything by itself, clear a module, restore a copy, upload a file, or change a setting, a role or a member. It can only ask a person to delete one object, and nothing goes until a person approves that ask.
+- Delete anything by itself, clear a module, restore a copy, upload a file anywhere but the Vault, or change a setting, a role or a member. It can only ask a person to delete one object, and nothing goes until a person approves that ask.
 - See any space it hasn't been added to, the Lobby, or anyone's private data.
 - Delete or change a message in Chat, send a private message, use a command or ask the AI. It can only read the public messages and, if you allow it, post.
 - Make another token.
@@ -100,6 +101,25 @@ The quickest stops, smallest first: **Revoke** the token, **Turn off** the agent
 
 Under **Turn off or delete**, choose **Delete** and type the agent's name to confirm. Its token stops working. What it added to a plan or list stays, and keeps its name.
 
+## Let it add files
+
+An agent can put a picture, a sound, a video, a PDF or a Markdown note in a space's Vault, for example a sketch or a chart beside a document it is writing. It is off for a new agent.
+
+1. Open **Manage**, then the **Roles** tab.
+2. In the **Agents** group, tick **Add files to the Vault** in the **Agent** column. It applies to every agent in the environment.
+3. Check that the Vault's own **Add files** row in the **Agent** column is ticked too (it is, to begin with). The agent needs both.
+
+What it can and can't do with it:
+
+- It adds a file only to a space it is a member of, one file at a time. The Vault checks it as it checks yours: only the kinds the Vault takes (never SVG, a web page or a program), looked at inside the file, and the same limits on room.
+- A file may be at most 25 MB, and the agent may add 20 files and 200 MB a day (the day starts again at midnight UTC). Through Claude's tool a file has to be small, about 2 MB, because the assistant writes it out itself.
+- Unless the agent says otherwise, everyone in the space sees the file. It may make a file for only itself or for people it names.
+- Where a picture was taken is always taken out of it.
+- It shows in the Vault as added by the agent. The agent can't read or download a file, rename or remove one, change who sees it, or share it by a link.
+- It can then ask Documents to put the file in a document, or the Whiteboard to put it on a board (see [Documents](userguide-documents.md) and [Whiteboard](userguide-whiteboard.md)).
+
+You can see each file under **What it changed** and take it back with **Undo** for 7 days (see below). The Vault does not look at what a picture shows, so add an agent only to spaces whose people you trust it with. To stop it, untick the row, **Revoke** the token or **Turn off** the agent.
+
 ## Let it ask to delete
 
 An agent never deletes by itself. To let it ask:
@@ -121,9 +141,9 @@ If you can't approve it (the module's own rules don't let you delete that object
 
 ### What it changed
 
-Under **What it changed** (on the space's **Agents** view and on the agent's page) is everything an agent added, edited, deleted or commented on in the last 7 days, newest first, each with **Undo**. Undo puts the earlier value back, or the deleted object back with what went with it, and works only if nobody changed it since; if it can't, the reason shows in grey ("That has been changed since, so undo would lose that change."). A change can be undone by someone who could have made it themselves.
+Under **What it changed** (on the space's **Agents** view and on the agent's page) is everything an agent added, edited, deleted or commented on in the last 7 days, newest first, each with **Undo**. A file it added to the Vault is a line too ("Claude (agent) added a file "sketch.png" in Vault"), shown only to people who may see that file. Undo puts the earlier value back, or the deleted object back with what went with it, and works only if nobody changed it since; if it can't, the reason shows in grey ("That has been changed since, so undo would lose that change."). A change can be undone by someone who could have made it themselves.
 
-Everything an agent does in one request is one line, so a request that adds 15 blocks to a board is one line about the board ("Claude (agent) changed the board "Plan" in Whiteboard") with one **Undo** for all of it. **Undo** is all or nothing: if any part of the request was changed since, none of it is undone. An agent may remove what it added itself, in a module that allows it, as long as nobody has changed it since; that removal is in the same line and **Undo** puts it back, unless something new has been written in its place ("Something new is there now."). Removing anything else, such as a whole object or something a person wrote, still needs a person to approve it.
+Everything an agent does in one request is one line, so a request that adds 15 blocks to a board is one line about the board ("Claude (agent) changed the board "Plan" in Whiteboard") with one **Undo** for all of it. **Undo** is all or nothing: if any part of the request was changed since, none of it is undone. **Undo** on an added file asks "Remove this file from <Vault>?" first, because it takes the file out for good: "Everyone in the <space> loses it. It can't be put back." It works for an owner, the admin, or a moderator who may remove other people's files and may see the file; any place in a document or on a board that pointed at it then reads "File removed". An agent may remove what it added itself, in a module that allows it, as long as nobody has changed it since; that removal is in the same line and **Undo** puts it back, unless something new has been written in its place ("Something new is there now."). Removing anything else, such as a whole object or something a person wrote, still needs a person to approve it.
 
 ## What it did
 
@@ -133,6 +153,7 @@ At the bottom of the agent's page, **What it did** lists what the agent has done
 - "Connected through MCP (4 messages)": Claude opened a connection; its opening messages are folded into this one line.
 - "Read <module name> data in <space>" (the module as your environment names it), "Searched objects", "Listed what it can ask for", "Checked on a request": it read.
 - "Read Chat in <space>": it read the Chat. "Posted in Chat in <space>": it wrote a message. "Refused post in <space>": it tried to post and the server said no (for example **Post in Chat** is off). The log never shows what was written or read.
+- "Added a file to Vault in <space>": it added a file (its name is never shown). "Refused file in <space>": the Vault would not take it, for its kind, its size, a full space or the day's count; the status beside it says which.
 - "Over its limit": it did more than it may in a minute or a day.
 - "Token refused": it called with a token that no longer works (revoked, ended, or the agent is off).
 - "Refused: GET /api/users/:x" and the like: a call to something an agent may not use, or with a method that route does not allow, with the status the server gave. The address is shown as a shape, never as the path the agent asked for.
@@ -144,7 +165,7 @@ In Manage's module activity list, a change an agent asked for reads, for example
 
 ## Limits
 
-An agent may make 60 reads and 20 changes a minute, and 3,000 reads and 300 changes a day. A Chat post counts as a change, even when it is refused; reading a page of Chat counts as one read. Past that, the server answers "The agent has done as much as it may for now." and the log says "Over its limit". The day's count starts again at midnight (UTC).
+An agent may make 60 reads and 20 changes a minute, and 3,000 reads and 300 changes a day. A Chat post counts as a change, even when it is refused; reading a page of Chat counts as one read. Past that, the server answers "The agent has done as much as it may for now." and the log says "Over its limit". The day's count starts again at midnight (UTC). Files have their own limits (25 MB a file, 20 files and 200 MB a day). The agent's page shows what is left under **Limits**: "Files left today: 19 of 20, up to 25 MB each" and "File size left today: 190 MB of 200 MB". A refused file says "The agent has added as many files as it may today."
 
 ## Rename
 

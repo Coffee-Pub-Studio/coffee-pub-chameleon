@@ -4,8 +4,17 @@
 the records and the checks; core, security); the Documents and Whiteboard module agents build step 2 (module lane);
 experience-design builds step 3 (the pages); content-manager documents once a step lands.
 
-**Status:** draft, 2026-12-16. Decisions 1 to 3 are made (below); the open questions at the end are not, and none blocks
-step 1. Nothing built.
+**Status:** Decisions 1 to 3 are made (below); the open questions at the end are not, and none blocked a step. Steps 1
+to 4 are built, 2026-12-16 (read as code on `main` at `0f1a78af`): step 1 (#1754), step 2's Documents half (#1757, and
+`group` on the file fact, #1761, Documents 0.12.28), step 3 (#1758) and step 4, the documentation (see Progress). Step 2's
+Whiteboard half, `whiteboard:addFile` (Whiteboard 0.2.12), is in the open pull request #1767 and is not on `main` yet.
+**Progress, 2026-12-16.** What is built is documented in [api-agents](../api/api-agents.md) ("Adding a file to the Vault", `add_file`), [architecture-agent-access](../architecture/architecture-agent-access.md) ("A file in the Vault"), [userguide-agents](../userguides/userguide-agents.md) ("Let it add files"), [userguide-vault](../userguides/userguide-vault.md), [userguide-documents](../userguides/userguide-documents.md) and [userguide-whiteboard](../userguides/userguide-whiteboard.md). Where the code differs from the draft or adds to it:
+
+- **`group` on the file fact.** The fact an action gets for a Vault file (`ctx.refs`, `actionRefFact`) carries the file's `group` (`image`, `audio`, `video` or `document`), so a module tells a picture from another file by it and uses the name's ending only when there is none. Not in the draft; added in #1761.
+- **Whiteboard `addFile` also takes `h`.** The draft had `{ board?, file, alt?, x?, y?, w? }`; the built one adds `h?`, and a picture is 320 by 240 unless `w` and `h` say otherwise (the module cannot see the picture's own shape).
+- **The agent's `me` answer** carries `limits.files` (the most one file may be, the day's files and bytes, and what is used), and the agent's page draws two lines from it under **Limits**.
+- **Known issues recorded** for the missing thumbnail, for the picture nobody looks at and for the size a real Claude can send ([known-issues](../known-issues.md), "Agents: what is not there yet").
+
 Thomas, 2026-12-16: "If you can add images and so forth to the vault, we need to change that", and then, asked whether
 he meant that agents should be able to add files, he chose **"Let agents add files"**. Facts about the code are read as
 code only on `main` at `bc7c27d0`; nothing was run.

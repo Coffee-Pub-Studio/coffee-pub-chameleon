@@ -118,6 +118,17 @@ The choice is fixed when you pick a file. It goes back to everyone in the space 
 
 **What is not shown to everyone.** The Vault tells only the person who added a file, the owners and the admin what a file's setting is. Another member sees a file shared with them as an ordinary file, with no mark and no line about who else can see it.
 
+## Files an agent adds
+
+An agent such as Claude (shown as "Claude (agent)") can add a file to a space's Vault when an owner has ticked **Add files to the Vault** in the **Agent** column of the **Roles** tab (it is off to begin with) and the Vault's **Add files** row is ticked there too ([Agents](userguide-agents.md), "Let it add files"). Nothing changes for what you do.
+
+- **How it looks.** The file is in the list like any other, with the agent's name as who added it. It takes the Vault's room in the space, and counts against the agent's own share of room as a person's files count against theirs.
+- **Who sees it.** Everyone in the space, unless the agent chose only itself or some people (an owner and the admin always see it). A file you may not see is not listed for you.
+- **What it is checked for.** The same as a file you add: only the kinds the Vault takes, looked at inside the file; a picture loses where it was taken, always. A file from an agent is at most 25 MB, and an agent adds at most 20 files and 200 MB a day.
+- **Its picture.** An agent does not add a small picture, so its file shows a tile for its type in the list; opening the file shows the picture as usual.
+- **Taking it out.** You can remove it as you would any file, if you may remove other people's files. An owner, the admin or a moderator can also use **Undo** on the line in **What it changed** for 7 days, which asks "Remove this file from <Vault>?" first. Anywhere the file was used then reads "File removed".
+- **Where it goes next.** The agent can ask Documents or the Whiteboard to put the file in a document or on a board ([Documents](userguide-documents.md), "When an agent works on a document", and [Whiteboard](userguide-whiteboard.md), "An agent on the board"). A file there is a link to the file in the Vault, not a copy.
+
 ## Drag a file onto another tool
 
 With a mouse or a pen, press a file's row, card or picture and drag it onto another tool open beside the Vault: a document, a whiteboard, a stay or a journey in the Itinerary. A label with the file's name follows the pointer. The other tool decides what a drop does, and the file is never copied: the tool points at the Vault file, so it shows only to people who may see it.
