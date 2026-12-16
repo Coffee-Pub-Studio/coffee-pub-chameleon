@@ -399,7 +399,7 @@ try {
   same(await refused(K, louC), [404, 'no such space'], 'a non-member of a closed space: 404, as an unknown id (plan-access-bundle.md, step 3)');
   same(await refused('/api/live?space=nosuch', patC), [404, 'no such space'], 'no such space: 404');
   same(await refused(`${K}&guest=wrong`, null), [401, 'that guest link is off or wrong'], 'a dead guest link: 401');
-  same(await refused(`${K}&guest=${encodeURIComponent(towerGuest)}`, null), [403, 'you are not in that space'], 'another space\'s guest: 403');
+  same(await refused(`${K}&guest=${encodeURIComponent(towerGuest)}`, null), [404, 'no such space'], 'another space\'s guest: 404, as an unknown id (GitHub #685)');
   same(await refused(`${K}&s=${encodeURIComponent(streamKey)}`, null), [401, 'sign in first'], 'the access key is not a person: 401');
   same(await refused(`/api/live?guest=${encodeURIComponent(guestToken)}`, null), [400, 'say which space the live stream is for'], 'a guest names their space');
 
@@ -511,7 +511,7 @@ try {
   n += 1;
   const forged = gj.json.guest.pass.replace(/^[^.]+/, Buffer.from(JSON.stringify({ id: 'guest-someone', name: 'Wren' })).toString('base64url'));
   same(await refused(`${G0}&pass=${encodeURIComponent(forged)}`, null), [403, 'that guest pass is not valid; enter again'], 'a pass changed by hand: 403');
-  same(await refused(`${K}&guest=${encodeURIComponent(towerGuest)}&pass=${encodeURIComponent(gj.json.guest.pass)}`, null), [403, 'you are not in that space'], 'nor with another link');
+  same(await refused(`${K}&guest=${encodeURIComponent(towerGuest)}&pass=${encodeURIComponent(gj.json.guest.pass)}`, null), [404, 'no such space'], 'nor with another link (404, as an unknown id)');
   const gCall = await call('POST', '/api/call/join', { body: { guest: guestToken, pass: gj.json.guest.pass } });
   same([gCall.status, claims(gCall.json.token).sub, claims(gCall.json.token).name, typeof gCall.json.livekitUrl], [200, gj.json.guest.id, 'Wren (Guest)', 'string'], 'the guest\'s call token is for the id on their pass');
   passed.close();
@@ -791,7 +791,7 @@ if (!failed) {
     same([gpic.status, (await samTrip.until((x) => x.type === 'chat-picture' && x.id === gpic.json.id)).who], [200, 'Tia (Guest)'], "a guest sends one, under their pass's name (a ?name= is ignored)");
     const noPass = await call('POST', `${P}?${g(tripToken)}&name=Pat`, { ip: '10.0.0.20', raw: PNG, type: 'image/png' });
     same([noPass.status, noPass.json.error], [403, 'that guest pass is not valid; enter again'], "a guest's picture without a pass: 403");
-    same((await call('POST', `/api/spaces/lobby/chat/pictures?${g(tripToken)}`, { ip: '10.0.0.20', raw: PNG, type: 'image/png' })).status, 403, 'not into another space');
+    same((await call('POST', `/api/spaces/lobby/chat/pictures?${g(tripToken)}`, { ip: '10.0.0.20', raw: PNG, type: 'image/png' })).status, 404, 'not into another space (404, as an unknown id)');
     same((await call('DELETE', `${T}/${pic.json.id}`, { cookie: samC })).json, { error: 'you can only delete a message you sent' }, 'someone else\'s picture can\'t be deleted');
     same((await call('DELETE', `${T}/${pic.json.id}`, { cookie: patC })).status, 200, 'its sender deletes it');
     await samTrip.until((x) => x.type === 'chat-delete' && x.id === pic.json.id);
@@ -860,10 +860,10 @@ if (!failed) {
       ['post', await call('POST', `${T}?${g(lobbyToken)}&${await pass(lobbyToken)}`, { ip: '10.0.0.9', body: { text: 'sneaking in' } })],
       ['stream', await watch(`${LT}&${g(lobbyToken)}`, { ip: '10.0.0.9' })],
     ]) {
-      same(r.status, 403, `another space's ${what} is refused to the Lobby's guest`);
-      ok(/not in that/.test(r.error || r.json?.error), 'with one plain sentence');
+      same(r.status, 404, `another space's ${what} is refused to the Lobby's guest, as an unknown id (GitHub #685)`);
+      same(r.error || r.json?.error, 'no such space', 'with the unknown id\'s sentence');
     }
-    same((await call('POST', `${L}?${g(tripToken)}&${await pass(tripToken)}`, { ip: '10.0.0.9', body: { text: 'wrong place' } })).status, 403, "another space's guest can't post in the Lobby");
+    same((await call('POST', `${L}?${g(tripToken)}&${await pass(tripToken)}`, { ip: '10.0.0.9', body: { text: 'wrong place' } })).status, 404, "another space's guest can't post in the Lobby (404, as an unknown id)");
     const dead = await call('POST', `${L}?guest=nosuchtoken0000000000`, { ip: '10.0.0.9', body: { name: 'X', text: 'x' } });
     same([dead.status, dead.json.error], [401, 'that guest link is off or wrong'], 'a token that names no space says so');
 

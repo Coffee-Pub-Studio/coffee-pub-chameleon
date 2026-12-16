@@ -618,7 +618,7 @@ try {
     }
   });
 
-  await test('a link guest asking about another space reads the same 403 whether or not that space\'s template lists the module', async () => {
+  await test('a link guest asking about another space reads the same 404 as an unknown id whether or not that space\'s template lists the module (GitHub #685)', async () => {
     const link = (await admin('POST', `/api/spaces/${camp.id}/guest-link`, {})).json.space.guestToken;
     const gus = (url) => call(server, '', 'GET', `${url}&guest=${encodeURIComponent(link)}`);
     const answers = [];
@@ -626,10 +626,14 @@ try {
       for (const route of ['data', 'context', 'settings/values']) {
         const r = await gus(`/api/modules/${id}/${route}?scope=space&space=${sp}`);
         answers.push([route, r.status, r.json?.error]);
-        assert.equal(r.status, 403, `${id} ${route}, ${label}: ${r.text}`);
+        assert.equal(r.status, 404, `${id} ${route}, ${label}: ${r.text}`);
       }
     }
     assert.equal(new Set(answers.map(([, st, e]) => `${st}|${e}`)).size, 1, `one answer for all: ${JSON.stringify(answers)}`);
+    for (const route of ['data', 'context', 'settings/values']) {
+      const none = await gus(`/api/modules/maps/${route}?scope=space&space=zzzz9999`);
+      assert.deepEqual([none.status, none.json?.error], answers.find(([r]) => r === route).slice(1), `${route}: the same as an unknown id`);
+    }
   });
 
   await test('Home and the Lobby list every enabled module whatever the environment\'s template: a switch turns nothing off', async () => {

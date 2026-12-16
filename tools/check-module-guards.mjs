@@ -683,7 +683,7 @@ try {
       assert.equal(guest.status, 200, JSON.stringify(guest.json));
       const [g1, g2, g3] = guest.json.summaries;
       assert.deepEqual([g1.title, g1.amount, g1.planned, g1.paidBy], ['Hotel Avenida Palace', undefined, undefined, undefined], 'no money to a guest');
-      assert.deepEqual([g2.state, g2.title, g3.status, g3.title], ['hidden', undefined, 403, undefined], 'nothing outside the guest\'s space');
+      assert.deepEqual([g2.state, g2.title, g3.status, g3.title], ['gone', undefined, 403, undefined], 'nothing outside the guest\'s space: another space reads gone, as one that is not here (GitHub #685)');
       // A space that is not here, and an object that is gone, read the same: gone.
       const gone = (await call('POST', '/api/chat/citations', { refs: [{ ...plan, space: 'nope' }, { ...plan, id: 'nope' }] }, 'sam')).json.summaries;
       assert.deepEqual(gone.map((s) => s.state), ['gone', 'gone']);

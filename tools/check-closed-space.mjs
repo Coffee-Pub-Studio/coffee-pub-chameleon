@@ -256,6 +256,48 @@ try {
     assert.equal((await srv.call('GET', `/api/modules/todo/data?scope=space&space=${ids.A}`, { token: T.member })).status, 200);
   });
 
+  // GitHub #685: a guest of one space, or a person who may not enter, naming another space that exists is answered exactly
+  // as for an id that does not exist, on the routes that take a space id and on the lookups behind them (refScope for a
+  // ref's summary and resolve, busPlace for the bus, a link's own space, search's `in`), never a 403 that tells it exists.
+  await test('a guest of another space, or an outsider: an existing space reads as an unknown id on every lookup', async () => {
+    const asks = (id) => [
+      ['GET', `/api/modules/todo/data?scope=space&space=${id}`],
+      ['GET', `/api/modules/todo/objects/task/x1?scope=space&space=${id}&from=todo`],
+      ['POST', '/api/objects/resolve', { refs: [{ module: 'todo', kind: 'task', id: 'x1', scope: 'space', space: id }], from: 'todo' }],
+      ['GET', `/api/bus/events?module=todo&scope=space&space=${id}`],
+      ['POST', '/api/objects/links', { module: 'todo', from: { module: 'todo', kind: 'task', id: 'x1', scope: 'space', space: id }, to: [] }],
+      ['GET', `/api/spaces/${id}/tags`],
+      ['GET', `/api/spaces/${id}/layouts`],
+      ['GET', `/api/spaces/${id}/chat`],
+      ['GET', `/api/spaces/${id}/comments?module=todo`],
+      ['POST', `/api/spaces/${id}/phases/cover`, { day: '2027-01-01' }],
+      ['GET', `/api/objects/search?from=todo&scope=environment&in=${id}`],
+    ];
+    const guest = (p) => `${p}${p.includes('?') ? '&' : '?'}guest=${s.link}`;
+    const viewers = [['a guest of Alpha', guest, undefined, ids.C], ['an outsider of Other', (p) => p, T.other, ids.C], ['an outsider of Invited', (p) => p, T.other, ids.I]];
+    for (const [name, wrap, token, id] of viewers) {
+      const here = asks(id);
+      const none = asks('zzzz9999');
+      for (let i = 0; i < here.length; i += 1) {
+        const a = await srv.call(here[i][0], wrap(here[i][1]), { token, body: here[i][2] });
+        const b = await srv.call(none[i][0], wrap(none[i][1]), { token, body: none[i][2] });
+        assert.equal(a.status, b.status, `${name} ${here[i][0]} ${here[i][1]}: ${a.text}`);
+        assert.equal(a.text.replaceAll(id, 'ID'), b.text.replaceAll('zzzz9999', 'ID'), `${name} ${here[i][0]} ${here[i][1]}`);
+      }
+    }
+    const resolved = (await srv.call('POST', guest('/api/objects/resolve'), { body: asks(ids.C)[2][2] })).json.summaries[0];
+    assert.equal(resolved.status, 404, 'a ref into a space that is not the guest\'s reads gone, as an unknown one');
+    // Unchanged: the guest in their own space, and a person who may enter but has not joined (told so, 403).
+    assert.equal((await srv.call('GET', guest(`/api/modules/todo/data?scope=space&space=${ids.A}`))).status, 200, 'the guest\'s own space');
+    assert.equal((await srv.call('GET', guest(`/api/spaces/${ids.A}/layouts`))).status, 200);
+    const notJoined = await srv.call('GET', `/api/spaces/${ids.A}/tags`, { token: T.other });
+    assert.deepEqual([notJoined.status, notJoined.json.error], [403, 'You are not in that space.'], 'may enter, not joined');
+    const notJoinedData = await srv.call('GET', `/api/modules/todo/data?scope=space&space=${ids.A}`, { token: T.other });
+    assert.equal(notJoinedData.status, 403, 'may enter, not joined: the module says so');
+    const notJoinedBus = await srv.call('GET', `/api/bus/events?module=todo&scope=space&space=${ids.A}`, { token: T.other });
+    assert.equal(notJoinedBus.status, 403);
+  });
+
   await test('who may close: owner and admin, a moderator of that space only; bad values are refused', async () => {
     const patch = (who, id, body) => srv.call('PATCH', `/api/spaces/${id}`, { token: T[who], body });
     assert.equal((await patch('member', ids.A, { closed: true })).status, 403);

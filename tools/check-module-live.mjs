@@ -572,7 +572,7 @@ try {
   const towerLink = (await call('POST', `/api/spaces/${tower.id}/guest-link`, { cookie: owner, body: {} })).json.space.guestToken;
 
   // The readers: Pat in two tabs, Sam, Ivy, the owner and a guest in the Keep; Lou in the Tower and on the Keep's stream;
-  // a Tower guest, and the Keep's stream opened with the Tower's guest link.
+  // a Tower guest, and the Keep's stream asked for with the Tower's guest link (refused, below).
   const pat1 = await openStream(MS(keep.id), { cookie: patC });
   const pat2 = await openStream(MS(keep.id), { cookie: patC });
   const samS = await openStream(MS(keep.id), { cookie: samC });
@@ -585,8 +585,10 @@ try {
   const crossG = await openStream(MS(keep.id, `&guest=${encodeURIComponent(towerLink)}`));
   const home = await openStream('/api/modules/stream', { cookie: patC });
   // A signed-in person who may not enter the space (Lou on the Keep) is told it is not there, as for an unknown id.
-  const all = [pat1, pat2, samS, ivyS, ownS, guestS, louT, towerG, crossG];
+  const all = [pat1, pat2, samS, ivyS, ownS, guestS, louT, towerG];
   for (const s of all) same(s.status, 200, 'a module stream opens');
+  // A guest naming a space that is not their link's is told it is not there, as for an unknown id (GitHub #685).
+  same([crossG.status, crossG.error], [404, 'no such space'], 'the Keep\'s stream on the Tower\'s guest link is refused as an unknown space');
   same(louK.status, 404, 'a stream for a space they may not enter is refused as an unknown space');
   const ids = await Promise.all(all.map(ready));
   ok(ids.every((id) => typeof id === 'string' && id.length >= 16) && new Set(ids).size === ids.length, 'each stream with a space says its own id first (`ready`), long enough not to be guessed');
@@ -627,7 +629,7 @@ try {
   for (const s of others) await s.until((e) => e.event === 'live' && e.data.from.key === pat.key);
   await quiet(300);
   same(pat1.lives().filter((e) => e.data.from.key === pat.key).length, 0, 'tab 1, which sent it, does not');
-  same(countOf('pointer').slice(2), [1, 2, 2, 2, 0, 0, 0], 'everyone else as before: Sam, Ivy, the owner and the guest once more each; nobody outside');
+  same(countOf('pointer').slice(2), [1, 2, 2, 2, 0, 0], 'everyone else as before: Sam, Ivy, the owner and the guest once more each; nobody outside');
   ok(samS.lives()[0].data.seq > m1.data.seq, 'seq counts up');
   // `to` naming only someone else: Pat's other tab does not hear it. `to` naming Pat: it does (not the sending tab).
   same((await send('live-a', keep.id, { topic: 'own.to.sam', data: {}, to: [sam.key], stream: pat1.stream }, patC)).status, 200, 'Pat sends to Sam alone');
@@ -635,15 +637,15 @@ try {
   same((await send('live-a', keep.id, { topic: 'own.to.pat', data: {}, to: [pat.key], stream: pat1.stream }, patC)).status, 200, 'Pat sends to himself');
   await pat2.until((e) => e.event === 'live' && e.data.topic === 'own.to.pat');
   await quiet(300);
-  same(countOf('own.to.sam'), [0, 0, 1, 0, 0, 0, 0, 0, 0], '`to` naming only Sam: Sam alone, not Pat\'s other tab');
-  same(countOf('own.to.pat'), [0, 1, 0, 0, 0, 0, 0, 0, 0], '`to` naming Pat: his other tab alone, never the sending tab');
+  same(countOf('own.to.sam'), [0, 0, 1, 0, 0, 0, 0, 0], '`to` naming only Sam: Sam alone, not Pat\'s other tab');
+  same(countOf('own.to.pat'), [0, 1, 0, 0, 0, 0, 0, 0], '`to` naming Pat: his other tab alone, never the sending tab');
   // Naming his own tab 2 instead: the message skips tab 2, reaches tab 1, and says tab 2's window. Nobody else changes.
   same((await send('live-a', keep.id, { topic: 'own.swap', data: {}, stream: pat2.stream }, patC)).status, 200, 'Pat names his own tab 2\'s stream');
   const swapped = await pat1.until((e) => e.event === 'live' && e.data.topic === 'own.swap');
   same(swapped.data.from.window, pat2.window, 'tab 1 hears it, said to be from tab 2');
   for (const s of others) await s.until((e) => e.event === 'live' && e.data.topic === 'own.swap');
   await quiet(300);
-  same(countOf('own.swap'), [1, 0, 1, 1, 1, 1, 0, 0, 0], 'tab 2 does not; everyone else exactly as for any message');
+  same(countOf('own.swap'), [1, 0, 1, 1, 1, 1, 0, 0], 'tab 2 does not; everyone else exactly as for any message');
   // Refusals of the connection: none is delivered and none takes from the rates.
   await refusalOf(await call('POST', `/api/modules/live-a/live?space=${keep.id}`, { cookie: patC, body: { topic: 'forge.none' } }), 400, 'stream must be the id the module stream gave', 'a send with no stream: 400');
   await refusalOf(await send('live-a', keep.id, { topic: 'forge.num', stream: 42 }, patC), 400, 'stream must be the id the module stream gave', 'a stream that is not text: 400');
@@ -707,7 +709,7 @@ try {
   await refusal(await send('live-p', keep.id, { topic: 'a' }, samC), 403, 'your role can\'t send live messages in this module', 'the publish permission missing: 403');
   await refusal(await send('live-a', keep.id, { topic: 'a' }, null, `&guest=${encodeURIComponent(keepLink)}`), 403, 'that guest pass is not valid; enter again', 'a guest without a pass: 403');
   await refusal(await send('live-a', keep.id, { topic: 'a' }, null, `&guest=${encodeURIComponent(keepLink)}&pass=anything`), 403, 'that guest pass is not valid; enter again', 'a guest with a pass that is not one: 403');
-  await refusal(await send('live-a', keep.id, { topic: 'a' }, null, `&guest=${encodeURIComponent(towerLink)}`), 403, 'this module is not available in that space for you', 'another space\'s guest: 403');
+  await refusal(await send('live-a', keep.id, { topic: 'a' }, null, `&guest=${encodeURIComponent(towerLink)}`), 404, 'no such space', 'another space\'s guest: 404, as an unknown id (GitHub #685)');
   await refusal(await send('live-a', keep.id, { topic: 'Bad Topic' }, samC), 400, 'the topic must be 1 to 40 of a-z, 0-9, dot, underscore and dash', 'a bad topic: 400');
   await refusal(await send('live-a', keep.id, { topic: 'a', to: [] }, samC), 400, 'to must list 1 to 20 people', 'to empty: 400');
   await refusal(await send('live-a', keep.id, { topic: 'a', to: ['NOT A KEY'] }, samC), 400, 'to must list people by their keys', 'a bad key in to: 400');
@@ -811,7 +813,7 @@ try {
   await guestS.until((e) => e.event === 'live' && e.data.topic === 'g.point');
   await quiet(300);
   same(giaS.lives().filter((e) => e.data.topic === 'g.point').length, 0, 'the other guest and a guest with no pass receive it; never the guest who sent it');
-  for (const [st, who] of [[towerG, 'the Tower\'s guest'], [crossG, 'the Keep\'s stream on the Tower\'s link']]) same(st.lives().filter((e) => e.data.topic === 'g.point').length, 0, `nor ${who}`);
+  for (const [st, who] of [[towerG, 'the Tower\'s guest']]) same(st.lives().filter((e) => e.data.topic === 'g.point').length, 0, `nor ${who}`);
   same((await send('live-a', keep.id, { topic: 'g.nudge', data: {}, to: [gus.id] }, samC)).status, 200, 'Sam sends to Gus by his id');
   await gusS.until((e) => e.event === 'live' && e.data.topic === 'g.nudge');
   same((await send('live-a', keep.id, { topic: 'g.back', data: {}, to: [sam.key] }, null, gq(keepLink, gus.pass))).status, 200, 'Gus answers Sam alone');
@@ -841,9 +843,9 @@ try {
   ok([giaS, gusS, noPassS, guestS].every((st) => !st.events.some((e) => e.data && e.data.module === 'live-m')), 'a guest with a valid pass (or none) gets no live event of a module guests may not read');
   // Refusals: another link's pass, another space, a forged pass, the publish permission.
   await refusal(await send('live-a', keep.id, { topic: 'a' }, null, gq(keepLink, tod.pass)), 403, 'that guest pass is not valid; enter again', 'the Tower guest\'s pass on the Keep\'s link: 403');
-  await refusal(await send('live-a', keep.id, { topic: 'a' }, null, gq(towerLink, gia.pass)), 403, 'this module is not available in that space for you', 'Gia\'s pass on the Tower\'s link, to the Keep: 403');
+  await refusal(await send('live-a', keep.id, { topic: 'a' }, null, gq(towerLink, gia.pass)), 404, 'no such space', 'Gia\'s pass on the Tower\'s link, to the Keep: 404, as an unknown id');
   await refusal(await send('live-a', tower.id, { topic: 'a' }, null, gq(towerLink, gia.pass)), 403, 'that guest pass is not valid; enter again', 'Gia\'s pass on the Tower\'s link, to the Tower: 403');
-  await refusal(await send('live-a', tower.id, { topic: 'a' }, null, gq(keepLink, gia.pass)), 403, 'this module is not available in that space for you', 'Gia in the Tower: 403');
+  await refusal(await send('live-a', tower.id, { topic: 'a' }, null, gq(keepLink, gia.pass)), 404, 'no such space', 'Gia in the Tower: 404, as an unknown id');
   const [, sig] = gia.pass.split('.');
   const forged = `${Buffer.from(JSON.stringify({ id: gus.id, name: 'Gus' })).toString('base64url')}.${sig}`;
   await refusal(await send('live-a', keep.id, { topic: 'a' }, null, gq(keepLink, forged)), 403, 'that guest pass is not valid; enter again', 'Gus\'s id on Gia\'s signature: 403');

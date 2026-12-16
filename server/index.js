@@ -5857,11 +5857,15 @@ app.post('/api/asides/invite/:id/decline', requireUser, (req, res) => {
 // them -- someone in an aside reads as its parent space with `aside: true` to the parent's members, and anyone else's
 // place is `space: null, elsewhere: true`. A guest reads only their own space and its people. The access key (OBS,
 // Studio) reads everything, as before; GET /api/status is unchanged.
-// A signed-in person who may not enter `space`: the routes that take a space id answer them exactly as for an id that
-// does not exist, so a closed space is not told to exist (a person who may enter but has not joined is told, 403).
+// Someone who may not enter `space`: the routes that take a space id answer them exactly as for an id that does not
+// exist, so a closed space is not told to exist (a person who may enter but has not joined is told, 403). A signed-in
+// person by the entry rule; a link guest everywhere but their own space (GitHub #685). A door guest needs nothing here: they
+// are a guest only of the space the request names when they may enter it (guestDoorSpace), and nobody otherwise.
 function closedTo(req, space) {
   const viewer = accountViewer(req);
-  return Boolean(viewer) && !spaceAccess.mayEnter(viewer, space);
+  if (viewer) return !spaceAccess.mayEnter(viewer, space);
+  const guest = guestOf(req);
+  return Boolean(guest && guest.kind === 'link' && guest.space.id !== space.id);
 }
 // How a refusal to enter is told: a person who is only refused because the space is closed for set up gets 403 and one plain
 // sentence (they could see it before); anyone else, and an id that does not exist, gets the same 404 as an unknown id.
@@ -5873,9 +5877,14 @@ function entryRefusalOf(viewer, space, text) {
 const entryStatus = (req, space) => entryRefusalOf(accountViewer(req), space, '').status;
 const entryBody = (req, space, text) => entryRefusalOf(accountViewer(req), space, text).body;
 const entryRefusalWho = (who, space, text) => entryRefusalOf(who && who.user ? personViewer(who.user) : null, space, text);
-// The same, for a module request's viewer (moduleViewer's `who`).
+// The same, for a module request's viewer (moduleViewer's `who`): a person by the entry rule, a guest everywhere but their
+// own space, and the access key (a keyed viewer is in no space) everywhere (GitHub #685). The server's own writer
+// (who.system) is in every space.
 function closedToWho(who, space) {
-  return Boolean(who && who.user) && !spaceAccess.mayEnter(personViewer(who.user), space);
+  if (!who || who.system) return false;
+  if (who.user) return !spaceAccess.mayEnter(personViewer(who.user), space);
+  if (who.guestSpace) return who.guestSpace.id !== space.id;
+  return Boolean(who.keyed);
 }
 // The signed-in person alone, never the access key: for the routes that are a person's own.
 function accountViewer(req) {
@@ -9262,7 +9271,7 @@ function chatAccess(req, spaceId, permission) {
   if (found.error) return found;
   const { who } = found;
   const space = store.spaceById(spaceId);
-  if (!space || (who.user && !spaceAccess.mayEnter(personViewer(who.user), space))) {
+  if (!space || closedToWho(who, space)) {
     const refusal = entryRefusalWho(who, space, `no such ${word('space')}`);
     return { status: refusal.status, error: refusal.body.error };
   }
@@ -12740,7 +12749,7 @@ app.get('/api/objects/search', (req, res) => {
     if (scope !== 'environment') return res.status(400).json({ error: `in works only with the ${word('environment')} scope` });
     if (!who.user) return res.status(403).json({ error: `${word('guest', { many: true })} can only search one ${word('space')}` });
     inSpace = store.spaceById(String(req.query.in));
-    if (!inSpace) return res.status(404).json({ error: `no such ${word('space')}` });
+    if (!inSpace || closedToWho(who, inSpace)) { const a = entryRefusalWho(who, inSpace, `no such ${word('space')}`); return res.status(a.status).json(a.body); }
     if (!(hasOwnerRights(who.user) || userIsIn(who.user, inSpace))) return res.status(403).json({ error: `you are not in that ${word('space')}` });
   }
   const q = String(req.query.q || '').trim().toLowerCase();
@@ -12984,7 +12993,8 @@ app.post('/api/objects/links', (req, res) => {
   let perms;
   if (from.scope === 'space') {
     const r = store.spaceById(String(from.space || ''));
-    const refused = r ? moduleSpaceRefusal(found.entry, who, r, `that ${word('module')}`) : `that ${word('module')} is not available in that ${word('space')} for you`;
+    if (!r || closedToWho(who, r)) { const a = entryRefusalWho(who, r, `no such ${word('space')}`); return res.status(a.status).json(a.body); }
+    const refused = moduleSpaceRefusal(found.entry, who, r, `that ${word('module')}`);
     if (refused) return res.status(403).json({ error: refused });
     perms = modulePerms(who, r.id);
   } else {
