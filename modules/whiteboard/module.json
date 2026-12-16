@@ -1,7 +1,7 @@
 {
   "id": "whiteboard",
   "name": "Whiteboard",
-  "version": "0.2.11",
+  "version": "0.2.12",
   "icon": "chalkboard",
   "color": "teal",
   "content": "flush",
@@ -125,6 +125,29 @@
           "text": "The words, in the small markup chat uses (**bold**, *italic*, - lists). A frame's title is one line.",
           "fill": "A colour name the board has, or #rrggbb.",
           "size": "The words' size, as the board names it."
+        }
+      },
+      {
+        "name": "addFile",
+        "label": "Put a Vault file on the board",
+        "description": "Put a file of the {space}'s Vault on a board: a picture block for a JPEG, PNG, WebP or GIF, a file card for any other, as a person's drop makes. To the right of what is there when no place is given.",
+        "effect": "write",
+        "aiChat": false,
+        "input": {
+          "board": "string?",
+          "file": "ref:vault:file",
+          "alt": "string?",
+          "x": "number?",
+          "y": "number?",
+          "w": "number?",
+          "h": "number?"
+        },
+        "inputHints": {
+          "board": "the board's id; leave it out for the first board",
+          "file": "The file's pointer, as add_file answered it. Only a file of this space that you may see.",
+          "alt": "For a picture: a few words that say what it shows.",
+          "w": "For a picture: its width on the board. It is 320 by 240 when w and h are left out, and a picture of another shape is stretched, so give the picture's own shape.",
+          "h": "For a picture: its height on the board. See w."
         }
       },
       {

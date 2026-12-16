@@ -55,7 +55,7 @@ await test('the manifest declares the board kind with block parts, the actions a
   assert.deepEqual(manifest.refs.produces.map((p) => [p.kind, p.key, p.parts]), [['board', 'board:{id}', ['block']]]);
   assert.equal(manifest.comments, true, 'comments are on; the board\'s block parts make a board with blocks alive');
   assert.equal(manifest.actions.server, 'src/whiteboard-lib-actions.js');
-  assert.deepEqual(manifest.actions.provides.map((a) => a.name), ['addBlock', 'updateBlock', 'connect', 'addTable', 'setCells', 'arrange', 'addBoard', 'renameBoard', 'removeBlocks', 'comment']);
+  assert.deepEqual(manifest.actions.provides.map((a) => a.name), ['addBlock', 'addFile', 'updateBlock', 'connect', 'addTable', 'setCells', 'arrange', 'addBoard', 'renameBoard', 'removeBlocks', 'comment']);
   assert.equal(manifest.comments, true);
   assert.ok(manifest.actions.provides.every((a) => a.effect === 'write' && a.aiChat === false), 'every action is a write, kept out of the AI chat');
   assert.deepEqual(manifest.actions.provides.filter((a) => a.ownParts).map((a) => a.name), ['removeBlocks'], 'only removeBlocks takes parts off, and only its own');
