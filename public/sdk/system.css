@@ -2179,12 +2179,15 @@ th[aria-sort="ascending"] .sdk-sort > i, th[aria-sort="descending"] .sdk-sort > 
 .sdk-cal-compact .sdk-cal-week .sdk-cal-event.sdk-bar-kept.is-marker { color: var(--text-primary); }
 
 /* ---- the agenda: rows are Cards rows; the bar is the declared exception ---- */
-.sdk-cal-agenda { display: flex; flex-direction: column; gap: var(--gap-in); min-width: 0; }
-.sdk-cal-agenda .sdk-row-meta { width: 21ch; text-align: left; color: color-mix(in srgb, var(--ink-chosen) 55%, var(--text-primary)); font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; }
+/* The time column is as wide as the longest time in that day's list (max-content), and the title takes the rest; each row is a
+   subgrid of the list, so the titles line up. A phone has no room for a column: the time drops under the title. */
+.sdk-cal-agenda { display: grid; grid-template-columns: minmax(9ch, max-content) minmax(0, 1fr); gap: var(--gap-in); min-width: 0; }
+.sdk-cal-agenda > .sdk-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; }
+.sdk-cal-agenda .sdk-row-meta { text-align: left; color: color-mix(in srgb, var(--ink-chosen) 55%, var(--text-primary)); font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; }
 .sdk-cal-agenda .sdk-row:is(.is-ext, .is-marker) .sdk-row-meta { color: var(--text-muted); }
-.sdk-cal-compact .sdk-cal-agenda .sdk-row-meta { width: 18ch; }
 @media (max-width: 640px) {
-  .sdk-cal-agenda .sdk-row { flex-wrap: wrap; row-gap: 0; }
+  .sdk-cal-agenda { display: flex; flex-direction: column; }
+  .sdk-cal-agenda > .sdk-row { display: flex; flex-wrap: wrap; row-gap: 0; }
   .sdk-cal-agenda .sdk-row-meta { order: 3; width: 100%; }
 }
 
