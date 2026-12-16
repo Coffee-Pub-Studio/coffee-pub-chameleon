@@ -2363,10 +2363,10 @@
     const caret = e && Number.isFinite(e.x) ? null : editor.caretBox();
     const at = caret ? { x: caret.left - box.left, y: caret.bottom - box.top + 4 } : { x: e && Number.isFinite(e.x) ? e.x : 100000, y: 4 };
     host.menu.show({
-      id: 'link', className: 'dl-link-menu', at,
+      id: 'link', at,
       onClose: () => { if (!linking) back(); }, // Edit link has its question open by now: the answer puts the selection back
       items: [
-        { heading: dlLinkShown(link.href) },
+        { text: dlLinkShown(link.href) },
         { id: 'open', label: 'Open link', icon: 'arrow-up-right-from-square', onClick: () => { back(); openLink(link.href); } },
         { id: 'edit', label: 'Edit link', icon: 'pen', onClick: () => { ask({ title: 'Edit link', action: 'Save link', value: link.href }); } },
         { id: 'remove', label: 'Remove link', icon: 'link-slash', onClick: () => { back(); if (live()) editor.removeLink(); } },

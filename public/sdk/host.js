@@ -4485,6 +4485,15 @@
         into.appendChild(hd);
         return;
       }
+      // { text }: a plain line of words, not a row. It keeps its case and wraps (an address, a name a person typed).
+      if (item.text) {
+        const tx = document.createElement('div');
+        tx.className = 'sdk-menu-text';
+        tx.setAttribute('role', 'presentation');
+        tx.textContent = String(item.text);
+        into.appendChild(tx);
+        return;
+      }
       const category = !inFlyout && isCategory(item);
       // A real link (item.href) is an <a>, not a button: a menu item that just goes somewhere keeps the
       // browser's own affordances (hover preview, middle-click a new tab, copy link address) rather than
@@ -7807,7 +7816,8 @@
     // Left or Escape closes just the flyout, the keyboard back on its row; it flips or shifts to stay inside the
     // module). On a phone, or where the module has no room for both side by side, it drills in instead: the menu shows
     // Back, the category's name and its entries. One level: a category's entries are plain items. { heading } is a
-    // small heading over the entries after it. Up, Down, Home and End move in either level.
+    // small heading over the entries after it (drawn in capitals, so for a label, not for words a person typed). { text } is a
+    // plain line of words instead: not a row, it keeps its case and wraps (an address, a name). Up, Down, Home and End move in either level.
     //
     // Only one of these is ever open at a time (per module): showing one closes whatever else was open
     // first. Showing the same id again while it is already open closes it instead of reopening it, so a
