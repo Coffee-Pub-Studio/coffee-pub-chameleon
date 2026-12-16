@@ -606,10 +606,14 @@ const chips = host.ui.fileChips(container, pointers, { canEdit: true });  // { u
 **Taking a file dropped or chosen (`host.files.take`).** One call for a file dropped on your module from the Vault, or chosen with a button such as **Add from the Vault**. It checks the file, links it to the object when you give one, and answers the pointers that are left. It is the same call for the drag and for the button, so a phone, which has no drag, uses the button.
 
 ```js
-host.objects.dropTarget({ over: (d) => host.files.isFile(d), drop: async (d) => {
-  const files = await host.files.take(host.objects.make('stay', id), { dropped: d, accept: ['image'] });
-  // files: [{ pointer, name, group, type, size }]
-} });
+host.objects.dropTarget({
+  over: (point, ref, dragged) => { /* show the drop spot when ref && host.files.isFile(dragged) */ },
+  drop: async (ref, point, dragged) => {
+    if (!ref || !host.files.isFile(dragged)) return;
+    const files = await host.files.take(host.objects.make('stay', id), { dropped: dragged, accept: ['image'] });
+    // files: [{ pointer, name, group, type, size }]
+  },
+});
 const chosen = await host.files.take(null, { multiple: true, title: 'Add from the Vault' }); // opens the picker; [] on Cancel
 ```
 
