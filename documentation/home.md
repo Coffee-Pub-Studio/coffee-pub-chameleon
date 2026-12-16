@@ -22,7 +22,7 @@ Known defects and their workarounds are in [Known issues](known-issues.md).
 - [Tabs and workspaces](userguides/userguide-workspaces.md) -- the tabs along the top, adding your own workspaces, the tab menu, Manage tabs, Bring everyone here and layouts for everyone.
 - [Accounts, roles and permissions](userguides/userguide-accounts.md) -- who can do what, guests,
   invites, and personal links.
-- [Spaces](userguides/userguide-spaces.md) -- Home, the top bar, the status strip, phases, Set up, and stepping aside.
+- [Spaces](userguides/userguide-spaces.md) -- Home and Today, the top bar, the status strip, phases, Set up, and stepping aside.
 - [Participant and Character images](userguides/userguide-images.md) -- the pictures OBS shows for
   each player.
 - [Chameleon in OBS](userguides/userguide-obs.md) -- adding a player to OBS by hand.
@@ -43,7 +43,7 @@ Known defects and their workarounds are in [Known issues](known-issues.md).
 - [Planner - Goals](userguides/userguide-planner-goals.md) -- goals, steps and progress, with dates optional, with Export and import as a JSON file (the Learning plan and the Development plan).
 - [Budget](userguides/userguide-budget.md) -- costs planned and paid, the space's target, the burndown and settling up.
 - [Research](userguides/userguide-research.md) -- notes, links and photos a group finds while it plans.
-- [Vault](userguides/userguide-vault.md) -- a space's files: adding, finding, opening, linking from other tools and sharing photos, audio, video, PDFs and notes.
+- [Vault](userguides/userguide-vault.md) -- a space's files: adding, finding, opening, linking from other tools and sharing photos, audio, video, PDFs and notes, and files an agent adds.
 - [Documents](userguides/userguide-documents.md) -- shared written notes for a space: the list, reading, writing with one editor at a time, tags and the trash.
 - [Whiteboard](userguides/userguide-whiteboard.md) -- a shared board for a space: notes, text, shapes, drawings and pictures, colours, grid, presenting, undo and who can change it.
 - [Places](userguides/userguide-places.md) and [Maps](userguides/userguide-maps.md) -- saved places, the map, and a
@@ -57,6 +57,7 @@ Known defects and their workarounds are in [Known issues](known-issues.md).
 - [Writing a module](api/api-writing-modules.md) -- the short path for an author outside this repository: the folder, building, checking, and what the admin approves.
 - [Modules API](api/api-modules.md) -- the routes for installing, managing and running modules.
 - [Agents API](api/api-agents.md) -- what an agent's token may call, its limits, and the routes an owner uses to make and manage agents.
+- [Today API](api/api-today.md) -- `GET /api/today`, the next-step rules, and the manifest's `today` block that gives a kind of object to Today.
 - [Welcome note API](api/api-welcome-note.md) -- the routes and the text cleaner behind the welcome note.
 - [Theme and design tokens](designsystem/design-theme.md) -- the colors every page, and every
   module, must draw from.

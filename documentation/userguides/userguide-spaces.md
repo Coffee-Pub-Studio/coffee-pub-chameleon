@@ -233,13 +233,13 @@ Wider than 1200 pixels it has three columns, using the page's width:
   has (see [Chat](userguide-chat.md)). It is the chat the Lobby had; nothing said there was lost. Drag its right edge
   to make it wider or narrower, or focus the edge and use the arrow keys (Shift for more, Home and End for the
   least and the most, Shift and Enter for the default). It is not shown to guests, or to a role that cannot read chat.
-- **Spaces**, in the middle: **Who's around**, then the heading with the home word, then the space cards. For owners
-  and the admin the last item in the grid is **Add space**, a dashed empty card: it makes a space, makes you one of
-  its members, and opens it with Set up so it can be named at once.
+- **Today and spaces**, in the middle: **Today** (see "Today" below), then **Who's around**, then the heading with the
+  home word and the space cards. For owners and the admin the last item in the grid is **Add space**, a dashed empty
+  card: it makes a space, makes you one of its members, and opens it with Set up so it can be named at once.
 - **Modules**, on the right: the cards modules provide (see "The Modules column" below), headed with the module word.
   It is hidden while no module has a card.
 
-Under 1200 pixels the Modules go under the space cards. At 760 pixels and below Home is one column: the spaces first,
+Under 1200 pixels the Modules go under the space cards. At 760 pixels and below Home is one column: Today and the spaces first,
 then the chat at a height of its own, then the Modules.
 
 The Lobby is no longer a card or a place you enter. Everyone is still in it, behind the scenes: it is what Home's chat
@@ -251,6 +251,27 @@ Going Home from inside a space, with the logo, **Spaces** or the narrow-layout ,
 stay in the call, set to Away, and the space's card reads **Back to <space>**. Home's chat shows while you are there,
 and a number on the logo counts what was said in it while you were in a space. **Back to <space>** brings the space's
 chat back, with whatever was said in it meanwhile.
+
+### Today
+
+The top of Home's middle column is Today: what to do first, what needs you and what is on, from every space you are in. Its heading is today's date, such as "Wednesday, December 16". Guests have no Today. It shows nothing from a space you may not enter.
+
+- **The next step.** One sentence and one button, first on the page. The button reads **Open** when the sentence is about one thing (it opens that thing in its space, with the module open), and **Enter** when it is about a space (a call is running there). The sentence says why: "Proofread the menu page is overdue by 2 days in Linden Bakery." The server picks it by fixed rules, in this order, and the first that fits wins: a call running in one of your spaces, or something that starts within the hour or is on now; the oldest thing overdue that needs you; the first thing due today; the vote or answer that closes soonest; the next thing on any later day. There is no AI in it.
+- **Needs you.** A list with a count. Overdue first, the oldest first, then what is due today, then votes you have not cast. Each row ends with why: "Overdue by 2 days", "Due today", "Closes today", "Closes tomorrow", "Closes in 4 days" or "Needs your answer".
+- **Today.** What is on today in your spaces' Calendars: whole-day entries first ("All day"), then the rest by time.
+- Each list shows five rows, then a button such as **3 more**. A list with nothing in it is not drawn.
+
+**What counts as needing you.** A task in To-do that is not done and whose day has come. A task has no person on it, so it needs everyone who can change To-do in that space. A poll in Polls that is open and that you have not voted in, if you may vote. An event on today in Calendar. Other modules add nothing yet. Only what you may see in a space you may enter is counted.
+
+To use it:
+
+1. Open Home. Today reads as Home comes into view; until it answers, three grey rows hold its place.
+2. Press the next step's button, or any row, to open that thing in its space. Ctrl-click, Cmd-click, Shift-click or a middle click opens it in a new tab and leaves Home alone.
+3. With nothing to do it says "Nothing needs you today." If you are in no space it says "You're not in any <spaces> yet." (with your environment's word). If it can't be read, it says "Couldn't load today." with **Retry**; Who's around and the space cards still show.
+
+Today reads again when Home comes into view, when the browser tab becomes visible again and when a notice arrives on the bell while Home shows. It does not refresh on a clock, so a change someone makes while you stay on Home shows after one of those. For a screen reader the page is a region named by the date, each list is a list, and "3 things need you" is read when that number changes.
+
+What it shows is read from each kind of object a module offers; a module author adds a kind with the `today` block ([Today API](../api/api-today.md)).
 
 ### The space list
 
@@ -350,6 +371,8 @@ To open it:
 4. Choose **Save** in the bar locked to the foot of the panel. It sends everything at once and closes the panel, with
    a line saying what was saved. **Cancel** drops every change. Escape does the same, and asks "Discard your changes?"
    first if you changed something. A click outside the panel does nothing.
+
+While nothing is changed, the button that closes the panel reads **Done**, not **Cancel**: some controls in Set up act the moment you press them (the module switches, tags, and what a module setting such as **Follows GitHub** does), and **Done** says you are finished with them. Once you change a field that waits for **Save**, it reads **Cancel** again.
 
 If the server refuses something, the panel stays open on the tab it belongs to with the server's sentence, and says
 what did save. Change it and press **Save** again.

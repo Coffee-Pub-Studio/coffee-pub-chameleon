@@ -28,6 +28,8 @@ The token is `agt_` and 43 characters (`agt_` plus 32 random bytes in base64url)
 
 A write is `POST /api/spaces/:id/action` or `POST /api/spaces/:id/chat`, and a post counts as one write even when it is refused (the gate counts first). Every other call on the list is a read, and so is a call the gate refuses, so hammering a closed route is bounded too. A 429 counts against nothing. The day's counts survive a restart. Each module's own per-person limits (`overLimit`) apply as well, and the action route's `too many requests in a minute, slow down` (429).
 
+Adding a file has its own day caps on top of the write it costs: 20 files and 200 MB a (UTC) day for each agent, and 25 MB for one file. They are in code, not settings (`AGENT_FILE_LIMITS` in `server/agent-routes.js`), and counted from the agent's log, so a restart keeps them.
+
 ### `GET /api/agent/me`
 
 For an agent's token only (a person's session answers 403 `This is for an agent's token only.`; no sign-in 401).
@@ -40,12 +42,13 @@ For an agent's token only (a person's session answers 403 `This is for an agent'
   "spaces": [{ "id": "a1b2c3d4", "name": "Moving house" }],
   "limits": {
     "reads": { "perMinute": 60, "perDay": 3000, "usedToday": 12 },
-    "writes": { "perMinute": 20, "perDay": 300, "usedToday": 3 }
+    "writes": { "perMinute": 20, "perDay": 300, "usedToday": 3 },
+    "files": { "fileBytes": 26214400, "perDay": 20, "usedToday": 1, "bytesPerDay": 209715200, "bytesToday": 482113 }
   }
 }
 ```
 
-`spaces` are the spaces the agent is a member of and may enter, never the Lobby. `GET /api/spaces/:id` is not on the list (it answers a member "owners only"); this is how an agent learns its spaces. `name` is the agent's display name as typed, without "(agent)". `chatPost` is whether its owner's **Post in Chat** is on (false for a new agent); see "Chat" below.
+`spaces` are the spaces the agent is a member of and may enter, never the Lobby. `GET /api/spaces/:id` is not on the list (it answers a member "owners only"); this is how an agent learns its spaces. `name` is the agent's display name as typed, without "(agent)". `chatPost` is whether its owner's **Post in Chat** is on (false for a new agent); see "Chat" below. `limits.files` is on an ordinary agent's answer only (a set-up agent has none): the most one file may be (`fileBytes`), the files and bytes it may add in a day (`perDay`, `bytesPerDay`) and what it has used today (`usedToday` files, `bytesToday` bytes); see "Adding a file to the Vault". The key `agentFiles` is in `permissions` while its row is ticked.
 
 ### Reading
 
@@ -64,7 +67,7 @@ All of these are `GET` and `POST` routes that exist for modules, with the same a
 | `POST /api/objects/resolve` | Every pointer in `refs` (the first 50 are read) must be into one of its spaces. |
 | `GET /api/spaces/:id/actions` | Lists only the actions an agent may ask for (below). Needs the member role's `chatRead` (403 `your role cannot do that` without it). |
 
-A scope of `environment`, `spaces` or `person`, or none, is 403 `An agent can't do that.`. Other modules' data, a person's own data, the environment's, and any space the agent is not in, are out of reach. There is no `PUT`, `DELETE`, Clear, restore or upload.
+A scope of `environment`, `spaces` or `person`, or none, is 403 `An agent can't do that.`. Other modules' data, a person's own data, the environment's, and any space the agent is not in, are out of reach. There is no `PUT`, `DELETE`, Clear, restore or module upload. The one way an agent sends bytes is one file into a space's Vault ("Adding a file to the Vault", below).
 
 ### Chat
 
@@ -94,6 +97,35 @@ It answers `{ "message": { "id", "at", "by", "who", "text", "agent": true, "prev
 **Turning posting on or off** is the owner's: `PATCH /api/users/:key` with `{ "chatPost": true | false }` (below). Turning it off stops posting and nothing else; reading Chat and asking for changes go on.
 
 **What this opens.** Everything people write in Chat, guests included, can reach whatever reads it for the agent, which is Claude's context. No check on the server closes that: text in a message can try to steer the assistant (a prompt injection). What the server holds is what the agent can then do: its writes go only through the gated routes above (an action a module's own rules allow, or a labelled post), within its limits, and every call is in the log. Make an agent a member only of spaces whose Chat you are happy for it to read.
+
+### Adding a file to the Vault
+
+An ordinary agent may add one file at a time to a space's Vault, when its owner has ticked **Add files to the Vault** (`agentFiles`, in the Agents group of the Agent column of the Roles grid; off by default, one row for every ordinary agent). It reaches the Vault's own upload route, so every check a person's upload gets applies as well: the types the Vault takes, looking inside the file rather than at its name, the scan of pictures, PDFs and structured files, and the space's, the person's and the server's quotas. A set-up agent has no such route.
+
+**`POST /api/modules/:id/library?space=<id>&name=<file name>`** with the raw file as the body, a `Content-Length` (no chunked body) and a `Content-Type`. `:id` is a module that holds files, the Vault (`vault`). Optional: `visibility=everyone|only-me|people` and, with `people`, `people=<key>,<key>` (members of the space, at most 200). Left out, the file is seen by everyone in the space, as a person's is. It is a write.
+
+What is different for an agent:
+
+- The space must be one of the agent's own (404 `no such <space word>` otherwise), and both rows must be ticked: `agentFiles`, then the Vault's own **Add files** row in the Agent column, as for a member.
+- At most 25 MB a file, whatever the type allows; at most 20 files and 200 MB a day.
+- Where a picture was taken is always removed (`keepPosition` is ignored).
+- It can't read a file's bytes, remove or rename a file, change who sees it after it is added, make a share link, add to a person's own files or add a thumbnail: none of those routes is on the gate's list. A file with no thumbnail shows a type tile in the Vault.
+
+| Status | Error | When |
+|---|---|---|
+| 403 | `An agent can't do that.` | **Add files to the Vault** is off, or the caller is a set-up agent. |
+| 404 | `no such <space word>` | The space is not one of the agent's. |
+| 403 | `Your role can't do that in <Vault>.` | The Vault's **Add files** row is off in the Agent column. |
+| 400 | `Name the file in ?name=.` | `name` is empty or not a usable name. |
+| 411 | `Send the file with its size (Content-Length).` | No `Content-Length`, or a chunked body. |
+| 400 | `There is no file in that.` | An empty body. |
+| 413 | `An agent can add files of at most 25 MB.` | `Content-Length` is over 25 MB. |
+| 429 | `The agent has added as many files as it may today.` (with `Retry-After`, to the next UTC midnight) | 20 files, or 200 MB, are used for the day. |
+| 400, 413, 429, 404, 500 | the Vault's own sentence | The type is not taken (an SVG, a web page, a program, Office files), the name and the contents disagree, a PDF holds scripts, a type's size is over, a quota is full, the person's minute or uploads at once are over, or the file could not be kept. The same sentences a person gets. |
+
+It answers 201 `{ "file": { "id", "name", "type", "group", "size", "by", "at", "hasThumb", "uses", ... }, "pointer": { "module": "vault", "kind": "file", "id", "scope": "space", "space" } }`. `pointer` is what a module's action takes (`ref:vault:file`): Documents' `addFile` and the Whiteboard's `addFile` put the file in a document or on a board. `file.by` is the agent's key, so the Vault shows "Claude (agent)" as who added it.
+
+**Log.** The call's line carries `file` (the file's id, 24 hex characters) and `size` (bytes) on a 201, and never the name or the bytes. A refused add is a line with its status. **Undo.** The add is kept in the agents' records as an `added` change whose object is the file (`library: true`), for 7 days. It shows in **What it changed** and an owner, the admin or a moderator who may see the file and may remove other people's files can undo it, which removes the file from the Vault for good ("What it changed and Undo", below).
 
 ### Asking a module to do something
 
@@ -157,7 +189,7 @@ An agent never deletes. With **Ask to delete** ticked in the Agent column of the
 
 ### What it changed and Undo
 
-**`GET /api/spaces/:id/agent-review`** (owners, the admin, the space's moderators) answers `{ waiting, done, days }`: the delete asks waiting here, oldest first (title, `madeBy`, what goes with it and links only for a person who may read the module there), and every agent's object changes here, newest first, for 7 days, each `{ id, change: "added" | "edited" | "deleted" | "commented", space, object, count?, moduleName, title, at, text, undone, undoneAt?, undoneBy?, undoable, why? }`. **`POST /api/spaces/:id/changes/:changeId/undo`** (the same people) puts one back, only if they could make that change themselves; 404 for no such change; 409 with one sentence when it cannot be undone now (`That has been changed since, so undo would lose that change.`, `Something new is there now.`, `That was undone already.`, `That is too old to undo.`, `That is gone.`, `Too large to undo.`). Each undo adds an activity line. `GET /api/users/:key/changes` and `.../changes/:id/undo` serve both kinds of agent for owners. The record keeps keys and ids only, never a value, in `agent-records.json`. A change to an issue pulled from GitHub also keeps `fields`, the names of the parts it changed, so its Undo puts back only those; a `commented` change is an agent's comment on an issue (the record keeps the comment's id, nothing else), and its Undo deletes the comment on GitHub, for an owner with the right to change GitHub there ([api-modules](api-modules.md), "Writing back to the service").
+**`GET /api/spaces/:id/agent-review`** (owners, the admin, the space's moderators) answers `{ waiting, done, days }`: the delete asks waiting here, oldest first (title, `madeBy`, what goes with it and links only for a person who may read the module there), and every agent's object changes here, newest first, for 7 days, each `{ id, change: "added" | "edited" | "deleted" | "commented", space, object, count?, moduleName, title, at, text, undone, undoneAt?, undoneBy?, undoable, why? }`. A file the agent added to the Vault is an `added` line whose `object` is the file (`kind: "file"`), with the file's name as `title` while it is there; it is listed only for a person who may see that file. **`POST /api/spaces/:id/changes/:changeId/undo`** (the same people) puts one back, only if they could make that change themselves; 404 for no such change; 409 with one sentence when it cannot be undone now (`That has been changed since, so undo would lose that change.`, `Something new is there now.`, `That was undone already.`, `That is too old to undo.`, `That is gone.`, `Too large to undo.`). Each undo adds an activity line. Undoing an added file removes it, as a person's removal does (the places that link to it read "File removed"): it needs the same right to remove other people's files, and answers 403 `Your role can't remove other people's files in <Vault>.` without it, and 404 for a file the person may not see. `GET /api/users/:key/changes` and `.../changes/:id/undo` serve both kinds of agent for owners. The record keeps keys and ids only, never a value, in `agent-records.json`. A change to an issue pulled from GitHub also keeps `fields`, the names of the parts it changed, so its Undo puts back only those; a `commented` change is an agent's comment on an issue (the record keeps the comment's id, nothing else), and its Undo deletes the comment on GitHub, for an owner with the right to change GitHub there ([api-modules](api-modules.md), "Writing back to the service").
 
 **One line a request.** What an agent adds, edits and removes in one module and space with one request is one line in the list, at the place of its newest change, and one Undo: `id` is the id of the request's first change, `change` is `added` when the request made every object the line names and `edited` otherwise, and `count` is how many objects it names when more than one (`text` reads "Claude (agent) added 3 tasks in To-do", or "changed 4 objects" for several kinds). A change that has no request, an approved delete of a whole object and a comment each stand alone. The Undo of a line is whole or refused whole: it puts back each edited key's earlier value, takes away each key the request added, and brings back each part the request removed, and a key changed since refuses all of it, with one of the sentences above.
 
@@ -222,6 +254,7 @@ All three answer 404 `no such user` for an unknown key and 400 `That account is 
 | `action` | `<module>:<name>` for an action request. |
 | `request` | The request's id for an action request. |
 | `message` | For Chat: a post's message id (12 hex characters), or how many messages a read carried (a whole number); else `null`. Never text. |
+| `file`, `size` | On a file added to the Vault (a 201) only: the file's id and its size in bytes. Never the name or the bytes. |
 | `status` | The HTTP status the call got. |
 | `address` | An IP address, or `null`. |
 | `kind` | `read` or `write`; `null` for a note (a 429, or a 401 for a token that is the agent's but no longer good: written at most once a minute for each). |
@@ -281,8 +314,11 @@ All arguments are strict: an argument the tool doesn't list is an error. `space`
 | `ask_status` | `id` | `GET /api/agent/asks/:id` | read |
 | `read_chat` | `space`, `before?` | `GET /api/spaces/:id/chat` | read |
 | `post_chat` | `space`, `text` | `POST /api/spaces/:id/chat` | write; needs **Post in Chat** |
+| `add_file` | `space`, `name`, exactly one of `text` (Markdown; the name ends `.md`) or `data` (base64), `visibility?`, `people?` (keys from `list_members`) | `POST /api/modules/vault/library` | write; needs **Add files to the Vault** (`agentFiles`) |
 
 `read_weather` takes the module whose days they are and names none itself; without a `module` it reads the space's own place and day (the strip's chip): a module without days answers that it has no weather, and `{ configured: false }` means weather is off, not accepted or not chosen. Its errors are the route's own sentences. `ask_to_delete` is annotated destructive, since a person may delete what it names. A set-up agent is shown only its own tools (`me`, `list_templates`, `list_icons`, `list_people`, `make_space`, `change_space`, `ask_owner` and `ask_status`).
+
+`add_file` sends the bytes to the route above as a raw body with the type (`text/markdown` for `text`, else `application/octet-stream`), so every check is the route's. A tool call is written by the model, so base64 suits a small file (about 2 MB at most through `/mcp`); a larger one goes to the route directly with the token. An agent connected by sign-in (see [plan-mcp-oauth](../plans/plan-mcp-oauth.md)) has no token for a direct call, so it adds only what fits the tool. The tool's answer is the route's `file` and `pointer`.
 
 `tools/list` gives each tool's `name`, `title`, `description`, `inputSchema` and `annotations` (`readOnlyHint` true for the reads). Each wrapped route answers as in Part 1, with the same narrowing and refusals.
 
@@ -302,7 +338,7 @@ A tool's answer is `result.content[0].text`: the route's JSON on success. A rout
 | 400 | -32600 | `That is not a JSON-RPC 2.0 message.` | Not an object with `jsonrpc: "2.0"`, or a message with neither method nor result. |
 | 400 | -32600 | `id is a number, or text of at most 200 characters.` | The `id` is another type or too long. |
 | 400 | -32600 | `This server speaks MCP 2025-11-25, 2025-06-18 or 2025-03-26.` | An unsupported `MCP-Protocol-Version`. |
-| 413 | -32600 | `The message is over 64 KB.` | The body is too large. |
+| 413 | -32600 | `The message is over 64 KB.` | The body is too large. A `tools/call` of `add_file` may be up to 3 MB: past that, or any other message past 64 KB, answers `The message is over 3 MB.` or this one. |
 | 403 | none (`{ "error" }`) | `This request came from another site, so it was refused.` | A foreign `Origin`. |
 | 200 | -32601 | `There is no such method.` | An unknown method. |
 | 200 | -32602 | `There is no tool named <name>.` | An unknown tool. |
@@ -321,3 +357,5 @@ Part 4 was written from `server/mcp.js` and the header of `tools/check-mcp.mjs`,
 The server-carried actions, delete asks, `read_weather` and the new tools were written on `fa5ea4bd` from the code's own comments and the descriptions of the pull requests that built them (#1065 to #1116), read as code. They are covered by `tools/check-module-actions.mjs`, `tools/check-agent-delete-asks.mjs`, `tools/check-agent-review.mjs`, `tools/check-weather.mjs` and `tools/check-mcp.mjs`, which the builders reported passing; none was run for this page. Not verified by anyone: a real MCP client, a hosted server with two environments, limits under real concurrent load, and a real Docker container's sandbox.
 
 The changes of step 11d (uploaded modules carried on the server, `may` and `why`, no wait route, `read_weather` taking a `module`) were written from `server/index.js`, `server/mcp.js` and the plan's progress notes, read as code. The tools that cover them (`tools/check-module-actions.mjs`, `tools/check-mcp.mjs`, `tools/check-agent-tokens.mjs`, `tools/check-weather.mjs`) were not run for this page.
+
+The Vault file section and `add_file` were written from `server/index.js`, `server/agent-routes.js`, `server/agent-log.js`, `server/agent-records.js` and `server/mcp.js` on `0f1a78af`, read as code. `tools/check-agent-vault.mjs` is the check built for them (the row off, a picture landing with the agent as `by`, the caps, the log line, Undo, `add_file`, the 3 MB message); it was not run for this page. No real Claude was connected to add a file.
