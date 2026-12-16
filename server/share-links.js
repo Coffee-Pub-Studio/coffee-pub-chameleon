@@ -65,7 +65,8 @@ const PAGE_HEADERS = {
 // The embed's page (/embed/<token>): the same headers but for framing. No X-Frame-Options (it can't name origins, and a DENY
 // would win); the CSP's frame-ancestors names the origins its maker listed, else 'none'. It frames nothing itself.
 // An origin is exactly https://host[:port], lowercase: letters, digits and hyphens in dot-separated labels, a port 1 to 65535
-// with no leading zero; never a wildcard, a path, a scheme other than https, or anything a CSP would read as more.
+// with no leading zero; never a wildcard, a path, a scheme other than https, or anything a CSP would read as more. The header and the
+// page's height message also take each listed host's www twin (embedTwin).
 const EMBED_ORIGINS_MAX = 5;
 const LABEL = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
 const EMBED_ORIGIN_RE = new RegExp(`^https://${LABEL}(?:\\.${LABEL})*(?::([1-9][0-9]{0,4}))?$`);
@@ -77,9 +78,27 @@ function embedOrigin(raw) {
   if (!m || s.length > 8 + 253 + 6 || (m[1] && Number(m[1]) > 65535)) return null;
   return s;
 }
-// The frame-ancestors source list for a kept list of origins: each one checked again (never trusted from disk), at most five.
-function frameAncestors(origins) {
+// The other form of an origin's host, same scheme and port: https://www.example.com for https://example.com and the other way round
+// (Thomas, 2026-12-11; no other subdomain, no wildcard). A host that is an IP address (its last label is all digits), `localhost` or any
+// single label has none. Null when there is none.
+function embedTwin(origin) {
+  const m = /^https:\/\/([^:]+)(:[0-9]+)?$/.exec(origin);
+  if (!m) return null;
+  const host = m[1];
+  const bare = host.startsWith('www.') ? host.slice(4) : host;
+  const labels = bare.split('.');
+  if (labels.length < 2 || /^[0-9]+$/.test(labels[labels.length - 1])) return null;
+  return embedOrigin(`https://${host.startsWith('www.') ? bare : `www.${host}`}${m[2] || ''}`);
+}
+// What an embed page may be framed by, and what it tells its height: the kept origins (each checked again, never trusted from disk,
+// at most five) and then each one's www twin. The twins are not counted in the five and a twin already listed is not added twice.
+function embedAllowed(origins) {
   const list = [...new Set((Array.isArray(origins) ? origins : []).map(embedOrigin).filter(Boolean))].slice(0, EMBED_ORIGINS_MAX);
+  return [...new Set([...list, ...list.map(embedTwin).filter(Boolean)])];
+}
+// The frame-ancestors source list for a kept list of origins.
+function frameAncestors(origins) {
+  const list = embedAllowed(origins);
   return list.length ? list.join(' ') : "'none'";
 }
 const embedHeaders = (origins) => {
@@ -609,5 +628,5 @@ function mountSharedDoor(app, deps) {
 module.exports = {
   LinkRecords, LinkError, Window, mountSharedDoor, checkPasswordText, newToken, tokenHash, writeAtomic,
   ENDED, COOKIE, TOKEN_RE, PAGE_CSP, PAGE_HEADERS, API_HEADERS, TRIES, UNLOCKS_PER_MINUTE, PASSWORD_MIN,
-  embedOrigin, frameAncestors, embedHeaders, EMBED_ORIGINS_MAX, EMBED_SCRIPT_HEADERS,
+  embedOrigin, embedAllowed, frameAncestors, embedHeaders, EMBED_ORIGINS_MAX, EMBED_SCRIPT_HEADERS,
 };
