@@ -1639,15 +1639,17 @@ function findingGroups(list) {
   }
   return [...groups].map(([check, items]) => `<div class="module-finding-group"><strong>${escapeHtml(check)}</strong><ul>${items.map((f) => `<li>${escapeHtml(f.text)}${f.file ? ` <span class="sdk-card-sub">${escapeHtml(f.file)}${f.line ? `:${escapeHtml(String(f.line))}` : ''}</span>` : ''}</li>`).join('')}</ul></div>`).join('');
 }
-function uploadedChecks(m) {
-  if (m.source === 'bundled') return '';
+// The module check's findings, as HTML ('' when there are none).
+function findingsHtml(m) {
   const list = m.findings || [];
-  const parts = [];
-  if (list.length) {
-    const rest = list.slice(FINDINGS_SHOWN);
-    parts.push(`<div class="module-findings"><p class="sdk-card-sub"><strong>The check found ${list.length} ${list.length === 1 ? 'thing' : 'things'} to look at.</strong> It is advice only; ${escapeHtml(word('module', { a: true }))} with findings still installs.</p>${findingGroups(list.slice(0, FINDINGS_SHOWN))}${rest.length ? moreHtml(findingGroups(rest), { label: `Show all ${list.length}` }) : ''}</div>`);
-  }
-  const run = m.serverRun;
+  if (m.source === 'bundled' || !list.length) return '';
+  const rest = list.slice(FINDINGS_SHOWN);
+  return `<div class="module-findings"><p class="sdk-card-sub"><strong>The check found ${list.length} ${list.length === 1 ? 'thing' : 'things'} to look at.</strong> It is advice only; ${escapeHtml(word('module', { a: true }))} with findings still installs.</p>${findingGroups(list.slice(0, FINDINGS_SHOWN))}${rest.length ? moreHtml(findingGroups(rest), { label: `Show all ${list.length}` }) : ''}</div>`;
+}
+// The admin's approval to run an uploaded module's actions on the server, as HTML ('' for a module with none): one drawn piece,
+// shared by the whole card ('full'), the head of a module's own tab ('tab') and its foot ('more').
+function serverRunHtml(m) {
+  const run = m.source === 'bundled' ? null : m.serverRun;
   if (run) {
     const admin = mayApproveServerRun();
     const hash = run.sha256 ? run.sha256.slice(0, 12) : null;
@@ -1665,17 +1667,19 @@ function uploadedChecks(m) {
         lines.push(`<div class="row"><button class="btn btn-primary" data-module-action="server-run-approve"${hash ? '' : ' disabled'} type="button">Let agents run this ${escapeHtml(word('module'))}'s actions on the server</button></div>`);
       } else lines.push('<p class="sdk-card-sub module-waiting">Waiting for the admin to approve running it on the server.</p>');
     }
-    parts.push(`<div class="module-serverrun" data-hash="${escapeHtml(run.sha256 || '')}">${lines.join('')}</div>`);
+    return `<div class="module-serverrun" data-hash="${escapeHtml(run.sha256 || '')}">${lines.join('')}</div>`;
   }
-  return parts.join('');
+  return '';
 }
+const uploadedChecks = (m) => `${findingsHtml(m)}${serverRunHtml(m)}`;
 
 // An installed module's card, in one of four shapes (#264):
 //   'row'  on the Configuration tab, for a module that is on: its head (the switch), notes and what it does; its name
 //          opens its tab, where the rest is;
 //   'full' on the Configuration tab, for a module that is off (it has no tab): everything, so what it asks for is read
 //          before it is turned on, and its versions and Uninstall are still within reach;
-//   'tab'  the top of its own tab: its head, notes, what it does and the name it is shown as;
+//   'tab'  the top of its own tab: its head, notes, what it does, the name it is shown as and, for an uploaded module with actions
+//          for agents, the admin's approval to run them on the server;
 //   'more' the foot of its own tab: what it is approved to do, how it runs, its versions and Uninstall.
 function moduleCard(m, shape = 'full') {
   // Where it shows (a person's own data is not a place of its own).
@@ -1739,7 +1743,7 @@ function moduleCard(m, shape = 'full') {
     return el;
   }
   el.innerHTML = shape === 'row' ? `${head}${about}`
-    : shape === 'tab' ? `${head}${about}${shownAsLink(m)}<p class="status" id="module-tab-status" role="status"></p>`
+    : shape === 'tab' ? `${head}${about}${shownAsLink(m)}${serverRunHtml(m)}<p class="status" id="module-tab-status" role="status"></p>`
       : `${head}${about}${shownAsLink(m)}${approvals}${actions}`;
   // Built for an older version of the product (its module.json uses a name that has since changed): it can't be turned on until its author
   // updates it. Say so plainly, and what exactly, and offer no switch; Update, another version and Uninstall still work.
@@ -1977,6 +1981,15 @@ async function loadActivity() {
 }
 setInterval(() => { if (!document.hidden && current === 'modules') loadActivity(); }, 15000);
 
+// Another admin approved, withdrew, installed or turned something on or off: the server tells every open page (brand.js turns its
+// 'modules' event into this one, and sends it again when the stream comes back), and the list is drawn again from the server.
+let modulesChangedTimer = 0;
+document.addEventListener('app:modules-changed', () => {
+  if (!modulesLoaded) return;
+  clearTimeout(modulesChangedTimer);
+  modulesChangedTimer = setTimeout(() => loadModules().catch(() => {}), 300);
+});
+
 // The AI section (the company, model, key, allowance, use and what AI may see): AI Assistant turns AI on (its switch is in its
 // card, under Modules), and the key is write-only. Its setup, loaded as the section opens; a save draws the list again.
 const aiForm = mountAiForm({ get: '/api/ai', put: '/api/ai', models: '/api/ai/models', source: true, cap: true, usage: true, onSave: () => loadModules() });
@@ -2140,6 +2153,8 @@ $('manage').addEventListener('change', async (event) => {
     if (!await confirmDialog({ title: `${names} needs ${shownName(m)}. Turn ${m.dependents.length === 1 ? 'it' : 'them'} off too?`, action: 'Turn off', kind: 'destructive' })) { input.checked = true; return; }
     force = true;
   }
+  // Turning it off takes back its approval to run actions on the server: said first, only for one that has it.
+  if (!enable && m.serverRun?.approved && !await confirmDialog({ title: `Turn off ${shownName(m)}?`, message: 'This takes back its approval to run actions on the server. Turning it on again needs approving again.', action: 'Turn off', kind: 'destructive' })) { input.checked = true; return; }
   if (enable && m.needsApproval && !await confirmDialog({ title: `Turn on ${shownName(m)}?`, message: 'This approves what it asks for, listed under its name.', action: 'Turn on' })) { input.checked = false; return; }
   input.disabled = true;
   try {
@@ -2228,7 +2243,7 @@ $('manage').addEventListener('click', async (event) => {
       if (!await confirmDialog({ title: `Switch ${shownName(m)} to version ${version}?`, message: 'Its data stays as it is.', action: 'Switch' })) return;
       await api('POST', `/api/modules/${m.id}/rollback`, { version });
     } else if (button.dataset.moduleAction === 'uninstall') {
-      if (!await confirmDialog({ title: `Uninstall ${shownName(m)}?`, message: m.dependents?.length ? `${m.dependents.map(shownNameOf).join(' and ')} needs it and will be turned off.` : '', action: 'Uninstall', kind: 'destructive' })) return;
+      if (!await confirmDialog({ title: `Uninstall ${shownName(m)}?`, message: [m.dependents?.length ? `${m.dependents.map(shownNameOf).join(' and ')} needs it and will be turned off.` : '', m.serverRun?.approved ? 'This also takes back its approval to run actions on the server.' : ''].filter(Boolean).join('\n\n'), action: 'Uninstall', kind: 'destructive' })) return;
       const wipe = await confirmDialog({ title: `Also delete ${shownName(m)}'s saved data?`, message: `Keep it, and a later reinstall picks up where it left off.\n\nFiles you placed in the ${word('module')}'s own folder (a map file, say) are never deleted.`, action: 'Delete data too', cancel: 'Keep data', kind: 'final' });
       await api('DELETE', `/api/modules/${m.id}?keepData=${wipe ? 0 : 1}`);
     }
