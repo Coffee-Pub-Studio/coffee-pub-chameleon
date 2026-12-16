@@ -48,12 +48,13 @@ function stored(id, title, text, extra = {}) {
 }
 const TEXT = '# Plan\n\nIntro words.\n\n## Day one\n\nWalk to the castle.\n\n## Day two\n\nTake the tram.\n\n# Notes\n\nBring a hat.\n';
 const DOC = (text = TEXT, extra = {}) => stored('doc00001', 'Trip plan', text, extra);
-// A world where the Vault says what it says about these files: { id: name } seen, or an error for one.
+// A world where the Vault says what it says about these files: { id: name } seen, or an error for one. A file may be { name, group }, as the
+// Vault's fact says it ('image', 'audio', 'video' or 'document'); a bare name is a fact with no group.
 const world = (rows, files = {}, errors = {}) => ({
   space: SPACE,
   rows,
   summaries: [
-    ...Object.entries(files).map(([id, name]) => ({ ref: file(id), title: name, kind: 'file' })),
+    ...Object.entries(files).map(([id, f]) => ({ ref: file(id), title: typeof f === 'string' ? f : f.name, kind: 'file', ...(typeof f === 'string' || !f.group ? {} : { group: f.group }) })),
     ...Object.entries(errors).map(([id, error]) => ({ ref: file(id), error })),
   ],
 });
@@ -120,6 +121,21 @@ await test('any other file goes in as a link line named by its file name, at the
   assert.match(textOf(pic.runner, rows), /\n!\[The harbour at dusk\]\(object:vault:file:i1\)\n$/);
   const noEnding = await run({ file: file('x1') }, world(rows, { x1: 'chart' }));
   assert.match(textOf(noEnding.runner, rows), /\n\[chart\]\(object:vault:file:x1\)\n$/, 'a name with no picture ending is a link line, never a broken picture');
+});
+
+await test('the Vault\'s group tells a picture: one with no ending in its name is a picture, a PDF named like a picture is not; no group falls back to the ending', async () => {
+  const rows = DOC();
+  const noEnding = await run({ file: file('x1') }, world(rows, { x1: { name: 'chart', group: 'image' } }));
+  assert.ok(!noEnding.runner.refused && !noEnding.page.refused, noEnding.runner.refused || noEnding.page.refused);
+  assert.equal(textOf(noEnding.runner, rows), `${TEXT}\n![chart](object:vault:file:x1)\n`, 'group image: a picture, whatever the name');
+  assert.equal(textOf(noEnding.page, rows), textOf(noEnding.runner, rows), 'the page adapter agrees');
+  assert.equal(noEnding.runner.data.note, 'Added the picture "chart" at the end of the document.');
+  const pdf = await run({ file: file('x2') }, world(rows, { x2: { name: 'scan.png', group: 'document' } }));
+  assert.equal(textOf(pdf.runner, rows), `${TEXT}\n[scan.png](object:vault:file:x2)\n`, 'group document: a link line, whatever the name says');
+  const audio = await run({ file: file('x3') }, world(rows, { x3: { name: 'song', group: 'audio' } }));
+  assert.equal(textOf(audio.runner, rows), `${TEXT}\n[song](object:vault:file:x3)\n`);
+  const noGroup = await run({ file: file('x4') }, world(rows, { x4: 'Harbour.webp' }));
+  assert.equal(textOf(noGroup.runner, rows), `${TEXT}\n![Harbour](object:vault:file:x4)\n`, 'no group: the name\'s ending, as before');
 });
 
 await test('a file already in the text goes in again without counting twice; the same file is linked once', async () => {

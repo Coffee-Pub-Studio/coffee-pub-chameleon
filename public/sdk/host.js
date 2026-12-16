@@ -8572,7 +8572,8 @@
   // The facts, the same plain data the runner hands a library: `space` { id, name, currency, defaultCurrency, phases: [{ id,
   // label, main }], bands } (`currency` the space's budget's, `defaultCurrency` the server's; `label` the phase's name as the space
   // shows it; bands: host.util.phaseTimeline(), [] without phases), `people` [{ key, name }], `refs` { <objectKey>: { title,
-  // subtitle, kind, copy?, original? } } for each pointer in the input, as this person may see it (`original`, for a copy:
+  // subtitle, kind, group?, copy?, original? } } for each pointer in the input, as this person may see it (`group`, for a Vault
+  // file only: 'image', 'audio', 'video' or 'document'; `original`, for a copy:
   // { module, name } of what it copies), `settings` the module's settings as host.settings.get() gives them ({} when they can't be
   // read), and `util`: the SDK's plain, localWhen, detailLines, time, ymd, parseYmd, objectKey, id, word, label, order and rollup,
   // the only functions it gets, and geo, the frozen place helpers.
@@ -8732,6 +8733,8 @@
         const k = util.objectKey(p);
         if (!s || s.error) { refs[k] = { error: (s && s.error) || 'unavailable' }; return; }
         refs[k] = { title: typeof s.title === 'string' ? s.title : '', subtitle: typeof s.subtitle === 'string' ? s.subtitle : '', kind: s.kind || p.kind };
+        // A library's file (the Vault's) also says its kind of file, as the server's fact does: `group`.
+        if (p.kind === 'file' && typeof s.group === 'string' && s.group) refs[k].group = s.group;
         if (s.copy === true && libraryPlain(s.twinOf)) { refs[k].copy = true; copies.push([k, s.twinOf]); }
       });
       if (copies.length) {
