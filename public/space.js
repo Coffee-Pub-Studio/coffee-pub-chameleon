@@ -11,7 +11,7 @@ import { renderModuleSettings, holdLinkReturn } from '/module-settings.js';
 import { actionBar } from '/action-bar.js';
 import { openManageTabs } from '/manage-tabs.js';
 import { createCanvas } from '/canvas.js';
-import { layoutDiffers, shapeColumns, COLUMN_IDS } from '/layouts.js';
+import { shapeColumns, COLUMN_IDS } from '/layouts.js';
 import { SHAPES, shapeById } from '/layout-shapes.js';
 import { createLayoutPicker, cleanText } from '/layout-picker.js';
 import { conferenceAllowed, firstVisitLayout, shouldAutoJoin } from '/opens-with.js';
@@ -1261,7 +1261,6 @@ const canvas = createCanvas({
   onPopBlocked: () => setStatus(POPUP_BLOCKED, true),
   // The layouts are read again each time a tab's menu opens (tabMenuItems draws its Layouts section).
   onMenu: (open) => { if (open) refreshLayouts(); },
-  onArrange: () => arrangementChanged(),
   // A person opens a module while the Conference layout hides the canvas (a link in the chat, a switch in the Layout
   // menu, a fact in the status strip): the first other workspace comes back first, so it opens where it can be seen. The call
   // stays on and goes back to the column. Never for a module asking for another by itself (canvas.js, personOpens).
@@ -2598,7 +2597,9 @@ async function refreshSpaceLook() {
   if (!here || here.pending) return;
   const id = lookSpaceOf(here, here.id);
   const look = await fetchSpaceLook(id);
-  if (currentSpace === here && !viewingHome) adoptLook(id, look);
+  if (currentSpace !== here) return;
+  if (viewingHome) heldLook = look ? { id, look } : null; // Home shows the environment's words: the new look waits for Back
+  else adoptLook(id, look);
 }
 const phaseSpaceRecord = () => (currentSpace && !currentSpace.isAside ? presenceSpaces.find((r) => r.id === currentSpace.id) || currentSpace : null);
 const phasesWanted = () => templatePhases.length > 0 && Boolean(phaseRule());
@@ -4658,7 +4659,6 @@ function markLayoutTabs() {
   for (const b of layoutTabsEl.querySelectorAll(':scope > [data-layout-tab]')) {
     if (b.dataset.layoutTab === shown) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   }
-  placeModified();
 }
 // A press shows the tab's workspace, one click, no confirm; the keyboard stays on the tab. The bars are drawn again (the
 // focused module's own tools change with the workspace).
@@ -4669,7 +4669,6 @@ function markLayoutTabs() {
 function pressLayoutTab(id, from = null, { remember = true, fresh = false } = {}) {
   if (!layoutTabList().some((t) => t.layout === id)) return;
   currentLayoutTab = id;
-  layoutBase = null;
   renderLayoutTabs();
   nav.draw();
   showFavoritesNote('');
@@ -4684,66 +4683,12 @@ function pressLayoutTab(id, from = null, { remember = true, fresh = false } = {}
     if (id === 'conference') syncConferenceView(); // whatever the load did: the tab shown and the page agree
   }
   if (id === 'conference') layoutNote('Conference layout.');
-  rebaseLayout();
   paintNoWorkspace();
   canvas.refreshMenu();
   if (remember) rememberLayout(id);
   sayWhere();
 }
 
-// Modified (Thomas, 2026-11-11): the layout shown is a layout for everyone and the arrangement is no longer what it was
-// when it was shown. `layoutBase` is the arrangement a moment after the layout was shown (the canvas fits a load to the
-// window, so the stored definition itself would differ at once); layoutDiffers() (layouts.js) compares it with the canvas
-// now, once a frame after a change (never per mouse move). The word alone: a layout for everyone is changed with Edit.
-// Nothing is stored; a guest, the editable workspaces and the fixed tabs (remembered by themselves, or fixed) never show it.
-let layoutBase = null;
-let layoutModified = false;
-let layoutBaseTimer = 0;
-let layoutCheckFrame = 0;
-const layoutModifiedEl = document.createElement('span');
-layoutModifiedEl.id = 'layout-modified';
-layoutModifiedEl.className = 'layout-modified';
-layoutModifiedEl.hidden = true;
-function setModified(on) {
-  layoutModified = on;
-  placeModified();
-  canvas.refreshMenu();
-}
-function rebaseLayout() {
-  clearTimeout(layoutBaseTimer);
-  layoutBase = null;
-  if (layoutModified) setModified(false);
-  const id = currentLayoutTab;
-  // A locked workspace has no "Modified": a resize there is this person's own, kept for them (plan-shared-workspaces.md).
-  if (!findLayout(id) || isLockedTab(id) || guestToken || me?.role === 'guest') return;
-  layoutBaseTimer = setTimeout(() => {
-    if (currentLayoutTab !== id) return;
-    layoutBase = canvas.captureLayout();
-    checkModified();
-  }, 400);
-}
-function arrangementChanged() {
-  if (!layoutBase || layoutCheckFrame) return;
-  layoutCheckFrame = requestAnimationFrame(() => { layoutCheckFrame = 0; checkModified(); });
-}
-function checkModified() {
-  if (!layoutBase) return;
-  const cap = canvas.captureLayout();
-  const now = layoutDiffers(layoutBase, cap);
-  if (now !== layoutModified) setModified(now);
-}
-// The mark beside the tab shown: "Modified".
-function placeModified() {
-  const layout = layoutModified ? findLayout(currentLayoutTab) : null;
-  const tab = layout ? layoutTabsEl.querySelector(`:scope > [data-layout-tab="${CSS.escape(layout.id)}"]`) : null;
-  if (!layout || !tab) { layoutModifiedEl.hidden = true; return; }
-  // The word alone: a layout for everyone is a shape, changed with Edit (plan-layout-picker.md, decision 5).
-  layoutModifiedEl.replaceChildren(layoutModifiedEl.ownerDocument.createTextNode('Modified'));
-  let after = tab; // after the tab's faces and caret, which belong to it
-  while (after.nextElementSibling?.matches('.layout-tab-side, .layout-tab-menu')) after = after.nextElementSibling;
-  after.after(layoutModifiedEl);
-  layoutModifiedEl.hidden = false;
-}
 layoutTabsEl.addEventListener('click', (event) => {
   const side = event.target.closest('[data-tab-side]');
   if (side) { openTabMenu(side.dataset.tabSide, side); return; }
@@ -7542,7 +7487,6 @@ function enterSpace({ joinCall = false } = {}) {
   syncConferenceView();
   canvas.restore({ tab: currentLayoutTab, ...startOf(currentLayoutTab) });
   if (currentLayoutTab === 'conference') { syncConferenceView(); layoutNote('Conference layout.'); }
-  rebaseLayout();
   applyColumnPref(); // the always-on column, open or a rail, as this space was left
   const enteredId = currentSpace.id;
   refreshLayouts(); // drawn again: the tab shown marked, the faces

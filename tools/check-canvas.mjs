@@ -2330,7 +2330,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   {
     const sync = spaceJs.slice(spaceJs.indexOf('function syncConferenceView()'), spaceJs.indexOf('const POPUP_BLOCKED'));
     if (!sync || /stopCall|hangUp|closeBuiltin|leftCall/.test(sync)) fail(F, 'showing and leaving the Conference layout never hangs up or closes the call (syncConferenceView)');
-    const press = spaceJs.slice(spaceJs.indexOf('function pressLayoutTab('), spaceJs.indexOf('// Modified (Thomas, 2026-11-11)'));
+    const press = spaceJs.slice(spaceJs.indexOf('function pressLayoutTab('), spaceJs.indexOf("layoutTabsEl.addEventListener('click'"));
     if (!/if \(id !== 'conference'\) syncConferenceView\(\);\n  try \{\n    canvas\.showWorkspace\(id, \{ \.\.\.startOf\(id\), fresh \}\);\n  \} finally \{\n    noteUnderFavorites = false;\n    if \(id === 'conference'\) syncConferenceView\(\);/.test(press) || !/if \(id === 'conference'\) layoutNote\('Conference layout\.'\);/.test(press)) fail(F, 'every tab is a workspace shown through canvas.showWorkspace with its own start; another tab gets the canvas back before it opens, and the Conference tab shows the Conference layout and says so');
     if (/stopCall|hangUp|closeBuiltin\('conference'\)/.test(press)) fail(F, 'pressing a layout tab never hangs up');
   }
@@ -3037,7 +3037,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   const spaceJs = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   if (!spaceJs.includes('const isLockedTab = (id) => Boolean(findLayout(id) || findSystemLayout(id));')) fail('public/space.js', 'a shared or module workspace is locked, for everyone');
   if (!/base: null, locked: true \};\n  return \{ start: null, base: null, locked: false \};/.test(spaceJs)) fail('public/space.js', 'startOf says whether the workspace is locked');
-  if (!spaceJs.includes('if (!findLayout(id) || isLockedTab(id) ||')) fail('public/space.js', 'a locked workspace shows no "Modified"');
+  if (/layoutBase|rebaseLayout|placeModified|layout-modified/.test(spaceJs)) fail('public/space.js', 'a locked workspace shows no "Modified": the mark is gone with its code (GitHub #1509)');
 }
 
 if (problems.length) {

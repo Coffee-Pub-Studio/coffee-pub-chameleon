@@ -816,7 +816,7 @@ test('the layout tabs (plan-layout-views.md, steps 2 and 3; plan-left-nav-layout
   // start (startOf: a shared one's shape and the version arranged from, a module's own, one the person added); the canvas
   // puts back this person's arrangement of it. The bars are drawn again (the focused module's tools change with it).
   const press = space.slice(space.indexOf('function pressLayoutTab('), space.indexOf("layoutTabsEl.addEventListener('click'"));
-  assert.match(press, /currentLayoutTab = id;\n\s*layoutBase = null;\n\s*renderLayoutTabs\(\);\n\s*nav\.draw\(\);/);
+  assert.match(press, /currentLayoutTab = id;\n\s*renderLayoutTabs\(\);\n\s*nav\.draw\(\);/);
   assert.match(press, /canvas\.showWorkspace\(id, \{ \.\.\.startOf\(id\), fresh \}\);/, 'one path for every tab');
   assert.ok(!/holdMemory|loadLayout|isEditable/.test(press), 'nothing held, nothing loaded over an arrangement');
   assert.ok(!/showView|viewFrame|destinationsNow/.test(press), 'no view code: one path for every tab');
@@ -3180,44 +3180,22 @@ test('a selected, active, on or current state is a fill: no state rule adds a bo
   assert.deepEqual(bad, [], `show the state with a fill token, not a border, outline or ring (--selected-bg):\n  ${bad.join('\n  ')}`);
 });
 
-const layoutsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nav-layouts-')); // layouts.js takes the grid arithmetic from /snap-grid.js; the copy reads it beside it
-for (const f of ['layouts.js', 'snap-grid.js']) fs.writeFileSync(path.join(layoutsDir, f.replace('.js', '.mjs')), fs.readFileSync(path.join(ROOT, 'public', f), 'utf8').replace(/from '\/([\w-]+)\.js'/g, "from './$1.mjs'"));
-const { layoutDiffers } = await import(pathToFileURL(path.join(layoutsDir, 'layouts.mjs')).href);
-test('Modified (layout menu, 2026-11-11): layoutDiffers() compares arrangements; no temporary tab; no Update, and who sees the mark', () => {
-  const base = () => ({ arrange: 'dock', snap: { all: false, pitch: 100 }, modules: [{ id: 'chat', mode: 'dock', dockW: 400 }, { id: 'todo', mode: 'dock', dockW: 360 }] });
-  assert.equal(layoutDiffers(base(), base()), false, 'equal');
-  assert.equal(layoutDiffers(base(), { ...base(), modules: [{ id: 'chat', mode: 'dock', dockW: 401 }, { id: 'todo', mode: 'dock', dockW: 359 }] }), false, 'a width within 2 pixels is noise');
-  assert.equal(layoutDiffers(base(), { ...base(), modules: [{ id: 'chat', mode: 'dock', dockW: 460 }, base().modules[1]] }), true, 'resized');
-  assert.equal(layoutDiffers(base(), { ...base(), modules: [base().modules[1], base().modules[0]] }), true, 'columns moved');
-  assert.equal(layoutDiffers(base(), { ...base(), modules: base().modules.slice(0, 1) }), true, 'a module closed');
-  assert.equal(layoutDiffers(base(), { ...base(), modules: [...base().modules, { id: 'maps', mode: 'dock' }] }), true, 'a module opened');
-  assert.equal(layoutDiffers(base(), { ...base(), arrange: 'window' }), true, 'the mode changed');
-  const win = () => ({ arrange: 'window', modules: [{ id: 'chat', mode: 'float', box: { x: 0.1, y: 0.1, w: 0.3, h: 0.4 } }] });
-  assert.equal(layoutDiffers(win(), win()), false, 'a window, equal');
-  assert.equal(layoutDiffers(win(), { ...win(), modules: [{ id: 'chat', mode: 'float', box: { x: 0.2, y: 0.1, w: 0.3, h: 0.4 } }] }), true, 'a window moved');
-  assert.equal(layoutDiffers(win(), { ...win(), modules: [{ id: 'chat', mode: 'float', box: { x: 0.1, y: 0.1, w: 0.3, h: 0.5 } }] }), true, 'a window resized');
-  assert.equal(layoutDiffers(win(), { ...win(), modules: [{ id: 'chat', mode: 'float', box: { x: 0.1004, y: 0.1, w: 0.3, h: 0.4 }, z: 9, scroll: 40, zoom: 2 }] }), false, 'z-order, scroll, zoom and a hair of movement are noise');
-  assert.equal(layoutDiffers({ modules: [] }, { modules: [], arrange: 'dock' }), false, 'a blank layout without arrange reads as dock');
-  assert.equal(layoutDiffers({ modules: [], arrange: 'window' }, { modules: [], arrange: 'dock' }), true, 'a blank layout in the other mode');
+test('no Modified, no Update (layout menu): no temporary tab, and nothing of either is left in the page', () => {
   // No temporary tab (plan-shared-workspaces.md, step 3): a shared workspace is a tab while the bar shows it, else none.
   const shared = [{ id: 'labc123', name: 'A' }, { id: 'ldef456', name: 'B' }];
   const tabs = layoutTabs({ bar: ['labc123'], shared, current: 'ldef456', space: 'keep' });
   assert.deepEqual(tabs.map((x) => [x.layout, x.temp === true, x.current]), [['labc123', false, false]], 'one the bar hides has no tab, even while shown');
   assert.ok(!layoutTabs({ bar: ['labc123'], shared, current: 'gone', space: 'keep' }).some((x) => x.temp), 'no tab is temporary');
-  // The code: Update is a PUT of the canvas, with the toast; Modified is computed once a frame from persist(); a guest has no baseline;
-  // the mark shows Update only where the layouts routes let this person change the layout.
+  // The code: a shared workspace's tab is locked (plan-shared-workspaces.md, step 4), so no layout has a baseline to differ from; the
+  // mark, its checks and the canvas's hook for them are gone (GitHub #1509).
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   const canvasJs = fs.readFileSync(path.join(ROOT, 'public/canvas.js'), 'utf8');
   assert.ok(!/function updateLayout\(|layout-update/.test(space), 'no Update: there are no layouts of one\'s own to write the canvas over');
-  assert.match(space, /if \(!layoutBase \|\| layoutCheckFrame\) return;\n\s*layoutCheckFrame = requestAnimationFrame\(/, 'once a frame, never per mouse move');
-  assert.match(space, /if \(!findLayout\(id\) \|\| isLockedTab\(id\) \|\| guestToken \|\| me\?\.role === 'guest'\) return;/, 'a locked workspace (plan-shared-workspaces.md, step 4), a guest, the Workspace, Calendar and Map have no baseline, so no mark');
-  assert.match(space, /onArrange: \(\) => arrangementChanged\(\),/);
-  assert.match(canvasJs, /if \(spaceId && !suspended && !restoring\) onArrange\?\.\(\);/);
+  assert.ok(!/layoutBase|layoutModified|setModified|checkModified|placeModified|arrangementChanged|rebaseLayout|layout-modified|layoutDiffers/.test(space), 'no Modified mark in the page');
+  assert.ok(!/onArrange/.test(space + canvasJs), 'the canvas no longer reports an arrangement for it');
   assert.ok(!/layout-tab-pin/.test(space), 'no heart to pin a temporary tab');
-  assert.ok(!/localStorage[^\n]*layoutBase|layoutModified[^\n]*localStorage/.test(space), 'Modified is not stored');
 });
 
-fs.rmSync(layoutsDir, { recursive: true, force: true });
 test('the left nav (plan-left-nav-layout.md, step 4): one drawn piece holding the switcher, the workspaces and, in the foot, the fold, the plus (New workspace\'s menu) and Set up, no module rows; never on Home, in an aside, for a guest or on a phone', () => {
   // Pure: its name.
   assert.equal(spaceNavLabel('Lisbon in autumn'), 'Lisbon in autumn and workspaces');
@@ -3322,7 +3300,7 @@ test('the left nav folds (plan-left-nav-layout.md, step 5; decisions 2 and 9): t
   assert.match(css, /--space-nav-w-folded: 56px;/);
   assert.match(css, /\.space-nav\.space-nav-folded \{\n\s*width: var\(--space-nav-w-folded\);/);
   const hides = css.slice(css.indexOf('.space-nav.space-nav-folded .core-label,'), css.indexOf('display: none;', css.indexOf('.space-nav.space-nav-folded .core-label,')));
-  for (const sel of ['.core-label', '.crumb-label', '.space-switcher-caret', '.layout-tab-menu', '.layout-modified']) assert.ok(hides.includes(sel), `folded, ${sel} is not drawn`);
+  for (const sel of ['.core-label', '.crumb-label', '.space-switcher-caret', '.layout-tab-menu']) assert.ok(hides.includes(sel), `folded, ${sel} is not drawn`);
   assert.match(css, /\.space-nav\.space-nav-folded > \.space-nav-list > \.layout-tabs > \.layout-tab-side > \.tab-faces \{\n\s*display: none;/, 'no faces folded');
   assert.match(css, /\.space-nav\.space-nav-folded > \.space-nav-list > \.layout-tabs > \.layout-tab-side::after \{\n\s*content: attr\(data-count\);/, 'a count instead');
   const block = css.slice(css.indexOf('/* space-nav:start'), css.indexOf('/* space-nav:end */'));

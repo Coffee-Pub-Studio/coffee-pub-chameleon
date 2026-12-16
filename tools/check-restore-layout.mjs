@@ -124,9 +124,9 @@ try {
     await sleep(1500);
   };
   // The left nav holds no module rows (Thomas, 2026-12-04): no module row or group, and what is in the workspaces' list is only the
-  // workspaces (their rows, faces, chevrons, the Modified mark and the note), and nothing after them; shown or folded, the Workspace or the Calendar.
+  // workspaces (their rows, faces, chevrons and the note), and nothing after them; shown or folded, the Workspace or the Calendar.
   const noModuleRows = async (tab, why) => {
-    const got = await tab.eval(`(() => { const nav = document.getElementById('space-nav'); const own = [...document.querySelectorAll('#space-nav #layout-tabs > *')].filter((e) => !e.matches('[data-layout-tab], .layout-tab-side, .layout-tab-menu, .layout-modified, #layout-favorites-note')).map((e) => e.className || e.tagName);
+    const got = await tab.eval(`(() => { const nav = document.getElementById('space-nav'); const own = [...document.querySelectorAll('#space-nav #layout-tabs > *')].filter((e) => !e.matches('[data-layout-tab], .layout-tab-side, .layout-tab-menu, #layout-favorites-note')).map((e) => e.className || e.tagName);
       return { rows: nav.querySelectorAll('[data-nav-module], .space-nav-module, .space-nav-modules').length, own, list: [...nav.querySelector('.space-nav-list').children].map((e) => e.id || e.className) }; })()`);
     assert.deepEqual([got.rows, got.own], [0, []], `${why}: no module row in the nav (${JSON.stringify(got)})`);
     assert.deepEqual(got.list, ['layout-tabs'], `${why}: the list is the workspaces alone, no New workspace row (${got.list.join(', ')})`);
