@@ -26,6 +26,7 @@ These are recorded for the Whiteboard up to 0.1.64 ([userguide-whiteboard](userg
 - **The Highlighter and the note pointer do not lock on.** A highlight stays where it was put when the words under it move, and a note's pointer tip stays where it was put; it does not follow a block it points at. Locking on is designed in the code and not built.
 - **Connectors go round only their own two blocks,** not other blocks in the way.
 - **Brush pressure** was not tried with a real pen or a touch screen that senses force.
+- **The Whiteboard's + has no Paste** (#1720). The **+** of every module takes at most eight choices on its first level, and the Whiteboard has more (**Add a note**, **Add text**, **Add a rectangle**, **Add a timer**, **Add a table**, **Add a frame**, **Add a flowchart shape**, **Add a picture or file** and then **Paste**), so **Paste** is cut and never shows. Read as code (`ADD_LIMITS.top` in `public/module-chrome.js`, `setAdd` in the Whiteboard). Workaround: the toolbar has a **Paste** button of its own, and **Ctrl+V** (**Cmd+V**) and the right-click menu's **Paste** and **Paste here** work.
 - **Toolbar placement.** The colour swatches are not in the toolbar row, because a toolbar button holds only an icon. The magnifier's menu opens at the top of the module's content, not under its button in the title bar.
 - **Resizing a group.** Picking a group and dragging a handle to resize it as one selection is not built. Resize the blocks one at a time.
 - **Ctrl+L and Ctrl+G** (Cmd on a Mac), the keys for lock and group, were tried with synthetic key events and not in a real browser, where a browser may use them for itself. The same commands are in the right-click menu.
@@ -81,11 +82,9 @@ The access bundle, steps 1 to 7 ([architecture-access](architecture/architecture
 
 - **The bell labels a request notice "Modules".** A request to enter a space, and its answer, show under the wrong label.
 - **Raw requests do not follow an agreement answer** (#684). Only the shared `api()` call sends a 403 with `agreementRequired` to **/agree**; about 47 raw `fetch()` calls in the pages, and the guest page, do not, so a person who has not agreed sees plain errors there.
-- **A few routes answer 403 for a space the person may not enter** (#685), where the main routes answer 404. They confirm only that the id exists; the independent reads found no data leak.
 - **No module open in a guest's canvas was tested.** A guest from the door sees a space; what a module does for that guest was checked for the guest link only.
 - **The guest door's count is in memory.** A restart forgets who is here; a session still in date is counted again when it next asks.
 - **The Trips step is not built** (step 8 of the plan): a person who joined a space cannot yet remove it themselves from their profile.
-- **A guest and a member read a chat citation to a space they cannot enter differently** (decided 2026-11-19, not a defect). A citation to another space reads "hidden" (403) for a guest and "gone" (404) for a member who cannot enter it. Thomas decided to leave guests as they are: it is intended.
 
 ## Documents: Paper, the rich editor and writing together
 
@@ -95,7 +94,7 @@ Documents 0.7 to 0.11.36 ([userguide-documents](userguides/userguide-documents.m
 - **The editor and the reading view can count pages differently** for a very large table: the editor does not split a table between pages, reading does.
 - **Writing together is on by default, and not yet tried on Safari, an iPad or a phone** (#665, setting `coediting`, on by default since Documents 0.11.33). Thomas tried it live with several people typing and it worked; the module tests pass. An owner can switch it off in Module Configuration, and an environment that saved it off stays off. The document lock is kept by the editing pages only: a hostile editor can bypass it.
 - **A teal rectangle** can show in the reading sheet where a focus outline is drawn (#778, from its title).
-- **Text that does not make the round trip in Rich text.** A run of four or more `$` signs is not kept exactly (#611). A link made at a caret, with no words selected, to a `mailto:` address with square brackets is not kept exactly: the "cannot keep exactly" note shows (#632).
+- **Text that does not make the round trip in Rich text.** A run of four or more `$` signs is not kept exactly (#611).
 - **Paste from Word keeps only the words** (#800): its formatting is never read, by design (see the guide); the issue asks for more.
 - **Print and Save as Markdown file** were read from the code and not tried in a real print dialog or in Safari or Firefox (0.11.18).
 
@@ -177,7 +176,7 @@ Agent access, steps 1 to 4 ([architecture-agent-access](architecture/architectur
 
 The templates redesign ([plan-templates-redesign](plans/plan-templates-redesign.md)) is merged through step 15b. These differ from the plan or are not built. Read from the code on 255fd8e3 and again on a19d7d34, 2026-11-16; none was seen in a browser.
 
-- **Some driven settings do not exist.** Budget's unit and split, To-do's owners, Documents' default editor and Maps' real and picture map switches were to be set by templates and are not built. Projects' **Effort**, Education's and Mentoring's **Time** and Gaming's maps are names and categories only. Workaround: none; the names and categories work.
+- **Some driven settings do not exist.** Budget's unit and split, To-do's owners, Documents' default editor and Maps' real and picture map switches were to be set by templates and are not built. Education's and Mentoring's **Time** and Gaming's maps are names and categories only. Workaround: none; the names and categories work.
 - **Some module words are declared and not wired.** Maps (`place`), Research (`note`) and Whiteboard (`board`) declare their labels, and their pages do not read them, so a template renaming one changes nothing there. Workaround: none.
 - **The host console does not have the Manage pages.** Its template editor is one form; it does not edit a module's settings, renamed words or starter content (they are kept as they are). Workaround: edit those in Manage on an owner's copy, or write the template file.
 - **Manage has no page for a template's call settings or starter spaces.** An owner's copy keeps those of the template it was copied from. Workaround: the host console edits them.
@@ -492,9 +491,9 @@ While an editor from the Calendar or the Map is open, a floating module window c
 
 Workaround: close or move the floating window first.
 
-## Some muted text on tinted surfaces is under 4.5:1 in light mode
+## Some text colours are under 4.5:1 in light mode in the other themes
 
-Muted text on a plain surface now meets 4.5:1 in Strong Coffee's light mode, but three cases on tinted surfaces do not: the dates on phase-tinted chips (3.85:1), the counts on a poll's voted bar (3.78:1) and the struck-through titles of done objects (3.81:1).
+The default theme's light mode reaches 4.5:1 for its accent, gold and green text and for muted text on a phase's tint and on a poll's voted bar, and Strong Coffee's muted text is well over it (#1503, #1532). The shipped themes still have a few pairs under 4.5:1 in light mode: muted text on cards, fields, menus and a poll's voted bar in Burnt Orange and Calming Teal, the accent as typed text on Strong Coffee's top bar (3.99:1), and the orange and pink tones as text in the default theme (4.1 to 4.4:1). `tools/check-theme-contrast-allow.json` records each pair with the ratio it has today, and the check fails if one gets worse or a new one appears.
 
 Workaround: none; use a dark theme if the text is hard to read.
 

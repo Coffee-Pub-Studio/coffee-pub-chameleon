@@ -205,6 +205,11 @@ object with no date waits.
 
 Under progress and goals the phase chip reads the phase the space is in and how far, such as "Practice · 2 of 4" (goals done in that phase, or, with none named, the phases done of all), and "All done · 3 of 3" once every phase is.
 
+**On pace.** Work that names a phase (a task, a goal) counts as that phase's work under every way of measuring, whenever the template has phases. Where a phase has dates and work, the strip and the sheet say how the work stands against the dates: "On pace", "Behind by 2 days", "Ahead by 1 day", or "Late: 3 left" once the phase has ended with work open. Some details:
+
+- A phase that is over with work still open is **late**, never "done". Its tooltip on the strip reads, for example, "late, 3 left", with no "done" beside it. After the last phase, the strip's label reads "Phase 4 of 4, late" while that phase's work is open and "Phase 4 of 4, done" otherwise.
+- A phase skipped on purpose counts no work. If tasks or goals still name one, the phases sheet says so above its hint, in the template's own word for them: "2 tasks name a skipped phase." The work is kept; move it to another phase from its own form.
+
 **Who can:** anyone in the space reads the sheet. Owners, the admin and the space's moderators change the dates.
 
 To change the dates from the strip:

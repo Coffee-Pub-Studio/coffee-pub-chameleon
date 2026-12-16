@@ -16,7 +16,7 @@ The To-do page shows every task you can see, in one list. An owner turns it on f
 
 The list is grouped by place: the environment's own list first, then each space's, each headed by its icon and name. Choose **Open**, **Done** or **All** at the top to change what it shows. The page's **Filters** menu has a switch for the environment and one for each space, to show or hide that place. **+** adds a task, and the status line says how many are shown.
 
-- Tick the box to mark a task done. **Open**, **Done** and **All** choose what the list shows. Open tasks are ordered by due date, with undated ones after, and done tasks are listed newest first.
+- Tick the box to mark a task done. A screen reader names each box "Done: <the task's title>". **Open**, **Done** and **All** choose what the list shows. Open tasks are ordered by due date, with undated ones after, and done tasks are listed newest first.
 - Click a task's name to change it, or delete it. A due date shows beside the task: Today and Tomorrow in the accent color, and a date in the past in red.
 - The page also shows the list of every space you belong to that has To-do on. You can tick off and change a space's task here if you may change tasks in that space; otherwise it opens read-only and says "Only people who can add tasks in <space> can change this."
 - A new task asks **Where** it goes: the environment's own list (if you may change tasks there) or one of the spaces where you may. It starts empty every time, and **Save** says "Pick a space first." until you choose (in your environment's word for space). A task already saved stays where it is.
@@ -51,7 +51,11 @@ The form opens in a window over the whole page (the whole screen in the narrow l
 
 ## Open, Done and All
 
-In a space, three icons in the To-do's titlebar, before the module's own buttons and set off by a pipe, choose what the list shows: the empty square for the tasks still open (its tooltip says how many), the ticked square for done tasks, and the list icon for all of them. On the environment's page, which has no titlebar to put them in, they stay as buttons at the top of the page.
+In a space, three icons in the To-do's titlebar, before the module's own buttons and set off by a pipe, choose what the list shows: the empty square for the tasks still open (its tooltip says how many), the ticked square for done tasks, and the list icon for all of them. The number in the open icon's tooltip and badge counts the open tasks the list shows now, under the page's **Filters**. On the environment's page, which has no titlebar to put them in, they stay as buttons at the top of the page.
+
+## Phase
+
+In a space whose template has phases, a task's form has a **Phase** choice: none, or one of the template's phases, in their order (a phase skipped on purpose is left out). It shows under every way the template measures its phases, so a task that names a phase counts as that phase's work and the status strip can say whether the phase is on pace (see [Spaces](userguide-spaces.md), "Phases"). The choice is not on the To-do's page of every space's tasks, where there is no one list of phases.
 
 ## Link a task to an event or a poll
 

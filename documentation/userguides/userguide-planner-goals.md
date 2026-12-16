@@ -17,6 +17,8 @@ Who can: anyone who may **See the goals** (members, guests and moderators by def
 | **A goal's progress** | **Its steps** (the share of its steps that are done) or **Done or not** | Driven |
 | **Open on** | The view you open first, **Goals** or **List**. Each person's own choice wins | The template's start |
 
+Each setting has one short sentence of help under its name.
+
 ## Add a goal
 
 1. Open **Planner - Goals** on the canvas or on its own page. Choose the **+** in its title bar, then **Add a goal** or **Add a note**.

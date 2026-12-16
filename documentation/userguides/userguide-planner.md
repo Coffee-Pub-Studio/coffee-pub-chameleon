@@ -96,7 +96,7 @@ These addresses were written by hand from each airline's site and have not yet a
 
 ### Change an airline's links
 
-The plane icon in the title bar, **Airline links**, opens the list of every airline Chameleon knows, with the ones your environment added. It shows for an owner, and for anyone the owner has given **Change the airline links** (under the Planner's permissions, off for everyone else to start). Everyone else sees the links on a flight but not the icon.
+The plane icon in the title bar, **Airline links**, opens the list of every airline Chameleon knows, with the ones your environment added. It shows for an owner and for the admin only, because the airline list belongs to the whole environment. Everyone else, moderators included, sees the links on a flight but not the icon.
 
 Each row has the airline's name, its code and a small tag: **Built in** (nothing changed), **Changed** or **Added**. **No links** shows when the airline's links are turned off, and under the name is **Checked 2026-11** (the month someone confirmed the built-in pages) or **Not checked yet**. Type in **Find an airline** to narrow the list by name or code.
 
@@ -108,7 +108,7 @@ Each row has the airline's name, its code and a small tag: **Built in** (nothing
 
 The three dots beside **Add** has **Copy as JSON** and **Paste JSON**, to move your changes to another environment. Paste adds or replaces airlines by code and says what it did; if one airline in the text is wrong, nothing is saved and the message names it.
 
-Only owners can change the list for now. The airline list belongs to the whole environment, and a trip's moderator role does not reach it, so ticking the permission for the Moderator or Member role does not let them save yet (the server refuses it).
+Only owners and the admin can change the list. A trip's moderator role does not reach it, and the server refuses a save from anyone else.
 
 ## Look up a flight
 
@@ -227,6 +227,8 @@ A stay, and a flight, train, ferry, bus, rental car, taxi, ride share or shuttle
 2. Choose **Add file**. A window lists the space's files with a search box; tick one or several, then choose **Pick**.
 3. The files show as chips with their type, name and size. Choose **Unlink** beside a chip to take a file off. **Add file** is disabled at 10 files ("A stay can have up to 10 files." or "A journey can have up to 10 files.").
 4. Choose **Save**. The files are linked when you save, not before.
+
+You can also drag a file from a row in the Vault onto a stay or a journey in the plan. It is linked at once, with no **Save**. Dropped on a bare day, a joint between days or any other line, it does nothing and says "Files go on a stay or a journey." **Add file** uses the same checks: a file that is removed, missing or hidden is refused with a short sentence, and the 10-file limit holds for a drop too.
 
 On the card, the files show as chips under the facts. Choose a chip to open the file in a window over the canvas, with **Previous** and **Next** to walk that stay's or journey's files when it has several. A chip reads **File removed** when someone removed the file from the Vault, **File missing** when its content is gone from the server, and **Not available to you** when you may not see it. For the first two, anyone who can edit sees **Remove link** to take the chip off. The chips change by themselves when someone renames or removes a file, without a reload.
 
