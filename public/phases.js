@@ -462,7 +462,7 @@
   //     next: { label, days, main } | null, said }
   //   `rule` is ruleWords' line for the measure (`measured.measure`; none given is the dates), said beside the tally and in `said`.
   // The label by where today is: in a phase "Phase 2 of 3"; before the first or in a gap "Up next, phase 2 of 3" (the next
-  // phase's name); after the last "Phase 3 of 3, done". A phase with no end runs two weeks past today in the segments.
+  // phase's name); after the last "Phase 3 of 3, done" ("Phase 3 of 3, late" while its work is open). A phase with no end runs two weeks past today in the segments.
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const OPEN_DAYS_PAST_TODAY = 14; // as the sheet's bar (phase-sheet.js bandShares)
   const monthDay = (day) => { const m = YMD.exec(day); return `${MONTHS[Number(m[2]) - 1]} ${Number(m[3])}`; };
@@ -572,7 +572,14 @@
     let label;
     if (at >= 0) label = { of: `Phase ${at + 1} of ${M}`, at };
     else if (!byId && upNext >= 0) label = { of: `Up next, phase ${upNext + 1} of ${M}`, at: upNext };
-    else if (byId || (day && dated.length)) { const last = dated.length && !byId ? dated[dated.length - 1] : M - 1; label = { of: `Phase ${last + 1} of ${M}, done`, at: last }; }
+    else if (byId || (day && dated.length)) {
+      // After the last phase: "done", unless its work is not (the segment says "late, 3 left"; the label says "late", and the
+      // pace beside it says what is left, issue 1740).
+      const last = dated.length && !byId ? dated[dated.length - 1] : M - 1;
+      const lastSegment = segments.find((g) => g.id === list[last].id);
+      const late = Boolean(lastSegment && lastSegment.pace && lastSegment.pace.state === 'late');
+      label = { of: `Phase ${last + 1} of ${M}, ${late ? 'late' : 'done'}`, at: last };
+    }
     else label = { of: `Phase 1 of ${M}`, at: 0 };
     label.name = list[label.at].label;
     label.color = list[label.at].color;

@@ -586,6 +586,12 @@ await test('phaseTrack: "Phase N of M", each segment\'s words, the tally and wha
   const ended = { ...dates, 'post-trip': { start: '2026-10-15', end: '2026-10-25' } };
   t = track('2026-10-26', ended);
   assert.deepEqual([t.label.of, t.label.name, t.close.next], ['Phase 6 of 6, done', 'Post-trip', 'Trip finished']);
+  // ...but not with work open under it: the label says late, as the segment's tip does (issue 1740), never done.
+  const openWork = (done) => ({ measure: 'dates', phases: [{ id: 'post-trip', work: { done, total: 5 } }] });
+  t = track('2026-10-26', ended, TRAVEL, openWork(2));
+  assert.deepEqual([t.label.of, t.label.name, seg(t, 5).tip], ['Phase 6 of 6, late', 'Post-trip', 'Post-trip, Oct 15 to 25, late, 3 left'], 'the last phase over with work open: late, not done');
+  assert.ok(!/done/.test(t.label.of), 'the label does not say done');
+  assert.equal(track('2026-10-26', ended, TRAVEL, openWork(5)).label.of, 'Phase 6 of 6, done', 'all its work done: still done');
   assert.ok(t.segments.every((g) => g.state === 'past' && g.progress === null));
   assert.equal(track('2026-11-30', { 'post-trip': { start: '2026-10-15', end: '2026-10-25' } }, TRAVEL.filter((p) => !p.main)).close.next, 'Post-trip finished', 'no main phase: the last phase\'s name');
   // One phase; no day.
