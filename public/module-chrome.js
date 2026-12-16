@@ -575,10 +575,11 @@ export function cleanCommentThread(t) {
 // The comments a person sees count: the ones that are not "Comment deleted."
 export const commentCount = (t) => (t && Array.isArray(t.comments) ? t.comments.filter((c) => !c.deleted).length : 0);
 
-// What the module is told of the object's threads, and nothing else: { id, anchor, resolved, count }. (The SDK adds `alive` from the
-// module's own isAlive.) The words, the names and the mentions never leave the host.
-export function commentMarks(threads) {
-  return (Array.isArray(threads) ? threads : []).map((t) => ({ id: t.id, anchor: t.anchor === undefined ? null : t.anchor, resolved: Boolean(t.resolved), count: commentCount(t) }));
+// What the module is told of the object's threads, and nothing else: { id, anchor, resolved, count, mayMove }. (The SDK adds `alive` from the
+// module's own isAlive.) `mayMove` is whether this person may move the pin (commentMayMove, below), so a module draws no drag for one they
+// may not; without `rights` it is false. The words, the names and the mentions never leave the host.
+export function commentMarks(threads, rights) {
+  return (Array.isArray(threads) ? threads : []).map((t) => ({ id: t.id, anchor: t.anchor === undefined ? null : t.anchor, resolved: Boolean(t.resolved), count: commentCount(t), mayMove: commentMayMove(t, rights) }));
 }
 // The column's order: open first, then resolved, then detached (what it was about is gone: the module said so, or the sweep did).
 // Each keeps the server's order (oldest first). `alive` is a Map or an object of thread id -> false when the module says it is gone.

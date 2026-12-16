@@ -1,6 +1,6 @@
 // The comments column (host.ui.comments; documentation/plans/plan-comments.md, "The SDK piece"): the one drawing of a module's threads,
 // in the frame's column (module-frame.js, frame.comments). The host holds every comment's words, names and mentions: the module hears
-// only { id, anchor, resolved, count } for each thread (commentMarks, module-chrome.js) and never reads a comment.
+// only { id, anchor, resolved, count, mayMove } for each thread (commentMarks, module-chrome.js) and never reads a comment.
 //
 //   const column = createCommentsColumn({ shell, api, moduleId, spaceId, tell, loadMe, loadPeople });
 //   column.offer(on)            -> Promise<boolean>: comments are drawn here for this person (a signed-in person who may read them)
@@ -74,7 +74,7 @@ export function createCommentsColumn({ shell, api, moduleId, spaceId, tell, load
   const nameOf = (key) => (people.find((p) => p.key === key) || {}).name || '';
 
   // ---- what the module is told ----
-  const marks = () => tell({ op: 'threads', object, threads: commentMarks(list()), current });
+  const marks = () => tell({ op: 'threads', object, threads: commentMarks(list(), rights), current });
   const summary = () => {
     const s = commentSections(list(), alive);
     shell.setSummary(commentSummary(s));
@@ -491,6 +491,7 @@ export function createCommentsColumn({ shell, api, moduleId, spaceId, tell, load
       try { rights = commentRights(await loadMe(), spaceId); } catch { rights = commentRights(null, spaceId); }
       allowed = rights.ok;
       shell.offer({ on: allowed });
+      if (allowed && object && threads.size) marks(); // the pins already told were told without these rights
       if (allowed) { loadPeople().then((p) => { people = Array.isArray(p) ? p : []; }, () => {}); }
       return allowed;
     })();

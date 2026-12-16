@@ -2801,7 +2801,7 @@
     const safe = (fn, fallback) => { try { return fn(); } catch (err) { oops(err); return fallback; } };
     const line = (v, n) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n) : '');
     let object = null; // the object the module shows now
-    let raw = []; // the host's threads for it: { id, anchor, resolved, count }
+    let raw = []; // the host's threads for it: { id, anchor, resolved, count, mayMove }
     let current = null; // the thread open in the column
     let waiting = false;
     let force = false;
@@ -2813,7 +2813,7 @@
     const look = () => {
       waiting = false;
       if (dead) return;
-      const list = raw.map((t) => ({ id: t.id, anchor: t.anchor, resolved: Boolean(t.resolved), count: Number(t.count) > 0 ? Math.floor(Number(t.count)) : 0, alive: safe(() => a.isAlive(t.anchor) !== false, true) }));
+      const list = raw.map((t) => ({ id: t.id, anchor: t.anchor, resolved: Boolean(t.resolved), count: Number(t.count) > 0 ? Math.floor(Number(t.count)) : 0, mayMove: t.mayMove === true, alive: safe(() => a.isAlive(t.anchor) !== false, true) }));
       const reanchor = [];
       if (typeof a.refind === 'function') {
         for (const t of list) {
@@ -6419,8 +6419,9 @@
       //     describe(anchor) -> string       // a short plain quote of what it points at (200 characters at most), kept with the thread
       //     where(anchor) -> string          // the object's name for a notice ("Session notes", "Board 1"; 80 characters at most)
       //     isAlive(anchor) -> boolean       // false when what it pointed at is gone (a deleted block, words removed): the thread shows as detached
-      //     mark(threads, current)           // draw a mark for each: threads are [{ id, anchor, resolved, count, alive }], `count` the comments
-      //                                      // that are not deleted, `current` the thread open in the column (or null). Called again on every
+      //     mark(threads, current)           // draw a mark for each: threads are [{ id, anchor, resolved, count, mayMove, alive }], `count` the comments
+      //                                      // that are not deleted, `mayMove` whether this person may move the pin (its starter, or manageComments):
+      //                                      // draw no drag for a pin where it is false, `current` the thread open in the column (or null). Called again on every
       //                                      // change and after refresh(); mark only what is alive
       //     clear()                          // take every mark away
       //     scrollTo(anchor)                 // bring it into view (the person chose a thread in the column)
