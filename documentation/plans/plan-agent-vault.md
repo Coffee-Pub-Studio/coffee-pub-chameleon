@@ -4,7 +4,8 @@
 the records and the checks; core, security); the Documents and Whiteboard module agents build step 2 (module lane);
 experience-design builds step 3 (the pages); content-manager documents once a step lands.
 
-**Status:** draft, 2026-12-16. The main decision is made (below); the open questions at the end are not. Nothing built.
+**Status:** draft, 2026-12-16. Decisions 1 to 3 are made (below); the open questions at the end are not, and none blocks
+step 1. Nothing built.
 Thomas, 2026-12-16: "If you can add images and so forth to the vault, we need to change that", and then, asked whether
 he meant that agents should be able to add files, he chose **"Let agents add files"**. Facts about the code are read as
 code only on `main` at `bc7c27d0`; nothing was run.
@@ -15,6 +16,13 @@ code only on `main` at `bc7c27d0`; nothing was run.
    blocks into his tracking space (Bug Squash) and wants to put sketches, pictures and exports beside them. This
    changes [plan-agent-access](plan-agent-access.md), "What a leaked token can do", which said an agent "cannot ...
    upload".
+2. **One way in: the Vault route replaces the separate agent picture route** (Thomas, 2026-12-16, taking the lean).
+   [plan-agent-documents-whiteboard](plan-agent-documents-whiteboard.md) decision 6, contract 6 and step 8 (never built)
+   will not be built; an agent adds a picture to the Vault and a module points at it. The reason: one door for bytes, under
+   the Vault's checks, as people's drops already work ([plan-vault-drop](plan-vault-drop.md) decision 2).
+3. **An agent's file with no visibility given is seen by everyone in the space,** as a person's file is (Thomas,
+   2026-12-16, taking the lean). The reason: the document or board that points at it is seen by everyone, and a hidden
+   picture there would read "Not available to you". This unblocks step 1.
 
 Everything else below is the planner's draft for Thomas to decide.
 
@@ -60,7 +68,7 @@ resolve. MCP tool calls are JSON only: `dispatch` in `server/mcp.js` sends a JSO
 **The earlier picture plan.** [plan-agent-documents-whiteboard](plan-agent-documents-whiteboard.md), decision 6 and
 contract 6 (a planner's lean, flagged for Thomas, not built): an agent's own picture route into a module's uploads,
 `POST /api/spaces/:id/pictures`, behind an **Add pictures** row, 20 a day, MCP `add_picture`. This plan offers the Vault
-instead (open question 1).
+instead (decision 2).
 
 ## How the bytes get there
 
@@ -89,7 +97,7 @@ direct call (its access token works only on `/mcp`), so it can add only what fit
   route's own check then asks the Vault's `add` row in the Agent column, as for anyone.
 - **The row.** A new agent-only row `agentFiles`, "Add files to {the Vault}", in the Agents group, **off** by default
   (`AGENT_DEFAULTS`). One row for all the environment's agents, as every agent right is since
-  [plan-agent-matrix](plan-agent-matrix.md) decision 2 (open question 2).
+  [plan-agent-matrix](plan-agent-matrix.md) decision 2 (open question 1).
 - **What else the route does for an agent:**
   - At most **25 MB a file**, whatever the type allows (413 "An agent can add files of at most 25 MB.").
   - At most **20 files and 200 MB a day** for each agent (429 "The agent has added as many files as it may today."),
@@ -98,7 +106,7 @@ direct call (its access token works only on `/mcp`), so it can add only what fit
   - Its total kept is the Vault's existing person quota (2 GB, or the owner's lower `personMaxGb`), since the agent is
     the file's `by`. Nothing new.
   - Where a picture was taken is always removed (`keepPosition` is ignored).
-  - `visibility` and `people` work as for a person; left out, **Everyone in the space** (open question 3).
+  - `visibility` and `people` work as for a person; left out, **Everyone in the space** (decision 3).
   - The answer is the person's answer plus the file's pointer:
     `201 { file: { id, name, type, group, size, ... }, pointer: { module: "vault", kind: "file", id, scope: "space", space } }`.
 - **The label.** The record's `by` is the agent's key, so the Vault shows "Claude (agent)" as the adder wherever it names
@@ -160,9 +168,9 @@ types only, up to its 2 GB in all, each labelled as the agent's, logged and undo
 | The gate, its rows, limits and log | `AGENT_ROUTES`, `AGENT_ONLY_PERMISSIONS`, `AgentLog` | 2, extend once | One entry, one place check, one row, one day count. |
 | Undo of an agent's add | `agent-records.js`, Undo groups | 2, extend once | Core Undo learns a library file; every library module gains it. |
 | MCP carrying bytes | `dispatch` (JSON only) | 2, extend once | A raw body in `dispatch` serves any later bytes tool. |
-| An agent's picture in a module | plan-agent-documents-whiteboard contract 6: a separate picture route into module uploads | replaced, if Thomas agrees (question 1) | One door for bytes; modules point at the Vault, as people's drops do. |
+| An agent's picture in a module | plan-agent-documents-whiteboard contract 6: a separate picture route into module uploads | replaced (decision 2) | One door for bytes; modules point at the Vault, as people's drops do. |
 | A file in a document or on a board | Documents' `object:vault:file` pictures and link lines; the Whiteboard's image and file blocks; the runner's `links` effect | 1, use it (in each module) | Only each module places its own objects. |
-| Tags on a file | `server/tags.js`, `host.tags` (Documents only) | not in this plan | The document carries the tag (`setTags`); see question 4. |
+| Tags on a file | `server/tags.js`, `host.tags` (Documents only) | not in this plan | The document carries the tag (`setTags`); see open question 2. |
 
 ## Left to build, in order
 
@@ -198,18 +206,12 @@ About 3.5 builder-days in all.
 
 ## Open questions
 
-1. **Does this replace the agent picture route** of plan-agent-documents-whiteboard (decision 6, contract 6, step 8)?
-   Lean: yes. One door for bytes, the Vault's checks, and files that modules point at, as Thomas chose for people's drops
-   ([plan-vault-drop](plan-vault-drop.md) decision 2). Blocks step 1's shape only in that the old route is not built.
-2. **One switch for all agents, or one per agent?** The request asked for a switch per agent; every agent right is now
+1. **One switch for all agents, or one per agent?** The request asked for a switch per agent; every agent right is now
    one Agent-column row for the environment (plan-agent-matrix decision 2). Lean: the row, off by default, to keep one
    way. Does not block: the row can be built either way first.
-3. **What an agent's file shows to when it says nothing:** Everyone in the space (as a person's), or Only me (the agent,
-   owners and the admin) until a person widens it? Lean: Everyone, because the document or board pointing at it is seen
-   by everyone, and a hidden picture there reads "Not available to you". Blocks step 1.
-4. **Tags on Vault files** for Bug Squash-style tracking? Lean: not now; the agent tags the document that holds the file.
+2. **Tags on Vault files** for Bug Squash-style tracking? Lean: not now; the agent tags the document that holds the file.
    Adding `"tags": true` to the Vault would be its own small core-and-module plan.
-5. **The numbers:** 25 MB a file, 20 files and 200 MB a day, 3 MB MCP messages. Lean: as written, in code; changed later
+3. **The numbers:** 25 MB a file, 20 files and 200 MB a day, 3 MB MCP messages. Lean: as written, in code; changed later
    with plan-agent-limits if needed. Does not block.
 
 Small choices on the planner's lean, written down: no thumbnail for an agent's file (a type tile in the Vault; the file
