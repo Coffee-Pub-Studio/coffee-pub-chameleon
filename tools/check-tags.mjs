@@ -498,7 +498,7 @@ try {
     await expect('owner', 200, 'GET', L, { cookie: sessions.owner });
     await expect('guest with the link', 200, 'GET', `${L}${guestS}`);
     await expect('not in the space', 404, 'GET', L, { cookie: sessions.out });
-    await expect('a guest of another space', 403, 'GET', `${L}${guestT}`);
+    await expect('a guest of another space (as an unknown id, GitHub #685)', 404, 'GET', `${L}${guestT}`);
     assert.ok([401, 403].includes((await call('GET', `${L}?guest=nonsense`)).status), 'a made-up guest token');
     await expect('nobody', 401, 'GET', L);
     await expect('no such space', 404, 'GET', '/api/spaces/nope/tags', { cookie: sessions.pat });
@@ -529,7 +529,7 @@ try {
     await expect('nobody', 401, 'POST', L, { body: { name: 'x', from: 'tagnotes' } });
     const g = await expect('a guest', 403, 'POST', `${L}${guestS}`, { body: { name: 'guest-tag', from: 'tagnotes' } });
     assert.match(g.json.error, /^Guests can't make tags/);
-    await expect('a guest of another space', 403, 'POST', `${L}${guestT}`, { body: { name: 'guest-tag', from: 'tagnotes' } });
+    await expect('a guest of another space (as an unknown id, GitHub #685)', 404, 'POST', `${L}${guestT}`, { body: { name: 'guest-tag', from: 'tagnotes' } });
     await expect('no module named', 404, 'POST', L, { cookie: sessions.pat, body: { name: 'x' } });
     await expect('a module that is not there', 404, 'POST', L, { cookie: sessions.pat, body: { name: 'x', from: 'nothing' } });
     await expect('a module id that is not text', 404, 'POST', L, { cookie: sessions.pat, body: { name: 'x', from: { id: 'tagnotes' } } });

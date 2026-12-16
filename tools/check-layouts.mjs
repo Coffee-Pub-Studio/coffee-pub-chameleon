@@ -617,7 +617,7 @@ try {
   await expect('nobody signed in', 401, 'GET', L);
   await expect('a member of another space', 404, 'GET', L, { cookie: out });
   await expect('no such space', 404, 'GET', '/api/spaces/nosuchsp/layouts', { cookie: pat });
-  await expect('a guest of this space reading another', 403, 'GET', `/api/spaces/${(await call('GET', '/api/spaces', { cookie: owner })).json.spaces.find((s) => s.isLobby).id}/layouts${asGuest}`);
+  await expect('a guest of this space reading another (as an unknown id, GitHub #685)', 404, 'GET', `/api/spaces/${(await call('GET', '/api/spaces', { cookie: owner })).json.spaces.find((s) => s.isLobby).id}/layouts${asGuest}`);
   n += 1;
 
   // Saving: only a layout for everyone, by owners, the admin and the space's moderators; never a member's own (a
@@ -645,16 +645,17 @@ try {
   assert.equal(guestList.shared.length, 2, 'a guest reads the shared ones');
   assert.deepEqual(guestList.shared.map((l) => l.id), patList.shared.map((l) => l.id), 'the same shared layouts a member reads');
   assert.deepEqual(guestList.system, [], 'a guest has no system layouts of their own');
-  // Another space (B), with its own guest link: a guest reads only their own space's layouts, and every write is a 403.
+  // Another space (B), with its own guest link: a guest reads only their own space's layouts, and every write is refused:
+  // 403 in their own space, 404 in another (as an unknown id, GitHub #685).
   const spaceB = (await call('POST', '/api/spaces', { cookie: owner, body: { name: 'Other', members: [], template: 'bare' } })).json.space;
   await expect('B allows guests', 200, 'PATCH', `/api/spaces/${spaceB.id}`, { cookie: owner, body: { allowGuests: true } });
   const guestB = `?guest=${encodeURIComponent((await expect('B guest link', 200, 'POST', `/api/spaces/${spaceB.id}/guest-link`, { cookie: owner, body: {} })).json.space.guestToken)}`;
   await expect('B owner saves shared', 201, 'POST', `/api/spaces/${spaceB.id}/layouts`, { cookie: owner, body: { ...SHB, name: 'Only B', shared: true } });
   assert.deepEqual((await expect('guest of B reads B', 200, 'GET', `/api/spaces/${spaceB.id}/layouts${guestB}`)).json.shared.map((l) => l.name), ['Only B']);
-  await expect('guest of A reads B', 403, 'GET', `/api/spaces/${spaceB.id}/layouts${asGuest}`);
-  await expect('guest of B reads A', 403, 'GET', `${L}${guestB}`);
+  await expect('guest of A reads B (as an unknown id, GitHub #685)', 404, 'GET', `/api/spaces/${spaceB.id}/layouts${asGuest}`);
+  await expect('guest of B reads A (as an unknown id)', 404, 'GET', `${L}${guestB}`);
   assert.match((await expect('guest of A saves', 403, 'POST', `${L}${asGuest}`, { body: good() })).json.error, /load shared layouts but not save or change them/, 'a clear refusal');
-  await expect('guest of A writes to B', 403, 'POST', `/api/spaces/${spaceB.id}/layouts${asGuest}`, { body: good() });
+  await expect('guest of A writes to B (as an unknown id)', 404, 'POST', `/api/spaces/${spaceB.id}/layouts${asGuest}`, { body: good() });
   const onlyB = (await call('GET', `/api/spaces/${spaceB.id}/layouts`, { cookie: owner })).json.shared[0].id;
   // The last workspace shown for everyone stays (plan-shared-workspaces.md, decision 5): B has no other, so its one is not deleted.
   assert.equal((await expect('the last workspace is kept', 409, 'DELETE', `/api/spaces/${spaceB.id}/layouts/${onlyB}`, { cookie: owner })).json.error, 'Keep at least one workspace on.');

@@ -1133,8 +1133,8 @@ try {
       const r = await call('GET', `/api/objects/search?from=dest-globe&${query}`, { token });
       return [r.status, r.json.error];
     };
-    assert.deepEqual(await refuse(bobT, `scope=environment&in=${tower}`), [403, 'you are not in that space'], 'someone outside the space finds none');
-    assert.deepEqual(await refuse(carolT, `scope=environment&in=${keep}`), [403, 'you are not in that space']);
+    assert.deepEqual(await refuse(bobT, `scope=environment&in=${tower}`), [404, 'no such space'], 'someone who may not enter the space finds none: 404, as an unknown id (GitHub #685)');
+    assert.deepEqual(await refuse(carolT, `scope=environment&in=${keep}`), [404, 'no such space']);
     assert.deepEqual(await refuse(aliceT, 'scope=environment&in=nowhere'), [404, 'no such space']);
     assert.deepEqual(await refuse(aliceT, `scope=space&space=${keep}&in=${keep}`), [400, 'in works only with the environment scope']);
     assert.deepEqual(await refuse(undefined, `scope=environment&in=${keep}&guest=${encodeURIComponent(guest)}`), [403, 'guests can only search one space'], 'a guest link has no environment objects');
@@ -1170,7 +1170,7 @@ try {
     // may not ask by Keep; the summary names space ids and nothing else of a space.
     const inKeep = await call('GET', `/api/objects/search?from=dest-globe&scope=environment&in=${keep}&q=hideaway`, { token: bobT });
     assert.deepEqual(inKeep.json.summaries.map((x) => [x.ref.id, x.spaces]), [['h1', [keep]]], 'once, with its marks');
-    assert.equal((await call('GET', `/api/objects/search?from=dest-globe&scope=environment&in=${keep}`, { token: carolT })).status, 403);
+    assert.equal((await call('GET', `/api/objects/search?from=dest-globe&scope=environment&in=${keep}`, { token: carolT })).status, 404);
     const carol = await call('GET', '/api/objects/search?from=dest-globe&scope=environment&q=hideaway', { token: carolT });
     assert.deepEqual(carol.json.summaries[0].spaces, [keep]);
     assert.ok(carol.json.summaries[0].spaces.every((x) => typeof x === 'string'), 'ids only: no members, no names');
