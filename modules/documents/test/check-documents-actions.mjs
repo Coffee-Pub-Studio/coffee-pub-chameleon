@@ -89,7 +89,7 @@ await test('the manifest: the server carries it, what an agent may ask, the part
   for (const f of manifest.actions.pageOnly) assert.ok(fs.existsSync(path.join(dir, f)), `${f} exists`);
   assert.ok(!manifest.actions.pageOnly.includes(manifest.actions.server));
   assert.ok(manifest.actions.provides.length <= 10);
-  assert.deepEqual(manifest.actions.provides.map((a) => a.name), ['createDocument', 'renameDocument', 'setTags', 'appendText', 'replaceText', 'replaceSection', 'setPage', 'comment', 'deleteDocument']);
+  assert.deepEqual(manifest.actions.provides.map((a) => a.name), ['createDocument', 'renameDocument', 'setTags', 'appendText', 'addFile', 'replaceText', 'replaceSection', 'setPage', 'comment', 'deleteDocument']);
   for (const a of manifest.actions.provides) {
     assert.match(a.description, /^[^.!?]+\.$/, `${a.name}: one sentence`);
     assert.equal(a.aiChat, a.effect === 'write' ? false : undefined, `${a.name}: not offered to the chat`);
