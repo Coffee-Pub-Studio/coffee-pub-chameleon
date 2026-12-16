@@ -2304,7 +2304,13 @@ function phaseStatesOf(spaceId) {
   const measure = look.phaseMeasure || 'dates';
   if (!space) return { measure, phases };
   const tally = phases.length ? phaseTallyOf(space, phases) : null;
-  return { measure, tally, phases: phaseMeasure.statesOf(phases, measure, space.phaseDone, tally, phaseMeasure.skippedOf(phases, space.phases)) };
+  const skipped = phaseMeasure.skippedOf(phases, space.phases);
+  return { measure, tally, skippedWork: phaseMeasure.skippedWorkOf(tally, skipped), phases: phaseMeasure.statesOf(phases, measure, space.phaseDone, tally, skipped) };
+}
+// What the phases routes answer: { measure, phases }, and `skippedWork` (how many objects name a phase skipped on purpose) when it is above 0.
+function phaseAnswerOf(spaceId) {
+  const { measure, phases, skippedWork } = phaseStatesOf(spaceId);
+  return { measure, phases, ...(skippedWork > 0 ? { skippedWork } : {}) };
 }
 
 function initials(name) {
@@ -6284,8 +6290,7 @@ app.get('/api/spaces/:id/phases', (req, res) => {
   const space = store.spaceById(req.params.id);
   const viewer = space && !space.isLobby && space.id !== LOBBY ? presenceViewer(req) : null;
   if (!space || !viewer || viewer.all || !spaceAccess.mayEnter(viewer, space)) return res.status(404).json({ error: spaceContext.exit(() => `no such ${word('space')}`) });
-  const { measure, phases } = phaseStatesOf(space.id);
-  res.json({ measure, phases });
+  res.json(phaseAnswerOf(space.id));
 });
 // PUT /api/spaces/:id/phases/:phase/done { done: true | false }: one phase's Done switch, for an owner, the admin or that space's
 // moderator. The template must measure by progress, or by goals for a phase no work names (409 with a sentence otherwise; 400 under
@@ -6307,8 +6312,7 @@ app.put('/api/spaces/:id/phases/:phase/done', requireUser, (req, res) => {
     if (counted && counted.total > 0) return res.status(409).json({ error: `${phase.label} is done when every goal and task that names it is done, so it has no Done switch.` });
   }
   store.setPhaseDone(space.id, phase.id, req.body.done);
-  const { phases } = phaseStatesOf(space.id);
-  res.json({ measure, phases });
+  res.json(phaseAnswerOf(space.id));
 });
 // A space's welcome note (plan-entering.md, "The space's welcome note, 2026-12-01"): one text its owner writes in Set up
 // (PATCH /api/spaces/:id { welcomeNote }), shown as the owner chose (welcomeShow: off, every visit, once, or every welcomeEvery

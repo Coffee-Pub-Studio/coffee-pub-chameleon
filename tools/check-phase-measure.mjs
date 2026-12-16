@@ -103,6 +103,11 @@ await test('a skipped phase is never done or current, under progress and goals: 
   assert.deepEqual(M.statesOf(PHASES, 'progress', {}, null, undefined).map((p) => p.skipped), [undefined, undefined, undefined]);
   assert.deepEqual(M.skippedOf(PHASES, { build: { skipped: true }, start: { skipped: true }, wrap: { skipped: false }, gone: { skipped: true } }), ['build'], 'the first phase is never skipped; only true counts; an id the template lacks is not listed');
   assert.deepEqual(M.skippedOf(PHASES, null), []);
+  // How many objects name a skipped phase (issue 1634): every one, done or not; none for a phase that is not skipped.
+  const tally = { build: { done: 1, total: 3 }, wrap: { done: 0, total: 2 } };
+  assert.equal(M.skippedWorkOf(tally, ['build']), 3);
+  assert.equal(M.skippedWorkOf(tally, ['build', 'wrap']), 5);
+  assert.deepEqual([M.skippedWorkOf(tally, []), M.skippedWorkOf(tally, ['start']), M.skippedWorkOf(null, ['build']), M.skippedWorkOf(tally, undefined)], [0, 0, 0, 0]);
 });
 
 await test('goals: done when every entry that names it is done; with none, the switch', () => {
@@ -483,7 +488,11 @@ try {
     // a phase skipped on purpose is not done and has no bar count, even with work naming it
     assert.equal((await asAdmin('PATCH', `/api/spaces/${space.id}`, { phases: { dev: { skipped: true } } })).status, 200);
     assert.deepEqual((await states()).phases.map((p) => [p.id, p.done, p.work, p.skipped, p.current]), [['design', false, { done: 3, total: 5 }, undefined, undefined], ['dev', false, undefined, true, undefined], ['product', true, { done: 1, total: 1 }, undefined, undefined]]);
+    // and the answer says how many objects name it (dev has one), so that work is not lost silently; it says nothing when none do
+    assert.equal((await states()).skippedWork, 1, 'one object names the skipped phase');
+    assert.equal(Object.hasOwn((await states(as(mia))), 'skippedWork'), true, 'a member reads it as the owner does');
     assert.equal((await asAdmin('PATCH', `/api/spaces/${space.id}`, { phases: null })).status, 200);
+    assert.equal(Object.hasOwn(await states(), 'skippedWork'), false, 'no skipped phase: no count in the answer');
     // a module that is off counts for nothing
     assert.equal((await asAdmin('PATCH', '/api/modules/pm-plans', { enabled: false })).status, 200);
     assert.deepEqual((await states(as(mia))).phases.map((p) => p.work), [{ done: 0, total: 0 }, { done: 0, total: 0 }, { done: 0, total: 0 }]);

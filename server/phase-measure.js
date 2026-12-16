@@ -90,4 +90,12 @@ function skippedOf(phases, dates) {
   return list.filter((p, i) => i > 0 && Object.hasOwn(held, p.id) && held[p.id] && held[p.id].skipped === true).map((p) => p.id);
 }
 
-module.exports = { cleanDone, tallyOf, statesOf, skippedOf, PHASE_ID };
+// How many objects still name a phase skipped on purpose (from tallyOf's answer and skippedOf's ids), so the sheet can say work is
+// not lost silently (plan-phase-pace.md, small choice 6). Counts objects, every one that names a skipped phase, done or not.
+function skippedWorkOf(tally, skipped) {
+  let n = 0;
+  for (const id of Array.isArray(skipped) ? skipped : []) if (tally && Object.hasOwn(tally, id)) n += tally[id].total;
+  return n;
+}
+
+module.exports = { cleanDone, tallyOf, statesOf, skippedOf, skippedWorkOf, PHASE_ID };

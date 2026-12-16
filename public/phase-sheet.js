@@ -130,8 +130,8 @@ export const factsInSheet = (width) => Number(width) <= FACT_CHIPS_HIDDEN_AT;
 // `bars` (the parallel measure, plan-progress-tracks.md step 3) is Phases.phaseBars' answer: the sheet then lists each bar, its
 // name, its bar in the phase's colour (host.ui.progress, window.hostProgress) and its words, under the count and the rule; no
 // timeline, no dates and no Done switches, read only for everyone (Close alone).
-// `states` (the server's phase states, GET /api/spaces/:id/phases: { measure, phases: [{ id, work?: { done, total } }] }) gives each
-// phase's work: a row whose phase has dates and work says its pace beside its name (Phases.paceOf against the dates shown, so an edit
+// `states` (the server's phase states, GET /api/spaces/:id/phases: { measure, phases: [{ id, work?: { done, total } }], skippedWork? }) gives each
+// phase's work (and `skippedWork`, the objects that name a skipped phase, said under the rows; `words` then carries `object` and `objects`): a row whose phase has dates and work says its pace beside its name (Phases.paceOf against the dates shown, so an edit
 // moves it at once; plan-phase-pace.md, "The sheet"); a phase not judged says nothing more. Side by side, a bar says its count and,
 // when judged, its pace after it, its own dates beside its name.
 // `facts` (where the strip shows no chips, factsInSheet, or cannot fit them all) is the space's facts, [{ icon, text,
@@ -183,6 +183,7 @@ export function openPhaseSheet({ phases, dates, created, today, canEdit = false,
       <div class="phase-rows-head" aria-hidden="true"><span>Phase</span><span>Start</span><span>End</span><span>Length</span><span></span></div>
       <ol class="phase-list"></ol>
     </div>
+    <p class="phase-sheet-skipped hint" id="phase-sheet-skipped" hidden></p>
     <p class="phase-sheet-hint hint" id="phase-sheet-hint"></p>
     <p class="phase-sheet-status" role="status" aria-live="polite"></p>
     </div>
@@ -195,6 +196,10 @@ export function openPhaseSheet({ phases, dates, created, today, canEdit = false,
   const measureEl = dlg.querySelector('.phase-sheet-measure');
   measureEl.textContent = measureWords;
   measureEl.hidden = !measureWords;
+  // The work that still names a skipped phase (the server's `skippedWork`), so it is not lost silently (plan-phase-pace.md, small choice 6).
+  const skippedEl = dlg.querySelector('.phase-sheet-skipped');
+  skippedEl.textContent = R.skippedWorkWords(states && states.skippedWork, words);
+  skippedEl.hidden = !skippedEl.textContent;
   const hintEl = dlg.querySelector('.phase-sheet-hint');
   const statusEl = dlg.querySelector('.phase-sheet-status');
   dlg.classList.toggle('read-only', !canEdit);

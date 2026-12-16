@@ -8572,6 +8572,16 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   margin: 0;
 }
 
+/* The work that still names a skipped phase, one plain line above the hint. */
+.phase-sheet-skipped {
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+
+.phase-sheet-skipped[hidden] {
+  display: none;
+}
+
 /* What moves the phases (the measure's tally and rule), one plain line at the body's top, the room above it the facts' had
    (they follow it with the body's own gap). */
 .phase-sheet-measure {
