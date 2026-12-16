@@ -20,6 +20,7 @@ import { createWhoHere, createFaceStack, TAB_FACES } from '/space-people.js';
 import { openLiveStream, liveStreamUrl, peopleFromPresence, facesOnTab, bringAction, stayedCount, workspaceAction, workspaceWords } from '/space-live.js';
 import { hotkeyMatches, formatHotkey } from '/hotkeys.js';
 import { initDashboard } from '/dashboard.js';
+import { initToday } from '/today.js';
 import { nav } from '/nav-bar.js';
 import { attachChatInput, viewOf, discussionWord, placeAbove, stripSummaryMarkers, clearChoices, ofClearType, inClearScope, clearTakesPicture, clearNoticeTakes, cleanPreview, cleanKept, siteName, linkKeeper, previewNoticeTakes, keptNoticeTakes } from '/chat-input.js';
 import { openHostMenu, openConfirmMenu, closeHostMenu, setGuestPass } from '/module-host.js';
@@ -356,6 +357,7 @@ async function loadPresence() {
     // The invitation to a private conversation (an aside, so a call) is offered only where there can be one.
     const canInvite = features.callService && features.conferenceEnabled && features.allowPrivate;
     if (!guestMode) initDashboard({ users, spaces: presenceSpaces, me: me?.key }, { openInSpace, joinSpace: canInvite ? joinInvitedSpace : null });
+    if (!guestMode) initToday({ enterSpace: enterFromCard }); // Today on Home (plan-today.md, phase 1b): wired once, reads itself as Home shows
     reconcileGhostTiles();
     renderGuestLink();
     updateRecallButton();

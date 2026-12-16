@@ -1,0 +1,222 @@
+// Today on Home (documentation/plans/plan-today.md, phase 1b): the top of Home's middle column, above Who's around. The
+// date, the one next step, what needs the person (Needs you) and what is on today (Today), read in one request from
+// GET /api/today. The server picks and orders everything; this file only draws it, with the shared pieces (the banner, the
+// row, the group head, the badge, the skeleton and the empty line) and the theme's tokens.
+//
+// Opening: a row, or the next step's button, opens the object in its space the way a Home tile does (openRef in
+// dashboard.js: tileRefTarget, then the space page's openInSpace, which enters with the module open on the pointer). A
+// next step with no object enters its space (the page's own enter, as a space card does). Each row is a link to the same
+// address, so a new tab (Ctrl or the middle button) is the browser's own.
+//
+// Fresh: read when Home comes into view (the first time, and each time it is shown again: #join shown with no space on
+// the canvas), when the page becomes visible again, and when the bell's notification arrives while Home shows. No timer.
+// A guest, the access key or an agent is refused by the route: nothing is drawn and no error is shown.
+import { api, escapeHtml, iconClasses, word, verb } from '/brand.js';
+import { tileRefTarget } from '/primary-nav.js';
+import { openRef } from '/dashboard.js';
+
+const SHOWN = 5; // rows a group shows before "N more"
+const $ = (id) => document.getElementById(id);
+
+let hooks = { enterSpace: null };
+let started = false;
+let refused = false; // the route said no (a guest, the access key, an agent): nothing is drawn, nothing is asked again
+let loaded = false; // a first answer is drawn: later reads keep it in place until the next answer
+let asking = 0;
+let lastNeeds = null; // the count last said aloud
+const open = new Set(); // groups opened past their first five ("N more")
+
+// The person's zone, for the server's idea of "today".
+function zone() {
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; }
+}
+// Today's date in the person's zone, as YYYY-MM-DD (before the server has answered).
+function localDay() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+// "Wednesday, December 16" for a YYYY-MM-DD day.
+function dayHeading(ymd) {
+  const ms = Date.parse(`${ymd}T12:00:00Z`);
+  if (!Number.isFinite(ms)) return '';
+  return new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' }).format(new Date(ms));
+}
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+// What a row says at its end: why it needs the person, or when it is on.
+function rowWhen(r) {
+  if (r.why === 'overdue') return `Overdue by ${plural(Math.max(1, -(r.days || 0)), 'day', 'days')}`;
+  if (r.why === 'due') return 'Due today';
+  if (r.why === 'answer') {
+    if (r.days === null || r.days === undefined || r.days < 0) return 'Needs your answer';
+    if (r.days === 0) return 'Closes today';
+    if (r.days === 1) return 'Closes tomorrow';
+    return `Closes in ${r.days} days`;
+  }
+  if (r.why === 'ask') return 'Asks you';
+  if (r.allDay) return 'All day';
+  const ms = Date.parse(r.when);
+  return Number.isFinite(ms) ? new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(ms)) : '';
+}
+// A pointer the page can open: { module, kind, scope: 'space', space, id }.
+const isRef = (ref) => Boolean(ref && typeof ref.module === 'string' && typeof ref.kind === 'string' && typeof ref.id === 'string');
+
+function rowHtml(r, i) {
+  const href = isRef(r.ref) ? tileRefTarget(r.ref).href : '';
+  // The module's icon as the tiles draw it (a Font Awesome name); an icon the picker knows by id is looked up.
+  const name = r.module && typeof r.module.icon === 'string' ? r.module.icon : '';
+  const icon = /^[a-z0-9-]{1,40}$/.test(name) ? `fa-solid fa-${name}` : iconClasses(name || 'circle');
+  const space = r.space && r.space.name ? r.space.name : '';
+  const where = [r.module && r.module.name, space].filter(Boolean).join(' · ');
+  return `<li><a class="sdk-row today-row" href="${escapeHtml(href)}" data-row="${i}" data-why="${escapeHtml(r.why)}">`
+    + `<span class="sdk-card-icon" aria-hidden="true"><i class="${escapeHtml(icon)}"></i></span>`
+    + `<span class="sdk-row-main"><span class="sdk-row-title">${escapeHtml(r.title || 'Untitled')}</span>${where ? `<span class="sdk-row-sub">${escapeHtml(where)}</span>` : ''}</span>`
+    + `<span class="sdk-row-meta">${escapeHtml(rowWhen(r))}</span>`
+    + '<i class="fa-solid fa-chevron-right fa-fw today-row-go" aria-hidden="true"></i></a></li>';
+}
+// One group: its heading (an h3 with its count), its rows as a list, the first five and "N more".
+function groupHtml(id, title, icon, rows, offset) {
+  if (!rows.length) return '';
+  const all = open.has(id);
+  const shown = all ? rows : rows.slice(0, SHOWN);
+  const more = rows.length - shown.length;
+  return `<div class="sdk-list-group today-group" data-group="${id}">`
+    + `<h3 class="sdk-group-head" id="today-${id}-title"><i class="${icon} fa-fw" aria-hidden="true"></i> ${escapeHtml(title)} <span class="sdk-badge">${rows.length}</span></h3>`
+    + `<ul class="sdk-list today-list" aria-labelledby="today-${id}-title">${shown.map((r, i) => rowHtml(r, offset + i)).join('')}</ul>`
+    + (more > 0 ? `<button class="btn btn-small btn-quiet today-more" type="button" data-more="${id}">${more} more</button>` : '')
+    + '</div>';
+}
+
+let rows = []; // what the drawn links point at, by data-row
+let nextRow = null;
+let lastData = null; // the last answer, drawn again when a group opens past its first five
+
+function draw(data) {
+  lastData = data;
+  const section = $('today');
+  const body = $('today-body');
+  const start = $('today-start');
+  section.removeAttribute('aria-busy');
+  $('today-date').textContent = dayHeading(data.day || localDay());
+  const needs = Array.isArray(data.needs) ? data.needs : [];
+  const on = Array.isArray(data.on) ? data.on : [];
+  rows = [...needs, ...on];
+  nextRow = data.next && data.next.row ? data.next.row : null;
+  let html = '';
+  if (data.next && data.next.text) {
+    const toObject = isRef(nextRow && nextRow.ref);
+    const kind = data.next.why === 'overdue' ? 'warn' : 'info';
+    const glyph = { now: 'video', overdue: 'triangle-exclamation', due: 'list-check', answer: 'square-poll-vertical', next: 'calendar-day', back: 'door-open' }[data.next.why] || 'arrow-right';
+    const label = toObject ? 'Open' : verb('enter');
+    html += `<div class="sdk-banner today-next" id="today-next" data-kind="${kind}" data-why="${escapeHtml(data.next.why)}">`
+      + `<span class="sdk-banner-icon" aria-hidden="true"><i class="fa-solid fa-${glyph}"></i></span>`
+      + `<span class="sdk-banner-text" id="today-next-text">${escapeHtml(data.next.text)}</span>`
+      + `<button class="btn btn-small sdk-banner-action" type="button" id="today-next-go" aria-describedby="today-next-text">${escapeHtml(label)}</button></div>`;
+  }
+  html += groupHtml('needs', 'Needs you', 'fa-solid fa-circle-exclamation', needs, 0);
+  html += groupHtml('on', 'Today', 'fa-solid fa-calendar-day', on, needs.length);
+  if (!needs.length && !on.length && !data.start) html += '<p class="sdk-empty-line" id="today-empty"><i class="fa-solid fa-mug-hot" aria-hidden="true"></i> Nothing needs you today.</p>';
+  body.innerHTML = html;
+  // The start slot (onboarding's seam): no spaces, or spaces with nothing in them yet.
+  if (data.start) {
+    const none = data.start.reason === 'no-spaces';
+    start.innerHTML = `<p class="sdk-empty-line" data-reason="${escapeHtml(data.start.reason)}"><i class="fa-solid fa-${none ? 'door-open' : 'mug-hot'}" aria-hidden="true"></i> ${none ? `You're not in any ${escapeHtml(word('space', { many: true }))} yet.` : 'Nothing needs you today.'}</p>`;
+    start.hidden = false;
+  } else {
+    start.replaceChildren();
+    start.hidden = true;
+  }
+  // Said once when the number changes, and nothing else.
+  if (lastNeeds !== needs.length) {
+    lastNeeds = needs.length;
+    $('today-said').textContent = needs.length ? `${plural(needs.length, 'thing needs', 'things need')} you` : '';
+  }
+  section.hidden = false;
+}
+function drawLoading() {
+  const section = $('today');
+  section.setAttribute('aria-busy', 'true');
+  $('today-date').textContent = dayHeading(localDay());
+  const skel = '<div class="sdk-skel-row"><span class="sdk-skel sdk-skel-dot"></span><span class="sdk-skel-stack"><span class="sdk-skel sdk-skel-title"></span><span class="sdk-skel sdk-skel-line" style="--w: 60%"></span></span></div>';
+  $('today-body').innerHTML = `<div class="sdk-skel-list today-loading" aria-hidden="true">${skel.repeat(3)}</div>`;
+  $('today-start').hidden = true;
+  section.hidden = false;
+}
+function drawError() {
+  const section = $('today');
+  section.removeAttribute('aria-busy');
+  $('today-body').innerHTML = '<p class="sdk-empty-line" data-kind="error" id="today-error"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Couldn\'t load today. <button class="btn btn-small" type="button" id="today-retry">Retry</button></p>';
+  $('today-start').hidden = true;
+  section.hidden = false;
+}
+
+// Read Today again. The first read shows the skeleton; later ones keep what is drawn until the answer comes.
+export async function refreshToday() {
+  if (refused || !started || !$('today')) return;
+  const n = ++asking;
+  if (!loaded) drawLoading();
+  try {
+    const tz = zone();
+    const data = await api('GET', `/api/today${tz ? `?tz=${encodeURIComponent(tz)}` : ''}`);
+    if (n !== asking) return;
+    loaded = true;
+    draw(data);
+  } catch (err) {
+    if (n !== asking) return;
+    if (err.status === 401 || err.status === 403) { // not for this person: nothing at all
+      refused = true;
+      $('today').hidden = true;
+      return;
+    }
+    loaded = false;
+    drawError();
+  }
+}
+
+// Whether Home shows now: #join on screen, with no space's canvas over it.
+const homeShown = () => Boolean($('join')) && !$('join').hidden && !document.body.classList.contains('in-space') && !document.hidden;
+
+function onClick(event) {
+  const more = event.target.closest('[data-more]');
+  if (more) {
+    open.add(more.dataset.more);
+    const focusAt = more.closest('.today-group').querySelectorAll('.today-row').length; // the first row that was hidden
+    const group = more.dataset.more;
+    draw(lastData);
+    $('today-body').querySelector(`[data-group="${group}"] li:nth-child(${focusAt + 1}) .today-row`)?.focus();
+    return;
+  }
+  if (event.target.closest('#today-retry')) { refreshToday(); return; }
+  if (event.target.closest('#today-next-go')) { go(nextRow); return; }
+  const link = event.target.closest('.today-row');
+  if (!link) return;
+  // A click meant for a new tab or window is the browser's.
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  go(rows[Number(link.dataset.row)]);
+}
+// Open a row: its object in its space (as a tile opens one), or its space when it names no object.
+function go(r) {
+  if (!r) return;
+  if (isRef(r.ref)) { openRef(r.ref); return; }
+  if (r.space && r.space.id && hooks.enterSpace) hooks.enterSpace(r.space.id);
+}
+
+// Called each time Home's people are drawn (space.js, loadPresence), never for a guest. The first call wires Today up and
+// reads it if Home shows; after that Today reads itself again when Home comes back into view.
+export function initToday(h = {}) {
+  if (h.enterSpace) hooks.enterSpace = h.enterSpace;
+  if (started || !$('today')) return;
+  started = true;
+  $('today').addEventListener('click', onClick);
+  let was = homeShown();
+  const look = () => {
+    const now = homeShown();
+    if (now && !was) refreshToday();
+    was = now;
+  };
+  new MutationObserver(look).observe($('join'), { attributes: true, attributeFilter: ['hidden'] });
+  new MutationObserver(look).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  document.addEventListener('visibilitychange', look);
+  document.addEventListener('app:notification', () => { if (homeShown()) refreshToday(); });
+  if (was) refreshToday();
+}
