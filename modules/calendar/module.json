@@ -1,7 +1,7 @@
 {
   "id": "calendar",
   "name": "Calendar",
-  "version": "1.24.65",
+  "version": "1.24.66",
   "icon": "calendar-days",
   "color": "red",
   "description": "Sessions and events for the whole {environment} and for each {space}, with reminders.",
@@ -233,6 +233,7 @@
         },
         "dated": { "title": "title", "start": "start", "end": "end", "allDay": "allDay", "tz": "tz", "repeat": "repeat", "skips": "skips" },
         "feed": true,
+        "today": { "on": true },
         "mirror": "in",
         "create": { "id": "{id}", "desc": "", "remind": null, "repeat": null, "by": "{by}" }
       }

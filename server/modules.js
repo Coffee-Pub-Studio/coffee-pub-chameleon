@@ -296,6 +296,9 @@ function cleanRefs(rawRefs, id) {
       if (p.marker && produced.feed) throw new ModuleError(`module.json: refs "${kind}" marker can't be used with "feed"`);
       if (p.marker) produced.marker = true;
     }
+    // What the kind gives a person's Today (plan-today.md, "The manifest"): read by the server from the stored objects.
+    const today = cleanToday(kind, p.today, summary, dated);
+    if (today) produced.today = today;
     // The stored keys that belong to one of its objects beside its record (server/object-parts.js): `parts: ["text"]` makes
     // `text:<id>:<rest>` a part of the object at this kind's key with that id.
     if (p.parts !== undefined && p.parts !== null) {
@@ -387,6 +390,47 @@ function cleanHolds(kind, raw) {
 // How a kind's objects are dated, and whether the server keeps a twin of each one (plan-plan-calendar-sync.md).
 // A kind either sends twins (`mirror: out`) or receives them (`mirror: in`), and says which stored fields hold the
 // title and the day. The two shapes are a wall clock (a day, and maybe a time) or an instant.
+// A kind's `today` block (plan-today.md, "The manifest: today on a kind"), or null when it gives Today nothing. Every part is
+// optional and each is refused when it names what the kind lacks:
+//   on: true        its dated objects are listed on their day. Needs "dated".
+//   due: true       one not done needs doing once its day (the summary's `end`, else `when`) comes. Needs summary.done and a
+//                   summary.when or summary.end.
+//   answer: "<key>" one not done needs each person until that stored key exists: a key like "vote:{id}:{person}", with {id}
+//                   (the object's id) and {person} (the person's key) once each.
+//   people: "<f>"   the stored field holding whom the object is for (one key or a list): `due` goes only to them. Needs "due".
+const TODAY_PARTS = ['on', 'due', 'answer', 'people'];
+const TODAY_ANSWER_RE = /^[a-z][a-z0-9_-]{0,23}(?::(?:\{id\}|\{person\}|[a-z0-9_-]{1,24})){2,4}$/;
+function cleanToday(kind, raw, summary, dated) {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw !== 'object' || Array.isArray(raw)) throw new ModuleError(`module.json: refs "${kind}" today must be an object`);
+  for (const key of Object.keys(raw)) {
+    if (!TODAY_PARTS.includes(key)) throw new ModuleError(`module.json: refs "${kind}" today.${key} is not used`);
+  }
+  const out = {};
+  for (const flag of ['on', 'due']) {
+    if (raw[flag] === undefined || raw[flag] === null) continue;
+    if (typeof raw[flag] !== 'boolean') throw new ModuleError(`module.json: refs "${kind}" today.${flag} must be true or false`);
+    if (raw[flag]) out[flag] = true;
+  }
+  if (out.on && !dated) throw new ModuleError(`module.json: refs "${kind}" today.on needs "dated"`);
+  if (out.due && !summary.done) throw new ModuleError(`module.json: refs "${kind}" today.due needs a summary.done`);
+  if (out.due && !summary.when && !summary.end) throw new ModuleError(`module.json: refs "${kind}" today.due needs a summary.when or summary.end`);
+  if (raw.answer !== undefined && raw.answer !== null) {
+    const a = raw.answer;
+    const once = (part) => typeof a === 'string' && a.split(part).length === 2;
+    if (typeof a !== 'string' || !TODAY_ANSWER_RE.test(a) || !once('{id}') || !once('{person}')) {
+      throw new ModuleError(`module.json: refs "${kind}" today.answer must be a stored key like "vote:{id}:{person}", with {id} and {person} once each`);
+    }
+    out.answer = a;
+  }
+  if (raw.people !== undefined && raw.people !== null) {
+    if (typeof raw.people !== 'string' || !HOLDS_FIELD_RE.test(raw.people)) throw new ModuleError(`module.json: refs "${kind}" today.people must name a stored field`);
+    if (!out.due) throw new ModuleError(`module.json: refs "${kind}" today.people needs today.due`);
+    out.people = raw.people;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
 function cleanDated(kind, raw) {
   if (raw === undefined || raw === null) return null;
   if (typeof raw !== 'object' || Array.isArray(raw)) throw new ModuleError(`module.json: refs "${kind}" dated must be an object`);
