@@ -166,7 +166,7 @@ await test('"Delete {objects} without asking": one row for each module with a de
   assert.deepEqual(labels, {
     budget: 'Delete costs without asking', calendar: 'Delete events without asking', documents: 'Delete documents without asking',
     goals: 'Delete {objects} without asking', maps: 'Delete places without asking', polls: 'Delete polls without asking',
-    research: 'Delete notes and links without asking', schedule: 'Delete {objects} without asking', todo: 'Delete tasks without asking',
+    research: 'Delete notes and links without asking', schedule: 'Delete {objects} without asking', timesheets: 'Delete time entries without asking', todo: 'Delete tasks without asking',
     travel: 'Delete {objects} without asking',
   }, 'a kind named "{name}" (its objects name themselves) takes the environment\'s word');
   // A module's own permission keys are lower case and underscores, so the row's key can never be one.
