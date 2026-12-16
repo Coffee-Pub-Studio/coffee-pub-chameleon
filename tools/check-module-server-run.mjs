@@ -27,10 +27,11 @@ const { buildModule } = require('../server/module-build.js');
 const say = (...a) => console.log('check-module-server-run:', ...a);
 const failures = [];
 const expect = (ok, text) => { if (!ok) failures.push(text); };
+const ok2 = (r, what) => expect(r.status >= 200 && r.status < 300, `${what}: ${r.status} ${r.json && r.json.error || ''}`);
 
 // The page's own words, read as code: one place each.
 const page = fs.readFileSync(path.join(root, 'public', 'admin.js'), 'utf8');
-for (const text of ['Waiting for the admin to approve running it on the server.', 'This version changed since you looked at it; look at it again.', 'Withdraw', "'s actions on the server"]) {
+for (const text of ['Waiting for the admin to approve running it on the server.', 'This version changed since you looked at it; look at it again.', 'Withdraw', "'s actions on the server", 'This takes back its approval to run actions on the server.', 'app:modules-changed']) {
   expect(page.includes(text), `public/admin.js does not say "${text}"`);
 }
 
@@ -59,6 +60,11 @@ async function main() {
     // The fixture, with a dozen advice lines' worth of colour so "Show all" has something to hide.
     const dir = path.join(scratch, 'fixture-upload');
     fs.cpSync(path.join(root, 'tools', 'fixtures', 'module-actions', 'fixture-upload'), dir, { recursive: true });
+    // One setting for the whole environment gives it a tab of its own once it is on (the tab's head, not only the list's card).
+    const manifestFile = path.join(dir, 'module.json');
+    const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
+    manifest.settings = [{ key: 'tone', label: 'Tone', type: 'text', scope: 'environment', default: 'plain' }];
+    fs.writeFileSync(manifestFile, JSON.stringify(manifest, null, 2));
     const css = Array.from({ length: 14 }, (_, i) => `.c${i} { color: #${(100000 + i * 7919).toString(16).slice(0, 6).padEnd(6, '0')}; }`).join('\n');
     const cssFile = path.join(dir, 'src', 'fixture-upload.css');
     fs.appendFileSync(cssFile, `\n${css}\n`);
@@ -138,6 +144,57 @@ async function main() {
           await shoot(own, `owner-${tag}`);
         } finally { await own.close(); }
       }
+    }
+    // The module's own tab, another admin's change and the two confirms that drop an approval (GitHub #1142), at 1280 and 390.
+    for (const size of [1280, 390]) {
+      await call('DELETE', '/api/modules/fixture-upload/server-run');
+      const on = await call('PATCH', '/api/modules/fixture-upload', { enabled: true });
+      expect(on.status === 200, `could not turn the fixture on: ${on.status}`);
+      const tab = new Tab(browser.cdp, boot.ctx);
+      await tab.open(size, 'light', false);
+      try {
+        const tabLook = () => tab.eval(`(() => { const h = document.querySelector('#module-tab-card .module-serverrun'); const f = document.querySelector('#module-tab-more .module-serverrun');
+          const q = (e, s) => { const x = e && e.querySelector(s); return x ? x.textContent.replace(/\\s+/g, ' ').trim() : null; };
+          return { head: !!h, foot: !!f, headApprove: !!(h && h.querySelector('[data-module-action="server-run-approve"]')), headStatus: q(h, '.sdk-status'), footStatus: q(f, '.sdk-status'), headHash: q(h, '.module-hash'), footHash: q(f, '.module-hash'),
+            overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth }; })()`);
+        const dialogText = () => tab.eval(`(() => { const d = document.querySelector('dialog.sdk-dialog-confirm[open]'); return d ? d.textContent.replace(/\\s+/g, ' ').trim() : null; })()`);
+        const cancel = async () => { await tab.eval(`document.querySelector('dialog.sdk-dialog-confirm[open] [data-close]').click()`); await sleep(400); };
+        await driveScreen(tab, { as: 'admin', url: '/admin#modules/fixture-upload', wait: '#module-tab-card .module-card' }, base, boot.cookies, boot.ctx);
+        await sleep(800);
+        let t = await tabLook();
+        // The head of its own tab shows the approval, the same piece as the foot's, once each.
+        expect(t && t.head && t.foot && t.headApprove, `${size}: the tab's head shows ${JSON.stringify(t)}`);
+        expect(t && t.headHash && t.headHash === t.footHash, `${size}: the head's hash "${t && t.headHash}" is not the foot's "${t && t.footHash}"`);
+        expect(t && t.overflow <= 1, `${size}: the tab scrolls sideways by ${t && t.overflow} px`);
+        // Another admin approves: the page, left alone, shows it; then withdraws: it shows that too.
+        const lib = (await mod()).serverRun.sha256;
+        ok2(await call('POST', '/api/modules/fixture-upload/server-run', { version: before.version, sha256: lib }), 'approved by another admin');
+        await sleep(1500);
+        t = await tabLook();
+        expect(t && /Approved/.test(t.headStatus || '') && /Approved/.test(t.footStatus || ''), `${size}: after another admin approved, the tab says ${JSON.stringify(t)}`);
+        // Disabling an approved module says its approval goes (on the Modules list's switch).
+        await tab.eval(`document.querySelector('#module-tab-more [data-module-action="uninstall"]').click()`);
+        await tab.waitFor('dialog.sdk-dialog-confirm[open]');
+        let said = await dialogText();
+        expect(/takes back its approval to run actions on the server/.test(said || ''), `${size}: the uninstall confirm says "${said}"`);
+        await cancel();
+        await driveScreen(tab, { as: 'admin', url: '/admin#modules', wait: '#modules-list .module-card[data-id="fixture-upload"] [data-module-enabled]' }, base, boot.cookies, boot.ctx);
+        await sleep(800);
+        await tab.eval(`document.querySelector('#modules-list .module-card[data-id="fixture-upload"] [data-module-enabled]').click()`);
+        await tab.waitFor('dialog.sdk-dialog-confirm[open]');
+        said = await dialogText();
+        expect(/^Turn off .*\?\s*This takes back its approval to run actions on the server\./.test(said || ''), `${size}: the turn-off confirm says "${said}"`);
+        await cancel();
+        expect((await mod()).serverRun.approved === true && (await mod()).enabled === true, `${size}: cancelling still changed the module`);
+        // Withdrawn by another admin: no approval, so neither confirm says it.
+        ok2(await call('DELETE', '/api/modules/fixture-upload/server-run'), 'withdrawn by another admin');
+        await sleep(1500);
+        await tab.eval(`document.querySelector('#modules-list .module-card[data-id="fixture-upload"] [data-module-enabled]').click()`);
+        await tab.waitFor('dialog.sdk-dialog-confirm[open], #modules-status');
+        await sleep(1200);
+        expect(!await dialogText(), `${size}: turning off a module with no approval still asks`);
+        expect((await mod()).enabled === false, `${size}: the switch did not turn the module off`);
+      } finally { await tab.close(); }
     }
   } finally {
     if (browser) { browser.cdp.ws.close(); await stopBrowser(browser.child, browser.dir); }
