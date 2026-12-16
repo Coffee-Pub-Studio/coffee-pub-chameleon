@@ -6322,8 +6322,16 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
   white-space: nowrap;
 }
 
-/* A phone or a touch screen: no dragging, a 44px line, and the handle is a "..." that opens the menu. */
-@media (max-width: 640px), (pointer: coarse) {
+/* A narrow outline (640px or less, its own width: .is-stacked, set by host.ui.outline) or a touch screen (whatever the width): no
+   dragging, a 44px line, and the handle is a "..." that opens the menu. */
+.sdk-outline.is-stacked .sdk-outline-row { min-height: 44px; }
+.sdk-outline.is-stacked .sdk-outline-fold-gap { width: 44px; }
+.sdk-outline.is-stacked .sdk-outline-handle .sdk-outline-grip { display: none; }
+.sdk-outline.is-stacked .sdk-outline-handle .sdk-outline-dots { display: block; }
+.sdk-outline.is-stacked .sdk-outline-handle { cursor: pointer; }
+.sdk-outline.is-stacked .sdk-outline-list .sdk-outline-list { margin-inline-start: var(--space-4); }
+
+@media (pointer: coarse) {
   .sdk-outline-row { min-height: 44px; }
   .sdk-outline-fold-gap { width: 44px; }
   .sdk-outline-handle .sdk-outline-grip { display: none; }
