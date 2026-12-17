@@ -2298,10 +2298,9 @@ function phaseTallyOf(space, phases) {
 }
 // A space's phases with their state under its template's measure (server/phase-measure.js): { measure, tally, phases }. The work
 // is counted under every measure while the template has phases (plan-phase-pace.md, decision 2), so each phase with work carries
-// `work: { done, total }`.
-function phaseStatesOf(spaceId) {
+// `work: { done, total }`. `look` is the space's (store.lookOf), when the caller has read it already.
+function phaseStatesOf(spaceId, look = store.lookOf(spaceId)) {
   const space = store.spaceById(spaceId);
-  const look = store.lookOf(spaceId);
   const phases = phaseView(look.phases);
   const measure = look.phaseMeasure || 'dates';
   if (!space) return { measure, phases };
@@ -2310,8 +2309,8 @@ function phaseStatesOf(spaceId) {
   return { measure, tally, skippedWork: phaseMeasure.skippedWorkOf(tally, skipped), phases: phaseMeasure.statesOf(phases, measure, space.phaseDone, tally, skipped) };
 }
 // What the phases routes answer: { measure, phases }, and `skippedWork` (how many objects name a phase skipped on purpose) when it is above 0.
-function phaseAnswerOf(spaceId) {
-  const { measure, phases, skippedWork } = phaseStatesOf(spaceId);
+function phaseAnswerOf(spaceId, look) {
+  const { measure, phases, skippedWork } = phaseStatesOf(spaceId, look);
   return { measure, phases, ...(skippedWork > 0 ? { skippedWork } : {}) };
 }
 
@@ -13105,6 +13104,37 @@ mountToday(app, {
     const viewer = personViewer(user);
     const a = entryRefusalOf(viewer, isHomeSpace(r) && spaceAccess.isMember(viewer, r) ? r : null, `no such ${word('space')}`);
     return { status: a.status, error: a.body.error };
+  },
+  // Phase 3, where things stand: each space's phases as its status strip reads them (the template's list and measure, the
+  // space's dates, the measure's states: the same rule, public/phases.js), the facts its modules last reported (only from the
+  // modules this person may read there, as GET /api/spaces/:id/facts), and an owner's asks (request access).
+  phaseRule,
+  // { phases, measure, states } with the look read once; `states` (GET /api/spaces/:id/phases's answer) only when it has phases.
+  phasesHere: (space) => {
+    const look = store.lookOf(space.id);
+    const phases = Array.isArray(look.phases) ? look.phases : [];
+    return { phases, measure: look.phaseMeasure || 'dates', states: phases.length ? phaseAnswerOf(space.id, look) : null };
+  },
+  roleWords: () => ({ owner: word('owner'), moderator: word('moderator') }),
+  factsOf: (user, space) => {
+    const ctx = { who: { user, guestSpace: null }, space };
+    const perms = modulePerms(ctx.who, space.id);
+    const out = [];
+    for (const r of facts.list(space.id)) {
+      const found = attentionModule(r.module, ctx);
+      if (!found || !moduleCan(found.manifest, perms, 'read')) continue;
+      out.push({ module: r.module, facts: r.facts, at: r.at });
+    }
+    return out;
+  },
+  // The requests to enter waiting for this person's answer: only owners and the admin answer them (POST
+  // /api/spaces/:id/access-requests/:requestId), so a member or a moderator has none. Only spaces they may enter.
+  accessAsksFor: (user) => {
+    if (!hasOwnerRights(user)) return [];
+    const access = currentEnvironment().accessRequests;
+    const viewer = personViewer(user);
+    return store.spaces.filter((r) => isHomeSpace(r) && spaceAccess.mayEnter(viewer, r))
+      .flatMap((r) => access.pendingFor(r.id).map((q) => ({ space: r, ...accessWho(q) })));
   },
 });
 

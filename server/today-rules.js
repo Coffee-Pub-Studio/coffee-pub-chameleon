@@ -13,7 +13,7 @@
 //   2. overdue   the oldest overdue thing that needs me
 //   3. due       the first thing due today
 //   4. answer    the vote or answer that closes soonest, else the oldest
-//   5. ask       an ask only I can settle
+//   5. ask       an ask only I can settle (a request to enter a space, for an owner or the admin)
 //   6. catch-up  the space with the most new since my last visit
 //   7. next      the next thing on, any day
 //   8. back      the space I entered last
@@ -109,7 +109,8 @@ function pickNext({ now, tz = 'UTC', calls = [], needs = [], on = [], upcoming =
   }
   // 5. ask: one only I can settle.
   const ask = ordered.find((r) => r.why === 'ask');
-  if (ask) return { why: 'ask', text: `${ask.title}${inSpace(ask)}.`, row: ask };
+  // An ask's title reads before its space's name: "Mia asks to enter" and "The Salt Crown".
+  if (ask) return { why: 'ask', text: `${ask.title}${ask.space && ask.space.name ? ` ${ask.space.name}` : ''}.`, row: ask };
   // 6. catch-up: the space with the most new.
   const most = changed.filter((c) => c && c.space && c.count > 0).sort((a, b) => b.count - a.count || String(a.space.name).localeCompare(String(b.space.name)))[0];
   if (most) return { why: 'catch-up', text: most.text || `${plural(most.count, 'new thing', 'new things')} in ${most.space.name}.`, row: { space: most.space } };

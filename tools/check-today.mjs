@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * check-today.mjs -- Today, the read (documentation/plans/plan-today.md, phase 1a).
+ * check-today.mjs -- Today, the read (documentation/plans/plan-today.md, phases 1a, 2 and 3).
  *   - The rules (server/today-rules.js) as pure cases: each of the nine in its place, the first match winning; Needs you
  *     overdue first (oldest first), then due today, then answers (closing soonest, else oldest); Today by time; 50 at most.
  *   - The manifest: a `today` block is an object of on, due, answer and people; each part refused when it names what the
@@ -9,8 +9,12 @@
  *     for set up: GET /api/today answers what needs the person and what is on today, only from spaces they may enter; a
  *     closed space and a space they are not in give no row and no name; a vote cast clears its row for that person only; a
  *     task done leaves; signed out and the access key 401, a guest 403, an agent's token 403, a bad tz 400.
- *   - A person in 30 spaces, each with tasks, events and polls: one request answers, in a sensible time, with at most 50
- *     rows a group.
+ *   - Where things stand (phase 3): `spaces` is one row a space the person is in and may enter, never a closed one or one
+ *     not theirs; its "N need you" and new counts match `needs` and `changed`; what is for me first, then by last visit;
+ *     up to two fact chips in their order, none from a module the person may not read; the phases are the status strip's,
+ *     from public/phases.js; an owner gets ask rows for requests to enter (rule 5), a member none, and an answer clears it.
+ *   - A person in 30 spaces, each with tasks, events and polls, the travel template's phases and three facts: one request
+ *     answers, in a sensible time, with at most 50 rows a group and a row for every space.
  * No network beyond localhost.
  */
 import fs from 'node:fs';
@@ -44,7 +48,7 @@ const all = {
   now: NOW,
   tz: 'America/New_York',
   calls: [],
-  needs: [row('answer', 'Where do we eat', { closes: NOW + 2 * 86400000, made: 1, days: 2 }), row('due', 'Buy euros', { days: 0, at: NOW - HOUR }), row('overdue', 'Old one', { days: -5, at: NOW - 5 * 86400000 }), row('overdue', 'Newer one', { days: -2, at: NOW - 2 * 86400000 }), row('ask', 'Mia asks to join')],
+  needs: [row('answer', 'Where do we eat', { closes: NOW + 2 * 86400000, made: 1, days: 2 }), row('due', 'Buy euros', { days: 0, at: NOW - HOUR }), row('overdue', 'Old one', { days: -5, at: NOW - 5 * 86400000 }), row('overdue', 'Newer one', { days: -2, at: NOW - 2 * 86400000 }), row('ask', 'Mia asks to enter')],
   on: [row('on', 'Check-in', { at: NOW + 30 * 60000, allDay: false })],
   upcoming: row('next', 'Flight to Lisbon', { days: 3, when: '2026-12-19', allDay: true, at: NOW + 3 * 86400000 }),
   changed: [{ space: sp('Portugal'), count: 15, text: '12 new messages and 3 changes in Portugal.' }],
@@ -76,7 +80,7 @@ await test('rules: each of the nine in order, the first match wins', () => {
     ['overdue', 'Old one is overdue by 5 days in Portugal.'],
     ['due', 'Buy euros is due today in Portugal.'],
     ['answer', 'Answer "Where do we eat" in Portugal. It closes Friday.'],
-    ['ask', 'Mia asks to join in Portugal.'],
+    ['ask', 'Mia asks to enter Portugal.'],
     ['catch-up', '12 new messages and 3 changes in Portugal.'],
     ['next', 'Flight to Lisbon, Saturday in Portugal.'],
     ['back', 'Back to Bakery.'],
@@ -95,7 +99,7 @@ await test('rules: "now" is something on within the hour or on right now, never 
 });
 await test('rules: Needs you is overdue (oldest first), due, answers (closing soonest, else oldest), asks; Today by time; 50 at most', () => {
   const answers = [row('answer', 'Open-ended old', { made: 1 }), row('answer', 'Open-ended new', { made: 5 }), row('answer', 'Closes later', { closes: NOW + 5 * HOUR }), row('answer', 'Closes soon', { closes: NOW + HOUR })];
-  assert.deepEqual(orderNeeds([...answers, ...all.needs]).map((r) => r.title), ['Old one', 'Newer one', 'Buy euros', 'Closes soon', 'Closes later', 'Where do we eat', 'Open-ended old', 'Open-ended new', 'Mia asks to join']);
+  assert.deepEqual(orderNeeds([...answers, ...all.needs]).map((r) => r.title), ['Old one', 'Newer one', 'Buy euros', 'Closes soon', 'Closes later', 'Where do we eat', 'Open-ended old', 'Open-ended new', 'Mia asks to enter']);
   assert.deepEqual(orderOn([row('on', 'B', { at: NOW + HOUR }), row('on', 'Whole', { allDay: true, at: NOW - 15 * HOUR }), row('on', 'A', { at: NOW - HOUR }), row('due', 'not on')]).map((r) => r.title), ['Whole', 'A', 'B']);
   assert.equal(orderNeeds(Array.from({ length: 80 }, (_, i) => row('due', `T${i}`, { at: i }))).length, 50);
   assert.equal(orderOn(Array.from({ length: 80 }, (_, i) => row('on', `T${i}`, { at: i }))).length, 50);
@@ -479,6 +483,106 @@ try {
     assert.ok(inP(o.json.on).some((r) => r.join('|') === 'travel|on|Flight to Faro'), 'the flight is on for everyone in the space');
   });
 
+  // --- where things stand (phase 3) --------------------------------------------------------------------------------------
+  const SPACE_KEYS = ['changed', 'faces', 'facts', 'factsAt', 'here', 'icon', 'id', 'inCall', 'name', 'needs', 'phases', 'visited'];
+  const rowOf = (r, id) => r.json.spaces.find((x) => x.id === id);
+
+  await test('server: spaces is one row a space I may enter, with its counts matching needs; nothing of a space not mine or closed', async () => {
+    const r = await today(mia);
+    assert.equal(r.status, 200, r.text);
+    assert.ok(Array.isArray(r.json.spaces));
+    const homes = (await srv.call('GET', '/api/spaces', { token: mia.token })).json.spaces.filter((x) => !x.isLobby && x.id !== 'lobby' && !x.closed && !x.request).map((x) => x.id).sort();
+    assert.deepEqual(r.json.spaces.map((x) => x.id).sort(), homes, 'the spaces she is in and may enter');
+    assert.ok(!r.json.spaces.some((x) => x.id === B || x.id === C), 'not the closed one, not one she is not in');
+    for (const s of r.json.spaces) {
+      assert.deepEqual(Object.keys(s).sort(), SPACE_KEYS);
+      assert.equal(s.needs, r.json.needs.filter((x) => x.space.id === s.id).length, `${s.name}: "N need you" counts its needs rows`);
+      assert.equal(s.changed, entryFor(r, s.id) ? entryFor(r, s.id).messages + entryFor(r, s.id).lines.reduce((n, l) => n + l.added + l.changed, 0) : 0, `${s.name}: its new count is changed's`);
+      assert.equal(s.phases, null, 'no template phases: none');
+      assert.deepEqual([s.facts, s.factsAt, s.here, s.inCall, s.faces], [[], null, 0, 0, []]);
+    }
+    assert.equal(rowOf(r, A).visited, new Date(new Visits(srv.dir).of(mia.key).spaces[A]).toISOString(), 'the last visit is the visits record\'s');
+    assert.doesNotMatch(JSON.stringify(r.json.spaces), /SECRET|Hidden Bakery|Otto Only/);
+  });
+
+  await test('server: the space rows put what is for me first, then the rest by last visit, never visited last', async () => {
+    const dee = await mk('dee');
+    const S1 = await space('Seen First', [dee.key]);
+    const S2 = await space('Seen Last', [dee.key]);
+    const S3 = await space('Never Seen', [dee.key]);
+    const S4 = await space('Needs Dee', [dee.key]);
+    await put(...task('d1', 'Late for Dee', nyDay(-2)), S4);
+    assert.equal((await seen(dee, { space: S1 })).status, 200);
+    await pause(5);
+    assert.equal((await seen(dee, { space: S2 })).status, 200);
+    await pause(5);
+    assert.equal((await seen(dee, { space: S4 })).status, 200);
+    const r = await today(dee);
+    assert.deepEqual(r.json.spaces.map((x) => x.name), ['Needs Dee', 'Seen Last', 'Seen First', 'Never Seen']);
+    assert.deepEqual(r.json.spaces.map((x) => x.needs), [1, 0, 0, 0]);
+    assert.equal(rowOf(r, S3).visited, null);
+  });
+
+  await test('server: a space row carries up to two fact chips, in their order, a past day left out, only from a module I may read', async () => {
+    const f = (id, text, more = {}) => ({ id, icon: 'coins', text, ...more });
+    const r1 = await srv.call('PUT', `/api/spaces/${A}/facts/todo`, { token: mia.token, body: { facts: [f('third', 'Third', { order: 3 }), f('gone', 'Gone by', { when: nyDay(-1), order: 0 }), f('first', 'First', { order: 1, value: '4 of 9', progress: 0.5 }), f('second', 'Second', { order: 2 })] } });
+    assert.equal(r1.status, 200, r1.text);
+    const r = await today(mia);
+    assert.deepEqual(rowOf(r, A).facts, [{ module: 'todo', icon: 'coins', text: 'First', value: '4 of 9', progress: 0.5 }, { module: 'todo', icon: 'coins', text: 'Second' }]);
+    assert.ok(Date.parse(rowOf(r, A).factsAt) > Date.now() - 60000, 'factsAt is the report\'s time');
+    const role = (body) => srv.call('PATCH', '/api/roles/member', { token: admin, body });
+    assert.equal((await role({ 'module.todo.view': false })).status, 200);
+    assert.deepEqual(rowOf(await today(mia), A).facts, [], 'without To-do\'s read, none of its facts');
+    assert.equal((await role({ 'module.todo.view': true })).status, 200);
+    assert.equal((await srv.call('PUT', `/api/spaces/${A}/facts/todo`, { token: mia.token, body: { facts: [] } })).status, 200);
+  });
+
+  await test('server: an owner sees ask rows for requests to enter; a member does not; answered, it leaves', async () => {
+    assert.equal((await srv.call('PATCH', `/api/spaces/${C}`, { token: admin, body: { requestAccess: true } })).status, 200);
+    const asked = await srv.call('POST', `/api/spaces/${C}/request`, { token: mia.token });
+    assert.equal(asked.status, 201, asked.text);
+    const a = await today({ token: admin });
+    const ask = a.json.needs.find((x) => x.why === 'ask');
+    assert.ok(ask, `the admin has the ask: ${JSON.stringify(a.json.needs)}`);
+    assert.deepEqual([ask.title, ask.space.id, ask.space.name, ask.module, ask.ref, ask.kind, ask.ask.kind, ask.ask.href], ['mia asks to enter', C, 'Otto Only', null, null, 'access', 'access', `/?setup=${C}#members`]);
+    assert.deepEqual([a.json.next?.why, a.json.next?.text, a.json.next?.row?.ask?.id], ['ask', 'mia asks to enter Otto Only.', ask.ask.id], 'rule 5 is the next step when nothing comes before it');
+    for (const who of [mia, otto]) assert.ok(!(await today(who)).json.needs.some((x) => x.why === 'ask'), 'a member has no ask rows');
+    const o = await today(otto);
+    assert.equal(rowOf(o, C).needs, o.json.needs.filter((x) => x.space.id === C).length);
+    const done = await srv.call('POST', `/api/spaces/${C}/access-requests/${ask.ask.id}`, { token: admin, body: { decision: 'deny' } });
+    assert.equal(done.status, 200, done.text);
+    assert.ok(!(await today({ token: admin })).json.needs.some((x) => x.why === 'ask'), 'answered, it leaves');
+  });
+
+  await test('server: the phases on a space row are the status strip\'s, from the same rule', async () => {
+    const P = require('../public/phases.js');
+    // Last of the tests on this server: the template stays games after it.
+    const sw = await srv.call('PATCH', '/api/settings', { token: admin, body: { template: 'games' } });
+    assert.equal(sw.status, 200, sw.text);
+    {
+      const G = await space('Game Night', [mia.key]); // made under the games template, so it reads its phases
+      const before = await today(mia);
+      assert.equal(rowOf(before, A).phases, null, 'a space made before reads no template: no phases');
+      const r = await today(mia);
+      const s = rowOf(r, G);
+      assert.ok(s.phases, 'a template with phases gives them');
+      const look = (await srv.call('GET', `/api/spaces/${G}/look`, { token: mia.token })).json;
+      const list = P.cleanPhases(look.look.phases);
+      assert.ok(list.length > 0);
+      const rec = (await srv.call('GET', `/api/spaces/${G}`, { token: admin })).json.space;
+      const measured = (await srv.call('GET', `/api/spaces/${G}/phases`, { token: mia.token })).json;
+      const bands = P.timelineOf(list, rec.phases || {}, { today: r.json.day, created: rec.createdAt });
+      const icons = Object.fromEntries(list.filter((p) => p.icon).map((p) => [p.id, p.icon]));
+      const track = P.phaseTrack(bands, r.json.day, measured, icons, { owner: 'owner', moderator: 'moderator' });
+      assert.equal(s.phases.measure, measured.measure);
+      assert.equal(s.phases.words, P.chipWords(bands, r.json.day));
+      assert.deepEqual([s.phases.label, s.phases.tally, s.phases.next], [track.label, track.close.tally, track.close.next]);
+      if (measured.measure !== 'progress') assert.equal(s.phases.said, track.said, 'the same line for a screen reader (the rule line names no role but under progress)');
+      assert.deepEqual(s.phases.segments, track.segments);
+      assert.deepEqual(s.phases.countdown, P.countdown(bands, r.json.day));
+    }
+  });
+
   // 30 spaces, each with 20 tasks (some overdue), 10 events and 5 polls, written to the data files while the server is stopped
   // (a module takes 240 writes a minute from one person), so the first read after the start loads them all.
   await test('server: a person in 30 spaces is answered in one request, in a sensible time, 50 rows a group at most', async () => {
@@ -504,6 +608,23 @@ try {
         fs.writeFileSync(path.join(dir, 'modules', m, 'data', `space-${id}.json`), JSON.stringify(data));
       }
     }
+    // Where things stand as well: each space reads the travel template's five phases on its own dates, and To-do and the
+    // Calendar have reported three facts there (two are shown).
+    const appFile = path.join(dir, 'app.json');
+    const app = JSON.parse(fs.readFileSync(appFile, 'utf8'));
+    for (const r of app.spaces) {
+      if (!ids.includes(r.id)) continue;
+      r.template = 'travel';
+      r.createdAt = typeof r.createdAt === 'number' ? r.createdAt - 30 * 86400000 : new Date(Date.parse(r.createdAt) - 30 * 86400000).toISOString();
+      r.phases = { booking: { start: nyDay(-10) }, 'pre-trip': { start: nyDay(-2) }, trip: { start: nyDay(3), end: nyDay(12) } };
+    }
+    fs.writeFileSync(appFile, JSON.stringify(app));
+    const reported = Date.now();
+    const fact = (id, text, order) => ({ id, icon: 'coins', text, order });
+    fs.writeFileSync(path.join(dir, 'facts.json'), JSON.stringify({ spaces: Object.fromEntries(ids.map((id) => [id, {
+      todo: { facts: [fact('open', '12 open', 2), fact('late', '3 late', 1)], at: reported },
+      calendar: { facts: [fact('next', 'Next: Fri', 3)], at: reported },
+    }])) }));
     big2 = await startServer(dir);
     const token = (await big2.call('POST', '/api/login', { body: { login: 'big', password: 'memberpass1234' } })).json.token;
     const read = async () => { const t = performance.now(); const r = await big2.call('GET', `/api/today?tz=${NY}`, { token }); return [r, performance.now() - t]; };
@@ -515,7 +636,13 @@ try {
     assert.deepEqual(again.json, first.json);
     assert.equal(first.json.changed.length, 30, 'what changed, in every space');
     assert.ok(first.json.changed.every((e) => e.lines.reduce((n, l) => n + l.added + l.changed, 0) === 35), 'all 35 objects a space were made by someone else since the mark');
-    console.log(`check-today: 30 spaces, ${count} objects, all new since the mark: ${Math.round(cold)} ms the first time (files loaded), ${Math.round(warm)} ms again (rows kept)`);
+    assert.equal(first.json.spaces.length, 30, 'a row for every space');
+    assert.ok(first.json.spaces.every((x) => x.phases && x.phases.label.of === 'Phase 3 of 5' && x.phases.words.startsWith('Pre-Trip')), `each with its phase: ${JSON.stringify(first.json.spaces[0].phases?.label)} ${first.json.spaces[0].phases?.words}`);
+    assert.ok(first.json.spaces.every((x) => x.facts.map((f) => f.text).join('|') === '3 late|12 open'), 'and its first two facts, in their order');
+    const needsIn = (id) => first.json.spaces.find((x) => x.id === id).needs;
+    assert.ok(first.json.spaces.every((x) => x.needs >= first.json.needs.filter((r) => r.space.id === x.id).length && x.changed === 35), 'counted before the cap of 50');
+    assert.ok(needsIn(ids[0]) > 0);
+    console.log(`check-today: 30 spaces, ${count} objects, all new since the mark, with phases and facts: ${Math.round(cold)} ms the first time (files loaded), ${Math.round(warm)} ms again (rows kept)`);
     assert.ok(cold < 3000, `the first read took ${Math.round(cold)} ms`);
     assert.ok(warm < 1000, `a kept read took ${Math.round(warm)} ms`);
   });
