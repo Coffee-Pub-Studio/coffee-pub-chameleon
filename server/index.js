@@ -551,6 +551,7 @@ const moduleHooks = proxyFor('moduleHooks');
 const chatHistory = proxyFor('chatHistory');
 const attention = proxyFor('attention');
 const facts = proxyFor('facts');
+const visits = proxyFor('visits');
 const tags = proxyFor('tags');
 const comments = proxyFor('comments');
 const chatPosts = proxyFor('chatPosts');
@@ -6509,6 +6510,7 @@ app.delete('/api/users/:key', requireOwner, (req, res) => {
   endAgentAsks(); // and what it asked for that no page carried out yet
   currentEnvironment().agentRecords.forgetAgent(req.params.key); // a set-up agent's asks and undo records go with it
   attention.forgetPerson(req.params.key);
+  visits.forgetPerson(req.params.key); // when they last saw Home and each space (Today)
   liveAccessChanged(); // their streams end now
   res.json({ ok: true });
 });
@@ -13088,7 +13090,22 @@ mountToday(app, {
   livePlaces: () => live.places(),
   serverZone: () => ics.serverZone(),
   enterableSpace: (id, user) => { const r = store.spaceById(String(id)); return isHomeSpace(r) && userIsIn(user, r) ? r : null; },
-  hasSpaces: (user) => store.spaces.some((r) => isHomeSpace(r) && userIsIn(user, r)),
+  // Phase 2, what changed: the visits record, the spaces a person is in and may enter, Chat's count and the bell's list.
+  visits,
+  chatHistory,
+  homeSpacesOf: (user) => store.spaces.filter((r) => isHomeSpace(r) && userIsIn(user, r)),
+  mayReadChat: (user, space) => Boolean(store.spacePermissions(user.key, space.id).chatRead),
+  nameOf: (key) => (key === 'guest' ? word('guest', { cap: true }) : store.userByKey(key)?.displayName || null),
+  bellList: (key) => bellList(key),
+  lobby: LOBBY,
+  // The space a person marks entered: { space } or the refusal any space route gives ({ status, error }).
+  spaceEntry: (id, user) => {
+    const r = store.spaceById(String(id));
+    if (isHomeSpace(r) && userIsIn(user, r)) return { space: r };
+    const viewer = personViewer(user);
+    const a = entryRefusalOf(viewer, isHomeSpace(r) && spaceAccess.isMember(viewer, r) ? r : null, `no such ${word('space')}`);
+    return { status: a.status, error: a.body.error };
+  },
 });
 
 // Links: a module tells the host which items one of its items points at, so the items pointed at can
@@ -18049,10 +18066,13 @@ function noticeIsSettled(n) {
   if (about.kind === 'new') return Boolean(have);
   return Boolean(have) && compareVersions(have, about.version) >= 0;
 }
+// A person's notices as the bell lists them: each with its module's name and icon as this environment shows them, as the
+// live stream sends them; a module's that is off or gone, and a host notice already settled, left out. Today's `notices`
+// read the same list (server/today.js).
+const bellList = (userKey) => moduleHooks.list(userKey).filter((n) => (n.module === HOST_SOURCE || modules.enabled(n.module)) && !noticeIsSettled(n))
+  .map((n) => ({ ...n, ...sourceOf(n.module) }));
 app.get('/api/notifications', requireUser, (req, res) => {
-  // Each with its module's name and icon as this environment shows them, as the live stream sends them.
-  const list = moduleHooks.list(currentUser(req).key).filter((n) => (n.module === HOST_SOURCE || modules.enabled(n.module)) && !noticeIsSettled(n))
-    .map((n) => ({ ...n, ...sourceOf(n.module) }));
+  const list = bellList(currentUser(req).key);
   const byModule = {};
   for (const n of list) if (!n.read) byModule[n.module] = (byModule[n.module] || 0) + 1;
   // `asks`: the agents' delete asks waiting for this person's answer (plan-agent-edit-delete.md, "The bell and the badge").

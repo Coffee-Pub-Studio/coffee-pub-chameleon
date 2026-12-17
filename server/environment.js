@@ -26,6 +26,7 @@ const { ModuleHooks } = require('./module-hooks');
 const { ChatHistory } = require('./chat-history');
 const { Attention } = require('./attention');
 const { Facts } = require('./facts');
+const { Visits } = require('./visits');
 const { Tags } = require('./tags');
 const { Comments, objectAlive } = require('./comments');
 const { ModuleLinks } = require('./module-links');
@@ -273,6 +274,7 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
 
   const attention = new Attention(dataDir);
   const facts = new Facts(dataDir);
+  const visits = new Visits(dataDir); // when each person last saw Home and entered each space (server/visits.js, Today)
   const tags = new Tags(dataDir); // the shared tags, one list per space (server/tags.js)
   // Comments on modules' content, one file per space in comments/ (server/comments.js). Its daily sweep asks whether a thread's
   // object is still in the module's data; a module that is not on this server now can't be asked, and its threads wait.
@@ -423,7 +425,7 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
 
   return {
     slug, dataDir,
-    store, modules, moduleData, moduleHolds, moduleHooks, chatHistory, attention, facts, tags, comments, moduleLinks, moduleBus, moduleSettings, ai, moduleUploads, vault, pageLinks, bookingPages, bookings,
+    store, modules, moduleData, moduleHolds, moduleHooks, chatHistory, attention, facts, visits, tags, comments, moduleLinks, moduleBus, moduleSettings, ai, moduleUploads, vault, pageLinks, bookingPages, bookings,
     geocodeCache, regionCutJobs, moduleLimits, limiter, live, liveEvents, moduleLive, invites, inviteEvents, themeEvents, moduleEvents, chatPictures, chatPosts, chatPreviewsAsked, iconSvgs,
     moduleActivity, noteActivity, saveActivity, externalCalendars, guestAgreements, accessRequests, accessAddresses, guestRegister, guestLimits, newGuestSessions,
     tokens, agentLog, agentRecords, issuePulls, serverLog,

@@ -178,6 +178,7 @@ const FILE_LEFT_OUT = [
   (name) => name === LEGACY_ENVIRONMENT_RECORD, // the older name of app.json: only app.json speaks for the environment
   /^tmp\//,
   /^workspaces\.json$/, // each person's own workspaces and arrangements (server/workspaces.js): personal state, the host's backup only
+  /^visits\.json$/, // when each person last saw Home and entered each space (server/visits.js, Today): personal state, the host's backup only
   new RegExp(`^modules/${MODULE_ID}/library/[^/]+\\.shares\\.json$`),
   new RegExp(`^modules/${MODULE_ID}/shared-pages/`), // a module's shared pages and their links (server/page-share.js): left out as a library's links are
   new RegExp(`^modules/${MODULE_ID}/(booking-pages|bookings)/`), // a person's booking pages and the visitors' details (server/booking.js): the host's backup only

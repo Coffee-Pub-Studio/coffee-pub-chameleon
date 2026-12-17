@@ -2,7 +2,7 @@
 /*
  * check-space-erase.mjs -- deleting a space deletes everything kept for it (GitHub #337), and who may set one up (#285).
  * Part 1 builds an environment, fills one space with module data, uploads, links, requests, schedules, notifications,
- * settings, chat, facts, tags, comments, attention and a set-up agent's asks and changes (and a second space that must be left whole), deletes the first through
+ * settings, chat, facts, tags, comments, attention, visits and a set-up agent's asks and changes (and a second space that must be left whole), deletes the first through
  * server/space-erase.js and asserts no file under the data folder names it any more. A step that cannot finish refuses
  * with 500 and leaves the space in place. Part 2 runs a throwaway server: DELETE /api/spaces/:id, and the setup rule --
  * owners and the admin set up any space, a moderator only the spaces they belong to, a member never.
@@ -81,6 +81,7 @@ function leftovers(dir, id) {
     env.agentRecords.addAsk({ agent: ann.key, space: id, ask: 'add', person: bo.key }, 10);
     env.agentRecords.noteChange({ agent: ann.key, space: id, change: 'changed', before: { name: 'Old' }, after: { name: 'New' } });
     env.attention.set(id, bo.key, MOD, { count: 2, text: 'look' });
+    env.visits.mark(bo.key, id); // when Bo last entered it (server/visits.js, Today)
     env.noteActivity(MOD, 'saved a', ann.key, `space:${id}`);
     env.invites.set(`${id}-i`, { id: `${id}-i`, from: ann.key, to: bo.key, spaceId: id, at: Date.now() });
     store.setSpacePrefs(bo.key, id, { permissions: { moderator: true } });
@@ -135,6 +136,7 @@ function leftovers(dir, id) {
   assert.equal(env.vault.list(MOD, kept).length, 1, 'and its library file');
   assert.ok(fs.existsSync(env.vault.filePath(kept, env.vault.list(MOD, kept)[0].id)), 'with its bytes');
   assert.ok(env.facts.list(kept).length && env.attention.list(kept, bo.key), 'and its facts and attention');
+  assert.ok(env.visits.of(bo.key).spaces[kept] && env.visits.of(bo.key).spaces[gone] === undefined, 'and the visits record keeps its mark, not the deleted space\'s');
   assert.equal(env.tags.list(kept).length, 1, 'and its tags');
   assert.equal(env.tags.list(gone).length, 0, 'while the deleted space\'s tags went');
   assert.equal(env.comments.threadsOf(kept, MOD, 'a').length, 1, 'and its comments');

@@ -202,6 +202,16 @@ class ChatHistory {
     return (this.spaces[spaceId] || []).filter((m) => !isPrivate(m) || (viewer != null && m.by === viewer)).map((m) => this.shown(spaceId, m));
   }
 
+  // How many public messages in the space came after `since` (milliseconds) from anyone but `notBy` (a user key): Today's
+  // "new messages" (server/today.js). Counted, never copied.
+  countSince(spaceId, since, notBy) {
+    this.prune(spaceId);
+    let n = 0;
+    const list = this.spaces[spaceId] || [];
+    for (let i = list.length - 1; i >= 0 && list[i].at > since; i -= 1) if (!isPrivate(list[i]) && list[i].by !== notBy) n += 1;
+    return n;
+  }
+
   // A message as it is sent, never as it is stored: a public AI answer whose question is its author's own carries a
   // read-only `question: { who, text }` (text cut at QUOTE_MAX), so its head can read "AI, for <name>" and quote it
   // while the question itself stays private (plan-chat-model.md, decision 11). A private answer never carries it, nor
