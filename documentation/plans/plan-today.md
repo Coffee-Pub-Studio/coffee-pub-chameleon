@@ -15,6 +15,29 @@
 
 Thomas, 2026-12-16: "Right now we dump our user into a bunch of spaces. Ideally, we would dump them someplace that lets them think through what they need to do today, know what's important, tell them the thing that they need to know, show them the data that they need to see, and guide them into the space they need to be in to get work done. Our lobby is not that place. [...] It's time this product grows up and stops being just a bunch of tools in a toolbox."
 
+## Direction, 2026-12-17
+
+Thomas gave this by voice on 2026-12-17 (relayed by the project manager) and asked for it to be added to the plan. He is still thinking it through. It is a direction, not a decision: nothing under Decisions changes, and nothing is built from it until he decides the questions below.
+
+- **Home is where a person lands after signing in.** It answers three questions: what has changed since I was last here, what do I need to do, and what do I need to know to decide well.
+- **The spaces take a smaller share of Home.** Today the space cards take most of the room. Thomas said yes to this.
+- **The Lobby is not where a person lands.** The Lobby, the place that holds everybody, becomes a place a person chooses to enter. Thomas said yes to this.
+- **It serves the outside person too.** A client's Home would show only their own spaces and their own updates. That role is a core piece not yet decided (issue #1763's comment, and the go-to-market notes).
+
+**What it touches.**
+
+- **Phase 2 (What changed)** is the direct answer to "what has changed since I was last here": the visits record, `changed`, `notices` and the New group. The direction raises its weight; it does not change its contract.
+- **Phase 3 (Where things stand)** is where the spaces get smaller: the short space rows in place of the cards, and how the room on Home is split between Today and the spaces.
+- **The Lobby** is a separate question and likely needs its own plan. It reverses [plan-home-lobby](plan-home-lobby.md) decision 1 ("the Lobby goes away as a dedicated space; Home becomes the Lobby") and touches decision 6 (the Lobby's record is Home's hidden backing, and Home's chat is the Lobby's chat). Nothing in this plan builds it.
+
+**Open questions it raises.** None blocks phase 2. The Lobby ones block any Lobby work.
+
+1. **What Home shows when nothing has changed and nothing needs the person.** Today's empty line ("Nothing needs you today.") and the next thing on, or more room for the spaces, or something else.
+2. **Where the Lobby is entered from.** A row or button on Home, the top bar, the phone's tabs, or the space list. And whether it comes back as a space card, which the 2026-10-14 work removed.
+3. **What happens to Home's chat.** Home's chat is the Lobby's chat today (plan-home-lobby decision 6). If the Lobby is its own place, does Home keep a chat column, or does that chat move into the Lobby with it.
+4. **How phone and narrow layouts split the room.** Home's phone tabs are Chat, the `home` word and Modules (plan-home-lobby decision 9). Which of Today, the spaces and the Lobby gets a tab, and what Home opens on.
+5. **How this meets the outside person.** Whether a client lands on the same Home with fewer rows, or a narrower one (no Who's around, no Lobby, no Modules column), and whether that waits for the role to be decided.
+
 ## Decisions
 
 Thomas, 2026-12-16, taking the planner's lean on each of the six questions asked (rows 1, 2 and 4 to 7). Rows 3 and 8 were not asked: they are still the planner's leans, taken as small choices, and Thomas may reverse them.
