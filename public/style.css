@@ -6559,6 +6559,14 @@ body.chat-window {
   text-decoration: none;
 }
 
+/* A New row is a button (it enters a space; there is no address): drawn as the shared row. */
+.today-new {
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  color: var(--text-primary);
+}
+
 /* The groups are spaced by the body's gap (the shared group spacing), not twice. */
 .today-body > .sdk-list-group + .sdk-list-group {
   margin-top: 0;

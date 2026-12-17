@@ -9,6 +9,9 @@
  *     the overdue task's space with To-do open; coming back to Home reads Today again;
  *   - a person in no space sees only the start slot: "You're not in any <spaces> yet.";
  *   - a failed read shows one line with Retry, Who's around still draws, and Retry brings the rows;
+ *   - phase 2: no New group before the first mark; after one, a row a space with counts and the module's name (never an object's
+ *     words, a markup-like space name as text), no mark on the first paint, marks sent on leaving (a failing one breaks nothing),
+ *     and delivered (the group is gone the next time);
  *   - a guest (a guest link) never sees Today;
  *   - at 390 wide nothing scrolls sideways.
  * With no Chromium it says SKIPPED (not a pass).
@@ -97,6 +100,18 @@ async function main() {
     const until = (tab, expr, what, ms = 20000) => waitForPage(tab, expr, { what, timeoutMs: ms, soft: true }).then(Boolean);
     const rowsOf = (tab, group) => tab.eval(`[...document.querySelectorAll('#today [data-group="${group}"] .today-row')].map((a) => a.querySelector('.sdk-row-title').textContent)`);
     const inSpace = (tab, id, moduleId) => until(tab, `document.body.classList.contains('in-space') && Object.values(sessionStorage).includes(${JSON.stringify(id)}) && !!document.querySelector('section.module[data-module="${moduleId}"], .module[data-module="${moduleId}"]')`, `${moduleId} open in ${id}`);
+
+    // Before the first mark nothing is new: kai (in Portugal, never marked) sees no New group, though others have changed things.
+    {
+      await person('kai', 'Kai');
+      const kai = (await call('admin', 'GET', '/api/users')).json?.users?.find((u) => u.login === 'kai')?.key;
+      if (kai) await call('admin', 'PATCH', `/api/spaces/${A}`, { members: [mia, kai] });
+      const tab = await open(1280, 'kai');
+      await go(tab, '/');
+      expect(await until(tab, `!!document.querySelector('#today .today-row')`, 'Today rows for kai'), 'kai: Today drew no rows');
+      expect(await tab.eval(`!document.querySelector('#today [data-group="new"]')`), 'a New group is drawn before the first mark');
+      await tab.close();
+    }
 
     // The page, at both widths.
     for (const size of [1280, 390]) {
@@ -194,6 +209,62 @@ async function main() {
       await tab.close();
     }
 
+    // New since: mia's Home is marked seen; then others change things in Portugal and in a space named like markup.
+    {
+      const bad = '<img src=x onerror="window.__pwn=1">';
+      const H = await space(bad, [mia]);
+      expect((await call('mia', 'POST', '/api/today/seen', {})).status === 200, 'the mark was refused');
+      await sleep(1200);
+      await put('todo', 'task:n1', { id: 'n1', title: 'NEWSECRET words', notes: '', due: day(9), done: false }, A);
+      await put('todo', 'task:n2', { id: 'n2', title: 'NEWSECRET again', notes: '', due: day(9), done: false }, A);
+      await put('todo', 'task:n3', { id: 'n3', title: 'NEWSECRET hostile', notes: '', due: day(9), done: false }, H);
+      for (const size of [1280, 390]) {
+        const tab = await open(size, 'mia');
+        await tab.cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__marks = []; window.__failMarks = true; const f = window.fetch; window.fetch = function (u, o) { if (String(u).includes('/api/today/seen')) { window.__marks.push(o && o.body); if (window.__failMarks) return Promise.reject(new TypeError('down')); } return f.apply(this, arguments); };` }, tab.sid);
+        await go(tab, '/');
+        expect(await until(tab, `!!document.querySelector('#today [data-group="new"] .today-new')`, 'the New group'), `${size}: no New group`);
+        const s = await tab.eval(`(() => {
+          const g = document.querySelector('#today [data-group="new"]');
+          return {
+            head: g.querySelector('h3').textContent.replace(/\\s+/g, ' ').trim(),
+            rows: [...g.querySelectorAll('.today-new')].map((b) => ({ title: b.querySelector('.sdk-row-title').textContent, sub: b.querySelector('.sdk-row-sub').textContent })),
+            marks: window.__marks.length, pwn: window.__pwn || 0, imgs: document.querySelectorAll('#today img').length,
+            text: document.getElementById('today').textContent, sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          };
+        })()`);
+        expect(/^New since (earlier today|\w+day) 2$/.test(s.head), `${size}: the New head is "${s.head}"`);
+        const pt = s.rows.find((r) => r.title === 'Portugal');
+        expect(pt && /2 new in To-do/.test(pt.sub), `${size}: Portugal's row is ${JSON.stringify(pt)}`);
+        expect(s.rows.some((r) => r.title === bad), `${size}: the hostile name is not shown as text (${JSON.stringify(s.rows)})`);
+        expect(!s.text.includes('NEWSECRET'), `${size}: an object's words are in the New group`);
+        expect(s.marks === 0 && s.pwn === 0 && s.imgs === 0, `${size}: marks on first paint ${s.marks}, markup ran ${s.pwn}/${s.imgs}`);
+        expect(s.sideways <= 1, `${size}: New group scrolls sideways by ${s.sideways}px`);
+        if (size === 1280) {
+          // Leaving: a failing mark does not break the page; the space is entered and both marks were tried.
+          await tab.click('#today [data-group="new"] .today-new');
+          expect(await until(tab, `document.body.classList.contains('in-space')`, 'in the space'), 'a New row did not enter its space');
+          await sleep(500);
+          const sent = await tab.eval(`window.__marks`);
+          expect(sent.includes('{}') && sent.some((b) => String(b).includes('"space"')), `marks on leaving were ${JSON.stringify(sent)}`);
+          expect(await tab.eval(`!!document.getElementById('canvas') && !document.getElementById('canvas').hidden`), 'the space did not show after failed marks');
+        }
+        expect(tab.problems.length === 0, `${size}: ${tab.problems.join('; ')}`);
+        await tab.close();
+      }
+      // Leaving for real: the marks reach the server, and the group is gone the next time.
+      const before = (await call('mia', 'GET', '/api/today?tz=UTC')).json;
+      expect(Boolean(before.since) && before.changed.length === 2, `before leaving, since ${before.since} and ${before.changed?.length} changed`);
+      const tab = await open(1280, 'mia');
+      await go(tab, '/');
+      expect(await until(tab, `!!document.querySelector('#today .today-new')`, 'the New group again'), 'no New group on the second visit');
+      await tab.click('#today .today-new');
+      expect(await until(tab, `document.body.classList.contains('in-space')`, 'in the space'), 'a New row did not enter its space');
+      await sleep(800);
+      const after = (await call('mia', 'GET', '/api/today?tz=UTC')).json;
+      expect(Date.parse(after.since) > Date.parse(before.since) && after.changed.length === 0, `after leaving, since ${after.since} and ${after.changed?.length} changed`);
+      await tab.close();
+    }
+
     // A guest never sees Today.
     {
       const link = (await call('admin', 'POST', `/api/spaces/${A}/guest-link`, {})).json?.space?.guestToken;
@@ -206,6 +277,9 @@ async function main() {
         await tab.close();
       }
     }
+  } catch (err) {
+    for (const f of failures) console.error('FAIL', f);
+    throw err;
   } finally {
     if (browser) await stopBrowser(browser.child, browser.dir);
     await stopServer(server);

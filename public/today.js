@@ -11,6 +11,10 @@
 // Fresh: read when Home comes into view (the first time, and each time it is shown again: #join shown with no space on
 // the canvas), when the page becomes visible again, and when the bell's notification arrives while Home shows. No timer.
 // A guest, the access key or an agent is refused by the route: nothing is drawn and no error is shown.
+//
+// New since (phase 2): a group of the spaces with something new since the person last left Home, from the answer's `changed`
+// and `since` (none before the first mark). The notices are not drawn again: the bell lists them. The visits marks go out when
+// Home is left (hidden tab, page leaving, or a space entered) and when a space is entered; a failed mark is dropped.
 import { api, escapeHtml, iconClasses, word, verb } from '/brand.js';
 import { tileRefTarget } from '/primary-nav.js';
 import { openRef } from '/dashboard.js';
@@ -73,21 +77,53 @@ function rowHtml(r, i) {
     + `<span class="sdk-row-meta">${escapeHtml(rowWhen(r))}</span>`
     + '<i class="fa-solid fa-chevron-right fa-fw today-row-go" aria-hidden="true"></i></a></li>';
 }
+// A space's row in the New group: what is new there, in counts and the module's name, never an object's words. Entering the
+// space is the page's own enter, as a Needs you row with no object does.
+const iconOf = (name) => (/^[a-z0-9-]{1,40}$/.test(name || '') ? `fa-solid fa-${name}` : iconClasses(name || 'circle'));
+function changedWords(c) {
+  const parts = [];
+  if (c.messages > 0) parts.push(plural(c.messages, 'message', 'messages'));
+  const names = [];
+  for (const l of Array.isArray(c.lines) ? c.lines : []) {
+    const mod = (l.module && l.module.name) || '';
+    if (l.added > 0) parts.push(`${l.added} new${mod ? ` in ${mod}` : ''}`);
+    if (l.changed > 0) parts.push(`${l.changed} changed${mod ? ` in ${mod}` : ''}`);
+    for (const n of Array.isArray(l.by) ? l.by : []) if (n && !names.includes(n)) names.push(n);
+  }
+  if (names.length) parts.push(`by ${names.slice(0, 3).join(', ')}`);
+  return parts.join(' · ');
+}
+function changedHtml(c, i) {
+  const space = c.space || {};
+  return `<li><button class="sdk-row today-new" type="button" data-new="${i}">`
+    + `<span class="sdk-card-icon" aria-hidden="true"><i class="${escapeHtml(iconOf(space.icon))}"></i></span>`
+    + `<span class="sdk-row-main"><span class="sdk-row-title">${escapeHtml(space.name || '')}</span><span class="sdk-row-sub">${escapeHtml(changedWords(c))}</span></span>`
+    + '<i class="fa-solid fa-chevron-right fa-fw today-row-go" aria-hidden="true"></i></button></li>';
+}
+// "New since Tuesday": the weekday of the last visit to Home, in the person's zone.
+function sinceTitle(since) {
+  const ms = Date.parse(since);
+  if (!Number.isFinite(ms)) return '';
+  const d = new Date(ms);
+  if (d.toDateString() === new Date().toDateString()) return 'New since earlier today';
+  return `New since ${new Intl.DateTimeFormat(undefined, { weekday: 'long' }).format(d)}`;
+}
 // One group: its heading (an h3 with its count), its rows as a list, the first five and "N more".
-function groupHtml(id, title, icon, rows, offset) {
+function groupHtml(id, title, icon, rows, offset, draw = rowHtml) {
   if (!rows.length) return '';
   const all = open.has(id);
   const shown = all ? rows : rows.slice(0, SHOWN);
   const more = rows.length - shown.length;
   return `<div class="sdk-list-group today-group" data-group="${id}">`
     + `<h3 class="sdk-group-head" id="today-${id}-title"><i class="${icon} fa-fw" aria-hidden="true"></i> ${escapeHtml(title)} <span class="sdk-badge">${rows.length}</span></h3>`
-    + `<ul class="sdk-list today-list" aria-labelledby="today-${id}-title">${shown.map((r, i) => rowHtml(r, offset + i)).join('')}</ul>`
+    + `<ul class="sdk-list today-list" aria-labelledby="today-${id}-title">${shown.map((r, i) => draw(r, offset + i)).join('')}</ul>`
     + (more > 0 ? `<button class="btn btn-small btn-quiet today-more" type="button" data-more="${id}">${more} more</button>` : '')
     + '</div>';
 }
 
 let rows = []; // what the drawn links point at, by data-row
 let nextRow = null;
+let changed = []; // the New group's entries, by data-new
 let lastData = null; // the last answer, drawn again when a group opens past its first five
 
 function draw(data) {
@@ -114,7 +150,11 @@ function draw(data) {
   }
   html += groupHtml('needs', 'Needs you', 'fa-solid fa-circle-exclamation', needs, 0);
   html += groupHtml('on', 'Today', 'fa-solid fa-calendar-day', on, needs.length);
-  if (!needs.length && !on.length && !data.start) html += '<p class="sdk-empty-line" id="today-empty"><i class="fa-solid fa-mug-hot" aria-hidden="true"></i> Nothing needs you today.</p>';
+  // New since the last visit to Home. Before the first mark `since` is null and nothing is new. The notices (`data.notices`)
+  // are not drawn: the bell already lists them, and an owner's asks are Needs you rows.
+  changed = data.since && Array.isArray(data.changed) ? data.changed.filter((c) => c && c.space && c.space.id) : [];
+  html += groupHtml('new', sinceTitle(data.since), 'fa-solid fa-clock-rotate-left', changed, 0, changedHtml);
+  if (!needs.length && !on.length && !changed.length && !data.start) html += '<p class="sdk-empty-line" id="today-empty"><i class="fa-solid fa-mug-hot" aria-hidden="true"></i> Nothing needs you today.</p>';
   body.innerHTML = html;
   // The start slot (onboarding's seam): no spaces, or spaces with nothing in them yet.
   if (data.start) {
@@ -179,14 +219,20 @@ function onClick(event) {
   const more = event.target.closest('[data-more]');
   if (more) {
     open.add(more.dataset.more);
-    const focusAt = more.closest('.today-group').querySelectorAll('.today-row').length; // the first row that was hidden
+    const focusAt = more.closest('.today-group').querySelectorAll('.today-row, .today-new').length; // the first row that was hidden
     const group = more.dataset.more;
     draw(lastData);
-    $('today-body').querySelector(`[data-group="${group}"] li:nth-child(${focusAt + 1}) .today-row`)?.focus();
+    $('today-body').querySelector(`[data-group="${group}"] li:nth-child(${focusAt + 1}) :is(.today-row, .today-new)`)?.focus();
     return;
   }
   if (event.target.closest('#today-retry')) { refreshToday(); return; }
   if (event.target.closest('#today-next-go')) { go(nextRow); return; }
+  const fresh = event.target.closest('.today-new');
+  if (fresh) {
+    const c = changed[Number(fresh.dataset.new)];
+    if (c && c.space && hooks.enterSpace) hooks.enterSpace(c.space.id);
+    return;
+  }
   const link = event.target.closest('.today-row');
   if (!link) return;
   // A click meant for a new tab or window is the browser's.
@@ -201,6 +247,21 @@ function go(r) {
   if (r.space && r.space.id && hooks.enterSpace) hooks.enterSpace(r.space.id);
 }
 
+// The visits record (POST /api/today/seen): `{}` marks Home seen, `{ space }` marks a space entered. Sent when the person
+// leaves, never when Home is first drawn, so the New group is there to be read. keepalive lets it finish as the page goes.
+// A mark that fails is dropped: nothing on the page depends on it.
+function mark(body) {
+  if (refused) return;
+  try {
+    fetch('/api/today/seen', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), keepalive: true })
+      .catch(() => {});
+  } catch { /* a mark is never worth a broken page */ }
+}
+// The person entered a space (space.js, enterSpace).
+export function markSpaceSeen(id) {
+  if (typeof id === 'string' && id) mark({ space: id });
+}
+
 // Called each time Home's people are drawn (space.js, loadPresence), never for a guest. The first call wires Today up and
 // reads it if Home shows; after that Today reads itself again when Home comes back into view.
 export function initToday(h = {}) {
@@ -212,11 +273,13 @@ export function initToday(h = {}) {
   const look = () => {
     const now = homeShown();
     if (now && !was) refreshToday();
+    if (was && !now && loaded && !document.hidden) mark({}); // left Home for a space; a tab switch is not leaving (pagehide marks a close)
     was = now;
   };
   new MutationObserver(look).observe($('join'), { attributes: true, attributeFilter: ['hidden'] });
   new MutationObserver(look).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   document.addEventListener('visibilitychange', look);
+  window.addEventListener('pagehide', () => { if (was && loaded) { was = false; mark({}); } });
   document.addEventListener('app:notification', () => { if (homeShown()) refreshToday(); });
   if (was) refreshToday();
 }

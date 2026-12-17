@@ -20,7 +20,7 @@ import { createWhoHere, createFaceStack, TAB_FACES } from '/space-people.js';
 import { openLiveStream, liveStreamUrl, peopleFromPresence, facesOnTab, bringAction, stayedCount, workspaceAction, workspaceWords } from '/space-live.js';
 import { hotkeyMatches, formatHotkey } from '/hotkeys.js';
 import { initDashboard } from '/dashboard.js';
-import { initToday } from '/today.js';
+import { initToday, markSpaceSeen } from '/today.js';
 import { nav } from '/nav-bar.js';
 import { attachChatInput, viewOf, discussionWord, placeAbove, stripSummaryMarkers, clearChoices, ofClearType, inClearScope, clearTakesPicture, clearNoticeTakes, cleanPreview, cleanKept, siteName, linkKeeper, previewNoticeTakes, keptNoticeTakes } from '/chat-input.js';
 import { openHostMenu, openConfirmMenu, closeHostMenu, setGuestPass } from '/module-host.js';
@@ -7467,7 +7467,7 @@ async function joinAsGuest(joinedId, joinedName) {
 function enterSpace({ joinCall = false } = {}) {
   entered = true;
   console.debug('[app] in', currentSpace.id);
-  if (!guestMode && currentSpace && !currentSpace.isAside) rememberSpace(currentSpace.id); // an aside is gone once it ends, so it is not kept
+  if (!guestMode && currentSpace && !currentSpace.isAside) { rememberSpace(currentSpace.id); markSpaceSeen(currentSpace.id); } // an aside is gone once it ends, so it is not kept
   $('join').hidden = true;
   $('guest-join').hidden = true;
   $('canvas').hidden = false;
