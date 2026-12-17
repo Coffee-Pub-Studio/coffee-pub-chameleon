@@ -1,7 +1,7 @@
 {
   "id": "travel",
   "name": "Itinerary",
-  "version": "0.16.54",
+  "version": "0.16.55",
   "icon": "suitcase-rolling",
   "color": "teal",
   "description": "Plan together: a day-by-day itinerary that draws in the events, tasks and polls your {space} already has.",
@@ -291,6 +291,7 @@
         "holds": { "field": "ref", "onDelete": "remove", "follow": { "title": "title", "day": "date", "pin": "pinned" } },
         "dated": { "title": "title", "day": "date", "time": "time", "endDay": "checkOut", "endTime": "checkOutTime", "minutes": "minutes", "zone": { "key": "trip:main", "field": "tz" } },
         "mirror": "out",
+        "today": { "on": true },
         "categoryNames": { "travel": "Travel", "journey": "Travel", "stay": "Lodging", "eat": "Food", "do": "Activities", "other": "Other" },
         "summary": {
           "title": "title",

@@ -16,8 +16,8 @@
     "hash": "285a9244815c7599"
   },
   "goals": {
-    "version": "0.1.15",
-    "hash": "6c359d687e72f166"
+    "version": "0.1.16",
+    "hash": "1afa0a64b5405935"
   },
   "invoices": {
     "version": "0.1.4",
@@ -36,8 +36,8 @@
     "hash": "227f6ae53e0b56ea"
   },
   "schedule": {
-    "version": "0.1.60",
-    "hash": "151d9ba45ea6d48b"
+    "version": "0.1.61",
+    "hash": "4b3c86d476e01c17"
   },
   "stream": {
     "version": "0.1.17",
@@ -52,8 +52,8 @@
     "hash": "361524312ba75bea"
   },
   "travel": {
-    "version": "0.16.54",
-    "hash": "6352372b24467657"
+    "version": "0.16.55",
+    "hash": "14eafff635a16575"
   },
   "vault": {
     "version": "0.4.12",
