@@ -1359,7 +1359,7 @@
    Classes: .sdk-panel .sdk-card .sdk-row .sdk-group-head, parts .sdk-card-head -main -icon -title -sub -body -foot -list -menu -image,
    .sdk-row-main -title -sub -meta -tick, .sdk-open (the one link or button that makes the whole box clickable), .sdk-list,
    .sdk-list-group; variants .sdk-card-home and .sdk-card-add. The host's own page names take the same rules: .panel (a page panel),
-   .space-choice and .space-choice-add (Home's space card and its add slot) and .user-card (Manage's people and spaces). A module
+   .space-choice (Home's space row, a .sdk-row) and .space-choice-add (its add slot) and .user-card (Manage's people and spaces). A module
    uses the .sdk-* names.
    The surface rules are written in :where() (no weight), so a page or a module can lay a card out (a row of cards, a grid) with its own
    rule and no fight over order; the states have weight.
@@ -1398,7 +1398,7 @@
 }
 
 /* ---- the card ---- */
-:where(.sdk-card, .user-card, .space-choice) {
+:where(.sdk-card, .user-card) {
   --s: var(--surface-card);
   position: relative;
   display: flex;
@@ -1417,11 +1417,11 @@
   transition: background var(--motion-fast);
 }
 
-/* Home's space card: the same card, 20px of padding. */
-:where(.sdk-card-home, .space-choice) { padding: var(--pad-home); gap: var(--space-3); }
-:where(.sdk-card-home, .space-choice) .sdk-card-title { font-family: var(--font-display); font-size: var(--text-18); font-weight: var(--weight-strong); }
+/* A home card: the same card, 20px of padding. (Home's spaces are rows now: .space-choice is a .sdk-row.) */
+:where(.sdk-card-home) { padding: var(--pad-home); gap: var(--space-3); }
+:where(.sdk-card-home) .sdk-card-title { font-family: var(--font-display); font-size: var(--text-18); font-weight: var(--weight-strong); }
 
-/* The add slot beside the space cards: the same size, a dashed neutral hairline, no fill. */
+/* The add slot after the cards (or Home's space rows): a dashed neutral hairline, no fill. */
 :where(.sdk-card-add, .space-choice-add) {
   --s: transparent;
   display: flex;
@@ -1577,7 +1577,7 @@
 }
 
 /* A row inside a card (or a banded card) takes the next step and drops its edge (kept as a transparent 1px, so the box does not change size). */
-:where(.sdk-card, .sdk-card-banded, .user-card, .space-choice) :where(.sdk-row) {
+:where(.sdk-card, .sdk-card-banded, .user-card) :where(.sdk-row) {
   --s: var(--surface-field);
   border-color: transparent;
   border-radius: var(--radius-small);
@@ -1717,7 +1717,7 @@
 .sdk-list-group > .sdk-group-head { margin-bottom: var(--gap-in); }
 :where(.sdk-list) { display: flex; flex-direction: column; gap: var(--gap-in); min-width: 0; } /* :where, so a module can lay the list out as a grid */
 
-:where(.sdk-panel, .panel, .sdk-card, .user-card, .space-choice, .sdk-stack, .sdk-cluster) > :where(p, h1, h2, h3, h4, h5, h6, ul, ol, dl, figure, blockquote, form, fieldset) { margin-block: 0; }
+:where(.sdk-panel, .panel, .sdk-card, .user-card, .sdk-stack, .sdk-cluster) > :where(p, h1, h2, h3, h4, h5, h6, ul, ol, dl, figure, blockquote, form, fieldset) { margin-block: 0; }
 
 /* ---- the stacking rule's two containers (Foundations, Padding): parts one gap apart, no part with a margin of its own ----
    .sdk-stack: a column, --stack-gap apart (8px; --gap-group for groups, --gap-card-rows for rows in a card).
@@ -1912,7 +1912,7 @@ th[aria-sort="ascending"] .sdk-sort > i, th[aria-sort="descending"] .sdk-sort > 
   transition: background var(--motion-fast), opacity var(--motion-fast);
 }
 /* A tile inside a card takes the next step, as a row does. */
-:where(.sdk-card, .space-choice) .sdk-member { --s: var(--surface-field); }
+:where(.sdk-card) .sdk-member { --s: var(--surface-field); }
 .sdk-member-pic {
   display: flex;
   align-items: center;
@@ -3986,6 +3986,22 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
 .sdk-strip-bar .sdk-progress-words { color: var(--jr-muted); font-size: var(--text-12); }
 .sdk-journey[data-label="name"] .sdk-progress-words,
 .sdk-journey[data-label="none"] :is(.sdk-strip-bar-name, .sdk-progress-words) { display: none; }
+
+/* ---- the thin track (data-thin): the phone's 2px line anywhere it is wanted, at any width (Home's space rows, plan-today.md phase 3) ----
+   The same pieces as the strip's track (journeyLayout, journeyBands; a least of 6px), on the page's own surface: a 2px line in each
+   phase's tint, the one we are in strong, a 7px dot at today, no names, dates or gaps. Not a stop: what holds it says the phase. */
+.sdk-journey[data-thin] { --jr-now: color-mix(in srgb, var(--ink-chosen) 55%, var(--text-primary)); display: block; flex: none; align-self: stretch; min-width: 0; max-width: none; height: var(--jr-line); cursor: inherit; pointer-events: none; }
+.sdk-journey[data-thin][hidden] { display: none; }
+.sdk-journey[data-thin] .sdk-band { top: 0; height: var(--jr-line); padding: 0; border: 0; border-radius: var(--radius-min); background: color-mix(in srgb, var(--tint, var(--accent-fill)) 55%, transparent); overflow: visible; }
+.sdk-journey[data-thin] .sdk-band > :not(.sdk-band-progress, .sdk-band-work) { display: none; }
+.sdk-journey[data-thin] .sdk-band > .sdk-band-progress { top: 0; bottom: auto; height: var(--jr-line); background: none; }
+.sdk-journey[data-thin] .sdk-band > .sdk-band-progress::after { top: var(--jr-dot-top); bottom: auto; width: var(--jr-dot); height: var(--jr-dot); margin-right: calc(var(--jr-dot) / -2); border-radius: var(--radius-round); }
+.sdk-journey[data-thin] .sdk-band[data-state="past"] { background: color-mix(in srgb, var(--tint, var(--accent-fill)) 28%, transparent); }
+.sdk-journey[data-thin] .sdk-band[data-state="current"] { background: var(--jr-now); }
+.sdk-journey[data-thin] .sdk-band[data-state="current"][data-work] { background: color-mix(in srgb, var(--tint, var(--accent-fill)) 40%, transparent); }
+.sdk-journey[data-thin] .sdk-band > .sdk-band-work { height: var(--jr-line); background: var(--jr-now); border-radius: var(--radius-min); }
+.sdk-journey[data-thin] .sdk-band[data-kind="off"] { background: color-mix(in srgb, var(--text-primary) 22%, transparent); }
+.sdk-journey[data-thin] > .sdk-gap { display: none; }
 
 /* ---- the phases sheet's band (the Set up phase band, phase-sheet.js): 58px, the same fills as the journey bar ----
    Each band a fill of its phase's tint by state (past 12%, ahead 22%, current the selected fill with its name in the accent mix

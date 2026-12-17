@@ -1617,7 +1617,8 @@ test('presence by membership: those stepped out into an aside are not here, in t
   // The page draws it this way.
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   assert.ok(!/function hereCount\(/.test(space), 'space.js uses primary-nav.js\'s hereCount, not its own');
-  assert.match(space, /const here = isHere\(u, spaceId, \{ aside: isAside \}\);/, 'renderMembers reads here with isHere');
+  // Home's space rows (plan-today.md, phase 3) draw no member tiles: who is there now is the shared avatar stack, from Today's read.
+  assert.ok(!/function renderMembers\(/.test(space) && /createFaceStack\(\{ doc, portraitUrl:/.test(space.slice(space.indexOf('function paintSpaceRow('))), 'the space rows\' faces are the shared stack (createFaceStack), not member tiles');
 });
 
 test('presence by membership: the "In an aside" placeholder tiles come from the answer, and a private one names nobody', () => {
@@ -1671,11 +1672,8 @@ test('presence by membership: Who\'s around says "in an aside" and "in another <
   assert.equal(whereWords(pp.user('bo'), pp.list, words), 'in a private conversation');
   const op = presenceAnswer({ key: 'zz', owner: true }, { priv: true });
   assert.equal(whereWords(op.user('bo'), op.list, words), 'in a private conversation');
-  // The home cards' tooltip on a card other than the parent's: stepped out reads as the aside, never "in Hall".
+  // Home's space cards, whose member tiles said this, are rows now (plan-today.md, phase 3); Who's around says it (below).
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
-  const members = space.slice(space.indexOf('function renderMembers('), space.indexOf('\n}\n', space.indexOf('function renderMembers(')));
-  assert.match(members, /const there = u\.online && !here && !u\.aside && !u\.elsewhere \?/, 'a stepped-out person is not "in" their parent space');
-  assert.match(members, /whereWords\(u, presenceSpaces,/, 'the tooltip takes the aside words from whereWords');
   // The stream is in the Cellar, which Al can't see: activeSpace is null.
   assert.equal(p.activeSpace, null);
   assert.equal(offStream(p.user('di'), p.activeSpace, true), true, 'Di is off the stream');
@@ -1691,7 +1689,6 @@ test('presence by membership: Who\'s around says "in an aside" and "in another <
   const dash = fs.readFileSync(path.join(ROOT, 'public/dashboard.js'), 'utf8');
   assert.match(dash, /whereWords\(u, spaces,/, 'Who\'s around uses whereWords');
   assert.ok(!/activeSpace = active \|\| LOBBY/.test(space), 'activeSpace null is kept, not read as the Lobby');
-  assert.match(members, /offStream\(u, activeSpace, ownerOnline, presenceSpaces\.filter\(\(r\) => r\.isAside\)/, 'off stream knows the asides I can see');
 });
 
 test('the bell: unread notices for everyone, and module updates for owners and the admin only', () => {
@@ -2270,7 +2267,7 @@ test('the status strip: the chip and its journey bar, a tool of the space bar\'s
   // band says its name and dates.
   assert.match(space, /phaseChip\.addEventListener\('click', \(\) => openPhaseSheetFrom\(phaseChip\)\);/);
   assert.match(space, /statusTrack\.addEventListener\('click', \(\) => \{\n\s*if \(journeyPhone\(\)\) return;[^\n]*\n\s*openPhaseSheetFrom\(phaseChip\);/, 'the bar opens the sheet wider than a phone; the phone\'s line is for seeing');
-  assert.match(space, /band\.dataset\.tip = seg\.tip;\n\s*band\.setAttribute\('aria-label', seg\.tip\);/, 'a segment\'s name and dates are the shared tooltip (data-tip, public/tooltip.js) and its name');
+  assert.match(fs.readFileSync(path.join(ROOT, 'public/journey-layout.js'), 'utf8'), /band\.dataset\.tip = seg\.tip;\n\s*band\.setAttribute\('aria-label', seg\.tip\);/, 'a segment\'s name and dates are the shared tooltip (data-tip, public/tooltip.js) and its name (journeyBands, the one drawing)');
   assert.ok(!/sdk-journey-tip|showJourneyTip/.test(space + sys), 'no tooltip of its own: the Tooltips family\'s');
   assert.match(space, /statusToGo\.addEventListener\('click', \(\) => openPhaseSheetFrom\(phaseChip\)\);/);
   assert.match(space, /statusClose\.addEventListener\('click', \(\) => openPhaseSheetFrom\(phaseChip\)\);/, 'the closing block opens the sheet too: any part of the bar does');
@@ -2311,11 +2308,16 @@ test('the status strip: the chip and its journey bar, a tool of the space bar\'s
   // The bar: the day grid of journeyLayout (public/journey-layout.js, loaded before the page's script), laid out again
   // when its width changes; dated phases by their days, an open-ended one two weeks past today, the undated ones as stubs.
   assert.ok(html.indexOf('<script src="/journey-layout.js"></script>') > html.indexOf('<script src="/phases.js"></script>') && html.indexOf('<script src="/journey-layout.js"></script>') < html.indexOf('<script type="module" src="/space.js"></script>'), 'space.html loads the layout before the page');
-  const track = space.slice(space.indexOf('function layoutJourney('), space.indexOf('if (typeof ResizeObserver === \'function\') new ResizeObserver(() => layoutJourney())'));
-  assert.match(track, /const lay = L\.journeyLayout\(track\.segments, width, phone \? \{ min: 6, gapMin: 3 \} : \{\}\);/, 'the track is journeyLayout\'s, a least of 6px on a phone\'s line');
+  const layoutFn = space.slice(space.indexOf('function layoutJourney('), space.indexOf('if (typeof ResizeObserver === \'function\') new ResizeObserver(() => layoutJourney())'));
+  assert.match(layoutFn, /const lay = L\.journeyLayout\(track\.segments, width, phone \? \{ min: 6, gapMin: 3 \} : \{\}\);/, 'the track is journeyLayout\'s, a least of 6px on a phone\'s line');
+  // The bands are drawn once, for the strip and Home's space rows: journeyBands (public/journey-layout.js).
+  assert.match(layoutFn, /statusTrack\.replaceChildren\(\.\.\.L\.journeyBands\(statusTrack\.ownerDocument, track\.segments, lay\)\);/, 'the strip draws its bands with journeyBands');
+  const layoutSrc = fs.readFileSync(path.join(ROOT, 'public/journey-layout.js'), 'utf8');
+  const track = layoutSrc.slice(layoutSrc.indexOf('function journeyBands('), layoutSrc.indexOf('return { journeyLayout, journeyBands };'));
+  assert.ok(track.length > 0 && !/className = 'sdk-band'/.test(space), 'one drawing of the bands: journey-layout.js, not a copy in space.js');
   assert.match(track, /band\.dataset\.state = seg\.state;/, 'each segment carries its state');
   assert.match(track, /band\.style\.setProperty\('--tint', seg\.color\);/, 'and its phase\'s colour (Phases.colorOf) as --tint');
-  assert.match(track, /band\.setAttribute\('aria-label', seg\.tip\);\n\s*band\.tabIndex = 0;/, 'each segment is named and reached by the keyboard');
+  assert.match(track, /if \(o\.focus\) \{\n\s*band\.dataset\.tip = seg\.tip;\n\s*band\.setAttribute\('aria-label', seg\.tip\);\n\s*band\.tabIndex = 0;/, 'each segment is named and reached by the keyboard (the strip\'s; a space row\'s thin track is not a stop)');
   assert.match(track, /name\.className = 'sdk-band-name';/, 'a segment\'s name');
   assert.match(track, /dates\.className = 'sdk-band-dates';/, 'and, when they fit, its dates under it');
   assert.match(track, /icon\.className = `fa-solid fa-\$\{seg\.icon\} sdk-band-icon`;/, 'a phase\'s icon, when the template gives one, before its name');

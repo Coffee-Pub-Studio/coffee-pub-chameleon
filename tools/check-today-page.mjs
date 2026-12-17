@@ -13,7 +13,12 @@
  *     words, a markup-like space name as text), no mark on the first paint, marks sent on leaving (a failing one breaks nothing),
  *     and delivered (the group is gone the next time);
  *   - a guest (a guest link) never sees Today;
- *   - at 390 wide nothing scrolls sideways.
+ *   - at 390 wide nothing scrolls sideways;
+ *   - phase 3, where things stand: Home's space rows draw from the read's `spaces` (a seeded answer: its order, its phase words, the
+ *     thin track, the fact chips, "N need you", "N new" and the faces), in the server's order, each with one link (one stop) that
+ *     enters its space; a space's and a fact's markup-like words drawn as text; an owner's ask row opens where it is answered
+ *     (the bell's link, "/?setup=<space>#members"); a failing read still leaves a row per space, by name, that enters it; a person
+ *     with one space has one row and still lands on Today, one with none has no rows; at 390 the rows are 44px or more.
  * With no Chromium it says SKIPPED (not a pass).
  */
 import fs from 'node:fs';
@@ -110,6 +115,9 @@ async function main() {
       await go(tab, '/');
       expect(await until(tab, `!!document.querySelector('#today .today-row')`, 'Today rows for kai'), 'kai: Today drew no rows');
       expect(await tab.eval(`!document.querySelector('#today [data-group="new"]')`), 'a New group is drawn before the first mark');
+      // One space (decision 7): still Home with Today on it, and one row for the space.
+      expect(await until(tab, `document.querySelectorAll('#spaces .space-choice').length === 1`, 'kai\'s one row'), `kai: ${await tab.eval(`document.querySelectorAll('#spaces .space-choice').length`)} rows, not 1`);
+      expect(await tab.eval(`!document.body.classList.contains('in-space') && !document.getElementById('today').hidden && document.querySelector('#spaces .space-choice').dataset.space === ${JSON.stringify(A)}`), 'kai, one space: not on Home with Today, or the row is not Portugal');
       await tab.close();
     }
 
@@ -183,6 +191,7 @@ async function main() {
       const s = await tab.eval(`({ reason: document.querySelector('#today-start [data-reason]')?.dataset.reason, text: document.getElementById('today-start').textContent.trim(), rows: document.querySelectorAll('#today .today-row').length, next: !!document.getElementById('today-next'), sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth })`);
       expect(s.reason === 'no-spaces' && /^You're not in any \S+ yet\.$/.test(s.text) && s.rows === 0 && !s.next, `the empty Today is ${JSON.stringify(s)}`);
       expect(s.sideways <= 1, `390, no spaces: Home scrolls sideways by ${s.sideways}px`);
+      expect(await tab.eval(`document.querySelectorAll('#spaces .space-choice').length === 0 && !document.body.classList.contains('in-space')`), 'no spaces: a space row is drawn, or Home was left');
       await tab.close();
     }
 
@@ -202,10 +211,28 @@ async function main() {
       const e = await tab.eval(`({ line: document.getElementById('today-error')?.dataset.kind, rows: document.querySelectorAll('#today .today-row').length, who: !document.getElementById('whos-around').hidden, sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth })`);
       expect(e.line === 'error' && e.rows === 0 && e.who, `the error state is ${JSON.stringify(e)}`);
       expect(e.sideways <= 1, `390, error: Home scrolls sideways by ${e.sideways}px`);
+      // The read failed: a row per space still, its name and its one link in, and nothing the read would have said.
+      expect(await until(tab, `document.querySelectorAll('#spaces .space-choice').length === 2`, 'rows with the read down'), 'a failed read left no space rows');
+      const down = await tab.eval(`[...document.querySelectorAll('#spaces .space-choice')].map((c) => ({ id: c.dataset.space, name: c.querySelector('.space-choice-name').textContent, href: c.querySelector('a.sdk-open[data-go]')?.getAttribute('href') || '', said: !c.querySelector('[data-where]').hidden || !c.querySelector('[data-needs]').hidden || !c.querySelector('[data-track]').hidden }))`);
+      expect(down.length === 2 && down.every((r) => r.href === `/#join=${r.id}` && r.name && !r.said), `with the read down the rows are ${JSON.stringify(down)}`);
       fail = false;
       await tab.click('#today-retry');
       expect(await until(tab, `document.querySelectorAll('#today .today-row').length === 5 && !document.getElementById('today-error')`, 'rows after Retry'), 'Retry did not bring the rows');
+      expect(await until(tab, `!document.querySelector('#spaces .space-choice[data-space="${A}"] [data-needs]').hidden`, 'counts after Retry'), 'Retry did not bring the space rows\' counts');
       tab.cdp.listeners = tab.cdp.listeners.filter((f) => f !== hook);
+      await tab.close();
+    }
+    // The read down for good: a row's link still enters its space.
+    {
+      const tab = await open(1280, 'mia');
+      await tab.cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/today*', requestStage: 'Request' }] }, tab.sid);
+      tab.cdp.listeners.push((m) => {
+        if (m.method === 'Fetch.requestPaused' && m.sessionId === tab.sid) tab.cdp.send('Fetch.fulfillRequest', { requestId: m.params.requestId, responseCode: 500, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from('{"error":"down"}').toString('base64') }, tab.sid).catch(() => {});
+      });
+      await go(tab, '/');
+      expect(await until(tab, `!!document.getElementById('today-retry') && !!document.querySelector('#spaces .space-choice[data-space="${B}"] a.sdk-open')`, 'a row with the read down'), 'no row to enter with the read down');
+      await tab.click(`#spaces .space-choice[data-space="${B}"] a.sdk-open`);
+      expect(await until(tab, `document.body.classList.contains('in-space') && Object.values(sessionStorage).includes(${JSON.stringify(B)})`, 'in Linden Bakery'), 'with the read down, a row did not enter its space');
       await tab.close();
     }
 
@@ -277,6 +304,94 @@ async function main() {
         await tab.close();
       }
     }
+    // Where things stand (phase 3): the space rows, from the read's `spaces`.
+    {
+      // A seeded answer, in the order the server would give: Linden Bakery first, then Portugal; a markup-like fact; faces.
+      const real = (await call('mia', 'GET', '/api/today?tz=UTC')).json;
+      const evil = '<img src=x onerror="window.__pwn=3">';
+      const seeded = {
+        ...real,
+        spaces: [
+          { id: B, name: 'Linden Bakery', icon: 'store', here: 2, inCall: 1, faces: [{ key: 'zz1', name: 'Sam' }], phases: null, facts: [], factsAt: null, needs: 1, changed: 3, visited: null },
+          { id: A, name: 'Portugal', icon: 'plane', here: 0, inCall: 0, faces: [], facts: [{ module: 'todo', icon: 'wallet', text: evil, progress: 0.5 }], factsAt: new Date(Date.parse(`${day0}T09:00:00Z`) - 3 * 86400000 - 3600000).toISOString(), // three days before the page's clock (the screenshot tool's day) needs: 0, changed: 0, visited: null,
+            phases: { measure: 'dates', words: 'Pre-Trip · day 6 of 15', label: { of: 'Phase 3 of 5', name: 'Pre-Trip', color: '#008080' }, tally: '', pace: null, next: 'Trip in 10 days', countdown: { days: 10, words: '10 days to Trip' }, said: 'Phase 3 of 5, Pre-Trip',
+              segments: [{ id: 'a', kind: 'phase', state: 'past', color: '#1e5fd0', icon: '', days: 12, names: ['Planning'], dates: ['Nov 1 to 12'], progress: null, fill: null, tip: 'Planning' }, { id: 'b', kind: 'phase', state: 'current', color: '#008080', icon: '', days: 15, names: ['Pre-Trip'], dates: ['Dec 12 to 26'], progress: 0.4, fill: null, tip: 'Pre-Trip, now' }, { id: 'c', kind: 'phase', state: 'ahead', color: '#2e9e3e', icon: '', days: 10, names: ['Trip'], dates: ['Dec 27 to Jan 5'], progress: null, fill: null, tip: 'Trip' }] } },
+        ],
+      };
+      for (const size of [1280, 390]) {
+        const tab = await open(size, 'mia', size === 390 ? 'dark' : 'light');
+        await tab.cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/today*', requestStage: 'Request' }] }, tab.sid);
+        tab.cdp.listeners.push((m) => {
+          if (m.method === 'Fetch.requestPaused' && m.sessionId === tab.sid) tab.cdp.send('Fetch.fulfillRequest', { requestId: m.params.requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from(JSON.stringify(seeded)).toString('base64') }, tab.sid).catch(() => {});
+        });
+        await go(tab, '/');
+        expect(await until(tab, `!document.querySelector('#spaces .space-choice[data-space="${A}"] [data-where]')?.hidden`, 'the seeded rows'), `${size}: the space rows did not draw the seeded answer`);
+        const r = await tab.eval(`(() => {
+          const rows = [...document.querySelectorAll('#spaces .space-choice')];
+          const row = (id) => document.querySelector('#spaces .space-choice[data-space="' + id + '"]');
+          const shown = (e) => !!e && e.getClientRects().length > 0;
+          const stops = (c) => [...c.querySelectorAll('a[href], button, [tabindex="0"]')].filter((e) => shown(e) && e.tabIndex >= 0).length;
+          const a = row(${JSON.stringify(A)}); const b = row(${JSON.stringify(B)});
+          return {
+            order: rows.map((c) => c.dataset.space),
+            words: a.querySelector('[data-words]').textContent,
+            bands: a.querySelectorAll('[data-track] .sdk-band').length, current: a.querySelectorAll('[data-track] .sdk-band[data-state="current"]').length,
+            trackStops: a.querySelectorAll('[data-track] [tabindex="0"]').length,
+            fact: a.querySelector('.space-choice-fact .sdk-chip-label')?.textContent || '', age: a.querySelector('.space-choice-age')?.textContent || '',
+            needs: b.querySelector('[data-needs]').textContent, fresh: b.querySelector('[data-new]').textContent, faces: b.querySelectorAll('[data-faces] .sdk-avatar').length,
+            aNeeds: a.querySelector('[data-needs]').hidden,
+            stops: rows.map(stops), links: rows.map((c) => c.querySelectorAll('a.sdk-open[data-go]').length), hrefs: rows.map((c) => c.querySelector('a.sdk-open[data-go]')?.getAttribute('href')),
+            said: a.querySelector('[data-said]').textContent, describedBy: a.querySelector('a[data-go]').getAttribute('aria-describedby'),
+            pwn: window.__pwn || 0, imgs: document.querySelectorAll('#spaces img:not(.space-choice-image, .sdk-avatar > img)').length,
+            heights: rows.map((c) => Math.round(c.getBoundingClientRect().height)),
+            order3: !!(document.getElementById('today').compareDocumentPosition(document.getElementById('whos-around')) & Node.DOCUMENT_POSITION_FOLLOWING) && !!(document.getElementById('whos-around').compareDocumentPosition(document.getElementById('spaces')) & Node.DOCUMENT_POSITION_FOLLOWING),
+            sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          };
+        })()`);
+        expect(JSON.stringify(r.order.slice(0, 2)) === JSON.stringify([B, A]), `${size}: the rows are not in the server's order (${JSON.stringify(r.order)})`);
+        expect(r.words === 'Pre-Trip · day 6 of 15 · Trip in 10 days', `${size}: Portugal's words are "${r.words}"`);
+        expect(r.bands === 3 && r.current === 1 && r.trackStops === 0, `${size}: the thin track has ${r.bands} bands, ${r.current} current, ${r.trackStops} stops`);
+        expect(r.needs === '1 needs you' && r.fresh === '3 new' && r.aNeeds, `${size}: the counts are "${r.needs}", "${r.fresh}"`);
+        if (size === 1280) {
+          expect(r.fact === evil && r.age === '3 days ago', `1280: the fact chip is "${r.fact}" (${r.age})`);
+          expect(r.faces === 1, `1280: ${r.faces} faces on Linden Bakery, not 1`);
+        }
+        expect(r.pwn === 0 && r.imgs === 0 && r.said.includes(evil), `${size}: a fact's markup ran (${r.pwn}, ${r.imgs} images)`);
+        expect(r.links.every((n) => n === 1) && r.stops.every((n) => n === 1), `${size}: rows' links ${JSON.stringify(r.links)}, stops ${JSON.stringify(r.stops)}: not one each`);
+        expect(r.hrefs.every((h, i) => h === `/#join=${r.order[i]}`) && r.describedBy === `space-said-${A}`, `${size}: the rows' links are ${JSON.stringify(r.hrefs)} (${r.describedBy})`);
+        expect(r.order3, `${size}: Home is not Today, then Who's around, then the spaces`);
+        expect(r.sideways <= 1, `${size}: the space rows scroll sideways by ${r.sideways}px`);
+        if (size === 390) expect(r.heights.every((h) => h >= 44), `390: a space row is under 44px (${JSON.stringify(r.heights)})`);
+        if (size === 1280) {
+          // Enter on a row's one link enters its space.
+          await tab.eval(`document.querySelector('#spaces .space-choice[data-space="${A}"] a.sdk-open').focus()`);
+          await tab.key('Enter');
+          expect(await until(tab, `document.body.classList.contains('in-space') && Object.values(sessionStorage).includes(${JSON.stringify(A)})`, 'in Portugal from its row'), 'Enter on a space row did not enter its space');
+        }
+        expect(tab.problems.length === 0, `${size}: ${tab.problems.join('; ')}`);
+        await tab.close();
+      }
+      // The read itself: the rows are the server's spaces, in its order (mia's, with a markup-like name among them).
+      {
+        const tab = await open(1280, 'mia');
+        await go(tab, '/');
+        const ids = (await call('mia', 'GET', '/api/today?tz=UTC')).json.spaces.map((x) => x.id);
+        expect(await until(tab, `[...document.querySelectorAll('#spaces .space-choice')].map((c) => c.dataset.space).join() === ${JSON.stringify(ids.join())}`, 'the server\'s order'), `the rows are not the read's spaces in its order (${ids.join()})`);
+        expect(await tab.eval(`[...document.querySelectorAll('#spaces .space-choice-name')].some((n) => n.textContent === '<img src=x onerror="window.__pwn=1">') && !window.__pwn`), 'a markup-like space name is not drawn as text');
+        await tab.close();
+      }
+      // An owner's ask: Lee asks to enter Otto Only; the admin's Needs you row opens Set up's People there (the bell's link).
+      expect((await call('admin', 'PATCH', `/api/spaces/${C}`, { requestAccess: true })).status === 200, 'could not let people ask to enter');
+      expect((await call('lee', 'POST', `/api/spaces/${C}/request`)).status === 201, 'lee could not ask to enter');
+      const tab = await open(1280, 'admin');
+      await go(tab, '/');
+      expect(await until(tab, `!!document.querySelector('#today .today-row[data-why="ask"]')`, 'the ask row'), 'the admin has no ask row');
+      const ask = await tab.eval(`(() => { const a = document.querySelector('#today .today-row[data-why="ask"]'); return { href: a.getAttribute('href'), title: a.querySelector('.sdk-row-title').textContent }; })()`);
+      expect(ask.href === `/?setup=${C}#members` && /^Lee asks to enter$/.test(ask.title), `the ask row is ${JSON.stringify(ask)}`);
+      await tab.click('#today .today-row[data-why="ask"]');
+      expect(await until(tab, `document.body.classList.contains('setting-up') && Object.values(sessionStorage).includes(${JSON.stringify(C)}) && location.hash === '#members'`, 'Set up at People'), 'the ask row did not open Set up\'s People in that space');
+      await tab.close();
+    }
   } catch (err) {
     for (const f of failures) console.error('FAIL', f);
     throw err;
@@ -289,7 +404,7 @@ async function main() {
     for (const f of failures) console.error('FAIL', f);
     return 1;
   }
-  say('ok. Today on Home draws its rows, opens them in their space, and shows its empty, error and guest states.');
+  say('ok. Today on Home draws its rows, opens them in their space, and shows its empty, error and guest states; the space rows say where each space stands, in the server\'s order, and still enter with the read down.');
   return 0;
 }
 

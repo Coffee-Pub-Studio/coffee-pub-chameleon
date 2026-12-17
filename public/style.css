@@ -1116,10 +1116,10 @@ body.in-space .page-scroll {
 }
 
 .space-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 18px;
-  align-items: stretch; /* every card as tall as the tallest, Join at the bottom */
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-card-rows); /* rows in a list never touch (Cards) */
+  min-width: 0;
 }
 
 /* Home (plan-home-lobby.md, step 3): [Chat] [Spaces] [Modules] across the page's width. Chat on the left, the full
@@ -1221,11 +1221,6 @@ body.in-space .page-scroll {
   padding: 24px 20px;
 }
 
-/* The space cards: two wide where the column has room for two, else one. */
-.home-main .space-list {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(260px, calc((100% - 18px) / 2))), 1fr));
-}
-
 .home-modules {
   grid-area: modules;
   display: flex;
@@ -1270,7 +1265,7 @@ body.in-space .page-scroll {
   color: var(--ink-chosen); /* a heading's icon is not an action: the accent until a theme sets the chosen ink (Chameleon: ink) */
 }
 
-/* Add <space> (GitHub #233): the ghost card, last in the grid, a space card's size. A plain button, so Enter and Space work.
+/* Add <space> (GitHub #233): the ghost row, last in the list, a space row's height. A plain button, so Enter and Space work.
    Its look (the dashed hairline, the quiet fill on hover and keyboard focus) is the add card in system.css (Cards). */
 .space-choice-add[hidden] {
   display: none;
@@ -1280,14 +1275,20 @@ body.in-space .page-scroll {
   cursor: default;
 }
 
+.home-main .space-choice-add {
+  flex-direction: row; /* a row: the plus and the label */
+  justify-content: flex-start;
+  min-height: var(--btn-h);
+  padding: var(--pad-row-y) var(--pad-row-x);
+  border-radius: var(--radius-medium);
+}
+.home-main .space-choice-add i {
+  font-size: var(--text-14);
+}
+
 @media (max-width: 640px) {
-  .space-choice-add {
-    flex-direction: row; /* a phone: a compact row, the plus and the label */
-    min-height: 56px;
-    padding: 12px 16px;
-  }
-  .space-choice-add i {
-    font-size: var(--text-16);
+  .home-main .space-choice-add {
+    min-height: 44px;
   }
 }
 
@@ -1420,80 +1421,169 @@ body.in-space .page-scroll {
   display: none;
 }
 
-/* Home's space card: the surface, padding and hover are the card in system.css (Cards); this is its layout. */
-
-.space-choice-image {
-  grid-area: img;
-  width: 96px;
-  height: 96px;
-  border-radius: var(--radius-medium);
-  object-fit: cover;
-  border: 1px solid var(--border);
+/* Home's space rows (plan-today.md, phase 3, "Where things stand"; space.js renderSpaces): the shared row (system.css, Cards: .sdk-row,
+   its surface, padding, hover, focus and its 44px phone height); this is its layout. The space's picture or icon in the row's disc, the
+   name (the row's one link, .sdk-open), under it the phase words and up to two fact chips, the thin track (system.css, the Journey bar's
+   data-thin line), then at the end what needs me, what is new and the faces of those there now. Short, so the room on Home goes to Today. */
+.space-choice {
+  align-items: center;
 }
 
-/* A square space image sits beside the name and description. */
-.space-choice:has(.space-choice-image:not([hidden])) {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  grid-template-areas: "img head" "img desc" "members members" "join join";
-  grid-template-rows: auto auto 1fr auto;
-  column-gap: 14px;
+.space-choice-icon {
+  position: relative;
+  overflow: hidden;
+}
+
+.space-choice-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.space-choice-main {
+  gap: var(--space-0);
 }
 
 .space-choice-head {
-  grid-area: head;
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: var(--text-18);
-}
-
-/* The space's name on its Home card: display text, Fraunces 600. */
-.space-choice-name {
-  font-family: var(--font-display);
-  font-weight: var(--weight-strong);
-  line-height: var(--leading-section);
-}
-
-.space-choice-desc {
-  grid-area: desc;
-  margin: 0;
-  align-self: start;
-}
-
-.space-choice .sdk-members {
-  grid-area: members;
-  align-self: start;
-}
-
-.space-choice-actions {
-  grid-area: join;
-  position: relative;
-  display: flex;
-  flex-wrap: wrap; /* the other buttons go to a second line before the main button's word is cut */
   align-items: center;
-  gap: 8px;
-  margin-top: auto;
-}
-
-.space-choice-actions .btn-primary {
-  /* As wide as its label (the environment's enter word, up to 20 characters), growing into the rest of the row; only a
-     label wider than the whole row ("Back to <space>" with a long name) is cut, and its title reads it in full. */
-  flex: 1 0 auto; /* its label's own width, growing into the rest of the row */
-  max-width: 100%;
+  gap: var(--space-2);
   min-width: 0;
 }
 
-/* The smaller buttons (link, pop-out, choose) stay together: when the main button's word needs the room they
-   move to a line of their own as one group. */
-.space-choice-tools {
+.space-choice-go {
+  min-width: 0;
+  overflow: hidden;
+  color: inherit;
+  text-decoration: none;
+}
+
+.space-choice-name {
+  display: block;
+  font-weight: var(--weight-strong);
+}
+
+.space-choice-back,
+.space-choice-head > .made-mark-box {
+  flex: none;
+}
+
+.space-choice-back[hidden] {
+  display: none;
+}
+
+/* The phase words, then the fact chips (the shared 24px tag) and their age when it is old. One line: the facts give way first. */
+.space-choice-where {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.space-choice-where[hidden] {
+  display: none;
+}
+
+.space-choice-words {
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+
+.space-choice-facts {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.space-choice .space-choice-fact {
+  flex: 0 1 auto;
+  height: 18px; /* inside the 16px line of words under the name: the row stays short */
+  min-width: 0;
+  max-width: 220px;
+}
+
+.space-choice .space-choice-fact > .sdk-chip-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.space-choice-age {
+  flex: none;
+  color: var(--text-muted);
+  font-size: var(--text-12);
+  white-space: nowrap;
+}
+
+/* The thin track: under the words, as wide as the row's text. */
+.space-choice-track {
+  margin-top: var(--space-1);
+}
+
+.space-choice-desc {
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--text-12);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.space-choice-desc[hidden] {
+  display: none;
+}
+
+.space-choice-end {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
-.space-choice-tools:not(:has(> :not([hidden]))) { display: none; } /* no link on the card: no empty group to take a gap */
+.space-choice-end:not(:has(> :not([hidden]))) {
+  display: none; /* nothing to say: no gap of its own */
+}
+
+.space-choice-people[hidden] {
+  display: none;
+}
+
+.space-choice-faces > .sdk-avatar {
+  --av-surface: var(--surface-card);
+}
+
+.space-choice-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.space-choice-actions[hidden] {
+  display: none;
+}
+
+.space-choice-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.space-choice-tools:not(:has(> :not([hidden]))) { display: none; } /* no link on the row: no empty group to take a gap */
+
+.space-choice-arrow {
+  color: var(--icon-default);
+  font-size: var(--text-12);
+}
+
+.space-choice-arrow[hidden] {
+  display: none;
+}
 
 .space-choice-actions .join-label {
   min-width: 0;
@@ -1502,29 +1592,12 @@ body.in-space .page-scroll {
   white-space: nowrap;
 }
 
-/* Who belongs to a space, with a dot for those in it right now. */
-/* The member tile, its picture, name and online dot, and the row of them (.sdk-members) are system.css (Tables). */
-
-/* In the call: a small camera (the conference's icon, as in Who's around) beside the online dot, with a title; never the colour alone. */
-.sdk-member .call-mark {
-  position: absolute;
-  top: 6px;
-  right: 22px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 15px;
-  height: 15px;
-  border-radius: var(--radius-round);
-  background: var(--s);
-  color: var(--status-ok-mark);
-  font-size: var(--text-9);
-}
-
-/* A "pull aside" space's join card: no image or member counts worth showing. */
-.space-choice.aside .space-choice-image,
-.space-choice.aside .space-choice-count {
-  display: none;
+/* A phone: the row keeps its name, its phase words, its track and its counts; the fact chips and the faces give way. */
+@media (max-width: 640px) {
+  .space-choice-facts,
+  .space-choice-people {
+    display: none;
+  }
 }
 
 /* Reactions float up from a tile and fade, sized by the tile (a third of its height). */
@@ -5990,14 +6063,14 @@ body.chat-window {
 }
 
 
-/* A space I may only ask to enter (request access): the state of my request and its buttons, where Join would be. Not a button by role. */
+/* A space I may only ask to enter (request access): the state of my request and its buttons, at the row's end. Not a link. */
 .space-choice-ask {
-  grid-area: join;
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
-  margin-top: auto;
 }
 .space-choice-ask[hidden], .space-choice-ask [hidden] { display: none; }
 .space-choice-ask-state { font-weight: var(--weight-strong); color: var(--text); }
@@ -6015,8 +6088,8 @@ body.chat-window {
 .setup-waiting-who .hint { margin: 0; }
 .setup-waiting-actions { display: flex; gap: 8px; }
 
-/* The whole card enters the space (GitHub #225): a pointer; the hover fill and the focus outline are the card's (system.css). */
-.space-choice[role='button'] {
+/* The whole row enters the space (GitHub #225): its one link's cover (.sdk-open); the hover fill and the focus outline are the row's (system.css). */
+.space-choice:has(> .space-choice-main .sdk-open) {
   cursor: pointer;
 }
 

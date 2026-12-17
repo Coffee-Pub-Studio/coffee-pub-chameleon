@@ -1,7 +1,7 @@
 // The call page: players see and hear each other.
 import { Room, RoomEvent, Track, createLocalTracks } from '/lib/livekit-client.esm.mjs';
 import { loadBranding, api, noticeToast, showNote, actionToast, undoToast, renderTopbar, setTopbarLocation, setPresentSpace, setInSpace, setMenuNav, closeNavMenu, openSwitcher as openSpaceSwitcher, refreshNotices, iconClasses, spaceCrumbIcon, hasOwnerRights, word, verb, applyWords, followTheme, getIcons, setSpaceLook, clearSpaceLook } from '/brand.js';
-import { anchorSegments, layoutTabs, layoutIconChoices, iconMatches, gridStep, pageOpens, isHere, hereCount, asidePlaceholder, whereWords, offStream, mayMakeSpace } from '/primary-nav.js';
+import { anchorSegments, layoutTabs, layoutIconChoices, iconMatches, gridStep, pageOpens, asidePlaceholder, mayMakeSpace } from '/primary-nav.js';
 import { createSpaceNav, menuCaretHtml } from '/space-nav.js';
 import { openPhaseSheet, FACT_CHIPS_HIDDEN_AT } from '/phase-sheet.js';
 import { createSpaceSetup, setupAddress, CONFIGURATION_LABEL, resetTabsWords, resetTabsDone } from '/space-setup.js';
@@ -20,7 +20,7 @@ import { createWhoHere, createFaceStack, TAB_FACES } from '/space-people.js';
 import { openLiveStream, liveStreamUrl, peopleFromPresence, facesOnTab, bringAction, stayedCount, workspaceAction, workspaceWords } from '/space-live.js';
 import { hotkeyMatches, formatHotkey } from '/hotkeys.js';
 import { initDashboard } from '/dashboard.js';
-import { initToday, markSpaceSeen } from '/today.js';
+import { initToday, markSpaceSeen, iconOf } from '/today.js';
 import { nav } from '/nav-bar.js';
 import { attachChatInput, viewOf, discussionWord, placeAbove, stripSummaryMarkers, clearChoices, ofClearType, inClearScope, clearTakesPicture, clearNoticeTakes, cleanPreview, cleanKept, siteName, linkKeeper, previewNoticeTakes, keptNoticeTakes } from '/chat-input.js';
 import { openHostMenu, openConfirmMenu, closeHostMenu, setGuestPass } from '/module-host.js';
@@ -231,10 +231,6 @@ let awayRestoreCam = false;
 let awayMessage = ''; // the away message others read (the "awayMessage" attribute), '' for a plain Away
 let awayRestartCam = false; // a camera change (device, quality) made while away, applied on Back (restartCamera)
 const LOBBY = 'lobby';
-// The space the stream currently hears (server-computed), as this viewer may read it: null when it is somewhere they
-// can't see (decision 6, step 3: a space or an aside they don't belong to).
-let activeSpace = LOBBY;
-let ownerOnline = false; // whether that's actually backed by an owner (or the admin) online right now
 // Server-wide call feature toggles (Manage > Settings) -- these defaults
 // hold until init() replaces them with whatever /api/branding actually says.
 let features = { maxQuality: 720, allowScreenShare: true, allowAsides: true, allowPrivate: true, allowReactions: true, callService: true, conferenceEnabled: true };
@@ -330,7 +326,7 @@ function adoptPendingSpace() {
 async function loadPresence() {
   try {
     const url = guestToken ? `/api/presence?guest=${encodeURIComponent(guestToken)}` : doorGuest ? `/api/presence?space=${encodeURIComponent(doorGuest.space.id)}` : '/api/presence';
-    const { users, spaces, asides, activeSpace: active, ownerOnline: hasOwner } = await api('GET', url, undefined, undefined, AbortSignal.timeout(PRESENCE_GIVE_UP_MS));
+    const { users, spaces, asides } = await api('GET', url, undefined, undefined, AbortSignal.timeout(PRESENCE_GIVE_UP_MS));
     presenceUsers.clear();
     for (const u of users) presenceUsers.set(u.key, u);
     // The asides are their own record (plan-names step 8); the page lists them after the spaces, marked isAside, so
@@ -343,8 +339,6 @@ async function loadPresence() {
     const closedNow = entered && currentSpace ? requestSpaces.find((r) => r.closed && r.id === currentSpace.id) : null;
     if (closedNow && toldClosed !== closedNow.id) { toldClosed = closedNow.id; noticeToast(`This ${word('space')} is closed for set up.`, { kind: 'danger' }); }
     else if (!closedNow) toldClosed = null;
-    activeSpace = active === undefined ? LOBBY : active; // null: the stream is somewhere I can't see
-    ownerOnline = Boolean(hasOwner);
     for (const [key, tile] of tiles) {
       const colour = presenceUsers.get(key)?.borderColor;
       if (colour) tile.style.setProperty('--talk', colour);
@@ -357,7 +351,7 @@ async function loadPresence() {
     // The invitation to a private conversation (an aside, so a call) is offered only where there can be one.
     const canInvite = features.callService && features.conferenceEnabled && features.allowPrivate;
     if (!guestMode) initDashboard({ users, spaces: presenceSpaces, me: me?.key }, { openInSpace, joinSpace: canInvite ? joinInvitedSpace : null });
-    if (!guestMode) initToday({ enterSpace: enterFromCard }); // Today on Home (plan-today.md, phase 1b): wired once, reads itself as Home shows
+    if (!guestMode) initToday({ enterSpace: enterFromCard, spaces: takeSpaceRows }); // Today on Home (plan-today.md, phases 1b and 3): wired once, reads itself as Home shows; its `spaces` are the rows
     reconcileGhostTiles();
     renderGuestLink();
     updateRecallButton();
@@ -554,14 +548,120 @@ function spaceDisplayName(r) {
   return others.length ? `${label} with ${others.join(' & ')}` : label;
 }
 
-// The join screen: one card per space I belong to, with its members and a
-// green dot on those in that space right now. Refreshed until I join.
+// Home's space rows (plan-today.md, phase 3, "Where things stand"; decision 4): one short row per space I belong to, then
+// those I may join, ask to enter, and my asides. A row says where its space stands, from Today's own read (GET /api/today's
+// `spaces`, handed in by today.js through takeSpaceRows): the phase words (the server's, from public/phases.js) over the thin track (the status
+// strip's drawing: journeyLayout and journeyBands, public/journey-layout.js), up to two fact chips with their age, how many
+// things there need me and how many are new, and the faces of those there now (the shared avatar stack). Rows are in the
+// server's order. Until the read answers, or when it fails, a row is the space's name alone, so every space can still be
+// entered. The row's one link (its name, .sdk-open: the whole row) enters the space by enterFromCard; Ctrl or the middle
+// button opens it in a new tab ("/#join=<id>").
+let spaceRows = null; // Today's `spaces` by id, each with its place in the server's order (rank), or null without an answer
+function takeSpaceRows(list) {
+  spaceRows = Array.isArray(list) ? new Map(list.filter((s) => s && typeof s.id === 'string').map((s, rank) => [s.id, { ...s, rank }])) : null;
+  renderSpaces();
+}
+const FACT_OLD_MS = 24 * 60 * 60 * 1000; // a fact older than a day says how old it is
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+function factAge(at) {
+  const ms = Date.now() - Date.parse(at || '');
+  if (!Number.isFinite(ms) || ms < 0) return '';
+  const hours = Math.floor(ms / 3600000);
+  if (hours < 1) return 'just now';
+  if (hours < 24) return `${plural(hours, 'hour', 'hours')} ago`;
+  return `${plural(Math.floor(hours / 24), 'day', 'days')} ago`;
+}
+// What a row says under its name: the phase words, and what comes next or how the pace is (never both cut short).
+function phaseWords(p) {
+  if (!p || typeof p.words !== 'string') return '';
+  let then = p.pace && p.pace.words ? p.pace.words : p.next || '';
+  const name = p.words.split(' · ')[0];
+  if (!p.pace && name && then.startsWith(`${name} `)) then = ''; // "Planning · 10 days to go" says "Planning in 10 days" already
+  return [p.words, then].filter(Boolean).join(' · ');
+}
+function paintSpaceRow(card, r, s) {
+  const doc = card.ownerDocument;
+  const where = card.querySelector('[data-where]');
+  const words = s ? phaseWords(s.phases) : '';
+  const facts = s && Array.isArray(s.facts) ? s.facts.slice(0, 2) : [];
+  where.querySelector('[data-words]').textContent = words;
+  const chips = facts.map((f) => {
+    const chip = doc.createElement('span');
+    chip.className = 'sdk-chip-tag space-choice-fact';
+    const icon = doc.createElement('i');
+    icon.className = `${iconOf(f.icon || 'circle-info')} sdk-chip-icon`;
+    icon.setAttribute('aria-hidden', 'true');
+    const label = doc.createElement('span');
+    label.className = 'sdk-chip-label';
+    label.textContent = String(f.text || '');
+    chip.append(icon, label);
+    return chip;
+  });
+  const age = facts.length && s.factsAt && Date.now() - Date.parse(s.factsAt) > FACT_OLD_MS ? factAge(s.factsAt) : '';
+  if (age) {
+    const old = doc.createElement('span');
+    old.className = 'space-choice-age';
+    old.textContent = age;
+    chips.push(old);
+  }
+  where.querySelector('[data-facts]').replaceChildren(...chips);
+  where.querySelector('[data-facts]').title = facts.length && s.factsAt ? `Last reported ${factAge(s.factsAt)}` : '';
+  where.hidden = !words && !facts.length;
+  // The thin track: the strip's segments, laid out at the row's width (layoutSpaceTracks).
+  const track = card.querySelector('[data-track]');
+  const segments = s && s.phases && Array.isArray(s.phases.segments) ? s.phases.segments : null;
+  track.hidden = !segments || !segments.length;
+  const key = segments ? JSON.stringify(segments) : '';
+  if (track.dataset.key !== key) { track.dataset.key = key; track.dataset.width = ''; track._segments = segments; }
+  // Needs me, and new.
+  const needs = card.querySelector('[data-needs]');
+  needs.textContent = s && s.needs > 0 ? `${s.needs} need${s.needs === 1 ? 's' : ''} you` : '';
+  needs.hidden = !needs.textContent;
+  const fresh = card.querySelector('[data-new]');
+  fresh.textContent = s && s.changed > 0 ? `${s.changed} new` : '';
+  fresh.hidden = !fresh.textContent;
+  // Those there now: the shared avatar stack (createFaceStack), the rest as its micro count.
+  const people = s && Array.isArray(s.faces) ? s.faces.filter((p) => p && p.key) : [];
+  if (!card._faces) {
+    card._faces = createFaceStack({ doc, portraitUrl: (key) => imgUrl(key, 'profile'), profileUrl: (key) => imgUrl(key, 'profile') });
+    card._faces.el.classList.add('space-choice-faces');
+    card.querySelector('[data-faces]').append(card._faces.el);
+  }
+  const here = s ? Math.max(people.length, Number(s.here) || 0) : 0;
+  card._faces.draw(people, here - people.length);
+  const facesBox = card.querySelector('[data-faces]');
+  facesBox.hidden = !people.length;
+  const inCall = s ? Number(s.inCall) || 0 : 0;
+  facesBox.title = here ? `${plural(here, 'person', 'people')} here${inCall ? `, ${inCall} in the call` : ''}: ${people.map((p) => p.name).join(', ')}` : '';
+  // Said with the row's link: its words, its counts and who is there.
+  card.querySelector('[data-said]').textContent = [words, ...facts.map((f) => f.text), needs.textContent, fresh.textContent, here ? `${here} here` : ''].filter(Boolean).join('. ');
+}
+// Lays each row's thin track out at its width (journeyLayout, the phone's line: a least of 6px), and draws it (journeyBands, not
+// a stop of its own: the row's link says the phase). Again when the list's width changes.
+function layoutSpaceTracks() {
+  const L = window.JourneyLayout;
+  const list = $('spaces');
+  if (!L || !list || !L.journeyBands) return;
+  for (const track of list.querySelectorAll('[data-track]:not([hidden])')) {
+    const width = Math.round(track.getBoundingClientRect().width);
+    if (!width || !track._segments || track.dataset.width === String(width)) continue;
+    track.dataset.width = String(width);
+    const lay = L.journeyLayout(track._segments, width, { min: 6, gapMin: 3 });
+    track.replaceChildren(...L.journeyBands(track.ownerDocument, track._segments, lay, { focus: false }));
+  }
+}
+if (typeof ResizeObserver === 'function' && $('spaces')) new ResizeObserver(() => layoutSpaceTracks()).observe($('spaces'));
+
 function renderSpaces() {
   const list = $('spaces');
   if (!list) return;
   const keep = new Set();
-  // The Lobby is Home itself (plan-home-lobby.md, step 2): its record stays, its card is not drawn.
-  for (const r of [...presenceSpaces.filter((x) => x.mine && !x.isLobby), ...presenceSpaces.filter((x) => !x.mine && x.entry && !x.isAside && !x.isLobby)]) {
+  // The Lobby is Home itself (plan-home-lobby.md, step 2): its record stays, its row is not drawn. Mine first, in Today's order
+  // (the server's: something for me first, then by my last visit); then those I may join; my asides last.
+  const rank = (r) => (spaceRows && spaceRows.has(r.id) ? spaceRows.get(r.id).rank : Infinity);
+  const mine = presenceSpaces.filter((x) => x.mine && !x.isLobby && !x.isAside).map((r, i) => ({ r, i })).sort((a, b) => (rank(a.r) - rank(b.r)) || a.i - b.i).map((x) => x.r);
+  const order = [...mine, ...presenceSpaces.filter((x) => !x.mine && x.entry && !x.isAside && !x.isLobby), ...presenceSpaces.filter((x) => x.mine && x.isAside)];
+  for (const r of order) {
     keep.add(r.id);
     let card = list.querySelector(`[data-space="${CSS.escape(r.id)}"]`);
     if (!card) {
@@ -569,31 +669,39 @@ function renderSpaces() {
       applyWords(card); // the template's data-fill titles, in this environment's words
       card.dataset.space = r.id;
       card.querySelector('[data-join]').dataset.join = r.id;
-      list.insertBefore(card, $('home-add-space')); // the ghost card stays last
+      card.querySelector('[data-said]').id = `space-said-${r.id}`;
+      card.querySelector('[data-go]').setAttribute('aria-describedby', `space-said-${r.id}`);
+      list.insertBefore(card, $('home-add-space')); // put in its place below
     }
-    if (card.classList.contains('requestable')) { // my request was answered: it is a card like the rest now
+    if (card.classList.contains('requestable')) { // my request was answered: it is a row like the rest now
       card.classList.remove('requestable');
       card.querySelector('[data-ask-box]').hidden = true;
       card.querySelector('.space-choice-actions').hidden = false;
-      card.querySelector('.sdk-members').hidden = false;
+      card.querySelector('.space-choice-desc').hidden = true;
     }
     card.classList.toggle('aside', Boolean(r.isAside));
-    // Entering is the primary action; joining the call is a separate choice inside (plan-entering.md). A space's
-    // button reads this environment's enter verb; an aside is a call, so its button reads Join with the phone
-    // (plan-environment-templates.md, addendum 4). Still connected to this one (just browsing the space list -- see
-    // showSpaceList()): offer to go back instead.
+    // Entering is the row's one link (plan-entering.md: joining the call is a separate choice inside). A space I may enter but have
+    // not joined has Join, then it is a row like the rest; an aside is a call, so its button reads Join with the phone
+    // (plan-environment-templates.md, addendum 4). Still connected to this one (just browsing Home, showSpaceList()): the link says
+    // so, and takes me back.
     const back = entered && currentSpace?.id === r.id;
     const joinable = !r.mine; // a space I may enter but have not joined: Join, then it is a space like the rest
+    const enterable = !r.isAside && !joinable;
     card.classList.toggle('joinable', joinable);
-    const action = r.isAside || joinable ? 'Join' : verb('enter');
-    const enterLabel = back ? `Back to ${spaceDisplayName(r)}` : action;
+    card.classList.toggle('here-now', back);
+    const go = card.querySelector('[data-go]');
+    go.classList.toggle('sdk-open', enterable);
+    if (enterable) go.href = `/#join=${encodeURIComponent(r.id)}`;
+    else go.removeAttribute('href');
+    if (enterable) go.title = back ? `Back to ${spaceDisplayName(r)}` : `${verb('enter')} ${spaceDisplayName(r)}`;
+    else go.removeAttribute('title');
     const enter = card.querySelector('[data-join]');
-    card.querySelector('[data-join-icon]').className = `fa-solid fa-${back ? 'circle-left' : r.isAside ? 'phone' : joinable ? 'user-plus' : 'door-open'} fa-fw`;
-    card.querySelector('[data-join-label]').textContent = enterLabel;
-    // The whole card enters the space (GitHub #225): a button by role, named for the space; an aside's card stays as it was.
-    if (r.isAside || joinable) { card.removeAttribute('role'); card.removeAttribute('tabindex'); card.removeAttribute('aria-label'); }
-    else { card.setAttribute('role', 'button'); card.tabIndex = 0; card.setAttribute('aria-label', spaceDisplayName(r)); }
-    if (enter.title !== enterLabel) enter.title = enterLabel; // the whole label, wherever a narrow card cuts it short
+    enter.hidden = enterable;
+    card.querySelector('[data-arrow]').hidden = !enterable;
+    const action = back ? 'Back' : 'Join';
+    card.querySelector('[data-join-icon]').className = `fa-solid fa-${r.isAside ? 'phone' : 'user-plus'} fa-fw`;
+    card.querySelector('[data-join-label]').textContent = action;
+    if (enter.title !== action) enter.title = action;
     const link = card.querySelector('[data-link]');
     link.hidden = !r.link;
     if (r.link) {
@@ -601,6 +709,7 @@ function renderSpaces() {
       link.querySelector('i').className = `${iconClasses(r.linkIcon || 'link')} fa-fw`;
     }
     card.querySelector('.space-choice-name').textContent = spaceDisplayName(r);
+    card.querySelector('[data-back]').hidden = !back;
     // "Made by Claude (set-up agent)" and Keep, for owners and the admin, until Keep (plan-admin-agent.md).
     drawMadeMark(card.querySelector('[data-made]'), r, {
       show: hasOwnerRights(me) && !r.isAside,
@@ -608,8 +717,7 @@ function renderSpaces() {
       onKept: () => { delete r.madeBy; renderSpaces(); loadPresence(); },
       onError: (text) => { $('join-error').textContent = text; $('join-error').hidden = false; },
     });
-    card.querySelector('.space-choice-desc').textContent = r.description;
-    card.querySelector('.space-choice-desc').hidden = !r.description || r.isAside;
+    // The space's picture in the row's disc, else its icon.
     const img = card.querySelector('.space-choice-image');
     const src = !r.isAside && r.hasImage ? `/img/space/${encodeURIComponent(r.id)}` : '';
     img.hidden = !src;
@@ -617,9 +725,9 @@ function renderSpaces() {
       img.dataset.src = src;
       img.src = src;
     }
-    const members = r.members.map((k) => presenceUsers.get(k)).filter(Boolean);
-    card.querySelector('.space-choice-count').textContent = r.isAside ? '' : hereCount(members, r.id);
-    renderMembers(card.querySelector('.sdk-members'), members, r.id, Boolean(r.isAside));
+    card.querySelector('[data-icon]').className = `${r.isAside ? 'fa-solid fa-phone' : iconOf(r.icon || 'door-open')} fa-fw`;
+    card.querySelector('[data-icon]').hidden = Boolean(src);
+    paintSpaceRow(card, r, enterable && spaceRows ? spaceRows.get(r.id) || null : null);
   }
   for (const r of requestSpaces) {
     keep.add(r.id);
@@ -632,21 +740,35 @@ function renderSpaces() {
     paintRequestCard(card, r);
   }
   for (const card of [...list.children]) if (card.id !== 'home-add-space' && !keep.has(card.dataset.space)) card.remove();
+  // In order, the add row last; a row is moved only when the order changed (moving a row would drop its focus).
+  const wanted = [...order.map((r) => r.id), ...requestSpaces.map((r) => r.id)];
+  const now = [...list.children].filter((c) => c.id !== 'home-add-space').map((c) => c.dataset.space);
+  if (wanted.join('\n') !== now.join('\n')) {
+    for (const id of wanted) list.insertBefore(list.querySelector(`[data-space="${CSS.escape(id)}"]`), $('home-add-space'));
+  }
+  layoutSpaceTracks();
   renderSpaceListHead();
   syncHomeChat(); // Home's chat column, with no space entered (plan-home-lobby.md, step 3)
 }
 
 // A space I may only ask to enter: its picture, name and description, and the state of my request. Never entered from the
-// card. Drawn as text. `request` is 'request' (Request access), 'pending' (Requested, Withdraw), and `answer: 'denied'`
+// row. Drawn as text. `request` is 'request' (Request access), 'pending' (Requested, Withdraw), and `answer: 'denied'`
 // rides on a 'request' row during the cooldown (Declined, no button).
 function paintRequestCard(card, r) {
   card.classList.add('requestable');
-  card.classList.remove('joinable', 'aside');
+  card.classList.remove('joinable', 'aside', 'here-now');
   for (const a of ['role', 'tabindex', 'aria-label']) card.removeAttribute(a);
   card.querySelector('.space-choice-actions').hidden = true;
-  card.querySelector('.sdk-members').hidden = true;
-  card.querySelector('.space-choice-count').textContent = '';
+  const go = card.querySelector('[data-go]');
+  go.classList.remove('sdk-open');
+  go.removeAttribute('href');
+  go.removeAttribute('title');
   card.querySelector('.space-choice-name').textContent = r.name;
+  card.querySelector('[data-back]').hidden = true;
+  card.querySelector('[data-where]').hidden = true;
+  card.querySelector('[data-track]').hidden = true;
+  for (const sel of ['[data-needs]', '[data-new]', '[data-faces]']) card.querySelector(sel).hidden = true;
+  card.querySelector('[data-said]').textContent = '';
   const desc = card.querySelector('.space-choice-desc');
   desc.textContent = r.description || '';
   desc.hidden = !r.description;
@@ -654,6 +776,8 @@ function paintRequestCard(card, r) {
   const src = r.hasImage ? `/img/space/${encodeURIComponent(r.id)}` : '';
   img.hidden = !src;
   if (src && img.dataset.src !== src) { img.dataset.src = src; img.src = src; }
+  card.querySelector('[data-icon]').className = 'fa-solid fa-lock fa-fw';
+  card.querySelector('[data-icon]').hidden = Boolean(src);
   const closed = r.closed === true; // closed for set up: listed, never entered, nothing to ask
   const pending = !closed && r.request === 'pending';
   const declined = !closed && !pending && r.answer === 'denied';
@@ -721,85 +845,6 @@ async function addSpace() {
 }
 $('home-add-space')?.addEventListener('click', addSpace);
 
-// hereCount() (primary-nav.js, held by check-nav): "3 here · 2 in the call", leaving out those stepped out into an aside.
-// `isAside`: the card is an aside's, whose own people read `aside: true` and are in it.
-function renderMembers(list, members, spaceId, isAside = false) {
-  const keep = new Set();
-  for (const u of members) {
-    keep.add(u.key);
-    let el = list.querySelector(`[data-key="${CSS.escape(u.key)}"]`);
-    if (!el) {
-      el = document.createElement('div');
-      el.className = 'sdk-member';
-      el.dataset.key = u.key;
-      const img = document.createElement('img');
-      img.alt = '';
-      img.className = 'sdk-member-pic';
-      const dot = document.createElement('span');
-      dot.className = 'sdk-member-dot';
-      const name = document.createElement('span');
-      name.className = 'sdk-member-name';
-      el.append(img, dot, name);
-      list.appendChild(el);
-    }
-    const here = isHere(u, spaceId, { aside: isAside });
-    // The same set the conference shows for this space, Online or Offline.
-    const img = el.querySelector('img');
-    const slot = conferenceSlot(spaceId, !here);
-    if (img.dataset.slot !== slot) {
-      img.dataset.slot = slot;
-      const profile = imgUrl(u.key, 'profile');
-      img.onerror = () => { img.onerror = null; img.src = profile; };
-      img.src = spaceId && spaceId !== LOBBY && !u.key.startsWith(GUEST_PREFIX) ? imgUrl(u.key, slot, { space: spaceId }) : profile;
-    }
-    el.querySelector('.sdk-member-name').textContent = u.displayName;
-    el.querySelector('.sdk-member-dot').hidden = !here; // the online dot; an offline person has none
-    // In the call: a small mark beside the online dot, with its own words, never the colour alone.
-    const calling = here && Boolean(u.inCall);
-    let mark = el.querySelector('.call-mark');
-    if (calling && !mark) {
-      mark = document.createElement('span');
-      mark.className = 'call-mark';
-      mark.setAttribute('role', 'img');
-      mark.innerHTML = '<i class="fa-solid fa-video" aria-hidden="true"></i>'; // the same mark as Who's around
-      el.querySelector('.sdk-member-dot').after(mark);
-    } else if (!calling && mark) {
-      mark.remove();
-    }
-    if (mark && calling) {
-      mark.title = `${u.displayName} is in the call`;
-      mark.setAttribute('aria-label', 'In the call');
-    }
-    // Where they are instead (whereWords, primary-nav.js): in an aside or a private conversation (who with is not said
-    // here; checked first, since someone stepped out reads as their parent space's id), a space of mine, or one I can't see.
-    const there = u.online && !here && !u.aside && !u.elsewhere ? presenceSpaces.find((r) => r.id === u.space) : null;
-    const where = !u.online || here ? '' : there && !there.isAside ? `in ${spaceDisplayName(there)}` : whereWords(u, presenceSpaces, { aside: word('aside', { a: true }), space: word('space') });
-    el.title = calling ? `${u.displayName} is here, in the call` : here ? `${u.displayName} is here` : where ? `${u.displayName} is ${where}` : u.displayName;
-    // Off stream: this member is online but not in the space the stream
-    // currently hears (wherever the owner actually is); "aside" is the
-    // more specific case of a pulled-aside private word, which implies off
-    // stream too. Only meaningful when an owner is actually online -- with
-    // none, activeSpace is just the Lobby fallback, not a real "here's where
-    // the stream is" signal, so nobody should read as off stream against it.
-    // offStream() is primary-nav.js's: activeSpace null is a stream somewhere I can't see.
-    const asideNow = u.online && (Boolean(u.aside) || presenceSpaces.find((r) => r.id === u.space)?.isAside);
-    const offTheStream = offStream(u, activeSpace, ownerOnline, presenceSpaces.filter((r) => r.isAside).map((r) => r.id));
-    let badge = el.querySelector(':scope > .sdk-chip-tag');
-    if (asideNow || offTheStream) {
-      if (!badge) {
-        badge = document.createElement('span');
-        badge.className = 'sdk-chip-tag';
-        el.appendChild(badge);
-      }
-      badge.textContent = asideNow ? word('aside') : 'off stream';
-      if (asideNow) badge.dataset.tone = 'info';
-      else delete badge.dataset.tone;
-    } else if (badge) {
-      badge.remove();
-    }
-  }
-  for (const el of [...list.children]) if (!keep.has(el.dataset.key)) el.remove();
-}
 setInterval(() => {
   if (!$('join').hidden || document.body.classList.contains('in-space')) loadPresence();
 }, 5000);
@@ -810,17 +855,14 @@ $('spaces').addEventListener('click', (event) => {
     else if (event.target.closest('[data-withdraw]')) askAccess(asking, 'DELETE');
     return;
   }
-  if (event.target.closest('a, button:not([data-join])')) return; // the link and Set up do their own thing
   const card = event.target.closest('.space-choice[data-space]');
-  if (card && card.classList.contains('joinable')) { if (event.target.closest('[data-join]')) joinOpenSpace(card.dataset.space, event.target.closest('[data-join]')); return; }
-  if (!card || (card.classList.contains('aside') && !event.target.closest('[data-join]'))) return;
-  enterFromCard(card.dataset.space);
-});
-// Enter or Space on the focused card itself (not on a control inside it) does what pressing it does.
-$('spaces').addEventListener('keydown', (event) => {
-  if (event.key !== 'Enter' && event.key !== ' ') return;
-  const card = event.target;
-  if (!card.matches?.('.space-choice[role="button"]')) return;
+  if (!card) return;
+  if (card.classList.contains('joinable')) { if (event.target.closest('[data-join]')) joinOpenSpace(card.dataset.space, event.target.closest('[data-join]')); return; }
+  if (event.target.closest('[data-join]')) { enterFromCard(card.dataset.space); return; } // an aside's Join
+  // The row's one link enters (Enter on it, or a click anywhere on the row: its cover); a click meant for a new tab is the browser's.
+  const go = event.target.closest('a.sdk-open[data-go]');
+  if (!go) return;
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
   enterFromCard(card.dataset.space);
 });
@@ -2692,74 +2734,9 @@ function layoutJourney() {
   journeyDrawn = key;
   // On a phone the track is a 2px line: its segments keep a small least, with no words.
   const lay = L.journeyLayout(track.segments, width, phone ? { min: 6, gapMin: 3 } : {});
-  const doc = statusTrack.ownerDocument;
-  const px = (v) => `${Math.round(v * 100) / 100}px`;
-  const out = [];
-  lay.segments.forEach((g, k) => {
-    const seg = track.segments[k];
-    // How far today is into a segment: the fill's edge is the thin line at today (the one we are in is filled up to it).
-    const line = () => {
-      const fill = doc.createElement('span');
-      fill.className = 'sdk-band-progress';
-      fill.setAttribute('aria-hidden', 'true');
-      fill.style.setProperty('--p', px(g.fill));
-      return fill;
-    };
-    if (seg.kind === 'gap') {
-      const gap = doc.createElement('span');
-      gap.className = 'sdk-gap';
-      gap.setAttribute('aria-hidden', 'true');
-      gap.style.setProperty('--x', px(g.x));
-      gap.style.setProperty('--w', px(g.w));
-      if (g.fill != null) gap.appendChild(line());
-      out.push(gap);
-      return;
-    }
-    const band = doc.createElement('span');
-    band.className = 'sdk-band';
-    band.dataset.state = seg.state;
-    if (seg.kind === 'off') band.dataset.kind = 'off';
-    band.style.setProperty('--tint', seg.color); // the phase's own colour (Phases.colorOf), as in the sheet
-    band.dataset.label = g.label.mode;
-    band.dataset.tip = seg.tip;
-    band.setAttribute('aria-label', seg.tip);
-    band.tabIndex = 0;
-    band.style.setProperty('--x', px(g.x));
-    band.style.setProperty('--w', px(g.w));
-    // The phase now with work: its fill is the work's share (seg.fill), the line stays at today (plan-phase-pace.md, small choice 3).
-    if (typeof seg.fill === 'number') {
-      band.dataset.work = '';
-      const work = doc.createElement('span');
-      work.className = 'sdk-band-work';
-      work.setAttribute('aria-hidden', 'true');
-      work.style.setProperty('--f', px(Math.min(1, Math.max(0, seg.fill)) * g.w));
-      band.appendChild(work);
-    }
-    if (g.fill != null) band.appendChild(line());
-    if (g.label.mode !== 'none') {
-      const name = doc.createElement('span');
-      name.className = 'sdk-band-name';
-      if (seg.icon) {
-        const icon = doc.createElement('i');
-        icon.className = `fa-solid fa-${seg.icon} sdk-band-icon`;
-        icon.setAttribute('aria-hidden', 'true');
-        name.appendChild(icon);
-      }
-      const text = doc.createElement('span');
-      text.className = 'sdk-band-text';
-      text.textContent = g.label.name;
-      name.appendChild(text);
-      band.appendChild(name);
-      if (g.label.mode === 'full') {
-        const dates = doc.createElement('span');
-        dates.className = 'sdk-band-dates';
-        dates.textContent = g.label.dates;
-        band.appendChild(dates);
-      }
-    }
-    out.push(band);
-  });
-  statusTrack.replaceChildren(...out);
+  // The bands and gaps: the one drawing (journeyBands, public/journey-layout.js), shared with Home's space rows. Each band is
+  // reached by the keyboard and named by its tip.
+  statusTrack.replaceChildren(...L.journeyBands(statusTrack.ownerDocument, track.segments, lay));
 }
 // --- side by side (the parallel measure, plan-progress-tracks.md step 3): one short bar per phase in the track's place ---
 // Phases.phaseBars' words, each bar drawn with host.ui.progress (window.hostProgress) in its phase's colour (--tint, as a segment's).
