@@ -49,12 +49,12 @@
           <div class="visually-hidden" id="today-said" role="status" aria-live="polite"></div>
         </section>
         <section class="whos-around" id="whos-around" hidden></section>
-        <!-- The space cards' heading (the home word). Adding one (GitHub #233) is the dashed card last in the grid. -->
+        <!-- The space rows' heading (the home word). Adding one (GitHub #233) is the dashed row last in the list. -->
         <div class="space-list-head" id="space-list-head">
           <h2 class="space-list-title" id="space-list-title"></h2>
         </div>
-        <!-- The cards, then the ghost card last (space.js keeps it last): for owners and the admin, it makes the space and
-             takes them into it with Set up open. -->
+        <!-- The rows (plan-today.md, phase 3: where each space stands), then the ghost row last (space.js keeps it last): it
+             makes the space and takes its maker into it with Set up open. -->
         <div class="space-list" id="spaces">
           <button class="space-choice-add" id="home-add-space" type="button" hidden><i class="fa-solid fa-plus fa-fw" aria-hidden="true"></i> <span id="home-add-space-label"></span></button>
         </div>
@@ -80,26 +80,38 @@
   </form>
   </div>
 
+  <!-- A space's row on Home (plan-today.md, phase 3): the shared row, drawn by space.js (renderSpaces, paintSpaceRow). Its one link
+       is the name (.sdk-open: the whole row enters); the counts, faces and buttons sit over it. -->
   <template id="space-choice">
-    <article class="space-choice">
-      <img class="space-choice-image" alt="" hidden>
-      <div class="space-choice-head">
-        <strong class="space-choice-name"></strong>
-        <span class="hint space-choice-count"></span>
-        <span class="made-mark-box" data-made hidden></span>
+    <article class="space-choice sdk-row">
+      <span class="sdk-card-icon space-choice-icon" aria-hidden="true"><img class="space-choice-image" alt="" hidden><i class="fa-solid fa-door-open fa-fw" data-icon></i></span>
+      <div class="sdk-row-main space-choice-main">
+        <div class="space-choice-head">
+          <a class="space-choice-go" data-go><strong class="space-choice-name sdk-row-title"></strong></a>
+          <span class="sdk-status space-choice-back" data-tone="info" data-back hidden>You're here</span>
+          <span class="made-mark-box" data-made hidden></span>
+        </div>
+        <div class="space-choice-where" data-where hidden><span class="sdk-row-sub space-choice-words" data-words></span><span class="space-choice-facts" data-facts></span></div>
+        <span class="sdk-journey space-choice-track" data-thin data-track aria-hidden="true" hidden></span>
+        <p class="hint space-choice-desc" hidden></p>
+        <span class="visually-hidden" data-said></span>
       </div>
-      <p class="hint space-choice-desc"></p>
-      <div class="sdk-members"></div>
+      <span class="space-choice-end">
+        <span class="sdk-badge" data-tone="ok" data-needs hidden></span>
+        <span class="sdk-badge" data-new hidden></span>
+        <span class="space-choice-people" data-faces hidden></span>
+      </span>
       <div class="space-choice-ask" data-ask-box hidden>
         <span class="hint space-choice-ask-state" data-ask-state></span>
-        <button class="btn btn-primary" data-ask type="button"><i class="fa-solid fa-hand fa-fw" aria-hidden="true"></i> <span>Request access</span></button>
-        <button class="btn" data-withdraw type="button"><i class="fa-solid fa-rotate-left fa-fw" aria-hidden="true"></i> <span>Withdraw</span></button>
+        <button class="btn btn-small btn-primary" data-ask type="button"><i class="fa-solid fa-hand fa-fw" aria-hidden="true"></i> <span>Request access</span></button>
+        <button class="btn btn-small" data-withdraw type="button"><i class="fa-solid fa-rotate-left fa-fw" aria-hidden="true"></i> <span>Withdraw</span></button>
       </div>
       <div class="space-choice-actions">
-        <button class="btn btn-primary" data-join type="button"><i class="fa-solid fa-door-open fa-fw" data-join-icon aria-hidden="true"></i> <span class="join-label" data-join-label></span></button>
         <span class="space-choice-tools">
           <a class="btn btn-small" data-link target="_blank" rel="noopener" href="#" data-tip="Open this {space}'s link" aria-label="Open this {space}'s link" data-fill hidden><i class="fa-solid fa-link fa-fw" aria-hidden="true"></i></a>
         </span>
+        <button class="btn btn-small btn-primary" data-join type="button" hidden><i class="fa-solid fa-user-plus fa-fw" data-join-icon aria-hidden="true"></i> <span class="join-label" data-join-label></span></button>
+        <i class="fa-solid fa-chevron-right fa-fw space-choice-arrow" data-arrow aria-hidden="true"></i>
       </div>
     </article>
   </template>

@@ -63,7 +63,7 @@ has(space, /canvas\.open\(moduleId\);\n\s*if \(object && object\.module\) canvas
 ok(!/attentionButton\.(style|innerHTML)/.test(space), 'no inline colours or markup on the count');
 
 // --- phase icons in the journey bar ------------------------------------------------------------------------------
-has(space, /icon\.className = `fa-solid fa-\$\{seg\.icon\} sdk-band-icon`;/, 'a phase\'s icon in its segment');
+has(read('public/journey-layout.js'), /icon\.className = `fa-solid fa-\$\{seg\.icon\} sdk-band-icon`;/, 'a phase\'s icon in its segment (journeyBands, the one drawing of the bands)');
 has(space, /R\.phaseTrack\(bands, today, phaseStates, phaseIcons\)/, 'the segment\'s icon is the template\'s phase icon');
 has(space, /typeof p\.icon === 'string' && \/\^\[a-z0-9-\]\+\$\/\.test\(p\.icon\)/, 'only a plain icon name is used');
 

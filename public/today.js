@@ -12,6 +12,10 @@
 // the canvas), when the page becomes visible again, and when the bell's notification arrives while Home shows. No timer.
 // A guest, the access key or an agent is refused by the route: nothing is drawn and no error is shown.
 //
+// Where things stand (phase 3): the answer's `spaces` are handed to Home's space rows (space.js, takeSpaceRows: initToday's `spaces`
+// hook), null when the read fails or is refused, so the rows fall back to the spaces' names and every space can still be entered.
+// An owner's or the admin's ask row (`ask`, no module and no object) opens where it is answered, the bell's own link.
+//
 // New since (phase 2): a group of the spaces with something new since the person last left Home, from the answer's `changed`
 // and `since` (none before the first mark). The notices are not drawn again: the bell lists them. The visits marks go out when
 // Home is left (hidden tab, page leaving, or a space entered) and when a space is entered; a failed mark is dropped.
@@ -22,7 +26,7 @@ import { openRef } from '/dashboard.js';
 const SHOWN = 5; // rows a group shows before "N more"
 const $ = (id) => document.getElementById(id);
 
-let hooks = { enterSpace: null };
+let hooks = { enterSpace: null, spaces: null };
 let started = false;
 let refused = false; // the route said no (a guest, the access key, an agent): nothing is drawn, nothing is asked again
 let loaded = false; // a first answer is drawn: later reads keep it in place until the next answer
@@ -64,10 +68,16 @@ function rowWhen(r) {
 // A pointer the page can open: { module, kind, scope: 'space', space, id }.
 const isRef = (ref) => Boolean(ref && typeof ref.module === 'string' && typeof ref.kind === 'string' && typeof ref.id === 'string');
 
+// An owner's or the admin's ask (phase 3): where it is answered, the bell's own link ("/?setup=<space>#members"), or ''. Only an
+// address on this site that starts with "/?" is taken.
+const askHref = (r) => (r && r.ask && typeof r.ask.href === 'string' && /^\/\?[A-Za-z0-9_=&%.-]+(#[A-Za-z0-9_-]+)?$/.test(r.ask.href) ? r.ask.href : '');
+const ASK_ICONS = { access: 'user-plus' };
+
 function rowHtml(r, i) {
-  const href = isRef(r.ref) ? tileRefTarget(r.ref).href : '';
-  // The module's icon as the tiles draw it (a Font Awesome name); an icon the picker knows by id is looked up.
-  const name = r.module && typeof r.module.icon === 'string' ? r.module.icon : '';
+  const href = isRef(r.ref) ? tileRefTarget(r.ref).href : askHref(r);
+  // The module's icon as the tiles draw it (a Font Awesome name); an icon the picker knows by id is looked up. An ask has no module:
+  // its kind's icon.
+  const name = r.module && typeof r.module.icon === 'string' ? r.module.icon : (r.ask && ASK_ICONS[r.ask.kind]) || '';
   const icon = /^[a-z0-9-]{1,40}$/.test(name) ? `fa-solid fa-${name}` : iconClasses(name || 'circle');
   const space = r.space && r.space.name ? r.space.name : '';
   const where = [r.module && r.module.name, space].filter(Boolean).join(' · ');
@@ -78,8 +88,9 @@ function rowHtml(r, i) {
     + '<i class="fa-solid fa-chevron-right fa-fw today-row-go" aria-hidden="true"></i></a></li>';
 }
 // A space's row in the New group: what is new there, in counts and the module's name, never an object's words. Entering the
-// space is the page's own enter, as a Needs you row with no object does.
-const iconOf = (name) => (/^[a-z0-9-]{1,40}$/.test(name || '') ? `fa-solid fa-${name}` : iconClasses(name || 'circle'));
+// space is the page's own enter, as a Needs you row with no object does. iconOf is also the space rows' (space.js): a Font Awesome
+// name as the server gives a space's or a module's icon, else an icon the picker knows by id.
+export const iconOf = (name) => (/^[a-z0-9-]{1,40}$/.test(name || '') ? `fa-solid fa-${name}` : iconClasses(name || 'circle'));
 function changedWords(c) {
   const parts = [];
   if (c.messages > 0) parts.push(plural(c.messages, 'message', 'messages'));
@@ -139,9 +150,9 @@ function draw(data) {
   nextRow = data.next && data.next.row ? data.next.row : null;
   let html = '';
   if (data.next && data.next.text) {
-    const toObject = isRef(nextRow && nextRow.ref);
+    const toObject = isRef(nextRow && nextRow.ref) || Boolean(askHref(nextRow)); // an object, or an ask: Open; a space: Enter
     const kind = data.next.why === 'overdue' ? 'warn' : 'info';
-    const glyph = { now: 'video', overdue: 'triangle-exclamation', due: 'list-check', answer: 'square-poll-vertical', next: 'calendar-day', back: 'door-open' }[data.next.why] || 'arrow-right';
+    const glyph = { now: 'video', overdue: 'triangle-exclamation', due: 'list-check', answer: 'square-poll-vertical', ask: 'user-plus', next: 'calendar-day', back: 'door-open' }[data.next.why] || 'arrow-right';
     const label = toObject ? 'Open' : verb('enter');
     html += `<div class="sdk-banner today-next" id="today-next" data-kind="${kind}" data-why="${escapeHtml(data.next.why)}">`
       + `<span class="sdk-banner-icon" aria-hidden="true"><i class="fa-solid fa-${glyph}"></i></span>`
@@ -171,6 +182,8 @@ function draw(data) {
     $('today-said').textContent = needs.length ? `${plural(needs.length, 'thing needs', 'things need')} you` : '';
   }
   section.hidden = false;
+  // Where things stand (phase 3): the space rows are Home's (space.js draws them in #spaces), from this same read.
+  if (hooks.spaces) hooks.spaces(Array.isArray(data.spaces) ? data.spaces : []);
 }
 function drawLoading() {
   const section = $('today');
@@ -187,6 +200,7 @@ function drawError() {
   $('today-body').innerHTML = '<p class="sdk-empty-line" data-kind="error" id="today-error"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Couldn\'t load today. <button class="btn btn-small" type="button" id="today-retry">Retry</button></p>';
   $('today-start').hidden = true;
   section.hidden = false;
+  if (hooks.spaces) hooks.spaces(null); // the space rows fall back to their names, so every space can still be entered
 }
 
 // Read Today again. The first read shows the skeleton; later ones keep what is drawn until the answer comes.
@@ -205,6 +219,7 @@ export async function refreshToday() {
     if (err.status === 401 || err.status === 403) { // not for this person: nothing at all
       refused = true;
       $('today').hidden = true;
+      if (hooks.spaces) hooks.spaces(null);
       return;
     }
     loaded = false;
@@ -240,10 +255,12 @@ function onClick(event) {
   event.preventDefault();
   go(rows[Number(link.dataset.row)]);
 }
-// Open a row: its object in its space (as a tile opens one), or its space when it names no object.
+// Open a row: its object in its space (as a tile opens one), an ask where it is answered (as the bell opens it), or its space
+// when it names neither.
 function go(r) {
   if (!r) return;
   if (isRef(r.ref)) { openRef(r.ref); return; }
+  if (askHref(r)) { window.location.href = askHref(r); return; }
   if (r.space && r.space.id && hooks.enterSpace) hooks.enterSpace(r.space.id);
 }
 
@@ -266,6 +283,7 @@ export function markSpaceSeen(id) {
 // reads it if Home shows; after that Today reads itself again when Home comes back into view.
 export function initToday(h = {}) {
   if (h.enterSpace) hooks.enterSpace = h.enterSpace;
+  if (h.spaces) hooks.spaces = h.spaces;
   if (started || !$('today')) return;
   started = true;
   $('today').addEventListener('click', onClick);

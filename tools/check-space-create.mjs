@@ -27,13 +27,15 @@ const js = read('public/space.js');
 const css = read('public/style.css');
 assert.ok(!/data-join-popout/.test(html + js), 'no pop-out button on a space card (#226)');
 assert.ok(!/joinInPopout/.test(js), 'the card pop-out handler is gone (#226)');
-assert.ok(/setAttribute\('role', 'button'\); card\.tabIndex = 0; card\.setAttribute\('aria-label', spaceDisplayName\(r\)\)/.test(js), 'a space card is a button named for the space (#225)');
-assert.ok(/if \(r\.isAside \|\| joinable\) \{ card\.removeAttribute\('role'\)/.test(js), 'an aside card, and a card to Join, is not made a button (#225)');
-assert.ok(/closest\('a, button:not\(\[data-join\]\)'\)\) return;/.test(js), 'the link and Set up do not also enter (#225)');
-assert.ok(/matches\?\.\('\.space-choice\[role="button"\]'\)/.test(js) && /event\.key !== 'Enter' && event\.key !== ' '/.test(js), 'Enter and Space on the focused card enter (#225)');
+// Home's spaces are rows now (plan-today.md, phase 3): the whole row still enters (#225), through its one link (.sdk-open), so a
+// row is one stop and Enter on it is the link's own.
+assert.ok(/go\.classList\.toggle\('sdk-open', enterable\);\n\s*if \(enterable\) go\.href = `\/#join=\$\{encodeURIComponent\(r\.id\)\}`;/.test(js), 'a space row\'s name is its one link, covering the row (#225)');
+assert.ok(/const enterable = !r\.isAside && !joinable;/.test(js), 'an aside row, and a row to Join, has no link to enter (#225)');
+assert.ok(/const go = event\.target\.closest\('a\.sdk-open\[data-go\]'\);\n\s*if \(!go\) return;/.test(js), 'the link tool and the other buttons do not also enter (#225)');
+assert.ok(!/\.space-choice\[role="button"\]/.test(js) && /event\.button !== 0 \|\| event\.metaKey \|\| event\.ctrlKey/.test(js.slice(js.indexOf("$('spaces').addEventListener('click'"))), 'Enter on the row\'s link enters; a click meant for a new tab is the browser\'s (#225)');
 const sysCss = read('public/sdk/system.css');
 assert.ok(/\.space-choice\):is\(:has\(\.sdk-open\), a, button:not\(:disabled\), \[role="button"\][^{]*\):hover/.test(sysCss) && /\.space-choice\):is\(a, button, \[role="button"\][^{]*\):focus-visible/.test(sysCss), 'the card has hover and focus states, the Cards family\'s in system.css (#225)');
-assert.ok(/\.space-choice\[role='button'\] \{\s*cursor: pointer;/.test(css), 'a space card shows a pointer (#225)');
+assert.ok(/\.space-choice:has\(> \.space-choice-main \.sdk-open\) \{\s*cursor: pointer;/.test(css), 'a space row that enters shows a pointer (#225)');
 
 // The store: the creator is a member, once.
 {

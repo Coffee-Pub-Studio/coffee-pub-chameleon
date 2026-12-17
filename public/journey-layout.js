@@ -6,7 +6,8 @@
 // left by their days (and, when even the plain least widths do not fit, every segment takes its share of the whole). A phase with no dates keeps its least; the days no phase covers are a thin empty slice. Each
 // segment says as much as fits of its name and its dates (the longest of the words it offers that fits), the name alone, or
 // nothing. Pure: no document, so tools/check-nav.mjs runs it in node; space.js draws the strip from it
-// (window.JourneyLayout.journeyLayout), and the words come from Phases.phaseTrack (public/phases.js).
+// (window.JourneyLayout.journeyLayout), and the words come from Phases.phaseTrack (public/phases.js). journeyBands, below, is the
+// one drawing of the laid-out segments, for the strip and for Home's space rows (the document is handed in).
 //   segments: [{ kind: 'phase' | 'gap' | 'off', days (0 for 'off'), icon ('' or a Font Awesome name: 19px before the name), names: [longest first], dates: [longest first], progress: 0 to 1 | null, state }]
 //   width: the track's width in px; opts: { min (52: a segment's least), gapMin (8), pad (8: the room inside a segment's side), gap (2: between segments), iconW (19) }.
 // Answers { total, segments: [{ x, w, label: { mode: 'full' | 'name' | 'none', name, dates }, fill }] }: `fill` is how far today is into the
@@ -60,5 +61,81 @@
     return { total, segments: out };
   }
   // journey-layout:end
-  return { journeyLayout };
+  // The track's pieces, drawn (the one drawing, the status strip's and Home's space rows'): from Phases.phaseTrack's `segments` and
+  // journeyLayout's answer for them (`lay`), one element per segment for `doc`: a band (.sdk-band, its state, its phase's colour as
+  // --tint, its name and its dates as fit, the work's fill and the line at today) or a gap (.sdk-gap). `focus: false` leaves the bands
+  // out of the keyboard (a space row's thin track, read as the row's words; the strip's bands are each a stop).
+  function journeyBands(doc, segments, lay, opts) {
+    const o = Object.assign({ focus: true }, opts || {});
+    const px = (v) => `${Math.round(v * 100) / 100}px`;
+    const out = [];
+    lay.segments.forEach((g, k) => {
+      const seg = segments[k];
+      // How far today is into a segment: the fill's edge is the thin line at today (the one we are in is filled up to it).
+      const line = () => {
+        const fill = doc.createElement('span');
+        fill.className = 'sdk-band-progress';
+        fill.setAttribute('aria-hidden', 'true');
+        fill.style.setProperty('--p', px(g.fill));
+        return fill;
+      };
+      if (seg.kind === 'gap') {
+        const gap = doc.createElement('span');
+        gap.className = 'sdk-gap';
+        gap.setAttribute('aria-hidden', 'true');
+        gap.style.setProperty('--x', px(g.x));
+        gap.style.setProperty('--w', px(g.w));
+        if (g.fill != null) gap.appendChild(line());
+        out.push(gap);
+        return;
+      }
+      const band = doc.createElement('span');
+      band.className = 'sdk-band';
+      band.dataset.state = seg.state;
+      if (seg.kind === 'off') band.dataset.kind = 'off';
+      band.style.setProperty('--tint', seg.color); // the phase's own colour (Phases.colorOf), as in the sheet
+      band.dataset.label = g.label.mode;
+      if (o.focus) {
+        band.dataset.tip = seg.tip;
+        band.setAttribute('aria-label', seg.tip);
+        band.tabIndex = 0;
+      } else band.setAttribute('aria-hidden', 'true');
+      band.style.setProperty('--x', px(g.x));
+      band.style.setProperty('--w', px(g.w));
+      // The phase now with work: its fill is the work's share (seg.fill), the line stays at today (plan-phase-pace.md, small choice 3).
+      if (typeof seg.fill === 'number') {
+        band.dataset.work = '';
+        const work = doc.createElement('span');
+        work.className = 'sdk-band-work';
+        work.setAttribute('aria-hidden', 'true');
+        work.style.setProperty('--f', px(Math.min(1, Math.max(0, seg.fill)) * g.w));
+        band.appendChild(work);
+      }
+      if (g.fill != null) band.appendChild(line());
+      if (g.label.mode !== 'none') {
+        const name = doc.createElement('span');
+        name.className = 'sdk-band-name';
+        if (seg.icon) {
+          const icon = doc.createElement('i');
+          icon.className = `fa-solid fa-${seg.icon} sdk-band-icon`;
+          icon.setAttribute('aria-hidden', 'true');
+          name.appendChild(icon);
+        }
+        const text = doc.createElement('span');
+        text.className = 'sdk-band-text';
+        text.textContent = g.label.name;
+        name.appendChild(text);
+        band.appendChild(name);
+        if (g.label.mode === 'full') {
+          const dates = doc.createElement('span');
+          dates.className = 'sdk-band-dates';
+          dates.textContent = g.label.dates;
+          band.appendChild(dates);
+        }
+      }
+      out.push(band);
+    });
+    return out;
+  }
+  return { journeyLayout, journeyBands };
 }));

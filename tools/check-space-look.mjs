@@ -422,7 +422,7 @@ try {
       const tab = await open(`/#join=${ctx.trip}`, 'admin', width, { theme });
       await inSpace(tab);
       // The strip: four phases drawn (Pre-Trip is not one), "Phase N of 4", Post-Trip still a "No dates" segment.
-      const strip = await tab.eval(`(() => ({ of: document.querySelector('#phase-chip .sdk-strip-of').textContent, said: document.getElementById('phase-chip').getAttribute('aria-label'), tips: [...document.querySelectorAll('.sdk-journey .sdk-band')].map((b) => [b.dataset.tip, b.dataset.kind || 'phase']), overflow: document.documentElement.scrollWidth > innerWidth + 1 }))()`);
+      const strip = await tab.eval(`(() => ({ of: document.querySelector('#phase-chip .sdk-strip-of').textContent, said: document.getElementById('phase-chip').getAttribute('aria-label'), tips: [...document.querySelectorAll('#status-strip .sdk-journey .sdk-band')].map((b) => [b.dataset.tip, b.dataset.kind || 'phase']), overflow: document.documentElement.scrollWidth > innerWidth + 1 }))()`);
       assert.match(strip.of, /of 4$/, `Phase N of 4 (${strip.of})`);
       assert.equal(strip.tips.length, 4, JSON.stringify(strip.tips));
       assert.ok(!strip.tips.some(([tip]) => /Pre-Trip/.test(tip)) && !/Pre-Trip/.test(strip.said), 'the skipped phase is not on the strip or in its words');
@@ -465,7 +465,7 @@ try {
       const held = (await api('GET', `/api/spaces/${ctx.trip}`)).json.space.phases;
       assert.deepEqual(held[ids[4]], { skipped: true }, JSON.stringify(held));
       assert.equal(held[ids[2]], undefined);
-      const after = await tab.eval(`({ of: document.querySelector('#phase-chip .sdk-strip-of').textContent, tips: [...document.querySelectorAll('.sdk-journey .sdk-band')].map((b) => b.dataset.tip) })`);
+      const after = await tab.eval(`({ of: document.querySelector('#phase-chip .sdk-strip-of').textContent, tips: [...document.querySelectorAll('#status-strip .sdk-journey .sdk-band')].map((b) => b.dataset.tip) })`);
       assert.match(after.of, /of 4$/, `Pre-Trip is back (not scheduled), Post-Trip left: ${after.of}`);
       assert.ok(after.tips.some((t) => /Pre-Trip, no dates/.test(t)) && !after.tips.some((t) => /Post-Trip/.test(t)), JSON.stringify(after.tips));
       await tab.close();

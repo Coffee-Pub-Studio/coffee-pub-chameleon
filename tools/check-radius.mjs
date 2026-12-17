@@ -119,6 +119,7 @@ const ROUND_OK = [
   { file: 'public/sdk/system.css', sel: 'input[type="checkbox"].sdk-switch::before', why: 'the toggle switch\'s knob' },
   { file: 'public/sdk/system.css', sel: '.sdk-strip-dot', why: 'the phase\'s 10px dot in the phase chip' },
   { file: 'public/sdk/system.css', sel: '.sdk-strip .sdk-band > .sdk-band-progress::after', why: 'the 7px dot at today on the phone\'s 2px line' },
+  { file: 'public/sdk/system.css', sel: '.sdk-journey[data-thin] .sdk-band > .sdk-band-progress::after', why: 'the 7px dot at today on the thin track\'s 2px line (Home\'s space rows)' },
   { file: 'public/sdk/system.css', sel: '.host-menu-switch', why: 'the toggle switch in a menu row' },
   { file: 'public/sdk/system.css', sel: '.host-menu-switch::before', why: 'its knob' },
   { file: 'public/sdk/system.css', sel: '.message-portrait', why: 'a chat message\'s portrait' },
@@ -136,7 +137,6 @@ const ROUND_OK = [
   { file: 'public/sdk/system.css', sel: '.sdk-cp-handle', why: 'the colour picker\'s round handle on its area (a square box, a true circle)' },
   { file: 'public/sdk/system.css', sel: '.sdk-cp-thumb', why: 'the colour picker\'s slider thumb: a circle, as the range thumb' },
   // public/style.css
-  { file: 'public/style.css', sel: '.sdk-member .call-mark', why: 'the 15px on-the-call mark on a member tile' },
   { file: 'public/style.css', sel: '.whoami img', why: 'your picture in the top bar' },
   { file: 'public/style.css', sel: '.tile.has-bg-image .placeholder', why: 'a call tile\'s round picture' },
   { file: 'public/style.css', sel: '.dot', why: 'a 10px status dot' },
