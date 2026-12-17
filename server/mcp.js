@@ -131,6 +131,17 @@ const TOOLS = [
       : { method: 'GET', path: `/api/modules/${seg(a.module)}/weather${query({ scope: 'space', space: a.space, from: a.from, to: a.to })}` }),
   },
   {
+    name: 'read_today',
+    title: 'Read my Today',
+    description: 'Your own Today across your spaces: { day, since, next, needs, on, changed }. needs: what needs you (overdue, due today, answers not given), each { title, why, when, days, space, module, kind, ref }; on: what is on today; next: the one next step or null; changed: what others added or changed in each space after since, in counts, empty without since. Only modules your permissions let you read. Read only: it marks nothing seen. Counts as one read.',
+    inputSchema: object({
+      tz: { type: 'string', maxLength: 64, description: 'A time zone, like Europe/Lisbon. Without it, the server\'s.' },
+      since: { type: 'string', maxLength: 40, description: 'An ISO time: changed counts what others did after it.' },
+    }),
+    annotations: READ_ONLY,
+    plan: (a) => ({ method: 'GET', path: `/api/agent/today${query({ tz: a.tz, since: a.since })}` }),
+  },
+  {
     name: 'search_objects',
     title: 'Search objects',
     description: 'Summaries of the objects in a space that a module may link to (tasks, entries, places...), newest first, at most 50 (1,000 with kind or has).',

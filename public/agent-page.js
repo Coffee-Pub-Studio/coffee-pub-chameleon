@@ -64,6 +64,8 @@ export const endingText = (expiresAt, now = Date.now()) => {
 // page's word(): a module, an object and a space read as this environment's own words.
 const READS = {
   '/api/agent/me': () => 'Looked at its own limits',
+  // Its own Today (plan-today.md, phase 5; MCP read_today): read only, it marks nothing seen.
+  '/api/agent/today': () => 'Read its Today',
   '/api/modules/:id/context': (w) => `Read what ${w('module', { a: true })} is for`,
   '/api/modules/:id/data': (_w, name) => (name ? `Read ${name} data` : 'Read data'),
   '/api/modules/:id/data/:key': (_w, name) => (name ? `Read ${name} data` : 'Read data'),

@@ -14,6 +14,9 @@
  *     and delivered (the group is gone the next time);
  *   - a guest (a guest link) never sees Today;
  *   - at 390 wide nothing scrolls sideways;
+ *   - phase 5, Brief me: no button without an AI service; with one (the fake model, tools/fake-model.mjs), a button under the next
+ *     step that shows one paragraph with Close, the rows and the next step untouched; a failure says "Couldn't write the brief. Try
+ *     again."; a second ask within 30 seconds says the server's sentence. TODAY_PAGE_SHOTS=<folder> keeps a picture of each state.
  *   - phase 3, where things stand: Home's space rows draw from the read's `spaces` (a seeded answer: its order, its phase words, the
  *     thin track, the fact chips, "N need you", "N new" and the faces), in the server's order, each with one link (one stop) that
  *     enters its space; a space's and a fact's markup-like words drawn as text; an owner's ask row opens where it is answered
@@ -28,6 +31,7 @@ import { stopBrowser } from './browser-launch.mjs';
 import { findBrowser, launch, freePort, startServer, stopServer, Tab, sleep } from './shots.mjs';
 import { waitForPage } from './lib/page-wait.mjs';
 import { PASSWORD } from './shots-seed.mjs';
+import { startFakeModel } from './fake-model.mjs';
 
 const say = (...a) => console.log('check-today-page:', ...a);
 const failures = [];
@@ -158,6 +162,7 @@ async function main() {
       const metas = await tab.eval(`[...document.querySelectorAll('#today .today-row .sdk-row-meta')].map((m) => m.textContent)`);
       expect(metas[0] === 'Overdue by 2 days' && metas[1] === 'Due today' && metas[2] === 'Needs your answer' && metas[3] === 'All day', `${size}: the rows' words are ${JSON.stringify(metas)}`);
       expect(shape.sideways <= 1, `${size}: Home scrolls sideways by ${shape.sideways}px`);
+      expect(await tab.eval(`!document.getElementById('today-brief') && !document.getElementById('today-brief-go')`), `${size}: Brief me is drawn with no AI service`);
       if (size === 1280) {
         // Enter on the poll's row: Portugal, with Polls open.
         await tab.eval(`[...document.querySelectorAll('#today .today-row')].find((a) => a.textContent.includes('Where do we eat?'))?.focus()`);
@@ -391,6 +396,86 @@ async function main() {
       await tab.click('#today .today-row[data-why="ask"]');
       expect(await until(tab, `document.body.classList.contains('setting-up') && Object.values(sessionStorage).includes(${JSON.stringify(C)}) && location.hash === '#members'`, 'Set up at People'), 'the ask row did not open Set up\'s People in that space');
       await tab.close();
+    }
+    // Phase 5, Brief me: with an AI service (the fake model), the button under the next step, its paragraph, Close, a failure.
+    {
+      const fake = await startFakeModel();
+      const snap = async (tab, name) => { if (process.env.TODAY_PAGE_SHOTS) fs.writeFileSync(path.join(process.env.TODAY_PAGE_SHOTS, `${name}.png`), Buffer.from((await tab.cdp.send('Page.captureScreenshot', { format: 'png' }, tab.sid)).data, 'base64')); };
+      try {
+        expect((await call('admin', 'POST', '/api/modules/bundled/assistant/install', {})).status === 201, 'the AI Assistant did not install');
+        expect((await call('admin', 'PATCH', '/api/modules/assistant', { enabled: true, allSpaces: true })).status === 200, 'the AI Assistant did not turn on');
+        expect((await call('admin', 'PUT', '/api/ai', { source: 'custom', provider: 'compatible', address: `${fake.url}/v1`, model: 'fake-1' })).status === 200, 'could not point the AI at the fake model');
+        expect((await call('admin', 'PATCH', '/api/roles/member', { useAi: true })).status === 200, 'could not give members Use AI');
+        const PARAGRAPH = 'You have one thing overdue: proofread the menu page in Linden Bakery. Exchange some euros today, and answer where to eat in Portugal.';
+        const state = (tab) => tab.eval(`(() => {
+          const b = document.getElementById('today-brief');
+          const next = document.getElementById('today-next');
+          return {
+            state: b?.dataset.state || '', text: document.getElementById('today-brief-text')?.textContent || '',
+            error: document.getElementById('today-brief-error')?.textContent.trim() || '',
+            below: !!(b && next && (next.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)),
+            needs: [...document.querySelectorAll('#today [data-group="needs"] .today-row .sdk-row-title')].map((t) => t.textContent),
+            nextText: document.getElementById('today-next-text')?.textContent || '',
+            focus: document.activeElement?.id || '',
+            sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          };
+        })()`);
+        for (const size of [1280, 390]) {
+          const tab = await open(size, 'mia', size === 390 ? 'dark' : 'light');
+          // At 390 the answer is the route's shape, fulfilled here: one brief a person every 30 seconds on the server.
+          if (size === 390) {
+            await tab.cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/today/brief*', requestStage: 'Request' }] }, tab.sid);
+            tab.cdp.listeners.push((m) => { if (m.method === 'Fetch.requestPaused' && m.sessionId === tab.sid) tab.cdp.send('Fetch.fulfillRequest', { requestId: m.params.requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from(JSON.stringify({ text: PARAGRAPH })).toString('base64') }, tab.sid).catch(() => {}); });
+          }
+          await go(tab, '/');
+          expect(await until(tab, `!!document.getElementById('today-brief-go')`, 'Brief me'), `${size}: no Brief me with an AI service`);
+          const before = await state(tab);
+          expect(before.below && before.state === 'idle', `${size}: Brief me is not under the next step (${JSON.stringify(before)})`);
+          await snap(tab, `brief-button-${size}`);
+          fake.next({ text: PARAGRAPH, delayMs: 600 });
+          await tab.click('#today-brief-go');
+          if (size === 1280) {
+            expect(await until(tab, `document.getElementById('today-brief')?.dataset.state === 'loading' && document.getElementById('today-brief-go').disabled`, 'the wait'), '1280: no loading state');
+            await snap(tab, 'brief-loading-1280');
+          }
+          expect(await until(tab, `!!document.getElementById('today-brief-text')`, 'the paragraph'), `${size}: no paragraph`);
+          const shown = await state(tab);
+          expect(shown.text === PARAGRAPH && shown.below, `${size}: the paragraph is ${JSON.stringify(shown.text)}`);
+          expect(JSON.stringify(shown.needs) === JSON.stringify(before.needs) && shown.nextText === before.nextText, `${size}: the brief changed the rows or the next step`);
+          expect(shown.focus === 'today-brief-close' && shown.sideways <= 1, `${size}: focus ${shown.focus}, sideways ${shown.sideways}`);
+          await snap(tab, `brief-shown-${size}`);
+          await tab.click('#today-brief-close');
+          expect(await until(tab, `!!document.getElementById('today-brief-go') && !document.getElementById('today-brief-text')`, 'closed'), `${size}: Close did not put the button back`);
+          if (size === 1280) {
+            // Again at once: the server's own sentence (one brief every 30 seconds).
+            await tab.click('#today-brief-go');
+            expect(await until(tab, `/One brief every 30 seconds/.test(document.getElementById('today-brief-error')?.textContent || '')`, 'the 30 seconds'), '1280: a second brief at once does not say to wait');
+            await snap(tab, 'brief-wait-1280');
+            await tab.click('#today-brief-close');
+          }
+          expect(tab.problems.length === 0, `${size}: ${tab.problems.join('; ')}`);
+          await tab.close();
+        }
+        // A failure: the plain sentence, Try again, and the page as it was.
+        {
+          const tab = await open(390, 'mia');
+          await tab.cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/today/brief*', requestStage: 'Request' }] }, tab.sid);
+          tab.cdp.listeners.push((m) => { if (m.method === 'Fetch.requestPaused' && m.sessionId === tab.sid) tab.cdp.send('Fetch.fulfillRequest', { requestId: m.params.requestId, responseCode: 502, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from('{"error":"The AI Assistant gave no answer."}').toString('base64') }, tab.sid).catch(() => {}); });
+          await go(tab, '/');
+          expect(await until(tab, `!!document.getElementById('today-brief-go')`, 'Brief me'), 'failure case: no Brief me');
+          const before = await state(tab);
+          await tab.click('#today-brief-go');
+          expect(await until(tab, `!!document.getElementById('today-brief-error')`, 'the failure'), 'a failed brief shows nothing');
+          const failed = await state(tab);
+          expect(failed.error === "Couldn't write the brief. Try again." && failed.focus === 'today-brief-retry', `the failure says "${failed.error}" (focus ${failed.focus})`);
+          expect(JSON.stringify(failed.needs) === JSON.stringify(before.needs) && failed.nextText === before.nextText && failed.sideways <= 1, 'a failed brief changed the page');
+          await snap(tab, 'brief-error-390');
+          expect(tab.problems.length === 0, `failure: ${tab.problems.join('; ')}`);
+          await tab.close();
+        }
+      } finally {
+        await fake.close();
+      }
     }
   } catch (err) {
     for (const f of failures) console.error('FAIL', f);

@@ -8,7 +8,7 @@
 'use strict';
 
 const { checkInputs, cleanData, cleanQuestion, cleanAttachedText, cleanAttachedLabel, InputError, MIN_QUESTION, MAX_QUESTION, MAX_MATERIAL, MAX_TURNS, MAX_ATTACHED, MAX_ATTACHED_LABEL, MAX_PASTED, MAX_REPAIR_ANSWER, MAX_REPAIR_PROBLEMS } = require('./inputs');
-const { parseSummaries, parseTags, citedItems, readAnswer, readExtract, MAX_SUMMARIES, MAX_ANSWER_CHARS } = require('./parse');
+const { parseSummaries, parseTags, citedItems, readAnswer, readExtract, readBrief, MAX_SUMMARIES, MAX_ANSWER_CHARS } = require('./parse');
 
 // Each template's kept versions, newest first: the current one and, once there is one, the one before it.
 const KEPT = {
@@ -17,10 +17,11 @@ const KEPT = {
   tags: [require('./tags').template],
   paste: [require('./paste').template],
   extract: [require('./extract').template],
+  brief: [require('./brief').template],
 };
 const IDS = Object.keys(KEPT);
-// The templates a module may ask for by name (POST /api/modules/:id/ai's `task`; paste is for a person to copy, and extract has
-// its own route, POST /api/spaces/:id/ai/extract).
+// The templates a module may ask for by name (POST /api/modules/:id/ai's `task`; paste is for a person to copy, extract has
+// its own route, POST /api/spaces/:id/ai/extract, and brief is Today's, POST /api/today/brief).
 const TASKS = ['ask', 'summarise', 'tags'];
 
 const nameOf = (t) => `${t.id}@${t.version}`;
@@ -97,6 +98,7 @@ function parse(t, answer, inputs, { count: given } = {}) {
   const finish = answer && answer.finish;
   const cutByLength = finish === 'length';
   if (t.output === 'extract') return readExtract(answer);
+  if (t.output === 'brief') return readBrief(answer);
   if (t.output === 'tags') {
     const s = answer && answer.structured;
     const tags = parseTags(s && Array.isArray(s.tags) ? s.tags : (answer && answer.text) || '');

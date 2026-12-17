@@ -67,15 +67,24 @@
 //                          (messages and objects, as `changed` counts them; 0 with no mark yet)
 //                visited   when the person last entered it (the visits record, ISO), or null
 //     start    null, or { reason: 'no-spaces' | 'nothing' } when there is no next step
+//     brief    true when Brief me may be drawn: the one AI policy lets this person use AI here (server/ai-policy.js)
 //
 //   POST /api/today/seen   {} marks Home seen now; { "space": "<id>" } marks that space entered now. Answers { seen } (ISO).
 //     The page sends {} when the person leaves Home, and { space } when they enter a space. Home's mark is `since`; a
 //     space's own mark only moves that space's count on, and the space marked last is rule 8's `back`.
+//
+//   POST /api/today/brief  { tz? }  Phase 5, Brief me: the same answer, said in one short paragraph by the environment's AI
+//     service (prompt brief@1). Answers { text }. Only row-level facts are sent (briefFacts), never an object's body or a chat
+//     message; the AI policy, its rate limit, the month's allowance, the host's calls cap and the call record are the ones
+//     every AI route uses; and one brief a person every 30 seconds.
+//   GET /api/agent/today?tz=&since=  Phase 5, read_today: an agent's own Today, read only (see the route).
 'use strict';
 
 const ics = require('./ics');
 const { zoneOk, wallOf, addDays, dayStart, repeatStarts } = require('./busy-times');
 const rules = require('./today-rules');
+const { AiError } = require('./ai');
+const { MAX_BRIEF_ROWS, BRIEF_TEXT } = require('./prompts/inputs');
 
 const DAY = 24 * 60 * 60 * 1000;
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
@@ -90,6 +99,7 @@ const NAMES_MAX = 3; // names a line of `changed` carries
 const SPACES_MAX = 100; // space rows worked out in full, in one request
 const FACT_CHIPS = 2; // fact chips a space row carries
 const FACES_MAX = 3; // faces a space row carries
+const BRIEF_EVERY_MS = 30 * 1000; // one Brief me a person in this time
 
 const ymdMs = (ymd) => Date.parse(`${ymd}T00:00:00Z`);
 const ymdOfUtc = (ms) => new Date(ms).toISOString().slice(0, 10);
@@ -117,7 +127,7 @@ function mountToday(app, deps) {
     word, modules, moduleData, currentUser, guestOf, hasStreamKey, readableSpacesOf, refScope, objectRows, isFileKind,
     objectSummary, markPair, pairIndex, copySight, moduleCan, modulePerms, spaceIcon, shownModule, livePlaces, serverZone,
     visits, chatHistory, homeSpacesOf, mayReadChat, nameOf, bellList, spaceEntry, lobby,
-    phaseRule, phasesHere, roleWords, factsOf, accessAsksFor,
+    phaseRule, phasesHere, roleWords, factsOf, accessAsksFor, brief = null, agentOf = () => null,
   } = deps;
 
   // A kind's rows in one space as kept: [{ id, value, summary, made }], read once until that module's data there is written.
@@ -136,7 +146,8 @@ function mountToday(app, deps) {
   }
 
   // Everything the person's Today holds, before the rules: { needs, on, upcoming, calls, spaces }.
-  function gather(user, tz, now) {
+  // `only`: a set of space ids to read (an agent's own spaces), else every space readableSpacesOf gives.
+  function gather(user, tz, now, only = null) {
     const who = { user, guestSpace: null };
     const today = wallOf(now, tz).ymd;
     const tomorrow = addDays(today, 1);
@@ -153,6 +164,7 @@ function mountToday(app, deps) {
       const kinds = manifest.refs.produces.filter((p) => p.today);
       if (!kinds.length) continue;
       for (const space of readableSpacesOf(found, who)) {
+        if (only && !only.has(space.id)) continue;
         const spaceView = { id: space.id, name: space.name, icon: spaceIcon(space) };
         mine.set(space.id, spaceView);
         const perms = modulePerms(who, space.id);
@@ -219,7 +231,7 @@ function mountToday(app, deps) {
     for (const [key, place] of livePlaces()) {
       if (key === user.key || !place || !place.onCall || !place.space) continue;
       const space = mine.get(place.space) || spaceOf(place.space, user);
-      if (!space) continue;
+      if (!space || (only && !only.has(space.id))) continue;
       mine.set(space.id, space);
       calls.set(space.id, { space, people: (calls.get(space.id)?.people || 0) + 1 });
     }
@@ -436,40 +448,162 @@ function mountToday(app, deps) {
     return user;
   }
 
-  app.get('/api/today', (req, res) => {
-    const user = personOf(req, res);
-    if (!user) return;
-    let tz = serverZone();
-    if (req.query.tz !== undefined && req.query.tz !== '') {
-      tz = zoneOk(String(req.query.tz));
-      if (!tz) return res.status(400).json({ error: 'tz is a time zone, such as Europe/Lisbon.' });
-    }
-    const now = Date.now();
-    const got = gather(user, tz, now);
+  // The person's zone from `tz` (a query's or a body's), the server's when none: { tz } or { error }.
+  function zoneFrom(raw) {
+    if (raw === undefined || raw === '') return { tz: serverZone() };
+    const tz = zoneOk(String(raw));
+    return tz ? { tz } : { error: 'tz is a time zone, such as Europe/Lisbon.' };
+  }
+
+  // Today, worked out once for one person: the answer GET /api/today sends, and what Brief me and read_today read.
+  // `agent`: read_today's narrower answer for an agent's account (its own spaces only, never the Lobby; no ask rows, no
+  // notices, no space rows) whose `changed` counts from `since` (milliseconds, or null: nothing), since an agent has no
+  // visits marks and never writes one. Nothing here writes anything.
+  function todayOf(user, tz, now, { agent = false, since = null } = {}) {
     const homes = homeSpacesOf(user);
-    const marks = visits.of(user.key);
+    const got = gather(user, tz, now, agent ? new Set(homes.map((r) => r.id)) : null);
+    const marks = agent ? { home: since, spaces: {} } : visits.of(user.key);
     const entries = whatChanged(user, homes, marks);
     const changed = entries.slice(0, CHANGED_MAX);
-    const needs = [...got.needs, ...askRows(user, tz, got.today)];
+    const needs = agent ? got.needs : [...got.needs, ...askRows(user, tz, got.today)];
     const next = rules.pickNext({
       now, tz, calls: got.calls, needs, on: got.on, upcoming: got.upcoming,
       changed: changed.map((e) => ({ space: e.space, count: newCount(e), text: rules.changedText(e) })),
       back: backOf(homes, marks),
     });
-    const enterable = new Set([...homes.map((r) => r.id), lobby]); // Home's own (the Lobby's) notices stay
-    const notices = bellList(user.key).filter((n) => !n.read && (!n.spaceId || enterable.has(n.spaceId))).slice(0, NOTICES_MAX);
-    res.set('Cache-Control', 'no-store');
-    res.json({
+    const answer = {
       day: got.today,
       since: marks.home ? new Date(marks.home).toISOString() : null,
       next: next ? { why: next.why, text: next.text, row: next.row.ref || next.row.ask ? shown(next.row) : { space: next.row.space } } : null,
       needs: rules.orderNeeds(needs).map(shown),
       on: rules.orderOn(got.on).map(shown),
       changed,
-      notices,
+    };
+    if (agent) return answer;
+    const enterable = new Set([...homes.map((r) => r.id), lobby]); // Home's own (the Lobby's) notices stay
+    return {
+      ...answer,
+      notices: bellList(user.key).filter((n) => !n.read && (!n.spaceId || enterable.has(n.spaceId))).slice(0, NOTICES_MAX),
       spaces: spaceRows(user, homes, { needs, entries, marks, today: got.today }),
       start: next ? null : { reason: homes.length ? 'nothing' : 'no-spaces' },
-    });
+    };
+  }
+
+  // Whether Brief me is drawn for this person: the one AI policy says yes (the AI Assistant on, a service set up, within the
+  // allowance, the role's Use AI). Never a button that leads to a refusal of that kind.
+  const briefOffered = (user) => Boolean(brief && brief.check(user).ok);
+
+  app.get('/api/today', (req, res) => {
+    const user = personOf(req, res);
+    if (!user) return;
+    const zone = zoneFrom(req.query.tz);
+    if (zone.error) return res.status(400).json({ error: zone.error });
+    const answer = todayOf(user, zone.tz, Date.now());
+    res.set('Cache-Control', 'no-store');
+    res.json({ ...answer, brief: briefOffered(user) });
+  });
+
+  // --- Brief me (phase 5) ----------------------------------------------------------------------------------------------
+  // The facts a brief is written from: only what the person's Today rows already carry (a title, the space's and the
+  // module's names, when in words) and the counts of what is new, never an object's body, a chat message or a person's name
+  // (an ask row says only that someone asks). Only rows of a space where the AI may see them (brief.sees: the space's AI
+  // switch, the person's Use AI there, What AI may see), every text redacted. At most MAX_BRIEF_ROWS a list; `counts` are
+  // the totals of what was sent.
+  function briefFacts(user, answer, tz) {
+    const say = (t) => brief.redact(String(t || '')).replace(/\s+/g, ' ').trim().slice(0, BRIEF_TEXT);
+    const may = (space, module) => Boolean(space && space.id) && brief.sees(user, space.id, module ? module.id : null);
+    const timeOf = (iso) => new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
+    const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+    const whenOf = (r) => {
+      if (r.why === 'overdue') return `overdue by ${plural(Math.max(1, -(r.days || 0)), 'day')}`;
+      if (r.why === 'due') return 'due today';
+      if (r.why === 'ask') return 'waiting for your answer';
+      if (r.why === 'answer') return r.days === null ? 'needs your answer' : r.days <= 0 ? 'needs your answer; closes today' : r.days === 1 ? 'needs your answer; closes tomorrow' : `needs your answer; closes in ${r.days} days`;
+      if (r.allDay) return 'all day';
+      return r.end ? `${timeOf(r.when)} to ${timeOf(r.end)}` : timeOf(r.when);
+    };
+    const rowOf = (r) => ({ title: say(r.why === 'ask' ? 'Someone asks to enter' : r.title || 'Untitled'), when: whenOf(r), space: say(r.space.name), ...(r.module ? { module: say(r.module.name) } : {}) });
+    const needs = answer.needs.filter((r) => may(r.space, r.module)).map(rowOf);
+    const on = answer.on.filter((r) => may(r.space, r.module)).map(rowOf);
+    const changed = answer.changed.filter((e) => may(e.space, null)).map((e) => {
+      const lines = e.lines.filter((l) => may(e.space, l.module));
+      return { space: say(e.space.name), messages: e.messages, added: lines.reduce((n, l) => n + l.added, 0), changed: lines.reduce((n, l) => n + l.changed, 0) };
+    }).filter((e) => e.messages + e.added + e.changed > 0);
+    const n = answer.next;
+    const nextSpace = n && n.row ? n.row.space : null;
+    const next = n && n.text && may(nextSpace, n.row.module || null) && !(n.row.ask) ? say(n.text) : null;
+    return {
+      next,
+      needs: needs.slice(0, MAX_BRIEF_ROWS),
+      on: on.slice(0, MAX_BRIEF_ROWS),
+      changed: changed.slice(0, MAX_BRIEF_ROWS),
+      counts: { needs: needs.length, on: on.length, changed: changed.length },
+    };
+  }
+
+  // One brief a person every BRIEF_EVERY_MS: the moment each person's last one was taken, by environment and person.
+  const briefTaken = new Map();
+  function briefWait(key, now) {
+    for (const [k, at] of briefTaken) if (now - at >= BRIEF_EVERY_MS) briefTaken.delete(k); // a short map: only the last 30 s
+    const at = briefTaken.get(key);
+    return at ? Math.ceil((at + BRIEF_EVERY_MS - now) / 1000) : 0;
+  }
+
+  // POST /api/today/brief { tz? }: Today, as GET /api/today answers it for this person, said in one short paragraph by the
+  // environment's AI service. Answers { text }. Nothing is kept but the AI's call record (counts, never the words).
+  app.post('/api/today/brief', async (req, res) => {
+    const user = personOf(req, res);
+    if (!user) return;
+    const body = req.body === undefined ? {} : req.body;
+    if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some((k) => k !== 'tz')) return res.status(400).json({ error: 'Send {}, or { "tz": "<time zone>" }.' });
+    const zone = zoneFrom(body.tz);
+    if (zone.error) return res.status(400).json({ error: zone.error });
+    if (!brief) return res.status(503).json({ error: 'AI is not set up here.' });
+    const allowed = brief.check(user);
+    if (!allowed.ok) return brief.refuse(res, allowed, user);
+    const now = Date.now();
+    const facts = briefFacts(user, todayOf(user, zone.tz, now), zone.tz);
+    // Nothing to say: said without the AI, and nothing counted.
+    if (!facts.next && !facts.needs.length && !facts.on.length && !facts.changed.length) return res.json({ text: 'Nothing needs you today.' });
+    const key = brief.turnKey(user);
+    const wait = briefWait(key, now);
+    if (wait) return res.status(429).set('Retry-After', String(wait)).json({ error: `One brief every 30 seconds. Try again in ${wait} second${wait === 1 ? '' : 's'}.` });
+    const turn = brief.takeTurn(user);
+    if (!turn.ok) return brief.refuse(res, turn, user);
+    briefTaken.set(key, now);
+    const weekday = new Intl.DateTimeFormat('en-US', { timeZone: zone.tz, weekday: 'long' }).format(new Date(now));
+    try {
+      const out = await brief.run(user, { today: { date: wallOf(now, zone.tz).ymd, weekday, timeZone: zone.tz }, brief: facts, words: { object: word('object'), objects: word('object', { many: true }), space: word('space') } }, facts.counts);
+      brief.counted();
+      res.json({ text: out.text });
+    } catch (err) {
+      // Failed before the service did any work, or on this server's side: the turns are given back. A billed failure counts.
+      if (!(err instanceof AiError) || err.refund) { brief.giveBack(user); briefTaken.delete(key); } else if (err.paid) brief.counted();
+      if (err instanceof AiError) return res.status(err.status).json({ error: err.message });
+      throw err;
+    }
+  });
+
+  // --- read_today, for an agent (phase 5) ------------------------------------------------------------------------------
+  // GET /api/agent/today?tz=&since=: an agent's own Today, read only. The spaces it is in and may enter (never the Lobby), and
+  // in each only the modules its Agent column may read there (readableSpacesOf and refScope read its column, as for any
+  // read). Answers { day, since, next, needs, on, changed }: no ask rows, no notices, no space rows, and no visits mark is read
+  // or written, the owner's or its own. `changed` counts what others did after `since` (an ISO time the agent keeps, such as
+  // when it last asked), else it is empty. On the agent gate's list (server/agent-routes.js): a read, in the owner's log.
+  app.get('/api/agent/today', (req, res) => {
+    const agent = agentOf(req);
+    if (!agent) return currentUser(req) ? res.status(403).json({ error: "This is for an agent's token only." }) : res.status(401).json({ error: 'sign in first' });
+    if (agent.kind === 'setup') return res.status(403).json({ error: "An agent can't do that." });
+    const zone = zoneFrom(req.query.tz);
+    if (zone.error) return res.status(400).json({ error: zone.error });
+    const now = Date.now();
+    let since = null;
+    if (req.query.since !== undefined && req.query.since !== '') {
+      since = Date.parse(String(req.query.since));
+      if (!Number.isFinite(since) || since > now) return res.status(400).json({ error: 'since is a time that has passed, such as 2026-12-16T09:00:00Z.' });
+    }
+    res.set('Cache-Control', 'no-store');
+    res.json(todayOf(agent, zone.tz, now, { agent: true, since }));
   });
 
   // The visits record's mark: {} for Home, { space } for a space entered. Only a space the person may enter is marked.
