@@ -1,10 +1,9 @@
 # Coffee Pub Chameleon: paste into QNAP Container Station (Applications > Create) or `docker compose up -d`.
 # Replace every CHANGE_ME. Never paste this file anywhere with the secrets filled in.
 #
-# DNS (to your public IP, DNS only): CHANGE_ME_BASE_DOMAIN and *.CHANGE_ME_BASE_DOMAIN (environments at
-#   <slug>.CHANGE_ME_BASE_DOMAIN, the console at admin.CHANGE_ME_BASE_DOMAIN), and livekit.CHANGE_ME_DOMAIN.
+# DNS (your public IP, DNS only, not proxied): the app host and livekit.CHANGE_ME_DOMAIN.
 # Router: forward 7881/tcp, 7882/udp and 3478/udp to the NAS.
-# Proxy (TLS): the app host and *.CHANGE_ME_BASE_DOMAIN -> NAS:3000; livekit.CHANGE_ME_DOMAIN -> NAS:7880 (Websockets ON).
+# Proxy (TLS): the app host -> NAS:3000; livekit.CHANGE_ME_DOMAIN -> NAS:7880 (Websockets ON).
 version: "3.7"
 
 services:
@@ -95,4 +94,4 @@ services:
     volumes:
       - /share/appdata/coffee-pub-chameleon:/app/data # users, settings and images
       - /share/appdata/coffee-pub-chameleon-vault:/app/vault # the Vault's files (can be large)
-# Every other setting: see the guide's Settings reference.
+# Several environments (BASE_DOMAIN: wildcard DNS and TLS certificate) and every other setting: see the Settings reference.
