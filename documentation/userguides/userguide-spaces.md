@@ -234,21 +234,21 @@ Wider than 1200 pixels it has three columns, using the page's width:
   to make it wider or narrower, or focus the edge and use the arrow keys (Shift for more, Home and End for the
   least and the most, Shift and Enter for the default). It is not shown to guests, or to a role that cannot read chat.
 - **Today and spaces**, in the middle: **Today** (see "Today" below), then **Who's around**, then the heading with the
-  home word and the space cards. For owners and the admin the last item in the grid is **Add space**, a dashed empty
-  card: it makes a space, makes you one of its members, and opens it with Set up so it can be named at once.
+  home word and one short row for each space (see "The space list" below). For owners and the admin the last row is
+  **Add space**, a dashed empty row: it makes a space, makes you one of its members, and opens it with Set up so it can be named at once.
 - **Modules**, on the right: the cards modules provide (see "The Modules column" below), headed with the module word.
   It is hidden while no module has a card.
 
-Under 1200 pixels the Modules go under the space cards. At 760 pixels and below Home is one column: Today and the spaces first,
+Under 1200 pixels the Modules go under the space rows. At 760 pixels and below Home is one column: Today and the spaces first,
 then the chat at a height of its own, then the Modules.
 
-The Lobby is no longer a card or a place you enter. Everyone is still in it, behind the scenes: it is what Home's chat
+The Lobby is no longer a row or a place you enter. Everyone is still in it, behind the scenes: it is what Home's chat
 belongs to, and it is still listed first on Manage's **Spaces** tab. Its row there wears the product's mark, not a picture, and has no **Edit** button.
 
 A space you are not a member of can still appear on Home: one open to anyone with an account shows a **Join** button, and one you may only ask to enter shows its picture, name and description with **Request access** (see "Who can enter" below).
 
 Going Home from inside a space, with the logo, **Spaces** or the narrow-layout , does not leave the space or the call. You
-stay in the call, set to Away, and the space's card reads **Back to <space>**. Home's chat shows while you are there,
+stay in the call, set to Away, and the space's row reads **Back to <space>**. Home's chat shows while you are there,
 and a number on the logo counts what was said in it while you were in a space. **Back to <space>** brings the space's
 chat back, with whatever was said in it meanwhile.
 
@@ -256,12 +256,15 @@ chat back, with whatever was said in it meanwhile.
 
 The top of Home's middle column is Today: what to do first, what needs you and what is on, from every space you are in. Its heading is today's date, such as "Wednesday, December 16". Guests have no Today. It shows nothing from a space you may not enter.
 
-- **The next step.** One sentence and one button, first on the page. The button reads **Open** when the sentence is about one thing (it opens that thing in its space, with the module open), and **Enter** when it is about a space (a call is running there). The sentence says why: "Proofread the menu page is overdue by 2 days in Linden Bakery." The server picks it by fixed rules, in this order, and the first that fits wins: a call running in one of your spaces, or something that starts within the hour or is on now; the oldest thing overdue that needs you; the first thing due today; the vote or answer that closes soonest; the next thing on any later day. There is no AI in it.
+- **The next step.** One sentence and one button, first on the page. The button reads **Open** when the sentence is about one thing (it opens that thing in its space, with the module open), and **Enter** when it is about a space (a call is running there). After the rules above come the asks for owners and the admin, then the space with the most new since you last left Home ("3 new messages and 2 changes in Portugal."), then the next thing on any later day, and last the space you entered most recently ("Back to Portugal."). The sentence says why: "Proofread the menu page is overdue by 2 days in Linden Bakery." The server picks it by fixed rules, in this order, and the first that fits wins: a call running in one of your spaces, or something that starts within the hour or is on now; the oldest thing overdue that needs you; the first thing due today; the vote or answer that closes soonest. There is no AI in it.
 - **Needs you.** A list with a count. Overdue first, the oldest first, then what is due today, then votes you have not cast. Each row ends with why: "Overdue by 2 days", "Due today", "Closes today", "Closes tomorrow", "Closes in 4 days" or "Needs your answer".
-- **Today.** What is on today in your spaces' Calendars: whole-day entries first ("All day"), then the rest by time.
+- **Today.** What is on today in your spaces' Calendars and Itinerary: whole-day entries first ("All day"), then the rest by time.
+- **New since <day>.** The spaces with something new since you last left Home, such as "Portugal: 3 messages · 2 new in To-do · by Ana, Ben". The heading names the weekday you last left Home ("New since Tuesday", or "New since earlier today"). Your own changes are not counted. It is not drawn the first time you open Home, since there is nothing to compare with, and it shows nothing from a space you may not enter. Your notices are on the bell, not repeated here. Chameleon counts from the moment you leave Home for a space or close the page; switching to another browser tab does not count as leaving.
 - Each list shows five rows, then a button such as **3 more**. A list with nothing in it is not drawn.
 
-**What counts as needing you.** A task in To-do that is not done and whose day has come. A task has no person on it, so it needs everyone who can change To-do in that space. A poll in Polls that is open and that you have not voted in, if you may vote. An event on today in Calendar. Other modules add nothing yet. Only what you may see in a space you may enter is counted.
+**What counts as needing you.** A task in To-do that is not done and whose day has come. A task has no person on it, so it needs everyone who can change To-do in that space. A poll in Polls that is open and that you have not voted in, if you may vote. An event on today in Calendar. Work in Project that is past its end and not done, and a goal in Goals that is past its date and not done, for the people named as its owners. An entry on today in Itinerary. Other modules add nothing yet. Only what you may see in a space you may enter is counted.
+
+**Asks.** If you are an owner of a space, or the admin, a request from someone to enter it shows in **Needs you** as "Mia asks to enter", with the space's name. Pressing it opens that space's Set up, where you answer. When you have nothing else to do first, the next step can be an ask. An agent's request to delete something is not listed here; it stays on the bell.
 
 To use it:
 
@@ -275,26 +278,24 @@ What it shows is read from each kind of object a module offers; a module author 
 
 ### The space list
 
-Pressing a space card, anywhere on it, enters the space; its **Enter** button (a door) comes first. After it comes
-the space's launch link, if it has one. There is no pop-out button and no **Set up** on the card: open **Set up** from the
-top bar once you are in the space (see "Set up" below). On a narrow
-card the launch link moves to a line of its own under **Enter**. A space you are still connected to offers
-**Back to <space>** instead of Enter; a long name is cut short with "…", and hovering over the button shows it in full.
+Each space is one short row, so most of Home's room goes to Today. A row shows, left to right:
 
-**Enter** is the word on that button everywhere: it reads the same in every environment and template (see "Words" in [Manage](userguide-environment-settings.md)).
+- the space's picture, or its icon;
+- its name, and under it where the space stands: its phase and the pace ("Booking · day 2 of 3"), and up to two facts its modules last reported, such as the budget or the next booking. A fact that is more than a day old says how old ("2 days ago");
+- a thin line, the space's journey: a segment for each phase in the phase's colour, the one you are in stronger, and a dot at today. It has no words; the row says the phase;
+- at the end, "2 need you" and "5 new" when there is something for you, and the faces of up to three people there now.
 
-An aside you are part of also shows on the list while it lasts, as a card with **Join** (the narrow layout) and a pop-out
-button, "Join in a pop-out window". An aside is a call, so its button always reads Join, not **Enter**.
+Pressing a row, anywhere on it, enters the space. Ctrl-click, Cmd-click or a middle click opens it in a new tab. If you are still connected to a space, its row says **You're here** and pressing it takes you back (**Back to <space>**). A space's launch link, if it has one, is a small link button at the end of its row. There is no pop-out button and no **Set up** on the row: open **Set up** from the top bar once you are in the space (see "Set up" below). **Enter** is no longer a button; the whole row is the way in, and its tooltip reads **Enter <space>** in every environment and template (see "Words" in [Manage](userguide-environment-settings.md)).
 
-The card says who is there: "3 here · 2 in the call", "3 here" when nobody is in the call, or "Nobody here". Someone
-who has stepped into an aside is not counted as here. In the row of members, someone in the call has a small camera
-mark beside their green dot; hover over it for "<name> is in the call". Someone who is not here has their dot off,
-and hovering over them says where they are instead: "<name> is in <space>" for a space you belong to, "<name> is in
-an aside" or "<name> is in a private conversation", or "<name> is in another space" for a space you don't belong to.
+The order is the order Today works out: spaces with something for you first (the most that need you, then the most new), then the rest by when you last entered them, the latest first. The spaces you may join come next, then any aside you are part of. A space where you have no phases shows only its name, its facts and its counts.
 
-A member who is online but not where the stream is (the space an owner or the admin is in) is marked **off stream**.
-When the stream is somewhere you can't see, everyone whose place you can see is marked off stream; people in another
-space, or in an aside you aren't part of, are not marked, since they may be where the stream is.
+On a phone (640 pixels wide and below) a row keeps its name, its phase words, its line and its counts; the facts and the faces are left off. If Today cannot be read, every row shows only its name, and you can still enter every space.
+
+An aside you are part of also shows on the list while it lasts, as a row with **Join**. An aside is a call, so its button always reads Join.
+
+A space you may only ask to enter is a row with its picture, name and description (the only rows that show a description) and **Request access**. Once you ask, it reads **Requested** with **Withdraw**; after a denial it reads **Declined**; a space closed for set up reads **Closed for set up**.
+
+Home's rows no longer show a count of who is here or in the call, the members' tiles with their green dots, the camera mark for someone in the call, or the **off stream** badge. The faces on a row are the people there now; hover over them for "2 people here, 1 in the call: Ana, Ben". Where each person is stays on the **Who's around** strip (see "What you can see of where people are" below). The faces and counts change when Today reads again (when Home comes into view, the tab becomes visible again or a notice arrives on the bell), not every few seconds.
 
 ### What you can see of where people are
 
@@ -322,9 +323,9 @@ Home and the call alone. The cards are laid out by Chameleon, the same for every
 
 ## Who is online, and inviting someone to talk
 
-The **Who's around** strip, above the space cards, shows everyone who is online: signed in with Chameleon open in a
+The **Who's around** strip, above the space rows, shows everyone who is online: signed in with Chameleon open in a
 page you are looking at, whether or not they are in a space. Each person shows where they are, with the same words as
-the space cards: "in <space>" for a space you belong to, "in an aside", "in a private conversation", "in another
+the space rows: "in <space>" for a space you belong to, "in an aside", "in a private conversation", "in another
 space" for one you don't belong to, or "online" when they are in no space; and a video mark while they are in the
 call. Beside everyone but you is a **people arrows** button: click it to invite them to a private conversation. It
 makes a private aside for the two of you, off the record like a pull-aside, and takes you into it; they get a notice
@@ -448,8 +449,8 @@ The Lobby, behind Home, is always for everyone and has none of these.
 
 To ask (anyone who cannot enter, signed in or a guest from the door):
 
-1. On Home, or in the **Spaces** menu, choose **Request access** on the space. The card then reads **Requested**, with **Withdraw** to take it back.
-2. Wait. A request ends after 7 days. If an owner denies it, the card reads **Declined** and you cannot ask again for 24 hours.
+1. On Home, or in the **Spaces** menu, choose **Request access** on the space. The row then reads **Requested**, with **Withdraw** to take it back.
+2. Wait. A request ends after 7 days. If an owner denies it, the row reads **Declined** and you cannot ask again for 24 hours.
 3. When approved, a notice in the bell says "You can enter <space>", and the space is yours to enter. A guest's approval lasts until their session ends.
 
 To answer (owner or admin): a notice in the bell, "Request to enter <space>", opens Set up on **Members**. Under **Waiting to come in**, choose **Approve** or **Deny** beside the name. Someone approved becomes a member. There are limits on how many requests a person, an address and a space can have at once; they are the server's, in the [Settings reference](userguide-settings-reference.md), "Agreements, guests and entering".
