@@ -1716,6 +1716,11 @@
 .sdk-list-group + .sdk-list-group { margin-top: var(--gap-group); }
 .sdk-list-group > .sdk-group-head { margin-bottom: var(--gap-in); }
 :where(.sdk-list) { display: flex; flex-direction: column; gap: var(--gap-in); min-width: 0; } /* :where, so a module can lay the list out as a grid */
+/* A joined list (data-joined): its rows share one box, a hairline between them, for a short list read as one thing (Home's Today). The rows
+   keep their padding, states and focus ring; only their own edge and corner go. */
+.sdk-list[data-joined] { gap: 0; margin: 0; padding: 0; list-style: none; border: 1px solid var(--edge-hairline); border-radius: var(--radius-medium); background: var(--surface-card); overflow: hidden; }
+.sdk-list[data-joined] > * + * { border-top: 1px solid var(--edge-hairline); }
+.sdk-list[data-joined] :where(.sdk-row) { border-color: transparent; border-radius: 0; }
 
 :where(.sdk-panel, .panel, .sdk-card, .user-card, .sdk-stack, .sdk-cluster) > :where(p, h1, h2, h3, h4, h5, h6, ul, ol, dl, figure, blockquote, form, fieldset) { margin-block: 0; }
 
@@ -5767,11 +5772,30 @@ button.sdk-toast-body:focus-visible { outline: 2px solid var(--focus-ring); outl
    page it sits in from the screen edges by the page padding. */
 .sdk-banner-wide { margin: var(--page-pad) var(--page-pad) 0; }
 
+/* The lead: the one thing to do first on a page (Home's next step). The same banner one step up: 16px words, a 32px icon, more room, and a
+   hairline in its kind's colour so it stands apart from the rows under it; its action is a Primary button of the normal height. Use one
+   on a page at most. On a phone the action takes its own line, the full width. */
+.sdk-banner-lead {
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 64px;
+  padding: var(--space-4);
+  border: 1px solid color-mix(in srgb, var(--k-fill) 40%, transparent);
+  font-size: var(--text-16);
+  font-weight: var(--weight-medium);
+  line-height: 22px;
+}
+.sdk-banner-lead > .sdk-banner-icon { width: 32px; height: 32px; margin: 0; font-size: var(--text-16); }
+.sdk-banner-lead > .sdk-banner-text { padding: 0; color: var(--text-primary); }
+
 @media (max-width: 640px) {
   .sdk-toasts {
     width: min(32rem, calc(var(--toast-cw, 100vw) - 2 * var(--space-2)));
   }
   .sdk-toasts > .sdk-toast { width: 100%; }
+  .sdk-banner-lead { flex-wrap: wrap; gap: var(--space-3); }
+  .sdk-banner-lead > .sdk-banner-text { flex: 1 1 calc(100% - 32px - var(--space-3)); }
+  .sdk-banner-lead > .sdk-banner-action { flex: 1 1 100%; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -6236,6 +6260,48 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+/* ---- the tally: one bar split into parts by count (Home's Needs you), its key in words under it ----
+   .sdk-tally-bar holds one .sdk-tally-part for each part, as long as its share of the whole (--w, a %) and in its tone (data-tone: danger, warn, ok, info,
+   neutral), 2px apart; the key (.sdk-tally-keys of .sdk-tally-key, each with its .sdk-tally-swatch) says each count in words, in the
+   same order, so the colour is never the only way to read it. The bar is aria-hidden: the key is what is read. */
+.sdk-tally { display: grid; gap: var(--space-2); min-width: 0; }
+.sdk-tally-bar { display: flex; gap: var(--space-0); height: var(--pg-h); overflow: hidden; border-radius: var(--radius-small); }
+.sdk-tally-part { flex: 0 1 var(--w, 0%); min-width: 6px; background: var(--tally-tone); }
+.sdk-tally-keys { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0; padding: 0; list-style: none; color: var(--text-muted); font-size: var(--text-12); line-height: 16px; }
+.sdk-tally-key { display: inline-flex; align-items: center; gap: var(--space-1); font-variant-numeric: tabular-nums; }
+.sdk-tally-swatch { flex: none; width: 8px; height: 8px; border-radius: var(--radius-min); background: var(--tally-tone); }
+:is(.sdk-tally-part, .sdk-tally-key) { --tally-tone: color-mix(in srgb, var(--text-muted) 55%, transparent); }
+:is(.sdk-tally-part, .sdk-tally-key)[data-tone="danger"] { --tally-tone: var(--status-danger-fill); }
+:is(.sdk-tally-part, .sdk-tally-key)[data-tone="warn"] { --tally-tone: var(--status-warn-fill); }
+:is(.sdk-tally-part, .sdk-tally-key)[data-tone="ok"] { --tally-tone: var(--status-ok-mark); }
+:is(.sdk-tally-part, .sdk-tally-key)[data-tone="info"] { --tally-tone: var(--accent-fill); }
+.sdk-tally-key:is([data-tone="danger"], [data-tone="warn"]) { color: var(--text-primary); font-weight: var(--weight-medium); }
+
+/* ---- the day line: a day's hours as a track, each timed thing a span on it, and a line at now (Home's Today) ----
+   .sdk-dayline (role="img", its words as its name) holds .sdk-dayline-track with a .sdk-dayline-span for each thing (from --at, --w long,
+   in % of the hours shown; data-state="past" quiet, "now" the full accent), .sdk-dayline-now (at --at), then .sdk-dayline-hours of
+   .sdk-dayline-hour labels (at --at; data-edge="start" and "end" keep the first and last inside). Spans that meet stay apart by a hairline
+   of the page's colour. */
+.sdk-dayline { display: grid; gap: var(--space-1); min-width: 0; }
+.sdk-dayline-track { position: relative; height: 12px; border-radius: var(--radius-small); background: var(--pg-track); }
+.sdk-dayline-span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--at, 0%);
+  width: max(var(--w, 0%), 6px);
+  box-sizing: border-box;
+  border-radius: var(--radius-small);
+  background: color-mix(in srgb, var(--accent-fill) 55%, transparent);
+  box-shadow: 0 0 0 1px var(--surface-page);
+}
+.sdk-dayline-span[data-state="past"] { background: color-mix(in srgb, var(--text-muted) 35%, transparent); }
+.sdk-dayline-span[data-state="now"] { background: var(--accent-fill); }
+.sdk-dayline-now { position: absolute; top: calc(-1 * var(--space-1)); bottom: calc(-1 * var(--space-1)); left: var(--at, 0%); width: var(--pg-today-w); margin-left: calc(var(--pg-today-w) / -2); border-radius: var(--radius-small); background: var(--pg-today); }
+.sdk-dayline-hours { position: relative; height: 14px; color: var(--text-muted); font-size: var(--text-11); line-height: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sdk-dayline-hour { position: absolute; left: var(--at, 0%); transform: translateX(-50%); }
+.sdk-dayline-hour[data-edge="start"] { transform: none; }
+.sdk-dayline-hour[data-edge="end"] { transform: translateX(-100%); }
 /* progress:end */
 
 /* ================= Outline (host.ui.outline) =================

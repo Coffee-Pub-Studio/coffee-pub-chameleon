@@ -1448,8 +1448,9 @@ body.in-space .page-scroll {
 
 .space-choice-head {
   display: flex;
+  flex-wrap: wrap; /* the counts take a line of their own when the name and they do not fit side by side */
   align-items: center;
-  gap: var(--space-2);
+  gap: 0 var(--space-2);
   min-width: 0;
 }
 
@@ -1463,6 +1464,38 @@ body.in-space .page-scroll {
 .space-choice-name {
   display: block;
   font-weight: var(--weight-strong);
+}
+
+/* Beside the name: what needs me in the strong text with Needs you's mark (the danger dot: words first), what is new in the muted text,
+   and the call running there now (the ok status label). They give way to the name last: the name is cut first. */
+.space-choice-counts {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-12);
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.space-choice-counts:not(:has(> :not([hidden]))) {
+  display: none;
+}
+
+.space-choice-needs {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--text-primary);
+  font-weight: var(--weight-strong);
+}
+
+.space-choice-new {
+  color: var(--text-muted);
+}
+
+.space-choice-counts > [hidden] {
+  display: none;
 }
 
 .space-choice-back,
@@ -1512,6 +1545,13 @@ body.in-space .page-scroll {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* A fact's share: a short bar after its words, inside the chip. */
+.space-choice .space-choice-fact-bar {
+  flex: none;
+  width: 32px;
+  margin-left: var(--space-1);
 }
 
 .space-choice-age {
@@ -1595,7 +1635,8 @@ body.in-space .page-scroll {
 /* A phone: the row keeps its name, its phase words, its track and its counts; the fact chips and the faces give way. */
 @media (max-width: 640px) {
   .space-choice-facts,
-  .space-choice-people {
+  .space-choice-people,
+  .space-choice-call-words {
     display: none;
   }
 }
@@ -6591,12 +6632,14 @@ body.chat-window {
   border-radius: var(--radius-large);
 }
 
-/* Today (plan-today.md, phase 1b; public/today.js): the top of Home's middle column, above Who's around. No box of its own:
-   the date as Home's other headings, then the shared pieces (the banner, the group heads, the rows, the empty line). */
+/* Today (plan-today.md, phase 1b; public/today.js): the top of Home's middle column, above Who's around. No box of its own.
+   Read top down, loudest first: the date as the page's title, the next step (the shared banner's lead size, system.css), then the
+   groups, each a quiet head, its picture (the tally over Needs you, the day line over Today: system.css, Progress) and its rows in one
+   joined box (.sdk-list[data-joined]). Under it all, Who's around and the spaces are calmer still. */
 .today {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
   min-width: 0;
 }
 
@@ -6605,10 +6648,20 @@ body.chat-window {
   display: none;
 }
 
+/* The date: the page's title, in the display face, one step above every heading under it. */
+.today-date {
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--font-display);
+  font-size: var(--text-22);
+  font-weight: var(--weight-strong);
+  line-height: var(--leading-title);
+}
+
 .today-body {
   display: flex;
   flex-direction: column;
-  gap: var(--gap-group);
+  gap: var(--space-6);
   min-width: 0;
 }
 
@@ -6621,10 +6674,28 @@ body.chat-window {
   min-height: 184px;
 }
 
-.today-list {
+/* A group: its head without the divider (the joined box under it is the edge), then its picture, then the rows. */
+.today-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.today-group > .sdk-group-head {
   margin: 0;
-  padding: 0;
-  list-style: none;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+/* Needs you is the group that asks for something: its head's icon in the danger text, the others in the muted text. */
+.today-group[data-group="needs"] > .sdk-group-head > i {
+  color: var(--status-danger-text);
+}
+
+.today-tally,
+.today-dayline {
+  padding: 0 var(--space-0);
 }
 
 .today-row {
@@ -6640,7 +6711,7 @@ body.chat-window {
   color: var(--text-primary);
 }
 
-/* The groups are spaced by the body's gap (the shared group spacing), not twice. */
+/* The groups are spaced by the body's gap, not twice. */
 .today-body > .sdk-list-group + .sdk-list-group {
   margin-top: 0;
 }
@@ -6651,14 +6722,71 @@ body.chat-window {
   font-size: var(--text-12);
 }
 
-/* A late row says so in the readable red, its words as well as the colour. */
-.today-row[data-why="overdue"] .sdk-row-meta {
-  color: var(--status-danger-text);
+/* The status label at a late or due row's end (overdue, due today) keeps to one line. */
+.today-row > .sdk-status.sdk-row-meta {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* A Today row: the time first, in a column as wide as "12:30 PM", strong; what is over is dimmed, what is on now says Now. */
+.today-time {
+  order: 0;
+  min-width: 9ch;
+  color: var(--text-primary);
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.today-row[data-state="past"] {
+  color: var(--text-muted);
+}
+
+.today-row[data-state="past"] :is(.today-time, .sdk-row-title) {
+  color: var(--text-muted);
+  font-weight: var(--weight-regular);
+}
+
+.today-now {
+  flex: none;
+}
+
+/* A New row's count: the number, then a short bar as long as its share of the busiest space's. */
+.today-new-count {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+  width: 56px;
+}
+
+.today-new-count > b {
+  font-size: var(--text-16);
+  font-weight: var(--weight-strong);
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.today-new-count > .sdk-progress {
+  width: 100%;
 }
 
 .today-more {
   align-self: flex-start;
-  margin-top: var(--gap-in);
+}
+
+@media (max-width: 640px) {
+  .today-date {
+    font-size: var(--text-18);
+  }
+
+  .today-time {
+    min-width: 7ch;
+  }
+
+  .today-new-count {
+    width: 40px;
+  }
 }
 
 /* Brief me (plan-today.md, phase 5): under the next step, a quiet button; its paragraph in the body's own type, Close after. */

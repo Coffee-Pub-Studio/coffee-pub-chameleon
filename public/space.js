@@ -550,9 +550,10 @@ function spaceDisplayName(r) {
 
 // Home's space rows (plan-today.md, phase 3, "Where things stand"; decision 4): one short row per space I belong to, then
 // those I may join, ask to enter, and my asides. A row says where its space stands, from Today's own read (GET /api/today's
-// `spaces`, handed in by today.js through takeSpaceRows): the phase words (the server's, from public/phases.js) over the thin track (the status
-// strip's drawing: journeyLayout and journeyBands, public/journey-layout.js), up to two fact chips with their age, how many
-// things there need me and how many are new, and the faces of those there now (the shared avatar stack). Rows are in the
+// `spaces`, handed in by today.js through takeSpaceRows): beside the name how many things there need me, how many are new and how
+// many are in the call; under it the phase words (the server's, from public/phases.js) over the thin track (the status
+// strip's drawing: journeyLayout and journeyBands, public/journey-layout.js), up to two fact chips with their age (a fact with a
+// share carries a short bar of it), and at the end the faces of those there now (the shared avatar stack). Rows are in the
 // server's order. Until the read answers, or when it fails, a row is the space's name alone, so every space can still be
 // entered. The row's one link (its name, .sdk-open: the whole row) enters the space by enterFromCard; Ctrl or the middle
 // button opens it in a new tab ("/#join=<id>").
@@ -595,6 +596,17 @@ function paintSpaceRow(card, r, s) {
     label.className = 'sdk-chip-label';
     label.textContent = String(f.text || '');
     chip.append(icon, label);
+    // A fact with a share (a budget spent, replies in) carries a short bar of it: the words say it, so the bar is not read.
+    if (typeof f.progress === 'number' && Number.isFinite(f.progress)) {
+      const bar = doc.createElement('span');
+      bar.className = 'sdk-progress sdk-progress-sm space-choice-fact-bar';
+      bar.setAttribute('aria-hidden', 'true');
+      const fill = doc.createElement('span');
+      fill.className = 'sdk-progress-fill';
+      fill.style.setProperty('--pct', `${Math.round(Math.min(1, Math.max(0, f.progress)) * 100)}%`);
+      bar.append(fill);
+      chip.append(bar);
+    }
     return chip;
   });
   const age = facts.length && s.factsAt && Date.now() - Date.parse(s.factsAt) > FACT_OLD_MS ? factAge(s.factsAt) : '';
@@ -613,13 +625,18 @@ function paintSpaceRow(card, r, s) {
   track.hidden = !segments || !segments.length;
   const key = segments ? JSON.stringify(segments) : '';
   if (track.dataset.key !== key) { track.dataset.key = key; track.dataset.width = ''; track._segments = segments; }
-  // Needs me, and new.
+  // Beside the name: what needs me (the strong words, with Needs you's mark), what is new (quiet), and the call running there now.
   const needs = card.querySelector('[data-needs]');
-  needs.textContent = s && s.needs > 0 ? `${s.needs} need${s.needs === 1 ? 's' : ''} you` : '';
+  needs.querySelector('[data-needs-words]').textContent = s && s.needs > 0 ? `${s.needs} need${s.needs === 1 ? 's' : ''} you` : '';
   needs.hidden = !needs.textContent;
   const fresh = card.querySelector('[data-new]');
   fresh.textContent = s && s.changed > 0 ? `${s.changed} new` : '';
   fresh.hidden = !fresh.textContent;
+  const inCallNow = s ? Number(s.inCall) || 0 : 0;
+  const call = card.querySelector('[data-call]');
+  call.querySelector('[data-call-n]').textContent = inCallNow ? String(inCallNow) : ''; // "in the call" after it is the template's (a phone keeps the number)
+  call.title = inCallNow ? `${inCallNow} in the call` : '';
+  call.hidden = !inCallNow;
   // Those there now: the shared avatar stack (createFaceStack), the rest as its micro count.
   const people = s && Array.isArray(s.faces) ? s.faces.filter((p) => p && p.key) : [];
   if (!card._faces) {
@@ -634,7 +651,7 @@ function paintSpaceRow(card, r, s) {
   const inCall = s ? Number(s.inCall) || 0 : 0;
   facesBox.title = here ? `${plural(here, 'person', 'people')} here${inCall ? `, ${inCall} in the call` : ''}: ${people.map((p) => p.name).join(', ')}` : '';
   // Said with the row's link: its words, its counts and who is there.
-  card.querySelector('[data-said]').textContent = [words, ...facts.map((f) => f.text), needs.textContent, fresh.textContent, here ? `${here} here` : ''].filter(Boolean).join('. ');
+  card.querySelector('[data-said]').textContent = [words, ...facts.map((f) => f.text), needs.textContent, fresh.textContent, here ? `${here} here` : '', inCall ? `${inCall} in the call` : ''].filter(Boolean).join('. ');
 }
 // Lays each row's thin track out at its width (journeyLayout, the phone's line: a least of 6px), and draws it (journeyBands, not
 // a stop of its own: the row's link says the phase). Again when the list's width changes.
@@ -767,7 +784,7 @@ function paintRequestCard(card, r) {
   card.querySelector('[data-back]').hidden = true;
   card.querySelector('[data-where]').hidden = true;
   card.querySelector('[data-track]').hidden = true;
-  for (const sel of ['[data-needs]', '[data-new]', '[data-faces]']) card.querySelector(sel).hidden = true;
+  for (const sel of ['[data-needs]', '[data-new]', '[data-call]', '[data-faces]']) card.querySelector(sel).hidden = true;
   card.querySelector('[data-said]').textContent = '';
   const desc = card.querySelector('.space-choice-desc');
   desc.textContent = r.description || '';

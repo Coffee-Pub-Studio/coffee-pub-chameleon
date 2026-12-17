@@ -24,6 +24,14 @@
 // AI here), so an environment with no AI service shows nothing new. It asks POST /api/today/brief and shows its one paragraph
 // with Close; while it waits the button says so, and a failure says "Couldn't write the brief. Try again." It never changes the
 // rows or the next step, and Today's own read never waits for it.
+//
+// How it reads (Thomas, 2026-12-17: "better visual hierarchy and data visualization"): loudest first. The date is the page's title;
+// the next step is the shared banner's lead size with the page's one Primary button; each group is a quiet head, its picture and its
+// rows in one joined box (.sdk-list[data-joined]). Needs you carries the tally (.sdk-tally: how many are overdue, due, to answer, asks,
+// in a split bar and in words) and each late or due row a status label in its tone; Today carries the day line (.sdk-dayline: the timed
+// rows on the day's hours, a line at now) and its rows read time first, the past ones dimmed and the one on now saying Now; New since
+// gives each space its count, large, with a short bar of its share of the busiest. Every picture is drawn from the same answer and has
+// its words beside it or as its name.
 import { api, escapeHtml, iconClasses, word, verb } from '/brand.js';
 import { tileRefTarget } from '/primary-nav.js';
 import { openRef } from '/dashboard.js';
@@ -81,6 +89,22 @@ const isRef = (ref) => Boolean(ref && typeof ref.module === 'string' && typeof r
 const askHref = (r) => (r && r.ask && typeof r.ask.href === 'string' && /^\/\?[A-Za-z0-9_=&%.-]+(#[A-Za-z0-9_-]+)?$/.test(r.ask.href) ? r.ask.href : '');
 const ASK_ICONS = { access: 'user-plus' };
 
+// How urgent a Needs you row is, as the status label at its end (words first, the tone second): overdue in the danger tone,
+// due today in the warn tone; an answer and an ask stay quiet text, so the late things are what the eye finds.
+const URGENT = {
+  overdue: { tone: 'danger', icon: 'triangle-exclamation' },
+  due: { tone: 'warn', icon: 'clock' },
+};
+// Where a timed Today row stands against now: 'past' (over), 'now' (on), or '' (later, or all day).
+function onState(r, now = Date.now()) {
+  if (r.allDay) return '';
+  const start = Date.parse(r.when);
+  if (!Number.isFinite(start)) return '';
+  const end = Number.isFinite(Date.parse(r.end)) ? Date.parse(r.end) : start + 30 * 60000;
+  if (end <= now) return 'past';
+  return start <= now ? 'now' : '';
+}
+
 function rowHtml(r, i) {
   const href = isRef(r.ref) ? tileRefTarget(r.ref).href : askHref(r);
   // The module's icon as the tiles draw it (a Font Awesome name); an icon the picker knows by id is looked up. An ask has no module:
@@ -88,12 +112,82 @@ function rowHtml(r, i) {
   const name = r.module && typeof r.module.icon === 'string' ? r.module.icon : (r.ask && ASK_ICONS[r.ask.kind]) || '';
   const icon = /^[a-z0-9-]{1,40}$/.test(name) ? `fa-solid fa-${name}` : iconClasses(name || 'circle');
   const space = r.space && r.space.name ? r.space.name : '';
-  const where = [r.module && r.module.name, space].filter(Boolean).join(' · ');
-  return `<li><a class="sdk-row today-row" href="${escapeHtml(href)}" data-row="${i}" data-why="${escapeHtml(r.why)}">`
+  // The space first (where it is), then the module: the space is what tells two rows apart.
+  const where = [space, r.module && r.module.name].filter(Boolean).join(' · ');
+  const title = `<span class="sdk-row-main"><span class="sdk-row-title">${escapeHtml(r.title || 'Untitled')}</span>${where ? `<span class="sdk-row-sub">${escapeHtml(where)}</span>` : ''}</span>`;
+  const go = '<i class="fa-solid fa-chevron-right fa-fw today-row-go" aria-hidden="true"></i></a></li>';
+  const open = `<li><a class="sdk-row today-row" href="${escapeHtml(href)}" data-row="${i}" data-why="${escapeHtml(r.why)}"`;
+  // A Today row is an agenda line: the time first, in its own column, then what and where. Over is dimmed; on now says so.
+  if (r.why === 'on') {
+    const state = onState(r);
+    return `${open}${state ? ` data-state="${state}"` : ''}>`
+      + `<span class="sdk-row-meta today-time">${escapeHtml(rowWhen(r))}</span>`
+      + title
+      + (state === 'now' ? '<span class="sdk-status today-now" data-tone="ok">Now</span>' : '')
+      + go;
+  }
+  const urgent = URGENT[r.why];
+  const meta = urgent
+    ? `<span class="sdk-row-meta sdk-status" data-tone="${urgent.tone}"><i class="fa-solid fa-${urgent.icon}" aria-hidden="true"></i>${escapeHtml(rowWhen(r))}</span>`
+    : `<span class="sdk-row-meta">${escapeHtml(rowWhen(r))}</span>`;
+  return `${open}>`
     + `<span class="sdk-card-icon" aria-hidden="true"><i class="${escapeHtml(icon)}"></i></span>`
-    + `<span class="sdk-row-main"><span class="sdk-row-title">${escapeHtml(r.title || 'Untitled')}</span>${where ? `<span class="sdk-row-sub">${escapeHtml(where)}</span>` : ''}</span>`
-    + `<span class="sdk-row-meta">${escapeHtml(rowWhen(r))}</span>`
-    + '<i class="fa-solid fa-chevron-right fa-fw today-row-go" aria-hidden="true"></i></a></li>';
+    + title + meta + go;
+}
+
+// The tally over Needs you (the shared .sdk-tally, system.css, Progress): one bar split by why, each part as long as its count, and
+// its key in words under it, so the colour is never the only way to read it. The bar is hidden from a screen reader; the key says it.
+const TALLY = [
+  ['overdue', 'danger', (n) => `${n} overdue`],
+  ['due', 'warn', (n) => `${n} due today`],
+  ['answer', 'info', (n) => `${n} to answer`],
+  ['ask', 'neutral', (n) => plural(n, 'ask', 'asks')],
+];
+function tallyHtml(needs) {
+  const parts = TALLY.map(([why, tone, words]) => ({ tone, n: needs.filter((r) => r.why === why).length, words })).filter((p) => p.n > 0);
+  if (!parts.length) return '';
+  const all = parts.reduce((a, p) => a + p.n, 0);
+  return '<div class="sdk-tally today-tally">'
+    + `<span class="sdk-tally-bar" aria-hidden="true">${parts.map((p) => `<span class="sdk-tally-part" data-tone="${p.tone}" style="--w:${((p.n / all) * 100).toFixed(2)}%"></span>`).join('')}</span>`
+    + `<ul class="sdk-tally-keys">${parts.map((p) => `<li class="sdk-tally-key" data-tone="${p.tone}"><span class="sdk-tally-swatch" aria-hidden="true"></span>${escapeHtml(p.words(p.n))}</li>`).join('')}</ul>`
+    + '</div>';
+}
+
+// The day line over Today (the shared .sdk-dayline, system.css, Progress): the timed rows as spans on the day's hours, the over ones
+// quiet, the one on now strong, and a line at now. Drawn only when two or more rows have a time. A picture with its words as its name.
+const hourWords = (h) => new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).format(new Date(2000, 0, 1, h % 24));
+function daylineHtml(on, nowMs = Date.now()) {
+  const timed = on.filter((r) => !r.allDay && Number.isFinite(Date.parse(r.when)));
+  if (timed.length < 2) return '';
+  const day = new Date(nowMs);
+  const dayStart = new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime();
+  const hourOf = (ms) => (ms - dayStart) / 3600000;
+  const spans = timed.map((r) => {
+    const s = Date.parse(r.when);
+    const e = Number.isFinite(Date.parse(r.end)) ? Date.parse(r.end) : s + 30 * 60000;
+    return { r, from: Math.max(0, hourOf(s)), to: Math.min(24, Math.max(hourOf(e), hourOf(s) + 0.25)), state: onState(r, nowMs) };
+  });
+  const nowH = hourOf(nowMs);
+  // The hours shown: 8 AM to 10 PM at least, widened to what is on, in whole two-hour steps.
+  let from = Math.min(8, ...spans.map((x) => Math.floor(x.from)));
+  let to = Math.max(22, ...spans.map((x) => Math.ceil(x.to)));
+  from = Math.max(0, from - (from % 2));
+  to = Math.min(24, to + (to % 2));
+  const at = (h) => `${(((Math.min(to, Math.max(from, h)) - from) / (to - from)) * 100).toFixed(2)}%`;
+  const ticks = [];
+  const step = (to - from) / 4;
+  for (let k = 0; k <= 4; k += 1) ticks.push(from + Math.round(step * k));
+  const fmt = (ms) => new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(ms));
+  const said = `${plural(timed.length, 'thing', 'things')} with a time today, from ${fmt(Date.parse(timed[0].when))}`
+    + (nowH >= from && nowH <= to ? `. It is ${fmt(nowMs)} now.` : '.');
+  const showNow = nowH >= from && nowH <= to;
+  return `<div class="sdk-dayline today-dayline" role="img" aria-label="${escapeHtml(said)}">`
+    + '<span class="sdk-dayline-track">'
+    + spans.map((x) => `<span class="sdk-dayline-span"${x.state ? ` data-state="${x.state}"` : ''} style="--at:${at(x.from)};--w:${(((Math.min(to, x.to) - Math.max(from, x.from)) / (to - from)) * 100).toFixed(2)}%" title="${escapeHtml(`${rowWhen(x.r)} ${x.r.title || ''}`)}"></span>`).join('')
+    + (showNow ? `<span class="sdk-dayline-now" style="--at:${at(nowH)}"></span>` : '')
+    + '</span>'
+    + `<span class="sdk-dayline-hours" aria-hidden="true">${ticks.map((h, k) => `<span class="sdk-dayline-hour"${k === 0 ? ' data-edge="start"' : k === ticks.length - 1 ? ' data-edge="end"' : ''} style="--at:${at(h)}">${escapeHtml(hourWords(h))}</span>`).join('')}</span>`
+    + '</div>';
 }
 // A space's row in the New group: what is new there, in counts and the module's name, never an object's words. Entering the
 // space is the page's own enter, as a Needs you row with no object does. iconOf is also the space rows' (space.js): a Font Awesome
@@ -112,11 +206,22 @@ function changedWords(c) {
   if (names.length) parts.push(`by ${names.slice(0, 3).join(', ')}`);
   return parts.join(' · ');
 }
+// How much is new in a space: its messages and the objects others added or changed.
+function changedCount(c) {
+  let n = c.messages > 0 ? c.messages : 0;
+  for (const l of Array.isArray(c.lines) ? c.lines : []) n += (l.added > 0 ? l.added : 0) + (l.changed > 0 ? l.changed : 0);
+  return n;
+}
+let changedMost = 1; // the largest count in the New group, for the length of each row's bar
 function changedHtml(c, i) {
   const space = c.space || {};
+  const n = changedCount(c);
+  // The count, large, and a short bar as long as its share of the busiest space's: where the most happened shows at a glance.
+  // The words under the name say the same counts, so the bar is hidden from a screen reader.
   return `<li><button class="sdk-row today-new" type="button" data-new="${i}">`
     + `<span class="sdk-card-icon" aria-hidden="true"><i class="${escapeHtml(iconOf(space.icon))}"></i></span>`
     + `<span class="sdk-row-main"><span class="sdk-row-title">${escapeHtml(space.name || '')}</span><span class="sdk-row-sub">${escapeHtml(changedWords(c))}</span></span>`
+    + `<span class="today-new-count"><b>${n}</b><span class="visually-hidden"> new</span><span class="sdk-progress sdk-progress-sm" aria-hidden="true"><span class="sdk-progress-fill" style="--pct:${Math.round((n / changedMost) * 100)}%"></span></span></span>`
     + '<i class="fa-solid fa-chevron-right fa-fw today-row-go" aria-hidden="true"></i></button></li>';
 }
 // "New since Tuesday": the weekday of the last visit to Home, in the person's zone.
@@ -128,14 +233,16 @@ function sinceTitle(since) {
   return `New since ${new Intl.DateTimeFormat(undefined, { weekday: 'long' }).format(d)}`;
 }
 // One group: its heading (an h3 with its count), its rows as a list, the first five and "N more".
-function groupHtml(id, title, icon, rows, offset, draw = rowHtml) {
+// `lead` is drawn between the heading and the rows: the group's picture (the tally, the day line), or nothing.
+function groupHtml(id, title, icon, rows, offset, draw = rowHtml, lead = '') {
   if (!rows.length) return '';
   const all = open.has(id);
   const shown = all ? rows : rows.slice(0, SHOWN);
   const more = rows.length - shown.length;
   return `<div class="sdk-list-group today-group" data-group="${id}">`
     + `<h3 class="sdk-group-head" id="today-${id}-title"><i class="${icon} fa-fw" aria-hidden="true"></i> ${escapeHtml(title)} <span class="sdk-badge">${rows.length}</span></h3>`
-    + `<ul class="sdk-list today-list" aria-labelledby="today-${id}-title">${shown.map((r, i) => draw(r, offset + i)).join('')}</ul>`
+    + lead
+    + `<ul class="sdk-list today-list" data-joined aria-labelledby="today-${id}-title">${shown.map((r, i) => draw(r, offset + i)).join('')}</ul>`
     + (more > 0 ? `<button class="btn btn-small btn-quiet today-more" type="button" data-more="${id}">${more} more</button>` : '')
     + '</div>';
 }
@@ -199,22 +306,25 @@ function draw(data) {
   let html = '';
   if (data.next && data.next.text) {
     const toObject = isRef(nextRow && nextRow.ref) || Boolean(askHref(nextRow)); // an object, or an ask: Open; a space: Enter
-    const kind = data.next.why === 'overdue' ? 'warn' : 'info';
+    // The next step is the page's lead (the shared banner's lead size): a call running now in the ok tone, something late in the
+    // warn tone, the rest in the info tone. Its button is the page's one Primary button.
+    const kind = data.next.why === 'overdue' ? 'warn' : data.next.why === 'now' ? 'ok' : 'info';
     const glyph = { now: 'video', overdue: 'triangle-exclamation', due: 'list-check', answer: 'square-poll-vertical', ask: 'user-plus', next: 'calendar-day', back: 'door-open' }[data.next.why] || 'arrow-right';
     const label = toObject ? 'Open' : verb('enter');
-    html += `<div class="sdk-banner today-next" id="today-next" data-kind="${kind}" data-why="${escapeHtml(data.next.why)}">`
+    html += `<div class="sdk-banner sdk-banner-lead today-next" id="today-next" data-kind="${kind}" data-why="${escapeHtml(data.next.why)}">`
       + `<span class="sdk-banner-icon" aria-hidden="true"><i class="fa-solid fa-${glyph}"></i></span>`
       + `<span class="sdk-banner-text" id="today-next-text">${escapeHtml(data.next.text)}</span>`
-      + `<button class="btn btn-small sdk-banner-action" type="button" id="today-next-go" aria-describedby="today-next-text">${escapeHtml(label)}</button></div>`;
+      + `<button class="btn btn-primary sdk-banner-action" type="button" id="today-next-go" aria-describedby="today-next-text">${escapeHtml(label)}</button></div>`;
   }
   // Brief me, under the next step: only where the server offers it.
   if (data.brief === true) html += briefHtml();
   else brief = { state: 'idle', text: '', error: '' };
-  html += groupHtml('needs', 'Needs you', 'fa-solid fa-circle-exclamation', needs, 0);
-  html += groupHtml('on', 'Today', 'fa-solid fa-calendar-day', on, needs.length);
+  html += groupHtml('needs', 'Needs you', 'fa-solid fa-circle-exclamation', needs, 0, rowHtml, tallyHtml(needs));
+  html += groupHtml('on', 'Today', 'fa-solid fa-calendar-day', on, needs.length, rowHtml, daylineHtml(on));
   // New since the last visit to Home. Before the first mark `since` is null and nothing is new. The notices (`data.notices`)
   // are not drawn: the bell already lists them, and an owner's asks are Needs you rows.
   changed = data.since && Array.isArray(data.changed) ? data.changed.filter((c) => c && c.space && c.space.id) : [];
+  changedMost = Math.max(1, ...changed.map(changedCount));
   html += groupHtml('new', sinceTitle(data.since), 'fa-solid fa-clock-rotate-left', changed, 0, changedHtml);
   if (!needs.length && !on.length && !changed.length && !data.start) html += '<p class="sdk-empty-line" id="today-empty"><i class="fa-solid fa-mug-hot" aria-hidden="true"></i> Nothing needs you today.</p>';
   body.innerHTML = html;

@@ -43,7 +43,7 @@
              GET /api/today. Hidden until it has something to say; never shown to a guest (the route refuses them).
              #today-start is the start slot onboarding will fill. -->
         <section class="today" id="today" aria-labelledby="today-date" hidden>
-          <h2 class="space-list-title" id="today-date"></h2>
+          <h2 class="today-date" id="today-date"></h2>
           <div class="today-body" id="today-body"></div>
           <div class="today-start" id="today-start" hidden></div>
           <div class="visually-hidden" id="today-said" role="status" aria-live="polite"></div>
@@ -81,7 +81,7 @@
   </div>
 
   <!-- A space's row on Home (plan-today.md, phase 3): the shared row, drawn by space.js (renderSpaces, paintSpaceRow). Its one link
-       is the name (.sdk-open: the whole row enters); the counts, faces and buttons sit over it. -->
+       is the name (.sdk-open: the whole row enters); beside the name what needs me, what is new and the call, at the end the faces. -->
   <template id="space-choice">
     <article class="space-choice sdk-row">
       <span class="sdk-card-icon space-choice-icon" aria-hidden="true"><img class="space-choice-image" alt="" hidden><i class="fa-solid fa-door-open fa-fw" data-icon></i></span>
@@ -90,6 +90,11 @@
           <a class="space-choice-go" data-go><strong class="space-choice-name sdk-row-title"></strong></a>
           <span class="sdk-status space-choice-back" data-tone="info" data-back hidden>You're here</span>
           <span class="made-mark-box" data-made hidden></span>
+          <span class="space-choice-counts">
+            <span class="space-choice-needs" data-needs hidden><span class="sdk-chip-dot" data-tone="danger" aria-hidden="true"></span><span data-needs-words></span></span>
+            <span class="space-choice-new" data-new hidden></span>
+            <span class="sdk-status space-choice-call" data-tone="ok" data-call hidden><i class="fa-solid fa-video" aria-hidden="true"></i><span data-call-n></span><span class="space-choice-call-words"> in the call</span></span>
+          </span>
         </div>
         <div class="space-choice-where" data-where hidden><span class="sdk-row-sub space-choice-words" data-words></span><span class="space-choice-facts" data-facts></span></div>
         <span class="sdk-journey space-choice-track" data-thin data-track aria-hidden="true" hidden></span>
@@ -97,8 +102,6 @@
         <span class="visually-hidden" data-said></span>
       </div>
       <span class="space-choice-end">
-        <span class="sdk-badge" data-tone="ok" data-needs hidden></span>
-        <span class="sdk-badge" data-new hidden></span>
         <span class="space-choice-people" data-faces hidden></span>
       </span>
       <div class="space-choice-ask" data-ask-box hidden>
