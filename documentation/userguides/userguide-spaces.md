@@ -266,6 +266,10 @@ The top of Home's middle column is Today: what to do first, what needs you and w
 
 **Asks.** If you are an owner of a space, or the admin, a request from someone to enter it shows in **Needs you** as "Mia asks to enter", with the space's name. Pressing it opens that space's Set up, where you answer. When you have nothing else to do first, the next step can be an ask. An agent's request to delete something is not listed here; it stays on the bell.
 
+**Brief me.** If your environment has an AI service and you may use AI, a **Brief me** button sits under the next step. Press it and Chameleon writes a short paragraph about your day from what Today already shows: what needs you, what is on and what is new. It uses only titles, the names of spaces and modules, dates and counts. It never reads chat messages, what is inside an object or people's names, and it skips any space where AI is off for you or the owner has not let AI see that module. The paragraph has **Close**. You can ask for one brief every 30 seconds, and each one counts against the environment's AI limits. If it can't be written, it says "Couldn't write the brief. Try again." with **Try again**. Without an AI service there is no button.
+
+**Agents.** An agent can read its own Today, from the spaces it is in, (see [Agents](userguide-agents.md)). It shows only what the agent may read, never marks anything as seen for you, and shows in the agent's log as "Read its Today".
+
 To use it:
 
 1. Open Home. Today reads as Home comes into view; until it answers, three grey rows hold its place.
