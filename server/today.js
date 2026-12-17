@@ -1,4 +1,4 @@
-// Today, the read (documentation/plans/plan-today.md, phases 1a and 2): GET /api/today, the page a signed-in person lands on,
+// Today, the read (documentation/plans/plan-today.md, phases 1a, 2 and 3): GET /api/today, the page a signed-in person lands on,
 // in one request, and POST /api/today/seen, the visits record's mark. A mounted part (the shape of mountComments in
 // server/comments.js): server/index.js hands in the helpers it already has, and this file names no module. A kind takes part
 // in needs and on by its manifest's `today` block (cleanToday in server/modules.js); the server reads its stored objects, so
@@ -15,16 +15,22 @@
 // Cost: each space's rows of each `today` kind are kept (moduleData.memo) until that module's data there is written, so a
 // person with 30 spaces costs one pass over kept rows; what is theirs (needs me, voted or not) is a filter over those per
 // request. What changed is a pass over the stored records' `updatedAt` and `by` (already in memory), at most SCAN_MAX
-// records a request; Chat's count walks back from the newest message only as far as the mark.
+// records a request; Chat's count walks back from the newest message only as far as the mark. The space rows are ordered
+// first (from the needs, the new counts and the visits, already in hand) and only the first SPACES_MAX are worked out: each
+// space's phases read its measure's count, kept per space (phaseTallyOf's memo), and its facts from memory.
 //
 // The answer, for the page (public/today.js):
 //
 //   GET /api/today?tz=<IANA zone>
-//   { day, since, next, needs, on, changed, notices, start }
+//   { day, since, next, needs, on, changed, notices, spaces, start }
 //     day      the person's today, 'YYYY-MM-DD', in `tz` (else the server's zone)
 //     since    when they last saw Home (ISO time), or null before the first POST /api/today/seen
-//     next     { why, text, row } or null (server/today-rules.js); `row` is a row, or { space } to enter a space
-//     needs    rows that need me: overdue, due today, answers; at most 50
+//     next     { why, text, row } or null (server/today-rules.js); `row` is a row (an object's, or an ask's), or { space } to
+//              enter a space
+//     needs    rows that need me: overdue, due today, answers, then asks; at most 50. An ask row (an owner's or the admin's
+//              only: a request to enter a space, oldest first) is a row with `module: null`, `ref: null`, `kind: 'access'`,
+//              `title` "Mia asks to enter" (read before the space's name), `when` the moment asked, and
+//              `ask: { kind: 'access', id, href }`, `href` where it is answered (Set up's People, as the bell links it)
 //     on       rows on today, by time; at most 50
 //     changed  the New group, one entry a space with something new, the most first; at most 50:
 //              [{ space: { id, name, icon }, since, messages, lines: [{ module: { id, name, icon }, kind, added, changed, by }] }]
@@ -37,6 +43,29 @@
 //     notices  the unread notices, as GET /api/notifications lists them ({ id, module, scope, spaceId, title, body, at,
 //              read, by, moduleName, icon, ... }), newest first, none about a space the person may not enter (Home's own,
 //              the Lobby's, stay); at most 50
+//     spaces   where things stand: one a space the person is in and may enter (the same set as `changed`; the Lobby never),
+//              at most 100. Those with something for me (a need or something new) first, the most needs first, then the
+//              most new; then the rest by `visited`, the latest first, never visited last; then by name:
+//              [{ id, name, icon, here, inCall, faces, phases, facts, factsAt, needs, changed, visited }]
+//                here, inCall  how many others are there now, and on its call (the live register; never the person)
+//                faces     up to three of them, the first come first: [{ key, name }] (never a guest's)
+//                phases    null with no phases, else what the status strip says (public/phases.js, the same rule, on the
+//                          person's today, with the measure's states as GET /api/spaces/:id/phases gives them):
+//                          { measure, words, label: { of, name, color }, tally, pace, next, countdown, said, segments }
+//                            words      chipWords: "Booking · day 2 of 3", "Trip · 12 days to go"
+//                            label      "Phase 2 of 5" and the phase's name and colour; tally "3 of 9 done" or ''
+//                            pace       paceOf's { state, days, left, words, said, tone } for the label's phase, or null
+//                            next       "Trip in 3 days" (or "Trip finished"), or ''; countdown { days, words } or null
+//                            said       the whole line, for a screen reader; segments phaseTrack's, for the thin track
+//                          under the parallel measure: { measure: 'parallel', words, label, tally, pace, said, bars }
+//                          (phaseBars': bars [{ id, label, color, icon, done, total, fraction, count, words, ... }])
+//                facts     up to two chips its modules last reported (the status strip's, host.facts), only from modules the
+//                          person may read there, a fact's day put in words, a past one left out: [{ module, icon, text,
+//                          value?, progress? }]; factsAt the oldest report's time among them (ISO), or null. A fact is
+//                          as fresh as that module's last report, so the page may say its age
+//                needs     how many of `needs` (before the cap of 50) are in this space; changed how many new things
+//                          (messages and objects, as `changed` counts them; 0 with no mark yet)
+//                visited   when the person last entered it (the visits record, ISO), or null
 //     start    null, or { reason: 'no-spaces' | 'nothing' } when there is no next step
 //
 //   POST /api/today/seen   {} marks Home seen now; { "space": "<id>" } marks that space entered now. Answers { seen } (ISO).
@@ -58,6 +87,9 @@ const SCAN_MAX = 50000; // stored records looked at for what changed, in one req
 const CHANGED_MAX = 50; // spaces in `changed`
 const NOTICES_MAX = 50;
 const NAMES_MAX = 3; // names a line of `changed` carries
+const SPACES_MAX = 100; // space rows worked out in full, in one request
+const FACT_CHIPS = 2; // fact chips a space row carries
+const FACES_MAX = 3; // faces a space row carries
 
 const ymdMs = (ymd) => Date.parse(`${ymd}T00:00:00Z`);
 const ymdOfUtc = (ms) => new Date(ms).toISOString().slice(0, 10);
@@ -85,6 +117,7 @@ function mountToday(app, deps) {
     word, modules, moduleData, currentUser, guestOf, hasStreamKey, readableSpacesOf, refScope, objectRows, isFileKind,
     objectSummary, markPair, pairIndex, copySight, moduleCan, modulePerms, spaceIcon, shownModule, livePlaces, serverZone,
     visits, chatHistory, homeSpacesOf, mayReadChat, nameOf, bellList, spaceEntry, lobby,
+    phaseRule, phasesHere, roleWords, factsOf, accessAsksFor,
   } = deps;
 
   // A kind's rows in one space as kept: [{ id, value, summary, made }], read once until that module's data there is written.
@@ -280,12 +313,98 @@ function mountToday(app, deps) {
         }
       }
     }
-    const things = (e) => e.lines.reduce((n, l) => n + l.added + l.changed, 0);
+    // Every space with something new, the most first; the route keeps CHANGED_MAX of them for `changed` and counts all of
+    // them on the space rows.
     return [...entries.values()]
       .map((e) => ({ ...e, lines: [...e.lines.values()].sort((a, b) => (b.added + b.changed) - (a.added + a.changed) || a.module.name.localeCompare(b.module.name) || a.kind.localeCompare(b.kind)) }))
       .filter((e) => e.messages > 0 || e.lines.length)
-      .sort((a, b) => (b.messages + things(b)) - (a.messages + things(a)) || a.space.name.localeCompare(b.space.name))
-      .slice(0, CHANGED_MAX);
+      .sort((a, b) => newCount(b) - newCount(a) || a.space.name.localeCompare(b.space.name));
+  }
+  const newCount = (e) => e.messages + e.lines.reduce((n, l) => n + l.added + l.changed, 0);
+
+  // Rule 5's rows: the requests to enter a space that wait for this person's answer (an owner's or the admin's; nobody else
+  // settles them). A row has no module and no ref; `ask` says what it is and where it is answered (the bell's own link).
+  function askRows(user, tz, today) {
+    return accessAsksFor(user).map((q) => ({
+      title: `${q.name || 'Someone'} asks to enter`, why: 'ask', when: new Date(q.at).toISOString(), end: null, allDay: false,
+      days: daysBetween(today, wallOf(q.at, tz).ymd), space: { id: q.space.id, name: q.space.name, icon: spaceIcon(q.space) },
+      module: null, kind: 'access', ref: null, ask: { kind: 'access', id: q.id, href: `/?setup=${encodeURIComponent(q.space.id)}#members` }, at: q.at, made: q.at,
+    }));
+  }
+
+  // Where one space stands, as its status strip says it (public/phases.js, the one rule, read here as the page reads it): the
+  // template's phases on the space's dates, on the person's today, with the measure's states. Null with no phases.
+  //   timeline measures: { measure, words, label, tally, pace, next, countdown, said, segments }  (Phases.phaseTrack, chipWords, countdown)
+  //   parallel:          { measure, words, label, tally, pace, said, bars }                       (Phases.phaseBars)
+  function phasesOf(space, today) {
+    const { phases, measure, states: measured } = phasesHere(space);
+    const list = phaseRule.cleanPhases(phases);
+    if (!list.length || !measured) return null;
+    if (measure === 'parallel') {
+      const spec = phaseRule.phaseBars(measured, { phases: list, dates: space.phases || {}, today });
+      if (!spec) return null;
+      return { measure, words: spec.close.tally || spec.label.name, label: spec.label, tally: spec.close.tally, pace: spec.close.pace, said: spec.said, bars: spec.bars };
+    }
+    const icons = Object.fromEntries(list.filter((p) => p.icon).map((p) => [p.id, p.icon]));
+    const bands = phaseRule.timelineOf(list, space.phases || {}, { today, created: space.createdAt });
+    const track = phaseRule.phaseTrack(bands, today, measured, icons, roleWords());
+    if (!track) return null;
+    return {
+      measure, words: phaseRule.chipWords(bands.filter((b) => !b.skipped), today), label: track.label, tally: track.close.tally, pace: track.close.pace,
+      next: track.close.next, countdown: phaseRule.countdown(bands, today), said: track.said, segments: track.segments,
+    };
+  }
+
+  // The facts a space's modules last reported (the status strip's chips), as this person reads them today: a fact's day put in
+  // words and one whose day has passed left out (Phases.factsToday), each module's by its order, at most FACT_CHIPS. Never an
+  // object's words: only what a module reported for the strip.
+  function factsChips(user, space, today) {
+    const all = [];
+    factsOf(user, space).forEach((m, mi) => phaseRule.factsToday(m.facts, today, 'en-US').forEach((f, fi) => all.push({ f, module: m.module, at: m.at, rank: [Number.isInteger(f.order) ? f.order : 50, mi, fi] })));
+    all.sort((a, b) => a.rank[0] - b.rank[0] || a.rank[1] - b.rank[1] || a.rank[2] - b.rank[2]);
+    const shownFacts = all.slice(0, FACT_CHIPS);
+    return {
+      facts: shownFacts.map(({ f, module }) => ({ module, icon: f.icon, text: f.text, ...(f.value ? { value: f.value } : {}), ...(typeof f.progress === 'number' ? { progress: f.progress } : {}) })),
+      factsAt: shownFacts.length ? new Date(Math.min(...shownFacts.map((x) => x.at))).toISOString() : null,
+    };
+  }
+
+  // The space rows: one a space the person is in and may enter (`homes`, the same set as `changed`). Those with something for
+  // them (a need, something new) first, the most needs first, then the most new; then the rest by their last visit, the latest
+  // first, never visited last; then by name. Only the first SPACES_MAX are kept, and only they are worked out in full.
+  function spaceRows(user, homes, { needs, entries, marks, today }) {
+    const needsBy = new Map();
+    for (const r of needs) if (r.space) needsBy.set(r.space.id, (needsBy.get(r.space.id) || 0) + 1);
+    const newBy = new Map(entries.map((e) => [e.space.id, newCount(e)]));
+    const seenAt = (r) => marks.spaces[r.id] || 0;
+    const forMe = (r) => (needsBy.get(r.id) || 0) > 0 || (newBy.get(r.id) || 0) > 0;
+    const ordered = homes.slice().sort((a, b) => (forMe(b) - forMe(a))
+      || (forMe(a) ? (needsBy.get(b.id) || 0) - (needsBy.get(a.id) || 0) || (newBy.get(b.id) || 0) - (newBy.get(a.id) || 0) : 0)
+      || seenAt(b) - seenAt(a) || a.name.localeCompare(b.name)).slice(0, SPACES_MAX);
+    // Who is there now, from the live register (their pages' word), once for every row: never the person, never a guest's face.
+    const here = new Map();
+    for (const [key, place] of livePlaces()) {
+      if (key === user.key || !place || !place.space) continue;
+      let h = here.get(place.space);
+      if (!h) here.set(place.space, (h = { here: 0, inCall: 0, people: [] }));
+      h.here += 1;
+      if (place.onCall) h.inCall += 1;
+      if (!place.guest) h.people.push({ key, since: place.since || 0 });
+    }
+    return ordered.map((r) => {
+      const h = here.get(r.id) || { here: 0, inCall: 0, people: [] };
+      const faces = h.people.sort((a, b) => a.since - b.since).slice(0, FACES_MAX)
+        .map((p) => ({ key: p.key, name: nameOf(p.key) })).filter((p) => p.name);
+      return {
+        id: r.id, name: r.name, icon: spaceIcon(r),
+        here: h.here, inCall: h.inCall, faces,
+        phases: phasesOf(r, today),
+        ...factsChips(user, r, today),
+        needs: needsBy.get(r.id) || 0,
+        changed: newBy.get(r.id) || 0,
+        visited: marks.spaces[r.id] ? new Date(marks.spaces[r.id]).toISOString() : null,
+      };
+    });
   }
 
   // The space the person entered last, among those they may enter now (rule 8), or null.
@@ -303,7 +422,7 @@ function mountToday(app, deps) {
     ? { ...base, why, when: o.day, end: o.last, allDay: true, days: daysBetween(today, o.day), at: dayStart(o.day, tz) }
     : { ...base, why, when: new Date(o.at).toISOString(), end: o.endAt ? new Date(o.endAt).toISOString() : null, allDay: false, days: daysBetween(today, wallOf(o.at, tz).ymd), at: o.at, endAt: o.endAt });
   // A row as the page gets it: the rules' own fields (at, endAt, closes, made) left out.
-  const shown = (r) => (r ? { title: r.title, why: r.why, when: r.when ?? null, end: r.end ?? null, allDay: Boolean(r.allDay), days: r.days ?? null, space: r.space, module: r.module, kind: r.kind, ref: r.ref } : r);
+  const shown = (r) => (r ? { title: r.title, why: r.why, when: r.when ?? null, end: r.end ?? null, allDay: Boolean(r.allDay), days: r.days ?? null, space: r.space, module: r.module, kind: r.kind, ref: r.ref, ...(r.ask ? { ask: r.ask } : {}) } : r);
 
   // The person asking, or null after the refusal: signed out and the access key 401, a guest and an agent 403.
   function personOf(req, res) {
@@ -329,10 +448,12 @@ function mountToday(app, deps) {
     const got = gather(user, tz, now);
     const homes = homeSpacesOf(user);
     const marks = visits.of(user.key);
-    const changed = whatChanged(user, homes, marks);
+    const entries = whatChanged(user, homes, marks);
+    const changed = entries.slice(0, CHANGED_MAX);
+    const needs = [...got.needs, ...askRows(user, tz, got.today)];
     const next = rules.pickNext({
-      now, tz, calls: got.calls, needs: got.needs, on: got.on, upcoming: got.upcoming,
-      changed: changed.map((e) => ({ space: e.space, count: e.messages + e.lines.reduce((n, l) => n + l.added + l.changed, 0), text: rules.changedText(e) })),
+      now, tz, calls: got.calls, needs, on: got.on, upcoming: got.upcoming,
+      changed: changed.map((e) => ({ space: e.space, count: newCount(e), text: rules.changedText(e) })),
       back: backOf(homes, marks),
     });
     const enterable = new Set([...homes.map((r) => r.id), lobby]); // Home's own (the Lobby's) notices stay
@@ -341,11 +462,12 @@ function mountToday(app, deps) {
     res.json({
       day: got.today,
       since: marks.home ? new Date(marks.home).toISOString() : null,
-      next: next ? { why: next.why, text: next.text, row: next.row.ref ? shown(next.row) : { space: next.row.space } } : null,
-      needs: rules.orderNeeds(got.needs).map(shown),
+      next: next ? { why: next.why, text: next.text, row: next.row.ref || next.row.ask ? shown(next.row) : { space: next.row.space } } : null,
+      needs: rules.orderNeeds(needs).map(shown),
       on: rules.orderOn(got.on).map(shown),
       changed,
       notices,
+      spaces: spaceRows(user, homes, { needs, entries, marks, today: got.today }),
       start: next ? null : { reason: homes.length ? 'nothing' : 'no-spaces' },
     });
   });
