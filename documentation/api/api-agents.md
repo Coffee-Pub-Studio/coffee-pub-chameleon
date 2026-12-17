@@ -299,6 +299,7 @@ All arguments are strict: an argument the tool doesn't list is an error. `space`
 |---|---|---|---|
 | `me` | none | `GET /api/agent/me` | read |
 | `read_context` | `space`, `module` | `GET /api/modules/:id/context?scope=space` | read |
+| `read_today` | `tz?`, `since?` (an ISO time) | `GET /api/agent/today` | read |
 | `read_data` | `space`, `module`, `key?`, `prefix?` | `GET /api/modules/:id/data/:key` with `key`, else `GET /api/modules/:id/data` | read |
 | `read_weather` | `space`, `module?`, `from?`, `to?` (a day, `YYYY-MM-DD`, at most 10 characters) | `GET /api/modules/:id/weather?scope=space` with a `module`; `GET /api/spaces/:id/weather` without | read |
 | `search_objects` | `space`, `from`, `q?`, `kind?`, `has?` (`place` or `amount`) | `GET /api/objects/search` | read |
@@ -314,9 +315,13 @@ All arguments are strict: an argument the tool doesn't list is an error. `space`
 | `ask_status` | `id` | `GET /api/agent/asks/:id` | read |
 | `read_chat` | `space`, `before?` | `GET /api/spaces/:id/chat` | read |
 | `post_chat` | `space`, `text` | `POST /api/spaces/:id/chat` | write; needs **Post in Chat** |
+| `read_comments` | `space`, `module`, `object?` | `GET /api/spaces/:id/comments` | read; needs `comment` |
+| `reply_comment` | `space`, `module`, `thread`, `text`, `mentions?` | `POST /api/spaces/:id/comments/:threadId` | write; needs `comment` |
+| `resolve_comment` | `space`, `module`, `thread`, `resolved` | `PATCH /api/spaces/:id/comments/:threadId` | write; needs `comment`; only a thread the agent started |
+| `edit_comment` | `space`, `module`, `thread`, `comment`, `text`, `rev`, `mentions?` | `PATCH /api/spaces/:id/comments/:threadId/:commentId` | write; needs `comment`; only its own comment |
 | `add_file` | `space`, `name`, exactly one of `text` (Markdown; the name ends `.md`) or `data` (base64), `visibility?`, `people?` (keys from `list_members`) | `POST /api/modules/vault/library` | write; needs **Add files to the Vault** (`agentFiles`) |
 
-`read_weather` takes the module whose days they are and names none itself; without a `module` it reads the space's own place and day (the strip's chip): a module without days answers that it has no weather, and `{ configured: false }` means weather is off, not accepted or not chosen. Its errors are the route's own sentences. `ask_to_delete` is annotated destructive, since a person may delete what it names. A set-up agent is shown only its own tools (`me`, `list_templates`, `list_icons`, `list_people`, `make_space`, `change_space`, `ask_owner` and `ask_status`).
+`read_weather` takes the module whose days they are and names none itself; without a `module` it reads the space's own place and day (the strip's chip): a module without days answers that it has no weather, and `{ configured: false }` means weather is off, not accepted or not chosen. Its errors are the route's own sentences. `read_today` is the agent's own Today: `{ day, since, next, needs, on, changed }` for its own spaces only, with no asks, notices or space rows, and it never reads or writes a visits mark. `since` makes `changed` count what others did after it; without it `changed` is empty. The route's contract is in [api-today](api-today.md), "`GET /api/agent/today`". The comment tools work only when `permissions` in `me` includes `comment`; a thread is started by a module's own action (`list_actions`, `ask_for_change`), and a reply is at most 2,000 characters, with a daily cap for agent comments in a space. `ask_to_delete` is annotated destructive, since a person may delete what it names. A set-up agent is shown only its own tools (`me`, `list_templates`, `list_icons`, `list_people`, `make_space`, `change_space`, `ask_owner` and `ask_status`).
 
 `add_file` sends the bytes to the route above as a raw body with the type (`text/markdown` for `text`, else `application/octet-stream`), so every check is the route's. A tool call is written by the model, so base64 suits a small file (about 2 MB at most through `/mcp`); a larger one goes to the route directly with the token. An agent connected by sign-in (see [plan-mcp-oauth](../plans/plan-mcp-oauth.md)) has no token for a direct call, so it adds only what fits the tool. The tool's answer is the route's `file` and `pointer`.
 

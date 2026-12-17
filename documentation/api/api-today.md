@@ -2,7 +2,7 @@
 
 **Audience:** a developer changing Today (`server/today.js`, `server/today-rules.js`, `public/today.js`), and a module author who wants a kind of object to show on Today.
 
-Today is the top of Home: the date, one next step, what needs the signed-in person and what is on today. The server reads the objects the person may see and works everything out; the page only draws it. The plan is [plan-today](../plans/plan-today.md). What a person sees is in [Spaces](../userguides/userguide-spaces.md), "Today". This page is what is built: the read, the visits mark and the page (phases 1 to 3 of the plan's five), and the manifest line on Itinerary, Project and Goals (phase 4's module part).
+Today is the top of Home: the date, one next step, what needs the signed-in person and what is on today. The server reads the objects the person may see and works everything out; the page only draws it. The plan is [plan-today](../plans/plan-today.md). What a person sees is in [Spaces](../userguides/userguide-spaces.md), "Today". This page is what is built: the read, the visits mark and the page (phases 1 to 3 of the plan's five), the manifest line on Itinerary, Project and Goals (phase 4's module part), and phase 5: **Brief me** and an agent's `read_today`.
 
 Every error is `{ "error": "<sentence>" }`.
 
@@ -29,7 +29,8 @@ For a signed-in person's session. One request answers the whole page: Today, the
   "changed": [ { "...": "see Changed" } ],
   "notices": [ { "...": "see Notices" } ],
   "spaces": [ { "...": "see The space rows" } ],
-  "start": null
+  "start": null,
+  "brief": true
 }
 ```
 
@@ -43,6 +44,7 @@ For a signed-in person's session. One request answers the whole page: Today, the
 | `changed` | What is new, a space at a time. At most 50. See Changed. |
 | `notices` | The person's unread bell notices. At most 50. See Notices. |
 | `spaces` | One row for each space the person is in and may enter, in the order Home draws them. At most 100. See The space rows. |
+| `brief` | `true` when the person may use **Brief me** (see below); the page draws the button only then. |
 | `start` | `null` when there is a next step. Otherwise `{ "reason": "nothing" }` (the person is in at least one space and nothing needs them) or `{ "reason": "no-spaces" }` (they are in none). This is the one place a first-run guide will be drawn. |
 
 ### A row
@@ -129,6 +131,50 @@ A space with no mark yet (neither Home's nor its own) gives no entry, since ther
 
 `phases`, in a sequential measure: `{ measure, words, label, tally, pace, next, countdown, said, segments }`. `words` is the status strip's chip ("Booking · day 2 of 3", "Trip · 12 days to go"); `label` is `{ of, name, color }` ("Phase 2 of 5"); `tally` is "3 of 9 done" or `''`; `pace` is `{ state, days, left, words, said, tone }` for that phase, or `null`; `next` is "Trip in 3 days" or `''`; `countdown` is `{ days, words }` or `null`; `said` is the whole line for a screen reader; `segments` are the strip's, for the thin track. In the parallel measure it is `{ measure: "parallel", words, label, tally, pace, said, bars }`, with the strip's bars.
 
+## `POST /api/today/brief`
+
+**Brief me.** For a signed-in person's session; the same refusals as the read. Body: `{}` or `{ "tz": "<IANA zone>" }`, nothing else. It works out the person's own Today (the same answer `GET /api/today` gives) and has the environment's AI service say it as one short paragraph (two to four sentences, at most 80 words, plain text). Answers `{ "text": "<paragraph>" }`. Nothing is kept but the AI's call record, which holds counts and never words.
+
+- **Offered only when it can work.** `brief` on `GET /api/today` is `true` when the one AI policy lets this person use AI now: the AI Assistant is on and has a service, the allowance is not used up, and the role's **Use AI** is on. With no AI service there is no button.
+- **What is sent.** Row-level facts only: the next step's sentence, and for each row its title, space name, module name and when in words ("overdue by 2 days", "due today", "all day", "9:30 AM"), and the counts of what is new in each space. At most 15 rows in each list, with the totals of what was sent. Never a chat message, an object's body or a person's name (an ask row says only "Someone asks to enter"). Only rows from a space where the AI may see them: the space's AI switch is on, the person's **Use AI** there, and the owner's **What AI may see** for that module. Every text is redacted as any text sent to the AI is ([architecture-ai](../architecture/architecture-ai.md), "Redaction").
+- **Nothing to say.** When no row survives, the answer is `{ "text": "Nothing needs you today." }` and the AI is not called or counted.
+- **Limits.** The AI's own: the rate limit, the month's allowance, the host's calls cap and the call record, as for every AI route. On top, one brief a person every 30 seconds. A brief that fails before the service did any work, or on the server's side, gives its turn back.
+
+| Status | Error | When |
+|---|---|---|
+| 400 | `Send {}, or { "tz": "<time zone>" }.` | Any other body. |
+| 400 | `tz is a time zone, such as Europe/Lisbon.` | `tz` is not a zone the server knows. |
+| 401, 403 | As the read | No session, the access key, a guest, an agent. |
+| 403, 429 and the rest | The AI policy's own sentence | AI is off for this person or space, or a limit is reached (`Retry-After` is set where one applies). |
+| 429 | `One brief every 30 seconds. Try again in <n> seconds.` (with `Retry-After`) | A second brief inside 30 seconds. |
+| 503 | `AI is not set up here.` | The environment has no AI service. Other 503 sentences are the AI service's own, as for every AI route. |
+
+The paragraph comes from the prompt `brief@1` (`server/prompts/brief.js`), under the AI purpose `today`; its golden files are in `tools/golden/prompts/brief@1/`. The model is told the facts are data, to invent nothing and to give no advice. Markdown the model adds anyway is taken out and the text is cut at 700 characters.
+
+## `GET /api/agent/today?tz=&since=`
+
+An agent's own Today, read only. For an agent's token only; it is the MCP tool `read_today` ([api-agents](api-agents.md)). It is on the agent gate's list as a read that needs the module's read row, so it counts as one read against the agent's limits and the owner's log reads "Read its Today".
+
+`tz` is as above. `since` is an ISO time that has passed (the agent keeps it, such as when it last asked); `changed` counts what others did after it, and is empty without it. An agent has no visits marks, and this route never reads or writes one, the owner's or its own.
+
+```json
+{ "day": "2026-12-16", "since": "2026-12-16T09:00:00.000Z", "next": { "...": "as above, or null" }, "needs": [], "on": [], "changed": [] }
+```
+
+The rows are shaped as above, with these differences from a person's answer:
+
+- Only the spaces the agent is a member of and may enter; never the Lobby or a closed space. In each, only modules its Agent column may read.
+- No ask rows, no `notices`, no `spaces` and no `start`.
+- `since` is `null` when the agent sent none.
+
+| Status | Error | When |
+|---|---|---|
+| 400 | `tz is a time zone, such as Europe/Lisbon.` | `tz` is not a zone the server knows. |
+| 400 | `since is a time that has passed, such as 2026-12-16T09:00:00Z.` | `since` is not a time, or is in the future. |
+| 401 | `sign in first` | No token or session. |
+| 403 | `This is for an agent's token only.` | A person's session. |
+| 403 | `An agent can't do that.` | A set-up agent. |
+
 ## `POST /api/today/seen`
 
 The visits record's mark. For a signed-in person's session; the same refusals as the read.
@@ -207,7 +253,7 @@ Six bundled kinds use it:
 
 ## The page
 
-`public/today.js` draws the answer as a section at the top of Home's middle column (`#today` in `public/space.html`). It reads `GET /api/today` when Home comes into view, when the browser tab becomes visible again and when the bell's notification arrives while Home shows. There is no timer. It draws with the shared pieces (the banner, the row, the group head, the badge, the skeleton and the empty line) and the theme's tokens, and opens a row as a Home tile does (`openRef` in `public/dashboard.js`); an ask row opens its `ask.href`. A guest, the access key and an agent are refused by the route, and the page then draws nothing and shows no error. The start slot, `#today-start`, holds the plain line "You're not in any <spaces> yet." (no spaces) or "Nothing needs you today." (`start` is set), until onboarding fills it.
+`public/today.js` draws the answer as a section at the top of Home's middle column (`#today` in `public/space.html`). It reads `GET /api/today` when Home comes into view, when the browser tab becomes visible again and when the bell's notification arrives while Home shows. There is no timer. It draws with the shared pieces (the banner, the row, the group head, the badge, the skeleton and the empty line) and the theme's tokens, and opens a row as a Home tile does (`openRef` in `public/dashboard.js`); an ask row opens its `ask.href`. A guest, the access key and an agent are refused by the route, and the page then draws nothing and shows no error. **Brief me** is drawn under the next step only when the answer says `brief: true`. It reads **Brief me**, then "Writing the brief..." while it waits, then the paragraph with **Close**; a failure says "Couldn't write the brief. Try again." with **Try again** (a limit, such as the 30 seconds, says its own sentence). It never changes the rows or the next step, and Today's own read never waits for it. The start slot, `#today-start`, holds the plain line "You're not in any <spaces> yet." (no spaces) or "Nothing needs you today." (`start` is set), until onboarding fills it.
 
 **New since.** A group headed "New since <weekday>" (or "New since earlier today") lists `changed`, a row for each space, with what is new in words ("3 messages · 2 new in To-do · 1 changed in Itinerary · by Ana, Ben"). It is drawn only when `since` is set, so before the first mark there is none. The notices are not drawn again: the bell lists them.
 
@@ -217,7 +263,7 @@ Six bundled kinds use it:
 
 ## Not built yet and known gaps
 
-From [plan-today](../plans/plan-today.md), waiting for Thomas: phase 4's retiring of the Due soon and Need your vote tiles, and phase 5, the optional **Brief me** and an agent's `read_today`. Nothing in this page is built for them.
+From [plan-today](../plans/plan-today.md), waiting for Thomas: phase 4's retiring of the Due soon and Need your vote tiles. Nothing in this page is built for it.
 
 Known gaps in what is built:
 
@@ -229,4 +275,4 @@ Known gaps in what is built:
 
 ## Checked
 
-`tools/check-today.mjs` (the rules as pure cases; the route, the marks and the manifest refusals on throwaway servers) and `tools/check-today-page.mjs` (the page). This page was written from `server/today.js`, `server/visits.js`, `server/today-rules.js`, `public/today.js`, `public/space.js`, `public/journey-layout.js` and the three module manifests on `cda0c715`, read as code. The two checks were not run for it.
+`tools/check-today.mjs` (the rules as pure cases; the route, the marks, Brief me, `read_today` and the manifest refusals on throwaway servers), `tools/check-prompts.mjs` (`brief@1`) and `tools/check-today-page.mjs` (the page). This page was written from `server/today.js`, `server/visits.js`, `server/today-rules.js`, `public/today.js`, `public/space.js`, `public/journey-layout.js` and the three module manifests on `cda0c715`, read as code. Phase 5 was written from the diff of #1792 (`efd8a309`), read as code. The checks were not run for it, and Brief me was not tried against a real AI service.
