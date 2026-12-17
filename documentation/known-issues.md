@@ -304,7 +304,7 @@ Workaround: do not put a demo person into a real space; make a real account inst
 
 ## The demo's Home shows an "admin" tile
 
-The demo loader adds whoever runs it to the demo space, so the demo's Home shows a tile for that person, usually "admin". Decided 2026-11-19, not a defect: Thomas chose to leave it, because Home is not one of the product-page screens.
+The demo loader adds whoever runs it to the demo space, so the demo's Home shows a tile for that person, usually "admin". Decided 2026-11-19, not a defect: Thomas chose to leave it, because Home is not one of the product-page screens. Since 2026-12-17 Home's space rows carry no member tiles, so that person now shows only as a face on the space's row while online and in Who's around; this was read from the code, not looked at live.
 
 Workaround: none is needed.
 
