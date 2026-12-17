@@ -34,6 +34,9 @@ const AGENT_ROUTES = Object.freeze([
   { kind: 'agent', method: 'get', path: '/api/modules/:id/weather', counts: 'read', place: 'spaceScope', needs: 'module' },
   // The space's own weather, from the place a module declares (plan-weather-users.md, step 1; MCP read_weather without module).
   { kind: 'agent', method: 'get', path: '/api/spaces/:id/weather', counts: 'read', place: 'spaceParam', needs: 'module' },
+  // The agent's own Today, read only (plan-today.md, phase 5; MCP read_today): its spaces' needs, on and changed rows, each
+  // module read through its own column's read row (the route reads as the agent, so `module`); never a visits mark.
+  { kind: 'agent', method: 'get', path: '/api/agent/today', counts: 'read', place: 'none', needs: 'module' },
   { kind: 'agent', method: 'get', path: '/api/objects/search', counts: 'read', place: 'spaceScope', needs: 'module' },
   { kind: 'agent', method: 'get', path: '/api/objects/links', counts: 'read', place: 'linkRef', needs: 'module' },
   { kind: 'agent', method: 'get', path: '/api/objects/kinds', counts: 'read', place: 'none', needs: 'always' },

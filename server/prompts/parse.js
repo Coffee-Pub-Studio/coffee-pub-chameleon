@@ -272,4 +272,22 @@ function readExtract(answer) {
   return { read: true, objects, unread, cut: cut || cutByLength };
 }
 
-module.exports = { readExtract, MAX_UNREAD, MAX_SUMMARIES, MAX_TAGS, MAX_ANSWER_CHARS, cleanSummary, looksLikeObjects, jsonEnd, salvage, parseSummaries, parseTags, citedItems, dropNulls, readAnswer, salvageStructured };
+// Today's brief (brief@1): the answer as one paragraph of plain words. Markdown a model adds anyway is taken out (fences, headings,
+// list marks, emphasis, a link's address), the lines joined, and the text cut to MAX_BRIEF at a sentence's end, else a word's.
+const MAX_BRIEF = 700;
+function readBrief(answer) {
+  let t = String((answer && answer.text) || '');
+  t = t.replace(/```[a-z]*\n?/gi, '').replace(/^[ \t]*#{1,6}[ \t]+/gm, '').replace(/^[ \t]*(?:[-*+•]|\d{1,2}[.)])[ \t]+/gm, '')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/(\*\*|__|\*|`)/g, '').replace(/(^|\s)_([^_]+)_(?=\s|[.,;:!?]|$)/g, '$1$2');
+  t = t.replace(/\p{Cc}/gu, ' ').replace(/\s+/g, ' ').trim();
+  let cut = answer && answer.finish === 'length';
+  if (t.length > MAX_BRIEF) {
+    const head = t.slice(0, MAX_BRIEF);
+    const end = Math.max(head.lastIndexOf('. '), head.lastIndexOf('! '), head.lastIndexOf('? '));
+    t = end > MAX_BRIEF / 2 ? head.slice(0, end + 1) : `${head.slice(0, head.lastIndexOf(' ') > 0 ? head.lastIndexOf(' ') : MAX_BRIEF).trimEnd()}...`;
+    cut = true;
+  }
+  return { text: t, summaries: [], used: [], cut: Boolean(cut) };
+}
+
+module.exports = { readBrief, MAX_BRIEF, readExtract, MAX_UNREAD, MAX_SUMMARIES, MAX_TAGS, MAX_ANSWER_CHARS, cleanSummary, looksLikeObjects, jsonEnd, salvage, parseSummaries, parseTags, citedItems, dropNulls, readAnswer, salvageStructured };

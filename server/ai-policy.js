@@ -230,7 +230,7 @@ function createAiPolicy(deps) {
   }
 
   // Whether `who` may use AI here. `space`: the space asked in, or null (a module's environment-wide or personal page).
-  // `purpose`: 'chat' or 'module'. `door`: for 'module', { write } -- whether the person has the module's write access in this
+  // `purpose`: 'chat', 'module' or 'today' (Today's Brief me, no space). `door`: for 'module', { write } -- whether the person has the module's write access in this
   // scope (its approved `ai` hook is the route's to check first). { ok: true } or { ok: false, status, reason, why }.
   function check(who, space, purpose, door = {}) {
     if (!who) return refuse(401, 'signin');
@@ -245,6 +245,9 @@ function createAiPolicy(deps) {
       if (!perms.chat) return refuse(403, 'chat');
     } else if (purpose === 'module') {
       if (!door.write) return refuse(403, 'module');
+    } else if (purpose === 'today') {
+      // Today's Brief me (plan-today.md, phase 5): no space and no door of its own; the role's Use AI above is the door. Which
+      // of the person's rows may be sent is the route's to narrow, a space at a time (a space's AI switch, its Use AI, sees).
     } else {
       throw new Error(`no AI purpose ${purpose}`);
     }

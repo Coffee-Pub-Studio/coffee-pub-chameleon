@@ -13136,6 +13136,31 @@ mountToday(app, {
     return store.spaces.filter((r) => isHomeSpace(r) && spaceAccess.mayEnter(viewer, r))
       .flatMap((r) => access.pendingFor(r.id).map((q) => ({ space: r, ...accessWho(q) })));
   },
+  // Phase 5, Brief me: the one AI policy (purpose 'today'), its rate limit and refusals, the environment's service through
+  // ai.run (the month's allowance, the host's calls cap, the call record), and which of a space's rows the AI may see there.
+  brief: {
+    check: (user) => aiPolicy.check({ user, guestSpace: null }, null, 'today'),
+    refuse: (res, r, user) => refuseAi(res, r, { who: { user }, space: null, purpose: 'today' }),
+    takeTurn: (user) => aiPolicy.takeTurn({ user }),
+    giveBack: (user) => aiPolicy.giveBack({ user }),
+    // A row of this space (of this module; null for a space's own count or call) may be sent: the space's AI switch on, the
+    // person's Use AI there (an owner always), and, for a module's row, What AI may see's `relevant` and `modules`.
+    sees: (user, spaceId, moduleId) => {
+      const r = store.spaceById(String(spaceId));
+      if (!r || r.aiOff) return false;
+      if (!hasOwnerRights(user) && !store.spacePermissions(user.key, r.id).useAi) return false;
+      if (moduleId === null) return true;
+      const setting = aiPolicy.sees(r);
+      return Boolean(setting.relevant) && aiModuleAllowed(setting, moduleId);
+    },
+    redact: (text) => aiPolicy.redact(text, aiPolicy.secrets()),
+    run: (user, inputs, counts) => ai.run('brief', inputs, { purpose: 'today', person: user.key, environment: currentEnvironment().slug || undefined, counts }, { secrets: aiPolicy.secrets() }),
+    counted: () => countAiCall(),
+    // Who a brief's 30 seconds are kept for: the environment and the person.
+    turnKey: (user) => `${currentEnvironment().slug || 'default'}|${user.key}`,
+  },
+  // Phase 5, read_today: the agent asking, through its own token (the gate sets req.agent), or null.
+  agentOf: (req) => (req.agent && req.agent.user && req.agent.user.agent ? req.agent.user : null),
 });
 
 // Links: a module tells the host which items one of its items points at, so the items pointed at can

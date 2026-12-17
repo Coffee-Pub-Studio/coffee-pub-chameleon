@@ -22,6 +22,10 @@ const MAX_REPAIR_PROBLEMS = 20;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 // The template's words a prompt uses (server/words.js's, for this environment).
 const WORD_KEYS = ['object', 'objects', 'space'];
+// Today's brief (brief@1): its parts, the rows each list may hold and the longest text a row's field may be.
+const BRIEF_KEYS = ['next', 'needs', 'on', 'changed', 'counts'];
+const MAX_BRIEF_ROWS = 15;
+const BRIEF_TEXT = 300;
 
 class InputError extends Error {
   constructor(message) {
@@ -89,6 +93,23 @@ const CHECKS = {
     if (!v || typeof v !== 'object' || !isText(v.answer) || [...v.answer].length > MAX_REPAIR_ANSWER) throw new InputError(`repair.answer is a string of up to ${MAX_REPAIR_ANSWER} characters`);
     if (!Array.isArray(v.problems) || !v.problems.length || v.problems.length > MAX_REPAIR_PROBLEMS || v.problems.some((p) => !isText(p) || !p)) throw new InputError(`repair.problems is a list of 1 to ${MAX_REPAIR_PROBLEMS} sentences`);
   },
+  // Today's facts for brief@1: { next, needs, on, changed, counts }, only short words and counts (server/today.js briefFacts).
+  brief(v) {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) throw new InputError('brief must be {}');
+    for (const k of Object.keys(v)) if (!BRIEF_KEYS.includes(k)) throw new InputError(`brief has no ${k}`);
+    if (v.next !== null && !(isText(v.next) && v.next.length <= BRIEF_TEXT)) throw new InputError('brief.next is a sentence or null');
+    const rows = (list, name, keys) => {
+      if (!Array.isArray(list) || list.length > MAX_BRIEF_ROWS) throw new InputError(`brief.${name} is a list of up to ${MAX_BRIEF_ROWS}`);
+      for (const r of list) {
+        if (!r || typeof r !== 'object' || Object.keys(r).some((k) => !keys.includes(k))) throw new InputError(`each of brief.${name} is { ${keys.join(', ')} }`);
+        for (const [k, x] of Object.entries(r)) if (!(isText(x) ? x.length <= BRIEF_TEXT : Number.isInteger(x) && x >= 0)) throw new InputError(`brief.${name}.${k} is short text or a count`);
+      }
+    };
+    rows(v.needs, 'needs', ['title', 'when', 'space', 'module']);
+    rows(v.on, 'on', ['title', 'when', 'space', 'module']);
+    rows(v.changed, 'changed', ['space', 'messages', 'added', 'changed']);
+    if (!v.counts || typeof v.counts !== 'object' || !['needs', 'on', 'changed'].every((k) => Number.isInteger(v.counts[k]) && v.counts[k] >= 0)) throw new InputError('brief.counts is { needs, on, changed }');
+  },
   kinds(v) {
     if (!Array.isArray(v) || v.some((k) => !KINDS.includes(k))) throw new InputError('kinds must be a list of known kinds');
   },
@@ -118,4 +139,4 @@ function cleanData(v) {
   return v;
 }
 
-module.exports = { InputError, checkInputs, cleanQuestion, cleanData, cleanAttachedText, cleanAttachedLabel, MIN_QUESTION, MAX_QUESTION, MAX_MATERIAL, MAX_TURNS, MAX_ATTACHED, MAX_ATTACHED_LABEL, MAX_PASTED, MAX_REPAIR_ANSWER, MAX_REPAIR_PROBLEMS };
+module.exports = { MAX_BRIEF_ROWS, BRIEF_TEXT, InputError, checkInputs, cleanQuestion, cleanData, cleanAttachedText, cleanAttachedLabel, MIN_QUESTION, MAX_QUESTION, MAX_MATERIAL, MAX_TURNS, MAX_ATTACHED, MAX_ATTACHED_LABEL, MAX_PASTED, MAX_REPAIR_ANSWER, MAX_REPAIR_PROBLEMS };

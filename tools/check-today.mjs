@@ -25,6 +25,7 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { plainData } from './lib/plain-data.mjs';
+import { startFakeModel } from './fake-model.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -184,7 +185,7 @@ async function startServer(dir) {
     const text = await res.text();
     let json = null;
     try { json = JSON.parse(text); } catch { /* not JSON */ }
-    return { status: res.status, json, text };
+    return { status: res.status, json, text, headers: res.headers };
   };
   servers.push(srv);
   return srv;
@@ -582,6 +583,184 @@ try {
       assert.deepEqual(s.phases.countdown, P.countdown(bands, r.json.day));
     }
   });
+
+  // --- phase 5: Brief me and read_today, on a server of their own, against the fake model (tools/fake-model.mjs) -----------
+  {
+    const fake = await startFakeModel();
+    const ai = await startServer(fs.mkdtempSync(path.join(os.tmpdir(), 'check-today-ai-')));
+    const S = await seedBase(ai);
+    const pia = await S.mk('pia');
+    const ron = await S.mk('ron');
+    const kit = await S.mk('kit');
+    const P = await S.space('Lisbon Trip', [pia.key, ron.key, kit.key]);
+    const Q = await S.space('Shut Cove', [pia.key, ron.key]); // closed for set up below
+    const R = await S.space('Ron Alone', [ron.key]);
+    await S.put('todo', 'task:a1', { id: 'a1', title: 'Renew passport', notes: 'SECRETBODY the passport number is 12345', due: nyDay(-2), done: false }, P);
+    await S.put('todo', 'task:a2', { id: 'a2', title: 'Buy euros', notes: 'SECRETBODY two hundred', due: nyDay(0), done: false }, P);
+    await S.put(...event('ae', 'Walking tour', nyAt(15, 0, 0), nyAt(16, 0, 0), { desc: 'SECRETBODY meet at the fountain' }), P);
+    await S.put('todo', 'task:q1', { id: 'q1', title: 'SECRET shut task', notes: '', due: nyDay(-1), done: false }, Q);
+    await S.put('todo', 'task:r1', { id: 'r1', title: 'SECRET ron task', notes: '', due: nyDay(-1), done: false }, R);
+    assert.equal((await ai.call('PATCH', `/api/spaces/${Q}`, { token: S.admin, body: { closed: true } })).status, 200);
+    const briefOf = (who, body = {}) => ai.call('POST', '/api/today/brief', { token: who.token, body });
+    const todayAt = (who) => ai.call('GET', `/api/today?tz=${NY}`, { token: who.token });
+    // The model's last data message: the JSON a brief was written from.
+    const sentDoc = () => fake.last().body.messages.slice(1).map((m) => m.content).join('\n'); // after the system part: the data
+    try {
+      await test('brief: no AI service, no button and a plain refusal; signed out, the access key, a guest and an agent refused as GET is', async () => {
+        assert.equal((await todayAt(pia)).json.brief, false, 'no AI Assistant: no button');
+        const off = await briefOf(pia);
+        assert.deepEqual([off.status, off.json.error], [503, 'AI Assistant is not turned on.']);
+        assert.equal((await ai.call('POST', '/api/modules/bundled/assistant/install', { token: S.admin, body: {} })).status, 201);
+        assert.equal((await ai.call('PATCH', '/api/modules/assistant', { token: S.admin, body: { enabled: true, allSpaces: true } })).status, 200);
+        assert.equal((await todayAt(pia)).json.brief, false, 'the Assistant on but no service chosen: still no button');
+        const none = await briefOf(pia);
+        assert.deepEqual([none.status, none.json.error], [503, 'No AI service is chosen for this environment yet. Ask the owner.']);
+        assert.equal(fake.seen.length, 0, 'nothing was sent anywhere');
+        const out = await ai.call('POST', '/api/today/brief', { body: {} });
+        assert.deepEqual([out.status, out.json.error], [401, 'sign in first']);
+        const me = (await ai.call('GET', '/api/me', { token: S.admin })).json;
+        const key = await ai.call('POST', `/api/today/brief?s=${encodeURIComponent(me.streamKey)}`, { body: {} });
+        assert.deepEqual([key.status, key.json.error], [401, 'The access key has no Today. Sign in to see yours.']);
+        const link = (await ai.call('POST', `/api/spaces/${P}/guest-link`, { token: S.admin, body: {} })).json.space.guestToken;
+        const guest = await ai.call('POST', `/api/today/brief?guest=${encodeURIComponent(link)}`, { body: {} });
+        assert.deepEqual([guest.status, guest.json.error], [403, 'Guests have no Today.']);
+        assert.equal((await ai.call('PATCH', '/api/settings', { token: S.admin, body: { agents: true } })).status, 200);
+        const agent = (await ai.call('POST', '/api/users', { token: S.admin, body: { agent: true, displayName: 'Claude' } })).json.user;
+        const agentToken = (await ai.call('POST', `/api/users/${agent.key}/token`, { token: S.admin })).json.token;
+        const asAgent = await ai.call('POST', '/api/today/brief', { token: agentToken, body: {} });
+        assert.deepEqual([asAgent.status, asAgent.json.error], [403, "An agent can't do that."]);
+        const bad = await briefOf(pia, { tz: 'Not/AZone' });
+        assert.deepEqual([bad.status, bad.json.error], [400, 'tz is a time zone, such as Europe/Lisbon.']);
+        const shape = await briefOf(pia, { tz: NY, more: 1 });
+        assert.deepEqual([shape.status, shape.json.error], [400, 'Send {}, or { "tz": "<time zone>" }.']);
+      });
+
+      await test('brief: with a service, the button and one paragraph, from row facts only; one a person every 30 seconds; in the AI log', async () => {
+        const set = await ai.call('PUT', '/api/ai', { token: S.admin, body: { source: 'custom', provider: 'compatible', address: `${fake.url}/v1`, model: 'fake-1' } });
+        assert.equal(set.status, 200, set.text);
+        assert.equal((await todayAt(pia)).json.brief, true, 'set up: the button');
+        // Something new since Pia's mark: Ron's chat message (its words must never be sent) and his changed task.
+        assert.equal((await ai.call('POST', '/api/today/seen', { token: pia.token, body: {} })).status, 200);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        assert.equal((await ai.call('POST', `/api/spaces/${P}/chat`, { token: ron.token, body: { text: 'SECRETCHAT the door code is 4321' } })).status, 200);
+        fake.next({ text: '## Today\n\n- **Renew passport** is late.\n- Buy euros today.' });
+        const r = await briefOf(pia, { tz: NY });
+        assert.equal(r.status, 200, r.text);
+        assert.deepEqual(Object.keys(r.json), ['text']);
+        assert.equal(r.json.text, 'Today Renew passport is late. Buy euros today.', 'one paragraph of plain words: the Markdown taken out');
+        const doc = sentDoc();
+        assert.match(doc, /Renew passport/);
+        assert.match(doc, /overdue by 2 days/);
+        assert.match(doc, /Walking tour/);
+        assert.match(doc, /"messages":1/, 'the new message is a count');
+        assert.doesNotMatch(doc, /SECRETBODY|SECRETCHAT|door code|SECRET shut|SECRET ron|Shut Cove|Ron Alone/, 'never an object\'s body, a chat message or a space she may not enter');
+        assert.doesNotMatch(doc, /"ron"|\bron\b/, 'nor who did it');
+        assert.equal(fake.last().body.response_format, undefined, 'plain text: no schema');
+        const again = await briefOf(pia, { tz: NY });
+        assert.equal(again.status, 429);
+        assert.match(again.json.error, /^One brief every 30 seconds\. Try again in \d+ seconds?\.$/);
+        assert.ok(Number(again.headers.get('retry-after')) >= 1 && Number(again.headers.get('retry-after')) <= 30, 'Retry-After says how long');
+        const log = fs.readFileSync(path.join(ai.dir, 'modules', 'assistant', 'ai-log.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+        const line = log.find((x) => x.purpose === 'today' && x.outcome === 'answered');
+        assert.ok(line, `an answered record: ${JSON.stringify(log)}`);
+        assert.deepEqual([line.template, line.person, line.sent.needs], ['brief@1', pia.key, 2]);
+        assert.doesNotMatch(JSON.stringify(log), /Renew|passport|SECRET/, 'the record holds counts, never the words');
+        const usage = (await ai.call('GET', '/api/ai', { token: S.admin })).json.usage;
+        assert.ok(usage.byTask.brief > 0, 'its tokens count against the month');
+      });
+
+      await test('brief: a space with AI off, or where the role may not use AI, is left out; nothing to say needs no AI', async () => {
+        assert.equal((await ai.call('PATCH', `/api/spaces/${R}`, { token: S.admin, body: { aiOff: true } })).status, 200);
+        const r = await briefOf(ron, { tz: NY });
+        assert.equal(r.status, 200, r.text);
+        assert.doesNotMatch(sentDoc(), /SECRET ron|Ron Alone/, 'AI off in a space: none of its rows');
+        assert.match(sentDoc(), /Renew passport/);
+        // Kit's only rows are in Lisbon Trip; with What AI may see keeping To-do and the Calendar out, nothing is left to send.
+        assert.equal((await ai.call('PATCH', `/api/spaces/${P}`, { token: S.admin, body: { aiSees: { modules: ['polls'] } } })).status, 200);
+        const sent = fake.seen.length;
+        const k = await briefOf(kit, { tz: NY });
+        assert.deepEqual([k.status, k.json.text, fake.seen.length], [200, 'Nothing needs you today.', sent], 'said without the AI');
+        assert.equal((await ai.call('PATCH', `/api/spaces/${P}`, { token: S.admin, body: { aiSees: null } })).status, 200);
+        assert.equal((await ai.call('PATCH', '/api/roles/member', { token: S.admin, body: { useAi: false } })).status, 200);
+        assert.equal((await todayAt(kit)).json.brief, false, 'a role without Use AI: no button');
+        const no = await briefOf(kit, { tz: NY });
+        assert.deepEqual([no.status, no.json.error], [403, "Your role can't use AI."]);
+        assert.equal((await ai.call('PATCH', '/api/roles/member', { token: S.admin, body: { useAi: true } })).status, 200);
+      });
+
+      await test('brief: the service failing is an error sentence, and Today itself is untouched', async () => {
+        fake.next({ status: 500 });
+        const f = await briefOf(kit, { tz: NY });
+        assert.ok(f.status >= 500 && typeof f.json.error === 'string' && f.json.error.length > 0, `${f.status} ${f.text}`);
+        const page = await todayAt(kit);
+        assert.equal(page.status, 200, 'Today itself is untouched');
+      });
+
+      // --- read_today ------------------------------------------------------------------------------------------------
+      const agent = (await ai.call('POST', '/api/users', { token: S.admin, body: { agent: true, displayName: 'Helper' } })).json.user;
+      assert.equal((await ai.call('PATCH', `/api/spaces/${P}`, { token: S.admin, body: { members: [pia.key, ron.key, kit.key, agent.key] } })).status, 200);
+      assert.equal((await ai.call('PATCH', `/api/spaces/${Q}`, { token: S.admin, body: { members: [pia.key, ron.key, agent.key] } })).status, 200);
+      const agentToken = (await ai.call('POST', `/api/users/${agent.key}/token`, { token: S.admin })).json.token;
+      const readToday = (q = `tz=${NY}`) => ai.call('GET', `/api/agent/today?${q}`, { token: agentToken });
+
+      await test('read_today: the agent\'s own spaces only, never a closed one; no marks read or written; a read in the owner\'s log', async () => {
+        const visitsFile = path.join(ai.dir, 'visits.json');
+        const before = fs.readFileSync(visitsFile, 'utf8');
+        const r = await readToday();
+        assert.equal(r.status, 200, r.text);
+        assert.deepEqual(Object.keys(r.json), ['day', 'since', 'next', 'needs', 'on', 'changed']);
+        assert.deepEqual(r.json.needs.map((x) => [x.why, x.title, x.space.id]), [['overdue', 'Renew passport', P], ['due', 'Buy euros', P]]);
+        assert.deepEqual(r.json.on.map((x) => x.title), ['Walking tour']);
+        assert.deepEqual([r.json.since, r.json.changed], [null, []], 'no since: nothing counted as new');
+        assert.doesNotMatch(r.text, /SECRET|Shut Cove|Ron Alone/, 'nothing of a closed space or one it is not in');
+        assert.ok(!r.text.includes(Q) && !r.text.includes(R));
+        assert.equal(fs.readFileSync(visitsFile, 'utf8'), before, 'no visits mark moved, the owner\'s or its own');
+        assert.equal(JSON.parse(before).people[agent.key], undefined);
+        const lines = (await ai.call('GET', `/api/users/${agent.key}/agent-log`, { token: S.admin })).json;
+        const entries = lines.entries || lines.lines || lines;
+        assert.ok(JSON.stringify(entries).includes('/api/agent/today'), `the call is in the owner's log: ${JSON.stringify(lines).slice(0, 300)}`);
+        // Opened again, the space counts; closed, nothing.
+        assert.equal((await ai.call('PATCH', `/api/spaces/${Q}`, { token: S.admin, body: { closed: false } })).status, 200);
+        assert.match((await readToday()).text, /SECRET shut task/);
+        assert.equal((await ai.call('PATCH', `/api/spaces/${Q}`, { token: S.admin, body: { closed: true } })).status, 200);
+        assert.doesNotMatch((await readToday()).text, /SECRET shut/);
+      });
+
+      await test('read_today: since counts what others did; the agent column narrows the modules; people and bad asks refused', async () => {
+        const since = new Date(Date.now() - 3600000).toISOString();
+        const r = await readToday(`tz=${NY}&since=${encodeURIComponent(since)}`);
+        assert.equal(r.status, 200, r.text);
+        assert.equal(r.json.since, since);
+        const e = r.json.changed.find((x) => x.space.id === P);
+        assert.ok(e && e.messages >= 1, `the chat message is counted: ${JSON.stringify(r.json.changed)}`);
+        assert.doesNotMatch(JSON.stringify(r.json.changed), /SECRETCHAT|door code/);
+        assert.equal((await ai.call('PATCH', '/api/roles/agent', { token: S.admin, body: { 'module.todo.view': false } })).status, 200);
+        const narrowed = await readToday();
+        assert.deepEqual(narrowed.json.needs, [], 'without To-do\'s read in the Agent column, none of its rows');
+        assert.deepEqual(narrowed.json.on.map((x) => x.title), ['Walking tour']);
+        assert.equal((await ai.call('PATCH', '/api/roles/agent', { token: S.admin, body: { 'module.todo.view': true } })).status, 200);
+        const bad = await readToday('since=tomorrow-ish');
+        assert.deepEqual([bad.status, bad.json.error], [400, 'since is a time that has passed, such as 2026-12-16T09:00:00Z.']);
+        const person = await ai.call('GET', '/api/agent/today', { token: pia.token });
+        assert.deepEqual([person.status, person.json.error], [403, "This is for an agent's token only."]);
+        const out = await ai.call('GET', '/api/agent/today');
+        assert.deepEqual([out.status, out.json.error], [401, 'sign in first']);
+      });
+
+      await test('read_today: the MCP tool is listed and answers what the route does', async () => {
+        const rpc = (method, params) => fetch(`http://127.0.0.1:${ai.port}/mcp`, { method: 'POST', headers: { authorization: `Bearer ${agentToken}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) }).then((x) => x.json());
+        const list = await rpc('tools/list', {});
+        const tool = list.result.tools.find((t) => t.name === 'read_today');
+        assert.ok(tool && tool.annotations.readOnlyHint === true, 'listed, read only');
+        assert.deepEqual(Object.keys(tool.inputSchema.properties), ['tz', 'since']);
+        const called = await rpc('tools/call', { name: 'read_today', arguments: { tz: NY } });
+        const got = JSON.parse(called.result.content[0].text);
+        assert.deepEqual(got.needs.map((x) => x.title), ['Renew passport', 'Buy euros']);
+      });
+    } finally {
+      await fake.close();
+    }
+  }
 
   // 30 spaces, each with 20 tasks (some overdue), 10 events and 5 polls, written to the data files while the server is stopped
   // (a module takes 240 writes a minute from one person), so the first read after the start loads them all.

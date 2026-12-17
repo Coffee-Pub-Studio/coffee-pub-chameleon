@@ -6661,6 +6661,27 @@ body.chat-window {
   margin-top: var(--gap-in);
 }
 
+/* Brief me (plan-today.md, phase 5): under the next step, a quiet button; its paragraph in the body's own type, Close after. */
+.today-brief {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--gap-in);
+  min-width: 0;
+}
+
+.today-brief-text {
+  margin: 0;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.today-brief-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-in);
+}
+
 /* Who is around: a titled section above the space cards, its people in a grid. */
 .whos-around {
   display: flex;

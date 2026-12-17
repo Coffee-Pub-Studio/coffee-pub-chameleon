@@ -19,6 +19,11 @@
 // New since (phase 2): a group of the spaces with something new since the person last left Home, from the answer's `changed`
 // and `since` (none before the first mark). The notices are not drawn again: the bell lists them. The visits marks go out when
 // Home is left (hidden tab, page leaving, or a space entered) and when a space is entered; a failed mark is dropped.
+//
+// Brief me (phase 5): drawn under the next step only when the answer says `brief: true` (the one AI policy lets this person use
+// AI here), so an environment with no AI service shows nothing new. It asks POST /api/today/brief and shows its one paragraph
+// with Close; while it waits the button says so, and a failure says "Couldn't write the brief. Try again." It never changes the
+// rows or the next step, and Today's own read never waits for it.
 import { api, escapeHtml, iconClasses, word, verb } from '/brand.js';
 import { tileRefTarget } from '/primary-nav.js';
 import { openRef } from '/dashboard.js';
@@ -33,6 +38,9 @@ let loaded = false; // a first answer is drawn: later reads keep it in place unt
 let asking = 0;
 let lastNeeds = null; // the count last said aloud
 const open = new Set(); // groups opened past their first five ("N more")
+// Brief me: 'idle' (the button), 'loading', 'shown' (the paragraph) or 'error'; kept across Today's own reads.
+let brief = { state: 'idle', text: '', error: '' };
+const BRIEF_FAILED = "Couldn't write the brief. Try again.";
 
 // The person's zone, for the server's idea of "today".
 function zone() {
@@ -137,6 +145,46 @@ let nextRow = null;
 let changed = []; // the New group's entries, by data-new
 let lastData = null; // the last answer, drawn again when a group opens past its first five
 
+// Brief me's place, under the next step: the button, the wait, the paragraph with Close, or the failure with Try again.
+function briefHtml() {
+  let inner;
+  if (brief.state === 'shown') {
+    inner = `<p class="today-brief-text" id="today-brief-text">${escapeHtml(brief.text)}</p>`
+      + '<button class="btn btn-small btn-quiet today-brief-close" type="button" id="today-brief-close">Close</button>';
+  } else if (brief.state === 'error') {
+    inner = `<p class="sdk-empty-line" data-kind="error" id="today-brief-error"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ${escapeHtml(brief.error || BRIEF_FAILED)}</p>`
+      + '<span class="today-brief-actions"><button class="btn btn-small" type="button" id="today-brief-retry">Try again</button>'
+      + '<button class="btn btn-small btn-quiet" type="button" id="today-brief-close">Close</button></span>';
+  } else {
+    const busy = brief.state === 'loading';
+    inner = `<button class="btn btn-small btn-quiet today-brief-go" type="button" id="today-brief-go"${busy ? ' disabled aria-busy="true"' : ''}>`
+      + `<i class="fa-solid fa-${busy ? 'circle-notch fa-spin' : 'wand-magic-sparkles'}" aria-hidden="true"></i> ${busy ? 'Writing the brief...' : 'Brief me'}</button>`;
+  }
+  return `<div class="today-brief" id="today-brief" data-state="${brief.state}" aria-live="polite">${inner}</div>`;
+}
+// Draw Brief me again in place, without touching the rows.
+function paintBrief() {
+  const at = $('today-brief');
+  if (at) at.outerHTML = briefHtml();
+}
+async function askBrief() {
+  if (brief.state === 'loading') return;
+  brief = { state: 'loading', text: '', error: '' };
+  paintBrief();
+  try {
+    const tz = zone();
+    const out = await api('POST', '/api/today/brief', tz ? { tz } : {});
+    const text = out && typeof out.text === 'string' ? out.text.trim() : '';
+    brief = text ? { state: 'shown', text, error: '' } : { state: 'error', text: '', error: BRIEF_FAILED };
+  } catch (err) {
+    // A limit (one brief every 30 seconds, the month's allowance) says its own sentence; anything else the plain one.
+    brief = { state: 'error', text: '', error: err.status === 429 && err.serverSaid ? err.message : BRIEF_FAILED };
+  }
+  paintBrief();
+  const focus = brief.state === 'shown' ? $('today-brief-close') : $('today-brief-retry');
+  focus?.focus();
+}
+
 function draw(data) {
   lastData = data;
   const section = $('today');
@@ -159,6 +207,9 @@ function draw(data) {
       + `<span class="sdk-banner-text" id="today-next-text">${escapeHtml(data.next.text)}</span>`
       + `<button class="btn btn-small sdk-banner-action" type="button" id="today-next-go" aria-describedby="today-next-text">${escapeHtml(label)}</button></div>`;
   }
+  // Brief me, under the next step: only where the server offers it.
+  if (data.brief === true) html += briefHtml();
+  else brief = { state: 'idle', text: '', error: '' };
   html += groupHtml('needs', 'Needs you', 'fa-solid fa-circle-exclamation', needs, 0);
   html += groupHtml('on', 'Today', 'fa-solid fa-calendar-day', on, needs.length);
   // New since the last visit to Home. Before the first mark `since` is null and nothing is new. The notices (`data.notices`)
@@ -241,6 +292,13 @@ function onClick(event) {
     return;
   }
   if (event.target.closest('#today-retry')) { refreshToday(); return; }
+  if (event.target.closest('#today-brief-go, #today-brief-retry')) { askBrief(); return; }
+  if (event.target.closest('#today-brief-close')) {
+    brief = { state: 'idle', text: '', error: '' };
+    paintBrief();
+    $('today-brief-go')?.focus();
+    return;
+  }
   if (event.target.closest('#today-next-go')) { go(nextRow); return; }
   const fresh = event.target.closest('.today-new');
   if (fresh) {

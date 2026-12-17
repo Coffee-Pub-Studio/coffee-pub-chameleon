@@ -189,7 +189,9 @@ function writtenRoutes() {
   return out;
 }
 const GATE_LIST = new Set([
-  'GET /api/agent/me', 'GET /api/modules/:id/context', 'GET /api/modules/:id/data', 'GET /api/modules/:id/data/:key',
+  'GET /api/agent/me', 'GET /api/modules/:id/context',
+  // Its own Today, read only (plan-today.md, phase 5); tools/check-today.mjs checks it.
+  'GET /api/agent/today', 'GET /api/modules/:id/data', 'GET /api/modules/:id/data/:key',
   // A day's weather (plan-itinerary-weather.md, step 5); tools/check-weather.mjs checks it.
   'GET /api/modules/:id/weather', 'GET /api/spaces/:id/weather',
   'GET /api/objects/search', 'GET /api/objects/links', 'GET /api/objects/kinds', 'GET /api/objects/format/schema', 'POST /api/objects/resolve',
