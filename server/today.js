@@ -1,24 +1,47 @@
-// Today, the read (documentation/plans/plan-today.md, phase 1a): GET /api/today, the page a signed-in person lands on, in one
-// request. A mounted part (the shape of mountComments in server/comments.js): server/index.js hands in the helpers it already
-// has, and this file names no module. A kind takes part by its manifest's `today` block (cleanToday in server/modules.js); the
-// server reads its stored objects, so no module code runs and a space nobody opened today still counts.
+// Today, the read (documentation/plans/plan-today.md, phases 1a and 2): GET /api/today, the page a signed-in person lands on,
+// in one request, and POST /api/today/seen, the visits record's mark. A mounted part (the shape of mountComments in
+// server/comments.js): server/index.js hands in the helpers it already has, and this file names no module. A kind takes part
+// in needs and on by its manifest's `today` block (cleanToday in server/modules.js); the server reads its stored objects, so
+// no module code runs and a space nobody opened today still counts. What changed needs no manifest line: every kind a module
+// produces is counted.
 //
 // Privacy is the point. Only the spaces the person is in and may enter are read (readableSpacesOf: a member, the space not
 // closed to them, the module on there and readable by their role there), each through refScope, the one check every
 // cross-space read makes (hidden fields, a module shut from guests, a library's file sight). A space they cannot enter gives
-// no row, no count and no name. A copy whose original they may not see is left out (copySight). Signed out and the access
-// key are 401, a guest 403; an agent's token never gets here (the agent gate answers "An agent can't do that.") and an
-// agent's account is refused here too.
+// no row, no count and no name, and none of its notices. A copy whose original they may not see is left out (copySight).
+// Signed out and the access key are 401, a guest 403; an agent's token never gets here (the agent gate answers "An agent
+// can't do that.") and an agent's account is refused here too.
 //
-// Cost: each space's rows of each kind are kept (moduleData.memo) until that module's data there is written, so a person
-// with 30 spaces costs one pass over kept rows; what is theirs (needs me, voted or not) is a filter over those per request.
+// Cost: each space's rows of each `today` kind are kept (moduleData.memo) until that module's data there is written, so a
+// person with 30 spaces costs one pass over kept rows; what is theirs (needs me, voted or not) is a filter over those per
+// request. What changed is a pass over the stored records' `updatedAt` and `by` (already in memory), at most SCAN_MAX
+// records a request; Chat's count walks back from the newest message only as far as the mark.
 //
-//   GET /api/today?tz=<IANA zone>   { day, next, needs, on, start }
-//     day     the person's today, 'YYYY-MM-DD', in `tz` (else the server's zone)
-//     next    { why, text, row } or null (server/today-rules.js)
-//     needs   rows that need me: overdue, due today, answers; at most 50
-//     on      rows on today, by time; at most 50
-//     start   null, or { reason: 'no-spaces' | 'nothing' } when there is no next step
+// The answer, for the page (public/today.js):
+//
+//   GET /api/today?tz=<IANA zone>
+//   { day, since, next, needs, on, changed, notices, start }
+//     day      the person's today, 'YYYY-MM-DD', in `tz` (else the server's zone)
+//     since    when they last saw Home (ISO time), or null before the first POST /api/today/seen
+//     next     { why, text, row } or null (server/today-rules.js); `row` is a row, or { space } to enter a space
+//     needs    rows that need me: overdue, due today, answers; at most 50
+//     on       rows on today, by time; at most 50
+//     changed  the New group, one entry a space with something new, the most first; at most 50:
+//              [{ space: { id, name, icon }, since, messages, lines: [{ module: { id, name, icon }, kind, added, changed, by }] }]
+//                since     the mark this space is counted from (ISO): the later of Home's mark and the space's own
+//                messages  Chat messages by others after it (0 when their role may not read Chat there)
+//                lines     one a kind with something new, the most first: `added` objects others made, `changed` objects
+//                          others changed (made before); `by` up to three names of who did it, never an object's words
+//              A space with no mark yet (neither Home's nor its own) gives no entry: there is nothing to compare with,
+//              so before the first mark `changed` is empty.
+//     notices  the unread notices, as GET /api/notifications lists them ({ id, module, scope, spaceId, title, body, at,
+//              read, by, moduleName, icon, ... }), newest first, none about a space the person may not enter (Home's own,
+//              the Lobby's, stay); at most 50
+//     start    null, or { reason: 'no-spaces' | 'nothing' } when there is no next step
+//
+//   POST /api/today/seen   {} marks Home seen now; { "space": "<id>" } marks that space entered now. Answers { seen } (ISO).
+//     The page sends {} when the person leaves Home, and { space } when they enter a space. Home's mark is `since`; a
+//     space's own mark only moves that space's count on, and the space marked last is rule 8's `back`.
 'use strict';
 
 const ics = require('./ics');
@@ -30,6 +53,11 @@ const YMD = /^\d{4}-\d{2}-\d{2}$/;
 const AHEAD_DAYS = 92; // how far rule 7 (the next thing on) looks
 const KEEP_MS = 10 * 60 * 1000; // a space's kept rows, at most this long even when nothing is written
 const REF_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const SPACE_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const SCAN_MAX = 50000; // stored records looked at for what changed, in one request; past it the rest is not counted
+const CHANGED_MAX = 50; // spaces in `changed`
+const NOTICES_MAX = 50;
+const NAMES_MAX = 3; // names a line of `changed` carries
 
 const ymdMs = (ymd) => Date.parse(`${ymd}T00:00:00Z`);
 const ymdOfUtc = (ms) => new Date(ms).toISOString().slice(0, 10);
@@ -56,6 +84,7 @@ function mountToday(app, deps) {
   const {
     word, modules, moduleData, currentUser, guestOf, hasStreamKey, readableSpacesOf, refScope, objectRows, isFileKind,
     objectSummary, markPair, pairIndex, copySight, moduleCan, modulePerms, spaceIcon, shownModule, livePlaces, serverZone,
+    visits, chatHistory, homeSpacesOf, mayReadChat, nameOf, bellList, spaceEntry, lobby,
   } = deps;
 
   // A kind's rows in one space as kept: [{ id, value, summary, made }], read once until that module's data there is written.
@@ -169,6 +198,106 @@ function mountToday(app, deps) {
     return space ? { id: space.id, name: space.name, icon: spaceIcon(space) } : null;
   }
 
+  // What is new in each of the person's spaces since their mark there (the later of Home's and the space's own): Chat
+  // messages and the objects others made or changed, per kind, from the stored records' `updatedAt` and `by`. Only the
+  // spaces they may enter (`homes`), and in each only the modules on there that their role may read (readableSpacesOf and
+  // refScope, as needs and on). Their own changes are not counted; a copy is counted once, as its original (pairIndex).
+  function whatChanged(user, homes, marks) {
+    const who = { user, guestSpace: null };
+    const cutoffs = new Map();
+    for (const r of homes) {
+      const c = Math.max(marks.home || 0, marks.spaces[r.id] || 0);
+      if (c > 0) cutoffs.set(r.id, c);
+    }
+    if (!cutoffs.size) return [];
+    const entries = new Map(); // space id -> { space, since, messages, lines: Map(module|kind -> line) }
+    const entryOf = (space) => {
+      let e = entries.get(space.id);
+      if (!e) {
+        e = { space: { id: space.id, name: space.name, icon: spaceIcon(space) }, since: new Date(cutoffs.get(space.id)).toISOString(), messages: 0, lines: new Map() };
+        entries.set(space.id, e);
+      }
+      return e;
+    };
+    for (const r of homes) {
+      if (!cutoffs.has(r.id) || !mayReadChat(user, r)) continue;
+      const n = chatHistory.countSince(r.id, cutoffs.get(r.id), user.key);
+      if (n) entryOf(r).messages = n;
+    }
+    const pairs = pairIndex();
+    let scanned = 0;
+    for (const found of modules.enabledAll()) {
+      const { manifest } = found;
+      if (!manifest.refs.produces.length) continue;
+      for (const space of readableSpacesOf(found, who)) {
+        const cutoff = cutoffs.get(space.id);
+        if (!cutoff) continue;
+        // refScope's checks do not depend on the kind, except a library's file sight: asked once per module and space, and
+        // again only for a library's files.
+        let first = null;
+        for (const produce of manifest.refs.produces) {
+          if (scanned >= SCAN_MAX) break;
+          let at;
+          try {
+            if (!first || isFileKind(manifest, produce)) {
+              at = refScope(who, { provider: manifest.id, kind: produce.kind, scope: 'space', space: space.id, skipConsumer: true });
+              first ||= at;
+            } else {
+              at = { ...first, produce, ref: { ...first.ref, kind: produce.kind } };
+            }
+          } catch (err) {
+            if (!err.status) throw err;
+            break; // not on there, or not for this person: nothing of it is counted
+          }
+          const cut = produce.key.indexOf('{id}');
+          if (cut < 0) continue;
+          const prefix = produce.key.slice(0, cut);
+          const file = isFileKind(manifest, produce);
+          let added = 0;
+          let changed = 0;
+          const people = [];
+          for (const item of objectRows(at, prefix)) {
+            scanned += 1;
+            if (scanned > SCAN_MAX) break;
+            const id = item.key.slice(prefix.length);
+            if (!REF_ID_RE.test(id)) continue;
+            const when = msOf(file ? item.value?.at : item.updatedAt);
+            if (!(when > cutoff)) continue;
+            const by = String((file ? item.value?.by : item.by) || '');
+            if (by === user.key) continue;
+            if (produce.mirror === 'in' && pairs.copyOf({ module: manifest.id, kind: produce.kind, scope: 'space', space: space.id, id })) continue;
+            const made = file ? when : msOf(item.value?.createdAt);
+            if (file || (Number.isFinite(made) ? made > cutoff : item.version === 1)) added += 1;
+            else changed += 1;
+            if (by && people.length < NAMES_MAX && !people.includes(by)) people.push(by);
+          }
+          if (!added && !changed) continue;
+          const shown = shownModule(manifest, space.id);
+          entryOf(space).lines.set(`${manifest.id}|${produce.kind}`, {
+            module: { id: manifest.id, name: shown.name, icon: shown.icon }, kind: produce.kind, added, changed,
+            by: people.map(nameOf).filter(Boolean),
+          });
+        }
+      }
+    }
+    const things = (e) => e.lines.reduce((n, l) => n + l.added + l.changed, 0);
+    return [...entries.values()]
+      .map((e) => ({ ...e, lines: [...e.lines.values()].sort((a, b) => (b.added + b.changed) - (a.added + a.changed) || a.module.name.localeCompare(b.module.name) || a.kind.localeCompare(b.kind)) }))
+      .filter((e) => e.messages > 0 || e.lines.length)
+      .sort((a, b) => (b.messages + things(b)) - (a.messages + things(a)) || a.space.name.localeCompare(b.space.name))
+      .slice(0, CHANGED_MAX);
+  }
+
+  // The space the person entered last, among those they may enter now (rule 8), or null.
+  function backOf(homes, marks) {
+    let best = null;
+    for (const r of homes) {
+      const at = marks.spaces[r.id];
+      if (at && (!best || at > best.at)) best = { at, space: { id: r.id, name: r.name, icon: spaceIcon(r) } };
+    }
+    return best ? { space: best.space } : null;
+  }
+
   const keyOf = (ref) => (ref ? `${ref.module}|${ref.kind}|${ref.scope}|${ref.space || ''}|${ref.id}` : '');
   const onRow = (base, o, today, tz, why) => (o.day
     ? { ...base, why, when: o.day, end: o.last, allDay: true, days: daysBetween(today, o.day), at: dayStart(o.day, tz) }
@@ -176,14 +305,21 @@ function mountToday(app, deps) {
   // A row as the page gets it: the rules' own fields (at, endAt, closes, made) left out.
   const shown = (r) => (r ? { title: r.title, why: r.why, when: r.when ?? null, end: r.end ?? null, allDay: Boolean(r.allDay), days: r.days ?? null, space: r.space, module: r.module, kind: r.kind, ref: r.ref } : r);
 
-  app.get('/api/today', (req, res) => {
+  // The person asking, or null after the refusal: signed out and the access key 401, a guest and an agent 403.
+  function personOf(req, res) {
     const user = currentUser(req);
     if (!user) {
-      if (guestOf(req)) return res.status(403).json({ error: `${word('guest', { many: true, cap: true })} have no Today.` });
-      if (hasStreamKey(req)) return res.status(401).json({ error: 'The access key has no Today. Sign in to see yours.' });
-      return res.status(401).json({ error: 'sign in first' });
+      if (guestOf(req)) return void res.status(403).json({ error: `${word('guest', { many: true, cap: true })} have no Today.` });
+      if (hasStreamKey(req)) return void res.status(401).json({ error: 'The access key has no Today. Sign in to see yours.' });
+      return void res.status(401).json({ error: 'sign in first' });
     }
-    if (user.agent) return res.status(403).json({ error: "An agent can't do that." });
+    if (user.agent) return void res.status(403).json({ error: "An agent can't do that." });
+    return user;
+  }
+
+  app.get('/api/today', (req, res) => {
+    const user = personOf(req, res);
+    if (!user) return;
     let tz = serverZone();
     if (req.query.tz !== undefined && req.query.tz !== '') {
       tz = zoneOk(String(req.query.tz));
@@ -191,16 +327,45 @@ function mountToday(app, deps) {
     }
     const now = Date.now();
     const got = gather(user, tz, now);
-    const next = rules.pickNext({ now, tz, calls: got.calls, needs: got.needs, on: got.on, upcoming: got.upcoming });
-    const anySpace = deps.hasSpaces(user);
+    const homes = homeSpacesOf(user);
+    const marks = visits.of(user.key);
+    const changed = whatChanged(user, homes, marks);
+    const next = rules.pickNext({
+      now, tz, calls: got.calls, needs: got.needs, on: got.on, upcoming: got.upcoming,
+      changed: changed.map((e) => ({ space: e.space, count: e.messages + e.lines.reduce((n, l) => n + l.added + l.changed, 0), text: rules.changedText(e) })),
+      back: backOf(homes, marks),
+    });
+    const enterable = new Set([...homes.map((r) => r.id), lobby]); // Home's own (the Lobby's) notices stay
+    const notices = bellList(user.key).filter((n) => !n.read && (!n.spaceId || enterable.has(n.spaceId))).slice(0, NOTICES_MAX);
     res.set('Cache-Control', 'no-store');
     res.json({
       day: got.today,
+      since: marks.home ? new Date(marks.home).toISOString() : null,
       next: next ? { why: next.why, text: next.text, row: next.row.ref ? shown(next.row) : { space: next.row.space } } : null,
       needs: rules.orderNeeds(got.needs).map(shown),
       on: rules.orderOn(got.on).map(shown),
-      start: next ? null : { reason: anySpace ? 'nothing' : 'no-spaces' },
+      changed,
+      notices,
+      start: next ? null : { reason: homes.length ? 'nothing' : 'no-spaces' },
     });
+  });
+
+  // The visits record's mark: {} for Home, { space } for a space entered. Only a space the person may enter is marked.
+  app.post('/api/today/seen', (req, res) => {
+    const user = personOf(req, res);
+    if (!user) return;
+    const body = req.body === undefined ? {} : req.body;
+    const shape = `Send {} for Home, or { "space": "<id>" } for the ${word('space')} entered.`;
+    if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some((k) => k !== 'space')) return res.status(400).json({ error: shape });
+    let spaceId = null;
+    if (body.space !== undefined) {
+      if (typeof body.space !== 'string' || !SPACE_ID_RE.test(body.space)) return res.status(400).json({ error: shape });
+      const entry = spaceEntry(body.space, user);
+      if (!entry.space) return res.status(entry.status).json({ error: entry.error });
+      spaceId = entry.space.id;
+    }
+    const at = visits.mark(user.key, spaceId);
+    res.json({ seen: new Date(at).toISOString() });
   });
 }
 

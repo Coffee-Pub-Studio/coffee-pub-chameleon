@@ -9,6 +9,7 @@
 //   workspaces.json                       each person's own workspaces in it (with the space's record: store.removeSpace)
 //   chat.json, chat-private.json          its chat history and the private messages (AI threads) in it
 //   attention.json, facts.json            what is asking for attention, what each module reported
+//   visits.json                           when each person last entered it (server/visits.js, Today)
 //   tags.json                             the space's tags (server/tags.js)
 //   comments/space-<id>.json              the comment threads on its modules' content (server/comments.js)
 //   access.json                           requests to enter it and the approvals for guests (server/access-requests.js)
@@ -53,6 +54,7 @@ function eraseSpace(env, id) {
     ['chat', () => { env.chatHistory.forgetSpace(id); return 0; }],
     ['attention', () => { env.attention.forgetSpace(id); return 0; }],
     ['facts', () => { env.facts.forgetSpace(id); return 0; }],
+    ['visits', () => { env.visits.forgetSpace(id); return 0; }],
     ['tags', () => env.tags.forgetSpace(id)],
     ['comments', () => env.comments.forgetSpace(id)],
     ['access requests', () => env.accessRequests.forgetSpace(id)],

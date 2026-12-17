@@ -25,7 +25,8 @@ import { plainData } from './lib/plain-data.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const { cleanManifest } = require('../server/modules.js');
-const { pickNext, orderNeeds, orderOn } = require('../server/today-rules.js');
+const { pickNext, orderNeeds, orderOn, changedText } = require('../server/today-rules.js');
+const { Visits } = require('../server/visits.js');
 const { occurrences } = require('../server/today.js');
 
 let n = 0;
@@ -98,6 +99,13 @@ await test('rules: Needs you is overdue (oldest first), due, answers (closing so
   assert.deepEqual(orderOn([row('on', 'B', { at: NOW + HOUR }), row('on', 'Whole', { allDay: true, at: NOW - 15 * HOUR }), row('on', 'A', { at: NOW - HOUR }), row('due', 'not on')]).map((r) => r.title), ['Whole', 'A', 'B']);
   assert.equal(orderNeeds(Array.from({ length: 80 }, (_, i) => row('due', `T${i}`, { at: i }))).length, 50);
   assert.equal(orderOn(Array.from({ length: 80 }, (_, i) => row('on', `T${i}`, { at: i }))).length, 50);
+});
+await test('rules: the catch-up sentence counts messages and changes, and says nothing for nothing', () => {
+  const portugal = sp('Portugal');
+  assert.equal(changedText({ space: portugal, messages: 12, lines: [{ added: 2, changed: 1 }] }), '12 new messages and 3 changes in Portugal.');
+  assert.equal(changedText({ space: portugal, messages: 1, lines: [] }), '1 new message in Portugal.');
+  assert.equal(changedText({ space: portugal, messages: 0, lines: [{ added: 1, changed: 0 }] }), '1 change in Portugal.');
+  assert.equal(changedText({ space: portugal, messages: 0, lines: [] }), '');
 });
 await test('occurrences: a weekly repeat on its day, a skipped day, a whole-day span, a monthly whole day', () => {
   const tz = 'America/New_York';
@@ -300,6 +308,148 @@ try {
     assert.deepEqual([bad.status, bad.json.error], [400, 'tz is a time zone, such as Europe/Lisbon.']);
     assert.equal((await today(mia, '')).status, 200, 'no tz reads the server\'s zone');
   });
+  // --- what changed (phase 2) --------------------------------------------------------------------------------------------
+  const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const seen = (who, body) => srv.call('POST', '/api/today/seen', { token: who.token, body });
+  const chat = async (who, spaceId, text) => assert.equal((await srv.call('POST', `/api/spaces/${spaceId}/chat`, { token: who.token, body: { text } })).status, 200, `chat in ${spaceId}`);
+  const entryFor = (r, spaceId) => r.json.changed.find((e) => e.space.id === spaceId);
+
+  await test('server: before the first mark there is no since and nothing changed; the mark makes visits.json, read back as written', async () => {
+    const r = await today(mia);
+    assert.deepEqual([r.json.since, r.json.changed], [null, []]);
+    assert.ok(Array.isArray(r.json.notices));
+    const before = Date.now();
+    const m = await seen(mia, {});
+    assert.equal(m.status, 200, m.text);
+    const at = Date.parse(m.json.seen);
+    assert.ok(at >= before && at <= Date.now(), 'seen is the moment marked');
+    const file = path.join(srv.dir, 'visits.json');
+    assert.ok(fs.existsSync(file), 'visits.json is made');
+    const stored = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.deepEqual(stored.people[mia.key], { home: at, spaces: {} });
+    assert.deepEqual(new Visits(srv.dir).of(mia.key), { home: at, spaces: {} }, 'a fresh read of the file gives the same mark');
+    assert.equal((await today(mia)).json.since, new Date(at).toISOString(), 'since is the mark');
+    assert.equal((await seen(mia)).status, 200, 'no body marks Home too');
+  });
+
+  await test('server: changed counts what others did, never my own, and nothing from a space I cannot enter', async () => {
+    assert.equal((await seen(mia, {})).status, 200);
+    await pause(5);
+    // Otto: one new task, one changed (made before the mark), two messages. Mia: her own task and message. The admin and
+    // Otto in the closed space and in Otto's own.
+    await put(...task('o1', 'Otto new task', nyDay(5)), A, otto.token);
+    await put(...task('t3', 'Pack (otto)', nyDay(4)), A, otto.token);
+    await put(...task('m1', 'Mia own task', nyDay(5)), A, mia.token);
+    await chat(otto, A, 'hello from otto');
+    await chat(otto, A, 'and again');
+    await chat(mia, A, 'mia says hi');
+    await put(...task('c9', 'SECRET other new', nyDay(5)), C, otto.token);
+    await chat(otto, C, 'SECRET chat in Otto Only');
+    await put(...task('b9', 'SECRET closed new', nyDay(5)), B, admin);
+    const r = await today(mia);
+    assert.equal(r.status, 200, r.text);
+    assert.deepEqual(r.json.changed.map((e) => e.space.id), [A], 'only Portugal');
+    const e = entryFor(r, A);
+    assert.deepEqual(Object.keys(e).sort(), ['lines', 'messages', 'since', 'space']);
+    assert.equal(e.messages, 2, 'two messages by Otto, not Mia\'s own');
+    assert.deepEqual(e.lines.map((l) => [l.module.id, l.kind, l.added, l.changed, l.by]), [['todo', 'task', 1, 1, ['otto']]]);
+    assert.doesNotMatch(JSON.stringify(r.json.changed), /SECRET|Otto new task|Pack/, 'counts and names, never an object\'s words');
+    assert.ok(!JSON.stringify(r.json.changed).includes(B) && !JSON.stringify(r.json.changed).includes(C), 'no closed space, no space not mine');
+    const o = await today(otto);
+    assert.deepEqual(o.json.changed, [], 'Otto has no mark yet');
+  });
+
+  await test('server: a closed space gives nothing to changed or notices; opened again, it counts', async () => {
+    assert.equal((await srv.call('PATCH', `/api/spaces/${B}`, { token: admin, body: { closed: false } })).status, 200);
+    const n = await srv.call('POST', `/api/modules/todo/notify?scope=space&space=${B}`, { token: otto.token, body: { title: 'SECRET notice in the bakery', to: 'space' } });
+    assert.equal(n.status, 200, n.text);
+    const open = await today(mia);
+    assert.ok(entryFor(open, B), 'open, the bakery has news for Mia');
+    assert.ok(open.json.notices.some((x) => x.title === 'SECRET notice in the bakery'), 'and its notice');
+    assert.equal((await srv.call('PATCH', `/api/spaces/${B}`, { token: admin, body: { closed: true } })).status, 200);
+    const shut = await today(mia);
+    assert.equal(entryFor(shut, B), undefined);
+    assert.doesNotMatch(shut.text, /SECRET|Hidden Bakery/, 'closed: no count, no name, no notice');
+    const bell = await srv.call('GET', '/api/notifications', { token: mia.token });
+    assert.ok(bell.json.notifications.some((x) => x.title === 'SECRET notice in the bakery'), 'the bell keeps its history; Today leaves it out');
+  });
+
+  await test('server: notices are the unread ones; read, they leave', async () => {
+    const n = await srv.call('POST', `/api/modules/todo/notify?scope=space&space=${A}`, { token: otto.token, body: { title: 'Packing list is up', to: 'space' } });
+    assert.equal(n.status, 200, n.text);
+    const r = await today(mia);
+    const notice = r.json.notices.find((x) => x.title === 'Packing list is up');
+    assert.ok(notice, 'the unread notice is listed');
+    assert.equal(notice.read, false);
+    assert.equal(notice.spaceId, A);
+    assert.equal(typeof notice.moduleName, 'string', 'as the bell lists it, with its module\'s name');
+    assert.equal((await srv.call('POST', '/api/notifications/read', { token: mia.token, body: { id: notice.id } })).status, 200);
+    assert.ok(!(await today(mia)).json.notices.some((x) => x.id === notice.id), 'read, it leaves');
+  });
+
+  await test('server: Home\'s mark clears the New rows; a space\'s own mark clears that space', async () => {
+    assert.ok(entryFor(await today(mia), A), 'Portugal has news');
+    assert.equal((await seen(mia, {})).status, 200);
+    assert.deepEqual((await today(mia)).json.changed, [], 'seen: nothing new');
+    await pause(5);
+    await chat(otto, A, 'one more');
+    const r = await today(mia);
+    assert.deepEqual([entryFor(r, A)?.messages, entryFor(r, A)?.lines], [1, []], 'a new message after the mark');
+    const m = await seen(mia, { space: A });
+    assert.equal(m.status, 200, m.text);
+    assert.equal(entryFor(await today(mia), A), undefined, 'entering Portugal clears Portugal');
+    assert.notEqual((await today(mia)).json.since, m.json.seen, 'a space\'s mark is not Home\'s');
+  });
+
+  await test('server: rule 6 catch-up and rule 8 back come from the visits record', async () => {
+    const cat = await mk('cat');
+    const D = await space('Quiet Cove', [cat.key, otto.key]);
+    const E = await space('Second Cove', [cat.key]);
+    assert.equal((await today(cat)).json.next, null, 'nothing yet');
+    assert.equal((await seen(cat, {})).status, 200);
+    await pause(5);
+    await chat(otto, D, 'are you there?');
+    const r = await today(cat);
+    assert.deepEqual([r.json.next?.why, r.json.next?.text, r.json.next?.row], ['catch-up', '1 new message in Quiet Cove.', { space: entryFor(r, D).space }]);
+    assert.equal(r.json.start, null);
+    assert.equal((await seen(cat, { space: E })).status, 200);
+    await pause(5);
+    assert.equal((await seen(cat, { space: D })).status, 200);
+    const b = await today(cat);
+    assert.deepEqual([b.json.next?.why, b.json.next?.text, b.json.next?.row?.space?.id], ['back', 'Back to Quiet Cove.', D], 'the space entered last');
+    // Gone with the account.
+    assert.equal((await srv.call('DELETE', `/api/users/${cat.key}`, { token: admin })).status, 200);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(srv.dir, 'visits.json'), 'utf8')).people[cat.key], undefined, 'the person\'s record goes with them');
+  });
+
+  await test('server: seen refuses a bad body, a space not mine, a closed one; and who GET refuses', async () => {
+    const SHAPE = 'Send {} for Home, or { "space": "<id>" } for the space entered.';
+    assert.equal((await seen(mia, 'home')).status, 400, 'not an object (the JSON reader refuses it first)');
+    for (const body of [[], { space: 5 }, { space: '' }, { space: 'a b' }, { home: true }, { space: A, more: 1 }]) {
+      const r = await seen(mia, body);
+      assert.deepEqual([r.status, r.json?.error], [400, SHAPE], JSON.stringify(body));
+    }
+    const notMine = await seen(mia, { space: C });
+    assert.deepEqual([notMine.status, notMine.json.error], [404, 'no such space']);
+    const none = await seen(mia, { space: 'nosuchspace' });
+    assert.deepEqual([none.status, none.json.error], [404, 'no such space']);
+    const closed = await seen(mia, { space: B });
+    assert.deepEqual([closed.status, closed.json.error], [403, 'This space is closed for set up.']);
+    assert.equal(new Visits(srv.dir).of(mia.key).spaces[B], undefined, 'nothing marked for it');
+    const out = await srv.call('POST', '/api/today/seen', { body: {} });
+    assert.deepEqual([out.status, out.json.error], [401, 'sign in first']);
+    const me = (await srv.call('GET', '/api/me', { token: admin })).json;
+    const key = await srv.call('POST', `/api/today/seen?s=${encodeURIComponent(me.streamKey)}`, { body: {} });
+    assert.deepEqual([key.status, key.json.error], [401, 'The access key has no Today. Sign in to see yours.']);
+    const link = (await srv.call('POST', `/api/spaces/${A}/guest-link`, { token: admin, body: {} })).json.space.guestToken;
+    const guest = await srv.call('POST', `/api/today/seen?guest=${encodeURIComponent(link)}`, { body: {} });
+    assert.deepEqual([guest.status, guest.json.error], [403, 'Guests have no Today.']);
+    const agent = (await srv.call('GET', '/api/users', { token: admin })).json.users.find((u) => u.agent);
+    const agentToken = (await srv.call('POST', `/api/users/${agent.key}/token`, { token: admin })).json.token;
+    const asAgent = await srv.call('POST', '/api/today/seen', { token: agentToken, body: {} });
+    assert.equal(asAgent.status, 403, asAgent.text);
+  });
+
   await test('server: nobody in a space has start no-spaces; spaces with nothing say nothing', async () => {
     const lone = await mk('lone');
     const r = await today(lone);
@@ -338,6 +488,8 @@ try {
     const big = await seeded.mk('big');
     const ids = [];
     for (let s = 0; s < 30; s += 1) ids.push(await seeded.space(`Space ${s}`, [big.key]));
+    assert.equal((await big2.call('POST', '/api/today/seen', { token: big.token, body: {} })).status, 200, 'Home seen before everything below is written');
+    await new Promise((resolve) => setTimeout(resolve, 5));
     await stop(big2);
     let count = 0;
     for (const id of ids) {
@@ -361,7 +513,9 @@ try {
     assert.equal(first.json.needs.length, 50);
     assert.equal(first.json.on.length, 50);
     assert.deepEqual(again.json, first.json);
-    console.log(`check-today: 30 spaces, ${count} objects: ${Math.round(cold)} ms the first time (files loaded), ${Math.round(warm)} ms again (rows kept)`);
+    assert.equal(first.json.changed.length, 30, 'what changed, in every space');
+    assert.ok(first.json.changed.every((e) => e.lines.reduce((n, l) => n + l.added + l.changed, 0) === 35), 'all 35 objects a space were made by someone else since the mark');
+    console.log(`check-today: 30 spaces, ${count} objects, all new since the mark: ${Math.round(cold)} ms the first time (files loaded), ${Math.round(warm)} ms again (rows kept)`);
     assert.ok(cold < 3000, `the first read took ${Math.round(cold)} ms`);
     assert.ok(warm < 1000, `a kept read took ${Math.round(warm)} ms`);
   });

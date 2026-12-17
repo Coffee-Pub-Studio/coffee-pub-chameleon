@@ -56,6 +56,16 @@ function dayWords(row, tz) {
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const inSpace = (row) => (row.space && row.space.name ? ` in ${row.space.name}` : '');
 
+// The sentence for one space's entry in `changed` (server/today.js), for rule 6: "12 new messages and 3 changes in
+// Portugal." A change is an object others made or changed; '' when there is nothing.
+function changedText({ space, messages = 0, lines = [] }) {
+  const things = lines.reduce((n, l) => n + (l.added || 0) + (l.changed || 0), 0);
+  const parts = [];
+  if (messages) parts.push(plural(messages, 'new message', 'new messages'));
+  if (things) parts.push(plural(things, 'change', 'changes'));
+  return parts.length && space ? `${parts.join(' and ')} in ${space.name}.` : '';
+}
+
 // The one next step: { why, text, row } or null. `input`:
 //   now      the moment, in milliseconds
 //   tz       the person's zone, for the words
@@ -63,8 +73,8 @@ const inSpace = (row) => (row.space && row.space.name ? ` in ${row.space.name}` 
 //   needs    rows (overdue, due, answer, ask), in any order
 //   on       rows on today, in any order
 //   upcoming the next thing on after today, or null (rule 7)
-//   changed  [{ space, count, text }]: what is new since my last visit (rule 6; none until the visits record is built)
-//   back     { space } the space I entered last, or null (rule 8; none until the visits record is built)
+//   changed  [{ space, count, text }]: what is new since my last visit (rule 6; from the visits record, server/visits.js)
+//   back     { space } the space I entered last, or null (rule 8; from the visits record)
 // A rule with nothing to go on is passed over. The sentence always says why; `row` is what the button opens (a row with
 // `ref`, or { space } to enter a space).
 function pickNext({ now, tz = 'UTC', calls = [], needs = [], on = [], upcoming = null, changed = [], back = null } = {}) {
@@ -111,4 +121,4 @@ function pickNext({ now, tz = 'UTC', calls = [], needs = [], on = [], upcoming =
   return null;
 }
 
-module.exports = { orderNeeds, orderOn, pickNext, WHYS, CAP };
+module.exports = { orderNeeds, orderOn, pickNext, changedText, WHYS, CAP };
