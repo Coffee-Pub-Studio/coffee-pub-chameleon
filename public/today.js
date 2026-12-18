@@ -39,8 +39,14 @@
 // pace ("Behind by 5 days", from its `phases.pace`), its next phase ("Tiling in 17 days", `phases.next`) and, for a vote, when it
 // closes. Where the read says none of these, nothing is drawn: no reason is ever written by hand. Under it, "Then": up to three of the
 // other rows (Needs you first, then what is still on today), each with its status label and one line of its space's context, and a
-// button to the whole Needs you list. Status reads as words in its colour with a shape (principle 8): a triangle for late, a clock
-// for due or behind, a check for on track.
+// button to the whole Needs you list. Status reads as words in its colour with a shape (principle 8): a triangle for late (the shared
+// mark, .sdk-mark), a clock for due, a check for on track; the pace is the shared .sdk-pace, an arrow down when behind or late and up
+// when ahead, with its words.
+//
+// The week (plan-home-vision.md, phase 7): under the next step and Then, the seven days of the read's `week` (today first), each day's
+// entries with the shared marks by kind (.sdk-mark: an event a circle, due a square, a vote closing a diamond), the time when there is
+// one, the space's name, and "+N more" for the rest. An entry opens its object as a row does. A day with nothing says nothing; a week
+// with nothing is not drawn at all.
 import { api, escapeHtml, iconClasses, word, verb } from '/brand.js';
 import { tileRefTarget } from '/primary-nav.js';
 import { openRef } from '/dashboard.js';
@@ -100,10 +106,14 @@ const ASK_ICONS = { access: 'user-plus' };
 
 // A status's shape, by its tone (plan-home-vision.md, principle 8): a triangle for late, a clock for due or behind, a check for on
 // track (and for done). The words always come with it.
+// Late is the shared mark (.sdk-mark, system.css): the same triangle the week and every page use. The words come with it, so it is
+// hidden from a screen reader.
 const SHAPE = { danger: 'triangle-exclamation', warn: 'clock', ok: 'check', neutral: 'check' };
+const markHtml = (kind) => `<span class="sdk-mark" data-kind="${kind}" aria-hidden="true"></span>`;
+const shapeHtml = (tone, fw = '') => (tone === 'danger' ? markHtml('late') : `<i class="fa-solid fa-${SHAPE[tone] || 'circle-info'}${fw}" aria-hidden="true"></i>`);
 // As words in the status colour with the shape and no fill (.home-status): inside a line of other words (Why now, a Then row's context).
-const wordsHtml = (tone, words) => `<span class="home-status" data-tone="${tone}"><i class="fa-solid fa-${SHAPE[tone] || 'circle-info'} fa-fw" aria-hidden="true"></i> ${escapeHtml(words)}</span>`;
-const statusHtml = (tone, words, cls = '') => `<span class="sdk-status${cls ? ` ${cls}` : ''}" data-tone="${tone}"><i class="fa-solid fa-${SHAPE[tone] || 'circle-info'}" aria-hidden="true"></i>${escapeHtml(words)}</span>`;
+const wordsHtml = (tone, words) => `<span class="home-status" data-tone="${tone}">${shapeHtml(tone, ' fa-fw')} ${escapeHtml(words)}</span>`;
+const statusHtml = (tone, words, cls = '') => `<span class="sdk-status${cls ? ` ${cls}` : ''}" data-tone="${tone}">${shapeHtml(tone)}${escapeHtml(words)}</span>`;
 // How urgent a Needs you row is, as the status label at its end (words first, the tone second): overdue in the danger tone,
 // due today (and a vote that closes today) in the warn tone; the rest of the answers and the asks stay quiet text, so the late
 // things are what the eye finds.
@@ -164,19 +174,23 @@ const phasesOf = (r) => {
   const s = r && r.space && r.space.id ? spacesById.get(r.space.id) : null;
   return s && s.phases && typeof s.phases === 'object' ? s.phases : null;
 };
-// A space's pace as a status, from its `phases` (plan-home-vision.md, principle 8): { tone, icon, words }, a triangle for late, a
-// clock for behind, a check for on pace or ahead; null when the phase is not judged or is done. The space cards (space.js) read its
-// tone and words and draw an arrow in place of the shape.
+// A space's pace as a status, from its `phases` (plan-home-vision.md, principle 8): { tone, dir, words }; `dir` is the arrow of the
+// shared .sdk-pace, 'down' when behind or late, 'up' when ahead, '' on pace; null when the phase is not judged or is done. The space
+// cards (space.js) draw the same.
 export function paceStatus(p) {
   const pace = p && p.pace;
   if (!pace || typeof pace.words !== 'string' || !pace.words || pace.state === 'done') return null;
   const tone = ['danger', 'warn', 'ok'].includes(pace.tone) ? pace.tone : 'neutral';
-  return { tone, icon: SHAPE[tone], words: pace.words };
+  const dir = pace.state === 'behind' || pace.state === 'late' ? 'down' : pace.state === 'ahead' ? 'up' : '';
+  return { tone, dir, words: pace.words };
 }
-// The space's pace as status words ("Behind by 5 days", a clock in the warn colour), or ''.
+// The space's pace: the arrow and its words (.sdk-pace, "Behind by 5 days" with an arrow down in the warn colour); on pace, the words
+// with a check (principle 8); or ''.
 function paceHtml(p) {
   const pace = paceStatus(p);
-  return pace ? wordsHtml(pace.tone, pace.words) : '';
+  if (!pace) return '';
+  if (!pace.dir) return wordsHtml(pace.tone, pace.words);
+  return `<span class="sdk-pace" data-dir="${pace.dir}" data-tone="${pace.tone}"><i class="fa-solid fa-arrow-${pace.dir} fa-fw sdk-pace-arrow" aria-hidden="true"></i><span class="sdk-pace-words">${escapeHtml(pace.words)}</span></span>`;
 }
 // The space's next phase in words ("Tiling in 17 days"), or ''.
 const nextPhase = (p) => (p && typeof p.next === 'string' ? p.next : '');
@@ -258,6 +272,58 @@ function thenHtml(needs, next) {
     + '<h3 class="sdk-group-head today-then-head" id="today-then-title">Then</h3>'
     + `<ul class="sdk-list today-list" data-joined aria-labelledby="today-then-title">${picked.map(({ r, i }) => rowHtml(r, i, true)).join('')}</ul>`
     + all
+    + '</div>';
+}
+
+// --- The week (plan-home-vision.md, phase 7): the read's `week`, seven days from today. ---------------------------------------------
+const WEEK_MARK = { event: 'event', due: 'due', decision: 'decision' }; // an entry's kind, as the shared mark's
+const WEEK_WORD = { event: 'Event', due: 'Due', decision: 'Decision' }; // and as words, for a screen reader
+let weekEntries = []; // what the week's links point at, by data-week
+// "Today", else "Sat 19": a day of the week, short, with its date.
+function weekDayLabel(ymd, i) {
+  if (i === 0) return { day: 'Today', date: '', full: `Today, ${dayHeading(ymd)}` };
+  const ms = Date.parse(`${ymd}T12:00:00Z`);
+  if (!Number.isFinite(ms)) return { day: '', date: '', full: '' };
+  const f = (o) => new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', ...o }).format(new Date(ms));
+  return { day: f({ weekday: 'short' }), date: f({ day: 'numeric' }), full: dayHeading(ymd) };
+}
+function weekEntryHtml(e) {
+  const i = weekEntries.push(e) - 1;
+  const kind = WEEK_MARK[e.kind] || 'event';
+  // Its object's address, as a row's; one with no object enters its space (the card's own address).
+  const href = isRef(e.ref) ? tileRefTarget(e.ref).href : e.space && typeof e.space.id === 'string' ? `/#join=${encodeURIComponent(e.space.id)}` : '#';
+  const ms = e.time ? Date.parse(e.time) : NaN;
+  const time = !e.allDay && Number.isFinite(ms) ? new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(ms)) : '';
+  const space = e.space && e.space.name ? e.space.name : '';
+  return `<li><a class="today-week-entry" href="${escapeHtml(href)}" data-week="${i}" data-kind="${kind}">`
+    + `${markHtml(kind)}<span class="today-week-what"><span class="visually-hidden">${WEEK_WORD[kind]}: </span>`
+    + `<span class="today-week-title">${time ? `<time class="today-week-time">${escapeHtml(time)}</time> ` : ''}${escapeHtml(e.title || 'Untitled')}</span>`
+    + (space ? `<span class="today-week-space">${escapeHtml(space)}</span>` : '')
+    + '</span></a></li>';
+}
+// The strip: its head with the key (the three marks in words), then a column a day. '' when the whole week holds nothing.
+function weekHtml(week) {
+  weekEntries = [];
+  const days = (Array.isArray(week) ? week : []).filter((d) => d && typeof d.day === 'string').slice(0, 7);
+  const count = (d) => (Array.isArray(d.entries) ? d.entries.length : 0) + (Number(d.more) > 0 ? Number(d.more) : 0);
+  if (!days.some((d) => count(d) > 0)) return '';
+  const kinds = new Set(days.flatMap((d) => (Array.isArray(d.entries) ? d.entries : []).map((e) => WEEK_MARK[e.kind] || 'event')));
+  const key = ['event', 'due', 'decision'].filter((k) => kinds.has(k))
+    .map((k) => `<li>${markHtml(k)}${WEEK_WORD[k]}</li>`).join('');
+  const cols = days.map((d, i) => {
+    const label = weekDayLabel(d.day, i);
+    const entries = Array.isArray(d.entries) ? d.entries.filter((e) => e && typeof e === 'object') : [];
+    const more = Number(d.more) > 0 ? Number(d.more) : 0;
+    const n = entries.length + more;
+    return `<li class="today-week-day"${i === 0 ? ' data-today' : ''}${n ? '' : ' data-empty'}>`
+      + `<h4 class="today-week-label"><span aria-hidden="true">${escapeHtml(label.day)}${label.date ? ` <b>${escapeHtml(label.date)}</b>` : ''}</span><span class="visually-hidden">${escapeHtml(label.full)}${n ? `, ${plural(n, 'thing', 'things')}` : ', nothing'}</span></h4>`
+      + (entries.length ? `<ul class="today-week-list">${entries.map(weekEntryHtml).join('')}</ul>` : '')
+      + (more ? `<p class="today-week-more">+${more} more</p>` : '')
+      + '</li>';
+  }).join('');
+  return '<div class="today-week" id="today-week">'
+    + `<div class="today-week-head"><h3 class="sdk-group-head" id="today-week-title">This week</h3>${key ? `<ul class="today-week-key" aria-label="Key">${key}</ul>` : ''}</div>`
+    + `<ol class="today-week-days" aria-labelledby="today-week-title">${cols}</ol>`
     + '</div>';
 }
 
@@ -451,6 +517,8 @@ function draw(data) {
   else brief = { state: 'idle', text: '', error: '' };
   // Then: what comes after the next step, under it.
   if (data.next && data.next.text) html += thenHtml(needs, nextRow);
+  // The week: the next seven days across the spaces, under the next step and Then; nothing when it holds nothing.
+  html += weekHtml(data.week);
   html += groupHtml('needs', 'Needs you', 'fa-solid fa-circle-exclamation', needs, 0, rowHtml, tallyHtml(needs));
   html += groupHtml('on', 'Today', 'fa-solid fa-calendar-day', on, needs.length, rowHtml, daylineHtml(on));
   // New since the last visit to Home. Before the first mark `since` is null and nothing is new. The notices (`data.notices`)
@@ -555,12 +623,12 @@ function onClick(event) {
     if (c && c.space && hooks.enterSpace) hooks.enterSpace(c.space.id);
     return;
   }
-  const link = event.target.closest('.today-row, .today-then-row');
+  const link = event.target.closest('.today-row, .today-then-row, .today-week-entry');
   if (!link) return;
   // A click meant for a new tab or window is the browser's.
   if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
-  go(rows[Number(link.dataset.row)]);
+  go(link.dataset.week !== undefined ? weekEntries[Number(link.dataset.week)] : rows[Number(link.dataset.row)]);
 }
 // Open a row: its object in its space (as a tile opens one), an ask where it is answered (as the bell opens it), or its space
 // when it names neither.

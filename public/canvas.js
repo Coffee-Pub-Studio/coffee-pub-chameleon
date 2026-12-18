@@ -2635,7 +2635,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     takeWorkspace(tab, base, { lock, start });
     if (request) {
       openList([request.module]);
-      openRef(request.ref);
+      if (request.ref) openRef(request.ref); // no pointer: the module alone (a module button on Home)
       return;
     }
     openWorkspace(start);

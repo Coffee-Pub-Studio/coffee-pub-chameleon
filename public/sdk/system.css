@@ -6313,6 +6313,70 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
 .sdk-lateline-day[data-kind="late"] { width: 10px; height: 9px; border-radius: 0; background: var(--status-danger-fill); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 .sdk-lateline-day[data-kind="late"][data-today] { width: 14px; height: 12px; }
 .sdk-lateline-more { flex: none; color: var(--text-muted); font-size: var(--text-12); font-weight: var(--weight-strong); }
+
+/* ---- over the target: the part of a bar past it, hatched in the danger colour (a budget spent past its target) ----
+   In a bar with .sdk-progress-over the fill stops at the target (its --pct) and .sdk-progress-over runs from the target (--at, the same
+   share) to the end, striped so the shape and not only the colour says "over". Its words say how much ("$1,400 over the $16,000 target").
+   .sdk-progress.over (the whole track in the danger fill) stays for a bar that does not know where its target sits. */
+.sdk-progress-over {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: var(--at, 0%);
+  display: block;
+  background: repeating-linear-gradient(135deg, var(--pg-over) 0 3px, color-mix(in srgb, var(--pg-over) 45%, transparent) 3px 6px);
+}
+.sdk-progress-over[hidden] { display: none; }
+
+/* ---- the marks: one small shape for each kind of thing, the same on every page (plan-home-vision.md, 5b) ----
+   .sdk-mark with data-kind: "event" a circle (something on a day), "due" a square (due that day), "late" a triangle in the danger colour,
+   "decision" a diamond (a vote or a choice to make), "safe" a hollow ring in the OK colour (safe to leave), "look" a ring in the warn
+   colour with a dot (needs a look). The shape says the kind, so the colour is never the only cue. A mark is never alone: words beside it
+   say the same (then it is aria-hidden="true"), or it carries its own name (role="img" and aria-label="Due"), or a .visually-hidden word
+   after it. --mk is its size (10px; 12px beside a heading). Its ink is muted text (4.5 to 1), the status fills for late, safe and look
+   (3 to 1 as marks). */
+.sdk-mark {
+  --mk: 10px;
+  --mk-ink: var(--text-muted);
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  width: var(--mk);
+  height: var(--mk);
+  vertical-align: -1px;
+  background: var(--mk-ink);
+}
+.sdk-mark[hidden] { display: none; }
+.sdk-mark[data-kind="event"] { border-radius: var(--radius-round); }
+.sdk-mark[data-kind="due"] { width: calc(var(--mk) - 1px); height: calc(var(--mk) - 1px); border-radius: var(--radius-min); }
+.sdk-mark[data-kind="late"] { --mk-ink: var(--status-danger-fill); width: calc(var(--mk) + 1px); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.sdk-mark[data-kind="decision"] { width: calc(var(--mk) + 1px); height: calc(var(--mk) + 1px); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.sdk-mark:is([data-kind="safe"], [data-kind="look"]) { border: 2px solid var(--mk-ink); border-radius: var(--radius-round); background: none; }
+.sdk-mark[data-kind="safe"] { --mk-ink: var(--status-ok-mark); }
+.sdk-mark[data-kind="look"] { --mk-ink: var(--status-warn-fill); background: radial-gradient(circle, var(--mk-ink) 0 1.5px, transparent 2px); }
+
+/* ---- the pace: an arrow and its words (behind or ahead of plan) ----
+   .sdk-pace holds .sdk-pace-arrow (an icon, aria-hidden) and .sdk-pace-words. data-dir="down" (behind, or late) points the arrow down in
+   the warn colour, "up" (ahead) up in the OK colour; no data-dir is on pace, the words alone. data-tone (danger, warn, ok) sets the colour
+   when the status says otherwise (late is danger). The words always come with the arrow: "Behind by 5 days". */
+.sdk-pace {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--text-muted);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+.sdk-pace[hidden], .sdk-pace-arrow[hidden] { display: none; }
+.sdk-pace-arrow { flex: none; }
+.sdk-pace-words { min-width: 0; }
+.sdk-pace[data-dir="down"] { color: var(--status-warn-text); }
+.sdk-pace[data-dir="up"] { color: var(--status-ok-text); }
+.sdk-pace[data-tone="danger"] { color: var(--status-danger-text); }
+.sdk-pace[data-tone="warn"] { color: var(--status-warn-text); }
+.sdk-pace[data-tone="ok"] { color: var(--status-ok-text); }
 /* progress:end */
 
 /* ================= Outline (host.ui.outline) =================
