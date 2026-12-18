@@ -2,7 +2,7 @@
 
 **Audience:** a developer changing how Today is worked out, how Brief me asks the AI, or what an agent may read of it.
 
-Today is the top of Home. The contract, field by field, is in [api-today](../api/api-today.md); what a person sees is in [Spaces](../userguides/userguide-spaces.md), "Today". The plan is [plan-today](../plans/plan-today.md). This page is the shape and the reasons.
+Today is the top of Home, and the one read behind each space's card and overview there. The contract, field by field, is in [api-today](../api/api-today.md); what a person sees is in [Spaces](../userguides/userguide-spaces.md), "Today". The plan is [plan-today](../plans/plan-today.md). This page is the shape and the reasons.
 
 ## One answer, worked out once
 
@@ -11,6 +11,8 @@ Today is the top of Home. The contract, field by field, is in [api-today](../api
 - `GET /api/today` draws the page. It adds `brief`, whether Brief me is offered.
 - `POST /api/today/brief` says the same answer in a paragraph.
 - `GET /api/agent/today` gives an agent its own, narrower answer (`agent: true`).
+
+`week` and each space row's `doors` come out of the same pass as `needs` and `on` (`gather` in `server/today.js` fills `weekPool` and the per-space module list as it reads each module's rows), so they follow the same spaces, roles and permissions and a second read is never made for them. They are for the person's own answer only: an agent's has neither. The read carries no space-level buckets; they were added and then removed (#1799, #1806).
 
 `todayOf` writes nothing. The visits marks are written only by `POST /api/today/seen`.
 
@@ -36,4 +38,4 @@ It counts as one read, and the owner's log says "Read its Today" (`public/agent-
 
 ## Checked
 
-`tools/check-today.mjs` (the rules, the routes, Brief me and `read_today` on throwaway servers), `tools/check-today-page.mjs` (the page), `tools/check-prompts.mjs` (`brief@1` and its golden files), `tools/check-agent-tokens.mjs` and `tools/check-mcp.mjs` (the gate's list and the tool). This page was written from the diff of #1792 (`efd8a309`), read as code. None of the checks was run for it, and no brief was made by a real AI service.
+`tools/check-today.mjs` (the rules, the routes, Brief me and `read_today` on throwaway servers), `tools/check-today-page.mjs` (the page), `tools/check-prompts.mjs` (`brief@1` and its golden files), `tools/check-agent-tokens.mjs` and `tools/check-mcp.mjs` (the gate's list and the tool). This page was written from the diff of #1792 (`efd8a309`), and the week and doors paragraph from `server/today.js` on `16ebe1eb`, read as code. None of the checks was run for it, and no brief was made by a real AI service.

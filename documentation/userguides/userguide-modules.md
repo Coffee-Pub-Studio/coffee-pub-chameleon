@@ -59,7 +59,7 @@ A module can have **settings** that a template sets. A setting the template **dr
 ## Show a module under another name
 
 Every module, the built-in Conference and Chat included, has **Shown as**: an icon and a name this environment
-shows the module as, everywhere: the top bar, Home's Modules column (beside a card's own title), the
+shows the module as, everywhere: the top bar, the module buttons on Home's cards, the
 Roles grid ("Tool: Itinerary"), Set up's **Modules** tab and each module's header, the line in Set up that says what the Workspace opens with, pop-out windows,
 Module Configuration, notifications and messages. Only an owner can change it.
 

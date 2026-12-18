@@ -2,7 +2,7 @@
 
 **Audience:** a developer changing Today (`server/today.js`, `server/today-rules.js`, `public/today.js`), and a module author who wants a kind of object to show on Today.
 
-Today is the top of Home: the date, one next step, what needs the signed-in person and what is on today. The server reads the objects the person may see and works everything out; the page only draws it. The plan is [plan-today](../plans/plan-today.md). What a person sees is in [Spaces](../userguides/userguide-spaces.md), "Today". This page is what is built: the read, the visits mark and the page (phases 1 to 3 of the plan's five), the manifest line on Itinerary, Project and Goals (phase 4's module part), and phase 5: **Brief me** and an agent's `read_today`.
+Today is the top of Home: the date, one next step, what needs the signed-in person, what is on today and the week ahead; the same read draws each space's card and its overview. The server reads the objects the person may see and works everything out; the page only draws it. The plan is [plan-today](../plans/plan-today.md). What a person sees is in [Spaces](../userguides/userguide-spaces.md), "Today". This page is what is built: the read, the visits mark and the page (phases 1 to 3 of the plan's five), the week and each space's doors ([plan-home-vision](../plans/plan-home-vision.md), phases 5 and 7), the manifest line on Itinerary, Project and Goals (phase 4's module part), and phase 5: **Brief me** and an agent's `read_today`.
 
 Every error is `{ "error": "<sentence>" }`.
 
@@ -26,6 +26,7 @@ For a signed-in person's session. One request answers the whole page: Today, the
   "since": "2026-12-16T18:04:11.000Z",
   "needs": [ { "...": "rows, as below" } ],
   "on": [ { "...": "rows, as below" } ],
+  "week": [ { "...": "see The week" } ],
   "changed": [ { "...": "see Changed" } ],
   "notices": [ { "...": "see Notices" } ],
   "spaces": [ { "...": "see The space rows" } ],
@@ -41,6 +42,7 @@ For a signed-in person's session. One request answers the whole page: Today, the
 | `next` | The one next step, or `null` when no rule matches. `{ why, text, row }`: `why` says which rule matched, `text` is the sentence the page shows, `row` is what the button opens. |
 | `needs` | What needs this person: overdue first (the oldest first), then due today, then answers (closing soonest, else the oldest made), then asks. At most 50. |
 | `on` | What is on today: whole-day entries first, then the rest by time. At most 50. |
+| `week` | The next seven days, today first, entries by day. See The week. |
 | `changed` | What is new, a space at a time. At most 50. See Changed. |
 | `notices` | The person's unread bell notices. At most 50. See Notices. |
 | `spaces` | One row for each space the person is in and may enter, in the order Home draws them. At most 100. See The space rows. |
@@ -61,7 +63,7 @@ For a signed-in person's session. One request answers the whole page: Today, the
 | `days` | Whole days from today to the row's day: `-2` two days ago, `0` today, `3` in three days. `null` for an answer with no closing time. |
 | `space` | `{ id, name, icon }` of the space the object is in. |
 | `module` | `{ id, name, icon }` of the module that holds it, as this space shows it. `null` for an ask row. |
-| `kind`, `ref` | The kind of object, and a pointer `{ module, kind, scope: "space", space, id }` the page opens as a Home tile does. |
+| `kind`, `ref` | The kind of object, and a pointer `{ module, kind, scope: "space", space, id }` the page opens in its space with the module open on it (`openRef` in `public/dashboard.js`). |
 
 ### An ask row
 
@@ -86,6 +88,20 @@ The same rows always give the same answer, and no AI is involved. The rules are 
 | 9 | none | Nothing above. | `next` is `null` and `start` says why. |
 
 All nine rules are fed. A person with a mark on Home and nothing for rules 1 to 7 gets rule 8 when they have entered a space, else `next: null`. A `catch-up` or `back` next step carries `row: { space }`, so the button enters that space.
+
+## The week
+
+`week` is always seven days, today first, for the week strip and a space's overview: `[{ day, entries, more }]`. `day` is `YYYY-MM-DD` in `tz`. An entry is `{ space, module, title, kind, time, allDay, ref }`: `space` is `{ id, name, icon }`, `module` is `{ id, name, icon }`, `ref` is the same pointer a row has, and `time` is an ISO time, or `null` for a whole-day entry (`allDay` is `true`).
+
+| `kind` | What it is |
+|---|---|
+| `event` | A dated object on that day (what `on` lists for today, for each of the seven days). A repeating object is read in its own zone. A whole-day entry that began earlier and runs on is shown on today. |
+| `due` | An object that is not done and due that day, for this person (the same rule as `needs`' due rows). Late rows stay in `needs`; `week` holds the day itself and the six after. |
+| `decision` | A vote or answer this person has not given, on the day it closes. |
+
+Within a day, whole-day entries come first, then by time, then by title. A day carries at most 5 entries; `more` counts the rest (`0` when none were left out). Only the spaces and modules the person may read, as `on` is. A pair (a dated object and its Calendar twin) is offered once. An agent's `GET /api/agent/today` has no `week`.
+
+`more` is for the whole day, across every space, so a space's overview can't say how many of a day's hidden entries are its own (#1817).
 
 ## Changed
 
@@ -115,7 +131,8 @@ A space with no mark yet (neither Home's nor its own) gives no entry, since ther
 ```json
 { "id": "a1b2c3d4", "name": "Portugal", "icon": "plane", "here": 2, "inCall": 1, "faces": [ { "key": "k3m9", "name": "Ana" } ],
   "phases": { "...": "see below" }, "facts": [ { "module": "budget", "icon": "wallet", "text": "EUR 800 of 1,200" } ],
-  "factsAt": "2026-12-16T09:00:00.000Z", "needs": 2, "changed": 5, "visited": "2026-12-15T20:10:00.000Z" }
+  "factsAt": "2026-12-16T09:00:00.000Z", "doors": [ { "module": "todo", "name": "To-do", "needs": 2 }, { "module": "calendar", "name": "Calendar", "needs": 0 } ],
+  "needs": 2, "changed": 5, "visited": "2026-12-15T20:10:00.000Z" }
 ```
 
 | Field | What it holds |
@@ -125,6 +142,7 @@ A space with no mark yet (neither Home's nor its own) gives no entry, since ther
 | `phases` | `null` when the space has no phases; else what the status strip says, from the same rule (`public/phases.js`) on the person's today. |
 | `facts` | Up to two chips the space's modules last reported (`host.facts`), only from modules the person may read there. A fact's day is put in words and a past one is left out: `{ module, icon, text, value?, progress? }`. |
 | `factsAt` | The oldest report's time among them (ISO), or `null`. A fact is as fresh as its module's last report, so the page may say its age. |
+| `doors` | The modules that are on in the space and that the person may read, in install order (not a space's own order, #1815): `[{ module, name, needs }]`. `name` is the name this space shows the module as; `needs` is how many of that module's rows in `needs` are in this space. The page draws a button for each. |
 | `needs` | How many of `needs` (before the cap of 50) are in this space. |
 | `changed` | How many new things there are (messages and objects, as `changed` counts them); `0` with no mark yet. |
 | `visited` | When the person last entered the space (ISO), or `null`. |
@@ -253,17 +271,25 @@ Six bundled kinds use it:
 
 ## The page
 
-`public/today.js` draws the answer as a section at the top of Home's middle column (`#today` in `public/space.html`). It reads `GET /api/today` when Home comes into view, when the browser tab becomes visible again and when the bell's notification arrives while Home shows. There is no timer. It draws with the shared pieces (the banner, the row, the group head, the badge, the skeleton and the empty line) and the theme's tokens, and opens a row as a Home tile does (`openRef` in `public/dashboard.js`); an ask row opens its `ask.href`. A guest, the access key and an agent are refused by the route, and the page then draws nothing and shows no error. **Brief me** is drawn under the next step only when the answer says `brief: true`. It reads **Brief me**, then "Writing the brief..." while it waits, then the paragraph with **Close**; a failure says "Couldn't write the brief. Try again." with **Try again** (a limit, such as the 30 seconds, says its own sentence). It never changes the rows or the next step, and Today's own read never waits for it. The start slot, `#today-start`, holds the plain line "You're not in any <spaces> yet." (no spaces) or "Nothing needs you today." (`start` is set), until onboarding fills it.
+`public/today.js` draws the answer as a section at the top of Home (`#today` in `public/space.html`). It reads `GET /api/today` when Home comes into view, when the browser tab becomes visible again and when the bell's notification arrives while Home shows. There is no timer. It draws with the shared pieces (the banner, the row, the group head, the badge, the marks, the skeleton and the empty line) and the theme's tokens, and opens a row in its space with the module open on it (`openRef` in `public/dashboard.js`); an ask row opens its `ask.href`. A guest, the access key and an agent are refused by the route, and the page then draws nothing and shows no error. From top to bottom it draws:
+
+- **The next step**, a banner whose colour follows the rule (a live call ok, something late danger, something due today or a vote closing today warn, the rest info). Under its sentence, **Why now**, built only from the row and the space's `phases`: an overdue row's lateness line and "Due Sun, Dec 13 · 5 days late", "Due today", when a vote closes, the space's pace and its next phase. Where the read says none of these nothing is drawn; a live call has none.
+- **Brief me**, drawn under the next step only when the answer says `brief: true`. It reads **Brief me**, then "Writing the brief..." while it waits, then the paragraph with **Close**; a failure says "Couldn't write the brief. Try again." with **Try again** (a limit, such as the 30 seconds, says its own sentence). It never changes the rows or the next step, and Today's own read never waits for it.
+- **Then**: up to three rows, the other `needs` rows first and then `on` rows not over yet, never the next step's own row, each with its status and its space's pace or next phase; **All N that need you** when `needs` holds more than the next step and Then show.
+- **This week**, from `week`: seven columns (one list at 900 pixels and below, with empty days left out), each entry a `.sdk-mark` for its `kind`, its time, title and space, and "+N more" from `more`. Not drawn when every day is empty or the person is in no space.
+- The **Needs you**, **Today** and **New since** groups, five rows each and then "N more".
 
 **New since.** A group headed "New since <weekday>" (or "New since earlier today") lists `changed`, a row for each space, with what is new in words ("3 messages · 2 new in To-do · 1 changed in Itinerary · by Ana, Ben"). It is drawn only when `since` is set, so before the first mark there is none. The notices are not drawn again: the bell lists them.
 
 **The marks.** The page sends `POST /api/today/seen` with `{}` when Home is left for a space and when the page is closed (`pagehide`, with `keepalive`), and with `{ space }` when a space is entered (`markSpaceSeen`, called from `enterSpace` in `public/space.js`). It never sends a mark when Home is first drawn, so the New group is there to be read, and a tab switch is not leaving. A mark that fails is dropped.
 
-**The space rows.** `today.js` hands the answer's `spaces` to `public/space.js` (`takeSpaceRows`), which draws Home's rows from them (`renderSpaces`, `paintSpaceRow`), in the server's order, after the person's own spaces the ones they may join, then their asides. If the read fails or is refused the rows are the spaces' names alone, so every space can still be entered. A row shows the space's picture or icon, its name (the row's one link), the phase words from `phases` over the thin track, up to two fact chips (with their age when older than a day), "N need you" and "N new" badges, and the faces of those there now. On a phone (640 pixels and below) the fact chips and the faces are hidden. A space the person may only ask to enter shows its name, its description and **Request access** (or **Requested** with **Withdraw**, **Declined**, **Closed for set up**) and nothing from the read. The drawing is in [design-theme](../designsystem/design-theme.md), "Home's space rows".
+**The space cards.** `today.js` hands the answer's `spaces` to `public/space.js` (`takeSpaceRows`), which draws one card for each from them (`renderSpaces`, `paintSpaceCard`), in the server's order, after the person's own spaces the ones they may join, then their asides. If the read fails or is refused the cards are the spaces' names alone, so every space can still be entered. A card shows the space's picture or initial, its name (the card's one link), one sentence from `needs`, `changed` and the pace, the phase words from `phases` with the pace and the thin track, the Budget bar where a fact has a `progress`, a button for each of the first four `doors` (those with `needs` first, then **More**), "N new since <day>", the faces of those there now and an **Overview** link. A space with no needs, nothing new and no late or behind pace is one quiet line. A space the person may only ask to enter shows its name, its description and **Request access** (or **Requested** with **Withdraw**, **Declined**, **Closed for set up**) and nothing from the read. The drawing is in [design-theme](../designsystem/design-theme.md), "Home's space cards and the thin track".
+
+**The overview.** Home's address `/?overview=<space id>` draws one space in place of Home's column, from this same read and no other: that space's row in `spaces`, its rows in `needs`, its entries in `week` and its entry in `changed` (`overviewHtml` in `public/today.js`, `paintOverview` in `public/space.js`). A space the person is not in, a guest, an unknown id or a failed read falls back to Home. See [architecture-canvas](../architecture/architecture-canvas.md), "Home".
 
 ## Not built yet and known gaps
 
-From [plan-today](../plans/plan-today.md), waiting for Thomas: phase 4's retiring of the Due soon and Need your vote tiles. Nothing in this page is built for it.
+Home's tiles (Coming up, Due soon and Need your vote) are gone, and with them the plan's phase 4 retiring of them. Today's read carries no space-level buckets: a version that sorted whole spaces into three buckets (`PUT /api/today/bucket`, `bucket`, `raised`) was built and then taken out, because the buckets are to sort actions inside a project, not whole spaces.
 
 Known gaps in what is built:
 
@@ -271,8 +297,10 @@ Known gaps in what is built:
 - Faces, call counts and `here` change only when Today reads again, not on Home's 5 second poll of who is online.
 - Goals' steps have no owners (#1781), so they give no `due` rows.
 - The Calendar copy of a done object still shows on Today (#1780).
-- `hereCount`, `isHere` and `offStream` in `public/primary-nav.js` have no page user now that the rows carry no counts or marks (#1786).
+- `hereCount`, `isHere` and `offStream` in `public/primary-nav.js` have no page user now that the cards carry no counts or marks (#1786).
+- `doors` come in install order, not a space's own (#1815), and the week's `more` is not split by space (#1817).
+- `surfaces.widget`, `GET /api/modules/widgets` and the modules' widget files have no page that draws them (#1812).
 
 ## Checked
 
-`tools/check-today.mjs` (the rules as pure cases; the route, the marks, Brief me, `read_today` and the manifest refusals on throwaway servers), `tools/check-prompts.mjs` (`brief@1`) and `tools/check-today-page.mjs` (the page). This page was written from `server/today.js`, `server/visits.js`, `server/today-rules.js`, `public/today.js`, `public/space.js`, `public/journey-layout.js` and the three module manifests on `cda0c715`, read as code. Phase 5 was written from the diff of #1792 (`efd8a309`), read as code. The checks were not run for it, and Brief me was not tried against a real AI service.
+`tools/check-today.mjs` (the rules as pure cases; the route, the marks, Brief me, `read_today` and the manifest refusals on throwaway servers), `tools/check-prompts.mjs` (`brief@1`) and `tools/check-today-page.mjs` (the page). This page was written from `server/today.js`, `server/visits.js`, `server/today-rules.js`, `public/today.js`, `public/space.js`, `public/journey-layout.js` and the three module manifests on `cda0c715`, read as code. Phase 5 was written from the diff of #1792 (`efd8a309`), read as code. The week, `doors`, the page and the overview were updated on 2026-12-18 from `server/today.js`, `public/today.js` and `public/space.js` on `16ebe1eb`, read as code. The checks were not run for any of it, and Brief me was not tried against a real AI service.

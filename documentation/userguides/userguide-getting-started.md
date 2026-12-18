@@ -203,7 +203,7 @@ and gives the guest link.
 The same demo cannot be added twice ("The <demo> is already there. Delete its <space word>, then add it again."), though
 another demo may sit beside it. The demo is refused, before anything changes, if one of its people is a moderator of a
 real space (the sentence names the person and the space; take away their moderator tick there, or remove the account),
-or if it would take the environment past its plan's limit of members. There is no **Remove demo** yet: delete the demo's
+or if it would take the environment past its plan's limit of members. There is no **Remove demo** yet (a **Remove demo**, a **Reset demo** button and a nightly reset are planned, #1821): delete the demo's
 space (see [The demo seeder and the checks](../architecture/architecture-demo-site.md)).
 
 ## Update it later
