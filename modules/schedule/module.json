@@ -1,7 +1,7 @@
 {
   "id": "schedule",
   "name": "Project",
-  "version": "0.1.61",
+  "version": "0.1.62",
   "content": "flush",
   "icon": "diagram-project",
   "color": "blue",
@@ -268,7 +268,7 @@
         "key": "plan:{id}",
         "dated": { "title": "title", "day": "start", "endDay": "end" },
         "mirror": "out",
-        "today": { "due": true, "people": "owners" },
+        "today": { "due": true, "people": "owners", "finished": "doneOn" },
         "summary": {
           "title": "title",
           "when": "start",

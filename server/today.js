@@ -51,7 +51,7 @@
 //     spaces   where things stand: one a space the person is in and may enter (the same set as `changed`; the Lobby never),
 //              at most 100. Those with something for me (a need or something new) first, the most needs first, then the
 //              most new; then the rest by `visited`, the latest first, never visited last; then by name:
-//              [{ id, name, icon, here, inCall, faces, phases, facts, factsAt, needs, changed, visited }]
+//              [{ id, name, icon, here, inCall, faces, phases, facts, factsAt, needs, changed, finished, visited }]
 //                here, inCall  how many others are there now, and on its call (the live register; never the person)
 //                faces     up to three of them, the first come first: [{ key, name }] (never a guest's)
 //                phases    null with no phases, else what the status strip says (public/phases.js, the same rule, on the
@@ -72,6 +72,10 @@
 //                          `needs` the count of that module's rows in `needs` here
 //                needs     how many of `needs` (before the cap of 50) are in this space; changed how many new things
 //                          (messages and objects, as `changed` counts them; 0 with no mark yet)
+//                finished  how many objects anyone finished there today or in the six days before, in `tz`: a kind's
+//                          `today.finished` field (a time or a day the module wrote) on an object whose summary says done; none
+//                          with no such field, a hidden one, or one after now. A copy counts once, as its original. Not in the
+//                          agent read.
 //                visited   when the person last entered it (the visits record, ISO), or null
 //     start    null, or { reason: 'no-spaces' | 'nothing' } when there is no next step
 //     brief    true when Brief me may be drawn: the one AI policy lets this person use AI here (server/ai-policy.js)
@@ -96,6 +100,7 @@ const { MAX_BRIEF_ROWS, BRIEF_TEXT } = require('./prompts/inputs');
 const DAY = 24 * 60 * 60 * 1000;
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
 const WEEK_DAYS = 7; // the week strip: today and the six days after
+const FINISHED_DAYS = 7; // `finished` on a space row: today and the six days before
 const WEEK_PER_DAY = 5; // entries a day of `week` carries; the rest are counted in `more`
 const AHEAD_DAYS = 92; // how far rule 7 (the next thing on) looks
 const KEEP_MS = 10 * 60 * 1000; // a space's kept rows, at most this long even when nothing is written
@@ -173,6 +178,8 @@ function mountToday(app, deps) {
     const weekPool = []; // { summary, item }: what the week strip marks, one pair offered once as in `pool`
     const doorsBy = new Map(); // space id -> [{ module, name }]: the modules on there the person may read, in module order
     const inWeek = (day) => day >= today && day < weekEnd;
+    const finishedFrom = addDays(today, 1 - FINISHED_DAYS);
+    const finishedPool = []; // { summary, space }: objects finished in the last FINISHED_DAYS days, one pair counted once
     for (const found of modules.enabledAll()) {
       const { manifest } = found;
       const kinds = manifest.refs.produces.filter((p) => p.today);
@@ -206,6 +213,12 @@ function mountToday(app, deps) {
             const doneAt = produce.summary.doneAt ? value[produce.summary.doneAt] : undefined;
             const done = summary.done === true || (typeof doneAt === 'number' && Number.isFinite(doneAt) && now >= doneAt);
             const base = { title: summary.title, space: spaceView, module: moduleView, kind: produce.kind, ref: summary.ref };
+            // finished: done by the module's own flag, with the finished date the module wrote; none, or a field hidden from
+            // the person (the done field's is already gone from the summary), and it is not counted.
+            if (t.finished && summary.done === true && !(at.hide || []).includes(t.finished)) {
+              const day = finishedDay(value[t.finished], now, tz);
+              if (day && day >= finishedFrom && day <= today) finishedPool.push({ summary, space: space.id });
+            }
             // on: what is on today, and the next thing on after today (rule 7).
             if (t.on && produce.dated && !done) {
               const d = ics.readDated(value, produce.dated, tz);
@@ -256,6 +269,12 @@ function mountToday(app, deps) {
     if (upcoming && upcoming.summary.copy && seen.has(keyOf(upcoming.summary.twinOf))) upcoming = null;
     const weekSeen = new Set(weekPool.map((p) => keyOf(p.summary.ref)));
     const week = weekOf(today, weekPool.filter((p) => !(p.summary.copy && weekSeen.has(keyOf(p.summary.twinOf)))).map((p) => p.item));
+    const finishedSeen = new Set(finishedPool.map((p) => keyOf(p.summary.ref)));
+    const finished = new Map(); // space id -> how many finished in the last seven days
+    for (const p of finishedPool) {
+      if (p.summary.copy && finishedSeen.has(keyOf(p.summary.twinOf))) continue;
+      finished.set(p.space, (finished.get(p.space) || 0) + 1);
+    }
     // Others on a call in one of my spaces now, from the live register (their pages' word; the call service is not asked).
     const calls = new Map();
     for (const [key, place] of livePlaces()) {
@@ -265,7 +284,14 @@ function mountToday(app, deps) {
       mine.set(space.id, space);
       calls.set(space.id, { space, people: (calls.get(space.id)?.people || 0) + 1 });
     }
-    return { today, needs: kept.filter((r) => r.why !== 'on'), on: kept.filter((r) => r.why === 'on'), upcoming: upcoming ? upcoming.row : null, calls: [...calls.values()], spaces: mine, week, doors: doorsBy };
+    return { today, needs: kept.filter((r) => r.why !== 'on'), on: kept.filter((r) => r.why === 'on'), upcoming: upcoming ? upcoming.row : null, calls: [...calls.values()], spaces: mine, week, doors: doorsBy, finished };
+  }
+  // The day an object was finished, in `tz`: a time in milliseconds put on its day there, a day ('YYYY-MM-DD') taken as it
+  // is. Null when it is neither, or after now (a clock that is wrong). Never another field instead.
+  function finishedDay(raw, now, tz) {
+    if (typeof raw === 'number') return Number.isFinite(raw) && raw > 0 && raw <= now ? wallOf(raw, tz).ymd : null;
+    if (typeof raw === 'string' && YMD.test(raw) && Number.isFinite(ymdMs(raw)) && ymdOfUtc(ymdMs(raw)) === raw) return raw;
+    return null;
   }
   // One entry of the week strip: its day, and what the page draws (no ref or title beyond the row's own).
   const weekItem = (base, kind, day, time) => ({ day, entry: { space: base.space, module: base.module, title: base.title, kind, time, allDay: time === null, ref: base.ref } });
@@ -431,7 +457,7 @@ function mountToday(app, deps) {
   // The space rows: one a space the person is in and may enter (`homes`, the same set as `changed`). Those with something for
   // them (a need, something new) first, the most needs first, then the most new; then the rest by their last visit, the latest
   // first, never visited last; then by name. Only the first SPACES_MAX are kept, and only they are worked out in full.
-  function spaceRows(user, homes, { needs, entries, marks, today, doors }) {
+  function spaceRows(user, homes, { needs, entries, marks, today, doors, finished }) {
     const needsBy = new Map();
     const needsIn = new Map(); // space id|module id -> count
     for (const r of needs) {
@@ -467,6 +493,7 @@ function mountToday(app, deps) {
         needs: needsBy.get(r.id) || 0,
         doors: (doors.get(r.id) || []).map((d) => ({ module: d.module, name: d.name, needs: needsIn.get(`${r.id}|${d.module}`) || 0 })),
         changed: newBy.get(r.id) || 0,
+        finished: finished.get(r.id) || 0,
         visited: marks.spaces[r.id] ? new Date(marks.spaces[r.id]).toISOString() : null,
       };
     });
@@ -538,7 +565,7 @@ function mountToday(app, deps) {
       ...answer,
       notices: bellList(user.key).filter((n) => !n.read && (!n.spaceId || enterable.has(n.spaceId))).slice(0, NOTICES_MAX),
       week: got.week,
-      spaces: spaceRows(user, homes, { needs, entries, marks, today: got.today, doors: got.doors }),
+      spaces: spaceRows(user, homes, { needs, entries, marks, today: got.today, doors: got.doors, finished: got.finished }),
       start: next ? null : { reason: homes.length ? 'nothing' : 'no-spaces' },
     };
   }
