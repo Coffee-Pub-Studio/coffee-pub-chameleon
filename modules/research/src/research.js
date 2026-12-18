@@ -238,6 +238,10 @@
     else if (pen) { pen.setAttribute('aria-label', canEdit() ? 'Edit' : 'View'); pen.title = canEdit() ? 'Edit' : 'View'; }
     setIcon(el.querySelector('.kind [data-icon]'), it.kind === 'note' ? noteIcon(it.icon) : KIND_ICON[it.kind]);
     fill(el, { kind: it.kind === 'note' ? (noteIconLabel(it.icon) === 'General' ? 'Note' : noteIconLabel(it.icon)) : KIND_LABEL[it.kind], title: it.title, site: it.site, when: it.date ? dayText(it.date) : '', place: placeText(it.point), by: initial(it.by) });
+    const siteLink = slot(el, 'site');
+    const address = it.kind === 'link' ? cleanUrl(it.url) : null; // only http and https open
+    if (siteLink && address) { siteLink.href = address; siteLink.title = 'Open link'; siteLink.setAttribute('aria-label', `Open ${it.site || address} in a new tab`); }
+    else if (siteLink) siteLink.removeAttribute('href');
     const words = it.kind === 'photo' ? '' : textOf(it);
     const excerpt = slot(el, 'excerpt');
     if (excerpt) {
@@ -444,6 +448,8 @@
     const items = it.broken ? [] : [
       { id: 'edit', label: canEdit() ? 'Edit' : 'View', icon: 'pen', onClick: () => openEditor(id) },
     ];
+    const address = it.kind === 'link' ? cleanUrl(it.url) : null;
+    if (address) items.push({ id: 'open-link', label: 'Open link', icon: 'arrow-up-right-from-square', onClick: () => { window.open(address, '_blank', 'noopener,noreferrer'); } });
     if (canEdit() && state.previews && it.kind === 'link' && it.url) {
       items.push({ id: 'refresh', label: 'Refresh link', icon: 'arrows-rotate', onClick: () => refreshLink(id) });
     }
