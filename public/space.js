@@ -20,7 +20,7 @@ import { createWhoHere, createFaceStack, TAB_FACES } from '/space-people.js';
 import { openLiveStream, liveStreamUrl, peopleFromPresence, facesOnTab, bringAction, stayedCount, workspaceAction, workspaceWords } from '/space-live.js';
 import { hotkeyMatches, formatHotkey } from '/hotkeys.js';
 import { initDashboard } from '/dashboard.js';
-import { initToday, markSpaceSeen, paceStatus } from '/today.js';
+import { initToday, markSpaceSeen, paceStatus, overviewHtml } from '/today.js';
 import { nav } from '/nav-bar.js';
 import { attachChatInput, viewOf, discussionWord, placeAbove, stripSummaryMarkers, clearChoices, ofClearType, inClearScope, clearTakesPicture, clearNoticeTakes, cleanPreview, cleanKept, siteName, linkKeeper, previewNoticeTakes, keptNoticeTakes } from '/chat-input.js';
 import { openHostMenu, openConfirmMenu, closeHostMenu, setGuestPass } from '/module-host.js';
@@ -341,6 +341,7 @@ async function loadPresence() {
       const portrait = tile.querySelector('.placeholder');
       if (portrait) showConferencePortrait(portrait, key);
     }
+    presenceRead = true;
     renderSpaces();
     updatePhaseChip(); // the space's dates ride on its presence record: a change by someone else reaches the chip here
     // The invitation to a private conversation (an aside, so a call) is offered only where there can be one.
@@ -556,8 +557,10 @@ function spaceDisplayName(r) {
 let spaceRows = null; // Today's `spaces` by id, each with its place in the server's order (rank), or null without an answer
 let spaceNeeds = new Map(); // the read's `needs` rows by space id
 let spaceSince = ''; // the read's `since`: when the person last left Home (ISO), or ''
+let spaceRead = 'waiting'; // the read: 'waiting' for its first answer, 'ok', or 'failed' (failed or refused: no overview can be drawn)
 function takeSpaceRows(list, read = {}) {
   spaceRows = Array.isArray(list) ? new Map(list.filter((s) => s && typeof s.id === 'string').map((s, rank) => [s.id, { ...s, rank }])) : null;
+  spaceRead = spaceRows ? 'ok' : 'failed';
   spaceNeeds = new Map();
   for (const r of Array.isArray(read.needs) ? read.needs : []) {
     const id = r && r.space && r.space.id;
@@ -621,6 +624,25 @@ function moneyFact(s) {
   const facts = s && Array.isArray(s.facts) ? s.facts : [];
   return facts.find((f) => f && typeof f.progress === 'number' && Number.isFinite(f.progress)) || null;
 }
+// The Budget bar's words, fill and age, as a card and the overview draw it: into `box` (its words, its age, its .sdk-progress). Returns
+// the words ('' and the box hidden when there is no fact).
+function paintMoney(box, fact, factsAt, { words: wordsEl, age: ageEl }) {
+  box.hidden = !fact;
+  // Its words, then its value ("$300 over", "$1,800 left"); a value that says "over" stands for the words' own " · over".
+  const value = fact && fact.value ? String(fact.value) : '';
+  const text = fact ? String(fact.text || '').replace(/ · over$/, value && /\bover\b/i.test(value) ? '' : ' · over') : '';
+  const words = [text, value].filter(Boolean).join(' · ');
+  wordsEl.textContent = words;
+  const bar = box.querySelector('.sdk-progress');
+  const over = Boolean(fact) && /\bover\b/i.test(String(fact.value || fact.text || ''));
+  bar.classList.toggle('over', over);
+  bar.querySelector('.sdk-progress-fill').style.setProperty('--pct', `${fact ? Math.round(Math.min(1, Math.max(0, fact.progress)) * 100) : 0}%`);
+  // A fact is as fresh as its module's last report: older than a day, it says how old.
+  const age = fact && factsAt && Date.now() - Date.parse(factsAt) > FACT_OLD_MS ? factAge(factsAt) : '';
+  ageEl.textContent = age;
+  ageEl.hidden = !age;
+  return words;
+}
 // A space with nothing for me: no needs, nothing new, not behind.
 function quietSpace(s) {
   if (!s) return false;
@@ -638,48 +660,22 @@ function paintSpaceCard(card, r, s) {
   lead.textContent = s ? (quiet ? 'Nothing needs you here' : leadWords(s, needs, pace)) : '';
   lead.hidden = !lead.textContent;
   lead.dataset.tone = needs.some((x) => x.why === 'overdue') ? 'danger' : '';
-  // The phase words and the pace.
-  const where = card.querySelector('[data-where]');
-  const words = s && !quiet ? phaseWords(s.phases) : '';
-  where.querySelector('[data-words]').textContent = words;
-  const paceEl = where.querySelector('[data-pace]');
-  const showPace = Boolean(pace) && !quiet;
-  paceEl.hidden = !showPace;
-  paceEl.dataset.tone = showPace ? pace.tone : 'neutral';
-  if (showPace && pace.dir) paceEl.dataset.dir = pace.dir;
-  else delete paceEl.dataset.dir;
-  const arrow = paceEl.querySelector('i');
-  arrow.className = showPace && pace.dir ? `fa-solid fa-arrow-${pace.dir} fa-fw sdk-pace-arrow` : 'sdk-pace-arrow';
-  arrow.hidden = !(showPace && pace.dir);
-  paceEl.querySelector('[data-pace-words]').textContent = showPace ? pace.words : '';
-  where.hidden = !words && !showPace;
-  // The thin track: the strip's segments, laid out at the card's width (layoutSpaceTracks).
-  const track = card.querySelector('[data-track]');
-  const segments = s && !quiet && s.phases && Array.isArray(s.phases.segments) ? s.phases.segments : null;
-  track.hidden = !segments || !segments.length;
-  const key = segments ? JSON.stringify(segments) : '';
-  if (track.dataset.key !== key) { track.dataset.key = key; track.dataset.width = ''; track._segments = segments; }
+  // The phase words and the pace, and the thin track.
+  const { words, showPace } = paintPhase(card, s, pace, !quiet);
   // The Budget bar, only where a module reports a share; its words say it, so the bar is not read.
   const fact = s && !quiet ? moneyFact(s) : null;
   const money = card.querySelector('[data-money]');
-  money.hidden = !fact;
-  // Its words, then its value ("$300 over", "$1,800 left"); a value that says "over" stands for the words' own " · over".
-  const value = fact && fact.value ? String(fact.value) : '';
-  const text = fact ? String(fact.text || '').replace(/ · over$/, value && /\bover\b/i.test(value) ? '' : ' · over') : '';
-  const moneyWords = [text, value].filter(Boolean).join(' · ');
-  money.querySelector('[data-money-words]').textContent = moneyWords;
-  const bar = money.querySelector('.sdk-progress');
-  const over = Boolean(fact) && /\bover\b/i.test(String(fact.value || fact.text || ''));
-  bar.classList.toggle('over', over);
-  bar.querySelector('.sdk-progress-fill').style.setProperty('--pct', `${fact ? Math.round(Math.min(1, Math.max(0, fact.progress)) * 100) : 0}%`);
-  // A fact is as fresh as its module's last report: older than a day, the card says how old.
-  const age = fact && s.factsAt && Date.now() - Date.parse(s.factsAt) > FACT_OLD_MS ? factAge(s.factsAt) : '';
-  const ageEl = money.querySelector('[data-age]');
-  ageEl.textContent = age;
-  ageEl.hidden = !age;
+  const moneyWords = paintMoney(money, fact, s && s.factsAt, { words: money.querySelector('[data-money-words]'), age: money.querySelector('[data-age]') });
   // The modules on there that I may read (`doors`): a button each that enters the space with that module open, and how many of its
-  // things need me. Not on a quiet card (one line).
+  // things need me; at most four (doorsShown), then More, which opens the overview. Not on a quiet card (one line). At the foot's
+  // end the small Overview link (/?overview=<id>), on every card the read speaks of that is not quiet.
   paintDoors(card, r, s && !quiet && Array.isArray(s.doors) ? s.doors : []);
+  const overviewLink = card.querySelector('[data-overview]');
+  overviewLink.hidden = !s || quiet;
+  if (s) {
+    overviewLink.href = overviewHref(r.id);
+    overviewLink.setAttribute('aria-label', `Overview of ${spaceDisplayName(r)}`);
+  } else overviewLink.removeAttribute('href');
   // The foot: what is new since I last left Home, and the faces of those there now.
   const fresh = card.querySelector('[data-new]');
   const changed = s ? Number(s.changed) || 0 : 0;
@@ -702,21 +698,76 @@ function paintSpaceCard(card, r, s) {
   const facesBox = card.querySelector('[data-faces]');
   facesBox.hidden = !people.length || quiet;
   facesBox.title = here ? `${plural(here, 'person', 'people')} here${inCall ? `, ${inCall} in the call` : ''}: ${people.map((p) => p.name).join(', ')}` : '';
-  card.querySelector('[data-foot]').hidden = fresh.hidden && facesBox.hidden;
+  card.querySelector('[data-foot]').hidden = fresh.hidden && facesBox.hidden && overviewLink.hidden;
   // Said with the card's link: its sentence, its words, its counts and who is there.
   card.querySelector('[data-said]').textContent = [lead.textContent.replace(/\.$/, ''), words, showPace ? pace.words : '', moneyWords, fresh.textContent, here ? `${here} here` : '', inCall ? `${inCall} in the call` : ''].filter(Boolean).join('. ');
+}
+// The read's doors that can be drawn: a module id and its name.
+const doorList = (doors) => (Array.isArray(doors) ? doors : []).filter((d) => d && typeof d.module === 'string' && d.module && typeof d.name === 'string');
+// The most module buttons a card shows (plan-home-vision.md, 5b step 5): with more, those that need me come first (the most needs
+// first), then the rest in module order up to four, and More opens the overview, which shows them all. Four or fewer: all, in module
+// order.
+const DOORS_ON_CARD = 4;
+function doorsShown(list) {
+  if (list.length <= DOORS_ON_CARD) return list;
+  const needing = list.map((d, i) => ({ d, i, n: Number(d.needs) > 0 ? Number(d.needs) : 0 })).filter((x) => x.n > 0)
+    .sort((a, b) => b.n - a.n || a.i - b.i).map((x) => x.d);
+  const rest = list.filter((d) => !needing.includes(d));
+  return [...needing, ...rest].slice(0, DOORS_ON_CARD);
+}
+// The phase words and the pace (the shared .sdk-pace), and the thin track, in `box` (a card, or the overview): its [data-where] with
+// [data-words] and [data-pace], and its [data-track]. `show` false (a quiet card) draws none of them.
+function paintPhase(box, s, pace, show) {
+  const where = box.querySelector('[data-where]');
+  const words = s && show ? phaseWords(s.phases) : '';
+  where.querySelector('[data-words]').textContent = words;
+  const paceEl = where.querySelector('[data-pace]');
+  const showPace = Boolean(pace) && show;
+  paceEl.hidden = !showPace;
+  paceEl.dataset.tone = showPace ? pace.tone : 'neutral';
+  if (showPace && pace.dir) paceEl.dataset.dir = pace.dir;
+  else delete paceEl.dataset.dir;
+  const arrow = paceEl.querySelector('i');
+  arrow.className = showPace && pace.dir ? `fa-solid fa-arrow-${pace.dir} fa-fw sdk-pace-arrow` : 'sdk-pace-arrow';
+  arrow.hidden = !(showPace && pace.dir);
+  paceEl.querySelector('[data-pace-words]').textContent = showPace ? pace.words : '';
+  where.hidden = !words && !showPace;
+  // The thin track: the strip's segments, laid out at the box's width (layoutSpaceTracks).
+  const track = box.querySelector('[data-track]');
+  const segments = s && show && s.phases && Array.isArray(s.phases.segments) ? s.phases.segments : null;
+  track.hidden = !segments || !segments.length;
+  const key = segments ? JSON.stringify(segments) : '';
+  if (track.dataset.key !== key) { track.dataset.key = key; track.dataset.width = ''; track._segments = segments; }
+  return { words, showPace };
 }
 // A card's module buttons: drawn again only when its doors change (a button keeps its focus across Today's reads).
 function paintDoors(card, r, doors) {
   const box = card.querySelector('[data-doors]');
-  const list = doors.filter((d) => d && typeof d.module === 'string' && d.module && typeof d.name === 'string');
-  const key = JSON.stringify(list.map((d) => [d.module, d.name, Number(d.needs) || 0]));
+  const list = doorList(doors);
+  const shown = doorsShown(list);
+  const more = list.length - shown.length;
+  const key = JSON.stringify([shown.map((d) => [d.module, d.name, Number(d.needs) || 0]), more]);
   box.hidden = !list.length;
   if (box.dataset.key === key) return;
   box.dataset.key = key;
   const name = spaceDisplayName(r);
   box.setAttribute('aria-label', `Open in ${name}`);
-  box.replaceChildren(...list.map((d) => {
+  const buttons = doorButtons(shown, name);
+  if (more) {
+    // More: the overview, where every module is (a quiet button; its name says how many more).
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn btn-small btn-quiet space-choice-door-more';
+    b.dataset.doorsMore = '';
+    b.textContent = 'More';
+    b.setAttribute('aria-label', `${more} more in ${name}: the overview`);
+    buttons.push(b);
+  }
+  box.replaceChildren(...buttons);
+}
+// The module buttons themselves (a card's and the overview's): the module's name and how many of its things need me as a badge.
+function doorButtons(list, name) {
+  return list.map((d) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'btn btn-small space-choice-door';
@@ -735,7 +786,7 @@ function paintDoors(card, r, doors) {
       b.append(badge);
     }
     return b;
-  }));
+  });
 }
 // Lays each card's thin track out at its width (journeyLayout, the phone's line: a least of 6px), and draws it (journeyBands, not
 // a stop of its own: the card's link says the phase). Again when the list's width changes.
@@ -743,7 +794,8 @@ function layoutSpaceTracks() {
   const L = window.JourneyLayout;
   const list = $('spaces');
   if (!L || !list || !L.journeyBands) return;
-  for (const track of list.querySelectorAll('[data-track]:not([hidden])')) {
+  const tracks = [...list.querySelectorAll('[data-track]:not([hidden])'), ...($('overview') && !$('overview').hidden ? $('overview').querySelectorAll('[data-track]:not([hidden])') : [])];
+  for (const track of tracks) {
     const width = Math.round(track.getBoundingClientRect().width);
     if (!width || !track._segments || track.dataset.width === String(width)) continue;
     track.dataset.width = String(width);
@@ -751,7 +803,11 @@ function layoutSpaceTracks() {
     track.replaceChildren(...L.journeyBands(track.ownerDocument, track._segments, lay, { focus: false }));
   }
 }
-if (typeof ResizeObserver === 'function' && $('spaces')) new ResizeObserver(() => layoutSpaceTracks()).observe($('spaces'));
+if (typeof ResizeObserver === 'function' && $('spaces')) {
+  const watch = new ResizeObserver(() => layoutSpaceTracks());
+  watch.observe($('spaces'));
+  if ($('overview-track')) watch.observe($('overview-track'));
+}
 
 // The card's disc: the space's picture, else the first letter of its name (an aside a phone, a space I may only ask for a lock).
 function paintMono(card, { src = '', icon = '', name = '' }) {
@@ -864,6 +920,7 @@ function renderSpaces() {
   if ($('home-gap')) $('home-gap').hidden = !mine.length;
   layoutSpaceTracks();
   renderSpaceListHead();
+  paintOverview();
 }
 
 // A space I may only ask to enter: its picture, name and description, and the state of my request. Never entered from the
@@ -967,6 +1024,14 @@ $('spaces').addEventListener('click', (event) => {
   // A module button: the space, entered with that module open (the way a Home row opens an object there, without the object).
   const door = event.target.closest('[data-door]');
   if (door) { openInSpace(card.dataset.space, door.dataset.door, null); return; }
+  // More, and the Overview link: the space's overview (the link's new tab, Ctrl or the middle button, is the browser's).
+  if (event.target.closest('[data-doors-more]')) { openOverview(card.dataset.space); return; }
+  if (event.target.closest('a[data-overview]')) {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    openOverview(card.dataset.space);
+    return;
+  }
   if (event.target.closest('[data-join]')) { enterFromCard(card.dataset.space); return; } // an aside's Join
   // The row's one link enters (Enter on it, or a click anywhere on the row: its cover); a click meant for a new tab is the browser's.
   const go = event.target.closest('a.sdk-open[data-go]');
@@ -993,6 +1058,130 @@ function enterFromCard(spaceId) {
   else if (entered) reconnectTo(spaceId);
   else join(spaceId);
 }
+
+// A space's overview (plan-home-vision.md, phase 6, first cut): one space of mine drawn from the same read as Home (GET /api/today:
+// its `spaces` row, its `needs` rows, its week entries, what is new there and its `doors`), at Home's address "/?overview=<space>", so
+// Back and a new tab work. It shows in Home's place (.home-main hidden): Back to Home; the disc, the name and the card's sentence;
+// Enter (as the card enters, enterFromCard); the phase words with the pace and the thin track; the Budget bar where there is one; the
+// read's lists for this space (today.js, overviewHtml: Needs you, This week, New since); who is here now; and every module button.
+// Nothing the read does not say is drawn. A space I may not enter, an unknown id, a guest, or a read that failed or was refused: Home,
+// quietly (the address put back). Until the read and presence first answer, Home shows; the overview comes in when they do.
+let overviewId = (!guestToken && new URLSearchParams(location.search).get('overview')) || ''; // the space whose overview shows, or ''
+let presenceRead = false; // presence has answered once: a space not in it is not mine
+function overviewHref(id) { return `/?overview=${encodeURIComponent(id)}`; }
+function openOverview(id) {
+  if (!id || guestMode) return;
+  history.pushState({ overview: id }, '', overviewHref(id));
+  overviewId = id;
+  paintOverview({ focus: true });
+}
+// Leave the overview for Home: the address without it (`push` for a new entry, else in place).
+function leaveOverview({ push = false } = {}) {
+  const from = overviewId;
+  const rest = new URLSearchParams(location.search);
+  rest.delete('overview');
+  const url = `${location.pathname}${rest.toString() ? `?${rest}` : ''}${location.hash}`;
+  if (push) history.pushState(null, '', url);
+  else history.replaceState(null, '', url);
+  overviewId = '';
+  paintOverview({ from });
+}
+// Back and Forward between Home and an overview.
+window.addEventListener('popstate', () => {
+  const asked = (!guestToken && new URLSearchParams(location.search).get('overview')) || '';
+  if (asked === overviewId) return; // a fragment's change, not ours
+  const from = overviewId;
+  overviewId = asked;
+  paintOverview({ focus: Boolean(asked), from });
+});
+let overviewFaces = null;
+function paintOverview({ focus = false, from = '' } = {}) {
+  const box = $('overview');
+  const main = $('home')?.querySelector('.home-main');
+  if (!box || !main) return;
+  const id = overviewId;
+  const r = id ? presenceSpaces.find((x) => x.id === id && x.mine && !x.isAside && !x.isLobby) : null;
+  if (id && (guestMode || (presenceRead && !r) || spaceRead === 'failed' || (spaceRead === 'ok' && !spaceRows.has(id)))) {
+    leaveOverview(); // not one I may open here: Home, quietly
+    return;
+  }
+  const s = id && r && spaceRead === 'ok' ? spaceRows.get(id) : null;
+  if (!s) { // no overview asked, or still waiting for the read: Home
+    const was = !box.hidden;
+    box.hidden = true;
+    main.hidden = false;
+    if (was && from) { // back on Home: the card it was opened from
+      const card = $('spaces')?.querySelector(`[data-space="${CSS.escape(from)}"]`);
+      const link = card?.querySelector('a[data-overview]:not([hidden])') || card?.querySelector('a[data-go]');
+      link?.focus();
+    }
+    return;
+  }
+  main.hidden = true;
+  box.hidden = false;
+  const name = spaceDisplayName(r);
+  const needs = spaceNeeds.get(id) || [];
+  const pace = cardPace(s.phases);
+  const quiet = quietSpace(s);
+  $('overview-back-label').textContent = word('home');
+  $('overview-back').setAttribute('aria-label', `Back to ${word('home')}`);
+  paintMono(box.querySelector('.overview-head'), { src: r.hasImage ? `/img/space/${encodeURIComponent(id)}` : '', name });
+  $('overview-name').textContent = name;
+  const lead = $('overview-lead');
+  lead.textContent = quiet ? 'Nothing needs you here.' : leadWords(s, needs, pace);
+  lead.hidden = !lead.textContent;
+  lead.dataset.tone = needs.some((x) => x.why === 'overdue') ? 'danger' : '';
+  const back = entered && currentSpace?.id === id;
+  const enter = $('overview-enter');
+  enter.textContent = back ? 'Back' : verb('enter');
+  enter.setAttribute('aria-label', back ? `Back to ${name}` : `${verb('enter')} ${name}`);
+  // The phase words and pace, the thin track, the Budget bar: as the card draws them, also for a space with nothing for me.
+  paintPhase($('overview-status'), s, pace, true);
+  const money = $('overview-money');
+  paintMoney(money, moneyFact(s), s.factsAt, { words: money.querySelector('[data-money-words]'), age: money.querySelector('[data-age]') });
+  // The read's lists for this space (today.js), drawn again only when they change, so a focused row keeps its focus.
+  const lists = $('overview-lists');
+  const html = overviewHtml(id);
+  if (lists._html !== html) { lists._html = html; lists.innerHTML = html; }
+  // Who is here now: the shared avatar stack and their names; nobody, said.
+  const people = Array.isArray(s.faces) ? s.faces.filter((p) => p && p.key) : [];
+  const here = Math.max(people.length, Number(s.here) || 0);
+  const inCall = Number(s.inCall) || 0;
+  if (!overviewFaces) {
+    overviewFaces = createFaceStack({ doc: document, portraitUrl: (k) => imgUrl(k, 'profile'), profileUrl: (k) => imgUrl(k, 'profile') });
+    overviewFaces.el.classList.add('space-choice-faces');
+    $('overview-faces').append(overviewFaces.el);
+  }
+  overviewFaces.draw(people, here - people.length);
+  $('overview-faces').hidden = !people.length;
+  const others = here - people.length;
+  const who = people.length ? people.map((p) => p.name).join(', ') + (others > 0 ? ` and ${plural(others, 'other', 'others')}` : '') : plural(here, 'person', 'people');
+  $('overview-people-words').textContent = here ? [who, inCall ? `${inCall} in the call` : ''].filter(Boolean).join(' · ') : 'Nobody is here now.';
+  // Every module on there that I may read (no cap), each entering the space with it open.
+  const doors = doorList(s.doors);
+  const group = $('overview-doors');
+  $('overview-modules-word').textContent = word('module', { many: true, cap: true });
+  $('overview-modules').hidden = !doors.length;
+  const key = JSON.stringify([name, doors.map((d) => [d.module, d.name, Number(d.needs) || 0])]);
+  if (group.dataset.key !== key) { group.dataset.key = key; group.replaceChildren(...doorButtons(doors, name)); }
+  layoutSpaceTracks();
+  if (focus) $('overview-name').focus();
+}
+$('overview')?.addEventListener('click', (event) => {
+  const id = overviewId;
+  if (!id) return;
+  if (event.target.closest('#overview-back')) {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (history.state && history.state.overview === id) history.back(); // opened from Home: Back is the browser's Back
+    else leaveOverview({ push: true }); // reached by its address: Home, as a new entry
+    return;
+  }
+  // Enter, or a module button: the overview is left in place (the address put back), then the space is entered as from its card.
+  if (event.target.closest('#overview-enter')) { leaveOverview(); enterFromCard(id); return; }
+  const door = event.target.closest('#overview-doors [data-door]');
+  if (door) { leaveOverview(); openInSpace(id, door.dataset.door, null); }
+});
 // The texts a guest agrees to by typing their name (TERMS_FILE, NDA_FILE), shown on a guest link's form: drawn as text,
 // never as markup. The versions go with the name; the server records them.
 let guestDocs = [];
@@ -9068,6 +9257,7 @@ document.addEventListener('click', (event) => {
 function showSpaceList() {
   if (doorGuest) { location.href = '/guest#home'; return; } // a guest's Home is their list of spaces
   if (!document.body.classList.contains('in-space')) return;
+  if (overviewId) leaveOverview(); // Home itself, not an overview left behind
   setAway(true);
   viewingHome = true;
   lookForHome(); // Home is the environment's words; the space's come back with it (returnToCanvas)
@@ -9173,6 +9363,13 @@ const HOME_LINKS = '#spaces-link, #menu-home, .brand-home';
 document.addEventListener('click', (event) => {
   if (event.target.closest(HOME_LINKS)) goHome(event);
 });
+// On a space's overview, Home's links are Home, in the page (no reload): before goHome, which then has nothing left to do.
+document.addEventListener('click', (event) => {
+  if (!overviewId || !event.target.closest(HOME_LINKS) || document.body.classList.contains('in-space') || guestMode) return;
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  leaveOverview({ push: true });
+}, true);
 // The same links in the header of a page opened over the call (they target the top window): home in this page. A page
 // in a composite's frame gets the same (canvas.js, onCompositeLoad): a link inside the Calendar or Map that leads on to
 // a page with a header, whose home would otherwise navigate the top window away from the call.
