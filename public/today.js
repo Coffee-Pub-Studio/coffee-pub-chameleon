@@ -30,8 +30,8 @@
 //
 // The focus, with its context (plan-home-vision.md, phase 2): the next step carries a "Why now" under its sentence, built only from
 // what this read already says: how late (the lateness line, .sdk-lateline: design 5b's rule, a red triangle a day up to a week, then
-// one triangle and the number), the space's pace ("Behind by 5 days", from its `phases.pace`), its next phase ("Tiling in 17 days",
-// `phases.next`) and, for a vote, when it closes. Where the read says none of these, nothing is drawn: no reason is ever written by
+// one triangle and the number), the space's pace ("Behind by 5 days", from its `phases.pace`), its next phase ("Next phase, Tiling, starts in 17 days",
+// `phases.nextPhase`) and, for a vote, when it closes. Where the read says none of these, nothing is drawn: no reason is ever written by
 // hand. Beside it, "Then": up to three of the other rows (Needs you first, then what is still on today), each with its status label and
 // one line of its space's context. Status reads as words in its colour with a shape (principle 8): the lateness line for late, a clock
 // for due, a check for on track; the pace is the shared .sdk-pace, an arrow down when behind or late and up when ahead, with its words.
@@ -148,6 +148,10 @@ function paintHead({ summary = '' } = {}) {
   const sum = $('today-summary');
   if (sum) { sum.innerHTML = summary; sum.hidden = !summary; }
 }
+// A row's title as Home draws it: a doubled leading area word dropped ("Research: Research from any AI" says "Research from any AI"),
+// the same rule as the next step's sentence (public/lead-title.js, shared with the server). Display only: the object's own title,
+// its link and its ref are never changed.
+const shownTitle = (r) => (window.LeadTitle ? window.LeadTitle.leadTitle(r && r.title) : String((r && r.title) ?? '')) || 'Untitled';
 // What a row says at its end: why it needs the person, or when it is on.
 function rowWhen(r) {
   if (r.why === 'overdue') return `${plural(lateDays(r), 'day', 'days')} late`;
@@ -214,7 +218,7 @@ function rowHtml(r, i, then = false, here = false) {
   const context = then ? contextHtml(r) : '';
   const where = then ? escapeHtml(space) : escapeHtml([here ? '' : space, r.module && r.module.name].filter(Boolean).join(' · '));
   const sub = [where, context].filter(Boolean).join(' · ');
-  const title = `<span class="sdk-row-main"><span class="sdk-row-title">${escapeHtml(r.title || 'Untitled')}</span>${sub ? `<span class="sdk-row-sub">${sub}</span>` : ''}</span>`;
+  const title = `<span class="sdk-row-main"><span class="sdk-row-title">${escapeHtml(shownTitle(r))}</span>${sub ? `<span class="sdk-row-sub">${sub}</span>` : ''}</span>`;
   const go = '<i class="fa-solid fa-chevron-right fa-fw today-row-go" aria-hidden="true"></i></a></li>';
   const open = `<li><a class="sdk-row ${then ? 'today-then-row' : 'today-row'}" href="${escapeHtml(href)}" data-row="${i}" data-why="${escapeHtml(r.why)}"`;
   // A Today row is an agenda line: the time first, in its own column, then what and where. Over is dimmed; on now says so, with
@@ -260,20 +264,21 @@ function paceHtml(p) {
   if (!pace.dir) return wordsHtml(pace.tone, pace.words);
   return `<span class="sdk-pace" data-dir="${pace.dir}" data-tone="${pace.tone}"><i class="fa-solid fa-arrow-${pace.dir} fa-fw sdk-pace-arrow" aria-hidden="true"></i><span class="sdk-pace-words">${escapeHtml(pace.words)}</span></span>`;
 }
-// The space's next phase in words ("Tiling in 17 days"), or ''.
-const nextPhase = (p) => (p && typeof p.next === 'string' ? p.next : '');
 // Why now's phase line says what it is (Thomas, 2026-12-18: "Test in 2 days" read like a stray flag): "Next phase, Test, starts in
 // 2 days" (or "starts tomorrow"), from the read's `phases.nextPhase` (its name and the days until it starts). '' when the read gives
 // no next phase: nothing is guessed from the strip's words.
-function nextPhaseWords(p) {
+// `short`: a Then row's line, which has room for less ("Trip starts in 10 days": the same fact without the "Next phase," lead).
+function nextPhaseWords(p, short = false) {
   const n = p && p.nextPhase;
   if (!n || typeof n.name !== 'string' || !n.name.trim() || !Number.isInteger(n.days) || n.days < 1) return '';
-  return `Next phase, ${n.name.trim()}, starts ${n.days === 1 ? 'tomorrow' : `in ${n.days} days`}`;
+  return `${short ? '' : 'Next phase, '}${n.name.trim()}${short ? '' : ','} starts ${n.days === 1 ? 'tomorrow' : `in ${n.days} days`}`;
 }
-// One line of a Then row's context: its space's pace (status words, inside the row's quiet line), else its next phase, else nothing.
+// One line of a Then row's context: its space's pace (status words, inside the row's quiet line), else its next phase from the same
+// data as Why now, in its shorter words ("Trip starts in 10 days": the full "Next phase, Trip, starts in 10 days" is cut on a row's
+// one line), else nothing.
 function contextHtml(r) {
   const p = phasesOf(r);
-  return paceHtml(p) || escapeHtml(nextPhase(p));
+  return paceHtml(p) || escapeHtml(nextPhaseWords(p, true));
 }
 // "Sun, Dec 13": a day `back` days before the read's day.
 function shortDay(back) {
@@ -384,9 +389,9 @@ function weekEntryHtml(e, { into = weekEntries, space: saySpace = true } = {}) {
   const time = !e.allDay && Number.isFinite(ms) ? new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(ms)) : '';
   const space = saySpace && e.space && e.space.name ? e.space.name : '';
   // A long title is cut at two lines (style.css); the whole of it is the link's tooltip.
-  return `<li><a class="today-week-entry" href="${escapeHtml(href)}" data-week="${i}" data-kind="${kind}" title="${escapeHtml([time, e.title || 'Untitled'].filter(Boolean).join(' '))}">`
+  return `<li><a class="today-week-entry" href="${escapeHtml(href)}" data-week="${i}" data-kind="${kind}" title="${escapeHtml([time, shownTitle(e)].filter(Boolean).join(' '))}">`
     + `${markHtml(kind)}<span class="today-week-what"><span class="visually-hidden">${WEEK_WORD[kind]}: </span>`
-    + `<span class="today-week-title">${time ? `<time class="today-week-time">${escapeHtml(time)}</time> ` : ''}${escapeHtml(e.title || 'Untitled')}</span>`
+    + `<span class="today-week-title">${time ? `<time class="today-week-time">${escapeHtml(time)}</time> ` : ''}${escapeHtml(shownTitle(e))}</span>`
     + (space ? `<span class="today-week-space">${escapeHtml(space)}</span>` : '')
     + '</span></a></li>';
 }
@@ -406,9 +411,9 @@ function lateColumnHtml(needs) {
   const entry = ({ r, i }) => {
     const href = isRef(r.ref) ? tileRefTarget(r.ref).href : askHref(r) || (r.space && typeof r.space.id === 'string' ? `/#join=${encodeURIComponent(r.space.id)}` : '#');
     const days = plural(lateDays(r), 'day', 'days');
-    return `<li><a class="today-week-entry" href="${escapeHtml(href)}" data-row="${i}" data-kind="late" title="${escapeHtml(r.title || 'Untitled')}">`
+    return `<li><a class="today-week-entry" href="${escapeHtml(href)}" data-row="${i}" data-kind="late" title="${escapeHtml(shownTitle(r))}">`
       + `${latelineHtml(lateDays(r))}<span class="today-week-what"><span class="visually-hidden">Late: </span>`
-      + `<span class="today-week-title">${escapeHtml(r.title || 'Untitled')}</span>`
+      + `<span class="today-week-title">${escapeHtml(shownTitle(r))}</span>`
       + `<span class="today-week-space">${escapeHtml([r.space && r.space.name, days].filter(Boolean).join(' · '))}</span>`
       + '</span></a></li>';
   };
