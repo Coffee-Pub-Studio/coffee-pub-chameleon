@@ -3240,6 +3240,8 @@ input[type="checkbox"].sdk-switch:checked::before {
 }
 
 .sdk-place-nav {
+  display: flex;
+  flex-direction: column;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -3250,7 +3252,22 @@ input[type="checkbox"].sdk-switch:checked::before {
 .sdk-place-list {
   display: flex;
   flex-direction: column;
+  flex: 0 0 auto;
   gap: var(--space-3);
+}
+
+/* The list's foot (createSettingsPlace({ foot: true })): the build number, pinned to the bottom of a short list, at the end of a
+   long one. One line, muted, selectable. */
+.sdk-place-foot {
+  flex: 0 0 auto;
+  margin: auto 0 0;
+  padding: var(--space-4) var(--space-2) var(--space-1);
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-11);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: text;
 }
 
 .sdk-place-group {

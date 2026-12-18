@@ -61,6 +61,7 @@ const moduleOfSection = (id) => (typeof id === 'string' && id.startsWith('module
 const place = createSettingsPlace({
   idPrefix: 'hc',
   page: true,
+  foot: true,
   label: 'Host console',
   groups: [
     { id: 'own', heading: 'Host', items: OWN_SECTIONS.map(placeItem) },
@@ -135,6 +136,7 @@ async function load() {
   // Templates: a change there (new, edited, hidden, deleted, imported) reaches the create form and the environments.
   initTemplates(templates, (next) => { templates = next; renderCreateChoices(); renderEnvironments(); }, settings.productName, (slug) => (environments.find((t) => t.slug === slug) || {}).name || slug);
   serverLog.setProduct(settings.productName || '', settings.version || '');
+  place.setFoot(settings.version);
   if (readAddress().section === 'log') serverLog.show();
   renderAdmins();
   renderFacts();
