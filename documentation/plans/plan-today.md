@@ -29,6 +29,8 @@ Documented in [api-today](../api/api-today.md), [userguide-spaces](../userguides
 - **Phase 5**: **Brief me** and `read_today`, built in #1792 (`POST /api/today/brief`, prompt `brief@1`, `GET /api/agent/today`).
 - **Not built, waiting for Thomas:** phase 4's retiring of the Due soon and Need your vote tiles (they are still on Home). The Lobby section ("Direction, 2026-12-17") is a direction, not a decision, and nothing has been built from it.
 
+**See also, 2026-12-18:** [plan-home-vision](plan-home-vision.md), a vision for Home's future state that Thomas asked to see before any tile is retired. Not decided; nothing here is changed by it.
+
 Thomas, 2026-12-16: "Right now we dump our user into a bunch of spaces. Ideally, we would dump them someplace that lets them think through what they need to do today, know what's important, tell them the thing that they need to know, show them the data that they need to see, and guide them into the space they need to be in to get work done. Our lobby is not that place. [...] It's time this product grows up and stops being just a bunch of tools in a toolbox."
 
 ## Direction, 2026-12-17
