@@ -55,11 +55,11 @@ This browser remembers the view, what **Trips** shows and the tab on the right. 
 
 Click an event, in the calendar or the Agenda, to open it in place. **Add event** works as below, and you can change any event in a space where you may add events. A task dragged onto a day sets its due date there, and an event dragged onto the To-do makes a task linked to it.
 
-Global Calendar shows only while the Calendar module is on, an owner has turned it on, and you may see the Calendar for the whole environment. While it shows, the Calendar's and the To-do's own pages, and the **Coming up** and **Due soon** headings on Home, lead to it. Guests never see it.
+Global Calendar shows only while the Calendar module is on, an owner has turned it on, and you may see the Calendar for the whole environment. While it shows, the Calendar's and the To-do's own pages lead to it. Guests never see it.
 
 ## The environment's calendar
 
-Without Global Calendar, click the **Coming up** card's heading on Home to open the full calendar. You see a month with each day's events. Use the arrows and **Today** to move around, and the four view buttons (icons; hover for the name) to switch between **Month** (the grid, with that month's events listed under it), **Week** (seven days with their events in full, and that week's events listed under them; the arrows step a week), **Day** (one day's hours, with no list) and **Agenda** (what is coming up).
+Without Global Calendar, the Calendar's own page shows the environment's calendar (Home no longer has a **Coming up** card to open it from). You see a month with each day's events. Use the arrows and **Today** to move around, and the four view buttons (icons; hover for the name) to switch between **Month** (the grid, with that month's events listed under it), **Week** (seven days with their events in full, and that week's events listed under them; the arrows step a week), **Day** (one day's hours, with no list) and **Agenda** (what is coming up).
 
 The environment's calendar also shows the events of every space you belong to that has the Calendar on. Each shows its space's icon (the space's launch-link icon, or the message icon if it has none) before the time and title, and in the list beside the space's name. A row of your spaces under the toolbar shows or hides each space. You can change a space's event here if you may add events in that space; otherwise it opens read-only and says "Only people who can add events in <space> can change this."
 
@@ -83,7 +83,7 @@ On your profile page, under Module settings, **Open on** chooses the view the Ca
 
 ## Coming up on Home
 
-On Home, the Modules column's **Coming up** card lists the next seven days of events, up to eight, across every space you are in that has the Calendar on and the environment's own calendar, each with its space's icon; repeating events show on the days they land on. Click an event to open it. While Global Calendar is on, it opens there on the event, with its editor open; otherwise it opens in its space. Click a day in the small month to open the calendar at that day, and the heading for the full calendar: Global Calendar when it is on, on whichever of **Agenda** and **To-do** you chose last, else the Calendar's own page. From inside a space these open over the space, and you are Away on the call until you go back. Ctrl-click, Cmd-click, Shift-click, a middle click or Ctrl or Cmd with Enter opens it in a new tab instead, leaving Home and the call alone. See [Spaces](userguide-spaces.md).
+Home no longer has a **Coming up** card. Your events show in two places there: **Today** lists what is on today, and **This week** shows the next seven days across every space you are in that has the Calendar on, each event as a circle with its time, title and space, a day at a time, at most five a day and "+N more" for the rest. Click an event to open it in its space, with the Calendar open on it. Ctrl-click, Cmd-click, Shift-click or a middle click opens it in a new tab and leaves Home and the call alone. The environment's own calendar is not on Home. See [Spaces](userguide-spaces.md), "Today".
 
 ## Add and change events
 
@@ -147,7 +147,7 @@ bar, for you alone. They look muted and italic, with a coloured edge and a tag n
 they are hollow dots. Opening one says "From your <name> calendar. Only you see this." and it can't be changed. Each
 calendar has its own entry in the filter, marked "(only you)"; while one is off, the filter's label adds
 "· Other calendars (1 of 2)". They never show inside a space (on its canvas, in a window popped out of it, or on
-Calendar opened over a call) or in the **Coming up** card, and they refresh every 30 minutes.
+Calendar opened over a call) or on Home, and they refresh every 30 minutes.
 
 ## Booking pages
 

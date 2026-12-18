@@ -14,7 +14,7 @@ The permission to start polls is enforced by the Polls page itself, not by the s
 
 ## Need your vote on Home
 
-On Home, the Modules column's **Need your vote** card lists the open polls you have not voted in, across every space you are in and the environment's own polls, the ones closing soonest first (up to eight), each with its space's icon. Clicking one opens it in its space to vote; the heading opens all the polls. A poll disappears from the card once you vote or it closes. See [Spaces](userguide-spaces.md).
+Home no longer has a **Need your vote** card. An open poll you have not voted in, where you may vote, shows in **Needs you** with when it closes ("Closes today", "Closes tomorrow"), and in **This week** as a diamond on the day it closes. A vote you cast clears its row. Click one to open the poll in its space to vote. See [Spaces](userguide-spaces.md), "Today".
 
 ## Polls in the status strip
 
@@ -76,4 +76,4 @@ A poll in an AI answer, or in research brought in from another AI, has **Keep** 
 
 ## Where it shows
 
-On Home, click the **Need your vote** card's heading for the environment's polls. Under the toolbar it also shows, read-only, the polls of every space you belong to that has Polls on, each headed by its space's icon, with a row of your spaces to show or hide each. To vote in a space's poll, open that space's Polls from a call: switch on **Polls** in the space bar under the header. It opens as a column beside the conference and the chat, as floating over the canvas, or in a window of its own. In a wide window the polls sit side by side in columns.
+The environment's polls are on the Polls page (`/modules/polls`). Under the toolbar it also shows, read-only, the polls of every space you belong to that has Polls on, each headed by its space's icon, with a row of your spaces to show or hide each. To vote in a space's poll, open that space's Polls from a call: switch on **Polls** in the space bar under the header. It opens as a column beside the conference and the chat, as floating over the canvas, or in a window of its own. In a wide window the polls sit side by side in columns.

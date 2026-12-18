@@ -81,7 +81,7 @@ Known defects and their workarounds are in [Known issues](known-issues.md).
 - [Weather architecture](architecture/architecture-weather.md) -- where the weather on a day comes from, the Weather module and the shared terms of outside services, what is kept and what leaves the server.
 - [AI architecture](architecture/architecture-ai.md) -- how the AI is asked: the prompt registry, what is sent and what it may see, who may ask, refunds, records, the key and the address guard.
 - [Today architecture](architecture/architecture-today.md) -- one answer worked out once, Brief me and its facts, and an agent's `read_today`.
-- [The demo seeder and the checks](architecture/architecture-demo-site.md) -- filling a server with demo data (five demos, one for each template), adding one from the host console, a demo site that resets itself, the checks added since 0.4, the page-load checks, the roadmap sync and the testing rule.
+- [The demo seeder and the checks](architecture/architecture-demo-site.md) -- filling a server with demo data (seven demos, one for each template with a demo file), adding one from the host console, a demo site that resets itself, the checks added since 0.4, the page-load checks, the roadmap sync and the testing rule.
 
 See the [repository README](https://github.com/Coffee-Pub-Studio/coffee-pub-chameleon) for requirements and the
 short install summary.

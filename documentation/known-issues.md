@@ -304,15 +304,25 @@ Workaround: do not put a demo person into a real space; make a real account inst
 
 ## The demo's Home shows an "admin" tile
 
-The demo loader adds whoever runs it to the demo space, so the demo's Home shows a tile for that person, usually "admin". Decided 2026-11-19, not a defect: Thomas chose to leave it, because Home is not one of the product-page screens. Since 2026-12-17 Home's space rows carry no member tiles, so that person now shows only as a face on the space's row while online and in Who's around; this was read from the code, not looked at live.
+The demo loader adds whoever runs it to the demo space, so that person is a member of the demo space, usually as "admin". Decided 2026-11-19, not a defect: Thomas chose to leave it, because Home is not one of the product-page screens. Since the Home rebuild (2026-12-18) Home's cards carry no member tiles, so that person shows only as a face on the space's card while online and in Who's around; this was read from the code, not looked at live.
 
 Workaround: none is needed.
 
 ## There is no Remove demo
 
-The host console's **Add demo space** (#884, #909) has a picker for the five demos and **Turn these on too** for the modules a demo needs. There is no **Remove demo** (#882): to take a demo away, delete its space (and its people, if wanted). The loader turns on only the modules the host ticks; one left off is skipped and said in the report.
+The host console's **Add demo space** (#884, #909) has a picker for the seven demos and **Turn these on too** for the modules a demo needs. There is no **Remove demo**, no **Reset demo** and no nightly reset in the console yet: they are planned (#1821, Thomas, 2026-12-18), not built. A demo's dates are offsets from the day it was loaded, so a demo loaded last week drifts toward the past. The loader turns on only the modules the host ticks; one left off is skipped and said in the report.
 
-Workaround: delete the demo's space by hand.
+Workaround: delete the demo's space by hand and add it again, or run `npm run seed:demo` on the server ([architecture-demo-site](architecture/architecture-demo-site.md)).
+
+## Home: three open edges from the rebuild
+
+Found while building Home's cards and overview (read from the code and the pull requests, not looked at live):
+
+- **No page draws a module's widget** (#1812). Home lost its tiles, so `surfaces.widget`, `GET /api/modules/widgets`, the modules' widget files (Calendar, To-do, Polls) and their checks do nothing. They are still declared and built. Nothing a person does is affected.
+- **The module buttons on a card are in install order** (#1815). `doors` in Today's read lists the modules in the order they were installed, not the order a space's layout or its template would give. A card shows at most four and **More** opens the overview; the order inside them is the install order.
+- **The week's "+N more" is for the whole day** (#1817). It counts the entries left out across every space, so a space's overview shows its own entries for the day but cannot say how many of the hidden ones are its own.
+
+Workaround: none is needed.
 
 ## The demo space's marker is a public string
 
