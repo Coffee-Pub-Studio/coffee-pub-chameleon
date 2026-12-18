@@ -141,7 +141,12 @@ try {
       const raw = fs.readFileSync(path.join(dir, f), 'utf8');
       assert.ok(!/"password"|"pass"|passwd/i.test(raw), `${f} holds no password`);
       assert.ok(readDemoFile(f.slice(0, -5)), `${f} is a valid demo file`);
+      assert.ok(!('homeChat' in JSON.parse(raw)), `${f} carries no homeChat (Home has no chat)`);
     }
+    // The loader no longer takes a homeChat key: a file that carries one is refused like any unknown field.
+    const { problemsOf } = require(loaderPath);
+    const probe = JSON.parse(fs.readFileSync(path.join(dir, 'travel.json'), 'utf8'));
+    assert.ok(problemsOf({ ...probe, homeChat: [{ as: 'mia', text: 'Hi' }] }, 'travel').includes('"homeChat" is not a field of a demo file'), 'a homeChat key is refused');
     assert.ok(!/"password"|"pass"|passwd/i.test(fs.readFileSync(path.join(dir, 'cast', 'people.json'), 'utf8')), 'the cast holds no password');
     const shipped = fs.readdirSync(path.join(ROOT, 'templates')).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).sort();
     assert.deepEqual(demoFiles.map((f) => f.slice(0, -5)).sort(), shipped, 'every shipped template has a demo');
