@@ -1678,6 +1678,12 @@ body.in-space .page-scroll {
   min-width: 0;
 }
 
+.overview-finished {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-13);
+}
+
 .overview-status:not(:has(> :not([hidden]))) {
   display: none;
 }

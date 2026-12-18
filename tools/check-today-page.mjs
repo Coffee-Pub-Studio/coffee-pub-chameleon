@@ -430,11 +430,11 @@ async function main() {
       const seeded = {
         ...real,
         spaces: [
-          { id: B, name: 'Linden Bakery', icon: 'store', here: 2, inCall: 1, faces: [{ key: 'zz1', name: 'Sam' }], facts: [], factsAt: null, needs: 1, changed: 3, visited: null,
+          { id: B, name: 'Linden Bakery', icon: 'store', here: 2, inCall: 1, faces: [{ key: 'zz1', name: 'Sam' }], facts: [], factsAt: null, needs: 1, changed: 3, finished: 1, visited: null,
             doors: [{ module: 'todo', name: 'To-do', needs: 1 }, { module: 'calendar', name: 'Calendar', needs: 0 }],
             // Behind (plan-home-vision.md, phase 2): the next step's Why now and the row's pace say so.
             phases: { measure: 'dates', words: 'Build · day 3 of 14', label: { of: 'Phase 2 of 3', name: 'Build', color: '#008080' }, tally: '', pace: { state: 'behind', days: 5, left: 4, words: 'Behind by 5 days', said: 'behind by 5 days', tone: 'warn' }, next: 'Open in 12 days', countdown: null, said: 'Phase 2 of 3, Build', segments: [] } },
-          { id: A, name: 'Portugal', icon: 'plane', here: 0, inCall: 0, faces: [], facts: [{ module: 'todo', icon: 'wallet', text: evil, progress: 0.5 }],
+          { id: A, name: 'Portugal', icon: 'plane', finished: 3, here: 0, inCall: 0, faces: [], facts: [{ module: 'todo', icon: 'wallet', text: evil, progress: 0.5 }],
             // Six modules: the card shows four (those that need me first, the most first, then module order) and More.
             doors: [{ module: 'calendar', name: 'Calendar', needs: 0 }, { module: 'chat', name: 'Chat', needs: 0 }, { module: 'polls', name: 'Polls', needs: 1 }, { module: 'notes', name: 'Notes', needs: 0 }, { module: 'todo', name: 'To-do', needs: 2 }, { module: 'files', name: 'Files', needs: 0 }], factsAt: new Date(Date.parse(`${day0}T09:00:00Z`) - 3 * 86400000 - 3600000).toISOString(), // three days before the page's clock (the screenshot tool's day) needs: 0, changed: 0, visited: null,
             phases: { measure: 'dates', words: 'Pre-Trip · day 6 of 15', label: { of: 'Phase 3 of 5', name: 'Pre-Trip', color: '#008080' }, tally: '', pace: null, next: 'Trip in 10 days', countdown: { days: 10, words: '10 days to Trip' }, said: 'Phase 3 of 5, Pre-Trip',
@@ -488,7 +488,7 @@ async function main() {
             moneyBar: a.querySelector('[data-money] .sdk-progress-fill')?.style.getPropertyValue('--pct') || '', moneyHidden: a.querySelector('[data-money] .sdk-progress')?.getAttribute('aria-hidden') || '',
             bMoney: !b.querySelector('[data-money]').hidden,
             aLead: a.querySelector('[data-lead]').textContent, bLead: b.querySelector('[data-lead]').textContent, bLeadTone: b.querySelector('[data-lead]').dataset.tone || '',
-            fresh: b.querySelector('[data-new]').textContent, aFresh: a.querySelector('[data-new]').hidden, faces: b.querySelectorAll('[data-faces] .sdk-avatar').length,
+            fresh: b.querySelector('[data-new]').textContent, aFresh: a.querySelector('[data-new]').textContent, bFresh0: [...document.querySelectorAll('#spaces .space-choice[data-space]:not([data-space="'+${JSON.stringify(A)}+'"]):not([data-space="'+${JSON.stringify(B)}+'"]) [data-new]')].map((x) => x.textContent), sum: document.getElementById('today-summary').textContent, faces: b.querySelectorAll('[data-faces] .sdk-avatar').length,
             sizes: rows.map((c) => c.dataset.size || ''), quiet: rows.filter((c) => c.hasAttribute('data-quiet')).map((c) => ({ id: c.dataset.space, lead: c.querySelector('[data-lead]').textContent, where: !c.querySelector('[data-where]').hidden })),
             initial: b.querySelector('[data-initial]').textContent,
             stops: rows.map(stops), links: rows.map((c) => c.querySelectorAll('a.sdk-open[data-go]').length), hrefs: rows.map((c) => c.querySelector('a.sdk-open[data-go]')?.getAttribute('href')),
@@ -528,7 +528,10 @@ async function main() {
         // The sentence, from the read's counts and its needs rows: Linden Bakery's task is 2 days late (the danger colour); Portugal has
         // a task due today and a vote. What is new says since when; Portugal has nothing new, so nothing is said.
         expect(r.bLead === '1 thing is 2 days late.' && r.bLeadTone === 'danger' && r.aLead === '2 things need you.', `${size}: the sentences are "${r.bLead}" (${r.bLeadTone}), "${r.aLead}"`);
-        expect(/^3 new since \S.*$/.test(r.fresh) && r.aFresh, `${size}: what is new says "${r.fresh}" (Portugal's hidden: ${r.aFresh})`);
+        expect(/^3 new since \S.* · 1 finished this week$/.test(r.fresh) && r.aFresh === '3 finished this week', `${size}: what is new says "${r.fresh}" (Portugal's: "${r.aFresh}")`);
+        // Finished this week (phase 12): 1 (singular) on Linden Bakery, 3 on Portugal, nothing said on cards whose row says 0; the summary adds the sum.
+        expect(r.bFresh0.every((t) => !/finished/.test(t)), `${size}: a card with none finished says "${r.bFresh0}"`);
+        expect(/\b4 things finished this week\.$/.test(r.sum), `${size}: the summary is "${r.sum}"`);
         // The Budget bar, only where a fact has a share: its words (as text), its age, the bar at its share, hidden from a screen reader.
         expect(r.money === evil && r.age === '3 days ago' && r.moneyBar === '50%' && r.moneyHidden === 'true' && !r.bMoney, `${size}: the Budget line is "${r.money}" (${r.age}, ${r.moneyBar}, aria-hidden ${r.moneyHidden}; Linden's shown: ${r.bMoney})`);
         expect(r.faces === 1 && r.initial === 'L', `${size}: ${r.faces} faces on Linden Bakery, not 1 (initial "${r.initial}")`);
@@ -562,6 +565,7 @@ async function main() {
             needsHead: o.querySelector('[data-part="needs"] h3')?.textContent.replace(/\\s+/g, ' ').trim() || '',
             none: document.getElementById('overview-needs-none')?.textContent.trim() || '',
             week: [...o.querySelectorAll('.overview-week-day')].map((d) => ({ label: d.querySelector('.overview-week-label').textContent, entries: [...d.querySelectorAll('a.today-week-entry')].map((a) => a.dataset.kind + ':' + a.querySelector('.sdk-mark').dataset.kind + ':' + a.querySelector('.today-week-title').textContent + ':' + (a.querySelector('.today-week-space')?.textContent || '')) })),
+            fin: o.querySelector('[data-part="finished"]')?.textContent || '',
             fresh: [...o.querySelectorAll('[data-part="new"] .overview-new-line')].map((l) => [l.querySelector('.sdk-row-title')?.textContent, l.querySelector('.sdk-row-meta')?.textContent].filter(Boolean).join(' ')),
             freshHead: o.querySelector('[data-part="new"] h3')?.textContent.trim() || '',
             people: document.getElementById('overview-people-words').textContent, faces: o.querySelectorAll('#overview-faces .sdk-avatar').length,
@@ -581,6 +585,7 @@ async function main() {
           expect(o.words === 'Pre-Trip · day 6 of 15 · Trip in 10 days' && o.pace === '' && o.bands === 3 && o.money === evil && o.pwn === 0 && o.imgs === 0, `1280: the overview's phase, track or Budget bar is ${JSON.stringify({ words: o.words, pace: o.pace, bands: o.bands, money: o.money, pwn: o.pwn, imgs: o.imgs })}`);
           expect(JSON.stringify(o.needs.map((n) => n.title)) === JSON.stringify(['Exchange some euros', 'Where do we eat?']) && o.needs.every((n) => !n.sub.includes('Portugal') && n.href.startsWith('/modules/')) && o.needsHead === 'Needs you 2', `1280: the overview's Needs you is ${JSON.stringify(o.needs)} (${o.needsHead})`);
           expect(o.week.length === 1 && o.week[0].label === 'Today' && o.week[0].entries.length === 1 && /^decision:decision:\S+ PM Where do we eat\?:$/.test(o.week[0].entries[0]), `1280: the overview's week is ${JSON.stringify(o.week)}`);
+          expect(o.fin === '3 finished this week', `1280: Portugal's overview says finished "${o.fin}"`);
           expect(o.fresh.length === 0 && o.people === 'Nobody is here now.' && o.faces === 0, `1280: Portugal's overview says new ${JSON.stringify(o.fresh)}, people "${o.people}"`);
           expect(JSON.stringify(o.doors) === JSON.stringify(['calendar', 'chat', 'polls', 'notes', 'todo', 'files']) && o.doorsShown, `1280: the overview's module buttons are ${JSON.stringify(o.doors)}`);
           expect(!o.text.includes('SECRET') && !o.text.includes('Weekly check-in') && !o.text.includes('Proofread'), '1280: the overview shows another space\'s things');
@@ -593,6 +598,7 @@ async function main() {
           expect(await until(tab, `!document.getElementById('overview').hidden && document.getElementById('overview-name').textContent === 'Linden Bakery'`, 'Linden Bakery\'s overview'), '1280: the Overview link did not open the overview');
           const l = await ov();
           expect(l.search === `?overview=${B}` && l.lead === '1 thing is 2 days late.' && l.pace === 'down:Behind by 5 days' && l.money === '', `1280: Linden Bakery's overview is ${JSON.stringify({ search: l.search, lead: l.lead, pace: l.pace, money: l.money })}`);
+          expect(l.fin === '1 finished this week', `1280: Linden Bakery's overview says finished "${l.fin}"`);
           expect(l.needs.length === 1 && l.needs[0].title === 'Proofread the menu page' && l.needs[0].late, `1280: Linden Bakery's Needs you is ${JSON.stringify(l.needs)}`);
           expect(JSON.stringify(l.fresh) === JSON.stringify(['To-do 3 new · 1 changed', '2 messages']) && /^New since/.test(l.freshHead) && !l.text.includes('Zed Namesake'), `1280: Linden Bakery's new lines are ${JSON.stringify(l.fresh)} (${l.freshHead})`);
           expect(l.people === 'Sam and 1 other · 1 in the call' && l.faces === 1 && JSON.stringify(l.doors) === JSON.stringify(['todo', 'calendar']), `1280: Linden Bakery's people are "${l.people}" (${l.faces} faces), modules ${JSON.stringify(l.doors)}`);

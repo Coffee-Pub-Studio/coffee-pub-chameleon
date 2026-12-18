@@ -114,8 +114,18 @@ function summaryHtml(needs, on, spaces) {
   if (onPace && ahead) out.push(`${b(spaceWords(onPace))} ${onPace === 1 ? 'is' : 'are'} on pace and ${b(String(ahead))} ${ahead === 1 ? 'is' : 'are'} ahead.`);
   else if (onPace) out.push(`${b(spaceWords(onPace))} ${onPace === 1 ? 'is' : 'are'} on pace.`);
   else if (ahead) out.push(`${b(spaceWords(ahead))} ${ahead === 1 ? 'is' : 'are'} ahead of plan.`);
+  // What was finished this week, the rows' sum: only when more than none. Two sentences at most: with a pace sentence it joins that one.
+  const done = spaces.reduce((n, x) => n + finishedOf(x), 0);
+  if (done > 0) {
+    const fin = `${b(plural(done, 'thing', 'things'))} finished this week`;
+    if (out.length > 1) out[1] = `${out[1].replace(/\.$/, '')}, and ${fin}.`;
+    else out.push(`${fin}.`);
+  }
   return out.join(' ');
 }
+// How many objects a space row says were finished this week (0 when it says none). The words: "3 finished this week".
+export const finishedOf = (s) => (s && Number(s.finished) > 0 ? Math.floor(Number(s.finished)) : 0);
+export const finishedWords = (n) => (n > 0 ? `${n} finished this week` : '');
 function paintHead({ summary = '' } = {}) {
   const greet = $('today-greeting');
   if (greet) { greet.textContent = greetingWords(); greet.hidden = false; }
@@ -653,6 +663,9 @@ export function overviewHtml(spaceId) {
   if (!lastData || typeof spaceId !== 'string') return '';
   const inSpace = (r) => Boolean(r && r.space && r.space.id === spaceId);
   let html = '';
+  // First, what was finished here this week (the space's row): words only, when more than none.
+  const sp = (Array.isArray(lastData.spaces) ? lastData.spaces : []).find((x) => x && x.id === spaceId);
+  if (finishedOf(sp) > 0) html = `<p class="overview-finished" data-part="finished">${escapeHtml(finishedWords(finishedOf(sp)))}</p>`;
   // Needs you: the read's rows for this space, as Home draws them (their place in `rows` is what a click opens).
   const needs = (Array.isArray(lastData.needs) ? lastData.needs : []).map((r, i) => ({ r, i })).filter(({ r }) => inSpace(r));
   html += '<div class="sdk-list-group overview-group" data-part="needs">'
