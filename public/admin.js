@@ -119,6 +119,7 @@ const moduleOfSection = (id) => (typeof id === 'string' && id.startsWith('module
 const place = createSettingsPlace({
   idPrefix: 'manage',
   page: true,
+  foot: true,
   label: 'Manage',
   groups: [
     { id: 'own', heading: word('environment', { cap: true }), items: OWN_SECTIONS.map((id) => placeItem(id, { hidden: id === 'ai' })) },

@@ -23,7 +23,9 @@
 // Ids, for a page and its checks: the list `${idPrefix}-tabs`, each row `${idPrefix}-tab-<id>`, each section
 // `${idPrefix}-content-<id>`, the phone selector `${idPrefix}-pick`. Each row and section carries data-tab="<id>".
 // Returns { el, select(id, { focus }), current(), ids(), shownIds(), section(id), setShown(id, on), setLabel(id, words),
-// setHeading(groupId, words), add(groupId, item, { before }), setBar(bar), paint({ dirty, anyDirty }) }.
+// setHeading(groupId, words), add(groupId, item, { before }), setBar(bar), setFoot(words), paint({ dirty, anyDirty }) }.
+// `foot: true` puts one muted line at the bottom of the list (the build number, from data-brand="version" or setFoot); a phone's
+// selector has no bottom, so it is left out there.
 //
 // A group may have an `id`, so a page can add a section to it later with add(groupId, item, { before }): a section whose
 // existence is known only once an answer comes (a module's place in the Modules group, once the module's settings are read).
@@ -41,7 +43,7 @@
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const ICON = /^[a-z0-9-]{1,40}$/;
 
-export function createSettingsPlace({ doc = document, idPrefix = 'place', label = 'Settings', groups = [], onSelect = null, page = false } = {}) {
+export function createSettingsPlace({ doc = document, idPrefix = 'place', label = 'Settings', groups = [], onSelect = null, page = false, foot = false } = {}) {
   const p = idPrefix;
   const items = [];
   for (const g of groups) for (const it of g.items || []) items.push({ ...it, group: g });
@@ -54,7 +56,7 @@ export function createSettingsPlace({ doc = document, idPrefix = 'place', label 
       ${it.html || ''}</section>`;
   el.innerHTML = `<div class="sdk-place-frame">
       <div class="sdk-place-pick"><label class="visually-hidden" for="${p}-pick">${esc(label)}</label><select id="${p}-pick" class="sdk-place-select"></select></div>
-      <nav class="sdk-place-nav" aria-label="${esc(label)}"><div class="sdk-place-list" id="${p}-tabs" role="tablist" aria-orientation="vertical" aria-label="${esc(label)}">${groups.map(groupHtml).join('')}</div></nav>
+      <nav class="sdk-place-nav" aria-label="${esc(label)}"><div class="sdk-place-list" id="${p}-tabs" role="tablist" aria-orientation="vertical" aria-label="${esc(label)}">${groups.map(groupHtml).join('')}</div>${foot ? '<p class="sdk-place-foot" data-brand="version" title="The build running here"></p>' : ''}</nav>
       <div class="sdk-place-body action-content">${items.map(sectionHtml).join('')}</div>
     </div>`;
   const q = (sel) => el.querySelector(sel);
@@ -207,6 +209,9 @@ export function createSettingsPlace({ doc = document, idPrefix = 'place', label 
     setHeading,
     add,
     setBar: (b) => { bar = b; paintBar(); },
+    // The line at the foot of the list (`foot: true`): the build running here, as the server words it. A page that loads the
+    // branding gets it by data-brand="version"; the host console, which has none, sets it.
+    setFoot: (words) => { const f = q('.sdk-place-foot'); if (f) f.textContent = words || ''; },
     paint,
   };
 }
