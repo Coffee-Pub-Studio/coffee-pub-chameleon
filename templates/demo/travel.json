@@ -21,11 +21,6 @@
     {"cast":"lee","moderator":false},
     {"cast":"sam","moderator":false}
   ],
-  "homeChat": [
-    { "as": "mia", "text": "Morning, both. The Portugal trip is almost here." },
-    { "as": "lee", "text": "Only days to go. I have packed the adapters." },
-    { "as": "sam", "text": "I will bring the offline maps. See you at the airport." }
-  ],
   "files": [
     {"as": "mia", "name": "Casa do Largo, booking confirmation.pdf", "art": "pdf", "title": "Booking confirmation: Casa do Largo", "lines": ["Reference: DEMO-HL-1107", "Guests: Mia Alvarez, Lee Chen, Sam Okafor", "Check in: Monday 30 November, from 3 pm", "Check out: Saturday 5 December, by 11 am", "Room: Triple, courtyard side, breakfast included", "Address: Largo do Exemplo 12, Lisbon (a made-up address)", "", "This is a sample document for the demo. It is not a real booking."]},
     {"as": "sam", "name": "Pensao Ribeira Velha, booking confirmation.pdf", "art": "pdf", "title": "Booking confirmation: Pensao Ribeira Velha", "lines": ["Reference: DEMO-HP-2210", "Guests: Mia Alvarez, Lee Chen, Sam Okafor", "Check in: Saturday 5 December, from 2 pm", "Check out: Tuesday 8 December, by 11 am", "Room: Triple, river view", "Address: Rua de Exemplo 7, Porto (a made-up address)", "", "This is a sample document for the demo. It is not a real booking."]},
