@@ -28,7 +28,7 @@ anything is written; if a problem is found, Import says the first one in one sen
 | `done` | no | `true` or `false` (goal and step). A goal with steps is done when all its steps are. |
 | `phase` | no | goal: a phase id of the template, lower case letters, digits and `-` |
 | `owners` | no | goal: a list (up to 50) of people's keys. Leave it out unless the file was exported from this environment. |
-| `links`, `order`, `by`, `createdAt`, `progress`, `shownDate` | no | what Export writes so a file can be put back as it was. Leave them out when you write a file. |
+| `links`, `order`, `by`, `createdAt`, `doneAt`, `progress`, `shownDate` | no | what Export writes so a file can be put back as it was. Leave them out when you write a file. |
 
 A note has no `done` and no date. Steps and notes keep the order the file lists them in, under their goal.
 

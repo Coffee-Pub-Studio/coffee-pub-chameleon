@@ -3,11 +3,14 @@
 //
 // Storage: one key per entry, `plan:<id>` (the `plan` kind convention, plan-templates-redesign.md). Every entry is
 // { kind, title, parent, order, createdAt?, by? } and, by kind:
-//   goal  { why?, owners?, date?, phase?, done, progress }   at the top of the list (parent null)
-//   step  { date?, done }                                    under a goal
+//   goal  { why?, owners?, date?, phase?, done, doneAt?, progress }   at the top of the list (parent null)
+//   step  { date?, done, doneAt? }                                    under a goal
 //   note  { text? }                                          under a goal or at the top; no `done`, so it is never counted
 // A goal's `done` and `progress` are stored, so the server's refs summary (and a phase measured by goals, decision 38) reads
 // them; goals.js writes them again whenever its steps change (entryPatch).
+// `doneAt` is when a goal or a step turned done, a time in milliseconds, as To-do keeps it (plan-home-vision.md, decision 11 and
+// question 9): written when it turns done (a tick, an agent's action, or a goal's last step through goalPatch), kept while it stays
+// done, gone when it is opened again. Entries done before it was kept have none, and are not counted as finished.
 // `shownDate` is the date the rest of the product sees (the refs summary's `when` and the Calendar's copy through `dated`): the
 // entry's `date` while the plan's `dates` setting is optional, none while it is off, so with dates off nothing reaches the
 // Calendar and the stored `date` waits, unchanged, for dates to come back on.
@@ -40,6 +43,15 @@ const GoalsLib = (() => {
     return out;
   }
 
+  const isTime = (v) => Number.isFinite(v) && v > 0;
+  // An entry's `doneAt` once it is written with `done`: the time it turned done (`now`) when it was not done before (`was`, the
+  // entry as read, or none for a new one), the time it already has while it stays done, and none while it is not done.
+  function doneAtOf(was, done, now) {
+    if (!done) return undefined;
+    if (was && was.done) return isTime(was.doneAt) ? was.doneAt : undefined;
+    return isTime(now) ? now : Date.now();
+  }
+
   const str = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ').trim().slice(0, max) : '');
 
   // A stored value, read as an entry: { id, kind, title, parent, order, ... } or null when it is not one of ours. Starter
@@ -60,9 +72,11 @@ const GoalsLib = (() => {
       e.owners = Array.isArray(v.owners) ? [...new Set(v.owners.filter((k) => typeof k === 'string' && k && k.length <= 200))].slice(0, MAX_OWNERS) : [];
       if (typeof v.phase === 'string' && v.phase.length <= 40 && PHASE.test(v.phase)) e.phase = v.phase;
       e.done = v.done === true;
+      if (e.done && isTime(v.doneAt)) e.doneAt = v.doneAt;
       e.progress = Number.isFinite(v.progress) ? Math.min(100, Math.max(0, Math.round(v.progress))) : 0;
     } else if (kind === 'step') {
       e.done = v.done === true;
+      if (e.done && isTime(v.doneAt)) e.doneAt = v.doneAt;
     } else {
       e.text = str(v.text, MAX_TEXT);
     }
@@ -116,19 +130,23 @@ const GoalsLib = (() => {
     return { done, progress: done ? 100 : 0, stepsDone, steps: list.length, derived: false };
   }
 
-  // What a goal's stored value must change to so it says what its steps say: { done, progress }, or null when it already does.
-  function goalPatch(goal, steps, progressBy) {
+  // What a goal's stored value must change to so it says what its steps say: { done, progress, doneAt? }, or null when it already
+  // does. A goal that turns done gets `doneAt` (`now`); one that turns not done gets `doneAt: null` (take it away).
+  function goalPatch(goal, steps, progressBy, now) {
     if (!goal || goal.kind !== 'goal') return null;
     const s = goalState(goal, steps, progressBy);
-    return s.done === goal.done && s.progress === goal.progress ? null : { done: s.done, progress: s.progress };
+    if (s.done === goal.done && s.progress === goal.progress) return null;
+    const out = { done: s.done, progress: s.progress };
+    if (s.done !== goal.done) out.doneAt = s.done ? doneAtOf(goal, true, now) : null;
+    return out;
   }
 
   // What an entry's stored value must change to so it says what its steps and the plan's `dates` setting say: { done?, progress?,
-  // shownDate? } (shownDate null: take it away), or null when it already does.
-  function entryPatch(e, children, progressBy, datesOn) {
+  // doneAt?, shownDate? } (doneAt or shownDate null: take it away), or null when it already does. `now`: when it is.
+  function entryPatch(e, children, progressBy, datesOn, now) {
     if (!e) return null;
     const out = {};
-    const g = e.kind === 'goal' ? goalPatch(e, (children || []).filter((c) => c.kind === 'step'), progressBy) : null;
+    const g = e.kind === 'goal' ? goalPatch(e, (children || []).filter((c) => c.kind === 'step'), progressBy, now) : null;
     if (g) Object.assign(out, g);
     const shown = datesOn && e.kind !== 'note' && e.date ? e.date : null;
     if ((e.shownDate || null) !== shown) out.shownDate = shown;
@@ -198,9 +216,11 @@ const GoalsLib = (() => {
       if (owners.length) v.owners = owners;
       if (typeof raw.phase === 'string' && raw.phase.length <= 40 && PHASE.test(raw.phase)) v.phase = raw.phase;
       v.done = raw.done === true;
+      if (v.done && isTime(raw.doneAt)) v.doneAt = raw.doneAt;
       v.progress = Number.isFinite(raw.progress) ? Math.min(100, Math.max(0, Math.round(raw.progress))) : v.done ? 100 : 0;
     } else if (kind === 'step') {
       v.done = raw.done === true;
+      if (v.done && isTime(raw.doneAt)) v.doneAt = raw.doneAt;
     } else {
       const text = str(raw.text, MAX_TEXT);
       if (text) v.text = text;
@@ -214,6 +234,7 @@ const GoalsLib = (() => {
     for (const k of ['order', 'date', 'shownDate', 'why', 'phase', 'text']) if (e[k]) v[k] = e[k];
     if (e.kind === 'goal') { if (e.owners && e.owners.length) v.owners = e.owners.slice(); v.done = Boolean(e.done); v.progress = e.progress || 0; }
     if (e.kind === 'step') v.done = Boolean(e.done);
+    if (v.done && isTime(e.doneAt)) v.doneAt = e.doneAt;
     if (e.links && e.links.length) v.links = e.links.map((r) => ({ ...r }));
     if (e.createdAt) v.createdAt = e.createdAt;
     if (e.by) v.by = e.by;
@@ -293,5 +314,5 @@ const GoalsLib = (() => {
     return { owners: owners.slice(0, MAX_OWNERS), problem: '' };
   }
 
-  return { KINDS, ownersFor, goalFor, phaseFor, fromObject, cleanLinks, readEntry, compare, treeOf, goalState, goalPatch, entryPatch, isOwnRef, childIndex, outlineEntries, moveProblem, valueOf, stored };
+  return { KINDS, doneAtOf, ownersFor, goalFor, phaseFor, fromObject, cleanLinks, readEntry, compare, treeOf, goalState, goalPatch, entryPatch, isOwnRef, childIndex, outlineEntries, moveProblem, valueOf, stored };
 })();

@@ -79,7 +79,7 @@ test('goalState and goalPatch', () => {
   assert.deepEqual({ ...s }, { done: false, progress: 50, stepsDone: 2, steps: 4, derived: true });
   assert.deepEqual({ ...L.goalPatch(g, steps, 'steps') }, { done: false, progress: 50 });
   const all = steps.map((x) => ({ ...x, done: true }));
-  assert.deepEqual({ ...L.goalPatch(g, all, 'steps') }, { done: true, progress: 100 });
+  assert.deepEqual({ ...L.goalPatch(g, all, 'steps', 5000) }, { done: true, progress: 100, doneAt: 5000 }, 'its last step done: the goal turns done, now');
   assert.equal(L.goalPatch(goal('g', { done: true, progress: 100 }), all, 'steps'), null);
   // No steps: the goal's own tick.
   assert.equal(L.goalState(goal('g', { done: true }), [], 'steps').done, true);
@@ -101,8 +101,8 @@ test('entryPatch: the shown date follows the dates setting, a goal its steps', (
   assert.equal(L.entryPatch(hidden, [], 'steps', false), null);
   assert.equal(L.entryPatch(step('s', 'g'), [], 'steps', true), null);
   const g = goal('g', { done: false, progress: 0, date: '2027-02-01' });
-  assert.deepEqual(plain(L.entryPatch(g, [step('a', 'g', { done: true })], 'steps', false)), { done: true, progress: 100 });
-  assert.deepEqual(plain(L.entryPatch(g, [step('a', 'g', { done: true })], 'steps', true)), { done: true, progress: 100, shownDate: '2027-02-01' });
+  assert.deepEqual(plain(L.entryPatch(g, [step('a', 'g', { done: true })], 'steps', false, 5000)), { done: true, progress: 100, doneAt: 5000 });
+  assert.deepEqual(plain(L.entryPatch(g, [step('a', 'g', { done: true })], 'steps', true, 5000)), { done: true, progress: 100, doneAt: 5000, shownDate: '2027-02-01' });
   // A note never shows a date.
   assert.deepEqual(plain(L.entryPatch(L.readEntry('n', { kind: 'note', title: 'n', shownDate: '2027-01-01' }), [], 'steps', true)), { shownDate: null });
 });

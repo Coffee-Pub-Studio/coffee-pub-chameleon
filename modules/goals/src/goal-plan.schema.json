@@ -31,6 +31,7 @@
         "date": { "type": ["string", "null"], "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$", "description": "YYYY-MM-DD, a real day from 1900 to 2200 (checked by Import, not by this pattern)." },
         "owners": { "type": ["array", "null"], "maxItems": 50, "items": { "type": "string" }, "description": "People's keys; leave out unless the file came from this environment." },
         "done": { "type": ["boolean", "null"] },
+        "doneAt": { "type": ["number", "null"], "description": "When it turned done, a time in milliseconds; kept only while done is true." },
         "progress": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
         "phase": { "type": ["string", "null"], "maxLength": 40, "pattern": "^([a-z][a-z0-9-]*)?$" },
         "order": { "type": ["string", "null"], "pattern": "^([0-9A-Za-z]{1,200})?$" },

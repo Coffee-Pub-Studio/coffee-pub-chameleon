@@ -165,7 +165,7 @@ await test('manifest: a bad "today" is refused, a good one kept, and the bundled
   const bundled = (id) => cleanManifest(JSON.parse(fs.readFileSync(path.join(ROOT, 'modules', id, 'module.json'), 'utf8')), files).refs.produces[0].today;
   assert.deepEqual([bundled('calendar'), bundled('todo'), bundled('polls')], [{ on: true }, { due: true, finished: 'doneAt' }, { answer: 'vote:{id}:{person}' }]);
   const planToday = (id) => cleanManifest(JSON.parse(fs.readFileSync(path.join(ROOT, 'modules', id, 'module.json'), 'utf8')), files).refs.produces.find((p) => p.kind === 'plan').today;
-  assert.deepEqual([planToday('travel'), planToday('schedule'), planToday('goals')], [{ on: true }, { due: true, people: 'owners', finished: 'doneOn' }, { due: true, people: 'owners' }], 'Itinerary gives on; Project and Goals give due, for their owners; Project\'s work its finished day');
+  assert.deepEqual([planToday('travel'), planToday('schedule'), planToday('goals')], [{ on: true }, { due: true, people: 'owners', finished: 'doneOn' }, { due: true, people: 'owners', finished: 'doneAt' }], 'Itinerary gives on; Project and Goals give due, for their owners; Project\'s work its finished day, Goals\' goals and steps their finished time');
 });
 
 // --- a real server -----------------------------------------------------------------------------------------------------
