@@ -19,7 +19,8 @@
  *   - Finished this week (plan-home-vision.md, decision 11, phase 12): a kind's `today.finished` refused when it is not a field name
  *     or has no summary.done; each space row's `finished` counts objects done today or in the six days before, in `tz`, from
  *     the field the module wrote (a time or a day), anyone's; none with no date, a date after now, or reopened; only spaces
- *     and modules the person may read.
+ *     and modules the person may read. `finishedBefore` counts the seven days before those (8 to 14 days ago) by the same rule.
+ *   - The next step's sentence drops a title's repeated area ("Research: Research from any AI" says "Research from any AI").
  *   - A person in 30 spaces, each with tasks, events and polls, the travel template's phases and three facts: one request
  *     answers, in a sensible time, with at most 50 rows a group and a row for every space.
  * No network beyond localhost.
@@ -37,7 +38,7 @@ import { startFakeModel } from './fake-model.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const { cleanManifest } = require('../server/modules.js');
-const { pickNext, orderNeeds, orderOn, changedText } = require('../server/today-rules.js');
+const { pickNext, orderNeeds, orderOn, changedText, leadTitle } = require('../server/today-rules.js');
 const { Visits } = require('../server/visits.js');
 const { occurrences } = require('../server/today.js');
 
@@ -111,6 +112,21 @@ await test('rules: Needs you is overdue (oldest first), due, answers (closing so
   assert.deepEqual(orderOn([row('on', 'B', { at: NOW + HOUR }), row('on', 'Whole', { allDay: true, at: NOW - 15 * HOUR }), row('on', 'A', { at: NOW - HOUR }), row('due', 'not on')]).map((r) => r.title), ['Whole', 'A', 'B']);
   assert.equal(orderNeeds(Array.from({ length: 80 }, (_, i) => row('due', `T${i}`, { at: i }))).length, 50);
   assert.equal(orderOn(Array.from({ length: 80 }, (_, i) => row('on', `T${i}`, { at: i }))).length, 50);
+});
+await test('rules: the next step\'s sentence never says a title\'s area twice ("Research: Research from any AI"), and keeps a label that adds something', () => {
+  assert.equal(leadTitle('Research: Research from any AI: a direct connection'), 'Research from any AI: a direct connection');
+  assert.equal(leadTitle('research:  Research again'), 'Research again', 'case and spacing do not matter');
+  assert.equal(leadTitle('Core: Core stability'), 'Core stability');
+  assert.equal(leadTitle('Research: A saved link can\'t be opened'), 'Research: A saved link can\'t be opened', 'a label that adds meaning stays');
+  assert.equal(leadTitle('Research: Researchers met'), 'Research: Researchers met', 'only a whole word matches');
+  assert.equal(leadTitle('Plain title'), 'Plain title');
+  assert.equal(leadTitle('Research:Research'), 'Research:Research', 'no space after the colon: not a label');
+  const late = row('overdue', 'Research: Research from any AI: a direct connection', { days: -84, at: NOW - 84 * 86400000 });
+  assert.equal(pickNext({ ...all, calls: [], on: [], needs: [late] }).text, 'Research from any AI: a direct connection is overdue by 84 days in Portugal.');
+  assert.equal(pickNext({ ...all, calls: [], on: [], needs: [{ ...late, why: 'due', days: 0 }] }).text, 'Research from any AI: a direct connection is due today in Portugal.');
+  assert.equal(pickNext({ ...all, calls: [], on: [], needs: [row('answer', 'Polls: Polls we keep')] }).text, 'Answer "Polls we keep" in Portugal.');
+  assert.equal(pickNext({ ...all, calls: [], on: [], needs: [row('overdue', 'Core: Profile photo won\'t save', { days: -2 })] }).text, 'Core: Profile photo won\'t save is overdue by 2 days in Portugal.');
+  assert.equal(pickNext({ ...all, calls: [], on: [], needs: [late] }).row.title, late.title, 'the row keeps its whole title');
 });
 await test('rules: the catch-up sentence counts messages and changes, and says nothing for nothing', () => {
   const portugal = sp('Portugal');
@@ -496,7 +512,7 @@ try {
   });
 
   // --- where things stand (phase 3) --------------------------------------------------------------------------------------
-  const SPACE_KEYS = ['changed', 'doors', 'faces', 'facts', 'factsAt', 'finished', 'here', 'icon', 'id', 'inCall', 'name', 'needs', 'phases', 'visited'];
+  const SPACE_KEYS = ['changed', 'doors', 'faces', 'facts', 'factsAt', 'finished', 'finishedBefore', 'here', 'icon', 'id', 'inCall', 'name', 'needs', 'phases', 'visited'];
   const rowOf = (r, id) => r.json.spaces.find((x) => x.id === id);
 
   await test('server: spaces is one row a space I may enter, with its counts matching needs; nothing of a space not mine or closed', async () => {
@@ -592,6 +608,8 @@ try {
       if (measured.measure !== 'progress') assert.equal(s.phases.said, track.said, 'the same line for a screen reader (the rule line names no role but under progress)');
       assert.deepEqual(s.phases.segments, track.segments);
       assert.deepEqual(s.phases.countdown, P.countdown(bands, r.json.day));
+      assert.deepEqual(s.phases.nextPhase, track.next ? { name: track.next.label, days: track.next.days } : null, 'the next phase as data: its name and the days until it starts');
+      if (s.phases.nextPhase) assert.ok(Number.isInteger(s.phases.nextPhase.days) && s.phases.nextPhase.days >= 1 && s.phases.next.startsWith(s.phases.nextPhase.name));
     }
   });
 
@@ -958,6 +976,7 @@ try {
     const T = await f.space('Zone Edge', [fay.key]);
     const fToday = (who, tz = NY) => fin.call('GET', `/api/today?tz=${encodeURIComponent(tz)}`, { token: who.token });
     const finishedIn = (r, id) => r.json.spaces.find((x) => x.id === id)?.finished;
+    const beforeIn = (r, id) => r.json.spaces.find((x) => x.id === id)?.finishedBefore;
     const doneTask = (id, title, doneAt, done = true) => ['todo', `task:${id}`, { id, title, notes: '', due: '', done, doneAt }];
     const now = Date.now();
     // Ticked a moment ago (by gus), six days ago at noon and seven days ago at noon (by fay); done with no time; done with a
@@ -970,6 +989,10 @@ try {
     await f.put(...doneTask('nr', 'Ticked then unticked', now - 2000), F);
     await f.put(...doneTask('nr', 'Ticked then unticked', null, false), F);
     await f.put(...doneTask('nz', 'Reopened with a stale time', now - 3000, false), F);
+    // The week before (8 to 14 days ago): its first minute counts, the minute before it does not.
+    await f.put(...doneTask('b13', 'Ticked at the start of the week before', Date.parse(nyAt(0, 5, -13))), F, fay.token);
+    await f.put(...doneTask('b14', 'Ticked fifteen days ago', Date.parse(nyAt(23, 55, -14))), F, fay.token);
+    await f.put(...doneTask('bz', 'Reopened in the week before', Date.parse(nyAt(12, 0, -10)), false), F);
     // Project: work done today counts; a ticked milestone (no finished day) does not; work done eight days ago does not.
     await f.put('schedule', 'plan:w1', { id: 'w1', kind: 'work', title: 'Work done today', start: nyDay(-3), end: nyDay(-1), owners: [fay.key], done: true, doneOn: nyDay(0) }, F);
     await f.put('schedule', 'plan:w2', { id: 'w2', kind: 'work', title: 'Work done long ago', start: nyDay(-12), end: nyDay(-9), owners: [fay.key], done: true, doneOn: nyDay(-8) }, F);
@@ -991,6 +1014,18 @@ try {
       await f.put(...doneTask('n0', 'Ticked now', Date.now() - 1000), F, gus.token);
       assert.equal(finishedIn(await fToday(fay), F), 3, 'ticked again, back');
     });
+    await test('finishedBefore: the seven days before those (8 to 14 days ago), by the same rule; the space\'s, not the person\'s', async () => {
+      const r = await fToday(fay);
+      assert.equal(beforeIn(r, F), 3, `seven days ago at noon, the work done eight days ago and the first minute of the week before; not fifteen days ago, not reopened: ${JSON.stringify(r.json.spaces.map((x) => [x.name, x.finished, x.finishedBefore]))}`);
+      assert.equal(beforeIn(await fToday(gus), F), 3, 'the same for gus');
+      assert.ok(r.json.spaces.every((x) => Number.isInteger(x.finishedBefore) && x.finishedBefore >= 0));
+      assert.equal(finishedIn(r, F), 3, 'this week\'s count is unchanged by the week before');
+      await f.put(...doneTask('b13', 'Ticked at the start of the week before', null, false), F, fay.token);
+      assert.equal(beforeIn(await fToday(fay), F), 2, 'unticked, it leaves the week before');
+      await f.put(...doneTask('b13', 'Ticked at the start of the week before', Date.parse(nyAt(0, 5, -13))), F, fay.token);
+      assert.equal(beforeIn(await fToday(fay), F), 3);
+      assert.equal(beforeIn(await fToday(fay), T), 1, 'in New York the zone edge is seven days ago: the week before');
+    });
     await test('finished: the seven days follow tz', async () => {
       assert.equal(finishedIn(await fToday(fay), T), 0, 'in New York it was seven days ago');
       const dayIn = (tz, ms) => new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms));
@@ -1006,9 +1041,11 @@ try {
       const role = (body) => fin.call('PATCH', '/api/roles/member', { token: f.admin, body });
       assert.equal((await role({ 'module.todo.view': false })).status, 200);
       assert.equal(finishedIn(await fToday(fay), F), 1, 'without To-do\'s read, only Project\'s work');
+      assert.equal(beforeIn(await fToday(fay), F), 1, 'and the week before: only Project\'s work done eight days ago');
       assert.equal(finishedIn(await fToday(fay), T), 0);
       assert.equal((await role({ 'module.todo.view': true })).status, 200);
       assert.equal(finishedIn(await fToday(fay), F), 3, 'read again, counted again');
+      assert.equal(beforeIn(await fToday(fay), F), 3);
     });
   } catch (err) {
     failed += 1;

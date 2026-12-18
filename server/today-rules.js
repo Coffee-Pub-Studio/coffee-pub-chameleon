@@ -55,6 +55,19 @@ function dayWords(row, tz) {
 }
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const inSpace = (row) => (row.space && row.space.name ? ` in ${row.space.name}` : '');
+// A title as the next step's sentence says it. A title that names its area and then starts with that same word again
+// ("Research: Research from any AI", an issue's area then its words) drops the first, so the sentence never says it twice
+// (Thomas, 2026-12-18). The match ignores case and stops at a whole word ("Research: Researchers met" is kept). Any other
+// title is said whole: a label that adds something ("Core: Profile photo won't save") stays.
+function leadTitle(title) {
+  const t = String(title ?? '');
+  const m = /^([^:\n]{1,60}):\s+([\s\S]+)$/.exec(t);
+  if (!m) return t;
+  const label = m[1].trim();
+  const rest = m[2];
+  if (!label || !rest.toLowerCase().startsWith(label.toLowerCase())) return t;
+  return /^[\p{L}\p{N}]/u.test(rest.slice(label.length)) ? t : rest;
+}
 
 // The sentence for one space's entry in `changed` (server/today.js), for rule 6: "12 new messages and 3 changes in
 // Portugal." A change is an object others made or changed; '' when there is nothing.
@@ -88,7 +101,7 @@ function pickNext({ now, tz = 'UTC', calls = [], needs = [], on = [], upcoming =
     (r.at >= now && r.at - now <= HOUR) || (r.at < now && Number.isFinite(r.endAt) && r.endAt > now)
   )).sort((a, b) => a.at - b.at || byText(a, b))[0];
   if (soon) {
-    const text = soon.at <= now ? `${soon.title} is on now${inSpace(soon)}.` : `${soon.title} starts at ${timeWords(soon.at, tz)}${inSpace(soon)}.`;
+    const text = soon.at <= now ? `${leadTitle(soon.title)} is on now${inSpace(soon)}.` : `${leadTitle(soon.title)} starts at ${timeWords(soon.at, tz)}${inSpace(soon)}.`;
     return { why: 'now', text, row: soon };
   }
   const ordered = orderNeeds(needs);
@@ -96,16 +109,16 @@ function pickNext({ now, tz = 'UTC', calls = [], needs = [], on = [], upcoming =
   const overdue = ordered.find((r) => r.why === 'overdue');
   if (overdue) {
     const late = Math.max(1, -overdue.days || 1);
-    return { why: 'overdue', text: `${overdue.title} is overdue by ${plural(late, 'day', 'days')}${inSpace(overdue)}.`, row: overdue };
+    return { why: 'overdue', text: `${leadTitle(overdue.title)} is overdue by ${plural(late, 'day', 'days')}${inSpace(overdue)}.`, row: overdue };
   }
   // 3. due: the first due today.
   const due = ordered.find((r) => r.why === 'due');
-  if (due) return { why: 'due', text: `${due.title} is due today${inSpace(due)}.`, row: due };
+  if (due) return { why: 'due', text: `${leadTitle(due.title)} is due today${inSpace(due)}.`, row: due };
   // 4. answer: closing soonest, else the oldest.
   const answer = ordered.find((r) => r.why === 'answer');
   if (answer) {
     const closes = Number.isFinite(answer.closes) && answer.closes > now ? ` It closes ${answer.closes - now < 24 * HOUR ? `at ${timeWords(answer.closes, tz)}` : dayWords({ ...answer, when: new Date(answer.closes).toISOString(), allDay: false }, tz)}.` : '';
-    return { why: 'answer', text: `Answer "${answer.title}"${inSpace(answer)}.${closes}`, row: answer };
+    return { why: 'answer', text: `Answer "${leadTitle(answer.title)}"${inSpace(answer)}.${closes}`, row: answer };
   }
   // 5. ask: one only I can settle.
   const ask = ordered.find((r) => r.why === 'ask');
@@ -115,11 +128,11 @@ function pickNext({ now, tz = 'UTC', calls = [], needs = [], on = [], upcoming =
   const most = changed.filter((c) => c && c.space && c.count > 0).sort((a, b) => b.count - a.count || String(a.space.name).localeCompare(String(b.space.name)))[0];
   if (most) return { why: 'catch-up', text: most.text || `${plural(most.count, 'new thing', 'new things')} in ${most.space.name}.`, row: { space: most.space } };
   // 7. next: the next thing on, any day.
-  if (upcoming) return { why: 'next', text: `${upcoming.title}, ${dayWords(upcoming, tz)}${inSpace(upcoming)}.`, row: upcoming };
+  if (upcoming) return { why: 'next', text: `${leadTitle(upcoming.title)}, ${dayWords(upcoming, tz)}${inSpace(upcoming)}.`, row: upcoming };
   // 8. back: the space I entered last.
   if (back && back.space) return { why: 'back', text: `Back to ${back.space.name}.`, row: { space: back.space } };
   // 9. none.
   return null;
 }
 
-module.exports = { orderNeeds, orderOn, pickNext, changedText, WHYS, CAP };
+module.exports = { orderNeeds, orderOn, pickNext, changedText, leadTitle, WHYS, CAP };
