@@ -55,19 +55,8 @@ function dayWords(row, tz) {
 }
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const inSpace = (row) => (row.space && row.space.name ? ` in ${row.space.name}` : '');
-// A title as the next step's sentence says it. A title that names its area and then starts with that same word again
-// ("Research: Research from any AI", an issue's area then its words) drops the first, so the sentence never says it twice
-// (Thomas, 2026-12-18). The match ignores case and stops at a whole word ("Research: Researchers met" is kept). Any other
-// title is said whole: a label that adds something ("Core: Profile photo won't save") stays.
-function leadTitle(title) {
-  const t = String(title ?? '');
-  const m = /^([^:\n]{1,60}):\s+([\s\S]+)$/.exec(t);
-  if (!m) return t;
-  const label = m[1].trim();
-  const rest = m[2];
-  if (!label || !rest.toLowerCase().startsWith(label.toLowerCase())) return t;
-  return /^[\p{L}\p{N}]/u.test(rest.slice(label.length)) ? t : rest;
-}
+// A title as the next step's sentence says it: public/lead-title.js (shared with the page, which draws every title the same way).
+const { leadTitle } = require('../public/lead-title.js');
 
 // The sentence for one space's entry in `changed` (server/today.js), for rule 6: "12 new messages and 3 changes in
 // Portugal." A change is an object others made or changed; '' when there is nothing.

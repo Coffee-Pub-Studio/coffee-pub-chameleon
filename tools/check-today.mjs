@@ -128,6 +128,14 @@ await test('rules: the next step\'s sentence never says a title\'s area twice ("
   assert.equal(pickNext({ ...all, calls: [], on: [], needs: [row('overdue', 'Core: Profile photo won\'t save', { days: -2 })] }).text, 'Core: Profile photo won\'t save is overdue by 2 days in Portugal.');
   assert.equal(pickNext({ ...all, calls: [], on: [], needs: [late] }).row.title, late.title, 'the row keeps its whole title');
 });
+await test('rules: one rule for every title Home draws: the page and the server share public/lead-title.js, and a title is never changed in the read', async () => {
+  const shared = (await import('node:module')).createRequire(import.meta.url)('../public/lead-title.js');
+  assert.equal(shared.leadTitle, leadTitle, 'the server uses the page\'s own function, not a copy');
+  const win = {};
+  new Function('self', 'module', `${(await import('node:fs')).readFileSync(new URL('../public/lead-title.js', import.meta.url), 'utf8')}`)(win, undefined);
+  assert.equal(win.LeadTitle.leadTitle('Research: Research from any AI'), 'Research from any AI', 'the browser global says it too');
+  assert.equal(win.LeadTitle.leadTitle(undefined), '');
+});
 await test('rules: the catch-up sentence counts messages and changes, and says nothing for nothing', () => {
   const portugal = sp('Portugal');
   assert.equal(changedText({ space: portugal, messages: 12, lines: [{ added: 2, changed: 1 }] }), '12 new messages and 3 changes in Portugal.');

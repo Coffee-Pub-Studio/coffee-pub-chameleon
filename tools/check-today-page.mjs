@@ -56,6 +56,8 @@ import { findBrowser, launch, freePort, startServer, stopServer, Tab, sleep } fr
 import { waitForPage } from './lib/page-wait.mjs';
 import { PASSWORD } from './shots-seed.mjs';
 import { startFakeModel } from './fake-model.mjs';
+import { createRequire } from 'node:module';
+const { leadTitle } = createRequire(import.meta.url)('../public/lead-title.js');
 
 const say = (...a) => console.log('check-today-page:', ...a);
 const failures = [];
@@ -110,8 +112,8 @@ async function main() {
       const r = await call('admin', 'PUT', `/api/modules/${moduleId}/data/${encodeURIComponent(key)}?scope=space&space=${spaceId}`, { value });
       expect(r.status === 200, `could not store ${moduleId} ${key}: ${r.status}`);
     };
-    await put('todo', 'task:t1', { id: 't1', title: 'Proofread the menu page', notes: '', due: day(-2), done: false }, B);
-    await put('todo', 'task:t2', { id: 't2', title: 'Exchange some euros', notes: '', due: day(0), done: false }, A);
+    await put('todo', 'task:t1', { id: 't1', title: 'Proofread: Proofread the menu page', notes: '', due: day(-2), done: false }, B);
+    await put('todo', 'task:t2', { id: 't2', title: 'Exchange: Exchange some euros', notes: '', due: day(0), done: false }, A);
     await put('polls', 'poll:p1', { id: 'p1', question: 'Where do we eat?', options: [{ id: 'a', text: 'Tasca' }, { id: 'b', text: 'Market' }], multi: false, closed: false, closesAt: null }, A);
     await put('calendar', 'event:e1', { id: 'e1', title: 'Weekly check-in', desc: '', start: `${day(0)}T22:30:00.000Z`, end: `${day(0)}T23:00:00.000Z`, allDay: false }, B);
     await put('calendar', 'event:e2', { id: 'e2', title: 'Level 4: update', desc: '', start: day(0), end: day(0), allDay: true }, A);
@@ -237,7 +239,7 @@ async function main() {
         for (const [i, d] of (w ? w.days : []).entries()) {
           const want = read.week[i];
           const titles = d.entries.map((e) => (e.time ? e.title.slice(e.time.length + 1) : e.title));
-          expect(JSON.stringify(titles) === JSON.stringify(want.entries.slice(0, 3).map((e) => e.title)), `${size}: day ${i} of the week shows ${JSON.stringify(titles)}, the read's first three ${JSON.stringify(want.entries.slice(0, 3).map((e) => e.title))}`);
+          expect(JSON.stringify(titles) === JSON.stringify(want.entries.slice(0, 3).map((e) => leadTitle(e.title))), `${size}: day ${i} of the week shows ${JSON.stringify(titles)}, the read's first three ${JSON.stringify(want.entries.slice(0, 3).map((e) => leadTitle(e.title)))}`);
           expect(d.empty === (want.entries.length === 0 && !want.more), `${size}: day ${i} empty is ${d.empty}`);
           if (size === 390) expect(d.shown === !d.empty, `${size}: day ${i} (empty ${d.empty}) shown is ${d.shown}`);
           for (const [k, e] of d.entries.entries()) {
@@ -249,7 +251,7 @@ async function main() {
             if (size === 390) expect(e.h >= 44, `390: the week's "${e.title}" is ${e.h}px high`);
           }
         }
-        expect(read.week[0].entries.some((e) => e.title === 'Exchange some euros' && e.kind === 'due') && read.week[0].entries.some((e) => e.title === 'Weekly check-in' && e.kind === 'event'), `the read's week today is ${JSON.stringify(read.week[0].entries.map((e) => [e.kind, e.title]))}`);
+        expect(read.week[0].entries.some((e) => e.title === 'Exchange: Exchange some euros' && e.kind === 'due') && read.week[0].entries.some((e) => e.title === 'Weekly check-in' && e.kind === 'event'), `the read's week today is ${JSON.stringify(read.week[0].entries.map((e) => [e.kind, e.title]))}`);
       }
       expect(shape.said === '3 things need you' && shape.role === 'status', `${size}: the status says "${shape.said}"`);
       expect(!shape.text.includes('SECRET') && !shape.text.includes('Otto Only'), `${size}: Today shows a space mia is not in`);
@@ -265,6 +267,13 @@ async function main() {
         // Back to Home, then a week entry: the task due today opens in Portugal with To-do open.
         await tab.click('.brand-home');
         expect(await until(tab, `!document.getElementById('join').hidden && !!document.querySelector('#today-week a.today-week-entry[data-kind="due"]')`, 'Home again, with the week'), 'no week on coming back to Home');
+        // A doubled area word is dropped wherever Home draws a title (Late column, week days, Then, the next step), as display only: the
+        // read keeps the object's own title, and each link is the object's own address (its ref's, never its words).
+        const stored = (await call('mia', 'GET', '/api/today?tz=UTC')).json;
+        expect(stored.needs.some((x) => x.title === 'Proofread: Proofread the menu page') && stored.needs.some((x) => x.title === 'Exchange: Exchange some euros'), `the read's needs lost a stored title: ${JSON.stringify(stored.needs.map((x) => x.title))}`);
+        const drawn = await tab.eval(`(() => { const t = document.getElementById('today').textContent; const a = [...document.querySelectorAll('#today a.today-week-entry, #today a.today-then-row')]; return { doubled: /Proofread: Proofread|Exchange: Exchange/.test(t) || a.some((x) => /Proofread: Proofread|Exchange: Exchange/.test(x.title || '')), links: a.filter((x) => /Proofread|Exchange/.test(x.textContent)).map((x) => x.getAttribute('href')), late: [...document.querySelectorAll('#today-week [data-kind="late"] .today-week-title')].map((x) => x.textContent), then: [...document.querySelectorAll('#today-then .today-then-row .sdk-row-title')].map((x) => x.textContent), day: [...document.querySelectorAll('#today-week a.today-week-entry:not([data-kind="late"]) .today-week-title')].map((x) => x.textContent) }; })()`);
+        expect(!drawn.doubled && drawn.late.includes('Proofread the menu page') && drawn.then.includes('Exchange some euros') && drawn.day.some((x) => x.includes('Exchange some euros')), `${size}: the doubled title is drawn ${JSON.stringify(drawn)}`);
+        expect(drawn.links.length >= 3 && drawn.links.every((h) => h.startsWith('/modules/todo?space=') && !/Proofread|Exchange/.test(decodeURIComponent(h))), `${size}: the links are ${JSON.stringify(drawn.links)}`);
         await tab.eval(`[...document.querySelectorAll('#today-week a.today-week-entry')].find((a) => a.textContent.includes('Exchange some euros'))?.click()`);
         expect(await inSpace(tab, A, 'todo'), 'the week\'s due task did not enter Portugal with To-do open');
         // Back to Home: Today is read again.
@@ -442,7 +451,7 @@ async function main() {
           { id: A, name: 'Portugal', icon: 'plane', finished: 3, finishedBefore: 5, here: 0, inCall: 0, faces: [], facts: [{ module: 'todo', icon: 'wallet', text: evil, progress: 0.5 }],
             // Six modules: the card shows four (those that need me first, the most first, then module order) and More.
             doors: [{ module: 'calendar', name: 'Calendar', needs: 0 }, { module: 'chat', name: 'Chat', needs: 0 }, { module: 'polls', name: 'Polls', needs: 1 }, { module: 'notes', name: 'Notes', needs: 0 }, { module: 'todo', name: 'To-do', needs: 2 }, { module: 'files', name: 'Files', needs: 0 }], factsAt: new Date(Date.parse(`${day0}T09:00:00Z`) - 3 * 86400000 - 3600000).toISOString(), // three days before the page's clock (the screenshot tool's day) needs: 0, changed: 0, visited: null,
-            phases: { measure: 'dates', words: 'Pre-Trip · day 6 of 15', label: { of: 'Phase 3 of 5', name: 'Pre-Trip', color: '#008080' }, tally: '', pace: null, next: 'Trip in 10 days', countdown: { days: 10, words: '10 days to Trip' }, said: 'Phase 3 of 5, Pre-Trip',
+            phases: { measure: 'dates', words: 'Pre-Trip · day 6 of 15', label: { of: 'Phase 3 of 5', name: 'Pre-Trip', color: '#008080' }, tally: '', pace: null, next: 'Trip in 10 days', nextPhase: { name: 'Trip', days: 10 }, countdown: { days: 10, words: '10 days to Trip' }, said: 'Phase 3 of 5, Pre-Trip',
               segments: [{ id: 'a', kind: 'phase', state: 'past', color: '#1e5fd0', icon: '', days: 12, names: ['Planning'], dates: ['Nov 1 to 12'], progress: null, fill: null, tip: 'Planning' }, { id: 'b', kind: 'phase', state: 'current', color: '#008080', icon: '', days: 15, names: ['Pre-Trip'], dates: ['Dec 12 to 26'], progress: 0.4, fill: null, tip: 'Pre-Trip, now' }, { id: 'c', kind: 'phase', state: 'ahead', color: '#2e9e3e', icon: '', days: 10, names: ['Trip'], dates: ['Dec 27 to Jan 5'], progress: null, fill: null, tip: 'Trip' }] } },
         ],
         // What is new: Linden Bakery, two lines of To-do (two kinds) and messages, with a name the overview never says.
@@ -528,7 +537,7 @@ async function main() {
         expect(r.weekDays.length === 7 && r.weekDays[0].entries.length === 1 && /^decision:decision:\S+ PM Where do we eat\?$/.test(r.weekDays[0].entries[0]) && r.weekDays[0].more === '+3 more', `${size}: the seeded week is ${JSON.stringify(r.weekDays[0])}`);
         expect(r.weekDays.slice(1).every((d) => d.entries.length === 0 && !d.more && d.shown === (size !== 390)), `${size}: the seeded week's other days are ${JSON.stringify(r.weekDays.slice(1))}`);
         expect(JSON.stringify(r.weekKey) === JSON.stringify(['Late, one a day', 'Decision']), `${size}: the week's key is ${JSON.stringify(r.weekKey)}`);
-        expect(r.thenSub[0] === 'Portugal · Trip in 10 days', `${size}: the Then rows say ${JSON.stringify(r.thenSub)}`);
+        expect(r.thenSub[0] === 'Portugal · Trip starts in 10 days', `${size}: the Then rows say ${JSON.stringify(r.thenSub)}`);
         expect(r.bands === 3 && r.current === 1 && r.trackStops === 0, `${size}: the thin track has ${r.bands} bands, ${r.current} current, ${r.trackStops} stops`);
         // The sentence, from the read's counts and its needs rows: Linden Bakery's task is 2 days late (the danger colour); Portugal has
         // a task due today and a vote. What is new says since when; Portugal has nothing new, so nothing is said.
@@ -681,7 +690,7 @@ async function main() {
         expect(await until(tab, `!document.getElementById('overview').hidden && document.getElementById('overview-name').textContent === 'Portugal'`, 'the real overview'), 'the overview did not draw from the real read');
         const real = await tab.eval(`({ needs: [...document.querySelectorAll('#overview [data-part="needs"] a.today-row .sdk-row-title')].map((t) => t.textContent), doors: [...document.querySelectorAll('#overview-doors button[data-door]')].map((b) => b.dataset.door) })`);
         const pt = read.spaces.find((x) => x.id === A);
-        expect(JSON.stringify(real.needs) === JSON.stringify(read.needs.filter((n) => n.space?.id === A).map((n) => n.title)) && JSON.stringify(real.doors) === JSON.stringify((pt?.doors || []).map((d) => d.module)), `the real overview is ${JSON.stringify(real)}`);
+        expect(JSON.stringify(real.needs) === JSON.stringify(read.needs.filter((n) => n.space?.id === A).map((n) => leadTitle(n.title))) && JSON.stringify(real.doors) === JSON.stringify((pt?.doors || []).map((d) => d.module)), `the real overview is ${JSON.stringify(real)}`);
         // The top bar's Home link on an overview: Home, in the page.
         await tab.click('.brand-home');
         expect(await until(tab, `document.getElementById('overview').hidden && !document.querySelector('#home .home-main').hidden && location.search === ''`, 'Home from the top bar'), 'the top bar\'s Home link on an overview did not show Home');
@@ -744,7 +753,7 @@ async function main() {
           rows: [...document.querySelectorAll('#today-needs a.today-row[href]')].map((a) => ({ title: a.querySelector('.sdk-row-title').textContent, meta: a.querySelector('.sdk-row-meta')?.textContent || '', marks: a.querySelectorAll('.sdk-row-meta .sdk-lateline[aria-hidden="true"] > .sdk-mark[data-kind="late"]').length })),
           sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
         }))()`);
-        expect(opened.focus === 'today-then-all' && JSON.stringify(opened.rows.map((r) => r.title)) === JSON.stringify(more.needs.map((r) => r.title)), `${size}: the opened list is ${JSON.stringify(opened)}`);
+        expect(opened.focus === 'today-then-all' && JSON.stringify(opened.rows.map((r) => r.title)) === JSON.stringify(more.needs.map((r) => leadTitle(r.title))), `${size}: the opened list is ${JSON.stringify(opened)}`);
         const row = (t) => opened.rows.find((r) => r.title === t) || {};
         expect(row('Long late task').meta === '84 days late' && row('Long late task').marks === 1 && row('Five days late task').meta === '5 days late' && row('Five days late task').marks === 5 && row('Proofread the menu page').marks === 2, `${size}: the late rows are ${JSON.stringify(opened.rows.slice(0, 3))}`);
         expect(opened.sideways <= 1, `${size}: the opened list scrolls sideways by ${opened.sideways}px`);
