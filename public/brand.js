@@ -99,9 +99,15 @@ export function productName() {
 const PRODUCT_MARK = { light: '/assets/images/brand/mark.svg', dark: '/assets/images/brand/mark-dark.svg' };
 const APPLE_TOUCH_ICON = '/assets/images/brand/apple-touch-icon.png';
 export const productMarkSrc = () => PRODUCT_MARK[modeNow() === 'light' ? 'light' : 'dark'];
+// The environment's own icon, when it set one: the light one on a light page and the dark one on a dark page, each falling
+// back to the other (/img/site/icon is the light one, else the dark one). Any <img data-site-icon> follows the mode showing.
+let siteIcons = { dark: false, stamp: '' };
+export const siteIconSrc = () => `/img/site/${modeNow() === 'dark' && siteIcons.dark ? 'icon-dark' : 'icon'}${siteIcons.stamp ? `?v=${siteIcons.stamp}` : ''}`;
 function paintProductMarks() {
   const src = productMarkSrc();
   for (const img of qsa('img[data-product-mark]')) if (img.getAttribute('src') !== src) img.setAttribute('src', src);
+  const own = siteIconSrc();
+  for (const img of qsa('img[data-site-icon]')) if (img.getAttribute('src') !== own) img.setAttribute('src', own);
 }
 // The product's lockup: the mark and the product's name as live text on one line, so it follows PRODUCT_NAME. A name
 // that starts with "Coffee Pub " shows the brand in the display face (Fraunces 700) and the rest in the interface face
@@ -185,12 +191,14 @@ export async function loadBranding() {
     document.head.appendChild(icon);
   }
   icon.href = `/img/site/icon?v=${Date.now()}`;
-  // The environment's own icon where it set one; else the product's mark, in the variant for the mode showing.
+  // The environment's own icon where it set one, for the mode showing (siteIconSrc); else the product's mark, likewise.
+  siteIcons = { dark: Boolean(b.hasIconDark), stamp: String(Date.now()) };
   document.querySelectorAll('img[data-brand="icon"]').forEach((el) => {
     if (b.hasIcon) {
       delete el.dataset.productMark;
-      el.src = icon.href;
+      el.dataset.siteIcon = b.hasIconDark ? 'dark' : ''; // "dark": it has a dark one too (space.js hands that to an overlay)
     } else {
+      delete el.dataset.siteIcon;
       el.dataset.productMark = '';
     }
   });
@@ -252,7 +260,7 @@ document.addEventListener('app:theme', () => paintStudio());
 // as in this document.
 let headerEl = null;
 const qsa = (sel) => [...new Set([...document.querySelectorAll(sel), ...(headerEl ? headerEl.querySelectorAll(sel) : [])])];
-document.addEventListener('app:theme', () => paintProductMarks()); // the mark follows light and dark (productMarkSrc)
+document.addEventListener('app:theme', () => paintProductMarks()); // the mark and the environment's icon follow light and dark
 const byId = (id) => document.getElementById(id) || headerEl?.querySelector(`#${id}`) || null;
 
 // What the bar knows about who is looking: undefined until /api/me answers, null with no account (a guest, a keyed
@@ -370,6 +378,7 @@ export function renderTopbar({ location = '', adminHref = '/admin', themeSwitch:
   const initialName = handoff.get('environmentName') || 'Coffee Pub';
   const initialIcon = handoff.get('homeIcon') || 'couch';
   const initialLogo = handoff.get('hasIcon') === '1';
+  if (initialLogo) siteIcons = { dark: handoff.get('hasIconDark') === '1', stamp: '' }; // the parent's dark icon, so a dark page starts with it
   const guest = isGuestPage();
   const hostConsole = document.body.classList.contains('host-console');
   bar = { adminHref, withThemeSwitch, guest, hostConsole };
@@ -380,7 +389,7 @@ export function renderTopbar({ location = '', adminHref = '/admin', themeSwitch:
   header.innerHTML = `
     <div class="nav-left brand">
       <${tag} class="brand-home" id="brand-home-link"${homeAttrs}>
-        <span class="brand-logo"><img data-brand="icon" alt="" class="icon"${initialLogo ? ' src="/img/site/icon"' : ` src="${productMarkSrc()}" data-product-mark`}></span><i data-icon-id="${escapeHtml(initialIcon)}" data-brand="home-icon" hidden></i>
+        <span class="brand-logo"><img data-brand="icon" alt="" class="icon"${initialLogo ? ` src="${siteIconSrc()}" data-site-icon="${siteIcons.dark ? 'dark' : ''}"` : ` src="${productMarkSrc()}" data-product-mark`}></span><i data-icon-id="${escapeHtml(initialIcon)}" data-brand="home-icon" hidden></i>
         <span class="brand-name" data-brand="environmentName">${escapeHtml(initialName)}</span>
       </${tag}>
     </div>

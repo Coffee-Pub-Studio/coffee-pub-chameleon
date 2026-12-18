@@ -793,7 +793,7 @@ try {
       const url = route.replace(/:id\b/, route.startsWith('/api/spaces/') ? open : 'nosuch').replace(/:key\b/, b.keys.member).replace(/:slot\b/, 'profile').replace(/:[A-Za-z]+/g, 'x');
       const r = await B.call(method, `${url}${url.includes('?') ? '&' : '?'}space=${open}`, { body: ['GET', 'DELETE'].includes(method) ? undefined : {} });
       // Pages, files and the like are outside /api and /img; the API and the pictures must refuse.
-      if ((route.startsWith('/api/') || route.startsWith('/img/')) && r.status < 300 && !['GET /api/guest-door', 'DELETE /api/guest-door', 'POST /api/guest-door', 'GET /img/site/icon', 'GET /img/site/background'].includes(key)) surprises.push(`${key}: ${r.status}`);
+      if ((route.startsWith('/api/') || route.startsWith('/img/')) && r.status < 300 && !['GET /api/guest-door', 'DELETE /api/guest-door', 'POST /api/guest-door', 'GET /img/site/icon', 'GET /img/site/icon-dark', 'GET /img/site/background'].includes(key)) surprises.push(`${key}: ${r.status}`);
     }
     assert.deepEqual(surprises.filter((s) => !/^(GET \/api\/(config|destinations|modules\/(nav|widgets)|product|agreements|branding|version|status|templates|currencies|words|oembed|geocode|preview)|POST \/api\/(register|signup|invite|first|billing|webhooks?|product))/.test(s)), [], 'unnamed routes answered a stranger');
   });

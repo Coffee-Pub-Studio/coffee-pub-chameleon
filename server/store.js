@@ -278,7 +278,8 @@ const IMAGE_TYPES = {
   'image/webp': 'webp',
 };
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
-const SITE_IMAGES = ['icon', 'background'];
+// The environment's own icon for light mode ("icon") and for dark mode ("icon-dark"), and the sign-in background.
+const SITE_IMAGES = ['icon', 'icon-dark', 'background'];
 // Every user belongs to the Lobby; it cannot be deleted.
 const LOBBY = 'lobby';
 // The longest a space's name is kept; a template's starter space names are held to the same (server/templates.js).
@@ -3522,8 +3523,8 @@ class Store {
     if (previous) fs.rmSync(path.join(this.imageDir(key, spaceId), previous), { force: true });
   }
 
-  // Site images: images/site/<name>.<ext>. "icon" is the server icon and
-  // "background" the picture behind the sign-in page.
+  // Site images: images/site/<name>.<ext>. "icon" is the environment's icon for light mode, "icon-dark" its icon for
+  // dark mode, and "background" the picture behind the sign-in page.
   siteImagePath(name) {
     if (!SITE_IMAGES.includes(name)) return null;
     const dir = path.join(this.imagesDir, 'site');
@@ -3549,8 +3550,10 @@ class Store {
     if (existing) fs.rmSync(existing, { force: true });
   }
 
+  // The icon the tab, the phone's home screen and a light page show: the light one, else the dark one, else null (the
+  // product's mark). A dark page asks for the dark one first (public/brand.js siteIconSrc).
   iconPath() {
-    return this.siteImagePath('icon');
+    return this.siteImagePath('icon') || this.siteImagePath('icon-dark');
   }
 
   // Guest images: images/guest/<slot>.<ext>, one shared Participant-only
@@ -3677,7 +3680,7 @@ class StoreError extends Error {
 module.exports = {
   SPACE_NAME_MAX,
   Store, StoreError, AGENT_CANT_BE, SLOTS, PARTICIPANT_SLOTS, CHARACTER_SLOTS, SPACE_PROFILES, SPACE_PROFILE_SLOTS,
-  LEGACY_SLOTS, ROLES, ASSIGNABLE_ROLES, hasOwnerRights, ROLE_PERMISSIONS, IMAGE_TYPES, MAX_IMAGE_BYTES, DEFAULT_BORDER_COLOR, LOBBY, randomToken, cleanText, cleanLogin,
+  LEGACY_SLOTS, SITE_IMAGES, ROLES, ASSIGNABLE_ROLES, hasOwnerRights, ROLE_PERMISSIONS, IMAGE_TYPES, MAX_IMAGE_BYTES, DEFAULT_BORDER_COLOR, LOBBY, randomToken, cleanText, cleanLogin,
   sanitizeMfa, CURRENCIES, QUALITY_OPTIONS, SCREEN_QUALITY_OPTIONS, LANGUAGES, BUILTIN_THEME_IDS: BUILTIN_THEMES.map((t) => t.id), displayNameProblem,
   THEME_BASE, THEME_OPTIONAL, DEFAULT_THEME, cleanColor, colorGridProblem, MAX_COLOR_GRID, colorRecentProblem, MAX_COLOR_RECENT, cleanAuthor, cleanReactions, cleanThemeName, MAX_THEMES,
   DEFAULT_HOME_ICON, UNNAMED_ENVIRONMENT, MAX_EXTERNAL_CALENDARS, DEFAULT_SETTINGS,

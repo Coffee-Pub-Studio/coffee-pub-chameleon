@@ -9186,7 +9186,9 @@ function overlayParams() {
   const homeIconEl = document.querySelector('[data-brand="home-icon"]');
   const homeIcon = homeIconEl?.dataset.iconId;
   if (homeIcon) params.set('homeIcon', homeIcon);
-  if (document.querySelector('.topbar .brand-logo img:not([data-product-mark])')) params.set('hasIcon', '1'); // the logo box shows the environment's own logo, not the mark
+  const logo = document.querySelector('.topbar .brand-logo img:not([data-product-mark])');
+  if (logo) params.set('hasIcon', '1'); // the logo box shows the environment's own logo, not the mark
+  if (logo?.dataset.siteIcon === 'dark') params.set('hasIconDark', '1'); // and it has a dark mode one (brand.js siteIconSrc)
   return params;
 }
 function openOverlay(path) {
