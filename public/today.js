@@ -1,57 +1,50 @@
-// Today on Home (documentation/plans/plan-today.md, phase 1b): the top of Home's middle column, above Who's around. The
-// date, the one next step, what needs the person (Needs you) and what is on today (Today), read in one request from
-// GET /api/today. The server picks and orders everything; this file only draws it, with the shared pieces (the banner, the
-// row, the group head, the badge, the skeleton and the empty line) and the theme's tokens.
+// Today on Home (documentation/plans/plan-today.md, phase 1b; plan-home-vision.md): the top of Home. The date, a greeting, one or two
+// sentences of the read's counts, the one next step with Why now and Then beside it, and the week strip, read in one request from
+// GET /api/today. The server picks and orders everything; this file only draws it, with the shared pieces (the banner, the row, the
+// marks, the lateness line, the skeleton and the empty line) and the theme's tokens. The space cards come straight after it (space.js).
 //
-// Opening: a row, or the next step's button, opens the object in its space the way a Home tile does (openRef in
-// dashboard.js: tileRefTarget, then the space page's openInSpace, which enters with the module open on the pointer). A
-// next step with no object enters its space (the page's own enter, as a space card does). Each row is a link to the same
-// address, so a new tab (Ctrl or the middle button) is the browser's own.
+// Opening: a row, a week entry, or the next step's button, opens the object in its space the way a Home tile does (openRef in
+// dashboard.js: tileRefTarget, then the space page's openInSpace, which enters with the module open on the pointer). A next step with no
+// object enters its space (the page's own enter, as a space card does). Each row is a link to the same address, so a new tab (Ctrl or
+// the middle button) is the browser's own.
 //
-// Fresh: read when Home comes into view (the first time, and each time it is shown again: #join shown with no space on
-// the canvas), when the page becomes visible again, and when the bell's notification arrives while Home shows. No timer.
-// A guest, the access key or an agent is refused by the route: nothing is drawn and no error is shown.
+// Fresh: read when Home comes into view (the first time, and each time it is shown again: #join shown with no space on the canvas),
+// when the page becomes visible again, and when the bell's notification arrives while Home shows. No timer. A guest, the access key or
+// an agent is refused by the route: nothing is drawn and no error is shown.
 //
 // Where things stand (phase 3; plan-home-vision.md, decision 8): the answer's `spaces`, with its `needs` and `since`, are handed to
 // Home's space cards (space.js, takeSpaceRows: initToday's `spaces` hook), null when the read fails or is refused, so the cards fall
-// back to the spaces' names and every space can still be entered.
-// An owner's or the admin's ask row (`ask`, no module and no object) opens where it is answered, the bell's own link.
+// back to the spaces' names and every space can still be entered. An owner's or the admin's ask row (`ask`, no module and no object)
+// opens where it is answered, the bell's own link.
 //
-// New since (phase 2): a group of the spaces with something new since the person last left Home, from the answer's `changed`
-// and `since` (none before the first mark). The notices are not drawn again: the bell lists them. The visits marks go out when
-// Home is left (hidden tab, page leaving, or a space entered) and when a space is entered; a failed mark is dropped.
+// The second layout pass (Thomas, 2026-12-18: the projects are the gateway, after the hero and the week): the separate Needs you, Today
+// and New since lists left Home. What they said is said once: the next step and Then (with "All N that need you", a disclosure of the
+// whole Needs you list, each row with its link and its lateness), the week's Late column (the overdue rows) and Today column (what is
+// on), and each space card's "N new since Tue" (the overview says what is new by module). The visits marks still go out when Home is
+// left (hidden tab, page leaving, or a space entered) and when a space is entered; a failed mark is dropped.
 //
-// Brief me (phase 5): drawn under the next step only when the answer says `brief: true` (the one AI policy lets this person use
-// AI here), so an environment with no AI service shows nothing new. It asks POST /api/today/brief and shows its one paragraph
-// with Close; while it waits the button says so, and a failure says "Couldn't write the brief. Try again." It never changes the
-// rows or the next step, and Today's own read never waits for it.
-//
-// How it reads (Thomas, 2026-12-17: "better visual hierarchy and data visualization"): loudest first. The date is the page's title;
-// the next step is the shared banner's lead size with the page's one Primary button; each group is a quiet head, its picture and its
-// rows in one joined box (.sdk-list[data-joined]). Needs you carries the tally (.sdk-tally: how many are overdue, due, to answer, asks,
-// in a split bar and in words) and each late or due row a status label in its tone; Today carries the day line (.sdk-dayline: the timed
-// rows on the day's hours, a line at now) and its rows read time first, the past ones dimmed and the one on now saying Now; New since
-// gives each space its count, large, with a short bar of its share of the busiest. Every picture is drawn from the same answer and has
-// its words beside it or as its name.
+// Brief me (phase 5): drawn under the next step only when the answer says `brief: true` (the one AI policy lets this person use AI
+// here), so an environment with no AI service shows nothing new. It asks POST /api/today/brief and shows its one paragraph with Close;
+// while it waits the button says so, and a failure says "Couldn't write the brief. Try again." It never changes the rows or the next
+// step, and Today's own read never waits for it.
 //
 // The focus, with its context (plan-home-vision.md, phase 2): the next step carries a "Why now" under its sentence, built only from
-// what this read already says: how late (the lateness line, .sdk-lateline: a mark a day, the late ones red triangles), the space's
-// pace ("Behind by 5 days", from its `phases.pace`), its next phase ("Tiling in 17 days", `phases.next`) and, for a vote, when it
-// closes. Where the read says none of these, nothing is drawn: no reason is ever written by hand. Under it, "Then": up to three of the
-// other rows (Needs you first, then what is still on today), each with its status label and one line of its space's context, and a
-// button to the whole Needs you list. Status reads as words in its colour with a shape (principle 8): a triangle for late (the shared
-// mark, .sdk-mark), a clock for due, a check for on track; the pace is the shared .sdk-pace, an arrow down when behind or late and up
-// when ahead, with its words.
+// what this read already says: how late (the lateness line, .sdk-lateline: design 5b's rule, a red triangle a day up to a week, then
+// one triangle and the number), the space's pace ("Behind by 5 days", from its `phases.pace`), its next phase ("Tiling in 17 days",
+// `phases.next`) and, for a vote, when it closes. Where the read says none of these, nothing is drawn: no reason is ever written by
+// hand. Beside it, "Then": up to three of the other rows (Needs you first, then what is still on today), each with its status label and
+// one line of its space's context. Status reads as words in its colour with a shape (principle 8): the lateness line for late, a clock
+// for due, a check for on track; the pace is the shared .sdk-pace, an arrow down when behind or late and up when ahead, with its words.
 //
-// The week (plan-home-vision.md, phase 7): under the next step and Then, the seven days of the read's `week` (today first), each day's
+// The week (plan-home-vision.md, phase 7, and design 5b): under the next step and Then, a Late column first when something is overdue
+// (the read's overdue `needs` rows, each with its lateness line), then the seven days of the read's `week` (today first), each day's
 // entries with the shared marks by kind (.sdk-mark: an event a circle, due a square, a vote closing a diamond), the time when there is
 // one, the space's name, and "+N more" for the rest. An entry opens its object as a row does. A day with nothing says nothing; a week
-// with nothing is not drawn at all.
+// with nothing (and nothing late) is not drawn at all.
 //
-// The head and the focus (Thomas, 2026-12-18: Home is the gateway, it should feel personal and show progress): over the date a greeting
-// by the time of day with the person's first name, and one or two sentences of the read's own counts (how many things need you and
-// across how many spaces, how many spaces are on pace or ahead). The next step leads a two-column focus with Then beside it where there
-// is room. The first answer rises in once; a later read is drawn in place, and nothing moves with prefers-reduced-motion.
+// The head (Thomas, 2026-12-18: Home is the gateway, it should feel personal and show progress): over the date a greeting by the time
+// of day with the person's first name, and one or two sentences of the read's own counts. The first answer rises in once; a later read
+// is drawn in place, and nothing moves with prefers-reduced-motion.
 //
 // A space's overview (plan-home-vision.md, phase 6, first cut): space.js draws the page at "/?overview=<space>"; overviewHtml gives it
 // this read's lists for that one space with the same pieces (the Needs you rows, the week's entries, what is new by module), and a
@@ -60,7 +53,6 @@ import { api, escapeHtml, iconClasses, word, verb } from '/brand.js';
 import { tileRefTarget } from '/primary-nav.js';
 import { openRef } from '/dashboard.js';
 
-const SHOWN = 5; // rows a group shows before "N more"
 const $ = (id) => document.getElementById(id);
 
 let hooks = { enterSpace: null, spaces: null, who: null };
@@ -70,7 +62,6 @@ let refused = false; // the route said no (a guest, the access key, an agent): n
 let loaded = false; // a first answer is drawn: later reads keep it in place until the next answer
 let asking = 0;
 let lastNeeds = null; // the count last said aloud
-const open = new Set(); // groups opened past their first five ("N more")
 // Brief me: 'idle' (the button), 'loading', 'shown' (the paragraph) or 'error'; kept across Today's own reads.
 let brief = { state: 'idle', text: '', error: '' };
 const BRIEF_FAILED = "Couldn't write the brief. Try again.";
@@ -91,6 +82,8 @@ function dayHeading(ymd) {
   return new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' }).format(new Date(ms));
 }
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+// How many days late an overdue row is (the read's `days` is negative for the past): 1 at least.
+const lateDays = (r) => Math.max(1, -(Number(r && r.days) || 0));
 
 // The head (Thomas, 2026-12-18: Home is the gateway, it should feel personal): a greeting by the time of day with the person's first
 // name (the signed-in account's own, handed in by space.js), then one or two short sentences from the read's own counts. Nothing is
@@ -131,7 +124,7 @@ function paintHead({ summary = '' } = {}) {
 }
 // What a row says at its end: why it needs the person, or when it is on.
 function rowWhen(r) {
-  if (r.why === 'overdue') return `Overdue by ${plural(Math.max(1, -(r.days || 0)), 'day', 'days')}`;
+  if (r.why === 'overdue') return `${plural(lateDays(r), 'day', 'days')} late`;
   if (r.why === 'due') return 'Due today';
   if (r.why === 'answer') {
     if (r.days === null || r.days === undefined || r.days < 0) return 'Needs your answer';
@@ -161,7 +154,7 @@ const markHtml = (kind) => `<span class="sdk-mark" data-kind="${kind}" aria-hidd
 const shapeHtml = (tone, fw = '') => (tone === 'danger' ? markHtml('late') : `<i class="fa-solid fa-${SHAPE[tone] || 'circle-info'}${fw}" aria-hidden="true"></i>`);
 // As words in the status colour with the shape and no fill (.home-status): inside a line of other words (Why now, a Then row's context).
 const wordsHtml = (tone, words) => `<span class="home-status" data-tone="${tone}">${shapeHtml(tone, ' fa-fw')} ${escapeHtml(words)}</span>`;
-const statusHtml = (tone, words, cls = '') => `<span class="sdk-status${cls ? ` ${cls}` : ''}" data-tone="${tone}">${shapeHtml(tone)}${escapeHtml(words)}</span>`;
+const statusHtml = (tone, words, cls = '', late = 0) => `<span class="sdk-status${cls ? ` ${cls}` : ''}" data-tone="${tone}">${late ? latelineHtml(late) : shapeHtml(tone)}${escapeHtml(words)}</span>`;
 // How urgent a Needs you row is, as the status label at its end (words first, the tone second): overdue in the danger tone,
 // due today (and a vote that closes today) in the warn tone; the rest of the answers and the asks stay quiet text, so the late
 // things are what the eye finds.
@@ -209,7 +202,7 @@ function rowHtml(r, i, then = false, here = false) {
       + go;
   }
   const tone = urgencyOf(r);
-  const meta = tone ? statusHtml(tone, rowWhen(r), 'sdk-row-meta') : `<span class="sdk-row-meta">${escapeHtml(rowWhen(r))}</span>`;
+  const meta = tone ? statusHtml(tone, rowWhen(r), 'sdk-row-meta', r.why === 'overdue' ? lateDays(r) : 0) : `<span class="sdk-row-meta">${escapeHtml(rowWhen(r))}</span>`;
   return `${open}>`
     + `<span class="sdk-card-icon" aria-hidden="true"><i class="${escapeHtml(icon)}"></i></span>`
     + title + meta + go;
@@ -253,17 +246,14 @@ function shortDay(back) {
   const ms = Date.parse(`${readDay || localDay()}T12:00:00Z`) - back * 86400000;
   return Number.isFinite(ms) ? new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(ms)) : '';
 }
-// The lateness line (.sdk-lateline, system.css): the due day's square, then a red triangle for each day late, today's the largest.
-// Past 14 days the line is cut before today's mark. Its words sit beside it, so the marks are hidden from a screen reader.
-const LATE_MARKS = 14;
-function latelineHtml(late) {
-  const day = (today) => `<span class="sdk-lateline-day" data-kind="late"${today ? ' data-today' : ''}></span>`;
-  const shown = Math.min(late, LATE_MARKS);
-  const marks = '<span class="sdk-lateline-day" data-kind="due"></span>'
-    + day(false).repeat(shown - 1)
-    + (late > LATE_MARKS ? '<span class="sdk-lateline-more">…</span>' : '')
-    + day(true);
-  return `<span class="sdk-lateline" aria-hidden="true">${marks}</span>`;
+// The lateness line (.sdk-lateline, system.css; design 5b's rule, Thomas 2026-12-18): the shared late mark (.sdk-mark, a red triangle)
+// once for each day late up to a week; past a week one triangle only, and the words beside it say the number ("84 days late"). A
+// picture: hidden from a screen reader, since its words always sit beside it. Home's Why now, its late rows, the week's Late column and
+// the space cards (space.js) draw it.
+export const LATE_WEEK = 7;
+export function latelineHtml(late) {
+  const days = Math.max(1, Math.round(Number(late) || 1));
+  return `<span class="sdk-lateline" aria-hidden="true">${markHtml('late').repeat(days <= LATE_WEEK ? days : 1)}</span>`;
 }
 // When a vote closes, in words: "Closes at 6:00 PM" today, "Closes tomorrow", "Closes Friday", or ''.
 function closesWords(r) {
@@ -279,7 +269,7 @@ function whyHtml(r) {
   if (!r) return '';
   const lines = [];
   if (r.why === 'overdue') {
-    const late = Math.max(1, -(r.days || 0));
+    const late = lateDays(r);
     lines.push(`<li class="today-why-late">${latelineHtml(late)}<span>Due ${escapeHtml(shortDay(late))} · ${escapeHtml(plural(late, 'day', 'days'))} late</span></li>`);
   }
   if (r.why === 'due') lines.push(`<li>${wordsHtml('warn', 'Due today')}</li>`);
@@ -305,17 +295,27 @@ function sameRow(a, b) {
   return false;
 }
 const THEN = 3; // the most Then lines under the next step
+let needsOpen = false; // "All N that need you" is open: the whole of Needs you under Then
 // "Then": up to three rows after the next step (Needs you first, then what is still on today; never the next step's own row),
-// each with its status and its space's context, then a button to the whole of Needs you when it holds more than is shown here.
+// each with its status and its space's context. When Needs you holds more than the next step and these lines show, "All N that need
+// you" opens the whole list under them (a disclosure: the rows as Needs you draws them, each with its link and its lateness), so nothing
+// that needs the person is ever out of reach once the separate Needs you list left Home (Thomas, 2026-12-18: the second layout pass).
 function thenHtml(needs, next) {
   const picked = rows.map((r, i) => ({ r, i }))
     .filter(({ r }) => !sameRow(r, next) && (r.why !== 'on' || onState(r) !== 'past'))
     .slice(0, THEN);
   if (!picked.length) return '';
-  // The button only when Needs you holds more than the next step and these lines already show.
   const shown = picked.filter(({ r }) => r.why !== 'on').length + (needs.some((r) => sameRow(r, next)) ? 1 : 0);
-  const all = needs.length > shown
-    ? `<button class="btn btn-small btn-quiet today-then-all" type="button" id="today-then-all">All ${needs.length} that need you</button>`
+  const more = needs.length > shown;
+  if (!more) needsOpen = false;
+  const all = more
+    ? `<button class="btn btn-small btn-quiet today-then-all" type="button" id="today-then-all" aria-expanded="${needsOpen}" aria-controls="today-needs">`
+      + `All ${needs.length} that need you<i class="fa-solid fa-chevron-down fa-fw today-then-all-icon" aria-hidden="true"></i></button>`
+      + (needsOpen
+        ? '<div class="sdk-list-group today-needs" id="today-needs" data-group="needs">'
+          + '<h4 class="visually-hidden" id="today-needs-title">Everything that needs you</h4>'
+          + `<ul class="sdk-list today-list" data-joined aria-labelledby="today-needs-title">${needs.map((r, i) => rowHtml(r, i)).join('')}</ul></div>`
+        : '')
     : '';
   return '<div class="sdk-list-group today-then" id="today-then">'
     + '<h3 class="sdk-group-head today-then-head" id="today-then-title">Then</h3>'
@@ -351,19 +351,51 @@ function weekEntryHtml(e, { into = weekEntries, space: saySpace = true } = {}) {
     + (space ? `<span class="today-week-space">${escapeHtml(space)}</span>` : '')
     + '</span></a></li>';
 }
-// The strip: its head with the key (the three marks in words), then a column a day. '' when the whole week holds nothing.
-function weekHtml(week) {
+// The week's Late column (design 5b): the read's overdue rows (Needs you, `why: 'overdue'`), the oldest first, each with its lateness
+// line (a triangle a day up to a week, then one and the number), its space and how late in words. A link opens its object as a row
+// does (data-row, its place in `rows`). At most three, as a day, then "+N more" ("All N that need you" under Then has every one).
+const LATE_SHOWN = 3;
+// A day shows its first three entries in the read's order, then "+N more" (the rest of the read's, and its own `more`), so the strip
+// stays short and the space cards come soon after it (Thomas, 2026-12-18, the second layout pass).
+const WEEK_SHOWN = 3;
+function lateColumnHtml(needs) {
+  const late = needs.map((r, i) => ({ r, i })).filter(({ r }) => r.why === 'overdue')
+    .sort((a, b) => lateDays(b.r) - lateDays(a.r) || a.i - b.i);
+  if (!late.length) return '';
+  const shown = late.slice(0, LATE_SHOWN);
+  const more = late.length - shown.length;
+  const entry = ({ r, i }) => {
+    const href = isRef(r.ref) ? tileRefTarget(r.ref).href : askHref(r) || (r.space && typeof r.space.id === 'string' ? `/#join=${encodeURIComponent(r.space.id)}` : '#');
+    const days = plural(lateDays(r), 'day', 'days');
+    return `<li><a class="today-week-entry" href="${escapeHtml(href)}" data-row="${i}" data-kind="late">`
+      + `${latelineHtml(lateDays(r))}<span class="today-week-what"><span class="visually-hidden">Late: </span>`
+      + `<span class="today-week-title">${escapeHtml(r.title || 'Untitled')}</span>`
+      + `<span class="today-week-space">${escapeHtml([r.space && r.space.name, days].filter(Boolean).join(' · '))}</span>`
+      + '</span></a></li>';
+  };
+  return `<li class="today-week-day" data-late>`
+    + `<h4 class="today-week-label"><span aria-hidden="true">Late <b>${late.length}</b></span><span class="visually-hidden">Late, ${plural(late.length, 'thing', 'things')}</span></h4>`
+    + `<ul class="today-week-list">${shown.map(entry).join('')}</ul>`
+    + (more ? `<p class="today-week-more">+${more} more</p>` : '')
+    + '</li>';
+}
+// The strip: its head with the key (the marks in words), then the Late column when something is late, then a column a day. '' when
+// nothing is late and the whole week holds nothing.
+function weekHtml(week, needs = []) {
   weekEntries = [];
   const days = (Array.isArray(week) ? week : []).filter((d) => d && typeof d.day === 'string').slice(0, 7);
   const count = (d) => (Array.isArray(d.entries) ? d.entries.length : 0) + (Number(d.more) > 0 ? Number(d.more) : 0);
-  if (!days.some((d) => count(d) > 0)) return '';
+  const late = lateColumnHtml(needs);
+  if (!late && !days.some((d) => count(d) > 0)) return '';
   const kinds = new Set(days.flatMap((d) => (Array.isArray(d.entries) ? d.entries : []).map((e) => WEEK_MARK[e.kind] || 'event')));
-  const key = ['event', 'due', 'decision'].filter((k) => kinds.has(k))
-    .map((k) => `<li>${markHtml(k)}${WEEK_WORD[k]}</li>`).join('');
+  if (late) kinds.add('late');
+  const key = ['event', 'due', 'late', 'decision'].filter((k) => kinds.has(k))
+    .map((k) => `<li>${markHtml(k)}${k === 'late' ? 'Late, one a day' : WEEK_WORD[k]}</li>`).join('');
   const cols = days.map((d, i) => {
     const label = weekDayLabel(d.day, i);
-    const entries = Array.isArray(d.entries) ? d.entries.filter((e) => e && typeof e === 'object') : [];
-    const more = Number(d.more) > 0 ? Number(d.more) : 0;
+    const all = Array.isArray(d.entries) ? d.entries.filter((e) => e && typeof e === 'object') : [];
+    const entries = all.slice(0, WEEK_SHOWN);
+    const more = all.length - entries.length + (Number(d.more) > 0 ? Number(d.more) : 0);
     const n = entries.length + more;
     return `<li class="today-week-day"${i === 0 ? ' data-today' : ''}${n ? '' : ' data-empty'}>`
       + `<h4 class="today-week-label"><span aria-hidden="true">${escapeHtml(label.day)}${label.date ? ` <b>${escapeHtml(label.date)}</b>` : ''}</span><span class="visually-hidden">${escapeHtml(label.full)}${n ? `, ${plural(n, 'thing', 'things')}` : ', nothing'}</span></h4>`
@@ -371,13 +403,13 @@ function weekHtml(week) {
       + (more ? `<p class="today-week-more">+${more} more</p>` : '')
       + '</li>';
   }).join('');
-  return '<div class="today-week" id="today-week">'
+  return `<div class="today-week" id="today-week"${late ? ' data-late' : ''}>`
     + `<div class="today-week-head"><h3 class="sdk-group-head" id="today-week-title">This week</h3>${key ? `<ul class="today-week-key" aria-label="Key">${key}</ul>` : ''}</div>`
-    + `<ol class="today-week-days" aria-labelledby="today-week-title">${cols}</ol>`
+    + `<ol class="today-week-days" aria-labelledby="today-week-title">${late}${cols}</ol>`
     + '</div>';
 }
 
-// The tally over Needs you (the shared .sdk-tally, system.css, Progress): one bar split by why, each part as long as its count, and
+// The tally over a space's overview's Needs you (the shared .sdk-tally, system.css, Progress): one bar split by why, each part as long as its count, and
 // its key in words under it, so the colour is never the only way to read it. The bar is hidden from a screen reader; the key says it.
 const TALLY = [
   ['overdue', 'danger', (n) => `${n} overdue`],
@@ -395,77 +427,8 @@ function tallyHtml(needs) {
     + '</div>';
 }
 
-// The day line over Today (the shared .sdk-dayline, system.css, Progress): the timed rows as spans on the day's hours, the over ones
-// quiet, the one on now strong, and a line at now. Drawn only when two or more rows have a time. A picture with its words as its name.
-const hourWords = (h) => new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).format(new Date(2000, 0, 1, h % 24));
-function daylineHtml(on, nowMs = Date.now()) {
-  const timed = on.filter((r) => !r.allDay && Number.isFinite(Date.parse(r.when)));
-  if (timed.length < 2) return '';
-  const day = new Date(nowMs);
-  const dayStart = new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime();
-  const hourOf = (ms) => (ms - dayStart) / 3600000;
-  const spans = timed.map((r) => {
-    const s = Date.parse(r.when);
-    const e = Number.isFinite(Date.parse(r.end)) ? Date.parse(r.end) : s + 30 * 60000;
-    return { r, from: Math.max(0, hourOf(s)), to: Math.min(24, Math.max(hourOf(e), hourOf(s) + 0.25)), state: onState(r, nowMs) };
-  });
-  const nowH = hourOf(nowMs);
-  // The hours shown: 8 AM to 10 PM at least, widened to what is on, in whole two-hour steps.
-  let from = Math.min(8, ...spans.map((x) => Math.floor(x.from)));
-  let to = Math.max(22, ...spans.map((x) => Math.ceil(x.to)));
-  from = Math.max(0, from - (from % 2));
-  to = Math.min(24, to + (to % 2));
-  const at = (h) => `${(((Math.min(to, Math.max(from, h)) - from) / (to - from)) * 100).toFixed(2)}%`;
-  const ticks = [];
-  const step = (to - from) / 4;
-  for (let k = 0; k <= 4; k += 1) ticks.push(from + Math.round(step * k));
-  const fmt = (ms) => new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(ms));
-  const said = `${plural(timed.length, 'thing', 'things')} with a time today, from ${fmt(Date.parse(timed[0].when))}`
-    + (nowH >= from && nowH <= to ? `. It is ${fmt(nowMs)} now.` : '.');
-  const showNow = nowH >= from && nowH <= to;
-  return `<div class="sdk-dayline today-dayline" role="img" aria-label="${escapeHtml(said)}">`
-    + '<span class="sdk-dayline-track">'
-    + spans.map((x) => `<span class="sdk-dayline-span"${x.state ? ` data-state="${x.state}"` : ''} style="--at:${at(x.from)};--w:${(((Math.min(to, x.to) - Math.max(from, x.from)) / (to - from)) * 100).toFixed(2)}%" title="${escapeHtml(`${rowWhen(x.r)} ${x.r.title || ''}`)}"></span>`).join('')
-    + (showNow ? `<span class="sdk-dayline-now" style="--at:${at(nowH)}"></span>` : '')
-    + '</span>'
-    + `<span class="sdk-dayline-hours" aria-hidden="true">${ticks.map((h, k) => `<span class="sdk-dayline-hour"${k === 0 ? ' data-edge="start"' : k === ticks.length - 1 ? ' data-edge="end"' : ''} style="--at:${at(h)}">${escapeHtml(hourWords(h))}</span>`).join('')}</span>`
-    + '</div>';
-}
-// A space's row in the New group: what is new there, in counts and the module's name, never an object's words. Entering the
-// space is the page's own enter, as a Needs you row with no object does. iconOf: a Font Awesome name as the server gives a space's
-// or a module's icon, else an icon the picker knows by id.
+// A Font Awesome name as the server gives a space's or a module's icon, else an icon the picker knows by id.
 const iconOf = (name) => (/^[a-z0-9-]{1,40}$/.test(name || '') ? `fa-solid fa-${name}` : iconClasses(name || 'circle'));
-function changedWords(c) {
-  const parts = [];
-  if (c.messages > 0) parts.push(plural(c.messages, 'message', 'messages'));
-  const names = [];
-  for (const l of Array.isArray(c.lines) ? c.lines : []) {
-    const mod = (l.module && l.module.name) || '';
-    if (l.added > 0) parts.push(`${l.added} new${mod ? ` in ${mod}` : ''}`);
-    if (l.changed > 0) parts.push(`${l.changed} changed${mod ? ` in ${mod}` : ''}`);
-    for (const n of Array.isArray(l.by) ? l.by : []) if (n && !names.includes(n)) names.push(n);
-  }
-  if (names.length) parts.push(`by ${names.slice(0, 3).join(', ')}`);
-  return parts.join(' · ');
-}
-// How much is new in a space: its messages and the objects others added or changed.
-function changedCount(c) {
-  let n = c.messages > 0 ? c.messages : 0;
-  for (const l of Array.isArray(c.lines) ? c.lines : []) n += (l.added > 0 ? l.added : 0) + (l.changed > 0 ? l.changed : 0);
-  return n;
-}
-let changedMost = 1; // the largest count in the New group, for the length of each row's bar
-function changedHtml(c, i) {
-  const space = c.space || {};
-  const n = changedCount(c);
-  // The count, large, and a short bar as long as its share of the busiest space's: where the most happened shows at a glance.
-  // The words under the name say the same counts, so the bar is hidden from a screen reader.
-  return `<li><button class="sdk-row today-new" type="button" data-new="${i}">`
-    + `<span class="sdk-card-icon" aria-hidden="true"><i class="${escapeHtml(iconOf(space.icon))}"></i></span>`
-    + `<span class="sdk-row-main"><span class="sdk-row-title">${escapeHtml(space.name || '')}</span><span class="sdk-row-sub">${escapeHtml(changedWords(c))}</span></span>`
-    + `<span class="today-new-count"><b>${n}</b><span class="visually-hidden"> new</span><span class="sdk-progress sdk-progress-sm" aria-hidden="true"><span class="sdk-progress-fill" style="--pct:${Math.round((n / changedMost) * 100)}%"></span></span></span>`
-    + '<i class="fa-solid fa-chevron-right fa-fw today-row-go" aria-hidden="true"></i></button></li>';
-}
 // "New since Tuesday": the weekday of the last visit to Home, in the person's zone.
 function sinceTitle(since) {
   const ms = Date.parse(since);
@@ -474,25 +437,9 @@ function sinceTitle(since) {
   if (d.toDateString() === new Date().toDateString()) return 'New since earlier today';
   return `New since ${new Intl.DateTimeFormat(undefined, { weekday: 'long' }).format(d)}`;
 }
-// One group: its heading (an h3 with its count), its rows as a list, the first five and "N more".
-// `lead` is drawn between the heading and the rows: the group's picture (the tally, the day line), or nothing.
-function groupHtml(id, title, icon, rows, offset, draw = rowHtml, lead = '') {
-  if (!rows.length) return '';
-  const all = open.has(id);
-  const shown = all ? rows : rows.slice(0, SHOWN);
-  const more = rows.length - shown.length;
-  return `<div class="sdk-list-group today-group" data-group="${id}">`
-    + `<h3 class="sdk-group-head" id="today-${id}-title"><i class="${icon} fa-fw" aria-hidden="true"></i> ${escapeHtml(title)} <span class="sdk-badge">${rows.length}</span></h3>`
-    + lead
-    + `<ul class="sdk-list today-list" data-joined aria-labelledby="today-${id}-title">${shown.map((r, i) => draw(r, offset + i)).join('')}</ul>`
-    + (more > 0 ? `<button class="btn btn-small btn-quiet today-more" type="button" data-more="${id}">${more} more</button>` : '')
-    + '</div>';
-}
-
 let rows = []; // what the drawn links point at, by data-row
 let nextRow = null;
-let changed = []; // the New group's entries, by data-new
-let lastData = null; // the last answer, drawn again when a group opens past its first five
+let lastData = null; // the last answer, drawn again when "All N that need you" opens or closes
 
 // Brief me's place, under the next step: the button, the wait, the paragraph with Close, or the failure with Try again.
 function briefHtml() {
@@ -569,16 +516,12 @@ function draw(data) {
   // Then: what comes after the next step, beside it (under it on a narrow screen).
   const then = data.next && data.next.text ? thenHtml(needs, nextRow) : '';
   if (html || then) html = `<div class="today-focus"${then ? ' data-then' : ''}><div class="today-lead">${html}</div>${then}</div>`;
-  // The week: the next seven days across the spaces, under the next step and Then; nothing when it holds nothing.
-  html += weekHtml(data.week);
-  html += groupHtml('needs', 'Needs you', 'fa-solid fa-circle-exclamation', needs, 0, rowHtml, tallyHtml(needs));
-  html += groupHtml('on', 'Today', 'fa-solid fa-calendar-day', on, needs.length, rowHtml, daylineHtml(on));
-  // New since the last visit to Home. Before the first mark `since` is null and nothing is new. The notices (`data.notices`)
-  // are not drawn: the bell already lists them, and an owner's asks are Needs you rows.
-  changed = data.since && Array.isArray(data.changed) ? data.changed.filter((c) => c && c.space && c.space.id) : [];
-  changedMost = Math.max(1, ...changed.map(changedCount));
-  html += groupHtml('new', sinceTitle(data.since), 'fa-solid fa-clock-rotate-left', changed, 0, changedHtml);
-  if (!needs.length && !on.length && !changed.length && !data.start) html += '<p class="sdk-empty-line" id="today-empty"><i class="fa-solid fa-mug-hot" aria-hidden="true"></i> Nothing needs you today.</p>';
+  // The week: the Late column (the overdue rows) and the next seven days across the spaces, under the next step and Then; nothing when
+  // it holds nothing. The separate Needs you, Today and New since lists left Home (Thomas, 2026-12-18, the second layout pass): the next
+  // step, Then (with "All N that need you"), the week's Late and Today columns and the space cards ("N new since Tue") say them, and the
+  // space cards come straight after the week.
+  html += weekHtml(data.week, needs);
+  if (!needs.length && !on.length && !data.start && !(data.next && data.next.text)) html += '<p class="sdk-empty-line" id="today-empty"><i class="fa-solid fa-mug-hot" aria-hidden="true"></i> Nothing needs you today.</p>';
   body.innerHTML = html;
   paintHead({ summary: data.start && data.start.reason === 'no-spaces' ? '' : summaryHtml(needs, on, Array.isArray(data.spaces) ? data.spaces : []) });
   // The first answer rises in once (style.css, .today-body[data-enter]); a later read is drawn in place, still.
@@ -652,15 +595,6 @@ export async function refreshToday() {
 const homeShown = () => Boolean($('join')) && !$('join').hidden && !document.body.classList.contains('in-space') && !document.hidden;
 
 function onClick(event) {
-  const more = event.target.closest('[data-more]');
-  if (more) {
-    open.add(more.dataset.more);
-    const focusAt = more.closest('.today-group').querySelectorAll('.today-row, .today-new').length; // the first row that was hidden
-    const group = more.dataset.more;
-    draw(lastData);
-    $('today-body').querySelector(`[data-group="${group}"] li:nth-child(${focusAt + 1}) :is(.today-row, .today-new)`)?.focus();
-    return;
-  }
   if (event.target.closest('#today-retry')) { refreshToday(); return; }
   if (event.target.closest('#today-brief-go, #today-brief-retry')) { askBrief(); return; }
   if (event.target.closest('#today-brief-close')) {
@@ -671,16 +605,10 @@ function onClick(event) {
   }
   if (event.target.closest('#today-next-go')) { go(nextRow); return; }
   if (event.target.closest('#today-then-all')) {
-    // The whole of Needs you: its first row, in view and focused.
-    const first = $('today-body').querySelector('[data-group="needs"] .today-row');
-    first?.scrollIntoView({ block: 'nearest' });
-    first?.focus();
-    return;
-  }
-  const fresh = event.target.closest('.today-new');
-  if (fresh) {
-    const c = changed[Number(fresh.dataset.new)];
-    if (c && c.space && hooks.enterSpace) hooks.enterSpace(c.space.id);
+    // Open or close the whole of Needs you under Then; the button keeps the focus.
+    needsOpen = !needsOpen;
+    draw(lastData);
+    $('today-then-all')?.focus();
     return;
   }
   const link = event.target.closest('.today-row, .today-then-row, .today-week-entry');

@@ -20,7 +20,7 @@ import { createWhoHere, createFaceStack, TAB_FACES } from '/space-people.js';
 import { openLiveStream, liveStreamUrl, peopleFromPresence, facesOnTab, bringAction, stayedCount, workspaceAction, workspaceWords } from '/space-live.js';
 import { hotkeyMatches, formatHotkey } from '/hotkeys.js';
 import { initDashboard } from '/dashboard.js';
-import { initToday, markSpaceSeen, paceStatus, overviewHtml } from '/today.js';
+import { initToday, markSpaceSeen, paceStatus, overviewHtml, latelineHtml } from '/today.js';
 import { nav } from '/nav-bar.js';
 import { attachChatInput, viewOf, discussionWord, placeAbove, stripSummaryMarkers, clearChoices, ofClearType, inClearScope, clearTakesPicture, clearNoticeTakes, cleanPreview, cleanKept, siteName, linkKeeper, previewNoticeTakes, keptNoticeTakes } from '/chat-input.js';
 import { openHostMenu, openConfirmMenu, closeHostMenu, setGuestPass } from '/module-host.js';
@@ -655,19 +655,23 @@ function paintSpaceCard(card, r, s) {
   const pace = s ? cardPace(s.phases) : null;
   const quiet = quietSpace(s);
   card.toggleAttribute('data-quiet', quiet);
-  // The sentence: what it needs from me, or that nothing does (a fact, never who runs it).
+  // The sentence: what it needs from me, or that nothing does (a fact, never who runs it). Something late leads with the lateness line
+  // (today.js, latelineHtml: a triangle a day up to a week, then one; the sentence says the number), a picture beside its words.
   const lead = card.querySelector('[data-lead]');
-  lead.textContent = s ? (quiet ? 'Nothing needs you here' : leadWords(s, needs, pace)) : '';
-  lead.hidden = !lead.textContent;
-  lead.dataset.tone = needs.some((x) => x.why === 'overdue') ? 'danger' : '';
+  const words = s ? (quiet ? 'Nothing needs you here' : leadWords(s, needs, pace)) : '';
+  const late = quiet ? 0 : Math.max(0, ...needs.filter((x) => x.why === 'overdue').map((x) => Math.max(1, -(Number(x.days) || 0))));
+  lead.innerHTML = late && words ? latelineHtml(late) : '';
+  lead.append(document.createTextNode(words));
+  lead.hidden = !words;
+  lead.dataset.tone = late ? 'danger' : '';
   // The phase words and the pace, and the thin track.
-  const { words, showPace } = paintPhase(card, s, pace, !quiet);
+  const { words: phase, showPace } = paintPhase(card, s, pace, !quiet);
   // The Budget bar, only where a module reports a share; its words say it, so the bar is not read.
   const fact = s && !quiet ? moneyFact(s) : null;
   const money = card.querySelector('[data-money]');
   const moneyWords = paintMoney(money, fact, s && s.factsAt, { words: money.querySelector('[data-money-words]'), age: money.querySelector('[data-age]') });
   // The modules on there that I may read (`doors`): a button each that enters the space with that module open, and how many of its
-  // things need me; at most four (doorsShown), then More, which opens the overview. Not on a quiet card (one line). At the foot's
+  // things need me; at most four (doorsShown), then More, which opens the overview. Not on a quiet card (one line). At the head's
   // end the small Overview link (/?overview=<id>), on every card the read speaks of that is not quiet.
   paintDoors(card, r, s && !quiet && Array.isArray(s.doors) ? s.doors : []);
   const overviewLink = card.querySelector('[data-overview]');
@@ -698,9 +702,9 @@ function paintSpaceCard(card, r, s) {
   const facesBox = card.querySelector('[data-faces]');
   facesBox.hidden = !people.length || quiet;
   facesBox.title = here ? `${plural(here, 'person', 'people')} here${inCall ? `, ${inCall} in the call` : ''}: ${people.map((p) => p.name).join(', ')}` : '';
-  card.querySelector('[data-foot]').hidden = fresh.hidden && facesBox.hidden && overviewLink.hidden;
+  card.querySelector('[data-foot]').hidden = fresh.hidden && facesBox.hidden;
   // Said with the card's link: its sentence, its words, its counts and who is there.
-  card.querySelector('[data-said]').textContent = [lead.textContent.replace(/\.$/, ''), words, showPace ? pace.words : '', moneyWords, fresh.textContent, here ? `${here} here` : '', inCall ? `${inCall} in the call` : ''].filter(Boolean).join('. ');
+  card.querySelector('[data-said]').textContent = [lead.textContent.replace(/\.$/, ''), phase, showPace ? pace.words : '', moneyWords, fresh.textContent, here ? `${here} here` : '', inCall ? `${inCall} in the call` : ''].filter(Boolean).join('. ');
 }
 // The read's doors that can be drawn: a module id and its name.
 const doorList = (doors) => (Array.isArray(doors) ? doors : []).filter((d) => d && typeof d.module === 'string' && d.module && typeof d.name === 'string');
@@ -810,8 +814,54 @@ function layoutSpaceTracks() {
     track.replaceChildren(...L.journeyBands(track.ownerDocument, track._segments, lay, { focus: false }));
   }
 }
+// The cards in an even grid (Thomas, 2026-12-18, the second layout pass: no card alone on a row). The list is two or three columns by
+// its width (one on a phone, one track), each column two grid tracks, so a row of two cards can share the width evenly too. The card that needs me
+// most (data-size="large") spans two columns only where that fills its rows better: never when it would leave one card alone on the
+// last row while equal cards would not. The last row's cards share its width, so no row ends in a hole. The one-line kinds (quiet,
+// joinable, asides, the ghost card) take the whole width as before (style.css).
+const ONE_LINE = '[data-quiet], .joinable, .requestable, .aside';
+function layoutCards() {
+  const list = $('spaces');
+  if (!list) return;
+  const width = list.getBoundingClientRect().width;
+  const cols = width >= 960 ? 3 : width >= 600 ? 2 : 1;
+  const all = [...list.querySelectorAll(':scope > .space-choice')];
+  for (const c of all) if (c.matches(ONE_LINE)) { c.style.gridColumn = ''; c.removeAttribute('data-span'); }
+  const drawn = all.filter((c) => !c.matches(ONE_LINE));
+  const tracks = cols > 1 ? cols * 2 : 1;
+  list.style.setProperty('--home-cols', String(tracks));
+  list.dataset.cols = String(cols);
+  // Rows of `cols` units: a card is one unit, the large one two. Returns the rows (each a list of [card, units]).
+  const rows = (big) => {
+    const out = [];
+    let row = [];
+    let used = 0;
+    for (const c of drawn) {
+      const units = big && c === big ? Math.min(2, cols) : 1;
+      if (used + units > cols) { out.push(row); row = []; used = 0; }
+      row.push([c, units]);
+      used += units;
+    }
+    if (row.length) out.push(row);
+    return out;
+  };
+  const lone = (r) => r.length > 1 && r[r.length - 1].length === 1 && r[r.length - 1][0][1] === 1;
+  const large = cols > 1 ? drawn.find((c) => c.dataset.size === 'large') || null : null;
+  const withLarge = large ? rows(large) : null;
+  const plain = rows(null);
+  const chosen = withLarge && !lone(withLarge) ? withLarge : plain;
+  for (const row of chosen) {
+    const units = row.reduce((n, [, u]) => n + u, 0);
+    // A short last row: its cards share the whole width (two tracks a unit, stretched to the row).
+    const scale = tracks / units;
+    for (const [c, u] of row) {
+      c.style.gridColumn = cols > 1 ? `span ${Math.round(u * scale)}` : '';
+      c.toggleAttribute('data-span', u > 1);
+    }
+  }
+}
 if (typeof ResizeObserver === 'function' && $('spaces')) {
-  const watch = new ResizeObserver(() => layoutSpaceTracks());
+  const watch = new ResizeObserver(() => { layoutCards(); layoutSpaceTracks(); });
   watch.observe($('spaces'));
   if ($('overview-track')) watch.observe($('overview-track'));
 }
@@ -926,6 +976,7 @@ function renderSpaces() {
   // What Home does not show yet: said under the cards once there is a space to say it of.
   if ($('home-gap')) $('home-gap').hidden = !mine.length;
   if ($('space-list-sub')) $('space-list-sub').hidden = mine.length < 2; // the order is only worth saying with two or more
+  layoutCards();
   layoutSpaceTracks();
   renderSpaceListHead();
   paintOverview();

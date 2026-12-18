@@ -26,12 +26,13 @@
   <!-- The spaces page scrolls in here, under the header, so the scrollbar starts below it. -->
   <div class="page-scroll" id="page-scroll">
   <div class="join" id="join">
-    <!-- Home (plan-home-vision.md, decision 8): one column. Today first (the next step, Why now and Then, drawn by
-         public/today.js), then who is around, then one card per space in the order Today's read gives (space.js, renderSpaces),
-         the ghost card last. No chat column and no Modules column: the tiles left Home. -->
+    <!-- Home (plan-home-vision.md, decisions 8 to 10; the second layout pass, Thomas 2026-12-18: the projects are the gateway): one
+         column. Today first (the greeting, the next step with Why now and Then beside it, and the week strip, drawn by public/today.js),
+         then straight away one card per space in the order Today's read gives (space.js, renderSpaces), the ghost card last, then the
+         "Hours and invoices" line and, quieter, who is around. No chat column and no Modules column: the tiles left Home. -->
     <div class="home" id="home">
       <div class="home-main">
-        <!-- Today (plan-today.md, phase 1b): the date, the next step, Needs you and Today, drawn by public/today.js from
+        <!-- Today (plan-today.md, phase 1b): the date, the greeting, the next step, Then and the week, drawn by public/today.js from
              GET /api/today. Hidden until it has something to say; never shown to a guest (the route refuses them).
              #today-start is the start slot onboarding will fill. -->
         <section class="today" id="today" aria-labelledby="today-date" hidden>
@@ -46,21 +47,23 @@
           <div class="today-start" id="today-start" hidden></div>
           <div class="visually-hidden" id="today-said" role="status" aria-live="polite"></div>
         </section>
-        <section class="whos-around" id="whos-around" hidden></section>
         <!-- The space cards' heading (the home word). Adding one (GitHub #233) is the dashed card last in the list. -->
         <div class="space-list-head" id="space-list-head">
           <h2 class="space-list-title" id="space-list-title"></h2>
         </div>
         <!-- Under the heading, one quiet line on the cards' order (space.js: shown with two or more of mine). -->
         <p class="space-list-sub" id="space-list-sub" hidden>What needs you comes first.</p>
-        <!-- The cards (plan-home-vision.md: one a space, ordered by what needs the person, the quiet ones last), then the ghost
-             card last (space.js keeps it last): it makes the space and takes its maker into it with Set up open. -->
+        <!-- The cards (plan-home-vision.md: one a space, ordered by what needs the person, the quiet ones last), in an even grid (space.js,
+             layoutCards: two or three columns by width, no card alone on a row), then the ghost card last (space.js keeps it last): it
+             makes the space and takes its maker into it with Set up open. -->
         <div class="space-list" id="spaces">
           <button class="space-choice-add" id="home-add-space" type="button" hidden><i class="fa-solid fa-plus fa-fw" aria-hidden="true"></i> <span id="home-add-space-label"></span></button>
         </div>
         <!-- What Home does not show yet (hours and invoices), said once in the home word (space.js), so its absence is not read
              as "nothing there". -->
         <p class="hint home-gap" id="home-gap" hidden></p>
+        <!-- Who is around (dashboard.js, renderWho): under the cards, quieter than they are. -->
+        <section class="whos-around" id="whos-around" hidden></section>
         <p class="status error" id="join-error" hidden></p>
       </div>
       <!-- A space's overview (plan-home-vision.md, phase 6, first cut), at Home's address "/?overview=<space>": one space drawn from
@@ -127,6 +130,8 @@
             <p class="space-choice-lead" data-lead hidden></p>
           </div>
           <span class="space-choice-marks">
+            <!-- The small Overview link (/?overview=<space>), at the head's end so the card is no taller for it. -->
+            <a class="btn btn-small btn-quiet space-choice-overview" data-overview hidden>Overview</a>
             <span class="sdk-status space-choice-back" data-tone="info" data-back hidden>You're here</span>
             <span class="made-mark-box" data-made hidden></span>
             <span class="sdk-status space-choice-call" data-tone="ok" data-call hidden><i class="fa-solid fa-video" aria-hidden="true"></i><span data-call-n></span><span class="space-choice-call-words"> in the call</span></span>
@@ -140,14 +145,13 @@
           <span class="sdk-progress sdk-progress-sm space-choice-money-bar" aria-hidden="true"><span class="sdk-progress-fill"></span></span>
         </div>
         <p class="hint space-choice-desc" hidden></p>
-        <!-- The module buttons: at most four (those that need me first), then More, which opens the overview. -->
-        <div class="space-choice-doors" data-doors role="group" hidden></div>
-        <!-- The foot: what is new, the faces, and the small Overview link at its end (/?overview=<space>). -->
+        <!-- The foot: what is new and the faces, then under a hairline the module buttons: at most four (those that need me first),
+             then More, which opens the overview. The foot sits at the card's bottom, so cards in a row end together. -->
         <div class="space-choice-foot" data-foot hidden>
           <span class="space-choice-new" data-new hidden></span>
           <span class="space-choice-people" data-faces hidden></span>
-          <a class="btn btn-small btn-quiet space-choice-overview" data-overview hidden>Overview</a>
         </div>
+        <div class="space-choice-doors" data-doors role="group" hidden></div>
         <span class="visually-hidden" data-said></span>
       </div>
       <div class="space-choice-ask" data-ask-box hidden>
