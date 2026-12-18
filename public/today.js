@@ -308,30 +308,34 @@ const THEN = 3; // the most Then lines under the next step
 let needsOpen = false; // "All N that need you" is open: the whole of Needs you under Then
 // "Then": up to three rows after the next step (Needs you first, then what is still on today; never the next step's own row),
 // each with its status and its space's context. When Needs you holds more than the next step and these lines show, "All N that need
-// you" opens the whole list under them (a disclosure: the rows as Needs you draws them, each with its link and its lateness), so nothing
+// you" opens the whole list (a disclosure: the rows as Needs you draws them, each with its link and its lateness), so nothing
 // that needs the person is ever out of reach once the separate Needs you list left Home (Thomas, 2026-12-18: the second layout pass).
+// Then is a card like the next step beside it (the shared .sdk-card; Thomas, 2026-12-18: "Then" is the same card as the hero, its
+// label inside it), the disclosure at its foot (`html`). The opened list is returned apart (`list`), so it runs under both cards at the full
+// width and the two cards keep one height.
 function thenHtml(needs, next) {
   const picked = rows.map((r, i) => ({ r, i }))
     .filter(({ r }) => !sameRow(r, next) && (r.why !== 'on' || onState(r) !== 'past'))
     .slice(0, THEN);
-  if (!picked.length) return '';
+  if (!picked.length) return { html: '', list: '' };
   const shown = picked.filter(({ r }) => r.why !== 'on').length + (needs.some((r) => sameRow(r, next)) ? 1 : 0);
   const more = needs.length > shown;
   if (!more) needsOpen = false;
   const all = more
     ? `<button class="btn btn-small btn-quiet today-then-all" type="button" id="today-then-all" aria-expanded="${needsOpen}" aria-controls="today-needs">`
       + `All ${needs.length} that need you<i class="fa-solid fa-chevron-down fa-fw today-then-all-icon" aria-hidden="true"></i></button>`
-      + (needsOpen
-        ? '<div class="sdk-list-group today-needs" id="today-needs" data-group="needs">'
-          + '<h4 class="visually-hidden" id="today-needs-title">Everything that needs you</h4>'
-          + `<ul class="sdk-list today-list" data-joined aria-labelledby="today-needs-title">${needs.map((r, i) => rowHtml(r, i)).join('')}</ul></div>`
-        : '')
     : '';
-  return '<div class="sdk-list-group today-then" id="today-then">'
+  const list = more && needsOpen
+    ? '<div class="sdk-list-group today-needs" id="today-needs" data-group="needs">'
+      + '<h4 class="visually-hidden" id="today-needs-title">Everything that needs you</h4>'
+      + `<ul class="sdk-list today-list" data-joined aria-labelledby="today-needs-title">${needs.map((r, i) => rowHtml(r, i)).join('')}</ul></div>`
+    : '';
+  const html = '<div class="sdk-card sdk-list-group today-then" id="today-then">'
     + '<h3 class="sdk-group-head today-then-head" id="today-then-title">Then</h3>'
     + `<ul class="sdk-list today-list" data-joined aria-labelledby="today-then-title">${picked.map(({ r, i }) => rowHtml(r, i, true)).join('')}</ul>`
     + all
     + '</div>';
+  return { html, list };
 }
 
 // --- The week (plan-home-vision.md, phase 7): the read's `week`, seven days from today. ---------------------------------------------
@@ -355,7 +359,8 @@ function weekEntryHtml(e, { into = weekEntries, space: saySpace = true } = {}) {
   const ms = e.time ? Date.parse(e.time) : NaN;
   const time = !e.allDay && Number.isFinite(ms) ? new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(ms)) : '';
   const space = saySpace && e.space && e.space.name ? e.space.name : '';
-  return `<li><a class="today-week-entry" href="${escapeHtml(href)}" data-week="${i}" data-kind="${kind}">`
+  // A long title is cut at two lines (style.css); the whole of it is the link's tooltip.
+  return `<li><a class="today-week-entry" href="${escapeHtml(href)}" data-week="${i}" data-kind="${kind}" title="${escapeHtml([time, e.title || 'Untitled'].filter(Boolean).join(' '))}">`
     + `${markHtml(kind)}<span class="today-week-what"><span class="visually-hidden">${WEEK_WORD[kind]}: </span>`
     + `<span class="today-week-title">${time ? `<time class="today-week-time">${escapeHtml(time)}</time> ` : ''}${escapeHtml(e.title || 'Untitled')}</span>`
     + (space ? `<span class="today-week-space">${escapeHtml(space)}</span>` : '')
@@ -377,7 +382,7 @@ function lateColumnHtml(needs) {
   const entry = ({ r, i }) => {
     const href = isRef(r.ref) ? tileRefTarget(r.ref).href : askHref(r) || (r.space && typeof r.space.id === 'string' ? `/#join=${encodeURIComponent(r.space.id)}` : '#');
     const days = plural(lateDays(r), 'day', 'days');
-    return `<li><a class="today-week-entry" href="${escapeHtml(href)}" data-row="${i}" data-kind="late">`
+    return `<li><a class="today-week-entry" href="${escapeHtml(href)}" data-row="${i}" data-kind="late" title="${escapeHtml(r.title || 'Untitled')}">`
       + `${latelineHtml(lateDays(r))}<span class="today-week-what"><span class="visually-hidden">Late: </span>`
       + `<span class="today-week-title">${escapeHtml(r.title || 'Untitled')}</span>`
       + `<span class="today-week-space">${escapeHtml([r.space && r.space.name, days].filter(Boolean).join(' · '))}</span>`
@@ -505,6 +510,10 @@ function draw(data) {
   readDay = typeof data.day === 'string' ? data.day : '';
   spacesById = new Map((Array.isArray(data.spaces) ? data.spaces : []).filter((x) => x && x.id).map((x) => [x.id, x]));
   let html = '';
+  // Brief me: only where the server offers it. Inside the next step's card, at its foot after Open (so Open stays the first stop), so
+  // the card and Then beside it start and end level (Thomas, 2026-12-18: no giant empty spaces); alone when there is no next step.
+  const briefOn = data.brief === true;
+  if (!briefOn) brief = { state: 'idle', text: '', error: '' };
   // The focus: the next step (and Brief me) in the lead column, Then beside it where there is room (.today-focus).
   if (data.next && data.next.text) {
     const toObject = isRef(nextRow && nextRow.ref) || Boolean(askHref(nextRow)); // an object, or an ask: Open; a space: Enter
@@ -518,14 +527,12 @@ function draw(data) {
     html += `<div class="sdk-banner sdk-banner-lead today-next" id="today-next" data-kind="${kind}" data-why="${escapeHtml(data.next.why)}"${why ? ' data-context' : ''}>`
       + `<span class="sdk-banner-icon" aria-hidden="true"><i class="fa-solid fa-${glyph}"></i></span>`
       + `<div class="sdk-banner-text today-next-main"><span class="today-next-kicker">${data.next.why === 'now' ? 'Happening now' : 'Start here'}</span><span class="today-next-text" id="today-next-text">${escapeHtml(data.next.text)}</span>${why}</div>`
-      + `<button class="btn btn-primary sdk-banner-action" type="button" id="today-next-go" aria-describedby="today-next-text">${escapeHtml(label)}</button></div>`;
-  }
-  // Brief me, under the next step: only where the server offers it.
-  if (data.brief === true) html += briefHtml();
-  else brief = { state: 'idle', text: '', error: '' };
-  // Then: what comes after the next step, beside it (under it on a narrow screen).
-  const then = data.next && data.next.text ? thenHtml(needs, nextRow) : '';
-  if (html || then) html = `<div class="today-focus"${then ? ' data-then' : ''}><div class="today-lead">${html}</div>${then}</div>`;
+      + `<button class="btn btn-primary sdk-banner-action" type="button" id="today-next-go" aria-describedby="today-next-text">${escapeHtml(label)}</button>`
+      + `${briefOn ? briefHtml() : ''}</div>`;
+  } else if (briefOn) html = briefHtml();
+  // Then: what comes after the next step, beside it (under it on a narrow screen); the opened "All N" list under both.
+  const then = data.next && data.next.text ? thenHtml(needs, nextRow) : { html: '', list: '' };
+  if (html || then.html) html = `<div class="today-focus"${then.html ? ' data-then' : ''}><div class="today-lead">${html}</div>${then.html}${then.list}</div>`;
   // The week: the Late column (the overdue rows) and the next seven days across the spaces, under the next step and Then; nothing when
   // it holds nothing. The separate Needs you, Today and New since lists left Home (Thomas, 2026-12-18, the second layout pass): the next
   // step, Then (with "All N that need you"), the week's Late and Today columns and the space cards ("N new since Tue") say them, and the
