@@ -53,72 +53,8 @@
    "family": "Empty and loading states",
    "as": "lee",
    "url": "/",
-   "wait": "#chat-input",
+   "wait": "#today-start [data-reason]",
    "tier": "core"
-  },
-  {
-   "id": "home-chat-discussion-only",
-   "family": "Messages and AI cards",
-   "as": "mia",
-   "url": "/",
-   "wait": ".space-choice",
-   "tier": "state"
-  },
-  {
-   "id": "home-chat-slash",
-   "family": "Menus",
-   "as": "mia",
-   "url": "/",
-   "wait": ".space-choice",
-   "steps": [
-    {
-     "type": [
-      "#chat-input",
-      "/"
-     ]
-    }
-   ],
-   "tier": "state"
-  },
-  {
-   "id": "home-chat-more-menu",
-   "family": "Menus",
-   "as": "mia",
-   "url": "/",
-   "wait": ".space-choice",
-   "steps": [
-    {
-     "click": "#chat-more"
-    }
-   ],
-   "tier": "state"
-  },
-  {
-   "id": "home-chat-emoji",
-   "family": "Menus",
-   "as": "mia",
-   "url": "/",
-   "wait": ".space-choice",
-   "steps": [
-    {
-     "click": "#chat-emoji"
-    }
-   ],
-   "tier": "state"
-  },
-  {
-   "id": "home-chat-message-menu",
-   "family": "Menus",
-   "as": "mia",
-   "url": "/",
-   "wait": ".space-choice",
-   "steps": [
-    {
-     "click": "button.sdk-icon-btn",
-     "text": "More"
-    }
-   ],
-   "tier": "state"
   },
   {
    "id": "home-user-menu",

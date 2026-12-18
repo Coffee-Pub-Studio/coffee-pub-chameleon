@@ -43,7 +43,8 @@ const MEASURE = (specs) => `(() => {
 
 const BAR = [['#notifications-bell', 'h', 'w'], ['#nav-toggle', 'h', 'w']];
 const SCREENS = [
-  { id: 'Home', as: 'mia', url: '/', wait: '.space-choice', specs: [...BAR, ['.mini-head button', 'h', 'w']] },
+  // Home (plan-home-vision.md): the space cards and the ghost card (the Calendar tile and its month buttons left Home).
+  { id: 'Home', as: 'mia', url: '/', wait: '.space-choice', specs: [...BAR, ['#spaces .space-choice', 'h'], ['#home-add-space', 'h']] },
   { id: 'a space page', as: 'mia', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Overview,"]', space: true, specs: [...BAR, ['#phase-chip', 'h']] },
   // The phone drawer (plan-left-nav-layout.md, step 6): the menu button carries the space's name; in the drawer the switcher, each
   // workspace with its chevron, and in the foot the plus (New workspace's menu) and Leave.

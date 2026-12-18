@@ -20,7 +20,7 @@ import { createWhoHere, createFaceStack, TAB_FACES } from '/space-people.js';
 import { openLiveStream, liveStreamUrl, peopleFromPresence, facesOnTab, bringAction, stayedCount, workspaceAction, workspaceWords } from '/space-live.js';
 import { hotkeyMatches, formatHotkey } from '/hotkeys.js';
 import { initDashboard } from '/dashboard.js';
-import { initToday, markSpaceSeen, iconOf, paceStatus } from '/today.js';
+import { initToday, markSpaceSeen, paceStatus } from '/today.js';
 import { nav } from '/nav-bar.js';
 import { attachChatInput, viewOf, discussionWord, placeAbove, stripSummaryMarkers, clearChoices, ofClearType, inClearScope, clearTakesPicture, clearNoticeTakes, cleanPreview, cleanKept, siteName, linkKeeper, previewNoticeTakes, keptNoticeTakes } from '/chat-input.js';
 import { openHostMenu, openConfirmMenu, closeHostMenu, setGuestPass } from '/module-host.js';
@@ -154,7 +154,6 @@ function placeSubnav() {
 }
 // Set further down, once Join the call and Online exist (the column section); nothing to place before that.
 let placeColumnTools = () => {};
-let homeChatChanged = () => {}; // Home's chat came or went: Start call and the commands follow (assigned with the column below)
 // Set further down with the status strip (the phase chip's section); nothing to place before that.
 let placeStatusStrip = () => {};
 // The left nav (public/space-nav.js; plan-left-nav-layout.md, step 4), first in #space-body. What it holds and when it is
@@ -197,10 +196,6 @@ let requestSpaces = []; // spaces I may only ask to enter (request access), as t
 let presenceSpaces = []; // the spaces, with `mine` for the ones I may join
 let currentSpace = null; // the space I am in, once joined
 let viewingHome = false; // the space list shown while still connected (showSpaceList); the breadcrumb is empty then
-// Home's chat (plan-home-lobby.md, step 3): the Lobby's record (the hidden `lobby` space, Home's backing, decision 6)
-// while the one #chat shows in Home's column, else null. The chat reads its space from chatSpace(), never currentSpace.
-let homeChatSpace = null;
-const chatSpace = () => homeChatSpace || currentSpace;
 let guestSpaceName = ''; // a guest link's space, named in the top bar's anchor before the guest enters
 // Reloading the page keeps you in your space: the space is remembered for this tab (not across tabs or restarts) and rejoined when the
 // page starts again. It is forgotten when you leave or are removed, but not when the page itself is going away.
@@ -548,22 +543,32 @@ function spaceDisplayName(r) {
   return others.length ? `${label} with ${others.join(' & ')}` : label;
 }
 
-// Home's space rows (plan-today.md, phase 3, "Where things stand"; decision 4): one short row per space I belong to, then
-// those I may join, ask to enter, and my asides. A row says where its space stands, from Today's own read (GET /api/today's
-// `spaces`, handed in by today.js through takeSpaceRows): beside the name how many things there need me, how many are new and how
-// many are in the call; under it the phase words (the server's, from public/phases.js) over the thin track (the status
-// strip's drawing: journeyLayout and journeyBands, public/journey-layout.js), up to two fact chips with their age (a fact with a
-// share carries a short bar of it), and at the end the faces of those there now (the shared avatar stack). Rows are in the
-// server's order. Until the read answers, or when it fails, a row is the space's name alone, so every space can still be
-// entered. The row's one link (its name, .sdk-open: the whole row) enters the space by enterFromCard; Ctrl or the middle
-// button opens it in a new tab ("/#join=<id>").
+// Home's space cards (plan-home-vision.md, decision 8 and the 5b picture): one card a space I belong to, in the order Today's read
+// gives (GET /api/today's `spaces`, handed in by today.js through takeSpaceRows, with the read's `needs` and `since`), then those I
+// may join, ask to enter, and my asides. No groups. A card says, from that read only: one sentence of what the space needs from me
+// (how many things, how late the oldest overdue one is, or that it runs behind), the phase words with the pace (an arrow down when
+// behind or late, up when ahead, and its words), the thin track, the Budget bar where a module reports a share (`facts` with a
+// `progress`), "N new since <day>" and the faces of those there now. A space with nothing for me (no needs, nothing new, not behind)
+// is one quiet line, "Nothing needs you here", after the others. Nothing the read does not say is drawn. Until the read answers,
+// or when it fails, a card is the space's name alone, so every space can still be entered. The card's one link (its name,
+// .sdk-open: the whole card) enters the space by enterFromCard; Ctrl or the middle button opens it in a new tab ("/#join=<id>").
 let spaceRows = null; // Today's `spaces` by id, each with its place in the server's order (rank), or null without an answer
-function takeSpaceRows(list) {
+let spaceNeeds = new Map(); // the read's `needs` rows by space id
+let spaceSince = ''; // the read's `since`: when the person last left Home (ISO), or ''
+function takeSpaceRows(list, read = {}) {
   spaceRows = Array.isArray(list) ? new Map(list.filter((s) => s && typeof s.id === 'string').map((s, rank) => [s.id, { ...s, rank }])) : null;
+  spaceNeeds = new Map();
+  for (const r of Array.isArray(read.needs) ? read.needs : []) {
+    const id = r && r.space && r.space.id;
+    if (typeof id !== 'string') continue;
+    if (!spaceNeeds.has(id)) spaceNeeds.set(id, []);
+    spaceNeeds.get(id).push(r);
+  }
+  spaceSince = typeof read.since === 'string' ? read.since : '';
   renderSpaces();
 }
-const FACT_OLD_MS = 24 * 60 * 60 * 1000; // a fact older than a day says how old it is
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const FACT_OLD_MS = 24 * 60 * 60 * 1000; // a fact older than a day says how old it is
 function factAge(at) {
   const ms = Date.now() - Date.parse(at || '');
   if (!Number.isFinite(ms) || ms < 0) return '';
@@ -572,8 +577,7 @@ function factAge(at) {
   if (hours < 24) return `${plural(hours, 'hour', 'hours')} ago`;
   return `${plural(Math.floor(hours / 24), 'day', 'days')} ago`;
 }
-// What a row says under its name: the phase words and what comes next. The pace is its own status after them (paintSpaceRow,
-// paceStatus: its words in its colour with its shape).
+// What a card says under its name: the phase words and what comes next. The pace is its own status after them.
 function phaseWords(p) {
   if (!p || typeof p.words !== 'string') return '';
   let then = p.next || '';
@@ -581,87 +585,124 @@ function phaseWords(p) {
   if (name && then.startsWith(`${name} `)) then = ''; // "Planning · 10 days to go" says "Planning in 10 days" already
   return [p.words, then].filter(Boolean).join(' · ');
 }
-function paintSpaceRow(card, r, s) {
-  const doc = card.ownerDocument;
-  const where = card.querySelector('[data-where]');
-  const words = s ? phaseWords(s.phases) : '';
-  const facts = s && Array.isArray(s.facts) ? s.facts.slice(0, 2) : [];
-  where.querySelector('[data-words]').textContent = words;
-  const pace = s ? paceStatus(s.phases) : null;
-  const paceEl = where.querySelector('[data-pace]');
-  paceEl.hidden = !pace;
-  paceEl.dataset.tone = pace ? pace.tone : 'neutral';
-  paceEl.querySelector('i').className = `fa-solid fa-${pace ? pace.icon : 'check'} fa-fw`;
-  paceEl.querySelector('[data-pace-words]').textContent = pace ? pace.words : '';
-  const chips = facts.map((f) => {
-    const chip = doc.createElement('span');
-    chip.className = 'sdk-chip-tag space-choice-fact';
-    const icon = doc.createElement('i');
-    icon.className = `${iconOf(f.icon || 'circle-info')} sdk-chip-icon`;
-    icon.setAttribute('aria-hidden', 'true');
-    const label = doc.createElement('span');
-    label.className = 'sdk-chip-label';
-    label.textContent = String(f.text || '');
-    chip.append(icon, label);
-    // A fact with a share (a budget spent, replies in) carries a short bar of it: the words say it, so the bar is not read.
-    if (typeof f.progress === 'number' && Number.isFinite(f.progress)) {
-      const bar = doc.createElement('span');
-      bar.className = 'sdk-progress sdk-progress-sm space-choice-fact-bar';
-      bar.setAttribute('aria-hidden', 'true');
-      const fill = doc.createElement('span');
-      fill.className = 'sdk-progress-fill';
-      fill.style.setProperty('--pct', `${Math.round(Math.min(1, Math.max(0, f.progress)) * 100)}%`);
-      bar.append(fill);
-      chip.append(bar);
-    }
-    return chip;
-  });
-  const age = facts.length && s.factsAt && Date.now() - Date.parse(s.factsAt) > FACT_OLD_MS ? factAge(s.factsAt) : '';
-  if (age) {
-    const old = doc.createElement('span');
-    old.className = 'space-choice-age';
-    old.textContent = age;
-    chips.push(old);
+// The pace as the card draws it: its words in its tone, with an arrow down when behind or late, up when ahead, none when on pace.
+function cardPace(p) {
+  const status = paceStatus(p);
+  if (!status) return null;
+  const state = p.pace.state;
+  const arrow = state === 'behind' || state === 'late' ? 'arrow-down' : state === 'ahead' ? 'arrow-up' : '';
+  return { ...status, state, arrow, behind: state === 'behind' || state === 'late' };
+}
+// The card's one sentence: what the space needs from me, from the read's own counts. '' when it needs nothing.
+function leadWords(s, needs, pace) {
+  const n = Math.max(Number(s.needs) || 0, needs.length);
+  const overdue = needs.filter((r) => r.why === 'overdue');
+  if (overdue.length) {
+    const most = Math.max(1, ...overdue.map((r) => -(Number(r.days) || 0)));
+    const late = overdue.length === 1 ? `1 thing is ${plural(most, 'day', 'days')} late` : `${overdue.length} things are late, the oldest by ${plural(most, 'day', 'days')}`;
+    const rest = n - overdue.length;
+    return rest > 0 ? `${late}, and ${rest} more ${rest === 1 ? 'needs' : 'need'} you.` : `${late}.`;
   }
-  where.querySelector('[data-facts]').replaceChildren(...chips);
-  where.querySelector('[data-facts]').title = facts.length && s.factsAt ? `Last reported ${factAge(s.factsAt)}` : '';
-  where.hidden = !words && !pace && !facts.length;
-  // The thin track: the strip's segments, laid out at the row's width (layoutSpaceTracks).
+  if (n > 0) return n === 1 ? '1 thing needs you.' : `${n} things need you.`;
+  if (pace && pace.behind) return 'Nothing waits on you, but it runs behind.';
+  if (Number(s.changed) > 0) return 'Nothing needs you right now.';
+  return '';
+}
+// "since Wed" (or "since 9:40 AM" when that was today): when the person last left Home, in their zone.
+function sinceWords(since) {
+  const ms = Date.parse(since || '');
+  if (!Number.isFinite(ms)) return '';
+  const d = new Date(ms);
+  if (d.toDateString() === new Date().toDateString()) return `since ${new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(d)}`;
+  return `since ${new Intl.DateTimeFormat(undefined, { weekday: 'short' }).format(d)}`;
+}
+// The Budget bar: the first fact with a share (Budget's "spent of the target"), its words over a bar; over the target, the danger fill.
+function moneyFact(s) {
+  const facts = s && Array.isArray(s.facts) ? s.facts : [];
+  return facts.find((f) => f && typeof f.progress === 'number' && Number.isFinite(f.progress)) || null;
+}
+// A space with nothing for me: no needs, nothing new, not behind.
+function quietSpace(s) {
+  if (!s) return false;
+  const pace = cardPace(s.phases);
+  return !(Number(s.needs) > 0) && !(Number(s.changed) > 0) && !(pace && pace.behind) && !(spaceNeeds.get(s.id) || []).length;
+}
+function paintSpaceCard(card, r, s) {
+  const doc = card.ownerDocument;
+  const needs = s ? spaceNeeds.get(s.id) || [] : [];
+  const pace = s ? cardPace(s.phases) : null;
+  const quiet = quietSpace(s);
+  card.toggleAttribute('data-quiet', quiet);
+  // The sentence: what it needs from me, or that nothing does (a fact, never who runs it).
+  const lead = card.querySelector('[data-lead]');
+  lead.textContent = s ? (quiet ? 'Nothing needs you here' : leadWords(s, needs, pace)) : '';
+  lead.hidden = !lead.textContent;
+  lead.dataset.tone = needs.some((x) => x.why === 'overdue') ? 'danger' : '';
+  // The phase words and the pace.
+  const where = card.querySelector('[data-where]');
+  const words = s && !quiet ? phaseWords(s.phases) : '';
+  where.querySelector('[data-words]').textContent = words;
+  const paceEl = where.querySelector('[data-pace]');
+  const showPace = Boolean(pace) && !quiet;
+  paceEl.hidden = !showPace;
+  paceEl.dataset.tone = showPace ? pace.tone : 'neutral';
+  const arrow = paceEl.querySelector('i');
+  arrow.className = showPace && pace.arrow ? `fa-solid fa-${pace.arrow} fa-fw` : '';
+  arrow.hidden = !(showPace && pace.arrow);
+  paceEl.querySelector('[data-pace-words]').textContent = showPace ? pace.words : '';
+  where.hidden = !words && !showPace;
+  // The thin track: the strip's segments, laid out at the card's width (layoutSpaceTracks).
   const track = card.querySelector('[data-track]');
-  const segments = s && s.phases && Array.isArray(s.phases.segments) ? s.phases.segments : null;
+  const segments = s && !quiet && s.phases && Array.isArray(s.phases.segments) ? s.phases.segments : null;
   track.hidden = !segments || !segments.length;
   const key = segments ? JSON.stringify(segments) : '';
   if (track.dataset.key !== key) { track.dataset.key = key; track.dataset.width = ''; track._segments = segments; }
-  // Beside the name: what needs me (the strong words, with Needs you's mark), what is new (quiet), and the call running there now.
-  const needs = card.querySelector('[data-needs]');
-  needs.querySelector('[data-needs-words]').textContent = s && s.needs > 0 ? `${s.needs} need${s.needs === 1 ? 's' : ''} you` : '';
-  needs.hidden = !needs.textContent;
+  // The Budget bar, only where a module reports a share; its words say it, so the bar is not read.
+  const fact = s && !quiet ? moneyFact(s) : null;
+  const money = card.querySelector('[data-money]');
+  money.hidden = !fact;
+  // Its words, then its value ("$300 over", "$1,800 left"); a value that says "over" stands for the words' own " · over".
+  const value = fact && fact.value ? String(fact.value) : '';
+  const text = fact ? String(fact.text || '').replace(/ · over$/, value && /\bover\b/i.test(value) ? '' : ' · over') : '';
+  const moneyWords = [text, value].filter(Boolean).join(' · ');
+  money.querySelector('[data-money-words]').textContent = moneyWords;
+  const bar = money.querySelector('.sdk-progress');
+  const over = Boolean(fact) && /\bover\b/i.test(String(fact.value || fact.text || ''));
+  bar.classList.toggle('over', over);
+  bar.querySelector('.sdk-progress-fill').style.setProperty('--pct', `${fact ? Math.round(Math.min(1, Math.max(0, fact.progress)) * 100) : 0}%`);
+  // A fact is as fresh as its module's last report: older than a day, the card says how old.
+  const age = fact && s.factsAt && Date.now() - Date.parse(s.factsAt) > FACT_OLD_MS ? factAge(s.factsAt) : '';
+  const ageEl = money.querySelector('[data-age]');
+  ageEl.textContent = age;
+  ageEl.hidden = !age;
+  // The foot: what is new since I last left Home, and the faces of those there now.
   const fresh = card.querySelector('[data-new]');
-  fresh.textContent = s && s.changed > 0 ? `${s.changed} new` : '';
+  const changed = s ? Number(s.changed) || 0 : 0;
+  fresh.textContent = changed > 0 ? [`${changed} new`, sinceWords(spaceSince)].filter(Boolean).join(' ') : '';
   fresh.hidden = !fresh.textContent;
-  const inCallNow = s ? Number(s.inCall) || 0 : 0;
+  const inCall = s ? Number(s.inCall) || 0 : 0;
   const call = card.querySelector('[data-call]');
-  call.querySelector('[data-call-n]').textContent = inCallNow ? String(inCallNow) : ''; // "in the call" after it is the template's (a phone keeps the number)
-  call.title = inCallNow ? `${inCallNow} in the call` : '';
-  call.hidden = !inCallNow;
+  call.querySelector('[data-call-n]').textContent = inCall ? String(inCall) : ''; // "in the call" after it (a phone keeps the number)
+  call.title = inCall ? `${inCall} in the call` : '';
+  call.hidden = !inCall;
   // Those there now: the shared avatar stack (createFaceStack), the rest as its micro count.
   const people = s && Array.isArray(s.faces) ? s.faces.filter((p) => p && p.key) : [];
   if (!card._faces) {
-    card._faces = createFaceStack({ doc, portraitUrl: (key) => imgUrl(key, 'profile'), profileUrl: (key) => imgUrl(key, 'profile') });
+    card._faces = createFaceStack({ doc, portraitUrl: (k) => imgUrl(k, 'profile'), profileUrl: (k) => imgUrl(k, 'profile') });
     card._faces.el.classList.add('space-choice-faces');
     card.querySelector('[data-faces]').append(card._faces.el);
   }
   const here = s ? Math.max(people.length, Number(s.here) || 0) : 0;
   card._faces.draw(people, here - people.length);
   const facesBox = card.querySelector('[data-faces]');
-  facesBox.hidden = !people.length;
-  const inCall = s ? Number(s.inCall) || 0 : 0;
+  facesBox.hidden = !people.length || quiet;
   facesBox.title = here ? `${plural(here, 'person', 'people')} here${inCall ? `, ${inCall} in the call` : ''}: ${people.map((p) => p.name).join(', ')}` : '';
-  // Said with the row's link: its words, its counts and who is there.
-  card.querySelector('[data-said]').textContent = [words, pace ? pace.words : '', ...facts.map((f) => f.text), needs.textContent, fresh.textContent, here ? `${here} here` : '', inCall ? `${inCall} in the call` : ''].filter(Boolean).join('. ');
+  card.querySelector('[data-foot]').hidden = fresh.hidden && facesBox.hidden;
+  // Said with the card's link: its sentence, its words, its counts and who is there.
+  card.querySelector('[data-said]').textContent = [lead.textContent.replace(/\.$/, ''), words, showPace ? pace.words : '', moneyWords, fresh.textContent, here ? `${here} here` : '', inCall ? `${inCall} in the call` : ''].filter(Boolean).join('. ');
 }
-// Lays each row's thin track out at its width (journeyLayout, the phone's line: a least of 6px), and draws it (journeyBands, not
-// a stop of its own: the row's link says the phase). Again when the list's width changes.
+// Lays each card's thin track out at its width (journeyLayout, the phone's line: a least of 6px), and draws it (journeyBands, not
+// a stop of its own: the card's link says the phase). Again when the list's width changes.
 function layoutSpaceTracks() {
   const L = window.JourneyLayout;
   const list = $('spaces');
@@ -676,15 +717,34 @@ function layoutSpaceTracks() {
 }
 if (typeof ResizeObserver === 'function' && $('spaces')) new ResizeObserver(() => layoutSpaceTracks()).observe($('spaces'));
 
+// The card's disc: the space's picture, else the first letter of its name (an aside a phone, a space I may only ask for a lock).
+function paintMono(card, { src = '', icon = '', name = '' }) {
+  const img = card.querySelector('.space-choice-image');
+  img.hidden = !src;
+  if (src && img.dataset.src !== src) {
+    img.dataset.src = src;
+    img.src = src;
+  }
+  const glyph = card.querySelector('[data-icon]');
+  glyph.className = icon ? `fa-solid fa-${icon} fa-fw` : '';
+  glyph.hidden = Boolean(src) || !icon;
+  const initial = card.querySelector('[data-initial]');
+  initial.textContent = src || icon ? '' : ([...String(name).trim()][0] || '').toLocaleUpperCase();
+  initial.hidden = !initial.textContent;
+}
+
 function renderSpaces() {
   const list = $('spaces');
   if (!list) return;
   const keep = new Set();
-  // The Lobby is Home itself (plan-home-lobby.md, step 2): its record stays, its row is not drawn. Mine first, in Today's order
-  // (the server's: something for me first, then by my last visit); then those I may join; my asides last.
+  // The Lobby is Home itself (plan-home-lobby.md, step 2): its record stays, its card is not drawn. Mine first, in Today's order
+  // (the server's: something for me first, then by my last visit), the quiet ones after the rest; then those I may join; my asides last.
   const rank = (r) => (spaceRows && spaceRows.has(r.id) ? spaceRows.get(r.id).rank : Infinity);
-  const mine = presenceSpaces.filter((x) => x.mine && !x.isLobby && !x.isAside).map((r, i) => ({ r, i })).sort((a, b) => (rank(a.r) - rank(b.r)) || a.i - b.i).map((x) => x.r);
+  const quietOf = (r) => (spaceRows && quietSpace(spaceRows.get(r.id)) ? 1 : 0);
+  const mine = presenceSpaces.filter((x) => x.mine && !x.isLobby && !x.isAside).map((r, i) => ({ r, i }))
+    .sort((a, b) => (quietOf(a.r) - quietOf(b.r)) || (rank(a.r) - rank(b.r)) || a.i - b.i).map((x) => x.r);
   const order = [...mine, ...presenceSpaces.filter((x) => !x.mine && x.entry && !x.isAside && !x.isLobby), ...presenceSpaces.filter((x) => x.mine && x.isAside)];
+  let large = false; // the first card that needs me is the large one
   for (const r of order) {
     keep.add(r.id);
     let card = list.querySelector(`[data-space="${CSS.escape(r.id)}"]`);
@@ -697,15 +757,14 @@ function renderSpaces() {
       card.querySelector('[data-go]').setAttribute('aria-describedby', `space-said-${r.id}`);
       list.insertBefore(card, $('home-add-space')); // put in its place below
     }
-    if (card.classList.contains('requestable')) { // my request was answered: it is a row like the rest now
+    if (card.classList.contains('requestable')) { // my request was answered: it is a card like the rest now
       card.classList.remove('requestable');
       card.querySelector('[data-ask-box]').hidden = true;
-      card.querySelector('.space-choice-actions').hidden = false;
       card.querySelector('.space-choice-desc').hidden = true;
     }
     card.classList.toggle('aside', Boolean(r.isAside));
-    // Entering is the row's one link (plan-entering.md: joining the call is a separate choice inside). A space I may enter but have
-    // not joined has Join, then it is a row like the rest; an aside is a call, so its button reads Join with the phone
+    // Entering is the card's one link (plan-entering.md: joining the call is a separate choice inside). A space I may enter but have
+    // not joined has Join, then it is a card like the rest; an aside is a call, so its button reads Join with the phone
     // (plan-environment-templates.md, addendum 4). Still connected to this one (just browsing Home, showSpaceList()): the link says
     // so, and takes me back.
     const back = entered && currentSpace?.id === r.id;
@@ -721,13 +780,13 @@ function renderSpaces() {
     else go.removeAttribute('title');
     const enter = card.querySelector('[data-join]');
     enter.hidden = enterable;
-    card.querySelector('[data-arrow]').hidden = !enterable;
     const action = back ? 'Back' : 'Join';
     card.querySelector('[data-join-icon]').className = `fa-solid fa-${r.isAside ? 'phone' : 'user-plus'} fa-fw`;
     card.querySelector('[data-join-label]').textContent = action;
     if (enter.title !== action) enter.title = action;
     const link = card.querySelector('[data-link]');
     link.hidden = !r.link;
+    card.querySelector('.space-choice-actions').hidden = enterable && !r.link; // nothing to press but the card itself: no empty row
     if (r.link) {
       link.href = r.link;
       link.querySelector('i').className = `${iconClasses(r.linkIcon || 'link')} fa-fw`;
@@ -741,17 +800,12 @@ function renderSpaces() {
       onKept: () => { delete r.madeBy; renderSpaces(); loadPresence(); },
       onError: (text) => { $('join-error').textContent = text; $('join-error').hidden = false; },
     });
-    // The space's picture in the row's disc, else its icon.
-    const img = card.querySelector('.space-choice-image');
-    const src = !r.isAside && r.hasImage ? `/img/space/${encodeURIComponent(r.id)}` : '';
-    img.hidden = !src;
-    if (src && img.dataset.src !== src) {
-      img.dataset.src = src;
-      img.src = src;
-    }
-    card.querySelector('[data-icon]').className = `${r.isAside ? 'fa-solid fa-phone' : iconOf(r.icon || 'door-open')} fa-fw`;
-    card.querySelector('[data-icon]').hidden = Boolean(src);
-    paintSpaceRow(card, r, enterable && spaceRows ? spaceRows.get(r.id) || null : null);
+    paintMono(card, { src: !r.isAside && r.hasImage ? `/img/space/${encodeURIComponent(r.id)}` : '', icon: r.isAside ? 'phone' : '', name: spaceDisplayName(r) });
+    const s = enterable && spaceRows ? spaceRows.get(r.id) || null : null;
+    paintSpaceCard(card, r, s);
+    const big = !large && Boolean(s) && !quietSpace(s) && (Number(s.needs) > 0 || (spaceNeeds.get(s.id) || []).length > 0);
+    if (big) large = true;
+    card.dataset.size = big ? 'large' : '';
   }
   for (const r of requestSpaces) {
     keep.add(r.id);
@@ -764,23 +818,26 @@ function renderSpaces() {
     paintRequestCard(card, r);
   }
   for (const card of [...list.children]) if (card.id !== 'home-add-space' && !keep.has(card.dataset.space)) card.remove();
-  // In order, the add row last; a row is moved only when the order changed (moving a row would drop its focus).
+  // In order, the add card last; a card is moved only when the order changed (moving a card would drop its focus).
   const wanted = [...order.map((r) => r.id), ...requestSpaces.map((r) => r.id)];
   const now = [...list.children].filter((c) => c.id !== 'home-add-space').map((c) => c.dataset.space);
   if (wanted.join('\n') !== now.join('\n')) {
     for (const id of wanted) list.insertBefore(list.querySelector(`[data-space="${CSS.escape(id)}"]`), $('home-add-space'));
   }
+  // What Home does not show yet: said under the cards once there is a space to say it of.
+  if ($('home-gap')) $('home-gap').hidden = !mine.length;
   layoutSpaceTracks();
   renderSpaceListHead();
-  syncHomeChat(); // Home's chat column, with no space entered (plan-home-lobby.md, step 3)
 }
 
 // A space I may only ask to enter: its picture, name and description, and the state of my request. Never entered from the
-// row. Drawn as text. `request` is 'request' (Request access), 'pending' (Requested, Withdraw), and `answer: 'denied'`
-// rides on a 'request' row during the cooldown (Declined, no button).
+// card. Drawn as text. `request` is 'request' (Request access), 'pending' (Requested, Withdraw), and `answer: 'denied'`
+// rides on a 'request' card during the cooldown (Declined, no button).
 function paintRequestCard(card, r) {
   card.classList.add('requestable');
   card.classList.remove('joinable', 'aside', 'here-now');
+  card.removeAttribute('data-quiet');
+  card.dataset.size = '';
   for (const a of ['role', 'tabindex', 'aria-label']) card.removeAttribute(a);
   card.querySelector('.space-choice-actions').hidden = true;
   const go = card.querySelector('[data-go]');
@@ -789,19 +846,12 @@ function paintRequestCard(card, r) {
   go.removeAttribute('title');
   card.querySelector('.space-choice-name').textContent = r.name;
   card.querySelector('[data-back]').hidden = true;
-  card.querySelector('[data-where]').hidden = true;
-  card.querySelector('[data-track]').hidden = true;
-  for (const sel of ['[data-needs]', '[data-new]', '[data-call]', '[data-faces]']) card.querySelector(sel).hidden = true;
+  for (const sel of ['[data-lead]', '[data-where]', '[data-track]', '[data-money]', '[data-foot]', '[data-call]']) card.querySelector(sel).hidden = true;
   card.querySelector('[data-said]').textContent = '';
   const desc = card.querySelector('.space-choice-desc');
   desc.textContent = r.description || '';
   desc.hidden = !r.description;
-  const img = card.querySelector('.space-choice-image');
-  const src = r.hasImage ? `/img/space/${encodeURIComponent(r.id)}` : '';
-  img.hidden = !src;
-  if (src && img.dataset.src !== src) { img.dataset.src = src; img.src = src; }
-  card.querySelector('[data-icon]').className = 'fa-solid fa-lock fa-fw';
-  card.querySelector('[data-icon]').hidden = Boolean(src);
+  paintMono(card, { src: r.hasImage ? `/img/space/${encodeURIComponent(r.id)}` : '', icon: 'lock' });
   const closed = r.closed === true; // closed for set up: listed, never entered, nothing to ask
   const pending = !closed && r.request === 'pending';
   const declined = !closed && !pending && r.answer === 'denied';
@@ -834,18 +884,14 @@ function renderSpaceListHead() {
   const homeIcon = document.querySelector('[data-brand="home-icon"]')?.dataset.iconId || 'couch';
   title.innerHTML = `<i class="${escapeHtml(iconClasses(homeIcon))} fa-fw" aria-hidden="true"></i> `;
   title.append(document.createTextNode(word('home')));
+  // What Home does not show yet, in the home word: no hours, no invoices (plan-home-vision.md: nothing is drawn without its data).
+  if ($('home-gap')) $('home-gap').textContent = `Hours and invoices are not on ${word('home')} yet.`;
   const button = $('home-add-space');
   const label = `Add ${word('space', { cap: true })}`;
   $('home-add-space-label').textContent = label;
   button.title = label;
   button.setAttribute('aria-label', label);
   button.hidden = Boolean(guestMode) || !mayMakeSpace(me?.role);
-  // The Modules column's heading (plan-home-lobby.md, decision 11): the module word, the template's when it sets one.
-  const modules = $('home-modules-title');
-  if (modules) {
-    modules.innerHTML = '<i class="fa-solid fa-puzzle-piece fa-fw" aria-hidden="true"></i> ';
-    modules.append(document.createTextNode(word('module', { many: true, cap: true })));
-  }
 }
 // Add <space>: the one form (space-add.js; Manage's Add and the top bar's "+ New <space>" open it too), then straight into the new
 // space with Set up open. A refusal reads in the form; a failure after it is said where a join's is.
@@ -1280,7 +1326,6 @@ const DEFAULT_PREFS = {
   micId: '', camId: '', gain: 100, gate: 0, noise: true, echo: true, agc: true, ptt: false,
   quality: 720, screenQuality: '1080p15', mirror: true, background: 'none', volumes: {}, popout: null, deafened: false,
   chatWidth: 320, stripHeight: 168, speakerId: '', masterVolume: 100, // chatWidth is the column's width too (the splitter)
-  homeChatWidth: 360, // Home's chat column (plan-home-lobby.md, step 3), its own width
   // The call's sizes: callSideWidth, its width beside the chat (Left and Right); conferenceChatHeight, the chat's height on the
   // Conference layout when the call is above or below it. Where the call sits (Call position) is not here: it is kept
   // per space (columnPref, plan-workspaces.md step 5). The tiles always show in the column (Thomas, 2026-10-14: no hiding
@@ -1409,17 +1454,16 @@ topbarEl.querySelector('#nav-toggle')?.addEventListener('click', () => { fitTabS
 // --- the live stream (space-live.js; plan-realtime-optional-livekit.md, steps 2 and 3) ------------------------------
 // One per page. In a space (or an aside) from entering it until leaving it (step 5): entering is opening it (join() and
 // joinAsGuest() wait for its first `ready`, the server's yes, or its refusal, which is the entry's error), and leaving
-// or moving (leaveSpaceNow, reconnectTo()) closes it; the call service has no part in either. On Home, signed in and
-// allowed to read the chat, one in no space (syncHomeChatStream), for Home's chat. Its `presence` is who is here, the
-// conference's "Not in a call" list, Start or Join call and the tiles' away; its chat events are the space's chat and
-// the Lobby's (Home's chat and its unread count; liveChatNotice); its aside nudges move the page (asideNudge, step 4); a
+// or moving (leaveSpaceNow, reconnectTo()) closes it; the call service has no part in either. Home holds none. Its
+// `presence` is who is here, the conference's "Not in a call" list, Start or Join call and the tiles' away; its chat
+// events are the space's chat (liveChatNotice); its aside nudges move the page (asideNudge, step 4); a
 // kick's `removed` leaves the space (leaveKicked). The page says its own state with PATCH
 // /api/spaces/:id/presence: on the call (startCall, stopCall) and away with its message (sendAway, stopCall), and all of
 // it again on every `ready` (a reconnect is a new stream, which starts with nothing said). The PATCHes go one after
 // another, so a quick Away then Back arrive in that order. A person's key on the stream is their identity on the call (a
 // guest's is the id on their pass), so the tiles read away from here too.
-let liveStream = null; // openLiveStream's, while in a space or on Home
-let liveSpaceId = null; // the space or aside it is for; null on Home
+let liveStream = null; // openLiveStream's, while in a space
+let liveSpaceId = null; // the space or aside it is for
 let livePeopleList = []; // the last presence event's people, as the server sent them
 let liveSaying = Promise.resolve(); // the PATCHes, in order
 let livePending = null; // the first `ready` an entry waits on (openLive's promise), until it comes or is refused
@@ -1452,7 +1496,7 @@ async function liveStreamStatus(url) {
     return { status: 0 };
   }
 }
-// Open it for a space or an aside, or for Home (spaceId null). Answers a promise: kept at the first `ready`, broken with
+// Open it for a space or an aside. Answers a promise: kept at the first `ready`, broken with
 // the server's sentence when it is refused before that (entering waits on it). A drop shows "Reconnecting" in Chat's
 // status line and each `ready` after the first catches the chat up from the history (nothing is replayed); a refusal
 // later, or the server's `removed`, says once that live updates are paused. Posting still works meanwhile.
@@ -1462,14 +1506,14 @@ function openLive(spaceId) {
   liveSpaceId = spaceId;
   livePeopleList = [];
   const first = new Promise((resolve, reject) => { livePending = { resolve, reject }; });
-  first.catch(() => {}); // Home's stream is not waited on
+  first.catch(() => {}); // a refusal is the entry's to say (liveOpened)
   liveStream = openLiveStream({
     url: liveStreamUrl({ space: spaceId, guest: guestToken, pass: guestPass }),
     probe: liveStreamStatus,
     onReady: (_ready, isFirst) => {
       const state = presenceState();
-      if (spaceId && (state.onCall || state.away)) sayPresence(state);
-      if (spaceId) sayWhere(); // a new stream starts with no tab said
+      if (state.onCall || state.away) sayPresence(state);
+      sayWhere(); // a new stream starts with no tab said
       if (!isFirst) catchUpLiveChat();
       livePending?.resolve();
       livePending = null;
@@ -1606,8 +1650,8 @@ function paintJoinCall() {
 }
 joinCallButton.addEventListener('click', () => joinTheCall());
 $('call-start').addEventListener('click', () => joinCallButton.click()); // the large one, in the call's own area: the title bar's press, so one way in
-// Not while Home's chat shows (GitHub #326): a call belongs to a space, and Home is only a view over it.
-const joinCallWanted = () => Boolean(currentSpace) && !homeChatSpace && entered && !inCall
+// Only in a space entered: a call belongs to a space (GitHub #326).
+const joinCallWanted = () => Boolean(currentSpace) && entered && !inCall
   && conferenceAllowed({ callService: features.callService, conferenceEnabled: features.conferenceEnabled, permitted: canDo('conference') });
 // The call's own area (its title bar, and out of the call the large Start call, plan-workspaces.md decisions 15 and 28)
 // is there all the time wherever the call could be joined, and while on it.
@@ -1722,7 +1766,6 @@ placeColumnTools = () => {
   syncConferenceView(); // the Conference layout is the column's: across a phone's width it comes and goes
   syncColumn();
 };
-homeChatChanged = () => { if ($('chat-command-wrap')) $('chat-command-wrap').hidden = Boolean(homeChatSpace); syncColumn(); document.dispatchEvent(new CustomEvent('chat-tools-changed')); }; // no commands on Home
 // What the column shows now: Join the call out of the call (its row hidden on the call, with nothing in it), and the
 // rail.
 function syncColumn() {
@@ -5590,10 +5633,10 @@ function storedEntry(m, { local = false } = {}) {
 // Tell the server what was just said: it keeps it and tells everyone on the live stream. Returns the stored message;
 // throws when it was not taken (the server's sentence, or the network's).
 async function postChatMessage(text) {
-  if (!chatSpace() || chatSpace().isAside) throw new Error('');
+  if (!currentSpace || currentSpace.isAside) throw new Error('');
   // A guest is shown by the name on their pass (the server reads it from there).
   const q = guestToken ? `?${new URLSearchParams({ guest: guestToken, pass: guestPass })}` : '';
-  const { message } = await api('POST', `/api/spaces/${encodeURIComponent(chatSpace().id)}/chat${q}`, { text });
+  const { message } = await api('POST', `/api/spaces/${encodeURIComponent(currentSpace.id)}/chat${q}`, { text });
   if (!message?.id) throw new Error('');
   return message;
 }
@@ -5633,9 +5676,9 @@ function dropSharedChat() {
 }
 // An owner, or a member marked moderator in this space.
 function canModerateChat() {
-  if (!chatSpace() || chatSpace().isAside || !me || me.role === 'guest') return false;
+  if (!currentSpace || currentSpace.isAside || !me || me.role === 'guest') return false;
   if (hasOwnerRights(me)) return true;
-  return Boolean(me.spaces?.[chatSpace().id]?.permissions?.moderator);
+  return Boolean(me.spaces?.[currentSpace.id]?.permissions?.moderator);
 }
 // Who sees a message is the author's to change, both ways, on any stored message (plan-chat-model.md, decisions 3 and
 // 9). Pictures are never stored and a guest's command echo stays on their page, so neither is a button; guests share
@@ -5678,7 +5721,7 @@ function dropChatEntries(gone) {
 }
 // Whether this person may clear at all: signed in, not a guest, in a space (an aside keeps no chat).
 function canClearChat() {
-  return Boolean(me?.key && me.role !== 'guest' && !guestToken && chatSpace() && !chatSpace().isAside);
+  return Boolean(me?.key && me.role !== 'guest' && !guestToken && currentSpace && !currentSpace.isAside);
 }
 // How a type reads: its line in Clear… (name, icon, colour) and the word in its sentences ("the AI messages").
 // A module reads as its shown name; one this space no longer has reads as its command ("/t").
@@ -5699,7 +5742,7 @@ async function clearChatMessages({ type, module }, scope) {
   if (!canClearChat()) return;
   const q = new URLSearchParams({ type, scope });
   if (type === 'module') q.set('module', module);
-  await api('DELETE', `/api/spaces/${encodeURIComponent(chatSpace().id)}/chat/messages?${q}`);
+  await api('DELETE', `/api/spaces/${encodeURIComponent(currentSpace.id)}/chat/messages?${q}`);
   const by = me.key;
   const gone = chatLog.filter((e) => (ofClearType(e, type, module) && inClearScope(e, scope, by)) || clearTakesPicture(e, { type, scope, by }));
   dropChatEntries(gone);
@@ -5747,7 +5790,7 @@ function confirmClearChat(button, choice, moderator) {
 // not stored and not counted (decision 9), once.
 const heardClears = new Map();
 function applyClearNotice(data) {
-  if (!canDo('chatRead') || !chatSpace() || chatSpace().isAside) return;
+  if (!canDo('chatRead') || !currentSpace || currentSpace.isAside) return;
   const by = typeof data.by === 'string' ? data.by : '';
   if (!by) return;
   const scope = data.scope === 'everyone' ? 'everyone' : data.scope === 'mine' ? 'mine' : '';
@@ -5785,7 +5828,7 @@ async function renderChatHistory(spaceId) {
     // An old copy kept in this browser: public, and not a button (the server may not have it).
     history = loadChatHistory(spaceId).map((m) => ({ ...storedEntry(m), stored: false }));
   }
-  if (chatSpace()?.id !== spaceId) return; // the chat moved on while this loaded (Home's chat, then a space, or back)
+  if (currentSpace?.id !== spaceId) return; // the chat moved on while this loaded (another space)
   const cleared = Math.max(chatClearedAt(spaceId), serverCleared);
   history = history.filter((e) => new Date(e.at).getTime() > cleared);
   // Anything live that arrived while this was loading is already there, so the history goes above it.
@@ -6059,8 +6102,8 @@ function frameMessage({ name, at, visibility = 'public', kind, icon, by, body, e
 }
 
 async function deleteMessage(el, entry) {
-  if (!chatSpace()) return;
-  const space = `/api/spaces/${encodeURIComponent(chatSpace().id)}`;
+  if (!currentSpace) return;
+  const space = `/api/spaces/${encodeURIComponent(currentSpace.id)}`;
   if (entry?.chat) {
     if (!canDeleteChatEntry(entry)) return;
     // A picture too: the server keeps who sent it, and tells everyone (chat-delete) as for a message.
@@ -6085,9 +6128,9 @@ function applyDeleteNotice(data) {
 // Make a stored message public or private (plan-chat-model.md, decision 9). True when the server took it. The others
 // hear it from the server (chat-visibility), as with a delete.
 async function setMessageVisibility(entry, visibility) {
-  if (!chatSpace() || !entry?.stored || !chatIdOk(entry.id)) return false;
+  if (!currentSpace || !entry?.stored || !chatIdOk(entry.id)) return false;
   try {
-    const { message } = await api('PATCH', `/api/spaces/${encodeURIComponent(chatSpace().id)}/chat/${entry.id}`, { visibility });
+    const { message } = await api('PATCH', `/api/spaces/${encodeURIComponent(currentSpace.id)}/chat/${entry.id}`, { visibility });
     entry.visibility = message?.visibility === 'private' ? 'private' : 'public';
     if (message?.question && entry.kind === 'ai') entry.question = { who: String(message.question.who || ''), text: String(message.question.text || '') };
     return entry.visibility === visibility;
@@ -6101,7 +6144,7 @@ async function setMessageVisibility(entry, visibility) {
 // public: drawn where its time places it, and it counts as unread while Chat is closed (decision 10). Made private:
 // gone from this page, but for its author.
 function applyVisibilityNotice(data) {
-  if (!chatIdOk(data.id) || !canDo('chatRead') || !chatSpace() || chatSpace().isAside) return;
+  if (!chatIdOk(data.id) || !canDo('chatRead') || !currentSpace || currentSpace.isAside) return;
   const have = chatLog.find((e) => e.id === data.id);
   if (data.visibility === 'private') {
     if (!have) return;
@@ -6118,9 +6161,9 @@ function applyVisibilityNotice(data) {
   // A shared AI answer comes in the notice without its pointers (it goes to everyone alike); the ones this reader can open
   // come from the list, whoever asked.
   if (data.message.kind === 'ai') {
-    const spaceId = chatSpace().id;
+    const spaceId = currentSpace.id;
     fetchChatHistory(spaceId).then(({ messages }) => {
-      if (!chatSpace() || chatSpace().id !== spaceId || chatLog.some((e) => e.id === data.id)) return;
+      if (!currentSpace || currentSpace.id !== spaceId || chatLog.some((e) => e.id === data.id)) return;
       const found = messages.find((e) => e.id === data.id);
       if (found && found.visibility === 'public') addEntry(found, false);
     }).catch(() => {});
@@ -6143,7 +6186,7 @@ async function loadLinkKeeper(spaceId) {
   try {
     const q = guestToken ? `?guest=${encodeURIComponent(guestToken)}` : '';
     const { actions } = await api('GET', `/api/spaces/${encodeURIComponent(spaceId)}/actions${q}`);
-    if (!chatSpace() || chatSpace().id !== spaceId) return;
+    if (!currentSpace || currentSpace.id !== spaceId) return;
     chatLinkKeeper = linkKeeper(actions);
   } catch {
     chatLinkKeeper = null;
@@ -6157,7 +6200,7 @@ function linkKeeperLook(moduleId) {
 }
 function linkBox(entry) {
   const p = entry.preview;
-  if (!p || !p.url || !chatSpace() || chatSpace().isAside) return null;
+  if (!p || !p.url || !currentSpace || currentSpace.isAside) return null;
   const moduleId = p.module || chatLinkKeeper?.module || '';
   if (!moduleId) return null; // no keeper here (decision 9)
   const read = Boolean(p.at);
@@ -6173,7 +6216,7 @@ function linkBox(entry) {
     img.alt = '';
     img.loading = 'lazy';
     const q = guestToken ? `?guest=${encodeURIComponent(guestToken)}` : '';
-    img.src = `/api/spaces/${encodeURIComponent(chatSpace().id)}/chat/${entry.id}/image${q}`; // never the page's own address
+    img.src = `/api/spaces/${encodeURIComponent(currentSpace.id)}/chat/${entry.id}/image${q}`; // never the page's own address
     img.addEventListener('error', () => img.remove()); // left out, not shown broken
     box.appendChild(img);
   }
@@ -6250,16 +6293,16 @@ function paintLinkBox(entry) {
 // everyone else hears it from the server (chat-kept).
 // Answers the server's answer; throws its refusal. Send to... on the message keeps its link the same way.
 async function keepStoredLink(entry) {
-  if (!chatSpace() || !chatIdOk(entry.id)) throw new Error('That link can no longer be kept.');
+  if (!currentSpace || !chatIdOk(entry.id)) throw new Error('That link can no longer be kept.');
   const q = guestToken ? `?guest=${encodeURIComponent(guestToken)}` : '';
-  const out = await api('POST', `/api/spaces/${encodeURIComponent(chatSpace().id)}/chat/${entry.id}/keep${q}`);
+  const out = await api('POST', `/api/spaces/${encodeURIComponent(currentSpace.id)}/chat/${entry.id}/keep${q}`);
   const kept = cleanKept(out?.message?.kept);
   if (kept) entry.kept = kept;
   paintLinkBox(entry);
   return out;
 }
 async function keepLink(entry, btn) {
-  if (!chatSpace() || !chatIdOk(entry.id)) return;
+  if (!currentSpace || !chatIdOk(entry.id)) return;
   btn.disabled = true;
   try {
     await keepStoredLink(entry);
@@ -6273,7 +6316,7 @@ async function keepLink(entry, btn) {
 async function askLinkPreview(entry) {
   let message = null;
   try {
-    ({ message } = await api('POST', `/api/spaces/${encodeURIComponent(chatSpace().id)}/chat/${entry.id}/preview`));
+    ({ message } = await api('POST', `/api/spaces/${encodeURIComponent(currentSpace.id)}/chat/${entry.id}/preview`));
   } catch {
     message = null;
   }
@@ -6285,7 +6328,7 @@ async function askLinkPreview(entry) {
 // chat-preview and chat-kept (the server's word on the live stream): the first copy only (previewNoticeTakes,
 // keptNoticeTakes in chat-input.js).
 function applyLinkNotice(data) {
-  if (!canDo('chatRead') || !chatSpace() || chatSpace().isAside) return;
+  if (!canDo('chatRead') || !currentSpace || currentSpace.isAside) return;
   const entry = chatLog.find((e) => e.id === data.id && !e.picture);
   if (!entry) return;
   if (data.type === 'chat-preview') {
@@ -6399,9 +6442,7 @@ function addEntry(entry, own = false) {
   const last = placeMessage(el);
   if (last) $('messages').scrollTop = $('messages').scrollHeight;
   chatInput.arrived(el, { own }); // the other view's mark, the Assistant's news read out (GitHub #203)
-  // The unread number counts new public messages from others, whatever the filter shows. Home's chat in its column is
-  // in sight, so nothing there counts (its unread on the Home link is plan-home-lobby.md's step 4).
-  if (homeChatSpace) return;
+  // The unread number counts new public messages from others, whatever the filter shows.
   if (!canvas.builtinOpen('chat') && !own && entry.visibility !== 'private') {
     unread += 1;
     entry.counted = true; // so a clear can take it off the number again (dropChatEntries)
@@ -6426,7 +6467,7 @@ function addStoredMessage(m, { local = false } = {}) {
 function saveChat() {
   if (!chatLog.length) return;
   const lines = chatLog.map((e) => `[${e.at.toLocaleTimeString()}] ${e.who}: ${e.picture ? `[picture${e.name ? ' ' + e.name : ''}]` : e.text}`);
-  saveBlob(new Blob([lines.join('\n') + '\n'], { type: 'text/plain' }), `${(homeChatSpace ? word('home') : spaceName).replace(/[^\w-]+/g, '-').toLowerCase()}-chat-${new Date().toISOString().slice(0, 10)}.txt`);
+  saveBlob(new Blob([lines.join('\n') + '\n'], { type: 'text/plain' }), `${spaceName.replace(/[^\w-]+/g, '-').toLowerCase()}-chat-${new Date().toISOString().slice(0, 10)}.txt`);
 }
 
 // Pictures: pasted, dropped or picked, shrunk to a sensible size, then sent to the server
@@ -6452,9 +6493,8 @@ async function shrinkImage(file) {
 
 const CHAT_PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 async function sendImage(file) {
-  // Not into Home's chat (plan-home-lobby.md, step 4): pictures are a space's.
-  const space = chatSpace();
-  if (!file || !file.type.startsWith('image/') || !space || space.isAside || !canDo('sendPictures') || homeChatSpace) return;
+  const space = currentSpace;
+  if (!file || !file.type.startsWith('image/') || !space || space.isAside || !canDo('sendPictures')) return;
   let entry = null;
   try {
     let out = await shrinkImage(file);
@@ -6715,9 +6755,7 @@ canvas.registerBuiltin({
   el: $('chat'),
   // The Discussion's word follows the environment's name for Chat, else "Discussion" (GitHub #203).
   onShown: (def) => { showBuiltinName(def); setDiscussionWordFrom(def.name); },
-  // Not while it shows on Home (plan-home-lobby.md, step 3): the canvas never takes it from Home's column (crossing the
-  // phone line opens the built-ins in the side column); entering a space gives it back first.
-  allowed: () => canDo('chatRead') && !homeChatSpace,
+  allowed: () => canDo('chatRead'),
   slot: '#side-column-chat', // its place in the always-on column, under the call (plan-one-bar.md, step 6)
   onShow: () => { if (columnCollapsed()) setColumnCollapsed(false); }, // brought into view: the rail opens
   width: prefs.chatWidth,
@@ -7031,9 +7069,7 @@ function leaveSpaceNow(said = `left the ${word('space')}`) {
   viewingHome = false; // no space left to show home over
   canvas.suspend(); // tearing the space down must not become its remembered layout
   stopCall(); // on the call: off it (the call service only), its tiles and microphone gone
-  hideHomeChat(); // Home's chat over the space gives the space's chat back first; Home shows its own again below
   closeLive(); // out of the space: the live stream goes with it (the server keeps me there for its grace)
-  syncHomeChatStream(); // and Home's, in no space, takes its place
   paintChatConn();
   stopCallTime();
   syncCallControl();
@@ -7350,8 +7386,6 @@ async function join(spaceId = 'lobby', { joinCall = false, pull = false } = {}) 
   if (!pull) leftCall = false; // entering again: a person who left the call may be joined again
   tapPending = false; quietJoin = false; if (tapToast) tapToast.close(); // a tap asked for in the last space is not this one's
   viewingHome = false; // entering any space shows it, and its breadcrumb, whatever was on screen before
-  homeChatEntering = true; // the chat leaves Home's column at once: the space's history fills it (enterSpace)
-  hideHomeChat();
   currentLayoutTab = null; // entering a space opens on its own first workspace (firstTabFor), never the last space's
   syncConferenceView();
   $('join-error').hidden = true;
@@ -7405,8 +7439,6 @@ async function join(spaceId = 'lobby', { joinCall = false, pull = false } = {}) 
   } finally {
     if (entry === entries) {
       for (const b of document.querySelectorAll('[data-join]')) b.disabled = false;
-      homeChatEntering = false;
-      syncHomeChat(); // in the space: nothing; refused, still on Home: Home's chat again
     }
   }
 }
@@ -7640,10 +7672,9 @@ function setJoinProblem(text) {
   if (chatInSight()) chatNotice(text, true);
   else noticeToast(text, { kind: 'danger' });
 }
-// Whether the chat is where the person can read it: Home's, or the space's open, not behind the collapsed column, and on
-// a phone the view being shown.
+// Whether the chat is where the person can read it: the space's open, not behind the collapsed column, and on a phone the
+// view being shown.
 function chatInSight() {
-  if (homeChatSpace) return true;
   if (!canvas.builtinOpen('chat') || (canvas.columnMode() && columnCollapsed())) return false;
   const shown = canvas.shownView();
   return shown === null || shown === 'chat';
@@ -8028,7 +8059,7 @@ $('chat-more').addEventListener('click', (event) => {
       hint: 'Every message goes, for everyone, private ones too.',
       armed: true,
       onConfirm: async () => {
-        const space = chatSpace();
+        const space = currentSpace;
         if (!space) return;
         try {
           await api('DELETE', `/api/spaces/${encodeURIComponent(space.id)}/chat`);
@@ -8075,9 +8106,8 @@ const chatInput = attachChatInput({
   api,
   guestToken, // a guest link has no session; the citations call carries it (GitHub #395)
   word,
-  getSpace: () => chatSpace(), // Home's chat while it shows on Home (plan-home-lobby.md), else the space's
+  getSpace: () => currentSpace,
   isOwner: () => hasOwnerRights(me),
-  isHome: () => Boolean(homeChatSpace), // Home's chat is the Discussion alone (GitHub #326)
   getMe: () => me,
   isGuest: () => !me?.key || me.role === 'guest' || Boolean(guestToken),
   keepStoredLink,
@@ -8090,7 +8120,7 @@ const chatInput = attachChatInput({
   openObject: (ref) => openAttentionTarget(ref.module, ref),
   pictureBlob: (entry) => pictureBlob(entry),
   // Chat in sight: open, and not behind the column's collapsed rail.
-  isShown: () => Boolean(homeChatSpace) || (canvas.builtinOpen('chat') && !(canvas.columnMode() && columnCollapsed())),
+  isShown: () => canvas.builtinOpen('chat') && !(canvas.columnMode() && columnCollapsed()),
   // The Assistant's new results count on the rail and Chat's switch too (GitHub #203).
   onAssistantNew: (n) => {
     assistantNew = n;
@@ -9010,7 +9040,6 @@ function showSpaceList() {
     $('guest-join').hidden = false;
   } else {
     $('join').hidden = false;
-    syncHomeChat(); // Home's chat in its column, the space's kept aside until Back (plan-home-lobby.md, step 4)
     loadPresence();
   }
 }
@@ -9026,7 +9055,6 @@ function returnToCanvas() {
   document.body.classList.add('in-space');
   viewingHome = false;
   lookBack();
-  syncHomeChat(); // the space's chat back in its column, Home's put away (plan-home-lobby.md, step 4)
   updateCrumb();
   setAway(false);
 }
@@ -9040,19 +9068,11 @@ function goHome(event) {
   if (!$('page-overlay-frame').hidden) closeOverlay();
   return true;
 }
-// --- Home's chat column (plan-home-lobby.md, step 3) -----------------------------------------------------------------
-// While Home shows with no space entered (signed in, never a guest, allowed to read chat), the one #chat moves into
-// Home's left column (#home-chat-slot), pointed at Home's chat: the hidden Lobby record's (`lobby`, decision 6) history,
-// sends through the same routes, Discussion and Assistant, and what others say live from the live stream (GET
-// /api/live: the Lobby's chat rides every page's stream). Entering a space takes it back to the canvas, which places it
-// in the space's column as before. Home over a space (present in one, decision 7, step 4) moves the same #chat into
-// Home's column too, the space's messages kept aside (homeChatStash) and given back, with what its stream said
-// meanwhile, on Back to <space>; Home's unread count shows on the Home link while Home is out of sight.
-const HOME_CHAT = 'lobby';
-// The Lobby is Home now (plan-home-lobby.md, step 2; decision 6 keeps its record as Home's hidden backing): no card,
-// no switcher entry, no Set up, never entered by a signed-in person. Old ways in (/#join=lobby, a reload that remembers
-// it, an aside that falls back to it, an invitation to it) land on Home instead. A guest link made for it still enters
-// it as before (joinAsGuest), and everything that reads the record (OBS, tokens, Stream, Manage) is unchanged.
+// --- the Lobby is Home (plan-home-lobby.md, step 2) -------------------------------------------------------------------
+// Decision 6 keeps the Lobby's record as Home's hidden backing: no card, no switcher entry, no Set up, never entered by a
+// signed-in person. Old ways in (/#join=lobby, a reload that remembers it, an aside that falls back to it, an invitation to
+// it) land on Home instead. A guest link made for it still enters it as before (joinAsGuest), and everything that reads the
+// record (OBS, tokens, Stream, Manage) is unchanged. Home has no chat of its own (plan-home-vision.md: the chat left Home).
 function isHomeRecord(id) {
   return !guestMode && id === LOBBY;
 }
@@ -9064,133 +9084,12 @@ function landOnHome() {
   }
   setStatus('', false);
   $('join').hidden = false;
-  syncHomeChat();
 }
-let homeChatEntering = false; // join() under way: the chat is the space's from its first moment
-// Which Home's chat is wanted now: 'home' while Home shows with no space entered (as step 3 built it), 'over' while
-// Home shows over a space this page is still present in (Home over a space, decision 7: the space's call goes on
-// underneath, Away set by showSpaceList), '' otherwise. Never for a guest. Not over an aside (it has no chat), and not
-// while the space's chat is in its own window (another document: it can't be moved into Home's column).
-function homeChatWanted() {
-  const allowed = Boolean($('home-chat')) && !guestToken && Boolean(me?.key) && me.role !== 'guest' && !homeChatEntering && !$('join').hidden;
-  if (!allowed) return '';
-  if (!currentSpace && !entered && !document.body.classList.contains('in-space')
-    && canDo('chatRead') && !canvas.builtinOpen('chat')) return 'home';
-  if (currentSpace && viewingHome && entered && !inAside() && !pipWindow
-    && !document.body.classList.contains('in-space') && canDo('chatRead') && !canvas.builtinWindow('chat')) return 'over';
-  return '';
-}
-function syncHomeChat() {
-  syncHomeChatStream();
-  const want = homeChatWanted();
-  const now = homeChatSpace ? (homeChatStash ? 'over' : 'home') : '';
-  if (want === now) {
-    if (want) showHomeChat(want);
-    return;
-  }
-  hideHomeChat();
-  if (want) showHomeChat(want);
-}
-// Home over a space: what the space's chat had (its messages as drawn, pictures included, its log, its unread number,
-// where #chat sat), kept while Home's chat shows, given back by hideHomeChat. `parked`: what the live stream said of the space's
-// chat meanwhile (parkSpaceChat), read in order once the space's chat is back. Null with no space under Home's chat.
-let homeChatStash = null;
-const PARKED_MAX = 500;
-function parkSpaceChat(run) {
-  if (!homeChatStash) return false;
-  if (homeChatStash.parked.length < PARKED_MAX) homeChatStash.parked.push(run);
-  return true;
-}
-function showHomeChat(mode = 'home') {
-  $('home-chat').hidden = false;
-  applyHomeChatWidth();
-  if (homeChatSpace) return;
-  const chat = $('chat');
-  if (mode === 'over') {
-    homeChatStash = {
-      parent: chat.parentNode, next: chat.nextSibling, hidden: chat.hidden, pic: $('chat-pic').hidden,
-      nodes: [...$('messages').childNodes], log: chatLog.splice(0), unread, keeper: chatLinkKeeper, parked: [],
-    };
-    $('messages').replaceChildren(); // the space's messages wait in the stash, as they were drawn
-    unread = 0; // the space's number waits in the stash too; Chat's mark in the space keeps it meanwhile
-  }
-  homeChatSpace = presenceSpaces.find((r) => r.isLobby) || { id: HOME_CHAT, name: '', isLobby: true, members: [] };
-  homeChatChanged();
-  if (!homeChatStash) dropSharedChat();
-  $('messages').textContent = '';
-  $('home-chat-slot').appendChild(chat);
-  chat.hidden = false;
-  $('chat-pic').hidden = true; // pictures are a space's, never Home's
-  renderChatHistory(HOME_CHAT);
-  chatInput.loadThread();
-  loadLinkKeeper(HOME_CHAT);
-  setHomeUnread(0); // Home is in sight: its chat is read
-}
-function hideHomeChat() {
-  const column = $('home-chat');
-  if (column) column.hidden = true;
-  if (!homeChatSpace) return;
-  // Read up to its newest message (the server's clock, as a catch-up's times are), else up to now.
-  const times = chatLog.map((e) => (e.at instanceof Date ? e.at.getTime() : 0)).filter((t) => t > 0);
-  homeSeenAt = times.length ? Math.max(...times) : Date.now();
-  homeChatSpace = null;
-  homeChatChanged();
-  const stash = homeChatStash;
-  homeChatStash = null;
-  const chat = $('chat');
-  if (stash) {
-    // Back to the space (Back to <space>, the switcher, leaving): its chat as it was, where it was, then what the live
-    // stream said of it meanwhile. The call never dropped (decision 7).
-    chatLog.length = 0;
-    $('messages').replaceChildren(...stash.nodes);
-    chatLog.push(...stash.log);
-    unread = stash.unread;
-    canvas.setBuiltinUnread('chat', unread);
-    if (stash.parent?.isConnected) stash.parent.insertBefore(chat, stash.next?.parentNode === stash.parent ? stash.next : null);
-    else $('canvas').appendChild(chat);
-    chat.hidden = stash.parent?.isConnected ? stash.hidden : true;
-    chatLinkKeeper = stash.keeper;
-    chatInput.loadThread();
-    applyPermissions(); // the picture button as the permissions say
-    for (const run of stash.parked) run();
-    $('messages').scrollTop = $('messages').scrollHeight;
-    return;
-  }
-  dropSharedChat();
-  $('messages').textContent = '';
-  if (!canvas.builtinOpen('chat')) {
-    $('canvas').appendChild(chat); // where a closed chat waits (canvas.js closeBuiltin)
-    chat.hidden = true;
-  }
-  chatLinkKeeper = null;
-  chatInput.loadThread();
-  applyPermissions(); // the picture button as the permissions say
-}
-// Home's chat (the Lobby's) comes on the live stream (openLive): in a space its stream carries it too; on Home, signed in
-// and allowed to read the chat, the page holds one in no space. Drawn into Home's chat while it shows, else counted for
-// the Home link (decision 8).
-function homeStreamWanted() {
-  return !guestToken && Boolean(me?.key) && me.role !== 'guest' && (hasOwnerRights(me) || Boolean(me.permissions?.chatRead));
-}
-function syncHomeChatStream() {
-  if (liveSpaceId) return; // in a space or an aside: its live stream carries Home's chat too
-  if (homeStreamWanted()) {
-    if (!liveStream) openLive(null);
-  } else {
-    closeLive();
-    if (homeUnreadIds.size) setHomeUnread(0);
-  }
-}
-// A chat event from the live stream (space-live.js), each with its `space`: the chat of the space this page is in (a
-// guest's in the Lobby too), else Home's (the Lobby's, never a guest's).
+// A chat event from the live stream (space-live.js), each with its `space`: only the chat of the space this page is in (a
+// guest's in the Lobby too) is drawn.
 function liveChatNotice(data) {
   if (!data || typeof data.type !== 'string') return;
-  if (liveSpaceId && data.space === liveSpaceId && currentSpace?.id === liveSpaceId) {
-    // The space's chat, heard while Home's chat shows over the space (plan-home-lobby.md, step 4): kept, and read in
-    // order once the space's chat is back (hideHomeChat), so nothing said in the space lands in Home's chat.
-    if (parkSpaceChat(() => applyChatNotice(data))) return;
-    applyChatNotice(data);
-  } else if (data.space === HOME_CHAT && !guestMode) homeChatNotice(data);
+  if (liveSpaceId && data.space === liveSpaceId && currentSpace?.id === liveSpaceId) applyChatNotice(data);
 }
 // What the live stream says of the chat in sight, the server's word. A message or a picture already drawn (my own, from
 // the answer to my own request) is not drawn again; one of mine from another tab is drawn as mine.
@@ -9205,87 +9104,18 @@ function applyChatNotice(data) {
   else if ((data.type === 'chat-preview' || data.type === 'chat-kept') && chatIdOk(data.id)) applyLinkNotice(data);
   else if (data.type === 'chat-clear') dropSharedChat();
 }
-// Home's chat: drawn while it shows, else a new public message from someone else counts on the Home link.
-function homeChatNotice(data) {
-  if (!homeChatSpace) {
-    countHomeNotice(data);
-    return;
-  }
-  applyChatNotice(data);
-}
-// Back after the live stream dropped (the server restarted, the network went): the history again, for Home's chat and
-// for the space's chat in sight.
+// Back after the live stream dropped (the server restarted, the network went): the history again, for the space's chat.
 async function catchUpLiveChat() {
-  if (!guestMode) catchUpHomeChat();
   const id = liveSpaceId;
-  if (!id || inAside() || homeChatSpace || !canDo('chatRead')) return;
+  if (!id || inAside() || !canDo('chatRead')) return;
   let got = null;
   try {
     got = await fetchChatHistory(id);
   } catch {
     return; // the next reconnect tries again
   }
-  if (liveSpaceId !== id || homeChatSpace) return;
+  if (liveSpaceId !== id) return;
   mergeChatHistory(got.messages.filter((e) => new Date(e.at).getTime() > got.clearedAt));
-}
-// --- Home's unread count on the Home link (plan-home-lobby.md, decision 8, step 4) ---
-// The ids counted, so a delete, a clear or a message made private takes them off again, and a catch-up never counts one
-// twice. `homeSeenAt`: the time Home's chat was last in sight; a catch-up counts only what came after it.
-const homeUnreadIds = new Set();
-let homeSeenAt = Date.now();
-function countHomeNotice(data) {
-  const before = homeUnreadIds.size;
-  if (data.type === 'chat' && chatIdOk(data.id)) {
-    if (data.by !== me?.key && data.visibility !== 'private') homeUnreadIds.add(data.id);
-  } else if (data.type === 'chat-visibility' && chatIdOk(data.id)) {
-    if (data.visibility === 'private') homeUnreadIds.delete(data.id);
-    else if (data.message && data.message.by !== me?.key) homeUnreadIds.add(data.id);
-  } else if (data.type === 'chat-delete') homeUnreadIds.delete(data.id);
-  else if (data.type === 'chat-clear-some' && Array.isArray(data.ids)) for (const id of data.ids) homeUnreadIds.delete(id);
-  else if (data.type === 'chat-clear') homeUnreadIds.clear();
-  if (homeUnreadIds.size !== before) paintHomeUnread();
-}
-function setHomeUnread(n) {
-  if (!n) homeUnreadIds.clear();
-  paintHomeUnread();
-}
-// The count on the Home link: the logo (the Home link at every width, in a space too) and the phone menu's Home entry.
-// Theme tokens only (style.css, .home-unread); the number is read out with the link.
-function paintHomeUnread() {
-  const n = homeUnreadIds.size;
-  nav.setBadge('menu-home', n);
-  const logo = topbarEl?.querySelector('#brand-home-link .brand-logo');
-  if (!logo) return;
-  let badge = logo.querySelector('.home-unread');
-  if (!badge) {
-    badge = document.createElement('span');
-    badge.className = 'home-unread';
-    badge.id = 'home-unread';
-    badge.innerHTML = '<span class="home-unread-count" aria-hidden="true"></span><span class="visually-hidden"></span>';
-    logo.appendChild(badge);
-  }
-  badge.hidden = !n;
-  badge.querySelector('.home-unread-count').textContent = n > 9 ? '9+' : String(n);
-  badge.querySelector('.visually-hidden').textContent = n ? `, ${n} new ${n === 1 ? 'message' : 'messages'}` : '';
-}
-// Back after the stream dropped (the server restarted, the network went): the history again. Home's chat in sight gets
-// what it missed drawn and what was deleted meanwhile taken off; out of sight, what came after it was last seen counts.
-async function catchUpHomeChat() {
-  let got = null;
-  try {
-    got = await fetchChatHistory(HOME_CHAT);
-  } catch {
-    return; // the next reconnect tries again
-  }
-  const history = got.messages.filter((e) => new Date(e.at).getTime() > got.clearedAt);
-  if (homeChatSpace) {
-    mergeChatHistory(history);
-    return;
-  }
-  for (const e of history) {
-    if (chatIdOk(e.id) && e.visibility !== 'private' && e.by !== me?.key && e.at.getTime() > homeSeenAt) homeUnreadIds.add(e.id);
-  }
-  paintHomeUnread();
 }
 // The history read again into the chat in sight: what it missed drawn, what was deleted meanwhile taken off.
 function mergeChatHistory(history) {
@@ -9298,67 +9128,7 @@ function mergeChatHistory(history) {
     addEntry(entry, ownEntry(entry));
   }
 }
-// The column's width: dragged on its inner edge (#home-chat-splitter), or with the keyboard as the space column's edge
-// (splitterKey); between COLUMN_MIN and the whole window, remembered in this browser (prefs.homeChatWidth). What is left
-// beside it decides the rest (style.css): under HOME_SPARE_BESIDE the Modules go under the space cards (as below
-// 1200px), under HOME_SPARE_LEAST the chat is all there is, its edge inside the window to drag back.
-const HOME_SPARE_BESIDE = 840; // the spaces (520) and the Modules (320) side by side
-const HOME_SPARE_LEAST = 200;
-function applyHomeChatWidth() {
-  const home = $('home');
-  const handle = $('home-chat-splitter');
-  if (!home || !handle) return;
-  const w = clampColumnWidth(prefs.homeChatWidth, window.innerWidth);
-  home.style.setProperty('--home-chat-w', `${w}px`);
-  const spare = window.innerWidth - w;
-  home.classList.toggle('chat-wide', spare < HOME_SPARE_BESIDE);
-  home.classList.toggle('chat-full', spare < HOME_SPARE_LEAST);
-  handle.setAttribute('aria-valuemin', String(COLUMN_MIN));
-  handle.setAttribute('aria-valuemax', String(Math.max(COLUMN_MIN, Math.round(window.innerWidth * COLUMN_MAX_SHARE))));
-  handle.setAttribute('aria-valuenow', String(w));
-  handle.setAttribute('aria-valuetext', `${w} pixels wide`);
-}
-function setHomeChatWidth(value, { remember = true } = {}) {
-  prefs.homeChatWidth = clampColumnWidth(value, window.innerWidth);
-  if (remember) savePrefs();
-  applyHomeChatWidth();
-}
-function wireHomeChatSplitter(el) {
-  if (!el) return;
-  let drag = null;
-  const now = () => clampColumnWidth(prefs.homeChatWidth, window.innerWidth);
-  el.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0 && event.pointerType === 'mouse') return;
-    event.preventDefault();
-    drag = { at: event.clientX, from: now() };
-    el.classList.add('dragging');
-    $('home')?.classList.add('resizing-column');
-    el.setPointerCapture?.(event.pointerId);
-  });
-  el.addEventListener('pointermove', (event) => {
-    if (drag) setHomeChatWidth(drag.from + event.clientX - drag.at, { remember: false });
-  });
-  const stop = () => {
-    if (!drag) return;
-    drag = null;
-    el.classList.remove('dragging');
-    $('home')?.classList.remove('resizing-column');
-    savePrefs();
-  };
-  el.addEventListener('pointerup', stop);
-  el.addEventListener('pointercancel', stop);
-  el.addEventListener('dblclick', () => setHomeChatWidth(DEFAULT_PREFS.homeChatWidth));
-  el.addEventListener('keydown', (event) => {
-    const max = Math.round(window.innerWidth * COLUMN_MAX_SHARE);
-    const next = splitterKey({ key: event.key, shift: event.shiftKey }, now(), { min: COLUMN_MIN, max, def: DEFAULT_PREFS.homeChatWidth, grow: 'ArrowRight', shrink: 'ArrowLeft' });
-    if (next === null) return; // Tab, Escape and the rest go on
-    event.preventDefault();
-    setHomeChatWidth(next);
-  });
-}
-wireHomeChatSplitter($('home-chat-splitter'));
-window.addEventListener('resize', applyHomeChatWidth);
-// --- end Home's chat column ---
+// --- end the Lobby is Home ---
 
 const HOME_LINKS = '#spaces-link, #menu-home, .brand-home';
 document.addEventListener('click', (event) => {

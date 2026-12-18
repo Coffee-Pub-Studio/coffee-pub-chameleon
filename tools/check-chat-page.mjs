@@ -108,7 +108,7 @@ test('the badge: the author of a stored message flips it with PATCH, both ways; 
   assert.equal(can({ key: 'guest', role: 'guest' }, '', ok)({ ...mine, by: 'guest' }), false, 'a guest never');
   assert.equal(can(pat, 'tok', ok)(mine), false, 'nor a guest link');
   const set = fnBody(space, 'async function setMessageVisibility(entry, visibility) {');
-  assert.match(set, /api\('PATCH', `\/api\/spaces\/\$\{encodeURIComponent\(chatSpace\(\)\.id\)\}\/chat\/\$\{entry\.id\}`, \{ visibility \}\)/);
+  assert.match(set, /api\('PATCH', `\/api\/spaces\/\$\{encodeURIComponent\(currentSpace\.id\)\}\/chat\/\$\{entry\.id\}`, \{ visibility \}\)/);
   assert.match(set, /chatNotice\(err\.message \|\| 'Could not change who sees that\.', true\);\n\s*return false;/, 'a refusal leaves the badge and says why');
   const frame = fnBody(space, 'function frameMessage(');
   assert.match(frame, /const done = await setMessageVisibility\(entry, next\);\n\s*if \(!done\) return;/, 'the badge repaints only once the server took it');
@@ -132,7 +132,7 @@ test('chat-visibility beside chat-delete: made public, drawn by its time and cou
   // has taken it.
   assert.match(apply, /else if \(data\.type === 'chat-clear'\) dropSharedChat\(\);/);
   assert.ok(!/publishChat|publishData\([^)]*topic: 'chat'|sendChatMessage|registerByteStreamHandler\('chat-image'|RoomEvent\.ChatMessage/.test(space), 'nothing of the chat goes over the call');
-  assert.match(space, /const space = chatSpace\(\);\n\s*if \(!space\) return;\n\s*try \{\n\s*await api\('DELETE', `\/api\/spaces\/\$\{encodeURIComponent\(space\.id\)\}\/chat`\);\n[\s\S]{0,200}?\n\s*dropSharedChat\(\);/, 'the clearer empties its own page after the server answers (the chat showing: Home\'s or the space\'s)');
+  assert.match(space, /const space = currentSpace;\n\s*if \(!space\) return;\n\s*try \{\n\s*await api\('DELETE', `\/api\/spaces\/\$\{encodeURIComponent\(space\.id\)\}\/chat`\);\n[\s\S]{0,200}?\n\s*dropSharedChat\(\);/, 'the clearer empties its own page after the server answers (the chat showing: Home\'s or the space\'s)');
   assert.match(read('server/index.js'), /chatHistory\.clear\(found\.space\.id\);\n\s*forgetChatPictures\(found\.space\.id, \(\) => true\);\n\s*tellChat\(found\.space\.id, \{ type: 'chat-clear' \}\);/, 'the server always tells the live stream');
   const notice = fnBody(space, 'function applyVisibilityNotice(data) {');
   assert.match(notice, /dropChatMessage\(data\.id\);/, 'made private: gone for everyone else');
@@ -243,9 +243,9 @@ test('Clear… in the ⋮ menu: after Save the chat, before Delete the chat; nev
   assert.ok(at("label: 'Save the chat'") > -1 && at("label: 'Save the chat'") < at("label: 'Clear…'") && at("label: 'Clear…'") < at("label: 'Delete the chat'"), 'Save, Clear…, Delete');
   assert.match(more, /if \(canClearChat\(\) && clearChoices\(chatLog, \{ by: me\.key, moderator: canModerateChat\(\) \}\)\.length\)/, 'offered only with something to clear');
   assert.match(more, /hint: 'Every message goes, for everyone, private ones too\.'/, 'Delete the chat names private messages (decision 6)');
-  assert.match(fnBody(space, 'function canClearChat() {'), /me\?\.key && me\.role !== 'guest' && !guestToken && chatSpace\(\) && !chatSpace\(\)\.isAside/, 'never a guest, never in an aside');
+  assert.match(fnBody(space, 'function canClearChat() {'), /me\?\.key && me\.role !== 'guest' && !guestToken && currentSpace && !currentSpace\.isAside/, 'never a guest, never in an aside');
   const clear = fnBody(space, 'async function clearChatMessages(');
-  assert.match(clear, /api\('DELETE', `\/api\/spaces\/\$\{encodeURIComponent\(chatSpace\(\)\.id\)\}\/chat\/messages\?\$\{q\}`\)/, 'the route of decision 11');
+  assert.match(clear, /api\('DELETE', `\/api\/spaces\/\$\{encodeURIComponent\(currentSpace\.id\)\}\/chat\/messages\?\$\{q\}`\)/, 'the route of decision 11');
   assert.ok(clear.indexOf('await api(') < clear.indexOf('dropChatEntries(gone)'), 'dropped here only once the server took it');
   assert.ok(!/catch/.test(clear), 'a refusal is thrown, for the confirm to show');
   assert.ok(!/publishChat/.test(clear), 'the server tells the others');
@@ -284,14 +284,12 @@ test('the views: the Discussion by default, the two choices, the session key, th
   assert.equal(discussionWord(''), 'Discussion');
   assert.equal(discussionWord(' Trip  talk '), 'Trip talk', 'the environment\'s own name for Chat');
   // Shown in a space to anyone who reads Chat, guests too; hidden in an aside, which is the Discussion alone.
-  assert.match(chat, /setViewsVisible\(Boolean\(spaceId\(\)\) && !isHome\(\)\);/, 'not on Home (GitHub #326)');
+  assert.match(chat, /setViewsVisible\(Boolean\(spaceId\(\)\)\);/, 'shown in a space');
   assert.match(space, /if \(\$\('chat-views'\)\) \$\('chat-views'\)\.hidden = true;/);
-  assert.match(chat, /view = spaceId\(\) && !isHome\(\) \? readView\(next\) : 'discussion';/, 'no Assistant outside a space, nor on Home');
-  // Home (GitHub #326, Thomas 2026-10-15): the Discussion alone, and no commands, which run in a space's modules.
-  assert.match(chat, /function commandList\(\) \{\n    const list = \[\];\n    if \(isHome\(\)\) return list;/, 'Home has no commands');
-  assert.match(chat, /if \(!spaceId\(\) \|\| isHome\(\) \|\| !getMe\(\)\) return;/, 'Home asks for no import actions');
-  assert.match(space, /isHome: \(\) => Boolean\(homeChatSpace\),/, 'space.js tells the chat when it is Home\'s');
-  assert.match(space, /\$\('chat-command-wrap'\)\.hidden = Boolean\(homeChatSpace\)/, 'the command button is hidden on Home');
+  assert.match(chat, /view = spaceId\(\) \? readView\(next\) : 'discussion';/, 'no Assistant outside a space');
+  assert.match(chat, /if \(!spaceId\(\) \|\| !getMe\(\)\) return;/, 'no import actions outside a space');
+  // Home has no chat (plan-home-vision.md: the chat left Home), so the chat is only ever a space's.
+  assert.ok(!/isHome/.test(chat) && !/homeChatSpace/.test(space), 'no Home chat is left in chat-input.js or space.js');
 });
 
 test('the views: which messages each shows (one store, no copies)', () => {
@@ -529,7 +527,7 @@ test('links: storedEntry keeps preview and kept; the page asks for the preview, 
   assert.ok(!/publishChat/.test(ask), 'the server tells the others');
   assert.match(read('server/index.js'), /if \(out\.changed && out\.message\.visibility !== 'private'\) tellChat\(space\.id, \{ type: 'chat-preview'/, 'a private message is never told');
   const box = space.slice(space.indexOf('function linkBox('), space.indexOf('function paintLinkBox('));
-  assert.match(box, /img\.src = `\/api\/spaces\/\$\{encodeURIComponent\(chatSpace\(\)\.id\)\}\/chat\/\$\{entry\.id\}\/image\$\{q\}`/);
+  assert.match(box, /img\.src = `\/api\/spaces\/\$\{encodeURIComponent\(currentSpace\.id\)\}\/chat\/\$\{entry\.id\}\/image\$\{q\}`/);
   assert.ok(!/innerHTML/.test(box), 'a preview\'s words are drawn as text');
   assert.match(box, /if \(!chatLinkKeeper\?\.may \|\| !entry\.stored/, 'Keep only with may');
   assert.match(box, /`Kept by \$\{entry\.kept\.who\}`/);

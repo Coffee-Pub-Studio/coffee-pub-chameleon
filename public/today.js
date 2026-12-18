@@ -12,8 +12,9 @@
 // the canvas), when the page becomes visible again, and when the bell's notification arrives while Home shows. No timer.
 // A guest, the access key or an agent is refused by the route: nothing is drawn and no error is shown.
 //
-// Where things stand (phase 3): the answer's `spaces` are handed to Home's space rows (space.js, takeSpaceRows: initToday's `spaces`
-// hook), null when the read fails or is refused, so the rows fall back to the spaces' names and every space can still be entered.
+// Where things stand (phase 3; plan-home-vision.md, decision 8): the answer's `spaces`, with its `needs` and `since`, are handed to
+// Home's space cards (space.js, takeSpaceRows: initToday's `spaces` hook), null when the read fails or is refused, so the cards fall
+// back to the spaces' names and every space can still be entered.
 // An owner's or the admin's ask row (`ask`, no module and no object) opens where it is answered, the bell's own link.
 //
 // New since (phase 2): a group of the spaces with something new since the person last left Home, from the answer's `changed`
@@ -164,7 +165,8 @@ const phasesOf = (r) => {
   return s && s.phases && typeof s.phases === 'object' ? s.phases : null;
 };
 // A space's pace as a status, from its `phases` (plan-home-vision.md, principle 8): { tone, icon, words }, a triangle for late, a
-// clock for behind, a check for on pace or ahead; null when the phase is not judged or is done. Also the space rows' (space.js).
+// clock for behind, a check for on pace or ahead; null when the phase is not judged or is done. The space cards (space.js) read its
+// tone and words and draw an arrow in place of the shape.
 export function paceStatus(p) {
   const pace = p && p.pace;
   if (!pace || typeof pace.words !== 'string' || !pace.words || pace.state === 'done') return null;
@@ -314,9 +316,9 @@ function daylineHtml(on, nowMs = Date.now()) {
     + '</div>';
 }
 // A space's row in the New group: what is new there, in counts and the module's name, never an object's words. Entering the
-// space is the page's own enter, as a Needs you row with no object does. iconOf is also the space rows' (space.js): a Font Awesome
-// name as the server gives a space's or a module's icon, else an icon the picker knows by id.
-export const iconOf = (name) => (/^[a-z0-9-]{1,40}$/.test(name || '') ? `fa-solid fa-${name}` : iconClasses(name || 'circle'));
+// space is the page's own enter, as a Needs you row with no object does. iconOf: a Font Awesome name as the server gives a space's
+// or a module's icon, else an icon the picker knows by id.
+const iconOf = (name) => (/^[a-z0-9-]{1,40}$/.test(name || '') ? `fa-solid fa-${name}` : iconClasses(name || 'circle'));
 function changedWords(c) {
   const parts = [];
   if (c.messages > 0) parts.push(plural(c.messages, 'message', 'messages'));
@@ -473,8 +475,8 @@ function draw(data) {
     $('today-said').textContent = needs.length ? `${plural(needs.length, 'thing needs', 'things need')} you` : '';
   }
   section.hidden = false;
-  // Where things stand (phase 3): the space rows are Home's (space.js draws them in #spaces), from this same read.
-  if (hooks.spaces) hooks.spaces(Array.isArray(data.spaces) ? data.spaces : []);
+  // Where things stand (phase 3): the space cards are Home's (space.js draws them in #spaces), from this same read.
+  if (hooks.spaces) hooks.spaces(Array.isArray(data.spaces) ? data.spaces : [], { needs, since: data.since || '' });
 }
 function drawLoading() {
   const section = $('today');
@@ -491,7 +493,7 @@ function drawError() {
   $('today-body').innerHTML = '<p class="sdk-empty-line" data-kind="error" id="today-error"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Couldn\'t load today. <button class="btn btn-small" type="button" id="today-retry">Retry</button></p>';
   $('today-start').hidden = true;
   section.hidden = false;
-  if (hooks.spaces) hooks.spaces(null); // the space rows fall back to their names, so every space can still be entered
+  if (hooks.spaces) hooks.spaces(null); // the space cards fall back to their names, so every space can still be entered
 }
 
 // Read Today again. The first read shows the skeleton; later ones keep what is drawn until the answer comes.

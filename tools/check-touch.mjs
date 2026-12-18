@@ -65,7 +65,7 @@ async function main() {
     browser = await launch(bin);
     const mod = (id, wait, steps) => ({ id, as: 'mia', url: `/modules/${id}?space={trip}`, wait, steps });
     const W = { id: 'workspace', as: 'mia', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Overview,"]', call: true };
-    const HOME = { id: 'home chat', as: 'mia', url: '/', wait: '.space-choice' };
+    const HOME = { id: 'home', as: 'mia', url: '/', wait: '.space-choice' };
     const RESEARCH = mod('research', '#module-frame >>> button');
     const POLLS = mod('polls', '#module-frame >>> .poll');
     const MAPS = mod('maps', '#module-frame >>> *');
