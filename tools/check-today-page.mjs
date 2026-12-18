@@ -27,7 +27,14 @@
  *     "Hours and invoices" line; at 390 the cards are 44px or more. Home has no chat column and no Modules column.
  *   - the focus, with its context (plan-home-vision.md, phase 2): the overdue next step in the danger tone, its Why now (the lateness
  *     line, a picture beside its words; the space's pace and next phase from a seeded answer), the Then rows after it (never the next
- *     step again, each with its status and its space's context) opening their objects, and a space card's pace as words with an arrow.
+ *     step again, each with its status and its space's context) opening their objects, and a space card's pace as words with an arrow
+ *     (the shared .sdk-pace, data-dir down).
+ *   - the week (plan-home-vision.md, phase 7): under Then, seven days from the read's `week`, today first; each entry the shared mark
+ *     of its kind (.sdk-mark, hidden from a screen reader, its kind said in words), its time, title and space, in the read's order; a day
+ *     with nothing has no entries (and is not drawn at 390); "+N more"; an entry opens its object in its space; no strip when the week
+ *     is empty (a person in no space).
+ *   - the module buttons (`doors`): a button a module on a card, named "Open <module> in <space>", with its needs count as a badge;
+ *     each is one more stop on the card; 44px at 390; a button enters its space with that module open; none on a quiet card.
  * With no Chromium it says SKIPPED (not a pass).
  */
 import fs from 'node:fs';
@@ -160,6 +167,25 @@ async function main() {
           thenHead: document.getElementById('today-then-title')?.textContent || '',
           then: [...document.querySelectorAll('#today-then .today-then-row')].map((a) => ({ title: a.querySelector('.sdk-row-title').textContent, sub: a.querySelector('.sdk-row-sub')?.textContent.replace(/\\s+/g, ' ').trim() || '', meta: a.querySelector('.sdk-row-meta')?.textContent || '' })),
           thenAll: !!document.getElementById('today-then-all'),
+          week: (() => {
+            const w = document.getElementById('today-week');
+            if (!w) return null;
+            const then = document.getElementById('today-then');
+            return {
+              afterThen: !!(then && (then.compareDocumentPosition(w) & Node.DOCUMENT_POSITION_FOLLOWING)) && !!(w.compareDocumentPosition(document.querySelector('#today [data-group="needs"]')) & Node.DOCUMENT_POSITION_FOLLOWING),
+              head: document.getElementById('today-week-title')?.textContent || '',
+              days: [...w.querySelectorAll('.today-week-day')].map((d) => ({
+                today: d.hasAttribute('data-today'), empty: d.hasAttribute('data-empty'), shown: d.getClientRects().length > 0,
+                label: d.querySelector('.today-week-label').textContent.replace(/\\s+/g, ' ').trim(),
+                entries: [...d.querySelectorAll('a.today-week-entry')].map((a) => ({
+                  kind: a.dataset.kind, mark: a.querySelector('.sdk-mark')?.dataset.kind || '', markHidden: a.querySelector('.sdk-mark')?.getAttribute('aria-hidden') || '',
+                  said: a.querySelector('.visually-hidden')?.textContent || '', title: a.querySelector('.today-week-title').textContent,
+                  time: a.querySelector('.today-week-time')?.textContent || '', space: a.querySelector('.today-week-space')?.textContent || '', href: a.getAttribute('href'),
+                  h: Math.round(a.getBoundingClientRect().height),
+                })),
+              })),
+            };
+          })(),
           said: document.getElementById('today-said').textContent,
           role: document.getElementById('today-said').getAttribute('role'),
           text: s.textContent,
@@ -180,6 +206,31 @@ async function main() {
       expect(shape.thenHead === 'Then' && JSON.stringify(shape.then.map((t) => t.title)) === JSON.stringify(['Exchange some euros', 'Where do we eat?', 'Level 4: update']), `${size}: Then is ${JSON.stringify(shape.then)}`);
       expect(shape.then[0]?.meta === 'Due today' && shape.then[0]?.sub === 'Portugal' && !shape.thenAll, `${size}: the first Then row is ${JSON.stringify(shape.then[0])}, All ${shape.thenAll}`);
       expect(shape.heads[0] === 'Needs you 3' && shape.heads[1] === 'Today 2', `${size}: the group heads are ${JSON.stringify(shape.heads)}`);
+      // The week: seven days from the read's `week`, today first, under Then and above Needs you; each entry the read's, in its order,
+      // with the shared mark of its kind (hidden from a screen reader, the kind said in words), its time when it has one, its space.
+      {
+        const read = (await call('mia', 'GET', '/api/today?tz=UTC')).json;
+        const w = shape.week;
+        const kindWord = { event: 'Event', due: 'Due', decision: 'Decision' };
+        expect(w && w.afterThen && w.head === 'This week' && w.days.length === 7 && w.days[0].today && w.days.slice(1).every((d) => !d.today), `${size}: the week is ${JSON.stringify(w && { afterThen: w.afterThen, head: w.head, days: w.days.length })}`);
+        expect(w && /^Today/.test(w.days[0].label), `${size}: the week's first day is "${w?.days[0]?.label}", not Today`);
+        for (const [i, d] of (w ? w.days : []).entries()) {
+          const want = read.week[i];
+          const titles = d.entries.map((e) => (e.time ? e.title.slice(e.time.length + 1) : e.title));
+          expect(JSON.stringify(titles) === JSON.stringify(want.entries.map((e) => e.title)), `${size}: day ${i} of the week shows ${JSON.stringify(titles)}, the read ${JSON.stringify(want.entries.map((e) => e.title))}`);
+          expect(d.empty === (want.entries.length === 0 && !want.more), `${size}: day ${i} empty is ${d.empty}`);
+          if (size === 390) expect(d.shown === !d.empty, `${size}: day ${i} (empty ${d.empty}) shown is ${d.shown}`);
+          for (const [k, e] of d.entries.entries()) {
+            const r = want.entries[k];
+            if (!r) continue;
+            expect(e.kind === r.kind && e.mark === r.kind && e.markHidden === 'true' && e.said === `${kindWord[r.kind]}: `, `${size}: the week's "${e.title}" has mark ${e.mark} (${e.markHidden}, "${e.said}"), the read's kind ${r.kind}`);
+            expect(Boolean(e.time) === !r.allDay && e.space === r.space.name, `${size}: the week's "${e.title}" says time "${e.time}" (all day ${r.allDay}) and space "${e.space}"`);
+            if (r.ref) expect(e.href.startsWith(`/modules/${r.ref.module}?space=`), `${size}: the week's "${e.title}" links to ${e.href}`);
+            if (size === 390) expect(e.h >= 44, `390: the week's "${e.title}" is ${e.h}px high`);
+          }
+        }
+        expect(read.week[0].entries.some((e) => e.title === 'Exchange some euros' && e.kind === 'due') && read.week[0].entries.some((e) => e.title === 'Weekly check-in' && e.kind === 'event'), `the read's week today is ${JSON.stringify(read.week[0].entries.map((e) => [e.kind, e.title]))}`);
+      }
       expect(shape.lists === 5, `${size}: ${shape.lists} rows are links in lists, not 5`);
       expect(shape.said === '3 things need you' && shape.role === 'status', `${size}: the status says "${shape.said}"`);
       expect(!shape.text.includes('SECRET') && !shape.text.includes('Otto Only'), `${size}: Today shows a space mia is not in`);
@@ -194,6 +245,11 @@ async function main() {
         await tab.eval(`[...document.querySelectorAll('#today .today-row')].find((a) => a.textContent.includes('Where do we eat?'))?.focus()`);
         await tab.key('Enter');
         expect(await inSpace(tab, A, 'polls'), 'Enter on the poll row did not enter Portugal with Polls open');
+        // Back to Home, then a week entry: the task due today opens in Portugal with To-do open.
+        await tab.click('.brand-home');
+        expect(await until(tab, `!document.getElementById('join').hidden && !!document.querySelector('#today-week a.today-week-entry[data-kind="due"]')`, 'Home again, with the week'), 'no week on coming back to Home');
+        await tab.eval(`[...document.querySelectorAll('#today-week a.today-week-entry')].find((a) => a.textContent.includes('Exchange some euros'))?.click()`);
+        expect(await inSpace(tab, A, 'todo'), 'the week\'s due task did not enter Portugal with To-do open');
         // Back to Home: Today is read again.
         await tab.eval(`(() => { window.__todayReads = 0; const f = window.fetch; window.fetch = function (u) { if (String(u).includes('/api/today')) window.__todayReads++; return f.apply(this, arguments); }; })()`);
         await tab.click('.brand-home');
@@ -232,6 +288,7 @@ async function main() {
       expect(await until(tab, `!document.getElementById('today-start').hidden`, 'the start slot'), 'a person in no space has no start slot');
       const s = await tab.eval(`({ reason: document.querySelector('#today-start [data-reason]')?.dataset.reason, text: document.getElementById('today-start').textContent.trim(), rows: document.querySelectorAll('#today .today-row').length, next: !!document.getElementById('today-next'), sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth })`);
       expect(s.reason === 'no-spaces' && /^You're not in any \S+ yet\.$/.test(s.text) && s.rows === 0 && !s.next, `the empty Today is ${JSON.stringify(s)}`);
+      expect(await tab.eval(`!document.getElementById('today-week')`), 'no spaces: a week is drawn with nothing in it');
       expect(s.sideways <= 1, `390, no spaces: Home scrolls sideways by ${s.sideways}px`);
       expect(await tab.eval(`document.querySelectorAll('#spaces .space-choice').length === 0 && !document.body.classList.contains('in-space')`), 'no spaces: a space card is drawn, or Home was left');
       expect(await tab.eval(`document.getElementById('home-gap').hidden`), 'no spaces: the "Hours and invoices" line shows with no card to say it of');
@@ -357,12 +414,17 @@ async function main() {
         ...real,
         spaces: [
           { id: B, name: 'Linden Bakery', icon: 'store', here: 2, inCall: 1, faces: [{ key: 'zz1', name: 'Sam' }], facts: [], factsAt: null, needs: 1, changed: 3, visited: null,
+            doors: [{ module: 'todo', name: 'To-do', needs: 1 }, { module: 'calendar', name: 'Calendar', needs: 0 }],
             // Behind (plan-home-vision.md, phase 2): the next step's Why now and the row's pace say so.
             phases: { measure: 'dates', words: 'Build · day 3 of 14', label: { of: 'Phase 2 of 3', name: 'Build', color: '#008080' }, tally: '', pace: { state: 'behind', days: 5, left: 4, words: 'Behind by 5 days', said: 'behind by 5 days', tone: 'warn' }, next: 'Open in 12 days', countdown: null, said: 'Phase 2 of 3, Build', segments: [] } },
           { id: A, name: 'Portugal', icon: 'plane', here: 0, inCall: 0, faces: [], facts: [{ module: 'todo', icon: 'wallet', text: evil, progress: 0.5 }], factsAt: new Date(Date.parse(`${day0}T09:00:00Z`) - 3 * 86400000 - 3600000).toISOString(), // three days before the page's clock (the screenshot tool's day) needs: 0, changed: 0, visited: null,
             phases: { measure: 'dates', words: 'Pre-Trip · day 6 of 15', label: { of: 'Phase 3 of 5', name: 'Pre-Trip', color: '#008080' }, tally: '', pace: null, next: 'Trip in 10 days', countdown: { days: 10, words: '10 days to Trip' }, said: 'Phase 3 of 5, Pre-Trip',
               segments: [{ id: 'a', kind: 'phase', state: 'past', color: '#1e5fd0', icon: '', days: 12, names: ['Planning'], dates: ['Nov 1 to 12'], progress: null, fill: null, tip: 'Planning' }, { id: 'b', kind: 'phase', state: 'current', color: '#008080', icon: '', days: 15, names: ['Pre-Trip'], dates: ['Dec 12 to 26'], progress: 0.4, fill: null, tip: 'Pre-Trip, now' }, { id: 'c', kind: 'phase', state: 'ahead', color: '#2e9e3e', icon: '', days: 10, names: ['Trip'], dates: ['Dec 27 to Jan 5'], progress: null, fill: null, tip: 'Trip' }] } },
         ],
+        // The week: a vote closing today (a decision, at a time) and three more than are shown; the other days hold nothing.
+        week: real.week.map((d, i) => (i === 0
+          ? { day: d.day, entries: [{ space: { id: A, name: 'Portugal', icon: 'plane' }, module: { id: 'polls', name: 'Polls', icon: 'square-poll-vertical' }, title: 'Where do we eat?', kind: 'decision', time: `${day0}T18:00:00.000Z`, allDay: false, ref: { module: 'polls', kind: 'poll', scope: 'space', space: A, id: 'p1' } }], more: 3 }
+          : { day: d.day, entries: [], more: 0 })),
       };
       for (const size of [1280, 390]) {
         const tab = await open(size, 'mia', size === 390 ? 'dark' : 'light');
@@ -383,8 +445,15 @@ async function main() {
             words: a.querySelector('[data-words]').textContent,
             aPace: !a.querySelector('[data-pace]').hidden,
             bPace: (() => { const e = b.querySelector('[data-pace]'); return e.hidden ? '' : e.dataset.tone + ':' + e.querySelector('i').className + ':' + e.textContent.trim(); })(),
+            bPaceShared: (() => { const e = b.querySelector('[data-pace]'); return e.classList.contains('sdk-pace') && e.dataset.dir === 'down' && e.querySelector('i').getAttribute('aria-hidden') === 'true'; })(),
             why: [...document.querySelectorAll('#today-why .today-why-list > li')].map((li) => li.textContent.replace(/\\s+/g, ' ').trim()),
-            whyTone: document.querySelector('#today-why .home-status')?.dataset.tone || '',
+            whyTone: document.querySelector('#today-why .sdk-pace')?.dataset.tone || '',
+            whyDir: document.querySelector('#today-why .sdk-pace')?.dataset.dir || '',
+            lateMark: [...document.querySelectorAll('#today .today-row[data-why="overdue"] .sdk-status')].map((x) => (x.querySelector('.sdk-mark[data-kind="late"][aria-hidden="true"]') ? 'mark' : 'none') + ':' + x.dataset.tone),
+            doors: rows.map((c) => [...c.querySelectorAll('[data-doors] button[data-door]')].filter(shown).map((x) => ({ door: x.dataset.door, label: x.getAttribute('aria-label'), text: x.textContent, badge: x.querySelector('.sdk-badge')?.textContent || '', h: Math.round(x.getBoundingClientRect().height - 2 * Math.min(0, parseFloat(getComputedStyle(x, '::after').top) || 0)) }))),
+            doorsGroup: b.querySelector('[data-doors]').getAttribute('aria-label'),
+            weekDays: [...document.querySelectorAll('#today-week .today-week-day')].map((d) => ({ shown: d.getClientRects().length > 0, entries: [...d.querySelectorAll('.today-week-entry')].map((a) => a.dataset.kind + ':' + a.querySelector('.sdk-mark').dataset.kind + ':' + a.querySelector('.today-week-title').textContent), more: d.querySelector('.today-week-more')?.textContent || '' })),
+            weekKey: [...document.querySelectorAll('#today-week .today-week-key > li')].map((li) => li.textContent),
             thenSub: [...document.querySelectorAll('#today-then .today-then-row .sdk-row-sub')].map((x) => x.textContent.replace(/\\s+/g, ' ').trim()),
             bands: a.querySelectorAll('[data-track] .sdk-band').length, current: a.querySelectorAll('[data-track] .sdk-band[data-state="current"]').length,
             trackStops: a.querySelectorAll('[data-track] [tabindex="0"]').length,
@@ -405,8 +474,20 @@ async function main() {
         })()`);
         expect(JSON.stringify(r.order.slice(0, 2)) === JSON.stringify([B, A]), `${size}: the cards are not in the server's order (${JSON.stringify(r.order)})`);
         expect(r.words === 'Pre-Trip · day 6 of 15 · Trip in 10 days' && !r.aPace, `${size}: Portugal's words are "${r.words}" (pace shown: ${r.aPace})`);
-        expect(/^warn:.*fa-arrow-down.*:Behind by 5 days$/.test(r.bPace), `${size}: Linden Bakery's pace is "${r.bPace}" (not an arrow down and its words)`);
-        expect(r.why.length === 3 && / · 2 days late$/.test(r.why[0]) && r.why[1] === 'Behind by 5 days in Build' && r.why[2] === 'Open in 12 days' && r.whyTone === 'warn', `${size}: Why now is ${JSON.stringify(r.why)} (${r.whyTone})`);
+        expect(/^warn:.*fa-arrow-down.*:Behind by 5 days$/.test(r.bPace) && r.bPaceShared, `${size}: Linden Bakery's pace is "${r.bPace}" (not the shared .sdk-pace with an arrow down and its words: ${r.bPaceShared})`);
+        expect(r.why.length === 3 && / · 2 days late$/.test(r.why[0]) && r.why[1] === 'Behind by 5 days in Build' && r.why[2] === 'Open in 12 days' && r.whyTone === 'warn' && r.whyDir === 'down', `${size}: Why now is ${JSON.stringify(r.why)} (${r.whyTone}, ${r.whyDir})`);
+        // Late is the shared mark: the overdue row's status label carries the triangle (.sdk-mark), hidden, beside its words.
+        expect(r.lateMark.length === 1 && r.lateMark[0] === 'mark:danger', `${size}: the overdue row's status is ${JSON.stringify(r.lateMark)}`);
+        // The module buttons: Linden Bakery's two (To-do with its one need as a badge, Calendar with none), named for the space; Portugal's
+        // seeded row has no doors, so none; a quiet card none.
+        const bi = r.order.indexOf(B); const ai = r.order.indexOf(A);
+        expect(JSON.stringify(r.doors[bi]?.map((d) => [d.door, d.label, d.text, d.badge])) === JSON.stringify([['todo', 'Open To-do in Linden Bakery, 1 needs you', 'To-do1', '1'], ['calendar', 'Open Calendar in Linden Bakery', 'Calendar', '']]) && r.doorsGroup === 'Open in Linden Bakery', `${size}: Linden Bakery's module buttons are ${JSON.stringify(r.doors[bi])} (${r.doorsGroup})`);
+        expect(r.doors[ai]?.length === 0 && r.doors.every((d, i) => !r.quiet.some((q) => q.id === r.order[i]) || d.length === 0), `${size}: module buttons where there should be none ${JSON.stringify(r.doors)}`);
+        if (size === 390) expect(r.doors[bi]?.every((d) => d.h >= 44), `390: a module button's hit area is under 44px (${JSON.stringify(r.doors[bi])})`);
+        // The seeded week: today's vote closing (a diamond, at its time), "+3 more"; the other days hold nothing (not drawn at 390).
+        expect(r.weekDays.length === 7 && r.weekDays[0].entries.length === 1 && /^decision:decision:\S+ PM Where do we eat\?$/.test(r.weekDays[0].entries[0]) && r.weekDays[0].more === '+3 more', `${size}: the seeded week is ${JSON.stringify(r.weekDays[0])}`);
+        expect(r.weekDays.slice(1).every((d) => d.entries.length === 0 && !d.more && d.shown === (size !== 390)), `${size}: the seeded week's other days are ${JSON.stringify(r.weekDays.slice(1))}`);
+        expect(JSON.stringify(r.weekKey) === JSON.stringify(['Decision']), `${size}: the week's key is ${JSON.stringify(r.weekKey)}`);
         expect(r.thenSub[0] === 'Portugal · Trip in 10 days', `${size}: the Then rows say ${JSON.stringify(r.thenSub)}`);
         expect(r.bands === 3 && r.current === 1 && r.trackStops === 0, `${size}: the thin track has ${r.bands} bands, ${r.current} current, ${r.trackStops} stops`);
         // The sentence, from the read's counts and its needs rows: Linden Bakery's task is 2 days late (the danger colour); Portugal has
@@ -422,7 +503,7 @@ async function main() {
         const firstQuiet = r.order.findIndex((id) => r.quiet.some((q) => q.id === id));
         expect(firstQuiet === -1 || r.order.slice(firstQuiet).every((id) => r.quiet.some((q) => q.id === id)), `${size}: a card that needs me comes after a quiet one (${JSON.stringify(r.order)})`);
         expect(r.pwn === 0 && r.imgs === 0 && r.said.includes(evil), `${size}: a fact's markup ran (${r.pwn}, ${r.imgs} images)`);
-        expect(r.links.every((n) => n === 1) && r.stops.every((n) => n === 1), `${size}: cards' links ${JSON.stringify(r.links)}, stops ${JSON.stringify(r.stops)}: not one each`);
+        expect(r.links.every((n) => n === 1) && r.stops.every((n, i) => n === 1 + r.doors[i].length), `${size}: cards' links ${JSON.stringify(r.links)}, stops ${JSON.stringify(r.stops)}: not one link each and one stop more a module button`);
         expect(r.hrefs.every((h, i) => h === `/#join=${r.order[i]}`) && r.describedBy === `space-said-${A}`, `${size}: the cards' links are ${JSON.stringify(r.hrefs)} (${r.describedBy})`);
         expect(r.order3, `${size}: Home is not Today, then Who's around, then the spaces`);
         expect(r.sideways <= 1, `${size}: the space cards scroll sideways by ${r.sideways}px`);
@@ -432,6 +513,11 @@ async function main() {
           await tab.eval(`document.querySelector('#spaces .space-choice[data-space="${A}"] a.sdk-open').focus()`);
           await tab.key('Enter');
           expect(await until(tab, `document.body.classList.contains('in-space') && Object.values(sessionStorage).includes(${JSON.stringify(A)})`, 'in Portugal from its card'), 'Enter on a space card did not enter its space');
+        }
+        if (size === 390) {
+          // A module button enters its space with that module open: To-do in Linden Bakery.
+          await tab.click(`#spaces .space-choice[data-space="${B}"] button[data-door="todo"]`);
+          expect(await inSpace(tab, B, 'todo'), 'the To-do button on Linden Bakery did not enter it with To-do open');
         }
         expect(tab.problems.length === 0, `${size}: ${tab.problems.join('; ')}`);
         await tab.close();
@@ -446,6 +532,13 @@ async function main() {
         const ids = [...read.spaces.filter((x) => !quiet(x)), ...read.spaces.filter(quiet)].map((x) => x.id);
         expect(await until(tab, `[...document.querySelectorAll('#spaces .space-choice')].map((c) => c.dataset.space).join() === ${JSON.stringify(ids.join())}`, 'the server\'s order'), `the cards are not the read's spaces in its order, the quiet ones last (${ids.join()})`);
         expect(await tab.eval(`[...document.querySelectorAll('#spaces .space-choice-name')].some((n) => n.textContent === '<img src=x onerror="window.__pwn=1">') && !window.__pwn`), 'a markup-like space name is not drawn as text');
+        // The module buttons are the read's `doors`, in its order, on every card that is not quiet.
+        const drawn = await tab.eval(`Object.fromEntries([...document.querySelectorAll('#spaces .space-choice')].map((c) => [c.dataset.space, [...c.querySelectorAll('[data-doors] button[data-door]')].filter((b) => b.getClientRects().length).map((b) => b.dataset.door)]))`);
+        for (const x of read.spaces) {
+          const want = quiet(x) ? [] : (x.doors || []).map((d) => d.module);
+          expect(JSON.stringify(drawn[x.id] || []) === JSON.stringify(want), `${x.name}: the module buttons are ${JSON.stringify(drawn[x.id])}, the read's doors ${JSON.stringify(want)}`);
+        }
+        expect(read.spaces.some((x) => !quiet(x) && (x.doors || []).length >= 3), `no card that needs mia has three doors in the read (${JSON.stringify(read.spaces.map((x) => [x.name, (x.doors || []).length]))})`);
         await tab.close();
       }
       // An owner's ask: Lee asks to enter Otto Only; the admin's Needs you row opens Set up's People there (the bell's link).

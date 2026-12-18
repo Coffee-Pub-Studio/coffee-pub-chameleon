@@ -547,8 +547,9 @@ function spaceDisplayName(r) {
 // gives (GET /api/today's `spaces`, handed in by today.js through takeSpaceRows, with the read's `needs` and `since`), then those I
 // may join, ask to enter, and my asides. No groups. A card says, from that read only: one sentence of what the space needs from me
 // (how many things, how late the oldest overdue one is, or that it runs behind), the phase words with the pace (an arrow down when
-// behind or late, up when ahead, and its words), the thin track, the Budget bar where a module reports a share (`facts` with a
-// `progress`), "N new since <day>" and the faces of those there now. A space with nothing for me (no needs, nothing new, not behind)
+// behind or late, up when ahead, and its words: the shared .sdk-pace), the thin track, the Budget bar where a module reports a share
+// (`facts` with a `progress`), a button for each module on there that I may read (`doors`, with how many of its things need me), "N new
+// since <day>" and the faces of those there now. A space with nothing for me (no needs, nothing new, not behind)
 // is one quiet line, "Nothing needs you here", after the others. Nothing the read does not say is drawn. Until the read answers,
 // or when it fails, a card is the space's name alone, so every space can still be entered. The card's one link (its name,
 // .sdk-open: the whole card) enters the space by enterFromCard; Ctrl or the middle button opens it in a new tab ("/#join=<id>").
@@ -585,13 +586,12 @@ function phaseWords(p) {
   if (name && then.startsWith(`${name} `)) then = ''; // "Planning · 10 days to go" says "Planning in 10 days" already
   return [p.words, then].filter(Boolean).join(' · ');
 }
-// The pace as the card draws it: its words in its tone, with an arrow down when behind or late, up when ahead, none when on pace.
+// The pace as the card draws it (the shared .sdk-pace): its words in its tone, with an arrow down when behind or late, up when ahead,
+// none when on pace.
 function cardPace(p) {
   const status = paceStatus(p);
   if (!status) return null;
-  const state = p.pace.state;
-  const arrow = state === 'behind' || state === 'late' ? 'arrow-down' : state === 'ahead' ? 'arrow-up' : '';
-  return { ...status, state, arrow, behind: state === 'behind' || state === 'late' };
+  return { ...status, behind: status.dir === 'down' };
 }
 // The card's one sentence: what the space needs from me, from the read's own counts. '' when it needs nothing.
 function leadWords(s, needs, pace) {
@@ -646,9 +646,11 @@ function paintSpaceCard(card, r, s) {
   const showPace = Boolean(pace) && !quiet;
   paceEl.hidden = !showPace;
   paceEl.dataset.tone = showPace ? pace.tone : 'neutral';
+  if (showPace && pace.dir) paceEl.dataset.dir = pace.dir;
+  else delete paceEl.dataset.dir;
   const arrow = paceEl.querySelector('i');
-  arrow.className = showPace && pace.arrow ? `fa-solid fa-${pace.arrow} fa-fw` : '';
-  arrow.hidden = !(showPace && pace.arrow);
+  arrow.className = showPace && pace.dir ? `fa-solid fa-arrow-${pace.dir} fa-fw sdk-pace-arrow` : 'sdk-pace-arrow';
+  arrow.hidden = !(showPace && pace.dir);
   paceEl.querySelector('[data-pace-words]').textContent = showPace ? pace.words : '';
   where.hidden = !words && !showPace;
   // The thin track: the strip's segments, laid out at the card's width (layoutSpaceTracks).
@@ -675,6 +677,9 @@ function paintSpaceCard(card, r, s) {
   const ageEl = money.querySelector('[data-age]');
   ageEl.textContent = age;
   ageEl.hidden = !age;
+  // The modules on there that I may read (`doors`): a button each that enters the space with that module open, and how many of its
+  // things need me. Not on a quiet card (one line).
+  paintDoors(card, r, s && !quiet && Array.isArray(s.doors) ? s.doors : []);
   // The foot: what is new since I last left Home, and the faces of those there now.
   const fresh = card.querySelector('[data-new]');
   const changed = s ? Number(s.changed) || 0 : 0;
@@ -700,6 +705,37 @@ function paintSpaceCard(card, r, s) {
   card.querySelector('[data-foot]').hidden = fresh.hidden && facesBox.hidden;
   // Said with the card's link: its sentence, its words, its counts and who is there.
   card.querySelector('[data-said]').textContent = [lead.textContent.replace(/\.$/, ''), words, showPace ? pace.words : '', moneyWords, fresh.textContent, here ? `${here} here` : '', inCall ? `${inCall} in the call` : ''].filter(Boolean).join('. ');
+}
+// A card's module buttons: drawn again only when its doors change (a button keeps its focus across Today's reads).
+function paintDoors(card, r, doors) {
+  const box = card.querySelector('[data-doors]');
+  const list = doors.filter((d) => d && typeof d.module === 'string' && d.module && typeof d.name === 'string');
+  const key = JSON.stringify(list.map((d) => [d.module, d.name, Number(d.needs) || 0]));
+  box.hidden = !list.length;
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  const name = spaceDisplayName(r);
+  box.setAttribute('aria-label', `Open in ${name}`);
+  box.replaceChildren(...list.map((d) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn btn-small space-choice-door';
+    b.dataset.door = d.module;
+    const needs = Number(d.needs) > 0 ? Number(d.needs) : 0;
+    b.setAttribute('aria-label', `Open ${d.name} in ${name}${needs ? `, ${needs} ${needs === 1 ? 'needs' : 'need'} you` : ''}`);
+    const words = document.createElement('span');
+    words.className = 'space-choice-door-name';
+    words.textContent = d.name;
+    b.append(words);
+    if (needs) {
+      const badge = document.createElement('span');
+      badge.className = 'sdk-badge';
+      badge.setAttribute('aria-hidden', 'true');
+      badge.textContent = String(needs);
+      b.append(badge);
+    }
+    return b;
+  }));
 }
 // Lays each card's thin track out at its width (journeyLayout, the phone's line: a least of 6px), and draws it (journeyBands, not
 // a stop of its own: the card's link says the phase). Again when the list's width changes.
@@ -846,7 +882,7 @@ function paintRequestCard(card, r) {
   go.removeAttribute('title');
   card.querySelector('.space-choice-name').textContent = r.name;
   card.querySelector('[data-back]').hidden = true;
-  for (const sel of ['[data-lead]', '[data-where]', '[data-track]', '[data-money]', '[data-foot]', '[data-call]']) card.querySelector(sel).hidden = true;
+  for (const sel of ['[data-lead]', '[data-where]', '[data-track]', '[data-money]', '[data-doors]', '[data-foot]', '[data-call]']) card.querySelector(sel).hidden = true;
   card.querySelector('[data-said]').textContent = '';
   const desc = card.querySelector('.space-choice-desc');
   desc.textContent = r.description || '';
@@ -928,6 +964,9 @@ $('spaces').addEventListener('click', (event) => {
   const card = event.target.closest('.space-choice[data-space]');
   if (!card) return;
   if (card.classList.contains('joinable')) { if (event.target.closest('[data-join]')) joinOpenSpace(card.dataset.space, event.target.closest('[data-join]')); return; }
+  // A module button: the space, entered with that module open (the way a Home row opens an object there, without the object).
+  const door = event.target.closest('[data-door]');
+  if (door) { openInSpace(card.dataset.space, door.dataset.door, null); return; }
   if (event.target.closest('[data-join]')) { enterFromCard(card.dataset.space); return; } // an aside's Join
   // The row's one link enters (Enter on it, or a click anywhere on the row: its cover); a click meant for a new tab is the browser's.
   const go = event.target.closest('a.sdk-open[data-go]');
@@ -7234,7 +7273,7 @@ async function openInSpace(spaceId, moduleId, ref) {
   if (entered && currentSpace?.id === spaceId) {
     returnToCanvas();
     canvas.open(moduleId);
-    canvas.openRef(ref);
+    if (ref) canvas.openRef(ref); // a module button on Home opens the module alone
     return;
   }
   canvas.requestOpen(moduleId, ref);

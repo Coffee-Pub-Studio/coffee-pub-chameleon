@@ -1377,6 +1377,31 @@ body.in-space .page-scroll {
   display: none;
 }
 
+/* The module buttons (`doors`): the modules on there that I may read, small buttons in a row that wraps, each with how many of its
+   things need me (.sdk-badge). Above the card's cover link (.btn in a card is). On a phone a small button's hit area is 44px (system.css). */
+.space-choice-doors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.space-choice-doors[hidden] {
+  display: none;
+}
+
+.space-choice-door {
+  max-width: 100%;
+  gap: var(--space-1);
+}
+
+.space-choice-door-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* The foot: what is new since I last left Home, and the faces of those there now, under a hairline. */
 .space-choice-foot {
   display: flex;
@@ -6702,6 +6727,205 @@ body.chat-window {
 
 .today-then-all {
   align-self: flex-start;
+}
+
+/* The week (plan-home-vision.md, phase 7; today.js weekHtml): under the next step and Then, the seven days from today side by side, each
+   with its entries under the shared marks (system.css, .sdk-mark), the time first when there is one, the space's name under. Today's
+   column takes half the pick wash, as a current day does. A day with nothing is its label alone. On a phone the days are one list and
+   a day with nothing is not drawn. */
+.today-week {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.today-week-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-4);
+}
+
+.today-week-head > .sdk-group-head {
+  margin: 0;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.today-week-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: 0 0 0 auto;
+  padding: 0;
+  list-style: none;
+  color: var(--text-muted);
+  font-size: var(--text-12);
+}
+
+.today-week-key > li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.today-week-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  list-style: none;
+  border: 1px solid var(--edge-hairline);
+  border-radius: var(--radius-medium);
+  background: var(--surface-card);
+}
+
+.today-week-day {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3) var(--space-2);
+}
+
+.today-week-day + .today-week-day {
+  border-left: 1px solid var(--edge-hairline);
+}
+
+.today-week-day[data-today] {
+  background: color-mix(in srgb, var(--wash-ink) calc(var(--wash-pick) * 0.5), var(--surface-card));
+}
+
+.today-week-label {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-12);
+  font-weight: var(--weight-strong);
+  line-height: 16px;
+}
+
+.today-week-label b {
+  color: var(--text-primary);
+  font-size: var(--text-14);
+}
+
+.today-week-day[data-today] .today-week-label {
+  color: var(--text-primary);
+}
+
+.today-week-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.today-week-entry {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-1);
+  margin: 0 calc(-1 * var(--space-1));
+  padding: var(--space-1);
+  border-radius: var(--radius-small);
+  color: var(--text-primary);
+  font-size: var(--text-13);
+  line-height: 17px;
+  text-decoration: none;
+}
+
+.today-week-entry:hover {
+  background: var(--wash-ink);
+}
+
+.today-week-entry:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 0;
+}
+
+.today-week-entry > .sdk-mark {
+  justify-self: center;
+  margin-top: 4px;
+}
+
+.today-week-what {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.today-week-title {
+  overflow-wrap: anywhere;
+  font-weight: var(--weight-medium);
+}
+
+.today-week-time {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.today-week-space {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-12);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.today-week-more {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-12);
+}
+
+/* Narrower than seven readable columns: the days as one list, each day's label beside its entries; a day with nothing is not drawn. */
+@media (max-width: 900px) {
+  .today-week-days {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .today-week-day {
+    display: grid;
+    grid-template-columns: 72px minmax(0, 1fr);
+    gap: var(--space-1) var(--space-3);
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .today-week-day + .today-week-day {
+    border-top: 1px solid var(--edge-hairline);
+    border-left: 0;
+  }
+
+  .today-week-day[data-empty] {
+    display: none;
+  }
+
+  .today-week-label {
+    padding-top: var(--space-1);
+  }
+
+  .today-week-more {
+    grid-column: 2;
+  }
+}
+
+@media (max-width: 640px) {
+  .today-week-key {
+    margin-left: 0;
+  }
+
+  .today-week-entry {
+    min-height: 44px;
+    align-items: center;
+  }
+
+  .today-week-entry > .sdk-mark {
+    margin-top: 0;
+  }
 }
 
 /* A status as words in its colour with its shape and no fill (plan-home-vision.md, principle 8), inside a row's quiet line: a Then
