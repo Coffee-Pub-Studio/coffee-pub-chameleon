@@ -112,7 +112,7 @@ const { createDeletePath, UNDO_WHY, keyOfChange } = require('./delete-path');
 const { partOf: objectPartOf } = require('./object-parts');
 const { createMcp, isMcpPath, isToolCall, mcpTakesLarge } = require('./mcp');
 const { createOauth } = require('./oauth');
-const { DEFAULT_THEME, Store, StoreError, AGENT_CANT_BE, SLOTS, PARTICIPANT_SLOTS, CHARACTER_SLOTS, SPACE_PROFILES, SPACE_PROFILE_SLOTS, LEGACY_SLOTS, ROLE_PERMISSIONS, hasOwnerRights, IMAGE_TYPES, MAX_IMAGE_BYTES, LOBBY, randomToken, cleanText, cleanLogin, UNNAMED_ENVIRONMENT, MAX_EXTERNAL_CALENDARS, displayNameProblem } = require('./store');
+const { DEFAULT_THEME, Store, StoreError, AGENT_CANT_BE, SLOTS, PARTICIPANT_SLOTS, CHARACTER_SLOTS, SPACE_PROFILES, SPACE_PROFILE_SLOTS, LEGACY_SLOTS, SITE_IMAGES, ROLE_PERMISSIONS, hasOwnerRights, IMAGE_TYPES, MAX_IMAGE_BYTES, LOBBY, randomToken, cleanText, cleanLogin, UNNAMED_ENVIRONMENT, MAX_EXTERNAL_CALENDARS, displayNameProblem } = require('./store');
 // The phase timeline rule (plan-one-bar.md, step 1), the one copy the pages use too.
 const phaseRule = require('../public/phases.js');
 const phaseMeasure = require('./phase-measure.js'); // a phase's Done switch and the count of the goals that name it (plan-templates-redesign.md, step 6)
@@ -2238,7 +2238,7 @@ function branding() {
   const look = store.lookOf(null);
   // The template's ordered phases, for the phase chip (plan-one-bar.md, step 3); [] with no template or none in it.
   const phases = phaseView(store.templatePhases);
-  return { environmentName: s.environmentName, productName: PRODUCT_NAME, productShortName: PRODUCT_SHORT_NAME, studio: studioView(STUDIO), hosted: Boolean(BASE_DOMAIN), words: store.resolvedWords(), verbs: store.resolvedVerbs(), phases, homeIcon: store.homeIcon, templateHomeIcon: store.templateHomeIcon || null, loginText: s.loginText, language: s.language || 'en', clock: s.clock === '24' ? '24' : '12', currency: s.currency || 'USD', allowRegistration: Boolean(s.allowRegistration), guestDoor: guestDoorOn(), mfaOffered, mfaRequired: Boolean(s.mfaRequired), maxQuality: s.maxQuality || 720, allowScreenShare: s.allowScreenShare !== false, allowAsides: s.allowAsides !== false, allowPrivate: s.allowPrivate !== false, allowReactions: s.allowReactions !== false, conferenceEnabled: s.conferenceEnabled !== false, callService: HAS_CALL_SERVICE, activeThemeId: s.activeThemeId || null, themeMode: environmentThemeMode(), themeVersion: environmentThemeVersion(), hasIcon: !!store.iconPath(), hasBackground: !!store.siteImagePath('background'), version: VERSION, border: s.border, borderColor: s.borderColor, borderWidth: s.borderWidth || 6, mutedBorder: s.mutedBorder !== false, mutedColor: s.mutedColor || '#b8503f', plate: Boolean(s.plate), plateLayout: s.plateLayout || 'lower-left', plateColor: s.plateColor || '#000000', plateTextColor: s.plateTextColor || '#f1e6d8', plateFontSize: s.plateFontSize || 16, plateOpacity: s.plateOpacity ?? 60, plateTextCase: s.plateTextCase || 'default', charBorder: Boolean(s.charBorder), charBorderColor: s.charBorderColor || '#6fae6b', charMutedBorder: Boolean(s.charMutedBorder), charMutedColor: s.charMutedColor || '#b8503f', charBorderWidth: s.charBorderWidth || 6, pictureBackground: Boolean(s.pictureBackground), pictureColor: s.pictureColor || '#1a1410', pictureScale: s.pictureScale || 100, offlineDim: s.offlineDim ?? 0, offlineTint: s.offlineTint || '#000000', offlineTintOpacity: s.offlineTintOpacity ?? 0, asideDim: s.asideDim ?? 0, asideTint: s.asideTint || '#000000', asideTintOpacity: s.asideTintOpacity ?? 0, privateDim: s.privateDim ?? 0, privateTint: s.privateTint || '#000000', privateTintOpacity: s.privateTintOpacity ?? 0, reactions: look.reactions, icons: look.icons, inUseIcons: look.inUseIcons, guestImages: Object.fromEntries(PARTICIPANT_SLOTS.map((slot) => [slot, !!store.guestImagePath(slot)])), defaultImages: Object.fromEntries(PARTICIPANT_SLOTS.map((slot) => [slot, !!store.defaultImagePath(slot)])) };
+  return { environmentName: s.environmentName, productName: PRODUCT_NAME, productShortName: PRODUCT_SHORT_NAME, studio: studioView(STUDIO), hosted: Boolean(BASE_DOMAIN), words: store.resolvedWords(), verbs: store.resolvedVerbs(), phases, homeIcon: store.homeIcon, templateHomeIcon: store.templateHomeIcon || null, loginText: s.loginText, language: s.language || 'en', clock: s.clock === '24' ? '24' : '12', currency: s.currency || 'USD', allowRegistration: Boolean(s.allowRegistration), guestDoor: guestDoorOn(), mfaOffered, mfaRequired: Boolean(s.mfaRequired), maxQuality: s.maxQuality || 720, allowScreenShare: s.allowScreenShare !== false, allowAsides: s.allowAsides !== false, allowPrivate: s.allowPrivate !== false, allowReactions: s.allowReactions !== false, conferenceEnabled: s.conferenceEnabled !== false, callService: HAS_CALL_SERVICE, activeThemeId: s.activeThemeId || null, themeMode: environmentThemeMode(), themeVersion: environmentThemeVersion(), hasIcon: !!store.iconPath(), hasIconLight: !!store.siteImagePath('icon'), hasIconDark: !!store.siteImagePath('icon-dark'), hasBackground: !!store.siteImagePath('background'), version: VERSION, border: s.border, borderColor: s.borderColor, borderWidth: s.borderWidth || 6, mutedBorder: s.mutedBorder !== false, mutedColor: s.mutedColor || '#b8503f', plate: Boolean(s.plate), plateLayout: s.plateLayout || 'lower-left', plateColor: s.plateColor || '#000000', plateTextColor: s.plateTextColor || '#f1e6d8', plateFontSize: s.plateFontSize || 16, plateOpacity: s.plateOpacity ?? 60, plateTextCase: s.plateTextCase || 'default', charBorder: Boolean(s.charBorder), charBorderColor: s.charBorderColor || '#6fae6b', charMutedBorder: Boolean(s.charMutedBorder), charMutedColor: s.charMutedColor || '#b8503f', charBorderWidth: s.charBorderWidth || 6, pictureBackground: Boolean(s.pictureBackground), pictureColor: s.pictureColor || '#1a1410', pictureScale: s.pictureScale || 100, offlineDim: s.offlineDim ?? 0, offlineTint: s.offlineTint || '#000000', offlineTintOpacity: s.offlineTintOpacity ?? 0, asideDim: s.asideDim ?? 0, asideTint: s.asideTint || '#000000', asideTintOpacity: s.asideTintOpacity ?? 0, privateDim: s.privateDim ?? 0, privateTint: s.privateTint || '#000000', privateTintOpacity: s.privateTintOpacity ?? 0, reactions: look.reactions, icons: look.icons, inUseIcons: look.inUseIcons, guestImages: Object.fromEntries(PARTICIPANT_SLOTS.map((slot) => [slot, !!store.guestImagePath(slot)])), defaultImages: Object.fromEntries(PARTICIPANT_SLOTS.map((slot) => [slot, !!store.defaultImagePath(slot)])) };
 }
 
 // What a space reads, as the pages and a guest's link paint it (lookOf): { words, verbs, phases, phaseMeasure, reactions,
@@ -4534,7 +4534,7 @@ const AGREE_FIRST = 'Agree to the terms first.';
 const AGREEMENT_OPEN = new Set([
   'GET /api/agreements', 'POST /api/agreements/accept', 'POST /api/login', 'POST /api/logout', 'GET /healthz', 'GET /api/branding',
   'GET /agree', 'GET /logout', 'GET /login/first-password', 'POST /api/guest-door', 'DELETE /api/guest-door',
-  'GET /theme.css', 'GET /img/site/icon', 'GET /img/site/background', 'GET /favicon.ico', 'GET /manifest.webmanifest',
+  'GET /theme.css', 'GET /img/site/icon', 'GET /img/site/icon-dark', 'GET /img/site/background', 'GET /favicon.ico', 'GET /manifest.webmanifest',
 ]);
 // A file in one of the open folders, or a script or stylesheet at the root: plain names only, so nothing with "..",
 // "%", "\" or a doubled "/" in it is ever let through to be read some other way.
@@ -4794,7 +4794,7 @@ app.get('/admin', (req, res) => {
 
 // Images ---------------------------------------------------------------------
 
-// The server icon: the one set on the Settings tab, else the product's mark (public/assets/images/brand/: favicon.svg,
+// The server icon: the one set on the Settings tab (the light one, else the dark one: store.iconPath), else the product's mark (public/assets/images/brand/: favicon.svg,
 // which turns to the mark's dark colours when the browser is dark). Also mounted at the conventional /favicon.ico path,
 // where the default is the mark as a real .ico -- pages set their own <link rel="icon"> (see brand.js), but plenty of
 // browsers and tools still fetch that path directly (bookmarks, tab previews, before any page JS has run).
@@ -4812,6 +4812,12 @@ function siteIcon(req, res) {
 }
 app.get('/img/site/icon', siteIcon);
 app.get('/favicon.ico', siteIcon);
+// The dark mode icon alone, for a dark page (public/brand.js siteIconSrc): nothing until one is set.
+app.get('/img/site/icon-dark', (_req, res) => {
+  const file = store.siteImagePath('icon-dark');
+  if (file) return sendImage(res, file);
+  res.status(404).end();
+});
 // The sign-in background: nothing until one is set.
 app.get('/img/site/background', (_req, res) => {
   const file = store.siteImagePath('background');
@@ -19239,8 +19245,8 @@ app.post('/api/themes/import', requireOwner, sameOriginOnly, themeFileText, (req
     throw err;
   }
 });
-// Site images: icon, background.
-const siteImage = (req, res, next) => (req.params.image === 'icon' || req.params.image === 'background' ? next() : res.status(404).json({ error: 'unknown image' }));
+// Site images: the light and dark icons, the sign-in background (store.js SITE_IMAGES).
+const siteImage = (req, res, next) => (SITE_IMAGES.includes(req.params.image) ? next() : res.status(404).json({ error: 'unknown image' }));
 app.put('/api/settings/:image', requireOwner, siteImage, rawImage, checkStorageCap, (req, res) => {
   store.setSiteImage(req.params.image, req.body, req.get('content-type'));
   res.json({ settings: branding() });

@@ -53,11 +53,19 @@
           <h4 class="sdk-section-title" id="name-icon-title">Name and icon</h4>
           <div class="brand-row">
             <div class="site-images">
-              <div class="slot" data-site="icon" data-slot-name="{Environment} icon">
+              <div class="slot" data-site="icon" data-slot-name="Light mode icon">
                 <div class="slot-pick-wrap">
                   <label class="slot-pick icon-size" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label>
                   <button class="slot-remove" data-action="site-clear" type="button" data-tip="Remove" aria-label="Remove">&times;</button>
                 </div>
+                <span>Shown in light mode</span>
+              </div>
+              <div class="slot" data-site="icon-dark" data-slot-name="Dark mode icon">
+                <div class="slot-pick-wrap">
+                  <label class="slot-pick icon-size" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label>
+                  <button class="slot-remove" data-action="site-clear" type="button" data-tip="Remove" aria-label="Remove">&times;</button>
+                </div>
+                <span>Shown in dark mode</span>
               </div>
             </div>
             <label class="sdk-field grow"><span class="sdk-label">Name</span><input id="set-environment-name" type="text" maxlength="60"><span class="sdk-hint">Shown in the header, the browser tab and at sign-in.</span></label>

@@ -302,7 +302,7 @@ test("a restore turns every admin that is not the host admin's stand-in into an 
 const FILES = {
   allowed: [
     'chat.json', 'layouts.json', 'attention.json', 'facts.json', 'tags.json', 'comments/space-trip01.json', 'modules/assistant/ai-usage.json', 'modules/assistant/ai-log.jsonl',
-    'images/ownerkey/player.png', 'images/site/icon.png', 'images/spaces/trip01.webp',
+    'images/ownerkey/player.png', 'images/site/icon.png', 'images/site/icon-dark.png', 'images/spaces/trip01.webp',
     'modules/registry.json', 'modules/settings.json', 'modules/activity.json', 'modules/announced.json', 'modules/links.json', 'modules/schedules.json', 'modules/notifications.json', 'modules/bus.json',
     'modules/todo/data/environment.json', 'modules/todo/data/space-trip01.json', 'modules/todo/trash/space-trip01.json',
     'modules/research/uploads/space-trip01/abc123.png', 'modules/research/uploads/space-trip01/abc123.json', 'modules/todo/versions/1.0.0/module.json',

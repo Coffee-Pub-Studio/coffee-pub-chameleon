@@ -2432,35 +2432,36 @@ $('save-icons').addEventListener('click', async () => {
   }
 });
 
-// Site images (icon, sign-in background): click the picture to change it,
-// Remove to clear it. The icon falls back to the built-in one when unset.
+// Site images (the light and dark icons, the sign-in background): click the picture to change it, Remove to clear it.
+// Each slot shows its own picture only; an unset icon is filled in where it shows by the other one, else the product's mark.
+const SITE_IMAGE_SET = { icon: 'hasIconLight', 'icon-dark': 'hasIconDark', background: 'hasBackground' };
+const SITE_IMAGE_WORDS = { icon: 'Light mode icon', 'icon-dark': 'Dark mode icon', background: 'Sign-in background' };
 function renderSiteImages(b) {
   for (const slot of document.querySelectorAll('#manage [data-site]')) {
     const name = slot.dataset.site;
-    const has = name === 'icon' ? b.hasIcon : b.hasBackground;
+    const has = Boolean(b[SITE_IMAGE_SET[name]]);
     const img = slot.querySelector('img');
-    const showImage = has || name === 'icon';
-    img.hidden = !showImage;
-    if (showImage) img.src = `/img/site/${name}?v=${Date.now()}`;
+    img.hidden = !has;
+    if (has) img.src = `/img/site/${name}?v=${Date.now()}`;
     else img.removeAttribute('src');
-    slot.querySelector('.unset').hidden = showImage;
+    slot.querySelector('.unset').hidden = has;
     slot.classList.toggle('set', has);
     slot.querySelector('[data-action="site-clear"]').hidden = !has;
   }
 }
 
-// A site image (the icon, the sign-in background) from a file the person chose or a pre-made one from the library.
+// A site image (an icon, the sign-in background) from a file the person chose or a pre-made one from the library.
 async function saveSiteImage(name, file) {
   try {
     await api('PUT', `/api/settings/${name}`, file, file.type);
     renderSiteImages(await loadBranding());
-    say(siteStatus(name), `${name} saved`);
+    say(siteStatus(name), `${SITE_IMAGE_WORDS[name]} saved`);
   } catch (err) {
     say(siteStatus(name), err.message, true);
   }
 }
-// Each picture's status line is its section's: the icon's in Basics, the sign-in background's in Sign-in.
-const siteStatus = (name) => $(name === 'icon' ? 'settings-status' : 'login-status');
+// Each picture's status line is its section's: the icons' in Basics, the sign-in background's in Sign-in.
+const siteStatus = (name) => $(name === 'background' ? 'login-status' : 'settings-status');
 $('manage').addEventListener('change', async (event) => {
   const input = event.target;
   if (input.type !== 'file' || !input.closest('[data-site]')) return;
@@ -2483,7 +2484,7 @@ $('manage').addEventListener('click', async (event) => {
   try {
     await api('DELETE', `/api/settings/${name}`);
     renderSiteImages(await loadBranding());
-    say(siteStatus(name), `${name} removed`);
+    say(siteStatus(name), `${SITE_IMAGE_WORDS[name]} removed`);
   } catch (err) {
     say(siteStatus(name), err.message, true);
   }

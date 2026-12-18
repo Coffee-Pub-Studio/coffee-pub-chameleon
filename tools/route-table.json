@@ -52,6 +52,7 @@
   {"kind":"route","method":"GET","path":"/admin","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/img/site/icon","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/favicon.ico","name":null,"part":null},
+  {"kind":"route","method":"GET","path":"/img/site/icon-dark","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/img/site/background","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/img/space/:id","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/img/guest/:slot","name":null,"part":null},
