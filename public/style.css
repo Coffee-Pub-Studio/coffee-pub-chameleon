@@ -1104,7 +1104,7 @@ body.in-space .page-scroll {
 .home-main {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: var(--space-6);
   min-width: 0;
   max-width: 1232px;
   box-sizing: border-box;
@@ -1112,14 +1112,25 @@ body.in-space .page-scroll {
   padding: 24px 24px 40px;
 }
 
-/* The space cards' heading row: the home word as Who's around's title reads. The row takes no room of its own: the
-   list's gap is the space under it. */
+/* The space cards' heading row: the home word as Who's around's title reads; under it (its own line, .space-list-sub) one quiet line on
+   the order. The row takes no room of its own: the list's gap is the space under it. */
 .space-list-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  margin-top: var(--space-4);
   margin-bottom: -6px;
+}
+
+.space-list-sub {
+  margin: calc(var(--space-6) * -1 + var(--space-2)) 0 -6px; /* under the heading, not a gap away from it */
+  color: var(--text-muted);
+  font-size: var(--text-14);
+}
+
+.space-list-sub[hidden] {
+  display: none;
 }
 
 .space-list-title {
@@ -1144,7 +1155,7 @@ body.in-space .page-scroll {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
   align-items: stretch;
-  gap: var(--space-4);
+  gap: var(--space-5);
   min-width: 0;
 }
 
@@ -1198,6 +1209,23 @@ body.in-space .page-scroll {
   justify-content: flex-start;
 }
 
+/* A card that is a door (not the one-line kinds): lifted off the page by a soft shadow, and a little more under the pointer. The
+   shadow and the lift ease; with prefers-reduced-motion the card does not move. */
+.home-main .space-choice:not([data-quiet], .joinable, .requestable, .aside) {
+  box-shadow: var(--shadow-1);
+  transition: background var(--motion-fast), box-shadow var(--motion-base) var(--ease-out), transform var(--motion-base) var(--ease-out);
+}
+
+.home-main .space-choice:not([data-quiet], .joinable, .requestable, .aside):has(a.sdk-open):hover {
+  box-shadow: var(--shadow-3);
+  transform: translateY(-2px);
+}
+
+/* The large card: the one that needs me most, its name a step larger. */
+.space-choice[data-size="large"] .space-choice-name {
+  font-size: var(--text-22);
+}
+
 .space-choice[data-size="large"] {
   grid-column: span 2;
 }
@@ -1206,7 +1234,7 @@ body.in-space .page-scroll {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
   min-width: 0;
 }
 
@@ -1222,14 +1250,15 @@ body.in-space .page-scroll {
   display: inline-grid;
   flex: none;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: 48px;
+  height: 48px;
   overflow: hidden;
   border-radius: var(--radius-round);
   background: var(--wash-ink);
+  box-shadow: inset 0 0 0 1px var(--edge-hairline);
   color: var(--text-muted);
   font-family: var(--font-display);
-  font-size: var(--text-18);
+  font-size: var(--text-22);
   font-weight: var(--weight-strong);
 }
 
@@ -1265,6 +1294,16 @@ body.in-space .page-scroll {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* On a card that is a door the name wraps (two lines at most) rather than lose its end; the one-line kinds keep the ellipsis. */
+.space-choice:not([data-quiet], .joinable, .requestable, .aside) .space-choice-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* The sentence: what the space needs from me, in the strong text; the danger colour when something is late. */
@@ -1332,7 +1371,27 @@ body.in-space .page-scroll {
   display: none;
 }
 
+/* The track on a card and the overview: a medium line, heavier than the strip's thin one, with today's dot larger, so where a space is
+   on its journey reads at a glance. Under it on a card, where it stands in words ("Phase 3 of 5"). */
+.space-choice-track {
+  --jr-line: 6px;
+  --jr-dot: 14px;
+  --jr-dot-top: -4px;
+  margin: var(--space-1) 0 0;
+}
+
 .space-choice-track[hidden] {
+  display: none;
+}
+
+.space-choice-phase-of {
+  margin: calc(-1 * var(--space-2)) 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-12);
+  font-weight: var(--weight-medium);
+}
+
+.space-choice-phase-of[hidden] {
   display: none;
 }
 
@@ -1465,8 +1524,8 @@ body.in-space .page-scroll {
 }
 
 .space-choice:is([data-quiet], .joinable, .requestable, .aside) .space-choice-mono {
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   font-size: var(--text-14);
 }
 
@@ -6702,21 +6761,84 @@ body.chat-window {
   display: none;
 }
 
-/* The date: the page's title, in the display face, one step above every heading under it. */
+/* The head (Thomas, 2026-12-18: Home is the gateway, it should feel personal): the date small over the greeting, the page's largest
+   words (the display face), then one or two sentences of the read's counts, the numbers in the strong text. */
+.today-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding-top: var(--space-4);
+}
+
 .today-date {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-12);
+  font-weight: var(--weight-strong);
+  line-height: 16px;
+  letter-spacing: var(--ls-label);
+  text-transform: uppercase;
+}
+
+.today-greeting {
   margin: 0;
   color: var(--text-primary);
   font-family: var(--font-display);
-  font-size: var(--text-22);
+  font-size: var(--text-40);
   font-weight: var(--weight-strong);
-  line-height: var(--leading-title);
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+.today-summary {
+  max-width: 62ch;
+  margin: var(--space-1) 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-16);
+  line-height: 1.5;
+}
+
+.today-summary b {
+  color: var(--text-primary);
+  font-weight: var(--weight-strong);
+}
+
+.today-greeting[hidden],
+.today-summary[hidden] {
+  display: none;
 }
 
 .today-body {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: var(--space-8);
   min-width: 0;
+}
+
+/* The sections under the focus (This week, Needs you, Today, New since) and the space cards' title: a heading in the display face,
+   sentence case, so each part of the page starts plainly and the eye has places to rest. */
+.today-week-head > .sdk-group-head,
+.today-group > .sdk-group-head,
+.home-main .space-list-title,
+.whos-around-title {
+  color: var(--text-primary);
+  font-family: var(--font-display);
+  font-size: var(--text-22);
+  font-weight: var(--weight-strong);
+  line-height: var(--leading-title);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.today-group > .sdk-group-head > i,
+.home-main .space-list-title > i,
+.whos-around-title > i {
+  font-size: var(--text-16);
+}
+
+.today-group > .sdk-group-head > .sdk-badge {
+  font-family: var(--font-ui);
 }
 
 .today-body:empty {
@@ -6832,7 +6954,26 @@ body.chat-window {
 }
 
 @media (max-width: 640px) {
-  .today-date {
+  .today-head {
+    padding-top: 0;
+  }
+
+  .today-greeting {
+    font-size: var(--text-28);
+  }
+
+  .today-summary {
+    font-size: var(--text-14);
+  }
+
+  .today-body {
+    gap: var(--space-7);
+  }
+
+  .today-week-head > .sdk-group-head,
+  .today-group > .sdk-group-head,
+  .home-main .space-list-title,
+  .whos-around-title {
     font-size: var(--text-18);
   }
 
@@ -6856,6 +6997,100 @@ body.chat-window {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+}
+
+/* The focus: the next step (and Brief me) in the lead column, Then beside it wider than 900px, under it below. */
+.today-focus {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+@media (min-width: 901px) {
+  .today-focus[data-then] {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+}
+
+.today-lead {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+/* The next step on Home: the shared lead banner raised into the page's one hero. A card's surface warmed from its corner by the tone's
+   tint, a rail of the tone's colour down its edge, a soft shadow, and the sentence in the display face. Its words, its button and its
+   tone stay the banner's. */
+.today-next.sdk-banner-lead {
+  gap: var(--space-4);
+  padding: var(--space-6) var(--space-6) var(--space-6) calc(var(--space-6) + var(--space-1));
+  overflow: hidden;
+  border: 1px solid var(--edge-hairline);
+  border-radius: var(--radius-large);
+  background: linear-gradient(135deg, var(--k-tint) 0%, var(--surface-card) 72%);
+  box-shadow: var(--shadow-2);
+}
+
+.today-next.sdk-banner-lead::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--space-1);
+  background: var(--k-fill);
+}
+
+.today-next.sdk-banner-lead > .sdk-banner-icon {
+  width: 40px;
+  height: 40px;
+  font-size: var(--text-18);
+}
+
+.today-next-kicker {
+  color: var(--text-muted);
+  font-size: var(--text-12);
+  font-weight: var(--weight-strong);
+  line-height: 16px;
+  letter-spacing: var(--ls-label);
+  text-transform: uppercase;
+}
+
+.today-next-main {
+  gap: var(--space-2);
+}
+
+.today-next-text {
+  color: var(--text-primary);
+  font-family: var(--font-display);
+  font-size: var(--text-22);
+  font-weight: var(--weight-strong);
+  line-height: 1.3;
+}
+
+.today-next .today-why {
+  margin-top: var(--space-2);
+}
+
+@media (max-width: 640px) {
+  .today-next.sdk-banner-lead {
+    padding: var(--space-4) var(--space-4) var(--space-4) calc(var(--space-4) + var(--space-1));
+  }
+
+  .today-next.sdk-banner-lead > .sdk-banner-icon {
+    width: 32px;
+    height: 32px;
+    font-size: var(--text-16);
+  }
+
+  .today-next-text {
+    font-size: var(--text-18);
+  }
+
+  .today-next.sdk-banner-lead > .sdk-banner-action {
+    min-height: 44px;
+  }
 }
 
 .today-why {
@@ -6976,8 +7211,9 @@ body.chat-window {
   overflow: hidden;
   list-style: none;
   border: 1px solid var(--edge-hairline);
-  border-radius: var(--radius-medium);
+  border-radius: var(--radius-large);
   background: var(--surface-card);
+  box-shadow: var(--shadow-1);
 }
 
 .today-week-day {
@@ -6994,6 +7230,7 @@ body.chat-window {
 
 .today-week-day[data-today] {
   background: color-mix(in srgb, var(--wash-ink) calc(var(--wash-pick) * 0.5), var(--surface-card));
+  box-shadow: inset 0 3px 0 var(--accent-fill); /* today takes the accent (plan-home-vision.md, principle 8) */
 }
 
 .today-week-label {
@@ -7006,7 +7243,18 @@ body.chat-window {
 
 .today-week-label b {
   color: var(--text-primary);
-  font-size: var(--text-14);
+  font-family: var(--font-display);
+  font-size: var(--text-18);
+}
+
+/* Wider than a phone, a day's name at the left of its column and its date large at the right, as a calendar's page. */
+@media (min-width: 901px) {
+  .today-week-label > span[aria-hidden] {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-1);
+  }
 }
 
 .today-week-day[data-today] .today-week-label {
@@ -7169,11 +7417,10 @@ body.chat-window {
 .whos-around {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px 16px 16px;
-  background: var(--bg-section);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-large);
+  gap: var(--space-3);
+  padding: 0;
+  background: none;
+  border: 0;
 }
 
 .whos-around[hidden] {
@@ -7185,11 +7432,6 @@ body.chat-window {
   align-items: center;
   gap: 8px;
   margin: 0;
-  color: var(--text);
-  font-size: var(--text-13);
-  font-weight: var(--weight-strong);
-  letter-spacing: var(--tracking-caps);
-  text-transform: uppercase;
 }
 
 .whos-around-title i {
@@ -7209,9 +7451,10 @@ body.chat-window {
   gap: 10px;
   min-height: 48px;
   padding: 7px 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--edge-hairline);
   border-radius: var(--radius-large);
-  background: var(--bg-card);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-1);
   font-size: var(--text-14);
 }
 
@@ -7288,6 +7531,39 @@ body.chat-window {
   margin: 0;
   color: var(--danger);
   font-size: var(--text-12);
+}
+
+/* Home's entrance (Thomas, 2026-12-18): the head, then each part of the first answer, then each space card rises in a few pixels
+   and fades in, once. A later read is drawn in place, still; with prefers-reduced-motion nothing moves. */
+@keyframes home-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .today-head {
+    animation: home-rise calc(var(--motion-base) * 2) var(--ease-out) backwards;
+  }
+
+  .today-body[data-enter] > * {
+    animation: home-rise calc(var(--motion-base) * 2) var(--ease-out) backwards;
+  }
+
+  .today-body[data-enter] > :nth-child(2) { animation-delay: 60ms; }
+  .today-body[data-enter] > :nth-child(3) { animation-delay: 120ms; }
+  .today-body[data-enter] > :nth-child(n + 4) { animation-delay: 180ms; }
+
+  .home-main .space-choice {
+    animation: home-rise calc(var(--motion-base) * 2) var(--ease-out) backwards;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-main .space-choice:not([data-quiet], .joinable, .requestable, .aside):has(a.sdk-open):hover {
+    transform: none;
+  }
 }
 
 /* Module settings forms (public/module-settings.js) */

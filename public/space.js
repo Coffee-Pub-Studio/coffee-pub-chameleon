@@ -347,7 +347,7 @@ async function loadPresence() {
     // The invitation to a private conversation (an aside, so a call) is offered only where there can be one.
     const canInvite = features.callService && features.conferenceEnabled && features.allowPrivate;
     if (!guestMode) initDashboard({ users, spaces: presenceSpaces, me: me?.key }, { openInSpace, joinSpace: canInvite ? joinInvitedSpace : null });
-    if (!guestMode) initToday({ enterSpace: enterFromCard, spaces: takeSpaceRows }); // Today on Home (plan-today.md, phases 1b and 3): wired once, reads itself as Home shows; its `spaces` are the rows
+    if (!guestMode) initToday({ enterSpace: enterFromCard, spaces: takeSpaceRows, who: () => me }); // Today on Home (plan-today.md, phases 1b and 3): wired once, reads itself as Home shows; its `spaces` are the rows
     reconcileGhostTiles();
     renderGuestLink();
     updateRecallButton();
@@ -738,6 +738,13 @@ function paintPhase(box, s, pace, show) {
   track.hidden = !segments || !segments.length;
   const key = segments ? JSON.stringify(segments) : '';
   if (track.dataset.key !== key) { track.dataset.key = key; track.dataset.width = ''; track._segments = segments; }
+  // Under a card's track, where it stands in words ("Phase 3 of 5", the read's `phases.label.of`); the overview has none.
+  const phaseOf = box.querySelector('[data-phase-of]');
+  if (phaseOf) {
+    const of = !track.hidden && s.phases.label && typeof s.phases.label.of === 'string' ? s.phases.label.of : '';
+    phaseOf.textContent = of;
+    phaseOf.hidden = !of;
+  }
   return { words, showPace };
 }
 // A card's module buttons: drawn again only when its doors change (a button keeps its focus across Today's reads).
@@ -918,6 +925,7 @@ function renderSpaces() {
   }
   // What Home does not show yet: said under the cards once there is a space to say it of.
   if ($('home-gap')) $('home-gap').hidden = !mine.length;
+  if ($('space-list-sub')) $('space-list-sub').hidden = mine.length < 2; // the order is only worth saying with two or more
   layoutSpaceTracks();
   renderSpaceListHead();
   paintOverview();
@@ -939,7 +947,7 @@ function paintRequestCard(card, r) {
   go.removeAttribute('title');
   card.querySelector('.space-choice-name').textContent = r.name;
   card.querySelector('[data-back]').hidden = true;
-  for (const sel of ['[data-lead]', '[data-where]', '[data-track]', '[data-money]', '[data-doors]', '[data-foot]', '[data-call]']) card.querySelector(sel).hidden = true;
+  for (const sel of ['[data-lead]', '[data-where]', '[data-track]', '[data-phase-of]', '[data-money]', '[data-doors]', '[data-foot]', '[data-call]']) card.querySelector(sel).hidden = true;
   card.querySelector('[data-said]').textContent = '';
   const desc = card.querySelector('.space-choice-desc');
   desc.textContent = r.description || '';

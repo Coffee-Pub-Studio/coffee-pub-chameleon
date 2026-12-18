@@ -48,6 +48,11 @@
 // one, the space's name, and "+N more" for the rest. An entry opens its object as a row does. A day with nothing says nothing; a week
 // with nothing is not drawn at all.
 //
+// The head and the focus (Thomas, 2026-12-18: Home is the gateway, it should feel personal and show progress): over the date a greeting
+// by the time of day with the person's first name, and one or two sentences of the read's own counts (how many things need you and
+// across how many spaces, how many spaces are on pace or ahead). The next step leads a two-column focus with Then beside it where there
+// is room. The first answer rises in once; a later read is drawn in place, and nothing moves with prefers-reduced-motion.
+//
 // A space's overview (plan-home-vision.md, phase 6, first cut): space.js draws the page at "/?overview=<space>"; overviewHtml gives it
 // this read's lists for that one space with the same pieces (the Needs you rows, the week's entries, what is new by module), and a
 // click on one opens it as here (onOverviewClick).
@@ -58,7 +63,8 @@ import { openRef } from '/dashboard.js';
 const SHOWN = 5; // rows a group shows before "N more"
 const $ = (id) => document.getElementById(id);
 
-let hooks = { enterSpace: null, spaces: null };
+let hooks = { enterSpace: null, spaces: null, who: null };
+let entered = false; // the first answer has been drawn once: the entrance plays only then (never on a later read)
 let started = false;
 let refused = false; // the route said no (a guest, the access key, an agent): nothing is drawn, nothing is asked again
 let loaded = false; // a first answer is drawn: later reads keep it in place until the next answer
@@ -85,6 +91,44 @@ function dayHeading(ymd) {
   return new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' }).format(new Date(ms));
 }
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+// The head (Thomas, 2026-12-18: Home is the gateway, it should feel personal): a greeting by the time of day with the person's first
+// name (the signed-in account's own, handed in by space.js), then one or two short sentences from the read's own counts. Nothing is
+// written that the read does not say.
+function greetingWords(nowMs = Date.now()) {
+  const h = new Date(nowMs).getHours();
+  const part = h >= 5 && h < 12 ? 'morning' : h >= 12 && h < 18 ? 'afternoon' : 'evening';
+  const who = hooks.who ? hooks.who() : null;
+  const first = who && typeof who.displayName === 'string' ? who.displayName.trim().split(/\s+/)[0] : '';
+  return `Good ${part}${first ? `, ${first}` : ''}`;
+}
+// "6 things need you across 3 spaces, 1 late. 2 spaces are on pace and 1 is ahead." The counts are the read's: Needs you, and each
+// space row's pace (`phases.pace.state`). '' before the first answer or for a person in no space.
+function summaryHtml(needs, on, spaces) {
+  const b = (t) => `<b>${escapeHtml(t)}</b>`;
+  const spaceWords = (n) => plural(n, word('space'), word('space', { many: true }));
+  const out = [];
+  if (needs.length) {
+    const where = new Set(needs.map((r) => r.space && r.space.id).filter(Boolean));
+    const late = needs.filter((r) => r.why === 'overdue').length;
+    out.push(`${b(plural(needs.length, 'thing', 'things'))} ${needs.length === 1 ? 'needs' : 'need'} you${where.size > 1 ? ` across ${b(spaceWords(where.size))}` : ''}${late ? `, ${b(`${late} late`)}` : ''}.`);
+  } else if (on.length) {
+    out.push(`Nothing needs you right now, and ${b(plural(on.length, 'thing is', 'things are'))} on today.`);
+  } else out.push('Nothing needs you right now.');
+  const state = (x) => (x && x.phases && x.phases.pace && typeof x.phases.pace.state === 'string' ? x.phases.pace.state : '');
+  const onPace = spaces.filter((x) => state(x) === 'on').length;
+  const ahead = spaces.filter((x) => state(x) === 'ahead').length;
+  if (onPace && ahead) out.push(`${b(spaceWords(onPace))} ${onPace === 1 ? 'is' : 'are'} on pace and ${b(String(ahead))} ${ahead === 1 ? 'is' : 'are'} ahead.`);
+  else if (onPace) out.push(`${b(spaceWords(onPace))} ${onPace === 1 ? 'is' : 'are'} on pace.`);
+  else if (ahead) out.push(`${b(spaceWords(ahead))} ${ahead === 1 ? 'is' : 'are'} ahead of plan.`);
+  return out.join(' ');
+}
+function paintHead({ summary = '' } = {}) {
+  const greet = $('today-greeting');
+  if (greet) { greet.textContent = greetingWords(); greet.hidden = false; }
+  const sum = $('today-summary');
+  if (sum) { sum.innerHTML = summary; sum.hidden = !summary; }
+}
 // What a row says at its end: why it needs the person, or when it is on.
 function rowWhen(r) {
   if (r.why === 'overdue') return `Overdue by ${plural(Math.max(1, -(r.days || 0)), 'day', 'days')}`;
@@ -504,6 +548,7 @@ function draw(data) {
   readDay = typeof data.day === 'string' ? data.day : '';
   spacesById = new Map((Array.isArray(data.spaces) ? data.spaces : []).filter((x) => x && x.id).map((x) => [x.id, x]));
   let html = '';
+  // The focus: the next step (and Brief me) in the lead column, Then beside it where there is room (.today-focus).
   if (data.next && data.next.text) {
     const toObject = isRef(nextRow && nextRow.ref) || Boolean(askHref(nextRow)); // an object, or an ask: Open; a space: Enter
     // The next step is the page's lead (the shared banner's lead size), in its status colour (principle 8): a call running now in
@@ -515,14 +560,15 @@ function draw(data) {
     const label = toObject ? 'Open' : verb('enter');
     html += `<div class="sdk-banner sdk-banner-lead today-next" id="today-next" data-kind="${kind}" data-why="${escapeHtml(data.next.why)}"${why ? ' data-context' : ''}>`
       + `<span class="sdk-banner-icon" aria-hidden="true"><i class="fa-solid fa-${glyph}"></i></span>`
-      + `<div class="sdk-banner-text today-next-main"><span id="today-next-text">${escapeHtml(data.next.text)}</span>${why}</div>`
+      + `<div class="sdk-banner-text today-next-main"><span class="today-next-kicker">${data.next.why === 'now' ? 'Happening now' : 'Start here'}</span><span class="today-next-text" id="today-next-text">${escapeHtml(data.next.text)}</span>${why}</div>`
       + `<button class="btn btn-primary sdk-banner-action" type="button" id="today-next-go" aria-describedby="today-next-text">${escapeHtml(label)}</button></div>`;
   }
   // Brief me, under the next step: only where the server offers it.
   if (data.brief === true) html += briefHtml();
   else brief = { state: 'idle', text: '', error: '' };
-  // Then: what comes after the next step, under it.
-  if (data.next && data.next.text) html += thenHtml(needs, nextRow);
+  // Then: what comes after the next step, beside it (under it on a narrow screen).
+  const then = data.next && data.next.text ? thenHtml(needs, nextRow) : '';
+  if (html || then) html = `<div class="today-focus"${then ? ' data-then' : ''}><div class="today-lead">${html}</div>${then}</div>`;
   // The week: the next seven days across the spaces, under the next step and Then; nothing when it holds nothing.
   html += weekHtml(data.week);
   html += groupHtml('needs', 'Needs you', 'fa-solid fa-circle-exclamation', needs, 0, rowHtml, tallyHtml(needs));
@@ -534,6 +580,13 @@ function draw(data) {
   html += groupHtml('new', sinceTitle(data.since), 'fa-solid fa-clock-rotate-left', changed, 0, changedHtml);
   if (!needs.length && !on.length && !changed.length && !data.start) html += '<p class="sdk-empty-line" id="today-empty"><i class="fa-solid fa-mug-hot" aria-hidden="true"></i> Nothing needs you today.</p>';
   body.innerHTML = html;
+  paintHead({ summary: data.start && data.start.reason === 'no-spaces' ? '' : summaryHtml(needs, on, Array.isArray(data.spaces) ? data.spaces : []) });
+  // The first answer rises in once (style.css, .today-body[data-enter]); a later read is drawn in place, still.
+  if (!entered) {
+    entered = true;
+    body.setAttribute('data-enter', '');
+    setTimeout(() => body.removeAttribute('data-enter'), 1200);
+  }
   // The start slot (onboarding's seam): no spaces, or spaces with nothing in them yet.
   if (data.start) {
     const none = data.start.reason === 'no-spaces';
@@ -556,6 +609,7 @@ function drawLoading() {
   const section = $('today');
   section.setAttribute('aria-busy', 'true');
   $('today-date').textContent = dayHeading(localDay());
+  paintHead();
   const skel = '<div class="sdk-skel-row"><span class="sdk-skel sdk-skel-dot"></span><span class="sdk-skel-stack"><span class="sdk-skel sdk-skel-title"></span><span class="sdk-skel sdk-skel-line" style="--w: 60%"></span></span></div>';
   $('today-body').innerHTML = `<div class="sdk-skel-list today-loading" aria-hidden="true">${skel.repeat(3)}</div>`;
   $('today-start').hidden = true;
@@ -738,6 +792,7 @@ export function markSpaceSeen(id) {
 export function initToday(h = {}) {
   if (h.enterSpace) hooks.enterSpace = h.enterSpace;
   if (h.spaces) hooks.spaces = h.spaces;
+  if (h.who) hooks.who = h.who;
   if (started || !$('today')) return;
   started = true;
   $('today').addEventListener('click', onClick);
