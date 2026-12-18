@@ -593,6 +593,10 @@ async function main() {
           await tab.click('#overview-back');
           expect(await until(tab, `document.getElementById('overview').hidden && !document.querySelector('#home .home-main').hidden && location.search === ''`, 'Home again'), '1280: Back did not return to Home');
           expect(await tab.eval(`document.activeElement?.closest('.space-choice')?.dataset.space === ${JSON.stringify(A)}`), '1280: after Back, focus is not on Portugal\'s card');
+          // Home comes back as it was: the cards' grid at its width (not one column, measured while hidden), and the page not scrolled
+          // past its top by the focus put back on the card.
+          const back = await tab.eval(`({ cols: document.getElementById('spaces').dataset.cols, top: Math.round(document.getElementById('today').getBoundingClientRect().top) })`);
+          expect(back.cols === '3' && back.top >= 0, `1280: Home after Back is ${JSON.stringify(back)} (the cards' columns, the top of Today)`);
           // Linden Bakery's Overview link: its late task, its pace, who is here, what is new by module, and the browser's Back.
           await tab.click(`#spaces .space-choice[data-space="${B}"] a[data-overview]`);
           expect(await until(tab, `!document.getElementById('overview').hidden && document.getElementById('overview-name').textContent === 'Linden Bakery'`, 'Linden Bakery\'s overview'), '1280: the Overview link did not open the overview');

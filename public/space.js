@@ -825,6 +825,9 @@ function layoutCards() {
   const list = $('spaces');
   if (!list) return;
   const width = list.getBoundingClientRect().width;
+  // Hidden (Home behind a space's overview, or a canvas): no width to measure, so the grid it had stays; laid out as one column, Home
+  // would come back as one for a frame, and the focus put back on a card would scroll the page to where that card was in it.
+  if (!width) return;
   const cols = width >= 960 ? 3 : width >= 600 ? 2 : 1;
   const all = [...list.querySelectorAll(':scope > .space-choice')];
   for (const c of all) if (c.matches(ONE_LINE)) { c.style.gridColumn = ''; c.removeAttribute('data-span'); }
@@ -1170,6 +1173,7 @@ function paintOverview({ focus = false, from = '' } = {}) {
     const was = !box.hidden;
     box.hidden = true;
     main.hidden = false;
+    if (was) layoutCards(); // the grid for the width it has again, before a card takes the focus (cards drawn while hidden)
     if (was && from) { // back on Home: the card it was opened from
       const card = $('spaces')?.querySelector(`[data-space="${CSS.escape(from)}"]`);
       const link = card?.querySelector('a[data-overview]:not([hidden])') || card?.querySelector('a[data-go]');
