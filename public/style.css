@@ -6843,7 +6843,7 @@ body.chat-window {
 .today-body {
   display: flex;
   flex-direction: column;
-  gap: var(--space-8);
+  gap: var(--space-7);
   min-width: 0;
 }
 
@@ -6928,7 +6928,7 @@ body.chat-window {
   }
 
   .today-body {
-    gap: var(--space-7);
+    gap: var(--space-6);
   }
 
   .today-week-head > .sdk-group-head,
@@ -6954,12 +6954,14 @@ body.chat-window {
   gap: var(--space-3);
 }
 
-/* The focus: the next step (and Brief me) in the lead column, Then beside it wider than 900px, under it below. */
+/* The focus: the next step (and Brief me) in the lead column, Then beside it wider than 900px, under it below. Wider than 900px the two
+   are one row of two cards of one height (Thomas, 2026-12-18: "Then" is the same card as the hero, level with it, and no giant empty
+   spaces); the opened "All N that need you" list runs under both. tools/check-home-flow.mjs holds this. */
 .today-focus {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  align-items: start;
-  gap: var(--space-6);
+  align-items: stretch;
+  gap: var(--space-5);
   min-width: 0;
 }
 
@@ -6969,6 +6971,10 @@ body.chat-window {
   }
 }
 
+.today-focus > .today-needs {
+  grid-column: 1 / -1;
+}
+
 .today-lead {
   display: flex;
   flex-direction: column;
@@ -6976,25 +6982,68 @@ body.chat-window {
   min-width: 0;
 }
 
-/* The next step on Home: the shared lead banner raised into the page's one hero. A card's surface warmed from its corner by the tone's
-   tint, a rail of the tone's colour down its edge, a soft shadow, and the sentence in the display face. Its words, its button and its
-   tone stay the banner's. */
-.today-next.sdk-banner-lead {
-  gap: var(--space-4);
-  padding: var(--space-6) var(--space-6) var(--space-6) calc(var(--space-6) + var(--space-1));
-  overflow: hidden;
+.today-lead > .today-next {
+  flex: 1 1 auto;
+}
+
+/* Home's top cards, one look for all three: the next step, Then and the week. The shared card's surface, hairline and large corner
+   (system.css, .sdk-card), the second shadow, and one padding. No coloured edge anywhere (design-theme.md, rule 8; Thomas, 2026-12-18:
+   the edge bars are banned): the next step's tone is a tint washed in from its corner, today in the week is a fill. */
+.today-next.sdk-banner-lead,
+.today-then.sdk-card,
+.today-week-days {
+  box-sizing: border-box;
   border: 1px solid var(--edge-hairline);
   border-radius: var(--radius-large);
-  background: linear-gradient(135deg, var(--k-tint) 0%, var(--surface-card) 72%);
+  background-color: var(--surface-card);
   box-shadow: var(--shadow-2);
 }
 
-.today-next.sdk-banner-lead::before {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: var(--space-1);
-  background: var(--k-fill);
+.today-next.sdk-banner-lead,
+.today-then.sdk-card {
+  padding: var(--space-6);
+}
+
+/* The next step: the shared lead banner raised into the page's one hero, its sentence in the display face. Its words, its button and its
+   tone stay the banner's. Laid out as a card: the icon and the words at the top, Open and Brief me at the foot, so when the card is as
+   tall as Then beside it the room falls between the two and not as a hole under the button. */
+.today-next.sdk-banner-lead {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-rows: auto 1fr auto;
+  align-items: start;
+  gap: var(--space-4) var(--space-3);
+  overflow: hidden;
+  background-image: linear-gradient(135deg, var(--k-tint) 0%, transparent 72%);
+}
+
+.today-next > .sdk-banner-icon {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.today-next > .today-next-main {
+  grid-column: 2 / -1;
+  grid-row: 1;
+}
+
+.today-next > .sdk-banner-action {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: end;
+  justify-self: start;
+}
+
+.today-next > .today-brief {
+  grid-column: 3;
+  grid-row: 2;
+  align-self: end;
+  color: var(--text-primary);
+}
+
+.today-next > .today-brief:is([data-state="shown"], [data-state="error"]) {
+  grid-column: 2 / -1;
+  grid-row: 3;
 }
 
 .today-next.sdk-banner-lead > .sdk-banner-icon {
@@ -7029,8 +7078,28 @@ body.chat-window {
 }
 
 @media (max-width: 640px) {
+  .today-next.sdk-banner-lead,
+  .today-then.sdk-card {
+    padding: var(--space-4);
+  }
+
   .today-next.sdk-banner-lead {
-    padding: var(--space-4) var(--space-4) var(--space-4) calc(var(--space-4) + var(--space-1));
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+
+  .today-next > .sdk-banner-action,
+  .today-next > .today-brief,
+  .today-next > .today-brief:is([data-state="shown"], [data-state="error"]) {
+    grid-column: 1 / -1;
+  }
+
+  .today-next > .today-brief {
+    grid-row: 3;
+  }
+
+  .today-next > .sdk-banner-action {
+    justify-self: stretch;
   }
 
   .today-next.sdk-banner-lead > .sdk-banner-icon {
@@ -7099,21 +7168,63 @@ body.chat-window {
   color: var(--text-muted);
 }
 
-/* Then: up to three rows after the next step, as Home's other groups are drawn, and the button to the whole of Needs you. */
-.today-then {
+/* Then: a card like the next step's (above), its small caps label inside at the top, then up to three rows, then the button to the
+   whole of Needs you at its foot. The rows run to the card's sides with a hairline between, and share the card's height evenly, so a
+   Then shorter than the next step beside it has no hole at its foot. */
+.today-then.sdk-card {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-3);
   min-width: 0;
 }
 
 .today-then > .sdk-group-head {
   margin: 0;
-  padding-bottom: 0;
+  padding: 0;
   border-bottom: 0;
 }
 
-/* "All N that need you": a disclosure under Then (aria-expanded), its chevron turned while open; the whole Needs you list under it. */
+.today-then > .today-list[data-joined] {
+  flex: 1 1 auto;
+  margin-inline: calc(-1 * var(--space-6));
+  border: 0;
+  border-top: 1px solid var(--edge-hairline);
+  border-bottom: 1px solid var(--edge-hairline);
+  border-radius: 0;
+  background: transparent;
+}
+
+.today-then > .today-list[data-joined]:last-child {
+  margin-bottom: calc(-1 * var(--space-6));
+  border-bottom: 0;
+}
+
+.today-then > .today-list[data-joined] > li {
+  display: flex;
+  flex: 1 1 auto;
+}
+
+.today-then > .today-list[data-joined] :where(.sdk-row) {
+  flex: 1 1 auto;
+  padding-inline: var(--space-6);
+}
+
+@media (max-width: 640px) {
+  .today-then > .today-list[data-joined] {
+    margin-inline: calc(-1 * var(--space-4));
+  }
+
+  .today-then > .today-list[data-joined] :where(.sdk-row) {
+    padding-inline: var(--space-4);
+  }
+
+  .today-then > .today-list[data-joined]:last-child {
+    margin-bottom: calc(-1 * var(--space-4));
+  }
+}
+
+/* "All N that need you": a disclosure at Then's foot (aria-expanded), its chevron turned while open; the whole Needs you list under
+   both cards. */
 .today-then-all {
   align-self: flex-start;
   gap: var(--space-1);
@@ -7180,10 +7291,6 @@ body.chat-window {
   padding: 0;
   overflow: hidden;
   list-style: none;
-  border: 1px solid var(--edge-hairline);
-  border-radius: var(--radius-large);
-  background: var(--surface-card);
-  box-shadow: var(--shadow-1);
 }
 
 .today-week-day {
@@ -7198,9 +7305,9 @@ body.chat-window {
   border-left: 1px solid var(--edge-hairline);
 }
 
+/* Today is a fill, the selected wash over the card (design-theme.md, rule 8, --selected-bg): no edge. */
 .today-week-day[data-today] {
-  background: color-mix(in srgb, var(--wash-ink) calc(var(--wash-pick) * 0.5), var(--surface-card));
-  box-shadow: inset 0 3px 0 var(--accent-fill); /* today takes the accent (plan-home-vision.md, principle 8) */
+  background: color-mix(in srgb, var(--wash-ink) var(--wash-pick), var(--surface-card));
 }
 
 /* The Late column (design 5b): first, a little wider, on the danger tint, its label in the danger text with the count large; each entry
@@ -7298,9 +7405,15 @@ body.chat-window {
   min-width: 0;
 }
 
+/* A long title stops at two lines (the whole of it is the entry's tooltip), so one long name does not make the strip tall. */
 .today-week-title {
+  display: -webkit-box;
+  overflow: hidden;
   overflow-wrap: anywhere;
   font-weight: var(--weight-medium);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
 .today-week-time {
