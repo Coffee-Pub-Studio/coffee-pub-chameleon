@@ -13,6 +13,9 @@
  *     not theirs; its "N need you" and new counts match `needs` and `changed`; what is for me first, then by last visit;
  *     up to two fact chips in their order, none from a module the person may not read; the phases are the status strip's,
  *     from public/phases.js; an owner gets ask rows for requests to enter (rule 5), a member none, and an answer clears it.
+ *   - The week and the doors (plan-home-vision.md, phases 5 and 7): `week` is seven days from today, grouped by day, edges in and
+ *     out, all-day first, five a day with `more`, a poll closing a decision, none from a closed or foreign space or an unreadable
+ *     module; each space row's `doors` are its readable modules in order with their needs.
  *   - A person in 30 spaces, each with tasks, events and polls, the travel template's phases and three facts: one request
  *     answers, in a sensible time, with at most 50 rows a group and a row for every space.
  * No network beyond localhost.
@@ -485,7 +488,7 @@ try {
   });
 
   // --- where things stand (phase 3) --------------------------------------------------------------------------------------
-  const SPACE_KEYS = ['changed', 'faces', 'facts', 'factsAt', 'here', 'icon', 'id', 'inCall', 'name', 'needs', 'phases', 'visited'];
+  const SPACE_KEYS = ['changed', 'doors', 'faces', 'facts', 'factsAt', 'here', 'icon', 'id', 'inCall', 'name', 'needs', 'phases', 'visited'];
   const rowOf = (r, id) => r.json.spaces.find((x) => x.id === id);
 
   await test('server: spaces is one row a space I may enter, with its counts matching needs; nothing of a space not mine or closed', async () => {
@@ -825,6 +828,114 @@ try {
     assert.ok(cold < 3000, `the first read took ${Math.round(cold)} ms`);
     assert.ok(warm < 1000, `a kept read took ${Math.round(warm)} ms`);
   });
+
+  // --- the week and the doors (documentation/plans/plan-home-vision.md, phases 5 and 7) --------------------------------------
+  let wk = null;
+  try {
+    wk = await startServer(fs.mkdtempSync(path.join(os.tmpdir(), 'check-today-week-')));
+    const w = await seedBase(wk);
+    const ann = await w.mk('ann');
+    const ben = await w.mk('ben');
+    const W = await w.space('Week Space', [ann.key, ben.key]);
+    const X = await w.space('Closed Week', [ann.key, ben.key]);
+    const Y = await w.space('Ben Only', [ben.key]);
+    const wToday = (who) => wk.call('GET', `/api/today?tz=${NY}`, { token: who.token });
+    const dayOf = (r, d) => r.json.week.find((x) => x.day === nyDay(d));
+    const titles = (r, d) => dayOf(r, d).entries.map((e) => e.title);
+    for (const [m, key, value] of [
+      event('y', 'Yesterday event', nyAt(9, 0, -1), nyAt(10, 0, -1)),
+      event('d0', 'Today late talk', nyAt(18, 0, 0), nyAt(19, 0, 0)),
+      event('d6', 'Day six event', nyAt(9, 0, 6), nyAt(10, 0, 6)),
+      event('d7', 'Day seven event', nyAt(9, 0, 7), nyAt(10, 0, 7)),
+      event('g1', 'Group morning', nyAt(8, 0, 1), nyAt(9, 0, 1)),
+      event('g2', 'Group noon', nyAt(12, 0, 1), nyAt(13, 0, 1)),
+      event('g3', 'Group all day', nyDay(1), nyDay(1), { allDay: true }),
+      ...[1, 2, 3, 4, 5, 6, 7].map((i) => event(`c${i}`, `Crowd ${i}`, nyAt(8 + i, 0, 2), nyAt(9 + i, 0, 2))),
+      task('late', 'Overdue task', nyDay(-2)), task('due3', 'Due in three', nyDay(3)), task('due6', 'Due on six', nyDay(6)), task('due7', 'Due on seven', nyDay(7)),
+      task('donee', 'Done soon', nyDay(2), true),
+      poll('pv', 'Vote soon?', Date.now() + 3 * 86400000), poll('pf', 'Vote far?', Date.now() + 9 * 86400000),
+    ]) await w.put(m, key, value, W);
+    for (const [m, key, value] of [event('xe', 'SECRET closed week event', nyAt(12, 0, 1), nyAt(13, 0, 1)), task('xt', 'SECRET closed week task', nyDay(2))]) await w.put(m, key, value, X);
+    for (const [m, key, value] of [event('ye', 'SECRET ben only event', nyAt(12, 0, 1), nyAt(13, 0, 1))]) await w.put(m, key, value, Y);
+    assert.equal((await wk.call('PATCH', `/api/spaces/${X}`, { token: w.admin, body: { closed: true } })).status, 200);
+
+    await test('week: seven days from today, grouped by day, the edges in and out', async () => {
+      const r = await wToday(ann);
+      assert.equal(r.status, 200, r.text);
+      assert.deepEqual(r.json.week.map((x) => x.day), [0, 1, 2, 3, 4, 5, 6].map(nyDay), 'seven days, today first, empty ones too');
+      assert.deepEqual(titles(r, 0), ['Today late talk']);
+      assert.deepEqual(titles(r, 6).sort(), ['Day six event', 'Due on six']);
+      assert.ok(!JSON.stringify(r.json.week).includes('Day seven event') && !JSON.stringify(r.json.week).includes('Due on seven'), 'day seven is outside');
+      assert.ok(!JSON.stringify(r.json.week).includes('Yesterday event'), 'yesterday is outside');
+      assert.ok(!JSON.stringify(r.json.week).includes('Overdue task'), 'late rows stay in needs');
+      assert.ok(r.json.needs.some((x) => x.title === 'Overdue task'), 'and are there');
+      assert.ok(!JSON.stringify(r.json.week).includes('Done soon'), 'done is not on it');
+      const e = dayOf(r, 6).entries.find((x) => x.title === 'Day six event');
+      assert.deepEqual(e, { space: { id: W, name: 'Week Space', icon: e.space.icon }, module: e.module, title: 'Day six event', kind: 'event', time: nyAt(9, 0, 6), allDay: false, ref: { module: 'calendar', kind: 'event', scope: 'space', space: W, id: 'd6' } });
+      assert.equal(e.module.id, 'calendar');
+      const due = dayOf(r, 3).entries.find((x) => x.title === 'Due in three');
+      assert.deepEqual([due.kind, due.time, due.allDay], ['due', null, true]);
+    });
+    await test('week: a day is all-day first, then by time; a poll closing is a decision', async () => {
+      const r = await wToday(ann);
+      assert.deepEqual(titles(r, 1), ['Group all day', 'Group morning', 'Group noon']);
+      const poll3 = dayOf(r, 3).entries.find((x) => x.title === 'Vote soon?');
+      assert.equal(poll3.kind, 'decision');
+      assert.ok(!JSON.stringify(r.json.week).includes('Vote far?'), 'a poll closing after the week is not on it');
+      assert.equal((await wk.call('PUT', `/api/modules/polls/data/${encodeURIComponent(`vote:pv:${ann.key}`)}?scope=space&space=${W}`, { token: ann.token, body: { value: { options: ['a'] } } })).status, 200);
+      assert.ok(!JSON.stringify((await wToday(ann)).json.week).includes('Vote soon?'), 'voted, it leaves her week');
+      assert.ok(JSON.stringify((await wToday(ben)).json.week).includes('Vote soon?'), 'but not his');
+    });
+    await test('week: at most five entries a day, the rest counted in more', async () => {
+      const r = await wToday(ann);
+      const d = dayOf(r, 2);
+      assert.equal(d.entries.length, 5);
+      assert.equal(d.more, 2);
+      assert.deepEqual(d.entries.map((e) => e.title), ['Crowd 1', 'Crowd 2', 'Crowd 3', 'Crowd 4', 'Crowd 5']);
+      assert.equal(dayOf(r, 1).more, 0);
+    });
+    await test('week: no closed space, no space not theirs, and only what their role may read or do', async () => {
+      const a = await wToday(ann);
+      assert.doesNotMatch(a.text, /SECRET|Closed Week|Ben Only/);
+      assert.ok(!a.text.includes(X) && !a.text.includes(Y));
+      const b = await wToday(ben);
+      assert.match(b.text, /SECRET ben only event/, 'ben has his own space');
+      assert.doesNotMatch(b.text, /SECRET closed week/, 'closed, even for a member of it');
+      const role = (body) => wk.call('PATCH', '/api/roles/member', { token: w.admin, body });
+      assert.equal((await role({ 'module.todo.edit': false })).status, 200);
+      const noTodo = await wToday(ann);
+      assert.ok(!JSON.stringify(noTodo.json.week).includes('Due in three'), 'without To-do edit, nothing is due for her');
+      assert.ok(JSON.stringify(noTodo.json.week).includes('Day six event'));
+      assert.equal((await role({ 'module.calendar.view': false })).status, 200);
+      const noCal = await wToday(ann);
+      assert.ok(!JSON.stringify(noCal.json.week).includes('Day six event'), 'without Calendar view, no events');
+      assert.equal((await role({ 'module.todo.edit': true, 'module.calendar.view': true })).status, 200);
+    });
+    await test('doors: the modules on in a space that the person may read, in module order, with their needs', async () => {
+      const r = await wToday(ann);
+      const row = r.json.spaces.find((x) => x.id === W);
+      assert.deepEqual(row.doors.map((d) => d.module), ['calendar', 'todo', 'polls']);
+      assert.ok(row.doors.every((d) => typeof d.name === 'string' && d.name && Number.isInteger(d.needs)));
+      const need = Object.fromEntries(row.doors.map((d) => [d.module, d.needs]));
+      assert.deepEqual(need, { calendar: 0, todo: 1, polls: r.json.needs.filter((x) => x.module.id === 'polls').length });
+      assert.equal(row.doors.reduce((n, d) => n + d.needs, 0), row.needs, 'the doors add up to the space\'s needs');
+      assert.deepEqual(r.json.spaces.find((x) => x.id === W).doors.map((d) => d.name), row.doors.map((d) => d.name));
+      assert.ok(!r.json.spaces.some((x) => x.id === X || x.id === Y), 'no door for a space not theirs or closed');
+    });
+    await test('doors: a module the role may not read gives no door, and a module turned off none', async () => {
+      const role = (body) => wk.call('PATCH', '/api/roles/member', { token: w.admin, body });
+      assert.equal((await role({ 'module.calendar.view': false })).status, 200);
+      const hidden = (await wToday(ann)).json.spaces.find((x) => x.id === W);
+      assert.deepEqual(hidden.doors.map((d) => d.module), ['todo', 'polls'], 'no Calendar door without Calendar view');
+      assert.equal((await role({ 'module.calendar.view': true })).status, 200);
+      const off = await wk.call('PATCH', '/api/modules/polls', { token: w.admin, body: { enabled: false } });
+      assert.equal(off.status, 200, off.text);
+      assert.deepEqual((await wToday(ann)).json.spaces.find((x) => x.id === W).doors.map((d) => d.module), ['calendar', 'todo'], 'Polls off, no door');
+    });
+  } catch (err) {
+    failed += 1;
+    console.error(`FAIL the week server could not be set up\n${err.stack || err}`);
+  }
 } catch (err) {
   failed += 1;
   console.error(`FAIL the server could not be set up\n${err.stack || err}`);
