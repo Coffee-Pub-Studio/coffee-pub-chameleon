@@ -1525,6 +1525,16 @@ body.in-space .page-scroll {
   max-width: 100%;
 }
 
+/* The pace after the phase words: one line, never cut (the facts give way first). */
+.space-choice-pace {
+  flex: none;
+  white-space: nowrap;
+}
+
+.space-choice-pace[hidden] {
+  display: none;
+}
+
 .space-choice-facts {
   display: flex;
   flex: 0 1 auto;
@@ -1632,12 +1642,21 @@ body.in-space .page-scroll {
   white-space: nowrap;
 }
 
-/* A phone: the row keeps its name, its phase words, its track and its counts; the fact chips and the faces give way. */
+/* A phone: the row keeps its name, its phase words, its pace, its track and its counts; the fact chips and the faces give way, and the
+   phase words are cut before the pace. */
 @media (max-width: 640px) {
   .space-choice-facts,
   .space-choice-people,
   .space-choice-call-words {
     display: none;
+  }
+
+  .space-choice-words {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 }
 
@@ -6698,7 +6717,8 @@ body.chat-window {
   padding: 0 var(--space-0);
 }
 
-.today-row {
+.today-row,
+.today-then-row {
   color: var(--text-primary);
   text-decoration: none;
 }
@@ -6723,7 +6743,8 @@ body.chat-window {
 }
 
 /* The status label at a late or due row's end (overdue, due today) keeps to one line. */
-.today-row > .sdk-status.sdk-row-meta {
+.today-row > .sdk-status.sdk-row-meta,
+.today-then-row > .sdk-status.sdk-row-meta {
   flex: none;
   white-space: nowrap;
 }
@@ -6787,6 +6808,106 @@ body.chat-window {
   .today-new-count {
     width: 40px;
   }
+}
+
+/* The focus, with its context (plan-home-vision.md, phase 2). The next step's sentence, then Why now under it, in the banner's own
+   text column: a hairline, a small caps head and a short list, each line words with its shape (the lateness line, a status label,
+   a quiet icon). With a Why now the icon and the button keep to the top. */
+.today-next[data-context] {
+  align-items: flex-start;
+}
+
+.today-next-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.today-why {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--edge-hairline);
+}
+
+.today-why-head {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-12);
+  font-weight: var(--weight-strong);
+  line-height: 16px;
+  letter-spacing: var(--ls-label);
+  text-transform: uppercase;
+}
+
+.today-why-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-primary);
+  font-size: var(--text-14);
+  font-weight: var(--weight-regular);
+  line-height: 20px;
+}
+
+.today-why-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+}
+
+.today-why-late {
+  font-weight: var(--weight-medium);
+}
+
+.today-why-icon {
+  color: var(--icon-default);
+}
+
+.today-why-sub {
+  color: var(--text-muted);
+}
+
+/* Then: up to three rows after the next step, as Home's other groups are drawn, and the button to the whole of Needs you. */
+.today-then {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.today-then > .sdk-group-head {
+  margin: 0;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.today-then-all {
+  align-self: flex-start;
+}
+
+/* A status as words in its colour with its shape and no fill (plan-home-vision.md, principle 8), inside a row's quiet line: a Then
+   row's context and a space row's pace. Words first, so a reader never needs the colour. */
+.home-status {
+  font-weight: var(--weight-medium);
+}
+
+.home-status[data-tone="danger"] {
+  color: var(--status-danger-text);
+}
+
+.home-status[data-tone="warn"] {
+  color: var(--status-warn-text);
+}
+
+.home-status[data-tone="ok"] {
+  color: var(--status-ok-text);
 }
 
 /* Brief me (plan-today.md, phase 5): under the next step, a quiet button; its paragraph in the body's own type, Close after. */

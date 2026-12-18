@@ -20,7 +20,7 @@ import { createWhoHere, createFaceStack, TAB_FACES } from '/space-people.js';
 import { openLiveStream, liveStreamUrl, peopleFromPresence, facesOnTab, bringAction, stayedCount, workspaceAction, workspaceWords } from '/space-live.js';
 import { hotkeyMatches, formatHotkey } from '/hotkeys.js';
 import { initDashboard } from '/dashboard.js';
-import { initToday, markSpaceSeen, iconOf } from '/today.js';
+import { initToday, markSpaceSeen, iconOf, paceStatus } from '/today.js';
 import { nav } from '/nav-bar.js';
 import { attachChatInput, viewOf, discussionWord, placeAbove, stripSummaryMarkers, clearChoices, ofClearType, inClearScope, clearTakesPicture, clearNoticeTakes, cleanPreview, cleanKept, siteName, linkKeeper, previewNoticeTakes, keptNoticeTakes } from '/chat-input.js';
 import { openHostMenu, openConfirmMenu, closeHostMenu, setGuestPass } from '/module-host.js';
@@ -572,12 +572,13 @@ function factAge(at) {
   if (hours < 24) return `${plural(hours, 'hour', 'hours')} ago`;
   return `${plural(Math.floor(hours / 24), 'day', 'days')} ago`;
 }
-// What a row says under its name: the phase words, and what comes next or how the pace is (never both cut short).
+// What a row says under its name: the phase words and what comes next. The pace is its own status after them (paintSpaceRow,
+// paceStatus: its words in its colour with its shape).
 function phaseWords(p) {
   if (!p || typeof p.words !== 'string') return '';
-  let then = p.pace && p.pace.words ? p.pace.words : p.next || '';
+  let then = p.next || '';
   const name = p.words.split(' · ')[0];
-  if (!p.pace && name && then.startsWith(`${name} `)) then = ''; // "Planning · 10 days to go" says "Planning in 10 days" already
+  if (name && then.startsWith(`${name} `)) then = ''; // "Planning · 10 days to go" says "Planning in 10 days" already
   return [p.words, then].filter(Boolean).join(' · ');
 }
 function paintSpaceRow(card, r, s) {
@@ -586,6 +587,12 @@ function paintSpaceRow(card, r, s) {
   const words = s ? phaseWords(s.phases) : '';
   const facts = s && Array.isArray(s.facts) ? s.facts.slice(0, 2) : [];
   where.querySelector('[data-words]').textContent = words;
+  const pace = s ? paceStatus(s.phases) : null;
+  const paceEl = where.querySelector('[data-pace]');
+  paceEl.hidden = !pace;
+  paceEl.dataset.tone = pace ? pace.tone : 'neutral';
+  paceEl.querySelector('i').className = `fa-solid fa-${pace ? pace.icon : 'check'} fa-fw`;
+  paceEl.querySelector('[data-pace-words]').textContent = pace ? pace.words : '';
   const chips = facts.map((f) => {
     const chip = doc.createElement('span');
     chip.className = 'sdk-chip-tag space-choice-fact';
@@ -618,7 +625,7 @@ function paintSpaceRow(card, r, s) {
   }
   where.querySelector('[data-facts]').replaceChildren(...chips);
   where.querySelector('[data-facts]').title = facts.length && s.factsAt ? `Last reported ${factAge(s.factsAt)}` : '';
-  where.hidden = !words && !facts.length;
+  where.hidden = !words && !pace && !facts.length;
   // The thin track: the strip's segments, laid out at the row's width (layoutSpaceTracks).
   const track = card.querySelector('[data-track]');
   const segments = s && s.phases && Array.isArray(s.phases.segments) ? s.phases.segments : null;
@@ -651,7 +658,7 @@ function paintSpaceRow(card, r, s) {
   const inCall = s ? Number(s.inCall) || 0 : 0;
   facesBox.title = here ? `${plural(here, 'person', 'people')} here${inCall ? `, ${inCall} in the call` : ''}: ${people.map((p) => p.name).join(', ')}` : '';
   // Said with the row's link: its words, its counts and who is there.
-  card.querySelector('[data-said]').textContent = [words, ...facts.map((f) => f.text), needs.textContent, fresh.textContent, here ? `${here} here` : '', inCall ? `${inCall} in the call` : ''].filter(Boolean).join('. ');
+  card.querySelector('[data-said]').textContent = [words, pace ? pace.words : '', ...facts.map((f) => f.text), needs.textContent, fresh.textContent, here ? `${here} here` : '', inCall ? `${inCall} in the call` : ''].filter(Boolean).join('. ');
 }
 // Lays each row's thin track out at its width (journeyLayout, the phone's line: a least of 6px), and draws it (journeyBands, not
 // a stop of its own: the row's link says the phase). Again when the list's width changes.
