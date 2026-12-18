@@ -1374,10 +1374,24 @@ body.in-space .page-scroll {
 /* The track on a card and the overview: a medium line, heavier than the strip's thin one, with today's dot larger, so where a space is
    on its journey reads at a glance. Under it on a card, where it stands in words ("Phase 3 of 5"). */
 .space-choice-track {
-  --jr-line: 6px;
-  --jr-dot: 14px;
-  --jr-dot-top: -4px;
+  --home-line: 6px;
+  --home-dot: 14px;
+  --home-dot-top: -4px;
   margin: var(--space-1) 0 0;
+}
+
+.space-choice-track.sdk-journey[data-thin],
+.space-choice-track.sdk-journey[data-thin] .sdk-band,
+.space-choice-track.sdk-journey[data-thin] .sdk-band > .sdk-band-progress,
+.space-choice-track.sdk-journey[data-thin] .sdk-band > .sdk-band-work {
+  height: var(--home-line);
+}
+
+.space-choice-track.sdk-journey[data-thin] .sdk-band > .sdk-band-progress::after {
+  top: var(--home-dot-top);
+  width: var(--home-dot);
+  height: var(--home-dot);
+  margin-right: calc(var(--home-dot) / -2);
 }
 
 .space-choice-track[hidden] {
