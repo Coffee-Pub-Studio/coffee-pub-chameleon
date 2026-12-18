@@ -13,11 +13,6 @@
  *     not theirs; its "N need you" and new counts match `needs` and `changed`; what is for me first, then by last visit;
  *     up to two fact chips in their order, none from a module the person may not read; the phases are the status strip's,
  *     from public/phases.js; an owner gets ask rows for requests to enter (rule 5), a member none, and an answer clears it.
- *   - The buckets (documentation/plans/plan-home-vision.md, "Three buckets", phase 1): PUT /api/today/bucket keeps a space
- *     hands on, watch or handed off for one person only (visits.json; `watch` stores nothing); a bad body or an unknown
- *     bucket 400, a space not theirs or none 404, a closed one 403, signed out 401; each space row
- *     carries `bucket` and `raised`; a handed-off space is raised by a late phase or an overdue need of theirs and may then
- *     lead the hero, and without either never does; a deleted space or person drops its buckets.
  *   - A person in 30 spaces, each with tasks, events and polls, the travel template's phases and three facts: one request
  *     answers, in a sensible time, with at most 50 rows a group and a row for every space.
  * No network beyond localhost.
@@ -132,31 +127,6 @@ await test('occurrences: a weekly repeat on its day, a skipped day, a whole-day 
 });
 
 // --- the manifest ------------------------------------------------------------------------------------------------------
-await test('visits: buckets are per person, watch stores nothing, a bad stored value is dropped, and they go with the space and the person', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-today-visits-'));
-  try {
-    const v = new Visits(dir);
-    assert.equal(v.setBucket('ana', 's1', 'watch'), 'watch');
-    assert.equal(fs.existsSync(path.join(dir, 'visits.json')), false, 'watch for someone with nothing kept writes nothing');
-    v.setBucket('ana', 's1', 'hands-on');
-    v.setBucket('ana', 's2', 'handed-off');
-    v.setBucket('ben', 's1', 'handed-off');
-    assert.deepEqual(new Visits(dir).of('ana').buckets, { s1: 'hands-on', s2: 'handed-off' }, 'read back as written');
-    assert.deepEqual(new Visits(dir).of('ben').buckets, { s1: 'handed-off' }, 'each person their own');
-    v.setBucket('ana', 's1', 'watch');
-    assert.deepEqual(new Visits(dir).of('ana').buckets, { s2: 'handed-off' }, 'watch removes the entry');
-    assert.throws(() => v.setBucket('ana', 's1', 'later'), /not a bucket/);
-    v.forgetSpace('s2');
-    assert.deepEqual(new Visits(dir).of('ana').buckets, {}, 'gone with the space');
-    v.forgetPerson('ben');
-    assert.deepEqual(new Visits(dir).of('ben'), { home: null, spaces: {}, buckets: {} }, 'gone with the person');
-    fs.writeFileSync(path.join(dir, 'visits.json'), JSON.stringify({ people: { cy: { home: null, spaces: {}, buckets: { s1: 'watch', s2: 'later', 'bad id!': 'hands-on', s3: 'hands-on' } } } }));
-    assert.deepEqual(new Visits(dir).of('cy').buckets, { s3: 'hands-on' }, 'only a stored bucket on a good id is read');
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
-
 await test('manifest: a bad "today" is refused, a good one kept, and the bundled three give on, due and answer', () => {
   const files = { has: () => true };
   const manifest = (extra) => ({
@@ -361,8 +331,8 @@ try {
     const file = path.join(srv.dir, 'visits.json');
     assert.ok(fs.existsSync(file), 'visits.json is made');
     const stored = JSON.parse(fs.readFileSync(file, 'utf8'));
-    assert.deepEqual(stored.people[mia.key], { home: at, spaces: {}, buckets: {} });
-    assert.deepEqual(new Visits(srv.dir).of(mia.key), { home: at, spaces: {}, buckets: {} }, 'a fresh read of the file gives the same mark');
+    assert.deepEqual(stored.people[mia.key], { home: at, spaces: {} });
+    assert.deepEqual(new Visits(srv.dir).of(mia.key), { home: at, spaces: {} }, 'a fresh read of the file gives the same mark');
     assert.equal((await today(mia)).json.since, new Date(at).toISOString(), 'since is the mark');
     assert.equal((await seen(mia)).status, 200, 'no body marks Home too');
   });
@@ -515,7 +485,7 @@ try {
   });
 
   // --- where things stand (phase 3) --------------------------------------------------------------------------------------
-  const SPACE_KEYS = ['bucket', 'changed', 'faces', 'facts', 'factsAt', 'here', 'icon', 'id', 'inCall', 'name', 'needs', 'phases', 'raised', 'visited'];
+  const SPACE_KEYS = ['changed', 'faces', 'facts', 'factsAt', 'here', 'icon', 'id', 'inCall', 'name', 'needs', 'phases', 'visited'];
   const rowOf = (r, id) => r.json.spaces.find((x) => x.id === id);
 
   await test('server: spaces is one row a space I may enter, with its counts matching needs; nothing of a space not mine or closed', async () => {
@@ -791,116 +761,6 @@ try {
       await fake.close();
     }
   }
-
-  // --- the buckets (plan-home-vision.md, "Three buckets", phase 1) -------------------------------------------------------
-  // A server of its own: spaces written with a template and phase dates while it is stopped, as the 30-spaces case does.
-  await test('server: buckets are per person; refusals; raised by a late phase or an overdue need, else the hero skips a handed-off space; gone with the space or person', async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-today-buckets-'));
-    let b = await startServer(dir);
-    const seeded = await seedBase(b);
-    const ana = await seeded.mk('ana');
-    const ben = await seeded.mk('ben');
-    const P = await seeded.space('Plain', [ana.key, ben.key]);
-    const L = await seeded.space('Late Term', [ana.key, ben.key]); // the School template below: math's bar ended 5 days ago
-    const O = await seeded.space('Overdue Cove', [ana.key, ben.key]);
-    const Q = await seeded.space('Quiet Bay', [ana.key, ben.key]);
-    const X = await seeded.space('Shut Space', [ana.key]);
-    const Z = await seeded.space('Ben Only', [ben.key]);
-    await seeded.put(...task('o1', 'Overdue thing', nyDay(-2)), O);
-    await seeded.put(...task('q1', 'Aaa quiet due', nyDay(0)), Q);
-    await seeded.put('todo', 'task:l1', { id: 'l1', title: 'Zzz late due', notes: '', due: nyDay(0), done: false, phase: 'math' }, L);
-    assert.equal((await b.call('PATCH', `/api/spaces/${X}`, { token: seeded.admin, body: { closed: true } })).status, 200);
-    await stop(b);
-    const appFile = path.join(dir, 'app.json');
-    const app = JSON.parse(fs.readFileSync(appFile, 'utf8'));
-    for (const r of app.spaces) {
-      if (r.id !== L) continue;
-      r.template = 'school';
-      r.phases = { math: { start: nyDay(-20), end: nyDay(-5) } };
-    }
-    fs.writeFileSync(appFile, JSON.stringify(app));
-    b = await startServer(dir);
-    const login = async (name) => (await b.call('POST', '/api/login', { body: { login: name, password: 'memberpass1234' } })).json.token;
-    ana.token = await login('ana');
-    ben.token = await login('ben');
-    const admin = (await b.call('POST', '/api/login', { body: { login: 'admin', password: 'testpass1234' } })).json.token;
-    const get = (who) => b.call('GET', `/api/today?tz=${NY}`, { token: who.token });
-    const keep = (who, body) => b.call('PUT', '/api/today/bucket', { token: who && who.token, body });
-    const rowIn = (r, id) => r.json.spaces.find((x) => x.id === id);
-    const stored = () => JSON.parse(fs.readFileSync(path.join(dir, 'visits.json'), 'utf8')).people;
-
-    // Before anything is kept: every row in watch, none raised.
-    const first = await get(ana);
-    assert.equal(first.status, 200, first.text);
-    assert.ok(first.json.spaces.every((x) => x.bucket === 'watch' && x.raised === false), 'watch by default, nothing raised');
-    assert.equal(rowIn(first, L).phases?.pace?.state, 'late', `the School space reads late: ${JSON.stringify(rowIn(first, L).phases)}`);
-
-    // One person's move is theirs alone; watch removes the stored entry.
-    const set = await keep(ana, { space: P, bucket: 'hands-on' });
-    assert.deepEqual([set.status, set.json], [200, { space: P, bucket: 'hands-on' }]);
-    assert.equal(rowIn(await get(ana), P).bucket, 'hands-on');
-    assert.equal(rowIn(await get(ben), P).bucket, 'watch', 'ben never sees ana\'s move');
-    assert.deepEqual(stored()[ana.key].buckets, { [P]: 'hands-on' });
-    assert.equal(stored()[ben.key], undefined, 'nothing written for ben');
-    assert.deepEqual((await keep(ana, { space: P, bucket: 'watch' })).json, { space: P, bucket: 'watch' });
-    assert.deepEqual(stored()[ana.key].buckets, {}, 'watch is never stored');
-    assert.equal(rowIn(await get(ana), P).bucket, 'watch');
-
-    // Refusals.
-    const unknown = await keep(ana, { space: P, bucket: 'later' });
-    assert.deepEqual([unknown.status, unknown.json.error], [400, 'The bucket is one of hands-on, watch or handed-off.']);
-    const SHAPE = 'Send { "space": "<id>", "bucket": "hands-on" | "watch" | "handed-off" }.';
-    for (const body of [{ bucket: 'watch' }, { space: P, bucket: 'watch', extra: 1 }, { space: 'bad id!', bucket: 'watch' }, { space: 3, bucket: 'watch' }, ['x']]) {
-      const r = await keep(ana, body);
-      assert.deepEqual([r.status, r.json.error], [400, SHAPE], JSON.stringify(body));
-    }
-    for (const id of [Z, 'nosuchspace', 'lobby']) {
-      const r = await keep(ana, { space: id, bucket: 'hands-on' });
-      assert.deepEqual([r.status, r.json.error], [404, 'no such space'], `${id}: not hers, none, or the Lobby`);
-    }
-    const shut = await keep(ana, { space: X, bucket: 'hands-on' });
-    assert.deepEqual([shut.status, shut.json.error], [403, 'This space is closed for set up.'], 'a closed space is refused as entering it is');
-    const out = await keep(null, { space: P, bucket: 'hands-on' });
-    assert.deepEqual([out.status, out.json.error], [401, 'sign in first']);
-    assert.equal(stored()[ana.key].buckets[Z], undefined, 'nothing kept by a refusal');
-    assert.equal(stored()[ana.key].buckets[X], undefined);
-
-    // Raised: L by its late phase, O by an overdue need of hers; Q (only due today) is not, and the hero skips it.
-    for (const id of [L, O, Q]) assert.equal((await keep(ana, { space: id, bucket: 'handed-off' })).status, 200);
-    const r1 = await get(ana);
-    assert.deepEqual([L, O, Q, P].map((id) => [rowIn(r1, id).bucket, rowIn(r1, id).raised]), [['handed-off', true], ['handed-off', true], ['handed-off', false], ['watch', false]]);
-    assert.deepEqual([r1.json.next?.why, r1.json.next?.row?.space?.id], ['overdue', O], 'a raised space may lead the hero');
-    assert.deepEqual(r1.json.spaces.map((x) => x.id), first.json.spaces.map((x) => x.id), 'rows keep the server\'s order');
-    assert.ok(r1.json.needs.some((x) => x.space.id === Q), 'Needs you still lists the handed-off space\'s rows');
-    // O's need done: O is no longer raised; the first due today is Q's by name, but Q is handed off and not raised, so L's leads.
-    const [, doneKey, doneValue] = task('o1', 'Overdue thing', nyDay(-2), true);
-    assert.equal((await b.call('PUT', `/api/modules/todo/data/${encodeURIComponent(doneKey)}?scope=space&space=${O}`, { token: admin, body: { value: doneValue } })).status, 200);
-    const r2 = await get(ana);
-    assert.equal(rowIn(r2, O).raised, false, 'nothing overdue, pace not late: not raised');
-    assert.equal(rowIn(r2, O).bucket, 'handed-off', 'the bucket itself never changes');
-    assert.deepEqual([r2.json.next?.why, r2.json.next?.text], ['due', 'Zzz late due is due today in Late Term.'], 'the hero skips Quiet Bay, and the raised Late Term leads');
-    // Ben keeps everything in watch: his hero is Quiet Bay's.
-    assert.deepEqual([(await get(ben)).json.next?.why, (await get(ben)).json.next?.row?.space?.id], ['due', Q], 'ben\'s Today is untouched by ana\'s buckets');
-    // L back to watch, L's late phase gone from the question: with only Q handed off, Q never leads, whatever else is there.
-    assert.equal((await keep(ana, { space: L, bucket: 'watch' })).status, 200);
-    const r3 = await get(ana);
-    assert.equal(rowIn(r3, L).raised, false, 'raised is for a handed-off space only');
-    assert.deepEqual([r3.json.next?.why, r3.json.next?.row?.space?.id], ['due', L]);
-    assert.equal((await keep(ana, { space: Q, bucket: 'watch' })).status, 200);
-    assert.deepEqual([(await get(ana)).json.next?.why, (await get(ana)).json.next?.row?.space?.id], ['due', Q], 'back in watch, Quiet Bay leads again');
-
-    // A deleted space drops its buckets; a deleted person drops theirs.
-    assert.equal((await keep(ana, { space: Q, bucket: 'hands-on' })).status, 200);
-    assert.equal((await keep(ben, { space: Q, bucket: 'handed-off' })).status, 200);
-    assert.equal((await keep(ben, { space: P, bucket: 'hands-on' })).status, 200);
-    assert.equal((await b.call('DELETE', `/api/spaces/${Q}`, { token: admin })).status, 200);
-    assert.equal(stored()[ana.key].buckets[Q], undefined, 'gone with the space');
-    assert.deepEqual(stored()[ben.key].buckets, { [P]: 'hands-on' }, 'only that space\'s');
-    assert.equal((await b.call('DELETE', `/api/users/${ben.key}`, { token: admin })).status, 200);
-    assert.equal(stored()[ben.key], undefined, 'gone with the person');
-    await stop(b);
-    fs.rmSync(dir, { recursive: true, force: true });
-  });
 
   // 30 spaces, each with 20 tasks (some overdue), 10 events and 5 polls, written to the data files while the server is stopped
   // (a module takes 240 writes a minute from one person), so the first read after the start loads them all.
