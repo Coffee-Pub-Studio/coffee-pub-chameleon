@@ -220,14 +220,14 @@ function whyHtml(r) {
   if (r.why === 'due') lines.push(`<li>${wordsHtml('warn', 'Due today')}</li>`);
   if (r.why === 'answer') {
     const closes = closesWords(r);
-    if (closes) lines.push(`<li>${r.days === 0 ? wordsHtml('warn', closes) : `<i class="fa-regular fa-clock fa-fw today-why-icon" aria-hidden="true"></i><span>${escapeHtml(closes)}</span>`}</li>`);
+    if (closes) lines.push(`<li>${r.days === 0 ? wordsHtml('warn', closes) : `<i class="fa-solid fa-clock fa-fw today-why-icon" aria-hidden="true"></i><span>${escapeHtml(closes)}</span>`}</li>`);
   }
   const p = phasesOf(r);
   const pace = paceHtml(p);
   const phase = p && p.label && typeof p.label.name === 'string' ? p.label.name : '';
   if (pace) lines.push(`<li>${pace}${phase ? ` <span class="today-why-sub">in ${escapeHtml(phase)}</span>` : ''}</li>`);
   const next = nextPhase(p);
-  if (next) lines.push(`<li><i class="fa-regular fa-flag fa-fw today-why-icon" aria-hidden="true"></i><span>${escapeHtml(next)}</span></li>`);
+  if (next) lines.push(`<li><i class="fa-solid fa-flag fa-fw today-why-icon" aria-hidden="true"></i><span>${escapeHtml(next)}</span></li>`);
   if (!lines.length) return '';
   return '<div class="today-why" id="today-why"><p class="today-why-head" id="today-why-head">Why now</p>'
     + `<ul class="today-why-list" aria-labelledby="today-why-head">${lines.join('')}</ul></div>`;
