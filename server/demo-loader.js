@@ -201,6 +201,97 @@ const resolveKey = (key, ctx) => key.split(':').map((part) => (part.startsWith('
 // Every module block as a list of steps.
 const stepsOf = (block) => block.steps || [block];
 
+// --- the requests ----------------------------------------------------------------------------------------------------
+// Requests to the server's own address, one cookie jar per person (`as`). `call` answers { status, json, res }; `ok` throws a
+// DemoError with the server's own sentence for anything but a success; `signIn` keeps the person's cookie in their jar. A load
+// and a removal both use it.
+function makeClient({ base, headers = {}, fetchImpl = fetch }) {
+  const jars = {};
+  const call = async (as, method, url, body) => {
+    const h = { accept: 'application/json', ...headers };
+    if (body !== undefined) h['content-type'] = 'application/json';
+    if (jars[as]) h.cookie = jars[as];
+    // A module may be asked for 240 writes a minute by one person (server/module-limits.js): when told to wait, wait as told
+    // (a minute at most) and ask again, a few times, so two runs close together still finish.
+    for (let attempt = 0; ; attempt += 1) {
+      let r;
+      try { r = await fetchImpl(base + url, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) }); } catch { throw new DemoError(`No server answered at ${base}.`); }
+      let json = null; try { json = await r.json(); } catch { /* none */ }
+      if (r.status === 429 && attempt < 4) {
+        const told = Number(r.headers.get('retry-after')) || Number(/Wait (\d+) second/.exec((json && json.error) || '')?.[1]) || 5;
+        await new Promise((done) => setTimeout(done, Math.min(61, told + 1) * 1000));
+        continue;
+      }
+      return { status: r.status, json, res: r };
+    }
+  };
+  const ok = async (as, method, url, body) => {
+    const r = await call(as, method, url, body);
+    // The server's own sentence, in a plain frame; the request is named only when it gave none.
+    if (r.status >= 300) throw new DemoError(r.json && r.json.error ? `The demo stopped: ${r.json.error}` : `${method} ${url} answered ${r.status}.`);
+    return r.json;
+  };
+  const cookieOf = (res) => res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+  const signIn = async (as, login, pass) => {
+    const r = await call(as, 'POST', '/api/login', { login, password: pass });
+    if (r.status !== 200 || !r.json || !r.json.user) throw new DemoError(`Could not sign in as ${login} (${r.status}${r.json && r.json.error ? `: ${r.json.error}` : ''}).`);
+    jars[as] = cookieOf(r.res);
+    return r.json.user;
+  };
+  return { jars, call, ok, signIn };
+}
+
+// --- the fences: what a load or a removal may touch, each decided the same way for both ---------------------------------
+// Why an account with a demo person's login is NOT that demo person, or null when it is: an account a demo load made
+// (`demo: true`, never a host admin) with the file's display name and role, and no two-step sign-in (the loader signs in as
+// each demo person with a password only, so with two-step sign-in on it could not). { why, fix, mfa? }: a sentence each, and
+// `mfa: true` when that is the only reason.
+function notDemoPerson(found, p, word) {
+  const rename = 'Rename or remove it first.';
+  if (found.displayName !== p.displayName) return { why: `An account called "${p.login}" already exists and is not a demo person (its name is not ${p.displayName}), so it is left alone.`, fix: rename };
+  if (found.demo !== true || found.hostAdmin) return { why: `An account called "${p.login}" already exists and was not made by a demo, so it is left alone.`, fix: rename };
+  if (found.role !== (p.role || 'member')) return { why: `An account called "${p.login}" is ${word(found.role, { a: true })} here, not a demo ${word(p.role || 'member')}, so it is left alone.`, fix: rename };
+  if (found.mfaEnrolled) return { why: `The demo person "${p.login}" has two-step sign-in on, so the demo can't sign in as them.`, fix: 'Turn it off or remove the account first.', mfa: true };
+  return null;
+}
+// The real space a demo person is or was a moderator of ({ name, member }), or null. A space made by a demo load is one whose
+// description starts with MARKER; any other space is a real one. Read two ways: the moderator tick per space in GET /api/users
+// (users[].spaces[<space id>].permissions.moderator, the spaces a person belongs to now), and the stored ticks by the caller's
+// own `moderatesOf` (inside the server: the store's), since a tick stays when a person is taken out of a space and counts
+// again if they join it.
+async function realModeratorOf(p, found, allSpaces, isDemoSpace, moderatesOf) {
+  if (found && isObject(found.spaces)) {
+    for (const sp of allSpaces) {
+      const entry = Object.prototype.hasOwnProperty.call(found.spaces, sp.id) ? found.spaces[sp.id] : null;
+      if (!entry || !isObject(entry.permissions) || entry.permissions.moderator !== true) continue;
+      if (!(await isDemoSpace(sp.id))) return { name: sp.name, member: true };
+    }
+  }
+  if (typeof moderatesOf === 'function') {
+    for (const m of (await moderatesOf(p.login)) || []) if (!String(m.description || '').startsWith(MARKER)) return { name: m.name, member: m.member };
+  }
+  return null;
+}
+// The ids of this demo's own spaces: the marked ones with the file's name. A space with the name but no marker is refused,
+// before anything is changed, and left alone.
+async function markedSpacesOf(file, allSpaces, isDemoSpace, word) {
+  const out = [];
+  for (const sp of allSpaces) {
+    if (sp.name !== file.name) continue;
+    if (!(await isDemoSpace(sp.id))) throw new DemoError(`A ${word('space')} called "${file.name}" exists but is not the demo (its description lacks the marker), so it is left alone.`);
+    out.push(sp.id);
+  }
+  return out;
+}
+// Whether a space is a demo space, by its description (read once per space).
+function demoSpaceReader(ok) {
+  const descriptionOf = new Map();
+  return async (id) => {
+    if (!descriptionOf.has(id)) descriptionOf.set(id, String(((await ok('caller', 'GET', `/api/spaces/${encodeURIComponent(id)}`)).space || {}).description || ''));
+    return descriptionOf.get(id).startsWith(MARKER);
+  };
+}
+
 // --- the run ---------------------------------------------------------------------------------------------------------
 // Answers the report:
 //   { demo: true, space: { id, name, members }, start, created: { <module>: n }, skipped: [{ module, why }],
@@ -254,38 +345,7 @@ async function runDemo({ base, publicBase = '', templateId, today, session = {},
     for (const as of named) if (as !== undefined && !logins.includes(as)) throw new DemoError(`The demo file names "${as}" as a writer, who is not one of its people.`);
   }
 
-  const jars = {};
-  const call = async (as, method, url, body) => {
-    const h = { accept: 'application/json', ...headers };
-    if (body !== undefined) h['content-type'] = 'application/json';
-    if (jars[as]) h.cookie = jars[as];
-    // A module may be asked for 240 writes a minute by one person (server/module-limits.js): when told to wait, wait as told
-    // (a minute at most) and ask again, a few times, so two runs close together still finish.
-    for (let attempt = 0; ; attempt += 1) {
-      let r;
-      try { r = await fetchImpl(base + url, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) }); } catch { throw new DemoError(`No server answered at ${base}.`); }
-      let json = null; try { json = await r.json(); } catch { /* none */ }
-      if (r.status === 429 && attempt < 4) {
-        const told = Number(r.headers.get('retry-after')) || Number(/Wait (\d+) second/.exec((json && json.error) || '')?.[1]) || 5;
-        await new Promise((done) => setTimeout(done, Math.min(61, told + 1) * 1000));
-        continue;
-      }
-      return { status: r.status, json, res: r };
-    }
-  };
-  const ok = async (as, method, url, body) => {
-    const r = await call(as, method, url, body);
-    // The server's own sentence, in a plain frame; the request is named only when it gave none.
-    if (r.status >= 300) throw new DemoError(r.json && r.json.error ? `The demo stopped: ${r.json.error}` : `${method} ${url} answered ${r.status}.`);
-    return r.json;
-  };
-  const cookieOf = (res) => res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
-  const signIn = async (as, login, pass) => {
-    const r = await call(as, 'POST', '/api/login', { login, password: pass });
-    if (r.status !== 200 || !r.json || !r.json.user) throw new DemoError(`Could not sign in as ${login} (${r.status}${r.json && r.json.error ? `: ${r.json.error}` : ''}).`);
-    jars[as] = cookieOf(r.res);
-    return r.json.user;
-  };
+  const { jars, call, ok, signIn } = makeClient({ base, headers, fetchImpl });
 
   // --- the environment's words (the branding answers without a sign-in) ---
   if (!words) {
@@ -337,53 +397,24 @@ async function runDemo({ base, publicBase = '', templateId, today, session = {},
   }
   // Only an account a demo load made (`demo: true`, set when it was made), with the file's name and role, is a demo person and
   // may be given a new password. A real person who happens to have the same login and name is never taken over.
+  // Refused here, before anything is changed (notDemoPerson): an account that is not the demo person, and a demo person with
+  // two-step sign-in on (the run would stop after the passwords were changed).
   for (const p of file.people) {
     const found = existing.find((u) => u.login === p.login);
     if (!found) continue;
-    if (found.displayName !== p.displayName) throw new DemoError(`An account called "${p.login}" already exists and is not a demo person (its name is not ${p.displayName}), so it is left alone. Rename or remove it first.`);
-    if (found.demo !== true || found.hostAdmin) throw new DemoError(`An account called "${p.login}" already exists and was not made by a demo, so it is left alone. Rename or remove it first.`);
-    if (found.role !== (p.role || 'member')) throw new DemoError(`An account called "${p.login}" is ${word(found.role, { a: true })} here, not a demo ${word(p.role || 'member')}, so it is left alone. Rename or remove it first.`);
-    // The loader signs in as each demo person with a password only: with two-step sign-in on, it could not, and would stop
-    // after the passwords were changed. So it is refused here, before anything is.
-    if (found.mfaEnrolled) throw new DemoError(`The demo person "${p.login}" has two-step sign-in on, so the demo can't sign in as them. Turn it off or remove the account first.`);
+    const not = notDemoPerson(found, p, word);
+    if (not) throw new DemoError(`${not.why} ${not.fix}`);
   }
-  const old = [];
   const allSpaces = (await ok('caller', 'GET', '/api/spaces')).spaces || [];
-  // Reads the moderator tick per space (GET /api/users: users[].spaces[<space id>].permissions.moderator, the stored tick of a
-  // space the person belongs to) of each demo login that already exists. A space made by a demo load is one whose description
-  // starts with MARKER; any other space is a real one. A demo person who moderates a real space would be given a new password
-  // and a place in the demo, so it is refused here, before anything is changed.
-  const descriptionOf = new Map();
-  const isDemoSpace = async (id) => {
-    if (!descriptionOf.has(id)) descriptionOf.set(id, String(((await ok('caller', 'GET', `/api/spaces/${encodeURIComponent(id)}`)).space || {}).description || ''));
-    return descriptionOf.get(id).startsWith(MARKER);
-  };
+  const isDemoSpace = demoSpaceReader(ok);
+  // A demo person who moderates a real space would be given a new password and a place in the demo, so it is refused here,
+  // member or not (realModeratorOf).
   for (const p of file.people) {
     const found = existing.find((u) => u.login === p.login);
-    if (!found || !isObject(found.spaces)) continue;
-    for (const sp of allSpaces) {
-      const entry = Object.prototype.hasOwnProperty.call(found.spaces, sp.id) ? found.spaces[sp.id] : null;
-      if (!entry || !isObject(entry.permissions) || entry.permissions.moderator !== true) continue;
-      if (!(await isDemoSpace(sp.id))) throw new DemoError(`The demo person "${p.login}" is ${word('moderator', { a: true })} of "${String(sp.name).slice(0, 60)}", a real ${word('space')}, so the demo is not loaded. Take away their ${word('moderator')} tick there, or remove the account first.`);
-    }
+    const m = await realModeratorOf(p, found, allSpaces, isDemoSpace, moderatesOf);
+    if (m) throw new DemoError(`The demo person "${p.login}" ${m.member ? 'is' : 'was'} ${word('moderator', { a: true })} of "${clip(m.name, 60)}", a real ${word('space')}, so the demo is not loaded. Take away their ${word('moderator')} tick there, or remove the account first.`);
   }
-  // The stored ticks, by the caller's own dependency (inside the server: the store's space prefs). GET /api/users above lists
-  // only spaces a person belongs to NOW, but a tick stays when a person is taken out of a space and counts again if they join
-  // it, so a demo person with a tick on any space that is not a demo space is refused, member or not.
-  if (typeof moderatesOf === 'function') {
-    for (const p of file.people) {
-      for (const m of (await moderatesOf(p.login)) || []) {
-        if (String(m.description || '').startsWith(MARKER)) continue;
-        throw new DemoError(`The demo person "${p.login}" ${m.member ? 'is' : 'was'} ${word('moderator', { a: true })} of "${clip(m.name, 60)}", a real ${word('space')}, so the demo is not loaded. Take away their ${word('moderator')} tick there, or remove the account first.`);
-      }
-    }
-  }
-  for (const sp of allSpaces) {
-    if (sp.name !== file.name) continue;
-    const full = (await ok('caller', 'GET', `/api/spaces/${sp.id}`)).space;
-    if (!String(full.description || '').startsWith(MARKER)) throw new DemoError(`A ${word('space')} called "${file.name}" exists but is not the demo (its description lacks the marker), so it is left alone.`);
-    old.push(sp.id);
-  }
+  const old = await markedSpacesOf(file, allSpaces, isDemoSpace, word);
 
   // The caller's last checks (a plan's member limit), still before anything is changed.
   if (typeof beforeChanges === 'function') await beforeChanges({ newLogins: file.people.filter((p) => !existing.some((u) => u.login === p.login)).map((p) => p.login) });
@@ -577,4 +608,68 @@ async function runDemo({ base, publicBase = '', templateId, today, session = {},
   return { demo: true, space, start, created, skipped, refused, people, guestUrl, turnedOn };
 }
 
-module.exports = { loadDemo, neededModules, readDemoFile, readCast, hasDemo, listDemos, problemsOf, resolveString, resolveValue, DemoError, MARKER, DEMO_DIR, STANDIN_LOGIN, dayPlus };
+// --- the removal -----------------------------------------------------------------------------------------------------
+// removeDemo({ base, templateId, session, headers?, fetchImpl?, dir?, words?, moderatesOf? }) takes one demo away: its marked
+// space (or spaces) with the file's name, through DELETE /api/spaces/:id (the erase that takes the data, uploads and Vault
+// bytes, as a load's rerun does), then each of its demo people through DELETE /api/users/:key. It reaches the server the way a
+// load does (makeClient) and decides what it may touch by the same fences (notDemoPerson, realModeratorOf, markedSpacesOf):
+//   - a space with the demo's name but no marker refuses the whole removal, before anything is changed;
+//   - an account that is not the demo person (another name or role, not made by a demo, a host admin) is left alone;
+//   - a demo person is kept, and named in `kept` with why, when they have two-step sign-in on, are or were a moderator of a
+//     real space, belong to a real space, or belong to another demo's space (the demos share one cast).
+// Answers { removed: true, spaces: [{ id, name }], people: [{ login, displayName }], kept: [{ login, why }] }, or
+// { removed: false, spaces: [], people: [], kept: [] } when this demo is not there (nothing is changed). A step that fails
+// throws a DemoError that says what was already removed.
+async function removeDemo({ base, templateId, session = {}, headers = {}, fetchImpl = fetch, dir = DEMO_DIR, words = null, moderatesOf = null }) {
+  base = String(base || '').replace(/\/+$/, '');
+  const word = words || defaultWord;
+  const file = readDemoFile(templateId, { dir, words: word });
+  if (!file) throw new DemoError('There is no demo for this template.');
+  const { jars, ok, signIn } = makeClient({ base, headers, fetchImpl });
+  if (session.cookie) jars.caller = session.cookie;
+  else if (session.login && session.password) await signIn('caller', session.login, session.password);
+  else throw new DemoError(`The demo needs the ${word('owner')}'s or ${word('admin')}'s session or sign-in.`);
+  const me = await ok('caller', 'GET', '/api/me');
+  if (!me || !me.user) throw new DemoError('The session is not signed in.');
+  const allSpaces = (await ok('caller', 'GET', '/api/spaces')).spaces || [];
+  const nameOf = new Map(allSpaces.map((sp) => [sp.id, sp.name]));
+  const isDemoSpace = demoSpaceReader(ok);
+  const old = await markedSpacesOf(file, allSpaces, isDemoSpace, word);
+  if (!old.length) return { removed: false, spaces: [], people: [], kept: [] };
+  const mine = new Set(old);
+  const existing = (await ok('caller', 'GET', '/api/users')).users || [];
+  const going = []; const kept = [];
+  for (const p of file.people) {
+    const found = existing.find((u) => u.login === p.login);
+    if (!found || found.key === me.user.key) continue;
+    const not = notDemoPerson(found, p, word);
+    if (not) { kept.push({ login: p.login, why: not.mfa ? `The demo person "${p.login}" has two-step sign-in on, so they were left alone.` : not.why }); continue; }
+    const m = await realModeratorOf(p, found, allSpaces, isDemoSpace, moderatesOf);
+    if (m) { kept.push({ login: p.login, why: `The demo person "${p.login}" ${m.member ? 'is' : 'was'} ${word('moderator', { a: true })} of "${clip(m.name, 60)}", a real ${word('space')}, so they were left alone.` }); continue; }
+    let why = null;
+    for (const id of Object.keys(isObject(found.spaces) ? found.spaces : {})) {
+      if (mine.has(id)) continue;
+      const name = clip(nameOf.get(id) || id, 60);
+      why = (await isDemoSpace(id))
+        ? `The demo person "${p.login}" is in "${name}", another demo, so they were left alone.`
+        : `The demo person "${p.login}" is in "${name}", a real ${word('space')}, so they were left alone.`;
+      break;
+    }
+    if (why) { kept.push({ login: p.login, why }); continue; }
+    going.push(found);
+  }
+  const spaces = []; const people = [];
+  try {
+    for (const id of old) { await ok('caller', 'DELETE', `/api/spaces/${encodeURIComponent(id)}`); spaces.push({ id, name: nameOf.get(id) }); }
+    for (const u of going) { await ok('caller', 'DELETE', `/api/users/${encodeURIComponent(u.key)}`); people.push({ login: u.login, displayName: u.displayName }); }
+  } catch (err) {
+    if (err instanceof DemoError) {
+      const done = [...spaces.map((s) => `the ${word('space')} "${clip(s.name, 60)}"`), ...people.map((u) => u.login)];
+      err.message = `${err.message} ${done.length ? `Removed before it stopped: ${done.join(', ')}.` : 'Nothing was removed.'}`;
+    }
+    throw err;
+  }
+  return { removed: true, spaces, people, kept };
+}
+
+module.exports = { loadDemo, removeDemo, neededModules, readDemoFile, readCast, hasDemo, listDemos, problemsOf, resolveString, resolveValue, DemoError, MARKER, DEMO_DIR, STANDIN_LOGIN, dayPlus };

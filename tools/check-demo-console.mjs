@@ -98,7 +98,7 @@ try {
 
   const again = await call('POST', 'admin', url('alpha'), undefined, admin);
   assert.equal(again.status, 409);
-  assert.equal(again.json.error, 'The Travel demo is already there. Delete its trip, then add it again.');
+  assert.equal(again.json.error, 'The Travel demo is already there. Reset it, or remove it and add it again.');
   // The links the demo wrote use the environment's own address, never the loopback the loader's requests went to.
   const travelChat = (await call('GET', 'alpha', `/api/spaces/${added.json.space.id}/chat`, undefined, owner)).json.messages;
   assert.ok(travelChat.some((m) => m.text.includes(`http://alpha.localhost:${port}/modules/travel?space=${added.json.space.id}`)), 'a chat link on the environment\'s own address');
@@ -113,7 +113,7 @@ try {
   assert.match(list.json.error, /^Send the demo to add as/);
   const none = await call('POST', 'admin', url('alpha'), { demo: null }, admin);
   assert.equal(none.status, 409, 'null is this template\'s own demo');
-  assert.equal(none.json.error, 'The Travel demo is already there. Delete its trip, then add it again.');
+  assert.equal(none.json.error, 'The Travel demo is already there. Reset it, or remove it and add it again.');
 
   // The list of demos, and choosing one.
   assert.equal((await call('GET', 'admin', '/api/host/demos')).status, 401, 'anonymous may not list the demos');
@@ -142,7 +142,7 @@ try {
   assert.ok(!alphaMods.some((m) => m.id === 'schedule' && m.enabled), 'Project was not turned on');
   const gamesAgain = await call('POST', 'admin', url('alpha'), { demo: 'games' }, admin);
   assert.equal(gamesAgain.status, 409, 'the games demo is there once');
-  assert.equal(gamesAgain.json.error, 'The Games demo is already there. Delete its trip, then add it again.');
+  assert.equal(gamesAgain.json.error, 'The Games demo is already there. Reset it, or remove it and add it again.');
   const both = (await call('GET', 'alpha', '/api/spaces', undefined, owner)).json.spaces;
   assert.equal(both.filter((x) => x.name === demoName).length, 1, 'the travel demo is still there, once');
   assert.equal(both.filter((x) => x.name === 'Demo (Gaming): The Salt Crown').length, 1, 'beside one games demo');

@@ -465,7 +465,7 @@ try {
 
   // The Demo space part of the Template tab: the select of demos, the sentences the server gives, focus back on Add.
   for (const width of [1280, 390]) {
-    await test(`${width}: Demo space picks a demo, shows the server's sentences, and returns focus to Add`, async () => {
+    await test(`${width}: Demo space picks a demo, shows the server's sentences, and offers Reset and Remove once it is there`, async () => {
       const slug = width === 1280 ? 'lisbon-in-may' : 'northside-writers';
       const tab = await openTab(port, { width, cookie });
       try {
@@ -478,24 +478,41 @@ try {
         assert.deepEqual(await tab.layoutProblems(), [], 'demo section');
         await tab.shot(`demo-section-${width}`);
         const pickDemo = (id) => tab.evaluate(`{ const s = document.getElementById('env-demo-select'); s.value = ${JSON.stringify(id)}; s.dispatchEvent(new Event('change')); }`);
+        const shown = () => tab.evaluate("['env-demo-add', 'env-demo-reset', 'env-demo-remove'].filter((id) => !document.getElementById(id).hidden)");
         const add = async () => {
           await tab.evaluate("document.getElementById('env-demo-select').focus()");
           await tab.evaluate("document.getElementById('env-demo-add').click()");
           await tab.waitFor("!document.getElementById('env-demo-add').disabled && document.getElementById('env-demo-status').textContent.length > 0 && !document.getElementById('env-demo-status').textContent.startsWith('Adding')", 'an answer');
-          assert.equal(await tab.evaluate('document.activeElement.id'), 'env-demo-add', 'focus returns to Add');
           return tab.evaluate("document.getElementById('env-demo-status').textContent");
         };
         await pickDemo('games');
+        assert.deepEqual(await shown(), ['env-demo-add'], 'a demo that is not there offers Add only');
         assert.equal(await add(), 'Added the Games demo.');
+        await tab.waitFor("!document.getElementById('env-demo-reset').hidden", 'Reset demo');
+        assert.deepEqual(await shown(), ['env-demo-reset', 'env-demo-remove'], 'once it is there: Reset and Remove, not Add');
+        assert.equal(await tab.evaluate('document.activeElement.id'), 'env-demo-reset', 'focus goes to Reset demo');
         const lines = await tab.evaluate("[...document.querySelectorAll('#env-demo-report > p')].map((p) => p.textContent)");
         assert.ok(lines.some((l) => l.startsWith('Space: Demo (Gaming): The Salt Crown')), lines.join(' | '));
         assert.ok(!lines.some((l) => l.startsWith('Skipped ')), 'a skipped sentence stands alone, with no prefix');
         assert.ok(await tab.evaluate(`document.getElementById('env-demo-report').textContent.includes('shown once')`), 'the one-time passwords report is shown');
         await tab.shot(`demo-added-${width}`);
-        // The second time: the server's sentence as given.
-        assert.match(await add(), /^The Games demo is already there\. Delete its \w+, then add it again\.$/);
-        assert.deepEqual(await tab.layoutProblems(), [], 'demo section after');
-        await tab.shot(`demo-repeat-${width}`);
+        assert.deepEqual(await tab.layoutProblems(), [], 'demo section with Reset and Remove');
+        await tab.shot(`demo-present-${width}`);
+        // Remove: asked first, in plain words; Cancel changes nothing, Remove takes it away and Add comes back.
+        await tab.evaluate("document.getElementById('env-demo-remove').click()");
+        await tab.waitFor("Boolean(document.querySelector('dialog.sdk-dialog-confirm'))", 'the Remove dialog');
+        const asked = await dialog(tab);
+        assert.equal(asked.title, 'Remove the Games demo?');
+        assert.equal(asked.kind, 'destructive');
+        assert.match(await tab.evaluate("document.querySelector('dialog.sdk-dialog-confirm').textContent.replace(/\\s+/g, ' ')"), /Real \w+ and accounts are not touched\./);
+        await tab.evaluate("document.querySelector('dialog.sdk-dialog-confirm [data-ok]').click()");
+        await tab.waitFor("!document.getElementById('env-demo-add').hidden && document.getElementById('env-demo-status').textContent === 'Removed the Games demo.'", 'removed');
+        assert.deepEqual(await shown(), ['env-demo-add'], 'Add comes back');
+        assert.equal(await tab.evaluate('document.activeElement.id'), 'env-demo-add', 'focus goes to Add');
+        const removedLines = await tab.evaluate("[...document.querySelectorAll('#env-demo-report > p')].map((p) => p.textContent)");
+        assert.ok(removedLines.includes('Removed: Demo (Gaming): The Salt Crown'), removedLines.join(' | '));
+        assert.deepEqual(await tab.layoutProblems(), [], 'demo section after Remove');
+        await tab.shot(`demo-removed-${width}`);
       } finally { await tab.close(); }
     });
   }

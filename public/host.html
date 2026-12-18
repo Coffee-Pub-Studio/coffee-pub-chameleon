@@ -287,10 +287,12 @@
               <section class="sdk-panel hc-part" aria-labelledby="env-demo-title" id="env-demo">
                 <h3 class="hc-part-name" id="env-demo-title">Demo space</h3>
                 <p class="sdk-hint">Adds a space of sample people and work from a demo.</p>
-                <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>It changes no setting of the environment, and turns on only the modules you tick. It leaves a sign-in user called host-demo, with no password, in that environment.</p><p>The demos share one cast of people. Update the demo people to give the ones already there their current names and pictures; it touches only accounts a demo made.</p></div></details>
+                <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>It changes no setting of the environment, and turns on only the modules you tick. It leaves a sign-in user called host-demo, with no password, in that environment.</p><p>The demos share one cast of people. Update the demo people to give the ones already there their current names and pictures; it touches only accounts a demo made.</p><p>Reset demo builds a demo again with dates from today and new passwords. Remove demo takes away its space and the demo people no other space uses. Neither touches a real space or account.</p></div></details>
                 <div class="hc-inline">
                   <select id="env-demo-select" aria-label="Demo"></select>
                   <button class="btn" id="env-demo-add" type="button">Add demo space</button>
+                  <button class="btn" id="env-demo-reset" type="button" hidden>Reset demo</button>
+                  <button class="btn btn-danger" id="env-demo-remove" type="button" hidden>Remove demo</button>
                   <button class="btn" id="env-demo-update" type="button">Update the demo people</button>
                 </div>
                 <fieldset class="hc-fieldset" id="env-demo-modules" hidden></fieldset>
