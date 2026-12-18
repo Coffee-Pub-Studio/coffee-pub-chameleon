@@ -22,6 +22,9 @@
  *     enters its space; a space's and a fact's markup-like words drawn as text; an owner's ask row opens where it is answered
  *     (the bell's link, "/?setup=<space>#members"); a failing read still leaves a row per space, by name, that enters it; a person
  *     with one space has one row and still lands on Today, one with none has no rows; at 390 the rows are 44px or more.
+ *   - the focus, with its context (plan-home-vision.md, phase 2): the overdue next step in the danger tone, its Why now (the lateness
+ *     line, a picture beside its words; the space's pace and next phase from a seeded answer), the Then rows after it (never the next
+ *     step again, each with its status and its space's context) opening their objects, and a space row's pace as words with a shape.
  * With no Chromium it says SKIPPED (not a pass).
  */
 import fs from 'node:fs';
@@ -140,8 +143,16 @@ async function main() {
           next: document.getElementById('today-next')?.classList.contains('sdk-banner') || false,
           nextText: document.getElementById('today-next-text')?.textContent || '',
           firstStop: stops[0]?.id || '',
-          heads: [...s.querySelectorAll('h3.sdk-group-head')].map((h) => h.textContent.replace(/\\s+/g, ' ').trim()),
-          lists: s.querySelectorAll('ul.sdk-list > li > a.sdk-row').length,
+          heads: [...s.querySelectorAll('.today-group > h3.sdk-group-head')].map((h) => h.textContent.replace(/\\s+/g, ' ').trim()),
+          lists: s.querySelectorAll('.today-group > ul.sdk-list > li > a.sdk-row').length,
+          why: [...document.querySelectorAll('#today-why .today-why-list > li')].map((li) => li.textContent.replace(/\\s+/g, ' ').trim()),
+          whyHead: document.getElementById('today-why-head')?.textContent || '',
+          marks: [...document.querySelectorAll('#today-why .sdk-lateline .sdk-lateline-day')].map((m) => m.dataset.kind + (m.hasAttribute('data-today') ? '!' : '')),
+          marksHidden: document.querySelector('#today-why .sdk-lateline')?.getAttribute('aria-hidden') || '',
+          kind: document.getElementById('today-next')?.dataset.kind || '',
+          thenHead: document.getElementById('today-then-title')?.textContent || '',
+          then: [...document.querySelectorAll('#today-then .today-then-row')].map((a) => ({ title: a.querySelector('.sdk-row-title').textContent, sub: a.querySelector('.sdk-row-sub')?.textContent.replace(/\\s+/g, ' ').trim() || '', meta: a.querySelector('.sdk-row-meta')?.textContent || '' })),
+          thenAll: !!document.getElementById('today-then-all'),
           said: document.getElementById('today-said').textContent,
           role: document.getElementById('today-said').getAttribute('role'),
           text: s.textContent,
@@ -153,6 +164,14 @@ async function main() {
       expect(/\w+day, \w+ \d+/.test(shape.date), `${size}: the heading is not the date (${shape.date})`);
       expect(shape.next && /Proofread the menu page is overdue by 2 days in Linden Bakery/.test(shape.nextText), `${size}: the next step is not the overdue task (${shape.nextText})`);
       expect(shape.firstStop === 'today-next-go', `${size}: the next step's button is not the first stop (${shape.firstStop})`);
+      // The focus, with its context (plan-home-vision.md, phase 2): late in the danger tone; Why now says how late, with the lateness
+      // line (the due day, then a red mark a day, today's the last; a picture beside its words); nothing more, since Linden Bakery has
+      // no phases. Then: the other three rows, with their status, never the next step again; Needs you holds no more, so no "All".
+      expect(shape.kind === 'danger', `${size}: the overdue next step is in the ${shape.kind} tone, not danger`);
+      expect(shape.whyHead === 'Why now' && shape.why.length === 1 && /^Due \w+, \w+ \d+ · 2 days late$/.test(shape.why[0]), `${size}: Why now is ${JSON.stringify(shape.why)}`);
+      expect(JSON.stringify(shape.marks) === JSON.stringify(['due', 'late', 'late!']) && shape.marksHidden === 'true', `${size}: the lateness line is ${JSON.stringify(shape.marks)} (aria-hidden ${shape.marksHidden})`);
+      expect(shape.thenHead === 'Then' && JSON.stringify(shape.then.map((t) => t.title)) === JSON.stringify(['Exchange some euros', 'Where do we eat?', 'Level 4: update']), `${size}: Then is ${JSON.stringify(shape.then)}`);
+      expect(shape.then[0]?.meta === 'Due today' && shape.then[0]?.sub === 'Portugal' && !shape.thenAll, `${size}: the first Then row is ${JSON.stringify(shape.then[0])}, All ${shape.thenAll}`);
       expect(shape.heads[0] === 'Needs you 3' && shape.heads[1] === 'Today 2', `${size}: the group heads are ${JSON.stringify(shape.heads)}`);
       expect(shape.lists === 5, `${size}: ${shape.lists} rows are links in lists, not 5`);
       expect(shape.said === '3 things need you' && shape.role === 'status', `${size}: the status says "${shape.said}"`);
@@ -185,6 +204,17 @@ async function main() {
       expect(await tab.eval(`document.getElementById('today-next-go').textContent`) === 'Open', 'the next step\'s button does not say Open');
       await tab.click('#today-next-go');
       expect(await inSpace(tab, B, 'todo'), 'Open did not enter Linden Bakery with To-do open');
+      await tab.close();
+    }
+
+    // A Then row opens its object as a Needs you row does: the vote, Portugal with Polls open.
+    {
+      const tab = await open(390, 'mia');
+      await go(tab, '/');
+      expect(await until(tab, `!!document.querySelector('#today-then .today-then-row[data-why="answer"]')`, 'the Then vote row'), 'no Then row for the vote');
+      await tab.click('#today-then .today-then-row[data-why="answer"]');
+      expect(await inSpace(tab, A, 'polls'), 'the Then vote row did not enter Portugal with Polls open');
+      expect(tab.problems.length === 0, `Then: ${tab.problems.join('; ')}`);
       await tab.close();
     }
 
@@ -317,7 +347,9 @@ async function main() {
       const seeded = {
         ...real,
         spaces: [
-          { id: B, name: 'Linden Bakery', icon: 'store', here: 2, inCall: 1, faces: [{ key: 'zz1', name: 'Sam' }], phases: null, facts: [], factsAt: null, needs: 1, changed: 3, visited: null },
+          { id: B, name: 'Linden Bakery', icon: 'store', here: 2, inCall: 1, faces: [{ key: 'zz1', name: 'Sam' }], facts: [], factsAt: null, needs: 1, changed: 3, visited: null,
+            // Behind (plan-home-vision.md, phase 2): the next step's Why now and the row's pace say so.
+            phases: { measure: 'dates', words: 'Build · day 3 of 14', label: { of: 'Phase 2 of 3', name: 'Build', color: '#008080' }, tally: '', pace: { state: 'behind', days: 5, left: 4, words: 'Behind by 5 days', said: 'behind by 5 days', tone: 'warn' }, next: 'Open in 12 days', countdown: null, said: 'Phase 2 of 3, Build', segments: [] } },
           { id: A, name: 'Portugal', icon: 'plane', here: 0, inCall: 0, faces: [], facts: [{ module: 'todo', icon: 'wallet', text: evil, progress: 0.5 }], factsAt: new Date(Date.parse(`${day0}T09:00:00Z`) - 3 * 86400000 - 3600000).toISOString(), // three days before the page's clock (the screenshot tool's day) needs: 0, changed: 0, visited: null,
             phases: { measure: 'dates', words: 'Pre-Trip · day 6 of 15', label: { of: 'Phase 3 of 5', name: 'Pre-Trip', color: '#008080' }, tally: '', pace: null, next: 'Trip in 10 days', countdown: { days: 10, words: '10 days to Trip' }, said: 'Phase 3 of 5, Pre-Trip',
               segments: [{ id: 'a', kind: 'phase', state: 'past', color: '#1e5fd0', icon: '', days: 12, names: ['Planning'], dates: ['Nov 1 to 12'], progress: null, fill: null, tip: 'Planning' }, { id: 'b', kind: 'phase', state: 'current', color: '#008080', icon: '', days: 15, names: ['Pre-Trip'], dates: ['Dec 12 to 26'], progress: 0.4, fill: null, tip: 'Pre-Trip, now' }, { id: 'c', kind: 'phase', state: 'ahead', color: '#2e9e3e', icon: '', days: 10, names: ['Trip'], dates: ['Dec 27 to Jan 5'], progress: null, fill: null, tip: 'Trip' }] } },
@@ -340,6 +372,11 @@ async function main() {
           return {
             order: rows.map((c) => c.dataset.space),
             words: a.querySelector('[data-words]').textContent,
+            aPace: !a.querySelector('[data-pace]').hidden,
+            bPace: (() => { const e = b.querySelector('[data-pace]'); return e.hidden ? '' : e.dataset.tone + ':' + e.querySelector('i').className + ':' + e.textContent.trim(); })(),
+            why: [...document.querySelectorAll('#today-why .today-why-list > li')].map((li) => li.textContent.replace(/\\s+/g, ' ').trim()),
+            whyTone: document.querySelector('#today-why .home-status')?.dataset.tone || '',
+            thenSub: [...document.querySelectorAll('#today-then .today-then-row .sdk-row-sub')].map((x) => x.textContent.replace(/\\s+/g, ' ').trim()),
             bands: a.querySelectorAll('[data-track] .sdk-band').length, current: a.querySelectorAll('[data-track] .sdk-band[data-state="current"]').length,
             trackStops: a.querySelectorAll('[data-track] [tabindex="0"]').length,
             fact: a.querySelector('.space-choice-fact .sdk-chip-label')?.textContent || '', age: a.querySelector('.space-choice-age')?.textContent || '',
@@ -354,7 +391,10 @@ async function main() {
           };
         })()`);
         expect(JSON.stringify(r.order.slice(0, 2)) === JSON.stringify([B, A]), `${size}: the rows are not in the server's order (${JSON.stringify(r.order)})`);
-        expect(r.words === 'Pre-Trip · day 6 of 15 · Trip in 10 days', `${size}: Portugal's words are "${r.words}"`);
+        expect(r.words === 'Pre-Trip · day 6 of 15 · Trip in 10 days' && !r.aPace, `${size}: Portugal's words are "${r.words}" (pace shown: ${r.aPace})`);
+        expect(/^warn:.*fa-clock.*:Behind by 5 days$/.test(r.bPace), `${size}: Linden Bakery's pace is "${r.bPace}"`);
+        expect(r.why.length === 3 && / · 2 days late$/.test(r.why[0]) && r.why[1] === 'Behind by 5 days in Build' && r.why[2] === 'Open in 12 days' && r.whyTone === 'warn', `${size}: Why now is ${JSON.stringify(r.why)} (${r.whyTone})`);
+        expect(r.thenSub[0] === 'Portugal · Trip in 10 days', `${size}: the Then rows say ${JSON.stringify(r.thenSub)}`);
         expect(r.bands === 3 && r.current === 1 && r.trackStops === 0, `${size}: the thin track has ${r.bands} bands, ${r.current} current, ${r.trackStops} stops`);
         expect(r.needs === '1 needs you' && r.fresh === '3 new' && r.aNeeds, `${size}: the counts are "${r.needs}", "${r.fresh}"`);
         if (size === 1280) {

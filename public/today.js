@@ -32,6 +32,14 @@
 // rows on the day's hours, a line at now) and its rows read time first, the past ones dimmed and the one on now saying Now; New since
 // gives each space its count, large, with a short bar of its share of the busiest. Every picture is drawn from the same answer and has
 // its words beside it or as its name.
+//
+// The focus, with its context (plan-home-vision.md, phase 2): the next step carries a "Why now" under its sentence, built only from
+// what this read already says: how late (the lateness line, .sdk-lateline: a mark a day, the late ones red triangles), the space's
+// pace ("Behind by 5 days", from its `phases.pace`), its next phase ("Tiling in 17 days", `phases.next`) and, for a vote, when it
+// closes. Where the read says none of these, nothing is drawn: no reason is ever written by hand. Under it, "Then": up to three of the
+// other rows (Needs you first, then what is still on today), each with its status label and one line of its space's context, and a
+// button to the whole Needs you list. Status reads as words in its colour with a shape (principle 8): a triangle for late, a clock
+// for due or behind, a check for on track.
 import { api, escapeHtml, iconClasses, word, verb } from '/brand.js';
 import { tileRefTarget } from '/primary-nav.js';
 import { openRef } from '/dashboard.js';
@@ -89,12 +97,20 @@ const isRef = (ref) => Boolean(ref && typeof ref.module === 'string' && typeof r
 const askHref = (r) => (r && r.ask && typeof r.ask.href === 'string' && /^\/\?[A-Za-z0-9_=&%.-]+(#[A-Za-z0-9_-]+)?$/.test(r.ask.href) ? r.ask.href : '');
 const ASK_ICONS = { access: 'user-plus' };
 
+// A status's shape, by its tone (plan-home-vision.md, principle 8): a triangle for late, a clock for due or behind, a check for on
+// track (and for done). The words always come with it.
+const SHAPE = { danger: 'triangle-exclamation', warn: 'clock', ok: 'check', neutral: 'check' };
+// As words in the status colour with the shape and no fill (.home-status): inside a line of other words (Why now, a Then row's context).
+const wordsHtml = (tone, words) => `<span class="home-status" data-tone="${tone}"><i class="fa-solid fa-${SHAPE[tone] || 'circle-info'} fa-fw" aria-hidden="true"></i> ${escapeHtml(words)}</span>`;
+const statusHtml = (tone, words, cls = '') => `<span class="sdk-status${cls ? ` ${cls}` : ''}" data-tone="${tone}"><i class="fa-solid fa-${SHAPE[tone] || 'circle-info'}" aria-hidden="true"></i>${escapeHtml(words)}</span>`;
 // How urgent a Needs you row is, as the status label at its end (words first, the tone second): overdue in the danger tone,
-// due today in the warn tone; an answer and an ask stay quiet text, so the late things are what the eye finds.
-const URGENT = {
-  overdue: { tone: 'danger', icon: 'triangle-exclamation' },
-  due: { tone: 'warn', icon: 'clock' },
-};
+// due today (and a vote that closes today) in the warn tone; the rest of the answers and the asks stay quiet text, so the late
+// things are what the eye finds.
+function urgencyOf(r) {
+  if (r.why === 'overdue') return 'danger';
+  if (r.why === 'due' || (r.why === 'answer' && r.days === 0)) return 'warn';
+  return '';
+}
 // Where a timed Today row stands against now: 'past' (over), 'now' (on), or '' (later, or all day).
 function onState(r, now = Date.now()) {
   if (r.allDay) return '';
@@ -105,34 +121,142 @@ function onState(r, now = Date.now()) {
   return start <= now ? 'now' : '';
 }
 
-function rowHtml(r, i) {
+// A row. `then` draws it as one of the next step's "Then" lines (.today-then-row, not a group's .today-row), with one line of its
+// space's context after the space's name. `i` is its place in `rows`, which a click opens.
+function rowHtml(r, i, then = false) {
   const href = isRef(r.ref) ? tileRefTarget(r.ref).href : askHref(r);
   // The module's icon as the tiles draw it (a Font Awesome name); an icon the picker knows by id is looked up. An ask has no module:
   // its kind's icon.
   const name = r.module && typeof r.module.icon === 'string' ? r.module.icon : (r.ask && ASK_ICONS[r.ask.kind]) || '';
   const icon = /^[a-z0-9-]{1,40}$/.test(name) ? `fa-solid fa-${name}` : iconClasses(name || 'circle');
   const space = r.space && r.space.name ? r.space.name : '';
-  // The space first (where it is), then the module: the space is what tells two rows apart.
-  const where = [space, r.module && r.module.name].filter(Boolean).join(' · ');
-  const title = `<span class="sdk-row-main"><span class="sdk-row-title">${escapeHtml(r.title || 'Untitled')}</span>${where ? `<span class="sdk-row-sub">${escapeHtml(where)}</span>` : ''}</span>`;
+  // The space first (where it is), then the module: the space is what tells two rows apart. A Then line says the space and its
+  // context instead (its pace, else its next phase), since the module is in the icon.
+  const context = then ? contextHtml(r) : '';
+  const where = then ? escapeHtml(space) : escapeHtml([space, r.module && r.module.name].filter(Boolean).join(' · '));
+  const sub = [where, context].filter(Boolean).join(' · ');
+  const title = `<span class="sdk-row-main"><span class="sdk-row-title">${escapeHtml(r.title || 'Untitled')}</span>${sub ? `<span class="sdk-row-sub">${sub}</span>` : ''}</span>`;
   const go = '<i class="fa-solid fa-chevron-right fa-fw today-row-go" aria-hidden="true"></i></a></li>';
-  const open = `<li><a class="sdk-row today-row" href="${escapeHtml(href)}" data-row="${i}" data-why="${escapeHtml(r.why)}"`;
-  // A Today row is an agenda line: the time first, in its own column, then what and where. Over is dimmed; on now says so.
+  const open = `<li><a class="sdk-row ${then ? 'today-then-row' : 'today-row'}" href="${escapeHtml(href)}" data-row="${i}" data-why="${escapeHtml(r.why)}"`;
+  // A Today row is an agenda line: the time first, in its own column, then what and where. Over is dimmed; on now says so, with
+  // the live dot.
   if (r.why === 'on') {
     const state = onState(r);
     return `${open}${state ? ` data-state="${state}"` : ''}>`
       + `<span class="sdk-row-meta today-time">${escapeHtml(rowWhen(r))}</span>`
       + title
-      + (state === 'now' ? '<span class="sdk-status today-now" data-tone="ok">Now</span>' : '')
+      + (state === 'now' ? '<span class="sdk-status today-now" data-tone="ok"><span class="sdk-chip-dot" aria-hidden="true"></span>Now</span>' : '')
       + go;
   }
-  const urgent = URGENT[r.why];
-  const meta = urgent
-    ? `<span class="sdk-row-meta sdk-status" data-tone="${urgent.tone}"><i class="fa-solid fa-${urgent.icon}" aria-hidden="true"></i>${escapeHtml(rowWhen(r))}</span>`
-    : `<span class="sdk-row-meta">${escapeHtml(rowWhen(r))}</span>`;
+  const tone = urgencyOf(r);
+  const meta = tone ? statusHtml(tone, rowWhen(r), 'sdk-row-meta') : `<span class="sdk-row-meta">${escapeHtml(rowWhen(r))}</span>`;
   return `${open}>`
     + `<span class="sdk-card-icon" aria-hidden="true"><i class="${escapeHtml(icon)}"></i></span>`
     + title + meta + go;
+}
+
+// --- The focus's context (plan-home-vision.md, phase 2): only what this read says, never a reason written by hand. ---------------
+let spacesById = new Map(); // the answer's `spaces`, by id: each row's space's `phases` (pace, next)
+let readDay = ''; // the answer's `day`, YYYY-MM-DD in the person's zone
+// A space's phases from the read, or null (no phases, or a space the read gives no row for).
+const phasesOf = (r) => {
+  const s = r && r.space && r.space.id ? spacesById.get(r.space.id) : null;
+  return s && s.phases && typeof s.phases === 'object' ? s.phases : null;
+};
+// A space's pace as a status, from its `phases` (plan-home-vision.md, principle 8): { tone, icon, words }, a triangle for late, a
+// clock for behind, a check for on pace or ahead; null when the phase is not judged or is done. Also the space rows' (space.js).
+export function paceStatus(p) {
+  const pace = p && p.pace;
+  if (!pace || typeof pace.words !== 'string' || !pace.words || pace.state === 'done') return null;
+  const tone = ['danger', 'warn', 'ok'].includes(pace.tone) ? pace.tone : 'neutral';
+  return { tone, icon: SHAPE[tone], words: pace.words };
+}
+// The space's pace as status words ("Behind by 5 days", a clock in the warn colour), or ''.
+function paceHtml(p) {
+  const pace = paceStatus(p);
+  return pace ? wordsHtml(pace.tone, pace.words) : '';
+}
+// The space's next phase in words ("Tiling in 17 days"), or ''.
+const nextPhase = (p) => (p && typeof p.next === 'string' ? p.next : '');
+// One line of a Then row's context: its space's pace (status words, inside the row's quiet line), else its next phase, else nothing.
+function contextHtml(r) {
+  const p = phasesOf(r);
+  return paceHtml(p) || escapeHtml(nextPhase(p));
+}
+// "Sun, Dec 13": a day `back` days before the read's day.
+function shortDay(back) {
+  const ms = Date.parse(`${readDay || localDay()}T12:00:00Z`) - back * 86400000;
+  return Number.isFinite(ms) ? new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(ms)) : '';
+}
+// The lateness line (.sdk-lateline, system.css): the due day's square, then a red triangle for each day late, today's the largest.
+// Past 14 days the line is cut before today's mark. Its words sit beside it, so the marks are hidden from a screen reader.
+const LATE_MARKS = 14;
+function latelineHtml(late) {
+  const day = (today) => `<span class="sdk-lateline-day" data-kind="late"${today ? ' data-today' : ''}></span>`;
+  const shown = Math.min(late, LATE_MARKS);
+  const marks = '<span class="sdk-lateline-day" data-kind="due"></span>'
+    + day(false).repeat(shown - 1)
+    + (late > LATE_MARKS ? '<span class="sdk-lateline-more">…</span>' : '')
+    + day(true);
+  return `<span class="sdk-lateline" aria-hidden="true">${marks}</span>`;
+}
+// When a vote closes, in words: "Closes at 6:00 PM" today, "Closes tomorrow", "Closes Friday", or ''.
+function closesWords(r) {
+  if (r.days === null || r.days === undefined || r.days < 0) return '';
+  const ms = Date.parse(r.when);
+  if (r.days === 0) return Number.isFinite(ms) ? `Closes at ${new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(ms))}` : 'Closes today';
+  if (r.days === 1) return 'Closes tomorrow';
+  if (r.days < 7 && Number.isFinite(ms)) return `Closes ${new Intl.DateTimeFormat(undefined, { weekday: 'long' }).format(new Date(ms))}`;
+  return rowWhen(r);
+}
+// The next step's "Why now": a short list under its sentence, each line from the read. '' when the read says nothing more.
+function whyHtml(r) {
+  if (!r) return '';
+  const lines = [];
+  if (r.why === 'overdue') {
+    const late = Math.max(1, -(r.days || 0));
+    lines.push(`<li class="today-why-late">${latelineHtml(late)}<span>Due ${escapeHtml(shortDay(late))} · ${escapeHtml(plural(late, 'day', 'days'))} late</span></li>`);
+  }
+  if (r.why === 'due') lines.push(`<li>${wordsHtml('warn', 'Due today')}</li>`);
+  if (r.why === 'answer') {
+    const closes = closesWords(r);
+    if (closes) lines.push(`<li>${r.days === 0 ? wordsHtml('warn', closes) : `<i class="fa-regular fa-clock fa-fw today-why-icon" aria-hidden="true"></i><span>${escapeHtml(closes)}</span>`}</li>`);
+  }
+  const p = phasesOf(r);
+  const pace = paceHtml(p);
+  const phase = p && p.label && typeof p.label.name === 'string' ? p.label.name : '';
+  if (pace) lines.push(`<li>${pace}${phase ? ` <span class="today-why-sub">in ${escapeHtml(phase)}</span>` : ''}</li>`);
+  const next = nextPhase(p);
+  if (next) lines.push(`<li><i class="fa-regular fa-flag fa-fw today-why-icon" aria-hidden="true"></i><span>${escapeHtml(next)}</span></li>`);
+  if (!lines.length) return '';
+  return '<div class="today-why" id="today-why"><p class="today-why-head" id="today-why-head">Why now</p>'
+    + `<ul class="today-why-list" aria-labelledby="today-why-head">${lines.join('')}</ul></div>`;
+}
+// The same object? (The next step's row and a Needs you row are two copies of one object in the answer.)
+function sameRow(a, b) {
+  if (!a || !b) return false;
+  if (isRef(a.ref) && isRef(b.ref)) return a.ref.module === b.ref.module && a.ref.kind === b.ref.kind && a.ref.space === b.ref.space && a.ref.id === b.ref.id;
+  if (a.ask && b.ask) return a.ask.id === b.ask.id;
+  return false;
+}
+const THEN = 3; // the most Then lines under the next step
+// "Then": up to three rows after the next step (Needs you first, then what is still on today; never the next step's own row),
+// each with its status and its space's context, then a button to the whole of Needs you when it holds more than is shown here.
+function thenHtml(needs, next) {
+  const picked = rows.map((r, i) => ({ r, i }))
+    .filter(({ r }) => !sameRow(r, next) && (r.why !== 'on' || onState(r) !== 'past'))
+    .slice(0, THEN);
+  if (!picked.length) return '';
+  // The button only when Needs you holds more than the next step and these lines already show.
+  const shown = picked.filter(({ r }) => r.why !== 'on').length + (needs.some((r) => sameRow(r, next)) ? 1 : 0);
+  const all = needs.length > shown
+    ? `<button class="btn btn-small btn-quiet today-then-all" type="button" id="today-then-all">All ${needs.length} that need you</button>`
+    : '';
+  return '<div class="sdk-list-group today-then" id="today-then">'
+    + '<h3 class="sdk-group-head today-then-head" id="today-then-title">Then</h3>'
+    + `<ul class="sdk-list today-list" data-joined aria-labelledby="today-then-title">${picked.map(({ r, i }) => rowHtml(r, i, true)).join('')}</ul>`
+    + all
+    + '</div>';
 }
 
 // The tally over Needs you (the shared .sdk-tally, system.css, Progress): one bar split by why, each part as long as its count, and
@@ -303,22 +427,28 @@ function draw(data) {
   const on = Array.isArray(data.on) ? data.on : [];
   rows = [...needs, ...on];
   nextRow = data.next && data.next.row ? data.next.row : null;
+  readDay = typeof data.day === 'string' ? data.day : '';
+  spacesById = new Map((Array.isArray(data.spaces) ? data.spaces : []).filter((x) => x && x.id).map((x) => [x.id, x]));
   let html = '';
   if (data.next && data.next.text) {
     const toObject = isRef(nextRow && nextRow.ref) || Boolean(askHref(nextRow)); // an object, or an ask: Open; a space: Enter
-    // The next step is the page's lead (the shared banner's lead size): a call running now in the ok tone, something late in the
-    // warn tone, the rest in the info tone. Its button is the page's one Primary button.
-    const kind = data.next.why === 'overdue' ? 'warn' : data.next.why === 'now' ? 'ok' : 'info';
+    // The next step is the page's lead (the shared banner's lead size), in its status colour (principle 8): a call running now in
+    // the ok tone, something late in the danger tone, something due today (or a vote closing today) in the warn tone, the rest in the
+    // info tone. Its button is the page's one Primary button. Under its sentence, Why now (whyHtml), when the read has any.
+    const kind = data.next.why === 'now' ? 'ok' : data.next.why === 'overdue' ? 'danger' : nextRow && urgencyOf(nextRow) === 'warn' ? 'warn' : 'info';
+    const why = data.next.why === 'now' ? '' : whyHtml(nextRow);
     const glyph = { now: 'video', overdue: 'triangle-exclamation', due: 'list-check', answer: 'square-poll-vertical', ask: 'user-plus', next: 'calendar-day', back: 'door-open' }[data.next.why] || 'arrow-right';
     const label = toObject ? 'Open' : verb('enter');
-    html += `<div class="sdk-banner sdk-banner-lead today-next" id="today-next" data-kind="${kind}" data-why="${escapeHtml(data.next.why)}">`
+    html += `<div class="sdk-banner sdk-banner-lead today-next" id="today-next" data-kind="${kind}" data-why="${escapeHtml(data.next.why)}"${why ? ' data-context' : ''}>`
       + `<span class="sdk-banner-icon" aria-hidden="true"><i class="fa-solid fa-${glyph}"></i></span>`
-      + `<span class="sdk-banner-text" id="today-next-text">${escapeHtml(data.next.text)}</span>`
+      + `<div class="sdk-banner-text today-next-main"><span id="today-next-text">${escapeHtml(data.next.text)}</span>${why}</div>`
       + `<button class="btn btn-primary sdk-banner-action" type="button" id="today-next-go" aria-describedby="today-next-text">${escapeHtml(label)}</button></div>`;
   }
   // Brief me, under the next step: only where the server offers it.
   if (data.brief === true) html += briefHtml();
   else brief = { state: 'idle', text: '', error: '' };
+  // Then: what comes after the next step, under it.
+  if (data.next && data.next.text) html += thenHtml(needs, nextRow);
   html += groupHtml('needs', 'Needs you', 'fa-solid fa-circle-exclamation', needs, 0, rowHtml, tallyHtml(needs));
   html += groupHtml('on', 'Today', 'fa-solid fa-calendar-day', on, needs.length, rowHtml, daylineHtml(on));
   // New since the last visit to Home. Before the first mark `since` is null and nothing is new. The notices (`data.notices`)
@@ -410,13 +540,20 @@ function onClick(event) {
     return;
   }
   if (event.target.closest('#today-next-go')) { go(nextRow); return; }
+  if (event.target.closest('#today-then-all')) {
+    // The whole of Needs you: its first row, in view and focused.
+    const first = $('today-body').querySelector('[data-group="needs"] .today-row');
+    first?.scrollIntoView({ block: 'nearest' });
+    first?.focus();
+    return;
+  }
   const fresh = event.target.closest('.today-new');
   if (fresh) {
     const c = changed[Number(fresh.dataset.new)];
     if (c && c.space && hooks.enterSpace) hooks.enterSpace(c.space.id);
     return;
   }
-  const link = event.target.closest('.today-row');
+  const link = event.target.closest('.today-row, .today-then-row');
   if (!link) return;
   // A click meant for a new tab or window is the browser's.
   if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;

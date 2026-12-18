@@ -6302,6 +6302,17 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
 .sdk-dayline-hour { position: absolute; left: var(--at, 0%); transform: translateX(-50%); }
 .sdk-dayline-hour[data-edge="start"] { transform: none; }
 .sdk-dayline-hour[data-edge="end"] { transform: translateX(-100%); }
+
+/* ---- the lateness line: one mark a day from the day something was due to today (Home's next step, "Why now") ----
+   .sdk-lateline holds a .sdk-lateline-day for each day, in order: data-kind="due" a square (the day it was due, neutral), then "late"
+   a triangle in the danger colour for each day past it; data-today marks today's, one step larger. Past 14 days the line is cut
+   with .sdk-lateline-more before today's mark, not squeezed. The marks are a picture: aria-hidden, with their words beside them
+   ("Due Sun, Dec 13 · 5 days late"). The shapes, not only the colour, say which days are late. */
+.sdk-lateline { display: inline-flex; flex: none; align-items: center; gap: var(--space-1); min-width: 0; line-height: 1; }
+.sdk-lateline-day { flex: none; width: 8px; height: 8px; border-radius: var(--radius-min); background: var(--text-muted); }
+.sdk-lateline-day[data-kind="late"] { width: 10px; height: 9px; border-radius: 0; background: var(--status-danger-fill); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.sdk-lateline-day[data-kind="late"][data-today] { width: 14px; height: 12px; }
+.sdk-lateline-more { flex: none; color: var(--text-muted); font-size: var(--text-12); font-weight: var(--weight-strong); }
 /* progress:end */
 
 /* ================= Outline (host.ui.outline) =================
