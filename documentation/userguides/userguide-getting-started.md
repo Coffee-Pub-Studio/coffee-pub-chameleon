@@ -200,11 +200,22 @@ and gives the guest link.
    on. Nothing is turned on that you don't tick; a module left off is skipped and the report says so.
 2. Choose **Add demo space**. The report says which modules it turned on.
 
-The same demo cannot be added twice ("The <demo> is already there. Delete its <space word>, then add it again."), though
+The same demo cannot be added twice ("The <demo> is already there. Reset it, or remove it and add it again."), though
 another demo may sit beside it. The demo is refused, before anything changes, if one of its people is a moderator of a
 real space (the sentence names the person and the space; take away their moderator tick there, or remove the account),
-or if it would take the environment past its plan's limit of members. There is no **Remove demo** yet (a **Remove demo**, a **Reset demo** button and a nightly reset are planned, #1821): delete the demo's
-space (see [The demo seeder and the checks](../architecture/architecture-demo-site.md)).
+or if it would take the environment past its plan's limit of members.
+
+Once the picked demo is in the environment, **Add demo space** gives way to two buttons. Both ask first.
+
+- **Reset demo** empties the demo's space and fills it again with dates from today. The demo people stay and get new
+  one-time passwords, shown once. Anything people added to the demo's space is lost. The report says which modules it
+  turned on, if you ticked any.
+- **Remove demo** deletes the demo's space with its objects, files and chat, and the demo people no other space uses.
+  A demo person who is in a real space, or who moderates one, or who another demo uses, is kept, and the report says why.
+
+Neither touches a real space or account. A space with the demo's name that was not made by a demo stops either one before
+anything changes. There is no nightly reset in the console yet; a demo site that must reset every night runs the seeder on
+a schedule (see [The demo seeder and the checks](../architecture/architecture-demo-site.md)).
 
 ## Update it later
 

@@ -308,18 +308,21 @@ The demo loader adds whoever runs it to the demo space, so that person is a memb
 
 Workaround: none is needed.
 
-## There is no Remove demo
+## The demo has no nightly reset
 
-The host console's **Add demo space** (#884, #909) has a picker for the seven demos and **Turn these on too** for the modules a demo needs. There is no **Remove demo**, no **Reset demo** and no nightly reset in the console yet: they are planned (#1821, Thomas, 2026-12-18), not built. A demo's dates are offsets from the day it was loaded, so a demo loaded last week drifts toward the past. The loader turns on only the modules the host ticks; one left off is skipped and said in the report.
+The host console's **Reset demo** and **Remove demo** are built (#1821, parts 1 and 2). A nightly reset the console would run by itself is agreed and not built (#1821, part 3). A demo's dates are offsets from the day it was loaded or last reset, so a demo nobody resets drifts toward the past.
 
-Workaround: delete the demo's space by hand and add it again, or run `npm run seed:demo` on the server ([architecture-demo-site](architecture/architecture-demo-site.md)).
+Workaround: press **Reset demo** when it is stale, or run `npm run seed:demo` on a schedule ([architecture-demo-site](architecture/architecture-demo-site.md)).
 
-## Home: three open edges from the rebuild
+## Home: open edges from the rebuild
 
-Found while building Home's cards and overview (read from the code and the pull requests, not looked at live):
+Found while building Home's cards and overview and its two layout passes (read from the code and the pull requests, not looked at live):
 
 - **No page draws a module's widget** (#1812). Home lost its tiles, so `surfaces.widget`, `GET /api/modules/widgets`, the modules' widget files (Calendar, To-do, Polls) and their checks do nothing. They are still declared and built. Nothing a person does is affected.
 - **The module buttons on a card are in install order** (#1815). `doors` in Today's read lists the modules in the order they were installed, not the order a space's layout or its template would give. A card shows at most four and **More** opens the overview; the order inside them is the install order.
+- **The week strip is long on a phone** (#1829). At 900 pixels and below the strip is one list, the Late column first and a row for each day with something on it, so on a phone it is a long scroll before the project cards. Nothing is cut; only the order is awkward.
+- **A space's overview has no lateness line in its sentence** (#1830). A card's sentence leads with the lateness line (the late marks) when something in the space is late; the overview's sentence does not, though its **Needs you** rows show it.
+- **`system.css` loads after `style.css`** (#1818). A rule in `public/style.css` that restates one of the shared pieces in `public/sdk/system.css` at the same weight loses to it, so Home's own rules are written one class heavier. The page loads `style.css` first and `system.css` after it, as `public/space.html` links them. In the visual pass `check-system-css` caught one place where Home redefined a variable `system.css` owns, and it was moved to Home-only variables.
 - **The week's "+N more" is for the whole day** (#1817). It counts the entries left out across every space, so a space's overview shows its own entries for the day but cannot say how many of the hidden ones are its own.
 
 Workaround: none is needed.
