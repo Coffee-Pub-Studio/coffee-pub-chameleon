@@ -4,6 +4,8 @@
 
 **Status:** Drafted 2026-12-06 by product-planner. Decided the same day by Thomas, who chose from the offered options: option B, the phases read side by side through a new `phaseMeasure` value `parallel` (decision 1), and To-do tasks count under `goals` as well, one rule for all work (decision 2). The other questions (2 and 4 to 7) are taken on the planner's leans as small choices, recorded under "Small choices taken on the planner's lean"; Thomas may reverse any. Ready to build when Thomas says go. Nothing is built. Nothing in this plan was run: every fact below was read as code or read in the documents, and none was tried live. It comes from GitHub issue #1572 ("Phases: What makes a phase's needle move?"). Thomas's words, 2026-12-06: "we call it phases... but a project might just be a single progress indicator... or a series of progress indicators they measure progress against several things... e.g. design, dev, product... all making their own indicator fill as work gets completed." And: "or in learning... math, english, and chemistry all filling as work for each is completed." And: "those might be driven by todos instead of plans even."
 
+**See also**, 2026-12-18: [plan-home-vision](plan-home-vision.md), "Phases are too linear", proposes letting a space run in rounds, reading this plan's `parallel` measure and its count as the kinds of work in flight. Nothing in this plan changes.
+
 ## The idea
 
 Today a space has phases: one after another, and one of them is "now". Thomas wants a space to be able to show **parallel bars** instead: several named bars at once (Design, Development, Product; Math, English, Chemistry), or just one, each filling as its own work is done. The work that fills a bar may be To-do tasks, not only planner entries.
