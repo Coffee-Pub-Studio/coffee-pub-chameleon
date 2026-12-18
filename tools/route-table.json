@@ -312,7 +312,6 @@
   {"kind":"route","method":"POST","path":"/api/today/brief","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/api/agent/today","name":null,"part":null},
   {"kind":"route","method":"POST","path":"/api/today/seen","name":null,"part":null},
-  {"kind":"route","method":"PUT","path":"/api/today/bucket","name":null,"part":null},
   {"kind":"route","method":"POST","path":"/api/objects/links","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/api/objects/links","name":null,"part":null},
   {"kind":"route","method":"POST","path":"/api/objects/links/batch","name":null,"part":null},

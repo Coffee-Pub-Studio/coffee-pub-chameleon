@@ -66,20 +66,12 @@
 //                needs     how many of `needs` (before the cap of 50) are in this space; changed how many new things
 //                          (messages and objects, as `changed` counts them; 0 with no mark yet)
 //                visited   when the person last entered it (the visits record, ISO), or null
-//                bucket    where the person keeps it: 'hands-on', 'watch' (the default) or 'handed-off'
-//                raised    true for a handed-off space whose pace is late or with a need of theirs overdue there
 //     start    null, or { reason: 'no-spaces' | 'nothing' } when there is no next step
 //     brief    true when Brief me may be drawn: the one AI policy lets this person use AI here (server/ai-policy.js)
 //
 //   POST /api/today/seen   {} marks Home seen now; { "space": "<id>" } marks that space entered now. Answers { seen } (ISO).
 //     The page sends {} when the person leaves Home, and { space } when they enter a space. Home's mark is `since`; a
 //     space's own mark only moves that space's count on, and the space marked last is rule 8's `back`.
-//
-//   PUT /api/today/bucket  { "space": "<id>", "bucket": "hands-on" | "watch" | "handed-off" }  Where the person keeps a space
-//     on Home (plan-home-vision.md, "Three buckets"), theirs alone, in the visits record. Answers { space, bucket }. 400 a bad
-//     body or an unknown bucket; a space they may not enter is refused as any space route refuses it (404, or 403 closed).
-//     Each `spaces` row carries `bucket` (watch when none is kept) and `raised`: a handed-off space whose pace is late or with
-//     one of the person's needs overdue there. `next` skips a handed-off space unless it is raised.
 //
 //   POST /api/today/brief  { tz? }  Phase 5, Brief me: the same answer, said in one short paragraph by the environment's AI
 //     service (prompt brief@1). Answers { text }. Only row-level facts are sent (briefFacts), never an object's body or a chat
@@ -92,7 +84,6 @@ const ics = require('./ics');
 const { zoneOk, wallOf, addDays, dayStart, repeatStarts } = require('./busy-times');
 const rules = require('./today-rules');
 const { AiError } = require('./ai');
-const { BUCKETS } = require('./visits');
 const { MAX_BRIEF_ROWS, BRIEF_TEXT } = require('./prompts/inputs');
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -154,8 +145,7 @@ function mountToday(app, deps) {
     return moduleData.memo(`today:${at.manifest.id}:${at.produce.kind}:${space.id}`, sig, KEEP_MS, read);
   }
 
-  // Everything the person's Today holds, before the rules: { needs, on, upcoming, calls, spaces }; `upcoming` is the next
-  // thing on after today in each space, one a space (the route picks among the spaces the hero may draw from).
+  // Everything the person's Today holds, before the rules: { needs, on, upcoming, calls, spaces }.
   // `only`: a set of space ids to read (an agent's own spaces), else every space readableSpacesOf gives.
   function gather(user, tz, now, only = null) {
     const who = { user, guestSpace: null };
@@ -167,7 +157,7 @@ function mountToday(app, deps) {
     const pairs = pairIndex();
     const sight = copySight(who);
     const pool = []; // { row, summary }: a pair is offered once, below
-    const upcomingBy = new Map(); // space id -> { summary, row }: the next thing on after today there
+    let upcoming = null;
     const mine = new Map(); // space id -> { id, name, icon }: every space read, for the calls and for `start`
     for (const found of modules.enabledAll()) {
       const { manifest } = found;
@@ -207,8 +197,7 @@ function mountToday(app, deps) {
                 const later = occurrences(d, own, d.allDay ? ymdMs(tomorrow) : dayTo, d.allDay ? ymdMs(addDays(tomorrow, AHEAD_DAYS)) : aheadTo)[0];
                 if (later) {
                   const row = onRow(base, later, today, tz, 'next');
-                  const upcoming = upcomingBy.get(space.id);
-                  if (!upcoming || row.at < upcoming.row.at || (row.at === upcoming.row.at && row.title < upcoming.row.title)) upcomingBy.set(space.id, { summary, row });
+                  if (!upcoming || row.at < upcoming.row.at || (row.at === upcoming.row.at && row.title < upcoming.row.title)) upcoming = { summary, row };
                 }
               }
             }
@@ -236,7 +225,7 @@ function mountToday(app, deps) {
     // A pair is offered once: a copy is left out when its original is among the rows.
     const seen = new Set(pool.map((p) => keyOf(p.summary.ref)));
     const kept = pool.filter((p) => !(p.summary.copy && seen.has(keyOf(p.summary.twinOf)))).map((p) => p.row);
-    const upcoming = [...upcomingBy.values()].filter((u) => !(u.summary.copy && seen.has(keyOf(u.summary.twinOf)))).map((u) => u.row);
+    if (upcoming && upcoming.summary.copy && seen.has(keyOf(upcoming.summary.twinOf))) upcoming = null;
     // Others on a call in one of my spaces now, from the live register (their pages' word; the call service is not asked).
     const calls = new Map();
     for (const [key, place] of livePlaces()) {
@@ -246,7 +235,7 @@ function mountToday(app, deps) {
       mine.set(space.id, space);
       calls.set(space.id, { space, people: (calls.get(space.id)?.people || 0) + 1 });
     }
-    return { today, needs: kept.filter((r) => r.why !== 'on'), on: kept.filter((r) => r.why === 'on'), upcoming, calls: [...calls.values()], spaces: mine };
+    return { today, needs: kept.filter((r) => r.why !== 'on'), on: kept.filter((r) => r.why === 'on'), upcoming: upcoming ? upcoming.row : null, calls: [...calls.values()], spaces: mine };
   }
   // A space with no Today kind on it, for a call: one the person is in and may enter (deps.enterableSpace), never the Lobby.
   function spaceOf(id, user) {
@@ -395,9 +384,7 @@ function mountToday(app, deps) {
   // The space rows: one a space the person is in and may enter (`homes`, the same set as `changed`). Those with something for
   // them (a need, something new) first, the most needs first, then the most new; then the rest by their last visit, the latest
   // first, never visited last; then by name. Only the first SPACES_MAX are kept, and only they are worked out in full.
-  // `phaseOf(space)` is phasesOf, kept for the request (the raise rule read it already for a handed-off space); `raised` the
-  // set of handed-off space ids raised (raisedOf).
-  function spaceRows(user, homes, { needs, entries, marks, today, phaseOf, raised }) {
+  function spaceRows(user, homes, { needs, entries, marks, today }) {
     const needsBy = new Map();
     for (const r of needs) if (r.space) needsBy.set(r.space.id, (needsBy.get(r.space.id) || 0) + 1);
     const newBy = new Map(entries.map((e) => [e.space.id, newCount(e)]));
@@ -423,27 +410,13 @@ function mountToday(app, deps) {
       return {
         id: r.id, name: r.name, icon: spaceIcon(r),
         here: h.here, inCall: h.inCall, faces,
-        phases: phaseOf(r),
+        phases: phasesOf(r, today),
         ...factsChips(user, r, today),
         needs: needsBy.get(r.id) || 0,
         changed: newBy.get(r.id) || 0,
         visited: marks.spaces[r.id] ? new Date(marks.spaces[r.id]).toISOString() : null,
-        bucket: marks.buckets[r.id] || 'watch',
-        raised: raised.has(r.id),
       };
     });
-  }
-
-  // The handed-off spaces raised (plan-home-vision.md, "Raised from Handed off"): the space's pace is late (a phase past its
-  // end with work still open), or one of the person's own needs there is overdue. The bucket itself never changes. A set of ids.
-  function raisedOf(homes, buckets, needs, phaseOf) {
-    const overdue = new Set(needs.filter((r) => r.why === 'overdue' && r.space).map((r) => r.space.id));
-    const out = new Set();
-    for (const r of homes) {
-      if (buckets[r.id] !== 'handed-off') continue;
-      if (overdue.has(r.id) || phaseOf(r)?.pace?.state === 'late') out.add(r.id);
-    }
-    return out;
   }
 
   // The space the person entered last, among those they may enter now (rule 8), or null.
@@ -489,25 +462,14 @@ function mountToday(app, deps) {
   function todayOf(user, tz, now, { agent = false, since = null } = {}) {
     const homes = homeSpacesOf(user);
     const got = gather(user, tz, now, agent ? new Set(homes.map((r) => r.id)) : null);
-    // An agent keeps no buckets: every space is in `watch` for it, so its next step draws from all of them.
-    const marks = agent ? { home: since, spaces: {}, buckets: {} } : visits.of(user.key);
+    const marks = agent ? { home: since, spaces: {} } : visits.of(user.key);
     const entries = whatChanged(user, homes, marks);
     const changed = entries.slice(0, CHANGED_MAX);
     const needs = agent ? got.needs : [...got.needs, ...askRows(user, tz, got.today)];
-    const kept = new Map();
-    const phaseOf = (r) => {
-      if (!kept.has(r.id)) kept.set(r.id, phasesOf(r, got.today));
-      return kept.get(r.id);
-    };
-    const raised = raisedOf(homes, marks.buckets, needs, phaseOf);
-    // The next step skips a handed-off space unless it is raised: none of its calls, rows, news or visit leads.
-    const drawn = (space) => !space || marks.buckets[space.id] !== 'handed-off' || raised.has(space.id);
-    const upcoming = got.upcoming.filter((r) => drawn(r.space))
-      .sort((a, b) => a.at - b.at || (a.title < b.title ? -1 : a.title > b.title ? 1 : 0))[0] || null;
     const next = rules.pickNext({
-      now, tz, calls: got.calls.filter((c) => drawn(c.space)), needs: needs.filter((r) => drawn(r.space)), on: got.on.filter((r) => drawn(r.space)), upcoming,
-      changed: entries.filter((e) => drawn(e.space)).map((e) => ({ space: e.space, count: newCount(e), text: rules.changedText(e) })),
-      back: backOf(homes.filter((r) => drawn(r)), marks),
+      now, tz, calls: got.calls, needs, on: got.on, upcoming: got.upcoming,
+      changed: changed.map((e) => ({ space: e.space, count: newCount(e), text: rules.changedText(e) })),
+      back: backOf(homes, marks),
     });
     const answer = {
       day: got.today,
@@ -522,7 +484,7 @@ function mountToday(app, deps) {
     return {
       ...answer,
       notices: bellList(user.key).filter((n) => !n.read && (!n.spaceId || enterable.has(n.spaceId))).slice(0, NOTICES_MAX),
-      spaces: spaceRows(user, homes, { needs, entries, marks, today: got.today, phaseOf, raised }),
+      spaces: spaceRows(user, homes, { needs, entries, marks, today: got.today }),
       start: next ? null : { reason: homes.length ? 'nothing' : 'no-spaces' },
     };
   }
@@ -660,23 +622,6 @@ function mountToday(app, deps) {
     }
     const at = visits.mark(user.key, spaceId);
     res.json({ seen: new Date(at).toISOString() });
-  });
-
-  // Where the person keeps a space on Home (plan-home-vision.md, "Three buckets"): { space, bucket } with bucket hands-on,
-  // watch or handed-off. Only a space they may enter (the refusal any space route gives); `watch` removes the stored entry.
-  // Answers { space, bucket }. Theirs alone: nobody else's Today moves.
-  app.put('/api/today/bucket', (req, res) => {
-    const user = personOf(req, res);
-    if (!user) return;
-    const body = req.body;
-    const shape = 'Send { "space": "<id>", "bucket": "hands-on" | "watch" | "handed-off" }.';
-    if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some((k) => k !== 'space' && k !== 'bucket')
-      || typeof body.space !== 'string' || !SPACE_ID_RE.test(body.space)) return res.status(400).json({ error: shape });
-    if (!BUCKETS.includes(body.bucket)) return res.status(400).json({ error: 'The bucket is one of hands-on, watch or handed-off.' });
-    const entry = spaceEntry(body.space, user);
-    if (!entry.space) return res.status(entry.status).json({ error: entry.error });
-    const bucket = visits.setBucket(user.key, entry.space.id, body.bucket);
-    res.json({ space: entry.space.id, bucket });
   });
 }
 
