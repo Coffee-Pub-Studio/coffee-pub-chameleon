@@ -398,7 +398,10 @@ function cleanHolds(kind, raw) {
 //   answer: "<key>" one not done needs each person until that stored key exists: a key like "vote:{id}:{person}", with {id}
 //                   (the object's id) and {person} (the person's key) once each.
 //   people: "<f>"   the stored field holding whom the object is for (one key or a list): `due` goes only to them. Needs "due".
-const TODAY_PARTS = ['on', 'due', 'answer', 'people'];
+//   finished: "<f>" the stored field holding when the object became done, a time in milliseconds or a day ('YYYY-MM-DD'),
+//                   written by the module; Today counts each space's objects finished in the last seven days (plan-home-vision.md,
+//                   decision 11). Needs summary.done. Alone it gives Today no rows, only the count.
+const TODAY_PARTS = ['on', 'due', 'answer', 'people', 'finished'];
 const TODAY_ANSWER_RE = /^[a-z][a-z0-9_-]{0,23}(?::(?:\{id\}|\{person\}|[a-z0-9_-]{1,24})){2,4}$/;
 function cleanToday(kind, raw, summary, dated) {
   if (raw === undefined || raw === null) return null;
@@ -427,6 +430,11 @@ function cleanToday(kind, raw, summary, dated) {
     if (typeof raw.people !== 'string' || !HOLDS_FIELD_RE.test(raw.people)) throw new ModuleError(`module.json: refs "${kind}" today.people must name a stored field`);
     if (!out.due) throw new ModuleError(`module.json: refs "${kind}" today.people needs today.due`);
     out.people = raw.people;
+  }
+  if (raw.finished !== undefined && raw.finished !== null) {
+    if (typeof raw.finished !== 'string' || !HOLDS_FIELD_RE.test(raw.finished)) throw new ModuleError(`module.json: refs "${kind}" today.finished must name a stored field`);
+    if (!summary.done) throw new ModuleError(`module.json: refs "${kind}" today.finished needs a summary.done`);
+    out.finished = raw.finished;
   }
   return Object.keys(out).length ? out : null;
 }

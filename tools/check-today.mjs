@@ -16,6 +16,10 @@
  *   - The week and the doors (plan-home-vision.md, phases 5 and 7): `week` is seven days from today, grouped by day, edges in and
  *     out, all-day first, five a day with `more`, a poll closing a decision, none from a closed or foreign space or an unreadable
  *     module; each space row's `doors` are its readable modules in order with their needs.
+ *   - Finished this week (plan-home-vision.md, decision 11, phase 12): a kind's `today.finished` refused when it is not a field name
+ *     or has no summary.done; each space row's `finished` counts objects done today or in the six days before, in `tz`, from
+ *     the field the module wrote (a time or a day), anyone's; none with no date, a date after now, or reopened; only spaces
+ *     and modules the person may read.
  *   - A person in 30 spaces, each with tasks, events and polls, the travel template's phases and three facts: one request
  *     answers, in a sensible time, with at most 50 rows a group and a row for every space.
  * No network beyond localhost.
@@ -150,14 +154,18 @@ await test('manifest: a bad "today" is refused, a good one kept, and the bundled
   for (const a of ['vote:{id}', 'vote:{person}', 'vote:{id}:{id}:{person}', 'Vote:{id}:{person}', 'vote:{poll}:{person}', '', 3, 'vote:{id}:{person}/x']) refused({ today: { answer: a } }, ANSWER);
   refused({ today: { due: true, people: 'a b' } }, 'today.people must name a stored field');
   refused({ today: { people: 'who' } }, 'today.people needs today.due');
+  for (const f of ['a b', '', 3, true, 'done-at', '9lives']) refused({ today: { finished: f } }, 'today.finished must name a stored field');
+  refused({ summary: { title: 'title', when: 'due' }, today: { finished: 'doneAt' } }, 'today.finished needs a summary.done');
+  assert.deepEqual(cleanManifest(manifest({ today: { finished: 'doneAt' } }), files).refs.produces[0].today, { finished: 'doneAt' }, 'finished alone is kept');
+  assert.deepEqual(cleanManifest(manifest({ today: { due: true, finished: 'doneOn' } }), files).refs.produces[0].today, { due: true, finished: 'doneOn' });
   const kept = cleanManifest(manifest({ dated: { title: 'title', day: 'due' }, today: { on: true, due: true, answer: 'vote:{id}:{person}', people: 'who' } }), files).refs.produces[0];
   assert.deepEqual(kept.today, { on: true, due: true, answer: 'vote:{id}:{person}', people: 'who' });
   assert.equal('today' in cleanManifest(manifest({ today: { due: false } }), files).refs.produces[0], false, 'nothing on gives nothing');
   assert.equal('today' in cleanManifest(manifest({}), files).refs.produces[0], false);
   const bundled = (id) => cleanManifest(JSON.parse(fs.readFileSync(path.join(ROOT, 'modules', id, 'module.json'), 'utf8')), files).refs.produces[0].today;
-  assert.deepEqual([bundled('calendar'), bundled('todo'), bundled('polls')], [{ on: true }, { due: true }, { answer: 'vote:{id}:{person}' }]);
+  assert.deepEqual([bundled('calendar'), bundled('todo'), bundled('polls')], [{ on: true }, { due: true, finished: 'doneAt' }, { answer: 'vote:{id}:{person}' }]);
   const planToday = (id) => cleanManifest(JSON.parse(fs.readFileSync(path.join(ROOT, 'modules', id, 'module.json'), 'utf8')), files).refs.produces.find((p) => p.kind === 'plan').today;
-  assert.deepEqual([planToday('travel'), planToday('schedule'), planToday('goals')], [{ on: true }, { due: true, people: 'owners' }, { due: true, people: 'owners' }], 'Itinerary gives on; Project and Goals give due, for their owners');
+  assert.deepEqual([planToday('travel'), planToday('schedule'), planToday('goals')], [{ on: true }, { due: true, people: 'owners', finished: 'doneOn' }, { due: true, people: 'owners' }], 'Itinerary gives on; Project and Goals give due, for their owners; Project\'s work its finished day');
 });
 
 // --- a real server -----------------------------------------------------------------------------------------------------
@@ -488,7 +496,7 @@ try {
   });
 
   // --- where things stand (phase 3) --------------------------------------------------------------------------------------
-  const SPACE_KEYS = ['changed', 'doors', 'faces', 'facts', 'factsAt', 'here', 'icon', 'id', 'inCall', 'name', 'needs', 'phases', 'visited'];
+  const SPACE_KEYS = ['changed', 'doors', 'faces', 'facts', 'factsAt', 'finished', 'here', 'icon', 'id', 'inCall', 'name', 'needs', 'phases', 'visited'];
   const rowOf = (r, id) => r.json.spaces.find((x) => x.id === id);
 
   await test('server: spaces is one row a space I may enter, with its counts matching needs; nothing of a space not mine or closed', async () => {
@@ -935,6 +943,76 @@ try {
   } catch (err) {
     failed += 1;
     console.error(`FAIL the week server could not be set up\n${err.stack || err}`);
+  }
+
+  // --- finished this week (documentation/plans/plan-home-vision.md, decision 11, phase 12) ------------------------------------
+  try {
+    const fin = await startServer(fs.mkdtempSync(path.join(os.tmpdir(), 'check-today-finished-')));
+    const f = await seedBase(fin);
+    assert.equal((await fin.call('POST', '/api/modules/bundled/schedule/install', { token: f.admin, body: {} })).status, 201, 'schedule installs');
+    assert.equal((await fin.call('PATCH', '/api/modules/schedule', { token: f.admin, body: { enabled: true, allSpaces: true } })).status, 200, 'schedule turns on');
+    const fay = await f.mk('fay');
+    const gus = await f.mk('gus');
+    const F = await f.space('Finishing', [fay.key, gus.key]);
+    const Z = await f.space('Closed Finishing', [fay.key, gus.key]);
+    const T = await f.space('Zone Edge', [fay.key]);
+    const fToday = (who, tz = NY) => fin.call('GET', `/api/today?tz=${encodeURIComponent(tz)}`, { token: who.token });
+    const finishedIn = (r, id) => r.json.spaces.find((x) => x.id === id)?.finished;
+    const doneTask = (id, title, doneAt, done = true) => ['todo', `task:${id}`, { id, title, notes: '', due: '', done, doneAt }];
+    const now = Date.now();
+    // Ticked a moment ago (by gus), six days ago at noon and seven days ago at noon (by fay); done with no time; done with a
+    // time after now; reopened (not done, its old time left behind).
+    await f.put(...doneTask('n0', 'Ticked now', now - 1000), F, gus.token);
+    await f.put(...doneTask('n6', 'Ticked six days ago', Date.parse(nyAt(12, 0, -6))), F, fay.token);
+    await f.put(...doneTask('n7', 'Ticked seven days ago', Date.parse(nyAt(12, 0, -7))), F, fay.token);
+    await f.put(...doneTask('nn', 'Done with no time', null), F);
+    await f.put(...doneTask('nf', 'Done in the future', now + 86400000), F);
+    await f.put(...doneTask('nr', 'Ticked then unticked', now - 2000), F);
+    await f.put(...doneTask('nr', 'Ticked then unticked', null, false), F);
+    await f.put(...doneTask('nz', 'Reopened with a stale time', now - 3000, false), F);
+    // Project: work done today counts; a ticked milestone (no finished day) does not; work done eight days ago does not.
+    await f.put('schedule', 'plan:w1', { id: 'w1', kind: 'work', title: 'Work done today', start: nyDay(-3), end: nyDay(-1), owners: [fay.key], done: true, doneOn: nyDay(0) }, F);
+    await f.put('schedule', 'plan:w2', { id: 'w2', kind: 'work', title: 'Work done long ago', start: nyDay(-12), end: nyDay(-9), owners: [fay.key], done: true, doneOn: nyDay(-8) }, F);
+    await f.put('schedule', 'plan:m1', { id: 'm1', kind: 'milestone', title: 'Milestone ticked', start: nyDay(-1), done: true, ticked: true }, F);
+    for (const [m, key, value] of [doneTask('zc', 'SECRET closed finished', now - 1000)]) await f.put(m, key, value, Z);
+    assert.equal((await fin.call('PATCH', `/api/spaces/${Z}`, { token: f.admin, body: { closed: true } })).status, 200);
+    // The zone's edge: 23:55 in New York seven days ago is the next day in UTC.
+    const edge = Date.parse(nyAt(23, 55, -7));
+    await f.put(...doneTask('ze', 'Just before midnight', edge), T);
+
+    await test('finished: the last seven days in tz, anyone\'s, from the field the module wrote; nothing without a date, in the future or reopened', async () => {
+      const r = await fToday(fay);
+      assert.equal(r.status, 200, r.text);
+      assert.equal(finishedIn(r, F), 3, `ticked now (gus's) and six days ago (her own), and the work done today: ${JSON.stringify(r.json.spaces.map((x) => [x.name, x.finished]))}`);
+      assert.equal(finishedIn(await fToday(gus), F), 3, 'the same count for gus: it is the space\'s');
+      assert.ok(r.json.spaces.every((x) => Number.isInteger(x.finished) && x.finished >= 0));
+      await f.put(...doneTask('n0', 'Ticked now', null, false), F, gus.token);
+      assert.equal(finishedIn(await fToday(fay), F), 2, 'unticked, it leaves the count');
+      await f.put(...doneTask('n0', 'Ticked now', Date.now() - 1000), F, gus.token);
+      assert.equal(finishedIn(await fToday(fay), F), 3, 'ticked again, back');
+    });
+    await test('finished: the seven days follow tz', async () => {
+      assert.equal(finishedIn(await fToday(fay), T), 0, 'in New York it was seven days ago');
+      const dayIn = (tz, ms) => new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms));
+      const tokyoToday = dayIn('Asia/Tokyo', Date.now());
+      const from = new Date(Date.parse(`${tokyoToday}T00:00:00Z`) - 6 * 86400000).toISOString().slice(0, 10);
+      const expected = dayIn('Asia/Tokyo', edge) >= from ? 1 : 0;
+      assert.equal(finishedIn(await fToday(fay, 'Asia/Tokyo'), T), expected, `in Tokyo it is ${dayIn('Asia/Tokyo', edge)}, the window from ${from}`);
+    });
+    await test('finished: a closed space gives no row; a module the role may not read adds nothing', async () => {
+      const r = await fToday(fay);
+      assert.ok(!r.json.spaces.some((x) => x.id === Z), 'no row for the closed space');
+      assert.doesNotMatch(r.text, /SECRET|Closed Finishing/);
+      const role = (body) => fin.call('PATCH', '/api/roles/member', { token: f.admin, body });
+      assert.equal((await role({ 'module.todo.view': false })).status, 200);
+      assert.equal(finishedIn(await fToday(fay), F), 1, 'without To-do\'s read, only Project\'s work');
+      assert.equal(finishedIn(await fToday(fay), T), 0);
+      assert.equal((await role({ 'module.todo.view': true })).status, 200);
+      assert.equal(finishedIn(await fToday(fay), F), 3, 'read again, counted again');
+    });
+  } catch (err) {
+    failed += 1;
+    console.error(`FAIL the finished server could not be set up\n${err.stack || err}`);
   }
 } catch (err) {
   failed += 1;
