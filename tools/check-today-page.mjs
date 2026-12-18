@@ -2,16 +2,19 @@
 /*
  * check-today-page.mjs -- Today on Home (documentation/plans/plan-today.md, phase 1b; public/today.js), live in headless
  * Chromium against a throwaway server with the Calendar, To-do and Polls on, a member (mia) in two spaces and one in none (lee):
- *   - the page: a region named by the date (an h2), the next step first (the shared banner, its button the first stop), Needs you
- *     (overdue, due today, a vote to cast, in the server's order) and Today (all day first, then by time), each group an h3 and a
- *     list of links; a polite status says how many things need you; nothing of a space mia is not in;
- *   - a row opens its object in its space: Enter on the poll's row enters that space with Polls open; the next step's Open enters
- *     the overdue task's space with To-do open; coming back to Home reads Today again;
+ *   - the page: a region named by the date (an h2), the next step first (the shared banner, its button the first stop), Then beside
+ *     it, the week, then straight away the space cards (the second layout pass, Thomas 2026-12-18: no separate Needs you, Today or
+ *     New since list on Home); a polite status says how many things need you; nothing of a space mia is not in;
+ *   - a row opens its object in its space: Enter on the poll's Then row enters that space with Polls open; the next step's Open
+ *     enters the overdue task's space with To-do open; coming back to Home reads Today again;
  *   - a person in no space sees only the start slot: "You're not in any <spaces> yet.";
  *   - a failed read shows one line with Retry, Who's around still draws, and Retry brings the rows;
- *   - phase 2: no New group before the first mark; after one, a row a space with counts and the module's name (never an object's
- *     words, a markup-like space name as text), no mark on the first paint, marks sent on leaving (a failing one breaks nothing),
- *     and delivered (the group is gone the next time);
+ *   - phase 2: nothing new on a card before the first mark; after one, each card says "N new since ..." (never an object's words, a
+ *     markup-like space name as text), no mark on the first paint, marks sent on leaving (a failing one breaks nothing), and
+ *     delivered (nothing new the next time);
+ *   - "All N that need you" (a disclosure under Then) opens the whole Needs you list, each row a link with its lateness; the
+ *     lateness line follows design 5b's rule (a triangle a day up to a week, then one and the number), in Why now, the rows, the
+ *     week's Late column (first, the overdue rows) and a card's sentence;
  *   - a guest (a guest link) never sees Today;
  *   - at 390 wide nothing scrolls sideways;
  *   - phase 5, Brief me: no button without an AI service; with one (the fake model, tools/fake-model.mjs), a button under the next
@@ -127,7 +130,6 @@ async function main() {
     };
     const go = async (tab, url) => { await tab.cdp.send('Page.navigate', { url: server.base + url }, tab.sid); await sleep(300); await tab.settle(); };
     const until = (tab, expr, what, ms = 20000) => waitForPage(tab, expr, { what, timeoutMs: ms, soft: true }).then(Boolean);
-    const rowsOf = (tab, group) => tab.eval(`[...document.querySelectorAll('#today [data-group="${group}"] .today-row')].map((a) => a.querySelector('.sdk-row-title').textContent)`);
     const inSpace = (tab, id, moduleId) => until(tab, `document.body.classList.contains('in-space') && Object.values(sessionStorage).includes(${JSON.stringify(id)}) && !!document.querySelector('section.module[data-module="${moduleId}"], .module[data-module="${moduleId}"]')`, `${moduleId} open in ${id}`);
 
     // Before the first mark nothing is new: kai (in Portugal, never marked) sees no New group, though others have changed things.
@@ -137,8 +139,8 @@ async function main() {
       if (kai) await call('admin', 'PATCH', `/api/spaces/${A}`, { members: [mia, kai] });
       const tab = await open(1280, 'kai');
       await go(tab, '/');
-      expect(await until(tab, `!!document.querySelector('#today .today-row')`, 'Today rows for kai'), 'kai: Today drew no rows');
-      expect(await tab.eval(`!document.querySelector('#today [data-group="new"]')`), 'a New group is drawn before the first mark');
+      expect(await until(tab, `!!document.querySelector('#today :is(.today-then-row, #today-next)')`, 'Today for kai'), 'kai: Today drew no next step or Then');
+      expect(await tab.eval(`!document.querySelector('#today [data-group="new"]') && [...document.querySelectorAll('#spaces [data-new]')].every((e) => e.hidden)`), 'something is said to be new before the first mark');
       // One space (decision 7): still Home with Today on it, and one row for the space.
       expect(await until(tab, `document.querySelectorAll('#spaces .space-choice').length === 1`, 'kai\'s one row'), `kai: ${await tab.eval(`document.querySelectorAll('#spaces .space-choice').length`)} rows, not 1`);
       expect(await tab.eval(`!document.body.classList.contains('in-space') && !document.getElementById('today').hidden && document.querySelector('#spaces .space-choice').dataset.space === ${JSON.stringify(A)}`), 'kai, one space: not on Home with Today, or the card is not Portugal');
@@ -153,7 +155,7 @@ async function main() {
     for (const size of [1280, 390]) {
       const tab = await open(size, 'mia');
       await go(tab, '/');
-      expect(await until(tab, `!!document.querySelector('#today .today-row')`, 'Today rows'), `${size}: Today drew no rows`);
+      expect(await until(tab, `!!document.querySelector('#today .today-then-row')`, 'Then rows'), `${size}: Today drew no Then rows`);
       const shape = await tab.eval(`(() => {
         const s = document.getElementById('today');
         const h2 = document.getElementById('today-date');
@@ -165,11 +167,10 @@ async function main() {
           next: document.getElementById('today-next')?.classList.contains('sdk-banner') || false,
           nextText: document.getElementById('today-next-text')?.textContent || '',
           firstStop: stops[0]?.id || '',
-          heads: [...s.querySelectorAll('.today-group > h3.sdk-group-head')].map((h) => h.textContent.replace(/\\s+/g, ' ').trim()),
-          lists: s.querySelectorAll('.today-group > ul.sdk-list > li > a.sdk-row').length,
+          groups: s.querySelectorAll('[data-group]').length,
           why: [...document.querySelectorAll('#today-why .today-why-list > li')].map((li) => li.textContent.replace(/\\s+/g, ' ').trim()),
           whyHead: document.getElementById('today-why-head')?.textContent || '',
-          marks: [...document.querySelectorAll('#today-why .sdk-lateline .sdk-lateline-day')].map((m) => m.dataset.kind + (m.hasAttribute('data-today') ? '!' : '')),
+          marks: [...document.querySelectorAll('#today-why .sdk-lateline > .sdk-mark')].map((m) => m.dataset.kind),
           marksHidden: document.querySelector('#today-why .sdk-lateline')?.getAttribute('aria-hidden') || '',
           kind: document.getElementById('today-next')?.dataset.kind || '',
           thenHead: document.getElementById('today-then-title')?.textContent || '',
@@ -180,9 +181,13 @@ async function main() {
             if (!w) return null;
             const then = document.getElementById('today-then');
             return {
-              afterThen: !!(then && (then.compareDocumentPosition(w) & Node.DOCUMENT_POSITION_FOLLOWING)) && !!(w.compareDocumentPosition(document.querySelector('#today [data-group="needs"]')) & Node.DOCUMENT_POSITION_FOLLOWING),
+              afterThen: !!(then && (then.compareDocumentPosition(w) & Node.DOCUMENT_POSITION_FOLLOWING)) && !!(w.compareDocumentPosition(document.getElementById('spaces')) & Node.DOCUMENT_POSITION_FOLLOWING),
               head: document.getElementById('today-week-title')?.textContent || '',
-              days: [...w.querySelectorAll('.today-week-day')].map((d) => ({
+              late: (() => {
+                const c = w.querySelector('.today-week-day[data-late]');
+                return c ? { first: c === w.querySelector('.today-week-day'), label: c.querySelector('.today-week-label > [aria-hidden]').textContent.replace(/\\s+/g, ' ').trim() + '|' + c.querySelector('.today-week-label > .visually-hidden').textContent, entries: [...c.querySelectorAll('a.today-week-entry')].map((a) => ({ title: a.querySelector('.today-week-title').textContent, space: a.querySelector('.today-week-space').textContent, marks: a.querySelectorAll('.sdk-lateline[aria-hidden="true"] > .sdk-mark[data-kind="late"]').length, href: a.getAttribute('href') })) } : null;
+              })(),
+              days: [...w.querySelectorAll('.today-week-day:not([data-late])')].map((d) => ({
                 today: d.hasAttribute('data-today'), empty: d.hasAttribute('data-empty'), shown: d.getClientRects().length > 0,
                 label: d.querySelector('.today-week-label').textContent.replace(/\\s+/g, ' ').trim(),
                 entries: [...d.querySelectorAll('a.today-week-entry')].map((a) => ({
@@ -209,26 +214,29 @@ async function main() {
       expect(shape.next && /Proofread the menu page is overdue by 2 days in Linden Bakery/.test(shape.nextText), `${size}: the next step is not the overdue task (${shape.nextText})`);
       expect(shape.firstStop === 'today-next-go', `${size}: the next step's button is not the first stop (${shape.firstStop})`);
       // The focus, with its context (plan-home-vision.md, phase 2): late in the danger tone; Why now says how late, with the lateness
-      // line (the due day, then a red mark a day, today's the last; a picture beside its words); nothing more, since Linden Bakery has
-      // no phases. Then: the other three rows, with their status, never the next step again; Needs you holds no more, so no "All".
+      // line (design 5b: a red triangle a day up to a week; a picture beside its words); nothing more, since Linden Bakery has no
+      // phases. Then: the other three rows, with their status, never the next step again; Needs you holds no more, so no "All".
       expect(shape.kind === 'danger', `${size}: the overdue next step is in the ${shape.kind} tone, not danger`);
       expect(shape.whyHead === 'Why now' && shape.why.length === 1 && /^Due \w+, \w+ \d+ · 2 days late$/.test(shape.why[0]), `${size}: Why now is ${JSON.stringify(shape.why)}`);
-      expect(JSON.stringify(shape.marks) === JSON.stringify(['due', 'late', 'late!']) && shape.marksHidden === 'true', `${size}: the lateness line is ${JSON.stringify(shape.marks)} (aria-hidden ${shape.marksHidden})`);
+      expect(JSON.stringify(shape.marks) === JSON.stringify(['late', 'late']) && shape.marksHidden === 'true', `${size}: the lateness line is ${JSON.stringify(shape.marks)} (aria-hidden ${shape.marksHidden})`);
       expect(shape.thenHead === 'Then' && JSON.stringify(shape.then.map((t) => t.title)) === JSON.stringify(['Exchange some euros', 'Where do we eat?', 'Level 4: update']), `${size}: Then is ${JSON.stringify(shape.then)}`);
       expect(shape.then[0]?.meta === 'Due today' && shape.then[0]?.sub === 'Portugal' && !shape.thenAll, `${size}: the first Then row is ${JSON.stringify(shape.then[0])}, All ${shape.thenAll}`);
-      expect(shape.heads[0] === 'Needs you 3' && shape.heads[1] === 'Today 2', `${size}: the group heads are ${JSON.stringify(shape.heads)}`);
-      // The week: seven days from the read's `week`, today first, under Then and above Needs you; each entry the read's, in its order,
-      // with the shared mark of its kind (hidden from a screen reader, the kind said in words), its time when it has one, its space.
+      // The second layout pass: no separate Needs you, Today or New since list (the next step, Then, the week and the cards say them).
+      expect(shape.groups === 0, `${size}: Home still draws ${shape.groups} separate lists (Needs you, Today, New since)`);
+      // The week: the Late column first (the read's overdue row, its lateness line), then seven days from the read's `week`, today
+      // first, under Then and above the space cards; each day's first three entries the read's, in its order, with the shared mark of
+      // its kind (hidden from a screen reader, the kind said in words), its time when it has one, its space; the rest "+N more".
       {
         const read = (await call('mia', 'GET', '/api/today?tz=UTC')).json;
         const w = shape.week;
         const kindWord = { event: 'Event', due: 'Due', decision: 'Decision' };
         expect(w && w.afterThen && w.head === 'This week' && w.days.length === 7 && w.days[0].today && w.days.slice(1).every((d) => !d.today), `${size}: the week is ${JSON.stringify(w && { afterThen: w.afterThen, head: w.head, days: w.days.length })}`);
         expect(w && /^Today/.test(w.days[0].label), `${size}: the week's first day is "${w?.days[0]?.label}", not Today`);
+        expect(w && w.late && w.late.first && w.late.label === 'Late 1|Late, 1 thing' && w.late.entries.length === 1 && w.late.entries[0].title === 'Proofread the menu page' && w.late.entries[0].space === 'Linden Bakery · 2 days' && w.late.entries[0].marks === 2 && w.late.entries[0].href.startsWith('/modules/todo?space='), `${size}: the week's Late column is ${JSON.stringify(w && w.late)}`);
         for (const [i, d] of (w ? w.days : []).entries()) {
           const want = read.week[i];
           const titles = d.entries.map((e) => (e.time ? e.title.slice(e.time.length + 1) : e.title));
-          expect(JSON.stringify(titles) === JSON.stringify(want.entries.map((e) => e.title)), `${size}: day ${i} of the week shows ${JSON.stringify(titles)}, the read ${JSON.stringify(want.entries.map((e) => e.title))}`);
+          expect(JSON.stringify(titles) === JSON.stringify(want.entries.slice(0, 3).map((e) => e.title)), `${size}: day ${i} of the week shows ${JSON.stringify(titles)}, the read's first three ${JSON.stringify(want.entries.slice(0, 3).map((e) => e.title))}`);
           expect(d.empty === (want.entries.length === 0 && !want.more), `${size}: day ${i} empty is ${d.empty}`);
           if (size === 390) expect(d.shown === !d.empty, `${size}: day ${i} (empty ${d.empty}) shown is ${d.shown}`);
           for (const [k, e] of d.entries.entries()) {
@@ -242,18 +250,15 @@ async function main() {
         }
         expect(read.week[0].entries.some((e) => e.title === 'Exchange some euros' && e.kind === 'due') && read.week[0].entries.some((e) => e.title === 'Weekly check-in' && e.kind === 'event'), `the read's week today is ${JSON.stringify(read.week[0].entries.map((e) => [e.kind, e.title]))}`);
       }
-      expect(shape.lists === 5, `${size}: ${shape.lists} rows are links in lists, not 5`);
       expect(shape.said === '3 things need you' && shape.role === 'status', `${size}: the status says "${shape.said}"`);
       expect(!shape.text.includes('SECRET') && !shape.text.includes('Otto Only'), `${size}: Today shows a space mia is not in`);
-      expect(JSON.stringify(await rowsOf(tab, 'needs')) === JSON.stringify(['Proofread the menu page', 'Exchange some euros', 'Where do we eat?']), `${size}: Needs you is ${JSON.stringify(await rowsOf(tab, 'needs'))}`);
-      expect(JSON.stringify(await rowsOf(tab, 'on')) === JSON.stringify(['Level 4: update', 'Weekly check-in']), `${size}: Today is ${JSON.stringify(await rowsOf(tab, 'on'))}`);
-      const metas = await tab.eval(`[...document.querySelectorAll('#today .today-row .sdk-row-meta')].map((m) => m.textContent)`);
-      expect(metas[0] === 'Overdue by 2 days' && metas[1] === 'Due today' && metas[2] === 'Needs your answer' && metas[3] === 'All day', `${size}: the rows' words are ${JSON.stringify(metas)}`);
+      const metas = shape.then.map((t) => t.meta);
+      expect(metas[0] === 'Due today' && metas[1] === 'Needs your answer' && metas[2] === 'All day', `${size}: the Then rows' words are ${JSON.stringify(metas)}`);
       expect(shape.sideways <= 1, `${size}: Home scrolls sideways by ${shape.sideways}px`);
       expect(await tab.eval(`!document.getElementById('today-brief') && !document.getElementById('today-brief-go')`), `${size}: Brief me is drawn with no AI service`);
       if (size === 1280) {
         // Enter on the poll's row: Portugal, with Polls open.
-        await tab.eval(`[...document.querySelectorAll('#today .today-row')].find((a) => a.textContent.includes('Where do we eat?'))?.focus()`);
+        await tab.eval(`[...document.querySelectorAll('#today .today-then-row')].find((a) => a.textContent.includes('Where do we eat?'))?.focus()`);
         await tab.key('Enter');
         expect(await inSpace(tab, A, 'polls'), 'Enter on the poll row did not enter Portugal with Polls open');
         // Back to Home, then a week entry: the task due today opens in Portugal with To-do open.
@@ -297,7 +302,7 @@ async function main() {
       const tab = await open(390, 'lee');
       await go(tab, '/');
       expect(await until(tab, `!document.getElementById('today-start').hidden`, 'the start slot'), 'a person in no space has no start slot');
-      const s = await tab.eval(`({ reason: document.querySelector('#today-start [data-reason]')?.dataset.reason, text: document.getElementById('today-start').textContent.trim(), rows: document.querySelectorAll('#today .today-row').length, next: !!document.getElementById('today-next'), sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth })`);
+      const s = await tab.eval(`({ reason: document.querySelector('#today-start [data-reason]')?.dataset.reason, text: document.getElementById('today-start').textContent.trim(), rows: document.querySelectorAll('#today :is(.today-row, .today-then-row)').length, next: !!document.getElementById('today-next'), sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth })`);
       expect(s.reason === 'no-spaces' && /^You're not in any \S+ yet\.$/.test(s.text) && s.rows === 0 && !s.next, `the empty Today is ${JSON.stringify(s)}`);
       expect(await tab.eval(`!document.getElementById('today-week')`), 'no spaces: a week is drawn with nothing in it');
       expect(s.sideways <= 1, `390, no spaces: Home scrolls sideways by ${s.sideways}px`);
@@ -319,7 +324,7 @@ async function main() {
       tab.cdp.listeners.push(hook);
       await go(tab, '/');
       expect(await until(tab, `!!document.getElementById('today-retry')`, 'Retry'), 'a failed read shows no Retry');
-      const e = await tab.eval(`({ line: document.getElementById('today-error')?.dataset.kind, rows: document.querySelectorAll('#today .today-row').length, who: !document.getElementById('whos-around').hidden, sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth })`);
+      const e = await tab.eval(`({ line: document.getElementById('today-error')?.dataset.kind, rows: document.querySelectorAll('#today :is(.today-row, .today-then-row)').length, who: !document.getElementById('whos-around').hidden, sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth })`);
       expect(e.line === 'error' && e.rows === 0 && e.who, `the error state is ${JSON.stringify(e)}`);
       expect(e.sideways <= 1, `390, error: Home scrolls sideways by ${e.sideways}px`);
       // The read failed: a row per space still, its name and its one link in, and nothing the read would have said.
@@ -328,7 +333,7 @@ async function main() {
       expect(down.length === 2 && down.every((r) => r.href === `/#join=${r.id}` && r.name && !r.said), `with the read down the rows are ${JSON.stringify(down)}`);
       fail = false;
       await tab.click('#today-retry');
-      expect(await until(tab, `document.querySelectorAll('#today .today-row').length === 5 && !document.getElementById('today-error')`, 'rows after Retry'), 'Retry did not bring the rows');
+      expect(await until(tab, `document.querySelectorAll('#today .today-then-row').length === 3 && !document.getElementById('today-error')`, 'rows after Retry'), 'Retry did not bring the rows');
       expect(await until(tab, `!document.querySelector('#spaces .space-choice[data-space="${A}"] [data-lead]').hidden`, 'the sentence after Retry'), 'Retry did not bring the space cards\' sentences');
       tab.cdp.listeners = tab.cdp.listeners.filter((f) => f !== hook);
       await tab.close();
@@ -360,27 +365,28 @@ async function main() {
         const tab = await open(size, 'mia');
         await tab.cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__marks = []; window.__failMarks = true; const f = window.fetch; window.fetch = function (u, o) { if (String(u).includes('/api/today/seen')) { window.__marks.push(o && o.body); if (window.__failMarks) return Promise.reject(new TypeError('down')); } return f.apply(this, arguments); };` }, tab.sid);
         await go(tab, '/');
-        expect(await until(tab, `!!document.querySelector('#today [data-group="new"] .today-new')`, 'the New group'), `${size}: no New group`);
+        // What is new is said on each card ("N new since ..."), not in a separate New group (the second layout pass).
+        expect(await until(tab, `!document.querySelector('#spaces .space-choice[data-space="${A}"] [data-new]')?.hidden`, 'what is new on the cards'), `${size}: no card says what is new`);
         const s = await tab.eval(`(() => {
-          const g = document.querySelector('#today [data-group="new"]');
+          const card = (id) => document.querySelector('#spaces .space-choice[data-space="' + id + '"]');
           return {
-            head: g.querySelector('h3').textContent.replace(/\\s+/g, ' ').trim(),
-            rows: [...g.querySelectorAll('.today-new')].map((b) => ({ title: b.querySelector('.sdk-row-title').textContent, sub: b.querySelector('.sdk-row-sub').textContent })),
-            marks: window.__marks.length, pwn: window.__pwn || 0, imgs: document.querySelectorAll('#today img').length,
-            text: document.getElementById('today').textContent, sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+            group: !!document.querySelector('#today [data-group="new"]'),
+            pt: card(${JSON.stringify(A)}).querySelector('[data-new]').textContent,
+            hostile: card(${JSON.stringify(H)}) ? { name: card(${JSON.stringify(H)}).querySelector('.space-choice-name').textContent, fresh: card(${JSON.stringify(H)}).querySelector('[data-new]').textContent } : null,
+            marks: window.__marks.length, pwn: window.__pwn || 0, imgs: document.querySelectorAll('#today img, #spaces img:not(.space-choice-image, .sdk-avatar > img)').length,
+            text: document.getElementById('home').textContent, sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
           };
         })()`);
-        expect(/^New since (earlier today|\w+day) 2$/.test(s.head), `${size}: the New head is "${s.head}"`);
-        const pt = s.rows.find((r) => r.title === 'Portugal');
-        expect(pt && /2 new in To-do/.test(pt.sub), `${size}: Portugal's row is ${JSON.stringify(pt)}`);
-        expect(s.rows.some((r) => r.title === bad), `${size}: the hostile name is not shown as text (${JSON.stringify(s.rows)})`);
-        expect(!s.text.includes('NEWSECRET'), `${size}: an object's words are in the New group`);
+        expect(!s.group, `${size}: a separate New group is still drawn`);
+        expect(/^2 new since \S/.test(s.pt), `${size}: Portugal's card says "${s.pt}"`);
+        expect(s.hostile && s.hostile.name === bad && /^1 new since \S/.test(s.hostile.fresh), `${size}: the hostile space's card is ${JSON.stringify(s.hostile)} (its name not as text, or nothing new said)`);
+        expect(!s.text.includes('NEWSECRET'), `${size}: an object's words are on Home`);
         expect(s.marks === 0 && s.pwn === 0 && s.imgs === 0, `${size}: marks on first paint ${s.marks}, markup ran ${s.pwn}/${s.imgs}`);
-        expect(s.sideways <= 1, `${size}: New group scrolls sideways by ${s.sideways}px`);
+        expect(s.sideways <= 1, `${size}: Home scrolls sideways by ${s.sideways}px`);
         if (size === 1280) {
-          // Leaving: a failing mark does not break the page; the space is entered and both marks were tried.
-          await tab.click('#today [data-group="new"] .today-new');
-          expect(await until(tab, `document.body.classList.contains('in-space')`, 'in the space'), 'a New row did not enter its space');
+          // Leaving: a failing mark does not break the page; the space is entered from its card and both marks were tried.
+          await tab.click(`#spaces .space-choice[data-space="${A}"] a.sdk-open`);
+          expect(await until(tab, `document.body.classList.contains('in-space')`, 'in the space'), 'a card did not enter its space');
           await sleep(500);
           const sent = await tab.eval(`window.__marks`);
           expect(sent.includes('{}') && sent.some((b) => String(b).includes('"space"')), `marks on leaving were ${JSON.stringify(sent)}`);
@@ -389,14 +395,14 @@ async function main() {
         expect(tab.problems.length === 0, `${size}: ${tab.problems.join('; ')}`);
         await tab.close();
       }
-      // Leaving for real: the marks reach the server, and the group is gone the next time.
+      // Leaving for real: the marks reach the server, and nothing is new the next time.
       const before = (await call('mia', 'GET', '/api/today?tz=UTC')).json;
       expect(Boolean(before.since) && before.changed.length === 2, `before leaving, since ${before.since} and ${before.changed?.length} changed`);
       const tab = await open(1280, 'mia');
       await go(tab, '/');
-      expect(await until(tab, `!!document.querySelector('#today .today-new')`, 'the New group again'), 'no New group on the second visit');
-      await tab.click('#today .today-new');
-      expect(await until(tab, `document.body.classList.contains('in-space')`, 'in the space'), 'a New row did not enter its space');
+      expect(await until(tab, `!document.querySelector('#spaces .space-choice[data-space="${A}"] [data-new]')?.hidden`, 'what is new again'), 'nothing new on the second visit');
+      await tab.click(`#spaces .space-choice[data-space="${A}"] a.sdk-open`);
+      expect(await until(tab, `document.body.classList.contains('in-space')`, 'in the space'), 'a card did not enter its space');
       await sleep(800);
       const after = (await call('mia', 'GET', '/api/today?tz=UTC')).json;
       expect(Date.parse(after.since) > Date.parse(before.since) && after.changed.length === 0, `after leaving, since ${after.since} and ${after.changed?.length} changed`);
@@ -467,12 +473,13 @@ async function main() {
             why: [...document.querySelectorAll('#today-why .today-why-list > li')].map((li) => li.textContent.replace(/\\s+/g, ' ').trim()),
             whyTone: document.querySelector('#today-why .sdk-pace')?.dataset.tone || '',
             whyDir: document.querySelector('#today-why .sdk-pace')?.dataset.dir || '',
-            lateMark: [...document.querySelectorAll('#today .today-row[data-why="overdue"] .sdk-status')].map((x) => (x.querySelector('.sdk-mark[data-kind="late"][aria-hidden="true"]') ? 'mark' : 'none') + ':' + x.dataset.tone),
+            lateMark: [...document.querySelectorAll('#today-week .today-week-day[data-late] .today-week-entry')].map((x) => x.querySelectorAll('.sdk-lateline[aria-hidden="true"] > .sdk-mark[data-kind="late"]').length + ':' + x.querySelector('.visually-hidden').textContent + x.querySelector('.today-week-title').textContent + '|' + x.querySelector('.today-week-space').textContent),
+            bLeadMarks: b.querySelectorAll('[data-lead] > .sdk-lateline[aria-hidden="true"] > .sdk-mark[data-kind="late"]').length,
             doors: rows.map((c) => [...c.querySelectorAll('[data-doors] button[data-door]')].filter(shown).map((x) => ({ door: x.dataset.door, label: x.getAttribute('aria-label'), text: x.textContent, badge: x.querySelector('.sdk-badge')?.textContent || '', h: Math.round(x.getBoundingClientRect().height - 2 * Math.min(0, parseFloat(getComputedStyle(x, '::after').top) || 0)) }))),
             doorsGroup: b.querySelector('[data-doors]').getAttribute('aria-label'),
             more: rows.map((c) => [...c.querySelectorAll('[data-doors] button[data-doors-more]')].filter(shown).map((x) => ({ text: x.textContent, label: x.getAttribute('aria-label'), cls: x.className }))),
             ovl: rows.map((c) => [...c.querySelectorAll('a[data-overview]')].filter(shown).map((x) => x.getAttribute('href'))),
-            weekDays: [...document.querySelectorAll('#today-week .today-week-day')].map((d) => ({ shown: d.getClientRects().length > 0, entries: [...d.querySelectorAll('.today-week-entry')].map((a) => a.dataset.kind + ':' + a.querySelector('.sdk-mark').dataset.kind + ':' + a.querySelector('.today-week-title').textContent), more: d.querySelector('.today-week-more')?.textContent || '' })),
+            weekDays: [...document.querySelectorAll('#today-week .today-week-day:not([data-late])')].map((d) => ({ shown: d.getClientRects().length > 0, entries: [...d.querySelectorAll('.today-week-entry')].map((a) => a.dataset.kind + ':' + a.querySelector('.sdk-mark').dataset.kind + ':' + a.querySelector('.today-week-title').textContent), more: d.querySelector('.today-week-more')?.textContent || '' })),
             weekKey: [...document.querySelectorAll('#today-week .today-week-key > li')].map((li) => li.textContent),
             thenSub: [...document.querySelectorAll('#today-then .today-then-row .sdk-row-sub')].map((x) => x.textContent.replace(/\\s+/g, ' ').trim()),
             bands: a.querySelectorAll('[data-track] .sdk-band').length, current: a.querySelectorAll('[data-track] .sdk-band[data-state="current"]').length,
@@ -488,7 +495,7 @@ async function main() {
             said: a.querySelector('[data-said]').textContent, describedBy: a.querySelector('a[data-go]').getAttribute('aria-describedby'),
             pwn: window.__pwn || 0, imgs: document.querySelectorAll('#spaces img:not(.space-choice-image, .sdk-avatar > img)').length,
             heights: rows.map((c) => Math.round(c.getBoundingClientRect().height)),
-            order3: !!(document.getElementById('today').compareDocumentPosition(document.getElementById('whos-around')) & Node.DOCUMENT_POSITION_FOLLOWING) && !!(document.getElementById('whos-around').compareDocumentPosition(document.getElementById('spaces')) & Node.DOCUMENT_POSITION_FOLLOWING),
+            order3: !!(document.getElementById('today').compareDocumentPosition(document.getElementById('spaces')) & Node.DOCUMENT_POSITION_FOLLOWING) && !!(document.getElementById('spaces').compareDocumentPosition(document.getElementById('whos-around')) & Node.DOCUMENT_POSITION_FOLLOWING),
             sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
           };
         })()`);
@@ -497,8 +504,10 @@ async function main() {
         expect(r.phaseOf === 'Phase 3 of 5', `${size}: Portugal's place under its track is "${r.phaseOf}", not the read's "Phase 3 of 5"`);
         expect(/^warn:.*fa-arrow-down.*:Behind by 5 days$/.test(r.bPace) && r.bPaceShared, `${size}: Linden Bakery's pace is "${r.bPace}" (not the shared .sdk-pace with an arrow down and its words: ${r.bPaceShared})`);
         expect(r.why.length === 3 && / · 2 days late$/.test(r.why[0]) && r.why[1] === 'Behind by 5 days in Build' && r.why[2] === 'Open in 12 days' && r.whyTone === 'warn' && r.whyDir === 'down', `${size}: Why now is ${JSON.stringify(r.why)} (${r.whyTone}, ${r.whyDir})`);
-        // Late is the shared mark: the overdue row's status label carries the triangle (.sdk-mark), hidden, beside its words.
-        expect(r.lateMark.length === 1 && r.lateMark[0] === 'mark:danger', `${size}: the overdue row's status is ${JSON.stringify(r.lateMark)}`);
+        // Late is the shared mark, in the lateness line (design 5b: a triangle a day up to a week): the week's Late column has the overdue
+        // row with two, hidden, beside its words; the card's sentence leads with the same line.
+        expect(r.lateMark.length === 1 && r.lateMark[0] === '2:Late: Proofread the menu page|Linden Bakery · 2 days', `${size}: the week's Late column is ${JSON.stringify(r.lateMark)}`);
+        expect(r.bLeadMarks === 2, `${size}: Linden Bakery's sentence has ${r.bLeadMarks} late marks, not 2`);
         // The module buttons: Linden Bakery's two (To-do with its one need as a badge, Calendar with none), named for the space, in module
         // order and no More; a quiet card none.
         const bi = r.order.indexOf(B); const ai = r.order.indexOf(A);
@@ -513,7 +522,7 @@ async function main() {
         // The seeded week: today's vote closing (a diamond, at its time), "+3 more"; the other days hold nothing (not drawn at 390).
         expect(r.weekDays.length === 7 && r.weekDays[0].entries.length === 1 && /^decision:decision:\S+ PM Where do we eat\?$/.test(r.weekDays[0].entries[0]) && r.weekDays[0].more === '+3 more', `${size}: the seeded week is ${JSON.stringify(r.weekDays[0])}`);
         expect(r.weekDays.slice(1).every((d) => d.entries.length === 0 && !d.more && d.shown === (size !== 390)), `${size}: the seeded week's other days are ${JSON.stringify(r.weekDays.slice(1))}`);
-        expect(JSON.stringify(r.weekKey) === JSON.stringify(['Decision']), `${size}: the week's key is ${JSON.stringify(r.weekKey)}`);
+        expect(JSON.stringify(r.weekKey) === JSON.stringify(['Late, one a day', 'Decision']), `${size}: the week's key is ${JSON.stringify(r.weekKey)}`);
         expect(r.thenSub[0] === 'Portugal · Trip in 10 days', `${size}: the Then rows say ${JSON.stringify(r.thenSub)}`);
         expect(r.bands === 3 && r.current === 1 && r.trackStops === 0, `${size}: the thin track has ${r.bands} bands, ${r.current} current, ${r.trackStops} stops`);
         // The sentence, from the read's counts and its needs rows: Linden Bakery's task is 2 days late (the danger colour); Portugal has
@@ -531,7 +540,7 @@ async function main() {
         expect(r.pwn === 0 && r.imgs === 0 && r.said.includes(evil), `${size}: a fact's markup ran (${r.pwn}, ${r.imgs} images)`);
         expect(r.links.every((n) => n === 1) && r.stops.every((n, i) => n === 1 + r.doors[i].length + r.more[i].length + r.ovl[i].length), `${size}: cards' links ${JSON.stringify(r.links)}, stops ${JSON.stringify(r.stops)}: not one link each and one stop more a module button, More and Overview`);
         expect(r.hrefs.every((h, i) => h === `/#join=${r.order[i]}`) && r.describedBy === `space-said-${A}`, `${size}: the cards' links are ${JSON.stringify(r.hrefs)} (${r.describedBy})`);
-        expect(r.order3, `${size}: Home is not Today, then Who's around, then the spaces`);
+        expect(r.order3, `${size}: Home is not Today, then the spaces, then Who's around`);
         expect(r.sideways <= 1, `${size}: the space cards scroll sideways by ${r.sideways}px`);
         if (size === 390) expect(r.heights.every((h) => h >= 44), `390: a space card is under 44px (${JSON.stringify(r.heights)})`);
         // The overview: what it shows, read in one go.
@@ -674,12 +683,60 @@ async function main() {
       expect((await call('lee', 'POST', `/api/spaces/${C}/request`)).status === 201, 'lee could not ask to enter');
       const tab = await open(1280, 'admin');
       await go(tab, '/');
-      expect(await until(tab, `!!document.querySelector('#today .today-row[data-why="ask"]')`, 'the ask row'), 'the admin has no ask row');
-      const ask = await tab.eval(`(() => { const a = document.querySelector('#today .today-row[data-why="ask"]'); return { href: a.getAttribute('href'), title: a.querySelector('.sdk-row-title').textContent }; })()`);
-      expect(ask.href === `/?setup=${C}#members` && /^Lee asks to enter$/.test(ask.title), `the ask row is ${JSON.stringify(ask)}`);
-      await tab.click('#today .today-row[data-why="ask"]');
+      // The ask is the next step when it is the admin's only need (its Open), else a Then row; either opens where it is answered.
+      expect(await until(tab, `!!document.querySelector('#today :is(.today-row, .today-then-row)[data-why="ask"], #today-next[data-why="ask"]')`, 'the ask'), 'the admin has no ask');
+      const ask = await tab.eval(`(() => { const a = document.querySelector('#today :is(.today-row, .today-then-row)[data-why="ask"]'); return a ? { href: a.getAttribute('href'), title: a.querySelector('.sdk-row-title').textContent } : { next: document.getElementById('today-next-text').textContent }; })()`);
+      expect(ask.next ? /Lee asks to enter/.test(ask.next) : ask.href === `/?setup=${C}#members` && /^Lee asks to enter$/.test(ask.title), `the ask is ${JSON.stringify(ask)}`);
+      await tab.click(ask.next ? '#today-next-go' : '#today :is(.today-row, .today-then-row)[data-why="ask"]');
       expect(await until(tab, `document.body.classList.contains('setting-up') && Object.values(sessionStorage).includes(${JSON.stringify(C)}) && location.hash === '#members'`, 'Set up at People'), 'the ask row did not open Set up\'s People in that space');
       await tab.close();
+    }
+    // "All N that need you" and the lateness rule (the second layout pass; design 5b, Thomas 2026-12-18): the real read, with mia's
+    // overdue task copied at 84 and 5 days late and her vote twice more, so Needs you holds more than the next step and Then show.
+    {
+      const real = (await call('mia', 'GET', '/api/today?tz=UTC')).json;
+      const late = real.needs.find((r) => r.why === 'overdue');
+      const vote = real.needs.find((r) => r.why === 'answer');
+      const more = {
+        ...real,
+        needs: [{ ...late, title: 'Long late task', days: -84 }, { ...late, title: 'Five days late task', days: -5 }, ...real.needs, { ...vote, title: 'Second vote' }, { ...vote, title: 'Third vote' }],
+      };
+      for (const size of [1280, 390]) {
+        const tab = await open(size, 'mia', size === 390 ? 'dark' : 'light');
+        await tab.cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/today?*', requestStage: 'Request' }] }, tab.sid);
+        tab.cdp.listeners.push((m) => { if (m.method === 'Fetch.requestPaused' && m.sessionId === tab.sid) tab.cdp.send('Fetch.fulfillRequest', { requestId: m.params.requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from(JSON.stringify(more)).toString('base64') }, tab.sid).catch(() => {}); });
+        await go(tab, '/');
+        expect(await until(tab, `!!document.getElementById('today-then-all')`, 'All that need you'), `${size}: no "All N that need you" with more needs than shown`);
+        const shut = await tab.eval(`(() => {
+          const b = document.getElementById('today-then-all');
+          const c = document.querySelector('#today-week .today-week-day[data-late]');
+          return {
+            text: b.textContent.trim(), expanded: b.getAttribute('aria-expanded'), controls: b.getAttribute('aria-controls'), list: !!document.getElementById('today-needs'),
+            h: Math.round(b.getBoundingClientRect().height - 2 * Math.min(0, parseFloat(getComputedStyle(b, '::after').top) || 0)),
+            late: [...c.querySelectorAll('.today-week-entry')].map((a) => a.querySelector('.today-week-title').textContent + ':' + a.querySelectorAll('.sdk-lateline > .sdk-mark').length),
+            lateLabel: c.querySelector('.today-week-label > [aria-hidden]').textContent.replace(/\\s+/g, ' ').trim(), lateMore: c.querySelector('.today-week-more')?.textContent || '',
+          };
+        })()`);
+        expect(shut.text === `All ${more.needs.length} that need you` && shut.expanded === 'false' && shut.controls === 'today-needs' && !shut.list, `${size}: the closed disclosure is ${JSON.stringify(shut)}`);
+        if (size === 390) expect(shut.h >= 44, `390: "All N that need you" is ${shut.h}px high`);
+        // The Late column: the overdue rows, the oldest first, three shown; 84 days is one triangle, 5 days five, 2 days two.
+        expect(shut.lateLabel === 'Late 3' && JSON.stringify(shut.late) === JSON.stringify(['Long late task:1', 'Five days late task:5', 'Proofread the menu page:2']) && !shut.lateMore, `${size}: the Late column is ${JSON.stringify(shut)}`);
+        await tab.click('#today-then-all');
+        expect(await until(tab, `document.getElementById('today-then-all')?.getAttribute('aria-expanded') === 'true' && !!document.getElementById('today-needs')`, 'the list open'), `${size}: "All N that need you" did not open the list`);
+        const opened = await tab.eval(`(() => ({
+          focus: document.activeElement?.id || '',
+          rows: [...document.querySelectorAll('#today-needs a.today-row[href]')].map((a) => ({ title: a.querySelector('.sdk-row-title').textContent, meta: a.querySelector('.sdk-row-meta')?.textContent || '', marks: a.querySelectorAll('.sdk-row-meta .sdk-lateline[aria-hidden="true"] > .sdk-mark[data-kind="late"]').length })),
+          sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        }))()`);
+        expect(opened.focus === 'today-then-all' && JSON.stringify(opened.rows.map((r) => r.title)) === JSON.stringify(more.needs.map((r) => r.title)), `${size}: the opened list is ${JSON.stringify(opened)}`);
+        const row = (t) => opened.rows.find((r) => r.title === t) || {};
+        expect(row('Long late task').meta === '84 days late' && row('Long late task').marks === 1 && row('Five days late task').meta === '5 days late' && row('Five days late task').marks === 5 && row('Proofread the menu page').marks === 2, `${size}: the late rows are ${JSON.stringify(opened.rows.slice(0, 3))}`);
+        expect(opened.sideways <= 1, `${size}: the opened list scrolls sideways by ${opened.sideways}px`);
+        await tab.click('#today-then-all');
+        expect(await until(tab, `document.getElementById('today-then-all')?.getAttribute('aria-expanded') === 'false' && !document.getElementById('today-needs')`, 'the list shut'), `${size}: "All N that need you" did not close the list`);
+        expect(tab.problems.length === 0, `${size}: ${tab.problems.join('; ')}`);
+        await tab.close();
+      }
     }
     // Phase 5, Brief me: with an AI service (the fake model), the button under the next step, its paragraph, Close, a failure.
     {
@@ -698,7 +755,7 @@ async function main() {
             state: b?.dataset.state || '', text: document.getElementById('today-brief-text')?.textContent || '',
             error: document.getElementById('today-brief-error')?.textContent.trim() || '',
             below: !!(b && next && (next.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)),
-            needs: [...document.querySelectorAll('#today [data-group="needs"] .today-row .sdk-row-title')].map((t) => t.textContent),
+            needs: [...document.querySelectorAll('#today .today-then-row .sdk-row-title')].map((t) => t.textContent),
             nextText: document.getElementById('today-next-text')?.textContent || '',
             focus: document.activeElement?.id || '',
             sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -773,7 +830,7 @@ async function main() {
     for (const f of failures) console.error('FAIL', f);
     return 1;
   }
-  say('ok. Today on Home draws its rows, opens them in their space, and shows its empty, error and guest states; the space cards say what each space needs from me, in the server\'s order with the quiet ones last, and still enter with the read down; at most four module buttons and More; a space\'s overview draws from the same read, goes Back, enters, and falls back to Home for a space that is not mine.');
+  say('ok. Today on Home draws its next step, Then, "All N that need you" and the week with its Late column (lateness as design 5b draws it), opens them in their space, and shows its empty, error and guest states; the space cards say what each space needs from me, in the server\'s order with the quiet ones last, and still enter with the read down; at most four module buttons and More; a space\'s overview draws from the same read, goes Back, enters, and falls back to Home for a space that is not mine.');
   return 0;
 }
 

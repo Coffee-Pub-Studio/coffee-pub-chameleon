@@ -2056,8 +2056,8 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   if (!/fa-angles-\$\{on \? 'left' : 'right'\}/.test(spaceJs)) fail(F, 'the handle points to the right edge while open and to the left while folded (fa-angles-right, fa-angles-left)');
 }
 
-// Home is one column (plan-home-vision.md, decision 8; the chat and the Modules left Home): Today, Who's around, then the
-// space cards and the ghost card, centred. No chat column, no Modules column, no tiles; the one #chat never moves to Home.
+// Home is one column (plan-home-vision.md, decision 8; the chat and the Modules left Home): Today, then the space cards and the
+// ghost card (the second layout pass, Thomas 2026-12-18: the projects come straight after the week), then Who's around, centred. No chat column, no Modules column, no tiles; the one #chat never moves to Home.
 {
   const F = 'public/space.js';
   const spaceJs = fs.readFileSync(path.join(ROOT, F), 'utf8');
@@ -2065,10 +2065,10 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   const H = 'public/space.html';
   const home = html.slice(html.indexOf('<div class="home" id="home">'), html.indexOf('<!-- A guest link'));
   if (!home) fail(H, 'Home needs its column in <div class="home" id="home">');
-  const order = ['class="home-main"', 'id="today"', 'id="whos-around"', 'id="space-list-title"', 'id="spaces"', 'id="home-add-space"', 'id="home-gap"', 'id="join-error"'];
+  const order = ['class="home-main"', 'id="today"', 'id="space-list-title"', 'id="spaces"', 'id="home-add-space"', 'id="home-gap"', 'id="whos-around"', 'id="join-error"'];
   const at = order.map((a) => home.indexOf(a));
   if (at.some((i) => i < 0)) fail(H, `Home keeps every id: missing ${order.filter((_, i) => at[i] < 0).join(', ')}`);
-  else if (at.some((i, n) => n && i < at[n - 1])) fail(H, 'Home reads Today, Who\'s around, the heading row, the cards and the ghost card, then the "Hours and invoices" line');
+  else if (at.some((i, n) => n && i < at[n - 1])) fail(H, 'Home reads Today, the heading row, the cards and the ghost card, the "Hours and invoices" line, then Who\'s around');
   for (const gone of ['home-chat', 'home-chat-slot', 'home-chat-splitter', 'home-modules', 'home-modules-title', 'id="dashboard"']) if (home.includes(gone)) fail(H, `Home has no chat column and no Modules column (found ${gone})`);
   // The page's width: Home is one centred column.
   if (!/\.page-scroll > #join \{\s*max-width: none;/.test(css)) fail('public/style.css', 'Home lays out its own width (.page-scroll > #join { max-width: none })');
