@@ -160,6 +160,7 @@ async function main() {
         const stops = [...s.querySelectorAll('a[href], button')].filter((e) => e.getClientRects().length);
         return {
           section: s.tagName, hidden: s.hidden, named: s.getAttribute('aria-labelledby') === 'today-date', h2: h2.tagName, date: h2.textContent,
+          greeting: document.getElementById('today-greeting')?.textContent || '', summary: document.getElementById('today-summary')?.textContent || '',
           above: !!(s.compareDocumentPosition(document.getElementById('whos-around')) & Node.DOCUMENT_POSITION_FOLLOWING),
           next: document.getElementById('today-next')?.classList.contains('sdk-banner') || false,
           nextText: document.getElementById('today-next-text')?.textContent || '',
@@ -202,6 +203,9 @@ async function main() {
       expect(shape.section === 'SECTION' && !shape.hidden && shape.named && shape.h2 === 'H2', `${size}: Today is not a region named by its h2 (${JSON.stringify(shape)})`);
       expect(shape.above, `${size}: Today is not above Who's around`);
       expect(/\w+day, \w+ \d+/.test(shape.date), `${size}: the heading is not the date (${shape.date})`);
+      // The head: a greeting by the time of day with the first name, and the read's own counts (Needs you holds 3, one of them late).
+      expect(/^Good (morning|afternoon|evening), Mia$/.test(shape.greeting), `${size}: the greeting is "${shape.greeting}"`);
+      expect(/^3 things need you( across \d+ \S+)?, 1 late\./.test(shape.summary), `${size}: the summary is "${shape.summary}"`);
       expect(shape.next && /Proofread the menu page is overdue by 2 days in Linden Bakery/.test(shape.nextText), `${size}: the next step is not the overdue task (${shape.nextText})`);
       expect(shape.firstStop === 'today-next-go', `${size}: the next step's button is not the first stop (${shape.firstStop})`);
       // The focus, with its context (plan-home-vision.md, phase 2): late in the danger tone; Why now says how late, with the lateness
@@ -456,6 +460,7 @@ async function main() {
           return {
             order: rows.map((c) => c.dataset.space),
             words: a.querySelector('[data-words]').textContent,
+            phaseOf: a.querySelector('[data-phase-of]').hidden ? '' : a.querySelector('[data-phase-of]').textContent,
             aPace: !a.querySelector('[data-pace]').hidden,
             bPace: (() => { const e = b.querySelector('[data-pace]'); return e.hidden ? '' : e.dataset.tone + ':' + e.querySelector('i').className + ':' + e.textContent.trim(); })(),
             bPaceShared: (() => { const e = b.querySelector('[data-pace]'); return e.classList.contains('sdk-pace') && e.dataset.dir === 'down' && e.querySelector('i').getAttribute('aria-hidden') === 'true'; })(),
@@ -489,6 +494,7 @@ async function main() {
         })()`);
         expect(JSON.stringify(r.order.slice(0, 2)) === JSON.stringify([B, A]), `${size}: the cards are not in the server's order (${JSON.stringify(r.order)})`);
         expect(r.words === 'Pre-Trip · day 6 of 15 · Trip in 10 days' && !r.aPace, `${size}: Portugal's words are "${r.words}" (pace shown: ${r.aPace})`);
+        expect(r.phaseOf === 'Phase 3 of 5', `${size}: Portugal's place under its track is "${r.phaseOf}", not the read's "Phase 3 of 5"`);
         expect(/^warn:.*fa-arrow-down.*:Behind by 5 days$/.test(r.bPace) && r.bPaceShared, `${size}: Linden Bakery's pace is "${r.bPace}" (not the shared .sdk-pace with an arrow down and its words: ${r.bPaceShared})`);
         expect(r.why.length === 3 && / · 2 days late$/.test(r.why[0]) && r.why[1] === 'Behind by 5 days in Build' && r.why[2] === 'Open in 12 days' && r.whyTone === 'warn' && r.whyDir === 'down', `${size}: Why now is ${JSON.stringify(r.why)} (${r.whyTone}, ${r.whyDir})`);
         // Late is the shared mark: the overdue row's status label carries the triangle (.sdk-mark), hidden, beside its words.

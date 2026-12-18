@@ -35,7 +35,13 @@
              GET /api/today. Hidden until it has something to say; never shown to a guest (the route refuses them).
              #today-start is the start slot onboarding will fill. -->
         <section class="today" id="today" aria-labelledby="today-date" hidden>
-          <h2 class="today-date" id="today-date"></h2>
+          <!-- The head (public/today.js, paintHead): the date (the region's name), a greeting with the person's first name, and one or
+               two sentences of the read's own counts. -->
+          <header class="today-head">
+            <h2 class="today-date" id="today-date"></h2>
+            <p class="today-greeting" id="today-greeting" hidden></p>
+            <p class="today-summary" id="today-summary" hidden></p>
+          </header>
           <div class="today-body" id="today-body"></div>
           <div class="today-start" id="today-start" hidden></div>
           <div class="visually-hidden" id="today-said" role="status" aria-live="polite"></div>
@@ -45,6 +51,8 @@
         <div class="space-list-head" id="space-list-head">
           <h2 class="space-list-title" id="space-list-title"></h2>
         </div>
+        <!-- Under the heading, one quiet line on the cards' order (space.js: shown with two or more of mine). -->
+        <p class="space-list-sub" id="space-list-sub" hidden>What needs you comes first.</p>
         <!-- The cards (plan-home-vision.md: one a space, ordered by what needs the person, the quiet ones last), then the ghost
              card last (space.js keeps it last): it makes the space and takes its maker into it with Set up open. -->
         <div class="space-list" id="spaces">
@@ -126,6 +134,7 @@
         </div>
         <p class="space-choice-where" data-where hidden><span class="space-choice-words" data-words></span><span class="sdk-pace space-choice-pace" data-pace hidden><i class="sdk-pace-arrow" aria-hidden="true"></i><span class="sdk-pace-words" data-pace-words></span></span></p>
         <span class="sdk-journey space-choice-track" data-thin data-track aria-hidden="true" hidden></span>
+        <p class="space-choice-phase-of" data-phase-of hidden></p>
         <div class="space-choice-money" data-money hidden>
           <p class="space-choice-money-words"><span data-money-words></span> <span class="space-choice-age" data-age hidden></span></p>
           <span class="sdk-progress sdk-progress-sm space-choice-money-bar" aria-hidden="true"><span class="sdk-progress-fill"></span></span>
