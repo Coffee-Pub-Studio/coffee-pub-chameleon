@@ -8,6 +8,8 @@
 
 **Revised again 2026-12-18.** Thomas gave two organizing ideas by voice: three buckets a person sorts their work into, and projects as iterative rather than a line of phases (decisions 6 and 7). They are written in below as proposals: "Three buckets (the baseline)" and "Phases are too linear". The mock does not draw them yet. His goal, in his words, trimmed: a person drops in, comes up to speed fast, decides where to focus, carries what they need to decide, defer or delegate, then dips out and back in; "what changed since I was last here", "picking up where I left off", "what is the critical path, what can wait". "There shouldn't be anything on a dashboard that isn't delivering value." And he has to scroll up a stream of text and ask for status again and again; the page should make status always there and relevant.
 
+**See also** "Dashboards differ by template (a direction)", 2026-12-18: Home and the overview may say different things for a trip and for a project, through the template. A direction to consider, not a decision.
+
 ## The spine: support decisions
 
 Thomas, 2026-12-18: "the largest part of projects is really decision support. Period. You're constantly having to decide between things, and context is king. Right? Data really helps understand." And: "we should let these decisions guide where we head with this work. But I don't want to lose sight of the fact that some of what you have done is pretty spot on."
@@ -120,6 +122,60 @@ Phases stay right for something truly linear: a trip's before, during and after.
 | Today's read | `phases` with `segments`, `pace`, `next` | (2) for a space in rounds, `phases` carries `round` and `open` (the counts) in place of `segments` |
 
 No module changes for the first three rows; Goals, Project and To-do already name a phase on their objects.
+
+## Dashboards differ by template (a direction)
+
+Thomas, 2026-12-18: "as we're noodling on these dashboards, we probably will want to consider that, just like with the rest of our templates, the dashboard we would deliver for a project template is going to be different than the dashboard we would deliver for a travel template."
+
+A direction to consider, not a decision. What follows is a proposal.
+
+**What a template sets today.** A template is data: nothing in the code knows which template names which module (`server/templates.js`, [plan-templates-redesign](plan-templates-redesign.md), [plan-environment-templates](plan-environment-templates.md)). It sets the words (`space`, `member`, and `home`, the Home word), the `phases` and `phaseMeasure`, the home icon (`icons.home`), the modules a space offers and their names and icons, labels, settings, the call, the Lobby, reactions and icons, and what a new space or environment starts with. Words, phases, the home icon and module names follow the template live (`useLive`); the rest is applied once. The bundled ones are Travel, Projects, Gaming, Education, Mentoring, School and Social (`templates/*.json`, with demo data in `templates/demo/`). A space may use its own template (`space.template`, while `settings.spaceTemplates` is on), resolved by `store.lookOf(spaceId)`; Home and the Lobby always read the environment's default template. Today's rules (`server/today-rules.js`) are the same for every template; what a module puts on Today comes from its manifest's `today` blocks (Polls' `answer`, To-do's `due`, Calendar's `on`), not from the template.
+
+**What could vary per template.**
+
+| Part | A trip (Travel) | A project (Projects) | A class (School, Education) |
+|---|---|---|---|
+| Decision context | What must be booked or done before a phase starts (before leaving) | What holds up the next phase or round | Who is behind (needs per-person progress, which core does not have) |
+| The hero's wording | "Book by Fri, the trip starts Mon" | "Holds up Tiling" | "3 students behind in Chemistry" |
+| Default bucket for a new space | Keeping an eye on | Hands on for one's own job, or Keeping an eye on | Keeping an eye on |
+| Line or rounds, by default | In a line | In rounds | Side by side (`parallel`, as now) |
+| Which module doors lead | Itinerary, Budget, Polls | Project, To-do, Documents | To-do, Documents, Calendar |
+| The card's facts | Days to go, spent of budget | Next milestone, pace | Work done of total per subject |
+| The overview's parts | Journey, bookings, budget, people | Journey, needs, changed, budget | Subjects, who is behind, changed |
+| The week strip | Flights and bookings | Milestones and due dates | Classes and due work |
+| Empty states | "No trips yet" | "No projects yet" | "No classes yet" (already the `space` word) |
+
+**What stays the same in every template.** The three questions, one focus, the three buckets (their words may follow question 1), the card sizes by bucket and the order within a bucket, one accent with status colours and shapes, the card as a gateway to the overview, and Today's rules and their order. A template chooses what is said, not how the page is built.
+
+**How it would be delivered.** A template gains one small block of choices from a fixed menu, not free layout. The core checks it as it checks every template field, the server applies it in Today's read and the overview's read, and the page only draws what it is given. A new template then needs no new page code. The name `home` is already taken by the Home word, so the block needs another name; the planner's lean is `homeView`.
+
+The menu (each one optional; with none, the page reads as it would with no template):
+
+- `context`: which decision context leads: `before-phase` (what must be done before a named phase starts), `holds` (what waits on it, phase 3), or `behind` (who is behind; later, since core has no per-person progress).
+- `bucket`: the bucket a new space starts in: `hands-on`, `watch` or `handed-off`.
+- `run`: `line` or `rounds` by default. This is the template default question 3 already proposes, not a second setting.
+- `doors`: up to four module ids, in order, that lead a card's doors where they are on.
+- `facts`: which modules' facts a card shows first, in order.
+- `overview`: which of the overview's parts it shows, in order, from a fixed list (`status`, `journey`, `needs`, `changed`, `budget`, `people`).
+- `week`: what the week strip marks: `on`, `due` and `milestones`, any of them.
+- `words`: the hero's and the empty states' few words, from a fixed list of keys, each checked as the template's words are.
+
+**Several templates in one environment.** Each card, its overview and the hero's line for that space follow the space's own template (`lookOf`), so a trip's card leads with Itinerary and a project's with Project on the same Home. The page itself, its week strip, empty states and bucket words, follows the environment's default template, as the Home word already does.
+
+**Reuse check.**
+
+| Piece | Core has | Which of the three |
+|---|---|---|
+| Declaring, checking and freezing a template field | `FIELDS`, the checks and `deepFreeze` in `server/templates.js`; `tools/check-templates.mjs` | (2) extend core once: one more field |
+| Choosing per space | `store.lookOf(spaceId)`, which already answers words, phases and modules per space | (2) extend core once: `lookOf` also answers `homeView` |
+| Following the template live | `useLive` | (1) use it: the block is live like the words, never copied onto the environment |
+| Applying the choices | Today's read (`server/today.js`) and the overview's read (phase 6) | (2) extend core once: the server picks doors, facts and parts from the choices, so no page knows a template |
+| Decision context kinds | `holds` and `slip` (phase 3), `phases.next` | (1) use them: `before-phase` and `holds` read what phase 3 builds |
+| Who is behind | Nothing per person | Not now: it needs per-person progress in core first |
+
+No module changes: modules keep their `today` blocks and facts, and the template only orders and picks among them.
+
+**Where it fits.** After the buckets (phase 1) and the focus (phase 2), because those are the same in every template and the menu chooses among what they draw. Then each later phase (context, cards, overview, week) adds its menu entry as it is built, instead of hard-coding one choice. The first two templates to fill in are Travel and Projects, so the vision is tested on two different shapes: a trip in a line toward a fixed date, and a project in rounds. This is phase 10, below. Question 6.
 
 ## The problem
 
@@ -273,6 +329,7 @@ Each is one builder, one pass, a try build unless Thomas names another kind. The
 7. **The week ahead** (server-development then experience-design, size S each). `week` in the read: the next seven days of `on` rows across spaces, at most a few a day. The page draws a seven-day strip with a mark per thing (shapes as principle 8) and the main events named. Reuse check: the `on` rows and `.sdk-dayline` exist; extending both once (2). Calendar's own Coming up tile is not copied.
 8. **The layout** (experience-design, size L, larger model). The chat column leaves Home; the Modules column becomes a slim rail of module icons, or goes; the phone tabs change to match. Blocked on question 4. Reuse check: the three-column layout and the nav registry exist (1); the rail is a narrower form of `#dashboard`, built once.
 9. **Spaces in rounds** (server-development, size M; then experience-design, size M). The per-space choice in Set up's Phases tab, `roundOf()` in `public/phases.js`, `round` and `open` in Today's `phases`, and the in-flight line on a card and on the overview in place of the strip. Blocked on question 3. Reuse check: as in "Phases are too linear": the `parallel` tally and `phaseBars` are used as they are (1); the round rule and the per-space choice extend core once (2).
+10. **What a template chooses for Home** (server-development, size S; then content for two templates). Numbered last only so the numbers above stay; if Thomas takes the direction, it is built third, after phases 1 and 2. `homeView` in the template format, checked and frozen with the other fields, answered by `lookOf`, read live; Today's read applies `bucket` and `doors` first, and each later phase adds its own entry. Then the Travel and Projects templates fill theirs in. Waits on question 6. Reuse check: as in "Dashboards differ by template": `server/templates.js`, `lookOf` and `useLive` are extended once (2); no module changes.
 
 **Verify.** Phases 1, 2, 4, 6 (page), 8 and 9 (page) live in headless Chromium at 1920, 1280, 1000 and 390 px with demo spaces, light and dark (dark for the red and amber check). Phases 1, 3, 5, 6, 7 and 9 (server) by `tools/check-today.mjs` (a bucket is per person, so one person's move never shows for another; an unknown bucket gives 400 and a space the person may not enter 404; a deleted space or person drops its buckets; a Handed off space with a late phase or an overdue need is `raised` and may lead the hero, and without either it never does; a space in rounds gives `round` and `open`, and a space in a line `segments` as now; a closed space gives no door, no milestone, no week row and no overview; a module the person cannot read gives no door, no `holds` and no changed object; Budget amounts follow its hidden fields; a vote's `options` follow Polls' result rules). The round rule by a case in the phases check beside `timelineOf`'s. Not verifiable here: a real call as the hero, a real phone, a screen reader, and whether the buckets fit how Thomas actually works, which only living with them for a while will tell.
 
@@ -296,17 +353,19 @@ Thomas checked the vision against an article on project dashboards by Lark, a ve
 
 ## Open questions for Thomas
 
-Each has the planner's lean. Question 3 blocks phase 9 and question 4 blocks phase 8; the rest can be built on the lean and changed after. Not asked again: when nothing needs the person, the focus follows Today's rules 7 and 8 as built; and attention, as the read orders it now, is the order within a bucket.
+Each has the planner's lean. Question 3 blocks phase 9, question 4 blocks phase 8 and question 6 blocks phase 10; the rest can be built on the lean and changed after. Not asked again: when nothing needs the person, the focus follows Today's rules 7 and 8 as built; and attention, as the read orders it now, is the order within a bucket.
 
 1. **The bucket words, and a note on size.** (a) **Hands on**, **Keeping an eye on**, **Handed off**, the same in every environment; (b) the same as defaults, with a template giving its own words (a campaign might say otherwise), as the Home word works; (c) other words Thomas prefers. And whether Hands on shows a gentle note when it grows past a number, for example "Most people keep three or four here". Lean: (a) for now, (b) later if a template asks; no note at first, since the person keeps the bucket small by choice and a note may read as nagging.
 2. **Where the sorting lives, and may the page suggest a bucket?** Storage: (a) in the visits record, `server/visits.js`, as proposed; (b) a new record of its own; (c) the browser only. Suggesting: (a) never, the page only raises a Handed off space by the rule above; (b) it may offer a move, such as "Not opened in three weeks. Hand it off?", which the person accepts or dismisses. Lean: storage (a); suggesting (a) at first, since the person sorting is the point, and revisit after living with it. The raise rule itself (late or overdue raises; behind only says **Needs a look**) is part of this question.
 3. **Linear or iterative, and what an iterative space shows.** Who chooses: (a) the template only, through a new measure; (b) the template gives the default and a space may switch in Set up. What it shows: (a) kinds of work open at once as counts, a round counter and dated milestones, as proposed; (b) the counts and milestones only, no rounds. Lean: (b) for who chooses, since one template (Projects) holds a kitchen remodel and a software job; (a) for what it shows, since "Round 4, ends Fri" is what tells a person where an iterative project stands. Blocks phase 9.
 4. **What leaves Home: the chat, the Modules column and the tiles.** Chat and Modules: (a) the chat into the Lobby, entered from one card or a button, and the Modules column becomes a slim rail; (b) both go, and each card's doors are the only way into a module, as the revised mock draws; (c) a chat button in the top bar, and a module row under the week strip. Tiles: Due soon and Need your vote leave either way; Coming up (i) leaves too, once phases 2 and 7 are built, or (ii) stays in the rail, as plan-today decision 5 says. Lean: (a) and (i), since the cross-space pages (Calendar, To-do) still need a way in and the week strip shows the week. Blocks phase 8.
 5. **How do modules share what an object holds up and its options?** (a) one manifest field any module fills, read by Today (Project and Polls first); (b) Today reads Project's and Polls' data itself. Lean: (a), so To-do and others can join later without a third copy. Needed by phase 3.
+6. **Should Home differ by template, and when?** (a) yes, through a small block of choices from a fixed menu, as "Dashboards differ by template" proposes, built after phases 1 and 2; (b) yes, but later, once the vision is built and lived with for one template; (c) no: one Home for every template, with only the words changing, as now. Lean: (a), with Travel and Projects first, since building each later phase with its choice in place costs less than adding the choices afterwards, and two shapes test the vision better than one. Blocks phase 10 only.
 
 ### Small choices on the planner's lean
 
-Asked before and folded here to keep the questions to five. Not decisions: Thomas may reverse either.
+Asked before and folded here to keep the questions few. Not decisions: Thomas may reverse any of them.
 
 - **What a card opens.** The whole card opens the project overview, and its module buttons open a module directly; the overview is where the decision context is.
 - **Phase colours on Home and the overview.** The current phase takes the accent, past phases grey and future ones faint, as the mock draws, on these two pages only; elsewhere each phase keeps its own colour, as `design-theme.md` says ("Phase colours"). Since the strip is now only for spaces in a line, this touches fewer spaces than before.
+- **The name of the template's block for Home.** `homeView`, since `home` is already the Home word in the template format. Only needed if Thomas takes question 6 (a) or (b).
