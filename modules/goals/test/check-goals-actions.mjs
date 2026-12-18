@@ -15,7 +15,8 @@ import { onPage, onRunner, handlersOf, library } from '../../../tools/module-act
 
 let n = 0;
 const test = async (name, fn) => { try { await fn(); n += 1; } catch (e) { process.exitCode = 1; console.error(`FAIL ${name}\n${e.stack || e}`); } };
-const timeless = (writes) => (writes || []).slice().sort((a, b) => (a.key < b.key ? -1 : 1)).map((w) => ({ key: w.key, value: { ...w.value, createdAt: typeof w.value.createdAt } }));
+// The page and the runner each take their own ctx.now, so a time they write (createdAt, doneAt) is compared by whether it is there.
+const timeless = (writes) => (writes || []).slice().sort((a, b) => (a.key < b.key ? -1 : 1)).map((w) => ({ key: w.key, value: { ...w.value, createdAt: typeof w.value.createdAt, ...('doneAt' in w.value ? { doneAt: typeof w.value.doneAt } : {}) } }));
 async function same(action, input, world) {
   // The runner as the server's own: carrier 'server', so a handler that leaves work for a page must say so (none may).
   const r = { page: await onPage('goals', action, input, world, { name: 'Goals', kinds: ['plan'] }), runner: await onRunner('goals', action, input, world, { ...{ name: 'Goals', kinds: ['plan'] }, carrier: 'server' }) };
@@ -131,7 +132,8 @@ await test('setGoalDone: a step, then its goal follows; a goal with no steps is 
   const open = await same('setGoalDone', { entry: ref('st2'), done: false }, world());
   assert.deepEqual([written(open, 'g1').done, written(open, 'g1').progress], [false, 0]);
   const g2 = await same('setGoalDone', { entry: ref('g2'), done: true }, world());
-  assert.deepEqual(written(g2, 'g2'), { ...G2, done: true, progress: 100 });
+  assert.deepEqual(written(g2, 'g2'), { ...G2, done: true, progress: 100, doneAt: written(g2, 'g2').doneAt });
+  assert.ok(Number.isFinite(written(g2, 'g2').doneAt), 'ticked done: when, as a time (check-goals-finished.mjs has the rest)');
   const kept = await same('setGoalDone', { entry: ref('st2'), done: true }, world());
   assert.deepEqual(kept.data, { note: 'That is already so; nothing changed.' });
   await refuses('setGoalDone', { entry: ref('g1'), done: true }, world(), 'That goal is done when every step is done; mark its steps instead.');

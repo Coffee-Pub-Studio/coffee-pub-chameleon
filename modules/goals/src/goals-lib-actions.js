@@ -51,10 +51,11 @@ const GoalsActions = (() => {
     const last = [...sibs].reverse().find((e) => typeof e.order === 'string' && !e.order.endsWith('0'));
     try { return ctx.util.order(last ? last.order : null, null); } catch (err) { return undefined; }
   }
-  // What a value with `patch` (entryPatch) applied is: shownDate null takes it away.
+  // What a value with `patch` (entryPatch) applied is: shownDate or doneAt null takes it away.
   const patched = (value, patch) => {
     const v = { ...value, ...patch };
     if (v.shownDate === null) delete v.shownDate;
+    if (v.doneAt === null) delete v.doneAt;
     return v;
   };
   // The writes for a plan whose entries `changed` (id -> stored value) were written: those values, then each goal they
@@ -67,7 +68,7 @@ const GoalsActions = (() => {
     for (const gid of goals) {
       const e = gid && byId.get(gid);
       if (!e || e.kind !== 'goal') continue;
-      const patch = G.entryPatch(e, kidsOf(byId, gid), p.progressBy, p.datesOn);
+      const patch = G.entryPatch(e, kidsOf(byId, gid), p.progressBy, p.datesOn, ctx.now);
       if (!patch) continue;
       out.set(gid, patched(out.get(gid) || G.stored(e), patch));
     }
@@ -77,7 +78,7 @@ const GoalsActions = (() => {
   function add(kind, raw, ctx) {
     const plan = planOf(ctx);
     const parent = kind === 'goal' ? null : raw.parent || null;
-    const value = G.valueOf(kind, { ...raw, parent, order: orderAtEnd(plan.byId, parent, ctx) }, { dates: prefsOf(ctx).datesOn });
+    const value = G.valueOf(kind, { ...raw, parent, order: orderAtEnd(plan.byId, parent, ctx), doneAt: G.doneAtOf(null, raw.done === true, ctx.now) }, { dates: prefsOf(ctx).datesOn });
     value.createdAt = ctx.now;
     value.by = ctx.credit.key;
     const id = ctx.util.id();
@@ -99,7 +100,9 @@ const GoalsActions = (() => {
   // The entry `e` written again with `changes`, as goals.js update does: its own fields clean (valueOf), who made it and when
   // kept, then the goals it touches (itself, the one it left, the one it went under) made to say what their steps say.
   function update(plan, e, changes, ctx) {
-    const value = G.valueOf(e.kind, { ...G.stored(e), ...changes }, { dates: prefsOf(ctx).datesOn });
+    const raw = { ...G.stored(e), ...changes };
+    raw.doneAt = G.doneAtOf(e, raw.done === true, ctx.now);
+    const value = G.valueOf(e.kind, raw, { dates: prefsOf(ctx).datesOn });
     if (e.createdAt) value.createdAt = e.createdAt;
     if (e.by) value.by = e.by;
     const writes = writesFor(plan, new Map([[e.id, value]]), [e.kind === 'goal' ? e.id : null, e.parent, value.parent], ctx)

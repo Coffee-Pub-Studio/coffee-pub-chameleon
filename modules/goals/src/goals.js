@@ -123,10 +123,11 @@
   async function syncEntry(goalId) {
     const x = entries.get(goalId);
     if (!x || !canEdit()) return;
-    const patch = L.entryPatch(x.e, childrenOf(goalId), prefs.progressBy, datesOn());
+    const patch = L.entryPatch(x.e, childrenOf(goalId), prefs.progressBy, datesOn(), Date.now());
     if (!patch) return;
     const value = { ...L.stored(x.e), ...patch };
     if (value.shownDate === null) delete value.shownDate;
+    if (value.doneAt === null) delete value.doneAt;
     try {
       const row = await host.storage.set(keyOf(goalId), value, { version: x.version });
       keep(row.key, row.value, row.version);
@@ -157,8 +158,9 @@
     if (!canEdit()) throw new Error(`You can't change the ${label('goal', { many: true })} here.`);
     const id = host.util.id();
     const parent = kind === 'goal' ? null : raw.parent || null;
-    const value = L.valueOf(kind, { ...raw, parent, order: orderAtEnd(parent) }, { dates: datesOn() });
-    value.createdAt = Date.now();
+    const now = Date.now();
+    const value = L.valueOf(kind, { ...raw, parent, order: orderAtEnd(parent), doneAt: L.doneAtOf(null, raw.done === true, now) }, { dates: datesOn() });
+    value.createdAt = now;
     value.by = by || me;
     await put(id, value);
     if (value.parent) await syncEntry(value.parent);
@@ -168,7 +170,9 @@
     const x = entries.get(id);
     if (!x) throw new Error('That is no longer in the plan.');
     const before = x.e.parent;
-    const value = L.valueOf(x.e.kind, { ...L.stored(x.e), ...changes }, { dates: datesOn() });
+    const raw = { ...L.stored(x.e), ...changes };
+    raw.doneAt = L.doneAtOf(x.e, raw.done === true, Date.now());
+    const value = L.valueOf(x.e.kind, raw, { dates: datesOn() });
     if (x.e.createdAt) value.createdAt = x.e.createdAt;
     if (x.e.by) value.by = x.e.by;
     await put(id, value);
