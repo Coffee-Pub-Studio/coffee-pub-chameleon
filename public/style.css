@@ -1509,6 +1509,204 @@ body.in-space .page-scroll {
   }
 }
 
+/* The small Overview link at the foot's end (space.js paintSpaceCard); More, after the module buttons, opens the overview too. */
+.space-choice-foot > .space-choice-overview {
+  flex: none;
+  margin-left: auto; /* over the shared button's own margin (system.css loads after this file) */
+}
+
+.space-choice-overview[hidden] {
+  display: none;
+}
+
+/* A space's overview (plan-home-vision.md, phase 6, first cut; space.js paintOverview, today.js overviewHtml): in Home's place, as
+   wide as Home. Back, then the head (the disc, the name and its sentence, Enter), the phase with its pace and track and the Budget
+   bar, then two columns wider than 900px: the read's lists (Needs you, This week, New since) and, beside them, who is here and the
+   module buttons. One column below. */
+.home-main[hidden],
+.overview[hidden] {
+  display: none;
+}
+
+.overview {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+  max-width: 1232px;
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: 24px 24px 40px;
+}
+
+.overview-back {
+  align-self: flex-start;
+}
+
+.overview-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  min-width: 0;
+}
+
+.overview-mono.space-choice-mono {
+  width: 56px;
+  height: 56px;
+  font-size: var(--text-22);
+}
+
+.overview-title {
+  display: flex;
+  flex: 1 1 240px;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.overview-name {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+  font-family: var(--font-display);
+  font-size: var(--text-22);
+  font-weight: var(--weight-strong);
+}
+
+.overview-name:focus {
+  outline: none;
+}
+
+.overview-name:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.overview-enter {
+  flex: none;
+}
+
+.overview-status {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.overview-status:not(:has(> :not([hidden]))) {
+  display: none;
+}
+
+.overview-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-4) var(--space-5);
+  min-width: 0;
+}
+
+.overview-lists,
+.overview-side {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+.overview-group[hidden] {
+  display: none;
+}
+
+.overview-group > .sdk-group-head {
+  margin: 0;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.overview-group[data-part="needs"] > .sdk-group-head > i {
+  color: var(--status-danger-text);
+}
+
+/* This week, for one space: a day's name, then its entries (the week strip's entries and marks). */
+.overview-week {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--edge-hairline);
+  border-radius: var(--radius-medium);
+  background: var(--surface-card);
+}
+
+.overview-week-day {
+  display: grid;
+  grid-template-columns: minmax(96px, auto) minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+}
+
+.overview-week-day + .overview-week-day {
+  border-top: 1px solid var(--edge-hairline);
+}
+
+.overview-week-label {
+  margin: 0;
+  padding-top: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-12);
+  font-weight: var(--weight-strong);
+  line-height: 16px;
+}
+
+.overview-week-day[data-today] .overview-week-label {
+  color: var(--text-primary);
+}
+
+.overview-new-line {
+  color: var(--text-primary);
+}
+
+.overview-people {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--text-13);
+}
+
+.overview-faces[hidden] {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .overview-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .overview {
+    padding: 16px 16px 32px;
+  }
+
+  .overview-enter {
+    flex: 1 1 100%;
+    min-height: 44px;
+  }
+
+  .overview-week-day {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .overview-week .today-week-entry {
+    min-height: 44px;
+    align-items: center;
+  }
+}
+
 /* Reactions float up from a tile and fade, sized by the tile (a third of its height). */
 .tile {
   container-type: size;

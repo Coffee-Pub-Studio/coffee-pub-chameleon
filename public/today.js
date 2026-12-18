@@ -47,6 +47,10 @@
 // entries with the shared marks by kind (.sdk-mark: an event a circle, due a square, a vote closing a diamond), the time when there is
 // one, the space's name, and "+N more" for the rest. An entry opens its object as a row does. A day with nothing says nothing; a week
 // with nothing is not drawn at all.
+//
+// A space's overview (plan-home-vision.md, phase 6, first cut): space.js draws the page at "/?overview=<space>"; overviewHtml gives it
+// this read's lists for that one space with the same pieces (the Needs you rows, the week's entries, what is new by module), and a
+// click on one opens it as here (onOverviewClick).
 import { api, escapeHtml, iconClasses, word, verb } from '/brand.js';
 import { tileRefTarget } from '/primary-nav.js';
 import { openRef } from '/dashboard.js';
@@ -133,8 +137,9 @@ function onState(r, now = Date.now()) {
 }
 
 // A row. `then` draws it as one of the next step's "Then" lines (.today-then-row, not a group's .today-row), with one line of its
-// space's context after the space's name. `i` is its place in `rows`, which a click opens.
-function rowHtml(r, i, then = false) {
+// space's context after the space's name. `i` is its place in `rows`, which a click opens. `here` draws it inside its own space's
+// overview: the module alone, since the space is the page.
+function rowHtml(r, i, then = false, here = false) {
   const href = isRef(r.ref) ? tileRefTarget(r.ref).href : askHref(r);
   // The module's icon as the tiles draw it (a Font Awesome name); an icon the picker knows by id is looked up. An ask has no module:
   // its kind's icon.
@@ -144,7 +149,7 @@ function rowHtml(r, i, then = false) {
   // The space first (where it is), then the module: the space is what tells two rows apart. A Then line says the space and its
   // context instead (its pace, else its next phase), since the module is in the icon.
   const context = then ? contextHtml(r) : '';
-  const where = then ? escapeHtml(space) : escapeHtml([space, r.module && r.module.name].filter(Boolean).join(' · '));
+  const where = then ? escapeHtml(space) : escapeHtml([here ? '' : space, r.module && r.module.name].filter(Boolean).join(' · '));
   const sub = [where, context].filter(Boolean).join(' · ');
   const title = `<span class="sdk-row-main"><span class="sdk-row-title">${escapeHtml(r.title || 'Untitled')}</span>${sub ? `<span class="sdk-row-sub">${sub}</span>` : ''}</span>`;
   const go = '<i class="fa-solid fa-chevron-right fa-fw today-row-go" aria-hidden="true"></i></a></li>';
@@ -287,14 +292,15 @@ function weekDayLabel(ymd, i) {
   const f = (o) => new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', ...o }).format(new Date(ms));
   return { day: f({ weekday: 'short' }), date: f({ day: 'numeric' }), full: dayHeading(ymd) };
 }
-function weekEntryHtml(e) {
-  const i = weekEntries.push(e) - 1;
+// `into`: the list a click looks the entry up in (the strip's, or the overview's); `space`: say the space's name (not inside its overview).
+function weekEntryHtml(e, { into = weekEntries, space: saySpace = true } = {}) {
+  const i = into.push(e) - 1;
   const kind = WEEK_MARK[e.kind] || 'event';
   // Its object's address, as a row's; one with no object enters its space (the card's own address).
   const href = isRef(e.ref) ? tileRefTarget(e.ref).href : e.space && typeof e.space.id === 'string' ? `/#join=${encodeURIComponent(e.space.id)}` : '#';
   const ms = e.time ? Date.parse(e.time) : NaN;
   const time = !e.allDay && Number.isFinite(ms) ? new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(ms)) : '';
-  const space = e.space && e.space.name ? e.space.name : '';
+  const space = saySpace && e.space && e.space.name ? e.space.name : '';
   return `<li><a class="today-week-entry" href="${escapeHtml(href)}" data-week="${i}" data-kind="${kind}">`
     + `${markHtml(kind)}<span class="today-week-what"><span class="visually-hidden">${WEEK_WORD[kind]}: </span>`
     + `<span class="today-week-title">${time ? `<time class="today-week-time">${escapeHtml(time)}</time> ` : ''}${escapeHtml(e.title || 'Untitled')}</span>`
@@ -317,7 +323,7 @@ function weekHtml(week) {
     const n = entries.length + more;
     return `<li class="today-week-day"${i === 0 ? ' data-today' : ''}${n ? '' : ' data-empty'}>`
       + `<h4 class="today-week-label"><span aria-hidden="true">${escapeHtml(label.day)}${label.date ? ` <b>${escapeHtml(label.date)}</b>` : ''}</span><span class="visually-hidden">${escapeHtml(label.full)}${n ? `, ${plural(n, 'thing', 'things')}` : ', nothing'}</span></h4>`
-      + (entries.length ? `<ul class="today-week-list">${entries.map(weekEntryHtml).join('')}</ul>` : '')
+      + (entries.length ? `<ul class="today-week-list">${entries.map((e) => weekEntryHtml(e)).join('')}</ul>` : '')
       + (more ? `<p class="today-week-more">+${more} more</p>` : '')
       + '</li>';
   }).join('');
@@ -544,7 +550,7 @@ function draw(data) {
   }
   section.hidden = false;
   // Where things stand (phase 3): the space cards are Home's (space.js draws them in #spaces), from this same read.
-  if (hooks.spaces) hooks.spaces(Array.isArray(data.spaces) ? data.spaces : [], { needs, since: data.since || '' });
+  if (hooks.spaces) hooks.spaces(Array.isArray(data.spaces) ? data.spaces : [], { needs, since: data.since || '' }); // and a space's overview
 }
 function drawLoading() {
   const section = $('today');
@@ -639,6 +645,79 @@ function go(r) {
   if (r.space && r.space.id && hooks.enterSpace) hooks.enterSpace(r.space.id);
 }
 
+// --- A space's overview (plan-home-vision.md, phase 6, first cut): the parts drawn from this same read for one space. ------------
+// space.js draws the overview's page (its address, name, sentence, phase, Budget bar, people, module buttons and Enter); these are the
+// read's lists for that one space, drawn with the same pieces as Home's: its Needs you rows (the row, its status label and late mark,
+// the tally), its entries in the week (the week's entries with their marks, by day; a day's "+N more" belongs to no one space, so it is
+// not said here), and what is new there by module (counts and the module's name, never an object's words). A click on a row or an
+// entry opens it as on Home (onOverviewClick). '' before the first answer.
+let overviewWeek = []; // what the overview's week entries point at, by data-week
+// What is new in one space, a line a module: its kinds added together.
+function newByModule(c) {
+  const by = new Map();
+  for (const l of Array.isArray(c.lines) ? c.lines : []) {
+    const m = l && l.module ? l.module : null;
+    if (!m || typeof m.name !== 'string') continue;
+    const key = m.id || m.name;
+    if (!by.has(key)) by.set(key, { module: m, added: 0, changed: 0 });
+    const line = by.get(key);
+    line.added += l.added > 0 ? l.added : 0;
+    line.changed += l.changed > 0 ? l.changed : 0;
+  }
+  return [...by.values()].filter((l) => l.added + l.changed > 0);
+}
+export function overviewHtml(spaceId) {
+  overviewWeek = [];
+  if (!lastData || typeof spaceId !== 'string') return '';
+  const inSpace = (r) => Boolean(r && r.space && r.space.id === spaceId);
+  let html = '';
+  // Needs you: the read's rows for this space, as Home draws them (their place in `rows` is what a click opens).
+  const needs = (Array.isArray(lastData.needs) ? lastData.needs : []).map((r, i) => ({ r, i })).filter(({ r }) => inSpace(r));
+  html += '<div class="sdk-list-group overview-group" data-part="needs">'
+    + `<h3 class="sdk-group-head" id="overview-needs-title"><i class="fa-solid fa-circle-exclamation fa-fw" aria-hidden="true"></i> Needs you${needs.length ? ` <span class="sdk-badge">${needs.length}</span>` : ''}</h3>`
+    + (needs.length
+      ? tallyHtml(needs.map(({ r }) => r)) + `<ul class="sdk-list today-list" data-joined aria-labelledby="overview-needs-title">${needs.map(({ r, i }) => rowHtml(r, i, false, true)).join('')}</ul>`
+      : '<p class="sdk-empty-line" id="overview-needs-none"><i class="fa-solid fa-mug-hot" aria-hidden="true"></i> Nothing needs you here.</p>')
+    + '</div>';
+  // This week: the days with something of this space's, today first.
+  const days = (Array.isArray(lastData.week) ? lastData.week : []).filter((d) => d && typeof d.day === 'string').slice(0, 7)
+    .map((d, i) => ({ d, i, entries: (Array.isArray(d.entries) ? d.entries : []).filter((e) => e && typeof e === 'object' && inSpace(e)) }))
+    .filter((x) => x.entries.length);
+  if (days.length) {
+    html += '<div class="sdk-list-group overview-group" data-part="week">'
+      + '<h3 class="sdk-group-head" id="overview-week-title"><i class="fa-solid fa-calendar-week fa-fw" aria-hidden="true"></i> This week</h3>'
+      + `<ol class="overview-week" aria-labelledby="overview-week-title">${days.map(({ d, i, entries }) => {
+        const label = weekDayLabel(d.day, i);
+        return `<li class="overview-week-day"${i === 0 ? ' data-today' : ''}><h4 class="overview-week-label">${escapeHtml(i === 0 ? 'Today' : label.full)}</h4>`
+          + `<ul class="today-week-list">${entries.map((e) => weekEntryHtml(e, { into: overviewWeek, space: false })).join('')}</ul></li>`;
+      }).join('')}</ol>`
+      + '</div>';
+  }
+  // What is new here since the last visit, by module: counts and the module's name.
+  const c = lastData.since && Array.isArray(lastData.changed) ? lastData.changed.find((x) => x && inSpace(x)) : null;
+  const lines = c ? newByModule(c) : [];
+  const messages = c && c.messages > 0 ? c.messages : 0;
+  if (lines.length || messages) {
+    const counts = (l) => [l.added ? `${l.added} new` : '', l.changed ? `${l.changed} changed` : ''].filter(Boolean).join(' · ');
+    html += '<div class="sdk-list-group overview-group" data-part="new">'
+      + `<h3 class="sdk-group-head" id="overview-new-title"><i class="fa-solid fa-clock-rotate-left fa-fw" aria-hidden="true"></i> ${escapeHtml(sinceTitle(c.since || lastData.since))}</h3>`
+      + '<ul class="sdk-list overview-new" data-joined aria-labelledby="overview-new-title">'
+      + lines.map((l) => `<li class="sdk-row overview-new-line"><span class="sdk-card-icon" aria-hidden="true"><i class="${escapeHtml(iconOf(l.module.icon))}"></i></span>`
+        + `<span class="sdk-row-main"><span class="sdk-row-title">${escapeHtml(l.module.name)}</span></span><span class="sdk-row-meta">${escapeHtml(counts(l))}</span></li>`).join('')
+      + (messages ? `<li class="sdk-row overview-new-line"><span class="sdk-card-icon" aria-hidden="true"><i class="fa-solid fa-comment"></i></span><span class="sdk-row-main"><span class="sdk-row-title">${escapeHtml(plural(messages, 'message', 'messages'))}</span></span></li>` : '')
+      + '</ul></div>';
+  }
+  return html;
+}
+// A row or a week entry in the overview opens its object in its space, as on Home.
+function onOverviewClick(event) {
+  const link = event.target.closest('#overview-lists :is(.today-row, .today-week-entry)');
+  if (!link) return;
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  go(link.dataset.week !== undefined ? overviewWeek[Number(link.dataset.week)] : rows[Number(link.dataset.row)]);
+}
+
 // The visits record (POST /api/today/seen): `{}` marks Home seen, `{ space }` marks a space entered. Sent when the person
 // leaves, never when Home is first drawn, so the New group is there to be read. keepalive lets it finish as the page goes.
 // A mark that fails is dropped: nothing on the page depends on it.
@@ -662,6 +741,7 @@ export function initToday(h = {}) {
   if (started || !$('today')) return;
   started = true;
   $('today').addEventListener('click', onClick);
+  $('overview')?.addEventListener('click', onOverviewClick);
   let was = homeShown();
   const look = () => {
     const now = homeShown();

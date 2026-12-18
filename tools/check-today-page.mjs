@@ -34,7 +34,14 @@
  *     with nothing has no entries (and is not drawn at 390); "+N more"; an entry opens its object in its space; no strip when the week
  *     is empty (a person in no space).
  *   - the module buttons (`doors`): a button a module on a card, named "Open <module> in <space>", with its needs count as a badge;
- *     each is one more stop on the card; 44px at 390; a button enters its space with that module open; none on a quiet card.
+ *     each is one more stop on the card; 44px at 390; a button enters its space with that module open; none on a quiet card. At most
+ *     four: with more, those that need me first (the most first), then module order, then a quiet More; four or fewer, all in order.
+ *   - a space's overview (plan-home-vision.md, phase 6, first cut): More and the card's Overview link (one more stop each) open
+ *     "/?overview=<space>" in Home's place: Back to Home, the name, the card's sentence, Enter, the phase words with the pace and the
+ *     track, the Budget bar, that space's Needs you rows (the module, not the space again), its week entries, what is new there by
+ *     module (counts and the module's name, no one's name), who is here, and every module button; Back returns to Home (the address
+ *     without it, focus on the card); the browser's Back too; Enter enters the space; the address alone draws it; an unknown id or a
+ *     space the person is not in falls back to Home quietly; 390 does not scroll sideways and its buttons are 44px.
  * With no Chromium it says SKIPPED (not a pass).
  */
 import fs from 'node:fs';
@@ -417,10 +424,16 @@ async function main() {
             doors: [{ module: 'todo', name: 'To-do', needs: 1 }, { module: 'calendar', name: 'Calendar', needs: 0 }],
             // Behind (plan-home-vision.md, phase 2): the next step's Why now and the row's pace say so.
             phases: { measure: 'dates', words: 'Build · day 3 of 14', label: { of: 'Phase 2 of 3', name: 'Build', color: '#008080' }, tally: '', pace: { state: 'behind', days: 5, left: 4, words: 'Behind by 5 days', said: 'behind by 5 days', tone: 'warn' }, next: 'Open in 12 days', countdown: null, said: 'Phase 2 of 3, Build', segments: [] } },
-          { id: A, name: 'Portugal', icon: 'plane', here: 0, inCall: 0, faces: [], facts: [{ module: 'todo', icon: 'wallet', text: evil, progress: 0.5 }], factsAt: new Date(Date.parse(`${day0}T09:00:00Z`) - 3 * 86400000 - 3600000).toISOString(), // three days before the page's clock (the screenshot tool's day) needs: 0, changed: 0, visited: null,
+          { id: A, name: 'Portugal', icon: 'plane', here: 0, inCall: 0, faces: [], facts: [{ module: 'todo', icon: 'wallet', text: evil, progress: 0.5 }],
+            // Six modules: the card shows four (those that need me first, the most first, then module order) and More.
+            doors: [{ module: 'calendar', name: 'Calendar', needs: 0 }, { module: 'chat', name: 'Chat', needs: 0 }, { module: 'polls', name: 'Polls', needs: 1 }, { module: 'notes', name: 'Notes', needs: 0 }, { module: 'todo', name: 'To-do', needs: 2 }, { module: 'files', name: 'Files', needs: 0 }], factsAt: new Date(Date.parse(`${day0}T09:00:00Z`) - 3 * 86400000 - 3600000).toISOString(), // three days before the page's clock (the screenshot tool's day) needs: 0, changed: 0, visited: null,
             phases: { measure: 'dates', words: 'Pre-Trip · day 6 of 15', label: { of: 'Phase 3 of 5', name: 'Pre-Trip', color: '#008080' }, tally: '', pace: null, next: 'Trip in 10 days', countdown: { days: 10, words: '10 days to Trip' }, said: 'Phase 3 of 5, Pre-Trip',
               segments: [{ id: 'a', kind: 'phase', state: 'past', color: '#1e5fd0', icon: '', days: 12, names: ['Planning'], dates: ['Nov 1 to 12'], progress: null, fill: null, tip: 'Planning' }, { id: 'b', kind: 'phase', state: 'current', color: '#008080', icon: '', days: 15, names: ['Pre-Trip'], dates: ['Dec 12 to 26'], progress: 0.4, fill: null, tip: 'Pre-Trip, now' }, { id: 'c', kind: 'phase', state: 'ahead', color: '#2e9e3e', icon: '', days: 10, names: ['Trip'], dates: ['Dec 27 to Jan 5'], progress: null, fill: null, tip: 'Trip' }] } },
         ],
+        // What is new: Linden Bakery, two lines of To-do (two kinds) and messages, with a name the overview never says.
+        since: new Date(Date.parse(`${day0}T09:00:00Z`) - 2 * 86400000).toISOString(),
+        changed: [{ space: { id: B, name: 'Linden Bakery', icon: 'store' }, since: new Date(Date.parse(`${day0}T09:00:00Z`) - 2 * 86400000).toISOString(), messages: 2,
+          lines: [{ module: { id: 'todo', name: 'To-do', icon: 'list-check' }, kind: 'task', added: 2, changed: 1, by: ['Zed Namesake'] }, { module: { id: 'todo', name: 'To-do', icon: 'list-check' }, kind: 'list', added: 1, changed: 0, by: [] }] }],
         // The week: a vote closing today (a decision, at a time) and three more than are shown; the other days hold nothing.
         week: real.week.map((d, i) => (i === 0
           ? { day: d.day, entries: [{ space: { id: A, name: 'Portugal', icon: 'plane' }, module: { id: 'polls', name: 'Polls', icon: 'square-poll-vertical' }, title: 'Where do we eat?', kind: 'decision', time: `${day0}T18:00:00.000Z`, allDay: false, ref: { module: 'polls', kind: 'poll', scope: 'space', space: A, id: 'p1' } }], more: 3 }
@@ -452,6 +465,8 @@ async function main() {
             lateMark: [...document.querySelectorAll('#today .today-row[data-why="overdue"] .sdk-status')].map((x) => (x.querySelector('.sdk-mark[data-kind="late"][aria-hidden="true"]') ? 'mark' : 'none') + ':' + x.dataset.tone),
             doors: rows.map((c) => [...c.querySelectorAll('[data-doors] button[data-door]')].filter(shown).map((x) => ({ door: x.dataset.door, label: x.getAttribute('aria-label'), text: x.textContent, badge: x.querySelector('.sdk-badge')?.textContent || '', h: Math.round(x.getBoundingClientRect().height - 2 * Math.min(0, parseFloat(getComputedStyle(x, '::after').top) || 0)) }))),
             doorsGroup: b.querySelector('[data-doors]').getAttribute('aria-label'),
+            more: rows.map((c) => [...c.querySelectorAll('[data-doors] button[data-doors-more]')].filter(shown).map((x) => ({ text: x.textContent, label: x.getAttribute('aria-label'), cls: x.className }))),
+            ovl: rows.map((c) => [...c.querySelectorAll('a[data-overview]')].filter(shown).map((x) => x.getAttribute('href'))),
             weekDays: [...document.querySelectorAll('#today-week .today-week-day')].map((d) => ({ shown: d.getClientRects().length > 0, entries: [...d.querySelectorAll('.today-week-entry')].map((a) => a.dataset.kind + ':' + a.querySelector('.sdk-mark').dataset.kind + ':' + a.querySelector('.today-week-title').textContent), more: d.querySelector('.today-week-more')?.textContent || '' })),
             weekKey: [...document.querySelectorAll('#today-week .today-week-key > li')].map((li) => li.textContent),
             thenSub: [...document.querySelectorAll('#today-then .today-then-row .sdk-row-sub')].map((x) => x.textContent.replace(/\\s+/g, ' ').trim()),
@@ -478,11 +493,16 @@ async function main() {
         expect(r.why.length === 3 && / · 2 days late$/.test(r.why[0]) && r.why[1] === 'Behind by 5 days in Build' && r.why[2] === 'Open in 12 days' && r.whyTone === 'warn' && r.whyDir === 'down', `${size}: Why now is ${JSON.stringify(r.why)} (${r.whyTone}, ${r.whyDir})`);
         // Late is the shared mark: the overdue row's status label carries the triangle (.sdk-mark), hidden, beside its words.
         expect(r.lateMark.length === 1 && r.lateMark[0] === 'mark:danger', `${size}: the overdue row's status is ${JSON.stringify(r.lateMark)}`);
-        // The module buttons: Linden Bakery's two (To-do with its one need as a badge, Calendar with none), named for the space; Portugal's
-        // seeded row has no doors, so none; a quiet card none.
+        // The module buttons: Linden Bakery's two (To-do with its one need as a badge, Calendar with none), named for the space, in module
+        // order and no More; a quiet card none.
         const bi = r.order.indexOf(B); const ai = r.order.indexOf(A);
-        expect(JSON.stringify(r.doors[bi]?.map((d) => [d.door, d.label, d.text, d.badge])) === JSON.stringify([['todo', 'Open To-do in Linden Bakery, 1 needs you', 'To-do1', '1'], ['calendar', 'Open Calendar in Linden Bakery', 'Calendar', '']]) && r.doorsGroup === 'Open in Linden Bakery', `${size}: Linden Bakery's module buttons are ${JSON.stringify(r.doors[bi])} (${r.doorsGroup})`);
-        expect(r.doors[ai]?.length === 0 && r.doors.every((d, i) => !r.quiet.some((q) => q.id === r.order[i]) || d.length === 0), `${size}: module buttons where there should be none ${JSON.stringify(r.doors)}`);
+        expect(JSON.stringify(r.doors[bi]?.map((d) => [d.door, d.label, d.text, d.badge])) === JSON.stringify([['todo', 'Open To-do in Linden Bakery, 1 needs you', 'To-do1', '1'], ['calendar', 'Open Calendar in Linden Bakery', 'Calendar', '']]) && r.doorsGroup === 'Open in Linden Bakery' && r.more[bi]?.length === 0, `${size}: Linden Bakery's module buttons are ${JSON.stringify(r.doors[bi])} (${r.doorsGroup}, More ${JSON.stringify(r.more[bi])})`);
+        expect(r.doors.every((d, i) => !r.quiet.some((q) => q.id === r.order[i]) || (d.length === 0 && r.more[i].length === 0 && r.ovl[i].length === 0)), `${size}: module buttons or Overview on a quiet card ${JSON.stringify(r.doors)}`);
+        // Portugal's six: To-do (2) and Polls (1) first, then Calendar and Chat in module order; Notes and Files behind a quiet More.
+        expect(JSON.stringify(r.doors[ai]?.map((d) => d.door)) === JSON.stringify(['todo', 'polls', 'calendar', 'chat']), `${size}: Portugal's four module buttons are ${JSON.stringify(r.doors[ai]?.map((d) => d.door))}`);
+        expect(r.more[ai]?.length === 1 && r.more[ai][0].text === 'More' && r.more[ai][0].label === '2 more in Portugal: the overview' && /\bbtn-quiet\b/.test(r.more[ai][0].cls), `${size}: Portugal's More is ${JSON.stringify(r.more[ai])}`);
+        // The Overview link: on each card the read speaks of, to its overview's address.
+        expect(r.ovl[ai]?.[0] === `/?overview=${A}` && r.ovl[bi]?.[0] === `/?overview=${B}`, `${size}: the Overview links are ${JSON.stringify(r.ovl)}`);
         if (size === 390) expect(r.doors[bi]?.every((d) => d.h >= 44), `390: a module button's hit area is under 44px (${JSON.stringify(r.doors[bi])})`);
         // The seeded week: today's vote closing (a diamond, at its time), "+3 more"; the other days hold nothing (not drawn at 390).
         expect(r.weekDays.length === 7 && r.weekDays[0].entries.length === 1 && /^decision:decision:\S+ PM Where do we eat\?$/.test(r.weekDays[0].entries[0]) && r.weekDays[0].more === '+3 more', `${size}: the seeded week is ${JSON.stringify(r.weekDays[0])}`);
@@ -503,12 +523,93 @@ async function main() {
         const firstQuiet = r.order.findIndex((id) => r.quiet.some((q) => q.id === id));
         expect(firstQuiet === -1 || r.order.slice(firstQuiet).every((id) => r.quiet.some((q) => q.id === id)), `${size}: a card that needs me comes after a quiet one (${JSON.stringify(r.order)})`);
         expect(r.pwn === 0 && r.imgs === 0 && r.said.includes(evil), `${size}: a fact's markup ran (${r.pwn}, ${r.imgs} images)`);
-        expect(r.links.every((n) => n === 1) && r.stops.every((n, i) => n === 1 + r.doors[i].length), `${size}: cards' links ${JSON.stringify(r.links)}, stops ${JSON.stringify(r.stops)}: not one link each and one stop more a module button`);
+        expect(r.links.every((n) => n === 1) && r.stops.every((n, i) => n === 1 + r.doors[i].length + r.more[i].length + r.ovl[i].length), `${size}: cards' links ${JSON.stringify(r.links)}, stops ${JSON.stringify(r.stops)}: not one link each and one stop more a module button, More and Overview`);
         expect(r.hrefs.every((h, i) => h === `/#join=${r.order[i]}`) && r.describedBy === `space-said-${A}`, `${size}: the cards' links are ${JSON.stringify(r.hrefs)} (${r.describedBy})`);
         expect(r.order3, `${size}: Home is not Today, then Who's around, then the spaces`);
         expect(r.sideways <= 1, `${size}: the space cards scroll sideways by ${r.sideways}px`);
         if (size === 390) expect(r.heights.every((h) => h >= 44), `390: a space card is under 44px (${JSON.stringify(r.heights)})`);
+        // The overview: what it shows, read in one go.
+        const ov = () => tab.eval(`(() => {
+          const o = document.getElementById('overview');
+          const shown = (e) => !!e && e.getClientRects().length > 0;
+          return {
+            search: location.search, shown: shown(o), home: shown(document.querySelector('#home .home-main')),
+            back: document.getElementById('overview-back').textContent.trim(), backLabel: document.getElementById('overview-back').getAttribute('aria-label'),
+            name: document.getElementById('overview-name').textContent, focus: document.activeElement?.id || '',
+            initial: o.querySelector('[data-initial]').textContent,
+            lead: document.getElementById('overview-lead').hidden ? '' : document.getElementById('overview-lead').textContent,
+            enter: document.getElementById('overview-enter').textContent, enterH: Math.round(document.getElementById('overview-enter').getBoundingClientRect().height),
+            words: o.querySelector('[data-where] [data-words]').textContent,
+            pace: o.querySelector('[data-pace]').hidden ? '' : o.querySelector('[data-pace]').dataset.dir + ':' + o.querySelector('[data-pace-words]').textContent,
+            bands: o.querySelectorAll('[data-track] .sdk-band').length,
+            money: o.querySelector('[data-money]').hidden ? '' : o.querySelector('[data-money-words]').textContent,
+            needs: [...o.querySelectorAll('[data-part="needs"] a.today-row')].map((a) => ({ title: a.querySelector('.sdk-row-title').textContent, sub: a.querySelector('.sdk-row-sub')?.textContent || '', late: !!a.querySelector('.sdk-mark[data-kind="late"]'), href: a.getAttribute('href') })),
+            needsHead: o.querySelector('[data-part="needs"] h3')?.textContent.replace(/\\s+/g, ' ').trim() || '',
+            none: document.getElementById('overview-needs-none')?.textContent.trim() || '',
+            week: [...o.querySelectorAll('.overview-week-day')].map((d) => ({ label: d.querySelector('.overview-week-label').textContent, entries: [...d.querySelectorAll('a.today-week-entry')].map((a) => a.dataset.kind + ':' + a.querySelector('.sdk-mark').dataset.kind + ':' + a.querySelector('.today-week-title').textContent + ':' + (a.querySelector('.today-week-space')?.textContent || '')) })),
+            fresh: [...o.querySelectorAll('[data-part="new"] .overview-new-line')].map((l) => [l.querySelector('.sdk-row-title')?.textContent, l.querySelector('.sdk-row-meta')?.textContent].filter(Boolean).join(' ')),
+            freshHead: o.querySelector('[data-part="new"] h3')?.textContent.trim() || '',
+            people: document.getElementById('overview-people-words').textContent, faces: o.querySelectorAll('#overview-faces .sdk-avatar').length,
+            doors: [...o.querySelectorAll('#overview-doors button[data-door]')].map((x) => x.dataset.door), doorsShown: !document.getElementById('overview-modules').hidden,
+            doorH: [...o.querySelectorAll('#overview-doors button[data-door]')].map((x) => Math.round(x.getBoundingClientRect().height - 2 * Math.min(0, parseFloat(getComputedStyle(x, '::after').top) || 0))),
+            text: o.textContent, pwn: window.__pwn || 0, imgs: o.querySelectorAll('img:not(.space-choice-image, .sdk-avatar > img)').length,
+            sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          };
+        })()`);
         if (size === 1280) {
+          // More on Portugal's card: its overview, at its address, in Home's place, focus on its name.
+          await tab.click(`#spaces .space-choice[data-space="${A}"] button[data-doors-more]`);
+          expect(await until(tab, `!document.getElementById('overview').hidden`, 'Portugal\'s overview'), '1280: More did not open the overview');
+          const o = await ov();
+          expect(o.search === `?overview=${A}` && o.shown && !o.home && o.focus === 'overview-name', `1280: the overview's address, place or focus is ${JSON.stringify({ search: o.search, shown: o.shown, home: o.home, focus: o.focus })}`);
+          expect(o.name === 'Portugal' && o.initial === 'P' && o.lead === '2 things need you.' && o.back && o.backLabel === `Back to ${o.back}` && o.enter, `1280: the overview's head is ${JSON.stringify({ name: o.name, initial: o.initial, lead: o.lead, back: o.back, backLabel: o.backLabel, enter: o.enter })}`);
+          expect(o.words === 'Pre-Trip · day 6 of 15 · Trip in 10 days' && o.pace === '' && o.bands === 3 && o.money === evil && o.pwn === 0 && o.imgs === 0, `1280: the overview's phase, track or Budget bar is ${JSON.stringify({ words: o.words, pace: o.pace, bands: o.bands, money: o.money, pwn: o.pwn, imgs: o.imgs })}`);
+          expect(JSON.stringify(o.needs.map((n) => n.title)) === JSON.stringify(['Exchange some euros', 'Where do we eat?']) && o.needs.every((n) => !n.sub.includes('Portugal') && n.href.startsWith('/modules/')) && o.needsHead === 'Needs you 2', `1280: the overview's Needs you is ${JSON.stringify(o.needs)} (${o.needsHead})`);
+          expect(o.week.length === 1 && o.week[0].label === 'Today' && o.week[0].entries.length === 1 && /^decision:decision:\S+ PM Where do we eat\?:$/.test(o.week[0].entries[0]), `1280: the overview's week is ${JSON.stringify(o.week)}`);
+          expect(o.fresh.length === 0 && o.people === 'Nobody is here now.' && o.faces === 0, `1280: Portugal's overview says new ${JSON.stringify(o.fresh)}, people "${o.people}"`);
+          expect(JSON.stringify(o.doors) === JSON.stringify(['calendar', 'chat', 'polls', 'notes', 'todo', 'files']) && o.doorsShown, `1280: the overview's module buttons are ${JSON.stringify(o.doors)}`);
+          expect(!o.text.includes('SECRET') && !o.text.includes('Weekly check-in') && !o.text.includes('Proofread'), '1280: the overview shows another space\'s things');
+          // Back: Home, the address without the overview, focus on the card it came from.
+          await tab.click('#overview-back');
+          expect(await until(tab, `document.getElementById('overview').hidden && !document.querySelector('#home .home-main').hidden && location.search === ''`, 'Home again'), '1280: Back did not return to Home');
+          expect(await tab.eval(`document.activeElement?.closest('.space-choice')?.dataset.space === ${JSON.stringify(A)}`), '1280: after Back, focus is not on Portugal\'s card');
+          // Linden Bakery's Overview link: its late task, its pace, who is here, what is new by module, and the browser's Back.
+          await tab.click(`#spaces .space-choice[data-space="${B}"] a[data-overview]`);
+          expect(await until(tab, `!document.getElementById('overview').hidden && document.getElementById('overview-name').textContent === 'Linden Bakery'`, 'Linden Bakery\'s overview'), '1280: the Overview link did not open the overview');
+          const l = await ov();
+          expect(l.search === `?overview=${B}` && l.lead === '1 thing is 2 days late.' && l.pace === 'down:Behind by 5 days' && l.money === '', `1280: Linden Bakery's overview is ${JSON.stringify({ search: l.search, lead: l.lead, pace: l.pace, money: l.money })}`);
+          expect(l.needs.length === 1 && l.needs[0].title === 'Proofread the menu page' && l.needs[0].late, `1280: Linden Bakery's Needs you is ${JSON.stringify(l.needs)}`);
+          expect(JSON.stringify(l.fresh) === JSON.stringify(['To-do 3 new · 1 changed', '2 messages']) && /^New since/.test(l.freshHead) && !l.text.includes('Zed Namesake'), `1280: Linden Bakery's new lines are ${JSON.stringify(l.fresh)} (${l.freshHead})`);
+          expect(l.people === 'Sam and 1 other · 1 in the call' && l.faces === 1 && JSON.stringify(l.doors) === JSON.stringify(['todo', 'calendar']), `1280: Linden Bakery's people are "${l.people}" (${l.faces} faces), modules ${JSON.stringify(l.doors)}`);
+          await tab.eval('history.back()');
+          expect(await until(tab, `document.getElementById('overview').hidden && location.search === ''`, 'Home after the browser\'s Back'), '1280: the browser\'s Back did not return to Home');
+          await tab.eval('history.forward()');
+          expect(await until(tab, `!document.getElementById('overview').hidden && location.search === ${JSON.stringify(`?overview=${B}`)}`, 'the overview after Forward'), '1280: Forward did not bring the overview back');
+          // Enter: the space, entered as from its card, and the address without the overview.
+          await tab.click('#overview-enter');
+          expect(await until(tab, `document.body.classList.contains('in-space') && Object.values(sessionStorage).includes(${JSON.stringify(B)}) && location.search === ''`, 'in Linden Bakery from its overview'), '1280: Enter on the overview did not enter Linden Bakery');
+          await tab.click('.brand-home');
+          expect(await until(tab, `!document.getElementById('join').hidden && document.getElementById('overview').hidden && !document.querySelector('#home .home-main').hidden`, 'Home, not the overview'), '1280: Home after the overview showed the overview again');
+          // Out of the space for the card's own Enter below: a fresh page that remembers no space.
+          await tab.eval('sessionStorage.clear()');
+          await go(tab, '/');
+          expect(await until(tab, `!document.body.classList.contains('in-space') && !!document.querySelector('#spaces .space-choice[data-space="${A}"] a.sdk-open')`, 'Home, in no space'), '1280: Home in no space did not come back');
+        }
+        if (size === 390) {
+          // The address alone: Portugal's overview, nothing sideways, its buttons 44px.
+          await go(tab, `/?overview=${A}`);
+          expect(await until(tab, `!document.getElementById('overview').hidden && document.getElementById('overview-name').textContent === 'Portugal'`, 'the overview by its address'), '390: the address did not draw the overview');
+          const o = await ov();
+          expect(o.sideways <= 1 && o.enterH >= 44 && o.doorH.length === 6 && o.doorH.every((h) => h >= 44), `390: the overview scrolls sideways by ${o.sideways}px, Enter ${o.enterH}px, module buttons ${JSON.stringify(o.doorH)}`);
+          // Reached by its address, Back is Home all the same.
+          await tab.click('#overview-back');
+          expect(await until(tab, `document.getElementById('overview').hidden && location.search === '' && !document.querySelector('#home .home-main').hidden`, 'Home from an address'), '390: Back from an overview reached by its address did not show Home');
+          await go(tab, '/');
+          expect(await until(tab, `!!document.querySelector('#spaces .space-choice[data-space="${B}"] button[data-door="todo"]')`, 'the cards again'), '390: the cards did not come back');
+        }
+        if (size === 1280) {
+          await go(tab, '/');
+          expect(await until(tab, `!!document.querySelector('#spaces .space-choice[data-space="${A}"] a.sdk-open')`, 'the cards again'), '1280: the cards did not come back');
           // Enter on a card's one link enters its space.
           await tab.eval(`document.querySelector('#spaces .space-choice[data-space="${A}"] a.sdk-open').focus()`);
           await tab.key('Enter');
@@ -534,11 +635,32 @@ async function main() {
         expect(await tab.eval(`[...document.querySelectorAll('#spaces .space-choice-name')].some((n) => n.textContent === '<img src=x onerror="window.__pwn=1">') && !window.__pwn`), 'a markup-like space name is not drawn as text');
         // The module buttons are the read's `doors`, in its order, on every card that is not quiet.
         const drawn = await tab.eval(`Object.fromEntries([...document.querySelectorAll('#spaces .space-choice')].map((c) => [c.dataset.space, [...c.querySelectorAll('[data-doors] button[data-door]')].filter((b) => b.getClientRects().length).map((b) => b.dataset.door)]))`);
+        const capped = (doors) => {
+          if (doors.length <= 4) return doors;
+          const needing = doors.map((d, i) => ({ d, i })).filter((x) => x.d.needs > 0).sort((a, b) => b.d.needs - a.d.needs || a.i - b.i).map((x) => x.d);
+          return [...needing, ...doors.filter((d) => !needing.includes(d))].slice(0, 4);
+        };
         for (const x of read.spaces) {
-          const want = quiet(x) ? [] : (x.doors || []).map((d) => d.module);
+          const want = quiet(x) ? [] : capped(x.doors || []).map((d) => d.module);
           expect(JSON.stringify(drawn[x.id] || []) === JSON.stringify(want), `${x.name}: the module buttons are ${JSON.stringify(drawn[x.id])}, the read's doors ${JSON.stringify(want)}`);
         }
         expect(read.spaces.some((x) => !quiet(x) && (x.doors || []).length >= 3), `no card that needs mia has three doors in the read (${JSON.stringify(read.spaces.map((x) => [x.name, (x.doors || []).length]))})`);
+        // The overview from the real read: Portugal's Needs you rows are the read's for Portugal, and its module buttons all its doors.
+        await go(tab, `/?overview=${A}`);
+        expect(await until(tab, `!document.getElementById('overview').hidden && document.getElementById('overview-name').textContent === 'Portugal'`, 'the real overview'), 'the overview did not draw from the real read');
+        const real = await tab.eval(`({ needs: [...document.querySelectorAll('#overview [data-part="needs"] a.today-row .sdk-row-title')].map((t) => t.textContent), doors: [...document.querySelectorAll('#overview-doors button[data-door]')].map((b) => b.dataset.door) })`);
+        const pt = read.spaces.find((x) => x.id === A);
+        expect(JSON.stringify(real.needs) === JSON.stringify(read.needs.filter((n) => n.space?.id === A).map((n) => n.title)) && JSON.stringify(real.doors) === JSON.stringify((pt?.doors || []).map((d) => d.module)), `the real overview is ${JSON.stringify(real)}`);
+        // The top bar's Home link on an overview: Home, in the page.
+        await tab.click('.brand-home');
+        expect(await until(tab, `document.getElementById('overview').hidden && !document.querySelector('#home .home-main').hidden && location.search === ''`, 'Home from the top bar'), 'the top bar\'s Home link on an overview did not show Home');
+        // A space mia is not in, and an id that is no space: Home, quietly, the address put back.
+        for (const id of [C, 'zzzzzzzz']) {
+          await go(tab, `/?overview=${id}`);
+          expect(await until(tab, `location.search === '' && document.getElementById('overview').hidden && !document.querySelector('#home .home-main').hidden && document.querySelectorAll('#spaces .space-choice').length > 0`, `Home for ${id}`), `the overview of ${id} did not fall back to Home`);
+          expect(await tab.eval(`!document.getElementById('overview').textContent.includes('Otto Only')`), `the overview of ${id} shows Otto Only`);
+        }
+        expect(tab.problems.length === 0, `overview from the read: ${tab.problems.join('; ')}`);
         await tab.close();
       }
       // An owner's ask: Lee asks to enter Otto Only; the admin's Needs you row opens Set up's People there (the bell's link).
@@ -645,7 +767,7 @@ async function main() {
     for (const f of failures) console.error('FAIL', f);
     return 1;
   }
-  say('ok. Today on Home draws its rows, opens them in their space, and shows its empty, error and guest states; the space cards say what each space needs from me, in the server\'s order with the quiet ones last, and still enter with the read down.');
+  say('ok. Today on Home draws its rows, opens them in their space, and shows its empty, error and guest states; the space cards say what each space needs from me, in the server\'s order with the quiet ones last, and still enter with the read down; at most four module buttons and More; a space\'s overview draws from the same read, goes Back, enters, and falls back to Home for a space that is not mine.');
   return 0;
 }
 
