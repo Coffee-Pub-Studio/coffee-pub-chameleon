@@ -359,34 +359,6 @@ a:hover {
   object-fit: contain;
 }
 
-/* Home's unread count on the Home link (plan-home-lobby.md, decision 8, step 4): new messages in Home's chat while a
-   space shows, on the logo's corner (the Home link at every width). space.js adds it; theme tokens only. */
-.topbar .brand-logo {
-  position: relative;
-}
-
-.topbar .brand-logo .home-unread {
-  position: absolute;
-  top: 3px;
-  right: 1px;
-  z-index: 1;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  border-radius: var(--radius-small);
-  background: var(--accent);
-  color: var(--on-accent);
-  box-shadow: 0 0 0 2px var(--nav-brand-bg);
-  font-size: var(--text-11);
-  font-weight: var(--weight-strong);
-  line-height: 16px;
-  text-align: center;
-}
-
-.topbar .brand-logo .home-unread-count {
-  font-size: inherit;
-}
-
 /* Spaces in the left zone: two controls side by side as one slot, the word (home) and the caret (the switcher). Their
    type, colour and icon size are the top bar's link look (.core-link), as Calendar, Map and the space's segment. */
 .topbar .nav-slot,
@@ -1090,7 +1062,7 @@ body.in-space .page-scroll {
   padding-bottom: env(safe-area-inset-bottom);
 }
 
-/* Home uses the page's whole width (plan-home-lobby.md): its columns bring their own padding. */
+/* Home lays out its own width (plan-home-vision.md): its one column is centred and brings its own padding. */
 .page-scroll > #join {
   max-width: none;
   margin: 0;
@@ -1122,121 +1094,22 @@ body.in-space .page-scroll {
   min-width: 0;
 }
 
-/* Home (plan-home-lobby.md, step 3): [Chat] [Spaces] [Modules] across the page's width. Chat on the left, the full
-   height under the top bar and staying put while the page scrolls (space.js puts the one #chat in .home-chat-slot,
-   and sets --home-chat-w from the splitter); the spaces in the middle, who is around above the cards; the Modules
-   (#dashboard, the tiles that modules provide, which style themselves: .dashboard-widget) on the right, staying put
-   too. A column with nothing in it is not drawn: the chat while Home shows over a space, the Modules with no tiles.
-   Below 1200px the Modules go under the space cards; at 760px and below everything is one column. */
+/* Home (plan-home-vision.md, decision 8): one column, centred, with room around it. Today first (the next step, Why now and Then),
+   then who is around, then the space cards. No chat column and no Modules column. */
 .home {
-  --home-chat-w: 360px;
-  --home-modules-w: 320px;
   --home-h: calc(100dvh - 44px - env(safe-area-inset-top)); /* the page under the top bar (.topbar's min-height) */
-  display: grid;
-  grid-template-columns: var(--home-chat-w) minmax(0, 1fr) var(--home-modules-w);
-  grid-template-areas: "chat main modules";
-  align-items: start;
   min-height: var(--home-h);
 }
 
-.home:has(> .home-chat[hidden]) {
-  grid-template-columns: minmax(0, 1fr) var(--home-modules-w);
-  grid-template-areas: "main modules";
-}
-
-.home:has(> .home-modules > .dashboard[hidden]) {
-  grid-template-columns: var(--home-chat-w) minmax(0, 1fr);
-  grid-template-areas: "chat main";
-}
-
-.home:has(> .home-chat[hidden]):has(> .home-modules > .dashboard[hidden]) {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "main";
-}
-
-/* While its splitter is dragged, the tiles' frames under the pointer must not swallow it. */
-.home.resizing-column iframe {
-  pointer-events: none;
-}
-
-.home-chat {
-  grid-area: chat;
-  position: sticky;
-  top: 0;
-  height: var(--home-h);
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  background: var(--bg);
-  border-right: 1px solid var(--border);
-}
-
-.home-chat[hidden] {
-  display: none;
-}
-
-/* The chat, as in the space's column: its own column, its resize handle and its close gone (Home's chat never closes). */
-.home-chat-slot {
-  flex: 1 1 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.home-chat-slot .chat-resize,
-.home-chat-slot #chat-close {
-  display: none;
-}
-
-.home-chat-slot .module-chat {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-}
-
-.home-chat-slot .module-chat .mod-content {
-  flex: 1;
-  min-height: 0;
-  border-left: 0;
-}
-
-.home-chat-slot .chat-bar {
-  flex: none;
-  align-self: stretch;
-  width: auto;
-  height: auto;
-  min-height: 0;
-  border-left: 0;
-}
-
 .home-main {
-  grid-area: main;
   display: flex;
   flex-direction: column;
   gap: 18px;
   min-width: 0;
+  max-width: 1232px;
   box-sizing: border-box;
-  padding: 24px 20px;
-}
-
-.home-modules {
-  grid-area: modules;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-width: 0;
-  box-sizing: border-box;
-  padding: 24px 20px 24px 0;
-  position: sticky;
-  top: 0;
-  max-height: var(--home-h);
-  overflow-y: auto;
-}
-
-.home-modules:has(> .dashboard[hidden]) {
-  display: none;
+  margin: 0 auto;
+  padding: 24px 24px 40px;
 }
 
 /* The space cards' heading row: the home word as Who's around's title reads. The row takes no room of its own: the
@@ -1265,7 +1138,17 @@ body.in-space .page-scroll {
   color: var(--ink-chosen); /* a heading's icon is not an action: the accent until a theme sets the chosen ink (Chameleon: ink) */
 }
 
-/* Add <space> (GitHub #233): the ghost row, last in the list, a space row's height. A plain button, so Enter and Space work.
+/* The cards (space.js renderSpaces): as many side by side as the width holds, the first that needs me two columns wide; a quiet
+   card, the cards of spaces I may only join or ask for, the asides and the ghost card each take the whole width, one line. */
+.space-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  align-items: stretch;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/* Add <space> (GitHub #233): the ghost card, last in the list, one line. A plain button, so Enter and Space work.
    Its look (the dashed hairline, the quiet fill on hover and keyboard focus) is the add card in system.css (Cards). */
 .space-choice-add[hidden] {
   display: none;
@@ -1276,6 +1159,7 @@ body.in-space .page-scroll {
 }
 
 .home-main .space-choice-add {
+  grid-column: 1 / -1;
   flex-direction: row; /* a row: the plus and the label */
   justify-content: flex-start;
   min-height: var(--btn-h);
@@ -1286,152 +1170,71 @@ body.in-space .page-scroll {
   font-size: var(--text-14);
 }
 
+/* What Home does not show yet: one quiet line under the cards. */
+.home-gap {
+  margin: 0;
+  font-size: var(--text-12);
+}
+
+.home-gap[hidden] {
+  display: none;
+}
+
 @media (max-width: 640px) {
+  .home-main {
+    padding: 16px 16px 32px;
+  }
+
   .home-main .space-choice-add {
     min-height: 44px;
   }
 }
 
-.dashboard {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-@media (max-width: 1200px) {
-  .home {
-    grid-template-columns: var(--home-chat-w) minmax(0, 1fr);
-    grid-template-areas: "chat main" "chat modules";
-    grid-template-rows: auto 1fr;
-  }
-
-  .home:has(> .home-chat[hidden]) {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "main" "modules";
-  }
-
-  .home:has(> .home-modules > .dashboard[hidden]) {
-    grid-template-columns: var(--home-chat-w) minmax(0, 1fr);
-    grid-template-areas: "chat main";
-    grid-template-rows: auto;
-  }
-
-  .home-main {
-    padding-bottom: 0;
-  }
-
-  /* Under the space cards, the tiles side by side as the width allows. */
-  .home-modules {
-    position: static;
-    max-height: none;
-    overflow: visible;
-    padding: 18px 20px 24px;
-  }
-
-  .home-modules .dashboard {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
-    align-items: start;
-  }
-}
-
-/* Home's chat dragged wide (space.js, applyHomeChatWidth): with too little room left beside it for the spaces and the
-   Modules side by side, the Modules go under the cards (as below 1200px); with almost none, the chat is all there is
-   and its edge stays inside the window to drag back. Not at 760px and below, where Home is one column. */
-@media (min-width: 901px) {
-  .home.chat-wide:not(:has(> .home-chat[hidden])) {
-    grid-template-columns: var(--home-chat-w) minmax(0, 1fr);
-    grid-template-areas: "chat main" "chat modules";
-    grid-template-rows: auto 1fr;
-  }
-
-  .home.chat-wide:not(:has(> .home-chat[hidden])):has(> .home-modules > .dashboard[hidden]) {
-    grid-template-areas: "chat main";
-    grid-template-rows: auto;
-  }
-
-  .home.chat-wide .home-main {
-    padding-bottom: 0;
-  }
-
-  .home.chat-wide .home-modules {
-    position: static;
-    max-height: none;
-    overflow: visible;
-    padding: 18px 20px 24px;
-  }
-
-  .home.chat-wide .home-modules .dashboard {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
-    align-items: start;
-  }
-
-  .home.chat-full:not(:has(> .home-chat[hidden])) {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "chat";
-    grid-template-rows: auto;
-  }
-
-  .home.chat-full:not(:has(> .home-chat[hidden])) > .home-main,
-  .home.chat-full:not(:has(> .home-chat[hidden])) > .home-modules {
-    display: none;
-  }
-
-  .home.chat-full .home-chat-splitter {
-    right: 0;
-  }
-}
-
-/* 760px and below: one column, the spaces first, then the chat at a height of its own, then the Modules. The chat's strip
-   and the phone's tabs are plan-home-lobby.md's step 6. */
-@media (max-width: 900px) {
-  .home,
-  .home:has(> .home-chat[hidden]),
-  .home:has(> .home-modules > .dashboard[hidden]),
-  .home:has(> .home-chat[hidden]):has(> .home-modules > .dashboard[hidden]) {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "main" "chat" "modules";
-    grid-template-rows: none;
-  }
-
-  .home-main {
-    padding: 16px 16px 0;
-  }
-
-  .home-chat {
-    position: static;
-    height: min(560px, calc(var(--home-h) - 32px));
-    margin: 18px 0 0;
-    border-right: 0;
-    border-top: 1px solid var(--border);
-    border-bottom: 1px solid var(--border);
-  }
-
-  .home-chat-splitter {
-    display: none;
-  }
-
-  .home-modules {
-    padding: 18px 16px 24px;
-  }
-}
-
-.dashboard[hidden] {
-  display: none;
-}
-
-/* Home's space rows (plan-today.md, phase 3, "Where things stand"; space.js renderSpaces): the shared row (system.css, Cards: .sdk-row,
-   its surface, padding, hover, focus and its 44px phone height); this is its layout. The space's picture or icon in the row's disc, the
-   name (the row's one link, .sdk-open), under it the phase words and up to two fact chips, the thin track (system.css, the Journey bar's
-   data-thin line), then at the end what needs me, what is new and the faces of those there now. Short, so the room on Home goes to Today. */
+/* A space's card on Home (plan-home-vision.md, the 5b picture; space.js paintSpaceCard): the shared home card (system.css, Cards:
+   .sdk-card-home, its surface, padding, hover, focus), this is its layout. The disc with the first letter of the name (or the
+   space's picture), the name (the card's one link, .sdk-open: the whole card) and one sentence under it; the phase words with the
+   pace, the thin track, the Budget bar, and at the foot what is new and the faces. */
 .space-choice {
-  align-items: center;
+  justify-content: flex-start;
 }
 
-.space-choice-icon {
+.space-choice[data-size="large"] {
+  grid-column: span 2;
+}
+
+.space-choice-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.space-choice-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.space-choice-mono {
   position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
   overflow: hidden;
+  border-radius: var(--radius-round);
+  background: var(--wash-ink);
+  color: var(--text-muted);
+  font-family: var(--font-display);
+  font-size: var(--text-18);
+  font-weight: var(--weight-strong);
+}
+
+.space-choice-mono [hidden] {
+  display: none;
 }
 
 .space-choice-image {
@@ -1442,15 +1245,11 @@ body.in-space .page-scroll {
   object-fit: cover;
 }
 
-.space-choice-main {
-  gap: var(--space-0);
-}
-
-.space-choice-head {
+.space-choice-title {
   display: flex;
-  flex-wrap: wrap; /* the counts take a line of their own when the name and they do not fit side by side */
-  align-items: center;
-  gap: 0 var(--space-2);
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-1);
   min-width: 0;
 }
 
@@ -1463,57 +1262,56 @@ body.in-space .page-scroll {
 
 .space-choice-name {
   display: block;
-  font-weight: var(--weight-strong);
-}
-
-/* Beside the name: what needs me in the strong text with Needs you's mark (the danger dot: words first), what is new in the muted text,
-   and the call running there now (the ok status label). They give way to the name last: the name is cut first. */
-.space-choice-counts {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--space-3);
-  font-size: var(--text-12);
-  line-height: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.space-choice-counts:not(:has(> :not([hidden]))) {
-  display: none;
-}
-
-.space-choice-needs {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
+/* The sentence: what the space needs from me, in the strong text; the danger colour when something is late. */
+.space-choice-lead {
+  margin: 0;
   color: var(--text-primary);
-  font-weight: var(--weight-strong);
+  font-size: var(--text-14);
+  font-weight: var(--weight-medium);
 }
 
-.space-choice-new {
-  color: var(--text-muted);
+.space-choice-lead[data-tone="danger"] {
+  color: var(--status-danger-text);
 }
 
-.space-choice-counts > [hidden] {
+.space-choice-lead[hidden] {
   display: none;
 }
 
-.space-choice-back,
-.space-choice-head > .made-mark-box {
-  flex: none;
-}
-
-.space-choice-back[hidden] {
-  display: none;
-}
-
-/* The phase words, then the fact chips (the shared 24px tag) and their age when it is old. One line: the facts give way first. */
-.space-choice-where {
+/* Beside the name: You're here, the set-up agent's mark, and the call running there now. */
+.space-choice-marks {
   display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: var(--space-2);
+}
+
+.space-choice-marks:not(:has(> :not([hidden]))) {
+  display: none;
+}
+
+.space-choice-back[hidden],
+.space-choice-call[hidden] {
+  display: none;
+}
+
+/* The phase words, then the pace (an arrow and its words in the status colour, never cut). */
+.space-choice-where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
   min-width: 0;
-  overflow: hidden;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-13);
 }
 
 .space-choice-where[hidden] {
@@ -1521,59 +1319,50 @@ body.in-space .page-scroll {
 }
 
 .space-choice-words {
-  flex: 0 0 auto;
-  max-width: 100%;
+  min-width: 0;
 }
 
-/* The pace after the phase words: one line, never cut (the facts give way first). */
 .space-choice-pace {
   flex: none;
   white-space: nowrap;
 }
 
-.space-choice-pace[hidden] {
+.space-choice-pace[hidden],
+.space-choice-pace > i[hidden] {
   display: none;
 }
 
-.space-choice-facts {
+.space-choice-track[hidden] {
+  display: none;
+}
+
+/* The Budget bar: its words over the shared bar (system.css, Progress); over the target, the bar's danger fill. */
+.space-choice-money {
   display: flex;
-  flex: 0 1 auto;
-  align-items: center;
+  flex-direction: column;
   gap: var(--space-1);
   min-width: 0;
+}
+
+.space-choice-money[hidden] {
+  display: none;
+}
+
+.space-choice-money-words {
+  margin: 0;
   overflow: hidden;
-}
-
-.space-choice .space-choice-fact {
-  flex: 0 1 auto;
-  height: 18px; /* inside the 16px line of words under the name: the row stays short */
-  min-width: 0;
-  max-width: 220px;
-}
-
-.space-choice .space-choice-fact > .sdk-chip-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* A fact's share: a short bar after its words, inside the chip. */
-.space-choice .space-choice-fact-bar {
-  flex: none;
-  width: 32px;
-  margin-left: var(--space-1);
-}
-
-.space-choice-age {
-  flex: none;
   color: var(--text-muted);
-  font-size: var(--text-12);
+  font-size: var(--text-13);
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* The thin track: under the words, as wide as the row's text. */
-.space-choice-track {
-  margin-top: var(--space-1);
+.space-choice-age {
+  font-size: var(--text-12);
+}
+
+.space-choice-age[hidden] {
+  display: none;
 }
 
 .space-choice-desc {
@@ -1588,17 +1377,22 @@ body.in-space .page-scroll {
   display: none;
 }
 
-.space-choice-end {
+/* The foot: what is new since I last left Home, and the faces of those there now, under a hairline. */
+.space-choice-foot {
   display: flex;
-  flex: none;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  margin-top: auto;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--edge-hairline);
+  color: var(--text-muted);
+  font-size: var(--text-13);
 }
 
-.space-choice-end:not(:has(> :not([hidden]))) {
-  display: none; /* nothing to say: no gap of its own */
-}
-
+.space-choice-foot[hidden],
+.space-choice-new[hidden],
 .space-choice-people[hidden] {
   display: none;
 }
@@ -1611,6 +1405,7 @@ body.in-space .page-scroll {
   display: flex;
   flex: none;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--space-2);
 }
 
@@ -1624,16 +1419,7 @@ body.in-space .page-scroll {
   gap: var(--space-2);
 }
 
-.space-choice-tools:not(:has(> :not([hidden]))) { display: none; } /* no link on the row: no empty group to take a gap */
-
-.space-choice-arrow {
-  color: var(--icon-default);
-  font-size: var(--text-12);
-}
-
-.space-choice-arrow[hidden] {
-  display: none;
-}
+.space-choice-tools:not(:has(> :not([hidden]))) { display: none; } /* no link on the card: no empty group to take a gap */
 
 .space-choice-actions .join-label {
   min-width: 0;
@@ -1642,21 +1428,59 @@ body.in-space .page-scroll {
   white-space: nowrap;
 }
 
-/* A phone: the row keeps its name, its phase words, its pace, its track and its counts; the fact chips and the faces give way, and the
-   phase words are cut before the pace. */
+/* One line: a quiet card (nothing needs me there), a space I may join or ask for, and an aside. The disc smaller, the name and its
+   sentence side by side, the buttons at the end. */
+.space-choice:is([data-quiet], .joinable, .requestable, .aside) {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--pad-row-y) var(--pad-row-x);
+}
+
+.space-choice:is([data-quiet], .joinable, .requestable, .aside) .space-choice-mono {
+  width: 28px;
+  height: 28px;
+  font-size: var(--text-14);
+}
+
+.space-choice:is([data-quiet], .joinable, .requestable, .aside) .space-choice-head {
+  align-items: center;
+}
+
+.space-choice:is([data-quiet], .joinable, .requestable, .aside) .space-choice-title {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-3);
+}
+
+.space-choice:is([data-quiet], .joinable, .requestable, .aside) .space-choice-name {
+  font-size: var(--text-16);
+}
+
+.space-choice[data-quiet] .space-choice-lead {
+  color: var(--text-muted);
+  font-size: var(--text-13);
+  font-weight: var(--weight-regular);
+}
+
+/* The large card: one card's width like the rest where two do not fit side by side. */
+@media (max-width: 900px) {
+  .space-choice[data-size="large"] {
+    grid-column: auto;
+  }
+}
+
+/* A phone: the card keeps its name, its sentence, its phase words and pace, its track and its foot; "in the call" keeps the number. */
 @media (max-width: 640px) {
-  .space-choice-facts,
-  .space-choice-people,
   .space-choice-call-words {
     display: none;
   }
 
-  .space-choice-words {
-    flex: 0 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .space-choice:is([data-quiet], .joinable, .requestable, .aside) {
+    min-height: 44px;
   }
 }
 
@@ -6148,7 +5972,7 @@ body.chat-window {
 .setup-waiting-who .hint { margin: 0; }
 .setup-waiting-actions { display: flex; gap: 8px; }
 
-/* The whole row enters the space (GitHub #225): its one link's cover (.sdk-open); the hover fill and the focus outline are the row's (system.css). */
+/* The whole card enters the space (GitHub #225): its one link's cover (.sdk-open); the hover fill and the focus outline are the card's (system.css). */
 .space-choice:has(> .space-choice-main .sdk-open) {
   cursor: pointer;
 }
@@ -6639,18 +6463,6 @@ body.chat-window {
   }
 }
 
-/* Dashboard widgets: the cards on the spaces page (public/dashboard.js). Only theme tokens, so it follows any theme. */
-#dashboard .dashboard-widget {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-  padding: 14px 16px;
-  background: var(--bg-section);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-large);
-}
-
 /* Today (plan-today.md, phase 1b; public/today.js): the top of Home's middle column, above Who's around. No box of its own.
    Read top down, loudest first: the date as the page's title, the next step (the shared banner's lead size, system.css), then the
    groups, each a quiet head, its picture (the tally over Needs you, the day line over Today: system.css, Progress) and its rows in one
@@ -7030,79 +6842,6 @@ body.chat-window {
 
 .whos-around .dashboard-person-call {
   color: var(--accent);
-}
-
-#dashboard .dashboard-widget-title {
-  color: var(--text);
-  font-size: var(--text-13);
-  font-weight: var(--weight-strong);
-  letter-spacing: var(--tracking-caps);
-  text-decoration: none;
-  text-transform: uppercase;
-}
-
-#dashboard a.dashboard-widget-title:hover {
-  color: var(--accent);
-}
-
-#dashboard .dashboard-widget-title i {
-  color: var(--ink-chosen);
-}
-
-#dashboard .dashboard-widget-frame {
-  display: block;
-  width: 100%;
-  min-height: 60px;
-  border: 0;
-  background: transparent;
-}
-
-#dashboard .dashboard-person {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 3px 0;
-  font-size: var(--text-14);
-}
-
-#dashboard .dashboard-person .sdk-avatar {
-  --av: 24px;
-  --av-font: var(--text-11);
-}
-
-#dashboard .dashboard-person-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-#dashboard .dashboard-person-where {
-  color: var(--text-dim);
-  font-size: var(--text-12);
-}
-
-#dashboard .dashboard-person-call {
-  color: var(--accent);
-}
-
-#dashboard .dashboard-badge {
-  min-width: 16px;
-  margin-left: 8px;
-  padding: 0 5px;
-  border-radius: var(--radius-small);
-  background: var(--accent);
-  color: var(--on-accent);
-  font-size: var(--text-11);
-  font-weight: var(--weight-strong);
-  line-height: 16px;
-  text-align: center;
-}
-
-#dashboard .dashboard-widget > header {
-  display: flex;
-  align-items: center;
 }
 
 .whos-around .dashboard-invite {

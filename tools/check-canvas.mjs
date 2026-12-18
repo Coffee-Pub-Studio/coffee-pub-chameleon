@@ -2048,74 +2048,45 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   if (!/\.side-column-splitter:hover,\s*\.side-column-splitter:focus-visible,\s*\.side-column-splitter\.dragging \{\s*background: color-mix\(in srgb, var\(--accent\)/.test(css)) fail('public/style.css', 'a splitter shows the accent on hover, focus and while dragged');
   if (!/\.side-column-splitter-v \{[^}]*width: 8px;/.test(css) || !/@media \(pointer: coarse\) \{\s*\.side-column-splitter-v \{[^}]*width: 14px;/.test(css)) fail('public/style.css', 'the splitter\'s hit area is 8px, 14px for a finger');
   // The chat on the right (plan-left-nav-layout.md, step 1): the column's border, its edge and its handle on its left;
-  // Home's chat (on the left) keeps its edge on its right (the shared .side-column-splitter-v).
+  // the shared .side-column-splitter-v keeps its edge on its right.
   if (!/\n\.side-column \{\s*--side-column-w: 320px;[^}]*border-left: 1px solid var\(--border\);/.test(css) || /\n\.side-column \{\s*--side-column-w: 320px;[^}]*border-right/.test(css)) fail('public/style.css', 'the column\'s border is on its left, beside the canvas');
   if (!/\n\.side-column > \.side-column-splitter-v \{\s*right: auto;\s*left: -4px;/.test(css) || !/\n  \.side-column > \.side-column-splitter-v \{\s*right: auto;\s*left: -7px;/.test(css)) fail('public/style.css', 'the column\'s edge is on its left (8px, 14px for a finger)');
-  if (!/\n\.side-column-splitter-v \{[^}]*right: -4px;/.test(css)) fail('public/style.css', 'Home\'s chat, on the left, keeps its edge on its right (.side-column-splitter-v)');
+  if (!/\n\.side-column-splitter-v \{[^}]*right: -4px;/.test(css)) fail('public/style.css', 'the shared splitter keeps its edge on its right (.side-column-splitter-v)');
   if (!/\n\.side-column-toggle \{\s*position: absolute;\s*top: 4px;\s*left: 4px;/.test(css)) fail('public/style.css', 'the column\'s handle sits at its top left');
   if (!/fa-angles-\$\{on \? 'left' : 'right'\}/.test(spaceJs)) fail(F, 'the handle points to the right edge while open and to the left while folded (fa-angles-right, fa-angles-left)');
 }
 
-// Home's three columns (plan-home-lobby.md, step 3): [Chat] [Spaces] [Modules] across the page's width. The chat column
-// on the left, full height under the top bar, resizable (the space column's limits and keys) and remembered in this
-// browser (prefs.homeChatWidth, 360px); the spaces in the middle, Who's around above the cards; the Modules (#dashboard,
-// the tiles, headed with the module word) on the right, under the cards below 1200px; one column at 760px and below.
-// The one #chat shows there pointed at Home's chat (the hidden `lobby` record) while Home shows with no space entered.
+// Home is one column (plan-home-vision.md, decision 8; the chat and the Modules left Home): Today, Who's around, then the
+// space cards and the ghost card, centred. No chat column, no Modules column, no tiles; the one #chat never moves to Home.
 {
   const F = 'public/space.js';
   const spaceJs = fs.readFileSync(path.join(ROOT, F), 'utf8');
   const html = fs.readFileSync(path.join(ROOT, 'public/space.html'), 'utf8');
   const H = 'public/space.html';
   const home = html.slice(html.indexOf('<div class="home" id="home">'), html.indexOf('<!-- A guest link'));
-  if (!home) fail(H, 'Home needs its columns in <div class="home" id="home">');
-  const order = ['id="home-chat"', 'id="home-chat-slot"', 'id="home-chat-splitter"', 'class="home-main"', 'id="whos-around"', 'id="space-list-title"', 'id="spaces"', 'id="home-add-space"', 'id="join-error"', 'id="home-modules"', 'id="home-modules-title"', 'id="dashboard"'];
+  if (!home) fail(H, 'Home needs its column in <div class="home" id="home">');
+  const order = ['class="home-main"', 'id="today"', 'id="whos-around"', 'id="space-list-title"', 'id="spaces"', 'id="home-add-space"', 'id="home-gap"', 'id="join-error"'];
   const at = order.map((a) => home.indexOf(a));
-  if (at.some((i) => i < 0)) fail(H, `Home keeps every id, in its column: missing ${order.filter((_, i) => at[i] < 0).join(', ')}`);
-  else if (at.some((i, n) => n && i < at[n - 1])) fail(H, 'Home reads Chat (its slot and splitter), then the spaces (Who\'s around, the heading row, the cards and the ghost card), then the Modules (their heading, #dashboard)');
-  if (!/<aside class="home-chat" id="home-chat" aria-label="Chat" hidden>/.test(home)) fail(H, 'the chat column is an aside named Chat, hidden until space.js shows it');
-  const split = home.slice(home.lastIndexOf('<', home.indexOf('id="home-chat-splitter"')), home.indexOf('>', home.indexOf('id="home-chat-splitter"')) + 1);
-  if (!split.includes('role="separator"') || !split.includes('aria-orientation="vertical"') || !split.includes('tabindex="0"') || !split.includes('aria-label="Resize the chat column"') || !split.includes('side-column-splitter-v')) fail(H, '#home-chat-splitter is a focusable vertical separator named "Resize the chat column", drawn as the space column\'s');
-  if (/>\s*Tools\s*</.test(home)) fail(H, 'the right-hand column is Modules, never Tools (decision 11)');
-  // The page's width: no 1180px cap on Home.
-  if (!/\.page-scroll > #join \{\s*max-width: none;/.test(css)) fail('public/style.css', 'Home uses the page\'s whole width (.page-scroll > #join { max-width: none })');
-  if (!/\.home \{\s*--home-chat-w: 360px;\s*--home-modules-w: 320px;[^}]*grid-template-columns: var\(--home-chat-w\) minmax\(0, 1fr\) var\(--home-modules-w\);\s*grid-template-areas: "chat main modules";/.test(css)) fail('public/style.css', 'Home is three columns: Chat (360px), the spaces, the Modules (320px)');
-  if (!/\.home-chat \{\s*grid-area: chat;\s*position: sticky;\s*top: 0;\s*height: var\(--home-h\);/.test(css)) fail('public/style.css', 'the chat column is the page\'s full height under the top bar, staying put');
-  if (!/@media \(max-width: 1200px\) \{\s*\.home \{\s*grid-template-columns: var\(--home-chat-w\) minmax\(0, 1fr\);\s*grid-template-areas: "chat main" "chat modules";/.test(css)) fail('public/style.css', 'below 1200px the Modules go under the space cards');
-  if (!/@media \(max-width: 900px\) \{\s*\.home,[^{]*\{\s*grid-template-columns: minmax\(0, 1fr\);\s*grid-template-areas: "main" "chat" "modules";/.test(css)) fail('public/style.css', 'at 900px and below Home is one column, the spaces first');
-  if (!/\.home-modules:has\(> \.dashboard\[hidden\]\) \{\s*display: none;/.test(css)) fail('public/style.css', 'no tiles, no Modules column');
-  if (!/\.home-main \.space-list \{\s*grid-template-columns: repeat\(auto-fill, minmax\(min\(100%, max\(260px, calc\(\(100% - 18px\) \/ 2\)\)\), 1fr\)\);/.test(css)) fail('public/style.css', 'the space cards are two wide where they fit, never more');
-  // Chat only on Home (GitHub #326, Thomas 2026-10-15): no Assistant tab, no Start call, no commands there; a space has all
-  // three, and in a call on Home the call bar is the call's own (the join button is hidden in a call anyway).
-  if (!/isHome: \(\) => Boolean\(homeChatSpace\),/.test(spaceJs) || !/setViewsVisible\(Boolean\(spaceId\(\)\) && !isHome\(\)\)/.test(fs.readFileSync(path.join(ROOT, 'public/chat-input.js'), 'utf8'))) fail(F, 'Home\'s chat hides the Discussion | Assistant switch (the Assistant belongs to a space)');
-  if (!/const joinCallWanted = \(\) => Boolean\(currentSpace\) && !homeChatSpace && entered && !inCall/.test(spaceJs)) fail(F, 'Start call and Join call are not offered on Home, and still are in a space');
-  if (!/homeChatSpace = null;\n  homeChatChanged\(\);/.test(spaceJs)) fail(F, 'leaving Home\'s chat puts the switch, Start call and the commands back');
-  // The width: its own preference, the space column's limits and keys.
-  if (!/homeChatWidth: 360,/.test(spaceJs)) fail(F, 'Home\'s chat column is 360px by default (DEFAULT_PREFS.homeChatWidth)');
-  if (!/prefs\.homeChatWidth = clampColumnWidth\(value, window\.innerWidth\);/.test(spaceJs)) fail(F, 'Home\'s chat width is held between COLUMN_MIN and the whole window (clampColumnWidth)');
-  // Dragged wide, the Modules go under the cards, then only the chat is drawn, its edge inside the window to drag back.
-  if (!/home\.classList\.toggle\('chat-wide', spare < HOME_SPARE_BESIDE\);\s*home\.classList\.toggle\('chat-full', spare < HOME_SPARE_LEAST\);/.test(spaceJs)) fail(F, 'Home\'s chat dragged wide: chat-wide (the Modules under the cards), chat-full (the chat alone)');
-  if (!/\.home\.chat-full:not\(:has\(> \.home-chat\[hidden\]\)\) > \.home-main,\s*\.home\.chat-full:not\(:has\(> \.home-chat\[hidden\]\)\) > \.home-modules \{\s*display: none;/.test(css) || !/\.home\.chat-full \.home-chat-splitter \{\s*right: 0;/.test(css)) fail('public/style.css', 'Home\'s chat at the whole window: the chat alone, its edge inside the window');
-  const wire = spaceJs.slice(spaceJs.indexOf('function wireHomeChatSplitter('), spaceJs.indexOf('// --- end Home\'s chat column ---'));
-  if (!/splitterKey\(\{ key: event\.key, shift: event\.shiftKey \}, now\(\), \{ min: COLUMN_MIN, max, def: DEFAULT_PREFS\.homeChatWidth, grow: 'ArrowRight', shrink: 'ArrowLeft' \}\)/.test(wire) || !/if \(next === null\) return;/.test(wire)) fail(F, 'Home\'s splitter takes the space column\'s keys (splitterKey), and leaves every other key alone');
-  if (!/wireHomeChatSplitter\(\$\('home-chat-splitter'\)\);/.test(spaceJs)) fail(F, 'the splitter is wired');
-  // Home's chat: the one #chat, the `lobby` record's, while Home shows with no space entered; never for a guest.
-  if (!/const HOME_CHAT = 'lobby';/.test(spaceJs)) fail(F, 'Home\'s chat is the hidden Lobby record\'s (decision 6)');
-  if (!/const chatSpace = \(\) => homeChatSpace \|\| currentSpace;/.test(spaceJs) || !/getSpace: \(\) => chatSpace\(\),/.test(spaceJs)) fail(F, 'the chat reads its space from chatSpace(): Home\'s while it shows on Home, else the space\'s');
-  const wanted = spaceJs.slice(spaceJs.indexOf('function homeChatWanted() {'), spaceJs.indexOf('function syncHomeChat() {'));
-  for (const [re, why] of [[/!guestToken/, 'never on a guest link'], [/me\.role !== 'guest'/, 'never for a guest'], [/!currentSpace/, 'only with no space entered (Home over a space is step 4)'], [/canDo\('chatRead'\)/, 'only for whoever may read chat'], [/!homeChatEntering/, 'not while a space is being entered']]) if (!re.test(wanted)) fail(F, `Home's chat shows ${why}`);
-  if (!/\$\('home-chat-slot'\)\.appendChild\(chat\);/.test(spaceJs)) fail(F, 'Home\'s chat is the one #chat, moved, never a copy');
-  // Home's chat rides the live stream (plan-realtime-optional-livekit.md, step 3): on Home one in no space, in a space its own.
-  const homeSync = spaceJs.slice(spaceJs.indexOf('function syncHomeChatStream() {'), spaceJs.indexOf('function liveChatNotice(data) {'));
-  if (!/if \(liveSpaceId\) return;/.test(homeSync) || !/if \(!liveStream\) openLive\(null\);/.test(homeSync)) fail(F, 'Home\'s chat hears others live from the live stream: on Home one in no space, in a space the space\'s carries it');
-  if (!/else if \(data\.space === HOME_CHAT && !guestMode\) homeChatNotice\(data\);/.test(spaceJs)) fail(F, 'the Lobby\'s chat on the live stream is Home\'s chat, never a guest\'s');
-  if (!/homeChatEntering = true;[^\n]*\n\s*hideHomeChat\(\);/.test(spaceJs.slice(spaceJs.indexOf('async function join('), spaceJs.indexOf('async function joinAsGuest(')))) fail(F, 'entering a space takes the chat out of Home\'s column first');
-  if (!/word\('module', \{ many: true, cap: true \}\)/.test(spaceJs.slice(spaceJs.indexOf('function renderSpaceListHead('), spaceJs.indexOf('async function addSpace(')))) fail(F, 'the Modules column is headed with the module word (the template\'s, else Modules)');
+  if (at.some((i) => i < 0)) fail(H, `Home keeps every id: missing ${order.filter((_, i) => at[i] < 0).join(', ')}`);
+  else if (at.some((i, n) => n && i < at[n - 1])) fail(H, 'Home reads Today, Who\'s around, the heading row, the cards and the ghost card, then the "Hours and invoices" line');
+  for (const gone of ['home-chat', 'home-chat-slot', 'home-chat-splitter', 'home-modules', 'home-modules-title', 'id="dashboard"']) if (home.includes(gone)) fail(H, `Home has no chat column and no Modules column (found ${gone})`);
+  // The page's width: Home is one centred column.
+  if (!/\.page-scroll > #join \{\s*max-width: none;/.test(css)) fail('public/style.css', 'Home lays out its own width (.page-scroll > #join { max-width: none })');
+  if (!/\n\.home-main \{[^}]*max-width: 1232px;[^}]*margin: 0 auto;/.test(css)) fail('public/style.css', 'Home is one column, centred, 1232px at most');
+  if (/home-chat|home-modules|chat-wide|chat-full|\.dashboard-widget|#dashboard|\.home-unread/.test(css)) fail('public/style.css', 'the chat column\'s, the Modules column\'s and the Home link count\'s rules are gone');
+  if (!/\n\.space-list \{\s*display: grid;\s*grid-template-columns: repeat\(auto-fill, minmax\(min\(100%, 320px\), 1fr\)\);/.test(css)) fail('public/style.css', 'the space cards sit side by side as the width holds (320px at least)');
+  // No chat on Home: the chat reads the space it is in, and nothing of Home's chat is left (GitHub #326's Home rules went with it).
+  if (/homeChat|HomeChat|HOME_CHAT|homeUnread|HomeUnread|parkSpaceChat|chatSpace\(\)|home-chat|home-unread/.test(spaceJs)) fail(F, 'Home has no chat: no Home chat column, stream, stash or count is left');
+  if (/isHome/.test(fs.readFileSync(path.join(ROOT, 'public/chat-input.js'), 'utf8'))) fail('public/chat-input.js', 'the chat is only ever a space\'s: no isHome');
+  if (!/getSpace: \(\) => currentSpace,/.test(spaceJs)) fail(F, 'the chat reads its space from currentSpace');
+  if (!/const joinCallWanted = \(\) => Boolean\(currentSpace\) && entered && !inCall/.test(spaceJs)) fail(F, 'Start call and Join call are offered in a space entered, never on Home');
+  if (/word\('module', \{ many: true, cap: true \}\)/.test(spaceJs.slice(spaceJs.indexOf('function renderSpaceListHead('), spaceJs.indexOf('async function addSpace(')))) fail(F, 'no Modules heading on Home');
 
   // Step 2: the Lobby leaves the pages' lists. Its record stays (decision 6); its card is not drawn, and every way into
   // it for a signed-in person (join, an invitation, /#join=lobby, a remembered `lobby`, an aside's fallback, Set up by
   // address) lands on Home. A guest link still enters it (joinAsGuest never asks isHomeRecord).
   const body = (head) => { const at = spaceJs.indexOf(head); return at < 0 ? '' : spaceJs.slice(at, spaceJs.indexOf('\n}\n', at)); };
-  if (!/presenceSpaces\.filter\(\(x\) => x\.mine && !x\.isLobby\)/.test(body('function renderSpaces() {'))) fail(F, 'Home draws no card for the Lobby (renderSpaces leaves out isLobby)');
+  if (!/presenceSpaces\.filter\(\(x\) => x\.mine && !x\.isLobby/.test(body('function renderSpaces() {'))) fail(F, 'Home draws no card for the Lobby (renderSpaces leaves out isLobby)');
   if (!/return !guestMode && id === LOBBY;/.test(body('function isHomeRecord(id) {'))) fail(F, 'isHomeRecord: the Lobby, for anyone but a guest link');
   if (!/^\s*if \(isHomeRecord\(spaceId\)\) return landOnHome\(\);/m.test(body("async function join(spaceId = 'lobby'"))) fail(F, 'join() never enters the Lobby: it lands on Home');
   if (!/^\s*if \(isHomeRecord\(spaceId\)\) return landOnHome\(\);/m.test(body('async function joinInvitedSpace(spaceId) {'))) fail(F, 'an invitation or /#join=lobby lands on Home');
@@ -2124,31 +2095,12 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   if (!/if \(rememberedSpace\(\) === LOBBY\) forgetSpace\(\);/.test(land) || !/showSpaceList\(\);/.test(land)) fail(F, 'landing on Home forgets a remembered Lobby, and over a space shows Home over it (the call kept)');
   if (/isHomeRecord/.test(body('async function joinAsGuest('))) fail(F, 'a guest link made for the Lobby keeps working (working assumption, question 3)');
 
-  // Step 4: Home over a space. The one #chat moves into Home's column pointed at Home's chat; the space's messages wait
-  // aside (homeChatStash) and come back where #chat was, with what the space's call said meanwhile (parkSpaceChat);
-  // nothing of Home's goes on the space's call. The person stays in the space's call, Away (showSpaceList).
-  const wanted2 = body('function homeChatWanted() {');
-  if (!/return 'home';/.test(wanted2) || !/currentSpace && viewingHome && entered && !inAside\(\)[^\n]*\n[^\n]*!canvas\.builtinWindow\('chat'\)\) return 'over';/.test(wanted2)) fail(F, 'Home\'s chat shows over a space this page is present in (never an aside, never with the chat in its own window)');
-  if (!/syncHomeChat\(\);/.test(body('function showSpaceList() {')) || !/setAway\(true\);/.test(body('function showSpaceList() {'))) fail(F, 'going Home from a space sets Away and swaps in Home\'s chat');
-  if (!/syncHomeChat\(\);/.test(body('function returnToCanvas() {'))) fail(F, 'Back to <space> gives the space\'s chat back');
-  const show = body("function showHomeChat(mode = 'home') {");
-  if (!/homeChatStash = \{\s*parent: chat\.parentNode, next: chat\.nextSibling,/.test(show) || !/nodes: \[\.\.\.\$\('messages'\)\.childNodes\], log: chatLog\.splice\(0\)/.test(show)) fail(F, 'over a space, the space\'s chat (its messages as drawn, its log, where #chat was) is kept aside, never dropped');
-  if (!/\$\('home-chat-slot'\)\.appendChild\(chat\);/.test(show)) fail(F, 'Home\'s chat over a space is the same one #chat, moved');
-  const hide = body('function hideHomeChat() {');
-  if (!/\$\('messages'\)\.replaceChildren\(\.\.\.stash\.nodes\);/.test(hide) || !/stash\.parent\.insertBefore\(chat,/.test(hide) || !/for \(const run of stash\.parked\) run\(\);/.test(hide)) fail(F, 'back in the space: its messages, #chat in its place, then what its call said meanwhile');
+  // Home over a space: the person stays in the space's call, Away (showSpaceList); Back to <space> takes them back.
+  if (!/setAway\(true\);/.test(body('function showSpaceList() {'))) fail(F, 'going Home from a space sets Away');
   if (/publishChat|topic: 'chat'|'chat-image'|sendChatMessage|RoomEvent\.ChatMessage/.test(spaceJs)) fail(F, 'nothing of the chat goes over the call: every chat event comes on the live stream');
-  if (!/if \(parkSpaceChat\(\(\) => applyChatNotice\(data\)\)\) return;/.test(body('function liveChatNotice(data) {'))) fail(F, 'the space\'s chat heard while Home\'s chat shows is kept for the space, never drawn in Home\'s');
-  if (!/\|\| homeChatSpace\) return;/.test(body('async function sendImage(file) {'))) fail(F, 'pictures stay the space\'s: none is sent into Home\'s chat');
-  const leaving = body('function leaveSpaceNow(');
-  if (!/viewingHome = false;[^\n]*\n(?:[^\n]*\n){2}\s*hideHomeChat\(\);/.test(leaving) || leaving.indexOf('hideHomeChat()') > leaving.indexOf('closeLive()')) fail(F, 'leaving the space gives the space\'s chat back before it clears');
-  // Unread on the Home link (decision 8), fed by Home's chat stream while Home is out of sight; cleared when it shows.
-  const notice = body('function homeChatNotice(data) {');
-  if (!/if \(!homeChatSpace\) \{\s*countHomeNotice\(data\);/.test(notice)) fail(F, 'Home\'s chat out of sight: its stream counts for the Home link');
-  const count = body('function countHomeNotice(data) {');
-  if (!/data\.by !== me\?\.key && data\.visibility !== 'private'/.test(count) || !/chat-clear'\) homeUnreadIds\.clear\(\)/.test(count)) fail(F, 'the Home link counts others\' public messages, and a clear takes them off');
-  if (!/setHomeUnread\(0\);/.test(show)) fail(F, 'Home in sight clears the count');
-  if (!/nav\.setBadge\('menu-home', n\);/.test(body('function paintHomeUnread() {')) || !/#brand-home-link \.brand-logo/.test(body('function paintHomeUnread() {'))) fail(F, 'the count shows on the Home link: the logo, and the phone menu\'s Home');
-  if (!/\.topbar \.brand-logo \.home-unread \{[^}]*background: var\(--accent\);[^}]*color: var\(--on-accent\);/.test(css)) fail('public/style.css', 'the Home link\'s count is drawn in theme tokens');
+  // The live stream is a space's only; its chat events are drawn for the space the page is in.
+  if (!/if \(liveSpaceId && data\.space === liveSpaceId && currentSpace\?\.id === liveSpaceId\) applyChatNotice\(data\);/.test(body('function liveChatNotice(data) {'))) fail(F, 'the live stream\'s chat is the space\'s own, nothing else');
+  if (/openLive\(null\)/.test(spaceJs)) fail(F, 'Home opens no live stream of its own');
   // Catch-up: every `ready` after the first (a reconnect) reads the history again (the retries and their backoff are
   // space-live.js's, run below against a stand-in EventSource). A drop says Reconnecting; a refusal or `removed`, paused;
   // for a guest, that their link was turned off (a reload can't bring it back).
@@ -2156,7 +2108,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   if (!/if \(!isFirst\) catchUpLiveChat\(\);/.test(openLiveBody)) fail(F, 'a reconnected stream catches up on what was missed');
   if (!/onChat: liveChatNotice,/.test(openLiveBody) || !/chatStream = state;\s*paintChatConn\(\);/.test(openLiveBody) || !/chatStream = guestToken \? 'link-off' : 'paused';\s*paintChatConn\(\);/.test(openLiveBody)) fail(F, 'the live stream feeds the chat and says its state in Chat\'s status line (a guest: their link was turned off)');
   if (!/'link-off': \[`This \$\{word\('guest'\)\} link was turned off`/.test(body('function paintChatConn() {'))) fail(F, 'a guest whose link was turned off is told so plainly, not to reload');
-  if (!/fetchChatHistory\(HOME_CHAT\)/.test(body('async function catchUpHomeChat() {')) || !/fetchChatHistory\(id\)/.test(body('async function catchUpLiveChat() {'))) fail(F, 'the catch-up reads Home\'s history and the space\'s');
+  if (!/fetchChatHistory\(id\)/.test(body('async function catchUpLiveChat() {'))) fail(F, 'the catch-up reads the space\'s history');
 }
 
 // The call pops out again, and has a place (Thomas, 2026-10-14): a visible Pop out on the call's toolbar (the same button

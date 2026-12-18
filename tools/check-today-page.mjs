@@ -17,14 +17,17 @@
  *   - phase 5, Brief me: no button without an AI service; with one (the fake model, tools/fake-model.mjs), a button under the next
  *     step that shows one paragraph with Close, the rows and the next step untouched; a failure says "Couldn't write the brief. Try
  *     again."; a second ask within 30 seconds says the server's sentence. TODAY_PAGE_SHOTS=<folder> keeps a picture of each state.
- *   - phase 3, where things stand: Home's space rows draw from the read's `spaces` (a seeded answer: its order, its phase words, the
- *     thin track, the fact chips, "N need you", "N new" and the faces), in the server's order, each with one link (one stop) that
- *     enters its space; a space's and a fact's markup-like words drawn as text; an owner's ask row opens where it is answered
- *     (the bell's link, "/?setup=<space>#members"); a failing read still leaves a row per space, by name, that enters it; a person
- *     with one space has one row and still lands on Today, one with none has no rows; at 390 the rows are 44px or more.
+ *   - phase 3, where things stand, as cards (plan-home-vision.md, decision 8, the 5b picture): Home's space cards draw from the
+ *     read's `spaces` and `needs` (a seeded answer: its order, one sentence of what the space needs from me, its phase words with
+ *     the pace's arrow and words, the thin track, the Budget bar with its words and age, "N new since ..." and the faces), in the
+ *     server's order with the quiet ones ("Nothing needs you here", one line) last, the first that needs me the large one, each
+ *     with one link (one stop) that enters its space; a space's and a fact's markup-like words drawn as text; an owner's ask row
+ *     opens where it is answered (the bell's link, "/?setup=<space>#members"); a failing read still leaves a card per space, by
+ *     name, that enters it; a person with one space has one card and still lands on Today, one with none has no cards and no
+ *     "Hours and invoices" line; at 390 the cards are 44px or more. Home has no chat column and no Modules column.
  *   - the focus, with its context (plan-home-vision.md, phase 2): the overdue next step in the danger tone, its Why now (the lateness
  *     line, a picture beside its words; the space's pace and next phase from a seeded answer), the Then rows after it (never the next
- *     step again, each with its status and its space's context) opening their objects, and a space row's pace as words with a shape.
+ *     step again, each with its status and its space's context) opening their objects, and a space card's pace as words with an arrow.
  * With no Chromium it says SKIPPED (not a pass).
  */
 import fs from 'node:fs';
@@ -124,7 +127,11 @@ async function main() {
       expect(await tab.eval(`!document.querySelector('#today [data-group="new"]')`), 'a New group is drawn before the first mark');
       // One space (decision 7): still Home with Today on it, and one row for the space.
       expect(await until(tab, `document.querySelectorAll('#spaces .space-choice').length === 1`, 'kai\'s one row'), `kai: ${await tab.eval(`document.querySelectorAll('#spaces .space-choice').length`)} rows, not 1`);
-      expect(await tab.eval(`!document.body.classList.contains('in-space') && !document.getElementById('today').hidden && document.querySelector('#spaces .space-choice').dataset.space === ${JSON.stringify(A)}`), 'kai, one space: not on Home with Today, or the row is not Portugal');
+      expect(await tab.eval(`!document.body.classList.contains('in-space') && !document.getElementById('today').hidden && document.querySelector('#spaces .space-choice').dataset.space === ${JSON.stringify(A)}`), 'kai, one space: not on Home with Today, or the card is not Portugal');
+      // Home is one column (plan-home-vision.md): no chat column, no Modules column and no tiles.
+      expect(await tab.eval(`!document.getElementById('home-chat') && !document.getElementById('home-modules') && !document.getElementById('dashboard') && !document.querySelector('[data-widget], .dashboard-widget') && !document.querySelector('#home #chat')`), 'Home still has a chat column, a Modules column or a tile');
+      const gap = await tab.eval(`({ text: document.getElementById('home-gap').textContent, hidden: document.getElementById('home-gap').hidden, home: document.getElementById('space-list-title').textContent.trim() })`);
+      expect(gap.text === `Hours and invoices are not on ${gap.home} yet.` && gap.home && !gap.hidden, `the "Hours and invoices" line under the cards is ${JSON.stringify(gap)} (in the home word)`);
       await tab.close();
     }
 
@@ -226,7 +233,8 @@ async function main() {
       const s = await tab.eval(`({ reason: document.querySelector('#today-start [data-reason]')?.dataset.reason, text: document.getElementById('today-start').textContent.trim(), rows: document.querySelectorAll('#today .today-row').length, next: !!document.getElementById('today-next'), sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth })`);
       expect(s.reason === 'no-spaces' && /^You're not in any \S+ yet\.$/.test(s.text) && s.rows === 0 && !s.next, `the empty Today is ${JSON.stringify(s)}`);
       expect(s.sideways <= 1, `390, no spaces: Home scrolls sideways by ${s.sideways}px`);
-      expect(await tab.eval(`document.querySelectorAll('#spaces .space-choice').length === 0 && !document.body.classList.contains('in-space')`), 'no spaces: a space row is drawn, or Home was left');
+      expect(await tab.eval(`document.querySelectorAll('#spaces .space-choice').length === 0 && !document.body.classList.contains('in-space')`), 'no spaces: a space card is drawn, or Home was left');
+      expect(await tab.eval(`document.getElementById('home-gap').hidden`), 'no spaces: the "Hours and invoices" line shows with no card to say it of');
       await tab.close();
     }
 
@@ -248,12 +256,12 @@ async function main() {
       expect(e.sideways <= 1, `390, error: Home scrolls sideways by ${e.sideways}px`);
       // The read failed: a row per space still, its name and its one link in, and nothing the read would have said.
       expect(await until(tab, `document.querySelectorAll('#spaces .space-choice').length === 2`, 'rows with the read down'), 'a failed read left no space rows');
-      const down = await tab.eval(`[...document.querySelectorAll('#spaces .space-choice')].map((c) => ({ id: c.dataset.space, name: c.querySelector('.space-choice-name').textContent, href: c.querySelector('a.sdk-open[data-go]')?.getAttribute('href') || '', said: !c.querySelector('[data-where]').hidden || !c.querySelector('[data-needs]').hidden || !c.querySelector('[data-track]').hidden }))`);
+      const down = await tab.eval(`[...document.querySelectorAll('#spaces .space-choice')].map((c) => ({ id: c.dataset.space, name: c.querySelector('.space-choice-name').textContent, href: c.querySelector('a.sdk-open[data-go]')?.getAttribute('href') || '', said: !c.querySelector('[data-where]').hidden || !c.querySelector('[data-lead]').hidden || !c.querySelector('[data-track]').hidden || !c.querySelector('[data-money]').hidden || c.hasAttribute('data-quiet') }))`);
       expect(down.length === 2 && down.every((r) => r.href === `/#join=${r.id}` && r.name && !r.said), `with the read down the rows are ${JSON.stringify(down)}`);
       fail = false;
       await tab.click('#today-retry');
       expect(await until(tab, `document.querySelectorAll('#today .today-row').length === 5 && !document.getElementById('today-error')`, 'rows after Retry'), 'Retry did not bring the rows');
-      expect(await until(tab, `!document.querySelector('#spaces .space-choice[data-space="${A}"] [data-needs]').hidden`, 'counts after Retry'), 'Retry did not bring the space rows\' counts');
+      expect(await until(tab, `!document.querySelector('#spaces .space-choice[data-space="${A}"] [data-lead]').hidden`, 'the sentence after Retry'), 'Retry did not bring the space cards\' sentences');
       tab.cdp.listeners = tab.cdp.listeners.filter((f) => f !== hook);
       await tab.close();
     }
@@ -339,9 +347,10 @@ async function main() {
         await tab.close();
       }
     }
-    // Where things stand (phase 3): the space rows, from the read's `spaces`.
+    // Where things stand (phase 3), as cards: from the read's `spaces` and `needs`.
     {
-      // A seeded answer, in the order the server would give: Linden Bakery first, then Portugal; a markup-like fact; faces.
+      // A seeded answer, in the order the server would give: Linden Bakery first, then Portugal; a markup-like Budget fact with a
+      // share; faces. The read's own `needs` stay: Linden Bakery's overdue task, Portugal's task due today and its vote.
       const real = (await call('mia', 'GET', '/api/today?tz=UTC')).json;
       const evil = '<img src=x onerror="window.__pwn=3">';
       const seeded = {
@@ -362,7 +371,7 @@ async function main() {
           if (m.method === 'Fetch.requestPaused' && m.sessionId === tab.sid) tab.cdp.send('Fetch.fulfillRequest', { requestId: m.params.requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from(JSON.stringify(seeded)).toString('base64') }, tab.sid).catch(() => {});
         });
         await go(tab, '/');
-        expect(await until(tab, `!document.querySelector('#spaces .space-choice[data-space="${A}"] [data-where]')?.hidden`, 'the seeded rows'), `${size}: the space rows did not draw the seeded answer`);
+        expect(await until(tab, `!document.querySelector('#spaces .space-choice[data-space="${A}"] [data-where]')?.hidden`, 'the seeded cards'), `${size}: the space cards did not draw the seeded answer`);
         const r = await tab.eval(`(() => {
           const rows = [...document.querySelectorAll('#spaces .space-choice')];
           const row = (id) => document.querySelector('#spaces .space-choice[data-space="' + id + '"]');
@@ -379,9 +388,13 @@ async function main() {
             thenSub: [...document.querySelectorAll('#today-then .today-then-row .sdk-row-sub')].map((x) => x.textContent.replace(/\\s+/g, ' ').trim()),
             bands: a.querySelectorAll('[data-track] .sdk-band').length, current: a.querySelectorAll('[data-track] .sdk-band[data-state="current"]').length,
             trackStops: a.querySelectorAll('[data-track] [tabindex="0"]').length,
-            fact: a.querySelector('.space-choice-fact .sdk-chip-label')?.textContent || '', age: a.querySelector('.space-choice-age')?.textContent || '',
-            needs: b.querySelector('[data-needs]').textContent, fresh: b.querySelector('[data-new]').textContent, faces: b.querySelectorAll('[data-faces] .sdk-avatar').length,
-            aNeeds: a.querySelector('[data-needs]').hidden,
+            money: a.querySelector('[data-money]').hidden ? '' : a.querySelector('[data-money-words]').textContent, age: a.querySelector('[data-age]').hidden ? '' : a.querySelector('[data-age]').textContent,
+            moneyBar: a.querySelector('[data-money] .sdk-progress-fill')?.style.getPropertyValue('--pct') || '', moneyHidden: a.querySelector('[data-money] .sdk-progress')?.getAttribute('aria-hidden') || '',
+            bMoney: !b.querySelector('[data-money]').hidden,
+            aLead: a.querySelector('[data-lead]').textContent, bLead: b.querySelector('[data-lead]').textContent, bLeadTone: b.querySelector('[data-lead]').dataset.tone || '',
+            fresh: b.querySelector('[data-new]').textContent, aFresh: a.querySelector('[data-new]').hidden, faces: b.querySelectorAll('[data-faces] .sdk-avatar').length,
+            sizes: rows.map((c) => c.dataset.size || ''), quiet: rows.filter((c) => c.hasAttribute('data-quiet')).map((c) => ({ id: c.dataset.space, lead: c.querySelector('[data-lead]').textContent, where: !c.querySelector('[data-where]').hidden })),
+            initial: b.querySelector('[data-initial]').textContent,
             stops: rows.map(stops), links: rows.map((c) => c.querySelectorAll('a.sdk-open[data-go]').length), hrefs: rows.map((c) => c.querySelector('a.sdk-open[data-go]')?.getAttribute('href')),
             said: a.querySelector('[data-said]').textContent, describedBy: a.querySelector('a[data-go]').getAttribute('aria-describedby'),
             pwn: window.__pwn || 0, imgs: document.querySelectorAll('#spaces img:not(.space-choice-image, .sdk-avatar > img)').length,
@@ -390,38 +403,48 @@ async function main() {
             sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
           };
         })()`);
-        expect(JSON.stringify(r.order.slice(0, 2)) === JSON.stringify([B, A]), `${size}: the rows are not in the server's order (${JSON.stringify(r.order)})`);
+        expect(JSON.stringify(r.order.slice(0, 2)) === JSON.stringify([B, A]), `${size}: the cards are not in the server's order (${JSON.stringify(r.order)})`);
         expect(r.words === 'Pre-Trip · day 6 of 15 · Trip in 10 days' && !r.aPace, `${size}: Portugal's words are "${r.words}" (pace shown: ${r.aPace})`);
-        expect(/^warn:.*fa-clock.*:Behind by 5 days$/.test(r.bPace), `${size}: Linden Bakery's pace is "${r.bPace}"`);
+        expect(/^warn:.*fa-arrow-down.*:Behind by 5 days$/.test(r.bPace), `${size}: Linden Bakery's pace is "${r.bPace}" (not an arrow down and its words)`);
         expect(r.why.length === 3 && / · 2 days late$/.test(r.why[0]) && r.why[1] === 'Behind by 5 days in Build' && r.why[2] === 'Open in 12 days' && r.whyTone === 'warn', `${size}: Why now is ${JSON.stringify(r.why)} (${r.whyTone})`);
         expect(r.thenSub[0] === 'Portugal · Trip in 10 days', `${size}: the Then rows say ${JSON.stringify(r.thenSub)}`);
         expect(r.bands === 3 && r.current === 1 && r.trackStops === 0, `${size}: the thin track has ${r.bands} bands, ${r.current} current, ${r.trackStops} stops`);
-        expect(r.needs === '1 needs you' && r.fresh === '3 new' && r.aNeeds, `${size}: the counts are "${r.needs}", "${r.fresh}"`);
-        if (size === 1280) {
-          expect(r.fact === evil && r.age === '3 days ago', `1280: the fact chip is "${r.fact}" (${r.age})`);
-          expect(r.faces === 1, `1280: ${r.faces} faces on Linden Bakery, not 1`);
-        }
+        // The sentence, from the read's counts and its needs rows: Linden Bakery's task is 2 days late (the danger colour); Portugal has
+        // a task due today and a vote. What is new says since when; Portugal has nothing new, so nothing is said.
+        expect(r.bLead === '1 thing is 2 days late.' && r.bLeadTone === 'danger' && r.aLead === '2 things need you.', `${size}: the sentences are "${r.bLead}" (${r.bLeadTone}), "${r.aLead}"`);
+        expect(/^3 new since \S.*$/.test(r.fresh) && r.aFresh, `${size}: what is new says "${r.fresh}" (Portugal's hidden: ${r.aFresh})`);
+        // The Budget bar, only where a fact has a share: its words (as text), its age, the bar at its share, hidden from a screen reader.
+        expect(r.money === evil && r.age === '3 days ago' && r.moneyBar === '50%' && r.moneyHidden === 'true' && !r.bMoney, `${size}: the Budget line is "${r.money}" (${r.age}, ${r.moneyBar}, aria-hidden ${r.moneyHidden}; Linden's shown: ${r.bMoney})`);
+        expect(r.faces === 1 && r.initial === 'L', `${size}: ${r.faces} faces on Linden Bakery, not 1 (initial "${r.initial}")`);
+        // The first card that needs me is the large one; a space with nothing for me is one quiet line, after the rest.
+        expect(r.sizes[0] === 'large' && r.sizes.slice(1).every((x) => x !== 'large'), `${size}: the card sizes are ${JSON.stringify(r.sizes)}`);
+        expect(r.quiet.every((q) => q.lead === 'Nothing needs you here' && !q.where) && !r.quiet.some((q) => q.id === A || q.id === B), `${size}: the quiet cards are ${JSON.stringify(r.quiet)}`);
+        const firstQuiet = r.order.findIndex((id) => r.quiet.some((q) => q.id === id));
+        expect(firstQuiet === -1 || r.order.slice(firstQuiet).every((id) => r.quiet.some((q) => q.id === id)), `${size}: a card that needs me comes after a quiet one (${JSON.stringify(r.order)})`);
         expect(r.pwn === 0 && r.imgs === 0 && r.said.includes(evil), `${size}: a fact's markup ran (${r.pwn}, ${r.imgs} images)`);
-        expect(r.links.every((n) => n === 1) && r.stops.every((n) => n === 1), `${size}: rows' links ${JSON.stringify(r.links)}, stops ${JSON.stringify(r.stops)}: not one each`);
-        expect(r.hrefs.every((h, i) => h === `/#join=${r.order[i]}`) && r.describedBy === `space-said-${A}`, `${size}: the rows' links are ${JSON.stringify(r.hrefs)} (${r.describedBy})`);
+        expect(r.links.every((n) => n === 1) && r.stops.every((n) => n === 1), `${size}: cards' links ${JSON.stringify(r.links)}, stops ${JSON.stringify(r.stops)}: not one each`);
+        expect(r.hrefs.every((h, i) => h === `/#join=${r.order[i]}`) && r.describedBy === `space-said-${A}`, `${size}: the cards' links are ${JSON.stringify(r.hrefs)} (${r.describedBy})`);
         expect(r.order3, `${size}: Home is not Today, then Who's around, then the spaces`);
-        expect(r.sideways <= 1, `${size}: the space rows scroll sideways by ${r.sideways}px`);
-        if (size === 390) expect(r.heights.every((h) => h >= 44), `390: a space row is under 44px (${JSON.stringify(r.heights)})`);
+        expect(r.sideways <= 1, `${size}: the space cards scroll sideways by ${r.sideways}px`);
+        if (size === 390) expect(r.heights.every((h) => h >= 44), `390: a space card is under 44px (${JSON.stringify(r.heights)})`);
         if (size === 1280) {
-          // Enter on a row's one link enters its space.
+          // Enter on a card's one link enters its space.
           await tab.eval(`document.querySelector('#spaces .space-choice[data-space="${A}"] a.sdk-open').focus()`);
           await tab.key('Enter');
-          expect(await until(tab, `document.body.classList.contains('in-space') && Object.values(sessionStorage).includes(${JSON.stringify(A)})`, 'in Portugal from its row'), 'Enter on a space row did not enter its space');
+          expect(await until(tab, `document.body.classList.contains('in-space') && Object.values(sessionStorage).includes(${JSON.stringify(A)})`, 'in Portugal from its card'), 'Enter on a space card did not enter its space');
         }
         expect(tab.problems.length === 0, `${size}: ${tab.problems.join('; ')}`);
         await tab.close();
       }
-      // The read itself: the rows are the server's spaces, in its order (mia's, with a markup-like name among them).
+      // The read itself: the cards are the server's spaces, in its order with the quiet ones last (mia's, with a markup-like name
+      // among them). Quiet: no needs, nothing new, not behind or late.
       {
         const tab = await open(1280, 'mia');
         await go(tab, '/');
-        const ids = (await call('mia', 'GET', '/api/today?tz=UTC')).json.spaces.map((x) => x.id);
-        expect(await until(tab, `[...document.querySelectorAll('#spaces .space-choice')].map((c) => c.dataset.space).join() === ${JSON.stringify(ids.join())}`, 'the server\'s order'), `the rows are not the read's spaces in its order (${ids.join()})`);
+        const read = (await call('mia', 'GET', '/api/today?tz=UTC')).json;
+        const quiet = (x) => !(x.needs > 0) && !(x.changed > 0) && !['behind', 'late'].includes(x.phases?.pace?.state) && !read.needs.some((n) => n.space?.id === x.id);
+        const ids = [...read.spaces.filter((x) => !quiet(x)), ...read.spaces.filter(quiet)].map((x) => x.id);
+        expect(await until(tab, `[...document.querySelectorAll('#spaces .space-choice')].map((c) => c.dataset.space).join() === ${JSON.stringify(ids.join())}`, 'the server\'s order'), `the cards are not the read's spaces in its order, the quiet ones last (${ids.join()})`);
         expect(await tab.eval(`[...document.querySelectorAll('#spaces .space-choice-name')].some((n) => n.textContent === '<img src=x onerror="window.__pwn=1">') && !window.__pwn`), 'a markup-like space name is not drawn as text');
         await tab.close();
       }
@@ -529,7 +552,7 @@ async function main() {
     for (const f of failures) console.error('FAIL', f);
     return 1;
   }
-  say('ok. Today on Home draws its rows, opens them in their space, and shows its empty, error and guest states; the space rows say where each space stands, in the server\'s order, and still enter with the read down.');
+  say('ok. Today on Home draws its rows, opens them in their space, and shows its empty, error and guest states; the space cards say what each space needs from me, in the server\'s order with the quiet ones last, and still enter with the read down.');
   return 0;
 }
 

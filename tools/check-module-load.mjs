@@ -7,7 +7,7 @@
  *   - for each surface a module's manifest declares, it is opened where a person opens it and must show something of its own:
  *       page    /modules/<id> as the owner (the module's own page, or the destination page it is a part of);
  *       canvas  /modules/<id>?space=<space>&popout=1 (the module's window in a space, the same frame the canvas docks);
- *       widget  the tile on the home page (/);
+ *       widget  not opened: Home draws no tiles (plan-home-vision.md); the home page is opened once and must show none;
  *   - from the first byte of each page to the end: no uncaught error, no console.error and no /api or /m/<id> (the module's own files) answer of 400 or more, and the watch goes on for 3.5 s after the text appears, in the
  *     page and in every frame inside it (a module may run in a sandboxed frame, a process of its own, as well as in the page);
  *   - not opened directly, and so not checked here: the keyed viewer page (stream's view.html, which needs the stream key) and each
@@ -177,7 +177,7 @@ async function main() {
           expect(forEvery.some((x) => x.id === m.id), `${m.id} declares a canvas but the space's list has none for it`);
         }
       }
-      if (s.widget) { at.widget = true; expect(tiles.some((x) => x.id === m.id), `${m.id} declares a widget but the home page's list has none for it`); }
+      if (s.widget) { at.widget = true; expect(tiles.some((x) => x.id === m.id), `${m.id} declares a widget but the server's list of tiles has none for it`); }
       const none = !s.page && !s.canvas && !s.widget && !s.destination && !s.keyed;
       at.none = none;
       plan.push(at);
@@ -234,28 +234,19 @@ async function main() {
         if (at.page && want.page) await visit(size, `${at.id} page`, `/modules/${at.id}`, AREA, want.page);
         if (at.canvas && want.canvas) await visit(size, `${at.id} canvas`, `/modules/${at.id}?space=${spaceOf[at.id]}&popout=1`, AREA, want.canvas);
       }
-      // The widgets: the home page, once, each tile by itself.
+      // The home page, once: no tile of any module (Home draws none, plan-home-vision.md), and no error while it loads.
       const tab = await open(size);
       const w = watch(tab);
       try {
         await tab.cdp.send('Page.navigate', { url: S.base + '/' }, tab.sid);
-        for (const at of plan.filter((p) => p.widget)) {
-          const want = EXPECT[at.id]?.widget;
-          if (!want) { expect(false, `${at.id} has a widget but EXPECT has no regex for it (tools/check-module-load.mjs)`); continue; }
-          const root = `#dashboard [data-widget="${at.id}"]`;
-          let text = '';
-          const end = Date.now() + 15000;
-          while (Date.now() < end) { await sleep(300); text = await w.text(root); if (want.test(text)) break; }
-          if (process.env.MODULE_LOAD_DUMP) say(`  [${size}] ${at.id} widget: ${text.slice(0, 160)}`);
-          expect(want.test(text), `${size}, ${at.id} widget: nothing of its own on screen (wanted ${want}; saw "${text.slice(0, 160)}")`);
-        }
-        await sleep(LATE); // after the last tile matched: a late error in any of them
-        for (const at of plan.filter((p) => p.none)) {
-          const there = await tab.eval(`!!document.querySelector('[data-widget="${at.id}"], [data-module="${at.id}"]')`);
-          expect(!there, `${size}, the home page shows ${at.id}, which has no surface`);
-        }
-        for (const p of new Set(w.problems)) expect(false, `${size}, home (the widgets): ${p}`);
-        say(`${size}: home with ${plan.filter((p) => p.widget).length} widgets ${w.problems.length ? 'PROBLEM' : 'loads'}`);
+        let text = '';
+        const end = Date.now() + 15000;
+        while (Date.now() < end) { await sleep(300); text = await w.text('#spaces'); if (text.trim()) break; }
+        await sleep(LATE); // a late error, a late request
+        const tiles = await tab.eval(`document.querySelectorAll('[data-widget], #dashboard, .dashboard-widget').length`);
+        expect(tiles === 0, `${size}, the home page draws ${tiles} tiles; Home has none`);
+        for (const p of new Set(w.problems)) expect(false, `${size}, home: ${p}`);
+        say(`${size}: home ${w.problems.length ? 'PROBLEM' : 'loads'}, no tiles`);
       } finally { w.stop(); await tab.close(); }
     }
   } finally {

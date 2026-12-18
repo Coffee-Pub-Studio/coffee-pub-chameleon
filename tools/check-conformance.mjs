@@ -366,7 +366,6 @@ const screensMeasured = new Set();
 const BOTH = [1280, 390];
 const SCREENS = [
   ['home-member', BOTH], ['home-admin', [1280]], ['home-empty', BOTH], ['home-user-menu', [1280]], ['home-notifications', [1280]],
-  ['home-chat-message-menu', [390]], ['home-chat-slash', [1280]],
   ['manage-environment', BOTH], ['manage-users', BOTH], ['manage-modules', BOTH], ['manage-spaces', [1280]], ['manage-roles', [1280]],
   ['manage-template', [1280]], ['manage-theme', [1280]], ['manage-about', [390]], ['manage-module-config', [1280]],
   ['profile-profile', BOTH], ['profile-spaces', [1280]], ['profile-background-picker', [1280]],

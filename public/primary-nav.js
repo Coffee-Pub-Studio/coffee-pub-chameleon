@@ -158,15 +158,11 @@ export function pageOpens({ kind = '', present = false } = {}) {
   return 'overlay';
 }
 
-// Where a home tile sends one of its objects (plan-calendar-destination.md, decisions 16 and 20 to 22). `page` is where
-// the tile's heading goes (the server's `href`): a destination the module is a part of while that shows (/calendar),
-// else its module's page. Its own module's object goes to the destination, opened there (`#ref=`); with no destination
-// shown (or another module's object), one in a space goes into that space (`how: 'space'`, `href` its module's page
-// there, for a new tab), anything else to its module's page. Returns { how: 'page' | 'space', href }.
-export function tileRefTarget(ref, { page = '', module = '' } = {}) {
+// Where Home sends an object (Today's rows, dashboard.js openRef): one in a space goes into that space (`how: 'space'`, `href`
+// its module's page there, for a new tab), anything else to its module's page, opened on it (`#ref=`).
+// Returns { how: 'page' | 'space', href }.
+export function tileRefTarget(ref) {
   const hash = `#ref=${encodeURIComponent(JSON.stringify(ref))}`;
-  page = String(page || '').split('#')[0]; // a panel's heading names its panel (#panel=); the pointer opens it anyway
-  if (page && page.startsWith('/') && !page.startsWith('/modules/') && ref.module === module) return { how: 'page', href: page + hash };
   const q = ref.scope === 'space' && ref.space ? `?${new URLSearchParams({ space: ref.space })}` : '';
   return { how: ref.scope === 'space' && ref.space ? 'space' : 'page', href: `/modules/${encodeURIComponent(ref.module)}${q}${hash}` };
 }
@@ -220,15 +216,6 @@ export function anchorSegments({ space = null, viewingHome = false, guestSpaceNa
   if (!space) return guestSpaceName ? [{ label: guestSpaceName, current: true }] : [];
   if (viewingHome) return [];
   return crumbSegments({ space, ...rest });
-}
-
-// Where a home tile's heading goes (dashboard.js): the server's `href`, a path on this server, with a panel's
-// `#panel=<module id>` when the module is a destination's panel; anything else, its module's page. Returns { page, path }:
-// `page` the whole address (the heading), `path` without the hash (a widget's own place is added to that).
-export function tileHeading(href, id) {
-  const own = `/modules/${encodeURIComponent(id)}`;
-  if (typeof href !== 'string' || !/^\/[A-Za-z0-9/_-]*(#panel=[a-z0-9][a-z0-9_-]{0,63})?$/.test(href)) return { page: own, path: own };
-  return { page: href, path: href.split('#')[0] };
 }
 
 // A destination page's `#panel=<module id>` (a panel tile's heading, plan-calendar-destination.md): the panel to show,

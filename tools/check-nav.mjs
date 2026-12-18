@@ -38,7 +38,7 @@ const { conferenceAllowed } = await import(pathToFileURL(opensCopy).href);
 // The primary nav's pure parts (plan-primary-nav.md, step 2): the profile menu by role, the switcher, the bell, the breadcrumb.
 const primaryCopy = path.join(tmp, 'primary-nav.mjs');
 fs.copyFileSync(path.join(ROOT, 'public/primary-nav.js'), primaryCopy);
-const { pageAnchor, profileEntries, profileDestinationLabel, seesUpdates, mayMakeSpace, hostConsoleUrl, switcherEntries, switchPick, bellState, crumbSegments, anchorSegments, pageOpens, isHere, steppedOut, hereCount, asidePlaceholder, whereWords, offStream, destinationTools, layoutTabs, moduleRows, tabOverflow, layoutIconChoices, iconMatches, gridStep, tileRefTarget, tileHeading, hashPanel } = await import(pathToFileURL(primaryCopy).href);
+const { pageAnchor, profileEntries, profileDestinationLabel, seesUpdates, mayMakeSpace, hostConsoleUrl, switcherEntries, switchPick, bellState, crumbSegments, anchorSegments, pageOpens, isHere, steppedOut, hereCount, asidePlaceholder, whereWords, offStream, destinationTools, layoutTabs, moduleRows, tabOverflow, layoutIconChoices, iconMatches, gridStep, tileRefTarget, hashPanel } = await import(pathToFileURL(primaryCopy).href);
 // The left nav's pure parts (plan-left-nav-layout.md, step 4): its name and the module rows it draws.
 const spaceNavCopy = path.join(tmp, 'space-nav.mjs');
 fs.copyFileSync(path.join(ROOT, 'public/space-nav.js'), spaceNavCopy);
@@ -1179,9 +1179,8 @@ test('Join the call shows only out of the call, in the space, where the conferen
   const m = space.match(/const joinCallWanted = \(\) => ([^;]+);/);
   assert.ok(m, 'space.js says when Join the call shows (joinCallWanted)');
   // Run the rule itself against each state.
-  const wanted = (s) => new Function('currentSpace', 'homeChatSpace', 'entered', 'inCall', 'conferenceAllowed', 'features', 'canDo', `return (${m[1]});`)(
+  const wanted = (s) => new Function('currentSpace', 'entered', 'inCall', 'conferenceAllowed', 'features', 'canDo', `return (${m[1]});`)(
     s.space === undefined ? { id: 'lobby' } : s.space,
-    s.home ? { id: 'lobby', isLobby: true } : null,
     s.entered !== false,
     Boolean(s.inCall),
     conferenceAllowed,
@@ -1193,8 +1192,6 @@ test('Join the call shows only out of the call, in the space, where the conferen
   assert.equal(wanted({ space: { id: 'a1', isAside: true } }), true, 'in an aside out of its call: shown (the aside\'s call)');
   assert.equal(wanted({ space: null }), false, 'not in a space: hidden');
   assert.equal(wanted({ entered: false }), false, 'still entering, or left: hidden');
-  assert.equal(wanted({ home: true }), false, 'Home\'s chat shows (Home over a space): no Start call or Join call; a call belongs to a space (GitHub #326)');
-  assert.equal(wanted({ home: true, inCall: true }), false, 'in the call on Home: the button stays hidden, and the call bar keeps Leave and mute');
   assert.equal(wanted({ enabled: false }), false, 'the environment turned the conference off: hidden');
   assert.equal(wanted({ permitted: false }), false, 'may not see the conference: hidden');
   assert.equal(wanted({ callService: false }), false, 'no call service on the server (no LiveKit keys): hidden, not greyed out');
@@ -1618,7 +1615,7 @@ test('presence by membership: those stepped out into an aside are not here, in t
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   assert.ok(!/function hereCount\(/.test(space), 'space.js uses primary-nav.js\'s hereCount, not its own');
   // Home's space rows (plan-today.md, phase 3) draw no member tiles: who is there now is the shared avatar stack, from Today's read.
-  assert.ok(!/function renderMembers\(/.test(space) && /createFaceStack\(\{ doc, portraitUrl:/.test(space.slice(space.indexOf('function paintSpaceRow('))), 'the space rows\' faces are the shared stack (createFaceStack), not member tiles');
+  assert.ok(!/function renderMembers\(/.test(space) && /createFaceStack\(\{ doc, portraitUrl:/.test(space.slice(space.indexOf('function paintSpaceCard('))), 'the space cards\' faces are the shared stack (createFaceStack), not member tiles');
 });
 
 test('presence by membership: the "In an aside" placeholder tiles come from the answer, and a private one names nobody', () => {
@@ -1762,24 +1759,17 @@ test('a module page opened from home while present in a space slides over the sp
   assert.equal(pageOpens({ kind: 'module', present: false }), 'page');
   assert.equal(pageOpens({ kind: 'manage', present: false }), 'overlay', 'Manage and the rest open over the page as before');
   assert.equal(pageOpens({ kind: 'host-console', present: true }), 'new-tab');
-  // The real handlers, run against a stand-in document: dashboard.js's click on a card's heading and space.js's
-  // app:open-page listener.
+  // The real listener, run against a stand-in document: space.js's app:open-page, as dashboard.js's openModulePage asks it.
   const dash = fs.readFileSync(path.join(ROOT, 'public/dashboard.js'), 'utf8');
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
-  const handlerOf = (src, head, first = '') => {
-    const at = src.indexOf(head + first);
-    assert.ok(at > -1, `found: ${head}${first}`);
+  const handlerOf = (src, head) => {
+    const at = src.indexOf(head);
+    assert.ok(at > -1, `found: ${head}`);
     return src.slice(at + head.length, src.indexOf('\n});\n', at));
   };
-  assert.match(dash, /<a class="dashboard-widget-title" href="\$\{escapeHtml\(href\)\}"/, 'the heading stays a real link (new tab, present nowhere)');
-  // To the module's page, or (plan-calendar-destination, decision 16) the destination it is a part of while that shows:
-  // the server's `href`, a path on this server.
-  assert.match(dash, /const \{ page, path \} = tileHeading\(w\.href, w\.id\);/, 'to the server\'s href, else the module\'s page (tileHeading)');
-  assert.match(dash, /card\(\{ id: w\.id, [^\n]*href: page,/, 'the heading uses it');
-  assert.match(dash, /title="Open \$\{escapeHtml\(name \|\| title\)\}" data-page-link>/, 'a heading says it is a page link, whatever its address');
-  const dashClick = handlerOf(dash, "document.addEventListener('click', (event) => {", '\n  if (event.defaultPrevented');
   const spaceOpen = handlerOf(space, "document.addEventListener('app:open-page', (event) => {");
-  const run = (present, click = {}) => {
+  const openPage = dash.slice(dash.indexOf('function openModulePage(href) {'), dash.indexOf('\n}\n', dash.indexOf('function openModulePage(href) {')) + 2);
+  const run = (present, href) => {
     const listeners = {};
     const doc = {
       addEventListener: (type, fn) => { (listeners[type] ||= []).push(fn); },
@@ -1789,63 +1779,38 @@ test('a module page opened from home while present in a space slides over the sp
       constructor(type, { detail, cancelable } = {}) { Object.assign(this, { type, detail, cancelable, defaultPrevented: false }); }
       preventDefault() { if (this.cancelable) this.defaultPrevented = true; }
     }
-    const loc = { href: 'http://h.test/', origin: 'http://h.test' };
+    const loc = { href: 'http://h.test/' };
     const opened = [];
     new Function('document', 'pageOpens', 'currentSpace', 'closePopout', 'openOverlay', 'window',
       `document.addEventListener('app:open-page', (event) => {${spaceOpen}\n});`)(
       doc, pageOpens, present ? { id: 'lobby' } : null, () => {}, (h) => opened.push(h), { open: () => {} });
-    new Function('document', 'location', 'CustomEvent', 'URL', `document.addEventListener('click', (event) => {${dashClick}\n});`)(doc, loc, CustomEvent, URL);
-    const link = { href: click.href || 'http://h.test/modules/todo', target: '', hasAttribute: (a) => Boolean(click.pageLink) && a === 'data-page-link' };
-    const event = {
-      type: 'click', button: 0, defaultPrevented: false, ...click,
-      target: { closest: (sel) => (sel === '#dashboard a[href]' ? link : null) },
-      preventDefault() { this.defaultPrevented = true; },
-    };
-    doc.dispatchEvent(event);
-    return { navigated: !event.defaultPrevented, opened };
+    new Function('document', 'location', 'CustomEvent', `${openPage}\nopenModulePage(${JSON.stringify(href)});`)(doc, loc, CustomEvent);
+    return { navigated: loc.href !== 'http://h.test/' ? loc.href : null, opened };
   };
-  assert.deepEqual(run(true), { navigated: false, opened: ['/modules/todo'] }, 'present: the heading opens over the space and the page stays');
-  assert.deepEqual(run(false), { navigated: true, opened: [] }, 'present nowhere: the link navigates');
-  assert.deepEqual(run(true, { ctrlKey: true }), { navigated: true, opened: [] }, 'a click meant for a new tab is left to the browser');
-  // A tile heading that leads to a destination (/calendar) goes the same way: over the space while present, a page otherwise.
-  const toDest = { href: 'http://h.test/calendar#day=2026-10-02', pageLink: true };
-  assert.deepEqual(run(true, toDest), { navigated: false, opened: ['/calendar#day=2026-10-02'] }, 'present: a destination heading opens over the space');
-  assert.deepEqual(run(false, toDest), { navigated: true, opened: [] }, 'present nowhere: it navigates');
-  assert.deepEqual(run(true, { href: 'http://h.test/calendar' }), { navigated: true, opened: [] }, 'another link on home, not a heading, is left alone');
-  // A panel tile's heading (/calendar#panel=todo) keeps its hash over the space; present nowhere the link itself goes.
-  const toPanel = { href: 'http://h.test/calendar#panel=todo', pageLink: true };
-  assert.deepEqual(run(true, toPanel), { navigated: false, opened: ['/calendar#panel=todo'] }, 'present: a panel heading opens over the space, hash and all');
-  assert.deepEqual(run(false, toPanel), { navigated: true, opened: [] }, 'present nowhere: it navigates (the link has the hash)');
-  // The widget's own "open in full" and an object out of a space go the same way, never straight to location.href.
+  assert.deepEqual(run(true, '/modules/todo#ref=x'), { navigated: null, opened: ['/modules/todo#ref=x'] }, 'present: a module page opens over the space and the page stays');
+  assert.deepEqual(run(false, '/modules/todo#ref=x'), { navigated: '/modules/todo#ref=x', opened: [] }, 'present nowhere: a real page');
+  // An object out of a space goes the same way, never straight to location.href; Home draws no tiles any more.
   assert.ok(!/location\.href = `\/modules/.test(dash), 'dashboard.js never navigates to a module page directly');
-  assert.match(dash, /openModulePage\(href\);/, 'a widget\'s "open in full" goes through openModulePage');
+  assert.match(dash, /openModulePage\(to\.href\);/, 'an object out of a space goes through openModulePage');
+  assert.ok(!/mountModule|api\/modules\/widgets|dashboard-widget/.test(dash), 'Home mounts no tiles (plan-home-vision.md)');
 });
 
-// Home's tiles (plan-calendar-destination.md, decisions 16 and 20 to 22): an event or a task in the Calendar or To-do
-// tile opens the Calendar destination on it while that shows (over the space while present in one, a new tab on Ctrl
-// or the middle button); with no destination shown, today's way (its space, or its module's page). The Polls tile is
-// unchanged, and the Planner has no tile.
-test('home tiles: an object opens where its tile\'s heading goes (the destination), else its space or its module\'s page', () => {
+// Home opens an object (Today's rows, dashboard.js openRef): one in a space goes into that space with its module open on it
+// (over the space while present in one, a new tab on Ctrl or the middle button); anything else to its module's page.
+test('Home: an object opens in its space, else its module\'s page', () => {
   const ev = { module: 'calendar', kind: 'event', id: 'e1', scope: 'space', space: 'paris' };
   const own = { module: 'todo', kind: 'task', id: 't1', scope: 'environment' };
   const hash = (r) => `#ref=${encodeURIComponent(JSON.stringify(r))}`;
-  assert.deepEqual(tileRefTarget(ev, { page: '/calendar', module: 'calendar' }), { how: 'page', href: `/calendar${hash(ev)}` }, 'the destination shows: an event in a space opens there');
-  assert.deepEqual(tileRefTarget(own, { page: '/calendar', module: 'todo' }), { how: 'page', href: `/calendar${hash(own)}` }, 'a task too (the To-do part)');
-  assert.deepEqual(tileRefTarget({ ...own, scope: 'space', space: 'p' }, { page: '/calendar', module: 'todo' }).how, 'page');
-  assert.deepEqual(tileRefTarget(ev, { page: '/modules/calendar', module: 'calendar' }), { how: 'space', href: `/modules/calendar?space=paris${hash(ev)}` }, 'no destination: into its space (the href for a new tab)');
-  assert.deepEqual(tileRefTarget(own, { page: '/modules/todo', module: 'todo' }), { how: 'page', href: `/modules/todo${hash(own)}` }, 'no destination: an environment task on its module\'s page');
-  assert.equal(tileRefTarget(ev, { page: '/calendar', module: 'polls' }).how, 'space', 'another module\'s object never goes to this tile\'s destination');
+  assert.deepEqual(tileRefTarget(ev), { how: 'space', href: `/modules/calendar?space=paris${hash(ev)}` }, 'into its space (the href for a new tab)');
+  assert.deepEqual(tileRefTarget(own), { how: 'page', href: `/modules/todo${hash(own)}` }, 'an environment task on its module\'s page');
   const poll = { module: 'polls', kind: 'poll', id: 'p1', scope: 'space', space: 'paris' };
-  assert.equal(tileRefTarget(poll, { page: '/modules/polls', module: 'polls' }).how, 'space', 'a poll still goes into its space');
-  assert.equal(tileRefTarget(ev, { page: '', module: 'calendar' }).how, 'space', 'no heading address: today\'s way');
+  assert.equal(tileRefTarget(poll).how, 'space', 'a poll goes into its space');
 
   // dashboard.js's own openRef, run against stand-ins: what it opens, and how.
   const dash = fs.readFileSync(path.join(ROOT, 'public/dashboard.js'), 'utf8');
-  const body = dash.slice(dash.indexOf('let openInSpace = null;'), dash.indexOf('// A plain click on a link to a module page on home'));
+  const body = dash.slice(dash.indexOf('let openInSpace = null;'), dash.indexOf('// Who is around: a strip above the space cards'));
   assert.match(body, /function openRef\(/);
-  assert.match(dash, /onOpenRef: \(ref, o = \{\}\) => openRef\(ref, \{ page, module: w\.id, newTab: o\.newTab \}\)/, 'a widget\'s objects go by its heading\'s address');
-  assert.match(dash, /onOpenPage: \(hash, o = \{\}\) => \{\n\s*const href = hash \? `\$\{path\}#\$\{hash\}` : page;\n\s*if \(o\.newTab\) return openNewTab\(href\);/, 'a day: where the heading goes (its place replacing a #panel=), a new tab when asked');
-  const run = ({ present = false, page, module, ref, newTab = false, hooks = true }) => {
+  const run = ({ present = false, ref, newTab = false, hooks = true }) => {
     const out = { pages: [], spaces: [], tabs: [], navigated: null };
     const doc = { dispatchEvent: (e) => { if (present) { out.pages.push(e.detail.href); return false; } return true; } };
     class CustomEvent { constructor(type, init) { Object.assign(this, { type }, init); } }
@@ -1853,18 +1818,18 @@ test('home tiles: an object opens where its tile\'s heading goes (the destinatio
     const win = { open: (h, t, f) => out.tabs.push([h, t, f]) };
     const api = new Function('document', 'location', 'window', 'CustomEvent', 'tileRefTarget', `${body}\nreturn { openRef, set: (f) => { openInSpace = f; } };`)(doc, loc, win, CustomEvent, tileRefTarget);
     if (hooks) api.set((space, mod) => out.spaces.push([space, mod]));
-    api.openRef(ref, { page, module, newTab });
+    api.openRef(ref, { newTab });
     return out;
   };
-  const r1 = run({ present: true, page: '/calendar', module: 'calendar', ref: ev });
-  assert.deepEqual([r1.pages, r1.spaces, r1.navigated], [[`/calendar${hash(ev)}`], [], null], 'present: the destination opens over the space, the space is not entered');
-  const r2 = run({ present: false, page: '/calendar', module: 'calendar', ref: ev });
-  assert.equal(r2.navigated, `/calendar${hash(ev)}`, 'present nowhere: a real page');
-  const r3 = run({ present: true, page: '/calendar', module: 'todo', ref: own, newTab: true });
-  assert.deepEqual([r3.tabs, r3.pages], [[[`/calendar${hash(own)}`, '_blank', 'noopener']], []], 'Ctrl or middle click: a new tab, and nothing else');
-  const r4 = run({ present: true, page: '/modules/calendar', module: 'calendar', ref: ev });
-  assert.deepEqual([r4.spaces, r4.pages], [[['paris', 'calendar']], []], 'Show Calendar off: into the event\'s space, as before');
-  const r5 = run({ present: false, page: '/modules/polls', module: 'polls', ref: poll });
+  const r1 = run({ present: true, ref: ev });
+  assert.deepEqual([r1.spaces, r1.pages], [[['paris', 'calendar']], []], 'an event: into its space');
+  const r2 = run({ present: true, ref: own });
+  assert.deepEqual([r2.pages, r2.navigated], [[`/modules/todo${hash(own)}`], null], 'present: an environment task\'s page opens over the space');
+  const r3 = run({ present: false, ref: own });
+  assert.equal(r3.navigated, `/modules/todo${hash(own)}`, 'present nowhere: a real page');
+  const r4 = run({ present: true, ref: ev, newTab: true });
+  assert.deepEqual([r4.tabs, r4.spaces, r4.pages], [[[`/modules/calendar?space=paris${hash(ev)}`, '_blank', 'noopener']], [], []], 'Ctrl or middle click: a new tab, and nothing else');
+  const r5 = run({ present: false, ref: poll });
   assert.deepEqual(r5.spaces, [['paris', 'polls']], 'a poll: into its space');
 
   // The module host hands the click's wish on; the SDK sends it.
@@ -1884,10 +1849,6 @@ test('home tiles: an object opens where its tile\'s heading goes (the destinatio
     assert.ok(w.includes(`'${sel}'`) || w.includes(`[${sel}]`), `${id}: its objects`);
   }
   assert.match(fs.readFileSync(path.join(ROOT, 'modules/calendar/src/calendar-widget.js'), 'utf8'), /host\.page\.open\('day=' \+ day\.dataset\.day, \{ newTab \}\)/, 'calendar: a day, with the wish');
-  // The Planner has no tile on home (decision 22); the Polls tile is still there.
-  const manifest = (id) => JSON.parse(fs.readFileSync(path.join(ROOT, `modules/${id}/module.json`), 'utf8'));
-  assert.equal(manifest('travel').surfaces.widget, undefined, 'no Trips tile');
-  assert.ok(manifest('polls').surfaces.widget, 'the Polls tile stays');
 });
 
 // The space page's own functions, cut from the source and run against stand-ins: home over the space, and a page over it.
@@ -1974,17 +1935,11 @@ test('destinations: an entry each in the left zone, in the server\'s order, ahea
   assert.equal(destinationTools(list, { present: true })[0].bar.overlay, true);
   assert.equal(destinationTools(list)[0].bar.overlay, false);
 });
-// A panel tile's heading (plan-calendar-destination.md): the server gives a panel's tile `href: '/calendar#panel=<id>'`;
-// home keeps the hash on every way there, and the destination page opens on that panel (its bottom tab on a phone),
-// once, then remembered as a pick. An unknown or unreadable id is ignored; #ref= and #day= still work beside it.
-test('a panel tile\'s heading: /calendar#panel=<id> survives home and the overlay, and opens that panel', () => {
-  assert.deepEqual(tileHeading('/calendar#panel=todo', 'todo'), { page: '/calendar#panel=todo', path: '/calendar' });
-  assert.deepEqual(tileHeading('/calendar', 'calendar'), { page: '/calendar', path: '/calendar' });
-  assert.deepEqual(tileHeading('/calendar#ref=x', 'todo'), { page: '/modules/todo', path: '/modules/todo' }, 'only #panel= is a heading\'s hash');
-  assert.deepEqual(tileHeading('https://evil.test/x', 'todo'), { page: '/modules/todo', path: '/modules/todo' });
-  assert.deepEqual(tileHeading(undefined, 'polls'), { page: '/modules/polls', path: '/modules/polls' });
+// A panel's address (plan-calendar-destination.md): `/calendar#panel=<id>` survives the overlay, and the destination page opens
+// on that panel (its bottom tab on a phone), once, then remembered as a pick. An unknown or unreadable id is ignored; #ref= and
+// #day= still work beside it.
+test('a panel\'s address: /calendar#panel=<id> survives the overlay, and opens that panel', () => {
   const own = { module: 'todo', kind: 'task', id: 't1', scope: 'environment' };
-  assert.deepEqual(tileRefTarget(own, { page: '/calendar#panel=todo', module: 'todo' }), { how: 'page', href: `/calendar#ref=${encodeURIComponent(JSON.stringify(own))}` }, 'a task from a panel tile: one hash, the pointer');
 
   const keys = ['panel:calendar', 'panel:todo'];
   assert.deepEqual(hashPanel('panel=todo', keys), { key: 'panel:todo', found: true, rest: '' });
@@ -3049,7 +3004,9 @@ test('the one bar: the switcher at the left nav\'s top wider than a phone, in th
   assert.match(space, /if \(oneBar\(\)\) \{[^\n]*\n\s*spaceSwitcher\.replaceChildren\(setupNameInput\);/, 'Set up\'s name input takes the switcher\'s place, in the nav or the top bar');
   const html = fs.readFileSync(path.join(ROOT, 'public/space.html'), 'utf8');
   assert.ok(!/view-frame/.test(html), 'no view frame between the column and the canvas');
-  assert.match(html, /<\/aside>\n[\s\S]*?<main class="canvas" id="canvas" hidden>/, 'the column, then the canvas');
+  // The canvas, then the always-on column on its right (plan-left-nav-layout.md, decision 3). (This once read "the column, then
+  // the canvas" and passed only on Home's chat and Modules asides, which came first in the page; they left Home.)
+  assert.match(html, /<main class="canvas" id="canvas" hidden>[\s\S]*?<\/main>\s*(<!--[\s\S]*?-->\s*)*<aside class="side-column" id="side-column"/, 'the canvas, then the column');
   const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
   assert.ok(!/\.view-frame/.test(css), 'the canvas never gives its place to a view');
   assert.match(css, /\n\.topbar > \.nav-left > \.space-switcher:not\(\[hidden\]\) ~ \.crumb \{\n\s*display: none;/, 'the breadcrumb is not drawn beside the switcher, at any width (step 8)');

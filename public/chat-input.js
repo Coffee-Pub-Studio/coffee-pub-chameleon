@@ -1119,7 +1119,7 @@ export function keptNoticeTakes(entry, data) {
   return Boolean(cleanKept(data.kept));
 }
 
-export function attachChatInput({ $, api, word, openObject = null, getSpace, getMe, isGuest, keepStoredLink, canvas, resizeChatInput, renderMarkup, frameMessage, addStored, openMenu, isShown = () => true, onAssistantNew = null, isHome = () => false, isOwner = () => false, guestToken = '', pictureBlob = async (entry) => entry.blob }) {
+export function attachChatInput({ $, api, word, openObject = null, getSpace, getMe, isGuest, keepStoredLink, canvas, resizeChatInput, renderMarkup, frameMessage, addStored, openMenu, isShown = () => true, onAssistantNew = null, isOwner = () => false, guestToken = '', pictureBlob = async (entry) => entry.blob }) {
   const input = () => $('chat-input');
   // The field's hint when nothing is typed, on one line: the full one when it fits the field, else a shorter one
   // A command's own hint is left alone. In the Assistant, plain words go to the AI (routeLine), and its hint says so.
@@ -1182,11 +1182,9 @@ export function attachChatInput({ $, api, word, openObject = null, getSpace, get
     el.classList.toggle('error', Boolean(text) && error);
   }
 
-  // On Home the chat is the Discussion alone (GitHub #326, Thomas 2026-10-15): no Assistant, and no commands, which
-  // run in a space's modules. A typed /word says there is no such command.
+  // The commands run in a space's modules. A typed /word that is none says there is no such command.
   function commandList() {
     const list = [];
-    if (isHome()) return list;
     for (const m of canvas.list()) {
       for (const c of m.commands || []) {
         list.push({
@@ -1223,8 +1221,8 @@ export function attachChatInput({ $, api, word, openObject = null, getSpace, get
   function showPicker() {
     const items = commandList();
     const byName = new Map();
-    // /ai is Chat's own command, listed first (not at Home, which has no Assistant, nor for a guest).
-    if (!isHome() && !isGuest() && !aiState.moduleOff) {
+    // /ai is Chat's own command, listed first (not for a guest).
+    if (!isGuest() && !aiState.moduleOff) {
       byName.set('ai', [{ name: 'ai', label: aiState.known && !aiState.available ? `Ask the AI (${aiLine().replace(/\.$/, '').toLowerCase()})` : 'Ask the AI', moduleName: '', word: '', hint: 'Ask the AI a question' }]);
     }
     for (const c of items) {
@@ -1288,9 +1286,9 @@ export function attachChatInput({ $, api, word, openObject = null, getSpace, get
     if (onAssistantNew) onAssistantNew(newIn.assistant);
   }
   function setView(next) {
-    view = spaceId() && !isHome() ? readView(next) : 'discussion';
+    view = spaceId() ? readView(next) : 'discussion';
     const id = spaceId();
-    if (id && !isHome()) {
+    if (id) {
       try { sessionStorage.setItem(viewKey(id), view); } catch { /* not remembered */ }
     }
     for (const v of CHAT_VIEWS) {
@@ -1309,7 +1307,7 @@ export function attachChatInput({ $, api, word, openObject = null, getSpace, get
     syncEmpty();
     paintAiState();
     paintLong();
-    if (view === 'assistant' && id && !isHome()) checkAi();
+    if (view === 'assistant' && id) checkAi();
     if (list) list.scrollTop = list.scrollHeight;
   }
   // Chat came into sight (opened, the column expanded): the view showing is read.
@@ -1395,8 +1393,8 @@ export function attachChatInput({ $, api, word, openObject = null, getSpace, get
     paintContext();
     aiState = { known: false, available: true, reason: '', why: '', at: 0, moduleOff: false };
     paintAiState();
-    setViewsVisible(Boolean(spaceId()) && !isHome());
-    if (!spaceId() || isHome() || !getMe()) return;
+    setViewsVisible(Boolean(spaceId()));
+    if (!spaceId() || !getMe()) return;
     checkAi(true);
     await refreshImport();
   }
@@ -2088,7 +2086,7 @@ export function attachChatInput({ $, api, word, openObject = null, getSpace, get
     const pointer = ref && ref.module && ref.id ? ref : null;
     if (!name || (!words && !pointer) || (words && pointer)) return { ok: false, why: 'Nothing to attach.' };
     if ([...words].length > ATTACH_TEXT_MAX) return { ok: false, why: `Words to attach are at most ${ATTACH_TEXT_MAX.toLocaleString('en-US')} characters.` };
-    if (!spaceId() || isHome()) return { ok: false, why: "The Assistant isn't available here." };
+    if (!spaceId()) return { ok: false, why: "The Assistant isn't available here." };
     // Asked afresh every time (not the 30 second memory): a guest, a space with the AI off, or an owner who turned it off has no
     // Assistant to attach to, and the sentence says why. Whether the person is busy is read after this wait, not before.
     await checkAi(true);
@@ -2116,7 +2114,7 @@ export function attachChatInput({ $, api, word, openObject = null, getSpace, get
   // Unknown (the ask failed) is treated as there: the server has the last word when a question is sent.
   async function checkAi(force = false) {
     const id = spaceId();
-    if (!id || isHome()) return aiState;
+    if (!id) return aiState;
     if (!force && aiState.known && Date.now() - aiState.at < 30000) return aiState;
     const was = `${aiState.known}${aiState.available}${aiState.reason}`;
     if (isGuest()) aiState = { known: true, available: false, reason: 'guest', why: '', at: Date.now(), moduleOff: false };
@@ -2142,7 +2140,7 @@ export function attachChatInput({ $, api, word, openObject = null, getSpace, get
   function paintAiState() {
     const el = $('chat-ai-state');
     if (!el) return;
-    const text = view === 'assistant' && spaceId() && !isHome() ? aiLine() : '';
+    const text = view === 'assistant' && spaceId() ? aiLine() : '';
     el.hidden = !text;
     const link = text && aiState.moduleOff && isOwner();
     if (link) {
