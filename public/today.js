@@ -114,18 +114,34 @@ function summaryHtml(needs, on, spaces) {
   if (onPace && ahead) out.push(`${b(spaceWords(onPace))} ${onPace === 1 ? 'is' : 'are'} on pace and ${b(String(ahead))} ${ahead === 1 ? 'is' : 'are'} ahead.`);
   else if (onPace) out.push(`${b(spaceWords(onPace))} ${onPace === 1 ? 'is' : 'are'} on pace.`);
   else if (ahead) out.push(`${b(spaceWords(ahead))} ${ahead === 1 ? 'is' : 'are'} ahead of plan.`);
-  // What was finished this week, the rows' sum: only when more than none. Two sentences at most: with a pace sentence it joins that one.
+  // What was finished this week, the rows' sum: only when more than none, with how it compares to the week before when that week had
+  // any. Two sentences at most: with a pace sentence it joins that one.
   const done = spaces.reduce((n, x) => n + finishedOf(x), 0);
   if (done > 0) {
-    const fin = `${b(plural(done, 'thing', 'things'))} finished this week`;
+    const than = compareWords(done, spaces.reduce((n, x) => n + finishedBeforeOf(x), 0));
+    const fin = `${b(plural(done, 'thing', 'things'))} finished this week${than ? `, ${escapeHtml(than)}` : ''}`;
     if (out.length > 1) out[1] = `${out[1].replace(/\.$/, '')}, and ${fin}.`;
     else out.push(`${fin}.`);
   }
   return out.join(' ');
 }
-// How many objects a space row says were finished this week (0 when it says none). The words: "3 finished this week".
-export const finishedOf = (s) => (s && Number(s.finished) > 0 ? Math.floor(Number(s.finished)) : 0);
-export const finishedWords = (n) => (n > 0 ? `${n} finished this week` : '');
+// How many objects a space row says were finished this week, and in the seven days before (`finishedBefore`); 0 when it says none.
+// The words (Thomas, 2026-12-18: "42 finished this week? is that good? fast? slow?"): "42 finished this week, 12 more than last week",
+// "5 finished this week, 3 fewer than last week", "4 finished this week, same as last week". With no week before to compare with (none
+// finished then, or no count) only "3 finished this week". Words only: no colour, no mark.
+const countOf = (v) => (Number(v) > 0 ? Math.floor(Number(v)) : 0);
+export const finishedOf = (s) => (s ? countOf(s.finished) : 0);
+export const finishedBeforeOf = (s) => (s ? countOf(s.finishedBefore) : 0);
+export function compareWords(now, before) {
+  if (!(before > 0)) return '';
+  if (now === before) return 'same as last week';
+  return now > before ? `${now - before} more than last week` : `${before - now} fewer than last week`;
+}
+export function finishedWords(n, before = 0) {
+  if (!(n > 0)) return '';
+  const than = compareWords(n, before);
+  return `${n} finished this week${than ? `, ${than}` : ''}`;
+}
 function paintHead({ summary = '' } = {}) {
   const greet = $('today-greeting');
   if (greet) { greet.textContent = greetingWords(); greet.hidden = false; }
@@ -246,6 +262,14 @@ function paceHtml(p) {
 }
 // The space's next phase in words ("Tiling in 17 days"), or ''.
 const nextPhase = (p) => (p && typeof p.next === 'string' ? p.next : '');
+// Why now's phase line says what it is (Thomas, 2026-12-18: "Test in 2 days" read like a stray flag): "Next phase, Test, starts in
+// 2 days" (or "starts tomorrow"), from the read's `phases.nextPhase` (its name and the days until it starts). '' when the read gives
+// no next phase: nothing is guessed from the strip's words.
+function nextPhaseWords(p) {
+  const n = p && p.nextPhase;
+  if (!n || typeof n.name !== 'string' || !n.name.trim() || !Number.isInteger(n.days) || n.days < 1) return '';
+  return `Next phase, ${n.name.trim()}, starts ${n.days === 1 ? 'tomorrow' : `in ${n.days} days`}`;
+}
 // One line of a Then row's context: its space's pace (status words, inside the row's quiet line), else its next phase, else nothing.
 function contextHtml(r) {
   const p = phasesOf(r);
@@ -290,8 +314,8 @@ function whyHtml(r) {
   const p = phasesOf(r);
   const pace = paceHtml(p);
   const phase = p && p.label && typeof p.label.name === 'string' ? p.label.name : '';
-  if (pace) lines.push(`<li>${pace}${phase ? ` <span class="today-why-sub">in ${escapeHtml(phase)}</span>` : ''}</li>`);
-  const next = nextPhase(p);
+  if (pace) lines.push(`<li>${pace}${phase ? ` <span class="today-why-sub">in the ${escapeHtml(phase)} phase</span>` : ''}</li>`);
+  const next = nextPhaseWords(p);
   if (next) lines.push(`<li><i class="fa-solid fa-flag fa-fw today-why-icon" aria-hidden="true"></i><span>${escapeHtml(next)}</span></li>`);
   if (!lines.length) return '';
   return '<div class="today-why" id="today-why"><p class="today-why-head" id="today-why-head">Why now</p>'
@@ -523,11 +547,14 @@ function draw(data) {
     const kind = data.next.why === 'now' ? 'ok' : data.next.why === 'overdue' ? 'danger' : nextRow && urgencyOf(nextRow) === 'warn' ? 'warn' : 'info';
     const why = data.next.why === 'now' ? '' : whyHtml(nextRow);
     const glyph = { now: 'video', overdue: 'triangle-exclamation', due: 'list-check', answer: 'square-poll-vertical', ask: 'user-plus', next: 'calendar-day', back: 'door-open' }[data.next.why] || 'arrow-right';
-    const label = toObject ? 'Open' : verb('enter');
+    // The button says where it goes (Thomas, 2026-12-18: "Open" alone is not click-worthy): "Open in Linden Bakery", the space the
+    // object is in; "Open" when the row names no space. One line: a long name ends in an ellipsis, the whole name in its title.
+    const where = nextRow && nextRow.space && typeof nextRow.space.name === 'string' ? nextRow.space.name.trim() : '';
+    const label = toObject ? (where ? `Open in ${where}` : 'Open') : verb('enter');
     html += `<div class="sdk-banner sdk-banner-lead today-next" id="today-next" data-kind="${kind}" data-why="${escapeHtml(data.next.why)}"${why ? ' data-context' : ''}>`
       + `<span class="sdk-banner-icon" aria-hidden="true"><i class="fa-solid fa-${glyph}"></i></span>`
       + `<div class="sdk-banner-text today-next-main"><span class="today-next-kicker">${data.next.why === 'now' ? 'Happening now' : 'Start here'}</span><span class="today-next-text" id="today-next-text">${escapeHtml(data.next.text)}</span>${why}</div>`
-      + `<button class="btn btn-primary sdk-banner-action" type="button" id="today-next-go" aria-describedby="today-next-text">${escapeHtml(label)}</button>`
+      + `<button class="btn btn-primary sdk-banner-action" type="button" id="today-next-go" aria-describedby="today-next-text"${toObject && where ? ` title="${escapeHtml(label)}"` : ''}><span class="today-next-go-label">${escapeHtml(label)}</span></button>`
       + `${briefOn ? briefHtml() : ''}</div>`;
   } else if (briefOn) html = briefHtml();
   // Then: what comes after the next step, beside it (under it on a narrow screen); the opened "All N" list under both.
@@ -672,7 +699,7 @@ export function overviewHtml(spaceId) {
   let html = '';
   // First, what was finished here this week (the space's row): words only, when more than none.
   const sp = (Array.isArray(lastData.spaces) ? lastData.spaces : []).find((x) => x && x.id === spaceId);
-  if (finishedOf(sp) > 0) html = `<p class="overview-finished" data-part="finished">${escapeHtml(finishedWords(finishedOf(sp)))}</p>`;
+  if (finishedOf(sp) > 0) html = `<p class="overview-finished" data-part="finished">${escapeHtml(finishedWords(finishedOf(sp), finishedBeforeOf(sp)))}</p>`;
   // Needs you: the read's rows for this space, as Home draws them (their place in `rows` is what a click opens).
   const needs = (Array.isArray(lastData.needs) ? lastData.needs : []).map((r, i) => ({ r, i })).filter(({ r }) => inSpace(r));
   html += '<div class="sdk-list-group overview-group" data-part="needs">'

@@ -7009,7 +7009,7 @@ body.chat-window {
    tall as Then beside it the room falls between the two and not as a hole under the button. */
 .today-next.sdk-banner-lead {
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, max-content) minmax(auto, 1fr);
   grid-template-rows: auto 1fr auto;
   align-items: start;
   gap: var(--space-4) var(--space-3);
@@ -7032,6 +7032,16 @@ body.chat-window {
   grid-row: 2;
   align-self: end;
   justify-self: start;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* "Open in <space>": one line; a long space name ends in an ellipsis (the whole label is the button's title). */
+.today-next-go-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .today-next > .today-brief {

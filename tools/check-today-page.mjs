@@ -6,7 +6,8 @@
  *     it, the week, then straight away the space cards (the second layout pass, Thomas 2026-12-18: no separate Needs you, Today or
  *     New since list on Home); a polite status says how many things need you; nothing of a space mia is not in;
  *   - a row opens its object in its space: Enter on the poll's Then row enters that space with Polls open; the next step's Open
- *     enters the overdue task's space with To-do open; coming back to Home reads Today again;
+ *     enters the overdue task's space with To-do open (it says "Open in <space>", one line); coming back to Home reads Today
+ *     again; the finished words compare with the week before ("12 more than last week"), and say the count alone with none;
  *   - a person in no space sees only the start slot: "You're not in any <spaces> yet.";
  *   - a failed read shows one line with Retry, Who's around still draws, and Retry brings the rows;
  *   - phase 2: nothing new on a card before the first mark; after one, each card says "N new since ..." (never an object's words, a
@@ -280,7 +281,11 @@ async function main() {
       const tab = await open(1280, 'mia', 'dark');
       await go(tab, '/');
       await tab.waitFor('#today-next-go');
-      expect(await tab.eval(`document.getElementById('today-next-go').textContent`) === 'Open', 'the next step\'s button does not say Open');
+      const goBtn = await tab.eval(`(() => { const b = document.getElementById('today-next-go'); const l = b.querySelector('.today-next-go-label'); const cs = getComputedStyle(l); return { text: b.textContent, title: b.title, one: cs.whiteSpace === 'nowrap' && cs.textOverflow === 'ellipsis' }; })()`);
+      expect(goBtn.text === 'Open in Linden Bakery' && goBtn.title === 'Open in Linden Bakery' && goBtn.one, `the next step's button says where it goes: ${JSON.stringify(goBtn)}`);
+      // How this week's finished compares, in words only: more, fewer, the same; with no week before, the count alone.
+      const fw = await tab.eval(`import('/today.js').then((m) => [m.finishedWords(42, 30), m.finishedWords(5, 8), m.finishedWords(4, 4), m.finishedWords(1, 0), m.finishedWords(3), m.finishedWords(0, 5), m.finishedWords(2, 1)])`);
+      expect(JSON.stringify(fw) === JSON.stringify(['42 finished this week, 12 more than last week', '5 finished this week, 3 fewer than last week', '4 finished this week, same as last week', '1 finished this week', '3 finished this week', '', '2 finished this week, 1 more than last week']), `the finished words are ${JSON.stringify(fw)}`);
       await tab.click('#today-next-go');
       expect(await inSpace(tab, B, 'todo'), 'Open did not enter Linden Bakery with To-do open');
       await tab.close();
@@ -430,11 +435,11 @@ async function main() {
       const seeded = {
         ...real,
         spaces: [
-          { id: B, name: 'Linden Bakery', icon: 'store', here: 2, inCall: 1, faces: [{ key: 'zz1', name: 'Sam' }], facts: [], factsAt: null, needs: 1, changed: 3, finished: 1, visited: null,
+          { id: B, name: 'Linden Bakery', icon: 'store', here: 2, inCall: 1, faces: [{ key: 'zz1', name: 'Sam' }], facts: [], factsAt: null, needs: 1, changed: 3, finished: 1, finishedBefore: 0, visited: null,
             doors: [{ module: 'todo', name: 'To-do', needs: 1 }, { module: 'calendar', name: 'Calendar', needs: 0 }],
             // Behind (plan-home-vision.md, phase 2): the next step's Why now and the row's pace say so.
-            phases: { measure: 'dates', words: 'Build · day 3 of 14', label: { of: 'Phase 2 of 3', name: 'Build', color: '#008080' }, tally: '', pace: { state: 'behind', days: 5, left: 4, words: 'Behind by 5 days', said: 'behind by 5 days', tone: 'warn' }, next: 'Open in 12 days', countdown: null, said: 'Phase 2 of 3, Build', segments: [] } },
-          { id: A, name: 'Portugal', icon: 'plane', finished: 3, here: 0, inCall: 0, faces: [], facts: [{ module: 'todo', icon: 'wallet', text: evil, progress: 0.5 }],
+            phases: { measure: 'dates', words: 'Build · day 3 of 14', label: { of: 'Phase 2 of 3', name: 'Build', color: '#008080' }, tally: '', pace: { state: 'behind', days: 5, left: 4, words: 'Behind by 5 days', said: 'behind by 5 days', tone: 'warn' }, next: 'Open in 12 days', nextPhase: { name: 'Open', days: 12 }, countdown: null, said: 'Phase 2 of 3, Build', segments: [] } },
+          { id: A, name: 'Portugal', icon: 'plane', finished: 3, finishedBefore: 5, here: 0, inCall: 0, faces: [], facts: [{ module: 'todo', icon: 'wallet', text: evil, progress: 0.5 }],
             // Six modules: the card shows four (those that need me first, the most first, then module order) and More.
             doors: [{ module: 'calendar', name: 'Calendar', needs: 0 }, { module: 'chat', name: 'Chat', needs: 0 }, { module: 'polls', name: 'Polls', needs: 1 }, { module: 'notes', name: 'Notes', needs: 0 }, { module: 'todo', name: 'To-do', needs: 2 }, { module: 'files', name: 'Files', needs: 0 }], factsAt: new Date(Date.parse(`${day0}T09:00:00Z`) - 3 * 86400000 - 3600000).toISOString(), // three days before the page's clock (the screenshot tool's day) needs: 0, changed: 0, visited: null,
             phases: { measure: 'dates', words: 'Pre-Trip · day 6 of 15', label: { of: 'Phase 3 of 5', name: 'Pre-Trip', color: '#008080' }, tally: '', pace: null, next: 'Trip in 10 days', countdown: { days: 10, words: '10 days to Trip' }, said: 'Phase 3 of 5, Pre-Trip',
@@ -503,7 +508,7 @@ async function main() {
         expect(r.words === 'Pre-Trip · day 6 of 15 · Trip in 10 days' && !r.aPace, `${size}: Portugal's words are "${r.words}" (pace shown: ${r.aPace})`);
         expect(r.phaseOf === 'Phase 3 of 5', `${size}: Portugal's place under its track is "${r.phaseOf}", not the read's "Phase 3 of 5"`);
         expect(/^warn:.*fa-arrow-down.*:Behind by 5 days$/.test(r.bPace) && r.bPaceShared, `${size}: Linden Bakery's pace is "${r.bPace}" (not the shared .sdk-pace with an arrow down and its words: ${r.bPaceShared})`);
-        expect(r.why.length === 3 && / · 2 days late$/.test(r.why[0]) && r.why[1] === 'Behind by 5 days in Build' && r.why[2] === 'Open in 12 days' && r.whyTone === 'warn' && r.whyDir === 'down', `${size}: Why now is ${JSON.stringify(r.why)} (${r.whyTone}, ${r.whyDir})`);
+        expect(r.why.length === 3 && / · 2 days late$/.test(r.why[0]) && r.why[1] === 'Behind by 5 days in the Build phase' && r.why[2] === 'Next phase, Open, starts in 12 days' && r.whyTone === 'warn' && r.whyDir === 'down', `${size}: Why now is ${JSON.stringify(r.why)} (${r.whyTone}, ${r.whyDir})`);
         // Late is the shared mark, in the lateness line (design 5b: a triangle a day up to a week): the week's Late column has the overdue
         // row with two, hidden, beside its words; the card's sentence leads with the same line.
         expect(r.lateMark.length === 1 && r.lateMark[0] === '2:Late: Proofread the menu page|Linden Bakery · 2 days', `${size}: the week's Late column is ${JSON.stringify(r.lateMark)}`);
@@ -528,10 +533,11 @@ async function main() {
         // The sentence, from the read's counts and its needs rows: Linden Bakery's task is 2 days late (the danger colour); Portugal has
         // a task due today and a vote. What is new says since when; Portugal has nothing new, so nothing is said.
         expect(r.bLead === '1 thing is 2 days late.' && r.bLeadTone === 'danger' && r.aLead === '2 things need you.', `${size}: the sentences are "${r.bLead}" (${r.bLeadTone}), "${r.aLead}"`);
-        expect(/^3 new since \S.* · 1 finished this week$/.test(r.fresh) && r.aFresh === '3 finished this week', `${size}: what is new says "${r.fresh}" (Portugal's: "${r.aFresh}")`);
-        // Finished this week (phase 12): 1 (singular) on Linden Bakery, 3 on Portugal, nothing said on cards whose row says 0; the summary adds the sum.
+        expect(/^3 new since \S.* · 1 finished this week$/.test(r.fresh) && r.aFresh === '3 finished this week, 2 fewer than last week', `${size}: what is new says "${r.fresh}" (Portugal's: "${r.aFresh}")`);
+        // Finished this week (phase 12): 1 (singular) on Linden Bakery with no week before (no comparison), 3 on Portugal against 5 the
+        // week before, nothing said on cards whose row says 0; the summary adds the sums (4 against 5).
         expect(r.bFresh0.every((t) => !/finished/.test(t)), `${size}: a card with none finished says "${r.bFresh0}"`);
-        expect(/\b4 things finished this week\.$/.test(r.sum), `${size}: the summary is "${r.sum}"`);
+        expect(/\b4 things finished this week, 1 fewer than last week\.$/.test(r.sum), `${size}: the summary is "${r.sum}"`);
         // The Budget bar, only where a fact has a share: its words (as text), its age, the bar at its share, hidden from a screen reader.
         expect(r.money === evil && r.age === '3 days ago' && r.moneyBar === '50%' && r.moneyHidden === 'true' && !r.bMoney, `${size}: the Budget line is "${r.money}" (${r.age}, ${r.moneyBar}, aria-hidden ${r.moneyHidden}; Linden's shown: ${r.bMoney})`);
         expect(r.faces === 1 && r.initial === 'L', `${size}: ${r.faces} faces on Linden Bakery, not 1 (initial "${r.initial}")`);
@@ -585,7 +591,7 @@ async function main() {
           expect(o.words === 'Pre-Trip · day 6 of 15 · Trip in 10 days' && o.pace === '' && o.bands === 3 && o.money === evil && o.pwn === 0 && o.imgs === 0, `1280: the overview's phase, track or Budget bar is ${JSON.stringify({ words: o.words, pace: o.pace, bands: o.bands, money: o.money, pwn: o.pwn, imgs: o.imgs })}`);
           expect(JSON.stringify(o.needs.map((n) => n.title)) === JSON.stringify(['Exchange some euros', 'Where do we eat?']) && o.needs.every((n) => !n.sub.includes('Portugal') && n.href.startsWith('/modules/')) && o.needsHead === 'Needs you 2', `1280: the overview's Needs you is ${JSON.stringify(o.needs)} (${o.needsHead})`);
           expect(o.week.length === 1 && o.week[0].label === 'Today' && o.week[0].entries.length === 1 && /^decision:decision:\S+ PM Where do we eat\?:$/.test(o.week[0].entries[0]), `1280: the overview's week is ${JSON.stringify(o.week)}`);
-          expect(o.fin === '3 finished this week', `1280: Portugal's overview says finished "${o.fin}"`);
+          expect(o.fin === '3 finished this week, 2 fewer than last week', `1280: Portugal's overview says finished "${o.fin}"`);
           expect(o.fresh.length === 0 && o.people === 'Nobody is here now.' && o.faces === 0, `1280: Portugal's overview says new ${JSON.stringify(o.fresh)}, people "${o.people}"`);
           expect(JSON.stringify(o.doors) === JSON.stringify(['calendar', 'chat', 'polls', 'notes', 'todo', 'files']) && o.doorsShown, `1280: the overview's module buttons are ${JSON.stringify(o.doors)}`);
           expect(!o.text.includes('SECRET') && !o.text.includes('Weekly check-in') && !o.text.includes('Proofread'), '1280: the overview shows another space\'s things');

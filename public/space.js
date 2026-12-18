@@ -20,7 +20,7 @@ import { createWhoHere, createFaceStack, TAB_FACES } from '/space-people.js';
 import { openLiveStream, liveStreamUrl, peopleFromPresence, facesOnTab, bringAction, stayedCount, workspaceAction, workspaceWords } from '/space-live.js';
 import { hotkeyMatches, formatHotkey } from '/hotkeys.js';
 import { initDashboard } from '/dashboard.js';
-import { initToday, markSpaceSeen, paceStatus, overviewHtml, latelineHtml, finishedOf, finishedWords } from '/today.js';
+import { initToday, markSpaceSeen, paceStatus, overviewHtml, latelineHtml, finishedOf, finishedBeforeOf, finishedWords } from '/today.js';
 import { nav } from '/nav-bar.js';
 import { attachChatInput, viewOf, discussionWord, placeAbove, stripSummaryMarkers, clearChoices, ofClearType, inClearScope, clearTakesPicture, clearNoticeTakes, cleanPreview, cleanKept, siteName, linkKeeper, previewNoticeTakes, keptNoticeTakes } from '/chat-input.js';
 import { openHostMenu, openConfirmMenu, closeHostMenu, setGuestPass } from '/module-host.js';
@@ -684,7 +684,7 @@ function paintSpaceCard(card, r, s) {
   const fresh = card.querySelector('[data-new]');
   const changed = s ? Number(s.changed) || 0 : 0;
   // "3 new since Tue · 2 finished this week": the finished words only when more than none, and not on a quiet card (its one line).
-  fresh.textContent = [changed > 0 ? [`${changed} new`, sinceWords(spaceSince)].filter(Boolean).join(' ') : '', quiet ? '' : finishedWords(finishedOf(s))].filter(Boolean).join(' · ');
+  fresh.textContent = [changed > 0 ? [`${changed} new`, sinceWords(spaceSince)].filter(Boolean).join(' ') : '', quiet ? '' : finishedWords(finishedOf(s), finishedBeforeOf(s))].filter(Boolean).join(' · ');
   fresh.hidden = !fresh.textContent;
   const inCall = s ? Number(s.inCall) || 0 : 0;
   const call = card.querySelector('[data-call]');
