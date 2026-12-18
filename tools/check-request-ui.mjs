@@ -44,7 +44,7 @@ ok(/\/\^\\\/\\\?setup=\[A-Za-z0-9_-\]\{1,64\}#members\$\//.test(brand) && /escap
 ok(/<strong>\$\{escapeHtml\(n\.title/.test(brand) && /escapeHtml\(n\.body\)/.test(brand), 'bell: title and body are escaped');
 
 const setup = read('public/space-setup.js');
-ok(/patch\.requestAccess = after\.requestAccess/.test(setup) && /requestAccess: 'members'/.test(setup) && /id="setup-request-access"/.test(setup), 'set up: the switch is saved with Save');
+ok(/patch\.requestAccess = after\.requestAccess/.test(setup) && /requestAccess: 'members'/.test(setup) && /switchRow\('setup-request-access'/.test(setup), 'set up: the switch is saved with Save');
 ok(/People can ask to come in/.test(setup) && /Waiting to come in/.test(setup), 'set up: the switch and the list have their words');
 const members = setup.slice(setup.indexOf('function membersTabHtml'), setup.indexOf('function phasesTabHtml'));
 ok(/state\.owner && !space\.isLobby[\s\S]*setup-request-access[\s\S]*data-section|state\.owner && !space\.isLobby[\s\S]{0,3000}'waiting'/.test(members), 'set up: owners only, never the Lobby');
