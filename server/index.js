@@ -3230,7 +3230,8 @@ hostRouter.post('/api/host/environments/:slug/template/apply', requireHostAdmin,
 });
 // The demos the console may add, one per shipped template that has a demo file: [{ id, label, name, modules }] ("Travel
 // demo"). `modules` are the modules the demo needs that this server ships: [{ id, name }], and with ?environment=<slug>
-// also `on` (whether that environment has it on already), so the console offers only what is still off.
+// also `on` (whether that environment has it on already), so the console offers only what is still off, and per demo
+// `present` (whether it is in that environment now).
 hostRouter.get('/api/host/demos', requireHostAdmin, (req, res) => {
   try {
     const slug = req.query.environment;
@@ -3245,9 +3246,12 @@ hostRouter.get('/api/host/demos', requireHostAdmin, (req, res) => {
     // With an environment: the names it shows (its own display names, the same as the answer's `turnedOn`), and no module its
     // plan leaves out.
     const shownName = (id) => (env && env.store.moduleDisplay(id).name) || shipped.get(id);
+    // With an environment, `present`: whether this demo is there (a marked space with its name), for Remove and Reset.
+    const present = (d) => env.store.spaces.some((sp) => sp.name === d.name && String(sp.description || '').startsWith(demoLoader.MARKER));
     res.json({
       demos: demoLoader.listDemos().map((d) => ({
         ...d,
+        ...(env ? { present: present(d) } : {}),
         modules: d.modules.filter((id) => shipped.has(id) && (!env || moduleAllowedFor(slug, id))).map((id) => ({ id, name: shownName(id), ...(on ? { on: on.has(id) } : {}) })),
       })),
     });
@@ -3298,91 +3302,158 @@ function loopbackFetch(url, { method = 'GET', headers = {}, body } = {}) {
     req.end();
   });
 }
+// The refusals every demo run starts with (add, reset, remove): an unknown environment, a suspended one, one that will not
+// open, and a run already going in it. `doing` finishes the sentences ("add the demo space"). Answers the environment.
+function demoRunEnvironment(slug, doing) {
+  const entry = hostRegistry.findEnvironment(slug);
+  if (!entry) throw new HostError('no such environment', 404);
+  if (entry.status === 'suspended') throw new HostError(`This ${word('environment')} is suspended. Turn it on first, then ${doing}.`, 409);
+  if (refusals.has(slug)) throw new HostError(`This ${word('environment')} will not open, so you cannot ${doing}. Restore a good backup first.`, 409);
+  if (demoRuns.has(slug)) throw new HostError(`The demo ${word('space')} is being added, reset or removed. Wait for it to finish.`, 409);
+  return environmentFor(slug);
+}
+// The demo a body names ({ demo: <template id> }), else the environment's template's own, else travel's.
+function demoAsked(req, env, verb) {
+  if (req.body !== undefined && req.body !== null && (typeof req.body !== 'object' || Array.isArray(req.body))) throw new HostError(`Send the demo to ${verb} as { "demo": "<name>" }, or nothing for this template's own.`, 400);
+  const own = env.store.templateRecord?.id || null;
+  const asked = (req.body || {}).demo;
+  if (asked === '') throw new HostError('Name a demo.', 400);
+  if (asked !== undefined && asked !== null && (typeof asked !== 'string' || !demoLoader.hasDemo(asked))) throw new HostError(`There is no demo called ${typeof asked === 'string' ? asked.slice(0, 40) : 'that'}.`, 400);
+  const usedTemplate = asked || (own && demoLoader.hasDemo(own) ? own : 'travel');
+  const demoFile = demoLoader.listDemos().find((d) => d.id === usedTemplate) || { label: 'demo', name: demoLoader.readDemoFile(usedTemplate).name };
+  return { own, asked, usedTemplate, demoFile };
+}
+// Whether this demo is in the environment now: a marked space with its name.
+const demoPresent = (env, demoFile) => env.store.spaces.some((sp) => sp.name === demoFile.name && String(sp.description || '').startsWith(demoLoader.MARKER));
+// The stored moderator ticks of a login on every space there is, member or not (the API lists only a person's present spaces).
+function demoModeratesOf(env) {
+  return (login) => {
+    const u = env.store.userByLogin(login);
+    if (!u || !u.spaces) return [];
+    return Object.entries(u.spaces).filter(([, e]) => e && e.permissions && e.permissions.moderator === true)
+      .map(([id]) => env.store.spaceById(id)).filter((sp) => sp && !sp.isLobby)
+      .map((sp) => ({ name: sp.name, description: sp.description, member: sp.members.includes(u.key) }));
+  };
+}
+// One demo run, as the demo run's own stand-in (never the host admin's login: an ordinary account may have that name; fixed
+// login, no password), with the run's mark set for its length. `run({ user, mark, session, base, headers })` does the work and
+// answers its result. A stand-in made here is taken away again when the run fails (as everyone is, it is in the Lobby while it
+// exists), and also when `keepStandIn(result)` says no. `doing` finishes the refusal of a host-demo account that is not the stand-in.
+async function withDemoRun(env, slug, envWord, run, { doing = 'added', keepStandIn = () => true } = {}) {
+  let user = env.store.userByLogin(DEMO_STANDIN_LOGIN);
+  if (user && (!user.hostAdmin || user.passwordHash)) throw new HostError(`A person called "${DEMO_STANDIN_LOGIN}" already has an account in this ${envWord('environment')}, so the demo cannot be ${doing}. Rename or remove that account first.`, 409);
+  const madeStandIn = !user;
+  if (!user) user = env.store.addUser({ login: DEMO_STANDIN_LOGIN, displayName: 'Host (demo)', role: 'admin', passwordHash: null, hostAdmin: true });
+  const mark = crypto.randomBytes(32).toString('base64url');
+  demoRuns.set(slug, mark);
+  let result;
+  try {
+    result = await run({
+      user,
+      base: `http://127.0.0.1:${listener.address().port}`,
+      headers: { host: `${slug}.${BASE_DOMAIN}`, [DEMO_RUN_HEADER]: mark },
+      session: { cookie: `${auth.COOKIE}=${auth.issueSession(env.store.sessionSecret, user)}` },
+    });
+  } finally {
+    demoRuns.delete(slug);
+    const gone = env.store.userByKey(user.key);
+    if (gone && ((!result && madeStandIn) || (result && !keepStandIn(result)))) { try { env.store.removeUser(user.key); } catch (e) { console.warn(`[${slug}] could not take away the demo's stand-in:`, e.message); } }
+  }
+  return result;
+}
+// A load (add or reset): the loader's run, its report answered as is.
+function loadDemoRun(req, env, slug, envWord, { usedTemplate, turnOn, updatePeople, doing }) {
+  return withDemoRun(env, slug, envWord, ({ base, headers, session }) => demoLoader.loadDemo({
+    base,
+    // The environment's own address, as people reach it (the scheme and port of the console's own request): the links the
+    // demo writes in chat and its guest link use it, never the loopback the loader's requests go to.
+    publicBase: `${auth.isSecure(req) ? 'https' : 'http'}://${slug}.${BASE_DOMAIN}${requestPort(req)}`,
+    headers,
+    templateId: usedTemplate,
+    today: new Date().toISOString().slice(0, 10),
+    session,
+    fetchImpl: loopbackFetch,
+    words: envWord,
+    turnOn,
+    updatePeople,
+    // The console's own path to turning modules on (a template's confirm: templates.turnOnModules, one at a time per environment).
+    turnOnModules: async (ids) => (await templateTurn(env, () => templates.turnOnModules(env, ids, templateOptions(env, slug)))).map((m) => ({ ...m, name: templateOptions(env, slug).name(m.id) })),
+    moderatesOf: demoModeratesOf(env),
+    // A plan's member limit, checked before any module is turned on or account made (the stand-in is already counted).
+    beforeChanges: ({ newLogins }) => {
+      const cap = hostRegistry.findEnvironment(slug)?.plan.members ?? null;
+      if (cap !== null && newLogins.length && env.store.users.length + newLogins.length > cap) throw new demoLoader.DemoError(`This ${envWord('environment')} is at its limit of ${cap} ${envWord('member', { many: true })}, and the demo adds ${newLogins.length}.`);
+    },
+  }), { doing });
+}
+// The modules the host ticked: a list of ids, each one this demo names and this server ships, checked before anything is made.
+function demoTicked(req, env, slug, envWord, usedTemplate) {
+  const ticked = (req.body || {}).modules;
+  if (ticked !== undefined && (!Array.isArray(ticked) || ticked.length > 50 || ticked.some((id) => typeof id !== 'string'))) throw new HostError(`Name the ${envWord('module', { many: true })} to turn on as a list of their ids.`, 400);
+  const turnOn = [...new Set(ticked || [])];
+  const envShown = (id) => env.store.moduleDisplay(id).name || bundledModules(BUNDLED_DIR).find((m) => m.id === id)?.name || id;
+  const needed = new Set(demoLoader.neededModules(demoLoader.readDemoFile(usedTemplate)));
+  const shipped = new Set(bundledModules(BUNDLED_DIR).map((m) => m.id));
+  for (const id of turnOn) {
+    if (id === 'chat') throw new HostError('Chat is always on, so it is not turned on here.', 400);
+    if (!needed.has(id)) throw new HostError(`The demo does not use "${Array.from(id).slice(0, 40).join('')}", so it can't be turned on with it.`, 400);
+    if (!shipped.has(id)) throw new HostError(`"${Array.from(id).slice(0, 40).join('')}" does not ship with this server, so it can't be turned on.`, 400);
+    if (!moduleAllowedFor(slug, id)) throw new HostError(`${envShown(id)} is not in this ${envWord('environment')}'s plan, so it can't be turned on.`, 400);
+  }
+  return { ticked, turnOn };
+}
+const sendDemoError = (err, res) => {
+  if (err instanceof demoLoader.DemoError) return res.status(409).json({ error: err.message, ...(err.turnedOn ? { turnedOn: err.turnedOn } : {}) });
+  sendHostError(err, res);
+};
 hostRouter.post('/api/host/environments/:slug/demo', requireHostAdmin, async (req, res) => {
   const slug = req.params.slug;
   try {
-    const entry = hostRegistry.findEnvironment(slug);
-    if (!entry) throw new HostError('no such environment', 404);
-    if (entry.status === 'suspended') throw new HostError(`This ${word('environment')} is suspended. Turn it on first, then add the demo ${word('space')}.`, 409);
-    if (refusals.has(slug)) throw new HostError(`This ${word('environment')} will not open, so the demo ${word('space')} cannot be added. Restore a good backup first.`, 409);
-    if (demoRuns.has(slug)) throw new HostError(`The demo ${word('space')} is being added. Wait for it to finish.`, 409);
-    const env = environmentFor(slug);
+    const env = demoRunEnvironment(slug, `add the demo ${word('space')}`);
     const envWord = (...a) => env.store.word(...a);
-    const own = env.store.templateRecord?.id || null;
-    if (req.body !== undefined && req.body !== null && (typeof req.body !== 'object' || Array.isArray(req.body))) throw new HostError('Send the demo to add as { "demo": "<name>" }, or nothing for this template\'s own.', 400);
-    const asked = (req.body || {}).demo;
-    if (asked === '') throw new HostError('Name a demo.', 400);
-    if (asked !== undefined && asked !== null && (typeof asked !== 'string' || !demoLoader.hasDemo(asked))) throw new HostError(`There is no demo called ${typeof asked === 'string' ? asked.slice(0, 40) : 'that'}.`, 400);
-    const usedTemplate = asked || (own && demoLoader.hasDemo(own) ? own : 'travel');
-    // The modules the host ticked: a list of ids, each one this demo names and this server ships, checked before anything is made.
-    const ticked = (req.body || {}).modules;
-    if (ticked !== undefined && (!Array.isArray(ticked) || ticked.length > 50 || ticked.some((id) => typeof id !== 'string'))) throw new HostError(`Name the ${envWord('module', { many: true })} to turn on as a list of their ids.`, 400);
+    const { own, asked, usedTemplate, demoFile } = demoAsked(req, env, 'add');
+    const { ticked, turnOn } = demoTicked(req, env, slug, envWord, usedTemplate);
     // `updatePeople: true` re-applies the cast's names and pictures to the demo accounts already here and makes no space.
     const updatePeople = (req.body || {}).updatePeople;
     if (updatePeople !== undefined && typeof updatePeople !== 'boolean') throw new HostError('updatePeople must be true or false.', 400);
     if (updatePeople === true && ticked !== undefined && ticked.length) throw new HostError(`Updating the demo people turns no ${envWord('module', { many: true })} on.`, 400);
-    const turnOn = [...new Set(ticked || [])];
-    const envShown = (id) => env.store.moduleDisplay(id).name || bundledModules(BUNDLED_DIR).find((m) => m.id === id)?.name || id;
-    const needed = new Set(demoLoader.neededModules(demoLoader.readDemoFile(usedTemplate)));
-    const shipped = new Set(bundledModules(BUNDLED_DIR).map((m) => m.id));
-    for (const id of turnOn) {
-      if (id === 'chat') throw new HostError('Chat is always on, so it is not turned on here.', 400);
-      if (!needed.has(id)) throw new HostError(`The demo does not use "${Array.from(id).slice(0, 40).join('')}", so it can't be turned on with it.`, 400);
-      if (!shipped.has(id)) throw new HostError(`"${Array.from(id).slice(0, 40).join('')}" does not ship with this server, so it can't be turned on.`, 400);
-      if (!moduleAllowedFor(slug, id)) throw new HostError(`${envShown(id)} is not in this ${envWord('environment')}'s plan, so it can't be turned on.`, 400);
-    }
     // One of each demo: a marked space with this demo's name is this demo, already there. Another demo may sit beside it.
-    const demoFile = demoLoader.listDemos().find((d) => d.id === usedTemplate) || { label: 'demo', name: demoLoader.readDemoFile(usedTemplate).name };
-    if (updatePeople !== true && env.store.spaces.some((sp) => sp.name === demoFile.name && String(sp.description || '').startsWith(demoLoader.MARKER))) throw new HostError(`The ${demoFile.label} is already there. Delete its ${envWord('space')}, then add it again.`, 409);
-    // The demo run's own stand-in, never the host admin's login (an ordinary account may have that name): fixed login, no password.
-    let user = env.store.userByLogin(DEMO_STANDIN_LOGIN);
-    if (user && (!user.hostAdmin || user.passwordHash)) throw new HostError(`A person called "${DEMO_STANDIN_LOGIN}" already has an account in this ${envWord('environment')}, so the demo cannot be added. Rename or remove that account first.`, 409);
-    // Made here when there is none; a run that fails takes it away again (finally, below), so a refused load leaves no
-    // stand-in behind (as everyone is, it is in the Lobby while it exists).
-    const madeStandIn = !user;
-    if (!user) user = env.store.addUser({ login: DEMO_STANDIN_LOGIN, displayName: 'Host (demo)', role: 'admin', passwordHash: null, hostAdmin: true });
-    const mark = crypto.randomBytes(32).toString('base64url');
-    demoRuns.set(slug, mark);
-    let report;
-    try {
-      report = await demoLoader.loadDemo({
-        base: `http://127.0.0.1:${listener.address().port}`,
-        // The environment's own address, as people reach it (the scheme and port of the console's own request): the links the
-        // demo writes in chat and its guest link use it, never the loopback the loader's requests go to.
-        publicBase: `${auth.isSecure(req) ? 'https' : 'http'}://${slug}.${BASE_DOMAIN}${requestPort(req)}`,
-        headers: { host: `${slug}.${BASE_DOMAIN}`, [DEMO_RUN_HEADER]: mark },
-        templateId: usedTemplate,
-        today: new Date().toISOString().slice(0, 10),
-        session: { cookie: `${auth.COOKIE}=${auth.issueSession(env.store.sessionSecret, user)}` },
-        fetchImpl: loopbackFetch,
-        words: envWord,
-        turnOn,
-        updatePeople: updatePeople === true,
-        // The console's own path to turning modules on (a template's confirm: templates.turnOnModules, one at a time per environment).
-        turnOnModules: async (ids) => (await templateTurn(env, () => templates.turnOnModules(env, ids, templateOptions(env, slug)))).map((m) => ({ ...m, name: templateOptions(env, slug).name(m.id) })),
-        // The stored moderator ticks of a login on every space there is, member or not (the API lists only a person's present spaces).
-        moderatesOf: (login) => {
-          const u = env.store.userByLogin(login);
-          if (!u || !u.spaces) return [];
-          return Object.entries(u.spaces).filter(([, e]) => e && e.permissions && e.permissions.moderator === true)
-            .map(([id]) => env.store.spaceById(id)).filter((sp) => sp && !sp.isLobby)
-            .map((sp) => ({ name: sp.name, description: sp.description, member: sp.members.includes(u.key) }));
-        },
-        // A plan's member limit, checked before any module is turned on or account made (the stand-in is already counted).
-        beforeChanges: ({ newLogins }) => {
-          const cap = hostRegistry.findEnvironment(slug)?.plan.members ?? null;
-          if (cap !== null && newLogins.length && env.store.users.length + newLogins.length > cap) throw new demoLoader.DemoError(`This ${envWord('environment')} is at its limit of ${cap} ${envWord('member', { many: true })}, and the demo adds ${newLogins.length}.`);
-        },
-      });
-    } finally {
-      demoRuns.delete(slug);
-      if (!report && madeStandIn) { try { env.store.removeUser(user.key); } catch (e) { console.warn(`[${slug}] could not take away the demo's stand-in:`, e.message); } }
-    }
+    if (updatePeople !== true && demoPresent(env, demoFile)) throw new HostError(`The ${demoFile.label} is already there. Reset it, or remove it and add it again.`, 409);
+    const report = await loadDemoRun(req, env, slug, envWord, { usedTemplate, turnOn, updatePeople: updatePeople === true, doing: 'added' });
     res.set('Cache-Control', 'no-store').json({ ...report, template: own, usedTemplate, fellBack: !asked && usedTemplate !== own });
-  } catch (err) {
-    if (err instanceof demoLoader.DemoError) return res.status(409).json({ error: err.message, ...(err.turnedOn ? { turnedOn: err.turnedOn } : {}) });
-    sendHostError(err, res);
-  }
+  } catch (err) { sendDemoError(err, res); }
+});
+// Resets a demo (plan-demo-space.md, "Reset = the same run"): the loader's own rerun, which erases the marked space only after
+// every refusal has passed and builds it again from today, with new one-time passwords for its demo people. Body as the add's:
+// { demo, modules } (the modules the host ticks; those already on stay on). 404 when the demo is not there.
+hostRouter.post('/api/host/environments/:slug/demo/reset', requireHostAdmin, async (req, res) => {
+  const slug = req.params.slug;
+  try {
+    const env = demoRunEnvironment(slug, 'reset the demo');
+    const envWord = (...a) => env.store.word(...a);
+    const { own, usedTemplate, demoFile } = demoAsked(req, env, 'reset');
+    const { turnOn } = demoTicked(req, env, slug, envWord, usedTemplate);
+    if (!demoPresent(env, demoFile)) throw new HostError(`The ${demoFile.label} is not in this ${envWord('environment')}, so there is nothing to reset. Add it instead.`, 404);
+    const report = await loadDemoRun(req, env, slug, envWord, { usedTemplate, turnOn, updatePeople: false, doing: 'reset' });
+    res.set('Cache-Control', 'no-store').json({ ...report, reset: true, template: own, usedTemplate });
+  } catch (err) { sendDemoError(err, res); }
+});
+// Removes a demo (plan-demo-space.md, "Remove"; Thomas, 2026-12-18, #1821): its marked space and the demo people only it uses,
+// by the loader's own fences (demoLoader.removeDemo). Body or query: { demo } (the template id; else this template's own).
+// Answers { removed: true, spaces, people, kept }; 404 when the demo is not there. The stand-in is taken away with the last demo.
+hostRouter.delete('/api/host/environments/:slug/demo', requireHostAdmin, async (req, res) => {
+  const slug = req.params.slug;
+  try {
+    const env = demoRunEnvironment(slug, 'remove the demo');
+    const envWord = (...a) => env.store.word(...a);
+    if ((req.body === undefined || req.body === null) && typeof req.query.demo === 'string') req.body = { demo: req.query.demo };
+    const { usedTemplate, demoFile } = demoAsked(req, env, 'remove');
+    if (!demoPresent(env, demoFile)) throw new HostError(`The ${demoFile.label} is not in this ${envWord('environment')}, so there is nothing to remove.`, 404);
+    const report = await withDemoRun(env, slug, envWord, ({ base, headers, session }) => demoLoader.removeDemo({
+      base, headers, session, templateId: usedTemplate, fetchImpl: loopbackFetch, words: envWord, moderatesOf: demoModeratesOf(env),
+    }), { doing: 'removed', keepStandIn: () => env.store.spaces.some((sp) => String(sp.description || '').startsWith(demoLoader.MARKER)) });
+    res.set('Cache-Control', 'no-store').json({ ...report, usedTemplate });
+  } catch (err) { sendDemoError(err, res); }
 });
 hostRouter.delete('/api/host/environments/:slug', requireHostAdmin, (req, res) => {
   try {

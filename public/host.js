@@ -1003,6 +1003,11 @@ function renderDemoPicker(t) {
 function renderDemoModules() {
   const box = $('env-demo-modules');
   const picked = demos.find((d) => d.id === $('env-demo-select').value);
+  // The picked demo is there: Reset and Remove instead of Add (`present` comes with the list asked for this environment).
+  const present = Boolean(picked && picked.present);
+  $('env-demo-add').hidden = present;
+  $('env-demo-reset').hidden = !present;
+  $('env-demo-remove').hidden = !present;
   const off = ((picked && picked.modules) || []).filter((m) => m.on === false);
   box.replaceChildren();
   box.hidden = !off.length;
@@ -1035,16 +1040,25 @@ async function refreshDemoOffer(slug) {
 }
 $('env-demo-select').addEventListener('change', renderDemoModules);
 // Demo space: one request that can take a while; the report is written with textContent, the passwords shown once.
-async function runDemoRequest(b, body, busy, done) {
+const DEMO_BUTTONS = ['env-demo-add', 'env-demo-update', 'env-demo-reset', 'env-demo-remove'];
+async function runDemoRequest(b, body, busy, done, { method = 'POST', path = '' } = {}) {
   const box = $('env-demo-report');
   box.hidden = true;
   box.replaceChildren();
-  for (const x of [$('env-demo-add'), $('env-demo-update')]) x.disabled = true;
+  for (const id of DEMO_BUTTONS) $(id).disabled = true;
   b.setAttribute('aria-busy', 'true');
   say($('env-demo-status'), busy);
   try {
-    const r = await api('POST', `/api/host/environments/${encodeURIComponent(page.slug)}/demo`, body);
+    const r = await api(method, `/api/host/environments/${encodeURIComponent(page.slug)}/demo${path}`, body);
     const line = (text) => { const p = document.createElement('p'); p.textContent = text; box.append(p); };
+    if (r.removed) {
+      say($('env-demo-status'), done(r));
+      for (const s of r.spaces || []) line(`Removed: ${s.name}`);
+      if ((r.people || []).length) line(`Demo people removed: ${r.people.map((p) => p.displayName).join(', ')}.`);
+      for (const k of r.kept || []) line(k.why);
+      box.hidden = false;
+      return;
+    }
     if (r.demo === false) { say($('env-demo-status'), r.message || 'There is no demo for this template.', true); return; }
     const picked = demos.find((d) => d.id === $('env-demo-select').value);
     say($('env-demo-status'), done(r, picked));
@@ -1064,16 +1078,46 @@ async function runDemoRequest(b, body, busy, done) {
   } catch (err) {
     say($('env-demo-status'), err.message, true);
   } finally {
-    for (const x of [$('env-demo-add'), $('env-demo-update')]) x.disabled = false;
+    for (const id of DEMO_BUTTONS) $(id).disabled = false;
     b.removeAttribute('aria-busy');
-    refreshDemoOffer(page.slug);
-    b.focus();
+    await refreshDemoOffer(page.slug);
+    // The button pressed may be hidden now: after Add, focus goes to Reset demo; after Remove, to Add demo space.
+    (b.hidden ? ['env-demo-reset', 'env-demo-add'].map((id) => $(id)).find((x) => !x.hidden) || $('env-demo-select') : b).focus();
   }
 }
 $('env-demo-add').addEventListener('click', () => runDemoRequest($('env-demo-add'),
   { demo: $('env-demo-select').value, modules: [...$('env-demo-modules').querySelectorAll('input:checked')].map((i) => i.value) },
   'Adding the demo space. This can take a minute.',
   (r, picked) => (r.fellBack ? 'Added the demo space. This template has no demo of its own, so the travel demo was used.' : `Added the ${picked ? picked.label : 'demo'}.`)));
+// Reset and Remove, each asked first. Reset is the same run as Add again, from today; Remove takes away only what a demo made.
+$('env-demo-reset').addEventListener('click', async () => {
+  const picked = demos.find((d) => d.id === $('env-demo-select').value);
+  if (!picked) return;
+  const ok = await confirmDialog({
+    title: `Reset the ${picked.label}?`,
+    message: `Its ${word('space')} is emptied and filled again with dates from today, and the demo people get new passwords. Anything people added to it is lost. Real ${word('space', { many: true })} and accounts are not touched.`,
+    action: 'Reset',
+    kind: 'destructive',
+  });
+  if (!ok) return;
+  runDemoRequest($('env-demo-reset'),
+    { demo: picked.id, modules: [...$('env-demo-modules').querySelectorAll('input:checked')].map((i) => i.value) },
+    'Resetting the demo. This can take a minute.',
+    () => `Reset the ${picked.label}.`,
+    { path: '/reset' });
+});
+$('env-demo-remove').addEventListener('click', async () => {
+  const picked = demos.find((d) => d.id === $('env-demo-select').value);
+  if (!picked) return;
+  const ok = await confirmDialog({
+    title: `Remove the ${picked.label}?`,
+    message: `Its ${word('space')} "${picked.name}" is deleted with its objects, files and chat, and so are the demo people no other ${word('space')} uses. Real ${word('space', { many: true })} and accounts are not touched.`,
+    action: 'Remove',
+    kind: 'destructive',
+  });
+  if (!ok) return;
+  runDemoRequest($('env-demo-remove'), { demo: picked.id }, 'Removing the demo.', () => `Removed the ${picked.label}.`, { method: 'DELETE' });
+});
 // Update the demo people: the cast's current names and pictures for the demo accounts already here; no space is made.
 $('env-demo-update').addEventListener('click', () => runDemoRequest($('env-demo-update'), { updatePeople: true },
   'Updating the demo people.',

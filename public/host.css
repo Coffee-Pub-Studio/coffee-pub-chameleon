@@ -47,6 +47,7 @@ fieldset.hc-part > legend.hc-part-name + * { clear: both; }
 .hc-inline > :is(input, select) { flex: 1 1 160px; min-width: 0; width: auto; }
 .hc-sub { margin: 0; }
 .hc-folder code { overflow-wrap: anywhere; }
+#env-demo-report { overflow-wrap: anywhere; } /* a guest link and the passwords have no spaces: they wrap on a phone */
 
 
 /* ---- the Server's own pieces ---- */
