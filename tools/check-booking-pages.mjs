@@ -12,7 +12,9 @@
  * `booking`, the switch off, the hook not approved; Roles (off for members and moderators, never a guest's or an agent's);
  * each field's limit refused with its sentence and nothing kept; the defaults; made, listed, its address copied again (its
  * maker's only), changed, paused, New address, deleted; another person's page is 404; at most 10; an owner may always;
- * the bookings list; a person deleted takes theirs; turned off and on again, the records stay.
+ * the bookings list; a person deleted takes theirs; turned off and on again, the records stay; the module's context
+ * (host.can('booking'), GitHub #1565) says booking only while the switch is on, the hook approved and the person holds the
+ * permission.
  * Not checked here: the public routes (tools/check-booking.mjs), the pages in a browser.
  */
 import assert from 'node:assert/strict';
@@ -102,6 +104,9 @@ try {
   const call = (method, url, cookie, body, o = {}) => send(S, method, url, { cookie, body, ...o });
   const { admin, people, space, other } = await setUp(S, { switchOn: false, permitMembers: false });
   const PAGES = '/api/modules/calendar/booking-pages';
+  // What host.can('booking') reads (the module's context answer, GitHub #1565): true only while the module offers booking pages here.
+  const CONTEXT = '/api/modules/calendar/context';
+  const canBook = async (cookie) => (await send(S, 'GET', CONTEXT, { cookie })).json?.permissions?.booking;
 
   // A single install with nothing set: the switch is off and every route says so.
   same((await call('GET', '/api/settings', admin)).json.settings.bookingPages, false, 'settings: bookingPages false at first');
@@ -113,7 +118,9 @@ try {
   const listed = (await call('GET', '/api/modules', admin)).json.modules.find((x) => x.id === 'calendar');
   same([listed.booking, listed.hooks.booking, listed.sharingReasons.bookingPages], [true, true, null], 'the Calendar offers booking pages, its hook approved on install, nothing waiting');
   same((await call('PATCH', '/api/settings', people.ola.token, { bookingPages: 'yes' })).status, 400, 'the switch is true or false');
+  same(await canBook(admin), false, 'the switch off: the context says no booking, even to the admin who holds the permission');
   same((await call('PATCH', '/api/settings', people.ola.token, { bookingPages: true })).json.settings?.bookingPages, true, 'an owner turns it on');
+  same(await canBook(admin), true, 'the switch on: the context says booking to the admin');
 
   // Roles: off for members and moderators, never a guest's or an agent's.
   const roles = (await call('GET', '/api/roles', admin)).json;
@@ -146,9 +153,12 @@ try {
   const noBooking = await call('GET', '/api/modules/stream/booking-pages', admin);
   same([noBooking.status, noBooking.json], [404, { error: 'There is no such module.' }], 'a module without booking: 404');
 
+  same(await canBook(people.pat.token), false, 'a member without the permission: the context says no booking');
+
   // Members given the permission in Roles.
   same((await call('PATCH', '/api/roles/member', admin, { 'module.calendar.booking': true })).status, 200, 'Roles gives members the permission');
   const pat = (method, url, body) => call(method, url, people.pat.token, body);
+  same(await canBook(people.pat.token), true, 'a member with the permission: the context says booking');
 
   // Each field's limit.
   const good = { ...OPEN_PAGE };
@@ -305,8 +315,10 @@ try {
   // The switch off stops everything and keeps it; on again, back.
   same((await call('PATCH', '/api/settings', admin, { bookingPages: false })).status, 200, 'the switch off');
   same([(await send(S, 'GET', `/api/shared/${T2}`)).json, (await pat('GET', PAGES)).json], [ENDED, OFF], 'the address answers as ended, the routes refuse');
+  same([await canBook(people.pat.token), await canBook(admin)], [false, false], 'the switch off: the context says no booking to anyone');
   same((await call('PATCH', '/api/settings', admin, { bookingPages: true })).status, 200, 'on again');
   same((await send(S, 'GET', `/api/shared/${T2}`)).json.kind, 'booking-page', 'and the page is back');
+  same(await canBook(people.pat.token), true, 'on again: the context says booking');
 
   // The hook not approved: as an update that newly asks for it leaves it (the registry edited, then a restart).
   await S.stop();
@@ -319,6 +331,7 @@ try {
   const notApproved = await send(S, 'GET', PAGES, { cookie: people.pat.token });
   same([notApproved.status, notApproved.json], [403, { error: 'this module is not approved for the booking hook yet; an owner approves its update in Manage > Modules' }], 'the hook not approved: 403');
   same((await send(S, 'GET', `/api/shared/${OT}`)).json, ENDED, 'and no page opens');
+  same([await canBook(people.pat.token), await canBook(admin)], [false, false], 'the hook not approved: the context says no booking');
   const waits = (await send(S, 'GET', '/api/modules', { cookie: admin })).json.modules.find((x) => x.id === 'calendar').sharingReasons.bookingPages;
   same(waits?.hooks, ['booking'], 'Calendar sharing says the switch waits on the hook');
   same((await send(S, 'PATCH', '/api/modules/calendar', { cookie: admin, body: { enabled: false } })).status, 200, 'the Calendar off');

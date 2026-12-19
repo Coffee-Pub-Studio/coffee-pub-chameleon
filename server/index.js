@@ -17704,7 +17704,11 @@ app.get('/api/modules/:id/context', (req, res) => {
   const phases = Array.isArray(look.phases) ? look.phases : [];
   res.json({
     user: who.keyed ? { key: 'viewer', name: 'Viewer', role: 'viewer' } : who.user ? { key: who.user.key, name: who.user.displayName, role: who.user.role } : { key: 'guest', name: word('guest', { cap: true }), role: 'guest' },
-    permissions: Object.fromEntries(manifest.permissions.map((p) => [p.key, Boolean(perms[`module.${manifest.id}.${p.key}`])])),
+    // `permissions`: the module's own, as this person holds them here. A booking module's `booking` is also off while it
+    // offers no booking pages here (the owner's switch off, its hook not approved: server/booking.js), so host.can('booking')
+    // never sends a page to routes that would refuse it (GitHub #1565). Read once per page, at its hello.
+    permissions: Object.fromEntries(manifest.permissions.map((p) => [p.key, Boolean(perms[`module.${manifest.id}.${p.key}`])
+      && (p.key !== 'booking' || !manifest.booking || bookingKinds.offers(ctx))])),
     // `nav`: the admin allowed this module into the primary nav (surfaces.page.nav), which is what lets a system-wide
     // tool of its own into that bar (host.nav.set; see api-module-sdk.md, "Registering into the nav bars").
     // `name` and `icon`: what this environment calls the module and shows it as (its display name and icon, else its own).
