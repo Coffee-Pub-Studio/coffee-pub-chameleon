@@ -24,7 +24,8 @@
  *   - phase 3, where things stand, as cards (plan-home-vision.md, decision 8, the 5b picture): Home's space cards draw from the
  *     read's `spaces` and `needs` (a seeded answer: its order, one sentence of what the space needs from me, its phase words with
  *     the pace's arrow and words, the thin track, the Budget bar with its words and age, "N new since ..." and the faces), in the
- *     server's order with the quiet ones ("Nothing needs you here", one line) last, the first that needs me the large one, each
+ *     server's order with the quiet ones ("Nothing needs you here", one line, and "· N finished this week" when the row says more
+ *     than 0) last, the first that needs me the large one, each
  *     with one link (one stop) that enters its space; a space's and a fact's markup-like words drawn as text; an owner's ask row
  *     opens where it is answered (the bell's link, "/?setup=<space>#members"); a failing read still leaves a card per space, by
  *     name, that enters it; a person with one space has one card and still lands on Today, one with none has no cards and no
@@ -106,6 +107,9 @@ async function main() {
     const A = await space('Portugal', [mia]);
     const B = await space('Linden Bakery', [mia]);
     const C = await space('Otto Only', []);
+    // Two spaces with nothing for mia: quiet lines on Home (one with objects finished this week in the seeded read, one without).
+    const Q1 = await space('Spring Garden', [mia]);
+    const Q2 = await space('Book Club', [mia]);
     // The server's day (its clock is the screenshot tool's), so the dates below are its own.
     const day0 = (await call('mia', 'GET', '/api/today?tz=UTC')).json.day;
     const day = (n) => new Date(Date.parse(`${day0}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
@@ -366,9 +370,9 @@ async function main() {
       expect(e.line === 'error' && e.rows === 0 && e.who, `the error state is ${JSON.stringify(e)}`);
       expect(e.sideways <= 1, `390, error: Home scrolls sideways by ${e.sideways}px`);
       // The read failed: a row per space still, its name and its one link in, and nothing the read would have said.
-      expect(await until(tab, `document.querySelectorAll('#spaces .space-choice').length === 2`, 'rows with the read down'), 'a failed read left no space rows');
+      expect(await until(tab, `document.querySelectorAll('#spaces .space-choice').length === 4`, 'rows with the read down'), 'a failed read left no space rows');
       const down = await tab.eval(`[...document.querySelectorAll('#spaces .space-choice')].map((c) => ({ id: c.dataset.space, name: c.querySelector('.space-choice-name').textContent, href: c.querySelector('a.sdk-open[data-go]')?.getAttribute('href') || '', said: !c.querySelector('[data-where]').hidden || !c.querySelector('[data-lead]').hidden || !c.querySelector('[data-track]').hidden || !c.querySelector('[data-money]').hidden || c.hasAttribute('data-quiet') }))`);
-      expect(down.length === 2 && down.every((r) => r.href === `/#join=${r.id}` && r.name && !r.said), `with the read down the rows are ${JSON.stringify(down)}`);
+      expect(down.length === 4 && down.every((r) => r.href === `/#join=${r.id}` && r.name && !r.said), `with the read down the rows are ${JSON.stringify(down)}`);
       fail = false;
       await tab.click('#today-retry');
       expect(await until(tab, `document.querySelectorAll('#today .today-then-row').length === 3 && !document.getElementById('today-error')`, 'rows after Retry'), 'Retry did not bring the rows');
@@ -477,6 +481,9 @@ async function main() {
             doors: [{ module: 'calendar', name: 'Calendar', needs: 0 }, { module: 'chat', name: 'Chat', needs: 0 }, { module: 'polls', name: 'Polls', needs: 1 }, { module: 'notes', name: 'Notes', needs: 0 }, { module: 'todo', name: 'To-do', needs: 2 }, { module: 'files', name: 'Files', needs: 0 }], factsAt: new Date(Date.parse(`${day0}T09:00:00Z`) - 3 * 86400000 - 3600000).toISOString(), // three days before the page's clock (the screenshot tool's day) needs: 0, changed: 0, visited: null,
             phases: { measure: 'dates', words: 'Pre-Trip · day 6 of 15', label: { of: 'Phase 3 of 5', name: 'Pre-Trip', color: '#008080' }, tally: '', pace: null, next: 'Trip in 10 days', nextPhase: { name: 'Trip', days: 10 }, countdown: { days: 10, words: '10 days to Trip' }, said: 'Phase 3 of 5, Pre-Trip',
               segments: [{ id: 'a', kind: 'phase', state: 'past', color: '#1e5fd0', icon: '', days: 12, names: ['Planning'], dates: ['Nov 1 to 12'], progress: null, fill: null, tip: 'Planning' }, { id: 'b', kind: 'phase', state: 'current', color: '#008080', icon: '', days: 15, names: ['Pre-Trip'], dates: ['Dec 12 to 26'], progress: 0.4, fill: null, tip: 'Pre-Trip, now' }, { id: 'c', kind: 'phase', state: 'ahead', color: '#2e9e3e', icon: '', days: 10, names: ['Trip'], dates: ['Dec 27 to Jan 5'], progress: null, fill: null, tip: 'Trip' }] } },
+          // Quiet: nothing needs mia, nothing new, not behind. Spring Garden had 2 finished this week, Book Club none.
+          { id: Q1, name: 'Spring Garden', icon: '', here: 0, inCall: 0, faces: [], facts: [], factsAt: null, needs: 0, changed: 0, finished: 2, finishedBefore: 0, visited: null, doors: [{ module: 'todo', name: 'To-do', needs: 0 }], phases: null },
+          { id: Q2, name: 'Book Club', icon: '', here: 0, inCall: 0, faces: [], facts: [], factsAt: null, needs: 0, changed: 0, finished: 0, finishedBefore: 0, visited: null, doors: [], phases: null },
         ],
         // What is new: Linden Bakery, two lines of To-do (two kinds) and messages, with a name the overview never says.
         since: new Date(Date.parse(`${day0}T09:00:00Z`) - 2 * 86400000).toISOString(),
@@ -527,7 +534,7 @@ async function main() {
             bMoney: !b.querySelector('[data-money]').hidden,
             aLead: a.querySelector('[data-lead]').textContent, bLead: b.querySelector('[data-lead]').textContent, bLeadTone: b.querySelector('[data-lead]').dataset.tone || '',
             fresh: b.querySelector('[data-new]').textContent, aFresh: a.querySelector('[data-new]').textContent, bFresh0: [...document.querySelectorAll('#spaces .space-choice[data-space]:not([data-space="'+${JSON.stringify(A)}+'"]):not([data-space="'+${JSON.stringify(B)}+'"]) [data-new]')].map((x) => x.textContent), sum: document.getElementById('today-summary').textContent, faces: b.querySelectorAll('[data-faces] .sdk-avatar').length,
-            sizes: rows.map((c) => c.dataset.size || ''), quiet: rows.filter((c) => c.hasAttribute('data-quiet')).map((c) => ({ id: c.dataset.space, lead: c.querySelector('[data-lead]').textContent, where: !c.querySelector('[data-where]').hidden })),
+            sizes: rows.map((c) => c.dataset.size || ''), quiet: rows.filter((c) => c.hasAttribute('data-quiet')).map((c) => ({ id: c.dataset.space, lead: c.querySelector('[data-lead]').textContent, where: !c.querySelector('[data-where]').hidden, foot: !c.querySelector('[data-foot]').hidden, h: Math.round(c.getBoundingClientRect().height) })),
             initial: b.querySelector('[data-initial]').textContent,
             stops: rows.map(stops), links: rows.map((c) => c.querySelectorAll('a.sdk-open[data-go]').length), hrefs: rows.map((c) => c.querySelector('a.sdk-open[data-go]')?.getAttribute('href')),
             said: a.querySelector('[data-said]').textContent, describedBy: a.querySelector('a[data-go]').getAttribute('aria-describedby'),
@@ -582,15 +589,21 @@ async function main() {
         expect(r.bLead === '1 thing is 2 days late.' && r.bLeadTone === 'danger' && r.aLead === '2 things need you.', `${size}: the sentences are "${r.bLead}" (${r.bLeadTone}), "${r.aLead}"`);
         expect(/^3 new since \S.* · 1 finished this week$/.test(r.fresh) && r.aFresh === '3 finished this week, 2 fewer than last week', `${size}: what is new says "${r.fresh}" (Portugal's: "${r.aFresh}")`);
         // Finished this week (phase 12): 1 (singular) on Linden Bakery with no week before (no comparison), 3 on Portugal against 5 the
-        // week before, nothing said on cards whose row says 0; the summary adds the sums (4 against 5).
+        // week before, nothing said in the foot of cards whose row says 0 (or of a quiet card); the summary adds the sums, Spring Garden's
+        // 2 with them (6 against 5).
         expect(r.bFresh0.every((t) => !/finished/.test(t)), `${size}: a card with none finished says "${r.bFresh0}"`);
-        expect(/\b4 things finished this week, 1 fewer than last week\.$/.test(r.sum), `${size}: the summary is "${r.sum}"`);
+        expect(/\b6 things finished this week, 1 more than last week\.$/.test(r.sum), `${size}: the summary is "${r.sum}"`);
         // The Budget bar, only where a fact has a share: its words (as text), its age, the bar at its share, hidden from a screen reader.
         expect(r.money === evil && r.age === '3 days ago' && r.moneyBar === '50%' && r.moneyHidden === 'true' && !r.bMoney, `${size}: the Budget line is "${r.money}" (${r.age}, ${r.moneyBar}, aria-hidden ${r.moneyHidden}; Linden's shown: ${r.bMoney})`);
         expect(r.faces === 1 && r.initial === 'L', `${size}: ${r.faces} faces on Linden Bakery, not 1 (initial "${r.initial}")`);
         // The first card that needs me is the large one; a space with nothing for me is one quiet line, after the rest.
         expect(r.sizes[0] === 'large' && r.sizes.slice(1).every((x) => x !== 'large'), `${size}: the card sizes are ${JSON.stringify(r.sizes)}`);
-        expect(r.quiet.every((q) => q.lead === 'Nothing needs you here' && !q.where) && !r.quiet.some((q) => q.id === A || q.id === B), `${size}: the quiet cards are ${JSON.stringify(r.quiet)}`);
+        expect(r.quiet.every((q) => !q.where) && !r.quiet.some((q) => q.id === A || q.id === B), `${size}: the quiet cards are ${JSON.stringify(r.quiet)}`);
+        // A quiet card is one line and says what was finished there this week when anything was, in that line (not in a foot): Spring
+        // Garden "Nothing needs you here · 2 finished this week", Book Club "Nothing needs you here" alone.
+        const q1 = r.quiet.find((q) => q.id === Q1); const q2 = r.quiet.find((q) => q.id === Q2);
+        expect(q1 && q1.lead === 'Nothing needs you here · 2 finished this week' && !q1.foot && q2 && q2.lead === 'Nothing needs you here' && !q2.foot && r.quiet.length === 2, `${size}: the quiet cards are ${JSON.stringify(r.quiet)}`);
+        expect(r.quiet.every((q) => q.h <= (size === 390 ? 80 : 60)), `${size}: a quiet card is more than one line ${JSON.stringify(r.quiet)}`);
         const firstQuiet = r.order.findIndex((id) => r.quiet.some((q) => q.id === id));
         expect(firstQuiet === -1 || r.order.slice(firstQuiet).every((id) => r.quiet.some((q) => q.id === id)), `${size}: a card that needs me comes after a quiet one (${JSON.stringify(r.order)})`);
         expect(r.pwn === 0 && r.imgs === 0 && r.said.includes(evil), `${size}: a fact's markup ran (${r.pwn}, ${r.imgs} images)`);
