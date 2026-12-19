@@ -15,16 +15,16 @@ const tools = path.dirname(fileURLToPath(import.meta.url));
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'drift-scope-'));
 const allowDir = path.join(tmp, 'allow');
 fs.mkdirSync(allowDir);
-for (const n of ['check-no-raw-colours', 'check-type-scale', 'check-breakpoints', 'check-spacing']) {
+for (const n of ['check-no-raw-colours', 'check-type-scale', 'check-breakpoints', 'check-spacing', 'check-touch']) {
   fs.writeFileSync(path.join(allowDir, `${n}-allow.json`), '{"about":"test","counts":{}}\n');
 }
 
 const BAD = '.a { color: #123456; font-size: 15px; font-weight: 300; padding: 7px; }\n@media (max-width: 500px) { .a { margin: 0; } }\n';
-function run(check, files) {
+function run(check, files, args = []) {
   const root = fs.mkdtempSync(path.join(tmp, 'tree-'));
   fs.mkdirSync(path.join(root, 'public', 'sdk'), { recursive: true });
   for (const [rel, text] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); fs.writeFileSync(path.join(root, rel), text); }
-  const r = spawnSync(process.execPath, [path.join(tools, `${check}.mjs`)], { env: { ...process.env, DRIFT_ROOT: root, DRIFT_ALLOW_DIR: allowDir }, encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [path.join(tools, `${check}.mjs`), ...args], { env: { ...process.env, DRIFT_ROOT: root, DRIFT_ALLOW_DIR: allowDir }, encoding: 'utf8' });
   return { ok: r.status === 0, out: r.stdout + r.stderr };
 }
 
@@ -62,5 +62,29 @@ assert.ok(run('check-type-scale', { 'public/sdk/system.css': FACE }).ok, 'font-w
 const real = run('check-type-scale', { 'public/sdk/system.css': `${FACE}.x { font-weight: 300; }\n` });
 assert.ok(!real.ok && /weight 300/.test(real.out), `a real font-weight 300 outside @font-face still fails\n${real.out}`);
 
+// The input and the sideways phone (plan-phone-experience.md, step 3): check-breakpoints allows (pointer: coarse), (hover: none),
+// (any-pointer: fine) and (orientation: landscape) with (max-height: 500px); any other input, orientation or height form fails.
+const mq = (q) => ({ 'public/a.css': `@media ${q} { .a { margin: 0; } }\n` });
+for (const q of ['(pointer: coarse)', '(hover: none)', '(max-width: 640px), (pointer: coarse)', '(pointer: coarse) and (orientation: landscape) and (max-height: 500px)']) {
+  const r = run('check-breakpoints', mq(q));
+  assert.ok(r.ok, `check-breakpoints: ${q} is allowed\n${r.out}`);
+}
+for (const q of ['(hover: hover)', '(pointer: fine)', '(orientation: portrait)', '(orientation: landscape)', '(max-height: 500px)', '(orientation: landscape) and (max-height: 600px)']) {
+  assert.ok(!run('check-breakpoints', mq(q)).ok, `check-breakpoints: ${q} fails`);
+}
+assert.ok(!run('check-breakpoints', { 'public/a.js': "matchMedia('(hover: hover)');\n" }).ok, 'check-breakpoints: an input form in a script\'s matchMedia fails');
+
+// check-touch's static part: a control shown only on :hover fails, unless the same rule answers :focus-visible or the file shows it
+// on a touch screen; a new drag in a module fails until it is recorded.
+const HOVER = '.tile .ctl { opacity: 0; }\n.tile:hover .ctl { opacity: 1; }\n';
+const touch = (files) => run('check-touch', files, ['--static']);
+assert.ok(!touch({ 'public/a.css': HOVER }).ok, 'check-touch: a control shown only on hover fails');
+assert.ok(!touch({ 'modules/m/src/m.css': '.r .x { display: none; }\n.r:hover .x { display: flex; }\n' }).ok, 'check-touch: display shown only on hover fails, in a module too');
+assert.ok(touch({ 'public/a.css': '.tile .ctl { opacity: 0; }\n.tile:hover .ctl, .tile:focus-within .ctl { opacity: 1; }\n' }).ok, 'check-touch: hover with :focus-within in the same rule passes');
+assert.ok(touch({ 'public/a.css': `${HOVER}@media (hover: none) { .tile .ctl { opacity: 1; } }\n` }).ok, 'check-touch: a (hover: none) counterpart passes');
+assert.ok(touch({ 'public/a.css': '.a { opacity: 0.5; }\n.a:hover { opacity: 1; }\n' }).ok, 'check-touch: a hover that only brightens what is shown passes');
+assert.ok(!touch({ 'modules/m/src/m.js': "el.draggable = true;\nel.addEventListener('dragstart', go);\n" }).ok, 'check-touch: a new drag in a module fails');
+assert.ok(touch({ 'public/page.js': "el.draggable = true;\n" }).ok, 'check-touch: the drag rule reads modules only');
+
 fs.rmSync(tmp, { recursive: true, force: true });
-console.log('check-drift-scope: OK (no page is left out; @font-face ignored; planted offenders fail)');
+console.log('check-drift-scope: OK (no page is left out; @font-face ignored; planted offenders fail; the input forms and hover-only rules fail)');

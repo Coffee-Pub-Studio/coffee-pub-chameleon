@@ -1,0 +1,43 @@
+{
+  "about": "check-touch (static): today's :hover rules that show or hide something with no :focus-visible or touch counterpart (\"hover only\"), and the drags in modules' code, each of which needs a menu entry (\"drag\"), per file. Counts may only fall; lower them with: node tools/check-touch.mjs --update",
+  "counts": {
+    "modules/calendar/src/calendar.js": {
+      "drag": 1
+    },
+    "modules/documents/src/documents-lib-0-prosemirror.js": {
+      "drag": 1
+    },
+    "modules/documents/src/documents-lib-p-rich-editor.js": {
+      "drag": 1
+    },
+    "modules/documents/src/documents.css": {
+      "hover only": 1
+    },
+    "modules/maps/src/maps-lib-g-list-view.js": {
+      "drag": 1
+    },
+    "modules/polls/src/polls.js": {
+      "drag": 1
+    },
+    "modules/research/src/research.js": {
+      "drag": 1
+    },
+    "modules/todo/src/todo.js": {
+      "drag": 1
+    },
+    "modules/travel/src/travel.js": {
+      "drag": 5
+    },
+    "modules/vault/src/vault.js": {
+      "drag": 1
+    },
+    "public/style.css": {
+      "hover only": 4
+    }
+  },
+  "reasons": {
+    "modules/documents/src/documents-lib-0-prosemirror.js": {
+      "drag": "The vendored ProseMirror editor's own text drag (moving selected text); not a drag of an object, so no menu entry. Replaced whole on upgrade."
+    }
+  }
+}

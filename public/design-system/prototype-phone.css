@@ -31,7 +31,8 @@
 html:has(> body.ph-body), body.ph-body { margin: 0; height: 100%; overflow: hidden; background: var(--surface-page); color: var(--text-primary); font-size: var(--text-14); line-height: var(--leading-body); }
 .ph-body * { box-sizing: border-box; }
 /* The safe areas, as a phone gives them (47px at the top and 34px at the foot upright; sideways 47px at each side and 21px at the foot, none at the top).
-   Product: env(safe-area-inset-*) already fills --safe-*; nothing to move. */
+   Product: the product's rules write env(safe-area-inset-*, 0px) themselves and have no --safe-* tokens (decision 14); these are the
+   Prototype's own, to draw a phone's insets in a frame that has none, so the bar's padding at the foot is set here from them. */
 :root { --safe-top: 47px; --safe-bottom: 34px; --safe-left: 0px; --safe-right: 0px; --ph-top-h: 48px; }
 :root.ph-land { --safe-top: 0px; --safe-bottom: 21px; --safe-left: 47px; --safe-right: 47px; --ph-top-h: 44px; }
 /* Touch sizes (to system.css: under (pointer: coarse) and (max-width: 640px), or (max-height: 500px) and (pointer: coarse); the plan's compact shape).
@@ -112,7 +113,7 @@ html:has(> body.ph-body), body.ph-body { margin: 0; height: 100%; overflow: hidd
 /* The bottom bar (to system.css, replacing the tab bar's four fixed places): the product's tab bar (.sdk-tabbar) with four places of the person's
    own and the switcher, More. Every place is a 56px target (a tab 56 wide at least, 56 tall); the call is never in it. Sideways it is a rail at the start edge. */
 :root { --tabbar-h: 65px; --tabbar-min: 56px; }
-.ph .sdk-tabbar { height: auto; min-height: calc(var(--tabbar-h) + var(--safe-bottom)); }
+.ph .sdk-tabbar { height: auto; min-height: calc(var(--tabbar-h) + var(--safe-bottom)); padding-bottom: calc(var(--space-1) + var(--safe-bottom)); }
 .ph .sdk-tabbar .sdk-tabbar-tab { justify-content: center; min-height: 56px; padding: 0; }
 .ph .sdk-tabbar .sdk-tabbar-label { max-width: 100%; }
 /* B: the switcher in the middle, a small round button (YouTube's centre). Its target is the full 56 by 56; the disc is 44px, inset in it. */
