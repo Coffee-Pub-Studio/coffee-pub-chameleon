@@ -5981,6 +5981,12 @@ button.sdk-toast-body:focus-visible { outline: 2px solid var(--focus-ring); outl
 .sdk-empty > .fa-magnifying-glass::before { display: inline-block; transform: translate(-0.02em, -0.02em); }
 .sdk-empty[data-kind="error"] > :is(i, .ic) { color: var(--status-danger-text); }
 .sdk-empty[hidden] { display: none; }
+/* The "made for a bigger screen" card (hostPhone.draw in host.js; plan-phone-app.md, step 4): the Empty block with up to three
+   actions, stacked full width so each is one easy tap: Send to my computer (Primary), then Copy link and Share. The link's own box
+   shows only when the clipboard refuses. */
+.sdk-empty.sdk-bigger > .sdk-empty-actions { flex-direction: column; align-items: stretch; width: min(100%, 320px); }
+.sdk-empty.sdk-bigger > .sdk-bigger-link { width: min(100%, 320px); margin-top: var(--space-2); }
+.sdk-empty.sdk-bigger > .sdk-bigger-status:empty { display: none; }
 
 .sdk-empty-line {
   display: flex;

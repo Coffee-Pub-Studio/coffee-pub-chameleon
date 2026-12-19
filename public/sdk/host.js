@@ -104,6 +104,87 @@
     return () => { win.removeEventListener('resize', check); for (const l of lists) l.removeEventListener('change', check); };
   }
 
+  // A module on a phone (plan-phone-app.md, step 4, "What the host does with a desktop module on a phone"). A module whose
+  // manifest says `surfaces.phone.mode: "desktop"` (the server answers `phoneMode`, desktop when it declares nothing) is left out
+  // of the bars and the lists on a compact screen, and a person who reaches it by a link gets this card, never its desktop editor
+  // squeezed to a phone. `m` is the server's entry for the module ({ phoneMode }); `facts` are screenFacts (this page's by default).
+  function phoneLeavesOut(m, facts) {
+    const f = facts || screenFacts();
+    return Boolean(m) && m.phoneMode === 'desktop' && f.width === 'compact';
+  }
+  // The "made for a bigger screen" card, drawn once for every page that hosts a module (the Empty state's block, system.css
+  // .sdk-empty, with .sdk-bigger for its stacked actions). { name, icon, link, send, doc } -> the element, to put where the module
+  // would be. `link` is the address that opens the module on a computer; `send` (optional) is () => Promise, which leaves that link
+  // for the person on their computer: without it the button is not drawn. Share shows only where the browser has navigator.share.
+  let biggerUid = 0;
+  function biggerScreenCard({ name, icon, link, send, doc } = {}) {
+    const d = doc || global.document;
+    const win = d.defaultView || global;
+    const make = (tag, cls, text) => { const e = d.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+    const shownName = typeof name === 'string' && name.trim() ? name.trim().slice(0, 60) : 'This';
+    const id = `sdk-bigger-${++biggerUid}`;
+    const card = make('section', 'sdk-empty sdk-bigger');
+    card.setAttribute('aria-labelledby', `${id}-t`);
+    const glyph = make('i', `fa-solid fa-${typeof icon === 'string' && /^[a-z0-9-]{1,40}$/.test(icon) ? icon : 'display'}`);
+    glyph.setAttribute('aria-hidden', 'true');
+    const title = make('h2', 'sdk-empty-title', shownName);
+    title.id = `${id}-t`;
+    const text = make('p', 'sdk-empty-text', 'This opens best on a bigger screen. Open it on your computer.');
+    const actions = make('div', 'sdk-empty-actions');
+    const status = make('p', 'sdk-empty-text sdk-bigger-status');
+    status.setAttribute('role', 'status');
+    status.setAttribute('aria-live', 'polite');
+    const say = (words) => { status.textContent = words; };
+    const button = (label, iconName, primary, onClick) => {
+      const b = make('button', primary ? 'btn btn-primary' : 'btn');
+      b.type = 'button';
+      const i = make('i', `fa-solid fa-${iconName}`);
+      i.setAttribute('aria-hidden', 'true');
+      b.append(i, make('span', '', label));
+      b.addEventListener('click', onClick);
+      actions.appendChild(b);
+      return b;
+    };
+    const url = typeof link === 'string' ? link : '';
+    if (typeof send === 'function') {
+      const b = button('Send to my computer', 'display', true, async () => {
+        b.disabled = true;
+        try { await send(); say('Sent. It waits for you on your computer.'); } catch { say("It wasn't sent. Copy the link instead."); b.disabled = false; }
+      });
+      b.dataset.action = 'send';
+    }
+    let field = null;
+    const copy = button('Copy link', 'link', typeof send !== 'function', async () => {
+      try {
+        if (!win.navigator.clipboard) throw new Error('no clipboard');
+        await win.navigator.clipboard.writeText(url);
+        say('Link copied.');
+      } catch {
+        // No clipboard here (an address that is not https, or a refusal): the link in a field, selected, to copy by hand.
+        if (!field) {
+          field = make('input', 'sdk-bigger-link');
+          field.type = 'text';
+          field.readOnly = true;
+          field.value = url;
+          field.setAttribute('aria-label', 'Link');
+          card.insertBefore(field, status);
+        }
+        field.focus();
+        field.select();
+        say("Couldn't copy. Copy the link from the box.");
+      }
+    });
+    copy.dataset.action = 'copy';
+    if (typeof win.navigator.share === 'function') {
+      const share = button('Share', 'share-from-square', false, async () => {
+        try { await win.navigator.share({ title: shownName, url }); } catch { /* closed, or refused: nothing to say */ }
+      });
+      share.dataset.action = 'share';
+    }
+    card.append(glyph, title, text, actions, status);
+    return card;
+  }
+
   // Live messages' names (the bridge in public/module-live.js checks them again).
   const LIVE_TOPIC = /^[a-z0-9._-]{1,40}$/;
   const LIVE_PERSON = /^(?:[a-z0-9]{4,16}|guest-[A-Za-z0-9_-]{4,40})$/;
@@ -9180,6 +9261,10 @@
   // five facts of this page (or the top page it may read), read(win) those of another window of the page's (a popped-out one, for
   // public/sheet-history.js), watch(fn) -> stop, clean(facts) -> the facts checked or null.
   global.hostScreen = { read: (win) => screenFacts(win && typeof win.matchMedia === 'function' ? win : screenWindow()), watch: (fn) => watchScreen(fn), clean: cleanScreen };
+  // A module on a phone, for the host's own pages (public/canvas.js, public/module.js; plan-phone-app.md, step 4): leavesOut(m, facts?)
+  // says whether a compact screen leaves the module out (its phoneMode is desktop), and draw(o) draws the one "made for a bigger
+  // screen" card (biggerScreenCard above), never a copy.
+  global.hostPhone = { leavesOut: phoneLeavesOut, draw: biggerScreenCard };
   global.hostWeather = { look: WEATHER_LOOK, facts: dayWeatherFacts }; // the host page's weather chip (public/space.js, plan-weather-users.md step 2): the same icons, words and rounding as host.ui.dayWeather, never a copy
   // A module's actions library carried out on a page (libraryHandlers above), for the checks that run a module's handlers on a
   // stand-in host: fromLibrary(host, ACTION_HANDLERS, { module: () => ({ id, name }), after?, only? }).

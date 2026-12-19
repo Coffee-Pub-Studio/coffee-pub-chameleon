@@ -1678,6 +1678,13 @@ const canvas = createCanvas({
   frameParams: () => (guestMode ? new URLSearchParams() : overlayParams()),
   onCompositeLoad: (frame) => homeLinksIn(frame),
   onTabs: () => paintCallTab(), // the phone's tabs are new: Online, the call item, says whether the call is the view
+  // A module made for a bigger screen, reached on a phone (plan-phone-app.md, step 4): its own page over the space, which shows the
+  // host's card (module.js) with its link, never the module squeezed; Back closes it onto the space.
+  onBiggerScreen: (m, ref) => {
+    const q = new URLSearchParams({ space: currentSpace?.id || '' });
+    if (guestToken) q.set('guest', guestToken);
+    openOverlay(`/modules/${encodeURIComponent(m.id)}?${q}${ref ? `#ref=${encodeURIComponent(JSON.stringify(ref))}` : ''}`);
+  },
   onChatAsk: (input) => {
     if (!askInChat) return Promise.reject(Object.assign(new Error('Chat is not ready.'), { status: 400 }));
     toggleChat(true);
