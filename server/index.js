@@ -2551,6 +2551,9 @@ const ISSUE_TEXT_ROUTE = /^\/api\/spaces\/[^/]+\/issues(?:\/\d+\/(?:description|
 const jsonBody = express.json({ limit: '64kb', type: (req) => !(req.method === 'PUT' && MODULE_FILE_UPLOAD.test(req.path)) && !LIBRARY_ROUTE.test(req.path) && !SHARED_PAGES_ROUTE.test(req.path) && !TEMPLATE_ROUTE.test(req.path) && !(req.method === 'PATCH' && SETTINGS_ROUTE.test(req.path)) && !(req.method === 'POST' && EXTRACT_ROUTE.test(req.path)) && !(['POST', 'PUT', 'PATCH'].includes(req.method) && ISSUE_TEXT_ROUTE.test(req.path)) && Boolean(req.is('application/json')), verify: (req, _res, buf) => { req.rawBody = buf; } });
 // POST /mcp with an agent's token is read up to 3 MB, so add_file can carry a small file as base64 (plan-agent-vault.md,
 // "MCP: add_file"); any other message over the 64 KB every other body is held to is refused as before (the same 413).
+// That body is not read here: it waits, unread (req.mcpBodyHeld), until the agent gate has checked the token from the
+// headers alone, so a made-up token is the 401 before a byte of it is read or parsed (#1755). Only then does the gate read
+// it (readMcpBody); where no gate checks it (the product host, the host console) it is read as any other body (readHeldBody).
 // Without an agent's token, /mcp is read as any other route.
 const JSON_MAX = 64 * 1024;
 const MCP_JSON_MAX = 3 * 1024 * 1024;
@@ -2561,14 +2564,34 @@ const overJsonMax = () => Object.assign(new Error('request entity too large'), {
 // the agent gate has counted and logged the call, so an agent can't call past its limits or its log with bad bodies
 // (plan-agent-access.md). Every other request is answered here, as before. Nothing reads a held body: the gate, the host
 // console's first step and the step right after the gate hand the error on.
-app.use((req, res, next) => (largeMcp(req) ? mcpJsonBody : jsonBody)(req, res, (err) => {
-  if (!err && largeMcp(req) && req.rawBody && req.rawBody.length > JSON_MAX && !mcpTakesLarge(req.body)) err = overJsonMax();
+const holdBodyError = (req, next) => (err) => {
   if (err && agentTokensOn && agentBearer(req) !== null) {
     req.bodyError = err;
     return next();
   }
   return next(err);
-}));
+};
+// The held /mcp body of a token the gate has just found good: up to 3 MB, and over 64 KB only for a tool that takes a file.
+function readMcpBody(req, res, next) {
+  req.mcpBodyHeld = false;
+  mcpJsonBody(req, res, (err) => {
+    if (!err && req.rawBody && req.rawBody.length > JSON_MAX && !mcpTakesLarge(req.body)) err = overJsonMax();
+    holdBodyError(req, next)(err);
+  });
+}
+// A held /mcp body that no gate checked: read as any other body, up to 64 KB.
+function readHeldBody(req, res, next) {
+  if (!req.mcpBodyHeld) return next();
+  req.mcpBodyHeld = false;
+  return jsonBody(req, res, holdBodyError(req, next));
+}
+app.use((req, res, next) => {
+  if (largeMcp(req)) {
+    req.mcpBodyHeld = true;
+    return next();
+  }
+  return jsonBody(req, res, holdBodyError(req, next));
+});
 
 const publicDir = path.join(__dirname, '..', 'public');
 const clientDist = path.join(__dirname, '..', 'node_modules', 'livekit-client', 'dist');
@@ -2610,6 +2633,7 @@ const rawImage = express.raw({ type: Object.keys(IMAGE_TYPES), limit: MAX_IMAGE_
 // here can never fall through to an environment's own routes below (which need an environment resolved, and none is,
 // for the host admin -- see requireHostAdmin, its own session, auth.HOST_COOKIE, never an environment's).
 const hostRouter = express.Router();
+hostRouter.use(readHeldBody); // a held /mcp body (see largeMcp): no agent works here, so read as any other body
 hostRouter.use((req, _res, next) => next(req.bodyError)); // an agent's unreadable body (see jsonBody): answered as before
 const hostLimiter = new auth.LoginLimiter();
 
@@ -4433,9 +4457,9 @@ function agentLogRouteOf(req, res, env) {
 }
 function agentGate(req, res, next) {
   const env = envContext.getStore();
-  if (!agentTokensOn || !env) return next(); // the switch is off, or no environment (the product host)
+  if (!agentTokensOn || !env) return readHeldBody(req, res, next); // the switch is off, or no environment (the product host)
   const token = agentBearer(req);
-  if (token === null) { mcp.refusedAnonymous(req); return next(); } // POST /mcp with no agent's token: one console line (server/mcp.js)
+  if (token === null) { mcp.refusedAnonymous(req); return readHeldBody(req, res, next); } // POST /mcp with no agent's token: one console line (server/mcp.js)
   const address = net.isIP(req.ip || '') ? req.ip : null; // an IP address, never the free text a client sent
   req._user = null; // whatever else the request carries (a cookie session) is never read now
   res.set('Cache-Control', 'no-store');
@@ -4453,6 +4477,9 @@ function agentGate(req, res, next) {
       else if (agent.kind === 'setup' && !setupAgentsOn()) why = 'set-up agents are off';
     }
     mcp.refused(req, why);
+    // A held /mcp body is never read for a token that is not good: the connection closes after the answer, so the rest of
+    // that body is not taken in either (#1755).
+    if (req.mcpBodyHeld) res.set('Connection', 'close');
     return res.status(401).set('WWW-Authenticate', isMcpPath(req.path) ? mcpChallenge(req) : 'Bearer').json({ error: AGENT_TOKEN_INVALID });
   }
   req._user = agent;
@@ -4461,7 +4488,9 @@ function agentGate(req, res, next) {
   // router (which would answer an OPTIONS itself). Each kind is matched against its own entries only.
   const column = agentKindOf(agent);
   const match = ['GET', 'HEAD', 'POST', 'PATCH'].includes(req.method) ? agentRoutes[column] : (_req, _res, done) => done();
-  match(req, res, (err) => {
+  // The token is good: only now is a held /mcp body read (readMcpBody, up to 3 MB; #1755).
+  const read = req.mcpBodyHeld ? readMcpBody : (_req, _res, done) => done();
+  read(req, res, () => match(req, res, (err) => {
     if (err) return next(err);
     const rule = req.agent.rule;
     // POST /mcp: one well-formed tool call goes on uncounted and unlogged, because server/mcp.js sends it back through this
@@ -4502,7 +4531,7 @@ function agentGate(req, res, next) {
     if (rule.refusal) return res.status(rule.refusal.status).json({ error: rule.refusal.error });
     if (!agentNeedHolds(rule.needs, column)) return res.status(403).json({ error: AGENT_CANT });
     return next();
-  });
+  }));
 }
 app.use(agentGate);
 // An agent's unreadable body (see jsonBody) that the gate passed on unread (no environment here: the product host).
