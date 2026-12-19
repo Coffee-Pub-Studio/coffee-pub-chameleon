@@ -33,7 +33,7 @@ const OLD_FILES = ['brandmark-color.png', 'brandmark-white.png', 'logo-light.png
 // A file in the brand folder is named by its kind: no product's or the brand's name in it. The words are written in
 // pieces so this file does not hold the past product names check-names looks for.
 const PRODUCT_WORDS = new RegExp(['coffee', 'pub', 'chameleon', ['colla', 'borator'].join(''), ['mag', 'pie'].join(''), ['tav', 'ern'].join(''), 'showrunner', 'studio'].join('|'), 'i');
-const PNG_SIZES = { 'icon-192.png': 192, 'icon-512.png': 512, 'apple-touch-icon.png': 180 };
+const PNG_SIZES = { 'icon-192.png': 192, 'icon-512.png': 512, 'icon-maskable-192.png': 192, 'icon-maskable-512.png': 512, 'apple-touch-icon.png': 180 };
 const MARK_COLOURS = { 'mark.svg': ['#0B7A84', '#F26B52', '#14243B'], 'mark-dark.svg': ['#5CC8CF', '#FF8264', '#F4ECDD'] };
 const NEEDED = ['mark.svg', 'mark-dark.svg', 'favicon.svg', 'favicon.ico', 'icon.svg', ...Object.keys(PNG_SIZES)];
 
