@@ -24,6 +24,7 @@
 // `rule` is the Phases object (window.Phases on a page).
 
 import { actionBar } from './action-bar.js';
+import { sheetHistory } from './sheet-history.js';
 
 export const BAND_MIN = 56; // the least width of a dated band, in px (a one-day phase keeps it; 12 phases scroll sideways)
 const OPEN_DAYS_PAST_TODAY = 14; // how far an open-ended band is drawn past today
@@ -539,7 +540,9 @@ export function openPhaseSheet({ phases, dates, created, today, canEdit = false,
   firstEl.querySelector('.phase-first-go').addEventListener('click', startFirst);
   firstInput.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); startFirst(); } });
 
+  let entry = null; // its history entry while open (sheet-history.js)
   function close() {
+    if (entry) { entry.close(); entry = null; } // its history entry now, not when the close event comes a task later
     if (dlg.open) dlg.close();
   }
   dlg.querySelector('.phase-sheet-close').addEventListener('click', () => bar.requestCancel());
@@ -547,6 +550,7 @@ export function openPhaseSheet({ phases, dates, created, today, canEdit = false,
   bar.bindEscape(dlg);
   dlg.addEventListener('cancel', (event) => { event.preventDefault(); bar.requestCancel(); }); // a browser's own close request
   dlg.addEventListener('close', () => {
+    if (entry) { entry.close(); entry = null; }
     dlg.remove();
     if (opener && typeof opener.focus === 'function' && opener.isConnected) opener.focus();
   });
@@ -585,6 +589,8 @@ export function openPhaseSheet({ phases, dates, created, today, canEdit = false,
   doc.body.appendChild(dlg);
   update();
   dlg.showModal();
+  // One history entry while it is open: Back on a phone does what Cancel does (asking first when dates were edited).
+  entry = sheetHistory(doc.defaultView || window).open({ back: () => bar.requestCancel() });
   const first = !firstEl.hidden ? firstInput : dlg.querySelector('.phase-list input:not(:disabled), .phase-list button:not([hidden])') || dlg.querySelector('.phase-sheet-close');
   if (first) first.focus();
   return { el: dlg, close, cancel: () => bar.requestCancel(), bar };

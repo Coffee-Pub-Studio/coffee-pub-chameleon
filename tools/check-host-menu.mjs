@@ -141,7 +141,8 @@ test('the page\'s shared menu: categories fly out, or drill in on a phone', () =
   assert.ok(src.includes('flyoutPlace({ row: { left: m.left, right: m.right, top: r.top }'), 'placed by the rule');
   assert.ok(src.includes('inSafeZone({ x: event.clientX, y: event.clientY }, fly.exit'), 'a row crossed on the way waits');
   assert.ok(src.includes("menuKeyAction(e.key, { inFlyout, onCategory, drilled: Boolean(sub && sub.label) })"));
-  assert.ok(src.includes("sub = { items: entriesOf(item) || [], back: rows.indexOf(b), label: item.label }"), 'a phone drills in with Back');
+  assert.ok(src.includes("drillIn({ items: entriesOf(item) || [], back: rows.indexOf(b), label: item.label })"), 'a phone drills in with Back');
+  assert.ok(src.includes("if (!subEntry) subEntry = sheetHistory(view).open({"), 'one history entry while drilled in (sheet-history.js): Back leaves the category');
   const css = read('public/sdk/system.css');
   assert.match(css, /:is\(\.sdk-menu-caret, \.host-menu-caret\) \{[^}]*color: var\(--text-muted\);/, 'the caret, from the roles (the Menus block)');
   assert.match(css, /:is\(\.sdk-menu-item, \.host-menu-item\):is\(\[aria-expanded="true"\], \.open\) \{ background: var\(--menu-hover\); \}/, 'a category keeps the quiet fill while its flyout is open');
@@ -199,7 +200,7 @@ test('the page\'s shared menu: a row\'s "..." (`more`) flies out beside it, the 
   assert.ok(pair.includes("more.setAttribute('aria-haspopup', 'menu');") && pair.includes("more.setAttribute('aria-expanded', 'false');"), 'it says it opens a menu, and whether it is open');
   assert.ok(pair.includes("const moreItem = { label: item.label || '', items: item.more };"), 'its entries are a category\'s: one code path');
   assert.ok(pair.includes('openFly(moreItem, more, { focus: event.detail === 0 });'), 'a click or a key opens the flyout (the keyboard in it after a key)');
-  assert.ok(pair.includes('if (drills()) {') && pair.includes('sub = { items: entries, back: rows.indexOf(b), label: item.label };'), 'a phone or a narrow window drills in, Back and the row\'s name first');
+  assert.ok(pair.includes('if (drills()) {') && pair.includes('drillIn({ items: entries, back: rows.indexOf(b), label: item.label });'), 'a phone or a narrow window drills in, Back and the row\'s name first');
   assert.ok(pair.includes("more.addEventListener('pointerenter', (event) => hover(moreItem, more, event));"), 'hover opens it after the short wait');
   assert.ok(pair.includes('fly.exit = { x: event.clientX, y: event.clientY }'), 'the way to the flyout is safe');
   assert.ok(!/sub = \{ items: entries, back: rows\.indexOf\(b\) \};/.test(src), 'the old drill-in that replaced the menu on a wide screen is gone');

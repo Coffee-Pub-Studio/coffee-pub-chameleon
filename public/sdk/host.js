@@ -1111,6 +1111,7 @@
     let lastFocus = null; // the last focused element inside, for reopening after a move
     let reason = ''; // why it is closing: 'done' (close()) or 'cancel'; '' when the browser closed it by itself
     let asking = null; // the "Discard your changes?" row while it shows: { row, focus }
+    let entry = null; // its history entry while open (deps.sheet): Back on a phone does what Escape does
     const active = () => (deps.root && deps.root.activeElement) || doc.activeElement || null;
     const visible = (el) => el === dialog || el.getClientRects().length > 0;
     // In a frame: lift the frame over the canvas once the editor is shown, put it back after the last one closes. The
@@ -1166,6 +1167,7 @@
         if (dialog.isConnected) return;
         unwatch();
         deps.opened.delete(dialog);
+        if (entry) { entry.close(); entry = null; }
         lift(false);
       });
       watcher.observe(deps.root, { childList: true, subtree: true });
@@ -1246,6 +1248,7 @@
     const finish = (why) => {
       reason = why;
       if (asking) { asking.row.remove(); asking = null; }
+      if (entry) { entry.close(); entry = null; } // its history entry now, not when the close event comes a task later
       if (dialog.open) dialog.close();
     };
     // Escape or the close button: the question first when the module says something would be lost.
@@ -1283,6 +1286,7 @@
     const scrolled = () => dialog.toggleAttribute('data-scrolled', dialog.scrollTop > 0);
     dialog.addEventListener('scroll', scrolled, { passive: true });
     dialog.addEventListener('close', () => {
+      if (entry) { entry.close(); entry = null; }
       unwatch();
       deps.opened.delete(dialog);
       lift(false);
@@ -1322,6 +1326,7 @@
           deps.opened.set(dialog, { reopen, dismiss });
           watch();
           lift(true);
+          if (!entry && typeof deps.sheet === 'function') entry = deps.sheet(() => { if (dialog.open) requestClose(); });
           doc.documentElement.setAttribute('data-dialog-open', ''); // the page behind does not scroll (system.css)
         }
         focusIn(arg.focus);
@@ -2331,6 +2336,7 @@
     let rows = []; // the options shown, in order: { id, option, el }
     let active = -1; // the active row's index
     let typed = ''; // what was typed since the list opened ('' shows every kind)
+    let entry = null; // the phone's sheet's history entry while open (deps.sheet): Back closes the list
     const seq = ++kindSeq;
     const listId = `sdk-kind-list-${seq}`;
     const label = typeof options.label === 'string' && options.label ? options.label : 'Kind';
@@ -2501,10 +2507,12 @@
       if (deps.root !== doc) deps.root.addEventListener('scroll', place, true);
       window.addEventListener('resize', place);
       if (phone() && activeEl() !== input) input.focus();
+      if (phone() && !entry && typeof deps.sheet === 'function') entry = deps.sheet(() => close());
     };
     const close = () => {
       if (!open) return;
       open = false;
+      if (entry) { entry.close(); entry = null; }
       if (list) list.remove();
       list = null;
       rows = [];
@@ -4348,7 +4356,23 @@
     for (const d of openEditors.keys()) if (d.open) top = d;
     return top;
   }
-  const editorDeps = { root: env.root, rootElement: env.rootElement, icon: (name) => menuIcon(name), opened: openEditors, editorAt, lift: env.lift, get moduleId() { return (info && info.module && info.module.id) || ''; } };
+  // A sheet's one history entry (plan-phone-experience.md, decision 6): the page that hosts the module keeps history
+  // (public/sheet-history.js, through its 'sheet.open' and 'sheet.close'); its Back comes here as 'sheetback', and `back`
+  // closes the sheet as the sheet's own Close does. A module never touches history itself. -> { close() }, once.
+  let sheetSeq = 0;
+  const sheetBacks = new Map();
+  function sheetEntry(back) {
+    const id = ++sheetSeq;
+    sheetBacks.set(id, back);
+    try { Promise.resolve(call('sheet.open', { id })).catch(() => {}); } catch (err) { /* no host to ask */ }
+    return {
+      close() {
+        if (!sheetBacks.delete(id)) return;
+        try { Promise.resolve(call('sheet.close', { id })).catch(() => {}); } catch (err) { /* no host to ask */ }
+      },
+    };
+  }
+  const editorDeps = { root: env.root, rootElement: env.rootElement, icon: (name) => menuIcon(name), opened: openEditors, editorAt, lift: env.lift, sheet: sheetEntry, get moduleId() { return (info && info.module && info.module.id) || ''; } };
 
   // The module's box in the window, for the popovers (position: fixed). Where the module's root is the document's own element (a
   // sandboxed frame, a host page), the box is the window: that element's rect moves up by the scroll, while a popover does not.
@@ -4465,6 +4489,7 @@
     if (maxWidth) menu.style.maxWidth = `${maxWidth}px`;
     let rows = [];
     let sub = null; // { items, back, label } while a category is drilled into
+    let subEntry = null; // the drill-in's history entry (sheetEntry): Back on a phone leaves the category
     let fly = null; // { el, rows, row, side, exit } while a category's flyout is open
     let hoverTimer = 0;
     const entriesOf = (item) => { const e = item && (item.items || item.submenu); const l = typeof e === 'function' ? e() : e; return Array.isArray(l) ? l.filter(Boolean) : null; };
@@ -4618,7 +4643,7 @@
           e.stopPropagation();
           // A phone or a module with no room beside the menu drills in; else the flyout, the keyboard in it when a key
           // pressed the row.
-          if (drills()) { sub = { items: entriesOf(item) || [], back: rows.indexOf(b), label: item.label }; draw(1); return; }
+          if (drills()) { drillIn({ items: entriesOf(item) || [], back: rows.indexOf(b), label: item.label }); return; }
           openFly(item, b, { focus: e.detail === 0 });
         });
       } else if (!item.disabled && (item.onClick || item.href)) {
@@ -4665,7 +4690,7 @@
           label.className = 'sdk-menu-label';
           label.textContent = 'Back';
           b.appendChild(label);
-          b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); const at = sub.back; sub = null; draw(at); });
+          b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); drillOut(); });
           menu.appendChild(b);
           rows.push(b);
           continue;
@@ -4696,6 +4721,21 @@
       menu.style.top = `${box.top + y}px`;
     }
 
+    // Into a category and back out: one history entry while in (sheetEntry), so a phone's Back leaves the category.
+    const dropSubEntry = () => { const e = subEntry; subEntry = null; if (e) e.close(); };
+    function drillIn(next) {
+      sub = next;
+      if (!subEntry) subEntry = sheetEntry(() => { if (sub && menu.isConnected) drillOut(); else dropSubEntry(); });
+      draw(1);
+    }
+    function drillOut() {
+      if (!sub) return;
+      const back = sub.back;
+      sub = null;
+      dropSubEntry();
+      draw(back);
+    }
+
     container.appendChild(menu);
     draw(-1);
     // Keys: Up, Down, Home and End move in the menu or its flyout; Right (or Enter) opens a category, Left or Escape
@@ -4718,7 +4758,7 @@
       if (action === 'open') { now.click(); return; }
       if (action === 'back') {
         if (inFlyout) closeFly({ refocus: true });
-        else if (sub) { const back = sub.back; sub = null; draw(back); }
+        else if (sub) drillOut();
         return;
       }
       const set = inFlyout ? fly.rows : rows;
@@ -4740,6 +4780,7 @@
       menu,
       cleanup: () => {
         closeFly();
+        dropSubEntry();
         menu.remove();
         document.removeEventListener('keydown', onKey, true);
         env.root.removeEventListener('pointerdown', onOutside, true);
@@ -8628,6 +8669,7 @@
   // was on paper. Registered first, so the page is back before the module hears it.
   host.on('printed', () => { if (paperBack) paperBack(false); });
   // The host put a lifted frame back itself: the topmost open editor closes as Escape does.
+  host.on('sheetback', (d) => { const back = sheetBacks.get(d && d.id); if (back) { try { back(); } catch (err) { console.error(err); } } });
   host.on('editordismiss', () => { const top = [...openEditors.entries()].filter(([d]) => d.open).pop(); if (top) top[1].dismiss(); });
   // The viewport crossed the phone line while lifted: the dialog's rules follow.
   host.on('editorlift', (d) => { for (const dlg of openEditors.keys()) if (dlg.classList.contains('sdk-editor-lifted')) dlg.dataset.lift = d && d.phone ? 'phone' : 'window'; });
@@ -9135,8 +9177,9 @@
   // (public/space.js, public/phase-sheet.js; plan-progress-tracks.md step 3) draw each bar with it, never a copy.
   global.hostProgress = createProgress;
   // host.screen's rule, for the page host (public/module-host.js) that tells each module its screen, and for the checks: read() the
-  // five facts of this page (or the top page it may read), watch(fn) -> stop, clean(facts) -> the facts checked or null.
-  global.hostScreen = { read: () => screenFacts(), watch: (fn) => watchScreen(fn), clean: cleanScreen };
+  // five facts of this page (or the top page it may read), read(win) those of another window of the page's (a popped-out one, for
+  // public/sheet-history.js), watch(fn) -> stop, clean(facts) -> the facts checked or null.
+  global.hostScreen = { read: (win) => screenFacts(win && typeof win.matchMedia === 'function' ? win : screenWindow()), watch: (fn) => watchScreen(fn), clean: cleanScreen };
   global.hostWeather = { look: WEATHER_LOOK, facts: dayWeatherFacts }; // the host page's weather chip (public/space.js, plan-weather-users.md step 2): the same icons, words and rounding as host.ui.dayWeather, never a copy
   // A module's actions library carried out on a page (libraryHandlers above), for the checks that run a module's handlers on a
   // stand-in host: fromLibrary(host, ACTION_HANDLERS, { module: () => ({ id, name }), after?, only? }).
