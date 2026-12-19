@@ -633,7 +633,33 @@ try {
   const inAside = await watch(`/api/live?space=${asideId}`, samC);
   await inAside.until(hasPeople([sam.key]));
   n += 1;
-  same(await refused(`/api/live?space=${asideId}`, louC), [403, 'you are not in that space'], 'not a member of the aside: 403');
+  // Someone not in an aside is answered exactly as for an id that does not exist (GitHub #1741): the same status, body and
+  // headers (but the date), so the answer never tells them it exists. A signed-in person and a guest of another space, on
+  // the live stream, saying away there, joining its call and its chat.
+  const whole = async (method, urlPath, { cookie, body } = {}) => {
+    const headers = { accept: 'application/json' };
+    if (cookie) headers.cookie = `app_session=${cookie}`;
+    if (body !== undefined) headers['content-type'] = 'application/json';
+    const res = await fetch(`http://127.0.0.1:${port}${urlPath}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    const text = await res.text();
+    const kept = [...res.headers].filter(([k]) => k !== 'date').sort(([a], [b]) => a.localeCompare(b));
+    return { status: res.status, text, headers: kept };
+  };
+  const unknownId = asideId.replace(/./g, (c) => (c === 'z' ? 'y' : 'z')); // the aside id's shape, no such id
+  same(await whole('GET', `/api/spaces/${unknownId}/chat`, { cookie: owner }).then((r) => r.status), 404, 'the made-up id is unknown');
+  const asGuest = `guest=${encodeURIComponent(guestToken)}&pass=${encodeURIComponent(await passFor(guestToken, 'Ula'))}`;
+  for (const [what, ask] of [
+    ['the live stream (a person)', (id) => whole('GET', `/api/live?space=${id}`, { cookie: louC })],
+    ['the live stream (another space\'s guest)', (id) => whole('GET', `/api/live?space=${id}&${asGuest}`)],
+    ['saying away (a person)', (id) => whole('PATCH', `/api/spaces/${id}/presence`, { cookie: louC, body: { away: true } })],
+    ['saying away (another space\'s guest)', (id) => whole('PATCH', `/api/spaces/${id}/presence?${asGuest}`, { body: { away: true } })],
+    ['joining its call', (id) => whole('POST', '/api/call/join', { cookie: louC, body: { space: id } })],
+    ['reading its chat', (id) => whole('GET', `/api/spaces/${id}/chat`, { cookie: louC })],
+  ]) {
+    const [inAsideAnswer, unknownAnswer] = [await ask(asideId), await ask(unknownId)];
+    same(inAsideAnswer, unknownAnswer, `not in the aside, ${what}: answered as an unknown id`);
+    same([inAsideAnswer.status, JSON.parse(inAsideAnswer.text).error], [404, 'no such space'], `not in the aside, ${what}: 404`);
+  }
   same((await call('PATCH', `/api/spaces/${asideId}/presence`, { cookie: samC, body: { away: true } })).status, 200, 'away in an aside');
   inAside.close();
   patH.close();
