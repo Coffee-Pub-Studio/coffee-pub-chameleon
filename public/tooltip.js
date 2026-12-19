@@ -6,7 +6,8 @@
 //
 // It shows after 500 ms of hover, at once on keyboard focus, and on touch after a long press (never on touch hover); it hides on
 // Escape, on leaving, on blur, on a press and on scroll. It sits on top of the control, 8px away, and flips to the bottom when the top
-// is cut off. The control gets aria-describedby while it shows. A module runs in a shadow root inside the page; events cross it, so one
+// is cut off. A control in a stack of full-width rows (a poll's choices) can carry data-tip-place="over": the label then sits on the
+// control itself, so it hides no neighbour (its words must then include the control's own name). The control gets aria-describedby while it shows. A module runs in a shadow root inside the page; events cross it, so one
 // listener on the document serves the page and every module.
 // A plain script (no import or export), so a page loads it with a module import (brand.js) and a module in a sandboxed frame
 // with a <script> the SDK adds (public/sdk/host.js, ensureTooltips). It runs once per window.
@@ -61,6 +62,13 @@
     const vh = document.documentElement.clientHeight;
     const box = t.getBoundingClientRect();
     let where = 'top';
+    if (el.getAttribute('data-tip-place') === 'over') {
+      const x = Math.max(EDGE, Math.min(r.left + EDGE, vw - box.width - EDGE));
+      t.style.left = `${x}px`;
+      t.style.top = `${Math.max(EDGE, Math.min(r.top + (r.height - box.height) / 2, vh - box.height - EDGE))}px`;
+      t.dataset.placement = 'over';
+      return;
+    }
     if (r.top - box.height - GAP < EDGE) where = 'bottom';
     if (where === 'bottom' && r.bottom + box.height + GAP > vh - EDGE && r.top - box.height - GAP >= EDGE) where = 'top';
     const left = Math.max(EDGE, Math.min(r.left + r.width / 2 - box.width / 2, vw - box.width - EDGE));
