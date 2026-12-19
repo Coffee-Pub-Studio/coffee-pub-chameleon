@@ -3176,6 +3176,23 @@
     // The pictures of a text, fetched in the page (the address the <img> uses): [{ id, type, bytes }] for those that came; one that did not stays
     // an empty address in the text. Four at a time.
     const PIC_EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+    // A Vault picture comes as a blob: address, which the page may draw but not fetch. It is drawn on a canvas and saved again (lossless PNG;
+    // a very large one as JPEG), so the file holds the picture as drawn, not the Vault's own bytes.
+    async function fileBytes(id) {
+      const src = await pictureSrc(id);
+      if (!src) return null;
+      const img = new Image();
+      img.src = src;
+      await img.decode();
+      const canvas = doc.createElement('canvas');
+      canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
+      canvas.getContext('2d').drawImage(img, 0, 0);
+      const toBlob = (type, q) => new Promise((done) => canvas.toBlob(done, type, q));
+      let blob = await toBlob('image/png');
+      if (blob && blob.size > 8 * 1024 * 1024) blob = await toBlob('image/jpeg', 0.92) || blob;
+      const type = blob ? blob.type : '';
+      return PIC_EXT[type] ? { type, bytes: new Uint8Array(await blob.arrayBuffer()) } : null;
+    }
     async function fetchPictures(ids) {
       const got = new Map();
       let next = 0;
@@ -3183,6 +3200,7 @@
         while (next < ids.length) {
           const id = ids[next]; next += 1;
           try {
+            if (dlPictureIsFile(id)) { const one = await fileBytes(id); if (one) got.set(id, one); continue; }
             const res = await fetch(await pictureSrc(id), { credentials: 'same-origin' });
             const type = String(res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
             if (res.ok && PIC_EXT[type]) got.set(id, { type, bytes: new Uint8Array(await res.arrayBuffer()) });
