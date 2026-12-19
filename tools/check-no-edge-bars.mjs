@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // check-no-edge-bars.mjs -- no coloured edge bars (documentation/designsystem/design-theme.md, rule 8 and "Selected states"; Thomas,
 // 2026-12-18: "I have BANNED the edge borders"). A state, a status or a "this one" is a fill or a tint, never a stripe down or along
-// the edge of a card. No browser: it reads public/style.css and public/sdk/system.css rule by rule and fails on
+// the edge of a card. No browser: it reads public/style.css, public/sdk/system.css and public/shared-document.css rule by rule and fails on
 //   - a one-sided border (border-left, -right, -top, -bottom, -inline-start/-end, -block-start/-end) 2px or wider, or of a width
 //     given as a token, in a colour that is not a neutral hairline;
 //   - an inset box-shadow that draws one edge (inset 0 3px 0 ..., inset 4px 0 0 ...: one offset, no blur), not a full ring;
@@ -15,7 +15,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const FILES = ['public/style.css', 'public/sdk/system.css'];
+const FILES = ['public/style.css', 'public/sdk/system.css', 'public/shared-document.css'];
 
 // file + exact selector (as written, whitespace collapsed) + why. Shrink only.
 const ALLOW = [

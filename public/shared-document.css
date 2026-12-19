@@ -1,6 +1,6 @@
 /* A shared page's document, drawn (public/shared-document.js): the public page of a link, the share sheet's preview and print. Theme tokens only. */
 .sd-doc { container: sd-doc / inline-size; --sd-time: 4.5rem; --sd-mark: var(--space-6); display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; color: var(--text-primary); }
-.sd-head { display: flex; flex-direction: column; gap: var(--space-2); padding-bottom: var(--space-4); border-bottom: 2px solid var(--accent-fill); }
+.sd-head { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4); border-radius: var(--radius-medium); background: color-mix(in srgb, var(--accent-fill) 14%, var(--surface-panel)); }
 .sd-doc-title { margin: 0; font-family: var(--font-display); font-size: var(--text-28); line-height: var(--leading-title); overflow-wrap: anywhere; }
 .sd-when { display: flex; align-items: center; gap: var(--space-2); margin: 0; color: var(--text-muted); font-size: var(--text-16); }
 .sd-section { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
