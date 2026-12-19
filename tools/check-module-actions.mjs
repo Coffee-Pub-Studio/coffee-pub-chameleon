@@ -1338,6 +1338,22 @@ try {
   };
   const inAnHour = () => Date.now() + 3600 * 1000;
 
+  await test('effects: a link may be from an object that has no record and lives through its parts (a kind\'s parts)', async () => {
+    as = fxAgents[0];
+    // note:fxp has no record, only its part npart:fxp:one, written in the same answer.
+    const r = await fx({ writes: [{ key: 'npart:fxp:one', value: { text: 'a part' } }, noteWrite('fxq', 'Target')], ref: noteRef('fxp'), links: [{ add: { from: noteRef('fxp'), to: noteRef('fxq') } }] });
+    ok(r, 'a link from a parts-only object');
+    assert.equal(r.json.ok, true);
+    assert.deepEqual(r.json.effects, { links: { added: 1, removed: 0 } });
+    assert.ok(linksNow().some((l) => l.from.module === 'fixture-notes' && l.from.id === 'fxp' && l.to.id === 'fxq'), 'the link is kept');
+    // An object with neither a record nor a part is still not there, and nothing it asked is kept.
+    const gone = await fx({ links: [{ add: { from: noteRef('fxnone'), to: noteRef('fxq') } }] });
+    assert.equal(gone.json.ok, false, 'no record and no part: refused');
+    assert.ok(!linksNow().some((l) => l.from.id === 'fxnone'), 'and no link is kept');
+    // A schedule about a parts-only object is not widened by this: it still needs the object's record.
+    const sched = await fx({ schedules: [{ set: { key: 'remind:fxp', at: inAnHour(), about: noteRef('fxp'), payload: {} } }] });
+    assert.equal(sched.json.ok, false, 'a schedule about it is still refused');
+  });
   await test('effects: links, a schedule and a notice in one answer are done by the server, as the agent, and recorded', async () => {
     as = fxAgents[0];
     const noticesBefore = (await call('GET', '/api/notifications', { cookie: miaC })).json.notifications.length;

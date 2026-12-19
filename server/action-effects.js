@@ -200,8 +200,9 @@ function createActionEffects(deps) {
     const toOf = (to) => (to === undefined || to === null || to === '' || to === 'space' ? 'space' : members.includes(to) ? to : null);
     const TO_REFUSAL = `a notice from an agent's request goes to this ${word('space')} or to one of its ${word('member', { many: true })}`;
     // One of the module's own objects here, as the agent sees it now (after the writes): there, and not a copy it may not see.
-    const ownSeen = (ref) => {
-      try { resolveRef(who, ref, id, { skipConsumer: true }); return null; } catch (err) { return thrown(err); }
+    // `viaParts` (a link's own end): an object with no record of its own is there while one of its parts is (server/object-parts.js).
+    const ownSeen = (ref, viaParts = false) => {
+      try { resolveRef(who, ref, id, { skipConsumer: true, ...(viaParts ? { viaParts: true } : {}) }); return null; } catch (err) { return thrown(err); }
     };
 
     const linkUndo = new Map(); // objectKey(from) -> { from, items }: the links it held before this request
@@ -234,7 +235,7 @@ function createActionEffects(deps) {
       if (!refShape(l.from) || !refShape(l.to)) return fail(refuse(400, `${shown} named ${word('object', { a: true })} to link that is not a valid pointer`));
       const from = plainRef(l.from);
       const to = plainRef(l.to);
-      const gone = ownSeen(from);
+      const gone = ownSeen(from, true);
       if (gone) return fail(gone);
       // A copy of another module's object: its links change only for whoever may change its original.
       const copy = sight.changeRefusal(from);

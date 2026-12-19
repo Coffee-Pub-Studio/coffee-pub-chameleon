@@ -72,7 +72,7 @@ await test('the manifest declares addFile, and permissions, uploads and refs are
 await test('a picture: the same block a drop makes, a pointer only, and the board is linked to the file', async () => {
   const r = await same({ file: ptr('f1') });
   const b = first(r);
-  assert.deepEqual(r.writes.map((w) => w.key.split(':')[0]), ['block', 'board'], 'the block, and the first board\'s record (see below)');
+  assert.deepEqual(r.writes.map((w) => w.key.split(':')[0]), ['block'], 'the block only: the first board has no record, and the server links from an object that lives through its parts');
   assert.equal(b.type, 'image');
   assert.deepEqual(b.file, { module: 'vault', id: 'f1' });
   assert.equal(b.upload, undefined, 'a file or an upload, never both');
@@ -80,7 +80,6 @@ await test('a picture: the same block a drop makes, a pointer only, and the boar
   assert.equal(b.alt, '', 'no words unless given');
   assert.deepEqual([b.x, b.y], [80, 80]);
   assert.equal(r.writes[0].key, `block:main:${b.id}`);
-  assert.equal(r.writes[1].key, 'board:main');
   assert.deepEqual(r.ref, { module: 'whiteboard', kind: 'board', id: 'main', scope: 'space', space: 's1' });
   assert.deepEqual(r.effects.links, [{ op: 'add', from: r.ref, to: ptr('f1') }], 'linked from the board to the file, as a drop\'s take links it');
   assert.equal(r.data.note, 'Added a picture from the Vault');
@@ -120,14 +119,10 @@ await test('any other file is a file card, with the card\'s own size', async () 
   }
 });
 
-await test('the first board has no record until something names it, and a link is made only from an object that is there: the record goes in with the block, once', async () => {
+await test('the first board has no record until something names it, and none is written for the link: the server links from an object that lives through its parts', async () => {
   const empty = await same({ file: ptr('f1') });
-  const rec = empty.writes.find((w) => w.key === 'board:main').value;
-  assert.deepEqual([rec.id, rec.type, rec.name, rec.order], ['main', 'board-record', 'Board 1', 0], 'what the page reads for the implicit first board');
-  assert.deepEqual(Object.keys(rec).sort(), ['at', 'by', 'id', 'name', 'order', 'type'], 'as addBoard keeps a record');
-  const named = { id: 'main', type: 'board-record', name: 'Plan', order: 0, by: 'p1', at: '2026-12-01T00:00:00.000Z' };
-  const had = await same({ file: ptr('f1') }, world(rows(['board:main', named])));
-  assert.deepEqual(had.writes.map((w) => w.key.split(':')[0]), ['block'], 'a board that has its record is left as it is');
+  assert.ok(!empty.writes.some((w) => w.key === 'board:main'), 'no record is written for the first board');
+  assert.deepEqual(empty.effects.links.map((l) => l.from.id), ['main'], 'and it is still linked from it');
   const rec2 = { id: 'b2', type: 'board-record', name: 'Plan', order: 1, by: 'p1', at: '2026-12-01T00:00:00.000Z' };
   const other = await same({ file: ptr('f1'), board: 'b2' }, world(rows(['board:b2', rec2])));
   assert.deepEqual(other.writes.map((w) => w.key.split(':')[0]), ['block'], 'another board has its record already');

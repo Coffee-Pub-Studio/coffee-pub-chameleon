@@ -109,7 +109,7 @@ const pageReport = require('./page-report');
 const { AGENT_ROUTES, SETUP_LIMITS, SETUP_ASKS, DELETE_ASK_LIMITS, DELETE_ASK_CHANGE, AGENT_ASK_DAYS, AGENT_UNDO_DAYS, AGENT_FILE_LIMITS, agentMayAsk, isDeleteAction, deleteKindOf, deleteActionFor, agentDeleteDirectKey } = require('./agent-routes');
 const { RecordsError, writtenByOthers, groupKeyOf: agentGroupKeyOf, directDelete } = require('./agent-records');
 const { createDeletePath, UNDO_WHY, keyOfChange } = require('./delete-path');
-const { partOf: objectPartOf } = require('./object-parts');
+const { partOf: objectPartOf, partKeysOf } = require('./object-parts');
 const { createMcp, isMcpPath, isToolCall, mcpTakesLarge } = require('./mcp');
 const { createOauth } = require('./oauth');
 const { DEFAULT_THEME, Store, StoreError, AGENT_CANT_BE, SLOTS, PARTICIPANT_SLOTS, CHARACTER_SLOTS, SPACE_PROFILES, SPACE_PROFILE_SLOTS, LEGACY_SLOTS, SITE_IMAGES, ROLE_PERMISSIONS, hasOwnerRights, IMAGE_TYPES, MAX_IMAGE_BYTES, LOBBY, randomToken, cleanText, cleanLogin, UNNAMED_ENVIRONMENT, MAX_EXTERNAL_CALENDARS, displayNameProblem } = require('./store');
@@ -12873,7 +12873,13 @@ function resolveRef(who, ref, from, opts = {}) {
   // A copy whose original this person may not see is hidden, as the original is.
   const sight = at.produce.mirror === 'in' && ref.scope === 'space' ? copySight(who) : null;
   if (sight && sight.hides(plainRef(ref))) throw Object.assign(refError(403, copyHiddenText()), { unseen: true });
-  const value = objectValue(at, ref.id);
+  let value = objectValue(at, ref.id);
+  // `viaParts` (a links effect's own end, server/action-effects.js): an object with no record of its own is there while one of its
+  // parts is held (a kind's `parts`, server/object-parts.js), as a comment's object is (server/comments.js objectAlive).
+  if (!value && opts.viaParts === true && ref.scope === 'space' && !isFileKind(at.manifest, at.produce)) {
+    const objectKey = at.produce.key.replace('{id}', String(ref.id));
+    if (partKeysOf(at.manifest, objectKey, [...moduleData.load(at.manifest.id, at.scopeKey).keys()]).length) value = {};
+  }
   if (!value) throw refError(404, isFileKind(at.manifest, at.produce) ? 'that file is no longer there' : `that ${word('object')} is no longer there`);
   const summary = markPair(objectSummary(at, String(ref.id), value, opts.withText === true), moduleLinks.pairIndex());
   // A library file asked about by a module (`from`): `linked` when that module links to it from one of its own objects in the
