@@ -7,8 +7,9 @@ the Inbox on a phone, the Add sheet, the "open on a computer" card), server-deve
 block, the notification model, Web Push, the checks), each module agent (one manifest line per module), quality-assurance
 (each step, and the device pass with Thomas), content-manager (the documents once steps land).
 
-**Status:** draft, 2026-12-18, by product-planner. Four of the fourteen questions are decided (1, 3, 6 and 10; see
-"Decisions"); the other ten (2, 4, 5, 7, 8, 9, 11, 12, 13, 14) are still the planner's proposals for Thomas to decide.
+**Status:** decided, ready to build, 2026-12-19, by product-planner. Twelve of the fourteen questions are Thomas's
+decisions (1, 3, 6 and 10 on 2026-12-18; 2, 4, 5, 7, 8, 11, 12 and 13 on 2026-12-19; see "Decisions"). Questions 9 and 14
+were not asked: they are taken on the planner's lean, and Thomas may reverse them. No question is left open.
 From Thomas, 2026-12-18, typed: "We need to start thinking through having
 specific mobile experiences set in our templates. Phones should not have the same features and functions implemented as a
 degraded desktop experience." Then: "Yes, have the planner write the phone plan. We need a dedicated, amazing phone
@@ -446,27 +447,39 @@ kind.
 
 | # | Step | Who | Size | Blocked by |
 |---|---|---|---|---|
-| 0 | **Decisions.** Thomas has answered questions 1, 3, 6 and 10; questions 2, 4, 5 and 7 to 9 are still open; the tester device list from plan-phone-experience step 0 (no code). | Thomas, product-planner | none | |
+| 0 | **Decisions.** Done: Thomas has answered every question except 9 and 14 (taken on the planner's lean). Left: the tester device list from plan-phone-experience step 0 and the testers' message about the job order (no code). | Thomas, product-planner | none | |
 | 1 | **The phone foundations**, as plan-phone-experience orders them: step 3 (width and touch rules, `host.screen`), step 4 (history), step 5a then 5 (the drawn bar and the shared sheets). Owned by that plan. | experience-design, server-development | L | that plan's questions 26 to 30 for 5a |
-| 2 | **`surfaces.phone` in the manifest:** the field and its install checks (`mode`, `add` naming real `actions.provides` entries with at most three drawn fields); `GET /api/modules` reports it; a static check that every bundled module declares one. A module that declares nothing is treated as `desktop` (question 6, decided). | server-development | S | 5 (open) |
+| 2 | **`surfaces.phone` in the manifest:** the field and its install checks (`mode`, `add` naming real `actions.provides` entries with at most three drawn fields); `GET /api/modules` reports it; a static check that every bundled module declares one. A module that declares nothing is treated as `desktop` (question 6, decided). | server-development | S | none |
 | 3 | **Every bundled module declares** its `mode` and `add` (one line each, a patch version bump each), from the audit's primary phone tasks (plan-phone-experience decision 4). | each module agent | S each | 2 |
-| 4 | **The host honours it:** `desktop` modules off the bars and the switcher; the "made for a bigger screen" card in the SDK with Send to my computer, Copy link, Share. | experience-design | M | 2, 7 |
-| 5 | **The template's `phone` block:** the field, its checks, `lookOf` answering it; Travel's and Projects' content. Replaces plan-phone-experience question 27's `phoneDefault`. | server-development, then product-planner for the content | S | 8, 9 |
+| 4 | **The host honours it:** `desktop` modules off the bars and the switcher; the "made for a bigger screen" card in the SDK with Send to my computer, Copy link, Share. | experience-design | M | 2 |
+| 5 | **The template's `phone` block:** the field, its checks, `lookOf` answering it; Travel's and Projects' content. Replaces plan-phone-experience question 27's `phoneDefault`. | server-development, then product-planner for the content | S | none |
 | 6 | **The app bar and Today on a phone:** the shared bar, Today as the landing, the <Home word> list, Me; the week strip as one line (#1829). | experience-design | L | 3, 4, step 1 |
-| 7 | **The Inbox:** the bell's notices as a page, grouped by space, each opening its object; the bell leaves the phone's top bar. | experience-design | M | 6, 14 |
-| 8 | **Quick add:** the (+) sheet: choose a space (the last used first), then a quick add (the template's `add`, else each module's), the action's input as a form, the camera or library for an image, send by the action bus; "Added to <space>" with Open. | experience-design, server-development (the form drawing in the SDK) | M | 2, 5, step 1 |
-| 9 | **Installability now:** the manifest with `id`, theme colours, `maskable`, `shortcuts` (Today, Add, Inbox), linked on every signed-in page and sign in; `check-manifest`. plan-phone-experience step 10, pulled earlier. | server-development, experience-design | S | that plan's question 10 |
-| 10 | **The notification model:** `ref` and `urgency` on a notice, `host.notify`'s and `host.schedule`'s new fields, per-person choices and quiet hours (stored on the account), the daily digest from Today's read. No push yet: the Inbox and the bell use it. | server-development, experience-design (Me) | M | 12 |
-| 11 | **Web Push:** keys from environment variables, the subscription routes, the store in `DATA_DIR`, `sw.js`'s `push` and `notificationclick` (opening the object's link), the badge; Me's "Turn on notifications" from a tap, and the install line on iOS first. | server-development, experience-design | L | 10, 11 |
-| 12 | **Offline read of Today** in the installed app, if chosen. | experience-design | M | 13 |
+| 7 | **The Inbox:** the bell's notices as a page, grouped by space, each opening its object; the bell leaves the phone's top bar. | experience-design | M | 6 |
+| 8 | **Quick add:** the (+) sheet: choose a space (the last used first), then a quick add (the template's `add`, else each module's), the action's input as a form, the camera or library for an image, send by the action bus; "Added to <space>" with Open. | experience-design, server-development (the form drawing in the SDK) | M | 2, step 1 |
+| 9 | **Installability now:** the manifest with `id`, theme colours, `maskable`, `shortcuts` (Today, Add, Inbox), linked on every signed-in page and sign in; `check-manifest`. plan-phone-experience step 10, pulled earlier. | server-development, experience-design | S | none |
+| 10 | **The notification model:** `ref` and `urgency` on a notice, `host.notify`'s and `host.schedule`'s new fields, per-person choices and quiet hours (stored on the account), the daily digest from Today's read. No push yet: the Inbox and the bell use it. | server-development, experience-design (Me) | M | none |
+| 11 | **Web Push:** keys from environment variables, the subscription routes, the store in `DATA_DIR`, `sw.js`'s `push` and `notificationclick` (opening the object's link), the badge; Me's "Turn on notifications" from a tap, and the install line on iOS first. | server-development, experience-design | L | 10 |
+| 12 | **Offline read of Today** in the installed app, if chosen. | experience-design | M | later, after step 11 (question 13) |
 | 13 | **Hand-off to the app plan:** plan-ios-app's Stage 0 exit, with the evidence from steps 9 to 11 on Thomas's iPhone. | product-planner, Thomas | S | |
 | 14 | **Documentation:** the manifest field, the template block, the notification model, the phone user guide. | content-manager | M | each step as it lands |
 
-Question 6 is decided, so step 2 now waits only on question 5. Question 3 is decided, so step 6 no longer waits on it
-(it still waits on question 4 and the steps in its row). Question 1 is decided, so step 3's choices are set: a module
-declares `desktop`, `view` or `full` for the phone, and moves up when the counts show a need. Question 10 is decided, so
-step 13 is set: the road is the installed web app now and a native shell later, on plan-ios-app. Steps 2 to 5 need no phone foundations and can start first. Step 6 waits on plan-phone-experience's steps 3 to 5.
-Steps 10 and 11 can run beside step 6.
+All fourteen questions are answered (9 and 14 on the planner's lean), so no step waits on a question. Steps 2, 4, 5, 6,
+10, 11 and 12's blockers are cleared: step 2 and step 5 can start now; step 4 needs step 2; step 6 needs steps 3, 4 and
+the phone foundations (step 1); step 10 needs nothing; step 11 needs step 10. Step 12 (offline read of Today) is not
+built now: Thomas chose later, after push, and decision 15 stands. Step 13 is set: the installed web app now, a native
+shell later on plan-ios-app.
+
+**Recommended order for the first builds** (the planner's suggestion; Thomas names each build's kind):
+
+1. **Step 2 and step 3:** the manifest field `surfaces.phone` and its install checks, with every bundled module's
+   declaration landing in the same change set, so no bundled module vanishes on a phone (decision 3). Step 5 (the
+   template `phone` block and its checks) can run beside it, as it touches only templates.
+2. **Step 1:** the phone foundations from plan-phone-experience steps 3 to 5 (width and touch rules, `host.screen`,
+   history, the drawn bar and the shared sheets). This is the largest piece and the other phone steps wait on it.
+3. **Step 4:** the host honours `surfaces.phone`; the "made for a bigger screen" card.
+4. **Step 6:** the app bar with Today as the landing. Steps 9 (installability) and 10 (the notification model) can run
+   beside steps 4 and 6.
+5. Then steps 7 and 8 (the Inbox and Quick add), step 11 (Web Push), and the documentation.
 
 ## Verify
 
@@ -544,12 +557,38 @@ Thomas, 2026-12-18, answering clickable questions in a typed session. Each was t
    [plan-ios-app](plan-ios-app.md).** Answer: "Installed web app with push now". This is option (a), the same as
    plan-ios-app's question 1.
 
+Thomas, 2026-12-19, answering clickable questions in a typed session. Each was the planner's lean and he took it.
+
+5. **The phone jobs, in order (question 2).** Answer: take the planner's order, and ask the testers beside it (options (a)
+   and (c)). The order: (1) triage what needs me, (2) glance at today and the next step, (3) answer or approve one thing,
+   (4) join or follow a call, (5) quick capture, (6) Chat, (7) find a thing. Reason: it sets what step 6 builds first, and
+   the testers' answer can reorder it later with no code.
+6. **The app bar's places (question 4): Today, <Home word>, (+) Add, Inbox, Me.** Answer: option (a). There is no Calls
+   place, as decision 2 above says.
+7. **The manifest field (question 5): `surfaces.phone` with `mode` and `add`.** Answer: option (a). `add` names
+   `actions.provides` entries.
+8. **A `desktop` module reached by a link on a phone (question 7): the "made for a bigger screen" card.** Answer:
+   option (a). It offers Send to my computer, Copy link and Share.
+9. **The template's phone profile (question 8): a separate `phone` block.** Answer: option (a), with `bar`, `lead`, `add`
+   and `hide`, kept apart from `homeView`.
+10. **How Web Push is sent (question 11): the `web-push` npm package.** Answer: option (a). It is a new dependency; the
+    VAPID keys come from environment variables, never from code.
+11. **What interrupts (question 12): the defaults in "What interrupts".** Answer: option (a), with quiet hours 22:00 to
+    08:00 and a digest at 08:00.
+12. **Offline read of Today (question 13): later, after push.** Answer: option (c). Decision 15 of plan-phone-experience
+    ("cache nothing now") stands for now, and the installed app caches nothing until this is asked again.
+
+**Taken on the planner's lean, not asked; Thomas may reverse them.** These are not his decisions.
+
+- **Travel's and Projects' phone profiles (question 9):** taken as written in "How templates choose".
+- **The link form for an object (question 14):** plan-object-window's `#object=<module>.<kind>.<id>`, decided in that plan.
+
 The decisions this plan builds on are plan-phone-experience's 1 to 16 and plan-home-vision's 1 to 14, recorded in those
 plans.
 
 ## Open questions
 
-Each has options and the planner's lean, marked as a suggestion.
+None is left open. Questions 9 and 14 were taken on the planner's lean and not asked. Each has options and the planner's lean, marked as a suggestion.
 
 1. **DECIDED (Thomas, 2026-12-18): (c), "Companion now, grow by usage".** Step 3's choices are unblocked. Options as
    first written: **How far does the phone go?** (a) **A companion:** the phone does the phone jobs very well, and desk work says
@@ -557,7 +596,7 @@ Each has options and the planner's lean, marked as a suggestion.
    module moves up to first-class when the counts (plan-phone-experience step 0) show people need it there.
    *Lean: (c),* since it matches decisions 9 and 11, gives an "amazing" phone for the jobs people do there, and leaves
    the door open without building phone editors for whiteboards. Blocks step 3's choices.
-2. **Which phone jobs matter most?** The planner's order: (1) triage what needs me, (2) glance at today and the next
+2. **DECIDED (Thomas, 2026-12-19): (a), and (c) beside it.** Options as first written: **Which phone jobs matter most?** The planner's order: (1) triage what needs me, (2) glance at today and the next
    step, (3) answer or approve one thing, (4) join or follow a call, (5) quick capture, (6) Chat, (7) find a thing.
    (a) Take it. (b) Reorder. (c) Ask the testers first (one message, no code). *Lean: (a) now, and (c) beside it.*
    Sets what step 6 builds first.
@@ -566,38 +605,38 @@ Each has options and the planner's lean, marked as a suggestion.
    decision 16.** (A) Two levels: an app bar outside a space, decision 16's space bar inside. (B) One
    app bar everywhere, the space's modules as tabs at the top; reverses decision 16. (C) Only the space bar; no app bar.
    *Lean: (A).* Blocks step 6.
-4. **The app bar's places.** (a) Today, <Home word>, (+) Add, Inbox, Me. (b) The same without Add (capture from each
+4. **DECIDED (Thomas, 2026-12-19): (a), Today, <Home word>, (+) Add, Inbox, Me.** Options as first written: **The app bar's places.** (a) Today, <Home word>, (+) Add, Inbox, Me. (b) The same without Add (capture from each
    space). (c) Home (Today on top, as now), Inbox, Me. A Calls place is not offered, since decision 16 says the call is
    not a place. *Lean: (a).* Blocks step 6.
-5. **The manifest field's shape.** (a) `surfaces.phone` with `mode` and `add` naming `actions.provides` entries. (b) A
+5. **DECIDED (Thomas, 2026-12-19): (a), `surfaces.phone` with `mode` and `add`.** Options as first written: **The manifest field's shape.** (a) `surfaces.phone` with `mode` and `add` naming `actions.provides` entries. (b) A
    top-level `phone` word and a `phoneAdd` form each module draws. (c) Nothing in the manifest. *Lean: (a).* Blocks
    step 2.
 6. **DECIDED (Thomas, 2026-12-18): (a), "Desktop only until it declares".** Step 2 no longer waits on this question.
    Options as first written: **A module that declares nothing.** (a) Treated as `desktop` (the card) until it declares; bundled modules declare in
    the same step. (b) Treated as `full`, as today. (c) Treated as `view`. *Lean: (a).* Blocks step 2.
-7. **A `desktop` module reached by a link on a phone.** (a) The "made for a bigger screen" card with Send to my
+7. **DECIDED (Thomas, 2026-12-19): (a), the "made for a bigger screen" card.** Options as first written: **A `desktop` module reached by a link on a phone.** (a) The "made for a bigger screen" card with Send to my
    computer, Copy link and Share. (b) Hidden even then: the link opens the space. (c) The module anyway, with a warning
    line. *Lean: (a);* it extends decision 11 (hidden from the bars) for a case it did not cover. Blocks step 4.
-8. **The template's phone profile.** (a) A `phone` block: `bar`, `lead`, `add`, `hide`. (b) The same choices inside
+8. **DECIDED (Thomas, 2026-12-19): (a), a separate `phone` block.** Options as first written: **The template's phone profile.** (a) A `phone` block: `bar`, `lead`, `add`, `hide`. (b) The same choices inside
    `homeView`. (c) Only `bar` (question 27's `phoneDefault`) and nothing else. *Lean: (a),* kept apart from `homeView` so
    it works whatever plan-home-vision's question 6 becomes. Blocks step 5.
-9. **Travel's and Projects' phone profiles.** As in the section "How templates choose". (a) Take them. (b) Change them.
+9. **TAKEN ON THE PLANNER'S LEAN, not asked; Thomas may reverse: (a).** Options as first written: **Travel's and Projects' phone profiles.** As in the section "How templates choose". (a) Take them. (b) Change them.
    *Lean: (a).* Blocks step 5's content.
 10. **DECIDED (Thomas, 2026-12-18): (a), "Installed web app with push now"; a native shell comes later under
     plan-ios-app.** Step 13 is set. Options as first written: **The road to an app.** (a) The installed web app with Web Push now; a thin shell later on plan-ios-app. (b) Start a
     shell now beside it. (c) A fully native app. *Lean: (a),* as plan-ios-app's question 1. Blocks nothing here; sets
     step 13.
-11. **How Web Push is sent.** (a) The `web-push` npm package (a new dependency, widely used). (b) Written in core with
+11. **DECIDED (Thomas, 2026-12-19): (a), the `web-push` npm package.** Options as first written: **How Web Push is sent.** (a) The `web-push` npm package (a new dependency, widely used). (b) Written in core with
     `node:crypto` (VAPID signing and the payload's encryption, about a few hundred lines). (c) Not now. *Lean: (a),* since
     the encryption is easy to get wrong and the package is small. Blocks step 11.
-12. **What interrupts.** (a) The defaults in "What interrupts", with quiet hours 22:00 to 08:00 and an 08:00 digest. (b)
+12. **DECIDED (Thomas, 2026-12-19): (a), the defaults, quiet hours 22:00 to 08:00, 08:00 digest.** Options as first written: **What interrupts.** (a) The defaults in "What interrupts", with quiet hours 22:00 to 08:00 and an 08:00 digest. (b)
     Fewer: only a call starting and a reminder I set. (c) Everything pushes, the person turns things off. *Lean: (a).*
     Blocks step 10.
-13. **Offline read of Today.** Decision 15 of plan-phone-experience says cache nothing now and a cached offline page
+13. **DECIDED (Thomas, 2026-12-19): (c), later, after push; decision 15 stands.** Options as first written: **Offline read of Today.** Decision 15 of plan-phone-experience says cache nothing now and a cached offline page
     later. (a) Keep decision 15 as it is. (b) In the installed app only, keep the last Today answer and the shell,
     read only, with "As of 08:12". (c) Later, after push. *Lean: (c);* (b) changes decision 15's "nothing cached" and is
     only done if Thomas says so. Blocks step 12.
-14. **One link form for an object.** (a) plan-object-window's `#object=<module>.<kind>.<id>`, decided there first. (b)
+14. **TAKEN ON THE PLANNER'S LEAN, not asked; Thomas may reverse: (a).** Options as first written: **One link form for an object.** (a) plan-object-window's `#object=<module>.<kind>.<id>`, decided there first. (b)
     Today's `#ref=<json>` on a module's page, kept. *Lean: (a),* decided once in that plan; this plan only needs it to
     exist. Blocks steps 7 and 11's deep links.
 
