@@ -206,5 +206,11 @@
   "settings": {
     "showCalendar": true,
     "showMap": true
+  },
+  "phone": {
+    "bar": ["chat", "schedule", "todo", "documents"],
+    "lead": "needs",
+    "add": ["todo.addTask", "research.addNote", "research.savePhoto"],
+    "hide": ["whiteboard", "stream"]
   }
 }
