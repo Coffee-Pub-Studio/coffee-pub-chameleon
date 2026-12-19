@@ -114,7 +114,7 @@ const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', 
 // handoff a page over the call gets: from=space and the names for its header), so a link inside it that leads on to
 // another page keeps its way back. `onCompositeLoad(frame)`: each page that loads in a composite's frame, so the page
 // can take the header links inside it (home, which must not navigate the top window away from the call).
-export function createCanvas({ guestToken = null, guest = Boolean(guestToken), onChatAsk = null, onChatAttach = null, onNote = null, onMenu = null, noteEl = null, frameParams = null, onCompositeLoad = null, onTabs = null, onPopBlocked = null, onOpening = null } = {}) {
+export function createCanvas({ guestToken = null, guest = Boolean(guestToken), onChatAsk = null, onChatAttach = null, onNote = null, onMenu = null, noteEl = null, frameParams = null, onCompositeLoad = null, onTabs = null, onPopBlocked = null, onOpening = null, onBiggerScreen = null } = {}) {
   // The phone's tab bar (#modules-menu, `sdk-tabbar-tabs` while the window is a phone's width: space.js's placeSubnav):
   // a tab per module, Chat first; the conference is not a tab there (the call is the bar's pinned call item, space.js).
   // Wider than a phone the tab menu (openMenu, below) is the one place to show and hide modules: the page's shared menu
@@ -163,6 +163,17 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
   // under its own id.
   let modules = [];
   let available = [];
+  // A module made for a bigger screen (plan-phone-app.md, step 4; hostPhone in public/sdk/host.js): on a compact screen it is not a
+  // tab and not in a list (`offered`), and a person who reaches it (a link, an object, a notice) gets the card instead
+  // (`reachedLeftOut`, through the page's onBiggerScreen). It still opens with the workspace, out of sight, so what this person
+  // keeps open here is never changed by a phone.
+  const leavesOut = (m) => Boolean(m && globalThis.hostPhone?.leavesOut(m));
+  const offered = () => available.filter((m) => !leavesOut(m));
+  const reachedLeftOut = (m, ref = null) => {
+    if (!leavesOut(m)) return false;
+    onBiggerScreen?.(m, ref);
+    return true;
+  };
   // How a stored id reads here (composites.js's aliasesFor): a composite's part as the composite while it is on, a
   // composite as its parts that are on while it is off. opens-with.js and layouts.js read lists through the same map.
   let aliases = {};
@@ -2168,7 +2179,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
   let view = null;
   function syncView() {
     const narrow = isNarrow();
-    const shown = [...opened.values()].filter((p) => p.mode === 'dock').map((p) => p.id);
+    const shown = [...opened.values()].filter((p) => p.mode === 'dock' && !(p.kind === 'module' && leavesOut(p.m))).map((p) => p.id);
     // The chat is the view to start on (the first tab); the conference is shown by joining or by the call item.
     if (narrow && !shown.includes(view)) view = shown.includes('chat') ? 'chat' : shown.find((id) => id !== 'conference') || shown[0] || null;
     for (const p of opened.values()) {
@@ -2241,6 +2252,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     }
     const m = available.find((x) => x.id === readId(ref.module));
     if (!m) return false;
+    if (reachedLeftOut(m, ref)) return true;
     personOpens(m);
     if (!opened.has(m.id)) openModule(m);
     const mod = opened.get(m.id);
@@ -2633,6 +2645,14 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     // whatever the lists or a layout say, and whatOpens leaves them out of what goes on the canvas.
     if (columnMode()) for (const id of builtins.keys()) if (canOpenHere(id)) api_openBuiltin(id);
     takeWorkspace(tab, base, { lock, start });
+    // A request for a module made for a bigger screen, on a phone: the workspace as it was left, and the card over it.
+    const leftOut = request ? available.find((x) => x.id === readId(request.module)) : null;
+    if (request && leavesOut(leftOut)) {
+      keepLayout = false;
+      openWorkspace(start);
+      reachedLeftOut(leftOut, request.ref || null);
+      return;
+    }
     if (request) {
       openList([request.module]);
       if (request.ref) openRef(request.ref); // no pointer: the module alone (a module button on Home)
@@ -2778,7 +2798,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
   const mayHoldHere = (shape, area, id) => areaMayHold(shape, area, id, { parts: compositePartsHere() });
   // What the chooser in area `a` offers: the modules on here for this person that are not open, can be a column, and
   // may be in that area.
-  const areaChoices = (a) => available.filter((m) => !opened.has(m.id) && supports({ modes: m.canvas?.mode }, 'dock') && mayHoldHere(a.shape, a.area, m.id));
+  const areaChoices = (a) => offered().filter((m) => !opened.has(m.id) && supports({ modes: m.canvas?.mode }, 'dock') && mayHoldHere(a.shape, a.area, m.id));
   function areaItems(a) {
     const list = areaChoices(a);
     a.lead.textContent = list.length ? fill('Choose {a module} for this area.') : fill('Every {module} you can open here is open.');
@@ -3178,7 +3198,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     // Names only, so the menu stays short (issue #1091, item 4); a module's one-line description is the row's tooltip.
     const items = [{ heading: 'Open for you' }];
     for (const def of builtinList) items.push({ toggle: true, checked: shown(def.id), icon: def.icon, label: def.name, ...(def.description ? { tip: def.description } : {}), badge: builtinUnread[def.id] || 0, onPick: () => flipShown(def.id) });
-    for (const m of available) items.push({ toggle: true, checked: shown(m.id), icon: m.icon, tint: colorOf(m.id), label: m.name, ...(m.description ? { tip: m.description } : {}), badge: unreadOf(m.id), onPick: () => flipShown(m.id) });
+    for (const m of offered()) items.push({ toggle: true, checked: shown(m.id), icon: m.icon, tint: colorOf(m.id), label: m.name, ...(m.description ? { tip: m.description } : {}), badge: unreadOf(m.id), onPick: () => flipShown(m.id) });
     // The file windows (public/file-viewer.js) are over the canvas, not modules of it: one entry closes them all (plan-attachments-vault.md, decision 20).
     const filesOpen = fileWindowCount(canvasDoc());
     if (filesOpen) items.push({ divider: true }, { heading: 'Open files' }, { icon: 'xmark', label: 'Close all', badge: filesOpen, onPick: () => closeAllFiles(canvasDoc()) });
@@ -3234,11 +3254,11 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
   function navList() {
     return {
       builtin: columnMode() ? [] : [...builtins.values()].map((def) => ({ id: def.id, name: def.name, icon: def.icon, order: def.order, allowed: !def.allowed || def.allowed() })),
-      modules: available.map((m) => ({ id: m.id, name: m.name, icon: m.icon })),
+      modules: offered().map((m) => ({ id: m.id, name: m.name, icon: m.icon })),
       open: [...opened.keys()],
       current: isNarrow() ? view : null,
       locked,
-      unread: Object.fromEntries([...builtins.keys()].map((id) => [id, builtinUnread[id] || 0]).concat(available.map((m) => [m.id, unreadOf(m.id)]))),
+      unread: Object.fromEntries([...builtins.keys()].map((id) => [id, builtinUnread[id] || 0]).concat(offered().map((m) => [m.id, unreadOf(m.id)]))),
     };
   }
 
@@ -3458,6 +3478,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     if (builtins.has(id)) return api_showBuiltin(id);
     const m = available.find((x) => x.id === readId(id));
     if (!m) return false;
+    if (reachedLeftOut(m)) return true; // the card is shown in its place
     personOpens(m);
     if (!opened.has(m.id)) openModule(m);
     else if (opened.get(m.id).mode === 'window') opened.get(m.id).win?.focus?.();
@@ -3525,7 +3546,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     // as the composite here (the Calendar's module while it is on) opens the composite.
     open: (id, mode) => {
       const m = available.find((x) => x.id === readId(id));
-      if (!m) return;
+      if (!m || reachedLeftOut(m)) return;
       personOpens(m);
       const want = locked && mode === 'float' ? undefined : mode; // a locked workspace floats nothing
       if (want) remember(m.id, { mode: want });
@@ -3581,6 +3602,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
       if (n.scope !== 'space' || n.spaceId !== spaceId) return false;
       const m = available.find((x) => x.id === readId(n.module));
       if (!m) return false;
+      if (reachedLeftOut(m)) return true;
       personOpens(m);
       openModule(m);
       return true;

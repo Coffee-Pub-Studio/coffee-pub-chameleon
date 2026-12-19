@@ -86,6 +86,12 @@ async function start() {
     return;
   }
   document.title = `${document.title.split(' - ')[0]} - ${mod.name}`;
+  // A module made for a bigger screen, reached on a phone (a link, a notice, an object's pointer): the host's card in its place,
+  // never its editor squeezed to the phone (plan-phone-app.md, step 4). Grown past a phone's width, the page loads the module.
+  if (window.hostPhone?.leavesOut(mod)) {
+    showBiggerCard(mod);
+    return;
+  }
   if (!guestToken) markModuleRead(mod.id);
   let frame = $('module-frame');
   // A module that runs in the page gets an element of its own where the frame would be.
@@ -165,6 +171,19 @@ async function start() {
     const at = placeFromHash();
     if (at) mounted.deliver('pagehash', { hash: at });
   });
+}
+
+// The card for a module made for a bigger screen (hostPhone.draw, public/sdk/host.js). Its link is this module's address with its
+// space and its pointer, without the page's own handoff (the way back, a guest's token, popout): what opens it on a computer.
+// Send to my computer waits for a server route that leaves a notice for the person themselves (plan-phone-app.md, "Send to my
+// computer"), so it is not offered yet.
+function showBiggerCard(mod) {
+  const link = new URL(`/modules/${encodeURIComponent(mod.id)}`, location.origin);
+  if (spaceId) link.searchParams.set('space', spaceId);
+  link.hash = location.hash;
+  const card = window.hostPhone.draw({ name: mod.name, icon: mod.icon, link: link.href });
+  $('module-main').appendChild(card);
+  const stop = window.hostScreen.watch((facts) => { if (facts.width !== 'compact') { stop(); location.reload(); } });
 }
 
 // A place in the module's own page left in the address by a widget ("#day=2026-09-24"; see host.page.open).
