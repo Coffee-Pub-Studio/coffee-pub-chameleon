@@ -9760,7 +9760,8 @@ function eventStream(req, res, { keys, what, on = [], recheck, start, end }) {
 // --- the live stream (plan-realtime-optional-livekit.md, steps 1 and 3: presence and chat) ---------------------------
 // Who may open GET /api/live (and say PATCH /api/spaces/:id/presence) for `spaceId`: { who, space, aside } or
 // { status, error }. A space: its members, owners and the admin, and its guests (chatAccess with no permission). An
-// aside: its members, owners and the admin; never a guest. No space (Home): anyone signed in.
+// aside: its members, owners and the admin; never a guest. No space (Home): anyone signed in. Anyone else asking for an
+// aside is answered exactly as for an id that does not exist, so it is not told the aside exists (GitHub #1741).
 function liveAccess(req, spaceId) {
   if (!spaceId) {
     const found = streamViewer(req);
@@ -9776,7 +9777,10 @@ function liveAccess(req, spaceId) {
   const found = streamViewer(req);
   if (found.error) return found;
   const user = found.who.user;
-  if (!user || !(hasOwnerRights(user) || aside.members.includes(user.key))) return { status: 403, error: `you are not in that ${word('space')}` };
+  if (!user || !(hasOwnerRights(user) || aside.members.includes(user.key))) {
+    const unknown = entryRefusalWho(found.who, null, `no such ${word('space')}`);
+    return { status: unknown.status, error: unknown.body.error };
+  }
   return { who: found.who, space: null, aside };
 }
 
