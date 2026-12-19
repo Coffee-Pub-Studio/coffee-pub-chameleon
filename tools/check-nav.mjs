@@ -2150,6 +2150,7 @@ const sheetCopy = path.join(tmp, 'phase-sheet.mjs');
 fs.mkdirSync(tmp, { recursive: true });
 fs.copyFileSync(path.join(ROOT, 'public/phase-sheet.js'), sheetCopy);
 fs.copyFileSync(path.join(ROOT, 'public/action-bar.js'), path.join(tmp, 'action-bar.js')); // the sheet imports it
+fs.copyFileSync(path.join(ROOT, 'public/sheet-history.js'), path.join(tmp, 'sheet-history.js')); // and this
 const { bandShares, todayPercent, rowsOf, plainDays, factsInSheet, FACT_CHIPS_HIDDEN_AT } = await import(pathToFileURL(sheetCopy).href);
 const Phases = createRequire(import.meta.url)('../public/phases.js');
 fs.rmSync(tmp, { recursive: true, force: true });

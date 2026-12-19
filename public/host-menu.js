@@ -35,6 +35,7 @@
 // `items` may be a function: it is called as the menu opens and again after a pick that keeps it open.
 import { makePortrait } from '/space-people.js';
 import { submenuStyle, flyoutPlace, inSafeZone, menuStep, menuKeyAction } from '/menu-flyout.js';
+import { sheetHistory } from '/sheet-history.js';
 
 let open = null;
 
@@ -153,6 +154,7 @@ function build(trigger, items, inline) {
   const alive = () => (inline ? menu.isConnected : Boolean(open && open.menu === menu));
   let rows = []; // the entries the arrow keys move between, in order
   let sub = null; // { items, back, label? } while a row's "..." entries (or a drilled-in category's) are shown
+  let subEntry = null; // the drill-in's history entry (sheet-history.js): Back on a phone leaves the category
   let fly = null; // { el, rows, row, exit } while a category's flyout is open
   let hoverTimer = 0;
   let frame = 0;
@@ -356,7 +358,7 @@ function build(trigger, items, inline) {
         event.stopPropagation();
         if (category) {
           // A phone or a narrow window drills in; else the flyout, the keyboard in it when a key pressed the row.
-          if (drills()) { sub = { items: entriesOf(item) || [], back: rows.indexOf(b), label: item.label }; draw({ focus: 1 }); return; }
+          if (drills()) { drillIn({ items: entriesOf(item) || [], back: rows.indexOf(b), label: item.label }); return; }
           openFly(item, b, { focus: event.detail === 0 });
           return;
         }
@@ -390,8 +392,7 @@ function build(trigger, items, inline) {
         if (drills()) {
           const entries = entriesOf(moreItem, more);
           if (!entries || !entries.length) return;
-          sub = { items: entries, back: rows.indexOf(b), label: item.label };
-          draw({ focus: 1 });
+          drillIn({ items: entries, back: rows.indexOf(b), label: item.label });
           return;
         }
         openFly(moreItem, more, { focus: event.detail === 0 });
@@ -406,11 +407,26 @@ function build(trigger, items, inline) {
     }
   };
 
+  // Into a category (a phone or a narrow window), and back out: one history entry while in, so Back leaves it.
+  const dropSubEntry = () => { const e = subEntry; subEntry = null; if (e) e.close(); };
+  const drillIn = (next) => {
+    sub = next;
+    if (!subEntry) subEntry = sheetHistory(view).open({ back: () => { if (sub && alive()) drillOut(); else dropSubEntry(); } });
+    draw({ focus: 1 });
+  };
+  const drillOut = () => {
+    if (!sub) return;
+    const at = sub.back;
+    sub = null;
+    dropSubEntry();
+    draw({ focus: at });
+  };
+
   // Draw the entries (`list`, or the sub-list's with Back first) into the menu. `focus`: the row to put the keyboard
   // on, by its place among the rows.
   const draw = ({ focus = 0, quiet = false } = {}) => {
     closeFly();
-    const back = sub ? [{ icon: 'arrow-left', label: 'Back', onPick: () => { const at = sub.back; sub = null; draw({ focus: at }); }, keepOpen: true }, ...(sub.label ? [{ heading: sub.label }] : [])] : [];
+    const back = sub ? [{ icon: 'arrow-left', label: 'Back', onPick: () => drillOut(), keepOpen: true }, ...(sub.label ? [{ heading: sub.label }] : [])] : [];
     const current = sub ? [...back, ...sub.items] : (typeof items === 'function' ? items() : list);
     const had = rows.indexOf(doc.activeElement);
     const want = Number.isFinite(focus) ? focus : had;
@@ -465,7 +481,7 @@ function build(trigger, items, inline) {
       e.preventDefault();
       e.stopPropagation();
       if (inFlyout) closeFly({ refocus: true });
-      else if (sub) { const at = sub.back; sub = null; draw({ focus: at }); }
+      else if (sub) drillOut();
     } else if (e.key === 'ArrowRight') {
       const more = menu.moreOf.get(doc.activeElement);
       if (more) { e.preventDefault(); more.focus(); }
@@ -492,6 +508,7 @@ function build(trigger, items, inline) {
       redraw: () => { if (alive()) draw({ focus: NaN }); },
       destroy: () => {
         closeFly();
+        dropSubEntry();
         menu.remove();
         doc.removeEventListener('keydown', onKey, true);
         doc.removeEventListener('pointerdown', onOutside, true);
@@ -518,6 +535,7 @@ function build(trigger, items, inline) {
     cleanup: () => {
       view.cancelAnimationFrame(frame);
       closeFly();
+      dropSubEntry();
       menu.remove();
       trigger.setAttribute('aria-expanded', 'false');
       doc.removeEventListener('keydown', onKey, true);

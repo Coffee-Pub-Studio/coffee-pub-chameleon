@@ -25,6 +25,7 @@ import { nav } from '/nav-bar.js';
 import { attachChatInput, viewOf, discussionWord, placeAbove, stripSummaryMarkers, clearChoices, ofClearType, inClearScope, clearTakesPicture, clearNoticeTakes, cleanPreview, cleanKept, siteName, linkKeeper, previewNoticeTakes, keptNoticeTakes } from '/chat-input.js';
 import { openHostMenu, openConfirmMenu, closeHostMenu, setGuestPass } from '/module-host.js';
 import { confirmDialog } from '/confirm.js';
+import { sheetHistory } from '/sheet-history.js';
 import { copyOrShow } from '/prompt.js';
 import { refreshTemplateBanner } from '/template-banner.js';
 import { welcomeOnArrival, spaceWelcomeOnEnter } from '/welcome-note.js';
@@ -3727,6 +3728,7 @@ nav.register({ id: 'aside-rejoin', bar: 'primary', zone: 'right', group: 'aside'
 // address (openSetupFor, step 6), as do the space card's Set up link on Home and Manage's Edit link.
 const spaceSetup = createSpaceSetup({ openMenu: openHostMenu, api, word, verb, icons: getIcons, switchListHtml, wireSwitchList, escapeHtml, renderModuleSettings, onLayouts: (id) => { if (layoutSpaceId() === id) refreshLayouts(); } });
 let settingUp = false;
+let setupEntry = null; // Set up's history entry while it is open (sheet-history.js)
 const setupNameInput = document.createElement('input');
 setupNameInput.type = 'text';
 setupNameInput.id = 'setup-bar-name';
@@ -3802,6 +3804,7 @@ function enterSetup({ tab = location.hash } = {}) {
     onLeave: leaveSetup,
   });
   if (!opened) { leaveSetup(); return; }
+  setupEntry = sheetHistory().open({ back: () => spaceSetup.cancel() }); // one history entry: Back cancels, asking first when something was edited
   placeSetupSide();
   if (!setupHeaderWatch && typeof ResizeObserver === 'function') {
     setupHeaderWatch = new ResizeObserver(() => { if (settingUp) placeSetupSide(); });
@@ -3815,6 +3818,7 @@ function leaveSetup() {
   settingUp = false;
   document.body.classList.remove('setting-up');
   paintSetupTool(); // no longer pressed
+  if (setupEntry) { setupEntry.close(); setupEntry = null; } // its history entry goes
   setupTabInAddress(null);
   if (spaceSetup.isOpen()) spaceSetup.close();
   document.dispatchEvent(new CustomEvent('app:setup-closed')); // the modules hear it ('setup' event): a setting that acts at once may have changed
@@ -7359,6 +7363,7 @@ async function disconnectCall() {
 function leaveSpaceNow(said = `left the ${word('space')}`) {
   entered = false;
   viewingHome = false; // no space left to show home over
+  dropSpaceEntry(); // its history entry goes with it
   canvas.suspend(); // tearing the space down must not become its remembered layout
   stopCall(); // on the call: off it (the call service only), its tiles and microphone gone
   closeLive(); // out of the space: the live stream goes with it (the server keeps me there for its grace)
@@ -7799,6 +7804,7 @@ function enterSpace({ joinCall = false } = {}) {
   viewingHome = false; // every way into a space (join, a pull, an invitation, a reload) lands here
   updateCrumb();
   document.body.classList.add('in-space');
+  holdSpaceEntry();
   wake();
   setStatus(`in ${spaceName}`);
   if (!currentSpace.isAside) {
@@ -9320,10 +9326,31 @@ document.addEventListener('click', (event) => {
 // WebRTC connection entirely. The space list already lives right here on this
 // page (#join), so there's nothing to load: just swap views, the same "away"
 // treatment openOverlay() gives profile/admin, and stay connected underneath.
+// The space's one history entry (sheet-history.js; plan-phone-experience.md, decision 6): entering a space, or coming back
+// to it from Home, pushes one on a phone; Back from its base view (no sheet open) shows Home over it, the call kept, as
+// Spaces does. Home by any other way, or leaving, takes the entry back. A guest link's space has no Home to go to: none.
+let spaceEntry = null;
+function holdSpaceEntry() {
+  if (guestMode || (spaceEntry && spaceEntry.open)) return;
+  const entry = sheetHistory().open({
+    back: () => {
+      if (spaceEntry === entry) spaceEntry = null;
+      entry.close();
+      if (entered && document.body.classList.contains('in-space')) showSpaceList();
+    },
+  });
+  spaceEntry = entry;
+}
+function dropSpaceEntry() {
+  const entry = spaceEntry;
+  spaceEntry = null;
+  if (entry) entry.close();
+}
 function showSpaceList() {
   if (doorGuest) { location.href = '/guest#home'; return; } // a guest's Home is their list of spaces
   if (!document.body.classList.contains('in-space')) return;
   if (overviewId) leaveOverview(); // Home itself, not an overview left behind
+  dropSpaceEntry();
   setAway(true);
   viewingHome = true;
   lookForHome(); // Home is the environment's words; the space's come back with it (returnToCanvas)
@@ -9348,6 +9375,7 @@ function returnToCanvas() {
   $('canvas').hidden = false;
   canvas.showFloating(true); // a floating module lives beside the canvas, shown again with it
   document.body.classList.add('in-space');
+  holdSpaceEntry();
   viewingHome = false;
   lookBack();
   updateCrumb();

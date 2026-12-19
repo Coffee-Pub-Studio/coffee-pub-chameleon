@@ -19,6 +19,7 @@ import { createStreamHub, createStreamRelay, createStreamRelayClient, createReco
 import { createLiveBridge } from '/module-live.js';
 import { createCommentsColumn } from '/module-comments.js';
 import { guardStart, startError, drawStartNote, STALE_HEADER } from '/start-note.js';
+import { sheetHistory } from '/sheet-history.js';
 
 // The design tokens a module's frame receives (see design-theme.md).
 // A module's frame: no same-origin (an opaque origin, no cookies, no host DOM). allow-forms lets a module's own <form> fire its
@@ -1894,6 +1895,12 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
       send('sharebuild', { id, included, leftOut });
     });
   }
+  // The module's open sheets (its editor windows, a kind picker's phone sheet, a menu drilled into), each with one history
+  // entry in the window the module is shown in (sheet-history.js; plan-phone-experience.md, decision 6): Back there tells
+  // the module 'sheetback' and it closes that sheet as its own Close does, then says 'sheet.close' (the entry is pushed
+  // again meanwhile, as for a sheet that asks first, and goes then). All go when the module starts over or leaves.
+  const sheets = new Map(); // the SDK's id -> the entry
+  const dropSheets = () => { for (const e of sheets.values()) e.close(); sheets.clear(); };
   const handlers = {
     async hello() {
       // Every new page in the frame says hello first, and its SDK makes no live call before the answer: a hello after the
@@ -3003,6 +3010,19 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
       if (!lift) return false;
       return liftFrame(Boolean(open), size === 'large' ? 'large' : 'medium', Number(height));
     },
+    async 'sheet.open'({ id }) {
+      if (!Number.isInteger(id) || id < 1 || sheets.has(id) || sheets.size >= 20) return false;
+      const win = (pageMode ? container : frame).ownerDocument.defaultView || window;
+      sheets.set(id, sheetHistory(win).open({ back: () => send('sheetback', { id }) }));
+      return true;
+    },
+    async 'sheet.close'({ id }) {
+      const e = sheets.get(id);
+      if (!e) return false;
+      sheets.delete(id);
+      e.close();
+      return true;
+    },
     async setTitle({ title }) {
       if (onTitle) onTitle(String(title || '').slice(0, 80));
       return true;
@@ -3211,6 +3231,7 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
   // The frame's sandbox flags: FRAME_SANDBOX, above.
   if (!pageMode) {
     frame.addEventListener('load', () => releaseLift()); // the module started over: no editor is open in it
+    frame.addEventListener('load', () => dropSheets()); // nor any sheet
     frame.addEventListener('load', () => { if (findOut) findOut.findClose(); }); // nor is its find bar
     frame.setAttribute('sandbox', FRAME_SANDBOX);
     frame.setAttribute('referrerpolicy', 'no-referrer');
@@ -3325,6 +3346,7 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
     lift: (open, size) => (!pageMode ? liftFrame(Boolean(open), size === 'large' ? 'large' : 'medium') : false),
     destroy() {
       if (!pageMode) releaseLift();
+      dropSheets();
       printOwnEnd();
       if (!pageMode) hostWin.removeEventListener('message', onMessage);
       sdkEmit = null;
