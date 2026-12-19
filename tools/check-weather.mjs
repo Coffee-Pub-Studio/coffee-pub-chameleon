@@ -646,12 +646,12 @@ await test('the declaration: only where a day is; the service and units are not 
   assert.deepEqual(Object.keys(travel.weather).sort(), ['main', 'stops']);
   assert.deepEqual(cleanWeather(travel.weather, travel.scope).stops.prefix, 'plan:');
   assert.ok(!/open-?meteo|apikey|https?:\/\/api\./i.test(JSON.stringify(travel)), 'no service named or addressed');
-  // The Weather module is a service-only module: no surface, the weather hook.
+  // The Weather module is a service-only module: no surface of its own (only its phone mode), the weather hook.
   const { cleanManifest } = require('../server/modules.js');
   const wm = JSON.parse(fs.readFileSync(path.join(ROOT, 'modules', 'weather', 'module.json'), 'utf8'));
   const files = new Set(fs.readdirSync(path.join(ROOT, 'modules', 'weather', 'src')).map((f) => `src/${f}`));
   const clean = cleanManifest(wm, files);
-  assert.deepEqual([clean.hooks.weather, Object.keys(clean.surfaces)], [true, []]);
+  assert.deepEqual([clean.hooks.weather, Object.keys(clean.surfaces)], [true, ['phone']]);
   assert.deepEqual(clean.settings.find((d) => d.key === 'service').options.map((o) => o.value), ['none', 'met-norway', 'standin']);
 });
 

@@ -1,7 +1,7 @@
 {
   "id": "goals",
   "name": "Goals",
-  "version": "0.1.17",
+  "version": "0.1.18",
   "icon": "bullseye",
   "color": "green",
   "description": "Plan goals together: each goal with its steps and how far along it is, dates optional.",
@@ -11,6 +11,7 @@
     "space"
   ],
   "surfaces": {
+    "phone": {"mode": "view"},
     "workspace": {},
     "page": {
       "entry": "page.html"

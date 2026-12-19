@@ -1,7 +1,7 @@
 {
   "id": "todo",
   "name": "To-do",
-  "version": "1.15.45",
+  "version": "1.15.46",
   "icon": "list-check",
   "color": "green",
   "description": "A shared to-do list for the whole {environment} and for each {space}, with due dates and reminders.",
@@ -11,6 +11,7 @@
     "space"
   ],
   "surfaces": {
+    "phone": {"mode": "full", "add": ["addTask"]},
     "workspace": {},
     "destination": [
       { "id": "todo", "part": "main", "entry": "page.html" },

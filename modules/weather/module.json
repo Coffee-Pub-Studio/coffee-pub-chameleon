@@ -1,13 +1,16 @@
 {
   "id": "weather",
   "name": "Weather",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "icon": "cloud-sun",
   "description": "The weather on the days of a {module} that has days, such as a trip. Choose a service and the temperature unit on this {module}'s Manage tab. This {module} has no window of its own.",
   "author": "Coffee Pub",
   "scope": [
     "environment"
   ],
+  "surfaces": {
+    "phone": {"mode": "desktop"}
+  },
   "hooks": {
     "weather": true
   },

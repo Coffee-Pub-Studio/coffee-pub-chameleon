@@ -1,7 +1,7 @@
 {
   "id": "schedule",
   "name": "Project",
-  "version": "0.1.62",
+  "version": "0.1.63",
   "content": "flush",
   "icon": "diagram-project",
   "color": "blue",
@@ -12,6 +12,7 @@
     "space"
   ],
   "surfaces": {
+    "phone": {"mode": "view"},
     "workspace": {},
     "page": {
       "entry": "page.html"

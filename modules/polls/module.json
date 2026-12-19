@@ -1,7 +1,7 @@
 {
   "id": "polls",
   "name": "Polls",
-  "version": "1.15.43",
+  "version": "1.15.44",
   "icon": "square-poll-vertical",
   "color": "purple",
   "description": "Quick polls and votes for the whole {environment} and for each {space}, with live results.",
@@ -11,6 +11,7 @@
     "space"
   ],
   "surfaces": {
+    "phone": {"mode": "full"},
     "workspace": {},
     "page": {
       "entry": "page.html"
