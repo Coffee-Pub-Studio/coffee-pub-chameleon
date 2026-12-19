@@ -5907,6 +5907,7 @@ button.sdk-toast-body:focus-visible { outline: 2px solid var(--focus-ring); outl
   bottom: -3px;
 }
 .sdk-tooltip[data-arrow][data-placement="bottom"]::after { top: -3px; bottom: auto; }
+.sdk-tooltip[data-arrow][data-placement="over"]::after { display: none; } /* data-tip-place="over": on the control itself, no arrow */
 .sdk-tooltip[data-arrow][data-placement="left"]::after { left: auto; right: -3px; top: calc(50% - 4px); bottom: auto; }
 .sdk-tooltip[data-arrow][data-placement="right"]::after { left: -3px; top: calc(50% - 4px); bottom: auto; }
 
