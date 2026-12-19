@@ -90,10 +90,11 @@ async function startServer(dataDir, env = {}) {
   return server;
 }
 
-function call(server, method, urlPath, { body, cookie, token, host, raw, headers: extra } = {}) {
+function call(server, method, urlPath, { body, cookie, token, host, raw, headers: extra, declare } = {}) {
   const payload = raw !== undefined ? raw : body === undefined ? null : Buffer.from(JSON.stringify(body));
   const headers = { host: host ? `${host}.localhost:${server.port}` : `127.0.0.1:${server.port}`, accept: 'application/json, text/event-stream', ...(extra || {}) };
   if (payload) { headers['content-type'] = headers['content-type'] || 'application/json'; headers['content-length'] = payload.length; }
+  if (declare !== undefined) { headers['content-type'] = headers['content-type'] || 'application/json'; headers['content-length'] = declare; }
   if (cookie) headers.cookie = cookie;
   if (token) headers.authorization = `Bearer ${token}`;
   return new Promise((resolve, reject) => {
@@ -104,12 +105,16 @@ function call(server, method, urlPath, { body, cookie, token, host, raw, headers
         const text = Buffer.concat(chunks).toString('utf8');
         let json = null;
         try { json = JSON.parse(text); } catch { /* not JSON */ }
+        if (declare !== undefined) { clearTimeout(timer); req.destroy(); }
         resolve({ status: res.statusCode, json, text, headers: res.headers });
       });
     });
-    req.on('error', reject);
+    // A size declared only (declare): the head and any payload are sent, the rest of the body never is; the answer must come
+    // without it, within 5 seconds.
+    const timer = declare === undefined ? null : setTimeout(() => { req.destroy(); reject(new Error(`no answer while ${declare} bytes were declared and not sent: the server waited for the body`)); }, 5000);
+    req.on('error', (err) => { if (declare === undefined) reject(err); });
     if (payload) req.write(payload);
-    req.end();
+    if (declare === undefined) req.end(); else req.flushHeaders();
   });
 }
 const cookieOf = (res) => [].concat(res.headers['set-cookie'] || []).map((c) => c.split(';')[0]).join('; ');
@@ -580,6 +585,18 @@ try {
     assert.equal((await rpc(server, 'ping', undefined, { ...T, headers: { origin: `http://127.0.0.1:${server.port}` } })).status, 200, 'this site');
     const big = await tool(server, 'post_chat', { space: S1, text: 'x'.repeat(70 * 1024) }, T);
     rpcError(big, 413, -32600, 'a body over 64 KB');
+    // #1755: a made-up token is the 401 from the headers alone. 3 MB is declared and only its first bytes are sent: the
+    // answer comes without the rest, and the connection is closed so the rest is not taken in either.
+    for (const fake of ['agt_madeUpMadeUpMadeUpMadeUp', 'oat_madeUpMadeUpMadeUpMadeUp']) {
+      const early = await call(server, 'POST', '/mcp', { token: fake, raw: Buffer.from('{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"add_file","arguments":{"data":"'), declare: 3 * 1024 * 1024 });
+      assert.equal(early.status, 401, `${fake.slice(0, 4)}: a made-up token with a 3 MB body: ${early.status} ${early.text.slice(0, 200)}`);
+      assert.equal(early.json?.error, INVALID);
+      assert.equal(early.headers.connection, 'close', 'the connection closes after the 401');
+    }
+    // A good token: a body over 3 MB is 413, and the next call is answered as ever.
+    const huge = await tool(server, 'add_file', { space: S1, name: 'huge.png', data: 'A'.repeat(3 * 1024 * 1024 + 100) }, T);
+    rpcError(huge, 413, -32600, 'a body over 3 MB with a good token');
+    assert.equal((await rpc(server, 'ping', undefined, T)).status, 200, 'a normal call after it');
   });
 
   await test('the console says why a request to /mcp was turned away, once a minute, never with the token', async () => {

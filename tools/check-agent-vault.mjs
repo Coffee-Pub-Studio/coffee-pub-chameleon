@@ -450,6 +450,12 @@ try {
     assert.equal(unknown.status, 413, 'tools/list over 64 KB');
     const nobody = await call(server, 'POST', '/mcp', { body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'add_file', arguments: { data: 'A'.repeat(100 * 1024) } } } });
     assert.equal(nobody.status, 413, 'without an agent\'s token, 64 KB as before');
+    // #1755: a made-up token with a 3 MB add_file body is the 401 from the headers alone; the body is never waited for.
+    const fake = await Promise.race([
+      call(server, 'POST', '/mcp', { token: 'agt_madeUpMadeUpMadeUpMadeUp', type: 'application/json', declare: 3 * MB }),
+      new Promise((_resolve, reject) => { setTimeout(() => reject(new Error('a made-up token: the server waited for the 3 MB body')), 5000).unref(); }),
+    ]);
+    refused(fake, 401, 'That agent token is not valid.', 'a made-up token with a 3 MB body');
     const used = (await me(A)).limits.writes.usedToday;
     result(await tool(A, 'add_file', { space: S1, name: 'one.md', text: '# One\n' }), 'one more');
     assert.equal((await me(A)).limits.writes.usedToday, used + 1, 'a tool call is one write');
