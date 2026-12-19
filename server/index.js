@@ -4205,7 +4205,12 @@ if (BASE_DOMAIN) {
     // Font Awesome is asked for by every page including the console's own, but the icon set itself lives
     // outside hostRouter (mounted on `app`, below, since the product host needs it too) -- let through to
     // there rather than into hostRouter, whose own catch-all would otherwise 404 it before it ever arrived.
-    if (host === CONSOLE_HOST) return (req.path.startsWith('/fa/') || req.path.startsWith('/fonts/')) ? next() : hostRouter(req, res, next);
+    // Nothing frames the host console (GitHub #441): every answer from admin.<base>, its pages, files and API alike, refuses
+    // frames as the environment's own shell does (NOT_FRAMED, below), set here so no route of the console can miss it.
+    if (host === CONSOLE_HOST) {
+      res.set(NOT_FRAMED);
+      return (req.path.startsWith('/fa/') || req.path.startsWith('/fonts/')) ? next() : hostRouter(req, res, next);
+    }
     // The product's own start page (public/start.html), never any one environment's page -- no store is ever
     // resolved here (see the "no environment" fallback in /theme.css and siteIcon above). Only the handful of paths
     // the page actually needs are let through; anything else is a plain 404, same as an unknown subdomain.
@@ -4652,7 +4657,8 @@ mountOldLinks(app);
 
 // Pages ----------------------------------------------------------------------
 
-// The app shell must never load inside a frame (clickjacking). Only these two routes carry it: nothing of ours frames
+// The app shell must never load inside a frame (clickjacking). Only these two routes carry it (and, on a hosted install, every
+// answer of the host console at admin.<base>, set where a request is sent to hostRouter): nothing of ours frames
 // the shell (the overlay, composites and module frames hold /profile, /admin, /modules/..., /calendar, /map, /m/...).
 // Each names POST /api/page-report (report-uri), so a browser that blocks one of these pages from a frame says so, and the
 // server log has a `page` line for it (server/page-report.js; plan-server-log.md, step 7).
