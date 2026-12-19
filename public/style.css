@@ -7232,6 +7232,15 @@ body.chat-window {
   .today-then > .today-list[data-joined]:last-child {
     margin-bottom: calc(-1 * var(--space-4));
   }
+
+  /* A phone: a Then row's context line ("<space> · Trip starts in 10 days") wraps instead of being cut, since the space's name and the
+     status beside it leave it little room (#1850). */
+  .today-then-row .sdk-row-sub {
+    overflow: visible;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+    white-space: normal;
+  }
 }
 
 /* "All N that need you": a disclosure at Then's foot (aria-expanded), its chevron turned while open; the whole Needs you list under

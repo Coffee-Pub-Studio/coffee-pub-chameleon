@@ -538,6 +538,18 @@ async function main() {
         expect(r.weekDays.slice(1).every((d) => d.entries.length === 0 && !d.more && d.shown === (size !== 390)), `${size}: the seeded week's other days are ${JSON.stringify(r.weekDays.slice(1))}`);
         expect(JSON.stringify(r.weekKey) === JSON.stringify(['Late, one a day', 'Decision']), `${size}: the week's key is ${JSON.stringify(r.weekKey)}`);
         expect(r.thenSub[0] === 'Portugal · Trip starts in 10 days', `${size}: the Then rows say ${JSON.stringify(r.thenSub)}`);
+        // A Then row's context line is never cut (#1850): at 390 a long space name wraps it onto more lines; wider it fits on one.
+        const cut = await tab.eval(`(() => {
+          const sub = document.querySelector('#today-then .today-then-row .sdk-row-sub');
+          if (!sub) return 'no context line';
+          const one = sub.getBoundingClientRect().height;
+          const was = sub.innerHTML;
+          sub.textContent = 'The Long Weekend Away in the Mountains with Everyone · Trip starts in 10 days';
+          const out = { cut: sub.scrollWidth > sub.clientWidth + 1, lines: Math.round(sub.getBoundingClientRect().height / one), row: sub.closest('a').scrollWidth > sub.closest('a').clientWidth + 1 };
+          sub.innerHTML = was;
+          return out;
+        })()`);
+        if (size === 390) expect(cut && !cut.cut && !cut.row && cut.lines >= 2, `390: a Then row's long context line is cut or does not wrap (${JSON.stringify(cut)})`);
         expect(r.bands === 3 && r.current === 1 && r.trackStops === 0, `${size}: the thin track has ${r.bands} bands, ${r.current} current, ${r.trackStops} stops`);
         // The sentence, from the read's counts and its needs rows: Linden Bakery's task is 2 days late (the danger colour); Portugal has
         // a task due today and a vote. What is new says since when; Portugal has nothing new, so nothing is said.
