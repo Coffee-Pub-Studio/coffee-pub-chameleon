@@ -166,9 +166,6 @@
       if (!block || !block.file) throw new Error('that file could not be put on the board');
       const to = { module: file.module, kind: 'file', id: file.id, scope: 'space', space: ctx.space.id };
       const writes = [wbActWrite(board, block)];
-      // The first board has no record until something names it (lib-s: opening a space writes nothing), and the server links only from an object
-      // that is there, so the record the page would read as it is goes in with the block (as renameBoard writes it).
-      if (board === 'main' && !ctx.read('board:main')) writes.push({ key: 'board:main', value: { id: 'main', type: 'board-record', name: 'Board 1', order: 0, ...wbActWho(ctx) } });
       return { writes, ref: wbActRef(board, ctx), links: [{ add: { from: wbActRef(board, ctx), to } }], data: { note: picture ? 'Added a picture from the Vault' : 'Added a file from the Vault', block: block.id } };
     },
     // Only the fields given. A locked block refuses.

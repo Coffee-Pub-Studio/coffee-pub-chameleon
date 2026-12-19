@@ -75,6 +75,9 @@
       },
       {
         "key": "probe:{id}"
+      },
+      {
+        "key": "npart:{note}:{id}"
       }
     ]
   },
@@ -86,7 +89,10 @@
         "key": "note:{id}",
         "summary": {
           "title": "title"
-        }
+        },
+        "parts": [
+          "npart"
+        ]
       }
     ],
     "consumes": [
