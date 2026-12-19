@@ -551,8 +551,9 @@ function spaceDisplayName(r) {
 // (how many things, how late the oldest overdue one is, or that it runs behind), the phase words with the pace (an arrow down when
 // behind or late, up when ahead, and its words: the shared .sdk-pace), the thin track, the Budget bar where a module reports a share
 // (`facts` with a `progress`), a button for each module on there that I may read (`doors`, with how many of its things need me), "N new
-// since <day>" and the faces of those there now. A space with nothing for me (no needs, nothing new, not behind)
-// is one quiet line, "Nothing needs you here", after the others. Nothing the read does not say is drawn. Until the read answers,
+// since <day>" and the faces of those there now. A space with nothing for me (no needs, nothing new, not behind) is one quiet line,
+// "Nothing needs you here" (and "· N finished this week" when anything was), after the others. Nothing the read does not say is
+// drawn. Until the read answers,
 // or when it fails, a card is the space's name alone, so every space can still be entered. The card's one link (its name,
 // .sdk-open: the whole card) enters the space by enterFromCard; Ctrl or the middle button opens it in a new tab ("/#join=<id>").
 let spaceRows = null; // Today's `spaces` by id, each with its place in the server's order (rank), or null without an answer
@@ -659,7 +660,10 @@ function paintSpaceCard(card, r, s) {
   // The sentence: what it needs from me, or that nothing does (a fact, never who runs it). Something late leads with the lateness line
   // (today.js, latelineHtml: a triangle a day up to a week, then one; the sentence says the number), a picture beside its words.
   const lead = card.querySelector('[data-lead]');
-  const words = s ? (quiet ? 'Nothing needs you here' : leadWords(s, needs, pace)) : '';
+  // A quiet card is still one line, and says what was finished there this week when anything was ("Nothing needs you here · 3 finished
+  // this week"), since that is how the space is moving.
+  const done = quiet ? finishedWords(finishedOf(s), finishedBeforeOf(s)) : '';
+  const words = s ? (quiet ? ['Nothing needs you here', done].filter(Boolean).join(' · ') : leadWords(s, needs, pace)) : '';
   const late = quiet ? 0 : Math.max(0, ...needs.filter((x) => x.why === 'overdue').map((x) => Math.max(1, -(Number(x.days) || 0))));
   lead.innerHTML = late && words ? latelineHtml(late) : '';
   lead.append(document.createTextNode(words));
@@ -684,7 +688,7 @@ function paintSpaceCard(card, r, s) {
   // The foot: what is new since I last left Home, and the faces of those there now.
   const fresh = card.querySelector('[data-new]');
   const changed = s ? Number(s.changed) || 0 : 0;
-  // "3 new since Tue · 2 finished this week": the finished words only when more than none, and not on a quiet card (its one line).
+  // "3 new since Tue · 2 finished this week": the finished words only when more than none; a quiet card says them in its one line.
   fresh.textContent = [changed > 0 ? [`${changed} new`, sinceWords(spaceSince)].filter(Boolean).join(' ') : '', quiet ? '' : finishedWords(finishedOf(s), finishedBeforeOf(s))].filter(Boolean).join(' · ');
   fresh.hidden = !fresh.textContent;
   const inCall = s ? Number(s.inCall) || 0 : 0;

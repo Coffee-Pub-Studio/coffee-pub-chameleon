@@ -9,7 +9,7 @@
  *     900px they sit side by side, their tops and bottoms level (within 2px); narrower they stack, Then under the next step;
  *   - Then's label is inside its card (no heading floating above it);
  *   - no gap over 56px between consecutive blocks of the top area (the date, the greeting, the summary, the focus's cards, the week's
- *     head and its days), and none between consecutive parts inside the two cards;
+ *     head, its day chips on a phone and its days), and none between consecutive parts inside the two cards;
  *   - nothing in Today (the cards, the week, its days and entries) draws a coloured edge: no inset shadow on one side, no ::before or
  *     ::after bar against an edge, no one-sided border 2px or wider in a colour that is not grey.
  * With no Chromium it says SKIPPED (not a pass). tools/check-no-edge-bars.mjs holds the stylesheets to the same ban without a browser.
@@ -36,7 +36,8 @@ const MEASURE = `(() => {
   const next = document.getElementById('today-next');
   const then = document.getElementById('today-then');
   const label = document.getElementById('today-then-title');
-  // The top area, top down: the head's lines, the focus's cards (and an opened list), the week's head and its days.
+  // The top area, top down: the head's lines, the focus's cards (and an opened list), the week's head, on a phone its day chips, and its
+  // days.
   const blocks = [];
   const add = (name, e) => { if (shown(e)) blocks.push({ name, ...box(e) }); };
   add('the date', document.getElementById('today-date'));
@@ -45,6 +46,7 @@ const MEASURE = `(() => {
   const focus = document.querySelector('#today .today-focus');
   if (focus) for (const c of focus.children) add(c.id || c.className, c);
   add('the week head', document.querySelector('#today-week .today-week-head'));
+  add('the day chips', document.querySelector('#today-week .today-week-picks')); // a phone's one line (#1829)
   add('the week', document.querySelector('#today-week .today-week-days'));
   // Inside each card: its parts in order (a gap between two of them is a hole).
   const parts = (card) => card ? [...card.children].filter(shown).map((c) => ({ name: (card.id + ' > ' + (c.id || c.className)).slice(0, 80), ...box(c) })) : [];

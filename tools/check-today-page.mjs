@@ -24,7 +24,8 @@
  *   - phase 3, where things stand, as cards (plan-home-vision.md, decision 8, the 5b picture): Home's space cards draw from the
  *     read's `spaces` and `needs` (a seeded answer: its order, one sentence of what the space needs from me, its phase words with
  *     the pace's arrow and words, the thin track, the Budget bar with its words and age, "N new since ..." and the faces), in the
- *     server's order with the quiet ones ("Nothing needs you here", one line) last, the first that needs me the large one, each
+ *     server's order with the quiet ones ("Nothing needs you here", one line, and "· N finished this week" when the row says more
+ *     than 0) last, the first that needs me the large one, each
  *     with one link (one stop) that enters its space; a space's and a fact's markup-like words drawn as text; an owner's ask row
  *     opens where it is answered (the bell's link, "/?setup=<space>#members"); a failing read still leaves a card per space, by
  *     name, that enters it; a person with one space has one card and still lands on Today, one with none has no cards and no
@@ -35,8 +36,9 @@
  *     (the shared .sdk-pace, data-dir down).
  *   - the week (plan-home-vision.md, phase 7): under Then, seven days from the read's `week`, today first; each entry the shared mark
  *     of its kind (.sdk-mark, hidden from a screen reader, its kind said in words), its time, title and space, in the read's order; a day
- *     with nothing has no entries (and is not drawn at 390); "+N more"; an entry opens its object in its space; no strip when the week
- *     is empty (a person in no space).
+ *     with nothing has no entries; "+N more"; an entry opens its object in its space; no strip when the week is empty (a person in no
+ *     space). At 390 the week is one line of the shared day chips (#1829: Late first, then Today and six days, 44px, inside the strip)
+ *     and only the picked column is drawn under it (Late to start; a tap on Today's chip shows today's entries); wider, no chips;
  *   - the module buttons (`doors`): a button a module on a card, named "Open <module> in <space>", with its needs count as a badge;
  *     each is one more stop on the card; 44px at 390; a button enters its space with that module open; none on a quiet card. At most
  *     four: with more, those that need me first (the most first), then module order, then a quiet More; four or fewer, all in order.
@@ -105,6 +107,9 @@ async function main() {
     const A = await space('Portugal', [mia]);
     const B = await space('Linden Bakery', [mia]);
     const C = await space('Otto Only', []);
+    // Two spaces with nothing for mia: quiet lines on Home (one with objects finished this week in the seeded read, one without).
+    const Q1 = await space('Spring Garden', [mia]);
+    const Q2 = await space('Book Club', [mia]);
     // The server's day (its clock is the screenshot tool's), so the dates below are its own.
     const day0 = (await call('mia', 'GET', '/api/today?tz=UTC')).json.day;
     const day = (n) => new Date(Date.parse(`${day0}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
@@ -191,7 +196,7 @@ async function main() {
                 return c ? { first: c === w.querySelector('.today-week-day'), label: c.querySelector('.today-week-label > [aria-hidden]').textContent.replace(/\\s+/g, ' ').trim() + '|' + c.querySelector('.today-week-label > .visually-hidden').textContent, entries: [...c.querySelectorAll('a.today-week-entry')].map((a) => ({ title: a.querySelector('.today-week-title').textContent, space: a.querySelector('.today-week-space').textContent, marks: a.querySelectorAll('.sdk-lateline[aria-hidden="true"] > .sdk-mark[data-kind="late"]').length, href: a.getAttribute('href') })) } : null;
               })(),
               days: [...w.querySelectorAll('.today-week-day:not([data-late])')].map((d) => ({
-                today: d.hasAttribute('data-today'), empty: d.hasAttribute('data-empty'), shown: d.getClientRects().length > 0,
+                today: d.hasAttribute('data-today'), empty: d.hasAttribute('data-empty'), shown: d.getClientRects().length > 0, picked: d.hasAttribute('data-picked'),
                 label: d.querySelector('.today-week-label').textContent.replace(/\\s+/g, ' ').trim(),
                 entries: [...d.querySelectorAll('a.today-week-entry')].map((a) => ({
                   kind: a.dataset.kind, mark: a.querySelector('.sdk-mark')?.dataset.kind || '', markHidden: a.querySelector('.sdk-mark')?.getAttribute('aria-hidden') || '',
@@ -241,16 +246,39 @@ async function main() {
           const titles = d.entries.map((e) => (e.time ? e.title.slice(e.time.length + 1) : e.title));
           expect(JSON.stringify(titles) === JSON.stringify(want.entries.slice(0, 3).map((e) => leadTitle(e.title))), `${size}: day ${i} of the week shows ${JSON.stringify(titles)}, the read's first three ${JSON.stringify(want.entries.slice(0, 3).map((e) => leadTitle(e.title)))}`);
           expect(d.empty === (want.entries.length === 0 && !want.more), `${size}: day ${i} empty is ${d.empty}`);
-          if (size === 390) expect(d.shown === !d.empty, `${size}: day ${i} (empty ${d.empty}) shown is ${d.shown}`);
+          if (size === 390) expect(d.shown === d.picked, `${size}: day ${i} (picked ${d.picked}) shown is ${d.shown}`);
+          else expect(d.shown, `${size}: day ${i} is not drawn`);
           for (const [k, e] of d.entries.entries()) {
             const r = want.entries[k];
             if (!r) continue;
             expect(e.kind === r.kind && e.mark === r.kind && e.markHidden === 'true' && e.said === `${kindWord[r.kind]}: `, `${size}: the week's "${e.title}" has mark ${e.mark} (${e.markHidden}, "${e.said}"), the read's kind ${r.kind}`);
             expect(Boolean(e.time) === !r.allDay && e.space === r.space.name, `${size}: the week's "${e.title}" says time "${e.time}" (all day ${r.allDay}) and space "${e.space}"`);
             if (r.ref) expect(e.href.startsWith(`/modules/${r.ref.module}?space=`), `${size}: the week's "${e.title}" links to ${e.href}`);
-            if (size === 390) expect(e.h >= 44, `390: the week's "${e.title}" is ${e.h}px high`);
+            if (size === 390 && d.shown) expect(e.h >= 44, `390: the week's "${e.title}" is ${e.h}px high`);
           }
         }
+        // On a phone the week is one line (#1829): the shared day chips, Late and its count first, then Today and the six days, all on
+        // one row inside the strip, 44px high; under it only the picked column (Late to start, as the first with something in it). A
+        // tap on Today's chip shows today's entries instead, in place. Wider, no chips and every day drawn.
+        const chips = () => tab.eval(`(() => {
+          const w = document.getElementById('today-week');
+          const strip = w.querySelector('.today-week-picks');
+          const sb = strip.getBoundingClientRect();
+          return { shown: strip.getClientRects().length > 0, height: Math.round(w.getBoundingClientRect().height), right: Math.round(sb.right), cls: strip.className,
+            chips: [...strip.querySelectorAll('button.sdk-daychip')].map((b) => { const r = b.getBoundingClientRect(); return { key: b.dataset.pick, label: b.getAttribute('aria-label'), current: b.getAttribute('aria-current') || '', top: Math.round(r.top), right: Math.round(r.right), h: Math.round(r.height), marks: [...b.querySelectorAll('.sdk-mark')].map((m) => m.dataset.kind).join() }; }),
+            shownDays: [...w.querySelectorAll('.today-week-day')].filter((d) => d.getClientRects().length > 0).map((d) => d.dataset.day) };
+        })()`);
+        const c = await chips();
+        if (size === 390) {
+          expect(c.shown && /\bsdk-daystrip\b/.test(c.cls) && c.chips.length === 8 && c.chips[0].key === 'late' && c.chips[0].label === 'Late, 1 thing' && c.chips[0].marks === 'late' && /^Today, .+, \d+ things?$/.test(c.chips[1].label), `390: the week's day chips are ${JSON.stringify(c)}`);
+          expect(c.chips.every((x) => x.top === c.chips[0].top && x.h >= 44 && x.right <= c.right), `390: the week's day chips are not one line of 44px inside the strip ${JSON.stringify(c.chips)}`);
+          expect(c.chips[0].current === 'true' && c.chips.slice(1).every((x) => !x.current) && JSON.stringify(c.shownDays) === '["late"]', `390: the week does not start on Late alone (${JSON.stringify(c)})`);
+          expect(c.height < 400, `390: the week is ${c.height}px high`);
+          await tab.click('#today-week .today-week-pick[data-pick="0"]');
+          const t = await chips();
+          const today = await tab.eval(`[...document.querySelectorAll('#today-week .today-week-day[data-day="0"] a.today-week-entry')].map((a) => Math.round(a.getBoundingClientRect().height))`);
+          expect(t.chips[1].current === 'true' && t.chips.filter((x) => x.current).length === 1 && JSON.stringify(t.shownDays) === '["0"]' && today.length === w.days[0].entries.length && today.every((h) => h >= 44), `390: Today's chip did not show today's entries (${JSON.stringify(t)}, ${JSON.stringify(today)})`);
+        } else expect(!c.shown, `${size}: the phone's day chips show (${JSON.stringify(c)})`);
         expect(read.week[0].entries.some((e) => e.title === 'Exchange: Exchange some euros' && e.kind === 'due') && read.week[0].entries.some((e) => e.title === 'Weekly check-in' && e.kind === 'event'), `the read's week today is ${JSON.stringify(read.week[0].entries.map((e) => [e.kind, e.title]))}`);
       }
       expect(shape.said === '3 things need you' && shape.role === 'status', `${size}: the status says "${shape.said}"`);
@@ -342,9 +370,9 @@ async function main() {
       expect(e.line === 'error' && e.rows === 0 && e.who, `the error state is ${JSON.stringify(e)}`);
       expect(e.sideways <= 1, `390, error: Home scrolls sideways by ${e.sideways}px`);
       // The read failed: a row per space still, its name and its one link in, and nothing the read would have said.
-      expect(await until(tab, `document.querySelectorAll('#spaces .space-choice').length === 2`, 'rows with the read down'), 'a failed read left no space rows');
+      expect(await until(tab, `document.querySelectorAll('#spaces .space-choice').length === 4`, 'rows with the read down'), 'a failed read left no space rows');
       const down = await tab.eval(`[...document.querySelectorAll('#spaces .space-choice')].map((c) => ({ id: c.dataset.space, name: c.querySelector('.space-choice-name').textContent, href: c.querySelector('a.sdk-open[data-go]')?.getAttribute('href') || '', said: !c.querySelector('[data-where]').hidden || !c.querySelector('[data-lead]').hidden || !c.querySelector('[data-track]').hidden || !c.querySelector('[data-money]').hidden || c.hasAttribute('data-quiet') }))`);
-      expect(down.length === 2 && down.every((r) => r.href === `/#join=${r.id}` && r.name && !r.said), `with the read down the rows are ${JSON.stringify(down)}`);
+      expect(down.length === 4 && down.every((r) => r.href === `/#join=${r.id}` && r.name && !r.said), `with the read down the rows are ${JSON.stringify(down)}`);
       fail = false;
       await tab.click('#today-retry');
       expect(await until(tab, `document.querySelectorAll('#today .today-then-row').length === 3 && !document.getElementById('today-error')`, 'rows after Retry'), 'Retry did not bring the rows');
@@ -453,6 +481,9 @@ async function main() {
             doors: [{ module: 'calendar', name: 'Calendar', needs: 0 }, { module: 'chat', name: 'Chat', needs: 0 }, { module: 'polls', name: 'Polls', needs: 1 }, { module: 'notes', name: 'Notes', needs: 0 }, { module: 'todo', name: 'To-do', needs: 2 }, { module: 'files', name: 'Files', needs: 0 }], factsAt: new Date(Date.parse(`${day0}T09:00:00Z`) - 3 * 86400000 - 3600000).toISOString(), // three days before the page's clock (the screenshot tool's day) needs: 0, changed: 0, visited: null,
             phases: { measure: 'dates', words: 'Pre-Trip · day 6 of 15', label: { of: 'Phase 3 of 5', name: 'Pre-Trip', color: '#008080' }, tally: '', pace: null, next: 'Trip in 10 days', nextPhase: { name: 'Trip', days: 10 }, countdown: { days: 10, words: '10 days to Trip' }, said: 'Phase 3 of 5, Pre-Trip',
               segments: [{ id: 'a', kind: 'phase', state: 'past', color: '#1e5fd0', icon: '', days: 12, names: ['Planning'], dates: ['Nov 1 to 12'], progress: null, fill: null, tip: 'Planning' }, { id: 'b', kind: 'phase', state: 'current', color: '#008080', icon: '', days: 15, names: ['Pre-Trip'], dates: ['Dec 12 to 26'], progress: 0.4, fill: null, tip: 'Pre-Trip, now' }, { id: 'c', kind: 'phase', state: 'ahead', color: '#2e9e3e', icon: '', days: 10, names: ['Trip'], dates: ['Dec 27 to Jan 5'], progress: null, fill: null, tip: 'Trip' }] } },
+          // Quiet: nothing needs mia, nothing new, not behind. Spring Garden had 2 finished this week, Book Club none.
+          { id: Q1, name: 'Spring Garden', icon: '', here: 0, inCall: 0, faces: [], facts: [], factsAt: null, needs: 0, changed: 0, finished: 2, finishedBefore: 0, visited: null, doors: [{ module: 'todo', name: 'To-do', needs: 0 }], phases: null },
+          { id: Q2, name: 'Book Club', icon: '', here: 0, inCall: 0, faces: [], facts: [], factsAt: null, needs: 0, changed: 0, finished: 0, finishedBefore: 0, visited: null, doors: [], phases: null },
         ],
         // What is new: Linden Bakery, two lines of To-do (two kinds) and messages, with a name the overview never says.
         since: new Date(Date.parse(`${day0}T09:00:00Z`) - 2 * 86400000).toISOString(),
@@ -503,7 +534,7 @@ async function main() {
             bMoney: !b.querySelector('[data-money]').hidden,
             aLead: a.querySelector('[data-lead]').textContent, bLead: b.querySelector('[data-lead]').textContent, bLeadTone: b.querySelector('[data-lead]').dataset.tone || '',
             fresh: b.querySelector('[data-new]').textContent, aFresh: a.querySelector('[data-new]').textContent, bFresh0: [...document.querySelectorAll('#spaces .space-choice[data-space]:not([data-space="'+${JSON.stringify(A)}+'"]):not([data-space="'+${JSON.stringify(B)}+'"]) [data-new]')].map((x) => x.textContent), sum: document.getElementById('today-summary').textContent, faces: b.querySelectorAll('[data-faces] .sdk-avatar').length,
-            sizes: rows.map((c) => c.dataset.size || ''), quiet: rows.filter((c) => c.hasAttribute('data-quiet')).map((c) => ({ id: c.dataset.space, lead: c.querySelector('[data-lead]').textContent, where: !c.querySelector('[data-where]').hidden })),
+            sizes: rows.map((c) => c.dataset.size || ''), quiet: rows.filter((c) => c.hasAttribute('data-quiet')).map((c) => ({ id: c.dataset.space, lead: c.querySelector('[data-lead]').textContent, where: !c.querySelector('[data-where]').hidden, foot: !c.querySelector('[data-foot]').hidden, h: Math.round(c.getBoundingClientRect().height) })),
             initial: b.querySelector('[data-initial]').textContent,
             stops: rows.map(stops), links: rows.map((c) => c.querySelectorAll('a.sdk-open[data-go]').length), hrefs: rows.map((c) => c.querySelector('a.sdk-open[data-go]')?.getAttribute('href')),
             said: a.querySelector('[data-said]').textContent, describedBy: a.querySelector('a[data-go]').getAttribute('aria-describedby'),
@@ -536,23 +567,43 @@ async function main() {
         // The seeded week: today's vote closing (a diamond, at its time), "+3 more"; the other days hold nothing (not drawn at 390).
         expect(r.weekDays.length === 7 && r.weekDays[0].entries.length === 1 && /^decision:decision:\S+ PM Where do we eat\?$/.test(r.weekDays[0].entries[0]) && r.weekDays[0].more === '+3 more', `${size}: the seeded week is ${JSON.stringify(r.weekDays[0])}`);
         expect(r.weekDays.slice(1).every((d) => d.entries.length === 0 && !d.more && d.shown === (size !== 390)), `${size}: the seeded week's other days are ${JSON.stringify(r.weekDays.slice(1))}`);
+        // At 390 the week starts on the Late column: today is not drawn until its chip is picked.
+        if (size === 390) expect(!r.weekDays[0].shown, `390: the seeded week shows today, not the Late column it started on`);
         expect(JSON.stringify(r.weekKey) === JSON.stringify(['Late, one a day', 'Decision']), `${size}: the week's key is ${JSON.stringify(r.weekKey)}`);
         expect(r.thenSub[0] === 'Portugal · Trip starts in 10 days', `${size}: the Then rows say ${JSON.stringify(r.thenSub)}`);
+        // A Then row's context line is never cut (#1850): at 390 a long space name wraps it onto more lines; wider it fits on one.
+        const cut = await tab.eval(`(() => {
+          const sub = document.querySelector('#today-then .today-then-row .sdk-row-sub');
+          if (!sub) return 'no context line';
+          const one = sub.getBoundingClientRect().height;
+          const was = sub.innerHTML;
+          sub.textContent = 'The Long Weekend Away in the Mountains with Everyone · Trip starts in 10 days';
+          const out = { cut: sub.scrollWidth > sub.clientWidth + 1, lines: Math.round(sub.getBoundingClientRect().height / one), row: sub.closest('a').scrollWidth > sub.closest('a').clientWidth + 1 };
+          sub.innerHTML = was;
+          return out;
+        })()`);
+        if (size === 390) expect(cut && !cut.cut && !cut.row && cut.lines >= 2, `390: a Then row's long context line is cut or does not wrap (${JSON.stringify(cut)})`);
         expect(r.bands === 3 && r.current === 1 && r.trackStops === 0, `${size}: the thin track has ${r.bands} bands, ${r.current} current, ${r.trackStops} stops`);
         // The sentence, from the read's counts and its needs rows: Linden Bakery's task is 2 days late (the danger colour); Portugal has
         // a task due today and a vote. What is new says since when; Portugal has nothing new, so nothing is said.
         expect(r.bLead === '1 thing is 2 days late.' && r.bLeadTone === 'danger' && r.aLead === '2 things need you.', `${size}: the sentences are "${r.bLead}" (${r.bLeadTone}), "${r.aLead}"`);
         expect(/^3 new since \S.* · 1 finished this week$/.test(r.fresh) && r.aFresh === '3 finished this week, 2 fewer than last week', `${size}: what is new says "${r.fresh}" (Portugal's: "${r.aFresh}")`);
         // Finished this week (phase 12): 1 (singular) on Linden Bakery with no week before (no comparison), 3 on Portugal against 5 the
-        // week before, nothing said on cards whose row says 0; the summary adds the sums (4 against 5).
+        // week before, nothing said in the foot of cards whose row says 0 (or of a quiet card); the summary adds the sums, Spring Garden's
+        // 2 with them (6 against 5).
         expect(r.bFresh0.every((t) => !/finished/.test(t)), `${size}: a card with none finished says "${r.bFresh0}"`);
-        expect(/\b4 things finished this week, 1 fewer than last week\.$/.test(r.sum), `${size}: the summary is "${r.sum}"`);
+        expect(/\b6 things finished this week, 1 more than last week\.$/.test(r.sum), `${size}: the summary is "${r.sum}"`);
         // The Budget bar, only where a fact has a share: its words (as text), its age, the bar at its share, hidden from a screen reader.
         expect(r.money === evil && r.age === '3 days ago' && r.moneyBar === '50%' && r.moneyHidden === 'true' && !r.bMoney, `${size}: the Budget line is "${r.money}" (${r.age}, ${r.moneyBar}, aria-hidden ${r.moneyHidden}; Linden's shown: ${r.bMoney})`);
         expect(r.faces === 1 && r.initial === 'L', `${size}: ${r.faces} faces on Linden Bakery, not 1 (initial "${r.initial}")`);
         // The first card that needs me is the large one; a space with nothing for me is one quiet line, after the rest.
         expect(r.sizes[0] === 'large' && r.sizes.slice(1).every((x) => x !== 'large'), `${size}: the card sizes are ${JSON.stringify(r.sizes)}`);
-        expect(r.quiet.every((q) => q.lead === 'Nothing needs you here' && !q.where) && !r.quiet.some((q) => q.id === A || q.id === B), `${size}: the quiet cards are ${JSON.stringify(r.quiet)}`);
+        expect(r.quiet.every((q) => !q.where) && !r.quiet.some((q) => q.id === A || q.id === B), `${size}: the quiet cards are ${JSON.stringify(r.quiet)}`);
+        // A quiet card is one line and says what was finished there this week when anything was, in that line (not in a foot): Spring
+        // Garden "Nothing needs you here · 2 finished this week", Book Club "Nothing needs you here" alone.
+        const q1 = r.quiet.find((q) => q.id === Q1); const q2 = r.quiet.find((q) => q.id === Q2);
+        expect(q1 && q1.lead === 'Nothing needs you here · 2 finished this week' && !q1.foot && q2 && q2.lead === 'Nothing needs you here' && !q2.foot && r.quiet.length === 2, `${size}: the quiet cards are ${JSON.stringify(r.quiet)}`);
+        expect(r.quiet.every((q) => q.h <= (size === 390 ? 80 : 60)), `${size}: a quiet card is more than one line ${JSON.stringify(r.quiet)}`);
         const firstQuiet = r.order.findIndex((id) => r.quiet.some((q) => q.id === id));
         expect(firstQuiet === -1 || r.order.slice(firstQuiet).every((id) => r.quiet.some((q) => q.id === id)), `${size}: a card that needs me comes after a quiet one (${JSON.stringify(r.order)})`);
         expect(r.pwn === 0 && r.imgs === 0 && r.said.includes(evil), `${size}: a fact's markup ran (${r.pwn}, ${r.imgs} images)`);

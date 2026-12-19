@@ -40,7 +40,9 @@
 // (the read's overdue `needs` rows, each with its lateness line), then the seven days of the read's `week` (today first), each day's
 // entries with the shared marks by kind (.sdk-mark: an event a circle, due a square, a vote closing a diamond), the time when there is
 // one, the space's name, and "+N more" for the rest. An entry opens its object as a row does. A day with nothing says nothing; a week
-// with nothing (and nothing late) is not drawn at all.
+// with nothing (and nothing late) is not drawn at all. On a phone (640px and narrower) the week is one line (plan-home-vision.md's phone
+// drawing, "THIS WEEK T F [S] S M T W"; plan-phone-app.md, #1829): a button a day (Late first), each with its date and its entries'
+// marks, and under it only the picked day's entries. The pick starts on the first column with something in it and stays across reads.
 //
 // The head (Thomas, 2026-12-18: Home is the gateway, it should feel personal and show progress): over the date a greeting by the time
 // of day with the person's first name, and one or two sentences of the read's own counts. The first answer rises in once; a later read
@@ -417,7 +419,7 @@ function lateColumnHtml(needs) {
       + `<span class="today-week-space">${escapeHtml([r.space && r.space.name, days].filter(Boolean).join(' · '))}</span>`
       + '</span></a></li>';
   };
-  return `<li class="today-week-day" data-late>`
+  return `<li class="today-week-day" data-late data-day="late"${weekPick === 'late' ? ' data-picked' : ''}>`
     + `<h4 class="today-week-label"><span aria-hidden="true">Late <b>${late.length}</b></span><span class="visually-hidden">Late, ${plural(late.length, 'thing', 'things')}</span></h4>`
     + `<ul class="today-week-list">${shown.map(entry).join('')}</ul>`
     + (more ? `<p class="today-week-more">+${more} more</p>` : '')
@@ -425,10 +427,34 @@ function lateColumnHtml(needs) {
 }
 // The strip: its head with the key (the marks in words), then the Late column when something is late, then a column a day. '' when
 // nothing is late and the whole week holds nothing.
+let weekPick = null; // the phone's picked column: 'late' or a day's place (0 is today), kept across reads while it is still there
+// The phone's one line, as the shared day chips (.sdk-daystrip, .sdk-daychip, system.css): a chip a column, "Late" and its count, then
+// "Today" and each day short with its date, and under the date the marks of up to three of its entries (a picture: the chip's name says
+// the day and how many). The picked chip is aria-current, as the chips mark the day being looked at; a day with nothing is .is-empty.
+const PICK_MARKS = 3;
+function weekPickHtml(days, lateCount) {
+  const chip = (key, top, date, kinds, said, extra = '') => `<button class="sdk-daychip today-week-pick${extra}" type="button" data-pick="${key}"`
+    + `${weekPick === key ? ' aria-current="true"' : ''} aria-label="${escapeHtml(said)}"><span aria-hidden="true">${escapeHtml(top)}</span>`
+    + `<b aria-hidden="true">${escapeHtml(date)}</b><span class="today-week-pick-marks" aria-hidden="true">${kinds.slice(0, PICK_MARKS).map(markHtml).join('')}</span></button>`;
+  const late = lateCount ? chip('late', 'Late', String(lateCount), ['late'], `Late, ${plural(lateCount, 'thing', 'things')}`, ' today-week-pick-late') : '';
+  return `<div class="sdk-daystrip today-week-picks" role="group" aria-label="Pick a day">${late}${days.map((d, i) => {
+    const ms = Date.parse(`${d.day}T12:00:00Z`);
+    const f = (o) => (Number.isFinite(ms) ? new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', ...o }).format(new Date(ms)) : '');
+    const entries = Array.isArray(d.entries) ? d.entries.filter((e) => e && typeof e === 'object') : [];
+    const n = entries.length + (Number(d.more) > 0 ? Number(d.more) : 0);
+    return chip(String(i), i === 0 ? 'Today' : f({ weekday: 'short' }), f({ day: 'numeric' }), entries.map((e) => WEEK_MARK[e.kind] || 'event'),
+      `${weekDayLabel(d.day, i).full}, ${n ? plural(n, 'thing', 'things') : 'nothing'}`, n ? '' : ' is-empty');
+  }).join('')}</div>`;
+}
 function weekHtml(week, needs = []) {
   weekEntries = [];
   const days = (Array.isArray(week) ? week : []).filter((d) => d && typeof d.day === 'string').slice(0, 7);
   const count = (d) => (Array.isArray(d.entries) ? d.entries.length : 0) + (Number(d.more) > 0 ? Number(d.more) : 0);
+  const lateCount = needs.filter((r) => r && r.why === 'overdue').length;
+  // The phone's pick: kept while its column is still drawn, else the first column with something in it (Late, then today on).
+  const keys = [...(lateCount ? ['late'] : []), ...days.map((_, i) => String(i))];
+  const full = [...(lateCount ? ['late'] : []), ...days.map((d, i) => (count(d) > 0 ? String(i) : '')).filter(Boolean)];
+  if (!keys.includes(weekPick)) weekPick = full[0] || '0';
   const late = lateColumnHtml(needs);
   if (!late && !days.some((d) => count(d) > 0)) return '';
   const kinds = new Set(days.flatMap((d) => (Array.isArray(d.entries) ? d.entries : []).map((e) => WEEK_MARK[e.kind] || 'event')));
@@ -441,14 +467,16 @@ function weekHtml(week, needs = []) {
     const entries = all.slice(0, WEEK_SHOWN);
     const more = all.length - entries.length + (Number(d.more) > 0 ? Number(d.more) : 0);
     const n = entries.length + more;
-    return `<li class="today-week-day"${i === 0 ? ' data-today' : ''}${n ? '' : ' data-empty'}>`
+    return `<li class="today-week-day" data-day="${i}"${i === 0 ? ' data-today' : ''}${n ? '' : ' data-empty'}${weekPick === String(i) ? ' data-picked' : ''}>`
       + `<h4 class="today-week-label"><span aria-hidden="true">${escapeHtml(label.day)}${label.date ? ` <b>${escapeHtml(label.date)}</b>` : ''}</span><span class="visually-hidden">${escapeHtml(label.full)}${n ? `, ${plural(n, 'thing', 'things')}` : ', nothing'}</span></h4>`
       + (entries.length ? `<ul class="today-week-list">${entries.map((e) => weekEntryHtml(e)).join('')}</ul>` : '')
       + (more ? `<p class="today-week-more">+${more} more</p>` : '')
+      + (n ? '' : '<p class="today-week-none">Nothing on this day.</p>')
       + '</li>';
   }).join('');
   return `<div class="today-week" id="today-week"${late ? ' data-late' : ''}>`
     + `<div class="today-week-head"><h3 class="sdk-group-head" id="today-week-title">This week</h3>${key ? `<ul class="today-week-key" aria-label="Key">${key}</ul>` : ''}</div>`
+    + weekPickHtml(days, lateCount)
     + `<ol class="today-week-days" aria-labelledby="today-week-title">${late}${cols}</ol>`
     + '</div>';
 }
@@ -653,6 +681,16 @@ function onClick(event) {
     return;
   }
   if (event.target.closest('#today-next-go')) { go(nextRow); return; }
+  const pick = event.target.closest('#today-week .today-week-pick');
+  if (pick) {
+    // The phone's week: show the picked column under the line, in place (nothing else is drawn again).
+    weekPick = pick.dataset.pick;
+    for (const b of $('today-week').querySelectorAll('.today-week-pick')) {
+      if (b === pick) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+    }
+    for (const d of $('today-week').querySelectorAll('.today-week-day')) d.toggleAttribute('data-picked', d.dataset.day === weekPick);
+    return;
+  }
   if (event.target.closest('#today-then-all')) {
     // Open or close the whole of Needs you under Then; the button keeps the focus.
     needsOpen = !needsOpen;

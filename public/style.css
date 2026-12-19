@@ -7232,6 +7232,15 @@ body.chat-window {
   .today-then > .today-list[data-joined]:last-child {
     margin-bottom: calc(-1 * var(--space-4));
   }
+
+  /* A phone: a Then row's context line ("<space> · Trip starts in 10 days") wraps instead of being cut, since the space's name and the
+     status beside it leave it little room (#1850). */
+  .today-then-row .sdk-row-sub {
+    overflow: visible;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+    white-space: normal;
+  }
 }
 
 /* "All N that need you": a disclosure at Then's foot (aria-expanded), its chevron turned while open; the whole Needs you list under
@@ -7446,6 +7455,12 @@ body.chat-window {
   font-size: var(--text-12);
 }
 
+/* The phone's one line of day chips (today.js weekPickHtml) and a picked empty day's words: only on a phone. */
+.today-week .today-week-picks,
+.today-week .today-week-none {
+  display: none;
+}
+
 /* Narrower than seven readable columns: the days as one list (Late first), each day's label beside its entries; a day with nothing is
    not drawn. */
 @media (max-width: 900px) {
@@ -7491,6 +7506,65 @@ body.chat-window {
 
   .today-week-entry > .sdk-mark {
     margin-top: 0;
+  }
+
+  /* A phone: the week is one line (#1829; plan-home-vision.md's phone drawing), the shared day chips sharing the width so the line
+     never scrolls, each with its entries' marks under its date; under it only the picked column, under its own label. */
+  .today-week .today-week-picks {
+    display: flex;
+    gap: var(--space-1);
+    padding: 0;
+    overflow: visible;
+  }
+
+  .today-week-pick.sdk-daychip {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: var(--space-1) 0;
+    gap: 2px;
+  }
+
+  .today-week-pick-marks {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-height: 10px;
+  }
+
+  .today-week-pick-late.sdk-daychip,
+  .today-week-pick-late.sdk-daychip > b {
+    color: var(--status-danger-text);
+  }
+
+  .today-week-pick-late.sdk-daychip:not([aria-current="true"]) {
+    background: var(--status-danger-tint);
+  }
+
+  .today-week-day,
+  .today-week-day[data-empty] {
+    display: none;
+  }
+
+  .today-week-day[data-picked] {
+    display: block;
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .today-week-day + .today-week-day {
+    border-top: 0;
+  }
+
+  .today-week-label {
+    padding-top: 0;
+    padding-bottom: var(--space-1);
+  }
+
+  .today-week .today-week-none {
+    display: block;
+    margin: 0;
+    color: var(--text-muted);
+    font-size: var(--text-13);
   }
 }
 
