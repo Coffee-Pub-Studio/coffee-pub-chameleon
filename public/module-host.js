@@ -465,6 +465,16 @@ document.addEventListener('app:theme', () => {
   const theme = readTheme();
   for (const target of mounted) target.send('theme', theme);
 });
+// The screen changed (a resize, a turn, a mouse plugged in, the app installed): every module hears the SDK's 'screen' event with
+// the five facts of host.screen, read from this page by the SDK's own rule (window.hostScreen, public/sdk/host.js). One watch for
+// the page, started with the first module mounted.
+const screenNow = () => (window.hostScreen ? window.hostScreen.read() : null);
+let screenWatched = false;
+function watchScreenOnce() {
+  if (screenWatched || !window.hostScreen) return;
+  screenWatched = true;
+  window.hostScreen.watch((facts) => { for (const target of mounted) target.send('screen', facts); });
+}
 // Set up closed (space.js leaveSetup): every module hears the SDK's 'setup' event ({ open: false }), so one whose state a setting
 // changes at once (the Projects pull's Follow button) looks again without a reload.
 document.addEventListener('app:setup-closed', () => {
@@ -1911,6 +1921,9 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
         // Facts about the environment (host.environment): the picture map, { file, minZoom, maxZoom, tileType }, or null.
         environment: (toldFacts = environmentFacts(contextInfo)),
         theme: readTheme(),
+        // host.screen: the top page's width class and input (public/sdk/host.js screenFacts, the one rule); each change after it is
+        // the 'screen' event. A frame cannot read the top page, so it is told.
+        screen: screenNow(),
         // How the content fills the slot (the manifest's `content`): the SDK marks the module's document with it.
         content: contentFit,
         debug: debugOn(),
@@ -3067,6 +3080,7 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
   const hostWin = (pageMode ? container : frame).ownerDocument.defaultView || window;
   if (!pageMode) hostWin.addEventListener('message', onMessage);
   mounted.add(mine);
+  watchScreenOnce();
   const inPage = { module: module.id, el: mine.frame };
   thisPage.open.add(inPage);
   // A destination's part hears the page's state on each change (the hello carried it as it was then).

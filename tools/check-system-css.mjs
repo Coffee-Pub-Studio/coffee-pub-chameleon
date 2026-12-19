@@ -85,12 +85,15 @@ const APPROVED = {
   '--icon-12': 'var(--text-12)', '--icon-14': 'var(--text-14)', '--icon-16': 'var(--text-16)', '--icon-20': '20px', '--icon-24': '24px',
   '--bp-narrow': '640px', '--bp-medium': '900px', '--bp-wide': '1200px',
   '--topbar-h': '44px', '--page-pad': '16px', '--measure-reading': '720px', '--page-max': '1200px', '--module-head-h': '34px', '--status-h': '24px', '--bottom-bar-h': '54px',
-  '--bottom-bar-total': 'calc(var(--bottom-bar-h) + var(--safe-bottom))',
+  '--bottom-bar-total': 'calc(var(--bottom-bar-h) + env(safe-area-inset-bottom, 0px))',
   '--font-system': '-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif',
   '--font-ui': '"Figtree", "Figtree Fallback", var(--font-system)',
   '--font-display': '"Fraunces", "Fraunces Fallback", "Figtree", "Figtree Fallback", var(--font-system)',
 };
 for (const [n, v] of Object.entries(APPROVED)) if (first(n) !== v) fail(`${n}: expected "${v}", found "${first(n) ?? 'nothing'}"`);
+// No inset tokens (plan-phone-experience.md, decision 14): a rule that needs a safe area writes env(safe-area-inset-*, 0px) itself.
+for (const n of defs.keys()) if (/^--safe-/.test(n)) fail(`${n}: the safe areas have no tokens (decision 14); write env(safe-area-inset-*, 0px) where an inset is needed`);
+if (/var\(--safe-/.test(css)) fail('system.css reads a --safe-* token; the safe areas have none (decision 14): write env(safe-area-inset-*, 0px)');
 // z-menu (26), toolbar-h (34px) and the radii are kept where they are.
 for (const n of ['--z-menu', '--toolbar-h', '--radius-min', '--radius-small', '--radius-medium', '--radius-large', '--radius-round']) if (defs.has(n)) fail(`${n} is defined elsewhere (style.css) and must not be redefined in system.css`);
 // Breakpoints: the three widths are written out in the header comment, and every max-width query in the file is one of them.

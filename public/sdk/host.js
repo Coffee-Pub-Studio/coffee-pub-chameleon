@@ -61,6 +61,49 @@
     }
     return PERSON_TINTS[h % PERSON_TINTS.length];
   }
+  // What kind of screen a module is shown on (host.screen; plan-phone-experience.md, step 3, decisions 1 and 2). The one rule, also
+  // used by the page host (public/module-host.js) to tell a module in a frame, which cannot read the top page:
+  //   width        'compact' (640px and narrower, or a touch screen held sideways at 500px tall or less), 'medium' (to 900px),
+  //                'wide'. The window's width class: it decides the page's shape. A module's own box is its container queries.
+  //   touch        the main pointer is a finger, (pointer: coarse): tap areas of 44px, nothing only on hover.
+  //   hover        the main pointer can hover, not (hover: none).
+  //   installed    opened from the home screen: (display-mode: standalone), or navigator.standalone on iOS.
+  //   orientation  'portrait' or 'landscape', from the window's height and width (as the media feature reads them).
+  // `win` is the window to read: the top page where this window may read it, else this one (the shape follows the top page, as
+  // <html data-phone> does in public/theme-head.js). Never from the user agent.
+  function screenWindow() {
+    try { if (global.top && global.top.matchMedia && global.top.document) return global.top; } catch { /* another origin */ }
+    return global;
+  }
+  function screenFacts(win = screenWindow()) {
+    const mq = (q) => Boolean(win.matchMedia && win.matchMedia(q).matches);
+    const touch = mq('(pointer: coarse)');
+    const sideways = touch && mq('(orientation: landscape) and (max-height: 500px)');
+    return {
+      width: mq('(max-width: 640px)') || sideways ? 'compact' : mq('(max-width: 900px)') ? 'medium' : 'wide',
+      touch,
+      hover: !mq('(hover: none)'),
+      installed: mq('(display-mode: standalone)') || win.navigator.standalone === true,
+      orientation: win.innerWidth > win.innerHeight ? 'landscape' : 'portrait',
+    };
+  }
+  // The facts as the page host sent them, checked; null when they are not that shape.
+  function cleanScreen(s) {
+    if (!s || typeof s !== 'object') return null;
+    if (!['compact', 'medium', 'wide'].includes(s.width) || !['portrait', 'landscape'].includes(s.orientation)) return null;
+    return { width: s.width, touch: s.touch === true, hover: s.hover === true, installed: s.installed === true, orientation: s.orientation };
+  }
+  const sameScreen = (a, b) => Boolean(a && b) && ['width', 'touch', 'hover', 'installed', 'orientation'].every((k) => a[k] === b[k]);
+  // Calls fn(facts) when any of them changed in `win` (a resize, a turn, a mouse plugged in, the app installed). Answers a stop.
+  function watchScreen(fn, win = screenWindow()) {
+    let last = screenFacts(win);
+    const check = () => { const now = screenFacts(win); if (sameScreen(now, last)) return; last = now; fn({ ...now }); };
+    const lists = win.matchMedia ? ['(pointer: coarse)', '(hover: none)', '(display-mode: standalone)'].map((q) => win.matchMedia(q)) : [];
+    win.addEventListener('resize', check);
+    for (const l of lists) l.addEventListener('change', check);
+    return () => { win.removeEventListener('resize', check); for (const l of lists) l.removeEventListener('change', check); };
+  }
+
   // Live messages' names (the bridge in public/module-live.js checks them again).
   const LIVE_TOPIC = /^[a-z0-9._-]{1,40}$/;
   const LIVE_PERSON = /^(?:[a-z0-9]{4,16}|guest-[A-Za-z0-9_-]{4,40})$/;
@@ -7892,6 +7935,8 @@
     // host.space().phases and host.util.phaseTimeline() already answer the new ones. Only in a space.
     // 'space' ({ budget }) when the space's budget target changed (an owner's Set up): host.space().budget already answers
     // the new one. Only in a space.
+    // 'screen' ({ width, touch, hover, installed, orientation }) when the screen changed; host.screen answers the new facts
+    // first, and host.screen.on('change') is the way to hear it.
     on(event, fn) {
       if (!listeners.has(event)) listeners.set(event, new Set());
       listeners.get(event).add(fn);
@@ -8388,6 +8433,51 @@
     return tags;
   }
   host.tags = makeTags();
+
+  // host.screen: what kind of screen the module is shown on (the rule is screenFacts, above; plan-phone-experience.md, step 3).
+  //   host.screen.width        'compact' | 'medium' | 'wide'   the window's width class (a phone held sideways is compact)
+  //   host.screen.touch        true when the main pointer is a finger: make every tap area 44px, put nothing only on hover
+  //   host.screen.hover        true when the main pointer can hover
+  //   host.screen.installed    true when opened from the home screen (no browser back button on iOS)
+  //   host.screen.orientation  'portrait' | 'landscape'
+  //   host.screen.on('change', (facts) => { ... }) -> off    once for each change, with all five facts
+  // The page that hosts the module answers for it (in its hello, then the 'screen' event), so a module in a frame gets the top
+  // page's width class, not its frame's; the module's own width is for its container queries. Before host.ready() resolves, and
+  // on a page with no host, this window reads it itself. The CSS has the same rules: system.css under (max-width: 640px),
+  // (pointer: coarse) and (hover: none); use those for looks, and this for what the script does.
+  function makeScreen() {
+    let told = null; // the page host's answer, once heard
+    let local = null; // this window's own watch, while there is a listener and no answer from the host
+    let last = screenFacts();
+    const fns = new Set();
+    const now = () => told || screenFacts();
+    const tell = () => {
+      const facts = now();
+      if (sameScreen(facts, last)) return;
+      last = facts;
+      for (const fn of [...fns]) { try { fn({ ...facts }); } catch (err) { console.error(err); } }
+    };
+    const stopLocal = () => { if (local) { local(); local = null; } };
+    const hear = (s) => { const c = cleanScreen(s); if (!c) return; told = c; stopLocal(); tell(); };
+    readyPromise.then((r) => hear(r && r.screen), () => {});
+    host.on('screen', hear);
+    return {
+      get width() { return now().width; },
+      get touch() { return now().touch; },
+      get hover() { return now().hover; },
+      get installed() { return now().installed; },
+      get orientation() { return now().orientation; },
+      on(event, fn) {
+        if (event !== 'change') throw new Error('host.screen.on hears "change"');
+        if (typeof fn !== 'function') throw new Error('host.screen.on needs a function');
+        const mine = (f) => fn(f); // the same function twice is two listeners
+        fns.add(mine);
+        if (!told && !local) { last = now(); local = watchScreen(tell); }
+        return () => { fns.delete(mine); if (!fns.size) stopLocal(); };
+      },
+    };
+  }
+  host.screen = makeScreen();
 
   const destinationApi = {
     onState: (fn) => {
@@ -9044,6 +9134,9 @@
   // host.ui.progress likewise, for the host's own pages: the status strip's side by side bars and the phases sheet's list of them
   // (public/space.js, public/phase-sheet.js; plan-progress-tracks.md step 3) draw each bar with it, never a copy.
   global.hostProgress = createProgress;
+  // host.screen's rule, for the page host (public/module-host.js) that tells each module its screen, and for the checks: read() the
+  // five facts of this page (or the top page it may read), watch(fn) -> stop, clean(facts) -> the facts checked or null.
+  global.hostScreen = { read: () => screenFacts(), watch: (fn) => watchScreen(fn), clean: cleanScreen };
   global.hostWeather = { look: WEATHER_LOOK, facts: dayWeatherFacts }; // the host page's weather chip (public/space.js, plan-weather-users.md step 2): the same icons, words and rounding as host.ui.dayWeather, never a copy
   // A module's actions library carried out on a page (libraryHandlers above), for the checks that run a module's handlers on a
   // stand-in host: fromLibrary(host, ACTION_HANDLERS, { module: () => ({ id, name }), after?, only? }).

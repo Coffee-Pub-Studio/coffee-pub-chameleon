@@ -146,11 +146,8 @@
   --bp-medium: 900px;
   --bp-wide: 1200px;
 
-  /* ---- Layout. --toolbar-h (34px) is defined in style.css. ---- */
-  --safe-top: env(safe-area-inset-top, 0px);
-  --safe-right: env(safe-area-inset-right, 0px);
-  --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --safe-left: env(safe-area-inset-left, 0px);
+  /* ---- Layout. --toolbar-h (34px) is defined in style.css. The safe areas have no tokens: a rule that needs an inset writes
+     env(safe-area-inset-*, 0px) itself (plan-phone-experience.md, decision 14). ---- */
   --topbar-h: 44px;
   --page-pad: 16px;
   --measure-reading: 720px;
@@ -158,7 +155,7 @@
   --module-head-h: 34px;
   --status-h: 24px;
   --bottom-bar-h: 54px;
-  --bottom-bar-total: calc(var(--bottom-bar-h) + var(--safe-bottom));
+  --bottom-bar-total: calc(var(--bottom-bar-h) + env(safe-area-inset-bottom, 0px));
 
   /* ================= Colour roles =================
      BASE roles are set by the theme and have their default (Strong Coffee dark) in public/style.css, where a page that loads
@@ -294,6 +291,16 @@
 
 @media (max-width: 640px) {
   :root { --page-pad: 12px; --module-head-h: 42px; --btn-h: 44px; --pad-toolbar-x: var(--space-3); }
+}
+
+/* The width class and the input (plan-phone-experience.md, decisions 1 and 2; host.screen says the same to a script):
+   - compact is 640px and narrower, and a touch screen held sideways at 500px tall or less (a phone on its side is wider than
+     640px): both take the phone's sizes, a 44px button, field, tick row and menu row (each set beside its own token);
+   - a touch screen of any width, (pointer: coarse), gets the 44px tap areas (each family's hit area, below) and 16px field text,
+     and nothing it needs is shown only on hover (tools/check-touch.mjs);
+   - insets come from env(safe-area-inset-*, 0px) where a rule needs one; there are no inset tokens (decision 14). */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
+  :root { --btn-h: 44px; }
 }
 
 /* ================= Buttons (family block; design system step 12) =================
@@ -476,8 +483,8 @@
   --b-bd: transparent;
 }
 
-/* On a phone a small button keeps its look and gets a 44px target: the hit area grows past the box. */
-@media (max-width: 640px) {
+/* On a phone or any touch screen a small button keeps its look and gets a 44px target: the hit area grows past the box. */
+@media (max-width: 640px), (pointer: coarse) {
   :where(.btn-small) {
     position: relative; /* no weight: a rule that places a button (absolute, fixed) wins */
   }
@@ -816,15 +823,18 @@
   right: 4px;
 }
 
-/* On a phone a small tab keeps its 30px look and gets a 44px target: a strip of them is 44px high and the hit area fills it. */
+/* On a phone a small tab keeps its 30px look and gets a 44px target: a strip of them is 44px high and the hit area fills it. On any
+   touch screen the hit area is there too. */
 @media (max-width: 640px) {
   :is(.sdk-tabs-small, .page-bar .subtabs):not(.sdk-tabs-bar, .tb-tabs, .layout-tabs) { padding-block: var(--tab-phone-pad); }
+}
+@media (max-width: 640px), (pointer: coarse) {
   :is(.sdk-tabs-small, .tb-tabs, .layout-tabs, .page-bar .subtabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link)::after { content: ""; position: absolute; inset: -8px 0; }
 }
 
-/* On a phone, three small things keep their look and get a 44px target (--mf-hit): a switch, the paste button on an image slot,
-   and a chip in the status strip. The hit area is centred on the control and grows past its box. */
-@media (max-width: 640px) {
+/* On a phone or any touch screen, three small things keep their look and get a 44px target (--mf-hit): a switch, the paste button
+   on an image slot, and a chip in the status strip. The hit area is centred on the control and grows past its box. */
+@media (max-width: 640px), (pointer: coarse) {
   input[type="checkbox"].sdk-switch::after,
   .slot-paste::after,
   .sdk-strip-chip::after {
@@ -1235,8 +1245,8 @@
 /* The parent of a corner count is the corner's frame. */
 /* removed */
 
-/* A phone: the look stays, the hit area is 44px. */
-@media (max-width: 640px) {
+/* A phone or any touch screen: the look stays, the hit area is 44px. */
+@media (max-width: 640px), (pointer: coarse) {
   .sdk-chips { row-gap: var(--space-3); }
   :is(.sdk-chip, .sdk-chip-people, .sdk-people > label)::before,
   .sdk-chip-tag:is(button, a, [role="button"])::before {
@@ -2361,8 +2371,8 @@ th[aria-sort="ascending"] .sdk-sort > i, th[aria-sort="descending"] .sdk-sort > 
 .sdk-mk-tag:disabled { cursor: default; pointer-events: none; }
 .sdk-mk-tag > .sdk-mk-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
-/* A phone: the look stays; the hit area is 44px (as the Chips family does). */
-@media (max-width: 640px) {
+/* A phone or any touch screen: the look stays; the hit area is 44px (as the Chips family does). */
+@media (max-width: 640px), (pointer: coarse) {
   :is(button, a).sdk-mk-line:not(:disabled)::before, .sdk-mk-tag:not(:disabled)::before {
     content: "";
     position: absolute;
@@ -2595,6 +2605,8 @@ th[aria-sort="ascending"] .sdk-sort > i, th[aria-sort="descending"] .sdk-sort > 
 .sdk-day-weather-pop .sdk-menu-heading:last-child { color: var(--text-muted); font-weight: var(--weight-regular); letter-spacing: normal; text-transform: none; }
 @media (max-width: 640px) {
   .sdk-day-weather-low { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+@media (max-width: 640px), (pointer: coarse) {
   .sdk-day-weather::before { content: ""; position: absolute; inset: calc((var(--mk-h) - 2px - 44px) / 2) 0; }
 }
 
@@ -2634,6 +2646,10 @@ th[aria-sort="ascending"] .sdk-sort > i, th[aria-sort="descending"] .sdk-sort > 
 
 @media (max-width: 640px) {
   :root { --field-h: 44px; --field-font: var(--text-16); --check-h: 44px; }
+}
+/* A phone held sideways (compact, the width class rule at the top of this file). */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
+  :root { --field-h: 44px; --check-h: 44px; }
 }
 
 /* A touch screen (not a narrow one): a field with text under 16px makes iOS Safari zoom the page when it takes focus, in
@@ -3667,8 +3683,10 @@ dialog.sdk-dialog-confirm:not([open]) { display: none; }
   margin: 0;
   padding: var(--pad-dialog-y) var(--dlg-pad-x) calc(var(--pad-dialog-y) + env(safe-area-inset-bottom, 0px));
 }
-@media (max-width: 640px) {
+@media (max-width: 640px), (pointer: coarse) {
   .sdk-dialog-confirm .sdk-dialog-close::after { content: ""; position: absolute; inset: var(--btn-hit); }
+}
+@media (max-width: 640px) {
   .sdk-dialog-confirm .sdk-dialog-foot > .btn { --btn-h: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -3738,6 +3756,7 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
   .sdk-dialog-pick .sdk-search > input { font-size: var(--text-16); min-height: 44px; }
 }
 @media (pointer: coarse) {
+  .sdk-dialog-pick .sdk-dialog-close::after { content: ""; position: absolute; inset: var(--btn-hit); }
   .sdk-pick-row { min-height: 44px; }
   .sdk-dialog-pick .sdk-search > input { font-size: var(--text-16); min-height: 44px; }
 }
@@ -4155,7 +4174,7 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
   --pop-pad: var(--pad-popover); /* 12px around controls */
 }
 
-@media (max-width: 640px) {
+@media (max-width: 640px), (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
   :root { --menu-item-h: 44px; }
 }
 
@@ -7026,11 +7045,11 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
   gap: var(--tabbar-gap);
   flex: none;
   box-sizing: border-box;
-  height: calc(var(--tabbar-h) + var(--safe-bottom));
+  height: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px));
   min-height: 0;
   min-width: 0;
   margin: 0;
-  padding: var(--space-1) var(--space-1) calc(var(--space-1) + var(--safe-bottom));
+  padding: var(--space-1) var(--space-1) calc(var(--space-1) + env(safe-area-inset-bottom, 0px));
   border: 0;
   border-top: 1px solid var(--edge-hairline);
   background: var(--surface-bar-top);
@@ -7437,7 +7456,7 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
     border-left: 0; border-top: 1px solid var(--mf-edge); border-radius: var(--radius-large) var(--radius-large) 0 0; box-shadow: var(--shadow-3);
   }
   .mf-comments-head { border-radius: var(--radius-large) var(--radius-large) 0 0; }
-  .mf-comments-body { padding-bottom: calc(var(--mf-inset) + var(--safe-bottom)); }
+  .mf-comments-body { padding-bottom: calc(var(--mf-inset) + env(safe-area-inset-bottom, 0px)); }
 }
 @media (pointer: coarse) { .mf-comments { --mf-ctl-h: var(--mf-hit); } }
 
@@ -7576,7 +7595,7 @@ body:has(> .sdk-slot) { height: 100dvh; margin: 0; display: flex; flex-direction
 .mf.mf-docked { border-width: 0 0 0 1px; border-radius: 0; box-shadow: none; }
 .mf.mf-page { border: 0; border-radius: 0; box-shadow: none; }
 /* The page reaches the bottom of the screen: its status bar keeps clear of the home indicator. */
-.mf.mf-page > .mf-status { height: calc(var(--mf-status-h) + var(--safe-bottom)); padding-bottom: var(--safe-bottom); }
+.mf.mf-page > .mf-status { height: calc(var(--mf-status-h) + env(safe-area-inset-bottom, 0px)); padding-bottom: env(safe-area-inset-bottom, 0px); }
 
 /* ---- the tap areas on a phone (Thomas, 2026-10-29) ---- */
 /* On a phone (640 px and narrower, or a touch screen) every button in the title bar and the toolbar keeps its look (--mf-ctl-h)
@@ -7591,9 +7610,9 @@ body:has(> .sdk-slot) { height: 100dvh; margin: 0; display: flex; flex-direction
   --mf-hit: 44px; /* a button's tap area on a phone, top to bottom */
   --mf-hit-w: 36px; /* the least a tap area is wide on a phone */
 }
-/* On a phone (640 px and narrower) the buttons are also DRAWN 44 px (Thomas, 2026-11-04; <html data-phone> is set by theme-head.js from the top page's width, so a page in a frame follows it): a control in a band is 44 px
+/* On a phone (640 px and narrower, or a touch screen held sideways at 500 px tall or less) the buttons are also DRAWN 44 px (Thomas, 2026-11-04; <html data-phone> is set by theme-head.js from the top page's width, so a page in a frame follows it): a control in a band is 44 px
    tall (and an icon button 44 wide), the bands grow to hold it (8 px above and below in the title bar, 6 in the toolbar, as on a
-   desktop); the search field and the Filters button follow --mf-ctl-h. A touch screen wider than that keeps the desktop sizes. */
+   desktop); the search field and the Filters button follow --mf-ctl-h. Any other touch screen keeps the desktop sizes. */
 :root[data-phone] { --mf-ctl-h: var(--mf-hit); --mf-title-h: calc(var(--mf-hit) + 8px); --mf-band-h: calc(var(--mf-hit) + 12px); }
 /* A view switch in the toolbar: its parts are the buttons, so each is 44 px tall; the sunk track is
    the edge and padding more. */

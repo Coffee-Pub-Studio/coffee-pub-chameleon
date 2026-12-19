@@ -310,7 +310,7 @@ test('popped out and on the module\'s own page: the frame fills the page', () =>
   assert.match(moduleJs, /\? \{ close: true, standard: \(\) => popoutStandard\(mod\)/, 'popped out: Close, and the way back in the menu');
   assert.ok(/\n    chrome,\n/.test(moduleJs), 'the mount draws its bands in it');
   const sys = read('public/sdk/system.css');
-  assert.match(sys, /\.mf\.mf-page > \.mf-status \{ height: calc\(var\(--mf-status-h\) \+ var\(--safe-bottom\)\); padding-bottom: var\(--safe-bottom\); \}/, 'clear of the home indicator where the page ends the screen');
+  assert.match(sys, /\.mf\.mf-page > \.mf-status \{ height: calc\(var\(--mf-status-h\) \+ env\(safe-area-inset-bottom, 0px\)\); padding-bottom: env\(safe-area-inset-bottom, 0px\); \}/, 'clear of the home indicator where the page ends the screen');
   assert.match(sys, /\.mf\.mf-page \{ border: 0; border-radius: 0; box-shadow: none; \}/, 'a page: no edge, no corner');
 });
 

@@ -1,13 +1,19 @@
 {
-  "about": "check-breakpoints: today's media-query widths other than 640 641 900 901 1200 1201 px, per file. Counts may only fall; lower them with: node tools/check-breakpoints.mjs --update",
+  "about": "check-breakpoints: today's media queries outside the rules, per file: widths other than 640 641 900 901 1200 1201 px, and input or height forms other than (pointer: coarse), (hover: none), (any-pointer: fine) and (orientation: landscape) with (max-height: 500px). Counts may only fall; lower them with: node tools/check-breakpoints.mjs --update",
   "counts": {
     "modules/stream/src/stream.css": {
       "560px": 1
+    },
+    "modules/travel/src/travel-lib-cards.css": {
+      "hover: hover": 2
     },
     "public/start.css": {
       "560px": 1,
       "760px": 1,
       "1100px": 1
+    },
+    "public/start.js": {
+      "pointer: fine": 1
     },
     "public/style.css": {
       "760px": 1
