@@ -1985,24 +1985,64 @@ function mfaBypassApplies(user) {
 // Whether the environment's policy requires this particular person to have a second factor: settings.mfaRequired,
 // a plain on/off, unless the whole feature is not offered or the lockout bypass excuses this person from it. The
 // host admin's own cross sign-in user is never required here -- their own factor lives at the host console,
-// under HOST_MFA_REQUIRED, a separate account entirely.
+// under HOST_MFA_REQUIRED, a separate account entirely (and standInStep asks for it on the way in).
 function mfaPolicyRequires(user) {
   if (!mfaOffered || user.hostAdmin || mfaBypassApplies(user)) return false;
   return Boolean(store.settings.mfaRequired);
 }
 
+// The second step a sign-in here checks: the person's own factor, or -- for the host admin's stand-in, which has none of
+// its own -- the factor of the host admin it stands for, set up at the console (signInWithPassword in server/signin.js
+// matched that host admin by login; GitHub #422). `mfa` is the factor (null: none), `onStep`/`onRecovery` record a used
+// code where the factor lives, and `trustAs` is the record a trusted-browser cookie is made from and read against: the
+// person, or for a stand-in its key with the host admin's password hash and factor, so a new password, a reset or a fresh
+// enrolment at the console ends that trust as it ends the console's own (and the stand-in's session is never a trust).
+function stepFactor(user) {
+  if (!user.hostAdmin) {
+    return { mfa: user.mfa || null, trustAs: user, onStep: (step) => store.mfaRecordStep(user.key, step), onRecovery: (hash) => store.mfaSpendRecovery(user.key, hash) };
+  }
+  const admin = hostRegistry ? hostRegistry.findAdminByLogin(user.login) : null;
+  return {
+    admin,
+    mfa: admin?.mfa || null,
+    trustAs: { key: user.key, passwordHash: admin?.passwordHash || null, mfa: admin?.mfa || null },
+    onStep: (step) => { if (admin) hostRegistry.hostAdminMfaRecordStep(admin.key, step); },
+    onRecovery: (hash) => { if (admin) hostRegistry.hostAdminMfaSpendRecovery(admin.key, hash); },
+  };
+}
+
+// Whether a trusted-browser cookie on this request is for this exact person and still current (stepFactor's trustAs).
+function trustedBrowser(req, user) {
+  const { trustAs } = stepFactor(user);
+  return Boolean(auth.readSession(store.sessionSecret, auth.sessionToken(req, auth.TRUST_COOKIE), (key) => (key === user.key ? trustAs : null)));
+}
+
+// The host admin's stand-in at an environment (GitHub #422): the same rules as the console's own gate (hostMfaGate). Nothing
+// is owed while the feature is not offered or the lockout bypass is on (it excuses every host admin there too). A host admin
+// with a second step set up at the console passes it here too, unless this browser is trusted for them; one with none is let
+// in as before, unless HOST_MFA_REQUIRED asks every host admin for one: then { refuse } with the sentence to answer 403 with,
+// since the console is where a host admin sets one up (enrolling here would make a factor for the stand-in, not for them).
+function standInStep(req, user) {
+  if (!mfaOffered || adminMfaLockoutBypass) return null;
+  const { mfa } = stepFactor(user);
+  if (!mfa) return hostMfaRequired ? { refuse: 'Set up two-step sign-in at the host console first.' } : null;
+  if (trustedBrowser(req, user)) return null;
+  return { enrol: false, pending: auth.issuePending(store.sessionSecret, { userKey: user.key, env: currentEnvironment().slug || '', purpose: 'verify' }) };
+}
+
 // The pending step: called right after the first factor succeeds, before any session is issued. Returns null
-// when nothing more is owed (the feature is not offered at all, the host admin's own cross sign-in, the
-// lockout bypass excusing an admin from both the step and the enrol requirement, no factor and the policy
-// does not require one, or a valid mfa_trust cookie for this exact person -- readSession's own stamp check
-// already busts it on a reset or a fresh enrolment, since userStamp folds in mfa.version); otherwise
-// { enrol, pending } for the caller to answer or redirect with instead of a session.
+// when nothing more is owed (the feature is not offered at all, the lockout bypass excusing an admin from both
+// the step and the enrol requirement, no factor and the policy does not require one, or a valid mfa_trust
+// cookie for this exact person -- readSession's own stamp check already busts it on a reset or a fresh
+// enrolment, since userStamp folds in mfa.version); otherwise { enrol, pending } for the caller to answer or
+// redirect with instead of a session. The host admin's stand-in follows standInStep, which may also answer
+// { refuse }: only POST /api/login can sign a stand-in in (it has no password, personal link or first password here).
 function mfaGate(req, user) {
-  if (!mfaOffered || user.hostAdmin || mfaBypassApplies(user)) return null;
+  if (user.hostAdmin) return standInStep(req, user);
+  if (!mfaOffered || mfaBypassApplies(user)) return null;
   const enrolled = Boolean(user.mfa);
   if (!enrolled && !store.settings.mfaRequired) return null;
-  const trust = auth.readSession(store.sessionSecret, auth.sessionToken(req, auth.TRUST_COOKIE), (key) => (key === user.key ? user : null));
-  if (trust) return null;
+  if (trustedBrowser(req, user)) return null;
   const purpose = enrolled ? 'verify' : 'enrol';
   return { enrol: !enrolled, pending: auth.issuePending(store.sessionSecret, { userKey: user.key, env: currentEnvironment().slug || '', purpose }) };
 }
@@ -5128,6 +5168,7 @@ const SIGNIN_SAY = Object.freeze({
   noPassword: 'A sign-in named an account that has no password yet.',
   agentAccount: 'A sign-in named an agent\'s account; an agent can\'t sign in with a password.',
   hostAdminWrong: 'A sign-in here with the host admin\'s login and a wrong password.',
+  hostStepMissing: 'A host admin signed in here with no second step set up, and HOST_MFA_REQUIRED asks every host admin for one.',
   stepEnded: 'The second step of a sign-in had ended or was not valid, so the person has to sign in again.',
   wrongCode: 'A wrong code at the second step of a sign-in.',
   enrolWrongCode: 'A wrong code while turning on two-step sign-in.',
@@ -5182,6 +5223,10 @@ app.post('/api/login', (req, res) => {
   }
   limiter.clear(ip);
   const gate = mfaGate(req, user);
+  if (gate?.refuse) {
+    signinLine(req, { status: 403, reason: SIGNIN_SAY.hostStepMissing, ...signinPerson(user) });
+    return res.status(403).json({ error: gate.refuse });
+  }
   if (gate) {
     auth.setPendingCookie(req, res, gate.pending);
     return res.json({ mfaRequired: true, enrol: gate.enrol, pending: gate.pending });
@@ -5202,15 +5247,14 @@ app.post('/api/login/verify', (req, res) => {
   const pendingToken = req.body?.pending || auth.parseCookies(req.get('cookie'))[auth.PENDING_COOKIE] || null;
   const pend = pendingToken && auth.readPending(store.sessionSecret, pendingToken, { env: currentEnvironment().slug || '', purpose: 'verify' });
   const user = pend && store.userByKey(pend.u);
-  if (!user || !user.mfa) {
+  // The factor checked: the person's own, or for the host admin's stand-in the host admin's own from the console (#422).
+  const factor = user ? stepFactor(user) : null;
+  if (!user || !factor.mfa) {
     limiter.fail(ip);
     signinLine(req, { status: 401, reason: SIGNIN_SAY.stepEnded });
     return res.status(401).json({ error: 'sign in again' });
   }
-  const ok = verifyMfaCode(user.mfa, req.body?.code, {
-    onStep: (step) => store.mfaRecordStep(user.key, step),
-    onRecovery: (hash) => store.mfaSpendRecovery(user.key, hash),
-  });
+  const ok = verifyMfaCode(factor.mfa, req.body?.code, factor);
   if (!ok) {
     limiter.fail(ip);
     signinLine(req, { status: 401, reason: SIGNIN_SAY.wrongCode, ...signinPerson(user) });
@@ -5221,7 +5265,7 @@ app.post('/api/login/verify', (req, res) => {
   const token = auth.issueSession(store.sessionSecret, fresh);
   auth.setSessionCookie(req, res, token);
   auth.clearSessionCookie(req, res, auth.PENDING_COOKIE);
-  if (req.body?.remember) auth.setSessionCookie(req, res, auth.issueSession(store.sessionSecret, fresh), auth.TRUST_COOKIE);
+  if (req.body?.remember) auth.setSessionCookie(req, res, auth.issueSession(store.sessionSecret, stepFactor(fresh).trustAs), auth.TRUST_COOKIE);
   setEnvHint(req, res);
   res.json({ user: publicUser(req, fresh, { self: true }), token });
 });
