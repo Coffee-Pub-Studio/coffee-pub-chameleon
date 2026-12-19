@@ -206,6 +206,11 @@ export async function loadBranding() {
   paintStudio(b.studio);
   // The phone's home-screen icon (Safari reads a PNG only): the environment's own, else the mark on its cream square.
   document.querySelectorAll('link[rel="apple-touch-icon"]').forEach((link) => (link.href = b.hasIcon ? icon.href : APPLE_TOUCH_ICON));
+  // The browser's toolbar colour (and the installed app's title bar) is the bar's own colour in the theme showing, from the
+  // tokens, not the fixed one the page starts with.
+  const rootStyle = getComputedStyle(document.documentElement);
+  const barColour = (rootStyle.getPropertyValue('--surface-bar-top') || rootStyle.getPropertyValue('--surface-page')).trim();
+  if (barColour) document.querySelectorAll('meta[name="theme-color"]').forEach((m) => (m.content = barColour));
   // A page marked data-brand="background" (the sign-in page) gets the
   // background picture when one is set. It goes on the root element: the
   // root has its own colour, so a picture on the body would stop at the

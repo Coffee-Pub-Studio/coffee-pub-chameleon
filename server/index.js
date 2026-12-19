@@ -4901,13 +4901,28 @@ app.get('/img/:key/:slot', (req, res) => {
   res.set('Cache-Control', 'no-cache').type('image/svg+xml').send(initialsSvg(user.displayName, currentUser(req)));
 });
 
-// Web app manifest, so the call page installs as a chromeless window
-// (Chrome/Edge "Install app", Safari "Add to Dock").
+// Web app manifest (plan-phone-app.md, step 9): the environment installs as its own app. Its name and icon are the
+// environment's; its colours are the live theme's own roles for the default mode (the bar's colour for the toolbar, the page's
+// for the splash), not a fixed colour. `id` and `start_url` are Today (Home); a shortcut for Add and one for Inbox come when
+// those pages exist. The maskable icon is the product's mark on its cream square with room round it; an environment that set
+// its own icon gets that one, as it is, and no maskable one (a picture of its own cannot be cut to a safe area here).
+const ICON_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.svg': 'image/svg+xml' };
 app.get('/manifest.webmanifest', (_req, res) => {
   const s = store.settings;
-  const custom = store.iconPath();
+  const mode = environmentThemeMode();
+  const set = store.activeThemeSets()[mode] || store.activeThemeSets().dark || {};
+  const page = set['surface-page'] || DEFAULT_THEME[mode]['surface-page'];
+  const bar = set['surface-bar-top'] || page;
+  // The icon for the default mode: the dark one on a dark default when the environment set one, else the light one, else the dark one.
+  const darkOwn = mode === 'dark' ? store.siteImagePath('icon-dark') : null;
+  const custom = darkOwn || store.iconPath();
   const icons = [];
-  if (custom && /\.png$/.test(custom)) icons.push({ src: '/img/site/icon', sizes: 'any', type: 'image/png' });
+  if (custom) {
+    icons.push({ src: darkOwn ? '/img/site/icon-dark' : '/img/site/icon', sizes: 'any', type: ICON_TYPES[path.extname(custom).toLowerCase()] || 'image/png', purpose: 'any' });
+  } else {
+    icons.push({ src: '/assets/images/brand/icon-maskable-192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
+      { src: '/assets/images/brand/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' });
+  }
   // The product's mark on its cream square, as the brand kit draws its app icons.
   icons.push(
     { src: '/assets/images/brand/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
@@ -4915,6 +4930,7 @@ app.get('/manifest.webmanifest', (_req, res) => {
     { src: '/assets/images/brand/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
   );
   res.set('Cache-Control', 'no-cache').type('application/manifest+json').json({
+    id: '/',
     name: s.environmentName,
     // An environment still called by the product's name gets the product's short name ("Chameleon"), not a cut one.
     short_name: s.environmentName === PRODUCT_NAME ? PRODUCT_SHORT_NAME : s.environmentName.length > 12 ? s.environmentName.slice(0, 12) : s.environmentName,
@@ -4922,9 +4938,13 @@ app.get('/manifest.webmanifest', (_req, res) => {
     start_url: '/',
     scope: '/',
     display: 'standalone',
-    background_color: '#0e1a2b',
-    theme_color: '#0e1a2b',
+    background_color: page,
+    theme_color: bar,
     icons,
+    shortcuts: [
+      { name: 'Today', url: '/#today', icons: [{ src: '/assets/images/brand/icon-192.png', sizes: '192x192', type: 'image/png' }] },
+      { name: 'Home', url: '/#spaces', icons: [{ src: '/assets/images/brand/icon-192.png', sizes: '192x192', type: 'image/png' }] },
+    ],
   });
 });
 
