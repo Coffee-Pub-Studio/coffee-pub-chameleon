@@ -175,6 +175,9 @@ export function approvalDialog(ask, { word = brandWord, run, doc = document } = 
 // A change that added a file to a library module's space (the Vault): the one kind of added object whose Undo removes bytes.
 const isFile = (c) => Boolean(c && c.change === 'added' && c.object && c.object.kind === 'file');
 
+// What Undo does, by kind of change: an added object has nothing before it, so Undo removes it; a change or a delete is put back.
+export const UNDO_HINT = 'Undo removes what an agent added. It puts back what an agent changed or deleted.';
+
 // The two lists. `answerUrl(ask)` and `undoUrl(change)` are the routes of the place drawing them (the agent's page or the space).
 export function createReview({ api = brandApi, say = null, hour12 = () => true, word = brandWord, answerUrl, undoUrl, textOf = (c) => String(c.text || ''), beforeUndo = null, onChanged = () => {}, toastUndo = true, doc = document } = {}) {
   const asks = new Map();
@@ -372,7 +375,7 @@ export function mountSpaceReview({ nav, api = brandApi, word = brandWord, hour12
     view.waitingEmpty.hidden = n > 0;
     const m = review.drawDone(view.doneList, state.done, view.doneStatus);
     view.doneEmpty.hidden = m > 0;
-    view.doneHint.textContent = `What agents added, changed or deleted here in the last ${state.days} days. Undo puts back what was there.`;
+    view.doneHint.textContent = `What agents added, changed or deleted here in the last ${state.days} days. ${UNDO_HINT}`;
     // The line the bell opened stays marked through the next draws (the view asks again as it opens); it scrolls into sight once.
     const found = [['focusAsk', view.waitingList, 'data-agent-ask', '[data-agent-answer]'], ['focusChange', view.doneList, 'data-agent-change', '[data-agent-undo]']];
     for (const [field, list, attr, control] of found) {

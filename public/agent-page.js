@@ -5,7 +5,7 @@
 // Text only, everywhere: every value from the API or the log (a name, an address, a route, an action, a message) goes in through
 // textContent, never as markup (tools/check-agent-pages.mjs drives a script-looking name and address through it).
 import { confirmDialog } from '/confirm.js';
-import { createReview } from '/agent-review.js';
+import { createReview, UNDO_HINT } from '/agent-review.js';
 import { size as sizeText } from '/file-viewer-views.js';
 
 const MAX_NAME = 40;
@@ -680,7 +680,7 @@ export function mountAgentPage(ctx) {
     if (!agent || agent.key !== key) return;
     changeLimits = answer.limits || null;
     const days = Number.isInteger(answer.days) ? answer.days : 7;
-    $('[data-agent-changes-hint]').textContent = `A change can be undone for ${days} days. Undoing a change puts back what was there.`;
+    $('[data-agent-changes-hint]').textContent = `A change can be undone for ${days} days. ${UNDO_HINT}`;
     const n = review.drawDone($('[data-agent-changes]'), answer.changes || [], $('[data-agent-changes-status]'));
     $('[data-agent-changes-empty]').hidden = n > 0;
     paintLimits(limitsWaiting);
