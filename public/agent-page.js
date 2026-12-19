@@ -657,7 +657,7 @@ export function mountAgentPage(ctx) {
     undoUrl: (c) => setupUrl(`changes/${encodeURIComponent(c.id)}/undo`),
     textOf: (c) => (c.object ? String(c.text || '') : changeText(c, ctx.word)), // a set-up change reads as its log does
     beforeUndo: (c) => (c.change === 'made' ? confirmDialog({ title: `Remove this ${ctx.word('space')}?`, message: 'Everything in it goes.', action: 'Remove', kind: 'final' }) : true),
-    onChanged: () => { loadAsks(); loadChanges(); loadLog(false); },
+    onChanged: () => Promise.all([loadAsks(), loadChanges(), loadLog(false)]),
   });
   async function loadAsks() {
     if (!agent) return;

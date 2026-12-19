@@ -202,23 +202,26 @@ export function createReview({ api = brandApi, say = null, hour12 = () => true, 
           made = out && out.change ? out.change : null;
         },
       });
+      const line = sent === 'approve' ? 'Deleted' : sent === 'decline' ? 'Declined' : '';
+      await onChanged(); // drawn again whatever happened: a 409 may have ended it while the dialog was open
+      if (line) tell(status, line);
       if (sent === 'approve') {
-        tell(status, 'Deleted');
         if (toastUndo && made && made.undoable) {
           actionToast({ kind: 'ok', icon: 'circle-check', title: 'Deleted.', actions: [{ id: 'undo', label: 'Undo' }], onAction: () => { undo(made, status); } });
         }
-      } else if (sent === 'decline') tell(status, 'Declined');
-      onChanged(); // drawn again whatever happened: a 409 may have ended it while the dialog was open
+      }
       return;
     }
     for (const b of doc.querySelectorAll(`[data-ask="${CSS.escape(ask.id)}"]`)) b.disabled = true;
+    let said;
     try {
       await api('POST', answerUrl(ask), decision === 'approve' ? { decision: 'approve', ...(Number.isSafeInteger(ask.version) ? { version: ask.version } : {}) } : { decision });
-      tell(status, decision === 'approve' ? 'Approved' : 'Declined');
+      said = [decision === 'approve' ? 'Approved' : 'Declined', false];
     } catch (err) {
-      tell(status, err.message, true); // the server's plain sentence (409: answered, run out or not possible)
+      said = [err.message, true]; // the server's plain sentence (409: answered, run out or not possible)
     }
-    onChanged();
+    await onChanged(); // the list is drawn again first, then the line says it
+    tell(status, ...said);
   }
 
   async function undo(change, status) {
@@ -226,13 +229,15 @@ export function createReview({ api = brandApi, say = null, hour12 = () => true, 
     // An agent's file in the Vault (plan-agent-vault.md, step 3): Undo takes it out of the Vault for good, so it says so first.
     if (isFile(change) && !(await confirmDialog({ title: `Remove this file from ${change.moduleName || 'the Vault'}?`, message: `Everyone in the ${word('space')} loses it. It can't be put back.`, action: 'Remove', kind: 'final' }, doc))) return;
     if (beforeUndo && !(await beforeUndo(change))) return;
+    let said;
     try {
       await api('POST', undoUrl(change), { tz: timeZone() });
-      tell(status, 'Undone');
+      said = ['Undone', false];
     } catch (err) {
-      tell(status, err.message, true);
+      said = [err.message, true];
     }
-    onChanged();
+    await onChanged(); // the list is drawn again first, then the line says it
+    tell(status, ...said);
   }
 
   function wire(ul) {
@@ -345,7 +350,7 @@ export function mountSpaceReview({ nav, api = brandApi, word = brandWord, hour12
     answerUrl: (a) => `/api/spaces/${enc(a.space.id)}/asks/${enc(a.id)}`,
     undoUrl: (c) => `/api/spaces/${enc(c.space.id)}/changes/${enc(c.id)}/undo`,
     toastUndo: false,
-    onChanged: () => { refresh(); try { window.appRefreshNotices?.(); } catch { /* the bell catches up on its next count */ } },
+    onChanged: () => { try { window.appRefreshNotices?.(); } catch { /* the bell catches up on its next count */ } return refresh(); },
   });
 
   function paintEntry() {

@@ -92,8 +92,9 @@ let n = 0;
 let failed = 0;
 const test = async (name, fn) => {
   try { await fn(); n += 1; } catch (err) { failed += 1; console.error(`FAIL ${name}\n${err.stack || err}`); }
-};// The review page's words and order (public/agent-review.js; #1774, #1775): read as source, since the page needs a browser.
-await test('agent review: the Undo hint says removes for an add and puts back for a change', async () => {
+};
+// The review page's words and order (public/agent-review.js; #1774, #1775): read as source, since the page needs a browser.
+await test('agent review: the Undo hint says removes for an add and puts back for a change; the line is said after the redraw', async () => {
   const src = fs.readFileSync(path.join(ROOT, 'public', 'agent-review.js'), 'utf8');
   const hint = /export const UNDO_HINT = '([^']+)'/.exec(src);
   assert.ok(hint, 'one shared Undo hint');
@@ -102,6 +103,13 @@ await test('agent review: the Undo hint says removes for an add and puts back fo
   assert.ok(!/Undo puts back what was there/.test(src), 'the old hint is gone');
   const page = fs.readFileSync(path.join(ROOT, 'public', 'agent-page.js'), 'utf8');
   assert.ok(!/puts back what was there/.test(page) && page.includes('${UNDO_HINT}'), 'the agent page uses the shared hint');
+  assert.ok(/onChanged: \(\) => Promise\.all\(/.test(page), 'the agent page returns its redraw');
+  for (const fn of ['answer', 'undo']) {
+    const body = src.slice(src.indexOf(`async function ${fn}(`), src.indexOf('\n  }\n', src.indexOf(`async function ${fn}(`)));
+    assert.ok(body.indexOf('await onChanged()') > 0, `${fn}: waits for the redraw`);
+    assert.ok(!/tell\(status, '(Undone|Approved|Declined)'/.test(body), `${fn}: no status line before the redraw`);
+    assert.ok(body.indexOf('await onChanged()') < body.lastIndexOf('tell(status'), `${fn}: says it after the redraw`);
+  }
 });
 
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'check-agent-review-'));
