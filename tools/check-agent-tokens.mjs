@@ -218,7 +218,11 @@ const GATE_LIST = new Set([
 const PUBLIC_BEFORE_ENVIRONMENTS = new Set(['GET /design-system/module-sources.js', 'POST /api/page-report']);
 const WALK_OUT = path.join(os.tmpdir(), `check-agent-tokens-walk-${process.pid}.json`);
 const PRELOAD = ['-r', path.join(ROOT, 'tools', 'route-walk-preload.cjs')];
-const lineCount = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).length : 0);
+// The server appends a line while a check reads: only whole lines (ending in a newline) count, a trailing partial line is
+// left for the next read (GitHub #1790). Complete lines are still parsed strictly: a bad one throws.
+const wholeLines = (text) => { const parts = text.split('\n'); parts.pop(); return parts.filter(Boolean); };
+const logLines = (file) => (fs.existsSync(file) ? wholeLines(fs.readFileSync(file, 'utf8')).map((l) => JSON.parse(l)) : []);
+const lineCount = (file) => logLines(file).length;
 const dayToday = () => new Date().toISOString().slice(0, 10);
 
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'check-agent-tokens-'));
@@ -437,7 +441,7 @@ try {
     const after = (await call(server, 'GET', '/api/agent/me', { token: counter.token })).json.limits;
     assert.equal(after.reads.usedToday, before.reads.usedToday + 2, 'one read for members, one for the second me');
     assert.equal(after.writes.usedToday, before.writes.usedToday);
-    const lines = fs.readFileSync(path.join(single, 'agent-log', counter.key, `${dayToday()}.jsonl`), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+    const lines = logLines(path.join(single, 'agent-log', counter.key, `${dayToday()}.jsonl`));
     const line = lines.find((l) => l.route === '/api/spaces/:id/members');
     assert.ok(line, 'logged as its route');
     assert.deepEqual([line.method, line.kind, line.space, line.status], ['GET', 'read', S1, 200]);
@@ -485,7 +489,7 @@ try {
     const after = (await call(server, 'GET', '/api/agent/me', { token: one.token })).json.limits;
     assert.equal(after.writes.usedToday, before.writes.usedToday + 1, 'counted as a write');
     assert.equal(after.reads.usedToday, before.reads.usedToday + 2, 'and the other as a read');
-    const lines = fs.readFileSync(path.join(single, 'agent-log', one.key, `${dayToday()}.jsonl`), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+    const lines = logLines(path.join(single, 'agent-log', one.key, `${dayToday()}.jsonl`));
     assert.ok(lines.some((l) => l.status === 400 && l.route === '/api/spaces/:id/action'), 'logged');
     refused(await call(server, 'POST', '/api/users', { cookie: admin, raw: Buffer.from('{bad') }), 400, 'bad JSON', 'a person, as before');
   });
@@ -729,11 +733,21 @@ try {
     assert.ok(!text.includes(tokenA.slice(4, 20)), 'not even part of the token');
   });
 
+  await test('the log reader takes whole lines only: a half-written last line is left for the next read (GitHub #1790)', async () => {
+    const file = path.join(base, 'partial.jsonl');
+    fs.writeFileSync(file, '{"status":200}\n{"status":4');
+    assert.deepEqual(logLines(file), [{ status: 200 }], 'the partial line is ignored');
+    fs.appendFileSync(file, '01}\n');
+    assert.deepEqual(logLines(file), [{ status: 200 }, { status: 401 }], 'the line counts once it is whole');
+    fs.writeFileSync(file, '{"status":200}\nnot json\n');
+    assert.throws(() => logLines(file), 'a complete bad line still fails');
+    assert.equal(lineCount(file.replace('partial', 'missing')), 0);
+  });
   await test('the log: a line names its module (an installed, safe id) and a refused call its route shape, never a value', async () => {
     const f = await agentOf('Fielder');
     const T = { token: f.token };
     const file = path.join(single, 'agent-log', f.key, `${dayToday()}.jsonl`);
-    const lines = () => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
+    const lines = () => logLines(file);
     // The line is written when the answer finishes: wait for each call's own line (one more than the last time).
     let seen = 0;
     const last = async () => {
@@ -823,7 +837,7 @@ try {
     refused(await call(server, 'GET', `/api/modules/todo/data?scope=space&space=${S1}`, { token: over.token }), 429, OVER, 'over the limit, a listed path');
     const noteOf = async (key, status) => {
       const file = path.join(single, 'agent-log', key, `${dayToday()}.jsonl`);
-      return waitFor(() => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).find((l) => l.status === status) : null), { what: `a ${status} note in the agent log`, intervalMs: 20 });
+      return waitFor(() => logLines(file).find((l) => l.status === status) || null, { what: `a ${status} note in the agent log`, intervalMs: 20 });
     };
     const n401 = await noteOf(off.key, 401);
     const n429 = await noteOf(over.key, 429);
@@ -850,7 +864,7 @@ try {
     assert.ok(answered.every((r) => r.status === 429));
     const grew = lineCount(file) - before;
     assert.ok(grew <= 2, `the log grew by ${grew} lines`);
-    const notes = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((l) => l.status === 429);
+    const notes = logLines(file).filter((l) => l.status === 429);
     assert.ok(notes.length >= 1 && notes.every((l) => l.kind === null), 'the first of the minute is noted, counting against nothing');
   });
   const tokensFile = path.join(single, 'tokens.json');
@@ -932,7 +946,7 @@ try {
     const before = lineCount(file);
     for (let i = 0; i < 30; i += 1) refused(await call(server, 'GET', '/api/agent/me', A()), 401, INVALID, 'expired');
     assert.equal(lineCount(file) - before, 1, 'one line for 30 refusals');
-    const note = JSON.parse(fs.readFileSync(file, 'utf8').trim().split('\n').pop());
+    const note = logLines(file).pop();
     assert.deepEqual([note.status, note.kind, note.route], [401, null, '/api/agent/me']);
   });
   await test('a never token made two years ago still works, and answers expiresAt null', async () => {
