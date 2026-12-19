@@ -7820,7 +7820,7 @@ body.chat-window {
 
 /* a choice setting: what the chosen option means, under its list (e.g. a service's terms) */
 .option-help:empty { display: none; }
-.option-help { padding: 8px 12px; border-left: 3px solid var(--accent); border-radius: 0 var(--radius-small) var(--radius-small) 0; background: color-mix(in srgb, var(--accent) 7%, var(--bg-card)); }
+.option-help { padding: 8px 12px; border-radius: var(--radius-small); background: color-mix(in srgb, var(--accent) 14%, var(--bg-card)); }
 .option-help p { margin: 4px 0; }
 .option-help a { color: var(--accent); }
 

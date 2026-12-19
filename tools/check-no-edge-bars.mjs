@@ -19,13 +19,12 @@ const FILES = ['public/style.css', 'public/sdk/system.css'];
 
 // file + exact selector (as written, whitespace collapsed) + why. Shrink only.
 const ALLOW = [
-  { file: 'public/style.css', selector: '.option-help', why: 'TO FIX (Settings, not Home): the help note under an option, a 3px accent rule down its left. Listed so the check can start; remove it when the note becomes a tint.' },
   { file: 'public/sdk/system.css', selector: '.sdk-burndown-swatch', why: 'the burndown chart key: a short line drawn in the line\'s own colour, the legend of a chart line, not an edge of a box' },
   { file: 'public/sdk/system.css', selector: '.sdk-burndown-key.is-dashed .sdk-burndown-swatch', why: 'the burndown chart key for the dashed target line, as above' },
   { file: 'public/sdk/system.css', selector: '.sdk-outline-row.drop-before', why: 'a drag target: the insertion line where a dragged row will land (design-theme, Selected states: drag targets stay)' },
   { file: 'public/sdk/system.css', selector: '.sdk-outline-row.drop-after', why: 'a drag target: the insertion line under the row, as above' },
 ];
-const MAX_ALLOW = 5; // never raise
+const MAX_ALLOW = 4; // never raise
 
 const NEUTRAL = /^(transparent|currentcolor|inherit|initial|unset|none|0)$|var\(--(edge|border|hairline|text-|bg|surface|shade|icon|mf-surface)/i;
 
