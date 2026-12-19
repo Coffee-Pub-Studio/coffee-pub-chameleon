@@ -38,7 +38,7 @@ const { conferenceAllowed } = await import(pathToFileURL(opensCopy).href);
 // The primary nav's pure parts (plan-primary-nav.md, step 2): the profile menu by role, the switcher, the bell, the breadcrumb.
 const primaryCopy = path.join(tmp, 'primary-nav.mjs');
 fs.copyFileSync(path.join(ROOT, 'public/primary-nav.js'), primaryCopy);
-const { pageAnchor, profileEntries, profileDestinationLabel, seesUpdates, mayMakeSpace, hostConsoleUrl, switcherEntries, switchPick, bellState, crumbSegments, anchorSegments, pageOpens, isHere, steppedOut, hereCount, asidePlaceholder, whereWords, offStream, destinationTools, layoutTabs, moduleRows, tabOverflow, layoutIconChoices, iconMatches, gridStep, tileRefTarget, hashPanel } = await import(pathToFileURL(primaryCopy).href);
+const { pageAnchor, profileEntries, profileDestinationLabel, seesUpdates, mayMakeSpace, hostConsoleUrl, switcherEntries, switchPick, bellState, crumbSegments, anchorSegments, pageOpens, isHere, steppedOut, asidePlaceholder, whereWords, destinationTools, layoutTabs, moduleRows, tabOverflow, layoutIconChoices, iconMatches, gridStep, tileRefTarget, hashPanel } = await import(pathToFileURL(primaryCopy).href);
 // The left nav's pure parts (plan-left-nav-layout.md, step 4): its name and the module rows it draws.
 const spaceNavCopy = path.join(tmp, 'space-nav.mjs');
 fs.copyFileSync(path.join(ROOT, 'public/space-nav.js'), spaceNavCopy);
@@ -1597,23 +1597,17 @@ test('presence by membership: those stepped out into an aside are not here, in t
   assert.equal(isHere(p.user('bo'), 'hall'), false, 'stepped out: not here');
   assert.equal(isHere(p.user('di'), 'hall'), true);
   assert.equal(isHere(p.user('ed'), 'hall'), false);
-  const hallPeople = ['al', 'bo', 'cy', 'di'].map(p.user);
-  assert.equal(hereCount(hallPeople, 'hall'), '2 here · 1 in the call', 'Al and Di here, Al on the call; Bo and Cy left out');
-  assert.equal(hereCount([p.user('bo')], 'hall'), 'Nobody here');
   assert.deepEqual(switcherEntries({ spaces: p.spaces, users: p.users, present: 'hall' }).filter((e) => !e.leave).map((e) => [e.id, e.count]), [['hall', 2]], 'the switcher: only the Hall, 2 here');
   // An aside's own people (an owner sees the aside itself) are in it, not stepped out of it.
   const o = presenceAnswer({ key: 'zz', owner: true });
   assert.equal(o.user('bo').space, 'aside-1');
   assert.equal(isHere(o.user('bo'), 'aside-1', { aside: true }), true);
   assert.equal(isHere(o.user('bo'), 'hall'), false);
-  assert.equal(hereCount(['al', 'bo', 'cy', 'di'].map(o.user), 'hall'), '2 here · 1 in the call', 'an owner counts the same');
-  // A guest of the Hall: the cut-down answer, the same count.
+  // A guest of the Hall: the cut-down answer lists the Hall only.
   const g = presenceAnswer({ guestSpace: 'hall' });
   assert.deepEqual(g.spaces.map((s) => s.id), ['hall']);
-  assert.equal(hereCount(g.users.filter((u) => ['al', 'bo', 'cy', 'di'].includes(u.key)), 'hall'), '2 here · 1 in the call');
   // The page draws it this way.
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
-  assert.ok(!/function hereCount\(/.test(space), 'space.js uses primary-nav.js\'s hereCount, not its own');
   // Home's space rows (plan-today.md, phase 3) draw no member tiles: who is there now is the shared avatar stack, from Today's read.
   assert.ok(!/function renderMembers\(/.test(space) && /createFaceStack\(\{ doc, portraitUrl:/.test(space.slice(space.indexOf('function paintSpaceCard('))), 'the space cards\' faces are the shared stack (createFaceStack), not member tiles');
 });
@@ -1673,16 +1667,6 @@ test('presence by membership: Who\'s around says "in an aside" and "in another <
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   // The stream is in the Cellar, which Al can't see: activeSpace is null.
   assert.equal(p.activeSpace, null);
-  assert.equal(offStream(p.user('di'), p.activeSpace, true), true, 'Di is off the stream');
-  assert.equal(offStream(p.user('ed'), p.activeSpace, true), false, 'Ed may be on it: not marked');
-  assert.equal(offStream(p.user('ed'), 'hall', true), true, 'the stream in the Hall: Ed is off it');
-  assert.equal(offStream(p.user('di'), null, false), false, 'no owner online: no stream to be off');
-  // Stepped out of the space the stream hears: off it, on its own (not only through the aside badge).
-  assert.equal(offStream(p.user('bo'), 'hall', true), true, 'the stream in the Hall, Bo stepped out of it: off');
-  assert.equal(offStream(p.user('bo'), null, true), false, 'the stream somewhere unseen (perhaps Bo\'s aside): not marked');
-  assert.equal(offStream(o.user('bo'), 'aside-1', true, ['aside-1']), false, 'an owner, the stream following the aside Bo is in: on it');
-  assert.equal(offStream(o.user('bo'), 'hall', true, ['aside-1']), true, 'an owner, the stream in the Hall: Bo is off it');
-  assert.equal(offStream(p.user('di'), 'hall', true), false, 'Di, in the Hall with the stream: on it');
   const dash = fs.readFileSync(path.join(ROOT, 'public/dashboard.js'), 'utf8');
   assert.match(dash, /whereWords\(u, spaces,/, 'Who\'s around uses whereWords');
   assert.ok(!/activeSpace = active \|\| LOBBY/.test(space), 'activeSpace null is kept, not read as the Lobby');

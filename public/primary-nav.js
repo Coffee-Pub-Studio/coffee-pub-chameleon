@@ -87,14 +87,6 @@ export function isHere(u, spaceId, { aside = false } = {}) {
   return Boolean(u && u.online && spaceId && u.space === spaceId && !steppedOut(u, spaceId, { aside }));
 }
 
-// A space card's count: "3 here · 2 in the call", "3 here", or "Nobody here". Those stepped out into an aside are not here.
-export function hereCount(members = [], spaceId = null) {
-  const here = members.filter((u) => isHere(u, spaceId));
-  const calling = here.filter((u) => u.inCall).length;
-  const people = here.length ? `${here.length} here` : 'Nobody here';
-  return calling ? `${people} · ${calling} in the call` : people;
-}
-
 // Whether a member of the space I am in (`current`: { id, isAside }) gets the "In an aside" placeholder tile instead
 // of nothing, and what it says: null for none, else { private, members } (`members`: who they are with, to name;
 // never for a private one). Two ways to know: the person reads as stepped out of this space (the presence answer
@@ -127,19 +119,6 @@ export function whereWords(u, spaces = [], words = {}) {
   if (u.aside || (record && record.isAside)) return u.asidePrivate || (record && record.isAside && record.private) ? 'in a private conversation' : `in ${words.aside}`;
   if (u.elsewhere) return `in another ${words.space}`;
   return record ? `in ${record.name}` : '';
-}
-
-// Off stream: online, an owner online (otherwise there is no stream to be off), and not where the stream hears.
-// `activeSpace` null means the stream is somewhere this viewer can't see (a space they don't belong to, or an aside
-// they are not in): everyone they can place is off it, and those they can't (elsewhere, or stepped out into an aside
-// they are not in) might be on it, so they are not marked. With the stream somewhere they can see, those are off it.
-// `asideIds`: the asides the viewer can see (theirs; owners and the admin see all), whose people read as the aside's id.
-export function offStream(u, activeSpace, ownerOnline, asideIds = []) {
-  if (!u || !u.online || !ownerOnline) return false;
-  const unknown = activeSpace === null || activeSpace === undefined;
-  const unseen = Boolean(u.elsewhere) || (Boolean(u.aside) && !asideIds.includes(u.space));
-  if (unseen) return !unknown;
-  return u.space !== activeSpace;
 }
 
 // What a pick in the switcher does (decision 15, until the visit view): present nowhere, it enters; present in that
