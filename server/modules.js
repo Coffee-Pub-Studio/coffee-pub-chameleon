@@ -439,6 +439,40 @@ function cleanToday(kind, raw, summary, dated) {
   return Object.keys(out).length ? out : null;
 }
 
+// surfaces.phone (plan-phone-app.md, question 5): what the module is on a phone. `mode`: full, view, add or desktop. `add`: names of
+// the module's own actions.provides entries the phone's (+) offers, each drawn as a short form of at most three fields. A module
+// that declares nothing is `desktop` (phoneModeOf).
+const PHONE_MODES = ['full', 'view', 'add', 'desktop'];
+const PHONE_ADD_FIELDS = 3;
+function cleanPhone(raw, actions) {
+  const what = 'module.json: surfaces.phone';
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new ModuleError(`${what} must be an object with a mode`);
+  for (const key of Object.keys(raw)) {
+    if (key !== 'mode' && key !== 'add') throw new ModuleError(`${what}.${key} is not used; use mode and add`);
+  }
+  if (!PHONE_MODES.includes(raw.mode)) throw new ModuleError(`${what}.mode must be one of ${PHONE_MODES.join(', ')}`);
+  const out = { mode: raw.mode };
+  if (raw.add !== undefined) {
+    if (!Array.isArray(raw.add) || raw.add.some((n) => typeof n !== 'string')) throw new ModuleError(`${what}.add must be a list of action names`);
+    if (raw.add.length && raw.mode === 'desktop') throw new ModuleError(`${what}.add needs a mode other than desktop, since a desktop module is not offered on a phone`);
+    const add = [];
+    for (const name of raw.add) {
+      const action = actions.provides.find((a) => a.name === name);
+      if (!action) throw new ModuleError(`${what}.add names "${name}", which is not in actions.provides`);
+      const required = Object.values(action.input).filter((type) => !type.endsWith('?')).length;
+      if (required > PHONE_ADD_FIELDS) throw new ModuleError(`${what}.add "${name}" has ${required} required fields; a phone form draws at most ${PHONE_ADD_FIELDS}`);
+      if (!add.includes(name)) add.push(name);
+    }
+    if (add.length) out.add = add;
+  }
+  return out;
+}
+
+// What a manifest is on a phone: its declared mode, else `desktop` (plan-phone-app.md, question 6).
+function phoneModeOf(manifest) {
+  return manifest?.surfaces?.phone?.mode || 'desktop';
+}
+
 function cleanDated(kind, raw) {
   if (raw === undefined || raw === null) return null;
   if (typeof raw !== 'object' || Array.isArray(raw)) throw new ModuleError(`module.json: refs "${kind}" dated must be an object`);
@@ -1318,6 +1352,8 @@ function cleanManifest(raw, files) {
   const guards = cleanGuards(raw.guards, permissions.map((p) => p.key), ModuleError);
   const { events, actions } = cleanBus(raw.events, raw.actions, id, permissions.map((p) => p.key), refs.produces.map((p) => p.kind), hasParts({ refs }));
   const commands = cleanCommands(raw.commands, actions);
+  // After the service-only test above, so a phone declaration does not count as a surface of the module's own.
+  if (raw.surfaces?.phone !== undefined) surfaces.phone = cleanPhone(raw.surfaces.phone, actions);
 
   // Which of the module's own permissions guards reading and writing its data. `personWrite`: the one that guards writing
   // a person's own data (scope "person") in place of `write`, for a module where anyone who may read keeps their own.
@@ -1738,6 +1774,8 @@ class ModuleManager {
       // shows it as (the owner's, else the template's), null for none; `ownDisplayName`/`ownDisplayIcon` the owner's alone.
       displayName: display.name,
       displayIcon: display.icon,
+      // What it is on a phone: full, view, add or desktop (desktop when it declares nothing).
+      phoneMode: phoneModeOf(manifest),
       ownDisplayName: display.ownName,
       ownDisplayIcon: display.ownIcon,
       // What the environment's template gives it, whether or not the owner's own is set over it (null for none).
@@ -2113,4 +2151,4 @@ class ModuleManager {
   }
 }
 
-module.exports = { ModuleManager, ModuleError, cleanWeather, fillWeatherAdapters, cleanLive, fillManifest, manifestTexts, cleanManifest, cleanCommands, TINTS, cleanStorage, oldNameIn, OUTDATED, permissionDefaults, pendingWidensNothing, hookGranted, PERMISSION_KEY_RE, readZip, compareVersions, LIMITS };
+module.exports = { phoneModeOf, ModuleManager, ModuleError, cleanWeather, fillWeatherAdapters, cleanLive, fillManifest, manifestTexts, cleanManifest, cleanCommands, TINTS, cleanStorage, oldNameIn, OUTDATED, permissionDefaults, pendingWidensNothing, hookGranted, PERMISSION_KEY_RE, readZip, compareVersions, LIMITS };

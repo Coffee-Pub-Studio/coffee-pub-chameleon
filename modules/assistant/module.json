@@ -1,7 +1,7 @@
 {
   "id": "assistant",
   "name": "AI Assistant",
-  "version": "0.1.28",
+  "version": "0.1.29",
   "icon": "wand-magic-sparkles",
   "description": "The AI for Chat and Research: set it up on this {module}'s Manage tab. Chat's Assistant view shows your commands, the AI's answers and what you bring in. This {module} has no window of its own.",
   "author": "Coffee Pub",
@@ -23,6 +23,9 @@
   "access": {
     "read": "use",
     "write": "use"
+  },
+  "surfaces": {
+    "phone": {"mode": "desktop"}
   },
   "hooks": {
     "ai": "optional"

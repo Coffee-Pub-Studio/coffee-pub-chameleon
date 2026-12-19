@@ -1,7 +1,7 @@
 {
   "id": "travel",
   "name": "Itinerary",
-  "version": "0.16.55",
+  "version": "0.16.56",
   "icon": "suitcase-rolling",
   "color": "teal",
   "description": "Plan together: a day-by-day itinerary that draws in the events, tasks and polls your {space} already has.",
@@ -11,6 +11,7 @@
     "space"
   ],
   "surfaces": {
+    "phone": {"mode": "view"},
     "workspace": {},
     "page": {
       "entry": "page.html"

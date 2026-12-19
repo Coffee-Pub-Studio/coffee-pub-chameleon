@@ -1,7 +1,7 @@
 {
   "id": "timesheets",
   "name": "Timesheets",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "icon": "clock",
   "color": "teal",
   "description": "Hours spent in your {space}: each person logs their own, by day, by task or by phase.",
@@ -10,6 +10,7 @@
     "space"
   ],
   "surfaces": {
+    "phone": {"mode": "view", "add": ["addTime"]},
     "workspace": {},
     "canvas": {
       "entry": "canvas.html",

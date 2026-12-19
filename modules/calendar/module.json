@@ -1,7 +1,7 @@
 {
   "id": "calendar",
   "name": "Calendar",
-  "version": "1.24.66",
+  "version": "1.24.67",
   "icon": "calendar-days",
   "color": "red",
   "description": "Sessions and events for the whole {environment} and for each {space}, with reminders.",
@@ -11,6 +11,7 @@
     "space"
   ],
   "surfaces": {
+    "phone": {"mode": "view", "add": ["createEvent"]},
     "workspace": {},
     "destination": [
       { "id": "calendar", "part": "main", "entry": "page.html" },

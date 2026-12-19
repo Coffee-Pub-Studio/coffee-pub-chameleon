@@ -1,70 +1,70 @@
 {
   "assistant": {
-    "version": "0.1.28",
-    "hash": "78fa61c739d6f431"
+    "version": "0.1.29",
+    "hash": "22dce9a8ba2e6e9e"
   },
   "budget": {
-    "version": "0.1.38",
-    "hash": "e76c709102f16c19"
+    "version": "0.1.39",
+    "hash": "22fdd5f049f3f55a"
   },
   "calendar": {
-    "version": "1.24.66",
-    "hash": "0c9787ad76c77ac8"
+    "version": "1.24.67",
+    "hash": "9619e6676f478085"
   },
   "documents": {
-    "version": "0.12.28",
-    "hash": "285a9244815c7599"
+    "version": "0.12.29",
+    "hash": "2dcd3d33272fa243"
   },
   "goals": {
-    "version": "0.1.17",
-    "hash": "69056acda2240129"
+    "version": "0.1.18",
+    "hash": "ebb5c3ee3838d3ac"
   },
   "invoices": {
-    "version": "0.1.4",
-    "hash": "074e19f5c099eb4d"
+    "version": "0.1.5",
+    "hash": "c4e26e2d89e10a36"
   },
   "maps": {
-    "version": "0.10.25",
-    "hash": "c2a47a1ba5d78d86"
+    "version": "0.10.26",
+    "hash": "a74a9e3c298f6531"
   },
   "polls": {
-    "version": "1.15.43",
-    "hash": "bbc6207dc8a2406f"
+    "version": "1.15.44",
+    "hash": "ef350b4a22577786"
   },
   "research": {
-    "version": "0.4.44",
-    "hash": "db5af85b8d12f40f"
+    "version": "0.4.45",
+    "hash": "c9c00b18f22124bb"
   },
   "schedule": {
-    "version": "0.1.62",
-    "hash": "f406798ef6009854"
+    "version": "0.1.63",
+    "hash": "e0b7330d5d847428"
   },
   "stream": {
-    "version": "0.1.17",
-    "hash": "fb0b6cab08bbeab4"
+    "version": "0.1.18",
+    "hash": "e6231cdd1f672265"
   },
   "timesheets": {
-    "version": "0.1.0",
-    "hash": "557b7763f5a2962f"
+    "version": "0.1.1",
+    "hash": "3b5fa3c6c14d3106"
   },
   "todo": {
-    "version": "1.15.45",
-    "hash": "4a4c5c1592f05b23"
+    "version": "1.15.46",
+    "hash": "18e28f92fbc3cae8"
   },
   "travel": {
-    "version": "0.16.55",
-    "hash": "14eafff635a16575"
+    "version": "0.16.56",
+    "hash": "846ff587b135f375"
   },
   "vault": {
-    "version": "0.4.12",
-    "hash": "b113dfa5505385ad"
+    "version": "0.4.13",
+    "hash": "b4b5323e14246125"
   },
   "weather": {
-    "version": "0.1.0",
-    "hash": "419c7bcb47715830"
+    "version": "0.1.1",
+    "hash": "3dfa1847f46761f3"
   },
   "whiteboard": {
-    "version": "0.2.12",
-    "hash": "f917ba1f4f15f15f"
+    "version": "0.2.13",
+    "hash": "19c577305b4160a4"
   }
 }

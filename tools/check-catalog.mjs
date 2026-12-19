@@ -172,7 +172,7 @@ await test('impossible dates and bad datetimes are refused, as search_objects re
 
 // --- module.json's new fields, through the manifest cleaner -------------------------------------------------------------
 const todoRaw = raws.find((r) => r.id === 'todo');
-const withActions = (provides) => cleanManifest({ ...structuredClone(todoRaw), commands: [], actions: { provides, uses: [] } }, filesOf(todoRaw));
+const withActions = (provides) => cleanManifest({ ...structuredClone(todoRaw), surfaces: { ...todoRaw.surfaces, phone: { mode: 'full' } }, commands: [], actions: { provides, uses: [] } }, filesOf(todoRaw));
 const refusal = (provides) => { try { withActions(provides); return ''; } catch (err) { return `${err.status}|${err.message}`; } };
 const act = (extra) => ({ name: 'doIt', label: 'Do it', input: { task: 'ref:todo:task' }, ...extra });
 
