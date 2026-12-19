@@ -175,6 +175,9 @@ export function approvalDialog(ask, { word = brandWord, run, doc = document } = 
 // A change that added a file to a library module's space (the Vault): the one kind of added object whose Undo removes bytes.
 const isFile = (c) => Boolean(c && c.change === 'added' && c.object && c.object.kind === 'file');
 
+// What Undo does, by kind of change: an added object has nothing before it, so Undo removes it; a change or a delete is put back.
+export const UNDO_HINT = 'Undo removes what an agent added. It puts back what an agent changed or deleted.';
+
 // The two lists. `answerUrl(ask)` and `undoUrl(change)` are the routes of the place drawing them (the agent's page or the space).
 export function createReview({ api = brandApi, say = null, hour12 = () => true, word = brandWord, answerUrl, undoUrl, textOf = (c) => String(c.text || ''), beforeUndo = null, onChanged = () => {}, toastUndo = true, doc = document } = {}) {
   const asks = new Map();
@@ -199,23 +202,26 @@ export function createReview({ api = brandApi, say = null, hour12 = () => true, 
           made = out && out.change ? out.change : null;
         },
       });
+      const line = sent === 'approve' ? 'Deleted' : sent === 'decline' ? 'Declined' : '';
+      await onChanged(); // drawn again whatever happened: a 409 may have ended it while the dialog was open
+      if (line) tell(status, line);
       if (sent === 'approve') {
-        tell(status, 'Deleted');
         if (toastUndo && made && made.undoable) {
           actionToast({ kind: 'ok', icon: 'circle-check', title: 'Deleted.', actions: [{ id: 'undo', label: 'Undo' }], onAction: () => { undo(made, status); } });
         }
-      } else if (sent === 'decline') tell(status, 'Declined');
-      onChanged(); // drawn again whatever happened: a 409 may have ended it while the dialog was open
+      }
       return;
     }
     for (const b of doc.querySelectorAll(`[data-ask="${CSS.escape(ask.id)}"]`)) b.disabled = true;
+    let said;
     try {
       await api('POST', answerUrl(ask), decision === 'approve' ? { decision: 'approve', ...(Number.isSafeInteger(ask.version) ? { version: ask.version } : {}) } : { decision });
-      tell(status, decision === 'approve' ? 'Approved' : 'Declined');
+      said = [decision === 'approve' ? 'Approved' : 'Declined', false];
     } catch (err) {
-      tell(status, err.message, true); // the server's plain sentence (409: answered, run out or not possible)
+      said = [err.message, true]; // the server's plain sentence (409: answered, run out or not possible)
     }
-    onChanged();
+    await onChanged(); // the list is drawn again first, then the line says it
+    tell(status, ...said);
   }
 
   async function undo(change, status) {
@@ -223,13 +229,15 @@ export function createReview({ api = brandApi, say = null, hour12 = () => true, 
     // An agent's file in the Vault (plan-agent-vault.md, step 3): Undo takes it out of the Vault for good, so it says so first.
     if (isFile(change) && !(await confirmDialog({ title: `Remove this file from ${change.moduleName || 'the Vault'}?`, message: `Everyone in the ${word('space')} loses it. It can't be put back.`, action: 'Remove', kind: 'final' }, doc))) return;
     if (beforeUndo && !(await beforeUndo(change))) return;
+    let said;
     try {
       await api('POST', undoUrl(change), { tz: timeZone() });
-      tell(status, 'Undone');
+      said = ['Undone', false];
     } catch (err) {
-      tell(status, err.message, true);
+      said = [err.message, true];
     }
-    onChanged();
+    await onChanged(); // the list is drawn again first, then the line says it
+    tell(status, ...said);
   }
 
   function wire(ul) {
@@ -342,7 +350,7 @@ export function mountSpaceReview({ nav, api = brandApi, word = brandWord, hour12
     answerUrl: (a) => `/api/spaces/${enc(a.space.id)}/asks/${enc(a.id)}`,
     undoUrl: (c) => `/api/spaces/${enc(c.space.id)}/changes/${enc(c.id)}/undo`,
     toastUndo: false,
-    onChanged: () => { refresh(); try { window.appRefreshNotices?.(); } catch { /* the bell catches up on its next count */ } },
+    onChanged: () => { try { window.appRefreshNotices?.(); } catch { /* the bell catches up on its next count */ } return refresh(); },
   });
 
   function paintEntry() {
@@ -372,7 +380,7 @@ export function mountSpaceReview({ nav, api = brandApi, word = brandWord, hour12
     view.waitingEmpty.hidden = n > 0;
     const m = review.drawDone(view.doneList, state.done, view.doneStatus);
     view.doneEmpty.hidden = m > 0;
-    view.doneHint.textContent = `What agents added, changed or deleted here in the last ${state.days} days. Undo puts back what was there.`;
+    view.doneHint.textContent = `What agents added, changed or deleted here in the last ${state.days} days. ${UNDO_HINT}`;
     // The line the bell opened stays marked through the next draws (the view asks again as it opens); it scrolls into sight once.
     const found = [['focusAsk', view.waitingList, 'data-agent-ask', '[data-agent-answer]'], ['focusChange', view.doneList, 'data-agent-change', '[data-agent-undo]']];
     for (const [field, list, attr, control] of found) {
