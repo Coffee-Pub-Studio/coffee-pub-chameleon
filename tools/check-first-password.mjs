@@ -7,6 +7,9 @@
  *     (400), and an environment name that is not text (400), and leaves no environment and no folder behind;
  *   - a folder already on disk for the address with no registry entry (left behind) is refused as taken (409, the same
  *     answer), the address check says taken, and the folder is never touched: no data lost, none taken over, nothing added;
+ *   - the console's create refuses such a folder the same way (409, `leftover: true`) and never touches it; only Recover
+ *     (POST /api/host/environments/:slug/recover, host admin only, `confirm` set to the address) takes it back, as it is,
+ *     and Delete then moves it aside and frees the address (GitHub #442);
  *     it answers 201 with Cache-Control: no-store and <scheme>://<slug>.<base>:<port>/login/first-password#<43 characters>,
  *     with no login and no query in the address; only the token's SHA-256 is kept;
  *   - before the first password every other way in is shut: POST /api/login (as an unknown login, any password), a
@@ -314,6 +317,61 @@ try {
     assert.ok(!list.json.environments.some((e) => ['leftover', 'emptyleft'].includes(e.slug)), 'not in the registry');
     fs.rmSync(left, { recursive: true });
     fs.rmSync(empty, { recursive: true });
+  });
+
+  await test("the console's create refuses a leftover folder as taken; only Recover, confirmed, takes it back; Delete then frees it", async () => {
+    const left = path.join(dataDir, 'environments', 'oldone');
+    fs.mkdirSync(path.join(left, 'notes'), { recursive: true });
+    fs.copyFileSync(path.join(dataDir, 'environments', 'alpha', 'app.json'), path.join(left, 'app.json'));
+    fs.writeFileSync(path.join(left, 'notes', 'keep.txt'), 'old data');
+    const snapshot = (dir) => filesUnder(dir).map((f) => [path.relative(dir, f), fs.readFileSync(f, 'utf8')]).sort();
+    const before = snapshot(left);
+    const inRegistry = async (slug) => (await call('admin', 'GET', '/api/host/environments', { cookie: host })).json.environments.some((e) => e.slug === slug);
+    const create = await call('admin', 'POST', '/api/host/environments', { cookie: host, body: { slug: 'oldone', name: 'Take over', template: 'project', owner: { login: 'newperson', password: 'new-password-1' } } });
+    assert.deepEqual([create.status, create.json], [409, { error: '"oldone" is already in use: its old data is still on the server.', leftover: true }], create.text);
+    // A registered address keeps the registry's own answer, with no leftover flag.
+    const taken = await call('admin', 'POST', '/api/host/environments', { cookie: host, body: { slug: 'alpha', name: 'Again', template: 'project' } });
+    assert.deepEqual([taken.status, taken.json], [409, { error: '"alpha" is already in use' }], taken.text);
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    assert.deepEqual(snapshot(left), before, 'the old data is untouched by create');
+    assert.deepEqual(fs.readdirSync(left).sort(), ['app.json', 'notes'], 'nothing added beside it');
+    assert.ok(!(await inRegistry('oldone')), 'create made no registry entry');
+
+    const recover = (slug, body, cookie = host) => call('admin', 'POST', `/api/host/environments/${slug}/recover`, { cookie, body });
+    const signedOut = await recover('oldone', { confirm: 'oldone' }, '');
+    assert.equal(signedOut.status, 401, 'host admin only');
+    for (const body of [undefined, {}, { confirm: true }, { confirm: 'OLDONE' }, { confirm: 'alpha' }]) {
+      const r = await recover('oldone', body);
+      assert.deepEqual([r.status, r.json], [400, { error: 'To recover it, send confirm set to "oldone".' }], JSON.stringify(body));
+    }
+    const none = await recover('nothinghere', { confirm: 'nothinghere' });
+    assert.deepEqual([none.status, none.json], [404, { error: 'There is no old data on the server for that address.' }]);
+    const live = await recover('alpha', { confirm: 'alpha' });
+    assert.deepEqual([live.status, live.json], [409, { error: '"alpha" is in use, so there is nothing to recover.' }]);
+    fs.writeFileSync(path.join(dataDir, 'environments', 'afile'), 'not a folder');
+    const file = await recover('afile', { confirm: 'afile' });
+    assert.deepEqual([file.status, file.json], [409, { error: 'The old data for "afile" is not a folder, so it cannot be recovered.' }]);
+    fs.rmSync(path.join(dataDir, 'environments', 'afile'));
+    assert.deepEqual(snapshot(left), before, 'the refused recoveries left the old data untouched');
+    assert.ok(!(await inRegistry('oldone')), 'no registry entry yet');
+
+    const ok = await recover('oldone', { confirm: 'oldone', name: 'Old one' });
+    assert.equal(ok.status, 201, ok.text);
+    assert.equal(ok.json.environment.slug, 'oldone');
+    assert.equal(ok.json.environment.name, 'Old one');
+    // Recover itself changes nothing; once listed, it is opened as any environment is (which may add its own files).
+    assert.deepEqual(snapshot(left), before, 'recover changed none of the old data');
+    assert.ok(await inRegistry('oldone'), 'now in the registry');
+    const after = new Map(snapshot(left));
+    for (const [name, text] of before) assert.equal(after.get(name), text, `${name} kept`);
+    const again = await recover('oldone', { confirm: 'oldone' });
+    assert.equal(again.status, 409, 'once recovered there is nothing left to recover');
+
+    // Freeing the address: Delete moves the folder aside, and the address is free again.
+    const del = await call('admin', 'DELETE', '/api/host/environments/oldone', { cookie: host });
+    assert.equal(del.status, 200, del.text);
+    assert.ok(!fs.existsSync(left), 'moved aside');
+    assert.deepEqual((await call('', 'GET', '/api/product/address?slug=oldone')).json, { slug: 'oldone', free: true, reason: null });
   });
 
   await test('a refused sign-up leaves no folder behind, not even an empty modules folder, after the background work', async () => {

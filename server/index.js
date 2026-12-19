@@ -348,6 +348,7 @@ const START_SAY = Object.freeze({
   aiPrivate: 'AI_ALLOW_PRIVATE_ADDRESSES=1: an AI service may be on this server\'s own network.',
   restored: 'A copy of this {environment} was restored.',
   restoredHost: 'A copy of {an environment} was restored.',
+  recoveredHost: 'Old data left on the server was recovered as {an environment}.',
 });
 for (const line of promptPinLines) startLine('warn', /is not a prompt version/.test(line) ? START_SAY.promptUnknown : START_SAY.promptPinned);
 if (process.env.AI_LOG_PROMPTS === '1') startLine('warn', BASE_DOMAIN ? START_SAY.promptLogIgnored : START_SAY.promptLogOn);
@@ -2808,6 +2809,13 @@ function addressOnDisk(value) {
   if (hostRegistry.isReserved(slug)) return null;
   try { fs.lstatSync(path.join(DATA_DIR, 'environments', slug)); return slug; } catch { return null; }
 }
+// The slug of a folder left behind for this address (on disk, with no registry entry), or null. Sign-up and the console's
+// create both refuse such an address as taken and never read, change or remove the folder (GitHub #442); only the
+// console's Recover takes it back, asked for by name and confirmed.
+function leftoverAddress(value) {
+  const slug = addressOnDisk(value);
+  return slug && !hostRegistry.findEnvironment(slug) ? slug : null;
+}
 // Undoes an environment made a moment ago in the same request (sign-up, when its owner cannot be made): the registry
 // entry, its services and the folder this request made (the caller checked none was there before), so nothing is left
 // behind. The environment's first build also starts work in the background (the template, the automatic module
@@ -3197,10 +3205,36 @@ function environmentTemplate(entry) {
 hostRouter.post('/api/host/environments', requireHostAdmin, (req, res) => {
   try {
     const template = chosenTemplate(req.body?.template);
+    // A folder left behind for this address is refused as taken, as sign-up does, and never read, changed or removed:
+    // taking it back is Recover's, asked for by name (GitHub #442). `leftover` lets the console offer it.
+    const left = leftoverAddress(req.body?.slug);
+    if (left) return res.status(409).json({ error: `"${left}" is already in use: its old data is still on the server.`, leftover: true });
     const environment = hostRegistry.addEnvironment({ slug: req.body?.slug, name: req.body?.name, plan: req.body?.plan, template });
     const env = environmentFor(environment.slug); // the fresh directory and its services, built now (a template applied)
     const owner = req.body?.owner;
     if (owner?.login && owner?.password) env.store.addUser({ login: owner.login, displayName: owner.displayName || owner.login, role: 'owner', passwordHash: auth.hashPassword(owner.password) });
+    res.status(201).json({ environment: { ...environment, template: environmentTemplate(environment) } });
+  } catch (err) {
+    sendHostError(err, res);
+  }
+});
+// Recover (GitHub #442): takes a folder left behind for an address (on disk, with no registry entry) back as an environment,
+// its data as it is, with a new registry entry (`name`, else the address; `plan`, else the uncapped default; the template its
+// own app.json names). Host admin only, and only with `confirm` set to the address itself. Nothing in the folder is read,
+// changed or removed here; it is opened the next time it is asked for, as any environment is. A host frees such an address
+// by recovering it and then deleting it (Delete moves it under environments-deleted).
+hostRouter.post('/api/host/environments/:slug/recover', requireHostAdmin, (req, res) => {
+  try {
+    const slug = leftoverAddress(req.params.slug);
+    if (!slug || slug !== req.params.slug) {
+      if (hostRegistry.findEnvironment(req.params.slug)) throw new HostError(`"${req.params.slug}" is in use, so there is nothing to recover.`, 409);
+      throw new HostError('There is no old data on the server for that address.', 404);
+    }
+    if (!fs.lstatSync(path.join(DATA_DIR, 'environments', slug)).isDirectory()) throw new HostError(`The old data for "${slug}" is not a folder, so it cannot be recovered.`, 409);
+    if (req.body?.confirm !== slug) throw new HostError(`To recover it, send confirm set to "${slug}".`);
+    if (req.body?.name != null && typeof req.body.name !== 'string') throw new HostError(`The ${word('environment')}'s name must be text.`);
+    const environment = hostRegistry.addEnvironment({ slug, name: req.body?.name || slug, plan: req.body?.plan, template: null });
+    hostServerLog.write({ who: currentHostAdmin(req)?.key || null, role: 'admin', method: 'POST', route: '/api/host/environments/:slug/recover', area: 'startup', level: 'info', reason: fillWords(START_SAY.recoveredHost), detail: slug });
     res.status(201).json({ environment: { ...environment, template: environmentTemplate(environment) } });
   } catch (err) {
     sendHostError(err, res);
@@ -4632,7 +4666,7 @@ app.post('/api/product/signup', (req, res) => {
     const template = chosenTemplate(req.body?.template);
     // A folder already on disk for this address with no registry entry (left behind) is someone's data: refused as the
     // address being taken, with the same answer, and never read, changed or removed.
-    const asked = addressOnDisk(req.body?.slug);
+    const asked = addressOnDisk(req.body?.slug); // a leftover (leftoverAddress) or a registered one: the same answer
     if (asked) throw new HostError(`"${asked}" is already in use`, 409);
     const environment = hostRegistry.addEnvironment({ slug: req.body?.slug, name: req.body?.name, plan: { name: 'free', ...free.caps }, template });
     const token = auth.oneTimeToken();
