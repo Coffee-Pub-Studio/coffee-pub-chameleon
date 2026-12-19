@@ -7010,7 +7010,8 @@ body.chat-window {
 .today-next.sdk-banner-lead {
   display: grid;
   grid-template-columns: auto minmax(0, max-content) minmax(auto, 1fr);
-  grid-template-rows: auto 1fr auto;
+  /* Two rows; the brief's answer opens a third, so an empty third row never adds a gap under the foot (the page's bottom padding is the card's). */
+  grid-template-rows: auto 1fr;
   align-items: start;
   gap: var(--space-4) var(--space-3);
   overflow: hidden;
