@@ -1524,6 +1524,76 @@ try {
     server = null;
   });
 
+  await liveTest('live: a host admin with a second step at the console passes it when signing in at an environment too; one with none signs in as before, unless HOST_MFA_REQUIRED asks for one (GitHub #422)', async () => {
+    const data = path.join(liveDir, 'host-step');
+    fs.mkdirSync(data);
+    const hostFile = path.join(data, 'host.json');
+    const cookieNamed = (res, name) => [].concat(res.headers['set-cookie'] || []).map((c) => c.split(';')[0]).find((c) => c.startsWith(`${name}=`) && c.length > name.length + 1) || null;
+    const envIn = (extra = {}) => call(server, 'step', 'POST', '/api/login', { body: { login: HOST_LOGIN, password: HOST_PASSWORD }, ...extra });
+    const verify = (pending, code, remember) => call(server, 'step', 'POST', '/api/login/verify', { body: { pending, code, remember } });
+    server = await startServer(data, hostedEnv);
+    let hostCookie = await signInHost(server);
+    const made = await call(server, 'admin', 'POST', '/api/host/environments', { cookie: hostCookie, body: { slug: 'step', name: 'Step', template: 'project', owner: { login: 'owner', password: 'owner-password-1' } } });
+    assert.equal(made.status, 201, made.text);
+    await waitForOutput(server, '[step] Applied the "project" template');
+    // No second step set up at the console: the password alone, as before.
+    const plain = await envIn();
+    assert.equal(plain.status, 200, plain.text);
+    assert.equal(plain.json.user.hostAdmin, true);
+    assert.ok(cookieNamed(plain, auth.COOKIE), 'a session at once');
+    // The host admin sets up a second step at the console.
+    const started = await call(server, 'admin', 'POST', '/api/host/me/mfa/start', { cookie: hostCookie });
+    assert.equal(started.status, 200, started.text);
+    const enabled = await call(server, 'admin', 'POST', '/api/host/me/mfa/enable', { cookie: hostCookie, body: { code: auth.totpCode(started.json.secret) } });
+    assert.equal(enabled.status, 200, enabled.text);
+    const recovery = enabled.json.recoveryCodes;
+    // Now the password alone opens nothing here: the answer is the code step, with no session.
+    const owed = await envIn();
+    assert.equal(owed.status, 200, owed.text);
+    assert.deepEqual([owed.json.mfaRequired, owed.json.enrol, 'user' in owed.json], [true, false, false], owed.text);
+    assert.equal(cookieNamed(owed, auth.COOKIE), null, 'no session before the code');
+    assert.equal((await call(server, 'step', 'GET', '/api/me', { cookie: cookieOf(owed) })).status, 401, 'the pending step is not a session');
+    assert.deepEqual([(await verify(owed.json.pending, '000000')).status], [401], 'a wrong code is refused');
+    // The host admin's own code from the console passes it (the next step's code: the one just used to enrol is spent).
+    const nextCode = auth.totpCode(started.json.secret, Date.now() + 30000);
+    const passed = await verify(owed.json.pending, nextCode, true);
+    assert.equal(passed.status, 200, passed.text);
+    assert.equal(passed.json.user.hostAdmin, true);
+    assert.equal((await call(server, 'step', 'GET', '/api/me', { cookie: cookieOf(passed) })).status, 200, 'signed in after the code');
+    const trust = cookieNamed(passed, auth.TRUST_COOKIE);
+    assert.ok(trust, 'remember: a trusted-browser cookie');
+    assert.equal(readJson(hostFile).hostAdmins.find((a) => a.login === HOST_LOGIN).mfa.lastStep !== null, true, 'the code used is recorded on the host admin, where the factor lives');
+    // The same code a second time is refused: it is spent for the host admin, here and at the console alike.
+    const again = await envIn();
+    assert.equal((await verify(again.json.pending, nextCode)).status, 401, 'a spent code is refused');
+    // A trusted browser skips the step, for this host admin only.
+    const trusted = await envIn({ cookie: trust });
+    assert.equal(trusted.status, 200, trusted.text);
+    assert.equal(trusted.json.user?.hostAdmin, true, 'trusted: a session at once');
+    // A recovery code passes it too, is spent on the host admin, and ends every trusted browser.
+    const withRecovery = await verify((await envIn()).json.pending, recovery[0]);
+    assert.equal(withRecovery.status, 200, withRecovery.text);
+    assert.equal(readJson(hostFile).hostAdmins.find((a) => a.login === HOST_LOGIN).mfa.recovery.length, recovery.length - 1, 'the recovery code is spent on the host admin');
+    assert.equal((await envIn({ cookie: trust })).json.mfaRequired, true, 'the trusted browser is no longer trusted');
+    await server.stop();
+    // No second step, and HOST_MFA_REQUIRED on: refused here, sent to the console to set one up.
+    const host = readJson(hostFile);
+    host.hostAdmins.find((a) => a.login === HOST_LOGIN).mfa = null;
+    fs.writeFileSync(hostFile, JSON.stringify(host));
+    server = await startServer(data, { ...hostedEnv, HOST_MFA_REQUIRED: 'true' });
+    const refused = await envIn();
+    assert.deepEqual([refused.status, refused.json], [403, { error: 'Set up two-step sign-in at the host console first.' }]);
+    assert.equal(cookieNamed(refused, auth.COOKIE), null, 'and no session');
+    const owner = await call(server, 'step', 'POST', '/api/login', { body: { login: 'owner', password: 'owner-password-1' } });
+    assert.equal(owner.status, 200, 'the environment\'s own owner is not asked by HOST_MFA_REQUIRED');
+    await server.stop();
+    // The lockout bypass excuses every host admin, here as at the console.
+    server = await startServer(data, { ...hostedEnv, HOST_MFA_REQUIRED: 'true', ADMIN_MFA_LOCKOUT_BYPASS: 'true' });
+    assert.equal((await envIn()).status, 200, 'the bypass lets the host admin in');
+    await server.stop();
+    server = null;
+  });
+
   await liveTest('live: a single install moved into an environment: its admin becomes that environment\'s owner, and the host admin is the server\'s admin', async () => {
     const single = path.join(liveDir, 'single-then-hosted');
     server = await startServer(single, { ADMIN_LOGIN: 'gm', ADMIN_PASSWORD: 'admin-password-1' });
