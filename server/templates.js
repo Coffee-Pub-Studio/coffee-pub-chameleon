@@ -41,7 +41,7 @@ const { FA_FREE_SOLID } = require('./fa-solid');
 // The modules built into every environment: named like a bundled one, never installed.
 const BUILTIN_MODULE_IDS = ['conference', 'chat'];
 const ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
-const FIELDS = ['id', 'name', 'description', 'version', 'words', 'home', 'icons', 'lobby', 'modules', 'call', 'workspace', 'phases', 'phaseMeasure', 'reactions', 'iconSet', 'spaceDefaults', 'starterSpaces', 'settings'];
+const FIELDS = ['id', 'name', 'description', 'version', 'words', 'home', 'icons', 'lobby', 'modules', 'call', 'workspace', 'phases', 'phaseMeasure', 'reactions', 'iconSet', 'spaceDefaults', 'starterSpaces', 'settings', 'phone'];
 // What a module entry may hold (decision 15): nothing else, ever.
 const MODULE_KEYS = ['name', 'icon', 'settings', 'labels', 'starter'];
 const MODULE_KEYS_SENTENCE = 'a template sets only name, icon, settings, labels and starter.';
@@ -69,6 +69,12 @@ const REACTION_ID_RE = /^[a-z0-9][a-z0-9-]{0,23}$/;
 const WORKSPACE_KEYS = ['shared', 'tabs'];
 const SHARED_KEYS = ['name', 'icon', 'shape', 'areas'];
 const SHARED_ICON_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
+// What a phone leads with (plan-phone-app.md, "How templates choose"): a fixed menu, live like the words (Store#lookOf).
+const PHONE_KEYS = ['bar', 'lead', 'add', 'hide'];
+const PHONE_LEADS = ['next', 'needs', 'on'];
+const PHONE_BAR_MAX = 4;
+const PHONE_ADD_MAX = 6;
+const PHONE_ADD_RE = /^([a-z][a-z0-9-]{0,31})\.([A-Za-z][A-Za-z0-9]{0,39})$/;
 const MAX_STARTER_SPACES = 5;
 const STARTER_SPACE_NAME_MAX = SPACE_NAME_MAX; // what the store keeps, so a longer name is refused rather than cut
 const STARTER_SPACE_DESCRIPTION_MAX = 300;
@@ -477,6 +483,36 @@ function problemsOf(raw, { file = null, manifests = null, faDir = FA_FREE_SOLID 
       }
     }
   }
+  if (raw.phone !== undefined) {
+    const ph = raw.phone;
+    const modulesOf = (list) => Array.isArray(list) && list.every((id) => typeof id === 'string');
+    const unknown = (id) => !knownModule(id);
+    if (!isObject(ph) || Object.keys(ph).some((k) => !PHONE_KEYS.includes(k))) say(`"phone" takes only ${PHONE_KEYS.join(', ')}.`, 'phone');
+    else {
+      if (ph.bar !== undefined) {
+        if (!modulesOf(ph.bar) || ph.bar.length < 1 || ph.bar.length > PHONE_BAR_MAX || new Set(ph.bar).size !== ph.bar.length) say(`phone.bar must be a list of 1 to ${PHONE_BAR_MAX} different module ids.`, 'phone');
+        else for (const id of ph.bar) {
+          if (unknown(id)) say(`phone.bar: "${shown(id)}" is not a module this server has.`, 'phone');
+        }
+      }
+      if (ph.lead !== undefined && !PHONE_LEADS.includes(ph.lead)) say(`phone.lead must be one of ${PHONE_LEADS.join(', ')}.`, 'phone');
+      if (ph.add !== undefined) {
+        if (!modulesOf(ph.add) || ph.add.length > PHONE_ADD_MAX || new Set(ph.add).size !== ph.add.length) say(`phone.add must be a list of at most ${PHONE_ADD_MAX} different adds, each written module.action.`, 'phone');
+        else for (const entry of ph.add) {
+          const m = PHONE_ADD_RE.exec(entry);
+          if (!m) { say(`phone.add: "${shown(entry)}" must be written module.action.`, 'phone'); continue; }
+          const [, id, action] = m;
+          const declared = catalog.get(id)?.surfaces?.phone?.add;
+          if (!catalog.has(id)) say(`phone.add: "${id}" is not a module this server has.`, 'phone');
+          else if (!Array.isArray(declared) || !declared.includes(action)) say(`phone.add: ${nameOf(id)} has no add called "${action}".`, 'phone');
+        }
+      }
+      if (ph.hide !== undefined) {
+        if (!modulesOf(ph.hide) || ph.hide.length > MAX_MODULES || new Set(ph.hide).size !== ph.hide.length) say('phone.hide must be a list of different module ids.', 'phone');
+        else for (const id of ph.hide) if (unknown(id)) say(`phone.hide: "${shown(id)}" is not a module this server has.`, 'phone');
+      }
+    }
+  }
   // `parts` rides on the answer without being part of it: the field each sentence is about, or null (see `say`).
   Object.defineProperty(out, 'parts', { value: parts, enumerable: false });
   return out;
@@ -516,6 +552,17 @@ function cleanModuleEntry(entry, manifest) {
   return out;
 }
 
+// The phone block as kept: only the keys given.
+function cleanPhone(raw) {
+  const out = {};
+  if (!isObject(raw)) return out;
+  if (Array.isArray(raw.bar)) out.bar = [...raw.bar];
+  if (typeof raw.lead === 'string') out.lead = raw.lead;
+  if (Array.isArray(raw.add)) out.add = [...raw.add];
+  if (Array.isArray(raw.hide)) out.hide = [...raw.hide];
+  return out;
+}
+
 // A valid template (problemsOf answered []) as the server keeps it: every field there, tidied.
 function cleanTemplate(raw, { manifests = null } = {}) {
   const catalog = asManifestMap(manifests);
@@ -551,6 +598,7 @@ function cleanTemplate(raw, { manifests = null } = {}) {
     spaceDefaults: { ...(raw.spaceDefaults?.profile ? { profile: raw.spaceDefaults.profile } : {}) },
     starterSpaces: (raw.starterSpaces || []).map((sp) => ({ name: sp.name.trim(), description: (sp.description || '').trim() })),
     settings: { ...(raw.settings || {}) },
+    phone: cleanPhone(raw.phone),
   };
 }
 

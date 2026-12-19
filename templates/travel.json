@@ -94,5 +94,11 @@
     "joinOnEntry": false,
     "position": "top",
     "layout": "grid"
+  },
+  "phone": {
+    "bar": ["chat", "travel", "calendar", "maps"],
+    "lead": "next",
+    "add": ["budget.addCost", "research.savePhoto", "research.addNote"],
+    "hide": ["whiteboard"]
   }
 }

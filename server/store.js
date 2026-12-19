@@ -1401,7 +1401,7 @@ class Store {
   //          manifest's own)
   //   labels, settings: { <module id>: {...} }, only for those of them the template has an entry for and gives some to
   //          (step 3 supplies what a manifest lets a template set; templates.cleanTemplate keeps only those)
-  //   call, workspace: the template's, as stored ({} when it gives none)
+  //   call, workspace, phone: the template's, as stored ({} when it gives none; phone: { bar, lead, add, hide }, each only when given)
   //   reactions, icons: the environment's whole lists (settings, in their order), then the template's additions, an addition
   //          that repeats an entry before it dropped; a space has none of its own (the environment's and its template's
   //          are read). The first six reactions are the call's keys 1 to 6.
@@ -1464,6 +1464,7 @@ class Store {
       // The template's, then this space's own (an aside reads its origin space's): a missing key is the template's (decision 37).
       call: resolveCall(t?.call, (nameAt && nameAt !== LOBBY ? this.data.spaces.find((r) => r.id === nameAt) : null)?.call),
       workspace: isPlainObject(t?.workspace) ? structuredClone(t.workspace) : {},
+      phone: isPlainObject(t?.phone) ? structuredClone(t.phone) : {},
       reactions,
       icons,
       inUseIcons,
