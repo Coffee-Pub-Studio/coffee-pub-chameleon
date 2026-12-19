@@ -35,8 +35,9 @@
  *     (the shared .sdk-pace, data-dir down).
  *   - the week (plan-home-vision.md, phase 7): under Then, seven days from the read's `week`, today first; each entry the shared mark
  *     of its kind (.sdk-mark, hidden from a screen reader, its kind said in words), its time, title and space, in the read's order; a day
- *     with nothing has no entries (and is not drawn at 390); "+N more"; an entry opens its object in its space; no strip when the week
- *     is empty (a person in no space).
+ *     with nothing has no entries; "+N more"; an entry opens its object in its space; no strip when the week is empty (a person in no
+ *     space). At 390 the week is one line of the shared day chips (#1829: Late first, then Today and six days, 44px, inside the strip)
+ *     and only the picked column is drawn under it (Late to start; a tap on Today's chip shows today's entries); wider, no chips;
  *   - the module buttons (`doors`): a button a module on a card, named "Open <module> in <space>", with its needs count as a badge;
  *     each is one more stop on the card; 44px at 390; a button enters its space with that module open; none on a quiet card. At most
  *     four: with more, those that need me first (the most first), then module order, then a quiet More; four or fewer, all in order.
@@ -191,7 +192,7 @@ async function main() {
                 return c ? { first: c === w.querySelector('.today-week-day'), label: c.querySelector('.today-week-label > [aria-hidden]').textContent.replace(/\\s+/g, ' ').trim() + '|' + c.querySelector('.today-week-label > .visually-hidden').textContent, entries: [...c.querySelectorAll('a.today-week-entry')].map((a) => ({ title: a.querySelector('.today-week-title').textContent, space: a.querySelector('.today-week-space').textContent, marks: a.querySelectorAll('.sdk-lateline[aria-hidden="true"] > .sdk-mark[data-kind="late"]').length, href: a.getAttribute('href') })) } : null;
               })(),
               days: [...w.querySelectorAll('.today-week-day:not([data-late])')].map((d) => ({
-                today: d.hasAttribute('data-today'), empty: d.hasAttribute('data-empty'), shown: d.getClientRects().length > 0,
+                today: d.hasAttribute('data-today'), empty: d.hasAttribute('data-empty'), shown: d.getClientRects().length > 0, picked: d.hasAttribute('data-picked'),
                 label: d.querySelector('.today-week-label').textContent.replace(/\\s+/g, ' ').trim(),
                 entries: [...d.querySelectorAll('a.today-week-entry')].map((a) => ({
                   kind: a.dataset.kind, mark: a.querySelector('.sdk-mark')?.dataset.kind || '', markHidden: a.querySelector('.sdk-mark')?.getAttribute('aria-hidden') || '',
@@ -241,16 +242,39 @@ async function main() {
           const titles = d.entries.map((e) => (e.time ? e.title.slice(e.time.length + 1) : e.title));
           expect(JSON.stringify(titles) === JSON.stringify(want.entries.slice(0, 3).map((e) => leadTitle(e.title))), `${size}: day ${i} of the week shows ${JSON.stringify(titles)}, the read's first three ${JSON.stringify(want.entries.slice(0, 3).map((e) => leadTitle(e.title)))}`);
           expect(d.empty === (want.entries.length === 0 && !want.more), `${size}: day ${i} empty is ${d.empty}`);
-          if (size === 390) expect(d.shown === !d.empty, `${size}: day ${i} (empty ${d.empty}) shown is ${d.shown}`);
+          if (size === 390) expect(d.shown === d.picked, `${size}: day ${i} (picked ${d.picked}) shown is ${d.shown}`);
+          else expect(d.shown, `${size}: day ${i} is not drawn`);
           for (const [k, e] of d.entries.entries()) {
             const r = want.entries[k];
             if (!r) continue;
             expect(e.kind === r.kind && e.mark === r.kind && e.markHidden === 'true' && e.said === `${kindWord[r.kind]}: `, `${size}: the week's "${e.title}" has mark ${e.mark} (${e.markHidden}, "${e.said}"), the read's kind ${r.kind}`);
             expect(Boolean(e.time) === !r.allDay && e.space === r.space.name, `${size}: the week's "${e.title}" says time "${e.time}" (all day ${r.allDay}) and space "${e.space}"`);
             if (r.ref) expect(e.href.startsWith(`/modules/${r.ref.module}?space=`), `${size}: the week's "${e.title}" links to ${e.href}`);
-            if (size === 390) expect(e.h >= 44, `390: the week's "${e.title}" is ${e.h}px high`);
+            if (size === 390 && d.shown) expect(e.h >= 44, `390: the week's "${e.title}" is ${e.h}px high`);
           }
         }
+        // On a phone the week is one line (#1829): the shared day chips, Late and its count first, then Today and the six days, all on
+        // one row inside the strip, 44px high; under it only the picked column (Late to start, as the first with something in it). A
+        // tap on Today's chip shows today's entries instead, in place. Wider, no chips and every day drawn.
+        const chips = () => tab.eval(`(() => {
+          const w = document.getElementById('today-week');
+          const strip = w.querySelector('.today-week-picks');
+          const sb = strip.getBoundingClientRect();
+          return { shown: strip.getClientRects().length > 0, height: Math.round(w.getBoundingClientRect().height), right: Math.round(sb.right), cls: strip.className,
+            chips: [...strip.querySelectorAll('button.sdk-daychip')].map((b) => { const r = b.getBoundingClientRect(); return { key: b.dataset.pick, label: b.getAttribute('aria-label'), current: b.getAttribute('aria-current') || '', top: Math.round(r.top), right: Math.round(r.right), h: Math.round(r.height), marks: [...b.querySelectorAll('.sdk-mark')].map((m) => m.dataset.kind).join() }; }),
+            shownDays: [...w.querySelectorAll('.today-week-day')].filter((d) => d.getClientRects().length > 0).map((d) => d.dataset.day) };
+        })()`);
+        const c = await chips();
+        if (size === 390) {
+          expect(c.shown && /\bsdk-daystrip\b/.test(c.cls) && c.chips.length === 8 && c.chips[0].key === 'late' && c.chips[0].label === 'Late, 1 thing' && c.chips[0].marks === 'late' && /^Today, .+, \d+ things?$/.test(c.chips[1].label), `390: the week's day chips are ${JSON.stringify(c)}`);
+          expect(c.chips.every((x) => x.top === c.chips[0].top && x.h >= 44 && x.right <= c.right), `390: the week's day chips are not one line of 44px inside the strip ${JSON.stringify(c.chips)}`);
+          expect(c.chips[0].current === 'true' && c.chips.slice(1).every((x) => !x.current) && JSON.stringify(c.shownDays) === '["late"]', `390: the week does not start on Late alone (${JSON.stringify(c)})`);
+          expect(c.height < 400, `390: the week is ${c.height}px high`);
+          await tab.click('#today-week .today-week-pick[data-pick="0"]');
+          const t = await chips();
+          const today = await tab.eval(`[...document.querySelectorAll('#today-week .today-week-day[data-day="0"] a.today-week-entry')].map((a) => Math.round(a.getBoundingClientRect().height))`);
+          expect(t.chips[1].current === 'true' && t.chips.filter((x) => x.current).length === 1 && JSON.stringify(t.shownDays) === '["0"]' && today.length === w.days[0].entries.length && today.every((h) => h >= 44), `390: Today's chip did not show today's entries (${JSON.stringify(t)}, ${JSON.stringify(today)})`);
+        } else expect(!c.shown, `${size}: the phone's day chips show (${JSON.stringify(c)})`);
         expect(read.week[0].entries.some((e) => e.title === 'Exchange: Exchange some euros' && e.kind === 'due') && read.week[0].entries.some((e) => e.title === 'Weekly check-in' && e.kind === 'event'), `the read's week today is ${JSON.stringify(read.week[0].entries.map((e) => [e.kind, e.title]))}`);
       }
       expect(shape.said === '3 things need you' && shape.role === 'status', `${size}: the status says "${shape.said}"`);
@@ -536,6 +560,8 @@ async function main() {
         // The seeded week: today's vote closing (a diamond, at its time), "+3 more"; the other days hold nothing (not drawn at 390).
         expect(r.weekDays.length === 7 && r.weekDays[0].entries.length === 1 && /^decision:decision:\S+ PM Where do we eat\?$/.test(r.weekDays[0].entries[0]) && r.weekDays[0].more === '+3 more', `${size}: the seeded week is ${JSON.stringify(r.weekDays[0])}`);
         expect(r.weekDays.slice(1).every((d) => d.entries.length === 0 && !d.more && d.shown === (size !== 390)), `${size}: the seeded week's other days are ${JSON.stringify(r.weekDays.slice(1))}`);
+        // At 390 the week starts on the Late column: today is not drawn until its chip is picked.
+        if (size === 390) expect(!r.weekDays[0].shown, `390: the seeded week shows today, not the Late column it started on`);
         expect(JSON.stringify(r.weekKey) === JSON.stringify(['Late, one a day', 'Decision']), `${size}: the week's key is ${JSON.stringify(r.weekKey)}`);
         expect(r.thenSub[0] === 'Portugal · Trip starts in 10 days', `${size}: the Then rows say ${JSON.stringify(r.thenSub)}`);
         // A Then row's context line is never cut (#1850): at 390 a long space name wraps it onto more lines; wider it fits on one.
