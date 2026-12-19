@@ -1369,7 +1369,7 @@
    Classes: .sdk-panel .sdk-card .sdk-row .sdk-group-head, parts .sdk-card-head -main -icon -title -sub -body -foot -list -menu -image,
    .sdk-row-main -title -sub -meta -tick, .sdk-open (the one link or button that makes the whole box clickable), .sdk-list,
    .sdk-list-group; variants .sdk-card-home and .sdk-card-add. The host's own page names take the same rules: .panel (a page panel),
-   .space-choice (Home's space row, a .sdk-row) and .space-choice-add (its add slot) and .user-card (Manage's people and spaces). A module
+   .space-choice (Home's space card, a .sdk-card-home) and .space-choice-add (its add slot) and .user-card (Manage's people and spaces). A module
    uses the .sdk-* names.
    The surface rules are written in :where() (no weight), so a page or a module can lay a card out (a row of cards, a grid) with its own
    rule and no fight over order; the states have weight.
@@ -1427,7 +1427,7 @@
   transition: background var(--motion-fast);
 }
 
-/* A home card: the same card, 20px of padding. (Home's spaces are rows now: .space-choice is a .sdk-row.) */
+/* A home card: the same card, 20px of padding. (Home's spaces are cards: .space-choice is a .sdk-card-home.) */
 :where(.sdk-card-home) { padding: var(--pad-home); gap: var(--space-3); }
 :where(.sdk-card-home) .sdk-card-title { font-family: var(--font-display); font-size: var(--text-18); font-weight: var(--weight-strong); }
 
