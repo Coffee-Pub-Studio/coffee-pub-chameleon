@@ -621,6 +621,27 @@ function sinceWords(since) {
   if (d.toDateString() === new Date().toDateString()) return `since ${new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(d)}`;
   return `since ${new Intl.DateTimeFormat(undefined, { weekday: 'short' }).format(d)}`;
 }
+// The work bar (Home, one bar per project; plan-home-vision.md, principle 7): how much of the work is done, from the read's own tally
+// ("3 of 8 done", "1 of 3 phases done"), the numbers in words over the shared bar. null when the read has no count (a dates measure,
+// or nothing to count yet): nothing is drawn, nothing guessed. Not "in flight", "stalled" or "will it make the date": those need a
+// record over time and a rule that do not exist yet.
+export function workShare(phases) {
+  const m = phases && typeof phases.tally === 'string' ? /^(\d+) of (\d+) (?:phases )?done$/.exec(phases.tally) : null;
+  const done = m ? Number(m[1]) : 0;
+  const total = m ? Number(m[2]) : 0;
+  return total > 0 && done <= total ? { words: phases.tally, pct: Math.round((done / total) * 100), done, total } : null;
+}
+// Draws the work bar into `box` (its [data-work-words] and .sdk-progress); returns its words ('' when hidden).
+function paintWork(box, s, show) {
+  const w = show ? workShare(s && s.phases) : null;
+  box.hidden = !w;
+  if (!w) return '';
+  box.querySelector('[data-work-words]').textContent = w.words;
+  const bar = box.querySelector('.sdk-progress');
+  bar.querySelector('.sdk-progress-fill').style.setProperty('--pct', `${w.pct}%`);
+  bar.dataset.pct = String(w.pct);
+  return w.words;
+}
 // The Budget bar: the first fact with a share (Budget's "spent of the target"), its words over a bar; over the target, the danger fill.
 function moneyFact(s) {
   const facts = s && Array.isArray(s.facts) ? s.facts : [];
@@ -671,6 +692,8 @@ function paintSpaceCard(card, r, s) {
   lead.dataset.tone = late ? 'danger' : '';
   // The phase words and the pace, and the thin track.
   const { words: phase, showPace } = paintPhase(card, s, pace, !quiet);
+  // The work bar: how much is done, in words over a bar (the words say it, so the bar is not read).
+  const workWords = paintWork(card.querySelector('[data-work]'), s, !quiet);
   // The Budget bar, only where a module reports a share; its words say it, so the bar is not read.
   const fact = s && !quiet ? moneyFact(s) : null;
   const money = card.querySelector('[data-money]');
@@ -710,7 +733,7 @@ function paintSpaceCard(card, r, s) {
   facesBox.title = here ? `${plural(here, 'person', 'people')} here${inCall ? `, ${inCall} in the call` : ''}: ${people.map((p) => p.name).join(', ')}` : '';
   card.querySelector('[data-foot]').hidden = fresh.hidden && facesBox.hidden;
   // Said with the card's link: its sentence, its words, its counts and who is there.
-  card.querySelector('[data-said]').textContent = [lead.textContent.replace(/\.$/, ''), phase, showPace ? pace.words : '', moneyWords, fresh.textContent, here ? `${here} here` : '', inCall ? `${inCall} in the call` : ''].filter(Boolean).join('. ');
+  card.querySelector('[data-said]').textContent = [lead.textContent.replace(/\.$/, ''), phase, showPace ? pace.words : '', workWords, moneyWords, fresh.textContent, here ? `${here} here` : '', inCall ? `${inCall} in the call` : ''].filter(Boolean).join('. ');
 }
 // The read's doors that can be drawn: a module id and its name.
 const doorList = (doors) => (Array.isArray(doors) ? doors : []).filter((d) => d && typeof d.module === 'string' && d.module && typeof d.name === 'string');
@@ -1007,7 +1030,7 @@ function paintRequestCard(card, r) {
   go.removeAttribute('title');
   card.querySelector('.space-choice-name').textContent = r.name;
   card.querySelector('[data-back]').hidden = true;
-  for (const sel of ['[data-lead]', '[data-where]', '[data-track]', '[data-phase-of]', '[data-money]', '[data-doors]', '[data-foot]', '[data-call]']) card.querySelector(sel).hidden = true;
+  for (const sel of ['[data-lead]', '[data-where]', '[data-track]', '[data-phase-of]', '[data-work]', '[data-money]', '[data-doors]', '[data-foot]', '[data-call]']) card.querySelector(sel).hidden = true;
   card.querySelector('[data-said]').textContent = '';
   const desc = card.querySelector('.space-choice-desc');
   desc.textContent = r.description || '';
@@ -1206,6 +1229,7 @@ function paintOverview({ focus = false, from = '' } = {}) {
   enter.setAttribute('aria-label', back ? `Back to ${name}` : `${verb('enter')} ${name}`);
   // The phase words and pace, the thin track, the Budget bar: as the card draws them, also for a space with nothing for me.
   paintPhase($('overview-status'), s, pace, true);
+  paintWork($('overview-work'), s, true);
   const money = $('overview-money');
   paintMoney(money, moneyFact(s), s.factsAt, { words: money.querySelector('[data-money-words]'), age: money.querySelector('[data-age]') });
   // The read's lists for this space (today.js), drawn again only when they change, so a focused row keeps its focus.
