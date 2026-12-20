@@ -1692,7 +1692,7 @@ function moduleCard(m, shape = 'full') {
   const nameOf = (r) => escapeHtml(shownName(installedModules.find((x) => x.id === r)) || r);
   // On, and its update asks for something new: it runs with what was approved before, and each new ask is marked until
   // an owner approves it (Approve, in its head).
-  const onWaiting = m.enabled && m.needsApproval;
+  const onWaiting = waitsForApproval(m);
   const pending = m.pending || {};
   const isNew = (list, key) => onWaiting && (pending[list] || []).includes(key);
   const anyNew = (list, keys) => onWaiting && keys.some((k) => (pending[list] || []).includes(k));
@@ -2035,7 +2035,7 @@ const hasUpdate = (id) => bundledModules.some((b) => b.id === id && b.update);
 const isDestinationMain = (m) => (m.surfaces?.destination || []).some((p) => p && p.part === 'main');
 const isConfigurable = (m) => !m.outdated && !m.needsUpdate?.length && ((m.settings || []).some((d) => d.scope === 'environment') || m.sharing === true || isDestinationMain(m));
 const canTurnOn = (m) => !m.enabled && !m.outdated;
-const moduleMatches = (m) => moduleFilter === 'updates' ? hasUpdate(m.id) : moduleFilter === 'configurable' ? isConfigurable(m) : moduleFilter === 'available' ? canTurnOn(m) : true;
+const moduleMatches = (m) => moduleFilter === 'updates' ? hasUpdate(m.id) : moduleFilter === 'approval' ? waitsForApproval(m) : moduleFilter === 'configurable' ? isConfigurable(m) : moduleFilter === 'available' ? canTurnOn(m) : true;
 // The built-in modules each filter shows: every one under All; Conference under Configurable while it has its tab, and
 // under Available while it is off.
 const builtinsFor = (filter) => filter === 'all' ? builtinModules : filter === 'configurable' ? builtinModules.filter(builtinHasTab) : filter === 'available' ? builtinModules.filter((b) => b.switchable && !b.enabled && !b.unavailable) : [];
@@ -2056,6 +2056,7 @@ function syncModuleFilters() {
   newerLine.hidden = !updates;
   newerLine.textContent = updates ? `${updates} ${updates === 1 ? word('module') : word('module', { many: true })} ${updates === 1 ? 'has' : 'have'} a newer version.` : '';
   greenCount(up, updates, `${updates} ${updates === 1 ? 'update' : 'updates'} available`);
+  $('module-filters').querySelector('[data-count="approval"]').textContent = String(installedModules.filter(waitsForApproval).length);
   const conf = $('module-filters').querySelector('[data-count="configurable"]');
   conf.textContent = String(installedModules.filter(isConfigurable).length + builtinsFor('configurable').length);
   const avail = $('module-filters').querySelector('[data-count="available"]');
@@ -2088,7 +2089,7 @@ function renderModules() {
   if (moduleFilter !== 'available' && !shown.length) {
     const none = document.createElement('div');
     none.className = 'panel';
-    none.innerHTML = moduleFilter === 'updates' ? '<p class="sdk-card-sub">Everything is up to date.</p>' : moduleFilter === 'configurable' ? `<p class="sdk-card-sub">No installed ${escapeHtml(word('module'))} has settings.</p>` : `<p class="sdk-card-sub">No other ${escapeHtml(word('module', { many: true }))} installed yet.</p>`;
+    none.innerHTML = moduleFilter === 'updates' ? '<p class="sdk-card-sub">Everything is up to date.</p>' : moduleFilter === 'approval' ? '<p class="sdk-card-sub">Nothing is waiting for approval.</p>' : moduleFilter === 'configurable' ? `<p class="sdk-card-sub">No installed ${escapeHtml(word('module'))} has settings.</p>` : `<p class="sdk-card-sub">No other ${escapeHtml(word('module', { many: true }))} installed yet.</p>`;
     list.appendChild(none);
   }
   for (const m of shown) list.appendChild(moduleCard(m, moduleHasTab(m) ? 'row' : 'full'));
