@@ -7,6 +7,7 @@
 // (schedules.json, notifications.json), so a restart loses nothing.
 
 const fs = require('fs');
+const { writePrivate } = require('./private-files');
 const path = require('path');
 const { EventEmitter } = require('events');
 const { StoreError } = require('./store');
@@ -156,10 +157,7 @@ class ModuleHooks extends EventEmitter {
   }
 
   write(file, value) {
-    fs.mkdirSync(this.dir, { recursive: true });
-    const tmp = `${file}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(value));
-    fs.renameSync(tmp, file);
+    writePrivate(file, JSON.stringify(value));
   }
 
   start(intervalMs = 10000) {

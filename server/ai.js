@@ -17,6 +17,7 @@
 'use strict';
 
 const fs = require('fs');
+const { writePrivate, appendPrivate } = require('./private-files');
 const path = require('path');
 const crypto = require('crypto');
 const { encryptSecret, decryptSecret } = require('./auth');
@@ -396,9 +397,7 @@ class Ai {
   saveConfig() {
     if (this.gone) return;
     try {
-      fs.mkdirSync(this.dir, { recursive: true });
-      fs.writeFileSync(`${this.file}.tmp`, JSON.stringify(this.config), { mode: 0o600 });
-      fs.renameSync(`${this.file}.tmp`, this.file);
+      writePrivate(this.file, JSON.stringify(this.config));
     } catch (err) {
       throw new AiError('the setting could not be saved', 500);
     }
@@ -490,7 +489,7 @@ class Ai {
   flush() {
     if (this.gone) return;
     if (this.timer) { clearTimeout(this.timer); this.timer = null; }
-    try { fs.mkdirSync(this.dir, { recursive: true }); fs.writeFileSync(this.usageFile, JSON.stringify(this.usage)); } catch { /* a convenience */ }
+    try { writePrivate(this.usageFile, JSON.stringify(this.usage)); } catch { /* a convenience */ }
   }
 
   // --- the call records (plan-ai-integration.md, "Observability") --------------------------------------------------------
@@ -501,7 +500,7 @@ class Ai {
     if (this.gone) return;
     const line = { at: new Date().toISOString() };
     for (const k of LOG_FIELDS) if (record[k] !== undefined && record[k] !== null && record[k] !== '') line[k] = record[k];
-    try { fs.mkdirSync(this.dir, { recursive: true }); fs.appendFileSync(this.logFile, `${JSON.stringify(line)}\n`, { mode: 0o600 }); } catch { /* a convenience */ }
+    try { appendPrivate(this.logFile, `${JSON.stringify(line)}\n`); } catch { /* a convenience */ }
   }
 
   // The records of the last 30 days, oldest first.
@@ -525,8 +524,7 @@ class Ai {
     const kept = this.records();
     if (kept.length === text.split('\n').filter(Boolean).length) return;
     try {
-      fs.writeFileSync(`${this.logFile}.tmp`, kept.map((r) => JSON.stringify(r)).join('\n') + (kept.length ? '\n' : ''), { mode: 0o600 });
-      fs.renameSync(`${this.logFile}.tmp`, this.logFile);
+      writePrivate(this.logFile, kept.map((r) => JSON.stringify(r)).join('\n') + (kept.length ? '\n' : ''));
     } catch { /* a convenience */ }
   }
 

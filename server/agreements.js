@@ -15,6 +15,7 @@
 'use strict';
 
 const fs = require('fs');
+const { writePrivate } = require('./private-files');
 const path = require('path');
 const { storageLine, STORAGE_SAY } = require('./server-log');
 const crypto = require('crypto');
@@ -166,11 +167,7 @@ class GuestAgreements {
   }
 
   save() {
-    fs.mkdirSync(this.dir, { recursive: true });
-    const tmp = `${this.file}.tmp`;
-    fs.writeFileSync(tmp, `${JSON.stringify({ agreements: this.records }, null, 2)}\n`, { mode: 0o600 });
-    fs.chmodSync(tmp, 0o600);
-    fs.renameSync(tmp, this.file);
+    writePrivate(this.file, `${JSON.stringify({ agreements: this.records }, null, 2)}\n`);
   }
 
   // Whether this guest has agreed to the current version of every text.

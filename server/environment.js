@@ -15,6 +15,7 @@
 'use strict';
 
 const fs = require('fs');
+const { writePrivate } = require('./private-files');
 const path = require('path');
 const { EventEmitter } = require('events');
 const { Store, randomToken, hasOwnerRights } = require('./store');
@@ -374,9 +375,7 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
     if (activityTimer) clearTimeout(activityTimer);
     activityTimer = null;
     try {
-      fs.mkdirSync(path.dirname(activityFile), { recursive: true });
-      fs.writeFileSync(`${activityFile}.tmp`, JSON.stringify(moduleActivity));
-      fs.renameSync(`${activityFile}.tmp`, activityFile);
+      writePrivate(activityFile, JSON.stringify(moduleActivity));
     } catch {
       // the log is a convenience
     }

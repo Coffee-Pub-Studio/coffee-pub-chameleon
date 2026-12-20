@@ -15,6 +15,7 @@
 'use strict';
 
 const fs = require('fs');
+const { writePrivate } = require('./private-files');
 const path = require('path');
 const { isDay } = require('../public/phases.js');
 
@@ -121,10 +122,7 @@ class Facts {
   }
 
   save() {
-    fs.mkdirSync(this.dir, { recursive: true });
-    const tmp = `${this.file}.tmp`;
-    fs.writeFileSync(tmp, `${JSON.stringify({ spaces: this.spaces })}\n`);
-    fs.renameSync(tmp, this.file);
+    writePrivate(this.file, `${JSON.stringify({ spaces: this.spaces })}\n`);
   }
 
   // Keep a module's last report for this space; an empty list clears it.

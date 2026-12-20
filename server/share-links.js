@@ -24,6 +24,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { hashPassword } = require('./auth');
+const { writePrivate } = require('./private-files');
 
 const ENDED = 'This link has ended.';
 const LOCKED = 'This link needs its password.';
@@ -140,19 +141,6 @@ function checkPasswordText(password) {
   return password;
 }
 
-// Writes `data` to `file` by way of a temp file beside it and a rename, so a crash leaves the old file or the new one.
-function writeAtomic(file, data) {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${crypto.randomBytes(4).toString('hex')}.tmp`;
-  try {
-    fs.writeFileSync(tmp, data, { mode: 0o600 });
-    fs.renameSync(tmp, file);
-  } catch (err) {
-    fs.rmSync(tmp, { force: true });
-    throw err;
-  }
-}
-
 // One kind's links on disk: <modulesDir>/<module id>/<folder>/<holder>-<holder id><suffix>, { <link id>: link }. `holder`:
 // whose the links are, 'space' (a space's id) or 'person' (a person's key; both are 4 to 16 lowercase letters and digits).
 // `never`: whether a link of this kind may have no end (ends: null); where it may not, a link without a good end is ended.
@@ -198,7 +186,7 @@ class LinkRecords {
     const map = this.map(moduleId, holderId);
     const file = this.file(moduleId, holderId);
     if (!map.size) return void fs.rmSync(file, { force: true });
-    writeAtomic(file, JSON.stringify(Object.fromEntries(map)));
+    writePrivate(file, JSON.stringify(Object.fromEntries(map)));
   }
 
   // Whether a link still opens by its end: before its end, or never ending where this kind allows it.
@@ -626,7 +614,7 @@ function mountSharedDoor(app, deps) {
 }
 
 module.exports = {
-  LinkRecords, LinkError, Window, mountSharedDoor, checkPasswordText, newToken, tokenHash, writeAtomic,
+  LinkRecords, LinkError, Window, mountSharedDoor, checkPasswordText, newToken, tokenHash,
   ENDED, COOKIE, TOKEN_RE, PAGE_CSP, PAGE_HEADERS, API_HEADERS, TRIES, UNLOCKS_PER_MINUTE, PASSWORD_MIN,
   embedOrigin, embedAllowed, frameAncestors, embedHeaders, EMBED_ORIGINS_MAX, EMBED_SCRIPT_HEADERS,
 };

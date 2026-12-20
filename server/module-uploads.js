@@ -10,6 +10,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { writePrivate } = require('./private-files');
 const { cleanImage } = require('./image-clean');
 const { StoreError } = require('./store');
 const { moduleFolders } = require('./module-data');
@@ -85,9 +86,8 @@ class ModuleUploads {
     refuseHuge(clean);
     const fid = crypto.randomBytes(12).toString('hex');
     const facts = { id: fid, name: oneLine(name, 100), type: clean.type, size: clean.bytes.length, by, at: new Date().toISOString(), taken: clean.taken, camera: clean.camera, hasPosition: clean.hasPosition, position: clean.position, thumb: false };
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, `${fid}.bin`), clean.bytes);
-    fs.writeFileSync(path.join(dir, `${fid}.json`), JSON.stringify(facts));
+    writePrivate(path.join(dir, `${fid}.bin`), clean.bytes);
+    writePrivate(path.join(dir, `${fid}.json`), JSON.stringify(facts));
     return facts;
   }
 
@@ -106,10 +106,10 @@ class ModuleUploads {
     }
     refuseHuge(clean);
     const dir = this.scopeDir(id, scopeKey);
-    fs.writeFileSync(path.join(dir, `${fid}.thumb`), clean.bytes);
+    writePrivate(path.join(dir, `${fid}.thumb`), clean.bytes);
     m.thumb = true;
     m.thumbType = clean.type;
-    fs.writeFileSync(path.join(dir, `${fid}.json`), JSON.stringify(m));
+    writePrivate(path.join(dir, `${fid}.json`), JSON.stringify(m));
     return m;
   }
 

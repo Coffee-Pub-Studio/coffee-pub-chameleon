@@ -10,6 +10,7 @@
 'use strict';
 
 const fs = require('fs');
+const { writePrivate } = require('./private-files');
 const path = require('path');
 
 const LIMITS = { count: 99, label: 40, items: 20, title: 120 };
@@ -65,10 +66,7 @@ class Attention {
   }
 
   save() {
-    fs.mkdirSync(this.dir, { recursive: true });
-    const tmp = `${this.file}.tmp`;
-    fs.writeFileSync(tmp, `${JSON.stringify({ spaces: this.spaces })}\n`);
-    fs.renameSync(tmp, this.file);
+    writePrivate(this.file, `${JSON.stringify({ spaces: this.spaces })}\n`);
   }
 
   bucket(spaceId, userKey, create = false) {

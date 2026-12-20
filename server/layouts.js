@@ -35,6 +35,7 @@
 'use strict';
 
 const fs = require('fs');
+const { writePrivate } = require('./private-files');
 const path = require('path');
 const crypto = require('crypto');
 const words = require('./words');
@@ -303,10 +304,7 @@ class Layouts {
 
   save() {
     this.iconCache = null;
-    fs.mkdirSync(this.dir, { recursive: true });
-    const tmp = `${this.file}.tmp`;
-    fs.writeFileSync(tmp, `${JSON.stringify({ spaces: this.spaces }, null, 2)}\n`);
-    fs.renameSync(tmp, this.file);
+    writePrivate(this.file, `${JSON.stringify({ spaces: this.spaces }, null, 2)}\n`);
   }
 
   // The space's shared list. Made when `create`.

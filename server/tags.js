@@ -20,6 +20,7 @@
 'use strict';
 
 const fs = require('fs');
+const { writePrivate } = require('./private-files');
 const path = require('path');
 const crypto = require('crypto');
 const { EventEmitter } = require('events');
@@ -111,10 +112,7 @@ class Tags extends EventEmitter {
   }
 
   save() {
-    fs.mkdirSync(this.dir, { recursive: true });
-    const tmp = `${this.file}.tmp`;
-    fs.writeFileSync(tmp, `${JSON.stringify({ spaces: this.spaces })}\n`);
-    fs.renameSync(tmp, this.file);
+    writePrivate(this.file, `${JSON.stringify({ spaces: this.spaces })}\n`);
   }
 
   // Replace a space's list and write it; the old list comes back when the write fails.

@@ -36,6 +36,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { makePrivateDir, copyPrivate, movePrivate } = require('./private-files');
 const { productName } = require('./product-name');
 
 const NAMES_VERSION = 2; // app.json's version once the first names part has run
@@ -596,9 +597,7 @@ function runParts(dir, { parts, recordName, copyDir, versioned, log }) {
       const to = inside(copyRoot, rel);
       if (!fs.existsSync(from) || fs.existsSync(to)) continue;
       try {
-        fs.mkdirSync(path.dirname(to), { recursive: true });
-        fs.copyFileSync(from, to);
-        fs.chmodSync(to, 0o600); // the copy holds what the original does (password hashes, keys): private to the server's user
+        copyPrivate(from, to); // the copy holds what the original does (password hashes, keys): private to the server's user
       } catch (err) {
         throw new MigrationError(`Could not copy ${from} to ${to} before migrating it: ${err.message}`, from);
       }
@@ -677,7 +676,7 @@ function readMovedNote(dir, file) {
     .filter(({ from, to }) => { try { return !fs.existsSync(inside(dir, from)) && fs.existsSync(inside(dir, to)); } catch { return false; } });
 }
 function writeMovedNote(file, list) {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
+  makePrivateDir(path.dirname(file));
   fs.writeFileSync(`${file}.names-tmp`, serialize(list), { mode: 0o600 });
   fs.renameSync(`${file}.names-tmp`, file);
 }
@@ -720,7 +719,7 @@ function commit(dir, writes, moves, { removes = [], noteMoves = null, copyRoot =
   const dropTemps = () => { for (const file of temps) { try { fs.rmSync(`${file}.names-tmp`, { force: true }); } catch { /* best effort */ } } };
   try {
     for (const [file, text] of texts) {
-      fs.mkdirSync(path.dirname(file), { recursive: true });
+      makePrivateDir(path.dirname(file));
       temps.push(file);
       fs.writeFileSync(`${file}.names-tmp`, text, { mode: 0o600 }); // what a part writes is the environment's (or host's) data: private
       fs.chmodSync(`${file}.names-tmp`, 0o600); // also when an old temporary file was left there by a stopped attempt
@@ -752,8 +751,7 @@ function commit(dir, writes, moves, { removes = [], noteMoves = null, copyRoot =
       }
     }
     try {
-      fs.mkdirSync(path.dirname(to), { recursive: true });
-      fs.renameSync(from, to);
+      movePrivate(from, to);
       done.push(entry);
     } catch (err) {
       throw undo(`Could not move ${from} to ${to}: ${err.message}`, from);

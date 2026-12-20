@@ -13,6 +13,7 @@
 'use strict';
 
 const fs = require('fs');
+const { writePrivate } = require('./private-files');
 const path = require('path');
 const { EventEmitter } = require('events');
 
@@ -71,10 +72,7 @@ class ModuleBus extends EventEmitter {
   }
 
   save() {
-    fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    const tmp = `${this.file}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(this.state));
-    fs.renameSync(tmp, this.file);
+    writePrivate(this.file, JSON.stringify(this.state));
   }
 
   // Old events and requests go. A request that goes without having been carried out is announced ('actionsDropped'),

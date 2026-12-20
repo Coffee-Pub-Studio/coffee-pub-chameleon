@@ -37,6 +37,7 @@
 'use strict';
 
 const fs = require('fs');
+const { writePrivate } = require('./private-files');
 const path = require('path');
 const crypto = require('crypto');
 const { cleanShape } = require('./layout-shapes');
@@ -219,10 +220,7 @@ class Workspaces {
 
   save() {
     if (this.unreadable) throw new WorkspaceError('The workspaces file could not be read, so nothing can be changed until it is fixed.', 500);
-    fs.mkdirSync(this.dir, { recursive: true });
-    const tmp = `${this.file}.tmp`;
-    fs.writeFileSync(tmp, `${JSON.stringify({ spaces: this.spaces }, null, 2)}\n`);
-    fs.renameSync(tmp, this.file);
+    writePrivate(this.file, `${JSON.stringify({ spaces: this.spaces }, null, 2)}\n`);
   }
 
   // The workspaces the person added in a space, in their order. Copies.

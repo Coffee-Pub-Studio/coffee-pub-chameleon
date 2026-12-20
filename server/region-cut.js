@@ -10,6 +10,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
+const { makePrivateDir, keepPrivate, movePrivate } = require('./private-files');
 const { EventEmitter } = require('events');
 
 const MAX_BYTES = 3 * 1024 * 1024 * 1024; // a sane top end: refuse a cut estimated bigger than this
@@ -175,7 +176,7 @@ class RegionCutJobs extends EventEmitter {
     // filesystems fails), and outside any module's own file folder, so a job in progress never shows up as a stray file
     // there.
     const tmp = path.join(this.dir, 'tmp', 'region-cut', `${id}.pmtiles`);
-    fs.mkdirSync(path.dirname(tmp), { recursive: true });
+    makePrivateDir(path.dirname(tmp));
     const job = { id, moduleId, scopeKey, name, by, percent: 0, message: 'Reading the world file…', status: 'running', error: null, endedAt: 0, tmp };
     this.jobs.set(id, job);
     this.runJob(job, { source, destDir, dest, box, minZoom, maxZoom }).catch(() => {}); // errors are recorded on the job itself
@@ -196,8 +197,8 @@ class RegionCutJobs extends EventEmitter {
     });
     if (code === 0) {
       try {
-        fs.mkdirSync(destDir, { recursive: true });
-        fs.renameSync(job.tmp, dest);
+        keepPrivate(job.tmp); // written by the pmtiles program with its own mode
+        movePrivate(job.tmp, dest);
         job.status = 'done';
         job.percent = 100;
         job.message = 'Done.';
