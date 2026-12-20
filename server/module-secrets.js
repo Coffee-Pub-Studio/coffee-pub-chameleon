@@ -11,6 +11,7 @@
 'use strict';
 
 const fs = require('fs');
+const { writePrivate } = require('./private-files');
 const path = require('path');
 const auth = require('./auth');
 
@@ -41,11 +42,7 @@ class ModuleSecrets {
   }
 
   save() {
-    fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    const tmp = `${this.file}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(this.data), { mode: 0o600 });
-    fs.renameSync(tmp, this.file);
-    try { fs.chmodSync(this.file, 0o600); } catch { /* not ours to change */ }
+    writePrivate(this.file, JSON.stringify(this.data));
   }
 
   // What may be said about a secret: { set: true }, or { set: false } (and `unreadable: true` when something is kept that this

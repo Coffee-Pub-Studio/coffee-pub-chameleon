@@ -8,6 +8,7 @@
 // module's data is small by design (a 5 MB cap per module).
 
 const fs = require('fs');
+const { writePrivate } = require('./private-files');
 const path = require('path');
 const { storageLine, STORAGE_SAY } = require('./server-log');
 const { EventEmitter } = require('events');
@@ -101,10 +102,7 @@ class ModuleData extends EventEmitter {
   persist(id, scopeKey, map) {
     this.stamps.set(`${id}|${scopeKey}`, this.stampOf(id, scopeKey) + 1);
     const file = this.fileFor(id, scopeKey);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    const tmp = `${file}.tmp`;
-    fs.writeFileSync(tmp, this.serialize(map));
-    fs.renameSync(tmp, file);
+    writePrivate(file, this.serialize(map));
   }
 
   // Bytes this module has on disk for data, so the cap can be checked.

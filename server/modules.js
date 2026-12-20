@@ -11,6 +11,7 @@
 // against hard caps before a single byte is written.
 
 const fs = require('fs');
+const { writePrivate, makePrivateDir } = require('./private-files');
 const path = require('path');
 const { storageLine, STORAGE_SAY } = require('./server-log');
 const yauzl = require('yauzl');
@@ -1500,11 +1501,7 @@ class ModuleManager {
 
   save() {
     this.revision += 1;
-    fs.mkdirSync(this.dir, { recursive: true });
-    const tmp = `${this.file}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(this.registry, null, 2), { mode: 0o600 });
-    fs.chmodSync(tmp, 0o600);
-    fs.renameSync(tmp, this.file);
+    writePrivate(this.file, JSON.stringify(this.registry, null, 2));
   }
 
   // The stored-key renames in effect for a module's data ([{ from, to, at }], storage.renamed; syncStoredKeys in
@@ -1928,10 +1925,9 @@ class ModuleManager {
       for (const [name, data] of files) {
         const target = path.join(staging, name);
         if (!target.startsWith(staging + path.sep)) throw new ModuleError(`bad file name: ${name}`);
-        fs.mkdirSync(path.dirname(target), { recursive: true });
-        fs.writeFileSync(target, data);
+        writePrivate(target, data, { inPlace: true }); // staging is thrown away on any failure, so no temp file is needed
       }
-      fs.mkdirSync(path.dirname(finalDir), { recursive: true });
+      makePrivateDir(path.dirname(finalDir));
       fs.rmSync(finalDir, { recursive: true, force: true });
       fs.renameSync(staging, finalDir);
     } finally {

@@ -28,6 +28,7 @@
 'use strict';
 
 const fs = require('fs');
+const { writePrivate } = require('./private-files');
 const path = require('path');
 const crypto = require('crypto');
 
@@ -136,11 +137,7 @@ class ChatHistory {
   }
 
   writeFile(file, data) {
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    const tmp = `${file}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(data), { mode: 0o600 });
-    fs.chmodSync(tmp, 0o600);
-    fs.renameSync(tmp, file);
+    writePrivate(file, JSON.stringify(data));
   }
 
   // True when both files were written. `publicFirst` is for a message just made public: the file it moves to is

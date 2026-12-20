@@ -21,6 +21,7 @@
 // every agent without a token or a connection.
 
 const fs = require('fs');
+const { writePrivate } = require('./private-files');
 const path = require('path');
 const { storageLine, STORAGE_SAY, writeReason } = require('./server-log');
 const crypto = require('crypto');
@@ -134,12 +135,8 @@ class Tokens {
   }
 
   save() {
-    fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    const tmp = `${this.file}.tmp`;
     // Private to the server's own user, as app.json is: the hashes are not secrets, but nobody else needs them.
-    fs.writeFileSync(tmp, `${JSON.stringify({ tokens: this.list }, null, 2)}\n`, { mode: 0o600 });
-    fs.chmodSync(tmp, 0o600);
-    fs.renameSync(tmp, this.file);
+    writePrivate(this.file, `${JSON.stringify({ tokens: this.list }, null, 2)}\n`);
   }
 
   // A new token for `user` of `kind`, ending any earlier one: { token, record }. The token is in the answer only.

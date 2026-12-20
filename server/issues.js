@@ -28,6 +28,7 @@
 'use strict';
 
 const fs = require('fs');
+const { writePrivate } = require('./private-files');
 const path = require('path');
 const { storageLine, STORAGE_SAY, writeReason } = require('./server-log');
 const crypto = require('crypto');
@@ -239,10 +240,7 @@ class IssuePulls {
 
   save() {
     try {
-      fs.mkdirSync(path.dirname(this.file), { recursive: true });
-      const tmp = `${this.file}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify({ spaces: Object.fromEntries(this.all()) }, null, 2));
-      fs.renameSync(tmp, this.file);
+      writePrivate(this.file, JSON.stringify({ spaces: Object.fromEntries(this.all()) }, null, 2));
     } catch (err) {
       console.error(`could not save ${FILE_NAME}:`, err.message);
       storageLine({ file: this.file, reason: writeReason(err), err, level: 'error' });

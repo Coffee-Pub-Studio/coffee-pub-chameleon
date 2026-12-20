@@ -228,7 +228,7 @@ jump.className = 'pp-jump';
 jump.setAttribute('aria-label', 'Jump to a section of the page');
 const lab = D.createElement('span'); lab.className = 'pp-jump-label'; lab.textContent = 'Sections';
 jump.append(lab);
-for (const [label, id] of [['Planner', 'pp-plan-icons'], ['Phone', 'pp-phone-name'], ['Title bar actions', 'pp-titlebar-actions']]) {
+for (const [label, id] of [['Planner', 'pp-plan-icons'], ['Phone', 'pp-phone-name'], ['Phone pieces', 'pp-pieces-name'], ['Title bar actions', 'pp-titlebar-actions']]) {
   const b = D.createElement('button');
   b.type = 'button'; b.className = 'btn btn-small'; b.textContent = label;
   b.addEventListener('click', () => D.getElementById(id)?.scrollIntoView({ block: 'start' }));

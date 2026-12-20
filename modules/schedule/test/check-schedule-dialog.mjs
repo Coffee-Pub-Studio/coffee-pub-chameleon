@@ -54,7 +54,7 @@ await test('Done is a button in the foot, on the left, that says what it does', 
   assert.ok(foot.indexOf('sdk-actions-start') < foot.indexOf('id="f-cancel"') && foot.indexOf('id="f-cancel"') < foot.indexOf('id="f-save"'), 'the left slot first, then Cancel and Save on the right');
   assert.match(page, /b\.textContent = on \? 'Reopen' : 'Mark done';/, 'Reopen once it is done, else Mark done');
   assert.match(page, /const can = Boolean\(ed && ed\.id && !ed\.readOnly && !ed\.fieldsOnly && kind !== 'note'\);/, 'not on a note, new work, or where Done can\'t change');
-  assert.match(page, /done: shown\.kind === 'milestone' \? Boolean\(shown\.ticked\) : Boolean\(shown\.done\) \};/, 'the window\'s Done is a milestone\'s ticked, a piece of work\'s done');
+  assert.match(page, /done: shown\.kind === 'milestone' \? Boolean\(shown\.ticked\) : Boolean\(shown\.done\), newIssue: fresh \};/, 'the window\'s Done is a milestone\'s ticked, a piece of work\'s done');
   assert.match(page, /Boolean\(state\.editing && state\.editing\.done\), \$\('f-notes'\)\.value/, 'and counts in the unsaved-changes check');
   assert.match(page, /ticked: kind === 'milestone' && Boolean\(ed\.done\),/);
   assert.match(page, /const done = Boolean\(ed\.done\);/, 'a pulled issue sends the same Done as before');
@@ -103,10 +103,10 @@ await test('a List row\'s title button is not .sdk-open: core\'s cover would str
   assert.doesNotMatch(page, /sdk-open/);
 });
 await test('a pulled issue has its own view, not a greyed form', () => {
-  assert.match(page, /const issueView = pulled\(shown\) && isIssue\(shown\);/);
-  assert.match(page, /const titleText = issueView \? `Issue \$\{sourceNumber\(shown\)\}`/);
+  assert.match(page, /const issueView = fresh \|\| \(pulled\(shown\) && isIssue\(shown\)\);/);
+  assert.match(page, /const titleText = fresh \? 'New issue' : issueView \? `Issue \$\{sourceNumber\(shown\)\}`/);
   assert.match(page, /setEditorHead\(titleText, /, 'the heading: the title, the link beside the number, the information icon');
-  const view = page.match(/function showIssueView\(shown, on\) \{[\s\S]*?\n  \}\n/)[0];
+  const view = page.match(/function showIssueView\(shown, on, fresh\) \{[\s\S]*?\n  \}\n/)[0];
   assert.match(view, /\[\$\('f-kind'\)\.closest\('label'\), \$\('f-notes-field'\)\]/, 'Kind and Notes');
   for (const id of ['f-dates', 'f-owners-field', 'f-parent-field', 'f-waits-field', 'f-phase-field']) assert.ok(view.includes(`'${id}'`), `${id} is not shown for an issue`);
   assert.match(view, /open\.append\(link\); hydrate\(open\);/, 'the link is an icon in the heading, beside the number, and its icon is drawn');
@@ -115,7 +115,7 @@ await test('a pulled issue has its own view, not a greyed form', () => {
   assert.match(view, /hide\(\$\('f-desc-field'\), !on \|\| !shown\.description\);/);
   assert.doesNotMatch(view, /shown\.notes/, 'a pulled issue\'s notes are never drawn: it has none');
   assert.doesNotMatch(view, /innerHTML|insertAdjacentHTML/);
-  assert.match(page, /fitKind\(\);\n\s*showIssueView\(shown, issueView\);/, 'applied after the window\'s own hiding');
+  assert.match(page, /fitKind\(\);\n\s*showIssueView\(shown, issueView, fresh\);/, 'applied after the window\'s own hiding');
   assert.match(css, /\.desc \{[^}]*white-space: pre-wrap;[^}]*overflow-wrap: anywhere;[^}]*max-height:/, 'a long description wraps and scrolls');
   assert.doesNotMatch(css.match(/\.desc \{[^}]*\}/)[0], /#[0-9a-f]{3,6}\b|rgb\(/i, 'no colour of its own');
 });
@@ -149,6 +149,18 @@ await test('a pulled issue shows one Target date, which is the work\'s end', () 
   assert.match(page, /\[\x27start\x27, \x27end\x27, \x27target\x27\]\) if \(dates\[k\]\)/, 'its picker is destroyed with the others');
   assert.match(page, /\$\('f-end'\)\.value, \$\('f-target'\)\.value, ownersPick/, 'and counts in the unsaved-changes check');
   assert.doesNotMatch(page, /host\.issues\.[a-z]+\([^)]*(target|end)/, 'nothing about a day goes to the issue service');
+});
+
+await test('a new issue in a followed plan opens the same issue window, empty; Save makes the issue, then sends the rest (#1899)', () => {
+  assert.match(page, /const fresh = Boolean\(!id && s\.newIssue && through\(\) && host\.issues && host\.issues\.create\);/, 'only where changes go back');
+  assert.match(page, /const issueView = fresh \|\| \(pulled\(shown\) && isIssue\(shown\)\);/, 'the issue view, not a second form');
+  assert.match(page, /const partly = !readOnly && !fresh && pulled\(shown\);/);
+  assert.match(page, /if \(ed\.newIssue\) \{ await createIssue\(ed\); return; \}/);
+  assert.match(page, /made = await host\.issues\.create\(\{ title, column: ed\.column \|\| 'inbox' \}\);/, 'created in the column the + was in');
+  assert.match(page, /ed\.partly = true;[\s\S]*?await savePulled\(ed\);/, 'the rest goes the way a change to an existing issue does');
+  assert.match(page, /if \(fresh\) descShowText\(''\);/, 'the description box starts empty and nothing is read from GitHub');
+  assert.match(page, /\{ id: 'quick', label: 'Quick add an issue \(title only\)'/, 'the title-only box is only the labelled Quick add');
+  assert.match(page, /function newIssue\(columnId\) \{[^}]*openEditor\(null, \{ newIssue: true, column: columnId \}\);/, 'the column + and the bar open the window');
 });
 
 console.log(`check-schedule-dialog: ${n} tests pass`);

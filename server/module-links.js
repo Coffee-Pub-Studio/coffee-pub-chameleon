@@ -7,6 +7,7 @@
 'use strict';
 
 const fs = require('fs');
+const { writePrivate } = require('./private-files');
 const path = require('path');
 const { EventEmitter } = require('events');
 
@@ -32,10 +33,7 @@ class ModuleLinks extends EventEmitter {
 
   save() {
     this.index = null; // every change ends here: the pair index is made again when next asked (first, so a failed write can't keep it)
-    fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    const tmp = `${this.file}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(this.items));
-    fs.renameSync(tmp, this.file);
+    writePrivate(this.file, JSON.stringify(this.items));
   }
 
   // Replace everything `from` points at with `tos`. Returns every pointer whose links changed.

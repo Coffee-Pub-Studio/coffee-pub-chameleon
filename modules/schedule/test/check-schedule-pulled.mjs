@@ -104,7 +104,7 @@ test('the schema and FORMAT.md say so', () => {
 
 test('the issue view draws the description, never the notes', () => {
   const page = src('schedule.js');
-  const view = page.match(/function showIssueView\(shown, on\) \{[\s\S]*?\n  \}\n/)[0];
+  const view = page.match(/function showIssueView\(shown, on, fresh\) \{[\s\S]*?\n  \}\n/)[0];
   assert.match(view, /\$\('f-desc'\)\.textContent = on \? shown\.description : '';/);
   assert.doesNotMatch(view, /shown\.notes|innerHTML/);
   assert.equal(plain(L.scClean('gh-7', pulled)).notes, '', 'pulled work has no notes');
