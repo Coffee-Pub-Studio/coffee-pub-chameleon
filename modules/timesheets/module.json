@@ -1,14 +1,16 @@
 {
   "id": "timesheets",
   "name": "Timesheets",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "icon": "clock",
   "color": "teal",
-  "description": "Hours spent in your {space}: each person logs their own, by day, by task or by phase.",
+  "description": "Hours spent in your {space}: each person logs their own, by day, by task or by phase, typed or with a clock.",
   "author": "Coffee Pub",
   "scope": [
-    "space"
+    "space",
+    "person"
   ],
+  "hooks": { "schedule": true, "notify": true },
   "surfaces": {
     "phone": {"mode": "view", "add": ["addTime"]},
     "workspace": {},
@@ -53,7 +55,8 @@
   ],
   "access": {
     "read": "view",
-    "write": "edit"
+    "write": "edit",
+    "personWrite": "edit"
   },
   "guards": {
     "clear": "owner",
@@ -70,7 +73,9 @@
         "fields": {
           "day": { "type": "string", "required": true },
           "minutes": { "type": "number", "required": true, "min": 1, "max": 1440 },
-          "billable": { "type": "boolean", "null": true }
+          "billable": { "type": "boolean", "null": true },
+          "start": { "type": "string", "null": true },
+          "end": { "type": "string", "null": true }
         }
       }
     ]

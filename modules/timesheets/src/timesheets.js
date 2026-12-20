@@ -4,7 +4,8 @@
 // in the module's store (see timesheets-lib.js); the server keeps whose hours they are (guards.keys[].owner). This page draws into
 // the markup in timesheets.html by cloning its templates and filling their [data-slot] and [data-icon] hooks. Nothing here names
 // another module, money or clients: the Billable switch shows only while another module that reads billable time is on in the
-// space, and an entry shows "Invoiced" when such a module links to it.
+// space, and an entry shows "Invoiced" when such a module links to it. A person may also run a clock (one at a time, in any space,
+// kept in their own data): stopping it opens the editor with the time it ran, and saving makes an ordinary entry.
 (async () => {
   'use strict';
 
@@ -75,7 +76,9 @@
     titles: new Map(), // objectKey -> the linked task's title now ('' while gone or hidden)
     loaded: false,
     editing: null,
+    clock: null, // this person's running clock (timesheets-lib.js cleanClock), in this space or another, or null
   };
+  const here = () => (host.space() && host.space().id) || info.context.spaceId || '';
   const nameOf = (key) => (state.people.find((p) => p.key === key) || {}).name || '';
   const personWords = (e) => nameOf(e.byKey) || e.by || 'Someone who left';
   const all = () => [...state.entries.values()].map((x) => x.entry);
@@ -382,10 +385,111 @@
   // --- the window around it: add, status line ----------------------------------------------------------------------------------
   const ADD_TIME = { id: 'time', label: 'Log time', icon: 'plus' };
   function chrome() {
-    host.add.set(canEdit ? [ADD_TIME] : []).catch(() => {});
-    host.status.set([{ text: statusWords(all(), me, today()), icon: 'clock' }]).catch(() => {});
+    const running = clockHere();
+    const clockItem = running ? { id: 'clock', label: 'Stop the clock', icon: 'stop' } : { id: 'clock', label: 'Start the clock', icon: 'play' };
+    host.add.set(canEdit ? [clockItem, ADD_TIME] : []).catch(() => {});
+    const line = [{ text: statusWords(all(), me, today()), icon: 'clock' }];
+    if (state.clock) {
+      const now = Date.now();
+      line.unshift({ text: running ? `Clock running since ${clockTime(state.clock.startedAt)}, ${durationWords(Math.max(0, Math.round((now - state.clock.startedAt) / 60000)))}` : `A clock is running${state.clock.space ? ` in ${state.clock.space}` : ' in another place'}`, icon: 'play' });
+    }
+    host.status.set(line).catch(() => {});
   }
-  host.on('add', (e) => { if (e.id === 'time' && canEdit) openEditor(null); });
+  host.on('add', (e) => {
+    if (!canEdit) return;
+    if (e.id === 'time') openEditor(null);
+    else if (e.id === 'clock') { if (clockHere()) stopClock(); else startClock(); }
+  });
+
+  // --- the clock ---------------------------------------------------------------------------------------------------------------
+  // One clock per person, in every space: its one key lives in the person scope. Stopping it here opens the editor with the day, the
+  // time it ran and its start and end; the clock is removed only when that entry is saved, so cancelling the editor keeps it running.
+  const PERSON = { scope: 'person' };
+  const STILL_KEY = `still:${me}`;
+  const clockHere = () => Boolean(state.clock && state.clock.spaceId === here());
+  const instantWords = (ms) => new Date(ms).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const clockTime = (ms) => new Date(ms).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  async function loadClock() {
+    let rows = [];
+    try { rows = (await host.storage.list(CLOCK_KEY, PERSON)) || []; } catch (err) { rows = []; }
+    const row = rows.find((r) => r.key === CLOCK_KEY);
+    state.clock = row ? cleanClock(row.value) : null;
+  }
+  const saveClock = (clock) => host.storage.set(CLOCK_KEY, clock, PERSON);
+  const dropClock = async () => { await host.storage.delete(CLOCK_KEY, PERSON); state.clock = null; host.cancelSchedule(STILL_KEY).catch(() => {}); };
+  // The "Still working?" notice reaches the person even with Timesheets closed; without the owner's approval of the hooks it is
+  // not sent, and the prompt below still comes when the page is open.
+  function remindLater(clock) {
+    if (typeof host.schedule !== 'function') return;
+    host.schedule({ key: STILL_KEY, at: clockAskAt(clock), notify: { title: 'Still working?', body: `Your clock has been running since ${clockTime(clock.startedAt)}${clock.space ? ` in ${clock.space}` : ''}.`, to: me } }).catch(() => {});
+  }
+  async function startClock() {
+    if (!canEdit || !state.loaded) return;
+    if (state.clock) {
+      if (clockHere()) { stopClock(); return; }
+      const ok = await host.ui.confirm({
+        title: 'A clock is already running',
+        message: `You have one clock at a time. It has run since ${instantWords(state.clock.startedAt)}${state.clock.space ? ` in ${state.clock.space}` : ''}. Open that ${word('space')} and stop it there to keep its time, or throw it away and start this one.`,
+        action: 'Throw it away and start here',
+        cancel: 'Keep it running',
+        kind: 'destructive',
+      }).catch(() => false);
+      if (!ok) return;
+      try { await dropClock(); } catch (err) { say(err && err.message ? err.message : 'The clock could not be thrown away.', 'danger'); return; }
+    }
+    const now = Date.now();
+    const space = host.space();
+    const clock = { spaceId: here(), space: space && space.name ? space.name : '', startedAt: now, askedAt: now };
+    try { await saveClock(clock); } catch (err) { say(err && err.message ? err.message : 'The clock could not start.', 'danger'); return; }
+    state.clock = cleanClock(clock);
+    remindLater(state.clock);
+    chrome();
+  }
+  function stopClock() {
+    const clock = state.clock;
+    if (!clock || !clockHere() || !canEdit) return;
+    const end = Date.now();
+    const run = clockRun(clock, end);
+    if (run.minutes < 1) {
+      dropClock().then(() => { say('The clock ran less than a minute, so nothing was logged.'); chrome(); }).catch((err) => say(err && err.message ? err.message : 'The clock could not be stopped.', 'danger'));
+      return;
+    }
+    openEditor(null, { clock, day: host.util.ymd(new Date(clock.startedAt)), minutes: run.minutes, tooLong: run.tooLong, start: new Date(clock.startedAt).toISOString(), end: new Date(end).toISOString() });
+  }
+  // "Still working?": asked a set time after the start and after each answer, while this page is open in the clock's space.
+  let asking = false;
+  async function askStill() {
+    if (asking || !state.loaded || !state.clock || !clockHere() || !canEdit || state.editing || !clockStillDue(state.clock, Date.now())) return;
+    asking = true;
+    try {
+      const run = clockRun(state.clock, Date.now());
+      const going = await host.ui.confirm({
+        title: 'Still working?',
+        message: `Your clock has been running for ${durationWords(Math.round((Date.now() - state.clock.startedAt) / 60000))}, since ${clockTime(state.clock.startedAt)}.${run.tooLong ? ' It is past 24 hours, which is the most one entry can hold.' : ''}`,
+        action: 'Still working',
+        cancel: 'Stop the clock',
+      }).catch(() => true);
+      if (!state.clock || !clockHere()) return;
+      if (going) {
+        const next = { ...state.clock, askedAt: Date.now() };
+        try { await saveClock(next); state.clock = cleanClock(next); remindLater(state.clock); chrome(); } catch (err) { say(err && err.message ? err.message : 'The clock could not be kept.', 'danger'); }
+      } else stopClock();
+    } finally { asking = false; }
+  }
+  host.on('change', (e) => {
+    if (e.scope !== 'person' || e.key !== CLOCK_KEY) return;
+    state.clock = e.deleted ? null : cleanClock(e.value);
+    if (state.loaded) chrome();
+  });
+  host.on('changes', (e) => {
+    if (e.scope !== 'person') return;
+    const c = (Array.isArray(e.changes) ? e.changes : []).find((x) => x && x.key === CLOCK_KEY);
+    if (!c) return;
+    if (!c.deleted && c.value === undefined) { loadClock().then(() => state.loaded && chrome()).catch(() => {}); return; }
+    state.clock = c.deleted ? null : cleanClock(c.value);
+    if (state.loaded) chrome();
+  });
+  host.on('schedule', (e) => { if (e && e.key === STILL_KEY) askStill(); });
 
   // --- the entry, in the editor window ---------------------------------------------------------------------------------------
   const editorError = (text) => { $('f-error').textContent = text; $('f-error').hidden = !text; };
@@ -449,15 +553,18 @@
     const found = id ? state.entries.get(id) : null;
     if (id && !found) return;
     if (!id && !canEdit) return;
-    const shown = found ? found.entry : { id: '', day: (seed && seed.day) || (isThisWeek() ? today() : state.week), minutes: 0, note: '', billable: false, ref: null, phase: '', byKey: me, by: '' };
+    const shown = found ? found.entry : { id: '', day: (seed && seed.day) || (isThisWeek() ? today() : state.week), minutes: (seed && seed.minutes) || 0, note: '', billable: false, ref: null, phase: '', start: (seed && seed.start) || '', end: (seed && seed.end) || '', byKey: me, by: '' };
     const readOnly = id ? !mayChange(shown) : false;
-    state.editing = { id: id || null, version: found ? found.version : undefined, readOnly, ref: shown.ref, refTitle: taskTitle(shown.ref) };
+    state.editing = { id: id || null, version: found ? found.version : undefined, readOnly, ref: shown.ref, refTitle: taskTitle(shown.ref), clock: (!id && seed && seed.clock) || null, start: shown.start, end: shown.end };
     $('editor-title').textContent = id ? (readOnly ? 'Time entry' : 'Change this time entry') : 'Log time';
     $('f-readonly').textContent = readOnly ? (canEdit ? 'You can look at someone else\'s time entry but not change it.' : 'You can look at the hours but not change them.') : '';
     hide($('f-readonly'), !readOnly);
     const invoiced = id ? invoicedOf(id) : '';
     $('f-invoiced').textContent = invoiced && !readOnly ? 'This time entry is on an invoice. The invoice keeps the hours it was sent with.' : '';
     hide($('f-invoiced'), !invoiced || readOnly);
+    const clocked = shown.start && shown.end ? `Clocked from ${instantWords(Date.parse(shown.start))} to ${instantWords(Date.parse(shown.end))}.` : '';
+    $('f-clocked').textContent = clocked && seed && seed.tooLong ? `${clocked} The clock ran past 24 hours, which is the most one entry can hold. Trim it to what you worked.` : clocked;
+    hide($('f-clocked'), !clocked);
     fillPeople(shown, !id);
     $('f-day').value = shown.day;
     $('f-minutes').value = shown.minutes ? durationField(shown.minutes) : '';
@@ -501,12 +608,18 @@
       title: entryTitle(note, ed.ref ? (taskTitle(ed.ref) || ed.refTitle) : '', got.minutes),
       ref: ed.ref || null,
       phase: $('f-phase-wrap').hidden ? (was ? was.phase : '') : $('f-phase').value,
+      start: was ? was.start : ed.start || '',
+      end: was ? was.end : ed.end || '',
       byKey,
       by: was ? was.by : (byKey === me ? info.user.name || '' : nameOf(byKey)),
     };
     $('f-save').disabled = true;
     try {
       await saveEntry(draft, ed.version);
+      if (ed.clock) {
+        // The hours are saved; now the clock is done. If it can't be removed, say so, so it is not counted twice by accident.
+        try { await dropClock(); } catch (err) { say('The time is saved, but the clock is still running. Stop it again to remove it.', 'warning'); }
+      }
       editor.close();
       // Saved on a day outside the week shown: show that week, so the entry is where the person looks.
       if (draft.day < state.week || draft.day > addDays(state.week, 6)) { state.week = weekStart(draft.day); render(); }
@@ -577,15 +690,19 @@
     $('loading').hidden = true;
     $('app').hidden = false;
     try {
-      const [people] = await Promise.all([host.people().catch(() => []), loadEntries(), lookReaders()]);
+      const [people] = await Promise.all([host.people().catch(() => []), loadEntries(), loadClock(), lookReaders()]);
       state.people = people;
       await Promise.all(['plus', 'clock', 'calendar-day', 'calendar-week', 'list-check', 'flag', 'circle-question', 'link', 'users', 'chevron-left', 'chevron-right', 'calendar-check'].map(wantIcon));
       state.loaded = true;
       render();
       lookTitles();
       loadLinks().catch(() => {});
+      askStill();
       if (!wired) {
         wired = true;
+        // The clock's running time on the status line, and "Still working?" when it is due, every 30 seconds while the page is shown.
+        const tick = setInterval(() => { if (!host.rootElement.isConnected) clearInterval(tick); else if (!document.hidden && state.loaded) { if (state.clock) chrome(); askStill(); } }, 30000);
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) askStill(); });
         const timer = setInterval(() => { if (!host.rootElement.isConnected) clearInterval(timer); else if (!document.hidden) lookReaders(); }, 30000);
         window.addEventListener('focus', lookReaders);
         document.addEventListener('visibilitychange', () => { if (!document.hidden) lookReaders(); });
