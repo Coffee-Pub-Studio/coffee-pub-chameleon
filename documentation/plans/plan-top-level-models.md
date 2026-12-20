@@ -12,10 +12,17 @@ option". Earlier the same day: "We are trying to determine what the top level is
 larger model and information architecture. Right now it serves as a project switcher and a path into
 settings/profile/notification. The sidebar is the nav for project level. My thought might possibly make sense one level
 up." And, of the master view: "a dedicated view that spans all of the users projects and gives them insights specific to
-the work to be done". This document lays out five models for him to react to. It asks him nothing; every lean in it is
+the work to be done". This document lays out five models for him to react to (six since 2026-12-20). It asks him nothing; every lean in it is
 the planner's, marked as such. Read as code only, against `main` at `5c44b986`; nothing was run and no page was looked
 at live. A drawn version of every sketch, light and dark, is a single HTML page the project manager hands Thomas with
 this plan (not in the repository).
+
+Updated 2026-12-20 after Thomas reviewed the five models. He decided that every model assumes the left nav can fold as it
+does today (decision below), and asked for a sixth model, which this update adds as Model 6. His words on the fold: "for
+any of these options, I want it to be able to be collapsed like it does today. So assume that that left rail can
+collapse." His concern with Model 5, as the project manager relayed it: the rail's letter icons have to be learned, and
+with many projects that gets hard. Model 6 is drawn from his description and is not yet explored beyond this document;
+nothing about it is decided.
 
 ## Why
 
@@ -55,7 +62,16 @@ Three things stand out:
 
 ## Decisions
 
-No decision is made by this document. These, made earlier, bind every model below:
+No model is chosen by this document. One decision was made while reviewing it:
+
+- **Every model assumes the left nav can fold, as it does today** (Thomas, 2026-12-20). Whatever column a model puts on
+  the left (a space's nav, the hub's nav, the tree, the rail, Model 6's single column) folds the way the space's nav folds
+  now (plan-left-nav-layout decision 2 and step 5): the fold button narrows it to a 56 px icon strip with tooltips, the
+  choice is remembered in the browser (`app.spaceNav`), and from 641 to 1200 px it starts folded until the person chooses
+  (decision 9). Reason: Thomas wants the canvas width back on demand in any model, as now. Each model's cost below says what
+  folding gives and takes away in it.
+
+These, made earlier, bind every model below:
 
 - **An owner sees only the spaces they are in** (plan-top-level, decision 1, 2026-12-19). Every cross-space view in
   every model reads through `readableSpacesOf` and `refScope`: a space the person is not a member of never shows, a
@@ -167,7 +183,8 @@ switcher at the top of the left nav.
 `homeView` direction (not decided) would let each template choose what its cards say.
 
 **Cost from what exists:** none for the model itself. Its remaining steps are already planned elsewhere
-(plan-home-vision phases, #1823, the list view in plan-top-level).
+(plan-home-vision phases, #1823, the list view in plan-top-level). The fold is as built: the space's nav folds from
+232 px to its 56 px strip; Home has no left nav, so there is nothing to fold there.
 
 **Risks:** Thomas has called the top level "an empty promise", and this model leaves it as it is. The cross-space pages
 stay hidden in a menu. A dedicated cross-project view has no place in it except as another card or another menu line.
@@ -288,7 +305,8 @@ space's nav, or the logo. Between spaces: the switcher in the space's nav, as no
 lane since it is `public/`). The destinations move from the profile menu into it (`destinationTools()` in
 `public/primary-nav.js` already builds their entries; size S). My work is a page drawn from `GET /api/today` (size M); if
 its rows must go past what Today returns, the read gains a longer form, the same rule (size S, server-development). No
-new sight.
+new sight. Folding: both navs (the hub's and the space's) are the same piece, so both fold to the 56 px strip as today;
+folded, the hub's space rows become initials on discs, so the names are lost until the person unfolds it.
 
 **Risks:** it changes plan-left-nav-layout decision 6 (Home has no left nav). My work and Today say much the same thing in
 two places unless their jobs are kept apart (Today: what now; My work: everything open and what is at risk), which
@@ -374,7 +392,8 @@ joining a live call) enters the space. Back: the logo, or the **All** lens.
 **Cost from what exists:** the largest by far (size XL, across server, pages and every module). Each module needs a
 part that reads across spaces; only Calendar, Maps, Places and To-do have one (`surfaces.destination`). A Board or List
 across modules needs every module's objects in a shared shape (the objects search with its summary fields is a start).
-Add needs a space picker. The canvas, the call and Chat stay as they are.
+Add needs a space picker. The canvas, the call and Chat stay as they are. Folding: the work area has no left nav (the
+lenses run across the top), so there is nothing to fold there; inside a space the space's nav folds as today.
 
 **Risks:** it reverses the direction Thomas set on 2026-12-18, that projects are gateways and a card leads to the
 project overview. It reverses plan-phone-app decision 6. Modules built to own one space's view would each need a second,
@@ -459,7 +478,9 @@ headings; with thirty spaces it is a long scroll unless spaces can be pinned or 
 
 **Cost from what exists:** size M, experience-design. `public/space-nav.js` gains the environment section and the space
 rows; Home gains the nav; the destinations move out of the profile menu (`destinationTools()`); the switcher's menu is
-kept for the phone only. Counts come from Today's `spaces` rows. No new read, no new sight.
+kept for the phone only. Counts come from Today's `spaces` rows. No new read, no new sight. Folding: the tree folds to
+the 56 px strip as today, but a folded tree is a column of initials (the top rows, every space, the open space's
+workspaces), so it keeps the levels and loses the names; the folded tree is close to Model 5's rail.
 
 **Risks:** it changes plan-left-nav-layout decision 6 (Home has no left nav) and the switcher of decision 1. The nav is
 232 px on every canvas page, beside Chat on the right, so the canvas is narrower everywhere (it folds to 56 px, decision
@@ -573,7 +594,9 @@ places (plan-phone-app already plans `public/phone-bar.js` this way; building it
 a view switch (`host.ui.viewSwitch`'s look, as the destination page's bar uses); Calendar and Map as views reuse the
 destination parts (`mountModule` with `destination`). The space icons and their marks come from Today's `spaces` rows
 (`needs`, `faces`, a live call). The template's choice is the built `phone.lead`, read for desktop as well. No new read
-and no new sight; the Work view is Model 2's My work.
+and no new sight; the Work view is Model 2's My work. Folding: the rail is already 56 px, the width of today's folded
+strip, so it has nothing to fold into; the space's nav beside it folds from 232 px to 56 px as today. Open in a space, the
+left chrome is 288 px (56 plus 232); folded, 112 px (56 plus 56). Whether the rail itself can also hide is not decided.
 
 **Risks:** it changes plan-left-nav-layout decision 6 and moves the destinations out of the profile menu. Three columns
 of navigation chrome in a space (rail, space nav, Chat) is the most of any model; the space nav folding (decision 2)
@@ -584,6 +607,205 @@ eases it. A rail of icons alone is hard to read with many spaces whose initials 
 and carries status; the sidebar's job is one level up (the rail) while the space keeps its own nav; Today becomes the hub
 without a second summary page; templates choose what leads with a block that exists. **Weaknesses:** the most chrome in a
 space; icons over names; Today carries more, so its views must stay distinct.
+
+## Model 6: One column, your places above and one project below (Thomas's, 2026-12-20)
+
+Asked for by Thomas on 2026-12-20, after Model 5; drawn here from his description, not yet explored further. There is one
+left column on every page, the width of today's space nav (232 px), and it folds to the 56 px strip as today. It has two
+parts, and they never swap:
+
+- **Your places**, fixed at the top: **Today**, **Calendar**, **To-do**, **Map** (the destinations, out of the profile
+  menu), and any other personal place Thomas adds (see "Open for this model" below).
+- **The project**, below a divider: a **project switcher** that shows one project at a time by its name, with that
+  project's own nav beneath it: its workspaces, **New workspace**, and **Set up** at the foot. This is today's space nav
+  (plan-left-nav-layout decisions 1, 2 and 14), unchanged except that it sits under your places. The switcher's menu lists
+  the other projects by name, with their marks, and holds **All projects** (Home's cards), **New <space word>** and
+  **Leave**, as the switcher's menu does now.
+
+So the environment level and the space level share one column: the top part is the environment's, the bottom part is one
+space's. Nothing replaces anything when a person enters or leaves a space; only the highlighted row moves.
+
+**Desktop, in a space:**
+
+```
++------------------------------------------------------------------------------+
+| (S) Studio                              (faces) 3 here  bell  (me)  gear     |
++--------------------+---------------------------------------------+-----------+
+|  Today          5  | Plan | Demolition |[Rough-in]| Tiling | Fin..|           |
+|  Calendar          +---------------------------------------------+   Chat    |
+|  To-do          4  |                                             |           |
+|  Map               |               the canvas                    |           |
+|--------------------|                                             |           |
+|  PROJECT       o2  |                                             |           |
+|  Kitchen remodel v |                                             |           |
+|  > Workspace       |                                             |           |
+|    Calendar        |                                             |           |
+|    Documents       |                                             |           |
+|  + New workspace   |                                             |           |
+|                    |                                             |           |
+|  Set up         << |                                             |           |
++--------------------+---------------------------------------------+-----------+
+  o2: two other projects need you (a planner's suggestion, see the risks).
+  << folds the whole column to the 56 px strip.
+```
+
+**Desktop, the switcher open** (names, not icons; the projects ordered by what needs you, as Home's cards are):
+
+```
+|  Kitchen remodel v |
++--------------------+-------------------------------+
+|  Find a project                                    |
+|  Kitchen remodel        2 need you        (open)   |
+|  Linden Bakery          1 late                     |
+|  Portugal               Vote closes tonight        |
+|  The Salt Crown         * call live now            |
+|  ------------------------------------------------  |
+|  All projects                                      |
+|  + New project                                     |
+|  Leave Kitchen remodel                             |
++----------------------------------------------------+
+```
+
+**Desktop, on Today** (the same column; the project part shows the last project used, the planner's suggestion):
+
+```
++------------------------------------------------------------------------------+
+| (S) Studio                                                   bell  (me) v    |
++--------------------+---------------------------------------------------------+
+| >Today          5  |  Friday, December 19. Good morning, Mia.                |
+|  Calendar          |  NEXT  The Salt Crown: 3 people are in a call  [ Join ] |
+|  To-do          4  |  Then  Approve the quote, due today . Kitchen r.     >  |
+|  Map               |  Then  Proofread the menu page, 2 days late . Linden >  |
+|--------------------|  THIS WEEK  Fri  Sat [Flight]  Sun  Mon [Tiling]  Tue   |
+|  PROJECT       o2  |  +-----------------------------+ +--------------------+ |
+|  Kitchen remodel v |  | (K) Kitchen remodel  2 need | | (L) Linden Bakery 1| |
+|    Workspace       |  | Behind by 5 days            | | 3 finished         | |
+|    Calendar        |  +-----------------------------+ +--------------------+ |
+|    Documents       |                                                         |
+|                    |                                                         |
+|  Set up         << |                                                         |
++--------------------+---------------------------------------------------------+
+```
+
+**Desktop, folded** (56 px, as today's strip; icons with tooltips):
+
+```
++----+------------------------------------------------------------+-----------+
+| T 5| Plan | Demolition |[Rough-in]| Tiling | Finish              |           |
+| Ca |------------------------------------------------------------+   Chat    |
+| Td4|                                                            |           |
+| Mp |                     the canvas                             |           |
+|----|                                                            |           |
+|(K)v|  the open project's disc: its switcher, its menu by name   |           |
+| W  |                                                            |           |
+| Ca |                                                            |           |
+| Dc |                                                            |           |
+|    |                                                            |           |
+| >> |                                                            |           |
++----+------------------------------------------------------------+-----------+
+```
+
+Folded, the open project shows as one disc, as the folded space nav does now; its menu still lists every project by name, so
+the only letter a person reads is the one for the project they are in.
+
+**Phone (390 px).** The app bar stays as decided (Today, the Home word, (+) Add, Inbox, Me) and the space bar inside a
+space. The column is the drawer from the top bar's menu button, which already draws the space nav with its switcher at the
+top (plan-left-nav-layout step 6); Model 6 adds your places above it:
+
+```
++----------------------------------+
+| = (S) Studio            (me)     |
++-----------------------+          |
+| Today              5  |  (page   |
+| Calendar              |   behind,|
+| To-do              4  |   dimmed)|
+| Map                   |          |
+|-----------------------|          |
+| PROJECT           o2  |          |
+| Kitchen remodel     v |          |
+|   > Workspace         |          |
+|     Calendar          |          |
+|     Documents         |          |
+| + New workspace       |          |
+| Set up                |          |
++-----------------------+----------+
+| Today | Projects | (+) | Inbox | Me |
++----------------------------------+
+```
+
+**What lives at each level:**
+
+| Level | Holds |
+|---|---|
+| Environment | The column's top part (Today, Calendar, To-do, Map); Today as the landing; All projects (Home's cards) through the switcher's menu; the bell and the profile in the top bar |
+| Space | The column's bottom part: the switcher showing its name, its workspaces, New workspace, Set up at the foot; the overview; the status strip; Chat |
+| Canvas | The workspace shown |
+| Module | Its objects and tools |
+
+**Moving between levels.** Into a space: a workspace row under the switcher (the project shown is the last one used), the
+switcher's menu, a card on All projects, or any row in Today. Back: a row in the top part (Today, Calendar). Between spaces:
+the switcher's menu, two presses (open it, pick a name). No back button: the highlighted row says where the person is.
+
+**Per template:** the same column in every template; the switcher's heading and **All projects** take the template's
+words (Trips, Campaigns). With one space (a family's single trip, a gaming group's one campaign) the switcher is simply
+that space's name and the column reads as today's space nav with four rows above it. With thirty spaces the column does not
+grow: the menu gains a search field.
+
+**Cost from what exists:** size M, experience-design (core lane, `public/`). `public/space-nav.js` already draws the
+bottom part, the switcher and its menu; it gains the top part, and Home and the destination pages draw it too. The
+destinations' entries come from `destinationTools()` in `public/primary-nav.js`; counts and the switcher's marks from
+Today's `spaces` rows. No new read, no new sight. Folding: the whole column folds to the 56 px strip as today, so the canvas
+width in a space is exactly today's (232 px open, 56 px folded); Home and the destination pages lose 232 px (or 56) they do
+not lose now.
+
+**Risks:**
+
+- The other projects' state is behind the switcher. Models 4 and 5 show every project's mark in the column; Model 6 shows
+  only the open one, so a call starting or a late task in another project is seen only in Today, the bell, or a mark on the
+  switcher (the `o2` above is the planner's suggestion for that).
+- Switching is two presses, not one. A person who moves between several projects many times a day pays that every time.
+- The project part needs something to show when no project is open (on Today, on Calendar): the last project used, or
+  an empty switcher that says to pick one. Not decided.
+- The top part pushes the workspaces down by four rows; a space with many workspaces scrolls sooner on a short screen.
+- On the phone, the drawer's Today repeats the app bar's Today.
+
+**Strengths:** names, not icons, so nothing to learn and nothing that grows hard with many projects; one column on every
+page, so the frame never changes and nothing swaps; the least chrome of the models that change the left side (the same as
+today in a space); the closest to what is built (today's space nav with a part above it). **Weaknesses:** one project in
+view at a time; switching takes two presses; it does not by itself give Thomas's cross-project view, which still has to
+live in Today (as Model 5's Work view) or as a row in the top part (as Model 2's My work).
+
+**Decisions it touches:**
+
+- plan-left-nav-layout decision 6 (Home has no left nav): **changes**, as in Models 2, 4 and 5.
+- plan-left-nav-layout decisions 1, 2 and 14 (the switcher, the workspaces, Set up at the foot, the fold, no module rows):
+  **kept**; the switcher moves down under the top part.
+- plan-one-bar decision 6 (the destinations in the profile menu): **changes**; they move to the top part.
+- plan-phone-app decisions 2 and 6 (two levels, the app bar's places): **kept**.
+- plan-home-vision (projects are gateways; a card leads to the overview) and plan-today decision 1 (one landing): **kept**.
+
+**How it compares to Models 2, 4 and 5.** It is closest to Model 4 and Model 2, and differs from each in one plain way:
+
+- **Against Model 4 (the tree):** both keep both levels in one column at once. Model 4 lists every project and expands the
+  open one in place; Model 6 shows one project at a time, the rest in the switcher's menu. So there is no tree to expand or
+  fold, and the column is the same length with one project or thirty. Model 4 shows every project's status; Model 6 does not.
+- **Against Model 2 (the work hub):** both put your places at the top and show names. Model 2 swaps the hub's nav for the
+  space's nav on entering a space (with **< All work** to go back); Model 6 shows both parts together, so nothing swaps.
+- **Against Model 5 (the app rail):** both keep your places always there and the space's nav beside them. Model 5 uses two
+  columns (a 56 px rail of icons, then the space's nav) and a letter per project; Model 6 uses one column and names, so
+  less chrome in a space (232 px against 288) and nothing to learn. Model 5 shows every project's mark and switches in one
+  press; Model 6 shows one and switches in two. Model 5's desktop follows the phone's app bar; Model 6's desktop follows
+  the phone's drawer, and the app bar stays as decided beside it.
+
+**Open for this model:**
+
+1. What the project part shows when no project is open: the last project used (the planner's lean, so the column never
+   changes shape), or an empty switcher.
+2. Which personal places sit in the top part beyond Today, Calendar, To-do and Map ("personal things" in Thomas's words):
+   Inbox (the bell's list), My work, Manage for owners.
+3. Whether the switcher carries a mark for the other projects (the `o2` above), and what it counts.
+4. Whether picking a project in the switcher opens its overview or where the person left it (Model 5's answer: the
+   overview the first time, then where they left it).
 
 ## Also considered: no top level
 
@@ -597,25 +819,38 @@ there (Today's lead is that space's next thing).
 
 ## The models side by side
 
-| | 1. Thin top level | 2. Work hub | 3. Spaces as lenses | 4. One sidebar tree | 5. The app rail |
-|---|---|---|---|---|---|
-| What the top level is for | A doorway into spaces | The person's work across spaces, with its own nav | The main place to work | The top of one tree | The person's places, the same on every screen |
-| Where a person lands | Home (Today and cards) | Today | The work list | Today | Today (the hub) |
-| The cross-project view | No place for it | My work, its own page | It is the whole top level | Not given by the model | Today's Work view |
-| The switcher | Two places | Space rows in the hub's nav | Lenses | The tree | The rail's icons |
-| The sidebar's job | Space level only | Both levels, swapped | None at top | Both levels at once | Rail for the environment, nav for the space |
-| Destinations | Hidden in the menu | In the hub's nav | Views of the work area | In the tree | Views of Today |
-| Phone | As decided | As decided; My work inside Today | Changes decision 6 | As decided, plus a drawer | As decided, the same model |
-| Decisions it changes | None | Left nav decision 6 | Gateways (home-vision), phone decision 6 | Left nav decisions 1 and 6 | Left nav decision 6 |
-| Canvas width in a space | Full | Full | Full | Less on every page | Less by 56 px |
-| Size to build | None | M | XL, every module | M | M to L |
-| New sight | None | None | None, but every module needs a cross-space part | None | None |
-| Best fit | Any, thinly | Projects, School | Projects | Three to ten spaces | Every template |
-| Poorest fit | A leader of many projects | Social, Gaming | Gaming, Social, Travel | One space, or thirty | Many spaces with like names |
+| | 1. Thin top level | 2. Work hub | 3. Spaces as lenses | 4. One sidebar tree | 5. The app rail | 6. One column, one project |
+|---|---|---|---|---|---|---|
+| What the top level is for | A doorway into spaces | The person's work across spaces, with its own nav | The main place to work | The top of one tree | The person's places, the same on every screen | The person's places, above the open project |
+| Where a person lands | Home (Today and cards) | Today | The work list | Today | Today (the hub) | Today |
+| The cross-project view | No place for it | My work, its own page | It is the whole top level | Not given by the model | Today's Work view | Not given by the model; Today or a top row |
+| The switcher | Two places | Space rows in the hub's nav | Lenses | The tree | The rail's icons | One switcher, names, one project shown |
+| The sidebar's job | Space level only | Both levels, swapped | None at top | Both levels at once | Rail for the environment, nav for the space | Both levels at once, one project |
+| Destinations | Hidden in the menu | In the hub's nav | Views of the work area | In the tree | Views of Today | In the column's top part |
+| Phone | As decided | As decided; My work inside Today | Changes decision 6 | As decided, plus a drawer | As decided, the same model | As decided, plus the drawer |
+| Decisions it changes | None | Left nav decision 6 | Gateways (home-vision), phone decision 6 | Left nav decisions 1 and 6 | Left nav decision 6 | Left nav decision 6, one-bar decision 6 |
+| Canvas width in a space | Full less the space nav (232 px, 56 folded) | The same as Model 1 | The same as Model 1 (the work area has no nav) | Less on every page (232 px, 56 folded) | Less by 56 px (288 open, 112 folded) | The same as Model 1 |
+| Folded | The space nav's strip | Either nav's strip | Nothing to fold at the top | A strip of initials | The rail is already 56 px; the space nav folds | One strip; one project's disc |
+| Size to build | None | M | XL, every module | M | M to L | M |
+| New sight | None | None | None, but every module needs a cross-space part | None | None | None |
+| Best fit | Any, thinly | Projects, School | Projects | Three to ten spaces | Every template | Any number of spaces, by name |
+| Poorest fit | A leader of many projects | Social, Gaming | Gaming, Social, Travel | One space, or thirty | Many spaces with like names | A person switching between projects all day |
 
 ## The planner's honest read
 
 This is analysis for Thomas to react to, not a decision.
+
+There were five models only because five were drawn; the numbers are the order of drawing, not a ranking, and the
+planner's lean happens to be Model 5 because the planner drew its own model last.
+
+**Updated 2026-12-20, with Model 6.** Model 6 answers the two weaknesses this read gave Model 5: the icons (it uses names)
+and the chrome in a space (one column, the same width as today). It is also the closest to what is built, since its bottom
+part is today's space nav. What it gives up against Model 5 is every project's mark in view and one-press switching, and the
+desktop no longer mirrors the phone's app bar (it mirrors the phone's drawer instead). The planner now reads Models 5 and 6
+as level, and which leads turns on one question for Thomas: does a person need to see and reach every project at a glance
+(Model 5), or is one project at a time, by name, enough (Model 6)? For a leader with a handful of projects who checks them
+through Today, Model 6 is the plainer of the two; for one who hops between projects all day, Model 5. In either, Model 2's
+My work belongs in Today as its Work view. The text below is the read as first written, before Model 6.
 
 **Fits best: Model 5, with Model 2's My work as its Work view.** The phone's two levels and its app bar are already
 Thomas's decisions; Model 5 is the only one where the desktop follows the same model instead of a different one, so a
@@ -633,7 +868,8 @@ phone's app bar, needs a cross-space part from every module, and splits the prod
 together down there. It fits Projects and little else among the seven templates.
 
 **Would rule out Model 4 as the model, and keep its idea.** Seeing both levels at once is good, but the tree costs canvas
-width on every page and shows places, not work; Model 5's rail gives the same always-there levels in 56 px.
+width on every page and shows places, not work; Model 5's rail gives the same always-there levels in 56 px. Model 6 keeps
+the same idea without the tree: both levels at once, one project at a time, at today's width.
 
 **Would rule out Model 1 as the end state.** It is the baseline and costs nothing, but it leaves the top level as Thomas
 described it, an empty promise, and has no place for the view he asked for.
@@ -644,6 +880,7 @@ described it, an empty promise, and has no place for the view he asked for.
 |---|---|---|---|
 | The cross-project read | `GET /api/today`, `readableSpacesOf`, `refScope` (`server/today.js`, `server/index.js`) | (1) use it; (2) a longer form of the same read only if My work must pass Today's rows | Every model reads the same rows under the same sight |
 | A left nav at the top level (Models 2, 4) | `public/space-nav.js`, the left nav in a space | (2) extend core once: the same piece draws the top level's list | One nav piece, not a second sidebar |
+| One column with your places above the project (Model 6) | `public/space-nav.js` draws the switcher, its menu, the workspaces, Set up and the fold; the phone drawer draws it (plan-left-nav-layout step 6) | (2) extend core once: the same piece gains the top part and is drawn on Home and the destination pages | The bottom part is built; no second nav |
 | The rail and the app bar (Model 5) | Nothing built; `public/phone-bar.js` planned in plan-phone-app | (2) extend core once: one piece, drawn as a rail wide and as a bar on a phone | The phone's bar is being built anyway |
 | The destinations' entries | `destinationTools()` in `public/primary-nav.js`, `GET /api/destinations` | (1) use them, drawn in a new place | No module change |
 | Calendar and Map as views (Models 3, 5) | The destination parts (`surfaces.destination`, `mountModule` with `destination`) | (1) use them | Calendar, Maps, Places and To-do already have parts |
@@ -658,8 +895,9 @@ Nothing until Thomas picks a model. For whichever he picks, the build would star
 
 1. **Move the destinations out of the profile menu** into the chosen model's place (experience-design, size S). Every model
    but Model 1 does this, and it can be tried on its own.
-2. **The navigation piece** of the chosen model: the hub's nav (2), the tree (4) or the rail with the phone's app bar (5)
-   (experience-design, size M).
+2. **The navigation piece** of the chosen model: the hub's nav (2), the tree (4), the rail with the phone's app bar (5) or
+   the one column with the top part (6) (experience-design, size M). In every model it folds as the space nav does today
+   (decision above).
 3. **The cross-project view** (My work, or Today's Work view): a page drawn from `GET /api/today` (experience-design, size
    M), with a longer read only if needed (server-development, size S).
 
@@ -671,7 +909,8 @@ Model 3 would need a plan of its own, with a step per module.
   the new place in one press, and the profile menu no longer lists it.
 - Step 2 seen live at 1920, 1280, 1000 and 390 px, light and dark, with one space and with at least ten: the level a person
   is on is marked (`aria-current`), every space in the nav is one the person is a member of, a guest sees none of it, and
-  the canvas keeps its width rules.
+  the canvas keeps its width rules; the fold works as today (the 56 px strip, remembered, folded by default from 641 to
+  1200 px).
 - Step 3 by `tools/check-today.mjs` for any read it adds: a space the person is not a member of gives no row, a module
   their role cannot read there names nothing, a guest gets 403; and seen live: every row opens its object in its space.
 - Not checkable here: whether a model makes the top level feel like a place to work rather than an empty promise, which
@@ -679,4 +918,5 @@ Model 3 would need a plan of its own, with a step per module.
 
 ## What is not decided
 
-Everything in this document. No model is chosen, and none of the leans above is a decision.
+Everything in this document except the fold (decision above). No model is chosen, and none of the leans above is a
+decision. Model 6 has four questions of its own ("Open for this model"); they matter only if Thomas takes it.
