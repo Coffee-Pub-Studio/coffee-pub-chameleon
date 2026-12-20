@@ -3286,6 +3286,7 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
     if (destroyed) return; // closed while its parts loaded: nothing to start
     const root = container.shadowRoot || container.attachShadow({ mode: 'open' }); // a start again keeps the root it made and fills it afresh
     root.replaceChildren();
+    container.setAttribute('data-in-page-module', ''); // the space's call keys leave single letters typed in here to the module
     // system.css after host.css, as the app's pages load it (the design system's tokens and roles; their :root is dropped here, so the module reads the page's, inherited).
     // The base styles and the module's own each in a <style> of their own: Print lifts the module's @page rules, never the base's (moduleSheets).
     const baseStyle = document.createElement('style');

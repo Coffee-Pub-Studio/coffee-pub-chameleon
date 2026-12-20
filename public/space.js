@@ -8978,7 +8978,15 @@ document.addEventListener('keyup', onKeyUp);
 // event.target is only the root's host, so the field itself is the first thing on the event's path.
 function typing(event) {
   const target = (event.composedPath && event.composedPath()[0]) || event.target;
-  return Boolean(target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable));
+  if (event.isComposing || event.key === 'Process') return true; // a word being composed with an input method
+  return Boolean(target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable
+    || (target.matches && target.matches('[role=textbox], [role=searchbox], [role=combobox]'))));
+}
+// Whether the key came from inside a module that runs in the page (module-host.js marks its container): the module has
+// the keyboard, so a single letter is its own.
+function inModule(event) {
+  const path = event.composedPath ? event.composedPath() : [];
+  return path.some((node) => node.hasAttribute && node.hasAttribute('data-in-page-module'));
 }
 // Where focus last went by keyboard (see pressesControl): taken as focus moves, after a key or a pointer press, so a
 // script's focus counts as whatever the person did last (a menu picked by mouse gives its button focus back by mouse).
@@ -9040,12 +9048,16 @@ function onKey(event) {
     turnMicOn().then(reflectMic).catch(() => {});
     return;
   }
+  // A module that handled the key (the Whiteboard's tool letters, its Cmd+D) has the keyboard: the call leaves it, and a
+  // held key repeating does not flip a toggle.
+  if (event.defaultPrevented || event.repeat) return;
   // Configurable mute/camera shortcuts (Cmd/Ctrl+D and +E by default, same
   // as Google Meet) check first since they carry a modifier the plain
   // single-letter shortcuts below intentionally reject.
   if (hotkeyMatches(event, prefs.muteKey)) { toggleMic(); event.preventDefault(); return; }
   if (hotkeyMatches(event, prefs.camKey)) { toggleCam(); event.preventDefault(); return; }
   if (event.metaKey || event.ctrlKey || event.altKey) return;
+  if (inModule(event)) return; // a letter typed inside a module is the module's, used or not
   const key = event.key.toLowerCase();
   if (key === 'm') toggleMic();
   else if (key === 'v') toggleCam();

@@ -375,7 +375,7 @@ test('actions.list passes a valid ref on, cleaned, and drops a bad one; the drop
     return event.code === code && event.shiftKey === parts.includes('Shift') && event.ctrlKey === parts.includes('Ctrl') && event.altKey === parts.includes('Alt') && event.metaKey === parts.includes('Meta');
   };
   const el = (tagName, role, parent) => {
-    const e = { tagName, role, parent, isContentEditable: false };
+    const e = { tagName, role, parent, isContentEditable: false, attrs: [], hasAttribute: (a) => e.attrs.includes(a) };
     e.matches = (sel) => sel.split(',').map((s) => s.trim()).some((s) => {
       const m = /^\[role=([a-z]+)\]$/.exec(s);
       return m ? e.role === m[1] : s.toUpperCase() === e.tagName;
@@ -392,14 +392,14 @@ test('actions.list passes a valid ref on, cleaned, and drops a bad one; the drop
     const mic = [];
     const doc = { ...listening(), visibilityState: 'visible', body: { classList: { contains: (c) => inSpace && c === 'in-space' } } };
     const win = listening();
-    const h = new Function('document', 'window', 'prefs', 'call', 'hotkeyMatches', 'reflectMic', 'inCall', 'isAway', `let pttHeld = false;\n// the page's turnMicOn opens its own microphone first when none is published; here one is, so it only turns it on\nconst turnMicOn = () => call.localParticipant.setMicrophoneEnabled(true);\n${src}\nreturn { onKey, onKeyUp };`)(
-      doc, win, { ptt: true, pttKey, muteKey: 'Mod+KeyD', camKey: 'Mod+KeyE' }, { localParticipant: { setMicrophoneEnabled: (on) => { mic.push(on); return Promise.resolve(); } } }, hotkeyMatches, () => {}, inCall, isAway);
+    const h = new Function('document', 'window', 'prefs', 'call', 'hotkeyMatches', 'reflectMic', 'inCall', 'isAway', 'toggleMic', 'toggleCam', `let pttHeld = false;\n// the page's turnMicOn opens its own microphone first when none is published; here one is, so it only turns it on\nconst turnMicOn = () => call.localParticipant.setMicrophoneEnabled(true);\n${src}\nreturn { onKey, onKeyUp };`)(
+      doc, win, { ptt: true, pttKey, muteKey: 'Ctrl+KeyD', camKey: 'Ctrl+KeyE' }, { localParticipant: { setMicrophoneEnabled: (on) => { mic.push(on); return Promise.resolve(); } } }, hotkeyMatches, () => {}, inCall, isAway, () => mic.push('mic'), () => mic.push('cam'));
     const prevented = [];
     for (const [type, target, code = pttKey, extra = {}] of steps) {
       if (type === 'blur' || type === 'pagehide') { for (const fn of win.heard[type] || []) fn({ type, target: win }); continue; }
       if (type === 'hidden' || type === 'visible') { doc.visibilityState = type; for (const fn of doc.heard.visibilitychange || []) fn({ type: 'visibilitychange', target: doc }); continue; }
       const event = { type, code, key: code === 'Space' ? ' ' : code.replace(/(Left|Right)$/, ''), repeat: false, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false,
-        ...extra, target, composedPath: () => [target], preventDefault() { prevented.push(type); } };
+        composedPath: () => [target], ...extra, target, preventDefault() { prevented.push(type); } };
       // As in the browser: a key goes to the window's capture listeners first, then the page's; pointer presses and
       // focus to what the document hears.
       if (type === 'keydown') { for (const fn of win.heard.keydown || []) fn(event); h.onKey(event); } else if (type === 'keyup') h.onKeyUp(event);
@@ -419,7 +419,34 @@ test('actions.list passes a valid ref on, cleaned, and drops a bad one; the drop
   const click = (target, focused = target) => [['pointerdown', target], ['focusin', focused]];
   const link = el('A', null, body);
   const shift = { shiftKey: true };
+  // The call's single keys (M mic, V camera, Cmd or Ctrl+D mic) and what stops them: a key a module marked handled, a letter
+  // from inside an in-page module's container (a shadow root's host carries data-in-page-module, so it is on the path), a held
+  // key repeating, a word being composed and a custom field marked role=combobox.
+  const host = el('DIV', null, body);
+  host.attrs.push('data-in-page-module');
+  const inside = el('CANVAS', null, host); // under the shadow root: the path runs from here up through the host
+  const combo = el('DIV', 'combobox', body);
+  const typed = (target, key, extra = {}, path = [target]) => [['keydown', target, 'Key' + key.toUpperCase(), { key, composedPath: () => path, ...extra }]];
+  const mic = { mic: ['mic'], prevented: ['keydown'] };
+  const none = { mic: [], prevented: [] };
+  const keyCases = [
+    ['M on the page toggles the microphone', typed(body, 'm'), mic],
+    ['V on the page toggles the camera', typed(body, 'v'), { mic: ['cam'], prevented: ['keydown'] }],
+    ['a key a module handled does nothing (the Whiteboard picks Select with V)', typed(body, 'v', { defaultPrevented: true }), none],
+    ['a key a handler marked handled from inside a shadow root does nothing', typed(inside, 'v', { defaultPrevented: true }, [inside, host, body]), none],
+    ['Cmd/Ctrl+D a module handled (its Duplicate) does not also mute', typed(body, 'd', { ctrlKey: true, code: 'KeyD', defaultPrevented: true }), none],
+    ['Ctrl+D on the page still toggles the microphone', typed(body, 'd', { ctrlKey: true, code: 'KeyD' }), mic],
+    ['Ctrl+D from inside a module still toggles the microphone when unhandled', typed(inside, 'd', { ctrlKey: true, code: 'KeyD' }, [inside, host, body]), mic],
+    ['a letter from inside a module container is the module\'s', typed(inside, 'm', {}, [inside, host, body]), none],
+    ['a held key repeating does not flip the microphone back', [...typed(body, 'm'), ...typed(body, 'm', { repeat: true })], mic],
+    ['a key being composed does nothing', typed(body, 'm', { isComposing: true }), none],
+    ['a Process key (an input method) does nothing', typed(body, 'Process', { code: 'KeyM' }), none],
+    ['a letter typed in a role=combobox does nothing', typed(combo, 'm'), none],
+    ['a letter typed in a role=textbox does nothing', typed(el('DIV', 'textbox', body), 'm'), none],
+    ['a letter typed in a role=searchbox does nothing', typed(el('DIV', 'searchbox', body), 'm'), none],
+  ];
   const cases = [
+    ...keyCases,
     ['Space on the page talks', press(body), talks],
     ['Space on a button reached by keyboard presses it', [...tabTo(button), ...press(button)], leaves],
     ['Space on a [role=button] reached by keyboard presses it', (() => { const b = el('DIV', 'button', body); return [...tabTo(b), ...press(b)]; })(), leaves],
