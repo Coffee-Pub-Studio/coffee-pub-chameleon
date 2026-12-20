@@ -111,7 +111,8 @@ test('the list has every built-in and every added airline, each marked Built in,
   assert.equal(by('ZZ').built, null);
   const names = entries.map((e) => e.name);
   assert.deepEqual(names, [...names].sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' })), 'by name');
-  assert.equal(by('WN').checked, '', 'not checked yet while checked is null');
+  assert.equal(by('AA').checked, '', 'not checked yet while checked is null');
+  assert.equal(by('WN').checked, '2026-12', 'a checked entry shows its month');
   assert.equal(airlineEntries([], [{ ...wn, checked: '2026-11', aliases: [] }])[0].checked, '2026-11');
 });
 test('a search finds an airline by any word of its name, its code or an alias', () => {
