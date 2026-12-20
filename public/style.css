@@ -2296,7 +2296,7 @@ body.in-space .subnav {
   line-height: var(--leading-ui);
 }
 
-/* A row of a switch list (switch-list.js) is a choice row (system.css): the module's icon, its name and note, the switch. */
+/* A row of a switch list (switch-list.js) is a choice row (system.css): the switch, the module's icon, its name and note. */
 /* The phone's tab bar's holder (space.js, #modules-menu inside it; canvas.js fills the tabs): drawn only where the
    window is a phone's width (the registry hides it wider, where the Layout menu is the list). */
 .module-chooser {
@@ -8551,16 +8551,12 @@ body.in-space .sdk-banner[data-page-banner="template"], body:not(.in-space) .sdk
   .slot-pick-wrap .slot-hint.say { visibility: visible; opacity: 1; }
 }
 
-/* A list of switches, each with its line under it (Module Configuration's Calendar sharing and Top bar sections). A
+/* A list of switches, each with its line under it (Module Configuration's Calendar sharing and Menu sections). Each row is
+   as wide as the list, so the switches stand on one left edge and the words beside them (the switch row, system.css). A
    switch that can't be used is dimmed; the line under it, which then says why, keeps its full colour. */
 .checks.switch-list {
   display: grid;
-  justify-items: start;
   gap: 2px;
-}
-
-.switch-list .hint {
-  margin: 0 0 12px 32px;
 }
 
 .switch-list .sdk-choice-row.disabled {

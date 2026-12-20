@@ -499,7 +499,7 @@ export function createSpaceSetup(deps) {
   const spaceWord = () => word('space');
   const membersWord = (cap = false) => word('member', { many: true, cap });
   const modulesWord = (cap = false) => word('module', { many: true, cap });
-  // A switch row (the form standard's .sdk-choice-row): its words, an optional helper under them, the switch at the end.
+  // A switch row (the form standard's .sdk-choice-row): the switch on the left (drawn first by system.css), its words, an optional helper under them.
   const switchRow = (id, label, hint = '') => `<label class="sdk-choice-row"><span class="sdk-choice-text"><span class="sdk-choice-label">${label}</span>${hint ? `<span class="sdk-choice-desc">${hint}</span>` : ''}</span><input type="checkbox" class="sdk-switch" role="switch" id="${id}"></label>`;
   const tabLabel = (id) => tabLabelOf(id);
   // A group of a section (the form standard's .sdk-section): its title, then its fields. `id` is its data-section, what the
