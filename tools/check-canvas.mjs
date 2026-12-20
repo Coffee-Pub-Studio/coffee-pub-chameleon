@@ -1528,11 +1528,12 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
       ${helpers}
       return { setAway, toggleCam, restartCamera, showAway, set call(c) { call = c; }, set inCall(v) { inCall = v; }, get isAway() { return isAway; } };
     `)(
-      { Source: { Camera: 'camera' } }, () => ({ classList: { toggle() {}, add() {}, remove() {} }, dataset: {} }),
+      { Source: { Camera: 'camera' } }, (id) => ({ classList: { toggle(cls, on) { if (id === 'away-toggle' && cls === 'off') awayButton.off = Boolean(on); }, add() {}, remove() {} }, dataset: {} }),
       () => {}, () => {}, () => {}, (identity, on, message) => overlays.set(identity, on ? `away${message ? `: ${message}` : ''}` : 'here'),
       (text) => { said = text; }, async () => {}, () => ({ deviceId: prefs.camId }), prefs, (patch) => patches.push(patch),
     );
     const prefs = { background: 'none', camId: 'first' };
+    const awayButton = { off: false }; // #away-toggle's .off, the button's Back look
     const overlays = new Map();
     const patches = [];
     let said = '';
@@ -1609,6 +1610,29 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
     await back;
     assert.equal(race.isAway, true, 'away again');
     assert.equal(racer.isMicrophoneEnabled, false, 'Back then away before the microphone came on leaves it off');
+    // Away, then Back clicked while the microphone is still going off (Thomas, 2026-12-20): Back wins, and the button, the
+    // state and the live stream all say Back, so the next click is Away again and not a button stuck on Back.
+    const quick = make();
+    let micOff;
+    const slow = {
+      ...me, isMicrophoneEnabled: true, isCameraEnabled: true, cameraOpened: 0,
+      setMicrophoneEnabled(on) {
+        if (on) { this.isMicrophoneEnabled = true; return Promise.resolve(); }
+        return new Promise((resolve) => { micOff = () => { this.isMicrophoneEnabled = false; resolve(); }; });
+      },
+    };
+    quick.call = { state: 'connected', localParticipant: slow };
+    patches.length = 0;
+    const going = quick.setAway(true);
+    await Promise.resolve();
+    assert.equal(awayButton.off, true, 'the button says Back at once, not after the microphone and camera have gone off');
+    await quick.setAway(false);
+    micOff();
+    await going;
+    assert.equal(quick.isAway, false, 'Back during the wait is back');
+    assert.equal(awayButton.off, false, 'and the button is not left saying Back over it');
+    assert.equal(patches.at(-1)?.away, false, 'and the last thing said on the live stream is Back');
+    assert.equal(slow.isCameraEnabled, true, 'and the camera is not turned off after Back');
   } catch (err) {
     fail('public/space.js', `away must be said on the live stream, and the camera kept off while away: ${err.message}`);
   }

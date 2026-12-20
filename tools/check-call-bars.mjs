@@ -405,6 +405,12 @@ async function runPopout(browser, S, conference) {
     await click('layout'); s = await tab.eval(STATE(D)); out.layout = s.layout !== s0.layout;
     await click('away-toggle'); s = await tab.eval(STATE(D)); out.away = s.away !== s0.away;
     if (out.away) { await tab.eval(`${D}.getElementById('away-cancel').click()`); await sleep(300); }
+    // Away, then Away's own button again: back (the Away button did not go Back on a second click, 2026-12-20).
+    const AWAY_ON = `${D}.getElementById('away-toggle').classList.contains('off')`;
+    await click('away-toggle'); await tab.eval(`${D}.getElementById('away-form').requestSubmit()`); await sleep(800);
+    const wentAway = await tab.eval(AWAY_ON);
+    await click('away-toggle'); await sleep(500);
+    out.back = wentAway && !(await tab.eval(AWAY_ON));
     const dead = Object.keys(out).filter((k) => !out[k]);
     if (dead.length) failures.push(`${where}, ${label}: the call's controls did not respond: ${dead.join(', ')}`);
     return dead.length ? `NOT responding: ${dead.join(', ')}` : 'respond';
