@@ -1162,8 +1162,8 @@ body.in-space .home-body {
 
 /* The cards (space.js renderSpaces): as many side by side as the width holds until space.js lays them out (layoutCards): then two or
    three columns by width (one on a phone), each column two tracks (--home-cols), and each card's span set so no card is alone on a row
-   and the last row's cards share its width. A quiet card, the cards of spaces I may only join or ask for, the asides and the ghost card
-   each take the whole width, one line. */
+   and the last row's cards share its width. A quiet card is a card like the rest, after them. The cards of spaces I may only join or
+   ask for, the asides and the ghost card each take the whole width, one line. */
 .space-list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
@@ -1228,12 +1228,12 @@ body.in-space .home-body {
 
 /* A card that is a door (not the one-line kinds): lifted off the page by a soft shadow, and a little more under the pointer. The
    shadow and the lift ease; with prefers-reduced-motion the card does not move. */
-.home-main .space-choice:not([data-quiet], .joinable, .requestable, .aside) {
+.home-main .space-choice:not(.joinable, .requestable, .aside) {
   box-shadow: var(--shadow-1);
   transition: background var(--motion-fast), box-shadow var(--motion-base) var(--ease-out), transform var(--motion-base) var(--ease-out);
 }
 
-.home-main .space-choice:not([data-quiet], .joinable, .requestable, .aside):has(a.sdk-open):hover {
+.home-main .space-choice:not(.joinable, .requestable, .aside):has(a.sdk-open):hover {
   box-shadow: var(--shadow-3);
   transform: translateY(-2px);
 }
@@ -1310,7 +1310,7 @@ body.in-space .home-body {
 }
 
 /* On a card that is a door the name wraps (two lines at most) rather than lose its end; the one-line kinds keep the ellipsis. */
-.space-choice:not([data-quiet], .joinable, .requestable, .aside) .space-choice-name {
+.space-choice:not(.joinable, .requestable, .aside) .space-choice-name {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -1549,9 +1549,9 @@ body.in-space .home-body {
   white-space: nowrap;
 }
 
-/* One line: a quiet card (nothing needs me there), a space I may join or ask for, and an aside. The disc smaller, the name and its
+/* One line: a space I may join or ask for, and an aside. The disc smaller, the name and its
    sentence side by side, the buttons at the end. */
-.space-choice:is([data-quiet], .joinable, .requestable, .aside) {
+.space-choice:is(.joinable, .requestable, .aside) {
   grid-column: 1 / -1;
   flex-direction: row;
   flex-wrap: wrap;
@@ -1560,31 +1560,44 @@ body.in-space .home-body {
   padding: var(--pad-row-y) var(--pad-row-x);
 }
 
-.space-choice:is([data-quiet], .joinable, .requestable, .aside) .space-choice-mono {
+.space-choice:is(.joinable, .requestable, .aside) .space-choice-mono {
   width: 32px;
   height: 32px;
   font-size: var(--text-14);
 }
 
-.space-choice:is([data-quiet], .joinable, .requestable, .aside) .space-choice-head {
+.space-choice:is(.joinable, .requestable, .aside) .space-choice-head {
   align-items: center;
 }
 
-.space-choice:is([data-quiet], .joinable, .requestable, .aside) .space-choice-title {
+.space-choice:is(.joinable, .requestable, .aside) .space-choice-title {
   flex-direction: row;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0 var(--space-3);
 }
 
-.space-choice:is([data-quiet], .joinable, .requestable, .aside) .space-choice-name {
+.space-choice:is(.joinable, .requestable, .aside) .space-choice-name {
   font-size: var(--text-16);
 }
 
+/* A quiet card (nothing needs me there, Thomas 2026-12-20): the same card as the rest; its sentence, "Nothing needs you here", is a
+   small status line under the name, and the card goes on to say what it has. */
 .space-choice[data-quiet] .space-choice-lead {
   color: var(--text-muted);
   font-size: var(--text-13);
   font-weight: var(--weight-regular);
+}
+
+/* Who is in it and my last visit ("4 people · Last visit 3 days ago"), on a card that does not need me. */
+.space-choice-about {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-13);
+}
+
+.space-choice-about[hidden] {
+  display: none;
 }
 
 /* A phone: the card keeps its name, its sentence, its phase words and pace, its track and its foot; "in the call" keeps the number. */
@@ -1593,7 +1606,7 @@ body.in-space .home-body {
     display: none;
   }
 
-  .space-choice:is([data-quiet], .joinable, .requestable, .aside) {
+  .space-choice:is(.joinable, .requestable, .aside) {
     min-height: 44px;
   }
 
@@ -7749,7 +7762,7 @@ body.chat-window {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .home-main .space-choice:not([data-quiet], .joinable, .requestable, .aside):has(a.sdk-open):hover {
+  .home-main .space-choice:not(.joinable, .requestable, .aside):has(a.sdk-open):hover {
     transform: none;
   }
 }

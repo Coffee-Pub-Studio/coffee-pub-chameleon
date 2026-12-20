@@ -24,8 +24,9 @@
  *   - phase 3, where things stand, as cards (plan-home-vision.md, decision 8, the 5b picture): Home's space cards draw from the
  *     read's `spaces` and `needs` (a seeded answer: its order, one sentence of what the space needs from me, its phase words with
  *     the pace's arrow and words, the thin track, the Budget bar with its words and age, "N new since ..." and the faces), in the
- *     server's order with the quiet ones ("Nothing needs you here", one line, and "· N finished this week" when the row says more
- *     than 0) last, the first that needs me the large one, each
+ *     server's order with the quiet ones last (the same card, Thomas 2026-12-20: "Nothing needs you here" a small status line, then
+ *     who is in it, "N finished this week" in the foot when the row says more than 0, and its module buttons; never one line, and
+ *     each starts a row of its own after the rest), the first that needs me the large one, each
  *     with one link (one stop) that enters its space; a space's and a fact's markup-like words drawn as text; an owner's ask row
  *     opens where it is answered (the bell's link, "/?setup=<space>#members"); a failing read still leaves a card per space, by
  *     name, that enters it; a person with one space has one card and still lands on Today, one with none has no cards and no
@@ -40,7 +41,7 @@
  *     space). At 390 the week is one line of the shared day chips (#1829: Late first, then Today and six days, 44px, inside the strip)
  *     and only the picked column is drawn under it (Late to start; a tap on Today's chip shows today's entries); wider, no chips;
  *   - the module buttons (`doors`): a button a module on a card, named "Open <module> in <space>", with its needs count as a badge;
- *     each is one more stop on the card; 44px at 390; a button enters its space with that module open; none on a quiet card. At most
+ *     each is one more stop on the card; 44px at 390; a button enters its space with that module open; a quiet card has its own. At most
  *     four: with more, those that need me first (the most first), then module order, then a quiet More; four or fewer, all in order.
  *   - a space's overview (plan-home-vision.md, phase 6, first cut): More and the card's Overview link (one more stop each) open
  *     "/?overview=<space>" in Home's place: Back to Home, the name, the card's sentence, Enter, the phase words with the pace and the
@@ -534,8 +535,11 @@ async function main() {
             bMoney: !b.querySelector('[data-money]').hidden,
             work: a.querySelector('[data-work]').hidden ? '' : a.querySelector('[data-work-words]').textContent, workPct: a.querySelector('[data-work] .sdk-progress-fill')?.style.getPropertyValue('--pct') || '', workHidden: a.querySelector('[data-work] .sdk-progress')?.getAttribute('aria-hidden') || '', bWork: !b.querySelector('[data-work]').hidden,
             aLead: a.querySelector('[data-lead]').textContent, bLead: b.querySelector('[data-lead]').textContent, bLeadTone: b.querySelector('[data-lead]').dataset.tone || '',
-            fresh: b.querySelector('[data-new]').textContent, aFresh: a.querySelector('[data-new]').textContent, bFresh0: [...document.querySelectorAll('#spaces .space-choice[data-space]:not([data-space="'+${JSON.stringify(A)}+'"]):not([data-space="'+${JSON.stringify(B)}+'"]) [data-new]')].map((x) => x.textContent), sum: document.getElementById('today-summary').textContent, faces: b.querySelectorAll('[data-faces] .sdk-avatar').length,
-            sizes: rows.map((c) => c.dataset.size || ''), quiet: rows.filter((c) => c.hasAttribute('data-quiet')).map((c) => ({ id: c.dataset.space, lead: c.querySelector('[data-lead]').textContent, where: !c.querySelector('[data-where]').hidden, foot: !c.querySelector('[data-foot]').hidden, h: Math.round(c.getBoundingClientRect().height) })),
+            fresh: b.querySelector('[data-new]').textContent, aFresh: a.querySelector('[data-new]').textContent, bFresh0: [...document.querySelectorAll('#spaces .space-choice[data-space]:not([data-space="'+${JSON.stringify(A)}+'"]):not([data-space="'+${JSON.stringify(B)}+'"]):not([data-space="'+${JSON.stringify(Q1)}+'"]) [data-new]')].map((x) => x.textContent), sum: document.getElementById('today-summary').textContent, faces: b.querySelectorAll('[data-faces] .sdk-avatar').length,
+            sizes: rows.map((c) => c.dataset.size || ''), quiet: rows.filter((c) => c.hasAttribute('data-quiet')).map((c) => ({ id: c.dataset.space, lead: c.querySelector('[data-lead]').textContent, where: !c.querySelector('[data-where]').hidden, foot: !c.querySelector('[data-foot]').hidden, fresh: c.querySelector('[data-new]').hidden ? '' : c.querySelector('[data-new]').textContent, about: c.querySelector('[data-about]').hidden ? '' : c.querySelector('[data-about]').textContent, h: Math.round(c.getBoundingClientRect().height), top: Math.round(c.getBoundingClientRect().top), w: Math.round(c.getBoundingClientRect().width) })),
+            listW: Math.round(document.getElementById('spaces').getBoundingClientRect().width),
+            after: rows.filter((c) => c.matches('[data-quiet], [data-unread]')).map((c) => c.dataset.space),
+            lastBusyBottom: Math.max(0, ...rows.filter((c) => !c.matches('[data-quiet], [data-unread]')).map((c) => Math.round(c.getBoundingClientRect().bottom))),
             initial: b.querySelector('[data-initial]').textContent,
             stops: rows.map(stops), links: rows.map((c) => c.querySelectorAll('a.sdk-open[data-go]').length), hrefs: rows.map((c) => c.querySelector('a.sdk-open[data-go]')?.getAttribute('href')),
             said: a.querySelector('[data-said]').textContent, describedBy: a.querySelector('a[data-go]').getAttribute('aria-describedby'),
@@ -555,10 +559,11 @@ async function main() {
         expect(r.lateMark.length === 1 && r.lateMark[0] === '2:Late: Proofread the menu page|Linden Bakery · 2 days', `${size}: the week's Late column is ${JSON.stringify(r.lateMark)}`);
         expect(r.bLeadMarks === 2, `${size}: Linden Bakery's sentence has ${r.bLeadMarks} late marks, not 2`);
         // The module buttons: Linden Bakery's two (To-do with its one need as a badge, Calendar with none), named for the space, in module
-        // order and no More; a quiet card none.
+        // order and no More; a quiet card its own (Spring Garden's To-do), and no More.
         const bi = r.order.indexOf(B); const ai = r.order.indexOf(A);
         expect(JSON.stringify(r.doors[bi]?.map((d) => [d.door, d.label, d.text, d.badge])) === JSON.stringify([['todo', 'Open To-do in Linden Bakery, 1 needs you', 'To-do1', '1'], ['calendar', 'Open Calendar in Linden Bakery', 'Calendar', '']]) && r.doorsGroup === 'Open in Linden Bakery' && r.more[bi]?.length === 0, `${size}: Linden Bakery's module buttons are ${JSON.stringify(r.doors[bi])} (${r.doorsGroup}, More ${JSON.stringify(r.more[bi])})`);
-        expect(r.doors.every((d, i) => !r.quiet.some((q) => q.id === r.order[i]) || (d.length === 0 && r.more[i].length === 0 && r.ovl[i].length === 0)), `${size}: module buttons or Overview on a quiet card ${JSON.stringify(r.doors)}`);
+        const q1i = r.order.indexOf(Q1); const q2i = r.order.indexOf(Q2);
+        expect(JSON.stringify(r.doors[q1i]?.map((d) => d.door)) === JSON.stringify(['todo']) && r.more[q1i]?.length === 0 && r.doors[q2i]?.length === 0 && r.ovl[q1i]?.[0] === `/?overview=${Q1}`, `${size}: the quiet cards' module buttons are ${JSON.stringify([r.doors[q1i], r.doors[q2i]])} (Overview ${JSON.stringify(r.ovl[q1i])})`);
         // Portugal's six: To-do (2) and Polls (1) first, then Calendar and Chat in module order; Notes and Files behind a quiet More.
         expect(JSON.stringify(r.doors[ai]?.map((d) => d.door)) === JSON.stringify(['todo', 'polls', 'calendar', 'chat']), `${size}: Portugal's four module buttons are ${JSON.stringify(r.doors[ai]?.map((d) => d.door))}`);
         expect(r.more[ai]?.length === 1 && r.more[ai][0].text === 'More' && r.more[ai][0].label === '2 more in Portugal: the overview' && /\bbtn-quiet\b/.test(r.more[ai][0].cls), `${size}: Portugal's More is ${JSON.stringify(r.more[ai])}`);
@@ -590,7 +595,7 @@ async function main() {
         expect(r.bLead === '1 thing is 2 days late.' && r.bLeadTone === 'danger' && r.aLead === '2 things need you.', `${size}: the sentences are "${r.bLead}" (${r.bLeadTone}), "${r.aLead}"`);
         expect(/^3 new since \S.* · 1 finished this week$/.test(r.fresh) && r.aFresh === '3 finished this week, 2 fewer than last week', `${size}: what is new says "${r.fresh}" (Portugal's: "${r.aFresh}")`);
         // Finished this week (phase 12): 1 (singular) on Linden Bakery with no week before (no comparison), 3 on Portugal against 5 the
-        // week before, nothing said in the foot of cards whose row says 0 (or of a quiet card); the summary adds the sums, Spring Garden's
+        // week before, nothing said in the foot of cards whose row says 0; the summary adds the sums, Spring Garden's
         // 2 with them (6 against 5).
         expect(r.bFresh0.every((t) => !/finished/.test(t)), `${size}: a card with none finished says "${r.bFresh0}"`);
         expect(/\b6 things finished this week, 1 more than last week\.$/.test(r.sum), `${size}: the summary is "${r.sum}"`);
@@ -599,16 +604,21 @@ async function main() {
         // The work bar (plan-home-vision.md, principle 7): one bar per project, the numbers in words, only where the read counts the work.
         expect(r.work === '3 of 8 done' && r.workPct === '38%' && r.workHidden === 'true' && !r.bWork, `${size}: the work line is "${r.work}" (${r.workPct}, aria-hidden ${r.workHidden}; Linden's shown: ${r.bWork})`);
         expect(r.faces === 1 && r.initial === 'L', `${size}: ${r.faces} faces on Linden Bakery, not 1 (initial "${r.initial}")`);
-        // The first card that needs me is the large one; a space with nothing for me is one quiet line, after the rest.
+        // The first card that needs me is the large one; a space with nothing for me is the same card, after the rest.
         expect(r.sizes[0] === 'large' && r.sizes.slice(1).every((x) => x !== 'large'), `${size}: the card sizes are ${JSON.stringify(r.sizes)}`);
         expect(r.quiet.every((q) => !q.where) && !r.quiet.some((q) => q.id === A || q.id === B), `${size}: the quiet cards are ${JSON.stringify(r.quiet)}`);
-        // A quiet card is one line and says what was finished there this week when anything was, in that line (not in a foot): Spring
-        // Garden "Nothing needs you here · 2 finished this week", Book Club "Nothing needs you here" alone.
+        // A quiet card is a card (Thomas, 2026-12-20): "Nothing needs you here" as its status line, who is in it ("Just you": the seeded
+        // spaces hold only the person), and what was finished there this week in its foot: Spring Garden "2 finished this week", Book
+        // Club none. Each is a card, not a one-line row: never the list's whole width beside another column, and they start below the
+        // cards that need me.
         const q1 = r.quiet.find((q) => q.id === Q1); const q2 = r.quiet.find((q) => q.id === Q2);
-        expect(q1 && q1.lead === 'Nothing needs you here · 2 finished this week' && !q1.foot && q2 && q2.lead === 'Nothing needs you here' && !q2.foot && r.quiet.length === 2, `${size}: the quiet cards are ${JSON.stringify(r.quiet)}`);
-        expect(r.quiet.every((q) => q.h <= (size === 390 ? 80 : 60)), `${size}: a quiet card is more than one line ${JSON.stringify(r.quiet)}`);
-        const firstQuiet = r.order.findIndex((id) => r.quiet.some((q) => q.id === id));
-        expect(firstQuiet === -1 || r.order.slice(firstQuiet).every((id) => r.quiet.some((q) => q.id === id)), `${size}: a card that needs me comes after a quiet one (${JSON.stringify(r.order)})`);
+        expect(q1 && q1.lead === 'Nothing needs you here' && q1.foot && q1.fresh === '2 finished this week' && q2 && q2.lead === 'Nothing needs you here' && !q2.foot && r.quiet.length === 2, `${size}: the quiet cards are ${JSON.stringify(r.quiet)}`);
+        expect(r.quiet.every((q) => q.about === 'Just you'), `${size}: the quiet cards do not say who is in them ${JSON.stringify(r.quiet)}`);
+        expect(r.quiet.every((q) => q.top >= r.lastBusyBottom && (size === 390 || q.w < r.listW - 1)), `${size}: a quiet card is a full-width row or shares a row with a card that needs me ${JSON.stringify(r.quiet)} (list ${r.listW}, cards that need me end at ${r.lastBusyBottom})`);
+        // After the cards that need me: the quiet ones, then any the read does not speak of (data-unread: here the spaces the seeded
+        // read leaves out), which say nothing of what they need.
+        const firstQuiet = r.order.findIndex((id) => r.after.includes(id));
+        expect(firstQuiet === -1 || r.order.slice(firstQuiet).every((id) => r.after.includes(id)), `${size}: a card that needs me comes after a quiet one (${JSON.stringify(r.order)}, after ${JSON.stringify(r.after)})`);
         expect(r.pwn === 0 && r.imgs === 0 && r.said.includes(evil), `${size}: a fact's markup ran (${r.pwn}, ${r.imgs} images)`);
         expect(r.links.every((n) => n === 1) && r.stops.every((n, i) => n === 1 + r.doors[i].length + r.more[i].length + r.ovl[i].length), `${size}: cards' links ${JSON.stringify(r.links)}, stops ${JSON.stringify(r.stops)}: not one link each and one stop more a module button, More and Overview`);
         expect(r.hrefs.every((h, i) => h === `/#join=${r.order[i]}`) && r.describedBy === `space-said-${A}`, `${size}: the cards' links are ${JSON.stringify(r.hrefs)} (${r.describedBy})`);
@@ -727,7 +737,7 @@ async function main() {
         const ids = [...read.spaces.filter((x) => !quiet(x)), ...read.spaces.filter(quiet)].map((x) => x.id);
         expect(await until(tab, `[...document.querySelectorAll('#spaces .space-choice')].map((c) => c.dataset.space).join() === ${JSON.stringify(ids.join())}`, 'the server\'s order'), `the cards are not the read's spaces in its order, the quiet ones last (${ids.join()})`);
         expect(await tab.eval(`[...document.querySelectorAll('#spaces .space-choice-name')].some((n) => n.textContent === '<img src=x onerror="window.__pwn=1">') && !window.__pwn`), 'a markup-like space name is not drawn as text');
-        // The module buttons are the read's `doors`, in its order, on every card that is not quiet.
+        // The module buttons are the read's `doors`, in its order, on every card, quiet or not (Thomas, 2026-12-20).
         const drawn = await tab.eval(`Object.fromEntries([...document.querySelectorAll('#spaces .space-choice')].map((c) => [c.dataset.space, [...c.querySelectorAll('[data-doors] button[data-door]')].filter((b) => b.getClientRects().length).map((b) => b.dataset.door)]))`);
         const capped = (doors) => {
           if (doors.length <= 4) return doors;
@@ -735,7 +745,7 @@ async function main() {
           return [...needing, ...doors.filter((d) => !needing.includes(d))].slice(0, 4);
         };
         for (const x of read.spaces) {
-          const want = quiet(x) ? [] : capped(x.doors || []).map((d) => d.module);
+          const want = capped(x.doors || []).map((d) => d.module);
           expect(JSON.stringify(drawn[x.id] || []) === JSON.stringify(want), `${x.name}: the module buttons are ${JSON.stringify(drawn[x.id])}, the read's doors ${JSON.stringify(want)}`);
         }
         expect(read.spaces.some((x) => !quiet(x) && (x.doors || []).length >= 3), `no card that needs mia has three doors in the read (${JSON.stringify(read.spaces.map((x) => [x.name, (x.doors || []).length]))})`);

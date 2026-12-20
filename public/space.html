@@ -127,7 +127,8 @@
   <!-- A space's card on Home (plan-home-vision.md, 5b): drawn by space.js (renderSpaces, paintSpaceCard). Its one link is the name
        (.sdk-open: the whole card enters). Under the name one sentence of what it needs from me; then the phase words with the pace,
        the thin track, the Budget bar where there is one, and at the foot what is new and the faces of those there now. A card with
-       nothing for me is one quiet line (data-quiet). -->
+       nothing for me (data-quiet) is the same card: "Nothing needs you here" small under the name, then what it has, with its
+       description and who is in it (data-about). -->
   <template id="space-choice">
     <article class="space-choice sdk-card sdk-card-home">
       <div class="space-choice-main">
@@ -145,6 +146,7 @@
             <span class="sdk-status space-choice-call" data-tone="ok" data-call hidden><i class="fa-solid fa-video" aria-hidden="true"></i><span data-call-n></span><span class="space-choice-call-words"> in the call</span></span>
           </span>
         </div>
+        <p class="hint space-choice-desc" hidden></p>
         <p class="space-choice-where" data-where hidden><span class="space-choice-words" data-words></span><span class="sdk-pace space-choice-pace" data-pace hidden><i class="sdk-pace-arrow" aria-hidden="true"></i><span class="sdk-pace-words" data-pace-words></span></span></p>
         <span class="sdk-journey space-choice-track" data-thin data-track aria-hidden="true" hidden></span>
         <p class="space-choice-phase-of" data-phase-of hidden></p>
@@ -156,7 +158,7 @@
           <p class="space-choice-money-words"><span data-money-words></span> <span class="space-choice-age" data-age hidden></span></p>
           <span class="sdk-progress sdk-progress-sm space-choice-money-bar" aria-hidden="true"><span class="sdk-progress-fill"></span></span>
         </div>
-        <p class="hint space-choice-desc" hidden></p>
+        <p class="space-choice-about" data-about hidden></p>
         <!-- The foot: what is new and the faces, then under a hairline the module buttons: at most four (those that need me first),
              then More, which opens the overview. The foot sits at the card's bottom, so cards in a row end together. -->
         <div class="space-choice-foot" data-foot hidden>
