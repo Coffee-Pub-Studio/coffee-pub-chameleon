@@ -321,6 +321,8 @@
         if (dlRichGridAt(PM, state)) return dlRichGridCommand(PM, 'gridDown')(state, dispatch, view);
         const fence = dlRichFence(PM, state);
         if (fence) { if (dispatch) dispatch(fence); return true; }
+        const linked = dlRichAutolinkAtCaret(PM, state);
+        if (linked && dispatch) { dispatch(linked); state = state.apply(linked); }
         const row = rowAt(state);
         return PM.splitListItem(N.list_item, row && row.attrs.checked !== null ? { checked: false } : undefined)(state, dispatch);
       },

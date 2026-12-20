@@ -944,6 +944,21 @@ test('a bare address is made a link by the space after it: https, www and email;
   assert.equal(ed.getText(), 'a https://example.com/x b\n', 'written as the words typed, no marks around it');
   assert.deepEqual(marksOf(ed), [['a ', ''], ['https://example.com/x', 'link'], [' b', '']]);
 });
+test('Enter after a bare address makes it a link before the line breaks; any other Enter is as before', () => {
+  const para = typedIn('', 'see https://example.com/x');
+  key(para, 'Enter'); // outside a list the base keys break the line; the link is made first
+  assert.deepEqual(linksOf(para.state().doc), ['https://example.com/x']);
+  const plain = typedIn('', 'see example');
+  key(plain, 'Enter');
+  assert.deepEqual(linksOf(plain.state().doc), []);
+  const listed = open('- go www.example.org\n');
+  listed.dispatch(listed.state().tr.setSelection(PM.TextSelection.create(listed.state().doc, 3 + 'go www.example.org'.length)));
+  assert.equal(key(listed, 'Enter'), true);
+  assert.deepEqual(linksOf(listed.state().doc), ['https://www.example.org'], 'in a list row too');
+  listed.dispatch(listed.state().tr.insertText('next'));
+  assert.deepEqual(linksOf(listed.state().doc), ['https://www.example.org'], 'the new row is not a link');
+  assert.equal(listed.getText(), '- go www.example.org\n- next\n', 'written as the words typed');
+});
 test('link: "[words](address)" closes into a link for an address the reader allows', () => {
   for (const [address, href] of [['https://example.com/a?b=1&c=2', 'https://example.com/a?b=1&c=2'], ['http://example.com', 'http://example.com'], ['mailto:ana@example.com', 'mailto:ana@example.com'], ['HTTPS://Example.com/x', 'https://Example.com/x']]) {
     const ed = typedIn('', `see [the site](${address})`);
