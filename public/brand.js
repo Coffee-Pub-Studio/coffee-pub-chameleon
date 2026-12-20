@@ -583,7 +583,7 @@ async function loadDestinations({ wide, inMenuOnly }) {
   destinationEls.clear();
   for (const { menu } of destinationTools(list, { path: window.location.pathname.toLowerCase() })) {
     // In a space the view (space.js, the menu's first entries on a phone) is the one entry: not two Calendars in one menu.
-    // Only the places the person keeps on (their profile's Left column, space-nav.js placeOn), as the wide column shows them.
+    // Only the places the person keeps on (their profile's Left nav, space-nav.js placeOn), as the wide column shows them.
     const id = menu.id.slice('menu-dest-'.length);
     for (const [t, visible] of [[menu, () => inMenuOnly() && !inSpace && placeOn(id, placeChoice())]]) {
       const { current, overlay, href, ...tool } = t;
@@ -600,7 +600,7 @@ async function loadDestinations({ wide, inMenuOnly }) {
   markDestinations();
   document.dispatchEvent(new CustomEvent('app:destinations', { detail: { destinations: destinationList } }));
 }
-// The bar's destinations again, once they may have changed (Show in the top bar, on a module's configuration page).
+// The bar's destinations again, once they may have changed (a place's switch on Manage > Left nav).
 export function refreshDestinations() {
   if (destinationVisibility) return loadDestinations(destinationVisibility);
   return Promise.resolve();

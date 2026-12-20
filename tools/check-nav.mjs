@@ -2115,7 +2115,7 @@ test('destinations: brand.js registers them from GET /api/destinations, wider on
   assert.match(brand, /loadDestinations\(\{ wide: \(\) => wide\(\) && signedIn\(\), inMenuOnly \}\);/);
   assert.match(load, /for \(const id of destinationIds\) nav\.unregister\(id\);/, 'asked again, the old entries go first');
   assert.match(brand, /export function refreshDestinations\(\)/, 'a page can ask again');
-  assert.match(fs.readFileSync(path.join(ROOT, 'public/module-config.js'), 'utf8'), /refreshDestinations\(\); \/\/ the bar's entry comes or goes/, 'a module\'s configuration asks again after its Show in the top bar switch');
+  assert.match(fs.readFileSync(path.join(ROOT, 'public/module-config.js'), 'utf8'), /refreshDestinations\(\); \/\/ the bar's entry comes or goes/, 'Manage > Left nav asks again after a place\'s switch');
   assert.match(load, /window\.location\.pathname\.toLowerCase\(\)/, '/CALENDAR is current too');
   // A guest's bar and the host console return before the menu's entries are registered, so they have no entry.
   const sys = brand.slice(brand.indexOf('function registerSystemTools('), brand.indexOf('loadDestinations({'));

@@ -169,12 +169,14 @@ async function main() {
         // Every section of the settings place (plan-settings-cleanup.md, step 3) by its own row: the old row of tabs is gone,
         // each row opens its section, the module places among them.
         const tabs = await tab.eval(`[...document.querySelectorAll('#manage-tabs .sdk-place-item')].filter((b) => !b.hidden).map((b) => b.dataset.tab)`);
-        for (const want of ['basics', 'signin', 'joining', 'language', 'look', 'roles', 'agents', 'template', 'ai', 'users', 'spaces', 'about', 'log', 'modules', 'module-conference', 'module-stream', 'module-assistant', 'you']) expect(tabs.includes(want), `${size}: no ${want} section`);
+        for (const want of ['basics', 'signin', 'joining', 'language', 'look', 'leftnav', 'roles', 'agents', 'template', 'ai', 'users', 'spaces', 'about', 'log', 'modules', 'module-conference', 'module-stream', 'module-assistant', 'you']) expect(tabs.includes(want), `${size}: no ${want} section`);
         // Account leads the list (Thomas, 2026-12-20); no Others: every module that is on has its own place, Conference first and
         // the rest by the name each is shown as.
         expect(tabs[0] === 'you' && !tabs.includes('others') && !(await tab.eval(`!!document.getElementById('manage-tab-others') || !!document.getElementById('others-list')`)), `${size}: the list does not start with Account, or Others is still there (${tabs.join(', ')})`);
         const placeNames = await tab.eval(`[...document.querySelectorAll('#manage-tabs .sdk-place-item[data-tab^="module-"]')].filter((b) => !b.hidden && b.dataset.tab !== 'module-conference').map((b) => b.textContent.trim())`);
         expect(placeNames.length > 2 && placeNames.every((n, i) => !i || placeNames[i - 1].localeCompare(n) <= 0), `${size}: the module places are not in order by name (${placeNames.join(', ')})`);
+        // Left nav (Thomas, 2026-12-20) comes right after Look.
+        expect(tabs.indexOf('leftnav') === tabs.indexOf('look') + 1, `${size}: Left nav is not right after Look (${tabs.join(', ')})`);
         expect(tabs.indexOf('module-conference') === tabs.indexOf('modules') + 1, `${size}: Conference's place is not first after Turn on`);
         expect(await tab.eval(`!document.getElementById('subtabs') && !document.getElementById('env-subtabs') && !document.getElementById('module-subtabs') && !document.querySelector('[id^="tab-"]')`), `${size}: the old row of tabs, or an old tab, is left`);
         const click = async (sel) => { await tab.eval(`document.querySelector(${JSON.stringify(sel)}).click()`); await sleep(700); };

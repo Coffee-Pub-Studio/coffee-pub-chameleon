@@ -18,7 +18,7 @@ import { createSettingsPlace, writePreview, moreHtml } from '/settings-place.js'
 import { previewWelcome } from '/welcome-note.js';
 import { mountAgentPage, agentName } from '/agent-page.js';
 import { drawMadeMark } from '/made-mark.js';
-import { moduleConfigMarkup, drawModuleConfig } from '/module-config.js';
+import { moduleConfigMarkup, drawModuleConfig, drawPlaceSwitches } from '/module-config.js';
 import { nav } from '/nav-bar.js';
 import { mountAiForm } from '/ai-form.js';
 import { openHostMenu } from '/host-menu.js';
@@ -90,16 +90,17 @@ function imgUrl(key, slot) {
 // The address names the section: #basics, #signin, ..., #users, #agent/<key>, #modules (Turn on), #modules/<id> (a module's
 // place, or its card under Turn on while it is off), #you, #template and #template/<id>/<part>. With no address it opens
 // Basics, as it did before You led the list.
-const OWN_SECTIONS = ['basics', 'signin', 'joining', 'language', 'look', 'roles', 'agents', 'template', 'ai'];
+const OWN_SECTIONS = ['basics', 'signin', 'joining', 'language', 'look', 'leftnav', 'roles', 'agents', 'template', 'ai'];
 const LIST_SECTIONS = ['users', 'spaces', 'about', 'log'];
-const SECTION_ICON = { basics: 'sliders', signin: 'right-to-bracket', joining: 'user-plus', language: 'language', look: 'palette', roles: 'user-shield', agents: 'robot', template: 'shapes', ai: 'wand-magic-sparkles', users: 'users', spaces: 'door-open', about: 'circle-info', log: 'list-ul', modules: 'toggle-on', you: 'user' };
-const sectionLabel = (id) => ({ basics: 'Basics', signin: 'Sign-in', joining: 'Joining', language: 'Language', look: 'Look', roles: 'Roles', agents: 'Agents', template: 'Template', ai: 'AI', users: 'Users', spaces: word('space', { many: true, cap: true }), about: 'About', log: 'Log', modules: 'Turn on', you: 'Account' })[id] || id;
+const SECTION_ICON = { basics: 'sliders', signin: 'right-to-bracket', joining: 'user-plus', language: 'language', look: 'palette', leftnav: 'bars-staggered', roles: 'user-shield', agents: 'robot', template: 'shapes', ai: 'wand-magic-sparkles', users: 'users', spaces: 'door-open', about: 'circle-info', log: 'list-ul', modules: 'toggle-on', you: 'user' };
+const sectionLabel = (id) => ({ basics: 'Basics', signin: 'Sign-in', joining: 'Joining', language: 'Language', look: 'Look', leftnav: 'Left nav', roles: 'Roles', agents: 'Agents', template: 'Template', ai: 'AI', users: 'Users', spaces: word('space', { many: true, cap: true }), about: 'About', log: 'Log', modules: 'Turn on', you: 'Account' })[id] || id;
 const sectionLede = (id) => ({
   basics: 'Its name and icon, and the note people see first.',
   signin: 'What people see when they sign in.',
   joining: 'How new people get in.',
   language: 'Language, time and money for everyone here.',
   look: 'Colours, reactions, and the pictures people show as.',
+  leftnav: 'The places in everyone\'s left nav.',
   roles: 'What each kind of person can do.',
   agents: 'AI helpers that work here through a token.',
   template: `What this ${word('environment')} starts from: its words, tabs and ${word('module', { many: true })}.`,
@@ -267,6 +268,7 @@ function onSection(id) {
   if (id === 'template') showTplPart(want.tpl ? want.tpl.part : tplPart, want.tpl ? want.tpl.id : tplId);
   if (id === 'about') showCredits();
   if (id === 'log') showLog();
+  if (id === 'leftnav') showLeftNav();
   const mod = moduleOfSection(id);
   modulePart = mod;
   if (mod && mod !== 'conference') place.section(id).append($('module-part-module')); // the one copy, in the place shown
@@ -288,6 +290,17 @@ function onSection(id) {
       if (field) field.focus({ preventScroll: true });
     });
   }
+}
+// Left nav (Thomas, 2026-12-20): the places everyone's left nav may show, one switch each (module-config.js,
+// drawPlaceSwitches), drawn again each time it opens, since a module turned on or a map file chosen changes them. It waits
+// for the module list.
+let leftNavDraw = 0;
+async function showLeftNav() {
+  if (!modulesLoaded) return; // loadModules() calls again once the list is in
+  const draw = ++leftNavDraw;
+  const live = () => draw === leftNavDraw && current === 'leftnav';
+  const count = await drawPlaceSwitches($('leftnav-places'), { modules: installedModules, status: $('leftnav-status'), live });
+  if (live()) $('leftnav-none').hidden = count > 0;
 }
 const sectionHash = (id) => (id === 'template' ? tplHash() : id === 'users' && agentKey ? `agent/${encodeURIComponent(agentKey)}` : moduleOfSection(id) ? `modules/${encodeURIComponent(moduleOfSection(id))}` : id);
 // The About tab's Open-source software list (#773): public/credits.json, drawn once, as text and never as markup. A group
@@ -1597,6 +1610,7 @@ async function loadModules() {
   else if (moduleOfSection(current)) drawModuleTab();
   renderModuleNames();
   renderTemplateNote();
+  if (current === 'leftnav') showLeftNav();
   loadActivity();
   // Say on the tab itself when an update is waiting, so it is seen without opening it.
   const updates = bundledModules.filter((b) => b.update).length;
@@ -2030,10 +2044,9 @@ async function loadAiUse() {
 let moduleFilter = 'all';
 const hasUpdate = (id) => bundledModules.some((b) => b.id === id && b.update);
 // A module can be configured when it has settings the admin chooses for the server (what its tab's Settings shows).
-// A module has a configuration when it has environment settings, takes part in calendar sharing (GET /api/modules'
-// `sharing`), or its page is a top bar destination's main part (Show in the top bar): plan-space-calendars.md, section 4.
-const isDestinationMain = (m) => (m.surfaces?.destination || []).some((p) => p && p.part === 'main');
-const isConfigurable = (m) => !m.outdated && !m.needsUpdate?.length && ((m.settings || []).some((d) => d.scope === 'environment') || m.sharing === true || isDestinationMain(m));
+// A module has a configuration when it has environment settings or takes part in calendar sharing (GET /api/modules'
+// `sharing`): plan-space-calendars.md, section 4. Its place in the left nav is on Left nav, not here.
+const isConfigurable = (m) => !m.outdated && !m.needsUpdate?.length && ((m.settings || []).some((d) => d.scope === 'environment') || m.sharing === true);
 const canTurnOn = (m) => !m.enabled && !m.outdated;
 const moduleMatches = (m) => moduleFilter === 'updates' ? hasUpdate(m.id) : moduleFilter === 'approval' ? waitsForApproval(m) : moduleFilter === 'configurable' ? isConfigurable(m) : moduleFilter === 'available' ? canTurnOn(m) : true;
 // The built-in modules each filter shows: every one under All; Conference under Configurable while it has its tab, and

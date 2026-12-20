@@ -2,8 +2,9 @@
 // Manage > Modules (#264; admin.js draws them with drawModuleConfig()).
 // Owners and the admin. Every module gets a page, so a module with many settings is not squeezed into a shared box.
 // Above the module's own settings, the host draws the environment switches that belong to the module
-// (plan-space-calendars.md, section 4, decision 11): Calendar sharing for a module that takes part in it, and Show in
-// the top bar for a module whose page is a top bar destination's main part. Neither names a module.
+// (plan-space-calendars.md, section 4, decision 11): Calendar sharing for a module that takes part in it. It names no
+// module. The left nav's places (Show in the menu) are on Manage > Left nav, drawn by drawPlaceSwitches() below
+// (Thomas, 2026-12-20): one place for them, not each module's page.
 import { loadBranding, api, renderTopbar, renderPageBar, wireOverlayBack, word, fill, hasOwnerRights, refreshDestinations } from '/brand.js';
 import { renderModuleSettings } from '/module-settings.js';
 import { confirmDialog } from '/confirm.js';
@@ -22,8 +23,8 @@ function say(el, text, error = false) {
   if (text && !error) sayTimers.set(el, setTimeout(() => { el.textContent = ''; }, 3000));
 }
 
-// The top bar's destinations the host knows (server/destinations.js), each with the setting that shows it and the line
-// under its switch. A module offers one by declaring its main part (surfaces.destination).
+// The left nav's places the host knows (server/destinations.js), each with the setting that shows it and the line under
+// its switch. A module offers one by declaring its main part (surfaces.destination).
 const DESTINATIONS = [
   { id: 'calendar', key: 'showCalendar', hint: () => fill('Events and tasks from every {space} in one place.') },
   { id: 'map', key: 'showMap', hint: () => fill('Places from every {space} on one map.') },
@@ -158,13 +159,11 @@ export async function drawModuleConfig(m, { live = () => true, modules = null } 
   }
 }
 
-// Draws the host's sections this module has: Calendar sharing (m.sharing) and Show in the top bar (a destination's main
-// part). Each switch is saved as it is flipped (PATCH /api/settings) and redrawn from the answer, since otherCalendars
-// follows calendarFeeds until it is set. Answers whether any section is shown.
+// Draws the host's section this module has: Calendar sharing (m.sharing). Each switch is saved as it is flipped (PATCH
+// /api/settings) and redrawn from the answer, since otherCalendars follows calendarFeeds until it is set. Answers whether
+// the section is shown.
 async function wireHostSections(m, name, live = () => true) {
-  const sharing = m.sharing === true;
-  const mains = DESTINATIONS.filter((d) => (m.surfaces?.destination || []).some((p) => p && p.id === d.id && p.part === 'main'));
-  if (!sharing && !mains.length) return false;
+  if (m.sharing !== true) return false;
   let settings;
   let publishedUrl = ''; // the published calendar's address just made: answered once, kept only until the page is left
   let approver = false; // owners and the admin approve a module's update, so its reason links them to Modules
@@ -192,12 +191,11 @@ async function wireHostSections(m, name, live = () => true) {
     hint.textContent = reason || hint.dataset.own;
     if (reason && link) hint.append(' ', modulesLink());
   };
-  const save = async (input, key, status, after) => {
+  const save = async (input, key, status) => {
     try {
       const answer = await api('PATCH', '/api/settings', { [key]: input.checked });
       if (answer && answer.settings) settings = answer.settings;
-      drawAll();
-      if (after) after();
+      drawSharing();
       say(status, 'saved');
     } catch (err) {
       input.checked = !input.checked;
@@ -233,82 +231,122 @@ async function wireHostSections(m, name, live = () => true) {
     $('published-new').hidden = !address.on;
     $('published-off').hidden = !address.on;
   };
-  const drawTopBar = () => {
-    const reasons = settings.topBarReasons || {};
-    for (const d of mains) {
-      const why = typeof reasons[d.id] === 'string' ? reasons[d.id] : '';
-      drawSwitch($(`set-show-${d.id}`), $(`show-${d.id}-hint`), settings[d.key] === true, why);
-    }
+  $('cfg-sharing').hidden = false;
+  if (!m.enabled) {
+    $('sharing-off').hidden = false;
+    $('sharing-off').textContent = `${name} is off, so none of these work yet.`;
+  }
+  for (const s of SHARING) $(s.input).addEventListener('change', (event) => save(event.target, s.key, $('calendar-feeds-status')));
+  const makePublished = async () => {
+    const made = await api('POST', '/api/settings/published-calendar', {});
+    publishedUrl = made.url;
+    settings = { ...settings, publishedCalendarFeed: { on: true, made: made.made, readAt: null } };
+    drawPublished();
+    $('published-copy').focus();
   };
-  const drawAll = () => {
-    if (sharing) drawSharing();
-    if (mains.length) drawTopBar();
-  };
-  if (sharing) {
-    $('cfg-sharing').hidden = false;
-    if (!m.enabled) {
-      $('sharing-off').hidden = false;
-      $('sharing-off').textContent = `${name} is off, so none of these work yet.`;
-    }
-    for (const s of SHARING) $(s.input).addEventListener('change', (event) => save(event.target, s.key, $('calendar-feeds-status')));
-    const makePublished = async () => {
-      const made = await api('POST', '/api/settings/published-calendar', {});
-      publishedUrl = made.url;
-      settings = { ...settings, publishedCalendarFeed: { on: true, made: made.made, readAt: null } };
+  const publishedStatus = $('published-status');
+  $('published-make').addEventListener('click', async () => {
+    try { await makePublished(); say(publishedStatus, 'address made'); } catch (err) { say(publishedStatus, failure(err), true); }
+  });
+  $('published-new').addEventListener('click', async () => {
+    if (!await confirmDialog({ title: 'Make a new address?', message: 'The old address stops working for everyone who has it.', action: 'Make new', kind: 'destructive' })) return;
+    try { await makePublished(); say(publishedStatus, 'new address made'); } catch (err) { say(publishedStatus, failure(err), true); }
+  });
+  $('published-off').addEventListener('click', async () => {
+    if (!await confirmDialog({ title: "Turn off the published calendar's address?", message: 'It stops working for everyone who has it.', action: 'Turn off', kind: 'destructive' })) return;
+    try {
+      await api('DELETE', '/api/settings/published-calendar');
+      publishedUrl = '';
+      settings = { ...settings, publishedCalendarFeed: { on: false, made: null, readAt: null } };
       drawPublished();
-      $('published-copy').focus();
-    };
-    const publishedStatus = $('published-status');
-    $('published-make').addEventListener('click', async () => {
-      try { await makePublished(); say(publishedStatus, 'address made'); } catch (err) { say(publishedStatus, failure(err), true); }
-    });
-    $('published-new').addEventListener('click', async () => {
-      if (!await confirmDialog({ title: 'Make a new address?', message: 'The old address stops working for everyone who has it.', action: 'Make new', kind: 'destructive' })) return;
-      try { await makePublished(); say(publishedStatus, 'new address made'); } catch (err) { say(publishedStatus, failure(err), true); }
-    });
-    $('published-off').addEventListener('click', async () => {
-      if (!await confirmDialog({ title: "Turn off the published calendar's address?", message: 'It stops working for everyone who has it.', action: 'Turn off', kind: 'destructive' })) return;
-      try {
-        await api('DELETE', '/api/settings/published-calendar');
-        publishedUrl = '';
-        settings = { ...settings, publishedCalendarFeed: { on: false, made: null, readAt: null } };
-        drawPublished();
-        say(publishedStatus, 'address turned off');
-      } catch (err) { say(publishedStatus, failure(err), true); }
-    });
-    $('published-copy').addEventListener('click', async () => {
-      if (await copyOrShow(publishedUrl)) say(publishedStatus, 'copied');
-    });
-  }
-  if (mains.length) {
-    $('cfg-top-bar').hidden = false;
-    for (const d of mains) {
-      const label = document.createElement('label');
-      label.className = 'sdk-choice-row';
-      // A switch row as the settings place draws one: its words, then the switch (public/space-setup.js, switchRow).
-      const text = document.createElement('span');
-      text.className = 'sdk-choice-text';
-      const words = document.createElement('span');
-      words.className = 'sdk-choice-label';
-      words.textContent = 'Show in the menu';
-      const hint = document.createElement('span');
-      hint.className = 'sdk-choice-desc';
-      hint.id = `show-${d.id}-hint`;
-      hint.textContent = d.hint();
-      text.append(words, hint);
-      const input = document.createElement('input');
-      Object.assign(input, { id: `set-show-${d.id}`, type: 'checkbox', className: 'sdk-switch' });
-      input.setAttribute('role', 'switch');
-      input.setAttribute('aria-describedby', `show-${d.id}-hint`);
-      label.append(text, input);
-      $('top-bar-checks').append(label);
-      input.addEventListener('change', (event) => save(event.target, d.key, $('top-bar-status'), () => {
-        refreshDestinations(); // the bar's entry comes or goes on this page too
-      }));
-    }
-  }
-  drawAll();
+      say(publishedStatus, 'address turned off');
+    } catch (err) { say(publishedStatus, failure(err), true); }
+  });
+  $('published-copy').addEventListener('click', async () => {
+    if (await copyOrShow(publishedUrl)) say(publishedStatus, 'copied');
+  });
+  drawSharing();
   return true;
+}
+
+// The left nav's places for everyone (Manage > Left nav; Thomas, 2026-12-20): one switch per place the host knows whose
+// main module is installed and on (`modules`: GET /api/modules's list), named as the left nav names it (the module's
+// shown name) with the line it always had under it. Each is saved as it is flipped (PATCH /api/settings, showCalendar,
+// showMap or showTodo) and the rows are drawn again from the answer. One the server says cannot show for anyone
+// (topBarReasons: the Map with no map file) is off and disabled, its line the reason and a link to that module's page.
+// Draws into `box` (emptied first) and says what happened in `status`; answers how many switches it drew.
+const mainModuleOf = (destId, modules) => {
+  // As the server chooses (server/destinations.js, mainOf): the bundled one that declares it, else the first by id.
+  const declaring = (Array.isArray(modules) ? modules : [])
+    .filter((m) => m && m.enabled && (m.surfaces?.destination || []).some((p) => p && p.id === destId && p.part === 'main'))
+    .sort((a, b) => a.id.localeCompare(b.id));
+  return declaring.find((m) => m.source === 'bundled') || declaring[0] || null;
+};
+export async function drawPlaceSwitches(box, { modules = [], status = null, live = () => true } = {}) {
+  const places = DESTINATIONS.map((d) => ({ ...d, main: mainModuleOf(d.id, modules) })).filter((d) => d.main);
+  box.replaceChildren();
+  if (!places.length) return 0;
+  const tell = (text, error = false) => { if (status) say(status, text, error); };
+  let settings;
+  try {
+    settings = (await api('GET', '/api/settings')).settings;
+  } catch (err) {
+    if (live()) tell(failure(err), true);
+    return places.length;
+  }
+  if (!live()) return places.length;
+  const rows = places.map((d) => {
+    const name = d.main.displayName || d.main.name;
+    // A switch row as the settings place draws one (public/space-setup.js, switchRow): its words, then the switch.
+    const label = document.createElement('label');
+    label.className = 'sdk-choice-row';
+    const text = document.createElement('span');
+    text.className = 'sdk-choice-text';
+    const words = document.createElement('span');
+    words.className = 'sdk-choice-label';
+    words.textContent = name;
+    const hint = document.createElement('span');
+    hint.className = 'sdk-choice-desc';
+    hint.id = `show-${d.id}-hint`;
+    text.append(words, hint);
+    const input = document.createElement('input');
+    Object.assign(input, { id: `set-show-${d.id}`, type: 'checkbox', className: 'sdk-switch' });
+    input.setAttribute('role', 'switch');
+    input.setAttribute('aria-describedby', hint.id);
+    label.append(text, input);
+    box.append(label);
+    input.addEventListener('change', async () => {
+      try {
+        const answer = await api('PATCH', '/api/settings', { [d.key]: input.checked });
+        if (answer && answer.settings) settings = answer.settings;
+        draw();
+        refreshDestinations(); // the bar's entry comes or goes on this page too
+        tell('saved');
+      } catch (err) {
+        input.checked = !input.checked;
+        tell(failure(err), true);
+      }
+    });
+    return { d, name, label, hint, input };
+  });
+  const draw = () => {
+    const reasons = settings.topBarReasons || {};
+    for (const { d, name, label, hint, input } of rows) {
+      const why = typeof reasons[d.id] === 'string' ? reasons[d.id] : '';
+      input.checked = !why && settings[d.key] === true;
+      input.disabled = Boolean(why);
+      label.classList.toggle('disabled', Boolean(why));
+      hint.textContent = why || d.hint();
+      if (why) {
+        const a = document.createElement('a');
+        a.href = `/admin#modules/${encodeURIComponent(d.main.id)}`;
+        a.textContent = `Go to ${name}`;
+        hint.append(' ', a);
+      }
+    }
+  };
+  draw();
+  return places.length;
 }
 
 // The saved search results of a module that keeps them: counts, and purging (unused ones, unused ones older than a number of days, everything).
