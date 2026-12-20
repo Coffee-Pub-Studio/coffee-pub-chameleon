@@ -7,7 +7,8 @@ the Inbox on a phone, the Add sheet, the "open on a computer" card), server-deve
 block, the notification model, Web Push, the checks), each module agent (one manifest line per module), quality-assurance
 (each step, and the device pass with Thomas), content-manager (the documents once steps land).
 
-**Status:** decided, ready to build, 2026-12-19, by product-planner. All fourteen questions are Thomas's
+**Status:** decided, ready to build, 2026-12-19, by product-planner. Updated 2026-12-20: the step 5 drawings of
+plan-phone-experience (shared sheets and bars) are approved for building, not built (decisions 15 to 21). All fourteen questions are Thomas's
 decisions (1, 3, 6 and 10 on 2026-12-18; 2, 4, 5, 7, 8, 9, 11, 12, 13 and 14 on 2026-12-19; see "Decisions"). No
 question is left open.
 From Thomas, 2026-12-18, typed: "We need to start thinking through having
@@ -448,7 +449,7 @@ kind.
 | # | Step | Who | Size | Blocked by |
 |---|---|---|---|---|
 | 0 | **Decisions.** Done: Thomas has answered every question. Left: the tester device list from plan-phone-experience step 0 and the testers' message about the job order (no code). | Thomas, product-planner | none | |
-| 1 | **The phone foundations**, as plan-phone-experience orders them: step 3 (width and touch rules, `host.screen`), step 4 (history), step 5a then 5 (the drawn bar and the shared sheets). Owned by that plan. | experience-design, server-development | L | that plan's questions 26 to 30 for 5a |
+| 1 | **The phone foundations**, as plan-phone-experience orders them: step 3 (width and touch rules, `host.screen`), step 4 (history), step 5a then 5 (the drawn bar and the shared sheets). Owned by that plan. | experience-design, server-development | L | that plan's questions 26 to 30 for 5a; step 5's drawings are approved (decisions 15 to 21), not built; question 26 stays open |
 | 2 | **`surfaces.phone` in the manifest:** the field and its install checks (`mode`, `add` naming real `actions.provides` entries with at most three drawn fields); `GET /api/modules` reports it; a static check that every bundled module declares one. A module that declares nothing is treated as `desktop` (question 6, decided). | server-development | S | none |
 | 3 | **Every bundled module declares** its `mode` and `add` (one line each, a patch version bump each), from the audit's primary phone tasks (plan-phone-experience decision 4). | each module agent | S each | 2 |
 | 4 | **The host honours it:** `desktop` modules off the bars and the switcher; the "made for a bigger screen" card in the SDK with Send to my computer, Copy link, Share. | experience-design | M | 2 |
@@ -581,6 +582,20 @@ Thomas, 2026-12-19, answering clickable questions in a typed session. Each was t
     (a). Travel's bar is Chat, Itinerary, Calendar, Maps; Projects' is Chat, Project, To-do, Documents.
 14. **The link form for an object (question 14): plan-object-window's `#object=<module>.<kind>.<id>`.** Answer: option
     (a). A notice, the Inbox and a shared link all open an object the same way.
+
+Thomas, 2026-12-20, answering clickable questions in a typed session, on the drawings of plan-phone-experience step 5
+(the Prototype page, "Phone pieces"). Each was the planner's lean and he took it.
+
+15. **The offline banner says how old the page is.** Answer: the plan's sentence plus the page's age, for example "This
+    is what you saw 5 minutes ago." Nothing is cached, so decision 12 and plan-phone-experience's decision 15 still hold.
+16. **The offline banner sits full width under the top bar.**
+17. **The action bar's More is an icon**, named "More actions" for screen readers.
+18. **A sheet that only shows an object has Edit at the foot.** While editing, Save moves to the top bar.
+19. **Bottom sheets keep a Cancel button**, though swiping down and tapping outside also close them.
+20. **A long bottom sheet stops under the top bar.** Its title and Cancel stay put and the list scrolls.
+21. **A Chat message that failed to send stays at the end of the message list**, marked "Not sent", with "Send again".
+
+Question 26 of plan-phone-experience (the bottom bar under the action bar in a call) stays open.
 
 The decisions this plan builds on are plan-phone-experience's 1 to 16 and plan-home-vision's 1 to 14, recorded in those
 plans.
