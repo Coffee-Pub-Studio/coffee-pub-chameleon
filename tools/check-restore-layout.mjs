@@ -269,7 +269,7 @@ try {
     assert.deepEqual([s.areas, s.modules], [0, []], 'closed again: their own arrangement, a blank canvas, not the area');
   });
 
-  await test('the left nav (plan-left-nav-layout.md, step 4): its rows are layoutTabs() in order, a row press shows that workspace and writes the last layout, the strip and the work area start at its right edge; Home has none', async () => {
+  await test('the left nav (plan-left-nav-layout.md, step 4): its rows are layoutTabs() in order, a row press shows that workspace and writes the last layout, the strip and the work area start at its right edge; on Home the same column holds your places and "Choose a <space>" (Model 6)', async () => {
     const made = await api('mia', 'POST', `/api/spaces/${ctx.trip}/workspaces`, { name: 'Nav row' });
     assert.equal(made.status, 201, JSON.stringify(made.json));
     const own = made.json.workspace.id;
@@ -338,10 +338,12 @@ try {
       await tab.key('Escape');
       await sleep(300);
       assert.equal(await tab.eval(`document.activeElement?.id`), 'space-nav-add', 'Escape closes the menu and the keyboard is back on the plus');
-      // Home over the space: no nav.
+      // Home over the space (Model 6, Thomas 2026-12-20): the same column, beside Home, with Today marked and "Choose a <space>"
+      // in place of the space's switcher and workspaces.
       await tab.click('#brand-home-link');
       await sleep(1500);
-      assert.equal(await tab.eval(`Boolean(document.getElementById('space-nav')?.getClientRects().length)`), false, 'no left nav on Home');
+      const home = await tab.eval(`(() => { const n = document.getElementById('space-nav'); return { shown: Boolean(n?.getClientRects().length), inHome: n?.parentElement?.id, today: n?.querySelector('a[data-place="today"]')?.getAttribute('aria-current'), pick: Boolean(document.getElementById('space-nav-pick')?.getClientRects().length), rows: [...n.querySelectorAll('[data-layout-tab]')].filter((b) => b.getClientRects().length).length }; })()`);
+      assert.deepEqual(home, { shown: true, inHome: 'home-body', today: 'page', pick: true, rows: 0 }, 'the column on Home: Today current, the chooser, no workspace rows');
     } finally {
       await api('mia', 'DELETE', `/api/spaces/${ctx.trip}/workspaces/${own}`);
     }
@@ -437,8 +439,8 @@ try {
     await tab.click('#nav-toggle');
     await sleep(500);
     assert.equal(await isOpen(), true);
-    const d = await tab.eval(`(() => { const n = document.getElementById('space-nav'); return { inMenu: Boolean(n.closest('#topbar .nav-right')), cls: n.className, focus: document.activeElement?.classList.contains('space-switcher-button') && n.contains(document.activeElement), first: n.querySelector('.space-nav-head > .space-switcher') !== null, leave: Boolean(document.getElementById('space-nav-leave')?.getClientRects().length), fold: Boolean(document.getElementById('space-nav-fold')?.getClientRects().length), spaces: [...document.querySelectorAll('#topbar .nav-right [id^="menu-space-"]')].filter((e) => e.getClientRects().length).length }; })()`);
-    assert.deepEqual(d, { inMenu: true, cls: 'space-nav space-nav-drawer', focus: true, first: true, leave: true, fold: false, spaces: 0 }, `the nav in the menu, never folded, the switcher first and focused, Leave in it, no fold button, the spaces only in the switcher (${JSON.stringify(d)})`);
+    const d = await tab.eval(`(() => { const n = document.getElementById('space-nav'); return { inMenu: Boolean(n.closest('#topbar .nav-right')), cls: n.className, focus: document.activeElement?.dataset.place === 'today' && n.contains(document.activeElement), first: n.querySelector('.space-nav-head > .space-switcher') !== null, leave: Boolean(document.getElementById('space-nav-leave')?.getClientRects().length), fold: Boolean(document.getElementById('space-nav-fold')?.getClientRects().length), spaces: [...document.querySelectorAll('#topbar .nav-right [id^="menu-space-"]')].filter((e) => e.getClientRects().length).length }; })()`);
+    assert.deepEqual(d, { inMenu: true, cls: 'space-nav space-nav-drawer', focus: true, first: true, leave: true, fold: false, spaces: 0 }, `the nav in the menu, never folded, your places first (Today focused, Model 6), then the switcher, Leave in it, no fold button, the spaces only in the switcher (${JSON.stringify(d)})`);
     // Pick a locked workspace (the Calendar's): the tab bar is its modules, written once as the last layout, the drawer closes.
     const rows = await tab.eval(`[...document.querySelectorAll('#space-nav [data-layout-tab]')].map((b) => b.dataset.layoutTab)`);
     assert.ok(rows.includes('calendar'), `the Calendar is a row (${rows.join(', ')})`);

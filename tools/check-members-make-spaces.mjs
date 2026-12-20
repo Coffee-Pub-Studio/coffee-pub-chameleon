@@ -194,12 +194,12 @@ try {
     };
     const shot = async (tab, name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, `${name}.png`), await tab.shoot()); } };
     const noOverflow = (tab) => tab.eval(`(() => { const r = document.querySelector('dialog.space-add').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1; })()`);
-    // "+ New <trip>": the switcher's last entry wider than a phone, the phone menu's entry on one.
+    // "+ New <trip>": an entry of the left column's switcher wider than a phone (Model 6: #space-nav-pick on Home), the phone menu's entry on one.
     const openNew = async (tab, width) => {
       if (width > 640) {
-        await tab.waitFor('#spaces-switch');
+        await tab.waitFor('#space-nav-pick');
         await sleep(800);
-        await tab.click('#spaces-switch');
+        await tab.click('#space-nav-pick');
         await tab.waitFor('.host-menu-item', 'New trip');
         await tab.click('.host-menu-item', 'New trip');
       } else {
@@ -214,7 +214,7 @@ try {
     };
     const menuHasNew = async (tab, width) => {
       if (width > 640) {
-        await tab.click('#spaces-switch');
+        await tab.click('#space-nav-pick');
         await sleep(700);
         const has = await tab.eval(`[...document.querySelectorAll('.host-menu-item')].some((b) => /New trip/.test(b.textContent))`);
         await tab.key('Escape');
@@ -268,9 +268,9 @@ try {
           // In the switcher, on the next page.
           if (width > 640) {
             const again = await open('/', 'sam', width, mode);
-            await again.waitFor('#spaces-switch');
+            await again.waitFor('#space-nav-pick');
             await sleep(900);
-            await again.click('#spaces-switch');
+            await again.click('#space-nav-pick');
             await again.waitFor('.host-menu-item', name);
             await again.close();
           }
@@ -304,7 +304,7 @@ try {
 
       await test(`at ${width}: a moderator has "+ New trip"; a guest has none`, async () => {
         const mod = await open('/', 'mia', width);
-        await (width > 640 ? mod.waitFor('#spaces-switch') : mod.waitFor('#nav-toggle'));
+        await (width > 640 ? mod.waitFor('#space-nav-pick') : mod.waitFor('#nav-toggle'));
         await sleep(900);
         assert.equal(await menuHasNew(mod, width), true, 'a moderator');
         await mod.close();

@@ -10,7 +10,8 @@ import { word, envWord, setWords, setVerbs } from '/words.js';
 import { themeSwitch, setEnvironmentMode, setAccountMode, themeChanged, watchThemeWithoutStream, forgetThemeMode, toggleThemeMode, useDefaultMode, themeMode as modeNow } from '/theme-mode.js';
 import { loadWelcome, hasWelcome, showWelcome } from '/welcome-note.js';
 import { openSpaceAdd } from '/space-add.js';
-import { profileEntries, profileDestinationLabel, seesUpdates, mayMakeSpace, hostConsoleUrl, switcherEntries, switchPick, bellState, destinationTools, pageAnchor } from '/primary-nav.js';
+import { PLACES_KEY, placeOn, readPlaceChoice } from '/space-nav.js';
+import { profileEntries, seesUpdates, mayMakeSpace, hostConsoleUrl, switcherEntries, switchPick, bellState, destinationTools, pageAnchor, spaceStatusWords } from '/primary-nav.js';
 
 // The words a person reads for each level and role (public/words.js), for every page that already imports from here.
 export { word, envWord, words, fill, applyWords, setWords, setSpaceLook, clearSpaceLook, hasSpaceLook, verb, verbs, setVerbs } from '/words.js';
@@ -319,6 +320,14 @@ export function setInSpace(on) {
   inSpace = Boolean(on);
   nav.draw('primary');
 }
+// A page says when the one left column is drawn (Model 6: space.js, destination.js): its switcher is the column's then, so the
+// Spaces slot (the home word and its caret) leaves the top bar; the brand link still goes Home.
+let columnOn = false;
+export function setColumnOn(on) {
+  if (columnOn === Boolean(on)) return;
+  columnOn = Boolean(on);
+  nav.draw('primary');
+}
 // The space page says when its left nav is the phone menu's drawer (plan-left-nav-layout.md, step 6, board G phone): `name`,
 // the space's name, which the menu button then carries beside its icon, right after the logo, where the switcher was (the
 // switcher is the drawer's, at its top); '' for the plain menu, the button back at the bar's end. The menu's own behaviour
@@ -471,7 +480,7 @@ function registerSystemTools(header) {
     caret.dataset.tip = `Switch ${envWord('space')}`;
     caret.setAttribute('aria-label', caret.dataset.tip);
     caret.addEventListener('click', () => openSwitcher(caret));
-    nav.register({ id: 'spaces-slot', bar: 'primary', zone: 'left', group: 'where', groupOrder: 1, order: 9, element: slot, visible: () => wide() && signedIn() && !inSpace && !pageTabsInBar });
+    nav.register({ id: 'spaces-slot', bar: 'primary', zone: 'left', group: 'where', groupOrder: 1, order: 9, element: slot, visible: () => wide() && signedIn() && !inSpace && !pageTabsInBar && !columnOn });
   }
   // The anchor: where you are, after the Spaces slot (setTopbarLocation; the space page's breadcrumb). On a phone only
   // its last segment shows (style.css).
@@ -548,8 +557,8 @@ function registerSystemTools(header) {
 }
 
 // The destinations (Calendar, Map; plan-calendar-destination.md): from GET /api/destinations, on a phone an entry each in
-// the menu after the Spaces slot's (destinationTools() in primary-nav.js); wider, an entry each in the profile menu
-// (accountMenuItems, plan-one-bar.md decision 6). In a space Calendar and Map are layout tabs (space.js, layoutTabs()),
+// the menu after the Spaces slot's (destinationTools() in primary-nav.js); wider, the left column's places (Model 6,
+// public/left-column.js, which reads destinationsNow() and hears app:destinations). In a space Calendar and Map are layout tabs (space.js, layoutTabs()),
 // which show their composite on the canvas; the space page may still ask destinationsNow() or hear `app:destinations`. While this page is present in a space the
 // menu's entries carry data-overlay-link, so the space page opens them over the space as a page (Away while on the
 // call); a page already over a call keeps its way back (keepingQuery).
@@ -558,6 +567,7 @@ const destinationIds = new Set();
 let destinationVisibility = null;
 let destinationList = []; // what the server lists, as it came
 export const destinationsNow = () => destinationList;
+const placeChoice = () => { try { return readPlaceChoice(localStorage.getItem(PLACES_KEY)); } catch { return {}; } };
 async function loadDestinations({ wide, inMenuOnly }) {
   destinationVisibility = { wide, inMenuOnly };
   let list = [];
@@ -573,7 +583,9 @@ async function loadDestinations({ wide, inMenuOnly }) {
   destinationEls.clear();
   for (const { menu } of destinationTools(list, { path: window.location.pathname.toLowerCase() })) {
     // In a space the view (space.js, the menu's first entries on a phone) is the one entry: not two Calendars in one menu.
-    for (const [t, visible] of [[menu, () => inMenuOnly() && !inSpace]]) {
+    // Only the places the person keeps on (their profile's Left column, space-nav.js placeOn), as the wide column shows them.
+    const id = menu.id.slice('menu-dest-'.length);
+    for (const [t, visible] of [[menu, () => inMenuOnly() && !inSpace && placeOn(id, placeChoice())]]) {
       const { current, overlay, href, ...tool } = t;
       const el = nav.register({ ...tool, bar: 'primary', href: keepingQuery(href), visible, onClick: () => markDestinations() });
       destinationIds.add(tool.id);
@@ -597,9 +609,9 @@ function markDestinations() {
   const over = Boolean(presentSpaceNow()) && !overCall();
   for (const el of destinationEls) el.toggleAttribute('data-overlay-link', over);
 }
-// The environment's Calendar or Map from the profile menu: over the space while present in one (as Manage opens),
+// The environment's Calendar or Map from the left column: over the space while present in one (as Manage opens),
 // else the page itself (pageOpens: 'page' for a destination present nowhere).
-function openDestination(href) {
+export function openDestination(href) {
   openPage(keepingQuery(href), 'destination');
 }
 
@@ -607,7 +619,7 @@ function openDestination(href) {
 // install and the browser's offer).
 function profileFor() {
   if (!account) return account === null ? [] : ['profile', ...(bar.withThemeSwitch ? ['theme'] : []), 'sign-out'];
-  return profileEntries({ role: account.role, hostAdmin: account.hostAdmin, hosted: account.hosted, installOffered: Boolean(installPromptEvent) && !installBarred, themeSwitch: bar.withThemeSwitch, destinations: destinationList.map((d) => d.id) });
+  return profileEntries({ role: account.role, hostAdmin: account.hostAdmin, hosted: account.hosted, installOffered: Boolean(installPromptEvent) && !installBarred, themeSwitch: bar.withThemeSwitch });
 }
 
 // A page to open: the space page takes it (app:open-page) and opens it over the call, so the call keeps running;
@@ -698,16 +710,54 @@ const askItem = (r) => (r.request === 'pending'
 // The classes for a switcher entry's space icon (the server's `icon`): iconClasses, which draws an icon the list dropped too;
 // only the neutral folder, which no space stores and so is never "in use", is drawn as itself when the list lacks it.
 const entryIcon = (id) => (id === 'folder' && !getIcons().some((i) => i.id === id) ? 'fa-solid fa-folder' : iconClasses(id));
+// The person's Today read, for the switcher's statuses and order (GET /api/today: the same read Home draws; no new sight).
+// Null when it fails or is refused: the menu is the names alone then.
+async function todayNow() {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    const res = await fetch(`/api/today${tz ? `?tz=${encodeURIComponent(tz)}` : ''}`);
+    return res.ok ? await res.json() : null;
+  } catch {
+    return null;
+  }
+}
+// All <spaces> (Model 6): Home's cards. The space page shows them without a navigation (over a call it keeps the call:
+// app:all-spaces); any other page goes Home.
+function showAllSpaces() {
+  let doc = document;
+  if (overCall()) {
+    try { doc = window.parent.document; } catch { doc = document; }
+  }
+  const view = doc.defaultView || window;
+  const unhandled = doc.dispatchEvent(new view.CustomEvent('app:all-spaces', { cancelable: true }));
+  if (!unhandled) return;
+  let win = window;
+  try {
+    if (window.top.location.origin === window.location.origin) win = window.top;
+  } catch {
+    // framed by another origin: this page goes
+  }
+  win.location.href = '/';
+}
+// The switcher (Model 6): every space of the person's by name, in Today's order (what needs them first, as Home's cards), each
+// with its status as a tag (spaceStatusWords: a call live, late, needs you) and who is there; then All <spaces>, New <space>
+// and, while present in one, Leave <space>.
 export async function openSwitcher(trigger) {
-  const data = await presenceNow();
+  const [data, today] = await Promise.all([presenceNow(), todayNow()]);
+  const rows = Array.isArray(today?.spaces) ? today.spaces : [];
+  const rank = (id) => { const i = rows.findIndex((r) => r && r.id === id); return i < 0 ? rows.length : i; };
   const entries = switcherEntries({ spaces: data?.spaces, users: data?.users, present: presentSpaceNow() });
   const leave = entries.find((e) => e.leave);
-  const items = entries.filter((e) => !e.leave).map((e) => (e.join
-    ? { icon: entryIcon(e.icon), label: e.name, hint: 'Join', onPick: () => joinFromMenu(e.id) }
-    : { icon: entryIcon(e.icon), label: e.name, current: e.here, people: e.people, onPick: () => pickSpace(e.id) }));
+  const mine = entries.filter((e) => !e.leave && !e.join).map((e, i) => ({ e, i })).sort((a, b) => rank(a.e.id) - rank(b.e.id) || a.i - b.i).map(({ e }) => e);
+  const items = [...mine, ...entries.filter((e) => e.join)].map((e) => {
+    if (e.join) return { icon: entryIcon(e.icon), label: e.name, hint: 'Join', onPick: () => joinFromMenu(e.id) };
+    const tag = spaceStatusWords(rows.find((r) => r && r.id === e.id), today?.needs);
+    return { icon: entryIcon(e.icon), label: e.name, current: e.here, people: e.people, ...(tag ? { tag } : {}), onPick: () => pickSpace(e.id) };
+  });
   items.push(...askRows(data).map(askItem));
   if (!data) items.push({ label: "Couldn't load the list. Try again.", disabled: true });
-  if (mayMakeSpace(account?.role)) items.push(...(items.length ? [{ divider: true }] : []), { icon: 'plus', label: `New ${envWord('space')}`, onPick: newSpace });
+  items.push(...(items.length ? [{ divider: true }] : []), { icon: 'table-cells-large', label: `All ${envWord('space', { many: true })}`, onPick: showAllSpaces });
+  if (mayMakeSpace(account?.role)) items.push({ icon: 'plus', label: `New ${envWord('space')}`, onPick: newSpace });
   if (leave) items.push(...(items.length ? [{ divider: true }] : []), { icon: 'right-from-bracket', label: `Leave ${word('space')}`, onPick: () => pickSpace(leave.id, 'leave') });
   openHostMenu(trigger, items);
 }
@@ -809,14 +859,13 @@ function signOut() {
 }
 
 // The profile menu under your picture, on a wider screen, by role (decisions 4 and 17; profileEntries() in
-// primary-nav.js): View profile, Dark mode, the environment's Global Calendar and Global Map (plan-one-bar.md, decision 6), Host console for the host admin's stand-in on a hosted server, Install as an app only
+// primary-nav.js): View profile, Dark mode, Host console for the host admin's stand-in on a hosted server, Install as an app only
 // while the browser offers it (never a guest), Sign out last.
 function accountMenuItems() {
   const has = new Set(profileFor());
   return [
     { icon: 'user', label: 'View profile', onPick: viewProfile },
     ...(has.has('theme') ? [{ icon: 'moon', label: 'Dark mode', checked: modeNow() === 'dark', onPick: toggleThemeMode }] : []),
-    ...destinationList.filter((d) => has.has(`dest-${d.id}`)).map((d) => ({ icon: d.icon, label: profileDestinationLabel(d.id, d.name), onPick: () => openDestination(d.href) })),
     ...(hasWelcome() ? [{ icon: 'hand', label: 'Welcome', onPick: () => setTimeout(showWelcome, 0) }] : []),
     ...(has.has('host-console') ? [{ icon: 'server', label: 'Host console', onPick: openHostConsole }] : []),
     ...(installPromptEvent && !installBarred ? [{ icon: 'download', label: 'Install as an app', onPick: installFromPrompt }] : []),

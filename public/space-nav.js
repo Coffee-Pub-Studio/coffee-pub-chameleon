@@ -27,6 +27,15 @@
 // place of Set up and the fold button (Set up stays the menu's own entry there). A fold is never drawn in the drawer and the
 // drawer never writes the key: the fold button is not there, and `space-nav-folded` is off while it is a drawer.
 //
+// The one left column (documentation/plans/plan-top-level-models.md, Model 6; Thomas, 2026-12-20): the same piece is drawn on
+// every page a signed-in person works from (Home, the Calendar, To-do and Map pages, a space), and grows two parts above the
+// head. First "your places" (showPlaces: Today, then the destinations the person keeps on, each a link with a count where
+// their Today read gives one), fixed at the top; then the project's heading (showProject: the space word, and a mark when
+// other spaces need the person). The head and the list below are the project's: a space's own switcher and workspaces where
+// the page holds them (hold), else, with no space open, the column's own switcher, "Choose a <space>" (showChooser). Nothing
+// swaps on entering a space; only the highlighted row moves. The data side (what the places, counts and rows are) is
+// public/left-column.js's; this piece draws them.
+//
 // The page owns what each control does (space.js: pressLayoutTab, openTabMenu, enterSetup, openNewWorkspaceMenu, leaveSpace); this
 // piece owns the structure, its name and the controls it draws itself (the fold, the plus, Leave). Its folded 56px strip (step 5) is a class on `el` (`space-nav-folded`):
 // every row is an icon and a name, so a fold hides the names and keeps the icons. The page is told of a fold (onFold) so
@@ -73,7 +82,50 @@ export function foldWords(folded) {
   return folded ? 'Expand the left nav' : 'Collapse the left nav';
 }
 
-export function createSpaceNav({ doc = document, onAdd = null, onFold = null, onLeave = null } = {}) {
+// Your places (Model 6; Thomas, 2026-12-20): Today is always on (it is the person's dashboard, Home); of the environment's
+// destinations Calendar and To-do are on until the person turns them off, Map and any other are off until they turn it on.
+// The person chooses on their profile (Look, "Left column"), kept in this browser as the fold is: { <destination id>: true |
+// false }, written only by that choice. Pure, for check-left-column.
+export const PLACES_KEY = 'app.columnPlaces';
+export const PLACES_ON_FIRST = ['calendar', 'todo'];
+export function readPlaceChoice(raw) {
+  let v = raw;
+  if (typeof v === 'string') { try { v = JSON.parse(v); } catch { return {}; } }
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+  return Object.fromEntries(Object.entries(v).filter(([k, on]) => /^[a-z][a-z0-9-]{1,31}$/.test(k) && typeof on === 'boolean'));
+}
+export function placeOn(id, choice = {}) {
+  if (id === 'today') return true;
+  return typeof choice[id] === 'boolean' ? choice[id] : PLACES_ON_FIRST.includes(id);
+}
+
+// Your places, in their order (Model 6: Today, Calendar, To-do, Map): Today always, then each destination GET /api/destinations
+// lists for this person (`destinations`: [{ id, name, icon, href }], so only places they may read) that is on (`choice`,
+// placeOn), the known ones in this order and any other after them. `needs`: how many rows of Today's read need the person
+// (Today's count; null while it is not read). `current`: the place whose page shows ('today', a destination's id, or '').
+// Pure, for check-left-column.
+const PLACE_ORDER = ['today', 'calendar', 'todo', 'map'];
+export function columnPlaces({ destinations = [], needs = null, current = '', choice = {} } = {}) {
+  const out = [{ id: 'today', icon: 'sun', label: 'Today', href: '/', count: Number.isInteger(needs) && needs > 0 ? needs : 0 }];
+  for (const d of Array.isArray(destinations) ? destinations : []) {
+    if (!d || typeof d.id !== 'string' || !/^[a-z][a-z0-9-]{1,31}$/.test(d.id) || d.id === 'today' || !placeOn(d.id, choice)) continue;
+    if (typeof d.href !== 'string' || !/^\/[a-z][a-z0-9-]*$/.test(d.href) || out.some((p) => p.id === d.id)) continue;
+    out.push({ id: d.id, icon: /^[a-z0-9-]{1,40}$/.test(d.icon || '') ? d.icon : 'puzzle-piece', label: String(d.name || d.id).trim().slice(0, 40) || d.id, href: d.href, count: 0 });
+  }
+  const rank = (p) => { const i = PLACE_ORDER.indexOf(p.id); return i < 0 ? PLACE_ORDER.length : i; };
+  return out.map((p, i) => ({ ...p, at: i })).sort((x, y) => rank(x) - rank(y) || x.at - y.at)
+    .map(({ at, ...p }) => ({ ...p, current: p.id === current }));
+}
+
+// The mark beside the project's heading (Model 6, choice 3): how many of the person's spaces need them, from Today's `spaces`
+// rows (`needs` on each), never counting the one open. '' with none: "1 other needs you", "2 other need you". Pure.
+export function otherNeedWords(rows = [], openId = '') {
+  const n = (Array.isArray(rows) ? rows : []).filter((r) => r && r.id !== openId && Number(r.needs) > 0).length;
+  if (!n) return '';
+  return n === 1 ? '1 other needs you' : `${n} other need you`;
+}
+
+export function createSpaceNav({ doc = document, onAdd = null, onFold = null, onLeave = null, onPlace = null, onPick = null } = {}) {
   const el = doc.createElement('nav');
   el.className = 'space-nav';
   el.id = 'space-nav';
@@ -94,6 +146,34 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
   const foldButton = el.querySelector('#space-nav-fold');
   const leaveButton = el.querySelector('#space-nav-leave');
   leaveButton.addEventListener('click', () => onLeave?.(leaveButton));
+
+  // Your places (Model 6), first, then the project's heading, both above the head. Each place is a link (its page's address), so
+  // a new tab works; a page that opens it another way (the space page, over a call) takes the press through onPlace.
+  const places = doc.createElement('div');
+  places.className = 'space-nav-places';
+  places.setAttribute('role', 'group');
+  places.setAttribute('aria-label', 'Your places');
+  places.hidden = true;
+  const project = doc.createElement('div');
+  project.className = 'space-nav-project';
+  project.hidden = true;
+  project.innerHTML = '<span class="space-nav-project-word"></span><span class="space-nav-mark" hidden></span>';
+  el.prepend(places, project);
+  places.addEventListener('click', (event) => {
+    const a = event.target.closest('a[data-place]');
+    if (!a || !onPlace || event.button > 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (onPlace(a.dataset.place, a.getAttribute('href'), a) === true) event.preventDefault();
+  });
+  // The column's own switcher, for a page with no space open (Model 6, Thomas 2026-12-20: Today, Calendar, To-do and Map are the
+  // person's own, and they opt into a space with it): "Choose a <space>", the space switcher's look (the same classes, so it is
+  // the same band); its menu is the shared switcher's (onPick).
+  const pickWrap = doc.createElement('span');
+  pickWrap.className = 'space-switcher space-nav-pick';
+  pickWrap.hidden = true;
+  pickWrap.innerHTML = `<button type="button" class="core-link space-switcher-button" id="space-nav-pick" aria-haspopup="menu" aria-expanded="false"><i class="fa-solid fa-folder-open fa-fw" aria-hidden="true"></i><span class="crumb-label"></span>${menuCaretHtml('space-switcher-caret')}</button>`;
+  const pickButton = pickWrap.querySelector('button');
+  pickButton.addEventListener('click', () => onPick?.(pickButton));
+  head.append(pickWrap);
   // The plus opens the menu and nothing else: it never makes a workspace on a press (the entries do). Right-click, the menu key
   // (Shift+F10) and a long press open the same menu from the same button, so there is one place for it.
   addButton.addEventListener('click', () => onAdd?.(addButton));
@@ -129,6 +209,56 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
     leaveButton.querySelector('.core-label').textContent = label;
   }
 
+  // Your places: [{ id, icon, label, href, count, current }] (columnPlaces). None, or a page that has none: the part is not drawn.
+  let placesDrawn = '';
+  function showPlaces(list = []) {
+    const rows = Array.isArray(list) ? list : [];
+    places.hidden = !rows.length;
+    const key = JSON.stringify(rows);
+    if (key === placesDrawn) return;
+    placesDrawn = key;
+    const had = doc.activeElement?.closest?.('a[data-place]')?.dataset.place || '';
+    places.replaceChildren(...rows.map((p) => {
+      const a = doc.createElement('a');
+      a.className = 'core-link space-nav-row space-nav-place';
+      a.href = p.href;
+      a.target = '_top';
+      a.dataset.place = p.id;
+      if (p.current) a.setAttribute('aria-current', 'page');
+      a.innerHTML = `<i class="fa-solid fa-${p.icon} fa-fw" aria-hidden="true"></i><span class="core-label"></span>`;
+      a.querySelector('.core-label').textContent = p.label;
+      if (p.count) {
+        const c = doc.createElement('span');
+        c.className = 'space-nav-count';
+        c.textContent = p.count > 99 ? '99+' : String(p.count);
+        a.append(c);
+        a.setAttribute('aria-label', `${p.label}, ${p.count} need${p.count === 1 ? 's' : ''} you`);
+      }
+      return a;
+    }));
+    if (had) places.querySelector(`a[data-place="${had}"]`)?.focus();
+    nameRows();
+  }
+  // The project's heading: the space word, and the mark when other spaces need the person ('' for none).
+  function showProject({ shown = false, word = '', mark = '' } = {}) {
+    project.hidden = !shown;
+    project.querySelector('.space-nav-project-word').textContent = word;
+    const m = project.querySelector('.space-nav-mark');
+    m.textContent = mark;
+    m.hidden = !mark;
+  }
+  // No space open (Home, the Calendar, To-do and Map pages): the column's own switcher ("Choose a <space>") in the head, and the
+  // page's own switcher and workspaces, if it holds any, not drawn (CSS, .space-nav-idle). `on: false`: the page's are shown.
+  function showChooser({ on = false, label = '' } = {}) {
+    el.classList.toggle('space-nav-idle', on);
+    pickWrap.hidden = !on;
+    if (!on) return;
+    pickButton.querySelector('.crumb-label').textContent = label;
+    pickButton.title = label;
+    pickButton.setAttribute('aria-label', label);
+    nameRows();
+  }
+
   // --- folding ---
   let folded = false;
   let drawer = false; // drawn in the phone's menu drawer: never folded there
@@ -146,12 +276,15 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
   // (the workspace's, the space's), else its title or aria-label. A title is held back so the browser's own does not show
   // too. Run again as rows are drawn or renamed.
   function nameRows() {
-    for (const b of el.querySelectorAll('button')) {
+    for (const b of el.querySelectorAll('button, a')) {
       const ours = 'navTip' in b.dataset;
       if (foldedNow()) {
         if (b.hasAttribute('data-tip') && !ours) continue;
         if (b.hasAttribute('title')) { b.dataset.navTitle = b.getAttribute('title'); b.removeAttribute('title'); }
         const words = b.querySelector('.core-label, .crumb-label')?.textContent.trim() || b.dataset.navTitle || b.getAttribute('aria-label');
+        // A place's count goes with its name in the strip, where the count is a dot on its icon.
+        const count = b.querySelector(':scope > .space-nav-count')?.textContent;
+        if (count && words) { const said = `${words} (${count})`; if (b.dataset.tip !== said) b.dataset.tip = said; b.dataset.navTip = ''; continue; }
         if (!words) continue;
         if (b.dataset.tip !== words) b.dataset.tip = words;
         b.dataset.navTip = '';
@@ -231,5 +364,5 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
   paintFold();
   watch(doc.defaultView);
 
-  return { el, head, list, foot, addButton, foldButton, leaveButton, hold, setName, showAdd, showLeave, setFolded, setDrawer, isDrawer: () => drawer, isFolded: foldedNow, nameRows, watch };
+  return { el, head, list, foot, addButton, foldButton, leaveButton, pickButton, hold, setName, showAdd, showLeave, showPlaces, showProject, showChooser, setFolded, setDrawer, isDrawer: () => drawer, isFolded: foldedNow, nameRows, watch };
 }

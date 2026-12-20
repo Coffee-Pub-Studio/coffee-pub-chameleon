@@ -7,34 +7,21 @@ import { WORKSPACE_ID, isSavedLayoutId } from './layout-ids.js';
 // The profile menu's entries, in order, as a pure function of the account, the install and the browser's offer
 // (decisions 4 and 17):
 //   - every account: View profile, the light or dark switch, Install as an app while the browser offers it, Sign out last;
-//   - every account: the environment's destinations (Calendar, Map: `dest-<id>` for each of `destinations`, the ids
-//     GET /api/destinations lists), after the light or dark switch (plan-one-bar.md, decision 6: parked here for now,
-//     out of the top bar, whose Calendar and Map are a space's views);
 //   - an owner: Manage;
 //   - the admin on a single install (not hosted): Manage only, which holds the server's settings there;
 //   - the host admin's stand-in on a hosted server: Manage and Host console;
 //   - a member (a moderator is a member with rights in a space): nothing more.
-// No account, or a guest: no menu at all.
-export function profileEntries({ role, hostAdmin = false, hosted = false, installOffered = false, themeSwitch = true, destinations = [] } = {}) {
+// No account, or a guest: no menu at all. The environment's Calendar, To-do and Map are not here: they are the left column's
+// places (plan-top-level-models.md, Model 6; public/space-nav.js, columnPlaces), which replace plan-one-bar.md decision 6.
+export function profileEntries({ role, hostAdmin = false, hosted = false, installOffered = false, themeSwitch = true } = {}) {
   if (!role || role === 'guest') return [];
   const out = ['profile'];
   if (themeSwitch) out.push('theme');
-  for (const id of Array.isArray(destinations) ? destinations : []) if (typeof id === 'string' && /^[a-z][a-z0-9-]{1,31}$/.test(id)) out.push(`dest-${id}`);
   if (role === 'owner' || role === 'admin') out.push('manage');
   if (role === 'admin' && hosted && hostAdmin) out.push('host-console');
   if (installOffered) out.push('install');
   out.push('sign-out');
   return out;
-}
-
-// An environment page's entry in the profile menu (Thomas, 2026-10-13): Global Calendar and Global Map, so they read apart
-// from a space's own Calendar and Map. A name a template gave it keeps that name after the word Global.
-const PROFILE_DEST_DEFAULTS = { calendar: ['Calendar', 'Global Calendar'], map: ['Map', 'Global Map'] };
-export function profileDestinationLabel(id, name = '') {
-  const shown = String(name || '').trim();
-  const known = PROFILE_DEST_DEFAULTS[id];
-  if (known && (!shown || shown === known[0] || shown === `${known[0]}s`)) return known[1];
-  return `Global ${shown || id}`;
 }
 
 // Who sees the module update count on the bell: those who can act on it (decision 9), owners and the admin.
@@ -73,6 +60,18 @@ export function switcherEntries({ spaces = [], users = [], present = null } = {}
   for (const s of spaces) if (s && !s.mine && s.entry && !s.isAside && !s.isLobby) out.push({ id: s.id, name: s.name, icon: s.icon || 'folder', here: false, count: 0, people: [], join: true });
   if (present && out.some((e) => e.here)) out.push({ id: present, leave: true });
   return out;
+}
+
+// A space's status in the switcher's menu (plan-top-level-models.md, Model 6: "every project by name with its status"), from
+// the person's Today read: its `spaces` row (`inCall`, `needs`) and the read's `needs` rows (a late one is `why: 'overdue'`).
+// One short tag, the first that holds: a call is live there, how many are late, how many need the person; '' for none. Pure.
+export function spaceStatusWords(row, needs = []) {
+  if (!row || typeof row.id !== 'string') return '';
+  if (Number(row.inCall) > 0) return 'Call live';
+  const late = (Array.isArray(needs) ? needs : []).filter((r) => r && r.why === 'overdue' && r.space && r.space.id === row.id).length;
+  if (late) return `${late} late`;
+  const n = Math.max(0, Number(row.needs) || 0);
+  return n ? `${n} need${n === 1 ? 's' : ''} you` : '';
 }
 
 // Where a person is, as GET /api/presence tells this viewer (decision 6, step 3). `space` is a place the viewer
@@ -218,8 +217,8 @@ export function hashPanel(hash, panelKeys = []) {
 // The destinations (plan-calendar-destination.md, "The bar's entry"; plan-map-destination.md): one entry per
 // destination GET /api/destinations lists for this viewer, in its order, each its main module's name and icon as this
 // environment shows them. The `bar` entry (`dest-<id>`, the core links' look, a left-zone tool in the
-// group `where`) is no longer drawn in the top bar: in a space Calendar and Map are layout tabs (layoutTabs() below) (plan-one-bar.md,
-// decision 6: the environment's Calendar and Map are in the profile menu, profileEntries()). On a phone an entry in the
+// group `where`) is no longer drawn in the top bar: in a space Calendar and Map are layout tabs (layoutTabs() below), and wider than
+// a phone the environment's own are the left column's places (Model 6, public/left-column.js). On a phone an entry in the
 // menu after the Spaces slot's entries (`menu-dest-<id>`, in their group, before New <space>). `current`
 // while that page is open (`path` is the page's own). `overlay` while present in a space, so the space page opens it
 // over the space as a page (data-overlay-link, Away while on the call). Anything malformed in the list is left out.

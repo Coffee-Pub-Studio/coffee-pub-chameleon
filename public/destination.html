@@ -27,6 +27,9 @@
        frame (public/module-frame.js; plan-unified-layout.md): its title bar, one toolbar row over every part, the parts (the
        main part fills the page, the panel sits on its right) and one status bar; destination.js draws it around #dest. On a
        phone the main part and each panel are tabs along the bottom. -->
+  <!-- The page's row (plan-top-level-models.md, Model 6): the one left column (public/space-nav.js, filled by public/left-column.js;
+       wider than a phone, on the page opened on its own), then the frame destination.js draws around #dest. -->
+  <div class="dest-body" id="dest-body"></div>
   <main class="dest" id="dest">
     <section class="dest-main" id="dest-main" aria-label="" hidden></section>
     <div class="dest-split" id="dest-split" role="separator" aria-orientation="vertical" aria-controls="dest-side" aria-label="Panel width" aria-valuemin="280" aria-valuemax="480" aria-valuenow="480" tabindex="0" title="Drag to resize. Double-click to reset." hidden></div>
