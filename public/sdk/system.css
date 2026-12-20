@@ -148,7 +148,7 @@
 
   /* ---- Layout. --toolbar-h (34px) is defined in style.css. The safe areas have no tokens: a rule that needs an inset writes
      env(safe-area-inset-*, 0px) itself (plan-phone-experience.md, decision 14). ---- */
-  --topbar-h: 44px;
+  --topbar-h: 40px; /* the top bar's row, under the safe area; 44px on a phone (below), the tap-target floor its controls need */
   --page-pad: 16px;
   --measure-reading: 720px;
   --page-max: 1200px;
@@ -290,7 +290,7 @@
 }
 
 @media (max-width: 640px) {
-  :root { --page-pad: 12px; --module-head-h: 42px; --btn-h: 44px; --pad-toolbar-x: var(--space-3); }
+  :root { --page-pad: 12px; --topbar-h: 44px; --module-head-h: 42px; --btn-h: 44px; --pad-toolbar-x: var(--space-3); }
 }
 
 /* The width class and the input (plan-phone-experience.md, decisions 1 and 2; host.screen says the same to a script):
@@ -5673,7 +5673,7 @@ html[data-dialog-open] { overflow: hidden; }
   --toast-w: 32rem;
   /* Set on the stack by brand.js to sit at the top centre of the canvas; these are where it sits with no canvas showing. */
   --toast-x: 50%;
-  --toast-top: calc(var(--topbar-h, 44px) + var(--space-3));
+  --toast-top: calc(var(--topbar-h) + var(--space-3));
   --toast-cw: 90vw;
   --toast-gap: var(--space-2);
   --toast-ms: var(--motion-base);
@@ -5693,7 +5693,7 @@ html[data-dialog-open] { overflow: hidden; }
 /* ---- The stack ---- */
 .sdk-toasts {
   position: fixed;
-  top: var(--toast-top, calc(var(--topbar-h, 44px) + var(--space-3)));
+  top: var(--toast-top, calc(var(--topbar-h) + var(--space-3)));
   left: var(--toast-x, 50%);
   transform: translateX(-50%);
   z-index: var(--z-toast);
