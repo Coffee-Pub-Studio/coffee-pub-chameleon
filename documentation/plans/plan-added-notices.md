@@ -2,7 +2,7 @@
 
 **Audience:** Thomas, who decides when a person is told and how. Then server-development (the notices, the mail service, the routes and the checks), experience-design (Profile's **Notices** section and the bell opening the new notices), the Goals and Project module agents (one call each when a person is named), and content-manager (the guides).
 
-**Status:** Drafted 2026-12-20 by product-planner from Thomas's request of the same day: "when we add users to something, they should get notifications." Asked by the project manager with clickable answers, Thomas chose: a notice when someone is added to a space (the answer read "A project"; it means a space, not the Project module), when their role changes, and when they are named on an object in a module; and that it reaches them by the bell **and by email**, not only while they are online. Nothing is built. The open questions at the end block only the email steps; step 1 (bell notices for added, taken off and role changes) can be built now. Read as code on `main` at the branch point of `claude/n-addednotice`; no check was run for this plan and nothing was looked at live.
+**Status:** Drafted 2026-12-20 by product-planner from Thomas's request of the same day: "when we add users to something, they should get notifications." Asked by the project manager with clickable answers, Thomas chose: a notice when someone is added to a space (the answer read "A project"; it means a space, not the Project module), when their role changes, and when they are named on an object in a module; and that it reaches them by the bell **and by email**, not only while they are online. Thomas answered the open questions of the email steps on 2026-12-20 (decisions 5 to 8); one question, which other notices also go by email, stays open and blocks nothing. Nothing is built. Read as code on `main` at the branch point of `claude/n-addednotice`; no check was run for this plan and nothing was looked at live.
 
 ## Why
 
@@ -55,12 +55,16 @@ Nothing here is built in a module except the one call each module makes when its
 
 ## Decisions
 
-Thomas, 2026-12-20, by clickable answers relayed by the project manager.
+Thomas, 2026-12-20, by clickable answers relayed by the project manager (decisions 1 to 4 asked first, 5 to 8 after).
 
 1. **A person is told when they are added to a space.** Reason: they should not have to find it on Home.
 2. **A person is told when their role changes:** made or unmade a moderator, an owner or a member, and taken off a space. Reason: the same request; a change to what someone may do should not be silent.
 3. **A person is told when they are named on an object in a module** (a goal, a piece of work, a to-do and the like). Each module says who is named. Reason: the same request.
-4. **These reach the person by the bell and by email,** so they arrive when the person is not online. Reason: the bell alone reaches only someone who opens the product.
+4. **These reach the person by the bell and by email,** so they arrive when the person is not online. The kinds that go by both are being added to a space, a role or level change, and being named on a module object. Reason: the bell alone reaches only someone who opens the product.
+5. **Mail is sent with the `nodemailer` library** (Thomas, 2026-12-20). Reason: SMTP has many corners and this is the well-worn way. It is one new dependency with none of its own.
+6. **An email goes only for a notice still unread after 10 minutes, gathered into one message** (Thomas, 2026-12-20). Reason: no mail for what the person already saw in the product, and a bulk add is one message.
+7. **The person sets their own address, in Profile (Account), and confirms it by a link. Nothing is sent to an address before it is confirmed** (Thomas, 2026-12-20). Reason: nobody is mailed at an address they did not prove. An owner does not set it.
+8. **To-do gets an "assigned to" field, planned in To-do** ([plan-todo-list](plan-todo-list.md)), so a task can name someone and send a named notice (Thomas, 2026-12-20). Reason: the to-do is the commonest thing to be named on.
 
 ## Small choices taken on the planner's lean
 
@@ -141,9 +145,9 @@ No push now. Email covers a person who is away. When a push plan is decided ([pl
 1. **Bell notices for added, taken off and role changes.** `announce` gains `spaceId` and `group`; `server/added-notices.js`; every route above calls it; `noticeIsSettled` for `added` and `role`; `tools/check-added-notices.mjs`. Size M. server-development. Not blocked.
 2. **Named on an object.** The `named` form of `host.notify` and of the action `notify` effect; the SDK and its document. Size M. server-development. Not blocked.
 3. **The bell opens the new notices** (`/#join=<space>`, an object `ref`). Size S. experience-design. After 1 and 2.
-4. **Goals and Project send named notices** when owners are added. Size S each. The Goals and Project module agents (via `/module`), one patch bump each. After 2. To-do only if Thomas answers question 4 yes (its own plan step in [plan-todo-list](plan-todo-list.md)).
-5. **The mail service and the address.** `SMTP_URL`, `MAIL_FROM`, the transport, the account's `email`, `emailConfirmed` and `notices` fields (on the export's lists), the routes, confirm and unsubscribe, the limits, the log lines, `tools/check-mail.mjs`. Size L. server-development. Blocked on questions 1 and 3.
-6. **Notices to email.** The queue, the 10-minute gathering and the unread rule, the per-kind switches applied to bell and email. Size M. server-development. After 5; blocked on question 2.
+4. **Goals and Project send named notices** when owners are added. Size S each. The Goals and Project module agents (via `/module`), one patch bump each. After 2. To-do too, once its "assigned to" field is built (decision 8; its own step in [plan-todo-list](plan-todo-list.md), which product-planner adds there).
+5. **The mail service and the address.** `SMTP_URL`, `MAIL_FROM`, the transport, the account's `email`, `emailConfirmed` and `notices` fields (on the export's lists), the routes, confirm and unsubscribe, the limits, the log lines, `tools/check-mail.mjs`. Size L. server-development. Not blocked (decisions 5 and 7): the transport is `nodemailer`, and no message goes to an address before it is confirmed.
+6. **Notices to email.** The queue, the 10-minute gathering and the unread rule, the per-kind switches applied to bell and email. Size M. server-development. After 5. Not blocked (decision 6).
 7. **Profile > Notices.** Size M. experience-design. After 5.
 8. **Documentation:** a user guide section (Profile > Notices, what you are told), the API pages, the environment variables in the architecture overview. content-manager, for a feedback or production build only.
 
@@ -157,8 +161,6 @@ No push now. Email covers a person who is away. When a push plan is decided ([pl
 
 ## Open questions for Thomas
 
-1. **How the server sends mail.** (a) The `nodemailer` library, one new dependency with none of its own (lean: the well-worn way; SMTP has many corners). (b) A small mail client of our own over Node's TLS, no dependency. (c) A sending service's web API (Postmark, Amazon SES and the like) with a key in an environment variable. Blocks step 5.
-2. **When an email goes.** (a) Only for notices still unread after 10 minutes, gathered into one message (lean: no mail for what was seen in the product, and a bulk add is one message). (b) At once, one message per notice. (c) Once a day, a summary. Blocks step 6.
-3. **Who sets a person's address.** (a) The person, in Profile, confirmed by a link (lean: nobody is mailed at an address they did not prove). (b) An owner too, in Manage > Users, still confirmed by the person. (c) An owner, with no confirming. Blocks step 5.
-4. **To-do and people.** To-do has no person on a task. (a) Plan an "assigned to" field in To-do so it sends named notices (lean: the to-do is the commonest thing to be named on). (b) Not now; Goals and Project only. Blocks only To-do's part of step 4.
-5. **Which other notices also go by email.** (a) Only the three kinds in this plan, plus the existing "You can enter <space>" (lean: start small). (b) Also comment replies and mentions. (c) Every bell notice. Does not block; it widens step 6 later.
+1. **Which other notices also go by email.** (a) Only the three kinds in this plan, plus the existing "You can enter <space>" (lean, a suggestion: start small, and add kinds once people say what they miss). (b) Also comment replies and mentions. (c) Every bell notice. Does not block; it widens step 6 later.
+
+Answered 2026-12-20 and moved to Decisions: how the server sends mail (decision 5), when an email goes (6), who sets an address (7), To-do and people (8).
