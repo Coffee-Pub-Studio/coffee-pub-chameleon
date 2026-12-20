@@ -42,10 +42,20 @@ const guestToken = spaceId && params.get('guest') ? params.get('guest') : null; 
 // the door; a guest of either kind is `guestMode`.
 let guestMode = Boolean(guestToken);
 const embedded = window.self !== window.top;
-// A phone is the page opened on its own at 640 px or less. In a frame (a docked column, a narrow window) it is narrow, not a
-// phone: the panel stacks below the main part (destination.css), with no tabs.
-const onPhone = () => !embedded && phoneQuery.matches;
-const withoutTopbar = Boolean(spaceId) && embedded; // a view in the space page's frame: its bar is the one bar
+// One of your places shown in the space page's place frame (space.js showPlace; Model 6), beside its one left column: the
+// space page's top bar and column are this page's, so it draws neither, and it fills the page as the page itself would.
+const inPlaceFrame = (() => {
+  try {
+    return embedded && window.frameElement?.id === 'place-frame';
+  } catch {
+    return false;
+  }
+})();
+// A phone is the page opened on its own (or as a place, filling the space page) at 640 px or less. In any other frame (a
+// docked column, a narrow window) it is narrow, not a phone: the panel stacks below the main part (destination.css), with no tabs.
+const onPhone = () => (!embedded || inPlaceFrame) && phoneQuery.matches;
+// A view in the space page's frame, or a place in its place frame: the space page's bar is the one bar.
+const withoutTopbar = (Boolean(spaceId) && embedded) || inPlaceFrame;
 // In a composite's frame on a space's Workspace (canvas.js marks that frame data-composite; plan-module-titlebar-add.md):
 // the composite's titlebar holds the one "+" and its window the status bar. The parts' adds and status lines are
 // gathered here and handed up (sendChrome); the parts hide their own big add buttons, as they do under a titlebar. Not

@@ -114,6 +114,34 @@ test('the wiring: one piece, drawn on Home and in a space by space.js and on the
   assert.match(read('public/destination.html'), /<div class="dest-body" id="dest-body"><\/div>/);
 });
 
+// Thomas, 2026-12-20: Calendar pressed in the column from inside a space opened the old page over everything (its own top bar
+// with "Back to <space>", the Spaces slot, no column). A place opened while present in a space shows beside the one column.
+test('a place pressed while present in a space: its page beside the column in Home\'s row, never the full-page overlay', () => {
+  const html = read('public/space.html');
+  const homeRow = html.slice(html.indexOf('<div class="home-body" id="home-body">'), html.indexOf('<template id="space-choice">'));
+  assert.match(homeRow, /<iframe class="place-frame" id="place-frame" title="Place" hidden><\/iframe>\n\s*<\/div>/, 'the place frame is in Home\'s row, after the page that scrolls');
+  const space = read('public/space.js');
+  const go = space.slice(space.indexOf('function goToPlace('), space.indexOf('function showPlace('));
+  assert.match(go, /if \(currentSpace && !guestMode\) showPlace\(id, href\);\n\s*else openDestination\(href\);/, 'present in a space: the place frame; present nowhere: the page itself');
+  assert.match(go, /hidePlace\(\);/, 'Today puts Home back in the row');
+  const show = space.slice(space.indexOf('function showPlace('), space.indexOf('function hidePlace('));
+  assert.match(show, /\$\('place-frame'\)\.src = `\$\{path\}\?from=space`;/);
+  assert.match(show, /\$\('page-scroll'\)\.hidden = true;/);
+  assert.ok(!/openOverlay\(/.test(show), 'never the full-page overlay');
+  assert.match(space, /current: \(\) => placeShown \|\| /, 'the column marks the place shown');
+  const openPage = space.slice(space.indexOf("document.addEventListener('app:open-page'"), space.indexOf("document.addEventListener('app:enter-space'"));
+  assert.ok(openPage.indexOf("kind === 'destination'") > -1 && openPage.indexOf('showPlace(place, href)') < openPage.indexOf('openOverlay(href)'), 'a destination asked for over the space is a place, before any overlay');
+  assert.match(space, /function openLinked\(link\) \{[\s\S]*?if \(place\) showPlace\(place, link\.dataset\.destination\);\n\s*else openOverlay\(href\);/, 'the phone menu\'s destinations are places too');
+  for (const at of ['function returnToCanvas() {\n  if (!entered) return;\n  hidePlace();', 'viewingHome = false; // no space left to show home over\n  hidePlace();', 'viewingHome = false; // every way into a space (join, a pull, an invitation, a reload) lands here\n  hidePlace();']) {
+    assert.ok(space.includes(at), `the place leaves the row: ${at.split('\n')[0]}`);
+  }
+  const dest = read('public/destination.js');
+  assert.match(dest, /return embedded && window\.frameElement\?\.id === 'place-frame';/);
+  assert.match(dest, /const withoutTopbar = \(Boolean\(spaceId\) && embedded\) \|\| inPlaceFrame;/, 'in the place frame the space page\'s bar is the one bar: no second bar, no Back');
+  assert.match(dest, /if \(!withoutTopbar\) wireOverlayBack\(\);/);
+  assert.match(read('public/style.css'), /\.place-frame \{\n\s*flex: 1;/);
+});
+
 test('the switcher\'s menu, the profile menu and the top bar', () => {
   const brand = read('public/brand.js');
   const sw = brand.slice(brand.indexOf('export async function openSwitcher('), brand.indexOf('let menuSpaceIds'));

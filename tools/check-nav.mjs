@@ -1848,9 +1848,12 @@ function homeHarness({ present = true, inSpace = true, home = false, overlayOpen
   // harness stands in for who is signed in (`me`, null here: nobody to show it to), the rights test and the notice.
   const api = new Function('document', '$', 'setAway', 'state', 'currentSpace', 'guestToken', 'guestMode', 'me', 'hasOwnerRights', 'templateNotice', `
     let viewingHome = ${home};
+    let placeShown = ''; // no place shown (space.js showPlace): hidePlace has nothing to put back
+    let leftColumn = null;
     function showSpaceList() { setAway(true); viewingHome = true; document.body.classList.remove('in-space'); }
     function refreshNotices() {}
     ${fn('closeOverlay')}
+    ${fn('hidePlace')}
     ${fn('goHome')}
     ${links}
     ${listener}
