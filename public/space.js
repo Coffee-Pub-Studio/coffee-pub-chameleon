@@ -1,8 +1,9 @@
 // The call page: players see and hear each other.
 import { Room, RoomEvent, Track, createLocalTracks } from '/lib/livekit-client.esm.mjs';
-import { loadBranding, api, noticeToast, showNote, actionToast, undoToast, renderTopbar, setTopbarLocation, setPresentSpace, setInSpace, setMenuNav, closeNavMenu, openSwitcher as openSpaceSwitcher, refreshNotices, iconClasses, spaceCrumbIcon, hasOwnerRights, word, verb, applyWords, followTheme, getIcons, setSpaceLook, clearSpaceLook } from '/brand.js';
+import { loadBranding, api, noticeToast, showNote, actionToast, undoToast, renderTopbar, setTopbarLocation, setPresentSpace, setInSpace, setMenuNav, closeNavMenu, openSwitcher as openSpaceSwitcher, openDestination, setColumnOn, refreshNotices, iconClasses, spaceCrumbIcon, hasOwnerRights, word, verb, applyWords, followTheme, getIcons, setSpaceLook, clearSpaceLook } from '/brand.js';
 import { anchorSegments, layoutTabs, layoutIconChoices, iconMatches, gridStep, pageOpens, asidePlaceholder, mayMakeSpace } from '/primary-nav.js';
 import { createSpaceNav, menuCaretHtml } from '/space-nav.js';
+import { wireLeftColumn } from '/left-column.js';
 import { openPhaseSheet, FACT_CHIPS_HIDDEN_AT } from '/phase-sheet.js';
 import { createSpaceSetup, setupAddress, CONFIGURATION_LABEL, resetTabsWords, resetTabsDone } from '/space-setup.js';
 import { pageBanner, placeBanner, removeBanner } from '/page-banner.js';
@@ -166,8 +167,13 @@ const spaceNav = createSpaceNav({
   onAdd: (from) => openNewWorkspaceMenu(from), // the plus in the foot: its menu, never a workspace made on the press
   onFold: () => spaceNavFolded(),
   onLeave: () => leaveSpace(), // the phone drawer's Leave (step 6): the tab bar's Leave was, with its question on a call
+  onPlace: (id, href) => goToPlace(id, href), // your places (Model 6): Home and the destinations without dropping a call
+  onPick: (from) => openSpaceSwitcher(from), // "Choose a <space>" with no space open: the shared switcher's menu
 });
 spaceBodyEl.prepend(spaceNav.el);
+// Home's row (Model 6): with no space shown, the column sits left of Home in #home-body, as it sits left of the work area in a
+// space; syncSpaceNav moves it.
+const homeBodyEl = document.getElementById('home-body');
 let syncSpaceNav = () => {};
 // The left nav folded or opened (step 5): Set up names itself for the look it has now, and the canvas takes the width at
 // once, by its own resize path (canvas.resized: the floating modules kept on it, the columns fitted) and the page's
@@ -5124,8 +5130,14 @@ function openNewWorkspaceMenu(from) {
 // body.space-nav-on in style.css); where it is not, the switcher and Set up are the registry's again (the top bar's, the
 // phone's menu). Run as the window crosses a phone's width (placeSubnav), as the space, Home or an aside comes and goes
 // (updateCrumb), and as the workspaces change (renderLayoutTabs).
+// Model 6 (plan-top-level-models.md; Thomas, 2026-12-20): the nav is the one left column, on Home too. Wider than a phone it is
+// drawn for everyone signed in who is not a guest, on Home and in a space, never in an aside's canvas (whose bar is the call's).
+// In a space it holds the space's switcher, workspaces and Set up (columnHolds); on Home no space is open, so it shows
+// "Choose a <space>" (left-column.js). Your places sit above either.
+const columnPerson = () => Boolean(me) && me.role !== 'guest' && !guestToken && !guestMode;
+const columnHolds = () => oneBar() && !inAside();
 function spaceNavShown() {
-  return oneBar() && !inAside() && !phoneWidth();
+  return columnPerson() && !phoneWidth() && !(oneBar() && inAside());
 }
 // The phone drawer (step 6, "Phones"): the same nav, in the top bar's menu (the registry's right zone: brand.js's panel, opened
 // by the menu button, which then carries the space's name), on a phone where the nav would be drawn wider: never for a guest,
@@ -5140,15 +5152,19 @@ const DRAWER_TOOL = { id: 'space-nav', bar: 'primary', zone: 'right', group: 'me
 syncSpaceNav = () => {
   const on = spaceNavShown();
   const drawer = !on && spaceDrawerShown();
-  for (const body of new Set([document.body, topbarEl.ownerDocument.body])) body.classList.toggle('space-nav-on', on);
+  const held = columnHolds();
+  for (const body of new Set([document.body, topbarEl.ownerDocument.body])) body.classList.toggle('space-nav-on', on && held);
   if (drawer) {
     if (!nav.get('space-nav')) nav.register(DRAWER_TOOL); // into the menu
   } else if (nav.get('space-nav')) {
     nav.unregister('space-nav'); // out of the menu: back first in #space-body
   }
-  if (!drawer && spaceNav.el.parentNode !== spaceBodyEl) spaceBodyEl.prepend(spaceNav.el);
+  const host = held || !homeBodyEl ? spaceBodyEl : homeBodyEl; // in a space beside the work area, else beside Home
+  if (!drawer && (spaceNav.el.parentNode !== host || host.firstElementChild !== spaceNav.el)) host.prepend(spaceNav.el);
   spaceNav.setDrawer(drawer);
   if (!drawer) spaceNav.el.hidden = !on;
+  setColumnOn(on);
+  leftColumn?.paint();
   if (on || drawer) {
     if (nav.get('space-switcher')) nav.unregister('space-switcher');
     spaceNav.hold({ switcher: spaceSwitcher, workspaces: layoutTabsEl });
@@ -5160,14 +5176,42 @@ syncSpaceNav = () => {
     setupTool.hidden = !setupShown();
   } else if (!nav.get('setup')) nav.register(SETUP_TOOL);
   paintSetupTool();
-  spaceNav.setName(on || drawer ? spaceName : '');
+  if (held) spaceNav.setName(spaceName); // else the column's own name (left-column.js)
   setMenuNav(drawer ? spaceName : ''); // the menu button carries the space's name while it opens the drawer
-  spaceNav.showAdd({ shown: (on || drawer) && mayAddWorkspace(), full: ownFull(), hint: ownFullHint() });
+  spaceNav.showAdd({ shown: (on || drawer) && held && mayAddWorkspace(), full: ownFull(), hint: ownFullHint() });
   spaceNav.showLeave({ shown: drawer, label: `Leave ${word('space')}` });
   spaceNav.watch(spaceNav.el.ownerDocument.defaultView); // the fold follows the width of the window the nav is in (popped out)
   spaceNav.nameRows(); // folded, the rows just drawn name themselves with the tooltip
 };
+// The column's places, heading and chooser (left-column.js): `current` is Today while Home itself shows (not an overview);
+// `open` the space present in, for the mark; `holds` while the column holds the space's own switcher and workspaces.
+let leftColumn = null;
+leftColumn = wireLeftColumn(spaceNav, {
+  current: () => (!columnHolds() && !overviewId ? 'today' : ''),
+  open: () => (entered && currentSpace && !currentSpace.isAside ? currentSpace.id : ''),
+  holds: () => columnHolds(),
+});
 syncSpaceNav();
+// A press on one of your places. Today: Home, over the space while present in one (the call kept), or Home again from an
+// overview; on Home itself, its top. A destination: brand.js's openDestination (over the space while present, else the page).
+function goToPlace(id, href) {
+  if (id === 'today') {
+    if (currentSpace && entered && document.body.classList.contains('in-space')) showSpaceList();
+    if (!$('page-overlay-frame').hidden) closeOverlay();
+    if (overviewId) leaveOverview({ push: true });
+    $('page-scroll')?.scrollTo({ top: 0 });
+    return true;
+  }
+  openDestination(href);
+  return true;
+}
+// All <spaces> from the switcher (brand.js, app:all-spaces): Home's cards, over the space while present in one.
+document.addEventListener('app:all-spaces', (event) => {
+  if (guestMode || guestToken) return;
+  event.preventDefault();
+  goToPlace('today', '/');
+  requestAnimationFrame(() => $('space-list-head')?.scrollIntoView({ block: 'start' }));
+});
 // The shared workspaces a space may have (server/layouts.js LAYOUT_LIMITS.shared): the server keeps the limit; this only greys the entry.
 const SHARED_LIMIT = 10;
 // A tab's own buttons, by workspace id.
@@ -9391,6 +9435,7 @@ function showSpaceList() {
   dropSpaceEntry();
   setAway(true);
   viewingHome = true;
+  leftColumn?.refresh(); // Today's count and the mark, as Home shows
   lookForHome(); // Home is the environment's words; the space's come back with it (returnToCanvas)
   updateCrumb();
   document.body.classList.remove('in-space');
@@ -9778,6 +9823,7 @@ async function init() {
   try {
     const info = await api('GET', '/api/me');
     me = info.user;
+    syncSpaceNav(); // the left column (Model 6) is drawn once we know who is looking
     offerInstall();
     $('whoami').textContent = me.displayName;
     $('whoami-img').src = `/img/${encodeURIComponent(me.key)}/profile?v=${Date.now()}`;

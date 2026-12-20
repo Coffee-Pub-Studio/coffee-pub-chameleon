@@ -38,7 +38,7 @@ const { conferenceAllowed } = await import(pathToFileURL(opensCopy).href);
 // The primary nav's pure parts (plan-primary-nav.md, step 2): the profile menu by role, the switcher, the bell, the breadcrumb.
 const primaryCopy = path.join(tmp, 'primary-nav.mjs');
 fs.copyFileSync(path.join(ROOT, 'public/primary-nav.js'), primaryCopy);
-const { pageAnchor, profileEntries, profileDestinationLabel, seesUpdates, mayMakeSpace, hostConsoleUrl, switcherEntries, switchPick, bellState, crumbSegments, anchorSegments, pageOpens, isHere, steppedOut, asidePlaceholder, whereWords, destinationTools, layoutTabs, moduleRows, tabOverflow, layoutIconChoices, iconMatches, gridStep, tileRefTarget, hashPanel } = await import(pathToFileURL(primaryCopy).href);
+const { pageAnchor, profileEntries, seesUpdates, mayMakeSpace, hostConsoleUrl, switcherEntries, switchPick, bellState, crumbSegments, anchorSegments, pageOpens, isHere, steppedOut, asidePlaceholder, whereWords, destinationTools, layoutTabs, moduleRows, tabOverflow, layoutIconChoices, iconMatches, gridStep, tileRefTarget, hashPanel } = await import(pathToFileURL(primaryCopy).href);
 // The left nav's pure parts (plan-left-nav-layout.md, step 4): its name and the module rows it draws.
 const spaceNavCopy = path.join(tmp, 'space-nav.mjs');
 fs.copyFileSync(path.join(ROOT, 'public/space-nav.js'), spaceNavCopy);
@@ -244,7 +244,7 @@ test('on a phone the primary bar folds: the left stays, the bell stays (phone: \
   const brand = fs.readFileSync(path.join(ROOT, 'public/brand.js'), 'utf8');
   assert.match(brand, /id: 'notifications-bell'[^\n]*phone: 'bar'/, 'the bell says phone: \'bar\'');
   for (const id of ['spaces-slot']) assert.match(brand, new RegExp(`id: '${id}'[^\\n]*visible: \\(\\) => wide\\(\\) && signedIn\\(\\) && !inSpace`), `${id} leaves the bar on a phone, and in a space (the switcher takes its place)`);
-  assert.match(brand, /for \(const \[t, visible\] of \[\[menu, \(\) => inMenuOnly\(\) && !inSpace\]\]\)/, 'the environment\'s Calendar and Map leave the phone menu in a space (the tab bar holds the space\'s Calendar and Map as their composites)');
+  assert.match(brand, /for \(const \[t, visible\] of \[\[menu, \(\) => inMenuOnly\(\) && !inSpace && placeOn\(id, placeChoice\(\)\)\]\]\)/, 'the environment\'s Calendar and Map leave the phone menu in a space (the tab bar holds the space\'s Calendar and Map as their composites), and show only while the person keeps them on (Model 6)');
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   assert.ok(!/phone: 'menu'/.test(space), 'the space page registers no views for the phone\'s menu (plan-layout-views.md, step 3): the tab bar reaches Calendar and Map');
   assert.match(navSrc, /right: \[byZone\.left\.filter\(toMenu\), byZone\.right\.filter\(\(t\) => !stays\(t\)\)\]/, 'the menu\'s first run is the left zone\'s phone: \'menu\' tools');
@@ -799,7 +799,8 @@ test('the layout tabs (plan-layout-views.md, steps 2 and 3; plan-left-nav-layout
   assert.ok(!/id: 'phase-chip', bar: 'primary'/.test(space), 'the chip is not in the top bar');
   assert.ok(!/nav\.register\(\{ [^\n]*bar: 'primary'[^\n]*element: (phaseChip|statusStrip)/.test(space), 'nor is the strip');
   assert.ok(!/id: 'view-workspace'|`dest-\$\{|spaceViews/.test(space), 'no view tools beside the tabs (plan-layout-views.md, step 3)');
-  assert.match(space, /function spaceNavShown\(\) \{\n\s*return oneBar\(\) && !inAside\(\) && !phoneWidth\(\);/, 'never in an aside, home over the space, or on a phone; a guest has no tabs');
+  assert.match(space, /const columnHolds = \(\) => oneBar\(\) && !inAside\(\);/, 'the column holds the tabs only in a space: never in an aside or Home over the space; a guest has no tabs');
+  assert.match(space, /function spaceNavShown\(\) \{\n\s*return columnPerson\(\) && !phoneWidth\(\) && !\(oneBar\(\) && inAside\(\)\);/, 'the column is never on a phone (the drawer is) nor in an aside');
   assert.match(space, /spaceNav\.hold\(\{ switcher: spaceSwitcher, workspaces: layoutTabsEl \}\);/, 'the nav holds the tabs (and the switcher, wide and in the phone drawer)');
   assert.match(space, /spaceNav\.hold\(\{ setup: setupTool \}\);/, 'and Set up wider than a phone');
   assert.ok(!/\.topbar > \.nav-left > \.layout-tabs/.test(css), 'no top-bar rules for the tabs');
@@ -1107,7 +1108,7 @@ test('the space bar in two zones: Layout (the module chooser), then Online, on t
   assert.ok(!/data-middle|subnav-middle/.test(css + dest), 'no data-middle and no #subnav-middle rules');
   assert.ok(!/\.subnav[^{,]*\.nav-middle/.test(css + dest), 'no rule for a middle in the space bar or a page bar');
   assert.ok(!/body\.destination-page \.subnav/.test(dest), 'the destination page has no bar of its own under the top bar: its module frame\'s title bar is its bar');
-  assert.match(dest, /body\.destination-page > \.mf \{\s*flex: 1 1 auto;/, 'the frame fills the page under the top bar');
+  assert.match(dest, /\.dest-body > \.mf \{\s*flex: 1 1 auto;/, 'the frame fills the page under the top bar, right of the left column');
   // One colour: the bar's own, and no rule gives either zone a background.
   const plain = css.replace(/\/\*[\s\S]*?\*\//g, '');
   for (const [, sel, body] of plain.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
@@ -1350,13 +1351,10 @@ test('gone from the top bar: the clock, the lock or luggage icon beside the logo
   assert.match(space, /anchorSegments\(/, 'the space page draws the breadcrumb with anchorSegments (crumbSegments inside)');
 });
 
-test('the profile menu names the environment\'s pages Global Calendar and Global Map; ids and routes unchanged', () => {
-  assert.equal(profileDestinationLabel('calendar', 'Calendar'), 'Global Calendar');
-  assert.equal(profileDestinationLabel('map', 'Maps'), 'Global Map');
-  assert.equal(profileDestinationLabel('map', 'Map'), 'Global Map');
-  assert.equal(profileDestinationLabel('calendar', 'Itinerary'), 'Global Itinerary', 'a template\'s name kept');
+test('the profile menu holds none of the environment\'s pages (Model 6: they are the left column\'s places); ids and routes unchanged', () => {
   const brand = fs.readFileSync(path.join(ROOT, 'public/brand.js'), 'utf8');
-  assert.match(brand, /label: profileDestinationLabel\(d\.id, d\.name\), onPick: \(\) => openDestination\(d\.href\)/);
+  assert.ok(!/profileDestinationLabel|Global Calendar|Global Map/.test(brand + fs.readFileSync(path.join(ROOT, 'public/primary-nav.js'), 'utf8')), 'no Global Calendar or Global Map line is left');
+  assert.match(brand, /export function openDestination\(href\) \{\n\s*openPage\(keepingQuery\(href\), 'destination'\);/, 'the column opens them as a page: over the space while present, else the page itself');
 });
 
 test('the profile menu by role: owners get Manage; the single install\'s admin Manage only; the host admin\'s stand-in Manage and Host console; members and moderators nothing more; Install only while offered; no menu for a guest', () => {
@@ -1372,11 +1370,8 @@ test('the profile menu by role: owners get Manage; the single install\'s admin M
   assert.deepEqual(profileEntries({ role: 'member', themeSwitch: false }), ['profile', 'sign-out']);
   assert.deepEqual(profileEntries({ role: 'guest', installOffered: true }), [], 'a guest: no menu, no install');
   assert.deepEqual(profileEntries({}), []);
-  // plan-one-bar.md, decision 6: the environment's Calendar and Map, between Dark mode and Manage, for every account.
-  assert.deepEqual(profileEntries({ role: 'member', destinations: ['calendar', 'map'] }), [...base, 'dest-calendar', 'dest-map', 'sign-out']);
-  assert.deepEqual(profileEntries({ role: 'owner', destinations: ['calendar'] }), [...base, 'dest-calendar', 'manage', 'sign-out']);
-  assert.deepEqual(profileEntries({ role: 'member', themeSwitch: false, destinations: ['map', 'x y', ''] }), ['profile', 'dest-map', 'sign-out'], 'a malformed id is left out');
-  assert.deepEqual(profileEntries({ role: 'guest', destinations: ['calendar'] }), [], 'never a guest');
+  // Model 6 (Thomas, 2026-12-20; replaces plan-one-bar.md decision 6): the environment's pages are the left column's, not the menu's.
+  assert.deepEqual(profileEntries({ role: 'member', destinations: ['calendar', 'map'] }), [...base, 'sign-out'], 'no destination lines');
   assert.equal(seesUpdates('owner') && seesUpdates('admin'), true);
   assert.equal(seesUpdates('member') || seesUpdates('guest') || seesUpdates(undefined), false);
   // Who may make a space (Thomas, 2026-11-23): every account role; a moderator is a member account. Never a guest.
@@ -1386,11 +1381,8 @@ test('the profile menu by role: owners get Manage; the single install\'s admin M
   const menu = brand.slice(brand.indexOf('function accountMenuItems('), brand.indexOf('\n}\n', brand.indexOf('function accountMenuItems(')));
   assert.match(menu, /new Set\(profileFor\(\)\)/, 'the menu under your picture follows profileEntries');
   assert.match(menu, /label: 'Dark mode', checked: modeNow\(\) === 'dark'/, 'Dark mode is a checkbox entry');
-  assert.match(menu, /\.\.\.destinationList\.filter\(\(d\) => has\.has\(`dest-\$\{d\.id\}`\)\)\.map\(\(d\) => \(\{ icon: d\.icon, label: profileDestinationLabel\(d\.id, d\.name\), onPick: \(\) => openDestination\(d\.href\) \}\)\)/, 'Global Calendar and Global Map after Dark mode, each what the server lists');
+  assert.ok(!/destinationList|openDestination/.test(menu), 'the environment\'s pages are not in the profile menu (Model 6)');
   assert.ok(!/Manage|manage/.test(menu), 'the profile menu no longer holds Manage: it is a button in the top bar');
-  assert.ok(menu.indexOf('destinationList.filter') < menu.indexOf("has.has('host-console')"), 'destinations before the Host console');
-  assert.match(brand, /destinations: destinationList\.map\(\(d\) => d\.id\)/, 'profileFor passes the destinations');
-  assert.match(brand, /function openDestination\(href\) \{\n\s*openPage\(keepingQuery\(href\), 'destination'\);/, 'opened as a page: over the space while present, else the page itself');
   assert.equal(pageOpens({ kind: 'destination', present: false }), 'page');
   assert.equal(pageOpens({ kind: 'destination', present: true }), 'overlay');
 });
@@ -1444,12 +1436,12 @@ test('Leave in the switcher (plan-one-bar.md, step 5): the top bar draws it last
   const brand = fs.readFileSync(path.join(ROOT, 'public/brand.js'), 'utf8');
   const switcher = brand.slice(brand.indexOf('async function openSwitcher('), brand.indexOf('let menuSpaceIds'));
   assert.match(switcher, /const leave = entries\.find\(\(e\) => e\.leave\);/);
-  assert.match(switcher, /entries\.filter\(\(e\) => !e\.leave\)\.map\(/, 'the Leave entry is not drawn as a space');
+  assert.match(switcher, /const mine = entries\.filter\(\(e\) => !e\.leave && !e\.join\)/, 'the Leave entry is not drawn as a space');
   const lines = switcher.split('\n').filter((l) => l.includes('items.push'));
   assert.match(lines[lines.length - 1], /if \(leave\) items\.push\([^\n]*icon: 'right-from-bracket', label: `Leave \$\{word\('space'\)\}`, onPick: \(\) => pickSpace\(leave\.id, 'leave'\)/, 'Leave <space> is the last entry, after New <space>');
   // The space menu shows who is in each space as portraits, not "You are here · N here" words (#1380).
   const hostMenuSrc = fs.readFileSync(path.join(ROOT, 'public/host-menu.js'), 'utf8');
-  assert.match(switcher, /label: e\.name, current: e\.here, people: e\.people, onPick: \(\) => pickSpace\(e\.id\) \}\)\);/, 'the space menu: the current row selected, the people as portraits');
+  assert.match(switcher, /label: e\.name, current: e\.here, people: e\.people, \.\.\.\(tag \? \{ tag \} : \{\}\), onPick: \(\) => pickSpace\(e\.id\) \};/, 'the space menu: the current row selected, the people as portraits, its status as a tag (Model 6)');
   assert.doesNotMatch(switcher, /hereHint/, 'and no "You are here" or "N here" words');
   assert.match(hostMenuSrc, /makePortrait\(doc, \{ key: p\.key, name: p\.name \}, 20/, 'the menu draws the shared portrait piece');
   assert.match(hostMenuSrc, /people\.length > MENU_FACES \? people\.slice\(0, MENU_FACES - 1\)/, 'four at most, else three and +N');
@@ -2109,7 +2101,7 @@ test('destinations: brand.js registers them from GET /api/destinations, wider on
   assert.match(load, /fetch\('\/api\/destinations'\)/);
   assert.match(load, /destinationTools\(list/);
   assert.match(load, /for \(const \{ menu \} of destinationTools\(list/, 'the phone menu\'s entries only: the bar\'s are the profile menu\'s and a space\'s views (plan-one-bar.md, step 7)');
-  assert.match(load, /\[\[menu, \(\) => inMenuOnly\(\) && !inSpace\]\]/, 'the phone menu\'s entry, not in a space (there the view is the entry: step 8)');
+  assert.match(load, /\[\[menu, \(\) => inMenuOnly\(\) && !inSpace && placeOn\(id, placeChoice\(\)\)\]\]/, 'the phone menu\'s entry, not in a space (there the view is the entry: step 8)');
   assert.ok(!/\[\[inBar, wide\]/.test(load), 'no left-zone entry outside a space');
   assert.match(load, /new CustomEvent\('app:destinations', \{ detail: \{ destinations: destinationList \} \}\)/, 'the space page hears the list');
   assert.match(brand, /export const destinationsNow = \(\) => destinationList;/);
@@ -3140,7 +3132,7 @@ test('no Modified, no Update (layout menu): no temporary tab, and nothing of eit
   assert.ok(!/layout-tab-pin/.test(space), 'no heart to pin a temporary tab');
 });
 
-test('the left nav (plan-left-nav-layout.md, step 4): one drawn piece holding the switcher, the workspaces and, in the foot, the fold, the plus (New workspace\'s menu) and Set up, no module rows; never on Home, in an aside, for a guest or on a phone', () => {
+test('the left nav (plan-left-nav-layout.md, step 4; Model 6): one drawn piece holding your places, the switcher, the workspaces and, in the foot, the fold, the plus (New workspace\'s menu) and Set up, no module rows; on Home too, never in an aside, for a guest or on a phone', () => {
   // Pure: its name.
   assert.equal(spaceNavLabel('Lisbon in autumn'), 'Lisbon in autumn and workspaces');
   assert.equal(spaceNavLabel('  '), 'Workspaces');
@@ -3155,8 +3147,10 @@ test('the left nav (plan-left-nav-layout.md, step 4): one drawn piece holding th
   assert.ok(!/foot\.prepend\(setup\)/.test(piece), 'never before the fold button');
   assert.ok(!/style\.(color|background)|#[0-9a-f]{3,6}\b/i.test(piece), 'no colours of its own: the theme\'s, in style.css');
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
-  // Where it shows: the one bar (a space, not Home over it, never a guest), never an aside, never a phone.
-  assert.match(space, /function spaceNavShown\(\) \{\n\s*return oneBar\(\) && !inAside\(\) && !phoneWidth\(\);/);
+  // Where it shows (Model 6, Thomas 2026-12-20): for everyone signed in who is not a guest, on Home and in a space, never in an
+  // aside's canvas, never a phone; it holds the space's switcher and workspaces only in a space (not Home over it).
+  assert.match(space, /const columnPerson = \(\) => Boolean\(me\) && me\.role !== 'guest' && !guestToken && !guestMode;/);
+  assert.match(space, /function spaceNavShown\(\) \{\n\s*return columnPerson\(\) && !phoneWidth\(\) && !\(oneBar\(\) && inAside\(\)\);/);
   assert.match(space, /const oneBar = \(\) => Boolean\(currentSpace\) && !viewingHome && !guestToken && me\?\.role !== 'guest';/);
   // It sits in #space-body, before #space-area (the strip's row over the work area); a pop-out takes the whole body along.
   assert.match(space, /spaceBodyEl\.prepend\(spaceNav\.el\);/);
@@ -3301,7 +3295,8 @@ test('the phone drawer (plan-left-nav-layout.md, step 6; decision 8): the same n
   const sync = space.slice(space.indexOf('\nsyncSpaceNav = () => {'), space.indexOf('\nsyncSpaceNav();'));
   assert.match(sync, /if \(!nav\.get\('space-nav'\)\) nav\.register\(DRAWER_TOOL\);/);
   assert.match(sync, /nav\.unregister\('space-nav'\);/);
-  assert.match(sync, /if \(!drawer && spaceNav\.el\.parentNode !== spaceBodyEl\) spaceBodyEl\.prepend\(spaceNav\.el\);/, 'back in #space-body, first, wider');
+  assert.match(sync, /const host = held \|\| !homeBodyEl \? spaceBodyEl : homeBodyEl;/, 'wider: in #space-body in a space, beside Home in #home-body otherwise (Model 6)');
+  assert.match(sync, /if \(!drawer && \(spaceNav\.el\.parentNode !== host \|\| host\.firstElementChild !== spaceNav\.el\)\) host\.prepend\(spaceNav\.el\);/, 'back first in its row, wider');
   assert.match(sync, /spaceNav\.setDrawer\(drawer\);/);
   assert.match(sync, /setMenuNav\(drawer \? spaceName : ''\);/, 'the menu button carries the space\'s name');
   assert.match(sync, /spaceNav\.showLeave\(\{ shown: drawer, label: `Leave \$\{word\('space'\)\}` \}\);/, 'Leave <space word>, the tab bar\'s words');

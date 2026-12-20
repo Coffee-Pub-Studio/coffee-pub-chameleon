@@ -23,7 +23,10 @@
   <!-- A guest from the guest door (plan-access-bundle.md, step 5): who they are here and the way out. Drawn by space.js. -->
   <div class="sdk-banner sdk-banner-wide guest-banner" data-kind="info" id="guest-banner" role="note" hidden><span class="sdk-banner-icon" aria-hidden="true"><i class="fa-solid fa-circle-info"></i></span><span class="sdk-banner-text" id="guest-banner-text"></span><button class="btn btn-small sdk-banner-action" type="button" id="guest-banner-leave"><i class="fa-solid fa-right-from-bracket fa-fw" aria-hidden="true"></i> Leave</button></div>
 
-  <!-- The spaces page scrolls in here, under the header, so the scrollbar starts below it. -->
+  <!-- Home's row (plan-top-level-models.md, Model 6): the one left column (space.js moves the one drawn by public/space-nav.js
+       first in here while no space is shown), then the spaces page, which scrolls under the header, so the scrollbar starts
+       below it. -->
+  <div class="home-body" id="home-body">
   <div class="page-scroll" id="page-scroll">
   <div class="join" id="join">
     <!-- Home (plan-home-vision.md, decisions 8 to 10; the second layout pass, Thomas 2026-12-18: the projects are the gateway): one
@@ -118,6 +121,7 @@
     <p class="hint join-note" id="guest-docs-note" hidden>Typing your name agrees to the text above.</p>
     <p class="hint join-note">Nothing about you is kept once you leave.</p>
   </form>
+  </div>
   </div>
 
   <!-- A space's card on Home (plan-home-vision.md, 5b): drawn by space.js (renderSpaces, paintSpaceCard). Its one link is the name

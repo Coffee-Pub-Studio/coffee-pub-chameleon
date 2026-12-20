@@ -12,6 +12,7 @@ import { formatHotkey, comboFromEvent } from '/hotkeys.js';
 import { goToIssueService } from '/issue-service.js';
 import { mountEnrolment, mountDisable } from '/mfa-enrol.js';
 import { createSettingsPlace, pickSegment } from '/settings-place.js';
+import { PLACES_KEY, placeOn, readPlaceChoice } from '/space-nav.js';
 
 const $ = (id) => document.getElementById(id);
 const editingKey = decodeURIComponent(location.pathname.split('/')[2] || '') || null;
@@ -219,7 +220,7 @@ function render() {
 
   $('danger-row').hidden = !editing;
   // Look is your own (a theme is yours alone): not offered on someone else's profile, nor until the themes are read.
-  showSection('look', !$('section-theme').hidden);
+  showSection('look', !$('section-theme').hidden || !$('section-places').hidden);
   if (editing) {
     const self = me && user.key === me.key;
     $('delete-btn').hidden = self || (fixed && !user.hostAdmin); // the server's admin can't be removed here
@@ -1246,7 +1247,7 @@ function buildModuleTabs() {
 const SECTIONS = {
   account: { label: 'Account', icon: 'user', lede: () => (editingKey ? 'Their picture, name and role.' : 'Your picture, name and role.') },
   signin: { label: 'Sign-in', icon: 'right-to-bracket', lede: () => 'Two-step sign-in and the personal link.' },
-  look: { label: 'Look', icon: 'palette', lede: () => 'The colours you see.' },
+  look: { label: 'Look', icon: 'palette', lede: () => 'The colours you see, and your left column.' },
   pictures: { label: 'Pictures', icon: 'image', lede: () => (editingKey ? 'What OBS and the call show for them.' : 'What OBS and the call show for you.') },
   spaces: { label: () => word('space', { many: true, cap: true }), icon: 'door-open', lede: () => (editingKey ? `Their role and pictures in each ${word('space')}.` : `Your role and pictures in each ${word('space')}.`) },
   conference: { label: 'Conference', icon: 'video', lede: () => (editingKey ? 'Their call background.' : 'Your mic and camera, wherever you join.') },
@@ -1352,6 +1353,7 @@ async function init() {
   render();
   openAddress(location.hash.slice(1));
   loadThemeChoice();
+  loadColumnPlaces();
 }
 
 // Your own theme (decision 13): one of the environment's themes, or the environment's own ("" in the list). Own profile only;
@@ -1383,6 +1385,35 @@ async function loadThemeChoice() {
       pick.disabled = false;
     }
   });
+}
+
+// Your places in the left column (Model 6): a tick for each page across the spaces that GET /api/destinations lists for you (so
+// only ones you may open), on as placeOn says until you choose; Today is always on and is not a tick. Kept in this browser
+// under PLACES_KEY, as the column's fold is; the column follows at once, in this tab and the others. Your own profile only.
+async function loadColumnPlaces() {
+  if (editingKey) return;
+  let list = [];
+  try { list = (await api('GET', '/api/destinations')).destinations || []; } catch { return; }
+  list = list.filter((d) => d && /^[a-z][a-z0-9-]{1,31}$/.test(d.id || '') && typeof d.name === 'string');
+  if (!list.length) return;
+  const read = () => { try { return readPlaceChoice(localStorage.getItem(PLACES_KEY)); } catch { return {}; } };
+  const box = $('places-list');
+  box.replaceChildren(...list.map((d) => {
+    const row = document.createElement('label');
+    row.className = 'sdk-choice-row';
+    row.innerHTML = '<input type="checkbox"><span class="sdk-choice-text"></span>';
+    const input = row.querySelector('input');
+    input.dataset.place = d.id;
+    input.checked = placeOn(d.id, read());
+    row.querySelector('.sdk-choice-text').textContent = d.name;
+    input.addEventListener('change', () => {
+      const next = { ...read(), [d.id]: input.checked };
+      try { localStorage.setItem(PLACES_KEY, JSON.stringify(next)); } catch { /* private mode: not kept */ }
+    });
+    return row;
+  }));
+  $('section-places').hidden = false;
+  showSection('look', true);
 }
 
 // The modules on here with settings of your own (#263): only yours, never on someone else's profile. None when the

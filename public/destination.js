@@ -21,7 +21,9 @@
 // no top bar of its own; in a composite's frame its own frame has no title bar and no status bar either: the composite's
 // window on the Workspace holds the parts' "+" and icons and the status bar; the toolbar row is this page's, the first
 // thing in it.
-import { loadBranding, api, wireOverlayBack, renderTopbar, word, withinSpacePage } from '/brand.js';
+import { loadBranding, api, wireOverlayBack, renderTopbar, word, withinSpacePage, openSwitcher, setColumnOn } from '/brand.js';
+import { createSpaceNav } from '/space-nav.js';
+import { wireLeftColumn } from '/left-column.js';
 import { guardStart, drawStartNote, noteHolder } from '/start-note.js';
 import { mountModule, createDestination, askCanvasToOpen, sameSiteOpener, createFrameBands, joinStream } from '/module-host.js';
 import { createModuleFrame } from '/module-frame.js';
@@ -155,6 +157,22 @@ let sideBands = null;
 const stackedQuery = window.matchMedia('(max-width: 900px)'); // destination.css stacks the panel under the main part
 let d = null; // the destination, as the server answered
 
+// The one left column (plan-top-level-models.md, Model 6): on the environment's own page opened by itself (not a view of one
+// space, not in a frame, never for a guest), wider than a phone (style.css hides it there; the phone's menu keeps the
+// places). No space is open here: its places, with this page's marked, and "Choose a <space>". A fold gives the parts the
+// width at once (the parts follow the window's size).
+function mountColumn() {
+  if (spaceId || embedded || guestMode) return;
+  const column = createSpaceNav({
+    onFold: () => window.dispatchEvent(new Event('resize')),
+    onPick: (from) => openSwitcher(from),
+  });
+  $('dest-body').prepend(column.el);
+  column.el.hidden = false;
+  setColumnOn(true);
+  wireLeftColumn(column, { current: () => destId, open: () => '', holds: () => false });
+}
+
 function missing(text) {
   const note = $('dest-missing');
   note.textContent = text;
@@ -191,6 +209,7 @@ async function start() {
     }
   }
 
+  mountColumn();
   try {
     d = await api('GET', withGuest(`/api/destinations/${encodeURIComponent(destId)}${spaceId ? `?space=${encodeURIComponent(spaceId)}` : ''}`));
   } catch (err) {
@@ -448,7 +467,7 @@ function drawFrame(d, mainTint = null) {
     if (event === 'add' && data?.id) pickAdd(data.id);
     else if (event === 'header' && data?.id) pickHeader(data.id);
   } });
-  $('dest-tabs').before(page.el);
+  $('dest-body').append(page.el);
   side = createModuleFrame({ title: 'Panel', variant: 'page', bands: { titlebar: false, status: false }, flush: true, content: $('dest-side-body'), onAction: (e) => sideBands.event(e) });
   side.el.classList.add('dest-side-frame');
   sideBands = createFrameBands(side, { send: () => {} });

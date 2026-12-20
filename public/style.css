@@ -1043,7 +1043,7 @@ body.host-console .topbar .brand-home .product-lockup {
    wraps. Each card is built like the sign-in box. */
 /* The spaces page: the header stays put and the page scrolls beneath it, so the scrollbar starts under the
    header. In a space the canvas takes over and this is gone. */
-body:has(> .page-scroll):not(.in-space) {
+body:has(> .home-body):not(.in-space) {
   height: 100vh;
   height: 100dvh;
   display: flex;
@@ -1051,12 +1051,22 @@ body:has(> .page-scroll):not(.in-space) {
   overflow: hidden;
 }
 
-body.in-space .page-scroll {
+body.in-space .home-body {
   display: none;
+}
+
+/* Home's row (Model 6): the left column, then the page that scrolls. */
+.home-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
 }
 
 .page-scroll {
   flex: 1;
+  min-width: 0;
   min-height: 0;
   overflow-y: auto;
   padding-bottom: env(safe-area-inset-bottom);
@@ -10560,6 +10570,92 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   background: var(--fill-selected);
 }
 
+/* Your places (Model 6, space-nav.js showPlaces): Today, then the destinations the person keeps on, one row each, above the
+   project's part; a count of what needs the person at the row's end. Then the project's heading: the space word, quiet and
+   small, with the mark when other spaces need the person. No edge bar: the rule under the places is the nav's own border. */
+.space-nav-places {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+}
+
+.space-nav-places[hidden],
+.space-nav-project[hidden] {
+  display: none;
+}
+
+.space-nav .space-nav-row {
+  justify-content: flex-start;
+  width: 100%;
+  min-width: 0;
+  height: var(--tab-h-default);
+  padding-inline: var(--space-2);
+  box-sizing: border-box;
+}
+
+.space-nav a.space-nav-row:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.space-nav-place > .core-label {
+  flex: 1 1 auto;
+}
+
+.space-nav-count {
+  flex: none;
+  min-width: var(--space-4);
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-small);
+  background: var(--micro-fill);
+  color: var(--text-on-accent);
+  font-size: var(--text-11);
+  font-weight: var(--weight-strong);
+  line-height: var(--space-4);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.space-nav-project {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4) var(--space-1);
+  border-top: 1px solid var(--border);
+  font-size: var(--text-11);
+  font-weight: var(--weight-strong);
+  color: var(--text-muted);
+}
+
+.space-nav-project-word {
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.space-nav-mark {
+  color: var(--ink-chosen);
+  white-space: nowrap;
+}
+
+/* With no space open (Home, the Calendar, To-do and Map pages): the column's own switcher, "Choose a <space>"; the page's own
+   switcher and workspaces, if it holds any, are not drawn. */
+.space-nav.space-nav-idle > .space-nav-head > .space-switcher:not(.space-nav-pick),
+.space-nav.space-nav-idle > .space-nav-list > * {
+  display: none;
+}
+
+.space-nav-head > .space-nav-pick[hidden] {
+  display: none;
+}
+
+.space-nav-head > .space-nav-pick > button.space-switcher-button:not([aria-expanded="true"]) {
+  color: var(--text-muted);
+}
+
 /* The fold button and the plus (space-nav.js): each an icon the height of a row. The fold says "Collapse the left nav" open and
    "Expand the left nav" folded; the plus opens New workspace's menu (and is shown tinted while it is open). */
 .space-nav-foot > .space-nav-fold,
@@ -10617,6 +10713,40 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
 .space-nav.space-nav-folded > .space-nav-foot {
   padding-left: var(--space-2);
   padding-right: var(--space-2);
+}
+
+/* Folded, your places are icons too (their names in the tooltip, with the count), the count a small dot on the icon's
+   corner; the project's heading is only its rule. */
+.space-nav.space-nav-folded > .space-nav-places {
+  padding-left: var(--space-2);
+  padding-right: var(--space-2);
+}
+
+.space-nav.space-nav-folded > .space-nav-places > .space-nav-row {
+  position: relative;
+  justify-content: center;
+  width: var(--tab-h-default);
+  padding: 0;
+  margin: 0 auto;
+}
+
+.space-nav.space-nav-folded > .space-nav-places > .space-nav-row > .space-nav-count {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: var(--space-2);
+  height: var(--space-2);
+  padding: 0;
+  font-size: 0;
+  line-height: 0;
+}
+
+.space-nav.space-nav-folded > .space-nav-project {
+  padding: 0;
+}
+
+.space-nav.space-nav-folded > .space-nav-project > * {
+  display: none;
 }
 
 /* The band keeps its height folded, the space's icon centred in it. */
@@ -10715,6 +10845,15 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
 
   .space-nav.space-nav-drawer > .space-nav-foot {
     padding: 0;
+  }
+
+  /* Your places at the drawer's top (Model 6), the menu's rows, then the project's heading over the band. */
+  .space-nav.space-nav-drawer > .space-nav-places {
+    padding: 0 0 var(--space-2);
+  }
+
+  .space-nav.space-nav-drawer > .space-nav-project {
+    padding: var(--space-2) var(--space-1) var(--space-1);
   }
 
   /* The band at the top of the drawer: inset like the rows under it, a thumb's height (a 44px button and its padding),

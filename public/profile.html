@@ -130,6 +130,15 @@
           <label class="sdk-field"><span class="sdk-label">Theme</span><select id="theme-pick"></select><span class="sdk-hint" data-fill>Only you see it; others keep the {environment}'s.</span></label>
           <span class="status" id="theme-status" role="status"></span>
         </section>
+        <!-- Your places in the left column (plan-top-level-models.md, Model 6; Thomas, 2026-12-20): Today is always there; each
+             page across your {spaces} you may open is a tick (Calendar and To-do on at first, Map off). Kept in this browser, as the
+             column's fold is (profile.js, loadColumnPlaces). Your own profile only. -->
+        <section class="sdk-section" id="section-places" aria-labelledby="places-title" hidden>
+          <h4 class="sdk-section-title" id="places-title">Left column</h4>
+          <span class="sdk-hint">Today is always on.</span>
+          <div id="places-list"></div>
+          <details class="sdk-more" id="places-more"><summary>More</summary><div class="sdk-more-body"><p data-fill>These are your places at the top of the left column, above your {spaces}. Your choice is kept in this browser.</p></div></details>
+        </section>
       </div>
 
       <div data-part="pictures">
