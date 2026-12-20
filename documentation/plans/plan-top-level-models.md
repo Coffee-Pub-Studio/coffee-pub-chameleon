@@ -5,7 +5,10 @@ only for the model he takes: experience-design (the bars, the left nav, the page
 server-development (any longer cross-space read and its checks in `tools/`), and the module agents only where a model
 asks a module for a new part.
 
-**Status:** Exploration, nothing decided, 2026-12-19. Drafted by product-planner after Thomas's answers to
+**Status:** Decided 2026-12-20: Model 6, being built as a try build. Thomas's words: "build model 6. It is at least a
+step in the right direction." The other models stay below as the record of what was weighed. His four answers for Model 6
+are the planner's leans, which he took (see "Open for this model"); they can be changed. Before the decision this was an
+exploration, 2026-12-19. Drafted by product-planner after Thomas's answers to
 [plan-top-level](plan-top-level.md) the same day. His words: "have an agent explore the models that might work for our
 product and present me options, including visual representations", and "the top level might now even be the best
 option". Earlier the same day: "We are trying to determine what the top level is for... we need to think through the
@@ -797,15 +800,12 @@ live in Today (as Model 5's Work view) or as a row in the top part (as Model 2's
   press; Model 6 shows one and switches in two. Model 5's desktop follows the phone's app bar; Model 6's desktop follows
   the phone's drawer, and the app bar stays as decided beside it.
 
-**Open for this model:**
+**Decided 2026-12-20.** Thomas chose Model 6 and took the planner's lean on all four questions. They can be changed:
 
-1. What the project part shows when no project is open: the last project used (the planner's lean, so the column never
-   changes shape), or an empty switcher.
-2. Which personal places sit in the top part beyond Today, Calendar, To-do and Map ("personal things" in Thomas's words):
-   Inbox (the bell's list), My work, Manage for owners.
-3. Whether the switcher carries a mark for the other projects (the `o2` above), and what it counts.
-4. Whether picking a project in the switcher opens its overview or where the person left it (Model 5's answer: the
-   overview the first time, then where they left it).
+1. With no project open, the switcher shows the last project used, so the column never changes shape.
+2. The top part holds Today, Calendar, To-do and Map only. Inbox, My work and Manage are not added to it.
+3. The switcher carries a mark when other projects need the person (the `o2` above).
+4. Picking a project opens it where the person left off.
 
 ## Also considered: no top level
 
@@ -918,5 +918,6 @@ Model 3 would need a plan of its own, with a step per module.
 
 ## What is not decided
 
-Everything in this document except the fold (decision above). No model is chosen, and none of the leans above is a
-decision. Model 6 has four questions of its own ("Open for this model"); they matter only if Thomas takes it.
+Model 6 is chosen (2026-12-20) and its four questions are answered by the planner's leans, which Thomas took; they can be
+changed. Every other lean in this document is still only a lean, and Models 1 to 5 are kept as the record of what was
+weighed. What the mark in the switcher counts (question 3) is left to the builder to follow `needs` as Home's cards do.
