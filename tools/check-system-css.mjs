@@ -84,7 +84,7 @@ const APPROVED = {
   '--motion-fast': '120ms', '--motion-base': '200ms', '--ease-out': 'cubic-bezier(0.2, 0, 0, 1)',
   '--icon-12': 'var(--text-12)', '--icon-14': 'var(--text-14)', '--icon-16': 'var(--text-16)', '--icon-20': '20px', '--icon-24': '24px',
   '--bp-narrow': '640px', '--bp-medium': '900px', '--bp-wide': '1200px',
-  '--topbar-h': '44px', '--page-pad': '16px', '--measure-reading': '720px', '--page-max': '1200px', '--module-head-h': '34px', '--status-h': '24px', '--bottom-bar-h': '54px',
+  '--topbar-h': '40px', '--page-pad': '16px', '--measure-reading': '720px', '--page-max': '1200px', '--module-head-h': '34px', '--status-h': '24px', '--bottom-bar-h': '54px',
   '--bottom-bar-total': 'calc(var(--bottom-bar-h) + env(safe-area-inset-bottom, 0px))',
   '--font-system': '-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif',
   '--font-ui': '"Figtree", "Figtree Fallback", var(--font-system)',
