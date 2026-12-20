@@ -222,7 +222,11 @@
   // space had), when it started and when the person was last asked "Still working?" (milliseconds). Stopping turns it into an
   // ordinary time entry in that space, so the clock never counts toward a total while it runs.
   const CLOCK_KEY = 'clock';
-  const CLOCK_STILL_MS = 2 * 60 * 60 * 1000; // asked "Still working?" this long after the start, and after each answer
+  // "Still working?" is asked this long after the start, and after each answer. A person's own setting (`stillWorking`, minutes,
+  // from the list below); this is the length when they have not chosen.
+  const CLOCK_STILL_CHOICES = [30, 60, 120, 180, 240];
+  const CLOCK_STILL_MS = 120 * 60 * 1000;
+  const stillMsOf = (settings) => { const n = Number(settings && settings.stillWorking); return CLOCK_STILL_CHOICES.includes(n) ? n * 60000 : CLOCK_STILL_MS; };
   const msOf = (x) => (Number.isFinite(x) && x > 0 ? Math.round(x) : 0);
   function cleanClock(v) {
     if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
@@ -238,5 +242,5 @@
     return { minutes: Math.min(minutes, TIME_MAX_MINUTES), tooLong: minutes > TIME_MAX_MINUTES };
   }
   // When the person is next asked "Still working?": a set time after the start or after the last answer.
-  const clockAskAt = (clock) => Math.max(clock.startedAt, clock.askedAt) + CLOCK_STILL_MS;
-  const clockStillDue = (clock, now) => Number(now) >= clockAskAt(clock);
+  const clockAskAt = (clock, stillMs) => Math.max(clock.startedAt, clock.askedAt) + (stillMs || CLOCK_STILL_MS);
+  const clockStillDue = (clock, now, stillMs) => Number(now) >= clockAskAt(clock, stillMs);

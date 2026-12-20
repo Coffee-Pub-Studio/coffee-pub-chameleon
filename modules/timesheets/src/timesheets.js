@@ -77,6 +77,7 @@
     loaded: false,
     editing: null,
     clock: null, // this person's running clock (timesheets-lib.js cleanClock), in this space or another, or null
+    stillMs: CLOCK_STILL_MS, // how long a clock runs before "Still working?" (the person's own setting)
   };
   const here = () => (host.space() && host.space().id) || info.context.spaceId || '';
   const nameOf = (key) => (state.people.find((p) => p.key === key) || {}).name || '';
@@ -421,7 +422,7 @@
   // not sent, and the prompt below still comes when the page is open.
   function remindLater(clock) {
     if (typeof host.schedule !== 'function') return;
-    host.schedule({ key: STILL_KEY, at: clockAskAt(clock), notify: { title: 'Still working?', body: `Your clock has been running since ${clockTime(clock.startedAt)}${clock.space ? ` in ${clock.space}` : ''}.`, to: me } }).catch(() => {});
+    host.schedule({ key: STILL_KEY, at: clockAskAt(clock, state.stillMs), notify: { title: 'Still working?', body: `Your clock has been running since ${clockTime(clock.startedAt)}${clock.space ? ` in ${clock.space}` : ''}.`, to: me } }).catch(() => {});
   }
   async function startClock() {
     if (!canEdit || !state.loaded) return;
@@ -459,7 +460,7 @@
   // "Still working?": asked a set time after the start and after each answer, while this page is open in the clock's space.
   let asking = false;
   async function askStill() {
-    if (asking || !state.loaded || !state.clock || !clockHere() || !canEdit || state.editing || !clockStillDue(state.clock, Date.now())) return;
+    if (asking || !state.loaded || !state.clock || !clockHere() || !canEdit || state.editing || !clockStillDue(state.clock, Date.now(), state.stillMs)) return;
     asking = true;
     try {
       const run = clockRun(state.clock, Date.now());
@@ -490,6 +491,18 @@
     if (state.loaded) chrome();
   });
   host.on('schedule', (e) => { if (e && e.key === STILL_KEY) askStill(); });
+  // The person's own choice of how long before "Still working?" (Settings > Module settings). A change moves the next ask, and the
+  // notice that goes out while the page is closed, to the new length.
+  async function loadStill() {
+    let prefs = {};
+    try { prefs = await host.settings.get(); } catch (err) { prefs = {}; }
+    state.stillMs = stillMsOf(prefs);
+  }
+  host.settings.onChange((prefs) => {
+    state.stillMs = stillMsOf(prefs);
+    if (state.clock && clockHere()) remindLater(state.clock);
+    askStill();
+  });
 
   // --- the entry, in the editor window ---------------------------------------------------------------------------------------
   const editorError = (text) => { $('f-error').textContent = text; $('f-error').hidden = !text; };
@@ -690,7 +703,7 @@
     $('loading').hidden = true;
     $('app').hidden = false;
     try {
-      const [people] = await Promise.all([host.people().catch(() => []), loadEntries(), loadClock(), lookReaders()]);
+      const [people] = await Promise.all([host.people().catch(() => []), loadEntries(), loadClock(), loadStill(), lookReaders()]);
       state.people = people;
       await Promise.all(['plus', 'clock', 'calendar-day', 'calendar-week', 'list-check', 'flag', 'circle-question', 'link', 'users', 'chevron-left', 'chevron-right', 'calendar-check'].map(wantIcon));
       state.loaded = true;
