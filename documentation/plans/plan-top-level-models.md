@@ -6,8 +6,8 @@ server-development (any longer cross-space read and its checks in `tools/`), and
 asks a module for a new part.
 
 **Status:** Decided 2026-12-20: Model 6, being built as a try build. Thomas's words: "build model 6. It is at least a
-step in the right direction." The other models stay below as the record of what was weighed. His four answers for Model 6
-are the planner's leans, which he took (see "Open for this model"); they can be changed. Before the decision this was an
+step in the right direction." The other models stay below as the record of what was weighed. He then answered Model 6's
+four questions himself (2026-12-20), changing two of the planner's leans (see "Decided 2026-12-20" under Model 6). Before the decision this was an
 exploration, 2026-12-19. Drafted by product-planner after Thomas's answers to
 [plan-top-level](plan-top-level.md) the same day. His words: "have an agent explore the models that might work for our
 product and present me options, including visual representations", and "the top level might now even be the best
@@ -617,8 +617,10 @@ Asked for by Thomas on 2026-12-20, after Model 5; drawn here from his descriptio
 left column on every page, the width of today's space nav (232 px), and it folds to the 56 px strip as today. It has two
 parts, and they never swap:
 
-- **Your places**, fixed at the top: **Today**, **Calendar**, **To-do**, **Map** (the destinations, out of the profile
-  menu), and any other personal place Thomas adds (see "Open for this model" below).
+- **Your places**, fixed at the top and chosen by the person in their profile: **Today** is always on (it is the person's
+  own dashboard, the Home page designed earlier); **Calendar** and **To-do** are on by default; **Map** and any other
+  module's place are off by default. Only places the person may read are offered. The destinations move here out of the
+  profile menu.
 - **The project**, below a divider: a **project switcher** that shows one project at a time by its name, with that
   project's own nav beneath it: its workspaces, **New workspace**, and **Set up** at the foot. This is today's space nav
   (plan-left-nav-layout decisions 1, 2 and 14), unchanged except that it sits under your places. The switcher's menu lists
@@ -669,7 +671,9 @@ space's. Nothing replaces anything when a person enters or leaves a space; only 
 +----------------------------------------------------+
 ```
 
-**Desktop, on Today** (the same column; the project part shows the last project used, the planner's suggestion):
+**Desktop, on Today** (the same column; with no project open the switcher shows no project, only its prompt to pick one,
+and the page is the person's own dashboard; the planner's sketch below still draws a project under the divider and is to be
+read without it):
 
 ```
 +------------------------------------------------------------------------------+
@@ -745,8 +749,8 @@ top (plan-left-nav-layout step 6); Model 6 adds your places above it:
 | Canvas | The workspace shown |
 | Module | Its objects and tools |
 
-**Moving between levels.** Into a space: a workspace row under the switcher (the project shown is the last one used), the
-switcher's menu, a card on All projects, or any row in Today. Back: a row in the top part (Today, Calendar). Between spaces:
+**Moving between levels.** Into a space: the switcher's menu (the person opts into a project there), a card on All
+projects, or any row in Today. Back: a row in the top part (Today, Calendar). Between spaces:
 the switcher's menu, two presses (open it, pick a name). No back button: the highlighted row says where the person is.
 
 **Per template:** the same column in every template; the switcher's heading and **All projects** take the template's
@@ -767,8 +771,8 @@ not lose now.
   only the open one, so a call starting or a late task in another project is seen only in Today, the bell, or a mark on the
   switcher (the `o2` above is the planner's suggestion for that).
 - Switching is two presses, not one. A person who moves between several projects many times a day pays that every time.
-- The project part needs something to show when no project is open (on Today, on Calendar): the last project used, or
-  an empty switcher that says to pick one. Not decided.
+- With no project open (on Today, Calendar, To-do or Map) the project part shows no project: the switcher only invites a
+  pick, and nothing is remembered as the last project used. Decided (Thomas, 2026-12-20).
 - The top part pushes the workspaces down by four rows; a space with many workspaces scrolls sooner on a short screen.
 - On the phone, the drawer's Today repeats the app bar's Today.
 
@@ -800,11 +804,16 @@ live in Today (as Model 5's Work view) or as a row in the top part (as Model 2's
   press; Model 6 shows one and switches in two. Model 5's desktop follows the phone's app bar; Model 6's desktop follows
   the phone's drawer, and the app bar stays as decided beside it.
 
-**Decided 2026-12-20.** Thomas chose Model 6 and took the planner's lean on all four questions. They can be changed:
+**Decided 2026-12-20.** Thomas chose Model 6 and answered its four questions himself, changing two of the planner's leans:
 
-1. With no project open, the switcher shows the last project used, so the column never changes shape.
-2. The top part holds Today, Calendar, To-do and Map only. Inbox, My work and Manage are not added to it.
-3. The switcher carries a mark when other projects need the person (the `o2` above).
+1. With no project open (Today, Calendar, To-do, Map) the switcher shows no project. The page is the person's own
+   dashboard (Today, the Home page designed earlier), and the person opts into a project with the switcher. Nothing is
+   remembered as "last project used". Reason, in his words: "Would it not open to the users dashboard? ... You have your
+   top level nav then can opt into a project with the switcher."
+2. The top part is the person's choice, set in their profile. Today is always on, because it is the dashboard. Calendar and
+   To-do are on by default. Map and any other module's place are off by default. Only places the person may read are
+   offered. Inbox, My work and Manage are not added to it.
+3. The switcher carries a mark when other projects need the person ("2 other need you", the `o2` above).
 4. Picking a project opens it where the person left off.
 
 ## Also considered: no top level
@@ -897,7 +906,13 @@ Nothing until Thomas picks a model. For whichever he picks, the build would star
    but Model 1 does this, and it can be tried on its own.
 2. **The navigation piece** of the chosen model: the hub's nav (2), the tree (4), the rail with the phone's app bar (5) or
    the one column with the top part (6) (experience-design, size M). In every model it folds as the space nav does today
-   (decision above).
+   (decision above). For Model 6 the column shows no project when none is open, and the switcher's mark counts the other
+   projects that need the person.
+2a. **The profile setting for the top part (Model 6)**: a per-person setting, kept with the person's other profile
+   preferences, listing the places the person may turn on or off. Today is always on and cannot be turned off; Calendar and
+   To-do default on; Map and any other module's place default off; only places the person may read are offered
+   (server-development for the stored field and its check, size S; experience-design for the profile control and the column
+   reading it, size S).
 3. **The cross-project view** (My work, or Today's Work view): a page drawn from `GET /api/today` (experience-design, size
    M), with a longer read only if needed (server-development, size S).
 
@@ -918,6 +933,6 @@ Model 3 would need a plan of its own, with a step per module.
 
 ## What is not decided
 
-Model 6 is chosen (2026-12-20) and its four questions are answered by the planner's leans, which Thomas took; they can be
-changed. Every other lean in this document is still only a lean, and Models 1 to 5 are kept as the record of what was
+Model 6 is chosen (2026-12-20) and Thomas answered its four questions himself (see "Decided 2026-12-20" under Model 6);
+they can be changed. Every other lean in this document is still only a lean, and Models 1 to 5 are kept as the record of what was
 weighed. What the mark in the switcher counts (question 3) is left to the builder to follow `needs` as Home's cards do.
