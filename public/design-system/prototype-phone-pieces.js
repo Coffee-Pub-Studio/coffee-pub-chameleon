@@ -1,6 +1,7 @@
 // The Phone pieces section of the Prototype (plan-phone-experience.md, step 5; plan-phone-app.md, "Left to build", step 1): the shared
 // full-screen sheet, bottom sheet, action bar, offline banner and "Not sent", drawn for Thomas to approve before any of it is built into the
-// SDK. Each state is phone-pieces.html in a 390 by 844 frame, a real viewport, once in light and once in dark (the Mode switch shows one or
+// SDK. Thomas approved them on 2026-12-20 (plan-phone-app.md, decisions 15 to 21) and they are built: each frame draws with system.css's own
+// pieces (.sdk-actionbar, .sdk-bottom-sheet, .sdk-banner-full, .message-unsent). Each state is phone-pieces.html in a 390 by 844 frame, a real viewport, once in light and once in dark (the Mode switch shows one or
 // both); the page's Theme switch reaches every frame. Design-process only: nothing here ships.
 const D = document;
 const W = 390;
@@ -57,12 +58,12 @@ tools.append(el('div', 'phf-tool', {}, [el('span', 'phf-tool-label', { text: 'Fr
 const body = el('div', 'ppf-body phf');
 sec.append(
   el('h2', 'pp-group-name', { id: 'pp-pieces-name', text: 'Phone: sheets, the action bar and offline' }),
-  el('p', 'pp-state-note', { text: 'The shared phone pieces for you to approve before they are built (plan step 5). Each is drawn at 390 by 844 with a phone\'s safe areas (47px at the top, 34px at the foot), every control at least 44px. Light and dark side by side; Frames shows one.' }),
+  el('p', 'pp-state-note', { text: 'The shared phone pieces (plan step 5), approved on 20 December and built into the design system: each frame uses the real pieces. Each is drawn at 390 by 844 with a phone\'s safe areas (47px at the top, 34px at the foot), every control at least 44px. Light and dark side by side; Frames shows one.' }),
   tools, body,
 );
-const qs = el('div', 'phf-qs', {}, [el('h3', 'phf-qs-name', { text: 'Questions for Thomas' }), el('p', 'phf-note', { text: 'Each has a recommendation; the drawing shows it.' })]);
+const qs = el('div', 'phf-qs', {}, [el('h3', 'phf-qs-name', { text: 'Decided' }), el('p', 'phf-note', { text: 'Thomas took each recommendation on 20 December (plan-phone-app.md, decisions 15 to 21).' })]);
 const ql = el('ol', 'phf-qlist');
-for (const [ask, rec] of QUESTIONS) ql.append(el('li', '', {}, [el('strong', '', { text: ask }), el('span', '', { text: ` Recommendation: ${rec}` })]));
+for (const [ask, rec] of QUESTIONS) ql.append(el('li', '', {}, [el('strong', '', { text: ask }), el('span', '', { text: ` Decided: ${rec}` })]));
 qs.append(ql);
 sec.append(qs);
 main.append(sec);

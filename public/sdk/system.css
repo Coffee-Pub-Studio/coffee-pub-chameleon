@@ -4744,6 +4744,27 @@ span.message-vis {
   line-height: 20px;
 }
 
+/* Not sent (plan-phone-experience.md, decision 15; plan-phone-app.md, decision 21): a message that failed to send stays at the end of the
+   list, its words a step quieter (data-unsent on the .message), with a line at the end of its body: the reason (.message-unsent-word, its
+   icon and word in the danger text colour) and Send again (a small Secondary button). No colour on the message's edge. */
+.message[data-unsent] > .message-body { color: var(--text-muted); }
+.message-unsent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-2);
+  white-space: normal;
+}
+.message-unsent-word {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--status-danger-text);
+  font-size: var(--text-13);
+  font-weight: var(--weight-medium);
+}
+
 .message .text {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -5811,6 +5832,22 @@ button.sdk-toast-body:focus-visible { outline: 2px solid var(--focus-ring); outl
 /* Full width: the same banner stretched to the width of its container, with the same corner, padding and text from the left. At the top of a
    page it sits in from the screen edges by the page padding. */
 .sdk-banner-wide { margin: var(--page-pad) var(--page-pad) 0; }
+
+/* Edge to edge: the banner about the whole screen, the full width under the top bar (or under a full-screen sheet's bar), square, no edge
+   of its own, the safe areas at its sides (plan-phone-app.md, decision 16). The offline banner (window.hostOffline, public/sdk/host.js)
+   and a sheet's "Not saved." are this. On a touch screen its action is a 44px target. */
+.sdk-banner-full {
+  flex: none;
+  margin: 0;
+  border-radius: 0;
+  padding-inline: calc(var(--pad-banner-x) + env(safe-area-inset-left, 0px)) calc(var(--pad-banner-x) + env(safe-area-inset-right, 0px));
+  font-size: var(--text-14);
+  line-height: 20px;
+}
+.sdk-offline { flex: none; }
+@media (pointer: coarse) {
+  .sdk-banner-full > .sdk-banner-action { min-height: 44px; }
+}
 
 /* The lead: the one thing to do first on a page (Home's next step). The same banner one step up: 16px words, a 32px icon, more room, and a
    hairline in its kind's colour so it stands apart from the rows under it; its action is a Primary button of the normal height. Use one
@@ -7160,6 +7197,138 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
   .sdk-tabbar .sdk-tabbar-tab { transition: none; }
 }
 /* tabbar:end */
+
+/* ================= The phone pieces (plan-phone-experience.md, step 5; plan-phone-app.md, decisions 15 to 21) =================
+   Drawn on the Prototype page ("Phone pieces", public/design-system/phone-pieces.html), approved by Thomas on 2026-12-20, and built here.
+   Two pieces; the other three are where their families are: the banner edge to edge (.sdk-banner-full, the Toasts and banners block; the
+   offline banner is window.hostOffline in public/sdk/host.js), Not sent (.message-unsent, the Chat block) and the full-screen sheet
+   (host.ui.editor's dialog, full screen on a phone: the Dialogs block), whose foot can be an action bar.
+   ACTION BAR    .sdk-actionbar: the one main thing to do on a view, a Primary button (.btn.btn-primary) the full width where the thumb
+                 is, and More (.sdk-icon-btn.sdk-actionbar-more, three dots, named "More actions") for the rest, which opens the bottom
+                 sheet. 44px targets. At a view's foot it sits above the call strip and the bottom bar. Not the Save and Cancel bar of a
+                 settings surface (.action-bar, public/action-bar.js): that one saves; this one starts something.
+                 .sdk-actionbar-foot: the bar as a full-screen sheet's foot (Edit and More on a sheet that shows an object), the safe area
+                 under it; inside an editor window it sticks to the bottom while the body scrolls, as the editor's own button row does.
+   BOTTOM SHEET  .sdk-bottom-sheet (a <dialog>, shown modal; or any box over a scrim): menus, pickers, a question. It rises from the foot,
+                 the Menus family's surface with a grip (swipe down), the title (.sdk-bottom-sheet-title) pinned at the top, the rows
+                 (.sdk-bottom-sheet-list, holding the Menus family's .sdk-menu-item rows, 48px here, and .sdk-menu-sep) scrolling, and
+                 Cancel (.sdk-bottom-sheet-foot) pinned at the foot with the safe area under it. A tap outside, a swipe down and Cancel all
+                 close it; Cancel stays (decision 19). It stops under the top bar (decision 20); .sdk-bottom-sheet-long puts a hairline
+                 under the title and over the foot for a list that scrolls. A question is .sdk-bottom-sheet-text with two buttons in the foot.
+   Colours are roles, radii --radius-* tokens, insets env(safe-area-inset-*, 0px) (decision 14). No coloured edge (design-theme rule 8). */
+/* phone:start */
+:root {
+  --actionbar-target: 44px;
+  --bottom-sheet-w: 560px;
+  --bottom-sheet-row: 48px;
+}
+
+/* ---- The action bar ---- */
+.sdk-actionbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-2) calc(var(--space-3) + env(safe-area-inset-right, 0px)) var(--space-2) calc(var(--space-3) + env(safe-area-inset-left, 0px));
+  border-top: 1px solid var(--edge-hairline);
+  background: var(--surface-panel);
+  color: var(--text-primary);
+}
+.sdk-actionbar > .btn-primary { flex: 1 1 auto; min-width: 0; min-height: var(--actionbar-target); }
+.sdk-actionbar > .sdk-actionbar-more { flex: none; width: var(--actionbar-target); height: var(--actionbar-target); }
+.sdk-actionbar-foot { padding-bottom: calc(var(--space-2) + env(safe-area-inset-bottom, 0px)); }
+.sdk-editor .sdk-actionbar-foot { position: sticky; bottom: 0; z-index: 1; }
+
+/* ---- The bottom sheet ---- */
+.sdk-bottom-sheet {
+  position: fixed;
+  top: auto;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: var(--z-dialog);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(100%, var(--bottom-sheet-w));
+  max-width: none;
+  max-height: calc(100dvh - env(safe-area-inset-top, 0px) - var(--topbar-h));
+  margin: 0 auto;
+  padding: var(--space-5) calc(var(--space-2) + env(safe-area-inset-right, 0px)) 0 calc(var(--space-2) + env(safe-area-inset-left, 0px));
+  overflow: hidden;
+  border: 1px solid var(--edge-menu);
+  border-bottom: 0;
+  border-radius: var(--radius-large) var(--radius-large) 0 0;
+  background: var(--surface-menu);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-3);
+  font-size: var(--text-14);
+  line-height: 20px;
+}
+dialog.sdk-bottom-sheet:not([open]) { display: none; }
+.sdk-bottom-sheet::backdrop { background: var(--scrim); }
+.sdk-bottom-sheet:focus { outline: none; }
+/* The grip: it says the sheet can be swiped down. */
+.sdk-bottom-sheet::before {
+  content: "";
+  position: absolute;
+  top: var(--space-2);
+  left: 50%;
+  width: 36px;
+  height: 4px;
+  transform: translateX(-50%);
+  border-radius: var(--radius-small);
+  background: var(--text-muted);
+  opacity: 0.5;
+}
+.sdk-bottom-sheet-title {
+  flex: none;
+  margin: 0;
+  padding: var(--space-1) var(--space-3) var(--space-3);
+  color: var(--text-primary);
+  font-size: var(--text-16);
+  font-weight: var(--weight-strong);
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.sdk-bottom-sheet-title:focus { outline: none; }
+.sdk-bottom-sheet-list {
+  --menu-item-h: var(--bottom-sheet-row);
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+.sdk-bottom-sheet-list > .sdk-menu-item { font-size: var(--text-16); }
+.sdk-bottom-sheet-text { flex: none; margin: 0; padding: 0 var(--space-3) var(--space-2); color: var(--text-muted); }
+.sdk-bottom-sheet-foot {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-1) calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
+}
+.sdk-bottom-sheet-foot > .btn { flex: 1 1 0; min-width: 0; min-height: var(--actionbar-target); }
+.sdk-bottom-sheet-long > .sdk-bottom-sheet-title { border-bottom: 1px solid var(--edge-hairline); }
+.sdk-bottom-sheet-long > .sdk-bottom-sheet-foot { border-top: 1px solid var(--edge-hairline); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .sdk-bottom-sheet[open] { animation: sdk-bottom-sheet-in var(--motion-base) var(--ease-out); }
+  .sdk-bottom-sheet[open]::backdrop { animation: sdk-dialog-fade var(--motion-base) var(--ease-out); }
+
+  @keyframes sdk-bottom-sheet-in {
+    from { transform: translateY(24px); opacity: 0; }
+    to { transform: none; opacity: 1; }
+  }
+}
+/* phone:end */
 
 /* moduleframe:start */
 /* The module panel (public/module-frame.js, createModuleFrame; shown on public/design-system/panel.html). Four levels, top

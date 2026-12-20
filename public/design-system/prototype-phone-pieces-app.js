@@ -3,7 +3,9 @@
 // SDK"). The pieces: the full-screen sheet, the bottom sheet, the action bar (one primary action, and More for the rest), the offline banner
 // and the "Not sent" state. Built from what the product and the Phone section already draw: the sheet's bar (.ph-sheet-bar), the action rows
 // (.ph-action), the tab bar (.sdk-tabbar), the call strip (.ph-strip), the banner (.sdk-banner, the Toasts and banners block of system.css),
-// the form standard (.sdk-form, .sdk-field) and buttons. What is new is in prototype-phone-pieces.css, marked "to system.css".
+// the form standard (.sdk-form, .sdk-field) and buttons. Approved 2026-12-20 and built: the action bar (.sdk-actionbar), the bottom sheet
+// (.sdk-bottom-sheet), the banner edge to edge (.sdk-banner-full) and Not sent (.message-unsent) are system.css's own classes here, so this
+// page shows the product's pieces; prototype-phone-pieces.css keeps only the frame and the phone's safe areas the frame cannot give.
 const D = document;
 const root = D.getElementById('pps');
 const q = new URLSearchParams(location.search);
@@ -63,24 +65,25 @@ function callStrip() {
   ]);
 }
 
-// ---- the action bar (to system.css): one primary action, and More for the rest ----
+// ---- the action bar (system.css .sdk-actionbar): one primary action, and More for the rest ----
 function actionBar(primary, { more = false, foot = false, icon = 'plus' } = {}) {
   const kids = [textBtn(primary, 'btn-primary', icon)];
-  if (more) { const m = iconBtn('ellipsis', 'More actions', 'pps-more'); m.setAttribute('aria-haspopup', 'menu'); kids.push(m); }
-  return el('div', `pps-actionbar${foot ? ' is-foot' : ''}`, { role: 'group', 'aria-label': 'Actions' }, kids);
+  if (more) { const m = iconBtn('ellipsis', 'More actions', 'sdk-actionbar-more'); m.setAttribute('aria-haspopup', 'menu'); kids.push(m); }
+  return el('div', `sdk-actionbar${foot ? ' sdk-actionbar-foot' : ''}`, { role: 'group', 'aria-label': 'Actions' }, kids);
 }
 
-// ---- the offline banner (to system.css): the SDK's banner, full width under the top bar ----
+// ---- the offline banner (system.css .sdk-banner-full; in the product window.hostOffline draws it): full width under the top bar ----
 function banner(kind, icon, words, action) {
   const text = el('span', 'sdk-banner-text');
   for (const w of words) text.append(typeof w === 'string' ? D.createTextNode(w) : el('b', '', { text: w.b }));
-  return el('div', 'sdk-banner pps-banner', { 'data-kind': kind, role: kind === 'ok' ? 'status' : 'alert' }, [el('span', 'sdk-banner-icon', { 'aria-hidden': 'true' }, [ico(icon)]), text, action ? textBtn(action, 'btn-small sdk-banner-action') : null]);
+  return el('div', 'sdk-banner sdk-banner-full', { 'data-kind': kind, role: kind === 'ok' ? 'status' : 'alert' }, [el('span', 'sdk-banner-icon', { 'aria-hidden': 'true' }, [ico(icon)]), text, action ? textBtn(action, 'btn-small sdk-banner-action') : null]);
 }
 const OFFLINE = () => banner('warn', 'wifi', [{ b: 'You\'re offline.' }, ' Changes will not be saved until you\'re back.']);
-const OFFLINE_AGE = () => banner('warn', 'wifi', [{ b: 'You\'re offline.' }, ' This is what you saw 5 minutes ago. Changes will not be saved until you\'re back.']);
+// The words decided (plan-phone-app.md, decision 15) and the order hostOffline says them in: the plan's sentence, then the page's age.
+const OFFLINE_AGE = () => banner('warn', 'wifi', [{ b: 'You\'re offline.' }, ' Changes will not be saved until you\'re back. This is what you saw 5 minutes ago.']);
 const ONLINE = () => banner('ok', 'check', [{ b: 'Back online.' }]);
 
-// ---- the full-screen sheet (to system.css): the bar pinned at the top, the body scrolls, an optional foot pinned at the bottom ----
+// ---- the full-screen sheet (in the product, host.ui.editor's dialog, full screen on a phone): the bar pinned at the top, the body scrolls, an optional foot pinned at the bottom ----
 function fullSheet(title, left, right, body, { foot = null, under = null, label = title } = {}) {
   const bar = el('header', 'ph-sheet-bar', {}, [left, el('h2', 'ph-sheet-title', { text: title, tabindex: '-1' }), right]);
   const scroller = el('div', 'ph-sheet-body pps-sheet-body', {}, [body]);
@@ -115,24 +118,24 @@ function stopForm() {
 const readSheet = () => fullSheet('Tile Museum', iconBtn('chevron-left', 'Back', 'btn-quiet'), iconBtn('ellipsis-vertical', 'More', 'btn-quiet'), stopFacts(), { foot: actionBar('Edit', { more: true, foot: true, icon: 'pen' }) });
 const editSheet = (under) => fullSheet('Edit a stop', textBtn('Cancel', 'btn-quiet'), textBtn('Save', 'btn-primary'), stopForm(), { under });
 
-// ---- the bottom sheet (to system.css): a grip, the title pinned, the list scrolls, Cancel pinned at the foot ----
+// ---- the bottom sheet (system.css .sdk-bottom-sheet): a grip, the title pinned, the Menus family's rows scroll, Cancel pinned at the foot ----
 function bottomSheet(title, body, foot, { long = false, alert = false } = {}) {
-  const sheet = el('section', `pps-bottom${long ? ' is-long' : ''}`, { role: alert ? 'alertdialog' : 'dialog', 'aria-modal': 'true', 'aria-label': title }, [
-    el('span', 'pps-grip', { 'aria-hidden': 'true' }), el('h2', 'pps-bottom-title', { text: title, tabindex: '-1' }), body, el('div', 'pps-bottom-foot', {}, foot),
+  const sheet = el('section', `sdk-bottom-sheet${long ? ' sdk-bottom-sheet-long' : ''}`, { role: alert ? 'alertdialog' : 'dialog', 'aria-modal': 'true', 'aria-label': title }, [
+    el('h2', 'sdk-bottom-sheet-title', { text: title, tabindex: '-1' }), body, el('div', 'sdk-bottom-sheet-foot', {}, foot),
   ]);
   return el('div', 'ph-sheet-layer', {}, [el('div', 'ph-scrim'), sheet]);
 }
 function actionRows(rows, role = 'menu', label = '') {
-  const list = el('div', 'ph-actions pps-bottom-list', { role, 'aria-label': label });
+  const list = el('div', 'sdk-bottom-sheet-list', { role: 'menu', 'aria-label': label });
   for (const r of rows) {
-    if (r.divider) { list.append(el('div', 'ph-actions-line', { role: 'separator' })); continue; }
-    list.append(el('button', `ph-action${r.danger ? ' danger' : ''}${r.on ? ' is-on' : ''}`, { type: 'button', role: role === 'menu' ? 'menuitem' : 'menuitemradio', 'aria-checked': role === 'menu' ? false : String(Boolean(r.on)) }, [
-      ico(r.icon), el('span', 'ph-action-name', { text: r.label }), r.tag ? el('span', 'ph-row-tag', { text: r.tag }) : null, r.on ? ico('check') : null,
+    if (r.divider) { list.append(el('div', 'sdk-menu-sep', { role: 'separator' })); continue; }
+    list.append(el('button', `sdk-menu-item${r.danger ? ' danger' : ''}`, { type: 'button', role: role === 'menu' ? 'menuitem' : 'menuitemradio', 'aria-checked': role === 'menu' ? false : String(Boolean(r.on)) }, [
+      el('span', 'sdk-menu-icon', {}, [ico(r.icon)]), el('span', 'sdk-menu-label', { text: r.label }), r.tag ? el('span', 'sdk-menu-hint', { text: r.tag }) : null, r.on ? ico('check') : null,
     ]));
   }
   return list;
 }
-const cancel = () => [textBtn('Cancel', 'pps-cancel')];
+const cancel = () => [textBtn('Cancel')];
 const MORE_ROWS = [
   { icon: 'clock', label: '30 minutes earlier' }, { icon: 'clock', label: '30 minutes later' }, { icon: 'calendar-day', label: 'Move to another day' },
   { icon: 'share-nodes', label: 'Share' }, { icon: 'copy', label: 'Copy link' }, { divider: true }, { icon: 'trash', label: 'Delete', danger: true },
@@ -151,15 +154,20 @@ function daysSheet() {
   return bottomSheet('Move Tile Museum to', actionRows(days, 'menu-radio', 'Days'), cancel(), { long: true });
 }
 
-// ---- Chat, with a message that was not sent ----
+// ---- Chat, with a message that was not sent (system.css: the Chat block's .message, data-unsent and .message-unsent) ----
+function message(name, ini, time, words, { own = false, unsent = false } = {}) {
+  const body = el('div', 'message-body text', {}, [el('p', '', { text: words })]);
+  if (unsent) body.append(el('div', 'message-unsent', {}, [el('span', 'message-unsent-word', {}, [ico('circle-exclamation'), el('span', '', { text: 'Not sent' })]), textBtn('Send again', 'btn-small', 'rotate-right')]));
+  return el('div', `message${own ? ' own' : ''}`, { 'data-unsent': unsent || null }, [
+    el('div', 'message-head', {}, [el('span', 'message-head-side', {}, [el('span', 'message-portrait', { 'aria-hidden': 'true', text: ini }), el('span', 'message-name', { text: name }), el('span', 'message-dash', { 'aria-hidden': 'true', text: '–' }), el('span', 'message-when', { text: time })])]),
+    body,
+  ]);
+}
 function chatView() {
   const msgs = el('div', 'ph-msgs', { role: 'log', 'aria-label': 'Messages' }, [
-    ...[['Sam Okafor', 'SO', '9:12', 'Tram 28 is packed, walking instead.'], ['Ana Costa', 'AC', '9:14', 'Meet at the museum door at ten?']].map(([n, i, t, x]) => el('article', 'ph-msg', {}, [avatar(i), el('div', 'ph-msg-main', {}, [el('div', 'ph-msg-head', {}, [el('strong', '', { text: n }), el('span', 'ph-muted', { text: t })]), el('p', 'ph-msg-text', { text: x })])])),
-    el('article', 'ph-msg pps-unsent', {}, [avatar('MA'), el('div', 'ph-msg-main', {}, [
-      el('div', 'ph-msg-head', {}, [el('strong', '', { text: 'Mia Alvarez' }), el('span', 'ph-muted', { text: '9:20' })]),
-      el('p', 'ph-msg-text', { text: 'Yes, see you there. I have the tickets.' }),
-      el('div', 'pps-unsent-line', {}, [el('span', 'pps-unsent-word', {}, [ico('circle-exclamation'), el('span', '', { text: 'Not sent' })]), textBtn('Send again', 'btn-small', 'rotate-right')]),
-    ])]),
+    message('Sam Okafor', 'S', '9:12', 'Tram 28 is packed, walking instead.'),
+    message('Ana Costa', 'A', '9:14', 'Meet at the museum door at ten?'),
+    message('Mia Alvarez', 'M', '9:20', 'Yes, see you there. I have the tickets.', { own: true, unsent: true }),
   ]);
   const field = el('textarea', 'ph-compose-field', { rows: 1, placeholder: 'Send a message', 'aria-label': 'Message', enterkeyhint: 'send' });
   return el('main', 'ph-view', { 'aria-label': 'Chat' }, [el('section', 'ph-chat', {}, [msgs, el('div', 'ph-compose', {}, [field, el('button', 'btn btn-primary ph-send', { type: 'button' }, [ico('paper-plane'), el('span', '', { text: 'Send' })])])])]);
@@ -176,8 +184,8 @@ function draw() {
     case 'sheet-edit': space(dayView()); layers.push(editSheet()); scroll = ['.pps-sheet-body', 120]; break;
     case 'sheet-failed': space(dayView(), { under: OFFLINE() }); layers.push(editSheet(banner('danger', 'circle-exclamation', [{ b: 'Not saved.' }, ' You\'re offline. Your changes are kept here.'], 'Try again'))); break;
     case 'bottom-actions': space(dayView(), { action: actionBar('Add a stop', { more: true }) }); layers.push(bottomSheet('Tile Museum', actionRows([{ icon: 'pen', label: 'Edit' }, ...MORE_ROWS], 'menu', 'Tile Museum'), cancel())); break;
-    case 'bottom-long': space(dayView()); layers.push(daysSheet()); scroll = ['.pps-bottom-list', 200]; break;
-    case 'bottom-ask': space(dayView()); layers.push(editSheet()); layers.push(bottomSheet('Discard your changes?', el('p', 'ph-bottom-text pps-ask', { text: 'Your changes to Tile Museum will be lost.' }), [textBtn('Keep editing'), textBtn('Discard', 'btn-danger solid')], { alert: true })); break;
+    case 'bottom-long': space(dayView()); layers.push(daysSheet()); scroll = ['.sdk-bottom-sheet-list', 200]; break;
+    case 'bottom-ask': space(dayView()); layers.push(editSheet()); layers.push(bottomSheet('Discard your changes?', el('p', 'sdk-bottom-sheet-text', { text: 'Your changes to Tile Museum will be lost.' }), [textBtn('Keep editing'), textBtn('Discard', 'btn-danger solid')], { alert: true })); break;
     case 'bar-one': space(dayView(), { action: actionBar('Add a stop') }); break;
     case 'bar-more': space(dayView(), { action: actionBar('Add a stop', { more: true }) }); break;
     case 'bar-call': space(dayView(), { action: actionBar('Add a stop', { more: true }), strip: true }); break;
