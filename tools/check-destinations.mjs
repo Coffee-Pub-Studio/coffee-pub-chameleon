@@ -1278,10 +1278,10 @@ try {
 }
 
 // --- the page's layout: tabs only on a phone, the panel stacked below when it does not fit ---------------------------
-await test('layout: a frame is never a phone; a narrow page stacks the panel below, with no bottom tabs', () => {
+await test('layout: a frame is never a phone (but the space page\'s place frame, which is the page); a narrow page stacks the panel below, with no bottom tabs', () => {
   const js = fs.readFileSync(path.join(ROOT, 'public/destination.js'), 'utf8');
   const css = fs.readFileSync(path.join(ROOT, 'public/destination.css'), 'utf8');
-  assert.match(js, /const onPhone = \(\) => !embedded && phoneQuery\.matches;/, 'tabs only on a top-level phone');
+  assert.match(js, /const onPhone = \(\) => \(!embedded \|\| inPlaceFrame\) && phoneQuery\.matches;/, 'tabs only on a phone showing the page itself: on its own, or as a place filling the space page (Model 6)');
   const stacked = css.match(/@media \(max-width: 900px\) \{([\s\S]*?)\n\}\n/);
   assert.ok(stacked, 'a stacked layout under 900px');
   assert.match(stacked[1], /body\.destination-page:not\(\.dest-has-tabs\)[^{]*\.dest \{\s*flex-direction: column;\s*overflow-y: auto;/, 'the page scrolls, main then panel');

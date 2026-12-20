@@ -1072,6 +1072,20 @@ body.in-space .home-body {
   padding-bottom: env(safe-area-inset-bottom);
 }
 
+/* One of your places while present in a space (space.js, showPlace): its page fills Home's row in Home's stead. */
+.place-frame {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+  background: var(--bg);
+}
+
+.place-frame[hidden],
+.page-scroll[hidden] {
+  display: none;
+}
+
 /* Home lays out its own width (plan-home-vision.md): its one column is centred and brings its own padding. */
 .page-scroll > #join {
   max-width: none;

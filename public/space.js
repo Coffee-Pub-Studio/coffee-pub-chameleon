@@ -1,6 +1,6 @@
 // The call page: players see and hear each other.
 import { Room, RoomEvent, Track, createLocalTracks } from '/lib/livekit-client.esm.mjs';
-import { loadBranding, api, noticeToast, showNote, actionToast, undoToast, renderTopbar, setTopbarLocation, setPresentSpace, setInSpace, setMenuNav, closeNavMenu, openSwitcher as openSpaceSwitcher, openDestination, setColumnOn, refreshNotices, iconClasses, spaceCrumbIcon, hasOwnerRights, word, verb, applyWords, followTheme, getIcons, setSpaceLook, clearSpaceLook } from '/brand.js';
+import { loadBranding, api, noticeToast, showNote, actionToast, undoToast, renderTopbar, setTopbarLocation, setPresentSpace, setInSpace, setMenuNav, closeNavMenu, openSwitcher as openSpaceSwitcher, openDestination, destinationsNow, setColumnOn, refreshNotices, iconClasses, spaceCrumbIcon, hasOwnerRights, word, verb, applyWords, followTheme, getIcons, setSpaceLook, clearSpaceLook } from '/brand.js';
 import { anchorSegments, layoutTabs, layoutIconChoices, iconMatches, gridStep, pageOpens, asidePlaceholder, mayMakeSpace } from '/primary-nav.js';
 import { createSpaceNav, menuCaretHtml } from '/space-nav.js';
 import { wireLeftColumn } from '/left-column.js';
@@ -5226,25 +5226,56 @@ syncSpaceNav = () => {
 // The column's places, heading and chooser (left-column.js): `current` is Today while Home itself shows (not an overview);
 // `open` the space present in, for the mark; `holds` while the column holds the space's own switcher and workspaces.
 let leftColumn = null;
+let placeShown = ''; // the place whose page shows in #place-frame (showPlace, further down), or ''
 leftColumn = wireLeftColumn(spaceNav, {
-  current: () => (!columnHolds() && !overviewId ? 'today' : ''),
+  current: () => placeShown || (!columnHolds() && !overviewId ? 'today' : ''),
   open: () => (entered && currentSpace && !currentSpace.isAside ? currentSpace.id : ''),
   holds: () => columnHolds(),
 });
 syncSpaceNav();
 // A press on one of your places. Today: Home, over the space while present in one (the call kept), or Home again from an
-// overview; on Home itself, its top. A destination: brand.js's openDestination (over the space while present, else the page).
+// overview; on Home itself, its top. A destination: while present in a space, its page in Home's row beside the column
+// (showPlace), so the call keeps running and the column stays; present nowhere, brand.js's openDestination (the page itself,
+// which draws the same column).
 function goToPlace(id, href) {
   if (id === 'today') {
     if (currentSpace && entered && document.body.classList.contains('in-space')) showSpaceList();
     if (!$('page-overlay-frame').hidden) closeOverlay();
+    hidePlace();
     if (overviewId) leaveOverview({ push: true });
     $('page-scroll')?.scrollTo({ top: 0 });
     return true;
   }
-  openDestination(href);
+  if (currentSpace && !guestMode) showPlace(id, href);
+  else openDestination(href);
   return true;
 }
+// One of your places (Calendar, To-do, Map) while present in a space (Model 6): Home over the space, with the place's page in
+// #place-frame in place of Home's own, right of the one left column, which marks it. The page is told it is over the call
+// (?from=space), so a pick in it goes through this page; it draws no top bar or column of its own (destination.js).
+function showPlace(id, href) {
+  if (document.body.classList.contains('in-space')) showSpaceList();
+  if (!$('page-overlay-frame').hidden) closeOverlay();
+  const [path] = String(href).split(/[?#]/);
+  placeShown = id;
+  $('place-frame').src = `${path}?from=space`;
+  $('place-frame').hidden = false;
+  $('page-scroll').hidden = true;
+  leftColumn?.paint();
+}
+function hidePlace() {
+  if (!placeShown) return;
+  placeShown = '';
+  $('place-frame').hidden = true;
+  $('place-frame').src = 'about:blank';
+  $('page-scroll').hidden = false;
+  leftColumn?.paint();
+}
+// The place a destination's address names, from the column's list (brand.js destinationsNow), or ''.
+const placeOfHref = (href) => {
+  const [path] = String(href || '').split(/[?#]/);
+  return destinationsNow().find((d) => d.href === path)?.id || '';
+};
 // All <spaces> from the switcher (brand.js, app:all-spaces): Home's cards, over the space while present in one.
 document.addEventListener('app:all-spaces', (event) => {
   if (guestMode || guestToken) return;
@@ -7485,6 +7516,7 @@ async function disconnectCall() {
 function leaveSpaceNow(said = `left the ${word('space')}`) {
   entered = false;
   viewingHome = false; // no space left to show home over
+  hidePlace();
   dropSpaceEntry(); // its history entry goes with it
   canvas.suspend(); // tearing the space down must not become its remembered layout
   stopCall(); // on the call: off it (the call service only), its tiles and microphone gone
@@ -7924,6 +7956,7 @@ function enterSpace({ joinCall = false } = {}) {
   $('guest-join').hidden = true;
   $('canvas').hidden = false;
   viewingHome = false; // every way into a space (join, a pull, an invitation, a reload) lands here
+  hidePlace();
   updateCrumb();
   document.body.classList.add('in-space');
   holdSpaceEntry();
@@ -9235,7 +9268,7 @@ function setUpPopoutWindow(win) {
     const href = link.getAttribute('href');
     closePopout();
     if (link.matches('#spaces-link, #menu-home, .brand-home')) showSpaceList();
-    else if (link.matches('[data-overlay-link]')) openOverlay(href);
+    else if (link.matches('[data-overlay-link]')) openLinked(link);
   });
   win.addEventListener('resize', () => {
     prefs.popout = { w: win.innerWidth, h: win.innerHeight };
@@ -9381,6 +9414,11 @@ document.addEventListener('app:open-page', (event) => {
   if (how === 'page') return;
   event.preventDefault();
   closePopout();
+  const place = kind === 'destination' ? placeOfHref(href) : '';
+  if (place) {
+    showPlace(place, href);
+    return;
+  }
   if (how === 'new-tab') {
     window.open(href, '_blank', 'noopener');
     return;
@@ -9439,8 +9477,16 @@ document.addEventListener('click', (event) => {
   const link = event.target.closest('[data-overlay-link]');
   if (!link) return;
   event.preventDefault();
-  openOverlay(link.getAttribute('href'));
+  openLinked(link);
 });
+// A link marked to open over the space: a destination (the phone menu's Calendar, To-do, Map) as one of your places
+// (showPlace), anything else over the page.
+function openLinked(link) {
+  const href = link.getAttribute('href');
+  const place = link.dataset.destination ? placeOfHref(link.dataset.destination) : '';
+  if (place) showPlace(place, link.dataset.destination);
+  else openOverlay(href);
+}
 
 // --- the space list, without leaving the call ---------------------------------
 // "All spaces" (the server name/icon, and its twin in the nav) would otherwise
@@ -9493,6 +9539,7 @@ function showSpaceList() {
 // trip needed, just the same view swap back.
 function returnToCanvas() {
   if (!entered) return;
+  hidePlace();
   $('join').hidden = true;
   $('guest-join').hidden = true;
   $('canvas').hidden = false;
@@ -9512,6 +9559,7 @@ function goHome(event) {
   event.preventDefault();
   if (document.body.classList.contains('in-space')) showSpaceList(); // first, so closing a page over it keeps Away
   if (!$('page-overlay-frame').hidden) closeOverlay();
+  hidePlace();
   return true;
 }
 // --- the Lobby is Home (plan-home-lobby.md, step 2) -------------------------------------------------------------------
