@@ -169,7 +169,13 @@ async function main() {
         // Every section of the settings place (plan-settings-cleanup.md, step 3) by its own row: the old row of tabs is gone,
         // each row opens its section, the module places among them.
         const tabs = await tab.eval(`[...document.querySelectorAll('#manage-tabs .sdk-place-item')].filter((b) => !b.hidden).map((b) => b.dataset.tab)`);
-        for (const want of ['basics', 'signin', 'joining', 'language', 'look', 'roles', 'agents', 'template', 'ai', 'users', 'spaces', 'about', 'log', 'modules', 'module-conference', 'module-stream', 'others', 'you']) expect(tabs.includes(want), `${size}: no ${want} section`);
+        for (const want of ['basics', 'signin', 'joining', 'language', 'look', 'roles', 'agents', 'template', 'ai', 'users', 'spaces', 'about', 'log', 'modules', 'module-conference', 'module-stream', 'module-assistant', 'you']) expect(tabs.includes(want), `${size}: no ${want} section`);
+        // Account leads the list (Thomas, 2026-12-20); no Others: every module that is on has its own place, Conference first and
+        // the rest by the name each is shown as.
+        expect(tabs[0] === 'you' && !tabs.includes('others') && !(await tab.eval(`!!document.getElementById('manage-tab-others') || !!document.getElementById('others-list')`)), `${size}: the list does not start with Account, or Others is still there (${tabs.join(', ')})`);
+        const placeNames = await tab.eval(`[...document.querySelectorAll('#manage-tabs .sdk-place-item[data-tab^="module-"]')].filter((b) => !b.hidden && b.dataset.tab !== 'module-conference').map((b) => b.textContent.trim())`);
+        expect(placeNames.length > 2 && placeNames.every((n, i) => !i || placeNames[i - 1].localeCompare(n) <= 0), `${size}: the module places are not in order by name (${placeNames.join(', ')})`);
+        expect(tabs.indexOf('module-conference') === tabs.indexOf('modules') + 1, `${size}: Conference's place is not first after Turn on`);
         expect(await tab.eval(`!document.getElementById('subtabs') && !document.getElementById('env-subtabs') && !document.getElementById('module-subtabs') && !document.querySelector('[id^="tab-"]')`), `${size}: the old row of tabs, or an old tab, is left`);
         const click = async (sel) => { await tab.eval(`document.querySelector(${JSON.stringify(sel)}).click()`); await sleep(700); };
         for (const t of tabs) {
@@ -199,16 +205,19 @@ async function main() {
             await click('#module-filters [data-module-filter="all"]');
           }
           if (t.startsWith('module-') && t !== 'module-conference') {
-            // A module place: its card, then its environment settings drawn in this section.
+            // A module place: its card with the name it is shown as and Change, then its environment settings drawn in this section
+            // (none for one with nothing to set here, the AI Assistant: no Settings heading either), then its permissions and versions.
             const id = t.slice('module-'.length);
             await sleep(800);
-            const placed = await tab.eval(`(() => { const s = document.getElementById('manage-content-${t}'); return { card: s.querySelector('#module-tab-card [data-id="${id}"]') ? 1 : 0, settings: s.querySelectorAll('#module-tab-settings .sdk-field, #module-tab-settings .sdk-choice-row, #module-tab-settings label').length, key: !s.querySelector('#stream-key-section')?.hidden }; })()`);
-            expect(placed.card === 1, `${size}: the ${id} place has no card of ${id}`);
-            expect(placed.settings > 0, `${size}: the ${id} place draws none of its settings`);
+            const placed = await tab.eval(`(() => { const s = document.getElementById('manage-content-${t}'); return { card: s.querySelector('#module-tab-card [data-id="${id}"]') ? 1 : 0, shownAs: !!s.querySelector('#module-tab-card .module-shown-as a[href="#template-module-${id}"]'), more: !!s.querySelector('#module-tab-more [data-module-action="uninstall"]'), settings: s.querySelectorAll('#module-tab-settings .sdk-field, #module-tab-settings .sdk-choice-row, #module-tab-settings label').length, heading: !!s.querySelector('#module-tab-settings .sdk-section-title'), key: !s.querySelector('#stream-key-section')?.hidden }; })()`);
+            expect(placed.card === 1 && placed.shownAs && placed.more, `${size}: the ${id} place has no card of ${id}, no Shown as with Change, or no Uninstall (${JSON.stringify(placed)})`);
+            // A Settings heading only over settings: none with nothing under it, and Stream's (it has some) drawn.
+            expect(placed.heading ? placed.settings > 0 : placed.settings === 0, `${size}: the ${id} place draws ${placed.heading ? 'a Settings heading with none of its settings' : 'settings with no heading'}`);
+            if (id === 'assistant') expect(!placed.heading, `${size}: the ${id} place draws a Settings section with nothing to set`);
+            if (id === 'stream') expect(placed.heading, `${size}: the ${id} place draws none of its settings`);
             expect(placed.key === (id === 'stream'), `${size}: the access key ${placed.key ? 'shows' : 'does not show'} in the ${id} place`);
           }
           if (t === 'module-conference') expect(await tab.eval(`!!document.querySelector('#manage-content-module-conference #conference-card > *') && !!document.querySelector('#manage-content-module-conference #set-max-quality')`), `${size}: Conference's place has no card or no call quality`);
-          if (t === 'others') expect(await tab.eval(`!!document.querySelector('#others-list [data-id="assistant"]')`), `${size}: the AI Assistant has no card under Others`);
           // The section's main data is drawn, not only free of errors.
           const data = {
             basics: `document.getElementById('set-environment-name').value.length`,
@@ -245,8 +254,8 @@ async function main() {
           done();
         }
         // The sections again by address, as a link opens them: a module's address lands on its place (the space panel's
-        // "Open in Manage"), the assistant's on its card under Others, AI on its own section.
-        for (const [hash, want] of [['basics', 'basics'], ['template', 'template'], ['look', 'look'], ['spaces', 'spaces'], ['roles', 'roles'], ['users', 'users'], ['modules/stream', 'module-stream'], ['modules/conference', 'module-conference'], ['modules/assistant', 'others'], ['ai', 'ai'], ['about', 'about'], ['modules', 'modules']]) {
+        // "Open in Manage"), the assistant's on its own place too, AI on its own section, no address on Basics (not Account, first).
+        for (const [hash, want] of [['basics', 'basics'], ['template', 'template'], ['look', 'look'], ['spaces', 'spaces'], ['roles', 'roles'], ['users', 'users'], ['modules/stream', 'module-stream'], ['modules/conference', 'module-conference'], ['modules/assistant', 'module-assistant'], ['ai', 'ai'], ['about', 'about'], ['modules', 'modules']]) {
           const done = seen(`#${hash}`);
           await tab.eval(`location.hash = ${JSON.stringify(hash)}`); await sleep(700);
           expect(await tab.eval(`!document.getElementById('manage-content-${want}').hidden`), `${size}: #${hash} did not open the ${want} section`);
