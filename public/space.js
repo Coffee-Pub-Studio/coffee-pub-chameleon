@@ -420,8 +420,18 @@ async function recallParticipants() {
 // anyone off mid-sentence. Re-triggering (e.g. the admin clicks it twice)
 // restarts the same countdown rather than stacking a second one.
 let recallTimer = 0;
+let recallGo = null;
+// The countdown's end and the Go now button are the same move.
+function goBackFromRecall(spaceId) {
+  clearInterval(recallTimer);
+  recallGo = null;
+  $('recall-overlay').hidden = true;
+  reconnectTo(spaceId, 'pulled back to the call...', { keepCall: true });
+}
+$('recall-go-now').addEventListener('click', () => { if (recallGo) recallGo(); });
 function startRecallCountdown(spaceId, name) {
   clearInterval(recallTimer);
+  recallGo = () => goBackFromRecall(spaceId);
   $('recall-space-name').textContent = name || 'the call';
   $('recall-overlay').hidden = false;
   let n = 10;
@@ -429,9 +439,7 @@ function startRecallCountdown(spaceId, name) {
   recallTimer = setInterval(() => {
     n -= 1;
     if (n <= 0) {
-      clearInterval(recallTimer);
-      $('recall-overlay').hidden = true;
-      reconnectTo(spaceId, 'pulled back to the call...', { keepCall: true });
+      goBackFromRecall(spaceId);
       return;
     }
     $('recall-countdown').textContent = n;
