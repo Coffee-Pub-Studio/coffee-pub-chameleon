@@ -110,8 +110,8 @@ async function main() {
       const t = await open(size);
       try {
         await sleep(1500);
-        // The section: Manage's own AI row (plan-settings-cleanup.md, step 3), open, with the setup; the AI Assistant has no
-        // place of its own (no environment settings; its card is under Others), and no old AI service entry is left.
+        // The section: Manage's own AI row (plan-settings-cleanup.md, step 3), open, with the setup; the AI Assistant has a
+        // place of its own too (every module that is on has one: its card, the name it is shown as), and no old AI service entry is left.
         const shape = await t.eval(`({
           row: document.getElementById('manage-tab-ai')?.hidden === false ? document.getElementById('manage-tab-ai').textContent.trim() : '',
           open: document.getElementById('manage-content-ai')?.hidden === false,
@@ -119,7 +119,7 @@ async function main() {
           setup: document.getElementById('ai-provider').getClientRects().length > 0,
           stale: !!document.getElementById('ai-row') || !!document.querySelector('[data-ai-toggle]') || !!document.getElementById('ai-tab-card') || !!document.getElementById('module-subtabs'),
         })`);
-        expect(shape.row === 'AI' && shape.open && !shape.place, `the AI section is not Manage's own AI row (${JSON.stringify(shape)})`);
+        expect(shape.row === 'AI' && shape.open && shape.place, `the AI section is not Manage's own AI row (${JSON.stringify(shape)})`);
         expect(shape.setup && !shape.stale, `the AI section does not show its setup (${JSON.stringify(shape)})`);
         // Before anything is saved: not set, the key box closed.
         expect(await t.eval(`document.getElementById('ai-key-state').textContent`) === 'Not set', 'the key does not start as Not set');

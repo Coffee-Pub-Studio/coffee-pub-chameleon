@@ -78,21 +78,22 @@ function imgUrl(key, slot) {
 
 // --- the settings place (plan-settings-cleanup.md, step 3) ------------------------------------------------------------------
 // Manage is a settings place (public/settings-place.js): a side list of sections in four groups, one section shown at a time.
+//   You                    first: the person's own here, and the way to their profile (Thomas, 2026-12-20: it leads);
 //   the environment's own  Basics, Sign-in, Joining, Language, Look (theme, reactions and icons, the pictures), Roles, Agents,
 //                          Template and AI (shown while AI Assistant is installed);
 //   Lists                  Users (an agent's page in place of the list while one is open), the spaces, About, Log;
-//   Modules                Turn on (which modules are on, the ones to add), then a place per module that is on and has settings
-//                          here (Conference's call features; each module's settings, drawn by core from its manifest), then
-//                          Others (the modules that are on with nothing to set here);
-//   You                    the person's own here, and the way to their profile.
+//   Modules                Turn on (which modules are on, the ones to add), then a place per module that is on, by name
+//                          (Conference's call features first; each module's card, the name it is shown as, its settings drawn
+//                          by core from its manifest where it has any, its permissions, versions and Uninstall).
 // Each section's markup is in admin.html (#manage-parts, one [data-part] per section), moved into its section once, so every
 // element keeps its id and its listeners. Saving is each part's own, as before: only where things are drawn moved.
 // The address names the section: #basics, #signin, ..., #users, #agent/<key>, #modules (Turn on), #modules/<id> (a module's
-// place, or its card under Others or Turn on when it has none), #others, #you, #template and #template/<id>/<part>.
+// place, or its card under Turn on while it is off), #you, #template and #template/<id>/<part>. With no address it opens
+// Basics, as it did before You led the list.
 const OWN_SECTIONS = ['basics', 'signin', 'joining', 'language', 'look', 'roles', 'agents', 'template', 'ai'];
 const LIST_SECTIONS = ['users', 'spaces', 'about', 'log'];
-const SECTION_ICON = { basics: 'sliders', signin: 'right-to-bracket', joining: 'user-plus', language: 'language', look: 'palette', roles: 'user-shield', agents: 'robot', template: 'shapes', ai: 'wand-magic-sparkles', users: 'users', spaces: 'door-open', about: 'circle-info', log: 'list-ul', modules: 'toggle-on', others: 'puzzle-piece', you: 'user' };
-const sectionLabel = (id) => ({ basics: 'Basics', signin: 'Sign-in', joining: 'Joining', language: 'Language', look: 'Look', roles: 'Roles', agents: 'Agents', template: 'Template', ai: 'AI', users: 'Users', spaces: word('space', { many: true, cap: true }), about: 'About', log: 'Log', modules: 'Turn on', others: 'Others', you: 'Account' })[id] || id;
+const SECTION_ICON = { basics: 'sliders', signin: 'right-to-bracket', joining: 'user-plus', language: 'language', look: 'palette', roles: 'user-shield', agents: 'robot', template: 'shapes', ai: 'wand-magic-sparkles', users: 'users', spaces: 'door-open', about: 'circle-info', log: 'list-ul', modules: 'toggle-on', you: 'user' };
+const sectionLabel = (id) => ({ basics: 'Basics', signin: 'Sign-in', joining: 'Joining', language: 'Language', look: 'Look', roles: 'Roles', agents: 'Agents', template: 'Template', ai: 'AI', users: 'Users', spaces: word('space', { many: true, cap: true }), about: 'About', log: 'Log', modules: 'Turn on', you: 'Account' })[id] || id;
 const sectionLede = (id) => ({
   basics: 'Its name and icon, and the note people see first.',
   signin: 'What people see when they sign in.',
@@ -108,7 +109,6 @@ const sectionLede = (id) => ({
   about: 'This product, help, and the software it is built on.',
   log: `What went wrong here for this ${word('environment')}.`,
   modules: `Which ${word('module', { many: true })} are on, and new ones to add.`,
-  others: `${word('module', { many: true, cap: true })} that are on, with nothing to set here.`,
   you: `You in this ${word('environment')}.`,
 })[id] || '';
 const moduleLede = (name) => `How ${name} works here.`;
@@ -122,10 +122,10 @@ const place = createSettingsPlace({
   foot: true,
   label: 'Manage',
   groups: [
+    { id: 'you', heading: 'You', items: [placeItem('you')] },
     { id: 'own', heading: word('environment', { cap: true }), items: OWN_SECTIONS.map((id) => placeItem(id, { hidden: id === 'ai' })) },
     { id: 'lists', heading: 'Lists', items: LIST_SECTIONS.map((id) => placeItem(id)) },
-    { id: 'modules', heading: word('module', { many: true, cap: true }), items: [placeItem('modules'), placeItem('others', { hidden: true })] },
-    { id: 'you', heading: 'You', items: [placeItem('you')] },
+    { id: 'modules', heading: word('module', { many: true, cap: true }), items: [placeItem('modules')] },
   ],
   onSelect: (id) => onSection(id),
 });
@@ -141,7 +141,7 @@ $('manage').prepend(place.el);
 // The side list stays in view under the top bar as the page scrolls: the bar's height, as it changes (its row, a banner).
 const topbar = document.querySelector('.topbar');
 if (topbar && 'ResizeObserver' in window) new ResizeObserver(() => $('manage').style.setProperty('--place-top', `${topbar.offsetHeight}px`)).observe(topbar);
-for (const id of [...OWN_SECTIONS, ...LIST_SECTIONS, 'modules', 'others', 'you']) fillSection(id);
+for (const id of ['you', ...OWN_SECTIONS, ...LIST_SECTIONS, 'modules']) fillSection(id);
 // The words of a label or a lede may follow the environment's words (loadBranding): drawn again once they are in.
 function paintPlaceWords(envName = '') {
   for (const id of place.ids()) {
@@ -211,11 +211,10 @@ function showTplPart(part, id = '') {
   }
   renderTplPart();
 }
-// The section a module's address opens: its place; else, while the list is in, the card under Others (on) or Turn on (off).
+// The section a module's address opens: its place; else, while the list is in, its card under Turn on (off, or not installed).
 function sectionOfModule(id) {
   if (place.section(moduleSection(id)) && place.shownIds().includes(moduleSection(id))) return moduleSection(id);
-  if (!modulesLoaded) return '';
-  return place.shownIds().includes('others') && [...installedModules].some((m) => m.id === id && moduleHasTab(m)) ? 'others' : 'modules';
+  return modulesLoaded ? 'modules' : '';
 }
 // Open what an address names (the hash without its #). A module's address that the list must answer first waits for it
 // (loadModules opens it again).
@@ -236,7 +235,7 @@ function openAddress(hash) {
       name = sectionOfModule(id) || 'modules';
       wantedModule = modulesLoaded ? '' : id;
     }
-    if (name === 'modules' || name === 'others') want.scrollTo = () => place.section(name).querySelector(`.module-card[data-id="${CSS.escape(id)}"]`);
+    if (name === 'modules') want.scrollTo = () => place.section(name).querySelector(`.module-card[data-id="${CSS.escape(id)}"]`);
   }
   let section = place.ids().includes(name) && !moduleOfSection(name) ? name : moduleOfSection(name) && place.section(name) ? name : '';
   // A link to an element (#words-panel, #add-space, a module's row on the Template pages) opens its section at it.
@@ -1587,9 +1586,10 @@ async function loadModules() {
   envModules = await api('GET', '/api/module-settings/environment').then((r) => r.modules || []).catch(() => []);
   renderModulePlaces();
   renderModules();
-  renderOthers();
   // AI is set up while AI Assistant is installed (it turns AI on); its section comes and goes with it.
-  place.setShown('ai', installedModules.some((m) => m.id === AI_MODULE));
+  const aiOn = installedModules.some((m) => m.id === AI_MODULE);
+  if (!aiOn && current === 'ai') place.select('basics'); // not the first row (Account): where it was, among the environment's own
+  place.setShown('ai', aiOn);
   if (current === 'ai') showAi();
   // The place shown again from the list as it is now; a module's place that has gone (turned off or uninstalled) leaves
   // Turn on shown, and the address says so. An address that named a module before the list was in is opened now.
@@ -2267,25 +2267,24 @@ $('manage').addEventListener('change', async (event) => {
 });
 
 // The Modules group's places (plan-settings-cleanup.md, step 3; the name test): Conference while it is on (its call features),
-// then each installed module that is on and has settings here (its manifest's environment settings, calendar sharing or Show
-// in the menu: isConfigurable), by the name it is shown as. A module that is on with nothing to set here is under Others. A
-// place whose module goes (turned off, uninstalled) is hidden, never left empty; it comes back with its module.
+// then every installed module that is on, by the name it is shown as (Thomas, 2026-12-20: each has at least the name it is
+// shown as to change, so none is set apart). A place whose module goes (turned off, uninstalled) is hidden, never left empty;
+// it comes back with its module.
 const builtinHasTab = (b) => b.id === 'conference' && b.switchable && b.enabled;
 const moduleHasTab = (m) => m.enabled && !m.outdated;
-const moduleHasPlace = (m) => moduleHasTab(m) && isConfigurable(m);
 let envModules = []; // GET /api/module-settings/environment: the modules' settings for everywhere, read once per list
 function renderModulePlaces() {
-  const want = [...builtinModules.filter(builtinHasTab), ...installedModules.filter(moduleHasPlace)];
+  const want = [...builtinModules.filter(builtinHasTab), ...installedModules.filter(moduleHasTab)];
   const named = new Map(want.map((m) => [m.id, shownName(m)]));
   for (const m of want) {
     const id = moduleSection(m.id);
     let section = place.section(id);
     if (!section) {
-      // In order: Conference first, then by name, Others last.
+      // In order: Conference first, then by name.
       const name = shownName(m);
       const later = m.id === 'conference' ? null : place.ids().map(moduleOfSection).filter((x) => x && x !== 'conference' && named.has(x) && named.get(x).localeCompare(name) > 0)[0];
       const first = place.ids().map(moduleOfSection).find((x) => x && x !== 'conference');
-      const before = m.id === 'conference' ? (first ? moduleSection(first) : 'others') : later ? moduleSection(later) : 'others';
+      const before = m.id === 'conference' ? (first ? moduleSection(first) : null) : later ? moduleSection(later) : null;
       section = place.add('modules', { id, label: name, title: name, icon: shownIcon(m), lede: moduleLede(name) }, { before });
       if (m.id === 'conference') section.append(...$('module-part-conference').parentElement.childNodes);
     }
@@ -2301,15 +2300,7 @@ function renderModulePlaces() {
     place.setShown(id, false);
   }
 }
-// Others: a card for each module that is on and has no place of its own, everything on it (what it asks for, its versions and
-// Uninstall), as Turn on shows a module that is off.
-function renderOthers() {
-  const others = installedModules.filter((m) => moduleHasTab(m) && !moduleHasPlace(m));
-  $('others-list').replaceChildren(...others.map((m) => moduleCard(m, 'full')));
-  if (!others.length && current === 'others') place.select('modules');
-  place.setShown('others', others.length > 0);
-}
-// The link from a module's card to where the rest of it is: its place, else its card under Others.
+// The link from a module's card to where the rest of it is: its place.
 const moduleHref = (m) => `#modules/${encodeURIComponent(m.id)}`;
 
 // The place shown, drawn from the list as it is now: Conference's card, or an installed module's card, its settings and
@@ -2330,7 +2321,10 @@ function drawModuleTab() {
   $('module-tab-more').replaceChildren(moduleCard(m, 'more'));
   $('stream-key-section').hidden = m.id !== 'stream'; // the access key OBS views and Coffee Pub Studio use: Stream's
   const key = `${m.id}:${m.version}:${m.enabled}`;
-  if (key !== moduleConfigKey) drawModuleSettings(m, key);
+  if (key === moduleConfigKey) return;
+  // One with nothing to set here has no Settings heading: its card above already has the name it is shown as, to change.
+  if (isConfigurable(m)) drawModuleSettings(m, key);
+  else { moduleConfigKey = key; ++moduleConfigSeq; $('module-tab-settings').replaceChildren(); }
 }
 async function drawModuleSettings(m, key) {
   moduleConfigKey = key;

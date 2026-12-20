@@ -831,13 +831,13 @@
       </div>
 
       <!-- Turn on (#264): which modules are on, the ones to add, what modules did lately; on a single install the flight
-           schedule and the service terms too. Each module that is on and has settings here has its own place under it. -->
+           schedule and the service terms too. Each module that is on has its own place under it, by name. -->
       <div data-part="modules">
         <div class="manage-list" id="module-part-config">
           <section class="sdk-section" aria-labelledby="modules-add-title">
             <h4 class="sdk-section-title" id="modules-add-title" data-fill>Add {a module}</h4>
             <span class="sdk-hint">Upload a zip, look over what it asks for, then turn it on.</span>
-            <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p data-fill>{A module} runs in the browser, in a sandbox, and only reaches the server through what it asks for. Each {module} that is on and has settings here has its own place in this list.</p></div></details>
+            <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p data-fill>{A module} runs in the browser, in a sandbox, and only reaches the server through what it asks for. Each {module} that is on has its own place in this list.</p></div></details>
             <div class="row">
               <span data-host-only><input type="file" id="module-file" accept=".zip,application/zip" aria-label="Zip file">
               <button class="btn btn-primary" id="module-install" type="button">Install</button></span>
@@ -921,7 +921,7 @@
         </div>
       </div>
 
-      <!-- A module's place, while it is on and has settings here: its card, its settings (module-config.html's markup, drawn by
+      <!-- A module's place, while it is on: its card (with the name it is shown as), its settings where it has any (module-config.html's markup, drawn by
            module-config.js's drawModuleConfig() from the one list of environment settings), then what it is approved to do,
            its versions and Uninstall. One copy, moved into the module's section as it is shown (its ids are the copy's). -->
       <div data-part="module-place">
@@ -945,15 +945,7 @@
         </div>
       </div>
 
-      <!-- Others: each module that is on but has no settings here, with what it is approved to do, its versions and Uninstall. -->
-      <div data-part="others">
-        <div class="manage-list">
-          <span class="sdk-hint" data-fill>{Modules} that are on and have nothing to set here.</span>
-          <div id="others-list" class="stack"></div>
-        </div>
-      </div>
-
-      <!-- You: the person's own, here; their settings for everywhere stay on Profile. -->
+      <!-- You: the person's own, here, first in the list; their settings for everywhere stay on Profile. -->
       <div data-part="you">
         <section class="sdk-section" aria-labelledby="you-title">
           <h4 class="sdk-section-title" id="you-title">You here</h4>
