@@ -331,6 +331,14 @@
   // (the Filters stay the Board's own). Typing waits a moment before the views are drawn again.
   const searchCtx = () => ({ nameOf: (k) => nameOf(k), tagLabel: (t) => (tagOf(t) || {}).label || '', fieldWords: (e) => scFieldWords(e, state.fields).map((w) => w.label) });
   const searching = () => scSearchOn(state.search);
+  // What the List and the Timeline draw: the plan narrowed by the Filters (the person's own, the Board's too), then by the search.
+  function narrowed() {
+    const all = list();
+    const byId = new Map(all.map((e) => [e.id, e]));
+    const filtered = scFilterView(all, currentFilter(), byId);
+    const found = scSearchView(filtered.shown, state.search, searchCtx());
+    return { shown: found.shown, hits: found.hits, filtering: filtered.on, searching: found.on, total: all.filter((e) => e.kind === 'work').length };
+  }
   const searchHits = (e) => scSearchHit(e, state.search, searchCtx());
   let searchTimer = 0;
   function setSearch(value) {
@@ -370,13 +378,13 @@
       ...(pullOn() && canEdit ? [{ type: 'button', id: 'plan-pull', icon: 'rotate', label: pulling ? (writeOn() ? 'Syncing' : 'Pulling') : pullWord(), zone: 'end' }] : []),
       { type: 'button', id: 'plan-more', icon: 'right-left', label: 'Export and import', zone: 'end' },
       ...(onBoard ? boardBarItems() : []),
-      ...(onBoard ? filterItems() : []),
+      ...(state.entries.size ? filterItems() : []),
     ]).catch(() => {});
     const p = scProgress(list(), state.settings.progressBy);
     const what = state.settings.progressBy === 'work' ? kindWord('work', { many: true }) : kindWord('milestone', { many: true });
     const status = p.total ? [{ text: `${p.done} of ${p.total} ${what} done`, icon: 'diagram-project' }] : [];
     const v = onBoard ? boardWork() : null;
-    if (!onBoard && searching() && state.entries.size) { const s = scSearchView(list(), state.search, searchCtx()); status.push({ text: `Found ${s.hits} of ${list().filter((e) => e.kind === 'work').length} ${kindWord('work', { many: true })}`, icon: 'filter' }); }
+    if (!onBoard && state.entries.size) { const n = narrowed(); if (n.filtering || n.searching) status.push({ text: `${n.filtering ? 'Showing' : 'Found'} ${n.hits} of ${n.total} ${kindWord('work', { many: true })}`, icon: 'filter' }); }
     if (v && v.on) status.push({ text: `Showing ${v.shown.length} of ${v.works.length} ${kindWord('work', { many: v.works.length !== 1 })}`, icon: 'filter' });
     // What the rows are made from, as words: on a phone the toolbar folds, and the switch shows only the choice that is on.
     if (onBoard && rowsNow(currentBoard())) status.push({ text: rowsStatus(rowsNow(currentBoard())), icon: 'table-columns' });
@@ -475,7 +483,7 @@
     viewSwitch.set(state.view, VIEW_OPTIONS());
     const empty = state.entries.size === 0;
     // A search that finds nothing, on the List or the Timeline: a line says so (the Board says it in its own empty columns).
-    const nothing = !empty && state.view !== 'board' && searching() && !scSearchView(list(), state.search, searchCtx()).hits;
+    const nothing = !empty && state.view !== 'board' && (() => { const n = narrowed(); return (n.filtering || n.searching) && !n.hits; })();
     hide($('body'), empty || nothing); // the notice sits at the top, with no empty block above it
     hide($('view-timeline'), empty || nothing || state.view !== 'timeline');
     hide($('view-list'), empty || nothing || state.view !== 'list');
@@ -487,7 +495,7 @@
   }
   function renderNoMatch() {
     const el = clone('tpl-state');
-    fill(el, { title: 'Nothing matches', text: `Nothing in the ${label('plan')} has all of "${state.search.trim()}" in its title, number, people, ${label('tag', { many: true })} or fields.` });
+    fill(el, { title: 'Nothing matches', text: searching() ? `Nothing in the ${label('plan')} that passes your Filters has all of "${state.search.trim()}" in its title, number, people, ${label('tag', { many: true })} or fields.` : `Nothing in the ${label('plan')} passes your Filters. Open Filters and choose Clear filters.` });
     slot(el, 'actions-wrap').hidden = true;
     $('msg').replaceChildren(...el.childNodes);
     delete $('msg').dataset.kind;
@@ -602,7 +610,7 @@
     else progressBar.set(p);
     hide($('list-progress'), !p.total);
     lastRolled = host.util.rollup(all.filter((e) => e.kind !== 'note'));
-    const view = scSearchView(all, state.search, searchCtx());
+    const view = narrowed();
     const opts = {
       entries: view.shown,
       depth: 2,
@@ -781,6 +789,11 @@
     const keys = [...new Set(works.flatMap((e) => e.owners))];
     const people = keys.map((k) => ({ k, name: nameOf(k) || 'Someone who left' })).sort((x, y) => x.name.localeCompare(y.name));
     if (works.length) {
+      items.push({ type: 'chips', id: 'f-done', label: 'Status', single: true, value: f.done || 'all', options: [
+        { id: 'all', label: 'Any status', count: works.length },
+        { id: 'open', label: 'Open', count: count((e) => !e.done) },
+        { id: 'done', label: 'Done', count: count((e) => e.done) },
+      ] });
       items.push({ type: 'chips', id: 'f-who', label: 'Who', options: [
         ...people.map((p) => ({ id: p.k, label: p.name, count: count((e) => e.owners.includes(p.k)), on: f.who.includes(p.k), default: false })),
         { id: SC_NONE, label: 'No one', count: count((e) => !e.owners.length), on: f.who.includes(SC_NONE), default: false },
@@ -826,6 +839,7 @@
     else if (id === 'f-tags') f.tags = flip(f.tags);
     else if (id === 'f-phase') f.phase = value === 'all' ? '' : value;
     else if (id === 'f-milestone') f.milestone = value === 'all' ? '' : value;
+    else if (id === 'f-done') f.done = value === 'open' || value === 'done' ? value : '';
     else if (/^f-field-\d+$/.test(id) && state.fields[Number(id.slice(8))]) {
       const fid = state.fields[Number(id.slice(8))].id;
       const next = { ...f.fields };
@@ -1145,7 +1159,7 @@
   const svgEl = (tag, attrs) => { const el = document.createElementNS(ns, tag); for (const [k, v] of Object.entries(attrs || {})) el.setAttribute(k, String(v)); return el; };
   let narrow = false;
   function renderTimeline() {
-    const all = scSearchView(list(), state.search, searchCtx()).shown;
+    const all = narrowed().shown;
     const dayWidth = narrow ? 10 : 16;
     const t = scTimeline(all, { dayWidth, today: today() });
     const grid = $('tl-grid');

@@ -1271,8 +1271,8 @@ function scBoardRows(shown, rowsBy, all, nameOf, goneWord, fields, tags) {
 // The filters, a person's own view of the Board. { who: [keys, and SC_NONE for no one], tags: [ids], phase: id | SC_NONE | '', milestone: same,
 // fields: { <fieldId>: optionId | SC_NONE } }.
 const SC_NONE = '_none';
-function scFilterEmpty() { return { who: [], tags: [], phase: '', milestone: '', fields: {} }; }
-function scFilterOn(f) { return Boolean(f && (f.who.length || f.tags.length || f.phase || f.milestone || Object.keys(f.fields || {}).length)); }
+function scFilterEmpty() { return { who: [], tags: [], phase: '', milestone: '', done: '', fields: {} }; }
+function scFilterOn(f) { return Boolean(f && (f.who.length || f.tags.length || f.phase || f.milestone || f.done || Object.keys(f.fields || {}).length)); }
 // A kept value, read: anything that is not the shape is dropped; `have` ({ who:Set, tags:Set, phases:Set, milestones:Set, fields: Map of
 // field id to the Set of its choices }) drops what is gone.
 function scFilterClean(raw, have) {
@@ -1285,6 +1285,7 @@ function scFilterClean(raw, have) {
     tags: list(v.tags, (x) => !h || h.tags.has(x)),
     phase: one(v.phase, (x) => !h || x === SC_NONE || h.phases.has(x)),
     milestone: one(v.milestone, (x) => !h || x === SC_NONE || h.milestones.has(x)),
+    done: v.done === 'open' || v.done === 'done' ? v.done : '',
     fields: (() => {
       const out = {};
       const raw = v.fields && typeof v.fields === 'object' && !Array.isArray(v.fields) ? v.fields : {};
@@ -1298,15 +1299,31 @@ function scFilterClean(raw, have) {
     })(),
   };
 }
-// Does work pass the filter? Groups combine with "and": who (any chosen, or no one), tags (has all), phase, milestone, each field.
+// Does work pass the filter? Groups combine with "and": who (any chosen, or no one), tags (has all), phase, milestone, done (open or done), each field.
 function scFilterMatch(e, f, byId) {
   if (!scFilterOn(f)) return true;
   if (f.who.length && !(e.owners.length ? e.owners.some((k) => f.who.includes(k)) : f.who.includes(SC_NONE))) return false;
   if (f.tags.length && !f.tags.every((t) => e.tags.includes(t))) return false;
   if (f.phase && (f.phase === SC_NONE ? e.phase : e.phase !== f.phase)) return false;
   if (f.milestone) { const m = scMilestoneOf(e, byId); if (f.milestone === SC_NONE ? m : m !== f.milestone) return false; }
+  if (f.done === 'open' && e.done) return false;
+  if (f.done === 'done' && !e.done) return false;
   for (const [fid, want] of Object.entries(f.fields || {})) { const has = e.fields ? e.fields[fid] : ''; if (want === SC_NONE ? has : has !== want) return false; }
   return true;
+}
+// The plan as the List and the Timeline draw it while a filter is on (the Board has its own): the work that passes, and the milestone each
+// piece sits under so the outline keeps its shape. A note is not work and goes while a filter is on. Answers { shown, hits, on }.
+function scFilterView(all, f, byId) {
+  if (!scFilterOn(f)) return { shown: all, hits: all.filter((e) => e.kind === 'work').length, on: false };
+  const keep = new Set();
+  let hits = 0;
+  for (const e of all) {
+    if (e.kind !== 'work' || !scFilterMatch(e, f, byId)) continue;
+    keep.add(e.id);
+    hits += 1;
+    if (e.parent && byId.has(e.parent)) keep.add(e.parent);
+  }
+  return { shown: all.filter((e) => keep.has(e.id)), hits, on: true };
 }
 // The phases a person may pick from: a phase the space has skipped (`skipped: true` from host.phases()) is left out, unless the work, or the filter,
 // already holds it: then it stays, as "<label> (skipped)", so a save never drops it. Answers [{ id, label }] in the template's order.
