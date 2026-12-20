@@ -97,6 +97,11 @@ await test('the approval line is core\'s, asked for the one permission that is m
   assert.equal((page.match(/approvalLine\(/g) || []).length, 1, 'asked once, not called twice');
   assert.doesNotMatch(page, /Ask your admin|ask your admin|approve the update/i, 'the words are the host\'s (word(), owner or admin), never typed here');
 });
+await test('a List row\'s title button is not .sdk-open: core\'s cover would stretch it over the whole list (#1898)', () => {
+  assert.doesNotMatch(html, /sdk-open/, 'the shared .sdk-open::after is position: absolute; inset: 0, so inside a row that is not positioned it covers the nearest positioned box, every row\'s button, the last one on top');
+  assert.match(html, /<button class="title" type="button" data-action="open"><span data-slot="title"><\/span><\/button>/, 'the title opens the editor by data-action, a text-sized target');
+  assert.doesNotMatch(page, /sdk-open/);
+});
 await test('a pulled issue has its own view, not a greyed form', () => {
   assert.match(page, /const issueView = pulled\(shown\) && isIssue\(shown\);/);
   assert.match(page, /const titleText = issueView \? `Issue \$\{sourceNumber\(shown\)\}`/);
