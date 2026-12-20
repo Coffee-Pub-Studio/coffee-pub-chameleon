@@ -351,13 +351,19 @@
   // no milestone), made as an issue through the same newIssue as a column's +. A space that only follows offers nothing.
   const canIssue = () => through() && Boolean(host.issues && host.issues.create);
   const addItem = (k) => ({ id: k, label: cap(`Add ${kindWord(k, { a: true })}`), icon: KIND_ICON[k] });
-  const ADDS = () => (canAdd() ? SC_KINDS.map(addItem) : canIssue() ? [addItem('work')] : []);
+  const ADDS = () => (canAdd() ? SC_KINDS.map(addItem) : canIssue() ? [{ ...addItem('work'), label: 'Add an issue' }, { id: 'quick', label: 'Quick add an issue (title only)', icon: KIND_ICON.work }] : []);
   function addFrom(e) {
     if (canAdd() && SC_KINDS.includes(e.id)) openEditor(null, { kind: e.id });
     else if (canIssue() && e.id === 'work') newIssue('inbox');
+    else if (canIssue() && e.id === 'quick') quickIssue('inbox');
   }
-  // A new issue in a column (or the inbox, from the bar): the title is asked for, GitHub makes it, and it is drawn as GitHub answered.
-  async function newIssue(columnId) {
+  // A new issue in a column (or the inbox, from the bar): the issue window, empty. Saving it makes the issue.
+  function newIssue(columnId) {
+    if (!through() || !host.issues || !host.issues.create) return;
+    openEditor(null, { newIssue: true, column: columnId });
+  }
+  // Quick add, from the bar's menu: only the title is asked for, GitHub makes it, and it is drawn as GitHub answered.
+  async function quickIssue(columnId) {
     if (!through() || !host.issues || !host.issues.create) return;
     const text = await host.ui.prompt({ title: `Add an issue to ${state.pull.name}`, label: 'Title', placeholder: 'Area: what is wrong', action: 'Add', maxLength: SC_TITLE_MAX, validate: (v) => (scLine(v, 10000) ? '' : 'Give it a title.') });
     if (text === null || !scLine(text, 10000)) return;
@@ -1366,7 +1372,7 @@
   let descToken = 0;
   const descCan = () => Boolean(host.issues && typeof host.issues.open === 'function');
   const descEditable = () => Boolean(through() && host.issues && typeof host.issues.describe === 'function');
-  const descDirty = () => Boolean(state.desc && !$('f-desc-edit').hidden && $('f-desc-edit').value !== state.desc.opened);
+  const descDirty = () => Boolean((state.desc && !$('f-desc-edit').hidden && $('f-desc-edit').value !== state.desc.opened) || (state.editing && state.editing.newIssue && $('f-desc-edit').value));
   function descReset() {
     descToken += 1;
     state.desc = null;
@@ -1575,7 +1581,7 @@
     hide($('editor-info-text'), !open);
     $('editor-info').setAttribute('aria-expanded', String(open));
   });
-  function showIssueView(shown, on) {
+  function showIssueView(shown, on, fresh) {
     for (const el of [$('f-kind').closest('label'), $('f-notes-field')]) hide(el, on);
     if (on) for (const id of ['f-dates', 'f-waits-field', 'f-phase-field']) hide($(id), true);
     // Owners and the milestone are an issue's too (GitHub's assignees and milestone) once the host can write them (plan-github-full-sync.md,
@@ -1596,14 +1602,15 @@
     // The link to the issue is an icon beside the number in the heading (its tooltip says where it goes).
     const open = $('editor-open');
     open.replaceChildren();
-    const link = on ? sourceLink(shown) : null;
+    const link = on && !fresh ? sourceLink(shown) : null;
     if (link) { open.append(link); hydrate(open); }
     // The issue's text: the stored copy (cut at 2000 characters) first, drawn as text; then the whole text from GitHub, which someone who may
     // change GitHub edits here (plan-github-full-sync.md, section 1).
     descReset();
     $('f-desc').textContent = on ? shown.description : '';
     hide($('f-desc-field'), !on || !shown.description);
-    if (on) descLoad(shown);
+    if (fresh) descShowText(''); // nothing on GitHub yet: the box starts empty and is sent once the issue exists
+    else if (on) descLoad(shown);
     // The one day an issue has here: a target. It is the work's `end` (its `start` stays the day the issue was opened and is not shown), the
     // plan's own and never sent to GitHub; empty, or the day it was opened, means none.
     $('f-target').value = on && targetOf(shown);
@@ -1657,24 +1664,26 @@
     if (id && !found) return;
     if (!id && !canEdit) return;
     const s = seed || {};
+    // A new issue in a followed plan that writes back: the same window as an existing issue, empty; Save makes the issue, then sends the rest.
+    const fresh = Boolean(!id && s.newIssue && through() && host.issues && host.issues.create);
     // A "+" in a board column opens new work in that column (its done flag with it, so the Done box starts as the column says).
     const seedCol = s.column ? currentBoard().columns.find((c) => c.id === s.column) : null;
     const shown = found ? found.e : scClean('new', { kind: s.kind || 'work', title: s.title || '', start: s.start || '', end: s.end || '', notes: s.notes || '', parent: s.parent || null, ref: s.ref || null, owners: s.owners || [], phase: s.phase || '', tags: s.tags || [], ...(seedCol ? { column: seedCol.id, done: Boolean(seedCol.done) } : {}), fields: s.fields || {} });
     // A pulled issue is read-only unless changes go back and the person may change it, or may at least set its fields (the space's own).
     const readOnly = !canEdit || (locked(shown) && !canSetFields(shown));
-    const partly = !readOnly && pulled(shown); // a pulled issue: the title, tags and Done change on GitHub (with the right to), and the fields here
+    const partly = !readOnly && !fresh && pulled(shown); // a pulled issue: the title, tags and Done change on GitHub (with the right to), and the fields here
     const fieldsOnly = partly && locked(shown);
     // A pulled issue gets its own view, not the whole form greyed: its number and a link, the title, the description (read only), Done, tags
     // and the plan's fields. Kind, days, who is doing it, Part of, Waits on and Phase are not an issue's and are not shown.
-    const issueView = pulled(shown) && isIssue(shown);
-    state.editing = { partly, fieldsOnly, id: id || null, version: found ? found.version : undefined, readOnly, ref: shown.ref, by: shown.by, byName: shown.by ? nameOf(shown.by) : '', order: shown.order, parent: shown.parent, column: shown.column, wasDone: shown.done, done: shown.kind === 'milestone' ? Boolean(shown.ticked) : Boolean(shown.done) };
-    const titleText = issueView ? `Issue ${sourceNumber(shown)}` : id ? (readOnly ? shown.title : `Change this ${kindWord(shown.kind)}`) : cap(`Add ${kindWord(shown.kind, { a: true })}`);
+    const issueView = fresh || (pulled(shown) && isIssue(shown));
+    state.editing = { partly, fieldsOnly, id: id || null, version: found ? found.version : undefined, readOnly, ref: shown.ref, by: shown.by, byName: shown.by ? nameOf(shown.by) : '', order: shown.order, parent: shown.parent, column: shown.column, wasDone: shown.done, done: shown.kind === 'milestone' ? Boolean(shown.ticked) : Boolean(shown.done), newIssue: fresh };
+    const titleText = fresh ? 'New issue' : issueView ? `Issue ${sourceNumber(shown)}` : id ? (readOnly ? shown.title : `Change this ${kindWord(shown.kind)}`) : cap(`Add ${kindWord(shown.kind, { a: true })}`);
     // The heading: the title, and the sentence that used to sit on the form (what changes on GitHub, what stays here) as the tooltip of an information icon
     // beside the close button.
     // The line that says the update waits for approval (core's wording and who may approve), only when what is waiting is `write_out`, the right that is
     // missing here; the host answers '' when anything else, or nothing, is pending.
     const approval = host.util.approvalLine({ permission: 'write_out' });
-    setEditorHead(titleText, readOnly ? (locked(shown) ? SC_PULLED_SAY : `You can look at the ${label('plan')} but not change it.`) : fieldsOnly ? `Only the fields change here. The title, ${label('tag', { many: true })} and Done come from ${state.pull.name}.${approval ? ` ${approval}` : ''}` : partly ? `The ${goesOut().join(', ').replace(/, ([^,]*)$/, ' and $1')} change on ${state.pull.name}.${state.fields.length ? ' The fields stay here.' : ''}` : '');
+    setEditorHead(titleText, fresh ? `Saving makes the issue on ${state.pull.name}, with the ${goesOut().filter((w) => w !== 'Done').join(', ').replace(/, ([^,]*)$/, ' and $1')} you set here.${state.fields.length ? ' The fields stay here.' : ''}` : readOnly ? (locked(shown) ? SC_PULLED_SAY : `You can look at the ${label('plan')} but not change it.`) : fieldsOnly ? `Only the fields change here. The title, ${label('tag', { many: true })} and Done come from ${state.pull.name}.${approval ? ` ${approval}` : ''}` : partly ? `The ${goesOut().join(', ').replace(/, ([^,]*)$/, ' and $1')} change on ${state.pull.name}.${state.fields.length ? ' The fields stay here.' : ''}` : '');
     $('f-kind').replaceChildren(...SC_KINDS.map((k) => Object.assign(document.createElement('option'), { value: k, textContent: cap(kindWord(k)) })));
     $('f-kind').value = shown.kind;
     $('f-title').value = shown.title;
@@ -1737,7 +1746,7 @@
     $('f-delete').textContent = 'Delete';
     state.editing.armed = false;
     fitKind();
-    showIssueView(shown, issueView);
+    showIssueView(shown, issueView, fresh);
     dates.start = host.ui.datePicker($('f-start'), { clearable: true });
     dates.end = host.ui.datePicker($('f-end'), { clearable: true });
     dates.target = host.ui.datePicker($('f-target'), { clearable: true });
@@ -1754,6 +1763,7 @@
   async function saveForm() {
     const ed = state.editing;
     if (!ed || ed.readOnly) return;
+    if (ed.newIssue) { await createIssue(ed); return; }
     if (ed.partly) { await savePulled(ed); return; }
     const kind = $('f-kind').value;
     const parent = $('f-parent').value || null;
@@ -1808,6 +1818,54 @@
     }
   }
   // The title, tags and Done of a pulled issue: sent to GitHub, and the editor stays open with the reason if GitHub does not take it.
+  // A new issue: GitHub makes it from the title and the column; then the window becomes that issue's, and what else was set (description, tags,
+  // Owners, the milestone, the fields, the target) goes the way a change to an existing issue does. If that second step is refused the issue
+  // already exists, and the window says so and stays open on it.
+  async function createIssue(ed) {
+    const title = scLine($('f-title').value, 10000);
+    if (!title) { editorError('Give it a title.'); $('f-title').focus(); return; }
+    if (title.length > SC_TITLE_MAX) { editorError(`Give it a title of at most ${SC_TITLE_MAX} characters.`); $('f-title').focus(); return; }
+    const name = state.pull.name || 'GitHub';
+    $('f-save').disabled = true;
+    let made;
+    try {
+      made = await host.issues.create({ title, column: ed.column || 'inbox' });
+    } catch (err) {
+      editorError((err && err.message) || `${name} did not answer. Nothing was made; try again.`);
+      $('f-save').disabled = false;
+      return;
+    }
+    if (!made || !made.key || !made.value) { editorError(`${name} did not answer. Nothing was made; try again.`); $('f-save').disabled = false; return; }
+    const id = String(made.key).slice(SC_PREFIX.length);
+    remember(id, made.value, made.version);
+    render();
+    // The window is now that issue's: its number, its link and its description state (the base the description is changed against).
+    const e = entry(id);
+    ed.id = id;
+    ed.newIssue = false;
+    ed.partly = true;
+    ed.version = made.version;
+    if (e) {
+      const open = $('editor-open');
+      open.replaceChildren();
+      const link = sourceLink(e);
+      if (link) { open.append(link); hydrate(open); }
+      $('editor-title-text').textContent = `Issue ${sourceNumber(e)}`;
+      $('editor').setAttribute('aria-label', `Issue ${sourceNumber(e)}`);
+      const text = $('f-desc-edit').value;
+      state.desc = { id, number: e.source.number, base: '', opened: '' };
+      try {
+        const got = await host.issues.open(e.source.number);
+        if (got && typeof got.base === 'string') state.desc.base = got.base;
+      } catch (err) { if (text) { editorError(`The issue is made as ${sourceNumber(e)}, but its description could not be sent: ${name} did not answer. Save again to send it.`); $('f-save').disabled = false; return; } }
+    }
+    $('f-save').disabled = false;
+    await savePulled(ed);
+    if (state.editing && state.editing.id === id && $('f-error') && !$('f-error').hidden) {
+      const was = $('f-error').textContent;
+      if (e && was && !was.includes('is made as')) editorError(`The issue is made as ${sourceNumber(e)}. ${was}`);
+    }
+  }
   async function savePulled(ed) {
     const title = scLine($('f-title').value, 10000);
     if (!title && !ed.fieldsOnly) { editorError('Give it a title.'); $('f-title').focus(); return; }
