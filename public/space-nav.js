@@ -84,7 +84,7 @@ export function foldWords(folded) {
 
 // Your places (Model 6; Thomas, 2026-12-20): Today is always on (it is the person's dashboard, Home); of the environment's
 // destinations Calendar and To-do are on until the person turns them off, Map and any other are off until they turn it on.
-// The person chooses on their profile (Look, "Left column"), kept in this browser as the fold is: { <destination id>: true |
+// The person chooses on their profile (Look, "Left nav"), kept in this browser as the fold is: { <destination id>: true |
 // false }, written only by that choice. Pure, for check-left-column.
 export const PLACES_KEY = 'app.columnPlaces';
 export const PLACES_ON_FIRST = ['calendar', 'todo'];

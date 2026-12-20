@@ -373,6 +373,19 @@
         </section>
       </div>
 
+      <!-- Left nav (Thomas, 2026-12-20): the places at the top of everyone's left nav, one switch each, drawn by admin.js
+           (showLeftNav, with module-config.js's drawPlaceSwitches). Room for more of the left nav's settings later. -->
+      <div data-part="leftnav">
+        <section class="sdk-section" aria-labelledby="leftnav-places-title">
+          <h4 class="sdk-section-title" id="leftnav-places-title">Places</h4>
+          <span class="sdk-hint">Shown to everyone here; each person can hide one.</span>
+          <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p data-fill>A place that is on shows at the top of the left nav for everyone in this {environment}, above their {spaces}. Each person keeps their own choice in Profile, under Look.</p></div></details>
+          <div class="checks switch-list" id="leftnav-places"></div>
+          <p class="sdk-hint" id="leftnav-none" data-fill hidden>No {module} that is on offers a place yet.</p>
+          <span class="status" id="leftnav-status" role="status"></span>
+        </section>
+      </div>
+
       <!-- Roles: what each kind of person can do. -->
       <div data-part="roles">
         <section class="sdk-section" aria-labelledby="roles-title">

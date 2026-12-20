@@ -1247,7 +1247,7 @@ function buildModuleTabs() {
 const SECTIONS = {
   account: { label: 'Account', icon: 'user', lede: () => (editingKey ? 'Their picture, name and role.' : 'Your picture, name and role.') },
   signin: { label: 'Sign-in', icon: 'right-to-bracket', lede: () => 'Two-step sign-in and the personal link.' },
-  look: { label: 'Look', icon: 'palette', lede: () => 'The colours you see, and your left column.' },
+  look: { label: 'Look', icon: 'palette', lede: () => 'The colours you see, and your left nav.' },
   pictures: { label: 'Pictures', icon: 'image', lede: () => (editingKey ? 'What OBS and the call show for them.' : 'What OBS and the call show for you.') },
   spaces: { label: () => word('space', { many: true, cap: true }), icon: 'door-open', lede: () => (editingKey ? `Their role and pictures in each ${word('space')}.` : `Your role and pictures in each ${word('space')}.`) },
   conference: { label: 'Conference', icon: 'video', lede: () => (editingKey ? 'Their call background.' : 'Your mic and camera, wherever you join.') },
@@ -1387,7 +1387,7 @@ async function loadThemeChoice() {
   });
 }
 
-// Your places in the left column (Model 6): a tick for each page across the spaces that GET /api/destinations lists for you (so
+// Your places in the left nav (Model 6): a tick for each page across the spaces that GET /api/destinations lists for you (so
 // only ones you may open), on as placeOn says until you choose; Today is always on and is not a tick. Kept in this browser
 // under PLACES_KEY, as the column's fold is; the column follows at once, in this tab and the others. Your own profile only.
 async function loadColumnPlaces() {

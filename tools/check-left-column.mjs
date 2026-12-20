@@ -153,7 +153,7 @@ test('the switcher\'s menu, the profile menu and the top bar', () => {
   const profile = read('public/profile.js');
   assert.match(profile, /api\('GET', '\/api\/destinations'\)/, 'the profile offers only the places the person may open');
   assert.match(profile, /localStorage\.setItem\(PLACES_KEY, JSON\.stringify\(next\)\)/);
-  assert.match(read('public/profile.html'), /<h4 class="sdk-section-title" id="places-title">Left column<\/h4>/);
+  assert.match(read('public/profile.html'), /<h4 class="sdk-section-title" id="places-title">Left nav<\/h4>/);
 });
 
 if (failed) {
