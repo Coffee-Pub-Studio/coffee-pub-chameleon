@@ -9750,11 +9750,17 @@ async function setAway(on, message = '') {
   isAway = on;
   applyHearing(); // straight away, before the waits for the microphone and camera
   awayMessage = on ? String(message || '').trim().slice(0, 200) : '';
+  // The button follows at once too, not after the waits below: a second click during them (Back while the microphone
+  // and camera are still going off) read a button that still said Away, and the first call's tail then put Away back
+  // over the Back (it drew `on`, not what isAway had become), so the button said Away while isAway was false and the
+  // next click asked for a message again instead of going Back.
+  $('away-toggle').classList.toggle('off', on);
+  $('away-toggle').dataset.tip = on ? 'Back: unpause your mic, camera and sound, and let everyone know' : 'Away: pauses your mic and camera, mutes what you hear, and lets everyone know';
   if (on) {
     awayRestoreMic = !!call.localParticipant.isMicrophoneEnabled;
     awayRestoreCam = !!call.localParticipant.isCameraEnabled;
     if (awayRestoreMic) await call.localParticipant.setMicrophoneEnabled(false).catch(() => {});
-    if (awayRestoreCam) await call.localParticipant.setCameraEnabled(false).catch(() => {});
+    if (awayRestoreCam && isAway) await call.localParticipant.setCameraEnabled(false).catch(() => {}); // Back during the microphone's wait: the camera stays on
   } else {
     if (awayRestoreMic) await call.localParticipant.setMicrophoneEnabled(true).catch(() => {});
     await keepMicOffWhileAway();
@@ -9772,9 +9778,7 @@ async function setAway(on, message = '') {
   $('cam').classList.toggle('on', camOn);
   $('cam').classList.toggle('off', !camOn);
   updateCamera(call.localParticipant);
-  $('away-toggle').classList.toggle('off', on);
-  $('away-toggle').dataset.tip = on ? 'Back: unpause your mic, camera and sound, and let everyone know' : 'Away: pauses your mic and camera, mutes what you hear, and lets everyone know';
-  await sendAway(on);
+  await sendAway(isAway); // what it is now: a click during the waits may have turned it round
 }
 
 // The away button asks for an optional message first; coming back is one click.
