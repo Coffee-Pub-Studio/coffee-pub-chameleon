@@ -433,6 +433,20 @@
   let moreSvg = '';
   host.ui.icon('ellipsis-vertical').then((svg) => { moreSvg = svg; render(); }).catch(() => {});
 
+  // The poll just started: when the form closes after Start poll, focus goes to its title, which a screen reader reads out, and
+  // stays there through the list's redraws (each one replaces every card) until the person presses a key or taps something else.
+  // Any other close leaves focus to the editor, which gives it back to what opened the form.
+  let startedKey = null;
+  let startedTimer = 0;
+  const startedTitle = () => {
+    const title = startedKey && [...$('body').querySelectorAll('[data-poll]')].find((c) => c.dataset.poll === startedKey)?.querySelector('.sdk-card-title');
+    if (title) title.tabIndex = -1;
+    return title || null;
+  };
+  const forgetStarted = () => { startedKey = null; clearTimeout(startedTimer); };
+  const rememberStarted = (key) => { startedKey = key; clearTimeout(startedTimer); startedTimer = setTimeout(forgetStarted, 4000); };
+  $('body').addEventListener('keydown', forgetStarted);
+  $('body').addEventListener('pointerdown', forgetStarted);
   function render() {
     const own = [...polls.values()].filter((x) => x.scope === 'own');
     const open = own.filter((x) => !isClosed(x.p)).length;
@@ -449,6 +463,7 @@
     const typing = root.activeElement && root.activeElement.dataset && root.activeElement.dataset.addtext ? { key: root.activeElement.dataset.addtext, at: root.activeElement.selectionStart } : null;
     $('body').innerHTML = html || `<p class="sdk-empty">${show === 'closed' ? 'No closed polls.' : 'No open polls.'}${canCreate && show !== 'closed' ? ' Start one to get a vote going.' : ''}</p>`;
     if (typing) focusAdd(typing.key, typing.at);
+    if (startedKey && !$('editor').open) startedTitle()?.focus();
     syncTips();
     syncStatus();
     syncAttention();
@@ -690,6 +705,20 @@
   function showError(text) {
     $('f-error').textContent = text;
     $('f-error').hidden = !text;
+    if (!text) for (const el of $('form').querySelectorAll('[aria-invalid]')) { el.removeAttribute('aria-invalid'); el.removeAttribute('aria-describedby'); }
+  }
+  // A rejected form says which field: the message is the alert, and the field takes focus, is marked invalid and points at the message.
+  function fail(text, field) {
+    showError(text);
+    field.setAttribute('aria-invalid', 'true');
+    field.setAttribute('aria-describedby', 'f-error');
+    field.focus();
+  }
+  // The date picker's button says "Pick a date" for every field it is put beside: name the one it belongs to.
+  function nameDateButton(input, label) {
+    const wrap = input.closest('.sdk-datefield');
+    const btn = wrap && [...wrap.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Pick a date');
+    if (btn) btn.setAttribute('aria-label', label);
   }
 
   // One row per option: its name, and an optional detail (a price, a place, a date).
@@ -700,19 +729,22 @@
     name.type = 'text';
     name.className = 'o-text';
     name.maxLength = 100;
-    name.placeholder = `Option ${$('f-options').children.length + 1}`;
+    const n = $('f-options').children.length + 1;
+    name.placeholder = `Option ${n}`;
+    name.setAttribute('aria-label', `Option ${n}`);
     const desc = document.createElement('input');
     desc.type = 'text';
     desc.className = 'o-desc';
     desc.maxLength = 140;
     desc.placeholder = 'Detail (optional)';
+    desc.setAttribute('aria-label', `Option ${n} detail (optional)`);
     const dateWrap = document.createElement('div');
     dateWrap.className = 'o-datewrap sdk-field';
     const date = document.createElement('input');
     date.type = 'date';
     date.className = 'o-date';
     date.title = 'A date this option stands for (optional)';
-    date.setAttribute('aria-label', 'Date (optional)');
+    date.setAttribute('aria-label', `Option ${n} date (optional)`);
     // The date picker writes the weekday into the hint of the field it is in: each option's date is a field of its own.
     const weekday = document.createElement('span');
     weekday.className = 'sdk-hint';
@@ -720,11 +752,13 @@
     row.append(name, desc, dateWrap);
     $('f-options').appendChild(row);
     host.ui.datePicker(date, { clearable: true });
+    nameDateButton(date, `Pick a date for option ${n}`);
     $('f-more').hidden = $('f-options').children.length >= MAX_OPTIONS;
     return name;
   }
 
   const closesPicker = host.ui.datePicker($('f-closes'), { clearable: true });
+  nameDateButton($('f-closes'), 'Pick a closing date');
   // The closing time is a day and a time (12:00 when the day has no time), kept together as 'YYYY-MM-DDTHH:MM'.
   const closesValue = () => ($('f-closes').value ? `${$('f-closes').value}T${$('f-closes-time').value || '12:00'}` : '');
   const setCloses = (v) => { const [day, time] = String(v || '').split('T'); $('f-closes').value = day || ''; $('f-closes-time').value = time || '12:00'; };
@@ -739,11 +773,16 @@
     ic.innerHTML = iconSvg(chosenIcon);
     $('f-icon-name').textContent = (POLL_ICONS.find(([n]) => n === chosenIcon) || POLL_ICONS[0])[1];
   }
-  $('f-icon').addEventListener('click', () => host.menu.show({
-    id: 'poll-icon',
-    anchor: $('f-icon'),
-    items: POLL_ICONS.map(([name, label]) => ({ id: name, label, icon: name, onClick: () => { chosenIcon = name; showFormIcon(); } })),
-  }));
+  $('f-icon').addEventListener('click', () => {
+    host.menu.show({
+      id: 'poll-icon',
+      anchor: $('f-icon'),
+      items: POLL_ICONS.map(([name, label]) => ({ id: name, label, icon: name, onClick: () => { chosenIcon = name; showFormIcon(); } })),
+      onClose: () => $('f-icon').setAttribute('aria-expanded', 'false'),
+    });
+    // After show(): opening it again closes the one that was open first, and that close must not be the last word.
+    $('f-icon').setAttribute('aria-expanded', 'true');
+  });
   const formSnapshot = () => JSON.stringify({
     icon: chosenIcon,
     question: $('f-question').value,
@@ -760,6 +799,7 @@
   });
   // `prefill`: a quick add's { title, date?, time? }, or a draft's { title, options, closes, multi } (pollFromObject).
   function openEditor(prefill) {
+    forgetStarted();
     showError('');
     $('f-question').value = '';
     $('f-options').innerHTML = '';
@@ -784,7 +824,7 @@
     showFormIcon();
     opened = formSnapshot();
     // Focus goes back to whatever had it (the host's "+", the action bar, Chat).
-    editor.open({ focus: $('f-question') });
+    editor.open({ focus: $('f-question'), returnTo: startedTitle });
   }
   // After Start poll: closes at once, nothing asked.
   function closeEditor() {
@@ -801,13 +841,17 @@
     const rows = [...$('f-options').children]
       .map((r) => ({ text: r.querySelector('.o-text').value.trim(), desc: r.querySelector('.o-desc').value.trim(), date: r.querySelector('.o-date').value }))
       .filter((o) => o.text);
-    if (!question) return showError('A poll needs a question.');
-    if (rows.length < 2) return showError('Give at least two options.');
-    if (new Set(rows.map((o) => o.text.toLowerCase())).size !== rows.length) return showError('Two options are the same.');
+    const names = [...$('f-options').querySelectorAll('.o-text')];
+    if (!question) return fail('A poll needs a question.', $('f-question'));
+    if (rows.length < 2) return fail('Give at least two options.', names.find((i) => !i.value.trim()));
+    if (new Set(rows.map((o) => o.text.toLowerCase())).size !== rows.length) {
+      const seen = new Set();
+      return fail('Two options are the same.', names.find((i) => { const t = i.value.trim().toLowerCase(); if (!t) return false; if (seen.has(t)) return true; seen.add(t); return false; }));
+    }
     let closesAt = null;
     if ($('f-closes').value) {
       closesAt = new Date(closesValue()).getTime();
-      if (Number.isNaN(closesAt) || closesAt <= Date.now()) return showError('The closing time has to be in the future.');
+      if (Number.isNaN(closesAt) || closesAt <= Date.now()) return fail('The closing time has to be in the future.', $('f-closes'));
     }
     const p = {
       id: newId(),
@@ -827,6 +871,7 @@
       const saved = await host.storage.set('poll:' + p.id, p);
       rememberPoll('own', { key: 'poll:' + p.id, value: p, version: saved.version });
       closeEffects(null, p);
+      rememberStarted(pollKey('own', p.id));
       if ($('f-notify').checked) {
         try { await host.notify({ title: 'New poll', body: question }); } catch (err) { showNote('Started, but people could not be notified: ' + err.message); }
       }
