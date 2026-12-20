@@ -893,10 +893,10 @@ function layoutCards() {
   const cols = width >= 960 ? 3 : width >= 600 ? 2 : 1;
   const all = [...list.querySelectorAll(':scope > .space-choice')];
   for (const c of all) if (c.matches(ONE_LINE)) { c.style.gridColumn = ''; c.removeAttribute('data-span'); }
-  const cards = all.filter((c) => !c.matches(ONE_LINE));
-  const drawn = cards.filter((c) => !c.matches(AFTER));
+  const gridded = all.filter((c) => !c.matches(ONE_LINE));
+  const drawn = gridded.filter((c) => !c.matches(AFTER));
   // Those the read does not speak of (data-unread) start a row of their own after the quiet ones: they say less.
-  const groups = [cards.filter((c) => c.matches('[data-quiet]')), cards.filter((c) => c.matches('[data-unread]:not([data-quiet])'))];
+  const groups = [gridded.filter((c) => c.matches('[data-quiet]')), gridded.filter((c) => c.matches('[data-unread]:not([data-quiet])'))];
   const tracks = cols > 1 ? cols * 2 : 1;
   list.style.setProperty('--home-cols', String(tracks));
   list.dataset.cols = String(cols);
