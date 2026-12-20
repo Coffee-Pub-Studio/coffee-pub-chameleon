@@ -7,7 +7,7 @@
      .sdk-choice-text, -label, -desc  the words
      .sdk-choice-list                 a group of rows, 2px apart
      .sdk-choice-boxed                the boxed row: a card row with a hairline, ONLY where each option has a description (alias .template-option)
-     .sdk-choice-switch               the switch row: the words, then the approved 36 by 20 switch at the right; on or off is the switch, so no fill
+     .sdk-choice-switch               the switch row: the approved 36 by 20 switch on the left, then the words; on or off is the switch, so no fill
      .sdk-choice-poll                 a poll option: the row with a progress fill behind it (the fill is Progress's .sdk-progress-behind)
    The segmented choice for two to four short options is not drawn here: it is the Tabs family's joined switch (.sdk-tabs.sdk-tabs-joined), and .sdk-choice is its name. Colours are theme
    tokens only. Radii are tokens. */
@@ -118,14 +118,16 @@
   margin-top: 2px;
 }
 
-/* ---- the switch row: the words, then the switch ---- */
+/* ---- the switch row: the switch on the left, then the words (Thomas, 2026-12-20) ---- */
 .ds-proposed .sdk-choice-row:has(> input.sdk-switch) {
-  justify-content: space-between;
+  justify-content: flex-start;
   align-items: center;
 }
 
 .ds-proposed .sdk-choice-row:has(> input.sdk-switch) > input.sdk-switch {
-  margin-left: auto;
+  order: -1;
+  flex: none;
+  margin-left: 0;
   margin-top: 0;
 }
 

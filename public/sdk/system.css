@@ -6896,7 +6896,8 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
      .sdk-choice-text, -label, -desc  the words
      .sdk-choice-list                 a group of rows, 4px apart
      .sdk-choice-boxed                the boxed row: a card row with a hairline, ONLY where each option has a description
-   A switch row is a row whose input is .sdk-switch: the words, then the switch at the right; on or off is the switch, so the row takes no fill.
+   A switch row is a row whose input is .sdk-switch: the switch on the left, then the words, in every settings row (Thomas, 2026-12-20); the
+   description hangs under the label, beside the switch. On or off is the switch, so the row takes no fill.
    Two to six short options as one control are the segmented switch (.mf-switch, the Tabs block), not a row. */
 /* choices:start */
 :root {
@@ -6982,6 +6983,11 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
   min-width: 0;
 }
 
+/* An icon beside the words (a switch list's module icon, public/switch-list.js) keeps its width, so every label in a list starts on one edge. */
+.sdk-choice-row > i {
+  flex: none;
+}
+
 .sdk-choice-desc {
   color: var(--text-muted);
   font-size: var(--text-12);
@@ -7004,14 +7010,19 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
   margin-top: var(--space-0);
 }
 
-/* ---- the switch row: the words, then the switch ---- */
+/* ---- the switch row: the switch on the left, then the words (Thomas, 2026-12-20) ----
+   The switch is drawn first whatever its place in the markup (a row that writes the words first, or an icon, still shows the switch
+   at the start), so every switch in a list stands on one left edge and the words, and a description under them, hang beside it. The
+   label wraps the one input, so a screen reader and the Tab key are not changed by the order. */
 .sdk-choice-row:has(> input.sdk-switch) {
-  justify-content: space-between;
+  justify-content: flex-start;
   align-items: center;
 }
 
 .sdk-choice-row:has(> input.sdk-switch) > input.sdk-switch {
-  margin-left: auto;
+  order: -1;
+  flex: none;
+  margin-left: 0;
   margin-top: 0;
 }
 

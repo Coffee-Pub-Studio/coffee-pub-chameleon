@@ -127,7 +127,7 @@ ${dim([
     ['5 Focus', 'A 2px accent outline inside the row (offset -2px), the mechanism of Fields, Tabs, Chips and Menus: equal on all four sides at 125% and 150%. The box\'s own ring is then not drawn.'],
     ['6 Disabled', 'The whole row at half strength with a not-allowed cursor.'],
     ['7 Boxed row', 'A card row with a 1px hairline, <code>--radius-medium</code>, 12px padding, a bold label and a description. <b>Only where each option has a description</b> (the template options). Checked is the selected fill, and the hairline stays neutral.'],
-    ['8 Switch row', 'The words on the left, the approved 36 by 20 switch at the right. On and off is the switch itself, so the row takes no selected fill. It replaces <code>input.switch</code> (22 by 12) and the Manage switch rows.'],
+    ['8 Switch row', 'The approved 36 by 20 switch on the left, then the words, and a description under them (Thomas, 2026-12-20). On and off is the switch itself, so the row takes no selected fill. It replaces <code>input.switch</code> (22 by 12) and the Manage switch rows.'],
     ['9 Poll option', 'A choice row with a progress fill behind it: the Progress family\'s <code>.sdk-progress-behind</code> (the accent at 24%), the label and the percent in text on top, a hairline around the row.'],
     ['10 Segmented', 'For two to four short options (a split, a day range, a kind of stay). It is the <b>Tabs family\'s joined switch</b> (<code>.sdk-tabs.sdk-tabs-joined</code>, pills 2px apart, 38px, 30px small), not a second control: identical, so folded. <code>.sdk-choice</code> stays as the name on the wrapper. Choose a segmented control over a radio list only when the labels are one or two words each.'],
   ])}
@@ -199,7 +199,7 @@ ${code(`<!-- a choice row: the label wraps the input and the words -->
 <label class="sdk-choice-row"><input type="radio" name="split" checked><span class="sdk-choice-text"><span class="sdk-choice-label">Per person</span></span></label>
 <label class="sdk-choice-row sdk-choice-boxed"><input type="radio" name="tpl"><span class="sdk-choice-text"><span class="sdk-choice-label">Trip planner</span><span class="sdk-choice-desc">Days, places, a map and a budget.</span></span></label>
 
-<!-- a switch row: the words, then the switch -->
+<!-- a switch row: the switch is drawn on the left, then the words -->
 <label class="sdk-choice-row"><span class="sdk-choice-text"><span class="sdk-choice-label">Allow guests</span></span><input type="checkbox" class="sdk-switch" role="switch"></label>
 
 <!-- a poll option: the fill is Progress's -->
