@@ -123,6 +123,14 @@ try {
   assert.ok(streamIn.status < 300 || /already installed/.test(streamIn.text), `the stream module installs: ${streamIn.text.slice(0, 160)}`);
   if (streamIn.json?.module?.needsApproval) await call('POST', 'aaa', '/api/modules/stream/approve', { headers: { cookie: ownerCookie }, body: {} });
   assert.equal((await call('PATCH', 'aaa', '/api/modules/stream', { headers: { cookie: ownerCookie }, body: { enabled: true } })).status, 200, 'and is on');
+  // The project template makes its starter space just after the environment answers (the template applies in the background,
+  // server/index.js env.templateReady), so wait for it: a snapshot taken before it lands would see it arrive as a change.
+  for (let i = 0; i < 100; i += 1) {
+    const listed = (await call('GET', 'aaa', '/api/spaces', { headers: { cookie: ownerCookie } })).json.spaces.map((s) => s.name);
+    if (listed.includes('Your first project')) break;
+    assert.ok(i < 99, `the project template's starter space is made (${listed.join(', ')})`);
+    await new Promise((r) => setTimeout(r, 100));
+  }
   const state = async () => ({
     streamKey: (await call('GET', 'aaa', '/api/settings', { headers: { cookie: ownerCookie } })).json.streamKey,
     spaces: (await call('GET', 'aaa', '/api/spaces', { headers: { cookie: ownerCookie } })).json.spaces.map((s) => s.name).sort(),
