@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const read = (f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8');
-const lib = new Function(`${read('../src/timesheets-lib.js')}\nreturn { CLOCK_KEY, CLOCK_STILL_MS, cleanClock, clockRun, clockAskAt, clockStillDue, cleanEntry, entryValue, cleanInstant, weekOf, everyoneOf, sumMinutes };`)();
+const lib = new Function(`${read('../src/timesheets-lib.js')}\nreturn { CLOCK_KEY, CLOCK_STILL_MS, CLOCK_STILL_CHOICES, stillMsOf, cleanClock, clockRun, clockAskAt, clockStillDue, cleanEntry, entryValue, cleanInstant, weekOf, everyoneOf, sumMinutes };`)();
 const manifest = JSON.parse(read('../module.json'));
 
 let n = 0;
@@ -51,6 +51,27 @@ test('"Still working?" is due a set time after the start, and after each answer'
   const answered = { ...c, askedAt: T0 + lib.CLOCK_STILL_MS + 3 * MIN };
   assert.equal(lib.clockStillDue(answered, T0 + lib.CLOCK_STILL_MS + 4 * MIN), false, 'answering holds the next ask off');
   assert.equal(lib.clockStillDue(answered, T0 + 2 * lib.CLOCK_STILL_MS + 3 * MIN), true);
+});
+
+test('how long before "Still working?" is the person\'s own choice, from a short list', () => {
+  assert.equal(lib.CLOCK_STILL_MS, 2 * 60 * MIN, 'two hours when nothing is chosen');
+  assert.equal(lib.stillMsOf({}), 2 * 60 * MIN);
+  assert.equal(lib.stillMsOf(null), 2 * 60 * MIN);
+  assert.equal(lib.stillMsOf({ stillWorking: '30' }), 30 * MIN, 'the setting is stored as text');
+  assert.equal(lib.stillMsOf({ stillWorking: 240 }), 240 * MIN);
+  assert.equal(lib.stillMsOf({ stillWorking: '7' }), 2 * 60 * MIN, 'a length not on the list falls back');
+  assert.equal(lib.stillMsOf({ stillWorking: '-60' }), 2 * 60 * MIN);
+  const c = lib.cleanClock({ spaceId: 'abc', startedAt: T0 });
+  assert.equal(lib.clockAskAt(c, 30 * MIN), T0 + 30 * MIN);
+  assert.equal(lib.clockStillDue(c, T0 + 29 * MIN, 30 * MIN), false);
+  assert.equal(lib.clockStillDue(c, T0 + 30 * MIN, 30 * MIN), true);
+  assert.equal(lib.clockStillDue(c, T0 + 30 * MIN), false, 'no length given: the default');
+  const sets = manifest.settings.find((x) => x.key === 'stillWorking');
+  assert.equal(sets.scope, 'person', 'each person chooses for themselves');
+  assert.equal(sets.type, 'choice');
+  assert.deepEqual(sets.options.map((o) => Number(o.value)), lib.CLOCK_STILL_CHOICES, 'the manifest and the page offer the same lengths');
+  assert.ok(sets.options.some((o) => o.value === sets.default), 'the default is one of the options');
+  assert.equal(lib.stillMsOf({ stillWorking: sets.default }), lib.CLOCK_STILL_MS, 'and it is the two hours the page falls back to');
 });
 
 test('an entry keeps the two instants it was clocked between, and the minutes are what is summed', () => {
