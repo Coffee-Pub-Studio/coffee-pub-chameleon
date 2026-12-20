@@ -121,7 +121,8 @@ await test('manifest: the plan kind names finished: doneAt, and the server keeps
   const { cleanManifest } = require(path.join(ROOT, 'server', 'modules.js'));
   const raw = JSON.parse(fs.readFileSync(path.join(MOD, 'module.json'), 'utf8'));
   const plan = cleanManifest(raw, new Set(['module.json', 'page.html', 'canvas.html'])).refs.produces.find((p) => p.kind === 'plan');
-  assert.deepEqual(plain(plan.today), { due: true, people: 'owners', finished: 'doneAt' });
+  assert.deepEqual(plain(plan.today), { due: true, finished: 'doneAt' });
+  assert.equal('people' in plan.today, false, 'no owners rule: an overdue step reaches everyone who can edit Goals (#1781)');
   assert.equal(plan.summary.done, 'done', 'finished needs summary.done');
   const without = JSON.parse(JSON.stringify(raw));
   delete without.refs.produces[0].summary.done;
