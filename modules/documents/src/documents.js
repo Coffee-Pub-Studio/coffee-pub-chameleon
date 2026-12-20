@@ -2850,7 +2850,7 @@
   commentsStart();
   // ---- the right-click menu (#803): in the rich editor, for a person who may type -------------------------------------------
   // The browser's own menu stays in the Markdown text box, the reading sheet and a locked or read-only page. Here: the clipboard, the
-  // formats a bar button has, Insert's Table and Page break, and Delete page break when the click is on one. Also the menu key and Shift F10
+  // formats a bar button has, an Insert group (Table, Picture, Add from the Vault, Page break), Open link when the click is on a link, and Delete page break when the click is on one. Also the menu key and Shift F10
   // (no mouse: the menu opens at the caret).
   function contextMenu(e) {
     if (!ed || ed.lost || joining() || !ed.editor.hasRange || (ed.co && coReadOnly())) return; // the browser's menu
@@ -2880,9 +2880,16 @@
       { separator: true },
       entry('bold', 'Bold', 'bold', 'B'), entry('italic', 'Italic', 'italic', 'I'), entry('link', 'Link', 'link', 'K'),
       { separator: true },
-      entry('grid', 'Table', 'table-cells'),
-      { id: 'break', label: 'Page break', icon: 'scissors', onClick: () => applyFormat('pagebreak') },
+      { id: 'insert', label: 'Insert', icon: 'circle-plus', items: [
+        entry('grid', 'Table', 'table-cells'),
+        { id: 'picture', label: 'Picture from your device', icon: 'image', onClick: () => { if (live()) pickPictures(); } },
+        ...(host.files && host.files.take ? [{ id: 'vault-file', label: 'Add from the Vault', icon: 'folder-open', onClick: () => { if (live()) addFromVault(); } }] : []),
+        { id: 'break', label: 'Page break', icon: 'scissors', onClick: () => applyFormat('pagebreak') },
+      ] },
     ];
+    // On a link: Open link first (the address is the link's own; the Link entry below edits or removes it).
+    const onLink = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    if (onLink) { const href = onLink.getAttribute('href'); items.unshift({ id: 'open-link', label: 'Open link', icon: 'arrow-up-right-from-square', onClick: () => openLink(href) }, { separator: true }); }
     if (commenter && commentsOk) items.push({ separator: true }, { id: 'comment', label: 'Comment', icon: 'comments', ...(range ? {} : { disabled: true }), onClick: () => { if (live()) commentHere(); } });
     if (pos >= 0) items.unshift({ id: 'delete-break', label: 'Delete page break', icon: 'trash', onClick: () => { if (live()) editor.removeBreak(pos); } }, { separator: true });
     host.menu.show({ id: 'context', at, items, onClose: () => { if (live()) editor.focus(); } });
