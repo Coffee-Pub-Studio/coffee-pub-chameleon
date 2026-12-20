@@ -175,7 +175,8 @@ await test('"Delete {objects} without asking": one row for each module with a de
   const demo = { id: 'demo', refs: { produces: [{ kind: 'thing', key: 'thing:{id}', name: 'Thing' }] } };
   for (const effect of ['destructive', 'write']) assert.equal(routes.agentDeleteDirectRow({ ...demo, actions: { provides: [{ name: 'x', effect, input: { thing: 'ref:demo:thing' } }] } }), null, `${effect}: no row`);
   assert.equal(routes.agentDeleteDirectRow({ ...demo, actions: { provides: [{ name: 'x', effect: 'delete', input: { thing: 'ref:demo:thing' } }] } }).label, 'Delete things without asking');
-  assert.ok(!AGENT_ROUTES.some((e) => e.kind === 'agent' && (e.method === 'delete' || /\/data\/restore$/.test(e.path))), 'Clear and restore are no agent route');
+  // The only delete an agent reaches is a tag's (Thomas, 2026-12-20; tools/check-agent-tags.mjs), never a module's data.
+  assert.ok(!AGENT_ROUTES.some((e) => e.kind === 'agent' && ((e.method === 'delete' && e.path !== '/api/spaces/:id/tags/:tag') || /\/data\/restore$/.test(e.path))), 'Clear and restore are no agent route');
 });
 
 await test('an object need is offered only for an object the module makes, with an action an agent may ask for', () => {
@@ -369,10 +370,12 @@ try {
     assert.deepEqual(Object.keys(roles.never).sort(), ['agent', 'guest']);
     const keys = roles.permissions.map((p) => p.key);
     for (const k of roles.never.agent) assert.ok(keys.includes(k), `never names ${k}, which is no row`);
-    for (const k of ['conference', 'sendPictures', 'react', 'shareScreen', 'privateCall', 'startAside', 'canMute', 'canKick', 'canInvite', 'manageTags', 'useAi', 'image_profile', 'module.vault.see_all', 'module.todo.clear']) {
+    for (const k of ['conference', 'sendPictures', 'react', 'shareScreen', 'privateCall', 'startAside', 'canMute', 'canKick', 'canInvite', 'manageComments', 'useAi', 'image_profile', 'module.vault.see_all', 'module.todo.clear']) {
       if (keys.includes(k)) assert.ok(roles.never.agent.includes(k), `${k} is never an agent's`);
     }
-    for (const k of ['chatRead', 'chat', 'agentMembers', 'module.todo.view', 'module.todo.edit', 'module.vault.view']) assert.ok(!roles.never.agent.includes(k), `${k} is tickable for an agent`);
+    for (const k of ['chatRead', 'chat', 'agentMembers', 'manageTags', 'module.todo.view', 'module.todo.edit', 'module.vault.view']) assert.ok(!roles.never.agent.includes(k), `${k} is tickable for an agent`);
+    // Managing tags (Thomas, 2026-12-20): a box in the Agent column, off to start with; tools/check-agent-tags.mjs checks the routes.
+    assert.equal(roles.roles.agent.manageTags, false, 'manageTags is off for an agent to start with');
     assert.ok(roles.never.guest.includes('module.vault.see_all') && roles.never.guest.includes('manageTags'), 'the guest\'s locked rows');
     const members = roles.permissions.find((p) => p.key === 'agentMembers');
     assert.ok(members && members.agentOnly === true && members.group === 'Agents', 'the Agents row');

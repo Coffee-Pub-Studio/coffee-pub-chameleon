@@ -4607,10 +4607,10 @@ function agentGate(req, res, next) {
   }
   req._user = agent;
   req.agent = { user: agent, token: record, rule: null };
-  // Only GET, HEAD, POST and (for the set-up agent) PATCH are on the list; anything else is refused without asking the
-  // router (which would answer an OPTIONS itself). Each kind is matched against its own entries only.
+  // Only GET, HEAD, POST, PATCH and DELETE (a tag's, for the ordinary agent) are on the list; anything else is refused without
+  // asking the router (which would answer an OPTIONS itself). Each kind is matched against its own entries only.
   const column = agentKindOf(agent);
-  const match = ['GET', 'HEAD', 'POST', 'PATCH'].includes(req.method) ? agentRoutes[column] : (_req, _res, done) => done();
+  const match = ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE'].includes(req.method) ? agentRoutes[column] : (_req, _res, done) => done();
   // The token is good: only now is a held /mcp body read (readMcpBody, up to 3 MB; #1755).
   const read = req.mcpBodyHeld ? readMcpBody : (_req, _res, done) => done();
   read(req, res, () => match(req, res, (err) => {
@@ -9008,7 +9008,10 @@ app.delete('/api/spaces/:id/facts/:module', (req, res) => {
 // One list of tags per space, shared by every module that opts in (`"tags": true`). Reading is for the space's people (and
 // a guest with the link). Making a tag takes the calling module's `write` there (`from` names it) and never a guest;
 // renaming, recolouring and deleting take the `manageTags` permission (moderators and owners by default; the admin
-// always), with no module involved. The rules (names, colours, limits) are server/tags.js's, in one place.
+// always), with no module involved. The rules (names, colours, limits) are server/tags.js's, in one place. An agent's token
+// reaches these four (server/agent-routes.js): the list in a space it works in, and the three writes only with the Agent
+// column's `manageTags` row ticked (the gate's check); here it is a caller whose permissions are that column, so making a
+// tag still takes a module that uses tags and that its column may write in.
 const TAG_BODY_MAX = 1024; // a tag is a short name: more than this in the body is not one
 const tagRefusal = (what) => `You can't ${what} tags in this ${word('space')}.`;
 function tagsFor(req, res) {

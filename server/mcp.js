@@ -79,6 +79,13 @@ const COMMENT_ID = { type: 'string', pattern: '^c-[a-z0-9]{10}$', description: '
 const COMMENT_OBJECT = { type: 'string', pattern: '^[A-Za-z0-9_.:/-]{1,128}$', description: 'The stored key of the object the threads are on.' };
 const MENTIONS = { type: 'array', maxItems: 20, items: { type: 'string' }, description: 'People to tell, by key (from list_members).' };
 const COMMENT_AGENT_PER_DAY = require('./comments').LIMITS.agentPerDay;
+// The space's tags (plan-tags.md, "API"; server/tags.js): a tag's id, its name and colour as the route takes them (the route
+// cleans and checks them, so a refusal is its own sentence), and the module a call comes from.
+const TAG_LIMITS = require('./tags').LIMITS;
+const TAG_ID = { type: 'string', pattern: '^[a-z0-9]{8,12}$', description: 'The tag id, from list_tags.' };
+const TAG_NAME = { type: 'string', description: `The name: letters, digits and dashes, at most ${TAG_LIMITS.name} characters (spaces become dashes, capitals lower case).` };
+const TAG_COLOR = { type: 'string', description: 'A colour, #rrggbb, or "" for none.' };
+const TAG_FROM = { type: 'string', pattern: '^[a-z0-9-]{1,40}$', description: 'The id of a module in the space that uses tags (Documents...).' };
 // add_file (plan-agent-vault.md, "MCP: add_file"): the Vault's id, and strict base64 (whole groups of four, padding only at
 // the end, nothing else), so what is decoded is exactly what was sent.
 const VAULT_ID = 'vault';
@@ -92,7 +99,7 @@ const TOOLS = [
   {
     name: 'me',
     title: 'Who I am',
-    description: 'Your agent account: your name, your spaces (id and name), your permissions (chatRead: read_chat may run; chat: post_chat may run; agentMembers: list_members may run; agentDelete: ask_to_delete may run; comment: read_comments, reply_comment, resolve_comment, edit_comment and a module\'s comment action may run; agentFiles: add_file may run; module.<id>.agentDeleteDirect: that module deletes what you made without asking), when your token ends, and your limits with what you have used today. Call this first: the other tools need a space id from here.',
+    description: 'Your agent account: your name, your spaces (id and name), your permissions (chatRead: read_chat may run; chat: post_chat may run; agentMembers: list_members may run; agentDelete: ask_to_delete may run; comment: read_comments, reply_comment, resolve_comment, edit_comment and a module\'s comment action may run; agentFiles: add_file may run; manageTags: add_tag, change_tag, delete_tag may run; module.<id>.agentDeleteDirect: that module deletes what you made without asking), when your token ends, your limits and what you have used today. Call this first: the other tools need a space id from here.',
     inputSchema: object({}),
     annotations: READ_ONLY,
     plan: () => ({ method: 'GET', path: '/api/agent/me' }),
@@ -100,7 +107,7 @@ const TOOLS = [
   {
     name: 'read_context',
     title: 'Read a module\'s context',
-    description: 'What a module is in a space: its name, version, what you may do in it, and the space\'s words, language, clock and currency. For a module that uses tags (Documents), also tags: the names of the tags the space has. You may only use a tag that is listed; you can\'t make one.',
+    description: 'What a module is in a space: its name, version, what you may do in it, and the space\'s words, language, clock and currency. For a module that uses tags (Documents), also tags: the names of the tags the space has. You may only use a tag that is listed; with manageTags in me, add_tag makes one.',
     inputSchema: object({ space: SPACE, module: MODULE }, ['space', 'module']),
     annotations: READ_ONLY,
     plan: (a) => ({ method: 'GET', path: `/api/modules/${seg(a.module)}/context${query({ scope: 'space', space: a.space })}` }),
@@ -325,6 +332,42 @@ const TOOLS = [
       raw: a.text !== undefined ? { bytes: Buffer.from(a.text, 'utf8'), type: 'text/markdown' } : { bytes: Buffer.from(a.data, 'base64'), type: 'application/octet-stream' },
     }),
   },
+  // The space's tags (plan-tags.md, "API"; Thomas, 2026-12-20): reading needs nothing ticked; making, renaming, recolouring and
+  // deleting need the Agent column's `manageTags` row (the gate's check). Tagging an object is a module's action (ask_for_change).
+  {
+    name: 'list_tags',
+    title: 'The tags of a space',
+    description: 'The tags of a space, by name: { tags: [{ id, name, color }] }. With from, only when that module uses tags and you may read it. Counts as a read.',
+    inputSchema: object({ space: SPACE, from: TAG_FROM }, ['space']),
+    annotations: READ_ONLY,
+    plan: (a) => ({ method: 'GET', path: `/api/spaces/${seg(a.space)}/tags${query({ from: a.from })}` }),
+  },
+  {
+    name: 'add_tag',
+    title: 'Make a tag',
+    description: `Make a tag in a space, for a module that uses tags and that you may write in (from). A name that is already a tag answers that tag. At most ${TAG_LIMITS.perList} tags in a space. Works only when permissions in me includes manageTags. Answers { tag: { id, name, color } }. Counts as a write.`,
+    inputSchema: object({ space: SPACE, from: TAG_FROM, name: TAG_NAME, color: TAG_COLOR }, ['space', 'from', 'name']),
+    routeChecks: ['name', 'color'],
+    annotations: WRITES,
+    plan: (a) => ({ method: 'POST', path: `/api/spaces/${seg(a.space)}/tags`, body: body(a, ['from', 'name', 'color']) }),
+  },
+  {
+    name: 'change_tag',
+    title: 'Rename or recolour a tag',
+    description: 'Rename a tag, or change its colour; send at least one. The new name shows on every object that holds the tag. Works only when permissions in me includes manageTags. Answers { tag }. Counts as a write.',
+    inputSchema: object({ space: SPACE, tag: TAG_ID, name: TAG_NAME, color: TAG_COLOR, from: TAG_FROM }, ['space', 'tag']),
+    routeChecks: ['name', 'color'],
+    annotations: WRITES,
+    plan: (a) => ({ method: 'PATCH', path: `/api/spaces/${seg(a.space)}/tags/${seg(a.tag)}${query({ from: a.from })}`, body: body(a, ['name', 'color']) }),
+  },
+  {
+    name: 'delete_tag',
+    title: 'Delete a tag',
+    description: 'Delete a tag from a space at once: it no longer shows on any object that held it. Nobody is asked first and it can\'t be undone. Works only when permissions in me includes manageTags. Counts as a write.',
+    inputSchema: object({ space: SPACE, tag: TAG_ID, from: TAG_FROM }, ['space', 'tag']),
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    plan: (a) => ({ method: 'DELETE', path: `/api/spaces/${seg(a.space)}/tags/${seg(a.tag)}${query({ from: a.from })}` }),
+  },
 ];
 
 // The set-up agent's tools (plan-admin-agent.md, "MCP"): each wraps one route of its own list. What goes in a route's
@@ -476,7 +519,8 @@ function toolResult(answer) {
   if (answer.tooBig) return textResult('That answer is too big to send. Ask for less: one key, a prefix or an older page.', true);
   let json;
   try { json = answer.text ? JSON.parse(answer.text) : undefined; } catch { json = undefined; }
-  if (answer.status >= 200 && answer.status < 300) return textResult(json !== undefined ? JSON.stringify(json) : answer.text);
+  // A route that answers nothing (204: a tag deleted) says so in a word.
+  if (answer.status >= 200 && answer.status < 300) return textResult(json !== undefined ? JSON.stringify(json) : answer.text || 'Done.');
   let sentence = json && typeof json.error === 'string' ? json.error : `The server answered ${answer.status}.`;
   const retry = Number(answer.headers['retry-after']);
   if (answer.status === 429 && Number.isFinite(retry) && retry > 0) sentence += ` Try again in ${retry} second${retry === 1 ? '' : 's'}.`;
