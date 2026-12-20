@@ -765,7 +765,9 @@ function mountBooking(app, deps) {
     },
   };
 
-  return { pageKind, bookingKind };
+  // `offers`: gateOpen, for the module's context answer (server/index.js), so host.can('booking') is true only while the
+  // module offers booking pages here (GitHub #1565): a page never asks a route that would refuse it.
+  return { pageKind, bookingKind, offers: gateOpen };
 }
 
 module.exports = { mountBooking, cleanPage, defaultPage, makeStamp, stampGood, LIMITS, PAGES_MAX, KEEP_DAYS, SLOT_DAYS_MAX, SAY };
