@@ -18,7 +18,7 @@
       "type": "choice",
       "scope": "person",
       "default": "120",
-      "help": "How long a clock may run before you are asked, and again after each answer.",
+      "help": "How long a clock runs before you are asked, and again after.",
       "options": [
         { "value": "30", "label": "30 minutes" },
         { "value": "60", "label": "1 hour" },
