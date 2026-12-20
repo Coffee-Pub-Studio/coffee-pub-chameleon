@@ -13,6 +13,7 @@
 'use strict';
 
 const fs = require('fs');
+const { writePrivate } = require('./private-files');
 const path = require('path');
 const crypto = require('crypto');
 const { moduleFolders } = require('./module-data');
@@ -106,9 +107,7 @@ class ModuleHolds {
       files: [...new Set(files)],
       items,
     };
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(`${file}.tmp`, JSON.stringify(h));
-    fs.renameSync(`${file}.tmp`, file);
+    writePrivate(file, JSON.stringify(h));
     this.arm(id, scopeKey, now + this.holdMs + this.graceMs);
     return { token: h.token, undoUntil: h.undoUntil, expiresAt: h.expiresAt, seconds: this.seconds };
   }
@@ -276,9 +275,7 @@ class ModuleHolds {
     };
     const text = JSON.stringify(h);
     if (Buffer.byteLength(text) > KEYED_MAX_BYTES) return null;
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(`${file}.tmp`, text, { mode: 0o600 });
-    fs.renameSync(`${file}.tmp`, file);
+    writePrivate(file, text);
     this.trimKeyed(changeId);
     return { bytes: Buffer.byteLength(text) };
   }

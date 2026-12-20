@@ -35,6 +35,7 @@
 'use strict';
 
 const fs = require('fs');
+const { writePrivate } = require('./private-files');
 const path = require('path');
 const crypto = require('crypto');
 const { EventEmitter } = require('events');
@@ -233,10 +234,7 @@ class Comments extends EventEmitter {
       if (!Object.keys(next).length) {
         fs.rmSync(file, { force: true });
       } else {
-        fs.mkdirSync(this.dir, { recursive: true });
-        const tmp = `${file}.tmp`;
-        fs.writeFileSync(tmp, `${JSON.stringify({ threads: next })}\n`);
-        fs.renameSync(tmp, file);
+        writePrivate(file, `${JSON.stringify({ threads: next })}\n`);
       }
     } catch (err) {
       if (before) this.cache.set(spaceId, before);

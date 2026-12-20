@@ -6,13 +6,13 @@
 //   { "people": { "<user key>": { "home": <ms> | null, "spaces": { "<space id>": <ms> } } } }
 //
 // Dropped with the person (forgetPerson, when an account is deleted) and with the space (forgetSpace, server/space-erase.js).
-// Written whole through writeAtomic (server/share-links.js), so a crash leaves the old file or the new one.
+// Written whole through writePrivate (server/private-files.js), so a crash leaves the old file or the new one.
 
 'use strict';
 
 const fs = require('fs');
 const path = require('path');
-const { writeAtomic } = require('./share-links');
+const { writePrivate } = require('./private-files');
 
 const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 const isMoment = (v) => Number.isFinite(v) && v > 0;
@@ -38,7 +38,7 @@ class Visits {
   }
 
   save() {
-    writeAtomic(this.file, `${JSON.stringify({ people: this.people })}\n`);
+    writePrivate(this.file, `${JSON.stringify({ people: this.people })}\n`);
   }
 
   // { home, spaces } for this person: home is null before their first visit is marked.

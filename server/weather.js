@@ -20,6 +20,7 @@
 'use strict';
 
 const fs = require('fs');
+const { writePrivate } = require('./private-files');
 const path = require('path');
 const { storageLine, STORAGE_SAY, writeReason } = require('./server-log');
 const { userAgent } = require('./product-name');
@@ -459,10 +460,7 @@ class WeatherCache {
   write() {
     if (!this.days) return;
     try {
-      fs.mkdirSync(path.dirname(this.file), { recursive: true });
-      const tmp = `${this.file}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify({ days: Object.fromEntries(this.days), asks: Object.fromEntries(this.asks) }));
-      fs.renameSync(tmp, this.file);
+      writePrivate(this.file, JSON.stringify({ days: Object.fromEntries(this.days), asks: Object.fromEntries(this.asks) }));
     } catch (err) {
       console.error('could not save the weather:', err.message);
       storageLine({ file: this.file, reason: writeReason(err), err, level: 'error' });

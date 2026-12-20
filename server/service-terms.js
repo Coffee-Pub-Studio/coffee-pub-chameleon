@@ -13,6 +13,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { writePrivate } = require('./private-files');
 const { storageLine, STORAGE_SAY } = require('./server-log');
 
 const FILE_NAME = 'service-terms.json';
@@ -62,9 +63,7 @@ class ServiceTerms {
   }
 
   save() {
-    const tmp = `${this.file}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify({ services: this.all() }, null, 2));
-    fs.renameSync(tmp, this.file);
+    writePrivate(this.file, JSON.stringify({ services: this.all() }, null, 2));
   }
 
   // What a page shows: every registered service with its kind ('weather' or 'issues'), terms address, credit and whether (and

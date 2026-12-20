@@ -16,6 +16,7 @@
 'use strict';
 
 const fs = require('fs');
+const { writePrivate } = require('./private-files');
 const path = require('path');
 const { storageLine, STORAGE_SAY, writeReason } = require('./server-log');
 const airports = require('./airports');
@@ -222,10 +223,7 @@ class FlightSchedule {
         const kept = list.map((s) => cleanSchedule(s, { now, clamp: true })).filter(Boolean);
         if (kept.length) numbers[key] = kept;
       }
-      fs.mkdirSync(path.dirname(this.file), { recursive: true });
-      const tmp = `${this.file}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify({ numbers }), { mode: 0o600 });
-      fs.renameSync(tmp, this.file);
+      writePrivate(this.file, JSON.stringify({ numbers }));
       return true;
     } catch (err) {
       console.error('could not save the flight schedule:', err.message);

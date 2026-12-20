@@ -23,7 +23,8 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { EventEmitter } = require('events');
-const { LinkRecords, checkPasswordText, writeAtomic } = require('./share-links');
+const { LinkRecords, checkPasswordText } = require('./share-links');
+const { writePrivate, makePrivateDir } = require('./private-files');
 
 const FILE_ID_RE = /^[a-f0-9]{24}$/;
 const SPACE_RE = /^[a-z0-9]{4,16}$/;
@@ -132,7 +133,7 @@ class VaultStore extends EventEmitter {
     const map = this.records(moduleId, spaceId);
     const file = this.recordFile(moduleId, spaceId);
     if (!map.size) return void fs.rmSync(file, { force: true });
-    writeAtomic(file, JSON.stringify(Object.fromEntries(map)));
+    writePrivate(file, JSON.stringify(Object.fromEntries(map)));
   }
 
   list(moduleId, spaceId) {
@@ -151,7 +152,7 @@ class VaultStore extends EventEmitter {
   // A new part file for an upload into the space: its path. The folder is made when it is missing.
   newPart(spaceId) {
     const dir = this.spaceDir(spaceId);
-    fs.mkdirSync(dir, { recursive: true });
+    makePrivateDir(dir);
     return path.join(dir, `${PART_PREFIX}${crypto.randomBytes(8).toString('hex')}`);
   }
 
@@ -187,7 +188,7 @@ class VaultStore extends EventEmitter {
     const r = this.get(moduleId, spaceId, fid);
     if (!r) throw new VaultError('no such file', 404);
     const before = this.bytesOf(r);
-    writeAtomic(this.filePath(spaceId, fid, true), bytes);
+    writePrivate(this.filePath(spaceId, fid, true), bytes);
     r.thumb = { type, size: bytes.length };
     this.save(moduleId, spaceId);
     this.count(spaceId, r.by, this.bytesOf(r) - before);

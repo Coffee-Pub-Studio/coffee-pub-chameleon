@@ -10,6 +10,7 @@
 'use strict';
 
 const fs = require('fs');
+const { writePrivate } = require('./private-files');
 const path = require('path');
 const { storageLine, STORAGE_SAY } = require('./server-log');
 const crypto = require('crypto');
@@ -107,11 +108,7 @@ class AccessRequests {
   }
 
   save() {
-    fs.mkdirSync(this.dir, { recursive: true });
-    const tmp = `${this.file}.tmp`;
-    fs.writeFileSync(tmp, `${JSON.stringify({ requests: this.requests, grants: this.grants }, null, 2)}\n`, { mode: 0o600 });
-    fs.chmodSync(tmp, 0o600);
-    fs.renameSync(tmp, this.file);
+    writePrivate(this.file, `${JSON.stringify({ requests: this.requests, grants: this.grants }, null, 2)}\n`);
   }
 
   // Writes; when the write fails the memory is put back, so nothing is told that the disk does not hold.

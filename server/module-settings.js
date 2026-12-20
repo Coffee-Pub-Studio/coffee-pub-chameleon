@@ -8,6 +8,7 @@
 'use strict';
 
 const fs = require('fs');
+const { writePrivate } = require('./private-files');
 const path = require('path');
 const { EventEmitter } = require('events');
 
@@ -132,10 +133,7 @@ class ModuleSettings extends EventEmitter {
   }
 
   save() {
-    fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    const tmp = `${this.file}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(this.data));
-    fs.renameSync(tmp, this.file);
+    writePrivate(this.file, JSON.stringify(this.data));
   }
 
   // Where a scope's values for one module are kept.

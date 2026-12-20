@@ -11,6 +11,7 @@
 // does not need a database.
 
 const fs = require('fs');
+const { writePrivate, makePrivateDir } = require('./private-files');
 const path = require('path');
 const { storageLine, STORAGE_SAY } = require('./server-log');
 const crypto = require('crypto');
@@ -801,7 +802,7 @@ class Store {
     const legacyFile = path.join(dir, LEGACY_ENVIRONMENT_RECORD);
     if (!fs.existsSync(this.file) && fs.existsSync(legacyFile)) fs.renameSync(legacyFile, this.file);
     this.imagesDir = path.join(dir, 'images');
-    fs.mkdirSync(this.imagesDir, { recursive: true });
+    makePrivateDir(this.imagesDir);
     this.data = this.load();
     // Saved layouts (plan-saved-layouts.md): their own file, kept in step when a space or a person is removed.
     this.layouts = new Layouts(dir);
@@ -1068,13 +1069,9 @@ class Store {
 
   save() {
     this.revision = (this.revision || 0) + 1; // what was read from the data before this may have changed (templateNamed's memo)
-    fs.mkdirSync(this.dir, { recursive: true });
-    const tmp = `${this.file}.tmp`;
     // Private to the server's own user: it holds password hashes, session and link tokens. The mode is set again in
     // case an old .tmp was left behind by a crash (a mode given to writeFileSync only applies to a file it creates).
-    fs.writeFileSync(tmp, `${JSON.stringify(this.data, null, 2)}\n`, { mode: 0o600 });
-    fs.chmodSync(tmp, 0o600);
-    fs.renameSync(tmp, this.file);
+    writePrivate(this.file, `${JSON.stringify(this.data, null, 2)}\n`);
   }
 
   sanitizeUser(u) {
@@ -3134,8 +3131,7 @@ class Store {
     if (buffer.length > MAX_IMAGE_BYTES) throw new StoreError(`image is larger than ${MAX_IMAGE_BYTES / (1024 * 1024)} MB`);
     this.removeSpaceImage(id);
     const dir = path.join(this.imagesDir, 'spaces');
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, `${id}.${ext}`), buffer);
+    writePrivate(path.join(dir, `${id}.${ext}`), buffer, { inPlace: true });
   }
 
   removeSpaceImage(id) {
@@ -3503,11 +3499,10 @@ class Store {
     if (!buffer || buffer.length === 0) throw new StoreError('empty upload');
     if (buffer.length > MAX_IMAGE_BYTES) throw new StoreError(`image is larger than ${MAX_IMAGE_BYTES / (1024 * 1024)} MB`);
     const dir = this.imageDir(key, spaceId);
-    fs.mkdirSync(dir, { recursive: true });
     const bucket = this.imageBucket(user, spaceId);
     const previous = bucket[slot];
     const file = `${slot}-${Date.now().toString(36)}.${ext}`;
-    fs.writeFileSync(path.join(dir, file), buffer);
+    writePrivate(path.join(dir, file), buffer, { inPlace: true });
     bucket[slot] = file;
     this.save();
     if (previous && previous !== file) fs.rmSync(path.join(dir, previous), { force: true });
@@ -3542,8 +3537,7 @@ class Store {
     if (buffer.length > MAX_IMAGE_BYTES) throw new StoreError(`image is larger than ${MAX_IMAGE_BYTES / (1024 * 1024)} MB`);
     this.removeSiteImage(name);
     const dir = path.join(this.imagesDir, 'site');
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, `${name}.${ext}`), buffer);
+    writePrivate(path.join(dir, `${name}.${ext}`), buffer, { inPlace: true });
   }
 
   removeSiteImage(name) {
@@ -3576,8 +3570,7 @@ class Store {
     if (buffer.length > MAX_IMAGE_BYTES) throw new StoreError(`image is larger than ${MAX_IMAGE_BYTES / (1024 * 1024)} MB`);
     this.removeGuestImage(slot);
     const dir = path.join(this.imagesDir, 'guest');
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, `${slot}.${ext}`), buffer);
+    writePrivate(path.join(dir, `${slot}.${ext}`), buffer, { inPlace: true });
   }
 
   removeGuestImage(slot) {
@@ -3604,8 +3597,7 @@ class Store {
     if (buffer.length > MAX_IMAGE_BYTES) throw new StoreError(`image is larger than ${MAX_IMAGE_BYTES / (1024 * 1024)} MB`);
     this.removeDefaultImage(slot);
     const dir = path.join(this.imagesDir, 'default');
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, `${slot}.${ext}`), buffer);
+    writePrivate(path.join(dir, `${slot}.${ext}`), buffer, { inPlace: true });
   }
 
   removeDefaultImage(slot) {

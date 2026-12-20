@@ -5,6 +5,7 @@
 'use strict';
 
 const fs = require('fs');
+const { writePrivate } = require('./private-files');
 const path = require('path');
 const crypto = require('crypto');
 const { cleanText, cleanLogin, randomToken, sanitizeMfa } = require('./store');
@@ -257,13 +258,9 @@ class HostRegistry {
   save() {
     // Goes up on every save, so what an environment read from the host's templates is read again (store.templateNamed).
     this.revision = (this.revision || 0) + 1;
-    fs.mkdirSync(this.dir, { recursive: true });
-    const tmp = `${this.file}.tmp`;
     // Private to the server's own user: it holds the host's secrets. The mode is set again in case an old .tmp
     // was left behind by a crash (a mode given to writeFileSync only applies to a file it creates).
-    fs.writeFileSync(tmp, JSON.stringify(this.data, null, 2), { mode: 0o600 });
-    fs.chmodSync(tmp, 0o600);
-    fs.renameSync(tmp, this.file);
+    writePrivate(this.file, JSON.stringify(this.data, null, 2));
   }
 
   setBaseDomain(domain) {

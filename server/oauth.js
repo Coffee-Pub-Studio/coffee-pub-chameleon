@@ -18,6 +18,7 @@
 //
 // Shaped as a part (plan-core-parts.md): createOauth takes what it needs from the base by name; mount() registers the routes.
 const fs = require('fs');
+const { writePrivate } = require('./private-files');
 const path = require('path');
 const crypto = require('crypto');
 const express = require('express');
@@ -166,11 +167,7 @@ class Clients {
     return out.slice(0, MAX_CLIENTS);
   }
   save() {
-    fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    const tmp = `${this.file}.tmp`;
-    fs.writeFileSync(tmp, `${JSON.stringify({ clients: this.list }, null, 2)}\n`, { mode: 0o600 });
-    fs.chmodSync(tmp, 0o600);
-    fs.renameSync(tmp, this.file);
+    writePrivate(this.file, `${JSON.stringify({ clients: this.list }, null, 2)}\n`);
   }
   byId(id) { return typeof id === 'string' ? this.list.find((c) => c.id === id) || null : null; }
   // Drops the apps nobody uses (plan-mcp-oauth.md, "Registered apps"); `connected(id)` says whether one has a live connection.

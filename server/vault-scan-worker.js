@@ -16,6 +16,7 @@ const { parentPort, workerData } = require('worker_threads');
 const vaultTypes = require('./vault-types');
 const { cleanImage } = require('./image-clean');
 const { pdfScanFile } = require('./pdf-scan');
+const { writePrivate } = require('./private-files');
 
 function check({ file, type, keepPosition, picture, allowed }) {
   if (picture) {
@@ -40,7 +41,7 @@ function check({ file, type, keepPosition, picture, allowed }) {
     } catch {
       return { refuse: { code: 'picture-damaged' } };
     }
-    fs.writeFileSync(`${file}.clean`, clean.bytes, { mode: 0o600 });
+    writePrivate(`${file}.clean`, clean.bytes);
     return { ok: true, size: clean.bytes.length, sha256: crypto.createHash('sha256').update(clean.bytes).digest('hex'), taken: clean.taken, camera: clean.camera };
   }
   if (type === 'application/pdf') {

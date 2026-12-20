@@ -29,6 +29,7 @@
 // the container's output (console), built from the same cleaned fields.
 
 const fs = require('fs');
+const { appendPrivate, makePrivateDir } = require('./private-files');
 const path = require('path');
 const net = require('net');
 const crypto = require('crypto');
@@ -102,9 +103,8 @@ class DayFolder {
 
   // Appends one line (an object) to a day's file, making the folder when needed. Throws when it cannot be written.
   append(day, line) {
-    fs.mkdirSync(this.dir, { recursive: true });
     const text = `${JSON.stringify(line)}\n`;
-    fs.appendFileSync(this.file(day), text, { mode: 0o600 });
+    appendPrivate(this.file(day), text);
     return Buffer.byteLength(text);
   }
 
@@ -230,7 +230,7 @@ class ServerLog {
     this.holding = false;
     const dir = this.folder.dir;
     try {
-      fs.mkdirSync(dir, { recursive: true });
+      makePrivateDir(dir);
       if (!fs.statSync(dir).isDirectory()) throw Object.assign(new Error('not a folder'), { code: 'ENOTDIR' });
       fs.accessSync(dir, fs.constants.W_OK);
     } catch (err) {

@@ -10,6 +10,7 @@ const yauzl = require('yauzl');
 const { AsyncLocalStorage } = require('async_hooks');
 const { AccessToken, RoomServiceClient } = require('livekit-server-sdk');
 const QRCode = require('qrcode');
+const { writePrivate, makePrivateDir, keepPrivate, privateStream, movePrivate } = require('./private-files');
 const { ModuleManager, LIMITS: MODULE_LIMITS, compareVersions, oldNameIn, pendingWidensNothing, hookGranted } = require('./modules');
 const { bundledBuild, bundledModules, zipFiles } = require('./module-build');
 const { fillManifest, permissionDefaults, phoneModeOf } = require('./modules');
@@ -706,16 +707,15 @@ function secretsKeyBuf() {
     return _secretsKeyBuf;
   }
   const file = path.join(DATA_DIR, 'secrets.key');
-  if (!fs.existsSync(file)) fs.mkdirSync(DATA_DIR, { recursive: true });
-  if (!fs.existsSync(file)) fs.writeFileSync(file, crypto.randomBytes(32).toString('hex'), { mode: 0o600 });
-  try { fs.chmodSync(file, 0o600); } catch { /* not ours to change */ } // private, whatever mode an older install left it with
+  if (!fs.existsSync(file)) writePrivate(file, crypto.randomBytes(32).toString('hex'));
+  keepPrivate(file); // private, whatever mode an older install left it with
   _secretsKeyBuf = Buffer.from(fs.readFileSync(file, 'utf8').trim(), 'hex');
   return _secretsKeyBuf;
 }
 // A single install's secrets.key from before it was kept private: private from this start on, whether or not
 // anything reads it this time (a hosted server keeps its key in host.json, which HostRegistry keeps private).
 if (!hostRegistry && fs.existsSync(path.join(DATA_DIR, 'secrets.key'))) {
-  try { fs.chmodSync(path.join(DATA_DIR, 'secrets.key'), 0o600); } catch { /* not ours to change */ }
+  keepPrivate(path.join(DATA_DIR, 'secrets.key'));
 }
 // (Up here, not beside the two-step sign-in below: environmentFor() runs at module load and hands it to each
 // environment's Ai, which encrypts a plain saved key on its first load.)
@@ -742,7 +742,7 @@ function migrateIfNeeded() {
   }
   const dest = path.join(DATA_DIR, 'environments', slug);
   if (fs.existsSync(dest)) throw new Error(`${dest} already exists; migration already ran`);
-  fs.mkdirSync(dest, { recursive: true });
+  makePrivateDir(dest);
   for (const entry of fs.readdirSync(DATA_DIR)) {
     if (['host.json', 'fontawesome-pro', 'environments', 'environments-deleted', 'pre-names-host', 'flight-schedule.json', 'service-terms.json', 'vault'].includes(entry)) continue; // the flight schedule and the services' terms are the host's; the vault folder holds every environment's files
     fs.renameSync(path.join(DATA_DIR, entry), path.join(dest, entry));
@@ -762,7 +762,7 @@ function migrateIfNeeded() {
 function secretsToHostKey(dir) {
   const keyFile = path.join(dir, 'secrets.key');
   if (!fs.existsSync(keyFile)) return; // nothing was ever encrypted on this install
-  try { fs.chmodSync(keyFile, 0o600); } catch { /* not ours to change */ } // kept, and private
+  keepPrivate(keyFile); // kept, and private
   let from;
   try {
     from = Buffer.from(fs.readFileSync(keyFile, 'utf8').trim(), 'hex');
@@ -788,9 +788,7 @@ function secretsToHostKey(dir) {
     try { data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return; } // unreadable data is refused later, by name
     if (!data || typeof data !== 'object') return;
     change(data);
-    fs.writeFileSync(`${file}.tmp`, `${JSON.stringify(data, null, 2)}\n`, { mode: 0o600 });
-    fs.chmodSync(`${file}.tmp`, 0o600);
-    fs.renameSync(`${file}.tmp`, file);
+    writePrivate(file, `${JSON.stringify(data, null, 2)}\n`);
   };
   // The sealed values of modules' `secret` settings (the AI Assistant's key among them): { moduleId: { key: sealed } }.
   rewrite(path.join(dir, 'modules', 'secrets.json'), (secrets) => {
@@ -828,8 +826,7 @@ function ownersFromServerAdmin(dir) {
   const moved = app.users.filter((u) => u && u.role === 'admin' && !u.hostAdmin);
   if (!moved.length) return;
   for (const u of moved) u.role = 'owner';
-  fs.writeFileSync(file, `${JSON.stringify(app, null, 2)}\n`, { mode: 0o600 });
-  fs.chmodSync(file, 0o600);
+  writePrivate(file, `${JSON.stringify(app, null, 2)}\n`);
   console.log(`The install's admin (${moved.map((u) => `"${u.login}"`).join(', ')}) is now the "${path.basename(dir)}" environment's owner; the server's admin is the host admin.`);
 }
 migrateIfNeeded();
@@ -862,8 +859,7 @@ function migrateSharedFolders() {
       try { return fs.readdirSync(path.join(d, 'modules', moduleId, folder)).length > 0; } catch { return false; }
     });
     if (withFiles.length === 1) {
-      fs.mkdirSync(path.dirname(sharedDir), { recursive: true });
-      fs.renameSync(path.join(withFiles[0], 'modules', moduleId, folder), sharedDir);
+      movePrivate(path.join(withFiles[0], 'modules', moduleId, folder), sharedDir);
       console.log(`Moved "${moduleId}"'s "${folder}" files to the shared folder (from ${withFiles[0]}).`);
     }
   }
@@ -3606,8 +3602,7 @@ hostRouter.delete('/api/host/environments/:slug', requireHostAdmin, (req, res) =
     const from = path.join(DATA_DIR, 'environments', req.params.slug);
     if (fs.existsSync(from)) {
       const to = path.join(DATA_DIR, 'environments-deleted', `${req.params.slug}-${Date.now()}`);
-      fs.mkdirSync(path.dirname(to), { recursive: true });
-      fs.renameSync(from, to);
+      movePrivate(from, to);
     }
     res.json({ ok: true });
   } catch (err) {
@@ -3889,11 +3884,10 @@ hostRouter.post('/api/host/environments/:slug/restore', requireHostAdmin, rawHos
     } else {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-    fs.mkdirSync(dir, { recursive: true });
+    makePrivateDir(dir);
     for (const [name, data] of files) {
-      const full = path.join(dir, name);
-      fs.mkdirSync(path.dirname(full), { recursive: true });
-      fs.writeFileSync(full, data, { mode: 0o600 }); // a restored file is private to the server's user, like the ones it writes itself
+      // A restored file is private to the server's user, like the ones it writes itself (its folders too).
+      writePrivate(path.join(dir, name), data, { inPlace: true });
     }
     // Built now, so the console (and the sign-in list) knows at once whether the restored data opens.
     refusals.delete(req.params.slug);
@@ -14899,7 +14893,7 @@ function dropUploadBody(req) {
 // part is closed by then, so the caller removes it.
 function receiveUpload(req, part, declared, onHead, onSlow = () => {}, handle = null) {
   return new Promise((resolve) => {
-    const out = fs.createWriteStream(part, { mode: 0o600 });
+    const out = privateStream(part);
     const hash = crypto.createHash('sha256');
     let size = 0;
     let head = Buffer.alloc(0);
@@ -17516,14 +17510,14 @@ app.put('/api/modules/:id/files/:folder', requireOwner, async (req, res) => {
   const dropPart = () => { try { fs.rmSync(part, { force: true }); } catch { /* already gone */ } };
   try {
     try {
-      fs.mkdirSync(dir, { recursive: true });
+      makePrivateDir(dir);
       // A part left by an upload that was cut off by a restart goes after an hour.
       for (const n of fs.readdirSync(dir)) if (n.startsWith(UPLOAD_PART_PREFIX) && Date.now() - fs.statSync(path.join(dir, n)).mtimeMs > 3600000) fs.rmSync(path.join(dir, n), { force: true });
     } catch (err) {
       return faultAnswer(req, res, 500, `The file could not be saved: ${err.message}`, SERVER_SAY.fileSave, err);
     }
     const got = await new Promise((resolve) => {
-      const out = fs.createWriteStream(part);
+      const out = privateStream(part);
       let size = 0;
       let settled = false;
       const settle = (r) => { if (!settled) { settled = true; resolve(r); } };
