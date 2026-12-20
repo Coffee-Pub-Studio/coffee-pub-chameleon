@@ -18,6 +18,7 @@ const { DEFAULT_REACTION_LIST, DEFAULT_ICON_LIST } = require('./default-lists');
 const { CALL_DEFAULTS } = require('./call-settings');
 const { deepFreeze } = require('./deep-freeze');
 const demoLoader = require('./demo-loader');
+const demoNightly = require('./demo-nightly');
 const starter = require('./starter');
 const http = require('http');
 const net = require('net');
@@ -316,6 +317,7 @@ const START_SAY = Object.freeze({
   templateNeeded: 'TEMPLATE is not set, and a new install needs a template, so the server did not start.',
   templateKept: 'TEMPLATE is ignored: this data was made already, and a template applies only to new data.',
   agentTokensBad: 'AGENT_TOKENS is not true or false: agents stay off.',
+  demoResetHourBad: `DEMO_RESET_HOUR is not a whole hour from 0 to 23: read as ${demoNightly.DEFAULT_HOUR}.`,
   agentSetupBad: 'AGENT_SETUP is not true or false: set-up agents stay off.',
   agentSetupAlone: 'AGENT_SETUP=true needs AGENT_TOKENS=true too: set-up agents stay off.',
   livekitHalf: (missing) => `${missing} is not set, so voice and video are off.`,
@@ -2685,6 +2687,7 @@ function currentHostAdmin(req) {
 }
 function requireHostAdmin(req, res, next) {
   if (!currentHostAdmin(req)) return res.status(401).json({ error: 'sign in first' });
+  consoleReachedBy = { scheme: auth.isSecure(req) ? 'https' : 'http', port: requestPort(req) }; // for the nightly demo reset
   next();
 }
 function sendHostError(err, res) {
@@ -3346,7 +3349,9 @@ hostRouter.get('/api/host/demos', requireHostAdmin, (req, res) => {
     const shownName = (id) => (env && env.store.moduleDisplay(id).name) || shipped.get(id);
     // With an environment, `present`: whether this demo is there (a marked space with its name), for Remove and Reset.
     const present = (d) => env.store.spaces.some((sp) => sp.name === d.name && String(sp.description || '').startsWith(demoLoader.MARKER));
+    // nightlyResetHour: the hour of the night the nightly reset runs, the server's local time (DEMO_RESET_HOUR).
     res.json({
+      nightlyResetHour: DEMO_RESET.hour,
       demos: demoLoader.listDemos().map((d) => ({
         ...d,
         ...(env ? { present: present(d) } : {}),
@@ -3460,15 +3465,15 @@ async function withDemoRun(env, slug, envWord, run, { doing = 'added', keepStand
   return result;
 }
 // A load (add or reset): the loader's run, its report answered as is.
-function loadDemoRun(req, env, slug, envWord, { usedTemplate, turnOn, updatePeople, doing }) {
+// `publicBase`: the environment's own address, as people reach it; `today` the day its dates start from.
+function loadDemoRun(env, slug, envWord, { usedTemplate, turnOn, updatePeople, doing, publicBase, today = new Date().toISOString().slice(0, 10) }) {
   return withDemoRun(env, slug, envWord, ({ base, headers, session }) => demoLoader.loadDemo({
     base,
-    // The environment's own address, as people reach it (the scheme and port of the console's own request): the links the
-    // demo writes in chat and its guest link use it, never the loopback the loader's requests go to.
-    publicBase: `${auth.isSecure(req) ? 'https' : 'http'}://${slug}.${BASE_DOMAIN}${requestPort(req)}`,
+    // The links the demo writes in chat and its guest link use the public address, never the loopback the loader's requests go to.
+    publicBase,
     headers,
     templateId: usedTemplate,
-    today: new Date().toISOString().slice(0, 10),
+    today,
     session,
     fetchImpl: loopbackFetch,
     words: envWord,
@@ -3500,6 +3505,11 @@ function demoTicked(req, env, slug, envWord, usedTemplate) {
   }
   return { ticked, turnOn };
 }
+// The environment's own address as people reach it: the scheme and port of the console's own request.
+const demoPublicBase = (req, slug) => `${auth.isSecure(req) ? 'https' : 'http'}://${slug}.${BASE_DOMAIN}${requestPort(req)}`;
+// The scheme and port the host console was last reached by (any signed-in console request), for the nightly reset, which has
+// no request of its own; until the console is reached after a start, https with no port (a host behind its proxy).
+let consoleReachedBy = { scheme: 'https', port: '' };
 const sendDemoError = (err, res) => {
   if (err instanceof demoLoader.DemoError) return res.status(409).json({ error: err.message, ...(err.turnedOn ? { turnedOn: err.turnedOn } : {}) });
   sendHostError(err, res);
@@ -3517,7 +3527,7 @@ hostRouter.post('/api/host/environments/:slug/demo', requireHostAdmin, async (re
     if (updatePeople === true && ticked !== undefined && ticked.length) throw new HostError(`Updating the demo people turns no ${envWord('module', { many: true })} on.`, 400);
     // One of each demo: a marked space with this demo's name is this demo, already there. Another demo may sit beside it.
     if (updatePeople !== true && demoPresent(env, demoFile)) throw new HostError(`The ${demoFile.label} is already there. Reset it, or remove it and add it again.`, 409);
-    const report = await loadDemoRun(req, env, slug, envWord, { usedTemplate, turnOn, updatePeople: updatePeople === true, doing: 'added' });
+    const report = await loadDemoRun(env, slug, envWord, { usedTemplate, turnOn, updatePeople: updatePeople === true, doing: 'added', publicBase: demoPublicBase(req, slug) });
     res.set('Cache-Control', 'no-store').json({ ...report, template: own, usedTemplate, fellBack: !asked && usedTemplate !== own });
   } catch (err) { sendDemoError(err, res); }
 });
@@ -3532,7 +3542,7 @@ hostRouter.post('/api/host/environments/:slug/demo/reset', requireHostAdmin, asy
     const { own, usedTemplate, demoFile } = demoAsked(req, env, 'reset');
     const { turnOn } = demoTicked(req, env, slug, envWord, usedTemplate);
     if (!demoPresent(env, demoFile)) throw new HostError(`The ${demoFile.label} is not in this ${envWord('environment')}, so there is nothing to reset. Add it instead.`, 404);
-    const report = await loadDemoRun(req, env, slug, envWord, { usedTemplate, turnOn, updatePeople: false, doing: 'reset' });
+    const report = await loadDemoRun(env, slug, envWord, { usedTemplate, turnOn, updatePeople: false, doing: 'reset', publicBase: demoPublicBase(req, slug) });
     res.set('Cache-Control', 'no-store').json({ ...report, reset: true, template: own, usedTemplate });
   } catch (err) { sendDemoError(err, res); }
 });
@@ -3553,6 +3563,40 @@ hostRouter.delete('/api/host/environments/:slug/demo', requireHostAdmin, async (
     res.set('Cache-Control', 'no-store').json({ ...report, usedTemplate });
   } catch (err) { sendDemoError(err, res); }
 });
+// The nightly demo reset (#1821, part 3; Thomas, 2026-12-20; server/demo-nightly.js): the environment's switch,
+// demoNightlyReset, set with PATCH /api/host/environments/:slug and off by default. Once a night at DEMO_RESET_HOUR, each
+// demo there is reset by the console's own Reset run (loadDemoRun: the loader's fences, only what a demo marked), with no
+// module turned on, dates from the server's local day, and new passwords for the demo people that nobody is shown. One
+// line a run in the host's server log. Only with BASE_DOMAIN: a single install has no console and no switch.
+const DEMO_RESET = demoNightly.readHour(process.env.DEMO_RESET_HOUR);
+const DEMO_SAY = Object.freeze({
+  nightlyReset: 'The nightly demo reset ran.',
+  nightlyResetFailed: 'The nightly demo reset failed.',
+});
+async function resetDemosOf(slug, day) {
+  const env = demoRunEnvironment(slug, 'reset the demo');
+  const envWord = (...a) => env.store.word(...a);
+  const reset = [];
+  const failed = [];
+  for (const d of demoLoader.listDemos().filter((x) => demoPresent(env, x))) {
+    try {
+      if (demoRuns.has(slug)) throw new HostError('A demo run by hand is going.', 409);
+      await loadDemoRun(env, slug, envWord, { usedTemplate: d.id, turnOn: [], updatePeople: false, doing: 'reset', today: day, publicBase: `${consoleReachedBy.scheme}://${slug}.${BASE_DOMAIN}${consoleReachedBy.port}` });
+      reset.push(d.label);
+    } catch (err) { failed.push(`${d.label}: ${err.message}`); }
+  }
+  if (failed.length) throw new Error(`${reset.length ? `Reset ${reset.join(', ')}. ` : ''}${failed.join(' ')}`);
+  return { reset };
+}
+const nightlyDemoReset = hostRegistry ? demoNightly.createNightlyDemoReset({
+  hour: DEMO_RESET.hour,
+  due: () => hostRegistry.listEnvironments().filter((e) => e.demoNightlyReset).map((e) => ({ slug: e.slug, lastDay: e.demoNightlyResetDay })),
+  busy: (slug) => demoRuns.has(slug),
+  mark: (slug, day) => hostRegistry.markDemoNightlyReset(slug, day),
+  run: resetDemosOf,
+  log: (slug, { ok, detail }) => hostServerLog.write({ area: 'server', level: ok ? 'info' : 'warn', reason: ok ? DEMO_SAY.nightlyReset : DEMO_SAY.nightlyResetFailed, detail: `${slug}: ${detail}` }),
+}) : null;
+if (nightlyDemoReset && DEMO_RESET.bad) { console.warn(START_SAY.demoResetHourBad); startLine('warn', START_SAY.demoResetHourBad); }
 hostRouter.delete('/api/host/environments/:slug', requireHostAdmin, (req, res) => {
   try {
     if (!hostRegistry.findEnvironment(req.params.slug)) throw new HostError('no such environment', 404);
@@ -17704,7 +17748,11 @@ app.get('/api/modules/:id/context', (req, res) => {
   const phases = Array.isArray(look.phases) ? look.phases : [];
   res.json({
     user: who.keyed ? { key: 'viewer', name: 'Viewer', role: 'viewer' } : who.user ? { key: who.user.key, name: who.user.displayName, role: who.user.role } : { key: 'guest', name: word('guest', { cap: true }), role: 'guest' },
-    permissions: Object.fromEntries(manifest.permissions.map((p) => [p.key, Boolean(perms[`module.${manifest.id}.${p.key}`])])),
+    // `permissions`: the module's own, as this person holds them here. A booking module's `booking` is also off while it
+    // offers no booking pages here (the owner's switch off, its hook not approved: server/booking.js), so host.can('booking')
+    // never sends a page to routes that would refuse it (GitHub #1565). Read once per page, at its hello.
+    permissions: Object.fromEntries(manifest.permissions.map((p) => [p.key, Boolean(perms[`module.${manifest.id}.${p.key}`])
+      && (p.key !== 'booking' || !manifest.booking || bookingKinds.offers(ctx))])),
     // `nav`: the admin allowed this module into the primary nav (surfaces.page.nav), which is what lets a system-wide
     // tool of its own into that bar (host.nav.set; see api-module-sdk.md, "Registering into the nav bars").
     // `name` and `icon`: what this environment calls the module and shows it as (its display name and icon, else its own).
@@ -19571,6 +19619,7 @@ const listener = app.listen(Number(PORT), (listenError) => {
   if (process.env.AI_ALLOW_HTTP === '1') { console.warn('[ai] AI_ALLOW_HTTP=1: owners may point their AI service at a plain http address. Unset it on a real host.'); startLine('warn', START_SAY.aiHttp); }
   if (process.env.AI_ALLOW_PRIVATE_ADDRESSES === '1') { console.warn('[ai] AI_ALLOW_PRIVATE_ADDRESSES=1: owners may point their AI service at this server\'s own network. Unset it on a real host.'); startLine('warn', START_SAY.aiPrivate); }
   for (const env of environments.values()) envContext.run(env, fillTwins);
+  if (nightlyDemoReset) nightlyDemoReset.start(); // looks now, then every minute; does nothing while no switch is on
 });
 // A library file of 2 GB takes longer than Node's own five minutes for a whole request on most connections, so a request
 // may take two hours to arrive. An upload slower than VAULT_MIN_KB_PER_SECOND is cut off by its own route

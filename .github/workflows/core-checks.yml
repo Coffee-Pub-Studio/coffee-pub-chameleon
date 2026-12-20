@@ -4,6 +4,7 @@ name: Core checks
 # It runs: syntax, the generated design system sources, system CSS, modules, catalog, module versions, clear and undo,
 # destinations, space erase, the Names check (words, vocabulary and the names migration), no outside addresses in module
 # code, third-party licences and vendored file hashes. About a minute in all. Each check is its own step, so a failure names itself; every step runs even when an earlier one fails.
+# Forms, navigation and layout tabs run here too (#1706). The forms check in a browser (check-forms-live) is not here yet: its browser did not start on GitHub's runner.
 # The full suite (`npm run check`) is not run here; it runs at release prep.
 
 on:
@@ -76,3 +77,12 @@ jobs:
       - name: Vendored hashes
         if: success() || failure()
         run: node tools/check-vendored-hashes.mjs
+      - name: Forms
+        if: success() || failure()
+        run: node tools/check-forms.mjs
+      - name: Navigation
+        if: success() || failure()
+        run: node tools/check-nav.mjs
+      - name: Layout tabs
+        if: success() || failure()
+        run: node tools/check-layout-tabs.mjs

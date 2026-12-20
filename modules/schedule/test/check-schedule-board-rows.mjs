@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 
 // The SDK's search matcher, as a page hands it to the library (host.util.text).
 const sdkSrc = fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'public', 'sdk', 'host.js'), 'utf8');
-const sdkWin = { addEventListener() {}, location: { search: '' } };
+const sdkWin = { addEventListener() {}, location: { search: '' }, navigator: {} };
 sdkWin.parent = sdkWin;
 new Function('window', 'document', sdkSrc)(sdkWin, { createElement: (tag) => ({ tag }) });
 const searchText = sdkWin.createHost({ call: async () => ({}), root: { appendChild() {} }, rootElement: {} }).host.util.text;

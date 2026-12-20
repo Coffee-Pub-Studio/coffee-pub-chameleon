@@ -189,7 +189,7 @@ await test('manifest: a bad "today" is refused, a good one kept, and the bundled
   const bundled = (id) => cleanManifest(JSON.parse(fs.readFileSync(path.join(ROOT, 'modules', id, 'module.json'), 'utf8')), files).refs.produces[0].today;
   assert.deepEqual([bundled('calendar'), bundled('todo'), bundled('polls')], [{ on: true }, { due: true, finished: 'doneAt' }, { answer: 'vote:{id}:{person}' }]);
   const planToday = (id) => cleanManifest(JSON.parse(fs.readFileSync(path.join(ROOT, 'modules', id, 'module.json'), 'utf8')), files).refs.produces.find((p) => p.kind === 'plan').today;
-  assert.deepEqual([planToday('travel'), planToday('schedule'), planToday('goals')], [{ on: true }, { due: true, people: 'owners', finished: 'doneOn' }, { due: true, people: 'owners', finished: 'doneAt' }], 'Itinerary gives on; Project and Goals give due, for their owners; Project\'s work its finished day, Goals\' goals and steps their finished time');
+  assert.deepEqual([planToday('travel'), planToday('schedule'), planToday('goals')], [{ on: true }, { due: true, people: 'owners', finished: 'doneOn' }, { due: true, finished: 'doneAt' }], 'Itinerary gives on; Project gives due for its owners, Goals gives due for everyone who can edit it; Project\'s work its finished day, Goals\' goals and steps their finished time');
 });
 
 // --- a real server -----------------------------------------------------------------------------------------------------
@@ -498,7 +498,7 @@ try {
     assert.deepEqual((await today(lone)).json.start, { reason: 'nothing' });
   });
 
-  await test('server: Itinerary, Project and Goals make real rows from stored objects (on; due for the owners only)', async () => {
+  await test('server: Itinerary, Project and Goals make real rows from stored objects (on; due for the owners in Project, for everyone on Goals)', async () => {
     for (const m of ['travel', 'schedule', 'goals']) {
       assert.equal((await srv.call('POST', `/api/modules/bundled/${m}/install`, { token: admin, body: {} })).status, 201, `${m} installs`);
       assert.equal((await srv.call('PATCH', `/api/modules/${m}`, { token: admin, body: { enabled: true, allSpaces: true } })).status, 200, `${m} turns on`);
@@ -515,7 +515,7 @@ try {
     assert.ok(!inP(m.json.on).some((r) => r[0] === 'travel' && r[2] === 'Flight done'), 'the done flight is not');
     assert.deepEqual(inP(m.json.needs).sort(), [['goals', 'overdue', 'Save for the trip'], ['schedule', 'overdue', 'Draft the brief']], 'work and the goal past their day, not done, for their owner');
     const o = await today(otto);
-    assert.deepEqual(inP(o.json.needs), [], 'otto owns neither, so neither needs him');
+    assert.deepEqual(inP(o.json.needs), [['goals', 'overdue', 'Save for the trip']], 'otto owns neither: Project\'s work does not need him, but Goals has no owners rule, so the goal does (#1781)');
     assert.ok(inP(o.json.on).some((r) => r.join('|') === 'travel|on|Flight to Faro'), 'the flight is on for everyone in the space');
   });
 

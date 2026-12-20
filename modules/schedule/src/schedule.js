@@ -536,7 +536,7 @@
     if (col) parts.push(col);
     if (e.owners.length) parts.push(e.owners.map((k) => nameOf(k) || 'Someone who left').join(', '));
     const ph = e.phase && phaseOf(e.phase);
-    if (ph) parts.push(ph.label);
+    if (ph) parts.push(ph.skipped ? `${ph.label} (skipped)` : ph.label); // a skipped phase is still shown where work names it
     if (narrow) for (const w of scFieldWords(e, state.fields)) parts.push(w.label); // the List's field columns are for a wide window
     if (state.settings.dependencies && e.waitsOn.length) {
       const names = e.waitsOn.map(entry).filter(Boolean).map((w) => w.title);
@@ -791,10 +791,11 @@
     if (tags.length) {
       items.push({ type: 'chips', id: 'f-tags', label: cap(label('tag', { many: true })), options: tags.map((t) => ({ id: t.id, label: t.label, count: count((e) => e.tags.includes(t.id)), on: f.tags.includes(t.id), default: false, ...(/^#[0-9a-f]{6}$/.test(t.color || '') ? { tint: t.color } : {}) })) });
     }
-    if (state.phases.length) {
+    const phaseChoices = scPhaseOptions(state.phases, f.phase); // a skipped phase is not offered, unless it is the one chosen
+    if (phaseChoices.length) {
       items.push({ type: 'chips', id: 'f-phase', label: 'Phase', single: true, value: f.phase || 'all', options: [
         { id: 'all', label: 'Every phase', count: works.length },
-        ...state.phases.map((p) => ({ id: p.id, label: p.label, count: count((e) => e.phase === p.id) })),
+        ...phaseChoices.map((p) => ({ id: p.id, label: p.label, count: count((e) => e.phase === p.id) })),
         { id: SC_NONE, label: 'No phase', count: count((e) => !e.phase) },
       ] });
     }
@@ -1685,7 +1686,8 @@
     const others = scOrdered(list()).map((x) => x.entry).filter((x) => x.kind !== 'note' && x.id !== id && x.id !== shown.parent && (!id || !scMakesLoop(list(), id, x.id)));
     setupWaits(others, shown.waitsOn);
     // phase
-    const phases = state.phases;
+    // A phase the space skipped is not offered, unless this work already names it (then it stays, marked "(skipped)", so a save keeps it).
+    const phases = scPhaseOptions(state.phases, shown.phase);
     $('f-phase').replaceChildren(...[{ id: '', label: 'No phase' }, ...phases].map((p) => Object.assign(document.createElement('option'), { value: p.id, textContent: p.label })));
     $('f-phase').value = shown.phase && phases.some((p) => p.id === shown.phase) ? shown.phase : '';
     hide($('f-phase-field'), !phases.length);

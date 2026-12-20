@@ -76,14 +76,15 @@
     return global;
   }
   function screenFacts(win = screenWindow()) {
-    const mq = (q) => Boolean(win.matchMedia && win.matchMedia(q).matches);
+    // A window without these parts (a stand-in, an old browser) reads as the neutral value: not installed, no touch, wide.
+    const mq = (q) => { try { return typeof win.matchMedia === 'function' && Boolean(win.matchMedia(q)?.matches); } catch { return false; } };
     const touch = mq('(pointer: coarse)');
     const sideways = touch && mq('(orientation: landscape) and (max-height: 500px)');
     return {
       width: mq('(max-width: 640px)') || sideways ? 'compact' : mq('(max-width: 900px)') ? 'medium' : 'wide',
       touch,
       hover: !mq('(hover: none)'),
-      installed: mq('(display-mode: standalone)') || win.navigator.standalone === true,
+      installed: mq('(display-mode: standalone)') || win.navigator?.standalone === true,
       orientation: win.innerWidth > win.innerHeight ? 'landscape' : 'portrait',
     };
   }

@@ -12,12 +12,12 @@
     "hash": "9619e6676f478085"
   },
   "documents": {
-    "version": "0.12.29",
-    "hash": "2dcd3d33272fa243"
+    "version": "0.12.30",
+    "hash": "6776bd4ae9d45051"
   },
   "goals": {
-    "version": "0.1.18",
-    "hash": "ebb5c3ee3838d3ac"
+    "version": "0.1.19",
+    "hash": "0a6448ce8300a39f"
   },
   "invoices": {
     "version": "0.1.5",
@@ -36,8 +36,8 @@
     "hash": "c9c00b18f22124bb"
   },
   "schedule": {
-    "version": "0.1.63",
-    "hash": "e0b7330d5d847428"
+    "version": "0.1.64",
+    "hash": "d595b8feff03b40c"
   },
   "stream": {
     "version": "0.1.18",

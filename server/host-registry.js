@@ -159,6 +159,10 @@ function cleanEnvironmentRecord(raw) {
     // The host's switch for the guest door (plan-access-bundle.md, step 4): off until the host turns it on for this
     // environment. The owner's own switch (settings.guestDoor) works only while this one is on.
     guestDoor: raw.guestDoor === true,
+    // The host's switch for the nightly demo reset (#1821, part 3; server/demo-nightly.js): off until the host turns it on.
+    // demoNightlyResetDay: the server's local day (YYYY-MM-DD) of the last nightly run, kept so a night runs once, or null.
+    demoNightlyReset: raw.demoNightlyReset === true,
+    demoNightlyResetDay: typeof raw.demoNightlyResetDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.demoNightlyResetDay) ? raw.demoNightlyResetDay : null,
     pastDueSince: typeof raw.pastDueSince === 'string' ? raw.pastDueSince : null,
     // Set once, by the hourly sweep, the moment a pastDue environment is degraded to the free plan's caps
     // (plan-environments.md, "Phase 5: the grace") -- never cleared except by a fresh "paid" billing event.
@@ -440,6 +444,10 @@ class HostRegistry {
       if (patch.name !== undefined) draft.name = cleanText(patch.name, 80) || draft.name;
       if (patch.plan !== undefined) draft.plan = cleanPlan(patch.plan, draft.plan);
       if (patch.guestDoor !== undefined) draft.guestDoor = patch.guestDoor === true;
+      if (patch.demoNightlyReset !== undefined) {
+        if (typeof patch.demoNightlyReset !== 'boolean') throw new HostError('demoNightlyReset must be true or false.');
+        draft.demoNightlyReset = patch.demoNightlyReset;
+      }
       if (patch.status !== undefined) {
         if (!STATUSES.includes(patch.status)) throw new HostError(`status must be one of ${STATUSES.join(', ')}`);
         if (patch.status === 'pastDue' && draft.status !== 'pastDue') draft.pastDueSince = new Date().toISOString();
@@ -450,6 +458,14 @@ class HostRegistry {
     Object.assign(environment, draft);
     this.save();
     return { ...environment, plan: { ...environment.plan } };
+  }
+
+  // The night the nightly demo reset last ran here (server/demo-nightly.js): kept before the run starts.
+  markDemoNightlyReset(slug, day) {
+    const environment = this.data.environments.find((t) => t.slug === slug);
+    if (!environment || !/^\d{4}-\d{2}-\d{2}$/.test(String(day))) return;
+    environment.demoNightlyResetDay = day;
+    this.save();
   }
 
   // Asked for by the environment's own admin (POST /api/environment/delete-request); withdrawn the same way
