@@ -34,30 +34,52 @@ export const lifetimeText = (lifetime, expiresAt) => {
   const span = LIFETIME_WORDS[lifetime];
   return span && day ? `Works for ${span}, until ${day}.` : day ? `Works until ${day}.` : span ? `Works for ${span}.` : '';
 };
+// The token window's line: "Ends Jan 19, 2027." or "Never expires." (only for a token made to never end).
+export const tokenEndsText = (lifetime, expiresAt) => {
+  if (lifetime === 'never' && expiresAt === null) return 'Never expires.';
+  const day = dayText(expiresAt);
+  return day ? `Ends ${day}.` : '';
+};
 // A sign-in connection (GET /api/users/:key/token's `connection`) in plain words: who it is, who allowed it, when, and where it goes back to.
 export const connectionText = (c) => {
   const by = c.allowedBy && c.allowedBy.name ? c.allowedBy.name : 'someone';
   const day = dayText(c.allowedAt);
   return `Connected by sign-in: ${c.app}, allowed by ${by}${day ? ` on ${day}` : ''}. Goes back to ${c.returnsTo}.`;
 };
-// The warning before a connection runs out or after it has: '' when there is none.
-export const connectionEndingText = (expiresAt, now = Date.now()) => {
+// Where a token or a sign-in connection stands: 'ended', 'soon' (it ends within WARN_DAYS) or '' (fine, never ends, or none).
+// The server tells the owners on the same rule (server/module-notices.js, planTokenEnds).
+export const WARN_DAYS = 7;
+export const endPoint = (expiresAt, now = Date.now()) => {
   if (expiresAt === null || expiresAt === undefined) return '';
   const end = Date.parse(expiresAt);
   if (Number.isNaN(end)) return '';
-  if (end <= now) return 'This connection has ended. Connect again from the app.';
-  const days = Math.ceil((end - now) / 86400000);
-  return days > 7 ? '' : `This connection ends in ${days === 1 ? '1 day' : `${days} days`}. Connect again from the app before then.`;
+  if (end <= now) return 'ended';
+  return end - now <= WARN_DAYS * 86400000 ? 'soon' : '';
+};
+const daysLeft = (expiresAt, now) => { const n = Math.max(1, Math.ceil((Date.parse(expiresAt) - now) / 86400000)); return n === 1 ? '1 day' : `${n} days`; };
+// The warning before a connection runs out or after it has: '' when there is none.
+export const connectionEndingText = (expiresAt, now = Date.now()) => {
+  const point = endPoint(expiresAt, now);
+  if (point === 'ended') return "Sign-in ended. The app can't connect.";
+  return point ? `Sign-in ends in ${daysLeft(expiresAt, now)} (${dayText(expiresAt)}). Sign in again before then.` : '';
 };
 // The warning before a token runs out (7 days) and after it has: '' when there is none (no token, or one that never expires).
 export const endingText = (expiresAt, now = Date.now()) => {
-  if (expiresAt === null || expiresAt === undefined) return '';
-  const end = Date.parse(expiresAt);
-  if (Number.isNaN(end)) return '';
-  if (end <= now) return 'This token has ended. Make a new token.';
-  const days = Math.ceil((end - now) / 86400000);
-  if (days > 7) return '';
-  return `This token ends in ${days === 1 ? '1 day' : `${days} days`}. Make a new token before then, and update your app with it.`;
+  const point = endPoint(expiresAt, now);
+  if (point === 'ended') return "This token has ended. The app can't connect.";
+  return point ? `Ends in ${daysLeft(expiresAt, now)} (${dayText(expiresAt)}). Make a new token before then.` : '';
+};
+// What to do next, as numbered steps, for the way the app connects: a pasted token, or an app that signs in.
+export const nextSteps = (kind) => (kind === 'connection'
+  ? ["In the app, open the connector. In Claude: Settings, then Connectors.", 'Press Connect and sign in again.', 'Allow it on the page that opens.']
+  : ['Choose how long it should work, then press Make a new token.', 'Copy the token. It is shown once.', "Paste it in the app's own form or command, never in a chat."]);
+// The short status on an agent's row in Users (its `wayIn`, from GET /api/users): '' when it is fine.
+export const wayInStatus = (wayIn, now = Date.now()) => {
+  if (!wayIn) return { text: '', tone: '' };
+  const point = endPoint(wayIn.expiresAt, now);
+  const what = wayIn.kind === 'connection' ? 'Sign-in' : 'Token';
+  if (point === 'ended') return { text: `${what} ended`, tone: 'danger' };
+  return point ? { text: `${what} ends in ${daysLeft(wayIn.expiresAt, now)}`, tone: 'warn' } : { text: '', tone: '' };
 };
 
 // What each of the gate's routes reads like in the log (the route is the gate's pattern, as the server writes it). `w` is the
@@ -269,8 +291,10 @@ export function agoText(iso, now = Date.now()) {
   if (s < 86400) return n(Math.floor(s / 3600), 'hour');
   return n(Math.floor(s / 86400), 'day');
 }
-// What the live line says, from the token's last use (null when there is no token or it was never used). Says only what is known.
-export const connectedText = (lastUsedAt, now = Date.now()) => {
+// What the live line says, from the token's last use (null when there is no token or it was never used). Says only what is known:
+// once the token or sign-in has ended (`ended`: 'token' or 'connection'), the app can't connect, whatever it did before.
+export const connectedText = (lastUsedAt, now = Date.now(), ended = '') => {
+  if (ended) return ended === 'connection' ? 'Not connected: the sign-in ended' : 'Not connected: the token ended';
   const ago = lastUsedAt ? agoText(lastUsedAt, now) : '';
   return ago ? `Connected, ${ago}` : 'Not connected yet';
 };
@@ -289,7 +313,7 @@ export const ROUTES = [
   { id: 'form', label: 'Codex or another app with a form' },
   { id: 'script', label: 'A script or other tool' },
 ];
-function connectGuide({ word = (w) => w, token, note, agentLabel = 'Claude (agent)', spaceWord = 'space', spaceName = '', spaceWords = (n) => (n === 1 ? 'space' : 'spaces'), setup = false, route = 'signin' }) {
+function connectGuide({ word = (w) => w, token, note, agentLabel = 'Claude (agent)', spaceWord = 'space', spaceName = '', spaceWords = (n) => (n === 1 ? 'space' : 'spaces'), setup = false, route = 'signin', hasToken = false }) {
   const el = make('div', 'agent-connect');
   const a = /^[aeiou]/i.test(spaceWord) ? 'an' : 'a';
   const address = `${location.origin}/mcp`;
@@ -298,9 +322,9 @@ function connectGuide({ word = (w) => w, token, note, agentLabel = 'Claude (agen
   live.dataset.agentConnected = '';
   const chip = make('span', 'sdk-status');
   live.append(chip);
-  const setUsed = (lastUsedAt) => {
-    chip.textContent = connectedText(lastUsedAt);
-    chip.dataset.tone = lastUsedAt && agoText(lastUsedAt) ? 'ok' : '';
+  const setUsed = (lastUsedAt, ended = '') => {
+    chip.textContent = connectedText(lastUsedAt, Date.now(), ended);
+    chip.dataset.tone = ended ? 'danger' : lastUsedAt && agoText(lastUsedAt) ? 'ok' : '';
   };
   setUsed(null);
   // Where the agent is a member: only what the spaces list says.
@@ -337,7 +361,8 @@ function connectGuide({ word = (w) => w, token, note, agentLabel = 'Claude (agen
   add(s1, 'In your app, add a server or connector and paste the address. Leave any token or header empty.');
   add(s1, 'Allow it on the page that opens.');
   add(s1, 'Ask the agent the first question below.');
-  signin.append(make('p', 'hint', 'No token needed.'), s1);
+  // With a pasted token it has now, signing in ends that token (one way in per agent): said, so "No token needed" is not read as "connected".
+  signin.append(make('p', 'hint', hasToken ? 'No token needed. Signing in ends its token.' : 'No token needed.'), s1);
 
   // (b) Claude Code: one command, run in the person's own terminal.
   const code = routeView('code');
@@ -428,7 +453,7 @@ function connectGuide({ word = (w) => w, token, note, agentLabel = 'Claude (agen
 
 // The token, once: a dialog with the token in a box, Copy and the plain warning. The only place the token is ever on a page.
 // `poll()` (optional) answers the token's record again ({ lastUsedAt }); it is asked every few seconds while the window is open.
-export function showToken({ token, lifetime, expiresAt, agent, hour12 = true, poll = null, spaceWord, spaceName, spaceWords, word, route = 'code' }) {
+export function showToken({ token, lifetime, expiresAt, agent, hour12 = true, poll = null, spaceWord, spaceName, spaceWords, word, route = 'signin' }) {
   return new Promise((resolve) => {
     const opener = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
     const dlg = make('dialog', 'sdk-dialog sdk-dialog-confirm agent-token-dialog');
@@ -449,8 +474,11 @@ export function showToken({ token, lifetime, expiresAt, agent, hour12 = true, po
     const status = make('span', 'status');
     status.setAttribute('role', 'status');
     row.append(copy, status);
-    const ends = make('p', 'hint', `${lifetimeText(lifetime, expiresAt)} Keep it as a secret, never in a chat.`.trim());
-    const guide = connectGuide({ token, agentLabel: agentName(agent), spaceWord, spaceName, spaceWords, setup: agent && agent.kind === 'setup', word, route }); // a token was just made: open on a route that uses it
+    // When this token ends, from the same expiresAt the Token card shows (the server's answer), never the choice on screen.
+    const ends = make('p', 'hint', `${tokenEndsText(lifetime, expiresAt)} Keep it secret, never in a chat.`);
+    ends.dataset.agentTokenEnds = '';
+    // Opens on the same route the agent's page opens on, An app that signs in (Thomas, 2026-12-20: never Claude Code first).
+    const guide = connectGuide({ token, agentLabel: agentName(agent), spaceWord, spaceName, spaceWords, setup: agent && agent.kind === 'setup', word, route });
     const connect = guide.el;
     body.append(warning, box, row, ends, connect);
     const foot = make('div', 'sdk-dialog-foot');
@@ -565,6 +593,8 @@ export function mountAgentPage(ctx) {
   const useNow = async () => ({ ...(await ctx.api('GET', tokenUrl())).token, spaceNames: await memberOf() });
 
   const spaceName = (id) => { const s = ctx.spaces().find((r) => r.id === id); return s ? s.name : ''; };
+  // 'connection' or 'token' once the agent's way in has ended, else '': the live line then says it is not connected.
+  const endedKind = () => { const w = connection || token; return w && endPoint(w.expiresAt) === 'ended' ? (connection ? 'connection' : 'token') : ''; };
   const speak = (text, error = false) => ctx.say($('[data-agent-status]'), text, error);
 
   function paint() {
@@ -585,7 +615,8 @@ export function mountAgentPage(ctx) {
       : 'Turning it off stops its token working at once. You can turn it on again.';
     const wayIn = connection || token;
     const ending = connection ? connectionEndingText(connection.expiresAt) : token ? endingText(token.expiresAt) : '';
-    const ended = ending === 'This token has ended. Make a new token.' || (connection && ending === 'This connection has ended. Connect again from the app.');
+    const point = wayIn ? endPoint(wayIn.expiresAt) : '';
+    const ended = point === 'ended';
     $('[data-agent-token-state]').textContent = connection ? connectionText(connection) : !token ? 'No token yet.' : ended ? `The token ended ${dayText(token.expiresAt)}.` : lifetimeText(token.lifetime, token.expiresAt);
     const life = $('[data-agent-connection-life]');
     life.textContent = connection ? (ended ? `The connection ended ${dayText(connection.expiresAt)}.` : lifetimeText(connection.lifetime, connection.expiresAt)) : '';
@@ -593,15 +624,19 @@ export function mountAgentPage(ctx) {
     const warn = $('[data-agent-ending]');
     warn.textContent = ending;
     warn.hidden = !ending;
+    // What to do next, while it ends soon or has ended: steps for the way the app connects.
+    const next = $('[data-agent-next]');
+    next.replaceChildren(...(point ? nextSteps(connection ? 'connection' : 'token').map((t) => make('li', '', t)) : []));
+    next.hidden = !point;
     $('[data-agent-used]').textContent = !wayIn ? '' : wayIn.lastUsedAt
       ? `Last used ${whenText(wayIn.lastUsedAt, ctx.hour12())}${wayIn.lastAddress ? ` from ${wayIn.lastAddress}` : ''}`
       : 'Not used yet.';
     $('[data-agent="make"]').textContent = token ? 'Make a new token' : 'Make token';
     $('[data-agent="make"]').classList.toggle('btn-primary', !wayIn);
     const connect = $('[data-agent-connect]');
-    guide = connectGuide({ token: PLACEHOLDER_TOKEN, note: `Your token goes where it says ${PLACEHOLDER_TOKEN}. It is shown once, when you make it. To get one, use "${token ? 'Make a new token' : 'Make token'}" above.`, ...spaceHint() });
+    guide = connectGuide({ token: PLACEHOLDER_TOKEN, note: `Your token goes where it says ${PLACEHOLDER_TOKEN}. It is shown once, when you make it. To get one, use "${token ? 'Make a new token' : 'Make token'}" above.`, hasToken: Boolean(token), ...spaceHint() });
     connect.replaceChildren(guide.el);
-    guide.setUsed(wayIn ? wayIn.lastUsedAt || null : null);
+    guide.setUsed(wayIn ? wayIn.lastUsedAt || null : null, endedKind());
     memberOf().then((names) => { if (guide && agent) guide.setSpaces(names); }).catch(() => {});
     $('[data-agent="revoke"]').hidden = !wayIn;
     $('[data-agent="revoke"]').textContent = connection ? 'End connection' : 'Revoke';
@@ -613,7 +648,17 @@ export function mountAgentPage(ctx) {
       const got = await ctx.api('GET', `/api/users/${encodeURIComponent(agent.key)}/token`);
       token = got.token;
       connection = got.connection || null;
+      tellWayIn();
     } catch (err) { token = null; connection = null; speak(err.message, true); }
+  }
+  // The Users list's row says when the token or sign-in ends (its `wayIn`): kept in step with what this page just read or did.
+  function tellWayIn() {
+    if (!agent) return;
+    const w = connection || token;
+    const wayIn = w ? { kind: connection ? 'connection' : 'token', expiresAt: w.expiresAt } : null;
+    if (JSON.stringify(wayIn) === JSON.stringify(agent.wayIn || null)) return;
+    agent = { ...agent, wayIn };
+    ctx.onChanged(agent);
   }
 
   // The live line and the "Last used" line, from the token's record. Light: no redraw of the page.
@@ -629,7 +674,7 @@ export function mountAgentPage(ctx) {
       if (!t) return;
       token = got.token;
       connection = got.connection || null;
-      if (guide) guide.setUsed(t.lastUsedAt || null);
+      if (guide) guide.setUsed(t.lastUsedAt || null, endedKind());
       if (!document.querySelector('dialog[open]')) { loadAsks(); loadChanges(); } // a new ask shows without a reload
       $('[data-agent-used]').textContent = t.lastUsedAt ? `Last used ${whenText(t.lastUsedAt, ctx.hour12())}${t.lastAddress ? ` from ${t.lastAddress}` : ''}` : 'Not used yet.';
     } catch { /* the line keeps what it said */ }
@@ -837,6 +882,7 @@ export function mountAgentPage(ctx) {
         await ctx.api('DELETE', `/api/users/${encodeURIComponent(agent.key)}/token`);
         token = null;
         connection = null;
+        tellWayIn();
         paint();
         speak(ending ? 'Connection ended' : 'Token revoked');
         loadLog(false);

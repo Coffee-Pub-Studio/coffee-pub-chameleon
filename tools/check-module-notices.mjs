@@ -23,7 +23,7 @@ import { plainData } from './lib/plain-data.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
-const { plan, noticeText } = require('../server/module-notices.js');
+const { plan, noticeText, planTokenEnds, tokenEndText } = require('../server/module-notices.js');
 const { compareVersions } = require('../server/modules.js');
 
 let n = 0;
@@ -245,6 +245,38 @@ await test('a clickable bell notice has a pointer, a hover and a focus-visible r
     assert.ok(has(':hover', /background:/), `${attr}: hover background`);
     assert.ok(has(':focus-visible', /background:|box-shadow:|outline:\s*2px/), `${attr}: focus-visible state`);
   }
+});
+
+// An agent's token or sign-in ending (Thomas, 2026-12-20): told within 7 days and once it has ended, once per way in per point,
+// at most once a day per agent; a new way in starts again; a never-ending one or one far off says nothing.
+await test('an agent\'s way in: told 7 days ahead and once ended, once each, at most once a day', () => {
+  const DAY = 86400000;
+  const now = Date.parse('2026-12-20T12:00:00Z');
+  const at = (ms) => new Date(now + ms).toISOString();
+  const ways = [
+    { agent: 'aaaa', id: 'way-aaaa-1', kind: 'token', expiresAt: at(3 * DAY - 3600000) },
+    { agent: 'bbbb', id: 'way-bbbb-1', kind: 'token', expiresAt: at(-3600000) },
+    { agent: 'cccc', id: 'way-cccc-1', kind: 'connection', expiresAt: at(2 * DAY) },
+    { agent: 'dddd', id: 'way-dddd-1', kind: 'token', expiresAt: at(8 * DAY) },
+    { agent: 'eeee', id: 'way-eeee-1', kind: 'token', expiresAt: null },
+  ];
+  const first = planTokenEnds({ ways, record: {}, now });
+  assert.deepEqual(first.notices.map((n) => `${n.agent}:${n.point}:${n.days}`), ['aaaa:soon:3', 'bbbb:ended:0', 'cccc:soon:2']);
+  assert.equal(planTokenEnds({ ways, record: first.record, now: now + DAY / 2 }).notices.length, 0, 'told again at the same point');
+  // The soon one ends within a day of its notice: it waits for the next day, then is told once.
+  const ended = [{ ...ways[0], expiresAt: at(DAY / 2) }];
+  assert.equal(planTokenEnds({ ways: ended, record: first.record, now: now + DAY / 2 + 1 }).notices.length, 0, 'told twice within a day');
+  const later = planTokenEnds({ ways: ended, record: first.record, now: now + DAY + 1 });
+  assert.deepEqual(later.notices.map((n) => n.point), ['ended']);
+  assert.equal(planTokenEnds({ ways: ended, record: later.record, now: now + 3 * DAY }).notices.length, 0, 'the ended one told again');
+  // A new way in (a new token) is told on its own, a day after the last notice.
+  const fresh = [{ ...ways[1], id: 'way-bbbb-2', expiresAt: at(12 * DAY) }];
+  assert.equal(planTokenEnds({ ways: fresh, record: first.record, now: now + 3 * DAY }).notices.length, 0, 'a new 30-day way in told');
+  assert.deepEqual(planTokenEnds({ ways: fresh, record: first.record, now: now + 6 * DAY }).notices.map((n) => `${n.agent}:${n.point}`), ['bbbb:soon'], 'the new way in not told when it ends soon');
+  const words = tokenEndText(first.notices[0], 'Claude (agent)');
+  assert.equal(words.title, 'Claude (agent): its token ends in 3 days');
+  assert.equal(tokenEndText(first.notices[2], 'Claude (agent)').title, 'Claude (agent): its sign-in ends in 2 days');
+  assert.equal(tokenEndText(first.notices[1], 'Claude (agent)').title, 'Claude (agent): its token has ended');
 });
 
 if (failed) {

@@ -2133,6 +2133,10 @@ function maySeeLink(req, u, { self = false, link } = {}) {
   return currentUser(req)?.key === u.key;
 }
 
+function wayInView(key) {
+  const way = currentEnvironment().tokens.wayInOf(key);
+  return way ? { kind: way.kind === 'connection' ? 'connection' : 'token', expiresAt: way.expiresAt } : null;
+}
 function publicUser(req, u, opts = {}) {
   // Every space this person actually belongs to right now (never the Lobby --
   // per-space images are for the spaces an owner picked them into, not the
@@ -2162,7 +2166,9 @@ function publicUser(req, u, opts = {}) {
     // An agent account (plan-agent-access.md): the pages add "(agent)" after its name; `off` while its owner turned it off.
     // `kind: "setup"` for a set-up agent (plan-admin-agent.md): the pages show "(set-up agent)" instead.
     // `limits`: its own numbers exactly as stored, only those set (plan-agent-limits.md), so its page tells "set" from the default.
-    ...(u.agent ? { agent: true, off: u.off === true, ...(u.kind === 'setup' ? { kind: 'setup' } : {}), ...(u.limits ? { limits: u.limits } : {}) } : {}),
+    // `wayIn`: how its token or sign-in ends, { kind: 'token' | 'connection', expiresAt } (null for never), or null with
+    // neither, so the Users list can say "Token ends in 3 days" or "Token ended" (never the token or its id).
+    ...(u.agent ? { agent: true, off: u.off === true, ...(u.kind === 'setup' ? { kind: 'setup' } : {}), ...(u.limits ? { limits: u.limits } : {}), wayIn: wayInView(u.key) } : {}),
     mfaEnrolled: Boolean(u.mfa), // the only mfa field a person other than the account itself ever sees
     // The personal link only for those maySeeLink allows; left out entirely for anyone else.
     ...(maySeeLink(req, u, opts) ? { link: u.linkToken ? `${baseUrl(req)}/j/${u.linkToken}` : null } : {}),
@@ -18359,7 +18365,8 @@ app.post('/api/modules/:id/notify', (req, res) => {
 // live stream so a toast can appear the moment one arrives.
 // Who a notice is from, as the bell shows it: the module's name and icon in this environment's words, or for the host's
 // own notices (about the bundled modules) the word for a module, with the puzzle piece.
-function sourceOf(id) {
+function sourceOf(id, about = null) {
+  if (id === HOST_SOURCE && about && about.kind === 'token') return { moduleName: 'Agents', icon: 'key' }; // an agent's token or sign-in ending
   if (id === HOST_SOURCE) return { moduleName: word('module', { many: true, cap: true }), icon: 'puzzle-piece' };
   const { manifest } = modules.enabled(id);
   return { moduleName: shownModule(manifest).name, icon: shownModule(manifest).icon };
@@ -18369,6 +18376,13 @@ function sourceOf(id) {
 function noticeIsSettled(n) {
   const about = n.module === HOST_SOURCE ? n.about : null;
   if (!about) return false;
+  // An agent's token or sign-in ending: no longer news once that way in is gone or replaced (a new token, a new sign-in,
+  // Revoke, the agent deleted), and the "ends in" one once it has ended (the "has ended" one takes its place).
+  if (about.kind === 'token') {
+    const way = currentEnvironment().tokens.wayInOf(about.agent);
+    if (!way || way.id !== about.wayIn) return true;
+    return about.point === 'soon' && moduleNotices.endPoint(way.expiresAt, Date.now()) === 'ended';
+  }
   // Agents gaining actions in a module: it no longer applies when Agents is off, the module is off or gone, its running
   // version no longer offers any of those actions, or the Agent column no longer holds its write row ticked.
   if (about.kind === 'agents') {
@@ -18386,8 +18400,43 @@ function noticeIsSettled(n) {
 // A person's notices as the bell lists them: each with its module's name and icon as this environment shows them, as the
 // live stream sends them; a module's that is off or gone, and a host notice already settled, left out. Today's `notices`
 // read the same list (server/today.js).
-const bellList = (userKey) => moduleHooks.list(userKey).filter((n) => (n.module === HOST_SOURCE || modules.enabled(n.module)) && !noticeIsSettled(n))
-  .map((n) => ({ ...n, ...sourceOf(n.module) }));
+const bellList = (userKey) => {
+  noticeTokenEnds(currentEnvironment());
+  return moduleHooks.list(userKey).filter((n) => (n.module === HOST_SOURCE || modules.enabled(n.module)) && !noticeIsSettled(n))
+    .map((n) => ({ ...n, ...sourceOf(n.module, n.about) }));
+};
+// The bell's notice to the people who manage the environment (owners and the admin) when an agent's token or sign-in ends
+// within 7 days, and again once it has (Thomas, 2026-12-20): so the app is not found broken first. The rule and its record are
+// in module-notices.js (planTokenEnds): once per way in per point, at most once a day per agent. Looked at when a bell or Today
+// is read, at most once an hour per environment; never throws (the read it rides on goes on).
+const TOKEN_ENDS_LOOK_MS = 60 * 60 * 1000;
+const tokenEndsLooked = new WeakMap();
+function noticeTokenEnds(env) {
+  try {
+    const now = Date.now();
+    if (!env || now - (tokenEndsLooked.get(env) || 0) < TOKEN_ENDS_LOOK_MS) return;
+    tokenEndsLooked.set(env, now);
+    if (!agentTokensOn || env.store.settings.agents !== true) return;
+    const agents = env.store.users.filter((u) => u.agent);
+    const ways = [];
+    for (const a of agents) {
+      const way = env.tokens.wayInOf(a.key);
+      if (way) ways.push({ agent: a.key, id: way.id, kind: way.kind === 'connection' ? 'connection' : 'token', expiresAt: way.expiresAt });
+    }
+    const hooks = env.moduleHooks;
+    const { notices, record } = moduleNotices.planTokenEnds({ ways, record: hooks.tokenEnds, now });
+    if (JSON.stringify(record) !== JSON.stringify(hooks.tokenEnds)) hooks.saveTokenEnds(record); // before the notices: a failure loses one rather than repeating it
+    if (!notices.length) return;
+    const people = env.store.users.filter((u) => hasOwnerRights(u)).map((u) => u.key);
+    for (const n of notices) {
+      const agent = agents.find((a) => a.key === n.agent);
+      const name = `${agent.displayName || agent.key}${agentMark(agent)}`;
+      hooks.announce(people, { ...moduleNotices.tokenEndText(n, name), href: `/admin#agent/${encodeURIComponent(n.agent)}`, about: { kind: 'token', agent: n.agent, wayIn: n.wayIn, point: n.point } });
+    }
+  } catch (err) {
+    console.error(`Could not tell about an agent's token ending: ${err.message}`);
+  }
+}
 app.get('/api/notifications', requireUser, (req, res) => {
   const list = bellList(currentUser(req).key);
   const byModule = {};
@@ -18407,7 +18456,7 @@ app.get('/api/notifications/stream', requireUser, (req, res) => {
   sseWrite(res, 'retry: 5000\n\n');
   const onNote = listenIn(env, ({ userKey, notification }) => {
     if (userKey !== key || (notification.module !== HOST_SOURCE && !modules.enabled(notification.module))) return;
-    sseWrite(res, `event: notification\ndata: ${JSON.stringify({ ...notification, ...sourceOf(notification.module) })}\n\n`);
+    sseWrite(res, `event: notification\ndata: ${JSON.stringify({ ...notification, ...sourceOf(notification.module, notification.about) })}\n\n`);
   });
   moduleHooks.on('notification', onNote);
   const onInvite = listenIn(env, (invite) => {

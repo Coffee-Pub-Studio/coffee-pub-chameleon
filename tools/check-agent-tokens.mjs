@@ -934,6 +934,10 @@ try {
     const long = data.tokens.find((t) => t.user === daily.key);
     long.createdAt = new Date().toISOString();
     long.expiresAt = new Date(Date.now() + 31 * 86400000).toISOString();
+    // The writer's token ends in 3 days (the owners are told before it ends).
+    const soon = data.tokens.find((t) => t.user === writer.key);
+    soon.createdAt = new Date(Date.now() - 27 * 86400000).toISOString();
+    soon.expiresAt = new Date(Date.now() + 3 * 86400000 - 3600000).toISOString();
     // A never token made two years ago.
     const old = data.tokens.find((t) => t.user === neverAgent);
     old.createdAt = new Date(Date.now() - 730 * 86400000).toISOString();
@@ -959,6 +963,38 @@ try {
   await test('a tokens.json record that lives more than 30 days is not read', async () => {
     refused(await call(server, 'GET', '/api/agent/me', { token: daily.token }), 401, INVALID, 'a 31-day record');
     ok(await call(server, 'GET', '/api/agent/me', { token: writer.token }), 'another agent\'s live token');
+  });
+  await test('the owners are told in the bell before a token ends and once it has: once each, never with the token (Thomas, 2026-12-20)', async () => {
+    const cookie = await signIn(server, 'admin', 'admin-password-1');
+    const told = async () => (await call(server, 'GET', '/api/notifications', { cookie })).json.notifications.filter((n) => n.about && n.about.kind === 'token');
+    const first = await told();
+    const ended = first.filter((n) => n.about.agent === agent.key);
+    const soon = first.filter((n) => n.about.agent === writer.key);
+    assert.equal(ended.length, 1, `one notice that the token ended: ${JSON.stringify(first)}`);
+    assert.equal(ended[0].about.point, 'ended');
+    assert.match(ended[0].title, /: its token has ended$/);
+    assert.equal(ended[0].href, `/admin#agent/${agent.key}`);
+    assert.equal(soon.length, 1, `one notice that the token ends soon: ${JSON.stringify(first)}`);
+    assert.match(soon[0].title, /: its token ends in 3 days$/);
+    assert.ok(!first.some((n) => n.about.agent === neverAgent || n.about.agent === daily.key), 'a never token or an unread record was told about');
+    assert.ok(first.every((n) => n.moduleName === 'Agents' && n.icon === 'key'), 'a token notice is not from Agents');
+    for (const t of [daily.token, writer.token, neverToken]) assert.ok(!JSON.stringify(first).includes(t), 'a notice carries a token');
+    assert.equal((await told()).length, first.length, 'a second read told again');
+    const record = JSON.parse(fs.readFileSync(path.join(single, 'modules', 'token-ends.json'), 'utf8'));
+    assert.deepEqual([record[agent.key].point, record[writer.key].point], ['ended', 'soon']);
+    // The Users list says how each way in ends, never the token or its id.
+    const users = (await call(server, 'GET', '/api/users', { cookie })).json.users;
+    const w = users.find((u) => u.key === writer.key).wayIn;
+    assert.deepEqual(Object.keys(w).sort(), ['expiresAt', 'kind']);
+    assert.equal(w.kind, 'token');
+    assert.ok(Date.parse(w.expiresAt) > Date.now() && Date.parse(w.expiresAt) < Date.now() + 3 * 86400000);
+    assert.equal(users.find((u) => u.key === neverAgent).wayIn.expiresAt, null);
+    assert.equal(users.find((u) => u.key === daily.key).wayIn, null, 'an unread record still shows a way in');
+    // A new token settles the notice about the old one.
+    const remade = await call(server, 'POST', `/api/users/${writer.key}/token`, { cookie, body: {} });
+    ok(remade, 'a new token for the writer', 201);
+    writer.token = remade.json.token; // the later blocks use the writer's live token
+    assert.ok(!(await told()).some((n) => n.about.agent === writer.key), 'the "ends in 3 days" notice is still in the bell after a new token');
   });
   await server.stop();
 

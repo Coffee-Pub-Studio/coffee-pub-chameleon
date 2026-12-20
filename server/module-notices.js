@@ -94,4 +94,50 @@ function agentNoticeText(n, name, space) {
   };
 }
 
-module.exports = { plan, noticeText, planAgentActions, agentActionNames, agentNoticeText };
+// --- an agent's way in ending (Thomas, 2026-12-20) ----------------------------------------------------------------------
+// When an agent's pasted token or sign-in connection ends within TOKEN_WARN_DAYS, or has ended, the environment's owners and
+// the admin get a notice before the app stops working, and another once it has. Kept per agent in
+// DATA_DIR/modules/token-ends.json as { <agent key>: { wayIn, point, at } }:
+//   - Once per way in per point ('soon', then 'ended'); a new token or connection is a new way in and starts again.
+//   - At most one notice a day per agent: a point reached within a day of the last notice waits for the next look.
+//   - The record is written before the notices are made, so a failure loses a notice rather than repeating one.
+// `ways`: [{ agent, id, kind: 'token' | 'connection', expiresAt }] (expiresAt null: never ends). `record`: the stored record
+// ({} at first). `now`: milliseconds. Answers the notices ({ agent, wayIn, kind, point, days, expiresAt }) and the record.
+const TOKEN_WARN_DAYS = 7;
+const DAY_MS = 86400000;
+const endPoint = (expiresAt, now) => {
+  if (expiresAt === null || expiresAt === undefined) return '';
+  const end = Date.parse(expiresAt);
+  if (!Number.isFinite(end)) return '';
+  if (end <= now) return 'ended';
+  return end - now <= TOKEN_WARN_DAYS * DAY_MS ? 'soon' : '';
+};
+function planTokenEnds({ ways, record, now }) {
+  const next = {};
+  const notices = [];
+  for (const w of ways) {
+    const point = endPoint(w.expiresAt, now);
+    if (!point) continue; // nothing to tell; a later way in starts a record of its own
+    const had = record && typeof record[w.agent] === 'object' && record[w.agent] ? record[w.agent] : null;
+    const same = had && had.wayIn === w.id;
+    if (same && (had.point === point || had.point === 'ended')) { next[w.agent] = had; continue; }
+    if (had && Number.isFinite(had.at) && now - had.at < DAY_MS) { next[w.agent] = had; continue; }
+    notices.push({ agent: w.agent, wayIn: w.id, kind: w.kind, point, days: point === 'soon' ? Math.max(1, Math.ceil((Date.parse(w.expiresAt) - now) / DAY_MS)) : 0, expiresAt: w.expiresAt });
+    next[w.agent] = { wayIn: w.id, point, at: now };
+  }
+  return { notices, record: next };
+}
+// The words of the notice. `name` is the agent as people read it ("Claude (agent)").
+function tokenEndText(n, name) {
+  const days = n.days === 1 ? '1 day' : `${n.days} days`;
+  if (n.kind === 'connection') {
+    return n.point === 'ended'
+      ? { title: `${name}: its sign-in has ended`, body: "The app can't connect. In the app, press Connect and sign in again." }
+      : { title: `${name}: its sign-in ends in ${days}`, body: 'In the app, press Connect and sign in again before then.' };
+  }
+  return n.point === 'ended'
+    ? { title: `${name}: its token has ended`, body: "The app can't connect. Open the agent's page, make a new token and put it in the app." }
+    : { title: `${name}: its token ends in ${days}`, body: "Open the agent's page, make a new token and put it in the app before then." };
+}
+
+module.exports = { plan, noticeText, planAgentActions, agentActionNames, agentNoticeText, planTokenEnds, tokenEndText, endPoint, TOKEN_WARN_DAYS };
