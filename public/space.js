@@ -41,6 +41,9 @@ const canvasEl = document.getElementById('canvas');
 const confEl = document.getElementById('conference');
 // The header moves to the popped-out window with the canvas, so it is searched too.
 const topbarEl = document.getElementById('topbar');
+// The offline banner, full width under the top bar while the page is offline (window.hostOffline, public/sdk/host.js; plan-phone-app.md,
+// decisions 15 and 16).
+if (window.hostOffline && topbarEl) window.hostOffline.mount(topbarEl);
 // The chat can be in a window of its own, away from the canvas, so it is searched too.
 const chatEl = document.getElementById('chat');
 // The work area (plan-one-bar.md, step 6): the always-on column (#side-column: the call as a strip of tiles or Join the

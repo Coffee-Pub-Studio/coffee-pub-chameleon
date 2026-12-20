@@ -186,6 +186,96 @@
     return card;
   }
 
+  // The offline banner (plan-phone-experience.md, decision 15 and "Offline and a flaky network"; plan-phone-app.md, decisions 15 and 16),
+  // drawn once for every page that mounts it: the banner edge to edge (system.css .sdk-banner-full), under the element given (the top
+  // bar), while the page is offline. It says the plan's sentence and how old what is on screen is ("This is what you saw 5 minutes ago."):
+  // nothing is cached, it is the page already open, as it was when the connection went. Back online, it says "Back online." for three
+  // seconds and goes. It follows the window's `offline` and `online` events; a page whose request failed for want of a network says so
+  // with offline() (and online() once one goes through). A screen reader hears each change once, not the age as it ticks.
+  //   hostOffline.mount(after, { doc }) -> { offline(), online(), isOffline, element, destroy() }
+  const OFFLINE_BACK_MS = 3000;
+  const OFFLINE_TICK_MS = 15000;
+  function offlineAge(ms) {
+    const min = Math.floor(Math.max(0, ms) / 60000);
+    if (min < 1) return 'This is what you saw a moment ago.';
+    if (min < 60) return `This is what you saw ${min} ${min === 1 ? 'minute' : 'minutes'} ago.`;
+    const h = Math.floor(min / 60);
+    return `This is what you saw ${h} ${h === 1 ? 'hour' : 'hours'} ago.`;
+  }
+  function mountOffline(after, { doc } = {}) {
+    const d = doc || (after && after.ownerDocument) || global.document;
+    const win = d.defaultView || global;
+    const make = (tag, cls, text) => { const e = d.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+    const wrap = make('div', 'sdk-offline');
+    const banner = make('div', 'sdk-banner sdk-banner-full');
+    banner.hidden = true;
+    const icon = make('span', 'sdk-banner-icon');
+    icon.setAttribute('aria-hidden', 'true');
+    const glyph = make('i', 'fa-solid fa-fw');
+    icon.appendChild(glyph);
+    const text = make('span', 'sdk-banner-text');
+    banner.append(icon, text);
+    const say = make('span', 'visually-hidden');
+    say.setAttribute('role', 'status');
+    wrap.append(banner, say);
+    if (after && after.parentNode) after.after(wrap); else d.body.prepend(wrap);
+    let state = 'online'; // 'offline', 'back' (the three seconds of "Back online."), 'online'
+    let since = 0;
+    let tick = 0;
+    let back = 0;
+    const draw = () => {
+      if (state === 'offline') {
+        banner.dataset.kind = 'warn';
+        glyph.className = 'fa-solid fa-wifi fa-fw';
+        text.replaceChildren(make('b', '', "You're offline."), d.createTextNode(` Changes will not be saved until you're back. ${offlineAge(Date.now() - since)}`));
+      } else {
+        banner.dataset.kind = 'ok';
+        glyph.className = 'fa-solid fa-check fa-fw';
+        text.replaceChildren(make('b', '', 'Back online.'));
+      }
+      banner.hidden = state === 'online';
+    };
+    const offline = () => {
+      if (state === 'offline') return;
+      win.clearTimeout(back);
+      state = 'offline';
+      since = since || Date.now();
+      draw();
+      say.textContent = "You're offline. Changes will not be saved until you're back.";
+      win.clearInterval(tick);
+      tick = win.setInterval(draw, OFFLINE_TICK_MS);
+    };
+    const online = () => {
+      if (state !== 'offline') return;
+      win.clearInterval(tick);
+      state = 'back';
+      since = 0;
+      draw();
+      say.textContent = 'Back online.';
+      back = win.setTimeout(() => { state = 'online'; draw(); say.textContent = ''; }, OFFLINE_BACK_MS);
+    };
+    win.addEventListener('offline', offline);
+    win.addEventListener('online', online);
+    // Opened while offline (a page kept in the back-forward cache): what shows is as old as the page.
+    if (win.navigator && win.navigator.onLine === false) {
+      since = win.performance && win.performance.timeOrigin ? Math.round(win.performance.timeOrigin) : Date.now();
+      offline();
+    }
+    return {
+      offline,
+      online,
+      get isOffline() { return state === 'offline'; },
+      element: wrap,
+      destroy() {
+        win.removeEventListener('offline', offline);
+        win.removeEventListener('online', online);
+        win.clearInterval(tick);
+        win.clearTimeout(back);
+        wrap.remove();
+      },
+    };
+  }
+
   // Live messages' names (the bridge in public/module-live.js checks them again).
   const LIVE_TOPIC = /^[a-z0-9._-]{1,40}$/;
   const LIVE_PERSON = /^(?:[a-z0-9]{4,16}|guest-[A-Za-z0-9_-]{4,40})$/;
@@ -9266,6 +9356,8 @@
   // says whether a compact screen leaves the module out (its phoneMode is desktop), and draw(o) draws the one "made for a bigger
   // screen" card (biggerScreenCard above), never a copy.
   global.hostPhone = { leavesOut: phoneLeavesOut, draw: biggerScreenCard };
+  // The offline banner (mountOffline above), for the host's own pages: mount(after) puts it under the top bar, never a copy per page.
+  global.hostOffline = { mount: mountOffline, age: offlineAge };
   global.hostWeather = { look: WEATHER_LOOK, facts: dayWeatherFacts }; // the host page's weather chip (public/space.js, plan-weather-users.md step 2): the same icons, words and rounding as host.ui.dayWeather, never a copy
   // A module's actions library carried out on a page (libraryHandlers above), for the checks that run a module's handlers on a
   // stand-in host: fromLibrary(host, ACTION_HANDLERS, { module: () => ({ id, name }), after?, only? }).

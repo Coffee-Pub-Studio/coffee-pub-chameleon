@@ -3,7 +3,8 @@
    frames (.ppf-*, on prototype.html, drawn by prototype-phone-pieces.js) and the screen (.pps-*, on phone-pieces.html, drawn by
    prototype-phone-pieces-app.js, a real 390px viewport). The screen reuses the Phone section's classes (prototype-phone.css: .ph-top,
    .ph-sheet-bar, .ph-action, .ph-strip) and the product's (.sdk-tabbar, .sdk-banner, .sdk-form, buttons); only what is new is here.
-   Marked "to system.css": what would move into the product. Every colour a token, every radius a token, no coloured edge (design-theme rule 8).
+   Approved 2026-12-20 and built into system.css: the pieces are the product's own classes now, and only the frame is here. Every colour a
+   token, every radius a token, no coloured edge (design-theme rule 8).
    Safe areas: each rule writes env(safe-area-inset-*, 0px) as the product will (decision 14, no token layer); a frame has no insets, so the
    drawing passes the phone's own (47px top, 34px foot) through the Phone section's --safe-* first. */
 
@@ -25,7 +26,7 @@
 
 /* ================= the screen (phone-pieces.html) ================= */
 .pps.ph { display: flex; flex-direction: column; }
-.pps > .ph-top, .pps > .sdk-tabbar, .pps > .ph-strip, .pps > .pps-actionbar, .pps > .pps-banner { flex: none; }
+.pps > .ph-top, .pps > .sdk-tabbar, .pps > .ph-strip { flex: none; }
 .pps-view { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .pps .ph-view { flex: 1 1 auto; }
 /* The phone's own status bar and home indicator, drawn over the screen in this page's own mode (the frame cannot know it). */
@@ -33,57 +34,27 @@
 .pps-status i { margin-left: var(--space-1); font-size: var(--text-12); }
 .pps-home { position: absolute; left: 50%; bottom: var(--space-2); z-index: calc(var(--z-dialog) + 1); width: 134px; height: 5px; margin-left: -67px; border-radius: var(--radius-small); background: var(--text-primary); opacity: 0.5; pointer-events: none; }
 
-/* ---- The action bar (to system.css): one primary action a module names, the full width, and More (the rest, in a bottom sheet) beside it.
-   At the foot of the view, above the call strip and the bottom bar; as a sheet's foot it keeps the safe area under it. 44px targets. */
-.pps-actionbar { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) calc(var(--space-3) + var(--safe-right, env(safe-area-inset-right, 0px))) var(--space-2) calc(var(--space-3) + var(--safe-left, env(safe-area-inset-left, 0px))); border-top: 1px solid var(--edge-hairline); background: var(--surface-panel); }
-.pps-actionbar > .btn-primary { flex: 1 1 auto; min-height: 44px; }
-.pps-actionbar > .pps-more { flex: none; width: 44px; height: 44px; border: 1px solid var(--edge-field); border-radius: var(--radius-small); background: var(--surface-field); color: var(--text-primary); }
-.pps-actionbar > .pps-more:hover { background: var(--fill-hover); }
-.pps-actionbar.is-foot { padding-bottom: calc(var(--space-2) + var(--safe-bottom, env(safe-area-inset-bottom, 0px))); }
+/* ---- The pieces themselves are system.css's (approved 2026-12-20 and built): .sdk-actionbar, .sdk-bottom-sheet, .sdk-banner-full and
+   .message-unsent. A frame has no safe areas, and the product's rules write env(safe-area-inset-*, 0px), so only the phone's own insets
+   (the Phone section's --safe-*) are passed to them here, as that section does for the tab bar. Nothing else of theirs is redrawn. */
+.pps > :is(.sdk-actionbar, .sdk-banner-full) { flex: none; }
+.pps .sdk-actionbar-foot { padding-bottom: calc(var(--space-2) + var(--safe-bottom)); }
+.pps .sdk-bottom-sheet { max-height: calc(100% - var(--safe-top) - var(--ph-top-h)); }
+.pps .sdk-bottom-sheet-foot { padding-bottom: calc(var(--space-2) + var(--safe-bottom)); }
 
-/* ---- The offline banner (to system.css): the SDK's banner (.sdk-banner, its kind's tint and icon chip), the full width under the top bar,
-   square, no edge of its own. warn while offline, ok for "Back online." (three seconds), danger for a save that failed. */
-.pps-banner.sdk-banner { margin: 0; border-radius: 0; padding-inline: calc(var(--pad-banner-x) + var(--safe-left, env(safe-area-inset-left, 0px))) calc(var(--pad-banner-x) + var(--safe-right, env(safe-area-inset-right, 0px))); font-size: var(--text-14); line-height: 20px; }
-.pps-banner > .sdk-banner-action { min-height: 44px; }
-
-/* ---- The full-screen sheet (to system.css; the Phone section's .ph-sheet with a foot): the bar pinned at the top, the body scrolls under it,
-   an optional foot pinned at the bottom (the action bar). Scrolled, the bar shows a hairline; the foot always has one. The safe area at the foot
-   goes to the foot when there is one, else to the body. */
+/* ---- The full-screen sheet (in the product, host.ui.editor's dialog; the Phone section's .ph-sheet stands for it here): the bar pinned at
+   the top, the body scrolls under it, an optional foot (the action bar) pinned at the bottom. Scrolled, the bar shows a hairline, as the
+   editor's head does (data-scrolled). The safe area at the foot goes to the foot when there is one, else to the body. */
 .pps-sheet .ph-sheet-bar { border-bottom-color: transparent; }
-.pps-sheet:has(> .pps-sheet-body[data-scrolled]) .ph-sheet-bar, .pps-sheet:has(> .pps-banner) .ph-sheet-bar { border-bottom-color: var(--edge-hairline); }
+.pps-sheet:has(> .pps-sheet-body[data-scrolled]) .ph-sheet-bar, .pps-sheet:has(> .sdk-banner-full) .ph-sheet-bar { border-bottom-color: var(--edge-hairline); }
 .pps-sheet-body { padding-bottom: calc(var(--space-4) + var(--safe-bottom, env(safe-area-inset-bottom, 0px))); }
 .pps-sheet.has-foot > .pps-sheet-body { padding-bottom: var(--space-4); }
-.pps-sheet > .pps-banner, .pps-sheet > .pps-actionbar { flex: none; }
 .pps-read { display: flex; flex-direction: column; gap: var(--space-3); }
 .pps-sub { margin: var(--space-2) 0 0; color: var(--text-muted); font-size: var(--text-13); font-weight: var(--weight-medium); }
 .pps-p { margin: 0; font-size: var(--text-16); line-height: var(--leading-body); }
 .pps-people { margin: 0; }
 .pps-person { display: flex; align-items: center; gap: var(--space-3); min-height: 44px; border-bottom: 1px solid var(--edge-hairline); font-size: var(--text-16); }
 
-/* ---- The bottom sheet (to system.css; the Menus family's long-list sheet, .sdk-kind-sheet, made the shared one): a grip (swipe down to close),
-   the title pinned, the list scrolls, Cancel pinned at the foot with the safe area under it. It stops under the top bar, so what it is over
-   still shows; a list longer than that scrolls inside it. Rows 48px (.ph-action). */
-.pps-bottom { position: relative; display: flex; flex-direction: column; align-self: center; width: min(100%, 560px); max-height: calc(100% - var(--safe-top, env(safe-area-inset-top, 0px)) - var(--space-9)); padding: var(--space-5) calc(var(--space-2) + var(--safe-right, env(safe-area-inset-right, 0px))) 0 calc(var(--space-2) + var(--safe-left, env(safe-area-inset-left, 0px))); border: 1px solid var(--edge-menu); border-bottom: 0; border-radius: var(--radius-large) var(--radius-large) 0 0; background: var(--surface-menu, var(--surface-panel)); box-shadow: var(--shadow-3); }
-.pps-grip { position: absolute; top: var(--space-2); left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: var(--radius-small); background: var(--text-muted); opacity: 0.5; }
-.pps-bottom-title { flex: none; margin: 0; padding: var(--space-1) var(--space-3) var(--space-3); color: var(--text-primary); font-size: var(--text-16); font-weight: var(--weight-strong); line-height: var(--leading-ui); }
-.pps-bottom-title:focus { outline: none; }
-.pps-bottom-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.pps-bottom.is-long > .pps-bottom-title { border-bottom: 1px solid var(--edge-hairline); }
-.pps-bottom-foot { display: flex; flex: none; gap: var(--space-2); padding: var(--space-2) var(--space-1) calc(var(--space-2) + var(--safe-bottom, env(safe-area-inset-bottom, 0px))); }
-.pps-bottom.is-long > .pps-bottom-foot { border-top: 1px solid var(--edge-hairline); }
-.pps-bottom-foot > .btn { flex: 1 1 0; min-height: 44px; }
-.pps .ph-action.is-on { background: var(--fill-selected); }
-.pps .ph-action > .fa-check { color: var(--text-accent); }
-.pps-ask { padding-inline: var(--space-3); color: var(--text-muted); }
-
-/* ---- "Not sent" (to system.css, with Chat on a phone): the message stays at the end of the list, its words a step quieter, a line under it
-   with the reason and Send again. No colour on the message's edge; the reason's icon carries the danger colour. */
-.pps-unsent .ph-msg-text { color: var(--text-muted); }
-.pps-unsent-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-top: var(--space-1); }
-.pps-unsent-word { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--status-danger-text); font-size: var(--text-13); font-weight: var(--weight-medium); }
-.pps-unsent-line > .btn { min-height: 44px; }
-
-:is(.pps-actionbar, .pps-bottom-foot, .pps-unsent-line, .pps-banner) .btn:focus-visible, .pps-more:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 /* The bottom bar here is only the place under the pieces. The Phone section's drawing marks the open place with a 2px rule along the tab's top;
    that is a coloured edge, banned since (design-theme rule 8), so here the open place is its fill and its word's colour only. */
 .pps .sdk-tabbar .sdk-tabbar-tab[aria-current="page"] { box-shadow: none; }
