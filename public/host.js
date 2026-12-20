@@ -25,6 +25,7 @@ const PLAN_ORDER = (plans) => Object.keys(plans || {}).sort((a, b) => (a === 'fr
 let environments = [];
 let loaded = false; // the list has come at least once
 let demos = []; // GET /api/host/demos: [{ id, label, name, modules: [{ id, name, on? }] }]
+let demoResetHour = null; // GET /api/host/demos: nightlyResetHour, the hour of the nightly demo reset (server time)
 let templates = []; // every template (GET /api/host/templates): [{ id, name, description, source, version, hidden, usedBy }]
 
 // --- the settings place (plan-settings-cleanup.md, step 4) ------------------------------------------------------------------
@@ -123,7 +124,9 @@ async function load() {
     settings = await api('GET', '/api/host/settings');
     environments = (await api('GET', '/api/host/environments')).environments;
     templates = (await api('GET', '/api/host/templates').catch(() => ({ templates: [] }))).templates || [];
-    demos = (await api('GET', '/api/host/demos').catch(() => ({ demos: [] }))).demos || [];
+    const demoList = await api('GET', '/api/host/demos').catch(() => ({ demos: [] }));
+    demos = demoList.demos || [];
+    if (Number.isInteger(demoList.nightlyResetHour)) demoResetHour = demoList.nightlyResetHour;
     loaded = true;
   } catch (err) {
     say($('environments-status'), err.message, true);
@@ -990,6 +993,10 @@ PAGE.addEventListener('click', async (e) => {
 
 // The demo to add: each demo by its label; this environment's own template's demo is chosen first, else travel.
 function renderDemoPicker(t) {
+  // The nightly reset switch: the environment's own (demoNightlyReset), saved as it is switched.
+  const nightly = $('env-demo-nightly');
+  if (!nightly.disabled) nightly.checked = t.demoNightlyReset === true;
+  if (demoResetHour !== null) $('env-demo-nightly-hint').textContent = `Once a night, at ${String(demoResetHour).padStart(2, '0')}:00 server time.`;
   const select = $('env-demo-select');
   if (select.dataset.slug === t.slug && select.options.length) return;
   select.replaceChildren(...demos.map((d) => new Option(d.label, d.id)));
@@ -1041,6 +1048,21 @@ async function refreshDemoOffer(slug) {
   } catch { /* the picker still works without the offer */ }
 }
 $('env-demo-select').addEventListener('change', renderDemoModules);
+$('env-demo-nightly').addEventListener('change', async (e) => {
+  const box = e.target;
+  box.disabled = true;
+  say($('env-demo-nightly-status'), '');
+  try {
+    await api('PATCH', `/api/host/environments/${encodeURIComponent(page.slug)}`, { demoNightlyReset: box.checked });
+    box.disabled = false;
+    await reloadEnvironments();
+  } catch (err) {
+    box.checked = !box.checked; // refused: as it was
+    box.disabled = false;
+    say($('env-demo-nightly-status'), err.message, true);
+  }
+  box.focus();
+});
 // Demo space: one request that can take a while; the report is written with textContent, the passwords shown once.
 const DEMO_BUTTONS = ['env-demo-add', 'env-demo-update', 'env-demo-reset', 'env-demo-remove'];
 async function runDemoRequest(b, body, busy, done, { method = 'POST', path = '' } = {}) {
