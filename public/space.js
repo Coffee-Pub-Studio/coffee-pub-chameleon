@@ -560,8 +560,9 @@ function spaceDisplayName(r) {
 // (how many things, how late the oldest overdue one is, or that it runs behind), the phase words with the pace (an arrow down when
 // behind or late, up when ahead, and its words: the shared .sdk-pace), the thin track, the Budget bar where a module reports a share
 // (`facts` with a `progress`), a button for each module on there that I may read (`doors`, with how many of its things need me), "N new
-// since <day>" and the faces of those there now. A space with nothing for me (no needs, nothing new, not behind) is one quiet line,
-// "Nothing needs you here" (and "· N finished this week" when anything was), after the others. Nothing the read does not say is
+// since <day>" and the faces of those there now. A space with nothing for me (no needs, nothing new, not behind) is the same card,
+// after the others (Thomas, 2026-12-20): "Nothing needs you here" as a small status line, then what it has (phases, bars, its
+// description, who is in it, my last visit, what was finished, its module buttons). Nothing the read does not say is
 // drawn. Until the read answers,
 // or when it fails, a card is the space's name alone, so every space can still be entered. The card's one link (its name,
 // .sdk-open: the whole card) enters the space by enterFromCard; Ctrl or the middle button opens it in a new tab ("/#join=<id>").
@@ -681,38 +682,59 @@ function quietSpace(s) {
   const pace = cardPace(s.phases);
   return !(Number(s.needs) > 0) && !(Number(s.changed) > 0) && !(pace && pace.behind) && !(spaceNeeds.get(s.id) || []).length;
 }
-function paintSpaceCard(card, r, s) {
+// Who is in a space, from its presence entry (`members`, the keys of its members): "Just you", "4 people", or '' when it says none.
+function peopleWords(r) {
+  const keys = Array.isArray(r?.members) ? r.members : [];
+  if (!keys.length) return '';
+  return keys.length === 1 && keys[0] === me?.key ? 'Just you' : plural(keys.length, 'person', 'people');
+}
+// A space with nothing for me is drawn as the same card as the rest (Thomas, 2026-12-20: a card with some facts, not a one-line
+// row). `about` (an enterable space of mine, once Today's read has answered): its description, who is in it and my last visit, on a
+// card that does not need me (quiet, or one the read does not speak of, such as a space an owner sees but is not a member of).
+function paintSpaceCard(card, r, s, { about = false } = {}) {
   const doc = card.ownerDocument;
   const needs = s ? spaceNeeds.get(s.id) || [] : [];
   const pace = s ? cardPace(s.phases) : null;
   const quiet = quietSpace(s);
   card.toggleAttribute('data-quiet', quiet);
+  // The read does not speak of this space (and has answered): no sentence, since nothing is known of what it needs.
+  card.toggleAttribute('data-unread', about && !s);
   // The sentence: what it needs from me, or that nothing does (a fact, never who runs it). Something late leads with the lateness line
   // (today.js, latelineHtml: a triangle a day up to a week, then one; the sentence says the number), a picture beside its words.
+  // On a quiet card it is a small status line, "Nothing needs you here", and the card goes on to say what it has.
   const lead = card.querySelector('[data-lead]');
-  // A quiet card is still one line, and says what was finished there this week when anything was ("Nothing needs you here · 3 finished
-  // this week"), since that is how the space is moving.
-  const done = quiet ? finishedWords(finishedOf(s), finishedBeforeOf(s)) : '';
-  const words = s ? (quiet ? ['Nothing needs you here', done].filter(Boolean).join(' · ') : leadWords(s, needs, pace)) : '';
+  const words = s ? (quiet ? 'Nothing needs you here' : leadWords(s, needs, pace)) : '';
   const late = quiet ? 0 : Math.max(0, ...needs.filter((x) => x.why === 'overdue').map((x) => Math.max(1, -(Number(x.days) || 0))));
   lead.innerHTML = late && words ? latelineHtml(late) : '';
   lead.append(document.createTextNode(words));
   lead.hidden = !words;
   lead.dataset.tone = late ? 'danger' : '';
-  // The phase words and the pace, and the thin track.
-  const { words: phase, showPace } = paintPhase(card, s, pace, !quiet);
+  // The phase words and the pace, and the thin track: on every card the read speaks of, quiet or not, when it has phases.
+  const { words: phase, showPace } = paintPhase(card, s, pace, true);
   // The work bar: how much is done, in words over a bar (the words say it, so the bar is not read).
-  const workWords = paintWork(card.querySelector('[data-work]'), s, !quiet);
+  const workWords = paintWork(card.querySelector('[data-work]'), s, true);
   // The Budget bar, only where a module reports a share; its words say it, so the bar is not read.
-  const fact = s && !quiet ? moneyFact(s) : null;
+  const fact = s ? moneyFact(s) : null;
   const money = card.querySelector('[data-money]');
   const moneyWords = paintMoney(money, fact, s && s.factsAt, { words: money.querySelector('[data-money-words]'), age: money.querySelector('[data-age]') });
+  // What the space is and who is in it, on a card that does not need me: its description (one line), then "4 people · Last visit
+  // 3 days ago" (the read's `visited`; none said when it has none).
+  const showAbout = about && (quiet || !s);
+  const desc = card.querySelector('.space-choice-desc');
+  const description = showAbout && typeof r.description === 'string' ? r.description.trim() : '';
+  desc.textContent = description;
+  desc.hidden = !description;
+  const aboutEl = card.querySelector('[data-about]');
+  const visit = showAbout && s && s.visited ? factAge(s.visited) : '';
+  const aboutWords = showAbout ? [peopleWords(r), visit ? `Last visit ${visit}` : ''].filter(Boolean).join(' · ') : '';
+  aboutEl.textContent = aboutWords;
+  aboutEl.hidden = !aboutWords;
   // The modules on there that I may read (`doors`): a button each that enters the space with that module open, and how many of its
-  // things need me; at most four (doorsShown), then More, which opens the overview. Not on a quiet card (one line). At the head's
-  // end the small Overview link (/?overview=<id>), on every card the read speaks of that is not quiet.
-  paintDoors(card, r, s && !quiet && Array.isArray(s.doors) ? s.doors : []);
+  // things need me; at most four (doorsShown), then More, which opens the overview. At the head's end the small Overview link
+  // (/?overview=<id>), on every card the read speaks of.
+  paintDoors(card, r, s && Array.isArray(s.doors) ? s.doors : []);
   const overviewLink = card.querySelector('[data-overview]');
-  overviewLink.hidden = !s || quiet;
+  overviewLink.hidden = !s;
   if (s) {
     overviewLink.href = overviewHref(r.id);
     overviewLink.setAttribute('aria-label', `Overview of ${spaceDisplayName(r)}`);
@@ -720,8 +742,8 @@ function paintSpaceCard(card, r, s) {
   // The foot: what is new since I last left Home, and the faces of those there now.
   const fresh = card.querySelector('[data-new]');
   const changed = s ? Number(s.changed) || 0 : 0;
-  // "3 new since Tue · 2 finished this week": the finished words only when more than none; a quiet card says them in its one line.
-  fresh.textContent = [changed > 0 ? [`${changed} new`, sinceWords(spaceSince)].filter(Boolean).join(' ') : '', quiet ? '' : finishedWords(finishedOf(s), finishedBeforeOf(s))].filter(Boolean).join(' · ');
+  // "3 new since Tue · 2 finished this week": the finished words only when more than none.
+  fresh.textContent = [changed > 0 ? [`${changed} new`, sinceWords(spaceSince)].filter(Boolean).join(' ') : '', s ? finishedWords(finishedOf(s), finishedBeforeOf(s)) : ''].filter(Boolean).join(' · ');
   fresh.hidden = !fresh.textContent;
   const inCall = s ? Number(s.inCall) || 0 : 0;
   const call = card.querySelector('[data-call]');
@@ -738,11 +760,11 @@ function paintSpaceCard(card, r, s) {
   const here = s ? Math.max(people.length, Number(s.here) || 0) : 0;
   card._faces.draw(people, here - people.length);
   const facesBox = card.querySelector('[data-faces]');
-  facesBox.hidden = !people.length || quiet;
+  facesBox.hidden = !people.length;
   facesBox.title = here ? `${plural(here, 'person', 'people')} here${inCall ? `, ${inCall} in the call` : ''}: ${people.map((p) => p.name).join(', ')}` : '';
   card.querySelector('[data-foot]').hidden = fresh.hidden && facesBox.hidden;
   // Said with the card's link: its sentence, its words, its counts and who is there.
-  card.querySelector('[data-said]').textContent = [lead.textContent.replace(/\.$/, ''), phase, showPace ? pace.words : '', workWords, moneyWords, fresh.textContent, here ? `${here} here` : '', inCall ? `${inCall} in the call` : ''].filter(Boolean).join('. ');
+  card.querySelector('[data-said]').textContent = [lead.textContent.replace(/\.$/, ''), phase, showPace ? pace.words : '', workWords, moneyWords, description, aboutWords, fresh.textContent, here ? `${here} here` : '', inCall ? `${inCall} in the call` : ''].filter(Boolean).join('. ');
 }
 // The read's doors that can be drawn: a module id and its name.
 const doorList = (doors) => (Array.isArray(doors) ? doors : []).filter((d) => d && typeof d.module === 'string' && d.module && typeof d.name === 'string');
@@ -855,9 +877,12 @@ function layoutSpaceTracks() {
 // The cards in an even grid (Thomas, 2026-12-18, the second layout pass: no card alone on a row). The list is two or three columns by
 // its width (one on a phone, one track), each column two grid tracks, so a row of two cards can share the width evenly too. The card that needs me
 // most (data-size="large") spans two columns only where that fills its rows better: never when it would leave one card alone on the
-// last row while equal cards would not. The last row's cards share its width, so no row ends in a hole. The one-line kinds (quiet,
-// joinable, asides, the ghost card) take the whole width as before (style.css).
-const ONE_LINE = '[data-quiet], .joinable, .requestable, .aside';
+// last row while equal cards would not. The last row's cards share its width, so no row ends in a hole. The cards that do not need me
+// (quiet, then those not in the read) start a row of their own after the rest and are shared evenly over their rows (five in three
+// columns: three and two), so the cards in a row say about as much. The one-line kinds (joinable, asides, the ghost card) take the whole width
+// as before (style.css).
+const ONE_LINE = '.joinable, .requestable, .aside';
+const AFTER = '[data-quiet], [data-unread]';
 function layoutCards() {
   const list = $('spaces');
   if (!list) return;
@@ -868,7 +893,10 @@ function layoutCards() {
   const cols = width >= 960 ? 3 : width >= 600 ? 2 : 1;
   const all = [...list.querySelectorAll(':scope > .space-choice')];
   for (const c of all) if (c.matches(ONE_LINE)) { c.style.gridColumn = ''; c.removeAttribute('data-span'); }
-  const drawn = all.filter((c) => !c.matches(ONE_LINE));
+  const gridded = all.filter((c) => !c.matches(ONE_LINE));
+  const drawn = gridded.filter((c) => !c.matches(AFTER));
+  // Those the read does not speak of (data-unread) start a row of their own after the quiet ones: they say less.
+  const groups = [gridded.filter((c) => c.matches('[data-quiet]')), gridded.filter((c) => c.matches('[data-unread]:not([data-quiet])'))];
   const tracks = cols > 1 ? cols * 2 : 1;
   list.style.setProperty('--home-cols', String(tracks));
   list.dataset.cols = String(cols);
@@ -891,7 +919,17 @@ function layoutCards() {
   const withLarge = large ? rows(large) : null;
   const plain = rows(null);
   const chosen = withLarge && !lone(withLarge) ? withLarge : plain;
-  for (const row of chosen) {
+  // The cards that do not need me: as few rows as the columns allow, the cards shared evenly over them (the fuller rows first).
+  const quietRows = [];
+  for (const after of groups) {
+    const lines = Math.ceil(after.length / cols);
+    for (let i = 0, at = 0; i < lines; i += 1) {
+      const n = Math.ceil((after.length - at) / (lines - i));
+      quietRows.push(after.slice(at, at + n).map((c) => [c, 1]));
+      at += n;
+    }
+  }
+  for (const row of [...chosen, ...quietRows]) {
     const units = row.reduce((n, [, u]) => n + u, 0);
     // A short last row: its cards share the whole width (two tracks a unit, stretched to the row).
     const scale = tracks / units;
@@ -930,7 +968,8 @@ function renderSpaces() {
   // The Lobby is Home itself (plan-home-lobby.md, step 2): its record stays, its card is not drawn. Mine first, in Today's order
   // (the server's: something for me first, then by my last visit), the quiet ones after the rest; then those I may join; my asides last.
   const rank = (r) => (spaceRows && spaceRows.has(r.id) ? spaceRows.get(r.id).rank : Infinity);
-  const quietOf = (r) => (spaceRows && quietSpace(spaceRows.get(r.id)) ? 1 : 0);
+  // After them, those that do not need me: quiet, or (once the read has answered) not in it at all.
+  const quietOf = (r) => (spaceRows && (!spaceRows.has(r.id) || quietSpace(spaceRows.get(r.id))) ? 1 : 0);
   const mine = presenceSpaces.filter((x) => x.mine && !x.isLobby && !x.isAside).map((r, i) => ({ r, i }))
     .sort((a, b) => (quietOf(a.r) - quietOf(b.r)) || (rank(a.r) - rank(b.r)) || a.i - b.i).map((x) => x.r);
   const order = [...mine, ...presenceSpaces.filter((x) => !x.mine && x.entry && !x.isAside && !x.isLobby), ...presenceSpaces.filter((x) => x.mine && x.isAside)];
@@ -992,7 +1031,7 @@ function renderSpaces() {
     });
     paintMono(card, { src: !r.isAside && r.hasImage ? `/img/space/${encodeURIComponent(r.id)}` : '', icon: r.isAside ? 'phone' : '', name: spaceDisplayName(r) });
     const s = enterable && spaceRows ? spaceRows.get(r.id) || null : null;
-    paintSpaceCard(card, r, s);
+    paintSpaceCard(card, r, s, { about: enterable && spaceRead === 'ok' });
     const big = !large && Boolean(s) && !quietSpace(s) && (Number(s.needs) > 0 || (spaceNeeds.get(s.id) || []).length > 0);
     if (big) large = true;
     card.dataset.size = big ? 'large' : '';
@@ -1030,6 +1069,7 @@ function paintRequestCard(card, r) {
   card.classList.add('requestable');
   card.classList.remove('joinable', 'aside', 'here-now');
   card.removeAttribute('data-quiet');
+  card.removeAttribute('data-unread');
   card.dataset.size = '';
   for (const a of ['role', 'tabindex', 'aria-label']) card.removeAttribute(a);
   card.querySelector('.space-choice-actions').hidden = true;
@@ -1039,7 +1079,7 @@ function paintRequestCard(card, r) {
   go.removeAttribute('title');
   card.querySelector('.space-choice-name').textContent = r.name;
   card.querySelector('[data-back]').hidden = true;
-  for (const sel of ['[data-lead]', '[data-where]', '[data-track]', '[data-phase-of]', '[data-work]', '[data-money]', '[data-doors]', '[data-foot]', '[data-call]']) card.querySelector(sel).hidden = true;
+  for (const sel of ['[data-lead]', '[data-where]', '[data-track]', '[data-phase-of]', '[data-work]', '[data-money]', '[data-about]', '[data-doors]', '[data-foot]', '[data-call]']) card.querySelector(sel).hidden = true;
   card.querySelector('[data-said]').textContent = '';
   const desc = card.querySelector('.space-choice-desc');
   desc.textContent = r.description || '';
