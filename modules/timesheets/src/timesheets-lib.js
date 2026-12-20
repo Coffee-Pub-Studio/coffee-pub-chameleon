@@ -1,7 +1,10 @@
   // The Timesheets module's model: no page in it, so the page, the actions library and the module's tests all use the one copy.
-  // A time entry is one stored value (`time:<id>`): { day, minutes, note, billable, title, ref?, phase?, byKey, by }.
-  //   day       the day it was worked, "YYYY-MM-DD" (a plain day: no time zone enters)
-  //   minutes   whole minutes, 1 to 1440 (an entry is at most 24 hours on one day and never spans days)
+  // A time entry is one stored value (`time:<id>`): { day, minutes, note, billable, title, ref?, phase?, start?, end?, byKey, by }.
+  //   day       the day it was worked, "YYYY-MM-DD" (a plain day: no time zone enters); for a clocked entry, the day it started
+  //   minutes   whole minutes, 1 to 1440 (at most 24 hours in one entry). The total is what counts, so work from 10pm to 2am is one
+  //             entry of 4 hours: midnight is no boundary
+  //   start,end when a clock made the entry, the two instants it ran between, as UTC ISO strings ("2026-12-18T22:00:00.000Z");
+  //             a record of when, never what is summed. Typed entries have neither
   //   note      what was done, at most 1000 letters
   //   billable  true when it may be billed; only offered while a module that reads billable time is on in the space
   //   title     what other modules show for it: the note's first line, else the linked task's title, else its length
@@ -108,6 +111,13 @@
   // What other modules show for an entry: the note's first line, else the linked task's title, else how long it is.
   const entryTitle = (note, refTitle, minutes) => tsLine(String(note || '').split('\n')[0], 120) || tsLine(refTitle, 120) || durationWords(minutes);
 
+  // An instant as a UTC ISO string, or '' when it is not one.
+  function cleanInstant(x) {
+    if (typeof x !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(x)) return '';
+    const ms = Date.parse(x);
+    return Number.isNaN(ms) ? '' : new Date(ms).toISOString();
+  }
+
   // A stored value as an entry, or null when it is not one.
   function cleanEntry(id, v) {
     if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
@@ -115,6 +125,9 @@
     const minutes = Number(v.minutes);
     if (!Number.isInteger(minutes) || minutes < 1 || minutes > TIME_MAX_MINUTES) return null;
     const note = cleanNote(v.note);
+    const start = cleanInstant(v.start);
+    const end = cleanInstant(v.end);
+    const clocked = start && end && Date.parse(end) > Date.parse(start);
     return {
       id: String(id),
       day: v.day,
@@ -124,6 +137,8 @@
       title: tsLine(v.title, 120) || entryTitle(note, '', minutes),
       ref: cleanTimeRef(v.ref),
       phase: typeof v.phase === 'string' && v.phase.length <= 64 ? v.phase : '',
+      start: clocked ? start : '',
+      end: clocked ? end : '',
       byKey: typeof v.byKey === 'string' ? v.byKey.slice(0, 128) : '',
       by: typeof v.by === 'string' ? tsLine(v.by, 80) : '',
     };
@@ -137,6 +152,7 @@
     title: e.title || entryTitle(e.note, '', e.minutes),
     ...(e.ref ? { ref: e.ref } : {}),
     ...(e.phase ? { phase: e.phase } : {}),
+    ...(e.start && e.end ? { start: e.start, end: e.end } : {}),
     ...(e.byKey ? { byKey: e.byKey } : {}),
     ...(e.by ? { by: e.by } : {}),
   });
@@ -199,3 +215,28 @@
     if (!list.length) throw new Error('There are no phases here.');
     throw new Error(`There is no phase called "${said.trim().slice(0, 40)}" (the phases are ${list.map((p) => p.label || p.id).join(', ')}).`);
   }
+
+  // --- the clock -------------------------------------------------------------------------------------------------------------
+  // A person has one clock at a time, in every space: it is kept in the module's person scope (one key, CLOCK_KEY), so it is the same
+  // wherever they are and nobody else can read it. { spaceId, space, startedAt, askedAt }: where it runs (the id and the name the
+  // space had), when it started and when the person was last asked "Still working?" (milliseconds). Stopping turns it into an
+  // ordinary time entry in that space, so the clock never counts toward a total while it runs.
+  const CLOCK_KEY = 'clock';
+  const CLOCK_STILL_MS = 2 * 60 * 60 * 1000; // asked "Still working?" this long after the start, and after each answer
+  const msOf = (x) => (Number.isFinite(x) && x > 0 ? Math.round(x) : 0);
+  function cleanClock(v) {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+    const startedAt = msOf(v.startedAt);
+    if (!startedAt || typeof v.spaceId !== 'string' || !v.spaceId) return null;
+    return { spaceId: v.spaceId.slice(0, 64), space: tsLine(v.space, 80), startedAt, askedAt: msOf(v.askedAt) || startedAt };
+  }
+  // What a clock that stops at `now` has run: whole minutes (below 1 means nothing worth keeping), and whether it passed the limit of
+  // one entry (the minutes are then held at the limit, for the person to trim).
+  function clockRun(clock, now) {
+    const raw = Math.max(0, (Number(now) - clock.startedAt) / 60000);
+    const minutes = Math.round(raw);
+    return { minutes: Math.min(minutes, TIME_MAX_MINUTES), tooLong: minutes > TIME_MAX_MINUTES };
+  }
+  // When the person is next asked "Still working?": a set time after the start or after the last answer.
+  const clockAskAt = (clock) => Math.max(clock.startedAt, clock.askedAt) + CLOCK_STILL_MS;
+  const clockStillDue = (clock, now) => Number(now) >= clockAskAt(clock);
