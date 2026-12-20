@@ -35,6 +35,7 @@ const welcomeNoteLib = require('./welcome-note');
 const { endsWithGuestMark, endsWithAgentMark, endsWithSetupMark, hasCarriedWords } = require('./guest-door');
 const { AGENT_ONLY_PERMISSIONS, AGENT_BUILT_IN, AGENT_DEFAULTS, SETUP_BUILT_IN, SETUP_DEFAULTS } = require('./agent-routes');
 const { cleanAgentLimits } = require('./agent-log');
+const { cleanAddress: cleanEmailAddress } = require('./mail');
 
 // Image slots. Participant: what the video box shows when the camera is
 // off, plus optional overlays drawn on top while they talk, are muted, are
@@ -1173,6 +1174,13 @@ class Store {
       // they linked it. Only ever from a verified sign-in (POST /api/me/github); never on an agent; left off while they have none.
       // At most one person per GitHub id in an environment (load keeps the first, linkGithub refuses a second).
       ...(!agent && cleanGithub(u.github) ? { github: cleanGithub(u.github) } : {}),
+      // Their email address (plan-added-notices.md, step 5): set by the person only (PUT /api/me/email), and `emailConfirmed`
+      // the time they opened its confirm link, left off until then. Nothing is ever sent to an address that is not confirmed.
+      // Never on an agent or a host admin's stand-in; only the person's own answers carry it (and the owner's copy).
+      ...(!agent && !u.hostAdmin && cleanEmailAddress(u.email) ? { email: cleanEmailAddress(u.email) } : {}),
+      ...(!agent && !u.hostAdmin && cleanEmailAddress(u.email) && typeof u.emailConfirmed === 'string' && !Number.isNaN(Date.parse(u.emailConfirmed)) ? { emailConfirmed: new Date(u.emailConfirmed).toISOString() } : {}),
+      // Their notice switches (cleanNotices): left off while every one is on, the default.
+      ...(!agent && !u.hostAdmin && cleanNotices(u.notices) ? { notices: cleanNotices(u.notices) } : {}),
       // A demo person (server/demo-loader.js): made by a demo load, the only kind of account a later load may give a new
       // password. Never on a host admin's stand-in; left off for everyone else.
       ...(u.demo === true && !u.hostAdmin && !agent ? { demo: true } : {}),
@@ -2379,6 +2387,64 @@ class Store {
     delete user.github;
     this.save();
     return true;
+  }
+
+  // --- a person's email address and notice switches (plan-added-notices.md, step 5) ----------------------------------------
+  // Only the person's own routes (PUT and DELETE /api/me/email, PATCH /api/me/notices, the confirm and turn-off links) change
+  // them. An address is never looked up: two accounts may share one.
+
+  // Sets `key`'s address: a new one is unconfirmed; the same one (any letter case) keeps its confirmation. Answers the user.
+  setEmail(key, address) {
+    const user = this.userByKey(key);
+    if (!user) throw new StoreError('no such user', 404);
+    if (user.agent || user.hostAdmin) throw new StoreError('This account has no email address.', 403);
+    const clean = cleanEmailAddress(address);
+    if (!clean) throw new StoreError('Give your email address, such as ana@example.com.');
+    const same = typeof user.email === 'string' && user.email.toLowerCase() === clean.toLowerCase();
+    if (!same) delete user.emailConfirmed;
+    user.email = clean;
+    this.save();
+    return user;
+  }
+
+  // Takes the address and its confirmation off. Answers whether there was one.
+  removeEmail(key) {
+    const user = this.userByKey(key);
+    if (!user || !user.email) return false;
+    delete user.email;
+    delete user.emailConfirmed;
+    this.save();
+    return true;
+  }
+
+  // Marks the address confirmed, at `at`. Answers the user.
+  confirmEmail(key, at = new Date().toISOString()) {
+    const user = this.userByKey(key);
+    if (!user || !user.email) throw new StoreError('no such address', 404);
+    user.emailConfirmed = at;
+    this.save();
+    return user;
+  }
+
+  // Their switches, every kind and both ways: { added: { bell, email }, role: {...}, named: {...} }.
+  noticeSwitches(user) {
+    const stored = user && cleanNotices(user.notices);
+    return Object.fromEntries(NOTICE_KINDS.map((k) => [k, { bell: stored ? stored[k].bell : true, email: stored ? stored[k].email : true }]));
+  }
+
+  // Applies `patch` ({ <kind>: { bell?, email? } }, already checked by the route) and answers the switches.
+  setNoticeSwitches(key, patch) {
+    const user = this.userByKey(key);
+    if (!user) throw new StoreError('no such user', 404);
+    const next = this.noticeSwitches(user);
+    for (const [kind, ways] of Object.entries(patch || {})) {
+      if (!NOTICE_KINDS.includes(kind) || !ways || typeof ways !== 'object') continue;
+      for (const way of NOTICE_WAYS) if (typeof ways[way] === 'boolean') next[kind][way] = ways[way];
+    }
+    const clean = cleanNotices(next);
+    if (clean) user.notices = clean; else delete user.notices;
+    this.save();
+    return this.noticeSwitches(user);
   }
 
   // Map(GitHub account id -> person key) of everyone here who linked one: what the issue pull matches assignees by.
@@ -3637,6 +3703,21 @@ function cleanGithub(raw) {
   if (typeof raw.at !== 'string' || Number.isNaN(Date.parse(raw.at))) return null;
   return { id: raw.id, login: raw.login, at: new Date(raw.at).toISOString() };
 }
+// A person's notice switches (plan-added-notices.md): the kinds of notice, and for each the bell and email, true or false.
+// The whole set, or null when every switch is on (the default, which is not stored).
+const NOTICE_KINDS = Object.freeze(['added', 'role', 'named']);
+const NOTICE_WAYS = Object.freeze(['bell', 'email']);
+function cleanNotices(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const out = {};
+  let allOn = true;
+  for (const k of NOTICE_KINDS) {
+    const r = raw[k] && typeof raw[k] === 'object' ? raw[k] : {};
+    out[k] = { bell: r.bell !== false, email: r.email !== false };
+    if (!out[k].bell || !out[k].email) allOn = false;
+  }
+  return allOn ? null : out;
+}
 // The people as loaded, with at most one per GitHub id: a later record that names an id already linked loses its link.
 function oneGithubEach(users) {
   const seen = new Set();
@@ -3671,7 +3752,7 @@ class StoreError extends Error {
 }
 
 module.exports = {
-  SPACE_NAME_MAX,
+  SPACE_NAME_MAX, NOTICE_KINDS, NOTICE_WAYS, cleanNotices,
   Store, StoreError, AGENT_CANT_BE, SLOTS, PARTICIPANT_SLOTS, CHARACTER_SLOTS, SPACE_PROFILES, SPACE_PROFILE_SLOTS,
   LEGACY_SLOTS, SITE_IMAGES, ROLES, ASSIGNABLE_ROLES, hasOwnerRights, ROLE_PERMISSIONS, IMAGE_TYPES, MAX_IMAGE_BYTES, DEFAULT_BORDER_COLOR, LOBBY, randomToken, cleanText, cleanLogin,
   sanitizeMfa, CURRENCIES, QUALITY_OPTIONS, SCREEN_QUALITY_OPTIONS, LANGUAGES, BUILTIN_THEME_IDS: BUILTIN_THEMES.map((t) => t.id), displayNameProblem,

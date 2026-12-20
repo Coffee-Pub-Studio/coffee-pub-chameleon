@@ -50,6 +50,7 @@ const crypto = require('crypto');
 const { LinkError, Window, ENDED, embedOrigin, embedAllowed, EMBED_ORIGINS_MAX } = require('./share-links');
 const busyTimes = require('./busy-times');
 const ics = require('./ics');
+const { EMAIL_RE } = require('./mail'); // an email address's shape: the one copy
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -78,7 +79,6 @@ const PAGE_FIELDS = ['title', 'description', 'showAs', 'space', 'on', 'lengths',
 const BOOK_FIELDS = ['start', 'length', 'name', 'email', 'answers', 'tz', 'stamp', 'website'];
 const QUESTION_ID_RE = /^[a-z0-9]{1,12}$/;
 const HM_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$|^24:00$/;
-const EMAIL_RE = /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[^\s@<>()[\]\\,;:"]{2,}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 // Control characters (a line break and a tab only where text may run over lines), the invisible ones that turn text
 // around, and anything that reads as an HTML tag, a comment or a declaration.
