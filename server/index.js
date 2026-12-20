@@ -114,7 +114,7 @@ const { createDeletePath, UNDO_WHY, keyOfChange } = require('./delete-path');
 const { partOf: objectPartOf, partKeysOf } = require('./object-parts');
 const { createMcp, isMcpPath, isToolCall, mcpTakesLarge } = require('./mcp');
 const { createOauth } = require('./oauth');
-const { DEFAULT_THEME, Store, StoreError, AGENT_CANT_BE, SLOTS, PARTICIPANT_SLOTS, CHARACTER_SLOTS, SPACE_PROFILES, SPACE_PROFILE_SLOTS, LEGACY_SLOTS, SITE_IMAGES, ROLE_PERMISSIONS, hasOwnerRights, IMAGE_TYPES, MAX_IMAGE_BYTES, LOBBY, randomToken, cleanText, cleanLogin, UNNAMED_ENVIRONMENT, MAX_EXTERNAL_CALENDARS, displayNameProblem } = require('./store');
+const { DEFAULT_THEME, Store, NOTICE_KINDS, NOTICE_WAYS, StoreError, AGENT_CANT_BE, SLOTS, PARTICIPANT_SLOTS, CHARACTER_SLOTS, SPACE_PROFILES, SPACE_PROFILE_SLOTS, LEGACY_SLOTS, SITE_IMAGES, ROLE_PERMISSIONS, hasOwnerRights, IMAGE_TYPES, MAX_IMAGE_BYTES, LOBBY, randomToken, cleanText, cleanLogin, UNNAMED_ENVIRONMENT, MAX_EXTERNAL_CALENDARS, displayNameProblem } = require('./store');
 // The phase timeline rule (plan-one-bar.md, step 1), the one copy the pages use too.
 const phaseRule = require('../public/phases.js');
 const phaseMeasure = require('./phase-measure.js'); // a phase's Done switch and the count of the goals that name it (plan-templates-redesign.md, step 6)
@@ -131,6 +131,7 @@ const { currencyCodes } = require('./currencies');
 const agreementsLib = require('./agreements');
 const welcomeNote = require('./welcome-note');
 const guestDoorLib = require('./guest-door');
+const mailLib = require('./mail');
 const { endsWithAgentMark, hasCarriedWords } = guestDoorLib;
 
 const {
@@ -416,6 +417,19 @@ const agentSetupAsked = String(AGENT_SETUP).trim() === 'true';
 const setupOn = agentTokensOn && agentSetupAsked;
 if (!agentSetupAsked && !['', 'false'].includes(String(AGENT_SETUP).trim())) { console.warn(`AGENT_SETUP=${String(AGENT_SETUP).trim().slice(0, 40)} is not true or false: set-up agents stay off.`); startLine('warn', START_SAY.agentSetupBad); }
 if (agentSetupAsked && !agentTokensOn) { console.warn('AGENT_SETUP=true needs AGENT_TOKENS=true too: set-up agents stay off.'); startLine('warn', START_SAY.agentSetupAlone); }
+// Email (plan-added-notices.md, step 5; server/mail.js): SMTP_URL and MAIL_FROM, read once, the same for every environment.
+// Unset, email is off: nothing is ever sent and everything else works as before. Said once at start: the mail server's
+// host name on the console, never its user or password; the server log's line is a fixed sentence.
+const mailConfig = mailLib.readMailConfig(process.env);
+const mail = mailLib.createMail({
+  config: mailConfig,
+  onLine: ({ level, reason, detail, env, person }) => {
+    const target = environments.get(env || DEFAULT_SLUG);
+    environmentLine({ area: 'server', level, reason, detail, who: person }, target);
+  },
+});
+if (mailConfig.problem) { console.warn(mailConfig.problem); startLine('warn', mailConfig.problem); }
+if (mail.on) { console.log(`Email is on (${mailConfig.host}).`); startLine('info', mailLib.LOG_SAY.on); } else { console.log('Email is off.'); startLine('info', mailLib.LOG_SAY.off); }
 // Every agent's default limits and the ceiling no agent may pass (plan-agent-limits.md): read once, the same for every
 // environment; each line names its variable, never its value.
 const AGENT_SERVER_LIMITS = readAgentLimits(process.env, (line) => { console.warn(line); startLine('warn', line); });
@@ -5477,6 +5491,9 @@ app.get('/api/me', requireUser, (req, res) => {
     mfaBypass: mfaBypassApplies(user),
     // Their own linked GitHub account ({ login } or null) and whether one can be linked here (plan-github-full-sync.md, section 4).
     ...githubMeView(user),
+    // Email (plan-added-notices.md, step 5): whether this server can send it, their own address ({ address, confirmed } or
+    // null; only ever in this answer, which is their own) and their notice switches.
+    ...mailMeView(user),
   });
 });
 
@@ -5502,6 +5519,104 @@ app.patch('/api/me', (req, res, next) => (!currentUser(req) && hasGuestAccess(re
   const theme = has('theme') ? store.setPersonTheme(user.key, body.theme) : store.personTheme(user);
   themeEvents.emit('mode', { userKey: user.key, themeMode: mode, theme });
   res.json({ user: publicUser(req, store.userByKey(user.key), { self: true }), themeMode: environmentThemeMode() });
+});
+
+// --- a person's email address and notice switches (plan-added-notices.md, step 5; server/mail.js) ---------------------------
+// Only ever the caller's own account: the body names no person, and nobody else (an owner, the admin) can read or set
+// anyone's address through these. An address is never looked up and no answer depends on whether it is known anywhere.
+//   PUT    /api/me/email          { address }  200 { email: { address, confirmed } }, and a confirm link is sent to it (none
+//                                              when it is the address already confirmed); 400, 409 email off, 429, 502
+//   DELETE /api/me/email                       200 { email: null }
+//   PATCH  /api/me/notices        { <added|role|named>: { bell?, email? } }  200 { notices }; 400; 409 email on with email off
+//   GET    /email/confirm/<token>              a page: confirmed, or the link has ended (410)
+//   GET    /email/off/<token>                  a page with one button; POST (the button, and List-Unsubscribe's one click)
+//                                              turns every email switch off
+// A guest, an agent, the host admin's stand-in and a demo account: 403.
+const mailEmailView = (user) => (user && user.email ? { address: user.email, confirmed: Boolean(user.emailConfirmed) } : null);
+function mailMeView(user) {
+  return { mailOn: mail.on, email: mailEmailView(user), notices: store.noticeSwitches(user) };
+}
+function mailPerson(req, res, next) {
+  const user = currentUser(req);
+  if (!user && hasGuestAccess(req)) return res.status(403).json({ error: `${word('guest', { many: true, cap: true })} have no email address here.` });
+  if (!user) return res.status(401).json({ error: 'sign in first' });
+  if (user.agent) return res.status(403).json({ error: mailLib.SAY.agents });
+  if (user.hostAdmin) return res.status(403).json({ error: mailLib.SAY.standIn });
+  if (user.demo) return res.status(403).json({ error: mailLib.SAY.demo });
+  next();
+}
+const MAIL_REFUSAL_SAY = { off: mailLib.SAY.mailOff, confirmHour: mailLib.SAY.confirmHour, personDay: mailLib.SAY.personDay, environmentDay: mailLib.SAY.environmentDay };
+const mailEnvKey = () => currentEnvironment().slug || '';
+const mailFromName = () => mailLib.fromNameOf(store.settings.environmentName, PRODUCT_NAME);
+app.put('/api/me/email', mailPerson, async (req, res) => {
+  if (!mail.on) return res.status(409).json({ error: mailLib.SAY.mailOff });
+  const body = req.body;
+  if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some((k) => k !== 'address')) return res.status(400).json({ error: mailLib.SAY.giveAddress });
+  const address = mailLib.cleanAddress(body.address);
+  if (!address) return res.status(400).json({ error: mailLib.SAY.giveAddress });
+  const user = currentUser(req);
+  // The address they have confirmed already: nothing to send.
+  if (user.email && user.emailConfirmed && user.email.toLowerCase() === address.toLowerCase()) return res.json({ email: mailEmailView(user) });
+  const env = mailEnvKey();
+  const why = mail.refusal({ env, person: user.key, kind: 'confirm' });
+  if (why) return res.status(why === 'off' ? 409 : 429).json({ error: MAIL_REFUSAL_SAY[why] });
+  const saved = store.setEmail(user.key, address);
+  const token = mailLib.makeLinkToken(store.sessionSecret, { purpose: 'confirm', env, person: user.key, address: saved.email });
+  const message = mailLib.confirmMessage({ environmentName: store.settings.environmentName, link: `${baseUrl(req)}/email/confirm/${token}` });
+  const sent = await mail.send({ env, person: user.key, kind: 'confirm', to: saved.email, fromName: mailFromName(), replyTo: mailLib.replyToOf(store.users), ...message });
+  // The address's own daily cap ('address') answers as if it went: the answer never tells whether others used the address.
+  if (!sent.sent && MAIL_REFUSAL_SAY[sent.why]) return res.status(429).json({ error: MAIL_REFUSAL_SAY[sent.why] });
+  if (!sent.sent && sent.why !== 'address') return res.status(502).json({ error: mailLib.SAY.sendFailed });
+  res.json({ email: mailEmailView(store.userByKey(user.key)) });
+});
+app.delete('/api/me/email', mailPerson, (req, res) => {
+  store.removeEmail(currentUser(req).key);
+  res.json({ email: null });
+});
+app.patch('/api/me/notices', mailPerson, (req, res) => {
+  const body = req.body;
+  const kinds = NOTICE_KINDS;
+  const ways = NOTICE_WAYS;
+  const okWays = (v) => v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length > 0 && Object.entries(v).every(([w, on]) => ways.includes(w) && typeof on === 'boolean');
+  if (!body || typeof body !== 'object' || Array.isArray(body) || !Object.keys(body).length || !Object.entries(body).every(([k, v]) => kinds.includes(k) && okWays(v))) {
+    return res.status(400).json({ error: mailLib.SAY.noticesShape });
+  }
+  const turnsEmailOn = Object.values(body).some((v) => v.email === true);
+  if (turnsEmailOn && !mail.on) return res.status(409).json({ error: mailLib.SAY.mailOff });
+  const user = currentUser(req);
+  if (turnsEmailOn && !(user.email && user.emailConfirmed)) return res.status(400).json({ error: mailLib.SAY.needConfirmed });
+  res.json({ notices: store.setNoticeSwitches(user.key, body) });
+});
+// The confirm and turn-off links' pages: one of our own sentences, never anything from the request.
+function mailLinkPage(res, status, sentence, { form = null, back = true } = {}) {
+  const button = form ? `<form method="post" action="${escapeXml(form)}"><button type="submit">${escapeXml(mailLib.SAY.offButton)}</button></form>` : '';
+  const link = back ? '<p><a href="/profile#notices">Open Profile</a></p>' : '';
+  res.status(status).set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex', ...NOT_FRAMED })
+    .send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeXml(PRODUCT_NAME)}</title></head><body style="font:16px system-ui,sans-serif;margin:2em;text-align:center"><p>${escapeXml(sentence)}</p>${button}${link}</body></html>`);
+}
+// The account a link is for, while the link is good: the same environment, purpose and address it was made for, and an
+// account that may have an address. Else null, whatever the reason.
+function mailLinkPerson(token, purpose) {
+  const read = mailLib.readLinkToken(store.sessionSecret, token, { purpose, env: mailEnvKey() });
+  const user = read && store.userByKey(read.person);
+  if (!user || user.agent || user.hostAdmin || user.demo || !user.email || mailLib.addressKey(user.email) !== read.addressKey) return null;
+  return user;
+}
+app.get('/email/confirm/:token', (req, res) => {
+  const user = mailLinkPerson(req.params.token, 'confirm');
+  if (!user) return mailLinkPage(res, 410, mailLib.SAY.ended);
+  if (!user.emailConfirmed) store.confirmEmail(user.key);
+  mailLinkPage(res, 200, mailLib.SAY.confirmed);
+});
+app.get('/email/off/:token', (req, res) => {
+  if (!mailLinkPerson(req.params.token, 'off')) return mailLinkPage(res, 410, mailLib.SAY.ended);
+  mailLinkPage(res, 200, mailLib.SAY.offAsk, { form: `/email/off/${req.params.token}`, back: false });
+});
+app.post('/email/off/:token', (req, res) => {
+  const user = mailLinkPerson(req.params.token, 'off');
+  if (!user) return mailLinkPage(res, 410, mailLib.SAY.ended);
+  store.setNoticeSwitches(user.key, Object.fromEntries(NOTICE_KINDS.map((k) => [k, { email: false }])));
+  mailLinkPage(res, 200, mailLib.SAY.offDone);
 });
 
 // The themes a person may choose from, for their own choice: { themes: [{ id, name }], theme, environmentTheme }, where `theme`
