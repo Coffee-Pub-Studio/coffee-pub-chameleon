@@ -477,12 +477,13 @@ async function main() {
     expect(made && made.warning === WARNING, `the warning reads "${made && made.warning}"`);
     expect(made && made.copy && made.title === 'Token for Claude (agent)', `the dialog's title is "${made && made.title}" or Copy is missing`);
     const token = made ? made.token : '';
-    expect(await tab.eval(`[...document.querySelectorAll('dialog.agent-token-dialog p.hint')].some((e) => /^Works for 1 year, until [A-Z][a-z]{2} \\d{1,2}, \\d{4}\\. Keep it as a secret, never in a chat\\.$/.test(e.textContent))`), 'the token window does not say "Works for 1 year, until <date>."');
-    expect(await tab.eval(`(() => { const d = document.querySelector('dialog.agent-token-dialog'); const end = [...d.querySelectorAll('p.hint')].find((e) => e.textContent.startsWith('Works for')); return !!end && !!(end.compareDocumentPosition(d.querySelector('.agent-connect')) & Node.DOCUMENT_POSITION_FOLLOWING); })()`), 'the end is not above the Connect an app steps');
+    expect(await tab.eval(`[...document.querySelectorAll('dialog.agent-token-dialog p.hint')].some((e) => /^Ends [A-Z][a-z]{2} \\d{1,2}, \\d{4}\\. Keep it secret, never in a chat\\.$/.test(e.textContent))`), 'the token window does not say "Ends <date>." (1 year)');
+    expect(await tab.eval(`(() => { const d = document.querySelector('dialog.agent-token-dialog'); const end = [...d.querySelectorAll('p.hint')].find((e) => e.textContent.startsWith('Ends ')); return !!end && !!(end.compareDocumentPosition(d.querySelector('.agent-connect')) & Node.DOCUMENT_POSITION_FOLLOWING); })()`), 'the end is not above the Connect an app steps');
     expect((await call('admin', 'GET', `/api/users/${agent.key}/token`)).json.token.lifetime === '1y', 'the page did not send the chosen lifetime (expires) with the request');
     {
       const guide = await tab.eval(`(() => { const d = document.querySelector('dialog.agent-token-dialog[open]'); const sel = d.querySelector('[data-agent-route]'); const shown = [...d.querySelectorAll('[data-agent-route-view]')].filter((p) => !p.hidden).map((p) => p.dataset.agentRouteView); return { live: d.querySelector('[data-agent-connected]').textContent, route: sel && sel.value, shown, first: d.querySelector('.agent-first .agent-copy-text').textContent, link: d.querySelector('a[href]').href, file: d.querySelector('details.agent-file') && !d.querySelector('details.agent-file').open, tries: [...d.querySelectorAll('.agent-try li')].length, safe: [...d.querySelectorAll('p.hint')].some((e) => e.textContent === "Put a token only in your own terminal or the app's form, never in a chat.") }; })()`);
-      expect(guide.route === 'code' && guide.shown.join() === 'code', `the token window opens on route ${guide.route} (${guide.shown}), not the terminal route`);
+      // Thomas, 2026-12-20: the token window opens on An app that signs in, as the agent's page does, never on Claude Code.
+      expect(guide.route === 'signin' && guide.shown.join() === 'signin', `the token window opens on route ${guide.route} (${guide.shown}), not An app that signs in`);
       expect(guide.live === 'Not connected yet', `the window's live line reads "${guide.live}" before any use`);
       expect(guide.first === 'Use the chameleon tools. Which spaces can you see, and what is in the to-do list?' && guide.safe, 'the window does not show the first question and the one safety line');
       expect(guide.link === 'https://code.claude.com/docs' && guide.file && guide.tries === 3, 'the setup-guide link, the closed project-file disclosure or the three things to try are not as written');
@@ -886,7 +887,8 @@ async function main() {
       const page = `/admin#agent/${ag.key}`;
       const stored = () => call('admin', 'GET', `/api/users/${ag.key}/token`, undefined, exp);
       const DATE = '[A-Z][a-z]{2} \\d{1,2}, \\d{4}';
-      const state = async (t) => ({ line: await text(t, '[data-agent-token-state]'), warn: await text(t, '[data-agent-ending]'), warnHidden: await hiddenOf(t, '[data-agent-ending]'), used: await text(t, '[data-agent-used]'), make: await text(t, '[data-agent="make"]') });
+      const state = async (t) => ({ line: await text(t, '[data-agent-token-state]'), warn: await text(t, '[data-agent-ending]'), warnHidden: await hiddenOf(t, '[data-agent-ending]'), used: await text(t, '[data-agent-used]'), make: await text(t, '[data-agent="make"]'), next: await t.eval(`[...document.querySelectorAll('#agent-page [data-agent-next] li')].map((l) => l.textContent)`), nextHidden: await hiddenOf(t, '[data-agent-next]'), live: await text(t, '#agent-page [data-agent-connected]') });
+      const TOKEN_STEPS = "Choose how long it should work, then press Make a new token.|Copy the token. It is shown once.|Paste it in the app's own form or command, never in a chat.";
       let t = await open(1280, 'dark', 'admin', exp);
       await go(t, page);
       await t.waitFor('[data-agent="make"]');
@@ -895,7 +897,7 @@ async function main() {
       await shot(t, 'agent-page-make-token-never-1280-dark');
       await press(t, '[data-agent="make"]');
       expect(await waitDialog(t, true), 'Make token (never) showed no dialog');
-      expect(await t.eval(`[...document.querySelectorAll('dialog.agent-token-dialog p.hint')].some((e) => e.textContent === 'Never expires. Keep it as a secret, never in a chat.')`), 'the token window does not say "Never expires."');
+      expect(await t.eval(`[...document.querySelectorAll('dialog.agent-token-dialog p.hint')].some((e) => e.textContent === 'Never expires. Keep it secret, never in a chat.')`), 'the token window does not say "Never expires."');
       expect(!(await t.eval(`document.querySelector('dialog.agent-token-dialog').textContent.includes('NaN') || document.querySelector('dialog.agent-token-dialog').textContent.includes('Invalid')`)), 'a never-expires window shows NaN or an invalid date');
       const never = (await stored()).json.token;
       expect(never.lifetime === 'never' && never.expiresAt === null, `the page did not send expires: never (stored ${JSON.stringify(never)})`);
@@ -907,14 +909,21 @@ async function main() {
       await press(t, '[data-agent="make"]');
       expect(await waitDialog(t, true), 'Make token (default) showed no dialog');
       const secret = await t.eval(`document.querySelector('dialog.agent-token-dialog .agent-token-value').textContent`);
-      const hintRe = `^Works for 30 days, until ${DATE}\\. Keep`;
-      expect(await t.eval(`[...document.querySelectorAll('dialog.agent-token-dialog p.hint')].some((e) => new RegExp(${JSON.stringify(hintRe)}).test(e.textContent))`), 'the default token window does not say "Works for 30 days, until <date>."');
-      expect((await stored()).json.token.lifetime === '30d', 'the default was not 30 days');
+      // The window's end is the stored token's own end (the same date the Token card shows), never "Never expires." for 30 days.
+      const madeEnd = (await stored()).json.token;
+      const endLine = await t.eval(`document.querySelector('dialog.agent-token-dialog [data-agent-token-ends]').textContent`);
+      expect(madeEnd.lifetime === '30d' && madeEnd.expiresAt !== null, `the default was not 30 days (stored ${JSON.stringify(madeEnd)})`);
+      expect(new RegExp(`^Ends ${DATE}\\. Keep it secret, never in a chat\\.$`).test(endLine) && endLine.includes(await t.eval(`new Date(${JSON.stringify(madeEnd.expiresAt)}).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })`)), `the 30-day token window's end reads "${endLine}"`);
+      expect(await t.eval(`document.querySelector('dialog.agent-token-dialog [data-agent-route]').value`) === 'signin', 'the token window (made from the lifetime block) does not open on An app that signs in');
       await press(t, '[data-agent="token-done"]');
       expect(await waitDialog(t, false), 'Done did not close the window (30 days)');
       expect(!(await t.eval(`document.documentElement.outerHTML.includes(${JSON.stringify(secret)}) || document.body.innerText.includes(${JSON.stringify(secret)})`)), 'the 30-day token is on the page after Done');
       st = await state(t);
       expect(new RegExp(`^Works for 30 days, until ${DATE}\\.$`).test(st.line) && st.warnHidden && !/NaN|Invalid/.test(st.line), `a 30-day token reads ${JSON.stringify(st)}`);
+      expect(st.nextHidden && st.next.length === 0 && /^Not connected yet$/.test(st.live), `a 30-day token shows steps or a wrong live line: ${JSON.stringify(st)}`);
+      await go(t, '/admin#users');
+      await waitText(t, `[data-key="${ag.key}"] [data-name]`, '(agent)');
+      expect(await hiddenOf(t, `[data-key="${ag.key}"] [data-token-end]`), 'a 30-day token\'s Users row shows a token status');
       await t.close();
       // Stored tokens with an end in 3 days, then one that has passed.
       const restartWith = async (createdAt, expiresAt) => {
@@ -932,17 +941,28 @@ async function main() {
       await go(t, page);
       await t.waitFor('[data-agent="make"]');
       st = await state(t);
-      expect(st.warn === 'This token ends in 3 days. Make a new token before then, and update your app with it.' && !st.warnHidden && st.make === 'Make a new token', `a token ending in 3 days reads ${JSON.stringify(st)}`);
+      expect(new RegExp(`^Ends in 3 days \\(${DATE}\\)\\. Make a new token before then\\.$`).test(st.warn) && !st.warnHidden && st.make === 'Make a new token', `a token ending in 3 days reads ${JSON.stringify(st)}`);
+      expect(st.next.join('|') === TOKEN_STEPS && !st.nextHidden, `a token ending in 3 days shows the steps ${JSON.stringify(st.next)}`);
+      expect(/^Connected|^Not connected yet$/.test(st.live), `a token ending in 3 days has the live line "${st.live}"`);
       expect(new RegExp(`^Works for 30 days, until ${DATE}\\.$`).test(st.line), `the near-end line reads "${st.line}"`);
       expect(await t.eval(`(() => { const w = document.querySelector('[data-agent-ending]'); const b = document.querySelector('[data-agent="make"]'); return w.closest('.panel') === b.closest('.panel') && !!(w.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING); })()`), 'the warning is not in the Token section above the Make a new token button');
       await shot(t, 'agent-page-token-ends-soon-1280-dark');
+      await go(t, '/admin#users');
+      expect(await waitText(t, `[data-key="${ag.key}"] [data-token-end]`, 'Token ends in 3 days'), 'the Users row does not say "Token ends in 3 days"');
+      expect(await t.eval(`document.querySelector('[data-key="${ag.key}"] [data-token-end]').dataset.tone`) === 'warn', 'the "Token ends in 3 days" status is not in the warn tone');
       await t.close();
       await restartWith(new Date(NOW - 30 * DAY).toISOString(), new Date(NOW - 3600000).toISOString());
       t = await open(1280, 'dark', 'admin', exp);
       await go(t, page);
       await t.waitFor('[data-agent="make"]');
       st = await state(t);
-      expect(st.warn === 'This token has ended. Make a new token.' && !st.warnHidden && st.make === 'Make a new token' && /^The token ended /.test(st.line), `an ended token reads ${JSON.stringify(st)}`);
+      expect(st.warn === "This token has ended. The app can't connect." && !st.warnHidden && st.make === 'Make a new token' && /^The token ended /.test(st.line), `an ended token reads ${JSON.stringify(st)}`);
+      expect(st.next.join('|') === TOKEN_STEPS && !st.nextHidden, `an ended token shows the steps ${JSON.stringify(st.next)}`);
+      // The live line never says Connected once the token has ended (Thomas, 2026-12-20: it said "Connected, 2 hours ago").
+      expect(st.live === 'Not connected: the token ended', `an ended token's live line reads "${st.live}"`);
+      await go(t, '/admin#users');
+      expect(await waitText(t, `[data-key="${ag.key}"] [data-token-end]`, 'Token ended'), 'the Users row does not say "Token ended"');
+      expect(await t.eval(`document.querySelector('[data-key="${ag.key}"] [data-token-end]').dataset.tone`) === 'danger', 'the "Token ended" status is not in the danger tone');
       await shot(t, 'agent-page-token-ended-1280-dark');
       expect(t.problems.length === 0, `lifetime block: ${t.problems.join('; ')}`);
       await t.close();

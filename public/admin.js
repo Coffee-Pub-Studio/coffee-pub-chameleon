@@ -16,7 +16,7 @@ import { fileText } from '/file-text.js';
 import { rowTabs } from '/page-tabs.js';
 import { createSettingsPlace, writePreview, moreHtml } from '/settings-place.js';
 import { previewWelcome } from '/welcome-note.js';
-import { mountAgentPage, agentName } from '/agent-page.js';
+import { mountAgentPage, agentName, wayInStatus } from '/agent-page.js';
 import { drawMadeMark } from '/made-mark.js';
 import { moduleConfigMarkup, drawModuleConfig, drawPlaceSwitches } from '/module-config.js';
 import { nav } from '/nav-bar.js';
@@ -469,6 +469,12 @@ function fill(card, user) {
   // your own row (it would sign you out here; your profile has it).
   card.querySelector('[data-action="link"]').hidden = agent || user.role === 'admin' || (me && me.key === user.key);
   card.querySelector('[data-off]').hidden = !(agent && user.off === true);
+  // An agent whose token or sign-in ends within 7 days, or has ended: "Token ends in 3 days", "Token ended" (agent-page.js).
+  const ends = agent ? wayInStatus(user.wayIn) : { text: '', tone: '' };
+  const endChip = card.querySelector('[data-token-end]');
+  endChip.textContent = ends.text;
+  endChip.dataset.tone = ends.tone;
+  endChip.hidden = !ends.text;
   card.querySelector('[data-mfa]').hidden = agent || !user.mfaEnrolled;
   // Whether they have a calendar feed (plan-google-calendar.md): never the address, only on or off, with Turn off.
   const feedOn = !agent && Boolean(feeds.get(user.key)?.on);

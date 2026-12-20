@@ -111,6 +111,10 @@ class ModuleHooks extends EventEmitter {
     // What the host has already announced about the bundled modules (server/module-notices.js): null until the first run.
     this.announcedFile = path.join(modulesDir, 'announced.json');
     this.announced = fs.existsSync(this.announcedFile) ? this.read(this.announcedFile, null) : null;
+    // Which agents were told their token or sign-in ends (server/module-notices.js, planTokenEnds): { <agent>: { wayIn, stage, at } }.
+    this.tokenEndsFile = path.join(modulesDir, 'token-ends.json');
+    this.tokenEnds = this.read(this.tokenEndsFile, {});
+    if (!this.tokenEnds || typeof this.tokenEnds !== 'object' || Array.isArray(this.tokenEnds)) this.tokenEnds = {};
     this.timer = null;
     // Runs the timer's work inside this environment (server/index.js sets it to envContext.run for the environment),
     // so what a fired schedule tells its listeners reads this environment's services, not none.
@@ -360,6 +364,11 @@ class ModuleHooks extends EventEmitter {
     if (!this.announced) return false;
     this.saveAnnounced({ ...this.announced, agentActions });
     return true;
+  }
+
+  saveTokenEnds(record) {
+    this.tokenEnds = record;
+    this.write(this.tokenEndsFile, record);
   }
 
   list(userKey) {
