@@ -4,7 +4,8 @@
 store, the rights, the routes), experience-design (Roles, Set up, the member lists) and the Travel module agent (who
 is traveling).
 
-**Status:** Draft for Thomas, 2026-12-20. Nothing is decided and nothing is built. The idea came from Thomas, spoken on
+**Status:** Draft for Thomas, 2026-12-20. Four questions are decided (Q1, Q2, Q3, Q8; see Decisions) and eleven are
+still open with leans. Nothing is built. The idea came from Thomas, spoken on
 2026-12-20 (the wording is as relayed, not checked): in a travel space some people travel, some contribute without
 traveling (a travel agent) and some only look, and today that is not supported. He does not want travel to define its
 own roles. He wants "other levels of roles" for all spaces, one shared ladder, with each template relabelling them
@@ -12,7 +13,22 @@ own roles. He wants "other levels of roles" for all spaces, one shared ladder, w
 need." He sees all spaces letting people in to view but not edit, beside moderator and member, and suggested the word
 "visitor". Travel is the benchmark. Added the same day, typed: "there may be a world where we create the roles, but we
 can then attach different flags to a role. For instance, a traveler is just a member that has the traveler flag set."
-Both shapes are laid out below as options A and B.
+Both shapes are laid out below as options A and B; Thomas chose B on the same day.
+
+## Decisions
+
+Thomas, 2026-12-20, answering the draft's questions:
+
+1. **The new level is named `visitor`** (question 1). The code word and the word a person reads are both Visitor, his
+   word. Today's door switch "Visiting guests" gets another name: "Guests from the sign-in page" (the planner's
+   suggestion, not Thomas's wording; he may change it). CLAUDE.md's Roles list gains Visitor when step 1 builds the
+   level, not before.
+2. **Ladder plus flags, option B** (question 2). The ladder is about rights only; flags say who something is for and
+   never change what someone may edit.
+3. **A visitor may post in Chat and writes nowhere else** (question 3). The planner's lean was never; Thomas chose
+   "chat allowed". Every module's write permission is locked off for visitors except Chat's send and post permissions.
+4. **The level is stored on the person, per space** (question 8): `users[].spaces[<space id>].level` replaces the
+   moderator tick. `space.members` is left alone.
 
 ## The idea
 
@@ -76,19 +92,19 @@ Both options share this ladder. Levels in a space, top down. The first two and t
 | Owner (and the admin) | `owner`, `admin` | the account | Everything, every space. Unchanged. |
 | Moderator | `moderator` | per space | Member's rights plus the Moderator column. Unchanged, but stored as a level, not a tick. |
 | Member | `member` | per space, the default | Read and write what the modules allow members. Unchanged defaults. |
-| Visitor (new) | `visitor` | per space | Enter, read what the modules let them read, read Chat. Never write. |
+| Visitor (new) | `visitor` | per space | Enter, read what the modules let them read, read and post in Chat. Writes nowhere else. |
 | Guest | `guest` | no account | Unchanged. |
 
 Agents and set-up agents keep their own columns; see "Agents" below.
 
-The new level is the one Thomas named. "Visitor" is his word; the code name is the open question 1, because `viewer`
-is already the code word for the person an access check is about (`mayEnter(viewer, space)`), and "Visiting guests"
-is already a switch label for door guests.
+The new level is `visitor` (decided, question 1). `viewer` stays the code word for the person an access check is
+about (`mayEnter(viewer, space)`), and the door switch "Visiting guests" is renamed "Guests from the sign-in page"
+(the planner's suggestion) so the two words do not collide.
 
 A visitor differs from a guest in having an account: they sign in, keep a profile, see the space on Home and Today, get
 notices, and can be raised to member without a new link. A guest stays a person with no account.
 
-## Option A: the ladder, relabelled only
+## Option A: the ladder, relabelled only (not chosen)
 
 The ladder gets one more level for "edits but does not travel": owner, moderator, member, contributor, visitor, guest.
 Travel reads member as traveler, contributor as contributor, visitor as viewer.
@@ -101,7 +117,7 @@ Travel reads member as traveler, contributor as contributor, visitor as viewer.
   question becomes a level with its own rights column, though it is not about rights.
 - **Other templates.** Games has no use for contributor; it shows as an unused column or a word that reads oddly.
 
-## Option B: the ladder plus flags
+## Option B: the ladder plus flags (chosen)
 
 The ladder stays at the five levels above, about rights only. Separately, a space may carry named flags that a person
 in it can have. A template declares its flags and their words; a module reads them. Thomas's example: a traveler is a
@@ -109,7 +125,7 @@ member with the `traveler` flag.
 
 - **Travel's three groups** become: traveler = member (or moderator) with the `traveler` flag; contributor = member
   without it; viewer = visitor. Travel's splits, counts and reminders read the flag.
-- **Flags never change rights** (the lean; question 7). What a person may edit is the ladder and the Roles grid only;
+- **Flags never change rights** (decided with question 2; question 7 stays open only for module permissions granted to a flag). What a person may edit is the ladder and the Roles grid only;
   a flag only says who something is for.
 - **What it costs.** One new store field and one new Set up control (ticks beside each person), a template field, and
   `host.people()` carrying flags. No new Roles column beyond visitor.
@@ -126,10 +142,10 @@ member with the `traveler` flag.
 | A | member and contributor | member level only | contributor, visitor | contributor unused outside travel |
 | B | member (and moderator) | whoever has the `traveler` flag | visitor | flags are per template, none shown when none declared |
 
-**Lean: option B.** "May edit" and "is traveling" are different questions, and option A ties them together so that
+"Lean" was option B, and Thomas chose it (Decisions 2). "May edit" and "is traveling" are different questions, and option A ties them together so that
 every new "who is it for" becomes a level with a rights column. B keeps the ladder short and the same in every
 space, which is what Thomas asked for ("one shared ladder"), and his addendum describes B exactly. The rest of this
-plan is written for B; the parts that change under A are marked.
+plan is written for B; the remarks about A are kept only to show what was not chosen.
 
 ## How a template relabels
 
@@ -148,21 +164,20 @@ plan is written for B; the parts that change under A are marked.
 - Under option B, travel's level words stay plain and the flag carries "traveler". A suggested set: moderator "trip
   leader", member "member", visitor "viewer", flag "traveler". The words are Thomas's (question 5).
 
-Under option A, `contributor` is added the same way, and travel relabels member as "traveler".
-
 ## Module permissions and the Roles grid
 
 - **A Visitor column** in Manage, Roles, between Member and Guest (`EDITABLE_ROLES` gains `visitor`;
-  `roleColumns` follows). Built-in defaults for a visitor: `conference` on, `chatRead` on, `chat` off, `react` on,
+  `roleColumns` follows). Built-in defaults for a visitor: `conference` on, `chatRead` on, `chat` on (decided, question 3), `react` on,
   `sendPictures`, `shareScreen`, `comment`, `privateCall`, `startAside` off, every moderation row off, `useAi` off, images
-  as a member's (question 6 asks about chat, the call and comments).
+  as a member's (question 6 still asks about the call and comments; question 3a, below, asks about pictures in Chat).
 - **A manifest may name `visitor`** in a permission's `default`. When it does not, the visitor's default is: on for the
   key the manifest names as `access.read`, when the member's default is on; off for everything else. That makes every
   bundled module view-only for visitors with no manifest edit, and keeps any write or share key off.
-- **A visitor may never write.** The lean (question 3) is a hard rule like the guest's locked rows: the key a manifest
-  names as `access.write` is locked off for the visitor column (shown with no box, as the agent column's never rows
-  are), so an owner cannot turn a visitor into a member by ticks. Without the rule, visitor is only a default and the
-  column can drift.
+- **A visitor writes nowhere but Chat** (decided, question 3). Like the guest's locked rows, the key a manifest names
+  as `access.write` is locked off for the visitor column on every module (shown with no box, as the agent column's
+  never rows are), so an owner cannot turn a visitor into a member by ticks. The exception is Chat's own send and
+  post permissions (built-in `chat`, and Chat's write key), which stay tickable and default on. What that means for
+  pictures in Chat is question 3a, still open.
 - **Per-space overrides of the grid** are not part of this plan. The level is per space; the column it reads is the
   environment's.
 
@@ -170,14 +185,14 @@ Under option A, `contributor` is added the same way, and travel relabels member 
 
 Read as code only; sizes in "Left to build".
 
-- **The level is stored per person per space.** Lean (question 8): `users[].spaces[<space id>].level`, one of
+- **The level is stored per person per space** (decided, question 8): `users[].spaces[<space id>].level`, one of
   `moderator`, `member`, `visitor`; absent reads as `member`. It replaces `permissions.moderator` (and with it
   `SPACE_PERMISSIONS` and `cleanSpacePermissions`). `space.members` stays the list of who is in, visitors included,
   so `userIsIn`, presence and the 45 readers of `.members` do not change. No migration: test data is reset, and a
   stored `permissions.moderator` is simply no longer read (CLAUDE.md, the product is unreleased).
 - **`spacePermissions(key, spaceId)`** reads the level: owner rights first, then the agent's column, then
   `roleSet(level)` (moderator keeps laying its column over member's). `spaceFlags` becomes `spaceLevel`.
-- **Flags** (option B) are stored beside the level: `users[].spaces[<space id>].flags`, an array of the template's flag
+- **Flags** are stored beside the level: `users[].spaces[<space id>].flags`, an array of the template's flag
   keys. A key the space's template does not declare is dropped on read.
 - **The routes that put a person in** take a level: Set up adding a person, `POST /api/spaces/:id/join` (joins at the
   space's `joinAs`, question 10), an approved request (`POST /api/spaces/:id/access-requests/:requestId` takes
@@ -186,7 +201,7 @@ Read as code only; sizes in "Left to build".
 - **`moderates(user, space)`** reads `level === 'moderator'`. Closed spaces still let moderators in; visitors are
   refused like members.
 - **Refusals.** A write by a visitor is the 403 every module write already gives when `moduleCan` is false; the text
-  names the level word ("Viewers can't change this trip.").
+  names the level word ("Visitors can't change this trip."). Chat posts are not refused.
 
 ## What changes in the SDK
 
@@ -210,8 +225,8 @@ Read as code only; sizes in "Left to build".
 - **A visitor in a space** sees the modules as a member does, with the module's own read-only state (most modules
   already hide edit controls when `host.can(edit)` is false; each module's behaviour with `edit` off is read as code
   only and needs a pass per module).
-- **The guest door** is unchanged. The Set up switch "Visiting guests" is renamed if the level is called visitor
-  (question 1).
+- **The guest door** is unchanged. The Set up switch "Visiting guests" is renamed "Guests from the sign-in page"
+  (decided with question 1; the wording is the planner's).
 
 ## Agents
 
@@ -247,10 +262,12 @@ read and test data is reset. Templates gain `flags`. Nothing else stored changes
   build. Step 5 must land with or before step 2 reaches people.
 - **Each module's read-only state is uneven.** A module that hides nothing when `edit` is off shows dead buttons to a
   visitor; the server still refuses the write. Needs a pass over the bundled modules.
-- **Words collide.** "Visitor" against "Visiting guests"; `viewer` against the code word in `space-access.js`.
+- **Words collide.** "Visitor" against "Visiting guests" (the switch is renamed); a person might also read "visitor"
+  and "guest" as the same thing, which the guest-versus-visitor paragraph in The ladder is there to prevent.
 - **A per-space level against an environment-wide account role.** "Member" means two things: the account's role
   (`users[].role`) and the level in a space. The plan keeps both under one word because CLAUDE.md names member as the
-  user of the environment; question 2 asks whether that is acceptable.
+  user of the environment; CLAUDE.md's Roles list gains Visitor when step 1 builds the level (decided), and the account's role and the space
+  level stay under the one word member, which is not yet put to Thomas as a question.
 - **Security.** The level decides rights; the PATCH that sets it must be owner-only (or owner and moderator), and an
   agent token must never reach it. Checked by `tools/check-access.mjs` and `tools/check-agent-matrix.mjs` extended.
 
@@ -260,14 +277,16 @@ Each step can be built and checked on its own. Sizes: S (a day or less), M (a fe
 
 1. **The level** (server-development, larger model; security; L). `level` per person per space replacing the
    moderator tick; `spacePermissions`, `moderates`, `spaceLevel`; the Visitor column and its defaults; the manifest
-   rule for `visitor` and the locked write key; `words.js` `visitor`; refusal texts.
+   rule for `visitor` and the locked write keys, with Chat's send and post permissions the exception; `words.js`
+   `visitor`; the door switch renamed "Guests from the sign-in page"; refusal texts. Also adds Visitor to the Roles
+   list in CLAUDE.md (and, per the project's rules, content-manager's documents).
 2. **Putting people in at a level** (server-development; M). Set up add, join with `joinAs`, request approval with a
    level, invites, the PATCH of a person's level; presence and `host.people()` carry `level`.
 3. **The pages** (experience-design; M). Roles' Visitor column; Set up's level choice and "New people join as";
    Approve as; the level word in the lists.
 4. **Template words** (server-development; S). `CHANGEABLE` and `SPACE_KEYS` gain `moderator` and `visitor`; the
    template editors offer them; travel's words.
-5. **Flags** (option B; server-development then experience-design; M). The template's `flags`; the stored flags; the
+5. **Flags** (server-development then experience-design; M). The template's `flags`; the stored flags; the
    PATCH; `host.space().flags`, `host.people()` flags, the picker's `flag` option; the ticks in Set up and the tags in
    the lists.
 6. **Travel reads the traveler flag** (Travel module agent; S; patch bump). Splits, counts and reminders over flagged
@@ -281,8 +300,8 @@ Each step can be built and checked on its own. Sizes: S (a day or less), M (a fe
 ## Verify
 
 - Step 1: `tools/check-access.mjs` and a new `tools/check-space-roles.mjs` (checked by a tool): one account as member
-  in space A and visitor in space B gets each column; a visitor's module write is 403; a moderator is still let into a
-  closed space and a visitor is not; the locked write key cannot be ticked for visitors.
+  in space A and visitor in space B gets each column; a visitor's module write is 403 but a Chat post is not; a moderator is still let into a
+  closed space and a visitor is not; the locked write keys cannot be ticked for visitors, and Chat's can.
 - Step 2: `tools/check-request-access.mjs` extended: approve as visitor gives the visitor level; join uses `joinAs`.
 - Step 3 and 5: the pages in a headless browser as owner, member and visitor on a throwaway server (verified live, no
   call).
@@ -309,27 +328,27 @@ Each step can be built and checked on its own. Sizes: S (a day or less), M (a fe
 
 ## What is not decided
 
-Nothing above is decided. The questions, each with a lean for Thomas to answer by choice:
+Questions 1, 2, 3 and 8 are decided (see Decisions) and kept below with their answers. The eleven others are open,
+each with a lean for Thomas to answer by choice:
 
-1. **The new level's code name and word.** (a) `visitor`, and rename the door switch "Visiting guests" to "Guests from
-   the sign-in page"; (b) `viewer`, and rename the access-check word in `space-access.js`; (c) `observer`. Lean: (a),
-   Thomas's word, and the door switch is the smaller rename. Adding it changes CLAUDE.md's Roles list, which is
-   Thomas's to approve.
-2. **Option A or B.** (a) ladder relabelled only, with contributor; (b) ladder plus flags; (c) ladder only with
-   visitor, no contributor and no flags (travel's split stays "every member"). Lean: (b). Blocks the build.
-3. **Can a visitor ever write?** (a) never: write keys locked off, as guests' library rows; (b) visitor is only
-   defaults, the grid can tick anything. Lean: (a), so "visitor" always means view-only.
+1. **Decided: `visitor`.** The door switch is renamed (planner's wording). CLAUDE.md's Roles list changes in step 1.
+2. **Decided: ladder plus flags (B).** Flags never change what someone may edit.
+3. **Decided: chat allowed.** A visitor posts in Chat and writes nowhere else; write keys are locked off except
+   Chat's send and post permissions.
+   - **3a. Open: pictures in Chat.** Does a visitor's Chat post include pictures? (a) text only, `sendPictures` stays
+     off (planner's lean: it is the one Chat write that uploads a file, and the plan's lean for visitors was
+     no sharing); (b) pictures too, `sendPictures` on. Not blocking: take (a) until Thomas says.
 4. **Which level words a template may change.** (a) moderator and visitor added; (b) also guest; (c) also owner.
    Lean: (a). Guest is shared with the door and the link and reads well everywhere.
 5. **Travel's words.** (a) moderator "trip leader", member "member", visitor "viewer", flag "traveler";
    (b) member "planner", visitor "viewer", flag "traveler"; (c) Thomas writes them. Lean: (a), since "planner" is a
    word kept out of the product (CLAUDE.md, Names).
-6. **A visitor's call and chat.** (a) see and join the call, read Chat, no sending; (b) also send chat; (c) no call,
-   read only. Lean: (a).
+6. **A visitor's call and comments.** Chat sending is decided (question 3). (a) see and join the call, no screen
+   share, no comments; (b) comments allowed too; (c) no call. Lean: (a).
 7. **Do flags change rights?** (a) never; labels and module behaviour only; (b) a module permission may be granted to
    a flag. Lean: (a). Keeps "who may edit" in one place.
-8. **Where the level is stored.** (a) `users[].spaces[<id>].level`, replacing the moderator tick; (b)
-   `space.members` becomes `[{ key, level, flags }]`. Lean: (a); (b) touches about 45 readers of `.members`.
+8. **Decided: on the person, per space.** `users[].spaces[<id>].level` replaces the moderator tick; `space.members` is
+   left alone.
 9. **Who gets a flag on joining.** (a) the template's `on` says (travel: every new member is a traveler, untick the
    agent); (b) nobody until ticked; (c) everyone. Lean: (a).
 10. **What a person joining an open space becomes.** (a) a per-space setting "New people join as", member by default;
@@ -344,4 +363,4 @@ Nothing above is decided. The questions, each with a lean for Thomas to answer b
 15. **Flags on a space whose template changes.** (a) a flag the new template does not declare is dropped on read and
     comes back if the template returns; (b) deleted. Lean: (a), it costs nothing.
 
-Questions 1, 2, 3 and 8 block step 1. Questions 5, 9 and 14 block step 5. The rest can follow the lean.
+The decided questions no longer block step 1. Questions 5, 9 and 14 block step 5. The rest can follow the lean.
