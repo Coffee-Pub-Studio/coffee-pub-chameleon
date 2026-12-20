@@ -1,7 +1,7 @@
 {
   "id": "schedule",
   "name": "Project",
-  "version": "0.1.64",
+  "version": "0.1.65",
   "content": "flush",
   "icon": "diagram-project",
   "color": "blue",

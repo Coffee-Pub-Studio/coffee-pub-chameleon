@@ -25,7 +25,7 @@ new Function('window', 'document', sdkSrc)(sdkWin, { createElement: (tag) => ({ 
 const searchText = sdkWin.createHost({ call: async () => ({}), root: { appendChild() {} }, rootElement: {} }).host.util.text;
 const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (...p) => fs.readFileSync(path.join(dir, ...p), 'utf8');
-const L = new Function('searchText', `${read('src', 'schedule-lib.js')}\nreturn { scClean, scRowsByOk, scSearchOn, scSearchHit, scSearchView, scBoardRows, scRowOf, scMilestoneOf, scFilterEmpty, scFilterOn, scFilterClean, scFilterMatch, scFilterSeed, SC_NONE, scDefaultBoard, scBoardValue, scBoardFrom, scRenameColumn, scMoveColumn, scAddColumn, scSetColumnFlag, scDeleteColumn };`)(searchText);
+const L = new Function('searchText', `${read('src', 'schedule-lib.js')}\nreturn { scClean, scRowsByOk, scSearchOn, scSearchHit, scSearchView, scBoardRows, scRowOf, scMilestoneOf, scFilterEmpty, scFilterOn, scFilterClean, scFilterView, scFilterMatch, scFilterSeed, SC_NONE, scDefaultBoard, scBoardValue, scBoardFrom, scRenameColumn, scMoveColumn, scAddColumn, scSetColumnFlag, scDeleteColumn };`)(searchText);
 const page = read('src', 'schedule.js');
 const html = read('src', 'schedule.html');
 
@@ -190,6 +190,40 @@ await test('search: every word in the title, number, a person, a tag or a field 
   assert.equal(L.scSearchView(all, 'x'.repeat(200), ctx).on, true);
   assert.equal(L.scSearchOn('#'), false, 'a lone # is no word');
   assert.equal(L.scSearchHit({ id: 'z', title: `${'x'.repeat(80)}y`, owners: [], tags: [] }, 'x'.repeat(200), {}), true, 'only the first 80 characters are read');
+});
+await test('the Status filter: open or done, kept clean; the List and Timeline narrow by every Filters group', () => {
+  const f = (o) => ({ ...L.scFilterEmpty(), ...o });
+  assert.equal(L.scFilterEmpty().done, '');
+  assert.equal(L.scFilterOn(f({ done: 'open' })), true, 'a Status choice is a filter');
+  assert.equal(L.scFilterClean({ done: 'open' }, null).done, 'open');
+  assert.equal(L.scFilterClean({ done: 'done' }, null).done, 'done');
+  assert.equal(L.scFilterClean({ done: 'whatever' }, null).done, '', 'anything else is dropped');
+  const ms = { id: 'm1', kind: 'milestone', title: 'Launch', owners: [], tags: [], fields: {}, done: false };
+  const a = { id: 'a', kind: 'work', title: 'A', parent: 'm1', owners: ['p1'], tags: ['t'], fields: {}, done: true };
+  const b = { id: 'b', kind: 'work', title: 'B', parent: 'm1', owners: [], tags: [], fields: {}, done: false };
+  const c = { id: 'c', kind: 'work', title: 'C', owners: ['p1'], tags: [], fields: {}, done: false };
+  const note = { id: 'n', kind: 'note', title: 'N', owners: [], tags: [], fields: {}, done: false };
+  const all = [ms, a, b, c, note];
+  const byId = new Map(all.map((e) => [e.id, e]));
+  const ids = (flt) => L.scFilterView(all, flt, byId).shown.map((e) => e.id);
+  assert.deepEqual(ids(L.scFilterEmpty()), ['m1', 'a', 'b', 'c', 'n'], 'no filter: the whole plan, notes too');
+  assert.deepEqual(ids(f({ done: 'done' })), ['m1', 'a'], 'done work, under its milestone');
+  assert.deepEqual(ids(f({ done: 'open' })), ['m1', 'b', 'c'], 'open work: the note is not work, and goes');
+  assert.deepEqual(ids(f({ who: ['p1'] })), ['m1', 'a', 'c'], 'a person');
+  assert.deepEqual(ids(f({ tags: ['t'], done: 'done' })), ['m1', 'a'], 'groups combine');
+  assert.deepEqual(ids(f({ tags: ['t'], done: 'open' })), [], 'with nothing that passes, nothing is shown');
+  assert.equal(L.scFilterView(all, f({ done: 'open' }), byId).hits, 2, 'hits count work only');
+  assert.equal(L.scFilterMatch(a, f({ done: 'open' }), byId), false);
+  assert.equal(L.scFilterMatch(b, f({ done: 'open' }), byId), true);
+});
+await test('the page: Filters on every view, a Status group, and one narrowed view for the List, the Timeline and the status line', () => {
+  assert.match(page, /\.\.\.\(state\.entries\.size \? filterItems\(\) : \[\]\),/, 'the Filters are not Board only');
+  assert.match(page, /id: 'f-done', label: 'Status', single: true/, 'a Status group');
+  assert.match(page, /else if \(id === 'f-done'\) f\.done = value === 'open' \|\| value === 'done' \? value : '';/);
+  assert.match(page, /const filtered = scFilterView\(all, currentFilter\(\), byId\);\s*const found = scSearchView\(filtered\.shown, state\.search, searchCtx\(\)\);/, 'the filter first, then the search');
+  assert.match(page, /const view = narrowed\(\);/, 'the List');
+  assert.match(page, /const all = narrowed\(\)\.shown;/, 'the Timeline');
+  assert.doesNotMatch(page, /\.\.\.\(onBoard \? filterItems\(\) : \[\]\)/);
 });
 await test('the page: rows and the words people read go to the board', () => {
   assert.match(page, /scBoardRows\(v\.shown, rowsBy, list\(\), nameOf/);
