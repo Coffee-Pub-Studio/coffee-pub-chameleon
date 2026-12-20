@@ -191,11 +191,11 @@ async function main() {
             // Every filter chip draws something: cards, or the line that says there is none (a chip with a count of
             // 0 once threw on a lookup of an element that was gone, and the list stayed empty).
             for (const f of await tab.eval(`[...document.querySelectorAll('#module-filters [data-module-filter]')].map((b) => b.dataset.moduleFilter)`)) {
-              expect(['all', 'updates', 'configurable', 'available'].includes(f), `${size}: unexpected Modules filter ${f}`);
+              expect(['all', 'updates', 'approval', 'configurable', 'available'].includes(f), `${size}: unexpected Modules filter ${f}`);
               await click(`#module-filters [data-module-filter="${f}"]`);
               expect(await tab.eval(`document.getElementById('modules-list').children.length`) > 0, `${size}: the Modules list drew nothing under the ${f} filter`);
             }
-            expect(await tab.eval(`document.querySelectorAll('#module-filters [data-module-filter]').length`) === 4, `${size}: the Modules filter chips are not the four expected`);
+            expect(await tab.eval(`document.querySelectorAll('#module-filters [data-module-filter]').length`) === 5, `${size}: the Modules filter chips are not the five expected`);
             await click('#module-filters [data-module-filter="all"]');
           }
           if (t.startsWith('module-') && t !== 'module-conference') {
