@@ -1,7 +1,7 @@
 {
   "id": "goals",
   "name": "Goals",
-  "version": "0.1.18",
+  "version": "0.1.19",
   "icon": "bullseye",
   "color": "green",
   "description": "Plan goals together: each goal with its steps and how far along it is, dates optional.",
@@ -189,7 +189,7 @@
           "day": "shownDate"
         },
         "mirror": "out",
-        "today": { "due": true, "people": "owners", "finished": "doneAt" },
+        "today": { "due": true, "finished": "doneAt" },
         "categoryNames": {
           "goal": "Goal",
           "step": "Step",
