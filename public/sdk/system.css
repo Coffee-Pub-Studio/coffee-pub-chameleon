@@ -1620,9 +1620,13 @@
   .sdk-row-tick { margin-block: calc((20px - var(--tick-hit)) / 2); }
 }
 
-/* ---- the clickable card and row: the whole box opens something. The link or button is .sdk-open; its ::after covers the box. ---- */
+/* ---- the clickable card and row: the whole box opens something. The link or button is .sdk-open; its ::after covers the box. ----
+   The cover is drawn only inside the boxes that are positioned above (.sdk-card, .sdk-card-banded, .sdk-row, and .space-choice, a
+   .sdk-card): the same boxes that take the hover fill and the focus outline below. An .sdk-open anywhere else is a plain link or button
+   with no cover, so it can never stretch over the nearest positioned box further up and cover a whole list (the last row on top).
+   One .sdk-open per box (tools/check-sdk-open.mjs). */
 .sdk-open { color: inherit; font: inherit; text-decoration: none; background: none; border: 0; padding: 0; margin: 0; text-align: left; cursor: pointer; outline: none; }
-.sdk-open::after { content: ""; position: absolute; inset: 0; }
+:is(.sdk-card, .sdk-card-banded, .sdk-row, .space-choice) .sdk-open::after { content: ""; position: absolute; inset: 0; }
 :where(.sdk-card, .sdk-row) :where(.sdk-icon-btn, .btn, .sdk-row-tick) { position: relative; z-index: 1; } /* above the .sdk-open cover; :where, so a menu slot that is absolute stays so */
 
 /* ---- states: hover and selected are fills ---- */
