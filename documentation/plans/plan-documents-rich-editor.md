@@ -193,3 +193,5 @@ None. The eleven questions of the draft are answered by decisions 11 to 21 (stor
 ## Not decided
 
 The keys beyond the draft; the words on screen; the table controls (a menu, or handles on the table); the icons for the two options of the switch; whether the text box is removed once the rich editor has proved itself.
+
+- **Right-click menu, extended (Thomas, 2026-12-21, #803; Documents 0.12.34).** The menu also holds Picture from your device and Add from the Vault (as Insert does) and, when the click is on a link, Open link first. The module agent's lean for the rest: no heading or list entries (the bar has them), touch long press left to the browser until tried on a phone.

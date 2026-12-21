@@ -1269,9 +1269,9 @@ await live('a host: each owner reads only their environment\'s lines; the host a
   const one = await hcall('admin', 'GET', '/api/host/server-log?log=beta', { cookie: H.host });
   assert.deepEqual(one.json.entries.map((l) => l.ref), betaRefs);
   const own = await hcall('admin', 'GET', '/api/host/server-log?log=host', { cookie: H.host });
-  // The host's own: the back address's line, and the start's (step 6).
+  // The host's own: the back address's line, and the start's (step 6), with whether email is on (plan-added-notices.md, step 5).
   assert.deepEqual(own.json.entries.map((l) => [l.ref, l.env, l.area]).filter((l) => l[2] !== 'startup'), [[hostRef, 'host', 'github']]);
-  assert.deepEqual(own.json.entries.filter((l) => l.area === 'startup').map((l) => l.reason), ['The server started.'], 'and the start line');
+  assert.deepEqual(own.json.entries.filter((l) => l.area === 'startup').map((l) => l.reason), ['The server started.', 'Email is off.'], 'and the start lines');
   const problems = await hcall('admin', 'GET', '/api/host/server-log?log=all&level=problems&area=github', { cookie: H.host });
   assert.equal(problems.json.entries.length, 3);
   const nowhere = await hcall('admin', 'GET', '/api/host/server-log?log=nowhere', { cookie: H.host });

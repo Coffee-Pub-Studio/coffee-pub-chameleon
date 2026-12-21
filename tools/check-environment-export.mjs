@@ -71,6 +71,8 @@ function seededApp(secrets = strong) {
         welcomeSpaces: { trip01: { v: 'abcdef012345', n: 4 } },
         // Their linked GitHub account (plan-github-full-sync.md, section 4): only ever theirs to see, so left out of the copy.
         github: { id: 4242, login: 'owner-gh', at: '2026-01-06T00:00:00.000Z' },
+        // Their email address, its confirmation and their notice switches (plan-added-notices.md, step 5): kept in the copy.
+        email: 'owner@example.com', emailConfirmed: '2026-01-07T00:00:00.000Z', notices: { added: { bell: true, email: false }, role: { bell: true, email: true }, named: { bell: true, email: true } },
         spaces: { trip01: { images: { player: 'p.png' }, useDefaultImages: false, permissions: {}, joined: { by: 'self', at: '2026-01-02T00:00:00.000Z' }, calendarFeed: feed() } },
       },
       // A host admin's stand-in, as a zip a person wrote by hand might give it: a password, a link and a factor of its own.

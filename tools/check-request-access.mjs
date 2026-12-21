@@ -377,13 +377,16 @@ try {
   });
 
   await test('the owners are told (a bell notice), the asker is not', async () => {
+    // Only the request's own notice: being added to Secret Trip or made its moderator in the set up above is its own bell
+    // notice by decision (plan-added-notices, decisions 1 and 2), and is not about the request.
+    const asked = (x) => x.title === 'Request to enter Secret Trip';
     for (const k of ['owner', 'admin']) {
-      const mine = (await note(tokens[k])).filter((x) => /Secret Trip/.test(x.title));
+      const mine = (await note(tokens[k])).filter(asked);
       assert.equal(mine.length, 1, k);
       assert.match(mine[0].body, /Otto Outside asks to enter Secret Trip/);
       assert.equal(mine[0].href, `/?setup=${ids.req}#members`, `${k}: the notice opens that space's Set up, Members`);
     }
-    for (const k of ['member', 'mod', 'out1']) assert.equal((await note(tokens[k])).some((x) => /Secret Trip/.test(x.title)), false, `${k} is not told`);
+    for (const k of ['member', 'mod', 'out1']) assert.equal((await note(tokens[k])).some(asked), false, `${k} is not told`);
   });
 
   await test('the owners\' list: owners and the admin read it; nobody else', async () => {

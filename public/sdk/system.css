@@ -3290,6 +3290,55 @@ input[type="checkbox"].sdk-switch:checked::before {
   user-select: text;
 }
 
+/* Links out (createSettingsPlace({ links })): quiet rows at the foot of the list, like a row of the list, the icon on the right
+   saying the page opens in a new tab. Beside the phone's selector the same link is the pick row's second item. */
+.sdk-place-links {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: var(--space-0);
+  margin-top: auto;
+  padding-top: var(--space-4);
+}
+
+.sdk-place-links + .sdk-place-foot {
+  margin-top: 0;
+  padding-top: var(--space-2);
+}
+
+.sdk-place-link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: var(--place-row-h);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-small);
+  color: var(--text-muted);
+  font-size: var(--text-14);
+  text-decoration: none;
+}
+
+.sdk-place-link > i {
+  flex: none;
+  font-size: var(--icon-12);
+}
+
+.sdk-place-link:hover {
+  background: var(--fill-hover);
+  color: var(--text-primary);
+}
+
+.sdk-place-link:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.sdk-place-link-pick {
+  display: none;
+}
+
 .sdk-place-group {
   display: flex;
   flex-direction: column;
@@ -3469,6 +3518,11 @@ input[type="checkbox"].sdk-switch:checked::before {
     display: block;
     padding: var(--space-3) var(--space-4);
     border-bottom: 1px solid var(--edge-hairline);
+  }
+
+  .sdk-place-link-pick {
+    display: flex;
+    margin-top: var(--space-2);
   }
 
   .sdk-place-nav {

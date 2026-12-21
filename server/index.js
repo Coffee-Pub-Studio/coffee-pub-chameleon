@@ -114,7 +114,7 @@ const { createDeletePath, UNDO_WHY, keyOfChange } = require('./delete-path');
 const { partOf: objectPartOf, partKeysOf } = require('./object-parts');
 const { createMcp, isMcpPath, isToolCall, mcpTakesLarge } = require('./mcp');
 const { createOauth } = require('./oauth');
-const { DEFAULT_THEME, Store, StoreError, AGENT_CANT_BE, SLOTS, PARTICIPANT_SLOTS, CHARACTER_SLOTS, SPACE_PROFILES, SPACE_PROFILE_SLOTS, LEGACY_SLOTS, SITE_IMAGES, ROLE_PERMISSIONS, hasOwnerRights, IMAGE_TYPES, MAX_IMAGE_BYTES, LOBBY, randomToken, cleanText, cleanLogin, UNNAMED_ENVIRONMENT, MAX_EXTERNAL_CALENDARS, displayNameProblem } = require('./store');
+const { DEFAULT_THEME, Store, NOTICE_KINDS, NOTICE_WAYS, StoreError, AGENT_CANT_BE, SLOTS, PARTICIPANT_SLOTS, CHARACTER_SLOTS, SPACE_PROFILES, SPACE_PROFILE_SLOTS, LEGACY_SLOTS, SITE_IMAGES, ROLE_PERMISSIONS, hasOwnerRights, IMAGE_TYPES, MAX_IMAGE_BYTES, LOBBY, randomToken, cleanText, cleanLogin, UNNAMED_ENVIRONMENT, MAX_EXTERNAL_CALENDARS, displayNameProblem } = require('./store');
 // The phase timeline rule (plan-one-bar.md, step 1), the one copy the pages use too.
 const phaseRule = require('../public/phases.js');
 const phaseMeasure = require('./phase-measure.js'); // a phase's Done switch and the count of the goals that name it (plan-templates-redesign.md, step 6)
@@ -131,6 +131,7 @@ const { currencyCodes } = require('./currencies');
 const agreementsLib = require('./agreements');
 const welcomeNote = require('./welcome-note');
 const guestDoorLib = require('./guest-door');
+const mailLib = require('./mail');
 const { endsWithAgentMark, hasCarriedWords } = guestDoorLib;
 
 const {
@@ -416,6 +417,19 @@ const agentSetupAsked = String(AGENT_SETUP).trim() === 'true';
 const setupOn = agentTokensOn && agentSetupAsked;
 if (!agentSetupAsked && !['', 'false'].includes(String(AGENT_SETUP).trim())) { console.warn(`AGENT_SETUP=${String(AGENT_SETUP).trim().slice(0, 40)} is not true or false: set-up agents stay off.`); startLine('warn', START_SAY.agentSetupBad); }
 if (agentSetupAsked && !agentTokensOn) { console.warn('AGENT_SETUP=true needs AGENT_TOKENS=true too: set-up agents stay off.'); startLine('warn', START_SAY.agentSetupAlone); }
+// Email (plan-added-notices.md, step 5; server/mail.js): SMTP_URL and MAIL_FROM, read once, the same for every environment.
+// Unset, email is off: nothing is ever sent and everything else works as before. Said once at start: the mail server's
+// host name on the console, never its user or password; the server log's line is a fixed sentence.
+const mailConfig = mailLib.readMailConfig(process.env);
+const mail = mailLib.createMail({
+  config: mailConfig,
+  onLine: ({ level, reason, detail, env, person }) => {
+    const target = environments.get(env || DEFAULT_SLUG);
+    environmentLine({ area: 'server', level, reason, detail, who: person }, target);
+  },
+});
+if (mailConfig.problem) { console.warn(mailConfig.problem); startLine('warn', mailConfig.problem); }
+if (mail.on) { console.log(`Email is on (${mailConfig.host}).`); startLine('info', mailLib.LOG_SAY.on); } else { console.log('Email is off.'); startLine('info', mailLib.LOG_SAY.off); }
 // Every agent's default limits and the ceiling no agent may pass (plan-agent-limits.md): read once, the same for every
 // environment; each line names its variable, never its value.
 const AGENT_SERVER_LIMITS = readAgentLimits(process.env, (line) => { console.warn(line); startLine('warn', line); });
@@ -544,6 +558,7 @@ const store = proxyFor('store');
 // words, or the defaults outside a request.
 // (fillWords is required up top, for the start's lines.)
 const { word } = require('./words');
+const addedNotices = require('./added-notices');
 // The space the current request is about (plan-space-templates.md): set for /api/spaces/:id routes when the person may enter that
 // space, and read only by the environment it was set in, so a callback that outlives its request never answers for another's.
 const spaceContext = new AsyncLocalStorage();
@@ -4316,6 +4331,13 @@ app.post(pageReport.PATH, (req, res) => {
   });
 });
 const designSystemStatic = publicStatic({ index: false }); // static files only, a miss is a plain 404 here
+// A folder of the design system pages (/design-system/, /design-system/legacy/inventory/) is its index.html; a folder without one
+// is a 404. The static mounts have index off, so this is the one place a folder is answered: the product host and the app use it.
+const DESIGN_SYSTEM_FOLDER = /^\/design-system\/(?:[a-z0-9-]+\/)*$/;
+function designSystemFolder(req, res, next) {
+  if (!DESIGN_SYSTEM_FOLDER.test(req.path)) return next();
+  res.sendFile(path.join(publicDir, req.path, 'index.html'), { dotfiles: 'allow' }, (err) => { if (err) res.status(404).type('text').send('not found'); });
+}
 const PRODUCT_HOST_PATHS = ['/start.css', '/start.js', '/theme-head.js', '/style.css', '/theme.css', '/img/site/icon', '/favicon.ico', '/api/product', '/api/product/environment', '/api/product/address', '/api/product/signup', '/api/issues-link/back'];
 if (BASE_DOMAIN) {
   app.use((req, res, next) => {
@@ -4334,8 +4356,7 @@ if (BASE_DOMAIN) {
     // the page actually needs are let through; anything else is a plain 404, same as an unknown subdomain.
     if (host === PRODUCT_HOST) {
       if (req.path === '/') return res.sendFile(page('start.html'), { dotfiles: 'allow' });
-      // A folder of the design system pages (/design-system/, /design-system/legacy/inventory/) is its index.html; a folder without one is a 404.
-      if (/^\/design-system\/(?:[a-z0-9-]+\/)*$/.test(req.path)) return res.sendFile(path.join(publicDir, req.path, 'index.html'), { dotfiles: 'allow' }, (err) => { if (err) res.status(404).type('text').send('not found'); });
+      if (DESIGN_SYSTEM_FOLDER.test(req.path)) return designSystemFolder(req, res, next);
       if (req.path.startsWith('/design-system/') || req.path.startsWith('/sdk/') || DESIGN_SYSTEM_FILES.includes(req.path)) return designSystemStatic(req, res, () => res.status(404).type('text').send('not found'));
       if (PRODUCT_HOST_PATHS.includes(req.path) || req.path.startsWith('/fa/') || req.path.startsWith('/fonts/') || req.path.startsWith('/assets/images/brand/')) return next();
       return res.status(404).type('text').send('not found');
@@ -5189,6 +5210,7 @@ const bookingKinds = mountBooking(app, {
 // /embed/<token> and /embed.js: a booking page on the person's own website (plan-booking-pages.md, step 8).
 mountSharedDoor(app, { kinds: [vaultShareKind, pageShareKind, bookingKinds.pageKind, bookingKinds.bookingKind], store, auth, slugOf: shareSlug, sharePage: page('shared.html'), embedPage: page('embed.html'), embedScript: page('embed.js') });
 
+app.use(designSystemFolder);
 app.use(publicStatic({ index: false }));
 
 // Public API ------------------------------------------------------------------
@@ -5477,6 +5499,9 @@ app.get('/api/me', requireUser, (req, res) => {
     mfaBypass: mfaBypassApplies(user),
     // Their own linked GitHub account ({ login } or null) and whether one can be linked here (plan-github-full-sync.md, section 4).
     ...githubMeView(user),
+    // Email (plan-added-notices.md, step 5): whether this server can send it, their own address ({ address, confirmed } or
+    // null; only ever in this answer, which is their own) and their notice switches.
+    ...mailMeView(user),
   });
 });
 
@@ -5502,6 +5527,104 @@ app.patch('/api/me', (req, res, next) => (!currentUser(req) && hasGuestAccess(re
   const theme = has('theme') ? store.setPersonTheme(user.key, body.theme) : store.personTheme(user);
   themeEvents.emit('mode', { userKey: user.key, themeMode: mode, theme });
   res.json({ user: publicUser(req, store.userByKey(user.key), { self: true }), themeMode: environmentThemeMode() });
+});
+
+// --- a person's email address and notice switches (plan-added-notices.md, step 5; server/mail.js) ---------------------------
+// Only ever the caller's own account: the body names no person, and nobody else (an owner, the admin) can read or set
+// anyone's address through these. An address is never looked up and no answer depends on whether it is known anywhere.
+//   PUT    /api/me/email          { address }  200 { email: { address, confirmed } }, and a confirm link is sent to it (none
+//                                              when it is the address already confirmed); 400, 409 email off, 429, 502
+//   DELETE /api/me/email                       200 { email: null }
+//   PATCH  /api/me/notices        { <added|role|named>: { bell?, email? } }  200 { notices }; 400; 409 email on with email off
+//   GET    /email/confirm/<token>              a page: confirmed, or the link has ended (410)
+//   GET    /email/off/<token>                  a page with one button; POST (the button, and List-Unsubscribe's one click)
+//                                              turns every email switch off
+// A guest, an agent, the host admin's stand-in and a demo account: 403.
+const mailEmailView = (user) => (user && user.email ? { address: user.email, confirmed: Boolean(user.emailConfirmed) } : null);
+function mailMeView(user) {
+  return { mailOn: mail.on, email: mailEmailView(user), notices: store.noticeSwitches(user) };
+}
+function mailPerson(req, res, next) {
+  const user = currentUser(req);
+  if (!user && hasGuestAccess(req)) return res.status(403).json({ error: `${word('guest', { many: true, cap: true })} have no email address here.` });
+  if (!user) return res.status(401).json({ error: 'sign in first' });
+  if (user.agent) return res.status(403).json({ error: mailLib.SAY.agents });
+  if (user.hostAdmin) return res.status(403).json({ error: mailLib.SAY.standIn });
+  if (user.demo) return res.status(403).json({ error: mailLib.SAY.demo });
+  next();
+}
+const MAIL_REFUSAL_SAY = { off: mailLib.SAY.mailOff, confirmHour: mailLib.SAY.confirmHour, personDay: mailLib.SAY.personDay, environmentDay: mailLib.SAY.environmentDay };
+const mailEnvKey = () => currentEnvironment().slug || '';
+const mailFromName = () => mailLib.fromNameOf(store.settings.environmentName, PRODUCT_NAME);
+app.put('/api/me/email', mailPerson, async (req, res) => {
+  if (!mail.on) return res.status(409).json({ error: mailLib.SAY.mailOff });
+  const body = req.body;
+  if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some((k) => k !== 'address')) return res.status(400).json({ error: mailLib.SAY.giveAddress });
+  const address = mailLib.cleanAddress(body.address);
+  if (!address) return res.status(400).json({ error: mailLib.SAY.giveAddress });
+  const user = currentUser(req);
+  // The address they have confirmed already: nothing to send.
+  if (user.email && user.emailConfirmed && user.email.toLowerCase() === address.toLowerCase()) return res.json({ email: mailEmailView(user) });
+  const env = mailEnvKey();
+  const why = mail.refusal({ env, person: user.key, kind: 'confirm' });
+  if (why) return res.status(why === 'off' ? 409 : 429).json({ error: MAIL_REFUSAL_SAY[why] });
+  const saved = store.setEmail(user.key, address);
+  const token = mailLib.makeLinkToken(store.sessionSecret, { purpose: 'confirm', env, person: user.key, address: saved.email });
+  const message = mailLib.confirmMessage({ environmentName: store.settings.environmentName, link: `${baseUrl(req)}/email/confirm/${token}` });
+  const sent = await mail.send({ env, person: user.key, kind: 'confirm', to: saved.email, fromName: mailFromName(), replyTo: mailLib.replyToOf(store.users), ...message });
+  // The address's own daily cap ('address') answers as if it went: the answer never tells whether others used the address.
+  if (!sent.sent && MAIL_REFUSAL_SAY[sent.why]) return res.status(429).json({ error: MAIL_REFUSAL_SAY[sent.why] });
+  if (!sent.sent && sent.why !== 'address') return res.status(502).json({ error: mailLib.SAY.sendFailed });
+  res.json({ email: mailEmailView(store.userByKey(user.key)) });
+});
+app.delete('/api/me/email', mailPerson, (req, res) => {
+  store.removeEmail(currentUser(req).key);
+  res.json({ email: null });
+});
+app.patch('/api/me/notices', mailPerson, (req, res) => {
+  const body = req.body;
+  const kinds = NOTICE_KINDS;
+  const ways = NOTICE_WAYS;
+  const okWays = (v) => v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length > 0 && Object.entries(v).every(([w, on]) => ways.includes(w) && typeof on === 'boolean');
+  if (!body || typeof body !== 'object' || Array.isArray(body) || !Object.keys(body).length || !Object.entries(body).every(([k, v]) => kinds.includes(k) && okWays(v))) {
+    return res.status(400).json({ error: mailLib.SAY.noticesShape });
+  }
+  const turnsEmailOn = Object.values(body).some((v) => v.email === true);
+  if (turnsEmailOn && !mail.on) return res.status(409).json({ error: mailLib.SAY.mailOff });
+  const user = currentUser(req);
+  if (turnsEmailOn && !(user.email && user.emailConfirmed)) return res.status(400).json({ error: mailLib.SAY.needConfirmed });
+  res.json({ notices: store.setNoticeSwitches(user.key, body) });
+});
+// The confirm and turn-off links' pages: one of our own sentences, never anything from the request.
+function mailLinkPage(res, status, sentence, { form = null, back = true } = {}) {
+  const button = form ? `<form method="post" action="${escapeXml(form)}"><button type="submit">${escapeXml(mailLib.SAY.offButton)}</button></form>` : '';
+  const link = back ? '<p><a href="/profile#notices">Open Profile</a></p>' : '';
+  res.status(status).set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex', ...NOT_FRAMED })
+    .send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeXml(PRODUCT_NAME)}</title></head><body style="font:16px system-ui,sans-serif;margin:2em;text-align:center"><p>${escapeXml(sentence)}</p>${button}${link}</body></html>`);
+}
+// The account a link is for, while the link is good: the same environment, purpose and address it was made for, and an
+// account that may have an address. Else null, whatever the reason.
+function mailLinkPerson(token, purpose) {
+  const read = mailLib.readLinkToken(store.sessionSecret, token, { purpose, env: mailEnvKey() });
+  const user = read && store.userByKey(read.person);
+  if (!user || user.agent || user.hostAdmin || user.demo || !user.email || mailLib.addressKey(user.email) !== read.addressKey) return null;
+  return user;
+}
+app.get('/email/confirm/:token', (req, res) => {
+  const user = mailLinkPerson(req.params.token, 'confirm');
+  if (!user) return mailLinkPage(res, 410, mailLib.SAY.ended);
+  if (!user.emailConfirmed) store.confirmEmail(user.key);
+  mailLinkPage(res, 200, mailLib.SAY.confirmed);
+});
+app.get('/email/off/:token', (req, res) => {
+  if (!mailLinkPerson(req.params.token, 'off')) return mailLinkPage(res, 410, mailLib.SAY.ended);
+  mailLinkPage(res, 200, mailLib.SAY.offAsk, { form: `/email/off/${req.params.token}`, back: false });
+});
+app.post('/email/off/:token', (req, res) => {
+  const user = mailLinkPerson(req.params.token, 'off');
+  if (!user) return mailLinkPage(res, 410, mailLib.SAY.ended);
+  store.setNoticeSwitches(user.key, Object.fromEntries(NOTICE_KINDS.map((k) => [k, { email: false }])));
+  mailLinkPage(res, 200, mailLib.SAY.offDone);
 });
 
 // The themes a person may choose from, for their own choice: { themes: [{ id, name }], theme, environmentTheme }, where `theme`
@@ -6455,6 +6578,7 @@ app.post('/api/spaces', (req, res) => {
   if (wanted !== undefined && typeof wanted !== 'boolean') return res.status(400).json({ error: 'starter must be true or false.' });
   const made = store.addSpace({ name, description, members, profile, link, linkIcon, template, creator: user.key });
   if (!owner) store.setSpacePrefs(user.key, made.id, { permissions: { moderator: true } });
+  tellAdded(addedNotices.membersChanged({ space: made, before: [], after: made.members, by: user.key, byName: addedByName(user), userByKey: addedUsers }));
   // Its template's starter content, once, as the person who made it (fillStarter). Nothing awaits between the two, so
   // two spaces made at once each get their own, and nothing else reaches a space before it has its starter content.
   fillStarter(made, user, { skip: wanted === false });
@@ -6494,7 +6618,9 @@ app.patch('/api/spaces/:id', requireUser, (req, res) => {
   }
   const before = store.spaceById(req.params.id);
   const tabsBefore = JSON.stringify(before?.tabs ?? null);
+  const membersBefore = [...(before?.members || [])];
   const space = store.updateSpace(req.params.id, body, { by: currentUser(req).key });
+  if (body.members !== undefined) tellAdded(addedNotices.membersChanged({ space, before: membersBefore, after: space.members, by: currentUser(req).key, byName: addedByName(currentUser(req)), userByKey: addedUsers }));
   // The bar changed for everyone (the notice, plan-shared-workspaces.md decision 6).
   if (body.tabs !== undefined && JSON.stringify(space.tabs ?? null) !== tabsBefore) tellWorkspaceChanged(space.id, currentUser(req), null, 'tabs');
   if (body.welcomeNote !== undefined) {
@@ -6739,7 +6865,9 @@ app.patch('/api/users/:key', requireOwner, (req, res) => {
   if (self.key === req.params.key && role !== undefined && role !== self.role) {
     return res.status(400).json({ error: 'you cannot demote yourself' });
   }
+  const roleBefore = store.userByKey(req.params.key)?.role;
   let user = store.updateUser(req.params.key, patch);
+  if (role !== undefined) tellAdded(addedNotices.roleChanged({ person: user.key, space: null, from: roleBefore, to: user.role, by: self.key, byName: addedByName(self), environmentName: store.settings.environmentName, userByKey: addedUsers }));
   if (off !== undefined) user = store.setAgentOff(req.params.key, off);
   if (limitsChange) {
     const before = JSON.stringify(user.limits || null);
@@ -7051,6 +7179,9 @@ app.post('/api/users/:key/asks/:id', requireOwner, (req, res) => {
   tidySetupAsks();
   const id = String(req.params.id);
   let result;
+  const told = [];
+  const owner = currentUser(req);
+  const asker = addedByName(agent);
   try {
     result = records.decide(id, agent.key, decision, currentUser(req).key, (a) => {
       const space = store.spaceById(a.space);
@@ -7060,15 +7191,21 @@ app.post('/api/users/:key/asks/:id', requireOwner, (req, res) => {
         throw new RecordsError(problem, 409);
       }
       // The store calls a person's Set up runs: the members list, taking one off, the moderator tick.
+      const membersBefore = [...space.members];
+      const tickBefore = store.spaceFlags(a.person, space.id).moderator === true;
       if (a.ask === 'add') store.updateSpace(space.id, { members: [...space.members, a.person] });
       else if (a.ask === 'remove') { store.removeMember(space.id, a.person); endAgentAsks(); }
       else store.setSpacePrefs(a.person, space.id, { permissions: { moderator: a.on } });
+      // Told after the answer is kept; the approving owner made the change, the agent is named as who asked.
+      const now = store.spaceById(space.id);
+      if (a.ask === 'moderator') told.push(...addedNotices.roleChanged({ person: a.person, space: now, from: tickBefore, to: store.spaceFlags(a.person, space.id).moderator === true, by: owner.key, byName: asker, userByKey: addedUsers }));
+      else told.push(...addedNotices.membersChanged({ space: now, before: membersBefore, after: now.members, by: owner.key, byName: asker, userByKey: addedUsers }));
     });
   } catch (err) {
     if (err instanceof RecordsError) return res.status(err.status).json({ error: err.message });
     throw err;
   }
-  if (result.changed && decision === 'approve') liveAccessChanged();
+  if (result.changed && decision === 'approve') { liveAccessChanged(); tellAdded(told); }
   res.json({ ok: true, changed: result.changed, ask: askForOwner(result.ask) });
 });
 // Why a change can't be undone now, in one sentence, or null. A made space: only while it is still marked as the agent's
@@ -8339,12 +8476,16 @@ app.delete('/api/users/:key/images/:slot', requireOwner, (req, res) => {
 // Per-space settings for one member: which pictures apply there, and what
 // they're allowed to do (Permissions on their profile's Spaces tab).
 app.patch('/api/users/:key/spaces/:spaceId', requireOwner, (req, res) => {
+  const tickBefore = store.spaceFlags(req.params.key, req.params.spaceId).moderator === true;
   store.setSpacePrefs(req.params.key, req.params.spaceId, req.body || {});
+  tellAdded(addedNotices.roleChanged({ person: req.params.key, space: store.spaceById(req.params.spaceId), from: tickBefore, to: store.spaceFlags(req.params.key, req.params.spaceId).moderator === true, by: currentUser(req).key, byName: addedByName(currentUser(req)), userByKey: addedUsers }));
   liveAccessChanged(); // the moderator tick, say: what they may read there is asked again now
   res.json({ user: publicUser(req, store.userByKey(req.params.key)) });
 });
 app.delete('/api/spaces/:id/members/:key', requireOwner, (req, res) => {
-  store.removeMember(req.params.id, req.params.key);
+  const membersBefore = [...(store.spaceById(req.params.id)?.members || [])];
+  const left = store.removeMember(req.params.id, req.params.key);
+  tellAdded(addedNotices.membersChanged({ space: left, before: membersBefore, after: left.members, by: currentUser(req).key, byName: addedByName(currentUser(req)), userByKey: addedUsers }));
   endAgentAsks(); // an agent's waiting requests in this space end with its membership
   tidySetupAsks(); // a set-up agent's asks there too
   liveAccessChanged(); // their streams there end now
@@ -18370,13 +18511,29 @@ app.post('/api/modules/:id/notify', (req, res) => {
 // own notices (about the bundled modules) the word for a module, with the puzzle piece.
 function sourceOf(id, about = null) {
   if (id === HOST_SOURCE && about && about.kind === 'token') return { moduleName: 'Agents', icon: 'key' }; // an agent's token or sign-in ending
+  if (id === HOST_SOURCE && about && about.kind === 'added') return { moduleName: word('space', { cap: true }), icon: about.change === 'removed' ? 'user-minus' : 'user-plus' };
+  if (id === HOST_SOURCE && about && about.kind === 'role') return { moduleName: 'Roles', icon: 'user-shield' };
   if (id === HOST_SOURCE) return { moduleName: word('module', { many: true, cap: true }), icon: 'puzzle-piece' };
   const { manifest } = modules.enabled(id);
   return { moduleName: shownModule(manifest).name, icon: shownModule(manifest).icon };
 }
+// The bell's notices for people added to or taken off a space, or whose role changed (server/added-notices.js says who and
+// what). Called by a route after its change was made; a failure to tell is logged and never fails the change.
+function tellAdded(specs) {
+  for (const s of specs) {
+    try {
+      // A newer notice of the kind about the same space (or the environment) takes the place of any older one.
+      for (const key of s.to) moduleHooks.withdraw(key, (a) => a.kind === s.about.kind && (a.space || null) === (s.about.space || null));
+      moduleHooks.announce(s.to, { title: s.title, body: s.body, href: s.href, about: s.about, spaceId: s.spaceId, group: s.group });
+    } catch (err) { console.warn('could not tell a person of a change to their access:', err.message); }
+  }
+}
+// How a person's name reads in those notices.
+const addedByName = (u) => `${plainName(u?.displayName || 'Someone')}${u && u.agent ? agentMark(u) : ''}`;
+const addedUsers = (key) => store.userByKey(key);
 // A host notice about a bundled module that has since been dealt with (installed, or updated to that version or past it)
 // is history that reads as news: it is left out of the bell, so the list follows what Manage > Modules shows now.
-function noticeIsSettled(n) {
+function noticeIsSettled(n, userKey) {
   const about = n.module === HOST_SOURCE ? n.about : null;
   if (!about) return false;
   // An agent's token or sign-in ending: no longer news once that way in is gone or replaced (a new token, a new sign-in,
@@ -18385,6 +18542,16 @@ function noticeIsSettled(n) {
     const way = currentEnvironment().tokens.wayInOf(about.agent);
     if (!way || way.id !== about.wayIn) return true;
     return about.point === 'soon' && moduleNotices.endPoint(way.expiresAt, Date.now()) === 'ended';
+  }
+  // Added to or taken off a space, a role changed: no longer news once membership or the role is no longer as it said
+  // (server/added-notices.js settled).
+  if (about.kind === 'added' || about.kind === 'role') {
+    return addedNotices.settled(n, userKey, {
+      space: (id) => store.spaceById(id),
+      isMember: (id, key) => spaceAccess.isMember({ key }, store.spaceById(id)), // listed, closed for now or not
+      moderator: (key, id) => store.spaceFlags(key, id).moderator === true,
+      role: (key) => store.userByKey(key)?.role || null,
+    });
   }
   // Agents gaining actions in a module: it no longer applies when Agents is off, the module is off or gone, its running
   // version no longer offers any of those actions, or the Agent column no longer holds its write row ticked.
@@ -18405,7 +18572,7 @@ function noticeIsSettled(n) {
 // read the same list (server/today.js).
 const bellList = (userKey) => {
   noticeTokenEnds(currentEnvironment());
-  return moduleHooks.list(userKey).filter((n) => (n.module === HOST_SOURCE || modules.enabled(n.module)) && !noticeIsSettled(n))
+  return moduleHooks.list(userKey).filter((n) => (n.module === HOST_SOURCE || modules.enabled(n.module)) && !noticeIsSettled(n, userKey))
     .map((n) => ({ ...n, ...sourceOf(n.module, n.about) }));
 };
 // The bell's notice to the people who manage the environment (owners and the admin) when an agent's token or sign-in ends
