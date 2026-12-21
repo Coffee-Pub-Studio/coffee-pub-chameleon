@@ -74,6 +74,67 @@ export function spaceStatusWords(row, needs = []) {
   return n ? `${n} need${n === 1 ? 's' : ''} you` : '';
 }
 
+// When the person last entered a space, as a deck row's second line (plan-left-nav-cards.md, "Not in a project": "Seen
+// yesterday", from Today's `visited`), counted in whole days of the viewer's own calendar; '' when never. Pure.
+export function seenWords(at, now = Date.now()) {
+  const t = Date.parse(at || '');
+  if (!Number.isFinite(t)) return '';
+  const day = (ms) => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const days = Math.round((day(now) - day(t)) / 86400000);
+  if (days <= 0) return 'Seen today';
+  if (days === 1) return 'Seen yesterday';
+  if (days < 7) return `Seen ${days} days ago`;
+  if (days < 14) return 'Seen last week';
+  if (days < 60) return `Seen ${Math.floor(days / 7)} weeks ago`;
+  return `Seen ${Math.floor(days / 30)} months ago`;
+}
+
+// The left column's spaces (plan-left-nav-cards.md; public/left-column.js draws them through space-nav.js): from presence (the
+// person's spaces, `tone` and `hasImage` on each, who is where, the ones they may join or ask to enter) and their Today read
+// (`rows`, the `spaces` rows in attention order: needs, here, inCall, faces, visited; `needs`, the read's rows, for "late").
+// `list`: the person's own spaces (switcherEntries' rule: never an aside or the Lobby) in Today's order, each the plain data
+// public/space-card.js draws ({ id, name, tone, mark, icon, needs, here, faces, inCall, status, seen, href }); `status` is the
+// cover card's line (spaceStatusWords' "Call live" or "2 late"; a "need you" is the card's own words), `seen` a deck row's.
+// `joins`: the spaces they may join, then those they may ask to enter, worded as the switcher's menu worded them. Pure.
+const FOLDER = 'folder';
+const facesOf = (name) => String(name || '').trim().split(/\s+/).filter(Boolean).slice(0, 2).map((w) => Array.from(w)[0].toUpperCase()).join('');
+export function columnSpaces({ spaces = [], users = [], rows = [], needs = [], now = Date.now() } = {}) {
+  const list = Array.isArray(spaces) ? spaces.filter(Boolean) : [];
+  const read = Array.isArray(rows) ? rows.filter((r) => r && typeof r.id === 'string') : [];
+  const rank = (id) => { const i = read.findIndex((r) => r.id === id); return i < 0 ? read.length : i; };
+  const entries = switcherEntries({ spaces: list, users: Array.isArray(users) ? users : [], present: null });
+  const byId = new Map(list.map((s) => [s.id, s]));
+  const mine = entries.filter((e) => !e.join).map((e, i) => ({ e, i })).sort((a, b) => rank(a.e.id) - rank(b.e.id) || a.i - b.i).map(({ e }) => {
+    const s = byId.get(e.id) || {};
+    const row = read.find((r) => r.id === e.id) || null;
+    const status = spaceStatusWords(row, needs);
+    const icon = (row && row.icon) || e.icon;
+    return {
+      id: e.id,
+      name: e.name,
+      tone: s.tone || (row && row.tone) || '',
+      mark: s.hasImage ? `/img/space/${encodeURIComponent(e.id)}` : '',
+      icon: icon && icon !== FOLDER && /^[a-z0-9-]{1,40}$/.test(icon) ? icon : '',
+      needs: row ? Math.max(0, Number(row.needs) || 0) : 0,
+      here: row ? Math.max(0, Number(row.here) || 0) : e.count,
+      faces: row && Array.isArray(row.faces) ? row.faces.map((f) => facesOf(f && f.name)).filter(Boolean).slice(0, 3) : [],
+      inCall: Boolean(row && Number(row.inCall) > 0),
+      status: status && !/ you$/.test(status) ? status : '',
+      seen: row ? seenWords(row.visited, now) : '',
+      href: `/#join=${encodeURIComponent(e.id)}`,
+    };
+  });
+  const joins = [
+    ...entries.filter((e) => e.join).map((e) => ({ id: e.id, name: e.name, kind: 'join', words: 'Join' })),
+    ...list.filter((r) => r.request).map((r) => (r.request === 'pending'
+      ? { id: r.id, name: r.name, kind: 'pending', words: 'Requested · Withdraw' }
+      : r.answer === 'denied'
+        ? { id: r.id, name: r.name, kind: 'denied', words: 'Declined' }
+        : { id: r.id, name: r.name, kind: 'request', words: 'Request access' })),
+  ];
+  return { list: mine, joins };
+}
+
 // Where a person is, as GET /api/presence tells this viewer (decision 6, step 3). `space` is a place the viewer
 // belongs to, or null with `elsewhere: true` for one they don't. Someone in an aside reads as the aside's id with
 // `aside: true` to the aside's own people (and owners and the admin), and as the parent space's id with `aside: true`

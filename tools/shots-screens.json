@@ -1307,7 +1307,7 @@
    "wait": "[data-layout-tab][aria-label^=\"Overview,\"]",
    "steps": [
     {
-     "click": "button.space-switcher-button"
+     "click": "#space-nav-all"
     }
    ],
    "space": true,

@@ -1,53 +1,42 @@
-// The left nav (documentation/plans/plan-left-nav-layout.md, decision 1, "The left nav", step 4): one drawn piece, under
-// the top bar on the left of a space wider than a phone, from the top bar's foot to the window's foot, beside the status
-// strip and the work area. From top to bottom:
+// The left nav (documentation/plans/plan-left-nav-layout.md, decision 1, "The left nav", step 4; the one left column of
+// plan-top-level-models.md, Model 6; its projects as cards, plan-left-nav-cards.md, step 3): one drawn piece, under the top bar
+// on the left of every page a signed-in person works from wider than a phone (Home, the Calendar, To-do and Map pages, a
+// space), from the top bar's foot to the window's foot. It is three white cards on the page's colour, from top to bottom:
 //
-//   1. the head: the space switcher (`space-switcher`, space.js: the space's icon, its name and a caret; its menu is the
-//      shared switcher's: the spaces, New <space word>, Leave last);
-//   2. the list, which scrolls inside the nav: the workspaces (`layout-tabs`, space.js: one row each in layoutTabs()
-//      order, the faces and the caret menu beside each; the one shown has aria-current="page" and the chosen fill). There
-//      are no module rows: what a workspace holds is not something to press in the nav (Thomas, 2026-12-04), and no New
-//      workspace row: a press there made a workspace by accident (Thomas, 2026-12-04);
-//   3. a gap, then the foot, which stays put: the fold button (step 5) at its start, then the plus (a menu button: New
-//      workspace, New workspace for everyone, Manage tabs; it opens the menu and makes nothing on a press), then Set up
-//      (owners, the admin and moderators; space.js places its element), named Configuration.
+//   1. your places (showPlaces: Today, then the destinations the person keeps on, each a link with a count where their Today
+//      read gives one);
+//   2. the projects (showSpaces), one white padded card (decision 6), the same surface in and out of a project, which scrolls
+//      inside itself with a slim scrollbar and a gutter on both edges, so the padding is kept:
+//      - not in a project: the Projects heading (the space word's plural, a link to Home's cards, with "N need you"), the cover
+//        cards of the projects that need the person or have a call live, then "Other <spaces>" and the deck of the quiet ones,
+//        "+ New <space>" (or, with none, an empty card), then "You can join": the spaces they may join or ask to enter;
+//      - in a project: All projects (a button that opens the view above in place; again, Escape, or a pick closes it), then the
+//        project's own cover card, its menu button (Leave <space>) and its workspaces (`layout-tabs`, space.js, held in the
+//        card: hold). No deck and no other project's card.
+//      The cards and the deck are public/space-card.js's pieces; this keeps them by id and moves them (live order, decision 14:
+//      never while the pointer or focus is on them or the deck is spread; the move slides unless motion is reduced; a project
+//      that rises to need the person is said once, politely);
+//   3. the foot, which stays put: the fold button at its start, then the plus (New workspace, New workspace for everyone,
+//      Manage tabs: a menu, nothing made on a press), then Set up (space.js places its element), named Configuration.
 //
-// Folding (step 5, decisions 2 and 9): the fold button narrows the nav to the nav strip, 56px of icons
-// (--space-nav-w-folded): the switcher as the space's icon, each workspace's icon (who is on it as a small count, not
-// faces), then the open button, the plus and Set up in the foot. The carets and the names are not drawn;
-// every control left names itself with the shared tooltip (data-tip, public/tooltip.js) as well as its aria-label, and a
-// workspace's menu still opens on a right-click or Shift+F10, as the plus's does. Where it starts: with no choice kept, the
-// window's width decides (folded from 641 to 1200px, NAV_FOLD_QUERY) and keeps deciding as the window changes; a press on
-// the fold or open button is a choice, kept in this browser for every space under one key (NAV_KEY, { folded }), and wins
-// at every width from then on. Nothing else writes the key. The fold never reaches a phone: the nav is not drawn there.
+// Folding (step 5, decisions 2 and 9): the fold button narrows the nav to the nav strip, 56px (--space-nav-w-folded): your places
+// as icons, the cover cards as marks with their counts, the deck as overlapping initials that spread the same way, in a project
+// All projects as an icon and the project's mark with its workspaces' icons under it, then the foot's icons. Every control left
+// names itself with the shared tooltip (data-tip, public/tooltip.js) as well as its aria-label. Where it starts: with no choice
+// kept, the window's width decides (folded from 641 to 1200px, NAV_FOLD_QUERY) and keeps deciding as the window changes; a press
+// on the fold or open button is a choice, kept in this browser for every space under one key (NAV_KEY, { folded }), and wins at
+// every width from then on. Nothing else writes the key. The fold never reaches a phone: the nav is not drawn there.
 //
 // The phone drawer (step 6, "Phones"): on a phone this same element is what the menu button opens (space.js puts it in the top
-// bar's menu, the registry's right zone, brand.js's panel): setDrawer(true) draws it there, the switcher at its top, the
-// workspaces, and in the foot the plus and Leave (showLeave: Leave was the tab bar's) in
-// place of Set up and the fold button (Set up stays the menu's own entry there). A fold is never drawn in the drawer and the
-// drawer never writes the key: the fold button is not there, and `space-nav-folded` is off while it is a drawer.
+// bar's menu, the registry's right zone, brand.js's panel): setDrawer(true) draws it there, open, with Leave in its foot
+// (showLeave) in place of Set up and the fold button. A fold is never drawn in the drawer and the drawer never writes the key.
+// (plan-left-nav-cards.md, step 5, makes the drawer the column; until then it shows what the column shows in a project.)
 //
-// The one left column (documentation/plans/plan-top-level-models.md, Model 6; Thomas, 2026-12-20): the same piece is drawn on
-// every page a signed-in person works from (Home, the Calendar, To-do and Map pages, a space), and grows two parts above the
-// head. First "your places" (showPlaces: Today, then the destinations the person keeps on, each a link with a count where
-// their Today read gives one), fixed at the top; then the project's heading (showProject: the space word, and a mark when
-// other spaces need the person). The head and the list below are the project's: a space's own switcher and workspaces where
-// the page holds them (hold), else, with no space open, the column's own switcher, "Choose a <space>" (showChooser). Nothing
-// swaps on entering a space; only the highlighted row moves. The data side (what the places, counts and rows are) is
-// public/left-column.js's; this piece draws them.
-//
-// The page owns what each control does (space.js: pressLayoutTab, openTabMenu, enterSetup, openNewWorkspaceMenu, leaveSpace); this
-// piece owns the structure, its name and the controls it draws itself (the fold, the plus, Leave). Its folded 56px strip (step 5) is a class on `el` (`space-nav-folded`):
-// every row is an icon and a name, so a fold hides the names and keeps the icons. The page is told of a fold (onFold) so
-// the canvas fits the width it gained or lost (space.js: canvas.resized and applyLayout, the resize's own path). Colours are the theme's tokens
-// (style.css, "the left nav"). Its code name is `space-nav`, its word "left nav", never "rail" (the chat column's fold
-// is the rail).
-
-// The nav's accessible name: "<space's name> and workspaces". Pure, for check-nav.
-export function spaceNavLabel(name) {
-  const n = String(name || '').trim();
-  return n ? `${n} and workspaces` : 'Workspaces';
-}
+// The page owns what each control does (space.js: pressLayoutTab, openTabMenu, enterSetup, openNewWorkspaceMenu, leaveSpace; the
+// data side, what the places and the projects are, is public/left-column.js's); this piece owns the structure, its name and the
+// controls it draws itself. Colours are the theme's tokens (style.css, "the left nav"; system.css's spacecard block). Its code
+// name is `space-nav`, its word "left nav", never "rail" (the chat column's fold is the rail).
+import { drawSpaceCard, drawSpaceCovers, drawSpaceDeck, drawSpaceDeckRow } from './space-card.js';
 
 // The fold, remembered in this browser for every space (plan-left-nav-layout.md, "Folding"): { folded: true|false }, written
 // only by a press on the fold or open button.
@@ -69,9 +58,9 @@ export function navFolded({ choice = null, narrow = false } = {}) {
   return typeof choice === 'boolean' ? choice : Boolean(narrow);
 }
 
-// The menu caret: the one small filled triangle that says "this opens a menu". The space switcher's and each workspace
-// row's draw it from here, so they stay one family (a chevron means expand or collapse, never a
-// menu). `extra` is the control's own class (space-switcher-caret, ...). Pure, for check-nav.
+// The menu caret: the one small filled triangle that says "this opens a menu". The project's cover card's menu button, each
+// workspace row's and the phone's top-bar switcher draw it from here, so they stay one family (a chevron means expand or
+// collapse, never a menu). `extra` is the control's own class (space-nav-card-caret, ...). Pure, for check-nav.
 export const MENU_CARET_CLASSES = 'fa-solid fa-caret-down fa-fw';
 export function menuCaretHtml(extra = '') {
   return `<i class="${MENU_CARET_CLASSES}${extra ? ` ${extra}` : ''}" aria-hidden="true"></i>`;
@@ -117,63 +106,77 @@ export function columnPlaces({ destinations = [], needs = null, current = '', ch
     .map(({ at, ...p }) => ({ ...p, current: p.id === current }));
 }
 
-// The mark beside the project's heading (Model 6, choice 3): how many of the person's spaces need them, from Today's `spaces`
-// rows (`needs` on each), never counting the one open. '' with none: "1 other needs you", "2 other need you". Pure.
-export function otherNeedWords(rows = [], openId = '') {
+// The mark beside the Projects heading and on All projects (plan-left-nav-cards.md): how many of the person's spaces need them,
+// from Today's `spaces` rows (`needs` on each), never counting the one open. '' with none: "1 needs you", "2 need you". Pure.
+export function needWords(rows = [], openId = '') {
   const n = (Array.isArray(rows) ? rows : []).filter((r) => r && r.id !== openId && Number(r.needs) > 0).length;
   if (!n) return '';
-  return n === 1 ? '1 other needs you' : `${n} other need you`;
+  return n === 1 ? '1 needs you' : `${n} need you`;
 }
 
-export function createSpaceNav({ doc = document, onAdd = null, onFold = null, onLeave = null, onPlace = null, onPick = null } = {}) {
+// Whether the column's order may change now (decision 14): never while the pointer is over a card or row, focus is on one, or
+// the deck is spread; the re-sort waits for them to end. Pure, for check-left-column.
+export function orderHeld({ pointer = false, focus = false, spread = false } = {}) {
+  return Boolean(pointer || focus || spread);
+}
+
+// The projects that rose to need the person between two orders (ids in `before`'s and `after`'s cover lists with their needs), for
+// the one polite line ("Linden Bakery needs you"); nothing on the first order (`before` null). Pure, for check-left-column.
+export function roseToNeed(before, after = []) {
+  if (!before) return [];
+  const had = new Map(before.map((p) => [p.id, Number(p.needs) > 0]));
+  return after.filter((p) => Number(p.needs) > 0 && had.has(p.id) && !had.get(p.id));
+}
+
+// `onOpenSpace(p, event)`: a project's card or deck row pressed (p is its data); `onAllSpaces()`: the Projects heading;
+// `onNewSpace()`: "+ New <space>"; `onJoin(row)`: a "You can join" row ({ id, name, kind: 'join' | 'request' | 'pending' }); `onCardMenu(button)`:
+// the open project's cover card's menu (Leave <space>), from its button, a right-click or Shift+F10.
+export function createSpaceNav({ doc = document, onAdd = null, onFold = null, onLeave = null, onPlace = null, onOpenSpace = null, onAllSpaces = null, onNewSpace = null, onJoin = null, onCardMenu = null } = {}) {
   const el = doc.createElement('nav');
   el.className = 'space-nav';
   el.id = 'space-nav';
-  el.setAttribute('aria-label', spaceNavLabel(''));
+  el.setAttribute('aria-label', 'Your places');
   el.hidden = true;
   el.innerHTML = `
-    <div class="space-nav-head"></div>
-    <div class="space-nav-list"></div>
+    <div class="space-nav-body">
+      <div class="space-nav-project" hidden><a class="space-nav-projects" id="space-nav-projects" href="/" target="_top"><span class="space-nav-project-word"></span></a><span class="space-nav-mark" hidden></span></div>
+      <button type="button" class="core-link space-nav-row space-nav-all" id="space-nav-all" aria-expanded="false" aria-controls="space-nav-spaces" hidden><i class="fa-solid fa-layer-group fa-fw" aria-hidden="true"></i><span class="core-label"></span><span class="space-nav-mark" hidden></span><span class="space-nav-count" aria-hidden="true" hidden></span></button>
+      <div class="space-nav-rename"></div>
+      <div class="space-nav-current" hidden></div>
+      <div class="space-nav-spaces" id="space-nav-spaces" hidden>
+        <p class="space-nav-label space-nav-deck-label" hidden></p>
+        <div class="space-nav-empty" hidden><p class="space-nav-empty-title"></p><p class="space-nav-empty-line"></p></div>
+        <button type="button" class="core-link space-nav-row space-nav-add-space" id="space-nav-add-space" hidden><i class="fa-solid fa-plus fa-fw" aria-hidden="true"></i><span class="core-label"></span></button>
+        <p class="space-nav-label space-nav-join-label" hidden>You can join</p>
+        <div class="space-nav-joins" role="group" aria-label="You can join" hidden></div>
+      </div>
+      <p class="visually-hidden space-nav-said" aria-live="polite"></p>
+    </div>
     <div class="space-nav-foot">
       <button type="button" class="space-nav-fold" id="space-nav-fold" aria-controls="space-nav"><i class="fa-solid fa-fw" aria-hidden="true"></i></button>
       <button type="button" class="space-nav-add" id="space-nav-add" data-tip="New workspace" aria-label="New workspace" aria-haspopup="menu" aria-expanded="false" hidden><i class="fa-solid fa-plus fa-fw" aria-hidden="true"></i></button>
       <button type="button" class="core-link space-nav-row space-nav-leave" id="space-nav-leave" hidden><i class="fa-solid fa-right-from-bracket fa-fw" aria-hidden="true"></i><span class="core-label"></span></button>
     </div>`;
-  const head = el.querySelector('.space-nav-head');
-  const list = el.querySelector('.space-nav-list');
+  const body = el.querySelector('.space-nav-body');
   const foot = el.querySelector('.space-nav-foot');
   const addButton = el.querySelector('#space-nav-add');
   const foldButton = el.querySelector('#space-nav-fold');
   const leaveButton = el.querySelector('#space-nav-leave');
   leaveButton.addEventListener('click', () => onLeave?.(leaveButton));
 
-  // Your places (Model 6), first, then the project's heading, both above the head. Each place is a link (its page's address), so
-  // a new tab works; a page that opens it another way (the space page, over a call) takes the press through onPlace.
+  // Your places (Model 6), first, in their own card. Each place is a link (its page's address), so a new tab works; a page that
+  // opens it another way (the space page, over a call) takes the press through onPlace.
   const places = doc.createElement('div');
   places.className = 'space-nav-places';
   places.setAttribute('role', 'group');
   places.setAttribute('aria-label', 'Your places');
   places.hidden = true;
-  const project = doc.createElement('div');
-  project.className = 'space-nav-project';
-  project.hidden = true;
-  project.innerHTML = '<span class="space-nav-project-word"></span><span class="space-nav-mark" hidden></span>';
-  el.prepend(places, project);
+  el.prepend(places);
   places.addEventListener('click', (event) => {
     const a = event.target.closest('a[data-place]');
     if (!a || !onPlace || event.button > 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     if (onPlace(a.dataset.place, a.getAttribute('href'), a) === true) event.preventDefault();
   });
-  // The column's own switcher, for a page with no space open (Model 6, Thomas 2026-12-20: Today, Calendar, To-do and Map are the
-  // person's own, and they opt into a space with it): "Choose a <space>", the space switcher's look (the same classes, so it is
-  // the same band); its menu is the shared switcher's (onPick).
-  const pickWrap = doc.createElement('span');
-  pickWrap.className = 'space-switcher space-nav-pick';
-  pickWrap.hidden = true;
-  pickWrap.innerHTML = `<button type="button" class="core-link space-switcher-button" id="space-nav-pick" aria-haspopup="menu" aria-expanded="false"><i class="fa-solid fa-folder-open fa-fw" aria-hidden="true"></i><span class="crumb-label"></span>${menuCaretHtml('space-switcher-caret')}</button>`;
-  const pickButton = pickWrap.querySelector('button');
-  pickButton.addEventListener('click', () => onPick?.(pickButton));
-  head.append(pickWrap);
   // The plus opens the menu and nothing else: it never makes a workspace on a press (the entries do). Right-click, the menu key
   // (Shift+F10) and a long press open the same menu from the same button, so there is one place for it.
   addButton.addEventListener('click', () => onAdd?.(addButton));
@@ -183,18 +186,263 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
     onAdd(addButton);
   });
 
-  // The elements the page owns, each in its slot: the switcher in the head, the workspaces list first in the list, Set up
-  // last in the foot, after the fold button (the fold at the foot's start, Set up filling the rest; folded, the fold above
-  // Set up). Moved only when out of place, so focus and listeners stay.
-  function hold({ switcher = null, workspaces = null, setup = null } = {}) {
-    if (switcher && switcher.parentNode !== head) head.append(switcher);
-    if (workspaces && workspaces.parentNode !== list) list.append(workspaces);
-    if (setup && setup.parentNode !== foot) foot.append(setup);
+  // --- the projects (plan-left-nav-cards.md) ---
+  // What a press does: public/left-column.js gives it (setSpaceActions), or the page through the options.
+  const acts = { onOpenSpace, onAllSpaces, onNewSpace, onJoin };
+  function setSpaceActions(next = {}) { Object.assign(acts, next); }
+  const heading = body.querySelector('.space-nav-project');
+  const projectsLink = heading.querySelector('#space-nav-projects');
+  const allButton = body.querySelector('#space-nav-all');
+  const rename = body.querySelector('.space-nav-rename');
+  const current = body.querySelector('.space-nav-current');
+  const spacesEl = body.querySelector('.space-nav-spaces');
+  const deckLabel = spacesEl.querySelector('.space-nav-deck-label');
+  const empty = spacesEl.querySelector('.space-nav-empty');
+  const newButton = spacesEl.querySelector('#space-nav-add-space');
+  const joinLabel = spacesEl.querySelector('.space-nav-join-label');
+  const joinsEl = spacesEl.querySelector('.space-nav-joins');
+  const said = body.querySelector('.space-nav-said');
+  // The workspaces' place: inside the open project's cover card (hold).
+  const list = doc.createElement('div');
+  list.className = 'space-nav-list';
+  const open = (p, event) => {
+    if (inProject && allOpen) setAllOpen(false);
+    acts.onOpenSpace?.(p, event);
+  };
+  const covers = drawSpaceCovers([], { keep: true, onOpen: open });
+  covers.hidden = true;
+  const deck = drawSpaceDeck([], { onOpen: open });
+  deck.hidden = true;
+  deckLabel.after(deck);
+  spacesEl.prepend(covers);
+  projectsLink.addEventListener('click', (event) => {
+    if (!acts.onAllSpaces || event.button > 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    acts.onAllSpaces();
+  });
+  newButton.addEventListener('click', () => acts.onNewSpace?.(newButton));
+  joinsEl.addEventListener('click', (event) => {
+    const b = event.target.closest('button[data-join]');
+    if (b && !b.disabled) acts.onJoin?.({ id: b.dataset.join, kind: b.dataset.kind, name: b.dataset.name });
+  });
+
+  // In a project, All projects opens the view out of a project in place of the project's card; a second press, Escape or a pick
+  // closes it, and the keyboard goes back to the button.
+  let inProject = false;
+  let allOpen = false;
+  function setAllOpen(on, { focus = false } = {}) {
+    allOpen = Boolean(on) && inProject;
+    allButton.setAttribute('aria-expanded', String(allOpen));
+    paintParts();
+    if (focus) allButton.focus();
+  }
+  allButton.addEventListener('click', () => setAllOpen(!allOpen));
+  el.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !allOpen || !spacesEl.contains(doc.activeElement) && doc.activeElement !== allButton) return;
+    event.preventDefault();
+    setAllOpen(false, { focus: true });
+  });
+  function paintParts() {
+    heading.hidden = inProject;
+    allButton.hidden = !inProject;
+    current.hidden = !inProject || allOpen;
+    spacesEl.hidden = inProject && !allOpen;
   }
 
-  function setName(name) {
-    el.setAttribute('aria-label', spaceNavLabel(name));
+  // The open project's cover card: drawn again only when its data changes, the link swapped in the card so its menu button and
+  // the workspaces stay (and the keyboard stays on the link). The card's menu: its button, a right-click on it, Shift+F10.
+  let currentCard = null;
+  let currentSig = '';
+  const cardMenu = doc.createElement('button');
+  cardMenu.type = 'button';
+  cardMenu.className = 'space-nav-card-menu';
+  cardMenu.id = 'space-nav-card-menu';
+  cardMenu.setAttribute('aria-haspopup', 'menu');
+  cardMenu.setAttribute('aria-expanded', 'false');
+  cardMenu.innerHTML = menuCaretHtml('space-nav-card-caret');
+  cardMenu.addEventListener('click', () => onCardMenu?.(cardMenu));
+  current.addEventListener('contextmenu', (event) => {
+    if (!onCardMenu || !event.target.closest?.('.sdk-space-card-link, .space-nav-card-menu')) return;
+    event.preventDefault();
+    onCardMenu(cardMenu);
+  });
+  function paintCurrent(p) {
+    const sig = JSON.stringify(p);
+    if (sig === currentSig && currentCard) return;
+    currentSig = sig;
+    const fresh = drawSpaceCard(p, { onOpen: open });
+    const link = fresh.querySelector('.sdk-space-card-link');
+    link.setAttribute('aria-current', 'true');
+    if (!currentCard) {
+      const ul = doc.createElement('ul');
+      ul.className = 'sdk-space-covers space-nav-current-list';
+      currentCard = fresh;
+      currentCard.append(cardMenu, list);
+      ul.append(currentCard);
+      ul.classList.toggle('is-folded', foldedNow());
+      current.append(ul);
+    } else {
+      const old = currentCard.querySelector('.sdk-space-card-link');
+      const had = doc.activeElement === old;
+      old.replaceWith(link);
+      if (fresh.dataset.tone) currentCard.dataset.tone = fresh.dataset.tone; else delete currentCard.dataset.tone;
+      currentCard.dataset.spaceId = p.id;
+      if (had) link.focus();
+    }
+    current.firstElementChild.setAttribute('aria-label', p.name);
+    cardMenu.setAttribute('aria-label', `${p.name}: menu`);
+    nameRows();
   }
+
+  // The cover cards and the deck, kept by project id (decision 14): an element is drawn again only when its data changed, and
+  // otherwise moved, sliding from where it was (about 200ms) unless motion is reduced. While the pointer is on them, focus is in
+  // them or the deck is spread, the new order waits (orderHeld) and is put in at once when that ends.
+  const kept = { cover: new Map(), deck: new Map() };
+  let pending = null;
+  let lastList = null;
+  const reduced = () => Boolean(doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  const heldNow = () => orderHeld({
+    pointer: covers.matches(':hover') || deck.matches(':hover'),
+    focus: covers.contains(doc.activeElement) || deck.contains(doc.activeElement),
+    spread: deck.classList.contains('is-open'),
+  });
+  function placeAll(ul, items, kind, draw) {
+    const map = kept[kind];
+    const want = new Set(items.map((p) => p.id));
+    for (const [id, rec] of map) if (!want.has(id)) { rec.el.remove(); map.delete(id); }
+    items.forEach((p, i) => {
+      const sig = JSON.stringify(p);
+      let rec = map.get(p.id);
+      if (!rec || rec.sig !== sig) {
+        const next = draw(p);
+        if (rec) rec.el.replaceWith(next);
+        rec = { el: next, sig };
+        map.set(p.id, rec);
+      }
+      if (ul.children[i] !== rec.el) ul.insertBefore(rec.el, ul.children[i] || null);
+    });
+  }
+  function applyOrder({ cover = [], deck: quiet = [] }) {
+    pending = null;
+    const before = new Map();
+    for (const kind of ['cover', 'deck']) for (const [id, rec] of kept[kind]) before.set(rec.el, rec.el.getBoundingClientRect().top);
+    placeAll(covers, cover, 'cover', (p) => drawSpaceCard(p, { onOpen: open }));
+    placeAll(deck, quiet, 'deck', (p) => drawSpaceDeckRow(p, { onOpen: open }));
+    covers.hidden = !cover.length;
+    deck.hidden = !quiet.length;
+    deckLabel.hidden = !quiet.length || !cover.length; // with no cover cards the deck follows the heading: "Other" would say nothing
+    if (!reduced()) {
+      for (const [node, top] of before) {
+        if (!node.isConnected) continue;
+        const dy = top - node.getBoundingClientRect().top;
+        if (Math.abs(dy) < 1) continue;
+        node.style.transition = 'none';
+        node.style.transform = `translateY(${dy}px)`;
+        doc.defaultView.requestAnimationFrame(() => {
+          node.style.transition = 'transform 0.2s ease';
+          node.style.transform = '';
+          setTimeout(() => { node.style.transition = ''; }, 260);
+        });
+      }
+    }
+    const all = [...cover, ...quiet];
+    const rose = roseToNeed(lastList, all);
+    lastList = all.map((p) => ({ id: p.id, needs: p.needs }));
+    if (rose.length) said.textContent = rose.map((p) => `${p.name} needs you`).join('. ');
+    nameRows();
+  }
+  function tryOrder() {
+    if (pending && !heldNow()) applyOrder(pending);
+  }
+  for (const ul of [covers, deck]) {
+    ul.addEventListener('pointerleave', () => setTimeout(tryOrder, 0));
+    ul.addEventListener('focusout', () => setTimeout(tryOrder, 0));
+  }
+  if (typeof doc.defaultView?.MutationObserver === 'function') {
+    new doc.defaultView.MutationObserver(() => setTimeout(tryOrder, 0)).observe(deck, { attributes: true, attributeFilter: ['class'] });
+  }
+
+  // The projects, from left-column.js:
+  //   inProject  a project is open and the page holds it (its card and workspaces are drawn); else the view out of a project
+  //   word       the space word's plural as a heading ("Projects"); many, as words run ("projects"); one, the space word; aOne,
+  //              with its article to start a line ("A project")
+  //   mark       "N need you" ('' for none), on the heading or on All projects
+  //   cover, deck  the cover cards and the deck rows, in attention order (public/space-card.js's data)
+  //   current    the open project's card data (inProject)
+  //   joins      the "You can join" rows; mayMake: "+ New <space>" is drawn; loaded: the list has been read (no empty card before)
+  function showSpaces({ inProject: inside = false, word = '', many = '', one = '', aOne = '', mark = '', cover = [], deck: quiet = [], current: here = null, joins = [], mayMake = false, loaded = false } = {}) {
+    if (inProject !== Boolean(inside)) { inProject = Boolean(inside); if (!inProject) setAllOpen(false); }
+    heading.querySelector('.space-nav-project-word').textContent = word;
+    projectsLink.setAttribute('aria-label', mark ? `${word}, ${mark}` : word);
+    const hm = heading.querySelector('.space-nav-mark');
+    hm.textContent = mark;
+    hm.hidden = !mark;
+    allButton.querySelector('.core-label').textContent = `All ${many}`;
+    allButton.setAttribute('aria-label', mark ? `All ${many}, ${mark}` : `All ${many}`);
+    const am = allButton.querySelector('.space-nav-mark');
+    am.textContent = mark;
+    am.hidden = !mark;
+    const ac = allButton.querySelector('.space-nav-count');
+    const n = Number.parseInt(mark, 10) || 0;
+    ac.textContent = n > 99 ? '99+' : String(n);
+    ac.hidden = !n;
+    deckLabel.textContent = `Other ${many}`;
+    deck.setAttribute('aria-label', `Other ${many}`);
+    covers.setAttribute('aria-label', word);
+    const none = loaded && !cover.length && !quiet.length;
+    empty.hidden = !none;
+    empty.querySelector('.space-nav-empty-title').textContent = `No ${many} yet`;
+    empty.querySelector('.space-nav-empty-line').textContent = `${aOne} is where a group meets and works together.`;
+    newButton.hidden = !mayMake;
+    newButton.querySelector('.core-label').textContent = `New ${one}`;
+    paintJoins(joins);
+    if (inProject) paintCurrent(here || { id: '', name: nameNow() });
+    paintParts();
+    pending = { cover, deck: quiet };
+    if (!heldNow() || !lastList) applyOrder(pending);
+  }
+  let joinsDrawn = '';
+  function paintJoins(rows = []) {
+    joinLabel.hidden = !rows.length;
+    joinsEl.hidden = !rows.length;
+    const key = JSON.stringify(rows);
+    if (key === joinsDrawn) return;
+    joinsDrawn = key;
+    const had = doc.activeElement?.closest?.('button[data-join]')?.dataset.join || '';
+    joinsEl.replaceChildren(...rows.map((r) => {
+      const b = doc.createElement('button');
+      b.type = 'button';
+      b.className = 'core-link space-nav-row space-nav-join';
+      b.dataset.join = r.id;
+      b.dataset.kind = r.kind;
+      b.dataset.name = r.name;
+      if (r.kind === 'denied') b.disabled = true;
+      b.innerHTML = `<i class="fa-solid fa-${r.kind === 'join' ? 'right-to-bracket' : 'hand'} fa-fw" aria-hidden="true"></i><span class="core-label"></span><span class="space-nav-join-words"></span>`;
+      b.querySelector('.core-label').textContent = r.name;
+      b.querySelector('.space-nav-join-words').textContent = r.words;
+      b.setAttribute('aria-label', `${r.name}: ${r.words}`);
+      return b;
+    }));
+    if (had) joinsEl.querySelector(`button[data-join="${CSS.escape(had)}"]`)?.focus();
+    nameRows();
+  }
+
+  // The elements the page owns, each in its slot: the workspaces in the open project's card, Set up last in the foot (after the
+  // fold button and the plus), and, while Set up is open for someone who may rename the space, the name's input (`rename`: an
+  // element holding it, or null to take it out) above the card. Moved only when out of place, so focus and listeners stay.
+  function hold({ workspaces = null, setup = null, rename: field } = {}) {
+    if (workspaces && workspaces.parentNode !== list) list.append(workspaces);
+    if (setup && setup.parentNode !== foot) foot.append(setup);
+    if (field === null) rename.replaceChildren();
+    else if (field && field.parentNode !== rename) rename.append(field);
+  }
+
+  // The open project's name: its card's, until the list has been read (or for a space not among the person's own).
+  let name = '';
+  function setName(next) {
+    name = String(next || '').trim();
+  }
+  const nameNow = () => name;
 
   // The plus: shown for anyone who may make a workspace (never a guest or an agent). At the limit (`full`) its tooltip says
   // why; its press still opens the menu, where the greyed entry says it too.
@@ -203,7 +451,7 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
     addButton.dataset.tip = full && hint ? hint : 'New workspace';
   }
 
-  // Leave, in the drawer only (the wide nav's Leave is the switcher's last entry): "Leave <space word>".
+  // Leave, in the drawer only (the wide column's Leave is the project's cover card's menu): "Leave <space word>".
   function showLeave({ shown = false, label = 'Leave' } = {}) {
     leaveButton.hidden = !(shown && drawer);
     leaveButton.querySelector('.core-label').textContent = label;
@@ -239,26 +487,6 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
     if (had) places.querySelector(`a[data-place="${had}"]`)?.focus();
     nameRows();
   }
-  // The project's heading: the space word, and the mark when other spaces need the person ('' for none).
-  function showProject({ shown = false, word = '', mark = '' } = {}) {
-    project.hidden = !shown;
-    project.querySelector('.space-nav-project-word').textContent = word;
-    const m = project.querySelector('.space-nav-mark');
-    m.textContent = mark;
-    m.hidden = !mark;
-  }
-  // No space open (Home, the Calendar, To-do and Map pages): the column's own switcher ("Choose a <space>") in the head, and the
-  // page's own switcher and workspaces, if it holds any, not drawn (CSS, .space-nav-idle). `on: false`: the page's are shown.
-  function showChooser({ on = false, label = '' } = {}) {
-    el.classList.toggle('space-nav-idle', on);
-    pickWrap.hidden = !on;
-    if (!on) return;
-    pickButton.querySelector('.crumb-label').textContent = label;
-    pickButton.title = label;
-    pickButton.setAttribute('aria-label', label);
-    nameRows();
-  }
-
   // --- folding ---
   let folded = false;
   let drawer = false; // drawn in the phone's menu drawer: never folded there
@@ -318,6 +546,7 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
   // The look for the state now: folded only wider than a phone (a drawer is never folded).
   function paintNow() {
     el.classList.toggle('space-nav-folded', foldedNow());
+    for (const ul of [covers, deck, current.firstElementChild].filter(Boolean)) ul.classList.toggle('is-folded', foldedNow());
     el.classList.toggle('space-nav-drawer', drawer);
     paintFold();
     nameRows();
@@ -364,5 +593,5 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
   paintFold();
   watch(doc.defaultView);
 
-  return { el, head, list, foot, addButton, foldButton, leaveButton, pickButton, hold, setName, showAdd, showLeave, showPlaces, showProject, showChooser, setFolded, setDrawer, isDrawer: () => drawer, isFolded: foldedNow, nameRows, watch };
+  return { el, body, list, foot, addButton, foldButton, leaveButton, allButton, hold, setName, showAdd, showLeave, showPlaces, showSpaces, setSpaceActions, setAllOpen, setFolded, setDrawer, isDrawer: () => drawer, isFolded: foldedNow, nameRows, watch };
 }
