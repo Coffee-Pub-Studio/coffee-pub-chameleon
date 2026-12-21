@@ -26,6 +26,9 @@
 // setHeading(groupId, words), add(groupId, item, { before }), setBar(bar), setFoot(words), paint({ dirty, anyDirty }) }.
 // `foot: true` puts one muted line at the bottom of the list (the build number, from data-brand="version" or setFoot); a phone's
 // selector has no bottom, so it is left out there.
+// `links: [{ id, label, href }]` draws quiet rows above the foot that open another page in a new tab, with the "opens in a new
+// tab" icon on the right (id `${idPrefix}-link-<id>`, name "<label>, opens in a new tab"). They are not sections. A phone has
+// them beside the selector.
 //
 // A group may have an `id`, so a page can add a section to it later with add(groupId, item, { before }): a section whose
 // existence is known only once an answer comes (a module's place in the Modules group, once the module's settings are read).
@@ -43,8 +46,11 @@
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const ICON = /^[a-z0-9-]{1,40}$/;
 
-export function createSettingsPlace({ doc = document, idPrefix = 'place', label = 'Settings', groups = [], onSelect = null, page = false, foot = false } = {}) {
+export function createSettingsPlace({ doc = document, idPrefix = 'place', label = 'Settings', groups = [], onSelect = null, page = false, foot = false, links = [] } = {}) {
   const p = idPrefix;
+  // `links`: [{ id, label, href }], quiet rows at the foot of the list that open another page in a new tab (not sections: they
+  // do not change the address or the section shown). A phone's selector gets the same links beside it.
+  const linkHtml = (l, cls) => `<a class="${cls}" id="${p}-link-${esc(l.id)}" href="${esc(l.href)}" target="_blank" rel="noopener" aria-label="${esc(l.label)}, opens in a new tab"><span class="sdk-place-label">${esc(l.label)}</span><i class="fa-solid fa-arrow-up-right-from-square fa-fw" aria-hidden="true"></i></a>`;
   const items = [];
   for (const g of groups) for (const it of g.items || []) items.push({ ...it, group: g });
   const el = doc.createElement('div');
@@ -55,8 +61,8 @@ export function createSettingsPlace({ doc = document, idPrefix = 'place', label 
       <header class="sdk-place-head"><h3 class="sdk-place-title" id="${p}-title-${esc(it.id)}">${esc(it.title || it.label)}</h3>${it.lede ? `<p class="sdk-place-lede">${esc(it.lede)}</p>` : ''}</header>
       ${it.html || ''}</section>`;
   el.innerHTML = `<div class="sdk-place-frame">
-      <div class="sdk-place-pick"><label class="visually-hidden" for="${p}-pick">${esc(label)}</label><select id="${p}-pick" class="sdk-place-select"></select></div>
-      <nav class="sdk-place-nav" aria-label="${esc(label)}"><div class="sdk-place-list" id="${p}-tabs" role="tablist" aria-orientation="vertical" aria-label="${esc(label)}">${groups.map(groupHtml).join('')}</div>${foot ? '<p class="sdk-place-foot" data-brand="version" title="The build running here"></p>' : ''}</nav>
+      <div class="sdk-place-pick"><label class="visually-hidden" for="${p}-pick">${esc(label)}</label><select id="${p}-pick" class="sdk-place-select"></select>${links.map((l) => linkHtml(l, 'sdk-place-link sdk-place-link-pick')).join('')}</div>
+      <nav class="sdk-place-nav" aria-label="${esc(label)}"><div class="sdk-place-list" id="${p}-tabs" role="tablist" aria-orientation="vertical" aria-label="${esc(label)}">${groups.map(groupHtml).join('')}</div>${links.length ? `<div class="sdk-place-links">${links.map((l) => linkHtml(l, 'sdk-place-link')).join('')}</div>` : ''}${foot ? '<p class="sdk-place-foot" data-brand="version" title="The build running here"></p>' : ''}</nav>
       <div class="sdk-place-body action-content">${items.map(sectionHtml).join('')}</div>
     </div>`;
   const q = (sel) => el.querySelector(sel);
