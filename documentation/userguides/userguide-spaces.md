@@ -19,16 +19,18 @@ The bar at the top of every page takes you around the environment. What is in it
 - **The logo and the environment's name.** The logo is the picture the owner uploaded, or the home icon when there
   is none. Click either to go Home. On a narrower window (up to about 820 pixels wide) the name is left out and the
   logo stays.
-- **Spaces** (or the environment's word for its home page). Click the word to go Home. Click the small arrow beside
-  it (**Switch space**) for a menu of the spaces you belong to: the one you are in says "You are here", and a space
-  with people in it says how many ("3 here"), not counting anyone who has stepped into an aside. Pick one to go to it.
-  Owners and the admin also have **New space** at the end.
+- **Spaces** (or the environment's word for its home page), on Manage and Profile, where there is no left column. Click
+  the word to go Home. Click the small arrow beside it (**Switch space**) for a menu of the spaces you belong to: the
+  one you are in says "You are here", and a space with people in it says how many ("3 here"), not counting anyone who has
+  stepped into an aside. Pick one to go to it. Owners and the admin also have **New space** at the end. On Home, in a
+  space and on the Calendar, To-do and Map pages the left column does this job (see "The left column" below).
 - On the right, **the bell** and **your picture**, which opens the profile menu (see "The profile menu" below).
 
 **In a space**, the word **Spaces** gives way to the space's own controls, from left to right:
 
-- **The space's name with an arrow.** Click it for the same menu of your spaces, with **Leave space** at the end.
-  In an aside it shows the aside's own name; picking the space it came from in the menu does what **Rejoin call**
+- **In an aside, the aside's name with an arrow.** Click it for the menu of your spaces, with **Leave space** at the end.
+  (In a space itself the left column lists your spaces, and **Leave space** is on the space's card there.)
+  An aside shows its own name; picking the space it came from in the menu does what **Rejoin call**
   does: everyone goes back to that space's call. A long name is cut short with "…"; hover over it for the whole name.
 - **The layout tabs**: **Workspace**, the owner's other tabs and the workspaces you added, with small pictures of who is on each (see "Layout tabs" below and [Tabs and workspaces](userguide-workspaces.md)).
 - **Who is here**: the people in the space, on guests' and asides' bars and the phone's Online list; on a wide screen their pictures are on the tabs (see [The call](userguide-call.md), "Who is here").
@@ -148,6 +150,50 @@ the menu: the environment's name, the home page and your spaces, **Global Calend
 shown, **New space** for owners and the admin, then your picture and the profile menu's entries. In a space the
 layout tabs are not drawn; the tab bar at the foot of the page has a tab for each module open, with the Calendar and
 Map as tabs of their own (see [The call](userguide-call.md), "In the narrow layout").
+
+## The left column
+
+On a wide window the left column runs down the left of Home, the Calendar, To-do and Map pages and every space. It is
+where you move between your spaces. Your places (**Today** and the pages you chose on your profile) are at the top; your
+spaces are under them, in a white card of their own. A colour is only a fill: no coloured edges.
+
+**Out of a space** (on Home or a page of your own):
+
+1. The heading, the environment's word for spaces (**Projects**, say), takes you to Home. It says "2 need you" when
+   other spaces need you.
+2. A space that needs you, or has a call live, is a large card in its own colour: its picture or first letter, its name,
+   a line such as "2 need you" or "Call live", and who is there now. Press it to enter the space where you left off.
+3. Under **Other projects**, the quiet spaces are a deck of overlapping rows, each in its own colour. Point at the deck,
+   Tab into it, or tap it once on a touch screen and it spreads so every row shows. A second tap on a row enters it.
+4. **New space** follows the deck, for people who may make one. With no spaces there is a card that says so.
+5. **You can join** lists spaces you may join (**Join**) or ask to enter (**Request access**, then **Requested** with
+   **Withdraw**, or **Declined**).
+
+With 12 spaces or more, **Find among N** appears above the cards. Type to narrow the cards and the deck by name; capitals
+and accents do not matter. **No space matches** means nothing fits. Escape or the field's clear button brings them all back.
+
+The order changes by itself as things happen: a space that comes to need you moves up to the large cards, and a short
+line is read out for it. It never moves a card while you are pointing at it, have it in focus or have the deck spread; it
+waits until you move away.
+
+**In a space:**
+
+1. **All projects** is the first row (with "N need you" when other spaces need you). Press it to see the cards and the
+   deck in place of this space's card; press it again, press Escape, or choose a space to go back.
+2. The space's own card holds its workspaces. Its small arrow (also a right-click, or Shift+F10) opens a menu with
+   **Leave space**.
+3. At the foot: the fold button, the plus (**New workspace**, **New workspace for everyone**, **Manage tabs**) and
+   **Configuration**.
+
+The fold button narrows the column to a strip of 56 pixels with only marks and counts; a name shows when you point at a
+mark. The choice is kept in this browser. An aside shows no left column.
+
+**The phone menu.** On a phone the left column is the menu. Press the menu button (three lines; in a space it also shows
+the space's name) and the column opens at the drawer's full width, never folded, with the same cards, the deck, **New
+space** and **You can join**. In a space it shows **All projects**, the space's card and **Leave space**. The menu no
+longer has a list of spaces of its own.
+
+A space's colour is chosen in Configuration (see "Set up" below, **Colour**).
 
 ## The status strip
 
@@ -379,6 +425,10 @@ The tabs, in this order, with your environment's words for them:
   calendar** (shown only while an owner has the published calendar on; see "The published calendar (owner)" in
   [Calendar](userguide-calendar.md)), and last the section **Delete this <space>** (with the
   environment's word).
+  - **Colour** (owners and the admin, in the Basics tab; a moderator, who has no Basics, finds it in the **Layout** tab):
+    eight swatches, **Gold**, **Blue**, **Green**, **Teal**, **Purple**, **Red**, **Orange** and **Pink**, and a small preview of the
+    space's card and deck row. Choose one and press **Save**. **Use the default** goes back to the colour Chameleon gave
+    the space, which is the same every time. Everyone sees the colour in the left column and on Home. The Lobby has none.
 - **Members** (named for the environment's word for members, such as **Planners**): who belongs to the space,
   **Allow guests**, then **Generate invite link** and the guest link (**Turn on**, **Copy**, **New link**, **Turn
   off**). Members and **Allow guests** are saved with **Save**. The links work at once and are not part of it.

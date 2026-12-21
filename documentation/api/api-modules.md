@@ -809,7 +809,7 @@ The environment's template lists the phases ([architecture-environments](../arch
 
 **The dates.** A space's `phases` is `{ <phase id>: { start?, end? } }`, days written `YYYY-MM-DD`. The day the space was made is read as its UTC day (the rule turns a moment into a day in UTC, so the server and every viewer agree); "today" is the viewer's own local day. The phases make one timeline with no gaps and no overlap: a phase starts on its `start`, and the phase before it ends the day before. The first phase starts on the day the space was made when it has no `start` of its own. A phase with no dates has no width and is skipped. Only the **main phase** and the **last phase** in the template's order may have an `end` (every other phase ends the day before the next dated one starts); the last dated phase is open-ended unless it has an `end`. `GET /api/spaces` and `/api/presence` carry `phases` on each space, always an object (`{}` while none).
 
-**`PATCH /api/spaces/:id`** with `{ phases }` replaces the whole set; `null` or `{}` clears it. It needs a session (401 `sign in first`). Owners and the admin may send any field; a **moderator** (a member ticked as moderator in that space) may send only `phases`, `defaultLayout`, `tabs`, `budget`, `closed` and `call`, and gets 403 `<owners> only` if the body holds anything else (`opensWith` is no one's to send now: the template decides. The route reads no such field: an owner who sends it gets 200 and nothing is stored, and a moderator who sends it gets 403 like any field outside the list above); 404 `no such space`. A set that breaks the rule is 400 with one sentence, nothing stored:
+**`PATCH /api/spaces/:id`** with `{ phases }` replaces the whole set; `null` or `{}` clears it. It needs a session (401 `sign in first`). Owners and the admin may send any field; a **moderator** (a member ticked as moderator in that space) may send only `phases`, `defaultLayout`, `tabs`, `budget`, `closed`, `call` and `tone`, and gets 403 `<owners> only` if the body holds anything else (`opensWith` is no one's to send now: the template decides. The route reads no such field: an owner who sends it gets 200 and nothing is stored, and a moderator who sends it gets 403 like any field outside the list above); 404 `no such space`. A set that breaks the rule is 400 with one sentence, nothing stored:
 
 - `Phases must be a set of dates by phase id.`
 - `There is no phase called "<id>".`
@@ -852,6 +852,16 @@ A space may carry `budget`, the target its money is counted against ([plan-budge
 | `GET /api/spaces`, the presence list, the stream's status, a guest's view, an access key's view | Never |
 
 The module context is the only door for a member. The page tells mounted modules of a save with the `space` event, and `host.space().budget` stays current ([api-module-sdk](api-module-sdk.md), "The budget target").
+
+## A space's colour
+
+Every space has a colour, `tone`, one of the eight theme tints: `gold`, `blue`, `green`, `teal`, `purple`, `red`, `orange`, `pink`. The left column and its cards draw it ([architecture-navigation](../architecture/architecture-navigation.md), "The left column's projects"; [plan-left-nav-cards](../plans/plan-left-nav-cards.md)). It is a name, never a colour value.
+
+**Set it.** `PATCH /api/spaces/:id` with `{ "tone": "teal" }`. Owners, the admin and a **moderator of that space** may send it; a member, or a moderator of another space, gets 403 `<owners> only`. `{ "tone": null }` clears it, and the space goes back to its default. The answer is `{ space }` with the resolved `tone`. Both refusals are 400 and store nothing: `Pick one of the eight colours.` for anything that is not one of the eight (and not `null`), and `The Lobby has no colour.` for the Lobby.
+
+**The default.** A space with no stored `tone` reads one worked out from its id (a fixed hash over the eight, in the order above), so the same space always shows the same colour. Nothing is stored until someone picks one.
+
+**Where it is read.** Every read of a space carries the resolved `tone`, the stored one or the default: `GET /api/spaces` and `GET /api/spaces/:id`, the `PATCH` answer, `GET /api/presence`'s `spaces` (including spaces the person may join or ask to enter) and `GET /api/today`'s `spaces` rows. The Lobby has none. The environment copy carries a chosen `tone` and writes nothing for a default one. Checked by `tools/check-space-tone.mjs`.
 
 ## Destinations
 A destination is a page of its own in the top bar's middle zone, made of the parts modules declare in `surfaces.destination` ([plan-calendar-destination](../plans/plan-calendar-destination.md), [plan-map-destination](../plans/plan-map-destination.md); how it is put together is in [architecture-navigation](../architecture/architecture-navigation.md), "Destinations"). Chameleon knows three, in this order. The list is `DESTINATIONS` in `server/destinations.js`, one row `{ id, setting, path }` each; a new destination adds one row, and the store, the owner settings and the template allow-list read the setting name from it:
