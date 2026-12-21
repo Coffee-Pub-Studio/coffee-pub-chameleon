@@ -3178,16 +3178,21 @@ test('the left nav (plan-left-nav-layout.md, step 4; Model 6; plan-left-nav-card
   assert.match(css, /@media \(max-width: 640px\) \{\n\s*\.space-nav \{\n\s*display: none;/, 'no nav on a phone (step 6 draws it as the drawer)');
 });
 
-test('the left nav\'s surface (Thomas, 2026-12-21: "the outer card should not be a thing"): your places a plain band on the card colour with a 1px divider under it, the projects\' area on the page colour with every card straight on it, the foot a plain band with a divider over it; no card holding cards; the same inset on both edges, nothing clipped, the scrollbar not drawn; no head band and no switcher', () => {
+test('the left nav\'s surface (the corrected rail Thomas approved, 2026-12-21): the Today area a slightly tinted band with a 1px divider under it holding one white card (your places, a divider, All projects), the projects\' area on the page colour with every card straight on it, the foot a white card; no card holding cards; the same inset on both edges, nothing clipped, the scrollbar not drawn; no head band and no switcher', () => {
   const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
   const rule = (sel) => { const at = css.indexOf(`\n${sel} {`); assert.ok(at >= 0, `${sel} is a rule`); return css.slice(at, css.indexOf('}', at)); };
   const nav = rule('.space-nav');
   assert.ok(!/padding|gap|box-shadow/.test(nav), 'the column has no inner padding or gap: its areas meet, parted by their colour and a divider');
-  const band = rule('.space-nav > :is(.space-nav-places, .space-nav-foot)');
-  assert.match(band, /background: var\(--surface-card\);/, 'your places and the foot: plain bands on the card colour');
-  assert.ok(!/border-radius|box-shadow/.test(band), 'bands, not cards: no radius, no shadow');
-  assert.match(rule('.space-nav > .space-nav-places'), /border-bottom: 1px solid var\(--border\);/, 'a 1px neutral divider under your places (never a coloured edge)');
-  assert.match(rule('.space-nav > .space-nav-foot'), /border-top: 1px solid var\(--border\);/, 'and over the foot');
+  const band = rule('.space-nav > .space-nav-today');
+  assert.match(band, /background: color-mix\(in srgb, var\(--wash-ink\) 14%, var\(--surface-page\)\);/, 'the Today area: a slightly tinted band (the wash ink at 14% over the page)');
+  assert.match(band, /border-bottom: 1px solid var\(--border\);/, 'a 1px neutral divider under it (never a coloured edge)');
+  assert.ok(!/border-radius|box-shadow|border-(left|right|top)/.test(band), 'a band, not a card, with no coloured or side edge');
+  const card = rule('.space-nav-today-card');
+  assert.match(card, /border-radius: var\(--radius-large\);[^}]*background: var\(--surface-card\);[^}]*box-shadow: var\(--nav-card-shadow\);/, 'your places and All projects: one white card, small corners, the cards\' shadow');
+  assert.match(rule('.space-nav-divider'), /height: 1px;[^}]*background: var\(--border\);/, 'a neutral divider before All projects');
+  const foot = rule('.space-nav-foot');
+  assert.match(foot, /border-radius: var\(--radius-large\);[^}]*background: var\(--surface-card\);[^}]*box-shadow: var\(--nav-card-shadow\);/, 'the foot: a white card at the bottom');
+  assert.ok(!/border-top|border-bottom/.test(foot), 'no band edge on the foot');
   const body = rule('.space-nav-body');
   assert.match(body, /background: var\(--surface-page\);/, 'the projects\' area on the page colour, set on itself so the phone drawer shows it too');
   assert.ok(!/border-radius|box-shadow/.test(body), 'the projects\' area is not a card (no card holding cards)');
@@ -3195,7 +3200,8 @@ test('the left nav\'s surface (Thomas, 2026-12-21: "the outer card should not be
   assert.match(body, /padding: var\(--space-2\);[^}]*scrollbar-width: none;/, 'the scrollbar is not drawn: the cards are inset --space-2 on both edges, nothing clipped at the right');
   assert.ok(!/scrollbar-gutter/.test(body), 'no gutter: it would eat the padding on both edges');
   assert.match(css, /\n\.space-nav-body::-webkit-scrollbar \{\n\s*display: none;/, 'not drawn in WebKit either');
-  assert.ok(!/space-nav-allcard/.test(css), 'All projects is a plain row on the projects\' area, not a card of its own');
+  assert.ok(!/space-nav-allcard/.test(css), 'All projects is a row of the Today card, not a card of its own');
+  assert.ok(!/\.space-nav-project\b|\.space-nav-projects\b/.test(css), 'no Projects heading row: All projects carries the count');
   const current = rule('.space-nav-current-list > .sdk-space-card');
   assert.ok(!/background|box-shadow|border-radius/.test(current), 'in a project the project\'s card is a card like any other on the area (the shared card\'s surface, radius and shadow)');
   assert.match(css, /\.space-nav\.space-nav-folded \.space-nav-current-list > \.sdk-space-card \{[^}]*background: var\(--surface-card\);[^}]*box-shadow: var\(--nav-card-shadow\);/, 'folded, still a small card');
@@ -3349,8 +3355,8 @@ test('the phone drawer (plan-left-nav-cards.md, "Phone", step 5; plan-left-nav-l
   assert.match(block, /\.topbar\.menu-open nav\.links:has\(> \.space-nav-drawer:not\(\[hidden\]\)\) \{[^}]*left: 0;[^}]*max-height: calc\(100dvh - 100% - var\(--bar-h\)[^}]*overflow-y: auto;/);
 });
 
-test('the left nav\'s Find (plan-left-nav-cards.md, step 6): from 12 projects, by name; the shared search field; folded and a phone\'s drawer follow the same piece', () => {
-  assert.equal(FIND_FROM, 12);
+test('the left nav\'s Find (plan-left-nav-cards.md, step 6): from 30 projects, by name; the shared search field; folded and a phone\'s drawer follow the same piece', () => {
+  assert.equal(FIND_FROM, 30, 'not drawn until 30 projects (Thomas, 2026-12-21)');
   const names = ['Linden Bakery', 'Café Lisboa', 'Portugal', 'Zürich'];
   const hits = (q) => names.filter((x) => findMatches(x, q));
   assert.deepEqual(hits(''), names, 'cleared: everything back');
@@ -3359,7 +3365,7 @@ test('the left nav\'s Find (plan-left-nav-cards.md, step 6): from 12 projects, b
   assert.deepEqual(hits('xyz'), [], 'no match: none (the column says "No project matches")');
   const piece = fs.readFileSync(path.join(ROOT, 'public/space-nav.js'), 'utf8');
   assert.match(piece, /<input type="search" id="space-nav-find"/);
-  assert.match(piece, /const on = total >= FIND_FROM && !foldedNow\(\);/, 'shown from 12, never folded');
+  assert.match(piece, /const on = total >= FIND_FROM && !foldedNow\(\);/, 'shown from 30, never folded');
   assert.match(piece, /doc\.activeElement === findInput,/, 'the order is held while the field has focus');
   assert.match(piece, /event\.key !== 'Escape' \|\| !findInput\.value/, 'Escape clears');
   const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');

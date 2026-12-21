@@ -1446,8 +1446,12 @@
   overflow: hidden;
   background: var(--space-cover);
 }
-.sdk-space-card-icon { position: absolute; top: -6px; right: -4px; font-size: var(--text-40); color: color-mix(in srgb, var(--space-tone) 32%, transparent); }
+/* The cover's picture: the project's icon, large and faint, bleeding off the cover's right edge behind the name (the approved cover,
+   Thomas 2026-12-21: no small corner icon). 62px, the tone at 32% over the cover. */
+.sdk-space-card-icon { position: absolute; top: 2px; right: -6px; font-size: calc(var(--text-40) + var(--text-22)); line-height: 1; color: color-mix(in srgb, var(--space-tone) 32%, transparent); }
 .sdk-space-card-count { top: var(--space-2); right: auto; left: 10px; }
+/* Open, the cover is the picture, the count and the name: the mark is drawn only folded (the 56px column's whole card). */
+.sdk-space-covers:not(.is-folded) .sdk-space-card-cover > .sdk-space-mark { display: none; }
 .sdk-space-card-name {
   position: relative;
   min-width: 0;
@@ -1466,6 +1470,7 @@
   white-space: nowrap;
   font-size: var(--text-11);
   font-weight: 500;
+  line-height: var(--leading-body);
   color: var(--space-muted);
 }
 .sdk-space-card-line b { font-weight: 700; color: var(--ink-chosen); }
