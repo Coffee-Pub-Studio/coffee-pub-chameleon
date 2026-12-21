@@ -17,6 +17,8 @@
 //   the tones as text             each tone the theme sets (tone-gold ... tone-pink) on the page and a panel: #1503
 //   muted text on a tint          text-muted on a phase's tint (a tone at 24% over a panel, as a phase's chip in the Itinerary and the
 //                                 Calendar) and on a poll's voted bar (the accent at 24% over a field): #1532
+//   a space's card                text and muted text on each tone's cover (the tone at 18% over the card) and wash (10%), and the text on a
+//                                 solid tone (--text-on-tone, the colour on the accent): the left nav cards (plan-left-nav-cards.md), light and dark
 //   border on the page            no minimum, reported only
 // Every text pair must reach 4.5 and every mark 3. The ones that do not today are recorded in
 // tools/check-theme-contrast-allow.json as the ratio they have now (a floor). The check fails when a pair below its minimum is
@@ -46,6 +48,16 @@ const block = /const BUILTIN_THEMES = (\[[\s\S]*?\n\]);/.exec(src);
 if (!block) throw new Error('check-theme-contrast: BUILTIN_THEMES not found in server/store.js');
 const BUILTIN = vm.runInNewContext(block[1]);
 const THEMES = [DEFAULT_THEME, ...BUILTIN];
+// The eight tints a theme that sets no tone-* gets: public/style.css (the dark values first, then the light set under the light mode).
+const TINT_NAMES = ['gold', 'blue', 'green', 'teal', 'purple', 'red', 'orange', 'pink'];
+const styleCss = fs.readFileSync(path.join(ROOT, 'public', 'style.css'), 'utf8');
+const TINT_DEFAULT = { dark: {}, light: {} };
+for (const t of TINT_NAMES) {
+  const found = [...styleCss.matchAll(new RegExp(`--tint-${t}: var\\(--tone-${t}, (#[0-9a-fA-F]{6})\\)`, 'g'))].map((m) => m[1]);
+  if (found.length < 2) throw new Error(`check-theme-contrast: the dark and light --tint-${t} defaults are not in public/style.css`);
+  TINT_DEFAULT.dark[t] = parseHex(found[0]);
+  TINT_DEFAULT.light[t] = parseHex(found[1]);
+}
 
 const rows = []; // { id, theme, mode, pair, ratio, need }
 for (const theme of THEMES) {
@@ -103,6 +115,21 @@ for (const theme of THEMES) {
       add(`tone ${tone} as text on the page`, t, page, 4.5);
       add(`tone ${tone} as text on a panel`, t, panel, 4.5);
       add(`muted text on a ${tone} phase tint`, c['text-muted'], mix(t, 24, panel), 4.5);
+    }
+    // A space's card (plan-left-nav-cards.md, "The tokens"), both modes: --space-cover is the tone at 18% over the card and --space-wash at 10%;
+    // text and muted text read on both, and --text-on-tone (the text on the accent) reads on the solid tone behind a mark's initial.
+    {
+      const card = mix(panel, 92, text);
+      const onTone = parseHex(got.picks['text-on-accent'] || set['text-on-accent']);
+      for (const tone of TINT_NAMES) {
+        const t = c[`tone-${tone}`] || TINT_DEFAULT[mode][tone];
+        for (const [name, pct] of [['cover', 18], ['wash', 10]]) {
+          const bg = mix(t, pct, card);
+          add(`text on a ${tone} space ${name}`, text, bg, 4.5);
+          add(`muted text on a ${tone} space ${name}`, c['text-muted'], bg, 4.5);
+        }
+        add(`text on a solid ${tone} space mark`, onTone, t, 4.5);
+      }
     }
     // A poll's voted bar: the accent at 24% behind the row, the count in text-muted on it (.sdk-progress-behind, system.css).
     if (mode === 'light') add('muted text on a poll voted bar', c['text-muted'], mix(c['accent-fill'], 24, c['surface-field'] || panel), 4.5);

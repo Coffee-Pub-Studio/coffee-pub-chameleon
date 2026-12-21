@@ -269,6 +269,13 @@
   --map-building: color-mix(in srgb, var(--text-primary) 10%, var(--map-land));
   --map-label: color-mix(in srgb, var(--text-primary) 40%, var(--text-muted)); /* small labels */
   --map-boundary: var(--text-muted);
+
+  /* A space's card (plan-left-nav-cards.md, "The tokens"; the spacecard block below draws it). The colour of a project is one of the eight
+     tints, named by data-tone on the card (--space-tone, --space-cover and --space-wash are set there, so each resolves against its own
+     card's tone). Colour is a fill, a cover, a tinted row or a filled mark, never an edge (design-theme.md, rule 8). */
+  --text-on-tone: var(--text-on-accent); /* the initial on a solid tone */
+  --nav-card-shadow: 0 1px 3px color-mix(in srgb, black 35%, transparent); /* a card at rest */
+  --nav-card-lift: 0 4px 14px color-mix(in srgb, black 45%, transparent); /* hover, focus, and the deck row under the pointer */
 }
 
 /* Light mode: the shadows are the text colour at a low strength, so one is never a black smudge on a pale page. The same two selectors
@@ -281,6 +288,8 @@
   --shadow-4: -14px 0 44px color-mix(in srgb, var(--text-primary) 32%, transparent), -2px 0 8px color-mix(in srgb, var(--text-primary) 22%, transparent);
   --shadow-color: color-mix(in srgb, black 10%, transparent);
   --text-danger: color-mix(in srgb, var(--status-danger-fill) 70%, var(--text-primary));
+  --nav-card-shadow: 0 1px 3px color-mix(in srgb, black 10%, transparent), 0 0 0 1px color-mix(in srgb, var(--edge-hairline) 60%, transparent);
+  --nav-card-lift: 0 4px 14px color-mix(in srgb, black 14%, transparent), 0 0 0 1px color-mix(in srgb, var(--edge-hairline) 60%, transparent);
   --map-land: var(--surface-panel);
   --map-water: color-mix(in srgb, var(--tint-blue) 38%, var(--surface-panel));
   --map-road-minor: color-mix(in srgb, var(--text-primary) 27%, var(--map-land));
@@ -1353,6 +1362,169 @@
   box-shadow: 0 0 0 var(--av-ring-w) var(--av-surface);
 }
 /* avatars:end */
+
+/* A space's card and deck (plan-left-nav-cards.md; public/space-card.js draws them from plain data). Out of a project, a project that needs
+   the person, or has a call live, is a cover card; the others are the deck, overlapping tinted rows that spread when reached for.
+   Colour is a cover (--space-cover, the tone at 18% over the card), a row's wash (--space-wash, 10%) or a filled mark (--space-tone with
+   --text-on-tone): never a coloured edge. Classes: .sdk-space-mark (the 28px mark: the space's picture, else its initial on its tone;
+   .sdk-space-mark-sm 22px, -lg 34px; -badge and -dot, a .sdk-badge-micro and a .sdk-dot, show only folded), .sdk-space-cards (the list of cover cards) with .sdk-space-card
+   (-link, -cover, -icon, -count, -name, -body, -line, .sdk-space-here), .sdk-space-deck with .sdk-space-deck-row (-link,
+   -text, -name, -line, -dot). The tone is data-tone="gold|blue|green|teal|purple|red|orange|pink" on the card or row (or on a lone mark).
+   .is-folded on a list is the 56px column (marks and badges only); .is-open on the deck is it spread. */
+/* spacecard:start */
+:is(.sdk-space-card, .sdk-space-deck-row) { --space-tone: var(--text-muted); }
+:is(.sdk-space-mark, .sdk-space-card, .sdk-space-deck-row)[data-tone="gold"] { --space-tone: var(--tint-gold); }
+:is(.sdk-space-mark, .sdk-space-card, .sdk-space-deck-row)[data-tone="blue"] { --space-tone: var(--tint-blue); }
+:is(.sdk-space-mark, .sdk-space-card, .sdk-space-deck-row)[data-tone="green"] { --space-tone: var(--tint-green); }
+:is(.sdk-space-mark, .sdk-space-card, .sdk-space-deck-row)[data-tone="teal"] { --space-tone: var(--tint-teal); }
+:is(.sdk-space-mark, .sdk-space-card, .sdk-space-deck-row)[data-tone="purple"] { --space-tone: var(--tint-purple); }
+:is(.sdk-space-mark, .sdk-space-card, .sdk-space-deck-row)[data-tone="red"] { --space-tone: var(--tint-red); }
+:is(.sdk-space-mark, .sdk-space-card, .sdk-space-deck-row)[data-tone="orange"] { --space-tone: var(--tint-orange); }
+:is(.sdk-space-mark, .sdk-space-card, .sdk-space-deck-row)[data-tone="pink"] { --space-tone: var(--tint-pink); }
+:is(.sdk-space-card, .sdk-space-deck-row) {
+  --space-cover: color-mix(in srgb, var(--space-tone) 18%, var(--surface-card));
+  --space-wash: color-mix(in srgb, var(--space-tone) 10%, var(--surface-card));
+}
+
+.sdk-space-mark {
+  --mk: 28px;
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--mk);
+  height: var(--mk);
+  border-radius: var(--radius-medium);
+  background: var(--space-tone, var(--surface-track));
+  color: var(--text-on-tone);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--text-14);
+  line-height: 1;
+}
+.sdk-space-mark-sm { --mk: 22px; font-size: var(--text-11); }
+.sdk-space-mark-lg { --mk: 34px; font-size: var(--text-16); }
+.sdk-space-mark > img { display: block; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
+/* The count and the green dot on a mark are the shared micro count (.sdk-badge-micro) and dot (.sdk-dot), set on the mark's corners; folded only. */
+.sdk-space-mark .sdk-space-mark-badge { top: -5px; right: -6px; display: none; box-shadow: 0 0 0 2px var(--surface-card); }
+.sdk-space-mark .sdk-space-mark-dot { position: absolute; right: -3px; bottom: -3px; display: none; background: var(--status-ok-fill); box-shadow: 0 0 0 2px var(--surface-card); }
+:is(.sdk-space-cards, .sdk-space-deck).is-folded :is(.sdk-space-mark-badge, .sdk-space-mark-dot) { display: block; }
+
+.sdk-space-cards, .sdk-space-deck { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.sdk-space-cards { gap: var(--space-2); }
+.sdk-space-deck { padding: var(--space-1) 0; }
+
+/* The cover card */
+.sdk-space-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-large);
+  background: var(--surface-card);
+  box-shadow: var(--nav-card-shadow);
+  transition: box-shadow 0.15s;
+}
+.sdk-space-card:is(:hover, :focus-within) { box-shadow: var(--nav-card-lift); }
+.sdk-space-card-link { display: block; color: inherit; text-decoration: none; }
+.sdk-space-card-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.sdk-space-card-cover {
+  position: relative;
+  box-sizing: border-box;
+  min-height: 72px;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  overflow: hidden;
+  background: var(--space-cover);
+}
+.sdk-space-card-icon { position: absolute; top: -6px; right: -4px; font-size: var(--text-40); color: color-mix(in srgb, var(--space-tone) 32%, transparent); }
+.sdk-space-card-count { top: var(--space-2); right: auto; left: 10px; }
+.sdk-space-card-name {
+  position: relative;
+  min-width: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-16);
+  font-weight: 700;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.sdk-space-card-body { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3) var(--space-2); }
+.sdk-space-card-line, .sdk-space-deck-line {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-11);
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.sdk-space-card-line b { font-weight: 700; color: var(--ink-chosen); }
+.sdk-space-here { --av-surface: var(--surface-card); --av-ring-w: 2px; flex: none; display: inline-flex; align-items: center; gap: var(--space-1); color: var(--text-muted); font-size: var(--text-11); font-weight: 600; }
+.sdk-space-here .sdk-dot, .sdk-space-deck-dot[data-here] { background: var(--status-ok-fill); }
+.sdk-space-here .sdk-avatar-stack { --av-overlap: calc(var(--space-1) * -1); }
+
+/* The deck: rows 56px high, each over the one above by 24px; spread, 4px apart */
+.sdk-space-deck-row {
+  position: relative;
+  border-radius: var(--radius-large);
+  background: var(--space-wash);
+  box-shadow: 0 -1px 3px var(--shadow-color);
+  transition: margin 0.18s, box-shadow 0.15s;
+}
+.sdk-space-deck-row + .sdk-space-deck-row { margin-top: -24px; }
+.sdk-space-deck.is-open .sdk-space-deck-row + .sdk-space-deck-row { margin-top: var(--space-1); }
+.sdk-space-deck-row:is(:hover, :focus-within) { z-index: 2; box-shadow: var(--nav-card-lift); }
+.sdk-space-deck-link {
+  box-sizing: border-box;
+  min-height: 56px;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: inherit;
+  color: inherit;
+  text-decoration: none;
+}
+.sdk-space-deck-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.sdk-space-deck-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sdk-space-deck-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-display);
+  font-size: var(--text-14);
+  font-weight: 700;
+  line-height: 1.2;
+}
+.sdk-space-deck:not(.is-open) .sdk-space-deck-row:not(:last-child) .sdk-space-deck-line { visibility: hidden; }
+.sdk-space-deck-dot { align-self: center; }
+
+/* Folded, 56px: the cover cards are marks with their badges; the deck is overlapping initials that spread the same way */
+.sdk-space-cards.is-folded { align-items: center; gap: var(--space-2); padding: var(--space-1) 0; }
+.sdk-space-cards.is-folded .sdk-space-card { overflow: visible; width: 34px; background: none; box-shadow: none; }
+.sdk-space-cards.is-folded .sdk-space-card-cover { min-height: 0; padding: 0; background: none; overflow: visible; }
+.sdk-space-cards.is-folded :is(.sdk-space-card-icon, .sdk-space-card-count, .sdk-space-card-name, .sdk-space-card-body) { display: none; }
+.sdk-space-cards.is-folded .sdk-space-mark { --mk: 34px; }
+.sdk-space-deck.is-folded { align-items: center; padding: var(--space-1) 0; }
+.sdk-space-deck.is-folded .sdk-space-deck-row { width: 42px; background: none; box-shadow: none; }
+.sdk-space-deck.is-folded .sdk-space-deck-row + .sdk-space-deck-row { margin-top: calc(var(--space-4) * -1 + var(--space-0)); }
+.sdk-space-deck.is-folded.is-open .sdk-space-deck-row + .sdk-space-deck-row { margin-top: 2px; }
+.sdk-space-deck.is-folded .sdk-space-deck-link { min-height: 0; padding: var(--space-1); justify-content: center; }
+.sdk-space-deck.is-folded :is(.sdk-space-deck-text, .sdk-space-deck-dot) { display: none; }
+.sdk-space-deck.is-folded .sdk-space-mark { --mk: 34px; box-shadow: 0 0 0 2px var(--surface-card); }
+.sdk-space-deck.is-folded .sdk-space-deck-row:is(:hover, :focus-within) .sdk-space-mark { box-shadow: var(--nav-card-lift); }
+
+@media (prefers-reduced-motion: reduce) {
+  .sdk-space-card, .sdk-space-deck-row { transition: none; }
+}
+@media (pointer: coarse) {
+  .sdk-space-deck.is-folded .sdk-space-deck-link { min-height: 44px; min-width: 44px; }
+  .sdk-space-cards.is-folded .sdk-space-card { min-height: 44px; display: flex; align-items: center; justify-content: center; width: 44px; }
+}
+/* spacecard:end */
 
 /* ================= Cards, panels and rows (design system step 16) =================
    One look for a panel, a card and a row. Source: public/design-system/proposed-cards.css, with the colour roles.
