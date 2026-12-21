@@ -365,6 +365,12 @@
       if (w !== lastWidth) { lastWidth = w; syncTips(); }
     }).observe($('body'));
   }
+  // Done or Escape closes the field: focus goes back to the poll's Add option button, which was what opened it.
+  function closeAdd(key) {
+    adding.delete(key);
+    render();
+    [...$('body').querySelectorAll('[data-addopen]')].find((b) => b.dataset.addopen === key)?.focus({ preventScroll: true });
+  }
   function focusAdd(key, at) {
     const el = root.querySelector(`[data-addtext="${CSS.escape(key)}"]`);
     if (!el) return;
@@ -447,6 +453,23 @@
   const rememberStarted = (key) => { startedKey = key; clearTimeout(startedTimer); startedTimer = setTimeout(forgetStarted, 4000); };
   $('body').addEventListener('keydown', forgetStarted);
   $('body').addEventListener('pointerdown', forgetStarted);
+  // Every redraw replaces every card, so what had focus in the list (a vote, "Poll actions", Add option) is found again
+  // afterwards, by the poll it was in and its own data attributes: a vote with Enter keeps its place, and a screen reader
+  // reads the button again with its new count.
+  function listFocusSpot() {
+    const a = root.activeElement;
+    if (!a || !$('body').contains(a) || a.dataset.addtext) return null;
+    const attrs = [...a.attributes].filter((t) => t.name.startsWith('data-')).map((t) => [t.name, t.value]);
+    if (!attrs.length) return null;
+    const card = a.closest('[data-poll]');
+    return { card: card ? card.dataset.poll : null, tag: a.tagName, attrs };
+  }
+  function restoreListFocus(spot) {
+    if (!spot) return;
+    const scope = spot.card ? [...$('body').querySelectorAll('[data-poll]')].find((c) => c.dataset.poll === spot.card) : $('body');
+    const el = scope && [...scope.querySelectorAll(spot.tag)].find((e) => spot.attrs.every(([n, v]) => e.getAttribute(n) === v));
+    if (el) el.focus({ preventScroll: true });
+  }
   function render() {
     const own = [...polls.values()].filter((x) => x.scope === 'own');
     const open = own.filter((x) => !isClosed(x.p)).length;
@@ -461,8 +484,10 @@
     askBacklinks();
     // The field someone is typing an option in keeps its focus and caret through the redraw.
     const typing = root.activeElement && root.activeElement.dataset && root.activeElement.dataset.addtext ? { key: root.activeElement.dataset.addtext, at: root.activeElement.selectionStart } : null;
+    const spot = typing ? null : listFocusSpot();
     $('body').innerHTML = html || `<p class="sdk-empty">${show === 'closed' ? 'No closed polls.' : 'No open polls.'}${canCreate && show !== 'closed' ? ' Start one to get a vote going.' : ''}</p>`;
     if (typing) focusAdd(typing.key, typing.at);
+    else restoreListFocus(spot);
     if (startedKey && !$('editor').open) startedTitle()?.focus();
     syncTips();
     syncStatus();
@@ -973,8 +998,7 @@
     }
     const done = e.target.closest('[data-addclose]');
     if (done) {
-      adding.delete(done.dataset.addclose);
-      return void render();
+      return void closeAdd(done.dataset.addclose);
     }
     const a = e.target.closest('[data-addopt]');
     if (a) return void submitAdd(a.dataset.addopt);
@@ -996,8 +1020,7 @@
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
-      adding.delete(input.dataset.addtext);
-      return void render();
+      return void closeAdd(input.dataset.addtext);
     }
     if (e.key !== 'Enter') return;
     e.preventDefault();
