@@ -35,6 +35,7 @@ const { cleanFacts, iconKnown } = require('./facts');
 const { TagError, runnerTags, agentTagsRefusal, tagNotHere } = require('./tags');
 const { mountComments, objectAlive: commentObjectAlive, AGENT_SAY: COMMENT_AGENT_SAY } = require('./comments');
 const { mountToday } = require('./today');
+const { mountSpaceDashboard } = require('./space-dashboard');
 const { FIXED_WORKSPACE_SETTINGS } = require('./fixed-workspaces');
 const { LayoutError, cleanLayout, tabsOf, KEEP_ONE } = require('./layouts');
 const { declaredWorkspaces } = require('./module-workspaces');
@@ -13478,7 +13479,7 @@ app.get('/api/modules/:id/markers', (req, res) => {
 // GET /api/today: what needs the signed-in person, what is on today and the one next step, read across the spaces they may
 // enter through the same helpers the cross-space reads use (readableSpacesOf, refScope, objectRows, copySight).
 const isHomeSpace = (r) => Boolean(r) && !r.isLobby && r.id !== LOBBY;
-mountToday(app, {
+const todayParts = {
   word,
   modules,
   moduleData,
@@ -13508,10 +13509,11 @@ mountToday(app, {
   nameOf: (key) => (key === 'guest' ? word('guest', { cap: true }) : store.userByKey(key)?.displayName || null),
   bellList: (key) => bellList(key),
   lobby: LOBBY,
-  // The space a person marks entered: { space } or the refusal any space route gives ({ status, error }).
+  // The space a person marks entered or left: one they may enter (spaceAccess.mayEnter: a member, an owner or the admin, who
+  // enter any space), else the refusal any space route gives ({ status, error }).
   spaceEntry: (id, user) => {
     const r = store.spaceById(String(id));
-    if (isHomeSpace(r) && userIsIn(user, r)) return { space: r };
+    if (isHomeSpace(r) && spaceAccess.mayEnter(personViewer(user), r)) return { space: r };
     const viewer = personViewer(user);
     const a = entryRefusalOf(viewer, isHomeSpace(r) && spaceAccess.isMember(viewer, r) ? r : null, `no such ${word('space')}`);
     return { status: a.status, error: a.body.error };
@@ -13572,6 +13574,23 @@ mountToday(app, {
   },
   // Phase 5, read_today: the agent asking, through its own token (the gate sets req.agent), or null.
   agentOf: (req) => (req.agent && req.agent.user && req.agent.user.agent ? req.agent.user : null),
+};
+mountToday(app, todayParts);
+// --- The Dashboard (documentation/plans/plan-project-dashboard.md, step 2; server/space-dashboard.js) -------------------------
+// GET /api/spaces/:id/dashboard: one space as the signed-in person may read it, through Today's walk and the same helpers.
+mountSpaceDashboard(app, {
+  ...todayParts,
+  // The person's last workspace here, { workspace } or null: only while they remember it and it can still be opened (lastLayoutFor).
+  // The gate: a space the person may enter (spaceAccess.mayEnter: a member, an owner or the admin), never the Lobby; else null.
+  mayEnterSpace: (id, user) => { const r = store.spaceById(String(id)); return isHomeSpace(r) && spaceAccess.mayEnter(personViewer(user), r) ? r : null; },
+  // Whether the module routes count the person in the space (moduleSpaceRefusal's rule): a member, an owner or the admin.
+  inSpace: (user, space) => hasOwnerRights(user) || userIsIn(user, space),
+  lastWorkspaceOf: (user, space) => {
+    const canShare = hasOwnerRights(user) || Boolean(store.spaceFlags(user.key, space.id).moderator);
+    const found = { who: { user, guestSpace: null }, space, canShare, canSetDefault: canShare };
+    const id = lastLayoutFor(found, barFor(found));
+    return id ? { workspace: id } : null;
+  },
 });
 
 // Links: a module tells the host which items one of its items points at, so the items pointed at can
