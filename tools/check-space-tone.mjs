@@ -8,8 +8,9 @@
  *     value is refused; the Lobby takes none;
  *   - the copy (server/environment-export.js): a chosen tone is carried, a default one is not written;
  *   - against a throwaway seeded server (the travel seed; no LiveKit): PATCH /api/spaces/:id { tone } by the admin sets it and
- *     null clears it back to the default; a moderator of that space (Mia), a member (Sam) and a member agent are refused
- *     (403) and nothing changes; anything that is not one of the eight ("", a colour, markup, a number) is 400 with one sentence; the
+ *     null clears it back to the default; a moderator of that space (Mia) may set and clear it too (Thomas, 2026-12-21), but
+ *     not with an owners' field in the same body, and not in a space she does not moderate; a member (Sam), a member agent
+ *     and nobody signed in are refused and nothing changes; anything that is not one of the eight ("", a colour, markup, a number) is 400 with one sentence; the
  *     Lobby takes none (400); the tone is on every read the switcher and the left column use: the PATCH answer, GET /api/spaces,
  *     GET /api/spaces/:id (owner and moderator), GET /api/presence's spaces and GET /api/today's `spaces` rows; the Lobby
  *     carries none on any of them.
@@ -140,8 +141,30 @@ try {
     await reads('sam', derived);
   });
 
-  await test('a moderator, a member and an agent cannot set it', async () => {
-    assert.equal((await api('PATCH', `/api/spaces/${trip}`, { tone: chosen }, 'mia')).status, 403, 'the moderator (as for the name)');
+  await test('a moderator of the space sets and clears it (Thomas, 2026-12-21: "Moderators too"), with nothing else of the owners\'', async () => {
+    const set = await api('PATCH', `/api/spaces/${trip}`, { tone: chosen }, 'mia');
+    assert.equal(set.status, 200, JSON.stringify(set.json));
+    assert.equal(set.json.space.tone, chosen, 'the PATCH answer');
+    assert.equal((await api('GET', `/api/spaces/${trip}`, undefined, 'mia')).json.space.tone, chosen, 'her Set up read');
+    await reads('sam', chosen);
+    const bad = await api('PATCH', `/api/spaces/${trip}`, { tone: 'chartreuse' }, 'mia');
+    assert.equal(bad.status, 400);
+    assert.equal(bad.json.error, 'Pick one of the eight colours.');
+    // The colour with a field that is the owners' (the name) is refused whole, as before: nothing changes.
+    const mixed = await api('PATCH', `/api/spaces/${trip}`, { tone: 'red', name: 'Elsewhere' }, 'mia');
+    assert.equal(mixed.status, 403);
+    assert.equal(mixed.json.error, 'owners only');
+    assert.equal(await toneNow(), chosen, 'a refused body changes nothing');
+    const clear = await api('PATCH', `/api/spaces/${trip}`, { tone: null }, 'mia');
+    assert.equal(clear.status, 200, JSON.stringify(clear.json));
+    assert.equal(clear.json.space.tone, derived, 'null goes back to the default');
+    // A moderator of one space is no one's in another (Mia moderates Lisbon, not Kyoto).
+    const other = await api('PATCH', `/api/spaces/${ctx.second}`, { tone: chosen }, 'mia');
+    assert.ok(other.status === 403 || other.status === 404, `another space: ${other.status} ${JSON.stringify(other.json)}`);
+    assert.equal(spaceTone((await api('GET', `/api/spaces/${ctx.second}`)).json.space), spaceTone({ id: ctx.second }), 'Kyoto unchanged');
+  });
+
+  await test('a member and an agent cannot set it', async () => {
     const sam = await api('PATCH', `/api/spaces/${trip}`, { tone: chosen }, 'sam');
     assert.equal(sam.status, 403);
     assert.match(sam.json.error, /^[^\n]+$/);

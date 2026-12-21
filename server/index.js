@@ -6608,10 +6608,10 @@ app.get('/api/spaces/:id', requireUser, (req, res) => {
 // Owners and the admin change anything; a member ticked as this space's moderator may send `phases` (the dates on
 // the timeline, plan-one-bar.md step 1) and `tabs` (the owner's tabs, plan-workspaces.md decision 22; the first shown tab opens first,
 // plan-settings-cleanup.md decision 12, so there is no `defaultLayout`) and `budget` (the target,
-// plan-budget-module.md, decision 5) and nothing else: any other field in a moderator's body is "owners only". The values go through store.updateSpace's rules, the same as
+// plan-budget-module.md, decision 5) and `tone` (the space's colour, plan-left-nav-cards.md; Thomas, 2026-12-21: "Moderators too") and nothing else: any other field in a moderator's body is "owners only". The values go through store.updateSpace's rules, the same as
 // an owner's. Whether the page may offer Set up comes from /api/me: hasOwnerRights, or
 // user.spaces[<id>].permissions.moderator.
-const MODERATOR_SPACE_FIELDS = ['phases', 'tabs', 'budget', 'closed', 'call'];
+const MODERATOR_SPACE_FIELDS = ['phases', 'tabs', 'budget', 'closed', 'call', 'tone'];
 app.patch('/api/spaces/:id', requireUser, (req, res) => {
   const body = req.body || {};
   if (!isOwner(req)) {
