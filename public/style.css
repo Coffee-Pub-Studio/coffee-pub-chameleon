@@ -10361,6 +10361,49 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   display: none;
 }
 
+/* Colour (Configuration): eight swatches (the Pickers family's .sdk-swatch) beside a small preview of the cover card and a deck row. */
+.setup-tone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.setup-tone-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.setup-tone-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  max-width: calc(4 * var(--pk-sw-cell));
+}
+
+.setup-tone-swatches .sdk-swatch[data-tone="gold"] { --sw: var(--tint-gold); }
+.setup-tone-swatches .sdk-swatch[data-tone="blue"] { --sw: var(--tint-blue); }
+.setup-tone-swatches .sdk-swatch[data-tone="green"] { --sw: var(--tint-green); }
+.setup-tone-swatches .sdk-swatch[data-tone="teal"] { --sw: var(--tint-teal); }
+.setup-tone-swatches .sdk-swatch[data-tone="purple"] { --sw: var(--tint-purple); }
+.setup-tone-swatches .sdk-swatch[data-tone="red"] { --sw: var(--tint-red); }
+.setup-tone-swatches .sdk-swatch[data-tone="orange"] { --sw: var(--tint-orange); }
+.setup-tone-swatches .sdk-swatch[data-tone="pink"] { --sw: var(--tint-pink); }
+
+.setup-tone-preview {
+  box-sizing: border-box;
+  width: 232px;
+  max-width: 100%;
+  padding: var(--space-2);
+  border-radius: var(--radius-large);
+  background: var(--surface-card);
+  pointer-events: none;
+}
+
+.setup-tone-preview ul { margin: 0; padding: 0; list-style: none; }
+.setup-tone-preview .sdk-space-deck { margin-top: 8px; }
+
 @media (max-width: 640px) {
   .space-setup {
     top: 0;

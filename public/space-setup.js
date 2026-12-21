@@ -64,6 +64,7 @@ import { createSettingsPlace, moreHtml, segmentedHtml, pickSegment, writePreview
 import { mountSees, fullSees, sameSees } from './ai-sees.js';
 import { loadTemplateChoices, fillSelect, optionList, changeQuestion, NONE } from './template-choice.js';
 import { rowsOf, dayWords, plainDays, sameDates, rowIconHtml } from './phase-sheet.js';
+import { TONES, drawSpaceCard, drawSpaceDeck } from './space-card.js';
 import { pinButtonHtml, moveButtonsHtml, isPinned, rememberHtml, wireRemember } from './tab-row.js';
 
 // The name of the Set up button and of the panel's title, for every space word (the panel names the space beside it).
@@ -87,7 +88,7 @@ export const MODERATOR_TABS = Object.freeze(['phases', 'layout', 'tags', ...YOU_
 export const moduleTab = (id) => `module-${id}`;
 export const moduleOfTab = (tab) => (/^module-[a-z0-9_-]+$/i.test(String(tab)) ? String(tab).slice(7) : null);
 // The fields a moderator's PATCH may hold (server/index.js, MODERATOR_SPACE_FIELDS; the call goes in its own PATCH).
-export const MODERATOR_FIELDS = Object.freeze(['phases', 'tabs', 'budget', 'closed']);
+export const MODERATOR_FIELDS = Object.freeze(['phases', 'tabs', 'budget', 'closed', 'tone']);
 // `phases`: the template has phases; `lobby`: the Lobby, which has no tags, is never entered (no call, no tabs of one's own)
 // and has no pictures of its own; `ownTabs`: the person may keep tabs of their own here (the Manage tabs sheet, drawn in
 // Tabs; Tabs shows without it too, for Remember the last tab I used). AI is drawn
@@ -116,7 +117,7 @@ export const tabLabelOf = (id) => ({
 
 // Which section each saved field lives on (the dirty dots, and the section a refusal opens).
 export const FIELD_TAB = Object.freeze({
-  name: 'details', description: 'details', welcomeNote: 'details', welcomeShow: 'details', welcomeEvery: 'details', template: 'details', link: 'details', linkIcon: 'details', image: 'details', imageRemoved: 'details',
+  name: 'details', description: 'details', welcomeNote: 'details', welcomeShow: 'details', welcomeEvery: 'details', template: 'details', link: 'details', linkIcon: 'details', tone: 'details', image: 'details', imageRemoved: 'details',
   members: 'members', allowGuests: 'members', entry: 'members', requestAccess: 'members', closed: 'members', guestsSeeHidden: 'members',
   phases: 'phases',
   tabs: 'layout',
@@ -130,6 +131,10 @@ export const FIELD_TAB = Object.freeze({
 // `person:<id>`, and a Fixed Workspace switch `fixed:<module>:<key>`: each lives in its module's place.
 // Closing a space is an owner's in Who can enter on People, and a moderator's on Layout (a moderator has no People).
 export const closedTabOf = (tabs) => (tabs.includes('members') ? 'members' : 'layout');
+// The space's colour is an owner's on Basics, and a moderator's (who has no Basics) on Layout, beside the other things they set.
+export const toneTabOf = (tabs) => (tabs.includes('details') ? 'details' : 'layout');
+// A colour's name for a person: "Teal" (the theme's tone words, TONES).
+export const toneName = (tone) => (typeof tone === 'string' && tone ? tone[0].toUpperCase() + tone.slice(1) : '');
 
 // The Fixed Workspaces' switches (plan-workspaces.md, decisions 35 and 38): from the layouts the server lists for this space
 // (`system`, each Fixed Workspace with its `settings`), one row per module setting, each once even when two workspaces offer
@@ -190,6 +195,7 @@ export function callPatch(before = {}, after = {}) {
 }
 export function tabOfField(f, tabs = null, homes = {}) {
   if (f === 'closed' && tabs) return closedTabOf(tabs);
+  if (f === 'tone' && tabs) return toneTabOf(tabs);
   if (homes && homes[f]) return homes[f];
   if (FIELD_TAB[f]) return FIELD_TAB[f];
   const m = String(f).match(/^(?:module|person|fixed):([a-z0-9_-]+)/i);
@@ -354,6 +360,10 @@ export function setupPatch(before = {}, after = {}, { phaseIds = null } = {}) {
   if (after.profile !== undefined && after.profile !== (before.profile || 'participants')) patch.profile = after.profile;
   if (typeof after.link === 'string' && text(after.link) !== text(before.link)) patch.link = text(after.link);
   if (typeof after.linkIcon === 'string' && after.linkIcon && after.linkIcon !== before.linkIcon) patch.linkIcon = after.linkIcon;
+  // The colour: one of the eight when it is not the one shown now; null means "use the default" and is sent whenever it was asked for
+  // (the space's stored colour is not told apart from its default, so a stored one can always be cleared).
+  if (after.tone === null) patch.tone = null;
+  else if (TONES.includes(after.tone) && after.tone !== before.tone) patch.tone = after.tone;
   if (typeof after.publishCalendar === 'boolean' && after.publishCalendar !== (before.publishCalendar !== false)) patch.publishCalendar = after.publishCalendar;
   if (Array.isArray(after.members) && !sameSet(after.members, Array.isArray(before.members) ? before.members : [])) patch.members = [...after.members];
   if (typeof after.entry === 'string' && after.entry !== (before.entry || 'invited')) patch.entry = after.entry;
@@ -387,7 +397,7 @@ const PROBLEM_FIELDS = [
   [/welcome note shows/i, 'welcomeShow'],
   [/welcome note/i, 'welcomeNote'],
   [/template/i, 'template'],
-  [/budget|currenc/i, 'budget'], [/may see/i, 'aiSees'], [/\bAI\b/, 'aiOff'], [/icon/i, 'linkIcon'], [/publish/i, 'publishCalendar'], [/link/i, 'link'], [/member/i, 'members'], [/guest/i, 'allowGuests'],
+  [/budget|currenc/i, 'budget'], [/may see/i, 'aiSees'], [/\bAI\b/, 'aiOff'], [/icon/i, 'linkIcon'], [/colou?r/i, 'tone'], [/publish/i, 'publishCalendar'], [/link/i, 'link'], [/member/i, 'members'], [/guest/i, 'allowGuests'],
   [/tabs|order|hide|always shown|listed twice|each layout once|at least one workspace|in the list|old workspace/i, 'tabs'], [/profile/i, 'profile'], [/phase|date|\b(starts?|ends?)\b/i, 'phases'],
 ];
 export function problemField(patch = {}, problem = '') {
@@ -401,7 +411,7 @@ export function problemField(patch = {}, problem = '') {
 // that did not with the server's sentence. `words` names a field in this environment's words: the panel always gives
 // the members ("the players") and the guest link switch, which are role words, and each module's settings by its name.
 const FIELD_WORDS = {
-  name: 'the name', description: 'the description', welcomeNote: 'the welcome note', welcomeShow: 'how often the welcome note shows', welcomeEvery: 'how often the welcome note shows', template: 'the template', profile: 'the faces in the call', link: 'the launch link', linkIcon: 'the link icon',
+  name: 'the name', description: 'the description', welcomeNote: 'the welcome note', welcomeShow: 'how often the welcome note shows', welcomeEvery: 'how often the welcome note shows', template: 'the template', profile: 'the faces in the call', link: 'the launch link', linkIcon: 'the link icon', tone: 'the colour',
   publishCalendar: 'the published calendar', phases: 'the phase dates', aiOff: 'Turn AI off', aiSees: 'What AI may see',
   tabs: 'the tabs in the bar', call: 'the call settings', image: 'the picture', imageRemoved: 'the picture', budget: 'the budget',
 };
@@ -433,6 +443,7 @@ function beforeOf(space = {}) {
     profile: space.profile === 'characters' ? 'characters' : 'participants',
     link: typeof space.link === 'string' ? space.link : '',
     linkIcon: typeof space.linkIcon === 'string' ? space.linkIcon : '',
+    tone: TONES.includes(space.tone) ? space.tone : '', // the colour shown: the one chosen, else the server's default for the space
     publishCalendar: space.publishCalendar !== false,
     members: Array.isArray(space.members) ? [...space.members] : [],
     allowGuests: space.allowGuests !== false,
@@ -508,6 +519,20 @@ export function createSpaceSetup(deps) {
   // A helper line (.sdk-hint): one sentence of at most 60 characters (tools/check-forms.mjs); longer help goes in moreHtml.
   const hintHtml = (words, id = '', { hidden = false } = {}) => `<span class="sdk-hint"${id ? ` id="${id}"` : ''}${hidden ? ' hidden' : ''}>${words}</span>`;
 
+  // Colour (plan-left-nav-cards.md, "Configuration's colour choice"): eight swatches (a radio group), a preview of how the cards look,
+  // and a way back to the default. An owner's on Basics, a moderator's on Layout (they have no Basics).
+  const colourGroupHtml = () => groupHtml('colour', 'Colour', `
+        <div class="sdk-field" role="group" aria-labelledby="setup-tone-label"><span class="sdk-label visually-hidden" id="setup-tone-label">Colour</span>
+          <div class="setup-tone">
+            <div class="setup-tone-pick">
+              <div class="setup-tone-swatches" id="setup-tone" role="radiogroup" aria-labelledby="setup-tone-label"></div>
+              <button type="button" class="btn btn-small" id="setup-tone-default">Use the default</button>
+            </div>
+            <div class="setup-tone-preview" id="setup-tone-preview" inert aria-hidden="true"></div>
+          </div>
+          ${hintHtml(`The ${esc(spaceWord())}'s colour in the left column.`)}
+        </div>`);
+
   // Basics: About (picture, name, description and the template, an owner's, shown once the choices are in), Welcome note
   // (not the Lobby, which is never entered) and Launch link.
   function detailsTabHtml() {
@@ -543,6 +568,7 @@ export function createSpaceSetup(deps) {
           ${moreHtml('<p>Off keeps the note but never shows it.</p><p>Once shows it the first time each person enters, and again to anyone who read it when you change the text.</p><p>Every N visits shows it on the first visit, then on every Nth one after, from 2 to 99.</p>', { id: 'setup-welcome-how-more' })}
         </div>`));
     }
+    if (state.owner && !space.isLobby) parts.push(colourGroupHtml());
     const enter = typeof deps.verb === 'function' ? deps.verb('enter') : 'Enter';
     const icons = (typeof deps.icons === 'function' ? deps.icons() : []).length > 0;
     parts.push(groupHtml('link', 'Launch link', `
@@ -736,6 +762,7 @@ export function createSpaceSetup(deps) {
   // to the template follows.
   function layoutTabHtml() {
     const parts = [layoutsSectionHtml(), sharedSectionHtml()];
+    if (!state.owner && !state.space.isLobby) parts.push(colourGroupHtml());
     if (!state.owner && !state.space.isLobby) parts.unshift(groupHtml('template-seen', 'Template', `<p id="setup-template-seen"></p>${hintHtml(`Only the ${esc(word('owner'))} can change it.`)}`, { hidden: true }));
     if (!state.owner && !state.space.isLobby) {
       parts.push(groupHtml('open', 'Who can enter', `${switchRow('setup-open', '<span id="setup-open-label"></span>', `Off closes the ${esc(spaceWord())} while you set it up.`)}${hintHtml(`Closed: only ${esc(word('owner', { many: true }))}, ${esc(word('moderator', { many: true }))} and the ${esc(word('admin'))} can enter.`, 'setup-closed-note', { hidden: true })}`, { titleId: 'setup-open-heading' }));
@@ -1167,6 +1194,7 @@ export function createSpaceSetup(deps) {
     if (seeHidden) seeHidden.checked = draft.guestsSeeHidden;
     paintPicture();
     paintIcons();
+    paintTone();
     paintMembers();
     paintGuestLink();
     if (q('#setup-layout-rows')) paintLayouts();
@@ -1212,6 +1240,7 @@ export function createSpaceSetup(deps) {
     if (src) img.src = src;
     q('#setup-picture-none').hidden = Boolean(src);
     q('#setup-picture-remove').hidden = !src;
+    paintTone();
   }
 
   // Whether the Budget section shows, and its hint naming the module that reads it (budgetWanted). Once shown it stays
@@ -1268,6 +1297,42 @@ export function createSpaceSetup(deps) {
       b.classList.toggle('selected', on);
       if (on && focus) b.focus();
     }
+    refresh();
+  }
+
+  // The colour: eight swatches named by their tone, the draft's one chosen (none while "Use the default" waits for Save), and the
+  // cover card and deck row as they would look. `state.draft.tone` is a tone, or null for the default.
+  function paintTone() {
+    const grid = q('#setup-tone');
+    if (!grid) return;
+    const now = state.draft.tone;
+    const tabStop = TONES.includes(now) ? now : (TONES.includes(state.before.tone) ? state.before.tone : TONES[0]);
+    if (!grid.children.length) {
+      grid.innerHTML = TONES.map((t) => `<button type="button" class="sdk-swatch" role="radio" data-tone="${t}" data-tip="${esc(toneName(t))}" aria-label="${esc(toneName(t))}" aria-checked="false" tabindex="-1"><i class="fa-solid fa-check" aria-hidden="true"></i></button>`).join('');
+    }
+    for (const b of grid.querySelectorAll('[data-tone]')) {
+      b.setAttribute('aria-checked', String(b.dataset.tone === now));
+      b.tabIndex = b.dataset.tone === tabStop ? 0 : -1;
+    }
+    const keep = q('#setup-tone-default');
+    if (keep) keep.setAttribute('aria-pressed', String(now === null));
+    const box = q('#setup-tone-preview');
+    if (!box) return;
+    const shown = TONES.includes(now) ? now : state.before.tone;
+    const { space: s, image } = state;
+    const src = image.file ? image.url : !image.remove && s.hasImage ? `/img/space/${encodeURIComponent(s.id)}?v=${s.imageVersion || 0}` : '';
+    const one = { id: s.id, name: s.name || '', tone: shown, mark: src, icon: state.draft.linkIcon || s.linkIcon || '', needs: 1, line: 'Needs you' };
+    const covers = doc.createElement('ul');
+    covers.className = 'sdk-space-covers';
+    covers.append(drawSpaceCard(one));
+    const deck = drawSpaceDeck([{ ...one, needs: 0, line: '' }]);
+    deck.classList.add('is-open');
+    box.replaceChildren(covers, deck);
+  }
+  function pickTone(tone, { focus = false } = {}) {
+    state.draft.tone = tone;
+    paintTone();
+    if (focus) { const b = q(`#setup-tone [data-tone="${tone}"]`); if (b) b.focus(); }
     refresh();
   }
 
@@ -1834,6 +1899,21 @@ export function createSpaceSetup(deps) {
       });
     }
 
+    const tones = q('#setup-tone');
+    if (tones) {
+      tones.addEventListener('click', (event) => { const b = event.target.closest('[data-tone]'); if (b) pickTone(b.dataset.tone); });
+      tones.addEventListener('keydown', (event) => {
+        const all = [...tones.querySelectorAll('[data-tone]')];
+        const at = all.indexOf(event.target.closest('[data-tone]'));
+        if (at < 0) return;
+        const to = { ArrowRight: at + 1, ArrowDown: at + 1, ArrowLeft: at - 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 }[event.key];
+        if (to === undefined) return;
+        event.preventDefault();
+        pickTone(all[(to + all.length) % all.length].dataset.tone, { focus: true });
+      });
+      q('#setup-tone-default').addEventListener('click', () => pickTone(null));
+    }
+
     const file = q('#setup-picture-file');
     if (file) file.addEventListener('change', () => {
       const f = file.files && file.files[0];
@@ -2302,7 +2382,7 @@ export function createSpaceSetup(deps) {
   // A refusal: the panel stays, on the field's tab, with the sentence and the keyboard on the field. What went through
   // before it stays saved and is said.
   const FIELD_INPUT = {
-    name: '#setup-name', description: '#setup-description', welcomeNote: '#setup-welcome', welcomeShow: '#setup-welcome-how [aria-checked="true"]', welcomeEvery: '#setup-welcome-every', template: '#setup-template', profile: '#setup-profile', link: '#setup-link', linkIcon: '#setup-link-icon [aria-checked="true"]',
+    name: '#setup-name', description: '#setup-description', welcomeNote: '#setup-welcome', welcomeShow: '#setup-welcome-how [aria-checked="true"]', welcomeEvery: '#setup-welcome-every', template: '#setup-template', profile: '#setup-profile', link: '#setup-link', linkIcon: '#setup-link-icon [aria-checked="true"]', tone: '#setup-tone [tabindex="0"]',
     publishCalendar: '#setup-publish-calendar', members: '#setup-members input', allowGuests: '#setup-allow-guests', entry: '#setup-entry-accounts', closed: '#setup-open', requestAccess: '#setup-request-access', budget: '#setup-budget-amount',
     tabs: '#setup-layout-rows [data-layout-show]:not(:disabled)', image: '.setup-picture-pick input', imageRemoved: '.setup-picture-pick input',
     phases: '#setup-phase-list input:not(:disabled)', aiOff: '#setup-ai-off', aiSees: '#setup-ai-sees-follow', call: '#setup-call-join',
