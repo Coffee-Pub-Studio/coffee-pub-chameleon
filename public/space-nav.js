@@ -120,6 +120,15 @@ export function orderHeld({ pointer = false, focus = false, spread = false } = {
   return Boolean(pointer || focus || spread);
 }
 
+// Find (plan-left-nav-cards.md, step 6): the field shows from this many projects; it filters by name, in the page.
+export const FIND_FROM = 12;
+const plain = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+// Whether a project's name has what was typed in it, case and accent aside. Nothing typed matches all. Pure, for check-left-column.
+export function findMatches(name, typed) {
+  const q = plain(typed);
+  return !q || plain(name).includes(q);
+}
+
 // The projects that rose to need the person between two orders (ids in `before`'s and `after`'s cover lists with their needs), for
 // the one polite line ("Linden Bakery needs you"); nothing on the first order (`before` null). Pure, for check-left-column.
 export function roseToNeed(before, after = []) {
@@ -144,6 +153,8 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
       <div class="space-nav-rename"></div>
       <div class="space-nav-current" hidden></div>
       <div class="space-nav-spaces" id="space-nav-spaces" hidden>
+        <div class="space-nav-find" hidden><span class="sdk-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" id="space-nav-find" autocomplete="off" spellcheck="false" maxlength="60"></span></div>
+        <p class="space-nav-nomatch" hidden></p>
         <p class="space-nav-label space-nav-deck-label" hidden></p>
         <div class="space-nav-empty" hidden><p class="space-nav-empty-title"></p><p class="space-nav-empty-line"></p></div>
         <button type="button" class="core-link space-nav-row space-nav-add-space" id="space-nav-add-space" hidden><i class="fa-solid fa-plus fa-fw" aria-hidden="true"></i><span class="core-label"></span></button>
@@ -151,6 +162,7 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
         <div class="space-nav-joins" role="group" aria-label="You can join" hidden></div>
       </div>
       <p class="visually-hidden space-nav-said" aria-live="polite"></p>
+      <p class="visually-hidden space-nav-found" aria-live="polite"></p>
     </div>
     <div class="space-nav-foot">
       <button type="button" class="space-nav-fold" id="space-nav-fold" aria-controls="space-nav"><i class="fa-solid fa-fw" aria-hidden="true"></i></button>
@@ -202,6 +214,10 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
   const joinLabel = spacesEl.querySelector('.space-nav-join-label');
   const joinsEl = spacesEl.querySelector('.space-nav-joins');
   const said = body.querySelector('.space-nav-said');
+  const found = body.querySelector('.space-nav-found');
+  const findBox = spacesEl.querySelector('.space-nav-find');
+  const findInput = findBox.querySelector('input');
+  const noMatch = spacesEl.querySelector('.space-nav-nomatch');
   // The workspaces' place: inside the open project's cover card (hold).
   const list = doc.createElement('div');
   list.className = 'space-nav-list';
@@ -214,7 +230,7 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
   const deck = drawSpaceDeck([], { onOpen: open });
   deck.hidden = true;
   deckLabel.after(deck);
-  spacesEl.prepend(covers);
+  noMatch.after(covers); // Find, its "no match" line, then the cover cards
   projectsLink.addEventListener('click', (event) => {
     if (!acts.onAllSpaces || event.button > 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
@@ -303,7 +319,7 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
   const reduced = () => Boolean(doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
   const heldNow = () => orderHeld({
     pointer: covers.matches(':hover') || deck.matches(':hover'),
-    focus: covers.contains(doc.activeElement) || deck.contains(doc.activeElement),
+    focus: covers.contains(doc.activeElement) || deck.contains(doc.activeElement) || doc.activeElement === findInput,
     spread: deck.classList.contains('is-open'),
   });
   function placeAll(ul, items, kind, draw) {
@@ -322,8 +338,47 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
       if (ul.children[i] !== rec.el) ul.insertBefore(rec.el, ul.children[i] || null);
     });
   }
-  function applyOrder({ cover = [], deck: quiet = [] }) {
+  // Find: what is typed counts only while the field is drawn (from FIND_FROM projects, not folded).
+  let total = 0;
+  let words = { one: 'project', many: 'projects' };
+  let shown = { cover: [], deck: [] };
+  const finding = () => (!findBox.hidden && !foldedNow() ? findInput.value : '');
+  function paintFind() {
+    const on = total >= FIND_FROM && !foldedNow();
+    findBox.hidden = !on;
+    findInput.placeholder = `Find among ${total}`;
+    findInput.setAttribute('aria-label', `Find among ${total} ${words.many}`);
+    if (!on && findInput.value) { findInput.value = ''; found.textContent = ''; paintOrder(); }
+  }
+  function onFind() {
+    paintOrder();
+    const n = covers.children.length + deck.children.length;
+    found.textContent = !finding() ? '' : n ? (n === 1 ? `1 ${words.one} matches` : `${n} ${words.many} match`) : noMatch.textContent;
+  }
+  findInput.addEventListener('input', onFind);
+  findInput.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !findInput.value) return;
+    event.preventDefault();
+    event.stopPropagation();
+    findInput.value = '';
+    onFind();
+  });
+  findInput.addEventListener('focusout', () => setTimeout(tryOrder, 0));
+  function applyOrder(next) {
     pending = null;
+    shown = { cover: next.cover || [], deck: next.deck || [] };
+    paintOrder();
+    const all = [...shown.cover, ...shown.deck];
+    const rose = roseToNeed(lastList, all);
+    lastList = all.map((p) => ({ id: p.id, needs: p.needs }));
+    if (rose.length) said.textContent = rose.map((p) => `${p.name} needs you`).join('. ');
+    nameRows();
+  }
+  function paintOrder() {
+    const q = finding();
+    const cover = shown.cover.filter((p) => findMatches(p.name, q));
+    const quiet = shown.deck.filter((p) => findMatches(p.name, q));
+    noMatch.hidden = !(q && total && !cover.length && !quiet.length);
     const before = new Map();
     for (const kind of ['cover', 'deck']) for (const [id, rec] of kept[kind]) before.set(rec.el, rec.el.getBoundingClientRect().top);
     placeAll(covers, cover, 'cover', (p) => drawSpaceCard(p, { onOpen: open }));
@@ -345,11 +400,6 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
         });
       }
     }
-    const all = [...cover, ...quiet];
-    const rose = roseToNeed(lastList, all);
-    lastList = all.map((p) => ({ id: p.id, needs: p.needs }));
-    if (rose.length) said.textContent = rose.map((p) => `${p.name} needs you`).join('. ');
-    nameRows();
   }
   function tryOrder() {
     if (pending && !heldNow()) applyOrder(pending);
@@ -386,6 +436,10 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
     const n = Number.parseInt(mark, 10) || 0;
     ac.textContent = n > 99 ? '99+' : String(n);
     ac.hidden = !n;
+    words = { one: one || 'project', many: many || 'projects' };
+    total = cover.length + quiet.length;
+    noMatch.textContent = `No ${words.one} matches`;
+    paintFind();
     deckLabel.textContent = `Other ${many}`;
     deck.setAttribute('aria-label', `Other ${many}`);
     covers.setAttribute('aria-label', word);
@@ -549,6 +603,8 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
     for (const ul of [covers, deck, current.firstElementChild].filter(Boolean)) ul.classList.toggle('is-folded', foldedNow());
     el.classList.toggle('space-nav-drawer', drawer);
     paintFold();
+    paintFind();
+    paintOrder();
     nameRows();
     if (retitled) {
       retitled.disconnect();

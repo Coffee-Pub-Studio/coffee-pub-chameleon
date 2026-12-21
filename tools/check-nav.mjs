@@ -43,7 +43,7 @@ const { pageAnchor, profileEntries, seesUpdates, mayMakeSpace, hostConsoleUrl, s
 const spaceNavCopy = path.join(tmp, 'space-nav.mjs');
 fs.copyFileSync(path.join(ROOT, 'public/space-nav.js'), spaceNavCopy);
 fs.copyFileSync(path.join(ROOT, 'public/space-card.js'), path.join(tmp, 'space-card.js')); // the cards and the deck it draws, imported from beside it
-const { NAV_KEY, NAV_FOLD_QUERY, readNavFold, navFolded, foldWords, menuCaretHtml } = await import(pathToFileURL(spaceNavCopy).href);
+const { NAV_KEY, NAV_FOLD_QUERY, readNavFold, navFolded, foldWords, menuCaretHtml, FIND_FROM, findMatches } = await import(pathToFileURL(spaceNavCopy).href);
 // The server's presence by membership (plan-primary-nav.md, step 3), so the pages' reading is held against the real answer.
 const { presenceView } = createRequire(import.meta.url)('../server/presence-view.js');
 fs.rmSync(tmp, { recursive: true, force: true });
@@ -3330,6 +3330,23 @@ test('the phone drawer (plan-left-nav-layout.md, step 6; decision 8): the same n
   assert.match(block, /\.topbar \.links > \.space-nav\.space-nav-drawer:not\(\[hidden\]\) \{\n\s*display: flex;/);
   assert.match(block, /\.space-nav\.space-nav-drawer > \.space-nav-foot > \.space-nav-fold \{\n\s*display: none;/, 'no fold button in the drawer');
   assert.match(block, /\.topbar\.menu-open nav\.links:has\(> \.space-nav-drawer:not\(\[hidden\]\)\) \{[^}]*left: 0;[^}]*max-height: calc\(100dvh - 100% - var\(--bar-h\)[^}]*overflow-y: auto;/);
+});
+
+test('the left nav\'s Find (plan-left-nav-cards.md, step 6): from 12 projects, by name; the shared search field; folded and a phone\'s drawer follow the same piece', () => {
+  assert.equal(FIND_FROM, 12);
+  const names = ['Linden Bakery', 'Café Lisboa', 'Portugal', 'Zürich'];
+  const hits = (q) => names.filter((x) => findMatches(x, q));
+  assert.deepEqual(hits(''), names, 'cleared: everything back');
+  assert.deepEqual(hits('CAFE'), ['Café Lisboa'], 'case and accent aside');
+  assert.deepEqual(hits('zurich'), ['Zürich']);
+  assert.deepEqual(hits('xyz'), [], 'no match: none (the column says "No project matches")');
+  const piece = fs.readFileSync(path.join(ROOT, 'public/space-nav.js'), 'utf8');
+  assert.match(piece, /<input type="search" id="space-nav-find"/);
+  assert.match(piece, /const on = total >= FIND_FROM && !foldedNow\(\);/, 'shown from 12, never folded');
+  assert.match(piece, /doc\.activeElement === findInput,/, 'the order is held while the field has focus');
+  assert.match(piece, /event\.key !== 'Escape' \|\| !findInput\.value/, 'Escape clears');
+  const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
+  assert.match(css, /\.space-nav\.space-nav-folded :is\([^)]*\.space-nav-find, \.space-nav-nomatch/, 'no field folded');
 });
 
 console.log(`check-nav: OK (${n} tests)`);

@@ -245,8 +245,33 @@ test('folded (56px): the cards, the deck and the project\'s card follow the fold
   const piece = read('public/space-nav.js');
   assert.match(piece, /for \(const ul of \[covers, deck, current\.firstElementChild\]\.filter\(Boolean\)\) ul\.classList\.toggle\('is-folded', foldedNow\(\)\);/, 'marks and initials folded (system.css .is-folded)');
   const css = read('public/style.css');
-  assert.match(css, /\.space-nav\.space-nav-folded :is\(\.space-nav-project, \.space-nav-label, \.space-nav-empty, \.space-nav-join-words, \.space-nav-rename\) \{\n\s*display: none;/, 'no heading, labels or words folded');
+  assert.match(css, /\.space-nav\.space-nav-folded :is\(\.space-nav-project, \.space-nav-label, \.space-nav-empty, \.space-nav-find, \.space-nav-nomatch, \.space-nav-join-words, \.space-nav-rename\) \{\n\s*display: none;/, 'no heading, labels or words folded');
   assert.match(css, /\.space-nav\.space-nav-folded \.space-nav-all > \.space-nav-mark,/, 'All projects folded: its icon and a count, not the words');
+});
+
+test('Find (step 6): from 12 projects, by name, case and accent aside; in the page; the order held while the field has focus', () => {
+  const { FIND_FROM, findMatches } = nav;
+  assert.equal(FIND_FROM, 12, 'the field shows from about 12 projects (decision 15)');
+  assert.equal(findMatches('Linden Bakery', ''), true, 'nothing typed matches all');
+  assert.equal(findMatches('Linden Bakery', '  '), true);
+  assert.equal(findMatches('Linden Bakery', 'bAKe'), true, 'case aside');
+  assert.equal(findMatches('Café Lisboa', 'cafe'), true, 'accent aside, typed plain');
+  assert.equal(findMatches('Cafe Lisboa', 'café'), true, 'accent aside, typed accented');
+  assert.equal(findMatches('Linden Bakery', 'portugal'), false);
+  const piece = read('public/space-nav.js');
+  assert.match(piece, /<span class="sdk-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"><\/i><input type="search" id="space-nav-find"/, 'the shared search field, not a new one');
+  assert.ok(piece.indexOf('<div class="space-nav-find"') < piece.indexOf('<p class="space-nav-nomatch"') && /noMatch\.after\(covers\);/.test(piece) && /deckLabel\.after\(deck\);/.test(piece), 'in the page: Find, its no-match line, the cover cards, the deck, New, the joins');
+  assert.match(piece, /const on = total >= FIND_FROM && !foldedNow\(\);\n\s*findBox\.hidden = !on;/, 'hidden under 12 and folded');
+  assert.match(piece, /findInput\.placeholder = `Find among \$\{total\}`;/);
+  assert.match(piece, /const finding = \(\) => \(!findBox\.hidden && !foldedNow\(\) \? findInput\.value : ''\);/, 'a filter counts only while the field is drawn');
+  assert.match(piece, /findMatches\(p\.name, q\)/, 'the cards and the deck both filter');
+  assert.match(piece, /noMatch\.textContent = `No \$\{words\.one\} matches`;/, 'plain words, the space word');
+  assert.match(piece, /`1 \$\{words\.one\} matches` : `\$\{n\} \$\{words\.many\} match`/, 'the live region says how many match');
+  assert.match(piece, /if \(event\.key !== 'Escape' \|\| !findInput\.value\) return;\n\s*event\.preventDefault\(\);\n\s*event\.stopPropagation\(\);\n\s*findInput\.value = '';/, 'Escape clears first; empty, it goes on to All projects');
+  assert.match(piece, /focus: covers\.contains\(doc\.activeElement\) \|\| deck\.contains\(doc\.activeElement\) \|\| doc\.activeElement === findInput,/, 'the live order waits while the field has focus (decision 14)');
+  assert.match(piece, /findInput\.addEventListener\('focusout', \(\) => setTimeout\(tryOrder, 0\)\);/, 'and is put in when focus leaves it');
+  assert.ok(!/fetch\(|api\(/.test(piece), 'no route: the list is already in the page');
+  assert.match(read('public/style.css'), /\.space-nav-find \{\n\s*padding: 0 var\(--space-1\);/);
 });
 
 // Thomas, 2026-12-20: Calendar pressed in the column from inside a space opened the old page over everything (its own top bar
