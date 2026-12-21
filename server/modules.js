@@ -31,7 +31,7 @@ const { cleanComments } = require('./comments');
 const { PART_PREFIX_RE, PARTS_MAX, hasParts } = require('./object-parts');
 
 // The text a person reads from a manifest, which may name levels by {space}-style placeholders (server/words.js's fill):
-// its description, the dashboard widget's title, its permissions' labels, its settings' labels and help (and their
+// its description, its permissions' labels, its settings' labels and help (and their
 // options'), its events' and actions' labels, and what its kinds of item are called. The module's name is a name and
 // is not filled. Answers the manifest itself when it has no placeholder, else a filled copy.
 // `{name}` is not a word: in a kind's name it stands for the module's shown name, filled where the kind is named
@@ -41,7 +41,6 @@ function manifestTexts(m) {
   const out = [];
   const at = (obj, key) => { if (obj && typeof obj[key] === 'string') out.push([obj, key]); };
   at(m, 'description');
-  at(m.surfaces?.widget, 'title');
   for (const d of Array.isArray(m.surfaces?.destination) ? m.surfaces.destination : []) at(d, 'label');
   for (const p of m.permissions || []) at(p, 'label');
   for (const d of m.settings || []) {
@@ -1317,17 +1316,6 @@ function cleanManifest(raw, files) {
         if (c.menu !== undefined && typeof c.menu !== 'boolean') throw new ModuleError('module.json: surfaces.canvas.menu must be true or false');
         return c.menu !== false;
       })(),
-    };
-  }
-  if (raw.surfaces?.widget) {
-    // A small view of the module for the dashboard on the rooms page, across the viewer's rooms.
-    if (!scope.includes('environment')) throw new ModuleError('module.json: a surfaces.widget needs the "environment" scope');
-    const w = raw.surfaces.widget;
-    surfaces.widget = {
-      entry: cleanEntry(w.entry, files, 'surfaces.widget'),
-      title: text(w.title, 40),
-      size: ['small', 'medium', 'wide', 'tall'].includes(w.size) ? w.size : 'small',
-      order: Number.isFinite(w.order) ? clamp(Math.round(w.order), -1000, 1000, 100) : 100,
     };
   }
   if (raw.surfaces?.keyed) {

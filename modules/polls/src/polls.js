@@ -512,7 +512,7 @@
   }
 
   // What needs this person's action, for the space's status strip ("2 need action"): the open polls in this space they
-  // have not voted in, as the widget counts them. Told when Polls runs here and after each vote (every render), and only
+  // have not voted in. Told when Polls runs here and after each vote (every render), and only
   // when the words change. Nothing in an environment page, or for someone who may not vote.
   let attentionSent = null;
   function syncAttention() {

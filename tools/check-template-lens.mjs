@@ -20,7 +20,7 @@
  * different reactions and icons (GET /api/spaces/:id/look); a module enabled and left out of the template is on there
  * (its data and context answer), and a change of template turns nothing off; a module turned off for the environment is
  * off in every space; a member, a moderator, the owner, a link guest, a door guest and an outsider (who reads what an unknown
- * id reads); Home (nav, widgets) listing every enabled module whatever the environment's template; the AI never refused for
+ * id reads); Home (nav) listing every enabled module whatever the environment's template; the AI never refused for
  * a space's template; an edit of a template read at once (names, not modules); a deleted template falling back.
  *
  * Part 3, hosted (BASE_DOMAIN): one environment's own template is never read, offered or named by another.
@@ -638,17 +638,13 @@ try {
 
   await test('Home and the Lobby list every enabled module whatever the environment\'s template: a switch turns nothing off', async () => {
     const nav = async () => (await mia.as('GET', '/api/modules/nav')).json.modules.map((m) => m.id).sort();
-    const widgets = async () => (await mia.as('GET', '/api/modules/widgets')).json.widgets.map((m) => m.id).sort();
     const navAll = await nav();
-    const widgetsAll = await widgets();
     assert.ok(navAll.includes('maps') && navAll.includes('travel'), `the environment's template: every page (${navAll})`);
-    assert.ok(widgetsAll.includes('todo') || widgetsAll.includes('calendar'), `and every widget (${widgetsAll})`);
     const plainBefore = ids(await forSpace(mia.as, plain.id));
     const sw = await owner.as('PATCH', '/api/settings', { template: 'lean' });
     assert.equal(sw.status, 200, sw.text);
     // offeredAtHome is gone: lean does not list Maps, and Maps is on Home all the same.
     assert.deepEqual(await nav(), navAll, 'lean leaves Maps out of its list: Home lists it all the same');
-    assert.deepEqual(await widgets(), widgetsAll, 'widgets too');
     // A space that exists keeps the template it recorded, with the same modules on; one made now records lean and reads its names.
     assert.deepEqual(ids(await forSpace(mia.as, plain.id)), plainBefore, 'a switch of the environment\'s template turns nothing off');
     assert.notEqual((await forSpace(mia.as, plain.id)).json.modules.find((m) => m.id === 'travel').name, 'Plan', 'a space that exists keeps what it recorded');

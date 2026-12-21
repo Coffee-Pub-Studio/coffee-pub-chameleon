@@ -729,7 +729,7 @@ test('Settings, Share and Print: drawn by the host for the handlers a module gav
   assert.match(host, /shareDialog\(frame\.el\.ownerDocument, clean\);/, 'one Share dialog, the host\'s');
   assert.match(host, /return printFrame\(frame\.el, \{ pageRules \}\);/, 'Print prints the content area of a module in the page');
   assert.match(host, /printOwn\(\) \{\n\s+if \(!answering\('print'\)\) return false;\n\s+asked = null;\n\s+return true;/, 'a module in a frame prints its own page only when asked, through the same gate');
-  assert.match(host, /async 'standard\.set'\(\{ actions \}\) \{\n\s+if \(!standardOut\) return false;/, 'false on a destination\'s part and a widget');
+  assert.match(host, /async 'standard\.set'\(\{ actions \}\) \{\n\s+if \(!standardOut\) return false;/, 'false on a destination\'s part');
   const sdk = read('public/sdk/host.js');
   assert.match(sdk, /standard: \{\n\s+set: \(spec\) => setStandard\(spec\),\n\s+\},/, 'host.standard.set');
   assert.match(sdk, /if \(!o \|\| \(o\.permission && !host\.can\(o\.permission\)\)\) continue;/, 'left out for a person without the permission it names');

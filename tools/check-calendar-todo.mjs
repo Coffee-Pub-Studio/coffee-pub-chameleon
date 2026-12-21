@@ -12,7 +12,7 @@
 //   5. The status bar keeps the To-do's "overdue" beside the calendar's items.
 //   6. The feedback fixes: the chosen day's focus ring reads 3 to 1 against the page and its fill, in each mode; today wears a ring in
 //      each mode; the Undo notice is inside the To-do's box and off the status bar; a guest's copy wears its icon; the Filters
-//      list has no Lobby; Polls and the To-do count alike; the notes' words; the widget names a copy's zone.
+//      list has no Lobby; Polls and the To-do count alike; the notes' words.
 //   7. The Calendar's page in a frame (a docked Calendar), in the page and in a sandbox frame, stacked (880, 600) and beside (1280):
 //      Week, Day and Month keep their height, two samples 2 s apart within 1 px (the week once grew without end).
 import fs from 'node:fs';
@@ -68,19 +68,17 @@ async function key(tab, k) {
   await tab.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k, windowsVirtualKeyCode: KEYS[k] }, tab.sid);
 }
 
-// Source rules that need no browser: one count style, the notes' words, the Lobby left out, the widget's zone note.
+// Source rules that need no browser: one count style, the notes' words, the Lobby left out.
 function sourceRules() {
   const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
   const polls = read('modules/polls/src/polls.js');
   const todo = read('modules/todo/src/todo.js');
   const cal = read('modules/calendar/src/calendar.js');
-  const widget = read('modules/calendar/src/calendar-widget.js');
   ok(/count: open/.test(polls) && !/Open \(\$/.test(polls), 'Polls counts its open polls with the count option, as the To-do does');
   ok(/count: openCount/.test(todo), 'the To-do counts with the count option');
   ok(/The length and All day are set by the/.test(cal), "a copy's editor note says what the original sets");
   ok(/'Nothing this day\.'/.test(cal), "an empty day reads 'Nothing this day.'");
   ok(/r\.id !== LOBBY/.test(cal) && /r\.id !== 'lobby'/.test(todo), "neither the Calendar's nor the To-do's list of spaces has the Lobby");
-  ok(/zoneNote\(zoneOf\(x\.ev\)\)/.test(widget), "the Coming up widget names a copy's zone");
   ok(/id="f-summary"/.test(read('modules/todo/src/todo.html')) && /summaryHtml\(t\)/.test(todo), 'a read-only task opens a summary');
 }
 

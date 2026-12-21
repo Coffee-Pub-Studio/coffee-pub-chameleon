@@ -76,7 +76,6 @@ test('a service-only module (no surface of any kind, hooks.ai true or "optional"
   assert.equal(cleanManifest({ ...svc, hooks: { ai: true }, requires: ['assistant'] }, files).hooks.ai, true, 'ai true with requires assistant: accepted');
   assert.throws(() => cleanManifest({ ...svc, hooks: { ai: false } }, files), /needs a surfaces\.page/, 'a hook set false is no hook');
   assert.throws(() => cleanManifest({ ...svc, scope: ['space'], hooks: {} }, files), /needs a surfaces\.canvas/, 'space scope, no hook: refused');
-  assert.throws(() => cleanManifest({ ...svc, surfaces: { widget: { entry: 'page.html' } } }, files), /needs a surfaces\.page/, 'a widget is a surface: the rule holds');
   assert.throws(() => cleanManifest({ ...svc, scope: ['space'], surfaces: { page: { entry: 'page.html' } } }, files), /needs a surfaces\.canvas/, 'a page alone does not excuse a space scope');
   assert.throws(() => cleanManifest({ ...svc, surfaces: { canvas: { entry: 'canvas.html' } } }, files), /needs a surfaces\.page/, 'a canvas alone does not excuse an environment scope');
   assert.throws(() => cleanManifest({ ...svc, surfaces: { keyed: { path: 'kk', entry: 'page.html' } } }, files), /needs a surfaces\.page/, 'a keyed page is a surface');
@@ -433,7 +432,7 @@ test('a manifest\'s text a person reads is filled with the environment\'s words;
   assert.equal(fillManifest(plain, words), plain);
   const m = {
     id: 'demo', name: 'The {Space} Tool', description: 'For every {space}.',
-    surfaces: { widget: { title: '{Spaces}' } },
+    surfaces: { destination: [{ label: '{Spaces}' }] },
     permissions: [{ key: 'edit', label: 'Edit {a space}' }],
     settings: [{ key: 'k', label: 'Per {module}', help: 'Each {space} {x}', options: [{ value: 'a', label: '{Modules}', help: '{an space}' }] }],
     events: { publishes: [{ name: 'e', label: 'In {a space}' }] },
@@ -857,14 +856,14 @@ test('a manifest\'s color is one of the eight tints, or none; anything else refu
 
 test('a module\'s timer stops once the module is closed (in the page its elements go, and the timer would draw into nothing)', () => {
   // Every setInterval in a module's own code is kept and cleared by itself when the module's elements are gone (the
-  // Polls pattern: `const t = setInterval(() => { if (!$('app')) return void clearInterval(t); ... })`). The home
-  // page's widgets and a keyed page are left out: they live as long as their page.
+  // Polls pattern: `const t = setInterval(() => { if (!$('app')) return void clearInterval(t); ... })`).
+  // A keyed page is left out: it lives as long as its page.
   const dir = path.join(ROOT, 'modules');
   const found = [];
   for (const id of fs.readdirSync(dir)) {
     const src = path.join(dir, id, 'src');
     if (!fs.existsSync(src)) continue;
-    for (const f of fs.readdirSync(src).filter((x) => x.endsWith('.js') && !/-(widget|keyed)\.js$/.test(x))) {
+    for (const f of fs.readdirSync(src).filter((x) => x.endsWith('.js') && !/-keyed\.js$/.test(x))) {
       const lines = fs.readFileSync(path.join(src, f), 'utf8').split('\n');
       lines.forEach((line, i) => {
         if (!/\bsetInterval\(/.test(line)) return;

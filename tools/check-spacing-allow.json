@@ -7,11 +7,6 @@
       "10px": 1,
       "14px": 1
     },
-    "modules/calendar/src/calendar-widget.css": {
-      "-2.5px": 1,
-      "5px": 1,
-      "10px": 2
-    },
     "modules/calendar/src/calendar.css": {
       "3px": 2,
       "5px": 1,
@@ -25,9 +20,6 @@
       "7px": 3,
       "10px": 2,
       "14px": 2
-    },
-    "modules/polls/src/polls-widget.css": {
-      "5px": 1
     },
     "modules/polls/src/polls.css": {
       "6px": 3,
@@ -46,9 +38,6 @@
       "6px": 4,
       "10px": 4
     },
-    "modules/todo/src/todo-widget.css": {
-      "5px": 1
-    },
     "modules/todo/src/todo.css": {
       "5px": 1,
       "6px": 1,
@@ -66,9 +55,6 @@
     "modules/travel/src/travel-lib-editor.css": {
       "6px": 1,
       "10px": 2
-    },
-    "modules/travel/src/travel-widget.css": {
-      "5px": 1
     },
     "modules/travel/src/travel.css": {
       "5px": 1,

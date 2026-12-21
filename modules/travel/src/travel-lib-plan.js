@@ -1,6 +1,6 @@
 
   // The plan itself: the trip and its items, kept in the module's own store and live for everyone. No page in it,
-  // so the page, the widget and the checks can all use it. Each item is its own stored value (`plan:<id>`) and the
+  // so the page and the checks can both use it. Each item is its own stored value (`plan:<id>`) and the
   // trip is one (`trip`), so two people editing different items never collide; an edit to an item someone else
   // changed meanwhile is refused with `error.conflict` and the newer copy is loaded.
   function createPlan(host) {

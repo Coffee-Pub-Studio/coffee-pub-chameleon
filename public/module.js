@@ -186,7 +186,7 @@ function showBiggerCard(mod) {
   const stop = window.hostScreen.watch((facts) => { if (facts.width !== 'compact') { stop(); location.reload(); } });
 }
 
-// A place in the module's own page left in the address by a widget ("#day=2026-09-24"; see host.page.open).
+// A place in the module's own page left in the address by a link to it ("#day=2026-09-24"; see host.page.open).
 function placeFromHash() {
   const m = /^#([A-Za-z0-9=&_.:,-]{1,80})$/.exec(location.hash);
   return m && !m[1].startsWith('ref=') ? m[1] : null;

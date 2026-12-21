@@ -1577,7 +1577,7 @@ function cleanShareWords(w) {
 // is { hub, part } for a destination's part: `hub` from createDestination(), `part` 'main' or 'panel'. `onAdd(entries)`,
 // `onStatus(items)`, `onHeader(items)` and `onToolbarItems(items)`, for a destination's part only: its "+" entries, status
 // items, titlebar icons and toolbar items, cleaned, for the page to draw in its own bands (or hand up to a composite's
-// window); the calls answer true. Wherever a module is drawn the host draws its bands; only a dashboard widget (no
+// window); the calls answer true. Wherever a module is drawn the host draws its bands; only a destination's part (no
 // header, toolbar, add or status given) answers false. `module.content` is the manifest's ("flush" or nothing). Returns
 // { destroy, send, deliver }. The module hears the same names the server uses (plan-names step 5c).
 export function mountModule({ module, frame = null, container = null, scope = 'environment', spaceId = null, guestToken = null, entry, onTitle, onResize, chrome = null, onOpenRef = null, onOpenPage = null, onOpenModule = null, onChatAsk = null, onChatAttach = null, keyed = null, destination = null, onAdd = null, onStatus = null, onHeader = null, onToolbarItems = null, lift = true, onLift = null, liftUp = null, onChanges = null }) {
@@ -1696,8 +1696,7 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
   // The module's bands in the frame it is drawn in (`chrome`, a createModuleFrame; createFrameBands above): the "+"
   // (host.add.set), the title bar's icons (host.header.set), the toolbar row (host.toolbar.set) and the status bar
   // (host.status.set). A destination's part (`onAdd`, `onHeader`, `onToolbarItems`, `onStatus`) hands them, cleaned, to its
-  // page, which draws them in its own frame with its own (or hands them up to a composite's window). Only a dashboard
-  // widget has neither. The old action bar (host.bar.set, kept for modules written for it) is drawn nowhere: its buttons
+  // page, which draws them in its own frame with its own (or hands them up to a composite's window). The old action bar (host.bar.set, kept for modules written for it) is drawn nowhere: its buttons
   // fold into this same "+" (foldBarItems), until the module calls host.add.set, whose list wins. While the "+" holds the
   // fold, a pick goes back as the old 'bar' event ({ id }; a quick-add's { id, value: '' }).
   let addOwn = null; // what host.add.set sent (null: never called)
@@ -1719,10 +1718,10 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
     ? (items) => { const clean = cleanToolbarItems(items); onToolbarItems(clean); return clean; }
     : bands ? (items) => bands.toolbar(items) : null;
   const headerOut = destination && onHeader ? (clean) => onHeader(clean) : bands ? (clean) => bands.header(clean) : null;
-  // The standard actions this module handles (host.standard.set), drawn in its frame's menu. A destination's part and a
-  // dashboard widget have none (their page's frame is the page's).
+  // The standard actions this module handles (host.standard.set), drawn in its frame's menu. A destination's part has
+  // none (its page's frame is the page's).
   const standardOut = destination ? null : bands;
-  // The find bar (host.ui.findBar) is drawn in the module's own frame, so likewise: not for a destination's part or a widget.
+  // The find bar (host.ui.findBar) is drawn in the module's own frame, so likewise: not for a destination's part.
   const findOut = destination ? null : bands;
   // The comments column (host.ui.comments; module-comments.js draws it in the frame's column): only a module whose manifest says
   // `"comments": true`, in a space, for a signed-in person (never a guest or a keyed page), in a frame of its own. The module hears
@@ -2769,7 +2768,7 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
       return true;
     },
     // The "+" in the titlebar (host.add.set): the window's titlebar, or the page bar on a module's own page. False where
-    // there is none (a destination's part, a dashboard widget): the module keeps its own add buttons in the page there. An
+    // there is none (a destination's part): the module keeps its own add buttons in the page there. An
     // empty list takes the "+" away (a module sends one for a person who may not add: what "may add" means is the
     // module's own permission).
     async 'add.set'({ entries }) {
@@ -2785,7 +2784,7 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
       b.focus({ preventScroll: true });
       return true;
     },
-    // The status bar (host.status.set). False where there is none (a destination's part, a dashboard widget).
+    // The status bar (host.status.set). False where there is none (a destination's part).
     async 'status.set'({ items }) {
       if (!bands) return false;
       return bands.status(items);
@@ -2861,7 +2860,7 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
       return true;
     },
     async 'header.set'({ items }) {
-      if (!headerOut) return false; // a dashboard widget
+      if (!headerOut) return false; // a destination's part
       let clean = [];
       try { clean = cleanHeaderItems(items); } catch { /* an items value that cannot be read: no items */ }
       headerOut(clean);
@@ -2908,7 +2907,7 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
     },
     // The find bar (host.ui.findBar): find.offer says the module has a find (and whether it can replace), so Ctrl+F in its
     // frame opens the bar; find.open asks for the bar; find.state says what was found; find.close closes it. False where
-    // the module has no frame of its own (a destination's part, a dashboard widget).
+    // the module has no frame of its own (a destination's part).
     async 'find.offer'(p) { return findOut ? findOut.findOffer(p) : false; },
     async 'find.open'(p) { return findOut ? findOut.findOpen(p) : false; },
     async 'find.state'(p) { return findOut ? findOut.findState(p) : false; },
@@ -2928,7 +2927,7 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
     // the filters -- see host.toolbar.set. A destination's part hands its items to the page, which draws them in the
     // page's one row with its own.
     async 'toolbar.set'({ items }) {
-      if (!toolbarOut) return false; // a dashboard widget
+      if (!toolbarOut) return false; // a destination's part
       try { toolbarOut(items); } catch { /* items that cannot be read: nothing changes */ }
       return true;
     },

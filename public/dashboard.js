@@ -1,6 +1,5 @@
 // Home's people and its way of opening an object (public/space.js draws the rest of Home). Who is around is a strip above the
-// space cards; openRef is how Today on Home (public/today.js) opens an object in its space. The tiles modules provided
-// (surfaces.widget) are no longer drawn on Home (plan-home-vision.md: Coming up, Due soon and Need your vote left Home).
+// space cards; openRef is how Today on Home (public/today.js) opens an object in its space.
 import { api, escapeHtml, word } from '/brand.js';
 import { whereWords, tileRefTarget } from '/primary-nav.js';
 

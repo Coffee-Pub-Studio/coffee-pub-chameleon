@@ -1350,7 +1350,6 @@ test('the page: with phases there is no plan form (the dates are the bar\'s, the
   assert.match(js, /if \(!plan\.phased\(\)\) \{\s*const start = \$\('f-start'\)\.value;/, 'the form\'s dates are only read without phases');
   assert.ok(!js.includes('fillTripPhases'));
   assert.match(js, /host\.util\.phaseWords\(bands, ymd\(new Date\(\)\)\)/, 'the phase line is the chip\'s words');
-  assert.match(read('travel-widget.js'), /host\.util\.phaseWords\(bands, today\)/, 'and so is the widget\'s');
   assert.match(js, /if \(canEdit && !plan\.phased\(\)\) wrap\.append\(buildEdge\('before'\)\);/, 'days are added before the first only without phases');
   assert.match(js, /if \(plan\.phased\(\)\) \{ attempt\(async \(\) => \{ await plan\.coverDay\(end\);/, 'days after go through cover');
   assert.ok(!read('travel-lib-plan.js').includes('_moved:phases') && !read('travel-lib.js').includes('_moved:phases'), 'the old phases migration is gone');

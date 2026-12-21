@@ -1,7 +1,7 @@
 {
   "id": "calendar",
   "name": "Calendar",
-  "version": "1.24.67",
+  "version": "1.24.68",
   "icon": "calendar-days",
   "color": "red",
   "description": "Sessions and events for the whole {environment} and for each {space}, with reminders.",
@@ -29,12 +29,6 @@
         "float"
       ],
       "lobby": true
-    },
-    "widget": {
-      "entry": "widget.html",
-      "title": "Coming up",
-      "size": "tall",
-      "order": 10
     }
   },
   "permissions": [
