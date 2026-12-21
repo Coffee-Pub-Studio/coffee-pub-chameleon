@@ -139,8 +139,9 @@ export function roseToNeed(before, after = []) {
 
 // `onOpenSpace(p, event)`: a project's card or deck row pressed (p is its data); `onAllSpaces()`: the Projects heading;
 // `onNewSpace()`: "+ New <space>"; `onJoin(row)`: a "You can join" row ({ id, name, kind: 'join' | 'request' | 'pending' }); `onCardMenu(button)`:
-// the open project's cover card's menu (Leave <space>), from its button, a right-click or Shift+F10.
-export function createSpaceNav({ doc = document, onAdd = null, onFold = null, onPlace = null, onOpenSpace = null, onAllSpaces = null, onNewSpace = null, onJoin = null, onCardMenu = null } = {}) {
+// the open project's cover card's menu (Leave <space>), from its button, a right-click or Shift+F10; `iconClasses(id)`: how a cover card's
+// faint icon id draws (brand.js's, from the admin's icon list; space-card.js assumes a solid name without it).
+export function createSpaceNav({ doc = document, onAdd = null, onFold = null, onPlace = null, onOpenSpace = null, onAllSpaces = null, onNewSpace = null, onJoin = null, onCardMenu = null, iconClasses = null } = {}) {
   const el = doc.createElement('nav');
   el.className = 'space-nav';
   el.id = 'space-nav';
@@ -283,7 +284,7 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
     const sig = JSON.stringify(p);
     if (sig === currentSig && currentCard) return;
     currentSig = sig;
-    const fresh = drawSpaceCard(p, { onOpen: open });
+    const fresh = drawSpaceCard(p, { onOpen: open, iconClasses });
     const link = fresh.querySelector('.sdk-space-card-link');
     link.setAttribute('aria-current', 'true');
     if (!currentCard) {
@@ -378,7 +379,7 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
     noMatch.hidden = !(q && total && !cover.length && !quiet.length);
     const before = new Map();
     for (const kind of ['cover', 'deck']) for (const [id, rec] of kept[kind]) before.set(rec.el, rec.el.getBoundingClientRect().top);
-    placeAll(covers, cover, 'cover', (p) => drawSpaceCard(p, { onOpen: open }));
+    placeAll(covers, cover, 'cover', (p) => drawSpaceCard(p, { onOpen: open, iconClasses }));
     placeAll(deck, quiet, 'deck', (p) => drawSpaceDeckRow(p, { onOpen: open }));
     covers.hidden = !cover.length;
     deck.hidden = !quiet.length;

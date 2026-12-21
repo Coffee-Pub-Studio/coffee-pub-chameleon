@@ -165,6 +165,7 @@ let placeStatusStrip = () => {};
 // The left nav (public/space-nav.js; plan-left-nav-layout.md, step 4), first in #space-body. What it holds and when it is
 // drawn is set further down (syncSpaceNav, with the switcher, Set up and the workspaces); nothing to draw before that.
 const spaceNav = createSpaceNav({
+  iconClasses, // a cover card's faint icon: the admin's icon list says how an id draws (a brand icon is not a solid one)
   onAdd: (from) => openNewWorkspaceMenu(from), // the plus in the foot: its menu, never a workspace made on the press
   onFold: () => spaceNavFolded(),
   onPlace: (id, href) => goToPlace(id, href), // your places (Model 6): Home and the destinations without dropping a call
@@ -3844,7 +3845,7 @@ nav.register({ id: 'aside-rejoin', bar: 'primary', zone: 'right', group: 'aside'
 // in order, and leaves the mode; Cancel and Escape leave it and drop the edits, asking "Discard your changes?" first
 // when something was edited; a click outside does nothing. A member has no Set up. /?setup=<id>#<tab> opens it from an
 // address (openSetupFor, step 6), as do the space card's Set up link on Home and Manage's Edit link.
-const spaceSetup = createSpaceSetup({ openMenu: openHostMenu, api, word, verb, icons: getIcons, switchListHtml, wireSwitchList, escapeHtml, renderModuleSettings, onLayouts: (id) => { if (layoutSpaceId() === id) refreshLayouts(); } });
+const spaceSetup = createSpaceSetup({ openMenu: openHostMenu, api, word, verb, icons: getIcons, iconClasses, switchListHtml, wireSwitchList, escapeHtml, renderModuleSettings, onLayouts: (id) => { if (layoutSpaceId() === id) refreshLayouts(); } });
 let settingUp = false;
 let setupEntry = null; // Set up's history entry while it is open (sheet-history.js)
 const setupNameInput = document.createElement('input');

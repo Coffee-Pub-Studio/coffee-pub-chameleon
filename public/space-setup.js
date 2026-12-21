@@ -496,7 +496,7 @@ const sameValue = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // a part of it did and a later request was refused, `onDeleted(space)` after Delete, `onLinks(space)` after an invite
 // or guest link action, `onTab(id)` as the tab changes, `onLeave()` when the mode ends either way.
 export function createSpaceSetup(deps) {
-  const { api, word, switchListHtml, wireSwitchList, escapeHtml, openMenu: openHostMenu } = deps; // openMenu (host-menu.js) comes from the page
+  const { api, word, switchListHtml, wireSwitchList, escapeHtml, iconClasses, openMenu: openHostMenu } = deps; // openMenu (host-menu.js) comes from the page
   const doc = deps.doc || document;
   const el = doc.createElement('aside');
   el.id = 'space-setup';
@@ -1324,7 +1324,7 @@ export function createSpaceSetup(deps) {
     const one = { id: s.id, name: s.name || '', tone: shown, mark: src, icon: state.draft.linkIcon || s.linkIcon || '', needs: 1, line: 'Needs you' };
     const covers = doc.createElement('ul');
     covers.className = 'sdk-space-covers';
-    covers.append(drawSpaceCard(one));
+    covers.append(drawSpaceCard(one, { iconClasses }));
     const deck = drawSpaceDeck([{ ...one, needs: 0, line: '' }]);
     deck.classList.add('is-open');
     box.replaceChildren(covers, deck);
