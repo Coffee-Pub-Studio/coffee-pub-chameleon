@@ -5,13 +5,13 @@ space, its rules and its check), experience-design (the page in a project, its r
 the Design System entry, the phone) and content-manager (the API, design theme and user guide pages once each step lands).
 Module agents only tune what their own module gives, later.
 
-**Status:** A draft for Thomas, 2026-12-21. Nothing is built. Thomas's words the same day: "a project version of the
-'today' page, but not specific to the user, specific to the project. It would be the landing page and we'd call it
-'dashboard'." And later: "so when entered a project space, I'd get that page. It needs to answer similar question as today
-for the user, but with a project scope, and while we should call out things the user needs to know and do, we also need to
-make them aware of the overall state of the project." Decided so far: the name, that entering a project lands on it, and its
-two jobs (see Decisions). Everything else is the planner's proposal. Drafted by product-planner, read as code only against
-`main` at `5c35b2bb`; no page was looked at live.
+**Status:** Decided by Thomas, 2026-12-21; waiting for the design page review. Nothing is built. Thomas's words the same
+day: "a project version of the 'today' page, but not specific to the user, specific to the project. It would be the landing
+page and we'd call it 'dashboard'." And later: "so when entered a project space, I'd get that page. It needs to answer
+similar question as today for the user, but with a project scope, and while we should call out things the user needs to know
+and do, we also need to make them aware of the overall state of the project." He then answered the eight open questions
+(decisions 4 to 11). No question is open. Drafted by product-planner, read as code only against `main` at `5c35b2bb`; no
+page was looked at live.
 
 Here "project" is a space (the code name is `space`); a person reads the template's space word.
 
@@ -49,13 +49,27 @@ Here "project" is a space (the code name is `space`); a person reads the templat
 1. **It is called Dashboard** (Thomas, 2026-12-21). One per project.
 2. **Entering a project lands on its Dashboard** (Thomas, 2026-12-21, "when entered a project space, I'd get that page").
    This replaces, for a plain entry, Model 6's "picking a project opens it where the person left off" (kept in
-   plan-left-nav-cards) and "the first tab opens first" (plan-settings-cleanup decision 12). How a deep link fits is
-   question 2.
+   plan-left-nav-cards) and "the first tab opens first" (plan-settings-cleanup decision 12). A deep link is decision 5.
 3. **It has two jobs** (Thomas, 2026-12-21): call out what this person needs to know and do in this project (the same
    needs-you logic as Today and the cover card), and make them aware of the overall state of the project, not only their
    own work.
+4. **The Dashboard replaces the project overview** (Thomas, 2026-12-21). The overview goes and Home's links enter the
+   project onto its Dashboard. One thing, not two; the cost is no look at a project without entering it.
+5. **A link to an object or a module goes straight to it** (Thomas, 2026-12-21): from Today, Home's module buttons or the
+   bell, it skips the Dashboard, because the person asked for that thing.
+6. **The head has a "Continue in <workspace>" button** (Thomas, 2026-12-21), when the person has a last workspace there.
+7. **A person's own rows show under "For you" only** (Thomas, 2026-12-21). The project's lists show everyone else's, so
+   nothing repeats.
+8. **Arranging: fixed for everyone now** (Thomas, 2026-12-21). Later the template picks the parts and their order, and
+   owners and moderators may hide one for their project. No per-person arranging.
+9. **Live: a small `data-changed` nudge** on the space's stream, and the Dashboard re-reads at most every 5 seconds
+   (Thomas, 2026-12-21).
+10. **"Dashboard" is a fixed word** (Thomas, 2026-12-21). A template cannot rename it; only `space`, `home` and `member`
+    change today.
+11. **The unused widget surface is removed now** (Thomas, 2026-12-21, #1812). If modules want to draw their own part later,
+    a project-scoped one is planned then.
 
-## The contract (proposed)
+## The contract
 
 ### What the page shows, and in what order
 
@@ -95,7 +109,7 @@ First screen, wider than a phone (proposed order):
 
 1. **The head.** The project's mark and name on its colour (`--space-cover`, from plan-left-nav-cards), the project's one
    status sentence (phase, pace, who is here, a live call with **Join**), and **Continue in <workspace>** when the person
-   has a last workspace there (picking up where they left off, decision 2 kept one click away).
+   has a last workspace there (picking up where they left off, decision 2 kept one click away; decision 6).
 2. **For you** (job 1). Today's rules run on this project only: the next step (banner) and up to three rows (overdue,
    due, votes, asks for owners and moderators), then "N more". Empty: "Nothing needs you here."
 3. **Where it stands** (job 2). Phase and pace with the thin track (or the in-flight line for a project in rounds, when
@@ -155,7 +169,7 @@ person may not enter (as every space route answers). Answer:
 
 ### Live
 
-Proposed (question 6): the space's stream gains one small nudge, `data-changed` with the module id and nothing else, sent
+Decision 9: the space's stream gains one small nudge, `data-changed` with the module id and nothing else, sent
 when a module's data in that space is written; the Dashboard reads again at most every 5 seconds after one. Here now follows
 presence as the column already does. It also reads again when it comes into view and on the bell's `notification` event.
 Nothing moves under the pointer: rows that change are redrawn in place, keyed by object, so focus stays.
@@ -169,14 +183,15 @@ Nothing moves under the pointer: rows that change are redrawn in place, keyed by
 - **Out of a project**, a cover card or a deck row enters the project onto its Dashboard (decision 2).
 - **Home's cards:** the **Overview** link and **More** enter the project onto its Dashboard; a module button still opens
   that module directly.
-- **The project overview goes** (question 1): `/?overview=`, `openOverview`, `paintOverview` and `#overview` are removed,
+- **The project overview goes** (decision 4): `/?overview=`, `openOverview`, `paintOverview` and `#overview` are removed,
   and `overviewHtml`'s parts move into the Dashboard's shared pieces. No redirect (`CLAUDE.md`, no compatibility layers).
+- **A link to an object or a module** skips the Dashboard (decision 5).
 - **The call column and the chat** stay where they are on every workspace; the Dashboard takes the canvas's place only.
 
-### Arranging and hiding (proposed in phases)
+### Arranging and hiding (decision 8, in phases)
 
 - **First build:** one fixed order, the same for everyone (as Today and plan-dashboard phase 1).
-- **Later, question 5:** a template chooses which parts show and in what order from a fixed list (plan-home-vision's
+- **Later:** a template chooses which parts show and in what order from a fixed list (plan-home-vision's
   `homeView.overview` direction), and owners and moderators may hide a part for their project in Set up. No per-person
   arranging.
 
@@ -200,7 +215,7 @@ it shows the last workspace's modules, so one tap gets to work.
 
 - **"Dashboard"** is a plain word on the page and in the row, `dashboard` in code where it names this page. It is not a
   Name or a level. Only `space`, `home` and `member` may be changed per template (`CHANGEABLE` in `server/words.js`,
-  plan-templates-redesign decision 6), so making Dashboard renameable would add a fourth (question 7).
+  plan-templates-redesign decision 6), so making Dashboard renameable would add a fourth; it is not (decision 10).
 - Code names use the level: the route is under `/api/spaces/:id/`, the page script is `public/space-dashboard.js`, the
   server part `server/space-dashboard.js`, the check `tools/check-space-dashboard.mjs`. `public/dashboard.js` (Who is
   around and `openRef`) keeps its name; it is not this page.
@@ -232,11 +247,11 @@ it shows the last workspace's modules, so one tap gets to work.
 | Phase, pace, work, budget, finished | `phaseStatesOf`, `public/phases.js`, facts, `finished` | (1) use them | Already per space |
 | Changed since, Here now | the visits record, `ChatHistory.countSince`, presence | (1) use them | Per space already |
 | The overview's drawing | `overviewHtml` (`public/today.js`), `paintPhase`, `paintWork`, `paintMoney` (`public/space.js`) | (2) move into shared pieces once; the overview goes | One drawing for Home's cards and the Dashboard |
-| Module widgets | `surfaces.widget`: environment scope only, across spaces, unused on Home (#1812) | Not used. Core draws every part from manifests and stored data | A widget is never told one space; frames per module would cost a frame per part |
+| Module widgets | `surfaces.widget`: environment scope only, across spaces, unused on Home (#1812) | Not used. Core draws every part from manifests and stored data; the surface is removed now (decision 11) | A widget is never told one space; frames per module would cost a frame per part |
 | Module doors | Home's card buttons (`doors` in Today's read) | (2) move the look into `.sdk-door` | Home and the Dashboard |
 | Opening a row | `openRef`, `openInSpace` | (1) use them | As Today |
 | The row in the column | the cover card's workspace rows (`public/space-nav.js`) | (1) one more row, drawn first | No new nav piece |
-| Live | the space stream (`public/space-live.js`: presence, chat, workspace-changed) | (2) extend core once: a `data-changed` nudge (question 6) | Today, the status strip and modules could use it too |
+| Live | the space stream (`public/space-live.js`: presence, chat, workspace-changed) | (2) extend core once: a `data-changed` nudge (decision 9) | Today, the status strip and modules could use it too |
 
 ## Left to build, in order
 
@@ -251,11 +266,15 @@ The build kind is Thomas's to name. Each step that changes a drawn piece updates
    place; entering lands on it; **Continue in <workspace>**; the Dashboard row in the cover card; Home's Overview and More
    enter onto it; the overview removed. `check-nav`, `check-left-column`, `check-today-page` follow. Needs plan-left-nav-cards
    step 3 for the row.
-4. **Live** (server-development size S, then experience-design size S, Sonnet). The `data-changed` nudge and the re-read,
-   if question 6 is yes; else a re-read on view and on the bell only.
+4. **Live** (server-development size S, then experience-design size S, Sonnet). The `data-changed` nudge and the re-read
+   (decision 9), plus a re-read on view and on the bell.
 5. **The phone** (experience-design, size S to M, Opus: layout).
-6. **Later:** parts chosen by the template and hidden per project (question 5); "Blocked" once the data exists; an agent's
-   `read_dashboard`.
+6. **Remove the unused widget surface** (#1812; server-development and experience-design, size S, Sonnet). Take out
+   `surfaces.widget` and its use in the Calendar, To-do and Polls manifests, `GET /api/modules/widgets` and the widget
+   host in `public/dashboard.js`, keeping Who is around and `openRef` (decision 11). It needs nothing from the steps above
+   and can go first.
+7. **Later:** parts chosen by the template and hidden per project (decision 8); "Blocked" once the data exists; an agent's
+   `read_dashboard`; a project-scoped module part if modules ask for one (decision 11).
 
 content-manager documents each step after it lands: `documentation/api/` for the route, `design-theme.md`, and
 `userguide-spaces.md`.
@@ -275,22 +294,4 @@ content-manager documents each step after it lands: `documentation/api/` for the
 
 ## Open questions
 
-Each with the planner's lean. Questions 1 and 2 block step 3; the rest block nothing before it.
-
-1. **Does the Dashboard replace the project overview?** (a) Yes, the overview goes and Home's links enter the project
-   (lean: one thing, not two; the cost is no look at a project without entering it). (b) Keep both. (c) Keep the overview
-   as a read-only Dashboard for spaces a person may only ask to enter.
-2. **A link to an object or a module** (from Today, Home's module buttons, the bell): (a) opens it directly, skipping the
-   Dashboard (lean: the person asked for that thing). (b) Always land on the Dashboard first.
-3. **Where Continue goes:** (a) a **Continue in <workspace>** button on the head (lean). (b) No button; the workspace rows
-   are enough.
-4. **What For you holds back from the project's lists:** (a) the person's own rows show under For you only (lean, so
-   nothing repeats). (b) They show in both, marked "You" in the project's list.
-5. **Arranging:** (a) fixed for everyone now; later the template picks parts and owners and moderators hide a part (lean).
-   (b) Each person may hide and reorder parts. (c) Fixed for good.
-6. **Live:** (a) a small `data-changed` nudge on the space's stream, re-read at most every 5 seconds (lean). (b) Re-read
-   only on view, on the bell and every minute.
-7. **Can a template rename "Dashboard"?** (a) No, a fixed word (lean; only three words change today). (b) Yes, a fourth
-   changeable word.
-8. **The unused widget surface (#1812):** (a) remove it now; if modules want to draw their own part later, plan a
-   space-scoped one then (lean). (b) Keep it and give it a space scope for the Dashboard now.
+None open. The design page review is the next step for Thomas.
