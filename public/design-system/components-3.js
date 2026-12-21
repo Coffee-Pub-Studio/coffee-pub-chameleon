@@ -225,6 +225,21 @@ window.DS_NOT_MOUNTED = window.DS_NOT_MOUNTED || [];
     ],
   });
 
+  // ---- A space's card and deck (plan-left-nav-cards.md; public/space-card.js draws them, the live pieces below call it) ----
+  const PIC = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' fill='%23c9a46a'/%3E%3Ccircle cx='14' cy='11' r='5' fill='%23fff'/%3E%3Crect x='6' y='19' width='16' height='9' rx='4' fill='%23fff'/%3E%3C/svg%3E";
+  const SC_TONES = ['gold', 'blue', 'green', 'teal', 'purple', 'red', 'orange', 'pink'];
+  F.push({
+    id: 'spacecard', group: 'Content', name: 'A space\'s card and deck',
+    desc: 'How the left column shows the spaces a person belongs to (the Projects of a travel template). A space that needs the person, or has a call live, is a full cover card (<code>.sdk-space-card</code>: <code>-link</code>, <code>-cover</code>, <code>-icon</code>, <code>-count</code>, <code>-name</code>, <code>-body</code>, <code>-line</code>, <code>.sdk-space-here</code>, with the shared <code>.sdk-badge-micro</code>, <code>.sdk-dot</code> and <code>.sdk-avatar</code> stack for the count, the green dot and the faces); every other space is a row of the deck (<code>.sdk-space-deck</code> with <code>.sdk-space-deck-row</code>: <code>-link</code>, <code>-text</code>, <code>-name</code>, <code>-line</code>, <code>-dot</code>), overlapping tinted rows that spread when the pointer or focus reaches them or on one tap. Both are drawn by <code>public/space-card.js</code> from plain data (<code>drawSpaces</code>, <code>drawSpaceCard</code>, <code>drawSpaceDeck</code>, <code>drawSpaceMark</code>); nothing draws one by hand. A space\'s colour is one of the eight tones, named by <code>data-tone</code> on the card, row or mark, never an inline colour. The tokens: <code>--space-tone</code> (the tint), <code>--space-cover</code> (the tone at 18% over the card), <code>--space-wash</code> (10%), <code>--text-on-tone</code>, <code>--nav-card-shadow</code> and <code>--nav-card-lift</code> (system.css). Colour is a cover, a tinted row or a filled mark only: no coloured edge, border or ring. Light and dark are the buttons at the top of the page; the live examples below draw both the open column (232px) and the folded one (56px). The product\'s left column does not use these yet.',
+    variants: [
+      { n: 'The mark .sdk-space-mark', ctx: 'app', sel: '.sdk-space-mark', note: 'The space\'s picture where it has one, else its first letter (a leading "The " skipped) in Fraunces bold on its tone, with <code>--text-on-tone</code>. 28px; <code>-sm</code> is 22px (a deck row), <code>-lg</code> 34px (the cover card in a project, the folded column). The eight tones, then a picture.',
+        html: row(SC_TONES.map((t, i) => '<span class="sdk-space-mark" data-tone="' + t + '">' + 'KLSCPAWG'[i] + '</span>').join('') + '<span class="sdk-space-mark"><img src="' + PIC + '" alt=""></span>', 8) },
+      { n: 'Mark sizes', ctx: 'app', sel: '.sdk-space-mark-lg', html: row('<span class="sdk-space-mark sdk-space-mark-sm" data-tone="teal">C</span><span class="sdk-space-mark" data-tone="teal">C</span><span class="sdk-space-mark sdk-space-mark-lg" data-tone="teal">C</span>', 12) },
+      { n: 'Folded: badge and dot', ctx: 'app', sel: '.sdk-space-mark-badge', note: 'Only in the 56px column the count and the green "someone is here" dot sit on the mark; open, they are words on the card.',
+        html: '<ul class="sdk-space-covers is-folded" style="flex-direction:row;gap:16px;padding:8px 8px 4px;background:var(--surface-card);border-radius:var(--radius-large);width:fit-content"><li class="sdk-space-card" data-tone="orange"><span class="sdk-space-card-cover"><span class="sdk-space-mark" data-tone="orange">K<span class="sdk-badge-micro sdk-space-mark-badge">2</span></span></span></li><li class="sdk-space-card" data-tone="purple"><span class="sdk-space-card-cover"><span class="sdk-space-mark" data-tone="purple">S<span class="sdk-badge-micro sdk-space-mark-badge">1</span><span class="sdk-dot sdk-space-mark-dot"></span></span></span></li></ul>' },
+    ],
+  });
+
   // ---- The live SDK pieces: mounted by the real public/sdk/host.js (ds.js draws them) ----
   window.DS_LIVE = [
     {
@@ -463,6 +478,60 @@ window.DS_NOT_MOUNTED = window.DS_NOT_MOUNTED || [];
         p.el.style.height = '100%'; document.getElementById('lp-default').append(p.el); });`,
     },
   ];
+
+  // The spaces the live pieces below draw: [name, tone, icon, needs, here, line, inCall]. Their order is Today's.
+  const SC_DATA = `var ALL = [['Kitchen remodel', 'orange', 'hammer', 2, 0, 'Behind by 4 days', 0], ['Linden Bakery', 'gold', 'bread-slice', 1, 1, '1 invoice late', 0], ['The Salt Crown', 'purple', 'dragon', 0, 3, 'Call live', 1],
+      ['Chameleon Workshop', 'teal', 'screwdriver-wrench', 0, 2, 'Build phase', 0], ['Portugal', 'blue', 'plane', 0, 0, 'Flights Saturday', 0], ['Spring launch', 'green', 'rocket', 0, 0, 'Seen yesterday', 0],
+      ['Annual report', 'red', 'chart-line', 0, 0, 'Seen 2 days ago', 0], ['Garden plan', 'green', 'seedling', 0, 0, 'Seen 3 days ago', 0], ['Wedding', 'pink', 'heart', 0, 0, 'Seen last week', 0],
+      ['Book club', 'gold', 'book', 0, 0, 'Seen last week', 0], ['Website refresh', 'blue', 'globe', 0, 0, 'Seen 2 weeks ago', 0], ['Studio move', 'teal', 'truck', 0, 0, 'Seen 2 weeks ago', 0]];
+    ['Harbour cafe', 'Podcast', 'Tax 2026', 'Choir', 'Lisbon offsite', 'Grant bid', 'Hiring', 'Brand kit', 'Board games', 'Cabin rebuild', 'Newsletter', 'Ceramics', 'Summer camp', 'Tour 2027', 'Photo archive', 'Recipe book', 'Volunteer day', 'Old house']
+      .forEach(function (n, i) { ALL.push([n, m.TONES[(i + 3) % 8], 'folder', 0, 0, 'Seen ' + (i + 3) + ' weeks ago', 0]); });
+    function plain(r, i) { return { id: 'p' + i, name: r[0], tone: r[1], icon: r[2], needs: r[3], here: r[4], faces: ['A', 'J', 'M'].slice(0, Math.min(r[4], 3)), line: r[5], inCall: !!r[6], mark: i === 4 ? PIC : '' }; }
+    function mount(id, list, folded, extra) {
+      var box = document.getElementById(id); var r = m.drawSpaces(list, { folded: folded, deckLabel: 'Other projects', onOpen: function () {} });
+      if (r.covers) box.append(r.covers);
+      if (r.deck) { if (r.covers && !folded) { var h = document.createElement('p'); h.className = 'sdk-group-head'; h.textContent = 'Other projects'; box.append(h); } box.append(r.deck); if (extra && extra.spread) r.deck.classList.add('is-open'); }
+    }`;
+  const scFrame = (n, pick) => ({
+    id: 'live-spacecard-' + n, block: 'spacecard', name: 'Live: cover cards and deck, ' + n + (n === 1 ? ' project' : ' projects'), height: n === 1 ? 300 : 600, title: 'Space cards, ' + n + (n === 1 ? ' project' : ' projects'), ctx: 'app', module: true,
+    desc: (n === 1 ? 'One space that needs the person: one cover card, no deck.' : n === 3 ? 'Three spaces: one needs the person (a cover card), two are quiet (a deck of two).' : n === 12 ? 'Twelve spaces. The column scrolls as one; Find would show from about 12 (a later step).' : 'Thirty spaces: the deck is never capped and never says "N more"; the column scrolls as one.') +
+      ' Left, the open column (232px); right, the folded one (56px). Hover the deck, tab into it, or tap it once on a touch screen: it spreads and the row you are on keeps its place; moving away, tabbing out or tapping elsewhere folds it.',
+    body: '<div class="dsf-live"><div style="display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap"><div id="sc-open" style="width:232px;height:' + (n === 1 ? 260 : 540) + 'px;overflow-y:auto;box-sizing:border-box;padding:8px;background:var(--surface-card);border-radius:var(--radius-large);scrollbar-width:thin"></div><div id="sc-fold" style="width:56px;height:' + (n === 1 ? 260 : 540) + 'px;overflow-y:auto;box-sizing:border-box;padding:6px 4px;background:var(--surface-card);border-radius:var(--radius-large);scrollbar-width:none"></div></div></div>',
+    script: `var PIC = ${JSON.stringify(PIC)}; return import('/space-card.js').then(function (m) { ${SC_DATA}
+      var idx = ${JSON.stringify(pick)}; var list = idx.map(function (i) { return plain(ALL[i], i); });
+      mount('sc-open', list, false); mount('sc-fold', list, true); });`,
+  });
+  window.DS_LIVE.push(
+    scFrame(1, [0]),
+    scFrame(3, [0, 3, 4]),
+    scFrame(12, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]),
+    scFrame(30, Array.from({ length: 30 }, (_, i) => i)),
+    {
+      id: 'live-spacecard-states', block: 'spacecard', name: 'Live: every cover card state, and the eight tones', height: 640, title: 'Space cards, each state', ctx: 'app', module: true,
+      desc: 'A cover card for a space that needs the person (a count and "N need you"), one with a call live and people here (faces and a green dot), one with a picture for its mark, one with a long name that wraps; then a card in each of the eight tones. The hover and focus look (<code>--nav-card-lift</code>) is the second column, forced.',
+      body: '<div class="dsf-live"><div style="display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap"><div id="sc-states" style="width:232px;box-sizing:border-box;padding:8px;background:var(--surface-card);border-radius:var(--radius-large)"></div><div id="sc-tones" style="width:232px;box-sizing:border-box;padding:8px;background:var(--surface-card);border-radius:var(--radius-large)"></div></div></div>',
+      script: `var PIC = ${JSON.stringify(PIC)}; return import('/space-card.js').then(function (m) {
+        var states = [
+          { id: 'a', name: 'Kitchen remodel', tone: 'orange', icon: 'hammer', needs: 2, line: 'Behind by 4 days' },
+          { id: 'b', name: 'The Salt Crown', tone: 'purple', icon: 'dragon', here: 3, faces: ['A', 'J', 'M'], line: 'Call live', inCall: true },
+          { id: 'c', name: 'Portugal', tone: 'blue', icon: 'plane', needs: 1, here: 1, faces: ['A'], line: 'Flights Saturday', mark: PIC },
+          { id: 'd', name: 'Annual general meeting and report for the whole of the year', tone: 'green', icon: 'chart-line', needs: 12, line: '12 things to read' }];
+        var ul = m.drawSpaceCovers(states, { onOpen: function () {} }); document.getElementById('sc-states').append(ul);
+        ul.children[0].style.boxShadow = 'var(--nav-card-lift)';
+        var tones = m.TONES.map(function (t, i) { return { id: 't' + i, name: t.charAt(0).toUpperCase() + t.slice(1), tone: t, icon: 'folder', needs: 1, line: 'A ' + t + ' space' }; });
+        document.getElementById('sc-tones').append(m.drawSpaceCovers(tones, { onOpen: function () {} })); });`,
+    },
+    {
+      id: 'live-spacecard-deck', block: 'spacecard', name: 'Live: the deck at rest and spread', height: 460, title: 'The deck, at rest and spread', ctx: 'app', module: true,
+      desc: 'The same five quiet spaces: at rest (rows 56px, each over the one above by 24px, only the last showing its second line), spread (rows 4px apart, every line showing), and the folded column both ways (initials 34px overlapping by 6px). Drawn forced here; in use it spreads on hover, focus or one tap.',
+      body: '<div class="dsf-live"><div style="display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap"><div id="sd-rest" style="width:232px;box-sizing:border-box;padding:8px;background:var(--surface-card);border-radius:var(--radius-large)"></div><div id="sd-spread" style="width:232px;box-sizing:border-box;padding:8px;background:var(--surface-card);border-radius:var(--radius-large)"></div><div id="sd-frest" style="width:56px;box-sizing:border-box;padding:6px 4px;background:var(--surface-card);border-radius:var(--radius-large)"></div><div id="sd-fspread" style="width:56px;box-sizing:border-box;padding:6px 4px;background:var(--surface-card);border-radius:var(--radius-large)"></div></div></div>',
+      script: `var PIC = ${JSON.stringify(PIC)}; return import('/space-card.js').then(function (m) { ${SC_DATA}
+        var list = [3, 4, 5, 6, 7].map(function (i) { return plain(ALL[i], i); });
+        list[1].needs = 0; list[2].here = 1; list[2].faces = ['A'];
+        function put(id, folded, spread) { var d = m.drawSpaceDeck(list, { folded: folded, label: 'Other projects', onOpen: function () {} }); if (spread) d.classList.add('is-open'); document.getElementById(id).append(d); }
+        put('sd-rest', false, false); put('sd-spread', false, true); put('sd-frest', true, false); put('sd-fspread', true, true); });`,
+    },
+  );
 
   window.DS_NOT_MOUNTED.push(
     'The call: the toolbar\'s meter, device lists, the video tiles and the pop-out window need LiveKit; there is none here.',
