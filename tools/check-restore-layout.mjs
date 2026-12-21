@@ -26,7 +26,7 @@
  *     one-module workspace (the Calendar) shown: the nav lists the project's card, the workspaces and the foot (fold, plus, Set up or Leave) only
  *   - the projects as cards (plan-left-nav-cards.md, step 3): in a project All projects (it opens the cards and the deck in place;
  *     Escape closes it), the project's cover card with aria-current, its workspaces and its menu (Leave) inside it, the same padding on
- *     both sides, no switcher; folded, its mark centred; on Home the Projects heading, the cards and the deck, its first row shown at
+ *     both sides, no switcher; folded, its mark centred; on Home All projects selected, the cards and the deck, its first row shown at
  *     rest, the row under the pointer shown alone (the rows above it unmoved, the rows after it pushed down) and stacked again on leaving
  * The pure order (firstVisitLayout with `last`, firstVisitShape with what was placed) runs in-process first. With no Chromium it says SKIPPED (set CHROME_PATH);
  * that is not a pass.
@@ -359,12 +359,12 @@ try {
       await tab.key('Escape');
       await sleep(300);
       assert.equal(await tab.eval(`document.activeElement?.id`), 'space-nav-add', 'Escape closes the menu and the keyboard is back on the plus');
-      // Home over the space (Model 6, Thomas 2026-12-20; plan-left-nav-cards.md): the same column, beside Home, with Today marked and
-      // the Projects heading, the cards and the deck in place of the project's card and its workspaces.
+      // Home over the space (Model 6, Thomas 2026-12-20; plan-left-nav-cards.md): the same column, beside Home, with
+      // All projects selected (not Today), the cards and the deck in place of the project's card and its workspaces.
       await tab.click('#brand-home-link');
       await sleep(1500);
-      const home = await tab.eval(`(() => { const n = document.getElementById('space-nav'); const vis = (e) => Boolean(e && e.getClientRects().length); return { shown: vis(n), inHome: n?.parentElement?.id, today: n?.querySelector('a[data-place="today"]')?.getAttribute('aria-current'), projects: vis(document.getElementById('space-nav-projects')), all: vis(document.getElementById('space-nav-all')), listed: [...n.querySelectorAll('.space-nav-spaces .sdk-space-card, .space-nav-spaces .sdk-space-deck-row')].filter(vis).length > 0, pick: document.querySelectorAll('#space-nav-pick, #space-nav .space-switcher-button').length, rows: [...n.querySelectorAll('[data-layout-tab]')].filter((b) => b.getClientRects().length).length }; })()`);
-      assert.deepEqual(home, { shown: true, inHome: 'home-body', today: 'page', projects: true, all: false, listed: true, pick: 0, rows: 0 }, 'the column on Home: Today current, the Projects heading and the cards, no switcher, no workspace rows');
+      const home = await tab.eval(`(() => { const n = document.getElementById('space-nav'); const vis = (e) => Boolean(e && e.getClientRects().length); return { shown: vis(n), inHome: n?.parentElement?.id, today: n?.querySelector('a[data-place="today"]')?.getAttribute('aria-current'), projects: document.querySelectorAll('#space-nav-projects, #space-nav .space-nav-project').length, all: vis(document.getElementById('space-nav-all')), allCurrent: document.getElementById('space-nav-all')?.getAttribute('aria-current'), allExpanded: document.getElementById('space-nav-all')?.hasAttribute('aria-expanded'), allInCard: Boolean(document.querySelector('#space-nav .space-nav-today-card > #space-nav-all')), listed: [...n.querySelectorAll('.space-nav-spaces .sdk-space-card, .space-nav-spaces .sdk-space-deck-row')].filter(vis).length > 0, pick: document.querySelectorAll('#space-nav-pick, #space-nav .space-switcher-button').length, rows: [...n.querySelectorAll('[data-layout-tab]')].filter((b) => b.getClientRects().length).length }; })()`);
+      assert.deepEqual(home, { shown: true, inHome: 'home-body', today: null, projects: 0, all: true, allCurrent: 'page', allExpanded: false, allInCard: true, listed: true, pick: 0, rows: 0 }, 'the column on Home: All projects selected in the Today card (Today not: the view out of a project is All projects), no Projects heading, the cards, no switcher, no workspace rows');
       // The deck (Thomas, 2026-12-21): the first row shown at rest; the pointer on a row shows only that row: the rows above it
       // and the row itself do not move, the rows after it move down together just far enough to uncover it, and no other row
       // opens. Moving down to the next row shows it instead (the pointer stays on it); leaving stacks the deck as it was.
@@ -559,7 +559,7 @@ try {
     await tab.eval(`localStorage.removeItem('app.spaceNav')`);
   });
 
-  await test('the phone drawer out of a project (plan-left-nav-cards.md, "Phone", step 5): on Home at 390 the menu button opens the same column, your places, the Projects heading, the deck; the phone menu lists no spaces, home or New of its own; a first tap shows the tapped deck row alone with it kept in place, and a tap on the shown row opens that project', async () => {
+  await test('the phone drawer out of a project (plan-left-nav-cards.md, "Phone", step 5): on Home at 390 the menu button opens the same column, your places, All projects (selected), the deck; the phone menu lists no spaces, home or New of its own; a first tap shows the tapped deck row alone with it kept in place, and a tap on the shown row opens that project', async () => {
     const tab = await open('/', 'mia', 390);
     await tab.waitFor('.space-choice');
     await tab.cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }, tab.sid);
@@ -568,8 +568,8 @@ try {
     assert.equal(await tab.eval(`document.getElementById('nav-toggle').getAttribute('aria-label')`), 'Menu', 'out of a project the menu button carries no name');
     await tab.click('#nav-toggle');
     await sleep(600);
-    const d = await tab.eval(`(() => { const vis = (e) => Boolean(e && e.getClientRects().length); const n = document.getElementById('space-nav'); return { inMenu: Boolean(n.closest('#topbar .nav-right')), cls: n.className, today: vis(n.querySelector('a[data-place="today"]')), heading: vis(document.getElementById('space-nav-projects')), all: vis(document.getElementById('space-nav-all')), rows: [...n.querySelectorAll('.sdk-space-deck-row, .space-nav-spaces .sdk-space-card')].filter(vis).length, own: [...document.querySelectorAll('#topbar .nav-right > [id^="menu-space-"], #topbar .nav-right > #menu-home, #topbar .nav-right > #menu-new-space, #topbar .nav-right > [id^="menu-dest-"]')].filter(vis).length, foot: vis(n.querySelector('.space-nav-foot')), newInFoot: vis(n.querySelector('.space-nav-foot > #space-nav-add-space')), footOnly: [...n.querySelectorAll('.space-nav-foot > *')].filter(vis).map((e) => e.id) }; })()`);
-    assert.deepEqual(d, { inMenu: true, cls: 'space-nav space-nav-drawer', today: true, heading: true, all: false, rows: d.rows, own: 0, foot: true, newInFoot: true, footOnly: ['space-nav-add-space'] }, `the column in the menu out of a project, no menu entries of its own beside it; the foot holds only "+ New <space>" (the exploration's place for it), no fold (${JSON.stringify(d)})`);
+    const d = await tab.eval(`(() => { const vis = (e) => Boolean(e && e.getClientRects().length); const n = document.getElementById('space-nav'); return { inMenu: Boolean(n.closest('#topbar .nav-right')), cls: n.className, today: vis(n.querySelector('a[data-place="today"]')), heading: document.querySelectorAll('#space-nav-projects').length, all: vis(document.getElementById('space-nav-all')), allCurrent: document.getElementById('space-nav-all')?.getAttribute('aria-current'), rows: [...n.querySelectorAll('.sdk-space-deck-row, .space-nav-spaces .sdk-space-card')].filter(vis).length, own: [...document.querySelectorAll('#topbar .nav-right > [id^="menu-space-"], #topbar .nav-right > #menu-home, #topbar .nav-right > #menu-new-space, #topbar .nav-right > [id^="menu-dest-"]')].filter(vis).length, foot: vis(n.querySelector('.space-nav-foot')), newInFoot: vis(n.querySelector('.space-nav-foot > #space-nav-add-space')), footOnly: [...n.querySelectorAll('.space-nav-foot > *')].filter(vis).map((e) => e.id) }; })()`);
+    assert.deepEqual(d, { inMenu: true, cls: 'space-nav space-nav-drawer', today: true, heading: 0, all: true, allCurrent: 'page', rows: d.rows, own: 0, foot: true, newInFoot: true, footOnly: ['space-nav-add-space'] }, `the column in the menu out of a project, no menu entries of its own beside it; the foot holds only "+ New <space>" (the exploration's place for it), no fold (${JSON.stringify(d)})`);
     assert.ok(d.rows >= 2, `the projects are drawn (${d.rows})`);
     const tap = async (sel, i) => {
       const r = await tab.eval(`(() => { const e = document.querySelectorAll(${JSON.stringify(sel)})[${i}]; const b = e.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + Math.min(12, b.height / 2) }; })()`);

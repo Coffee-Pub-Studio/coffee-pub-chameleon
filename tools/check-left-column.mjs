@@ -6,8 +6,8 @@
 //     it on; only what GET /api/destinations lists (so only what they may open); in that order; Today's count from the read;
 //   - the choice is kept in this browser (app.columnPlaces), set on the profile's Look section, read by the column and the
 //     phone menu;
-//   - the projects as cards (plan-left-nav-cards.md, step 3): out of a project the Projects heading (a link to Home's cards, "N
-//     need you"), the cover cards of the projects that need the person or have a call live, the deck of the quiet ones (its first
+//   - the Today card: your places, then All projects with "N need you", last, in and out of a project (selected out of one, where
+//     Today would be; a press shows Home's cards); the projects as cards (plan-left-nav-cards.md, step 3): out of a project the cover cards of the projects that need the person or have a call live, the deck of the quiet ones (its first
 //     row shown at rest; hover, focus or a tap shows only that row, the rows above it unmoved), + New <space>, and "You can join" (join, ask, withdraw);
 //     in a project All projects (opens that view in place) and the project's own cover card with its workspaces, its menu holding
 //     Leave; no dropdown switcher in the column; nothing remembered as the last project; the order changes live, never under the
@@ -170,7 +170,7 @@ test('the wiring: one piece, drawn on Home and in a space by space.js and on the
   const piece = read('public/space-nav.js');
   assert.match(piece, /export function createSpaceNav\(\{ doc = document, onAdd = null, onFold = null, onPlace = null, onOpenSpace = null, onAllSpaces = null, onNewSpace = null, onJoin = null, onCardMenu = null, iconClasses = null \} = \{\}\)/);
   assert.match(piece, /places\.setAttribute\('aria-label', 'Your places'\);/);
-  assert.match(piece, /el\.prepend\(places\);/, 'your places first, above the projects\' area');
+  assert.match(piece, /todayCard\.append\(places, divider, el\.querySelector\('#space-nav-all'\)\);\n\s*band\.append\(todayCard\);\n\s*el\.prepend\(band\);/, 'your places first, in the Today card on its band, above the projects\' area');
   assert.ok(!/style\.(color|background)|#[0-9a-f]{3,6}\b/i.test(piece), 'no colours of its own');
   assert.match(piece, /import \{ drawSpaceCard, drawSpaceCovers, drawSpaceDeck, drawSpaceDeckRow \} from '\.\/space-card\.js';/, 'the cards and the deck are the shared pieces (public/space-card.js), none drawn by hand');
   const column = read('public/left-column.js');
@@ -201,23 +201,29 @@ test('the wiring: one piece, drawn on Home and in a space by space.js and on the
   assert.match(read('public/destination.html'), /<div class="dest-body" id="dest-body"><\/div>/);
 });
 
-test('out of a project: the Projects heading links to Home\'s cards, the cover cards, the deck, + New, the empty card, the join and ask rows', () => {
+test('out of a project: All projects (selected, in the Today card) shows Home\'s cards, the cover cards, the deck, + New, the empty card, the join and ask rows', () => {
   const piece = read('public/space-nav.js');
-  assert.match(piece, /<a class="space-nav-projects" id="space-nav-projects" href="\/" target="_top">/, 'the heading is a link to Home');
-  assert.match(piece, /projectsLink\.addEventListener\('click'[\s\S]*?event\.preventDefault\(\);\n\s*acts\.onAllSpaces\(\);/, 'which shows Home\'s cards in the page (over a call it keeps the call)');
+  assert.ok(!/space-nav-projects|space-nav-project\b|projectsLink/.test(piece), 'no Projects heading row: the All projects row carries the count (the approved rail, 2026-12-21)');
+  assert.match(piece, /allButton\.addEventListener\('click', \(\) => \{\n\s*if \(inProject\) setAllOpen\(!allOpen\);\n\s*else acts\.onAllSpaces\?\.\(\);/, 'out of a project All projects shows Home\'s cards in the page (over a call it keeps the call), as the heading did');
+  assert.match(piece, /todayCard\.append\(places, divider, el\.querySelector\('#space-nav-all'\)\);/, 'All projects is the Today card\'s last row, under a divider, in and out of a project');
+  assert.match(piece, /if \(allSelected\) allButton\.setAttribute\('aria-current', 'page'\); else allButton\.removeAttribute\('aria-current'\);/, 'out of a project it is the row selected');
+  const left = read('public/left-column.js');
+  assert.match(left, /const allSelected = !held && place === 'today';/, 'selected where Today would be: the view out of a project is the All projects view');
+  assert.match(left, /current: allSelected \? '' : place,/, 'and Today is then not selected');
+  assert.match(left, /selected: allSelected,/);
   assert.match(piece, /const covers = drawSpaceCovers\(\[\], \{ keep: true, onOpen: open \}\);/);
   assert.match(piece, /const deck = drawSpaceDeck\(\[\], \{ onOpen: open \}\);/);
   assert.match(piece, /deckLabel\.querySelector\('\.space-nav-deck-word'\)\.textContent = `Other \$\{many\}`;\n\s*deck\.setAttribute\('aria-label', `Other \$\{many\}`\);/, 'the deck is "Other <spaces>", seen and heard');
   assert.match(piece, /deckCount\.textContent = String\(quiet\.length\);/, 'and how many are in it, at the label\'s end (the exploration\'s "Other projects 9")');
   assert.match(piece, /if \(inProject\) \{ if \(newButton\.parentNode !== spacesEl\) spacesEl\.insertBefore\(newButton, joinLabel\); \}\n\s*else if \([^)]*\) foldButton\.after\(newButton\);/, '+ New <space>: out of a project in the foot after the fold button; with All projects open, after the deck');
-  assert.match(piece, /deck\.hidden = !quiet\.length;\n\s*deckLabel\.hidden = !quiet\.length \|\| !cover\.length;/, 'no quiet projects: no label and no deck; no cover cards: the deck follows the heading');
+  assert.match(piece, /deck\.hidden = !quiet\.length;\n\s*deckLabel\.hidden = !quiet\.length \|\| !cover\.length;/, 'no quiet projects: no label and no deck; no cover cards: the deck is the whole list, no label');
   assert.match(piece, /newButton\.hidden = !mayMake;\n\s*newButton\.querySelector\('\.core-label'\)\.textContent = `New \$\{one\}`;/, '+ New <space> for whoever may make one');
   assert.match(piece, /empty\.querySelector\('\.space-nav-empty-title'\)\.textContent = `No \$\{many\} yet`;/, 'with none, an empty card');
   assert.match(piece, /<p class="space-nav-label space-nav-join-label" hidden>You can join<\/p>/);
   assert.match(piece, /if \(r\.kind === 'denied'\) b\.disabled = true;/, 'Declined does nothing');
   const column = read('public/left-column.js');
   assert.match(column, /if \(row\.kind === 'join'\) return joinFromMenu\(row\.id\);\n\s*await askFromMenu\(row\.id, row\.kind === 'pending' \? 'DELETE' : 'POST'\);/, 'Join joins and enters; Request access asks; Requested withdraws');
-  assert.match(column, /onOpenSpace: \(p\) => pickSpace\(p\.id\),\n\s*onAllSpaces: \(\) => showAllSpaces\(\),\n\s*onNewSpace: \(\) => newSpace\(\),/, 'a card opens its project where the person left off; the heading and + New do what the menu\'s entries did');
+  assert.match(column, /onOpenSpace: \(p\) => pickSpace\(p\.id\),\n\s*onAllSpaces: \(\) => showAllSpaces\(\),\n\s*onNewSpace: \(\) => newSpace\(\),/, 'a card opens its project where the person left off; All projects and + New do what the menu\'s entries did');
   const brand = read('public/brand.js');
   assert.match(brand, /export \{ pickSpace, joinFromMenu, askFromMenu, newSpace, showAllSpaces \};/, 'the presses are the switcher\'s own, shared');
 });
@@ -246,8 +252,10 @@ test('the deck: the first row shown at rest; hover, keyboard focus or a first ta
 
 test('in a project: All projects (opens the view out of a project in place; again or Escape closes it) above the project\'s cover card, its workspaces inside, its menu holding Leave; no deck, no switcher', () => {
   const piece = read('public/space-nav.js');
-  assert.match(piece, /<button type="button" class="core-link space-nav-row space-nav-all" id="space-nav-all" aria-expanded="false" aria-controls="space-nav-spaces" hidden>/, 'All projects is a button with aria-expanded');
-  assert.match(piece, /allButton\.addEventListener\('click', \(\) => setAllOpen\(!allOpen\)\);/);
+  assert.match(piece, /<button type="button" class="core-link space-nav-row space-nav-all" id="space-nav-all" hidden>/, 'All projects is a button');
+  assert.match(piece, /if \(inProject\) \{\n\s*allButton\.setAttribute\('aria-expanded', String\(allOpen\)\);\n\s*allButton\.setAttribute\('aria-controls', 'space-nav-spaces'\);\n\s*allButton\.removeAttribute\('aria-current'\);/, 'in a project it says whether the view is open (aria-expanded), and is not current');
+  assert.match(piece, /\} else \{\n\s*allButton\.removeAttribute\('aria-expanded'\);\n\s*allButton\.removeAttribute\('aria-controls'\);/, 'out of a project it opens nothing in place');
+  assert.match(piece, /if \(inProject\) setAllOpen\(!allOpen\);/);
   assert.match(piece, /if \(event\.key !== 'Escape'[\s\S]*?setAllOpen\(false, \{ focus: true \}\);/, 'Escape closes it, the keyboard back on All projects');
   assert.match(piece, /current\.hidden = !inProject \|\| allOpen;\n\s*spacesEl\.hidden = inProject && !allOpen;/, 'in a project: the card and no deck, until All projects opens them');
   assert.match(piece, /if \(inProject && allOpen\) setAllOpen\(false\);/, 'choosing a project closes it');
@@ -266,13 +274,14 @@ test('folded (56px): the cards, the deck and the project\'s card follow the fold
   const piece = read('public/space-nav.js');
   assert.match(piece, /for \(const ul of \[covers, deck, current\.firstElementChild\]\.filter\(Boolean\)\) ul\.classList\.toggle\('is-folded', foldedNow\(\)\);/, 'marks and initials folded (system.css .is-folded)');
   const css = read('public/style.css');
-  assert.match(css, /\.space-nav\.space-nav-folded :is\(\.space-nav-project, \.space-nav-label, \.space-nav-empty, \.space-nav-find, \.space-nav-nomatch, \.space-nav-join-words, \.space-nav-rename\) \{\n\s*display: none;/, 'no heading, labels or words folded');
-  assert.match(css, /\.space-nav\.space-nav-folded \.space-nav-all > \.space-nav-mark,/, 'All projects folded: its icon and a count, not the words');
+  assert.match(css, /\.space-nav\.space-nav-folded :is\(\.space-nav-label, \.space-nav-empty, \.space-nav-find, \.space-nav-nomatch, \.space-nav-join-words, \.space-nav-rename\) \{\n\s*display: none;/, 'no labels or words folded');
+  assert.match(css, /\.space-nav:not\(\.space-nav-folded\) \.space-nav-all > \.space-nav-count,\n\.space-nav\.space-nav-folded \.space-nav-all > \.space-nav-mark \{\n\s*display: none;/, 'All projects folded: its icon and a count, not the words');
+  assert.ok(!/\.space-nav-all\[aria-expanded="true"\] > \.space-nav-mark/.test(css), 'pressed in a project, All projects keeps its "N need you": it never moves or disappears');
 });
 
-test('Find (step 6): from 12 projects, by name, case and accent aside; in the page; the order held while the field has focus', () => {
+test('Find (step 6): from 30 projects, by name, case and accent aside; in the page; the order held while the field has focus', () => {
   const { FIND_FROM, findMatches } = nav;
-  assert.equal(FIND_FROM, 12, 'the field shows from about 12 projects (decision 15)');
+  assert.equal(FIND_FROM, 30, 'the field shows from 30 projects (Thomas, 2026-12-21: scrolling is faster below that; decision 15 said about 12)');
   assert.equal(findMatches('Linden Bakery', ''), true, 'nothing typed matches all');
   assert.equal(findMatches('Linden Bakery', '  '), true);
   assert.equal(findMatches('Linden Bakery', 'bAKe'), true, 'case aside');
@@ -282,7 +291,7 @@ test('Find (step 6): from 12 projects, by name, case and accent aside; in the pa
   const piece = read('public/space-nav.js');
   assert.match(piece, /<span class="sdk-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"><\/i><input type="search" id="space-nav-find"/, 'the shared search field, not a new one');
   assert.ok(piece.indexOf('<div class="space-nav-find"') < piece.indexOf('<p class="space-nav-nomatch"') && /noMatch\.after\(covers\);/.test(piece) && /deckLabel\.after\(deck\);/.test(piece), 'in the page: Find, its no-match line, the cover cards, the deck, New, the joins');
-  assert.match(piece, /const on = total >= FIND_FROM && !foldedNow\(\);\n\s*findBox\.hidden = !on;/, 'hidden under 12 and folded');
+  assert.match(piece, /const on = total >= FIND_FROM && !foldedNow\(\);\n\s*findBox\.hidden = !on;/, 'hidden under 30 and folded');
   assert.match(piece, /findInput\.placeholder = `Find among \$\{total\}`;/);
   assert.match(piece, /const finding = \(\) => \(!findBox\.hidden && !foldedNow\(\) \? findInput\.value : ''\);/, 'a filter counts only while the field is drawn');
   assert.match(piece, /findMatches\(p\.name, q\)/, 'the cards and the deck both filter');
@@ -353,6 +362,16 @@ test('the cover card\'s faint icon draws the icon list\'s own classes: a brand o
   assert.match(read('public/space.js'), /createSpaceNav\(\{\n  iconClasses,/, 'the page gives the column brand.js\'s iconClasses');
   assert.match(read('public/space-setup.js'), /drawSpaceCard\(one, \{ iconClasses \}\)/, 'Configuration\'s preview passes it too');
   assert.match(read('public/space.js'), /createSpaceSetup\(\{[^\n]*icons: getIcons, iconClasses,/, 'and the page hands it to Set up');
+});
+
+test('the cover card is the approved cover (Thomas, 2026-12-21): a large faint picture bleeding off the right edge, the count top left, the name at the foot; no small corner icon and no mark open; the open project\'s card is the same card', () => {
+  const sys = read('public/sdk/system.css');
+  assert.match(sys, /\.sdk-space-card-icon \{ position: absolute; top: 2px; right: -6px; font-size: calc\(var\(--text-40\) \+ var\(--text-22\)\); line-height: 1; color: color-mix\(in srgb, var\(--space-tone\) 32%, transparent\); \}/, 'the picture is 62px, off the right edge, the tone at 32%');
+  assert.match(sys, /\.sdk-space-covers:not\(\.is-folded\) \.sdk-space-card-cover > \.sdk-space-mark \{ display: none; \}/, 'open, no mark on the cover (the mark is the folded card)');
+  assert.match(sys, /\.sdk-space-card-cover \{[^}]*min-height: 64px;[^}]*padding: var\(--space-2\) var\(--space-3\);/, 'a 64px cover, no extra top padding');
+  const css = read('public/style.css');
+  assert.ok(!/\n\.space-nav-current-list \.sdk-space-card-cover \{/.test(css), 'in a project the cover is the list card\'s cover (64px, no inset), not a taller one');
+  assert.match(css, /\.space-nav-card-menu \{\n\s*position: relative;\n\s*margin: calc\(var\(--tab-h-small\) \* -1\) var\(--space-1\) 0 auto;/, 'the card\'s menu button sits at the end of the line under the cover, clear of the picture');
 });
 
 if (failed) {

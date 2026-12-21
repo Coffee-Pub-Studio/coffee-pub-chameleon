@@ -1,31 +1,31 @@
 // The left nav (documentation/plans/plan-left-nav-layout.md, decision 1, "The left nav", step 4; the one left column of
 // plan-top-level-models.md, Model 6; its projects as cards, plan-left-nav-cards.md, step 3): one drawn piece, under the top bar
 // on the left of every page a signed-in person works from wider than a phone (Home, the Calendar, To-do and Map pages, a
-// space), from the top bar's foot to the window's foot. It is white cards on the page's colour, from top to bottom, each card's
-// rows straight inside it (no card inside a card: the drawn exploration Thomas chose, 2026-12-21):
+// space), from the top bar's foot to the window's foot. From top to bottom (the corrected rail Thomas approved, 2026-12-21):
 //
-//   1. your places (showPlaces: Today, then the destinations the person keeps on, each a link with a count where their Today
-//      read gives one);
-//   2. in a project only, All projects in a card of its own (a button that opens the view out of a project in place; again,
-//      Escape, or a pick closes it);
-//   3. the projects (showSpaces), one white padded card (decision 6), the same surface in and out of a project, which scrolls
-//      inside itself, its scrollbar not drawn, so the padding is the same on both edges:
-//      - not in a project: the Projects heading (the space word's plural, a link to Home's cards, with "N need you"), the cover
-//        cards of the projects that need the person or have a call live, then "Other <spaces>" with how many, and the deck of the
-//        quiet ones (or, with none, an empty card), then "You can join": the spaces they may join or ask to enter;
+//   1. the Today area: a slightly tinted band, a hairline under it, holding one white card: your places (showPlaces: Today, then
+//      the destinations the person keeps on, each a link with a count where their Today read gives one), a divider, then All
+//      <spaces> with its "N need you" mark, last, in the same place in and out of a project. Out of a project it is the row
+//      selected where Today would be (the view out of a project is the All <spaces> view) and a press shows Home's cards; in a
+//      project it opens the view out of a project in place (aria-expanded; again, Escape, or a pick closes it);
+//   2. the projects (showSpaces), straight on the page's colour (decision 19, no card holding cards), scrolling as one, its
+//      scrollbar not drawn, so the inset is the same on both edges:
+//      - not in a project: Find (from FIND_FROM projects), the cover cards of the projects that need the person or have a call
+//        live, then "Other <spaces>" with how many, and the deck of the quiet ones (or, with none, an empty card), then "You can
+//        join": the spaces they may join or ask to enter;
 //      - in a project: the card is the project's: its cover, its menu button (Leave <space>) and its workspaces (`layout-tabs`,
 //        space.js, held in the card: hold). No deck and no other project's card. With All projects open, the view above, and
 //        "+ New <space>" after the deck.
 //      The cards and the deck are public/space-card.js's pieces; this keeps them by id and moves them (live order, decision 14:
 //      never while the pointer or focus is on them or a deck row is shown; the move slides unless motion is reduced; a project
 //      that rises to need the person is said once, politely);
-//   4. the foot, which stays put: the fold button at its start, then, out of a project, "+ New <space>" (for whoever may make
+//   3. the foot, a white card at the bottom, which stays put: the fold button at its start, then, out of a project, "+ New <space>" (for whoever may make
 //      one); in a project the plus (New workspace, New workspace for everyone, Manage tabs: a menu, nothing made on a press),
 //      then Set up (space.js places its element), named Configuration.
 //
 // Folding (step 5, decisions 2 and 9): the fold button narrows the nav to the nav strip, 56px (--space-nav-w-folded): your places
-// as icons, the cover cards as marks with their counts, the deck as overlapping initials shown one at a time the same way, in a project
-// All projects as an icon and the project's mark with its workspaces' icons under it, then the foot's icons. Every control left
+// and All projects as icons in the same card, the cover cards as marks with their counts, the deck as overlapping initials shown
+// one at a time the same way, in a project the project's mark with its workspaces' icons under it, then the foot's icons. Every control left
 // names itself with the shared tooltip (data-tip, public/tooltip.js) as well as its aria-label. Where it starts: with no choice
 // kept, the window's width decides (folded from 641 to 1200px, NAV_FOLD_QUERY) and keeps deciding as the window changes; a press
 // on the fold or open button is a choice, kept in this browser for every space under one key (NAV_KEY, { folded }), and wins at
@@ -110,7 +110,7 @@ export function columnPlaces({ destinations = [], needs = null, current = '', ch
     .map(({ at, ...p }) => ({ ...p, current: p.id === current }));
 }
 
-// The mark beside the Projects heading and on All projects (plan-left-nav-cards.md): how many of the person's spaces need them,
+// The mark on All projects (plan-left-nav-cards.md): how many of the person's spaces need them,
 // from Today's `spaces` rows (`needs` on each), never counting the one open. '' with none: "1 needs you", "2 need you". Pure.
 export function needWords(rows = [], openId = '') {
   const n = (Array.isArray(rows) ? rows : []).filter((r) => r && r.id !== openId && Number(r.needs) > 0).length;
@@ -124,8 +124,9 @@ export function orderHeld({ pointer = false, focus = false, shown = false } = {}
   return Boolean(pointer || focus || shown);
 }
 
-// Find (plan-left-nav-cards.md, step 6): the field shows from this many projects; it filters by name, in the page.
-export const FIND_FROM = 12;
+// Find (plan-left-nav-cards.md, step 6): the field shows from this many projects; it filters by name, in the page. 30, not 12
+// (Thomas, 2026-12-21: scrolling is faster until about 30 spaces), so the rail shows no field for now.
+export const FIND_FROM = 30;
 const plain = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 // Whether a project's name has what was typed in it, case and accent aside. Nothing typed matches all. Pure, for check-left-column.
 export function findMatches(name, typed) {
@@ -141,7 +142,7 @@ export function roseToNeed(before, after = []) {
   return after.filter((p) => Number(p.needs) > 0 && had.has(p.id) && !had.get(p.id));
 }
 
-// `onOpenSpace(p, event)`: a project's card or deck row pressed (p is its data); `onAllSpaces()`: the Projects heading;
+// `onOpenSpace(p, event)`: a project's card or deck row pressed (p is its data); `onAllSpaces()`: All projects out of a project;
 // `onNewSpace()`: "+ New <space>"; `onJoin(row)`: a "You can join" row ({ id, name, kind: 'join' | 'request' | 'pending' }); `onCardMenu(button)`:
 // the open project's cover card's menu (Leave <space>), from its button, a right-click or Shift+F10; `iconClasses(id)`: how a cover card's
 // faint icon id draws (brand.js's, from the admin's icon list; space-card.js assumes a solid name without it).
@@ -153,8 +154,7 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
   el.hidden = true;
   el.innerHTML = `
     <div class="space-nav-body">
-      <div class="space-nav-project" hidden><a class="space-nav-projects" id="space-nav-projects" href="/" target="_top"><span class="space-nav-project-word"></span></a><span class="space-nav-mark" hidden></span></div>
-      <button type="button" class="core-link space-nav-row space-nav-all" id="space-nav-all" aria-expanded="false" aria-controls="space-nav-spaces" hidden><i class="fa-solid fa-layer-group fa-fw" aria-hidden="true"></i><span class="core-label"></span><span class="space-nav-mark" hidden></span><span class="space-nav-count" aria-hidden="true" hidden></span></button>
+      <button type="button" class="core-link space-nav-row space-nav-all" id="space-nav-all" hidden><i class="fa-solid fa-layer-group fa-fw" aria-hidden="true"></i><span class="core-label"></span><span class="space-nav-mark" hidden></span><span class="space-nav-count" aria-hidden="true" hidden></span></button>
       <div class="space-nav-rename"></div>
       <div class="space-nav-current" hidden></div>
       <div class="space-nav-spaces" id="space-nav-spaces" hidden>
@@ -178,14 +178,25 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
   const addButton = el.querySelector('#space-nav-add');
   const foldButton = el.querySelector('#space-nav-fold');
 
-  // Your places (Model 6), first, in their own card. Each place is a link (its page's address), so a new tab works; a page that
-  // opens it another way (the space page, over a call) takes the press through onPlace.
+  // The Today area, first: a tinted band holding one white card, your places (Model 6) and, under a divider, All <spaces>. Each
+  // place is a link (its page's address), so a new tab works; a page that opens it another way (the space page, over a call)
+  // takes the press through onPlace.
+  const band = doc.createElement('div');
+  band.className = 'space-nav-today';
+  band.hidden = true;
+  const todayCard = doc.createElement('div');
+  todayCard.className = 'space-nav-today-card';
   const places = doc.createElement('div');
   places.className = 'space-nav-places';
   places.setAttribute('role', 'group');
   places.setAttribute('aria-label', 'Your places');
   places.hidden = true;
-  el.prepend(places);
+  const divider = doc.createElement('div');
+  divider.className = 'space-nav-divider';
+  divider.hidden = true;
+  todayCard.append(places, divider, el.querySelector('#space-nav-all'));
+  band.append(todayCard);
+  el.prepend(band);
   places.addEventListener('click', (event) => {
     const a = event.target.closest('a[data-place]');
     if (!a || !onPlace || event.button > 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -204,9 +215,7 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
   // What a press does: public/left-column.js gives it (setSpaceActions), or the page through the options.
   const acts = { onOpenSpace, onAllSpaces, onNewSpace, onJoin };
   function setSpaceActions(next = {}) { Object.assign(acts, next); }
-  const heading = body.querySelector('.space-nav-project');
-  const projectsLink = heading.querySelector('#space-nav-projects');
-  const allButton = body.querySelector('#space-nav-all');
+  const allButton = todayCard.querySelector('#space-nav-all');
   const rename = body.querySelector('.space-nav-rename');
   const current = body.querySelector('.space-nav-current');
   const spacesEl = body.querySelector('.space-nav-spaces');
@@ -234,36 +243,45 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
   deck.hidden = true;
   deckLabel.after(deck);
   noMatch.after(covers); // Find, its "no match" line, then the cover cards
-  projectsLink.addEventListener('click', (event) => {
-    if (!acts.onAllSpaces || event.button > 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    acts.onAllSpaces();
-  });
   newButton.addEventListener('click', () => acts.onNewSpace?.(newButton));
   joinsEl.addEventListener('click', (event) => {
     const b = event.target.closest('button[data-join]');
     if (b && !b.disabled) acts.onJoin?.({ id: b.dataset.join, kind: b.dataset.kind, name: b.dataset.name });
   });
 
-  // In a project, All projects opens the view out of a project in place of the project's card; a second press, Escape or a pick
-  // closes it, and the keyboard goes back to the button.
+  // All projects. Out of a project a press shows Home's cards in the page (over a call it keeps the call), as the Projects heading
+  // did. In a project it opens the view out of a project in place of the project's card; a second press, Escape or a pick closes
+  // it, and the keyboard goes back to the button.
   let inProject = false;
   let allOpen = false;
+  let listed = false; // showSpaces has run: All projects is drawn
+  let allSelected = false; // out of a project, on the page where Today would be selected
   function setAllOpen(on, { focus = false } = {}) {
     allOpen = Boolean(on) && inProject;
-    allButton.setAttribute('aria-expanded', String(allOpen));
     paintParts();
     if (focus) allButton.focus();
   }
-  allButton.addEventListener('click', () => setAllOpen(!allOpen));
+  allButton.addEventListener('click', () => {
+    if (inProject) setAllOpen(!allOpen);
+    else acts.onAllSpaces?.();
+  });
   el.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape' || !allOpen || !spacesEl.contains(doc.activeElement) && doc.activeElement !== allButton) return;
     event.preventDefault();
     setAllOpen(false, { focus: true });
   });
   function paintParts() {
-    heading.hidden = inProject;
-    allButton.hidden = !inProject;
+    allButton.hidden = !listed;
+    divider.hidden = !listed;
+    if (inProject) {
+      allButton.setAttribute('aria-expanded', String(allOpen));
+      allButton.setAttribute('aria-controls', 'space-nav-spaces');
+      allButton.removeAttribute('aria-current');
+    } else {
+      allButton.removeAttribute('aria-expanded');
+      allButton.removeAttribute('aria-controls');
+      if (allSelected) allButton.setAttribute('aria-current', 'page'); else allButton.removeAttribute('aria-current');
+    }
     current.hidden = !inProject || allOpen;
     spacesEl.hidden = inProject && !allOpen;
     // "+ New <space>": out of a project in the foot, after the fold button; with All projects open, after the deck. Moved only
@@ -392,7 +410,7 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
     placeAll(deck, quiet, 'deck', (p) => drawSpaceDeckRow(p, { onOpen: open }));
     covers.hidden = !cover.length;
     deck.hidden = !quiet.length;
-    deckLabel.hidden = !quiet.length || !cover.length; // with no cover cards the deck follows the heading: "Other" would say nothing
+    deckLabel.hidden = !quiet.length || !cover.length; // with no cover cards the deck is the whole list: "Other" would say nothing
     deckCount.textContent = String(quiet.length);
     if (!reduced()) {
       for (const [node, top] of before) {
@@ -422,19 +440,17 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
 
   // The projects, from left-column.js:
   //   inProject  a project is open and the page holds it (its card and workspaces are drawn); else the view out of a project
-  //   word       the space word's plural as a heading ("Projects"); many, as words run ("projects"); one, the space word; aOne,
+  //   word       the space word's plural ("Projects", the cover cards' list name); many, as words run ("projects"); one, the space word; aOne,
   //              with its article to start a line ("A project")
-  //   mark       "N need you" ('' for none), on the heading or on All projects
+  //   mark       "N need you" ('' for none), on All projects
+  //   selected   out of a project, All projects is the row selected (where Today would be: the view out of a project is its view)
   //   cover, deck  the cover cards and the deck rows, in attention order (public/space-card.js's data)
   //   current    the open project's card data (inProject)
   //   joins      the "You can join" rows; mayMake: "+ New <space>" is drawn; loaded: the list has been read (no empty card before)
-  function showSpaces({ inProject: inside = false, word = '', many = '', one = '', aOne = '', mark = '', cover = [], deck: quiet = [], current: here = null, joins = [], mayMake = false, loaded = false } = {}) {
+  function showSpaces({ inProject: inside = false, word = '', many = '', one = '', aOne = '', mark = '', selected = false, cover = [], deck: quiet = [], current: here = null, joins = [], mayMake = false, loaded = false } = {}) {
     if (inProject !== Boolean(inside)) { inProject = Boolean(inside); if (!inProject) setAllOpen(false); }
-    heading.querySelector('.space-nav-project-word').textContent = word;
-    projectsLink.setAttribute('aria-label', mark ? `${word}, ${mark}` : word);
-    const hm = heading.querySelector('.space-nav-mark');
-    hm.textContent = mark;
-    hm.hidden = !mark;
+    listed = true;
+    allSelected = Boolean(selected);
     allButton.querySelector('.core-label').textContent = `All ${many}`;
     allButton.setAttribute('aria-label', mark ? `All ${many}, ${mark}` : `All ${many}`);
     const am = allButton.querySelector('.space-nav-mark');
@@ -518,6 +534,7 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
   function showPlaces(list = []) {
     const rows = Array.isArray(list) ? list : [];
     places.hidden = !rows.length;
+    band.hidden = !rows.length;
     const key = JSON.stringify(rows);
     if (key === placesDrawn) return;
     placesDrawn = key;

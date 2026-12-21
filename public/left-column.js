@@ -5,7 +5,7 @@
 //     app:destinations) that they keep on (PLACES_KEY, set on their profile), Today's count the person's Today read's needs;
 //   - the projects: their spaces from presence (GET /api/presence, or the page's own copy of it: `presence`), in the order of the
 //     Today read's `spaces` rows, split into cover cards (a need or a call live) and the deck (splitSpaces), with the mark "N need
-//     you"; the spaces they may join or ask to enter; in a project, that project's cover card (`holds`).
+//     you" on All <spaces> (selected out of a project, in Today's place); the spaces they may join or ask to enter; in a project, that project's cover card (`holds`).
 // What a press does is brand.js's (the switcher's menu did the same: pickSpace, joinFromMenu, askFromMenu, newSpace,
 // showAllSpaces). The Today read is GET /api/today, the one Home draws; it is read as the column starts, when asked (refresh),
 // and when the window comes back into view; the order then changes live (space-nav.js keeps the card under the pointer or focus).
@@ -49,8 +49,11 @@ export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', 
   const presenceNow = () => (typeof presence === 'function' ? presence() : ownPresence);
   function paint() {
     const doc = spaceNav.el.ownerDocument;
-    spaceNav.showPlaces(columnPlaces({ destinations: destinationsNow(), needs: today ? today.needs.length : null, current: current(), choice: placeChoiceNow(doc) }));
     const held = holds();
+    // Out of a project the column's view is All <spaces>: that row is selected where Today would be (Thomas, 2026-12-21).
+    const place = current();
+    const allSelected = !held && place === 'today';
+    spaceNav.showPlaces(columnPlaces({ destinations: destinationsNow(), needs: today ? today.needs.length : null, current: allSelected ? '' : place, choice: placeChoiceNow(doc) }));
     const openId = open();
     const seen = presenceNow();
     const { list, joins } = columnSpaces({ spaces: seen?.spaces, users: seen?.users, rows: today?.spaces, needs: today?.needs });
@@ -62,6 +65,7 @@ export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', 
       one: word('space'),
       aOne: word('space', { a: true, cap: true }),
       mark: needWords(today ? today.spaces : [], held ? openId : ''),
+      selected: allSelected,
       cover: cover.map(({ status, seen: s, ...p }) => ({ ...p, line: status })),
       deck: deck.map(({ status, seen: s, ...p }) => ({ ...p, line: s })),
       current: held ? cardOf(list.find((p) => p.id === openId)) : null,

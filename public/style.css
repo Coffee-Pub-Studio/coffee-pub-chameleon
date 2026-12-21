@@ -10492,13 +10492,13 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   flex-direction: column;
 }
 
-/* The left nav (plan-left-nav-cards.md; Thomas, 2026-12-21: "the outer card should not be a thing"): --space-nav-w wide (248px), a
-   rule on its right edge, three areas one under another and no card holding cards. Your places (Today and the rest) are a plain
-   band on the card colour (--surface-card), a 1px divider under it; the projects are the area on the page's colour
-   (--surface-page), where every project's card, the deck, the Projects heading, Find and All projects (in a project) sit
-   straight on the column; the foot is a plain band like your places, a 1px divider over it. The projects' area scrolls; the
-   bands stay put. The rows are the nav text (.core-link), an icon and a name, so the folded strip (step 5) hides the names and
-   keeps the icons. */
+/* The left nav (plan-left-nav-cards.md; the corrected rail Thomas approved, 2026-12-21): --space-nav-w wide (248px), a rule on its
+   right edge, three areas one under another. The Today area is a slightly tinted band (the wash ink at 14% over the page), a 1px
+   divider under it, holding one white card (--surface-card, --nav-card-shadow): your places, a divider, then All <spaces> with
+   its mark, last. The projects are the area on the page's colour (--surface-page), where every project's card, the deck, Find
+   and the open project's card sit straight on the column (decision 19: no card holding cards). The foot is a white card at the
+   bottom. The projects' area scrolls; the Today area and the foot stay put. The rows are the nav text (.core-link), an icon and
+   a name, so the folded strip (step 5) hides the names and keeps the icons. */
 .space-nav {
   flex: none;
   box-sizing: border-box;
@@ -10521,17 +10521,39 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   }
 }
 
-.space-nav > :is(.space-nav-places, .space-nav-foot) {
+.space-nav > .space-nav-today {
+  flex: none;
   box-sizing: border-box;
-  background: var(--surface-card);
-}
-
-.space-nav > .space-nav-places {
+  padding: var(--space-2);
   border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--wash-ink) 14%, var(--surface-page));
 }
 
-.space-nav > .space-nav-foot {
-  border-top: 1px solid var(--border);
+.space-nav > .space-nav-today[hidden] {
+  display: none;
+}
+
+/* The Today card: your places, the divider, All <spaces>; the same white card as the foot's and a project's. */
+.space-nav-today-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0);
+  padding: var(--space-1);
+  border-radius: var(--radius-large);
+  background: var(--surface-card);
+  box-shadow: var(--nav-card-shadow);
+}
+
+.space-nav-divider {
+  flex: none;
+  height: 1px;
+  margin: var(--space-0) var(--space-3);
+  background: var(--border);
+}
+
+.space-nav-divider[hidden],
+.space-nav-today-card > .space-nav-all[hidden] {
+  display: none;
 }
 
 /* The projects' area: it scrolls as one (decision 15) with its scrollbar not drawn (the chosen exploration: "the scrollbar is
@@ -10579,19 +10601,18 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   overflow: hidden;
 }
 
-.space-nav-current-list .sdk-space-card-cover {
-  min-height: 92px;
-}
-
 .space-nav-current-list .sdk-space-card-body {
-  padding: var(--space-1) var(--space-3) 0;
+  min-height: var(--tab-h-small);
+  box-sizing: border-box;
+  padding: calc(var(--space-1) + var(--space-0)) calc(var(--tab-h-small) + var(--space-2)) 0 var(--space-3); /* room at its end for the menu button */
 }
 
+/* The card's menu button (Leave <space>): at the end of the line under the cover, clear of the cover's picture. It follows the
+   card's link in the page and is drawn back up over that line's end (as tall as the line), however tall the cover grows. */
 .space-nav-card-menu {
-  position: absolute;
-  top: var(--space-1);
-  right: var(--space-1);
-  display: inline-flex;
+  position: relative;
+  margin: calc(var(--tab-h-small) * -1) var(--space-1) 0 auto;
+  display: flex;
   align-items: center;
   justify-content: center;
   width: var(--tab-h-small);
@@ -10625,6 +10646,7 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   flex-direction: column;
   gap: var(--space-0);
   padding: var(--space-1);
+  padding-top: var(--space-0);
 }
 
 /* While setting up, the space's name as an input above the card (space.js placeSetupName). */
@@ -10645,8 +10667,9 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   cursor: pointer;
 }
 
+/* The rows read in the text colour, as the workspaces' rows do (the approved rail, 2026-12-21). */
 .space-nav .core-link {
-  color: color-mix(in srgb, var(--text-primary) 75%, transparent);
+  color: var(--text-primary);
 }
 
 .space-nav .core-link:hover {
@@ -10710,14 +10733,19 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   box-shadow: 0 0 0 2px var(--surface-card);
 }
 
-/* The foot: the fold button at its start, then the plus (New workspace's menu), then Set up (shown pressed while its panel is
-   open), filling the rest, so the Configuration panel opens beside the button that opened it. */
+/* The foot: a white card at the bottom, on the page's colour: the fold button at its start, then the plus (New workspace's menu),
+   then Set up (shown pressed while its panel is open), filling the rest, so the Configuration panel opens beside the button that
+   opened it. */
 .space-nav-foot {
   flex: none;
   display: flex;
   align-items: center;
   gap: var(--space-0);
-  padding: var(--space-2);
+  margin: 0 var(--space-2) var(--space-2);
+  padding: var(--space-1);
+  border-radius: var(--radius-large);
+  background: var(--surface-card);
+  box-shadow: var(--nav-card-shadow);
 }
 
 .space-nav-foot:not(:has(> :not([hidden]))) {
@@ -10746,14 +10774,13 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   background: var(--fill-selected);
 }
 
-/* Your places (Model 6, space-nav.js showPlaces): Today, then the destinations the person keeps on, one row each, in their own
-   band; a count of what needs the person at the row's end. */
+/* Your places (Model 6, space-nav.js showPlaces): Today, then the destinations the person keeps on, one row each, in the Today
+   card; a count of what needs the person at the row's end. */
 .space-nav-places {
   flex: none;
   display: flex;
   flex-direction: column;
   gap: var(--space-0);
-  padding: var(--space-2);
 }
 
 .space-nav-places[hidden] {
@@ -10772,8 +10799,7 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   box-sizing: border-box;
 }
 
-.space-nav a.space-nav-row:focus-visible,
-.space-nav-projects:focus-visible {
+.space-nav a.space-nav-row:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
@@ -10798,18 +10824,7 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   font-variant-numeric: tabular-nums;
 }
 
-/* The Projects heading (not in a project): the space word's plural, small and quiet, a link to Home's cards, with the mark "N need
-   you" at its end. The small labels ("Other projects", "You can join") are its type. */
-.space-nav-project {
-  flex: none;
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-2) 0;
-}
-
-.space-nav-projects,
+/* The small labels ("Other projects", "You can join"). */
 .space-nav-label {
   margin: 0;
   font-size: var(--text-11);
@@ -10818,33 +10833,6 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   text-transform: uppercase;
   color: var(--text-muted);
   text-decoration: none;
-}
-
-.space-nav-projects {
-  border-radius: var(--radius-small);
-}
-
-.space-nav-projects:hover {
-  color: var(--text-primary);
-}
-
-/* A thumb's target (plan-left-nav-cards.md, "Keyboard and screen reader": 44px on a coarse pointer): the heading's link takes a
-   44px hit area over its small words, so the heading keeps its look and its place. */
-@media (pointer: coarse) {
-  .space-nav-projects {
-    position: relative;
-  }
-
-  .space-nav-projects::after {
-    content: '';
-    position: absolute;
-    top: 50%;
-    left: calc(var(--space-2) * -1);
-    width: calc(100% + var(--space-4));
-    min-width: 44px;
-    height: 44px;
-    transform: translateY(-50%);
-  }
 }
 
 .space-nav-label {
@@ -10864,7 +10852,7 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   letter-spacing: 0;
 }
 
-/* Find (step 6): the shared search field, from 12 projects, under the Projects heading, a quiet pill with no border (the
+/* Find (step 6): the shared search field, from 30 projects (FIND_FROM), first on the projects' area, a quiet pill with no border (the
    exploration's, small-cornered as every field); "No project matches" says so in words. */
 .space-nav-find {
   padding: 0 var(--space-1);
@@ -10891,7 +10879,8 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   white-space: nowrap;
 }
 
-/* All projects (in a project): a plain row, no card and no colour; its mark the micro count's fill, small-cornered. */
+/* All <spaces>: the Today card's last row, in and out of a project; its mark the micro count's fill, small-cornered, always shown
+   while open (pressed in a project it keeps it). Selected (out of a project, or pressed in one) it takes the selected fill. */
 .space-nav-all > .space-nav-mark {
   flex: none;
   padding: 0 var(--space-2);
@@ -10902,8 +10891,7 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
 }
 
 .space-nav:not(.space-nav-folded) .space-nav-all > .space-nav-count,
-.space-nav.space-nav-folded .space-nav-all > .space-nav-mark,
-.space-nav-all[aria-expanded="true"] > .space-nav-mark {
+.space-nav.space-nav-folded .space-nav-all > .space-nav-mark {
   display: none;
 }
 
@@ -10912,7 +10900,7 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   color: var(--text-primary);
 }
 
-.space-nav-all[aria-expanded="true"] {
+.space-nav .space-nav-all[aria-expanded="true"] {
   color: var(--text-selected);
   background: var(--fill-selected);
 }
@@ -11004,7 +10992,7 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
 .space-nav.space-nav-folded .core-label,
 .space-nav.space-nav-folded .space-nav-card-menu,
 .space-nav.space-nav-folded .space-nav-list > .layout-tabs > .layout-tab-menu,
-.space-nav.space-nav-folded :is(.space-nav-project, .space-nav-label, .space-nav-empty, .space-nav-find, .space-nav-nomatch, .space-nav-join-words, .space-nav-rename) {
+.space-nav.space-nav-folded :is(.space-nav-label, .space-nav-empty, .space-nav-find, .space-nav-nomatch, .space-nav-join-words, .space-nav-rename) {
   display: none;
 }
 
@@ -11018,10 +11006,21 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   display: none;
 }
 
-.space-nav.space-nav-folded > .space-nav-places,
+.space-nav.space-nav-folded > .space-nav-today {
+  padding: var(--space-1);
+}
+
+.space-nav.space-nav-folded .space-nav-today-card {
+  padding: var(--space-0);
+}
+
+.space-nav.space-nav-folded .space-nav-divider {
+  margin-inline: var(--space-1);
+}
+
 .space-nav.space-nav-folded > .space-nav-foot {
-  padding-left: var(--space-1);
-  padding-right: var(--space-1);
+  margin: 0 var(--space-1) var(--space-1);
+  padding: var(--space-0);
 }
 
 /* On the projects' area the rings that part a mark from what is under it (the folded deck's initials, a mark's count and dot) are
@@ -11147,10 +11146,6 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
     color: inherit;
   }
 
-  .space-nav.space-nav-drawer > .space-nav-foot {
-    padding: 0;
-  }
-
   /* The cards at the drawer's top (Model 6; plan-left-nav-cards.md, step 3): your places, the project's card with its workspaces.
      The drawer scrolls as a whole (the menu's panel), so the projects' card does not scroll inside it. */
   .space-nav.space-nav-drawer > .space-nav-body {
@@ -11158,10 +11153,16 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
     overflow: visible;
   }
 
-  /* A thumb's target: the card's menu button a 44px square. */
+  /* A thumb's target: the card's menu button a 44px square, at the end of the line under the cover (as tall as it). */
   .space-nav.space-nav-drawer .space-nav-card-menu {
     width: var(--tab-h-tap);
     height: var(--tab-h-tap);
+    margin-top: calc(var(--tab-h-tap) * -1);
+  }
+
+  .space-nav.space-nav-drawer .space-nav-current-list .sdk-space-card-body {
+    min-height: var(--tab-h-tap);
+    padding-right: calc(var(--tab-h-tap) + var(--space-1));
   }
 
   .space-nav.space-nav-drawer > .space-nav-foot > .space-nav-fold {
@@ -11177,10 +11178,6 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   .space-nav.space-nav-drawer > .space-nav-foot > .space-nav-add {
     width: var(--tab-h-tap);
     height: var(--tab-h-tap);
-  }
-
-  .space-nav.space-nav-drawer > .space-nav-foot {
-    padding-top: var(--space-1);
   }
 
   /* With neither the plus nor "+ New <space>" the foot has nothing in the drawer (the fold is not drawn there): not drawn, so no
