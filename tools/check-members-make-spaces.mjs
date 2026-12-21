@@ -194,8 +194,8 @@ try {
     };
     const shot = async (tab, name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, `${name}.png`), await tab.shoot()); } };
     const noOverflow = (tab) => tab.eval(`(() => { const r = document.querySelector('dialog.space-add').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1; })()`);
-    // "+ New <trip>": the left column's row after the deck wider than a phone (plan-left-nav-cards.md: #space-nav-add-space on Home),
-    // the phone menu's entry on one.
+    // "+ New <trip>": the left column's row after the deck (plan-left-nav-cards.md: #space-nav-add-space on Home); on a phone the
+    // same row in the column the menu button opens as its drawer ("Phone").
     const openNew = async (tab, width) => {
       if (width > 640) {
         await tab.waitFor('#space-nav-add-space:not([hidden])', 'New trip');
@@ -205,9 +205,9 @@ try {
         await tab.waitFor('#nav-toggle');
         await sleep(800);
         await tab.click('#nav-toggle');
-        await tab.waitFor('#menu-new-space');
+        await tab.waitFor('#space-nav-add-space:not([hidden])', 'New trip');
         await sleep(500); // the menu settles before the tap
-        await tab.click('#menu-new-space');
+        await tab.click('#space-nav-add-space', 'New trip');
       }
       await tab.waitFor('dialog.space-add[open] #space-add-name');
     };
@@ -218,7 +218,7 @@ try {
       }
       await tab.click('#nav-toggle');
       await sleep(700);
-      return tab.eval(`(() => { const e = document.getElementById('menu-new-space'); return Boolean(e && e.getClientRects().length); })()`);
+      return tab.eval(`(() => { const e = document.getElementById('space-nav-add-space'); return Boolean(e && e.getClientRects().length && /New trip/.test(e.textContent) && e.closest('#topbar .nav-right')); })()`);
     };
 
     for (const width of [1280, 390]) {
@@ -303,7 +303,7 @@ try {
         await mod.close();
         const guest = await open(`/guest/${guestLink}`, null, width);
         await sleep(2500);
-        assert.equal(await guest.eval(`Boolean(document.getElementById('menu-new-space') && document.getElementById('menu-new-space').getClientRects().length) || [...document.querySelectorAll('.host-menu-item')].some((b) => /New trip/.test(b.textContent)) || Boolean(document.getElementById('spaces-switch') && document.getElementById('spaces-switch').getClientRects().length)`), false, 'a guest');
+        assert.equal(await guest.eval(`Boolean(document.getElementById('menu-new-space') && document.getElementById('menu-new-space').getClientRects().length) || Boolean(document.getElementById('space-nav-add-space')?.getClientRects().length) || [...document.querySelectorAll('.host-menu-item')].some((b) => /New trip/.test(b.textContent)) || Boolean(document.getElementById('spaces-switch') && document.getElementById('spaces-switch').getClientRects().length)`), false, 'a guest');
         await guest.close();
       });
 

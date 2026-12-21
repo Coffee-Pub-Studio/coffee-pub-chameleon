@@ -46,12 +46,17 @@ const SCREENS = [
   // Home (plan-home-vision.md): the space cards and the ghost card (the Calendar tile and its month buttons left Home).
   { id: 'Home', as: 'mia', url: '/', wait: '.space-choice', specs: [...BAR, ['#spaces .space-choice', 'h'], ['#home-add-space', 'h']] },
   { id: 'a space page', as: 'mia', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Overview,"]', space: true, specs: [...BAR, ['#phase-chip', 'h']] },
-  // The phone drawer (plan-left-nav-layout.md, step 6): the menu button carries the space's name; in the drawer All projects, the
-  // project's cover card and its menu button (plan-left-nav-cards.md), each workspace with its chevron, and in the foot the plus
-  // (New workspace's menu) and Leave.
+  // The phone drawer (plan-left-nav-cards.md, "Phone"): the menu button carries the space's name; in the drawer your places, All
+  // projects, the project's cover card and its menu button (Leave), each workspace with its chevron, and in the foot the plus (New
+  // workspace's menu).
   { id: 'the phone drawer', as: 'mia', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Overview,"]', space: true,
-    steps: [{ click: '#nav-toggle' }, { wait: '#space-nav-leave' }, { sleep: 600 }],
-    specs: [...BAR, ['#space-nav-all', 'h'], ['#space-nav .space-nav-current .sdk-space-card-link', 'h'], ['#space-nav-card-menu', 'h', 'w'], ['#space-nav [data-layout-tab]', 'h'], ['#space-nav .layout-tab-menu', 'h', 'w'], ['#space-nav .layout-tab-side', 'h', 'w'], ['#space-nav-add', 'h', 'w'], ['#space-nav-leave', 'h']] },
+    steps: [{ click: '#nav-toggle' }, { wait: '#space-nav-card-menu' }, { sleep: 600 }],
+    specs: [...BAR, ['#space-nav a[data-place]', 'h'], ['#space-nav-all', 'h'], ['#space-nav .space-nav-current .sdk-space-card-link', 'h'], ['#space-nav-card-menu', 'h', 'w'], ['#space-nav [data-layout-tab]', 'h'], ['#space-nav .layout-tab-menu', 'h', 'w'], ['#space-nav .layout-tab-side', 'h', 'w'], ['#space-nav-add', 'h', 'w']] },
+  // The same drawer out of a project (Home): your places, the Projects heading (a link to Home's cards), the deck's rows as a tap
+  // spreads them (the spread look set here: a mouse here would open a project; check-left-column taps it), + New <space>.
+  { id: 'the phone drawer on Home', as: 'mia', url: '/', wait: '.space-choice',
+    steps: [{ click: '#nav-toggle' }, { wait: '#space-nav .sdk-space-deck-link' }, { sleep: 400 }, { eval: "document.querySelector('#space-nav .sdk-space-deck').classList.add('is-open')" }, { sleep: 500 }],
+    specs: [...BAR, ['#space-nav a[data-place]', 'h'], ['#space-nav-projects', 'h', 'w'], ['#space-nav .sdk-space-deck-link', 'h'], ['#space-nav-add-space', 'h']] },
   { id: 'Set up', as: 'admin', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Overview,"]', space: true,
     steps: [{ click: '#nav-toggle' }, { click: '#setup' }, { wait: '#setup-pick' }, { sleep: 800 }],
     specs: [...BAR, ['#setup-pick', 'h'], ['#setup-delete', 'h'], ['#setup-save', 'h'], ['#setup-cancel-button', 'h'], ['#setup-bar-name', 'h']] },
@@ -68,7 +73,7 @@ const SCREENS = [
     specs: [['#setup-remember-last', 'h', 'w'], ['#setup-manage-tabs', 'h']] },
   // The Manage tabs sheet (plan-settings-cleanup.md, decision 15): a member's Remember the last tab I used, the same switch as Set up's.
   { id: 'Manage tabs', as: 'sam', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Overview,"]', space: true,
-    steps: [{ click: '#nav-toggle' }, { wait: '#space-nav-leave' }, { sleep: 400 }, { click: '#space-nav-add' }, { sleep: 300 }, { click: '.host-menu [role="menuitem"]', text: 'Manage tabs' }, { wait: '#manage-tabs-remember-box:not([hidden]) #manage-tabs-remember-last' }, { sleep: 400 }],
+    steps: [{ click: '#nav-toggle' }, { wait: '#space-nav-card-menu' }, { sleep: 400 }, { click: '#space-nav-add' }, { sleep: 300 }, { click: '.host-menu [role="menuitem"]', text: 'Manage tabs' }, { wait: '#manage-tabs-remember-box:not([hidden]) #manage-tabs-remember-last' }, { sleep: 400 }],
     specs: [['#manage-tabs-remember-last', 'h', 'w']] },
   { id: 'Set up, Conference', as: 'admin', url: '/?setup={trip}#module-conference', wait: '#setup-content-module-conference:not([hidden]) #setup-call-join', space: true,
     steps: [{ sleep: 1500 }],

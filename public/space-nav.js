@@ -27,10 +27,10 @@
 // on the fold or open button is a choice, kept in this browser for every space under one key (NAV_KEY, { folded }), and wins at
 // every width from then on. Nothing else writes the key. The fold never reaches a phone: the nav is not drawn there.
 //
-// The phone drawer (step 6, "Phones"): on a phone this same element is what the menu button opens (space.js puts it in the top
-// bar's menu, the registry's right zone, brand.js's panel): setDrawer(true) draws it there, open, with Leave in its foot
-// (showLeave) in place of Set up and the fold button. A fold is never drawn in the drawer and the drawer never writes the key.
-// (plan-left-nav-cards.md, step 5, makes the drawer the column; until then it shows what the column shows in a project.)
+// The phone drawer (plan-left-nav-cards.md, "Phone", step 5): on a phone this same element is what the menu button opens
+// (left-column.js columnDrawer puts it in the top bar's menu, the registry's right zone, brand.js's panel): setDrawer(true) draws
+// it there, open, the whole width of the drawer, the same column in and out of a project; Leave is the project's card's menu, as
+// wide. A fold is never drawn in the drawer and the drawer never writes the key.
 //
 // The page owns what each control does (space.js: pressLayoutTab, openTabMenu, enterSetup, openNewWorkspaceMenu, leaveSpace; the
 // data side, what the places and the projects are, is public/left-column.js's); this piece owns the structure, its name and the
@@ -140,7 +140,7 @@ export function roseToNeed(before, after = []) {
 // `onOpenSpace(p, event)`: a project's card or deck row pressed (p is its data); `onAllSpaces()`: the Projects heading;
 // `onNewSpace()`: "+ New <space>"; `onJoin(row)`: a "You can join" row ({ id, name, kind: 'join' | 'request' | 'pending' }); `onCardMenu(button)`:
 // the open project's cover card's menu (Leave <space>), from its button, a right-click or Shift+F10.
-export function createSpaceNav({ doc = document, onAdd = null, onFold = null, onLeave = null, onPlace = null, onOpenSpace = null, onAllSpaces = null, onNewSpace = null, onJoin = null, onCardMenu = null } = {}) {
+export function createSpaceNav({ doc = document, onAdd = null, onFold = null, onPlace = null, onOpenSpace = null, onAllSpaces = null, onNewSpace = null, onJoin = null, onCardMenu = null } = {}) {
   const el = doc.createElement('nav');
   el.className = 'space-nav';
   el.id = 'space-nav';
@@ -167,14 +167,11 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
     <div class="space-nav-foot">
       <button type="button" class="space-nav-fold" id="space-nav-fold" aria-controls="space-nav"><i class="fa-solid fa-fw" aria-hidden="true"></i></button>
       <button type="button" class="space-nav-add" id="space-nav-add" data-tip="New workspace" aria-label="New workspace" aria-haspopup="menu" aria-expanded="false" hidden><i class="fa-solid fa-plus fa-fw" aria-hidden="true"></i></button>
-      <button type="button" class="core-link space-nav-row space-nav-leave" id="space-nav-leave" hidden><i class="fa-solid fa-right-from-bracket fa-fw" aria-hidden="true"></i><span class="core-label"></span></button>
     </div>`;
   const body = el.querySelector('.space-nav-body');
   const foot = el.querySelector('.space-nav-foot');
   const addButton = el.querySelector('#space-nav-add');
   const foldButton = el.querySelector('#space-nav-fold');
-  const leaveButton = el.querySelector('#space-nav-leave');
-  leaveButton.addEventListener('click', () => onLeave?.(leaveButton));
 
   // Your places (Model 6), first, in their own card. Each place is a link (its page's address), so a new tab works; a page that
   // opens it another way (the space page, over a call) takes the press through onPlace.
@@ -505,12 +502,6 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
     addButton.dataset.tip = full && hint ? hint : 'New workspace';
   }
 
-  // Leave, in the drawer only (the wide column's Leave is the project's cover card's menu): "Leave <space word>".
-  function showLeave({ shown = false, label = 'Leave' } = {}) {
-    leaveButton.hidden = !(shown && drawer);
-    leaveButton.querySelector('.core-label').textContent = label;
-  }
-
   // Your places: [{ id, icon, label, href, count, current }] (columnPlaces). None, or a page that has none: the part is not drawn.
   let placesDrawn = '';
   function showPlaces(list = []) {
@@ -611,13 +602,12 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
       if (foldedNow()) retitled.observe(el, { subtree: true, childList: true, attributes: true, attributeFilter: ['title', 'aria-label'], characterData: true });
     }
   }
-  // The phone drawer (step 6): on, the nav is drawn open whatever the fold, with Leave in its foot; off, the fold is back as
-  // it was. Writes nothing and tells the page of no fold (the canvas's width does not change by it).
+  // The phone drawer (step 5): on, the nav is drawn open whatever the fold; off, the fold is back as it was. Writes nothing and
+  // tells the page of no fold (the canvas's width does not change by it).
   function setDrawer(on) {
     const next = Boolean(on);
     if (next === drawer) return;
     drawer = next;
-    if (!drawer) leaveButton.hidden = true;
     paintNow();
   }
 
@@ -649,5 +639,5 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
   paintFold();
   watch(doc.defaultView);
 
-  return { el, body, list, foot, addButton, foldButton, leaveButton, allButton, hold, setName, showAdd, showLeave, showPlaces, showSpaces, setSpaceActions, setAllOpen, setFolded, setDrawer, isDrawer: () => drawer, isFolded: foldedNow, nameRows, watch };
+  return { el, body, list, foot, addButton, foldButton, allButton, hold, setName, showAdd, showPlaces, showSpaces, setSpaceActions, setAllOpen, setFolded, setDrawer, isDrawer: () => drawer, isFolded: foldedNow, nameRows, watch };
 }

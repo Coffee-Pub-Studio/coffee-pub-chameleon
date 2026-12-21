@@ -12,7 +12,10 @@
 //     in a project All projects (opens that view in place) and the project's own cover card with its workspaces, its menu holding
 //     Leave; no dropdown switcher in the column; nothing remembered as the last project; the order changes live, never under the
 //     pointer or focus; folded, marks and initials;
-//   - the switcher's menu, which the phone's top bar still opens: every space with its status, All <spaces>, New, Leave;
+//   - on a phone the same column is the top bar menu's drawer (plan-left-nav-cards.md, "Phone"), in and out of a project, on the
+//     space page and the destination page alike (columnDrawer), and the phone menu lists no spaces of its own;
+//   - the switcher's menu, opened only where no column is drawn (an aside, a page with none): every space with its status, All
+//     <spaces>, New, Leave;
 //   - the profile menu has no destination lines; the Spaces slot leaves the top bar while the column is drawn.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -165,7 +168,7 @@ test('the switcher\'s status for a space: a call live, then late, then needs you
 
 test('the wiring: one piece, drawn on Home and in a space by space.js and on the destination page by destination.js, filled by left-column.js', () => {
   const piece = read('public/space-nav.js');
-  assert.match(piece, /export function createSpaceNav\(\{ doc = document, onAdd = null, onFold = null, onLeave = null, onPlace = null, onOpenSpace = null, onAllSpaces = null, onNewSpace = null, onJoin = null, onCardMenu = null \} = \{\}\)/);
+  assert.match(piece, /export function createSpaceNav\(\{ doc = document, onAdd = null, onFold = null, onPlace = null, onOpenSpace = null, onAllSpaces = null, onNewSpace = null, onJoin = null, onCardMenu = null \} = \{\}\)/);
   assert.match(piece, /places\.setAttribute\('aria-label', 'Your places'\);/);
   assert.match(piece, /el\.prepend\(places\);/, 'your places first, above the projects\' card');
   assert.ok(!/style\.(color|background)|#[0-9a-f]{3,6}\b/i.test(piece), 'no colours of its own');
@@ -190,6 +193,11 @@ test('the wiring: one piece, drawn on Home and in a space by space.js and on the
   assert.match(dest, /if \(spaceId \|\| embedded \|\| guestMode\) return;/, 'the destination page draws it only opened on its own, never a space\'s view or a guest\'s');
   assert.match(dest, /wireLeftColumn\(column, \{ current: \(\) => destId, open: \(\) => '', holds: \(\) => false \}\);/);
   assert.ok(!/onPick|openSwitcher/.test(dest), 'the destination page opens no switcher');
+  // The phone (plan-left-nav-cards.md, "Phone"): one drawer for both pages, the same column; the phone menu's spaces are gone.
+  assert.match(column, /export function columnDrawer\(spaceNav\) \{/);
+  assert.match(space, /const setColumnDrawer = columnDrawer\(spaceNav\);/);
+  assert.match(dest, /const setDrawer = columnDrawer\(column\);/, 'the Calendar, To-do and Map pages draw the drawer too, so a phone reaches the projects from them');
+  assert.ok(!/refreshMenuSpaces|menu-space-/.test(read('public/brand.js')), 'the phone menu lists no spaces of its own: the drawer\'s cards replace them');
   assert.match(read('public/destination.html'), /<div class="dest-body" id="dest-body"><\/div>/);
 });
 
@@ -302,9 +310,9 @@ test('a place pressed while present in a space: its page beside the column in Ho
   assert.match(read('public/style.css'), /\.place-frame \{\n\s*flex: 1;/);
 });
 
-test('the switcher\'s menu (the phone\'s top bar still opens it), the profile menu and the top bar', () => {
+test('the switcher\'s menu (an aside\'s top bar and a page with no column still open it), the profile menu and the top bar', () => {
   const brand = read('public/brand.js');
-  const sw = brand.slice(brand.indexOf('export async function openSwitcher('), brand.indexOf('let menuSpaceIds'));
+  const sw = brand.slice(brand.indexOf('export async function openSwitcher('), brand.indexOf('function pickSpace('));
   assert.match(sw, /Promise\.all\(\[presenceNow\(\), todayNow\(\)\]\)/, 'the statuses come from the same Today read');
   assert.match(sw, /label: `All \$\{envWord\('space', \{ many: true \}\)\}`, onPick: showAllSpaces/);
   assert.ok(sw.indexOf('All ${envWord') < sw.indexOf('New ${envWord') && sw.indexOf('New ${envWord') < sw.indexOf('Leave ${word'), 'All, then New, then Leave');

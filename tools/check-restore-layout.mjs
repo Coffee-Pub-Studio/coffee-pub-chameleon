@@ -460,7 +460,7 @@ try {
     await tab.eval(`localStorage.removeItem('app.spaceNav')`);
   });
 
-  await test('the phone drawer (plan-left-nav-layout.md, step 6; decision 8): the menu button opens the left nav with the project\'s card first; a workspace picked there sets the tab bar to its modules and writes the last layout; a fold kept wider never folds it', async () => {
+  await test('the phone drawer (plan-left-nav-cards.md, "Phone"; plan-left-nav-layout.md, decision 8): the menu button opens the left column with the project\'s card, its menu holding Leave; All projects opens the cards in the drawer and Escape closes them; a workspace picked there sets the tab bar to its modules and writes the last layout; a fold kept wider never folds it', async () => {
     const KEYHOOK = `(() => { window.__navWrites = []; const o = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'app.spaceNav') window.__navWrites.push(v); return o.apply(this, arguments); }; try { localStorage.setItem('app.spaceNav', '{"folded":true}'); } catch (e) {} window.__navWrites = []; })()`;
     assert.equal((await api('mia', 'PUT', `/api/spaces/${ctx.trip}/last-layout`, { layout: 'conference' })).status, 200, 'she starts on the Conference');
     const tab = await open(`/#join=${ctx.trip}`, 'mia', 390);
@@ -468,15 +468,36 @@ try {
     await reload(tab);
     const isOpen = () => tab.eval(`document.getElementById('topbar').classList.contains('menu-open')`);
     const tabBar = () => tab.eval(`[...document.querySelectorAll('#modules-menu .sdk-tabbar-tab')].map((b) => b.dataset.builtin || b.dataset.module)`);
-    // Closed: the menu button names the space; no Leave in the tab bar (it is the drawer's), the nav not drawn.
+    // Closed: the menu button names the space; no Leave in the tab bar (it is the project card's menu, in the drawer), the nav not drawn.
     assert.match(await tab.eval(`document.getElementById('nav-toggle').getAttribute('aria-label')`), /^\S.*\. Menu$/, 'the menu button carries the space\'s name');
     assert.equal(await tab.eval(`Boolean(document.getElementById('space-nav')?.getClientRects().length)`), false, 'closed: no nav drawn');
     assert.equal(await tab.eval(`Boolean(document.getElementById('leave-space')?.getClientRects().length)`), false, 'no Leave in the tab bar');
     await tab.click('#nav-toggle');
     await sleep(500);
     assert.equal(await isOpen(), true);
-    const d = await tab.eval(`(() => { const n = document.getElementById('space-nav'); return { inMenu: Boolean(n.closest('#topbar .nav-right')), cls: n.className, focus: document.activeElement?.dataset.place === 'today' && n.contains(document.activeElement), first: n.querySelector('.space-nav-current .sdk-space-card-link[aria-current="true"]') !== null && !n.querySelector('.space-switcher-button'), leave: Boolean(document.getElementById('space-nav-leave')?.getClientRects().length), fold: Boolean(document.getElementById('space-nav-fold')?.getClientRects().length), spaces: [...document.querySelectorAll('#topbar .nav-right [id^="menu-space-"]')].filter((e) => e.getClientRects().length).length }; })()`);
-    assert.deepEqual(d, { inMenu: true, cls: 'space-nav space-nav-drawer', focus: true, first: true, leave: true, fold: false, spaces: 0 }, `the nav in the menu, never folded, your places first (Today focused, Model 6), then the project's card (no switcher), Leave in it, no fold button (${JSON.stringify(d)})`);
+    const d = await tab.eval(`(() => { const n = document.getElementById('space-nav'); return { inMenu: Boolean(n.closest('#topbar .nav-right')), cls: n.className, focus: document.activeElement?.dataset.place === 'today' && n.contains(document.activeElement), first: n.querySelector('.space-nav-current .sdk-space-card-link[aria-current="true"]') !== null && !n.querySelector('.space-switcher-button'), leave: Boolean(document.getElementById('space-nav-card-menu')?.getClientRects().length) && !document.getElementById('space-nav-leave'), fold: Boolean(document.getElementById('space-nav-fold')?.getClientRects().length), spaces: [...document.querySelectorAll('#topbar .nav-right [id^="menu-space-"]')].filter((e) => e.getClientRects().length).length }; })()`);
+    assert.deepEqual(d, { inMenu: true, cls: 'space-nav space-nav-drawer', focus: true, first: true, leave: true, fold: false, spaces: 0 }, `the nav in the menu, never folded, your places first (Today focused, Model 6), then the project's card (no switcher) with its menu button and no Leave in the foot, no fold button, no space entries of the menu's own (${JSON.stringify(d)})`);
+    // The card's menu: Leave <space>, as wide.
+    await tab.click('#space-nav-card-menu');
+    await sleep(400);
+    assert.deepEqual(await tab.eval(`[...document.querySelectorAll('.host-menu [role="menuitem"]')].map((e) => e.textContent.trim())`), ['Leave trip'], 'the card\'s menu holds Leave');
+    assert.equal(await isOpen(), true, 'the drawer stays open under the card\'s menu');
+    await tab.key('Escape');
+    await sleep(300);
+    // All projects: the cards and the deck in the drawer, which stays open; Escape closes them first, then the drawer.
+    if (!(await isOpen())) { await tab.click('#nav-toggle'); await sleep(500); }
+    await tab.click('#space-nav-all');
+    await sleep(400);
+    const all = await tab.eval(`(() => { const vis = (e) => Boolean(e && e.getClientRects().length); return { open: document.getElementById('topbar').classList.contains('menu-open'), expanded: document.getElementById('space-nav-all').getAttribute('aria-expanded'), rows: [...document.querySelectorAll('#space-nav .space-nav-spaces .sdk-space-deck-row, #space-nav .space-nav-spaces .sdk-space-card')].filter(vis).length, card: vis(document.querySelector('#space-nav .space-nav-current')) }; })()`);
+    assert.deepEqual([all.open, all.expanded, all.rows > 0, all.card], [true, 'true', true, false], `All projects opens the cards and the deck in the drawer, which stays open (${JSON.stringify(all)})`);
+    await tab.key('Escape');
+    await sleep(300);
+    assert.deepEqual([await isOpen(), await tab.eval(`document.getElementById('space-nav-all').getAttribute('aria-expanded')`)], [true, 'false'], 'Escape closes All projects first, the drawer stays');
+    await tab.key('Escape');
+    await sleep(300);
+    assert.equal(await isOpen(), false, 'a second Escape closes the drawer');
+    await tab.click('#nav-toggle');
+    await sleep(500);
     // Pick a locked workspace (the Calendar's): the tab bar is its modules, written once as the last layout, the drawer closes.
     const rows = await tab.eval(`[...document.querySelectorAll('#space-nav [data-layout-tab]')].map((b) => b.dataset.layoutTab)`);
     assert.ok(rows.includes('calendar'), `the Calendar is a row (${rows.join(', ')})`);
@@ -512,6 +533,42 @@ try {
     assert.equal(await shown(tab), other, 'a reload opens the workspace picked last');
     assert.equal(await tab.eval(`window.__navWrites.length`), 0, 'the drawer never writes the fold key');
     await tab.eval(`localStorage.removeItem('app.spaceNav')`);
+  });
+
+  await test('the phone drawer out of a project (plan-left-nav-cards.md, "Phone", step 5): on Home at 390 the menu button opens the same column, your places, the Projects heading, the deck; the phone menu lists no spaces, home or New of its own; a tap spreads the deck with the tapped row kept in place, and a tap on a spread row opens that project', async () => {
+    const tab = await open('/', 'mia', 390);
+    await tab.waitFor('.space-choice');
+    await tab.cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }, tab.sid);
+    await sleep(1200);
+    const isOpen = () => tab.eval(`document.getElementById('topbar').classList.contains('menu-open')`);
+    assert.equal(await tab.eval(`document.getElementById('nav-toggle').getAttribute('aria-label')`), 'Menu', 'out of a project the menu button carries no name');
+    await tab.click('#nav-toggle');
+    await sleep(600);
+    const d = await tab.eval(`(() => { const vis = (e) => Boolean(e && e.getClientRects().length); const n = document.getElementById('space-nav'); return { inMenu: Boolean(n.closest('#topbar .nav-right')), cls: n.className, today: vis(n.querySelector('a[data-place="today"]')), heading: vis(document.getElementById('space-nav-projects')), all: vis(document.getElementById('space-nav-all')), rows: [...n.querySelectorAll('.sdk-space-deck-row, .space-nav-spaces .sdk-space-card')].filter(vis).length, own: [...document.querySelectorAll('#topbar .nav-right > [id^="menu-space-"], #topbar .nav-right > #menu-home, #topbar .nav-right > #menu-new-space, #topbar .nav-right > [id^="menu-dest-"]')].filter(vis).length, foot: vis(n.querySelector('.space-nav-foot')) }; })()`);
+    assert.deepEqual(d, { inMenu: true, cls: 'space-nav space-nav-drawer', today: true, heading: true, all: false, rows: d.rows, own: 0, foot: false }, `the column in the menu out of a project, no menu entries of its own beside it, no empty foot (${JSON.stringify(d)})`);
+    assert.ok(d.rows >= 2, `the projects are drawn (${d.rows})`);
+    const tap = async (sel, i) => {
+      const r = await tab.eval(`(() => { const e = document.querySelectorAll(${JSON.stringify(sel)})[${i}]; const b = e.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + Math.min(12, b.height / 2) }; })()`);
+      await tab.cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: r.x, y: r.y }] }, tab.sid);
+      await tab.cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }, tab.sid);
+    };
+    const deckRow = '#space-nav .sdk-space-deck-row';
+    const deckRows = await tab.eval(`document.querySelectorAll(${JSON.stringify(deckRow)}).length`);
+    assert.ok(deckRows >= 2, `a deck of two or more (${deckRows})`);
+    const top = () => tab.eval(`Math.round(document.querySelectorAll(${JSON.stringify(deckRow)})[1].getBoundingClientRect().top)`);
+    const before = await top();
+    await tap(deckRow, 1);
+    await sleep(600);
+    const spread = await tab.eval(`document.querySelector('#space-nav .sdk-space-deck').classList.contains('is-open')`);
+    assert.equal(spread, true, 'a first tap spreads the deck');
+    assert.ok(Math.abs((await top()) - before) <= 1, `the tapped row keeps its place (${before} to ${await top()})`);
+    assert.equal(await isOpen(), true, 'the drawer stays open');
+    const want = await tab.eval(`document.querySelectorAll(${JSON.stringify(deckRow)})[1].querySelector('.sdk-space-deck-name').textContent`);
+    const heights = await tab.eval(`[...document.querySelectorAll('#space-nav .sdk-space-deck-link')].map((a) => Math.round(a.getBoundingClientRect().height))`);
+    assert.ok(heights.every((h) => h >= 44), `every spread row is a 44px target (${heights.join(', ')})`);
+    await tap(deckRow, 1);
+    await sleep(2500);
+    assert.equal(await tab.eval(`(document.getElementById('nav-toggle').getAttribute('aria-label') || '').replace(/\. Menu$/, '')`), want, 'a tap on a spread row opens that project');
   });
 
   await test('each workspace row\'s faces and caret sit over the row\'s right end, never under it: after the nav is expanded from folded, after folding and expanding again, and in the phone drawer', async () => {

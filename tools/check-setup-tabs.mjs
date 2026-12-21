@@ -506,7 +506,7 @@ try {
     assert.equal(ownerAsked.rememberLast, false);
     assert.equal((await layoutsAs('sam')).rememberLast, false, 'off by default for the member');
     const sheetOf = async (page, narrow = false) => {
-      if (narrow) { await page.click('#nav-toggle'); await page.waitFor('#space-nav-leave'); await sleep(400); } // a phone: the nav is the drawer
+      if (narrow) { await page.click('#nav-toggle'); await page.waitFor('#space-nav-card-menu'); await sleep(400); } // a phone: the nav is the drawer
       await page.click('#space-nav-add');
       await sleep(300);
       await page.click('.host-menu [role="menuitem"]', 'Manage tabs');

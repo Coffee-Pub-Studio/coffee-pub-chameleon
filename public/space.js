@@ -1,9 +1,9 @@
 // The call page: players see and hear each other.
 import { Room, RoomEvent, Track, createLocalTracks } from '/lib/livekit-client.esm.mjs';
-import { loadBranding, api, noticeToast, showNote, actionToast, undoToast, renderTopbar, setTopbarLocation, setPresentSpace, setInSpace, setMenuNav, closeNavMenu, openSwitcher as openSpaceSwitcher, openDestination, destinationsNow, setColumnOn, refreshNotices, iconClasses, spaceCrumbIcon, hasOwnerRights, word, verb, applyWords, followTheme, getIcons, setSpaceLook, clearSpaceLook } from '/brand.js';
+import { loadBranding, api, noticeToast, showNote, actionToast, undoToast, renderTopbar, setTopbarLocation, setPresentSpace, setInSpace, closeNavMenu, openSwitcher as openSpaceSwitcher, openDestination, destinationsNow, setColumnOn, refreshNotices, iconClasses, spaceCrumbIcon, hasOwnerRights, word, verb, applyWords, followTheme, getIcons, setSpaceLook, clearSpaceLook } from '/brand.js';
 import { anchorSegments, layoutTabs, layoutIconChoices, iconMatches, gridStep, pageOpens, asidePlaceholder, mayMakeSpace } from '/primary-nav.js';
 import { createSpaceNav, menuCaretHtml } from '/space-nav.js';
-import { wireLeftColumn } from '/left-column.js';
+import { wireLeftColumn, columnDrawer } from '/left-column.js';
 import { openPhaseSheet, FACT_CHIPS_HIDDEN_AT } from '/phase-sheet.js';
 import { createSpaceSetup, setupAddress, CONFIGURATION_LABEL, resetTabsWords, resetTabsDone } from '/space-setup.js';
 import { pageBanner, placeBanner, removeBanner } from '/page-banner.js';
@@ -166,9 +166,9 @@ let placeStatusStrip = () => {};
 const spaceNav = createSpaceNav({
   onAdd: (from) => openNewWorkspaceMenu(from), // the plus in the foot: its menu, never a workspace made on the press
   onFold: () => spaceNavFolded(),
-  onLeave: () => leaveSpace(), // the phone drawer's Leave (step 6): the tab bar's Leave was, with its question on a call
   onPlace: (id, href) => goToPlace(id, href), // your places (Model 6): Home and the destinations without dropping a call
-  // The open project's cover card's menu (plan-left-nav-cards.md, "In a project"): Leave <space>, what the switcher's last entry did.
+  // The open project's cover card's menu (plan-left-nav-cards.md, "In a project"): Leave <space>, what the switcher's last entry did,
+  // wide and in the phone drawer (its question on a call is leaveSpace's).
   onCardMenu: (from) => openHostMenu(from, [{ icon: 'right-from-bracket', label: `Leave ${word('space')}`, onPick: () => leaveSpace() }]),
 });
 spaceBodyEl.prepend(spaceNav.el);
@@ -1814,8 +1814,9 @@ function registerWordTools() {
   if (nav.get('module-chooser')) nav.register({ ...nav.get('module-chooser'), label: word('module', { many: true, cap: true }) });
   nav.register({ ...SPACE_TOOL, id: 'recall-button', order: 51, icon: 'people-arrows', label: 'Pull participants back', title: `Give everyone in a Private Conversation from this ${word('space')} a 10 second warning, then pull them back`, labelled: true, workspace: 'every', visible: () => recallWanted(), onClick: recallParticipants });
   // Leave is in the space bar only where the bar is the phone's tab bar (plan-one-bar.md, step 5 and decision 3) and the
-  // phone drawer is not drawn (a guest, an aside); where it is, Leave is the drawer's last row (plan-left-nav-layout.md,
-  // step 6). Wider, it is the last entry of the space switcher (brand.js, through app:enter-space { action: 'leave' } below).
+  // phone drawer is not drawn (a guest, an aside, Set up open for an owner); where it is, Leave is the project's cover card's
+  // menu in the drawer (plan-left-nav-cards.md, "Phone"), as it is in the wide column. An aside's switcher has it as its last
+  // entry (brand.js, through app:enter-space { action: 'leave' } below).
   nav.register({ bar: 'secondary', zone: 'right', group: 'leave', groupOrder: 999, id: 'leave-space', order: 999, phone: 'bar', short: 'Leave', icon: 'right-from-bracket', label: `Leave ${word('space')}`, visible: () => phoneWidth() && !spaceDrawerShown(), onClick: () => leaveSpace() });
   tabRole('leave-space', 'leave'); // the readable red in the tab bar
 }
@@ -3763,18 +3764,18 @@ placeStatusStrip(phoneWidth());
 // --- the switcher and the left nav (plan-one-bar.md, decisions 6, 9 and 10; plan-left-nav-layout.md, decision 1, step 4;
 // plan-left-nav-cards.md, step 3) --
 // In a space wider than a phone the left nav (public/space-nav.js) holds All projects and the space's cover card (its menu:
-// Leave), with the workspaces in it; the switcher (`space-switcher`, the space's name and a caret, its menu the shared one) is
-// the phone's top bar's alone (until plan-left-nav-cards.md, step 5), and Set up's name input's place. Then the workspaces (the owner's, then the workspaces this person added: plan-layout-views.md,
+// Leave), with the workspaces in it; on a phone the same column is the menu's drawer (step 5, syncSpaceNav). The switcher
+// (`space-switcher`, the space's name and a caret, its menu the shared one) is an aside's top bar's alone, at any width, and
+// Set up's name input's place. Then the workspaces (the owner's, then the workspaces this person added: plan-layout-views.md,
 // plan-workspaces.md, further down) with the modules of the one shown under it, New workspace, and Set up at its foot; the
 // top bar is the logo and the environment's name at its left and the tools at its right, its middle empty (the breadcrumb
 // is not drawn beside the nav, and the Spaces slot leaves the bar, setInSpace); the phase chip is the status strip's, right
 // of the nav (plan-space-status-strip.md). Calendar and Map are layouts: their composite on the canvas, beside the
 // always-on column, with no Away. No left nav for a guest (the bar is the name alone, the breadcrumb), in an aside (its bar
-// is the switcher, Rejoin call at the right and your picture) or while Home is shown. On a phone (step 8) the one row is
-// the switcher (the breadcrumb is not drawn beside it at any width), the bell and the menu (the chip is the status strip's
-// line under it); there are no workspaces there: the tab bar holds a tab per module open, Calendar and Map as their
-// composites' tabs (canvas.js), and the column is not drawn. The switcher and Set up are the registry's where the nav is not
-// drawn, and the nav's where it is (syncSpaceNav, below).
+// is the switcher, Rejoin call at the right and your picture). On a phone the one row is the menu button carrying the
+// project's name, the bell (the chip is the status strip's line under it); the tab bar holds a tab per module open, Calendar
+// and Map as their composites' tabs (canvas.js), and the column is the menu's drawer. The switcher and Set up are the
+// registry's where the nav is not drawn, and the nav's where it is (syncSpaceNav, below).
 const oneBar = () => Boolean(currentSpace) && !viewingHome && !guestToken && me?.role !== 'guest';
 // The Workspace's tools (Full screen, Pop out, a module's: nav-bar.js, `workspace: 'only'`) show on every layout tab
 // alike (plan-layout-views.md, decision 5, step 3). Only an aside hides them (an aside has no layouts); on a phone the tab
@@ -5185,37 +5186,32 @@ function openNewWorkspaceMenu(from) {
 // (updateCrumb), and as the workspaces change (renderLayoutTabs).
 // Model 6 (plan-top-level-models.md; Thomas, 2026-12-20): the nav is the one left column, on Home too. Wider than a phone it is
 // drawn for everyone signed in who is not a guest, on Home and in a space, never in an aside's canvas (whose bar is the call's).
-// In a space it holds the space's switcher, workspaces and Set up (columnHolds); on Home no space is open, so it shows
-// "Choose a <space>" (left-column.js). Your places sit above either.
+// In a space it holds the project's cover card, workspaces and Set up (columnHolds); on Home no space is open, so it shows the
+// cover cards and the deck (left-column.js). Your places sit above either. On a phone it is the menu's drawer (below).
 const columnPerson = () => Boolean(me) && me.role !== 'guest' && !guestToken && !guestMode;
 const columnHolds = () => oneBar() && !inAside();
 function spaceNavShown() {
   return columnPerson() && !phoneWidth() && !(oneBar() && inAside());
 }
-// The phone drawer (step 6, "Phones"): the same nav, in the top bar's menu (the registry's right zone: brand.js's panel, opened
-// by the menu button, which then carries the space's name), on a phone where the nav would be drawn wider: never for a guest,
-// in an aside or while Home is shown, which keep today's phone menu and tab bar. The drawer shows what the column shows in a
-// project (All projects, the cover card and its workspaces); Set up stays the menu's own entry; Leave leaves the tab bar for
-// the drawer's foot. While Set up is open for someone who may
-// rename the space, the phone is as before the drawer: the switcher in the top bar holds the name's input (placeSetupName),
-// so the name is edited where it is read, and the drawer is back once Set up closes (both run updateCrumb).
+// The phone drawer (plan-left-nav-cards.md, "Phone", step 5): the same column, in the top bar's menu (left-column.js
+// columnDrawer), on a phone wherever the column would be drawn wider: on Home (the cover cards and the deck) and in a project
+// (All projects and the project's card, whose menu holds Leave; the menu button carries the project's name). Never for a guest
+// or in an aside, whose phone bar keeps the switcher and the tab bar's Leave. Set up stays the menu's own entry. While Set up is
+// open for someone who may rename the space, the phone is as before the drawer: the switcher in the top bar holds the name's
+// input (placeSetupName), so the name is edited where it is read, and the drawer is back once Set up closes (both run updateCrumb).
 function spaceDrawerShown() {
-  return oneBar() && !inAside() && phoneWidth() && !(settingUp && hasOwnerRights(me));
+  return columnPerson() && phoneWidth() && !(oneBar() && inAside()) && !(settingUp && hasOwnerRights(me));
 }
-const DRAWER_TOOL = { id: 'space-nav', bar: 'primary', zone: 'right', group: 'menu-where', order: 1.5, element: spaceNav.el, visible: () => spaceDrawerShown() };
+const setColumnDrawer = columnDrawer(spaceNav);
 syncSpaceNav = () => {
   const on = spaceNavShown();
   const drawer = !on && spaceDrawerShown();
   const held = columnHolds();
   for (const body of new Set([document.body, topbarEl.ownerDocument.body])) body.classList.toggle('space-nav-on', on && held);
-  if (drawer) {
-    if (!nav.get('space-nav')) nav.register(DRAWER_TOOL); // into the menu
-  } else if (nav.get('space-nav')) {
-    nav.unregister('space-nav'); // out of the menu: back first in #space-body
-  }
-  const host = held || !homeBodyEl ? spaceBodyEl : homeBodyEl; // in a space beside the work area, else beside Home
+  // Into the menu, or out of it and back first in #space-body (in a space, beside the work area) or #home-body (beside Home).
+  setColumnDrawer(drawer, { name: held ? spaceName : '', visible: () => spaceDrawerShown() });
+  const host = held || !homeBodyEl ? spaceBodyEl : homeBodyEl;
   if (!drawer && (spaceNav.el.parentNode !== host || host.firstElementChild !== spaceNav.el)) host.prepend(spaceNav.el);
-  spaceNav.setDrawer(drawer);
   if (!drawer) spaceNav.el.hidden = !on;
   setColumnOn(on);
   leftColumn?.paint();
@@ -5234,9 +5230,7 @@ syncSpaceNav = () => {
   } else if (!nav.get('setup')) nav.register(SETUP_TOOL);
   paintSetupTool();
   if (held) spaceNav.setName(spaceName); // else the column's own name (left-column.js)
-  setMenuNav(drawer ? spaceName : ''); // the menu button carries the space's name while it opens the drawer
   spaceNav.showAdd({ shown: (on || drawer) && held && mayAddWorkspace(), full: ownFull(), hint: ownFullHint() });
-  spaceNav.showLeave({ shown: drawer, label: `Leave ${word('space')}` });
   spaceNav.watch(spaceNav.el.ownerDocument.defaultView); // the fold follows the width of the window the nav is in (popped out)
   spaceNav.nameRows(); // folded, the rows just drawn name themselves with the tooltip
 };

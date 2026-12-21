@@ -279,11 +279,12 @@ let asksWaiting = 0; // the agents' delete asks waiting for this person's answer
 let presentSpace = null; // the space this page is present in (an aside's parent in an aside); the space page says so
 let inSpace = false; // the space page showing a space (plan-one-bar.md, step 7): its one bar has the switcher in the Spaces slot's place
 // A page whose tabs are in the top bar (renderPageBar(), a control marked data-top-bar: Manage, #262): the bar is the
-// page's, so the Spaces slot and the switcher's entries in the phone menu leave it, and the anchor names the page.
+// page's, so the Spaces slot leaves it, and the anchor names the page.
 let pageTabsInBar = false;
-// The space page's left nav as the phone menu's drawer (plan-left-nav-layout.md, step 6; setMenuNav): the space's name, or ''
-// when the menu is the plain one. While set, the menu button carries the name, and the switcher's own entries (the spaces,
-// asks, New <space>) leave the menu: the drawer's switcher at its top holds them.
+// The left column as the phone menu's drawer (plan-left-nav-cards.md, "Phone"; setMenuNav): `menuDrawer` while the menu holds
+// it, and `menuNavName`, the open project's name ('' out of a project), which the menu button then carries. While the drawer is
+// in the menu, the menu's own places (home, the destinations, New <space>) leave it: the drawer's places, cards and New hold them.
+let menuDrawer = false;
 let menuNavName = '';
 let bar = { adminHref: '/admin', withThemeSwitch: true, guest: false, hostConsole: false };
 
@@ -328,13 +329,14 @@ export function setColumnOn(on) {
   columnOn = Boolean(on);
   nav.draw('primary');
 }
-// The space page says when its left nav is the phone menu's drawer (plan-left-nav-layout.md, step 6, board G phone): `name`,
-// the space's name, which the menu button then carries beside its icon, right after the logo, where the switcher was (the
-// switcher is the drawer's, at its top); '' for the plain menu, the button back at the bar's end. The menu's own behaviour
-// (open, Escape, a press outside, the focus) is the same either way (wireNavMenu).
-export function setMenuNav(name) {
+// A page says when its left column is the phone menu's drawer (plan-left-nav-cards.md, "Phone"; left-column.js columnDrawer):
+// `drawer`, and `name`, the open project's name, which the menu button then carries beside its icon, right after the logo; ''
+// out of a project, the button at the bar's end as for the plain menu. The menu's own behaviour (open, Escape, a press outside,
+// the focus) is the same either way (wireNavMenu).
+export function setMenuNav({ drawer = false, name = '' } = {}) {
   const next = String(name || '').trim();
-  if (next === menuNavName) return;
+  if (next === menuNavName && Boolean(drawer) === menuDrawer) return;
+  menuDrawer = Boolean(drawer);
   menuNavName = next;
   paintMenuToggle();
   nav.draw('primary');
@@ -461,8 +463,8 @@ function refreshWords() {
 // orders 1 to 8), Spaces (the home word and the switcher's caret) and the anchor (the breadcrumb, then the status line),
 // one group, `where` (plan-two-zone-nav.md). The right zone: the bell, then you (your picture, which opens the profile
 // menu), a divider between; online people come before the bell in a later step. On a phone, the destinations and Spaces
-// leave the bar and the menu (the right zone) holds the environment's name, home and the switcher's entries, the
-// destinations, then you and the profile menu's entries; the bell stays (phone: 'bar').
+// leave the bar and the menu (the right zone) holds the environment's name, then the left column as a drawer where the page
+// draws one (setMenuNav), else home and the destinations, then you and the profile menu's entries; the bell stays (phone: 'bar').
 function registerSystemTools(header) {
   const doc = header.ownerDocument;
   const { guest, hostConsole } = bar;
@@ -494,15 +496,15 @@ function registerSystemTools(header) {
   status.id = 'topbar-status';
   nav.register({ id: 'topbar-status', bar: 'primary', zone: 'left', group: 'where', order: 11, element: status });
   if (guest || hostConsole) return; // a guest's bar is the logo, the name and the anchor; the host console's is its own
-  // The phone menu's own entries, first: the environment's name, then home and the switcher's entries (refreshed as
-  // the menu opens), then "+ New" for everyone who may make a space (mayMakeSpace).
+  // The phone menu's own entries, first: the environment's name, then home, then "+ New" for everyone who may make a space
+  // (mayMakeSpace). Home and New leave the menu while it holds the left column's drawer, whose places and cards hold them.
   const envName = doc.createElement('span');
   envName.className = 'nav-menu-heading';
   envName.dataset.brand = 'environmentName';
   envName.textContent = byId('brand-home-link')?.querySelector('[data-brand="environmentName"]')?.textContent || '';
   nav.register({ id: 'menu-environment', bar: 'primary', zone: 'right', group: 'menu-where', groupOrder: 1, order: 1, element: envName, visible: inMenuOnly });
-  nav.register({ id: 'menu-home', bar: 'primary', zone: 'right', group: 'menu-where', order: 2, icon: 'house', label: word('home'), href: '/', target: '_top', visible: inMenuOnly });
-  nav.register({ id: 'menu-new-space', bar: 'primary', zone: 'right', group: 'menu-new', groupOrder: 2, order: 1, icon: 'plus', label: `New ${envWord('space')}`, visible: () => inMenuOnly() && mayMakeSpace(account?.role) && !menuNavName, onClick: newSpace });
+  nav.register({ id: 'menu-home', bar: 'primary', zone: 'right', group: 'menu-where', order: 2, icon: 'house', label: word('home'), href: '/', target: '_top', visible: () => inMenuOnly() && !menuDrawer });
+  nav.register({ id: 'menu-new-space', bar: 'primary', zone: 'right', group: 'menu-new', groupOrder: 2, order: 1, icon: 'plus', label: `New ${envWord('space')}`, visible: () => inMenuOnly() && mayMakeSpace(account?.role) && !menuDrawer, onClick: newSpace });
   loadDestinations({ wide: () => wide() && signedIn(), inMenuOnly });
   // The bell: the unread module notices, and the module updates for owners and the admin (decisions 9 and 18).
   const bell = doc.createElement('button');
@@ -585,7 +587,7 @@ async function loadDestinations({ wide, inMenuOnly }) {
     // In a space the view (space.js, the menu's first entries on a phone) is the one entry: not two Calendars in one menu.
     // Only the places the person keeps on (their profile's Left nav, space-nav.js placeOn), as the wide column shows them.
     const id = menu.id.slice('menu-dest-'.length);
-    for (const [t, visible] of [[menu, () => inMenuOnly() && !inSpace && placeOn(id, placeChoice())]]) {
+    for (const [t, visible] of [[menu, () => inMenuOnly() && !inSpace && !menuDrawer && placeOn(id, placeChoice())]]) {
       const { current, overlay, href, ...tool } = t;
       const el = nav.register({ ...tool, bar: 'primary', href: keepingQuery(href), visible, onClick: () => markDestinations() });
       destinationIds.add(tool.id);
@@ -680,8 +682,6 @@ async function presenceNow() {
     return null;
   }
 }
-// The phone menu's rows are words alone (no room for portraits there), so they keep the words; the space menu shows the people instead.
-const hereHint = (e) => [e.here ? 'You are here' : '', e.count ? `${e.count} here` : ''].filter(Boolean).join(' · ');
 // Join a space from the menu, then enter it like any of mine.
 async function joinFromMenu(id) {
   try {
@@ -741,7 +741,8 @@ function showAllSpaces() {
 }
 // The switcher (Model 6): every space of the person's by name, in Today's order (what needs them first, as Home's cards), each
 // with its status as a tag (spaceStatusWords: a call live, late, needs you) and who is there; then All <spaces>, New <space>
-// and, while present in one, Leave <space>.
+// and, while present in one, Leave <space>. Opened only where no left column is drawn (plan-left-nav-cards.md): the Spaces
+// slot's caret on a page with no column (Manage, Profile), and an aside's switcher in the top bar (space.js), at any width.
 export async function openSwitcher(trigger) {
   const [data, today] = await Promise.all([presenceNow(), todayNow()]);
   const rows = Array.isArray(today?.spaces) ? today.spaces : [];
@@ -762,29 +763,9 @@ export async function openSwitcher(trigger) {
   openHostMenu(trigger, items);
 }
 // What the left column's projects do (public/left-column.js; plan-left-nav-cards.md, "What the switcher's menu held"): the same
-// presses as the switcher's menu, which the phone's top bar still opens (its switcher and the Spaces slot's caret).
+// presses as the switcher's menu, which is still opened where no column is drawn (openSwitcher, above).
 export { pickSpace, joinFromMenu, askFromMenu, newSpace, showAllSpaces };
 export const mayMakeSpaceNow = () => mayMakeSpace(account?.role);
-// The switcher's entries in the phone menu, asked again each time the menu opens. Not Leave: on a phone the space
-// bar is the tab bar and keeps its Leave (plan-one-bar.md, decision 3).
-let menuSpaceIds = new Set();
-async function refreshMenuSpaces() {
-  const data = await presenceNow();
-  if (!data) return;
-  const entries = switcherEntries({ spaces: data.spaces, users: data.users, present: presentSpaceNow() }).filter((e) => !e.leave);
-  const asks = askRows(data);
-  const keep = new Set([...entries.filter((e) => !e.join).map((e) => `menu-space-${e.id}`), ...asks.map((r) => `menu-space-ask-${r.id}`)]);
-  for (const id of menuSpaceIds) if (!keep.has(id)) nav.unregister(id);
-  menuSpaceIds = keep;
-  asks.forEach((r, i) => {
-    const item = askItem(r);
-    nav.register({ id: `menu-space-ask-${r.id}`, bar: 'primary', zone: 'right', group: 'menu-where', order: 950 + Math.min(i, 40), icon: 'hand', label: `${r.name} (${item.hint})`, visible: () => onPhone() && account !== null && !pageTabsInBar && !menuNavName, ...(item.disabled ? {} : { onClick: item.onPick }) });
-  });
-  entries.filter((e) => !e.join).forEach((e, i) => {
-    const hint = hereHint(e);
-    nav.register({ id: `menu-space-${e.id}`, bar: 'primary', zone: 'right', group: 'menu-where', order: 3 + Math.min(i, 900), icon: entryIcon(e.icon), label: hint ? `${e.name} (${hint})` : e.name, visible: () => onPhone() && account !== null && !pageTabsInBar && !menuNavName, onClick: () => pickSpace(e.id) });
-  });
-}
 // A pick: the space page enters it or goes back to it (app:enter-space, the space page underneath when this page is
 // over a call); any other page goes to the space page, which enters it. `action: 'leave'` (the switcher's last entry)
 // is the space page's alone: it leaves, as its Leave button did; with no space page to take it, nothing happens.
@@ -920,7 +901,6 @@ function wireNavMenu(header) {
   const setOpen = (on, { focus = false } = {}) => {
     const wasOpen = isOpen();
     if (on) nav.draw('primary'); // what shows in it is decided as it opens (View profile and Sign out follow your picture)
-    if (on && !wasOpen) refreshMenuSpaces(); // the switcher's entries, with who is where now
     header.classList.toggle('menu-open', on);
     toggle.setAttribute('aria-expanded', String(on));
     // The menu comes before its button in the markup, so Tab from the button would go into the page: opening it
@@ -935,14 +915,16 @@ function wireNavMenu(header) {
   });
   closeMenuNow = ({ focus = false } = {}) => { if (isOpen()) setOpen(false, { focus }); };
   // A press anywhere closes it, a pick in it too, but not a press in it on a control that opens a menu of its own (the
-  // drawer's switcher, a workspace's chevron): that menu hangs off the control, which has to stay drawn.
+  // drawer's project card menu, a workspace's chevron: that menu hangs off the control, which has to stay drawn) or opens a
+  // part of the drawer in place (All projects, aria-controls).
   header.ownerDocument.addEventListener('click', (event) => {
     if (event.target.closest('#nav-toggle')) return;
-    if (menu.contains(event.target) && event.target.closest('[aria-haspopup]')) return;
+    if (menu.contains(event.target) && event.target.closest('[aria-haspopup], [aria-controls]')) return;
     setOpen(false);
   });
   header.ownerDocument.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && isOpen()) setOpen(false, { focus: menu.contains(event.target.ownerDocument.activeElement) });
+    // Not an Escape something in the drawer took first (All projects closing back to the project's card).
+    if (event.key === 'Escape' && isOpen() && !event.defaultPrevented) setOpen(false, { focus: menu.contains(event.target.ownerDocument.activeElement) });
   });
   // Focus leaving the menu and its button (Shift+Tab back into the crumb, Tab on from the button into the page) closes it;
   // into a menu opened from a control in it (the drawer's switcher: the shared menu, host-menu.js) it stays open.
