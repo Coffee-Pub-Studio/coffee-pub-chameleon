@@ -73,6 +73,7 @@ const { Ai, AiError, listModelsFor, managedOffer, MANAGED_PROVIDERS } = require(
 const objectFormat = require('./object-format');
 const { presenceView, belongsToSpace } = require('./presence-view');
 const spaceAccess = require('./space-access');
+const { isTint, spaceTone } = require('./tints');
 const { mergeCall, cleanAwayMessage } = require('./live');
 const { streamWriter } = require('./stream-write');
 const destinations = require('./destinations');
@@ -2245,11 +2246,14 @@ function requestSpacesFor(viewer, spaces) {
   const who = { key: viewer.key };
   return spaces.filter((r) => spaceAccess.mayRequest(viewer, r)).map((r) => {
     const asked = Boolean(access.pendingOf(r.id, who));
-    return { ...spaceAccess.requestView(r, asked), ...(!asked && access.lastAnswer(r.id, who)?.state === 'denied' ? { answer: 'denied' } : {}) };
+    return { ...spaceAccess.requestView(r, asked), tone: spaceTone(r), ...(!asked && access.lastAnswer(r.id, who)?.state === 'denied' ? { answer: 'denied' } : {}) };
   });
 }
+// A space with its colour resolved (server/tints.js spaceTone: the one chosen, else the one its id gives), as every answer that
+// lists or draws a space carries it (plan-left-nav-cards.md, "The stored colour"). The Lobby has none.
+const withTone = (space) => (!space || space.isLobby || space.id === LOBBY ? space : { ...space, tone: spaceTone(space) });
 function shownSpace(req, space) {
-  const general = withoutBudget(space);
+  const general = withTone(withoutBudget(space));
   if (!general) return general;
   const shown = { ...general, template: general.template || null }; // the id the space chose, or null: the environment's
   if (!general.guestToken || maySeeGuestLink(currentUser(req), general)) return shown;
@@ -2269,7 +2273,7 @@ function moderates(user, space) {
 // of that space), without the budget for anyone else (a member's guest link).
 const answeredSpace = (req, space) => {
   const user = currentUser(req);
-  return hasOwnerRights(user) || moderates(user, space) ? withWelcomeChoice(space) : withoutBudget(space);
+  return withTone(hasOwnerRights(user) || moderates(user, space) ? withWelcomeChoice(space) : withoutBudget(space));
 };
 // A space as its editors read it: the welcome note's "how often" always stated, the default ones too (stored as nothing).
 function withWelcomeChoice(space) {
@@ -6582,7 +6586,7 @@ app.post('/api/spaces', (req, res) => {
   // Its template's starter content, once, as the person who made it (fillStarter). Nothing awaits between the two, so
   // two spaces made at once each get their own, and nothing else reaches a space before it has its starter content.
   fillStarter(made, user, { skip: wanted === false });
-  res.json({ space: store.spaceById(made.id) });
+  res.json({ space: withTone(store.spaceById(made.id)) });
 });
 app.post('/api/spaces/order', requireOwner, (req, res) => {
   res.json({ spaces: store.reorderSpaces((req.body || {}).order) });
@@ -6592,9 +6596,9 @@ app.post('/api/spaces/order', requireOwner, (req, res) => {
 app.get('/api/spaces/:id', requireUser, (req, res) => {
   const space = store.spaceById(req.params.id);
   if (!space || closedTo(req, space)) return res.status(entryStatus(req, space)).json(entryBody(req, space, `no such ${word('space')}`));
-  if (isOwner(req)) return res.json({ space: withWelcomeChoice({ ...space, template: space.template || null }), look: lookView(space.id) });
+  if (isOwner(req)) return res.json({ space: withTone(withWelcomeChoice({ ...space, template: space.template || null })), look: lookView(space.id) });
   if (!moderates(currentUser(req), space)) return res.status(403).json({ error: `${word('owner', { many: true })} only` });
-  const theirs = { id: space.id, template: space.template || null }; // a moderator reads the template and does not choose it
+  const theirs = { id: space.id, template: space.template || null, tone: spaceTone(space) }; // a moderator reads the template and the colour and chooses neither
   // The name of that same template (the one the owner's list shows), so Set up can say it: never another template's, and none when the space has none or the server no longer has it.
   const own = space.template ? templateFor(currentEnvironment(), space.template) : null;
   if (own && own.name) theirs.templateName = own.name;
@@ -6604,10 +6608,10 @@ app.get('/api/spaces/:id', requireUser, (req, res) => {
 // Owners and the admin change anything; a member ticked as this space's moderator may send `phases` (the dates on
 // the timeline, plan-one-bar.md step 1) and `tabs` (the owner's tabs, plan-workspaces.md decision 22; the first shown tab opens first,
 // plan-settings-cleanup.md decision 12, so there is no `defaultLayout`) and `budget` (the target,
-// plan-budget-module.md, decision 5) and nothing else: any other field in a moderator's body is "owners only". The values go through store.updateSpace's rules, the same as
+// plan-budget-module.md, decision 5) and `tone` (the space's colour, plan-left-nav-cards.md; Thomas, 2026-12-21: "Moderators too") and nothing else: any other field in a moderator's body is "owners only". The values go through store.updateSpace's rules, the same as
 // an owner's. Whether the page may offer Set up comes from /api/me: hasOwnerRights, or
 // user.spaces[<id>].permissions.moderator.
-const MODERATOR_SPACE_FIELDS = ['phases', 'tabs', 'budget', 'closed', 'call'];
+const MODERATOR_SPACE_FIELDS = ['phases', 'tabs', 'budget', 'closed', 'call', 'tone'];
 app.patch('/api/spaces/:id', requireUser, (req, res) => {
   const body = req.body || {};
   if (!isOwner(req)) {
@@ -12867,7 +12871,6 @@ function fileSummaryExtras(summary, value, ref) {
 // The summary of one stored object: only the fields the producer named, trimmed and typed.
 // Priced: it has an actual amount or a planned one.
 const VISIT_STATES = ['want', 'booked', 'visited', 'favorite'];
-const SUMMARY_TINTS = ['blue', 'green', 'teal', 'purple', 'orange', 'pink', 'gold', 'red'];
 const isPriced = (summary) => summary.amount !== undefined || summary.planned !== undefined;
 // Billable: marked `billable: true` (plan-timesheets-invoicing.md, step 1: time entries and costs an invoice may bill).
 const isBillable = (summary) => summary.billable === true;
@@ -12938,7 +12941,7 @@ function objectSummary({ manifest, produce, ref, hide }, id, value, withText = f
   // `color`: a place's own colour, '#rrggbb' (lower case) or one of the eight theme tints by name (plan-places-library.md, step 4;
   // plan-colour-picker.md); a pin takes it before its category's.
   const color = field('color');
-  if (typeof color === 'string' && SUMMARY_TINTS.includes(color)) summary.color = color;
+  if (typeof color === 'string' && isTint(color)) summary.color = color;
   else if (typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color)) summary.color = color.toLowerCase();
   // `phase`: the id of the template phase the object names (plan-templates-redesign.md, decision 38), the shape a phase id has;
   // `progress`: a whole number from 0 to 100. Anything else is left out.

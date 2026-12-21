@@ -25,6 +25,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const door = require('../server/guest-door.js');
 const spaceAccess = require('../server/space-access.js');
+const { spaceTone } = require('../server/tints.js');
 const { AccessRequests, AccessRequestError, readLimits } = require('../server/access-requests.js');
 let n = 0;
 let failed = 0;
@@ -320,8 +321,9 @@ try {
     assert.equal(gl.text.includes('Hidden Trip') || gl.text.includes(ids.closed), false, 'nor in a guest\'s');
   });
 
-  await test('a request-access space shows a stranger its id, name, picture flag and description, and nothing else', async () => {
-    const expect = { id: ids.req, name: 'Secret Trip', description: '<img src=x onerror=alert(1)> Where we go', hasImage: false, request: 'request' };
+  await test('a request-access space shows a stranger its id, name, picture flag, description and colour, and nothing else', async () => {
+    // `tone`: the colour the switcher draws it in (plan-left-nav-cards.md, "The stored colour": presence carries it for a space they may ask to enter).
+    const expect = { id: ids.req, name: 'Secret Trip', description: '<img src=x onerror=alert(1)> Where we go', hasImage: false, request: 'request', tone: spaceTone({ id: ids.req }) };
     const list = await A.call('GET', '/api/spaces', { token: tokens.out1 });
     assert.equal(list.status, 200);
     const mine = list.json.spaces.filter((s) => s.id === ids.req);
@@ -631,14 +633,14 @@ try {
     const list = (await D.call('GET', `/api/spaces/${d.ids.req}/access-requests`, { token: d.tokens.admin })).json.requests;
     for (const r of list) assert.equal((await D.call('POST', `/api/spaces/${d.ids.req}/access-requests/${r.id}`, { token: d.tokens.admin, body: { decision: 'deny' } })).status, 200);
     const acct = (await D.call('GET', '/api/spaces', { token: d.tokens.out1 })).json.spaces.find((s) => s.id === d.ids.req);
-    assert.deepEqual(Object.keys(acct).sort(), ['answer', 'description', 'hasImage', 'id', 'name', 'request']);
+    assert.deepEqual(Object.keys(acct).sort(), ['answer', 'description', 'hasImage', 'id', 'name', 'request', 'tone']);
     assert.deepEqual([acct.request, acct.answer], ['request', 'denied']);
     const pres = (await D.call('GET', '/api/presence', { token: d.tokens.out1 })).json.spaces.find((s) => s.id === d.ids.req);
     assert.deepEqual(pres, acct, 'presence says the same');
     const gs = (await D.call('GET', '/api/guest-door', g)).json.spaces.find((s) => s.id === d.ids.req);
     assert.equal(gs.answer, acct.answer, 'one marker for both');
     const other = (await D.call('GET', '/api/spaces', { token: d.tokens.out2 })).json.spaces.find((s) => s.id === d.ids.req);
-    assert.deepEqual(Object.keys(other).sort(), ['description', 'hasImage', 'id', 'name', 'request'], 'nobody else sees it');
+    assert.deepEqual(Object.keys(other).sort(), ['description', 'hasImage', 'id', 'name', 'request', 'tone'], 'nobody else sees it');
     for (const o of [{ token: d.tokens.out1 }, g]) {
       const again = await dAsk(d.ids.req, o);
       assert.equal(again.status, 429);

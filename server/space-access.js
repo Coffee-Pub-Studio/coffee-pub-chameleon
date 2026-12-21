@@ -15,6 +15,8 @@
 // moderators and the access key; everyone else, its members included, is refused by this same rule. The Lobby is never closed.
 'use strict';
 
+const { spaceTone } = require('./tints');
+
 const ENTRIES = ['invited', 'accounts', 'guests'];
 
 const entryOf = (space) => (space && ENTRIES.includes(space.entry) ? space.entry : 'invited');
@@ -53,8 +55,12 @@ function mayEnterOpen(viewer, space) {
 // told it is closed (and sees it on Home as closed); anyone else is told nothing, as for an id that does not exist.
 const closedFor = (viewer, space) => Boolean(viewer && space && isClosed(space) && !mayEnter(viewer, space) && mayEnterOpen(viewer, { ...space, closed: false }));
 
+// The space's colour as the lists draw it (server/tints.js: the chosen one, else the one its id gives), on each view below. None
+// on the Lobby.
+const toneOf = (space) => (space.isLobby || space.id === 'lobby' ? {} : { tone: spaceTone(space) });
+
 // What a person who is only refused because the space is closed is told of it: its id, name, picture flag and description.
-const closedView = (space) => ({ id: space.id, name: space.name, description: space.description || '', hasImage: Boolean(space.hasImage), entry: entryOf(space), members: [], isLobby: false, closed: true });
+const closedView = (space) => ({ id: space.id, name: space.name, description: space.description || '', hasImage: Boolean(space.hasImage), ...toneOf(space), entry: entryOf(space), members: [], isLobby: false, closed: true });
 
 // Whether `viewer` may ask to enter `space`: it has request access on, is not the Lobby, and the viewer is a signed-in
 // person (not the access key, not a link guest) or a door guest while the door is on, and may not enter it already.
@@ -66,7 +72,7 @@ function mayRequest(viewer, space) {
 }
 
 // A space a person may only ask to enter, as they are told of it: its id, name, picture flag and description, and
-// nothing else (no people, no counts, no phases). `request` is their own request's state: 'request' (may ask) or 'pending'.
+// nothing else (no people, no counts, no phases; the switcher's rows add its colour, index.js requestSpacesFor). `request` is their own request's state: 'request' (may ask) or 'pending'.
 function requestView(space, pending = false) {
   return { id: space.id, name: space.name, description: space.description || '', hasImage: Boolean(space.hasImage), request: pending ? 'pending' : 'request' };
 }
@@ -81,6 +87,7 @@ function openSpaceView(space) {
     name: space.name,
     description: space.description,
     hasImage: Boolean(space.hasImage),
+    ...toneOf(space),
     entry: entryOf(space),
     members: [],
     isLobby: false,

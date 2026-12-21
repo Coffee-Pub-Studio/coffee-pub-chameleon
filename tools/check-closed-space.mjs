@@ -60,7 +60,7 @@ await test('closedFor: refused only because closed; an outsider of an invited sp
   assert.equal(closedFor({ key: 'own', owner: true }, space()), false);
   assert.equal(closedFor({ all: true }, space()), false);
   assert.equal(closedFor({ key: 'mem' }, space({ closed: false })), false);
-  assert.deepEqual(Object.keys(closedView(space({ guestToken: 'secret' }))).sort(), ['closed', 'description', 'entry', 'hasImage', 'id', 'isLobby', 'members', 'name']);
+  assert.deepEqual(Object.keys(closedView(space({ guestToken: 'secret' }))).sort(), ['closed', 'description', 'entry', 'hasImage', 'id', 'isLobby', 'members', 'name', 'tone']);
   assert.deepEqual(closedView(space()).members, []);
 });
 await test('mayRequest: while closed nobody may ask', () => {

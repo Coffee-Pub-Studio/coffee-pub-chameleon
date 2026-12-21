@@ -99,6 +99,7 @@
 const ics = require('./ics');
 const { zoneOk, wallOf, addDays, dayStart, repeatStarts } = require('./busy-times');
 const rules = require('./today-rules');
+const { spaceTone } = require('./tints');
 const { AiError } = require('./ai');
 const { MAX_BRIEF_ROWS, BRIEF_TEXT } = require('./prompts/inputs');
 
@@ -496,7 +497,7 @@ function mountToday(app, deps) {
       const faces = h.people.sort((a, b) => a.since - b.since).slice(0, FACES_MAX)
         .map((p) => ({ key: p.key, name: nameOf(p.key) })).filter((p) => p.name);
       return {
-        id: r.id, name: r.name, icon: spaceIcon(r),
+        id: r.id, name: r.name, icon: spaceIcon(r), tone: spaceTone(r),
         here: h.here, inCall: h.inCall, faces,
         phases: phasesOf(r, today),
         ...factsChips(user, r, today),
