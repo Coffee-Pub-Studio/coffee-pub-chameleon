@@ -65,6 +65,16 @@ What does not exist: a colour per project.
    `public/sdk/system.css`, the Design System pages and `documentation/designsystem/` in the same pull requests that build
    them.
 
+7. **A moderator may also set a project's colour** (Thomas, 2026-12-21). `tone` is added to `MODERATOR_SPACE_FIELDS`, so
+   owners, the admin and the project's moderators may set it. Reason: the colour is how the project reads to everyone in
+   it, and the people who run it should be able to pick it.
+8. **The card's mark is the project's existing square picture**, else the filled initial in its colour (Thomas,
+   2026-12-21). The wide cover picture stays later (step 7).
+9. **Home's project cards take the same mark and cover only, not the whole card** (Thomas, 2026-12-21), so a project's
+   colour reads the same on both.
+10. **The order of the cards changes live** (Thomas, 2026-12-21): a card rises the moment something needs it. The
+    planner's lean, "only on load and refresh", was not taken. How it stays usable is in "The contract", "Live order".
+
 Kept from [plan-top-level-models](plan-top-level-models.md), Model 6 (Thomas, 2026-12-20): your places at the top as
 chosen on the profile; with no project open no card is open (nothing remembered as "last project used"); a mark when other
 projects need the person; picking a project opens it where the person left off; the column folds to 56 px as today.
@@ -80,11 +90,11 @@ in an open card "modules"; in the product they are the project's workspaces, as 
   `color`, because `color` elsewhere holds a picked `#rrggbb`, and `tone-*` is the theme's word for these eight.
 - **No migration:** a space with no `tone` reads as a default worked out from its id: a fixed hash of the id (FNV-1a)
   over the eight in the order above. The same id always gives the same tone. Nothing is written until someone picks one.
-- **Who may set it:** whoever may set the space's name, icon and picture: owners and the admin (open question 1 asks about
-  moderators).
+- **Who may set it:** owners, the admin and the project's moderators (decision 7). A member is refused.
 - **Route:** `PATCH /api/spaces/:id` with `{ "tone": "teal" }`; `{ "tone": null }` clears it back to the default. Through
-  `store.updateSpace`, beside `linkIcon`. Anything else is 400 with "Pick one of the eight colours." A moderator sending it
-  is 403 "owners only", as for `linkIcon`, unless open question 1 adds it to `MODERATOR_SPACE_FIELDS`.
+  `store.updateSpace`, beside `linkIcon`. Anything else is 400 with "Pick one of the eight colours." `tone` is added to
+  `MODERATOR_SPACE_FIELDS`, so a moderator of that project may send it; a member sending it is refused 403, as for
+  `linkIcon`.
 - **Where it is returned, always resolved** (stored, else the default), through one helper `spaceTone(r)` next to
   `spaceIcon(r)`:
   - `GET /api/presence`'s spaces (`describeSpace`), for every space row the person sees, including spaces they may join
@@ -95,7 +105,7 @@ in an open card "modules"; in the product they are the project's workspaces, as 
 - **Travels with the space:** the environment export and import carry it as stored; a set-up agent does not set it in
   step 1.
 - **Check:** `tools/check-space-tone.mjs`: the default is stable and is one of the eight; an owner sets, reads back and
-  clears it; a bad value is 400; a moderator and a member are 403; presence and Today carry it, and a space the person may
+  clears it; a bad value is 400; a moderator of that project may set it and a moderator of another project and a member are refused 403; presence and Today carry it, and a space the person may
   not see gives no row (the existing sight rules, unchanged).
 
 ### The tokens (`public/sdk/system.css`, `design-theme.md`)
@@ -167,6 +177,23 @@ Colour is a fill, a cover or a filled mark only: no edge stripe, no coloured bor
 - On touch, nothing depends on hover: a waiting card is already raised, and every target is at least 44 px on a coarse
   pointer.
 
+### Live order (decision 10)
+
+The cards are in attention order (Today's order) and re-sort as soon as the column learns something changed (a refresh of
+Today and presence). The move must not cost the person their place:
+
+- **Animate the move.** A card slides to its new place (a short transform, about 200 ms); the other cards slide aside.
+  Nothing jumps.
+- **Keep the pointer target stable.** While the pointer is over a card, or a card has keyboard focus, that card is not
+  moved: the re-sort waits until the pointer leaves or focus moves out, then applies at once. A card that rises past the
+  pointer's card may do so; the one under the pointer stays.
+- **Keep keyboard focus on the same card.** Re-sorting moves the existing elements (keyed by project id), never redraws
+  them, so focus and an open menu stay on the same card.
+- **Announce little.** A polite live region says one line only for a card that rose to need the person ("Linden Bakery
+  needs you"). Nothing is announced for other moves, for a card that only changed place, or on first load.
+- **Reduced motion.** Under `prefers-reduced-motion` there is no animation: the card is in its new place at once. The
+  hold rules above still apply.
+
 ### What the switcher's menu held, and where it goes
 
 | Today, in the switcher's menu | With cards |
@@ -188,13 +215,13 @@ Colour is a fill, a cover or a filled mark only: no edge stripe, no coloured bor
   the Projects heading; `hold` places the open project's workspaces inside its card. The fold, the foot, the drawer and
   `app.spaceNav` are unchanged.
 - `public/left-column.js`: reads presence as well as Today (for who is here, join and ask rows) and gives the list to the
-  cards. The order is taken when the page loads and on each refresh, not live, so a card never moves under the pointer.
+  cards. The order is live (see "Live order"): each refresh re-sorts the cards, holding the one under the pointer or focus.
 - `public/brand.js`: the switcher's menu goes wherever the column is drawn. Whatever still calls it afterwards (the phone,
   step 5) is listed by the builder in the pull request.
 - `public/space.js`: the `space-switcher` element goes; `check-nav` and `check-left-column` follow in the same pull request.
 - **Home's project cards** (`/`, #1915) are a different surface (phases, facts, module buttons) and keep their own piece.
-  They take the same mark and cover (`.sdk-space-mark`, `--space-cover`) so a project's colour reads the same on both
-  (open question 3).
+  They take the same mark and cover only (`.sdk-space-mark`, `--space-cover`), not the whole card, so a project's colour
+  reads the same on both (decision 9).
 - **Pop-out windows, the OBS view and the conference** are unchanged: a pop-out and the OBS view draw no column; the
   Conference workspace draws the column as any workspace does.
 
@@ -202,7 +229,7 @@ Colour is a fill, a cover or a filled mark only: no edge stripe, no coloured bor
 
 In Configuration's details, beside the icon and the picture: **Colour**, a row of eight swatches (the Pickers family's
 `.sdk-swatch`, a radio group named "Colour", each named by its tone: "Teal"), the current one chosen, saved with the
-details as `tone`. A small preview of the card beside it. Shown to whoever may set it (contract above).
+details as `tone`. A small preview of the card beside it. Shown to whoever may set it: owners, the admin and the project's moderators (contract above).
 
 ### Phone
 
@@ -227,15 +254,15 @@ The phone menu's space entries (`refreshMenuSpaces` in `public/brand.js`) are re
 
 The first build is steps 1 to 5. The kind of build is Thomas's to name.
 
-1. **The colour on a space** (server-development, size S, Opus: stored data). `tone`, its default, the route, the reads,
-   `tools/check-space-tone.mjs` and its line in `package.json`. No page changes, so `main` stays as it is.
+1. **The colour on a space** (server-development, size S, Opus: stored data). `tone`, its default, the route, `tone` in
+   `MODERATOR_SPACE_FIELDS`, the reads, `tools/check-space-tone.mjs` and its line in `package.json`. No page changes, so `main` stays as it is.
 2. **The tokens, the card piece and its Design System entry** (experience-design, size M, Sonnet). The six tokens, the
    `space-card` family and `public/space-card.js`, the contrast pairs in `check-theme-contrast`, and a Design System entry
    showing every state, light and dark, open and folded, with 1, 3, 12 and 30 projects. Drawn only on the Design System
    pages, so the product does not change yet. Content-manager adds the tokens and the card to `design-theme.md`.
 3. **The left column in and out of a project** (experience-design, size M to L, Opus: layout). The cards replace the
    switcher and the chooser; the moves in "What the switcher's menu held"; the fold; `check-nav` and `check-left-column`
-   follow. Home's cards take the mark and cover (if open question 3 is yes).
+   follow. The live order. Home's cards take the mark and cover only.
 4. **Configuration's colour choice** (experience-design, size S, Sonnet).
 5. **The phone drawer** (experience-design, size S to M, Opus: layout). The cards in the drawer; the phone menu's space
    entries go.
@@ -256,24 +283,19 @@ Later, each only when Thomas asks:
   on Today no card is open; in a project its card is open with its workspaces and `aria-current`; every switcher action
   above is reachable from the keyboard; the fold gives the 56 px strip and is remembered; the canvas keeps its width
   rules; a guest sees no column. `check-nav` and `check-left-column` green.
-- Step 4 live: picking a colour changes the card on the next read; a moderator does not see it (unless question 1 says
-  otherwise).
+- Step 4 live: picking a colour changes the card on the next read; a moderator of the project sees it and a member does not.
+  Live order seen in headless Chromium: a card rises when a need appears, the card under the pointer or focus holds,
+  focus stays on the same card, and reduced motion moves it at once.
 - Step 5 live at 390 px.
 - Not checkable here: "Call live" and its count, which need a real LiveKit call; "here now" can be seen with two browsers
   signed in as two people. How it feels with thirty real projects only Thomas can tell.
 
 ## Open questions
 
-The planner's lean is marked on each; none blocks step 1 or step 2.
+The planner's lean is marked on each; none blocks step 1 or step 2. Questions on the moderator's colour, the mark, Home's
+cards and the live order were answered on 2026-12-21 (decisions 7 to 10).
 
-1. **May a moderator set the colour?** Lean: no, owners and the admin, the same as the name, icon and picture. Blocks
-   nothing; changes one list (`MODERATOR_SPACE_FIELDS`) if yes.
-2. **Does the first build show the existing square picture as the mark?** Lean: yes; it is built, Home already draws it,
-   and the initial is the fallback. The wide cover (step 7) stays later. Blocks step 3's mark only.
-3. **Do Home's project cards take the same mark and cover?** Lean: yes, the mark and cover only, not the card, so a
-   project's colour reads the same everywhere. Blocks the last line of step 3.
-4. **Should the order move while a person looks at it?** Lean: no; it is taken on load and on refresh only.
-5. **Is "N more" in a project, above 7 projects, right**, or should every card stay drawn as one-line rows and the list
+1. **Is "N more" in a project, above 7 projects, right**, or should every card stay drawn as one-line rows and the list
    scroll? Lean: as drawn in the exploration ("N more"). Blocks step 3.
-6. **Is Find (step 6) wanted in the first build?** Lean: later; with 30 projects the quiet one-line rows scroll in about
+2. **Is Find (step 6) wanted in the first build?** Lean: later; with 30 projects the quiet one-line rows scroll in about
    the height of the open column.
