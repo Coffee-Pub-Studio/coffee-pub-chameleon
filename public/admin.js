@@ -121,6 +121,7 @@ const place = createSettingsPlace({
   idPrefix: 'manage',
   page: true,
   foot: true,
+  links: [{ id: 'design-system', label: 'Design System', href: '/design-system/' }],
   label: 'Manage',
   groups: [
     { id: 'you', heading: 'You', items: [placeItem('you')] },

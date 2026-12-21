@@ -63,6 +63,7 @@ const place = createSettingsPlace({
   idPrefix: 'hc',
   page: true,
   foot: true,
+  links: [{ id: 'design-system', label: 'Design System', href: '/design-system/' }],
   label: 'Host console',
   groups: [
     { id: 'own', heading: 'Host', items: OWN_SECTIONS.map(placeItem) },
