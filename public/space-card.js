@@ -117,7 +117,8 @@ export function drawSpaceCard(p, opts = {}) {
   return li;
 }
 
-function drawDeckRow(p, opts) {
+// One deck row: an <li> holding one link (the column keeps its rows by id and moves them, so it draws them one at a time).
+export function drawSpaceDeckRow(p, opts = {}) {
   const li = el('li', 'sdk-space-deck-row');
   if (TONES.includes(p.tone)) li.dataset.tone = p.tone;
   li.dataset.spaceId = p.id;
@@ -153,7 +154,12 @@ export function setDeckOpen(deck, on, anchorRow) {
   const rows = deck.querySelectorAll('.sdk-space-deck-row');
   const a = anchorRow || lastRow.get(deck) || rows[0];
   const step = deck.classList.contains('is-folded') ? 20 : 28; // how far each row moves apart when it spreads
-  if (on) deck.style.marginBottom = `${(rows.length - 1) * step + 8}px`; // room to scroll by what the rows above push down
+  // Room to scroll by what the rows above push down. A list shorter than its scroller has no room at all, so it is given a
+  // scroller's height more while the deck is spread (the anchored row would otherwise move on screen).
+  if (on) {
+    const short = Boolean(sc) && sc !== document.scrollingElement && sc.scrollHeight <= sc.clientHeight;
+    deck.style.marginBottom = `${(rows.length - 1) * step + 8 + (short ? sc.clientHeight : 0)}px`;
+  }
   const top0 = a ? a.getBoundingClientRect().top : 0;
   deck.classList.toggle('is-open', on);
   const fix = () => { if (a && sc) sc.scrollTop += a.getBoundingClientRect().top - top0; };
@@ -216,14 +222,14 @@ function bindDeck(deck) {
 export function drawSpaceDeck(list, opts = {}) {
   const deck = el('ul', `sdk-space-deck${opts.folded ? ' is-folded' : ''}`);
   if (opts.label) deck.setAttribute('aria-label', opts.label);
-  for (const p of list) deck.append(drawDeckRow(p, opts));
+  for (const p of list) deck.append(drawSpaceDeckRow(p, opts));
   bindDeck(deck);
   return deck;
 }
 
-// The cover cards (a <ul>), or null for none.
+// The cover cards (a <ul>), or null for none; `keep` draws the list even with none (the column fills it as the order changes).
 export function drawSpaceCovers(list, opts = {}) {
-  if (!list.length) return null;
+  if (!list.length && !opts.keep) return null;
   const ul = el('ul', `sdk-space-covers${opts.folded ? ' is-folded' : ''}`);
   if (opts.label) ul.setAttribute('aria-label', opts.label);
   for (const p of list) ul.append(drawSpaceCard(p, opts));

@@ -1,49 +1,87 @@
-// The one left column's data (documentation/plans/plan-top-level-models.md, Model 6; Thomas, 2026-12-20). public/space-nav.js
-// draws the column; this fills its two parts on every page that has it (the space page, Home included, and the Calendar,
-// To-do and Map pages), from reads the person already has, so it needs no new sight:
+// The one left column's data (documentation/plans/plan-top-level-models.md, Model 6; its projects as cards,
+// plan-left-nav-cards.md, step 3). public/space-nav.js draws the column; this fills it on every page that has it (the space page,
+// Home included, and the Calendar, To-do and Map pages), from reads the person already has, so it needs no new sight:
 //   - your places: Today, then the destinations GET /api/destinations lists for this person (brand.js's destinationsNow and
 //     app:destinations) that they keep on (PLACES_KEY, set on their profile), Today's count the person's Today read's needs;
-//   - the project's heading, the space word with the mark "N other need you" from the same read's `spaces` rows;
-//   - with no space open, the column's own switcher, "Choose a <space>", whose menu is the shared switcher's (brand.js,
-//     openSwitcher). A page that holds a space (space.js, in a space) shows its own switcher and workspaces instead.
-// The Today read is GET /api/today, the one Home draws; it is read once as the column starts and again when asked (refresh).
-import { api, destinationsNow, openSwitcher, word } from '/brand.js';
-import { columnPlaces, otherNeedWords, readPlaceChoice, PLACES_KEY } from '/space-nav.js';
+//   - the projects: their spaces from presence (GET /api/presence, or the page's own copy of it: `presence`), in the order of the
+//     Today read's `spaces` rows, split into cover cards (a need or a call live) and the deck (splitSpaces), with the mark "N need
+//     you"; the spaces they may join or ask to enter; in a project, that project's cover card (`holds`).
+// What a press does is brand.js's (the switcher's menu did the same: pickSpace, joinFromMenu, askFromMenu, newSpace,
+// showAllSpaces). The Today read is GET /api/today, the one Home draws; it is read as the column starts, when asked (refresh),
+// and when the window comes back into view; the order then changes live (space-nav.js keeps the card under the pointer or focus).
+import { api, destinationsNow, word, pickSpace, joinFromMenu, askFromMenu, newSpace, showAllSpaces, mayMakeSpaceNow } from '/brand.js';
+import { columnPlaces, needWords, readPlaceChoice, PLACES_KEY } from '/space-nav.js';
+import { columnSpaces } from '/primary-nav.js';
+import { splitSpaces } from '/space-card.js';
 
 export function placeChoiceNow(doc = document) {
   try { return readPlaceChoice(doc.defaultView?.localStorage?.getItem(PLACES_KEY) ?? null); } catch { return {}; }
 }
 
 // `current()`: the place whose page shows ('today', a destination's id, or ''); `open()`: the id of the space open on this
-// page, or ''; `holds()`: whether the page shows that space's own switcher and workspaces in the column.
-export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', holds = () => false } = {}) {
+// page, or ''; `holds()`: whether the page shows that space's own card and workspaces in the column. `presence()`: the page's own
+// copy of GET /api/presence ({ spaces, users }, or null while it has none); without it the column reads presence itself.
+export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', holds = () => false, presence = null } = {}) {
   let today = null; // { needs, spaces } from GET /api/today, or null until read (or when refused)
+  let ownPresence = null; // GET /api/presence, read here when the page keeps no copy
+  const presenceNow = () => (typeof presence === 'function' ? presence() : ownPresence);
   function paint() {
     const doc = spaceNav.el.ownerDocument;
     spaceNav.showPlaces(columnPlaces({ destinations: destinationsNow(), needs: today ? today.needs.length : null, current: current(), choice: placeChoiceNow(doc) }));
-    spaceNav.showProject({ shown: true, word: word('space', { cap: true }), mark: otherNeedWords(today ? today.spaces : [], open()) });
     const held = holds();
-    spaceNav.showChooser({ on: !held, label: `Choose ${word('space', { a: true })}` });
-    if (!held) spaceNav.el.setAttribute('aria-label', `Your places and ${word('space', { many: true })}`); // a held space names it
+    const openId = open();
+    const seen = presenceNow();
+    const { list, joins } = columnSpaces({ spaces: seen?.spaces, users: seen?.users, rows: today?.spaces, needs: today?.needs });
+    const { cover, deck } = splitSpaces(list);
+    spaceNav.showSpaces({
+      inProject: held,
+      word: word('space', { many: true, cap: true }),
+      many: word('space', { many: true }),
+      one: word('space'),
+      aOne: word('space', { a: true, cap: true }),
+      mark: needWords(today ? today.spaces : [], held ? openId : ''),
+      cover: cover.map(({ status, seen: s, ...p }) => ({ ...p, line: status })),
+      deck: deck.map(({ status, seen: s, ...p }) => ({ ...p, line: s })),
+      current: held ? cardOf(list.find((p) => p.id === openId)) : null,
+      joins,
+      mayMake: mayMakeSpaceNow(),
+      loaded: Boolean(seen),
+    });
+    spaceNav.el.setAttribute('aria-label', `Your places and ${word('space', { many: true })}`);
   }
+  const cardOf = (p) => (p ? (({ status, seen: s, ...rest }) => ({ ...rest, line: status }))(p) : null);
   let asking = 0;
   async function refresh() {
     const n = ++asking;
-    try {
-      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
-      const got = await api('GET', `/api/today${tz ? `?tz=${encodeURIComponent(tz)}` : ''}`);
-      if (n !== asking) return;
-      today = { needs: Array.isArray(got?.needs) ? got.needs : [], spaces: Array.isArray(got?.spaces) ? got.spaces : [] };
-    } catch {
-      if (n !== asking) return;
-      today = null; // no counts and no mark: the column still leads everywhere
-    }
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    const [got, pres] = await Promise.all([
+      api('GET', `/api/today${tz ? `?tz=${encodeURIComponent(tz)}` : ''}`).catch(() => null),
+      typeof presence === 'function' ? null : api('GET', '/api/presence').catch(() => null),
+    ]);
+    if (n !== asking) return;
+    // No counts and no mark when Today is refused: the column still leads everywhere.
+    today = got ? { needs: Array.isArray(got.needs) ? got.needs : [], spaces: Array.isArray(got.spaces) ? got.spaces : [] } : null;
+    if (pres) ownPresence = { spaces: Array.isArray(pres.spaces) ? pres.spaces : [], users: Array.isArray(pres.users) ? pres.users : [] };
     paint();
+  }
+  // A "You can join" row: join and enter, ask, or withdraw the ask; the rows are read again after.
+  async function joinRow(row) {
+    if (row.kind === 'join') return joinFromMenu(row.id);
+    await askFromMenu(row.id, row.kind === 'pending' ? 'DELETE' : 'POST');
+    refresh();
   }
   document.addEventListener('app:destinations', paint);
   // The person's choice on their profile, from another tab of this browser.
   window.addEventListener('storage', (event) => { if (event.key === PLACES_KEY) paint(); });
+  // Back in view: Today and presence again, so the order is what it is now.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+  spaceNav.setSpaceActions({
+    onOpenSpace: (p) => pickSpace(p.id),
+    onAllSpaces: () => showAllSpaces(),
+    onNewSpace: () => newSpace(),
+    onJoin: (row) => joinRow(row),
+  });
   paint();
   refresh();
-  return { paint, refresh, pick: (from) => openSwitcher(from) };
+  return { paint, refresh };
 }

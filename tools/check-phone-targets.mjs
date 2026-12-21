@@ -46,11 +46,12 @@ const SCREENS = [
   // Home (plan-home-vision.md): the space cards and the ghost card (the Calendar tile and its month buttons left Home).
   { id: 'Home', as: 'mia', url: '/', wait: '.space-choice', specs: [...BAR, ['#spaces .space-choice', 'h'], ['#home-add-space', 'h']] },
   { id: 'a space page', as: 'mia', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Overview,"]', space: true, specs: [...BAR, ['#phase-chip', 'h']] },
-  // The phone drawer (plan-left-nav-layout.md, step 6): the menu button carries the space's name; in the drawer the switcher, each
-  // workspace with its chevron, and in the foot the plus (New workspace's menu) and Leave.
+  // The phone drawer (plan-left-nav-layout.md, step 6): the menu button carries the space's name; in the drawer All projects, the
+  // project's cover card and its menu button (plan-left-nav-cards.md), each workspace with its chevron, and in the foot the plus
+  // (New workspace's menu) and Leave.
   { id: 'the phone drawer', as: 'mia', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Overview,"]', space: true,
     steps: [{ click: '#nav-toggle' }, { wait: '#space-nav-leave' }, { sleep: 600 }],
-    specs: [...BAR, ['#space-nav .space-switcher-button', 'h'], ['#space-nav [data-layout-tab]', 'h'], ['#space-nav .layout-tab-menu', 'h', 'w'], ['#space-nav .layout-tab-side', 'h', 'w'], ['#space-nav-add', 'h', 'w'], ['#space-nav-leave', 'h']] },
+    specs: [...BAR, ['#space-nav-all', 'h'], ['#space-nav .space-nav-current .sdk-space-card-link', 'h'], ['#space-nav-card-menu', 'h', 'w'], ['#space-nav [data-layout-tab]', 'h'], ['#space-nav .layout-tab-menu', 'h', 'w'], ['#space-nav .layout-tab-side', 'h', 'w'], ['#space-nav-add', 'h', 'w'], ['#space-nav-leave', 'h']] },
   { id: 'Set up', as: 'admin', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Overview,"]', space: true,
     steps: [{ click: '#nav-toggle' }, { click: '#setup' }, { wait: '#setup-pick' }, { sleep: 800 }],
     specs: [...BAR, ['#setup-pick', 'h'], ['#setup-delete', 'h'], ['#setup-save', 'h'], ['#setup-cancel-button', 'h'], ['#setup-bar-name', 'h']] },

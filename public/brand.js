@@ -761,6 +761,10 @@ export async function openSwitcher(trigger) {
   if (leave) items.push(...(items.length ? [{ divider: true }] : []), { icon: 'right-from-bracket', label: `Leave ${word('space')}`, onPick: () => pickSpace(leave.id, 'leave') });
   openHostMenu(trigger, items);
 }
+// What the left column's projects do (public/left-column.js; plan-left-nav-cards.md, "What the switcher's menu held"): the same
+// presses as the switcher's menu, which the phone's top bar still opens (its switcher and the Spaces slot's caret).
+export { pickSpace, joinFromMenu, askFromMenu, newSpace, showAllSpaces };
+export const mayMakeSpaceNow = () => mayMakeSpace(account?.role);
 // The switcher's entries in the phone menu, asked again each time the menu opens. Not Leave: on a phone the space
 // bar is the tab bar and keeps its Leave (plan-one-bar.md, decision 3).
 let menuSpaceIds = new Set();

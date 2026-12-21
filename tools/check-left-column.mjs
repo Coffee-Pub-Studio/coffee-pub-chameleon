@@ -6,8 +6,13 @@
 //     it on; only what GET /api/destinations lists (so only what they may open); in that order; Today's count from the read;
 //   - the choice is kept in this browser (app.columnPlaces), set on the profile's Look section, read by the column and the
 //     phone menu;
-//   - no project open on Home and the destination pages: "Choose a <space>", nothing remembered; the mark "N other need you";
-//   - the switcher's menu: every space with its status (a call live, late, needs you), All <spaces>, New, Leave;
+//   - the projects as cards (plan-left-nav-cards.md, step 3): out of a project the Projects heading (a link to Home's cards, "N
+//     need you"), the cover cards of the projects that need the person or have a call live, the deck of the quiet ones (it spreads
+//     on hover, focus and a tap, the row under the pointer kept in place), + New <space>, and "You can join" (join, ask, withdraw);
+//     in a project All projects (opens that view in place) and the project's own cover card with its workspaces, its menu holding
+//     Leave; no dropdown switcher in the column; nothing remembered as the last project; the order changes live, never under the
+//     pointer or focus; folded, marks and initials;
+//   - the switcher's menu, which the phone's top bar still opens: every space with its status, All <spaces>, New, Leave;
 //   - the profile menu has no destination lines; the Spaces slot leaves the top bar while the column is drawn.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -18,6 +23,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const nav = await import(pathToFileURL(path.join(ROOT, 'public/space-nav.js')).href);
 const primary = await import(pathToFileURL(path.join(ROOT, 'public/primary-nav.js')).href);
+const card = await import(pathToFileURL(path.join(ROOT, 'public/space-card.js')).href);
 
 let n = 0;
 let failed = 0;
@@ -71,14 +77,79 @@ test('the choice is kept in this browser, under one key, and only booleans for a
   assert.deepEqual(readPlaceChoice('{"map":true,"calendar":false,"todo":"yes","Bad Id":true}'), { map: true, calendar: false });
 });
 
-test('the mark: how many other spaces need you, never the open one', () => {
-  const { otherNeedWords } = nav;
+test('the mark: how many spaces need you, never the open one', () => {
+  const { needWords } = nav;
   const rows = [{ id: 'k', needs: 2 }, { id: 'l', needs: 1 }, { id: 'p', needs: 0 }];
-  assert.equal(otherNeedWords(rows), '2 other need you');
-  assert.equal(otherNeedWords(rows, 'k'), '1 other needs you');
-  assert.equal(otherNeedWords([{ id: 'p', needs: 0 }]), '');
-  assert.equal(otherNeedWords(null), '');
+  assert.equal(needWords(rows), '2 need you');
+  assert.equal(needWords(rows, 'k'), '1 needs you');
+  assert.equal(needWords([{ id: 'p', needs: 0 }]), '');
+  assert.equal(needWords(null), '');
+  assert.ok(!('otherNeedWords' in nav), 'the old "N other need you" words are gone');
   assert.ok(!('LAST_SPACE_KEY' in nav) && !('readLastSpace' in nav), 'no project is remembered (Thomas, 2026-12-20: no project open means the dashboard)');
+});
+
+// plan-left-nav-cards.md, "Not in a project", "The deck", "Live order" (decisions 1, 2, 14, 16).
+const PRESENCE = {
+  spaces: [
+    { id: 'k', name: 'Kitchen remodel', mine: true, tone: 'orange', icon: 'hammer', hasImage: false },
+    { id: 'l', name: 'Linden Bakery', mine: true, tone: 'gold', icon: 'folder', hasImage: true },
+    { id: 's', name: 'The Salt Crown', mine: true, tone: 'teal' },
+    { id: 'p', name: 'Portugal', mine: true, tone: 'blue' },
+    { id: 'q', name: 'Quiet studio', mine: true, tone: 'pink' },
+    { id: 'lobby', name: 'Lobby', mine: true, isLobby: true },
+    { id: 'aside1', name: 'Aside', mine: true, isAside: true },
+    { id: 'open1', name: 'Open hall', mine: false, entry: true, tone: 'green' },
+    { id: 'ask1', name: 'Board', request: 'request', tone: 'red' },
+    { id: 'ask2', name: 'Studio', request: 'pending' },
+    { id: 'ask3', name: 'Vault', request: 'request', answer: 'denied' },
+  ],
+  users: [{ key: 'u1', online: true, space: 'q' }],
+};
+const NOW = Date.parse('2026-12-21T12:00:00');
+const ROWS = [
+  { id: 'k', needs: 2, here: 0, inCall: 0, visited: null },
+  { id: 'l', needs: 1, here: 0, inCall: 0, visited: null },
+  { id: 's', needs: 0, here: 3, inCall: 2, faces: [{ key: 'a', name: 'Ann Lee' }, { key: 'b', name: 'Bo' }], visited: '2026-12-20T09:00:00' },
+  { id: 'p', needs: 0, here: 0, inCall: 0, visited: '2026-12-20T18:00:00' },
+];
+
+test('the projects: the person\'s own, in Today\'s order, never the Lobby or an aside; their colour, picture, line, seen line and where they go', () => {
+  const { columnSpaces, seenWords } = primary;
+  const { list, joins } = columnSpaces({ ...PRESENCE, rows: ROWS, needs: [{ why: 'overdue', space: { id: 'k' } }], now: NOW });
+  assert.deepEqual(list.map((p) => p.id), ['k', 'l', 's', 'p', 'q'], 'Today\'s order, then the rest as presence lists them');
+  const k = list[0];
+  assert.deepEqual([k.tone, k.icon, k.mark, k.needs, k.status, k.href], ['orange', 'hammer', '', 2, '1 late', '/#join=k']);
+  assert.equal(list[1].mark, '/img/space/l', 'the space\'s square picture is its mark (decision 12)');
+  assert.equal(list[1].icon, '', 'the neutral folder is no icon in the cover');
+  assert.equal(list[1].status, '', '"1 needs you" is the card\'s own words, not its line');
+  assert.deepEqual([list[2].inCall, list[2].status, list[2].here, list[2].faces], [true, 'Call live', 3, ['AL', 'B']]);
+  assert.equal(list[3].seen, 'Seen yesterday');
+  assert.equal(list[4].here, 1, 'no Today row: who is there from presence');
+  assert.deepEqual(joins, [
+    { id: 'open1', name: 'Open hall', kind: 'join', words: 'Join' },
+    { id: 'ask1', name: 'Board', kind: 'request', words: 'Request access' },
+    { id: 'ask2', name: 'Studio', kind: 'pending', words: 'Requested · Withdraw' },
+    { id: 'ask3', name: 'Vault', kind: 'denied', words: 'Declined' },
+  ], 'You can join: the switcher\'s join and ask rows, as its menu worded them');
+  assert.deepEqual(columnSpaces({}), { list: [], joins: [] });
+  assert.equal(seenWords(null, NOW), '');
+  assert.equal(seenWords('2026-12-21T08:00:00', NOW), 'Seen today');
+  assert.equal(seenWords('2026-12-17T08:00:00', NOW), 'Seen 4 days ago');
+  assert.equal(seenWords('2026-12-12T08:00:00', NOW), 'Seen last week');
+  assert.equal(seenWords('2026-11-21T08:00:00', NOW), 'Seen 4 weeks ago');
+});
+
+test('cover cards only for a need or a call live (decision 16), the rest the deck, in attention order; the order waits under the pointer or focus', () => {
+  const { columnSpaces } = primary;
+  const { list } = columnSpaces({ ...PRESENCE, rows: ROWS, now: NOW });
+  const { cover, deck } = card.splitSpaces(list);
+  assert.deepEqual(cover.map((p) => p.id), ['k', 'l', 's'], 'needs you, or a call live');
+  assert.deepEqual(deck.map((p) => p.id), ['p', 'q'], 'others just here are in the deck too');
+  const { orderHeld, roseToNeed } = nav;
+  assert.equal(orderHeld({}), false);
+  for (const k of ['pointer', 'focus', 'spread']) assert.equal(orderHeld({ [k]: true }), true, `held while ${k}`);
+  assert.deepEqual(roseToNeed(null, [{ id: 'p', needs: 1 }]), [], 'nothing said on the first order');
+  assert.deepEqual(roseToNeed([{ id: 'p', needs: 0 }, { id: 'k', needs: 2 }], [{ id: 'p', name: 'Portugal', needs: 1 }, { id: 'k', needs: 3 }, { id: 'new', needs: 1 }]).map((p) => p.id), ['p'], 'only a project that rose to need you');
 });
 
 test('the switcher\'s status for a space: a call live, then late, then needs you', () => {
@@ -94,24 +165,88 @@ test('the switcher\'s status for a space: a call live, then late, then needs you
 
 test('the wiring: one piece, drawn on Home and in a space by space.js and on the destination page by destination.js, filled by left-column.js', () => {
   const piece = read('public/space-nav.js');
-  assert.match(piece, /export function createSpaceNav\(\{ doc = document, onAdd = null, onFold = null, onLeave = null, onPlace = null, onPick = null \} = \{\}\)/);
+  assert.match(piece, /export function createSpaceNav\(\{ doc = document, onAdd = null, onFold = null, onLeave = null, onPlace = null, onOpenSpace = null, onAllSpaces = null, onNewSpace = null, onJoin = null, onCardMenu = null \} = \{\}\)/);
   assert.match(piece, /places\.setAttribute\('aria-label', 'Your places'\);/);
-  assert.match(piece, /el\.prepend\(places, project\);/, 'your places and the project\'s heading sit above the head');
+  assert.match(piece, /el\.prepend\(places\);/, 'your places first, above the projects\' card');
   assert.ok(!/style\.(color|background)|#[0-9a-f]{3,6}\b/i.test(piece), 'no colours of its own');
+  assert.match(piece, /import \{ drawSpaceCard, drawSpaceCovers, drawSpaceDeck, drawSpaceDeckRow \} from '\.\/space-card\.js';/, 'the cards and the deck are the shared pieces (public/space-card.js), none drawn by hand');
   const column = read('public/left-column.js');
-  assert.match(column, /api\('GET', `\/api\/today/, 'the counts and the mark come from the person\'s own Today read');
-  assert.ok(!/\/api\/(?!today)[a-z]/.test(column.replace(/\/api\/destinations/g, '')), 'no other read');
-  assert.match(column, /label: `Choose \$\{word\('space', \{ a: true \}\)\}`/, 'no project open: "Choose a <space>"');
+  assert.match(column, /api\('GET', `\/api\/today/, 'the counts, the mark and the order come from the person\'s own Today read');
+  assert.match(column, /api\('GET', '\/api\/presence'\)/, 'and presence, where the page keeps no copy of it');
+  assert.ok(!/\/api\/(?!today|presence)[a-z]/.test(column.replace(/\/api\/destinations/g, '')), 'no other read');
+  assert.match(column, /const \{ cover, deck \} = splitSpaces\(list\);/, 'split into cover cards and the deck by the shared rule');
+  assert.match(column, /mark: needWords\(today \? today\.spaces : \[\], held \? openId : ''\)/, 'the mark never counts the project open');
+  assert.match(column, /spaceNav\.el\.setAttribute\('aria-label', `Your places and \$\{word\('space', \{ many: true \}\)\}`\);/, 'one nav, "Your places and <spaces>", in and out of a project');
+  assert.ok(!/Choose \$\{word|openSwitcher|showChooser|showProject/.test(column), 'no "Choose a <space>" and no switcher');
   assert.ok(!/localStorage\.setItem/.test(column), 'the column writes nothing');
   const space = read('public/space.js');
   assert.match(space, /leftColumn = wireLeftColumn\(spaceNav, \{/);
+  assert.match(space, /presence: \(\) => \(presenceRead \? \{ spaces: \[\.\.\.presenceSpaces, \.\.\.requestSpaces\], users: \[\.\.\.presenceUsers\.values\(\)\] \} : null\),/, 'the space page hands its own presence read over (no second read)');
+  assert.match(space, /presenceRead = true;\n\s*renderSpaces\(\);\n\s*paintColumn\(\);/, 'and the column follows each read');
   assert.match(space, /const homeBodyEl = document\.getElementById\('home-body'\);/);
   assert.match(read('public/space.html'), /<div class="home-body" id="home-body">\n\s*<div class="page-scroll" id="page-scroll">/, 'Home\'s row: the column, then the page that scrolls');
   assert.match(space, /document\.addEventListener\('app:all-spaces'/, 'All <spaces> shows Home\'s cards without dropping a call');
   const dest = read('public/destination.js');
   assert.match(dest, /if \(spaceId \|\| embedded \|\| guestMode\) return;/, 'the destination page draws it only opened on its own, never a space\'s view or a guest\'s');
   assert.match(dest, /wireLeftColumn\(column, \{ current: \(\) => destId, open: \(\) => '', holds: \(\) => false \}\);/);
+  assert.ok(!/onPick|openSwitcher/.test(dest), 'the destination page opens no switcher');
   assert.match(read('public/destination.html'), /<div class="dest-body" id="dest-body"><\/div>/);
+});
+
+test('out of a project: the Projects heading links to Home\'s cards, the cover cards, the deck, + New, the empty card, the join and ask rows', () => {
+  const piece = read('public/space-nav.js');
+  assert.match(piece, /<a class="space-nav-projects" id="space-nav-projects" href="\/" target="_top">/, 'the heading is a link to Home');
+  assert.match(piece, /projectsLink\.addEventListener\('click'[\s\S]*?event\.preventDefault\(\);\n\s*acts\.onAllSpaces\(\);/, 'which shows Home\'s cards in the page (over a call it keeps the call)');
+  assert.match(piece, /const covers = drawSpaceCovers\(\[\], \{ keep: true, onOpen: open \}\);/);
+  assert.match(piece, /const deck = drawSpaceDeck\(\[\], \{ onOpen: open \}\);/);
+  assert.match(piece, /deckLabel\.textContent = `Other \$\{many\}`;\n\s*deck\.setAttribute\('aria-label', `Other \$\{many\}`\);/, 'the deck is "Other <spaces>", seen and heard');
+  assert.match(piece, /deck\.hidden = !quiet\.length;\n\s*deckLabel\.hidden = !quiet\.length \|\| !cover\.length;/, 'no quiet projects: no label and no deck; no cover cards: the deck follows the heading');
+  assert.match(piece, /newButton\.hidden = !mayMake;\n\s*newButton\.querySelector\('\.core-label'\)\.textContent = `New \$\{one\}`;/, '+ New <space> for whoever may make one');
+  assert.match(piece, /empty\.querySelector\('\.space-nav-empty-title'\)\.textContent = `No \$\{many\} yet`;/, 'with none, an empty card');
+  assert.match(piece, /<p class="space-nav-label space-nav-join-label" hidden>You can join<\/p>/);
+  assert.match(piece, /if \(r\.kind === 'denied'\) b\.disabled = true;/, 'Declined does nothing');
+  const column = read('public/left-column.js');
+  assert.match(column, /if \(row\.kind === 'join'\) return joinFromMenu\(row\.id\);\n\s*await askFromMenu\(row\.id, row\.kind === 'pending' \? 'DELETE' : 'POST'\);/, 'Join joins and enters; Request access asks; Requested withdraws');
+  assert.match(column, /onOpenSpace: \(p\) => pickSpace\(p\.id\),\n\s*onAllSpaces: \(\) => showAllSpaces\(\),\n\s*onNewSpace: \(\) => newSpace\(\),/, 'a card opens its project where the person left off; the heading and + New do what the menu\'s entries did');
+  const brand = read('public/brand.js');
+  assert.match(brand, /export \{ pickSpace, joinFromMenu, askFromMenu, newSpace, showAllSpaces \};/, 'the presses are the switcher\'s own, shared');
+});
+
+test('the deck spreads on hover, keyboard focus and a tap, keeps the chosen row in place, and folds back; reduced motion moves at once', () => {
+  const card = read('public/space-card.js');
+  assert.match(card, /deck\.addEventListener\('pointerenter', \(ev\) => \{\n\s*if \(ev\.pointerType === 'touch'\) return;\n\s*setDeckOpen\(deck, true,/, 'hover spreads it');
+  assert.match(card, /deck\.addEventListener\('focusin', \(ev\) => \{ if \(ev\.target\.matches\(':focus-visible'\)\) setDeckOpen\(deck, true, rowOf\(ev\.target\)\); \}\);/, 'keyboard focus spreads it');
+  assert.match(card, /On touch the first tap spreads the deck; a tap on a spread row opens that project\./);
+  assert.match(card, /const fix = \(\) => \{ if \(a && sc\) sc\.scrollTop \+= a\.getBoundingClientRect\(\)\.top - top0; \};/, 'the column scrolls by however far the chosen row would drift');
+  assert.match(card, /if \(reduced\(\)\) \{\n\s*fix\(\);/, 'reduced motion: at once, the anchor kept');
+  const css = read('public/style.css');
+  assert.match(css, /\.space-nav-body \{[^}]*overflow-y: auto;[^}]*scrollbar-width: thin;[^}]*scrollbar-gutter: stable both-edges;/, 'the deck\'s scroller is the projects\' card: slim, the padding kept on both edges');
+});
+
+test('in a project: All projects (opens the view out of a project in place; again or Escape closes it) above the project\'s cover card, its workspaces inside, its menu holding Leave; no deck, no switcher', () => {
+  const piece = read('public/space-nav.js');
+  assert.match(piece, /<button type="button" class="core-link space-nav-row space-nav-all" id="space-nav-all" aria-expanded="false" aria-controls="space-nav-spaces" hidden>/, 'All projects is a button with aria-expanded');
+  assert.match(piece, /allButton\.addEventListener\('click', \(\) => setAllOpen\(!allOpen\)\);/);
+  assert.match(piece, /if \(event\.key !== 'Escape'[\s\S]*?setAllOpen\(false, \{ focus: true \}\);/, 'Escape closes it, the keyboard back on All projects');
+  assert.match(piece, /current\.hidden = !inProject \|\| allOpen;\n\s*spacesEl\.hidden = inProject && !allOpen;/, 'in a project: the card and no deck, until All projects opens them');
+  assert.match(piece, /if \(inProject && allOpen\) setAllOpen\(false\);/, 'choosing a project closes it');
+  assert.match(piece, /link\.setAttribute\('aria-current', 'true'\);/, 'the project\'s card link is current');
+  assert.match(piece, /currentCard\.append\(cardMenu, list\);/, 'its menu button and its workspaces are inside the card');
+  assert.match(piece, /cardMenu\.setAttribute\('aria-haspopup', 'menu'\);/);
+  assert.match(piece, /current\.addEventListener\('contextmenu'/, 'right-click and Shift+F10 open the same menu');
+  assert.ok(!/space-switcher|space-nav-pick|showChooser|onPick|space-nav-head/.test(piece), 'no dropdown switcher, chooser or head band in the column');
+  const space = read('public/space.js');
+  assert.match(space, /onCardMenu: \(from\) => openHostMenu\(from, \[\{ icon: 'right-from-bracket', label: `Leave \$\{word\('space'\)\}`, onPick: \(\) => leaveSpace\(\) \}\]\),/, 'Leave <space> is the card\'s menu');
+  assert.match(space, /spaceNav\.hold\(\{ workspaces: layoutTabsEl, rename: on && settingUp && hasOwnerRights\(me\) \? spaceSwitcher : null \}\);/, 'the switcher\'s element is in the column only as Set up\'s name input\'s place');
+  assert.match(space, /layoutTabsEl\.setAttribute\('aria-label', held && spaceName \? `\$\{spaceName\} workspaces` : 'Workspaces'\);/, 'the workspaces are named "<name> workspaces"');
+});
+
+test('folded (56px): the cards, the deck and the project\'s card follow the fold', () => {
+  const piece = read('public/space-nav.js');
+  assert.match(piece, /for \(const ul of \[covers, deck, current\.firstElementChild\]\.filter\(Boolean\)\) ul\.classList\.toggle\('is-folded', foldedNow\(\)\);/, 'marks and initials folded (system.css .is-folded)');
+  const css = read('public/style.css');
+  assert.match(css, /\.space-nav\.space-nav-folded :is\(\.space-nav-project, \.space-nav-label, \.space-nav-empty, \.space-nav-join-words, \.space-nav-rename\) \{\n\s*display: none;/, 'no heading, labels or words folded');
+  assert.match(css, /\.space-nav\.space-nav-folded \.space-nav-all > \.space-nav-mark,/, 'All projects folded: its icon and a count, not the words');
 });
 
 // Thomas, 2026-12-20: Calendar pressed in the column from inside a space opened the old page over everything (its own top bar
@@ -142,7 +277,7 @@ test('a place pressed while present in a space: its page beside the column in Ho
   assert.match(read('public/style.css'), /\.place-frame \{\n\s*flex: 1;/);
 });
 
-test('the switcher\'s menu, the profile menu and the top bar', () => {
+test('the switcher\'s menu (the phone\'s top bar still opens it), the profile menu and the top bar', () => {
   const brand = read('public/brand.js');
   const sw = brand.slice(brand.indexOf('export async function openSwitcher('), brand.indexOf('let menuSpaceIds'));
   assert.match(sw, /Promise\.all\(\[presenceNow\(\), todayNow\(\)\]\)/, 'the statuses come from the same Today read');

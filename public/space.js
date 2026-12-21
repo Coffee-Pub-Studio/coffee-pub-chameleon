@@ -168,7 +168,8 @@ const spaceNav = createSpaceNav({
   onFold: () => spaceNavFolded(),
   onLeave: () => leaveSpace(), // the phone drawer's Leave (step 6): the tab bar's Leave was, with its question on a call
   onPlace: (id, href) => goToPlace(id, href), // your places (Model 6): Home and the destinations without dropping a call
-  onPick: (from) => openSpaceSwitcher(from), // "Choose a <space>" with no space open: the shared switcher's menu
+  // The open project's cover card's menu (plan-left-nav-cards.md, "In a project"): Leave <space>, what the switcher's last entry did.
+  onCardMenu: (from) => openHostMenu(from, [{ icon: 'right-from-bracket', label: `Leave ${word('space')}`, onPick: () => leaveSpace() }]),
 });
 spaceBodyEl.prepend(spaceNav.el);
 // Home's row (Model 6): with no space shown, the column sits left of Home in #home-body, as it sits left of the work area in a
@@ -203,6 +204,7 @@ let spaceName = 'Coffee Pub'; // the space I am in, once joined; the environment
 const presenceUsers = new Map(); // key -> { displayName, borderColor, online, space, ... } from /api/presence
 let toldClosed = null; // the id of the closed space I was told of
 let requestSpaces = []; // spaces I may only ask to enter (request access), as the narrow rows the server sends
+let paintColumn = () => {}; // the left column's paint once it is wired (left-column.js, further down)
 let presenceSpaces = []; // the spaces, with `mine` for the ones I may join
 let currentSpace = null; // the space I am in, once joined
 let viewingHome = false; // the space list shown while still connected (showSpaceList); the breadcrumb is empty then
@@ -353,6 +355,7 @@ async function loadPresence() {
     }
     presenceRead = true;
     renderSpaces();
+    paintColumn(); // the column's projects, in the order and with the people of this read
     updatePhaseChip(); // the space's dates ride on its presence record: a change by someone else reaches the chip here
     // The invitation to a private conversation (an aside, so a call) is offered only where there can be one.
     const canInvite = features.callService && features.conferenceEnabled && features.allowPrivate;
@@ -3757,9 +3760,11 @@ placeStatusStrip = (tabs) => {
 placeStatusStrip(phoneWidth());
 // --- end the status strip ---
 
-// --- the switcher and the left nav (plan-one-bar.md, decisions 6, 9 and 10; plan-left-nav-layout.md, decision 1, step 4) --
-// In a space wider than a phone the left nav (public/space-nav.js) holds the space's name with the switcher's caret as one
-// control (`space-switcher`), then the workspaces (the owner's, then the workspaces this person added: plan-layout-views.md,
+// --- the switcher and the left nav (plan-one-bar.md, decisions 6, 9 and 10; plan-left-nav-layout.md, decision 1, step 4;
+// plan-left-nav-cards.md, step 3) --
+// In a space wider than a phone the left nav (public/space-nav.js) holds All projects and the space's cover card (its menu:
+// Leave), with the workspaces in it; the switcher (`space-switcher`, the space's name and a caret, its menu the shared one) is
+// the phone's top bar's alone (until plan-left-nav-cards.md, step 5), and Set up's name input's place. Then the workspaces (the owner's, then the workspaces this person added: plan-layout-views.md,
 // plan-workspaces.md, further down) with the modules of the one shown under it, New workspace, and Set up at its foot; the
 // top bar is the logo and the environment's name at its left and the tools at its right, its middle empty (the breadcrumb
 // is not drawn beside the nav, and the Spaces slot leaves the bar, setInSpace); the phase chip is the status strip's, right
@@ -5189,8 +5194,9 @@ function spaceNavShown() {
 }
 // The phone drawer (step 6, "Phones"): the same nav, in the top bar's menu (the registry's right zone: brand.js's panel, opened
 // by the menu button, which then carries the space's name), on a phone where the nav would be drawn wider: never for a guest,
-// in an aside or while Home is shown, which keep today's phone menu and tab bar. The switcher is the drawer's, at its top;
-// Set up stays the menu's own entry; Leave leaves the tab bar for the drawer's foot. While Set up is open for someone who may
+// in an aside or while Home is shown, which keep today's phone menu and tab bar. The drawer shows what the column shows in a
+// project (All projects, the cover card and its workspaces); Set up stays the menu's own entry; Leave leaves the tab bar for
+// the drawer's foot. While Set up is open for someone who may
 // rename the space, the phone is as before the drawer: the switcher in the top bar holds the name's input (placeSetupName),
 // so the name is edited where it is read, and the drawer is back once Set up closes (both run updateCrumb).
 function spaceDrawerShown() {
@@ -5213,11 +5219,14 @@ syncSpaceNav = () => {
   if (!drawer) spaceNav.el.hidden = !on;
   setColumnOn(on);
   leftColumn?.paint();
+  // The column holds the project's card and workspaces, so the switcher leaves the top bar; the column holds the switcher's
+  // element only while Set up is open for someone who may rename the space, as the place of the name's input (placeSetupName).
   if (on || drawer) {
     if (nav.get('space-switcher')) nav.unregister('space-switcher');
-    spaceNav.hold({ switcher: spaceSwitcher, workspaces: layoutTabsEl });
+    spaceNav.hold({ workspaces: layoutTabsEl, rename: on && settingUp && hasOwnerRights(me) ? spaceSwitcher : null });
     spaceSwitcher.hidden = false;
   } else if (!nav.get('space-switcher')) nav.register(SWITCHER_TOOL);
+  layoutTabsEl.setAttribute('aria-label', held && spaceName ? `${spaceName} workspaces` : 'Workspaces');
   if (on) {
     if (nav.get('setup')) nav.unregister('setup');
     spaceNav.hold({ setup: setupTool });
@@ -5239,7 +5248,9 @@ leftColumn = wireLeftColumn(spaceNav, {
   current: () => placeShown || (!columnHolds() && !overviewId ? 'today' : ''),
   open: () => (entered && currentSpace && !currentSpace.isAside ? currentSpace.id : ''),
   holds: () => columnHolds(),
+  presence: () => (presenceRead ? { spaces: [...presenceSpaces, ...requestSpaces], users: [...presenceUsers.values()] } : null), // the page's own read (loadPresence)
 });
+paintColumn = () => leftColumn.paint();
 syncSpaceNav();
 // A press on one of your places. Today: Home, over the space while present in one (the call kept), or Home again from an
 // overview; on Home itself, its top. A destination: while present in a space, its page in Home's row beside the column

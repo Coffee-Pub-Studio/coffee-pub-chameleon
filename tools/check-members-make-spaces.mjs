@@ -12,7 +12,7 @@
  *   - GET /api/environment/space-templates: open to every account, read-only, names and descriptions only; signed out 401, an
  *     agent 403; GET /api/environment/template stays the owners'
  *   - mayMakeSpace (primary-nav.js) and addBody (space-add.js), as pure functions
- *   - in a real Chromium page at 1280 and 390: "+ New <trip>" shows for a member (the switcher; the phone menu) and opens the one
+ *   - in a real Chromium page at 1280 and 390: "+ New <trip>" shows for a member (the left column's + New; the phone menu) and opens the one
  *     Add form, which makes a space that is in their switcher; a guest has no "+ New"; Manage's Add (the admin) and Home's Add card
  *     (a member) open the same form
  * Without a Chromium the browser part says SKIPPED (set CHROME_PATH); the rest still runs. MMS_SHOTS=<dir> writes the pictures.
@@ -194,14 +194,13 @@ try {
     };
     const shot = async (tab, name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, `${name}.png`), await tab.shoot()); } };
     const noOverflow = (tab) => tab.eval(`(() => { const r = document.querySelector('dialog.space-add').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1; })()`);
-    // "+ New <trip>": an entry of the left column's switcher wider than a phone (Model 6: #space-nav-pick on Home), the phone menu's entry on one.
+    // "+ New <trip>": the left column's row after the deck wider than a phone (plan-left-nav-cards.md: #space-nav-add-space on Home),
+    // the phone menu's entry on one.
     const openNew = async (tab, width) => {
       if (width > 640) {
-        await tab.waitFor('#space-nav-pick');
+        await tab.waitFor('#space-nav-add-space:not([hidden])', 'New trip');
         await sleep(800);
-        await tab.click('#space-nav-pick');
-        await tab.waitFor('.host-menu-item', 'New trip');
-        await tab.click('.host-menu-item', 'New trip');
+        await tab.click('#space-nav-add-space', 'New trip');
       } else {
         await tab.waitFor('#nav-toggle');
         await sleep(800);
@@ -214,11 +213,8 @@ try {
     };
     const menuHasNew = async (tab, width) => {
       if (width > 640) {
-        await tab.click('#space-nav-pick');
         await sleep(700);
-        const has = await tab.eval(`[...document.querySelectorAll('.host-menu-item')].some((b) => /New trip/.test(b.textContent))`);
-        await tab.key('Escape');
-        return has;
+        return tab.eval(`(() => { const e = document.getElementById('space-nav-add-space'); return Boolean(e && e.getClientRects().length && /New trip/.test(e.textContent)); })()`);
       }
       await tab.click('#nav-toggle');
       await sleep(700);
@@ -265,13 +261,10 @@ try {
           assert.equal(await tab.eval(`document.body.classList.contains('setting-up')`), true, 'Set up opens on the new space');
           await shot(tab, `member-made-${width}-${mode}`);
           await tab.close();
-          // In the switcher, on the next page.
+          // Among the left column's projects (its cards and the deck), on the next page.
           if (width > 640) {
             const again = await open('/', 'sam', width, mode);
-            await again.waitFor('#space-nav-pick');
-            await sleep(900);
-            await again.click('#space-nav-pick');
-            await again.waitFor('.host-menu-item', name);
+            await again.waitFor('.space-nav-spaces :is(.sdk-space-card-name, .sdk-space-deck-name)', name);
             await again.close();
           }
         });
@@ -304,7 +297,7 @@ try {
 
       await test(`at ${width}: a moderator has "+ New trip"; a guest has none`, async () => {
         const mod = await open('/', 'mia', width);
-        await (width > 640 ? mod.waitFor('#space-nav-pick') : mod.waitFor('#nav-toggle'));
+        await (width > 640 ? mod.waitFor('#space-nav-add-space:not([hidden])') : mod.waitFor('#nav-toggle'));
         await sleep(900);
         assert.equal(await menuHasNew(mod, width), true, 'a moderator');
         await mod.close();

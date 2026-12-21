@@ -571,7 +571,7 @@ a:hover {
   align-items: center;
 }
 
-:is(.topbar, .space-nav) .space-switcher-button {
+.topbar .space-switcher-button {
   max-width: 100%;
   min-width: 0;
   border: 0;
@@ -580,29 +580,29 @@ a:hover {
   cursor: pointer;
 }
 
-:is(.topbar, .space-nav) .space-switcher-button .crumb-label {
+.topbar .space-switcher-button .crumb-label {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-:is(.topbar, .space-nav) .space-switcher-button[aria-expanded="true"] {
+.topbar .space-switcher-button[aria-expanded="true"] {
   color: var(--icon-hover);
   background: color-mix(in srgb, var(--icon-hover) 14%, transparent);
 }
 
 /* The open switcher's tint stays, the space's name in it is the chosen ink (the accent until a theme sets it; Chameleon: ink). */
-:is(.topbar, .space-nav) .space-switcher-button[aria-expanded="true"] .crumb-label {
+.topbar .space-switcher-button[aria-expanded="true"] .crumb-label {
   color: var(--ink-chosen);
 }
 
-:is(.topbar, .space-nav) .space-switcher-button:focus-visible {
+.topbar .space-switcher-button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 
-:is(.topbar, .space-nav) .space-switcher-caret {
+.topbar .space-switcher-caret {
   font-size: var(--text-11);
 }
 
@@ -10424,9 +10424,11 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   flex-direction: column;
 }
 
-/* The left nav: the top bar's colours, a rule on its right edge, --space-nav-w wide (232px). The switcher at its top and
-   the foot stay put; the list between scrolls. Every row is the nav text (.core-link), an icon and a name, so the folded
-   strip (step 5) hides the names and keeps the icons. */
+/* The left nav (plan-left-nav-cards.md, decision 6): --space-nav-w wide (232px), on the page's colour, a rule on its right edge,
+   holding three white cards (--surface-card, --radius-large, --space-2 inside): your places, the projects (in and out of a
+   project, the same surface and the same padding), and the foot. The projects' card scrolls inside itself; the places and the
+   foot stay put. The rows are the nav text (.core-link), an icon and a name, so the folded strip (step 5) hides the names and
+   keeps the icons. The rows' text is the cards' (the text colour, not the top bar's: the cards are not the bar). */
 .space-nav {
   flex: none;
   box-sizing: border-box;
@@ -10434,9 +10436,11 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   min-height: 0;
   display: flex;
   flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2);
   border-right: 1px solid var(--border);
-  background: var(--nav-primary-bg);
-  color: var(--header-text);
+  background: var(--surface-page);
+  color: var(--text-primary);
 }
 
 .space-nav[hidden] {
@@ -10449,81 +10453,111 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   }
 }
 
-/* The head is a header band, not a row (Thomas, 2026-12-04: "it just reads like one of the other spaces"): the space itself, as
-   tall as the status strip's row beside it (--status-strip-h, box-sizing border-box with its rule at the foot, as the strip's
-   row is, so the two rules line up across the top), on a surface of its own (the header's text mixed a little into the nav's
-   colour), the space's name in the display face, larger than the rows' labels, and the caret at the right end. The nav text
-   is the rows' type (--nav-font-size, --nav-font-weight, read by .core-link); the band scopes the two tokens, so the name
-   is set larger and the switcher's own rule (a .core-link, the type rule in check-nav) is kept. */
-.space-nav-head {
-  --nav-font-size: var(--text-16);
-  --nav-font-weight: 700; /* heavier than the rows' --weight-strong (600); the type scale's top weight */
-  flex: none;
+.space-nav > :is(.space-nav-places, .space-nav-body, .space-nav-foot) {
   box-sizing: border-box;
-  height: var(--status-strip-h);
-  display: flex;
-  align-items: stretch;
-  padding: var(--space-2);
-  border-bottom: 1px solid var(--border);
-  background: color-mix(in srgb, var(--header-text) 6%, var(--nav-primary-bg));
+  border-radius: var(--radius-large);
+  background: var(--surface-card);
+  box-shadow: var(--nav-card-shadow);
 }
 
-/* The switcher: the space's icon, its name and a caret, as one button the band's width, no frame. One line, an ellipsis (the
-   name in full in its tooltip and label); the band never grows with it. */
-.space-nav-head > .space-switcher {
-  flex: 1 1 auto;
-  display: flex;
-  min-width: 0;
-  font-family: var(--font-display);
-}
-
-.space-nav-head > .space-switcher > button.space-switcher-button {
-  flex: 1 1 auto;
-  justify-content: flex-start;
-  height: auto;
-  padding: 0 var(--space-2) 0 var(--space-3);
-  text-align: left;
-}
-
-/* The name and its icon in the bar's full text colour (the rows' are the link colour); the open switcher keeps its tint's own. */
-.space-nav-head > .space-switcher > button.space-switcher-button:not([aria-expanded="true"]) {
-  color: var(--header-text);
-}
-
-.space-nav-head .space-switcher-button .crumb-label {
-  flex: 1 1 auto;
-}
-
-.space-nav-head .space-switcher-caret {
-  flex: none;
-}
-
-/* The one menu caret in the nav (space-nav.js, menuCaretHtml): the switcher's and each row's (.layout-tab-menu) are the same small muted triangle, 11px. The phone drawer sits in the top bar's menu, whose 18px leading-icon rule
-   would otherwise make the switcher's larger, so it is named again there. */
-.space-nav .space-switcher-caret,
-.topbar.menu-open .links .space-nav .space-switcher-caret {
-  width: 1.25em;
-  font-size: var(--text-11);
-  color: var(--text-muted);
-}
-
-/* While setting up, the space's name as an input in the switcher's place. */
-.space-nav-head > .space-switcher > .setup-bar-name {
-  width: 100%;
-  height: var(--tab-h-default);
-  align-self: center;
-}
-
-.space-nav-list {
+/* The projects' card: it scrolls as one (decision 15), a slim scrollbar in a gutter kept on both edges (scrollbar-gutter: stable
+   both-edges), so the padding is the same on the left and the right and nothing is clipped at the right edge; a lifted card's
+   shadow stays inside it. */
+.space-nav-body {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-2) var(--space-3) var(--space-3);
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-1);
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable both-edges;
+  scrollbar-color: var(--surface-track) transparent;
+}
+
+.space-nav-body::-webkit-scrollbar {
+  width: 6px;
+}
+
+.space-nav-body::-webkit-scrollbar-thumb {
+  border-radius: var(--radius-small);
+  background: var(--surface-track);
+}
+
+.space-nav-body > [hidden],
+.space-nav-spaces > [hidden],
+.space-nav-body > .space-nav-rename:empty {
+  display: none;
+}
+
+.space-nav-spaces {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* The open project's card: the cover, then its workspaces inside the card; its menu button (the shared caret) on the cover's top
+   right corner. */
+.space-nav-current-list > .sdk-space-card {
+  overflow: visible;
+}
+
+.space-nav-current-list > .sdk-space-card > .sdk-space-card-link {
+  border-radius: var(--radius-large) var(--radius-large) 0 0;
+  overflow: hidden;
+}
+
+.space-nav-card-menu {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tab-h-small);
+  height: var(--tab-h-small);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.space-nav-card-menu:hover,
+.space-nav-card-menu[aria-expanded="true"] {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+}
+
+.space-nav-card-menu:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.space-nav-card-caret {
+  font-size: var(--text-11);
+}
+
+.space-nav-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: 0 var(--space-1) var(--space-1);
+}
+
+/* While setting up, the space's name as an input above the card (space.js placeSetupName). */
+.space-nav-rename > .space-switcher {
+  display: flex;
+}
+
+.space-nav-rename > .space-switcher > .setup-bar-name {
+  width: 100%;
+  height: var(--tab-h-default);
 }
 
 /* The nav's own buttons wear the link look, not the browser's button. */
@@ -10532,6 +10566,20 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   background: none;
   font-family: inherit;
   cursor: pointer;
+}
+
+.space-nav .core-link {
+  color: color-mix(in srgb, var(--text-primary) 75%, transparent);
+}
+
+.space-nav .core-link:hover {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+}
+
+.space-nav .core-link[aria-current="page"] {
+  color: var(--text-selected);
+  background: var(--fill-selected);
 }
 
 .space-nav button.core-link:focus-visible {
@@ -10548,32 +10596,31 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
 /* The workspaces (space.js, #layout-tabs): one row each, the tab the row's whole width with its faces and caret drawn
    over its right end (the tabs' own rules, .layout-tab-side and .layout-tab-menu below), each row a line of its own. Named three classes
    deep, past the Tabs block's bar look (public/sdk/system.css), which keeps the tabs on one line. */
-.space-nav > .space-nav-list > .layout-tabs {
+.space-nav .space-nav-list > .layout-tabs {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   row-gap: var(--space-1);
   width: 100%;
   overflow: visible;
-  --av-surface: var(--nav-primary-bg);
+  --av-surface: var(--surface-card);
 }
 
-.space-nav > .space-nav-list > .layout-tabs > .layout-tab {
+.space-nav .space-nav-list > .layout-tabs > .layout-tab {
   flex: 1 0 100%;
-  height: var(--tab-h-default); /* a row of the nav, as tall as its switcher and Set up (the Tabs block's are small) */
+  height: var(--tab-h-default); /* a row of the nav, as tall as Set up (the Tabs block's are small) */
   justify-content: flex-start;
   min-width: 0;
 }
 
-/* The foot, under a rule: the fold button at its start, then the plus (New workspace's menu), then Set up (shown pressed while
-   its panel is open), filling the rest, so the Configuration panel opens beside the button that opened it. */
+/* The foot: the fold button at its start, then the plus (New workspace's menu), then Set up (shown pressed while its panel is
+   open), filling the rest, so the Configuration panel opens beside the button that opened it. */
 .space-nav-foot {
   flex: none;
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  padding: var(--space-2) var(--space-3);
-  border-top: 1px solid var(--border);
+  padding: var(--space-1);
 }
 
 .space-nav-foot:not(:has(> :not([hidden]))) {
@@ -10593,24 +10640,23 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   background: var(--fill-selected);
 }
 
-/* Your places (Model 6, space-nav.js showPlaces): Today, then the destinations the person keeps on, one row each, above the
-   project's part; a count of what needs the person at the row's end. Then the project's heading: the space word, quiet and
-   small, with the mark when other spaces need the person. No edge bar: the rule under the places is the nav's own border. */
+/* Your places (Model 6, space-nav.js showPlaces): Today, then the destinations the person keeps on, one row each, in their own
+   card; a count of what needs the person at the row's end. */
 .space-nav-places {
   flex: none;
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-2);
 }
 
-.space-nav-places[hidden],
-.space-nav-project[hidden] {
+.space-nav-places[hidden] {
   display: none;
 }
 
 .space-nav .space-nav-row {
   justify-content: flex-start;
+  text-align: left;
   width: 100%;
   min-width: 0;
   height: var(--tab-h-default);
@@ -10618,12 +10664,15 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   box-sizing: border-box;
 }
 
-.space-nav a.space-nav-row:focus-visible {
+.space-nav a.space-nav-row:focus-visible,
+.space-nav-projects:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
 
-.space-nav-place > .core-label {
+.space-nav-place > .core-label,
+.space-nav-all > .core-label,
+.space-nav-join > .core-label {
   flex: 1 1 auto;
 }
 
@@ -10641,42 +10690,109 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   font-variant-numeric: tabular-nums;
 }
 
+/* The Projects heading (not in a project): the space word's plural, small and quiet, a link to Home's cards, with the mark "N need
+   you" at its end. The small labels ("Other projects", "You can join") are its type. */
 .space-nav-project {
   flex: none;
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-4) var(--space-1);
-  border-top: 1px solid var(--border);
-  font-size: var(--text-11);
-  font-weight: var(--weight-strong);
-  color: var(--text-muted);
+  padding: var(--space-1) var(--space-2) 0;
 }
 
-.space-nav-project-word {
-  text-transform: uppercase;
+.space-nav-projects,
+.space-nav-label {
+  margin: 0;
+  font-size: var(--text-11);
+  font-weight: var(--weight-strong);
   letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+.space-nav-projects {
+  border-radius: var(--radius-small);
+}
+
+.space-nav-projects:hover {
+  color: var(--text-primary);
+}
+
+.space-nav-label {
+  padding: var(--space-1) var(--space-2) 0;
 }
 
 .space-nav-mark {
+  font-size: var(--text-11);
+  font-weight: var(--weight-strong);
   color: var(--ink-chosen);
   white-space: nowrap;
 }
 
-/* With no space open (Home, the Calendar, To-do and Map pages): the column's own switcher, "Choose a <space>"; the page's own
-   switcher and workspaces, if it holds any, are not drawn. */
-.space-nav.space-nav-idle > .space-nav-head > .space-switcher:not(.space-nav-pick),
-.space-nav.space-nav-idle > .space-nav-list > * {
+/* All projects (in a project): a plain row, no card and no colour; its mark the micro count's fill, small-cornered. */
+.space-nav-all > .space-nav-mark {
+  flex: none;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-small);
+  background: var(--micro-fill);
+  color: var(--text-on-accent);
+  line-height: var(--space-4);
+}
+
+.space-nav:not(.space-nav-folded) .space-nav-all > .space-nav-count,
+.space-nav.space-nav-folded .space-nav-all > .space-nav-mark,
+.space-nav-all[aria-expanded="true"] > .space-nav-mark {
   display: none;
 }
 
-.space-nav-head > .space-nav-pick[hidden] {
-  display: none;
+/* The open project's card's link keeps the card's own text colour (a current link is not tinted: the card is the mark). */
+.space-nav .space-nav-current-list .sdk-space-card-link {
+  color: var(--text-primary);
 }
 
-.space-nav-head > .space-nav-pick > button.space-switcher-button:not([aria-expanded="true"]) {
+.space-nav-all[aria-expanded="true"] {
+  color: var(--text-selected);
+  background: var(--fill-selected);
+}
+
+/* + New <space>, the empty card with no projects, and the "You can join" rows: quiet one-line rows, their word at the end. */
+.space-nav-empty {
+  padding: var(--space-3);
+  border-radius: var(--radius-large);
+  background: var(--fill-secondary);
+}
+
+.space-nav-empty > p {
+  margin: 0;
+  font-size: var(--text-13);
   color: var(--text-muted);
+}
+
+.space-nav-empty > .space-nav-empty-title {
+  margin-bottom: var(--space-1);
+  font-family: var(--font-display);
+  font-size: var(--text-16);
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.space-nav-joins {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.space-nav-join-words {
+  flex: none;
+  font-size: var(--text-11);
+  color: var(--text-muted);
+}
+
+.space-nav-join:disabled {
+  cursor: default;
+  opacity: 0.7;
 }
 
 /* The fold button and the plus (space-nav.js): each an icon the height of a row. The fold says "Collapse the left nav" open and
@@ -10706,7 +10822,7 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
 .space-nav-foot > .space-nav-add:hover,
 .space-nav-foot > .space-nav-add[aria-expanded="true"] {
   color: var(--text-primary);
-  background: color-mix(in srgb, var(--text-bar) 10%, transparent);
+  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
 }
 
 .space-nav-foot > .space-nav-fold:focus-visible,
@@ -10715,37 +10831,42 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   outline-offset: -2px;
 }
 
-/* Folded (step 5, decision 2; board H): the nav strip, --space-nav-w-folded wide, one column of icons a row's height
-   square. The switcher is the space's icon, each workspace its icon (the one shown keeps the chosen fill), and at the
-   foot the open button, the plus and Set up, one under another. No names and no carets;
-   who is on a workspace is a small count on its icon's corner, not faces. Each control names itself with the
-   shared tooltip (space-nav.js, nameRows). */
+/* Folded (step 5, decision 2; board H): the nav strip, --space-nav-w-folded wide, the same three cards, one column of icons a
+   row's height square. Your places are icons, the cover cards marks with their counts and the deck overlapping initials
+   (system.css's .is-folded), All projects an icon with its count, the project's mark with each workspace's icon under it (the
+   one shown keeps the chosen fill), and at the foot the open button, the plus and Set up, one under another. No names and no
+   carets; who is on a workspace is a small count on its icon's corner, not faces. Each control names itself with the shared
+   tooltip (space-nav.js, nameRows). */
 .space-nav.space-nav-folded {
   width: var(--space-nav-w-folded);
+  padding-inline: var(--space-1);
 }
 
 .space-nav.space-nav-folded .core-label,
-.space-nav.space-nav-folded .crumb-label,
-.space-nav.space-nav-folded .space-switcher-caret,
-.space-nav.space-nav-folded > .space-nav-list > .layout-tabs > .layout-tab-menu {
+.space-nav.space-nav-folded .space-nav-card-menu,
+.space-nav.space-nav-folded .space-nav-list > .layout-tabs > .layout-tab-menu,
+.space-nav.space-nav-folded :is(.space-nav-project, .space-nav-label, .space-nav-empty, .space-nav-join-words, .space-nav-rename) {
   display: none;
 }
 
-.space-nav.space-nav-folded > .space-nav-head,
-.space-nav.space-nav-folded > .space-nav-list,
+.space-nav.space-nav-folded > .space-nav-body {
+  padding-inline: 0;
+  scrollbar-width: none;
+  scrollbar-gutter: auto;
+}
+
+.space-nav.space-nav-folded > .space-nav-body::-webkit-scrollbar {
+  display: none;
+}
+
+.space-nav.space-nav-folded > .space-nav-places,
 .space-nav.space-nav-folded > .space-nav-foot {
-  padding-left: var(--space-2);
-  padding-right: var(--space-2);
+  padding-left: 0;
+  padding-right: 0;
 }
 
-/* Folded, your places are icons too (their names in the tooltip, with the count), the count a small dot on the icon's
-   corner; the project's heading is only its rule. */
-.space-nav.space-nav-folded > .space-nav-places {
-  padding-left: var(--space-2);
-  padding-right: var(--space-2);
-}
-
-.space-nav.space-nav-folded > .space-nav-places > .space-nav-row {
+/* Folded, a row is its icon, centred; a count is a small dot on the icon's corner (its number in the tooltip). */
+.space-nav.space-nav-folded .space-nav-row {
   position: relative;
   justify-content: center;
   width: var(--tab-h-default);
@@ -10753,7 +10874,7 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   margin: 0 auto;
 }
 
-.space-nav.space-nav-folded > .space-nav-places > .space-nav-row > .space-nav-count {
+.space-nav.space-nav-folded .space-nav-row > .space-nav-count {
   position: absolute;
   top: 2px;
   right: 2px;
@@ -10764,39 +10885,35 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   line-height: 0;
 }
 
-.space-nav.space-nav-folded > .space-nav-project {
-  padding: 0;
+.space-nav.space-nav-folded .space-nav-current-list {
+  align-items: stretch;
 }
 
-.space-nav.space-nav-folded > .space-nav-project > * {
-  display: none;
+.space-nav.space-nav-folded .space-nav-current-list > .sdk-space-card {
+  width: auto;
+  margin-inline: var(--space-1);
+  padding-top: var(--space-1);
+  border-radius: var(--radius-large);
+  background: var(--surface-card);
+  box-shadow: var(--nav-card-shadow);
 }
 
-/* The band keeps its height folded, the space's icon centred in it. */
-.space-nav.space-nav-folded > .space-nav-head {
-  padding-top: var(--space-2);
-  padding-bottom: var(--space-2);
-}
-
-.space-nav.space-nav-folded > .space-nav-head > .space-switcher {
+.space-nav.space-nav-folded .space-nav-current-list .sdk-space-card-cover {
   justify-content: center;
 }
 
-/* While setting up, the name's input does not fit the strip: Set up's own Name field edits the same name (space-setup.js). */
-.space-nav.space-nav-folded > .space-nav-head > .space-switcher > .setup-bar-name {
-  display: none;
+.space-nav.space-nav-folded .space-nav-list {
+  padding: var(--space-1) 0;
 }
 
-.space-nav.space-nav-folded > .space-nav-head > .space-switcher > button.space-switcher-button {
-  flex: none;
+.space-nav.space-nav-folded .space-nav-list > .layout-tabs > .layout-tab {
+  flex: 0 0 100%;
   justify-content: center;
-  align-self: center;
   width: var(--tab-h-default);
-  height: var(--tab-h-default);
   padding: 0;
+  margin: 0 auto;
 }
 
-.space-nav.space-nav-folded > .space-nav-list > .layout-tabs > .layout-tab,
 .space-nav.space-nav-folded > .space-nav-foot > .space-nav-setup {
   flex: none;
   justify-content: center;
@@ -10805,14 +10922,9 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   margin: 0 auto;
 }
 
-.space-nav.space-nav-folded > .space-nav-list > .layout-tabs > .layout-tab {
-  flex: 0 0 100%;
-  padding: 0;
-}
-
 /* Who is on a workspace: a small count over its icon's top right corner, the faces' button kept (its press opens the
    workspace's menu, its tooltip names who). Its width is taken back by its margin, so it shares the icon's line. */
-.space-nav.space-nav-folded > .space-nav-list > .layout-tabs > .layout-tab + .layout-tab-side {
+.space-nav.space-nav-folded .space-nav-list > .layout-tabs > .layout-tab + .layout-tab-side {
   align-self: flex-start;
   justify-content: center;
   width: var(--space-4); /* a circle: one digit, or 9+ */
@@ -10828,11 +10940,11 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   font-variant-numeric: tabular-nums;
 }
 
-.space-nav.space-nav-folded > .space-nav-list > .layout-tabs > .layout-tab-side > .tab-faces {
+.space-nav.space-nav-folded .space-nav-list > .layout-tabs > .layout-tab-side > .tab-faces {
   display: none;
 }
 
-.space-nav.space-nav-folded > .space-nav-list > .layout-tabs > .layout-tab-side::after {
+.space-nav.space-nav-folded .space-nav-list > .layout-tabs > .layout-tab-side::after {
   content: attr(data-count);
 }
 
@@ -10844,7 +10956,7 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   margin: 0 auto;
 }
 
-/* Beside the left nav the top bar names no place: the breadcrumb is not drawn (the nav's switcher says where you are). */
+/* Beside the left nav the top bar names no place: the breadcrumb is not drawn (the nav's cover card says where you are). */
 @media (min-width: 641px) {
   body.space-nav-on .topbar > .nav-left > .crumb {
     display: none;
@@ -10852,7 +10964,7 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
 }
 
 /* The phone drawer (step 6, "Phones"; boards A phone nav and G phone). At 640px and below the same nav is the top bar's
-   menu (space.js syncSpaceNav, brand.js setMenuNav), drawn open, never folded: the switcher at its top, the workspaces,
+   menu (space.js syncSpaceNav, brand.js setMenuNav), drawn open, never folded: your places, All projects, the project's card and its workspaces,
    and at its foot the plus (New workspace's menu) and Leave; the menu's own entries follow. Its rows are the menu's rows
    (.topbar.menu-open .links .core-link: 44px, the menu's type). While the menu holds it, the panel is a drawer from the
    left edge under the top bar down to the tab bar, and scrolls inside. The menu button carries the space's name, right
@@ -10861,6 +10973,7 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   .topbar .links > .space-nav.space-nav-drawer:not([hidden]) {
     display: flex;
     width: auto;
+    padding: 0;
     border-right: 0;
     background: none;
     color: inherit;
@@ -10870,36 +10983,17 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
     padding: 0;
   }
 
-  /* Your places at the drawer's top (Model 6), the menu's rows, then the project's heading over the band. */
-  .space-nav.space-nav-drawer > .space-nav-places {
-    padding: 0 0 var(--space-2);
-  }
-
-  .space-nav.space-nav-drawer > .space-nav-project {
-    padding: var(--space-2) var(--space-1) var(--space-1);
-  }
-
-  /* The band at the top of the drawer: inset like the rows under it, a thumb's height (a 44px button and its padding),
-     the same quiet tint, on the panel's colour, the rule below it. The strip is a slim line elsewhere on a phone, so there is no height to match. */
-  .space-nav.space-nav-drawer > .space-nav-head {
-    height: auto;
-    min-height: calc(var(--tab-h-tap) + var(--space-2));
-    padding: var(--space-1);
-    border-radius: var(--radius-small);
-    background: color-mix(in srgb, var(--text) 6%, var(--bg-section)); /* the drawer is the menu's panel, not the nav's colour */
-  }
-
-  .space-nav.space-nav-drawer > .space-nav-list {
+  /* The cards at the drawer's top (Model 6; plan-left-nav-cards.md, step 3): your places, the project's card with its workspaces.
+     The drawer scrolls as a whole (the menu's panel), so the projects' card does not scroll inside it. */
+  .space-nav.space-nav-drawer > .space-nav-body {
+    flex: none;
     overflow: visible;
-    padding: var(--space-2) 0 var(--space-1);
   }
 
-  /* The drawer's rows are the menu's type (16px, medium); the band's name stays the band's, larger and heavier than they are (18px, display, 700). */
-  .topbar.menu-open .links .space-nav-drawer > .space-nav-head > .space-switcher > button.space-switcher-button {
-    min-height: var(--tab-h-tap);
-    font-size: var(--text-18);
-    font-weight: 700;
-    color: var(--text);
+  /* A thumb's target: the card's menu button a 44px square. */
+  .space-nav.space-nav-drawer .space-nav-card-menu {
+    width: var(--tab-h-tap);
+    height: var(--tab-h-tap);
   }
 
   .space-nav.space-nav-drawer > .space-nav-foot > .space-nav-fold {
@@ -10907,7 +11001,7 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   }
 
   /* A thumb's target: each workspace's faces and caret as tall as the row and at least as wide, and the plus a 44px square. */
-  .space-nav.space-nav-drawer > .space-nav-list > .layout-tabs > :is(.layout-tab-side, .layout-tab-menu) {
+  .space-nav.space-nav-drawer .space-nav-list > .layout-tabs > :is(.layout-tab-side, .layout-tab-menu) {
     min-width: 44px;
     height: 44px;
   }
