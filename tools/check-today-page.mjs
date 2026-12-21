@@ -416,7 +416,7 @@ async function main() {
             group: !!document.querySelector('#today [data-group="new"]'),
             pt: card(${JSON.stringify(A)}).querySelector('[data-new]').textContent,
             hostile: card(${JSON.stringify(H)}) ? { name: card(${JSON.stringify(H)}).querySelector('.space-choice-name').textContent, fresh: card(${JSON.stringify(H)}).querySelector('[data-new]').textContent } : null,
-            marks: window.__marks.length, pwn: window.__pwn || 0, imgs: document.querySelectorAll('#today img, #spaces img:not(.space-choice-image, .sdk-avatar > img)').length,
+            marks: window.__marks.length, pwn: window.__pwn || 0, imgs: document.querySelectorAll('#today img, #spaces img:not(.space-choice-image, .sdk-space-mark > img, .sdk-avatar > img)').length,
             text: document.getElementById('home').textContent, sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
           };
         })()`);
@@ -543,7 +543,7 @@ async function main() {
             initial: b.querySelector('[data-initial]').textContent,
             stops: rows.map(stops), links: rows.map((c) => c.querySelectorAll('a.sdk-open[data-go]').length), hrefs: rows.map((c) => c.querySelector('a.sdk-open[data-go]')?.getAttribute('href')),
             said: a.querySelector('[data-said]').textContent, describedBy: a.querySelector('a[data-go]').getAttribute('aria-describedby'),
-            pwn: window.__pwn || 0, imgs: document.querySelectorAll('#spaces img:not(.space-choice-image, .sdk-avatar > img)').length,
+            pwn: window.__pwn || 0, imgs: document.querySelectorAll('#spaces img:not(.space-choice-image, .sdk-space-mark > img, .sdk-avatar > img)').length,
             heights: rows.map((c) => Math.round(c.getBoundingClientRect().height)),
             order3: !!(document.getElementById('today').compareDocumentPosition(document.getElementById('spaces')) & Node.DOCUMENT_POSITION_FOLLOWING) && !!(document.getElementById('spaces').compareDocumentPosition(document.getElementById('whos-around')) & Node.DOCUMENT_POSITION_FOLLOWING),
             sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -650,7 +650,7 @@ async function main() {
             people: document.getElementById('overview-people-words').textContent, faces: o.querySelectorAll('#overview-faces .sdk-avatar').length,
             doors: [...o.querySelectorAll('#overview-doors button[data-door]')].map((x) => x.dataset.door), doorsShown: !document.getElementById('overview-modules').hidden,
             doorH: [...o.querySelectorAll('#overview-doors button[data-door]')].map((x) => Math.round(x.getBoundingClientRect().height - 2 * Math.min(0, parseFloat(getComputedStyle(x, '::after').top) || 0))),
-            text: o.textContent, pwn: window.__pwn || 0, imgs: o.querySelectorAll('img:not(.space-choice-image, .sdk-avatar > img)').length,
+            text: o.textContent, pwn: window.__pwn || 0, imgs: o.querySelectorAll('img:not(.space-choice-image, .sdk-space-mark > img, .sdk-avatar > img)').length,
             sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
           };
         })()`);

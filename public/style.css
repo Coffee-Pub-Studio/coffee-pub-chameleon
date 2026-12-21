@@ -1289,6 +1289,28 @@ body.in-space .home-body {
   font-weight: var(--weight-strong);
 }
 
+.space-choice-mono[hidden] {
+  display: none;
+}
+
+/* A project's card takes the left column's mark and cover (plan-left-nav-cards.md, decision 13): the shared mark at the disc's size,
+   and the project's colour as a wash over the card (--space-cover, from data-tone), never an edge. */
+.space-choice .sdk-space-mark {
+  width: 48px;
+  height: 48px;
+  font-size: var(--text-22);
+}
+
+.space-choice:is(.joinable, .requestable, .aside) .sdk-space-mark {
+  width: 32px;
+  height: 32px;
+  font-size: var(--text-14);
+}
+
+.home-main .space-choice[data-tone] {
+  --s: var(--space-cover);
+}
+
 .space-choice-mono [hidden] {
   display: none;
 }

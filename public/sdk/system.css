@@ -1371,19 +1371,19 @@
    --text-on-tone): never a coloured edge. Classes: .sdk-space-mark (the 28px mark: the space's picture, else its initial on its tone;
    .sdk-space-mark-sm 22px, -lg 34px; -badge and -dot, a .sdk-badge-micro and a .sdk-dot, show only folded), .sdk-space-covers (the list of cover cards) with .sdk-space-card
    (-link, -cover, -icon, -count, -name, -body, -line, .sdk-space-here), .sdk-space-deck with .sdk-space-deck-row (-link,
-   -text, -name, -line, -dot). The tone is data-tone="gold|blue|green|teal|purple|red|orange|pink" on the card or row (or on a lone mark).
+   -text, -name, -line, -dot). The tone is data-tone="gold|blue|green|teal|purple|red|orange|pink" on the card or row (or on a lone mark). Home's space card (.space-choice) takes the same mark and, with a tone, the same cover wash (decision 13).
    .is-folded on a list is the 56px column (marks and badges only); .is-open on the deck is it spread. */
 /* spacecard:start */
-:is(.sdk-space-card, .sdk-space-deck-row) { --space-tone: var(--text-muted); }
-:is(.sdk-space-mark, .sdk-space-card, .sdk-space-deck-row)[data-tone="gold"] { --space-tone: var(--tint-gold); }
-:is(.sdk-space-mark, .sdk-space-card, .sdk-space-deck-row)[data-tone="blue"] { --space-tone: var(--tint-blue); }
-:is(.sdk-space-mark, .sdk-space-card, .sdk-space-deck-row)[data-tone="green"] { --space-tone: var(--tint-green); }
-:is(.sdk-space-mark, .sdk-space-card, .sdk-space-deck-row)[data-tone="teal"] { --space-tone: var(--tint-teal); }
-:is(.sdk-space-mark, .sdk-space-card, .sdk-space-deck-row)[data-tone="purple"] { --space-tone: var(--tint-purple); }
-:is(.sdk-space-mark, .sdk-space-card, .sdk-space-deck-row)[data-tone="red"] { --space-tone: var(--tint-red); }
-:is(.sdk-space-mark, .sdk-space-card, .sdk-space-deck-row)[data-tone="orange"] { --space-tone: var(--tint-orange); }
-:is(.sdk-space-mark, .sdk-space-card, .sdk-space-deck-row)[data-tone="pink"] { --space-tone: var(--tint-pink); }
-:is(.sdk-space-card, .sdk-space-deck-row) {
+:is(.sdk-space-card, .sdk-space-deck-row, .space-choice) { --space-tone: var(--text-muted); }
+:is(.sdk-space-mark, .sdk-space-card, .sdk-space-deck-row, .space-choice)[data-tone="gold"] { --space-tone: var(--tint-gold); }
+:is(.sdk-space-mark, .sdk-space-card, .sdk-space-deck-row, .space-choice)[data-tone="blue"] { --space-tone: var(--tint-blue); }
+:is(.sdk-space-mark, .sdk-space-card, .sdk-space-deck-row, .space-choice)[data-tone="green"] { --space-tone: var(--tint-green); }
+:is(.sdk-space-mark, .sdk-space-card, .sdk-space-deck-row, .space-choice)[data-tone="teal"] { --space-tone: var(--tint-teal); }
+:is(.sdk-space-mark, .sdk-space-card, .sdk-space-deck-row, .space-choice)[data-tone="purple"] { --space-tone: var(--tint-purple); }
+:is(.sdk-space-mark, .sdk-space-card, .sdk-space-deck-row, .space-choice)[data-tone="red"] { --space-tone: var(--tint-red); }
+:is(.sdk-space-mark, .sdk-space-card, .sdk-space-deck-row, .space-choice)[data-tone="orange"] { --space-tone: var(--tint-orange); }
+:is(.sdk-space-mark, .sdk-space-card, .sdk-space-deck-row, .space-choice)[data-tone="pink"] { --space-tone: var(--tint-pink); }
+:is(.sdk-space-card, .sdk-space-deck-row, .space-choice) {
   --space-cover: color-mix(in srgb, var(--space-tone) 18%, var(--surface-card));
   --space-wash: color-mix(in srgb, var(--space-tone) 10%, var(--surface-card));
 }
