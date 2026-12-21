@@ -96,6 +96,18 @@ Small choices taken at the planner's lean, as the rule for small choices allows 
 9. **For an agent, the action route and the actions list ask the module's own permission, not `chat` or `chatRead`**
    (people are unchanged). Reason: **Send chat messages** must stop posting only, as decision 18 of plan-agent-access says.
 
+10. **An agent may manage a space's tags, as an option in the Agent column** (decided by Thomas, 2026-12-20: "Agents need
+    to be able to manage tags. This should be an option in roles"; built as a try build). Reason: agents should keep a
+    space's tags tidy, and an owner's tick is the consent. Default: off. Choices taken at the planner's lean:
+    - One tick, `manageTags` ("Rename, recolour and delete {a space}'s tags"), governs making, renaming, recolouring and
+      deleting tags for an agent. Reading the tag list needs no tick.
+    - A tag delete by an agent is direct, not an ask: the owner's tick is the consent, and unlike an object a tag has no
+      Undo.
+    - No new route and no new stored key. The four existing tag routes join the gate's list (`needs`: `manageTags`, and
+      `always` for reading the list), and four MCP tools are added: `list_tags`, `add_tag`, `change_tag`, `delete_tag`.
+    - `manageTags` is no longer in the `agent` column's never list; the `setup` column never has it.
+    - Out of scope: tagging an object (a module action) and the SDK.
+
 ## The contract
 
 ### One list (server)
@@ -134,8 +146,9 @@ Small choices taken at the planner's lean, as the rule for small choices allows 
 - **Which rows each column may tick.** Each built-in row says whether an agent may ever have it. For `agent`: `chatRead`
   and `chat`, the new `agentMembers`, and module rows that guard something an agent can reach (a module's `access.read`
   or `access.write` guard, or a permission an action's `takes` names), worked out from the manifests. Every other row is
-  never: the call, pictures, reactions, screen share, asides, private calls, mute, kick, guest links, tags, AI, the
-  images, and a library's "See every file". For `setup`: only the three set-up rows. The never cells are refused on
+  never: the call, pictures, reactions, screen share, asides, private calls, mute, kick, guest links, AI, the
+  images, and a library's "See every file". Also `manageTags` ("Rename, recolour and delete {a space}'s tags"), which
+  the `agent` column may tick (decision 10; the `setup` column never has it). For `setup`: only the three set-up rows. The never cells are refused on
   `PATCH` (400 "An agent can never have "<label>".") and show no box on the page (decision 6).
 - **Agent-only rows**, in a group "Agents": "See who is in {a space}" (`agentMembers`), and for the set-up agent "Make
   {spaces}" (`agentMakeSpaces`), "Rename and change {spaces}" (`agentChangeSpaces`), "Ask to add people"

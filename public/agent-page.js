@@ -108,6 +108,10 @@ const READS = {
   '/api/spaces/:id/comments': () => 'Read comments',
   '/api/spaces/:id/comments/:thread': () => 'Wrote in a comment thread',
   '/api/spaces/:id/comments/:thread/:comment': () => 'Edited its comment',
+  // The space's tags (Thomas, 2026-12-20): GET reads the list, POST makes one (worded in logLine); PATCH renames or recolours, DELETE
+  // deletes (worded in logLine).
+  '/api/spaces/:id/tags': () => 'Read the tags',
+  '/api/spaces/:id/tags/:tag': () => 'Renamed or recoloured a tag',
   '/mcp': () => 'Connected through MCP', // initialize, tools/list, ping and a client's GET that answers 405
   // The set-up agent's (plan-admin-agent.md). Making and changing a space are worded by their `change` in logLine.
   '/api/agent/templates': () => 'Read the templates it may use',
@@ -128,9 +132,12 @@ const CHAT_ROUTE = '/api/spaces/:id/chat';
 const LIBRARY_ROUTE = '/api/modules/:id/library';
 // A comment thread's route: POST replies, PATCH resolves or reopens.
 const THREAD_ROUTE = '/api/spaces/:id/comments/:thread';
+// The tags' routes: the list (GET reads, POST makes) and one tag (PATCH renames or recolours, DELETE deletes).
+const TAGS_ROUTE = '/api/spaces/:id/tags';
+const TAG_ROUTE = '/api/spaces/:id/tags/:tag';
 // The methods the gate lets through on each route; any other method on it was refused. A read route is GET (HEAD too); the
 // action and objects/resolve routes are POST; Chat is GET or POST.
-const ROUTE_METHODS = { '/api/objects/resolve': ['POST'], '/api/spaces/:id/action': ['POST'], '/api/spaces/:id/delete-asks': ['POST'], '/api/modules/:id/library': ['POST'], [CHAT_ROUTE]: ['GET', 'POST'], '/mcp': ['GET', 'POST'], '/api/agent/spaces': ['POST'], '/api/agent/spaces/:id': ['PATCH'], '/api/agent/spaces/:id/asks': ['POST'], '/api/spaces/:id/comments/:thread': ['POST', 'PATCH'], '/api/spaces/:id/comments/:thread/:comment': ['PATCH'] };
+const ROUTE_METHODS = { '/api/objects/resolve': ['POST'], '/api/spaces/:id/action': ['POST'], '/api/spaces/:id/delete-asks': ['POST'], '/api/modules/:id/library': ['POST'], [CHAT_ROUTE]: ['GET', 'POST'], '/mcp': ['GET', 'POST'], '/api/agent/spaces': ['POST'], '/api/agent/spaces/:id': ['PATCH'], '/api/agent/spaces/:id/asks': ['POST'], '/api/spaces/:id/comments/:thread': ['POST', 'PATCH'], '/api/spaces/:id/comments/:thread/:comment': ['PATCH'], '/api/spaces/:id/tags': ['GET', 'POST'], '/api/spaces/:id/tags/:tag': ['PATCH', 'DELETE'] };
 const methodFits = (route, method) => (ROUTE_METHODS[route] || ['GET', 'HEAD']).includes(String(method || '').toUpperCase());
 const known = (route) => typeof route === 'string' && Object.hasOwn(READS, route);
 // "addMilestone" -> "add milestone"; the module's id before the colon is left out.
@@ -180,6 +187,8 @@ export function logLine(entry, { spaceName = () => '', moduleName: lookup = () =
   else if (typeof e.text === 'string' && e.text) text = `${e.text}${where}${typeof e.outcome === 'string' && e.outcome ? `, ${e.outcome}` : ''}`; // a delete ask: the server's words, then how it went
   else if (e.route === THREAD_ROUTE && e.method === 'POST' && status === 201) text = `Replied to a comment${where}`;
   else if (e.route === THREAD_ROUTE && e.method === 'PATCH' && status === 200) text = `Resolved or reopened a comment thread${where}`;
+  else if (e.route === TAGS_ROUTE && e.method === 'POST') text = `Made a tag${where}`;
+  else if (e.route === TAG_ROUTE && e.method === 'DELETE') text = `Deleted a tag${where}`;
   else if (e.route === '/api/spaces/:id/action') text = `Ask for ${actionWords(e.action)}${where}`;
   else if (e.route === '/api/agent/spaces' && e.change === 'made' && status === 200) text = e.space ? `Made the ${word('space')} ${spaceName(e.space) || 'that is gone'}` : `Made ${word('space', { a: true })}`;
   else if (e.route === '/api/agent/spaces/:id/asks' && ASK_WORDS[e.change] && status === 202) text = `${ASK_WORDS[e.change](word)} ${e.space && spaceName(e.space) ? `the ${word('space')} ${spaceName(e.space)}` : word('space', { a: true })}`;

@@ -207,6 +207,9 @@ const GATE_LIST = new Set([
   // Adding one file to a space's Vault (plan-agent-vault.md, step 1); tools/check-agent-vault.mjs checks it. Every other library
   // route (a file's bytes, its thumbnail, renaming, removing, share links) is never on the list.
   'POST /api/modules/:id/library',
+  // The space's tags (Thomas, 2026-12-20): the list, and making, renaming, recolouring and deleting with manageTags ticked;
+  // tools/check-agent-tags.mjs checks them.
+  'GET /api/spaces/:id/tags', 'POST /api/spaces/:id/tags', 'PATCH /api/spaces/:id/tags/:tag', 'DELETE /api/spaces/:id/tags/:tag',
   // The MCP door (server/mcp.js): tools/check-mcp.mjs checks it.
   'GET /mcp', 'POST /mcp',
 ]);

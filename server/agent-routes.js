@@ -13,7 +13,7 @@
 // Each entry: { kind, method, path, counts, place, needs }.
 //   kind:   `agent`, the ordinary agent, or `setup`, the set-up agent (documentation/plans/plan-admin-agent.md). A token
 //           reaches only its own kind's entries: each kind gets 403 on the other's routes.
-//   method: the Express method, lower case (get, post, patch).
+//   method: the Express method, lower case (get, post, patch, delete).
 //   path:   the route as the app registers it.
 //   counts: what a call costs against the agent's limits: `read`, `write`, or `mcp` (POST /mcp, see server/index.js).
 //   place:  the gate's check of the place a call names (agentAt in server/index.js): none, spaceParam, spaceScope, spaceQuery
@@ -69,6 +69,16 @@ const AGENT_ROUTES = Object.freeze([
   // (AGENT_FILE_LIMITS). Never reading a file's bytes, removing, renaming, changing who sees it, a thumbnail or a share link:
   // none of those routes is on this list.
   { kind: 'agent', method: 'post', path: '/api/modules/:id/library', counts: 'write', place: 'spaceQuery', needs: 'agentFiles' },
+  // The space's tags (plan-tags.md, "API"; Thomas, 2026-12-20: agents manage tags, an option in the Roles grid): any agent
+  // reads the list of a space it works in; with the Agent column's `manageTags` row it makes, renames, recolours and deletes
+  // them there. The routes keep their own checks (a name's rules, a module named by `from` that uses tags and that the agent
+  // may write in for a new one, the module limits); an agent is a caller whose permissions are its column. A delete is
+  // direct: the owner's tick is the consent, and the tag no longer shows on any object that held it (MCP list_tags, add_tag,
+  // change_tag, delete_tag). Tagging an object is a module's action, never one of these.
+  { kind: 'agent', method: 'get', path: '/api/spaces/:id/tags', counts: 'read', place: 'spaceParam', needs: 'always' },
+  { kind: 'agent', method: 'post', path: '/api/spaces/:id/tags', counts: 'write', place: 'spaceParam', needs: 'manageTags' },
+  { kind: 'agent', method: 'patch', path: '/api/spaces/:id/tags/:tag', counts: 'write', place: 'spaceParam', needs: 'manageTags' },
+  { kind: 'agent', method: 'delete', path: '/api/spaces/:id/tags/:tag', counts: 'write', place: 'spaceParam', needs: 'manageTags' },
   { kind: 'agent', method: 'post', path: '/mcp', counts: 'mcp', place: 'none', needs: 'always' },
   { kind: 'agent', method: 'get', path: '/mcp', counts: 'read', place: 'none', needs: 'always' },
   // The set-up agent (plan-admin-agent.md, steps 1 and 2): its own reads, making and changing the spaces it made, the
@@ -103,14 +113,14 @@ const AGENT_ONLY_PERMISSIONS = Object.freeze([
 ]);
 
 // The built-in rows the Agent column may ever tick. Every other built-in row is never an agent's (the call, pictures,
-// reactions, screen share, asides, private calls, mute, kick, guest links, tags, AI, the images). Module rows are worked
-// out from the manifests (agentModuleKeys).
-const AGENT_BUILT_IN = Object.freeze(['chatRead', 'chat', 'agentMembers', 'agentDelete', 'comment', 'agentFiles']);
+// reactions, screen share, asides, private calls, mute, kick, guest links, managing comments, AI, the images). Module rows
+// are worked out from the manifests (agentModuleKeys).
+const AGENT_BUILT_IN = Object.freeze(['chatRead', 'chat', 'agentMembers', 'agentDelete', 'comment', 'agentFiles', 'manageTags']);
 
 // The Agent column as agents work today (decision 5): read Chat and see members on, Send chat messages, Ask to delete,
-// Comment and Add files off (plan-agent-documents-whiteboard.md, contract 7, and plan-agent-vault.md: an owner or the admin
-// ticks it). Module rows start at their member default (store.roleSetRaw).
-const AGENT_DEFAULTS = Object.freeze({ chatRead: true, chat: false, agentMembers: true, agentDelete: false, comment: false, agentFiles: false });
+// Comment, Add files and the tags off (plan-agent-documents-whiteboard.md, contract 7, plan-agent-vault.md and Thomas,
+// 2026-12-20: an owner or the admin ticks it). Module rows start at their member default (store.roleSetRaw).
+const AGENT_DEFAULTS = Object.freeze({ chatRead: true, chat: false, agentMembers: true, agentDelete: false, comment: false, agentFiles: false, manageTags: false });
 
 // The rows the set-up agent's column may ever tick: only its own. Every other row, built-in or a module's, is never the
 // set-up agent's (it reads nothing in a space). They start off (plan-agent-matrix.md, decision 5): nothing it can do
@@ -148,7 +158,7 @@ const SETUP_ASK_CHANGES = Object.freeze(SETUP_ASKS.map((a) => `ask:${a}`));
 const DELETE_ASK_CHANGE = 'ask:delete';
 
 const KINDS = ['agent', 'setup'];
-const METHODS = ['get', 'post', 'patch'];
+const METHODS = ['get', 'post', 'patch', 'delete'];
 const COUNTS = ['read', 'write', 'mcp'];
 const PLACES = ['none', 'spaceParam', 'spaceScope', 'spaceQuery', 'linkRef', 'resolveRefs', 'madeParam'];
 // The built-in rows each kind's column may tick.
@@ -265,7 +275,7 @@ function agentRouteProblems(list = AGENT_ROUTES) {
     const name = e && typeof e === 'object' ? `${String(e.method || '?').toUpperCase()} ${e.path || '?'}` : `entry ${i}`;
     if (!e || typeof e !== 'object') { problems.push(`${name} is not an entry`); continue; }
     if (!KINDS.includes(e.kind)) problems.push(`${name} has no kind (agent or setup)`);
-    if (!METHODS.includes(e.method)) problems.push(`${name} has a method other than get, post or patch`);
+    if (!METHODS.includes(e.method)) problems.push(`${name} has a method other than get, post, patch or delete`);
     if (typeof e.path !== 'string' || !e.path.startsWith('/')) problems.push(`${name} has no path`);
     if (!COUNTS.includes(e.counts)) problems.push(`${name} has no counts (read, write or mcp)`);
     if (!PLACES.includes(e.place)) problems.push(`${name} has no place check`);
