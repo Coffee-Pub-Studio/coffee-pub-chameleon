@@ -819,8 +819,8 @@ function cleanBus(rawEvents, rawActions, id, permissionKeys = [], kinds = [], wi
 }
 
 // The tints a module may take as its colour (plan-chat-model.md): names of the theme's --tint-* tokens, never a
-// fixed colour. Absent means neutral. `gold` is AI's, which is the host's, but a module may use it too.
-const TINTS = ['gold', 'blue', 'green', 'teal', 'purple', 'red', 'orange', 'pink'];
+// fixed colour (the one list, server/tints.js). Absent means neutral. `gold` is AI's, which is the host's, but a module may use it too.
+const { TINTS } = require('./tints');
 function cleanColor(raw) {
   if (raw === undefined || raw === null) return null;
   if (typeof raw !== 'string' || !TINTS.includes(raw)) throw new ModuleError(`module.json: "color" must be one of ${TINTS.join(', ')}`);

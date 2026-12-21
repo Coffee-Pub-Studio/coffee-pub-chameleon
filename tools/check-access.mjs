@@ -22,6 +22,7 @@ import { plainData } from './lib/plain-data.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const { mayEnter, enterable, openSpaceView, entryOf } = require('../server/space-access.js');
+const { spaceTone } = require('../server/tints.js');
 let n = 0;
 let failed = 0;
 const test = async (name, fn) => {
@@ -58,8 +59,9 @@ const test = async (name, fn) => {
   });
   await test('openSpaceView tells no people', () => {
     const v = openSpaceView({ ...sp('aaaa', 'accounts', ['mem', 'x']), hasImage: true, description: 'd', guestToken: 'secret', budget: { amount: 1 } });
-    assert.deepEqual(Object.keys(v).sort(), ['description', 'entry', 'hasImage', 'id', 'isLobby', 'members', 'name']);
+    assert.deepEqual(Object.keys(v).sort(), ['description', 'entry', 'hasImage', 'id', 'isLobby', 'members', 'name', 'tone']);
     assert.deepEqual(v.members, []);
+    assert.equal(v.tone, spaceTone(v), 'its colour, as the switcher draws it (server/tints.js)');
   });
   await test('entryOf reads anything unknown as invited', () => assert.equal(entryOf({ entry: 'x' }), 'invited'));
   function sp(id, entry, members = ['mem']) { return { id, entry, members, name: id }; }

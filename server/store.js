@@ -32,6 +32,7 @@ const aiPolicy = require('./ai-policy');
 const { applyCallPatch, resolveCall } = require('./call-settings');
 const { cleanAgreed, hasAgreed } = require('./agreements');
 const welcomeNoteLib = require('./welcome-note');
+const { isTint } = require('./tints');
 const { endsWithGuestMark, endsWithAgentMark, endsWithSetupMark, hasCarriedWords } = require('./guest-door');
 const { AGENT_ONLY_PERMISSIONS, AGENT_BUILT_IN, AGENT_DEFAULTS, SETUP_BUILT_IN, SETUP_DEFAULTS } = require('./agent-routes');
 const { cleanAgentLimits } = require('./agent-log');
@@ -992,6 +993,9 @@ class Store {
       linkIcon: typeof r.linkIcon === 'string' && /^[a-z0-9-]{1,40}$/.test(r.linkIcon) ? r.linkIcon : DEFAULT_SPACE_LINK_ICON,
       // The set-up agent that made it (plan-admin-agent.md, "Marked"): its key, until an owner chooses Keep. Only a space it
       // made is one it may change. Never the Lobby; absent for a space a person made.
+      // The space's colour (`tone`), one of the eight tints, only when an owner chose one; absent means the one worked out from
+      // its id (server/tints.js spaceTone, which the answers read). Never the Lobby.
+      ...(id !== LOBBY && isTint(r.tone) ? { tone: r.tone } : {}),
       ...(id !== LOBBY && typeof r.madeBy === 'string' && /^[a-z0-9]{4,16}$/.test(r.madeBy) ? { madeBy: r.madeBy } : {}),
       // A standing door code: anyone with this space's guest link joins it
       // with just a name, no account. null while off. See enableGuestLink.
@@ -2832,6 +2836,15 @@ class Store {
     }
     if (patch.name !== undefined) draft.name = cleanText(patch.name, SPACE_NAME_MAX) || draft.name;
     if (patch.description !== undefined) draft.description = String(patch.description ?? '').trim().slice(0, 300);
+    // The space's colour (plan-left-nav-cards.md, "The stored colour"): one of the eight tint names, or null to go back to the
+    // one its id gives (stored as nothing); anything else is refused. Who may send it is the route's to decide (owners and the
+    // admin, as for the name and the icon).
+    if (patch.tone !== undefined) {
+      if (id === LOBBY) throw new StoreError('The Lobby has no colour.', 400);
+      if (patch.tone === null) delete draft.tone;
+      else if (isTint(patch.tone)) draft.tone = patch.tone;
+      else throw new StoreError('Pick one of the eight colours.', 400);
+    }
     // Keep (plan-admin-agent.md, "Marked"): `madeBy: null` clears the set-up agent's mark, and with it the agent's reach over
     // the space. Nothing else is taken: the mark is only ever set by the agent's own route.
     if (patch.madeBy !== undefined) {
@@ -3000,6 +3013,7 @@ class Store {
     if (!('requestAccess' in draft)) delete space.requestAccess;
     if (!('closed' in draft)) delete space.closed;
     if (!('aiSees' in draft)) delete space.aiSees;
+    if (!('tone' in draft)) delete space.tone;
     // Someone taken off the member list loses their address for this space, as removeMember does.
     for (const u of this.data.users) if (!space.members.includes(u.key)) this.dropSpaceCalendarFeed(u, id);
     this.save();
