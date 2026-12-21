@@ -86,7 +86,7 @@ function scAdd(kind, input, ctx) {
   const f = scFacts(ctx);
   const entries = scEntriesOf(ctx);
   const obj = input && input.object && typeof input.object === 'object' ? input.object : null;
-  const flat = obj ? scObjectInput(kind, input, obj) : input;
+  const flat = obj ? scObjectInput(kind, input, obj, ctx.util) : input;
   const problem = scActionProblem(kind, flat, { datesRequired: f.datesRequired, label: f.label });
   if (problem) throw new Error(problem);
   const by = scAddedBy(ctx, ctx.credit && ctx.credit.key);
@@ -104,7 +104,7 @@ function scAdd(kind, input, ctx) {
     if (r.problem) throw new Error(r.problem);
     choices = scFieldsApplied({}, r);
   }
-  let e = obj ? scFromObject(kind, input, obj, { entries, phases: f.phases, by }).entry : scFromAction(kind, input, by);
+  let e = obj ? scFromObject(kind, input, obj, { entries, phases: f.phases, by, util: ctx.util }).entry : scFromAction(kind, input, by);
   if (owners && owners.length) e = { ...e, owners: scKeys(owners) };
   if (choices && Object.keys(choices).length) e = { ...e, fields: choices };
   e = { ...e, id: ctx.util.id() };

@@ -103,6 +103,18 @@ test('notes are cut at 2000; a note has no day or parent', () => {
   assert.deepEqual([n.kind, n.notes, n.parent, n.start], ['note', 'words', null, '']);
 });
 
+test('a note keeps the object\'s tags, place, links and External source as lines after its text (#1920)', () => {
+  const util = { detailLines: (d) => Object.entries(d || {}).filter(([k]) => k !== 'under').map(([k, v]) => `${k[0].toUpperCase()}${k.slice(1)}: ${v}`) };
+  const object = { title: 'Idea', kind: 'note', content: 'the words', tags: ['food', 'trip'], place: { name: 'Old Town' }, links: [{ url: 'https://a.example/x', title: 'A page' }, { url: 'https://b.example' }], details: { mood: 'happy' }, basis: 'imported' };
+  const n = L.scFromObject('note', { title: 'Idea' }, object, { entries: have, phases, by: 'u1', util }).entry;
+  assert.equal(n.notes, 'the words\n\nMood: happy\nTags: food, trip\nPlace: Old Town\nLinks:\n- A page: https://a.example/x\n- https://b.example: https://b.example\nExternal source');
+  const long = L.scFromObject('note', { title: 'L' }, { ...object, content: 'y'.repeat(5000) }, { entries: have, phases, by: 'u1', util }).entry;
+  assert.equal(long.notes.length <= 2000, true);
+  assert.match(long.notes, /External source$/, 'the lines are kept, the text is shortened');
+  const plain = L.scFromObject('note', { title: 'N' }, { title: 'N', content: 'words' }, { entries: have, phases, by: 'u1', util }).entry;
+  assert.equal(plain.notes, 'words', 'nothing added when the object had nothing more');
+});
+
 test('days outside 1900 to 2200 are refused, with the plan needing dates', () => {
   assert.match(take('milestone', { title: 'Old', details: { start: '1850-01-01' } }).problem, /1900 to 2200/);
   assert.match(take('work', { title: 'Far', details: { start: '2026-01-01', end: '2500-01-01' } }).problem, /1900 to 2200/);
