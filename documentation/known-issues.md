@@ -6,6 +6,17 @@ as new.
 A defect is recorded here once it has been observed, with a workaround if one exists, and moves to
 the CHANGELOG once fixed.
 
+## The left column's cards: what was not tried
+
+The left column draws a space's cards, the deck, Find and the phone menu ([architecture-navigation](architecture/architecture-navigation.md), "The left column's projects"; [plan-left-nav-cards](plans/plan-left-nav-cards.md)). It was built and checked by tools and headless Chromium, so some things are not verified.
+
+- **Not tried on a real phone.** The phone menu, the deck spreading on a tap and the 44 px targets were seen only in a narrow headless window, not under a real finger.
+- **Not tried in a real call.** "Call live", its count and who is in the call need a LiveKit call, which there is not here. "Here now" was seen with two browsers signed in.
+- **Not tried with a screen reader.** The accessible names, the deck spreading on focus, the live line for a space that rises to need you and the menu's focus are read as code, not heard.
+- **Thirty real spaces.** How the deck and Find feel with that many was seen with made-up spaces only.
+- **The project card's menu button sits on the faint cover icon.** In a space, the arrow that opens **Leave space** is drawn over the cover's faint icon, so the two overlap and the arrow can be hard to see. Workaround: right-click the card, or press Shift+F10 with focus on it.
+- **A check fails on `main`:** the Set up tabs "What AI may see, Only these" switch position fails in its own check on `main`. It is not from the left column and was not changed there.
+
 ## Whiteboard: limits that are known
 
 These are recorded for the Whiteboard up to 0.1.64 ([userguide-whiteboard](userguides/userguide-whiteboard.md),

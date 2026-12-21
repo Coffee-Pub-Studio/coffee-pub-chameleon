@@ -149,7 +149,7 @@ Eight named colours mark what a message or a module is from: a module's own colo
 
 ## A project's card and deck
 
-The shared pieces for showing the projects a person belongs to (`public/space-card.js`, styles in the `spacecard` block of `public/sdk/system.css`, drawn on the Design System page "A space's card and deck"). The left column will use them; this section describes the pieces, not the column. Nothing draws one by hand: call `drawSpaces`, `drawSpaceCovers`, `drawSpaceCard`, `drawSpaceDeck` or `drawSpaceMark`.
+The shared pieces for showing the projects a person belongs to (`public/space-card.js`, styles in the `spacecard` block of `public/sdk/system.css`, drawn on the Design System page "A space's card and deck"). The left column draws its projects with them ([architecture-navigation](../architecture/architecture-navigation.md), "The left column's projects"), and Home's project cards use the same mark and cover; this section describes the pieces, not the column. Nothing draws one by hand: call `drawSpaces`, `drawSpaceCovers`, `drawSpaceCard`, `drawSpaceDeck` or `drawSpaceMark`.
 
 **The data.** A project is plain data: `id`, `name`, `tone`, `mark` (a picture URL, else a letter), `icon` (a Font Awesome name), `line` (the words under the name), `needs` (how many things need the person), `count` (the badge, `needs` by default), `here` and `faces` (who is there now), `inCall` and `href`. `splitSpaces` puts a project in the cover list when it needs the person or a call is live there; every other project goes to the deck. The order given is kept.
 
