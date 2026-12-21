@@ -23,7 +23,7 @@
 // thing in it.
 import { loadBranding, api, wireOverlayBack, renderTopbar, word, withinSpacePage, setColumnOn } from '/brand.js';
 import { createSpaceNav } from '/space-nav.js';
-import { wireLeftColumn } from '/left-column.js';
+import { wireLeftColumn, columnDrawer } from '/left-column.js';
 import { guardStart, drawStartNote, noteHolder } from '/start-note.js';
 import { mountModule, createDestination, askCanvasToOpen, sameSiteOpener, createFrameBands, joinStream } from '/module-host.js';
 import { createModuleFrame } from '/module-frame.js';
@@ -168,17 +168,25 @@ const stackedQuery = window.matchMedia('(max-width: 900px)'); // destination.css
 let d = null; // the destination, as the server answered
 
 // The one left column (plan-top-level-models.md, Model 6): on the environment's own page opened by itself (not a view of one
-// space, not in a frame, never for a guest), wider than a phone (style.css hides it there; the phone's menu keeps the
-// places). No space is open here: its places, with this page's marked, and the projects as cards and a deck. A fold gives the parts the
-// width at once (the parts follow the window's size).
+// space, not in a frame, never for a guest). No space is open here: its places, with this page's marked, and the projects as
+// cards and a deck. A fold gives the parts the width at once (the parts follow the window's size). On a phone it is the top bar
+// menu's drawer (plan-left-nav-cards.md, "Phone"; left-column.js columnDrawer), and back beside the parts when the window widens.
 function mountColumn() {
   if (spaceId || embedded || guestMode) return;
   const column = createSpaceNav({
     onFold: () => window.dispatchEvent(new Event('resize')),
   });
+  const setDrawer = columnDrawer(column);
+  const place = () => {
+    const drawer = phoneQuery.matches;
+    setDrawer(drawer, { visible: () => phoneQuery.matches });
+    if (!drawer && $('dest-body').firstElementChild !== column.el) $('dest-body').prepend(column.el);
+  };
   $('dest-body').prepend(column.el);
   column.el.hidden = false;
   setColumnOn(true);
+  place();
+  phoneQuery.addEventListener('change', place);
   wireLeftColumn(column, { current: () => destId, open: () => '', holds: () => false });
 }
 

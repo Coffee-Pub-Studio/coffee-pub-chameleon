@@ -2,8 +2,8 @@
 // headless Chromium, the screenshot seed, the call's client library replaced by tools/shots-livekit-stub.mjs.
 // On a call, Leave shows "Leave and end your call?" with Leave and Stay; Stay keeps the space and the call; Leave leaves.
 // Off a call, Leave leaves at once, with no question. At 1280 Leave is the space switcher's last entry (it reaches the page
-// as app:enter-space { action: 'leave' }); at 390 it is the phone drawer's last row (#space-nav-leave, behind the menu button:
-// plan-left-nav-layout.md, step 6), the tab bar's Leave before. SHOT_DIR=<dir> also saves the question's picture.
+// as app:enter-space { action: 'leave' }); at 390 it is the project card's menu in the phone drawer (#space-nav-card-menu, behind
+// the menu button: plan-left-nav-cards.md, "Phone"), as it is wide. SHOT_DIR=<dir> also saves the question's picture.
 // Usage: node tools/check-leave-confirm.mjs. With no Chromium it says SKIPPED and exits 0 (a skip, never a pass).
 import fs from 'node:fs';
 import os from 'node:os';
@@ -26,17 +26,20 @@ async function run(browser, S, size, mode, onCall) {
   const leave = async () => {
     if (size <= 640) {
       await tab.click('#nav-toggle');
-      // The drawer settles over its first 50 ms: Leave sits at one place when it first shows and hundreds of pixels higher a few
-      // frames later. A press where it was a moment ago landed on Sign out (#1566): wait for it to stop moving.
+      // The drawer settles over its first 50 ms: a control sits at one place when it first shows and elsewhere a few frames later.
+      // A press where it was a moment ago landed on Sign out (#1566): wait for the card's menu button to stop moving.
       let last = null; let still = 0;
       const stopped = await waitForPage(tab, async () => {
-        const at = await tab.eval(`(() => { const e = document.getElementById('space-nav-leave'); if (!e?.getClientRects().length) return ''; const r = e.getBoundingClientRect(); return Math.round(r.x) + ',' + Math.round(r.y) + ',' + Math.round(r.width); })()`);
+        const at = await tab.eval(`(() => { const e = document.getElementById('space-nav-card-menu'); if (!e?.getClientRects().length) return ''; const r = e.getBoundingClientRect(); return Math.round(r.x) + ',' + Math.round(r.y) + ',' + Math.round(r.width); })()`);
         still = at && at === last ? still + 1 : 0; last = at;
         return still >= 3;
-      }, { what: 'Leave in the phone drawer to stop moving', soft: true });
-      if (!stopped) { failures.push(`${size} ${mode}: no Leave in the phone drawer, or it kept moving`); return; }
-      if (await tab.eval(`Boolean(document.getElementById('leave-space')?.getClientRects().length)`)) failures.push(`${size} ${mode}: Leave is still in the tab bar beside the drawer's`);
-      await tab.click('#space-nav-leave');
+      }, { what: 'the project card\'s menu button in the phone drawer to stop moving', soft: true });
+      if (!stopped) { failures.push(`${size} ${mode}: no card menu in the phone drawer, or it kept moving`); return; }
+      if (await tab.eval(`Boolean(document.getElementById('leave-space')?.getClientRects().length)`)) failures.push(`${size} ${mode}: Leave is still in the tab bar beside the drawer`);
+      if (await tab.eval(`Boolean(document.getElementById('space-nav-leave'))`)) failures.push(`${size} ${mode}: a second Leave in the drawer's foot`);
+      await tab.click('#space-nav-card-menu');
+      await tab.waitFor('.host-menu [role="menuitem"]', 'Leave');
+      await tab.click('.host-menu [role="menuitem"]', 'Leave');
     }
     else await tab.eval(`document.dispatchEvent(new CustomEvent('app:enter-space', { detail: { id: 'x', action: 'leave' }, cancelable: true })) && 0`);
   };

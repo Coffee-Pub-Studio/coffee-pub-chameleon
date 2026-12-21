@@ -9,10 +9,32 @@
 // What a press does is brand.js's (the switcher's menu did the same: pickSpace, joinFromMenu, askFromMenu, newSpace,
 // showAllSpaces). The Today read is GET /api/today, the one Home draws; it is read as the column starts, when asked (refresh),
 // and when the window comes back into view; the order then changes live (space-nav.js keeps the card under the pointer or focus).
-import { api, destinationsNow, word, pickSpace, joinFromMenu, askFromMenu, newSpace, showAllSpaces, mayMakeSpaceNow } from '/brand.js';
+import { api, destinationsNow, word, pickSpace, joinFromMenu, askFromMenu, newSpace, showAllSpaces, mayMakeSpaceNow, setMenuNav } from '/brand.js';
+import { nav } from '/nav-bar.js';
 import { columnPlaces, needWords, readPlaceChoice, PLACES_KEY } from '/space-nav.js';
 import { columnSpaces } from '/primary-nav.js';
 import { splitSpaces } from '/space-card.js';
+
+// The phone drawer (plan-left-nav-cards.md, "Phone"; step 5): on a phone the column is not drawn beside the page; the top bar's
+// menu button opens it as the menu's drawer (the registry's right zone, brand.js's panel), open, never folded, the same column:
+// out of a project your places, the cover cards, the deck (spread by a tap), New and the join rows; in a project your places,
+// All projects and the project's card with its menu (Leave) and workspaces. It replaces the phone menu's own list of spaces. One
+// piece for every page that draws the column (the space page, the Calendar, To-do and Map pages): `set(on, { name, visible })`
+// puts the column in the menu or takes it out (the page then puts it back in its own place), and tells the menu button
+// (setMenuNav: the open project's name, '' out of a project). `visible()` is the registry's guard between a width change and
+// the page's next call.
+export function columnDrawer(spaceNav) {
+  return function set(on, { name = '', visible = () => true } = {}) {
+    const drawer = Boolean(on);
+    if (drawer) {
+      if (!nav.get('space-nav')) nav.register({ id: 'space-nav', bar: 'primary', zone: 'right', group: 'menu-where', order: 1.5, element: spaceNav.el, visible });
+    } else if (nav.get('space-nav')) {
+      nav.unregister('space-nav'); // out of the menu: the page puts it back in its own place
+    }
+    spaceNav.setDrawer(drawer);
+    setMenuNav({ drawer, name: drawer ? name : '' });
+  };
+}
 
 export function placeChoiceNow(doc = document) {
   try { return readPlaceChoice(doc.defaultView?.localStorage?.getItem(PLACES_KEY) ?? null); } catch { return {}; }

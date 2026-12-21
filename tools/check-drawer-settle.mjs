@@ -1,9 +1,10 @@
 // check-drawer-settle.mjs: the phone drawer is laid out the moment it opens (GitHub #1577), measured in the running product
 // (headless Chromium, the screenshot seed's space, a person on the space page at 390 px, a touch screen). The drawer's rows come from
 // each workspace's faces and caret, which space.js measures (fitTabSides) only once they are drawn; before that each row wrapped onto two
-// lines, so Leave and Sign out sat about 384 px lower in the first layout and jumped up a frame later, and a tap that landed in
-// between (or a scroll made to bring Leave into view) hit whatever was there then, Sign out among them. Nothing a person can tap
-// may move after the drawer opens. Measured here: Leave and Sign out are read in the press that opens the drawer, at every frame for
+// lines, so the drawer's foot and Sign out sat about 384 px lower in the first layout and jumped up a frame later, and a tap that
+// landed in between (or a scroll made to bring the foot into view) hit whatever was there then, Sign out among them. Nothing a person
+// can tap may move after the drawer opens. Measured here: the plus at the drawer's foot (New workspace; Leave was there until it went
+// to the project card's menu, plan-left-nav-cards.md, "Phone") and Sign out are read in the press that opens the drawer, at every frame for
 // the next 700 ms, and at 0, 50, 100, 300 and 600 ms; none may move more than 1 px from the first read, and the drawer's scroll height
 // stays. Run twice: the drawer opened the first time, and again after it was closed (the measure is dropped while it is closed).
 // Usage: node tools/check-drawer-settle.mjs. With no Chromium it says SKIPPED and exits 0 (a skip, never a pass).
@@ -24,7 +25,7 @@ const OPEN = (open) => `new Promise((resolve) => {
   const read = () => {
     const top = (e) => (e && e.getClientRects().length ? Math.round(e.getBoundingClientRect().top * 10) / 10 : null);
     const nav = document.querySelector('nav.links');
-    return { leave: top(document.getElementById('space-nav-leave')), signOut: top(document.getElementById('account-sign-out')), scroll: nav ? nav.scrollHeight : null };
+    return { foot: top(document.getElementById('space-nav-add')), signOut: top(document.getElementById('account-sign-out')), scroll: nav ? nav.scrollHeight : null };
   };
   const t0 = performance.now();
   toggle.click();
@@ -41,16 +42,16 @@ const OPEN = (open) => `new Promise((resolve) => {
 
 function judge(label, rows) {
   const first = rows[0];
-  if (first.leave === null || first.signOut === null) { failures.push(`${label}: Leave or Sign out was not drawn when the drawer opened (${JSON.stringify(first)})`); return; }
+  if (first.foot === null || first.signOut === null) { failures.push(`${label}: the foot's plus or Sign out was not drawn when the drawer opened (${JSON.stringify(first)})`); return; }
   for (const at of AT) {
     const row = rows.find((r) => r.t >= at) || rows[rows.length - 1];
-    for (const k of ['leave', 'signOut']) {
+    for (const k of ['foot', 'signOut']) {
       if (row[k] === null || Math.abs(row[k] - first[k]) > TOLERANCE) failures.push(`${label}: ${k} was at ${first[k]} when the drawer opened and at ${row[k]} after ${Math.round(row.t)} ms`);
     }
     if (row.scroll !== first.scroll) failures.push(`${label}: the drawer was ${first.scroll} px tall when it opened and ${row.scroll} after ${Math.round(row.t)} ms`);
   }
-  const moved = rows.filter((r) => Math.abs(r.leave - first.leave) > TOLERANCE || Math.abs(r.signOut - first.signOut) > TOLERANCE);
-  if (moved.length) failures.push(`${label}: Leave or Sign out moved on ${moved.length} of ${rows.length} reads (first at ${Math.round(moved[0].t)} ms: Leave ${moved[0].leave}, Sign out ${moved[0].signOut}; opened at ${first.leave} and ${first.signOut})`);
+  const moved = rows.filter((r) => Math.abs(r.foot - first.foot) > TOLERANCE || Math.abs(r.signOut - first.signOut) > TOLERANCE);
+  if (moved.length) failures.push(`${label}: the foot's plus or Sign out moved on ${moved.length} of ${rows.length} reads (first at ${Math.round(moved[0].t)} ms: the plus ${moved[0].foot}, Sign out ${moved[0].signOut}; opened at ${first.foot} and ${first.signOut})`);
 }
 
 async function main() {
@@ -76,7 +77,7 @@ async function main() {
       await tab.eval(OPEN(false)); // the closing press
       await sleep(300);
     }
-    say(`Leave and Sign out read at ${AT.join(', ')} ms and on every frame for 700 ms, twice, at ${WIDTH} px wide`);
+    say(`The foot's plus and Sign out read at ${AT.join(', ')} ms and on every frame for 700 ms, twice, at ${WIDTH} px wide`);
   } finally {
     try { if (tab) await tab.close(); } catch { /* best effort */ }
     try { if (browser) { browser.cdp.ws.close(); browser.child.kill(); fs.rmSync(browser.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } } catch { /* best effort */ }

@@ -10763,6 +10763,25 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   color: var(--text-primary);
 }
 
+/* A thumb's target (plan-left-nav-cards.md, "Keyboard and screen reader": 44px on a coarse pointer): the heading's link takes a
+   44px hit area over its small words, so the heading keeps its look and its place. */
+@media (pointer: coarse) {
+  .space-nav-projects {
+    position: relative;
+  }
+
+  .space-nav-projects::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: calc(var(--space-2) * -1);
+    width: calc(100% + var(--space-4));
+    min-width: 44px;
+    height: 44px;
+    transform: translateY(-50%);
+  }
+}
+
 .space-nav-label {
   padding: var(--space-1) var(--space-2) 0;
 }
@@ -11018,12 +11037,13 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   }
 }
 
-/* The phone drawer (step 6, "Phones"; boards A phone nav and G phone). At 640px and below the same nav is the top bar's
-   menu (space.js syncSpaceNav, brand.js setMenuNav), drawn open, never folded: your places, All projects, the project's card and its workspaces,
-   and at its foot the plus (New workspace's menu) and Leave; the menu's own entries follow. Its rows are the menu's rows
-   (.topbar.menu-open .links .core-link: 44px, the menu's type). While the menu holds it, the panel is a drawer from the
-   left edge under the top bar down to the tab bar, and scrolls inside. The menu button carries the space's name, right
-   after the logo, where the switcher was. */
+/* The phone drawer (plan-left-nav-cards.md, "Phone", step 5). At 640px and below the same column is the top bar's menu
+   (left-column.js columnDrawer, brand.js setMenuNav), drawn open, never folded, the drawer's whole width: out of a project your
+   places, the cover cards, the deck (a tap spreads it), New and the join rows; in a project your places, All projects, the
+   project's card (its menu holds Leave) and its workspaces, and at its foot the plus (New workspace's menu); the menu's own
+   entries follow (you and Sign out). Its rows are the menu's rows (.topbar.menu-open .links .core-link: 44px, the menu's type).
+   While the menu holds it, the panel is a drawer from the left edge under the top bar down to the tab bar, and scrolls inside.
+   In a project the menu button carries the project's name, right after the logo. */
 @media (max-width: 640px) {
   .topbar .links > .space-nav.space-nav-drawer:not([hidden]) {
     display: flex;
@@ -11070,10 +11090,9 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
     padding-top: var(--space-1);
   }
 
-  .space-nav.space-nav-drawer > .space-nav-foot > .space-nav-leave {
-    flex: 1 1 auto;
-    justify-content: flex-start;
-    color: var(--danger-text);
+  /* Out of a project the foot has nothing in the drawer (no fold, no plus): not drawn, so no empty band. */
+  .space-nav.space-nav-drawer > .space-nav-foot:not(:has(> .space-nav-add:not([hidden]))) {
+    display: none;
   }
 
   .topbar.menu-open nav.links:has(> .space-nav-drawer:not([hidden])) {
