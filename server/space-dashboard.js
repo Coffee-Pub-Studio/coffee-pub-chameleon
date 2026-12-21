@@ -26,8 +26,10 @@
 //               others did after `since` (never the person's own): `total` objects made or changed, `people` how many
 //               people did it, `messages` Chat messages, a line a kind (most first) with `finished` those now done whose
 //               finished field is after `since` and `by` up to three names. All 0 and [] when `since` is null.
-//       next    { ready: [], dated: row | null, phase: { name, starts } | null }: `ready` is empty until a kind gives a `ready`
-//               line (step 3); `dated` the next dated object for anyone (an event on, or work due, today or later);
+//       next    { ready: [], dated: row | null, phase: { name, starts } | null }: `ready` is [{ module: { id, name, icon }, kind,
+//               label, count, rows: [row] }]: a group for each kind that gives a `today.ready` line, with the objects not done whose
+//               field holds one of its values (never one whose field is kept from the person), its label (the manifest's, with
+//               {name} the module's shown name), `count` all of them and up to five `rows`; [] when no kind gives one; `dated` the next dated object for anyone (an event on, or work due, today or later);
 //               `phase` the next phase and the day it starts
 //     you       { next: { why, text, row } | null, needs: [row], more, week: [{ day, finished }] }: Today's rules on this
 //               space only (pickNext without catch-up or back): the next step, then up to three rows that wait on the person
@@ -69,6 +71,7 @@ const YOU_ROWS = 3; // rows the You card shows under the next step; the rest are
 const AREAS_MAX = 4;
 const TITLES_MAX = 2; // titles a person's line in Who is on what carries
 const ATTENTION_MAX = 50;
+const READY_ROWS = 5; // rows a ready group carries; its `count` is all of them
 const STORY_MAX = 10;
 const PACE_MIN = 3; // dated objects the pace chart needs
 const AHEAD_DAYS = 92; // how far the next dated object is looked for
@@ -137,8 +140,9 @@ function mountSpaceDashboard(app, deps) {
       const due = dueOf(o.summary, tz);
       const base = { title: o.summary.title, space: spaceView, module: o.moduleView, kind: o.produce.kind, ref: o.summary.ref };
       const key = keyOf(o.summary.ref);
+      const isReady = Boolean(t.ready && !o.done && !o.hidden(t.ready.field) && t.ready.is.includes(o.value[t.ready.field]));
       const onMe = Boolean(people && people.includes(user.key));
-      return { ...o, t, people, fin, due, base, key, mineToo: own.has(key) || onMe, onMe, work: Boolean(t.due) };
+      return { ...o, t, people, fin, due, base, key, isReady, mineToo: own.has(key) || onMe, onMe, work: Boolean(t.due) };
     });
     const work = objects.filter((o) => o.work);
     const whoOf = (o) => {
@@ -180,6 +184,7 @@ function mountSpaceDashboard(app, deps) {
       }
       if (o.work && o.due && o.due.day >= today) offer(dueRow(o, today, tz, 'next'));
     }
+    const ready = readyOf(objects);
     const nextPhase = phases && phases.nextPhase ? { name: phases.nextPhase.name, starts: addDays(today, phases.nextPhase.days) } : null;
 
     // You: the person's week, what they finished each of the seven days to today (work on them, else work they last wrote).
@@ -263,7 +268,7 @@ function mountSpaceDashboard(app, deps) {
       insights: {
         stands: { phases, work: split, finished: mine.finished.get(space.id) || 0 },
         changed,
-        next: { ready: [], dated: dated ? shown(dated) : null, phase: nextPhase },
+        next: { ready, dated: dated ? shown(dated) : null, phase: nextPhase },
       },
       you: {
         next: next ? { why: next.why, text: next.text, row: next.row.ref || next.row.ask ? shown(next.row) : { space: next.row.space } } : null,
@@ -300,6 +305,23 @@ function mountSpaceDashboard(app, deps) {
 }
 
 // A work object as a row due on its day (`why` overdue, due or next), with the rules' `at` for sorting.
+// Insight 3's ready groups (decisions 15 and 16): the objects not done whose kind's `today.ready` field holds one of its values,
+// grouped by module and kind under the kind's label ({name} is the module's shown name; level words were filled with the
+// manifest). Rows are the project's (anyone's), at most READY_ROWS a group, `count` all of them; the biggest group first.
+function readyOf(objects) {
+  const groups = new Map();
+  for (const o of objects) {
+    if (!o.isReady) continue;
+    const k = `${o.manifest.id}|${o.produce.kind}`;
+    let g = groups.get(k);
+    if (!g) groups.set(k, (g = { module: o.moduleView, kind: o.produce.kind, label: o.t.ready.label.replace(/\{name\}/g, () => o.moduleView.name), count: 0, rows: [] }));
+    g.count += 1;
+    g.rows.push({ ...o.base, why: 'ready', when: null, end: null, allDay: false, days: null });
+  }
+  return [...groups.values()].map((g) => ({ ...g, rows: g.rows.sort(byTitle).slice(0, READY_ROWS).map(shown) }))
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+}
+
 function dueRow(o, today, tz, why) {
   const { due } = o;
   return { ...o.base, why, when: due.isDay ? due.raw : new Date(due.ms).toISOString(), end: null, allDay: due.isDay, days: daysBetween(today, due.day), at: due.isDay ? dayStart(due.day, tz) : due.ms };
@@ -350,4 +372,4 @@ function storyOf(objects, bands, today) {
   return out.sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0)).slice(0, STORY_MAX);
 }
 
-module.exports = { mountSpaceDashboard, paceOf, storyOf };
+module.exports = { mountSpaceDashboard, paceOf, storyOf, readyOf };
