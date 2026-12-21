@@ -461,12 +461,12 @@
     if (!a || !$('body').contains(a) || a.dataset.addtext) return null;
     const attrs = [...a.attributes].filter((t) => t.name.startsWith('data-')).map((t) => [t.name, t.value]);
     if (!attrs.length) return null;
-    const card = a.closest('[data-poll]');
-    return { card: card ? card.dataset.poll : null, tag: a.tagName, attrs };
+    const inPoll = a.closest('[data-poll]');
+    return { poll: inPoll ? inPoll.dataset.poll : null, tag: a.tagName, attrs };
   }
   function restoreListFocus(spot) {
     if (!spot) return;
-    const scope = spot.card ? [...$('body').querySelectorAll('[data-poll]')].find((c) => c.dataset.poll === spot.card) : $('body');
+    const scope = spot.poll ? [...$('body').querySelectorAll('[data-poll]')].find((c) => c.dataset.poll === spot.poll) : $('body');
     const el = scope && [...scope.querySelectorAll(spot.tag)].find((e) => spot.attrs.every(([n, v]) => e.getAttribute(n) === v));
     if (el) el.focus({ preventScroll: true });
   }
