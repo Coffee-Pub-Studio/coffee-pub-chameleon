@@ -3,6 +3,7 @@
 All notable changes to Coffee Pub Chameleon. Format follows Keep a Changelog, and versions follow SemVer.
 
 ## [Unreleased]
+- **Itinerary 0.16.58:** 52 of the 56 built-in airlines are confirmed (2026-12) by a real-browser check; fixed Allegiant, Air Canada and Norwegian check-in addresses and Volaris flight status (Volaris has no check-in link now). Virgin Atlantic, TAP, Wizz Air and American are still open for the release gate.
 - **Documents 0.12.34:** the right-click menu in the editor also holds an **Insert** group (Table, **Picture from your device**, **Add from the Vault**, Page break), and starts with **Open link** when you click a link (#803). Checked by the module's tests; checked live in a headless browser (see the pull request).
 - **Documents 0.12.32:** in the **Insert** menu, **Picture** is now **Picture from your device**, so it is not mistaken for the Vault entry right below it (**Add from the Vault**). Checked by the module's tests; the menu was seen in a headless browser.
 - **Documents 0.12.31:** pressing Enter after an address you typed as words (`https://...`, `www.example.org`, `name@site.com`) makes it a link before the line breaks, as Space does. The new line is not part of the link. Checked by the module's tests; checked live in a headless browser (see the pull request).
