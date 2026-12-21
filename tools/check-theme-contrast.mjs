@@ -120,15 +120,16 @@ for (const theme of THEMES) {
     // text and muted text read on both, and --text-on-tone (the text on the accent) reads on the solid tone behind a mark's initial.
     {
       const card = mix(panel, 92, text);
-      const onTone = parseHex(got.picks['text-on-accent'] || set['text-on-accent']);
+      const onTone = c[mode === 'light' ? 'surface-panel' : 'surface-page']; // --text-on-tone: the light ink in light mode, the dark in dark
+      const muted = mix(c['text-muted'], 45, text); // --space-muted
       for (const tone of TINT_NAMES) {
         const t = c[`tone-${tone}`] || TINT_DEFAULT[mode][tone];
         for (const [name, pct] of [['cover', 18], ['wash', 10]]) {
           const bg = mix(t, pct, card);
           add(`text on a ${tone} space ${name}`, text, bg, 4.5);
-          add(`muted text on a ${tone} space ${name}`, c['text-muted'], bg, 4.5);
+          add(`muted text on a ${tone} space ${name}`, muted, bg, 4.5);
         }
-        add(`text on a solid ${tone} space mark`, onTone, t, 4.5);
+        add(`text on a solid ${tone} space mark`, onTone, mode === 'light' ? mix(t, 92, text) : t, 4.5); // the solid is a hair darker in light mode
       }
     }
     // A poll's voted bar: the accent at 24% behind the row, the count in text-muted on it (.sdk-progress-behind, system.css).
