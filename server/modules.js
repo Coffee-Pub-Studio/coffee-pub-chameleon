@@ -50,7 +50,7 @@ function manifestTexts(m) {
   }
   for (const e of m.events?.publishes || []) at(e, 'label');
   for (const a of m.actions?.provides || []) { at(a, 'label'); at(a, 'description'); for (const k of Object.keys(a.inputHints || {})) at(a.inputHints, k); }
-  for (const k of m.refs?.produces || []) at(k, 'name');
+  for (const k of m.refs?.produces || []) { at(k, 'name'); at(k.today?.ready, 'label'); }
   return out;
 }
 const hasPlaceholders = (manifest) => manifestTexts(manifest).some(([o, k]) => PLACEHOLDER_RE.test(o[k]));
@@ -402,7 +402,14 @@ function cleanHolds(kind, raw) {
 //   finished: "<f>" the stored field holding when the object became done, a time in milliseconds or a day ('YYYY-MM-DD'),
 //                   written by the module; Today counts each space's objects finished in the last seven days (plan-home-vision.md,
 //                   decision 11). Needs summary.done. Alone it gives Today no rows, only the count.
-const TODAY_PARTS = ['on', 'due', 'answer', 'people', 'finished'];
+//   ready: { field, is, label }   an object not done whose stored `field` holds one of `is` (1 to 8 words, numbers or true or
+//                   false) is waiting for someone to check, test, confirm or pay; the Dashboard groups those under `label`
+//                   (at most 40 characters; may name {name}, the module's shown name, and level words like {space}),
+//                   plan-project-dashboard.md, decisions 15 and 16. Gives Today nothing.
+const TODAY_PARTS = ['on', 'due', 'answer', 'people', 'finished', 'ready'];
+const READY_IS_MAX = 8;
+const READY_VALUE_MAX = 40;
+const READY_LABEL_MAX = 40;
 const TODAY_ANSWER_RE = /^[a-z][a-z0-9_-]{0,23}(?::(?:\{id\}|\{person\}|[a-z0-9_-]{1,24})){2,4}$/;
 function cleanToday(kind, raw, summary, dated) {
   if (raw === undefined || raw === null) return null;
@@ -437,7 +444,26 @@ function cleanToday(kind, raw, summary, dated) {
     if (!summary.done) throw new ModuleError(`module.json: refs "${kind}" today.finished needs a summary.done`);
     out.finished = raw.finished;
   }
+  if (raw.ready !== undefined && raw.ready !== null) out.ready = cleanReady(kind, raw.ready);
   return Object.keys(out).length ? out : null;
+}
+
+// today.ready: { field, is, label } (see TODAY_PARTS). Refused with one sentence naming what is wrong.
+function cleanReady(kind, raw) {
+  const what = `module.json: refs "${kind}" today.ready`;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new ModuleError(`${what} must be an object with field, is and label`);
+  for (const key of Object.keys(raw)) {
+    if (!['field', 'is', 'label'].includes(key)) throw new ModuleError(`${what}.${key} is not used; use field, is and label`);
+  }
+  if (typeof raw.field !== 'string' || !HOLDS_FIELD_RE.test(raw.field)) throw new ModuleError(`${what}.field must name a stored field`);
+  const okValue = (v) => typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && v.length > 0 && v.length <= READY_VALUE_MAX);
+  if (!Array.isArray(raw.is) || !raw.is.length || raw.is.length > READY_IS_MAX || !raw.is.every(okValue)) {
+    throw new ModuleError(`${what}.is must list 1 to ${READY_IS_MAX} values: words of up to ${READY_VALUE_MAX} characters, numbers, or true or false`);
+  }
+  if (typeof raw.label !== 'string' || !raw.label.trim() || raw.label.trim().length > READY_LABEL_MAX) {
+    throw new ModuleError(`${what}.label must be the words for the group, 1 to ${READY_LABEL_MAX} characters`);
+  }
+  return { field: raw.field, is: [...new Set(raw.is)], label: raw.label.trim() };
 }
 
 // surfaces.phone (plan-phone-app.md, question 5): what the module is on a phone. `mode`: full, view, add or desktop. `add`: names of

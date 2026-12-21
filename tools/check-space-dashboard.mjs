@@ -36,6 +36,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const { Visits } = require('../server/visits.js');
 const { paceOf, storyOf } = require('../server/space-dashboard.js');
+const { cleanManifest } = require('../server/modules.js');
+const { zipFiles } = require('../server/module-build.js');
 
 let n = 0;
 let failed = 0;
@@ -101,6 +103,29 @@ await test('story: a phase started, a phase finished early, on time or late, the
   const onTime = storyOf([obj('Sketch', { fin: '2026-11-20', phase: 'design' })], bands.slice(0, 1), '2026-12-10');
   assert.ok(onTime.some((s) => s.text === 'Design finished on time'));
   assert.equal(onTime.filter((s) => /finished:/.test(s.text)).length, 1, 'one finish is first, not also latest');
+});
+
+// --- the manifest's ready line ----------------------------------------------------------------------------------------------
+const kindOf = (extra) => ({
+  id: 'ready-test', name: 'Ready test', version: '1.0.0', scope: ['space'], description: 'x',
+  surfaces: { canvas: { entry: 'canvas.html' } },
+  refs: { produces: [{ kind: 'thing', name: 'Thing', key: 'thing:{id}', summary: { title: 'title', done: 'done' }, ...extra }] },
+});
+await test('manifest: a bad today.ready is refused with one sentence, a good one is kept', () => {
+  const files = { has: () => true };
+  const good = { field: 'state', is: ['review', 'test'], label: 'Ready to test' };
+  const refused = (ready, message) => assert.throws(() => cleanManifest(kindOf({ today: { ready } }), files), { message: `module.json: refs "thing" today.${message}` });
+  refused(true, 'ready must be an object with field, is and label');
+  refused([], 'ready must be an object with field, is and label');
+  refused({ ...good, extra: 1 }, 'ready.extra is not used; use field, is and label');
+  for (const f of [undefined, '', 'a b', 3, 'done-at', '9lives']) refused({ ...good, field: f }, 'ready.field must name a stored field');
+  const IS = 'ready.is must list 1 to 8 values: words of up to 40 characters, numbers, or true or false';
+  for (const v of [undefined, 'review', [], [''], [null], [{}], [['a']], ['x'.repeat(41)], ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i']]) refused({ ...good, is: v }, IS);
+  const LABEL = 'ready.label must be the words for the group, 1 to 40 characters';
+  for (const l of [undefined, '', '   ', 7, 'x'.repeat(41)]) refused({ ...good, label: l }, LABEL);
+  assert.deepEqual(cleanManifest(kindOf({ today: { ready: { ...good, is: ['review', 'review', 2, true], label: ' Ready to test ' } } }), files).refs.produces[0].today, { ready: { field: 'state', is: ['review', 2, true], label: 'Ready to test' } }, 'kept, tidied');
+  assert.deepEqual(cleanManifest(kindOf({ today: { due: false, ready: good } }), files).refs.produces[0].today, { ready: good }, 'ready alone is a today block');
+  assert.equal('today' in cleanManifest(kindOf({}), files).refs.produces[0], false, 'a kind without ready gives nothing');
 });
 
 // --- a real server -----------------------------------------------------------------------------------------------------
@@ -197,7 +222,7 @@ try {
     assert.equal(r.json.day, nyDay(0));
     assert.equal(r.json.since, null, 'no mark yet');
     assert.deepEqual(r.json.insights.changed, { total: 0, people: 0, messages: 0, lines: [] });
-    assert.deepEqual(r.json.insights.next.ready, [], 'no kind gives a ready line yet (step 3)');
+    assert.deepEqual(r.json.insights.next.ready, [], 'no kind gives a ready line, so a module without one gives nothing');
     assert.deepEqual(r.json.head, { here: 0, inCall: 0, faces: [], last: null });
     assert.equal(r.json.you.week.length, 7);
     assert.equal(r.json.you.week[6].day, nyDay(0), 'the week ends today');
@@ -375,6 +400,31 @@ try {
     const notMine = await seen(mia, { space: C, left: true });
     assert.deepEqual([notMine.status, notMine.json.error], [404, 'no such space']);
     assert.equal(new Visits(srv.dir).leftOf(mia.key)[C], undefined, 'nothing marked for it');
+  });
+
+  await test('server: ready rows group with their label, one group a kind, never a done object or a hidden field', async () => {
+    const page = '<!doctype html><html><head><style>\n/*__CSS__*/\n</style></head><body><main id="m"></main><script>\n/*__JS__*/\n</script></body></html>';
+    const manifest = kindOf({ summary: { title: 'title', done: 'done' }, today: { ready: { field: 'state', is: ['review'], label: '{name}: ready to test' } } });
+    const zip = zipFiles([['module.json', Buffer.from(JSON.stringify(manifest))], ['canvas.html', Buffer.from(page)]]);
+    const up = await fetch(`http://127.0.0.1:${srv.port}/api/modules`, { method: 'POST', headers: { authorization: `Bearer ${admin}`, 'content-type': 'application/zip' }, body: zip });
+    assert.equal(up.status, 201, await up.text());
+    assert.equal((await srv.call('PATCH', '/api/modules/ready-test', { token: admin, body: { enabled: true, allSpaces: true } })).status, 200);
+    const thing = (id, title, state, done = false) => put('ready-test', `thing:${id}`, { id, title, state, done, notes: 'SECRET NOTES' }, A);
+    for (const [id, title, state, done] of [['r1', 'Menu print', 'review'], ['r2', 'Oven test', 'review'], ['r3', 'Old test', 'review', true], ['r4', 'Sign off', 'draft'], ['r5', 'Zebra', 'review'], ['r6', 'Apple', 'review'], ['r7', 'Mango', 'review'], ['r8', 'Kiwi', 'review']]) await thing(id, title, state, done);
+    await put('ready-test', 'thing:o1', { id: 'o1', title: 'Other space', state: 'review', done: false }, B);
+    const r = await dash(mia);
+    assert.equal(r.status, 200, r.text);
+    const ready = r.json.insights.next.ready;
+    assert.equal(ready.length, 1, 'one group, for the one kind that gives a ready line');
+    const g = ready[0];
+    assert.deepEqual([g.module.id, g.module.name, g.kind, g.label, g.count], ['ready-test', 'Ready test', 'thing', 'Ready test: ready to test', 6], 'label with {name} the module\'s shown name; not the done one, not the draft, not another space');
+    assert.deepEqual(g.rows.map((x) => x.title), ['Apple', 'Kiwi', 'Mango', 'Menu print', 'Oven test'], 'at most five, by title');
+    assert.deepEqual(g.rows[0], { title: 'Apple', why: 'ready', when: null, end: null, allDay: false, days: null, space: g.rows[0].space, module: g.module, kind: 'thing', ref: g.rows[0].ref });
+    assert.equal(g.rows[0].space.id, A);
+    assert.doesNotMatch(r.text, /SECRET NOTES|Other space/, 'titles only, and nothing of another space');
+    assert.deepEqual(Object.keys(r.json.insights.next), ['ready', 'dated', 'phase']);
+    const o = await dash(otto);
+    assert.equal(o.json.insights.next.ready[0].count, 6, 'the same for anyone who reads the module');
   });
 } catch (err) {
   failed += 1;
