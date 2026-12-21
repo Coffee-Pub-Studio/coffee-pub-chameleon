@@ -1372,7 +1372,7 @@
    .sdk-space-mark-sm 22px, -lg 34px; -badge and -dot, a .sdk-badge-micro and a .sdk-dot, show only folded), .sdk-space-covers (the list of cover cards) with .sdk-space-card
    (-link, -cover, -icon, -count, -name, -body, -line, .sdk-space-here), .sdk-space-deck with .sdk-space-deck-row (-link,
    -text, -name, -line, -dot). The tone is data-tone="gold|blue|green|teal|purple|red|orange|pink" on the card or row (or on a lone mark). Home's space card (.space-choice) takes the same mark and, with a tone, the same cover wash (decision 13).
-   .is-folded on a list is the 56px column (marks and badges only); .is-open on the deck is it spread. */
+   .is-folded on a list is the 56px column (marks and badges only); .is-shown on a deck row is it shown in full (the first row always is). */
 /* spacecard:start */
 :is(.sdk-space-card, .sdk-space-deck-row, .space-choice) { --space-tone: var(--text-muted); }
 :is(.sdk-space-mark, .sdk-space-card, .sdk-space-deck-row, .space-choice)[data-tone="gold"] { --space-tone: var(--tint-gold); }
@@ -1412,9 +1412,10 @@
 .sdk-space-mark-sm { --mk: 22px; font-size: var(--text-11); }
 .sdk-space-mark-lg { --mk: 34px; font-size: var(--text-16); }
 .sdk-space-mark > img { display: block; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
-/* The count and the green dot on a mark are the shared micro count (.sdk-badge-micro) and dot (.sdk-dot), set on the mark's corners; folded only. */
-.sdk-space-mark .sdk-space-mark-badge { top: -5px; right: -6px; display: none; box-shadow: 0 0 0 2px var(--surface-card); }
-.sdk-space-mark .sdk-space-mark-dot { position: absolute; right: -3px; bottom: -3px; display: none; background: var(--status-ok-fill); box-shadow: 0 0 0 2px var(--surface-card); }
+/* The count and the green dot on a mark are the shared micro count (.sdk-badge-micro) and dot (.sdk-dot), set on the mark's corners; folded only.
+   Their ring, and the folded deck's ring round each initial, is the colour under them: --space-ring, the card colour unless the place sets it. */
+.sdk-space-mark .sdk-space-mark-badge { top: -5px; right: -6px; display: none; box-shadow: 0 0 0 2px var(--space-ring, var(--surface-card)); }
+.sdk-space-mark .sdk-space-mark-dot { position: absolute; right: -3px; bottom: -3px; display: none; background: var(--status-ok-fill); box-shadow: 0 0 0 2px var(--space-ring, var(--surface-card)); }
 :is(.sdk-space-covers, .sdk-space-deck).is-folded :is(.sdk-space-mark-badge, .sdk-space-mark-dot) { display: block; }
 
 .sdk-space-covers, .sdk-space-deck { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
@@ -1472,7 +1473,8 @@
 .sdk-space-here .sdk-dot, .sdk-space-deck-dot[data-here] { background: var(--status-ok-fill); }
 .sdk-space-here .sdk-avatar-stack { --av-overlap: calc(var(--space-1) * -1); }
 
-/* The deck: rows 56px high, each over the one above by 24px; spread, 4px apart */
+/* The deck: rows 56px high, each over the one above by 24px. The first row, and the one row reached for (.is-shown, space-card.js
+   showDeckRow), show in full: the row after it starts 4px under it, so it and the rows after it move down; the rows above stay. */
 .sdk-space-deck-row {
   position: relative;
   border-radius: var(--radius-large);
@@ -1481,7 +1483,7 @@
   transition: margin 0.18s, box-shadow 0.15s;
 }
 .sdk-space-deck-row + .sdk-space-deck-row { margin-top: -24px; }
-.sdk-space-deck.is-open .sdk-space-deck-row + .sdk-space-deck-row { margin-top: var(--space-1); }
+.sdk-space-deck-row:is(:first-child, .is-shown) + .sdk-space-deck-row { margin-top: var(--space-1); }
 .sdk-space-deck-row:is(:hover, :focus-within) { z-index: 2; box-shadow: var(--nav-card-lift); }
 .sdk-space-deck-link {
   box-sizing: border-box;
@@ -1505,10 +1507,10 @@
   font-weight: 700;
   line-height: 1.2;
 }
-.sdk-space-deck:not(.is-open) .sdk-space-deck-row:not(:last-child) .sdk-space-deck-line { visibility: hidden; }
+.sdk-space-deck-row:not(:first-child, :last-child, .is-shown) .sdk-space-deck-line { visibility: hidden; }
 .sdk-space-deck-dot { align-self: center; }
 
-/* Folded, 56px: the cover cards are marks with their badges; the deck is overlapping initials that spread the same way */
+/* Folded, 56px: the cover cards are marks with their badges; the deck is overlapping initials, shown one at a time the same way */
 .sdk-space-covers.is-folded { align-items: center; gap: var(--space-2); padding: var(--space-1) 0; }
 .sdk-space-covers.is-folded .sdk-space-card { overflow: visible; width: 34px; background: none; box-shadow: none; }
 .sdk-space-covers.is-folded .sdk-space-card-cover { min-height: 0; padding: 0; background: none; overflow: visible; }
@@ -1517,10 +1519,10 @@
 .sdk-space-deck.is-folded { align-items: center; padding: var(--space-1) 0; }
 .sdk-space-deck.is-folded .sdk-space-deck-row { width: auto; background: none; box-shadow: none; }
 .sdk-space-deck.is-folded .sdk-space-deck-row + .sdk-space-deck-row { margin-top: calc((var(--space-4) + var(--space-0)) * -1); }
-.sdk-space-deck.is-folded.is-open .sdk-space-deck-row + .sdk-space-deck-row { margin-top: 2px; }
+.sdk-space-deck.is-folded .sdk-space-deck-row:is(:first-child, .is-shown) + .sdk-space-deck-row { margin-top: 2px; }
 .sdk-space-deck.is-folded .sdk-space-deck-link { min-height: 0; padding: var(--space-1); justify-content: center; }
 .sdk-space-deck.is-folded :is(.sdk-space-deck-text, .sdk-space-deck-dot) { display: none; }
-.sdk-space-deck.is-folded .sdk-space-mark { box-shadow: 0 0 0 2px var(--surface-card); }
+.sdk-space-deck.is-folded .sdk-space-mark { box-shadow: 0 0 0 2px var(--space-ring, var(--surface-card)); }
 .sdk-space-deck.is-folded .sdk-space-deck-row:has(.sdk-space-mark-dot) { z-index: 1; } /* the green dot is not hidden by the next row */
 .sdk-space-deck.is-folded .sdk-space-deck-row:is(:hover, :focus-within) .sdk-space-mark { box-shadow: var(--nav-card-lift); }
 

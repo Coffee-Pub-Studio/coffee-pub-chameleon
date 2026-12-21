@@ -17,14 +17,14 @@
 //        space.js, held in the card: hold). No deck and no other project's card. With All projects open, the view above, and
 //        "+ New <space>" after the deck.
 //      The cards and the deck are public/space-card.js's pieces; this keeps them by id and moves them (live order, decision 14:
-//      never while the pointer or focus is on them or the deck is spread; the move slides unless motion is reduced; a project
+//      never while the pointer or focus is on them or a deck row is shown; the move slides unless motion is reduced; a project
 //      that rises to need the person is said once, politely);
 //   4. the foot, which stays put: the fold button at its start, then, out of a project, "+ New <space>" (for whoever may make
 //      one); in a project the plus (New workspace, New workspace for everyone, Manage tabs: a menu, nothing made on a press),
 //      then Set up (space.js places its element), named Configuration.
 //
 // Folding (step 5, decisions 2 and 9): the fold button narrows the nav to the nav strip, 56px (--space-nav-w-folded): your places
-// as icons, the cover cards as marks with their counts, the deck as overlapping initials that spread the same way, in a project
+// as icons, the cover cards as marks with their counts, the deck as overlapping initials shown one at a time the same way, in a project
 // All projects as an icon and the project's mark with its workspaces' icons under it, then the foot's icons. Every control left
 // names itself with the shared tooltip (data-tip, public/tooltip.js) as well as its aria-label. Where it starts: with no choice
 // kept, the window's width decides (folded from 641 to 1200px, NAV_FOLD_QUERY) and keeps deciding as the window changes; a press
@@ -119,9 +119,9 @@ export function needWords(rows = [], openId = '') {
 }
 
 // Whether the column's order may change now (decision 14): never while the pointer is over a card or row, focus is on one, or
-// the deck is spread; the re-sort waits for them to end. Pure, for check-left-column.
-export function orderHeld({ pointer = false, focus = false, spread = false } = {}) {
-  return Boolean(pointer || focus || spread);
+// a deck row is shown (reached for); the re-sort waits for them to end. Pure, for check-left-column.
+export function orderHeld({ pointer = false, focus = false, shown = false } = {}) {
+  return Boolean(pointer || focus || shown);
 }
 
 // Find (plan-left-nav-cards.md, step 6): the field shows from this many projects; it filters by name, in the page.
@@ -207,12 +207,6 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
   const heading = body.querySelector('.space-nav-project');
   const projectsLink = heading.querySelector('#space-nav-projects');
   const allButton = body.querySelector('#space-nav-all');
-  // All projects sits in a card of its own, between your places and the projects' card (in a project only).
-  const allCard = doc.createElement('div');
-  allCard.className = 'space-nav-allcard';
-  allCard.hidden = true;
-  allCard.append(allButton);
-  body.before(allCard);
   const rename = body.querySelector('.space-nav-rename');
   const current = body.querySelector('.space-nav-current');
   const spacesEl = body.querySelector('.space-nav-spaces');
@@ -270,7 +264,6 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
   function paintParts() {
     heading.hidden = inProject;
     allButton.hidden = !inProject;
-    allCard.hidden = !inProject;
     current.hidden = !inProject || allOpen;
     spacesEl.hidden = inProject && !allOpen;
     // "+ New <space>": out of a project in the foot, after the fold button; with All projects open, after the deck. Moved only
@@ -326,7 +319,7 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
 
   // The cover cards and the deck, kept by project id (decision 14): an element is drawn again only when its data changed, and
   // otherwise moved, sliding from where it was (about 200ms) unless motion is reduced. While the pointer is on them, focus is in
-  // them or the deck is spread, the new order waits (orderHeld) and is put in at once when that ends.
+  // them or a deck row is shown, the new order waits (orderHeld) and is put in at once when that ends.
   const kept = { cover: new Map(), deck: new Map() };
   let pending = null;
   let lastList = null;
@@ -334,7 +327,7 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
   const heldNow = () => orderHeld({
     pointer: covers.matches(':hover') || deck.matches(':hover'),
     focus: covers.contains(doc.activeElement) || deck.contains(doc.activeElement) || doc.activeElement === findInput,
-    spread: deck.classList.contains('is-open'),
+    shown: Boolean(deck.querySelector('.sdk-space-deck-row.is-shown')),
   });
   function placeAll(ul, items, kind, draw) {
     const map = kept[kind];
@@ -424,7 +417,7 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
     ul.addEventListener('focusout', () => setTimeout(tryOrder, 0));
   }
   if (typeof doc.defaultView?.MutationObserver === 'function') {
-    new doc.defaultView.MutationObserver(() => setTimeout(tryOrder, 0)).observe(deck, { attributes: true, attributeFilter: ['class'] });
+    new doc.defaultView.MutationObserver(() => setTimeout(tryOrder, 0)).observe(deck, { attributes: true, attributeFilter: ['class'], subtree: true });
   }
 
   // The projects, from left-column.js:
@@ -657,5 +650,5 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
   paintFold();
   watch(doc.defaultView);
 
-  return { el, body, list, foot, addButton, foldButton, allButton, allCard, hold, setName, showAdd, showPlaces, showSpaces, setSpaceActions, setAllOpen, setFolded, setDrawer, isDrawer: () => drawer, isFolded: foldedNow, nameRows, watch };
+  return { el, body, list, foot, addButton, foldButton, allButton, hold, setName, showAdd, showPlaces, showSpaces, setSpaceActions, setAllOpen, setFolded, setDrawer, isDrawer: () => drawer, isFolded: foldedNow, nameRows, watch };
 }

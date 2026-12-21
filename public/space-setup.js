@@ -1326,7 +1326,6 @@ export function createSpaceSetup(deps) {
     covers.className = 'sdk-space-covers';
     covers.append(drawSpaceCard(one, { iconClasses }));
     const deck = drawSpaceDeck([{ ...one, needs: 0, line: '' }]);
-    deck.classList.add('is-open');
     box.replaceChildren(covers, deck);
   }
   function pickTone(tone, { focus = false } = {}) {

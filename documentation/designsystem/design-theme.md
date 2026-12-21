@@ -157,9 +157,9 @@ The shared pieces for showing the projects a person belongs to (`public/space-ca
 
 **The mark.** The project's picture, else its first letter (a leading "The " skipped) in the display font, bold, on its tone. Sizes: 22px (`-sm`, a deck row), 28px and 34px (`-lg`, the cover and the folded column).
 
-**The deck.** Every other project is a row, tinted with `--space-wash`, in a stack of rows that overlap. The row's second line is hidden until the deck is spread, except on the last row. A row that needs the person, or has people there, shows a dot.
+**The deck.** Every other project is a row, tinted with `--space-wash`, in a stack of rows that overlap: each row lies over the one above it. The first row is shown in full at rest, as the most relevant. A row's second line shows only on the first row, the last row and a row shown in full. A row that needs the person, or has people there, shows a dot.
 
-**Spreading.** The deck spreads when the pointer enters it, when focus reaches a row by the keyboard, and on one tap on touch (the first tap spreads it, the next opens the project). It folds when the pointer leaves, focus leaves, or the person taps elsewhere. The row under the pointer or focus keeps its place on screen: the rows above move up, the rows below move down, and the column's scroll moves with them. With reduced motion the deck spreads at once with no animation.
+**Showing a row.** The row under the pointer, the row with keyboard focus, or a row tapped once on touch is shown in full (`.is-shown`, `showDeckRow`), one row at a time besides the first. The rows lying over it move down just far enough to uncover it; the rows above it do not move and the other rows stay stacked. On touch the next tap on a shown row opens the project. The deck stacks again when the pointer leaves, focus leaves, on Escape, or when the person taps elsewhere. With reduced motion the rows move at once with no slide. The rings that part a mark from what is under it take `--space-ring` (the card colour unless the place sets it; the left column's projects area sets the page colour).
 
 **Folded.** In the 56px column the covers and the deck show only the marks. The count becomes a badge on the mark and "someone is here" a green dot; the project's name shows as a tooltip. On touch the folded targets are at least 44px.
 

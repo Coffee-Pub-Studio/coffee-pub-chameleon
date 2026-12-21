@@ -17,7 +17,7 @@ import { splitSpaces } from '/space-card.js';
 
 // The phone drawer (plan-left-nav-cards.md, "Phone"; step 5): on a phone the column is not drawn beside the page; the top bar's
 // menu button opens it as the menu's drawer (the registry's right zone, brand.js's panel), open, never folded, the same column:
-// out of a project your places, the cover cards, the deck (spread by a tap), New and the join rows; in a project your places,
+// out of a project your places, the cover cards, the deck (a tap shows a row in full), New and the join rows; in a project your places,
 // All projects and the project's card with its menu (Leave) and workspaces. It replaces the phone menu's own list of spaces. One
 // piece for every page that draws the column (the space page, the Calendar, To-do and Map pages): `set(on, { name, visible })`
 // puts the column in the menu or takes it out (the page then puts it back in its own place), and tells the menu button

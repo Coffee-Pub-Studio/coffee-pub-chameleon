@@ -1,5 +1,5 @@
 // A space's cover card and the deck, drawn from plain data (documentation/plans/plan-left-nav-cards.md, "Shared drawn pieces").
-// The styles are the spacecard block of public/sdk/system.css; this file only draws the markup and runs the deck's spreading.
+// The styles are the spacecard block of public/sdk/system.css; this file only draws the markup and shows the deck's rows one at a time.
 // Nothing draws a project card or deck by hand: the left column, and the Design System page, call these.
 //
 // A space is plain data: { id, name, tone, mark, icon, line, needs, count, here, faces, inCall, href }
@@ -136,49 +136,21 @@ export function drawSpaceDeckRow(p, opts = {}) {
   return li;
 }
 
-// ---- the deck's spreading ----
-// It spreads on hover, on keyboard focus inside it and on one tap on touch, and folds when the pointer leaves, focus leaves or the person
-// taps elsewhere. The row under the pointer (or with focus) keeps its place on screen: the rows above it move up and the rows below it
-// move down, and the column's scroll is moved in the same frames by however far the row would have drifted.
-const lastRow = new WeakMap(); // deck -> the row last under the pointer
+// ---- the deck's rows, shown one at a time ----
+// Each row after the first lies over the one above it, so only its top shows. The first row is shown in full at rest (the most
+// relevant, Today's order). Reaching for a row (the pointer on it, keyboard focus in it, or a first tap on touch) shows that row
+// alone in full: the rows lying over it move down just far enough to uncover it, the rows above it do not move and the others
+// stay stacked. Leaving the deck, focus leaving it, Escape or a tap elsewhere stacks it again. Nothing is scrolled: a row that is
+// shown never moves the rows above it, so the row under the pointer stays under it.
 const decks = new Set(); // every deck drawn that is still on the page (for the tap elsewhere)
-const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-function scrollerOf(el0) {
-  for (let n = el0.parentElement; n; n = n.parentElement) {
-    const o = getComputedStyle(n).overflowY;
-    if (o === 'auto' || o === 'scroll') return n;
-  }
-  return document.scrollingElement;
+// Show one row of a deck in full (`row` null: none but the first). Only one row is shown at a time.
+export function showDeckRow(deck, row) {
+  for (const r of deck.querySelectorAll('.sdk-space-deck-row.is-shown')) if (r !== row) r.classList.remove('is-shown');
+  if (row) row.classList.add('is-shown');
 }
-
-export function setDeckOpen(deck, on, anchorRow) {
-  if (deck.classList.contains('is-open') === on) return;
-  const sc = scrollerOf(deck);
-  const rows = deck.querySelectorAll('.sdk-space-deck-row');
-  const a = anchorRow || lastRow.get(deck) || rows[0];
-  const step = deck.classList.contains('is-folded') ? 20 : 28; // how far each row moves apart when it spreads
-  // Room to scroll by what the rows above push down. A list shorter than its scroller has no room at all, so it is given a
-  // scroller's height more while the deck is spread (the anchored row would otherwise move on screen).
-  if (on) {
-    const short = Boolean(sc) && sc !== document.scrollingElement && sc.scrollHeight <= sc.clientHeight;
-    deck.style.marginBottom = `${(rows.length - 1) * step + 8 + (short ? sc.clientHeight : 0)}px`;
-  }
-  const top0 = a ? a.getBoundingClientRect().top : 0;
-  deck.classList.toggle('is-open', on);
-  const fix = () => { if (a && sc) sc.scrollTop += a.getBoundingClientRect().top - top0; };
-  if (reduced()) {
-    fix();
-    if (!on) deck.style.marginBottom = '';
-    return;
-  }
-  const t0 = performance.now();
-  (function frame() {
-    fix();
-    if (performance.now() - t0 < 380) requestAnimationFrame(frame);
-    else if (!on) deck.style.marginBottom = '';
-  })();
-}
+// Whether a row shows in full now: the first always, else the one reached for.
+export const rowShown = (row) => Boolean(row) && (row.classList.contains('is-shown') || !row.previousElementSibling);
 
 const keyboardIn = (deck) => deck.contains(document.activeElement) && document.activeElement.matches(':focus-visible');
 let tapBound = false;
@@ -188,7 +160,7 @@ function bindTapElsewhere() {
   document.addEventListener('pointerdown', (ev) => {
     for (const d of [...decks]) {
       if (!d.isConnected) { decks.delete(d); continue; }
-      if (d.classList.contains('is-open') && !d.contains(ev.target) && !keyboardIn(d)) setDeckOpen(d, false);
+      if (!d.contains(ev.target) && !keyboardIn(d)) showDeckRow(d, null);
     }
   }, true);
 }
@@ -198,27 +170,33 @@ function bindDeck(deck) {
   bindTapElsewhere();
   const rowOf = (n) => (n && n.closest ? n.closest('.sdk-space-deck-row') : null);
   let touchFirst = false;
-  deck.addEventListener('pointerover', (ev) => { const r = rowOf(ev.target); if (r) lastRow.set(deck, r); });
-  deck.addEventListener('pointerenter', (ev) => {
+  // The pointer: the row it is on is shown; in the 4px between two rows nothing changes.
+  deck.addEventListener('pointerover', (ev) => {
     if (ev.pointerType === 'touch') return;
-    setDeckOpen(deck, true, rowOf(document.elementFromPoint(ev.clientX, ev.clientY)));
+    const r = rowOf(ev.target);
+    if (r) showDeckRow(deck, r);
   });
   deck.addEventListener('pointerleave', (ev) => {
     if (ev.pointerType === 'touch' || keyboardIn(deck)) return;
-    setDeckOpen(deck, false);
+    showDeckRow(deck, null);
   });
-  deck.addEventListener('focusin', (ev) => { if (ev.target.matches(':focus-visible')) setDeckOpen(deck, true, rowOf(ev.target)); });
+  deck.addEventListener('focusin', (ev) => { if (ev.target.matches(':focus-visible')) showDeckRow(deck, rowOf(ev.target)); });
   deck.addEventListener('focusout', (ev) => {
-    if (!deck.contains(ev.relatedTarget) && !deck.matches(':hover')) setDeckOpen(deck, false, rowOf(ev.target));
+    if (!deck.contains(ev.relatedTarget) && !deck.matches(':hover')) showDeckRow(deck, null);
   });
-  // On touch the first tap spreads the deck; a tap on a spread row opens that project.
-  deck.addEventListener('pointerdown', (ev) => { touchFirst = ev.pointerType === 'touch' && !deck.classList.contains('is-open'); });
+  deck.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Escape' || !deck.querySelector('.is-shown')) return;
+    ev.stopPropagation();
+    showDeckRow(deck, null);
+  });
+  // On touch a first tap on a row that is not shown shows it; a tap on a shown row opens that project.
+  deck.addEventListener('pointerdown', (ev) => { touchFirst = ev.pointerType === 'touch' && !rowShown(rowOf(ev.target)); });
   deck.addEventListener('click', (ev) => {
     if (!touchFirst) return;
     touchFirst = false;
     ev.preventDefault();
     ev.stopPropagation();
-    setDeckOpen(deck, true, rowOf(ev.target));
+    showDeckRow(deck, rowOf(ev.target));
   }, true);
 }
 
