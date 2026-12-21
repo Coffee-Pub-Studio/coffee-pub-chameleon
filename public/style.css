@@ -10690,6 +10690,23 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   padding-left: var(--space-3);
 }
 
+/* Who is on a workspace, in the left nav: the faces as small as the nav's other rows ask (18px, overlapping 6px, the ring in the
+   card's colour, not the top bar's). Named six classes deep, past the tab's own rules below. */
+.space-nav .space-nav-list > .layout-tabs > .layout-tab-side {
+  --av-surface: var(--surface-card);
+}
+.space-nav .space-nav-list > .layout-tabs > .layout-tab-side > .tab-faces > .sdk-avatar {
+  --av: 18px;
+  --av-font: var(--text-9);
+}
+.space-nav .space-nav-list > .layout-tabs > .layout-tab-side > .tab-faces > .sdk-avatar + .sdk-avatar {
+  margin-left: calc(var(--space-1) * -1.5);
+}
+.space-nav .space-nav-list > .layout-tabs > .layout-tab-side > .tab-faces > .sdk-badge-micro {
+  background: color-mix(in srgb, var(--text-muted) 18%, var(--surface-card));
+  box-shadow: 0 0 0 2px var(--surface-card);
+}
+
 /* The foot: the fold button at its start, then the plus (New workspace's menu), then Set up (shown pressed while its panel is
    open), filling the rest, so the Configuration panel opens beside the button that opened it. */
 .space-nav-foot {
