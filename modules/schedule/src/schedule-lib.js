@@ -1193,12 +1193,33 @@ function scPhaseFor(phases, name) {
 
 // The flat fields of an add action's input, from the object it was given (a title, its words as notes, its days), the flat
 // fields the sender gave winning over none. { title, date, start, end, notes }.
-function scObjectInput(kind, input, object) {
+// A note keeps all of an object: Project's note has only its text, so what the object had besides (its details as "Label: value" lines, the
+// tags, the place's name, the links and the import's "External source") goes after the content as lines, the way Research keeps what it has
+// no field for. Cut to the notes' limit with these lines kept and the content shortened (an ellipsis marks the cut).
+function scNoteWords(content, o, util) {
+  const text = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n);
+  const lines = [];
+  const details = typeof (util && util.detailLines) === 'function' ? util.detailLines(o.details, { kind: o.kind }) : [];
+  for (const l of Array.isArray(details) ? details : []) if (typeof l === 'string' && l.trim()) lines.push(l.trim());
+  const tags = (Array.isArray(o.tags) ? o.tags : []).map((t) => text(t, 40)).filter(Boolean);
+  if (tags.length) lines.push(`Tags: ${tags.join(', ')}`);
+  const place = o.place && typeof o.place === 'object' ? text(o.place.name, 120) : '';
+  if (place) lines.push(`Place: ${place}`);
+  const links = (Array.isArray(o.links) ? o.links : []).map((l) => ({ url: text(l && l.url, 500), title: text(l && l.title, 100) })).filter((l) => l.url);
+  if (links.length) { lines.push('Links:'); for (const l of links) lines.push(`- ${l.title || l.url}: ${l.url}`); }
+  if (o.basis === 'imported') lines.push('External source');
+  const suffix = lines.length ? `\n\n${lines.join('\n')}` : '';
+  let body = String(content || '').trim();
+  if (body.length + suffix.length > SC_NOTES_MAX) body = `${body.slice(0, Math.max(0, SC_NOTES_MAX - suffix.length - 1))}…`;
+  return (body + suffix).trim().slice(0, SC_NOTES_MAX);
+}
+function scObjectInput(kind, input, object, util) {
   const i = input && typeof input === 'object' ? input : {};
   const o = object && typeof object === 'object' ? object : {};
   const d = o.details && typeof o.details === 'object' && !Array.isArray(o.details) ? o.details : {};
   const day = (v) => (typeof v === 'string' && v ? v.slice(0, 10) : '');
   const out = { title: typeof o.title === 'string' && o.title.trim() ? o.title : i.title, notes: typeof o.content === 'string' && o.content.trim() ? o.content : i.notes };
+  if (kind === 'note') out.notes = scNoteWords(out.notes, o, util);
   if (kind === 'milestone') out.date = i.date || day(d.start) || day(o.date);
   if (kind === 'work') { out.start = i.start || day(d.start) || day(o.date); out.end = i.end || day(d.end); }
   return out;
@@ -1207,7 +1228,7 @@ function scObjectInput(kind, input, object) {
 // A new entry from an object: the add action's rules (scFromAction), then its parent (`details.under`), its phase (a name),
 // and done (a milestone's becomes ticked). `o`: { entries, phases, by, ref }.
 function scFromObject(kind, input, object, o) {
-  const merged = scObjectInput(kind, input, object);
+  const merged = scObjectInput(kind, input, object, o && o.util);
   const d = object && object.details && typeof object.details === 'object' && !Array.isArray(object.details) ? object.details : {};
   const base = scFromAction(kind, merged, (o && o.by) || '');
   const raw = { ...base, ref: (input && input.ref) || base.ref };
