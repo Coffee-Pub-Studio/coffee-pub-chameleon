@@ -820,7 +820,8 @@ live in Today (as Model 5's Work view) or as a row in the top part (as Model 2's
 **Decided 2026-12-21: the project part's look.** Thomas chose "Cards that open in place" ("build floating cards, option
 4"): one card per project below your places, and in a project its card opens in place into its workspaces. The cards
 replace the switcher drawn above; Model 6 stays the structure, and its four answers stand. The contract is
-[plan-left-nav-cards](plan-left-nav-cards.md).
+[plan-left-nav-cards](plan-left-nav-cards.md). Later the same day he replaced option 4 with cover cards and a deck out of a project, and one cover card
+in a project; that plan holds the current design.
 
 ## Also considered: no top level
 
