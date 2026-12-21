@@ -227,6 +227,15 @@ try {
     assert.equal(api.status, 200, api.text);
     assert.ok(api.cookies.some((c) => c.startsWith('app_session=')), 'POST /api/login signs in');
   });
+  await test('the Design System folders answer their index.html on an environment host, signed out (Manage links /design-system/); a folder without one is a 404, and the rest of the site stays closed', async () => {
+    for (const p of ['/design-system/', '/design-system/legacy/inventory/']) {
+      const r = await call('GET', 'aaa', p);
+      assert.equal(r.status, 200, `${p}: ${r.status} ${r.text.slice(0, 80)}`);
+      assert.ok(/<html/i.test(r.text), `${p} is a page`);
+    }
+    for (const p of ['/design-system/nope/', '/design-system/legacy/system-v1/']) assert.equal((await call('GET', 'aaa', p)).status, 404, p);
+    assert.equal((await call('GET', 'aaa', '/api/me')).status, 401, 'the app stays behind sign-in');
+  });
   await test('no list of environments: GET /api/product/environments is 404 at the bare base (the product host), the console and an environment; /api/product has no environments; one environment is still found by its address', async () => {
     for (const sub of ['', 'admin', 'aaa']) {
       const r = await call('GET', sub, '/api/product/environments');
@@ -496,6 +505,13 @@ try {
       const r = await fetch(`http://127.0.0.1:${soloPort}/login`, { headers: { host: 'product.test' }, redirect: 'manual' });
       assert.equal(r.status, 200);
       assert.equal((await fetch(`http://127.0.0.1:${soloPort}/api/product/address?slug=fresh`)).status, 404, 'no address check without environments');
+      // A single install: the Design System folders answer their index.html (the link in Manage), a folder without one is a 404.
+      for (const p of ['/design-system/', '/design-system/legacy/inventory/']) {
+        const d = await fetch(`http://127.0.0.1:${soloPort}${p}`);
+        assert.equal(d.status, 200, p);
+        assert.ok(/<html/i.test(await d.text()), `${p} is a page`);
+      }
+      for (const p of ['/design-system/nope/', '/design-system/legacy/system-v1/']) assert.equal((await fetch(`http://127.0.0.1:${soloPort}${p}`)).status, 404, p);
     });
   } finally {
     await new Promise((resolve) => { if (solo.exitCode !== null) return resolve(); solo.once('exit', resolve); solo.kill('SIGTERM'); });

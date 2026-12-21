@@ -4331,6 +4331,13 @@ app.post(pageReport.PATH, (req, res) => {
   });
 });
 const designSystemStatic = publicStatic({ index: false }); // static files only, a miss is a plain 404 here
+// A folder of the design system pages (/design-system/, /design-system/legacy/inventory/) is its index.html; a folder without one
+// is a 404. The static mounts have index off, so this is the one place a folder is answered: the product host and the app use it.
+const DESIGN_SYSTEM_FOLDER = /^\/design-system\/(?:[a-z0-9-]+\/)*$/;
+function designSystemFolder(req, res, next) {
+  if (!DESIGN_SYSTEM_FOLDER.test(req.path)) return next();
+  res.sendFile(path.join(publicDir, req.path, 'index.html'), { dotfiles: 'allow' }, (err) => { if (err) res.status(404).type('text').send('not found'); });
+}
 const PRODUCT_HOST_PATHS = ['/start.css', '/start.js', '/theme-head.js', '/style.css', '/theme.css', '/img/site/icon', '/favicon.ico', '/api/product', '/api/product/environment', '/api/product/address', '/api/product/signup', '/api/issues-link/back'];
 if (BASE_DOMAIN) {
   app.use((req, res, next) => {
@@ -4349,8 +4356,7 @@ if (BASE_DOMAIN) {
     // the page actually needs are let through; anything else is a plain 404, same as an unknown subdomain.
     if (host === PRODUCT_HOST) {
       if (req.path === '/') return res.sendFile(page('start.html'), { dotfiles: 'allow' });
-      // A folder of the design system pages (/design-system/, /design-system/legacy/inventory/) is its index.html; a folder without one is a 404.
-      if (/^\/design-system\/(?:[a-z0-9-]+\/)*$/.test(req.path)) return res.sendFile(path.join(publicDir, req.path, 'index.html'), { dotfiles: 'allow' }, (err) => { if (err) res.status(404).type('text').send('not found'); });
+      if (DESIGN_SYSTEM_FOLDER.test(req.path)) return designSystemFolder(req, res, next);
       if (req.path.startsWith('/design-system/') || req.path.startsWith('/sdk/') || DESIGN_SYSTEM_FILES.includes(req.path)) return designSystemStatic(req, res, () => res.status(404).type('text').send('not found'));
       if (PRODUCT_HOST_PATHS.includes(req.path) || req.path.startsWith('/fa/') || req.path.startsWith('/fonts/') || req.path.startsWith('/assets/images/brand/')) return next();
       return res.status(404).type('text').send('not found');
@@ -5204,6 +5210,7 @@ const bookingKinds = mountBooking(app, {
 // /embed/<token> and /embed.js: a booking page on the person's own website (plan-booking-pages.md, step 8).
 mountSharedDoor(app, { kinds: [vaultShareKind, pageShareKind, bookingKinds.pageKind, bookingKinds.bookingKind], store, auth, slugOf: shareSlug, sharePage: page('shared.html'), embedPage: page('embed.html'), embedScript: page('embed.js') });
 
+app.use(designSystemFolder);
 app.use(publicStatic({ index: false }));
 
 // Public API ------------------------------------------------------------------
