@@ -222,16 +222,16 @@ export function drawSpaceDeck(list, opts = {}) {
 }
 
 // The cover cards (a <ul>), or null for none.
-export function drawSpaceCards(list, opts = {}) {
+export function drawSpaceCovers(list, opts = {}) {
   if (!list.length) return null;
-  const ul = el('ul', `sdk-space-cards${opts.folded ? ' is-folded' : ''}`);
+  const ul = el('ul', `sdk-space-covers${opts.folded ? ' is-folded' : ''}`);
   if (opts.label) ul.setAttribute('aria-label', opts.label);
   for (const p of list) ul.append(drawSpaceCard(p, opts));
   return ul;
 }
 
-// Both at once, from one list in attention order: { cards, deck } (either may be null).
+// Both at once, from one list in attention order: { covers, deck } (either may be null).
 export function drawSpaces(list, opts = {}) {
   const { cover, deck } = splitSpaces(list);
-  return { cards: drawSpaceCards(cover, opts), deck: deck.length ? drawSpaceDeck(deck, { ...opts, label: opts.deckLabel }) : null };
+  return { covers: drawSpaceCovers(cover, opts), deck: deck.length ? drawSpaceDeck(deck, { ...opts, label: opts.deckLabel }) : null };
 }

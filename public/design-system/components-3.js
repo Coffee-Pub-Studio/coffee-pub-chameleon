@@ -236,7 +236,7 @@ window.DS_NOT_MOUNTED = window.DS_NOT_MOUNTED || [];
         html: row(SC_TONES.map((t, i) => '<span class="sdk-space-mark" data-tone="' + t + '">' + 'KLSCPAWG'[i] + '</span>').join('') + '<span class="sdk-space-mark"><img src="' + PIC + '" alt=""></span>', 8) },
       { n: 'Mark sizes', ctx: 'app', sel: '.sdk-space-mark-lg', html: row('<span class="sdk-space-mark sdk-space-mark-sm" data-tone="teal">C</span><span class="sdk-space-mark" data-tone="teal">C</span><span class="sdk-space-mark sdk-space-mark-lg" data-tone="teal">C</span>', 12) },
       { n: 'Folded: badge and dot', ctx: 'app', sel: '.sdk-space-mark-badge', note: 'Only in the 56px column the count and the green "someone is here" dot sit on the mark; open, they are words on the card.',
-        html: '<ul class="sdk-space-cards is-folded" style="flex-direction:row;gap:16px;padding:8px 8px 4px;background:var(--surface-card);border-radius:var(--radius-large);width:fit-content"><li class="sdk-space-card" data-tone="orange"><span class="sdk-space-card-cover"><span class="sdk-space-mark" data-tone="orange">K<span class="sdk-badge-micro sdk-space-mark-badge">2</span></span></span></li><li class="sdk-space-card" data-tone="purple"><span class="sdk-space-card-cover"><span class="sdk-space-mark" data-tone="purple">S<span class="sdk-badge-micro sdk-space-mark-badge">1</span><span class="sdk-dot sdk-space-mark-dot"></span></span></span></li></ul>' },
+        html: '<ul class="sdk-space-covers is-folded" style="flex-direction:row;gap:16px;padding:8px 8px 4px;background:var(--surface-card);border-radius:var(--radius-large);width:fit-content"><li class="sdk-space-card" data-tone="orange"><span class="sdk-space-card-cover"><span class="sdk-space-mark" data-tone="orange">K<span class="sdk-badge-micro sdk-space-mark-badge">2</span></span></span></li><li class="sdk-space-card" data-tone="purple"><span class="sdk-space-card-cover"><span class="sdk-space-mark" data-tone="purple">S<span class="sdk-badge-micro sdk-space-mark-badge">1</span><span class="sdk-dot sdk-space-mark-dot"></span></span></span></li></ul>' },
     ],
   });
 
@@ -489,8 +489,8 @@ window.DS_NOT_MOUNTED = window.DS_NOT_MOUNTED || [];
     function plain(r, i) { return { id: 'p' + i, name: r[0], tone: r[1], icon: r[2], needs: r[3], here: r[4], faces: ['A', 'J', 'M'].slice(0, Math.min(r[4], 3)), line: r[5], inCall: !!r[6], mark: i === 4 ? PIC : '' }; }
     function mount(id, list, folded, extra) {
       var box = document.getElementById(id); var r = m.drawSpaces(list, { folded: folded, deckLabel: 'Other projects', onOpen: function () {} });
-      if (r.cards) box.append(r.cards);
-      if (r.deck) { if (r.cards && !folded) { var h = document.createElement('p'); h.className = 'sdk-group-head'; h.textContent = 'Other projects'; box.append(h); } box.append(r.deck); if (extra && extra.spread) r.deck.classList.add('is-open'); }
+      if (r.covers) box.append(r.covers);
+      if (r.deck) { if (r.covers && !folded) { var h = document.createElement('p'); h.className = 'sdk-group-head'; h.textContent = 'Other projects'; box.append(h); } box.append(r.deck); if (extra && extra.spread) r.deck.classList.add('is-open'); }
     }`;
   const scFrame = (n, pick) => ({
     id: 'live-spacecard-' + n, block: 'spacecard', name: 'Live: cover cards and deck, ' + n + (n === 1 ? ' project' : ' projects'), height: n === 1 ? 300 : 600, title: 'Space cards, ' + n + (n === 1 ? ' project' : ' projects'), ctx: 'app', module: true,
@@ -516,10 +516,10 @@ window.DS_NOT_MOUNTED = window.DS_NOT_MOUNTED || [];
           { id: 'b', name: 'The Salt Crown', tone: 'purple', icon: 'dragon', here: 3, faces: ['A', 'J', 'M'], line: 'Call live', inCall: true },
           { id: 'c', name: 'Portugal', tone: 'blue', icon: 'plane', needs: 1, here: 1, faces: ['A'], line: 'Flights Saturday', mark: PIC },
           { id: 'd', name: 'Annual general meeting and report for the whole of the year', tone: 'green', icon: 'chart-line', needs: 12, line: '12 things to read' }];
-        var ul = m.drawSpaceCards(states, { onOpen: function () {} }); document.getElementById('sc-states').append(ul);
+        var ul = m.drawSpaceCovers(states, { onOpen: function () {} }); document.getElementById('sc-states').append(ul);
         ul.children[0].style.boxShadow = 'var(--nav-card-lift)';
         var tones = m.TONES.map(function (t, i) { return { id: 't' + i, name: t.charAt(0).toUpperCase() + t.slice(1), tone: t, icon: 'folder', needs: 1, line: 'A ' + t + ' space' }; });
-        document.getElementById('sc-tones').append(m.drawSpaceCards(tones, { onOpen: function () {} })); });`,
+        document.getElementById('sc-tones').append(m.drawSpaceCovers(tones, { onOpen: function () {} })); });`,
     },
     {
       id: 'live-spacecard-deck', block: 'spacecard', name: 'Live: the deck at rest and spread', height: 460, title: 'The deck, at rest and spread', ctx: 'app', module: true,

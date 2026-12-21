@@ -1369,7 +1369,7 @@
    the person, or has a call live, is a cover card; the others are the deck, overlapping tinted rows that spread when reached for.
    Colour is a cover (--space-cover, the tone at 18% over the card), a row's wash (--space-wash, 10%) or a filled mark (--space-tone with
    --text-on-tone): never a coloured edge. Classes: .sdk-space-mark (the 28px mark: the space's picture, else its initial on its tone;
-   .sdk-space-mark-sm 22px, -lg 34px; -badge and -dot, a .sdk-badge-micro and a .sdk-dot, show only folded), .sdk-space-cards (the list of cover cards) with .sdk-space-card
+   .sdk-space-mark-sm 22px, -lg 34px; -badge and -dot, a .sdk-badge-micro and a .sdk-dot, show only folded), .sdk-space-covers (the list of cover cards) with .sdk-space-card
    (-link, -cover, -icon, -count, -name, -body, -line, .sdk-space-here), .sdk-space-deck with .sdk-space-deck-row (-link,
    -text, -name, -line, -dot). The tone is data-tone="gold|blue|green|teal|purple|red|orange|pink" on the card or row (or on a lone mark).
    .is-folded on a list is the 56px column (marks and badges only); .is-open on the deck is it spread. */
@@ -1415,10 +1415,10 @@
 /* The count and the green dot on a mark are the shared micro count (.sdk-badge-micro) and dot (.sdk-dot), set on the mark's corners; folded only. */
 .sdk-space-mark .sdk-space-mark-badge { top: -5px; right: -6px; display: none; box-shadow: 0 0 0 2px var(--surface-card); }
 .sdk-space-mark .sdk-space-mark-dot { position: absolute; right: -3px; bottom: -3px; display: none; background: var(--status-ok-fill); box-shadow: 0 0 0 2px var(--surface-card); }
-:is(.sdk-space-cards, .sdk-space-deck).is-folded :is(.sdk-space-mark-badge, .sdk-space-mark-dot) { display: block; }
+:is(.sdk-space-covers, .sdk-space-deck).is-folded :is(.sdk-space-mark-badge, .sdk-space-mark-dot) { display: block; }
 
-.sdk-space-cards, .sdk-space-deck { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.sdk-space-cards { gap: var(--space-2); }
+.sdk-space-covers, .sdk-space-deck { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.sdk-space-covers { gap: var(--space-2); }
 .sdk-space-deck { padding: var(--space-1) 0; }
 
 /* The cover card */
@@ -1508,11 +1508,11 @@
 .sdk-space-deck-dot { align-self: center; }
 
 /* Folded, 56px: the cover cards are marks with their badges; the deck is overlapping initials that spread the same way */
-.sdk-space-cards.is-folded { align-items: center; gap: var(--space-2); padding: var(--space-1) 0; }
-.sdk-space-cards.is-folded .sdk-space-card { overflow: visible; width: 34px; background: none; box-shadow: none; }
-.sdk-space-cards.is-folded .sdk-space-card-cover { min-height: 0; padding: 0; background: none; overflow: visible; }
-.sdk-space-cards.is-folded :is(.sdk-space-card-icon, .sdk-space-card-count, .sdk-space-card-name, .sdk-space-card-body) { display: none; }
-.sdk-space-cards.is-folded .sdk-space-mark { --mk: 34px; }
+.sdk-space-covers.is-folded { align-items: center; gap: var(--space-2); padding: var(--space-1) 0; }
+.sdk-space-covers.is-folded .sdk-space-card { overflow: visible; width: 34px; background: none; box-shadow: none; }
+.sdk-space-covers.is-folded .sdk-space-card-cover { min-height: 0; padding: 0; background: none; overflow: visible; }
+.sdk-space-covers.is-folded :is(.sdk-space-card-icon, .sdk-space-card-count, .sdk-space-card-name, .sdk-space-card-body) { display: none; }
+.sdk-space-covers.is-folded .sdk-space-mark { --mk: 34px; }
 .sdk-space-deck.is-folded { align-items: center; padding: var(--space-1) 0; }
 .sdk-space-deck.is-folded .sdk-space-deck-row { width: 42px; background: none; box-shadow: none; }
 .sdk-space-deck.is-folded .sdk-space-deck-row + .sdk-space-deck-row { margin-top: calc(var(--space-4) * -1 + var(--space-0)); }
@@ -1528,7 +1528,7 @@
 }
 @media (pointer: coarse) {
   .sdk-space-deck.is-folded .sdk-space-deck-link { min-height: 44px; min-width: 44px; }
-  .sdk-space-cards.is-folded .sdk-space-card { min-height: 44px; display: flex; align-items: center; justify-content: center; width: 44px; }
+  .sdk-space-covers.is-folded .sdk-space-card { min-height: 44px; display: flex; align-items: center; justify-content: center; width: 44px; }
 }
 /* spacecard:end */
 
