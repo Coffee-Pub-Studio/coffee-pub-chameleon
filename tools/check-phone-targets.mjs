@@ -53,9 +53,9 @@ const SCREENS = [
     steps: [{ click: '#nav-toggle' }, { wait: '#space-nav-card-menu' }, { sleep: 600 }],
     specs: [...BAR, ['#space-nav a[data-place]', 'h'], ['#space-nav-all', 'h'], ['#space-nav .space-nav-current .sdk-space-card-link', 'h'], ['#space-nav-card-menu', 'h', 'w'], ['#space-nav [data-layout-tab]', 'h'], ['#space-nav .layout-tab-menu', 'h', 'w'], ['#space-nav .layout-tab-side', 'h', 'w'], ['#space-nav-add', 'h', 'w']] },
   // The same drawer out of a project (Home): your places, the Projects heading (a link to Home's cards), the deck's rows as a tap
-  // spreads them (the spread look set here: a mouse here would open a project; check-left-column taps it), + New <space>.
+  // shows them (each row's shown look set here: a mouse here would open a project; check-left-column taps it), + New <space>.
   { id: 'the phone drawer on Home', as: 'mia', url: '/', wait: '.space-choice',
-    steps: [{ click: '#nav-toggle' }, { wait: '#space-nav .sdk-space-deck-link' }, { sleep: 400 }, { eval: "document.querySelector('#space-nav .sdk-space-deck').classList.add('is-open')" }, { sleep: 500 }],
+    steps: [{ click: '#nav-toggle' }, { wait: '#space-nav .sdk-space-deck-link' }, { sleep: 400 }, { eval: "document.querySelectorAll('#space-nav .sdk-space-deck-row').forEach((r) => r.classList.add('is-shown'))" }, { sleep: 500 }],
     specs: [...BAR, ['#space-nav a[data-place]', 'h'], ['#space-nav-projects', 'h', 'w'], ['#space-nav .sdk-space-deck-link', 'h'], ['#space-nav-add-space', 'h']] },
   { id: 'Set up', as: 'admin', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Overview,"]', space: true,
     steps: [{ click: '#nav-toggle' }, { click: '#setup' }, { wait: '#setup-pick' }, { sleep: 800 }],

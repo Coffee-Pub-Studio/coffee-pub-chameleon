@@ -10492,12 +10492,13 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   flex-direction: column;
 }
 
-/* The left nav (plan-left-nav-cards.md, decision 6): --space-nav-w wide (248px), on the page's colour, a rule on its right edge,
-   holding white cards (--surface-card, --radius-large, --space-1 inside, the rows straight in them: no card inside a card, as
-   the chosen exploration draws it): your places, All projects (in a project), the projects (in and out of a project, the same
-   surface and the same padding; in a project it is the project's own card), and the foot. The projects' card scrolls inside
-   itself; the others stay put. The rows are the nav text (.core-link), an icon and a name, so the folded strip (step 5) hides the names and
-   keeps the icons. The rows' text is the cards' (the text colour, not the top bar's: the cards are not the bar). */
+/* The left nav (plan-left-nav-cards.md; Thomas, 2026-12-21: "the outer card should not be a thing"): --space-nav-w wide (248px), a
+   rule on its right edge, three areas one under another and no card holding cards. Your places (Today and the rest) are a plain
+   band on the card colour (--surface-card), a 1px divider under it; the projects are the area on the page's colour
+   (--surface-page), where every project's card, the deck, the Projects heading, Find and All projects (in a project) sit
+   straight on the column; the foot is a plain band like your places, a 1px divider over it. The projects' area scrolls; the
+   bands stay put. The rows are the nav text (.core-link), an icon and a name, so the folded strip (step 5) hides the names and
+   keeps the icons. */
 .space-nav {
   flex: none;
   box-sizing: border-box;
@@ -10505,8 +10506,6 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-2);
   border-right: 1px solid var(--border);
   background: var(--surface-page);
   color: var(--text-primary);
@@ -10522,15 +10521,21 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   }
 }
 
-.space-nav > :is(.space-nav-places, .space-nav-allcard, .space-nav-body, .space-nav-foot) {
+.space-nav > :is(.space-nav-places, .space-nav-foot) {
   box-sizing: border-box;
-  border-radius: var(--radius-large);
   background: var(--surface-card);
-  box-shadow: var(--nav-card-shadow);
 }
 
-/* The projects' card: it scrolls as one (decision 15) with its scrollbar not drawn (the chosen exploration: "the scrollbar is
-   hidden so it never eats the padding"), so the cards and the deck are inset --space-1 on both edges, nothing is clipped at the
+.space-nav > .space-nav-places {
+  border-bottom: 1px solid var(--border);
+}
+
+.space-nav > .space-nav-foot {
+  border-top: 1px solid var(--border);
+}
+
+/* The projects' area: it scrolls as one (decision 15) with its scrollbar not drawn (the chosen exploration: "the scrollbar is
+   hidden so it never eats the padding"), so the cards and the deck are inset --space-2 on both edges, nothing is clipped at the
    right, and a lifted card's shadow stays inside it. The wheel, a touch drag and the keyboard (focus moves it) still scroll it. */
 .space-nav-body {
   flex: 1 1 auto;
@@ -10538,7 +10543,8 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  padding: var(--space-1);
+  padding: var(--space-2);
+  background: var(--surface-page);
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -10561,27 +10567,24 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   gap: var(--space-2);
 }
 
-/* The open project's card is the projects' card itself (no card inside it): its cover inset in it, a little less round, then its
-   line and its workspaces straight on the white; its menu button (the shared caret) on the cover's top right corner. */
+/* The open project's card sits on the column like any project's card: its cover at its top, then its line and its workspaces
+   (rows, not cards) on the card's white; its menu button (the shared caret) on the cover's top right corner. Not clipped, so a
+   row's focus ring shows. */
 .space-nav-current-list > .sdk-space-card {
   overflow: visible;
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
 }
 
 .space-nav-current-list > .sdk-space-card > .sdk-space-card-link {
-  border-radius: var(--radius-medium);
+  border-radius: var(--radius-large) var(--radius-large) 0 0;
   overflow: hidden;
 }
 
 .space-nav-current-list .sdk-space-card-cover {
   min-height: 92px;
-  border-radius: var(--radius-medium);
 }
 
 .space-nav-current-list .sdk-space-card-body {
-  padding: var(--space-1) var(--space-2) 0;
+  padding: var(--space-1) var(--space-3) 0;
 }
 
 .space-nav-card-menu {
@@ -10621,7 +10624,7 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   display: flex;
   flex-direction: column;
   gap: var(--space-0);
-  padding: var(--space-1) 0 0;
+  padding: var(--space-1);
 }
 
 /* While setting up, the space's name as an input above the card (space.js placeSetupName). */
@@ -10714,7 +10717,7 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   display: flex;
   align-items: center;
   gap: var(--space-0);
-  padding: var(--space-1);
+  padding: var(--space-2);
 }
 
 .space-nav-foot:not(:has(> :not([hidden]))) {
@@ -10744,18 +10747,16 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
 }
 
 /* Your places (Model 6, space-nav.js showPlaces): Today, then the destinations the person keeps on, one row each, in their own
-   card; a count of what needs the person at the row's end. */
-.space-nav-places,
-.space-nav-allcard {
+   band; a count of what needs the person at the row's end. */
+.space-nav-places {
   flex: none;
   display: flex;
   flex-direction: column;
   gap: var(--space-0);
-  padding: var(--space-1);
+  padding: var(--space-2);
 }
 
-.space-nav-places[hidden],
-.space-nav-allcard[hidden] {
+.space-nav-places[hidden] {
   display: none;
 }
 
@@ -10872,7 +10873,7 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
 .space-nav-find .sdk-search > input {
   height: var(--space-7);
   border: 0;
-  background: color-mix(in srgb, var(--ink-neutral) 7%, var(--surface-card));
+  background: var(--surface-card);
   font-size: var(--text-13);
 }
 
@@ -10998,7 +10999,6 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
    tooltip (space-nav.js, nameRows). */
 .space-nav.space-nav-folded {
   width: var(--space-nav-w-folded);
-  padding-inline: var(--space-1);
 }
 
 .space-nav.space-nav-folded .core-label,
@@ -11009,7 +11009,7 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
 }
 
 .space-nav.space-nav-folded > .space-nav-body {
-  padding-inline: 0;
+  padding-inline: var(--space-1);
   scrollbar-width: none;
   scrollbar-gutter: auto;
 }
@@ -11019,10 +11019,15 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
 }
 
 .space-nav.space-nav-folded > .space-nav-places,
-.space-nav.space-nav-folded > .space-nav-allcard,
 .space-nav.space-nav-folded > .space-nav-foot {
-  padding-left: 0;
-  padding-right: 0;
+  padding-left: var(--space-1);
+  padding-right: var(--space-1);
+}
+
+/* On the projects' area the rings that part a mark from what is under it (the folded deck's initials, a mark's count and dot) are
+   the area's colour, not the card's (system.css --space-ring). */
+.space-nav-spaces {
+  --space-ring: var(--surface-page);
 }
 
 /* Folded, a row is its icon, centred; a count is a small dot on the icon's corner (its number in the tooltip). */
@@ -11053,6 +11058,9 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
 
 .space-nav.space-nav-folded .space-nav-current-list > .sdk-space-card {
   width: auto;
+  padding-top: var(--space-1);
+  background: var(--surface-card);
+  box-shadow: var(--nav-card-shadow);
 }
 
 .space-nav.space-nav-folded .space-nav-current-list .sdk-space-card-cover {

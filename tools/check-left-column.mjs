@@ -7,8 +7,8 @@
 //   - the choice is kept in this browser (app.columnPlaces), set on the profile's Look section, read by the column and the
 //     phone menu;
 //   - the projects as cards (plan-left-nav-cards.md, step 3): out of a project the Projects heading (a link to Home's cards, "N
-//     need you"), the cover cards of the projects that need the person or have a call live, the deck of the quiet ones (it spreads
-//     on hover, focus and a tap, the row under the pointer kept in place), + New <space>, and "You can join" (join, ask, withdraw);
+//     need you"), the cover cards of the projects that need the person or have a call live, the deck of the quiet ones (its first
+//     row shown at rest; hover, focus or a tap shows only that row, the rows above it unmoved), + New <space>, and "You can join" (join, ask, withdraw);
 //     in a project All projects (opens that view in place) and the project's own cover card with its workspaces, its menu holding
 //     Leave; no dropdown switcher in the column; nothing remembered as the last project; the order changes live, never under the
 //     pointer or focus; folded, marks and initials;
@@ -150,7 +150,7 @@ test('cover cards only for a need or a call live (decision 16), the rest the dec
   assert.deepEqual(deck.map((p) => p.id), ['p', 'q'], 'others just here are in the deck too');
   const { orderHeld, roseToNeed } = nav;
   assert.equal(orderHeld({}), false);
-  for (const k of ['pointer', 'focus', 'spread']) assert.equal(orderHeld({ [k]: true }), true, `held while ${k}`);
+  for (const k of ['pointer', 'focus', 'shown']) assert.equal(orderHeld({ [k]: true }), true, `held while ${k}`);
   assert.deepEqual(roseToNeed(null, [{ id: 'p', needs: 1 }]), [], 'nothing said on the first order');
   assert.deepEqual(roseToNeed([{ id: 'p', needs: 0 }, { id: 'k', needs: 2 }], [{ id: 'p', name: 'Portugal', needs: 1 }, { id: 'k', needs: 3 }, { id: 'new', needs: 1 }]).map((p) => p.id), ['p'], 'only a project that rose to need you');
 });
@@ -170,7 +170,7 @@ test('the wiring: one piece, drawn on Home and in a space by space.js and on the
   const piece = read('public/space-nav.js');
   assert.match(piece, /export function createSpaceNav\(\{ doc = document, onAdd = null, onFold = null, onPlace = null, onOpenSpace = null, onAllSpaces = null, onNewSpace = null, onJoin = null, onCardMenu = null, iconClasses = null \} = \{\}\)/);
   assert.match(piece, /places\.setAttribute\('aria-label', 'Your places'\);/);
-  assert.match(piece, /el\.prepend\(places\);/, 'your places first, above the projects\' card');
+  assert.match(piece, /el\.prepend\(places\);/, 'your places first, above the projects\' area');
   assert.ok(!/style\.(color|background)|#[0-9a-f]{3,6}\b/i.test(piece), 'no colours of its own');
   assert.match(piece, /import \{ drawSpaceCard, drawSpaceCovers, drawSpaceDeck, drawSpaceDeckRow \} from '\.\/space-card\.js';/, 'the cards and the deck are the shared pieces (public/space-card.js), none drawn by hand');
   const column = read('public/left-column.js');
@@ -222,15 +222,26 @@ test('out of a project: the Projects heading links to Home\'s cards, the cover c
   assert.match(brand, /export \{ pickSpace, joinFromMenu, askFromMenu, newSpace, showAllSpaces \};/, 'the presses are the switcher\'s own, shared');
 });
 
-test('the deck spreads on hover, keyboard focus and a tap, keeps the chosen row in place, and folds back; reduced motion moves at once', () => {
+test('the deck: the first row shown at rest; hover, keyboard focus or a first tap shows only that row (the rows over it move down, the rows above stay); leaving, Escape or a tap elsewhere stacks it; no whole-deck spread', () => {
   const card = read('public/space-card.js');
-  assert.match(card, /deck\.addEventListener\('pointerenter', \(ev\) => \{\n\s*if \(ev\.pointerType === 'touch'\) return;\n\s*setDeckOpen\(deck, true,/, 'hover spreads it');
-  assert.match(card, /deck\.addEventListener\('focusin', \(ev\) => \{ if \(ev\.target\.matches\(':focus-visible'\)\) setDeckOpen\(deck, true, rowOf\(ev\.target\)\); \}\);/, 'keyboard focus spreads it');
-  assert.match(card, /On touch the first tap spreads the deck; a tap on a spread row opens that project\./);
-  assert.match(card, /const fix = \(\) => \{ if \(a && sc\) sc\.scrollTop \+= a\.getBoundingClientRect\(\)\.top - top0; \};/, 'the column scrolls by however far the chosen row would drift');
-  assert.match(card, /if \(reduced\(\)\) \{\n\s*fix\(\);/, 'reduced motion: at once, the anchor kept');
+  assert.match(card, /export function showDeckRow\(deck, row\) \{\n\s*for \(const r of deck\.querySelectorAll\('\.sdk-space-deck-row\.is-shown'\)\) if \(r !== row\) r\.classList\.remove\('is-shown'\);\n\s*if \(row\) row\.classList\.add\('is-shown'\);/, 'one row shown at a time: showing one stacks the one shown before');
+  assert.match(card, /deck\.addEventListener\('pointerover', \(ev\) => \{\n\s*if \(ev\.pointerType === 'touch'\) return;\n\s*const r = rowOf\(ev\.target\);\n\s*if \(r\) showDeckRow\(deck, r\);/, 'hover shows the row under the pointer; between two rows nothing changes');
+  assert.match(card, /deck\.addEventListener\('pointerleave', \(ev\) => \{\n\s*if \(ev\.pointerType === 'touch' \|\| keyboardIn\(deck\)\) return;\n\s*showDeckRow\(deck, null\);/, 'leaving stacks it again');
+  assert.match(card, /deck\.addEventListener\('focusin', \(ev\) => \{ if \(ev\.target\.matches\(':focus-visible'\)\) showDeckRow\(deck, rowOf\(ev\.target\)\); \}\);/, 'keyboard focus shows the row it is on');
+  assert.match(card, /if \(ev\.key !== 'Escape' \|\| !deck\.querySelector\('\.is-shown'\)\) return;[\s\S]*?showDeckRow\(deck, null\);/, 'Escape stacks it');
+  assert.match(card, /touchFirst = ev\.pointerType === 'touch' && !rowShown\(rowOf\(ev\.target\)\);/, 'on touch a first tap on a row not shown shows it; a tap on a shown row opens it');
+  assert.match(card, /export const rowShown = \(row\) => Boolean\(row\) && \(row\.classList\.contains\('is-shown'\) \|\| !row\.previousElementSibling\);/, 'the first row counts as shown');
+  assert.ok(!/is-open|setDeckOpen|scrollTop/.test(card), 'no whole-deck spread, and nothing scrolled: the rows above the one shown never move, so it needs no anchor');
+  const sys = read('public/sdk/system.css');
+  assert.match(sys, /\.sdk-space-deck-row \+ \.sdk-space-deck-row \{ margin-top: -24px; \}/, 'each row lies over the one above by 24px');
+  assert.match(sys, /\.sdk-space-deck-row:is\(:first-child, \.is-shown\) \+ \.sdk-space-deck-row \{ margin-top: var\(--space-1\); \}/, 'the first row and the shown row in full: only the row after it (and so the rows after that) move down');
+  assert.match(sys, /\.sdk-space-deck\.is-folded \.sdk-space-deck-row:is\(:first-child, \.is-shown\) \+ \.sdk-space-deck-row \{ margin-top: 2px; \}/, 'folded, the same, one initial at a time');
+  assert.ok(!/\.sdk-space-deck\.is-open|\.sdk-space-deck\.is-folded\.is-open/.test(sys), 'no spread rule left');
+  assert.match(sys, /@media \(prefers-reduced-motion: reduce\) \{\n\s*\.sdk-space-card, \.sdk-space-deck-row \{ transition: none; \}/, 'reduced motion: no slide');
+  const piece = read('public/space-nav.js');
+  assert.match(piece, /shown: Boolean\(deck\.querySelector\('\.sdk-space-deck-row\.is-shown'\)\),/, 'the order holds while a row is shown');
   const css = read('public/style.css');
-  assert.match(css, /\.space-nav-body \{[^}]*overflow-y: auto;[^}]*scrollbar-width: none;/, 'the deck\'s scroller is the projects\' card, its scrollbar not drawn so the padding is kept on both edges');
+  assert.match(css, /\.space-nav-body \{[^}]*overflow-y: auto;[^}]*scrollbar-width: none;/, 'the deck\'s scroller is the projects\' area, its scrollbar not drawn so the padding is kept on both edges');
 });
 
 test('in a project: All projects (opens the view out of a project in place; again or Escape closes it) above the project\'s cover card, its workspaces inside, its menu holding Leave; no deck, no switcher', () => {

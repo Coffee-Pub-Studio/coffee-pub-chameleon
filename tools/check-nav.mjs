@@ -806,7 +806,7 @@ test('the layout tabs (plan-layout-views.md, steps 2 and 3; plan-left-nav-layout
   assert.match(space, /spaceNav\.hold\(\{ workspaces: layoutTabsEl, rename: [^\n]*\}\);/, 'the nav holds the tabs, in the project\'s cover card (plan-left-nav-cards.md), wide and in the phone drawer');
   assert.match(space, /spaceNav\.hold\(\{ setup: setupTool \}\);/, 'and Set up wider than a phone');
   assert.ok(!/\.topbar > \.nav-left > \.layout-tabs/.test(css), 'no top-bar rules for the tabs');
-  assert.match(css, /\n\.space-nav-body \{[^}]*overflow-y: auto;/, 'the list scrolls inside the nav (the projects\' card, which holds the project\'s card and its workspaces)');
+  assert.match(css, /\n\.space-nav-body \{[^}]*overflow-y: auto;/, 'the list scrolls inside the nav (the projects\' area, which holds the project\'s card and its workspaces)');
   // The group and its tabs: ids `layout-tab-<id>`, the link look, the current one marked.
   assert.match(space, /layoutTabsEl\.id = 'layout-tabs';/);
   assert.match(space, /layoutTabsEl\.setAttribute\('role', 'group'\);\nlayoutTabsEl\.setAttribute\('aria-label', 'Workspaces'\);/);
@@ -3150,7 +3150,7 @@ test('the left nav (plan-left-nav-layout.md, step 4; Model 6; plan-left-nav-card
   assert.match(piece, /el\.className = 'space-nav';\n\s*el\.id = 'space-nav';/);
   assert.match(piece, /el\.setAttribute\('aria-label', 'Your places'\);/, 'one nav, named by the column (left-column.js: "Your places and <spaces>")');
   assert.ok(!/spaceNavLabel|space-nav-head/.test(piece), 'no "<space> and workspaces" name and no head band: the project\'s cover card says where you are');
-  assert.match(piece, /<div class="space-nav-body">[\s\S]*?<\/div>\n\s*<div class="space-nav-foot">\n\s*<button type="button" class="space-nav-fold" id="space-nav-fold"[^>]*>[\s\S]*?<\/button>\n\s*<button type="button" class="space-nav-add" id="space-nav-add"[^>]*aria-haspopup="menu" aria-expanded="false" hidden>[\s\S]*?<\/button>\n\s*<\/div>`;/, 'the projects\' card, then the foot (the fold button first, then the plus; Configuration is appended after them; no Leave: it is the project card\'s menu, in the drawer too)');
+  assert.match(piece, /<div class="space-nav-body">[\s\S]*?<\/div>\n\s*<div class="space-nav-foot">\n\s*<button type="button" class="space-nav-fold" id="space-nav-fold"[^>]*>[\s\S]*?<\/button>\n\s*<button type="button" class="space-nav-add" id="space-nav-add"[^>]*aria-haspopup="menu" aria-expanded="false" hidden>[\s\S]*?<\/button>\n\s*<\/div>`;/, 'the projects\' area, then the foot (the fold button first, then the plus; Configuration is appended after them; no Leave: it is the project card\'s menu, in the drawer too)');
   assert.match(piece, /const list = doc\.createElement\('div'\);\n\s*list\.className = 'space-nav-list';/, 'the workspaces\' place');
   assert.match(piece, /if \(workspaces && workspaces\.parentNode !== list\) list\.append\(workspaces\);/);
   assert.ok(!/space-nav-new|onNewMenu|showNew\b/.test(piece), 'no New workspace row, caret or old handler is left in the piece');
@@ -3184,22 +3184,31 @@ test('the left nav (plan-left-nav-layout.md, step 4; Model 6; plan-left-nav-card
   // The stylesheet: its width token, never at 640px and below, the top bar's breadcrumb not drawn beside it.
   const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
   assert.match(css, /--space-nav-w: 248px;/);
-  assert.match(css, /\.space-nav \{[^}]*width: var\(--space-nav-w\);[^}]*padding: var\(--space-2\);[^}]*background: var\(--surface-page\);/, 'the page\'s colour, the cards on it (plan-left-nav-cards.md, decision 6)');
+  assert.match(css, /\.space-nav \{[^}]*width: var\(--space-nav-w\);[^}]*background: var\(--surface-page\);/, 'the page\'s colour, the projects\' cards straight on it (Thomas, 2026-12-21: no outer card)');
   assert.match(css, /@media \(max-width: 640px\) \{\n\s*\.space-nav \{\n\s*display: none;/, 'no nav on a phone (step 6 draws it as the drawer)');
 });
 
-test('the left nav\'s surface (plan-left-nav-cards.md, decision 6; the chosen exploration, 2026-12-21): white cards, the rows straight in them, the same padding in and out of a project, nothing clipped, the scrollbar not drawn so it never eats the padding; no head band and no switcher', () => {
+test('the left nav\'s surface (Thomas, 2026-12-21: "the outer card should not be a thing"): your places a plain band on the card colour with a 1px divider under it, the projects\' area on the page colour with every card straight on it, the foot a plain band with a divider over it; no card holding cards; the same inset on both edges, nothing clipped, the scrollbar not drawn; no head band and no switcher', () => {
   const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
   const rule = (sel) => { const at = css.indexOf(`\n${sel} {`); assert.ok(at >= 0, `${sel} is a rule`); return css.slice(at, css.indexOf('}', at)); };
-  const card = rule('.space-nav > :is(.space-nav-places, .space-nav-allcard, .space-nav-body, .space-nav-foot)');
-  assert.match(card, /border-radius: var\(--radius-large\);[^}]*background: var\(--surface-card\);[^}]*box-shadow: var\(--nav-card-shadow\);/, 'each a --surface-card card, --radius-large, the card shadow');
+  const nav = rule('.space-nav');
+  assert.ok(!/padding|gap|box-shadow/.test(nav), 'the column has no inner padding or gap: its areas meet, parted by their colour and a divider');
+  const band = rule('.space-nav > :is(.space-nav-places, .space-nav-foot)');
+  assert.match(band, /background: var\(--surface-card\);/, 'your places and the foot: plain bands on the card colour');
+  assert.ok(!/border-radius|box-shadow/.test(band), 'bands, not cards: no radius, no shadow');
+  assert.match(rule('.space-nav > .space-nav-places'), /border-bottom: 1px solid var\(--border\);/, 'a 1px neutral divider under your places (never a coloured edge)');
+  assert.match(rule('.space-nav > .space-nav-foot'), /border-top: 1px solid var\(--border\);/, 'and over the foot');
   const body = rule('.space-nav-body');
-  assert.match(body, /overflow-x: hidden;\n\s*overflow-y: auto;/, 'the projects\' card scrolls as one (decision 15)');
-  assert.match(body, /padding: var\(--space-1\);[^}]*scrollbar-width: none;/, 'the scrollbar is not drawn: the cards are inset --space-1 on both edges, nothing clipped at the right');
+  assert.match(body, /background: var\(--surface-page\);/, 'the projects\' area on the page colour, set on itself so the phone drawer shows it too');
+  assert.ok(!/border-radius|box-shadow/.test(body), 'the projects\' area is not a card (no card holding cards)');
+  assert.match(body, /overflow-x: hidden;\n\s*overflow-y: auto;/, 'the projects\' area scrolls as one (decision 15)');
+  assert.match(body, /padding: var\(--space-2\);[^}]*scrollbar-width: none;/, 'the scrollbar is not drawn: the cards are inset --space-2 on both edges, nothing clipped at the right');
   assert.ok(!/scrollbar-gutter/.test(body), 'no gutter: it would eat the padding on both edges');
   assert.match(css, /\n\.space-nav-body::-webkit-scrollbar \{\n\s*display: none;/, 'not drawn in WebKit either');
+  assert.ok(!/space-nav-allcard/.test(css), 'All projects is a plain row on the projects\' area, not a card of its own');
   const current = rule('.space-nav-current-list > .sdk-space-card');
-  assert.match(current, /background: none;\n\s*box-shadow: none;/, 'in a project the projects\' card is the project\'s card: no card inside a card');
+  assert.ok(!/background|box-shadow|border-radius/.test(current), 'in a project the project\'s card is a card like any other on the area (the shared card\'s surface, radius and shadow)');
+  assert.match(css, /\.space-nav\.space-nav-folded \.space-nav-current-list > \.sdk-space-card \{[^}]*background: var\(--surface-card\);[^}]*box-shadow: var\(--nav-card-shadow\);/, 'folded, still a small card');
   assert.ok(!/\.space-nav-head|\.space-nav-pick|\.space-nav-idle|\.space-nav[^{,]*\.space-switcher-caret/.test(css), 'no head band, chooser or switcher rules left for the column');
   const piece = fs.readFileSync(path.join(ROOT, 'public/space-nav.js'), 'utf8');
   assert.ok(!/space-switcher|space-nav-pick|pickButton|showChooser|showProject/.test(piece), 'the dropdown switcher is gone from the column (plan-left-nav-cards.md, decision 5)');

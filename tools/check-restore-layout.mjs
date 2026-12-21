@@ -26,8 +26,8 @@
  *     one-module workspace (the Calendar) shown: the nav lists the project's card, the workspaces and the foot (fold, plus, Set up or Leave) only
  *   - the projects as cards (plan-left-nav-cards.md, step 3): in a project All projects (it opens the cards and the deck in place;
  *     Escape closes it), the project's cover card with aria-current, its workspaces and its menu (Leave) inside it, the same padding on
- *     both sides, no switcher; folded, its mark centred; on Home the Projects heading, the cards and the deck, which spreads under the
- *     pointer with the row under it kept in place and folds back when it leaves
+ *     both sides, no switcher; folded, its mark centred; on Home the Projects heading, the cards and the deck, its first row shown at
+ *     rest, the row under the pointer shown alone (the rows above it unmoved, the rows after it pushed down) and stacked again on leaving
  * The pure order (firstVisitLayout with `last`, firstVisitShape with what was placed) runs in-process first. With no Chromium it says SKIPPED (set CHROME_PATH);
  * that is not a pass.
  */
@@ -314,8 +314,8 @@ try {
       assert.ok(g.stripH > 0, 'the status strip shows in this space');
       assert.deepEqual([g.stripLeft, g.stripRight, g.workLeft], [g.navRight, g.inner, g.navRight], `the strip runs from the nav's right edge to the window's, the work area under it (${JSON.stringify(g)})`);
       // In a project (plan-left-nav-cards.md, step 3): All projects, then the project's own cover card (aria-current), its menu
-      // button and its workspaces inside it; no dropdown switcher, no deck, no other project's card. The cards are one white padded
-      // surface: the same padding left and right, nothing clipped at the right edge.
+      // button and its workspaces inside it; no dropdown switcher, no deck, no other project's card. The card sits straight on the
+      // projects' area: the same inset left and right, nothing clipped at the right edge.
       const inside = await tab.eval(`(() => { const n = document.getElementById('space-nav'); const vis = (e) => Boolean(e && e.getClientRects().length); const card = n.querySelector('.space-nav-current .sdk-space-card'); const body = n.querySelector('.space-nav-body'); const bb = body.getBoundingClientRect(), cb = card.getBoundingClientRect(); const cs = getComputedStyle(body); return { all: vis(n.querySelector('#space-nav-all')), expanded: n.querySelector('#space-nav-all').getAttribute('aria-expanded'), current: card.querySelector('.sdk-space-card-link').getAttribute('aria-current'), name: card.querySelector('.sdk-space-card-name').textContent, rowsInCard: card.querySelectorAll('[data-layout-tab]').length === n.querySelectorAll('[data-layout-tab]').length, menu: vis(card.querySelector('#space-nav-card-menu')), switcher: n.querySelectorAll('.space-switcher-button, #space-nav-pick').length, deck: vis(n.querySelector('.sdk-space-deck')), others: [...n.querySelectorAll('.sdk-space-card')].filter(vis).length, left: Math.round(cb.left - bb.left), right: Math.round(bb.right - cb.right), padL: cs.paddingLeft, padR: cs.paddingRight, gutter: cs.scrollbarGutter }; })()`);
       assert.deepEqual([inside.all, inside.expanded, inside.current, inside.rowsInCard, inside.menu, inside.switcher, inside.deck, inside.others], [true, 'false', 'true', true, true, 0, false, 1], `All projects, then the project's card holding its workspaces and its menu; no switcher, no deck (${JSON.stringify(inside)})`);
       assert.ok(inside.name.length > 0, 'the card names the project');
@@ -365,20 +365,44 @@ try {
       await sleep(1500);
       const home = await tab.eval(`(() => { const n = document.getElementById('space-nav'); const vis = (e) => Boolean(e && e.getClientRects().length); return { shown: vis(n), inHome: n?.parentElement?.id, today: n?.querySelector('a[data-place="today"]')?.getAttribute('aria-current'), projects: vis(document.getElementById('space-nav-projects')), all: vis(document.getElementById('space-nav-all')), listed: [...n.querySelectorAll('.space-nav-spaces .sdk-space-card, .space-nav-spaces .sdk-space-deck-row')].filter(vis).length > 0, pick: document.querySelectorAll('#space-nav-pick, #space-nav .space-switcher-button').length, rows: [...n.querySelectorAll('[data-layout-tab]')].filter((b) => b.getClientRects().length).length }; })()`);
       assert.deepEqual(home, { shown: true, inHome: 'home-body', today: 'page', projects: true, all: false, listed: true, pick: 0, rows: 0 }, 'the column on Home: Today current, the Projects heading and the cards, no switcher, no workspace rows');
-      // The deck spreads under the pointer and the row under it keeps its place on screen (decision 3); it folds back on leaving.
-      const deckRow = '.space-nav-spaces .sdk-space-deck > li:nth-child(2)';
-      if (await tab.eval(`document.querySelectorAll('.space-nav-spaces .sdk-space-deck > li').length >= 2`)) {
-        await tab.eval(`document.querySelector('${deckRow}').scrollIntoView({ block: 'center' })`);
+      // The deck (Thomas, 2026-12-21): the first row shown at rest; the pointer on a row shows only that row: the rows above it
+      // and the row itself do not move, the rows after it move down together just far enough to uncover it, and no other row
+      // opens. Moving down to the next row shows it instead (the pointer stays on it); leaving stacks the deck as it was.
+      const rowsSel = '.space-nav-spaces .sdk-space-deck > li';
+      const deckN = await tab.eval(`document.querySelectorAll('${rowsSel}').length`);
+      if (deckN >= 2) {
+        const tops = () => tab.eval(`[...document.querySelectorAll('${rowsSel}')].map((r) => Math.round(r.getBoundingClientRect().top))`);
+        const shownRows = () => tab.eval(`[...document.querySelectorAll('${rowsSel}')].map((r, i) => (r.classList.contains('is-shown') ? i : -1)).filter((i) => i >= 0)`);
+        const under = (x, y) => tab.eval(`(() => { const r = document.elementFromPoint(${x}, ${y})?.closest('.sdk-space-deck-row'); return r ? [...r.parentNode.children].indexOf(r) : -1; })()`);
+        await tab.eval(`document.querySelector('${rowsSel}').scrollIntoView({ block: 'start' })`);
         await sleep(200);
-        const r0 = await tab.rect(deckRow);
-        await tab.mouse('mouseMoved', r0.x + 40, r0.y + 12, { button: 'none', clickCount: 0 });
-        await sleep(700);
-        const r1 = await tab.rect(deckRow);
-        assert.equal(await tab.eval(`document.querySelector('.space-nav-spaces .sdk-space-deck').classList.contains('is-open')`), true, 'the deck spreads on hover');
-        assert.ok(Math.abs(r1.y - r0.y) <= 1, `the row under the pointer keeps its place (${r0.y} to ${r1.y})`);
+        const rest = await tops();
+        const firstOpen = await tab.eval(`(() => { const r = document.querySelectorAll('${rowsSel}'); return Math.round(r[1].getBoundingClientRect().top - r[0].getBoundingClientRect().bottom); })()`);
+        assert.ok(firstOpen >= 0, `at rest the first row is shown in full: the second starts under it (${firstOpen}px)`);
+        const pick = Math.min(2, deckN - 1);
+        const r0 = await tab.rect(`${rowsSel}:nth-child(${pick + 1})`);
+        await tab.mouse('mouseMoved', r0.x + 40, r0.y + 10, { button: 'none', clickCount: 0 });
+        await sleep(600);
+        const t1 = await tops();
+        assert.deepEqual(await shownRows(), [pick], 'only the row under the pointer is shown');
+        assert.equal(await tab.eval(`document.querySelectorAll('.sdk-space-deck.is-open').length`), 0, 'no whole-deck spread');
+        assert.deepEqual(t1.slice(0, pick + 1), rest.slice(0, pick + 1), `the rows above it and the row itself do not move (${rest} to ${t1})`);
+        const pushed = t1.slice(pick + 1).map((t, i) => t - rest[pick + 1 + i]);
+        assert.ok(pushed.every((d) => d === pushed[0] && d >= 20 && d <= 32), `the rows over it move down together, just far enough to uncover it (${pushed})`);
+        assert.equal(await under(r0.x + 40, r0.y + 10), pick, 'the pointer is still on the row it chose');
+        if (pick + 1 < deckN) {
+          const r2 = await tab.rect(`${rowsSel}:nth-child(${pick + 2})`);
+          await tab.mouse('mouseMoved', r2.x + 40, r2.y + 6, { button: 'none', clickCount: 0 });
+          await sleep(600);
+          const t2 = await tops();
+          assert.deepEqual(await shownRows(), [pick + 1], 'moving to the next row shows it instead: one at a time');
+          assert.deepEqual(t2.slice(0, pick + 1), rest.slice(0, pick + 1), 'the rows above still do not move');
+          assert.deepEqual(t2.slice(pick + 2), t1.slice(pick + 2), 'the rows after it keep their place');
+          assert.equal(await under(r2.x + 40, r2.y + 6), pick + 1, 'and the pointer stays on the row it moved to');
+        }
         await tab.mouse('mouseMoved', 900, 400, { button: 'none', clickCount: 0 });
-        await sleep(700);
-        assert.equal(await tab.eval(`document.querySelector('.space-nav-spaces .sdk-space-deck').classList.contains('is-open')`), false, 'and folds back when the pointer leaves');
+        await sleep(600);
+        assert.deepEqual([await shownRows(), await tops()], [[], rest], 'leaving stacks the deck as it was');
       }
     } finally {
       await api('mia', 'DELETE', `/api/spaces/${ctx.trip}/workspaces/${own}`);
@@ -535,7 +559,7 @@ try {
     await tab.eval(`localStorage.removeItem('app.spaceNav')`);
   });
 
-  await test('the phone drawer out of a project (plan-left-nav-cards.md, "Phone", step 5): on Home at 390 the menu button opens the same column, your places, the Projects heading, the deck; the phone menu lists no spaces, home or New of its own; a tap spreads the deck with the tapped row kept in place, and a tap on a spread row opens that project', async () => {
+  await test('the phone drawer out of a project (plan-left-nav-cards.md, "Phone", step 5): on Home at 390 the menu button opens the same column, your places, the Projects heading, the deck; the phone menu lists no spaces, home or New of its own; a first tap shows the tapped deck row alone with it kept in place, and a tap on the shown row opens that project', async () => {
     const tab = await open('/', 'mia', 390);
     await tab.waitFor('.space-choice');
     await tab.cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }, tab.sid);
@@ -559,16 +583,16 @@ try {
     const before = await top();
     await tap(deckRow, 1);
     await sleep(600);
-    const spread = await tab.eval(`document.querySelector('#space-nav .sdk-space-deck').classList.contains('is-open')`);
-    assert.equal(spread, true, 'a first tap spreads the deck');
+    const shown = await tab.eval(`[...document.querySelectorAll(${JSON.stringify(deckRow)})].map((r, i) => (r.classList.contains('is-shown') ? i : -1)).filter((i) => i >= 0)`);
+    assert.deepEqual(shown, [1], 'a first tap shows that row alone (it does not open the project)');
     assert.ok(Math.abs((await top()) - before) <= 1, `the tapped row keeps its place (${before} to ${await top()})`);
     assert.equal(await isOpen(), true, 'the drawer stays open');
     const want = await tab.eval(`document.querySelectorAll(${JSON.stringify(deckRow)})[1].querySelector('.sdk-space-deck-name').textContent`);
     const heights = await tab.eval(`[...document.querySelectorAll('#space-nav .sdk-space-deck-link')].map((a) => Math.round(a.getBoundingClientRect().height))`);
-    assert.ok(heights.every((h) => h >= 44), `every spread row is a 44px target (${heights.join(', ')})`);
+    assert.ok(heights.every((h) => h >= 44), `every row is a 44px target (${heights.join(', ')})`);
     await tap(deckRow, 1);
     await sleep(2500);
-    assert.equal(await tab.eval(`(document.getElementById('nav-toggle').getAttribute('aria-label') || '').replace(/\. Menu$/, '')`), want, 'a tap on a spread row opens that project');
+    assert.equal(await tab.eval(`(document.getElementById('nav-toggle').getAttribute('aria-label') || '').replace(/\. Menu$/, '')`), want, 'a tap on the shown row opens that project');
   });
 
   await test('each workspace row\'s faces and caret sit over the row\'s right end, never under it: after the nav is expanded from folded, after folding and expanding again, and in the phone drawer', async () => {
