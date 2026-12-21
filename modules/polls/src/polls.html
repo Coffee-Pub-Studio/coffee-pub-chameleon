@@ -20,7 +20,7 @@
       <label class="sdk-field"><span class="sdk-label">Question</span><input id="f-question" type="text" maxlength="200" required><span class="sdk-hint"></span></label>
       <div class="sdk-field" role="group" aria-labelledby="f-icon-label">
         <span class="sdk-label" id="f-icon-label">Icon <span class="sdk-optional">(optional)</span></span>
-        <div><button class="btn" type="button" id="f-icon" aria-haspopup="menu" aria-labelledby="f-icon-label f-icon-name"><span class="ic" id="f-icon-ic"></span><span id="f-icon-name">Poll</span></button></div>
+        <div><button class="btn" type="button" id="f-icon" aria-haspopup="menu" aria-expanded="false" aria-labelledby="f-icon-label f-icon-name"><span class="ic" id="f-icon-ic"></span><span id="f-icon-name">Poll</span></button></div>
       </div>
       <div class="sdk-field" role="group" aria-labelledby="f-options-label">
         <span class="sdk-label" id="f-options-label">Options</span>
@@ -30,7 +30,7 @@
       <div class="sdk-choice-list"><label class="sdk-choice-row"><input id="f-multi" type="checkbox"><span>Allow more than one choice</span></label><label class="sdk-choice-row"><input id="f-addable" type="checkbox"><span>Let people add options</span></label></div>
       <div class="sdk-form-row">
         <div class="sdk-field sdk-m" role="group" aria-labelledby="f-closes-label"><span class="sdk-label" id="f-closes-label">Closes <span class="sdk-optional">(optional)</span></span><input id="f-closes" type="date" aria-labelledby="f-closes-label"><span class="sdk-hint"></span></div>
-        <label class="sdk-field sdk-s"><span class="sdk-label">at</span><input id="f-closes-time" type="time"><span class="sdk-hint"></span></label>
+        <label class="sdk-field sdk-s"><span class="sdk-label">at</span><input id="f-closes-time" type="time" aria-label="Closes at"><span class="sdk-hint"></span></label>
       </div>
       <div class="sdk-choice-list"><label class="sdk-choice-row"><input id="f-notify" type="checkbox"><span>Tell people about it</span></label></div>
       <div class="sdk-form-error" id="f-error" role="alert" hidden></div>
