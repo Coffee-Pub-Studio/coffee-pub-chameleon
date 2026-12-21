@@ -3183,7 +3183,7 @@ test('the left nav (plan-left-nav-layout.md, step 4; Model 6; plan-left-nav-card
   assert.ok(!/export function navModules/.test(fs.readFileSync(path.join(ROOT, 'public/primary-nav.js'), 'utf8')), 'navModules() is gone: only the tab bar reads moduleRows()');
   // The stylesheet: its width token, never at 640px and below, the top bar's breadcrumb not drawn beside it.
   const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
-  assert.match(css, /--space-nav-w: 232px;/);
+  assert.match(css, /--space-nav-w: 248px;/);
   assert.match(css, /\.space-nav \{[^}]*width: var\(--space-nav-w\);[^}]*padding: var\(--space-2\);[^}]*background: var\(--surface-page\);/, 'the page\'s colour, the cards on it (plan-left-nav-cards.md, decision 6)');
   assert.match(css, /@media \(max-width: 640px\) \{\n\s*\.space-nav \{\n\s*display: none;/, 'no nav on a phone (step 6 draws it as the drawer)');
 });
