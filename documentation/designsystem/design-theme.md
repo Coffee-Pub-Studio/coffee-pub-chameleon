@@ -147,6 +147,40 @@ Eight named colours mark what a message or a module is from: a module's own colo
 
 **Phase colours.** Each phase has its own colour, `color`, a `#rrggbb` the owner sets on the template's Phases page with the colour picker ([plan-colour-picker](../plans/plan-colour-picker.md), decision 32). A phase with none takes the colour its place in the template's list gives, in this order: blue, green, teal, purple, orange, pink, yellow, red, and round again after the eighth (`Phases.colorOf()` and `COLORS` in `public/phases.js`). The same phase has the same colour in the status strip, the timeline sheet, Set up's phase rows, Budget's chart (each band's `color`) and a module that draws `host.util.phaseTimeline()`'s bands (each band's `color` is the colour). A phase's colour is a fill and a dot, never a coloured border (Thomas, 2026-10-14: "no colored borders"): a band is a wash of `var(--tint)` mixed into transparent (`color-mix(in srgb, var(--tint) 22%, transparent)` ahead of today, 12% behind it, and a stronger mix of 50% with `--header-bg` for today's band) inside a neutral `--border` edge; the dot beside the phase chip is solid `var(--tint)`; and in the timeline sheet a band has a 4px top edge in the tint with a 16% wash. The colour never carries the meaning alone: every band is named, and today's band says "now".
 
+## A project's card and deck
+
+The shared pieces for showing the projects a person belongs to (`public/space-card.js`, styles in the `spacecard` block of `public/sdk/system.css`, drawn on the Design System page "A space's card and deck"). The left column will use them; this section describes the pieces, not the column. Nothing draws one by hand: call `drawSpaces`, `drawSpaceCovers`, `drawSpaceCard`, `drawSpaceDeck` or `drawSpaceMark`.
+
+**The data.** A project is plain data: `id`, `name`, `tone`, `mark` (a picture URL, else a letter), `icon` (a Font Awesome name), `line` (the words under the name), `needs` (how many things need the person), `count` (the badge, `needs` by default), `here` and `faces` (who is there now), `inCall` and `href`. `splitSpaces` puts a project in the cover list when it needs the person or a call is live there; every other project goes to the deck. The order given is kept.
+
+**The cover.** A project that needs the person, or has a call live, is a cover: a link holding a tinted cover with the mark, the name, a faint icon and a count, and a line under it (**1 needs you**, then the words). Who is here shows as a green dot and up to three initials. The name read aloud is built from the parts, for example "Linden Bakery, 1 needs you, 2 here"; the count, dot and faces are hidden from a screen reader so nothing is said twice.
+
+**The mark.** The project's picture, else its first letter (a leading "The " skipped) in the display font, bold, on its tone. Sizes: 22px (`-sm`, a deck row), 28px and 34px (`-lg`, the cover and the folded column).
+
+**The deck.** Every other project is a row, tinted with `--space-wash`, in a stack of rows that overlap. The row's second line is hidden until the deck is spread, except on the last row. A row that needs the person, or has people there, shows a dot.
+
+**Spreading.** The deck spreads when the pointer enters it, when focus reaches a row by the keyboard, and on one tap on touch (the first tap spreads it, the next opens the project). It folds when the pointer leaves, focus leaves, or the person taps elsewhere. The row under the pointer or focus keeps its place on screen: the rows above move up, the rows below move down, and the column's scroll moves with them. With reduced motion the deck spreads at once with no animation.
+
+**Folded.** In the 56px column the covers and the deck show only the marks. The count becomes a badge on the mark and "someone is here" a green dot; the project's name shows as a tooltip. On touch the folded targets are at least 44px.
+
+**Keyboard and screen reader.** Each cover and row is one link with the name above as its label. The lists are named by the `label` option ("Other projects" for the deck). The focus ring is `--focus-ring`, inside the link.
+
+**Colour.** A project's colour is one of the eight tints, named by `data-tone` (`gold`, `blue`, `green`, `teal`, `purple`, `red`, `orange`, `pink`) on the card, row or mark. Colour is a cover, a tinted row or a filled mark, never a coloured edge, border or ring (rule 8). A project with no tone is neutral.
+
+| Token | Dark | Light | For |
+|---|---|---|---|
+| `--text-on-tone` | `--surface-page` (the dark ink; the tones are light) | `--surface-panel` (the light ink) | The initial on a filled mark |
+| `--space-muted` | muted text 45% over the primary text | the same formula | A card's second line, a little stronger so it reads on a tinted cover |
+| `--nav-card-shadow` | 1px 3px, black at 35% | 1px 3px, black at 10%, with a hairline ring at 60% | A card at rest |
+| `--nav-card-lift` | 4px 14px, black at 45% | 4px 14px, black at 14%, with a hairline ring at 60% | Hover, focus, and the deck row under the pointer |
+| `--space-tone` | the tint named by `data-tone` | the same, in its light value | The mark's fill, the cover's and wash's base |
+| `--space-cover` | `--space-tone` at 18% over `--surface-card` | the same | A cover's fill |
+| `--space-wash` | `--space-tone` at 10% over `--surface-card` | the same | A deck row's fill |
+
+`--text-on-tone`, `--space-muted` and the two shadows are on `:root`, with the light values set under the light mode. `--space-tone`, `--space-cover` and `--space-wash` are not on `:root`: `data-tone` sets the tone on each card, row or mark, and the cover and wash resolve against that card's own tone. In light mode the mark's fill is the tone at 92% mixed with the primary text (about 8% darker), so the light ink reads on every tone.
+
+**Contrast.** Text on the cover and on the wash is 4.5 to 1 in every theme. Text and muted text on the cover and on the wash, and the initial on the mark (its light-mode fill is the 92% mix), are each held to 4.5 to 1 for every tone in every theme. `tools/check-theme-contrast.mjs` holds the pairs; a theme whose tone fails gets a floor in `check-theme-contrast-allow.json` and a known issue.
+
 ## The map
 
 The Maps module draws the map from the theme's tokens, so a light theme gives a light map and a dark theme a dark one. The tokens are in `public/sdk/system.css`, and the module reads them to build its style (`modules/maps/src/maps-lib-d-style.js`). They follow the SDK's own names (`--text-primary`, `--surface-panel` and the tints), not the older `--bg` and `--text` of the table above.
@@ -306,6 +340,10 @@ The start page (`public/start.css`) does not use the app's theme. It has its own
 ## Muted text and Strong Coffee in light
 
 The text colours are checked against their surfaces by `tools/check-theme-contrast.mjs`. In Strong Coffee's light mode, muted text is `#55534b` (7.1:1 on a panel) and the accent fill is `#9a5518` (white text on it is 5.7:1). In the default theme's light mode the accent, gold and green text and the muted text on a phase's tint and on a poll's voted bar all reach 4.5:1, and the check holds them. Some pairs in the other built-in themes and two tone colours are still under 4.5:1; the check records them as floors in `tools/check-theme-contrast-allow.json`, and they are listed in [known-issues](../known-issues.md).
+
+## The settings place
+
+`createSettingsPlace` (`public/settings-place.js`) draws the side list of sections with its groups, which becomes a selector on a phone. Its `links` option, `[{ id, label, href }]`, adds quiet rows at the foot of the list that open another page in a new tab, such as the Design System. They are not sections: they do not change the address or the section shown. On a phone the same links sit beside the selector.
 
 ## The design system pages
 
