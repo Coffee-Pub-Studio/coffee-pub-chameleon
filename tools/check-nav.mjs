@@ -3188,14 +3188,18 @@ test('the left nav (plan-left-nav-layout.md, step 4; Model 6; plan-left-nav-card
   assert.match(css, /@media \(max-width: 640px\) \{\n\s*\.space-nav \{\n\s*display: none;/, 'no nav on a phone (step 6 draws it as the drawer)');
 });
 
-test('the left nav\'s surface (plan-left-nav-cards.md, decision 6): three white cards, the same padding in and out of a project, nothing clipped, a slim scrollbar that keeps the padding; no head band and no switcher', () => {
+test('the left nav\'s surface (plan-left-nav-cards.md, decision 6; the chosen exploration, 2026-12-21): white cards, the rows straight in them, the same padding in and out of a project, nothing clipped, the scrollbar not drawn so it never eats the padding; no head band and no switcher', () => {
   const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
   const rule = (sel) => { const at = css.indexOf(`\n${sel} {`); assert.ok(at >= 0, `${sel} is a rule`); return css.slice(at, css.indexOf('}', at)); };
-  const card = rule('.space-nav > :is(.space-nav-places, .space-nav-body, .space-nav-foot)');
+  const card = rule('.space-nav > :is(.space-nav-places, .space-nav-allcard, .space-nav-body, .space-nav-foot)');
   assert.match(card, /border-radius: var\(--radius-large\);[^}]*background: var\(--surface-card\);[^}]*box-shadow: var\(--nav-card-shadow\);/, 'each a --surface-card card, --radius-large, the card shadow');
   const body = rule('.space-nav-body');
   assert.match(body, /overflow-x: hidden;\n\s*overflow-y: auto;/, 'the projects\' card scrolls as one (decision 15)');
-  assert.match(body, /scrollbar-width: thin;\n\s*scrollbar-gutter: stable both-edges;/, 'a slim scrollbar in a gutter on both edges: the same padding left and right, nothing clipped at the right');
+  assert.match(body, /padding: var\(--space-1\);[^}]*scrollbar-width: none;/, 'the scrollbar is not drawn: the cards are inset --space-1 on both edges, nothing clipped at the right');
+  assert.ok(!/scrollbar-gutter/.test(body), 'no gutter: it would eat the padding on both edges');
+  assert.match(css, /\n\.space-nav-body::-webkit-scrollbar \{\n\s*display: none;/, 'not drawn in WebKit either');
+  const current = rule('.space-nav-current-list > .sdk-space-card');
+  assert.match(current, /background: none;\n\s*box-shadow: none;/, 'in a project the projects\' card is the project\'s card: no card inside a card');
   assert.ok(!/\.space-nav-head|\.space-nav-pick|\.space-nav-idle|\.space-nav[^{,]*\.space-switcher-caret/.test(css), 'no head band, chooser or switcher rules left for the column');
   const piece = fs.readFileSync(path.join(ROOT, 'public/space-nav.js'), 'utf8');
   assert.ok(!/space-switcher|space-nav-pick|pickButton|showChooser|showProject/.test(piece), 'the dropdown switcher is gone from the column (plan-left-nav-cards.md, decision 5)');
@@ -3341,7 +3345,7 @@ test('the phone drawer (plan-left-nav-cards.md, "Phone", step 5; plan-left-nav-l
   const block = css.slice(css.indexOf('/* space-nav:start'), css.indexOf('/* space-nav:end */'));
   assert.match(block, /\.topbar \.links > \.space-nav\.space-nav-drawer:not\(\[hidden\]\) \{\n\s*display: flex;/);
   assert.match(block, /\.space-nav\.space-nav-drawer > \.space-nav-foot > \.space-nav-fold \{\n\s*display: none;/, 'no fold button in the drawer');
-  assert.match(block, /\.space-nav\.space-nav-drawer > \.space-nav-foot:not\(:has\(> \.space-nav-add:not\(\[hidden\]\)\)\) \{\n\s*display: none;/, 'no empty foot');
+  assert.match(block, /\.space-nav\.space-nav-drawer > \.space-nav-foot:not\(:has\(> :is\(\.space-nav-add, \.space-nav-add-space\):not\(\[hidden\]\)\)\) \{\n\s*display: none;/, 'no empty foot: drawn only with the plus or "+ New <space>" in it');
   assert.ok(!/space-nav-leave/.test(css), 'no rule for a Leave in the foot');
   assert.match(block, /\.topbar\.menu-open nav\.links:has\(> \.space-nav-drawer:not\(\[hidden\]\)\) \{[^}]*left: 0;[^}]*max-height: calc\(100dvh - 100% - var\(--bar-h\)[^}]*overflow-y: auto;/);
 });

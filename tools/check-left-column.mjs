@@ -207,7 +207,9 @@ test('out of a project: the Projects heading links to Home\'s cards, the cover c
   assert.match(piece, /projectsLink\.addEventListener\('click'[\s\S]*?event\.preventDefault\(\);\n\s*acts\.onAllSpaces\(\);/, 'which shows Home\'s cards in the page (over a call it keeps the call)');
   assert.match(piece, /const covers = drawSpaceCovers\(\[\], \{ keep: true, onOpen: open \}\);/);
   assert.match(piece, /const deck = drawSpaceDeck\(\[\], \{ onOpen: open \}\);/);
-  assert.match(piece, /deckLabel\.textContent = `Other \$\{many\}`;\n\s*deck\.setAttribute\('aria-label', `Other \$\{many\}`\);/, 'the deck is "Other <spaces>", seen and heard');
+  assert.match(piece, /deckLabel\.querySelector\('\.space-nav-deck-word'\)\.textContent = `Other \$\{many\}`;\n\s*deck\.setAttribute\('aria-label', `Other \$\{many\}`\);/, 'the deck is "Other <spaces>", seen and heard');
+  assert.match(piece, /deckCount\.textContent = String\(quiet\.length\);/, 'and how many are in it, at the label\'s end (the exploration\'s "Other projects 9")');
+  assert.match(piece, /if \(inProject\) \{ if \(newButton\.parentNode !== spacesEl\) spacesEl\.insertBefore\(newButton, joinLabel\); \}\n\s*else if \([^)]*\) foldButton\.after\(newButton\);/, '+ New <space>: out of a project in the foot after the fold button; with All projects open, after the deck');
   assert.match(piece, /deck\.hidden = !quiet\.length;\n\s*deckLabel\.hidden = !quiet\.length \|\| !cover\.length;/, 'no quiet projects: no label and no deck; no cover cards: the deck follows the heading');
   assert.match(piece, /newButton\.hidden = !mayMake;\n\s*newButton\.querySelector\('\.core-label'\)\.textContent = `New \$\{one\}`;/, '+ New <space> for whoever may make one');
   assert.match(piece, /empty\.querySelector\('\.space-nav-empty-title'\)\.textContent = `No \$\{many\} yet`;/, 'with none, an empty card');
@@ -228,7 +230,7 @@ test('the deck spreads on hover, keyboard focus and a tap, keeps the chosen row 
   assert.match(card, /const fix = \(\) => \{ if \(a && sc\) sc\.scrollTop \+= a\.getBoundingClientRect\(\)\.top - top0; \};/, 'the column scrolls by however far the chosen row would drift');
   assert.match(card, /if \(reduced\(\)\) \{\n\s*fix\(\);/, 'reduced motion: at once, the anchor kept');
   const css = read('public/style.css');
-  assert.match(css, /\.space-nav-body \{[^}]*overflow-y: auto;[^}]*scrollbar-width: thin;[^}]*scrollbar-gutter: stable both-edges;/, 'the deck\'s scroller is the projects\' card: slim, the padding kept on both edges');
+  assert.match(css, /\.space-nav-body \{[^}]*overflow-y: auto;[^}]*scrollbar-width: none;/, 'the deck\'s scroller is the projects\' card, its scrollbar not drawn so the padding is kept on both edges');
 });
 
 test('in a project: All projects (opens the view out of a project in place; again or Escape closes it) above the project\'s cover card, its workspaces inside, its menu holding Leave; no deck, no switcher', () => {
