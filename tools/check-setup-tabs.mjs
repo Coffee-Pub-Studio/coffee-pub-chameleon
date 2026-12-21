@@ -575,6 +575,59 @@ try {
     if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, 'layouts-moderator-1280.png'), await tab.shoot(false)); }
   });
 
+  // The space's colour (plan-left-nav-cards.md, step 4): eight swatches and a preview, an owner's on Basics and a moderator's on Layout, saved
+  // as `tone`, kept after a reload; a member has no Set up and so no colour.
+  await test('Colour: an owner and a moderator see eight named swatches and a preview, pick one, save it and see it after a reload; a member has none', async () => {
+    const toneOf = async (as) => (await fetch(`${server.base}/api/spaces/${ctx.trip}`, { headers: { cookie: cookieOf(as) } }).then((r) => r.json())).space.tone;
+    const swatches = (tab) => tab.eval(`(() => { const g = document.getElementById('setup-tone'); return g ? { role: g.getAttribute('role'), names: [...g.querySelectorAll('[role=radio]')].map((b) => b.getAttribute('aria-label')), checked: [...g.querySelectorAll('[aria-checked=true]')].map((b) => b.dataset.tone), cover: Boolean(document.querySelector('#setup-tone-preview .sdk-space-card')), deck: Boolean(document.querySelector('#setup-tone-preview .sdk-space-deck-row')), inert: document.getElementById('setup-tone-preview').inert } : null; })()`);
+    const pickOther = async (tab, tab_) => {
+      const now = (await swatches(tab)).checked[0];
+      const to = now === 'teal' ? 'orange' : 'teal';
+      await showTab(tab, tab_);
+      await tab.eval(`document.querySelector('#setup-tone [data-tone="${to}"]').click()`);
+      await sleep(200);
+      assert.deepEqual((await swatches(tab)).checked, [to], 'the pick is the one chosen');
+      assert.equal(await tab.eval(`document.querySelector('#setup-tone-preview .sdk-space-card').dataset.tone`), to, 'the preview follows the pick');
+      await tab.click('#setup-save');
+      await sleep(1500);
+      return to;
+    };
+    for (const [as, section] of [['admin', 'details'], ['mia', 'layout']]) {
+      const tab = await inSpace(as, 1280);
+      await openSetup(tab);
+      await showTab(tab, section);
+      const first = await swatches(tab);
+      assert.ok(first, `${as} has the colour`);
+      assert.deepEqual(first.names, ['Gold', 'Blue', 'Green', 'Teal', 'Purple', 'Red', 'Orange', 'Pink'], 'eight swatches named by their tone');
+      assert.equal(first.role, 'radiogroup');
+      assert.equal(first.checked.length, 1, 'the current one is chosen, the default too');
+      assert.ok(first.cover && first.deck && first.inert, 'a cover card and a deck row, not reachable by keyboard');
+      assert.equal(await tab.eval(`Boolean(document.querySelector('#setup-tone-default'))`), true, 'Use the default');
+      const to = await pickOther(tab, section);
+      assert.equal(await toneOf('admin'), to, `${as}'s pick is stored`);
+      const again = await inSpace(as, 1280);
+      await openSetup(again);
+      await showTab(again, section);
+      assert.deepEqual((await swatches(again)).checked, [to], 'a reload shows the saved colour');
+    }
+    // Use the default clears it: the answer is the default again, still one of the eight.
+    const clear = await inSpace('admin', 1280);
+    await openSetup(clear);
+    await showTab(clear, 'details');
+    await clear.eval(`document.getElementById('setup-tone-default').click()`);
+    await sleep(200);
+    assert.deepEqual((await swatches(clear)).checked, [], 'while it waits for Save, no swatch is chosen');
+    await clear.click('#setup-save');
+    await sleep(1500);
+    const after = await inSpace('admin', 1280);
+    await openSetup(after);
+    await showTab(after, 'details');
+    assert.equal((await swatches(after)).checked.length, 1, 'saved: the default shows chosen');
+    // A member of the space who is not its moderator has no Set up, so no colour.
+    const member = await inSpace('sam', 1280);
+    assert.equal(await member.eval(`Boolean(document.getElementById('setup-tone'))`), false, 'a member has no colour choice');
+  });
+
   // The tab menu (plan-workspaces.md, decisions 38, 40 and 44): the personal controls left Set up for the menu on the
   // shared Workspace's tab, a popover under its caret with no Save, for everyone in the space. Each entry acts at once; a
   // moderator has the shared workspace's own entries too (plan-shared-workspaces.md, step 3).
