@@ -304,8 +304,10 @@ class ModuleHooks extends EventEmitter {
   }
 
   // The host's own notice (not a module's) to these people: stored on each, then told. `href` is the host page it opens.
-  announce(userKeys, { title, body, href, about }) {
-    return this.put({ module: HOST_SOURCE, scopeKey: 'environment', spaceId: null }, userKeys, { title: clean(title, LIMITS.title), body, href, about }, 'host');
+  // `spaceId` (optional) ties it to a space, as a module's notice is, so the bell and Today filter it by that space; `group`
+  // (optional, see put) makes a newer unread one of the same group and space replace an older one.
+  announce(userKeys, { title, body, href, about, spaceId = null, group }) {
+    return this.put({ module: HOST_SOURCE, scopeKey: 'environment', spaceId }, userKeys, { title: clean(title, LIMITS.title), body, href, about, group }, 'host');
   }
 
   // `note.group` (core's own notices only, server/comments.js): while the person has an unread notice of the same source,
@@ -385,6 +387,17 @@ class ModuleHooks extends EventEmitter {
       }
     }
     if (changed) this.write(this.notificationsFile, this.notifications);
+  }
+
+  // Takes the host's notices of this person that `test(about)` says a newer one stands in for (an older "added" about the
+  // same space, say), read or not, so one that was settled and later fits again never comes back beside the new one.
+  withdraw(userKey, test) {
+    const list = this.notifications[userKey];
+    if (!list) return 0;
+    const kept = list.filter((n) => !(n.module === HOST_SOURCE && n.about && test(n.about)));
+    const gone = list.length - kept.length;
+    if (gone) { this.notifications[userKey] = kept; this.write(this.notificationsFile, this.notifications); }
+    return gone;
   }
 
   // A deleted space: what was scheduled in it and the notifications about it (in every person's list) go.

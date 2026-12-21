@@ -558,6 +558,7 @@ const store = proxyFor('store');
 // words, or the defaults outside a request.
 // (fillWords is required up top, for the start's lines.)
 const { word } = require('./words');
+const addedNotices = require('./added-notices');
 // The space the current request is about (plan-space-templates.md): set for /api/spaces/:id routes when the person may enter that
 // space, and read only by the environment it was set in, so a callback that outlives its request never answers for another's.
 const spaceContext = new AsyncLocalStorage();
@@ -6570,6 +6571,7 @@ app.post('/api/spaces', (req, res) => {
   if (wanted !== undefined && typeof wanted !== 'boolean') return res.status(400).json({ error: 'starter must be true or false.' });
   const made = store.addSpace({ name, description, members, profile, link, linkIcon, template, creator: user.key });
   if (!owner) store.setSpacePrefs(user.key, made.id, { permissions: { moderator: true } });
+  tellAdded(addedNotices.membersChanged({ space: made, before: [], after: made.members, by: user.key, byName: addedByName(user), userByKey: addedUsers }));
   // Its template's starter content, once, as the person who made it (fillStarter). Nothing awaits between the two, so
   // two spaces made at once each get their own, and nothing else reaches a space before it has its starter content.
   fillStarter(made, user, { skip: wanted === false });
@@ -6609,7 +6611,9 @@ app.patch('/api/spaces/:id', requireUser, (req, res) => {
   }
   const before = store.spaceById(req.params.id);
   const tabsBefore = JSON.stringify(before?.tabs ?? null);
+  const membersBefore = [...(before?.members || [])];
   const space = store.updateSpace(req.params.id, body, { by: currentUser(req).key });
+  if (body.members !== undefined) tellAdded(addedNotices.membersChanged({ space, before: membersBefore, after: space.members, by: currentUser(req).key, byName: addedByName(currentUser(req)), userByKey: addedUsers }));
   // The bar changed for everyone (the notice, plan-shared-workspaces.md decision 6).
   if (body.tabs !== undefined && JSON.stringify(space.tabs ?? null) !== tabsBefore) tellWorkspaceChanged(space.id, currentUser(req), null, 'tabs');
   if (body.welcomeNote !== undefined) {
@@ -6854,7 +6858,9 @@ app.patch('/api/users/:key', requireOwner, (req, res) => {
   if (self.key === req.params.key && role !== undefined && role !== self.role) {
     return res.status(400).json({ error: 'you cannot demote yourself' });
   }
+  const roleBefore = store.userByKey(req.params.key)?.role;
   let user = store.updateUser(req.params.key, patch);
+  if (role !== undefined) tellAdded(addedNotices.roleChanged({ person: user.key, space: null, from: roleBefore, to: user.role, by: self.key, byName: addedByName(self), environmentName: store.settings.environmentName, userByKey: addedUsers }));
   if (off !== undefined) user = store.setAgentOff(req.params.key, off);
   if (limitsChange) {
     const before = JSON.stringify(user.limits || null);
@@ -7166,6 +7172,9 @@ app.post('/api/users/:key/asks/:id', requireOwner, (req, res) => {
   tidySetupAsks();
   const id = String(req.params.id);
   let result;
+  const told = [];
+  const owner = currentUser(req);
+  const asker = addedByName(agent);
   try {
     result = records.decide(id, agent.key, decision, currentUser(req).key, (a) => {
       const space = store.spaceById(a.space);
@@ -7175,15 +7184,21 @@ app.post('/api/users/:key/asks/:id', requireOwner, (req, res) => {
         throw new RecordsError(problem, 409);
       }
       // The store calls a person's Set up runs: the members list, taking one off, the moderator tick.
+      const membersBefore = [...space.members];
+      const tickBefore = store.spaceFlags(a.person, space.id).moderator === true;
       if (a.ask === 'add') store.updateSpace(space.id, { members: [...space.members, a.person] });
       else if (a.ask === 'remove') { store.removeMember(space.id, a.person); endAgentAsks(); }
       else store.setSpacePrefs(a.person, space.id, { permissions: { moderator: a.on } });
+      // Told after the answer is kept; the approving owner made the change, the agent is named as who asked.
+      const now = store.spaceById(space.id);
+      if (a.ask === 'moderator') told.push(...addedNotices.roleChanged({ person: a.person, space: now, from: tickBefore, to: store.spaceFlags(a.person, space.id).moderator === true, by: owner.key, byName: asker, userByKey: addedUsers }));
+      else told.push(...addedNotices.membersChanged({ space: now, before: membersBefore, after: now.members, by: owner.key, byName: asker, userByKey: addedUsers }));
     });
   } catch (err) {
     if (err instanceof RecordsError) return res.status(err.status).json({ error: err.message });
     throw err;
   }
-  if (result.changed && decision === 'approve') liveAccessChanged();
+  if (result.changed && decision === 'approve') { liveAccessChanged(); tellAdded(told); }
   res.json({ ok: true, changed: result.changed, ask: askForOwner(result.ask) });
 });
 // Why a change can't be undone now, in one sentence, or null. A made space: only while it is still marked as the agent's
@@ -8454,12 +8469,16 @@ app.delete('/api/users/:key/images/:slot', requireOwner, (req, res) => {
 // Per-space settings for one member: which pictures apply there, and what
 // they're allowed to do (Permissions on their profile's Spaces tab).
 app.patch('/api/users/:key/spaces/:spaceId', requireOwner, (req, res) => {
+  const tickBefore = store.spaceFlags(req.params.key, req.params.spaceId).moderator === true;
   store.setSpacePrefs(req.params.key, req.params.spaceId, req.body || {});
+  tellAdded(addedNotices.roleChanged({ person: req.params.key, space: store.spaceById(req.params.spaceId), from: tickBefore, to: store.spaceFlags(req.params.key, req.params.spaceId).moderator === true, by: currentUser(req).key, byName: addedByName(currentUser(req)), userByKey: addedUsers }));
   liveAccessChanged(); // the moderator tick, say: what they may read there is asked again now
   res.json({ user: publicUser(req, store.userByKey(req.params.key)) });
 });
 app.delete('/api/spaces/:id/members/:key', requireOwner, (req, res) => {
-  store.removeMember(req.params.id, req.params.key);
+  const membersBefore = [...(store.spaceById(req.params.id)?.members || [])];
+  const left = store.removeMember(req.params.id, req.params.key);
+  tellAdded(addedNotices.membersChanged({ space: left, before: membersBefore, after: left.members, by: currentUser(req).key, byName: addedByName(currentUser(req)), userByKey: addedUsers }));
   endAgentAsks(); // an agent's waiting requests in this space end with its membership
   tidySetupAsks(); // a set-up agent's asks there too
   liveAccessChanged(); // their streams there end now
@@ -18482,13 +18501,29 @@ app.post('/api/modules/:id/notify', (req, res) => {
 // own notices (about the bundled modules) the word for a module, with the puzzle piece.
 function sourceOf(id, about = null) {
   if (id === HOST_SOURCE && about && about.kind === 'token') return { moduleName: 'Agents', icon: 'key' }; // an agent's token or sign-in ending
+  if (id === HOST_SOURCE && about && about.kind === 'added') return { moduleName: word('space', { cap: true }), icon: about.change === 'removed' ? 'user-minus' : 'user-plus' };
+  if (id === HOST_SOURCE && about && about.kind === 'role') return { moduleName: 'Roles', icon: 'user-shield' };
   if (id === HOST_SOURCE) return { moduleName: word('module', { many: true, cap: true }), icon: 'puzzle-piece' };
   const { manifest } = modules.enabled(id);
   return { moduleName: shownModule(manifest).name, icon: shownModule(manifest).icon };
 }
+// The bell's notices for people added to or taken off a space, or whose role changed (server/added-notices.js says who and
+// what). Called by a route after its change was made; a failure to tell is logged and never fails the change.
+function tellAdded(specs) {
+  for (const s of specs) {
+    try {
+      // A newer notice of the kind about the same space (or the environment) takes the place of any older one.
+      for (const key of s.to) moduleHooks.withdraw(key, (a) => a.kind === s.about.kind && (a.space || null) === (s.about.space || null));
+      moduleHooks.announce(s.to, { title: s.title, body: s.body, href: s.href, about: s.about, spaceId: s.spaceId, group: s.group });
+    } catch (err) { console.warn('could not tell a person of a change to their access:', err.message); }
+  }
+}
+// How a person's name reads in those notices.
+const addedByName = (u) => `${plainName(u?.displayName || 'Someone')}${u && u.agent ? agentMark(u) : ''}`;
+const addedUsers = (key) => store.userByKey(key);
 // A host notice about a bundled module that has since been dealt with (installed, or updated to that version or past it)
 // is history that reads as news: it is left out of the bell, so the list follows what Manage > Modules shows now.
-function noticeIsSettled(n) {
+function noticeIsSettled(n, userKey) {
   const about = n.module === HOST_SOURCE ? n.about : null;
   if (!about) return false;
   // An agent's token or sign-in ending: no longer news once that way in is gone or replaced (a new token, a new sign-in,
@@ -18497,6 +18532,16 @@ function noticeIsSettled(n) {
     const way = currentEnvironment().tokens.wayInOf(about.agent);
     if (!way || way.id !== about.wayIn) return true;
     return about.point === 'soon' && moduleNotices.endPoint(way.expiresAt, Date.now()) === 'ended';
+  }
+  // Added to or taken off a space, a role changed: no longer news once membership or the role is no longer as it said
+  // (server/added-notices.js settled).
+  if (about.kind === 'added' || about.kind === 'role') {
+    return addedNotices.settled(n, userKey, {
+      space: (id) => store.spaceById(id),
+      isMember: (id, key) => Boolean(store.spaceById(id)?.members.includes(key)),
+      moderator: (key, id) => store.spaceFlags(key, id).moderator === true,
+      role: (key) => store.userByKey(key)?.role || null,
+    });
   }
   // Agents gaining actions in a module: it no longer applies when Agents is off, the module is off or gone, its running
   // version no longer offers any of those actions, or the Agent column no longer holds its write row ticked.
@@ -18517,7 +18562,7 @@ function noticeIsSettled(n) {
 // read the same list (server/today.js).
 const bellList = (userKey) => {
   noticeTokenEnds(currentEnvironment());
-  return moduleHooks.list(userKey).filter((n) => (n.module === HOST_SOURCE || modules.enabled(n.module)) && !noticeIsSettled(n))
+  return moduleHooks.list(userKey).filter((n) => (n.module === HOST_SOURCE || modules.enabled(n.module)) && !noticeIsSettled(n, userKey))
     .map((n) => ({ ...n, ...sourceOf(n.module, n.about) }));
 };
 // The bell's notice to the people who manage the environment (owners and the admin) when an agent's token or sign-in ends
