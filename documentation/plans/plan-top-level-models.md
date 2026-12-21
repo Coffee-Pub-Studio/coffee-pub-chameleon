@@ -6,7 +6,8 @@ server-development (any longer cross-space read and its checks in `tools/`), and
 asks a module for a new part.
 
 **Status:** Decided 2026-12-20: Model 6, being built as a try build. Thomas's words: "build model 6. It is at least a
-step in the right direction." The other models stay below as the record of what was weighed. He then answered Model 6's
+step in the right direction." On 2026-12-21 he chose cards in place of Model 6's switcher
+([plan-left-nav-cards](plan-left-nav-cards.md)). The other models stay below as the record of what was weighed. He then answered Model 6's
 four questions himself (2026-12-20), changing two of the planner's leans (see "Decided 2026-12-20" under Model 6). Before the decision this was an
 exploration, 2026-12-19. Drafted by product-planner after Thomas's answers to
 [plan-top-level](plan-top-level.md) the same day. His words: "have an agent explore the models that might work for our
@@ -815,6 +816,11 @@ live in Today (as Model 5's Work view) or as a row in the top part (as Model 2's
    offered. Inbox, My work and Manage are not added to it.
 3. The switcher carries a mark when other projects need the person ("2 other need you", the `o2` above).
 4. Picking a project opens it where the person left off.
+
+**Decided 2026-12-21: the project part's look.** Thomas chose "Cards that open in place" ("build floating cards, option
+4"): one card per project below your places, and in a project its card opens in place into its workspaces. The cards
+replace the switcher drawn above; Model 6 stays the structure, and its four answers stand. The contract is
+[plan-left-nav-cards](plan-left-nav-cards.md).
 
 ## Also considered: no top level
 
