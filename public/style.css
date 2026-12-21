@@ -54,8 +54,8 @@
      (--status-strip-slim-h), so it never changes the header's height as its words arrive. Not the module status bar above. */
   --status-strip-h: 57px;
   --status-strip-slim-h: 28px;
-  /* The left nav's width in a space wider than a phone (plan-left-nav-layout.md, "The left nav": 232px, as board G). */
-  --space-nav-w: 232px;
+  /* The left nav's width in a space wider than a phone (plan-left-nav-layout.md, "The left nav": 248px, as board G). */
+  --space-nav-w: 248px;
   /* Folded (step 5, decision 2): the nav strip of icons, 56px as board H. */
   --space-nav-w-folded: 56px;
   /* A row of the left nav open (a place, All projects, a workspace, the foot's buttons): 34px, as the chosen exploration
@@ -10418,7 +10418,7 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
 
 .setup-tone-preview {
   box-sizing: border-box;
-  width: 232px;
+  width: 248px;
   max-width: 100%;
   padding: var(--space-2);
   border-radius: var(--radius-large);
@@ -10492,7 +10492,7 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   flex-direction: column;
 }
 
-/* The left nav (plan-left-nav-cards.md, decision 6): --space-nav-w wide (232px), on the page's colour, a rule on its right edge,
+/* The left nav (plan-left-nav-cards.md, decision 6): --space-nav-w wide (248px), on the page's colour, a rule on its right edge,
    holding white cards (--surface-card, --radius-large, --space-1 inside, the rows straight in them: no card inside a card, as
    the chosen exploration draws it): your places, All projects (in a project), the projects (in and out of a project, the same
    surface and the same padding; in a project it is the project's own card), and the foot. The projects' card scrolls inside

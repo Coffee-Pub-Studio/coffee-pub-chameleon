@@ -310,7 +310,7 @@ try {
       // The top bar spans the window; the nav sits under it at the left; the strip and the work area start at its right edge.
       const g = await tab.eval(`(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); const n = r('#space-nav'), s = r('#subnav'), w = r('#work'), t = r('#topbar'); return { navLeft: Math.round(n.left), navTop: Math.round(n.top), navRight: Math.round(n.right), navW: Math.round(n.width), stripLeft: Math.round(s.left), stripRight: Math.round(s.right), stripH: Math.round(s.height), workLeft: Math.round(w.left), topLeft: Math.round(t.left), topBottom: Math.round(t.bottom), topW: Math.round(t.width), inner: innerWidth }; })()`);
       assert.deepEqual([g.topLeft, g.topW, g.topBottom], [0, g.inner, TOPBAR_H], `the top bar is the window's width and --topbar-h (${TOPBAR_H}px) tall (${JSON.stringify(g)})`);
-      assert.deepEqual([g.navLeft, g.navTop, g.navW], [0, TOPBAR_H, 232], `the nav is 232px wide under the top bar (${JSON.stringify(g)})`);
+      assert.deepEqual([g.navLeft, g.navTop, g.navW], [0, TOPBAR_H, 248], `the nav is 248px wide under the top bar (${JSON.stringify(g)})`);
       assert.ok(g.stripH > 0, 'the status strip shows in this space');
       assert.deepEqual([g.stripLeft, g.stripRight, g.workLeft], [g.navRight, g.inner, g.navRight], `the strip runs from the nav's right edge to the window's, the work area under it (${JSON.stringify(g)})`);
       // In a project (plan-left-nav-cards.md, step 3): All projects, then the project's own cover card (aria-current), its menu
@@ -407,7 +407,7 @@ try {
     assert.ok(tips.length >= 4 && tips.every((t) => t.tip && t.name && !t.title), `every icon has a tooltip and a name, no title (${JSON.stringify(tips)})`);
     await width(1280);
     s = await st();
-    assert.deepEqual([s.folded, s.nav, s.expanded, s.label, s.writes], [false, 232, 'true', 'Collapse the left nav', 0], `no choice: it follows the window over 1200px (${JSON.stringify(s)})`);
+    assert.deepEqual([s.folded, s.nav, s.expanded, s.label, s.writes], [false, 248, 'true', 'Collapse the left nav', 0], `no choice: it follows the window over 1200px (${JSON.stringify(s)})`);
     await noModuleRows(tab, 'open at 1280');
     await width(1000);
     assert.equal((await st()).folded, true, 'and back under it');
@@ -418,7 +418,7 @@ try {
     await sleep(400);
     s = await st();
     assert.deepEqual([s.folded, s.nav, s.key, s.writes], [true, 56, '{"folded":true}', 1], `a press folds and writes the key once (${JSON.stringify(s)})`);
-    assert.equal(s.work - open.work, 176, 'the work area is 176px wider');
+    assert.equal(s.work - open.work, 192, 'the work area is 192px wider');
     assert.ok(s.canvas > open.canvas, `the canvas is wider (${open.canvas} to ${s.canvas})`);
     assert.equal(s.stripLeft, 56, 'the strip starts at 56px');
     assert.equal(await tab.eval(`document.activeElement?.id`), 'space-nav-fold', 'the keyboard stays on the button');
@@ -438,7 +438,7 @@ try {
     await tab.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }, tab.sid);
     await sleep(400);
     s = await st();
-    assert.deepEqual([s.folded, s.nav, s.expanded, s.key, s.writes], [false, 232, 'true', '{"folded":false}', 1], `Enter opens it at 1000px and writes the choice (${JSON.stringify(s)})`);
+    assert.deepEqual([s.folded, s.nav, s.expanded, s.key, s.writes], [false, 248, 'true', '{"folded":false}', 1], `Enter opens it at 1000px and writes the choice (${JSON.stringify(s)})`);
     assert.equal(await tab.eval(`document.activeElement?.id`), 'space-nav-fold');
     await tab.key('Escape');
     await sleep(200);
