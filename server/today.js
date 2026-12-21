@@ -39,7 +39,8 @@
 //                         All-day first, then by time; at most 5 a day, `more` the count left out. Same spaces and permissions as `on`.
 //     changed  the New group, one entry a space with something new, the most first; at most 50:
 //              [{ space: { id, name, icon }, since, messages, lines: [{ module: { id, name, icon }, kind, added, changed, by }] }]
-//                since     the mark this space is counted from (ISO): the later of Home's mark and the space's own
+//                since     the mark this space is counted from (ISO): the latest of Home's mark, the space's own entry
+//                          and the moment the person last left it (the Dashboard's leave mark)
 //                messages  Chat messages by others after it (0 when their role may not read Chat there)
 //                lines     one a kind with something new, the most first: `added` objects others made, `changed` objects
 //                          others changed (made before); `by` up to three names of who did it, never an object's words
@@ -85,9 +86,11 @@
 //     start    null, or { reason: 'no-spaces' | 'nothing' } when there is no next step
 //     brief    true when Brief me may be drawn: the one AI policy lets this person use AI here (server/ai-policy.js)
 //
-//   POST /api/today/seen   {} marks Home seen now; { "space": "<id>" } marks that space entered now. Answers { seen } (ISO).
-//     The page sends {} when the person leaves Home, and { space } when they enter a space. Home's mark is `since`; a
-//     space's own mark only moves that space's count on, and the space marked last is rule 8's `back`.
+//   POST /api/today/seen   {} marks Home seen now; { "space": "<id>" } marks that space entered now; { "space": "<id>",
+//     "left": true } marks that space left now (plan-project-dashboard.md, "Since you left: the mark"). Answers { seen } (ISO).
+//     The page sends {} when the person leaves Home, { space } when they enter a space and { space, left } when they leave
+//     it. Home's mark is `since`; a space's own marks only move that space's count on, and the space entered last is rule
+//     8's `back`.
 //
 //   POST /api/today/brief  { tz? }  Phase 5, Brief me: the same answer, said in one short paragraph by the environment's AI
 //     service (prompt brief@1). Answers { text }. Only row-level facts are sent (briefFacts), never an object's body or a chat
@@ -96,373 +99,41 @@
 //   GET /api/agent/today?tz=&since=  Phase 5, read_today: an agent's own Today, read only (see the route).
 'use strict';
 
-const ics = require('./ics');
-const { zoneOk, wallOf, addDays, dayStart, repeatStarts } = require('./busy-times');
+const { zoneOk, wallOf } = require('./busy-times');
 const rules = require('./today-rules');
 const { spaceTone } = require('./tints');
 const { AiError } = require('./ai');
 const { MAX_BRIEF_ROWS, BRIEF_TEXT } = require('./prompts/inputs');
+const { makeWalk, occurrences, shown } = require('./today-walk');
 
-const DAY = 24 * 60 * 60 * 1000;
-const YMD = /^\d{4}-\d{2}-\d{2}$/;
-const WEEK_DAYS = 7; // the week strip: today and the six days after
-const FINISHED_DAYS = 7; // `finished` on a space row: today and the six days before
-const WEEK_PER_DAY = 5; // entries a day of `week` carries; the rest are counted in `more`
-const AHEAD_DAYS = 92; // how far rule 7 (the next thing on) looks
-const KEEP_MS = 10 * 60 * 1000; // a space's kept rows, at most this long even when nothing is written
-const REF_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const SPACE_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
-const SCAN_MAX = 50000; // stored records looked at for what changed, in one request; past it the rest is not counted
 const CHANGED_MAX = 50; // spaces in `changed`
 const NOTICES_MAX = 50;
-const NAMES_MAX = 3; // names a line of `changed` carries
 const SPACES_MAX = 100; // space rows worked out in full, in one request
-const FACT_CHIPS = 2; // fact chips a space row carries
-const FACES_MAX = 3; // faces a space row carries
 const BRIEF_EVERY_MS = 30 * 1000; // one Brief me a person in this time
-
-const ymdMs = (ymd) => Date.parse(`${ymd}T00:00:00Z`);
-const ymdOfUtc = (ms) => new Date(ms).toISOString().slice(0, 10);
-const daysBetween = (from, to) => Math.round((ymdMs(to) - ymdMs(from)) / DAY);
-const msOf = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : typeof x === 'string' ? Date.parse(x) : NaN);
-
-// The moments a dated object is on between `from` and `to` (milliseconds): [{ at, endAt }] for a timed one, its repeat in its
-// own zone (the event's `tz`, else the person's, as the Calendar draws it); [{ day, last }] for a whole-day one, repeats
-// counted in whole days.
-function occurrences(d, zone, from, to) {
-  if (d.allDay) {
-    const length = d.end && d.end >= d.start ? daysBetween(d.start, d.end) + 1 : 1;
-    const span = length * DAY;
-    const start = ymdMs(d.start);
-    const starts = d.repeat ? repeatStarts(start, d.repeat, 'UTC', from, to, span) : [start];
-    return starts.filter((s) => s < to && s + span > from).map((s) => ({ day: ymdOfUtc(s), last: length > 1 ? ymdOfUtc(s + span - DAY) : null }));
-  }
-  const length = d.end && d.end > d.start ? d.end - d.start : 0;
-  const starts = d.repeat ? repeatStarts(d.start, d.repeat, zone, from, to, Math.max(length, 1)) : [d.start];
-  return starts.filter((s) => s < to && s + Math.max(length, 1) > from).map((s) => ({ at: s, endAt: length ? s + length : null }));
-}
 
 function mountToday(app, deps) {
   const {
-    word, modules, moduleData, currentUser, guestOf, hasStreamKey, readableSpacesOf, refScope, objectRows, isFileKind,
-    objectSummary, markPair, pairIndex, copySight, moduleCan, modulePerms, spaceIcon, shownModule, livePlaces, serverZone,
-    visits, chatHistory, homeSpacesOf, mayReadChat, nameOf, bellList, spaceEntry, lobby,
-    phaseRule, phasesHere, roleWords, factsOf, accessAsksFor, brief = null, agentOf = () => null,
+    word, currentUser, guestOf, hasStreamKey, serverZone, visits, homeSpacesOf, bellList, spaceEntry, lobby, spaceIcon,
+    brief = null, agentOf = () => null,
   } = deps;
+  // The walk over the person's objects (server/today-walk.js), shared with the Dashboard (server/space-dashboard.js).
+  const { gather, changesSince, newCount, askRows, phasesOf, factsChips, hereOf } = makeWalk(deps);
 
-  // A kind's rows in one space as kept: [{ id, value, summary, made }], read once until that module's data there is written.
-  // A library's files are never kept (which of them a person may see is theirs alone).
-  function keptRows(at, space) {
-    const prefix = at.produce.key.replace('{id}', '');
-    const read = () => objectRows(at, prefix).flatMap((item) => {
-      const id = item.key.slice(prefix.length);
-      if (!REF_ID_RE.test(id) || !item.value || typeof item.value !== 'object') return [];
-      const made = Number.isFinite(item.value.createdAt) ? item.value.createdAt : Date.parse(item.updatedAt || '') || 0;
-      return [{ id, value: item.value, summary: objectSummary(at, id, item.value), made }];
-    });
-    if (isFileKind(at.manifest, at.produce)) return read();
-    const sig = JSON.stringify([at.manifest.version, at.produce.key, at.produce.today, moduleData.stampOf(at.manifest.id, at.scopeKey), at.hide]);
-    return moduleData.memo(`today:${at.manifest.id}:${at.produce.kind}:${space.id}`, sig, KEEP_MS, read);
-  }
-
-  // Everything the person's Today holds, before the rules: { needs, on, upcoming, calls, spaces }.
-  // `only`: a set of space ids to read (an agent's own spaces), else every space readableSpacesOf gives.
-  function gather(user, tz, now, only = null) {
-    const who = { user, guestSpace: null };
-    const today = wallOf(now, tz).ymd;
-    const tomorrow = addDays(today, 1);
-    const dayFrom = dayStart(today, tz);
-    const dayTo = dayStart(tomorrow, tz);
-    const aheadTo = dayStart(addDays(today, 1 + AHEAD_DAYS), tz);
-    const pairs = pairIndex();
-    const sight = copySight(who);
-    const pool = []; // { row, summary }: a pair is offered once, below
-    let upcoming = null;
-    const mine = new Map(); // space id -> { id, name, icon }: every space read, for the calls and for `start`
-    const weekEnd = addDays(today, WEEK_DAYS);
-    const weekToMs = dayStart(weekEnd, tz);
-    const weekPool = []; // { summary, item }: what the week strip marks, one pair offered once as in `pool`
-    const doorsBy = new Map(); // space id -> [{ module, name }]: the modules on there the person may read, in module order
-    const inWeek = (day) => day >= today && day < weekEnd;
-    const finishedFrom = addDays(today, 1 - FINISHED_DAYS);
-    const beforeFrom = addDays(finishedFrom, -FINISHED_DAYS); // `finishedBefore`: the seven days before those
-    const finishedPool = []; // { summary, space, before }: objects finished in the last 2 x FINISHED_DAYS days, one pair counted once
-    for (const found of modules.enabledAll()) {
-      const { manifest } = found;
-      const kinds = manifest.refs.produces.filter((p) => p.today);
-      const readable = readableSpacesOf(found, who);
-      for (const space of readable) {
-        if (only && !only.has(space.id)) continue;
-        if (!doorsBy.has(space.id)) doorsBy.set(space.id, []);
-        doorsBy.get(space.id).push({ module: manifest.id, name: shownModule(manifest, space.id).name });
-      }
-      if (!kinds.length) continue;
-      for (const space of readable) {
-        if (only && !only.has(space.id)) continue;
-        const spaceView = { id: space.id, name: space.name, icon: spaceIcon(space) };
-        mine.set(space.id, spaceView);
-        const perms = modulePerms(who, space.id);
-        const mayWrite = moduleCan(manifest, perms, 'write');
-        const shown = shownModule(manifest, space.id);
-        const moduleView = { id: manifest.id, name: shown.name, icon: shown.icon };
-        for (const produce of kinds) {
-          let at;
-          try {
-            at = refScope(who, { provider: manifest.id, kind: produce.kind, scope: 'space', space: space.id, skipConsumer: true });
-          } catch (err) {
-            if (!err.status) throw err;
-            continue; // not on there, or not for this person: nothing of it is said
-          }
-          const t = produce.today;
-          for (const { id, value, summary: kept, made } of keptRows(at, space)) {
-            const summary = markPair(kept, pairs);
-            if (produce.mirror === 'in' && sight.hides(summary.ref)) continue; // a copy of something they may not see
-            const doneAt = produce.summary.doneAt ? value[produce.summary.doneAt] : undefined;
-            const done = summary.done === true || (typeof doneAt === 'number' && Number.isFinite(doneAt) && now >= doneAt);
-            const base = { title: summary.title, space: spaceView, module: moduleView, kind: produce.kind, ref: summary.ref };
-            // finished: done by the module's own flag, with the finished date the module wrote; none, or a field hidden from
-            // the person (the done field's is already gone from the summary), and it is not counted.
-            if (t.finished && summary.done === true && !(at.hide || []).includes(t.finished)) {
-              const day = finishedDay(value[t.finished], now, tz);
-              if (day && day >= beforeFrom && day <= today) finishedPool.push({ summary, space: space.id, before: day < finishedFrom });
-            }
-            // on: what is on today, and the next thing on after today (rule 7).
-            if (t.on && produce.dated && !done) {
-              const d = ics.readDated(value, produce.dated, tz);
-              if (d) {
-                const own = !d.allDay && produce.dated.tz && zoneOk(value[produce.dated.tz]) ? zoneOk(value[produce.dated.tz]) : tz;
-                const from = d.allDay ? ymdMs(today) : dayFrom;
-                const to = d.allDay ? ymdMs(tomorrow) : dayTo;
-                for (const o of occurrences(d, own, from, to)) pool.push({ summary, row: onRow(base, o, today, tz, 'on') });
-                // The week strip: every occurrence in the next seven days (one that began before today is marked on today).
-                for (const o of occurrences(d, own, d.allDay ? ymdMs(today) : dayFrom, d.allDay ? ymdMs(weekEnd) : weekToMs)) {
-                  const day = o.day ? (o.day < today ? today : o.day) : wallOf(o.at, tz).ymd;
-                  weekPool.push({ summary, item: weekItem(base, 'event', day, o.day ? null : new Date(o.at).toISOString()) });
-                }
-                const later = occurrences(d, own, d.allDay ? ymdMs(tomorrow) : dayTo, d.allDay ? ymdMs(addDays(tomorrow, AHEAD_DAYS)) : aheadTo)[0];
-                if (later) {
-                  const row = onRow(base, later, today, tz, 'next');
-                  if (!upcoming || row.at < upcoming.row.at || (row.at === upcoming.row.at && row.title < upcoming.row.title)) upcoming = { summary, row };
-                }
-              }
-            }
-            // due: not done and its day has come; for the people it names, else for everyone who may write there.
-            if (t.due && !done) {
-              const raw = summary.end !== undefined ? summary.end : summary.when;
-              const isDay = typeof raw === 'string' && YMD.test(raw);
-              const ms = isDay ? NaN : msOf(raw);
-              const day = isDay ? raw : Number.isFinite(ms) ? wallOf(ms, tz).ymd : null;
-              const forMe = t.people ? [].concat(value[t.people] ?? []).includes(user.key) : mayWrite;
-              // Late rows are `needs`' (overdue first); the week holds the day itself and the six after.
-              if (day && inWeek(day) && forMe) weekPool.push({ summary, item: weekItem(base, 'due', day, isDay ? null : new Date(ms).toISOString()) });
-              if (day && day <= today && forMe) {
-                pool.push({ summary, row: { ...base, why: day < today ? 'overdue' : 'due', when: isDay ? raw : new Date(ms).toISOString(), end: null, allDay: isDay, days: daysBetween(today, day), at: isDay ? dayStart(day, tz) : ms } });
-              }
-            }
-            // answer: not done, and this person, who may write there, has not answered.
-            if (t.answer && !done && mayWrite && !moduleData.get(manifest.id, at.scopeKey, t.answer.replace('{id}', id).replace('{person}', user.key))) {
-              const closes = typeof doneAt === 'number' && Number.isFinite(doneAt) ? doneAt : msOf(summary.when);
-              const has = Number.isFinite(closes);
-              if (has && inWeek(wallOf(closes, tz).ymd)) weekPool.push({ summary, item: weekItem(base, 'decision', wallOf(closes, tz).ymd, new Date(closes).toISOString()) });
-              pool.push({ summary, row: { ...base, why: 'answer', when: has ? new Date(closes).toISOString() : null, end: null, allDay: false, days: has ? daysBetween(today, wallOf(closes, tz).ymd) : null, at: has ? closes : null, closes: has ? closes : null, made } });
-            }
-          }
-        }
-      }
-    }
-    // A pair is offered once: a copy is left out when its original is among the rows.
-    const seen = new Set(pool.map((p) => keyOf(p.summary.ref)));
-    const kept = pool.filter((p) => !(p.summary.copy && seen.has(keyOf(p.summary.twinOf)))).map((p) => p.row);
-    if (upcoming && upcoming.summary.copy && seen.has(keyOf(upcoming.summary.twinOf))) upcoming = null;
-    const weekSeen = new Set(weekPool.map((p) => keyOf(p.summary.ref)));
-    const week = weekOf(today, weekPool.filter((p) => !(p.summary.copy && weekSeen.has(keyOf(p.summary.twinOf)))).map((p) => p.item));
-    const finishedSeen = new Set(finishedPool.map((p) => keyOf(p.summary.ref)));
-    const finished = new Map(); // space id -> how many finished in the last seven days
-    const finishedBefore = new Map(); // space id -> how many finished in the seven days before those
-    for (const p of finishedPool) {
-      if (p.summary.copy && finishedSeen.has(keyOf(p.summary.twinOf))) continue;
-      const by = p.before ? finishedBefore : finished;
-      by.set(p.space, (by.get(p.space) || 0) + 1);
-    }
-    // Others on a call in one of my spaces now, from the live register (their pages' word; the call service is not asked).
-    const calls = new Map();
-    for (const [key, place] of livePlaces()) {
-      if (key === user.key || !place || !place.onCall || !place.space) continue;
-      const space = mine.get(place.space) || spaceOf(place.space, user);
-      if (!space || (only && !only.has(space.id))) continue;
-      mine.set(space.id, space);
-      calls.set(space.id, { space, people: (calls.get(space.id)?.people || 0) + 1 });
-    }
-    return { today, needs: kept.filter((r) => r.why !== 'on'), on: kept.filter((r) => r.why === 'on'), upcoming: upcoming ? upcoming.row : null, calls: [...calls.values()], spaces: mine, week, doors: doorsBy, finished, finishedBefore };
-  }
-  // The day an object was finished, in `tz`: a time in milliseconds put on its day there, a day ('YYYY-MM-DD') taken as it
-  // is. Null when it is neither, or after now (a clock that is wrong). Never another field instead.
-  function finishedDay(raw, now, tz) {
-    if (typeof raw === 'number') return Number.isFinite(raw) && raw > 0 && raw <= now ? wallOf(raw, tz).ymd : null;
-    if (typeof raw === 'string' && YMD.test(raw) && Number.isFinite(ymdMs(raw)) && ymdOfUtc(ymdMs(raw)) === raw) return raw;
-    return null;
-  }
-  // One entry of the week strip: its day, and what the page draws (no ref or title beyond the row's own).
-  const weekItem = (base, kind, day, time) => ({ day, entry: { space: base.space, module: base.module, title: base.title, kind, time, allDay: time === null, ref: base.ref } });
-  // The week, grouped by day: all seven days in order, each with its entries (all-day first, then by time, then title), at
-  // most WEEK_PER_DAY, and `more` the ones left out.
-  function weekOf(today, items) {
-    const by = new Map();
-    for (const { day, entry } of items) {
-      if (!by.has(day)) by.set(day, []);
-      by.get(day).push(entry);
-    }
-    const order = (a, b) => (a.allDay === b.allDay ? 0 : a.allDay ? -1 : 1) || (a.time || '').localeCompare(b.time || '') || (a.title < b.title ? -1 : a.title > b.title ? 1 : 0);
-    return Array.from({ length: WEEK_DAYS }, (_, i) => {
-      const day = addDays(today, i);
-      const list = (by.get(day) || []).sort(order);
-      return { day, entries: list.slice(0, WEEK_PER_DAY), more: Math.max(0, list.length - WEEK_PER_DAY) };
-    });
-  }
-  // A space with no Today kind on it, for a call: one the person is in and may enter (deps.enterableSpace), never the Lobby.
-  function spaceOf(id, user) {
-    const space = deps.enterableSpace(id, user);
-    return space ? { id: space.id, name: space.name, icon: spaceIcon(space) } : null;
-  }
-
-  // What is new in each of the person's spaces since their mark there (the later of Home's and the space's own): Chat
-  // messages and the objects others made or changed, per kind, from the stored records' `updatedAt` and `by`. Only the
-  // spaces they may enter (`homes`), and in each only the modules on there that their role may read (readableSpacesOf and
-  // refScope, as needs and on). Their own changes are not counted; a copy is counted once, as its original (pairIndex).
-  function whatChanged(user, homes, marks) {
-    const who = { user, guestSpace: null };
+  // What is new in each of the person's spaces since their mark there: the latest of Home's mark, the space's own entry and
+  // the moment they last left it (the visits record's `left`, plan-project-dashboard.md, open question 2), so a space's New
+  // counts from the same leave mark as its Dashboard's `since`. As Today has always answered it: { space, since, messages,
+  // lines: [{ module, kind, added, changed, by }] }.
+  function whatChanged(user, homes, marks, tz) {
     const cutoffs = new Map();
     for (const r of homes) {
-      const c = Math.max(marks.home || 0, marks.spaces[r.id] || 0);
+      const c = Math.max(marks.home || 0, marks.spaces[r.id] || 0, (marks.left && marks.left[r.id]) || 0);
       if (c > 0) cutoffs.set(r.id, c);
     }
-    if (!cutoffs.size) return [];
-    const entries = new Map(); // space id -> { space, since, messages, lines: Map(module|kind -> line) }
-    const entryOf = (space) => {
-      let e = entries.get(space.id);
-      if (!e) {
-        e = { space: { id: space.id, name: space.name, icon: spaceIcon(space) }, since: new Date(cutoffs.get(space.id)).toISOString(), messages: 0, lines: new Map() };
-        entries.set(space.id, e);
-      }
-      return e;
-    };
-    for (const r of homes) {
-      if (!cutoffs.has(r.id) || !mayReadChat(user, r)) continue;
-      const n = chatHistory.countSince(r.id, cutoffs.get(r.id), user.key);
-      if (n) entryOf(r).messages = n;
-    }
-    const pairs = pairIndex();
-    let scanned = 0;
-    for (const found of modules.enabledAll()) {
-      const { manifest } = found;
-      if (!manifest.refs.produces.length) continue;
-      for (const space of readableSpacesOf(found, who)) {
-        const cutoff = cutoffs.get(space.id);
-        if (!cutoff) continue;
-        // refScope's checks do not depend on the kind, except a library's file sight: asked once per module and space, and
-        // again only for a library's files.
-        let first = null;
-        for (const produce of manifest.refs.produces) {
-          if (scanned >= SCAN_MAX) break;
-          let at;
-          try {
-            if (!first || isFileKind(manifest, produce)) {
-              at = refScope(who, { provider: manifest.id, kind: produce.kind, scope: 'space', space: space.id, skipConsumer: true });
-              first ||= at;
-            } else {
-              at = { ...first, produce, ref: { ...first.ref, kind: produce.kind } };
-            }
-          } catch (err) {
-            if (!err.status) throw err;
-            break; // not on there, or not for this person: nothing of it is counted
-          }
-          const cut = produce.key.indexOf('{id}');
-          if (cut < 0) continue;
-          const prefix = produce.key.slice(0, cut);
-          const file = isFileKind(manifest, produce);
-          let added = 0;
-          let changed = 0;
-          const people = [];
-          for (const item of objectRows(at, prefix)) {
-            scanned += 1;
-            if (scanned > SCAN_MAX) break;
-            const id = item.key.slice(prefix.length);
-            if (!REF_ID_RE.test(id)) continue;
-            const when = msOf(file ? item.value?.at : item.updatedAt);
-            if (!(when > cutoff)) continue;
-            const by = String((file ? item.value?.by : item.by) || '');
-            if (by === user.key) continue;
-            if (produce.mirror === 'in' && pairs.copyOf({ module: manifest.id, kind: produce.kind, scope: 'space', space: space.id, id })) continue;
-            const made = file ? when : msOf(item.value?.createdAt);
-            if (file || (Number.isFinite(made) ? made > cutoff : item.version === 1)) added += 1;
-            else changed += 1;
-            if (by && people.length < NAMES_MAX && !people.includes(by)) people.push(by);
-          }
-          if (!added && !changed) continue;
-          const shown = shownModule(manifest, space.id);
-          entryOf(space).lines.set(`${manifest.id}|${produce.kind}`, {
-            module: { id: manifest.id, name: shown.name, icon: shown.icon }, kind: produce.kind, added, changed,
-            by: people.map(nameOf).filter(Boolean),
-          });
-        }
-      }
-    }
-    // Every space with something new, the most first; the route keeps CHANGED_MAX of them for `changed` and counts all of
-    // them on the space rows.
-    return [...entries.values()]
-      .map((e) => ({ ...e, lines: [...e.lines.values()].sort((a, b) => (b.added + b.changed) - (a.added + a.changed) || a.module.name.localeCompare(b.module.name) || a.kind.localeCompare(b.kind)) }))
-      .filter((e) => e.messages > 0 || e.lines.length)
-      .sort((a, b) => newCount(b) - newCount(a) || a.space.name.localeCompare(b.space.name));
-  }
-  const newCount = (e) => e.messages + e.lines.reduce((n, l) => n + l.added + l.changed, 0);
-
-  // Rule 5's rows: the requests to enter a space that wait for this person's answer (an owner's or the admin's; nobody else
-  // settles them). A row has no module and no ref; `ask` says what it is and where it is answered (the bell's own link).
-  function askRows(user, tz, today) {
-    return accessAsksFor(user).map((q) => ({
-      title: `${q.name || 'Someone'} asks to enter`, why: 'ask', when: new Date(q.at).toISOString(), end: null, allDay: false,
-      days: daysBetween(today, wallOf(q.at, tz).ymd), space: { id: q.space.id, name: q.space.name, icon: spaceIcon(q.space) },
-      module: null, kind: 'access', ref: null, ask: { kind: 'access', id: q.id, href: `/?setup=${encodeURIComponent(q.space.id)}#members` }, at: q.at, made: q.at,
+    return changesSince(user, homes, cutoffs, { tz, finished: false }).map((e) => ({
+      space: e.space, since: e.since, messages: e.messages,
+      lines: e.lines.map((l) => ({ module: l.module, kind: l.kind, added: l.added, changed: l.changed, by: l.by })),
     }));
-  }
-
-  // Where one space stands, as its status strip says it (public/phases.js, the one rule, read here as the page reads it): the
-  // template's phases on the space's dates, on the person's today, with the measure's states. Null with no phases.
-  //   timeline measures: { measure, words, label, tally, pace, next, nextPhase, countdown, said, segments }  (Phases.phaseTrack, chipWords, countdown)
-  //   nextPhase: the next dated phase that has not started, { name, days } (days until it starts, 1 or more), or null
-  //   parallel:          { measure, words, label, tally, pace, said, bars }                       (Phases.phaseBars)
-  function phasesOf(space, today) {
-    const { phases, measure, states: measured } = phasesHere(space);
-    const list = phaseRule.cleanPhases(phases);
-    if (!list.length || !measured) return null;
-    if (measure === 'parallel') {
-      const spec = phaseRule.phaseBars(measured, { phases: list, dates: space.phases || {}, today });
-      if (!spec) return null;
-      return { measure, words: spec.close.tally || spec.label.name, label: spec.label, tally: spec.close.tally, pace: spec.close.pace, said: spec.said, bars: spec.bars };
-    }
-    const icons = Object.fromEntries(list.filter((p) => p.icon).map((p) => [p.id, p.icon]));
-    const bands = phaseRule.timelineOf(list, space.phases || {}, { today, created: space.createdAt });
-    const track = phaseRule.phaseTrack(bands, today, measured, icons, roleWords());
-    if (!track) return null;
-    return {
-      measure, words: phaseRule.chipWords(bands.filter((b) => !b.skipped), today), label: track.label, tally: track.close.tally, pace: track.close.pace,
-      next: track.close.next, nextPhase: track.next ? { name: track.next.label, days: track.next.days } : null,
-      countdown: phaseRule.countdown(bands, today), said: track.said, segments: track.segments,
-    };
-  }
-
-  // The facts a space's modules last reported (the status strip's chips), as this person reads them today: a fact's day put in
-  // words and one whose day has passed left out (Phases.factsToday), each module's by its order, at most FACT_CHIPS. Never an
-  // object's words: only what a module reported for the strip.
-  function factsChips(user, space, today) {
-    const all = [];
-    factsOf(user, space).forEach((m, mi) => phaseRule.factsToday(m.facts, today, 'en-US').forEach((f, fi) => all.push({ f, module: m.module, at: m.at, rank: [Number.isInteger(f.order) ? f.order : 50, mi, fi] })));
-    all.sort((a, b) => a.rank[0] - b.rank[0] || a.rank[1] - b.rank[1] || a.rank[2] - b.rank[2]);
-    const shownFacts = all.slice(0, FACT_CHIPS);
-    return {
-      facts: shownFacts.map(({ f, module }) => ({ module, icon: f.icon, text: f.text, ...(f.value ? { value: f.value } : {}), ...(typeof f.progress === 'number' ? { progress: f.progress } : {}) })),
-      factsAt: shownFacts.length ? new Date(Math.min(...shownFacts.map((x) => x.at))).toISOString() : null,
-    };
   }
 
   // The space rows: one a space the person is in and may enter (`homes`, the same set as `changed`). Those with something for
@@ -483,19 +154,10 @@ function mountToday(app, deps) {
       || (forMe(a) ? (needsBy.get(b.id) || 0) - (needsBy.get(a.id) || 0) || (newBy.get(b.id) || 0) - (newBy.get(a.id) || 0) : 0)
       || seenAt(b) - seenAt(a) || a.name.localeCompare(b.name)).slice(0, SPACES_MAX);
     // Who is there now, from the live register (their pages' word), once for every row: never the person, never a guest's face.
-    const here = new Map();
-    for (const [key, place] of livePlaces()) {
-      if (key === user.key || !place || !place.space) continue;
-      let h = here.get(place.space);
-      if (!h) here.set(place.space, (h = { here: 0, inCall: 0, people: [] }));
-      h.here += 1;
-      if (place.onCall) h.inCall += 1;
-      if (!place.guest) h.people.push({ key, since: place.since || 0 });
-    }
+    const here = hereOf(user.key);
     return ordered.map((r) => {
-      const h = here.get(r.id) || { here: 0, inCall: 0, people: [] };
-      const faces = h.people.sort((a, b) => a.since - b.since).slice(0, FACES_MAX)
-        .map((p) => ({ key: p.key, name: nameOf(p.key) })).filter((p) => p.name);
+      const h = here.get(r.id) || { here: 0, inCall: 0, faces: [] };
+      const faces = h.faces;
       return {
         id: r.id, name: r.name, icon: spaceIcon(r), tone: spaceTone(r),
         here: h.here, inCall: h.inCall, faces,
@@ -520,13 +182,6 @@ function mountToday(app, deps) {
     }
     return best ? { space: best.space } : null;
   }
-
-  const keyOf = (ref) => (ref ? `${ref.module}|${ref.kind}|${ref.scope}|${ref.space || ''}|${ref.id}` : '');
-  const onRow = (base, o, today, tz, why) => (o.day
-    ? { ...base, why, when: o.day, end: o.last, allDay: true, days: daysBetween(today, o.day), at: dayStart(o.day, tz) }
-    : { ...base, why, when: new Date(o.at).toISOString(), end: o.endAt ? new Date(o.endAt).toISOString() : null, allDay: false, days: daysBetween(today, wallOf(o.at, tz).ymd), at: o.at, endAt: o.endAt });
-  // A row as the page gets it: the rules' own fields (at, endAt, closes, made) left out.
-  const shown = (r) => (r ? { title: r.title, why: r.why, when: r.when ?? null, end: r.end ?? null, allDay: Boolean(r.allDay), days: r.days ?? null, space: r.space, module: r.module, kind: r.kind, ref: r.ref, ...(r.ask ? { ask: r.ask } : {}) } : r);
 
   // The person asking, or null after the refusal: signed out and the access key 401, a guest and an agent 403.
   function personOf(req, res) {
@@ -554,8 +209,8 @@ function mountToday(app, deps) {
   function todayOf(user, tz, now, { agent = false, since = null } = {}) {
     const homes = homeSpacesOf(user);
     const got = gather(user, tz, now, agent ? new Set(homes.map((r) => r.id)) : null);
-    const marks = agent ? { home: since, spaces: {} } : visits.of(user.key);
-    const entries = whatChanged(user, homes, marks);
+    const marks = agent ? { home: since, spaces: {}, left: {} } : { ...visits.of(user.key), left: visits.leftOf(user.key) };
+    const entries = whatChanged(user, homes, marks, tz);
     const changed = entries.slice(0, CHANGED_MAX);
     const needs = agent ? got.needs : [...got.needs, ...askRows(user, tz, got.today)];
     const next = rules.pickNext({
@@ -699,13 +354,15 @@ function mountToday(app, deps) {
     res.json(todayOf(agent, zone.tz, now, { agent: true, since }));
   });
 
-  // The visits record's mark: {} for Home, { space } for a space entered. Only a space the person may enter is marked.
+  // The visits record's mark: {} for Home, { space } for a space entered, { space, left: true } for a space left (the
+  // Dashboard's "since you left", plan-project-dashboard.md). Only a space the person may enter is marked.
   app.post('/api/today/seen', (req, res) => {
     const user = personOf(req, res);
     if (!user) return;
     const body = req.body === undefined ? {} : req.body;
     const shape = `Send {} for Home, or { "space": "<id>" } for the ${word('space')} entered.`;
-    if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some((k) => k !== 'space')) return res.status(400).json({ error: shape });
+    if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some((k) => k !== 'space' && k !== 'left')) return res.status(400).json({ error: shape });
+    if (body.left !== undefined && (body.left !== true || body.space === undefined)) return res.status(400).json({ error: `Send { "space": "<id>", "left": true } for the ${word('space')} left.` });
     let spaceId = null;
     if (body.space !== undefined) {
       if (typeof body.space !== 'string' || !SPACE_ID_RE.test(body.space)) return res.status(400).json({ error: shape });
@@ -713,9 +370,9 @@ function mountToday(app, deps) {
       if (!entry.space) return res.status(entry.status).json({ error: entry.error });
       spaceId = entry.space.id;
     }
-    const at = visits.mark(user.key, spaceId);
+    const at = body.left === true ? visits.markLeft(user.key, spaceId) : visits.mark(user.key, spaceId);
     res.json({ seen: new Date(at).toISOString() });
   });
 }
 
-module.exports = { mountToday, occurrences };
+module.exports = { mountToday, occurrences }; // occurrences lives in server/today-walk.js; tools/check-today.mjs reads it here
