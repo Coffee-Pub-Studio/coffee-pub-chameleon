@@ -4,6 +4,7 @@ import { loadBranding, api, noticeToast, showNote, actionToast, undoToast, rende
 import { anchorSegments, layoutTabs, layoutIconChoices, iconMatches, gridStep, pageOpens, asidePlaceholder, mayMakeSpace } from '/primary-nav.js';
 import { createSpaceNav, menuCaretHtml } from '/space-nav.js';
 import { wireLeftColumn, columnDrawer } from '/left-column.js';
+import { drawSpaceMark, TONES } from '/space-card.js';
 import { openPhaseSheet, FACT_CHIPS_HIDDEN_AT } from '/phase-sheet.js';
 import { createSpaceSetup, setupAddress, CONFIGURATION_LABEL, resetTabsWords, resetTabsDone } from '/space-setup.js';
 import { pageBanner, placeBanner, removeBanner } from '/page-banner.js';
@@ -972,6 +973,23 @@ function paintMono(card, { src = '', icon = '', name = '' }) {
   initial.hidden = !initial.textContent;
 }
 
+// A project's card takes the left column's mark and cover (plan-left-nav-cards.md, decision 13): the shared mark (its square picture,
+// else its initial on its colour) in place of the disc, and its colour as the card's cover. An aside and a space I may only ask for
+// keep the disc.
+function paintProjectMark(card, r, on) {
+  const mono = card.querySelector('.space-choice-mono');
+  const have = card.querySelector('.space-choice-head > .sdk-space-mark');
+  if (TONES.includes(r.tone) && on) card.dataset.tone = r.tone; else delete card.dataset.tone;
+  if (!on) { if (have) have.remove(); mono.hidden = false; return; }
+  mono.hidden = true;
+  const mark = r.hasImage ? `/img/space/${encodeURIComponent(r.id)}` : '';
+  const key = [spaceDisplayName(r), r.tone || '', mark].join('\n');
+  if (have && have.dataset.key === key) return;
+  const fresh = drawSpaceMark({ name: spaceDisplayName(r), tone: r.tone, mark }, {});
+  fresh.dataset.key = key;
+  if (have) have.replaceWith(fresh); else mono.before(fresh);
+}
+
 function renderSpaces() {
   const list = $('spaces');
   if (!list) return;
@@ -1041,6 +1059,7 @@ function renderSpaces() {
       onError: (text) => { $('join-error').textContent = text; $('join-error').hidden = false; },
     });
     paintMono(card, { src: !r.isAside && r.hasImage ? `/img/space/${encodeURIComponent(r.id)}` : '', icon: r.isAside ? 'phone' : '', name: spaceDisplayName(r) });
+    paintProjectMark(card, r, !r.isAside);
     const s = enterable && spaceRows ? spaceRows.get(r.id) || null : null;
     paintSpaceCard(card, r, s, { about: enterable && spaceRead === 'ok' });
     const big = !large && Boolean(s) && !quietSpace(s) && (Number(s.needs) > 0 || (spaceNeeds.get(s.id) || []).length > 0);
@@ -1096,6 +1115,7 @@ function paintRequestCard(card, r) {
   desc.textContent = r.description || '';
   desc.hidden = !r.description;
   paintMono(card, { src: r.hasImage ? `/img/space/${encodeURIComponent(r.id)}` : '', icon: 'lock' });
+  paintProjectMark(card, r, false);
   const closed = r.closed === true; // closed for set up: listed, never entered, nothing to ask
   const pending = !closed && r.request === 'pending';
   const declined = !closed && !pending && r.answer === 'denied';
@@ -3963,8 +3983,8 @@ function setupSaved(space, said, saved = []) {
     if (saved.includes('phases')) loadPhaseStates(); // a phase skipped or brought back moves what the measure counts
     announcePhases();
     if (saved.includes('image') || saved.includes('imageRemoved')) {
-      const img = $('spaces')?.querySelector(`[data-space="${CSS.escape(space.id)}"] .space-choice-image`);
-      if (img && !img.hidden) img.src = `/img/space/${encodeURIComponent(space.id)}?v=${Date.now()}`;
+      const img = $('spaces')?.querySelector(`[data-space="${CSS.escape(space.id)}"] .sdk-space-mark > img`);
+      if (img) img.src = `/img/space/${encodeURIComponent(space.id)}?v=${Date.now()}`;
     }
   }
   loadPresence();
