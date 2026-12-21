@@ -168,7 +168,7 @@ test('the switcher\'s status for a space: a call live, then late, then needs you
 
 test('the wiring: one piece, drawn on Home and in a space by space.js and on the destination page by destination.js, filled by left-column.js', () => {
   const piece = read('public/space-nav.js');
-  assert.match(piece, /export function createSpaceNav\(\{ doc = document, onAdd = null, onFold = null, onPlace = null, onOpenSpace = null, onAllSpaces = null, onNewSpace = null, onJoin = null, onCardMenu = null \} = \{\}\)/);
+  assert.match(piece, /export function createSpaceNav\(\{ doc = document, onAdd = null, onFold = null, onPlace = null, onOpenSpace = null, onAllSpaces = null, onNewSpace = null, onJoin = null, onCardMenu = null, iconClasses = null \} = \{\}\)/);
   assert.match(piece, /places\.setAttribute\('aria-label', 'Your places'\);/);
   assert.match(piece, /el\.prepend\(places\);/, 'your places first, above the projects\' card');
   assert.ok(!/style\.(color|background)|#[0-9a-f]{3,6}\b/i.test(piece), 'no colours of its own');
@@ -322,6 +322,24 @@ test('the switcher\'s menu (an aside\'s top bar and a page with no column still 
   assert.match(profile, /api\('GET', '\/api\/destinations'\)/, 'the profile offers only the places the person may open');
   assert.match(profile, /localStorage\.setItem\(PLACES_KEY, JSON\.stringify\(next\)\)/);
   assert.match(read('public/profile.html'), /<h4 class="sdk-section-title" id="places-title">Left nav<\/h4>/);
+});
+
+test('the cover card\'s faint icon draws the icon list\'s own classes: a brand or regular icon is never forced to fa-solid, and every drawer passes them', () => {
+  // A bare element is enough for drawSpaceCard: it only sets className, dataset, attributes and children.
+  const make = (tag) => ({ tag, className: '', dataset: {}, children: [], attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, append(...c) { this.children.push(...c); }, addEventListener() {}, set textContent(v) { this.text = v; } });
+  globalThis.document = { createElement: make, createTextNode: (t) => ({ text: t }) };
+  const iconOf = (el) => { const walk = (e) => (e.className && /sdk-space-card-icon/.test(e.className) ? e : (e.children || []).map(walk).find(Boolean)); return walk(el).className; };
+  const list = { bluesky: 'fa-brands fa-bluesky', star: 'fa-regular fa-star', hammer: 'fa-solid fa-hammer' };
+  const resolve = (id) => list[id] || 'fa-solid fa-link';
+  for (const id of Object.keys(list)) {
+    assert.equal(iconOf(card.drawSpaceCard({ id: 'x', name: 'X', icon: id, needs: 1 }, { iconClasses: resolve })), `${list[id]} sdk-space-card-icon`, `${id} draws its list classes`);
+  }
+  assert.equal(iconOf(card.drawSpaceCard({ id: 'x', name: 'X', icon: 'hammer' })), 'fa-solid fa-hammer sdk-space-card-icon', 'with no list (the Design System page) a plain solid name');
+  delete globalThis.document;
+  assert.match(read('public/space-nav.js'), /drawSpaceCard\(p, \{ onOpen: open, iconClasses \}\)[\s\S]*drawSpaceCard\(p, \{ onOpen: open, iconClasses \}\)/, 'the left column\'s cover cards pass the list\'s resolver');
+  assert.match(read('public/space.js'), /createSpaceNav\(\{\n  iconClasses,/, 'the page gives the column brand.js\'s iconClasses');
+  assert.match(read('public/space-setup.js'), /drawSpaceCard\(one, \{ iconClasses \}\)/, 'Configuration\'s preview passes it too');
+  assert.match(read('public/space.js'), /createSpaceSetup\(\{[^\n]*icons: getIcons, iconClasses,/, 'and the page hands it to Set up');
 });
 
 if (failed) {

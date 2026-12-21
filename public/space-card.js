@@ -5,12 +5,15 @@
 // A space is plain data: { id, name, tone, mark, icon, line, needs, count, here, faces, inCall, href }
 //   tone    one of TONES (the space's resolved colour; the server sends it, `tone` on a space)
 //   mark    the space's picture URL (a path or a URL), else a letter, else the name's first letter
-//   icon    a Font Awesome name ("hammer"), faint in a cover card; optional
+//   icon    the space's icon id ("hammer"), faint in a cover card; optional. An id is a name in the admin's icon list, not always a
+//           solid Font Awesome name (the list holds brand and regular icons), so the caller says what draws it: `iconClasses` in the options
 //   line    the words under the name ("Behind by 4 days", "Seen yesterday"); optional
 //   needs   how many things need the person (0 or missing: none); count is the badge, `needs` by default
 //   here    how many people are here now; faces are their initials (up to three are drawn)
 //   inCall  a call is live there
 //   href    where the card goes; with `onOpen` in the options the link calls it instead
+// Options: { onOpen, folded, iconClasses }. `iconClasses(id)` gives the full class list for an icon id (brand.js's iconClasses, which
+// reads the admin's icon list); without it a plain solid name is assumed, as on the Design System page, which has no list.
 
 export const TONES = ['gold', 'blue', 'green', 'teal', 'purple', 'red', 'orange', 'pink'];
 
@@ -89,7 +92,8 @@ export function drawSpaceCard(p, opts = {}) {
   const a = link('sdk-space-card-link', p, opts);
   const cover = el('span', 'sdk-space-card-cover');
   if (p.icon) {
-    const i = hidden(el('i', `fa-solid fa-${p.icon} sdk-space-card-icon`));
+    const classes = opts.iconClasses ? opts.iconClasses(p.icon) : `fa-solid fa-${p.icon}`;
+    const i = hidden(el('i', `${classes} sdk-space-card-icon`));
     cover.append(i);
   }
   const n = typeof p.count === 'number' ? p.count : needCount(p);
