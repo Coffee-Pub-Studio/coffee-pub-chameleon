@@ -10767,6 +10767,18 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   padding: var(--space-1) var(--space-2) 0;
 }
 
+/* Find (step 6): the shared search field, from 12 projects, under the Projects heading; "No project matches" says so in words. */
+.space-nav-find {
+  padding: 0 var(--space-1);
+}
+
+.space-nav-nomatch {
+  margin: 0;
+  padding: var(--space-2) var(--space-2);
+  font-size: var(--text-13);
+  color: var(--text-muted);
+}
+
 .space-nav-mark {
   font-size: var(--text-11);
   font-weight: var(--weight-strong);
@@ -10888,7 +10900,7 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
 .space-nav.space-nav-folded .core-label,
 .space-nav.space-nav-folded .space-nav-card-menu,
 .space-nav.space-nav-folded .space-nav-list > .layout-tabs > .layout-tab-menu,
-.space-nav.space-nav-folded :is(.space-nav-project, .space-nav-label, .space-nav-empty, .space-nav-join-words, .space-nav-rename) {
+.space-nav.space-nav-folded :is(.space-nav-project, .space-nav-label, .space-nav-empty, .space-nav-find, .space-nav-nomatch, .space-nav-join-words, .space-nav-rename) {
   display: none;
 }
 
