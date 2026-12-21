@@ -7,13 +7,13 @@
  *   - for each surface a module's manifest declares, it is opened where a person opens it and must show something of its own:
  *       page    /modules/<id> as the owner (the module's own page, or the destination page it is a part of);
  *       canvas  /modules/<id>?space=<space>&popout=1 (the module's window in a space, the same frame the canvas docks);
- *       widget  not opened: Home draws no tiles (plan-home-vision.md); the home page is opened once and must show none;
+ *       (the home page is opened once as well, for errors while it loads);
  *   - from the first byte of each page to the end: no uncaught error, no console.error and no /api or /m/<id> (the module's own files) answer of 400 or more, and the watch goes on for 3.5 s after the text appears, in the
  *     page and in every frame inside it (a module may run in a sandboxed frame, a process of its own, as well as in the page);
  *   - not opened directly, and so not checked here: the keyed viewer page (stream's view.html, which needs the stream key) and each
  *     `destination` entry on its own (a part's page that leads to a destination, the Calendar's and the Map's, is opened and checked);
  *   - a module with no surface (the AI Assistant) must install and enable, and appear nowhere: not in the lists the page, the canvas and
- *     the home page are drawn from, not as a tile, and its own address answers "not available" with no error;
+ *     the home page are drawn from, and its own address answers "not available" with no error;
  *   - a module with no line in EXPECT below fails the check, so a new module cannot go unchecked.
  *
  *   node tools/check-module-load.mjs        (no Chromium: SKIPPED, exit 0; that is a skip, never a pass)
@@ -39,17 +39,17 @@ const TODO_IN_CALENDAR = /(Book the Sintra train|All day 12:00 AM.*11:00 PM)/;
 const EXPECT = {
   assistant: {}, // no surface: nothing to open (see the check below)
   budget: { canvas: /Add a cost.*(Spent|Overview)/ },
-  calendar: { page: CALENDAR, canvas: CALENDAR, widget: /Coming up.*October 2026/ },
+  calendar: { page: CALENDAR, canvas: CALENDAR },
   documents: { canvas: /Search documents.*No documents yet/ },
   goals: { page: /Goals live in each/, canvas: /No goals yet/ }, // not in the Travel template: opened in any space, since the enabled list decides; its page is listed on Home since one gate (plan-template-modules.md)
   invoices: { page: /(Clients|No clients yet)/, canvas: /(New invoice|No invoices yet)/ }, // in no template yet (plan-timesheets-invoicing.md, small choice 7): opened in any space, since the enabled list decides
   maps: { page: /Add a place.*(No map yet|Places)/, canvas: /Add a place.*(Filter places|Find a place)/ }, // the search says Find a place while a place search is on, Filter places while not
-  polls: { page: /New poll.*Where do we eat on the first night/, canvas: /New poll.*Where do we eat on the first night/, widget: /Need your vote.*Where do we eat on the first night/ },
+  polls: { page: /New poll.*Where do we eat on the first night/, canvas: /New poll.*Where do we eat on the first night/ },
   research: { canvas: /Search research/ },
   schedule: { page: /works inside a/, canvas: /No plan yet.*Add a milestone/ }, // not in the Travel template: opened in any space, since the enabled list decides
   stream: { page: /Access key/ },
   timesheets: { canvas: /(Log time|No time logged)/ }, // in no template yet (plan-timesheets-invoicing.md, small choice 7): opened in any space, since the enabled list decides
-  todo: { page: TODO_IN_CALENDAR, canvas: TODO_IN_CALENDAR, widget: /Due soon.*Book the Sintra train/ }, // the page and the window are the Calendar's To-do panel while the Calendar is on
+  todo: { page: TODO_IN_CALENDAR, canvas: TODO_IN_CALENDAR }, // the page and the window are the Calendar's To-do panel while the Calendar is on
   travel: { page: /Itinerary works inside a/, canvas: /Add.*Days.*Bookings/ },
   vault: { canvas: /Add files.*Search files/ },
   weather: {}, // no surface: the weather on a module's days has no window of its own
@@ -159,13 +159,12 @@ async function main() {
     const everySpace = made.json?.space?.id || S.ctx.trip;
     const forEvery = (await api('GET', `/api/modules/for-space?space=${everySpace}`)).json?.modules || [];
     const spaceOf = {};
-    const tiles = (await api('GET', '/api/modules/widgets')).json?.widgets || [];
 
     // What each module's manifest says it has, against what the server lists for it.
     const plan = [];
     for (const m of bundled) {
       const s = m.surfaces || {};
-      const at = { id: m.id, name: m.name, page: false, canvas: false, widget: false };
+      const at = { id: m.id, name: m.name, page: false, canvas: false };
       if (s.page && (m.scope || ['environment']).includes('environment') && nav.some((x) => x.id === m.id)) at.page = true;
       if (s.canvas) {
         at.canvas = true;
@@ -177,8 +176,7 @@ async function main() {
           expect(forEvery.some((x) => x.id === m.id), `${m.id} declares a canvas but the space's list has none for it`);
         }
       }
-      if (s.widget) { at.widget = true; expect(tiles.some((x) => x.id === m.id), `${m.id} declares a widget but the server's list of tiles has none for it`); }
-      const none = !s.page && !s.canvas && !s.widget && !s.destination && !s.keyed;
+      const none = !s.page && !s.canvas && !s.destination && !s.keyed;
       at.none = none;
       plan.push(at);
     }
@@ -187,7 +185,6 @@ async function main() {
     for (const at of plan.filter((p) => p.none)) {
       expect(!nav.some((x) => x.id === at.id), `${at.id} has no surface but is in the page list`);
       expect(!forSpace.some((x) => x.id === at.id), `${at.id} has no surface but is in the space's list`);
-      expect(!tiles.some((x) => x.id === at.id), `${at.id} has no surface but has a tile on the home page`);
     }
 
     browser = await launch(bin);
@@ -224,17 +221,17 @@ async function main() {
       for (const at of plan) {
         const want = EXPECT[at.id];
         if (at.none) {
-          // Nothing to open: its own address answers that it is not there, with no error, and the home page has no tile of it.
+          // Nothing to open: its own address answers that it is not there, with no error, 
           await visit(size, `/modules/${at.id} (no surface)`, `/modules/${at.id}`, '#module-main', /not available/i, true);
           await visit(size, `/modules/${at.id}?space (no surface)`, `/modules/${at.id}?space=${S.ctx.trip}&popout=1`, '#module-main', /not available/i, true);
           continue;
         }
         if (!want) continue; // already failed above, by name
-        for (const kind of ['page', 'canvas', 'widget']) if (at[kind]) expect(want[kind] instanceof RegExp, `${at.id} has a ${kind} but EXPECT has no regex for it (tools/check-module-load.mjs)`);
+        for (const kind of ['page', 'canvas']) if (at[kind]) expect(want[kind] instanceof RegExp, `${at.id} has a ${kind} but EXPECT has no regex for it (tools/check-module-load.mjs)`);
         if (at.page && want.page) await visit(size, `${at.id} page`, `/modules/${at.id}`, AREA, want.page);
         if (at.canvas && want.canvas) await visit(size, `${at.id} canvas`, `/modules/${at.id}?space=${spaceOf[at.id]}&popout=1`, AREA, want.canvas);
       }
-      // The home page, once: no tile of any module (Home draws none, plan-home-vision.md), and no error while it loads.
+      // The home page, once: no error while it loads.
       const tab = await open(size);
       const w = watch(tab);
       try {
@@ -243,10 +240,8 @@ async function main() {
         const end = Date.now() + 15000;
         while (Date.now() < end) { await sleep(300); text = await w.text('#spaces'); if (text.trim()) break; }
         await sleep(LATE); // a late error, a late request
-        const tiles = await tab.eval(`document.querySelectorAll('[data-widget], #dashboard, .dashboard-widget').length`);
-        expect(tiles === 0, `${size}, the home page draws ${tiles} tiles; Home has none`);
         for (const p of new Set(w.problems)) expect(false, `${size}, home: ${p}`);
-        say(`${size}: home ${w.problems.length ? 'PROBLEM' : 'loads'}, no tiles`);
+        say(`${size}: home ${w.problems.length ? 'PROBLEM' : 'loads'}`);
       } finally { w.stop(); await tab.close(); }
     }
   } finally {

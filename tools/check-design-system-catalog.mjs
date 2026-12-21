@@ -7,8 +7,8 @@
  *   (a) a class in a catalog example's markup (public/design-system/components*.js: every look, every state cell, the live SDK
  *       pieces) that no rule of the stylesheets that example is drawn with names. The stylesheets per context are the product's:
  *       'app' is public/style.css and public/sdk/system.css (as every app page links them); 'host' is public/sdk/system.css and
- *       public/sdk/host.css (what the server puts in a module's page); 'mod:<id>' adds that module's own page stylesheets;
- *       'widget:<id>' its widget stylesheet. Font Awesome classes must be in Font Awesome Free's all.min.css (served as /fa/); the page's own frame
+ *       public/sdk/host.css (what the server puts in a module's page); 'mod:<id>' adds that module's own page stylesheets.
+ *       Font Awesome classes must be in Font Awesome Free's all.min.css (served as /fa/); the page's own frame
  *       classes (dsf-*) must be in ds.js; ds-force-* are the forced states ds.js writes.
  *   (b) a family block of public/sdk/system.css (between its `<id>:start` and `<id>:end` markers) with no catalog family
  *       (a family's `block`, else its `id`), a family that names a block that does not exist, or a family that uses none of its
@@ -54,11 +54,11 @@ function sheetsFor(ctx) {
   let set = null;
   if (ctx === 'app') set = APP;
   else if (ctx === 'host') set = HOST;
-  else if (/^(mod|widget):/.test(ctx)) {
-    const [kind, id] = ctx.split(':');
+  else if (/^mod:/.test(ctx)) {
+    const [, id] = ctx.split(':');
     const files = (MODS[id] && MODS[id].files) || [];
     if (!files.length) fail(`a catalog example is drawn in ${ctx}, and modules/${id}/src has no stylesheet`);
-    const mine = files.filter((f) => (kind === 'mod' ? f.page !== false : /-widget\.css$/.test(f.file)));
+    const mine = files.filter((f) => f.page !== false);
     set = union(HOST, ...mine.map((f) => classesOf(f.text)));
   } else fail(`a catalog example names an unknown context: ${ctx}`);
   ctxClasses.set(ctx, set || new Set());

@@ -754,7 +754,7 @@ try {
     'GET /api/environment/welcome': [200], 'POST /api/environment/welcome/seen': [200],
     // The space's own welcome note (#1370, server/index.js spaceForWelcome): the same for a space the guest may enter (here the open one); any other space is the same 404.
     'GET /api/spaces/:id/welcome': [200], 'POST /api/spaces/:id/welcome/seen': [200],
-    'GET /api/modules/nav': [200], 'GET /api/modules/widgets': [200], 'GET /api/destinations': [200], 'GET /api/modules/for-space': [200],
+    'GET /api/modules/nav': [200], 'GET /api/destinations': [200], 'GET /api/modules/for-space': [200],
     'GET /api/modules/stream': [200, 0], 'GET /modules/:id': [200],
     'GET /img/:key/:slot': [200, 404], 'GET /img/space/:id': [200, 404], 'GET /img/guest/:slot': [200, 404], 'GET /img/default/:slot': [200, 404],
   };
@@ -795,7 +795,7 @@ try {
       // Pages, files and the like are outside /api and /img; the API and the pictures must refuse.
       if ((route.startsWith('/api/') || route.startsWith('/img/')) && r.status < 300 && !['GET /api/guest-door', 'DELETE /api/guest-door', 'POST /api/guest-door', 'GET /img/site/icon', 'GET /img/site/icon-dark', 'GET /img/site/background'].includes(key)) surprises.push(`${key}: ${r.status}`);
     }
-    assert.deepEqual(surprises.filter((s) => !/^(GET \/api\/(config|destinations|modules\/(nav|widgets)|product|agreements|branding|version|status|templates|currencies|words|oembed|geocode|preview)|POST \/api\/(register|signup|invite|first|billing|webhooks?|product))/.test(s)), [], 'unnamed routes answered a stranger');
+    assert.deepEqual(surprises.filter((s) => !/^(GET \/api\/(config|destinations|modules\/nav|product|agreements|branding|version|status|templates|currencies|words|oembed|geocode|preview)|POST \/api\/(register|signup|invite|first|billing|webhooks?|product))/.test(s)), [], 'unnamed routes answered a stranger');
   });
 } catch (err) {
   failed += 1;

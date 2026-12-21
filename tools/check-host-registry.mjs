@@ -1936,14 +1936,12 @@ try {
     const byId = Object.fromEntries((await as('GET', '/api/modules')).json.modules.map((m) => [m.id, m]));
     for (const id of ['maps', 'travel']) assert.deepEqual([id, byId[id].version, byId[id].enabled, byId[id].allSpaces], [id, current[id], true, true]);
     assert.deepEqual([byId.todo.version, byId.todo.enabled], [older(current.todo), true], 'the To-do waits, still on, on its old version');
-    // plan-primary-nav step 1 (decision 12): every module with an environment page is listed, widget or not, and a
+    // plan-primary-nav step 1 (decision 12): every module with an environment page is listed, and a
     // manifest's surfaces.page.nav is no longer read (Maps once set it to false). Maps has an environment page from 0.8.0
     // (plan-map-destination, decision 20: the map across the person's spaces).
     const pages = (await as('GET', '/api/modules/nav')).json.modules;
-    assert.deepEqual(pages.map((m) => m.id).sort(), ['maps', 'stream', 'todo', 'travel'], 'Maps and the modules with a tile are listed');
+    assert.deepEqual(pages.map((m) => m.id).sort(), ['maps', 'stream', 'todo', 'travel'], 'Maps and the modules with a page are listed');
     for (const m of pages) assert.deepEqual([m.id, m.nav, typeof m.name, typeof m.icon, typeof m.page], [m.id, true, 'string', 'string', 'string'], 'each with its name, icon and page, and nav always true');
-    assert.equal(pages.find((m) => m.id === 'maps').widget, false);
-    assert.equal(pages.find((m) => m.id === 'todo').widget, true);
     // Nobody signed in, and a guest's link: no module pages (a guest uses modules only in their space).
     const link = await as('POST', `/api/spaces/${side}/guest-link`, {});
     assert.equal(link.status, 200, link.text);
@@ -2069,12 +2067,10 @@ try {
     const shown = (list) => list.find((m) => m.id === 'travel');
     const nav = shown((await as('GET', '/api/modules/nav')).json.modules);
     assert.deepEqual([nav.name, nav.icon], ['Itinerary', 'compass'], 'the nav');
-    // The Planner has no tile on home (plan-calendar-destination, decision 22); the To-do's tile keeps its own title.
-    assert.equal(shown((await as('GET', '/api/modules/widgets')).json.widgets), undefined, 'no Trips tile');
     assert.equal((await as('POST', '/api/modules/bundled/todo/install')).status, 201);
     assert.equal((await as('PATCH', '/api/modules/todo', { enabled: true, allSpaces: true, displayName: 'Chores', displayIcon: 'compass' })).status, 200);
-    const widget = (await as('GET', '/api/modules/widgets')).json.widgets.find((m) => m.id === 'todo');
-    assert.deepEqual([widget.name, widget.icon, widget.title], ['Chores', 'compass', 'Due soon'], 'the dashboard: the widget keeps its own title');
+    const chores = (await as('GET', '/api/modules/nav')).json.modules.find((m) => m.id === 'todo');
+    assert.deepEqual([chores.name, chores.icon], ['Chores', 'compass'], 'the nav: the To-do shows its display name and icon');
     await as('PATCH', '/api/modules/todo', { displayName: null, displayIcon: null });
     const canvas = shown((await as('GET', `/api/modules/for-space?space=${side}`)).json.modules);
     assert.deepEqual([canvas.name, canvas.icon], ['Itinerary', 'compass'], 'the canvas');

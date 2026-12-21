@@ -1,6 +1,6 @@
   // Search (issue #1329): which objects a typed query finds, for the toolbar's search box. The matching itself is the SDK's
   // (host.util.text: every word typed, any case); this file only says where to look. The page defines `searchText` ahead of this
-  // code, as Research does, and a page that has none (the dashboard widget) never searches.
+  // code, as Research does, and a page that has none never searches.
   const tvSearch = typeof searchText !== 'undefined' ? searchText : null;
 
   // What an object is searched by: what its card shows. `nameOf(key)` is the name of an owner.

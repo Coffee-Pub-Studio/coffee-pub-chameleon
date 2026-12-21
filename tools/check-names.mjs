@@ -481,7 +481,7 @@ function wordsCheck() {
       id: 'demo', name: 'Space Demo', scope: ['space'], description: 'Notes for each space, shared with every {member}.',
       permissions: [{ key: 'space_edit', label: 'Edit the notes in {a space}' }, { key: 'x', label: 'Invite guests' }],
       settings: [{ key: 'spaceNote', label: 'Note', help: 'Shown to the moderator.', options: [{ value: 'module', label: 'Per {module}', help: 'One per {a modules}' }] }],
-      surfaces: { widget: { title: 'Your spaces' } },
+      surfaces: { destination: [{ label: 'Your spaces' }] },
       events: { publishes: [{ name: 'space-done', label: 'A {space} finished' }] },
       refs: { produces: [{ kind: 'note', name: 'Object' }] },
     }, null, 2);

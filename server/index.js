@@ -12172,7 +12172,7 @@ function faSvg(style, name) {
   return null;
 }
 
-// A Font Awesome icon as inline SVG, by style and name, for a module's widget in a sandboxed frame (which cannot
+// A Font Awesome icon as inline SVG, by style and name, for a module in a sandboxed frame (which cannot
 // load the icon font). Anyone may ask, signed in or not, as for the icon font itself (/fa/css, /fa/webfonts), so a
 // space's guests, whose pages carry no session, get their icons too.
 app.get('/api/icons/:style/:name', (req, res) => {
@@ -14299,7 +14299,7 @@ app.get('/api/backgrounds', (req, res) => {
 });
 
 // Every enabled module with a page of its own (surfaces.page, mounted for the environment) that this viewer may read,
-// widget or not: the top bar's module menu, and public/module.js's way to find a module's page at all. A manifest's
+// the top bar's module menu, and public/module.js's way to find a module's page at all. A manifest's
 // surfaces.page.nav is no longer read (plan-primary-nav.md, decision 12): every page is listed, so `nav` is always
 // true, kept only for the pages that still filter on it until the bar is redrawn.
 // Home lists every enabled module, whatever its template names (plan-template-modules.md, decision 3: the enabled list is the
@@ -14311,30 +14311,8 @@ app.get('/api/modules/nav', (req, res) => {
   res.json({
     modules: modules.enabledAll()
       .filter(({ manifest }) => manifest.scope.includes('environment') && manifest.surfaces.page && moduleCan(manifest, perms, 'read'))
-      .map(({ manifest, entry }) => ({ id: manifest.id, ...shownModule(manifest), version: manifest.version, scope: manifest.scope, runMode: modules.runModeOf(entry), page: manifest.surfaces.page.entry, widget: Boolean(manifest.surfaces.widget), nav: true, phoneMode: phoneModeOf(manifest) })),
+      .map(({ manifest, entry }) => ({ id: manifest.id, ...shownModule(manifest), version: manifest.version, scope: manifest.scope, runMode: modules.runModeOf(entry), page: manifest.surfaces.page.entry, nav: true, phoneMode: phoneModeOf(manifest) })),
   });
-});
-
-// The widgets for the dashboard on the rooms page: enabled modules with a surfaces.widget that this person may
-// read, in the order the modules ask for. A guest has no dashboard. `href`: where the tile's heading goes, the module's
-// page, or the destination it is a part of while that is shown (plan-calendar-destination.md, decision 16), with
-// #panel=<module id> for a panel.
-app.get('/api/modules/widgets', (req, res) => {
-  const who = moduleViewer(req);
-  if (!who?.user) return res.json({ widgets: [] });
-  const perms = modulePerms(who, null);
-  const ctx = destinationContext(who);
-  const widgets = modules.enabledAll()
-    .filter(({ manifest }) => manifest.scope.includes('environment') && manifest.surfaces.widget && moduleCan(manifest, perms, 'read'))
-    .map(({ manifest, entry }) => ({
-      id: manifest.id, ...shownModule(manifest), version: manifest.version, scope: manifest.scope, runMode: modules.runModeOf(entry),
-      // The widget's own title stays its own (plan decision 9: a display name replaces the module's name, not a widget's
-      // label); a widget with none takes the module's name, as shown.
-      title: manifest.surfaces.widget.title || shownModule(manifest).name, size: manifest.surfaces.widget.size, order: manifest.surfaces.widget.order, entry: manifest.surfaces.widget.entry,
-      href: widgetHref(manifest.id, ctx),
-    }))
-    .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
-  res.json({ widgets });
 });
 
 // --- destinations (plan-calendar-destination.md, plan-map-destination.md; the rules are server/destinations.js) ------------
@@ -14397,9 +14375,9 @@ function destinationPathOf(moduleId, ctx) {
   return destinations.destinationOfModule(moduleId, ctx)?.dest.path || null;
 }
 
-// Where a tile's heading goes: the module's page; the destination while the module is part of a shown one, with
+// Where a module's page leads: the module's page; the destination while the module is part of a shown one, with
 // #panel=<module id> when it is a panel there (not the main), so the page opens that panel or phone tab.
-function widgetHref(moduleId, ctx) {
+function destinationHref(moduleId, ctx) {
   const shown = ctx && destinationPageReady() ? destinations.destinationOfModule(moduleId, ctx) : null;
   if (!shown) return `/modules/${encodeURIComponent(moduleId)}`;
   return shown.main.manifest.id === moduleId ? shown.dest.path : `${shown.dest.path}#panel=${encodeURIComponent(moduleId)}`;
@@ -18014,7 +17992,7 @@ app.get('/modules/:id', (req, res) => {
       const asked = new URL(req.originalUrl, 'http://same.origin');
       // A panel (not the main) is named, so the destination opens on it: #panel=<module id>, as a tile's heading does.
       // The main keeps the bare address, and with it the browser keeps the address's own #day= or #ref=.
-      const partHash = widgetHref(req.params.id, dctx).slice(to.length);
+      const partHash = destinationHref(req.params.id, dctx).slice(to.length);
       return res.redirect(`${to}${asked.search}${/^#panel=[A-Za-z0-9_%-]+$/.test(partHash) ? partHash : ''}`);
     }
   }

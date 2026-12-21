@@ -8,8 +8,8 @@
     "hash": "22fdd5f049f3f55a"
   },
   "calendar": {
-    "version": "1.24.67",
-    "hash": "9619e6676f478085"
+    "version": "1.24.68",
+    "hash": "a6e7dc7e57607cf5"
   },
   "documents": {
     "version": "0.12.34",
@@ -28,8 +28,8 @@
     "hash": "a74a9e3c298f6531"
   },
   "polls": {
-    "version": "1.15.46",
-    "hash": "a5e719064eb72842"
+    "version": "1.15.47",
+    "hash": "320c1730dafad481"
   },
   "research": {
     "version": "0.4.45",
@@ -48,12 +48,12 @@
     "hash": "e1cb235588c1a431"
   },
   "todo": {
-    "version": "1.15.46",
-    "hash": "18e28f92fbc3cae8"
+    "version": "1.15.47",
+    "hash": "7bde53067f57cdd5"
   },
   "travel": {
-    "version": "0.16.58",
-    "hash": "5caaa17af3436dcc"
+    "version": "0.16.59",
+    "hash": "846ce12bada088f9"
   },
   "vault": {
     "version": "0.4.13",

@@ -45,8 +45,6 @@
   }
   const MODS = SRC.modules || {}; // id -> { files: [{ file, text }] }
   const pageFiles = (id) => ((MODS[id] && MODS[id].files) || []).filter((f) => f.page !== false);
-  const widgetFiles = (id) => ((MODS[id] && MODS[id].files) || []).filter((f) => /-widget\.css$/.test(f.file));
-  const widgetCss = (id) => widgetFiles(id).map((f) => f.text).join('\n');
   const modCss = (id) => pageFiles(id).map((f) => f.text).join('\n');
 
   // ---- the stylesheets as parsed rules (any origin, even from disk) ----
@@ -85,7 +83,6 @@
   function ctxLabel(ctx) {
     if (ctx === 'app') return 'An app page (public/style.css, the theme and public/sdk/system.css)';
     if (ctx === 'host') return 'A module page (public/sdk/system.css and public/sdk/host.css)';
-    if (ctx.startsWith('widget:')) return `The ${ctx.slice(7)} dashboard widget (system.css, host.css and its widget stylesheet)`;
     return `The ${ctx.slice(4)} module (system.css, host.css and its own stylesheet)`;
   }
   // The menu's and the more button's CSS is a string inside host.js (UI_CSS), added to a module's page when the SDK starts.
@@ -95,14 +92,12 @@
   function ctxSheets(ctx) {
     if (ctx === 'app') return [text['style.css'], text['theme.css'], text['system.css']];
     if (ctx === 'host') return [text['system.css'], text['host.css'], uiCss()];
-    if (ctx.startsWith('widget:')) return [text['system.css'], text['host.css'], uiCss(), widgetCss(ctx.slice(7))];
     return [text['system.css'], text['host.css'], uiCss(), modCss(ctx.slice(4))];
   }
   const SYS = { file: 'public/sdk/system.css', get text() { return text['system.css']; } };
   function ctxFiles(ctx) {
     if (ctx === 'app') return [{ file: 'public/style.css', text: text['style.css'] }, { file: 'public/theme.css', text: text['theme.css'] }, SYS];
     if (ctx === 'host') return [SYS, { file: 'public/sdk/host.css', text: text['host.css'] }];
-    if (ctx.startsWith('widget:')) return [SYS, { file: 'public/sdk/host.css', text: text['host.css'] }, ...widgetFiles(ctx.slice(7)).map((f) => ({ file: f.file, text: f.text }))];
     return [SYS, { file: 'public/sdk/host.css', text: text['host.css'] }, ...pageFiles(ctx.slice(4)).map((f) => ({ file: f.file, text: f.text }))];
   }
   // "file:line" of the first rule whose selector starts with `sel`, searched last file first (the module's own rule wins over the base).

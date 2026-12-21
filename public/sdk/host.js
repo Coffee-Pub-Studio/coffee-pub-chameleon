@@ -6629,8 +6629,8 @@
       // find bar registered the key stays the browser's. In the bar Enter is Next and Shift+Enter Previous, Escape closes, and the
       // keyboard goes back to where it was. Next after the last match is the first again. After a replace the bar looks again and shows
       // the next match. Call refresh() when what you show changed while the bar is open (an edit, another view). A module has one find
-      // bar: a second call replaces the first. Nothing is drawn where the module has no frame of its own (a destination's part, a
-      // dashboard widget): open() then resolves false.
+      // bar: a second call replaces the first. Nothing is drawn where the module has no frame of its own (a destination's part):
+      // open() then resolves false.
       findBar: (adapter) => {
         if (!adapter || typeof adapter.matches !== 'function' || typeof adapter.mark !== 'function' || typeof adapter.clear !== 'function') throw new Error('host.ui.findBar needs an adapter with matches, mark and clear');
         if (finder) finder.destroy();
@@ -6732,8 +6732,8 @@
       // look: call refresh() when the selection or what you show changes (it is cheap and batched), and use canAdd() for a toolbar
       // button's `disabled`. isOpen() and onToggle(fn) are the find bar's: fn(open) once per change, by any cause; a module that
       // reloads starts closed. The adapter's calls are batched (a burst of changes is one look) and each may throw without breaking the
-      // column. A module has one: a second call replaces the first. Where the module has no frame of its own (a destination's part, a
-      // dashboard widget) `ready` resolves false. Comments are never in Print, Save as Markdown, Save as image or a shared page.
+      // column. A module has one: a second call replaces the first. Where the module has no frame of its own (a destination's part)
+      // `ready` resolves false. Comments are never in Print, Save as Markdown, Save as image or a shared page.
       comments: (adapter) => {
         const problem = commentsAdapterProblem(adapter);
         if (problem) throw new Error(problem);
@@ -7253,8 +7253,7 @@
     },
 
     // The module's own page. `open(hash, { newTab })` asks the host to open it at a place in it ("day=2026-09-24":
-    // letters, digits and = & _ . : , - only), which a widget uses for a click that means "show me this in full" (on
-    // home, where the tile's heading goes: the destination it is a part of while that shows); `newTab: true` for a click
+    // letters, digits and = & _ . : , - only), which a module uses for a click that means "show me this in full"; `newTab: true` for a click
     // that asked for a new tab (Ctrl or Cmd, the middle button);
     // `onHash(fn)` is called on the page with that place when it is opened that way (and again if it changes).
     page: {
@@ -7843,7 +7842,7 @@
     // host's menu, a category's leaves in a flyout beside it (a drill-in on a phone). A pick arrives as the 'add' event
     // { id }. An empty list takes the "+" away: send one for a person who may not add. The host draws it wherever the
     // module is drawn (a window's titlebar, popped out too, the page bar on the module's own page and on a destination's
-    // page, a composite's titlebar on a space's canvas) and resolves true; only a dashboard widget answers false.
+    // page, a composite's titlebar on a space's canvas) and resolves true; only a destination's part answers false.
     // Detect it with `if (host.add)`.
     add: {
       set: (entries) => call('add.set', { entries }),
@@ -7857,7 +7856,7 @@
     // The others are the words at the start, a dot between, cut with an ellipsis when the bar is too narrow. Nothing in it
     // is a button. The host reads the non-quiet text out politely once it has been still a moment, and draws nothing for
     // the same items again, so call it on every render. set([]) hides it. Resolves true wherever the module is drawn (a
-    // window, popped out too, its own page, a destination's page, a composite's window); only a dashboard widget answers
+    // window, popped out too, its own page, a destination's page, a composite's window); only a destination's part answers
     // false. Detect it with `if (host.status)`.
     status: {
       set: (items) => call('status.set', { items }),
@@ -7870,7 +7869,7 @@
     // host.objects.make, which a pick opens; none, a pick opens your module). The host keeps your last report for a
     // week, per person and space, so call it when you run and after each change; calling again with the same words
     // changes nothing. clear() drops it. Both resolve true when kept, false where there is no space (a module's
-    // page outside a space, a dashboard widget, a guest) or this role may not write in the module; a bad shape rejects
+    // page outside a space, a guest) or this role may not write in the module; a bad shape rejects
     // with a sentence. Detect it with `if (host.attention)`.
     attention: {
       set: (report) => call('attention.set', report || {}),
@@ -7889,7 +7888,7 @@
     // ("Today", "Tomorrow", "Fri", "Oct 21") and leaves the fact out once that day has passed, so never put a relative
     // day in `text` yourself. The strip shows up to three. Call it when you run and
     // after each change; the same list again changes nothing. set([]) or clear() drops them. Both resolve true when
-    // kept, false where there is no space (a module's page outside a space, a dashboard widget, a guest) or this role
+    // kept, false where there is no space (a module's page outside a space, a guest) or this role
     // may not write in the module; a bad shape rejects with a sentence. Detect it with `if (host.facts)`.
     facts: {
       set: (list) => call('facts.set', { facts: Array.isArray(list) ? list : [] }),
@@ -7903,7 +7902,7 @@
     // there, before a line and the host's standard actions), as do the icons past five and any the title bar has no room
     // for; `danger: true` (a destructive action) is always last in that menu, in red. A click arrives as the 'header' event
     // with its id. Resolves true wherever the module is drawn (a window, its own page, a destination's page, a composite's
-    // window); only a dashboard widget answers false.
+    // window); only a destination's part answers false.
     //
     // `zone: 'start'` (the word host.toolbar.set uses) draws the icon at the start of the title bar, before the module's icon
     // and the title: the place for a Back. It is the same icon button and the same 'header' event; `title` is its name and
@@ -7942,8 +7941,7 @@
     //     toolbar or status bar, on white in the light colours, laid out as pages by the browser: your @media print, @page
     //     (else a 12 mm margin), break-inside, break-before and repeated <thead> work, in the page and in a frame (where
     //     your own page prints itself). You hear 'printed' when the page is back.
-    // Resolves true wherever the module has a frame (a window, popped out, its own page); false on a destination's part
-    // and a dashboard widget.
+    // Resolves true wherever the module has a frame (a window, popped out, its own page); false on a destination's part.
     standard: {
       set: (spec) => setStandard(spec),
     },
@@ -8063,7 +8061,7 @@
     // folds. `zone` is 'start' (the left, the default) or 'end'; any other value is ignored.
     // Your view switches and toolbar buttons (host.ui.viewSwitch, host.ui.toolbarButton) come first, then your items;
     // call set on every render (the same row is not drawn twice). Resolves true wherever the module is drawn; only a
-    // dashboard widget answers false.
+    // destination's part answers false.
     toolbar: {
       set: (items) => { ownToolbar = Array.isArray(items) ? items : []; return drawToolbar(); },
     },

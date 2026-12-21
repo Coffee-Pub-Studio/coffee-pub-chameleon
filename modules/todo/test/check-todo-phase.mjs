@@ -115,7 +115,7 @@ await test('the manifest: the task summary maps phase to the stored phase, and t
   assert.equal(task.summary.phase, 'phase');
   assert.equal(task.summary.done, 'done', 'the count needs both');
   const { cleanManifest } = createRequire(import.meta.url)('../../../server/modules.js');
-  const files = new Set([manifest.surfaces.page.entry, manifest.surfaces.canvas.entry, manifest.surfaces.widget.entry]);
+  const files = new Set([manifest.surfaces.page.entry, manifest.surfaces.canvas.entry]);
   const kept = cleanManifest(JSON.parse(JSON.stringify(manifest)), files).refs.produces.find((r) => r.kind === 'task').summary;
   assert.equal(kept.phase, 'phase');
   assert.equal(kept.done, 'done');

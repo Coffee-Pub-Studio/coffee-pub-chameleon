@@ -386,7 +386,7 @@ test('a pulled-in cost takes the category its source names: by name, any case, e
 });
 
 test('the Planner names its categories in plain words, and the server keeps them', () => {
-  const tm = cleanManifest(JSON.parse(read('modules/travel/module.json')), new Set(['module.json', 'page.html', 'canvas.html', 'travel.html', 'widget.html', 'travel-widget.html']));
+  const tm = cleanManifest(JSON.parse(read('modules/travel/module.json')), new Set(['module.json', 'page.html', 'canvas.html', 'travel.html']));
   const plan = tm.refs.produces.find((k) => k.kind === 'plan');
   assert.equal(plan.summary.category, 'category');
   assert.deepEqual(plan.categoryNames, { travel: 'Travel', journey: 'Travel', stay: 'Lodging', eat: 'Food', do: 'Activities', other: 'Other' });
@@ -394,7 +394,7 @@ test('the Planner names its categories in plain words, and the server keeps them
   for (const w of new Set(Object.values(plan.categoryNames))) assert.ok(names.includes(w), `${w} is a default Budget category`);
   const bad = JSON.parse(read('modules/travel/module.json'));
   bad.refs.produces[1].summary.category = undefined;
-  assert.throws(() => cleanManifest(bad, new Set(['module.json', 'page.html', 'canvas.html', 'travel.html', 'widget.html', 'travel-widget.html'])), /categoryNames needs a summary.category/);
+  assert.throws(() => cleanManifest(bad, new Set(['module.json', 'page.html', 'canvas.html', 'travel.html'])), /categoryNames needs a summary.category/);
 });
 
 test('a booking with an actual is paid (its estimate only shown); with only an estimate it is planned, not spent', () => {

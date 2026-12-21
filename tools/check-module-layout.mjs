@@ -11,7 +11,7 @@
  *   - style a <header>, or set padding, margin, height or min-height on html, body, .app, #app or the slot, or on a class
  *     named for a band (titlebar, toolbar, tabs, page-bar, status-line);
  *   - draw a bar of its own in markup (a <header>, an element with a band class, a host.toolbar.set fallback).
- * Dashboard widget files (*-widget.*) and the vendored MapLibre library are not read.
+ * The vendored MapLibre library is not read.
  *
  * What is still there today is on tools/check-module-layout-allow.json: { module, selector, reason, count }. A finding with no
  * entry fails, as does one over its entry's count; an entry with no reason, for a module that is not there, or that allows more
@@ -36,7 +36,7 @@ export function scanModuleDir(dir) {
   if (!fs.existsSync(src)) return null;
   const id = path.basename(dir);
   const files = fs.readdirSync(src)
-    .filter((f) => /\.(css|html|js)$/.test(f) && !/-widget\./.test(f) && !/maplibre/i.test(f))
+    .filter((f) => /\.(css|html|js)$/.test(f) && !/maplibre/i.test(f))
     .map((f) => ({ name: `modules/${id}/src/${f}`, kind: f.slice(f.lastIndexOf('.') + 1), text: fs.readFileSync(path.join(src, f), 'utf8') }));
   return tally(scanSources(files));
 }
@@ -150,9 +150,8 @@ function selfTest() {
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'bad.css'), '.sdk-card { padding: 9px }\n');
     fs.writeFileSync(path.join(dir, 'bad.html'), '<header class="bar"></header>\n');
-    fs.writeFileSync(path.join(dir, 'bad-widget.css'), '.sdk-card { padding: 9px }\n');
     const found = scanModules(tmp);
-    assert.deepEqual([...found.get('bad')].sort(), [['.sdk-card', 1], ['markup: <header>', 1]], 'the planted module is read, its widget is not');
+    assert.deepEqual([...found.get('bad')].sort(), [['.sdk-card', 1], ['markup: <header>', 1]], 'the planted module is read');
     // the allow-list rules
     const ok = { entries: [{ module: 'bad', selector: '.sdk-card', reason: 'because', count: 1 }, { module: 'bad', selector: 'markup: <header>', reason: 'because', count: 1 }] };
     assert.equal(compare(found, ok).problems.length, 0, 'an exact list passes');

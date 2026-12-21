@@ -1,7 +1,7 @@
 {
   "id": "polls",
   "name": "Polls",
-  "version": "1.15.46",
+  "version": "1.15.47",
   "icon": "square-poll-vertical",
   "color": "purple",
   "description": "Quick polls and votes for the whole {environment} and for each {space}, with live results.",
@@ -24,12 +24,6 @@
         "dock",
         "float"
       ]
-    },
-    "widget": {
-      "entry": "widget.html",
-      "title": "Need your vote",
-      "size": "small",
-      "order": 30
     }
   },
   "permissions": [

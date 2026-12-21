@@ -335,7 +335,6 @@
   {"kind":"route","method":"GET","path":"/api/modules/activity","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/api/backgrounds","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/api/modules/nav","name":null,"part":null},
-  {"kind":"route","method":"GET","path":"/api/modules/widgets","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/api/destinations","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/api/destinations/:id","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/api/ai","name":null,"part":null},

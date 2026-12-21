@@ -257,14 +257,13 @@ async function startServer(root, extraEnv = {}) {
   return { call, signIn, stop, root };
 }
 
-// Two stand-in modules: one with the calendar's main and a panel, one with a panel only, each with a page, a canvas
-// and a tile, the edit permission guarding writes, and the schedule and notify hooks.
-function writeModule(id, parts, { tile = true, ...extra } = {}) {
+// Two stand-in modules: one with the calendar's main and a panel, one with a panel only, each with a page and a canvas, the edit permission guarding writes, and the schedule and notify hooks.
+function writeModule(id, parts, extra = {}) {
   const root = path.join(base, 'mods', id);
   fs.mkdirSync(path.join(root, 'src'), { recursive: true });
   fs.writeFileSync(path.join(root, 'module.json'), JSON.stringify({
     id, name: id, version: '1.0.0', scope: ['environment', 'space'], icon: 'circle',
-    surfaces: { page: { entry: `${id}.html` }, canvas: { entry: `${id}.html` }, ...(tile ? { widget: { entry: 'widget.html', title: id } } : {}), destination: parts },
+    surfaces: { page: { entry: `${id}.html` }, canvas: { entry: `${id}.html` }, destination: parts },
     ...extra,
     permissions: [
       { key: 'view', label: 'See it', default: { member: true, moderator: true, guest: true } },
@@ -274,11 +273,9 @@ function writeModule(id, parts, { tile = true, ...extra } = {}) {
     hooks: { schedule: true, notify: true },
   }));
   const html = '<!DOCTYPE html><html><head><style>/*__CSS__*/</style></head><body><script>/*__JS__*/</script></body></html>';
-  for (const name of [id, `${id}-widget`]) {
-    fs.writeFileSync(path.join(root, 'src', `${name}.html`), html);
-    fs.writeFileSync(path.join(root, 'src', `${name}.css`), '');
-    fs.writeFileSync(path.join(root, 'src', `${name}.js`), '');
-  }
+  fs.writeFileSync(path.join(root, 'src', `${id}.html`), html);
+  fs.writeFileSync(path.join(root, 'src', `${id}.css`), '');
+  fs.writeFileSync(path.join(root, 'src', `${id}.js`), '');
   return buildModule(root).zip;
 }
 // The calendar's main asks the panel to set a task's due date (as the Calendar asks To-do's setTaskDue on a drop).
@@ -297,7 +294,6 @@ const listZip = writeModule('dest-list', [{ id: 'todo', part: 'main', entry: 'de
 // The map's two: a main that draws from a map file (an environment `files` setting) and reads others' objects, with no
 // tile; a panel that keeps pins (a kind with a place), with a tile.
 const globeZip = writeModule('dest-globe', [{ id: 'map', part: 'main', entry: 'dest-globe.html' }], {
-  tile: false,
   settings: [{ key: 'map', label: 'Map files', type: 'files', folder: 'map-tiles', scope: 'environment', default: [] }],
   refs: { consumes: ['*'] },
 });
@@ -315,11 +311,9 @@ const pinsZip = writeModule('dest-pins', [{ id: 'map', part: 'panel', entry: 'de
 // plan-timesheets-invoicing.md (#1640): a module of hours whose entries show what points at them, and one that reads billable
 // work (`"billable": true`) and links its bills to the entries.
 const hoursZip = writeModule('dest-hours', undefined, {
-  tile: false,
   refs: { produces: [{ kind: 'entry', name: 'Entry', key: 'entry:{id}', backlinks: true, summary: { title: 'title' } }] },
 });
 const billsZip = writeModule('dest-bills', undefined, {
-  tile: false,
   billable: true,
   refs: { produces: [{ kind: 'bill', name: 'Bill', key: 'bill:{id}', summary: { title: 'title' } }], consumes: ['dest-hours:entry'] },
 });
@@ -352,7 +346,12 @@ try {
   const [aliceT, bobT, carolT] = [await signIn('alice', 'memberpass1234'), await signIn('bob', 'memberpass1234'), await signIn('carol', 'memberpass1234')];
   const role = async (patch) => assert.equal((await call('PATCH', '/api/roles/member', { token: admin, body: patch })).status, 200);
   const shown = async (token) => (await call('GET', '/api/destinations', { token })).json.destinations.map((d) => d.id);
-  const hrefs = async (token) => Object.fromEntries((await call('GET', '/api/modules/widgets', { token })).json.widgets.map((w) => [w.id, w.href]));
+  // Where a module's page leads for this person (the address /modules/<id> answers with, or itself when it stays): the
+  // destination while it is a part of a shown one, with #panel=<module id> for a panel.
+  const hrefs = async (token, ids) => Object.fromEntries(await Promise.all(ids.map(async (id) => {
+    const r = await call('GET', `/modules/${id}`, { token });
+    return [id, r.status === 302 ? r.location : `/modules/${id}`];
+  })));
   const goes = async (urlPath, token) => {
     const r = await call('GET', urlPath, { token });
     return r.status === 302 ? r.location : r.status;
@@ -370,7 +369,7 @@ try {
     assert.equal((await call('GET', '/api/destinations/calendar', { token: aliceT })).status, 404);
     assert.equal(await goes('/modules/dest-dates', aliceT), 200);
     assert.equal(await goes('/modules/dest-tasks', aliceT), 200);
-    assert.deepEqual(await hrefs(aliceT), { 'dest-dates': '/modules/dest-dates', 'dest-tasks': '/modules/dest-tasks' });
+    assert.deepEqual(await hrefs(aliceT, ['dest-dates', 'dest-tasks']), { 'dest-dates': '/modules/dest-dates', 'dest-tasks': '/modules/dest-tasks' });
     assert.equal(await goes('/calendar', aliceT), '/');
     assert.equal(await goes('/map', aliceT), '/', 'Show Map is off');
     const settings = (await call('GET', '/api/settings', { token: admin })).json.settings;
@@ -538,7 +537,7 @@ try {
     assert.equal(await goes(`/modules/dest-dates?space=${keep}&guest=${encodeURIComponent(guest)}`), 200, 'a guest\'s pop-out');
     // A main keeps the bare address (dest-dates is the main and a panel too); a panel's tile names it: #panel=<module id>.
     // The redirect itself carries no hash, so the browser keeps the address's own (#day=, #ref=).
-    assert.deepEqual(await hrefs(aliceT), { 'dest-dates': '/calendar', 'dest-tasks': '/calendar#panel=dest-tasks' });
+    assert.deepEqual(await hrefs(aliceT, ['dest-dates', 'dest-tasks']), { 'dest-dates': '/calendar', 'dest-tasks': '/calendar#panel=dest-tasks' });
   });
 
   await test('live: a panel off or unreadable at environment level is left out, and its page stays its own', async () => {
@@ -671,7 +670,7 @@ try {
     assert.deepEqual(await shown(aliceT), []);
     assert.equal(await goes('/modules/dest-dates', aliceT), 200);
     assert.equal(await goes('/calendar', aliceT), '/');
-    assert.deepEqual(await hrefs(aliceT), { 'dest-dates': '/modules/dest-dates', 'dest-tasks': '/modules/dest-tasks' });
+    assert.deepEqual(await hrefs(aliceT, ['dest-dates', 'dest-tasks']), { 'dest-dates': '/modules/dest-dates', 'dest-tasks': '/modules/dest-tasks' });
   });
 
   // --- the Map (plan-map-destination.md, Verify step 1) ---
@@ -695,7 +694,7 @@ try {
     assert.equal(await goes('/map', aliceT), '/');
     assert.equal(await goes('/modules/dest-globe', aliceT), 200);
     assert.equal(await goes('/modules/dest-pins', aliceT), 200);
-    assert.equal((await hrefs(aliceT))['dest-pins'], '/modules/dest-pins');
+    assert.equal((await hrefs(aliceT, ['dest-pins']))['dest-pins'], '/modules/dest-pins');
   });
 
   await test('map: only an owner turns Show Map on; with no map file it still does not show, and Manage says why', async () => {
@@ -745,8 +744,8 @@ try {
     assert.equal(await goes('/modules/dest-pins', aliceT), '/map#panel=dest-pins', 'a panel opens on itself');
     assert.equal(await goes(`/modules/dest-globe?space=${keep}`, aliceT), 200);
     assert.equal(await goes(`/modules/dest-pins?space=${keep}&popout=1`, aliceT), 200);
-    assert.equal((await hrefs(aliceT))['dest-pins'], '/map#panel=dest-pins');
-    assert.equal((await hrefs(aliceT))['dest-dates'], '/modules/dest-dates', 'the calendar\'s tiles are their own while it is off');
+    assert.equal((await hrefs(aliceT, ['dest-pins']))['dest-pins'], '/map#panel=dest-pins');
+    assert.equal((await hrefs(aliceT, ['dest-dates']))['dest-dates'], '/modules/dest-dates', 'the calendar\'s tiles are their own while it is off');
   });
 
   await test('map: the main\'s map file answers at environment scope, by range', async () => {
@@ -1196,7 +1195,7 @@ try {
     fs.renameSync(`${mapFile}.away`, mapFile);
     assert.equal(await goes('/modules/dest-globe', aliceT), 200);
     assert.equal(await goes('/modules/dest-pins', aliceT), 200);
-    assert.equal((await hrefs(aliceT))['dest-pins'], '/modules/dest-pins');
+    assert.equal((await hrefs(aliceT, ['dest-pins']))['dest-pins'], '/modules/dest-pins');
   });
   // plan-todo-list.md, step 1: the todo destination, live. A module that is To-do's main (todo) and a panel in the Calendar.
   await test('todo: /todo and its entry only while Show To-do is on and a main is enabled; its module page leads there', async () => {
@@ -1222,17 +1221,17 @@ try {
     assert.deepEqual([one.json.id, one.json.main.module.id, one.json.main.part], ['todo', 'dest-list', 'main']);
     assert.equal((await call('GET', `/api/destinations/todo?space=${keep}`, { token: aliceT })).status, 200);
     assert.equal(await goes(`/todo?space=${keep}`, aliceT), 200);
-    assert.equal((await hrefs(aliceT))['dest-list'], '/todo', 'its tile leads to /todo');
+    assert.equal((await hrefs(aliceT, ['dest-list']))['dest-list'], '/todo', 'its tile leads to /todo');
     // With the Calendar shown too, the module still leads to /todo (its main), not to its panel in the Calendar.
     await setOption(true);
     assert.deepEqual(await shown(aliceT), ['calendar', 'todo']);
-    assert.equal((await hrefs(aliceT))['dest-list'], '/todo');
-    assert.equal((await hrefs(aliceT))['dest-tasks'], '/calendar#panel=dest-tasks', 'a panel-only module still leads to the Calendar');
+    assert.equal((await hrefs(aliceT, ['dest-list']))['dest-list'], '/todo');
+    assert.equal((await hrefs(aliceT, ['dest-tasks']))['dest-tasks'], '/calendar#panel=dest-tasks', 'a panel-only module still leads to the Calendar');
     await setOption(false);
     assert.equal((await call('PATCH', '/api/settings', { token: admin, body: { showTodo: false } })).status, 200);
     assert.deepEqual(await shown(aliceT), []);
     assert.equal(await goes('/todo', aliceT), '/');
-    assert.equal((await hrefs(aliceT))['dest-list'], '/modules/dest-list');
+    assert.equal((await hrefs(aliceT, ['dest-list']))['dest-list'], '/modules/dest-list');
     assert.equal((await call('GET', `/api/destinations/todo?space=${keep}`, { token: aliceT })).status, 200, 'the view of a space does not ask the option');
   });
 } finally {
@@ -1268,9 +1267,7 @@ try {
     const id = d.json.main.module.id;
     const page = await call('GET', '/calendar', { token: admin });
     assert.deepEqual([page.status, page.location], [302, '/']);
-    assert.equal((await call('GET', `/modules/${id}`, { token: admin })).status, 200);
-    const tiles = (await call('GET', '/api/modules/widgets', { token: admin })).json.widgets;
-    assert.ok(tiles.length && tiles.every((w) => w.href === `/modules/${w.id}`), JSON.stringify(tiles.map((w) => w.href)));
+    assert.equal((await call('GET', `/modules/${id}`, { token: admin })).status, 200, 'the module\'s own page stays its own (no redirect)');
   });
 } finally {
   await server?.stop();

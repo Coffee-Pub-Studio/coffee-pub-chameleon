@@ -63,7 +63,7 @@ test('a decision is searched by its title, line, kind and module', () => {
   assert.ok(decisionHit('polls', poll));
   assert.ok(!decisionHit('hotel', poll));
 });
-test('a page with no matcher (the widget) never searches', () => {
+test('a page with no matcher never searches', () => {
   assert.equal(none.searchOn('tap'), false);
   assert.equal(none.searchHit('tap', flight, nameOf), true);
 });

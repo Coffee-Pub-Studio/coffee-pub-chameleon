@@ -1770,7 +1770,7 @@ test('a module page opened from home while present in a space slides over the sp
   // An object out of a space goes the same way, never straight to location.href; Home draws no tiles any more.
   assert.ok(!/location\.href = `\/modules/.test(dash), 'dashboard.js never navigates to a module page directly');
   assert.match(dash, /openModulePage\(to\.href\);/, 'an object out of a space goes through openModulePage');
-  assert.ok(!/mountModule|api\/modules\/widgets|dashboard-widget/.test(dash), 'Home mounts no tiles (plan-home-vision.md)');
+  assert.ok(!/mountModule|dashboard-widget/.test(dash), 'Home mounts no tiles (plan-home-vision.md)');
 });
 
 // Home opens an object (Today's rows, dashboard.js openRef): one in a space goes into that space with its module open on it
@@ -1817,16 +1817,6 @@ test('Home: an object opens in its space, else its module\'s page', () => {
   const sdk = fs.readFileSync(path.join(ROOT, 'public/sdk/host.js'), 'utf8');
   assert.match(sdk, /open: \(ref, o\) => call\('objects\.open', \{ ref, newTab: Boolean\(o && o\.newTab\), \.\.\.\(o && Array\.isArray\(o\.list\)/); // o.list: the file window's other files
   assert.match(sdk, /open: \(hash, o\) => call\('page\.open', \{ hash, newTab: Boolean\(o && o\.newTab\) \}\)/);
-  // The two tiles ask for a new tab on Ctrl, Cmd, Shift or the middle button, for a day, an event and a task.
-  for (const [id, sel] of [['calendar', 'data-event'], ['todo', 'data-task']]) {
-    const w = fs.readFileSync(path.join(ROOT, `modules/${id}/src/${id}-widget.js`), 'utf8');
-    assert.match(w, /const newTab = Boolean\(e\.ctrlKey \|\| e\.metaKey \|\| e\.shiftKey \|\| e\.button === 1\);/, `${id}: a new tab on a modifier or the middle button`);
-    assert.match(w, /root\.addEventListener\('auxclick', \(e\) => \{ if \(e\.button === 1\) opened\(e\); \}\);/, `${id}: the middle button`);
-    assert.match(w, /host\.objects\.open\([^\n]*\{ newTab \}\)/, `${id}: the object, with the wish`);
-    assert.match(w, /if \(e\.key !== 'Enter' \|\| !\(e\.ctrlKey \|\| e\.metaKey\)/, `${id}: Ctrl or Cmd + Enter from the keyboard`);
-    assert.ok(w.includes(`'${sel}'`) || w.includes(`[${sel}]`), `${id}: its objects`);
-  }
-  assert.match(fs.readFileSync(path.join(ROOT, 'modules/calendar/src/calendar-widget.js'), 'utf8'), /host\.page\.open\('day=' \+ day\.dataset\.day, \{ newTab \}\)/, 'calendar: a day, with the wish');
 });
 
 // The space page's own functions, cut from the source and run against stand-ins: home over the space, and a page over it.

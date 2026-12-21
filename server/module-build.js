@@ -140,7 +140,7 @@ function buildModule(dir) {
       .replace('/*__CSS__*/', () => (name === owner ? lib.css + '\n' : '') + read(name, 'css'))
       .replace('/*__JS__*/', () => read(name, 'js').replace('/*__LIB__*/', () => lib.js).replace(/<\/script/gi, '<\\/script'));
   };
-  // The page and the panel are one file; a dashboard widget is its own (src/<id>-widget.*), and so is a keyed
+  // The page and the panel are one file; a keyed
   // page (src/<id>-keyed.*) -- a transparent box for something like OBS is a different page from the module's
   // own, not a variant of it. Both share the same lib.
   // Built only when a surface needs it: a service-only module (no surfaces) has no page.
@@ -156,7 +156,7 @@ function buildModule(dir) {
     // A destination part whose entry is `<part>.html` is its own page when src/<id>-<part>.html exists (Maps' list part, list.html).
     const partPage = surface === 'destination' ? `${manifest.id}-${path.basename(def.entry, '.html')}` : null;
     const own = partPage && partPage !== manifest.id && srcFiles.includes(`${partPage}.html`) ? partPage : null;
-    files.push([def.entry, Buffer.from(surface === 'widget' ? build(`${manifest.id}-widget`) : surface === 'keyed' ? build(`${manifest.id}-keyed`) : own ? build(own, own) : shared())]);
+    files.push([def.entry, Buffer.from(surface === 'keyed' ? build(`${manifest.id}-keyed`) : own ? build(own, own) : shared())]);
   }
   // A module that carries actions on the server (actions.server) carries the library the runner loads, under src/ as it is in the
   // source folder (plan-agent-server-actions.md, sections 8 and 9): the files the runner hashes and loads, without those only the

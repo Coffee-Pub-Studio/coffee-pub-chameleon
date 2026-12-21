@@ -240,8 +240,8 @@ try {
     const space = (await call('POST', '/api/spaces', { token: admin, body: { name: 'Keep' } })).json.space.id;
     const inSpace = await call('GET', `/api/destinations/calendar?space=${space}`, { token: admin });
     assert.deepEqual(inSpace.json.panels.map((p) => p.module.id), ['calendar']);
-    const widgets = (await call('GET', '/api/modules/widgets', { token: admin })).json.widgets;
-    assert.equal(widgets.find((w) => w.id === 'todo').href, '/modules/todo', 'the tile leads to the To-do\'s own page, not the Calendar');
+    const todoPage = await call('GET', '/modules/todo', { token: admin });
+    assert.equal(todoPage.status, 200, 'the To-do\'s own page does not lead to the Calendar');
     assert.equal((await save({ inCalendar: true })).status, 200);
     assert.deepEqual(await panels(), ['calendar', 'todo']);
   });
