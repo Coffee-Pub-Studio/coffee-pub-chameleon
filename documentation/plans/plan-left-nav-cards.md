@@ -17,7 +17,7 @@ came on 2026-12-20, in his words: "I was hoping to see an overall change to the 
 cards for each project you belong to down the left", and "we may need to extend our current system if needed, I do not
 want to box us in." The structure is still Model 6 of [plan-top-level-models](plan-top-level-models.md) (one column,
 your places above, the projects below); this plan changes how the project part looks and works, and replaces Model 6's
-dropdown switcher. Step 1 (the stored colour) is built locally and not pushed; nothing else is built. Drafted by
+dropdown switcher. Step 1 (the stored colour) is built and in review (PR 1952); nothing else is built. Drafted by
 product-planner, read as code only against `main` at `00d08694`; no page in the product was looked at live.
 
 The drawn contract is the exploration pages Thomas chose from (single HTML pages the project manager handed him, not in
@@ -49,7 +49,7 @@ What a card needs is mostly there already:
 | The order | Today's `spaces` rows are ordered already: needs first, then most new, then by `visited`, latest first |
 | The eight tones | `--tint-gold` to `--tint-pink`, set per theme through the `tone-*` roles (`design-theme.md`, "Tints"); a module's manifest names one as `color` |
 
-What did not exist: a colour per project. Step 1 adds it (built locally, not pushed).
+What did not exist: a colour per project. Step 1 adds it (built, in review as PR 1952).
 
 ## Decisions
 
@@ -87,6 +87,12 @@ What did not exist: a colour per project. Step 1 adds it (built locally, not pus
     colour reads the same on both.
 14. **The order of the cards changes live** (Thomas, 2026-12-21): a card rises the moment something needs it, but never
     moves a card under the pointer or focus. How it stays usable is in "The contract", "Live order".
+15. **With many quiet projects, the column scrolls as one** (Thomas, 2026-12-21). The deck has no cap and no "N more".
+    Find shows from about 12 projects. Reason: nothing is hidden, and Find handles a long list.
+16. **A project is a full cover card only when it needs the person or a call is live there** (Thomas, 2026-12-21).
+    Everything else is in the deck, including a project where others are just here. Reason: the cover stays a signal.
+17. **Find is in the first build; the wide cover picture comes later** (Thomas, 2026-12-21). Step 6 is in the first
+    build. Step 7 is not.
 
 Kept from [plan-top-level-models](plan-top-level-models.md), Model 6 (Thomas, 2026-12-20): your places at the top as
 chosen on the profile; with no project open no project is shown as current (nothing remembered as "last project used");
@@ -96,7 +102,7 @@ calls the rows in the cover card "modules"; in the product they are the project'
 
 ## The contract
 
-### The stored colour (server, step 1, built locally)
+### The stored colour (server, step 1, in review)
 
 - **Field:** `tone` on a space record. One of `gold`, `blue`, `green`, `teal`, `purple`, `red`, `orange`, `pink` (the
   theme's own list, `TONES` in `public/theme-colour.js`). Planner's lean on the name, taken as a small choice: `tone`, not
@@ -163,9 +169,9 @@ From top to bottom, inside the column:
 1. **Your places:** Today and the destinations the person keeps on, in their own white card, as Model 6 has them.
 2. **The Projects heading:** the space word's plural, a link to Home's cards, with the mark "N need you"
    (`otherNeedWords`'s rule) when any project needs the person.
-3. **Find** (step 6), shown from 12 projects: a field, "Find among N", that filters the cards and the deck by name in the
+3. **Find** (step 6, in the first build), shown from about 12 projects: a field, "Find among N", that filters the cards and the deck by name in the
    page. No new route.
-4. **Cover cards** for the projects that need the person or have a call live, in attention order. Each is a full card:
+4. **Cover cards** only for the projects that need the person or have a call live (decision 16), in attention order. Each is a full card:
    the project's colour as the cover fill (`--space-cover`), its icon faint in the cover, the mark, the name in Fraunces,
    one line ("2 need you · Behind by 4 days", or "Call live"), a count badge, and who is here (a green dot,
    `--status-ok-fill`, and up to three faces).
@@ -191,6 +197,8 @@ With no cover cards, the deck follows the heading; with no quiet projects, there
   column's scroll position is adjusted in the same frame so the anchored row's top does not move on screen. Folding back
   anchors the same way.
 - **Hover and focus on a row:** `--nav-card-lift` and drawn above its neighbours; no movement of its own.
+- **Many projects (decision 15):** the deck is never capped and never says "N more". The column scrolls as one, and Find
+  (from about 12 projects) narrows it.
 - **Reduced motion:** under `prefers-reduced-motion` the deck spreads and folds at once, with no animation; the anchor
   rule still holds.
 
@@ -322,9 +330,9 @@ are replaced by the drawer's cards.
 The kind of build is Thomas's to name. Every step that evolves the design updates the Design System pages and
 `documentation/designsystem/` in the same pull request (`CLAUDE.md`, 2026-12-21).
 
-1. **The colour on a space** (server-development, size S, Opus: stored data). Built locally, not pushed: `tone`, its
+1. **The colour on a space** (server-development, size S, Opus: stored data). Built: `tone`, its
    default, the route, `tone` in `MODERATOR_SPACE_FIELDS`, the reads, `tools/check-space-tone.mjs` and its line in
-   `package.json`. Stays as it is. No page changes.
+   `package.json`. Stays as it is. No page changes. Built and in review (PR 1952); moderators may set the colour.
 2. **The tokens, the shared cover card and deck, the contrast pairs and the Design System entry** (experience-design,
    size M, Sonnet). The six tokens, the `space-card` and `space-deck` families and `public/space-card.js`, the pairs in
    `check-theme-contrast`, and a Design System entry showing every state, light and dark, open and folded, the deck at
@@ -337,9 +345,10 @@ The kind of build is Thomas's to name. Every step that evolves the design update
 4. **Configuration's colour choice** (experience-design, size S, Sonnet).
 5. **The phone drawer** (experience-design, size S to M, Opus: layout). The column in the drawer; the phone menu's space
    entries go.
-6. **Find** (experience-design, size S): the field from 12 projects, filtering the cover cards and the deck in the page.
-7. **A wide cover picture** for the cover cards (a new picture beside today's square one, its route and its place in
-   Configuration; server-development and experience-design, size M).
+6. **Find** (experience-design, size S), in the first build: the field from about 12 projects, filtering the cover cards
+   and the deck in the page.
+7. **A wide cover picture** for the cover cards, later and not in the first build (a new picture beside today's square
+   one, its route and its place in Configuration; server-development and experience-design, size M).
 
 ## Verify
 
@@ -364,10 +373,4 @@ The kind of build is Thomas's to name. Every step that evolves the design update
 
 ## Open questions
 
-The planner's lean is marked on each. None blocks step 2.
-
-1. **Does the deck scroll or cap with many quiet projects?** At rest 30 rows take about 960 px; spread, more. Lean: the
-   column scrolls as one (no cap, no "N more"), with Find from 12. Blocks step 3.
-2. **What makes a project a cover card**: needs the person or a call live, as written, or also "others here now"? Lean:
-   needs or call live only, so the cover stays a signal. Blocks step 3.
-3. **Are steps 6 and 7 in the first build?** Lean: step 6 yes, since the chosen design draws Find; step 7 later.
+None. Thomas answered the three that were open on 2026-12-21 (decisions 15, 16 and 17).
