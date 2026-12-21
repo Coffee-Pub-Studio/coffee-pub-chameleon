@@ -105,6 +105,7 @@
   {"kind":"route","method":"POST","path":"/api/shared/:token/cancel","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/api/shared/:token/calendar.ics","name":null,"part":null},
   {"kind":"use","method":null,"path":"/api/shared","name":"<anonymous>","part":null},
+  {"kind":"use","method":null,"path":"/","name":"designSystemFolder","part":null},
   {"kind":"use","method":null,"path":"/","name":"<anonymous>","part":null},
   {"kind":"route","method":"GET","path":"/about/studio-logo","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/about/studio-logo-dark","name":null,"part":null},
