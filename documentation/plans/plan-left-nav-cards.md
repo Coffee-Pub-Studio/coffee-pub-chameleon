@@ -17,7 +17,8 @@ came on 2026-12-20, in his words: "I was hoping to see an overall change to the 
 cards for each project you belong to down the left", and "we may need to extend our current system if needed, I do not
 want to box us in." The structure is still Model 6 of [plan-top-level-models](plan-top-level-models.md) (one column,
 your places above, the projects below); this plan changes how the project part looks and works, and replaces Model 6's
-dropdown switcher. Step 1 (the stored colour) is built and in review (PR 1952); nothing else is built. Drafted by
+dropdown switcher. Steps 1 to 6 are built and merged. The column is 248px wide (Thomas, 2026-12-21), with small corners kept (no pills). The deck
+and rail changes of decisions 18 to 20 (2026-12-21, after he tested the build) are in a try build. Drafted by
 product-planner, read as code only against `main` at `00d08694`; no page in the product was looked at live.
 
 The drawn contract is the exploration pages Thomas chose from (single HTML pages the project manager handed him, not in
@@ -55,19 +56,19 @@ What did not exist: a colour per project. Step 1 adds it (built, in review as PR
 
 1. **Cover cards and a deck, out of a project** (Thomas, 2026-12-21, "so these together"). With no project open the
    column shows a full cover card for each project that needs the person, then the quiet projects as a deck: overlapping
-   tinted rows that spread out when the person reaches for them. Reason: what needs you is loud and whole, the rest is
+   tinted rows that spread out when the person reaches for them (the spread is replaced by decision 20). Reason: what needs you is loud and whole, the rest is
    there and in its colour, and the list is the switcher, the "little cards for each project" he described. This
    supersedes exploration 4, "Cards that open in place" (decided earlier the same day).
 2. **The deck keeps each project's colour** (Thomas, 2026-12-21, "I would expect the stacked cards to retain their
    color"). A quiet row is tinted with its project's colour, not grey.
-3. **The deck grows but keeps the focus on the card chosen** (Thomas, 2026-12-21, "It should grow but keep the focus on
+3. **Replaced by decision 20.** ~~The deck grows but keeps the focus on the card chosen~~ (Thomas, 2026-12-21, "It should grow but keep the focus on
    the card you chose"). When the deck spreads, the card under the pointer or with focus stays where it is; the others
-   move around it.
+   move around it.) The whole deck no longer spreads, so this no longer applies; decision 20 replaced it.
 4. **In a project, one cover card holds its modules, and there is no deck** (as chosen). A plain **All projects** row
    above the card goes back to the not-in-a-project view and is how a person changes project from inside one.
 5. **The cards replace the dropdown switcher.** The switcher's button and "Choose a <space>" go. What the switcher's
    menu held stays reachable (see "The contract").
-6. **Both states sit in the same white padded card** (Thomas, 2026-12-21, "the same white padding ... much cleaner"):
+6. **Replaced by decision 19 (the one white padded Projects card is gone).** Both states sat in the same white padded card (Thomas, 2026-12-21, "the same white padding ... much cleaner"):
    one `--surface-card` surface with the same inner padding in and out of a project; no card is clipped at the right
    edge; a slim scrollbar that does not eat the padding.
 7. **Each project has a colour, one of the eight tones**, shown as a cover fill, a tinted row or a filled initial, never
@@ -93,6 +94,18 @@ What did not exist: a colour per project. Step 1 adds it (built, in review as PR
     Everything else is in the deck, including a project where others are just here. Reason: the cover stays a signal.
 17. **Find is in the first build; the wide cover picture comes later** (Thomas, 2026-12-21). Step 6 is in the first
     build. Step 7 is not.
+18. **The first deck row is open at rest** (Thomas, 2026-12-21, after testing the build). In the deck of quiet projects
+    the first row, the most relevant by the live order (decision 14), shows in full at rest. Reason: if the order says
+    which project matters most, that one should be open.
+19. **No white padded card around the Projects area** (Thomas, 2026-12-21, after testing the build; replaces decision 6's
+    one white padded Projects card). The cover cards, the deck rows, the heading, Find and the open project's card sit
+    directly on the rail. The Today (places) area is told apart from the Projects area by a different background tone and
+    a divider line, never a coloured edge. The column still scrolls as one (decision 15). Reason: a card that holds other
+    cards made no sense; every card should be right on the rail.
+20. **Hovering a deck row reveals only that row** (Thomas, 2026-12-21, after testing the build; replaces the spread
+    behaviour in decisions 1 and 3 and in "The deck"). Hovering, focusing or tapping a row moves down only the rows that
+    overlap it, just enough to show it in full. The rows above it and the rest stay stacked. The whole deck no longer
+    spreads. The first row stays open (decision 18). Reason: with the whole deck moving, every card shifted around.
 
 Kept from [plan-top-level-models](plan-top-level-models.md), Model 6 (Thomas, 2026-12-20): your places at the top as
 chosen on the profile; with no project open no project is shown as current (nothing remembered as "last project used");
@@ -154,6 +167,9 @@ a theme whose tone fails gets a floor in `check-theme-contrast-allow.json` and a
 
 ### The column surface
 
+**Replaced in part by decision 19:** the white padded card around the Projects area is gone; its contents sit on the rail, and the
+Places area differs by background tone and a divider line. The rules on clipping and the slim scrollbar still hold.
+
 - Both states, in and out of a project, draw the project part inside one white padded card (decision 6): the same
   surface, the same `--space-2` inner padding, the same radius.
 - No card or row is clipped at the right edge: widths are worked out inside the padding, and a lifted card's shadow
@@ -186,6 +202,10 @@ From top to bottom, inside the column:
 With no cover cards, the deck follows the heading; with no quiet projects, there is no label and no deck.
 
 ### The deck
+
+**Replaced in part (decisions 18 and 20, 2026-12-21):** the first row is open at rest, and a hovered, focused or tapped row
+reveals only itself (the rows that overlap it move down). Where the text below says the whole deck spreads, read decision 20.
+The column surface below is replaced in part by decision 19: no white padded Projects card.
 
 - **At rest:** rows 56 px high, each overlapping the one above by 24 px, so about 32 px of each shows. Only the last row
   shows its second line; the others show the mark, the name and the dot.
