@@ -18545,7 +18545,7 @@ function noticeIsSettled(n, userKey) {
   if (about.kind === 'added' || about.kind === 'role') {
     return addedNotices.settled(n, userKey, {
       space: (id) => store.spaceById(id),
-      isMember: (id, key) => Boolean(store.spaceById(id)?.members.includes(key)),
+      isMember: (id, key) => spaceAccess.isMember({ key }, store.spaceById(id)), // listed, closed for now or not
       moderator: (key, id) => store.spaceFlags(key, id).moderator === true,
       role: (key) => store.userByKey(key)?.role || null,
     });
