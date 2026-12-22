@@ -602,6 +602,7 @@ export function drawWide(wide, opts = {}) {
 //   opts.folds     { [part]: boolean } the person's own open or folded choice, written by onFold
 //   opts.onFold(part, open)   a fold was opened or closed (the page asks for Activity's first page when it opens)
 //   opts.onOpen({ activityMore: true })   Show more was pressed (Retry is { activityMore: true } too)
+//   opts.activityStale  true draws "New changes · Refresh" above the rows (changes came while the person had paged); Refresh is { activityRefresh: true }
 const PHONE = '(max-width: 640px)';
 export function foldOpen(part, opts = {}) {
   const own = opts.folds && opts.folds[part];
@@ -653,6 +654,16 @@ export function drawActivity(act, opts = {}) {
   const a = act || { rows: [], next: null, state: 'idle' };
   const rows = Array.isArray(a.rows) ? a.rows : [];
   const box = el('div', 'sdk-dash-activity');
+  if (opts.activityStale) {
+    // Changes came while the person had paged Activity: their pages stay and this quiet line offers the first again.
+    const line = el('p', 'sdk-empty-line sdk-dash-stale');
+    line.append(el('span', '', 'New changes'), el('span', '', '\u00b7'));
+    line.lastChild.setAttribute('aria-hidden', 'true');
+    const b = el('button', 'btn btn-small', 'Refresh');
+    b.type = 'button';
+    line.append(opener(b, { activityRefresh: true }, opts));
+    box.append(line);
+  }
   if (rows.length) box.append(listOf(rows.map((r) => activityRow(r, opts))));
   else if (a.state === 'loading' || a.state === 'idle') box.append(el('p', 'sdk-empty-line', 'Loading...'));
   else if (a.state !== 'error') box.append(el('p', 'sdk-empty-line', 'Nothing has changed here yet.'));
