@@ -7234,7 +7234,7 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
 }
 .sdk-dash-card-head { position: relative; padding: var(--space-5) var(--space-5) var(--space-4); overflow: hidden; background: var(--space-cover); }
 .sdk-dash-card[data-kind="you"] .sdk-dash-card-head { background: color-mix(in srgb, var(--accent-fill) 14%, var(--surface-card)); }
-.sdk-dash-card-picture { position: absolute; top: -14px; right: -10px; font-size: 104px; color: color-mix(in srgb, var(--space-tone) 26%, transparent); pointer-events: none; }
+.sdk-dash-card-picture { position: absolute; top: -14px; right: -10px; font-size: calc(var(--text-40) * 2 + var(--text-22));  color: color-mix(in srgb, var(--space-tone) 26%, transparent); pointer-events: none; }
 .sdk-dash-card[data-kind="you"] .sdk-dash-card-picture { color: color-mix(in srgb, var(--accent-fill) 22%, transparent); }
 .sdk-dash-card-head > :not(.sdk-dash-card-picture) { position: relative; }
 .sdk-dash-card-title { max-width: 90%; margin: var(--space-0) 0 0; font-family: var(--font-display); font-size: var(--text-28); font-weight: 700; line-height: var(--leading-title); overflow-wrap: anywhere; }
