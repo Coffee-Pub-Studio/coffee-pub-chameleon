@@ -38,7 +38,7 @@ const { conferenceAllowed } = await import(pathToFileURL(opensCopy).href);
 // The primary nav's pure parts (plan-primary-nav.md, step 2): the profile menu by role, the switcher, the bell, the breadcrumb.
 const primaryCopy = path.join(tmp, 'primary-nav.mjs');
 fs.copyFileSync(path.join(ROOT, 'public/primary-nav.js'), primaryCopy);
-const { pageAnchor, profileEntries, seesUpdates, mayMakeSpace, hostConsoleUrl, switcherEntries, switchPick, bellState, crumbSegments, anchorSegments, pageOpens, isHere, steppedOut, asidePlaceholder, whereWords, destinationTools, layoutTabs, moduleRows, tabOverflow, layoutIconChoices, iconMatches, gridStep, tileRefTarget, hashPanel } = await import(pathToFileURL(primaryCopy).href);
+const { pageAnchor, profileEntries, seesUpdates, mayMakeSpace, hostConsoleUrl, switcherEntries, switchPick, bellState, crumbSegments, anchorSegments, pageOpens, isHere, steppedOut, asidePlaceholder, whereWords, destinationTools, layoutTabs, moduleRows, tabOverflow, layoutIconChoices, iconMatches, gridStep, openAddress, readOpenAddress, tileRefTarget, hashPanel } = await import(pathToFileURL(primaryCopy).href);
 // The left nav's pure parts (plan-left-nav-layout.md, step 4): its name and the module rows it draws.
 const spaceNavCopy = path.join(tmp, 'space-nav.mjs');
 fs.copyFileSync(path.join(ROOT, 'public/space-nav.js'), spaceNavCopy);
@@ -1787,7 +1787,7 @@ test('Home: an object opens in its space, else its module\'s page', () => {
   const own = { module: 'todo', kind: 'task', id: 't1', scope: 'environment' };
   const hash = (r) => `#ref=${encodeURIComponent(JSON.stringify(r))}`;
   assert.deepEqual(tileRefTarget(ev), { how: 'space', href: `/modules/calendar?space=paris${hash(ev)}` }, 'into its space (the href for a new tab)');
-  assert.deepEqual(tileRefTarget(own), { how: 'page', href: `/modules/todo${hash(own)}` }, 'an environment task on its module\'s page');
+  assert.deepEqual(tileRefTarget(own), { how: 'page', href: `/modules/todo?ref=1${hash(own)}` }, 'an environment task on its module\'s page, the server told of the pointer');
   const poll = { module: 'polls', kind: 'poll', id: 'p1', scope: 'space', space: 'paris' };
   assert.equal(tileRefTarget(poll).how, 'space', 'a poll goes into its space');
 
@@ -1801,7 +1801,7 @@ test('Home: an object opens in its space, else its module\'s page', () => {
     class CustomEvent { constructor(type, init) { Object.assign(this, { type }, init); } }
     const loc = { set href(h) { out.navigated = h; } };
     const win = { open: (h, t, f) => out.tabs.push([h, t, f]) };
-    const api = new Function('document', 'location', 'window', 'CustomEvent', 'tileRefTarget', `${body}\nreturn { openRef, set: (f) => { openInSpace = f; } };`)(doc, loc, win, CustomEvent, tileRefTarget);
+    const api = new Function('document', 'location', 'window', 'CustomEvent', 'tileRefTarget', 'openAddress', `${body}\nreturn { openRef, set: (f) => { openInSpace = f; } };`)(doc, loc, win, CustomEvent, tileRefTarget, openAddress);
     if (hooks) api.set((space, mod) => out.spaces.push([space, mod]));
     api.openRef(ref, { newTab });
     return out;
@@ -1809,13 +1809,23 @@ test('Home: an object opens in its space, else its module\'s page', () => {
   const r1 = run({ present: true, ref: ev });
   assert.deepEqual([r1.spaces, r1.pages], [[['paris', 'calendar']], []], 'an event: into its space');
   const r2 = run({ present: true, ref: own });
-  assert.deepEqual([r2.pages, r2.navigated], [[`/modules/todo${hash(own)}`], null], 'present: an environment task\'s page opens over the space');
+  assert.deepEqual([r2.pages, r2.navigated], [[`/modules/todo?ref=1${hash(own)}`], null], 'present: an environment task\'s page opens over the space');
   const r3 = run({ present: false, ref: own });
-  assert.equal(r3.navigated, `/modules/todo${hash(own)}`, 'present nowhere: a real page');
+  assert.equal(r3.navigated, `/modules/todo?ref=1${hash(own)}`, 'present nowhere: a real page');
   const r4 = run({ present: true, ref: ev, newTab: true });
   assert.deepEqual([r4.tabs, r4.spaces, r4.pages], [[[`/modules/calendar?space=paris${hash(ev)}`, '_blank', 'noopener']], [], []], 'Ctrl or middle click: a new tab, and nothing else');
   const r5 = run({ present: false, ref: poll });
   assert.deepEqual(r5.spaces, [['paris', 'polls']], 'a poll: into its space');
+  const r6 = run({ present: false, ref: poll, hooks: false });
+  assert.equal(r6.navigated, openAddress('paris', poll), 'on a page with no spaces of its own: the space page, told what to open');
+  // The space page reads that address back, and nothing that does not fit it.
+  const back = (space, ref) => readOpenAddress(openAddress(space, ref).slice(1));
+  assert.deepEqual(back('paris', poll), { space: 'paris', ref: poll });
+  const mine = { module: 'research', kind: 'note', id: 'n1', scope: 'person' };
+  assert.deepEqual(back('paris', { ...mine, extra: 1 }), { space: 'paris', ref: mine }, 'a person\'s own object, shown in a space');
+  for (const [space, ref] of [['rome', poll], ['../x', mine], ['paris', own], ['paris', { ...poll, module: '../a' }], ['paris', null]]) assert.equal(back(space, ref), null, JSON.stringify([space, ref]));
+  assert.equal(readOpenAddress('#open=%7B'), null);
+  assert.equal(readOpenAddress('#join=paris'), null);
 
   // The module host hands the click's wish on; the SDK sends it.
   const hostSrc = fs.readFileSync(path.join(ROOT, 'public/module-host.js'), 'utf8');

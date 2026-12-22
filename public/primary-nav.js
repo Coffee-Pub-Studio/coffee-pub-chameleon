@@ -198,12 +198,33 @@ export function pageOpens({ kind = '', present = false } = {}) {
 }
 
 // Where Home sends an object (Today's rows, dashboard.js openRef): one in a space goes into that space (`how: 'space'`, `href`
-// its module's page there, for a new tab), anything else to its module's page, opened on it (`#ref=`).
+// its module's page there, for a new tab), anything else to its module's page, opened on it (`#ref=`). `?ref=1` says so to the
+// server, which reads no hash: a module drawn as a panel of a destination (To-do on the Calendar) is led there without the
+// #panel= that would take the pointer's place.
 // Returns { how: 'page' | 'space', href }.
 export function tileRefTarget(ref) {
   const hash = `#ref=${encodeURIComponent(JSON.stringify(ref))}`;
-  const q = ref.scope === 'space' && ref.space ? `?${new URLSearchParams({ space: ref.space })}` : '';
+  const q = ref.scope === 'space' && ref.space ? `?${new URLSearchParams({ space: ref.space })}` : '?ref=1';
   return { how: ref.scope === 'space' && ref.space ? 'space' : 'page', href: `/modules/${encodeURIComponent(ref.module)}${q}${hash}` };
+}
+
+// The space page's address that opens an object there, from a page that is not the space page (the Calendar, To-do and Map pages):
+// it enters `space` with the object's module open on it (space.js, init). A person's own object is in no space, so it is named beside.
+const SPACE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+export function openAddress(space, ref) {
+  return `/#open=${encodeURIComponent(JSON.stringify({ space, ref }))}`;
+}
+// What such an address asks for, { space, ref }, or null. Only a pointer's own fields are kept, and one in a space must name that space.
+export function readOpenAddress(hash = '') {
+  if (!String(hash).startsWith('#open=')) return null;
+  try {
+    const { space, ref } = JSON.parse(decodeURIComponent(String(hash).slice(6)));
+    const ok = SPACE_ID.test(space) && ref && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(ref.module) && ['kind', 'id', 'scope'].every((k) => typeof ref[k] === 'string' && ref[k].length <= 200);
+    if (!ok || (ref.scope === 'space' ? ref.space !== space : ref.scope !== 'person')) return null;
+    return { space, ref: { module: ref.module, kind: ref.kind, id: ref.id, scope: ref.scope, ...(ref.scope === 'space' ? { space } : {}) } };
+  } catch {
+    return null;
+  }
 }
 
 // The bell (decisions 9 and 18): its count is the unread module notices, and for owners and the admin the module

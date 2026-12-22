@@ -23,7 +23,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { findBrowser, launch, freePort, stopServer, bootSeeded, Tab, sleep, driveScreen } from './shots.mjs';
 import { waitForPage } from './lib/page-wait.mjs';
 
@@ -59,7 +59,7 @@ for (const id of ['f-time', 'f-endTime', 'f-checkOutTime', 'f-arrival-time', 'f-
 const cal = read('modules/calendar/src/calendar.js');
 ok(/host\.ui\.timeField\(\$\('f-time'\)\)/.test(cal) && /host\.ui\.timeField\(\$\('f-end'\)\)/.test(cal), "the Calendar's times are not drawn with host.ui.timeField");
 ok(/host\.objects\.pick\(\{ modules: \['maps'\]/.test(travelJs), 'the Planner does not pick a Place with host.objects.pick');
-const pick = await import(`data:text/javascript;base64,${Buffer.from(read('public/object-pick.js')).toString('base64')}`);
+const pick = await import(pathToFileURL(path.join(ROOT, 'public/object-pick.js')).href); // from its place: it draws with ./pick-window.js
 const clean = pick.cleanPick({ title: '  Pick one ', multiple: 1, modules: ['maps', 3, ''], kinds: 'x' });
 ok(clean.title === 'Pick one' && clean.multiple === false && clean.modules.length === 1 && clean.kinds.length === 0, 'cleanPick keeps a clean title, only a true `multiple`, and only names');
 const fits = (s, o) => pick.pickFits(s, pick.cleanPick(o));

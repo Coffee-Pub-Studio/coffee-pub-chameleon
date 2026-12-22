@@ -171,7 +171,7 @@ let d = null; // the destination, as the server answered
 // space, not in a frame, never for a guest). No space is open here: its places, with this page's marked, and the projects as
 // cards and a deck. A fold gives the parts the width at once (the parts follow the window's size). On a phone it is the top bar
 // menu's drawer (plan-left-nav-cards.md, "Phone"; left-column.js columnDrawer), and back beside the parts when the window widens.
-function mountColumn() {
+function mountColumn(me) {
   if (spaceId || embedded || guestMode) return;
   const column = createSpaceNav({
     onFold: () => window.dispatchEvent(new Event('resize')),
@@ -187,7 +187,7 @@ function mountColumn() {
   setColumnOn(true);
   place();
   phoneQuery.addEventListener('change', place);
-  wireLeftColumn(column, { current: () => destId, open: () => '', holds: () => false });
+  wireLeftColumn(column, { current: () => destId, open: () => '', holds: () => false, callKeys: () => { const k = me?.callPrefs || {}; return [k.muteKey, k.camKey, k.pttKey]; } });
 }
 
 function missing(text) {
@@ -203,8 +203,8 @@ async function start() {
   else renderTopbar({ location: '' });
   await loadBranding();
   if (!withoutTopbar) wireOverlayBack();
+  let me = null;
   if (!guestToken) {
-    let me = null;
     try {
       me = (await api('GET', '/api/me')).user;
     } catch {
@@ -226,7 +226,7 @@ async function start() {
     }
   }
 
-  mountColumn();
+  mountColumn(me);
   try {
     d = await api('GET', withGuest(`/api/destinations/${encodeURIComponent(destId)}${spaceId ? `?space=${encodeURIComponent(spaceId)}` : ''}`));
   } catch (err) {

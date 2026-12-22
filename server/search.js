@@ -10,13 +10,14 @@
 // field the summary does not carry is never read either. Nothing says how many matches a person may not read.
 //
 //   GET /api/search?q=<words>[&space=<id>|&space=yours]
-//   { q, yours?: { rows: [row], more }, groups: [{ space: { id, name, icon, tone }, rows: [row], more }], cut, textKinds }
+//   { q, yours?: { rows: [row], more }, groups: [{ space: { id, name, icon, tone }, rows: [row], more }], moreGroups, cut, textKinds }
 //     q         the words as searched (trimmed, white space folded), 2 to 100 characters. Every word must be found in the same
 //               object, any case, accents aside: in its title, subtitle, kind's name, category, place's name or own words
 //     yours     what is in no space: the environment's objects and the person's own; left out when nothing there matches
 //     groups    at most GROUPS_MAX spaces, the one with the best first row first, then the one visited last, then by name;
 //               GROUP_ROWS rows each (and in `yours`), `more` the matches left out. With `space`, only that group, and up to
 //               ONE_GROUP_ROWS rows
+//     moreGroups  how many more spaces match, left out past GROUPS_MAX
 //     cut       true when the walk stopped at its limit (SCAN_MAX rows) with more to read
 //     textKinds [{ module: { id, name, icon }, kind, kindName }]: the kinds read here whose own words were searched (their
 //               manifest's `summary.text`); every other kind is found by its title and the summary's other short fields only
@@ -218,6 +219,7 @@ function mountSearch(app, deps) {
       q,
       ...(yours.length ? { yours: group(yours) } : {}),
       groups: groups.slice(0, GROUPS_MAX).map(({ space, list }) => ({ space: { id: space.id, name: space.name, icon: spaceIcon(space), tone: spaceTone(space) }, ...group(list) })),
+      moreGroups: Math.max(0, groups.length - GROUPS_MAX),
       cut,
       textKinds: [...textKinds.values()],
     };

@@ -3946,9 +3946,13 @@ dialog.sdk-dialog-confirm:not([open]) { display: none; }
 /* confirm:end */
 
 /* objectpick:start */
-/* The object picker (host.objects.pick, public/object-pick.js): a search box and rows in a dialog, 560px wide, a full-height sheet on a phone.
+/* The pick window (public/pick-window.js): a search box and rows in a dialog, 560px wide, a full-height sheet on a phone. The object picker
+   (host.objects.pick, public/object-pick.js) and Search (public/search-window.js, .sdk-dialog-search) are drawn with it.
    The shell, head, title and foot are the Dialogs block's (.sdk-dialog-head, .sdk-dialog-title, .sdk-dialog-foot); the rows are the shared .sdk-row.
-   The highlighted row (.active, the one Enter chooses) is a fill (--fill-selected); a ticked one (aria-selected, multiple) shows a check. */
+   The highlighted row (.active, the one Enter chooses) is a fill (--fill-selected); a ticked one (aria-selected, multiple) shows a check.
+   Search adds: a line of help under the field (.sdk-pick-help), a chip in the field's line for the one group searched (.sdk-pick-only), groups
+   with a head (.sdk-pick-group, -head: a space's mark and name), the words found as <mark>, a line of an object's own words
+   (.sdk-pick-line), a quiet row for the rest of a group (.sdk-pick-more) and a note at the foot (.sdk-pick-note). */
 dialog.sdk-dialog-pick {
   box-sizing: border-box;
   display: flex;
@@ -3982,7 +3986,11 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
   margin: 0;
   padding: 0 var(--dlg-pad-x) var(--pad-dialog-y);
 }
-.sdk-pick-status { margin: 0; min-height: 16px; color: var(--text-muted); font-size: var(--text-12); line-height: 16px; }
+.sdk-pick-top { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.sdk-pick-top > .sdk-search { flex: 1 1 calc(var(--space-9) * 4); min-width: 0; }
+.sdk-pick-only { max-width: 100%; }
+.sdk-pick-help, .sdk-pick-note { flex: none; margin: 0; color: var(--text-muted); font-size: var(--text-12); line-height: 16px; }
+.sdk-pick-status { flex: none; margin: 0; min-height: 16px; color: var(--text-muted); font-size: var(--text-12); line-height: 16px; }
 .sdk-pick-list {
   flex: 1 1 auto;
   min-height: 0;
@@ -3996,6 +4004,15 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
 .sdk-pick-row:hover { --s: var(--surface-field); background: var(--surface-field); }
 .sdk-pick-row.active, .sdk-pick-row.active:hover { background: var(--fill-selected); }
 .sdk-pick-row .sdk-card-icon { color: var(--kind-color, inherit); }
+.sdk-pick-group { flex: none; display: flex; flex-direction: column; gap: var(--space-1); }
+.sdk-pick-group + .sdk-pick-group { margin-top: var(--space-3); }
+.sdk-pick-group-head { display: flex; align-items: center; gap: var(--space-2); min-height: 22px; font-size: var(--text-13); font-weight: var(--weight-strong); }
+.sdk-pick-group-head .sdk-space-mark { flex: none; }
+.sdk-pick-group-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sdk-pick-row mark { padding: 0; border-radius: var(--radius-min); background: color-mix(in srgb, var(--ink-chosen) 26%, transparent); color: var(--text-primary); }
+.sdk-pick-row.is-done .sdk-row-title { color: var(--text-muted); }
+.sdk-pick-line { margin-top: var(--space-0); }
+.sdk-pick-more { color: var(--text-muted); font-size: var(--text-13); }
 .sdk-pick-tick { flex: none; width: 16px; text-align: center; color: var(--text-primary); visibility: hidden; }
 .sdk-pick-row[aria-selected="true"] .sdk-pick-tick { visibility: visible; }
 .sdk-dialog-pick .sdk-dialog-foot { margin: 0; padding: var(--pad-dialog-y) var(--dlg-pad-x) calc(var(--pad-dialog-y) + env(safe-area-inset-bottom, 0px)); }

@@ -532,6 +532,7 @@ try {
       assert.equal(new URL(to, 'http://same.origin').pathname, '/calendar');
     }
     assert.equal(await goes('/modules/dest-tasks', aliceT), '/calendar#panel=dest-tasks', 'a panel opens on itself');
+    assert.equal(await goes('/modules/dest-tasks?ref=1', aliceT), '/calendar?ref=1', 'pointed at an object: no hash, so the browser keeps the address\'s #ref=');
     assert.equal(await goes(`/modules/dest-dates?space=${keep}`, aliceT), 200);
     assert.equal(await goes(`/modules/dest-tasks?space=${keep}&popout=1`, aliceT), 200);
     assert.equal(await goes(`/modules/dest-dates?space=${keep}&guest=${encodeURIComponent(guest)}`), 200, 'a guest\'s pop-out');

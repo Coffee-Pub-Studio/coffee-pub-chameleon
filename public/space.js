@@ -1,7 +1,7 @@
 // The call page: players see and hear each other.
 import { Room, RoomEvent, Track, createLocalTracks } from '/lib/livekit-client.esm.mjs';
 import { loadBranding, api, noticeToast, showNote, actionToast, undoToast, renderTopbar, setTopbarLocation, setPresentSpace, setInSpace, closeNavMenu, openSwitcher as openSpaceSwitcher, openDestination, destinationsNow, setColumnOn, refreshNotices, iconClasses, spaceCrumbIcon, hasOwnerRights, word, verb, applyWords, followTheme, getIcons, setSpaceLook, clearSpaceLook } from '/brand.js';
-import { anchorSegments, layoutTabs, layoutIconChoices, iconMatches, gridStep, pageOpens, asidePlaceholder, mayMakeSpace } from '/primary-nav.js';
+import { anchorSegments, layoutTabs, layoutIconChoices, iconMatches, gridStep, pageOpens, asidePlaceholder, mayMakeSpace, readOpenAddress } from '/primary-nav.js';
 import { createSpaceNav, menuCaretHtml, menuMoreHtml } from '/space-nav.js';
 import { wireLeftColumn, columnDrawer } from '/left-column.js';
 import { drawSpaceMark, TONES } from '/space-card.js';
@@ -5268,6 +5268,7 @@ leftColumn = wireLeftColumn(spaceNav, {
   open: () => (entered && currentSpace && !currentSpace.isAside ? currentSpace.id : ''),
   holds: () => columnHolds(),
   presence: () => (presenceRead ? { spaces: [...presenceSpaces, ...requestSpaces], users: [...presenceUsers.values()] } : null), // the page's own read (loadPresence)
+  callKeys: () => [prefs.muteKey, prefs.camKey, prefs.pttKey],
 });
 paintColumn = () => leftColumn.paint();
 syncSpaceNav();
@@ -7729,6 +7730,9 @@ async function openInSpace(spaceId, moduleId, ref) {
     else location.href = href;
     return;
   }
+  // A page open over the space, or in Home's place, gives way (Search opens from there too).
+  if (!$('page-overlay-frame').hidden) closeOverlay();
+  hidePlace();
   if (entered && currentSpace?.id === spaceId) {
     returnToCanvas();
     hideDashboard();
@@ -10007,6 +10011,7 @@ async function init() {
   const linkBack = setupAsked ? null : linkReturnAddress(location.search);
   const reviewAsked = setupAsked || linkBack ? null : reviewAddress(location.search, location.hash);
   const invited = /^#join=([a-z0-9]{4,16})$/.exec(location.hash);
+  const openAsked = readOpenAddress(location.hash);
   let entering = null; // the join or setup just started: the welcome note waits for it, so it never opens over it
   if (linkBack) {
     const rest = new URLSearchParams(location.search);
@@ -10022,6 +10027,10 @@ async function init() {
     // Following an invitation from another page: "/#join=<space>" goes straight into that space.
     history.replaceState(null, '', location.pathname + location.search);
     entering = joinInvitedSpace(invited[1]);
+  } else if (openAsked) {
+    // An object chosen on a page that is not this one (dashboard.js openRef): into its space with it open, once.
+    history.replaceState(null, '', location.pathname + location.search);
+    entering = openInSpace(openAsked.space, openAsked.ref.module, openAsked.ref);
   } else if (reviewAsked) {
     // An agent's ask from the bell (plan-agent-edit-delete.md, step 7): "/?agents=<space>#ask-<id>" enters that space and opens its
     // Agents view at the ask. The address is put back at once, so a reload does not open it again.

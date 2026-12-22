@@ -3,7 +3,8 @@
 // on the left of every page a signed-in person works from wider than a phone (Home, the Calendar, To-do and Map pages, a
 // space), from the top bar's foot to the window's foot. From top to bottom (the corrected rail Thomas approved, 2026-12-21):
 //
-//   1. the Today area: a slightly tinted band, a hairline under it, holding one white card: your places (showPlaces: Today, then
+//   1. the Today area: a slightly tinted band, a hairline under it, holding one white card: Search first (a button that opens the
+//      search window, plan-global-search.md; its shortcut at the row's end), then your places (showPlaces: Today, then
 //      the destinations the person keeps on, each a link with a count where their Today read gives one), a divider, then All
 //      <spaces> with its "N need you" mark, last, in the same place in and out of a project. Out of a project it is the row
 //      selected where Today would be (the view out of a project is the All <spaces> view) and a press shows Home's cards; in a
@@ -150,11 +151,11 @@ export function roseToNeed(before, after = []) {
   return after.filter((p) => Number(p.needs) > 0 && had.has(p.id) && !had.get(p.id));
 }
 
-// `onOpenSpace(p, event)`: a project's card or deck row pressed (p is its data); `onAllSpaces()`: All projects out of a project;
+// `onSearch(button)`: the Search row; `onOpenSpace(p, event)`: a project's card or deck row pressed (p is its data); `onAllSpaces()`: All projects out of a project;
 // `onNewSpace()`: "+ New <space>"; `onJoin(row)`: a "You can join" row ({ id, name, kind: 'join' | 'request' | 'pending' }); `onCardMenu(button)`:
 // the open project's cover card's menu (Leave <space>), from its button, a right-click or Shift+F10; `iconClasses(id)`: how a cover card's
 // faint icon id draws (brand.js's, from the admin's icon list; space-card.js assumes a solid name without it).
-export function createSpaceNav({ doc = document, onAdd = null, onFold = null, onPlace = null, onOpenSpace = null, onAllSpaces = null, onNewSpace = null, onJoin = null, onCardMenu = null, iconClasses = null } = {}) {
+export function createSpaceNav({ doc = document, onAdd = null, onFold = null, onPlace = null, onSearch = null, onOpenSpace = null, onAllSpaces = null, onNewSpace = null, onJoin = null, onCardMenu = null, iconClasses = null } = {}) {
   const el = doc.createElement('nav');
   el.className = 'space-nav';
   el.id = 'space-nav';
@@ -196,6 +197,14 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
   band.hidden = true;
   const todayCard = doc.createElement('div');
   todayCard.className = 'space-nav-today-card';
+  const searchButton = doc.createElement('button');
+  searchButton.type = 'button';
+  searchButton.className = 'core-link space-nav-row space-nav-search';
+  searchButton.id = 'space-nav-search';
+  searchButton.setAttribute('aria-haspopup', 'dialog');
+  searchButton.setAttribute('aria-label', 'Search'); // its name while folded, when the word is not drawn
+  searchButton.innerHTML = '<i class="fa-solid fa-magnifying-glass fa-fw" aria-hidden="true"></i><span class="core-label">Search</span><span class="space-nav-keys" aria-hidden="true" hidden></span>';
+  searchButton.addEventListener('click', () => acts.onSearch?.(searchButton));
   const places = doc.createElement('div');
   places.className = 'space-nav-places';
   places.setAttribute('role', 'group');
@@ -204,7 +213,7 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
   const divider = doc.createElement('div');
   divider.className = 'space-nav-divider';
   divider.hidden = true;
-  todayCard.append(places, divider, el.querySelector('#space-nav-all'));
+  todayCard.append(searchButton, places, divider, el.querySelector('#space-nav-all'));
   band.append(todayCard);
   el.prepend(band);
   places.addEventListener('click', (event) => {
@@ -223,7 +232,7 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
 
   // --- the projects (plan-left-nav-cards.md) ---
   // What a press does: public/left-column.js gives it (setSpaceActions), or the page through the options.
-  const acts = { onOpenSpace, onAllSpaces, onNewSpace, onJoin };
+  const acts = { onSearch, onOpenSpace, onAllSpaces, onNewSpace, onJoin };
   function setSpaceActions(next = {}) { Object.assign(acts, next); }
   const allButton = todayCard.querySelector('#space-nav-all');
   const rename = body.querySelector('.space-nav-rename');
@@ -542,6 +551,15 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
     addButton.dataset.tip = full && hint ? hint : 'New workspace';
   }
 
+  // The Search row's shortcut, as this person's keyboard writes it ("Ctrl+K"; '' for none: the keys are theirs for something
+  // else), and as aria-keyshortcuts names it.
+  function showSearchKeys(shown = '', spoken = '') {
+    const keys = searchButton.querySelector('.space-nav-keys');
+    if (keys.textContent !== shown) keys.textContent = shown;
+    keys.hidden = !shown;
+    if (shown && spoken) searchButton.setAttribute('aria-keyshortcuts', spoken); else searchButton.removeAttribute('aria-keyshortcuts');
+  }
+
   // Your places: [{ id, icon, label, href, count, current }] (columnPlaces). None, or a page that has none: the part is not drawn.
   let placesDrawn = '';
   function showPlaces(list = []) {
@@ -680,5 +698,5 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
   paintFold();
   watch(doc.defaultView);
 
-  return { el, body, list, foot, addButton, foldButton, allButton, hold, setName, showAdd, showPlaces, showSpaces, setSpaceActions, setAllOpen, setFolded, setDrawer, isDrawer: () => drawer, isFolded: foldedNow, nameRows, watch };
+  return { el, body, list, foot, addButton, foldButton, allButton, searchButton, hold, setName, showAdd, showSearchKeys, showPlaces, showSpaces, setSpaceActions, setAllOpen, setFolded, setDrawer, isDrawer: () => drawer, isFolded: foldedNow, nameRows, watch };
 }

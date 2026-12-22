@@ -17997,7 +17997,9 @@ app.get('/modules/:id', (req, res) => {
       const asked = new URL(req.originalUrl, 'http://same.origin');
       // A panel (not the main) is named, so the destination opens on it: #panel=<module id>, as a tile's heading does.
       // The main keeps the bare address, and with it the browser keeps the address's own #day= or #ref=.
-      const partHash = destinationHref(req.params.id, dctx).slice(to.length);
+      // Neither is a panel named when the address points at an object (?ref=1, primary-nav.js tileRefTarget): the #ref= stays, and
+      // the destination shows the part that holds it.
+      const partHash = req.query.ref === undefined ? destinationHref(req.params.id, dctx).slice(to.length) : '';
       return res.redirect(`${to}${asked.search}${/^#panel=[A-Za-z0-9_%-]+$/.test(partHash) ? partHash : ''}`);
     }
   }

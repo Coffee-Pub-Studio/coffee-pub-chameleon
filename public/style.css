@@ -10646,10 +10646,31 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   outline-offset: -2px;
 }
 
+.space-nav-search > .core-label,
 .space-nav-place > .core-label,
 .space-nav-all > .core-label,
 .space-nav-join > .core-label {
   flex: 1 1 auto;
+}
+
+/* Search, the Today card's first row (a button: it opens the search window): its keys at the row's end, quiet, where there is a
+   keyboard to press them on. */
+.space-nav-keys {
+  flex: none;
+  font-size: var(--text-11);
+  color: var(--text-muted);
+}
+
+.space-nav-keys[hidden],
+.space-nav.space-nav-folded .space-nav-keys,
+.space-nav.space-nav-drawer .space-nav-keys {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .space-nav-keys {
+    display: none;
+  }
 }
 
 .space-nav-count {
