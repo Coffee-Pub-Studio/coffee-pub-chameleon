@@ -7313,11 +7313,11 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
 @container dash (max-width: 700px) {
   .sdk-dash { gap: var(--space-5); }
   .sdk-dash-insights { grid-template-columns: minmax(0, 1fr); }
-  .sdk-insight { display: grid; grid-template-columns: minmax(0, 7.5em) minmax(0, 1fr); column-gap: var(--space-3); align-items: start; padding: var(--space-3) var(--space-4); }
+  .sdk-insight { display: grid; grid-template-columns: fit-content(9em) minmax(0, 1fr); column-gap: var(--space-3); align-items: start; padding: var(--space-3) var(--space-4); }
   .sdk-insight > .sdk-insight-title { grid-column: 1 / -1; }
   .sdk-insight > .sdk-insight-big { grid-column: 1; grid-row: 2 / span 3; margin-top: var(--space-1); }
   .sdk-insight > :is(.sdk-insight-line, .sdk-insight-lines, .sdk-pace) { grid-column: 2; margin-top: var(--space-1); }
-  .sdk-insight-n { font-size: var(--text-22); }
+  .sdk-insight-n { font-size: var(--text-22); overflow-wrap: break-word; } /* a word ("Tomorrow") is never cut in two */
   .sdk-dash-card-head { padding: var(--space-4); }
   .sdk-dash-card-title { font-size: var(--text-22); }
   .sdk-dash-card-body { padding: var(--space-4); }
@@ -7328,6 +7328,10 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
 /* The pace chart drops to its sentence below 360px (plan, Phone). */
 @container dash-card (max-width: 359px) {
   .sdk-dash-pace .sdk-burndown-chart, .sdk-dash-pace .sdk-burndown-legend { display: none; }
+}
+/* On a touch screen an insight's link reaches 44px with its padding, which the negative margin keeps out of the line. */
+@media (max-width: 640px), (pointer: coarse) {
+  .sdk-insight-link { display: inline-block; padding-block: var(--space-4); margin-block: calc(-1 * var(--space-4)); }
 }
 @media (prefers-reduced-motion: reduce) {
   .sdk-dash .sdk-skel { animation: none; }

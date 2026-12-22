@@ -20,7 +20,7 @@
 // The second layout pass (Thomas, 2026-12-18: the projects are the gateway, after the hero and the week): the separate Needs you, Today
 // and New since lists left Home. What they said is said once: the next step and Then (with "All N that need you", a disclosure of the
 // whole Needs you list, each row with its link and its lateness), the week's Late column (the overdue rows) and Today column (what is
-// on), and each space card's "N new since Tue" (the overview says what is new by module). The visits marks still go out when Home is
+// on), and each space card's "N new since Tue" (the Dashboard says what is new by module). The visits marks still go out when Home is
 // left (hidden tab, page leaving, or a space entered) and when a space is entered; a failed mark is dropped.
 //
 // Brief me (phase 5): drawn under the next step only when the answer says `brief: true` (the one AI policy lets this person use AI
@@ -48,12 +48,14 @@
 // of day with the person's first name, and one or two sentences of the read's own counts. The first answer rises in once; a later read
 // is drawn in place, and nothing moves with prefers-reduced-motion.
 //
-// A space's overview (plan-home-vision.md, phase 6, first cut): space.js draws the page at "/?overview=<space>"; overviewHtml gives it
-// this read's lists for that one space with the same pieces (the Needs you rows, the week's entries, what is new by module), and a
-// click on one opens it as here (onOverviewClick).
+// Shared with the Dashboard (public/space-dashboard-pieces.js, one copy each): what a row says at its end (rowWhen) and a space's pace as
+// a status (paceStatus).
 import { api, escapeHtml, iconClasses, word, verb } from '/brand.js';
 import { tileRefTarget } from '/primary-nav.js';
 import { openRef } from '/dashboard.js';
+import { rowWhen as dashRowWhen, paceStatus } from '/space-dashboard-pieces.js';
+
+export { paceStatus };
 
 const $ = (id) => document.getElementById(id);
 
@@ -154,21 +156,8 @@ function paintHead({ summary = '' } = {}) {
 // the same rule as the next step's sentence (public/lead-title.js, shared with the server). Display only: the object's own title,
 // its link and its ref are never changed.
 const shownTitle = (r) => (window.LeadTitle ? window.LeadTitle.leadTitle(r && r.title) : String((r && r.title) ?? '')) || 'Untitled';
-// What a row says at its end: why it needs the person, or when it is on.
-function rowWhen(r) {
-  if (r.why === 'overdue') return `${plural(lateDays(r), 'day', 'days')} late`;
-  if (r.why === 'due') return 'Due today';
-  if (r.why === 'answer') {
-    if (r.days === null || r.days === undefined || r.days < 0) return 'Needs your answer';
-    if (r.days === 0) return 'Closes today';
-    if (r.days === 1) return 'Closes tomorrow';
-    return `Closes in ${r.days} days`;
-  }
-  if (r.why === 'ask') return 'Asks you';
-  if (r.allDay) return 'All day';
-  const ms = Date.parse(r.when);
-  return Number.isFinite(ms) ? new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(ms)) : '';
-}
+// What a row says at its end: why it needs the person, or when it is on (the time, or All day): the Dashboard's rule, with the clock.
+const rowWhen = (r) => dashRowWhen(r, '', { clock: true });
 // A pointer the page can open: { module, kind, scope: 'space', space, id }.
 const isRef = (ref) => Boolean(ref && typeof ref.module === 'string' && typeof ref.kind === 'string' && typeof ref.id === 'string');
 
@@ -206,9 +195,8 @@ function onState(r, now = Date.now()) {
 }
 
 // A row. `then` draws it as one of the next step's "Then" lines (.today-then-row, not a group's .today-row), with one line of its
-// space's context after the space's name. `i` is its place in `rows`, which a click opens. `here` draws it inside its own space's
-// overview: the module alone, since the space is the page.
-function rowHtml(r, i, then = false, here = false) {
+// space's context after the space's name. `i` is its place in `rows`, which a click opens.
+function rowHtml(r, i, then = false) {
   const href = isRef(r.ref) ? tileRefTarget(r.ref).href : askHref(r);
   // The module's icon as the tiles draw it (a Font Awesome name); an icon the picker knows by id is looked up. An ask has no module:
   // its kind's icon.
@@ -218,7 +206,7 @@ function rowHtml(r, i, then = false, here = false) {
   // The space first (where it is), then the module: the space is what tells two rows apart. A Then line says the space and its
   // context instead (its pace, else its next phase), since the module is in the icon.
   const context = then ? contextHtml(r) : '';
-  const where = then ? escapeHtml(space) : escapeHtml([here ? '' : space, r.module && r.module.name].filter(Boolean).join(' · '));
+  const where = then ? escapeHtml(space) : escapeHtml([space, r.module && r.module.name].filter(Boolean).join(' · '));
   const sub = [where, context].filter(Boolean).join(' · ');
   const title = `<span class="sdk-row-main"><span class="sdk-row-title">${escapeHtml(shownTitle(r))}</span>${sub ? `<span class="sdk-row-sub">${sub}</span>` : ''}</span>`;
   const go = '<i class="fa-solid fa-chevron-right fa-fw today-row-go" aria-hidden="true"></i></a></li>';
@@ -248,16 +236,8 @@ const phasesOf = (r) => {
   const s = r && r.space && r.space.id ? spacesById.get(r.space.id) : null;
   return s && s.phases && typeof s.phases === 'object' ? s.phases : null;
 };
-// A space's pace as a status, from its `phases` (plan-home-vision.md, principle 8): { tone, dir, words }; `dir` is the arrow of the
-// shared .sdk-pace, 'down' when behind or late, 'up' when ahead, '' on pace; null when the phase is not judged or is done. The space
-// cards (space.js) draw the same.
-export function paceStatus(p) {
-  const pace = p && p.pace;
-  if (!pace || typeof pace.words !== 'string' || !pace.words || pace.state === 'done') return null;
-  const tone = ['danger', 'warn', 'ok'].includes(pace.tone) ? pace.tone : 'neutral';
-  const dir = pace.state === 'behind' || pace.state === 'late' ? 'down' : pace.state === 'ahead' ? 'up' : '';
-  return { tone, dir, words: pace.words };
-}
+// A space's pace as a status, from its `phases` (plan-home-vision.md, principle 8): paceStatus, the Dashboard's (imported above); the
+// space cards (space.js) draw the same.
 // The space's pace: the arrow and its words (.sdk-pace, "Behind by 5 days" with an arrow down in the warn colour); on pace, the words
 // with a check (principle 8); or ''.
 function paceHtml(p) {
@@ -381,15 +361,14 @@ function weekDayLabel(ymd, i) {
   const f = (o) => new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', ...o }).format(new Date(ms));
   return { day: f({ weekday: 'short' }), date: f({ day: 'numeric' }), full: dayHeading(ymd) };
 }
-// `into`: the list a click looks the entry up in (the strip's, or the overview's); `space`: say the space's name (not inside its overview).
-function weekEntryHtml(e, { into = weekEntries, space: saySpace = true } = {}) {
-  const i = into.push(e) - 1;
+function weekEntryHtml(e) {
+  const i = weekEntries.push(e) - 1;
   const kind = WEEK_MARK[e.kind] || 'event';
   // Its object's address, as a row's; one with no object enters its space (the card's own address).
   const href = isRef(e.ref) ? tileRefTarget(e.ref).href : e.space && typeof e.space.id === 'string' ? `/#join=${encodeURIComponent(e.space.id)}` : '#';
   const ms = e.time ? Date.parse(e.time) : NaN;
   const time = !e.allDay && Number.isFinite(ms) ? new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(ms)) : '';
-  const space = saySpace && e.space && e.space.name ? e.space.name : '';
+  const space = e.space && e.space.name ? e.space.name : '';
   // A long title is cut at two lines (style.css); the whole of it is the link's tooltip.
   return `<li><a class="today-week-entry" href="${escapeHtml(href)}" data-week="${i}" data-kind="${kind}" title="${escapeHtml([time, shownTitle(e)].filter(Boolean).join(' '))}">`
     + `${markHtml(kind)}<span class="today-week-what"><span class="visually-hidden">${WEEK_WORD[kind]}: </span>`
@@ -481,34 +460,6 @@ function weekHtml(week, needs = []) {
     + '</div>';
 }
 
-// The tally over a space's overview's Needs you (the shared .sdk-tally, system.css, Progress): one bar split by why, each part as long as its count, and
-// its key in words under it, so the colour is never the only way to read it. The bar is hidden from a screen reader; the key says it.
-const TALLY = [
-  ['overdue', 'danger', (n) => `${n} overdue`],
-  ['due', 'warn', (n) => `${n} due today`],
-  ['answer', 'info', (n) => `${n} to answer`],
-  ['ask', 'neutral', (n) => plural(n, 'ask', 'asks')],
-];
-function tallyHtml(needs) {
-  const parts = TALLY.map(([why, tone, words]) => ({ tone, n: needs.filter((r) => r.why === why).length, words })).filter((p) => p.n > 0);
-  if (!parts.length) return '';
-  const all = parts.reduce((a, p) => a + p.n, 0);
-  return '<div class="sdk-tally today-tally">'
-    + `<span class="sdk-tally-bar" aria-hidden="true">${parts.map((p) => `<span class="sdk-tally-part" data-tone="${p.tone}" style="--w:${((p.n / all) * 100).toFixed(2)}%"></span>`).join('')}</span>`
-    + `<ul class="sdk-tally-keys">${parts.map((p) => `<li class="sdk-tally-key" data-tone="${p.tone}"><span class="sdk-tally-swatch" aria-hidden="true"></span>${escapeHtml(p.words(p.n))}</li>`).join('')}</ul>`
-    + '</div>';
-}
-
-// A Font Awesome name as the server gives a space's or a module's icon, else an icon the picker knows by id.
-const iconOf = (name) => (/^[a-z0-9-]{1,40}$/.test(name || '') ? `fa-solid fa-${name}` : iconClasses(name || 'circle'));
-// "New since Tuesday": the weekday of the last visit to Home, in the person's zone.
-function sinceTitle(since) {
-  const ms = Date.parse(since);
-  if (!Number.isFinite(ms)) return '';
-  const d = new Date(ms);
-  if (d.toDateString() === new Date().toDateString()) return 'New since earlier today';
-  return `New since ${new Intl.DateTimeFormat(undefined, { weekday: 'long' }).format(d)}`;
-}
 let rows = []; // what the drawn links point at, by data-row
 let nextRow = null;
 let lastData = null; // the last answer, drawn again when "All N that need you" opens or closes
@@ -623,7 +574,7 @@ function draw(data) {
   }
   section.hidden = false;
   // Where things stand (phase 3): the space cards are Home's (space.js draws them in #spaces), from this same read.
-  if (hooks.spaces) hooks.spaces(Array.isArray(data.spaces) ? data.spaces : [], { needs, since: data.since || '' }); // and a space's overview
+  if (hooks.spaces) hooks.spaces(Array.isArray(data.spaces) ? data.spaces : [], { needs, since: data.since || '' });
 }
 function drawLoading() {
   const section = $('today');
@@ -714,95 +665,24 @@ function go(r) {
   if (r.space && r.space.id && hooks.enterSpace) hooks.enterSpace(r.space.id);
 }
 
-// --- A space's overview (plan-home-vision.md, phase 6, first cut): the parts drawn from this same read for one space. ------------
-// space.js draws the overview's page (its address, name, sentence, phase, Budget bar, people, module buttons and Enter); these are the
-// read's lists for that one space, drawn with the same pieces as Home's: its Needs you rows (the row, its status label and late mark,
-// the tally), its entries in the week (the week's entries with their marks, by day; a day's "+N more" belongs to no one space, so it is
-// not said here), and what is new there by module (counts and the module's name, never an object's words). A click on a row or an
-// entry opens it as on Home (onOverviewClick). '' before the first answer.
-let overviewWeek = []; // what the overview's week entries point at, by data-week
-// What is new in one space, a line a module: its kinds added together.
-function newByModule(c) {
-  const by = new Map();
-  for (const l of Array.isArray(c.lines) ? c.lines : []) {
-    const m = l && l.module ? l.module : null;
-    if (!m || typeof m.name !== 'string') continue;
-    const key = m.id || m.name;
-    if (!by.has(key)) by.set(key, { module: m, added: 0, changed: 0 });
-    const line = by.get(key);
-    line.added += l.added > 0 ? l.added : 0;
-    line.changed += l.changed > 0 ? l.changed : 0;
-  }
-  return [...by.values()].filter((l) => l.added + l.changed > 0);
-}
-export function overviewHtml(spaceId) {
-  overviewWeek = [];
-  if (!lastData || typeof spaceId !== 'string') return '';
-  const inSpace = (r) => Boolean(r && r.space && r.space.id === spaceId);
-  let html = '';
-  // First, what was finished here this week (the space's row): words only, when more than none.
-  const sp = (Array.isArray(lastData.spaces) ? lastData.spaces : []).find((x) => x && x.id === spaceId);
-  if (finishedOf(sp) > 0) html = `<p class="overview-finished" data-part="finished">${escapeHtml(finishedWords(finishedOf(sp), finishedBeforeOf(sp)))}</p>`;
-  // Needs you: the read's rows for this space, as Home draws them (their place in `rows` is what a click opens).
-  const needs = (Array.isArray(lastData.needs) ? lastData.needs : []).map((r, i) => ({ r, i })).filter(({ r }) => inSpace(r));
-  html += '<div class="sdk-list-group overview-group" data-part="needs">'
-    + `<h3 class="sdk-group-head" id="overview-needs-title"><i class="fa-solid fa-circle-exclamation fa-fw" aria-hidden="true"></i> Needs you${needs.length ? ` <span class="sdk-badge">${needs.length}</span>` : ''}</h3>`
-    + (needs.length
-      ? tallyHtml(needs.map(({ r }) => r)) + `<ul class="sdk-list today-list" data-joined aria-labelledby="overview-needs-title">${needs.map(({ r, i }) => rowHtml(r, i, false, true)).join('')}</ul>`
-      : '<p class="sdk-empty-line" id="overview-needs-none"><i class="fa-solid fa-mug-hot" aria-hidden="true"></i> Nothing needs you here.</p>')
-    + '</div>';
-  // This week: the days with something of this space's, today first.
-  const days = (Array.isArray(lastData.week) ? lastData.week : []).filter((d) => d && typeof d.day === 'string').slice(0, 7)
-    .map((d, i) => ({ d, i, entries: (Array.isArray(d.entries) ? d.entries : []).filter((e) => e && typeof e === 'object' && inSpace(e)) }))
-    .filter((x) => x.entries.length);
-  if (days.length) {
-    html += '<div class="sdk-list-group overview-group" data-part="week">'
-      + '<h3 class="sdk-group-head" id="overview-week-title"><i class="fa-solid fa-calendar-week fa-fw" aria-hidden="true"></i> This week</h3>'
-      + `<ol class="overview-week" aria-labelledby="overview-week-title">${days.map(({ d, i, entries }) => {
-        const label = weekDayLabel(d.day, i);
-        return `<li class="overview-week-day"${i === 0 ? ' data-today' : ''}><h4 class="overview-week-label">${escapeHtml(i === 0 ? 'Today' : label.full)}</h4>`
-          + `<ul class="today-week-list">${entries.map((e) => weekEntryHtml(e, { into: overviewWeek, space: false })).join('')}</ul></li>`;
-      }).join('')}</ol>`
-      + '</div>';
-  }
-  // What is new here since the last visit, by module: counts and the module's name.
-  const c = lastData.since && Array.isArray(lastData.changed) ? lastData.changed.find((x) => x && inSpace(x)) : null;
-  const lines = c ? newByModule(c) : [];
-  const messages = c && c.messages > 0 ? c.messages : 0;
-  if (lines.length || messages) {
-    const counts = (l) => [l.added ? `${l.added} new` : '', l.changed ? `${l.changed} changed` : ''].filter(Boolean).join(' · ');
-    html += '<div class="sdk-list-group overview-group" data-part="new">'
-      + `<h3 class="sdk-group-head" id="overview-new-title"><i class="fa-solid fa-clock-rotate-left fa-fw" aria-hidden="true"></i> ${escapeHtml(sinceTitle(c.since || lastData.since))}</h3>`
-      + '<ul class="sdk-list overview-new" data-joined aria-labelledby="overview-new-title">'
-      + lines.map((l) => `<li class="sdk-row overview-new-line"><span class="sdk-card-icon" aria-hidden="true"><i class="${escapeHtml(iconOf(l.module.icon))}"></i></span>`
-        + `<span class="sdk-row-main"><span class="sdk-row-title">${escapeHtml(l.module.name)}</span></span><span class="sdk-row-meta">${escapeHtml(counts(l))}</span></li>`).join('')
-      + (messages ? `<li class="sdk-row overview-new-line"><span class="sdk-card-icon" aria-hidden="true"><i class="fa-solid fa-comment"></i></span><span class="sdk-row-main"><span class="sdk-row-title">${escapeHtml(plural(messages, 'message', 'messages'))}</span></span></li>` : '')
-      + '</ul></div>';
-  }
-  return html;
-}
-// A row or a week entry in the overview opens its object in its space, as on Home.
-function onOverviewClick(event) {
-  const link = event.target.closest('#overview-lists :is(.today-row, .today-week-entry)');
-  if (!link) return;
-  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-  event.preventDefault();
-  go(link.dataset.week !== undefined ? overviewWeek[Number(link.dataset.week)] : rows[Number(link.dataset.row)]);
-}
-
-// The visits record (POST /api/today/seen): `{}` marks Home seen, `{ space }` marks a space entered. Sent when the person
-// leaves, never when Home is first drawn, so the New group is there to be read. keepalive lets it finish as the page goes.
-// A mark that fails is dropped: nothing on the page depends on it.
+// The visits record (POST /api/today/seen): `{}` marks Home seen, `{ space }` marks a space entered, `{ space, left: true }` marks it
+// left (plan-project-dashboard.md, "Since you left: the mark"). Home's mark is sent when the person leaves Home, never when Home is first
+// drawn, so the New group is there to be read. keepalive lets it finish as the page goes. A mark that fails is dropped: nothing on the
+// page depends on it. Answers a promise that settles (never rejects) once the server has it, so the Dashboard's first read can wait for
+// the entry mark (else a first visit would read as a repeat).
 function mark(body) {
-  if (refused) return;
+  if (refused) return Promise.resolve();
   try {
-    fetch('/api/today/seen', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), keepalive: true })
-      .catch(() => {});
-  } catch { /* a mark is never worth a broken page */ }
+    return fetch('/api/today/seen', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), keepalive: true })
+      .then(() => {}, () => {});
+  } catch { return Promise.resolve(); } // a mark is never worth a broken page
 }
-// The person entered a space (space.js, enterSpace).
+// The person entered a space (space.js, enterSpace), and left it (space.js: Home, another space, Leave, signing out, the page closing).
 export function markSpaceSeen(id) {
-  if (typeof id === 'string' && id) mark({ space: id });
+  return typeof id === 'string' && id ? mark({ space: id }) : Promise.resolve();
+}
+export function markSpaceLeft(id) {
+  return typeof id === 'string' && id ? mark({ space: id, left: true }) : Promise.resolve();
 }
 
 // Called each time Home's people are drawn (space.js, loadPresence), never for a guest. The first call wires Today up and
@@ -814,7 +694,6 @@ export function initToday(h = {}) {
   if (started || !$('today')) return;
   started = true;
   $('today').addEventListener('click', onClick);
-  $('overview')?.addEventListener('click', onOverviewClick);
   let was = homeShown();
   const look = () => {
     const now = homeShown();

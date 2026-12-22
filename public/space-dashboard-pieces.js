@@ -61,9 +61,10 @@ function opener(node, target, opts) {
 const isRef = (ref) => Boolean(ref && typeof ref.module === 'string' && typeof ref.id === 'string');
 const targetOf = (r) => (isRef(r.ref) ? { ref: r.ref } : r.ask && typeof r.ask.href === 'string' ? { ask: r.ask.href } : null);
 
-// What a row says at its end: why it waits on someone, or when it is (Today's rule, public/today.js rowWhen, on this space's rows).
-export function rowWhen(r, today) {
-  const days = Number(r && r.days);
+// What a row says at its end: why it waits on someone, or when it is. The one rule for Today's rows too (public/today.js): `clock` says
+// when a row is on by its time ("4:30 PM", "All day", as Today's agenda lines do); without it, by its day ("Tomorrow", "Friday").
+export function rowWhen(r, today, { clock = false } = {}) {
+  const days = r.days === null || r.days === undefined ? NaN : Number(r.days);
   if (r.why === 'overdue') return `${plural(Math.max(1, -days || 1), 'day')} late`;
   if (r.why === 'due') return 'Due today';
   if (r.why === 'answer') {
@@ -73,12 +74,17 @@ export function rowWhen(r, today) {
     return `Closes in ${days} days`;
   }
   if (r.why === 'ask') return 'Asks you';
-  const day = typeof r.when === 'string' ? r.when.slice(0, 10) : '';
+  if (clock) {
+    if (r.allDay) return 'All day';
+    const ms = Date.parse(r.when);
+    return Number.isFinite(ms) ? new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(ms)) : '';
+  }
+  const day =typeof r.when === 'string' ? r.when.slice(0, 10) : '';
   return day ? dayWords(day, today) : '';
 }
 // The tone of a row's end: late is danger, due today warn, the rest quiet.
 const urgencyOf = (r) => (r.why === 'overdue' ? 'danger' : r.why === 'due' || (r.why === 'answer' && Number(r.days) === 0) ? 'warn' : '');
-// A phase's pace as a status ({ tone, dir, words }), or null: the same rule as Home's cards (today.js paceStatus).
+// A phase's pace as a status ({ tone, dir, words }), or null: the one rule, also for Today and Home's cards (today.js, space.js).
 export function paceStatus(phases) {
   const pace = phases && phases.pace;
   if (!pace || typeof pace.words !== 'string' || !pace.words || pace.state === 'done') return null;

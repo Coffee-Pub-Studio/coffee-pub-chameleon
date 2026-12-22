@@ -884,7 +884,7 @@ test('Rename and Change icon (plan-layout-views.md, step 4; plan-workspaces.md, 
   assert.match(change, /await refreshLayouts\(\);/);
   // The tabs redraw on a new icon or name (their key holds both).
   // (and whether this person may bring everyone here: a fixed tab's faces then wear a caret)
-  assert.match(space, /const key = JSON\.stringify\(\[list\.map\(\(t\) => \[t\.id, t\.icon, t\.label, t\.pinned === true, hasMenu\(t\.layout\)\]\), mayBring\(\)\]\);/);
+  assert.match(space, /const key = JSON\.stringify\(\[list\.map\(\(t\) => \[t\.id, t\.icon, t\.label, t\.pinned === true, hasMenu\(t\.layout\)\]\), mayBring\(\), dash\]\);/, "the rows are drawn again when the Dashboard row comes or goes (dashFor)");
   assert.match(css, /\.layout-icon-grid \{[^}]*overflow-y: auto;/);
   assert.match(css, /\.layout-field-hint \{[^}]*color: var\(--text-dim\);/);
 });
