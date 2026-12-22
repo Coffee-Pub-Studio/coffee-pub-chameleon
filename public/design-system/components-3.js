@@ -240,6 +240,28 @@ window.DS_NOT_MOUNTED = window.DS_NOT_MOUNTED || [];
     ],
   });
 
+  // ---- The search window (plan-global-search.md, step 2; public/search-window.js draws it, the live piece below calls it) ----
+  const swRow = (icon, title, sub, o = {}) => '<div class="sdk-row sdk-pick-row' + (o.active ? ' active' : '') + (o.done ? ' is-done' : '') + '" role="option" aria-selected="false"><span class="sdk-card-icon">' + fa(icon) + '</span><span class="sdk-row-main"><span class="sdk-row-title">' + title + '</span><span class="sdk-row-sub">' + sub + '</span>' + (o.line ? '<span class="sdk-row-sub sdk-pick-line">' + o.line + '</span>' : '') + '</span>' + (o.end ? '<span class="sdk-row-meta">' + o.end + '</span>' : '') + '</div>';
+  const swMark = (name, tone, size = ' sdk-space-mark-sm') => '<span class="sdk-space-mark' + size + '" data-tone="' + tone + '" aria-hidden="true">' + name[0] + '</span>';
+  const swGroup = (name, tone, rows) => '<div class="sdk-pick-group" role="group" aria-label="' + name + '"><div class="sdk-pick-group-head">' + (tone ? swMark(name, tone) : '') + '<span class="sdk-pick-group-name">' + name + '</span></div>' + rows + '</div>';
+  const swMore = (words) => '<div class="sdk-row sdk-pick-row sdk-pick-more" role="option" aria-selected="false"><span class="sdk-row-main">' + words + '</span></div>';
+  const SW_HELP = 'Finds titles, and the words inside notes and links. Everything else is found by title.';
+  const swWindow = (typed, status, groups, o = {}) => '<dialog class="sdk-dialog-pick" open aria-label="Search" style="position:static;margin:0;height:auto"><div class="sdk-dialog-head"><h2 class="sdk-dialog-title">Search</h2><button type="button" class="sdk-icon-btn btn-quiet btn-small sdk-dialog-close" aria-label="Close">' + fa('xmark') + '</button></div><div class="sdk-dialog-body"><div class="sdk-pick-top">' + (o.only ? '<span class="sdk-chip-removable sdk-pick-only"><span class="sdk-chip-label">In ' + o.only + '</span><button type="button" class="sdk-chip-x" aria-label="Search all your projects again">' + fa('xmark') + '</button></span>' : '') + '<div class="sdk-search">' + fa('magnifying-glass') + '<input type="search" placeholder="Search your projects" aria-label="Search your projects" value="' + typed + '"></div></div><p class="sdk-pick-help">' + (o.help || SW_HELP) + '</p><p class="sdk-pick-status">' + status + '</p><div class="sdk-pick-list" role="listbox" aria-label="Search">' + groups + '</div>' + (o.note ? '<p class="sdk-pick-note">' + o.note + '</p>' : '') + '</div></dialog>';
+  F.push({
+    id: 'searchwindow', group: 'Containers', name: 'The search window',
+    desc: 'What <b>Search</b> opens: the first row of the left column\'s Today card (a magnifier, the word, and its keys at the end where there is a keyboard), and Ctrl+K (Cmd+K on a Mac). It finds objects in every space the person is in, by title and by the words inside them (<code>public/search-window.js</code>). It is the object picker\'s window (<code>public/pick-window.js</code>, <code>.sdk-dialog-pick</code>) with groups: the spaces whose name matches, <b>Yours</b>, then each space under its mark (<code>.sdk-space-mark-sm</code>) and name. A row is the shared <code>.sdk-row</code>: the module\'s icon, the title, one quiet line (its kind, its module, its subtitle) and its day or <b>Done</b> at the end. The words found are a <code>&lt;mark&gt;</code> on a tint, never colour alone: the word itself is what was typed. 560px wide; a full-height sheet on a phone.',
+    variants: [
+      { n: 'Results, by space', ctx: 'app', sel: '.sdk-pick-group', static: true, note: 'Five rows a group; the rest is one quiet row, which searches that space alone.', html: swWindow('tile', '9 found in 1 project and Yours', swGroup('Yours', '', swRow('list-check', '<mark>Tile</mark> saw: who has it?', 'Task · To-do', { active: true })) + swGroup('Kitchen remodel', 'orange', swRow('list-check', 'Order the kitchen <mark>tile</mark>s', 'Task · To-do · Handmade, 12 boxes', { end: '3 Jan' }) + swRow('list-check', 'Return cracked <mark>tile</mark>s', 'Task · To-do', { done: true, end: 'Done' }) + swMore('6 more in Kitchen remodel'))) },
+      { n: 'Found by the words inside', ctx: 'app', sel: '.sdk-pick-line', static: true, note: 'Only when no word is in the title or subtitle: one line of the object\'s own words around the first match, cut, never wrapped. On a phone the line starts nearer the match. It is set as text.', html: swWindow('zellige', '1 found in 1 project', swGroup('Kitchen remodel', 'orange', swRow('book-open', 'Visit to the showroom', 'Note · Research', { active: true, line: '…the shop on Mill Street keeps the <mark>zellige</mark> tiles in the back…' }))) },
+      { n: 'A space by its name', ctx: 'app', sel: '.sdk-pick-row > .sdk-space-mark', static: true, note: 'First, under the environment\'s own word for its spaces. The row is the mark and the name; it opens the space.', html: swWindow('linden', '1 project by name', swGroup('Projects', '', '<div class="sdk-row sdk-pick-row active" role="option" aria-selected="false">' + swMark('Linden Bakery', 'teal', '') + '<span class="sdk-row-main"><span class="sdk-row-title"><mark>Linden</mark> Bakery</span></span></div>')) },
+      { n: 'One space alone', ctx: 'app', sel: '.sdk-pick-only', static: true, note: 'A removable chip beside the field; its x, or Backspace in an empty field, searches everything again.', html: swWindow('tile', '8 found in 1 project', swGroup('Kitchen remodel', 'orange', swRow('list-check', 'Order the kitchen <mark>tile</mark>s', 'Task · To-do', { active: true, end: '3 Jan' })), { only: 'Kitchen remodel' }) },
+      { n: 'More than it shows', ctx: 'app', sel: '.sdk-pick-note', static: true, note: 'At most 12 spaces: the note at the foot says how many more match.', html: swWindow('lantern', '12 found in the first 12 projects', swGroup('Lantern walk', 'purple', swRow('list-check', 'Hang the <mark>lantern</mark>s', 'Task · To-do', { active: true })), { note: '4 more projects match. Narrow your words to see them.' }) },
+      { n: 'Before typing', ctx: 'app', sel: '.sdk-pick-help', static: true, html: swWindow('', 'Type at least 2 characters.', '', { help: 'Finds things by title, and some by the words inside them.' }) },
+      { n: 'Searching', ctx: 'app', sel: '.sdk-pick-status', static: true, note: 'The last results stay until the new ones are there. A screen reader hears the count once, not each key.', html: swWindow('tiles', 'Searching...', '') },
+      { n: 'Nothing found', ctx: 'app', sel: '.sdk-pick-status', static: true, note: 'A search that fails says "Couldn\'t search. Try again."; Enter asks again.', html: swWindow('zzqq', 'Nothing found for "zzqq".', '') },
+    ],
+  });
+
   // ---- The live SDK pieces: mounted by the real public/sdk/host.js (ds.js draws them) ----
   window.DS_LIVE = [
     {
@@ -533,6 +555,35 @@ window.DS_NOT_MOUNTED = window.DS_NOT_MOUNTED || [];
         put('sd-rest', false, false); put('sd-spread', false, true); put('sd-frest', true, false); put('sd-fspread', true, true); });`,
     },
   );
+
+  // The real search window over sample answers, shaped as GET /api/search gives them. It opens on a press: a window that opened by itself would
+  // take the page's focus.
+  window.DS_LIVE.push({
+    id: 'live-searchwindow', block: 'searchwindow', name: 'Live: the search window', height: 700, title: 'The search window', ctx: 'app', module: true,
+    desc: 'The real window (<code>openSearch</code>) over a sample answer. Press a button: <b>Results</b> searches "tile", <b>Text match</b> "zellige", <b>Nothing found</b> "zzqq", <b>Searching</b> never answers, <b>Before typing</b> is as it opens. Down, Up and Enter work; choosing a row closes it.',
+    body: '<div class="dsf-live"><div class="sdk-chips" id="sw-buttons"></div></div>',
+    script: `return import('/search-window.js').then(function (m) {
+      var spaces = [{ id: 'k', name: 'Kitchen remodel', tone: 'orange' }, { id: 'l', name: 'Linden Bakery', tone: 'teal' }, { id: 't', name: 'Tile museum trip', tone: 'blue' }];
+      var todo = { id: 'todo', name: 'To-do', icon: 'list-check' }, research = { id: 'research', name: 'Research', icon: 'book-open' };
+      function row(id, title, more) { return Object.assign({ ref: { id: id }, title: title, kindName: 'Task', module: todo }, more); }
+      var text = 'The shop on Mill Street keeps the zellige tiles in the back room';
+      var visit = { kindName: 'Note', module: research, match: { where: 'text', snippet: text, at: m.rangesOf(text, 'zellige') } };
+      var kinds = [{ kindName: 'Note' }, { kindName: 'Link' }];
+      var k = [row('1', 'Order the kitchen tiles', { subtitle: 'Handmade, 12 boxes', when: '2027-01-03' }), row('2', 'Ask about tile delivery'), row('3', 'Return cracked tiles', { done: true })];
+      function answer(q, o) {
+        if (q === 'tiles') return new Promise(function () {});
+        var one = o && o.space;
+        var kitchen = { space: spaces[0], rows: one ? k.concat([row('4', 'Tile sample 1'), row('5', 'Tile sample 2')]) : k, more: one ? 0 : 2 };
+        if (/^zellige/i.test(q)) return Promise.resolve({ groups: [{ space: spaces[0], rows: [row('n', 'Visit to the showroom', visit)], more: 0 }], moreGroups: 0, cut: false, textKinds: kinds });
+        if (!/^til/i.test(q)) return Promise.resolve({ groups: [], moreGroups: 0, cut: false, textKinds: kinds });
+        return Promise.resolve(one ? { groups: [kitchen], textKinds: kinds } : { yours: { rows: [row('y', 'Tile saw: who has it?')], more: 0 }, groups: [kitchen, { space: spaces[1], rows: [row('b', 'Clean the oven tiles')], more: 0 }], moreGroups: 0, cut: false, textKinds: kinds });
+      }
+      [['Results', 'tile'], ['Text match', 'zellige'], ['Nothing found', 'zzqq'], ['Searching', 'tiles'], ['Before typing', '']].forEach(function (s) {
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.textContent = s[0];
+        b.addEventListener('click', function () { var w = m.openSearch({ spaces: function () { return spaces; }, words: { one: 'project', many: 'projects' }, search: answer }); w.input.value = s[1]; w.input.dispatchEvent(new Event('input')); });
+        document.getElementById('sw-buttons').append(b);
+      }); });`,
+  });
 
   // ---- The Dashboard (plan-project-dashboard.md, step 4; public/space-dashboard-pieces.js draws it, the live pieces below call it) ----
   // The looks here are the pieces' own markup, written out; the live pieces draw whole pages from sample reads shaped as

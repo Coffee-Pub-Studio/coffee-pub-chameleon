@@ -6,7 +6,7 @@
 //     it on; only what GET /api/destinations lists (so only what they may open); in that order; Today's count from the read;
 //   - the choice is kept in this browser (app.columnPlaces), set on the profile's Look section, read by the column and the
 //     phone menu;
-//   - the Today card: your places, then All projects with "N need you", last, in and out of a project (selected out of one, where
+//   - the Today card: Search first (its window is check-search-window's), your places, then All projects with "N need you", last, in and out of a project (selected out of one, where
 //     Today would be; a press shows Home's cards); the projects as cards (plan-left-nav-cards.md, step 3): out of a project "Needs you" over the big cards of the projects that need the person or have a call live, "Everything else" over the deck: one card
 //     style, its size the only cue (Thomas, 2026-12-22), the deck's first medium, the others short (hover, focus or a tap shows only that row medium, the rows above it unmoved), + New <space>, and "You can join" (join, ask, withdraw);
 //     in a project All projects (opens that view in place) and the project's own cover card with its workspaces, its menu holding
@@ -168,15 +168,20 @@ test('the switcher\'s status for a space: a call live, then late, then needs you
 
 test('the wiring: one piece, drawn on Home and in a space by space.js and on the destination page by destination.js, filled by left-column.js', () => {
   const piece = read('public/space-nav.js');
-  assert.match(piece, /export function createSpaceNav\(\{ doc = document, onAdd = null, onFold = null, onPlace = null, onOpenSpace = null, onAllSpaces = null, onNewSpace = null, onJoin = null, onCardMenu = null, iconClasses = null \} = \{\}\)/);
+  assert.match(piece, /export function createSpaceNav\(\{ doc = document, onAdd = null, onFold = null, onPlace = null, onSearch = null, onOpenSpace = null, onAllSpaces = null, onNewSpace = null, onJoin = null, onCardMenu = null, iconClasses = null \} = \{\}\)/);
   assert.match(piece, /places\.setAttribute\('aria-label', 'Your places'\);/);
-  assert.match(piece, /todayCard\.append\(places, divider, el\.querySelector\('#space-nav-all'\)\);\n\s*band\.append\(todayCard\);\n\s*el\.prepend\(band\);/, 'your places first, in the Today card on its band, above the projects\' area');
+  assert.match(piece, /todayCard\.append\(searchButton, places, divider, el\.querySelector\('#space-nav-all'\)\);\n\s*band\.append\(todayCard\);\n\s*el\.prepend\(band\);/, 'Search, then your places, in the Today card on its band, above the projects\' area');
   assert.ok(!/style\.(color|background)|#[0-9a-f]{3,6}\b/i.test(piece), 'no colours of its own');
   assert.match(piece, /import \{ drawSpaceCard, drawSpaceCovers, drawSpaceDeck, drawSpaceDeckRow \} from '\.\/space-card\.js';/, 'the cards and the deck are the shared pieces (public/space-card.js), none drawn by hand');
   const column = read('public/left-column.js');
   assert.match(column, /api\('GET', `\/api\/today/, 'the counts, the mark and the order come from the person\'s own Today read');
   assert.match(column, /api\('GET', '\/api\/presence'\)/, 'and presence, where the page keeps no copy of it');
-  assert.ok(!/\/api\/(?!today|presence)[a-z]/.test(column.replace(/\/api\/destinations/g, '')), 'no other read');
+  assert.ok(!/\/api\/(?!today|presence)[a-z]/.test(column.replace(/\/api\/destinations/g, '').replace("search: (q, { space, signal }) => api('GET', `/api/search?", '')), 'no other read, but the search window\'s own, asked only as someone types in it');
+  // Search (plan-global-search.md, step 2): the Today card's first row, a button that opens the search window, with its keys.
+  assert.match(piece, /searchButton\.className = 'core-link space-nav-row space-nav-search';[\s\S]*?searchButton\.setAttribute\('aria-haspopup', 'dialog'\);/, 'a row like the others, said to open a window');
+  assert.match(column, /onSearch: \(\) => search\(\),/);
+  assert.match(column, /const searchKeysOn = \(\) => !callKeys\(\)\.includes\(SEARCH_KEY\);/, 'the person\'s own call keys win over Search\'s');
+  assert.match(column, /if \(event\.defaultPrevented \|\| event\.repeat \|\| spaceNav\.el\.ownerDocument !== doc \|\| !hotkeyMatches\(event, SEARCH_KEY\) \|\| !searchKeysOn\(\)\) return;/, 'a module that took the press keeps it');
   assert.match(column, /const \{ cover, deck \} = splitSpaces\(list\);/, 'split into cover cards and the deck by the shared rule');
   assert.match(column, /mark: needWords\(today \? today\.spaces : \[\], held \? openId : ''\)/, 'the mark never counts the project open');
   assert.match(column, /spaceNav\.el\.setAttribute\('aria-label', `Your places and \$\{word\('space', \{ many: true \}\)\}`\);/, 'one nav, "Your places and <spaces>", in and out of a project');
@@ -185,13 +190,14 @@ test('the wiring: one piece, drawn on Home and in a space by space.js and on the
   const space = read('public/space.js');
   assert.match(space, /leftColumn = wireLeftColumn\(spaceNav, \{/);
   assert.match(space, /presence: \(\) => \(presenceRead \? \{ spaces: \[\.\.\.presenceSpaces, \.\.\.requestSpaces\], users: \[\.\.\.presenceUsers\.values\(\)\] \} : null\),/, 'the space page hands its own presence read over (no second read)');
+  assert.match(space, /callKeys: \(\) => \[prefs\.muteKey, prefs\.camKey, prefs\.pttKey\],/, 'and the call keys the person set');
   assert.match(space, /presenceRead = true;\n\s*renderSpaces\(\);\n\s*paintColumn\(\);/, 'and the column follows each read');
   assert.match(space, /const homeBodyEl = document\.getElementById\('home-body'\);/);
   assert.match(read('public/space.html'), /<div class="home-body" id="home-body">\n\s*<div class="page-scroll" id="page-scroll">/, 'Home\'s row: the column, then the page that scrolls');
   assert.match(space, /document\.addEventListener\('app:all-spaces'/, 'All <spaces> shows Home\'s cards without dropping a call');
   const dest = read('public/destination.js');
   assert.match(dest, /if \(spaceId \|\| embedded \|\| guestMode\) return;/, 'the destination page draws it only opened on its own, never a space\'s view or a guest\'s');
-  assert.match(dest, /wireLeftColumn\(column, \{ current: \(\) => destId, open: \(\) => '', holds: \(\) => false \}\);/);
+  assert.match(dest, /wireLeftColumn\(column, \{ current: \(\) => destId, open: \(\) => '', holds: \(\) => false, callKeys: \(\) => \{ const k = me\?\.callPrefs \|\| \{\}; return \[k\.muteKey, k\.camKey, k\.pttKey\]; \} \}\);/);
   assert.ok(!/onPick|openSwitcher/.test(dest), 'the destination page opens no switcher');
   // The phone (plan-left-nav-cards.md, "Phone"): one drawer for both pages, the same column; the phone menu's spaces are gone.
   assert.match(column, /export function columnDrawer\(spaceNav\) \{/);
@@ -205,7 +211,7 @@ test('out of a project: All projects (selected, in the Today card) shows Home\'s
   const piece = read('public/space-nav.js');
   assert.ok(!/space-nav-projects|space-nav-project\b|projectsLink/.test(piece), 'no Projects heading row: the All projects row carries the count (the approved rail, 2026-12-21)');
   assert.match(piece, /allButton\.addEventListener\('click', \(\) => \{\n\s*if \(inProject\) setAllOpen\(!allOpen\);\n\s*else acts\.onAllSpaces\?\.\(\);/, 'out of a project All projects shows Home\'s cards in the page (over a call it keeps the call), as the heading did');
-  assert.match(piece, /todayCard\.append\(places, divider, el\.querySelector\('#space-nav-all'\)\);/, 'All projects is the Today card\'s last row, under a divider, in and out of a project');
+  assert.match(piece, /todayCard\.append\(searchButton, places, divider, el\.querySelector\('#space-nav-all'\)\);/, 'All projects is the Today card\'s last row, under a divider, in and out of a project');
   assert.match(piece, /if \(allSelected\) allButton\.setAttribute\('aria-current', 'page'\); else allButton\.removeAttribute\('aria-current'\);/, 'out of a project it is the row selected');
   const left = read('public/left-column.js');
   assert.match(left, /const allSelected = !held && place === 'today';/, 'selected where Today would be: the view out of a project is the All projects view');

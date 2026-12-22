@@ -6,14 +6,19 @@
 //   - the projects: their spaces from presence (GET /api/presence, or the page's own copy of it: `presence`), in the order of the
 //     Today read's `spaces` rows, split into cover cards (a need or a call live) and the deck (splitSpaces), with the mark "N need
 //     you" on All <spaces> (selected out of a project, in Today's place); the spaces they may join or ask to enter; in a project, that project's cover card (`holds`).
+//   - Search (plan-global-search.md, step 2): its row and Ctrl+K (Cmd+K on a Mac) open the search window (search-window.js), which
+//     asks the server's search (server/search.js) and finds the projects above by name; a result opens as one of Today's rows does (dashboard.js openRef).
 // What a press does is brand.js's (the switcher's menu did the same: pickSpace, joinFromMenu, askFromMenu, newSpace,
 // showAllSpaces). The Today read is GET /api/today, the one Home draws; it is read as the column starts, when asked (refresh),
 // and when the window comes back into view; the order then changes live (space-nav.js keeps the card under the pointer or focus).
-import { api, destinationsNow, word, pickSpace, joinFromMenu, askFromMenu, newSpace, showAllSpaces, mayMakeSpaceNow, setMenuNav } from '/brand.js';
+import { api, closeNavMenu, destinationsNow, word, pickSpace, joinFromMenu, askFromMenu, newSpace, showAllSpaces, mayMakeSpaceNow, setMenuNav } from '/brand.js';
 import { nav } from '/nav-bar.js';
 import { columnPlaces, needWords, readPlaceChoice, PLACES_KEY } from '/space-nav.js';
 import { columnSpaces } from '/primary-nav.js';
 import { splitSpaces } from '/space-card.js';
+import { openOwn, openRef } from '/dashboard.js';
+import { openSearch, SEARCH_KEY } from '/search-window.js';
+import { formatHotkey, hotkeyMatches, isMac } from '/hotkeys.js';
 
 // The phone drawer (plan-left-nav-cards.md, "Phone"; step 5): on a phone the column is not drawn beside the page; the top bar's
 // menu button opens it as the menu's drawer (the registry's right zone, brand.js's panel), open, never folded, the same column:
@@ -42,8 +47,9 @@ export function placeChoiceNow(doc = document) {
 
 // `current()`: the place whose page shows ('today', a destination's id, or ''); `open()`: the id of the space open on this
 // page, or ''; `holds()`: whether the page shows that space's own card and workspaces in the column. `presence()`: the page's own
-// copy of GET /api/presence ({ spaces, users }, or null while it has none); without it the column reads presence itself.
-export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', holds = () => false, presence = null } = {}) {
+// copy of GET /api/presence ({ spaces, users }, or null while it has none); without it the column reads presence itself. `callKeys()`: the keys the person set for their calls (hotkeys.js's
+// form); one of them set to Search's own keys wins, so the shortcut and its hint are not there.
+export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', holds = () => false, presence = null, callKeys = () => [] } = {}) {
   let today = null; // { needs, spaces } from GET /api/today, or null until read (or when refused)
   let ownPresence = null; // GET /api/presence, read here when the page keeps no copy
   const presenceNow = () => (typeof presence === 'function' ? presence() : ownPresence);
@@ -56,7 +62,10 @@ export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', 
     spaceNav.showPlaces(columnPlaces({ destinations: destinationsNow(), needs: today ? today.needs.length : null, current: allSelected ? '' : place, choice: placeChoiceNow(doc) }));
     const openId = open();
     const seen = presenceNow();
+    spaceNav.showSearchKeys(searchKeysOn() ? formatHotkey(SEARCH_KEY) : '', isMac ? 'Meta+K' : 'Control+K');
+    listenIn(doc);
     const { list, joins } = columnSpaces({ spaces: seen?.spaces, users: seen?.users, rows: today?.spaces, needs: today?.needs });
+    spacesNow = list;
     const { cover, deck } = splitSpaces(list);
     spaceNav.showSpaces({
       inProject: held,
@@ -75,6 +84,42 @@ export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', 
     spaceNav.el.setAttribute('aria-label', `Your places and ${word('space', { many: true })}`);
   }
   const cardOf = (p) => (p ? (({ status, seen: s, ...rest }) => ({ ...rest, line: status }))(p) : null);
+  // --- Search ---
+  let spacesNow = []; // the projects as last painted, for the ones found by name
+  let searching = null; // the search window while it is open
+  const searchKeysOn = () => !callKeys().includes(SEARCH_KEY);
+  function search() {
+    if (searching) { searching.input.focus(); searching.input.select(); return; }
+    // The keyboard goes back to the row, or, out of the phone's menu (which closes under the window), to the menu's button.
+    const inMenu = spaceNav.isDrawer();
+    if (inMenu) closeNavMenu({ focus: true });
+    else if (!spaceNav.el.hidden) spaceNav.searchButton.focus();
+    searching = openSearch({
+      doc: spaceNav.el.ownerDocument,
+      spaces: () => spacesNow,
+      words: { one: word('space'), many: word('space', { many: true }) },
+      search: (q, { space, signal }) => api('GET', `/api/search?${new URLSearchParams({ q, ...(space ? { space } : {}) })}`, undefined, undefined, signal),
+      onOpen: (ref, how) => (ref.scope === 'person' ? openOwn(ref, [open(), ...spacesNow.map((p) => p.id)].filter(Boolean), how) : openRef(ref, how)),
+      onSpace: (p, { newTab }) => { if (newTab) window.open(p.href, '_blank', 'noopener'); else pickSpace(p.id); },
+      onClose: () => { searching = null; },
+    });
+  }
+  // The keys, in whichever window the column is in (it moves with the canvas when that is popped out). A module that took the
+  // press keeps it, and so does another window open over the page.
+  const heard = new WeakSet();
+  // A window open over the page, the page's own or a module's (one that runs in the page draws its windows in its shadow root).
+  const windowOpen = (doc) => Boolean(doc.querySelector('dialog:modal') || [...doc.querySelectorAll('[data-in-page-module]')].some((e) => e.shadowRoot?.querySelector('dialog:modal')));
+  function listenIn(doc) {
+    if (heard.has(doc)) return;
+    heard.add(doc);
+    doc.addEventListener('keydown', (event) => {
+      if (event.defaultPrevented || event.repeat || spaceNav.el.ownerDocument !== doc || !hotkeyMatches(event, SEARCH_KEY) || !searchKeysOn()) return;
+      if (spaceNav.el.hidden && !spaceNav.isDrawer()) return; // no column here (an aside, a guest)
+      if (!searching && windowOpen(doc)) return;
+      event.preventDefault();
+      search();
+    });
+  }
   let asking = 0;
   async function refresh() {
     const n = ++asking;
@@ -101,6 +146,7 @@ export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', 
   // Back in view: Today and presence again, so the order is what it is now.
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
   spaceNav.setSpaceActions({
+    onSearch: () => search(),
     onOpenSpace: (p) => pickSpace(p.id),
     onAllSpaces: () => showAllSpaces(),
     onNewSpace: () => newSpace(),

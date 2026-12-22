@@ -114,7 +114,7 @@ await test('stand-in: a word only in a field kept from the person finds nothing,
 });
 await test('stand-in: a kind the person may not read gives nothing, not its text kinds either', () => {
   const search = standIn({ s1: [{ id: 'a', title: 'Hotel' }] }, { deps: { refScope: () => { throw Object.assign(new Error('no'), { status: 403 }); } } });
-  assert.deepEqual(search({ q: 'hotel' }).json, { q: 'hotel', groups: [], cut: false, textKinds: [] });
+  assert.deepEqual(search({ q: 'hotel' }).json, { q: 'hotel', groups: [], moreGroups: 0, cut: false, textKinds: [] });
 });
 await test('stand-in: a copy and its original are one row; a copy of something out of sight is none', () => {
   const rows = { s1: [{ id: 'orig', title: 'Flight' }, { id: 'copy', title: 'Flight' }] };
@@ -128,6 +128,8 @@ await test('stand-in: cut past the scan limit; at most 12 groups, ties by the la
   const all = standIn(rows, { visited: { s23: 9, s20: 5 } })({ q: 'hotel' });
   assert.equal(all.json.cut, false);
   assert.deepEqual(all.json.groups.map((g) => g.space.id), ['s23', 's20', 's10', 's11', 's12', 's13', 's14', 's15', 's16', 's17', 's18', 's19']);
+  assert.equal(all.json.moreGroups, 2, 'how many more spaces match is said');
+  assert.equal(standIn(rows)({ q: 'hotel', space: 's10' }).json.moreGroups, 0, 'one space alone leaves none out');
   const cut = standIn(rows, { deps: { scanMax: 3 } })({ q: 'hotel' });
   assert.deepEqual([cut.json.cut, cut.json.groups.length], [true, 3]);
   assert.equal(standIn(rows, { deps: { scanMax: 14 } })({ q: 'hotel' }).json.cut, false, 'exactly the limit is not cut');
@@ -225,7 +227,7 @@ try {
   });
   await test('server: a title and a subtitle match, only from the person\'s spaces', async () => {
     const r = await search(mia, 'PASSPORT renew');
-    assert.deepEqual(Object.keys(r.json).sort(), ['cut', 'groups', 'q', 'textKinds']);
+    assert.deepEqual(Object.keys(r.json).sort(), ['cut', 'groups', 'moreGroups', 'q', 'textKinds']);
     assert.deepEqual(titles(r), [['Portugal', ['Renew passport']]]);
     const [g] = r.json.groups;
     assert.deepEqual([Object.keys(g.space).sort(), g.space.id, g.more, r.json.cut], [['icon', 'id', 'name', 'tone'], A, 0, false]);

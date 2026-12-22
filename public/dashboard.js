@@ -1,11 +1,12 @@
 // Home's people and its way of opening an object (public/space.js draws the rest of Home). Who is around is a strip above the
 // space cards; openRef is how Today on Home (public/today.js) opens an object in its space.
-import { api, escapeHtml, word } from '/brand.js';
-import { whereWords, tileRefTarget } from '/primary-nav.js';
+import { api, escapeHtml, noticeToast, word } from '/brand.js';
+import { whereWords, tileRefTarget, openAddress } from '/primary-nav.js';
 
 // Opening an object (tileRefTarget, primary-nav.js). One in a space takes the person into that space with the module open on
 // it (the page supplies how, since it owns joining); anything else goes to the module's own page, given the pointer in the
-// address (the page hands it on). Asked for a new tab, the same address opens in one, leaving this page and the call.
+// address (the page hands it on). On a page with no spaces of its own (the Calendar, To-do and Map pages) one in a space goes to the
+// space page, which enters it the same way (openAddress). Asked for a new tab, the same address opens in one, leaving this page and the call.
 let openInSpace = null;
 function openRef(ref, { newTab = false } = {}) {
   const to = tileRefTarget(ref);
@@ -14,8 +15,23 @@ function openRef(ref, { newTab = false } = {}) {
     openInSpace(ref.space, ref.module, ref);
     return true;
   }
+  if (to.how === 'space') { location.href = openAddress(ref.space, ref); return true; }
   openModulePage(to.href);
   return true;
+}
+// A person's own object (Research's private notes) is in no space, and a module with no page of its own shows it only inside one: the first
+// of `spaces` (ids, the likeliest first) where that module is on. A module with a page of its own (Maps) shows it there.
+async function openOwn(ref, spaces = [], { newTab = false } = {}) {
+  const has = async (url) => { try { return ((await api('GET', url)).modules || []).some((m) => m.id === ref.module); } catch { return false; } };
+  if (await has('/api/modules/nav')) return openRef(ref, { newTab });
+  for (const space of spaces) {
+    if (!(await has(`/api/modules/for-space?${new URLSearchParams({ space })}`))) continue;
+    if (newTab) return openNewTab(openAddress(space, ref));
+    if (openInSpace) openInSpace(space, ref.module, ref); else location.href = openAddress(space, ref);
+    return true;
+  }
+  noticeToast(`This opens in ${word('space', { a: true })} with its ${word('module')} on, and none of yours has it on.`);
+  return false;
 }
 function openNewTab(href) {
   window.open(href, '_blank', 'noopener');
@@ -77,4 +93,4 @@ export function initDashboard(presence, hooks = {}) {
 }
 
 // Today on Home opens its rows as a tile opens its objects.
-export { openRef };
+export { openRef, openOwn };

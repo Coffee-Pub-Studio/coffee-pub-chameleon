@@ -1,0 +1,263 @@
+// Search (documentation/plans/plan-global-search.md, "The page"): the window that finds objects across the person's spaces, opened from
+// the left column's Search row and Ctrl+K (public/left-column.js). It reads GET /api/search (server/search.js) and draws what came back:
+// the spaces whose own name matches (from the list the page has, no request), "Yours", then a group for each space. The window, its rows
+// and its keyboard are public/pick-window.js's, shared with the object picker.
+//
+//   openSearch({ doc, spaces, words, search, onOpen, onSpace, onClose })
+//     spaces()   the person's spaces as the column has them (columnSpaces: { id, name, tone, mark })
+//     words      { one, many }: what a space is called here
+//     search(q, { space, signal }) -> Promise<the answer>   GET /api/search; `space` a space's id, 'yours', or '' for all
+//     onOpen(ref, { newTab })      a result was chosen
+//     onSpace(space, { newTab })   a space was chosen by its name
+//   -> the pick window
+//
+// Everything the server sends is text and is set as text: a matched word is a <mark> element made here around a piece of it.
+import { openPickWindow, pickRow } from './pick-window.js';
+import { drawSpaceMark } from './space-card.js';
+
+export const SEARCH_KEY = 'Mod+KeyK';
+export const YOURS = 'yours'; // the server's `space=yours`: what is in no space
+const Q_MIN = 2;
+const Q_MAX = 100;
+const WAIT = 250; // ms after the last key
+const NARROW_LEAD = 20; // characters shown before a match in an object's own words on a phone
+const NAMES_MAX = 5; // spaces shown by name before "N more", as many as a group's rows
+
+// --- pure, for check-search-window ---------------------------------------------------------------------------------------
+const fold = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/ς/g, 'σ');
+const wordsOf = (q) => [...new Set(fold(String(q || '')).split(/\s+/).filter(Boolean))];
+const some = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const listed = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+
+// Where the words typed stand in a text, as the server finds them (any case, accents aside): [[start, end], ...] in order, none
+// overlapping. The server gives these for a line of an object's own words; a title and a subtitle are marked with this.
+export function rangesOf(text, q) {
+  let s = '';
+  const from = [];
+  const to = [];
+  let i = 0;
+  for (const ch of String(text || '')) {
+    const f = fold(ch);
+    if (!f && to.length) to[to.length - 1] = i + ch.length; // a mark on its own belongs to the letter before it
+    for (let k = 0; k < f.length; k += 1) { from.push(i); to.push(i + ch.length); }
+    s += f;
+    i += ch.length;
+  }
+  const found = [];
+  for (const w of wordsOf(q)) for (let p = s.indexOf(w); p >= 0; p = s.indexOf(w, p + w.length)) found.push([from[p], to[p + w.length - 1]]);
+  found.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  const out = [];
+  for (const [a, b] of found) {
+    const last = out[out.length - 1];
+    if (last && a <= last[1]) last[1] = Math.max(last[1], b); else out.push([a, b]);
+  }
+  return out;
+}
+
+// A text cut at its ranges: [{ text, on }], whole again when joined. A range that does not fit the text is skipped.
+export function piecesOf(text, ranges = []) {
+  const t = String(text || '');
+  const out = [];
+  let i = 0;
+  for (const r of Array.isArray(ranges) ? ranges : []) {
+    const [a, b] = Array.isArray(r) ? r : [];
+    if (!Number.isInteger(a) || !Number.isInteger(b) || a < i || b <= a || b > t.length) continue;
+    if (a > i) out.push({ text: t.slice(i, a), on: false });
+    out.push({ text: t.slice(a, b), on: true });
+    i = b;
+  }
+  if (i < t.length) out.push({ text: t.slice(i), on: false });
+  return out;
+}
+
+// A match's line with at most `lead` characters before its first marked word, cut between words, so a narrow screen's one line still
+// shows the word: { snippet, at }, the offsets moved with it.
+export function leadCut({ snippet, at } = {}, lead = 60) {
+  const first = Array.isArray(at) && Array.isArray(at[0]) ? at[0][0] : 0;
+  if (typeof snippet !== 'string' || !(first > lead)) return { snippet, at };
+  const gap = snippet.slice(first - lead, first).search(/\s\S/);
+  const cut = gap < 0 ? first : first - lead + gap + 1;
+  return { snippet: `…${snippet.slice(cut)}`, at: at.map(([a, b]) => [a - cut + 1, b - cut + 1]) };
+}
+
+// The spaces whose name holds every word typed.
+export function spacesNamed(spaces, q) {
+  const words = wordsOf(q);
+  return words.length ? (Array.isArray(spaces) ? spaces : []).filter((p) => p && words.every((w) => fold(String(p.name || '')).includes(w))) : [];
+}
+
+// The line under the field, from the answer's `textKinds`: the kinds whose own words are searched, by name. Before any answer
+// (null) it names none.
+const manyOf = (name) => {
+  const n = String(name || '').trim().toLowerCase();
+  return !n || /s$/.test(n) ? n : /[^aeiou]y$/.test(n) ? `${n.slice(0, -1)}ies` : /(x|z|ch|sh)$/.test(n) ? `${n}es` : `${n}s`;
+};
+export function helpWords(textKinds) {
+  if (!Array.isArray(textKinds)) return 'Finds things by title, and some by the words inside them.';
+  const names = [...new Set(textKinds.map((k) => manyOf(k && k.kindName)).filter(Boolean))];
+  return names.length ? `Finds titles, and the words inside ${listed(names)}. Everything else is found by title.` : 'Finds things by title.';
+}
+
+// What was found, in one line, for the eye and for a screen reader: "12 found in 3 projects and Yours", "1 project by name".
+export function foundWords({ yours = null, groups = [], moreGroups = 0 } = {}, named = 0, words = { one: 'space', many: 'spaces' }) {
+  const count = (g) => (g ? g.rows.length + (g.more || 0) : 0);
+  const mine = count(yours);
+  const n = groups.reduce((sum, g) => sum + count(g), mine);
+  const names = named ? `${some(named, words.one, words.many)} by name` : '';
+  if (!n) return names;
+  const where = [groups.length ? `${moreGroups ? 'the first ' : ''}${some(groups.length, words.one, words.many)}` : '', mine ? 'Yours' : ''].filter(Boolean).join(' and ');
+  return `${n} found in ${where}${names ? `, ${names}` : ''}`;
+}
+
+// What a row says at its end: "Done", else its day ("3 Jan", with the year when it is another one), else ''.
+export function rowEnd(row, now = new Date()) {
+  if (row.done) return 'Done';
+  if (typeof row.when !== 'string') return '';
+  const isDay = /^\d{4}-\d{2}-\d{2}$/.test(row.when); // a day is that day everywhere: read at noon here
+  const d = new Date(isDay ? `${row.when}T12:00:00` : row.when);
+  if (Number.isNaN(d.getTime())) return '';
+  return new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) }).format(d);
+}
+
+// --- the window ------------------------------------------------------------------------------------------------------------
+let textKinds = null; // the last answer's, so the next opening says it at once
+
+export function openSearch({ doc = document, spaces = () => [], words = { one: 'space', many: 'spaces' }, search, onOpen = () => {}, onSpace = () => {}, onClose = () => {} } = {}) {
+  let only = null; // the one group searched: { id, name }, or null for all
+  let answer = null; // what the server said for what is typed
+  let asking = null; // the request under way
+  let timer = 0;
+  let fresh = false; // what is drawn is for what is typed
+  let drawnFor = ''; // the words the rows are for
+  let allNames = false; // every space that matches by name, not the first NAMES_MAX
+
+  const w = openPickWindow({
+    doc, title: 'Search', placeholder: `Search your ${words.many}`, maxLength: Q_MAX, name: 'sdk-dialog-search', said: false, describe: helpWords(textKinds),
+    onType: () => { fresh = false; said.textContent = ''; clearTimeout(timer); timer = setTimeout(run, typed().length < Q_MIN ? 0 : WAIT); },
+    onChoose: (pick, { event }) => {
+      if (event.type === 'keydown' && !fresh) { if (!asking) run(); return; } // the rows are for other words: ask now, open nothing
+      if (pick) pick({ newTab: Boolean(event.metaKey || event.ctrlKey) });
+    },
+    onClose: () => { clearTimeout(timer); asking?.abort(); onClose(); },
+  });
+  const { make } = w;
+  const typed = () => w.input.value.replace(/\s+/g, ' ').trim();
+  const said = make('p', 'visually-hidden'); // read out once the results are there, never while asking
+  said.setAttribute('role', 'status');
+  const note = make('p', 'sdk-pick-note'); // what the list leaves out
+  note.hidden = true;
+  w.body.append(note, said);
+
+  // Searching one group only: its chip beside the field, whose x (or Backspace in an empty field) searches everything again.
+  const chip = make('span', 'sdk-chip-removable sdk-pick-only');
+  chip.hidden = true;
+  const chipName = make('span', 'sdk-chip-label');
+  const chipOff = make('button', 'sdk-chip-x');
+  chipOff.type = 'button';
+  chipOff.innerHTML = '<i class="fa-solid fa-xmark" aria-hidden="true"></i>';
+  chip.append(chipName, chipOff);
+  w.top.prepend(chip);
+  function narrow(to) {
+    only = to;
+    chip.hidden = !to;
+    if (to) {
+      chipName.textContent = to.id === YOURS ? 'In Yours' : `In ${to.name}`;
+      chipOff.setAttribute('aria-label', `Search all your ${words.many} again`);
+    }
+    w.input.focus();
+    fresh = false;
+    run();
+  }
+  chipOff.addEventListener('click', () => narrow(null));
+  w.input.addEventListener('keydown', (event) => {
+    if (event.key === 'Backspace' && only && !w.input.value && !event.repeat) { event.preventDefault(); narrow(null); }
+  });
+
+  const marked = (text, ranges) => piecesOf(text, ranges).map((p) => (p.on ? make('mark', '', p.text) : doc.createTextNode(p.text)));
+  const label = (text, mark = null) => { const e = make('div', 'sdk-pick-group-head'); e.append(...(mark ? [mark] : []), make('span', 'sdk-pick-group-name', text)); return e; };
+  const moreRow = (text, value) => {
+    const el = make('div', 'sdk-row sdk-pick-row sdk-pick-more');
+    el.append(make('span', 'sdk-row-main', text));
+    return { el, value };
+  };
+  function resultRow(r, q) {
+    const kind = [r.kindName, r.module && r.module.name !== r.kindName ? r.module.name : ''].filter(Boolean).join(' · ');
+    const line = r.match && r.match.where === 'text' ? leadCut(r.match, doc.defaultView?.innerWidth <= 640 ? NARROW_LEAD : undefined) : null;
+    const el = pickRow(make, {
+      icons: [r.module && r.module.icon],
+      title: marked(r.title || 'Untitled', r.title ? rangesOf(r.title, q) : []),
+      sub: [doc.createTextNode(kind), ...(r.subtitle ? [doc.createTextNode(kind ? ' · ' : ''), ...marked(r.subtitle, rangesOf(r.subtitle, q))] : [])],
+      line: line ? marked(line.snippet, line.at) : '',
+      meta: rowEnd(r),
+    });
+    el.classList.toggle('is-done', Boolean(r.done));
+    return { el, value: (how) => { w.close(); onOpen(r.ref, how); } };
+  }
+  const spaceRow = (p) => ({ el: pickRow(make, { lead: drawSpaceMark(p), title: marked(p.name, rangesOf(p.name, drawnFor)) }), value: (how) => { w.close(); onSpace(p, how); } });
+  const markOf = (space) => drawSpaceMark({ ...space, mark: (spaces().find((p) => p.id === space.id) || {}).mark }, { size: 'sm' });
+
+  function paint() {
+    const q = drawnFor;
+    const got = answer || { groups: [] };
+    const groups = [];
+    const named = only ? [] : spacesNamed(spaces(), q);
+    if (named.length) {
+      const shown = allNames ? named : named.slice(0, NAMES_MAX);
+      const rows = shown.map(spaceRow);
+      if (named.length > shown.length) rows.push(moreRow(some(named.length - shown.length, `more ${words.one}`, `more ${words.many}`), () => { const at = shown.length; allNames = true; paint(); w.setActive(at); }));
+      groups.push({ label: label(words.many.charAt(0).toUpperCase() + words.many.slice(1)), rows });
+    }
+    const group = (g, head, to, moreWords) => {
+      const rows = g.rows.map((r) => resultRow(r, q));
+      if (g.more && !only) rows.push(moreRow(moreWords, () => narrow(to)));
+      groups.push({ label: head, rows });
+    };
+    if (got.yours) group(got.yours, label('Yours'), { id: YOURS, name: 'Yours' }, `${got.yours.more} more in Yours`);
+    for (const g of got.groups) group(g, label(g.space.name, markOf(g.space)), g.space, `${g.more} more in ${g.space.name}`);
+    // The read stopped before the end: any space may hold more than is shown, and one alone is searched in full.
+    if (got.cut && !only) groups.push({ label: label(`Search one ${words.one}`), rows: spaces().map((p) => ({ el: pickRow(make, { lead: drawSpaceMark(p), title: p.name }), value: () => narrow(p) })) });
+    w.draw(groups);
+
+    const left = only ? [got.yours, ...got.groups].reduce((n, g) => n + ((g && g.more) || 0), 0) : got.moreGroups || 0;
+    note.textContent = got.cut ? (only ? 'There is too much here to search all of it.' : `Not everything was searched. Pick one ${words.one} to search all of it.`)
+      : left ? (only ? `${left} more. Narrow your words to see them.` : `${some(left, `more ${words.one} matches`, `more ${words.many} match`)}. Narrow your words to see ${left === 1 ? 'it' : 'them'}.`) : '';
+    note.hidden = !note.textContent;
+    return foundWords(got, named.length, words);
+  }
+
+  async function run() {
+    clearTimeout(timer);
+    asking?.abort();
+    asking = null;
+    const q = typed();
+    allNames = false;
+    said.textContent = '';
+    if ([...q].length < Q_MIN) {
+      answer = null;
+      drawnFor = '';
+      paint();
+      w.status.textContent = `Type at least ${Q_MIN} characters.`;
+      return;
+    }
+    const mine = new AbortController();
+    asking = mine;
+    w.status.textContent = 'Searching...';
+    let failed = false;
+    try {
+      answer = await search(q, { space: only ? only.id : '', signal: mine.signal });
+    } catch (err) {
+      failed = true;
+    }
+    if (asking !== mine || mine.signal.aborted) return; // typed on, or closed
+    asking = null;
+    if (failed) answer = null;
+    else if (!only && Array.isArray(answer.textKinds)) { textKinds = answer.textKinds; w.help.textContent = helpWords(textKinds); }
+    drawnFor = q;
+    fresh = !failed; // after a failure Enter asks again
+    const found = paint();
+    w.status.textContent = [failed ? "Couldn't search. Try again." : '', found].filter(Boolean).join(' ') || `Nothing found for "${q}".`;
+    said.textContent = w.status.textContent;
+  }
+  run();
+  return w;
+}
