@@ -86,13 +86,13 @@ async function scenario(size) {
     };
     const ok = async (...args) => { const r = await api(...args); assert.ok(r.status < 300, `${args[0]} ${args[1]} answered ${r.status}: ${JSON.stringify(r.json)}`); return r.json; };
 
-    // The template the spaces read: Overview (the spaces' own differs), Board, then Notes added by a later edit; a tab list.
-    const OVERVIEW = { name: 'Overview', icon: 'diagram-project', shape: 'one', areas: ['calendar'] };
+    // The template the spaces read: Working view (the spaces' own differs), Board, then Notes added by a later edit; a tab list.
+    const OVERVIEW = { name: 'Working view', icon: 'diagram-project', shape: 'one', areas: ['calendar'] };
     const BOARD = { name: 'Board', shape: 'one', areas: ['todo'] };
     const NOTES = { name: 'Notes', shape: 'one', areas: ['calendar'] };
     const tabs = (...names) => [...names.map((x) => ({ shared: x, show: true })), { id: 'calendar', show: true }];
     const travelFile = (await api('GET', '/api/templates/travel/export')).json;
-    assert.equal((await api('POST', '/api/templates/import?id=notice', { ...travelFile, name: 'Notice', workspace: { shared: [OVERVIEW, BOARD], tabs: tabs('Board', 'Overview') } })).status, 201);
+    assert.equal((await api('POST', '/api/templates/import?id=notice', { ...travelFile, name: 'Notice', workspace: { shared: [OVERVIEW, BOARD], tabs: tabs('Board', 'Working view') } })).status, 201);
     const { trip, second } = S.ctx;
     const algarve = (await ok('GET', '/api/spaces')).spaces.find((s) => s.name === 'Weekend in the Algarve').id;
     const full = (await ok('POST', '/api/spaces', { name: 'Full', starter: false })).space.id;
@@ -105,9 +105,9 @@ async function scenario(size) {
     const first = (await ok('GET', '/api/environment/template')).offer;
     await ok('POST', '/api/environment/template/apply', { offerId: first.offerId, version: first.version, resetSpaces: false });
     const edit = (shared, tabList) => ok('PATCH', '/api/environment/templates/notice', { workspace: { shared, tabs: tabList } });
-    await edit([OVERVIEW, BOARD, NOTES], tabs('Board', 'Overview', 'Notes'));
+    await edit([OVERVIEW, BOARD, NOTES], tabs('Board', 'Working view', 'Notes'));
     const offered = (await ok('GET', '/api/environment/template')).offer;
-    assert.deepEqual(offered.workspace.rows.map((r) => [r.name, r.add, r.here, r.differs.length]), [['Overview', 0, 4, 4], ['Board', 4, 0, 0], ['Notes', 4, 0, 0]], 'the rows the panel will draw');
+    assert.deepEqual(offered.workspace.rows.map((r) => [r.name, r.add, r.here, r.differs.length]), [['Working view', 0, 4, 4], ['Board', 4, 0, 0], ['Notes', 4, 0, 0]], 'the rows the panel will draw');
     const layoutsOf = async (id, who = 'admin') => (await ok('GET', `/api/spaces/${id}/layouts`, undefined, who));
     const sharedByName = async (id, name) => (await layoutsOf(id)).shared.find((l) => l.name === name);
 
@@ -184,7 +184,7 @@ async function scenario(size) {
         for (const part of ['Heads-up:', 'tab order and which tabs show are replaced', 'keeps its own title', "A person's own workspaces are not touched", "doesn't name are kept and hidden", 'Nothing is deleted.']) assert.ok(heads.includes(part), `the heads-up says "${part}"`);
         const rows = await ev("[...document.querySelectorAll('#template-offer [data-offer-ws-row]')].map((r) => ({ name: r.querySelector('strong').textContent, add: r.querySelector('[data-offer-ws]')?.checked ?? null, replace: r.querySelector('[data-offer-ws-replace]')?.checked ?? null, hint: r.querySelector('.hint').textContent, noteHidden: r.querySelector('[data-offer-replace-note]')?.hidden ?? null }))");
         assert.deepEqual(rows, [
-          { name: 'Overview', add: null, replace: false, hint: 'Already here.', noteHidden: true },
+          { name: 'Working view', add: null, replace: false, hint: 'Already here.', noteHidden: true },
           { name: 'Board', add: true, replace: null, hint: 'Adds to all 4 trips.', noteHidden: null },
           { name: 'Notes', add: true, replace: null, hint: 'Adds to all 4 trips.', noteHidden: null },
         ]);
@@ -194,7 +194,7 @@ async function scenario(size) {
         // Replace mine: its line shows while ticked; Show which names the spaces that differ.
         await ev("document.querySelector('#template-offer [data-offer-ws-replace=\"0\"]').click()");
         assert.equal(await ev("document.querySelector('#template-offer [data-offer-replace-note=\"0\"]').hidden"), false);
-        assert.match(await ev("document.querySelector('#template-offer [data-offer-replace-note=\"0\"]').firstChild.textContent"), /^Replaces the trip's own Overview in 4 trips\. All differ from the template's\. $/);
+        assert.match(await ev("document.querySelector('#template-offer [data-offer-replace-note=\"0\"]').firstChild.textContent"), /^Replaces the trip's own Working view in 4 trips\. All differ from the template's\. $/);
         assert.equal(await ev("document.querySelector('#template-offer [data-offer-which-list=\"0\"]').hidden"), true);
         await ev("document.querySelector('#template-offer [data-offer-which=\"0\"]').click()");
         assert.equal(await ev("document.querySelector('#template-offer [data-offer-which=\"0\"]').getAttribute('aria-expanded')"), 'true');
@@ -240,15 +240,15 @@ async function scenario(size) {
         await waitFor("document.querySelector('[data-page-banner=\"template\"]') === null", 'the banner goes with the offer');
         assert.equal(await ev("document.getElementById('template-offer').hidden"), true);
         await shot(tab, 'sentence-added');
-        // Replaced for real: Lisbon's Overview is the template's now; Full still has no Board.
-        const lisbon = await sharedByName(trip, 'Overview');
+        // Replaced for real: Lisbon's Working view is the template's now; Full still has no Board.
+        const lisbon = await sharedByName(trip, 'Working view');
         assert.deepEqual([lisbon.shape, lisbon.areas], ['one', ['calendar']]);
         assert.equal(await sharedByName(full, 'Board'), undefined);
         assert.ok(await sharedByName(trip, 'Board'));
       } finally { await tab.close(); }
     });
 
-    await edit([OVERVIEW, BOARD, { ...NOTES, areas: ['todo'] }], tabs('Notes', 'Board', 'Overview')); // a newer version: Notes changed, the tab list too
+    await edit([OVERVIEW, BOARD, { ...NOTES, areas: ['todo'] }], tabs('Notes', 'Board', 'Working view')); // a newer version: Notes changed, the tab list too
     await test(at('Adopt with the tick left on (the default) sends resetSpaces true; the spaces are reset, the one over its cap is named with the server\'s reason, and the sentence stays'), async () => {
       const { tab, ev, waitFor } = await open('admin', '/admin#template', "Boolean(document.querySelector('#template-offer [data-offer-apply]'))");
       try {
@@ -275,7 +275,7 @@ async function scenario(size) {
     });
 
     // --- the space ---------------------------------------------------------------------------------------------------------------
-    await edit([OVERVIEW, BOARD, NOTES], tabs('Overview', 'Notes', 'Board')); // another version: every space is behind again
+    await edit([OVERVIEW, BOARD, NOTES], tabs('Working view', 'Notes', 'Board')); // another version: every space is behind again
     const enter = (who, id, mode) => open(who, `/#join=${id}`, "Boolean(document.querySelector('#layout-tabs [aria-current=\"page\"]'))", mode);
     await test(at('the space banner shows for the admin and the space\'s moderator, not for a member; it has Reset tabs and Keep mine and no dismiss'), async () => {
       assert.equal((await layoutsOf(trip)).tabsBehind, true);
@@ -331,7 +331,7 @@ async function scenario(size) {
         assert.ok(posts.some((p) => p.url === `/api/spaces/${second}/reset-tabs`), 'the reset route was asked');
         assert.equal((await layoutsOf(second)).tabsBehind, false);
         const shared = async (name) => (await sharedByName(second, name)).id;
-        assert.deepEqual((await layoutsOf(second)).tabs.order.slice(0, 3), [await shared('Overview'), await shared('Notes'), await shared('Board')], 'the tabs are the template\'s');
+        assert.deepEqual((await layoutsOf(second)).tabs.order.slice(0, 3), [await shared('Working view'), await shared('Notes'), await shared('Board')], 'the tabs are the template\'s');
       } finally { await kyoto.tab.close(); }
       // Full cannot take the template's workspaces: Reset tabs is refused, in the question, and nothing changes.
       const fullTab = await enter('admin', full);

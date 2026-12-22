@@ -1248,7 +1248,7 @@
    "family": "Space page",
    "as": "mia",
    "url": "/#join={trip}",
-   "wait": "[data-layout-tab][aria-label^=\"Overview,\"]",
+   "wait": "[data-layout-tab][aria-label^=\"Working view,\"]",
    "space": true,
    "tier": "core"
   },
@@ -1257,7 +1257,7 @@
    "family": "Space page",
    "as": "mia",
    "url": "/#join={trip}",
-   "wait": "[data-layout-tab][aria-label^=\"Overview,\"]",
+   "wait": "[data-layout-tab][aria-label^=\"Working view,\"]",
    "steps": [
     {
      "click": "#modules-menu button",
@@ -1276,7 +1276,7 @@
    "family": "Space page",
    "as": "mia",
    "url": "/#join={trip}",
-   "wait": "[data-layout-tab][aria-label^=\"Overview,\"]",
+   "wait": "[data-layout-tab][aria-label^=\"Working view,\"]",
    "steps": [
     {
      "click": "#layout-tab-calendar"
@@ -1290,7 +1290,7 @@
    "family": "Status strip and phases",
    "as": "mia",
    "url": "/#join={trip}",
-   "wait": "[data-layout-tab][aria-label^=\"Overview,\"]",
+   "wait": "[data-layout-tab][aria-label^=\"Working view,\"]",
    "steps": [
     {
      "click": "#phase-chip"
@@ -1304,7 +1304,7 @@
    "family": "Menus",
    "as": "mia",
    "url": "/#join={trip}",
-   "wait": "[data-layout-tab][aria-label^=\"Overview,\"]",
+   "wait": "[data-layout-tab][aria-label^=\"Working view,\"]",
    "steps": [
     {
      "click": "#space-nav-all"
@@ -1318,10 +1318,10 @@
    "family": "Menus",
    "as": "mia",
    "url": "/#join={trip}",
-   "wait": "[data-layout-tab][aria-label^=\"Overview,\"]",
+   "wait": "[data-layout-tab][aria-label^=\"Working view,\"]",
    "steps": [
     {
-     "click": "[data-tab-menu][aria-label=\"Overview menu\"]"
+     "click": "[data-tab-menu][aria-label=\"Working view menu\"]"
     }
    ],
    "space": true,
@@ -1332,7 +1332,7 @@
    "family": "Menus",
    "as": "mia",
    "url": "/#join={trip}",
-   "wait": "[data-layout-tab][aria-label^=\"Overview,\"]",
+   "wait": "[data-layout-tab][aria-label^=\"Working view,\"]",
    "steps": [
     {
      "click": "#whoami-link"
@@ -1346,10 +1346,10 @@
    "family": "Menus",
    "as": "mia",
    "url": "/#join={trip}",
-   "wait": "[data-layout-tab][aria-label^=\"Overview,\"]",
+   "wait": "[data-layout-tab][aria-label^=\"Working view,\"]",
    "steps": [
     {
-     "click": "#layout-tabs > [data-layout-tab][aria-label^=\"Overview,\"] + .layout-tab-side"
+     "click": "#layout-tabs > [data-layout-tab][aria-label^=\"Working view,\"] + .layout-tab-side"
     }
    ],
    "space": true,
@@ -1360,7 +1360,7 @@
    "family": "Menus",
    "as": "mia",
    "url": "/#join={trip}",
-   "wait": "[data-layout-tab][aria-label^=\"Overview,\"]",
+   "wait": "[data-layout-tab][aria-label^=\"Working view,\"]",
    "steps": [
     {
      "eval": "window.hostModules.open(\"dest:calendar\")"
@@ -1384,7 +1384,7 @@
    "family": "Menus",
    "as": "mia",
    "url": "/#join={trip}",
-   "wait": "[data-layout-tab][aria-label^=\"Overview,\"]",
+   "wait": "[data-layout-tab][aria-label^=\"Working view,\"]",
    "steps": [
     {
      "click": "button.sdk-icon-btn",
@@ -1399,7 +1399,7 @@
    "family": "Messages and AI cards",
    "as": "mia",
    "url": "/#join={trip}",
-   "wait": "[data-layout-tab][aria-label^=\"Overview,\"]",
+   "wait": "[data-layout-tab][aria-label^=\"Working view,\"]",
    "steps": [
     {
      "click": "button.btn.chat-object-place-btn"
@@ -1413,7 +1413,7 @@
    "family": "Call controls (not joined)",
    "as": "mia",
    "url": "/#join={trip}",
-   "wait": "[data-layout-tab][aria-label^=\"Overview,\"]",
+   "wait": "[data-layout-tab][aria-label^=\"Working view,\"]",
    "steps": [
     {
      "click": "#join-call"
@@ -1428,7 +1428,7 @@
    "family": "Profile and Set up tabs",
    "as": "admin",
    "url": "/#join={trip}",
-   "wait": "[data-layout-tab][aria-label^=\"Overview,\"]",
+   "wait": "[data-layout-tab][aria-label^=\"Working view,\"]",
    "steps": [
     {
      "click": "#setup"
@@ -1451,7 +1451,7 @@
    "family": "Profile and Set up tabs",
    "as": "admin",
    "url": "/#join={trip}",
-   "wait": "[data-layout-tab][aria-label^=\"Overview,\"]",
+   "wait": "[data-layout-tab][aria-label^=\"Working view,\"]",
    "steps": [
     {
      "click": "#setup"
@@ -1477,10 +1477,10 @@
    "family": "Menus",
    "as": "admin",
    "url": "/#join={trip}",
-   "wait": "[data-layout-tab][aria-label^=\"Overview,\"]",
+   "wait": "[data-layout-tab][aria-label^=\"Working view,\"]",
    "steps": [
     {
-     "click": "[data-tab-menu][aria-label=\"Overview menu\"]"
+     "click": "[data-tab-menu][aria-label=\"Working view menu\"]"
     },
     {
      "click": "button.host-menu-item",
@@ -1513,7 +1513,7 @@
    "family": "Profile and Set up tabs",
    "as": "admin",
    "url": "/#join={trip}",
-   "wait": "[data-layout-tab][aria-label^=\"Overview,\"]",
+   "wait": "[data-layout-tab][aria-label^=\"Working view,\"]",
    "steps": [
     {
      "click": "#setup"
@@ -1536,7 +1536,7 @@
    "family": "Profile and Set up tabs",
    "as": "admin",
    "url": "/#join={trip}",
-   "wait": "[data-layout-tab][aria-label^=\"Overview,\"]",
+   "wait": "[data-layout-tab][aria-label^=\"Working view,\"]",
    "steps": [
     {
      "click": "#setup"
@@ -1559,7 +1559,7 @@
    "family": "Profile and Set up tabs",
    "as": "admin",
    "url": "/#join={trip}",
-   "wait": "[data-layout-tab][aria-label^=\"Overview,\"]",
+   "wait": "[data-layout-tab][aria-label^=\"Working view,\"]",
    "steps": [
     {
      "click": "#setup"
@@ -1582,7 +1582,7 @@
    "family": "Profile and Set up tabs",
    "as": "admin",
    "url": "/#join={trip}",
-   "wait": "[data-layout-tab][aria-label^=\"Overview,\"]",
+   "wait": "[data-layout-tab][aria-label^=\"Working view,\"]",
    "steps": [
     {
      "click": "#setup"
@@ -1653,7 +1653,7 @@
    "family": "Profile and Set up tabs",
    "as": "admin",
    "url": "/#join={trip}",
-   "wait": "[data-layout-tab][aria-label^=\"Overview,\"]",
+   "wait": "[data-layout-tab][aria-label^=\"Working view,\"]",
    "steps": [
     {
      "click": "#setup"
@@ -1688,7 +1688,7 @@
    "family": "Profile and Set up tabs",
    "as": "admin",
    "url": "/#join={trip}",
-   "wait": "[data-layout-tab][aria-label^=\"Overview,\"]",
+   "wait": "[data-layout-tab][aria-label^=\"Working view,\"]",
    "steps": [
     {
      "click": "#setup"
@@ -1723,7 +1723,7 @@
    "family": "Profile and Set up tabs",
    "as": "mia",
    "url": "/#join={trip}",
-   "wait": "[data-layout-tab][aria-label^=\"Overview,\"]",
+   "wait": "[data-layout-tab][aria-label^=\"Working view,\"]",
    "steps": [
     {
      "click": "#setup"
@@ -1791,7 +1791,7 @@
    "family": "Dialogs and sheets",
    "as": "mia",
    "url": "/#join={trip}",
-   "wait": "[data-layout-tab][aria-label^=\"Overview,\"]",
+   "wait": "[data-layout-tab][aria-label^=\"Working view,\"]",
    "steps": [
     {
      "click": "#space-nav-add"
@@ -1912,7 +1912,7 @@
    "seed": "product",
    "as": "mia",
    "url": "/#join={trip}",
-   "wait": "[data-layout-tab][aria-label^=\"Overview,\"]",
+   "wait": "[data-layout-tab][aria-label^=\"Working view,\"]",
    "tier": "product",
    "space": true,
    "steps": [
@@ -1926,7 +1926,7 @@
      "sleep": 800
     },
     {
-     "eval": "(()=>{const t=document.querySelector('[data-layout-tab][aria-label^=\"Overview,\"]');if(t&&t.getAttribute('aria-current')!=='page')t.click();})()"
+     "eval": "(()=>{const t=document.querySelector('[data-layout-tab][aria-label^=\"Working view,\"]');if(t&&t.getAttribute('aria-current')!=='page')t.click();})()"
     },
     {
      "sleep": 500
@@ -1947,12 +1947,12 @@
    "seed": "product",
    "as": "mia",
    "url": "/#join={trip}",
-   "wait": "[data-layout-tab][aria-label^=\"Overview,\"]",
+   "wait": "[data-layout-tab][aria-label^=\"Working view,\"]",
    "tier": "product",
    "space": true,
    "steps": [
     {
-     "eval": "(()=>{const t=document.querySelector('[data-layout-tab][aria-label^=\"Overview,\"]');if(t&&t.getAttribute('aria-current')!=='page')t.click();})()"
+     "eval": "(()=>{const t=document.querySelector('[data-layout-tab][aria-label^=\"Working view,\"]');if(t&&t.getAttribute('aria-current')!=='page')t.click();})()"
     },
     {
      "sleep": 500
@@ -1968,12 +1968,12 @@
    "seed": "product",
    "as": "mia",
    "url": "/#join={trip}",
-   "wait": "[data-layout-tab][aria-label^=\"Overview,\"]",
+   "wait": "[data-layout-tab][aria-label^=\"Working view,\"]",
    "tier": "product",
    "space": true,
    "steps": [
     {
-     "eval": "(()=>{const t=document.querySelector('[data-layout-tab][aria-label^=\"Overview,\"]');if(t&&t.getAttribute('aria-current')!=='page')t.click();})()"
+     "eval": "(()=>{const t=document.querySelector('[data-layout-tab][aria-label^=\"Working view,\"]');if(t&&t.getAttribute('aria-current')!=='page')t.click();})()"
     },
     {
      "sleep": 500
@@ -1989,7 +1989,7 @@
    "seed": "product",
    "as": "mia",
    "url": "/#join={trip}",
-   "wait": "[data-layout-tab][aria-label^=\"Overview,\"]",
+   "wait": "[data-layout-tab][aria-label^=\"Working view,\"]",
    "tier": "product",
    "space": true,
    "steps": [
@@ -2004,7 +2004,7 @@
    "seed": "product",
    "as": "mia",
    "url": "/#join={trip}",
-   "wait": "[data-layout-tab][aria-label^=\"Overview,\"]",
+   "wait": "[data-layout-tab][aria-label^=\"Working view,\"]",
    "tier": "product",
    "space": true,
    "steps": [
@@ -2022,7 +2022,7 @@
    "seed": "product",
    "as": "mia",
    "url": "/#join={trip}",
-   "wait": "[data-layout-tab][aria-label^=\"Overview,\"]",
+   "wait": "[data-layout-tab][aria-label^=\"Working view,\"]",
    "tier": "product",
    "space": true,
    "steps": [
@@ -2052,7 +2052,7 @@
    "seed": "product",
    "as": "mia",
    "url": "/#join={trip}",
-   "wait": "[data-layout-tab][aria-label^=\"Overview,\"]",
+   "wait": "[data-layout-tab][aria-label^=\"Working view,\"]",
    "tier": "product",
    "space": true,
    "steps": [

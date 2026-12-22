@@ -2,7 +2,7 @@
   "id": "travel",
   "name": "Travel",
   "description": "Plan trips for yourself, your family, your group, or your business.",
-  "version": 22,
+  "version": 23,
   "words": {
     "space": {
       "one": "trip",
@@ -36,10 +36,10 @@
   },
   "workspace": {
     "shared": [
-      { "name": "Overview", "icon": "diagram-project", "shape": "wide-split", "areas": ["travel", "budget", "todo"] }
+      { "name": "Working view", "icon": "diagram-project", "shape": "wide-split", "areas": ["travel", "budget", "todo"] }
     ],
     "tabs": [
-      { "shared": "Overview", "show": true },
+      { "shared": "Working view", "show": true },
       { "id": "travel", "show": true },
       { "id": "research", "show": true },
       { "id": "budget", "show": true },

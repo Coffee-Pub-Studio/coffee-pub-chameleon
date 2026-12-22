@@ -37,7 +37,7 @@ const open = [];
 try {
   const { call, openStream } = client(server.port);
   const { T, keys, A, B, link, pass, expect } = await seedSpace(call, () => { n += 1; });
-  // The modules the Projects template's tabs name, so the tabs are the real ones: Goals on, the others its Overview holds.
+  // The modules the Projects template's tabs name, so the tabs are the real ones: Goals on, the others its Working view holds.
   for (const m of ['goals', 'schedule', 'todo', 'budget']) {
     await expect(`${m} installs`, 201, 'POST', `/api/modules/bundled/${m}/install`, { who: T.admin, body: {} });
     await expect(`${m} on`, 200, 'PATCH', `/api/modules/${m}`, { who: T.admin, body: { enabled: true, allSpaces: true } });
@@ -113,8 +113,8 @@ try {
   same([...after.tabs.hide].sort(), [...new Set(wantHidden)].sort(), 'hidden: the rows the template does not show, and everything it does not name');
   ok(after.tabs.hide.includes(old) && after.tabs.hide.includes(own), 'the old Workspace and the space\'s own are hidden');
   ok(!after.tabs.hide.includes('goals') && after.bar.includes('goals'), 'the Goals tab is shown');
-  same(after.bar.slice(0, 3), [overview.id, 'conference', 'schedule'].filter((id) => after.bar.includes(id)), 'the bar leads with the Overview');
-  same([after.firstVisit.layout, after.bar[0], 'defaultLayout' in after, 'defaultLayout' in (await record(S))], [overview.id, overview.id, false, false], 'the Overview is the first tab, so it opens first; no default is stored');
+  same(after.bar.slice(0, 3), [overview.id, 'conference', 'schedule'].filter((id) => after.bar.includes(id)), 'the bar leads with the Working view');
+  same([after.firstVisit.layout, after.bar[0], 'defaultLayout' in after, 'defaultLayout' in (await record(S))], [overview.id, overview.id, false, false], 'the Working view is the first tab, so it opens first; no default is stored');
   // Nothing else.
   const rec = await record(S);
   const strip = ({ tabs, ...rest }) => rest;
@@ -131,13 +131,13 @@ try {
   same(notices(heard.mod).length, 0, 'not the moderator who pressed it');
 
   // A second reset: nothing to add, and the same tabs; a changed same-named workspace is set back.
-  await expect('the Overview is changed', 200, 'PUT', L(S, `/${overview.id}`), { who: T.admin, body: { shape: 'one', areas: [null], name: 'overview' } });
+  await expect('the Working view is changed', 200, 'PUT', L(S, `/${overview.id}`), { who: T.admin, body: { shape: 'one', areas: [null], name: 'working view' } });
   await quiet(300); // the admin's own save has reached every stream
   for (const s of Object.values(heard)) s.events.length = 0;
   const again = await expect('the owner resets again', 200, 'POST', `/api/spaces/${S}/reset-tabs`, { who: T.admin });
-  same([again.json.added, again.json.saved], [0, 1], 'nothing added, the Overview set');
+  same([again.json.added, again.json.saved], [0, 1], 'nothing added, the Working view set');
   const back = (await layouts(S)).shared.find((l) => l.id === overview.id);
-  same([back.name, back.shape, back.areas, back.icon], ['overview', SHARED.shape, SHARED.areas, SHARED.icon], 'back to the template\'s shape, areas and icon, keeping its id and its own spelling');
+  same([back.name, back.shape, back.areas, back.icon], ['working view', SHARED.shape, SHARED.areas, SHARED.icon], 'back to the template\'s shape, areas and icon, keeping its id and its own spelling');
   same((await layouts(S)).tabs, after.tabs, 'the same tabs');
   await heard.member.until((e) => e.type === 'workspace-changed' && e.change === 'tabs');
   await quiet(300);
@@ -195,7 +195,7 @@ try {
   ok(hollowWas.shared.some((l) => l.name === 'Hollow'), 'a new space gets the hollow workspace (the seed is unchanged)');
   const nameOf = (list, id) => list.shared.find((l) => l.id === id).name;
   await expect('the hollow one is renamed', 200, 'PUT', L(hollow, `/${hollowWas.shared.find((l) => l.name === 'Hollow').id}`), { who: T.admin, body: { name: 'Empty one', shape: 'two-equal', areas: [null, null] } });
-  await expect('the Overview is deleted', 204, 'DELETE', L(hollow, `/${hollowWas.shared.find((l) => l.name === SHARED.name).id}`), { who: T.admin });
+  await expect('the Working view is deleted', 204, 'DELETE', L(hollow, `/${hollowWas.shared.find((l) => l.name === SHARED.name).id}`), { who: T.admin });
   const hollowThen = await layouts(hollow);
   const hr = await expect('reset', 200, 'POST', `/api/spaces/${hollow}/reset-tabs`, { who: T.admin });
   same([hr.json.added, hr.json.saved], [1, 0], 'only the real workspace is added');
@@ -211,7 +211,7 @@ try {
   await expect('and is off', 200, 'PATCH', '/api/modules/polls', { who: T.admin, body: { enabled: false } });
   await expect('the Conference off', 200, 'PATCH', '/api/settings', { who: T.admin, body: { conferenceEnabled: false } }); // the template cleaner adds a Conference row
   const goneOverview = (await layouts(gone)).shared.find((l) => l.name === SHARED.name);
-  await expect('the Overview is deleted, so a reset would add it', 204, 'DELETE', L(gone, `/${goneOverview.id}`), { who: T.admin });
+  await expect('the Working view is deleted, so a reset would add it', 204, 'DELETE', L(gone, `/${goneOverview.id}`), { who: T.admin });
   const goneWas = [await record(gone), await layouts(gone)];
   const nothing = await call('POST', `/api/spaces/${gone}/reset-tabs`, { who: T.admin });
   same(nothing.status, 400, 'nothing would be on: 400');

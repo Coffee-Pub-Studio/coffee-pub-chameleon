@@ -365,7 +365,7 @@ try {
     await sleep(900);
     const rows = await rowsOf(tab);
     layoutsBefore = rows.map((r) => r.id);
-    assert.equal(rows[0].name, 'Overview', 'the template\'s shared Workspace first, a row like the others');
+    assert.equal(rows[0].name, 'Working view', 'the template\'s shared Workspace first, a row like the others');
     assert.ok(/^l[a-z0-9]{6}$/.test(rows[0].id), `its id is a shared workspace's: ${rows[0].id}`);
     assert.ok(rows.length >= 3, `the Workspace and at least two more: ${JSON.stringify(layoutsBefore)}`);
     assert.equal(rows[0].shown, true, 'the Workspace is pinned');
@@ -377,7 +377,7 @@ try {
     for (const w of ['Show in the bar', 'Opens first', 'Move up', 'Move down', 'Pinned']) assert.ok(!words.includes(w), `no visible "${w}"`);
     assert.ok(!words.includes('The Workspace is always shown.'), 'no workspace is always shown');
     const controls = await tab.eval(`(() => { const r = document.querySelector('#setup-layout-rows .setup-layout-row'); return { pins: r.querySelectorAll('[data-layout-show]').length, pinTag: r.querySelector('[data-layout-show]').tagName, pressed: r.querySelector('[data-layout-show]').hasAttribute('aria-pressed'), up: r.querySelector('[data-move=up]').getAttribute('aria-label'), down: r.querySelector('[data-move=down]').getAttribute('aria-label'), switches: r.querySelectorAll('input').length }; })()`);
-    assert.deepEqual(controls, { pins: 1, pinTag: 'BUTTON', pressed: true, up: 'Move Overview up', down: 'Move Overview down', switches: 0 }, 'one pin, a toggle button; the arrows named for a screen reader; no switch or radio');
+    assert.deepEqual(controls, { pins: 1, pinTag: 'BUTTON', pressed: true, up: 'Move Working view up', down: 'Move Working view down', switches: 0 }, 'one pin, a toggle button; the arrows named for a screen reader; no switch or radio');
     assert.equal(await tab.eval(`Boolean(document.querySelector('#setup-content-layout input[type=radio]'))`), false, 'no Opens first radios');
     if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, 'layouts-rows-1280.png'), await tab.shoot(false)); }
   });
@@ -498,7 +498,7 @@ try {
     const r = await fetch(`${server.base}/api/spaces/${ctx.trip}/layouts/${hideId}/favorite`, { method: 'PUT', headers: { cookie: cookieOf('sam') } });
     assert.equal(r.status, 404, 'there is no favorite to turn a hidden tab on with (plan-workspaces.md, decision 44)');
     assert.equal(await tab.eval(`Boolean(document.querySelector('#setup')?.getClientRects().length)`), false, 'a member has no Set up (decision 38)');
-    const ws = member.shared.find((l) => l.name === 'Overview').id;
+    const ws = member.shared.find((l) => l.name === 'Working view').id;
     assert.equal(await tab.eval(`Boolean(document.querySelector('[data-tab-menu="${ws}"]')?.getClientRects().length)`), true, 'and has the shared Workspace tab\'s menu');
   });
   await test('Remember the last tab I used is also in the Manage tabs sheet: off by default, a member (not the owner) has it, a flip sends the PUT, the sheet and Set up agree, a guest never has it', async () => {
@@ -567,7 +567,7 @@ try {
     await showTab(tab, 'layout');
     await sleep(900);
     const rows = await rowsOf(tab);
-    assert.equal(rows[0].name, 'Overview');
+    assert.equal(rows[0].name, 'Working view');
     assert.ok(rows.length >= 3);
     assert.ok((await tab.eval(`document.querySelector('#setup-layout-rows [data-move=up]:not(:disabled)')?.dataset.move`)), 'Move is there for a moderator');
     const hidden = rows.find((r) => !r.shown);
@@ -631,7 +631,7 @@ try {
   // The tab menu (plan-workspaces.md, decisions 38, 40 and 44): the personal controls left Set up for the menu on the
   // shared Workspace's tab, a popover under its caret with no Save, for everyone in the space. Each entry acts at once; a
   // moderator has the shared workspace's own entries too (plan-shared-workspaces.md, step 3).
-  const wsId = (await layoutsAs('admin')).shared.find((l) => l.name === 'Overview').id;
+  const wsId = (await layoutsAs('admin')).shared.find((l) => l.name === 'Working view').id;
   // A tab's menu, opened from its caret (`id` is the workspace's id).
   const layoutMenu = async (tab, id = wsId) => {
     const caretSel = `[data-tab-menu="${id}"]`;

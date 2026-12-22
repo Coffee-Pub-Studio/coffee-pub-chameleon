@@ -189,7 +189,7 @@ try {
     await reload(tab);
     assert.equal(await shown(tab), 'calendar', 'the last layout, over the first tab (conference)');
     assert.equal(await puts(tab), 0, 'no write on restore');
-    const ws = (await layoutsAs('mia')).shared.find((l) => l.name === 'Overview').id;
+    const ws = (await layoutsAs('mia')).shared.find((l) => l.name === 'Working view').id;
     await tab.click(`[data-layout-tab=${ws}]`);
     await sleep(600);
     assert.equal((await layoutsAs('mia')).last, ws, 'to the shared Workspace is a change too');
@@ -239,7 +239,7 @@ try {
     const made = await api('admin', 'POST', '/api/spaces', { name: 'Plain', template: 'games' });
     assert.equal(made.status, 200, JSON.stringify(made.json));
     const plain = made.json.space.id;
-    // A shared workspace with an empty area (the Games template's own is the Overview now, with its modules in it, so this one is made
+    // A shared workspace with an empty area (the Games template's own is the Working view now, with its modules in it, so this one is made
     // here, as a person with the right does; plan-shared-workspaces.md, step 6). It is locked (step 4): nothing is added there, so its
     // empty area is not drawn and offers no chooser, for the admin too.
     const madeShared = await api('admin', 'POST', `/api/spaces/${plain}/layouts`, { name: 'Empty', shared: true, shape: 'one', areas: [null] });

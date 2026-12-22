@@ -54,7 +54,7 @@ const BACK = 'history.back()';
 
 async function enter(tab, S) {
   await tab.eval(`document.querySelector('#spaces [data-space="${S.ctx.trip}"] a[data-go]').click()`);
-  await tab.waitFor('[data-layout-tab][aria-label^="Overview,"]');
+  await tab.waitFor('[data-layout-tab][aria-label^="Working view,"]');
   await until(tab, IN_SPACE);
   await sleep(1200);
 }

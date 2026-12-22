@@ -206,7 +206,7 @@ try {
   const stored = () => (fs.existsSync(file) ? readJson(file) : { spaces: {} });
   const lastOf = (token, id = A) => call('GET', L(id), { token }).then((r) => r.json.last);
   // A shared workspace: the one a person's last may be. This server has no template to seed one, so the admin makes it.
-  const SHA = (await expect('the admin makes a shared workspace', 201, 'POST', L(A), { token: admin, body: { shared: true, name: 'Overview', shape: 'one', areas: [null] } })).json.layout.id;
+  const SHA = (await expect('the admin makes a shared workspace', 201, 'POST', L(A), { token: admin, body: { shared: true, name: 'Working view', shape: 'one', areas: [null] } })).json.layout.id;
   const NONE = 'There is no such layout here.';
   let r0;
 

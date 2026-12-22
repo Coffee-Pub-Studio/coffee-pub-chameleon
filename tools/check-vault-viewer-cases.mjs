@@ -275,7 +275,7 @@ export async function viewerCases({ S, api, say, fail, browser, until, open, dat
   {
     const settle = tab.settle.bind(tab); tab.settle = () => Promise.race([settle(), sleep(3000)]);
     try {
-      await driveScreen(tab, { id: 'workspace', as: 'mia', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Overview,"]', call: true, space: true }, S.base, S.cookies, S.ctx);
+      await driveScreen(tab, { id: 'workspace', as: 'mia', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Working view,"]', call: true, space: true }, S.base, S.cookies, S.ctx);
       await sleep(1500);
       await openVault(tab);
       await tab.eval(`__q('[data-module-root=vault] >>> .vt-row .sdk-open', 'plain.pdf').click()`);
@@ -512,7 +512,7 @@ export async function viewerFixCases({ S, api, say, fail, browser, until, open, 
   {
     const settle = tab.settle.bind(tab); tab.settle = () => Promise.race([settle(), sleep(3000)]);
     try {
-      await driveScreen(tab, { id: 'workspace', as: 'mia', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Overview,"]', call: true, space: true }, S.base, S.cookies, S.ctx);
+      await driveScreen(tab, { id: 'workspace', as: 'mia', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Working view,"]', call: true, space: true }, S.base, S.cookies, S.ctx);
       await sleep(1500);
       await openVault(tab);
       await tab.eval(`__q('[data-module-root=vault] >>> .vt-row .sdk-open', 'plain.pdf').click()`);

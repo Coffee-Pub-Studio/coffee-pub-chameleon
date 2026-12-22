@@ -136,7 +136,7 @@ await test('two spaces on two templates: the same modules (the enabled list), di
   assert.equal(lp.phaseMeasure, 'progress');
   assert.deepEqual(lp.call, { joinOnEntry: false, position: 'left', layout: 'strip' }, 'the call as stored');
   assert.deepEqual(lp.workspace, { shared: [{ name: 'Workspace', shape: 'wide-narrow', areas: ['travel', 'maps'] }], tabs: [{ shared: 'Workspace', show: true }, { id: 'maps', show: false }, { id: 'conference', show: true }] }, 'the workspace as stored');
-  assert.deepEqual([lg.call, lg.workspace.layout, lg.workspace.shared], [{ joinOnEntry: true, position: 'top', layout: 'grid' }, undefined, [{ name: 'Overview', icon: 'diagram-project', shape: 'wide-split', areas: ['whiteboard', 'documents', 'polls'] }]], 'Gaming\'s Overview (step 5)');
+  assert.deepEqual([lg.call, lg.workspace.layout, lg.workspace.shared], [{ joinOnEntry: true, position: 'top', layout: 'grid' }, undefined, [{ name: 'Working view', icon: 'diagram-project', shape: 'wide-split', areas: ['whiteboard', 'documents', 'polls'] }]], 'Gaming\'s Working view (step 5)');
   // The answer is the reader's own: changing it changes nothing stored or read again.
   lp.modules.push('not-a-module');
   lp.names.travel.name = 'Changed';

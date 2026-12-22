@@ -133,7 +133,7 @@ try {
       assert.doesNotMatch(s.kept, /game|player|whisper|Game/, `localStorage: ${s.kept}`);
       // The modules open on the canvas read the space's words and names through their own context (the server answers it per space).
       const modules = await tab.eval(`[...document.querySelectorAll('section[data-module]')].map((e) => e.dataset.module + ': ' + e.textContent.replace(/\\s+/g, ' ')).join(' | ')`);
-      // Kyoto keeps the shared Workspace it was made with (Travel's Overview: the Itinerary, Budget and To-do; a template change seeds no
+      // Kyoto keeps the shared Workspace it was made with (Travel's Working view: the Itinerary, Budget and To-do; a template change seeds no
       // workspace, plan-shared-workspaces.md). Games names no module (step 5), so To-do reads as its own, not Quests, and the Itinerary,
       // on for the environment, shows in the manifest's name, in the space's own phase (Ideation).
       assert.match(modules, /todo: To-do/, modules);

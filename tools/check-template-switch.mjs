@@ -505,10 +505,10 @@ try {
     await switchTo('travel');
   });
 
-  await test('workspaces: Gaming (the Overview, no space reads it yet) offers its one row with nobody to change, and confirming it records every part, the workspace one too', async () => {
+  await test('workspaces: Gaming (the Working view, no space reads it yet) offers its one row with nobody to change, and confirming it records every part, the workspace one too', async () => {
     const games = await switchTo('games');
     assert.ok(games.offer && games.offer.modules.length, 'Games has an offer');
-    assert.deepEqual(games.offer.workspace, { spaces: 0, rows: [{ index: 0, name: SHARED_OF('games').name, icon: SHARED_OF('games').icon, add: 0, here: 0, differs: [], differsMore: 0 }], full: [] }, 'the Overview, with no space reading Gaming');
+    assert.deepEqual(games.offer.workspace, { spaces: 0, rows: [{ index: 0, name: SHARED_OF('games').name, icon: SHARED_OF('games').icon, add: 0, here: 0, differs: [], differsMore: 0 }], full: [] }, 'the Working view, with no space reading Gaming');
     const done = await confirmWith({});
     assert.equal(done.status, 200, done.text);
     assert.match(appliedPrint().workspace, /^[0-9a-f]{16}$/, 'Gaming records every part, the workspace one too');
