@@ -7127,6 +7127,211 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
 .sdk-burndown-words { margin: 0; color: var(--text-muted); font-size: var(--text-12); }
 /* burndown:end */
 
+/* ================= The Dashboard (plan-project-dashboard.md, step 4: the shared pieces) =================
+   A project's landing page, drawn by public/space-dashboard-pieces.js from the read (GET /api/spaces/:id/dashboard). Arrangement 3
+   (decision 12): the head, then zone 1 (three insight cards across the top, then the You and Project cards side by side), zone 2 (the
+   wider picture) and zone 3 (everything else). Its width is the canvas's, not the window's, so every step is a container query on
+   .sdk-dash. Colour is a fill, a cover or a tint, never an edge (rule 8); the space's tone comes in by data-tone.
+     .sdk-dash             the page: .sdk-dash-head, .sdk-dash-zone (.sdk-dash-zone-title), .sdk-dash-insights, .sdk-dash-pair, .sdk-dash-parts
+     .sdk-insight          a small card: .sdk-insight-title (-icon), .sdk-insight-big (-n, -unit), .sdk-insight-line, .sdk-insight-lines,
+                           .sdk-insight-link; data-empty draws its answer quiet
+     .sdk-dash-card        the You and Project cards (data-kind you | project): a cover head (.sdk-dash-card-head: -eyebrow, -title, -sub,
+                           -picture), a body of parts (.sdk-dash-card-part, -label), You's next step .sdk-dash-next, the Project card's
+                           .sdk-dash-card-grid, .sdk-dash-track (the thin phase track and its names) and .sdk-dash-pace (host.ui.burndown)
+     .sdk-week-bars        seven small bars with day letters (.sdk-week-bar: -fill, -day; data-today, data-none) and the words beside
+     .sdk-area-bars        labelled done-of-total bars (.sdk-area-bar: -name, the shared .sdk-progress, -count)
+     .sdk-door, .sdk-doors a module door (a small button: .sdk-door-icon, .sdk-door-name, the late mark, the shared .sdk-badge); Home's cards
+                           use it too */
+/* dashboard:start */
+.sdk-dash[data-tone="gold"] { --space-tone: var(--tint-gold); }
+.sdk-dash[data-tone="blue"] { --space-tone: var(--tint-blue); }
+.sdk-dash[data-tone="green"] { --space-tone: var(--tint-green); }
+.sdk-dash[data-tone="teal"] { --space-tone: var(--tint-teal); }
+.sdk-dash[data-tone="purple"] { --space-tone: var(--tint-purple); }
+.sdk-dash[data-tone="red"] { --space-tone: var(--tint-red); }
+.sdk-dash[data-tone="orange"] { --space-tone: var(--tint-orange); }
+.sdk-dash[data-tone="pink"] { --space-tone: var(--tint-pink); }
+.sdk-dash {
+  --space-tone: var(--text-muted);
+  --space-cover: color-mix(in srgb, var(--space-tone) 18%, var(--surface-card));
+  --dash-gap: var(--space-3);
+  container: dash / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  box-sizing: border-box;
+  min-width: 0;
+  color: var(--text-primary);
+}
+.sdk-dash-zone { display: flex; flex-direction: column; gap: var(--dash-gap); min-width: 0; margin: 0; }
+.sdk-dash-zone-title { display: flex; align-items: center; gap: var(--space-2); margin: 0; color: var(--text-muted); font-size: var(--text-11); font-weight: 700; letter-spacing: var(--ls-label); text-transform: uppercase; }
+.sdk-dash-zone-title::after { content: ""; flex: 1; height: 1px; background: var(--edge-hairline); }
+
+/* ---- the head ---- */
+.sdk-dash-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); min-width: 0; }
+.sdk-dash-head-text { flex: 1 1 240px; min-width: 0; }
+.sdk-dash-head-eyebrow, .sdk-dash-card-eyebrow { margin: 0; color: var(--text-muted); font-size: var(--text-11); font-weight: 700; letter-spacing: var(--ls-label); text-transform: uppercase; }
+.sdk-dash-head-name { margin: 0; font-family: var(--font-display); font-size: var(--text-28); font-weight: 700; line-height: var(--leading-title); overflow-wrap: anywhere; }
+.sdk-dash-head-name:focus { outline: none; }
+.sdk-dash-head-status { margin: var(--space-0) 0 0; color: var(--text-muted); font-size: var(--text-13); }
+.sdk-dash-head-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+/* ---- zone 1: the three insights across the top, then the two cards ---- */
+.sdk-dash-insights { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--dash-gap); }
+.sdk-dash-pair { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--dash-gap); align-items: stretch; }
+
+.sdk-insight {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-4);
+  border-radius: var(--radius-large);
+  background: var(--surface-card);
+  box-shadow: var(--nav-card-shadow);
+}
+.sdk-insight-title { display: flex; align-items: center; gap: var(--space-2); margin: 0; color: var(--text-muted); font-size: var(--text-11); font-weight: 700; letter-spacing: var(--ls-label); text-transform: uppercase; }
+.sdk-insight-icon { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: var(--radius-small); background: var(--fill-selected); color: var(--text-primary); font-size: var(--text-11); }
+.sdk-insight-big { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-0) var(--space-1); margin: var(--space-2) 0 0; min-width: 0; }
+.sdk-insight-n { font-family: var(--font-display); font-size: var(--text-28); font-weight: 700; line-height: var(--leading-display); overflow-wrap: anywhere; }
+.sdk-insight-unit { color: var(--text-muted); font-size: var(--text-13); font-weight: var(--weight-strong); }
+.sdk-insight[data-empty] .sdk-insight-n { color: var(--text-muted); font-size: var(--text-22); }
+.sdk-insight-line { margin: 0; color: var(--text-muted); font-size: var(--text-13); line-height: var(--leading-body); }
+.sdk-insight-lines { display: flex; flex-direction: column; gap: var(--space-0); margin: var(--space-1) 0 0; padding: 0; list-style: none; font-size: var(--text-12); font-weight: var(--weight-strong); }
+.sdk-insight-lines li { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; }
+.sdk-insight-lines li::before { content: ""; flex: none; width: 5px; height: 5px; border-radius: var(--radius-small); background: var(--space-tone); transform: translateY(-1px); }
+.sdk-insight-lines li > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sdk-insight-link { color: inherit; text-decoration: underline; text-decoration-color: var(--edge-hairline); text-underline-offset: 3px; }
+.sdk-insight-link:hover { text-decoration-color: currentColor; }
+.sdk-insight-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: var(--radius-min); }
+.sdk-insight > .sdk-pace { align-self: flex-start; margin-top: var(--space-1); font-size: var(--text-12); }
+
+/* ---- the You and Project cards: a cover head, then a body of parts ---- */
+.sdk-dash-card {
+  container: dash-card / inline-size;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  border-radius: var(--radius-large);
+  background: var(--surface-card);
+  box-shadow: var(--nav-card-shadow);
+}
+.sdk-dash-card-head { position: relative; padding: var(--space-5) var(--space-5) var(--space-4); overflow: hidden; background: var(--space-cover); }
+.sdk-dash-card[data-kind="you"] .sdk-dash-card-head { background: color-mix(in srgb, var(--accent-fill) 14%, var(--surface-card)); }
+.sdk-dash-card-picture { position: absolute; top: -14px; right: -10px; font-size: 104px; color: color-mix(in srgb, var(--space-tone) 26%, transparent); pointer-events: none; }
+.sdk-dash-card[data-kind="you"] .sdk-dash-card-picture { color: color-mix(in srgb, var(--accent-fill) 22%, transparent); }
+.sdk-dash-card-head > :not(.sdk-dash-card-picture) { position: relative; }
+.sdk-dash-card-title { max-width: 90%; margin: var(--space-0) 0 0; font-family: var(--font-display); font-size: var(--text-28); font-weight: 700; line-height: var(--leading-title); overflow-wrap: anywhere; }
+.sdk-dash-card-sub { margin: var(--space-1) 0 0; color: var(--space-muted); font-size: var(--text-13); font-weight: var(--weight-medium); }
+.sdk-dash-card-sub b { color: var(--text-primary); }
+.sdk-dash-card-body { display: flex; flex: 1; flex-direction: column; gap: var(--space-5); padding: var(--space-4) var(--space-5) var(--space-5); }
+.sdk-dash-card-part { display: flex; flex-direction: column; min-width: 0; }
+.sdk-dash-card-label { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); color: var(--text-muted); font-size: var(--text-11); font-weight: 700; letter-spacing: var(--ls-label); text-transform: uppercase; }
+.sdk-dash-card-label b { color: var(--text-primary); font-size: var(--text-12); letter-spacing: 0; text-transform: none; }
+.sdk-dash-card-words { margin: var(--space-2) 0 0; color: var(--text-muted); font-size: var(--text-12); }
+.sdk-dash-card-grid { display: grid; grid-template-columns: 1fr; gap: var(--space-5); }
+.sdk-dash-card-grid > * { min-width: 0; }
+.sdk-dash-card-stack { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
+@container dash-card (min-width: 620px) {
+  .sdk-dash-card-grid { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+}
+
+/* You's next step: the one accent on the page. */
+.sdk-dash-next { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); padding: var(--space-4) var(--space-5); border-radius: var(--radius-large); background: var(--accent-fill); color: var(--text-on-accent); }
+.sdk-dash-next-words { min-width: 0; }
+.sdk-dash-next-label { margin: 0; font-size: var(--text-11); font-weight: 700; letter-spacing: var(--ls-label); text-transform: uppercase; }
+.sdk-dash-next-title { margin: var(--space-1) 0 0; font-family: var(--font-display); font-size: var(--text-22); font-weight: 700; line-height: var(--leading-title); overflow-wrap: anywhere; }
+.sdk-dash-next-why { margin: var(--space-1) 0 0; font-size: var(--text-13); }
+.sdk-dash-next .sdk-dash-next-open { border-color: transparent; background: var(--surface-card); color: var(--text-primary); }
+.sdk-dash-next .sdk-dash-next-open:hover { background: var(--surface-field); }
+
+/* The thin phase track, thicker here, with the phase names under their own segments. */
+.sdk-dash-track { --jr-line: 8px; --jr-dot: 14px; --jr-dot-top: -3px; position: relative; display: flex; flex-direction: column; gap: var(--space-2); }
+.sdk-dash-track > .sdk-journey[data-thin] { position: relative; }
+.sdk-dash-track-names { position: relative; height: 16px; color: var(--text-muted); font-size: var(--text-11); font-weight: var(--weight-strong); }
+.sdk-dash-track-names > span { position: absolute; top: 0; left: var(--x, 0); width: var(--w, auto); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sdk-dash-track-names > span[data-now] { color: var(--text-primary); }
+.sdk-dash-pace { min-width: 0; }
+
+/* Lists in the cards and the parts: the shared rows, one link each. */
+.sdk-dash-list { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.sdk-dash-list > li { min-width: 0; }
+.sdk-dash-row { color: inherit; text-decoration: none; }
+.sdk-dash-row .sdk-row-meta.sdk-status[data-tone="danger"] { color: var(--status-danger-text); }
+.sdk-dash-more { margin: var(--space-2) 0 0; color: var(--text-muted); font-size: var(--text-12); font-weight: var(--weight-strong); }
+.sdk-dash-who .sdk-avatar { flex: none; }
+
+/* ---- the person's week ---- */
+.sdk-week-bars { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-4); }
+.sdk-week-bars-chart { display: grid; grid-template-columns: repeat(7, 14px); gap: var(--space-1); align-items: end; height: 64px; }
+.sdk-week-bar { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: var(--space-1); height: 100%; }
+.sdk-week-bar-fill { display: block; width: 10px; height: max(3px, calc(var(--h, 0%) * 0.7)); border-radius: var(--radius-min); background: var(--fill-selected); }
+.sdk-week-bar[data-today] .sdk-week-bar-fill { background: var(--accent-fill); }
+.sdk-week-bar[data-none] .sdk-week-bar-fill { background: var(--edge-hairline); }
+.sdk-week-bar-day { color: var(--text-muted); font-size: var(--text-11); font-weight: var(--weight-strong); line-height: var(--leading-ui); }
+.sdk-week-bar[data-today] .sdk-week-bar-day { color: var(--text-primary); }
+.sdk-week-bars-words { flex: 1 1 140px; margin: 0; color: var(--text-muted); font-size: var(--text-13); }
+
+/* ---- progress by area ---- */
+.sdk-area-bars { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.sdk-area-bar { display: grid; grid-template-columns: minmax(64px, 7em) minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); font-size: var(--text-12); font-weight: var(--weight-strong); }
+.sdk-area-bar-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sdk-area-bar-count { color: var(--text-muted); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+
+/* ---- the module doors ---- */
+.sdk-doors { display: flex; flex-wrap: wrap; gap: var(--space-2); min-width: 0; }
+.sdk-door { max-width: 100%; gap: var(--space-1); }
+.sdk-door-icon { flex: none; color: var(--text-muted); }
+.sdk-door-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sdk-door-late { --mk: 10px; } /* the shared late mark (.sdk-mark), small in a door */
+
+/* ---- zones 2 and 3: parts on the shared card ---- */
+.sdk-dash-parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--dash-gap); align-items: start; }
+.sdk-dash-part { min-width: 0; }
+.sdk-dash-part[data-part="doors"] { grid-column: 1 / -1; } /* the doors take the whole row: many modules wrap in one wide part */
+.sdk-dash-facts { display: flex; flex-direction: column; gap: var(--space-3); }
+.sdk-dash-story { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; font-size: var(--text-13); }
+.sdk-dash-story > li { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: var(--space-2); }
+.sdk-dash-story time { color: var(--text-muted); font-size: var(--text-12); font-weight: var(--weight-strong); }
+
+/* ---- loading: skeleton cards at a fixed height ---- */
+.sdk-dash-skel-insight { height: 132px; }
+.sdk-dash-skel-card { height: 360px; }
+
+/* ---- narrower: the cards one above the other, then the insights a stack of three short cards (open question 1's lean) ---- */
+@container dash (max-width: 900px) {
+  .sdk-dash-pair { grid-template-columns: minmax(0, 1fr); }
+}
+@container dash (max-width: 700px) {
+  .sdk-dash { gap: var(--space-5); }
+  .sdk-dash-insights { grid-template-columns: minmax(0, 1fr); }
+  .sdk-insight { display: grid; grid-template-columns: minmax(0, 7.5em) minmax(0, 1fr); column-gap: var(--space-3); align-items: start; padding: var(--space-3) var(--space-4); }
+  .sdk-insight > .sdk-insight-title { grid-column: 1 / -1; }
+  .sdk-insight > .sdk-insight-big { grid-column: 1; grid-row: 2 / span 3; margin-top: var(--space-1); }
+  .sdk-insight > :is(.sdk-insight-line, .sdk-insight-lines, .sdk-pace) { grid-column: 2; margin-top: var(--space-1); }
+  .sdk-insight-n { font-size: var(--text-22); }
+  .sdk-dash-card-head { padding: var(--space-4); }
+  .sdk-dash-card-title { font-size: var(--text-22); }
+  .sdk-dash-card-body { padding: var(--space-4); }
+  .sdk-dash-head-name { font-size: var(--text-22); }
+  .sdk-dash-head-actions { width: 100%; }
+  .sdk-dash-head-actions > .btn { flex: 1; min-height: 44px; }
+}
+/* The pace chart drops to its sentence below 360px (plan, Phone). */
+@container dash-card (max-width: 359px) {
+  .sdk-dash-pace .sdk-burndown-chart, .sdk-dash-pace .sdk-burndown-legend { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sdk-dash .sdk-skel { animation: none; }
+}
+/* dashboard:end */
+
 /* ================= Choice rows (design system step 27) =================
    Source: public/design-system/proposed-choices.css, without the .ds-proposed prefix. This is the row .sdk-check was: a whole-row choice,
    the tick box or radio (the Fields box) on the left, the words, and a description if there is one. The whole row is the target: --check-h high
