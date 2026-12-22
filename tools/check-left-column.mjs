@@ -364,14 +364,32 @@ test('the cover card\'s faint icon draws the icon list\'s own classes: a brand o
   assert.match(read('public/space.js'), /createSpaceSetup\(\{[^\n]*icons: getIcons, iconClasses,/, 'and the page hands it to Set up');
 });
 
-test('the cover card is the approved cover (Thomas, 2026-12-21): a large faint picture bleeding off the right edge, the count top left, the name at the foot; no small corner icon and no mark open; the open project\'s card is the same card', () => {
+test('the cover card is the approved cover (Thomas, 2026-12-21): a large faint picture bleeding off the right edge, the count top left, the name at the foot; no small corner icon and no mark open; every cover inset in the card\'s white (the open project\'s taller, with a "..." on it)', () => {
   const sys = read('public/sdk/system.css');
   assert.match(sys, /\.sdk-space-card-icon \{ position: absolute; top: 2px; right: -6px; font-size: calc\(var\(--text-40\) \+ var\(--text-22\)\); line-height: 1; color: color-mix\(in srgb, var\(--space-tone\) 32%, transparent\); \}/, 'the picture is 62px, off the right edge, the tone at 32%');
   assert.match(sys, /\.sdk-space-covers:not\(\.is-folded\) \.sdk-space-card-cover > \.sdk-space-mark \{ display: none; \}/, 'open, no mark on the cover (the mark is the folded card)');
   assert.match(sys, /\.sdk-space-card-cover \{[^}]*min-height: 64px;[^}]*padding: var\(--space-2\) var\(--space-3\);/, 'a 64px cover, no extra top padding');
   const css = read('public/style.css');
-  assert.ok(!/\n\.space-nav-current-list \.sdk-space-card-cover \{/.test(css), 'in a project the cover is the list card\'s cover (64px, no inset), not a taller one');
-  assert.match(css, /\.space-nav-card-menu \{\n\s*position: relative;\n\s*margin: calc\(var\(--tab-h-small\) \* -1\) var\(--space-1\) 0 auto;/, 'the card\'s menu button sits at the end of the line under the cover, clear of the picture');
+  const rule = (sel) => { const at = css.indexOf(`\n${sel} {`); assert.ok(at >= 0, `${sel} is a rule`); return css.slice(at, css.indexOf('}', at)); };
+  // Every cover card (Thomas, 2026-12-21, after trying it: "a slight white padding around the colored top area", then "that same
+  // padding on the cards too"): the cover inset 4px in the card's white with its own small corners, in the shared piece, so the
+  // list's cards, the open project's and Configuration's preview are one style; folded, the mark alone, no inset.
+  assert.match(sys, /\n\.sdk-space-card-cover \{[^}]*margin: var\(--space-1\);[^}]*border-radius: var\(--radius-medium\);[^}]*background: var\(--space-cover\);/, 'every cover inset 4px in the card\'s white, small corners');
+  assert.match(sys, /\.sdk-space-covers\.is-folded \.sdk-space-card-cover \{[^}]*margin: 0;[^}]*border-radius: 0;/, 'folded, no inset round the mark');
+  // In a project the cover is taller: 92px, the name at 18px.
+  assert.match(css, /\.space-nav-current-list > \.sdk-space-card \{\n\s*--current-cover-h: 92px;/, 'the open project\'s cover is 92px');
+  const cover = rule('.space-nav-current-list:not(.is-folded) .sdk-space-card-cover');
+  assert.match(cover, /min-height: var\(--current-cover-h\);/);
+  assert.ok(!/margin|border-radius/.test(cover), 'the inset and the corners are the shared cover\'s, not drawn again here');
+  assert.match(rule('.space-nav-current-list:not(.is-folded) .sdk-space-card-name'), /font-size: var\(--text-18\);/, 'the name at 18px');
+  assert.match(css, /\.space-nav-current-list \.sdk-space-card-body:not\(:has\(> \.sdk-space-card-line:not\(:empty\), > \.sdk-space-here\)\) \{\n\s*display: none;/, 'with no words and no one here, no empty line under the cover');
+  // Its menu (Leave <space>): a "..." on the cover's bottom right, under the picture, shown on the pointer or the keyboard.
+  const menu = rule('.space-nav-card-menu');
+  assert.match(menu, /position: absolute;[^}]*top: calc\(var\(--space-1\) \+ var\(--current-cover-h\) - var\(--space-1\) - var\(--space-6\)\);[^}]*right: calc\(var\(--space-1\) \+ var\(--space-1\)\);/, 'on the cover\'s bottom right corner, clear of the picture');
+  assert.match(menu, /border-radius: var\(--radius-small\);[^}]*background: var\(--surface-card\);/, 'a small white square, small corners');
+  assert.match(menu, /opacity: 0;/, 'not shown at rest');
+  assert.match(css, /\.space-nav-current-list \.sdk-space-card-link:is\(:hover, :focus-visible\) ~ \.space-nav-card-menu,\n\.space-nav-card-menu:is\(:hover, :focus-visible, \[aria-expanded="true"\]\) \{\n\s*opacity: 1;/, 'shown on the card\'s cover under the pointer or the keyboard, on itself, and while its menu is open');
+  assert.match(css, /@media \(pointer: coarse\) \{\n\s*\.space-nav-card-menu \{\n\s*opacity: 1;/, 'always on a touch screen');
 });
 
 if (failed) {

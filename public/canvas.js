@@ -1023,7 +1023,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     // An empty area shows only where it has a column: not on a phone (it is no tab there) and not while it waits.
     for (const a of areas.values()) a.el.hidden = isNarrow() || a.waiting;
     for (const p of holders()) p.el.classList?.remove('is-flex');
-    for (const p of docked) for (const el of p.parts()) el.style.gridColumn = '';
+    for (const p of docked) for (const el of p.parts()) { el.style.gridColumn = ''; el.classList.remove('dock-first'); }
     if (canvasEmpty) canvasEmpty.hidden = onCanvas();
     paintDockButtons();
     if (isNarrow() || !docked.length) {
@@ -1038,7 +1038,9 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     const { widths } = fitDock(canvasWidth(), specsOf(cols), fitOpts());
     canvas.style.setProperty('--canvas-cols', cols.map((c) => (c === flex ? 'minmax(0, 1fr)' : `${widths.get(c.key) ?? DOCK_MIN}px`)).join(' '));
     // Both lines given: a stack's sections are laid in the column's area absolutely, where a missing end line is the canvas's edge.
-    cols.forEach((c, i) => { for (const p of c.mods) for (const el of p.parts()) el.style.gridColumn = `${1 + i} / ${2 + i}`; });
+    // The first column has nothing left of it to part from (the left nav's rule, or the window's edge, is its edge): it is marked
+    // so its frame draws no divider of its own (style.css, .dock-first), and the page has one edge there, as the strip above has.
+    cols.forEach((c, i) => { for (const p of c.mods) for (const el of p.parts()) { el.style.gridColumn = `${1 + i} / ${2 + i}`; el.classList.toggle('dock-first', i === 0); } });
     paintStacks(cols);
   }
 

@@ -1442,8 +1442,10 @@
   display: flex;
   align-items: flex-end;
   gap: var(--space-2);
+  margin: var(--space-1); /* inset in the card's white, its own small corners (Thomas, 2026-12-21: "that same padding on the cards too") */
   padding: var(--space-2) var(--space-3);
   overflow: hidden;
+  border-radius: var(--radius-medium);
   background: var(--space-cover);
 }
 /* The cover's picture: the project's icon, large and faint, bleeding off the cover's right edge behind the name (the approved cover,
@@ -1461,7 +1463,7 @@
   line-height: 1.15;
   overflow-wrap: anywhere;
 }
-.sdk-space-card-body { display: flex; align-items: center; gap: var(--space-2); padding: calc(var(--space-1) + var(--space-0)) var(--space-3) var(--space-2); }
+.sdk-space-card-body { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-0) var(--space-3) var(--space-2); } /* 6px under the cover, its inset counted */
 .sdk-space-card-line, .sdk-space-deck-line {
   flex: 1;
   min-width: 0;
@@ -1518,7 +1520,7 @@
 /* Folded, 56px: the cover cards are marks with their badges; the deck is overlapping initials, shown one at a time the same way */
 .sdk-space-covers.is-folded { align-items: center; gap: var(--space-2); padding: var(--space-1) 0; }
 .sdk-space-covers.is-folded .sdk-space-card { overflow: visible; width: 34px; background: none; box-shadow: none; }
-.sdk-space-covers.is-folded .sdk-space-card-cover { min-height: 0; padding: 0; background: none; overflow: visible; }
+.sdk-space-covers.is-folded .sdk-space-card-cover { min-height: 0; margin: 0; padding: 0; border-radius: 0; background: none; overflow: visible; }
 .sdk-space-covers.is-folded :is(.sdk-space-card-icon, .sdk-space-card-count, .sdk-space-card-name, .sdk-space-card-body) { display: none; }
 .sdk-space-covers.is-folded .sdk-space-mark { --mk: 34px; }
 .sdk-space-deck.is-folded { align-items: center; padding: var(--space-1) 0; }

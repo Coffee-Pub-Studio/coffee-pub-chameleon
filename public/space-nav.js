@@ -62,12 +62,20 @@ export function navFolded({ choice = null, narrow = false } = {}) {
   return typeof choice === 'boolean' ? choice : Boolean(narrow);
 }
 
-// The menu caret: the one small filled triangle that says "this opens a menu". The project's cover card's menu button, each
-// workspace row's and the phone's top-bar switcher draw it from here, so they stay one family (a chevron means expand or
-// collapse, never a menu). `extra` is the control's own class (space-nav-card-caret, ...). Pure, for check-nav.
+// The menu caret: the one small filled triangle that says "this opens a menu", on a control that names what it opens (the
+// phone's top-bar switcher draws it from here). A chevron means expand or collapse, never a menu. `extra` is the control's own
+// class. Pure, for check-nav.
 export const MENU_CARET_CLASSES = 'fa-solid fa-caret-down fa-fw';
 export function menuCaretHtml(extra = '') {
   return `<i class="${MENU_CARET_CLASSES}${extra ? ` ${extra}` : ''}" aria-hidden="true"></i>`;
+}
+
+// The left nav's "...": the menu of a thing in the rail, shown when the pointer or the keyboard is on it (Thomas, 2026-12-21:
+// "replace the chevrons with the mouseover ..."). The open project's cover card's menu button and each workspace row's draw it
+// from here, so they stay one family; style.css shows it. Pure, for check-nav.
+export const MENU_MORE_CLASSES = 'fa-solid fa-ellipsis fa-fw';
+export function menuMoreHtml() {
+  return `<i class="${MENU_MORE_CLASSES}" aria-hidden="true"></i>`;
 }
 
 // The fold button's words: what pressing it does. Pure, for check-nav.
@@ -300,7 +308,7 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
   cardMenu.id = 'space-nav-card-menu';
   cardMenu.setAttribute('aria-haspopup', 'menu');
   cardMenu.setAttribute('aria-expanded', 'false');
-  cardMenu.innerHTML = menuCaretHtml('space-nav-card-caret');
+  cardMenu.innerHTML = menuMoreHtml();
   cardMenu.addEventListener('click', () => onCardMenu?.(cardMenu));
   current.addEventListener('contextmenu', (event) => {
     if (!onCardMenu || !event.target.closest?.('.sdk-space-card-link, .space-nav-card-menu')) return;
