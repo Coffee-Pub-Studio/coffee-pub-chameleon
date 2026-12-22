@@ -73,6 +73,7 @@ const ics = require('./ics');
 const { zoneOk, wallOf, addDays, dayStart } = require('./busy-times');
 const rules = require('./today-rules');
 const { makeWalk, occurrences, finishedDay, dueOf, keyOf, onRow, shown, weekItem, weekOf, onePerPair, daysBetween, ymdMs } = require('./today-walk');
+const { personGate } = require('./person-gate');
 
 const SPACE_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const YOU_ROWS = 3; // rows the You card shows under the next step; the rest are `more`
@@ -93,22 +94,13 @@ const byTitle = (a, b) => String(a.title).localeCompare(String(b.title));
 
 function mountSpaceDashboard(app, deps) {
   const {
-    word, currentUser, guestOf, hasStreamKey, visits, serverZone, nameOf, shownModule, lastWorkspaceOf, mayEnterSpace, inSpace,
+    word, visits, serverZone, nameOf, shownModule, lastWorkspaceOf, mayEnterSpace, inSpace,
     modules, moduleCan, modulePerms,
   } = deps;
   const { walk, gather, changesSince, recent, askRows, phasesOf, bandsOf, factsChips, hereOf } = makeWalk(deps);
 
   // The person asking, or null after the refusal: signed out and the access key 401, a guest and an agent 403.
-  function personOf(req, res) {
-    const user = currentUser(req);
-    if (!user) {
-      if (guestOf(req)) return void res.status(403).json({ error: `${word('guest', { many: true, cap: true })} have no Dashboard.` });
-      if (hasStreamKey(req)) return void res.status(401).json({ error: 'The access key has no Dashboard. Sign in to see one.' });
-      return void res.status(401).json({ error: 'sign in first' });
-    }
-    if (user.agent) return void res.status(403).json({ error: "An agent can't do that." });
-    return user;
-  }
+  const personOf = personGate(deps, { guest: () => `${word('guest', { many: true, cap: true })} have no Dashboard.`, key: 'The access key has no Dashboard. Sign in to see one.' });
 
   // The modules on a space that the person's role there reads (readableSpacesOf's rule, with the gate's "may enter" in place of
   // "is a member", so an owner or the admin outside the member list reads what their role reads). Someone who may enter without

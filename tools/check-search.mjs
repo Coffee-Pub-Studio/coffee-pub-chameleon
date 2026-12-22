@@ -1,0 +1,352 @@
+#!/usr/bin/env node
+/*
+ * check-search.mjs -- Search, the read (documentation/plans/plan-global-search.md, step 1; server/search.js).
+ *   - The matching as pure cases: every word, any case, accents aside; the tiers (phrase in the title, title, subtitle, the
+ *     kind's name and place, the object's own words last); the snippet around the first word found, cut between words, its
+ *     offsets on the original text whatever folding does to it.
+ *   - The route with stand-in helpers (for what no bundled module can show a signed-in person): a word only in a field kept
+ *     from the person finds nothing and is in no title, subtitle or snippet; a kind they may not read gives nothing; a copy and
+ *     its original are one row, and a copy of something out of sight is none; `cut` past the scan limit; at most 12 groups.
+ *   - A real server (no LiveKit) with To-do, Goals, Research, Documents and Itinerary, two members and an owner: the gate; a
+ *     title, a subtitle and a text match; Documents by title only; a word past the 8,000th character; a role that may not read a
+ *     module, a module off, a closed space, a space they are not in or left, an owner outside the member list; Yours; the
+ *     order of rows and groups; `more` and `space=`; Today's rows without the text; a module's data deleted is not found again.
+ * No network beyond localhost.
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { plainData } from './lib/plain-data.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const require = createRequire(import.meta.url);
+const { mountSearch, fold, wordsOf, matchOf, snippetOf } = require('../server/search.js');
+const { ModuleData } = require('../server/module-data.js');
+const moduleGuards = require('../server/module-guards.js');
+
+let n = 0;
+let failed = 0;
+const test = async (name, fn) => {
+  try { await fn(); n += 1; } catch (err) { failed += 1; console.error(`FAIL ${name}\n${err.stack || err}`); }
+};
+const marked = (m) => m.at.map(([a, b]) => m.snippet.slice(a, b));
+
+// --- matching, pure --------------------------------------------------------------------------------------------------
+const tierOf = (summary, q, kindName = 'Task') => { const m = matchOf(summary, kindName, wordsOf(q), fold(q)); return m && m.tier; };
+await test('match: every word must be there, any case, accents aside, best tier first', () => {
+  const s = { title: 'Book the Café tour', subtitle: 'Lisbon, Alfama', category: 'Eat', place: { name: 'Rua Nova' }, text: 'Ask Inês about the tram.' };
+  assert.equal(tierOf(s, 'CAFE TOUR'), 0);
+  assert.equal(tierOf(s, 'tour book'), 1);
+  assert.equal(tierOf(s, 'alfama tour'), 2);
+  assert.equal(tierOf(s, 'lisbon'), 2);
+  assert.equal(tierOf(s, 'nova'), 3);
+  assert.equal(tierOf(s, 'task tour'), 3, 'the kind\'s name counts');
+  assert.equal(tierOf(s, 'ines tram'), 4);
+  assert.equal(tierOf(s, 'tour tram'), 4, 'the words may be in different places of one object');
+  assert.equal(tierOf(s, 'tour porto'), null, 'every word must be found');
+  assert.equal(tierOf({ title: 'x' }, 'undefined'), null);
+});
+await test('snippet: around the first word, cut between words, offsets on the text as it is', () => {
+  const long = `${'before '.repeat(30)}the Ünïcode Señor waits${' after'.repeat(30)}`;
+  const m = snippetOf(long, wordsOf('senor unicode'));
+  assert.deepEqual(marked(m), ['Ünïcode', 'Señor']);
+  assert.match(m.snippet, /^…before .* after…$/, 'whole words at both ends');
+  assert.ok(m.snippet.length <= 2 * 60 + 'Ünïcode'.length + 4, `not longer than asked: ${m.snippet.length}`);
+  const short = snippetOf('One line\nand  another', ['another']);
+  assert.deepEqual([short.snippet, short.at], ['One line and another', [[13, 20]]], 'one line, no ellipsis when nothing is cut');
+  assert.deepEqual(marked(snippetOf('Cafe\u0301 noir', ['cafe'])), ['Cafe\u0301'], 'a separate accent stays with its letter');
+  assert.deepEqual(marked(snippetOf('ΟΔΟΣ ok', wordsOf('οδος'))), ['ΟΔΟΣ']);
+  assert.deepEqual(marked(snippetOf('😀 İzmir 😀', wordsOf('izmir'))), ['İzmir']);
+  assert.deepEqual(snippetOf('banana', ['ana', 'nan']).at, [[1, 5]], 'overlapping words are one mark');
+  const url = snippetOf(`${'x'.repeat(200)}needle${'y'.repeat(200)}`, ['needle']);
+  assert.deepEqual(marked(url), ['needle'], 'a word with no space to cut at is still shown');
+  assert.equal(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.test(snippetOf(`${'😀'.repeat(100)}a needle${'😀'.repeat(100)}`, ['needle']).snippet), false, 'no half of a pair');
+  assert.equal(snippetOf('nothing here', ['needle']), null);
+});
+
+// --- the route with stand-in helpers -----------------------------------------------------------------------------------
+// One module of kinds in spaces s1..., its data in memory; `more` changes a helper.
+function standIn(rowsBySpace, more = {}) {
+  const moduleData = new ModuleData(path.join(os.tmpdir(), 'check-search-none')); // memory only: nothing is written
+  for (const [space, rows] of Object.entries(rowsBySpace)) moduleData.cache.set(`m|space:${space}`, new Map(rows.map((v) => [`thing:${v.id}`, { value: v, version: 1, updatedAt: '', by: '' }])));
+  const spaces = Object.keys(rowsBySpace).map((id) => ({ id, name: id.toUpperCase(), members: ['me'] }));
+  const manifest = { id: 'm', version: '1', scope: ['space'], refs: { produces: [{ kind: 'thing', name: 'Thing', key: 'thing:{id}', open: true, summary: { title: 'title', subtitle: 'sub', text: 'body' }, today: { people: 'who' }, mirror: 'in' }] } };
+  let handler;
+  const refScope = (who, { kind, space }) => ({ manifest, produce: manifest.refs.produces[0], scopeKey: `space:${space}`, hide: more.hide || [], ref: { module: 'm', kind, scope: 'space', space } });
+  mountSearch({ get: (_p, h) => { handler = h; } }, {
+    word: () => 'space', modules: { enabledAll: () => [{ manifest, entry: { id: 'm' } }] }, moduleData, currentUser: () => ({ key: 'me' }), guestOf: () => null, hasStreamKey: () => false,
+    readableSpacesOf: () => spaces, homeSpacesOf: () => spaces, refScope, isFileKind: () => false,
+    objectRows: (at, prefix) => moduleData.list('m', at.scopeKey, prefix),
+    // As server/index.js makes a summary: the fields kept from the person taken out first, then the words.
+    objectSummary: (at, id, value, withText) => { const v = moduleGuards.hide(value, at.hide); return { ref: { ...at.ref, id }, kind: 'thing', title: v.title || 'Untitled', subtitle: v.sub, ...(withText && v.body ? { text: v.body } : {}) }; },
+    markPair: (s) => (more.twin && more.twin[s.ref.id] ? { ...s, copy: true, twinOf: { ...s.ref, id: more.twin[s.ref.id] } } : s),
+    pairIndex: () => ({}), copySight: () => ({ hides: (ref) => Boolean(more.unseen && more.unseen.includes(ref.id)) }),
+    moduleCan: () => true, modulePerms: () => ({}), spaceIcon: () => 'folder', shownModule: () => ({ name: 'M', icon: 'x' }), kindNameOf: () => 'Thing',
+    serverZone: () => 'UTC', visits: { of: () => ({ home: null, spaces: more.visited || {} }) }, ...more.deps,
+  });
+  return (query) => {
+    const out = { status: 200 };
+    const res = { set() {}, status(c) { out.status = c; return res; }, json(b) { out.json = b; return res; } };
+    handler({ query }, res);
+    return out;
+  };
+}
+const flat = (r) => r.json.groups.flatMap((g) => g.rows.map((x) => x.title));
+await test('stand-in: a word only in a field kept from the person finds nothing, and no snippet carries it', () => {
+  const rows = { s1: [{ id: 'a', title: 'Hotel', sub: 'zebra', body: 'open zebra words', who: ['me'] }] };
+  const open = standIn(rows);
+  assert.equal(open({ q: 'zebra' }).json.groups[0].rows[0].on, true);
+  const kept = standIn(rows, { hide: ['sub', 'body', 'who'] });
+  assert.deepEqual(kept({ q: 'zebra' }).json.groups, []);
+  const row = kept({ q: 'hotel' });
+  assert.doesNotMatch(JSON.stringify(row.json), /zebra/);
+  assert.equal(row.json.groups[0].rows[0].on, undefined, 'nor who it is on');
+  const title = standIn(rows, { hide: ['title'] });
+  assert.deepEqual(flat(title({ q: 'hotel' })), []);
+  assert.doesNotMatch(JSON.stringify(title({ q: 'zebra' }).json), /Hotel/);
+  const snip = standIn({ s1: [{ id: 'a', title: 'Hotel', sub: 'secretsub', body: 'plain zebra' }] }, { hide: ['sub'] })({ q: 'zebra' });
+  assert.equal(snip.json.groups[0].rows[0].match.snippet, 'plain zebra');
+  assert.doesNotMatch(JSON.stringify(snip.json), /secretsub/);
+});
+await test('stand-in: a kind the person may not read gives nothing, not its text kinds either', () => {
+  const search = standIn({ s1: [{ id: 'a', title: 'Hotel' }] }, { deps: { refScope: () => { throw Object.assign(new Error('no'), { status: 403 }); } } });
+  assert.deepEqual(search({ q: 'hotel' }).json, { q: 'hotel', groups: [], cut: false, textKinds: [] });
+});
+await test('stand-in: a copy and its original are one row; a copy of something out of sight is none', () => {
+  const rows = { s1: [{ id: 'orig', title: 'Flight' }, { id: 'copy', title: 'Flight' }] };
+  const one = standIn(rows, { twin: { copy: 'orig' } })({ q: 'flight' });
+  assert.deepEqual([one.json.groups[0].rows.map((r) => r.ref.id), one.json.groups[0].more], [['orig'], 0]);
+  const none = standIn({ s1: [{ id: 'copy', title: 'Flight' }] }, { twin: { copy: 'orig' }, unseen: ['copy'] })({ q: 'flight' });
+  assert.deepEqual(none.json.groups, []);
+});
+await test('stand-in: cut past the scan limit; at most 12 groups, ties by the last visit, then the name', () => {
+  const rows = Object.fromEntries(Array.from({ length: 14 }, (_, i) => [`s${String(i + 10)}`, [{ id: 'a', title: 'Hotel' }]]));
+  const all = standIn(rows, { visited: { s23: 9, s20: 5 } })({ q: 'hotel' });
+  assert.equal(all.json.cut, false);
+  assert.deepEqual(all.json.groups.map((g) => g.space.id), ['s23', 's20', 's10', 's11', 's12', 's13', 's14', 's15', 's16', 's17', 's18', 's19']);
+  const cut = standIn(rows, { deps: { scanMax: 3 } })({ q: 'hotel' });
+  assert.deepEqual([cut.json.cut, cut.json.groups.length], [true, 3]);
+  assert.equal(standIn(rows, { deps: { scanMax: 14 } })({ q: 'hotel' }).json.cut, false, 'exactly the limit is not cut');
+});
+
+// --- a real server -----------------------------------------------------------------------------------------------------
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-search-'));
+let child = null;
+async function startServer() {
+  plainData(dir);
+  child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
+    cwd: ROOT,
+    env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dir, TZ: 'UTC', ADMIN_PASSWORD: 'testpass1234', AGENT_TOKENS: 'true', LIVEKIT_API_KEY: 'devkey', LIVEKIT_API_SECRET: 'devsecretdevsecret' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let out = '';
+  const port = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { child.kill(); reject(new Error(`the server did not start in time:\n${out}`)); }, 20000);
+    const onData = (d) => { out += d; const m = /listening on :(\d+)/.exec(out); if (m) { clearTimeout(timer); resolve(Number(m[1])); } };
+    child.stdout.on('data', onData);
+    child.stderr.on('data', onData);
+    child.once('exit', (code) => { clearTimeout(timer); reject(new Error(`the server stopped (${code}):\n${out}`)); });
+  });
+  return async (method, urlPath, { body, token } = {}) => {
+    const headers = { accept: 'application/json' };
+    if (body !== undefined) headers['content-type'] = 'application/json';
+    if (token) headers.authorization = `Bearer ${token}`;
+    const res = await fetch(`http://127.0.0.1:${port}${urlPath}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    const text = await res.text();
+    let json = null;
+    try { json = JSON.parse(text); } catch { /* not JSON */ }
+    return { status: res.status, json, text, headers: res.headers };
+  };
+}
+const day = (k) => new Date(Date.now() + k * 86400000).toISOString().slice(0, 10);
+
+try {
+  const call = await startServer();
+  const admin = { token: (await call('POST', '/api/login', { body: { login: 'admin', password: 'testpass1234' } })).json.token };
+  const ok = async (method, url, body, who = admin) => {
+    const r = await call(method, url, { token: who.token, body });
+    assert.ok(r.status < 300, `${method} ${url}: ${r.status} ${r.text}`);
+    return r.json;
+  };
+  const install = async (m) => {
+    await ok('POST', `/api/modules/bundled/${m}/install`, {});
+    await ok('PATCH', `/api/modules/${m}`, { enabled: true, allSpaces: true });
+  };
+  for (const m of ['todo', 'goals', 'research', 'documents', 'travel']) await install(m);
+  const mk = async (login, role = 'member') => {
+    const { user } = await ok('POST', '/api/users', { login, displayName: login, role, password: 'memberpass1234' });
+    return { key: user.key, token: (await call('POST', '/api/login', { body: { login, password: 'memberpass1234' } })).json.token };
+  };
+  const mia = await mk('mia');
+  const otto = await mk('otto');
+  const olga = await mk('olga', 'owner');
+  const space = async (name, members) => {
+    const { space: s } = await ok('POST', '/api/spaces', { name, members });
+    await ok('PATCH', `/api/spaces/${s.id}`, { members }); // the admin outside it
+    return s.id;
+  };
+  const put = (moduleId, key, value, where, who = admin) => ok('PUT', `/api/modules/${moduleId}/data/${encodeURIComponent(key)}?${/^(person|environment)$/.test(where) ? `scope=${where}` : `scope=space&space=${where}`}`, { value }, who);
+  const task = (id, title, more = {}) => ['todo', `task:${id}`, { id, title, notes: '', due: '', done: false, ...more }];
+  const note = (id, title, text) => ['research', `note:${id}`, { id, title, sub: '', kind: 'note', text }];
+  const search = (who, q, more = '') => call('GET', `/api/search?q=${encodeURIComponent(q)}${more}`, { token: who.token });
+  const titles = (r) => r.json.groups.map((g) => [g.space.name, g.rows.map((x) => x.title)]);
+
+  const A = await space('Portugal', [mia.key, otto.key]);
+  const B = await space('Bakery', [mia.key, otto.key]);
+  const C = await space('Otto Only', [otto.key]);
+  await put(...task('t1', 'Renew passport', { notes: 'at the consulate' }), A);
+  await put(...task('t2', 'SECRET passport of otto'), C);
+  await put(...note('n1', 'Packing', `Bring the old ${'very '.repeat(20)}zanzibar umbrella, and sun cream.`), A);
+  await put(...note('n2', 'Long one', `${'word '.repeat(1700)}platypus`), A);
+
+  await test('server: the gate', async () => {
+    const said = (r) => [r.status, r.json.error];
+    assert.deepEqual(said(await call('GET', '/api/search?q=passport')), [401, 'sign in first']);
+    const me = await ok('GET', '/api/me');
+    assert.deepEqual(said(await call('GET', `/api/search?q=passport&s=${encodeURIComponent(me.streamKey)}`)), [401, 'The access key has no search. Sign in to search.']);
+    const link = (await ok('POST', `/api/spaces/${B}/guest-link`, {})).space.guestToken;
+    assert.deepEqual(said(await call('GET', `/api/search?q=passport&guest=${encodeURIComponent(link)}`)), [403, 'Search is for people with an account.']);
+    await ok('PATCH', '/api/settings', { agents: true });
+    const agent = (await ok('POST', '/api/users', { agent: true, displayName: 'Claude' })).user;
+    await ok('PATCH', `/api/spaces/${B}`, { members: [mia.key, otto.key, agent.key] });
+    const { token } = await ok('POST', `/api/users/${agent.key}/token`);
+    assert.equal((await search({ token }, 'passport')).status, 403, 'an agent');
+    for (const q of ['', 'a', ' a ', '\u0301\u0301']) assert.deepEqual(said(await search(mia, q)), [400, 'Type at least 2 characters to search for.'], JSON.stringify(q));
+    assert.equal((await call('GET', '/api/search', { token: mia.token })).status, 400);
+    assert.equal((await call('GET', '/api/search?q=aa&q=bb', { token: mia.token })).status, 400);
+    assert.deepEqual(said(await search(mia, 'x'.repeat(101))), [400, 'That is too long to search for. Use up to 100 characters.']);
+    assert.equal((await search(mia, 'x'.repeat(100))).status, 200);
+    assert.deepEqual(said(await search(mia, 'passport', '&space=a%2Fb')), [400, 'That is not the id of a space.']);
+    assert.equal((await search(mia, 'passport')).headers.get('cache-control'), 'no-store');
+  });
+  await test('server: a title and a subtitle match, only from the person\'s spaces', async () => {
+    const r = await search(mia, 'PASSPORT renew');
+    assert.deepEqual(Object.keys(r.json).sort(), ['cut', 'groups', 'q', 'textKinds']);
+    assert.deepEqual(titles(r), [['Portugal', ['Renew passport']]]);
+    const [g] = r.json.groups;
+    assert.deepEqual([Object.keys(g.space).sort(), g.space.id, g.more, r.json.cut], [['icon', 'id', 'name', 'tone'], A, 0, false]);
+    assert.deepEqual(g.rows[0], { ref: { module: 'todo', kind: 'task', scope: 'space', space: A, id: 't1' }, title: 'Renew passport', subtitle: 'at the consulate', kind: 'task', kindName: g.rows[0].kindName, module: g.rows[0].module, done: false, open: true });
+    assert.equal(g.rows[0].module.id, 'todo');
+    assert.deepEqual(titles(await search(mia, 'consulate')), [['Portugal', ['Renew passport']]]);
+    assert.deepEqual(titles(await search(mia, 'renew porto')), []);
+  });
+  await test('server: a text match has a snippet with offsets; nothing past the 8,000th character; the text kinds are said', async () => {
+    const r = await search(mia, 'zanzibar CREAM');
+    const [row] = r.json.groups[0].rows;
+    assert.deepEqual([row.title, row.match.where, marked(row.match)], ['Packing', 'text', ['zanzibar', 'cream']]);
+    assert.match(row.match.snippet, /^…/);
+    assert.equal((await search(mia, 'packing')).json.groups[0].rows[0].match, undefined, 'a title match has none');
+    assert.equal((await search(mia, 'packing zanzibar')).json.groups[0].rows[0].match, undefined, 'nor one with a word in the title');
+    assert.deepEqual(titles(await search(mia, 'platypus')), []);
+    assert.deepEqual(r.json.textKinds.map((k) => `${k.module.id}:${k.kind}`).sort(), ['goals:plan', 'research:answer', 'research:link', 'research:note', 'research:photo']);
+    assert.deepEqual(Object.keys(r.json.textKinds[0]).sort(), ['kind', 'kindName', 'module']);
+  });
+  await test('server: Documents is found by its title and never by its body; a stored field no summary carries finds nothing', async () => {
+    await put('documents', 'doc:d1', { id: 'd1', title: 'Harbour plan', excerpt: '', text: 'quokka in the body' }, A);
+    assert.deepEqual(titles(await search(mia, 'harbour')), [['Portugal', ['Harbour plan']]]);
+    assert.deepEqual(titles(await search(mia, 'quokka')), []);
+    await put('travel', 'trip:x1', { id: 'x1', title: 'Night train', destination: '', confirm: 'QX77Z' }, A);
+    assert.deepEqual(titles(await search(mia, 'night train')), [['Portugal', ['Night train']]]);
+    assert.deepEqual(titles(await search(mia, 'QX77Z')), [], 'a confirmation number is in no summary');
+  });
+  await test('server: a role that may not read a module gets nothing of it, in a title or a snippet; a module off gives nothing', async () => {
+    await ok('PATCH', '/api/roles/member', { 'module.research.view': false });
+    const r = await search(mia, 'zanzibar');
+    assert.deepEqual([titles(r), r.json.textKinds.map((k) => k.module.id)], [[], ['goals']]);
+    assert.deepEqual(titles(await search(mia, 'packing')), []);
+    await ok('PATCH', '/api/roles/member', { 'module.research.view': true });
+    assert.equal(titles(await search(mia, 'zanzibar')).length, 1);
+    await ok('PATCH', '/api/modules/research', { enabled: false });
+    assert.deepEqual(titles(await search(mia, 'zanzibar')), []);
+    await ok('PATCH', '/api/modules/research', { enabled: true });
+  });
+  await test('server: a closed space, one they are not in and one that is not there give the same 404 and no row', async () => {
+    const other = await search(mia, 'passport', `&space=${C}`);
+    const none = await search(mia, 'passport', '&space=nosuchspace');
+    assert.deepEqual([other.status, other.text], [404, none.text]);
+    assert.doesNotMatch((await search(mia, 'secret')).text, /SECRET|Otto Only/);
+    await ok('PATCH', `/api/spaces/${A}`, { closed: true });
+    assert.deepEqual(titles(await search(mia, 'passport')), []);
+    assert.deepEqual([(await search(mia, 'passport', `&space=${A}`)).status, (await search(mia, 'passport', `&space=${A}`)).text], [404, none.text]);
+    await ok('PATCH', `/api/spaces/${A}`, { closed: false });
+    assert.equal(titles(await search(mia, 'passport')).length, 1);
+  });
+  await test('server: an owner and the admin find only what is in the spaces they are in; a space left gives nothing', async () => {
+    for (const who of [olga, admin]) {
+      assert.deepEqual(titles(await search(who, 'passport')), []);
+      assert.equal((await search(who, 'passport', `&space=${A}`)).status, 404);
+    }
+    await ok('PATCH', `/api/spaces/${C}`, { members: [otto.key, olga.key, mia.key] });
+    assert.deepEqual(titles(await search(olga, 'passport')), [['Otto Only', ['SECRET passport of otto']]]);
+    assert.equal(titles(await search(mia, 'secret')).length, 1);
+    await ok('PATCH', `/api/spaces/${C}`, { members: [otto.key] });
+    assert.deepEqual(titles(await search(olga, 'passport')), []);
+    assert.deepEqual(titles(await search(mia, 'secret')), [], 'left: the kept rows are not read for her');
+  });
+  await test('server: Yours is the environment\'s objects and the person\'s own, never another person\'s', async () => {
+    await put(...task('e1', 'Order giraffe stickers'), 'environment');
+    await put(...note('p1', 'Mine alone', 'a private giraffe'), 'person', mia);
+    const r = await search(mia, 'giraffe');
+    assert.deepEqual(r.json.yours.rows.map((x) => [x.title, x.ref.scope, x.match ? marked(x.match) : null]), [['Order giraffe stickers', 'environment', null], ['Mine alone', 'person', ['giraffe']]]);
+    assert.deepEqual([r.json.yours.more, r.json.groups], [0, []]);
+    for (const who of [otto, olga, admin]) {
+      const o = await search(who, 'giraffe');
+      assert.deepEqual(o.json.yours.rows.map((x) => x.title), ['Order giraffe stickers']);
+      assert.doesNotMatch(o.text, /private|Mine alone/);
+    }
+    const only = await search(mia, 'giraffe', '&space=yours');
+    assert.equal(only.json.yours.rows.length, 2);
+    await put(...task('g1', 'Giraffe in Portugal'), A);
+    assert.deepEqual((await search(mia, 'giraffe', '&space=yours')).json.groups, []);
+    const one = await search(mia, 'giraffe', `&space=${A}`);
+    assert.deepEqual([one.json.yours, titles(one)], [undefined, [['Portugal', ['Giraffe in Portugal']]]]);
+  });
+  await test('server: the order of rows and groups, more, and one space in full', async () => {
+    await put(...task('o1', 'Ferry', { notes: 'boat ticket' }), B); // subtitle
+    await put(...task('o2', 'Ticket for the boat'), B); // both words, no phrase
+    await put(...task('o3', 'Boat ticket late', { due: day(40) }), B);
+    await put(...task('o4', 'Boat ticket soon', { due: day(-2) }), B);
+    await put(...task('o5', 'Boat ticket done', { due: day(0), done: true }), B);
+    await put(...task('o6', 'Boat ticket undated'), B);
+    await put(...note('o7', 'Harbour', 'one boat ticket each'), B);
+    const all = ['Boat ticket soon', 'Boat ticket late', 'Boat ticket undated', 'Boat ticket done', 'Ticket for the boat', 'Ferry', 'Harbour'];
+    const r = await search(mia, 'boat ticket');
+    assert.deepEqual([titles(r), r.json.groups[0].more], [[['Bakery', all.slice(0, 5)]], 2]);
+    assert.equal(r.json.groups[0].rows[3].done, true);
+    assert.equal(r.json.groups[0].rows[0].when, day(-2));
+    const one = await search(mia, 'boat ticket', `&space=${B}`);
+    assert.deepEqual([titles(one), one.json.groups[0].more], [[['Bakery', all]], 0]);
+    await put(...note('q1', 'Tickets', 'a boat ticket'), A);
+    assert.deepEqual(titles(await search(mia, 'boat ticket')).map((g) => g[0]), ['Bakery', 'Portugal'], 'the best first row leads');
+    await put(...task('v1', 'Lantern'), A);
+    await put(...task('v2', 'Lantern'), B);
+    assert.deepEqual(titles(await search(mia, 'lantern')).map((g) => g[0]), ['Bakery', 'Portugal'], 'a tie by name');
+    await ok('POST', '/api/today/seen', { space: A }, mia);
+    assert.deepEqual(titles(await search(mia, 'lantern')).map((g) => g[0]), ['Portugal', 'Bakery'], 'then the one visited last');
+    for (let i = 0; i < 55; i += 1) await put(...task(`m${i}`, `Marble ${i}`), A);
+    assert.deepEqual([(await search(mia, 'marble')).json.groups[0]].map((g) => [g.rows.length, g.more]), [[5, 50]]);
+    assert.deepEqual([(await search(mia, 'marble', `&space=${A}`)).json.groups[0]].map((g) => [g.rows.length, g.more]), [[50, 5]]);
+  });
+  await test('server: a changed object is found by its new words and not its old ones; Today never carries the text', async () => {
+    await put(...note('n1', 'Packing', 'only a cormorant now'), A);
+    assert.deepEqual(titles(await search(mia, 'zanzibar')), []);
+    assert.equal(titles(await search(mia, 'cormorant')).length, 1);
+    assert.doesNotMatch((await call('GET', '/api/today', { token: mia.token })).text, /cormorant/);
+  });
+  await test('server: a module\'s data deleted with it is not found when it is installed again', async () => {
+    assert.equal(titles(await search(mia, 'cormorant')).length, 1);
+    await ok('DELETE', '/api/modules/research?keepData=0');
+    await install('research');
+    assert.deepEqual(titles(await search(mia, 'cormorant')), []);
+  });
+} finally {
+  if (child && child.exitCode === null) await new Promise((resolve) => { child.once('exit', resolve); child.kill('SIGTERM'); });
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
+if (failed) { console.error(`check-search: ${failed} failed, ${n} passed`); process.exit(1); }
+console.log(`check-search: ${n} tests passed`);

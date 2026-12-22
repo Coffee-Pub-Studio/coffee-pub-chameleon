@@ -320,6 +320,7 @@
   {"kind":"route","method":"POST","path":"/api/today/brief","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/api/agent/today","name":null,"part":null},
   {"kind":"route","method":"POST","path":"/api/today/seen","name":null,"part":null},
+  {"kind":"route","method":"GET","path":"/api/search","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/api/spaces/:id/dashboard/activity","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/api/spaces/:id/dashboard","name":null,"part":null},
   {"kind":"route","method":"POST","path":"/api/objects/links","name":null,"part":null},

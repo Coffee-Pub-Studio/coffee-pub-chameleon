@@ -34,7 +34,9 @@ function moduleFolders(dir) {
   try { return fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name); } catch { return []; }
 }
 
-const MEMO_MAX = 500;
+// Enough for every kind of every module in a couple of hundred spaces: the walk (server/today-walk.js) keeps an entry for each
+// kind in each space, and with too few places one pass over them pushes out what the pass before it kept.
+const MEMO_MAX = 5000;
 
 class ModuleData extends EventEmitter {
   constructor(modulesDir) {
@@ -175,9 +177,14 @@ class ModuleData extends EventEmitter {
     return gone;
   }
 
-  // Drop cached scopes for a module (after its data was deleted).
+  // Drop cached scopes for a module (after its data was deleted), and count each as dropped, so nothing memoised from the
+  // deleted data answers if the module is installed again.
   forget(id) {
-    for (const key of [...this.cache.keys()]) if (key.startsWith(`${id}|`)) this.cache.delete(key);
+    for (const key of [...this.cache.keys()]) {
+      if (!key.startsWith(`${id}|`)) continue;
+      this.cache.delete(key);
+      this.stamps.set(key, (this.stamps.get(key) || 0) + 1);
+    }
   }
 
   cleanKey(key) {

@@ -36,6 +36,7 @@ const { TagError, runnerTags, agentTagsRefusal, tagNotHere } = require('./tags')
 const { mountComments, objectAlive: commentObjectAlive, AGENT_SAY: COMMENT_AGENT_SAY } = require('./comments');
 const { mountToday } = require('./today');
 const { mountSpaceDashboard } = require('./space-dashboard');
+const { mountSearch } = require('./search');
 const { FIXED_WORKSPACE_SETTINGS } = require('./fixed-workspaces');
 const { LayoutError, cleanLayout, tabsOf, KEEP_ONE } = require('./layouts');
 const { declaredWorkspaces } = require('./module-workspaces');
@@ -13576,6 +13577,10 @@ const todayParts = {
   agentOf: (req) => (req.agent && req.agent.user && req.agent.user.agent ? req.agent.user : null),
 };
 mountToday(app, todayParts);
+// --- Search (documentation/plans/plan-global-search.md, step 1; server/search.js) ----------------------------------------------
+// GET /api/search: what the signed-in person's words find in every space they are in and among what is in no space, through
+// Today's walk and the same helpers.
+mountSearch(app, { ...todayParts, kindNameOf });
 // --- The Dashboard (documentation/plans/plan-project-dashboard.md, step 2; server/space-dashboard.js) -------------------------
 // GET /api/spaces/:id/dashboard: one space as the signed-in person may read it, through Today's walk and the same helpers.
 mountSpaceDashboard(app, {
