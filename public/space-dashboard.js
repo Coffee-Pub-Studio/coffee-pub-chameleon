@@ -14,7 +14,7 @@
 // when it has them), the page. One polite line says "N need you" when the You count changes and "New changes" when Since you left grows,
 // never on the first read (plan, "Keyboard and screen reader").
 import { api } from '/brand.js';
-import { drawDash, drawDashHead, drawDashLoading, drawDashError, drawTail, layoutDash, pageBurndown } from '/space-dashboard-pieces.js';
+import { drawDash, foldOpen, drawDashHead, drawDashLoading, drawDashError, drawTail, layoutDash, pageBurndown } from '/space-dashboard-pieces.js';
 
 const FRESH_MS = 5000; // a read younger than this is not asked again when the Dashboard comes into view (decision 9's pace)
 const BACK_MS = 60000; // back in view after longer than this: read again
@@ -37,13 +37,20 @@ export function createSpaceDashboard({ box, space, onOpen, workspaceName, iconCl
   let stopLayout = () => {};
   let wantFocus = false;
   let said = null; // { you, changed } last read, for the polite line
+  const folds = {}; // the person's own open or folded choice for each zone 3 part, kept while the page is shown
+  let activity = { rows: [], next: null, state: 'idle' }; // Activity (zone 3): the pages read so far, the cursor for the next
+  let activityFor = ''; // the space its rows are of
+  let activityAsk = 0;
 
-  const opts = () => ({ onOpen, workspaceName, iconClasses, burndown: pageBurndown() || undefined });
+  const opts = () => ({
+    onOpen: (target, event) => (target && target.activityMore ? moreActivity() : onOpen(target, event)),
+    onFold, folds, activity, workspaceName, iconClasses, burndown: pageBurndown() || undefined,
+  });
   const youCount = (d) => (d && d.you ? (Array.isArray(d.you.needs) ? d.you.needs.length : 0) + (Number(d.you.more) || 0) + (d.you.next ? 1 : 0) : 0);
   const changedCount = (d) => (d && d.insights && d.insights.changed ? (Number(d.insights.changed.total) || 0) + (Number(d.insights.changed.messages) || 0) : 0);
 
   // Where the keyboard was in the drawn page, so a redraw can put it back on the same control (the nth focusable one).
-  const FOCUSABLE = 'a[href], button, [tabindex="-1"]';
+  const FOCUSABLE = 'a[href], button, summary, [tabindex="-1"]';
   function focusPlace() {
     const at = document.activeElement;
     if (!at || !box.contains(at)) return -1;
@@ -59,6 +66,35 @@ export function createSpaceDashboard({ box, space, onOpen, workspaceName, iconCl
       if (name) { wantFocus = false; name.focus({ preventScroll: true }); }
     } else if (place >= 0) box.querySelectorAll(FOCUSABLE)[place]?.focus({ preventScroll: true });
   }
+  // Activity is asked when its part is open: the first page after the page is read, and a page more on Show more. A redraw
+  // draws what is held; the page stays while a fresh first page comes.
+  const activityOpen = () => foldOpen('activity', { folds });
+  function onFold(part, open) {
+    if (part === 'activity' && open && activity.state === 'idle') loadActivity(false);
+  }
+  async function loadActivity(more) {
+    const n = ++activityAsk;
+    const of = id;
+    if (activityFor !== of) { activity = { rows: [], next: null, state: 'loading' }; activityFor = of; }
+    const before = more ? activity.next : null;
+    if (more && !before) return;
+    activity = { ...activity, state: 'loading' };
+    if (shown && data) drawPage();
+    try {
+      const got = await api('GET', `/api/spaces/${encodeURIComponent(of)}/dashboard/activity${before ? `?before=${encodeURIComponent(before)}` : ''}`);
+      if (n !== activityAsk || of !== id) return;
+      const seen = new Set((more ? activity.rows : []).map((r) => `${r.ref.module}|${r.ref.kind}|${r.ref.id}|${r.at}`));
+      const fresh = got.rows.filter((r) => !seen.has(`${r.ref.module}|${r.ref.kind}|${r.ref.id}|${r.at}`));
+      activity = { rows: more ? [...activity.rows, ...fresh] : got.rows, next: got.next, state: 'done' };
+    } catch {
+      if (n !== activityAsk || of !== id) return;
+      activity = { ...activity, state: 'error' };
+    }
+    if (shown && data) drawPage();
+  }
+  // Show more (and Retry): the next page, or the first again when none is held.
+  function moreActivity() { if (activity.state === 'loading') return; loadActivity(Boolean(activity.rows.length && activity.next)); }
+
   function drawPage() {
     const s = space();
     put(drawDash(data, s, opts()));
@@ -90,7 +126,7 @@ export function createSpaceDashboard({ box, space, onOpen, workspaceName, iconCl
       h.textContent = 'Everything else';
       const g = document.createElement('div');
       g.className = 'sdk-dash-parts';
-      g.append(...drawTail({ doors: list }, o));
+      g.append(...drawTail({ doors: list }, { ...o, activity: false }));
       z.append(h, g);
       root.append(z);
     }
@@ -114,6 +150,7 @@ export function createSpaceDashboard({ box, space, onOpen, workspaceName, iconCl
       data = got;
       readAt = Date.now();
       if (shown) drawPage();
+      if (shown && activityOpen()) loadActivity(false);
     } catch (err) {
       if (n !== asking || of !== id) return;
       readAt = 0;
@@ -131,6 +168,9 @@ export function createSpaceDashboard({ box, space, onOpen, workspaceName, iconCl
       readAt = 0;
       said = null;
       live.textContent = '';
+      activityAsk += 1;
+      activity = { rows: [], next: null, state: 'idle' };
+      activityFor = '';
     }
     if (mark) { entry = mark; data = null; readAt = 0; said = null; } // a new visit: its own read, after its mark
     if (mark || !data) box.scrollTop = 0; // a new visit starts at the top
@@ -165,6 +205,9 @@ export function createSpaceDashboard({ box, space, onOpen, workspaceName, iconCl
     data = null;
     entry = null;
     said = null;
+    activityAsk += 1;
+    activity = { rows: [], next: null, state: 'idle' };
+    activityFor = '';
     box.replaceChildren();
   }
   return { show, hide, retry, forget, shown: () => shown };

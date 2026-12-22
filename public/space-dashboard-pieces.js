@@ -595,16 +595,94 @@ export function drawWide(wide, opts = {}) {
 }
 
 // ---- zone 3: the long tail ----
-// tail: { doors, files? }
+// tail: { doors, files }. Each part is a fold: a <details> whose summary is its heading and a count. Open on a wide screen and folded
+// on a phone (open question 5's lean); a person's own press on one is kept in opts.folds across redraws.
+//   opts.activity  false leaves Activity out (the error state); else { rows, next, state } the Activity part's data: rows from GET .../dashboard/activity, `next` its cursor, state
+//                  'idle' (not asked yet), 'loading', 'error' or 'done'
+//   opts.folds     { [part]: boolean } the person's own open or folded choice, written by onFold
+//   opts.onFold(part, open)   a fold was opened or closed (the page asks for Activity's first page when it opens)
+//   opts.onOpen({ activityMore: true })   Show more was pressed (Retry is { activityMore: true } too)
+const PHONE = '(max-width: 640px)';
+export function foldOpen(part, opts = {}) {
+  const own = opts.folds && opts.folds[part];
+  if (typeof own === 'boolean') return own;
+  return !(typeof matchMedia === 'function' && matchMedia(PHONE).matches);
+}
+function fold(part, title, countText, body, opts) {
+  const d = el('details', 'sdk-card sdk-dash-part sdk-dash-fold');
+  d.dataset.part = part;
+  d.open = foldOpen(part, opts);
+  const head = el('summary', 'sdk-dash-fold-head');
+  const h = el('h4', 'sdk-card-title', title);
+  head.append(h);
+  if (countText) head.append(el('span', 'sdk-dash-fold-count', countText));
+  d.append(head, el('div', 'sdk-dash-fold-body'));
+  d.lastChild.append(body);
+  let last = d.open; // the draw's own setting also fires `toggle`; only a change after it is the person's
+  d.addEventListener('toggle', () => {
+    if (d.open === last) return;
+    last = d.open;
+    if (opts.folds) opts.folds[part] = d.open;
+    if (opts.onFold) opts.onFold(part, d.open);
+  });
+  return d;
+}
+// When a change was made: its time today, else its day ("14:05", "Yesterday", "12 Dec").
+export function activityWhen(iso, now = new Date()) {
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return '';
+  const d = new Date(ms);
+  if (d.toDateString() === now.toDateString()) return new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(d);
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (d.toDateString() === yesterday.toDateString()) return 'Yesterday';
+  return new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' }).format(d);
+}
+// One change as a row: the object's title, who did what in which module, and when. A file shows its icon and size.
+function activityRow(r, opts) {
+  const who = r.mine ? 'You' : r.by || 'Someone';
+  const what = r.what === 'added' ? 'added' : 'changed';
+  const mod = r.module ? { ...r.module, icon: r.icon || r.module.icon } : r.module;
+  return rowEl({ ...r, module: mod }, opts, { sub: `${who} ${what} · ${(r.module && r.module.name) || ''}`.replace(/ · $/, ''), meta: activityWhen(r.at, opts.now) });
+}
+function filesRow(r, opts) {
+  const mod = r.module ? { ...r.module, icon: r.icon || r.module.icon } : r.module;
+  return rowEl({ ...r, module: mod }, opts, { sub: [r.subtitle, r.mine ? 'You' : r.by].filter(Boolean).join(' · '), meta: activityWhen(r.at, opts.now) });
+}
+export function drawActivity(act, opts = {}) {
+  const a = act || { rows: [], next: null, state: 'idle' };
+  const rows = Array.isArray(a.rows) ? a.rows : [];
+  const box = el('div', 'sdk-dash-activity');
+  if (rows.length) box.append(listOf(rows.map((r) => activityRow(r, opts))));
+  else if (a.state === 'loading' || a.state === 'idle') box.append(el('p', 'sdk-empty-line', 'Loading...'));
+  else if (a.state !== 'error') box.append(el('p', 'sdk-empty-line', 'Nothing has changed here yet.'));
+  if (a.state === 'error') {
+    const line = el('p', 'sdk-empty-line');
+    line.dataset.kind = 'error';
+    line.append(icon('circle-exclamation', opts), el('span', '', 'Activity could not load.'));
+    const b = el('button', 'btn btn-small', 'Retry');
+    b.type = 'button';
+    line.append(opener(b, { activityMore: true }, opts));
+    box.append(line);
+  } else if (a.next && rows.length) {
+    const b = el('button', 'btn btn-small sdk-dash-show-more', a.state === 'loading' ? 'Loading...' : 'Show more');
+    b.type = 'button';
+    box.append(opener(b, { activityMore: true }, opts));
+  }
+  return box;
+}
 export function drawTail(tail, opts = {}) {
   const t = tail || {};
   const out = [];
+  const a = opts.activity || { rows: [], next: null, state: 'idle' };
+  const n = Array.isArray(a.rows) ? a.rows.length : 0;
+  if (opts.activity !== false) out.push(fold('activity', 'Activity', n ? `${n}${a.next ? '+' : ''}` : '', drawActivity(a, opts), opts));
   const doors = Array.isArray(t.doors) ? t.doors : [];
-  const all = partCard(`All ${word('module', { many: true })}`, doors.length ? drawDoors(doors, opts) : null, `No ${word('module', { many: true })} here yet.`);
-  all.dataset.part = 'doors';
+  const all = fold('doors', `All ${word('module', { many: true })}`, doors.length ? String(doors.length) : '',
+    doors.length ? drawDoors(doors, opts) : el('p', 'sdk-empty-line', `No ${word('module', { many: true })} here yet.`), opts);
   out.push(all);
   const files = Array.isArray(t.files) ? t.files : [];
-  if (files.length) out.push(partCard('Files', listOf(files.slice(0, 5).map((f) => rowEl({ title: f.title || f.name, module: f.module, ref: f.ref || f, why: 'on' }, opts, { meta: ' ' })))));
+  if (files.length) out.push(fold('files', 'Files', String(files.length), listOf(files.slice(0, 5).map((f) => filesRow(f, opts))), opts));
   return out;
 }
 
