@@ -105,6 +105,7 @@ const { spaceTone } = require('./tints');
 const { AiError } = require('./ai');
 const { MAX_BRIEF_ROWS, BRIEF_TEXT } = require('./prompts/inputs');
 const { makeWalk, occurrences, shown } = require('./today-walk');
+const { personGate } = require('./person-gate');
 
 const SPACE_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const CHANGED_MAX = 50; // spaces in `changed`
@@ -114,7 +115,7 @@ const BRIEF_EVERY_MS = 30 * 1000; // one Brief me a person in this time
 
 function mountToday(app, deps) {
   const {
-    word, currentUser, guestOf, hasStreamKey, serverZone, visits, homeSpacesOf, bellList, spaceEntry, lobby, spaceIcon,
+    word, currentUser, serverZone, visits, homeSpacesOf, bellList, spaceEntry, lobby, spaceIcon,
     brief = null, agentOf = () => null,
   } = deps;
   // The walk over the person's objects (server/today-walk.js), shared with the Dashboard (server/space-dashboard.js).
@@ -184,16 +185,7 @@ function mountToday(app, deps) {
   }
 
   // The person asking, or null after the refusal: signed out and the access key 401, a guest and an agent 403.
-  function personOf(req, res) {
-    const user = currentUser(req);
-    if (!user) {
-      if (guestOf(req)) return void res.status(403).json({ error: `${word('guest', { many: true, cap: true })} have no Today.` });
-      if (hasStreamKey(req)) return void res.status(401).json({ error: 'The access key has no Today. Sign in to see yours.' });
-      return void res.status(401).json({ error: 'sign in first' });
-    }
-    if (user.agent) return void res.status(403).json({ error: "An agent can't do that." });
-    return user;
-  }
+  const personOf = personGate(deps, { guest: () => `${word('guest', { many: true, cap: true })} have no Today.`, key: 'The access key has no Today. Sign in to see yours.' });
 
   // The person's zone from `tz` (a query's or a body's), the server's when none: { tz } or { error }.
   function zoneFrom(raw) {

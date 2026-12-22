@@ -1,11 +1,12 @@
-// The walk over a person's stored objects, shared by Today (server/today.js, one person across every space they may enter) and
-// the Dashboard (server/space-dashboard.js, one space, everyone's objects there as this person may read them):
+// The walk over a person's stored objects, shared by Today (server/today.js, one person across every space they may enter),
+// Search (server/search.js, the same spaces, every kind) and the Dashboard (server/space-dashboard.js, one space, everyone's
+// objects there as this person may read them):
 // documentation/plans/plan-project-dashboard.md, "Where its data comes from" ("The walk is Today's"). It names no module and
 // runs no module code: a kind takes part by its manifest (`today` block, `summary.done`), and only the spaces and modules the
 // person may read are walked (readableSpacesOf, refScope, copySight), so a space they cannot enter or a module their role
-// cannot read gives nothing to either page.
+// cannot read gives nothing to any of them.
 //
-// makeWalk(deps) answers the pieces both pages draw from:
+// makeWalk(deps) answers the pieces they draw from:
 //   walk(user, { only, kinds }, visit)   every readable object of the wanted kinds, one visit.row(ctx) each (a copy whose
 //                                        original the person may not see left out); visit.door(space, manifest) once for each
 //                                        module the person may read in a space; visit.space(space, view) for each space read
@@ -25,7 +26,7 @@ const AHEAD_DAYS = 92; // how far rule 7 (the next thing on) looks
 const WEEK_PER_DAY = 5; // entries a day of `week` carries; the rest are counted in `more`
 const KEEP_MS = 10 * 60 * 1000; // a space's kept rows, at most this long even when nothing is written
 const REF_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
-const SCAN_MAX = 50000; // stored records looked at for what changed, in one request; past it the rest is not counted
+const SCAN_MAX = 50000; // stored records looked at for what changed, or by a search, in one request; past it the rest is not read
 const NAMES_MAX = 3; // names a line of what changed carries
 const FACT_CHIPS = 2; // fact chips a space carries
 const FACES_MAX = 3; // faces a space carries
@@ -104,19 +105,22 @@ function makeWalk(deps) {
     roleWords, factsOf, accessAsksFor,
   } = deps;
 
-  // A kind's rows in one space as kept: [{ id, value, summary, made, by }], read once until that module's data there is
-  // written. A library's files are never kept (which of them a person may see is theirs alone).
-  function keptRows(at, space) {
+  // A kind's rows in one place (`at`: a space, the environment or the person's own) as kept: [{ id, value, summary, made, by }],
+  // read once until that module's data there is written. A library's files are never kept (which of them a person may see is
+  // theirs alone). `withText`: the summaries carry the object's own words, for a kind whose summary names a `text`; those rows
+  // are kept apart (`walk-text:`), so Today and the Dashboard never hold them. A kind with no text has one set of rows for all.
+  function keptRows(at, withText = false) {
+    const text = withText && Boolean(at.produce.summary.text);
     const prefix = at.produce.key.replace('{id}', '');
     const read = () => objectRows(at, prefix).flatMap((item) => {
       const id = item.key.slice(prefix.length);
       if (!REF_ID_RE.test(id) || !item.value || typeof item.value !== 'object') return [];
       const made = Number.isFinite(item.value.createdAt) ? item.value.createdAt : Date.parse(item.updatedAt || '') || 0;
-      return [{ id, value: item.value, summary: objectSummary(at, id, item.value), made, by: String(item.by || '') }];
+      return [{ id, value: item.value, summary: objectSummary(at, id, item.value, text), made, by: String(item.by || '') }];
     });
     if (isFileKind(at.manifest, at.produce)) return read();
     const sig = JSON.stringify([at.manifest.version, at.produce.key, at.produce.today, moduleData.stampOf(at.manifest.id, at.scopeKey), at.hide]);
-    return moduleData.memo(`today:${at.manifest.id}:${at.produce.kind}:${space.id}`, sig, KEEP_MS, read);
+    return moduleData.memo(`${text ? 'walk-text' : 'walk'}:${at.manifest.id}:${at.produce.kind}:${at.scopeKey}`, sig, KEEP_MS, read);
   }
 
   // Every object of the wanted kinds (`kinds(produce)`, a `today` block by default) the person may read, in the spaces they
@@ -125,34 +129,55 @@ function makeWalk(deps) {
   // stored field is kept from this person (hiddenFor), so a visitor never reads one. `spacesOf(found, who)`: the spaces where
   // this module is on and readable by the person, readableSpacesOf by default (the spaces they are a member of); the Dashboard
   // hands its own for the one space it reads (server/space-dashboard.js).
-  function walk(user, { only = null, kinds = (p) => p.today, now = Date.now(), spacesOf = readableSpacesOf } = {}, visit = {}) {
+  // `own`: read what is in no space instead, the environment's objects and the person's own (refScope's `environment` and
+  // `person`); a row's `space` and `spaceView` are then null. `withText`: summaries with the object's own words (keptRows).
+  // `limit`: at most this many rows looked at. `visit.kind` gets { manifest, produce } once for each place a kind is read in.
+  // Answers { scanned, cut }: how many rows were looked at, and whether it stopped at `limit` with more to read.
+  function walk(user, { only = null, kinds = (p) => p.today, now = Date.now(), spacesOf = readableSpacesOf, own = false, withText = false, limit = Infinity } = {}, visit = {}) {
     const who = { user, guestSpace: null };
     const pairs = pairIndex();
     const sight = copySight(who);
+    let scanned = 0;
+    const permsBy = new Map(); // space id (null: outside every space) -> this person's permissions there, worked out once a walk
+    const permsAt = (id) => { if (!permsBy.has(id)) permsBy.set(id, modulePerms(who, id)); return permsBy.get(id); };
     for (const found of modules.enabledAll()) {
       const { manifest } = found;
       const wanted = manifest.refs.produces.filter(kinds);
-      const readable = spacesOf(found, who).filter((space) => !only || only.has(space.id));
+      const readable = own ? [] : spacesOf(found, who).filter((space) => !only || only.has(space.id));
       if (visit.door) for (const space of readable) visit.door(space, manifest);
       if (!wanted.length) continue;
-      for (const space of readable) {
-        const spaceView = { id: space.id, name: space.name, icon: spaceIcon(space) };
-        if (visit.space) visit.space(space, spaceView);
-        const perms = modulePerms(who, space.id);
-        const mayWrite = moduleCan(manifest, perms, 'write');
-        const shownAs = shownModule(manifest, space.id);
+      const places = own
+        ? ['environment', 'person'].filter((scope) => manifest.scope.includes(scope)).map((scope) => ({ scope, space: null }))
+        : readable.map((space) => ({ scope: 'space', space }));
+      for (const { scope, space } of places) {
+        const spaceId = space ? space.id : null;
+        const spaceView = space ? { id: space.id, name: space.name, icon: spaceIcon(space) } : null;
+        if (space && visit.space) visit.space(space, spaceView);
+        const mayWrite = moduleCan(manifest, permsAt(spaceId), 'write');
+        const shownAs = shownModule(manifest, spaceId);
         const moduleView = { id: manifest.id, name: shownAs.name, icon: shownAs.icon };
+        // refScope's checks do not depend on the kind, except a library's file sight: asked once per module and place, and
+        // again only for a library's files (as changesSince asks it).
+        let first = null;
         for (const produce of wanted) {
           let at;
           try {
-            at = refScope(who, { provider: manifest.id, kind: produce.kind, scope: 'space', space: space.id, skipConsumer: true });
+            if (!first || isFileKind(manifest, produce)) {
+              at = refScope(who, { provider: manifest.id, kind: produce.kind, scope, ...(space ? { space: spaceId } : {}), skipConsumer: true });
+              first ||= at;
+            } else {
+              at = { ...first, produce, ref: { ...first.ref, kind: produce.kind } };
+            }
           } catch (err) {
             if (!err.status) throw err;
-            continue; // not on there, or not for this person: nothing of it is said
+            break; // not on there, or not for this person: nothing of it is said
           }
+          if (visit.kind) visit.kind({ manifest, produce });
           const hide = at.hide || [];
           const hidden = (field) => hide.includes(field);
-          for (const { id, value, summary: kept, made, by } of keptRows(at, space)) {
+          for (const { id, value, summary: kept, made, by } of keptRows(at, withText)) {
+            if (scanned >= limit) return { scanned, cut: true };
+            scanned += 1;
             const summary = markPair(kept, pairs);
             if (produce.mirror === 'in' && sight.hides(summary.ref)) continue; // a copy of something they may not see
             const doneAt = produce.summary.doneAt ? value[produce.summary.doneAt] : undefined;
@@ -162,6 +187,7 @@ function makeWalk(deps) {
         }
       }
     }
+    return { scanned, cut: false };
   }
 
   // What is new in each space since its cutoff (`cutoffs`: space id -> ms): Chat messages and the objects others made or
@@ -505,5 +531,5 @@ function makeWalk(deps) {
 
 module.exports = {
   makeWalk, occurrences, finishedDay, dueOf, keyOf, onRow, shown, weekItem, weekOf, onePerPair, daysBetween, ymdMs, msOf,
-  WEEK_DAYS, YMD,
+  WEEK_DAYS, YMD, SCAN_MAX,
 };
