@@ -1508,7 +1508,7 @@ body.in-space .home-body {
 }
 
 /* The module buttons (`doors`): the modules on there that I may read, small buttons in a row that wraps, each with how many of its
-   things need me (.sdk-badge), last on the card under a hairline, so the buttons of cards in a row line up at their bottoms and no blank
+   things need me (.sdk-badge; each button is the shared door, .sdk-door in system.css), last on the card under a hairline, so the buttons of cards in a row line up at their bottoms and no blank
    gap sits under them. Above the card's cover link (.btn in a card is). On a phone a small button's hit area is 44px (system.css). */
 .space-choice-doors {
   display: flex;
@@ -1525,18 +1525,6 @@ body.in-space .home-body {
 
 .space-choice-doors[hidden] {
   display: none;
-}
-
-.space-choice-door {
-  max-width: 100%;
-  gap: var(--space-1);
-}
-
-.space-choice-door-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* The foot: what is new since I last left Home, and the faces of those there now, pushed to the card's bottom over the module buttons. */

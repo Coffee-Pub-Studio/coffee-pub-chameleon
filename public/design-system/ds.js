@@ -370,7 +370,7 @@ window.__dsLog = [];
     // The module panel is an app page's piece (public/module-frame.js, an ES module): it is imported, not mounted by the SDK.
     if (spec.module) {
       return makeFrame(spec.ctx || 'app', spec.body, {
-        height: spec.height || 360, title: spec.title,
+        height: spec.height || 360, title: spec.title, pinWidth: spec.width || 0, // `width`: drawn at that width whatever the width buttons say
         css: '.dsf-live { padding-top: 10px; }',
         onLoad: (iframe, doc) => {
           const win = iframe.contentWindow;

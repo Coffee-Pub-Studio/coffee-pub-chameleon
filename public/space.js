@@ -854,12 +854,12 @@ function doorButtons(list, name) {
   return list.map((d) => {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'btn btn-small space-choice-door';
+    b.className = 'btn btn-small sdk-door';
     b.dataset.door = d.module;
     const needs = Number(d.needs) > 0 ? Number(d.needs) : 0;
     b.setAttribute('aria-label', `Open ${d.name} in ${name}${needs ? `, ${needs} ${needs === 1 ? 'needs' : 'need'} you` : ''}`);
     const words = document.createElement('span');
-    words.className = 'space-choice-door-name';
+    words.className = 'sdk-door-name';
     words.textContent = d.name;
     b.append(words);
     if (needs) {
