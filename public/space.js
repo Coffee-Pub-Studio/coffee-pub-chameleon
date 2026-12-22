@@ -26,7 +26,7 @@ import { initToday, markSpaceSeen, markSpaceLeft, paceStatus, latelineHtml, fini
 import { createSpaceDashboard } from '/space-dashboard.js';
 import { nav } from '/nav-bar.js';
 import { attachChatInput, viewOf, discussionWord, placeAbove, stripSummaryMarkers, clearChoices, ofClearType, inClearScope, clearTakesPicture, clearNoticeTakes, cleanPreview, cleanKept, siteName, linkKeeper, previewNoticeTakes, keptNoticeTakes } from '/chat-input.js';
-import { openHostMenu, openConfirmMenu, closeHostMenu, setGuestPass } from '/module-host.js';
+import { openHostMenu, openConfirmMenu, closeHostMenu, setGuestPass, joinStream } from '/module-host.js';
 import { confirmDialog } from '/confirm.js';
 import { sheetHistory } from '/sheet-history.js';
 import { copyOrShow } from '/prompt.js';
@@ -5025,6 +5025,7 @@ const spaceDash = createSpaceDashboard({
   onOpen: (target, event) => openFromDashboard(target, event),
   workspaceName: (id) => layoutTabList().find((t) => t.layout === id)?.label || '',
   iconClasses,
+  join: (spaceId, fn) => joinStream(spaceId, null, fn), // the modules' stream says a change was made here: the Dashboard reads again (step 7)
   doors: (id) => (spaceRows && spaceRows.get(id) && Array.isArray(spaceRows.get(id).doors) ? spaceRows.get(id).doors : []),
 });
 function dashboardRow(doc) {

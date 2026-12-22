@@ -7319,6 +7319,7 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
 .sdk-dash-activity > .sdk-dash-list { align-self: stretch; }
 .sdk-dash-activity .sdk-empty-line { margin: 0; }
 .sdk-dash-show-more { align-self: flex-start; }
+.sdk-dash-stale { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .sdk-dash-facts { display: flex; flex-direction: column; gap: var(--space-3); }
 .sdk-dash-story { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; font-size: var(--text-13); }
 .sdk-dash-story > li { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: var(--space-2); }
