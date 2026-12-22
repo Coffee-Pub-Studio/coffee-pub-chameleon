@@ -119,26 +119,36 @@ try {
     await tab.cdp.send('Page.navigate', { url: server.base + url }, tab.sid);
     return tab;
   };
+  // Entering lands on the Dashboard (plan-project-dashboard.md, decision 2): its row is the one current, the canvas is not drawn, and the
+  // workspace the visit opens on waits behind it (#canvas[data-workspace], what Continue and a row bring back).
+  const landed = async (tab) => {
+    const d = await tab.eval(`({ dash: !document.getElementById('space-dashboard').hidden, row: document.getElementById('space-dashboard-row')?.getAttribute('aria-current') || '', rows: document.querySelectorAll('#layout-tabs [data-layout-tab][aria-current]').length, canvas: getComputedStyle(document.getElementById('canvas')).display })`);
+    assert.deepEqual(d, { dash: true, row: 'page', rows: 0, canvas: 'none' }, 'entering lands on the Dashboard');
+  };
   const enter = async (as) => {
     const tab = await open(`/#join=${ctx.trip}`, as, 1440); // the left nav's list holds every tab (it scrolls; nothing folds)
     await tab.waitFor('#layout-tabs [data-layout-tab]');
     await sleep(1500); // the restored tab is pressed once the layouts are read
+    await landed(tab);
     return tab;
   };
   const reload = async (tab) => {
     await tab.cdp.send('Page.reload', {}, tab.sid);
     await tab.waitFor('#layout-tabs [data-layout-tab]');
     await sleep(1500);
+    await landed(tab);
   };
   // The left nav holds no module rows (Thomas, 2026-12-04): no module row or group, and what is in the workspaces' list is only the
-  // workspaces (their rows, faces, chevrons and the note), and nothing after them; shown or folded, the Workspace or the Calendar.
+  // Dashboard's row first (plan-project-dashboard.md, step 5) and the workspaces (their rows, faces, chevrons and the note), and
+  // nothing after them; shown or folded, the Workspace or the Calendar.
   const noModuleRows = async (tab, why) => {
-    const got = await tab.eval(`(() => { const nav = document.getElementById('space-nav'); const own = [...document.querySelectorAll('#space-nav #layout-tabs > *')].filter((e) => !e.matches('[data-layout-tab], .layout-tab-side, .layout-tab-menu, #layout-favorites-note')).map((e) => e.className || e.tagName);
+    const got = await tab.eval(`(() => { const nav = document.getElementById('space-nav'); const own = [...document.querySelectorAll('#space-nav #layout-tabs > *')].filter((e) => !e.matches('[data-layout-tab], .layout-tab-side, .layout-tab-menu, #layout-favorites-note') && !(e.matches('#space-dashboard-row[data-dashboard]') && e === e.parentElement.firstElementChild)).map((e) => e.className || e.tagName);
       return { rows: nav.querySelectorAll('[data-nav-module], .space-nav-module, .space-nav-modules').length, own, list: [...nav.querySelector('.space-nav-list').children].map((e) => e.id || e.className) }; })()`);
     assert.deepEqual([got.rows, got.own], [0, []], `${why}: no module row in the nav (${JSON.stringify(got)})`);
     assert.deepEqual(got.list, ['layout-tabs'], `${why}: the list is the workspaces alone, no New workspace row (${got.list.join(', ')})`);
   };
-  const shown = (tab) => tab.eval(`document.querySelector('#layout-tabs [aria-current=page]')?.dataset.layoutTab || null`);
+  // The workspace on the canvas: the row current, else the one waiting behind the Dashboard.
+  const shown = (tab) => tab.eval(`document.querySelector('#layout-tabs [data-layout-tab][aria-current=page]')?.dataset.layoutTab || document.getElementById('canvas').dataset.workspace || null`);
   const puts = (tab) => tab.eval(`window.__puts.length`);
   const asAdmin = (body) => api('admin', 'PATCH', `/api/spaces/${ctx.trip}`, body);
   // The owner's order with the Conference first (it opens first, decision 12) and `hide` as given (the Conference never hidden).
@@ -419,8 +429,9 @@ try {
     await tab.cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: KEYHOOK }, tab.sid);
     const width = async (w) => { await tab.cdp.send('Emulation.setDeviceMetricsOverride', { width: w, height: 800, deviceScaleFactor: 1, mobile: false }, tab.sid); await sleep(400); };
     // A fresh load every time (a change of the hash alone would not load the page again).
+    // canvas: what is in the canvas's place, the canvas or the Dashboard a visit lands on (plan-project-dashboard.md, step 5).
     const go = async (space) => { await tab.cdp.send('Page.navigate', { url: 'about:blank' }, tab.sid); await sleep(200); await tab.cdp.send('Page.navigate', { url: `${server.base}/#join=${space}` }, tab.sid); await tab.waitFor('#space-nav:not([hidden]) #layout-tabs [data-layout-tab]'); await sleep(1500); };
-    const st = () => tab.eval(`(() => { const n = document.getElementById('space-nav'); const w = (s) => Math.round(document.querySelector(s).getBoundingClientRect().width); const b = document.getElementById('space-nav-fold'); return { folded: n.classList.contains('space-nav-folded'), nav: w('#space-nav'), work: w('#work'), canvas: w('#canvas'), stripLeft: Math.round(document.getElementById('subnav').getBoundingClientRect().left), navRight: Math.round(n.getBoundingClientRect().right), expanded: b.getAttribute('aria-expanded'), label: b.getAttribute('aria-label'), key: localStorage.getItem('app.spaceNav'), writes: window.__navWrites.length }; })()`);
+    const st = () => tab.eval(`(() => { const n = document.getElementById('space-nav'); const w = (s) => Math.round(document.querySelector(s).getBoundingClientRect().width); const b = document.getElementById('space-nav-fold'); return { folded: n.classList.contains('space-nav-folded'), nav: w('#space-nav'), work: w('#work'), canvas: w(document.getElementById('space-dashboard').hidden ? '#canvas' : '#space-dashboard'), stripLeft: Math.round(document.getElementById('subnav').getBoundingClientRect().left), navRight: Math.round(n.getBoundingClientRect().right), expanded: b.getAttribute('aria-expanded'), label: b.getAttribute('aria-label'), key: localStorage.getItem('app.spaceNav'), writes: window.__navWrites.length }; })()`);
     await go(ctx.trip);
     let s = await st();
     assert.deepEqual([s.folded, s.nav, s.expanded, s.label, s.key, s.writes], [true, 56, 'false', 'Expand the left nav', null, 0], `no choice at 1000px: the 56px strip, nothing written (${JSON.stringify(s)})`);

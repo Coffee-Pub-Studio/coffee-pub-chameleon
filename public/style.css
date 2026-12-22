@@ -1428,7 +1428,7 @@ body.in-space .home-body {
   display: none;
 }
 
-/* The track on a card and the overview: a medium line, heavier than the strip's thin one, with today's dot larger, so where a space is
+/* The track on a card: a medium line, heavier than the strip's thin one, with today's dot larger, so where a space is
    on its journey reads at a glance. Under it on a card, where it stands in words ("Phase 3 of 5"). */
 .space-choice-track {
   --home-line: 6px;
@@ -1642,209 +1642,15 @@ body.in-space .home-body {
   }
 }
 
-/* The small Overview link at the head's end, with the card's other marks (space.js paintSpaceCard); More, after the module buttons,
-   opens the overview too. */
-.space-choice-marks > .space-choice-overview {
+/* The small Dashboard link at the head's end, with the card's other marks (space.js paintSpaceCard); it and More, after the module
+   buttons, enter the space onto its Dashboard. */
+.space-choice-marks > .space-choice-dashboard {
   flex: none;
   margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-2)) 0 0; /* its quiet padding reaches into the card's, so the head is no taller */
 }
 
-.space-choice-overview[hidden] {
+.space-choice-dashboard[hidden] {
   display: none;
-}
-
-/* A space's overview (plan-home-vision.md, phase 6, first cut; space.js paintOverview, today.js overviewHtml): in Home's place, as
-   wide as Home. Back, then the head (the disc, the name and its sentence, Enter), the phase with its pace and track and the Budget
-   bar, then two columns wider than 900px: the read's lists (Needs you, This week, New since) and, beside them, who is here and the
-   module buttons. One column below. */
-.home-main[hidden],
-.overview[hidden] {
-  display: none;
-}
-
-.overview {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  min-width: 0;
-  max-width: 1232px;
-  box-sizing: border-box;
-  margin: 0 auto;
-  padding: 24px 24px 40px;
-}
-
-.overview-back {
-  align-self: flex-start;
-}
-
-.overview-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3) var(--space-4);
-  min-width: 0;
-}
-
-.overview-mono.space-choice-mono {
-  width: 56px;
-  height: 56px;
-  font-size: var(--text-22);
-}
-
-.overview-title {
-  display: flex;
-  flex: 1 1 240px;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
-.overview-name {
-  margin: 0;
-  overflow-wrap: anywhere;
-  color: var(--text-primary);
-  font-family: var(--font-display);
-  font-size: var(--text-22);
-  font-weight: var(--weight-strong);
-}
-
-.overview-name:focus {
-  outline: none;
-}
-
-.overview-name:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
-.overview-enter {
-  flex: none;
-}
-
-.overview-status {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  min-width: 0;
-}
-
-.overview-finished {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--text-13);
-}
-
-.overview-status:not(:has(> :not([hidden]))) {
-  display: none;
-}
-
-.overview-cols {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  align-items: start;
-  gap: var(--space-4) var(--space-5);
-  min-width: 0;
-}
-
-.overview-lists,
-.overview-side {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  min-width: 0;
-}
-
-.overview-group[hidden] {
-  display: none;
-}
-
-.overview-group > .sdk-group-head {
-  margin: 0;
-  padding-bottom: 0;
-  border-bottom: 0;
-}
-
-.overview-group[data-part="needs"] > .sdk-group-head > i {
-  color: var(--status-danger-text);
-}
-
-/* This week, for one space: a day's name, then its entries (the week strip's entries and marks). */
-.overview-week {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border: 1px solid var(--edge-hairline);
-  border-radius: var(--radius-medium);
-  background: var(--surface-card);
-}
-
-.overview-week-day {
-  display: grid;
-  grid-template-columns: minmax(96px, auto) minmax(0, 1fr);
-  gap: var(--space-1) var(--space-3);
-  padding: var(--space-2) var(--space-3);
-}
-
-.overview-week-day + .overview-week-day {
-  border-top: 1px solid var(--edge-hairline);
-}
-
-.overview-week-label {
-  margin: 0;
-  padding-top: var(--space-1);
-  color: var(--text-muted);
-  font-size: var(--text-12);
-  font-weight: var(--weight-strong);
-  line-height: 16px;
-}
-
-.overview-week-day[data-today] .overview-week-label {
-  color: var(--text-primary);
-}
-
-.overview-new-line {
-  color: var(--text-primary);
-}
-
-.overview-people {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-  color: var(--text-muted);
-  font-size: var(--text-13);
-}
-
-.overview-faces[hidden] {
-  display: none;
-}
-
-@media (max-width: 900px) {
-  .overview-cols {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-@media (max-width: 640px) {
-  .overview {
-    padding: 16px 16px 32px;
-  }
-
-  .overview-enter {
-    flex: 1 1 100%;
-    min-height: 44px;
-  }
-
-  .overview-week-day {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .overview-week .today-week-entry {
-    min-height: 44px;
-    align-items: center;
-  }
 }
 
 /* Reactions float up from a tile and fade, sized by the tile (a third of its height). */
@@ -11296,6 +11102,37 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
    page wider than the window (its docked columns would hold it at their width otherwise). */
 .work > .canvas {
   min-width: 0;
+}
+
+/* The Dashboard (plan-project-dashboard.md, step 5; space.js showDashboard, public/space-dashboard.js): in the canvas's place, the
+   canvas not drawn behind it, the call column and the chat on its right as on every workspace. It scrolls on its own, down only
+   (nothing goes sideways); the page is .sdk-dash (system.css), at most 1280px wide in the middle. */
+.space-dashboard {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--bg);
+  padding: var(--space-6) var(--space-6) var(--space-8);
+  box-sizing: border-box;
+}
+
+.space-dashboard[hidden],
+.work.view-dashboard > .canvas {
+  display: none;
+}
+
+.space-dashboard > .sdk-dash {
+  max-width: 1280px;
+  margin: 0 auto;
+}
+
+@media (max-width: 640px) {
+  .space-dashboard {
+    padding: var(--space-4) var(--space-3) var(--space-6);
+  }
 }
 
 .side-column {

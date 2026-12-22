@@ -840,7 +840,13 @@ function signOut() {
   } catch {
     // framed by another origin: sign this page out
   }
-  win.location.href = '/logout';
+  // The page may have a last word that needs the session (the space page's leave mark for "Since you left",
+  // plan-project-dashboard.md): it adds a promise to `wait`, given at most a moment before the session ends.
+  const wait = [];
+  try { win.document.dispatchEvent(new CustomEvent('app:signing-out', { detail: { wait } })); } catch { /* another page's: nothing to wait for */ }
+  const go = () => { win.location.href = '/logout'; };
+  if (!wait.length) { go(); return; }
+  Promise.race([Promise.allSettled(wait), new Promise((resolve) => { setTimeout(resolve, 800); })]).then(go, go);
 }
 
 // The profile menu under your picture, on a wider screen, by role (decisions 4 and 17; profileEntries() in

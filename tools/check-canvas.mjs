@@ -1325,10 +1325,11 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   const byShared = callers.filter((line) => linesOf(shared).includes(line));
   if (byClick.length !== 1 || byShared.length !== 1 || callers.length !== 2) fail('public/space.js', `startCall() is called from phoneButton() (a click in the conference) and joinTheCall() alone (found ${JSON.stringify(callers)})`);
   // joinTheCall() shows the conference as its switch does, then joins; called by enterSpace() (a pull's joinCall,
-  // or the environment's "join the call on entering", GitHub #199) and by the space bar's Join the call, nothing else.
+  // or the environment's "join the call on entering", GitHub #199), by the space bar's Join the call and by the Dashboard's Join
+  // (plan-project-dashboard.md, step 5), nothing else.
   if (!/^function joinTheCall\(\) \{\n  if \(!canvas\.showBuiltin\('conference'\)\) return;\n  startCall\(\)/m.test(spaceJs)) fail('public/space.js', 'joinTheCall() shows the conference (canvas.showBuiltin) and then joins (startCall)');
   const sharedCallers = [...spaceJs.matchAll(/^.*\bjoinTheCall\(\).*$/gm)].map((m) => m[0].trim()).filter((line) => !line.startsWith('//') && !line.startsWith('function joinTheCall('));
-  if (sharedCallers.length !== 4 || !sharedCallers.some((l) => l.startsWith('tapToast = actionToast(') && l.includes("onAction: () => { joinTheCall(); }")) || !sharedCallers.includes('if (joinCall) joinTheCall();') || !sharedCallers.includes('else { quietJoin = true; joinTheCall(); }') || !sharedCallers.some((l) => l.startsWith('joinCallButton.addEventListener('))) fail('public/space.js', `joinTheCall() is called from enterSpace() (a pull, or the setting) the space bar's Join the call and the tap notice's Tap to join alone (found ${JSON.stringify(sharedCallers)})`);
+  if (sharedCallers.length !== 5 || !sharedCallers.includes('if (target.join) { if (phoneWidth()) hideDashboard(); joinTheCall(); return; } // a phone\'s call is the canvas\'s view') || !sharedCallers.some((l) => l.startsWith('tapToast = actionToast(') && l.includes("onAction: () => { joinTheCall(); }")) || !sharedCallers.includes('if (joinCall) joinTheCall();') || !sharedCallers.includes('else { quietJoin = true; joinTheCall(); }') || !sharedCallers.some((l) => l.startsWith('joinCallButton.addEventListener('))) fail('public/space.js', `joinTheCall() is called from enterSpace() (a pull, or the setting), the space bar's Join the call, the tap notice's Tap to join and the Dashboard's Join alone (found ${JSON.stringify(sharedCallers)})`);
   const confDef = spaceJs.slice(spaceJs.indexOf("id: 'conference',"), spaceJs.indexOf("$('conf-close').addEventListener"));
   if (/startCall/.test(confDef)) fail('public/space.js', 'showing the conference (its onChange) must never join the call');
 }
@@ -2293,7 +2294,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   // The Conference layout (plan-workspaces.md, step 4). Its tab hides the canvas and the column is the page: the chat at
   // the width it had, the call in all the rest, no 55% rule (the tiles take the height there is), no fold handle. Only
   // there is the call's place 'conference', so only there does the large Start call show. Wider than a phone only.
-  if (!/const conferenceShown = \(\) => currentLayoutTab === 'conference' && Boolean\(columnEl\) && !inAside\(\) && !phoneWidth\(\) && canvas\.columnMode\(\);/.test(spaceJs)) fail(F, 'the Conference layout is shown for its tab only, wider than a phone and never in an aside (conferenceShown)');
+  if (!/const conferenceShown = \(\) => currentLayoutTab === 'conference' && !dashShown && Boolean\(columnEl\) && !inAside\(\) && !phoneWidth\(\) && canvas\.columnMode\(\);/.test(spaceJs)) fail(F, 'the Conference layout is shown for its tab only (not while the Dashboard is in the canvas\'s place), wider than a phone and never in an aside (conferenceShown)');
   if (!/document\.body\.classList\.toggle\('view-conference', on\);\n  columnEl\?\.parentElement\?\.classList\.toggle\('view-conference', on\);/.test(spaceJs)) fail(F, 'the Conference layout marks the page and the work area (view-conference)');
   if (!/columnEl\.classList\.toggle\('call-page', place === 'conference'\);/.test(spaceJs)) fail(F, 'on the Conference layout the column is the page (.call-page)');
   if (!/const w = chatWidthShown\(\);\n  columnEl\.style\.setProperty\('--side-column-w', `\$\{w\}px`\);/.test(spaceJs) || !/const chatWidthShown = \(\) => chatWidthFor\(prefs\.chatWidth\);/.test(spaceJs)) fail(F, 'on the Conference layout the chat keeps the column\'s own width (prefs.chatWidth), held only so the call keeps its least');
@@ -2317,7 +2318,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   // layout they pressed meanwhile, and a module closed meanwhile opens nothing.
   {
     const cj = fs.readFileSync(path.join(ROOT, 'public/canvas.js'), 'utf8');
-    if (!/onOpening: \(\) => \{ if \(currentLayoutTab === 'conference'\) \{ const to = fallbackTab\('conference'\); if \(to\) pressLayoutTab\(to\); \} \},/.test(spaceJs)) fail(F, 'a module a person opens from the Conference layout shows another workspace first (onOpening, fallbackTab)');
+    if (!/onOpening: \(\) => \{ hideDashboard\(\); if \(currentLayoutTab === 'conference'\) \{ const to = fallbackTab\('conference'\); if \(to\) pressLayoutTab\(to\); \} \},/.test(spaceJs)) fail(F, 'a module a person opens from the Conference layout shows another workspace first, and from the Dashboard the canvas comes back (onOpening, hideDashboard, fallbackTab)');
     if (!/function personOpens\(m\) \{\n    if \(m && !restoring && !suspended\) onOpening\?\.\(m\.id\);\n  \}/.test(cj)) fail('public/canvas.js', 'personOpens() tells the page a person asked for a module, never while a layout loads or is put back');
     const from = cj.indexOf('  function openModule(m, mode) {');
     const body = from < 0 ? '' : cj.slice(from, cj.indexOf('\n  }\n', from));

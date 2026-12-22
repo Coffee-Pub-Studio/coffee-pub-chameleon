@@ -21,8 +21,9 @@ import { switchListHtml, wireSwitchList } from '/switch-list.js';
 import { createWhoHere, createFaceStack, TAB_FACES } from '/space-people.js';
 import { openLiveStream, liveStreamUrl, peopleFromPresence, facesOnTab, bringAction, stayedCount, workspaceAction, workspaceWords } from '/space-live.js';
 import { hotkeyMatches, formatHotkey } from '/hotkeys.js';
-import { initDashboard } from '/dashboard.js';
-import { initToday, markSpaceSeen, paceStatus, overviewHtml, latelineHtml, finishedOf, finishedBeforeOf, finishedWords } from '/today.js';
+import { initDashboard, openRef } from '/dashboard.js';
+import { initToday, markSpaceSeen, markSpaceLeft, paceStatus, latelineHtml, finishedOf, finishedBeforeOf, finishedWords } from '/today.js';
+import { createSpaceDashboard } from '/space-dashboard.js';
 import { nav } from '/nav-bar.js';
 import { attachChatInput, viewOf, discussionWord, placeAbove, stripSummaryMarkers, clearChoices, ofClearType, inClearScope, clearTakesPicture, clearNoticeTakes, cleanPreview, cleanKept, siteName, linkKeeper, previewNoticeTakes, keptNoticeTakes } from '/chat-input.js';
 import { openHostMenu, openConfirmMenu, closeHostMenu, setGuestPass } from '/module-host.js';
@@ -88,6 +89,9 @@ nav.attach('secondary', subnav); // its tools are registered further down, once 
 // composite on the canvas. The canvas's tools (Full screen, Pop out) show on every tab (workspaceShown, below). For the
 // visit only: entering a space resets it. (setView() further down is the conference's own layout, another thing.)
 let currentLayoutTab = null;
+// The Dashboard (plan-project-dashboard.md, step 5) is in the canvas's place now (showDashboard). The workspace in currentLayoutTab
+// stays on the canvas behind it, so Continue and a workspace row bring it back as it was.
+let dashShown = false;
 let conferenceWas = false; // the Conference layout is drawn now (syncConferenceView)
 // Where the call sits in this space, for this person (plan-workspaces.md, decision 7 and step 5): read on entering from
 // the browser's record for the space (readColumnPref, applyColumnPref) and written with every choice (saveColumnPref).
@@ -582,7 +586,7 @@ function spaceDisplayName(r) {
 let spaceRows = null; // Today's `spaces` by id, each with its place in the server's order (rank), or null without an answer
 let spaceNeeds = new Map(); // the read's `needs` rows by space id
 let spaceSince = ''; // the read's `since`: when the person last left Home (ISO), or ''
-let spaceRead = 'waiting'; // the read: 'waiting' for its first answer, 'ok', or 'failed' (failed or refused: no overview can be drawn)
+let spaceRead = 'waiting'; // the read: 'waiting' for its first answer, 'ok', or 'failed' (failed or refused)
 function takeSpaceRows(list, read = {}) {
   spaceRows = Array.isArray(list) ? new Map(list.filter((s) => s && typeof s.id === 'string').map((s, rank) => [s.id, { ...s, rank }])) : null;
   spaceRead = spaceRows ? 'ok' : 'failed';
@@ -670,7 +674,7 @@ function moneyFact(s) {
   const facts = s && Array.isArray(s.facts) ? s.facts : [];
   return facts.find((f) => f && typeof f.progress === 'number' && Number.isFinite(f.progress)) || null;
 }
-// The Budget bar's words, fill and age, as a card and the overview draw it: into `box` (its words, its age, its .sdk-progress). Returns
+// The Budget bar's words, fill and age, as a card draws it: into `box` (its words, its age, its .sdk-progress). Returns
 // the words ('' and the box hidden when there is no fact).
 function paintMoney(box, fact, factsAt, { words: wordsEl, age: ageEl }) {
   box.hidden = !fact;
@@ -743,15 +747,16 @@ function paintSpaceCard(card, r, s, { about = false } = {}) {
   aboutEl.textContent = aboutWords;
   aboutEl.hidden = !aboutWords;
   // The modules on there that I may read (`doors`): a button each that enters the space with that module open, and how many of its
-  // things need me; at most four (doorsShown), then More, which opens the overview. At the head's end the small Overview link
-  // (/?overview=<id>), on every card the read speaks of.
+  // things need me; at most four (doorsShown), then More, which enters the space onto its Dashboard, where every module is. At the
+  // head's end the small Dashboard link, on every card the read speaks of: it enters onto the Dashboard too (plan-project-dashboard.md,
+  // "In the left column and on Home"), as the card itself does.
   paintDoors(card, r, s && Array.isArray(s.doors) ? s.doors : []);
-  const overviewLink = card.querySelector('[data-overview]');
-  overviewLink.hidden = !s;
+  const dashLink = card.querySelector('[data-dashboard]');
+  dashLink.hidden = !s;
   if (s) {
-    overviewLink.href = overviewHref(r.id);
-    overviewLink.setAttribute('aria-label', `Overview of ${spaceDisplayName(r)}`);
-  } else overviewLink.removeAttribute('href');
+    dashLink.href = `/#join=${encodeURIComponent(r.id)}`;
+    dashLink.setAttribute('aria-label', `Dashboard of ${spaceDisplayName(r)}`);
+  } else dashLink.removeAttribute('href');
   // The foot: what is new since I last left Home, and the faces of those there now.
   const fresh = card.querySelector('[data-new]');
   const changed = s ? Number(s.changed) || 0 : 0;
@@ -782,7 +787,7 @@ function paintSpaceCard(card, r, s, { about = false } = {}) {
 // The read's doors that can be drawn: a module id and its name.
 const doorList = (doors) => (Array.isArray(doors) ? doors : []).filter((d) => d && typeof d.module === 'string' && d.module && typeof d.name === 'string');
 // The most module buttons a card shows (plan-home-vision.md, 5b step 5): with more, those that need me come first (the most needs
-// first), then the rest in module order up to four, and More opens the overview, which shows them all. Four or fewer: all, in module
+// first), then the rest in module order up to four, and More enters onto the Dashboard, which shows them all. Four or fewer: all, in module
 // order.
 const DOORS_ON_CARD = 4;
 function doorsShown(list) {
@@ -792,7 +797,7 @@ function doorsShown(list) {
   const rest = list.filter((d) => !needing.includes(d));
   return [...needing, ...rest].slice(0, DOORS_ON_CARD);
 }
-// The phase words and the pace (the shared .sdk-pace), and the thin track, in `box` (a card, or the overview): its [data-where] with
+// The phase words and the pace (the shared .sdk-pace), and the thin track, in `box` (a card): its [data-where] with
 // [data-words] and [data-pace], and its [data-track]. `show` false (a quiet card) draws none of them.
 function paintPhase(box, s, pace, show) {
   const where = box.querySelector('[data-where]');
@@ -815,7 +820,7 @@ function paintPhase(box, s, pace, show) {
   track.hidden = !segments || !segments.length;
   const key = segments ? JSON.stringify(segments) : '';
   if (track.dataset.key !== key) { track.dataset.key = key; track.dataset.width = ''; track._segments = segments; }
-  // Under a card's track, where it stands in words ("Phase 3 of 5", the read's `phases.label.of`); the overview has none.
+  // Under a card's track, where it stands in words ("Phase 3 of 5", the read's `phases.label.of`).
   const phaseOf = box.querySelector('[data-phase-of]');
   if (phaseOf) {
     const of = !track.hidden && s.phases.label && typeof s.phases.label.of === 'string' ? s.phases.label.of : '';
@@ -838,18 +843,18 @@ function paintDoors(card, r, doors) {
   box.setAttribute('aria-label', `Open in ${name}`);
   const buttons = doorButtons(shown, name);
   if (more) {
-    // More: the overview, where every module is (a quiet button; its name says how many more).
+    // More: the Dashboard, where every module is (a quiet button; its name says how many more).
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'btn btn-small btn-quiet space-choice-door-more';
     b.dataset.doorsMore = '';
     b.textContent = 'More';
-    b.setAttribute('aria-label', `${more} more in ${name}: the overview`);
+    b.setAttribute('aria-label', `${more} more in ${name}: the Dashboard`);
     buttons.push(b);
   }
   box.replaceChildren(...buttons);
 }
-// The module buttons themselves (a card's and the overview's): the module's name and how many of its things need me as a badge.
+// The module buttons themselves (a card's): the module's name and how many of its things need me as a badge.
 function doorButtons(list, name) {
   return list.map((d) => {
     const b = document.createElement('button');
@@ -878,7 +883,7 @@ function layoutSpaceTracks() {
   const L = window.JourneyLayout;
   const list = $('spaces');
   if (!L || !list || !L.journeyBands) return;
-  const tracks = [...list.querySelectorAll('[data-track]:not([hidden])'), ...($('overview') && !$('overview').hidden ? $('overview').querySelectorAll('[data-track]:not([hidden])') : [])];
+  const tracks = [...list.querySelectorAll('[data-track]:not([hidden])')];
   for (const track of tracks) {
     const width = Math.round(track.getBoundingClientRect().width);
     if (!width || !track._segments || track.dataset.width === String(width)) continue;
@@ -900,7 +905,7 @@ function layoutCards() {
   const list = $('spaces');
   if (!list) return;
   const width = list.getBoundingClientRect().width;
-  // Hidden (Home behind a space's overview, or a canvas): no width to measure, so the grid it had stays; laid out as one column, Home
+  // Hidden (Home behind a canvas): no width to measure, so the grid it had stays; laid out as one column, Home
   // would come back as one for a frame, and the focus put back on a card would scroll the page to where that card was in it.
   if (!width) return;
   const cols = width >= 960 ? 3 : width >= 600 ? 2 : 1;
@@ -955,7 +960,6 @@ function layoutCards() {
 if (typeof ResizeObserver === 'function' && $('spaces')) {
   const watch = new ResizeObserver(() => { layoutCards(); layoutSpaceTracks(); });
   watch.observe($('spaces'));
-  if ($('overview-track')) watch.observe($('overview-track'));
 }
 
 // The card's disc: the space's picture, else the first letter of its name (an aside a phone, a space I may only ask for a lock).
@@ -1090,7 +1094,6 @@ function renderSpaces() {
   layoutCards();
   layoutSpaceTracks();
   renderSpaceListHead();
-  paintOverview();
 }
 
 // A space I may only ask to enter: its picture, name and description, and the state of my request. Never entered from the
@@ -1196,12 +1199,12 @@ $('spaces').addEventListener('click', (event) => {
   // A module button: the space, entered with that module open (the way a Home row opens an object there, without the object).
   const door = event.target.closest('[data-door]');
   if (door) { openInSpace(card.dataset.space, door.dataset.door, null); return; }
-  // More, and the Overview link: the space's overview (the link's new tab, Ctrl or the middle button, is the browser's).
-  if (event.target.closest('[data-doors-more]')) { openOverview(card.dataset.space); return; }
-  if (event.target.closest('a[data-overview]')) {
+  // More, and the Dashboard link: the space, entered onto its Dashboard (the link's new tab, Ctrl or the middle button, is the browser's).
+  if (event.target.closest('[data-doors-more]')) { enterFromCard(card.dataset.space); return; }
+  if (event.target.closest('a[data-dashboard]')) {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    openOverview(card.dataset.space);
+    enterFromCard(card.dataset.space);
     return;
   }
   if (event.target.closest('[data-join]')) { enterFromCard(card.dataset.space); return; } // an aside's Join
@@ -1226,136 +1229,12 @@ async function joinOpenSpace(spaceId, button) {
   }
 }
 function enterFromCard(spaceId) {
-  if (entered && currentSpace?.id === spaceId) returnToCanvas();
+  if (entered && currentSpace?.id === spaceId) { returnToCanvas(); showDashboard({ focus: true }); }
   else if (entered) reconnectTo(spaceId);
   else join(spaceId);
 }
 
-// A space's overview (plan-home-vision.md, phase 6, first cut): one space of mine drawn from the same read as Home (GET /api/today:
-// its `spaces` row, its `needs` rows, its week entries, what is new there and its `doors`), at Home's address "/?overview=<space>", so
-// Back and a new tab work. It shows in Home's place (.home-main hidden): Back to Home; the disc, the name and the card's sentence;
-// Enter (as the card enters, enterFromCard); the phase words with the pace and the thin track; the Budget bar where there is one; the
-// read's lists for this space (today.js, overviewHtml: Needs you, This week, New since); who is here now; and every module button.
-// Nothing the read does not say is drawn. A space I may not enter, an unknown id, a guest, or a read that failed or was refused: Home,
-// quietly (the address put back). Until the read and presence first answer, Home shows; the overview comes in when they do.
-let overviewId = (!guestToken && new URLSearchParams(location.search).get('overview')) || ''; // the space whose overview shows, or ''
 let presenceRead = false; // presence has answered once: a space not in it is not mine
-function overviewHref(id) { return `/?overview=${encodeURIComponent(id)}`; }
-function openOverview(id) {
-  if (!id || guestMode) return;
-  history.pushState({ overview: id }, '', overviewHref(id));
-  overviewId = id;
-  paintOverview({ focus: true });
-}
-// Leave the overview for Home: the address without it (`push` for a new entry, else in place).
-function leaveOverview({ push = false } = {}) {
-  const from = overviewId;
-  const rest = new URLSearchParams(location.search);
-  rest.delete('overview');
-  const url = `${location.pathname}${rest.toString() ? `?${rest}` : ''}${location.hash}`;
-  if (push) history.pushState(null, '', url);
-  else history.replaceState(null, '', url);
-  overviewId = '';
-  paintOverview({ from });
-}
-// Back and Forward between Home and an overview.
-window.addEventListener('popstate', () => {
-  const asked = (!guestToken && new URLSearchParams(location.search).get('overview')) || '';
-  if (asked === overviewId) return; // a fragment's change, not ours
-  const from = overviewId;
-  overviewId = asked;
-  paintOverview({ focus: Boolean(asked), from });
-});
-let overviewFaces = null;
-function paintOverview({ focus = false, from = '' } = {}) {
-  const box = $('overview');
-  const main = $('home')?.querySelector('.home-main');
-  if (!box || !main) return;
-  const id = overviewId;
-  const r = id ? presenceSpaces.find((x) => x.id === id && x.mine && !x.isAside && !x.isLobby) : null;
-  if (id && (guestMode || (presenceRead && !r) || spaceRead === 'failed' || (spaceRead === 'ok' && !spaceRows.has(id)))) {
-    leaveOverview(); // not one I may open here: Home, quietly
-    return;
-  }
-  const s = id && r && spaceRead === 'ok' ? spaceRows.get(id) : null;
-  if (!s) { // no overview asked, or still waiting for the read: Home
-    const was = !box.hidden;
-    box.hidden = true;
-    main.hidden = false;
-    if (was) layoutCards(); // the grid for the width it has again, before a card takes the focus (cards drawn while hidden)
-    if (was && from) { // back on Home: the card it was opened from
-      const card = $('spaces')?.querySelector(`[data-space="${CSS.escape(from)}"]`);
-      const link = card?.querySelector('a[data-overview]:not([hidden])') || card?.querySelector('a[data-go]');
-      link?.focus();
-    }
-    return;
-  }
-  main.hidden = true;
-  box.hidden = false;
-  const name = spaceDisplayName(r);
-  const needs = spaceNeeds.get(id) || [];
-  const pace = cardPace(s.phases);
-  const quiet = quietSpace(s);
-  $('overview-back-label').textContent = word('home');
-  $('overview-back').setAttribute('aria-label', `Back to ${word('home')}`);
-  paintMono(box.querySelector('.overview-head'), { src: r.hasImage ? `/img/space/${encodeURIComponent(id)}` : '', name });
-  $('overview-name').textContent = name;
-  const lead = $('overview-lead');
-  lead.textContent = quiet ? 'Nothing needs you here.' : leadWords(s, needs, pace);
-  lead.hidden = !lead.textContent;
-  lead.dataset.tone = needs.some((x) => x.why === 'overdue') ? 'danger' : '';
-  const back = entered && currentSpace?.id === id;
-  const enter = $('overview-enter');
-  enter.textContent = back ? 'Back' : verb('enter');
-  enter.setAttribute('aria-label', back ? `Back to ${name}` : `${verb('enter')} ${name}`);
-  // The phase words and pace, the thin track, the Budget bar: as the card draws them, also for a space with nothing for me.
-  paintPhase($('overview-status'), s, pace, true);
-  paintWork($('overview-work'), s, true);
-  const money = $('overview-money');
-  paintMoney(money, moneyFact(s), s.factsAt, { words: money.querySelector('[data-money-words]'), age: money.querySelector('[data-age]') });
-  // The read's lists for this space (today.js), drawn again only when they change, so a focused row keeps its focus.
-  const lists = $('overview-lists');
-  const html = overviewHtml(id);
-  if (lists._html !== html) { lists._html = html; lists.innerHTML = html; }
-  // Who is here now: the shared avatar stack and their names; nobody, said.
-  const people = Array.isArray(s.faces) ? s.faces.filter((p) => p && p.key) : [];
-  const here = Math.max(people.length, Number(s.here) || 0);
-  const inCall = Number(s.inCall) || 0;
-  if (!overviewFaces) {
-    overviewFaces = createFaceStack({ doc: document, portraitUrl: (k) => imgUrl(k, 'profile'), profileUrl: (k) => imgUrl(k, 'profile') });
-    overviewFaces.el.classList.add('space-choice-faces');
-    $('overview-faces').append(overviewFaces.el);
-  }
-  overviewFaces.draw(people, here - people.length);
-  $('overview-faces').hidden = !people.length;
-  const others = here - people.length;
-  const who = people.length ? people.map((p) => p.name).join(', ') + (others > 0 ? ` and ${plural(others, 'other', 'others')}` : '') : plural(here, 'person', 'people');
-  $('overview-people-words').textContent = here ? [who, inCall ? `${inCall} in the call` : ''].filter(Boolean).join(' · ') : 'Nobody is here now.';
-  // Every module on there that I may read (no cap), each entering the space with it open.
-  const doors = doorList(s.doors);
-  const group = $('overview-doors');
-  $('overview-modules-word').textContent = word('module', { many: true, cap: true });
-  $('overview-modules').hidden = !doors.length;
-  const key = JSON.stringify([name, doors.map((d) => [d.module, d.name, Number(d.needs) || 0])]);
-  if (group.dataset.key !== key) { group.dataset.key = key; group.replaceChildren(...doorButtons(doors, name)); }
-  layoutSpaceTracks();
-  if (focus) $('overview-name').focus();
-}
-$('overview')?.addEventListener('click', (event) => {
-  const id = overviewId;
-  if (!id) return;
-  if (event.target.closest('#overview-back')) {
-    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    if (history.state && history.state.overview === id) history.back(); // opened from Home: Back is the browser's Back
-    else leaveOverview({ push: true }); // reached by its address: Home, as a new entry
-    return;
-  }
-  // Enter, or a module button: the overview is left in place (the address put back), then the space is entered as from its card.
-  if (event.target.closest('#overview-enter')) { leaveOverview(); enterFromCard(id); return; }
-  const door = event.target.closest('#overview-doors [data-door]');
-  if (door) { leaveOverview(); openInSpace(id, door.dataset.door, null); }
-});
 // The texts a guest agrees to by typing their name (TERMS_FILE, NDA_FILE), shown on a guest link's form: drawn as text,
 // never as markup. The versions go with the name; the server records them.
 let guestDocs = [];
@@ -1780,7 +1659,8 @@ const canvas = createCanvas({
   // A person opens a module while the Conference layout hides the canvas (a link in the chat, a switch in the Layout
   // menu, a fact in the status strip): the first other workspace comes back first, so it opens where it can be seen. The call
   // stays on and goes back to the column. Never for a module asking for another by itself (canvas.js, personOpens).
-  onOpening: () => { if (currentLayoutTab === 'conference') { const to = fallbackTab('conference'); if (to) pressLayoutTab(to); } },
+  // The Dashboard gives the canvas back the same way (plan-project-dashboard.md, step 5).
+  onOpening: () => { hideDashboard(); if (currentLayoutTab === 'conference') { const to = fallbackTab('conference'); if (to) pressLayoutTab(to); } },
   noteEl: menuNote,
   // A composite's page (the Calendar and Map tabs' too) gets the handoff a page over the call gets, and its links home
   // stay in this page (overlayParams, homeLinksIn, below).
@@ -2318,7 +2198,7 @@ function columnEdgeFlipped(classes) {
 const columnWin = () => columnEl.ownerDocument.defaultView || window;
 // The Conference layout is shown (plan-workspaces.md, step 4): its tab is the one pressed, wider than a phone (a phone has
 // no column: the call is its tab there) and never in an aside. The canvas is hidden and the column is the page.
-const conferenceShown = () => currentLayoutTab === 'conference' && Boolean(columnEl) && !inAside() && !phoneWidth() && canvas.columnMode();
+const conferenceShown = () => currentLayoutTab === 'conference' && !dashShown && Boolean(columnEl) && !inAside() && !phoneWidth() && canvas.columnMode();
 const conferencePageWidth = () => columnEl.parentElement?.clientWidth || columnWin().innerWidth;
 // The room the column may take: the work area's width (the window's, less the left nav's beside it; plan-left-nav-layout.md,
 // step 4), so its drag stops where the work area ends, never under the nav.
@@ -3404,6 +3284,7 @@ function drawAttentionCount() {
 // module when the item has none.
 function openAttentionTarget(moduleId, object) {
   returnToCanvas();
+  hideDashboard();
   canvas.open(moduleId);
   if (object && object.module) canvas.openRef(object);
 }
@@ -5077,7 +4958,8 @@ function layoutTabList() {
 let layoutTabsDrawn = ''; // what the tabs show now, so an unchanged list keeps its buttons (and the keyboard on one)
 function renderLayoutTabs() {
   const list = layoutTabList();
-  const key = JSON.stringify([list.map((t) => [t.id, t.icon, t.label, t.pinned === true, hasMenu(t.layout)]), mayBring()]);
+  const dash = dashFor();
+  const key = JSON.stringify([list.map((t) => [t.id, t.icon, t.label, t.pinned === true, hasMenu(t.layout)]), mayBring(), dash]);
   if (key !== layoutTabsDrawn) {
     layoutTabsDrawn = key;
     const doc = layoutTabsEl.ownerDocument;
@@ -5108,28 +4990,140 @@ function renderLayoutTabs() {
       caret.innerHTML = menuMoreHtml(); // the left nav's "..." (space-nav.js), as the project's card's: this opens a menu
       return [b, side, caret];
     }).flat();
-    layoutTabsEl.replaceChildren(...buttons, favoritesNote);
-    if (hadId) (layoutTabsEl.querySelector(`[data-layout-tab="${CSS.escape(hadId)}"]`) || layoutTabsEl.querySelector('[data-layout-tab]'))?.focus();
+    const hadDash = doc.activeElement?.closest?.('[data-dashboard]') && layoutTabsEl.contains(doc.activeElement);
+    layoutTabsEl.replaceChildren(...(dash ? [dashboardRow(doc)] : []), ...buttons, favoritesNote);
+    if (hadDash) layoutTabsEl.querySelector('[data-dashboard]')?.focus();
+    else if (hadId) (layoutTabsEl.querySelector(`[data-layout-tab="${CSS.escape(hadId)}"]`) || layoutTabsEl.querySelector('[data-layout-tab]'))?.focus();
   }
-  layoutTabsEl.hidden = !list.length;
+  layoutTabsEl.hidden = !list.length && !dash;
   paintTabSides({ draw: false });
   markLayoutTabs();
   syncSpaceNav(); // the rows changed: New workspace, the nav's name
 }
 function markLayoutTabs() {
-  const shown = shownLayoutTab();
+  const shown = dashShown ? null : shownLayoutTab();
   for (const b of layoutTabsEl.querySelectorAll(':scope > [data-layout-tab]')) {
     if (b.dataset.layoutTab === shown) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   }
+  const dash = layoutTabsEl.querySelector(':scope > [data-dashboard]');
+  if (dash) { if (dashShown) dash.setAttribute('aria-current', 'page'); else dash.removeAttribute('aria-current'); }
+  // The workspace on the canvas, shown or waiting behind the Dashboard (Continue's), said on the canvas for the checks and styles.
+  const canvasEl = $('canvas');
+  if (canvasEl) canvasEl.dataset.workspace = currentLayoutTab || '';
 }
+// ---- The Dashboard (plan-project-dashboard.md, step 5, "The page in a project and the landing") ----
+// Entering a project lands on its Dashboard (decision 2) in the canvas's place; the call column and the chat stay. A link to a module
+// or an object (openInSpace) skips it (decision 5). Its row is the first in the project's workspace list (dashboardRow), with the
+// fixed word "Dashboard" (decision 10): not a workspace, so it cannot be hidden, moved or deleted. public/space-dashboard.js reads
+// and draws it. For a member, a moderator, an owner and the admin; never a guest, an agent or in an aside (plan, "Who sees what").
+function dashFor() {
+  return Boolean(entered && currentSpace && !currentSpace.isAside && mayOwn() && !guestMode && !['agent', 'setup'].includes(me?.role));
+}
+const spaceDash = createSpaceDashboard({
+  box: $('space-dashboard'),
+  space: () => ({ id: currentSpace?.id || '', name: spaceName, tone: currentSpace?.tone || '', icon: currentSpace?.icon || '', spaceWord: word('space', { cap: true }) }),
+  onOpen: (target, event) => openFromDashboard(target, event),
+  workspaceName: (id) => layoutTabList().find((t) => t.layout === id)?.label || '',
+  iconClasses,
+  doors: (id) => (spaceRows && spaceRows.get(id) && Array.isArray(spaceRows.get(id).doors) ? spaceRows.get(id).doors : []),
+});
+function dashboardRow(doc) {
+  const b = doc.createElement('button');
+  b.type = 'button';
+  b.id = 'space-dashboard-row';
+  b.className = 'core-link layout-tab layout-tab-dashboard';
+  b.dataset.dashboard = '';
+  b.title = 'Dashboard';
+  b.setAttribute('aria-label', 'Dashboard');
+  b.innerHTML = '<i class="fa-solid fa-gauge-high fa-fw" aria-hidden="true"></i><span class="core-label">Dashboard</span>';
+  return b;
+}
+// The Dashboard in the canvas's place. `focus`: the keyboard to the space's name once drawn (entering).
+function showDashboard({ focus = false } = {}) {
+  if (!dashFor()) return false;
+  dashShown = true;
+  syncDashboardView();
+  spaceDash.show(currentSpace.id, { entry: entryMark && entryMark.id === currentSpace.id && !entryMark.read ? entryMark.done : null, focus });
+  if (entryMark && entryMark.id === currentSpace.id) entryMark.read = true; // a visit's first read waits for its mark, once
+  markLayoutTabs();
+  sayWhere();
+  return true;
+}
+// The canvas back (a workspace row, Continue, a module or an object opened). `draw: false` when the caller draws the rows itself.
+function hideDashboard({ draw = true } = {}) {
+  if (!dashShown) return;
+  dashShown = false;
+  spaceDash.hide();
+  syncDashboardView();
+  if (draw) markLayoutTabs();
+  sayWhere();
+}
+// The page follows: the canvas is not drawn under the Dashboard (style.css, .work.view-dashboard), a floating module waits beside it,
+// and the Conference layout gives way while the Dashboard shows (conferenceShown).
+function syncDashboardView() {
+  document.body.classList.toggle('view-dashboard', dashShown);
+  $('work')?.classList.toggle('view-dashboard', dashShown);
+  canvas.showFloating(!dashShown);
+  syncConferenceView();
+  if (!dashShown) applyLayout();
+}
+// A press on the Dashboard (space-dashboard-pieces.js's targets): an object opens in its module (openRef, as Today opens one), a door
+// or a ready group its module, an ask where it is answered (Set up's People here, as the bell's link says), Continue the last workspace,
+// Join the live call (the space bar's Join the call), Retry the read again.
+function openFromDashboard(target, event) {
+  if (!target || !currentSpace) return;
+  if (target.retry) { spaceDash.retry(); return; }
+  if (target.join) { if (phoneWidth()) hideDashboard(); joinTheCall(); return; } // a phone's call is the canvas's view
+  if (target.continue) {
+    if (target.continue === currentLayoutTab) { hideDashboard(); return; }
+    pressLayoutTab(target.continue);
+    return;
+  }
+  if (target.module) { openInSpace(currentSpace.id, target.module, null); return; }
+  if (target.ref) { openRef(target.ref, { newTab: Boolean(event && (event.metaKey || event.ctrlKey)) }); return; }
+  if (target.ask) {
+    let url = null;
+    try { url = new URL(target.ask, location.origin); } catch { return; }
+    if (url.origin !== location.origin) return;
+    const setupId = url.searchParams.get('setup');
+    if (setupId && setupId === currentSpace.id) { openSetupFor(setupId, url.hash || ''); return; }
+    location.href = url.pathname + url.search + url.hash;
+  }
+}
+// The visits record's marks for "Since you left" (decision 14; today.js): the entry when the person enters a project or comes back
+// to it from Home, the leave when they go Home, enter another space, leave it, sign out or close the page. Opening a workspace, a
+// module or the Dashboard is not leaving, nor is switching to another browser tab.
+let markedIn = ''; // the space whose entry is marked and whose leave is not yet
+let entryMark = null; // { id, done, read }: the entry mark's request, which the visit's first Dashboard read waits for
+function markEntered(id) {
+  if (!id || guestMode) return;
+  markedIn = id;
+  entryMark = { id, done: markSpaceSeen(id), read: false };
+}
+function markLeft() {
+  if (!markedIn) return Promise.resolve();
+  const id = markedIn;
+  markedIn = '';
+  return markSpaceLeft(id);
+}
+// On a phone the tab bar's tabs (Chat, a module, the call) are views of the canvas: a press brings the canvas back from the Dashboard.
+subnav.addEventListener('click', (event) => { if (dashShown && event.target.closest('.sdk-tabbar-tab')) hideDashboard(); });
+window.addEventListener('pagehide', () => { markLeft(); });
+// Signing out (brand.js) waits a moment for the leave mark, which needs the session it is about to end.
+document.addEventListener('app:signing-out', (event) => {
+  if (markedIn && Array.isArray(event.detail?.wait)) event.detail.wait.push(markLeft());
+});
 // A press shows the tab's workspace, one click, no confirm; the keyboard stays on the tab. The bars are drawn again (the
 // focused module's own tools change with the workspace).
 // Each workspace comes back as this person left it, else as it starts (startOf): a module's composite or module docked,
 // filling the canvas; a shared one's shape, placed by loadShape (an area this person can't open closed up). The Conference
 // names no module: the canvas empties as for any workspace, then gives way to the call and the chat (syncConferenceView).
 // `fresh`: the workspace is placed again from its start (a moderator's save of the shared workspace shown).
-function pressLayoutTab(id, from = null, { remember = true, fresh = false } = {}) {
+// `leaveDashboard`: the workspace takes the canvas back from the Dashboard (a person's own press; not a fallback or a fresh load of the
+// workspace behind it, which keep the Dashboard showing).
+function pressLayoutTab(id, from = null, { remember = true, fresh = false, leaveDashboard = remember } = {}) {
   if (!layoutTabList().some((t) => t.layout === id)) return;
+  if (leaveDashboard) hideDashboard({ draw: false });
   currentLayoutTab = id;
   renderLayoutTabs();
   nav.draw();
@@ -5152,6 +5146,13 @@ function pressLayoutTab(id, from = null, { remember = true, fresh = false } = {}
 }
 
 layoutTabsEl.addEventListener('click', (event) => {
+  // The Dashboard row: the Dashboard in the canvas's place; the keyboard stays on the row (in the phone drawer the pick closes it).
+  if (event.target.closest('[data-dashboard]')) {
+    goBackToast?.close();
+    showDashboard();
+    if (spaceNav.isDrawer()) closeNavMenu({ focus: true });
+    return;
+  }
   const side = event.target.closest('[data-tab-side]');
   if (side) { openTabMenu(side.dataset.tabSide, side); return; }
   const caret = event.target.closest('[data-tab-menu]');
@@ -5255,20 +5256,19 @@ syncSpaceNav = () => {
   spaceNav.watch(spaceNav.el.ownerDocument.defaultView); // the fold follows the width of the window the nav is in (popped out)
   spaceNav.nameRows(); // folded, the rows just drawn name themselves with the tooltip
 };
-// The column's places, heading and chooser (left-column.js): `current` is Today while Home itself shows (not an overview);
+// The column's places, heading and chooser (left-column.js): `current` is Today while Home itself shows;
 // `open` the space present in, for the mark; `holds` while the column holds the space's own switcher and workspaces.
 let leftColumn = null;
 let placeShown = ''; // the place whose page shows in #place-frame (showPlace, further down), or ''
 leftColumn = wireLeftColumn(spaceNav, {
-  current: () => placeShown || (!columnHolds() && !overviewId ? 'today' : ''),
+  current: () => placeShown || (!columnHolds() ? 'today' : ''),
   open: () => (entered && currentSpace && !currentSpace.isAside ? currentSpace.id : ''),
   holds: () => columnHolds(),
   presence: () => (presenceRead ? { spaces: [...presenceSpaces, ...requestSpaces], users: [...presenceUsers.values()] } : null), // the page's own read (loadPresence)
 });
 paintColumn = () => leftColumn.paint();
 syncSpaceNav();
-// A press on one of your places. Today: Home, over the space while present in one (the call kept), or Home again from an
-// overview; on Home itself, its top. A destination: while present in a space, its page in Home's row beside the column
+// A press on one of your places. Today: Home, over the space while present in one (the call kept); on Home itself, its top. A destination: while present in a space, its page in Home's row beside the column
 // (showPlace), so the call keeps running and the column stays; present nowhere, brand.js's openDestination (the page itself,
 // which draws the same column).
 function goToPlace(id, href) {
@@ -5276,7 +5276,6 @@ function goToPlace(id, href) {
     if (currentSpace && entered && document.body.classList.contains('in-space')) showSpaceList();
     if (!$('page-overlay-frame').hidden) closeOverlay();
     hidePlace();
-    if (overviewId) leaveOverview({ push: true });
     $('page-scroll')?.scrollTo({ top: 0 });
     return true;
   }
@@ -5390,7 +5389,7 @@ async function sendWhere() {
   const ready = liveStream?.ready;
   const space = layoutSpaceId();
   if (!ready || !space || liveSpaceId !== space || !mayOwn()) return;
-  const layout = currentLayoutTab;
+  const layout = dashShown ? null : currentLayoutTab; // on the Dashboard, on no workspace
   const said = `${ready.stream}|${layout}`;
   if (said === whereSaid) return;
   try {
@@ -5578,10 +5577,11 @@ function bringNudge(data) {
     pendingBring = null;
     clearInterval(bring.tick);
     bring.toast?.close();
-    if (layoutSpaceId() !== space || inAside() || currentLayoutTab === bring.layout || !layoutList.bar.includes(bring.layout)) return;
+    if (layoutSpaceId() !== space || inAside() || !layoutList.bar.includes(bring.layout)) return;
+    if (currentLayoutTab === bring.layout) { hideDashboard(); return; } // there already (behind the Dashboard: brought to it)
     const from = goBackToast && goBackTo ? goBackTo : currentLayoutTab;
     goBackToast?.close();
-    pressLayoutTab(bring.layout, null, { remember: false });
+    pressLayoutTab(bring.layout, null, { remember: false, leaveDashboard: true });
     goBackTo = from;
     const back = actionToast({
       icon: 'people-arrows',
@@ -7551,6 +7551,14 @@ function leaveSpaceNow(said = `left the ${word('space')}`) {
   entered = false;
   viewingHome = false; // no space left to show home over
   hidePlace();
+  markLeft(); // left from inside it (Leave, a move, a kick); from Home the mark went as Home showed (showSpaceList)
+  if (dashShown) {
+    dashShown = false;
+    document.body.classList.remove('view-dashboard');
+    $('work')?.classList.remove('view-dashboard');
+    canvas.showFloating(true);
+  }
+  spaceDash.forget();
   dropSpaceEntry(); // its history entry goes with it
   canvas.suspend(); // tearing the space down must not become its remembered layout
   stopCall(); // on the call: off it (the call service only), its tiles and microphone gone
@@ -7697,7 +7705,7 @@ async function fillDevices() {
 // Into a space I was invited to (or started): the one I am in is left for it.
 async function joinInvitedSpace(spaceId) {
   if (isHomeRecord(spaceId)) return landOnHome(); // an old link or invitation to the Lobby: Home, over a space kept
-  if (entered && currentSpace?.id === spaceId) return returnToCanvas();
+  if (entered && currentSpace?.id === spaceId) { returnToCanvas(); showDashboard({ focus: true }); return; }
   if (entered) return reconnectTo(spaceId);
   return join(spaceId);
 }
@@ -7707,6 +7715,7 @@ document.addEventListener('app:invite-accept', (event) => {
   joinInvitedSpace(event.detail.spaceId);
 });
 
+let landOnModule = ''; // the space an entry under way opens a module in (openInSpace), so it skips the Dashboard
 async function openInSpace(spaceId, moduleId, ref) {
   // An object kept in the Lobby (the Calendar's Lobby events): its module's own page there, which keeps working
   // (/modules/<id>?space=lobby), since the Lobby is never entered (plan-home-lobby.md, step 2).
@@ -7718,11 +7727,13 @@ async function openInSpace(spaceId, moduleId, ref) {
   }
   if (entered && currentSpace?.id === spaceId) {
     returnToCanvas();
+    hideDashboard();
     canvas.open(moduleId);
     if (ref) canvas.openRef(ref); // a module button on Home opens the module alone
     return;
   }
   canvas.requestOpen(moduleId, ref);
+  landOnModule = spaceId; // straight to it, not the Dashboard (enterSpace)
   if (entered) await reconnectTo(spaceId);
   else await join(spaceId);
 }
@@ -7985,7 +7996,7 @@ async function joinAsGuest(joinedId, joinedName) {
 function enterSpace({ joinCall = false } = {}) {
   entered = true;
   console.debug('[app] in', currentSpace.id);
-  if (!guestMode && currentSpace && !currentSpace.isAside) { rememberSpace(currentSpace.id); markSpaceSeen(currentSpace.id); } // an aside is gone once it ends, so it is not kept
+  if (!guestMode && currentSpace && !currentSpace.isAside) { rememberSpace(currentSpace.id); markEntered(currentSpace.id); } // an aside is gone once it ends, so it is not kept
   $('join').hidden = true;
   $('guest-join').hidden = true;
   $('canvas').hidden = false;
@@ -8006,10 +8017,15 @@ function enterSpace({ joinCall = false } = {}) {
   // A fresh request, else the workspace this visit opens on (firstTabFor: the person's last, else the space's first visit) as
   // this person left it. The conference in the column opens in "Not in a call": entering never joins, and the microphone is
   // asked for only on a join. Restoring is not a change: nothing is written for the tab.
+  // A plain entry lands on the Dashboard (plan-project-dashboard.md, decision 2), the workspace this visit opens on ready behind it
+  // for Continue; a link to a module or an object (openInSpace, `landOnModule`) goes straight to it (decision 5).
+  const deep = landOnModule === currentSpace.id;
+  landOnModule = '';
   currentLayoutTab = currentSpace.isAside ? null : firstTabFor();
   syncConferenceView();
   canvas.restore({ tab: currentLayoutTab, ...startOf(currentLayoutTab) });
-  if (currentLayoutTab === 'conference') { syncConferenceView(); layoutNote('Conference layout.'); }
+  const landed = !deep && showDashboard({ focus: true }); // the workspace (and its floating modules) wait behind it
+  if (currentLayoutTab === 'conference' && !landed) { syncConferenceView(); layoutNote('Conference layout.'); }
   applyColumnPref(); // the always-on column, open or a rail, as this space was left
   const enteredId = currentSpace.id;
   refreshLayouts(); // drawn again: the tab shown marked, the faces
@@ -9488,7 +9504,7 @@ document.addEventListener('app:enter-space', (event) => {
   // In an aside, the parent is marked "You are here": picking it does what Rejoin call does (and the breadcrumb's parent
   // segment), bringing everyone back, never leaving the others behind in the aside.
   if (connected && currentSpace.isAside && currentSpace.origin === id) returnFromAside();
-  else if (action === 'back' && connected && currentSpace.id === id) returnToCanvas();
+  else if (action === 'back' && connected && currentSpace.id === id) { returnToCanvas(); showDashboard(); } // the project's card: its Dashboard
   else if (action === 'setup') openSetupFor(id, event.detail.tab || '');
   else joinInvitedSpace(id);
 });
@@ -9563,7 +9579,7 @@ function dropSpaceEntry() {
 function showSpaceList() {
   if (doorGuest) { location.href = '/guest#home'; return; } // a guest's Home is their list of spaces
   if (!document.body.classList.contains('in-space')) return;
-  if (overviewId) leaveOverview(); // Home itself, not an overview left behind
+  markLeft(); // going Home leaves the project for "Since you left" (the call may stay on)
   dropSpaceEntry();
   setAway(true);
   viewingHome = true;
@@ -9586,6 +9602,7 @@ function showSpaceList() {
 function returnToCanvas() {
   if (!entered) return;
   hidePlace();
+  if (viewingHome && currentSpace && !currentSpace.isAside) markEntered(currentSpace.id); // back from Home: entered again
   $('join').hidden = true;
   $('guest-join').hidden = true;
   $('canvas').hidden = false;
@@ -9674,13 +9691,6 @@ const HOME_LINKS = '#spaces-link, #menu-home, .brand-home';
 document.addEventListener('click', (event) => {
   if (event.target.closest(HOME_LINKS)) goHome(event);
 });
-// On a space's overview, Home's links are Home, in the page (no reload): before goHome, which then has nothing left to do.
-document.addEventListener('click', (event) => {
-  if (!overviewId || !event.target.closest(HOME_LINKS) || document.body.classList.contains('in-space') || guestMode) return;
-  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-  event.preventDefault();
-  leaveOverview({ push: true });
-}, true);
 // The same links in the header of a page opened over the call (they target the top window): home in this page. A page
 // in a composite's frame gets the same (canvas.js, onCompositeLoad): a link inside the Calendar or Map that leads on to
 // a page with a header, whose home would otherwise navigate the top window away from the call.

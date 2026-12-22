@@ -69,45 +69,6 @@
         <section class="whos-around" id="whos-around" hidden></section>
         <p class="status error" id="join-error" hidden></p>
       </div>
-      <!-- A space's overview (plan-home-vision.md, phase 6, first cut), at Home's address "/?overview=<space>": one space drawn from
-           the same read as Home (GET /api/today). space.js (paintOverview) draws its head, phase, Budget bar, people and module
-           buttons; public/today.js (overviewHtml) its Needs you rows, its week and what is new there. Shown in .home-main's place. -->
-      <section class="overview" id="overview" aria-labelledby="overview-name" hidden>
-        <a class="btn btn-small btn-quiet overview-back" id="overview-back" href="/"><i class="fa-solid fa-chevron-left fa-fw" aria-hidden="true"></i> <span id="overview-back-label"></span></a>
-        <div class="overview-head">
-          <span class="space-choice-mono overview-mono" aria-hidden="true"><img class="space-choice-image" alt="" hidden><span class="space-choice-initial" data-initial></span><i data-icon hidden></i></span>
-          <div class="overview-title">
-            <h2 class="overview-name" id="overview-name" tabindex="-1"></h2>
-            <p class="space-choice-lead overview-lead" id="overview-lead" hidden></p>
-          </div>
-          <button class="btn btn-primary overview-enter" id="overview-enter" type="button"></button>
-        </div>
-        <div class="overview-status" id="overview-status">
-          <p class="space-choice-where" id="overview-where" data-where hidden><span class="space-choice-words" data-words></span><span class="sdk-pace space-choice-pace" data-pace hidden><i class="sdk-pace-arrow" aria-hidden="true"></i><span class="sdk-pace-words" data-pace-words></span></span></p>
-          <span class="sdk-journey space-choice-track" data-thin data-track id="overview-track" aria-hidden="true" hidden></span>
-          <div class="space-choice-money" id="overview-work" data-work hidden>
-            <p class="space-choice-money-words" data-work-words></p>
-            <span class="sdk-progress sdk-progress-sm" aria-hidden="true"><span class="sdk-progress-fill"></span></span>
-          </div>
-          <div class="space-choice-money" id="overview-money" data-money hidden>
-            <p class="space-choice-money-words"><span data-money-words></span> <span class="space-choice-age" data-age hidden></span></p>
-            <span class="sdk-progress sdk-progress-sm space-choice-money-bar" aria-hidden="true"><span class="sdk-progress-fill"></span></span>
-          </div>
-        </div>
-        <div class="overview-cols">
-          <div class="overview-lists" id="overview-lists"></div>
-          <div class="overview-side">
-            <div class="sdk-list-group overview-group" data-part="people">
-              <h3 class="sdk-group-head" id="overview-people-title"><i class="fa-solid fa-user-group fa-fw" aria-hidden="true"></i> Here now</h3>
-              <div class="overview-people" id="overview-people"><span class="overview-faces" id="overview-faces"></span><span class="overview-people-words" id="overview-people-words"></span></div>
-            </div>
-            <div class="sdk-list-group overview-group" data-part="modules" id="overview-modules" hidden>
-              <h3 class="sdk-group-head" id="overview-modules-title"><i class="fa-solid fa-table-cells-large fa-fw" aria-hidden="true"></i> <span id="overview-modules-word"></span></h3>
-              <div class="space-choice-doors overview-doors" id="overview-doors" role="group" aria-labelledby="overview-modules-title"></div>
-            </div>
-          </div>
-        </div>
-      </section>
     </div>
   </div>
 
@@ -142,8 +103,8 @@
             <p class="space-choice-lead" data-lead hidden></p>
           </div>
           <span class="space-choice-marks">
-            <!-- The small Overview link (/?overview=<space>), at the head's end so the card is no taller for it. -->
-            <a class="btn btn-small btn-quiet space-choice-overview" data-overview hidden>Overview</a>
+            <!-- The small Dashboard link, at the head's end so the card is no taller for it: it enters onto the Dashboard. -->
+            <a class="btn btn-small btn-quiet space-choice-dashboard" data-dashboard hidden>Dashboard</a>
             <span class="sdk-status space-choice-back" data-tone="info" data-back hidden>You're here</span>
             <span class="made-mark-box" data-made hidden></span>
             <span class="sdk-status space-choice-call" data-tone="ok" data-call hidden><i class="fa-solid fa-video" aria-hidden="true"></i><span data-call-n></span><span class="space-choice-call-words"> in the call</span></span>
@@ -163,7 +124,7 @@
         </div>
         <p class="space-choice-about" data-about hidden></p>
         <!-- The foot: what is new and the faces, then under a hairline the module buttons: at most four (those that need me first),
-             then More, which opens the overview. The foot sits at the card's bottom, so cards in a row end together. -->
+             then More, which enters onto the Dashboard. The foot sits at the card's bottom, so cards in a row end together. -->
         <div class="space-choice-foot" data-foot hidden>
           <span class="space-choice-new" data-new hidden></span>
           <span class="space-choice-people" data-faces hidden></span>
@@ -207,6 +168,9 @@
   <!-- The work area: the canvas, then the always-on column (the call and the chat, plan-one-bar.md step 6) on its right
        (plan-left-nav-layout.md, decision 3). At 640px and below the column is not drawn: the phone keeps its tabs. -->
   <div class="work" id="work">
+  <!-- The Dashboard (plan-project-dashboard.md, step 5): in the canvas's place when a project is entered or its Dashboard row is
+       picked, drawn by public/space-dashboard.js; the workspace waits behind it (style.css, .work.view-dashboard). -->
+  <div class="space-dashboard" id="space-dashboard" hidden></div>
   <!-- Everything in the call lives inside the canvas so it can pop out as one. -->
   <main class="canvas" id="canvas" hidden>
     <!-- Each module owns a column of the space's grid: a content area over
