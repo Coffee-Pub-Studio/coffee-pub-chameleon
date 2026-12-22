@@ -11133,7 +11133,7 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
 
 @media (max-width: 640px) {
   .space-dashboard {
-    padding: var(--space-4) var(--space-3) var(--space-6);
+    padding: var(--space-4) max(var(--space-3), env(safe-area-inset-right, 0px)) var(--space-6) max(var(--space-3), env(safe-area-inset-left, 0px)); /* the foot's inset is the tab bar's */
   }
 }
 

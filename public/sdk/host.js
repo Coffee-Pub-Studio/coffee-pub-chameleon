@@ -4084,7 +4084,7 @@
   //             solid ones. A `left` above `total` is drawn at `total`; one below 0 drops the chart below 0 (a dashed 0 line then).
   //   from, to  the days ('YYYY-MM-DD') the chart runs between; `from` after `to` is refused (a RangeError from create or set)
   //   bands     the phases behind it, as host.util.phaseTimeline() answers ([{ label, color, start, end, dated }]): each dated one in its
-  //             own colour, clipped to the range, its label when it fits
+  //             own colour, clipped to the range, its label over the plot when it fits
   //   format    the numbers in words, format(n) -> string (the guides, the tooltips); a plain number without it
   //   words     the sentence under the chart; it is also the chart's accessible text (role="img")
   //   empty     what it says, in place of the chart, with nothing to draw (no total, no from or to, no series with a point in the range)
@@ -4148,7 +4148,7 @@
         const r = svgEl('rect', { class: 'sdk-burndown-band', x: b.x, y: L.top, width: b.w, height: L.bottom - L.top });
         if (b.color) r.style.fill = b.color; // the phase's own colour; none is the accent (system.css)
         svg.append(r);
-        if (b.showLabel) svg.append(svgEl('text', { x: b.x + 4, y: L.top + 11 }, b.label));
+        if (b.showLabel) svg.append(svgEl('text', { x: b.x + 4, y: L.top - 3 }, b.label)); // over the plot, in its top margin: a line starts at the top and would strike it through
       }
       for (const mk of L.marks) {
         svg.append(svgEl('line', { class: mk.zero ? 'sdk-burndown-zero' : 'sdk-burndown-grid', x1: L.left, x2: L.right, y1: mk.y, y2: mk.y }));

@@ -5065,6 +5065,7 @@ function syncDashboardView() {
   document.body.classList.toggle('view-dashboard', dashShown);
   $('work')?.classList.toggle('view-dashboard', dashShown);
   canvas.showFloating(!dashShown);
+  canvas.setCovered(dashShown);
   syncConferenceView();
   if (!dashShown) applyLayout();
 }
@@ -5076,7 +5077,7 @@ function openFromDashboard(target, event) {
   if (target.retry) { spaceDash.retry(); return; }
   if (target.join) { if (phoneWidth()) hideDashboard(); joinTheCall(); return; } // a phone's call is the canvas's view
   if (target.continue) {
-    if (target.continue === currentLayoutTab) { hideDashboard(); return; }
+    if (target.continue === currentLayoutTab) { hideDashboard(); canvas.showWork(); return; }
     pressLayoutTab(target.continue);
     return;
   }
@@ -5140,6 +5141,7 @@ function pressLayoutTab(id, from = null, { remember = true, fresh = false, leave
     if (id === 'conference') syncConferenceView(); // whatever the load did: the tab shown and the page agree
   }
   if (id === 'conference') layoutNote('Conference layout.');
+  else if (leaveDashboard) canvas.showWork(); // a phone enters on the chat: a person's pick shows the workspace's module
   paintNoWorkspace();
   canvas.refreshMenu();
   if (remember) rememberLayout(id);
@@ -7558,6 +7560,7 @@ function leaveSpaceNow(said = `left the ${word('space')}`) {
     document.body.classList.remove('view-dashboard');
     $('work')?.classList.remove('view-dashboard');
     canvas.showFloating(true);
+    canvas.setCovered(false);
   }
   spaceDash.forget();
   dropSpaceEntry(); // its history entry goes with it
