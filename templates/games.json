@@ -2,7 +2,7 @@
   "id": "games",
   "name": "Gaming",
   "description": "Run a game together: the chat, the calendar for sessions, a game planner, quests, polls, and every player as a potential stream source.",
-  "version": 15,
+  "version": 16,
   "words": {
     "space": {
       "one": "game",
@@ -144,11 +144,11 @@
   },
   "workspace": {
     "shared": [
-      { "name": "Overview", "icon": "diagram-project", "shape": "wide-split", "areas": ["whiteboard", "documents", "polls"] }
+      { "name": "Working view", "icon": "diagram-project", "shape": "wide-split", "areas": ["whiteboard", "documents", "polls"] }
     ],
     "tabs": [
       { "id": "conference", "show": true },
-      { "shared": "Overview", "show": true },
+      { "shared": "Working view", "show": true },
       { "id": "calendar", "show": true },
       { "id": "maps", "show": true },
       { "id": "whiteboard", "show": true },

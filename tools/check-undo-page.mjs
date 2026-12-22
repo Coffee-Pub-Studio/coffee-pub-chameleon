@@ -197,7 +197,7 @@ try {
     const desk = await call('POST', `/api/spaces/${T}/workspaces`, { name: 'Desk' });
     assert.equal(desk.status, 201, JSON.stringify(desk.json));
     const tab = await open('/#join=' + T);
-    await tab.waitFor('[data-layout-tab][aria-label^="Overview,"]');
+    await tab.waitFor('[data-layout-tab][aria-label^="Working view,"]');
     await sleep(2500);
     await tab.eval(`(async () => { const b = await import('/brand.js'); b.undoToast('Cleared Polls.', async () => 'x', { until: Date.now() + 15000 }); return true; })()`);
     await tab.waitFor('.sdk-toast [data-undo]');
@@ -213,7 +213,7 @@ try {
     } else {
       assert.equal(hit(o.toast, o.composer), false, 'the note is clear of the composer');
       // The tab menu (the Workspace tab caret's popover) opens over the note: it is the top thing where they meet.
-      await tab.click('[data-tab-menu][aria-label="Overview menu"]').catch(() => {});
+      await tab.click('[data-tab-menu][aria-label="Working view menu"]').catch(() => {});
       await sleep(500);
       const m = await boxes();
       if (m.menu && hit(m.toast, m.menu)) {

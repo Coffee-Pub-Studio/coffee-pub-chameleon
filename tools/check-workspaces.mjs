@@ -257,7 +257,7 @@ try {
   // checks the seeding), so the admin makes it, as an owner would.
   const L = `/api/spaces/${A}/layouts`;
   assert.deepEqual((await call('GET', L, { token: admin })).json.shared, [], 'a space with no template starts with no shared workspace');
-  const SH = (await expect('the admin makes the shared workspace', 201, 'POST', L, { token: admin, body: { shared: true, name: 'Overview', shape: 'one', areas: [null] } })).json.layout;
+  const SH = (await expect('the admin makes the shared workspace', 201, 'POST', L, { token: admin, body: { shared: true, name: 'Working view', shape: 'one', areas: [null] } })).json.layout;
   // Every person in the space keeps their own arrangement of it: not a tab of theirs, and a `base` of the shared workspace's `at`.
   for (const who of ['admin', 'owner', 'mod', 'member']) {
     const r = await expect(`${who} reads theirs`, 200, 'GET', W(), { token: T[who] });

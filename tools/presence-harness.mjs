@@ -92,7 +92,7 @@ export function client(port) {
 }
 
 // A shared workspace in a space, made as an owner would (these servers have no template to seed one): answers its id.
-export async function addSharedWorkspace(call, spaceId, who, name = 'Overview') {
+export async function addSharedWorkspace(call, spaceId, who, name = 'Working view') {
   const r = await call('POST', `/api/spaces/${spaceId}/layouts`, { who, body: { shared: true, name, shape: 'one', areas: [null] } });
   assert.equal(r.status, 201, `a shared workspace: POST /api/spaces/${spaceId}/layouts answered ${r.status} ${r.text}`);
   return r.json.layout.id;

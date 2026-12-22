@@ -479,7 +479,7 @@ async function main() {
         }
 
         // 4. The Map window gone (the Workspace tab is pressed): what it needed goes with it, nothing else.
-        await tab.click('[data-layout-tab][aria-label^="Overview,"]');
+        await tab.click('[data-layout-tab][aria-label^="Working view,"]');
         await sleep(1500);
         const after = net.streams();
         say(`after the Map window closed: ${after.length} open (${after.join(', ')})`);

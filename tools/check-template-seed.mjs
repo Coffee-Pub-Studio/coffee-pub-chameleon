@@ -33,7 +33,7 @@ const ok = (cond, label) => { assert.ok(cond, label); n += 1; };
 
 // What each template's Workspace was before step 6: its `workspace.layout` (Gaming had none), and what opened first.
 const OLD = {
-  // Gaming's is the Overview now (step 5): Whiteboard wide, Documents above Polls, second behind the Conference.
+  // Gaming's is the Working view now (step 5): Whiteboard wide, Documents above Polls, second behind the Conference.
   games: { shape: 'wide-split', areas: ['whiteboard', 'documents', 'polls'], first: 'conference' },
   // Education's is a workspace of its own name now (step 5), read from the template: Whiteboard wide on the left, the Vault top right, Documents below it.
   learning: { shape: 'wide-split', areas: ['whiteboard', 'vault', 'documents'], first: 'workspace' },
@@ -41,7 +41,7 @@ const OLD = {
   mentoring: { shape: 'wide-split', areas: ['documents', 'todo', 'goals'], first: 'conference' },
   // Projects' is a workspace of its own name now (step 5), read from the template: the Project plan wide on the left, To-do top right, Budget below it.
   project: { shape: 'wide-split', areas: ['schedule', 'todo', 'budget'], first: 'workspace' },
-  // Travel's is the Overview now (plan-template-modules.md, step 5): Itinerary wide, Budget above To-do.
+  // Travel's is the Working view now (plan-template-modules.md, step 5): Itinerary wide, Budget above To-do.
   travel: { shape: 'wide-split', areas: ['travel', 'budget', 'todo'], first: 'workspace' },
 };
 

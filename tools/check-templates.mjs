@@ -30,10 +30,10 @@ const layoutShapes = require('../server/layout-shapes.js');
 const { workspaceFingerprint } = require('../server/fingerprint.js');
 // The ids a template's tab list may name, in the order the shipped templates write them: the Workspace and each workspace the modules declare
 // (server/module-workspaces.js; the declared ones, by id, are what the refusal's sentence lists).
-// Travel's workspace as Thomas designed it (plan-template-modules.md, step 5): the Overview first, then every module's tab, all shown.
-const TRAVEL_WORKSPACE = { shared: [{ name: 'Overview', icon: 'diagram-project', shape: 'wide-split', areas: ['travel', 'budget', 'todo'] }], tabs: [{ shared: 'Overview', show: true }, ...['travel', 'research', 'budget', 'calendar', 'todo', 'maps', 'vault', 'documents', 'whiteboard', 'polls', 'conference'].map((id) => ({ id, show: true }))] };
-// Gaming's, in the same step: Conference first, then the Overview (Whiteboard wide on the left, Documents above Polls), then each module's tab.
-const GAMES_WORKSPACE = { shared: [{ name: 'Overview', icon: 'diagram-project', shape: 'wide-split', areas: ['whiteboard', 'documents', 'polls'] }], tabs: [{ id: 'conference', show: true }, { shared: 'Overview', show: true }, ...['calendar', 'maps', 'whiteboard', 'documents', 'research', 'todo', 'goals', 'vault', 'budget', 'polls'].map((id) => ({ id, show: true }))] };
+// Travel's workspace as Thomas designed it (plan-template-modules.md, step 5): the Working view first, then every module's tab, all shown.
+const TRAVEL_WORKSPACE = { shared: [{ name: 'Working view', icon: 'diagram-project', shape: 'wide-split', areas: ['travel', 'budget', 'todo'] }], tabs: [{ shared: 'Working view', show: true }, ...['travel', 'research', 'budget', 'calendar', 'todo', 'maps', 'vault', 'documents', 'whiteboard', 'polls', 'conference'].map((id) => ({ id, show: true }))] };
+// Gaming's, in the same step: Conference first, then the Working view (Whiteboard wide on the left, Documents above Polls), then each module's tab.
+const GAMES_WORKSPACE = { shared: [{ name: 'Working view', icon: 'diagram-project', shape: 'wide-split', areas: ['whiteboard', 'documents', 'polls'] }], tabs: [{ id: 'conference', show: true }, { shared: 'Working view', show: true }, ...['calendar', 'maps', 'whiteboard', 'documents', 'research', 'todo', 'goals', 'vault', 'budget', 'polls'].map((id) => ({ id, show: true }))] };
 const layoutIds = ['calendar', 'maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'];
 const declaredTabIds = [...require('../server/module-workspaces.js').declaredWorkspaces({ builtins: require('../server/builtin-modules.js').BUILTIN_MODULES, enabled: [...require('../server/templates.js').bundledManifests().values()].map((manifest) => ({ manifest })) }).map((d) => d.id)];
 const templateFile = require('../server/template-file.js');
@@ -191,7 +191,7 @@ try {
       assert.deepEqual([shared.name, shared.by], [t.workspace.shared[0].name, null], `${t.id}: its name, and nobody made it (no creator)`);
       const standard = ['calendar', 'maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'];
       const before = {
-        // Gaming (step 5): every tab shown, Conference first, then the Overview.
+        // Gaming (step 5): every tab shown, Conference first, then the Working view.
         games: { order: ['conference', wid, 'calendar', 'maps', 'whiteboard', 'documents', 'research', 'todo', 'goals', 'vault', 'budget', 'polls'] },
         // Education (step 5): every tab shown, the shared workspace first.
         learning: { order: [wid, 'conference', 'whiteboard', 'vault', 'documents', 'goals', 'todo', 'research', 'calendar', 'maps', 'budget', 'polls'] },
@@ -201,7 +201,7 @@ try {
         school: { order: [wid, 'conference', 'todo', 'documents', 'calendar', 'whiteboard', 'polls', 'vault'] },
         // Social: the Conference first (it opens first), then the Hangout, then the tabs Thomas listed; Weather has no tab.
         social: { order: ['conference', wid, 'whiteboard', 'documents', 'polls', 'calendar'] },
-        // Projects (step 5): the Overview first, every tab shown but Maps (listed last, hidden).
+        // Projects (step 5): the Working view first, every tab shown but Maps (listed last, hidden).
         project: { order: [wid, 'conference', 'schedule', 'budget', 'whiteboard', 'documents', 'vault', 'research', 'todo', 'calendar', 'goals', 'polls', 'maps'], hide: ['maps'] },
         // Travel (plan-template-modules.md, step 5): every tab shown, so nothing is hidden, in the order Thomas designed.
         travel: { order: [wid, 'travel', 'research', 'budget', 'calendar', 'todo', 'maps', 'vault', 'documents', 'whiteboard', 'polls', 'conference'] },
@@ -889,7 +889,7 @@ try {
         assert.deepEqual([r.status, r.json.error], [status, error], JSON.stringify(body));
       }
       const stored = JSON.parse(fs.readFileSync(path.join(single, 'app.json'), 'utf8')).templates;
-      assert.deepEqual(stored.map((x) => [x.id, x.version, x.copiedFrom]), [['plain', 1, { id: 'project', version: templates.get('project').version }], ['trips', 1, { id: 'travel', version: 22 }]]);
+      assert.deepEqual(stored.map((x) => [x.id, x.version, x.copiedFrom]), [['plain', 1, { id: 'project', version: templates.get('project').version }], ['trips', 1, { id: 'travel', version: 23 }]]);
       for (const x of stored) assert.ok(x.createdAt && x.updatedAt, 'dated');
     });
 
@@ -950,7 +950,7 @@ try {
       assert.equal(file.status, 200, file.text);
       const imported = await api('POST', '/api/templates/import?id=from-file', file.json);
       assert.equal(imported.status, 201, imported.text);
-      assert.deepEqual([imported.json.template.source, imported.json.template.version, imported.json.template.copiedFrom], ['own', 22, null]);
+      assert.deepEqual([imported.json.template.source, imported.json.template.version, imported.json.template.copiedFrom], ['own', 23, null]);
       const theme = await api('POST', '/api/templates/import?id=themed', { ...file.json, theme: { name: 'x' } });
       assert.deepEqual([theme.status, theme.json.error.slice(0, 32)], [400, '"theme" is not a template field;']);
       const badLayout = { ...file.json, workspace: { shared: [{ name: 'Main', shape: 'one', areas: ['zzz'] }] } };

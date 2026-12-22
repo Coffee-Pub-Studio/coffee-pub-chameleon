@@ -69,7 +69,7 @@ async function main() {
     const send = (m, p) => tab.cdp.send(m, p, tab.sid);
     await send('Emulation.setDeviceMetricsOverride', { width: WIDTH, height: 844, deviceScaleFactor: 1, mobile: true });
     await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-    await driveScreen(tab, { as: 'mia', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Overview,"]', space: true }, server.base, boot.cookies, boot.ctx);
+    await driveScreen(tab, { as: 'mia', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Working view,"]', space: true }, server.base, boot.cookies, boot.ctx);
     await sleep(800);
     for (const label of ['the first time it opens', 'opened again after it was closed']) {
       judge(label, await tab.eval(OPEN(true)));

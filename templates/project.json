@@ -2,7 +2,7 @@
   "id": "project",
   "name": "Projects",
   "description": "Run a project together: plans, tasks, meetings, budgets, brief and a whole lot more to keep you focused and moving forward.",
-  "version": 11,
+  "version": 12,
   "words": {
     "space": {
       "one": "project",
@@ -142,10 +142,10 @@
   },
   "workspace": {
     "shared": [
-      { "name": "Overview", "icon": "diagram-project", "shape": "wide-split", "areas": ["schedule", "todo", "budget"] }
+      { "name": "Working view", "icon": "diagram-project", "shape": "wide-split", "areas": ["schedule", "todo", "budget"] }
     ],
     "tabs": [
-      { "shared": "Overview", "show": true },
+      { "shared": "Working view", "show": true },
       { "id": "conference", "show": true },
       { "id": "schedule", "show": true },
       { "id": "budget", "show": true },

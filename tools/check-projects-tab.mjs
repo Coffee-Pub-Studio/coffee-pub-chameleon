@@ -3,7 +3,7 @@
  * check-projects-tab.mjs -- the Projects tab (Thomas, 2026-11-23, over plan-workspaces.md decision 19): one more Fixed
  * Workspace, id `schedule`, that opens the Project module (`schedule`) large, as Whiteboards and Documents open
  * theirs. In a real browser against a throwaway seeded server (tools/shots.mjs; no LiveKit):
- *   - a space made from the Projects template shows the tab third (after the Overview and the Conference), with the module's name and icon (`diagram-project`)
+ *   - a space made from the Projects template shows the tab third (after the Working view and the Conference), with the module's name and icon (`diagram-project`)
  *   - pressing it opens the Planner docked, alone, filling the canvas, and the tab is the current one
  *   - a space whose template does not offer the Planner (the seeded Travel trip) has no such tab
  *   - the owner's hide takes it out of the bar; a guest gets no Fixed Workspaces, so no tab

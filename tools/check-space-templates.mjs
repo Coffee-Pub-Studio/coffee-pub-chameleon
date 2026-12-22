@@ -216,15 +216,15 @@ await test('a new space starts from its template, else the environment; later ch
   const store = fresh('seed');
   store.updateSettings({ spaceDefaults: { profile: 'characters' } });
   const g = store.addSpace({ name: 'G', template: 'games' });
-  assert.deepEqual(store.layouts.sharedOf(g.id).map((l) => [l.name, l.shape, l.areas]), [['Overview', 'wide-split', ['whiteboard', 'documents', 'polls']]], "the games template's shared workspace, the Overview");
+  assert.deepEqual(store.layouts.sharedOf(g.id).map((l) => [l.name, l.shape, l.areas]), [['Working view', 'wide-split', ['whiteboard', 'documents', 'polls']]], "the games template's shared workspace, the Working view");
   assert.equal('layout' in g, false, 'and never stored on the space');
   assert.equal(g.profile, 'roleplaying', "games has its own profile (Roleplaying), over the environment's");
   const t = store.addSpace({ name: 'T', template: 'travel' });
   assert.equal(t.profile, 'participants');
-  assert.deepEqual(store.layouts.sharedOf(t.id).map((l) => [l.name, l.shape, l.areas]), [['Overview', 'wide-split', ['travel', 'budget', 'todo']]], "the travel template's shared workspace, written to the space when it was made");
+  assert.deepEqual(store.layouts.sharedOf(t.id).map((l) => [l.name, l.shape, l.areas]), [['Working view', 'wide-split', ['travel', 'budget', 'todo']]], "the travel template's shared workspace, written to the space when it was made");
   const plain = store.addSpace({ name: 'P' });
   assert.equal(plain.profile, 'participants', "no template named: the environment's, recorded, so its profile");
-  assert.deepEqual(store.layouts.sharedOf(plain.id).map((l) => [l.name, l.shape, l.areas]), [['Overview', 'wide-split', ['travel', 'budget', 'todo']]], 'no template of its own: the environment\'s');
+  assert.deepEqual(store.layouts.sharedOf(plain.id).map((l) => [l.name, l.shape, l.areas]), [['Working view', 'wide-split', ['travel', 'budget', 'todo']]], 'no template of its own: the environment\'s');
   const picked = store.addSpace({ name: 'Q', template: 'travel', profile: 'roleplaying' });
   assert.equal(picked.profile, 'roleplaying', 'a profile given wins');
   // A change of template touches only the key.

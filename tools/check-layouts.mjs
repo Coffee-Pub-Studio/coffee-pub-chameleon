@@ -1111,7 +1111,7 @@ try {
   const gq = `guest=${encodeURIComponent(projGuest)}`;
   // The template's Workspace is a shared workspace of the space now: its areas are read in GET .../layouts and in the look.
   const areasOf = async (query, options) => (await call('GET', `/api/spaces/${proj.id}/layouts${query}`, options)).json.shared[0].areas;
-  // The Overview holds the Plan, To-do and the Budget (step 5): a guest reads the first two, and the Budget is null for them (their role has no read of it).
+  // The Working view holds the Plan, To-do and the Budget (step 5): a guest reads the first two, and the Budget is null for them (their role has no read of it).
   assert.deepEqual(await areasOf(`?${gq}`), ['schedule', 'todo', null], 'guests read the Plan: the ids');
   await expect('guests lose the Plan', 200, 'PATCH', '/api/roles/guest', { cookie: owner2, body: { 'module.schedule.view': false } });
   assert.equal((await areasOf(`?${gq}`))[0], null, 'GET .../layouts: a guest gets null for a module they cannot read');
@@ -1120,7 +1120,7 @@ try {
   assert.equal((await call('GET', `/api/spaces/${proj.id}/look`, { cookie: pat4 })).json.look.workspace.shared[0].areas[0], 'schedule', 'and in the look');
   // The template's tabs are not a guest's: they have no tabs (decision 14), so their look has none. A member's and a maker's look keep what the template says.
   const memberLook = (await call('GET', `/api/spaces/${proj.id}/look`, { cookie: pat4 })).json.look.workspace;
-  // The Projects template's list, as the file writes it (step 5: the Overview first, then the modules it lists).
+  // The Projects template's list, as the file writes it (step 5: the Working view first, then the modules it lists).
   const projectTabs = readJson(path.join(ROOT, 'templates', 'project.json')).workspace.tabs;
   assert.deepEqual(memberLook.tabs, projectTabs, 'a member: as the template says');
   assert.deepEqual((await call('GET', `/api/spaces/${proj.id}/look`, { cookie: owner2 })).json.look.workspace.tabs, projectTabs, 'a maker: as the template says');
