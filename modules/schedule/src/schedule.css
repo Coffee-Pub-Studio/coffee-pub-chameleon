@@ -101,7 +101,12 @@ button.link-chip:hover { background: var(--fill-selected); }
 
 /* ---- the Board: host.ui.board draws the columns; this is what a card says inside ---- */
 #view-board { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; padding: var(--mf-inset); }
-#board { flex: 1 1 auto; min-height: 0; }
+/* With rows the piece's own body scrolls (so its column headings are held), capped at 80vh of the window. That cap is taller than the room the
+   module body gives it, so the body scrolled too: two scrollbars side by side (#1981). The board fills the room it has instead, so the rows body
+   is the one scroller. A phone's stacked board has no inner scroll and is left to the body. */
+#board { flex: 1 1 auto; min-height: 0; --board-max-height: none; }
+#board:not(.is-stacked):has(> .sdk-board-body.has-rows) { display: flex; flex-direction: column; }
+#board:not(.is-stacked) > .sdk-board-body.has-rows { flex: 1 1 auto; min-height: 0; }
 .bd { display: grid; gap: var(--space-1); min-width: 0; }
 .bd-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; color: var(--text-primary); font-size: var(--text-14); font-weight: var(--weight-strong); }
 .bd.done .bd-title { color: var(--text-muted); text-decoration: line-through; }
