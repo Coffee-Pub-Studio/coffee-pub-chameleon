@@ -1301,7 +1301,7 @@ export function createSpaceSetup(deps) {
   }
 
   // The colour: eight swatches named by their tone, the draft's one chosen (none while "Use the default" waits for Save), and the
-  // cover card and deck row as they would look. `state.draft.tone` is a tone, or null for the default.
+  // big card and the medium one as they would look. `state.draft.tone` is a tone, or null for the default.
   function paintTone() {
     const grid = q('#setup-tone');
     if (!grid) return;
@@ -1325,7 +1325,7 @@ export function createSpaceSetup(deps) {
     const covers = doc.createElement('ul');
     covers.className = 'sdk-space-covers';
     covers.append(drawSpaceCard(one, { iconClasses }));
-    const deck = drawSpaceDeck([{ ...one, needs: 0, line: '' }]);
+    const deck = drawSpaceDeck([{ ...one, needs: 0, line: 'Seen today' }], { iconClasses });
     box.replaceChildren(covers, deck);
   }
   function pickTone(tone, { focus = false } = {}) {

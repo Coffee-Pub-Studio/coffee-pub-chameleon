@@ -579,7 +579,7 @@ try {
   // as `tone`, kept after a reload; a member has no Set up and so no colour.
   await test('Colour: an owner and a moderator see eight named swatches and a preview, pick one, save it and see it after a reload; a member has none', async () => {
     const toneOf = async (as) => (await fetch(`${server.base}/api/spaces/${ctx.trip}`, { headers: { cookie: cookieOf(as) } }).then((r) => r.json())).space.tone;
-    const swatches = (tab) => tab.eval(`(() => { const g = document.getElementById('setup-tone'); return g ? { role: g.getAttribute('role'), names: [...g.querySelectorAll('[role=radio]')].map((b) => b.getAttribute('aria-label')), checked: [...g.querySelectorAll('[aria-checked=true]')].map((b) => b.dataset.tone), cover: Boolean(document.querySelector('#setup-tone-preview .sdk-space-card')), deck: Boolean(document.querySelector('#setup-tone-preview .sdk-space-deck-row')), inert: document.getElementById('setup-tone-preview').inert } : null; })()`);
+    const swatches = (tab) => tab.eval(`(() => { const g = document.getElementById('setup-tone'); return g ? { role: g.getAttribute('role'), names: [...g.querySelectorAll('[role=radio]')].map((b) => b.getAttribute('aria-label')), checked: [...g.querySelectorAll('[aria-checked=true]')].map((b) => b.dataset.tone), cover: Boolean(document.querySelector('#setup-tone-preview .sdk-space-covers > .sdk-space-card')), deck: Boolean(document.querySelector('#setup-tone-preview .sdk-space-deck-row')), inert: document.getElementById('setup-tone-preview').inert } : null; })()`);
     const pickOther = async (tab, tab_) => {
       const now = (await swatches(tab)).checked[0];
       const to = now === 'teal' ? 'orange' : 'teal';

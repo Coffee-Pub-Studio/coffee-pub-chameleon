@@ -391,14 +391,19 @@ try {
         assert.ok(firstOpen >= 0, `at rest the first row is shown in full: the second starts under it (${firstOpen}px)`);
         const pick = Math.min(2, deckN - 1);
         const r0 = await tab.rect(`${rowsSel}:nth-child(${pick + 1})`);
+        const tall = (i) => tab.eval(`document.querySelectorAll('${rowsSel}')[${i}].getBoundingClientRect().height`);
+        const short = await tall(pick);
+        assert.equal(Math.round(short), 44, 'at rest a row after the first is short: 44px');
         await tab.mouse('mouseMoved', r0.x + 40, r0.y + 10, { button: 'none', clickCount: 0 });
         await sleep(600);
+        const grown = Math.round((await tall(pick)) - short); // what the shown row grows by (its line may be empty)
+        assert.ok(grown >= 12, `the row under the pointer is the medium card (${grown}px taller)`);
         const t1 = await tops();
         assert.deepEqual(await shownRows(), [pick], 'only the row under the pointer is shown');
         assert.equal(await tab.eval(`document.querySelectorAll('.sdk-space-deck.is-open').length`), 0, 'no whole-deck spread');
         assert.deepEqual(t1.slice(0, pick + 1), rest.slice(0, pick + 1), `the rows above it and the row itself do not move (${rest} to ${t1})`);
         const pushed = t1.slice(pick + 1).map((t, i) => t - rest[pick + 1 + i]);
-        assert.ok(pushed.every((d) => d === pushed[0] && d >= 20 && d <= 32), `the rows over it move down together, just far enough to uncover it (${pushed})`);
+        assert.ok(pushed.every((d) => d === grown + 16), `the rows after it move down together, by what it grew and from 8px over it to 8px under it (${pushed}, grew ${grown})`);
         assert.equal(await under(r0.x + 40, r0.y + 10), pick, 'the pointer is still on the row it chose');
         if (pick + 1 < deckN) {
           const r2 = await tab.rect(`${rowsSel}:nth-child(${pick + 2})`);
@@ -598,8 +603,8 @@ try {
     assert.deepEqual(shown, [1], 'a first tap shows that row alone (it does not open the project)');
     assert.ok(Math.abs((await top()) - before) <= 1, `the tapped row keeps its place (${before} to ${await top()})`);
     assert.equal(await isOpen(), true, 'the drawer stays open');
-    const want = await tab.eval(`document.querySelectorAll(${JSON.stringify(deckRow)})[1].querySelector('.sdk-space-deck-name').textContent`);
-    const heights = await tab.eval(`[...document.querySelectorAll('#space-nav .sdk-space-deck-link')].map((a) => Math.round(a.getBoundingClientRect().height))`);
+    const want = await tab.eval(`document.querySelectorAll(${JSON.stringify(deckRow)})[1].querySelector('.sdk-space-card-name').textContent`);
+    const heights = await tab.eval(`[...document.querySelectorAll('#space-nav .sdk-space-deck .sdk-space-card-link')].map((a) => Math.round(a.getBoundingClientRect().height))`);
     assert.ok(heights.every((h) => h >= 44), `every row is a 44px target (${heights.join(', ')})`);
     await tap(deckRow, 1);
     await sleep(2500);

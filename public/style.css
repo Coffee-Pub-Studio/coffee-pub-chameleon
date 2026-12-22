@@ -10416,10 +10416,6 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   padding: 0 var(--space-3) var(--space-1);
 }
 
-.space-nav-current-list .sdk-space-card-body:not(:has(> .sdk-space-card-line:not(:empty), > .sdk-space-here)) {
-  display: none;
-}
-
 /* The card's menu button (Leave <space>): a "..." on the cover's bottom right, on the name's line, below the cover's picture
    (space-nav.js menuMoreHtml, the workspace rows' "..."). A small white square on the cover, shown while the pointer is on the
    cover or the button, while either has the keyboard, and while its menu is open; always on a touch screen. It follows the
@@ -10670,7 +10666,7 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   font-variant-numeric: tabular-nums;
 }
 
-/* The small labels ("Other projects", "You can join"). */
+/* The small labels ("Needs you", "Everything else", "You can join"). */
 .space-nav-label {
   margin: 0;
   font-size: var(--text-11);
@@ -10685,17 +10681,23 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   padding: var(--space-1) var(--space-2) 0;
 }
 
-/* "Other <spaces>" and how many, at the row's two ends. */
-.space-nav-deck-label {
+/* "Needs you" and "Everything else", each with how many at the line's end; "Nothing needs you" under the first when none does. */
+.space-nav-group-label {
   display: flex;
   justify-content: space-between;
   gap: var(--space-2);
-  margin-bottom: calc((var(--space-1) + var(--space-0)) * -1); /* close to its deck, as the exploration sets it */
-  padding: var(--space-2) var(--space-2) 0;
+  padding-bottom: var(--space-0);
 }
 
-.space-nav-deck-count {
+.space-nav-group-count {
   letter-spacing: 0;
+}
+
+.space-nav-nothing {
+  margin: 0;
+  padding: var(--space-0) var(--space-2) var(--space-1);
+  font-size: var(--text-12);
+  color: var(--text-muted);
 }
 
 /* Find (step 6): the shared search field, from 30 projects (FIND_FROM), first on the projects' area, a quiet pill with no border (the
@@ -10838,7 +10840,7 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
 .space-nav.space-nav-folded .core-label,
 .space-nav.space-nav-folded .space-nav-card-menu,
 .space-nav.space-nav-folded .space-nav-list > .layout-tabs > .layout-tab-menu,
-.space-nav.space-nav-folded :is(.space-nav-label, .space-nav-empty, .space-nav-find, .space-nav-nomatch, .space-nav-join-words, .space-nav-rename) {
+.space-nav.space-nav-folded :is(.space-nav-label, .space-nav-empty, .space-nav-find, .space-nav-nomatch, .space-nav-nothing, .space-nav-join-words, .space-nav-rename) {
   display: none;
 }
 

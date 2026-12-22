@@ -55,8 +55,8 @@ const SCREENS = [
   // The same drawer out of a project (Home): your places and All projects (it shows Home's cards), the deck's rows as a tap
   // shows them (each row's shown look set here: a mouse here would open a project; check-left-column taps it), + New <space>.
   { id: 'the phone drawer on Home', as: 'mia', url: '/', wait: '.space-choice',
-    steps: [{ click: '#nav-toggle' }, { wait: '#space-nav .sdk-space-deck-link' }, { sleep: 400 }, { eval: "document.querySelectorAll('#space-nav .sdk-space-deck-row').forEach((r) => r.classList.add('is-shown'))" }, { sleep: 500 }],
-    specs: [...BAR, ['#space-nav a[data-place]', 'h'], ['#space-nav-all', 'h'], ['#space-nav .sdk-space-deck-link', 'h'], ['#space-nav-add-space', 'h']] },
+    steps: [{ click: '#nav-toggle' }, { wait: '#space-nav .sdk-space-deck .sdk-space-card-link' }, { sleep: 400 }, { eval: "document.querySelectorAll('#space-nav .sdk-space-deck-row').forEach((r) => r.classList.add('is-shown'))" }, { sleep: 500 }],
+    specs: [...BAR, ['#space-nav a[data-place]', 'h'], ['#space-nav-all', 'h'], ['#space-nav .sdk-space-deck .sdk-space-card-link', 'h'], ['#space-nav-add-space', 'h']] },
   { id: 'Set up', as: 'admin', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Overview,"]', space: true,
     steps: [{ click: '#nav-toggle' }, { click: '#setup' }, { wait: '#setup-pick' }, { sleep: 800 }],
     specs: [...BAR, ['#setup-pick', 'h'], ['#setup-delete', 'h'], ['#setup-save', 'h'], ['#setup-cancel-button', 'h'], ['#setup-bar-name', 'h']] },

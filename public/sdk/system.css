@@ -272,7 +272,7 @@
 
   /* A space's card (plan-left-nav-cards.md, "The tokens"; the spacecard block below draws it). The colour of a project is one of the eight
      tints, named by data-tone on the card (--space-tone, --space-cover and --space-wash are set there, so each resolves against its own
-     card's tone). Colour is a fill, a cover, a tinted row or a filled mark, never an edge (design-theme.md, rule 8). */
+     card's tone). Colour is a fill, a cover or a filled mark, never an edge (design-theme.md, rule 8). */
   --text-on-tone: var(--surface-page); /* the initial on a solid tone: the dark ink (the tones are light in a dark mode); light mode sets the light one below */
   --space-muted: color-mix(in srgb, var(--text-muted) 45%, var(--text-primary)); /* a card's second line: muted text, a little stronger so it reads on a tinted cover in every theme */
   --nav-card-shadow: 0 1px 3px color-mix(in srgb, black 35%, transparent); /* a card at rest */
@@ -1365,25 +1365,27 @@
 }
 /* avatars:end */
 
-/* A space's card and deck (plan-left-nav-cards.md; public/space-card.js draws them from plain data). Out of a project, a project that needs
-   the person, or has a call live, is a cover card; the others are the deck, overlapping tinted rows that spread when reached for.
-   Colour is a cover (--space-cover, the tone at 18% over the card, on a cover card and on a deck row, as the chosen exploration draws
-   both) or a filled mark (--space-tone with --text-on-tone): never a coloured edge. Classes: .sdk-space-mark (the 28px mark: the space's picture, else its initial on its tone;
-   .sdk-space-mark-sm 22px, -lg 34px; -badge and -dot, a .sdk-badge-micro and a .sdk-dot, show only folded), .sdk-space-covers (the list of cover cards) with .sdk-space-card
-   (-link, -cover, -icon, -count, -name, -body, -line, .sdk-space-here), .sdk-space-deck with .sdk-space-deck-row (-link,
-   -text, -name, -line, -dot). The tone is data-tone="gold|blue|green|teal|purple|red|orange|pink" on the card or row (or on a lone mark). Home's space card (.space-choice) takes the same mark and, with a tone, the same cover wash (decision 13).
-   .is-folded on a list is the 56px column (marks and badges only); .is-shown on a deck row is it shown in full (the first row always is). */
+/* A space's card and deck (plan-left-nav-cards.md; public/space-card.js draws them from plain data). There is one card, white with the
+   project's tone as an inset cover, and its size is the only thing that says how much the project needs the person (Thomas, 2026-12-22):
+   big (a 64px cover, .sdk-space-covers) when it needs them or a call is live there; the rest are the deck, the first medium (48px), the
+   others short rows, one shown medium when reached for. Colour is a cover (--space-cover, the tone at 18% over the card) or a filled
+   mark (--space-tone with --text-on-tone): never a coloured edge. Classes: .sdk-space-mark (the 28px mark: the space's picture, else its
+   initial on its tone; -sm 22px, -lg 34px; -badge and -dot, a .sdk-badge-micro and a .sdk-dot; on a card it shows only folded),
+   .sdk-space-covers and .sdk-space-deck (the two lists) with .sdk-space-card (-link, -cover, -icon, -count, -name, -live, -body, -line,
+   .sdk-space-here), a deck's also .sdk-space-deck-row. The tone is data-tone="gold|blue|green|teal|purple|red|orange|pink" on the card (or
+   on a lone mark). Home's space card (.space-choice) takes the same mark and, with a tone, the same cover wash (decision 13).
+   .is-folded on a list is the 56px column (marks and badges only); .is-shown on a deck row is it shown medium (the first row always is). */
 /* spacecard:start */
-:is(.sdk-space-card, .sdk-space-deck-row, .space-choice) { --space-tone: var(--text-muted); }
-:is(.sdk-space-mark, .sdk-space-card, .sdk-space-deck-row, .space-choice)[data-tone="gold"] { --space-tone: var(--tint-gold); }
-:is(.sdk-space-mark, .sdk-space-card, .sdk-space-deck-row, .space-choice)[data-tone="blue"] { --space-tone: var(--tint-blue); }
-:is(.sdk-space-mark, .sdk-space-card, .sdk-space-deck-row, .space-choice)[data-tone="green"] { --space-tone: var(--tint-green); }
-:is(.sdk-space-mark, .sdk-space-card, .sdk-space-deck-row, .space-choice)[data-tone="teal"] { --space-tone: var(--tint-teal); }
-:is(.sdk-space-mark, .sdk-space-card, .sdk-space-deck-row, .space-choice)[data-tone="purple"] { --space-tone: var(--tint-purple); }
-:is(.sdk-space-mark, .sdk-space-card, .sdk-space-deck-row, .space-choice)[data-tone="red"] { --space-tone: var(--tint-red); }
-:is(.sdk-space-mark, .sdk-space-card, .sdk-space-deck-row, .space-choice)[data-tone="orange"] { --space-tone: var(--tint-orange); }
-:is(.sdk-space-mark, .sdk-space-card, .sdk-space-deck-row, .space-choice)[data-tone="pink"] { --space-tone: var(--tint-pink); }
-:is(.sdk-space-card, .sdk-space-deck-row, .space-choice) {
+:is(.sdk-space-card, .space-choice) { --space-tone: var(--text-muted); }
+:is(.sdk-space-mark, .sdk-space-card, .space-choice)[data-tone="gold"] { --space-tone: var(--tint-gold); }
+:is(.sdk-space-mark, .sdk-space-card, .space-choice)[data-tone="blue"] { --space-tone: var(--tint-blue); }
+:is(.sdk-space-mark, .sdk-space-card, .space-choice)[data-tone="green"] { --space-tone: var(--tint-green); }
+:is(.sdk-space-mark, .sdk-space-card, .space-choice)[data-tone="teal"] { --space-tone: var(--tint-teal); }
+:is(.sdk-space-mark, .sdk-space-card, .space-choice)[data-tone="purple"] { --space-tone: var(--tint-purple); }
+:is(.sdk-space-mark, .sdk-space-card, .space-choice)[data-tone="red"] { --space-tone: var(--tint-red); }
+:is(.sdk-space-mark, .sdk-space-card, .space-choice)[data-tone="orange"] { --space-tone: var(--tint-orange); }
+:is(.sdk-space-mark, .sdk-space-card, .space-choice)[data-tone="pink"] { --space-tone: var(--tint-pink); }
+:is(.sdk-space-card, .space-choice) {
   --space-cover: color-mix(in srgb, var(--space-tone) 18%, var(--surface-card));
   --space-wash: color-mix(in srgb, var(--space-tone) 10%, var(--surface-card));
 }
@@ -1420,9 +1422,8 @@
 
 .sdk-space-covers, .sdk-space-deck { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .sdk-space-covers { gap: var(--space-2); }
-.sdk-space-deck { padding: var(--space-1) 0; }
 
-/* The cover card */
+/* The card */
 .sdk-space-card {
   position: relative;
   overflow: hidden;
@@ -1432,8 +1433,8 @@
   transition: box-shadow 0.15s;
 }
 .sdk-space-card:is(:hover, :focus-within) { box-shadow: var(--nav-card-lift); }
-.sdk-space-card-link { display: block; color: inherit; text-decoration: none; }
-.sdk-space-card-link:hover, .sdk-space-deck-link:hover { color: inherit; text-decoration: none; } /* the lift says it; a page's link colour does not reach the card */
+.sdk-space-card-link { display: flow-root; color: inherit; text-decoration: none; }
+.sdk-space-card-link:hover { color: inherit; text-decoration: none; } /* the lift says it; a page's link colour does not reach the card */
 .sdk-space-card-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .sdk-space-card-cover {
   position: relative;
@@ -1453,7 +1454,7 @@
 .sdk-space-card-icon { position: absolute; top: 2px; right: -6px; font-size: calc(var(--text-40) + var(--text-22)); line-height: 1; color: color-mix(in srgb, var(--space-tone) 32%, transparent); }
 .sdk-space-card-count { top: var(--space-2); right: auto; left: 10px; }
 /* Open, the cover is the picture, the count and the name: the mark is drawn only folded (the 56px column's whole card). */
-.sdk-space-covers:not(.is-folded) .sdk-space-card-cover > .sdk-space-mark { display: none; }
+:is(.sdk-space-covers, .sdk-space-deck):not(.is-folded) .sdk-space-card-cover > .sdk-space-mark { display: none; }
 .sdk-space-card-name {
   position: relative;
   min-width: 0;
@@ -1464,7 +1465,8 @@
   overflow-wrap: anywhere;
 }
 .sdk-space-card-body { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-0) var(--space-3) var(--space-2); } /* 6px under the cover, its inset counted */
-.sdk-space-card-line, .sdk-space-deck-line {
+.sdk-space-card-body:not(:has(> .sdk-space-card-line:not(:empty), > .sdk-space-here)) { display: none; } /* no words and no one here: no empty line */
+.sdk-space-card-line {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -1477,67 +1479,70 @@
 }
 .sdk-space-card-line b { font-weight: 700; color: var(--ink-chosen); }
 .sdk-space-here { --av-surface: var(--surface-card); --av-ring-w: 2px; flex: none; display: inline-flex; align-items: center; gap: var(--space-1); color: var(--space-muted); font-size: var(--text-11); font-weight: 600; }
-.sdk-space-here .sdk-dot, .sdk-space-deck-dot[data-here] { background: var(--status-ok-fill); }
+.sdk-space-here .sdk-dot { background: var(--status-ok-fill); }
 .sdk-space-here .sdk-avatar-stack { --av-overlap: calc(var(--space-1) * -1); }
 
-/* The deck: rows 56px high, each over the one above by 24px. The first row, and the one row reached for (.is-shown, space-card.js
-   showDeckRow), show in full: the row after it starts 4px under it, so it and the rows after it move down; the rows above stay. */
-.sdk-space-deck-row {
-  position: relative;
-  border-radius: var(--radius-large);
-  background: var(--space-cover);
-  box-shadow: 0 -1px 3px var(--shadow-color);
-  transition: margin 0.18s, box-shadow 0.15s;
+/* The deck: the same card at two smaller sizes. The first row, and the one row reached for (.is-shown, space-card.js showDeckRow), is
+   medium: a 48px cover and its line. The others are short: a 36px cover (44px in all) with the name at its top, each over the one
+   above by 8px. A row that shows grows from its top, and the rows after it move down by as much; the rows above stay. Everything that
+   moves takes one time and curve (--deck-t), so a row reached for from the one above is under the pointer all the way. */
+.sdk-space-deck {
+  --deck-t: 0.18s ease;
+  padding: 0;
 }
-.sdk-space-deck-row + .sdk-space-deck-row { margin-top: -24px; }
-.sdk-space-deck-row:is(:first-child, .is-shown) + .sdk-space-deck-row { margin-top: var(--space-1); }
-.sdk-space-deck-row:is(:hover, :focus-within) { z-index: 2; box-shadow: var(--nav-card-lift); }
-.sdk-space-deck-link {
-  box-sizing: border-box;
-  min-height: 56px;
-  display: flex;
+.sdk-space-deck-row { transition: margin var(--deck-t), box-shadow 0.15s; }
+.sdk-space-deck-row + .sdk-space-deck-row { margin-top: calc(var(--space-2) * -1); }
+.sdk-space-deck-row:is(:first-child, .is-shown) + .sdk-space-deck-row { margin-top: var(--space-2); }
+.sdk-space-deck-row:is(:hover, :focus-within) { z-index: 2; }
+.sdk-space-deck-row .sdk-space-card-cover {
+  min-height: 0;
+  height: 48px;
   align-items: flex-start;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border-radius: inherit;
-  color: inherit;
-  text-decoration: none;
+  padding: calc(var(--space-5) + var(--space-0)) var(--space-3) 0; /* the name's foot 8px over the cover's, as on the big card; from the top, so it slides */
+  transition: height var(--deck-t), padding var(--deck-t);
 }
-.sdk-space-deck-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
-.sdk-space-deck-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.sdk-space-deck-name {
+.sdk-space-deck-row .sdk-space-card-icon { top: 0; font-size: calc(var(--text-40) + var(--space-2)); transition: font-size var(--deck-t); }
+.sdk-space-deck-row .sdk-space-card-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: var(--font-display);
-  font-size: var(--text-14);
-  font-weight: 700;
-  line-height: 1.2;
+  padding-bottom: var(--space-1); /* room for a g's tail, which the line's own height would cut */
+  font-size: calc(var(--text-14) + 1px);
+  transition: font-size var(--deck-t);
 }
-.sdk-space-deck-row:not(:first-child, :last-child, .is-shown) .sdk-space-deck-line { visibility: hidden; }
-.sdk-space-deck-dot { align-self: center; }
+.sdk-space-deck-row .sdk-space-card-body {
+  box-sizing: border-box;
+  height: calc(var(--space-6) + var(--space-0));
+  transition: height var(--deck-t), padding var(--deck-t), opacity var(--deck-t);
+}
+.sdk-space-card-live { position: relative; margin-top: var(--space-0); }
+.sdk-space-deck-row:is(:first-child, .is-shown) .sdk-space-card-live { display: none; } /* the line says it */
+.sdk-space-deck-row:not(:first-child, .is-shown) .sdk-space-card-cover { height: 36px; padding-top: calc(var(--space-1) + var(--space-0)); }
+.sdk-space-deck-row:not(:first-child, .is-shown) .sdk-space-card-icon { font-size: calc(var(--text-40) + var(--space-1)); }
+.sdk-space-deck-row:not(:first-child, .is-shown) .sdk-space-card-name { font-size: var(--text-14); }
+.sdk-space-deck-row:not(:first-child, .is-shown) .sdk-space-card-body { height: 0; padding-block: 0; opacity: 0; overflow: hidden; }
 
-/* Folded, 56px: the cover cards are marks with their badges; the deck is overlapping initials, shown one at a time the same way */
+/* Folded, 56px: a card is its mark, the one place the initial shows: with its badge for a big card, small and overlapping for the deck,
+   shown one at a time the same way */
 .sdk-space-covers.is-folded { align-items: center; gap: var(--space-2); padding: var(--space-1) 0; }
-.sdk-space-covers.is-folded .sdk-space-card { overflow: visible; width: 34px; background: none; box-shadow: none; }
-.sdk-space-covers.is-folded .sdk-space-card-cover { min-height: 0; margin: 0; padding: 0; border-radius: 0; background: none; overflow: visible; }
-.sdk-space-covers.is-folded :is(.sdk-space-card-icon, .sdk-space-card-count, .sdk-space-card-name, .sdk-space-card-body) { display: none; }
+:is(.sdk-space-covers, .sdk-space-deck).is-folded .sdk-space-card { overflow: visible; width: 34px; background: none; box-shadow: none; }
+:is(.sdk-space-covers, .sdk-space-deck).is-folded .sdk-space-card .sdk-space-card-cover { min-height: 0; height: auto; margin: 0; padding: 0; border-radius: 0; background: none; overflow: visible; }
+:is(.sdk-space-covers, .sdk-space-deck).is-folded .sdk-space-card :is(.sdk-space-card-icon, .sdk-space-card-count, .sdk-space-card-name, .sdk-space-card-live, .sdk-space-card-body) { display: none; }
 .sdk-space-covers.is-folded .sdk-space-mark { --mk: 34px; }
 .sdk-space-deck.is-folded { align-items: center; padding: var(--space-1) 0; }
-.sdk-space-deck.is-folded .sdk-space-deck-row { width: auto; background: none; box-shadow: none; }
+.sdk-space-deck.is-folded .sdk-space-deck-row { width: auto; }
 .sdk-space-deck.is-folded .sdk-space-deck-row + .sdk-space-deck-row { margin-top: calc((var(--space-4) + var(--space-0)) * -1); }
 .sdk-space-deck.is-folded .sdk-space-deck-row:is(:first-child, .is-shown) + .sdk-space-deck-row { margin-top: 2px; }
-.sdk-space-deck.is-folded .sdk-space-deck-link { min-height: 0; padding: var(--space-1); justify-content: center; }
-.sdk-space-deck.is-folded :is(.sdk-space-deck-text, .sdk-space-deck-dot) { display: none; }
+.sdk-space-deck.is-folded .sdk-space-card-link { display: flex; align-items: center; justify-content: center; padding: var(--space-1); }
 .sdk-space-deck.is-folded .sdk-space-mark { box-shadow: 0 0 0 2px var(--space-ring, var(--surface-card)); }
 .sdk-space-deck.is-folded .sdk-space-deck-row:has(.sdk-space-mark-dot) { z-index: 1; } /* the green dot is not hidden by the next row */
 .sdk-space-deck.is-folded .sdk-space-deck-row:is(:hover, :focus-within) .sdk-space-mark { box-shadow: var(--nav-card-lift); }
 
 @media (prefers-reduced-motion: reduce) {
-  .sdk-space-card, .sdk-space-deck-row { transition: none; }
+  .sdk-space-card, .sdk-space-deck-row, .sdk-space-deck-row :is(.sdk-space-card-cover, .sdk-space-card-icon, .sdk-space-card-name, .sdk-space-card-body) { transition: none; }
 }
 @media (pointer: coarse) {
-  .sdk-space-deck.is-folded .sdk-space-deck-link { min-height: 44px; min-width: 44px; }
+  .sdk-space-deck.is-folded .sdk-space-card-link { min-height: 44px; min-width: 44px; }
   .sdk-space-covers.is-folded .sdk-space-card { min-height: 44px; display: flex; align-items: center; justify-content: center; width: 44px; }
 }
 /* spacecard:end */

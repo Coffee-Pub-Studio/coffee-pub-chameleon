@@ -60,7 +60,6 @@ export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', 
     const { cover, deck } = splitSpaces(list);
     spaceNav.showSpaces({
       inProject: held,
-      word: word('space', { many: true, cap: true }),
       many: word('space', { many: true }),
       one: word('space'),
       aOne: word('space', { a: true, cap: true }),

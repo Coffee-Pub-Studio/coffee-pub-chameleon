@@ -264,7 +264,7 @@ try {
           // Among the left column's projects (its cards and the deck), on the next page.
           if (width > 640) {
             const again = await open('/', 'sam', width, mode);
-            await again.waitFor('.space-nav-spaces :is(.sdk-space-card-name, .sdk-space-deck-name)', name);
+            await again.waitFor('.space-nav-spaces .sdk-space-card-name', name);
             await again.close();
           }
         });
