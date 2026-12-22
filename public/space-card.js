@@ -1,4 +1,4 @@
-// A space's cover card and the deck, drawn from plain data (documentation/plans/plan-left-nav-cards.md, "Shared drawn pieces").
+// A space's card and the deck, drawn from plain data (documentation/plans/plan-left-nav-cards.md, "Shared drawn pieces").
 // The styles are the spacecard block of public/sdk/system.css; this file only draws the markup and shows the deck's rows one at a time.
 // Nothing draws a project card or deck by hand: the left column, and the Design System page, call these.
 //
@@ -12,7 +12,7 @@
 //   here    how many people are here now; faces are their initials (up to three are drawn)
 //   inCall  a call is live there
 //   href    where the card goes; with `onOpen` in the options the link calls it instead
-// Options: { onOpen, folded, iconClasses }. `iconClasses(id)` gives the full class list for an icon id (brand.js's iconClasses, which
+// Options: { onOpen, folded, iconClasses, row }. `row` draws the card as a deck row (drawSpaceDeckRow). `iconClasses(id)` gives the full class list for an icon id (brand.js's iconClasses, which
 // reads the admin's icon list); without it a plain solid name is assumed, as on the Design System page, which has no list.
 
 export const TONES = ['gold', 'blue', 'green', 'teal', 'purple', 'red', 'orange', 'pink'];
@@ -29,7 +29,7 @@ export function initialOf(name) {
 export const needCount = (p) => (typeof p.needs === 'number' ? p.needs : p.needs ? 1 : 0);
 export const needsWords = (n) => (n === 1 ? '1 needs you' : `${n} need you`);
 
-// A project is a full cover card only when it needs the person or a call is live there; the rest are the deck. Order is kept.
+// A project is a big card only when it needs the person or a call is live there; the rest are the deck. Order is kept.
 export function splitSpaces(list) {
   const cover = [];
   const deck = [];
@@ -56,7 +56,7 @@ function el(tag, cls, text) {
 const hidden = (e) => { e.setAttribute('aria-hidden', 'true'); return e; };
 
 // The mark: the picture, else the letter on the space's tone. `size` is 'sm' (22px, a deck row), '' (28px) or 'lg' (34px).
-// The badge and the green dot are drawn always and show only when the list is folded.
+// The badge and the green dot are drawn always and show only when the list is folded, as the mark itself does.
 export function drawSpaceMark(p, { size = '' } = {}) {
   const m = hidden(el('span', `sdk-space-mark${size ? ` sdk-space-mark-${size}` : ''}`));
   if (TONES.includes(p.tone)) m.dataset.tone = p.tone;
@@ -84,9 +84,22 @@ function link(cls, p, opts) {
   return a;
 }
 
-// One cover card: an <li> holding one link.
+function hereNow(p, cls, faces = []) {
+  const here = el('span', cls);
+  here.append(el('span', 'sdk-dot'));
+  if (faces.length) {
+    const stack = el('span', 'sdk-avatar-stack');
+    for (const f of faces) stack.append(el('span', 'sdk-avatar sdk-avatar-20', f));
+    here.append(stack);
+  } else here.append(document.createTextNode(String(p.here)));
+  return here;
+}
+
+// One project's card: an <li> holding one link. There is one card, and its size is the only thing that says how much the project
+// needs the person (Thomas, 2026-12-22): big (a 64px cover) here; as a deck row (drawSpaceDeckRow) medium when it shows, else short.
 export function drawSpaceCard(p, opts = {}) {
-  const li = el('li', 'sdk-space-card');
+  const row = Boolean(opts.row);
+  const li = el('li', `sdk-space-card${row ? ' sdk-space-deck-row' : ''}`);
   if (TONES.includes(p.tone)) li.dataset.tone = p.tone;
   li.dataset.spaceId = p.id;
   const a = link('sdk-space-card-link', p, opts);
@@ -97,49 +110,28 @@ export function drawSpaceCard(p, opts = {}) {
     cover.append(i);
   }
   const n = typeof p.count === 'number' ? p.count : needCount(p);
-  if (n > 0) cover.append(hidden(el('span', 'sdk-badge-micro sdk-space-card-count', String(n))));
-  cover.append(drawSpaceMark(p), el('span', 'sdk-space-card-name', p.name));
+  if (n > 0 && !row) cover.append(hidden(el('span', 'sdk-badge-micro sdk-space-card-count', String(n))));
+  cover.append(drawSpaceMark(p, { size: row ? 'sm' : '' }), el('span', 'sdk-space-card-name', p.name));
+  if (row && p.here > 0) cover.append(hidden(hereNow(p, 'sdk-space-here sdk-space-card-live'))); // short, there is no line: who is here follows the name
   const body = hidden(el('span', 'sdk-space-card-body'));
   const line = el('span', 'sdk-space-card-line');
   const need = needCount(p);
   if (need > 0) line.append(el('b', '', needsWords(need)));
   if (p.line) line.append(document.createTextNode(need > 0 ? ` · ${p.line}` : p.line));
   body.append(line);
-  if (p.here > 0) {
-    const here = el('span', 'sdk-space-here');
-    here.append(el('span', 'sdk-dot'));
-    const faces = (p.faces || []).slice(0, 3);
-    if (faces.length) {
-      const stack = el('span', 'sdk-avatar-stack');
-      for (const f of faces) stack.append(el('span', 'sdk-avatar sdk-avatar-20', f));
-      here.append(stack);
-    } else here.append(document.createTextNode(String(p.here)));
-    body.append(here);
-  }
+  if (p.here > 0) body.append(hereNow(p, 'sdk-space-here', (p.faces || []).slice(0, 3)));
   a.append(cover, body);
   li.append(a);
   return li;
 }
 
-// One deck row: an <li> holding one link (the column keeps its rows by id and moves them, so it draws them one at a time).
-export function drawSpaceDeckRow(p, opts = {}) {
-  const li = el('li', 'sdk-space-deck-row');
-  if (TONES.includes(p.tone)) li.dataset.tone = p.tone;
-  li.dataset.spaceId = p.id;
-  const a = link('sdk-space-deck-link', p, opts);
-  const text = hidden(el('span', 'sdk-space-deck-text'));
-  text.append(el('span', 'sdk-space-deck-name', p.name), el('span', 'sdk-space-deck-line', p.line || ''));
-  a.append(drawSpaceMark(p, { size: 'sm' }), text);
-  if (needCount(p) > 0) a.append(hidden(el('span', 'sdk-dot sdk-space-deck-dot')));
-  else if (p.here > 0) { const d = hidden(el('span', 'sdk-dot sdk-space-deck-dot')); d.dataset.here = ''; a.append(d); }
-  li.append(a);
-  return li;
-}
+// One deck row: the same card, short until it shows (the column keeps its rows by id and moves them, so it draws them one at a time).
+export const drawSpaceDeckRow = (p, opts = {}) => drawSpaceCard(p, { ...opts, row: true });
 
 // ---- the deck's rows, shown one at a time ----
-// Each row after the first lies over the one above it, so only its top shows. The first row is shown in full at rest (the most
+// Each row after the first is short and lies over the foot of the one above it. The first row is the medium card at rest (the most
 // relevant, Today's order). Reaching for a row (the pointer on it, keyboard focus in it, or a first tap on touch) shows that row
-// alone in full: the rows lying over it move down just far enough to uncover it, the rows above it do not move and the others
+// alone as the medium card: it grows, the rows after it move down by as much, the rows above it do not move and the others
 // stay stacked. Leaving the deck, focus leaving it, Escape or a tap elsewhere stacks it again. Nothing is scrolled: a row that is
 // shown never moves the rows above it, so the row under the pointer stays under it.
 const decks = new Set(); // every deck drawn that is still on the page (for the tap elsewhere)
@@ -170,7 +162,7 @@ function bindDeck(deck) {
   bindTapElsewhere();
   const rowOf = (n) => (n && n.closest ? n.closest('.sdk-space-deck-row') : null);
   let touchFirst = false;
-  // The pointer: the row it is on is shown; in the 4px between two rows nothing changes.
+  // The pointer: the row it is on is shown; in the gap under a shown row nothing changes.
   deck.addEventListener('pointerover', (ev) => {
     if (ev.pointerType === 'touch') return;
     const r = rowOf(ev.target);
@@ -200,7 +192,7 @@ function bindDeck(deck) {
   }, true);
 }
 
-// The deck: a <ul> named by `label` ("Other projects"), one row each. `folded` draws the 56px column's initials.
+// The deck: a <ul> named by `label` ("Everything else"), one row each. `folded` draws the 56px column's initials.
 export function drawSpaceDeck(list, opts = {}) {
   const deck = el('ul', `sdk-space-deck${opts.folded ? ' is-folded' : ''}`);
   if (opts.label) deck.setAttribute('aria-label', opts.label);

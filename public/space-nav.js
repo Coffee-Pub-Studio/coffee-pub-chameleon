@@ -10,9 +10,9 @@
 //      project it opens the view out of a project in place (aria-expanded; again, Escape, or a pick closes it);
 //   2. the projects (showSpaces), straight on the page's colour (decision 19, no card holding cards), scrolling as one, its
 //      scrollbar not drawn, so the inset is the same on both edges:
-//      - not in a project: Find (from FIND_FROM projects), the cover cards of the projects that need the person or have a call
-//        live, then "Other <spaces>" with how many, and the deck of the quiet ones (or, with none, an empty card), then "You can
-//        join": the spaces they may join or ask to enter;
+//      - not in a project: Find (from FIND_FROM projects), "Needs you" with how many, over the big cards of the projects that need the
+//        person or have a call live (with none, "Nothing needs you"), then "Everything else" with how many, over the deck: one medium
+//        card, then short rows (or, with no projects at all, an empty card), then "You can join": the spaces they may join or ask to enter;
 //      - in a project: the card is the project's: its cover, its menu button (Leave <space>) and its workspaces (`layout-tabs`,
 //        space.js, held in the card: hold). No deck and no other project's card. With All projects open, the view above, and
 //        "+ New <space>" after the deck.
@@ -168,7 +168,9 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
       <div class="space-nav-spaces" id="space-nav-spaces" hidden>
         <div class="space-nav-find" hidden><span class="sdk-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" id="space-nav-find" autocomplete="off" spellcheck="false" maxlength="60"></span></div>
         <p class="space-nav-nomatch" hidden></p>
-        <p class="space-nav-label space-nav-deck-label" hidden><span class="space-nav-deck-word"></span><span class="space-nav-deck-count" aria-hidden="true"></span></p>
+        <p class="space-nav-label space-nav-group-label space-nav-need-label" hidden><span>Needs you</span><span class="space-nav-group-count" aria-hidden="true"></span></p>
+        <p class="space-nav-nothing" hidden>Nothing needs you</p>
+        <p class="space-nav-label space-nav-group-label space-nav-deck-label" hidden><span>Everything else</span><span class="space-nav-group-count" aria-hidden="true"></span></p>
         <div class="space-nav-empty" hidden><p class="space-nav-empty-title"></p><p class="space-nav-empty-line"></p></div>
         <button type="button" class="core-link space-nav-row space-nav-add-space" id="space-nav-add-space" hidden><i class="fa-solid fa-plus fa-fw" aria-hidden="true"></i><span class="core-label"></span></button>
         <p class="space-nav-label space-nav-join-label" hidden>You can join</p>
@@ -228,7 +230,10 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
   const current = body.querySelector('.space-nav-current');
   const spacesEl = body.querySelector('.space-nav-spaces');
   const deckLabel = spacesEl.querySelector('.space-nav-deck-label');
-  const deckCount = deckLabel.querySelector('.space-nav-deck-count');
+  const deckCount = deckLabel.querySelector('.space-nav-group-count');
+  const needLabel = spacesEl.querySelector('.space-nav-need-label');
+  const needGroupCount = needLabel.querySelector('.space-nav-group-count');
+  const nothing = spacesEl.querySelector('.space-nav-nothing');
   const empty = spacesEl.querySelector('.space-nav-empty');
   const newButton = spacesEl.querySelector('#space-nav-add-space');
   const joinLabel = spacesEl.querySelector('.space-nav-join-label');
@@ -245,12 +250,12 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
     if (inProject && allOpen) setAllOpen(false);
     acts.onOpenSpace?.(p, event);
   };
-  const covers = drawSpaceCovers([], { keep: true, onOpen: open });
+  const covers = drawSpaceCovers([], { keep: true, onOpen: open, label: 'Needs you' });
   covers.hidden = true;
-  const deck = drawSpaceDeck([], { onOpen: open });
+  const deck = drawSpaceDeck([], { onOpen: open, label: 'Everything else' });
   deck.hidden = true;
   deckLabel.after(deck);
-  noMatch.after(covers); // Find, its "no match" line, then the cover cards
+  nothing.after(covers); // Find, its "no match" line, then "Needs you" over the big cards, or "Nothing needs you"
   newButton.addEventListener('click', () => acts.onNewSpace?.(newButton));
   joinsEl.addEventListener('click', (event) => {
     const b = event.target.closest('button[data-join]');
@@ -415,10 +420,14 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
     const before = new Map();
     for (const kind of ['cover', 'deck']) for (const [id, rec] of kept[kind]) before.set(rec.el, rec.el.getBoundingClientRect().top);
     placeAll(covers, cover, 'cover', (p) => drawSpaceCard(p, { onOpen: open, iconClasses }));
-    placeAll(deck, quiet, 'deck', (p) => drawSpaceDeckRow(p, { onOpen: open }));
+    placeAll(deck, quiet, 'deck', (p) => drawSpaceDeckRow(p, { onOpen: open, iconClasses }));
     covers.hidden = !cover.length;
     deck.hidden = !quiet.length;
-    deckLabel.hidden = !quiet.length || !cover.length; // with no cover cards the deck is the whole list: "Other" would say nothing
+    // The two labels are always shown, a 0 too (while finding, only one with a match).
+    needLabel.hidden = q ? !cover.length : !total;
+    deckLabel.hidden = q ? !quiet.length : !total;
+    nothing.hidden = Boolean(q || !total || cover.length);
+    needGroupCount.textContent = String(cover.length);
     deckCount.textContent = String(quiet.length);
     if (!reduced()) {
       for (const [node, top] of before) {
@@ -448,14 +457,13 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
 
   // The projects, from left-column.js:
   //   inProject  a project is open and the page holds it (its card and workspaces are drawn); else the view out of a project
-  //   word       the space word's plural ("Projects", the cover cards' list name); many, as words run ("projects"); one, the space word; aOne,
-  //              with its article to start a line ("A project")
+  //   many       the space word's plural as words run ("projects"); one, the space word; aOne, with its article to start a line ("A project")
   //   mark       "N need you" ('' for none), on All projects
   //   selected   out of a project, All projects is the row selected (where Today would be: the view out of a project is its view)
   //   cover, deck  the cover cards and the deck rows, in attention order (public/space-card.js's data)
   //   current    the open project's card data (inProject)
   //   joins      the "You can join" rows; mayMake: "+ New <space>" is drawn; loaded: the list has been read (no empty card before)
-  function showSpaces({ inProject: inside = false, word = '', many = '', one = '', aOne = '', mark = '', selected = false, cover = [], deck: quiet = [], current: here = null, joins = [], mayMake = false, loaded = false } = {}) {
+  function showSpaces({ inProject: inside = false, many = '', one = '', aOne = '', mark = '', selected = false, cover = [], deck: quiet = [], current: here = null, joins = [], mayMake = false, loaded = false } = {}) {
     if (inProject !== Boolean(inside)) { inProject = Boolean(inside); if (!inProject) setAllOpen(false); }
     listed = true;
     allSelected = Boolean(selected);
@@ -472,9 +480,6 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
     total = cover.length + quiet.length;
     noMatch.textContent = `No ${words.one} matches`;
     paintFind();
-    deckLabel.querySelector('.space-nav-deck-word').textContent = `Other ${many}`;
-    deck.setAttribute('aria-label', `Other ${many}`);
-    covers.setAttribute('aria-label', word);
     const none = loaded && !cover.length && !quiet.length;
     empty.hidden = !none;
     empty.querySelector('.space-nav-empty-title').textContent = `No ${many} yet`;
