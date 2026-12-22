@@ -43,7 +43,7 @@ const { pageAnchor, profileEntries, seesUpdates, mayMakeSpace, hostConsoleUrl, s
 const spaceNavCopy = path.join(tmp, 'space-nav.mjs');
 fs.copyFileSync(path.join(ROOT, 'public/space-nav.js'), spaceNavCopy);
 fs.copyFileSync(path.join(ROOT, 'public/space-card.js'), path.join(tmp, 'space-card.js')); // the cards and the deck it draws, imported from beside it
-const { NAV_KEY, NAV_FOLD_QUERY, readNavFold, navFolded, foldWords, menuCaretHtml, FIND_FROM, findMatches } = await import(pathToFileURL(spaceNavCopy).href);
+const { NAV_KEY, NAV_FOLD_QUERY, readNavFold, navFolded, foldWords, menuCaretHtml, menuMoreHtml, FIND_FROM, findMatches } = await import(pathToFileURL(spaceNavCopy).href);
 // The server's presence by membership (plan-primary-nav.md, step 3), so the pages' reading is held against the real answer.
 const { presenceView } = createRequire(import.meta.url)('../server/presence-view.js');
 fs.rmSync(tmp, { recursive: true, force: true });
@@ -539,20 +539,27 @@ test('the tab menu (plan-workspaces.md, decisions 40 and 44; Thomas, 2026-11-24)
   assert.ok(!/modules-toggle/.test(space), 'no #modules-toggle');
   assert.ok(!/id: 'layout-menu'|openLayoutMenu|layoutButtonShown/.test(space), 'no Layout button');
   assert.match(space, /caret\.className = 'layout-tab-menu';\n\s*caret\.dataset\.tabMenu = t\.layout;/, 'an editable tab wears a caret');
-  // One caret for every control that opens a menu in the left nav (Thomas, 2026-12-04): the project's cover card's menu (Leave,
-  // plan-left-nav-cards.md), each workspace's menu and the phone's top-bar switcher draw space-nav.js's menuCaretHtml (the
-  // small filled triangle); a chevron means expand or collapse and is never drawn for these, so they cannot drift apart.
+  // One "..." for every menu of a thing in the left nav (Thomas, 2026-12-21, "replace the chevrons with the mouseover ..."): the
+  // project's cover card's menu (Leave, plan-left-nav-cards.md) and each workspace's menu draw space-nav.js's menuMoreHtml, shown
+  // while the pointer or the keyboard is on it; the phone's top-bar switcher keeps menuCaretHtml (the small filled triangle). A
+  // chevron means expand or collapse and is never drawn for these, so they cannot drift apart.
   {
     const navSrc = fs.readFileSync(path.join(ROOT, 'public/space-nav.js'), 'utf8');
     assert.match(menuCaretHtml('space-switcher-caret'), /^<i class="fa-solid fa-caret-down fa-fw space-switcher-caret" aria-hidden="true"><\/i>$/, 'the shared caret is the switcher\'s fa-caret-down');
-    assert.match(space, /import \{ createSpaceNav, menuCaretHtml \} from '\/space-nav\.js';/, 'space.js takes the caret from the left nav\'s piece');
+    assert.match(space, /import \{ createSpaceNav, menuCaretHtml, menuMoreHtml \} from '\/space-nav\.js';/, 'space.js takes the caret and the "..." from the left nav\'s piece');
+    assert.equal(menuMoreHtml(), '<i class="fa-solid fa-ellipsis fa-fw" aria-hidden="true"></i>', 'the shared "..." is fa-ellipsis');
     assert.match(space, /spaceSwitcherButton\.innerHTML = [^\n]*menuCaretHtml\('space-switcher-caret'\);/, 'the switcher draws the shared caret');
-    assert.match(space, /caret\.innerHTML = menuCaretHtml\(\);/, 'each workspace row\'s menu draws the shared caret');
+    assert.match(space, /caret\.innerHTML = menuMoreHtml\(\);/, 'each workspace row\'s menu draws the shared "..."');
     assert.ok(!/space-nav-new/.test(navSrc), 'no New workspace row, caret or menu button is drawn in the list');
     const cssSrc = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
-    assert.match(navSrc, /cardMenu\.innerHTML = menuCaretHtml\('space-nav-card-caret'\);/, 'the project\'s cover card\'s menu draws the shared caret');
-    assert.match(cssSrc, /\.space-nav-card-menu \{[^}]*color: var\(--text-muted\);[^}]*\}\n\n[\s\S]*?\.space-nav-card-caret \{\n\s*font-size: var\(--text-11\);/, 'the card\'s caret is the rows\' size and colour');
-    assert.match(cssSrc, /\.layout-tabs > \.layout-tab-menu \{[^}]*color: var\(--text-muted\);[^}]*font-size: var\(--text-11\);/, 'a row\'s menu is the same 11px muted caret');
+    assert.match(navSrc, /cardMenu\.innerHTML = menuMoreHtml\(\);/, 'the project\'s cover card\'s menu draws the shared "..."');
+    assert.match(cssSrc, /\.space-nav-card-menu \{[^}]*color: var\(--text-muted\);[^}]*font-size: var\(--text-13\);/, 'the card\'s "..." is the rows\' size and colour');
+    assert.match(cssSrc, /\.layout-tabs > \.layout-tab-menu \{[^}]*color: var\(--text-muted\);/, 'a row\'s menu is muted');
+    assert.match(cssSrc, /\.space-nav \.space-nav-list > \.layout-tabs > \.layout-tab-menu \{\n\s*font-size: var\(--text-13\);\n\s*opacity: 0;/, 'in the left nav a row\'s "..." is 13px and not shown at rest (it keeps its place)');
+    for (const shown of [':is(:hover, :focus-visible) + .layout-tab-menu', ':is(:hover, :focus-visible) + .layout-tab-side + .layout-tab-menu', '.layout-tab-side:is(:hover, :focus-visible, [aria-expanded="true"]) + .layout-tab-menu', '.layout-tab-menu:is(:hover, :focus-visible, [aria-expanded="true"])']) {
+      assert.ok(cssSrc.includes(`.space-nav .space-nav-list > .layout-tabs > ${shown.startsWith(':') ? '.layout-tab' : ''}${shown}`), `a row's "..." shows: ${shown}`);
+    }
+    assert.match(cssSrc, /@media \(pointer: coarse\) \{\n\s*\.space-nav \.space-nav-list > \.layout-tabs > \.layout-tab-menu \{\n\s*opacity: 1;/, 'always on a touch screen');
     const rowCaret = space.slice(space.indexOf("caret.className = 'layout-tab-menu';"), space.indexOf('return [b, side, caret];'));
     assert.ok(rowCaret.length > 50 && !/chevron/.test(rowCaret.replace(/\/\/[^\n]*/g, '')) && !/chevron-down/.test(navSrc), 'no chevron on a workspace row\'s menu');
   }
@@ -3174,19 +3181,18 @@ test('the left nav (plan-left-nav-layout.md, step 4; Model 6; plan-left-nav-card
   // The stylesheet: its width token, never at 640px and below, the top bar's breadcrumb not drawn beside it.
   const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
   assert.match(css, /--space-nav-w: 248px;/);
-  assert.match(css, /\.space-nav \{[^}]*width: var\(--space-nav-w\);[^}]*background: var\(--surface-page\);/, 'the page\'s colour, the projects\' cards straight on it (Thomas, 2026-12-21: no outer card)');
+  assert.match(css, /\.space-nav \{\n\s*--space-nav-fill: color-mix\(in srgb, var\(--wash-ink\) 14%, var\(--surface-page\)\);[^}]*width: var\(--space-nav-w\);[^}]*background: var\(--space-nav-fill\);/, 'one slightly tinted fill for the whole rail, the projects\' cards straight on it (Thomas, 2026-12-21: no outer card; one colour, the Today band\'s)');
   assert.match(css, /@media \(max-width: 640px\) \{\n\s*\.space-nav \{\n\s*display: none;/, 'no nav on a phone (step 6 draws it as the drawer)');
 });
 
-test('the left nav\'s surface (the corrected rail Thomas approved, 2026-12-21): the Today area a slightly tinted band with a 1px divider under it holding one white card (your places, a divider, All projects), the projects\' area on the page colour with every card straight on it, the foot a white card; no card holding cards; the same inset on both edges, nothing clipped, the scrollbar not drawn; no head band and no switcher', () => {
+test('the left nav\'s surface (the corrected rail Thomas approved, 2026-12-21, one colour after he tried it): the whole rail one slightly tinted fill with no hairline between its areas; the Today area holding one white card (your places, a divider, All projects), every project\'s card straight on the rail, the foot a white card; no card holding cards; the same inset on both edges, nothing clipped, the scrollbar not drawn; no head band and no switcher', () => {
   const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
   const rule = (sel) => { const at = css.indexOf(`\n${sel} {`); assert.ok(at >= 0, `${sel} is a rule`); return css.slice(at, css.indexOf('}', at)); };
   const nav = rule('.space-nav');
   assert.ok(!/padding|gap|box-shadow/.test(nav), 'the column has no inner padding or gap: its areas meet, parted by their colour and a divider');
   const band = rule('.space-nav > .space-nav-today');
-  assert.match(band, /background: color-mix\(in srgb, var\(--wash-ink\) 14%, var\(--surface-page\)\);/, 'the Today area: a slightly tinted band (the wash ink at 14% over the page)');
-  assert.match(band, /border-bottom: 1px solid var\(--border\);/, 'a 1px neutral divider under it (never a coloured edge)');
-  assert.ok(!/border-radius|box-shadow|border-(left|right|top)/.test(band), 'a band, not a card, with no coloured or side edge');
+  assert.ok(!/background|border(-(top|bottom|left|right))?:/.test(band), 'the Today area is on the rail\'s one fill, with no hairline under it (Thomas, 2026-12-21: "remove the bottom border and make the project area the same color as the top")');
+  assert.ok(!/border-radius|box-shadow/.test(band), 'an area, not a card');
   const card = rule('.space-nav-today-card');
   assert.match(card, /border-radius: var\(--radius-large\);[^}]*background: var\(--surface-card\);[^}]*box-shadow: var\(--nav-card-shadow\);/, 'your places and All projects: one white card, small corners, the cards\' shadow');
   assert.match(rule('.space-nav-divider'), /height: 1px;[^}]*background: var\(--border\);/, 'a neutral divider before All projects');
@@ -3194,7 +3200,9 @@ test('the left nav\'s surface (the corrected rail Thomas approved, 2026-12-21): 
   assert.match(foot, /border-radius: var\(--radius-large\);[^}]*background: var\(--surface-card\);[^}]*box-shadow: var\(--nav-card-shadow\);/, 'the foot: a white card at the bottom');
   assert.ok(!/border-top|border-bottom/.test(foot), 'no band edge on the foot');
   const body = rule('.space-nav-body');
-  assert.match(body, /background: var\(--surface-page\);/, 'the projects\' area on the page colour, set on itself so the phone drawer shows it too');
+  assert.ok(!/background|border(-(top|bottom|left|right))?:/.test(body), 'the projects\' area is on the rail\'s one fill, no colour or edge of its own');
+  assert.match(css, /\.topbar \.links > \.space-nav\.space-nav-drawer:not\(\[hidden\]\) \{[^}]*background: var\(--space-nav-fill\);/, 'the phone drawer is the same one fill');
+  assert.match(css, /\.space-nav-spaces \{\n\s*--space-ring: var\(--space-nav-fill\);/, 'a mark\'s ring is the rail\'s fill');
   assert.ok(!/border-radius|box-shadow/.test(body), 'the projects\' area is not a card (no card holding cards)');
   assert.match(body, /overflow-x: hidden;\n\s*overflow-y: auto;/, 'the projects\' area scrolls as one (decision 15)');
   assert.match(body, /padding: var\(--space-2\);[^}]*scrollbar-width: none;/, 'the scrollbar is not drawn: the cards are inset --space-2 on both edges, nothing clipped at the right');

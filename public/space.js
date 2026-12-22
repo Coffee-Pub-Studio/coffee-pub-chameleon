@@ -2,7 +2,7 @@
 import { Room, RoomEvent, Track, createLocalTracks } from '/lib/livekit-client.esm.mjs';
 import { loadBranding, api, noticeToast, showNote, actionToast, undoToast, renderTopbar, setTopbarLocation, setPresentSpace, setInSpace, closeNavMenu, openSwitcher as openSpaceSwitcher, openDestination, destinationsNow, setColumnOn, refreshNotices, iconClasses, spaceCrumbIcon, hasOwnerRights, word, verb, applyWords, followTheme, getIcons, setSpaceLook, clearSpaceLook } from '/brand.js';
 import { anchorSegments, layoutTabs, layoutIconChoices, iconMatches, gridStep, pageOpens, asidePlaceholder, mayMakeSpace } from '/primary-nav.js';
-import { createSpaceNav, menuCaretHtml } from '/space-nav.js';
+import { createSpaceNav, menuCaretHtml, menuMoreHtml } from '/space-nav.js';
 import { wireLeftColumn, columnDrawer } from '/left-column.js';
 import { drawSpaceMark, TONES } from '/space-card.js';
 import { openPhaseSheet, FACT_CHIPS_HIDDEN_AT } from '/phase-sheet.js';
@@ -4967,7 +4967,7 @@ function startChangeIcon(layoutId) {
 // and its name, `aria-current="page"` and the chosen fill on the one shown; each is a button of its own, reached by Tab in
 // order, shown by Enter or Space. A press shows its workspace as this person left it (canvas.showWorkspace: each remembers
 // this person's own arrangement of it), else as it starts (startOf: a shared one's shape, a module's composite or module
-// docked). A row with something to offer wears one caret (.layout-tab-menu) that opens its one menu (openTabMenu: the
+// docked). A row with something to offer wears one "..." (.layout-tab-menu, shown while the pointer or the keyboard is on the row) that opens its one menu (openTabMenu: the
 // lead, Open for you, Arrange, the workspace's own entries); right-click, the menu key or a long press on the row opens it
 // too. New workspace is the plus in the nav's foot (openNewWorkspaceMenu), not a row. The list scrolls inside the nav; nothing folds into a "...". No workspaces for a guest (decision
 // 14), in an aside, while home is shown, or on a phone (640px and below: the tab bar holds the modules of the workspace
@@ -5096,7 +5096,7 @@ function renderLayoutTabs() {
       b.innerHTML = `<i class="fa-solid fa-${escapeHtml(t.icon)} fa-fw" aria-hidden="true"></i><span class="core-label">${escapeHtml(t.label)}</span>`;
       const side = tabSide(doc, t); // who is on it (its press opens the tab's menu too)
       if (!hasMenu(t.layout)) return [b, side];
-      // A shared workspace's or one added's menu (plan-workspaces.md, decision 40): a caret of its own, after the faces.
+      // A shared workspace's or one added's menu (plan-workspaces.md, decision 40): a "..." of its own, after the faces.
       const caret = doc.createElement('button');
       caret.type = 'button';
       caret.className = 'layout-tab-menu';
@@ -5105,7 +5105,7 @@ function renderLayoutTabs() {
       caret.setAttribute('aria-label', `${t.label} menu`);
       caret.setAttribute('aria-haspopup', 'menu');
       caret.setAttribute('aria-expanded', 'false');
-      caret.innerHTML = menuCaretHtml(); // the switcher's caret (space-nav.js), not a chevron: this opens a menu
+      caret.innerHTML = menuMoreHtml(); // the left nav's "..." (space-nav.js), as the project's card's: this opens a menu
       return [b, side, caret];
     }).flat();
     layoutTabsEl.replaceChildren(...buttons, favoritesNote);
