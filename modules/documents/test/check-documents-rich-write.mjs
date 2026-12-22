@@ -27,7 +27,7 @@
  *    block must be the stored one too (the blank lines as well). A run that does not pass must be of a known class:
  *      lists       two lists of one kind with one mark came to stand side by side: one is written again with another mark
  *      context     a kept block read as it did only because of another block (a link through a definition that was taken out)
- *      place       a kept block cannot stand, as stored, after the block it now follows (indented code after a list)
+ *      place       a kept block cannot stand, as stored, after the block it now follows, or before the block that now follows it (indented code after a list, two indented code blocks side by side)
  *      serialiser  the edited document is one the serialiser cannot write so that it reads back (the mapping's known limit)
  *    Anything else fails the test. Whole-text rewrites are counted, and must be none.
  * 5. THE ACCEPTED CHANGES. An edited block is written exactly as the serialiser writes that block alone.
@@ -367,9 +367,13 @@ function oneEdit(md, table, e) {
     const alone = P(old.text);
     const prev = e.doc.maybeChild(j - 1);
     const after = prev && e.from[j - 1] >= 0 && e.from[j - 1] !== e.from[j] - 1 ? read(`${table.entries[e.from[j - 1]].text}\n\n${old.text}`).doc : null;
+    // The block that now follows it, when it came from elsewhere: the two as stored could read as one (two indented code blocks), so this one is written another way.
+    const next = e.doc.maybeChild(j + 1);
+    const ahead = next && e.from[j + 1] >= 0 && e.from[j + 1] !== e.from[j] + 1 ? read(`${old.text}\n\n${table.entries[e.from[j + 1]].text}`).doc : null;
     if (isList(b) && beside) classes.add('lists');
     else if (!(alone.childCount === 1 && alone.firstChild.eq(old.node))) classes.add('context');
     else if (after && !(after.childCount === 2 && after.child(0).eq(prev) && after.child(1).eq(b))) classes.add('place');
+    else if (ahead && !(ahead.childCount === 2 && ahead.child(0).eq(b) && ahead.child(1).eq(next))) classes.add('place');
     else classes.add('unexplained');
   }
   if (!strict) classes.add('unexplained');
