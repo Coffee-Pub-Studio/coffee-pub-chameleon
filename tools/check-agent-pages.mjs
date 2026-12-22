@@ -597,7 +597,7 @@ async function main() {
       const roles = (await call('admin', 'GET', '/api/roles')).json;
       expect(roles.columns.join() === 'owner,moderator,member,guest,agent', `the server's columns are ${roles.columns}`);
       const neverAgent = new Set(roles.never.agent);
-      const SENTENCE = "An agent deletes only where you tick Delete without asking, and only what it made; anything else waits for a person's approval. With Ask to delete ticked it may ask, and nothing goes until an owner, the admin or that space's moderator approves each one. It never clears a module, changes roles, makes tokens or other agents, changes this environment's settings or billing, uses the host console, works outside its own spaces, or becomes a moderator, owner or admin.";
+      const SENTENCE = "For objects, an agent deletes only where you tick Delete without asking, and only what it made; anything else waits for a person's approval. With Ask to delete ticked it may ask, and nothing goes until an owner, the admin or that space's moderator approves each one. Tags are separate. With \"Rename, recolour and delete a space's tags\" ticked, an agent changes and deletes tags at once, and a deleted tag can't be brought back. It never clears a module, changes roles, makes tokens or other agents, changes this environment's settings or billing, uses the host console, works outside its own spaces, or becomes a moderator, owner or admin.";
       for (const [width, mode] of [[1280, 'dark'], [390, 'dark']]) {
         const t = await open(width, mode, 'admin');
         await go(t, '/admin#roles');
