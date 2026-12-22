@@ -10285,7 +10285,7 @@ setInterval(() => {
 // in the bar for them (`bar`) or a workspace they added, as PUT .../last-layout takes; `stream`
 // is the id the live stream gave (`ready`), else every live stream of theirs there. Members of the space, its owners and
 // the admin; never a guest (403: they have no tabs) nor an agent (403). 200 { layout }, and the space's streams get
-// presence when what they read changed; 400 for an id that is not one; 409 with no live stream of theirs there; 429 past
+// presence when what they read changed; `layout: null` says the page shows no workspace (the Dashboard, which has no tab); 400 for an id that is not one; 409 with no live stream of theirs there; 429 past
 // PRESENCE_CHANGES_PER_MINUTE tab changes in this space. A closed space or an Aside answers as the layouts routes do.
 app.put('/api/spaces/:id/where', (req, res) => {
   const found = layoutSpaceFor(req, res);
@@ -10295,7 +10295,7 @@ app.put('/api/spaces/:id/where', (req, res) => {
   const body = isPlainBody(req.body) ? req.body : {};
   const id = body.layout;
   const me = found.who.user.key;
-  if (!knownTab(found, id)) return res.status(400).json({ error: 'There is no such layout here.' });
+  if (id !== null && !knownTab(found, id)) return res.status(400).json({ error: 'There is no such layout here.' });
   if (body.stream !== undefined && typeof body.stream !== 'string') return res.status(400).json({ error: 'The stream must be the id the live stream gave.' });
   const wait = whereWait(me, found.space.id);
   if (wait) return res.status(429).set('Retry-After', String(wait)).json({ error: 'Too many tab changes. Wait a moment.' });
