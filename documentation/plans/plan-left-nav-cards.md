@@ -18,7 +18,9 @@ cards for each project you belong to down the left", and "we may need to extend 
 want to box us in." The structure is still Model 6 of [plan-top-level-models](plan-top-level-models.md) (one column,
 your places above, the projects below); this plan changes how the project part looks and works, and replaces Model 6's
 dropdown switcher. Steps 1 to 6 are built and merged. The column is 248px wide (Thomas, 2026-12-21), with small corners kept (no pills). The deck
-and rail changes of decisions 18 to 20 (2026-12-21, after he tested the build) are in a try build. Drafted by
+and rail changes of decisions 18 to 20 (2026-12-21, after he tested the build) are in a try build. On 2026-12-22 he
+chose one organising principle for the cards ("Yeah, let's try it"; decisions 21 to 26), which replaces the deck's look and
+spread and the separate cover-card and deck styles; that build is in progress. Drafted by
 product-planner, read as code only against `main` at `00d08694`; no page in the product was looked at live.
 
 The drawn contract is the exploration pages Thomas chose from (single HTML pages the project manager handed him, not in
@@ -56,16 +58,18 @@ What did not exist: a colour per project. Step 1 adds it (built, in review as PR
 
 1. **Cover cards and a deck, out of a project** (Thomas, 2026-12-21, "so these together"). With no project open the
    column shows a full cover card for each project that needs the person, then the quiet projects as a deck: overlapping
-   tinted rows that spread out when the person reaches for them (the spread is replaced by decision 20). Reason: what needs you is loud and whole, the rest is
+   tinted rows that spread out when the person reaches for them (replaced: decision 20 reveals one row; decisions 21 to 24
+   make the rows short versions of the one card and drop the deck's own tint). Reason: what needs you is loud and whole, the rest is
    there and in its colour, and the list is the switcher, the "little cards for each project" he described. This
    supersedes exploration 4, "Cards that open in place" (decided earlier the same day).
 2. **The deck keeps each project's colour** (Thomas, 2026-12-21, "I would expect the stacked cards to retain their
-   color"). A quiet row is tinted with its project's colour, not grey.
+   color"). A quiet row is tinted with its project's colour, not grey. (Replaced by decision 22: a row is a short version of the one
+   card, in the same tone cover, not a separate tinted style.)
 3. **Replaced by decision 20.** ~~The deck grows but keeps the focus on the card chosen~~ (Thomas, 2026-12-21, "It should grow but keep the focus on
    the card you chose"). When the deck spreads, the card under the pointer or with focus stays where it is; the others
    move around it.) The whole deck no longer spreads, so this no longer applies; decision 20 replaced it.
-4. **In a project, one cover card holds its modules, and there is no deck** (as chosen). A plain **All projects** row
-   above the card goes back to the not-in-a-project view and is how a person changes project from inside one.
+4. **In a project, one cover card holds its modules, and there is no deck** (as chosen). A plain **All projects** row,
+   shown only in a project, above the card goes back to the not-in-a-project view and is how a person changes project from inside one.
 5. **The cards replace the dropdown switcher.** The switcher's button and "Choose a <space>" go. What the switcher's
    menu held stays reachable (see "The contract").
 6. **Replaced by decision 19 (the one white padded Projects card is gone).** Both states sat in the same white padded card (Thomas, 2026-12-21, "the same white padding ... much cleaner"):
@@ -89,7 +93,7 @@ What did not exist: a colour per project. Step 1 adds it (built, in review as PR
 14. **The order of the cards changes live** (Thomas, 2026-12-21): a card rises the moment something needs it, but never
     moves a card under the pointer or focus. How it stays usable is in "The contract", "Live order".
 15. **With many quiet projects, the column scrolls as one** (Thomas, 2026-12-21). The deck has no cap and no "N more".
-    Find shows from about 12 projects. Reason: nothing is hidden, and Find handles a long list.
+    Find shows from about 12 projects (replaced by decision 26: from 30). Reason: nothing is hidden, and Find handles a long list.
 16. **A project is a full cover card only when it needs the person or a call is live there** (Thomas, 2026-12-21).
     Everything else is in the deck, including a project where others are just here. Reason: the cover stays a signal.
 17. **Find is in the first build; the wide cover picture comes later** (Thomas, 2026-12-21). Step 6 is in the first
@@ -99,13 +103,40 @@ What did not exist: a colour per project. Step 1 adds it (built, in review as PR
     which project matters most, that one should be open.
 19. **No white padded card around the Projects area** (Thomas, 2026-12-21, after testing the build; replaces decision 6's
     one white padded Projects card). The cover cards, the deck rows, the heading, Find and the open project's card sit
-    directly on the rail. The Today (places) area is told apart from the Projects area by a different background tone and
-    a divider line, never a coloured edge. The column still scrolls as one (decision 15). Reason: a card that holds other
+    directly on the rail. The Today (places) area is told apart from the Projects area by a divider line, never a coloured
+    edge (the different background tone is replaced by decision 28: the rail is one tint). The column still scrolls as one (decision 15). Reason: a card that holds other
     cards made no sense; every card should be right on the rail.
 20. **Hovering a deck row reveals only that row** (Thomas, 2026-12-21, after testing the build; replaces the spread
     behaviour in decisions 1 and 3 and in "The deck"). Hovering, focusing or tapping a row moves down only the rows that
     overlap it, just enough to show it in full. The rows above it and the rest stay stacked. The whole deck no longer
-    spreads. The first row stays open (decision 18). Reason: with the whole deck moving, every card shifted around.
+    spreads. The first row stays open (decision 18). Reason: with the whole deck moving, every card shifted around. Kept by decision 23.
+21. **One principle: the more a project needs you, the bigger it is** (Thomas, 2026-12-22, "Yeah, let's try it", on the
+    planner's proposal). Size is the one thing a person has to learn; the cards no longer carry several unrelated cues
+    (size, style, order, layout) that needed explaining. This replaces the two styles of "cover cards" and "deck" in
+    decisions 1 and 16.
+22. **One card style for every project** (Thomas, 2026-12-22). Every project is the same card: the tone cover with the big
+    faint icon, inside the 4px white inset (decision 27). A deck row is a short version of that card, not a separate tinted
+    row with an initial mark. This replaces decision 2 and the `--space-wash` deck tint and initial marks in "The deck" and
+    "The mark" where they conflict.
+23. **Size is the only urgency cue** (Thomas, 2026-12-22). A project that needs you or has a call live is a big card. The
+    first of the rest is a medium card, open at rest, and shows its "Seen ..." line. The rest are short rows, stacked.
+    Hovering or focusing a row reveals that one row at a time (decision 20 stands). When nothing needs you, the first of
+    the rest is still the medium card. That last point is the planner's lean, taken as a small choice: Thomas did not rule
+    on it.
+24. **Two group labels, always shown** (Thomas, 2026-12-22): "Needs you" with its count, and "Everything else" with its
+    count. When none need you, "Needs you" still shows, with count 0 and the words "Nothing needs you". This replaces the
+    "Other projects" label.
+25. **The count badge and the live-call dot stay as facts** (Thomas, 2026-12-22). They say how many and that a call is
+    live; they are not part of the organising principle, which is size.
+26. **Find stays hidden until 30 projects** (Thomas, 2026-12-22). This replaces "from about 12" in decision 15 and in the
+    contract.
+27. **Standing: cover cards sit inside a 4px white inset on every card** (Thomas, 2026-12-21; built in #1979). Recorded
+    here as standing, not new.
+28. **Standing: the rail is one tint, and the cards on it are white** (Thomas, 2026-12-21). The Today area and the Projects
+    area are no longer different backgrounds. Recorded here as standing.
+29. **Standing: hover "..." menus replace caret buttons** (Thomas, 2026-12-21), on rows and on the open project's card.
+    Recorded here as standing.
+30. **Standing: the Dashboard row comes first in the workspace list** (Thomas, 2026-12-21). Recorded here as standing.
 
 Kept from [plan-top-level-models](plan-top-level-models.md), Model 6 (Thomas, 2026-12-20): your places at the top as
 chosen on the profile; with no project open no project is shown as current (nothing remembered as "last project used");
@@ -185,15 +216,16 @@ From top to bottom, inside the column:
 1. **Your places:** Today and the destinations the person keeps on, in their own white card, as Model 6 has them.
 2. **The Projects heading:** the space word's plural, a link to Home's cards, with the mark "N need you"
    (`otherNeedWords`'s rule) when any project needs the person.
-3. **Find** (step 6, in the first build), shown from about 12 projects: a field, "Find among N", that filters the cards and the deck by name in the
+3. **Find** (step 6, in the first build), shown from 30 projects (decision 26): a field, "Find among N", that filters the cards and the deck by name in the
    page. No new route.
-4. **Cover cards** only for the projects that need the person or have a call live (decision 16), in attention order. Each is a full card:
+4. **Needs you** (decision 24): a label with its count, then big cards only for the projects that need the person or have a
+   call live (decision 16), in attention order; with none, count 0 and "Nothing needs you". Each is a big card (decision 22):
    the project's colour as the cover fill (`--space-cover`), its icon faint in the cover, the mark, the name in Fraunces,
    one line ("2 need you · Behind by 4 days", or "Call live"), a count badge, and who is here (a green dot,
    `--status-ok-fill`, and up to three faces).
-5. **OTHER PROJECTS**, a small label, then **the deck**: the quiet projects as overlapping tinted rows, each keeping its
-   colour (`--space-wash`, decision 2): the initial square (or picture), the name in Fraunces, a needs-you dot where it
-   applies, and on the last row its seen line ("Seen yesterday", from `visited`).
+5. **Everything else**, a label with its count (replaces "Other projects"), then the rest: the first as a medium card, open,
+   with its "Seen ..." line (from `visited`), then the others as short stacked rows (decisions 22 and 23). Each is the same
+   tone cover with the big faint icon, only shorter; no separate tinted row style and no initial mark.
 6. **+ New <space>** after the deck, for anyone who may make one (`mayMakeSpace`); with no projects, an empty card: "No
    <spaces> yet", one line on what a <space> is, and **New <space>**.
 7. **You can join**: quiet one-line rows for spaces the person may join (**Join**) or ask to enter (Request access,
@@ -203,12 +235,14 @@ With no cover cards, the deck follows the heading; with no quiet projects, there
 
 ### The deck
 
-**Replaced in part (decisions 18 and 20, 2026-12-21):** the first row is open at rest, and a hovered, focused or tapped row
-reveals only itself (the rows that overlap it move down). Where the text below says the whole deck spreads, read decision 20.
+**Replaced in part (decisions 18, 20 and 22 to 24):** the first of the rest is open at rest, a hovered, focused or tapped row
+reveals only itself (the rows that overlap it move down), and the rows are short versions of the one card. Where the text
+below says the whole deck spreads, read decision 20; where it says tinted rows or initial marks, read decision 22.
 The column surface below is replaced in part by decision 19: no white padded Projects card.
 
-- **At rest:** rows 56 px high, each overlapping the one above by 24 px, so about 32 px of each shows. Only the last row
-  shows its second line; the others show the mark, the name and the dot.
+- **At rest (replaced by decisions 22 and 23):** the first of the rest is a medium open card with its "Seen ..." line;
+  the others are short rows of the same card, stacked, each overlapping the one above (the 56 px and 24 px figures are the
+  builder's to set against the design).
 - **Spreading:** the deck spreads (rows 4 px apart, every row showing in full) on hover, on keyboard focus inside it,
   and on one tap on touch. It folds back when the pointer leaves, focus leaves, or the person taps elsewhere. On touch a
   first tap spreads the deck; a tap on a spread row opens that project.
@@ -218,7 +252,7 @@ The column surface below is replaced in part by decision 19: no white padded Pro
   anchors the same way.
 - **Hover and focus on a row:** `--nav-card-lift` and drawn above its neighbours; no movement of its own.
 - **Many projects (decision 15):** the deck is never capped and never says "N more". The column scrolls as one, and Find
-  (from about 12 projects) narrows it.
+  (from 30 projects) narrows it.
 - **Reduced motion:** under `prefers-reduced-motion` the deck spreads and folds at once, with no animation; the anchor
   rule still holds.
 
@@ -365,7 +399,7 @@ The kind of build is Thomas's to name. Every step that evolves the design update
 4. **Configuration's colour choice** (experience-design, size S, Sonnet).
 5. **The phone drawer** (experience-design, size S to M, Opus: layout). The column in the drawer; the phone menu's space
    entries go.
-6. **Find** (experience-design, size S), in the first build: the field from about 12 projects, filtering the cover cards
+6. **Find** (experience-design, size S), in the first build: the field from 30 projects, filtering the cover cards
    and the deck in the page.
 7. **A wide cover picture** for the cover cards, later and not in the first build (a new picture beside today's square
    one, its route and its place in Configuration; server-development and experience-design, size M).
@@ -386,11 +420,12 @@ The kind of build is Thomas's to name. Every step that evolves the design update
 - Step 4 live: picking a colour changes the cards on the next read; a moderator of the project sees the choice and a
   member does not.
 - Step 5 live at 390 px, the deck spreading on a tap.
-- Step 6 live with 12 and 30 projects.
+- Step 6 live with 29 and 30 projects (Find shows at 30).
 - Not checkable here: "Call live" and its count, which need a real LiveKit call; "here now" can be seen with two browsers
   signed in as two people. How the deck feels under a real hand on a touch screen, and with thirty real projects, only
   Thomas can tell.
 
 ## Open questions
 
-None. Thomas answered the three that were open on 2026-12-21 (decisions 15, 16 and 17).
+None, except one lean Thomas did not rule on: when nothing needs you, the first of the rest is still the medium card
+(decision 23). Thomas answered the three that were open on 2026-12-21 (decisions 15, 16 and 17).
