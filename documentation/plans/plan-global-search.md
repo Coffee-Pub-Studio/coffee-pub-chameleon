@@ -1,11 +1,12 @@
 # Global Search Plan
 
-**Audience:** Thomas decides where search sits, what it looks at and how results are ordered (Decisions, once made).
+**Audience:** Thomas has decided where search sits, what it looks at and how results are ordered (Decisions).
 server-development builds the read (`server/`, its check; larger model, because it is a read across spaces and privacy is
 the hard part). experience-design builds the Search row in the Today card, the search window and its Design System entry.
 Module agents add the `open` flag to Documents and Whiteboard if Thomas wants their results to open the object itself.
 
-**Status:** a draft for Thomas, 2026-12-21. Nothing decided, nothing built. The request, Thomas, 2026-12-21: "we should
+**Status:** decided, ready to build, nothing built (2026-12-22). Thomas answered the open questions on 2026-12-22; they are
+Decisions 1 to 9 below. The request, Thomas, 2026-12-21: "we should
 have a search in the today section (our global section) that searches across spaces." It came while he parked the
 project-name Find in the left column ("I do not think the find is useful as scrolling is faster and I do not expect it
 would be needed until you are past 30 or so spaces. Maybe, not a build now."). This is a different thing: Find filters
@@ -15,8 +16,8 @@ the list of projects by name; this searches what is inside them. Drafted by prod
 ## The idea, in one sentence
 
 From the Today card (your places: Today, Calendar, To-do, All projects), a person types a few words and finds the objects
-that match in every space they may enter (tasks, entries, events, notes, documents, boards, places, files), grouped by
-space, and one press takes them straight to the object.
+that match, by title and by the words inside them, in every space they are in (tasks, entries, events, notes, documents,
+boards, places, files), grouped by space, with their own things first, and one press takes them straight to the object.
 
 ## What it is today
 
@@ -45,25 +46,59 @@ but not the object itself.
 
 ## Decisions
 
-None yet. The proposals below are the planner's; they become decisions only when Thomas makes them.
+Thomas, 2026-12-22, answering the nine open questions the draft asked (the numbers are the old question numbers):
 
-## What the planner proposes
+1. **Where search sits (old Q1):** a Search row in the Today card that opens a window, plus Ctrl+K (Cmd+K on a Mac). The
+   column is 248 px, too narrow for a space name, a module name and a title side by side; the window works the same on a
+   phone.
+2. **Yours (old Q2):** yes. A first group named "Yours" holds the environment's own and the person's own objects (To-do's
+   and the Calendar's environment entries, Maps' and Research's person ones), which are in no space.
+3. **Search inside the text (old Q3):** yes, from the first build. Thomas chose this against the planner's lean of titles
+   only. The first build searches body text through each kind's existing `summary.text` (`withText`) and shows a line of
+   context for a text match. How kinds whose summary carries no text are handled is in "Body text" below.
+4. **Grouped by space (old Q4):** yes, not one ranked list. A person thinks "it was in the Lisbon trip", and the space's
+   colour makes groups easy to scan.
+5. **Chat messages (old Q5):** later, if at all. Not in this plan's steps.
+6. **Where was I (old Q6):** yes, as a later step. Before typing, the last five objects the person changed, across spaces.
+7. **Owners and the admin (old Q7):** only the spaces they are in, the same set as Today. Nothing blocks step 1 now.
+8. **Projects (old Q8):** yes. A first group "Projects" when a space's name matches, from the list the page already has (no
+   server). The word comes from the template's word for spaces, plural (the word Home uses), else the space word's plural.
+9. **Agents (old Q9):** not in this plan. This is the planner's lean; Thomas did not rule. The agent already searches one
+   space at a time with `search_objects`.
 
-These are suggestions for Thomas to accept or change. Each open question at the end says which.
+## How it works
+
+The shape these decisions give (the planner's design of Thomas's choices; where it makes a choice of its own it says so).
 
 1. **One read on the server, through Today's walk.** A new route, `GET /api/search`, in a new mounted part
    `server/search.js` beside `server/today.js` and `server/space-dashboard.js`, handed the same helpers. It walks every
    produced kind (not only `today` kinds) in the same set of spaces Today reads, through the same checks. No module code
    runs and no module has to add anything.
-2. **It looks at the summary only, in the first build.** Title, subtitle, the kind's name, the category and the place's
-   name. Never a stored field the summary does not carry, and never a hidden one: `refScope`'s `hide` is applied before the
-   summary is made, so a word only in a hidden field can't be found (the rule the AI's search already keeps).
-3. **The person's set of spaces is Today's.** A space they are in and may enter. Owners and the admin get the spaces they
-   are in, not every space they could open, as Today does.
-4. **A Search row in the Today card opens a search window**, with Ctrl+K (Cmd+K on a Mac) from anywhere the column is
-   drawn. The window is the object picker's family, grouped by space.
-5. **Grouped by space, best groups first.** Inside a group, the best matches first.
+2. **It looks at the summary, with its body text** (Decision 3). Title, subtitle, the kind's name, the category, the
+   place's name, and `summary.text` where the kind has one. Never a stored field the summary does not carry, and never a
+   hidden one: `refScope`'s `hide` is applied before the summary is made, so a word only in a hidden field can't be found
+   (the rule the AI's search already keeps).
+3. **The person's set of spaces is Today's** (Decision 7), plus their own things (Decision 2).
+4. **A Search row in the Today card opens a search window** (Decision 1), the object picker's family.
+5. **Groups, in this order** (Decisions 2, 4, 8): "Projects" (space names that match), "Yours", then the spaces, best
+   first. Inside a group, the best matches first.
 6. **A result opens the object in its space**, through `openRef`, as Today's rows do.
+
+### Body text
+
+The summary reads `text` only when asked (`withText`, `objectSummary` in `server/index.js`); it is cut to 8,000 characters
+and control characters are turned to spaces. The search asks for it, once per kind that has it, as the AI hook does.
+
+- **Searched:** every kind whose summary carries `text` (read as code only: a note's body, Goals' entries, Research's
+  notes, and the like; the build lists the kinds in its report).
+- **Not searched, title-only:** Documents. A document keeps its body in `parts` (`text`, `handover`) that the summary does
+  not carry, so its words are not found. Whiteboard boards and Vault files have no body text either. The build does not
+  read parts, so as to leave each module's data and its privacy rules alone.
+- **Nothing misleading:** a title-only kind never shows a "match in the text" line. The "nothing found" and header words
+  say "titles and text" only where text was searched; the window's help line says "Search looks at titles and at the
+  words inside notes and entries. Documents are found by title." Thomas to confirm this wording and this edge (see "Not
+  decided").
+- **Cut at 8,000 characters:** a word beyond that in a long note is not found. The window does not claim more.
 
 ## The contract
 
@@ -78,16 +113,23 @@ GET /api/search?q=<words>[&space=<id>]
 
 - `q`: 2 to 100 characters after trimming and folding spaces. Matched by the same rule as `host.util.text.matchAll`
   (every word must be found, any case), with accents folded as the column's `findMatches` does. The server's copy is one
-  small pure function in `server/search.js`, exported for the check; it is not a second rule.
-- `space` (optional): only this space. Used by "More in <space>".
+  small pure function in `server/search.js`, exported for the check; it is not a second rule. Every word must be found in
+  the same object, in any of its fields or its text, not necessarily the same one.
+- `space` (optional): only this space. Used by "More in <space>". The id `yours` (not a space id) means the "Yours" group.
 
 Answers:
 
 ```
-{ q, groups: [{ space: { id, name, icon, tone }, rows: [row], more }], cut }
-row = { ref, title, subtitle?, kind, kindName, module: { id, name, icon }, when?, end?, allDay?, done?, open, on? }
+{ q, yours?: { rows: [row], more }, groups: [{ space: { id, name, icon, tone }, rows: [row], more }], cut }
+row = { ref, title, subtitle?, kind, kindName, module: { id, name, icon }, when?, end?, allDay?, done?, open, on?, match? }
+match = { where: 'text', snippet, at: [[start, end], ...] }   // only when no word is in the title or subtitle but the text has them
 ```
 
+- `yours`: the person's own objects, at most 5 rows, drawn first. Read with `refScope` for `environment` and `person`, as the
+  objects search reads them; it is one more walk beside the spaces, not a space.
+- `match`: a line of context for a text match: the first place in `text` where a word is found, 60 characters before and
+  after, cut at word boundaries, with ellipses, control characters already gone. Marked words are given as offsets so the
+  page does not re-run the match. Absent when the title or subtitle matched (the title is shown marked instead).
 - `groups`: at most 12 spaces, each with at most 5 rows (with `space`: one group, at most 50 rows). `more`: how many more
   matched there that the person may read. Never a count of anything they may not read.
 - `on`: the row's object is on the person (a task assigned to them, their own entry), from the kind's `today.people`
@@ -106,7 +148,8 @@ Refusals, as the Dashboard words them:
 
 Order, inside a group:
 
-1. Every word in the title as one phrase, then every word in the title, then the rest.
+1. Every word in the title as one phrase, then every word in the title, then every word in the title and subtitle, then
+   words found in the text (a text match never outranks a title match).
 2. Then not done before done.
 3. Then `on` the person first.
 4. Then by date: the nearest `when` to today first; undated last.
@@ -118,9 +161,15 @@ latest first, "where was I"), then by name.
 Cost, with JSON in `DATA_DIR` and no index:
 
 - The walk's kept rows (`keptRows`) are already in memory and kept until a module writes in that space, so a search is a
-  pass over summaries held in memory, matched as plain text. No index, no new file. The planner's sum: 30 spaces with
-  1,000 objects each is 30,000 short strings, a few milliseconds to tens of milliseconds a search (an estimate, not
-  measured).
+  pass over summaries held in memory, matched as plain text. No index, no new file. Body text changes the sum, because a
+  summary with text is up to 8,000 characters, not a short title. The planner's sum: 30 spaces with 1,000 objects each is
+  30,000 summaries; if a third carry text averaging 1,500 characters, that is about 15 MB of text held, and a search
+  scans it in tens to low hundreds of milliseconds (an estimate, not measured). Worse cases (many long notes) are
+  several times that.
+- The kept rows must hold the text. Today and the Dashboard do not need it, so the memo grows for every reader if text is
+  kept in the same rows. The build keeps text rows under a separate memo key (`walk-text:`), built the first time a person
+  searches and dropped on the same writes as the rest, so Today's memory use does not change. If the first search in a
+  space is slow, that is where it lands; the page shows "Searching..." and the later ones are fast.
 - Vault files are not kept (their sight is per person) and are read each search. The scan limit holds them in.
 - Scan limit: at most 50,000 rows looked at in one request (the walk's `SCAN_MAX`). Past it the read stops and says
   `cut: true`.
@@ -131,6 +180,13 @@ Cost, with JSON in `DATA_DIR` and no index:
 The check, `tools/check-search.mjs`, with its line in `package.json`:
 
 - A member finds an object by a word in its title and by one in its subtitle; two words must both be there.
+- A word only in a kind's `summary.text` finds it, with a `match` snippet around the word; a word only in a title gives no
+  `match`. A word past the 8,000th character is not found. A kind with no `summary.text` (Documents' body) is found by its
+  title only.
+- A word only in a field the person's role may not read, or one that is hidden (`hide`), finds nothing, in the title,
+  subtitle or text; the snippet never carries a hidden field's words. A module the person's role may not read gives no text.
+- "Yours": a person's own and environment objects appear in `yours`, only for that person; another person's own objects
+  never do.
 - A space the person is not in, or is in but may not enter (closed), gives no group, no row and no count, even when every
   word matches. With `space` it is 404 with the same words as a space that does not exist.
 - A module off in a space, or one the person's role may not read there, gives nothing.
@@ -144,7 +200,7 @@ The check, `tools/check-search.mjs`, with its line in `package.json`:
 
 **In the Today card** (your places, `public/space-nav.js` and `public/left-column.js`):
 
-- A row **Search** with a magnifier, first in the card above Today (or last; the drawing decides, open question 1). It is
+- A row **Search** with a magnifier, first in the card above Today (or last; the drawing decides). It is
   a button, not a field: a press opens the window. The column stays narrow (248 px) and results need more width than it
   has.
 - Folded (56 px): the magnifier alone, `data-tip="Search"`.
@@ -156,9 +212,13 @@ The check, `tools/check-search.mjs`, with its line in `package.json`:
 
 - Title "Search", a search field (`.sdk-search`) with focus in it, placeholder "Search your <spaces>" in the
   environment's word ("Search your projects").
-- Results grouped by space. A group's header is the space's mark (`.sdk-space-mark`, its tone) and its name. Each row is
+- Results grouped, in this order: **Projects** (the environment's word, plural; a space whose name matches, filtered from
+  the list the page already has, no request; a press opens that space's overview), **Yours**, then the spaces. A space's
+  header is its mark (`.sdk-space-mark`, its tone) and its name. Each row is
   the shared `.sdk-row`: the kind's icon, the title with the matched words marked, and one quiet line: the kind's name, the
   module's shown name, and the date or "Done" when it has one ("Task · To-do · Due 3 Jan"). A done object's title is muted.
+  A text match adds one more quiet line under it: the `match` snippet with the matched words marked, one line, cut with
+  an ellipsis, never wrapping to a third line. Text is set as text, never as markup.
 - After a group's rows: **More in <space>** when `more` is above 0. It narrows the window to that space (a chip
   "In <space> ×" next to the field; × or Backspace in an empty field widens it again).
 - A press or Enter opens the object through `openRef` (in its space, the module on the object). Ctrl or Cmd with a press
@@ -169,7 +229,9 @@ The check, `tools/check-search.mjs`, with its line in `package.json`:
 
 **The words a person reads** (plain, the environment's words through `word()`):
 
-- Before typing: "Type at least 2 letters. Search looks at the titles of what is in your <spaces>."
+- Before typing: "Type at least 2 letters. Search looks at titles and at the words inside notes and entries in your
+  <spaces>. Documents are found by title." (Wording to confirm; see "Not decided".) Later, the last five changed objects
+  fill this state (the "where was I" step).
 - Searching: "Searching..."
 - Nothing found: "Nothing found for "<words>"."
 - `cut`: "Some <spaces> were not searched. Pick one to search all of it." (the same narrowing as More in).
@@ -194,25 +256,40 @@ longer there".
 | The field, the rows, the space mark | `.sdk-search`, `.sdk-row`, `.sdk-space-mark` | (1) use them | Nothing new to draw |
 | Opening an object | `openRef`, `tileRefTarget` | (1) use it | The same deep link as Today and the Dashboard |
 | The shortcut | `public/hotkeys.js` | (1) read it, so a person's own keys win | No second key store |
-| The objects body text | `summary.text` and `withText` | Not in the first build (open question 3) | Kept for the AI hook today |
+| The objects body text | `summary.text` and `withText` | (1) use it, from the first build (Decision 3); a separate memo so Today's memory does not grow | Already read, redacted and cut for the AI hook; no second reader |
+| "Yours" | `refScope` with `environment` and `person`, as the objects search reads them | (1) use it | The same scopes To-do and the Calendar already use |
+| "Projects" group | The list of spaces the page already has (`findMatches` in the column) | (1) use it, no server | Nothing new to ask or draw |
 | Showing the object, not just the module | `"open": true` and `host.onOpen` | (1) per module: Documents and Whiteboard add it in their own lane | A module flag, not core |
 
 ## Left to build, in order
 
 The kind of build is Thomas's to name. Each step is built and checked on its own.
 
-1. **The read** (server-development, size M, Opus: a read across spaces). `server/search.js` and `GET /api/search` as in
-   "The contract", the memo key rename, `tools/check-search.mjs` and its `package.json` line, the route in `check-route-table`. No page changes.
+Body text and "Yours" move into the first build, which makes the read larger: step 1 grows from M to L. Step 2 grows a
+little (the Projects group, the "Yours" group, the snippet line) but stays M.
+
+1. **The read** (server-development, size L, Opus: a read across spaces, with body text and privacy). `server/search.js`
+   and `GET /api/search` as in "The contract" (titles, subtitles, body text through `withText` under its own memo, the
+   `match` snippet, `yours`), the memo key rename, `tools/check-search.mjs` and its `package.json` line, the route in
+   `check-route-table`. A list in the report of which kinds carry text and which are title-only. No page changes.
 2. **The window and the Search row** (experience-design, size M, Sonnet). The shared listbox out of `object-pick.js`
-   (the picker unchanged to a person), the search window with groups, More in, the words and the live region; the Search
-   row in the Today card, folded and in the phone drawer; Ctrl+K. The Design System entry (the window with groups, empty,
+   (the picker unchanged to a person), the search window with Projects, Yours and space groups, the snippet line, More
+   in, the words and the live region; the Search
+   row in the Today card, folded and in the phone drawer; Ctrl+K. The Design System entry (the window with groups, a text
+   match, empty,
    searching, nothing found, light and dark, desktop and phone) and `documentation/designsystem/` in the same pull request.
    `check-left-column` and `check-nav` follow.
-3. **Open the object in Documents and Whiteboard** (each module's agent, size S, Sonnet, module lane with a patch
+3. **Measure on a real data folder** (server-development or the project manager, size S): the first and the later search
+   on a copy of a real `DATA_DIR`, time and memory, written in the pull request. If the first search is too slow, the
+   fix is decided then (see "Not decided").
+4. **Open the object in Documents and Whiteboard** (each module's agent, size S, Sonnet, module lane with a patch
    bump), only if Thomas wants it: `"open": true` on `document` and `board`, and `host.onOpen` showing that document or
    board.
-4. **Later, each only if Thomas says yes** (open questions 2, 3, 5, 6): the environment's own and the person's own
-   objects; body text; Chat messages; recent work in the empty window.
+5. **Later: where was I** (Decision 6; experience-design with a small server read of the last five changed objects,
+   size S to M, its own plan section when it is built).
+6. **Later, if at all:** Chat messages (Decision 5).
+
+Build order: 1, then 2 (2 needs the route), then 3. Step 4 any time after 2. Nothing blocks step 1 or step 2 now.
 
 ## Verify
 
@@ -223,34 +300,36 @@ The kind of build is Thomas's to name. Each step is built and checked on its own
   focus back; groups and rows read in the right order; More in narrows and × widens; a press opens the object in its
   space with the module on it (To-do, Goals); the other person's space never appears; nothing found and too short say
   their words; a screen reader's names checked by reading the accessibility tree.
-- Step 3: live, a Documents and a Whiteboard result open that document and that board.
+- Step 3: measured, not estimated: time of the first and a later search, and memory held, on a copy of a real data
+  folder, said with its size (spaces, objects, text held).
+- Step 4: live, a Documents and a Whiteboard result open that document and that board.
 - Not checkable here: nothing in search needs a call, so no LiveKit is needed. How fast it feels with thirty real spaces
   full of objects can only be measured on a real data folder; the estimate above is a sum, not a measurement.
 
-## Open questions
+## Risks body text adds
 
-Each has the planner's lean. Questions 1 and 4 block step 2; question 7 blocks step 1. The rest can wait.
+- **Privacy:** text is where a hidden or guarded word is most likely to hide. The only defence is that the summary is made
+  after `hide` and the role's module read, so the check must cover a hidden field and a role that may not read the module
+  with text in the field. A snippet makes a leak visible where a title match only shows a title.
+- **Cost:** text is held in memory and scanned on every search; see "Cost". The estimate is a sum, not a measurement.
+- **Uneven coverage:** Documents are found by title only while notes are found by text, which a person may not expect.
+  The window says so; Thomas may want Documents' parts read later (a module change, and its own privacy check).
+- **Cut text:** words past 8,000 characters in one object are not found.
+- **Noise:** common words match long notes. Title matches rank first, and a text match never outranks one.
+- **Snippet safety:** text is untrusted; it is set as text and marked by offsets, never as markup.
 
-1. **Where does search sit?** (a) A Search row in the Today card that opens a window, plus Ctrl+K. (b) A field always
-   showing in the Today card, results dropping over the column. (c) A Search page of its own. Lean: (a). The column is
-   248 px, too narrow for a space name, a module name and a title side by side; a window works the same on a phone; and the
-   row is one line, so the Today card stays short.
-2. **The environment's own and the person's own objects?** To-do's and the Calendar's environment entries, Maps' and
-   Research's own (person) ones are not in any space. Lean: yes, as a first group named "Yours", since To-do and the
-   Calendar sit in the same Today card. A small addition to step 1 (`refScope` with `environment` and `person`, as the
-   objects search reads them).
-3. **Search inside the text (a note's body, a document's words)?** Lean: not in the first build. Titles find most
-   things; body text is larger, Documents keep it in parts the summary does not carry, and a match needs a line of
-   context to make sense. Later, through each kind's existing `summary.text`, as its own step.
-4. **Grouped by space, or one ranked list?** Lean: by space. A person thinks "it was in the Lisbon trip", and the space's
-   colour makes the groups easy to scan. A flat list mixes spaces with the same words in their titles.
-5. **Chat messages?** Lean: later, as its own step, if at all. Messages are not objects, and private messages, kept
-   messages and AI answers each have their own rules for who sees them (`chatHistory.list`'s viewer).
-6. **Recent work in the empty window ("where was I")?** Before typing, the last five objects the person changed, across
-   spaces. Lean: yes, as a later step. The window then helps even with nothing typed.
-7. **Owners and the admin: only the spaces they are in?** Lean: yes, the same set as Today. Searching every space they
-   could open would mix in spaces they do not work in, and Today already decided this set.
-8. **Project names in the results?** A first group "Projects" when a space's name matches, from the list the page has
-   (no server). Lean: yes; it costs nothing and is not the parked Find, which filters the column.
-9. **Agents?** A search across an agent's spaces in the MCP tools. Lean: not in this plan; the agent already searches
-   one space at a time with `search_objects`.
+## Not decided
+
+None of these blocks step 1 or step 2; each has the planner's lean.
+
+- **Documents and body text.** The first build searches Documents by title only, as above. Lean: accept that for now;
+  have Documents' agent make its text available to the summary later if people miss it.
+- **The help wording** that says Documents are found by title.
+- **If the first search is slow on real data:** (a) accept it and show "Searching...", (b) build the text memo for a
+  person's spaces when the Search row is first drawn, (c) build a small index. Lean: (a), decided by step 3's numbers.
+- **Agents** (Decision 9) are the planner's lean; Thomas did not rule.
+
+## Answered questions (kept for the record)
+
+The draft's nine questions. The answers are Decisions 1 to 9.
+
