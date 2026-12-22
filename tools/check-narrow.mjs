@@ -230,7 +230,7 @@ async function main() {
     }
 
     // 4. Budget's Costs: Sort is a button on the left that says the order, not a counted filter.
-    const costs = { ...budget, id: 'budget-costs', steps: [{ click: 'button.mf-switch-btn', text: 'Costs', until: 'button.mf-filters' }] };
+    const costs = { ...budget, id: 'budget-costs', steps: [{ click: 'button.mf-switch-btn', text: 'Costs', until: 'button.mf-filters', untilText: '' }] };
     for (const size of [1280, 390]) {
       const got = await view(browser, S, size, 'dark', costs, SORT);
       if (!got || !got.name) { failures.push(`Budget's Costs at ${size}px: no Sort button in the toolbar`); continue; }

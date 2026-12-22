@@ -4208,7 +4208,7 @@
   // ---- Pictures a module adds: host.uploads.prepare and host.uploads.retry ---------------------------------------------
   //
   // One preparation for every module that adds pictures (the Whiteboard, Research, Documents), so none carries its own copy
-  // (issue #1505, plan-documents-pictures.md, decision 4). It runs in the page, in the module's frame or the page that hosts
+  // (issue 1505, plan-documents-pictures.md, decision 4). It runs in the page, in the module's frame or the page that hosts
   // it, because the server only keeps JPEG, PNG and WebP and a page can draw them. It sends nothing: the module sends the
   // two pictures with host.uploads.put (the main one) and then host.uploads.thumb, as it does today, so the module still
   // decides the name, the scope and when the object is saved. Nothing is kept or sent from here.
