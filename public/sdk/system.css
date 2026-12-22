@@ -1543,7 +1543,7 @@
 }
 @media (pointer: coarse) {
   .sdk-space-deck.is-folded .sdk-space-card-link { min-height: 44px; min-width: 44px; }
-  .sdk-space-covers.is-folded .sdk-space-card { min-height: 44px; display: flex; align-items: center; justify-content: center; width: 44px; }
+  .sdk-space-covers.is-folded .sdk-space-card { min-height: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 44px; } /* a column: the card of the project you are in holds its workspaces under its mark */
 }
 /* spacecard:end */
 
@@ -7326,6 +7326,8 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
 .sdk-dash-story time { color: var(--text-muted); font-size: var(--text-12); font-weight: var(--weight-strong); }
 
 /* ---- loading: skeleton cards at a fixed height ---- */
+.sdk-dash-skel-head { display: flex; flex-direction: column; justify-content: center; gap: var(--space-2); height: 60px; } /* the head's place */
+.sdk-dash-skel-head > .sdk-skel-line { width: 88px; }
 .sdk-dash-skel-insight { height: 132px; }
 .sdk-dash-skel-card { height: 360px; }
 
@@ -7338,7 +7340,8 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
   .sdk-dash-insights { grid-template-columns: minmax(0, 1fr); }
   .sdk-insight { display: grid; grid-template-columns: fit-content(9em) minmax(0, 1fr); column-gap: var(--space-3); align-items: start; padding: var(--space-3) var(--space-4); }
   .sdk-insight > .sdk-insight-title { grid-column: 1 / -1; }
-  .sdk-insight > .sdk-insight-big { grid-column: 1; grid-row: 2 / span 3; margin-top: var(--space-1); }
+  .sdk-insight > .sdk-insight-big { flex-direction: column; align-items: flex-start; grid-column: 1; grid-row: 2 / span 3; min-width: 88px; margin-top: var(--space-1); } /* the unit under the number, and one least width, so the words beside it start at one line down the stack */
+  .sdk-insight[data-empty] { display: flex; } /* a quiet answer is one line and its sentence under it, never two words broken in a narrow column */
   .sdk-insight > :is(.sdk-insight-line, .sdk-insight-lines, .sdk-pace) { grid-column: 2; margin-top: var(--space-1); }
   .sdk-insight-n { font-size: var(--text-22); overflow-wrap: break-word; } /* a word ("Tomorrow") is never cut in two */
   .sdk-dash-card-head { padding: var(--space-4); }
@@ -7346,15 +7349,29 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
   .sdk-dash-card-body { padding: var(--space-4); }
   .sdk-dash-head-name { font-size: var(--text-22); }
   .sdk-dash-head-actions { width: 100%; }
-  .sdk-dash-head-actions > .btn { flex: 1; min-height: 44px; }
+  .sdk-dash-head-actions > .btn { flex: 1 1 auto; height: auto; min-height: 44px; max-width: 100%; white-space: normal; overflow-wrap: anywhere; } /* a long workspace name takes its own row, then wraps */
+  .sdk-dash-list .sdk-row-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; } /* a long title gets a second line: a phone has no hover to read the rest */
+  .sdk-insight-lines li > * { white-space: normal; overflow-wrap: anywhere; }
+  .sdk-week-bars-chart { height: 48px; }
+  .sdk-week-bars[data-empty] .sdk-week-bars-chart { height: auto; }
+  .sdk-dash-skel-insight { height: 104px; }
+  /* A fold is one slim row, and all of it is the press. */
+  .sdk-dash-fold { padding: 0; gap: 0; }
+  .sdk-dash-fold-head { min-height: 52px; padding-inline: var(--space-3); border-radius: var(--radius-medium); }
+  .sdk-dash-fold-head:focus-visible { outline-offset: -2px; }
+  .sdk-dash-fold-body { padding: 0 var(--space-3) var(--space-3); }
 }
-/* The pace chart drops to its sentence below 360px (plan, Phone). */
-@container dash-card (max-width: 359px) {
+/* The pace chart drops to its sentence below a 360px phone (plan, Phone), whose card is 336px. */
+@container dash-card (max-width: 335px) {
   .sdk-dash-pace .sdk-burndown-chart, .sdk-dash-pace .sdk-burndown-legend { display: none; }
 }
 /* On a touch screen an insight's link reaches 44px with its padding, which the negative margin keeps out of the line. */
 @media (max-width: 640px), (pointer: coarse) {
-  .sdk-insight-link { display: inline-block; padding-block: var(--space-4); margin-block: calc(-1 * var(--space-4)); }
+  .sdk-insight-link { position: relative; z-index: 1; display: inline-block; padding-block: var(--space-4); margin-block: calc(-1 * var(--space-4)); }
+  /* In a list the links are close: each line is 44px itself, so no link's hit area lies over the next one's. */
+  .sdk-insight-lines .sdk-insight-link { padding-block: calc((44px - 1lh) / 2); margin-block: 0; }
+  .sdk-dash-next .sdk-dash-next-open, .sdk-dash-head-actions > .btn { min-height: 44px; }
+  .sdk-doors { row-gap: var(--space-4); padding-block: var(--space-2); } /* a door keeps its 30px look; its 44px hit area (.btn-small) stays clear of the row under it and the heading over it */
 }
 @media (prefers-reduced-motion: reduce) {
   .sdk-dash .sdk-skel { animation: none; }

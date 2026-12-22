@@ -215,6 +215,13 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     const layer = layers.get(canvasDoc());
     if (layer) layer.hidden = !show;
   }
+  // The Dashboard is in the canvas's place (space.js, syncDashboardView): no tab of the phone's bar is the view being shown.
+  let covered = false;
+  function setCovered(on) {
+    if (covered === Boolean(on)) return;
+    covered = Boolean(on);
+    if (inline()) update();
+  }
 
   const supports = (p, mode) => (p.modes || ['dock', 'float']).includes(mode);
 
@@ -2208,6 +2215,14 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     update();
   }
 
+  // A person picked this workspace (Continue, its row in the drawer): on a phone still on the chat or the call, its first docked
+  // module is the view, so the pick shows the workspace and not what was there before. Wider, every module shows already.
+  function showWork() {
+    if (!isNarrow() || opened.get(view)?.kind === 'module') return;
+    const first = [...opened.values()].find((p) => p.kind === 'module' && p.mode === 'dock' && !leavesOut(p.m));
+    if (first) setView(first.id);
+  }
+
   // A person asks to see a module (its switch or tab, a link, an object, a notice): the page hears it first, so a layout
   // that hides the canvas (the Conference layout, space.js) can bring the canvas back for it. Only a person's own act:
   // never a layout loading or being put back, and never a module asking for another by itself (onOpenModule, mountFor),
@@ -3258,7 +3273,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
       builtin: columnMode() ? [] : [...builtins.values()].map((def) => ({ id: def.id, name: def.name, icon: def.icon, order: def.order, allowed: !def.allowed || def.allowed() })),
       modules: offered().map((m) => ({ id: m.id, name: m.name, icon: m.icon })),
       open: [...opened.keys()],
-      current: isNarrow() ? view : null,
+      current: isNarrow() && !covered ? view : null,
       locked,
       unread: Object.fromEntries([...builtins.keys()].map((id) => [id, builtinUnread[id] || 0]).concat(offered().map((m) => [m.id, unreadOf(m.id)]))),
     };
@@ -3502,6 +3517,8 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     closeAll: closeAllModules,
     popped: canvasPopped, // the call moved to (or back from) a window of its own
     showFloating,
+    showWork,
+    setCovered, // the Dashboard shows over it: a phone's tabs mark none as current
     layoutChanged: () => { hush += 1; try { syncDock(); } finally { hush -= 1; } },
     // The canvas's width changed while the window's did not (the left nav folded or opened): what a resize does.
     resized: () => fitResized(canvas.ownerDocument),

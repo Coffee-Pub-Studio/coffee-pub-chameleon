@@ -2,6 +2,11 @@
 // a 375 px wide window, a touch screen). On a phone (640 px and narrower) the controls below must be at least 44 CSS px tall (and 44 wide where noted),
 // by their box or by an enlarged hit area (a transparent ::after), and the brand link in the top bar must not be clipped by the
 // left edge of the window. The 11-12 px text, the layout and the navigation are not judged here.
+// The Dashboard (plan-project-dashboard.md, step 8) is measured at 360, 390 and 430, folded and with zone 3 open: every link, button and
+// fold is 44 px, a tap 21 px over or under a control's middle never lands on another control, nothing is wider than the page, the pace
+// chart is drawn, and no tab of the tab bar is current (the Dashboard is not a view of the canvas); a
+// workspace picked from it shows its module, not the chat. At 1000 on a touch screen the left
+// rail's rows are centred under the project's mark.
 // Usage: node tools/check-phone-targets.mjs. With no Chromium it says SKIPPED and exits 0 (a skip, never a pass).
 import fs from 'node:fs';
 import os from 'node:os';
@@ -96,20 +101,76 @@ const SCREENS = [
   { id: 'Manage, Experience Labels', as: 'admin', url: '/admin#template/travel/labels', wait: '#manage-content-template:not([hidden])', specs: [['.tpl-head .btn', 'h'], ['#tpl-subtabs .subtab', 'h']] },
   { id: 'Manage, Turn on', as: 'admin', url: '/admin#modules', wait: '#manage-content-modules:not([hidden])', specs: [...BAR, ['#manage-pick', 'h']] },
 ];
+const DASH_ALL = ['.sdk-dash-list a.sdk-row', '.sdk-dash-next-open', '.sdk-dash-fold-head', '.sdk-insight-link'];
+const FOLDS = [{ eval: "document.querySelectorAll('.sdk-dash-fold').forEach((d) => { if (!d.open) d.querySelector('summary').click(); })" }, { sleep: 1200 }];
+for (const width of [360, 390, 430]) {
+  SCREENS.push({ id: `the Dashboard at ${width}`, as: 'mia', url: '/#join={trip}', wait: '#space-dashboard .sdk-dash-fold-head', space: true, width, dash: true, steps: [{ sleep: 800 }], specs: DASH_ALL.map((x) => [x, 'h', 'w']) });
+  SCREENS.push({ id: `the Dashboard at ${width}, zone 3 open`, as: 'mia', url: '/#join={trip}', wait: '#space-dashboard .sdk-dash-fold-head', space: true, width, dash: true, steps: [{ sleep: 800 }, ...FOLDS], specs: [...DASH_ALL, '.sdk-door'].map((x) => [x, 'h', 'w']) });
+}
+// From the Dashboard a pick of the workspace waiting behind it (its drawer row; Continue takes the same way) shows its module, not the chat.
+SCREENS.push({ id: 'a workspace picked from the Dashboard at 390', as: 'mia', url: '/#join={trip}', wait: '#space-dashboard .sdk-dash-fold-head', space: true, width: 390, pick: true,
+  steps: [{ sleep: 800 }, { click: '#nav-toggle' }, { wait: '#space-nav-card-menu' }, { sleep: 600 }, { eval: "document.querySelector(`#layout-tabs > [data-layout-tab=\"${document.getElementById('canvas').dataset.workspace}\"]`).click()" }, { sleep: 1200 }], specs: [] });
+SCREENS.push({ id: 'the left rail beside the Dashboard, a touch screen at 1000', as: 'mia', url: '/#join={trip}', wait: '#space-dashboard .sdk-dash-fold-head', space: true, width: 1000, rail: true, steps: [{ sleep: 800 }], specs: [] });
+
+// In the page: what is wrong with the Dashboard as drawn, a line each.
+const DASH = `(() => {
+  const box = document.getElementById('space-dashboard'); const bad = [];
+  const b = box.getBoundingClientRect(); const shown = (e) => e.getClientRects().length > 0;
+  if (box.scrollWidth > box.clientWidth) bad.push('the page scrolls sideways (' + box.scrollWidth + ' in ' + box.clientWidth + ')');
+  if (document.documentElement.scrollWidth > innerWidth) bad.push('the window scrolls sideways');
+  for (const e of box.querySelectorAll('.sdk-dash *')) {
+    if (!shown(e) || e.closest('.sdk-dash-card-picture, .visually-hidden, svg')) continue;
+    const r = e.getBoundingClientRect();
+    if (r.right > b.right + 1 || r.left < b.left - 1) bad.push('.' + e.className + ' is wider than the page');
+  }
+  const chart = box.querySelector('.sdk-dash-pace .sdk-burndown-chart');
+  if (chart && !shown(chart)) bad.push('the pace chart is not drawn (it drops to its sentence only below 360)');
+  const now = [...document.querySelectorAll('.sdk-tabbar-tab')].filter((t) => t.classList.contains('on') || t.getAttribute('aria-current'));
+  if (!document.querySelector('.sdk-tabbar-tab')) bad.push('no tab bar');
+  if (now.length) bad.push('the tab bar marks ' + now.map((t) => t.textContent.trim()).join(', ') + ' as current');
+  const all = [...box.querySelectorAll('a[href], button, summary')].filter((e) => shown(e) && (e.tagName === 'SUMMARY' || !e.closest('details:not([open])')));
+  for (const e of all) {
+    e.scrollIntoView({ block: 'center' });
+    const r = e.getBoundingClientRect();
+    for (const dy of [0, -21, 21]) {
+      const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2 + dy);
+      const hit = at && at.closest('a[href], button, summary');
+      if (hit !== e) bad.push('a tap ' + dy + 'px from the middle of "' + e.textContent.trim().slice(0, 24) + '" lands on ' + (hit ? '"' + hit.textContent.trim().slice(0, 24) + '"' : 'nothing'));
+    }
+  }
+  return { bad, controls: all.length };
+})()`;
+const PICK = `(() => {
+  const now = [...document.querySelectorAll('.sdk-tabbar-tab')].filter((t) => t.getAttribute('aria-current'));
+  const bad = [];
+  if (!document.getElementById('space-dashboard').hidden) bad.push('the Dashboard still shows');
+  if (now.length !== 1 || !now[0].dataset.module) bad.push('the current tab is ' + (now.map((t) => t.textContent.trim()).join(', ') || 'none') + ', not a module of the workspace');
+  return { bad, controls: 1 };
+})()`;
+const RAIL = `(() => {
+  const mark = document.querySelector('#space-nav .space-nav-current .sdk-space-mark'); const rows = [...document.querySelectorAll('#layout-tabs > .layout-tab')].filter((e) => e.getClientRects().length);
+  const mid = (e) => { const r = e.getBoundingClientRect(); return r.left + r.width / 2; };
+  if (!mark || !rows.length) return { bad: ['no mark or no rows in the rail'], controls: 0 };
+  const bad = rows.filter((e) => Math.abs(mid(e) - mid(mark)) > 2).map((e) => 'the row ' + (e.getAttribute('aria-label') || e.textContent.trim()) + ' is not centred under the mark');
+  if (mark.getBoundingClientRect().bottom > rows[0].getBoundingClientRect().top) bad.push('the mark is not over the rows');
+  return { bad, controls: rows.length };
+})()`;
 
 async function measure(browser, S, screen) {
+  const WIDE = screen.width || WIDTH;
   const tab = new Tab(browser.cdp, S.ctx);
-  await tab.open(WIDTH, 'light', screen.space === true);
+  await tab.open(WIDE, 'light', screen.space === true);
   const settle = tab.settle.bind(tab); tab.settle = () => Promise.race([settle(), sleep(3000)]);
   const send = (m, p) => tab.cdp.send(m, p, tab.sid);
-  await send('Emulation.setDeviceMetricsOverride', { width: WIDTH, height: 800, deviceScaleFactor: 2, mobile: true });
+  await send('Emulation.setDeviceMetricsOverride', { width: WIDE, height: 800, deviceScaleFactor: 2, mobile: true });
   await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   try {
     await driveScreen(tab, screen, S.base, S.cookies, S.ctx);
     await sleep(800);
     const got = await tab.eval(MEASURE(screen.specs));
     const brand = await tab.eval(`(() => { const a = document.getElementById('brand-home-link'); if (!a) return null; const r = a.getBoundingClientRect(); return { left: r.left, right: r.right, vw: innerWidth }; })()`);
-    return { ...got, brand };
+    const more = screen.dash ? await tab.eval(DASH) : screen.pick ? await tab.eval(PICK) : screen.rail ? await tab.eval(RAIL) : null;
+    return { ...got, brand, more };
   } finally { await tab.close(); }
 }
 
@@ -126,13 +187,15 @@ async function main() {
     for (const screen of SCREENS) {
       let got;
       try { got = await measure(browser, S, screen); } catch (e) { failures.push(`${screen.id}: could not be opened (${String(e.message || e).slice(0, 120)})`); continue; }
+      const wide = screen.width || WIDTH;
+      if (got.more) { if (!got.more.controls) failures.push(`${screen.id}: no control was found`); measured += got.more.controls; for (const line of got.more.bad) failures.push(`${screen.id}: ${line}`); }
       for (const [sel, ...dims] of screen.specs) {
         const list = got.out[sel] || [];
         if (!list.length) { failures.push(`${screen.id}: nothing matched ${sel}, so nothing was measured`); continue; }
         for (const m of list) {
           measured++;
-          if (dims.includes('h') && m.h < MIN - 0.5) failures.push(`${screen.id}: ${sel} "${m.text}" is ${Math.round(m.h)}px tall at ${WIDTH} (44 is the least)`);
-          if (dims.includes('w') && m.w < MIN - 0.5) failures.push(`${screen.id}: ${sel} "${m.text}" is ${Math.round(m.w)}px wide at ${WIDTH} (44 is the least)`);
+          if (dims.includes('h') && m.h < MIN - 0.5) failures.push(`${screen.id}: ${sel} "${m.text}" is ${Math.round(m.h)}px tall at ${wide} (44 is the least)`);
+          if (dims.includes('w') && m.w < MIN - 0.5) failures.push(`${screen.id}: ${sel} "${m.text}" is ${Math.round(m.w)}px wide at ${wide} (44 is the least)`);
         }
       }
       if (got.brand) {
@@ -140,7 +203,7 @@ async function main() {
         if (got.brand.left < -0.5 || got.brand.right > got.brand.vw + 0.5) failures.push(`${screen.id}: #brand-home-link is clipped by the window (left ${Math.round(got.brand.left)}, right ${Math.round(got.brand.right)} of ${got.brand.vw})`);
       }
     }
-    say(`${measured} controls measured, ${brands} brand links, on ${SCREENS.length} screens at ${WIDTH} px wide`);
+    say(`${measured} controls measured, ${brands} brand links, on ${SCREENS.length} screens (${WIDTH} px wide unless the screen says)`);
     if (!brands) failures.push('no #brand-home-link was found on any screen');
   } finally {
     try { if (browser) { browser.cdp.ws.close(); browser.child.kill(); fs.rmSync(browser.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } } catch { /* best effort */ }

@@ -253,6 +253,7 @@ export function weekWords(week) {
 export function drawWeekBars(week, opts = {}) {
   const list = (Array.isArray(week) ? week : []).slice(-7);
   const box = el('div', 'sdk-week-bars');
+  if (!list.some((w) => count(w.finished))) box.dataset.empty = ''; // nothing to be tall for: the letters and their stubs alone on a phone
   const most = Math.max(3, ...list.map((w) => count(w.finished)));
   const bars = hidden(el('div', 'sdk-week-bars-chart'));
   list.forEach((w, i) => {
@@ -736,6 +737,9 @@ export function drawDashLoading() {
   const root = el('div', 'sdk-dash');
   root.setAttribute('aria-busy', 'true');
   root.setAttribute('aria-label', 'Loading the dashboard');
+  const head = hidden(el('div', 'sdk-dash-skel-head'));
+  head.append(el('span', 'sdk-skel sdk-skel-line'), el('span', 'sdk-skel sdk-skel-title'));
+  root.append(head);
   const z1 = el('div', 'sdk-dash-zone');
   const ins = el('div', 'sdk-dash-insights');
   for (let i = 0; i < 3; i += 1) {
@@ -765,6 +769,7 @@ export function drawDashError(opts = {}) {
 }
 
 // ---- after drawing: the thin phase tracks need their width ----
+const NAME_MIN = 24; // a phase with less width than this shows no name: a cut-off first letter says nothing
 // Lays out every thin track under `root` at its own width (public/journey-layout.js, the same as Home's cards), and again when that
 // width changes. Returns a stop().
 export function layoutDash(root) {
@@ -781,7 +786,7 @@ export function layoutDash(root) {
       const nm = track.nextElementSibling;
       if (nm) {
         const segs = lay.segments.filter((g, i) => track._segments[i].kind !== 'gap');
-        [...nm.children].forEach((n, i) => { if (segs[i]) { n.style.setProperty('--x', `${segs[i].x}px`); n.style.setProperty('--w', `${segs[i].w}px`); } });
+        [...nm.children].forEach((n, i) => { if (segs[i]) { n.style.setProperty('--x', `${segs[i].x}px`); n.style.setProperty('--w', `${segs[i].w}px`); n.hidden = segs[i].w < NAME_MIN; } });
       }
     }
   };
