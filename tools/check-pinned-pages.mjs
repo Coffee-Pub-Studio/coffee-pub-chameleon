@@ -169,12 +169,18 @@ try {
     const bar = await tab.eval(`(() => ({
       tabs: [...document.querySelectorAll('.layout-tabs > [data-layout-tab]')].map((b) => ({ id: b.dataset.layoutTab, pin: /Kept in the bar/.test(b.title), title: b.title, current: b.getAttribute('aria-current') === 'page' })),
       pinButtons: document.querySelectorAll('.layout-tabs [data-hide], .layout-tabs .layout-tab-hide').length,
+      dash: document.getElementById('space-dashboard-row')?.getAttribute('aria-current') || '',
+      waiting: document.getElementById('canvas')?.dataset.workspace || '',
     }))()`);
     assert.deepEqual(bar.tabs.map((t) => t.id), [WS, 'calendar', 'documents'], 'the owner\'s bar, in the owner\'s order');
     assert.deepEqual(bar.tabs.map((t) => t.pin), [true, true, true], 'every tab in the bar is kept there by the owner (by title; no pin is drawn)');
     assert.equal(bar.tabs[1].title, 'Calendar. Kept in the bar by the owner.', 'the tab says why it stays');
     assert.equal(bar.pinButtons, 0, 'no hide control on a tab');
-    assert.equal(bar.tabs.find((t) => t.current)?.id, WS, 'a first visit opens the first tab in the bar (decision 12)');
+    // Entering lands on the Dashboard (plan-project-dashboard.md, decision 2): no tab is current, and the first tab in the bar (decision 12) is
+    // the workspace the visit opens on behind it (what Continue and a row bring).
+    assert.equal(bar.dash, 'page', 'a first visit lands on the Dashboard');
+    assert.equal(bar.tabs.find((t) => t.current), undefined, 'no workspace row is current while the Dashboard shows');
+    assert.equal(bar.waiting, WS, 'the first tab in the bar waits behind the Dashboard (decision 12)');
     // The server side of the same rule: there is no route that hides a tab for oneself (issue #1091).
     for (const who of ['sam', 'mia']) assert.equal((await call(who, 'PATCH', `/api/spaces/${ctx.trip}/layouts/system/calendar`, { tab: false })).status, 404, `${who}: no per-person tab route`);
     const fav = await call('sam', 'DELETE', `/api/spaces/${ctx.trip}/layouts/calendar/favorite`);

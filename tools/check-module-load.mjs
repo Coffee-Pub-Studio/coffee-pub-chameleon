@@ -228,8 +228,12 @@ async function main() {
         }
         if (!want) continue; // already failed above, by name
         for (const kind of ['page', 'canvas']) if (at[kind]) expect(want[kind] instanceof RegExp, `${at.id} has a ${kind} but EXPECT has no regex for it (tools/check-module-load.mjs)`);
-        if (at.page && want.page) await visit(size, `${at.id} page`, `/modules/${at.id}`, AREA, want.page);
-        if (at.canvas && want.canvas) await visit(size, `${at.id} canvas`, `/modules/${at.id}?space=${spaceOf[at.id]}&popout=1`, AREA, want.canvas);
+        // A module made for a bigger screen (its manifest's phone.mode is desktop) shows the host's one card on a phone, never its own
+        // surface (plan-phone-app.md, step 4; public/module.js, hostPhone.leavesOut).
+        const leftOut = size < 600 && bundled.find((m) => m.id === at.id)?.surfaces?.phone?.mode === 'desktop';
+        const seen = (re) => (leftOut ? /bigger screen/i : re);
+        if (at.page && want.page) await visit(size, `${at.id} page`, `/modules/${at.id}`, AREA, seen(want.page));
+        if (at.canvas && want.canvas) await visit(size, `${at.id} canvas`, `/modules/${at.id}?space=${spaceOf[at.id]}&popout=1`, AREA, seen(want.canvas));
       }
       // The home page, once: no error while it loads.
       const tab = await open(size);

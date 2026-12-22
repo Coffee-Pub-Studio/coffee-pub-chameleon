@@ -822,7 +822,7 @@ try {
   });
 
   for (const [width, mode] of [[1280, 'dark'], [1280, 'light'], [390, 'dark']]) {
-    await test(`What AI may see, Only these, at ${width} ${mode}: every module switch is at the right edge, its label at the left`, async () => {
+    await test(`What AI may see, Only these, at ${width} ${mode}: every module switch is at the left edge, its label beside it`, async () => {
       const tab = await inSpace('admin', width, mode);
       // The section shows only when the server has an AI service: save one, as the admin does.
       const put = await tab.eval(`fetch('/api/ai', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: true, provider: 'compatible', address: 'http://127.0.0.1:9', model: 'm', key: 'check-key' }) }).then((r) => r.status)`);
@@ -830,7 +830,7 @@ try {
       await tab.eval('location.reload()');
       await tab.waitFor('#layout-tabs [aria-current="page"]'); // the space has loaded and a tab is shown
       await sleep(600);
-      if (width < 600) { await tab.eval(`document.querySelector('#setup').click()`); await tab.waitFor('#space-setup .sdk-place-item'); await sleep(900); } else await openSetup(tab);
+      if (width < 600) { await tab.waitFor('#setup'); await tab.eval(`document.querySelector('#setup').click()`); await tab.waitFor('#space-setup .sdk-place-item'); await sleep(900); } else await openSetup(tab);
       await showTab(tab, 'ai');
       await sleep(600);
       assert.equal(await tab.eval(`document.getElementById('setup-ai-sees-follow').click() || document.getElementById('setup-ai-sees-follow').checked`), false, 'its own choice, not the environment\'s');
@@ -849,14 +849,16 @@ try {
       assert.equal(m.hidden, false, 'the list is open');
       assert.ok(m.rows.length >= 5, `the module switches are listed (${m.rows.length})`);
       const first = m.rows[0];
+      // Every switch sits on the left of its label, once in the shared choice row (#1923, system.css Choice rows): the switch at the row's left edge, the label after it.
       for (const r of m.rows) {
-        assert.ok(r.rowR - r.swR <= 16 + 3, `the switch sits at the row's right edge (gap ${r.rowR - r.swR}px)`);
-        assert.ok(Math.abs(r.swR - first.swR) <= 1, `every switch is in one column (${r.swR} vs ${first.swR})`);
-        assert.ok(r.labL - r.rowL <= 16 + 3, `the label starts at the row's left edge (gap ${r.labL - r.rowL}px)`);
-        assert.ok(r.swL > r.labL, 'the label comes before the switch');
+        assert.ok(r.swL - r.rowL <= 16 + 3, `the switch sits at the row's left edge (gap ${r.swL - r.rowL}px)`);
+        assert.ok(Math.abs(r.swL - first.swL) <= 1, `every switch is in one column (${r.swL} vs ${first.swL})`);
+        assert.ok(r.labL >= r.swR - 1, `the label hangs beside the switch, after it (${r.labL} vs ${r.swR})`);
+        assert.ok(r.labL - r.swR <= 24, `the label is next to its switch (gap ${r.labL - r.swR}px)`);
       }
-      const above = await tab.eval(`document.getElementById('setup-ai-sees-follow').getBoundingClientRect().right`);
-      assert.ok(Math.abs(above - first.swR) <= 3, `the module switches line up with the switches above (${first.swR} vs ${above})`);
+      const above = await tab.eval(`document.getElementById('setup-ai-sees-follow').getBoundingClientRect().left`);
+      // The module list sits one step (--space-4, 16px; style.css .ai-sees-module-list) in under the switch above it, so it reads as that choice's list.
+      assert.ok(Math.abs(first.swL - above - 16) <= 3, `the module switches sit one step in from the switch above (${first.swL} vs ${above})`);
     });
   }
 

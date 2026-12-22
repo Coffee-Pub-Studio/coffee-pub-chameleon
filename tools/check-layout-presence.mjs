@@ -81,7 +81,7 @@ const same = (got, want, label) => { assert.deepEqual(got, want, label); n += 1;
   const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
   const press = space.slice(space.indexOf('function pressLayoutTab('), space.indexOf("layoutTabsEl.addEventListener('click'"));
   ok((press.match(/\n {2,4}sayWhere\(\);/g) || []).length === 1, 'every tab shown is said, remembered or not (one path for every tab)');
-  ok(/if \(spaceId\) sayWhere\(\); \/\/ a new stream starts with no tab said/.test(space), 'said again on every ready');
+  ok(/onReady: [^\n]*\n(?:[^\n]*\n){0,3}\s*sayWhere\(\); \/\/ a new stream starts with no tab said/.test(space), 'said again on every ready');
   ok(/api\('PUT', `\/api\/spaces\/\$\{encodeURIComponent\(space\)\}\/where`, \{ layout, stream: ready\.stream \}\)/.test(space), 'PUT .../where, naming the stream');
   ok(/err\.status === 429\) \{ clearTimeout\(whereTimer\); whereTimer = setTimeout\(sendWhere/.test(space), 'a 429 is said again when the server allows');
   ok(/const whoHereTopWanted = \(\) => Boolean\(currentSpace\) && !viewingHome && !inAside\(\) && entered && !phoneWidth\(\);/.test(space) && !/tabFacesShown/.test(space), 'Who is here stays in the top bar\'s right zone beside the left nav\'s faces (plan-left-nav-layout.md, decision 1)');
@@ -132,10 +132,17 @@ try {
   await expect('the same again', 200, 'PUT', W(), { who: T.member, body: { layout: 'calendar' } });
   await quiet(300);
   same(watch.events.slice(before).filter((e) => e.type === 'presence').length, 0, 'the same tab again tells nobody');
+  // The Dashboard has no tab: the page says null (on no workspace); it is accepted, and the others read null.
+  await expect('on the Dashboard (null)', 200, 'PUT', W(), { who: T.member, body: { layout: null } });
+  await watch.until((e) => e.type === 'presence' && e.people.find((p) => p.key === keys.member)?.layout === null);
+  n += 1;
+  await expect('back on a tab', 200, 'PUT', W(), { who: T.member, body: { layout: 'calendar' } });
+  await watch.until((e) => e.type === 'presence' && e.people.find((p) => p.key === keys.member)?.layout === 'calendar');
+  n += 1;
 
   // What it takes.
   const NONE = 'There is no such layout here.';
-  for (const [label, body] of [['no body', undefined], ['an empty object', {}], ['null', { layout: null }], ['a number', { layout: 7 }], ['a list', { layout: ['map'] }], ['an empty id', { layout: '' }], ['an unknown id', { layout: 'nosuch' }], ['a different case', { layout: 'Calendar' }], ['__proto__', { layout: '__proto__' }], ['Map, with Maps not on', { layout: 'map' }], ['a long id', { layout: 'x'.repeat(5000) }]]) {
+  for (const [label, body] of [['no body', undefined], ['an empty object', {}], ['a number', { layout: 7 }], ['a list', { layout: ['map'] }], ['an empty id', { layout: '' }], ['an unknown id', { layout: 'nosuch' }], ['a different case', { layout: 'Calendar' }], ['__proto__', { layout: '__proto__' }], ['Map, with Maps not on', { layout: 'map' }], ['a long id', { layout: 'x'.repeat(5000) }]]) {
     const r = await refuse(label, 400, { who: T.member, body });
     same(r.json.error, NONE, `${label}: the sentence`);
   }
