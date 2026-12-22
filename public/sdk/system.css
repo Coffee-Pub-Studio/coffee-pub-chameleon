@@ -7147,6 +7147,9 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
                            .sdk-dash-card-grid, .sdk-dash-track (the thin phase track and its names) and .sdk-dash-pace (host.ui.burndown)
      .sdk-week-bars        seven small bars with day letters (.sdk-week-bar: -fill, -day; data-today, data-none) and the words beside
      .sdk-area-bars        labelled done-of-total bars (.sdk-area-bar: -name, the shared .sdk-progress, -count)
+     .sdk-dash-fold        a zone 3 part folded to its heading and a count (a <details>: .sdk-dash-fold-head with the h4 and .sdk-dash-fold-count,
+                           .sdk-dash-fold-body); open on a wide screen, folded on a phone. Activity inside it is .sdk-dash-activity
+                           (shared rows, then .sdk-dash-show-more)
      .sdk-door, .sdk-doors a module door (a small button: .sdk-door-icon, .sdk-door-name, the late mark, the shared .sdk-badge); Home's cards
                            use it too */
 /* dashboard:start */
@@ -7302,6 +7305,20 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
 .sdk-dash-parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--dash-gap); align-items: start; }
 .sdk-dash-part { min-width: 0; }
 .sdk-dash-part[data-part="doors"] { grid-column: 1 / -1; } /* the doors take the whole row: many modules wrap in one wide part */
+
+/* ---- zone 3's folds: a heading and a count, the part under it ---- */
+.sdk-dash-fold { grid-column: 1 / -1; }
+.sdk-dash-fold-head { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; border-radius: var(--radius-min); cursor: pointer; list-style: none; }
+.sdk-dash-fold-head::-webkit-details-marker { display: none; }
+.sdk-dash-fold-head::after { content: ""; flex: none; width: 6px; height: 6px; margin: 0 var(--space-1) 0 auto; border-right: 1.5px solid var(--text-muted); border-bottom: 1.5px solid var(--text-muted); transform: translateY(-2px) rotate(45deg); }
+.sdk-dash-fold[open] > .sdk-dash-fold-head::after { transform: translateY(1px) rotate(-135deg); }
+.sdk-dash-fold-head:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.sdk-dash-fold-count { min-width: 0; color: var(--text-muted); font-size: var(--text-12); font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; }
+.sdk-dash-fold-body { min-width: 0; }
+.sdk-dash-activity { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); min-width: 0; }
+.sdk-dash-activity > .sdk-dash-list { align-self: stretch; }
+.sdk-dash-activity .sdk-empty-line { margin: 0; }
+.sdk-dash-show-more { align-self: flex-start; }
 .sdk-dash-facts { display: flex; flex-direction: column; gap: var(--space-3); }
 .sdk-dash-story { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; font-size: var(--text-13); }
 .sdk-dash-story > li { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: var(--space-2); }

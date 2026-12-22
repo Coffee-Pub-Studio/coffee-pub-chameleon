@@ -53,9 +53,17 @@
 //                 space's first and latest finished object ("First finished: Menu draft")
 //     tail      { doors: [{ module, name, icon, needs, late }] }: the modules on here that the person may read, in module
 //               order; `needs` their rows in `you`, `late` everyone's overdue work there
+//   tail.files  [{ title, module, kind, ref, by, mine, at, what, icon, subtitle }]: the space's five newest files (a library's, the
+//               Vault's) this person may see, newest first
 //   A row is Today's ({ title, why, when, end, allDay, days, space, module, kind, ref, ask? }).
 //   "The person's own": a row in the You card, or work that names them. It is in `you` and never in `coming`, `working` or
 //   `attention` (decision 7).
+//
+//   GET /api/spaces/:id/dashboard/activity?before=<cursor>   (step 6, zone 3's Activity)
+//   { rows, next }  the space's changes, newest first, 20 a page: rows [{ title, module: { id, name, icon }, kind, ref, by (a name or
+//               ''), mine, at (ISO), what: 'added' | 'changed' }]; `next` the cursor for the following page, null at the end. The
+//               same gate, the same reading rules (a module the role cannot read gives no row; a hidden field is never a title).
+//               A bad cursor is 400. Chat messages are not rows.
 //
 // 401 signed out or the access key; 403 a guest or an agent; 404 a space the person may not enter (one sentence, no name);
 // 400 a bad tz.
@@ -73,6 +81,8 @@ const TITLES_MAX = 2; // titles a person's line in Who is on what carries
 const ATTENTION_MAX = 50;
 const READY_ROWS = 5; // rows a ready group carries; its `count` is all of them
 const STORY_MAX = 10;
+const FILES_MAX = 5; // recent files the tail carries
+const ACTIVITY_PAGE = 20; // changes in one page of Activity
 const PACE_MIN = 3; // dated objects the pace chart needs
 const AHEAD_DAYS = 92; // how far the next dated object is looked for
 const WEEK = 7;
@@ -86,7 +96,7 @@ function mountSpaceDashboard(app, deps) {
     word, currentUser, guestOf, hasStreamKey, visits, serverZone, nameOf, shownModule, lastWorkspaceOf, mayEnterSpace, inSpace,
     modules, moduleCan, modulePerms,
   } = deps;
-  const { walk, gather, changesSince, askRows, phasesOf, bandsOf, factsChips, hereOf } = makeWalk(deps);
+  const { walk, gather, changesSince, recent, askRows, phasesOf, bandsOf, factsChips, hereOf } = makeWalk(deps);
 
   // The person asking, or null after the refusal: signed out and the access key 401, a guest and an agent 403.
   function personOf(req, res) {
@@ -100,6 +110,12 @@ function mountSpaceDashboard(app, deps) {
     return user;
   }
 
+  // The modules on a space that the person's role there reads (readableSpacesOf's rule, with the gate's "may enter" in place of
+  // "is a member", so an owner or the admin outside the member list reads what their role reads). Someone who may enter without
+  // being in the space (a space open to every account) reads no module there, as the module routes answer them.
+  const spacesFor = (user, space) => (found, who) => (found.manifest.scope.includes('space') && inSpace(user, space) && modules.isOnIn(found.entry.id, space.id)
+    && moduleCan(found.manifest, modulePerms(who, space.id), 'read') ? [space] : []);
+
   // The answer for one person in one space they may enter (see the top of this file). Nothing here writes anything.
   function dashboardOf(user, space, tz, now) {
     const today = wallOf(now, tz).ymd;
@@ -108,8 +124,7 @@ function mountSpaceDashboard(app, deps) {
     // The modules on here that the person's role here reads (readableSpacesOf's rule, with the gate's "may enter" in place of
     // "is a member", so an owner or the admin outside the member list reads what their role reads). Someone who may enter
     // without being in the space (a space open to every account) reads no module here, as the module routes answer them.
-    const spacesOf = (found, who) => (found.manifest.scope.includes('space') && inSpace(user, space) && modules.isOnIn(found.entry.id, space.id)
-      && moduleCan(found.manifest, modulePerms(who, space.id), 'read') ? [space] : []);
+    const spacesOf = spacesFor(user, space);
     const spaceView = { id: space.id, name: space.name, icon: deps.spaceIcon(space) };
 
     // --- the person's own: Today's walk and rules, on this space only ---
@@ -284,9 +299,34 @@ function mountSpaceDashboard(app, deps) {
         attention,
         story: storyOf(objects, bandsOf(space, today), today),
       },
-      tail: { doors: doors.map((d) => ({ ...d, needs: needsIn.get(d.module) || 0, late: lateIn.get(d.module) || 0 })) },
+      tail: { doors: doors.map((d) => ({ ...d, needs: needsIn.get(d.module) || 0, late: lateIn.get(d.module) || 0 })), files: recent(user, space, { spacesOf, files: true, limit: FILES_MAX }).rows },
     };
   }
+
+
+  // The gate both reads share: the person, and the space they may enter, else the refusal is sent and null comes back.
+  function gateOf(req, res) {
+    const user = personOf(req, res);
+    if (!user) return null;
+    const id = String(req.params.id || '');
+    const space = SPACE_ID_RE.test(id) ? mayEnterSpace(id, user) : null;
+    if (!space) return void res.status(404).json({ error: `There is no such ${word('space')}.` });
+    return { user, space };
+  }
+
+  // Activity: the space's changes, newest first, a page at a time (see the top of this file).
+  app.get('/api/spaces/:id/dashboard/activity', (req, res) => {
+    const gate = gateOf(req, res);
+    if (!gate) return;
+    let before = null;
+    if (req.query.before !== undefined && req.query.before !== '') {
+      before = cursorOf(String(req.query.before));
+      if (!before) return res.status(400).json({ error: 'before is the cursor an earlier page gave.' });
+    }
+    const { rows, next } = recent(gate.user, gate.space, { spacesOf: spacesFor(gate.user, gate.space), before, limit: ACTIVITY_PAGE });
+    res.set('Cache-Control', 'no-store');
+    res.json({ rows, next: next ? Buffer.from(JSON.stringify(next)).toString('base64url') : null });
+  });
 
   app.get('/api/spaces/:id/dashboard', (req, res) => {
     const user = personOf(req, res);
@@ -302,6 +342,15 @@ function mountSpaceDashboard(app, deps) {
     res.set('Cache-Control', 'no-store');
     res.json(dashboardOf(user, space, tz, Date.now()));
   });
+}
+
+// The cursor an Activity page gave, [at, key], or null when it is not one.
+function cursorOf(text) {
+  if (!/^[A-Za-z0-9_-]{1,400}$/.test(text)) return null;
+  try {
+    const v = JSON.parse(Buffer.from(text, 'base64url').toString('utf8'));
+    return Array.isArray(v) && v.length === 2 && Number.isFinite(v[0]) && typeof v[1] === 'string' && v[1].length <= 200 ? v : null;
+  } catch { return null; }
 }
 
 // A work object as a row due on its day (`why` overdue, due or next), with the rules' `at` for sorting.

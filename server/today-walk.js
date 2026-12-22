@@ -261,6 +261,63 @@ function makeWalk(deps) {
   }
   const newCount = (e) => e.messages + e.lines.reduce((n, l) => n + l.added + l.changed, 0);
 
+  // A space's recent changes for the Dashboard's Activity and Files (zone 3), newest first, as this person may read them: every
+  // object (or, with `files`, only a library's files) the space's modules hold, from the stored records' `updatedAt` and `by`
+  // (a file's `at` and `by`). Only the modules on there that their role may read (`spacesOf`, refScope), a copy left out when
+  // its original is there, a field kept from the person (at.hide) never in a title. Paged by a stable cursor, [at, key] of the
+  // last row given: `before` is that pair or null; the answer is { rows, next } with `next` the cursor for the following page
+  // or null. Rows: { title, module, kind, ref, by, mine, at, what, icon?, subtitle? }. Reads the records' times first and builds
+  // a summary only for the rows it gives.
+  function recent(user, space, { spacesOf = readableSpacesOf, before = null, limit = 20, files = false } = {}) {
+    const who = { user, guestSpace: null };
+    const pairs = pairIndex();
+    const pool = [];
+    let scanned = 0;
+    for (const found of modules.enabledAll()) {
+      const { manifest } = found;
+      if (!manifest.refs.produces.length || !spacesOf(found, who).some((s) => s.id === space.id)) continue;
+      for (const produce of manifest.refs.produces) {
+        const file = isFileKind(manifest, produce);
+        if (files && !file) continue;
+        const cut = produce.key.indexOf('{id}');
+        if (cut < 0 || scanned >= SCAN_MAX) continue;
+        let at;
+        try {
+          at = refScope(who, { provider: manifest.id, kind: produce.kind, scope: 'space', space: space.id, skipConsumer: true });
+        } catch (err) {
+          if (!err.status) throw err;
+          continue; // not on there, or not for this person: nothing of it is said
+        }
+        const prefix = produce.key.slice(0, cut);
+        for (const item of objectRows(at, prefix)) {
+          scanned += 1;
+          if (scanned > SCAN_MAX) break;
+          const id = item.key.slice(prefix.length);
+          if (!REF_ID_RE.test(id) || !item.value || typeof item.value !== 'object') continue;
+          const when = msOf(file ? item.value.at : item.updatedAt);
+          if (!Number.isFinite(when)) continue;
+          if (produce.mirror === 'in' && pairs.copyOf({ module: manifest.id, kind: produce.kind, scope: 'space', space: space.id, id })) continue;
+          const key = `${manifest.id}|${produce.kind}|${id}`;
+          if (before && !(when < before[0] || (when === before[0] && key < before[1]))) continue;
+          pool.push({ when, key, at, manifest, produce, id, value: item.value, by: String((file ? item.value.by : item.by) || ''), added: file || item.version === 1 || (Number.isFinite(item.value.createdAt) && Math.abs(when - item.value.createdAt) < 2000) });
+        }
+      }
+    }
+    pool.sort((a, b) => b.when - a.when || (a.key < b.key ? 1 : a.key > b.key ? -1 : 0));
+    const page = pool.slice(0, limit);
+    const rows = page.map((p) => {
+      const summary = objectSummary(p.at, p.id, p.value);
+      const shownAs = shownModule(p.manifest, space.id);
+      return {
+        title: summary.title, module: { id: p.manifest.id, name: shownAs.name, icon: shownAs.icon }, kind: p.produce.kind, ref: summary.ref,
+        by: p.by ? nameOf(p.by) || '' : '', mine: p.by === user.key, at: new Date(p.when).toISOString(), what: p.added ? 'added' : 'changed',
+        ...(isFileKind(p.manifest, p.produce) ? { icon: summary.icon, subtitle: summary.subtitle || '' } : {}),
+      };
+    });
+    const last = page[page.length - 1];
+    return { rows, next: pool.length > limit && last ? [last.when, last.key] : null };
+  }
+
   // Rule 5's rows: the requests to enter a space that wait for this person's answer (an owner's or the admin's; nobody else
   // settles them). A row has no module and no ref; `ask` says what it is and where it is answered (the bell's own link).
   function askRows(user, tz, today) {
@@ -443,7 +500,7 @@ function makeWalk(deps) {
     return space ? { id: space.id, name: space.name, icon: spaceIcon(space) } : null;
   }
 
-  return { walk, gather, changesSince, newCount, askRows, phasesOf, bandsOf, factsChips, hereOf };
+  return { walk, gather, changesSince, recent, newCount, askRows, phasesOf, bandsOf, factsChips, hereOf };
 }
 
 module.exports = {
