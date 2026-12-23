@@ -5,7 +5,9 @@ route and its check), experience-design (the tokens, the shared cover card and d
 column in and out of a project, Configuration's colour choice, the phone drawer and Find), and content-manager (the
 design theme document and the guides, once each step lands).
 
-**Status:** Decided 2026-12-21: cover cards for the projects that need you and a deck for the quiet ones, out of a project;
+**Status (content-manager, 2026-12-23, read as code):** Steps 1 to 6 are built and merged (#1952, #1955, #1959, #1960, #1963, #1961); step 7, the wide cover picture, is not built. Changed since by Thomas's decisions below: one card style where the more a project needs you the bigger it is (#1984), the open project's own card at the medium size (#2001), and Configuration's colour choice on the shared colour picker in its named mode (#2003). The faces on Today's cards are open (#2008, #2009). The left column is documented in [architecture-navigation](../architecture/architecture-navigation.md) and [userguide-spaces](../userguides/userguide-spaces.md). The pinning idea (end of this plan) is not decided or built.
+
+**Status when decided:** Decided 2026-12-21: cover cards for the projects that need you and a deck for the quiet ones, out of a project;
 one cover card holding the modules, in a project. This supersedes the earlier decision the same day for exploration 4,
 "Cards that open in place". Thomas chose it from a second exploration page (the cover cards of option 1 and the deck of
 option 3 on the cards page, joined on the "cover and stack" page), in his words: "the stack was this one... when you

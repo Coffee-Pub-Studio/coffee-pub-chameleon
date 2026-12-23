@@ -14,8 +14,17 @@ The left column draws a space's cards, the deck, Find and the phone menu ([archi
 - **Not tried in a real call.** "Call live", its count and who is in the call need a LiveKit call, which there is not here. "Here now" was seen with two browsers signed in.
 - **Not tried with a screen reader.** The accessible names, the deck spreading on focus, the live line for a space that rises to need you and the menu's focus are read as code, not heard.
 - **Thirty real spaces.** How the deck and Find feel with that many was seen with made-up spaces only.
-- **The project card's menu button sits on the faint cover icon.** In a space, the arrow that opens **Leave space** is drawn over the cover's faint icon, so the two overlap and the arrow can be hard to see. Workaround: right-click the card, or press Shift+F10 with focus on it.
 - **A check fails on `main`:** the Set up tabs "What AI may see, Only these" switch position fails in its own check on `main`. It is not from the left column and was not changed there.
+
+## Search, the Dashboard and Today's cards: open edges (2026-12-23)
+
+Found while building the header search, the shared project header and live presence (read from the issues, the pull requests and the code; none was looked at live):
+
+- **The header search is missing on some pages** (#2010). It shows on Home, a space, the Calendar, To-do and Map pages, which draw the left column. Profile, Manage, a module's configuration and the popped-out module window have a header but nothing wires the field, so they show no search. Workaround: open Search on a page with the left column, or press Ctrl+K (Cmd+K) there.
+- **Today's cards show three faces and do not say who is on the call** (#2008). The shared project header can draw five faces, but Today sends at most three, and they are everyone there, so the camera mark sits next to all of them.
+- **Faces on Today's cards show no name when you point at them** (#2009). The card's one link lies over the faces, so a screen reader gets the names but no tooltip appears.
+- **Some tips use the browser's own tooltip** (#2011). The shared menu code sets a native `title` for an item's tip instead of the shared tooltip, so those tips look different. A check lists 216 such places across the product.
+- **Two checks fail on a clean `main`** (read from the issues, 2026-12-23): `tools/check-restore-layout.mjs` fails "entering lands on the Dashboard" and the cases after it (#2006), and `tools/check-colour-picker.mjs`'s four browser cases and two cases of `tools/check-tags-sdk.mjs` fail (#2007). The picker's `named` mode has no direct case of its own yet; it is covered only through `check-setup-tabs`. Neither failure comes from the work around it. Workaround: none needed to use the product.
 
 ## Whiteboard: limits that are known
 

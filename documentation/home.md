@@ -22,7 +22,9 @@ Known defects and their workarounds are in [Known issues](known-issues.md).
 - [Tabs and workspaces](userguides/userguide-workspaces.md) -- the tabs along the top, adding your own workspaces, the tab menu, Manage tabs, Bring everyone here and layouts for everyone.
 - [Accounts, roles and permissions](userguides/userguide-accounts.md) -- who can do what, guests,
   invites, and personal links.
-- [Spaces](userguides/userguide-spaces.md) -- Home and Today, the top bar, the status strip, phases, Set up, and stepping aside.
+- [The Dashboard](userguides/userguide-dashboard.md) -- the page a project opens on: where it stands, what changed since you left, what to do next, who is here and what happened.
+- [Search](userguides/userguide-search.md) -- finding objects across your spaces from the header, the dropdown and the full search window.
+- [Spaces](userguides/userguide-spaces.md) -- Home and Today, the left column, the project colour, the top bar, the status strip, phases, Set up, and stepping aside.
 - [Participant and Character images](userguides/userguide-images.md) -- the pictures OBS shows for
   each player.
 - [Chameleon in OBS](userguides/userguide-obs.md) -- adding a player to OBS by hand.
@@ -58,6 +60,8 @@ Known defects and their workarounds are in [Known issues](known-issues.md).
 - [Modules API](api/api-modules.md) -- the routes for installing, managing and running modules.
 - [Agents API](api/api-agents.md) -- what an agent's token may call, its limits, and the routes an owner uses to make and manage agents.
 - [Today API](api/api-today.md) -- `GET /api/today`, the next-step rules, and the manifest's `today` block that gives a kind of object to Today.
+- [Search API](api/api-search.md) -- `GET /api/search`: what is matched, the order, the privacy rules and the limit.
+- [Dashboard API](api/api-dashboard.md) -- `GET /api/spaces/:id/dashboard` and its Activity page: every part of the answer and who sees what.
 - [Welcome note API](api/api-welcome-note.md) -- the routes and the text cleaner behind the welcome note.
 - [Theme and design tokens](designsystem/design-theme.md) -- the colors every page, and every
   module, must draw from.
@@ -74,8 +78,9 @@ Known defects and their workarounds are in [Known issues](known-issues.md).
 - [Whiteboard architecture](architecture/architecture-whiteboard.md) -- the module's libraries, the block format, how it saves and hears changes, undo, pictures and its checks.
 - [Module window architecture](architecture/architecture-module-window.md) -- the titlebar, toolbar and
   action bar the host draws around every module.
-- [Navigation architecture](architecture/architecture-navigation.md) -- the header's two bars and the nav
-  registry.
+- [Navigation architecture](architecture/architecture-navigation.md) -- the header's two bars, the nav
+  registry, the left column's cards, the header search and live presence.
+- [The shared walk](architecture/architecture-walk.md) -- how Today, Search and the Dashboard read objects at request time, how a module's kind joins by its manifest and how each person's view is scoped.
 - [Environments architecture](architecture/architecture-environments.md) -- one host, many environments:
   the seam, the host console, the roles, the Names migration and templates (the format, the resolver, starter content, the phases' measure and the call settings).
 - [Weather architecture](architecture/architecture-weather.md) -- where the weather on a day comes from, the Weather module and the shared terms of outside services, what is kept and what leaves the server.

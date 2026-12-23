@@ -153,35 +153,44 @@ Map as tabs of their own (see [The call](userguide-call.md), "In the narrow layo
 
 ## The left column
 
-On a wide window the left column runs down the left of Home, the Calendar, To-do and Map pages and every space. It is
-where you move between your spaces. Your places (**Today** and the pages you chose on your profile) are at the top; your
-spaces are under them, in a white card of their own. A colour is only a fill: no coloured edges.
+On a wide window the left column runs down the left of Home, the Calendar, To-do and Map pages and every
+space. It is where you move between your spaces. At the top, in one white card, are your places: **Today**, the pages
+you chose on your profile and, last, **All projects** (the environment's word for spaces), with "N need you" when other
+spaces need you. Your spaces are under it, straight on the column's tinted background. At the foot, a white card holds
+the fold button, **New space** or, in a space, the plus and **Configuration**. A colour is only a fill: no coloured edges.
+
+**One rule: the more a space needs you, the bigger it is.** Each space is a white card with its colour inset in it,
+its first letter or picture and its name.
+
+- A space that needs you, or has a call live, is a **big** card under **Needs you**, with how many things need you and
+  who is there now. With nothing to show, the label says **Nothing needs you**.
+- Under **Everything else**, the first of the quiet spaces is a **medium** card with a line such as "Seen yesterday".
+  The others are **short** rows with a green dot and a count when people are there. Point at a short row, Tab into it,
+  or tap it once on a touch screen and it grows to the medium size. A second tap on a row enters it.
 
 **Out of a space** (on Home or a page of your own):
 
-1. The heading, the environment's word for spaces (**Projects**, say), takes you to Home. It says "2 need you" when
-   other spaces need you.
-2. A space that needs you, or has a call live, is a large card in its own colour: its picture or first letter, its name,
-   a line such as "2 need you" or "Call live", and who is there now. Press it to enter the space where you left off.
-3. Under **Other projects**, the quiet spaces are a deck of overlapping rows, each in its own colour. Point at the deck,
-   Tab into it, or tap it once on a touch screen and it spreads so every row shows. A second tap on a row enters it.
-4. **New space** follows the deck, for people who may make one. With no spaces there is a card that says so.
-5. **You can join** lists spaces you may join (**Join**) or ask to enter (**Request access**, then **Requested** with
+1. **All projects** is the selected row. It takes you to Home's cards.
+2. Press a card to enter the space where you left off.
+3. **New space** follows the cards, for people who may make one. With no spaces there is a card that says so.
+4. **You can join** lists spaces you may join (**Join**) or ask to enter (**Request access**, then **Requested** with
    **Withdraw**, or **Declined**).
 
-With 12 spaces or more, **Find among N** appears above the cards. Type to narrow the cards and the deck by name; capitals
-and accents do not matter. **No space matches** means nothing fits. Escape or the field's clear button brings them all back.
+With 12 spaces or more, **Find among N** appears above the cards. Type to narrow the cards by name; capitals
+and accents do not matter. **No space matches** means nothing fits. Escape or the field's clear button brings them all
+back. This only filters your spaces by name; to find an object, use Search (see [Search](userguide-search.md)).
 
-The order changes by itself as things happen: a space that comes to need you moves up to the large cards, and a short
-line is read out for it. It never moves a card while you are pointing at it, have it in focus or have the deck spread; it
-waits until you move away.
+The order changes by itself as things happen: a space that comes to need you moves up to the big cards, and a short
+line is read out for it. It never moves a card while you are pointing at it, have it in focus or have a row grown; it
+waits until you move away. Who is there, the counts and the order follow people coming and going without a refresh.
 
 **In a space:**
 
-1. **All projects** is the first row (with "N need you" when other spaces need you). Press it to see the cards and the
-   deck in place of this space's card; press it again, press Escape, or choose a space to go back.
-2. The space's own card holds its workspaces. Its small arrow (also a right-click, or Shift+F10) opens a menu with
-   **Leave space**.
+1. **All projects** is a row above the space's card (with "N need you" when other spaces need you). Press it to see
+   the cards in place of this space's card; press it again, press Escape, or choose a space to go back.
+2. The space's own card is the medium card. It holds its workspaces, with **Dashboard** first (see
+   [The Dashboard](userguide-dashboard.md)). A small "..." on the card (also a right-click, or Shift+F10) opens a menu
+   with **Leave space**.
 3. At the foot: the fold button, the plus (**New workspace**, **New workspace for everyone**, **Manage tabs**) and
    **Configuration**.
 
@@ -189,86 +198,13 @@ The fold button narrows the column to a strip of 56 pixels with only marks and c
 mark. The choice is kept in this browser. An aside shows no left column.
 
 **The phone menu.** On a phone the left column is the menu. Press the menu button (three lines; in a space it also shows
-the space's name) and the column opens at the drawer's full width, never folded, with the same cards, the deck, **New
+the space's name) and the column opens at the drawer's full width, never folded, with the same cards, **New
 space** and **You can join**. In a space it shows **All projects**, the space's card and **Leave space**. The menu no
 longer has a list of spaces of its own.
 
+**Search** is in the middle of the top bar, not in the column (see [Search](userguide-search.md)).
+
 A space's colour is chosen in Configuration (see "Set up" below, **Colour**).
-
-## The status strip
-
-In a space whose environment has phases (the Travel template has them; see [Templates](userguide-templates.md)), a
-thin strip under the top bar shows how the space is going. It is the same on every layout tab. From left to right:
-
-- **The phase chip**: a dot in the phase's colour and one sentence about where the space stands. Examples:
-  "Planning · Booking in 6 days", "Booking starts tomorrow", "Trip · day 3 of 10", "Trip · last day", "Post-trip ·
-  back 2 days", "Trip finished". The words are your environment's phase names. The sentence does not say how far off
-  the main phase is; the countdown does.
-- **The journey bar**: the phases end to end, each a band in its own colour, with its icon (when the template gives
-  one) and its name where there is room; where there is only room for one, the icon stays. Phases already past are paler, today's band is the strongest, and the
-  main phase's name is set heavier. A pin marks today, with the day of the month.
-- **The countdown**, one chip: "35 days to Trip", "1 day to Trip", or "Trip starts today" on the main phase's first
-  day. It is gone once the main phase is under way, and then the sentence says "Trip · day 3 of 10".
-- **The weather**, a chip among the facts, when the Weather module is on, a service is chosen and accepted, and the space has a place ([Modules](userguide-modules.md), "Weather"): the day's icon, its high and the place's name, such as "12° Lisbon" (a later day starts with its weekday). It shows today while the main phase is under way, the main phase's first day before it, and nothing after it. Press it for the day, the words with the high and low, the chance of rain, the service's credit and a button that opens the module the place comes from (**Open Itinerary**, for example). It is the first chip to give way when the line is short. At 760 pixels wide and below it is a row in the phase sheet instead.
-- **Needs action**, at the right end, only when something does: "2 need action", or "1 needs action". Press it for
-  the list: a heading for each module, a line saying how many ("2 to vote in"), and under it each entry. Pick one to
-  open it. For now Polls reports the open polls in the space that you have not voted in; its count is what Polls last
-  reported, kept for up to seven days. Voting clears it.
-
-Press the chip, the bar or the countdown to open the phase sheet (see "Phases" below). The strip only informs: it opens
-nothing but the sheet and the list.
-
-As the strip runs short of room, things go in this order: the line of facts, the names in the bands (their icons stay),
-the words after the number of days, the bar (down to a small least width, then out of sight), and last the end of the
-sentence. In the narrow layout the strip is a thin line under the top row: the sentence, with the bar as a thin line along its foot.
-
-The strip is not shown to a guest, in an aside, or while Home shows over the space. A space without phases has no
-strip until something needs action; from then it stays for the visit. For a screen reader the strip is a region named
-"Status", and the sentence and the count are read once when they change.
-
-Quick messages about what you just did are toasts, and events that are not immediate are on the bell (see "Toasts and
-notices" above); neither goes on the strip.
-
-## Phases
-
-A template can give a space a list of phases, in order (the Travel template has Planning, Booking, Buffer, Pre-trip,
-Trip and Post-trip, and Trip is the main one). A space dates them, and the dates make one timeline with no gaps:
-
-- Each phase starts the day after the one before it ends. A phase with no dates is skipped.
-- The first phase starts on the day the space was made, unless you give it a start.
-- The main phase and the last phase can have an end of their own; setting any phase's **End** moves the start of
-  the next one to the day after.
-- Each phase has its own colour. The strip, the phase sheet, Set up, the Calendar and the Itinerary all use it.
-
-Phases only inform. They do not lock anything; they say where the space is, what leads on a day, and where an
-object with no date waits.
-
-**How a template measures its phases.** The template says what tells a phase is done:
-
-- **Dates** (Travel and Projects, and the default): the dates above. Nothing else changes.
-- **Progress**: each phase on Set up's **Phases** tab has a **Done** switch. The first phase not done is the one the space is in. The owner, the admin and the space's moderators flip it, and it acts at once, not on **Save**.
-- **Goals** (Education and Mentoring): a phase is done when every goal in the planner that names it is done, and the tab shows "2 of 4 goals done" beside it. A phase no goal names has the **Done** switch instead; one a goal names has none.
-
-Under progress and goals the phase chip reads the phase the space is in and how far, such as "Practice · 2 of 4" (goals done in that phase, or, with none named, the phases done of all), and "All done · 3 of 3" once every phase is.
-
-**On pace.** Work that names a phase (a task, a goal) counts as that phase's work under every way of measuring, whenever the template has phases. Where a phase has dates and work, the strip and the sheet say how the work stands against the dates: "On pace", "Behind by 2 days", "Ahead by 1 day", or "Late: 3 left" once the phase has ended with work open. Some details:
-
-- A phase that is over with work still open is **late**, never "done". Its tooltip on the strip reads, for example, "late, 3 left", with no "done" beside it. After the last phase, the strip's label reads "Phase 4 of 4, late" while that phase's work is open and "Phase 4 of 4, done" otherwise.
-- A phase skipped on purpose counts no work. If tasks or goals still name one, the phases sheet says so above its hint, in the template's own word for them: "2 tasks name a skipped phase." The work is kept; move it to another phase from its own form.
-
-**Who can:** anyone in the space reads the sheet. Owners, the admin and the space's moderators change the dates.
-
-To change the dates from the strip:
-
-1. Press the phase chip, the bar or the countdown. The **Phases** sheet opens, with the bar of phases over one row for
-   each, headed by the phase's icon when the template gives one.
-2. Set a phase's **Start** or **End**. The row after it moves with it. A row that says "Not scheduled" has **Add
-   dates**; **Skip** on a row clears its dates so its neighbours join. The first phase cannot be skipped.
-3. With nothing dated yet, the sheet asks **Start the first phase on** and a day, then **Start**.
-4. Choose **Save**. **Cancel** or Escape close it and ask "Discard changes?" first if you edited something.
-
-A date that would break the order is refused with a sentence by its row, and the date snaps back. The same rows are
-on the **Phases** tab of Set up (see below), where they are saved with everything else.
 
 ## Home
 
@@ -323,7 +259,7 @@ What it shows is read from each kind of object a module offers; a module author 
 
 Each space is one card, in the order Chameleon works out: spaces with something for you first (the most that need you, then the most new), then the rest by when you last entered them, the latest first. The cards sit in an even grid, three across on a wide page, two on a medium one and one on a phone, with no card left alone on a row; the first card that needs you is wider only where that fills the rows. The spaces you may join come next, then any aside you are part of. A card shows, top to bottom:
 
-- the space's picture, or its first letter, and its name. The name is the card's one link: pressing the card enters the space. Ctrl-click, Cmd-click or a middle click opens it in a new tab;
+- the space's header, the same one as on its Dashboard: its name in the space's colour, with its picture or icon, how many things need you and the faces of the people there now (up to five; a camera shows while a call is live). The name is the card's one link: pressing the card enters the space. Ctrl-click, Cmd-click or a middle click opens it in a new tab;
 - one sentence about where it stands, made from what Chameleon knows (it starts with the lateness line when something is late): "1 thing is 5 days late, and 1 more needs you.", "2 things need you.", "Nothing waits on you, but it runs behind." or "Nothing needs you right now." It is red when something is late;
 - the phase and the pace ("Booking · day 2 of 3", then an arrow down and "Behind by 5 days", or an arrow up when ahead), and under it a thin line, the space's journey: a segment for each phase in the phase's colour, the one you are in stronger, and a dot at today, with "Phase 3 of 5" under it;
 - the Budget bar, where the space has a budget target. It says the figure ("EUR 800 of 1,200"), how old it is when more than a day, and turns red and striped past the target;
@@ -340,7 +276,7 @@ An aside you are part of also shows on the list while it lasts, as a card with *
 
 A space you may only ask to enter is a card with its picture, name and description (the only cards that show a description) and **Request access**. Once you ask, it reads **Requested** with **Withdraw**; after a denial it reads **Declined**; a space closed for set up reads **Closed for set up**.
 
-The faces and counts change when Today reads again (when Home comes into view, the tab becomes visible again or a notice arrives on the bell), not every few seconds. Hover over the faces for "2 people here, 1 in the call: Ana, Ben". Where each person is stays on the **Who's around** strip (see "What you can see of where people are" below).
+The faces and counts follow people coming and going by themselves, within a moment, and also when Home comes into view, the tab becomes visible again or a notice arrives on the bell. The faces show no names when you point at them yet ([known issues](../known-issues.md)). Where each person is stays on the **Who's around** strip (see "What you can see of where people are" below).
 
 ### A space's overview
 
@@ -368,7 +304,7 @@ cannot be invited, and you need the permission to start a private conversation (
 
 ## What opens when you enter
 
-What you see on entering is the first of these that applies:
+Entering a space lands you on its Dashboard (see [The Dashboard](userguide-dashboard.md)), and the workspace waits behind it: **Continue in <workspace>** goes there, and a link or notice that opens one object skips the Dashboard. The workspace you see is the first of these that applies:
 
 1. A link or a notice that opens one object, which wins.
 2. **The layout you last used in this space**, if you have one and it is still there. The server keeps it for each person and space, so it follows you to another browser. A change of layout by you writes it; opening the space again does not.
@@ -426,9 +362,11 @@ The tabs, in this order, with your environment's words for them:
   [Calendar](userguide-calendar.md)), and last the section **Delete this <space>** (with the
   environment's word).
   - **Colour** (owners and the admin, in the Basics tab; a moderator, who has no Basics, finds it in the **Layout** tab):
-    eight swatches, **Gold**, **Blue**, **Green**, **Teal**, **Purple**, **Red**, **Orange** and **Pink**, and a small preview of the
-    space's card and deck row. Choose one and press **Save**. **Use the default** goes back to the colour Chameleon gave
-    the space, which is the same every time. Everyone sees the colour in the left column and on Home. The Lobby has none.
+    press the colour square to open the colour picker, which shows the eight colours, **Gold**, **Blue**, **Green**,
+    **Teal**, **Purple**, **Red**, **Orange** and **Pink**, and nothing else (you cannot make a colour of your own).
+    Next to it is a small preview of the space's big and medium cards. Choose one and press **Save**. **Use the default**
+    goes back to the colour Chameleon gave the space, which is the same every time. Everyone sees the colour in the left
+    column, on Home and on the Dashboard. The Lobby has none.
 - **Members** (named for the environment's word for members, such as **Planners**): who belongs to the space,
   **Allow guests**, then **Generate invite link** and the guest link (**Turn on**, **Copy**, **New link**, **Turn
   off**). Members and **Allow guests** are saved with **Save**. The links work at once and are not part of it.

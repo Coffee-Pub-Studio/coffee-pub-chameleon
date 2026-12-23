@@ -5,7 +5,9 @@ server-development builds the read (`server/`, its check; larger model, because 
 the hard part). experience-design builds the Search row in the Today card, the search window and its Design System entry.
 Module agents add the `open` flag to Documents and Whiteboard if Thomas wants their results to open the object itself.
 
-**Status:** decided, ready to build, nothing built (2026-12-22). Thomas answered the open questions on 2026-12-22; they are
+**Status (content-manager, 2026-12-23, read as code):** Steps 1 and 2 are built and merged (#1992 the read, #1994 the window), then changed by Thomas on 2026-12-23: Search is a real field in the global header with a dropdown of results, and the Search row in the Today card is gone (#2004, #2015). Documented in [api-search](../api/api-search.md), [userguide-search](../userguides/userguide-search.md) and [architecture-navigation](../architecture/architecture-navigation.md). Not built: step 3 (the measure on a real data folder), step 4 (opening a Documents or Whiteboard result on the object itself), the later parts, and the field on pages that have a header but no left column (#2010).
+
+**Status when decided:** decided, ready to build, nothing built (2026-12-22). Thomas answered the open questions on 2026-12-22; they are
 Decisions 1 to 9 below. The request, Thomas, 2026-12-21: "we should
 have a search in the today section (our global section) that searches across spaces." It came while he parked the
 project-name Find in the left column ("I do not think the find is useful as scrolling is faster and I do not expect it
