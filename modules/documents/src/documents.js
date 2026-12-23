@@ -3303,4 +3303,12 @@
   render();
   $('loading').hidden = true;
   $('app').hidden = false;
+  // Another place asking to show one of this module's documents (a search result, a link): read it. A pointer to a document this
+  // person cannot read (not in the list) opens nothing and says nothing.
+  if (host.objects && host.objects.onOpen) {
+    host.objects.onOpen((ref) => {
+      if (ref.module !== info.module.id || ref.kind !== 'document' || !docs.has(ref.id)) return;
+      openDoc(ref.id);
+    });
+  }
 })();
