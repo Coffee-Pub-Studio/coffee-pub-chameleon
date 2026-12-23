@@ -706,5 +706,6 @@ export function initToday(h = {}) {
   document.addEventListener('visibilitychange', look);
   window.addEventListener('pagehide', () => { if (was && loaded) { was = false; mark({}); } });
   document.addEventListener('app:notification', () => { if (homeShown()) refreshToday(); });
+  document.addEventListener('app:presence', () => { if (homeShown()) refreshToday(); }); // the cards' faces and call dots come from Today's read
   if (was) refreshToday();
 }

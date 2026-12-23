@@ -146,6 +146,9 @@ export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', 
   window.addEventListener('storage', (event) => { if (event.key === PLACES_KEY) paint(); });
   // Back in view: Today and presence again, so the order is what it is now.
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+  // Someone came, left or moved (brand.js, the notification stream): the counts and faces are Today's rows and the order is
+  // Today's, so Today and the people are read again (a page with its own copy of the people reads that itself, space.js).
+  document.addEventListener('app:presence', () => refresh());
   spaceNav.setSpaceActions({
     onOpenSpace: (p) => pickSpace(p.id),
     onAllSpaces: () => showAllSpaces(),

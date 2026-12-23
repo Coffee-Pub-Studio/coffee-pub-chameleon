@@ -26,7 +26,9 @@ const zone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZo
 // shown. `onOpen(target, event)`: a press (space-dashboard-pieces.js's targets). `workspaceName(id)`, `iconClasses(name)`: as the pieces
 // take them, and `portraitUrl(key)`, `profileUrl(key)` for the faces on the Project card. `doors(id)`: the module doors Home's read gives for the space (the error state's), or [].
 // `join(spaceId, fn)`: follows the modules' event stream (module-host.js joinStream) and answers its stop function; without it the page is not live.
-export function createSpaceDashboard({ box, space, onOpen, workspaceName, iconClasses, portraitUrl, profileUrl, doors = () => [], join = null }) {
+// `others()`: who else is in the space now, as the space's live stream says ([{ key, name, guest, onCall }], never the person), or null before
+// it has said: the head's "who is here" follows it (`people()`), so it is not the age of the last read.
+export function createSpaceDashboard({ box, space, onOpen, workspaceName, iconClasses, portraitUrl, profileUrl, doors = () => [], join = null, others = () => null }) {
   const live = document.createElement('p');
   live.className = 'visually-hidden';
   live.setAttribute('aria-live', 'polite');
@@ -109,6 +111,22 @@ export function createSpaceDashboard({ box, space, onOpen, workspaceName, iconCl
   // "New changes · Refresh": the first page again, and the person's paging is over.
   function refreshActivity() { paged = false; stale = false; loadActivity(false); }
 
+  // The head's who-is-here from the live stream (plan-project-dashboard.md, "Live": here now follows presence): the faces keep the order they
+  // had, newcomers after them; guests count but wear no face. True when the head changed.
+  function followPeople() {
+    const list = others();
+    if (!data || !data.head || !Array.isArray(list)) return false;
+    const known = new Map(list.filter((p) => p && p.key && !p.guest).map((p) => [p.key, p.name]));
+    const kept = (Array.isArray(data.head.faces) ? data.head.faces : []).filter((f) => known.has(f.key)).map((f) => ({ key: f.key, name: known.get(f.key) }));
+    const faces = kept.concat([...known].filter(([key]) => !kept.some((f) => f.key === key)).map(([key, name]) => ({ key, name }))).slice(0, 3);
+    const head = { ...data.head, here: list.length, inCall: list.filter((p) => p.onCall).length, faces };
+    if (JSON.stringify(head) === JSON.stringify(data.head)) return false;
+    data = { ...data, head };
+    return true;
+  }
+  // The live stream's people changed: the head says so at once, the rest of the page as it was.
+  function people() { if (followPeople() && shown) drawPage(); }
+
   function drawPage() {
     const s = space();
     put(drawDash(data, s, opts()));
@@ -168,6 +186,7 @@ export function createSpaceDashboard({ box, space, onOpen, workspaceName, iconCl
       // A live read that finds the same page draws nothing, so nothing moves under the pointer or the keyboard.
       const same = Boolean(count && data && JSON.stringify(got) === JSON.stringify(data));
       data = got;
+      followPeople(); // the stream has been saying who is here since before this answer was made
       sayNew = same ? 0 : count;
       const redraw = () => drawPage();
       if (shown && !same) redraw();
@@ -212,6 +231,7 @@ export function createSpaceDashboard({ box, space, onOpen, workspaceName, iconCl
     box.hidden = false;
     wantFocus = Boolean(focus);
     if (!data) { read(); nudge.start(id); return; }
+    followPeople();
     drawPage();
     if (readDue(readAt, Date.now())) read();
     nudge.start(id);
@@ -252,5 +272,5 @@ export function createSpaceDashboard({ box, space, onOpen, workspaceName, iconCl
     stale = false;
     sayNew = 0;
   }
-  return { show, hide, retry, forget, shown: () => shown };
+  return { show, hide, retry, forget, people, shown: () => shown };
 }
