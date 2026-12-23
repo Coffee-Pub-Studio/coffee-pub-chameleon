@@ -20,7 +20,7 @@ your places above, the projects below); this plan changes how the project part l
 dropdown switcher. Steps 1 to 6 are built and merged. The column is 248px wide (Thomas, 2026-12-21), with small corners kept (no pills). The deck
 and rail changes of decisions 18 to 20 (2026-12-21, after he tested the build) are in a try build. On 2026-12-22 he
 chose one organising principle for the cards ("Yeah, let's try it"; decisions 21 to 26), which replaces the deck's look and
-spread and the separate cover-card and deck styles; that build is in progress. Drafted by
+spread and the separate cover-card and deck styles; that build is in progress. An idea from 2026-12-23, not decided: "Pinning a project", near the end. Drafted by
 product-planner, read as code only against `main` at `00d08694`; no page in the product was looked at live.
 
 The drawn contract is the exploration pages Thomas chose from (single HTML pages the project manager handed him, not in
@@ -425,7 +425,55 @@ The kind of build is Thomas's to name. Every step that evolves the design update
   signed in as two people. How the deck feels under a real hand on a touch screen, and with thirty real projects, only
   Thomas can tell.
 
+## Pinning a project (idea, 2026-12-23, not decided)
+
+**Status:** nothing here is decided and nothing is built. Thomas is toying with letting a person pin a project to the top of
+the rail, bypassing the rules that order it. Everything below the idea is the planner's suggestion, for him to accept, change
+or drop. Read as code only.
+
+**The idea.** A person pins a project, and it stays at the top of their rail whatever the live order (decision 14) says.
+
+**The conflict to settle.** The rail has one principle: the more a project needs you, the bigger it is, and size is the only
+urgency cue (decisions 21 and 23). A pin that also made a project big would make a big card mean two things.
+
+**Planner's lean: a pin decides place only, never size.**
+
+- Pinned projects form a short **Pinned** group above **Needs you**. With nothing pinned the group is not drawn.
+- Size keeps its meaning inside the group: a big card if the project needs the person or a call is live there, else the
+  short row. The pin never makes a card big, and a quiet pinned project does not take the medium card.
+- The group keeps the order the person pinned in. It does not re-sort live, so a pinned project is always in the same spot.
+- It is each person's own, and capped at about three, so the group cannot push Needs you out of sight.
+- The control is **Pin** and **Unpin** in the project's "..." menu (decision 29), on its row or card and on the open
+  project's card. No new button on the card.
+
+**What it costs.** A third group on a rail that has two, and a big card can then sit in two places. The live order already
+raises what needs the person, so a pin mostly helps with a quiet project someone opens often.
+
+**Reuse check, if it goes ahead.** The cards and rows (`public/space-card.js`), the "..." menu (`host.menu.show`'s menu) and
+the order (`columnSpaces` in `public/primary-nav.js`) exist: use the first two and extend the third once. No core list of
+pinned projects exists. "Pin" is already the word for showing a workspace in the bar for everyone (Configuration, Layout), so
+the words must make clear that this pin is only yours.
+
+**Open questions**, each with a lean, none decided:
+
+1. **Should it be built at all?** Lean: use the new rail for a while first, and add it if a project a person wants is often
+   hard to reach.
+2. **Per person, or per environment (an owner pins for everyone)?** Lean: per person. What matters most differs, and an
+   owner's pin would override everyone's own order.
+3. **What is the cap?** Lean: three. At the cap, Pin is shown but off, with "Unpin one first."
+4. **Does a pinned project that needs you show twice, or only in Pinned?** Lean: only in Pinned, as a big card there. Shown
+   twice, the counts stop adding up. **Needs you** would then count only what is under it, and "Nothing needs you" must not
+   show while a pinned project does need the person; it could say "Nothing else needs you".
+5. **Does Today's project list also honour the pin?** Lean: no at first. Today answers what needs the person now. The cost:
+   the rail and Today no longer share one order.
+6. **Phones?** Lean: the same group in the drawer, which draws the same column, with Pin in the same menu. This needs the
+   pin to be kept on the server, so a phone and a computer agree.
+7. **What is stored, and where?** Lean: on the server with the person, per environment, as an ordered list of space ids
+   (`pinnedSpaces`), dropped when the space is deleted and not shown while the person may not see it. Not in the browser,
+   where the choice of places is kept today (`PLACES_KEY`), and not in `visits.json`, which holds only when someone was
+   where. No migration: the product is not released, and no list means nothing is pinned.
+
 ## Open questions
 
-None, except one lean Thomas did not rule on: when nothing needs you, the first of the rest is still the medium card
+On what is decided: none, except one lean Thomas did not rule on: when nothing needs you, the first of the rest is still the medium card
 (decision 23). Thomas answered the three that were open on 2026-12-21 (decisions 15, 16 and 17).
