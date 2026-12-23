@@ -70,7 +70,7 @@ From Thomas, 2026-10-02 (issue #157 and the conversation after it):
     visibility changes. A pointer line at the bottom can follow if old messages made public go unseen.
 11. **An AI answer goes public alone;** its head reads "AI, for <name>" and quotes the question in one line, from
     `replyTo`. Reason: others can read what was asked without the asker publishing the question as a message.
-12. **Who may use `/ai`:** signed in, not a guest, and not in a space with **Turn AI off in this space** ticked. The
+12. **Who may use `/ai`:** signed in, not a guest, and not in a space where the AI switch is off (first written **Turn AI off in this space**, ticked; now reads **Use AI in this space**, Thomas, 2026-12-23). The
     retired Assistant's **Use** permission no longer counts. Reason: the Assistant is retired and should not gate
     Chat, while an owner may still want AI off in one space.
     Changed 2026-11-02 (Thomas): one rule for AI everywhere, Chat included: the role's **Use AI** permission (`useAi`)

@@ -7,7 +7,7 @@ The AI is asked from Chat now, in its **Assistant** tab or with `/ai`; see [Chat
 ## Set it up (owner)
 
 1. On Manage, **Modules**, choose **Install** beside **AI Assistant**, then **Approve and enable**. Its own tab (**Modules**, then **AI Assistant**) holds the setup: a company (none, OpenAI, Anthropic, or another OpenAI-compatible service), a model and a key, then the switch at the top of the tab. The module on, with a service that can answer, is all the AI needs: there is no second switch. A line at the top of the setup says what is wrong if it can't answer, or which service is in use. See [Modules](userguide-modules.md), "The AI Assistant".
-2. On the Roles tab, under Module: AI Assistant, **Use the assistant** is the permission the module holds; **Use AI in modules**, under AI, is what decides who may use `/ai` and AI inside other modules (Research's **Suggest tags**) alike. It starts on for moderators and members. Guests never can, and nobody can in a space where **Turn AI off in this space** is ticked.
+2. On the Roles tab, under Module: AI Assistant, **Use the assistant** is the permission the module holds; **Use AI in modules**, under AI, is what decides who may use `/ai` and AI inside other modules (Research's **Suggest tags**) alike. It starts on for moderators and members. Guests never can, and nobody can in a space where **Use AI in this space** is switched off.
 
 3. Optional: on the same tab, choose what goes to the AI with a question (**What AI may see**) and read **AI use this month**. Both are described in [Modules](userguide-modules.md), "The AI Assistant". By default the AI is sent the objects a person attaches, related and linked objects, and the person's own earlier questions, and may look this space's objects up while it answers (only those the person could open), never the chat or the list of people, and never another space's objects.
 
@@ -25,7 +25,7 @@ When the AI writes something worth keeping, it appears as an object of its own i
 
 You can research in another AI (a chat app on your computer or phone, say) and bring the results into Chameleon as objects, kept the same way the Assistant keeps its own answers. Bringing research in uses none of this environment's AI: it works without an AI service set up and without **Use AI in modules**.
 
-Who can: anyone signed in, except guests. Pasting is not AI use, so it works in a space where **Turn AI off in this space** is ticked, and needs neither **Use AI in modules** nor an AI service. It also needs somewhere to keep things: the Planner, or a module that keeps notes such as Research. When you can't, **Bring in research** is not shown.
+Who can: anyone signed in, except guests. Pasting is not AI use, so it works in a space where **Use AI in this space** is switched off, and needs neither **Use AI in modules** nor an AI service. It also needs somewhere to keep things: the Planner, or a module that keeps notes such as Research. When you can't, **Bring in research** is not shown.
 
 The steps are in [Chat](userguide-chat.md), "Bring in research from another AI": **Bring in research** in Chat's formatting menu, **Copy instructions for another AI**, paste the answer or choose a `.objects.json` file, **Preview**, then **Keep ticked**. If your browser does not allow copying, the instructions are shown selected instead: select all and copy them. Each object in the preview reads "From another AI: check it before you rely on it", and the confirmation names what is kept (for example "Keep 3 hotels and 2 notes?").
 

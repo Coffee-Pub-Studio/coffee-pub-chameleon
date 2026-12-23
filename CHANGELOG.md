@@ -3,6 +3,7 @@
 All notable changes to Coffee Pub Chameleon. Format follows Keep a Changelog, and versions follow SemVer.
 
 ## [Unreleased]
+- **Settings, the AI switch in a space says what it does.** In a space's **Set up**, **Settings**, under **AI**, the switch **Turn AI off in this space** is now **Use AI in this space** (the environment's word for a space), on by default, with the line "When this is off, nobody here can use AI, whatever the roles allow." Nothing about who may use AI changes, and the stored setting (`aiOff`) and the API are the same. Verified: the user guides and the AI architecture read against the new wording, `npm run check:docs`; the page itself was not run for this entry.
 - **Itinerary 0.16.58:** 52 of the 56 built-in airlines are confirmed (2026-12) by a real-browser check; fixed Allegiant, Air Canada and Norwegian check-in addresses and Volaris flight status (Volaris has no check-in link now). Virgin Atlantic, TAP, Wizz Air and American are still open for the release gate.
 - **Documents 0.12.34:** the right-click menu in the editor also holds an **Insert** group (Table, **Picture from your device**, **Add from the Vault**, Page break), and starts with **Open link** when you click a link (#803). Checked by the module's tests; checked live in a headless browser (see the pull request).
 - **Documents 0.12.32:** in the **Insert** menu, **Picture** is now **Picture from your device**, so it is not mistaken for the Vault entry right below it (**Add from the Vault**). Checked by the module's tests; the menu was seen in a headless browser.
