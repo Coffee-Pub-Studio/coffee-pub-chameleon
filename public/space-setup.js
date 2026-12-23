@@ -16,7 +16,7 @@
 //   layout    "Layout": Tabs in the bar (each workspace's pin, pinned or not, and its order; the first one shown opens
 //             first), Shared workspaces, and for a moderator the open and close switch (an owner's is in Who can enter)
 //   tags      "Tags": the space's shared tags (each change at once, so the bar hides here while nothing waits for Save)
-//   ai        "AI": Turn AI off and What AI may see (an owner's, while AI Assistant is on and set up)
+//   ai        "AI": Use AI in this space and What AI may see (an owner's, while AI Assistant is on and set up)
 //   The Modules group (plan-settings-cleanup.md, decision 1 and step 2): one place per module that has settings here, named
 //   after the module (the name test: a setting lives under the thing it belongs to), id `module-<module id>`, Conference
 //   first, then by name. Each is drawn from what the server already says, as it comes:
@@ -412,7 +412,7 @@ export function problemField(patch = {}, problem = '') {
 // the members ("the players") and the guest link switch, which are role words, and each module's settings by its name.
 const FIELD_WORDS = {
   name: 'the name', description: 'the description', welcomeNote: 'the welcome note', welcomeShow: 'how often the welcome note shows', welcomeEvery: 'how often the welcome note shows', template: 'the template', profile: 'the faces in the call', link: 'the launch link', linkIcon: 'the link icon', tone: 'the colour',
-  publishCalendar: 'the published calendar', phases: 'the phase dates', aiOff: 'Turn AI off', aiSees: 'What AI may see',
+  publishCalendar: 'the published calendar', phases: 'the phase dates', aiOff: 'Use AI', aiSees: 'What AI may see',
   tabs: 'the tabs in the bar', call: 'the call settings', image: 'the picture', imageRemoved: 'the picture', budget: 'the budget',
 };
 export function setupSaidWords({ saved = [], failed = null, problem = '' } = {}, { setUp = 'Set up', words = {} } = {}) {
@@ -770,10 +770,10 @@ export function createSpaceSetup(deps) {
     return parts.join('');
   }
 
-  // AI (an owner's; plan-settings-cleanup.md, decision 2): Turn AI off while AI Assistant is on, and What AI may see. The
+  // AI (an owner's; plan-settings-cleanup.md, decision 2): Use AI in this space (stored as aiOff, shown inverted) while AI Assistant is on, and What AI may see. The
   // row shows once GET /api/ai says AI is on and set up (loadOwnerParts).
   function aiTabHtml() {
-    return `${groupHtml('ai', 'AI Assistant', switchRow('setup-ai-off', `Turn AI off in this ${esc(spaceWord())}`, 'Then nobody here can use it, whatever the roles allow.'), { hidden: true })}
+    return `${groupHtml('ai', 'AI Assistant', switchRow('setup-ai-off', `Use AI in this ${esc(spaceWord())}`, 'Off: nobody here can use AI, whatever the roles allow.'), { hidden: true })}
       ${groupHtml('ai-sees', 'What AI may see', `${hintHtml('It never sees what the person asking could not open.')}<label class="sdk-choice-row"><span class="sdk-choice-text"><span class="sdk-choice-label" id="setup-ai-sees-follow-label">Same as the ${esc(word('environment'))}'s choice</span></span><input type="checkbox" class="sdk-switch" role="switch" id="setup-ai-sees-follow"></label><div id="setup-ai-sees-box"></div>`, { hidden: true })}`;
   }
 
@@ -1199,7 +1199,7 @@ export function createSpaceSetup(deps) {
     paintGuestLink();
     if (q('#setup-layout-rows')) paintLayouts();
     const ai = q('#setup-ai-off');
-    if (ai) ai.checked = draft.aiOff;
+    if (ai) ai.checked = !draft.aiOff; // the stored flag is 'off'; the switch says 'Use AI'
     paintAiSees();
     paintBudgetSection();
     paintBudget();
@@ -1984,7 +1984,7 @@ export function createSpaceSetup(deps) {
     const reset = q('#setup-reset-tabs');
     if (reset) reset.addEventListener('click', () => resetTabs());
     const ai = q('#setup-ai-off');
-    if (ai) ai.addEventListener('change', () => { state.draft.aiOff = ai.checked; });
+    if (ai) ai.addEventListener('change', () => { state.draft.aiOff = !ai.checked; });
     wireAiSees();
     wireCall();
     const content = q('#setup-content-layout');
@@ -2173,7 +2173,7 @@ export function createSpaceSetup(deps) {
     state.ownerPartsIn = true; // the stored budget is known now: the Budget section may show (paintBudgetSection)
     fillFields();
     loadWaiting();
-    // Turn AI off is for an environment where AI Assistant is on and set up: then the AI section's row shows (asked for by
+    // Use AI is for an environment where AI Assistant is on and set up: then the AI section's row shows (asked for by
     // the address before this was known, it opens now).
     const aiOn = Boolean(ai) && ai.moduleOn !== false && Boolean(ai.active) && ai.active.provider !== 'none';
     const aiSection = q('[data-section="ai"]');
@@ -2338,7 +2338,7 @@ export function createSpaceSetup(deps) {
     return true;
   }
   // The keyboard goes to the section's first field that shows: the name, the first member's switch, the first phase's start
-  // (or the first step's day), the first tab in the bar's pin, the first tag, Turn AI off,
+  // (or the first step's day), the first tab in the bar's pin, the first tag, Use AI,
   // Remember the last tab I used (else Manage tabs), the pictures' link; in a module's place its first field (the call's Join on entry in Conference's).
   const FIRST_FIELD = {
     details: '#setup-name',
