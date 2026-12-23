@@ -6,12 +6,12 @@
 //   - the projects: their spaces from presence (GET /api/presence, or the page's own copy of it: `presence`), in the order of the
 //     Today read's `spaces` rows, split into cover cards (a need or a call live) and the deck (splitSpaces), with the mark "N need
 //     you" on All <spaces> (selected out of a project, in Today's place); the spaces they may join or ask to enter; in a project, that project's cover card (`holds`).
-//   - Search (plan-global-search.md, step 2): its row and Ctrl+K (Cmd+K on a Mac) open the search window (search-window.js), which
+//   - Search (plan-global-search.md, step 2): the header's box (brand.js, setHeaderSearch) and Ctrl+K (Cmd+K on a Mac) open the search window (search-window.js), which
 //     asks the server's search (server/search.js) and finds the projects above by name; a result opens as one of Today's rows does (dashboard.js openRef).
 // What a press does is brand.js's (the switcher's menu did the same: pickSpace, joinFromMenu, askFromMenu, newSpace,
 // showAllSpaces). The Today read is GET /api/today, the one Home draws; it is read as the column starts, when asked (refresh),
 // and when the window comes back into view; the order then changes live (space-nav.js keeps the card under the pointer or focus).
-import { api, closeNavMenu, destinationsNow, word, pickSpace, joinFromMenu, askFromMenu, newSpace, showAllSpaces, mayMakeSpaceNow, setMenuNav } from '/brand.js';
+import { api, closeNavMenu, setHeaderSearch, headerSearchFocus, destinationsNow, word, pickSpace, joinFromMenu, askFromMenu, newSpace, showAllSpaces, mayMakeSpaceNow, setMenuNav } from '/brand.js';
 import { nav } from '/nav-bar.js';
 import { columnPlaces, needWords, readPlaceChoice, PLACES_KEY } from '/space-nav.js';
 import { columnSpaces } from '/primary-nav.js';
@@ -62,7 +62,7 @@ export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', 
     spaceNav.showPlaces(columnPlaces({ destinations: destinationsNow(), needs: today ? today.needs.length : null, current: allSelected ? '' : place, choice: placeChoiceNow(doc) }));
     const openId = open();
     const seen = presenceNow();
-    spaceNav.showSearchKeys(searchKeysOn() ? formatHotkey(SEARCH_KEY) : '', isMac ? 'Meta+K' : 'Control+K');
+    setHeaderSearch({ shown: !spaceNav.el.hidden || spaceNav.isDrawer(), keys: searchKeysOn() ? formatHotkey(SEARCH_KEY) : '', spoken: isMac ? 'Meta+K' : 'Control+K', open: (text) => search(text) });
     listenIn(doc);
     const { list, joins } = columnSpaces({ spaces: seen?.spaces, users: seen?.users, rows: today?.spaces, needs: today?.needs });
     spacesNow = list;
@@ -88,13 +88,14 @@ export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', 
   let spacesNow = []; // the projects as last painted, for the ones found by name
   let searching = null; // the search window while it is open
   const searchKeysOn = () => !callKeys().includes(SEARCH_KEY);
-  function search() {
-    if (searching) { searching.input.focus(); searching.input.select(); return; }
-    // The keyboard goes back to the row, or, out of the phone's menu (which closes under the window), to the menu's button.
-    const inMenu = spaceNav.isDrawer();
-    if (inMenu) closeNavMenu({ focus: true });
-    else if (!spaceNav.el.hidden) spaceNav.searchButton.focus();
+  // `text`: what was typed in the header's box, already in the window's field, the caret after it.
+  function search(text = '') {
+    if (searching) { searching.input.focus(); if (!text) searching.input.select(); return; }
+    // The keyboard goes back to the header's box (its button on a phone), else, out of the phone's menu (which closes under the
+    // window), to the menu's button.
+    if (!headerSearchFocus() && spaceNav.isDrawer()) closeNavMenu({ focus: true });
     searching = openSearch({
+      value: text,
       doc: spaceNav.el.ownerDocument,
       spaces: () => spacesNow,
       words: { one: word('space'), many: word('space', { many: true }) },
@@ -104,7 +105,7 @@ export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', 
       onClose: () => { searching = null; },
     });
   }
-  // The keys, in whichever window the column is in (it moves with the canvas when that is popped out). A module that took the
+  // The keys (they focus the header's box, which opens the window), in whichever window the column is in (it moves with the canvas when that is popped out). A module that took the
   // press keeps it, and so does another window open over the page.
   const heard = new WeakSet();
   // A window open over the page, the page's own or a module's (one that runs in the page draws its windows in its shadow root).
@@ -146,7 +147,6 @@ export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', 
   // Back in view: Today and presence again, so the order is what it is now.
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
   spaceNav.setSpaceActions({
-    onSearch: () => search(),
     onOpenSpace: (p) => pickSpace(p.id),
     onAllSpaces: () => showAllSpaces(),
     onNewSpace: () => newSpace(),

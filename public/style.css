@@ -674,6 +674,87 @@ a:hover {
   justify-self: end;
 }
 
+/* The header's search (brand.js, SEARCH_BOX): from 641px a field in the bar's middle, centred between the zones and growing with the
+   window up to a width; a row of three slots, a leading one for a scope chip, the shared search field, a trailing one for filter
+   controls (both empty and hidden for now). On a phone one magnifier button takes its place. Not drawn until the page has a search
+   window to open (setHeaderSearch). */
+.topbar-search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.topbar-search[hidden],
+.topbar > .topbar-search-button[hidden],
+.topbar-search :is(.topbar-search-lead, .topbar-search-tail)[hidden],
+.topbar-search-keys[hidden] {
+  display: none;
+}
+
+.topbar-search > .sdk-search {
+  flex: 1 1 auto;
+}
+
+.topbar-search > :is(.topbar-search-lead, .topbar-search-tail) {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.topbar-search .sdk-search > input {
+  padding-right: calc(var(--space-9) + var(--space-5));
+}
+
+.topbar-search .sdk-search > input::-webkit-search-cancel-button {
+  display: none; /* the box hands what is typed to the window: it never holds any */
+}
+
+.topbar-search-keys {
+  position: absolute;
+  top: 50%;
+  right: var(--space-3);
+  transform: translateY(-50%);
+  font: inherit;
+  font-size: var(--text-11);
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+@media (pointer: coarse) {
+  .topbar-search-keys {
+    display: none;
+  }
+}
+
+@media (min-width: 641px) {
+  .topbar:has(> .topbar-search:not([hidden])) {
+    grid-template-columns: minmax(calc(var(--space-9) * 1.5), 1fr) minmax(calc(var(--space-9) * 3), calc(var(--space-9) * 9)) auto;
+  }
+
+  .topbar:has(> .topbar-search:not([hidden])) > .nav-left { grid-column: 1; }
+  .topbar:has(> .topbar-search:not([hidden])) > .topbar-search { grid-column: 2; }
+  .topbar:has(> .topbar-search:not([hidden])) > .nav-right { grid-column: 3; }
+
+  .topbar > .topbar-search-button {
+    display: none;
+  }
+}
+
+/* Wide enough for both zones to give the same room: the field is centred on the window. */
+@media (min-width: 1201px) {
+  .topbar:has(> .topbar-search:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr) calc(var(--space-9) * 9) minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .topbar-search {
+    display: none;
+  }
+}
+
 /* The core navigation: icon and name, the same for the spaces link and each module's own page. */
 .core-nav {
   display: inline-flex;
@@ -6407,12 +6488,14 @@ body.chat-window {
 
   /* The menu button and the bell keep their look and get a 44px target: the hit area grows past the box. */
   .topbar .nav-toggle,
-  .topbar .nav-bell {
+  .topbar .nav-bell,
+  .topbar .topbar-search-button {
     position: relative;
   }
 
   .topbar .nav-toggle::after,
-  .topbar .nav-bell::after {
+  .topbar .nav-bell::after,
+  .topbar .topbar-search-button::after {
     content: "";
     position: absolute;
     top: 50%;
@@ -10633,31 +10716,10 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   outline-offset: -2px;
 }
 
-.space-nav-search > .core-label,
 .space-nav-place > .core-label,
 .space-nav-all > .core-label,
 .space-nav-join > .core-label {
   flex: 1 1 auto;
-}
-
-/* Search, the Today card's first row (a button: it opens the search window): its keys at the row's end, quiet, where there is a
-   keyboard to press them on. */
-.space-nav-keys {
-  flex: none;
-  font-size: var(--text-11);
-  color: var(--text-muted);
-}
-
-.space-nav-keys[hidden],
-.space-nav.space-nav-folded .space-nav-keys,
-.space-nav.space-nav-drawer .space-nav-keys {
-  display: none;
-}
-
-@media (pointer: coarse) {
-  .space-nav-keys {
-    display: none;
-  }
 }
 
 .space-nav-count {

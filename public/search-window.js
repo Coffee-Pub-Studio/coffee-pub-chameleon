@@ -1,9 +1,10 @@
 // Search (documentation/plans/plan-global-search.md, "The page"): the window that finds objects across the person's spaces, opened from
-// the left column's Search row and Ctrl+K (public/left-column.js). It reads GET /api/search (server/search.js) and draws what came back:
+// the header's search box and Ctrl+K (public/left-column.js). It reads GET /api/search (server/search.js) and draws what came back:
 // the spaces whose own name matches (from the list the page has, no request), "Yours", then a group for each space. The window, its rows
 // and its keyboard are public/pick-window.js's, shared with the object picker.
 //
-//   openSearch({ doc, spaces, words, search, onOpen, onSpace, onClose })
+//   openSearch({ doc, value, spaces, words, search, onOpen, onSpace, onClose })
+//     value      what is typed already (the header's box), in the window's own field
 //     spaces()   the person's spaces as the column has them (columnSpaces: { id, name, tone, mark })
 //     words      { one, many }: what a space is called here
 //     search(q, { space, signal }) -> Promise<the answer>   GET /api/search; `space` a space's id, 'yours', or '' for all
@@ -122,7 +123,7 @@ export function rowEnd(row, now = new Date()) {
 // --- the window ------------------------------------------------------------------------------------------------------------
 let textKinds = null; // the last answer's, so the next opening says it at once
 
-export function openSearch({ doc = document, spaces = () => [], words = { one: 'space', many: 'spaces' }, search, onOpen = () => {}, onSpace = () => {}, onClose = () => {} } = {}) {
+export function openSearch({ doc = document, value = '', spaces = () => [], words = { one: 'space', many: 'spaces' }, search, onOpen = () => {}, onSpace = () => {}, onClose = () => {} } = {}) {
   let only = null; // the one group searched: { id, name }, or null for all
   let answer = null; // what the server said for what is typed
   let asking = null; // the request under way
@@ -258,6 +259,7 @@ export function openSearch({ doc = document, spaces = () => [], words = { one: '
     w.status.textContent = [failed ? "Couldn't search. Try again." : '', found].filter(Boolean).join(' ') || `Nothing found for "${q}".`;
     said.textContent = w.status.textContent;
   }
+  if (value) { w.input.value = String(value).slice(0, Q_MAX); w.input.setSelectionRange(w.input.value.length, w.input.value.length); } // typed in the header's box first
   run();
   return w;
 }
