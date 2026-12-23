@@ -5,7 +5,7 @@ only for the model he takes: experience-design (the bars, the left nav, the page
 server-development (any longer cross-space read and its checks in `tools/`), and the module agents only where a model
 asks a module for a new part.
 
-**Status:** Decided 2026-12-20: Model 6, being built as a try build. Thomas's words: "build model 6. It is at least a
+**Status:** Decided 2026-12-20: Model 6, built (content-manager, 2026-12-23, read as code: one left column with a person's places, Today first, then the Calendar, Map and To-do an owner switches on under Manage > Left nav and each person may hide in Profile, and the project cards and deck in place of the switcher; #1912, #1922, #1959 and the later passes; documented in [architecture-navigation](../architecture/architecture-navigation.md) and [userguide-spaces](../userguides/userguide-spaces.md), "The left column"), as a try build. Thomas's words: "build model 6. It is at least a
 step in the right direction." On 2026-12-21 he chose cards in place of Model 6's switcher
 ([plan-left-nav-cards](plan-left-nav-cards.md)). The other models stay below as the record of what was weighed. He then answered Model 6's
 four questions himself (2026-12-20), changing two of the planner's leans (see "Decided 2026-12-20" under Model 6). Before the decision this was an

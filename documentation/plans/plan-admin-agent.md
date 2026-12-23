@@ -5,7 +5,7 @@
 and the checks (`server/`, `tools/`); experience-design builds the pages (Manage > Users, the agent's page, the mark on
 a space); quality-assurance reads the server half as a security change; content-manager documents.
 
-**Status:** approved, 2026-11-20. Nothing is built. Thomas, 2026-11-20: "I think we need to add 'Creating and Managing'
+**Status:** approved, 2026-11-20. Built since, read as code by content-manager on 2026-12-23: steps 1 to 4 (the account kind and its direct changes, #993; asks and undo, #994; the MCP tools, #995; the pages, #996, with `AGENT_SETUP`, the **Sets up spaces** kind, **Waiting for you**, **Undo** and **Keep**). Step 5 (documentation) is written as the "Set-up agents" section of [userguide-agents](../userguides/userguide-agents.md), from the pull requests and the code, not from using it; [api-agents](../api/api-agents.md) and [architecture-agent-access](../architecture/architecture-agent-access.md) name the kind only in part. Thomas, 2026-11-20: "I think we need to add 'Creating and Managing'
 spaces to an admin agent (does not exist yet)." Then, on the seven open questions: "take the leans". The decisions are
 below; the contract follows them. This makes the set-up agent an exception to [plan-agent-access](plan-agent-access.md)
 decisions 4 and 5 (a dated note is on both). Thomas names the kind of build.

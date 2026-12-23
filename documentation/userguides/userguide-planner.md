@@ -92,13 +92,13 @@ A flight whose airline Chameleon knows has two links to the airline's own pages,
 
 From 48 hours before the flight leaves, the same two links also show as a small row on the flight's card: **Check in** until it leaves, and **Flight status** until the day it lands is over (by your device's clock). Choosing one opens the airline's page; you still enter your name and booking reference there.
 
-These addresses were written by hand from each airline's site and have not yet all been opened and confirmed by a person; the airline may have moved a page. If a link lands on the wrong page, that is the airline's page moving, not your flight.
+These addresses were written by hand from each airline's site. In December 2026, 52 of the 56 built-in airlines were opened in a real browser and confirmed (the other four show **Not checked yet**); the airline may still have moved a page. If a link lands on the wrong page, that is the airline's page moving, not your flight.
 
 ### Change an airline's links
 
 The plane icon in the title bar, **Airline links**, opens the list of every airline Chameleon knows, with the ones your environment added. It shows for an owner and for the admin only, because the airline list belongs to the whole environment. Everyone else, moderators included, sees the links on a flight but not the icon.
 
-Each row has the airline's name, its code and a small tag: **Built in** (nothing changed), **Changed** or **Added**. **No links** shows when the airline's links are turned off, and under the name is **Checked 2026-11** (the month someone confirmed the built-in pages) or **Not checked yet**. Type in **Find an airline** to narrow the list by name or code.
+Each row has the airline's name, its code and a small tag: **Built in** (nothing changed), **Changed** or **Added**. **No links** shows when the airline's links are turned off, and under the name is **Checked 2026-12** (the month someone confirmed the built-in pages) or **Not checked yet**. Type in **Find an airline** to narrow the list by name or code.
 
 1. Choose a row to open the airline. A built-in airline keeps its name and code; you can change its **Check-in page** and **Flight-status page**. Under each box is the built-in page, and leaving a box empty keeps it.
 2. Turn off **Show links for this airline** to give its flights no links.
