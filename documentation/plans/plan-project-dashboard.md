@@ -14,6 +14,9 @@ the middle zone and then the longer tail stuff in the third zone", and, after th
 across the top, then You and Project" (decisions 12 to 16). This replaces the earlier "For you on top" order and layout 2.
 Drafted by product-planner, read as code only against `main`; no page was looked at live.
 
+Added 2026-12-23, a proposal waiting for Thomas: "Proposed: what a project opens with", near the end. It would let a
+template or an owner choose something other than decision 2's landing.
+
 Here "project" is a space (the code name is `space`); a person reads the template's space word.
 
 ## What it is today
@@ -354,6 +357,168 @@ content-manager documents each step after it lands: `documentation/api/` for the
 - Live with two browsers as two people: one finishes a task; the other's Dashboard changes within about 5 seconds.
 - Not checkable here: "Call live" and Join (need a real LiveKit call); whether a closed tab's leave mark arrives on a real
   phone; a real screen reader; and whether the cards are beautiful and balanced, which only Thomas can tell.
+
+## Proposed: what a project opens with (2026-12-23)
+
+**Status:** a proposal by product-planner for Thomas. Nothing here is built, and nothing is decided except his direction
+below. Read as code only.
+
+**Thomas's direction** (2026-12-23). He asked "Did we lose the ability to default to a space like conference?" and then
+said "I think this needs to be driven by the template or an option". Everything else in this section is a suggestion.
+
+**In short.** The template says whether its projects open on the Dashboard or on their first workspace. An owner can
+change that for one project, in Configuration, Basics. A template that says nothing opens on the Dashboard, as now. If
+Thomas agrees, decision 2 becomes the default instead of a rule for every project.
+
+### What it is today
+
+- **Yes, it was lost.** `enterSpace()` (`public/space.js`) calls `showDashboard()` on every plain entry by a member. The
+  workspace the visit would have opened on waits behind it.
+- **The order of the tabs still names a first workspace.** `firstVisitFor()` (`server/index.js`) answers the first tab in
+  the person's bar, and `firstVisitLayout()` (`public/opens-with.js`) puts the person's remembered tab ahead of it. Neither
+  decides what a member sees on entering any more. Guests still open on it.
+- **Three bundled templates list the Conference first:** `games`, `mentoring` and `social`. All three also join the call on
+  entry (`call.joinOnEntry`), so today a person joins the call while looking at the Dashboard.
+- **"Remember the last tab I used" no longer does what it says.** With it on, a person still lands on the Dashboard, and
+  their last tab is only offered as **Continue in <workspace>**.
+- **An earlier choice of this kind was removed.** [plan-settings-cleanup](plan-settings-cleanup.md) decision 12 dropped
+  "Opens first" and the stored `defaultLayout`: "first position opens first." This proposal keeps that: it chooses between
+  the Dashboard and the first workspace, and the order of the tabs still says which workspace is first.
+
+### What is stored
+
+| Where | Key | Values | Absent means |
+|---|---|---|---|
+| A template, top level | `opensOn` | `"dashboard"` or `"workspace"` | `dashboard` |
+| A space's record | `opensOn` | the same | the template's, read live |
+| A person's last tab (`layouts.json`, `last.<user key>`) | `dashboard` | `true` | their last place was a workspace |
+
+- **No migration.** The product is not released. A missing key reads as the table says.
+- **Live, not copied.** It follows the template as `call.joinOnEntry` does (`lookOf` in `server/store.js`): a project with
+  no choice of its own changes when its template changes.
+- **Not inside the template's `workspace`.** `workspaceFingerprint` hashes that whole object, so a new key there would tell
+  every existing project that its tabs are behind its template.
+- **A new name.** `opensWith` and `defaultLayout` are retired keys that several checks assert are gone. `opensOn` avoids
+  both, and "Open on" is already how Calendar and Goals name the same kind of choice.
+
+### The contract
+
+**Server.**
+
+- `problemsOf` and `cleanTemplate` (`server/templates.js`) accept `opensOn`. A bad value is refused with: `"opensOn" must
+  be "dashboard" or "workspace".`
+- `PATCH /api/spaces/:id { opensOn: "dashboard" | "workspace" | null }`: an owner and the admin only; `null` goes back to
+  the template's. Anything else is 400 with the same sentence. It is not in `MODERATOR_SPACE_FIELDS`, so a moderator gets
+  the usual 403. The Lobby and an aside take none.
+- `lookOf()` answers the value in force, and `GET /api/spaces/:id/look` carries it as `opensOn`, beside `call`.
+- `firstVisit`, in `GET /api/spaces/:id/layouts` and `GET /api/modules/for-space`, gains `opensOn` for a signed-in person.
+  It is `dashboard` when the project says `workspace` but this person can open none. A guest's answer has no `opensOn`.
+- `PUT /api/spaces/:id/last-layout` also takes `{ dashboard: true }`, under the same rules (409 while remembering is off).
+  It keeps the stored `layout`, so **Continue in <workspace>** still has one. Sending a `layout` clears it.
+  `GET .../layouts` answers `lastDashboard: true` beside `last`.
+
+**Page.** One pure function in `public/opens-with.js` decides, and `enterSpace()` asks it. The first line that applies wins:
+
+1. A link to a module or an object: straight to it (decision 5). The project's choice and the remembered tab are skipped.
+2. A link that names the Dashboard, such as Home's Dashboard link and More (decision 4): the Dashboard.
+3. A guest, or an aside: as today. A guest gets the first shared workspace shown, else the call and the chat.
+4. The person's own last place, while their "Remember the last tab I used" is on and it can still be opened (question 1).
+5. The project's `opensOn`: the Dashboard, or the first tab in the person's bar.
+6. No workspace to open, or the layouts could not be read: the Dashboard.
+
+- **What counts as remembered.** Only a person's own pick: a workspace, the Dashboard row or the cover card's head. Landing
+  somewhere by itself is never written.
+- **A reload is an entry**, as now, so it follows the same list.
+- **Going back to a project one is already in** is not an entry. The cover card's head still opens the Dashboard.
+- **The Dashboard stays the first row** in the project's list whatever this says, and cannot be hidden ("In the left
+  column", above). A project that opens on the Conference is one press from it. "Since you left" is marked on entering, so
+  it is right whenever the Dashboard is opened.
+- **Joining the call on entry** is a separate setting and does not change. Opening on the Conference does not join the call.
+
+**Phone.** The same choice applies. When it is a workspace, the phone shows that workspace's module, or the call's view for
+the Conference, and not the chat it would otherwise start on. The Dashboard stays first in the drawer.
+
+**Agents.** No change: an agent and a set-up agent have no page. An agent may not set `opensOn`.
+
+### The words a person reads
+
+| Where | Words |
+|---|---|
+| Configuration, Basics, About, under Template: the label | Opens on |
+| Its choices | Same as the template / Dashboard / First workspace |
+| Its hint | What people see first when they enter. |
+| Under it, while it is Same as the template | Now: Dashboard. (or) Now: first workspace, Conference. |
+| Its More | A link to something in this project still goes straight to it. The first workspace is the first pinned one in Layout. People who remember their last tab go back to that instead. |
+| Template editor, Default Workspace page, above Tabs | Opens on: Dashboard / First workspace, with the same hint |
+| Layout's More and the template's Tabs More, in place of "The first one opens first" | The first one is the first workspace. |
+
+"project" is the template's space word. "Remember the last tab I used" keeps its label. The last sentence of More is true
+only under the lean on question 1.
+
+### Reuse check
+
+| Piece | What core has | Which of the three | Why |
+|---|---|---|---|
+| A template value a space may override, read live | `call` in `lookOf`, "Same as the template" and "Now: ..." in `public/space-setup.js` | (1) use the pattern | Same behaviour, same words |
+| The field itself | the form standard's select (`.sdk-field`), `hintHtml`, `moreHtml`, Save's draft | (1) use them | No new control is drawn |
+| Which workspace is first | `firstVisitFor`, the bar's order | (1) use it | Decision 12 of plan-settings-cleanup |
+| Which place opens | `firstVisitLayout` in `public/opens-with.js` | (2) extend once | One rule, tested without a page |
+| The remembered place | `setLast`, `PUT .../last-layout`, the switch in `public/tab-row.js` | (2) extend once | The Dashboard becomes a place to remember |
+| A link that skips the choice | `landOnModule` in `public/space.js` | (2) extend once | The Dashboard link needs the same |
+
+Nothing is built in a module. Nothing new is drawn, so the Design System pages do not change; the pull request says so.
+
+### Checks to change
+
+- `check-templates`, `check-template-seed`: `opensOn` accepted, refused when wrong, absent reads as the Dashboard; it does
+  not make a project's tabs read as behind.
+- `check-template-switch`: a project with no choice follows its new template; one with its own keeps it.
+- `check-access`: an owner may set it; a moderator, a member, a guest and an agent may not.
+- `check-layouts`, `check-layout-tabs`: exact `firstVisit` answers gain `opensOn`; a guest's do not.
+- `check-last-layout`: `{ dashboard: true }` is kept beside the last workspace, and is refused while remembering is off.
+- `check-canvas`, `check-restore-layout`: every line of the order above. `check-restore-layout` asserts today that every
+  entry lands on the Dashboard; it gains a project that opens on the Conference and a person who remembers.
+- `check-setup-tabs`, `check-template-pages-b`, `check-forms`: the new field, its words and lengths.
+- `check-today-page`: Home's Dashboard link and More reach the Dashboard in a project that opens on a workspace.
+- `tools/template-versions.json`: a version bump for each template that gains the key.
+
+### Left to build, in order
+
+1. **The value and its rules** (server-development, size S, Sonnet). The template key, the space key, `PATCH`, the look,
+   `firstVisit.opensOn`, and the bundled templates' own choice (question 4). Nothing a person sees changes yet.
+2. **Remembering the Dashboard** (server-development, size S, Sonnet). `last.dashboard`, the route and `lastDashboard`.
+   Not needed if Thomas answers no to question 1.
+3. **Entering follows it** (experience-design, size M, Opus: layout and the phone). The one function, `enterSpace()`, the
+   Dashboard link's own way in, and the phone's view.
+4. **The two fields** (experience-design, size S, Sonnet). Basics in Configuration, the template's Default Workspace page, and the
+   words in the table.
+
+Steps 3 and 4 should land together, so an owner can change what step 3 starts doing. content-manager then updates
+`api-modules.md`, `architecture-canvas.md`, `architecture-environments.md` and the user guide.
+
+**Verify.** Steps 1 and 2 are checked by a tool. Steps 3 and 4 are seen live in headless Chromium at 1280 and 390 px: a
+project that opens each way, with remembering on and off, by a link to an object, as a guest, after a reload, and with no
+workspace to open. Not checkable here: landing on the Conference while a real LiveKit call joins on entry.
+
+### Open questions on this proposal
+
+1. **Does a person's own remembered tab win over the project's choice?** Lean: yes. The switch is off by default, so only
+   someone who asked for it is affected, and today it does not do what it says. The Dashboard counts as a place to
+   remember. The cost: those people do not land on the Dashboard unless they were last on it, which narrows decision 2.
+   The other way, the project's choice always wins and the switch only decides which workspace **Continue** names.
+2. **Is the choice "Dashboard or the first workspace", or "Dashboard or any workspace by name"?** Lean: the first workspace.
+   The order already says which that is, and a named one brings back the "Opens first" Thomas removed on 2026-12-11. The
+   cost: to open on the Conference, an owner puts the Conference first in Layout.
+3. **Is the option set per project, or by each person for themselves?** Lean: per project, set by an owner. A person already
+   has their own switch, so a second personal setting would overlap with it.
+4. **What do the existing templates choose?** Lean: `games`, `mentoring` and `social` open on their first workspace, because
+   the Conference is first there and they join the call on entry. `project`, `travel`, `learning` and `school` open on the
+   Dashboard. Existing projects follow their template at once.
+5. **May a moderator change it?** Lean: no, an owner only, since it sits in Basics, which a moderator does not have. A
+   moderator can already reorder the tabs, so they do decide which workspace is first.
+
+Questions 1 and 2 shape what is stored, so they are needed before step 1. Question 4 is needed before step 1 finishes.
+Questions 3 and 5 can go on the lean.
 
 ## Open questions
 
