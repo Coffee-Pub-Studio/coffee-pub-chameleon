@@ -65,7 +65,7 @@ The rules for cleaning what a module sends, and for what each call becomes, are 
 `createFrameBands(frame, { send, box })` in `public/module-host.js` joins the two: it takes a module's calls, draws
 them in the frame and sends a control's use back as the `add`, `header` or `toolbar` event. It is used by
 `mountModule` for a window, by `public/canvas.js` for the composite and by `public/destination.js` for the page.
-The calls answer `true` wherever a module is drawn; only a dashboard widget has no frame.
+The calls answer `true` wherever a module is drawn.
 
 **Destinations.** A destination's page is one module frame whose parts fill its width (its panel's stacked row is
 a frame of its own with only a row). The parts hand their adds, actions, toolbar items and status to the page,

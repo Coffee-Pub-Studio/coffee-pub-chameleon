@@ -10,7 +10,7 @@ A module is a zip of static files that runs in the browser, inside a sandboxed f
 
 A module has one or two **surfaces**:
 
-- **page**: a full-width page of its own (environment scope), at `/modules/<id>`; a widget card's heading on home opens it. The top bar has no entry for module pages.
+- **page**: a full-width page of its own (environment scope), at `/modules/<id>`. The top bar has no entry for module pages.
 - **canvas**: a module a space can open on its canvas from the space's module selector (space scope). On the canvas it can be **docked** as a column beside the video and the chat, **floating** over the call, or **popped out** into a window of its own; the manifest says which of docked and floating it supports, and every module on the canvas can be popped out.
 
 The same HTML file can serve all of them. The SDK tells the module which scope it is in, and the page should adapt to its width: a docked module is narrow.
@@ -45,6 +45,7 @@ A zip holds a `module.json` and the HTML pages it names. Everything a page needs
 ```
 
 - `scope` says where the module can run: `environment`, `space`, `person`, or several. An `environment` module needs a `page` surface and a `space` module needs a `canvas` surface. The old names (`server`, `room`) are refused at install with one sentence naming the new word, for example `module.json uses the old scope "room"; use "space" (<product> renamed rooms to spaces).`, where <product> is the configured product name (`PRODUCT_NAME`)
+- `surfaces.phone` (optional) says what the module is on a phone: `{ "mode": "full" | "view" | "add" | "desktop", "add": ["<action>"...] }`. A module that declares nothing is `desktop`. See [The screen and the phone](#the-screen-and-the-phone-hostscreen) below and [api-modules](api-modules.md), "Module manifest".
 - `icon` is the name of a Font Awesome icon, used in the space bar's Layout panel and beside the module's name elsewhere.
 - `canvas` is the module's place on a space's canvas: `{ entry, width, height, mode, menu? }` (it was `surfaces.panel`, with `panel.html`; a manifest still using `panel` is refused, see [api-modules](api-modules.md)). `canvas.mode` lists how it may be shown: `dock` (a column of the space's canvas beside the video and chat), `float` (floating over the call), or both. Leave it out and both are allowed. A space opens a module docked when it can, and people can switch between them. A docked module keeps the width you drag it to. `width` and `height` are the starting size. `menu: false` keeps the module out of the space bar and the canvas never opens it, for a module that is on in a space only for its permissions or hooks (the Assistant); absent or `true`, it is listed.
 - `permissions` are the module's own permissions. Each appears on the Roles tab as `Module: <name>`, with the `default` you give per role: `member`, `moderator` and `guest` (a missing `moderator` takes `member`'s value; the old key `user` is refused). A permission can say `"replaces": "<old key>"` when it was renamed: each role's choice for the old key is carried over once, when the server starts and after any install. It is refused if it names a key the module still uses, or an old key another permission already replaces. A key matches `^[a-z][a-z0-9_]{0,23}$`: a lower-case letter, then up to 23 lower-case letters, digits or underscores. Owners, and the host admin on a hosted server, always have every permission, so a module never needs a role check of its own: ask `host.can()`.
@@ -688,6 +689,26 @@ Two planners share an ordered, nested list, so the pieces live in the SDK, open 
 
 `tools/check-outline.mjs` runs the pure parts (order keys, rollup, the tree and its moves) in node, sliced out of `public/sdk/host.js` between its `outline:start` and `outline:end` markers, and the drawn pieces in a browser.
 
+### The screen and the phone (`host.screen`)
+
+`host.screen` says what kind of screen the module is shown on. It has five facts, read as properties, and one event:
+
+| Fact | Values | Meaning |
+|---|---|---|
+| `host.screen.width` | `'compact'`, `'medium'`, `'wide'` | The window's width class. `compact` is 640px and narrower, or a touch screen held sideways and 500px tall or less; `medium` is up to 900px; the rest is `wide`. It decides the page's shape. Your own box is for your container queries. |
+| `host.screen.touch` | `true` or `false` | The main pointer is a finger. Make every tap area 44px and put nothing only on hover. |
+| `host.screen.hover` | `true` or `false` | The main pointer can hover. |
+| `host.screen.installed` | `true` or `false` | Opened from the home screen, so there may be no browser back button. |
+| `host.screen.orientation` | `'portrait'`, `'landscape'` | From the window's width and height. |
+
+`host.screen.on('change', (facts) => {...})` calls the function once for each change (a turn, a resize, a mouse plugged in, the app installed), with all five facts, and answers a function that stops listening; any other event name throws. A module in a frame gets the top page's facts, answered by the page that hosts it, not its frame's: before `host.ready()` resolves, and on a page with no host, the window reads them itself. Nothing is read from the browser's name. The stylesheet has the same rules (`max-width: 640px`, `pointer: coarse`, `hover: none`): use them for looks and `host.screen` for what a script does.
+
+**What a module is on a phone.** `surfaces.phone.mode` is one of `full` (the whole module is made for a phone), `view` (it reads well on a phone), `add` (a phone only adds to it) or `desktop` (made for a bigger screen). `add` lists the module's own `actions.provides` entries that a phone's add offers, each drawn as a short form of at most three required fields; it needs a mode other than `desktop`. The server checks all of it when the module is installed and refuses a bad one with a plain sentence. On a compact screen a `desktop` module is left out of what the canvas offers, and a link to it shows a card, "This opens best on a bigger screen. Open it on your computer.", never the module squeezed into a phone. Every bundled module declares a mode.
+
+**Sheets and Back.** On a compact screen each sheet your module opens through the host (`host.ui.editor`, `host.ui.kindPicker`, the drill-in of `host.menu.show`) pushes one history entry, so the back gesture closes it. Never touch `history` yourself; you hear the page's Back as a close, as you do the sheet's own Close.
+
+**The pieces.** The action bar (`.sdk-actionbar`: one Primary button the full width and a **More actions** button) and the bottom sheet (`.sdk-bottom-sheet`) are in the Phone family of the Design System ([design-theme](../designsystem/design-theme.md)); the offline banner is the host's, drawn once under the top bar. The calls and classes were read as code; none was run for this page.
+
 ### The module frame
 
 Every module window is drawn by one function, `createModuleFrame` (`public/module-frame.js`), with the styles in the moduleframe block of `public/sdk/system.css`: a window on a space's canvas (docked or floating), a module's own page and its popped-out window, a destination's page, the composite that holds a destination's parts, and the built-in Chat and call bands. A module never draws these bands or styles the frame's `mf-` classes (`tools/check-module-layout.mjs` fails a module that does). It asks for what it wants through four calls, and the host draws them in four levels, top down:
@@ -697,7 +718,7 @@ Every module window is drawn by one function, `createModuleFrame` (`public/modul
 3. **The content**, the module's own area.
 4. **The status bar** (24px, `host.status.set`).
 
-The calls answer `true` wherever a module is drawn; only a dashboard widget has no frame, and there they answer `false`, so keep your own controls there. A destination's part shown inside the composite on a space's canvas has no title bar or status bar of its own: the composite's window draws its adds, actions and status.
+The calls answer `true` wherever a module is drawn. A destination's part shown inside the composite on a space's canvas has no title bar or status bar of its own: the composite's window draws its adds, actions and status.
 
 ### The titlebar
 
@@ -742,9 +763,9 @@ An entry is one of three things:
 
 Limits: a label is up to 40 characters; at most 8 top-level entries, 12 leaves in a category and 40 leaves in all. The host drops the rest without refusing the call. With exactly one leaf and no category, the **+** runs it at once and its label is the tooltip ("Add event"). With more, the **+** (tooltip "Add") opens the host's menu, where a category's leaves fly out beside its row (and drill in in the narrow layout, with a **Back** entry). A pick arrives as the `add` event `{ id }`, and a category itself sends nothing. An empty list takes the **+** away: send one for a person who may not add, since what "may add" means is the module's own permission. Call it again whenever what can be added changes.
 
-It resolves `true` when the host drew it (a window's title bar, popped out too, a module's own page, a destination's page, or the composite's title bar for a part shown as a layout on a space's canvas, where the part hides its own add buttons) and `false` only for a dashboard widget, which has no title bar; keep your own add button there.
+It resolves `true` when the host drew it (a window's title bar, popped out too, a module's own page, a destination's page, or the composite's title bar for a part shown as a layout on a space's canvas, where the part hides its own add buttons) and `false` where there is no title bar to draw it in; keep your own add button there.
 
-`host.add.focus()` puts the keyboard on the **+**. Call it when a panel your module opened from the **+** closes, so Escape does not drop focus to the page (the Vault does this when **Add files** closes). It resolves `true` when the button took focus and `false` where there is none (a dashboard widget, or a button that is disabled); on `false`, put focus somewhere sensible in your own page.
+`host.add.focus()` puts the keyboard on the **+**. Call it when a panel your module opened from the **+** closes, so Escape does not drop focus to the page (the Vault does this when **Add files** closes). It resolves `true` when the button took focus and `false` where there is none (a button that is disabled); on `false`, put focus somewhere sensible in your own page.
 
 ### The status line (`host.status.set`)
 
@@ -777,7 +798,7 @@ await host.attention.clear();
 - `label` is up to 40 characters, such as "polls to vote in"; it follows the count in the list.
 - `items` is up to 20 entries `{ title, object? }`: `title` is 1 to 120 characters, and `object` an object pointer from `host.objects.make` that a pick opens. With no `object`, a pick opens your module.
 - The server keeps your last report for a week, per person, space and module, so call `set` when your module runs and after each change. Calling it again with the same words changes nothing.
-- It is the person's own list: a guest has none. `set` and `clear` resolve `true` when the report was kept and `false` where there is nowhere to keep it: a module's page outside a space, a dashboard widget, a keyed page, a guest, someone who is not in the space, or a role that cannot write in your module. A bad shape rejects with a sentence. The routes and their sentences are in [api-modules](api-modules.md), "What needs action".
+- It is the person's own list: a guest has none. `set` and `clear` resolve `true` when the report was kept and `false` where there is nowhere to keep it: a module's page outside a space, a keyed page, a guest, someone who is not in the space, or a role that cannot write in your module. A bad shape rejects with a sentence. The routes and their sentences are in [api-modules](api-modules.md), "What needs action".
 
 ### The toolbar
 
@@ -1104,12 +1125,6 @@ host.actions.provide({
 - **Who asked.** `provide` hands each handler `{ from, by, byKey, credit, mine, agent }`: `mine` says the request is this page person's own and `agent` says an agent asked, so a handler or `fromLibrary` can refuse a person's write for an agent's request. A request an agent made carries `agent: true` in a claim and in the live stream.
 
 A library that holds code the server cannot run (a map library needs `TextDecoder`) goes in `actions.pageOnly` in the manifest: the page loads it, the runner leaves it out.
-
-### A dashboard widget
-
-No page draws widgets now: Home lost its tiles in the Home rebuild (#1808), and the surface stays declared and built until it is removed (#1812). Do not write one.
-
-A module with the `environment` scope can offer a widget for the dashboard on the spaces page: a small card, across all of the viewer's spaces. Declare `"widget": { "entry": "widget.html", "title": "Coming up", "size": "medium", "order": 10 }` under `surfaces`. The widget is its own single HTML file (in this repository, `src/<id>-widget.html`, `.css` and `.js`, built like the module page), and runs like an environment page: `info.context.scope` is `"environment"`, `host.storage.list(prefix)` reads the environment's data, `host.storage.list(prefix, { scope: 'spaces' })` the module's data in each of the viewer's spaces (each entry with its `spaceId`), and `host.spaces()` names those spaces and their icons. The widget shows; it does not edit. `host.page.open(hash)` (letters, digits and `= & _ . : , -` only, at most 80 characters) opens the module's own page at a place in it, for a click that means "show me this in full"; the page passes the hash to your module, which reads it with `host.page.onHash(fn)` (the Calendar's month opens a day with `day=2026-09-24`). Clicking an object should call `host.objects.open(ref)`, which takes the person to that object: while the module is part of a destination that is shown (Calendar), to the destination, opened on it (`#ref=`, handed to your part as `host.objects.onOpen`); otherwise into its space. `host.page.open(hash)` goes where the card's heading goes, the destination while shown, else the module's full page. Pass `{ newTab: true }` to either for a click that asked for a new tab (Ctrl, Cmd or Shift, the middle button, Ctrl or Cmd with Enter): home opens the same address in a new tab and leaves the page and the call alone; any other page ignores it. A widget in a frame tells the dashboard how tall it is with `host.resize({ height })` (measure your own content, not the frame). Keep it small and quick: it loads with the spaces page. Code the page and the widget share can go in `src/<id>-lib.js`, which the build puts where a script has `/*__LIB__*/`.
 
 ### A destination's part
 

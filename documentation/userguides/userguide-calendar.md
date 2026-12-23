@@ -19,7 +19,7 @@ Whether people may take the Calendar's events into their own calendar app, and b
    - **Private addresses**: "Lets each person add this environment's events, or one space's, to their own calendar app with a private address." Off, every address stops working, without being deleted. See "In your own calendar app" below.
    - **Other calendars and busy times**: "Lets each person see their own calendars beside these events, only to them, and share when they are busy with a space's members, never what they are doing." Off, those calendars are hidden, without being deleted. See "Your other calendars" below. Sharing busy times is not built yet.
    - **Published calendar**: "One address with every space's events, for anyone you give it to." See "The published calendar (owner)" below.
-3. Under **Menu**, **Show in the menu** puts **Global Calendar** in the profile menu of everyone who may see the Calendar; see "Menu" in [Manage](userguide-environment-settings.md).
+3. To show the Calendar as a place in everyone's left nav, use **Left nav** in Manage; see "Left nav" in [Manage](userguide-environment-settings.md). The Calendar's own page no longer has a **Menu** section.
 
 A template can rename the Calendar's event (**Sessions**, **Meetings**, **Check-ins**), and its **Open on** view is the template's start for a person who has not chosen one.
 
@@ -43,9 +43,9 @@ It holds the environment's own events and the events of every space where the Ca
 
 ## Global Calendar
 
-When an owner turns on **Show in the menu** on the Calendar's configuration page (see [Manage](userguide-environment-settings.md), "Menu"), **Global Calendar** is in the profile menu under your picture, with the Calendar's icon and the name your environment gives it after the word Global. It puts the Calendar and the To-do on one page: your events and tasks from the whole environment and every space you are in. In the narrow layout it is in the top bar's menu, after your spaces. It is separate from the **Calendar** tab of a single space (see "A space's calendar" below).
+When an owner switches on the Calendar under **Left nav** in Manage (see [Manage](userguide-environment-settings.md), "Left nav") and you have not hidden it under **Left nav** in your profile, the Calendar is one of your places in the left nav, under **Today**, with the Calendar's icon and the name your environment gives it. It puts the Calendar and the To-do on one page: your events and tasks from the whole environment and every space you are in. On a phone it is in the menu. This page is what older text calls Global Calendar. It is separate from the **Calendar** tab of a single space (see "A space's calendar" below).
 
-1. Open your profile menu and choose **Global Calendar**. If you are in a space, it opens over the space: you are marked Away on the call until you go back, and **Back to <space>** returns you. Otherwise it is a page of its own.
+1. Choose the Calendar in the left nav. If you are in a space, it opens over the space: you are marked Away on the call until you go back, and **Back to <space>** returns you. Otherwise it is a page of its own.
 2. In the bar under the top bar, the arrows and **Today** are at the left, with the period's title. Next to them choose **Month**, **Week** or **Day**. **Day** is one column of hours with the all-day events above.
 3. Click **Trips** (your environment's word for spaces) to choose whose events and tasks show: first the environment's own calendar, by the environment's name, then each of your spaces with its icon. The button says how many are on, such as "Trips (3 of 5)". With nothing on, the page says "Pick at least one in Trips." After the spaces come switches for tasks and polls, such as **Tasks due** and **Polls closing**; see "Tasks due and polls closing" below.
 4. Use the arrows and **Today** above the calendar to move around. Click a day to select it.

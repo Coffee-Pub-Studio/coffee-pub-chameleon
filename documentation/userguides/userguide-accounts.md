@@ -152,9 +152,6 @@ guest has no picture there and no profile menu.
 2. Choose what you need:
    - **View profile** opens your profile page. In a space it opens over the call, which keeps running.
    - **Dark mode** switches between light and dark (see "Light or dark" below). A tick shows while it is on.
-   - **Global Calendar** and **Global Map**, when an owner has turned them on, open the environment's own Calendar
-     and To-do, or map and Places, across your spaces (see [Spaces](userguide-spaces.md), "The profile menu"). In a space
-     they open over the call.
    - **Manage** (owners and the admin) opens the Manage page; in a space it opens over the call. See
      [Manage](userguide-environment-settings.md).
    - **Host console** (a host admin signed in to one of the environments on a hosted server) opens the host
@@ -180,6 +177,19 @@ button, and Escape closes it.
 To change your photo, open your profile and click the photo at the top, or paste a picture you have copied into it
 (Tab to it and press Ctrl+V, Cmd+V on a Mac, or choose its **Paste** button). Your other pictures on the profile
 work the same way; see "Set a picture" in [Participant and Character Images](userguide-images.md).
+
+## What you are told about your access
+
+When something changes about what you can reach, a notice appears in the bell (it also shows among Home's notices) and nobody has to tell you in person. The notices are:
+
+- **You were added to <space>** ("<name> added you."). Choosing it opens that space.
+- **You were taken off <space>** ("<name> took you off it."). It opens nothing, since you may no longer enter.
+- **You are now a moderator in <space>** or **You are no longer a moderator in <space>**.
+- **You are now an owner of <environment>** or **You are now a member of <environment>**, when an owner or the admin changes your role.
+
+The words follow your environment's own: its word for a space, a moderator, an owner and a member. You are not told about what you did yourself, and not about the Lobby. Adding many people at once gives each one their own notice. A newer notice about the same space or role replaces an older one that is still unread, and a notice goes away by itself when it is no longer true (you were added, then taken off; or the role is no longer the one it says). Guests and demo accounts get none, and an agent gets none.
+
+Email is not part of this yet. A server can be set up to send one kind of email, the message that asks you to confirm your own email address, but no page offers to set the address, and no notice goes by email. The email switches that are kept for each kind of notice have no effect until that is built ([plan-added-notices](../plans/plan-added-notices.md)).
 
 ## Link your GitHub account
 

@@ -23,6 +23,7 @@ the compose file.
 | `TEMPLATE` | unset; for example `travel` | One environment set up for one use, from a template in `templates/`: its words, icons, modules and Lobby (unset, the environment uses the **Default** template). Only on a fresh data folder, and only without `BASE_DOMAIN` (with it, the host console and sign-up pick a template for each new environment). Ignored, with a line in the log, on data that already exists. |
 | `SIGNUP` | off | `on` turns on the server's sign-up route for a free environment. The start page has no sign-up form now, so nothing a person sees uses it yet. Needs `BASE_DOMAIN`. |
 | `CONTACT_EMAIL` | unset | Where the sign-up answer sends someone to write when sign-up is off. A commented example in the file. |
+| `DEMO_RESET_HOUR` | `3` | With environments: the hour of the night (a whole hour, 0 to 23, server local time) at which the demos are reset in each environment whose **Reset demos every night** switch is on in the host console. A value that is not a whole hour from 0 to 23 is read as 3, and the start says so. See [Getting Started](userguide-getting-started.md), "Add a demo space (host admin)". |
 
 ## AI
 
@@ -85,6 +86,17 @@ the server's defaults; an owner may set lower ones. See [Vault](userguide-vault.
 | `VAULT_SCAN_SECONDS` | `5` | The most the check of one file may take. |
 | `VAULT_SWEEP_SECONDS` | `10` | The most the tidy-up on start may take (bytes with no record, leftovers). |
 
+## Email
+
+Email is off until both settings are set. With neither set, nothing is ever sent and everything else works as before. With only one set, or a value that is not valid, email stays off and the start says why. These settings are for the whole server, read once at start, and the same for every environment.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `SMTP_URL` | unset | The mail server to send through, as an address that holds its user and password: `smtp://user:password@mail.example.com:587` or `smtps://user:password@mail.example.com:465`. The start line names only the host, never the user or the password. Not in the compose file yet: add a line under `environment:`. |
+| `MAIL_FROM` | unset | The address messages come from, such as `no-reply@example.com`. A message reads as "<environment name> via <product name>" from this address. |
+
+Today the one message sent is the one that asks a person to confirm their own email address. The limits are 20 messages a day to one person, 500 a day to one environment, 3 confirm messages an hour to one person and 5 a day to one address across the server; a restart starts the counts again. See [Architecture Overview](../architecture/architecture-overview.md), "Email and notices of access".
+
 ## Agreements, guests and entering
 
 These settings are the server's, not an environment's. A value that is not a whole number above zero uses the default. How it works is in [Access architecture](../architecture/architecture-access.md).
@@ -111,6 +123,7 @@ An agent is an account for an assistant such as Claude, with a token instead of 
 | Setting | Default | What it does |
 |---|---|---|
 | `AGENT_TOKENS` | unset (off); a commented line in the file | `true` lets each environment's owner turn on **Agents** in Manage, then make agents and tokens. Anything else is off: no agent can be made, and a token already made answers as an unknown value. A value that is neither `true` nor `false` is off and logs a warning. Changing it needs the container recreated. |
+| `AGENT_SETUP` | unset (off) | `true`, on top of `AGENT_TOKENS`, lets each environment's owner turn on **set-up agents**, which make and name spaces ([Agents](userguide-agents.md), "Set-up agents"). Anything else is off. A value that is neither `true` nor `false` is off and logs a warning; `true` without `AGENT_TOKENS=true` is off too and the start says so. Changing it needs the container recreated. |
 
 ## Modules that act for agents
 

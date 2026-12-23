@@ -6,8 +6,7 @@ of Chat posting (`server/`, `tools/`); experience-design builds the pages (Manag
 label in Chat) and the Planner's new actions (a module-lane change); quality-assurance reads the token core as a
 security change and runs the pen-test list; content-manager documents.
 
-**Status:** approved by Thomas 2026-11-16; steps 1 to 5 built; log fields built (#915); open: nothing blocking; step 6
-(QA pass) and step 7 (documentation) remain. Steps 1 to 5 are merged on `main`: the
+**Status:** approved by Thomas 2026-11-16; steps 1 to 5 built; log fields built (#915); open: nothing blocking. Step 7 (documentation) is written and has been kept up as the later agent work landed (content-manager, 2026-12-23: the token warning, #1925, and the set-up agent's section, are the latest); whether step 6 (the QA pass) was run as a pass is not recorded in the repository. Steps 1 to 5 are merged on `main`: the
 token core (#903), the asker through the bus (#904), the Planner's actions (#905), the pages (#906) and Chat (#910);
 see "Left to build" and "Built differently than planned". He answered all 16 questions on 2026-11-16 (fifteen took the lean,
 question 13 on Chat did not) and the three Chat questions they raised (decisions 17 to 19); see Divergences. The

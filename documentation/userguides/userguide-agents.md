@@ -45,6 +45,26 @@ Turning the switch off again makes every agent's token stop working at once. The
 
 An agent shows a default bot image where a person would show initials, unless you set an image for it. Everywhere a name shows, the agent's has "(agent)" after it, so it can't be taken for a person, even if you name it after one.
 
+## Set-up agents
+
+A **set-up agent** is a second kind of agent that makes and names spaces. It is shown as "Claude (set-up agent)". It reads nothing inside a space (no objects, no Chat), so it can't be steered by what people write there; if Claude needs to do both, it holds two tokens, one of each kind.
+
+**Turn them on.** Two switches, as for agents. The person who runs the server sets `AGENT_SETUP` to `true` as well as `AGENT_TOKENS` (see the [Settings reference](userguide-settings-reference.md), "Agents"); with `AGENT_SETUP` alone, set-up agents stay off and the start says so. Then, in **Manage**, **Users**, **Agents**, switch on **Let this environment have set-up agents** (the words follow your template). Turning it off stops every set-up agent's token at once.
+
+**Add one.** Choose **Add an agent**, and under **What it does** choose **Sets up spaces** (the other choice is **Works in spaces**, the ordinary agent). The kind is chosen when it is made and never changes. Only owners and the admin make one, never a moderator. A set-up agent is in no space to begin with and takes none: it works only in the spaces it makes.
+
+**What it may do.**
+
+- Make a space from a template your environment offers, with a name, a description and an icon. This needs no one's yes. The template decides the space's modules.
+- Rename a space it made, and change its description and its icon. It may not touch any other field, and nothing in a space it did not make.
+- Ask to add a person to a space it made, to take one off, or to tick or untick someone as that space's moderator. These wait for an owner's yes (see below). It may only name an existing member of the environment, never a guest, another agent, an owner or the admin, and never the owner who made it or itself.
+
+It never deletes or erases a space, clears or restores one, changes a space's template, closes it, changes guest, AI, calendar or call switches, makes a guest link, changes anyone's role, touches tokens or other agents, or changes the environment's settings, modules or the host console. It has its own limits, and its own log (**What it did**), as an ordinary agent does.
+
+**Answer what it asks.** On the agent's page, **Waiting for you** lists what it asks: "Claude (set-up agent) asks to add Ana to Lisbon 2027." with **Approve** and **Decline**. An ask that nobody answers runs out. What it changed is listed below with an **Undo** for each change that can be undone; see "What it changed" below.
+
+**Keep a space it made.** Under **Manage**, **Spaces**, a space a set-up agent made reads "Made by Claude (set-up agent)" with **Keep**. Choose **Keep** to say the space is yours; the mark goes. This section was written from the pull requests that built it (#993 to #996) and the code read, not from using it; the plan is [plan-admin-agent](../plans/plan-admin-agent.md).
+
 ## Add it to a space
 
 An agent works only in the spaces it is a member of, and it is a member of none until you add it.
@@ -64,6 +84,14 @@ To take it out of a space, switch it off the same way.
 Treat it like a password. Never paste it in a chat, a commit or an issue. It works for 30 days. After that, or when you want to replace it, choose **Make a new token** (the button's name once there is one): the new one ends the old. Under **Token** you see when it works until and "Last used <time> from <address>", or "Not used yet."
 
 If you lose a token you can't see it again; make a new one.
+
+### When a token is about to end
+
+A token, or an app's sign-in, ends on its own. Chameleon tells you before it does, so the app does not stop without notice.
+
+- **The bell.** Owners and the admin get a notice when an agent's token or sign-in ends within 7 days ("<agent>: its token ends in 3 days"), and another once it has ended. Each way in is told once at each of those two points, and an agent at most once a day. Making a new token, signing in again or **Revoke** replaces the way in, so its old notice leaves the bell. The same notices show among Home's notices.
+- **The agent's page.** Under **Token**, a line reads "Ends in 3 days (Dec 23, 2026). Make a new token before then." or, after the end, "This token has ended. The app can't connect." (for an app that signs in: "Sign-in ends in ... Sign in again before then." and "Sign-in ended. The app can't connect."). Numbered steps under it say what to do for the way the app connects: for a pasted token, choose how long it should work and press **Make a new token**, copy it, and paste it in the app's own form; for an app that signs in, open the app's connector, press **Connect** and sign in again. Once the way in has ended, the live line no longer says "Connected ..." from earlier use.
+- **The Users list.** An agent's row says "Token ends in N days" or "Token ended" (for a sign-in, "Sign-in ...").
 
 ## Let it post in Chat
 

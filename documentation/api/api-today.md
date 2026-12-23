@@ -2,7 +2,7 @@
 
 **Audience:** a developer changing Today (`server/today.js`, `server/today-rules.js`, `public/today.js`), and a module author who wants a kind of object to show on Today.
 
-Today is the top of Home: the date, one next step, what needs the signed-in person, what is on today and the week ahead; the same read draws each space's card and its overview. The server reads the objects the person may see and works everything out; the page only draws it. The plan is [plan-today](../plans/plan-today.md). What a person sees is in [Spaces](../userguides/userguide-spaces.md), "Today". This page is what is built: the read, the visits mark and the page (phases 1 to 3 of the plan's five), the week and each space's doors ([plan-home-vision](../plans/plan-home-vision.md), phases 5 and 7), the manifest line on Itinerary, Project and Goals (phase 4's module part), and phase 5: **Brief me** and an agent's `read_today`.
+Today is the top of Home: the date, one next step, what needs the signed-in person, what is on today and the week ahead; the same read draws each space's card. The server reads the objects the person may see and works everything out; the page only draws it. The plan is [plan-today](../plans/plan-today.md). What a person sees is in [Spaces](../userguides/userguide-spaces.md), "Today". This page is what is built: the read, the visits mark and the page (phases 1 to 3 of the plan's five), the week and each space's doors ([plan-home-vision](../plans/plan-home-vision.md), phases 5 and 7), the manifest line on Itinerary, Project and Goals (phase 4's module part), and phase 5: **Brief me** and an agent's `read_today`.
 
 Every error is `{ "error": "<sentence>" }`.
 
@@ -91,7 +91,7 @@ All nine rules are fed. A person with a mark on Home and nothing for rules 1 to 
 
 ## The week
 
-`week` is always seven days, today first, for the week strip and a space's overview: `[{ day, entries, more }]`. `day` is `YYYY-MM-DD` in `tz`. An entry is `{ space, module, title, kind, time, allDay, ref }`: `space` is `{ id, name, icon }`, `module` is `{ id, name, icon }`, `ref` is the same pointer a row has, and `time` is an ISO time, or `null` for a whole-day entry (`allDay` is `true`).
+`week` is always seven days, today first, for the week strip: `[{ day, entries, more }]`. `day` is `YYYY-MM-DD` in `tz`. An entry is `{ space, module, title, kind, time, allDay, ref }`: `space` is `{ id, name, icon }`, `module` is `{ id, name, icon }`, `ref` is the same pointer a row has, and `time` is an ISO time, or `null` for a whole-day entry (`allDay` is `true`).
 
 | `kind` | What it is |
 |---|---|
@@ -101,7 +101,7 @@ All nine rules are fed. A person with a mark on Home and nothing for rules 1 to 
 
 Within a day, whole-day entries come first, then by time, then by title. A day carries at most 5 entries; `more` counts the rest (`0` when none were left out). Only the spaces and modules the person may read, as `on` is. A pair (a dated object and its Calendar twin) is offered once. An agent's `GET /api/agent/today` has no `week`.
 
-`more` is for the whole day, across every space, so a space's overview can't say how many of a day's hidden entries are its own (#1817).
+`more` is for the whole day, across every space, so no part of a space can say how many of a day's hidden entries are its own (#1817).
 
 ## Changed
 
@@ -286,13 +286,13 @@ No bundled kind gives a `ready` line yet; module agents add them ([plan-project-
 - **This week**, from `week` and the overdue rows of `needs`: a **Late** column first when any row has `why: "overdue"` (the oldest first, three shown, then "+N more"), then seven columns, today first, each entry a `.sdk-mark` for its `kind`, its time, title and space, three shown a day, then "+N more" (the rest of the day's entries plus `more`). One list at 900 pixels and below, with empty days left out. Not drawn when nothing is late and every day is empty, or the person is in no space.
 - The space cards (below), then Who's around.
 
-The separate **Needs you**, **Today** and **New since** lists are no longer drawn on Home (#1828); `needs`, `on` and `changed` are still in the answer and feed the sentences, the cards and the overview.
+The separate **Needs you**, **Today** and **New since** lists are no longer drawn on Home (#1828); `needs`, `on` and `changed` are still in the answer and feed the sentences and the cards.
 
 **The marks.** The page sends `POST /api/today/seen` with `{}` when Home is left for a space and when the page is closed (`pagehide`, with `keepalive`), and with `{ space }` when a space is entered (`markSpaceSeen`, called from `enterSpace` in `public/space.js`). It never sends a mark when Home is first drawn, so what is new on the cards is there to be read, and a tab switch is not leaving. A mark that fails is dropped.
 
 **The space cards.** `today.js` hands the answer's `spaces` to `public/space.js` (`takeSpaceRows`), which draws one card for each from them (`renderSpaces`, `paintSpaceCard`), in the server's order, after the person's own spaces the ones they may join, then their asides. If the read fails or is refused the cards are the spaces' names alone, so every space can still be entered. A card shows the space's picture or initial, its name (the card's one link), one sentence from `needs`, `changed` and the pace, the phase words from `phases` with the pace and the thin track, the Budget bar where a fact has a `progress`, an **Overview** link in its head, "N new since <day>" and the faces of those there now, and last the buttons for the first four `doors` (those with `needs` first, then **More**), as an even grid of two or three columns by width (one on a phone). A space with no needs, nothing new and no late or behind pace is one quiet line. A space the person may only ask to enter shows its name, its description and **Request access** (or **Requested** with **Withdraw**, **Declined**, **Closed for set up**) and nothing from the read. The drawing is in [design-theme](../designsystem/design-theme.md), "Home's space cards and the thin track".
 
-**The overview.** Home's address `/?overview=<space id>` draws one space in place of Home's column, from this same read and no other: that space's row in `spaces`, its rows in `needs`, its entries in `week` and its entry in `changed` (`overviewHtml` in `public/today.js`, `paintOverview` in `public/space.js`). A space the person is not in, a guest, an unknown id or a failed read falls back to Home. See [architecture-canvas](../architecture/architecture-canvas.md), "Home".
+**The overview is gone.** Home's address `/?overview=<space id>` was removed with the landing on a space's Dashboard (#1980, [api-dashboard](api-dashboard.md)); a space's card enters the space onto the Dashboard.
 
 ## Not built yet and known gaps
 
@@ -306,7 +306,6 @@ Known gaps in what is built:
 - The Calendar copy of a done object still shows on Today (#1780).
 - `hereCount`, `isHere` and `offStream` in `public/primary-nav.js` have no page user now that the cards carry no counts or marks (#1786).
 - `doors` come in install order, not a space's own (#1815), and the week's `more` is not split by space (#1817).
-- `surfaces.widget`, `GET /api/modules/widgets` and the modules' widget files have no page that draws them (#1812).
 
 ## Checked
 

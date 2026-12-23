@@ -240,6 +240,8 @@ All three answer 404 `no such user` for an unknown key and 400 `That account is 
 - **`POST /api/users/:key/token`** makes a new token and ends any earlier one. 201 `{ "token": "agt_...", "expiresAt": "<ISO time>" }`: **the only time the token is ever sent.** It lives 30 days. 403 as for `POST /api/users` when agents are off; 409 `This agent is turned off. Turn it on first.`
 - **`DELETE /api/users/:key/token`** revokes it at once: `{ "ok": true, "revoked": true | false }` (`false` when there was none). It works while agents are off.
 
+**The end of a way in.** `GET /api/users` gives each agent `wayIn`: `{ kind: "token" | "connection", expiresAt }` (`expiresAt` null when it never ends), or `null` with neither; never the token or its id. The Users list reads "Token ends in N days" or "Token ended" from it. Owners and the admin also get a bell notice (`about.kind` `token`, with the agent and the way in's id) when a way in is within 7 days of its end (`point: "soon"`) and again when it has ended (`"ended"`): once per way in per point, at most one a day per agent, and settled (it leaves the bell) once the agent's way in is gone or replaced, or, for a `soon` notice, once it has ended. What was told is kept in `DATA_DIR/modules/token-ends.json`, written before the notices are made, so a failure loses a notice and never repeats one (`planTokenEnds` in `server/module-notices.js`). Read as code only; no check was run for this section.
+
 ### What it did
 
 **`GET /api/users/:key/agent-log`** answers the agent's last 100 log lines, newest first: `{ "entries": [...], "more": true | false }`. `?before=<ISO time>` gives the 100 before that time (400 `before is a time, like 2026-11-16T10:00:00Z.` for anything else). A line:

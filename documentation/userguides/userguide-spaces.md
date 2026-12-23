@@ -79,15 +79,12 @@ tabs (only a menu arrow on the Workspace), and neither has an aside.
 
 ### The profile menu
 
-Click your picture at the right of the top bar. The menu has **View profile**, **Dark mode**, **Global Calendar**,
-**Global Map** and **Global To-do** (when an owner has turned them on; see below), **Host console** (a
+Click your picture at the right of the top bar. The menu has **View profile**, **Dark mode**, **Host console** (a
 host admin signed in to an environment on a hosted server), **Install as an app** (while the browser offers it) and
 **Sign out**. Manage is not in this menu: owners and the admin have it as the gear button in the top bar, next to **Set up**. In the narrow layout the top bar has no such button, and **Manage** is in this menu again.
 
-**Global Calendar**, **Global Map** and **Global To-do** are the environment's own pages: the Calendar and the To-do, the map and
-Places, or every task, gathered across your spaces. They are separate from a space's own Calendar, Map and To-do tabs. An owner turns each
-on with **Show in the menu** on the module's configuration page (see "Menu" in
-[Manage](userguide-environment-settings.md)). Opened while you are in a space, they open over it and you are marked
+The environment's own pages (the Calendar and the To-do, the map and Places, or every task, gathered across your spaces; older text calls them **Global Calendar**, **Global Map** and **Global To-do**) are not in this menu. They are your places in the left column, under **Today** (see "The left column" below). They are separate from a space's own Calendar, Map and To-do tabs. An owner turns each on under **Left nav** in Manage (see "Left nav" in
+[Manage](userguide-environment-settings.md)), and you can hide one under **Left nav** in your profile. Opened while you are in a space, they open over it and you are marked
 Away on the call until you go back. See [Calendar](userguide-calendar.md) and [Maps](userguide-maps.md).
 
 ### The page bar
@@ -100,7 +97,7 @@ controls:
   person's name, then the tabs.
 - **AI configuration** and a module's configuration: **Manage**, then the page's name.
 - The module settings page and a module's own page: the name only.
-- **Global Calendar** and **Global Map** have their own controls there and no name.
+- The Calendar, Map and To-do pages (your places) have their own controls there and no name.
 
 In a space the row under the top bar is the status strip (see below).
 
@@ -146,7 +143,7 @@ What is lasting for a space, such as how far along it is, is in the status strip
 ### In the narrow layout
 
 The top bar is the logo, where you are, the bell and the menu button (**Menu**, three lines). Everything else is in
-the menu: the environment's name, the home page and your spaces, **Global Calendar** and **Global Map** when they are
+the menu: the environment's name, the home page and your spaces, your places (the Calendar, Map and To-do) when they are
 shown, **New space** for owners and the admin, then your picture and the profile menu's entries. In a space the
 layout tabs are not drawn; the tab bar at the foot of the page has a tab for each module open, with the Calendar and
 Map as tabs of their own (see [The call](userguide-call.md), "In the narrow layout").
@@ -176,7 +173,7 @@ its first letter or picture and its name.
 4. **You can join** lists spaces you may join (**Join**) or ask to enter (**Request access**, then **Requested** with
    **Withdraw**, or **Declined**).
 
-With 12 spaces or more, **Find among N** appears above the cards. Type to narrow the cards by name; capitals
+With 30 spaces or more, **Find among N** appears above the cards. Type to narrow the cards by name; capitals
 and accents do not matter. **No space matches** means nothing fits. Escape or the field's clear button brings them all
 back. This only filters your spaces by name; to find an object, use Search (see [Search](userguide-search.md)).
 
@@ -264,7 +261,7 @@ Each space is one card, in the order Chameleon works out: spaces with something 
 - the phase and the pace ("Booking · day 2 of 3", then an arrow down and "Behind by 5 days", or an arrow up when ahead), and under it a thin line, the space's journey: a segment for each phase in the phase's colour, the one you are in stronger, and a dot at today, with "Phase 3 of 5" under it;
 - the Budget bar, where the space has a budget target. It says the figure ("EUR 800 of 1,200"), how old it is when more than a day, and turns red and striped past the target;
 - module buttons, one for each module that is on in the space and that you may read. They sit at the bottom of the card, under a thin line. Each says "Open <module> in <space>" and shows a number when it has things that need you. A card shows at most four: the modules that need you come first, then the rest in the order the space has them; with more than four a quiet **More** opens the space's overview. A button enters the space with that module open;
-- at the foot, above the module buttons, "4 new since Tue" (or since a time today) and the faces of up to three people there now. The **Overview** link is at the top of the card, beside its name.
+- at the foot, above the module buttons, "4 new since Tue" (or since a time today) and the faces of up to three people there now. The card's name and **More** enter the space onto its Dashboard (see [The Dashboard](userguide-dashboard.md)).
 
 A space with nothing for you, nothing new and no late or behind pace is one quiet line, "Nothing needs you here", after the others. With two or more spaces, a quiet line under the heading says "What needs you comes first." Under the cards one quiet line says "Hours and invoices are not on <Home word> yet." (in your environment's word). Chameleon shows only what it knows, so a card has no made-up figures.
 
@@ -280,7 +277,7 @@ The faces and counts follow people coming and going by themselves, within a mome
 
 ### A space's overview
 
-Press **Overview** on a card (or **More** under its module buttons) to see one space on its own, at `/?overview=<space id>` in the address bar. It shows, from what Chameleon already knows about the space: **Enter**, the sentence, the phase with its pace and thin line, the Budget bar, **Needs you** (that space's rows, with the module's name; this list stays here), **This week** (that space's entries, by day), what is new there (a line for each module with counts, and the messages, never a person's name), **Here now** (the faces and names, or "Nobody is here now.") and every module button, with no limit of four. Press a row or an entry to open it in the space. **Back to <Home word>**, the browser's Back and the top bar's Home link return to Home with the card focused. The address opens in a new tab if you Ctrl-click or middle-click **Overview**. If the space isn't one you are in, or Today can't be read, you land on Home. There are no milestones, invoice list or actions on it yet.
+The overview page that opened from a card (`/?overview=<space id>`) is gone. Entering a space, from its card or from the left column, lands on its Dashboard instead; see [The Dashboard](userguide-dashboard.md).
 
 ### What you can see of where people are
 
@@ -307,11 +304,11 @@ cannot be invited, and you need the permission to start a private conversation (
 Entering a space lands you on its Dashboard (see [The Dashboard](userguide-dashboard.md)), and the workspace waits behind it: **Continue in <workspace>** goes there, and a link or notice that opens one object skips the Dashboard. The workspace you see is the first of these that applies:
 
 1. A link or a notice that opens one object, which wins.
-2. **The layout you last used in this space**, if you have one and it is still there. The server keeps it for each person and space, so it follows you to another browser. A change of layout by you writes it; opening the space again does not.
-3. The space's **Opens first** layout, set by an owner, the admin or a moderator under **Layouts** (see "Set up" below): the Workspace, or the Calendar, the Map, the Conference, Whiteboards, Documents, To-do or a shared saved layout. If you have been in the space before and have no layout kept yet, the Workspace opens as you left it.
+2. **The layout you last used in this space**, only if you turned on **Remember the last tab I used** for this space (it is off until you do; see "Set up" below) and that layout is still there. The server keeps it for each person and space, so it follows you to another browser. A change of layout by you writes it; opening the space again does not.
+3. **The first tab in the bar.** The space's tab bar decides what opens first: the first tab shown is the one that opens, and the order is the one owners, the admin and moderators set under **Layouts** (or the template's). There is no separate "Opens first" choice any more.
 4. The Workspace, laid out as the space's template says (its **Default Workspace** layout: how many areas, how wide, and which module goes in each), else the chat and every module on in the space. On a first visit this is what opens. On a later visit your own arrangement opens instead, once you have put a module of your own on the canvas. Until then, a space on the **Default** template opens one empty area with the module chooser in it each time you come back. A guest always gets the template's layout. On a phone, a space on the **Default** template shows the chat until you pick a module.
 
-A guest has no layout kept: a guest gets the owner's **Opens first** every time, and the Workspace when that layout is one a guest cannot use (Calendar, Map, Conference, Whiteboards, Documents, To-do), with the chat and the call's tiles when nothing else is set. A layout that has gone, is switched off, or has been hidden by the owner is skipped, and the next rule applies. The call shows **Start call** (or **Join call**) and entering joins it only where the space says so with **Join on entry** in Set up (off unless the template or the space turns it on); a join on entry starts with your microphone and camera off (see [The call](userguide-call.md)).
+A guest has no layout kept: a guest always gets the first tab in the bar, and the Workspace when that tab is one a guest cannot use (Calendar, Map, Conference, Whiteboards, Documents, To-do), with the chat and the call's tiles when nothing else is set. A layout that has gone, is switched off, or has been hidden by the owner is skipped, and the next rule applies. The call shows **Start call** (or **Join call**) and entering joins it only where the space says so with **Join on entry** in Set up (off unless the template or the space turns it on); a join on entry starts with your microphone and camera off (see [The call](userguide-call.md)).
 
 After that, each person's own arrangement of the Workspace is remembered for each space: the modules open, how, and how big. In the narrow layout, the first tab shown is the first thing opened.
 
@@ -384,8 +381,9 @@ The tabs, in this order, with your environment's words for them:
   (see [Budget](userguide-budget.md)).
 - **Settings**: five kinds of section.
   - **Template** (a moderator sees this; owners and the admin choose it on the **Space** tab): a line naming the template the space reads, "This <space> reads the <template> template.", with "Only the <owner> can change it." Until the template's name is read, the line shows the template's id.
-  - **Layouts** (owners, the admin and moderators): one row for each layout the space can show, in the order the bar shows them. Each has **Show in the bar** (the Workspace's is on and cannot be turned off; one that is shown is **pinned**: it is in the bar for everyone and nobody can hide it for themselves, and a person who tries is told "The <owner> keeps this one in the bar."), **Move up** and **Move down** (buttons, no dragging; a line announces "<name> moved to position N.") and **Opens first**, a choice of one that is the space's first-visit layout. It is part of **Save**. Everyone in the space sees the bar this makes; each person can hide more for themselves but cannot bring back what you hid.
-  - **First visit**: what someone sees the first time they enter. Under **Layouts**, **Opens first** picks the layout; the shared saved layouts are listed here with the same choice. Under **In the Workspace, a new person sees these open** is one line, read-only: what the space's template says the Workspace opens with (for example, "Whiteboard opens on the left, with Goals above Documents on the right."), and "This comes from the <space>'s template." There are no **Opens with** switches any more; to change it, give the space another template, or edit your own template's **Default Workspace** in Manage. **Stop using it** returns to the Workspace. After a first visit each person's own arrangement is remembered.
+  - **Layouts** (owners, the admin and moderators): one row for each layout the space can show, in the order the bar shows them. Each row has its name, a **pin** and two arrow buttons that carry only their icons (**Move up** and **Move down** are their names for a screen reader; no dragging, and a line announces "<name> moved to position N."). The pin has two states and is the one control for showing a tab: pinned is in the bar for everyone and nobody can hide it for themselves (a person who tries is told "The <owner> keeps this one in the bar."); not pinned is left to each person. The Workspace's stays pinned. The first tab in the order opens first. It is part of **Save**. Everyone in the space sees the bar this makes; each person can hide more for themselves but cannot bring back what you hid.
+  - **What a new person sees**: under **In the Workspace, a new person sees these open** is one line, read-only: what the space's template says the Workspace opens with (for example, "Whiteboard opens on the left, with Goals above Documents on the right."), and "This comes from the <space>'s template." To change it, give the space another template, or edit your own template's **Default Workspace** in Manage. **Stop using it** returns to the Workspace. After a first visit each person's own arrangement is remembered.
+  - **Tabs** (everyone in the space, under **You**): **Remember the last tab I used**, one switch for you alone in this space. Off, every entry opens the first tab in the bar; on, entry opens the tab you last used. It is also in the tabs sheet a member opens from the tab bar, since a member has no Set up. A guest has no remembered tab.
   - **Call** (every space but the Lobby and an aside; owners, the admin and moderators; on the **Space** tab, or **Settings** if there is none): **Join on entry** (**Join the call on entry** or **Do not join on entry**), **Position** (**Top of the column**, **Bottom of the column**, **Left of the chat**, **Right of the chat**, **Floating window**, **In the workspace**, **Its own window**) and **Layout** (**Grid**, **Strip**, **Focus**, **Spotlight**). Each starts at **Same as the template**, with a line under it saying what that is now ("Now: joins on entry."). Saved with **Save**. Joining on entry starts with the microphone and camera off. A person's own position and layout, picked in the call, win once they pick them.
   - **AI** (while the AI Assistant is on and the space's template offers it; owners and the admin): **Use AI in this space** and **What AI may see**
     (tick **Same as the environment's choice** off to set what goes to the AI for this space alone, as described in
