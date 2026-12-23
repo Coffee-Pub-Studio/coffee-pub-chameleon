@@ -18650,6 +18650,10 @@ app.get('/api/notifications/stream', requireUser, (req, res) => {
   // The module list changed: a bare event; the page asks again for the modules this person may use here.
   const onModules = listenIn(env, () => sseWrite(res, `event: modules\ndata: {}\n\n`));
   moduleEvents.on('modules', onModules);
+  // Who is where changed somewhere (the same nudge the live streams of a space get, tellLivePresence): a bare event, no names and
+  // no space; the page asks GET /api/presence again, which tells this person only what they may know (presence by membership).
+  const onPresence = listenIn(env, () => sseWrite(res, `event: presence\ndata: {}\n\n`));
+  liveEvents.on('presence', onPresence);
   const beat = setInterval(() => sseWrite(res, ': ping\n\n'), 25000);
   req.on('close', () => envContext.run(env, () => {
     clearInterval(beat);
@@ -18658,6 +18662,7 @@ app.get('/api/notifications/stream', requireUser, (req, res) => {
     themeEvents.off('theme', onTheme);
     themeEvents.off('mode', onMode);
     moduleEvents.off('modules', onModules);
+    liveEvents.off('presence', onPresence);
   }));
 });
 

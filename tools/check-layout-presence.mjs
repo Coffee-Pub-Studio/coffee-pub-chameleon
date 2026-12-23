@@ -140,6 +140,23 @@ try {
   await watch.until((e) => e.type === 'presence' && e.people.find((p) => p.key === keys.member)?.layout === 'calendar');
   n += 1;
 
+  // The left column and Today's cards follow it from any page: the notification stream (every page's, not a space's) gets a bare
+  // `presence` event when someone comes, moves or goes, and says nothing of who or where (the page reads GET /api/presence).
+  {
+    const ctl = new AbortController();
+    const res = await fetch(`http://127.0.0.1:${server.port}/api/notifications/stream`, { headers: { cookie: `app_session=${T.other}` }, signal: ctl.signal });
+    same(res.status, 200, 'the notification stream opens');
+    let heard = '';
+    (async () => { try { for await (const chunk of res.body) heard += new TextDecoder().decode(chunk); } catch { /* closed */ } })();
+    await quiet(300);
+    const late = await live(T.mod, A);
+    open.push(late);
+    for (let i = 0; i < 20 && !heard.includes('event: presence'); i += 1) await quiet(100);
+    ok(heard.includes('event: presence\ndata: {}\n\n'), 'someone coming into a space reaches a page that is in no space: a bare presence event');
+    ok(!heard.slice(heard.indexOf('event: presence')).includes(A), 'and it names no space');
+    ctl.abort();
+  }
+
   // What it takes.
   const NONE = 'There is no such layout here.';
   for (const [label, body] of [['no body', undefined], ['an empty object', {}], ['a number', { layout: 7 }], ['a list', { layout: ['map'] }], ['an empty id', { layout: '' }], ['an unknown id', { layout: 'nosuch' }], ['a different case', { layout: 'Calendar' }], ['__proto__', { layout: '__proto__' }], ['Map, with Maps not on', { layout: 'map' }], ['a long id', { layout: 'x'.repeat(5000) }]]) {

@@ -1605,6 +1605,7 @@ async function startNotifications() {
   let seenPersonTheme; // undefined until the first 'mode' event says which theme this person has
   let connected = false;
   let source = null;
+  let presenceTimer = 0;
   const connect = () => {
     source = new EventSource('/api/notifications/stream');
     const src = source;
@@ -1634,6 +1635,7 @@ async function startNotifications() {
     src.addEventListener('open', () => {
       if (connected) {
         document.dispatchEvent(new CustomEvent('app:modules-changed')); // one may have been turned on or off while it was down
+        document.dispatchEvent(new CustomEvent('app:presence')); // and people may have moved
         fetch('/api/branding').then((r) => (r.ok ? r.json() : null)).then((b) => b && setEnvironmentMode(b.themeMode, b.themeVersion)).catch(() => {});
         loadAccountMode(true);
       }
@@ -1641,6 +1643,12 @@ async function startNotifications() {
     });
     // A module was installed, turned on or off, rolled back or removed: the space's bar asks again (canvas.js).
     src.addEventListener('modules', () => document.dispatchEvent(new CustomEvent('app:modules-changed')));
+    // Someone came, left, moved or joined the call somewhere: one nudge on the document, so the left column, Today's cards and the
+    // space page each read who is where again (GET /api/presence). Runs of them become one; a page out of view reads when it returns.
+    src.addEventListener('presence', () => {
+      if (presenceTimer || document.hidden) return;
+      presenceTimer = setTimeout(() => { presenceTimer = 0; document.dispatchEvent(new CustomEvent('app:presence')); }, 400);
+    });
     // Someone asked you into a private conversation: join, or decline.
     src.addEventListener('invite', (ev) => {
       try {
