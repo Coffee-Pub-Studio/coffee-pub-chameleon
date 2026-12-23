@@ -88,6 +88,16 @@ decide those.
   brief, plan or pull request before the code. The project manager puts it in every brief and reads for it in every pull
   request; a missing check is said on the pull request (it never holds a module merge up), and logic that two modules
   have each built is filed as a `Core:` issue and planned, never copied a third time.
+- Shared pieces are mandatory (Thomas, 2026-12-23). When a shared piece exists for a control (the colour picker, menus,
+  dialogs, toolbars and view switches, search fields, the pickers family, rows and cards, tooltips, switches), every page
+  and module uses that piece itself. Reusing only its look (its class or its swatch) while drawing the control by hand is
+  a copy and is not allowed, and a small difference is no reason: the difference goes into the shared piece once, with its
+  Design System entry, for everyone. A plan or a design that names a control the Design System lists must use the piece,
+  and the reuse check says so in words ("the colour picker, `host.ui.colorPicker`"). If a design needs something the
+  piece cannot do, say so on the pull request and extend the piece first. The project manager reads every pull request
+  for this and reopens the work when it breaks the rule; a pull request that hand-builds a listed control is not ready,
+  module lane or core. Today's hand-built copies are listed in a check's allow-list (like `check-type-scale`) that may only
+  shrink; a copy not on the list fails the check.
 - Decisions stick. When Thomas decides something, record it in the same turn where it will be found: a
   plan for a feature, this file or `.claude/agents/project-manager.md` for a process rule. Before asking
   him anything, look there for an earlier decision, and never ask a variation of one he has made. Ask only
