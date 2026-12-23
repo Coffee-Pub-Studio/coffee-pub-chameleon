@@ -1236,28 +1236,59 @@ body.in-space .home-body {
 }
 
 /* A space's card on Home (plan-home-vision.md, the 5b picture; space.js paintSpaceCard): the shared home card (system.css, Cards:
-   .sdk-card-home, its surface, padding, hover, focus), this is its layout. The disc with the first letter of the name (or the
-   space's picture), the name (the card's one link, .sdk-open: the whole card) and one sentence under it; the phase words with the
-   pace, the thin track, the Budget bar, and at the foot what is new and the faces. */
+   .sdk-card-home, its surface, padding, hover, focus), this is its layout. A project's card has the shared card head, one sentence under it
+   with the Dashboard link; the phase words with the pace, the thin track, the Budget bar, and at the foot what is new, then the module
+   buttons. The one-line kinds have the disc and the name. */
 .space-choice {
   justify-content: flex-start;
 }
 
-/* A card that is a door (not the one-line kinds): lifted off the page by a soft shadow, and a little more under the pointer. The
-   shadow and the lift ease; with prefers-reduced-motion the card does not move. */
-.home-main .space-choice:not(.joinable, .requestable, .aside) {
-  box-shadow: var(--shadow-1);
-  transition: background var(--motion-fast), box-shadow var(--motion-base) var(--ease-out), transform var(--motion-base) var(--ease-out);
+/* A project's card (.space-choice-door): the shared card head (.sdk-dash-card-head, system.css), its tone inset 4px in the white card, as
+   on its Dashboard. The card itself stays white and has the Dashboard card's shadow; under the pointer it lifts (with
+   prefers-reduced-motion it does not move). It is the head's query container. */
+.home-main .space-choice-door {
+  container: dash-card / inline-size;
+  gap: 0;
+  padding: 0;
+  border: 0;
+  box-shadow: var(--nav-card-shadow);
+  transition: box-shadow var(--motion-base) var(--ease-out), transform var(--motion-base) var(--ease-out);
 }
 
-.home-main .space-choice:not(.joinable, .requestable, .aside):has(a.sdk-open):hover {
-  box-shadow: var(--shadow-3);
+.home-main .space-choice-door:is(:hover, :active) {
+  background: var(--s);
+}
+
+.home-main .space-choice-door:hover {
+  box-shadow: var(--nav-card-lift);
   transform: translateY(-2px);
 }
 
-/* The large card: the one that needs me most, its name a step larger (two columns wide only where space.js finds that fills the rows). */
-.space-choice[data-size="large"] .space-choice-name {
-  font-size: var(--text-22);
+.space-choice-door > .space-choice-main {
+  gap: var(--space-2);
+  padding-bottom: var(--space-4);
+}
+
+.space-choice-door > .space-choice-main > :not(.sdk-dash-card-head, .space-choice-go, .visually-hidden) {
+  margin-inline: var(--space-5);
+}
+
+.space-choice-door .space-choice-phase-of {
+  margin-top: calc(-1 * var(--space-1));
+}
+
+.space-choice-door > .space-choice-actions {
+  padding: 0 var(--space-5) var(--space-4);
+}
+
+@container dash-card (max-width: 440px) {
+  .space-choice-door > .space-choice-main > :not(.sdk-dash-card-head, .space-choice-go, .visually-hidden) {
+    margin-inline: var(--space-4);
+  }
+
+  .space-choice-door > .space-choice-actions {
+    padding-inline: var(--space-4);
+  }
 }
 
 .space-choice-main {
@@ -1296,22 +1327,11 @@ body.in-space .home-body {
   display: none;
 }
 
-/* A project's card takes the left column's mark and cover (plan-left-nav-cards.md, decision 13): the shared mark at the disc's size,
-   and the project's colour as a wash over the card (--space-cover, from data-tone), never an edge. */
+/* A space I may join takes the left column's mark (plan-left-nav-cards.md, decision 13), at the disc's size. */
 .space-choice .sdk-space-mark {
-  width: 48px;
-  height: 48px;
-  font-size: var(--text-22);
-}
-
-.space-choice:is(.joinable, .requestable, .aside) .sdk-space-mark {
   width: 32px;
   height: 32px;
   font-size: var(--text-14);
-}
-
-.home-main .space-choice[data-tone] {
-  --s: var(--space-cover);
 }
 
 .space-choice-mono [hidden] {
@@ -1326,19 +1346,16 @@ body.in-space .home-body {
   object-fit: cover;
 }
 
-.space-choice-title {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
+/* The one link: empty, over the whole card and under its buttons (z-index 1 too, later in the page). */
+.space-choice-go {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
 }
 
-.space-choice-go {
-  min-width: 0;
-  overflow: hidden;
-  color: inherit;
-  text-decoration: none;
+.space-choice-go[hidden],
+.space-choice-head[hidden] {
+  display: none;
 }
 
 .space-choice-name {
@@ -1348,25 +1365,32 @@ body.in-space .home-body {
   white-space: nowrap;
 }
 
-/* On a card that is a door the name wraps (two lines at most) rather than lose its end; the one-line kinds keep the ellipsis. */
-.space-choice:not(.joinable, .requestable, .aside) .space-choice-name {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  white-space: normal;
-  overflow-wrap: anywhere;
+/* What needs me there, and the small Dashboard link at its end. */
+.space-choice-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
 }
 
-/* The sentence: what the space needs from me, in the strong text; the danger colour when something is late. */
+.space-choice-status[hidden] {
+  display: none;
+}
+
+/* The sentence: what the space needs from me, in the strong text; what is late in the danger colour. */
 .space-choice-lead {
   margin: 0;
   color: var(--text-primary);
-  font-size: var(--text-14);
+  font-size: var(--text-13);
   font-weight: var(--weight-medium);
 }
 
-.space-choice-lead[data-tone="danger"] {
+.space-choice-lead > b {
+  font-weight: var(--weight-strong);
+}
+
+.space-choice-late {
   color: var(--status-danger-text);
 }
 
@@ -1379,7 +1403,7 @@ body.in-space .home-body {
   display: none;
 }
 
-/* Beside the name: You're here, the set-up agent's mark, and the call running there now. */
+/* You're here and the set-up agent's mark: at the shared head's end in a project's card, beside the name in a one-line kind. */
 .space-choice-marks {
   display: flex;
   flex: none;
@@ -1393,8 +1417,11 @@ body.in-space .home-body {
   display: none;
 }
 
-.space-choice-back[hidden],
-.space-choice-call[hidden] {
+.space-choice-marks > .made-mark-box {
+  margin-top: 0;
+}
+
+.space-choice-back[hidden] {
   display: none;
 }
 
@@ -1527,7 +1554,7 @@ body.in-space .home-body {
   display: none;
 }
 
-/* The foot: what is new since I last left Home, and the faces of those there now, pushed to the card's bottom over the module buttons. */
+/* The foot: what is new since I last left Home, pushed to the card's bottom over the module buttons. */
 .space-choice-foot {
   display: flex;
   flex-wrap: wrap;
@@ -1540,13 +1567,8 @@ body.in-space .home-body {
 }
 
 .space-choice-foot[hidden],
-.space-choice-new[hidden],
-.space-choice-people[hidden] {
+.space-choice-new[hidden] {
   display: none;
-}
-
-.space-choice-faces > .sdk-avatar {
-  --av-surface: var(--surface-card);
 }
 
 .space-choice-actions {
@@ -1597,22 +1619,13 @@ body.in-space .home-body {
   align-items: center;
 }
 
-.space-choice:is(.joinable, .requestable, .aside) .space-choice-title {
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 var(--space-3);
-}
-
 .space-choice:is(.joinable, .requestable, .aside) .space-choice-name {
   font-size: var(--text-16);
 }
 
-/* A quiet card (nothing needs me there, Thomas 2026-12-20): the same card as the rest; its sentence, "Nothing needs you here", is a
-   small status line under the name, and the card goes on to say what it has. */
+/* A quiet card (nothing needs me there, Thomas 2026-12-20): the same card; its sentence, "Nothing needs you here", is quiet. */
 .space-choice[data-quiet] .space-choice-lead {
   color: var(--text-muted);
-  font-size: var(--text-13);
   font-weight: var(--weight-regular);
 }
 
@@ -1627,26 +1640,25 @@ body.in-space .home-body {
   display: none;
 }
 
-/* A phone: the card keeps its name, its sentence, its phase words and pace, its track and its foot; "in the call" keeps the number. */
+/* A phone: the card keeps its name, its sentence, its phase words and pace, its track and its foot. */
 @media (max-width: 640px) {
-  .space-choice-call-words {
-    display: none;
-  }
-
   .space-choice:is(.joinable, .requestable, .aside) {
     min-height: 44px;
   }
-
-  .space-choice[data-size="large"] .space-choice-name {
-    font-size: var(--text-18);
-  }
 }
 
-/* The small Dashboard link at the head's end, with the card's other marks (space.js paintSpaceCard); it and More, after the module
-   buttons, enter the space onto its Dashboard. */
-.space-choice-marks > .space-choice-dashboard {
+/* The small Dashboard link at the sentence's end (space.js paintSpaceCard); it and More, after the module buttons, enter the space onto
+   its Dashboard. */
+.space-choice-status > .space-choice-dashboard {
   flex: none;
-  margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-2)) 0 0; /* its quiet padding reaches into the card's, so the head is no taller */
+  gap: var(--space-1);
+  margin: 0 calc(-1 * var(--space-3)) 0 auto; /* its quiet padding reaches into the card's */
+  color: var(--text-muted);
+}
+
+.space-choice-status > .space-choice-dashboard > i {
+  width: auto;
+  font-size: var(--text-11);
 }
 
 .space-choice-dashboard[hidden] {
@@ -7598,7 +7610,7 @@ body.chat-window {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .home-main .space-choice:not(.joinable, .requestable, .aside):has(a.sdk-open):hover {
+  .home-main .space-choice-door:hover {
     transform: none;
   }
 }

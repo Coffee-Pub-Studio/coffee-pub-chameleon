@@ -4,7 +4,8 @@ import { loadBranding, api, noticeToast, showNote, actionToast, undoToast, rende
 import { anchorSegments, layoutTabs, layoutIconChoices, iconMatches, gridStep, pageOpens, asidePlaceholder, mayMakeSpace, readOpenAddress } from '/primary-nav.js';
 import { createSpaceNav, menuCaretHtml, menuMoreHtml } from '/space-nav.js';
 import { wireLeftColumn, columnDrawer } from '/left-column.js';
-import { drawSpaceMark, TONES } from '/space-card.js';
+import { drawSpaceMark, needsWords, TONES } from '/space-card.js';
+import { createCardHead } from '/space-dashboard-pieces.js';
 import { openPhaseSheet, FACT_CHIPS_HIDDEN_AT } from '/phase-sheet.js';
 import { createSpaceSetup, setupAddress, CONFIGURATION_LABEL, resetTabsWords, resetTabsDone } from '/space-setup.js';
 import { pageBanner, placeBanner, removeBanner } from '/page-banner.js';
@@ -625,20 +626,21 @@ function cardPace(p) {
   if (!status) return null;
   return { ...status, behind: status.dir === 'down' };
 }
-// The card's one sentence: what the space needs from me, from the read's own counts. '' when it needs nothing.
+// How many of a space's things need me.
+const needsOf = (s) => (s ? Math.max(Number(s.needs) || 0, (spaceNeeds.get(s.id) || []).length) : 0);
+// The card's one sentence: what the space needs from me, from the read's own counts: { needs: "2 need you", late: "1 late", days } (the days
+// the oldest late thing is late), { plain } for a line with no count, or null when there is nothing to say.
 function leadWords(s, needs, pace) {
-  const n = Math.max(Number(s.needs) || 0, needs.length);
+  const n = needsOf(s);
   const overdue = needs.filter((r) => r.why === 'overdue');
   if (overdue.length) {
     const most = Math.max(1, ...overdue.map((r) => -(Number(r.days) || 0)));
-    const late = overdue.length === 1 ? `1 thing is ${plural(most, 'day', 'days')} late` : `${overdue.length} things are late, the oldest by ${plural(most, 'day', 'days')}`;
-    const rest = n - overdue.length;
-    return rest > 0 ? `${late}, and ${rest} more ${rest === 1 ? 'needs' : 'need'} you.` : `${late}.`;
+    return { needs: needsWords(n), late: `${overdue.length} late`, days: most };
   }
-  if (n > 0) return n === 1 ? '1 thing needs you.' : `${n} things need you.`;
-  if (pace && pace.behind) return 'Nothing waits on you, but it runs behind.';
-  if (Number(s.changed) > 0) return 'Nothing needs you right now.';
-  return '';
+  if (n > 0) return { needs: needsWords(n) };
+  if (pace && pace.behind) return { plain: 'Nothing waits on you, but it runs behind' };
+  if (Number(s.changed) > 0) return { plain: 'Nothing needs you right now' };
+  return null;
 }
 // "since Wed" (or "since 9:40 AM" when that was today): when the person last left Home, in their zone.
 function sinceWords(since) {
@@ -720,12 +722,21 @@ function paintSpaceCard(card, r, s, { about = false } = {}) {
   // (today.js, latelineHtml: a triangle a day up to a week, then one; the sentence says the number), a picture beside its words.
   // On a quiet card it is a small status line, "Nothing needs you here", and the card goes on to say what it has.
   const lead = card.querySelector('[data-lead]');
-  const words = s ? (quiet ? 'Nothing needs you here' : leadWords(s, needs, pace)) : '';
-  const late = quiet ? 0 : Math.max(0, ...needs.filter((x) => x.why === 'overdue').map((x) => Math.max(1, -(Number(x.days) || 0))));
-  lead.innerHTML = late && words ? latelineHtml(late) : '';
-  lead.append(document.createTextNode(words));
-  lead.hidden = !words;
-  lead.dataset.tone = late ? 'danger' : '';
+  const sentence = s ? (quiet ? { plain: 'Nothing needs you here' } : leadWords(s, needs, pace)) : null;
+  lead.innerHTML = sentence && sentence.late ? latelineHtml(sentence.days) : '';
+  if (sentence && sentence.needs) {
+    const strong = doc.createElement('b');
+    strong.textContent = sentence.needs;
+    lead.append(strong);
+    if (sentence.late) {
+      const late = doc.createElement('span');
+      late.className = 'space-choice-late';
+      late.textContent = sentence.late;
+      lead.append(' \u00b7 ', late);
+    }
+  } else if (sentence) lead.append(sentence.plain);
+  lead.hidden = !sentence;
+  lead.dataset.tone = sentence && sentence.late ? 'danger' : '';
   // The phase words and the pace, and the thin track: on every card the read speaks of, quiet or not, when it has phases.
   const { words: phase, showPace } = paintPhase(card, s, pace, true);
   // The work bar: how much is done, in words over a bar (the words say it, so the bar is not read).
@@ -748,7 +759,7 @@ function paintSpaceCard(card, r, s, { about = false } = {}) {
   aboutEl.hidden = !aboutWords;
   // The modules on there that I may read (`doors`): a button each that enters the space with that module open, and how many of its
   // things need me; at most four (doorsShown), then More, which enters the space onto its Dashboard, where every module is. At the
-  // head's end the small Dashboard link, on every card the read speaks of: it enters onto the Dashboard too (plan-project-dashboard.md,
+  // sentence's end the small Dashboard link, on every card the read speaks of: it enters onto the Dashboard too (plan-project-dashboard.md,
   // "In the left column and on Home"), as the card itself does.
   paintDoors(card, r, s && Array.isArray(s.doors) ? s.doors : []);
   const dashLink = card.querySelector('[data-dashboard]');
@@ -757,30 +768,16 @@ function paintSpaceCard(card, r, s, { about = false } = {}) {
     dashLink.href = `/#join=${encodeURIComponent(r.id)}`;
     dashLink.setAttribute('aria-label', `Dashboard of ${spaceDisplayName(r)}`);
   } else dashLink.removeAttribute('href');
-  // The foot: what is new since I last left Home, and the faces of those there now.
+  card.querySelector('[data-status]').hidden = !s;
+  // The foot: what is new since I last left Home.
   const fresh = card.querySelector('[data-new]');
   const changed = s ? Number(s.changed) || 0 : 0;
   // "3 new since Tue · 2 finished this week": the finished words only when more than none.
   fresh.textContent = [changed > 0 ? [`${changed} new`, sinceWords(spaceSince)].filter(Boolean).join(' ') : '', s ? finishedWords(finishedOf(s), finishedBeforeOf(s)) : ''].filter(Boolean).join(' · ');
   fresh.hidden = !fresh.textContent;
   const inCall = s ? Number(s.inCall) || 0 : 0;
-  const call = card.querySelector('[data-call]');
-  call.querySelector('[data-call-n]').textContent = inCall ? String(inCall) : ''; // "in the call" after it (a phone keeps the number)
-  call.title = inCall ? `${inCall} in the call` : '';
-  call.hidden = !inCall;
-  // Those there now: the shared avatar stack (createFaceStack), the rest as its micro count.
-  const people = s && Array.isArray(s.faces) ? s.faces.filter((p) => p && p.key) : [];
-  if (!card._faces) {
-    card._faces = createFaceStack({ doc, portraitUrl: (k) => imgUrl(k, 'profile'), profileUrl: (k) => imgUrl(k, 'profile') });
-    card._faces.el.classList.add('space-choice-faces');
-    card.querySelector('[data-faces]').append(card._faces.el);
-  }
-  const here = s ? Math.max(people.length, Number(s.here) || 0) : 0;
-  card._faces.draw(people, here - people.length);
-  const facesBox = card.querySelector('[data-faces]');
-  facesBox.hidden = !people.length;
-  facesBox.title = here ? `${plural(here, 'person', 'people')} here${inCall ? `, ${inCall} in the call` : ''}: ${people.map((p) => p.name).join(', ')}` : '';
-  card.querySelector('[data-foot]').hidden = fresh.hidden && facesBox.hidden;
+  const here = s ? Number(s.here) || 0 : 0;
+  card.querySelector('[data-foot]').hidden = fresh.hidden;
   // Said with the card's link: its sentence, its words, its counts and who is there.
   card.querySelector('[data-said]').textContent = [lead.textContent.replace(/\.$/, ''), phase, showPace ? pace.words : '', workWords, moneyWords, description, aboutWords, fresh.textContent, here ? `${here} here` : '', inCall ? `${inCall} in the call` : ''].filter(Boolean).join('. ');
 }
@@ -978,13 +975,35 @@ function paintMono(card, { src = '', icon = '', name = '' }) {
   initial.hidden = !initial.textContent;
 }
 
-// A project's card takes the left column's mark and cover (plan-left-nav-cards.md, decision 13): the shared mark (its square picture,
-// else its initial on its colour) in place of the disc, and its colour as the card's cover. An aside and a space I may only ask for
-// keep the disc.
+// The head of a project's card (one I may enter): the shared card head, the same as its card on its Dashboard (createCardHead,
+// space-dashboard-pieces.js), with the count of what needs me, the card's own marks and who is there now. No line under the name: the
+// card's sentence sits right under the head. The one-line kinds keep the disc and the name, and their marks beside them.
+function paintProjectHead(card, r, s, on) {
+  const line = card.querySelector('[data-line-head]');
+  const marks = card.querySelector('[data-marks]');
+  line.hidden = on;
+  card.classList.toggle('space-choice-door', on);
+  if (!on) {
+    if (card._head) { card._head.el.remove(); card._head = null; }
+    if (marks.parentNode !== line) line.append(marks);
+    return;
+  }
+  if (!card._head) {
+    card._head = createCardHead({ tag: 'strong', portraitUrl: (k) => imgUrl(k, 'profile'), profileUrl: (k) => imgUrl(k, 'profile') });
+    line.before(card._head.el);
+    card._head.marks.append(marks);
+  }
+  card._head.draw({
+    eyebrow: word('space', { cap: true }), name: spaceDisplayName(r), icon: spaceCrumbIcon(r),
+    needs: s && !quietSpace(s) ? needsOf(s) : 0, here: s && s.here, inCall: s && s.inCall, faces: s && s.faces,
+  });
+}
+
+// A space I may join takes the left column's mark (plan-left-nav-cards.md, decision 13): the shared mark (its square picture, else its
+// initial on its colour) in place of the disc. An aside and a space I may only ask for keep the disc.
 function paintProjectMark(card, r, on) {
   const mono = card.querySelector('.space-choice-mono');
   const have = card.querySelector('.space-choice-head > .sdk-space-mark');
-  if (TONES.includes(r.tone) && on) card.dataset.tone = r.tone; else delete card.dataset.tone;
   if (!on) { if (have) have.remove(); mono.hidden = false; return; }
   mono.hidden = true;
   const mark = r.hasImage ? `/img/space/${encodeURIComponent(r.id)}` : '';
@@ -1039,8 +1058,14 @@ function renderSpaces() {
     go.classList.toggle('sdk-open', enterable);
     if (enterable) go.href = `/#join=${encodeURIComponent(r.id)}`;
     else go.removeAttribute('href');
-    if (enterable) go.title = back ? `Back to ${spaceDisplayName(r)}` : `${verb('enter')} ${spaceDisplayName(r)}`;
-    else go.removeAttribute('title');
+    go.hidden = !enterable;
+    if (enterable) {
+      go.title = back ? `Back to ${spaceDisplayName(r)}` : `${verb('enter')} ${spaceDisplayName(r)}`;
+      go.setAttribute('aria-label', spaceDisplayName(r));
+    } else {
+      go.removeAttribute('title');
+      go.removeAttribute('aria-label');
+    }
     const enter = card.querySelector('[data-join]');
     enter.hidden = enterable;
     const action = back ? 'Back' : 'Join';
@@ -1064,8 +1089,10 @@ function renderSpaces() {
       onError: (text) => { $('join-error').textContent = text; $('join-error').hidden = false; },
     });
     paintMono(card, { src: !r.isAside && r.hasImage ? `/img/space/${encodeURIComponent(r.id)}` : '', icon: r.isAside ? 'phone' : '', name: spaceDisplayName(r) });
-    paintProjectMark(card, r, !r.isAside);
+    paintProjectMark(card, r, joinable);
+    if (TONES.includes(r.tone) && enterable) card.dataset.tone = r.tone; else delete card.dataset.tone;
     const s = enterable && spaceRows ? spaceRows.get(r.id) || null : null;
+    paintProjectHead(card, r, s, enterable);
     paintSpaceCard(card, r, s, { about: enterable && spaceRead === 'ok' });
     const big = !large && Boolean(s) && !quietSpace(s) && (Number(s.needs) > 0 || (spaceNeeds.get(s.id) || []).length > 0);
     if (big) large = true;
@@ -1111,9 +1138,13 @@ function paintRequestCard(card, r) {
   go.classList.remove('sdk-open');
   go.removeAttribute('href');
   go.removeAttribute('title');
+  go.removeAttribute('aria-label');
+  go.hidden = true;
+  delete card.dataset.tone;
+  paintProjectHead(card, r, null, false);
   card.querySelector('.space-choice-name').textContent = r.name;
   card.querySelector('[data-back]').hidden = true;
-  for (const sel of ['[data-lead]', '[data-where]', '[data-track]', '[data-phase-of]', '[data-work]', '[data-money]', '[data-about]', '[data-doors]', '[data-foot]', '[data-call]']) card.querySelector(sel).hidden = true;
+  for (const sel of ['[data-made]', '[data-status]', '[data-where]', '[data-track]', '[data-phase-of]', '[data-work]', '[data-money]', '[data-about]', '[data-doors]', '[data-foot]']) card.querySelector(sel).hidden = true;
   card.querySelector('[data-said]').textContent = '';
   const desc = card.querySelector('.space-choice-desc');
   desc.textContent = r.description || '';
@@ -5025,6 +5056,8 @@ const spaceDash = createSpaceDashboard({
   onOpen: (target, event) => openFromDashboard(target, event),
   workspaceName: (id) => layoutTabList().find((t) => t.layout === id)?.label || '',
   iconClasses,
+  portraitUrl: spacePortraitUrl,
+  profileUrl: (key) => imgUrl(key, 'profile'),
   join: (spaceId, fn) => joinStream(spaceId, null, fn), // the modules' stream says a change was made here: the Dashboard reads again (step 7)
   doors: (id) => (spaceRows && spaceRows.get(id) && Array.isArray(spaceRows.get(id).doors) ? spaceRows.get(id).doors : []),
 });

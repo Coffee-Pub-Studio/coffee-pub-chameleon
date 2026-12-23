@@ -1609,8 +1609,13 @@ test('presence by membership: those stepped out into an aside are not here, in t
   assert.deepEqual(g.spaces.map((s) => s.id), ['hall']);
   // The page draws it this way.
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
-  // Home's space rows (plan-today.md, phase 3) draw no member tiles: who is there now is the shared avatar stack, from Today's read.
-  assert.ok(!/function renderMembers\(/.test(space) && /createFaceStack\(\{ doc, portraitUrl:/.test(space.slice(space.indexOf('function paintSpaceCard('))), 'the space cards\' faces are the shared stack (createFaceStack), not member tiles');
+  // Home's project cards (plan-today.md, phase 3) draw no member tiles: who is there now is the shared avatar stack in the shared card head
+  // (createCardHead), the same piece as the Project card's on the Dashboard, from Today's read. No page draws a head of its own.
+  const pieces = fs.readFileSync(path.join(ROOT, 'public/space-dashboard-pieces.js'), 'utf8');
+  const headPiece = pieces.slice(pieces.indexOf('export function createCardHead('), pieces.indexOf('function cardFrame('));
+  const cardHead = space.slice(space.indexOf('function paintProjectHead('), space.indexOf('function paintProjectMark('));
+  assert.ok(!/function renderMembers\(/.test(space) && /createCardHead\(\{ tag: 'strong', portraitUrl:/.test(cardHead) && /faces: s && s\.faces/.test(cardHead), 'the project cards\' head is the shared one (createCardHead), given the read\'s faces, not member tiles');
+  assert.ok(/createFaceStack\(\{ doc: document, portraitUrl:/.test(headPiece) && /createCardHead\(opts\)/.test(pieces.slice(pieces.indexOf('function cardFrame('))), 'the shared head draws its faces with the shared stack (createFaceStack), and the Dashboard\'s cards use the same head');
 });
 
 test('presence by membership: the "In an aside" placeholder tiles come from the answer, and a private one names nobody', () => {

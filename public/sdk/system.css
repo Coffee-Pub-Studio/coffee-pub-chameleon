@@ -1349,6 +1349,7 @@
 .sdk-avatar-stack {
   display: inline-flex;
   align-items: center;
+  isolation: isolate; /* each face is over the one before (space-people.js); that order stays inside the stack */
 }
 
 .sdk-avatar-stack > .sdk-avatar { box-shadow: 0 0 0 var(--av-ring-w) var(--av-surface); }
@@ -1359,6 +1360,7 @@
   position: relative;
   top: auto;
   right: auto;
+  z-index: 100; /* over the last face, whatever its order */
   align-self: flex-end;
   margin-left: calc(var(--space-2) * -1);
   box-shadow: 0 0 0 var(--av-ring-w) var(--av-surface);
@@ -1373,7 +1375,8 @@
    initial on its tone; -sm 22px, -lg 34px; -badge and -dot, a .sdk-badge-micro and a .sdk-dot; on a card it shows only folded),
    .sdk-space-covers and .sdk-space-deck (the two lists) with .sdk-space-card (-link, -cover, -icon, -count, -name, -live, -body, -line,
    .sdk-space-here), a deck's also .sdk-space-deck-row. The tone is data-tone="gold|blue|green|teal|purple|red|orange|pink" on the card (or
-   on a lone mark). Home's space card (.space-choice) takes the same mark and, with a tone, the same cover wash (decision 13).
+   on a lone mark). Home's cards (.space-choice) take the same tone names, for the card head (.sdk-dash-card-head)
+   of a project's card, and the mark on a card for a space to join (decision 13).
    .is-folded on a list is the 56px column (marks and badges only); .is-shown on a deck row is it shown medium (the first row always is). */
 /* spacecard:start */
 :is(.sdk-space-card, .space-choice) { --space-tone: var(--text-muted); }
@@ -7159,8 +7162,8 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
      .sdk-dash             the page: .sdk-dash-head, .sdk-dash-zone (.sdk-dash-zone-title), .sdk-dash-insights, .sdk-dash-pair, .sdk-dash-parts
      .sdk-insight          a small card: .sdk-insight-title (-icon), .sdk-insight-big (-n, -unit), .sdk-insight-line, .sdk-insight-lines,
                            .sdk-insight-link; data-empty draws its answer quiet
-     .sdk-dash-card        the You and Project cards (data-kind you | project): a cover head (.sdk-dash-card-head: -eyebrow, -title, -sub,
-                           -picture), a body of parts (.sdk-dash-card-part, -label), You's next step .sdk-dash-next, the Project card's
+     .sdk-dash-card        the You and Project cards (data-kind you | project): the card head (.sdk-dash-card-head, createCardHead: -eyebrow, -title,
+                           -sub, -picture and the slots -marks, -who, -glance), which a project's card on Today has too, a body of parts (.sdk-dash-card-part, -label), You's next step .sdk-dash-next, the Project card's
                            .sdk-dash-card-grid, .sdk-dash-track (the thin phase track and its names) and .sdk-dash-pace (host.ui.burndown)
      .sdk-week-bars        seven small bars with day letters (.sdk-week-bar: -fill, -day; data-today, data-none) and the words beside
      .sdk-area-bars        labelled done-of-total bars (.sdk-area-bar: -name, the shared .sdk-progress, -count)
@@ -7249,14 +7252,63 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
   background: var(--surface-card);
   box-shadow: var(--nav-card-shadow);
 }
-.sdk-dash-card-head { position: relative; padding: var(--space-5) var(--space-5) var(--space-4); overflow: hidden; background: var(--space-cover); }
+/* The card head, one piece for these cards and a project's card on Today (createCardHead): the tone as a cover inset 4px in the white card,
+   the picture large and faint off its right edge. The label, the name and the line at the left; the marks beside the label, who is there
+   beside the name, and a place for a small chart beside the line. An empty slot takes no room. */
+.sdk-dash-card-head {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto; /* the marks run over the middle, so a wide one never narrows the name under it */
+  grid-template-areas: "eyebrow marks marks" "name name who" "sub sub glance";
+  align-items: center;
+  gap: var(--space-0) var(--space-3);
+  margin: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  overflow: hidden;
+  border-radius: var(--radius-medium);
+  background: var(--space-cover);
+}
 .sdk-dash-card[data-kind="you"] .sdk-dash-card-head { background: color-mix(in srgb, var(--accent-fill) 14%, var(--surface-card)); }
-.sdk-dash-card-picture { position: absolute; top: -14px; right: -10px; font-size: calc(var(--text-40) * 2 + var(--text-22));  color: color-mix(in srgb, var(--space-tone) 26%, transparent); pointer-events: none; }
+.sdk-dash-card-picture { position: absolute; top: -10px; right: -8px; font-size: calc(var(--text-40) * 2); line-height: 1; color: color-mix(in srgb, var(--space-tone) 26%, transparent); pointer-events: none; }
 .sdk-dash-card[data-kind="you"] .sdk-dash-card-picture { color: color-mix(in srgb, var(--accent-fill) 22%, transparent); }
 .sdk-dash-card-head > :not(.sdk-dash-card-picture) { position: relative; }
-.sdk-dash-card-title { max-width: 90%; margin: var(--space-0) 0 0; font-family: var(--font-display); font-size: var(--text-28); font-weight: 700; line-height: var(--leading-title); overflow-wrap: anywhere; }
-.sdk-dash-card-sub { margin: var(--space-1) 0 0; color: var(--space-muted); font-size: var(--text-13); font-weight: var(--weight-medium); }
+.sdk-dash-card-eyebrow { grid-area: eyebrow; }
+.sdk-dash-card-title { grid-area: name; min-width: 0; margin: 0; font-family: var(--font-display); font-size: var(--text-22); font-weight: 700; line-height: var(--leading-title); overflow-wrap: anywhere; }
+.sdk-dash-card-sub { grid-area: sub; margin: 0; color: var(--space-muted); font-size: var(--text-13); font-weight: var(--weight-medium); }
 .sdk-dash-card-sub b { color: var(--text-primary); }
+.sdk-dash-card-marks { display: flex; grid-area: marks; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-1) var(--space-2); min-width: 0; }
+.sdk-dash-card-marks > .sdk-badge { background: var(--accent-fill); color: var(--text-on-accent); } /* what needs the person, as the count on the left column's cards */
+.sdk-dash-card-head .sdk-status { background: color-mix(in srgb, var(--surface-card) 82%, var(--space-cover)); } /* a chip reads over any tone and over the picture; its words keep their own colour */
+.sdk-dash-card-who {
+  --av-surface: var(--space-cover);
+  --av-overlap: calc(var(--space-1) * -1); /* a first letter is never under the next face */
+  display: flex;
+  grid-area: who;
+  align-items: center;
+  justify-self: end;
+  gap: var(--space-2);
+}
+.sdk-dash-card-who[hidden], .sdk-dash-card-who > [hidden], .sdk-dash-card-picture[hidden], .sdk-dash-card-marks > [hidden] { display: none; }
+.sdk-dash-card-who .sdk-avatar-stack > .sdk-avatar { --av: 24px; }
+.sdk-dash-card-who .sdk-avatar-stack > .sdk-badge-micro { /* "+7": beside the last face at its height, not on its corner */
+  align-self: center;
+  min-width: 24px;
+  height: 24px;
+  margin-left: var(--av-overlap);
+  padding: 0 var(--space-1);
+  background: color-mix(in srgb, var(--ink-neutral) 14%, var(--surface-card));
+  color: var(--text-primary);
+  font-size: var(--text-11);
+}
+.sdk-dash-card-glance { grid-area: glance; justify-self: end; }
+.sdk-dash-card-glance:empty { display: none; }
+@container dash-card (max-width: 440px) { /* narrow: the marks, then the faces, on their own row under the name */
+  .sdk-dash-card-head { display: flex; flex-wrap: wrap; gap: var(--space-0) var(--space-2); padding: var(--space-3); }
+  .sdk-dash-card-head > :is(.sdk-dash-card-eyebrow, .sdk-dash-card-title, .sdk-dash-card-sub) { flex: 0 0 100%; }
+  .sdk-dash-card-head > :is(.sdk-dash-card-marks, .sdk-dash-card-who) { margin-top: var(--space-2); }
+  .sdk-dash-card-marks { justify-content: flex-start; }
+  .sdk-dash-card-marks:not(:has(.sdk-badge:not([hidden]), .sdk-status:not([hidden]))) { display: none; }
+}
 .sdk-dash-card-body { display: flex; flex: 1; flex-direction: column; gap: var(--space-5); padding: var(--space-4) var(--space-5) var(--space-5); }
 .sdk-dash-card-part { display: flex; flex-direction: column; min-width: 0; }
 .sdk-dash-card-label { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); color: var(--text-muted); font-size: var(--text-11); font-weight: 700; letter-spacing: var(--ls-label); text-transform: uppercase; }
@@ -7361,8 +7413,7 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
   .sdk-insight[data-empty] { display: flex; } /* a quiet answer is one line and its sentence under it, never two words broken in a narrow column */
   .sdk-insight > :is(.sdk-insight-line, .sdk-insight-lines, .sdk-pace) { grid-column: 2; margin-top: var(--space-1); }
   .sdk-insight-n { font-size: var(--text-22); overflow-wrap: break-word; } /* a word ("Tomorrow") is never cut in two */
-  .sdk-dash-card-head { padding: var(--space-4); }
-  .sdk-dash-card-title { font-size: var(--text-22); }
+  .sdk-dash-card-head { padding-inline: var(--space-3); } /* in line with the body under it */
   .sdk-dash-card-body { padding: var(--space-4); }
   .sdk-dash-head-name { font-size: var(--text-22); }
   .sdk-dash-head-actions { width: 100%; }

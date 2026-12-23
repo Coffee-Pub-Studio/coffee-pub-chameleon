@@ -24,9 +24,9 @@ const zone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZo
 
 // `box`: the element the page is drawn in (space.html #space-dashboard). `space()`: { id, name, tone, icon, spaceWord } of the project
 // shown. `onOpen(target, event)`: a press (space-dashboard-pieces.js's targets). `workspaceName(id)`, `iconClasses(name)`: as the pieces
-// take them. `doors(id)`: the module doors Home's read gives for the space (the error state's), or [].
+// take them, and `portraitUrl(key)`, `profileUrl(key)` for the faces on the Project card. `doors(id)`: the module doors Home's read gives for the space (the error state's), or [].
 // `join(spaceId, fn)`: follows the modules' event stream (module-host.js joinStream) and answers its stop function; without it the page is not live.
-export function createSpaceDashboard({ box, space, onOpen, workspaceName, iconClasses, doors = () => [], join = null }) {
+export function createSpaceDashboard({ box, space, onOpen, workspaceName, iconClasses, portraitUrl, profileUrl, doors = () => [], join = null }) {
   const live = document.createElement('p');
   live.className = 'visually-hidden';
   live.setAttribute('aria-live', 'polite');
@@ -49,7 +49,7 @@ export function createSpaceDashboard({ box, space, onOpen, workspaceName, iconCl
 
   const opts = () => ({
     onOpen: (target, event) => (target && target.activityMore ? moreActivity() : target && target.activityRefresh ? refreshActivity() : onOpen(target, event)),
-    onFold, folds, activity, activityStale: stale, workspaceName, iconClasses, burndown: pageBurndown() || undefined,
+    onFold, folds, activity, activityStale: stale, workspaceName, iconClasses, portraitUrl, profileUrl, burndown: pageBurndown() || undefined,
   });
   const youCount = (d) => (d && d.you ? (Array.isArray(d.you.needs) ? d.you.needs.length : 0) + (Number(d.you.more) || 0) + (d.you.next ? 1 : 0) : 0);
   const changedCount = (d) => (d && d.insights && d.insights.changed ? (Number(d.insights.changed.total) || 0) + (Number(d.insights.changed.messages) || 0) : 0);
