@@ -5,6 +5,7 @@
 //
 //   openSearch({ doc, value, spaces, words, search, onOpen, onSpace, onClose })
 //     value      what is typed already (the header's box), in the window's own field
+//     only       { id, name }: open already narrowed to that one group (the dropdown's "N more in ...")
 //     spaces()   the person's spaces as the column has them (columnSpaces: { id, name, tone, mark })
 //     words      { one, many }: what a space is called here
 //     search(q, { space, signal }) -> Promise<the answer>   GET /api/search; `space` a space's id, 'yours', or '' for all
@@ -120,11 +121,36 @@ export function rowEnd(row, now = new Date()) {
   return new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) }).format(d);
 }
 
+// --- the rows, shared with the header's dropdown (public/search-dropdown.js) -------------------------------------------------
+// `make(tag, cls, text)` makes an element, `doc` makes text nodes. A matched word is a <mark> made around a piece of the text.
+export const markedText = (make, doc, text, ranges) => piecesOf(text, ranges).map((p) => (p.on ? make('mark', '', p.text) : doc.createTextNode(p.text)));
+export const groupHead = (make, text, mark = null) => { const e = make('div', 'sdk-pick-group-head'); e.append(...(mark ? [mark] : []), make('span', 'sdk-pick-group-name', text)); return e; };
+export const moreRow = (make, text, value) => {
+  const el = make('div', 'sdk-row sdk-pick-row sdk-pick-more');
+  el.append(make('span', 'sdk-row-main', text));
+  return { el, value };
+};
+// A result as a row: its kind, title and subtitle with the words marked, the object's own words when they matched, its end.
+export function resultRowEl(make, doc, r, q, lead) {
+  const kind = [r.kindName, r.module && r.module.name !== r.kindName ? r.module.name : ''].filter(Boolean).join(' · ');
+  const line = r.match && r.match.where === 'text' ? leadCut(r.match, lead) : null;
+  const el = pickRow(make, {
+    icons: [r.module && r.module.icon],
+    title: markedText(make, doc, r.title || 'Untitled', r.title ? rangesOf(r.title, q) : []),
+    sub: [doc.createTextNode(kind), ...(r.subtitle ? [doc.createTextNode(kind ? ' · ' : ''), ...markedText(make, doc, r.subtitle, rangesOf(r.subtitle, q))] : [])],
+    line: line ? markedText(make, doc, line.snippet, line.at) : '',
+    meta: rowEnd(r),
+  });
+  el.classList.toggle('is-done', Boolean(r.done));
+  return el;
+}
+export const spaceMarkOf = (spaces, space) => drawSpaceMark({ ...space, mark: (spaces.find((p) => p.id === space.id) || {}).mark }, { size: 'sm' });
+
 // --- the window ------------------------------------------------------------------------------------------------------------
 let textKinds = null; // the last answer's, so the next opening says it at once
 
-export function openSearch({ doc = document, value = '', spaces = () => [], words = { one: 'space', many: 'spaces' }, search, onOpen = () => {}, onSpace = () => {}, onClose = () => {} } = {}) {
-  let only = null; // the one group searched: { id, name }, or null for all
+export function openSearch({ doc = document, value = '', only: first = null, spaces = () => [], words = { one: 'space', many: 'spaces' }, search, onOpen = () => {}, onSpace = () => {}, onClose = () => {} } = {}) {
+  let only = first; // the one group searched: { id, name }, or null for all
   let answer = null; // what the server said for what is typed
   let asking = null; // the request under way
   let timer = 0;
@@ -158,13 +184,15 @@ export function openSearch({ doc = document, value = '', spaces = () => [], word
   chipOff.innerHTML = '<i class="fa-solid fa-xmark" aria-hidden="true"></i>';
   chip.append(chipName, chipOff);
   w.top.prepend(chip);
+  function showChip() {
+    chip.hidden = !only;
+    if (!only) return;
+    chipName.textContent = only.id === YOURS ? 'In Yours' : `In ${only.name}`;
+    chipOff.setAttribute('aria-label', `Search all your ${words.many} again`);
+  }
   function narrow(to) {
     only = to;
-    chip.hidden = !to;
-    if (to) {
-      chipName.textContent = to.id === YOURS ? 'In Yours' : `In ${to.name}`;
-      chipOff.setAttribute('aria-label', `Search all your ${words.many} again`);
-    }
+    showChip();
     w.input.focus();
     fresh = false;
     run();
@@ -174,28 +202,15 @@ export function openSearch({ doc = document, value = '', spaces = () => [], word
     if (event.key === 'Backspace' && only && !w.input.value && !event.repeat) { event.preventDefault(); narrow(null); }
   });
 
-  const marked = (text, ranges) => piecesOf(text, ranges).map((p) => (p.on ? make('mark', '', p.text) : doc.createTextNode(p.text)));
-  const label = (text, mark = null) => { const e = make('div', 'sdk-pick-group-head'); e.append(...(mark ? [mark] : []), make('span', 'sdk-pick-group-name', text)); return e; };
-  const moreRow = (text, value) => {
-    const el = make('div', 'sdk-row sdk-pick-row sdk-pick-more');
-    el.append(make('span', 'sdk-row-main', text));
-    return { el, value };
-  };
+  const marked = (text, ranges) => markedText(make, doc, text, ranges);
+  const label = (text, mark = null) => groupHead(make, text, mark);
+  const more = (text, value) => moreRow(make, text, value);
   function resultRow(r, q) {
-    const kind = [r.kindName, r.module && r.module.name !== r.kindName ? r.module.name : ''].filter(Boolean).join(' · ');
-    const line = r.match && r.match.where === 'text' ? leadCut(r.match, doc.defaultView?.innerWidth <= 640 ? NARROW_LEAD : undefined) : null;
-    const el = pickRow(make, {
-      icons: [r.module && r.module.icon],
-      title: marked(r.title || 'Untitled', r.title ? rangesOf(r.title, q) : []),
-      sub: [doc.createTextNode(kind), ...(r.subtitle ? [doc.createTextNode(kind ? ' · ' : ''), ...marked(r.subtitle, rangesOf(r.subtitle, q))] : [])],
-      line: line ? marked(line.snippet, line.at) : '',
-      meta: rowEnd(r),
-    });
-    el.classList.toggle('is-done', Boolean(r.done));
+    const el = resultRowEl(make, doc, r, q, doc.defaultView?.innerWidth <= 640 ? NARROW_LEAD : undefined);
     return { el, value: (how) => { w.close(); onOpen(r.ref, how); } };
   }
   const spaceRow = (p) => ({ el: pickRow(make, { lead: drawSpaceMark(p), title: marked(p.name, rangesOf(p.name, drawnFor)) }), value: (how) => { w.close(); onSpace(p, how); } });
-  const markOf = (space) => drawSpaceMark({ ...space, mark: (spaces().find((p) => p.id === space.id) || {}).mark }, { size: 'sm' });
+  const markOf = (space) => spaceMarkOf(spaces(), space);
 
   function paint() {
     const q = drawnFor;
@@ -205,12 +220,12 @@ export function openSearch({ doc = document, value = '', spaces = () => [], word
     if (named.length) {
       const shown = allNames ? named : named.slice(0, NAMES_MAX);
       const rows = shown.map(spaceRow);
-      if (named.length > shown.length) rows.push(moreRow(some(named.length - shown.length, `more ${words.one}`, `more ${words.many}`), () => { const at = shown.length; allNames = true; paint(); w.setActive(at); }));
+      if (named.length > shown.length) rows.push(more(some(named.length - shown.length, `more ${words.one}`, `more ${words.many}`), () => { const at = shown.length; allNames = true; paint(); w.setActive(at); }));
       groups.push({ label: label(words.many.charAt(0).toUpperCase() + words.many.slice(1)), rows });
     }
     const group = (g, head, to, moreWords) => {
       const rows = g.rows.map((r) => resultRow(r, q));
-      if (g.more && !only) rows.push(moreRow(moreWords, () => narrow(to)));
+      if (g.more && !only) rows.push(more(moreWords, () => narrow(to)));
       groups.push({ label: head, rows });
     };
     if (got.yours) group(got.yours, label('Yours'), { id: YOURS, name: 'Yours' }, `${got.yours.more} more in Yours`);
@@ -259,6 +274,7 @@ export function openSearch({ doc = document, value = '', spaces = () => [], word
     w.status.textContent = [failed ? "Couldn't search. Try again." : '', found].filter(Boolean).join(' ') || `Nothing found for "${q}".`;
     said.textContent = w.status.textContent;
   }
+  showChip();
   if (value) { w.input.value = String(value).slice(0, Q_MAX); w.input.setSelectionRange(w.input.value.length, w.input.value.length); } // typed in the header's box first
   run();
   return w;
