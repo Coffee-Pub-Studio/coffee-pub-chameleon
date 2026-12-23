@@ -377,7 +377,7 @@ test('the card\'s faint icon draws the icon list\'s own classes: a brand or regu
   }
   assert.equal(iconOf(card.drawSpaceCard({ id: 'x', name: 'X', icon: 'hammer' })), 'fa-solid fa-hammer sdk-space-card-icon', 'with no list (the Design System page) a plain solid name');
   delete globalThis.document;
-  assert.match(read('public/space-nav.js'), /drawSpaceCard\(p, \{ onOpen: open, iconClasses \}\)[\s\S]*drawSpaceCard\(p, \{ onOpen: open, iconClasses \}\)/, 'the left column\'s cover cards pass the list\'s resolver');
+  assert.match(read('public/space-nav.js'), /drawSpaceDeckRow\(p, \{ onOpen: open, iconClasses \}\)[\s\S]*drawSpaceCard\(p, \{ onOpen: open, iconClasses \}\)[\s\S]*drawSpaceDeckRow\(p, \{ onOpen: open, iconClasses \}\)/, 'the left column\'s cover cards pass the list\'s resolver');
   assert.match(read('public/space.js'), /createSpaceNav\(\{\n  iconClasses,/, 'the page gives the column brand.js\'s iconClasses');
   assert.match(read('public/space-setup.js'), /drawSpaceCard\(one, \{ iconClasses \}\)/, 'Configuration\'s preview passes it too');
   assert.match(read('public/space.js'), /createSpaceSetup\(\{[^\n]*icons: getIcons, iconClasses,/, 'and the page hands it to Set up');
@@ -405,12 +405,14 @@ test('the cover card is the approved cover (Thomas, 2026-12-21): a large faint p
   // list's cards, the open project's and Configuration's preview are one style; folded, the mark alone, no inset.
   assert.match(sys, /\n\.sdk-space-card-cover \{[^}]*margin: var\(--space-1\);[^}]*border-radius: var\(--radius-medium\);[^}]*background: var\(--space-cover\);/, 'every cover inset 4px in the card\'s white, small corners');
   assert.match(sys, /:is\(\.sdk-space-covers, \.sdk-space-deck\)\.is-folded \.sdk-space-card \.sdk-space-card-cover \{[^}]*margin: 0;[^}]*border-radius: 0;[^}]*background: none;/, 'folded, no inset round the mark');
-  // In a project the cover is taller: 92px, the name at 18px.
-  assert.match(css, /\.space-nav-current-list > \.sdk-space-card \{\n\s*--current-cover-h: 92px;/, 'the open project\'s cover is 92px');
+  // In a project the card is the medium cover card (48px, the deck's first row), no line, no count; the name stays in the display face.
+  assert.match(css, /\.space-nav-current-list > \.sdk-space-card \{\n\s*--current-cover-h: 48px;/, 'the open project\'s cover is the medium 48px');
+  assert.match(read('public/space-nav.js'), /const fresh = drawSpaceDeckRow\(p, \{ onOpen: open, iconClasses \}\)/, 'the open card is the shared medium card (a deck row)');
+  assert.match(sys, /\.sdk-space-deck-row \.sdk-space-card-cover \{[^}]*height: 48px;/, 'the medium cover is 48px');
   const cover = rule('.space-nav-current-list:not(.is-folded) .sdk-space-card-cover');
-  assert.match(cover, /min-height: var\(--current-cover-h\);/);
-  assert.ok(!/margin|border-radius/.test(cover), 'the inset and the corners are the shared cover\'s, not drawn again here');
-  assert.match(rule('.space-nav-current-list:not(.is-folded) .sdk-space-card-name'), /font-size: var\(--text-18\);/, 'the name at 18px');
+  assert.ok(!/margin|border-radius|min-height|height/.test(cover), 'the inset, the corners and the height are the shared cover\'s, not drawn again here');
+  assert.ok(!css.includes('.space-nav-current-list:not(.is-folded) .sdk-space-card-name'), 'the name is the shared card\'s, not sized again here');
+  assert.match(rule('.space-nav-current-list :is(.sdk-space-card-count, .sdk-space-card-body)'), /display: none;/, 'no count and no line on the open card');
   assert.match(sys, /\n\.sdk-space-card-body:not\(:has\(> \.sdk-space-card-line:not\(:empty\), > \.sdk-space-here\)\) \{ display: none; \}/, 'with no words and no one here, no empty line under the cover');
   // Its menu (Leave <space>): a "..." on the cover's bottom right, under the picture, shown on the pointer or the keyboard.
   const menu = rule('.space-nav-card-menu');
