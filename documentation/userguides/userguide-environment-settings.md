@@ -2,9 +2,16 @@
 
 **Audience:** an owner or the admin running a Coffee Pub Chameleon environment, working through the Manage page.
 
-Manage has five parts under **Environment** (**General**, **Localization**, **Reactions and Icons**, **Welcome note** and **Stream**). Open the Manage page with the gear button in the top bar, beside **Set up** (owners and the admin; in the narrow layout it is in the menu under your picture). It has seven tabs, in this order: **Environment**,
-**Template**, **Theme**, **Spaces**, **Roles**, **Users** and **Modules**, plus **About** and **Log**. In the narrow layout the row of tabs scrolls sideways within itself, and the row of parts under **Environment**, under **Template** and on a module's page wraps onto as many lines as it needs on a phone (640 pixels or less), so every part shows. (Old addresses still work: `/admin#server` and `#settings` open Environment, `#rooms` opens Spaces, and `#words` and `#home-icon` open the Template tab at that section.) Manage's tabs are in the bar under the top bar. The pages reached from here (a person's profile, a module's configuration, the AI configuration) have **Manage** at the start of that bar, to come back. Only owners and the admin (on a hosted server, the host admin) see it; anyone else asking for it is told "Owners only."
+Open the Manage page with the gear button in the top bar, beside **Set up** (owners and the admin; in the narrow layout it is in the menu under your picture). Only owners and the admin (on a hosted server, the host admin) see it; anyone else asking for it is told "Owners only."
 
+Manage is a list of sections down the left, in four groups, with one section shown at a time. On a phone the list is a selector at the top. Each section has its own address (`/admin#look`, `#users`, `#modules`), so you can link to it. The list ends with **Design System**, which opens that page in a new tab. The groups:
+
+- **You.** Your own place in this environment, and the way to your profile.
+- **The environment's own** (headed with the environment's word): **Basics** (plan and use, name and icon, the welcome note), **Sign-in** (the sign-in page, two-step sign-in), **Joining** (sign-up, the invite link, guests), **Language** (language, time and money), **Look** (theme, reactions and icons, default pictures), **Left nav** (see below), **Roles**, **Agents**, **Template** and **AI** (only while the AI Assistant module is installed).
+- **Lists:** **Users** (an agent's page opens here in place of the list), **Spaces** (the environment's word), **About** and **Log**.
+- **Modules** (the environment's word): which modules are on and new ones to add, then a section for each module that is on, by its name.
+
+The headings further down this page still use the older names of these places (Environment, Theme, Spaces and Users, and so on). Read them as the section that holds the same thing; the older addresses `#server`, `#settings`, `#rooms`, `#words` and `#home-icon` still open the nearest section. The pages reached from here (a person's profile, a module's configuration, the AI configuration) have **Manage** at the start of the bar under the top bar, to come back.
 ## Environment
 
 - **Environment** (a hosted server only). The plan's name, each cap with what is used, the overdue banner when a payment has lapsed, **Download a copy** and **Ask for deletion**. See [Your environment](userguide-environments.md).
@@ -26,15 +33,15 @@ Manage has five parts under **Environment** (**General**, **Localization**, **Re
   How the OBS boxes look (borders, the name plate, dimming) is the Stream module's own settings now; see
   [Chameleon in OBS](userguide-obs.md).
 
-## Menu
+## Left nav
 
-Owners and the admin can add three pages of their own for the whole environment: **Global Calendar**, the Calendar and the To-do together, **Global Map**, the map and Places together, and **Global To-do**, every task you can see in one list. They are separate from the **Calendar**, **Map** and **To-do** tabs inside a single space. All are off unless you turn them on; an environment made from the Travel template starts with Global Calendar and Global Map on, and no template turns on Global To-do. Where they show: in the profile menu under each person's picture (wider than the narrow layout), or in the menu after the spaces (in the narrow layout), under their module's name and icon after the word Global.
+The left nav is the column down the left side of every page. Under **Today** it holds the environment's **places**: the Calendar, the Map and the To-do, each across every space. They are off until you turn them on; an environment made from the Travel template starts with the Calendar and the Map on. (Before, these were **Global Calendar**, **Global Map** and **Global To-do** in the profile menu; they now sit in the left nav, and each module's own page no longer has a **Menu** section.)
 
-1. Open Manage on the **Modules** tab.
-2. Choose **Module Configuration** on the Calendar's card (for Global Calendar) or on Maps' card (for Global Map) or on To-do's card (for Global To-do).
-3. Under **Menu**, switch on **Show in the menu**. Its line reads "Adds Calendar to the menu: events and tasks from every space in one place." on the Calendar's page, "Adds Maps to the menu: places from every space on one map." on Maps' page and "Adds To-do to the menu: tasks from every space in one list." on To-do's page, with the names your environment gives those modules. The switch saves as you flip it.
+1. Open Manage and choose **Left nav**.
+2. Under **Places**, switch on a place. There is one switch for each place whose module is on: the module's name (as your environment shows it) and one line, such as "Events and tasks from every space in one place." The switch saves as you flip it.
+3. If no module that is on offers a place, the page says "No module that is on offers a place yet." Turn the module on under **Modules** first.
 
-A switch that can't work yet is shown off and greyed, and its line says why instead: "Turn on Calendar on the Modules tab first.", "Turn on Maps on the Modules tab first.", "Turn on To-do on the Modules tab first.", or, for Map without a map file or a picture map, "Choose a file for "Map files" in Maps' settings first." (on a hosted server, "Ask the host's admin for a file for Maps."). The names are the ones your environment gives those modules. Each page shows only to people who may see its module for the whole environment, never to guests. How they work: [Calendar](userguide-calendar.md), "Global Calendar", [Maps](userguide-maps.md), "Map in a space and Global Map" and [To-do](userguide-todo.md), "The To-do page".
+A place that is on shows for everyone in this environment who may see its module for the whole environment, never for guests. Each person can hide one of them for themselves under **Left nav** in their profile, under **Look**; that choice is kept in their browser. How the places work: [Calendar](userguide-calendar.md), "Global Calendar", [Maps](userguide-maps.md), "Map in a space and Global Map" and [To-do](userguide-todo.md), "The To-do page".
 
 ## Language, time and money
 
