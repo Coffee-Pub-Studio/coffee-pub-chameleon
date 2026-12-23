@@ -773,7 +773,7 @@ export function createSpaceSetup(deps) {
   // AI (an owner's; plan-settings-cleanup.md, decision 2): Use AI in this space (stored as aiOff, shown inverted) while AI Assistant is on, and What AI may see. The
   // row shows once GET /api/ai says AI is on and set up (loadOwnerParts).
   function aiTabHtml() {
-    return `${groupHtml('ai', 'AI Assistant', switchRow('setup-ai-off', `Use AI in this ${esc(spaceWord())}`, 'When this is off, nobody here can use AI, whatever the roles allow.'), { hidden: true })}
+    return `${groupHtml('ai', 'AI Assistant', switchRow('setup-ai-off', `Use AI in this ${esc(spaceWord())}`, 'Off: nobody here can use AI, whatever the roles allow.'), { hidden: true })}
       ${groupHtml('ai-sees', 'What AI may see', `${hintHtml('It never sees what the person asking could not open.')}<label class="sdk-choice-row"><span class="sdk-choice-text"><span class="sdk-choice-label" id="setup-ai-sees-follow-label">Same as the ${esc(word('environment'))}'s choice</span></span><input type="checkbox" class="sdk-switch" role="switch" id="setup-ai-sees-follow"></label><div id="setup-ai-sees-box"></div>`, { hidden: true })}`;
   }
 
