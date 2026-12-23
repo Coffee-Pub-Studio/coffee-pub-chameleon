@@ -382,6 +382,68 @@ function presentSpaceNow() {
   return presentSpace;
 }
 
+// The header's search (Thomas, 2026-12-23): a persistent text field in the bar's middle, with the magnifier and the shortcut inside
+// it, and, on a phone, one magnifier button. The field is a row of three slots: a leading one (a scope chip, later), the shared
+// search field (.sdk-search) and a trailing one (filter controls, later); the slots are drawn empty and hidden until something
+// fills them. The box only hands over: the page that has the search window (left-column.js) says what it opens with
+// setHeaderSearch, and until then the box is not shown (a page with no column, the guest page and the host console have none).
+const SEARCH_BOX = `<div class="topbar-search" id="topbar-search" hidden>
+      <span class="topbar-search-lead" data-slot="lead" hidden></span>
+      <span class="sdk-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" id="topbar-search-input" placeholder="Search" aria-label="Search" aria-haspopup="dialog" autocomplete="off" spellcheck="false" maxlength="100"><kbd class="topbar-search-keys" aria-hidden="true" hidden></kbd></span>
+      <span class="topbar-search-tail" data-slot="tail" hidden></span>
+    </div>
+    <button class="icon-link topbar-search-button" id="topbar-search-button" type="button" data-tip="Search" aria-label="Search" aria-haspopup="dialog" hidden><i class="fa-solid fa-magnifying-glass fa-fw" aria-hidden="true"></i></button>`;
+let searchState = { shown: false, keys: '', spoken: '', open: null };
+let searchEls = null;
+function paintHeaderSearch() {
+  if (!searchEls) return;
+  const { box, input, button, keys } = searchEls;
+  const on = Boolean(searchState.open) && searchState.shown;
+  box.hidden = !on;
+  button.hidden = !on;
+  if (keys.textContent !== searchState.keys) keys.textContent = searchState.keys;
+  keys.hidden = !searchState.keys;
+  for (const el of [input, button]) {
+    if (searchState.keys && searchState.spoken) el.setAttribute('aria-keyshortcuts', searchState.spoken); else el.removeAttribute('aria-keyshortcuts');
+  }
+}
+// `open(text)` opens the search window with `text` already typed in its own field; `shown` whether this page has one to open.
+export function setHeaderSearch(next = {}) {
+  searchState = { ...searchState, ...next };
+  paintHeaderSearch();
+}
+// The box that takes the keyboard back when the window closes, if it is drawn (not on a phone, where the button is).
+export function headerSearchFocus() {
+  if (!searchEls) return false;
+  const target = [searchEls.input, searchEls.button].find((e) => e.getClientRects().length);
+  if (!target) return false;
+  searchEls.quiet = true;
+  try { target.focus({ preventScroll: true }); } finally { searchEls.quiet = false; }
+  return true;
+}
+function wireHeaderSearch(header) {
+  const box = header.querySelector('#topbar-search');
+  if (!box) { searchEls = null; return; }
+  const input = header.querySelector('#topbar-search-input');
+  const button = header.querySelector('#topbar-search-button');
+  const keys = header.querySelector('.topbar-search-keys');
+  searchEls = { box, input, button, keys, quiet: false };
+  const hand = () => {
+    const text = input.value;
+    input.value = ''; // what is typed lives in the window's own field from here
+    searchState.open?.(text);
+  };
+  input.addEventListener('focus', () => { if (!searchEls.quiet) hand(); });
+  input.addEventListener('click', hand); // already focused (the window just closed): a press opens it again
+  input.addEventListener('input', hand);
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') input.blur();
+    else if (event.key === 'Enter') { event.preventDefault(); hand(); }
+  });
+  button.addEventListener('click', () => { if (!searchEls.quiet) searchState.open?.(''); });
+  paintHeaderSearch();
+}
+
 // themeSwitch: false leaves out the light or dark switch (the host console, which no environment's theme reaches).
 export function renderTopbar({ location = '', adminHref = '/admin', themeSwitch: withThemeSwitch = true } = {}) {
   const header = document.querySelector('.topbar');
@@ -409,11 +471,13 @@ export function renderTopbar({ location = '', adminHref = '/admin', themeSwitch:
         <span class="brand-name" data-brand="environmentName">${escapeHtml(initialName)}</span>
       </${tag}>
     </div>
+    ${guest || hostConsole ? '' : SEARCH_BOX}
     <div class="nav-middle core-nav" id="core-nav"></div>
     <nav class="nav-right links" aria-label="${guest ? 'Page' : 'You'}"></nav>
     <button class="icon-link nav-toggle" id="nav-toggle" type="button" data-tip="Menu" aria-label="Menu" aria-expanded="false"><i class="fa-solid fa-bars fa-fw" aria-hidden="true"></i></button>
   `;
   nav.attach('primary', header);
+  wireHeaderSearch(header);
   registerSystemTools(header);
   wireNavMenu(header);
   setTopbarLocation(location);
