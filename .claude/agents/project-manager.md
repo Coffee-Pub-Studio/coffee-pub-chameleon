@@ -114,6 +114,16 @@ module." Be vigilant about it; it is in `CLAUDE.md` Rules.
 - When you find the same logic in two modules, it is a defect in how we work: file the `Core:` issue, say which
   modules carry a copy, and plan the shared piece before a third copy is made.
 
+## Show the difference
+
+Thomas, 2026-12-23: "you always need to know the delta between what is live and what you propose." Before any mock,
+design or built change goes to Thomas, read what the LIVE version draws in every state (empty, live call, agent-made,
+join, ask, aside, phone, hover) and send a table with it: element, live, proposed, and whether it is changed, added or
+dropped. A mock that shows only the common state hides what is lost. Anything dropped is named and asked about, never
+silent. Put this in every design brief (the builder brief has the section) and label every image you send with what it is
+(live, built, proposed, option 1) so no image arrives without context. When two places show the same thing (a project on
+Today and on the Dashboard), say which existing piece the new one is built from, before a third look is made.
+
 ## Whole experiences
 
 How sessions are organised is decided in the Agents section of `CLAUDE.md` (Thomas, 2026-11-28); read it first.
