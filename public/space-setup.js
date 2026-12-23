@@ -519,13 +519,13 @@ export function createSpaceSetup(deps) {
   // A helper line (.sdk-hint): one sentence of at most 60 characters (tools/check-forms.mjs); longer help goes in moreHtml.
   const hintHtml = (words, id = '', { hidden = false } = {}) => `<span class="sdk-hint"${id ? ` id="${id}"` : ''}${hidden ? ' hidden' : ''}>${words}</span>`;
 
-  // Colour (plan-left-nav-cards.md, "Configuration's colour choice"): eight swatches (a radio group), a preview of how the cards look,
+  // Colour (plan-left-nav-cards.md, "Configuration's colour choice"): the shared colour picker on the eight named colours, a preview of how the cards look,
   // and a way back to the default. An owner's on Basics, a moderator's on Layout (they have no Basics).
   const colourGroupHtml = () => groupHtml('colour', 'Colour', `
         <div class="sdk-field" role="group" aria-labelledby="setup-tone-label"><span class="sdk-label visually-hidden" id="setup-tone-label">Colour</span>
           <div class="setup-tone">
             <div class="setup-tone-pick">
-              <div class="setup-tone-swatches" id="setup-tone" role="radiogroup" aria-labelledby="setup-tone-label"></div>
+              <span class="setup-tone-field"><input type="text" id="setup-tone" tabindex="-1" aria-hidden="true"></span>
               <button type="button" class="btn btn-small" id="setup-tone-default">Use the default</button>
             </div>
             <div class="setup-tone-preview" id="setup-tone-preview" inert aria-hidden="true"></div>
@@ -1302,18 +1302,23 @@ export function createSpaceSetup(deps) {
 
   // The colour: eight swatches named by their tone, the draft's one chosen (none while "Use the default" waits for Save), and the
   // big card and the medium one as they would look. `state.draft.tone` is a tone, or null for the default.
+  let toneField = null;
   function paintTone() {
     const grid = q('#setup-tone');
     if (!grid) return;
     const now = state.draft.tone;
-    const tabStop = TONES.includes(now) ? now : (TONES.includes(state.before.tone) ? state.before.tone : TONES[0]);
-    if (!grid.children.length) {
-      grid.innerHTML = TONES.map((t) => `<button type="button" class="sdk-swatch" role="radio" data-tone="${t}" data-tip="${esc(toneName(t))}" aria-label="${esc(toneName(t))}" aria-checked="false" tabindex="-1"><i class="fa-solid fa-check" aria-hidden="true"></i></button>`).join('');
+    // The colour field is the shared picker on the eight named colours (host.ui.colorField, `named`): its input holds the tone's name,
+    // or nothing while "Use the default" waits for Save. Each tone is drawn from the theme's own tint, so it follows light and dark.
+    if (!grid.dataset.colourReady && window.hostColour) {
+      grid.dataset.colourReady = 'yes';
+      toneField = window.hostColour.field(grid, {
+        named: TONES.map((t) => ({ name: t, label: toneName(t), value: `var(--tint-${t})` })),
+        none: 'The default',
+        label: 'Colour',
+        onChange: ({ name }) => pickTone(name),
+      });
     }
-    for (const b of grid.querySelectorAll('[data-tone]')) {
-      b.setAttribute('aria-checked', String(b.dataset.tone === now));
-      b.tabIndex = b.dataset.tone === tabStop ? 0 : -1;
-    }
+    if (toneField) toneField.set(TONES.includes(now) ? now : '');
     const keep = q('#setup-tone-default');
     if (keep) keep.setAttribute('aria-pressed', String(now === null));
     const box = q('#setup-tone-preview');
@@ -1328,10 +1333,9 @@ export function createSpaceSetup(deps) {
     const deck = drawSpaceDeck([{ ...one, needs: 0, line: 'Seen today' }], { iconClasses });
     box.replaceChildren(covers, deck);
   }
-  function pickTone(tone, { focus = false } = {}) {
+  function pickTone(tone) {
     state.draft.tone = tone;
     paintTone();
-    if (focus) { const b = q(`#setup-tone [data-tone="${tone}"]`); if (b) b.focus(); }
     refresh();
   }
 
@@ -1900,16 +1904,6 @@ export function createSpaceSetup(deps) {
 
     const tones = q('#setup-tone');
     if (tones) {
-      tones.addEventListener('click', (event) => { const b = event.target.closest('[data-tone]'); if (b) pickTone(b.dataset.tone); });
-      tones.addEventListener('keydown', (event) => {
-        const all = [...tones.querySelectorAll('[data-tone]')];
-        const at = all.indexOf(event.target.closest('[data-tone]'));
-        if (at < 0) return;
-        const to = { ArrowRight: at + 1, ArrowDown: at + 1, ArrowLeft: at - 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 }[event.key];
-        if (to === undefined) return;
-        event.preventDefault();
-        pickTone(all[(to + all.length) % all.length].dataset.tone, { focus: true });
-      });
       q('#setup-tone-default').addEventListener('click', () => pickTone(null));
     }
 
@@ -2381,7 +2375,7 @@ export function createSpaceSetup(deps) {
   // A refusal: the panel stays, on the field's tab, with the sentence and the keyboard on the field. What went through
   // before it stays saved and is said.
   const FIELD_INPUT = {
-    name: '#setup-name', description: '#setup-description', welcomeNote: '#setup-welcome', welcomeShow: '#setup-welcome-how [aria-checked="true"]', welcomeEvery: '#setup-welcome-every', template: '#setup-template', profile: '#setup-profile', link: '#setup-link', linkIcon: '#setup-link-icon [aria-checked="true"]', tone: '#setup-tone [tabindex="0"]',
+    name: '#setup-name', description: '#setup-description', welcomeNote: '#setup-welcome', welcomeShow: '#setup-welcome-how [aria-checked="true"]', welcomeEvery: '#setup-welcome-every', template: '#setup-template', profile: '#setup-profile', link: '#setup-link', linkIcon: '#setup-link-icon [aria-checked="true"]', tone: '.setup-tone-field .sdk-picker',
     publishCalendar: '#setup-publish-calendar', members: '#setup-members input', allowGuests: '#setup-allow-guests', entry: '#setup-entry-accounts', closed: '#setup-open', requestAccess: '#setup-request-access', budget: '#setup-budget-amount',
     tabs: '#setup-layout-rows [data-layout-show]:not(:disabled)', image: '.setup-picture-pick input', imageRemoved: '.setup-picture-pick input',
     phases: '#setup-phase-list input:not(:disabled)', aiOff: '#setup-ai-off', aiSees: '#setup-ai-sees-follow', call: '#setup-call-join',

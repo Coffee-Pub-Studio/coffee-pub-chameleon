@@ -575,16 +575,19 @@ try {
     if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, 'layouts-moderator-1280.png'), await tab.shoot(false)); }
   });
 
-  // The space's colour (plan-left-nav-cards.md, step 4): eight swatches and a preview, an owner's on Basics and a moderator's on Layout, saved
+  // The space's colour (plan-left-nav-cards.md, step 4): the shared colour picker on eight named colours and a preview, an owner's on Basics and a moderator's on Layout, saved
   // as `tone`, kept after a reload; a member has no Set up and so no colour.
-  await test('Colour: an owner and a moderator see eight named swatches and a preview, pick one, save it and see it after a reload; a member has none', async () => {
+  await test('Colour: an owner and a moderator see the colour chip and a preview, pick one of eight named colours in the shared picker, save it and see it after a reload; a member has none', async () => {
     const toneOf = async (as) => (await fetch(`${server.base}/api/spaces/${ctx.trip}`, { headers: { cookie: cookieOf(as) } }).then((r) => r.json())).space.tone;
-    const swatches = (tab) => tab.eval(`(() => { const g = document.getElementById('setup-tone'); return g ? { role: g.getAttribute('role'), names: [...g.querySelectorAll('[role=radio]')].map((b) => b.getAttribute('aria-label')), checked: [...g.querySelectorAll('[aria-checked=true]')].map((b) => b.dataset.tone), cover: Boolean(document.querySelector('#setup-tone-preview .sdk-space-covers > .sdk-space-card')), deck: Boolean(document.querySelector('#setup-tone-preview .sdk-space-deck-row')), inert: document.getElementById('setup-tone-preview').inert } : null; })()`);
+    // The field: the shared picker's chip, its input holding the tone's name (empty while "Use the default" waits for Save).
+    const swatches = (tab) => tab.eval(`(() => { const g = document.getElementById('setup-tone'); return g ? { chip: Boolean(document.querySelector('.setup-tone-field > .sdk-picker')), checked: g.value ? [g.value] : [], cover: Boolean(document.querySelector('#setup-tone-preview .sdk-space-covers > .sdk-space-card')), deck: Boolean(document.querySelector('#setup-tone-preview .sdk-space-deck-row')), inert: document.getElementById('setup-tone-preview').inert } : null; })()`);
     const pickOther = async (tab, tab_) => {
       const now = (await swatches(tab)).checked[0];
       const to = now === 'teal' ? 'orange' : 'teal';
       await showTab(tab, tab_);
-      await tab.eval(`document.querySelector('#setup-tone [data-tone="${to}"]').click()`);
+      await tab.eval(`document.querySelector('.setup-tone-field > .sdk-picker').click()`);
+      await sleep(200);
+      await tab.eval(`document.querySelector('.sdk-cp .sdk-swatch[aria-label="${to[0].toUpperCase() + to.slice(1)}"]').click()`);
       await sleep(200);
       assert.deepEqual((await swatches(tab)).checked, [to], 'the pick is the one chosen');
       assert.equal(await tab.eval(`document.querySelector('#setup-tone-preview .sdk-space-card').dataset.tone`), to, 'the preview follows the pick');
@@ -598,9 +601,16 @@ try {
       await showTab(tab, section);
       const first = await swatches(tab);
       assert.ok(first, `${as} has the colour`);
-      assert.deepEqual(first.names, ['Gold', 'Blue', 'Green', 'Teal', 'Purple', 'Red', 'Orange', 'Pink'], 'eight swatches named by their tone');
-      assert.equal(first.role, 'radiogroup');
+      assert.equal(first.chip, true, 'the shared picker\'s colour chip');
       assert.equal(first.checked.length, 1, 'the current one is chosen, the default too');
+      await tab.eval(`document.querySelector('.setup-tone-field > .sdk-picker').click()`);
+      await sleep(200);
+      const shown = await tab.eval(`(() => { const p = document.querySelector('.sdk-cp'); return p ? { names: [...p.querySelectorAll('.sdk-swatch')].map((b) => b.getAttribute('aria-label')), hex: Boolean(p.querySelector('.sdk-cp-hexin')), area: Boolean(p.querySelector('.sdk-cp-area')) } : null; })()`);
+      assert.ok(shown, 'the chip opens the shared picker');
+      assert.deepEqual(shown.names, ['Gold', 'Blue', 'Green', 'Teal', 'Purple', 'Red', 'Orange', 'Pink'], 'eight swatches named by their tone');
+      assert.equal(shown.hex || shown.area, false, 'no free colour: no area, no hex');
+      await tab.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+      await sleep(200);
       assert.ok(first.cover && first.deck && first.inert, 'a cover card and a deck row, not reachable by keyboard');
       assert.equal(await tab.eval(`Boolean(document.querySelector('#setup-tone-default'))`), true, 'Use the default');
       const to = await pickOther(tab, section);

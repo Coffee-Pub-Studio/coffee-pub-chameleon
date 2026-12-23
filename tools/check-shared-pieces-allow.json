@@ -162,11 +162,10 @@
       "tooltip-title": 1
     },
     "public/space-setup.js": {
-      "colour-swatch": 1,
       "icon-grid": 1,
       "native-date": 3,
       "popup-role": 1,
-      "radiogroup-bare": 2,
+      "radiogroup-bare": 1,
       "tooltip-title": 1
     },
     "public/space.html": {
