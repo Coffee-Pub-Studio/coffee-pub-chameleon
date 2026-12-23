@@ -375,7 +375,7 @@ part of the policy layer and built in step 2.
 | `modules` | The modules whose objects may be sent: `all`, or a list of module ids | `all` |
 
 Always sent, not switchable: the space's name, today's date, the phases and their dates, and the asker's own name and
-role word (the rollup's first three parts). Turning AI off for the space stays the space's **Turn AI off** switch.
+role word (the rollup's first three parts). Turning AI off for the space stays the space's AI switch (first written **Turn AI off**; now reads **Use AI in this <space>**, on when AI is allowed, Thomas, 2026-12-23).
 
 **Safe defaults** are the table's: the current space only; environment-wide objects only when the asker attaches
 them; no other member's names; no chat messages.
@@ -385,11 +385,11 @@ them; no other member's names; no chat messages.
 - **The environment's default:** on Manage > Modules, the AI service tab, a **What AI may see** section with the
   switches above. Stored with the AI setting in `DATA_DIR/ai.json` as `sees`, changed by `PUT /api/ai`
   (`requireOwner`). It is also the setting for asks with no space (a module on an environment-wide page).
-- **A space's own:** in the space's Set up, the AI section, under **Turn AI off in this <space>**: **What AI may see**,
+- **A space's own:** in the space's Set up, the AI section, under the AI switch (first written **Turn AI off in this <space>**; now reads **Use AI in this <space>** (Thomas, 2026-12-23)): **What AI may see**,
   either **The <environment>'s choice** (the default) or **Choose for this <space>**, which shows the same switches.
   Stored as the space field `aiSees` (absent means the environment's choice), changed by `PATCH /api/spaces/:id`
   with `aiSees` (an object of the keys above, or `null` to go back to the environment's choice). Owners and the
-  admin only, as **Turn AI off** is: `aiSees` is not in `MODERATOR_SPACE_FIELDS`.
+  admin only, as the AI switch is: `aiSees` is not in `MODERATOR_SPACE_FIELDS`.
 - Unknown keys or values are refused (400) with a sentence naming the allowed ones. A module id no longer enabled is
   dropped when read. No migration: a space without the field follows the environment, an environment without `sees`
   has the defaults.

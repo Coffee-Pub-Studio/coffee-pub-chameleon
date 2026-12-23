@@ -34,7 +34,7 @@ Links into them: the Home card's `[data-edit]` ("Full settings", `space.js`), it
 | `members` | the member word, plural | members, Allow guests, Generate invite link, the guest link | yes | no |
 | `phases` | Phases | each phase's dates, inline | yes | yes |
 | `opens-with` | Opens with | Opens with and the default layout | yes | yes |
-| `modules` | the module word, plural | modules on here, Turn AI off, then a section per module with its settings for this space | all of it | the module settings only |
+| `modules` | the module word, plural | modules on here, the AI switch (now **Use AI in this <space>**, Thomas, 2026-12-23), then a section per module with its settings for this space | all of it | the module settings only |
 
 **Changed 2026-11-23:** the tab list above is replaced by six tabs (Details, Members, Phases, Call, Layout, Modules); see decision 38 in [plan-workspaces.md](plan-workspaces.md).
 
@@ -66,7 +66,7 @@ The Home card's two links become one **Set up** link to `/?setup=<id>` for whoev
 2. **The `space` tab complete** (experience-design): description, launch link, link icon, the published calendar switch, the danger section with Delete. The page stays as it is.
 3. **The `members` tab** (experience-design): members and Allow guests as drafts, the invite link and the guest link as actions; the link to `/spaces/<id>#members` goes.
 4. **Phases inline and Opens with complete** (experience-design): the phase dates drawn in the tab and saved with Save (the chip's sheet is unchanged); Opens with's kept-id notes and "Stop using it" as the page has them.
-5. **The `modules` tab** (experience-design): the no-save mode of `renderModuleSettings`, the module switches and Turn AI off for owners, the module settings for owners and moderators.
+5. **The `modules` tab** (experience-design): the no-save mode of `renderModuleSettings`, the module switches and the AI switch (now **Use AI in this <space>**, Thomas, 2026-12-23) for owners, the module settings for owners and moderators.
 6. **Opening by address and the links** (experience-design): `/?setup=<id>#<tab>` in `space.js`; the Home card's Set up link; the panel's Full settings link removed; Manage's links in `admin.js`.
 7. **The redirects** (server-development): `/spaces/:id` and `/module-settings` in `server/index.js`, the old names in `server/old-links.js`; a check that each old address answers 302 with the right `Location`.
 8. **Remove the old pages** (server-development): `space-settings.html`, `space-settings.js`, `module-settings.html`, `module-settings-page.js`; keep `module-settings.js`. Move or drop what pins them: `tools/check-canvas.mjs` (Opens with sentence), `tools/check-feed.mjs` (the published calendar switch), `tools/check-nav.mjs` (the page bar, `#subtabs`, the card's Full settings link), and add the same assertions against the panel.
