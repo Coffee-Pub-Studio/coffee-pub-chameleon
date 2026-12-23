@@ -96,15 +96,25 @@
   <template id="space-choice">
     <article class="space-choice sdk-card sdk-card-home">
       <div class="space-choice-main">
+        <!-- The one link that enters the space: empty, its cover (.sdk-open) is the whole card; space.js gives it the name as its label. -->
+        <a class="space-choice-go" data-go></a>
+        <!-- A project's cover: the shared cover card's (system.css, spacecard): its tone, its icon large and faint, the needs-you count and the name
+             in the display face. Drawn for a card that enters the space only (the door kinds); the one-line kinds keep the head's disc and name. -->
+        <div class="space-choice-cover sdk-space-card-cover" data-cover hidden>
+          <i class="sdk-space-card-icon" data-cover-icon aria-hidden="true"></i>
+          <span class="sdk-badge-micro sdk-space-card-count" data-count aria-hidden="true" hidden></span>
+          <strong class="space-choice-name sdk-space-card-name" aria-hidden="true"></strong>
+          <span class="sdk-status space-choice-back" data-tone="info" data-back hidden>You're here</span>
+        </div>
         <div class="space-choice-head">
           <span class="space-choice-mono" aria-hidden="true"><img class="space-choice-image" alt="" hidden><span class="space-choice-initial" data-initial></span><i class="fa-solid fa-door-open fa-fw" data-icon hidden></i></span>
           <div class="space-choice-title">
-            <a class="space-choice-go" data-go><strong class="space-choice-name sdk-card-title"></strong></a>
+            <strong class="space-choice-name sdk-card-title"></strong>
             <p class="space-choice-lead" data-lead hidden></p>
           </div>
           <span class="space-choice-marks">
-            <!-- The small Dashboard link, at the head's end so the card is no taller for it: it enters onto the Dashboard. -->
-            <a class="btn btn-small btn-quiet space-choice-dashboard" data-dashboard hidden>Dashboard</a>
+            <!-- The small Dashboard link, at the status line's end: it enters onto the Dashboard. -->
+            <a class="btn btn-small btn-quiet space-choice-dashboard" data-dashboard hidden>Dashboard<i class="fa-solid fa-chevron-right fa-fw" aria-hidden="true"></i></a>
             <span class="sdk-status space-choice-back" data-tone="info" data-back hidden>You're here</span>
             <span class="made-mark-box" data-made hidden></span>
             <span class="sdk-status space-choice-call" data-tone="ok" data-call hidden><i class="fa-solid fa-video" aria-hidden="true"></i><span data-call-n></span><span class="space-choice-call-words"> in the call</span></span>

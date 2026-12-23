@@ -587,9 +587,9 @@ async function main() {
         })()`);
         if (size === 390) expect(cut && !cut.cut && !cut.row && cut.lines >= 2, `390: a Then row's long context line is cut or does not wrap (${JSON.stringify(cut)})`);
         expect(r.bands === 3 && r.current === 1 && r.trackStops === 0, `${size}: the thin track has ${r.bands} bands, ${r.current} current, ${r.trackStops} stops`);
-        // The sentence, from the read's counts and its needs rows: Linden Bakery's task is 2 days late (the danger colour); Portugal has
+        // The sentence, from the read's counts and its needs rows: Linden Bakery's task is 2 days late ("1 needs you · 1 late", the late part in the danger colour); Portugal has
         // a task due today and a vote. What is new says since when; Portugal has nothing new, so nothing is said.
-        expect(r.bLead === '1 thing is 2 days late.' && r.bLeadTone === 'danger' && r.aLead === '2 things need you.', `${size}: the sentences are "${r.bLead}" (${r.bLeadTone}), "${r.aLead}"`);
+        expect(r.bLead === '1 needs you · 1 late' && r.bLeadTone === 'danger' && r.aLead === '2 need you', `${size}: the sentences are "${r.bLead}" (${r.bLeadTone}), "${r.aLead}"`);
         expect(/^3 new since \S.* · 1 finished this week$/.test(r.fresh) && r.aFresh === '3 finished this week, 2 fewer than last week', `${size}: what is new says "${r.fresh}" (Portugal's: "${r.aFresh}")`);
         // Finished this week (phase 12): 1 (singular) on Linden Bakery with no week before (no comparison), 3 on Portugal against 5 the
         // week before, nothing said in the foot of cards whose row says 0; the summary adds the sums, Spring Garden's

@@ -1236,23 +1236,13 @@ body.in-space .home-body {
 }
 
 /* A space's card on Home (plan-home-vision.md, the 5b picture; space.js paintSpaceCard): the shared home card (system.css, Cards:
-   .sdk-card-home, its surface, padding, hover, focus), this is its layout. The disc with the first letter of the name (or the
-   space's picture), the name (the card's one link, .sdk-open: the whole card) and one sentence under it; the phase words with the
-   pace, the thin track, the Budget bar, and at the foot what is new and the faces. */
+   .sdk-card-home, its surface, padding, hover, focus), this is its layout. A project's card (.space-choice-door) is the shared cover card
+   (.sdk-space-card, system.css spacecard; Thomas, 2026-12-23): its tone as a cover inset in the white card, its icon large and faint, the
+   name over it; under the cover the status line (what needs me, the Dashboard link at its end), then the phase words with the pace, the
+   thin track, the Budget bar, and at the foot what is new and the faces, the module buttons last under a hairline. The card's one link
+   (.sdk-open, empty) is the whole card. The other kinds (a space I may join, one I may ask for, an aside) keep the disc and the name. */
 .space-choice {
   justify-content: flex-start;
-}
-
-/* A card that is a door (not the one-line kinds): lifted off the page by a soft shadow, and a little more under the pointer. The
-   shadow and the lift ease; with prefers-reduced-motion the card does not move. */
-.home-main .space-choice:not(.joinable, .requestable, .aside) {
-  box-shadow: var(--shadow-1);
-  transition: background var(--motion-fast), box-shadow var(--motion-base) var(--ease-out), transform var(--motion-base) var(--ease-out);
-}
-
-.home-main .space-choice:not(.joinable, .requestable, .aside):has(a.sdk-open):hover {
-  box-shadow: var(--shadow-3);
-  transform: translateY(-2px);
 }
 
 /* The large card: the one that needs me most, its name a step larger (two columns wide only where space.js finds that fills the rows). */
@@ -1296,8 +1286,7 @@ body.in-space .home-body {
   display: none;
 }
 
-/* A project's card takes the left column's mark and cover (plan-left-nav-cards.md, decision 13): the shared mark at the disc's size,
-   and the project's colour as a wash over the card (--space-cover, from data-tone), never an edge. */
+/* A space I may join takes the left column's mark (plan-left-nav-cards.md, decision 13): the shared mark at the disc's size. */
 .space-choice .sdk-space-mark {
   width: 48px;
   height: 48px;
@@ -1308,10 +1297,6 @@ body.in-space .home-body {
   width: 32px;
   height: 32px;
   font-size: var(--text-14);
-}
-
-.home-main .space-choice[data-tone] {
-  --s: var(--space-cover);
 }
 
 .space-choice-mono [hidden] {
@@ -1366,7 +1351,11 @@ body.in-space .home-body {
   font-weight: var(--weight-medium);
 }
 
-.space-choice-lead[data-tone="danger"] {
+.space-choice-lead > b {
+  font-weight: var(--weight-strong);
+}
+
+.space-choice-late {
   color: var(--status-danger-text);
 }
 
@@ -7597,12 +7586,6 @@ body.chat-window {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .home-main .space-choice:not(.joinable, .requestable, .aside):has(a.sdk-open):hover {
-    transform: none;
-  }
-}
-
 /* Module settings forms (public/module-settings.js) */
 .module-settings-card {
   display: flex;
@@ -12518,3 +12501,88 @@ dialog.sdk-dialog-pick.agent-review-sheet { height: fit-content; }
 }
 .agent-signin { margin-top: 12px; }
 .agent-signin > p:first-child { margin: 0; }
+
+/* A project's card (.space-choice-door, also .sdk-space-card): the shared cover card (system.css spacecard) on Home. The shared card has no
+   border and no padding of its own: its cover is inset by 4px and the rows under it are inset by 12px. The tone is the cover only: the card
+   stays white, hover or not (the shared card's own lift says it). */
+.home-main .space-choice-door {
+  gap: 0;
+  padding: 0;
+  border: 0;
+  --s: var(--surface-card);
+}
+
+.home-main .space-choice-door:hover,
+.home-main .space-choice-door:active {
+  background: var(--surface-card);
+}
+
+.space-choice-door .space-choice-main {
+  gap: var(--space-2);
+  padding-bottom: var(--space-3);
+}
+
+.space-choice-door .space-choice-main > :not(.space-choice-cover, .space-choice-go) {
+  margin-inline: var(--space-3);
+}
+
+/* The link covers the whole card, above the cover (a positioned box) and below the buttons (z-index 1, later in the page). */
+.space-choice-door .space-choice-go.sdk-open::after {
+  z-index: 1;
+}
+
+.space-choice-door .space-choice-cover {
+  min-height: 84px;
+}
+
+.space-choice-door .space-choice-cover[hidden],
+.space-choice:not(.space-choice-door) .space-choice-cover {
+  display: none;
+}
+
+.space-choice-door .space-choice-cover .sdk-space-card-name {
+  font-size: var(--text-18);
+  padding-right: var(--space-4);
+}
+
+.space-choice-door[data-size="large"] .space-choice-cover .sdk-space-card-name {
+  font-size: var(--text-22);
+}
+
+/* You're here: a chip on the cover's top right. */
+.space-choice-cover > .space-choice-back {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+}
+
+/* The status line: what needs me ("2 need you · 1 late", or "Nothing needs you here") with the Dashboard link at its end. The name and
+   the disc are the cover's, so the head holds only these; with none of them it is not drawn. */
+.space-choice-door .space-choice-head {
+  align-items: center;
+  padding-top: var(--space-1);
+}
+
+.space-choice-door .space-choice-head:not(:has(.space-choice-lead:not([hidden]), .space-choice-marks:not([hidden]) > :not([hidden]))) {
+  display: none;
+}
+
+.space-choice-door .space-choice-mono,
+.space-choice-door .space-choice-title > .space-choice-name {
+  display: none;
+}
+
+.space-choice-door .space-choice-lead {
+  font-size: var(--text-13);
+}
+
+.space-choice-door .space-choice-dashboard {
+  gap: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-12);
+  font-weight: var(--weight-strong);
+}
+
+.space-choice-door .space-choice-dashboard > i {
+  font-size: var(--text-11);
+}

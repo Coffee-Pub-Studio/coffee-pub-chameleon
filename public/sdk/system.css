@@ -1373,7 +1373,7 @@
    initial on its tone; -sm 22px, -lg 34px; -badge and -dot, a .sdk-badge-micro and a .sdk-dot; on a card it shows only folded),
    .sdk-space-covers and .sdk-space-deck (the two lists) with .sdk-space-card (-link, -cover, -icon, -count, -name, -live, -body, -line,
    .sdk-space-here), a deck's also .sdk-space-deck-row. The tone is data-tone="gold|blue|green|teal|purple|red|orange|pink" on the card (or
-   on a lone mark). Home's space card (.space-choice) takes the same mark and, with a tone, the same cover wash (decision 13).
+   on a lone mark). Home's project card (.space-choice-door) is this card itself: its cover, icon, count and name are these classes, and the tone fills the cover only. Home's cards for a space to join keep the same mark (decision 13).
    .is-folded on a list is the 56px column (marks and badges only); .is-shown on a deck row is it shown medium (the first row always is). */
 /* spacecard:start */
 :is(.sdk-space-card, .space-choice) { --space-tone: var(--text-muted); }

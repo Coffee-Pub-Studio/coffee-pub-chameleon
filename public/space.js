@@ -4,7 +4,7 @@ import { loadBranding, api, noticeToast, showNote, actionToast, undoToast, rende
 import { anchorSegments, layoutTabs, layoutIconChoices, iconMatches, gridStep, pageOpens, asidePlaceholder, mayMakeSpace, readOpenAddress } from '/primary-nav.js';
 import { createSpaceNav, menuCaretHtml, menuMoreHtml } from '/space-nav.js';
 import { wireLeftColumn, columnDrawer } from '/left-column.js';
-import { drawSpaceMark, TONES } from '/space-card.js';
+import { drawSpaceMark, needsWords, TONES } from '/space-card.js';
 import { openPhaseSheet, FACT_CHIPS_HIDDEN_AT } from '/phase-sheet.js';
 import { createSpaceSetup, setupAddress, CONFIGURATION_LABEL, resetTabsWords, resetTabsDone } from '/space-setup.js';
 import { pageBanner, placeBanner, removeBanner } from '/page-banner.js';
@@ -625,20 +625,19 @@ function cardPace(p) {
   if (!status) return null;
   return { ...status, behind: status.dir === 'down' };
 }
-// The card's one sentence: what the space needs from me, from the read's own counts. '' when it needs nothing.
+// The card's status line: what the space needs from me, from the read's own counts: { needs: "2 need you", late: "1 late", most } (the oldest late
+// thing's days), { plain } for a line with no count, or null when it needs nothing.
 function leadWords(s, needs, pace) {
   const n = Math.max(Number(s.needs) || 0, needs.length);
   const overdue = needs.filter((r) => r.why === 'overdue');
   if (overdue.length) {
     const most = Math.max(1, ...overdue.map((r) => -(Number(r.days) || 0)));
-    const late = overdue.length === 1 ? `1 thing is ${plural(most, 'day', 'days')} late` : `${overdue.length} things are late, the oldest by ${plural(most, 'day', 'days')}`;
-    const rest = n - overdue.length;
-    return rest > 0 ? `${late}, and ${rest} more ${rest === 1 ? 'needs' : 'need'} you.` : `${late}.`;
+    return { needs: needsWords(Math.max(n, overdue.length)), late: `${overdue.length} late`, most };
   }
-  if (n > 0) return n === 1 ? '1 thing needs you.' : `${n} things need you.`;
-  if (pace && pace.behind) return 'Nothing waits on you, but it runs behind.';
-  if (Number(s.changed) > 0) return 'Nothing needs you right now.';
-  return '';
+  if (n > 0) return { needs: needsWords(n) };
+  if (pace && pace.behind) return { plain: 'Nothing waits on you, but it runs behind' };
+  if (Number(s.changed) > 0) return { plain: 'Nothing needs you right now' };
+  return null;
 }
 // "since Wed" (or "since 9:40 AM" when that was today): when the person last left Home, in their zone.
 function sinceWords(since) {
@@ -720,10 +719,21 @@ function paintSpaceCard(card, r, s, { about = false } = {}) {
   // (today.js, latelineHtml: a triangle a day up to a week, then one; the sentence says the number), a picture beside its words.
   // On a quiet card it is a small status line, "Nothing needs you here", and the card goes on to say what it has.
   const lead = card.querySelector('[data-lead]');
-  const words = s ? (quiet ? 'Nothing needs you here' : leadWords(s, needs, pace)) : '';
-  const late = quiet ? 0 : Math.max(0, ...needs.filter((x) => x.why === 'overdue').map((x) => Math.max(1, -(Number(x.days) || 0))));
-  lead.innerHTML = late && words ? latelineHtml(late) : '';
-  lead.append(document.createTextNode(words));
+  const said = s ? (quiet ? { plain: 'Nothing needs you here' } : leadWords(s, needs, pace)) : null;
+  const late = quiet || !said || !said.late ? 0 : said.most;
+  lead.innerHTML = late ? latelineHtml(late) : '';
+  if (said && said.needs) {
+    const b = doc.createElement('b');
+    b.textContent = said.needs;
+    lead.append(b);
+    if (said.late) {
+      const l = doc.createElement('span');
+      l.className = 'space-choice-late';
+      l.textContent = said.late;
+      lead.append(doc.createTextNode(' · '), l);
+    }
+  } else if (said) lead.append(document.createTextNode(said.plain));
+  const words = lead.textContent;
   lead.hidden = !words;
   lead.dataset.tone = late ? 'danger' : '';
   // The phase words and the pace, and the thin track: on every card the read speaks of, quiet or not, when it has phases.
@@ -981,10 +991,10 @@ function paintMono(card, { src = '', icon = '', name = '' }) {
 // A project's card takes the left column's mark and cover (plan-left-nav-cards.md, decision 13): the shared mark (its square picture,
 // else its initial on its colour) in place of the disc, and its colour as the card's cover. An aside and a space I may only ask for
 // keep the disc.
-function paintProjectMark(card, r, on) {
+function paintProjectMark(card, r, on, { tone = on } = {}) {
   const mono = card.querySelector('.space-choice-mono');
   const have = card.querySelector('.space-choice-head > .sdk-space-mark');
-  if (TONES.includes(r.tone) && on) card.dataset.tone = r.tone; else delete card.dataset.tone;
+  if (TONES.includes(r.tone) && tone) card.dataset.tone = r.tone; else delete card.dataset.tone;
   if (!on) { if (have) have.remove(); mono.hidden = false; return; }
   mono.hidden = true;
   const mark = r.hasImage ? `/img/space/${encodeURIComponent(r.id)}` : '';
@@ -993,6 +1003,21 @@ function paintProjectMark(card, r, on) {
   const fresh = drawSpaceMark({ name: spaceDisplayName(r), tone: r.tone, mark }, {});
   fresh.dataset.key = key;
   if (have) have.replaceWith(fresh); else mono.before(fresh);
+}
+
+// A project's cover (the shared cover card's, system.css spacecard): its icon large and faint, as the left column draws it, and the count of
+// things that need me (drawn only when something does). The name and the tone are the card's own.
+function paintCover(card, r, s, on) {
+  const cover = card.querySelector('[data-cover]');
+  cover.hidden = !on;
+  if (!on) return;
+  const icon = cover.querySelector('[data-cover-icon]');
+  const classes = `${spaceCrumbIcon(r)} sdk-space-card-icon`;
+  if (icon.className !== classes) icon.className = classes;
+  const n = s && !quietSpace(s) ? Math.max(Number(s.needs) || 0, (spaceNeeds.get(s.id) || []).length) : 0;
+  const count = cover.querySelector('[data-count]');
+  count.textContent = n > 0 ? String(n) : '';
+  count.hidden = !(n > 0);
 }
 
 function renderSpaces() {
@@ -1035,12 +1060,20 @@ function renderSpaces() {
     const enterable = !r.isAside && !joinable;
     card.classList.toggle('joinable', joinable);
     card.classList.toggle('here-now', back);
+    // A card that enters the space is a project's cover card (the shared one, system.css spacecard); the others keep the disc.
+    card.classList.toggle('space-choice-door', enterable);
+    card.classList.toggle('sdk-space-card', enterable);
     const go = card.querySelector('[data-go]');
     go.classList.toggle('sdk-open', enterable);
     if (enterable) go.href = `/#join=${encodeURIComponent(r.id)}`;
     else go.removeAttribute('href');
-    if (enterable) go.title = back ? `Back to ${spaceDisplayName(r)}` : `${verb('enter')} ${spaceDisplayName(r)}`;
-    else go.removeAttribute('title');
+    if (enterable) {
+      go.title = back ? `Back to ${spaceDisplayName(r)}` : `${verb('enter')} ${spaceDisplayName(r)}`;
+      go.setAttribute('aria-label', spaceDisplayName(r));
+    } else {
+      go.removeAttribute('title');
+      go.removeAttribute('aria-label');
+    }
     const enter = card.querySelector('[data-join]');
     enter.hidden = enterable;
     const action = back ? 'Back' : 'Join';
@@ -1054,8 +1087,8 @@ function renderSpaces() {
       link.href = r.link;
       link.querySelector('i').className = `${iconClasses(r.linkIcon || 'link')} fa-fw`;
     }
-    card.querySelector('.space-choice-name').textContent = spaceDisplayName(r);
-    card.querySelector('[data-back]').hidden = !back;
+    for (const n of card.querySelectorAll('.space-choice-name')) n.textContent = spaceDisplayName(r);
+    for (const b of card.querySelectorAll('[data-back]')) b.hidden = !back || Boolean(b.closest('.space-choice-head')) === enterable; // You're here: on the cover of a project's card, else in the head
     // "Made by Claude (set-up agent)" and Keep, for owners and the admin, until Keep (plan-admin-agent.md).
     drawMadeMark(card.querySelector('[data-made]'), r, {
       show: hasOwnerRights(me) && !r.isAside,
@@ -1064,8 +1097,9 @@ function renderSpaces() {
       onError: (text) => { $('join-error').textContent = text; $('join-error').hidden = false; },
     });
     paintMono(card, { src: !r.isAside && r.hasImage ? `/img/space/${encodeURIComponent(r.id)}` : '', icon: r.isAside ? 'phone' : '', name: spaceDisplayName(r) });
-    paintProjectMark(card, r, !r.isAside);
+    paintProjectMark(card, r, !r.isAside && !enterable, { tone: !r.isAside });
     const s = enterable && spaceRows ? spaceRows.get(r.id) || null : null;
+    paintCover(card, r, s, enterable);
     paintSpaceCard(card, r, s, { about: enterable && spaceRead === 'ok' });
     const big = !large && Boolean(s) && !quietSpace(s) && (Number(s.needs) > 0 || (spaceNeeds.get(s.id) || []).length > 0);
     if (big) large = true;
@@ -1111,8 +1145,10 @@ function paintRequestCard(card, r) {
   go.classList.remove('sdk-open');
   go.removeAttribute('href');
   go.removeAttribute('title');
-  card.querySelector('.space-choice-name').textContent = r.name;
-  card.querySelector('[data-back]').hidden = true;
+  card.classList.remove('space-choice-door', 'sdk-space-card');
+  card.querySelector('[data-cover]').hidden = true;
+  for (const n of card.querySelectorAll('.space-choice-name')) n.textContent = r.name;
+  for (const b of card.querySelectorAll('[data-back]')) b.hidden = true;
   for (const sel of ['[data-lead]', '[data-where]', '[data-track]', '[data-phase-of]', '[data-work]', '[data-money]', '[data-about]', '[data-doors]', '[data-foot]', '[data-call]']) card.querySelector(sel).hidden = true;
   card.querySelector('[data-said]').textContent = '';
   const desc = card.querySelector('.space-choice-desc');
