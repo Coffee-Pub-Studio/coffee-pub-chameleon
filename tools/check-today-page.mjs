@@ -537,7 +537,7 @@ async function main() {
             listW: Math.round(document.getElementById('spaces').getBoundingClientRect().width),
             after: rows.filter((c) => c.matches('[data-quiet], [data-unread]')).map((c) => c.dataset.space),
             lastBusyBottom: Math.max(0, ...rows.filter((c) => !c.matches('[data-quiet], [data-unread]')).map((c) => Math.round(c.getBoundingClientRect().bottom))),
-            initial: b.querySelector('[data-initial]').textContent,
+            head: (() => { const h = b.querySelector('.space-choice-main > .sdk-dash-card-head'); return h && shown(h) ? [h.querySelector('.sdk-dash-card-title').textContent, h.querySelector('[data-head-needs]').textContent, shown(h.querySelector('.sdk-dash-card-picture')), shown(b.querySelector('[data-line-head]'))].join('|') : ''; })(),
             stops: rows.map(stops), links: rows.map((c) => c.querySelectorAll('a.sdk-open[data-go]').length), hrefs: rows.map((c) => c.querySelector('a.sdk-open[data-go]')?.getAttribute('href')),
             said: a.querySelector('[data-said]').textContent, describedBy: a.querySelector('a[data-go]').getAttribute('aria-describedby'),
             pwn: window.__pwn || 0, imgs: document.querySelectorAll('#spaces img:not(.space-choice-image, .sdk-space-mark > img, .sdk-avatar > img)').length,
@@ -587,9 +587,9 @@ async function main() {
         })()`);
         if (size === 390) expect(cut && !cut.cut && !cut.row && cut.lines >= 2, `390: a Then row's long context line is cut or does not wrap (${JSON.stringify(cut)})`);
         expect(r.bands === 3 && r.current === 1 && r.trackStops === 0, `${size}: the thin track has ${r.bands} bands, ${r.current} current, ${r.trackStops} stops`);
-        // The sentence, from the read's counts and its needs rows: Linden Bakery's task is 2 days late (the danger colour); Portugal has
+        // The sentence, from the read's counts and its needs rows: Linden Bakery's task is late ("1 late" in the danger colour); Portugal has
         // a task due today and a vote. What is new says since when; Portugal has nothing new, so nothing is said.
-        expect(r.bLead === '1 thing is 2 days late.' && r.bLeadTone === 'danger' && r.aLead === '2 things need you.', `${size}: the sentences are "${r.bLead}" (${r.bLeadTone}), "${r.aLead}"`);
+        expect(r.bLead === '1 needs you \u00b7 1 late' && r.bLeadTone === 'danger' && r.aLead === '2 need you', `${size}: the sentences are "${r.bLead}" (${r.bLeadTone}), "${r.aLead}"`);
         expect(/^3 new since \S.* · 1 finished this week$/.test(r.fresh) && r.aFresh === '3 finished this week, 2 fewer than last week', `${size}: what is new says "${r.fresh}" (Portugal's: "${r.aFresh}")`);
         // Finished this week (phase 12): 1 (singular) on Linden Bakery with no week before (no comparison), 3 on Portugal against 5 the
         // week before, nothing said in the foot of cards whose row says 0; the summary adds the sums, Spring Garden's
@@ -600,7 +600,7 @@ async function main() {
         expect(r.money === evil && r.age === '3 days ago' && r.moneyBar === '50%' && r.moneyHidden === 'true' && !r.bMoney, `${size}: the Budget line is "${r.money}" (${r.age}, ${r.moneyBar}, aria-hidden ${r.moneyHidden}; Linden's shown: ${r.bMoney})`);
         // The work bar (plan-home-vision.md, principle 7): one bar per project, the numbers in words, only where the read counts the work.
         expect(r.work === '3 of 8 done' && r.workPct === '38%' && r.workHidden === 'true' && !r.bWork, `${size}: the work line is "${r.work}" (${r.workPct}, aria-hidden ${r.workHidden}; Linden's shown: ${r.bWork})`);
-        expect(r.faces === 1 && r.initial === 'L', `${size}: ${r.faces} faces on Linden Bakery, not 1 (initial "${r.initial}")`);
+        expect(r.faces === 1 && r.head === 'Linden Bakery|1|true|false', `${size}: ${r.faces} faces on Linden Bakery, not 1, or its head is not the shared one ("${r.head}")`);
         // The first card that needs me is the large one; a space with nothing for me is the same card, after the rest.
         expect(r.sizes[0] === 'large' && r.sizes.slice(1).every((x) => x !== 'large'), `${size}: the card sizes are ${JSON.stringify(r.sizes)}`);
         expect(r.quiet.every((q) => !q.where) && !r.quiet.some((q) => q.id === A || q.id === B), `${size}: the quiet cards are ${JSON.stringify(r.quiet)}`);

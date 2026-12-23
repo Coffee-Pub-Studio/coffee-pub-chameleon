@@ -8,16 +8,18 @@
 //   name       the space's name; tone one of the eight tones (space-card.js TONES); icon a Font Awesome name (the faint picture on the
 //              Project card's cover)
 //   spaceWord  the template's space word for the Project card's title ("Project", "Trip"); word('space') without it
-// Options, for every draw: { onOpen(target, event), burndown(el, options), iconClasses(name), workspaceName(id), now }
+// Options, for every draw: { onOpen(target, event), burndown(el, options), iconClasses(name), portraitUrl(key), profileUrl(key), workspaceName(id), now }
 //   onOpen     a row, a ready group, a door or a button was chosen: target is { ref } (a row's ref), { module } (a door), { ask } (an ask's
 //              href), { continue: workspace }, { join: true } or { retry: true }; without it the links go nowhere
 //   burndown   host.ui.burndown's drawing, (el, options) -> { set, destroy }: the pace chart. On a page that loads public/sdk/host.js,
 //              pageBurndown() gives it; without it the pace says its sentence alone
 //   iconClasses  the full class list for an icon id (brand.js's); a plain solid name is assumed without it
+//   portraitUrl(key), profileUrl(key)  the pictures of the faces on the Project card's head, as createFaceStack takes them; first letters without them
 //   workspaceName  the shown name of a workspace id (head.last.workspace), for Continue in <name>
 //   now        a Date for "since" words (the Design System page holds it still); the clock without it
 // Every sentence here is made by rules from counts and stored fields (decision 13): nothing is written by an AI.
 
+import { createFaceStack } from '/space-people.js';
 import { word } from '/words.js';
 
 export const TONES = ['gold', 'blue', 'green', 'teal', 'purple', 'red', 'orange', 'pink'];
@@ -318,17 +320,74 @@ export function drawDoors(doors, opts = {}) {
   return box;
 }
 
-// ---- the You and Project cards: a frame with a cover head and a body ----
-function cardFrame(kind, eyebrow, title, sub, opts, tone, mark) {
+// ---- the card head: one piece for the Dashboard's You and Project cards and for a project's card on Today (public/space.js) ----
+// A small label, the name in the display face and an optional line under it, on the project's tone (--space-cover), inset 4px in the white
+// card, with the project's icon large and faint off its right edge. At its right end, three slots, each drawn only when it holds something:
+//   marks   what the page puts there (`marks`, an element: You're here, the made mark with Keep), after the count of what needs the person
+//   who     who is there now: a camera while a call is live, up to HEAD_FACES faces, then "+N" for the rest. Never a number of its own
+//   glance  room for a small chart at a glance; nothing is drawn in it yet
+// In a card under 440px wide the marks and the faces take a row of their own under the name, so the name is never squeezed.
+// The card around it is the query container `dash-card` and gives the tone (--space-tone, --space-cover).
+// opts: { tag, portraitUrl(key), profileUrl(key) }; `tag` is the name's element, an h4 without it.
+// Answers { el, marks, glance, draw(d) }; draw may be called again (the faces keep their pictures). d: { eyebrow, name, sub, icon, needs, here,
+// inCall, faces }: sub is a node or null, icon the full icon classes, faces [{ key, name }], here how many are there (faces is the first of them).
+export const HEAD_FACES = 5;
+export function createCardHead({ tag = 'h4', portraitUrl, profileUrl } = {}) {
+  const head = el('header', 'sdk-dash-card-head');
+  const picture = hidden(el('i'));
+  const eyebrow = el('p', 'sdk-dash-card-eyebrow');
+  const title = el(tag, 'sdk-dash-card-title');
+  const marks = el('div', 'sdk-dash-card-marks');
+  const needs = hidden(el('span', 'sdk-badge'));
+  needs.dataset.headNeeds = '';
+  marks.append(needs);
+  const who = el('div', 'sdk-dash-card-who');
+  who.dataset.faces = '';
+  const call = hidden(el('span', 'sdk-status'));
+  call.dataset.tone = 'ok';
+  call.dataset.call = '';
+  call.append(hidden(el('i', 'fa-solid fa-video fa-fw')));
+  const none = () => 'data:,'; // no pictures given: the first letters
+  const stack = createFaceStack({ doc: document, portraitUrl: portraitUrl || none, profileUrl: profileUrl || portraitUrl || none });
+  const whoWords = el('span', 'visually-hidden');
+  who.append(call, stack.el, whoWords);
+  const glance = el('div', 'sdk-dash-card-glance');
+  head.append(picture, eyebrow, title, marks, who, glance);
+  let line = null;
+  function draw(d = {}) {
+    picture.className = d.icon ? `${d.icon} fa-fw sdk-dash-card-picture` : 'sdk-dash-card-picture';
+    picture.hidden = !d.icon;
+    eyebrow.textContent = d.eyebrow || '';
+    title.textContent = d.name || '';
+    if (line) line.remove();
+    line = d.sub || null;
+    if (line) title.after(line);
+    const n = count(d.needs);
+    needs.textContent = n ? String(n) : '';
+    needs.hidden = !n;
+    const people = (Array.isArray(d.faces) ? d.faces : []).filter((p) => p && p.key);
+    const faces = people.slice(0, HEAD_FACES);
+    const here = Math.max(people.length, count(d.here), count(d.inCall));
+    const inCall = count(d.inCall);
+    stack.draw(faces, here - faces.length);
+    stack.el.hidden = !here;
+    call.hidden = !inCall;
+    who.hidden = !here;
+    whoWords.textContent = here ? `${plural(here, 'person', 'people')} here${inCall ? `, ${inCall} in the call` : ''}${faces.length ? `: ${faces.map((p) => p.name).join(', ')}` : ''}` : '';
+    who.dataset.tip = whoWords.textContent;
+  }
+  return { el: head, marks, glance, draw };
+}
+
+// ---- the You and Project cards: a frame with the card head and a body ----
+function cardFrame(kind, d, opts, tone) {
   const card = el('section', 'sdk-dash-card');
   card.dataset.kind = kind;
   if (TONES.includes(tone)) card.dataset.tone = tone;
-  const head = el('header', 'sdk-dash-card-head');
-  if (mark) head.append(hidden(icon(mark, opts, 'sdk-dash-card-picture')));
-  head.append(el('p', 'sdk-dash-card-eyebrow', eyebrow), el('h4', 'sdk-dash-card-title', title));
-  if (sub) head.append(sub);
+  const head = createCardHead(opts);
+  head.draw(d);
   const body = el('div', 'sdk-dash-card-body');
-  card.append(head, body);
+  card.append(head.el, body);
   return { card, body };
 }
 function part(label, extra) {
@@ -347,7 +406,7 @@ export function drawYouCard(you, opts = {}) {
   const total = waiting + (y.next ? 1 : 0);
   const sub = el('p', 'sdk-dash-card-sub');
   if (total) { sub.append(el('b', '', String(total))); sub.append(document.createTextNode(` ${total === 1 ? 'waits' : 'wait'} on you here`)); }
-  const { card, body } = cardFrame('you', 'You', y.next ? 'Your next step' : 'All clear', total ? sub : null, opts, '', 'bullseye');
+  const { card, body } = cardFrame('you', { eyebrow: 'You', name: y.next ? 'Your next step' : 'All clear', sub: total ? sub : null, icon: 'fa-solid fa-bullseye' }, opts);
   if (y.next && y.next.row) {
     const r = y.next.row;
     const step = el('div', 'sdk-dash-next');
@@ -415,17 +474,19 @@ export function paceChart(pace, today) {
 }
 
 // Project (job 2): the phase track, pace against plan, the work split and progress by area.
-// project: { phases, pace, work, areas }; space: { name, tone, icon, spaceWord }; here: head.here; inCall: head.inCall.
+// project: { phases, pace, work, areas }; space: { name, tone, icon, spaceWord }; opts.here, opts.inCall and opts.faces: the read's head.
+// The line under the name is the phase (on Today the card's own sentence sits under the head instead); who is there now is the head's faces.
 export function drawProjectCard(project, space = {}, opts = {}) {
   const pr = project || {};
   const p = pr.phases;
   const sub = el('p', 'sdk-dash-card-sub');
   const bits = [];
   if (p && p.label && p.label.name) bits.push(p.label.name, p.label.of || '');
-  if (count(opts.here)) bits.push(`${count(opts.here)} here`);
-  if (count(opts.inCall)) bits.push('Call live');
   if (bits.length) { sub.append(el('b', '', bits[0])); if (bits.length > 1) sub.append(document.createTextNode(` · ${bits.slice(1).filter(Boolean).join(' · ')}`)); }
-  const { card, body } = cardFrame('project', space.spaceWord || word('space', { cap: true }), space.name || '', bits.length ? sub : null, opts, space.tone, space.icon);
+  const { card, body } = cardFrame('project', {
+    eyebrow: space.spaceWord || word('space', { cap: true }), name: space.name || '', sub: bits.length ? sub : null,
+    icon: space.icon ? (opts.iconClasses ? opts.iconClasses(space.icon) : `fa-solid fa-${space.icon}`) : '', here: opts.here, inCall: opts.inCall, faces: opts.faces,
+  }, opts, space.tone);
   const w = pr.work || {};
   const hasWork = count(w.open) + count(w.inFlight) + count(w.done) > 0;
   if (p && Array.isArray(p.segments) && p.segments.length) {
@@ -708,7 +769,7 @@ function zone(title, cls, visible = true) {
 // data: the server's read; space: { name, tone, icon, spaceWord }. Returns the whole page in one element.
 export function drawDash(data, space = {}, opts = {}) {
   const d = data || {};
-  const o = { ...opts, today: d.day, here: d.head && d.head.here, inCall: d.head && d.head.inCall };
+  const o = { ...opts, today: d.day, here: d.head && d.head.here, inCall: d.head && d.head.inCall, faces: d.head && d.head.faces };
   const root = el('div', 'sdk-dash');
   if (TONES.includes(space.tone)) root.dataset.tone = space.tone;
   root.setAttribute('role', 'region');

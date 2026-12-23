@@ -88,27 +88,32 @@
   <iframe class="place-frame" id="place-frame" title="Place" hidden></iframe>
   </div>
 
-  <!-- A space's card on Home (plan-home-vision.md, 5b): drawn by space.js (renderSpaces, paintSpaceCard). Its one link is the name
-       (.sdk-open: the whole card enters). Under the name one sentence of what it needs from me; then the phase words with the pace,
-       the thin track, the Budget bar where there is one, and at the foot what is new and the faces of those there now. A card with
-       nothing for me (data-quiet) is the same card: "Nothing needs you here" small under the name, then what it has, with its
+  <!-- A space's card on Home (plan-home-vision.md, 5b): drawn by space.js (renderSpaces, paintSpaceCard). One link enters it
+       (.sdk-open: the whole card). A project's card has the head its Dashboard card has (the name on its tone, its marks, who is there
+       now); under it one sentence of what it needs from me; then the phase words with the pace, the thin track, the Budget bar where
+       there is one, and at the foot what is new. A card with
+       nothing for me (data-quiet) is the same card: "Nothing needs you here", then what it has, with its
        description and who is in it (data-about). -->
   <template id="space-choice">
     <article class="space-choice sdk-card sdk-card-home">
       <div class="space-choice-main">
-        <div class="space-choice-head">
+        <!-- The one link that enters the space: empty, it lies over the whole card; space.js gives it the name as its label. A project's card
+             has the shared card head after it (createCardHead, space-dashboard-pieces.js: the Dashboard's), put there by space.js. -->
+        <a class="space-choice-go" data-go></a>
+        <!-- The one-line kinds (a space to join or ask for, an aside): the disc and the name. -->
+        <div class="space-choice-head" data-line-head>
           <span class="space-choice-mono" aria-hidden="true"><img class="space-choice-image" alt="" hidden><span class="space-choice-initial" data-initial></span><i class="fa-solid fa-door-open fa-fw" data-icon hidden></i></span>
-          <div class="space-choice-title">
-            <a class="space-choice-go" data-go><strong class="space-choice-name sdk-card-title"></strong></a>
-            <p class="space-choice-lead" data-lead hidden></p>
-          </div>
-          <span class="space-choice-marks">
-            <!-- The small Dashboard link, at the head's end so the card is no taller for it: it enters onto the Dashboard. -->
-            <a class="btn btn-small btn-quiet space-choice-dashboard" data-dashboard hidden>Dashboard</a>
+          <strong class="space-choice-name sdk-card-title"></strong>
+          <!-- The marks: in a project's card they sit at the shared head's end. -->
+          <span class="space-choice-marks" data-marks>
             <span class="sdk-status space-choice-back" data-tone="info" data-back hidden>You're here</span>
             <span class="made-mark-box" data-made hidden></span>
-            <span class="sdk-status space-choice-call" data-tone="ok" data-call hidden><i class="fa-solid fa-video" aria-hidden="true"></i><span data-call-n></span><span class="space-choice-call-words"> in the call</span></span>
           </span>
+        </div>
+        <!-- What needs me there, with the small Dashboard link at its end: it enters onto the Dashboard. -->
+        <div class="space-choice-status" data-status hidden>
+          <p class="space-choice-lead" data-lead hidden></p>
+          <a class="btn btn-small btn-quiet space-choice-dashboard" data-dashboard hidden>Dashboard<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>
         </div>
         <p class="hint space-choice-desc" hidden></p>
         <p class="space-choice-where" data-where hidden><span class="space-choice-words" data-words></span><span class="sdk-pace space-choice-pace" data-pace hidden><i class="sdk-pace-arrow" aria-hidden="true"></i><span class="sdk-pace-words" data-pace-words></span></span></p>
@@ -123,11 +128,10 @@
           <span class="sdk-progress sdk-progress-sm space-choice-money-bar" aria-hidden="true"><span class="sdk-progress-fill"></span></span>
         </div>
         <p class="space-choice-about" data-about hidden></p>
-        <!-- The foot: what is new and the faces, then under a hairline the module buttons: at most four (those that need me first),
+        <!-- The foot: what is new, then under a hairline the module buttons: at most four (those that need me first),
              then More, which enters onto the Dashboard. The foot sits at the card's bottom, so cards in a row end together. -->
         <div class="space-choice-foot" data-foot hidden>
           <span class="space-choice-new" data-new hidden></span>
-          <span class="space-choice-people" data-faces hidden></span>
         </div>
         <div class="space-choice-doors" data-doors role="group" hidden></div>
         <span class="visually-hidden" data-said></span>
