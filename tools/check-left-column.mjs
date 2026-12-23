@@ -179,7 +179,7 @@ test('the wiring: one piece, drawn on Home and in a space by space.js and on the
   assert.ok(!/\/api\/(?!today|presence)[a-z]/.test(column.replace(/\/api\/destinations/g, '').replace("search: (q, { space, signal }) => api('GET', `/api/search?", '')), 'no other read, but the search window\'s own, asked only as someone types in it');
   // Search (plan-global-search.md, step 2): the header's box (brand.js) hands over to the window; the Today card has no Search row.
   assert.ok(!/searchButton|space-nav-search|showSearchKeys|onSearch/.test(piece), 'no Search row in the column: Search is the header\'s box');
-  assert.match(column, /setHeaderSearch\(\{ shown: !spaceNav\.el\.hidden \|\| spaceNav\.isDrawer\(\), keys: searchKeysOn\(\) \? formatHotkey\(SEARCH_KEY\) : '', spoken: isMac \? 'Meta\+K' : 'Control\+K', open: \(text\) => search\(text\) \}\);/, 'the box is shown where the column is, with its keys');
+  assert.match(column, /setHeaderSearch\(\{ shown: !spaceNav\.el\.hidden \|\| spaceNav\.isDrawer\(\), keys: searchKeysOn\(\) \? formatHotkey\(SEARCH_KEY\) : '', spoken: isMac \? 'Meta\+K' : 'Control\+K', open: \(text, only\) => search\(text, only\), drop: dropConfig \}\);/, 'the box is shown where the column is, with its keys');
   assert.match(column, /const searchKeysOn = \(\) => !callKeys\(\)\.includes\(SEARCH_KEY\);/, 'the person\'s own call keys win over Search\'s');
   assert.match(column, /if \(event\.defaultPrevented \|\| event\.repeat \|\| spaceNav\.el\.ownerDocument !== doc \|\| !hotkeyMatches\(event, SEARCH_KEY\) \|\| !searchKeysOn\(\)\) return;/, 'a module that took the press keeps it');
   assert.match(column, /const \{ cover, deck \} = splitSpaces\(list\);/, 'split into cover cards and the deck by the shared rule');

@@ -21,6 +21,8 @@
 // Escape closes; Tab stays inside. On a phone the window is a full-height sheet. Look: the Dialogs family (documentation/designsystem),
 // the "objectpick" block of /sdk/system.css.
 
+import { createPickList } from './pick-list.js';
+
 let uid = 0;
 const ICON = /^[a-z0-9-]{1,40}$/;
 
@@ -41,6 +43,16 @@ export function pickRow(make, { icons = [], color = '', lead = null, title = '',
   row.append(lead || chip, main);
   if (some(meta)) row.append(part('sdk-row-meta', meta));
   return row;
+}
+
+// The list's element, the listbox the rows stand in (the shared list, pick-list.js, fills it): the window's and the header dropdown's.
+export function pickListbox(make, id, { labelledby = '', label = '', multiple = false } = {}) {
+  const list = make('div', 'sdk-pick-list');
+  list.id = id;
+  list.setAttribute('role', 'listbox');
+  if (labelledby) list.setAttribute('aria-labelledby', labelledby); else if (label) list.setAttribute('aria-label', label);
+  if (multiple) list.setAttribute('aria-multiselectable', 'true');
+  return list;
 }
 
 export function openPickWindow({ doc = document, title = 'Pick', placeholder = 'Search', maxLength = 0, name = '', multiple = false, said = true, describe = '', onType = () => {}, onChoose = () => {}, onClose = () => {} } = {}) {
@@ -85,11 +97,7 @@ export function openPickWindow({ doc = document, title = 'Pick', placeholder = '
   }
   const status = make('p', 'sdk-pick-status');
   if (said) status.setAttribute('role', 'status');
-  const list = make('div', 'sdk-pick-list');
-  list.id = `${id}-l`;
-  list.setAttribute('role', 'listbox');
-  list.setAttribute('aria-labelledby', `${id}-t`);
-  if (multiple) list.setAttribute('aria-multiselectable', 'true');
+  const list = pickListbox(make, `${id}-l`, { labelledby: `${id}-t`, multiple });
   const top = make('div', 'sdk-pick-top'); // the field's line: a caller's chip may stand in it
   top.append(field);
   body.append(top, ...(help ? [help] : []), status, list);
@@ -109,57 +117,16 @@ export function openPickWindow({ doc = document, title = 'Pick', placeholder = '
     onClose();
   }
 
-  // The rows drawn, in order, across the groups: [{ el, value }].
-  let shown = [];
-  let at = -1;
-  function setActive(i, scroll = true) {
-    at = shown.length ? Math.max(0, Math.min(shown.length - 1, i)) : -1;
-    shown.forEach(({ el }, n) => { el.classList.toggle('active', n === at); el.removeAttribute('aria-current'); });
-    if (at < 0) { input.removeAttribute('aria-activedescendant'); return; }
-    const { el } = shown[at];
-    el.setAttribute('aria-current', 'true');
-    input.setAttribute('aria-activedescendant', el.id);
-    if (!scroll || typeof el.scrollIntoView !== 'function') return;
-    // The first row of all brings the list's top with it, so its group's name is in view.
-    if (at === 0) list.scrollTop = 0; else el.scrollIntoView({ block: 'nearest' });
-  }
-  function draw(groups = []) {
-    shown = [];
-    list.replaceChildren();
-    groups.filter((g) => g && g.rows.length).forEach((g, k) => {
-      let into = list;
-      if (g.label) {
-        into = make('div', 'sdk-pick-group');
-        into.setAttribute('role', 'group');
-        g.label.id = `${id}-g${k}`;
-        into.setAttribute('aria-labelledby', g.label.id);
-        into.append(g.label);
-        list.append(into);
-      }
-      for (const { el, value } of g.rows) {
-        const i = shown.length;
-        el.id = `${id}-o${i}`;
-        el.setAttribute('role', 'option');
-        if (!el.hasAttribute('aria-selected')) el.setAttribute('aria-selected', 'false');
-        el.addEventListener('pointerdown', (event) => event.preventDefault()); // the search box keeps focus
-        el.addEventListener('click', (event) => { setActive(i, false); onChoose(value, { event }); });
-        into.append(el);
-        shown.push({ el, value });
-      }
-    });
-    setActive(0);
-  }
+  // The rows, their highlight and the keys: the shared list (pick-list.js).
+  const pick = createPickList({ list, input, id, make, onChoose });
+  const { draw, setActive } = pick;
 
   const focusables = () => [...dlg.querySelectorAll('button, input, [tabindex]:not([tabindex="-1"])')].filter((e) => !e.disabled && !e.hidden && !e.closest('[hidden]'));
   dlg.addEventListener('cancel', (event) => { event.preventDefault(); close(); }); // Escape
   dlg.addEventListener('keydown', (event) => {
     if (event.isComposing) return; // an input method's own Enter, Escape and arrows
     if (event.key === 'Escape') { event.preventDefault(); close(); return; }
-    if (event.target === input) {
-      const to = { ArrowDown: at + 1, ArrowUp: at - 1, ...(input.value ? {} : { Home: 0, End: shown.length - 1 }) }[event.key];
-      if (to !== undefined) { event.preventDefault(); setActive(to); return; }
-      if (event.key === 'Enter') { event.preventDefault(); onChoose(at < 0 ? null : shown[at].value, { event }); return; }
-    }
+    if (event.target === input && pick.key(event)) return;
     if (event.key !== 'Tab') return;
     const f = focusables();
     if (!f.length) return;
@@ -173,5 +140,5 @@ export function openPickWindow({ doc = document, title = 'Pick', placeholder = '
   root.style.overflow = 'hidden';
   try { dlg.showModal(); } catch (err) { root.style.overflow = was; dlg.remove(); throw err; }
   input.focus();
-  return { dlg, body, foot, top, input, help, status, list, make, draw, setActive, active: () => at, rows: () => shown, close };
+  return { dlg, body, foot, top, input, help, status, list, make, draw, setActive, active: pick.active, rows: pick.rows, close };
 }

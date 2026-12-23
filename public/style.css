@@ -679,6 +679,7 @@ a:hover {
    controls (both empty and hidden for now). On a phone one magnifier button takes its place. Not drawn until the page has a search
    window to open (setHeaderSearch). */
 .topbar-search {
+  position: relative; /* the dropdown hangs from it */
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -704,11 +705,60 @@ a:hover {
 }
 
 .topbar-search .sdk-search > input {
+  height: var(--btn-h-small); /* the shared field at the height of the header's other controls (the bell, the pop-out), with room above and below in the bar */
   padding-right: calc(var(--space-9) + var(--space-5));
 }
 
 .topbar-search .sdk-search > input::-webkit-search-cancel-button {
   display: none; /* the box hands what is typed to the window: it never holds any */
+}
+
+/* The dropdown under the field (search-dropdown.js): the shared dense popover, the rows and group heads of the search window's list. */
+.topbar-search-drop {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  left: 50%;
+  z-index: var(--z-popover);
+  width: max(100%, calc(var(--space-9) * 9));
+  max-width: calc(100vw - 2 * var(--space-4));
+  transform: translateX(-50%);
+  gap: var(--space-1);
+}
+
+.topbar-search-drop .sdk-pick-list {
+  max-height: calc(100dvh - var(--topbar-h) - var(--space-9) * 2);
+}
+
+.topbar-search-drop .sdk-pick-list:empty {
+  display: none;
+}
+
+.topbar-search-note {
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-13);
+  line-height: 20px;
+}
+
+.topbar-search-drop .sdk-pick-group-head {
+  padding: var(--space-1) var(--space-2) 0;
+}
+
+.topbar-search-hints {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-2) var(--space-2) var(--space-1);
+  border-top: 1px solid var(--edge-hairline);
+  color: var(--text-muted);
+  font-size: var(--text-12);
+  line-height: 16px;
+}
+
+.topbar-search-hints kbd {
+  margin-right: var(--space-1);
+  font: inherit;
+  color: var(--text-primary);
 }
 
 .topbar-search-keys {
