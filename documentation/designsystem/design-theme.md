@@ -163,7 +163,7 @@ The shared pieces for showing the projects a person belongs to (`public/space-ca
 
 A card with no words and no one here has no line. On a big or medium card, who is here shows on the line as a green dot and up to three initials. The mark is drawn only in the folded column.
 
-**The open project's card** in the left column is the same card with a taller cover, 92px, the name at 18px and no count (the line says it), then its line and its workspaces. Its menu (**Leave**) is a "…" on the cover's bottom right, under the picture: a small white square shown while the pointer or the keyboard is on the cover or the button, and always on a touch screen. The name read aloud is built from the parts, for example "Linden Bakery, 1 needs you, 2 here"; the count, dot and faces are hidden from a screen reader so nothing is said twice.
+**The open project's card** in the left column is the same card at its medium size (a 48px cover, the same white frame and inset cover as every cover card, the name in the display face), with no count and no line, then its workspaces. Its menu (**Leave**) is a "…" on the cover's bottom right, under the picture: a small white square shown while the pointer or the keyboard is on the cover or the button, and always on a touch screen. The name read aloud is built from the parts, for example "Linden Bakery, 1 needs you, 2 here"; the count, dot and faces are hidden from a screen reader so nothing is said twice.
 
 **The mark.** The project's picture, else its first letter (a leading "The " skipped) in the display font, bold, on its tone. Sizes: 22px (`-sm`, a deck row in the folded column), 28px and 34px (`-lg`, and a big card in the folded column).
 

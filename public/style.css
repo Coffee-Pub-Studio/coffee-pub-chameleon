@@ -10385,12 +10385,11 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   gap: var(--space-2);
 }
 
-/* The open project's card sits on the rail like any project's card, its cover inset in the card's white as every cover card's is
-   (system.css; the reference Thomas chose, 2026-12-21), taller: the cover (92px, the name at 18px), under it the line (what the
-   project's status says at the start, who is here at the end; not drawn with neither), then its workspaces (rows, not cards).
-   Not clipped, so a row's focus ring shows. */
+/* The open project's card sits on the rail as the medium cover card (48px, the deck's first row: the big faint icon off the right, the
+   name in the display face), its cover inset in the card's white as every cover card's is (system.css), no line under it; then its
+   workspaces (rows, not cards). Not clipped, so a row's focus ring shows. */
 .space-nav-current-list > .sdk-space-card {
-  --current-cover-h: 92px;
+  --current-cover-h: 48px;
   overflow: visible;
 }
 
@@ -10399,21 +10398,12 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
 }
 
 .space-nav-current-list:not(.is-folded) .sdk-space-card-cover {
-  min-height: var(--current-cover-h);
   padding-right: calc(var(--space-3) + var(--space-6) + var(--space-1)); /* the name keeps clear of the menu button */
 }
 
-.space-nav-current-list:not(.is-folded) .sdk-space-card-name {
-  font-size: var(--text-18);
-}
-
-/* The line says what needs the person, so the cover draws no count. */
-.space-nav-current-list .sdk-space-card-count {
+/* The medium card has no line and no count: the cover is all of it. */
+.space-nav-current-list :is(.sdk-space-card-count, .sdk-space-card-body) {
   display: none;
-}
-
-.space-nav-current-list .sdk-space-card-body {
-  padding: 0 var(--space-3) var(--space-1);
 }
 
 /* The card's menu button (Leave <space>): a "..." on the cover's bottom right, on the name's line, below the cover's picture

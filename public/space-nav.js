@@ -333,7 +333,7 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
     const sig = JSON.stringify(p);
     if (sig === currentSig && currentCard) return;
     currentSig = sig;
-    const fresh = drawSpaceCard(p, { onOpen: open, iconClasses });
+    const fresh = drawSpaceDeckRow(p, { onOpen: open, iconClasses }); // the medium cover card (48px), as the first of the rest is
     const link = fresh.querySelector('.sdk-space-card-link');
     link.setAttribute('aria-current', 'true');
     if (!currentCard) {
