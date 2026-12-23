@@ -21,7 +21,9 @@
 //     cut       true when the walk stopped at its limit (SCAN_MAX rows) with more to read
 //     textKinds [{ module: { id, name, icon }, kind, kindName }]: the kinds read here whose own words were searched (their
 //               manifest's `summary.text`); every other kind is found by its title and the summary's other short fields only
-//   row = { ref, title, subtitle?, kind, kindName, module: { id, name, icon }, when?, end?, allDay?, done?, open, on?, match? }
+//   row = { ref, title, number?, subtitle?, kind, kindName, module: { id, name, icon }, when?, end?, allDay?, done?, open, on?, match? }
+//     number    the object's own number (its summary's `number`: an issue's), as text without a #; a word of the query equal to
+//               it, whole, finds it before any title match (`1929` and `#1929` find #1929, `19` does not)
 //     when, end a day ('YYYY-MM-DD') or a time (ISO, or as the module wrote it)
 //     on        true when the object is on the person (the kind's `today.people`)
 //     match     { where: 'text', snippet, at: [[start, end], ...] }: only when no word is in the title or subtitle and one is
@@ -54,10 +56,30 @@ const fold = (t) => {
 // The words typed, folded, each once: the rule of host.util.text.matchAll (public/sdk/host.js), every one must be found.
 const wordsOf = (q) => [...new Set(fold(q).split(/\s+/).filter(Boolean))];
 
-// How well a summary matches, or null: { tier, named }. The tiers, best first: 0 the words as one phrase in the title, 1 every
+// A number as it is compared: folded, no leading # (typed `#1929` or `1929`).
+const bareNumber = (t) => fold(t).replace(/^#/, '');
+// The tier of an object found by its own number (the summary's `number`): above every title match.
+const NUMBER_TIER = -1;
+
+// How well a summary matches, or null: { tier, named }. The tiers, best first: -1 a word is the object's own number, whole (and
+// every other word is found as below), 0 the words as one phrase in the title, 1 every
 // word in the title, 2 in the title and subtitle, 3 with the kind's name, the category and the place's name, 4 with the object's
 // own words. `named`: a word is in the title or subtitle, so the row needs no snippet.
 function matchOf(summary, kindName, words, phrase) {
+  if (summary.number) {
+    // One word equal to the number, whole: `1929` or `#1929` finds #1929, `19` does not. The other words are matched as usual.
+    const own = bareNumber(summary.number);
+    const at = words.findIndex((w) => bareNumber(w) === own);
+    if (at >= 0) {
+      const rest = words.filter((_, i) => i !== at);
+      if (!rest.length) return { tier: NUMBER_TIER, named: true };
+      const m = matchOf({ ...summary, number: undefined }, kindName, rest, rest.join(' '));
+      if (m) return { tier: NUMBER_TIER, named: true };
+    }
+  }
+  return matchText(summary, kindName, words, phrase);
+}
+function matchText(summary, kindName, words, phrase) {
   const title = fold(summary.title);
   const inTitle = words.filter((w) => title.includes(w)).length;
   if (inTitle === words.length) return { tier: title.replace(/\s+/g, ' ').includes(phrase) ? 0 : 1, named: true };
@@ -200,7 +222,7 @@ function mountSearch(app, deps) {
       const match = !named && summary.text ? snippetOf(summary.text, words) : null;
       return {
         ref: summary.ref, title: summary.title, ...(summary.subtitle ? { subtitle: summary.subtitle } : {}),
-        kind: summary.kind, kindName, module,
+        kind: summary.kind, kindName, module, ...(summary.number ? { number: summary.number } : {}),
         ...(validTime(summary.when) ? { when: shownTime(summary.when) } : {}), ...(validTime(summary.end) ? { end: shownTime(summary.end) } : {}),
         ...(summary.allDay !== undefined ? { allDay: summary.allDay } : {}), ...(done ? { done: true } : summary.done !== undefined ? { done: false } : {}),
         open: Boolean(summary.open), ...(on ? { on: true } : {}), ...(match ? { match } : {}),

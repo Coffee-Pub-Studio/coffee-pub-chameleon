@@ -1,7 +1,7 @@
 {
   "id": "schedule",
   "name": "Project",
-  "version": "0.1.70",
+  "version": "0.1.71",
   "content": "flush",
   "icon": "diagram-project",
   "color": "blue",
@@ -276,7 +276,8 @@
           "end": "end",
           "done": "done",
           "phase": "phase",
-          "progress": "progress"
+          "progress": "progress",
+          "number": "source.number"
         }
       }
     ],

@@ -50,6 +50,21 @@ await test('match: every word must be there, any case, accents aside, best tier 
   assert.equal(tierOf(s, 'tour porto'), null, 'every word must be found');
   assert.equal(tierOf({ title: 'x' }, 'undefined'), null);
 });
+await test('match: the object\'s own number, whole, with or without #, before any title match', () => {
+  const s = { title: 'Fix the login', number: '1929', text: 'about 1929 things' };
+  for (const q of ['1929', '#1929']) assert.equal(tierOf(s, q), -1, q);
+  assert.equal(tierOf({ title: 'Fix the login', number: '1929' }, '19'), null, 'not a part of a number');
+  assert.equal(tierOf(s, '19'), 4, 'only the words in its text, as before');
+  assert.equal(tierOf(s, '#192'), null);
+  assert.equal(tierOf(s, '9291'), null);
+  assert.equal(tierOf(s, '#1929 login'), -1, 'the number and another word found as usual');
+  assert.equal(tierOf(s, 'login #1929'), -1);
+  assert.equal(tierOf(s, '#1929 porto'), null, 'every other word must still be found');
+  assert.equal(tierOf({ title: 'Release 1929 notes', number: '7' }, '1929'), 0, 'a number in a title is as before');
+  assert.equal(tierOf({ title: 'Release 1929 notes', number: '1929' }, '1929'), -1, 'the number first');
+  assert.equal(tierOf({ title: 'Fix the login' }, '#1929'), null, 'an object with no number');
+  assert.equal(tierOf({ title: 'x', number: 'INV-0042' }, 'inv-0042'), -1, 'a text number, any case');
+});
 await test('snippet: around the first word, cut between words, offsets on the text as it is', () => {
   const long = `${'before '.repeat(30)}the Ünïcode Señor waits${' after'.repeat(30)}`;
   const m = snippetOf(long, wordsOf('senor unicode'));
@@ -82,7 +97,7 @@ function standIn(rowsBySpace, more = {}) {
     readableSpacesOf: () => spaces, homeSpacesOf: () => spaces, refScope, isFileKind: () => false,
     objectRows: (at, prefix) => moduleData.list('m', at.scopeKey, prefix),
     // As server/index.js makes a summary: the fields kept from the person taken out first, then the words.
-    objectSummary: (at, id, value, withText) => { const v = moduleGuards.hide(value, at.hide); return { ref: { ...at.ref, id }, kind: 'thing', title: v.title || 'Untitled', subtitle: v.sub, ...(withText && v.body ? { text: v.body } : {}) }; },
+    objectSummary: (at, id, value, withText) => { const v = moduleGuards.hide(value, at.hide); return { ref: { ...at.ref, id }, kind: 'thing', title: v.title || 'Untitled', subtitle: v.sub, ...(v.num ? { number: v.num } : {}), ...(withText && v.body ? { text: v.body } : {}) }; },
     markPair: (s) => (more.twin && more.twin[s.ref.id] ? { ...s, copy: true, twinOf: { ...s.ref, id: more.twin[s.ref.id] } } : s),
     pairIndex: () => ({}), copySight: () => ({ hides: (ref) => Boolean(more.unseen && more.unseen.includes(ref.id)) }),
     moduleCan: () => true, modulePerms: () => ({}), spaceIcon: () => 'folder', shownModule: () => ({ name: 'M', icon: 'x' }), kindNameOf: () => 'Thing',
@@ -111,6 +126,20 @@ await test('stand-in: a word only in a field kept from the person finds nothing,
   const snip = standIn({ s1: [{ id: 'a', title: 'Hotel', sub: 'secretsub', body: 'plain zebra' }] }, { hide: ['sub'] })({ q: 'zebra' });
   assert.equal(snip.json.groups[0].rows[0].match.snippet, 'plain zebra');
   assert.doesNotMatch(JSON.stringify(snip.json), /secretsub/);
+});
+await test('stand-in: a number finds its object first, the row carries it, and a number in a field kept from the person finds nothing', () => {
+  const rows = { s1: [{ id: 'a', title: 'Fix the login', num: '1929' }, { id: 'b', title: 'Notes on 1929 and 19', num: '7' }, { id: 'c', title: 'Plain' }] };
+  const open = standIn(rows);
+  const both = open({ q: '1929' }).json.groups[0].rows;
+  assert.deepEqual(both.map((r) => [r.title, r.number]), [['Fix the login', '1929'], ['Notes on 1929 and 19', '7']]);
+  assert.equal(both[0].match, undefined);
+  assert.deepEqual(open({ q: '#1929' }).json.groups[0].rows.map((r) => [r.title, r.number]), [['Fix the login', '1929']]);
+  assert.deepEqual(open({ q: '19' }).json.groups[0].rows.map((r) => r.title), ['Notes on 1929 and 19']);
+  assert.deepEqual(open({ q: 'login #1929' }).json.groups[0].rows.map((r) => r.title), ['Fix the login']);
+  const kept = standIn(rows, { hide: ['num'] });
+  assert.deepEqual(kept({ q: '1929' }).json.groups[0].rows.map((r) => r.title), ['Notes on 1929 and 19'], 'only the title that has it');
+  assert.deepEqual(kept({ q: '#1929' }).json.groups, []);
+  assert.doesNotMatch(JSON.stringify(kept({ q: 'login' }).json), /1929/, 'nor is it in the row');
 });
 await test('stand-in: a kind the person may not read gives nothing, not its text kinds either', () => {
   const search = standIn({ s1: [{ id: 'a', title: 'Hotel' }] }, { deps: { refScope: () => { throw Object.assign(new Error('no'), { status: 403 }); } } });
@@ -178,7 +207,7 @@ try {
     await ok('POST', `/api/modules/bundled/${m}/install`, {});
     await ok('PATCH', `/api/modules/${m}`, { enabled: true, allSpaces: true });
   };
-  for (const m of ['todo', 'goals', 'research', 'documents', 'travel']) await install(m);
+  for (const m of ['todo', 'goals', 'research', 'documents', 'travel', 'schedule']) await install(m);
   const mk = async (login, role = 'member') => {
     const { user } = await ok('POST', '/api/users', { login, displayName: login, role, password: 'memberpass1234' });
     return { key: user.key, token: (await call('POST', '/api/login', { body: { login, password: 'memberpass1234' } })).json.token };
@@ -254,6 +283,21 @@ try {
     await put('travel', 'trip:x1', { id: 'x1', title: 'Night train', destination: '', confirm: 'QX77Z' }, A);
     assert.deepEqual(titles(await search(mia, 'night train')), [['Portugal', ['Night train']]]);
     assert.deepEqual(titles(await search(mia, 'QX77Z')), [], 'a confirmation number is in no summary');
+  });
+  await test('server: the Project\'s issue number finds the entry, whole, with or without #; the row carries it', async () => {
+    const work = (id, title, number) => ['schedule', `plan:${id}`, { id, kind: 'work', title, done: false, order: id, by: mia.key, ...(number ? { source: { from: 'github', repo: 'a/b', number } } : {}) }];
+    await put(...work('w1', 'Fix the login page', 1929), A);
+    await put(...work('w2', 'Other 19 things', 19), A);
+    await put(...work('w3', 'Mention 1929 here'), A);
+    const rowsOf = async (q) => (await search(mia, q)).json.groups.flatMap((g) => g.rows).filter((x) => x.module.id === 'schedule').map((x) => [x.title, x.number]);
+    assert.deepEqual(await rowsOf('#1929'), [['Fix the login page', '1929']]);
+    assert.deepEqual(await rowsOf('1929'), [['Fix the login page', '1929'], ['Mention 1929 here', undefined]], 'the number first, then the title that has the digits');
+    assert.deepEqual(await rowsOf('19'), [['Other 19 things', '19'], ['Mention 1929 here', undefined]], '19 is the other issue, then the title with the digits; never #1929');
+    assert.deepEqual(await rowsOf('login #1929'), [['Fix the login page', '1929']]);
+    assert.deepEqual(await rowsOf('#1930'), []);
+    await ok('PATCH', '/api/roles/member', { 'module.schedule.view': false });
+    assert.deepEqual(await rowsOf('#1929'), [], 'a role that may not read the Project');
+    await ok('PATCH', '/api/roles/member', { 'module.schedule.view': true });
   });
   await test('server: a role that may not read a module gets nothing of it, in a title or a snippet; a module off gives nothing', async () => {
     await ok('PATCH', '/api/roles/member', { 'module.research.view': false });

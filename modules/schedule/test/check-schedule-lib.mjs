@@ -226,7 +226,7 @@ test('the manifest', () => {
   assert.equal(manifest.refs.produces.length, 1);
   assert.deepEqual([plan.kind, plan.name, plan.key, plan.backlinks, plan.open, plan.mirror], ['plan', '{name}', 'plan:{id}', true, true, 'out'], 'the plan kind convention');
   assert.deepEqual(plan.dated, { title: 'title', day: 'start', endDay: 'end' });
-  assert.deepEqual(plan.summary, { title: 'title', when: 'start', end: 'end', done: 'done', phase: 'phase', progress: 'progress' }, 'the phase measure reads phase and done');
+  assert.deepEqual(plan.summary, { title: 'title', when: 'start', end: 'end', done: 'done', phase: 'phase', progress: 'progress', number: 'source.number' }, 'the phase measure reads phase and done; the search finds an issue by its number');
   assert.deepEqual(manifest.refs.consumes, ['*']);
   assert.equal(L.SC_PREFIX + '{id}', plan.key, 'the page stores where the refs say');
 });
