@@ -706,7 +706,7 @@ test('the first visit (plan-shared-workspaces.md, step 3): the workspace a visit
   const adminSrc = fs.readFileSync(path.join(ROOT, 'public/admin.js'), 'utf8');
   assert.doesNotMatch(adminSrc, /data-module-all-spaces|Available in every|allSpaces/, 'Manage > Modules has no availability checkbox');
   assert.match(adminSrc, /m\.lobby === false \? `<span class="sdk-card-sub">\$\{escapeHtml\(notInLobby\(\)\)\}<\/span>`/, 'the not-in-Lobby note stays, beside Enable');
-  assert.doesNotMatch(settings, /allSpaces|\.spaces\b|on for every|data-module|switchRowHtml/, 'the Set up panel has no availability switches ("off in this" left out: Turn AI off in this space is the panel\'s own AI switch)');
+  assert.doesNotMatch(settings, /allSpaces|\.spaces\b|on for every|data-module|switchRowHtml/, 'the Set up panel has no availability switches ("off in this" left out: Use AI in this space is the panel\'s own AI switch)');
   assert.doesNotMatch(settings, /setup-module-list|paintModuleList|keeps only chat, the call/, 'the Settings tab has no read-only module list (Thomas): not the list, its loading state, nor the Lobby hint');
   assert.doesNotMatch(settings, /Turn one on or off on the/, 'the old line under the list is gone from Settings');
   assert.ok(!/setup-modules-note|All modules/.test(settings), 'no All modules section and no note of its own: each module place links one level up (plan-settings-cleanup.md, step 2)');
@@ -2654,10 +2654,10 @@ test('Set up: a right-zone tool after your picture, before the window controls, 
   assert.match(space, /phaseChip\.addEventListener\('click', \(\) => openPhaseSheetFrom\(phaseChip\)\);/, 'the chip\'s sheet is unchanged');
   // No Opens with line and no Stop using it (plan-shared-workspaces.md, step 3).
   assert.ok(!/Opens with the layout|function stopUsingLayout\(/.test(setup), 'no Opens with line');
-  // AI (step 5): Turn AI off (an owner's space field) and What AI may see, shown only while AI is on and set up.
+  // AI (step 5): Use AI in this space (an owner's space field) and What AI may see, shown only while AI is on and set up.
   assert.ok(!/dropTab/.test(setup), 'no section is dropped but Phases and the Lobby\'s Tags');
   assert.match(setup, /const aiOn = Boolean\(ai\) && ai\.moduleOn !== false && Boolean\(ai\.active\) && ai\.active\.provider !== 'none';/, 'AI only while the AI Assistant module is on and set up');
-  assert.match(setup, /if \(aiSection\) aiSection\.hidden = !aiOn;\n\s*const seesSection = q\('\[data-section="ai-sees"\]'\);\n\s*if \(seesSection\) seesSection\.hidden = !aiOn;/, 'Turn AI off and What AI may see hide together');
+  assert.match(setup, /if \(aiSection\) aiSection\.hidden = !aiOn;\n\s*const seesSection = q\('\[data-section="ai-sees"\]'\);\n\s*if \(seesSection\) seesSection\.hidden = !aiOn;/, 'Use AI and What AI may see hide together');
   assert.match(setup, /state\.place\.setShown\('ai', aiOn\);/, 'and so does the AI row in the list');
   // No First visit and no Opens first (plan-settings-cleanup.md, decision 12): the first tab in the bar opens first. No Opens
   // with: each workspace's own layout is what opens.
@@ -2911,7 +2911,7 @@ test('Set up: the new fields go in the one PATCH only when changed; the dots nam
   assert.equal(problemField({ name: 'P', link: 'ftp://x' }, 'link must be a valid http(s) URL'), 'link');
   assert.equal(problemField({ linkIcon: 'x', link: 'https://x' }, 'That icon is not one this environment offers.'), 'linkIcon', 'the icon before the link');
   assert.equal(problemField({ name: 'P', members: [] }, 'owners only'), 'name', 'no field named: the first');
-  // Step 4: the phase dates, whole, only when a start or end changed; step 5: Turn AI off and the module settings.
+  // Step 4: the phase dates, whole, only when a start or end changed; step 5: Use AI and the module settings.
   const dated = { ...before, phases: { arrive: { start: '2026-10-01' }, stay: { start: '2026-10-05', end: '2026-10-09' } } };
   assert.deepEqual(setupPatch(dated, { ...dated, phases: { stay: { end: '2026-10-09', start: '2026-10-05' }, arrive: { start: '2026-10-01' } } }), {}, 'the order of the keys is no change');
   assert.deepEqual(setupPatch(dated, { ...dated, phases: { arrive: { start: '2026-10-02' }, stay: { start: '2026-10-05', end: '2026-10-09' } } }), { phases: { arrive: { start: '2026-10-02' }, stay: { start: '2026-10-05', end: '2026-10-09' } } }, 'one date moved: the whole set goes');
