@@ -243,11 +243,13 @@ A module gives Today objects with a `today` block on a kind in `refs.produces[]`
 | `due: true` | An object that is not done needs doing once its day comes: overdue before today, due today. The day is the summary's `end` when mapped, else `when`. | `summary.done`, and `summary.when` or `summary.end` |
 | `answer: "<key>"` | An object that is not done needs each person who can write there until that stored key exists. `{id}` is the object's id and `{person}` the person's key, once each. A summary's `doneAt` that has passed counts as done. | A key shaped like `vote:{id}:{person}` |
 | `people: "<field>"` | The stored field that holds whom the object is for, one key or a list. With it, `due` rows go only to those people. Without it they go to everyone who can write in the module in that space. | `due` |
+| `finished: "<field>"` | The stored field that holds when the object became done, a time in milliseconds or a day (`YYYY-MM-DD`), written by the module. The space rows count the objects finished in the last seven days (`finished`), and the Dashboard shows them. It gives Today no rows. | `summary.done` |
+| `ready: { field, is, label }` | An object not done whose stored `field` holds one of `is` (1 to 8 values: words of up to 40 characters, numbers, or `true` or `false`) is waiting for someone to check, test, confirm or pay. The Dashboard groups those under `label` (up to 40 characters; it may name `{name}`, the module's shown name, and level words such as `{space}`). It gives Today nothing. | none |
 
 A bad block refuses the install (400) with one sentence:
 
 - `module.json: refs "<kind>" today must be an object`
-- `module.json: refs "<kind>" today.<name> is not used` (a name other than `on`, `due`, `answer`, `people`)
+- `module.json: refs "<kind>" today.<name> is not used` (a name other than `on`, `due`, `answer`, `people`, `finished`, `ready`)
 - `module.json: refs "<kind>" today.on must be true or false`, and the same for `today.due`
 - `module.json: refs "<kind>" today.on needs "dated"`
 - `module.json: refs "<kind>" today.due needs a summary.done`
@@ -255,17 +257,21 @@ A bad block refuses the install (400) with one sentence:
 - `module.json: refs "<kind>" today.answer must be a stored key like "vote:{id}:{person}", with {id} and {person} once each`
 - `module.json: refs "<kind>" today.people must name a stored field`
 - `module.json: refs "<kind>" today.people needs today.due`
+- `module.json: refs "<kind>" today.finished must name a stored field` and `... today.finished needs a summary.done`
+- `module.json: refs "<kind>" today.ready` followed by what is wrong: it must be an object with `field`, `is` and `label`; `.<name> is not used; use field, is and label`; `.field must name a stored field`; `.is must list 1 to 8 values: words of up to 40 characters, numbers, or true or false`; and the label's own refusal (see `cleanReady` in `server/modules.js`)
 
-Six bundled kinds use it:
+The block is read by [Search](api-search.md) and the [Dashboard](api-dashboard.md) as well as Today; how a kind joins is in [architecture-walk](../architecture/architecture-walk.md). Bundled kinds that use it (the manifest lines as of `90a875cf`; a version column is not kept here, see `tools/module-versions.json`):
 
 | Module | Kind's `today` block | Meaning |
 |---|---|---|
-| Calendar 1.24.66 | `{ "on": true }` | Its events, on their day. |
-| To-do 1.15.44 | `{ "due": true }` | A task not done whose day has come. A task has no assignee, so it needs everyone who can write in To-do there. |
-| Polls 1.15.43 | `{ "answer": "vote:{id}:{person}" }` | An open poll the person has not voted in; a vote cast clears its row. |
-| Itinerary 0.16.55 | `{ "on": true }` | Its dated entries, on their day. |
-| Project 0.1.61 | `{ "due": true, "people": "owners" }` | Work past its end and not done, for the people in its `owners` field. |
-| Goals 0.1.16 | `{ "due": true, "people": "owners" }` | A goal past its date and not done, for its `owners`. Goals' steps have no owners, so they give no rows of their own. |
+| Calendar | `{ "on": true }` | Its events, on their day. |
+| To-do | `{ "due": true, "finished": "doneAt" }` | A task not done whose day has come. A task has no assignee, so it needs everyone who can write in To-do there. |
+| Polls | `{ "answer": "vote:{id}:{person}" }` | An open poll the person has not voted in; a vote cast clears its row. |
+| Itinerary | `{ "on": true }` | Its dated entries, on their day. |
+| Project | `{ "due": true, "people": "owners", "finished": "doneOn" }` | Work past its end and not done, for the people in its `owners` field. |
+| Goals | `{ "due": true, "finished": "doneAt" }` | A goal past its date and not done, for everyone who can write in Goals there. |
+
+No bundled kind gives a `ready` line yet; module agents add them ([plan-project-dashboard](../plans/plan-project-dashboard.md)).
 
 (Itinerary's module folder is `modules/travel`, Project's is `modules/schedule`.) A change to a manifest's `refs` is a core change. The manifest's other `refs` fields are in [api-modules](api-modules.md).
 
@@ -295,7 +301,7 @@ Home's tiles (Coming up, Due soon and Need your vote) are gone, and with them th
 Known gaps in what is built:
 
 - An agent's request to delete something is not an ask row. Only requests to enter a space are.
-- Faces, call counts and `here` change only when Today reads again, not on Home's 5 second poll of who is online.
+- Faces, call counts and `here` are Today's read, so they change when Today reads again. Since #2014 that includes a nudge when someone comes, leaves or moves (`app:presence`, [architecture-navigation](../architecture/architecture-navigation.md), "Where people are"), but a card shows at most three faces and does not say who is on the call (#2008).
 - Goals' steps have no owners (#1781), so they give no `due` rows.
 - The Calendar copy of a done object still shows on Today (#1780).
 - `hereCount`, `isHere` and `offStream` in `public/primary-nav.js` have no page user now that the cards carry no counts or marks (#1786).
