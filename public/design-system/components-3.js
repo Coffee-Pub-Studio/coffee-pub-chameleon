@@ -289,16 +289,18 @@ window.DS_NOT_MOUNTED = window.DS_NOT_MOUNTED || [];
     },
     {
       id: 'live-colour', block: 'pickers', name: 'Live: colour picker, open', height: 620, title: 'Live colour picker, open',
-      desc: 'host.ui.colorField on two inputs, the first opened: Fill keeps an opacity; Row colour keeps the colour only (opacity: false), so its picker has no Opacity. The button opens host.ui.colorPicker under itself and shows the answer. Its swatches are the person\'s own grid when this page can reach it, else the 24 starting colours with no "+". Recent shows once a colour has been chosen here. The picker is placed inside this frame, as it is inside a module.',
+      desc: 'host.ui.colorField on three inputs, the first opened (the third is the named mode: the eight theme colours only, kept by name, as Configuration\'s project colour): Fill keeps an opacity; Row colour keeps the colour only (opacity: false), so its picker has no Opacity. The button opens host.ui.colorPicker under itself and shows the answer. Its swatches are the person\'s own grid when this page can reach it, else the 24 starting colours with no "+". Recent shows once a colour has been chosen here. The picker is placed inside this frame, as it is inside a module.',
       body: `<div class="dsf-live" style="min-height:580px"><form class="sdk-form" onsubmit="return false">
         <div class="sdk-form-row">
           <label class="sdk-field sdk-m"><span class="sdk-label">Fill</span><input type="text" id="c1" value="#1e5fd0"><span class="sdk-hint"></span></label>
           <label class="sdk-field sdk-m"><span class="sdk-label">Row colour</span><input type="text" id="c2" value="#008080"><span class="sdk-hint"></span></label>
+          <label class="sdk-field sdk-m"><span class="sdk-label">Project colour</span><input type="text" id="c3" value="teal"><span class="sdk-hint"></span></label>
         </div></form>
         <div class="dsf-row"><button type="button" class="btn" id="cb">Choose a colour</button><p id="cb-out" aria-live="polite"></p></div></div>`,
       script: `
         var fill = host.ui.colorField(document.getElementById('c1'), { opacity: 80 });
         host.ui.colorField(document.getElementById('c2'), { opacity: false });
+        host.ui.colorField(document.getElementById('c3'), { named: ['gold', 'blue', 'green', 'teal', 'purple', 'red', 'orange', 'pink'].map(function (t) { return { name: t, label: t.charAt(0).toUpperCase() + t.slice(1), value: 'var(--tint-' + t + ')' }; }) });
         var b = document.getElementById('cb'); var out = document.getElementById('cb-out');
         b.addEventListener('click', function () { host.ui.colorPicker({ anchor: b, label: 'Colour' }).then(function (a) { out.textContent = a ? a.color + ', opacity ' + a.opacity + ' percent' : 'Nothing chosen'; }); });
         fill.open();`,
