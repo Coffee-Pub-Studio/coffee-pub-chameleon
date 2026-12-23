@@ -1,0 +1,220 @@
+{
+  "about": "check-shared-pieces: hand-made copies of shared pieces (colour grids, menus, dialogs, native alert/confirm, search fields, date inputs, icon grids, radiogroups, title= tooltips), per file and rule. Counts may only fall; lower them with: node tools/check-shared-pieces.mjs --update. Deliberate exceptions carry a reason.",
+  "counts": {
+    "modules/calendar/src/calendar.js": {
+      "tooltip-title": 9
+    },
+    "modules/documents/src/documents.js": {
+      "tooltip-title": 3
+    },
+    "modules/maps/src/maps-lib-g-list-view.js": {
+      "popup-role": 1,
+      "search-bare": 1,
+      "tooltip-title": 3
+    },
+    "modules/maps/src/maps.html": {
+      "popup-role": 2
+    },
+    "modules/maps/src/maps.js": {
+      "tooltip-title": 1
+    },
+    "modules/polls/src/polls.js": {
+      "tooltip-title": 5
+    },
+    "modules/research/src/research.html": {
+      "tooltip-title": 1
+    },
+    "modules/research/src/research.js": {
+      "tooltip-title": 5
+    },
+    "modules/schedule/src/schedule.html": {
+      "search-bare": 1
+    },
+    "modules/schedule/src/schedule.js": {
+      "tooltip-title": 2
+    },
+    "modules/stream/src/stream.html": {
+      "tooltip-title": 3
+    },
+    "modules/todo/src/todo.js": {
+      "tooltip-title": 3
+    },
+    "modules/travel/src/travel.html": {
+      "popup-role": 1,
+      "search-bare": 1,
+      "tooltip-title": 3
+    },
+    "modules/travel/src/travel.js": {
+      "tooltip-title": 7
+    },
+    "modules/vault/src/vault.js": {
+      "tooltip-title": 5
+    },
+    "modules/whiteboard/src/whiteboard-lib-d-render.js": {
+      "tooltip-title": 4
+    },
+    "modules/whiteboard/src/whiteboard-lib-e-block-image.js": {
+      "tooltip-title": 1
+    },
+    "modules/whiteboard/src/whiteboard.html": {
+      "find-bar": 1,
+      "popup-role": 1,
+      "radiogroup-bare": 2
+    },
+    "modules/whiteboard/src/whiteboard.js": {
+      "colour-swatch": 2,
+      "popup-role": 1,
+      "tooltip-title": 7
+    },
+    "public/action-bar.js": {
+      "popup-role": 2
+    },
+    "public/admin.html": {
+      "tooltip-title": 27
+    },
+    "public/admin.js": {
+      "icon-grid": 1,
+      "tooltip-title": 8
+    },
+    "public/background-picker.js": {
+      "popup-role": 1,
+      "tooltip-title": 1
+    },
+    "public/brand.js": {
+      "popup-role": 1,
+      "tooltip-title": 4
+    },
+    "public/canvas.js": {
+      "tooltip-title": 5
+    },
+    "public/chat-input.js": {
+      "native-date": 2,
+      "tooltip-title": 6
+    },
+    "public/dashboard.js": {
+      "tooltip-title": 1
+    },
+    "public/destination.html": {
+      "tooltip-title": 1
+    },
+    "public/destination.js": {
+      "tooltip-title": 1
+    },
+    "public/file-viewer-views.js": {
+      "find-bar": 1,
+      "search-bare": 1
+    },
+    "public/file-viewer.js": {
+      "tooltip-title": 3
+    },
+    "public/host-menu.js": {
+      "tooltip-title": 4
+    },
+    "public/host-templates.js": {
+      "tooltip-title": 1
+    },
+    "public/host.html": {
+      "tooltip-title": 1
+    },
+    "public/host.js": {
+      "tooltip-title": 3
+    },
+    "public/layout-picker.js": {
+      "radiogroup-bare": 1
+    },
+    "public/list-rows.js": {
+      "icon-grid": 1,
+      "tooltip-title": 1
+    },
+    "public/manage-tabs.js": {
+      "dialog-shell": 1
+    },
+    "public/module-comments.js": {
+      "tooltip-title": 2
+    },
+    "public/module-settings.js": {
+      "native-dialog": 3
+    },
+    "public/phase-sheet.js": {
+      "dialog-shell": 1,
+      "native-date": 3,
+      "tooltip-title": 1
+    },
+    "public/profile.html": {
+      "tooltip-title": 29
+    },
+    "public/sdk/host.js": {
+      "tooltip-title": 3
+    },
+    "public/server-log-view.js": {
+      "tooltip-title": 1
+    },
+    "public/settings-place.js": {
+      "tooltip-title": 1
+    },
+    "public/shared.js": {
+      "tooltip-title": 1
+    },
+    "public/space-nav.js": {
+      "tooltip-title": 1
+    },
+    "public/space-people.js": {
+      "tooltip-title": 1
+    },
+    "public/space-setup.js": {
+      "colour-swatch": 1,
+      "icon-grid": 1,
+      "native-date": 3,
+      "popup-role": 1,
+      "radiogroup-bare": 2,
+      "tooltip-title": 1
+    },
+    "public/space.html": {
+      "tooltip-title": 10
+    },
+    "public/space.js": {
+      "dialog-shell": 3,
+      "icon-grid": 1,
+      "radiogroup-bare": 1,
+      "tooltip-title": 28
+    },
+    "public/start.html": {
+      "tooltip-title": 1
+    },
+    "public/start.js": {
+      "tooltip-title": 2
+    },
+    "public/template-fields.js": {
+      "icon-grid": 1
+    },
+    "public/template-layout.js": {
+      "tooltip-title": 1
+    },
+    "public/template-pages.js": {
+      "tooltip-title": 4
+    },
+    "public/today.js": {
+      "tooltip-title": 2
+    }
+  },
+  "reasons": {
+    "public/action-bar.js": {
+      "popup-role": "The action bar's own confirm; a documented piece of its own."
+    },
+    "public/phase-sheet.js": {
+      "dialog-shell": "A documented sibling skin (the phase sheet) until Thomas decides."
+    },
+    "public/space.js": {
+      "dialog-shell": "A documented sibling skin (the layout sheet) until Thomas decides."
+    },
+    "public/manage-tabs.js": {
+      "dialog-shell": "A documented sibling skin (the layout sheet) until Thomas decides."
+    },
+    "public/sdk/host.js": {
+      "tooltip-title": "The shared menu and colour field's own title fallback for an item tip; Thomas to decide whether it moves to data-tip."
+    },
+    "public/host-menu.js": {
+      "tooltip-title": "The shared menu's own title fallback for an item tip; Thomas to decide whether it moves to data-tip."
+    }
+  }
+}
