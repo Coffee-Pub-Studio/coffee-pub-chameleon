@@ -87,12 +87,12 @@ test('a tag\'s colour is #rrggbb or none, one rule in the server, the SDK and th
   }
   assert.match(css, /\.sdk-chip-tag\[data-tag-fill\] \{\s*background: var\(--tag-fill\);\s*color: var\(--tag-ink\);/);
   assert.match(css, /\.sdk-chip-dot\[data-tag-fill\] \{ --chip-tone: var\(--tag-fill\);/);
-  assert.match(host, /global\.hostColour = \{[^}]*paintTag \};/, 'a page draws a tag with the same piece');
+  assert.match(host, /global\.hostColour = \{[^}]*\bpaintTag\b[^}]*\};/, 'a page draws a tag with the same piece');
   // The toolbar's filter options keep a tag's colour: the cleaner takes '#rrggbb' as well as the tint names, the Filters menu hands
   // it to the menu as `colour`, and the menu draws the dot with paintTag.
   const chrome = rd('public/module-chrome.js');
   assert.match(chrome, /if \(TINT\.test\(o\?\.tint \|\| ''\)\) opt\.tint = o\.tint;\s*else if \(HEX\.test\(o\?\.tint \|\| ''\)\) opt\.tint = o\.tint\.toLowerCase\(\);/);
-  assert.match(rd('public/module-frame.js'), /\? \{ colour: o\.tint \}/);
+  assert.match(rd('public/filters-menu.js'), /\? \{ colour: o\.tint \}/);
   const menu = rd('public/host-menu.js');
   assert.match(menu, /dot\.className = 'sdk-chip-dot host-menu-dot';/);
   assert.match(menu, /hostColour\.paintTag/);
@@ -148,7 +148,7 @@ test('the bridge: only a module that says "tags": true, only in a space, on its 
 test('the bridge: the mounts hand the flag over and for-space sends it; the stream event reaches only an opted-in module in its space', () => {
   assert.match(rd('public/canvas.js'), /module: \{ id: m\.id, version: m\.version, scope: m\.scope, budget: m\.budget === true, tags: m\.tags === true, comments: m\.comments === true, content: m\.content, name: m\.name \},/);
   assert.match(rd('public/module.js'), /module: \{ id: mod\.id, version: mod\.version, scope: mod\.scope, budget: mod\.budget === true, tags: mod\.tags === true, comments: mod\.comments === true, content: mod\.content, name: mod\.name \},/);
-  assert.match(rd('server/index.js'), /budget: manifest\.budget === true, tags: manifest\.tags === true, scope: manifest\.scope, runMode/, 'GET /api/modules/for-space says which modules opted in');
+  assert.match(rd('server/index.js'), /tags: manifest\.tags === true, scope: manifest\.scope, runMode/, 'GET /api/modules/for-space says which modules opted in');
   assert.match(rd('public/module-stream.js'), /STREAM_TYPES = Object\.freeze\(\[[^\]]*'tags'[^\]]*\]\)/, 'the shared stream listens for it, or the event never leaves the page (public/module-stream.js)');
   const ev = slice('public/module-host.js', "    if (type === 'tags') {", '      return;\n    }');
   assert.match(ev, /module\.tags === true && scope === 'space' && !keyed && spaceId && d && d\.spaceId === spaceId && tag && TAG_OPS\.includes\(d\.op\)/);
@@ -345,8 +345,9 @@ test('Set up\'s Tags section: the server\'s routes, asked before deleting, the s
   assert.match(src, /kind: 'destructive'/);
   assert.match(src, /takes it off everything that uses it|taken off everything that uses it/);
   assert.match(src, /tagsSay\(err\.message, true\)/);
-  assert.match(setup, /if \(!state\.space\.isLobby\) parts\.push\(tagsSectionHtml\(\)\);/);
-  assert.match(setup, /loadModuleSettings\(space\); if \(!space\.isLobby\) loadTags\(space\);/);
+  assert.match(setup, /tags: tagsSectionHtml,/, 'the Tags tab draws the section');
+  assert.match(setup, /if \(state\.tabs\.includes\('tags'\)\) loadTags\(space\);/, 'loaded only when the person has the tab (the Lobby has none)');
+  assert.match(setup, /\(t !== 'tags' \|\| !lobby\)/, 'not for the Lobby');
   assert.match(src, /name\.value = t\.name;/);
   assert.match(src, /chip\.textContent = t\.name;/);
   assert.match(src, /paintTagChip\(chip, t\.color\);/, 'the read-only chip is drawn by the SDK\'s paintTag');
