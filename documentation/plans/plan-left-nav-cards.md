@@ -5,7 +5,7 @@ route and its check), experience-design (the tokens, the shared cover card and d
 column in and out of a project, Configuration's colour choice, the phone drawer and Find), and content-manager (the
 design theme document and the guides, once each step lands).
 
-**Status (content-manager, 2026-12-23, read as code):** Steps 1 to 6 are built and merged (#1952, #1955, #1959, #1960, #1963, #1961); step 7, the wide cover picture, is not built. Changed since by Thomas's decisions below: one card style where the more a project needs you the bigger it is (#1984), the open project's own card at the medium size (#2001), and Configuration's colour choice on the shared colour picker in its named mode (#2003). The faces on Today's cards are open (#2008, #2009). The left column is documented in [architecture-navigation](../architecture/architecture-navigation.md) and [userguide-spaces](../userguides/userguide-spaces.md). The pinning idea (end of this plan) is not decided or built.
+**Status (content-manager, 2026-12-23, read as code):** Steps 1 to 6 are built and merged (#1952, #1955, #1959, #1960, #1963, #1961); step 7, the wide cover picture, is not built. Changed since by Thomas's decisions below: one card style where the more a project needs you the bigger it is (#1984), the open project's own card at the medium size (#2001), and Configuration's colour choice on the shared colour picker in its named mode (#2003). The faces on Today's cards are open (#2008, #2009). The left column is documented in [architecture-navigation](../architecture/architecture-navigation.md) and [userguide-spaces](../userguides/userguide-spaces.md). Pinning a project (end of this plan) was decided on 2026-12-24 and is not built.
 
 **Status (product-planner, 2026-12-23):** Thomas decided that a project's colour is any colour, chosen with the full shared
 colour picker (decision 7, replaced). The plan for it is "Any colour for a project" below. Not built: today's code still keeps
@@ -26,7 +26,7 @@ your places above, the projects below); this plan changes how the project part l
 dropdown switcher. Steps 1 to 6 are built and merged. The column is 248px wide (Thomas, 2026-12-21), with small corners kept (no pills). The deck
 and rail changes of decisions 18 to 20 (2026-12-21, after he tested the build) are in a try build. On 2026-12-22 he
 chose one organising principle for the cards ("Yeah, let's try it"; decisions 21 to 26), which replaces the deck's look and
-spread and the separate cover-card and deck styles; that build is in progress. An idea from 2026-12-23, not decided: "Pinning a project", near the end. Drafted by
+spread and the separate cover-card and deck styles; that build is in progress. "Pinning a project", near the end, was an idea on 2026-12-23 and was decided on 2026-12-24. Drafted by
 product-planner, read as code only against `main` at `00d08694`; no page in the product was looked at live.
 
 The drawn contract is the exploration pages Thomas chose from (single HTML pages the project manager handed him, not in
@@ -611,53 +611,140 @@ None blocks the build; each is built on its lean.
    decision note says "at the top of the picker"; moving the row up would change the shared picker for everyone.
 5. **Remove the picker's named mode?** Lean: yes, in step 3, since nothing else uses it.
 
-## Pinning a project (idea, 2026-12-23, not decided)
+## Pinning a project (decided 2026-12-24)
 
-**Status:** nothing here is decided and nothing is built. Thomas is toying with letting a person pin a project to the top of
-the rail, bypassing the rules that order it. Everything below the idea is the planner's suggestion, for him to accept, change
-or drop. Read as code only.
+**Status:** decided, not built. The idea is Thomas's (2026-12-23). On 2026-12-24 he answered "Build with the leans", so each
+open question took its lean, and those are the decisions below. Drafted by product-planner, read as code only against `main` at
+`277f3460`.
 
 **The idea.** A person pins a project, and it stays at the top of their rail whatever the live order (decision 14) says.
 
-**The conflict to settle.** The rail has one principle: the more a project needs you, the bigger it is, and size is the only
-urgency cue (decisions 21 and 23). A pin that also made a project big would make a big card mean two things.
+### Decided (Thomas, 2026-12-24)
 
-**Planner's lean: a pin decides place only, never size.**
+1. **It is built now**, without waiting to see how the new rail does.
+2. **Per person.** Each person pins for themselves; an owner cannot pin for everyone. What matters most differs, and an owner's
+   pin would override everyone's own order.
+3. **At most three pinned projects**, so the group cannot push Needs you out of sight. At three, Pin is shown but off, with
+   "Unpin one first."
+4. **A Pinned group above Needs you.** With nothing pinned it is not drawn. It keeps the order the person pinned in and does
+   not re-sort live, so a pinned project is always in the same spot.
+5. **A pin decides place, never size.** A pinned project that needs the person or has a call live is a big card, as in decision
+   23; a quiet one is a short row and does not take the medium card.
+6. **A pinned project shows once, in Pinned**, also when it needs the person. Needs you and Everything else count only what is
+   under them. When only pinned projects need the person, Needs you says "Nothing else needs you".
+7. **Pin and Unpin are in the card's "..." menu.** No button of their own on the card.
+8. **Today does not follow pins at first.** Today answers what needs the person now. The cost: the rail and Today no longer
+   share one order.
+9. **Phones show the same group** in the drawer, with the same menu, so the pins are kept on the server.
+10. **Stored as `pinnedSpaces`, per person**, an ordered list of space ids on the server. Accounts belong to one environment,
+    so a person in two environments has a list in each. No migration: no list means nothing is pinned.
 
-- Pinned projects form a short **Pinned** group above **Needs you**. With nothing pinned the group is not drawn.
-- Size keeps its meaning inside the group: a big card if the project needs the person or a call is live there, else the
-  short row. The pin never makes a card big, and a quiet pinned project does not take the medium card.
-- The group keeps the order the person pinned in. It does not re-sort live, so a pinned project is always in the same spot.
-- It is each person's own, and capped at about three, so the group cannot push Needs you out of sight.
-- The control is **Pin** and **Unpin** in the project's "..." menu (decision 29), on its row or card and on the open
-  project's card. No new button on the card.
+**The word: keep "Pin"** (planner's small choice, on the go-ahead above). "Pin" already means showing a workspace in the bar for
+everyone (Configuration, Layout). It stays the word here because it is the one people know for "keep this at the top", and the two
+never share a menu or a screen area. To keep them apart: this one is used only on a project's card and its group, and never says
+"for everyone"; the workspace pin always does ("Pinned: shown in the bar for everyone"). Neither is reworded.
 
-**What it costs.** A third group on a rail that has two, and a big card can then sit in two places. The live order already
-raises what needs the person, so a pin mostly helps with a quiet project someone opens often.
+### What is stored (server)
 
-**Reuse check, if it goes ahead.** The cards and rows (`public/space-card.js`), the "..." menu (`host.menu.show`'s menu) and
-the order (`columnSpaces` in `public/primary-nav.js`) exist: use the first two and extend the third once. No core list of
-pinned projects exists. "Pin" is already the word for showing a workspace in the bar for everyone (Configuration, Layout), so
-the words must make clear that this pin is only yours.
+- `pinnedSpaces: [<space id>, ...]` on the person's record in `server/store.js`, beside `colorRecent`, oldest pin first. Left off
+  while empty, and never on an agent. On load, anything that is not a space id, a repeat, and anything past three is dropped.
+- `removeSpace` takes a deleted space's id out of every person's list. Deleting the person deletes the list with the record.
+- It is in no other person's answer: `publicUser` does not carry it, and an owner cannot read or set it.
+- An owner's copy of the environment leaves it out, as it does `visits.json` and a person's last place (personal state). The
+  host's backup has it.
 
-**Open questions**, each with a lean, none decided:
+### The routes
 
-1. **Should it be built at all?** Lean: use the new rail for a while first, and add it if a project a person wants is often
-   hard to reach.
-2. **Per person, or per environment (an owner pins for everyone)?** Lean: per person. What matters most differs, and an
-   owner's pin would override everyone's own order.
-3. **What is the cap?** Lean: three. At the cap, Pin is shown but off, with "Unpin one first."
-4. **Does a pinned project that needs you show twice, or only in Pinned?** Lean: only in Pinned, as a big card there. Shown
-   twice, the counts stop adding up. **Needs you** would then count only what is under it, and "Nothing needs you" must not
-   show while a pinned project does need the person; it could say "Nothing else needs you".
-5. **Does Today's project list also honour the pin?** Lean: no at first. Today answers what needs the person now. The cost:
-   the rail and Today no longer share one order.
-6. **Phones?** Lean: the same group in the drawer, which draws the same column, with Pin in the same menu. This needs the
-   pin to be kept on the server, so a phone and a computer agree.
-7. **What is stored, and where?** Lean: on the server with the person, per environment, as an ordered list of space ids
-   (`pinnedSpaces`), dropped when the space is deleted and not shown while the person may not see it. Not in the browser,
-   where the choice of places is kept today (`PLACES_KEY`), and not in `visits.json`, which holds only when someone was
-   where. No migration: the product is not released, and no list means nothing is pinned.
+| Route | Answer |
+|---|---|
+| `GET /api/me/pinned-spaces` | 200 `{ "pinnedSpaces": ["<id>", ...] }`, `[]` with none. Only spaces the person is in now |
+| `PUT /api/me/spaces/:spaceId/pin` (no body) | 200 with the same answer, the space added last. Already pinned: 200, nothing changes. A fourth: 409 "You can pin 3 <spaces>. Unpin one first." |
+| `DELETE /api/me/spaces/:spaceId/pin` | 200 with the same answer. Not pinned: 200, nothing changes |
+
+- All three: 401 with no session, 403 for a guest, and not on the agents' list (`server/agent-routes.js`). `Cache-Control: no-store`.
+- `PUT` takes only a space the person is in (`requireOwnSpace`, 403 otherwise), never the Lobby or an aside. `DELETE` needs no
+  membership, so a pin can always be taken off.
+- A space the person has left is not answered. The next `PUT` drops such ids before it counts to three, so a pin nobody can see
+  never uses up a place.
+- One space per call, not the whole list, so a page left open in another tab cannot undo a pin made since.
+
+### What a person sees
+
+- **Order of the column:** Find (when shown), **Pinned** with its count, **Needs you**, **Everything else**. Find filters all three.
+- **In the group:** big cards and short rows in one list, in pin order. The rows are not stacked over each other (there are at most
+  three). Hovering or focusing a short row shows it in full, as in the deck. A tap opens it at once, since nothing covers it.
+- **Everything else is unchanged:** its first project is still the medium card, chosen from the projects that are not pinned.
+- **The "..." menu on every card and row.** Today only the open project's card has one (it holds Leave), so this is new on the
+  others: the same button, shown on hover, on keyboard focus and always on touch. Right-click and Shift+F10 open it too, which is
+  the only way in when the column is folded. It holds **Pin** or **Unpin**. The open project's card holds that, then **Leave <space>**.
+- **On a pick:** the card moves at once, although the pointer is on it. This is the one exception to the hold in "Live order",
+  because the person asked for the move. Keyboard focus follows the card's menu button. A polite line says "<name> pinned" or
+  "<name> unpinned". If the save fails, the card stays put and the line gives the reason.
+- **All projects keeps its count:** "N need you" still counts pinned projects.
+- **Folded:** the pinned marks come first, with their badges.
+- **Another tab or device** follows when it next refreshes (a load, coming back into view, or someone moving). No live event.
+
+### Which pieces change
+
+| Piece | Change |
+|---|---|
+| `server/store.js`, `server/index.js`, `server/environment-export.js` | The list, its load rule and `removeSpace`; the three routes; a line saying the owner's copy leaves it out |
+| `public/space-card.js` | `splitSpaces(list, pinned)` answers `{ pinned, cover, deck }`; a list that draws big cards and short rows together; an optional menu button on a card |
+| `public/space-nav.js` | The Pinned label and list, its place in the order, the hold, Find and the "rose to need you" line; the menu button for every card |
+| `public/left-column.js` | Reads the pins in `refresh`, splits by them, and saves a pick. It opens the menu itself, so the Calendar, To-do and Map pages have it too |
+| `public/space.js` | The open project's menu gets Pin or Unpin above Leave |
+| `public/sdk/system.css`, `public/style.css` | The mixed list. The card's "..." style moves from `style.css` into the shared card |
+| `public/design-system/`, `documentation/designsystem/` | The group and the card with its menu, in the same pull request |
+
+`columnSpaces` in `public/primary-nav.js` does not change: search uses its list, and the pins are split out after it.
+
+### Reuse check
+
+| Piece | What core has | Verdict |
+|---|---|---|
+| Keeping a list per person | `colorGrid` and `colorRecent`: a checked list on the person's record with `GET` and `PUT /api/me/...` | Follow the pattern. A new field, since no list of spaces exists |
+| Other per-person state | The column's fold and choice of places are in the browser (`app.spaceNav`, `app.columnPlaces`). The last place is in `server/layouts.js` (`last`) and visits in `server/visits.js`, one entry per space | Not used: the first does not reach a phone, the others hold no order across spaces |
+| Is the person in this space | `requireOwnSpace` | Use it |
+| Cards, rows, showing one row | `drawSpaceCard`, `drawSpaceDeckRow`, `showDeckRow` | Extend once, for a list holding both |
+| The split into groups | `splitSpaces` | Extend once |
+| The "..." and its menu | `menuMoreHtml`, `openHostMenu` (a row can be off and carry a hint), the open project's card button | Use the first two; move the button into the shared card |
+| The say-it line, the slide, the hold | `space-nav-said`, `paintOrder`, `orderHeld` | Use them |
+
+No module needs any of this, so nothing goes in the SDK's `host.*`.
+
+### The checks
+
+| Check | What it gains |
+|---|---|
+| `check-pinned-spaces` (new, a real server as `check-colour-grid` does) | Round trip and order; a repeat; the fourth is 409; not in the space, the Lobby and an aside refused; 401, 403 and the agent gate; nobody else's answer carries it; a space left is hidden and frees its place; kept across a restart; a bad stored list is cleaned |
+| `check-space-erase` | A deleted space's id is in no one's list |
+| `check-environment-export` | The owner's copy has no `pinnedSpaces` |
+| `check-route-table` | The three routes, in `tools/route-table.json` |
+| `check-left-column` | The split (a pinned project once, pin order, size by need), the counts, "Nothing else needs you", no group with none, the menu's words, Pin off at three. Its rules "no other read" and "the column writes nothing" now allow the pin routes only |
+| `check-nav`, `check-system-css` | Follow the moved menu button and styles |
+
+### Left to build, in order
+
+A core change; Thomas names the kind, and a try build is the default.
+
+| Step | What | Agent | Size |
+|---|---|---|---|
+| 1 | The stored list, the routes and their checks. Nothing shows yet, so it can merge alone | server-development | S |
+| 2 | The group, the menu on every card, the phone drawer, the Design System and `check-left-column` | experience-design | M |
+| 3 | The user guide, the navigation and API documents, once step 2 lands (not in a try build) | content-manager | S |
+
+### Verify
+
+- **By a tool:** the checks above, by name, not the whole suite.
+- **Seen live** in headless Chromium, light and dark, at 1280 and 390 px: pin a quiet project and one that needs you; reach three and
+  see Pin off; unpin; reload; the same group in the phone drawer and on the Calendar page; the folded column; the menu by keyboard
+  alone; a second person's rail unchanged.
+- **Not checkable here:** a big pinned card for a live call needs a LiveKit call. The split's own case covers the rule.
+
+### Open questions
+
+None blocks the build. Not decided, and not to be built: Today following pins (decision 8 says "at first"), and reordering pins by
+hand (unpin and pin again moves one to the end).
 
 ## Open questions
 
