@@ -136,6 +136,7 @@ export function resultRowEl(make, doc, r, q, lead) {
   const line = r.match && r.match.where === 'text' ? leadCut(r.match, lead) : null;
   const el = pickRow(make, {
     icons: [r.module && r.module.icon],
+    number: r.number,
     title: markedText(make, doc, r.title || 'Untitled', r.title ? rangesOf(r.title, q) : []),
     sub: [doc.createTextNode(kind), ...(r.subtitle ? [doc.createTextNode(kind ? ' · ' : ''), ...markedText(make, doc, r.subtitle, rangesOf(r.subtitle, q))] : [])],
     line: line ? markedText(make, doc, line.snippet, line.at) : '',

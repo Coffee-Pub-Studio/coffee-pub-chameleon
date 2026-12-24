@@ -26,9 +26,10 @@ import { createPickList } from './pick-list.js';
 let uid = 0;
 const ICON = /^[a-z0-9-]{1,40}$/;
 
-// One row's markup, the shared .sdk-row: { icons, color, lead, title, sub, meta, line }. `icons`: Font Awesome names, the first good
+// One row's markup, the shared .sdk-row: { icons, color, lead, number, title, sub, meta, line }. `number`: the object's own number as text ("1929"), drawn dim as
+// "#1929" before the title. `icons`: Font Awesome names, the first good
 // one is drawn; `lead` is an element drawn in its place (a space's mark). `title`, `sub`, `meta` and `line` (a second quiet line) are text, or nodes for text with marks in it; never markup.
-export function pickRow(make, { icons = [], color = '', lead = null, title = '', sub = '', meta = '', line = '' } = {}) {
+export function pickRow(make, { icons = [], color = '', lead = null, number = '', title = '', sub = '', meta = '', line = '' } = {}) {
   const row = make('div', 'sdk-row sdk-pick-row');
   const icon = icons.find((n) => typeof n === 'string' && ICON.test(n)) || 'circle';
   const chip = make('span', 'sdk-card-icon');
@@ -37,7 +38,9 @@ export function pickRow(make, { icons = [], color = '', lead = null, title = '',
   const part = (cls, what) => { const e = make('span', cls); e.append(...[].concat(what)); return e; };
   const some = (what) => (Array.isArray(what) ? what.length : what);
   const main = make('span', 'sdk-row-main');
-  main.append(part('sdk-row-title', some(title) ? title : 'Untitled'));
+  const named = part('sdk-row-title', some(title) ? title : 'Untitled');
+  if (typeof number === 'string' && number) { const num = make('span', 'sdk-row-num', `#${number} `); named.prepend(num); }
+  main.append(named);
   if (some(sub)) main.append(part('sdk-row-sub', sub));
   if (some(line)) main.append(part('sdk-row-sub sdk-pick-line', line));
   row.append(lead || chip, main);

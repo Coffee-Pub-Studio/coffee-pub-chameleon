@@ -12879,7 +12879,8 @@ const isBillable = (summary) => summary.billable === true;
 function objectSummary({ manifest, produce, ref, hide }, id, value, withText = false) {
   if (hide && hide.length) value = moduleGuards.hide(value, hide);
   const text = (v) => (typeof v === 'string' ? v.slice(0, 200) : typeof v === 'number' && Number.isFinite(v) ? v : undefined);
-  const field = (name) => (produce.summary[name] ? value?.[produce.summary[name]] : undefined);
+  // A mapped field is a stored field's name, or a dotted path into the stored value ("source.number").
+  const field = (name) => (produce.summary[name] ? produce.summary[name].split('.').reduce((v, k) => (v && typeof v === 'object' && !Array.isArray(v) ? v[k] : undefined), value) : undefined);
   const summary = {
     ref: { ...ref, id },
     kind: produce.kind,
@@ -12929,6 +12930,11 @@ function objectSummary({ manifest, produce, ref, hide }, id, value, withText = f
   if (Number.isInteger(minutes) && minutes >= 1 && minutes <= 1440) summary.minutes = minutes;
   const person = field('person');
   if (typeof person === 'string' && person && person.length <= 64) summary.person = person;
+  // `number`: the object's own number (an issue's, an invoice's), kept as text: a whole number from 1, or a short text without
+  // spaces; a leading # is not part of it. Anything else is left out.
+  const number = field('number');
+  const numberText = Number.isInteger(number) && number >= 1 ? String(number) : typeof number === 'string' ? number.trim().replace(/^#/, '') : '';
+  if (numberText && numberText.length <= 30 && !/[\s\p{Cc}]/u.test(numberText)) summary.number = numberText;
   const sharedBy = field('sharedBy');
   if (Array.isArray(sharedBy)) {
     const keys = [...new Set(sharedBy.filter((k) => typeof k === 'string' && k && k.length <= 64))].slice(0, 50);
