@@ -6,14 +6,21 @@ Search finds objects by their title and by the words inside them, across the spa
 
 Every error is `{ "error": "<sentence>" }`.
 
-## `GET /api/search?q=<words>[&space=<id>|&space=yours]`
+## `GET /api/search?[q=<words>][&space=<id>|&space=yours][&kind=…][&state=…][&when=…][&person=me][&after=<space id>]`
 
 For a signed-in person's session. The answer is never cached (`Cache-Control: no-store`) and nothing is written.
 
 | Query | Meaning |
 |---|---|
-| `q` | The words to find. White space is folded and the ends are trimmed. 2 to 100 characters. |
+| `q` | The words to find. White space is folded and the ends are trimmed. 2 to 100 characters. May be left out when a filter is set; words that are typed are still checked. |
 | `space` | Optional. A space's id narrows the search to that space. `yours` narrows it to what is in no space. Left out, everything the person may read is searched. |
+| `kind` | Optional filter. A kind's id as a row's `kind`. |
+| `state` | Optional filter. `open` or `done`, from the summary's `done`. A kind that cannot be done is left out when a state is set. |
+| `when` | Optional filter. `today` or `week`: the object's `when` (or the span from `when` to `end`) touches today, or today and the six days after, as Today's week does. `any` is no filter. Only the summary's dates are read, so a date kept from the person decides nothing. |
+| `person` | Optional filter. `me`: the object is on the person (the kind's `today.people`). |
+| `after` | Optional. A space id from a previous answer's `next`: reads the next block from that space (see "Keep searching"). |
+
+A filter may be repeated or take a comma list (`kind=task,note`). Inside one filter the values are OR; between filters, and with the words, AND. With no words, the matches are the newest `when` first, the objects with none last in the order they were read.
 
 ### What is matched
 
@@ -41,6 +48,9 @@ A copy and its original (a Calendar twin of a task, say) are one row: the origin
   ],
   "moreGroups": 0,
   "cut": false,
+  "homesTotal": 1,
+  "read": 1,
+  "facets": { "kinds": [ { "kind": "task", "kindName": "Task", "module": { "id": "todo", "name": "To-do", "icon": "list-check" }, "count": 4 } ], "states": { "open": 3, "done": 1 } },
   "textKinds": [ { "module": { "id": "documents", "name": "Documents", "icon": "file-lines" }, "kind": "document", "kindName": "Document" } ]
 }
 ```
@@ -52,6 +62,10 @@ A copy and its original (a Calendar twin of a task, say) are one row: the origin
 | `groups` | At most 12 spaces, each with up to 5 rows (and `yours` up to 5). The space with the best first row comes first, then the one visited last, then by name. `more` is how many matches in that space are left out. With `space`, only that one group comes back, with up to 50 rows. |
 | `moreGroups` | How many more spaces match, left out past the 12. |
 | `cut` | `true` when the search stopped at its limit with more still to read (see "The limit"). |
+| `homesTotal` | How many spaces the person may search (one with `space`). |
+| `read` | How many spaces this request read. |
+| `next` | A space id: the first space not read when the search stopped at its limit. Left out when everything was read. |
+| `facets` | `{ kinds: [{ kind, kindName, module, count }], states: { open, done } }`: the matches counted before `kind` and `state` are applied (the words, `when` and `person` are), so a page can show a count beside each choice. `states` counts only kinds that can be done. |
 | `textKinds` | The kinds whose own words were searched, so a page can say so. Every other kind is found by its title and the summary's short fields only. |
 
 **A row** is `{ ref, title, subtitle?, kind, kindName, module, when?, end?, allDay?, done?, open, on?, match? }`:
@@ -80,15 +94,22 @@ Nothing in the answer says how many matches the person may not read.
 
 ### The limit
 
-One request looks at no more than 50,000 stored objects (`SCAN_MAX` in `server/today-walk.js`). The person's own objects with no space are read first, then the spaces. Past the limit the read stops, the rest are not looked at and `cut` is `true`; the matches found so far are still answered. Nothing is an error.
+One request looks at no more than 50,000 stored objects (`SCAN_MAX` in `server/today-walk.js`). The person's own objects with no space are read first, then the spaces. Past the limit the read stops, the rest are not looked at, `cut` is `true` and `next` says where to go on; the matches found so far are still answered. Nothing is an error.
+
+### Keep searching
+
+The spaces are read one at a time, in the order Today reads them. When the limit is reached between two spaces, `next` is the first one not read and `cut` is `true`. `after=<next>` reads the next block of up to 50,000 objects from that space, and answers only that block's rows, with its own `next`. What is in no space is read in the first block only. Rows are never ordered across blocks. A space that does not fit what is left is not read at all, except the first of a block, which is read as far as the limit allows (so a space of more than 50,000 objects is cut and the search moves on after it). Nothing new is read: the same spaces, modules and scope rules apply to every block.
 
 ### Errors
 
 | Status | Error | When |
 |---|---|---|
-| 400 | `Type at least 2 characters to search for.` | `q` is shorter than 2 characters, or has no word. |
+| 400 | `Type at least 2 characters to search for.` | `q` is shorter than 2 characters, or has no word; or it is left out and no filter is set. |
 | 400 | `That is too long to search for. Use up to 100 characters.` | `q` is longer than 100 characters. |
 | 400 | `That is not the id of <a space>.` | `space` is not a space's id or `yours`. |
+| 400 | `That is not the id of <a space> to continue from.` | `after` is not a space the person may search (not there, not readable, or not a space id: the same answer for each). |
+| 400 | `That is not the id of a kind.` | A `kind` is not a kind id. |
+| 400 | `The state is open or done.` / `The when is today, week or any.` / `The person is me.` | A filter value is not one of those. |
 | 401 | `sign in first` or `The access key has no search. Sign in to search.` | Signed out, or the access key. |
 | 403 | `Search is for people with an account.` | A guest or an agent. |
 | 404 | `There is no such <space>.` | `space` names a space the person is not in or may not enter. |
