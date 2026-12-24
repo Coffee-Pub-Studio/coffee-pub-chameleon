@@ -2,7 +2,7 @@
 
 **Audience:** a developer changing Today (`server/today.js`, `server/today-rules.js`, `public/today.js`), and a module author who wants a kind of object to show on Today.
 
-Today is the top of Home: the date, one next step, what needs the signed-in person, what is on today and the week ahead; the same read draws each space's card and its overview. The server reads the objects the person may see and works everything out; the page only draws it. The plan is [plan-today](../plans/plan-today.md). What a person sees is in [Spaces](../userguides/userguide-spaces.md), "Today". This page is what is built: the read, the visits mark and the page (phases 1 to 3 of the plan's five), the week and each space's doors ([plan-home-vision](../plans/plan-home-vision.md), phases 5 and 7), the manifest line on Itinerary, Project and Goals (phase 4's module part), and phase 5: **Brief me** and an agent's `read_today`.
+Today is the top of Home: the date, one next step, what needs the signed-in person, what is on today and the week ahead; the same read draws each space's card. The server reads the objects the person may see and works everything out; the page only draws it. The plan is [plan-today](../plans/plan-today.md). What a person sees is in [Spaces](../userguides/userguide-spaces.md), "Today". This page is what is built: the read, the visits mark and the page (phases 1 to 3 of the plan's five), the week and each space's doors ([plan-home-vision](../plans/plan-home-vision.md), phases 5 and 7), the manifest line on Itinerary, Project and Goals (phase 4's module part), and phase 5: **Brief me** and an agent's `read_today`.
 
 Every error is `{ "error": "<sentence>" }`.
 
@@ -91,7 +91,7 @@ All nine rules are fed. A person with a mark on Home and nothing for rules 1 to 
 
 ## The week
 
-`week` is always seven days, today first, for the week strip and a space's overview: `[{ day, entries, more }]`. `day` is `YYYY-MM-DD` in `tz`. An entry is `{ space, module, title, kind, time, allDay, ref }`: `space` is `{ id, name, icon }`, `module` is `{ id, name, icon }`, `ref` is the same pointer a row has, and `time` is an ISO time, or `null` for a whole-day entry (`allDay` is `true`).
+`week` is always seven days, today first, for the week strip: `[{ day, entries, more }]`. `day` is `YYYY-MM-DD` in `tz`. An entry is `{ space, module, title, kind, time, allDay, ref }`: `space` is `{ id, name, icon }`, `module` is `{ id, name, icon }`, `ref` is the same pointer a row has, and `time` is an ISO time, or `null` for a whole-day entry (`allDay` is `true`).
 
 | `kind` | What it is |
 |---|---|
@@ -101,7 +101,7 @@ All nine rules are fed. A person with a mark on Home and nothing for rules 1 to 
 
 Within a day, whole-day entries come first, then by time, then by title. A day carries at most 5 entries; `more` counts the rest (`0` when none were left out). Only the spaces and modules the person may read, as `on` is. A pair (a dated object and its Calendar twin) is offered once. An agent's `GET /api/agent/today` has no `week`.
 
-`more` is for the whole day, across every space, so a space's overview can't say how many of a day's hidden entries are its own (#1817).
+`more` is for the whole day, across every space, so no part of a space can say how many of a day's hidden entries are its own (#1817).
 
 ## Changed
 
@@ -243,11 +243,13 @@ A module gives Today objects with a `today` block on a kind in `refs.produces[]`
 | `due: true` | An object that is not done needs doing once its day comes: overdue before today, due today. The day is the summary's `end` when mapped, else `when`. | `summary.done`, and `summary.when` or `summary.end` |
 | `answer: "<key>"` | An object that is not done needs each person who can write there until that stored key exists. `{id}` is the object's id and `{person}` the person's key, once each. A summary's `doneAt` that has passed counts as done. | A key shaped like `vote:{id}:{person}` |
 | `people: "<field>"` | The stored field that holds whom the object is for, one key or a list. With it, `due` rows go only to those people. Without it they go to everyone who can write in the module in that space. | `due` |
+| `finished: "<field>"` | The stored field that holds when the object became done, a time in milliseconds or a day (`YYYY-MM-DD`), written by the module. The space rows count the objects finished in the last seven days (`finished`), and the Dashboard shows them. It gives Today no rows. | `summary.done` |
+| `ready: { field, is, label }` | An object not done whose stored `field` holds one of `is` (1 to 8 values: words of up to 40 characters, numbers, or `true` or `false`) is waiting for someone to check, test, confirm or pay. The Dashboard groups those under `label` (up to 40 characters; it may name `{name}`, the module's shown name, and level words such as `{space}`). It gives Today nothing. | none |
 
 A bad block refuses the install (400) with one sentence:
 
 - `module.json: refs "<kind>" today must be an object`
-- `module.json: refs "<kind>" today.<name> is not used` (a name other than `on`, `due`, `answer`, `people`)
+- `module.json: refs "<kind>" today.<name> is not used` (a name other than `on`, `due`, `answer`, `people`, `finished`, `ready`)
 - `module.json: refs "<kind>" today.on must be true or false`, and the same for `today.due`
 - `module.json: refs "<kind>" today.on needs "dated"`
 - `module.json: refs "<kind>" today.due needs a summary.done`
@@ -255,17 +257,21 @@ A bad block refuses the install (400) with one sentence:
 - `module.json: refs "<kind>" today.answer must be a stored key like "vote:{id}:{person}", with {id} and {person} once each`
 - `module.json: refs "<kind>" today.people must name a stored field`
 - `module.json: refs "<kind>" today.people needs today.due`
+- `module.json: refs "<kind>" today.finished must name a stored field` and `... today.finished needs a summary.done`
+- `module.json: refs "<kind>" today.ready` followed by what is wrong: it must be an object with `field`, `is` and `label`; `.<name> is not used; use field, is and label`; `.field must name a stored field`; `.is must list 1 to 8 values: words of up to 40 characters, numbers, or true or false`; and the label's own refusal (see `cleanReady` in `server/modules.js`)
 
-Six bundled kinds use it:
+The block is read by [Search](api-search.md) and the [Dashboard](api-dashboard.md) as well as Today; how a kind joins is in [architecture-walk](../architecture/architecture-walk.md). Bundled kinds that use it (the manifest lines as of `90a875cf`; a version column is not kept here, see `tools/module-versions.json`):
 
 | Module | Kind's `today` block | Meaning |
 |---|---|---|
-| Calendar 1.24.66 | `{ "on": true }` | Its events, on their day. |
-| To-do 1.15.44 | `{ "due": true }` | A task not done whose day has come. A task has no assignee, so it needs everyone who can write in To-do there. |
-| Polls 1.15.43 | `{ "answer": "vote:{id}:{person}" }` | An open poll the person has not voted in; a vote cast clears its row. |
-| Itinerary 0.16.55 | `{ "on": true }` | Its dated entries, on their day. |
-| Project 0.1.61 | `{ "due": true, "people": "owners" }` | Work past its end and not done, for the people in its `owners` field. |
-| Goals 0.1.16 | `{ "due": true, "people": "owners" }` | A goal past its date and not done, for its `owners`. Goals' steps have no owners, so they give no rows of their own. |
+| Calendar | `{ "on": true }` | Its events, on their day. |
+| To-do | `{ "due": true, "finished": "doneAt" }` | A task not done whose day has come. A task has no assignee, so it needs everyone who can write in To-do there. |
+| Polls | `{ "answer": "vote:{id}:{person}" }` | An open poll the person has not voted in; a vote cast clears its row. |
+| Itinerary | `{ "on": true }` | Its dated entries, on their day. |
+| Project | `{ "due": true, "people": "owners", "finished": "doneOn" }` | Work past its end and not done, for the people in its `owners` field. |
+| Goals | `{ "due": true, "finished": "doneAt" }` | A goal past its date and not done, for everyone who can write in Goals there. |
+
+No bundled kind gives a `ready` line yet; module agents add them ([plan-project-dashboard](../plans/plan-project-dashboard.md)).
 
 (Itinerary's module folder is `modules/travel`, Project's is `modules/schedule`.) A change to a manifest's `refs` is a core change. The manifest's other `refs` fields are in [api-modules](api-modules.md).
 
@@ -280,13 +286,13 @@ Six bundled kinds use it:
 - **This week**, from `week` and the overdue rows of `needs`: a **Late** column first when any row has `why: "overdue"` (the oldest first, three shown, then "+N more"), then seven columns, today first, each entry a `.sdk-mark` for its `kind`, its time, title and space, three shown a day, then "+N more" (the rest of the day's entries plus `more`). One list at 900 pixels and below, with empty days left out. Not drawn when nothing is late and every day is empty, or the person is in no space.
 - The space cards (below), then Who's around.
 
-The separate **Needs you**, **Today** and **New since** lists are no longer drawn on Home (#1828); `needs`, `on` and `changed` are still in the answer and feed the sentences, the cards and the overview.
+The separate **Needs you**, **Today** and **New since** lists are no longer drawn on Home (#1828); `needs`, `on` and `changed` are still in the answer and feed the sentences and the cards.
 
 **The marks.** The page sends `POST /api/today/seen` with `{}` when Home is left for a space and when the page is closed (`pagehide`, with `keepalive`), and with `{ space }` when a space is entered (`markSpaceSeen`, called from `enterSpace` in `public/space.js`). It never sends a mark when Home is first drawn, so what is new on the cards is there to be read, and a tab switch is not leaving. A mark that fails is dropped.
 
 **The space cards.** `today.js` hands the answer's `spaces` to `public/space.js` (`takeSpaceRows`), which draws one card for each from them (`renderSpaces`, `paintSpaceCard`), in the server's order, after the person's own spaces the ones they may join, then their asides. If the read fails or is refused the cards are the spaces' names alone, so every space can still be entered. A card shows the space's picture or initial, its name (the card's one link), one sentence from `needs`, `changed` and the pace, the phase words from `phases` with the pace and the thin track, the Budget bar where a fact has a `progress`, an **Overview** link in its head, "N new since <day>" and the faces of those there now, and last the buttons for the first four `doors` (those with `needs` first, then **More**), as an even grid of two or three columns by width (one on a phone). A space with no needs, nothing new and no late or behind pace is one quiet line. A space the person may only ask to enter shows its name, its description and **Request access** (or **Requested** with **Withdraw**, **Declined**, **Closed for set up**) and nothing from the read. The drawing is in [design-theme](../designsystem/design-theme.md), "Home's space cards and the thin track".
 
-**The overview.** Home's address `/?overview=<space id>` draws one space in place of Home's column, from this same read and no other: that space's row in `spaces`, its rows in `needs`, its entries in `week` and its entry in `changed` (`overviewHtml` in `public/today.js`, `paintOverview` in `public/space.js`). A space the person is not in, a guest, an unknown id or a failed read falls back to Home. See [architecture-canvas](../architecture/architecture-canvas.md), "Home".
+**The overview is gone.** Home's address `/?overview=<space id>` was removed with the landing on a space's Dashboard (#1980, [api-dashboard](api-dashboard.md)); a space's card enters the space onto the Dashboard.
 
 ## Not built yet and known gaps
 
@@ -295,12 +301,11 @@ Home's tiles (Coming up, Due soon and Need your vote) are gone, and with them th
 Known gaps in what is built:
 
 - An agent's request to delete something is not an ask row. Only requests to enter a space are.
-- Faces, call counts and `here` change only when Today reads again, not on Home's 5 second poll of who is online.
+- Faces, call counts and `here` are Today's read, so they change when Today reads again. Since #2014 that includes a nudge when someone comes, leaves or moves (`app:presence`, [architecture-navigation](../architecture/architecture-navigation.md), "Where people are"), but a card shows at most three faces and does not say who is on the call (#2008).
 - Goals' steps have no owners (#1781), so they give no `due` rows.
 - The Calendar copy of a done object still shows on Today (#1780).
 - `hereCount`, `isHere` and `offStream` in `public/primary-nav.js` have no page user now that the cards carry no counts or marks (#1786).
 - `doors` come in install order, not a space's own (#1815), and the week's `more` is not split by space (#1817).
-- `surfaces.widget`, `GET /api/modules/widgets` and the modules' widget files have no page that draws them (#1812).
 
 ## Checked
 

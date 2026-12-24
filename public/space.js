@@ -1850,6 +1850,7 @@ function openLive(spaceId) {
     onPresence: (people) => {
       livePeopleList = people;
       syncCallControl();
+      spaceDash.people();
       for (const [identity] of tiles) {
         const p = call.remoteParticipants.get(identity);
         if (p) showAway(p);
@@ -3557,6 +3558,7 @@ function announceBudget(spaceId, budget) {
   try { if (phasesChannel) phasesChannel.postMessage(detail); } catch { /* nobody to hear */ }
 }
 window.addEventListener('focus', () => { if (currentSpace && !document.hidden) loadPresence(); });
+document.addEventListener('app:presence', () => { if (!guestMode && !document.hidden) loadPresence(); }); // someone came, left or moved: the column's and Home's people (brand.js)
 document.addEventListener('visibilitychange', () => { if (!document.hidden && currentSpace) loadPresence(); });
 let phaseStatesAsked = 0;
 async function loadPhaseStates() {
@@ -5059,6 +5061,7 @@ const spaceDash = createSpaceDashboard({
   portraitUrl: spacePortraitUrl,
   profileUrl: (key) => imgUrl(key, 'profile'),
   join: (spaceId, fn) => joinStream(spaceId, null, fn), // the modules' stream says a change was made here: the Dashboard reads again (step 7)
+  others: () => (livePeopleList.length && liveSpaceId === currentSpace?.id ? livePeopleList.filter((p) => p.key !== liveYou()) : null), // the head's who is here follows the live stream
   doors: (id) => (spaceRows && spaceRows.get(id) && Array.isArray(spaceRows.get(id).doors) ? spaceRows.get(id).doors : []),
 });
 function dashboardRow(doc) {

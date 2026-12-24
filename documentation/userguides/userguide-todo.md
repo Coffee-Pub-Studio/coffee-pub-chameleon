@@ -29,15 +29,14 @@ The template a space reads can show To-do under another name (**Quests**, **Exer
 
 The page is off until you turn it on. Only owners and the admin can.
 
-1. Open Manage on the **Modules** tab.
-2. Choose **Module Configuration** on To-do's card.
-3. Under **Menu**, switch on **Show in the menu**. Its line reads "Adds To-do to the menu: tasks from every space in one list.", with your environment's names. The switch saves as you flip it.
+1. Open Manage and choose **Left nav**.
+2. Under **Places**, switch on To-do (the name your environment gives it). Its line reads "Tasks from every space in one list.", with your environment's names. The switch saves as you flip it.
 
-While it is off, or while To-do is off, opening `/todo` sends you to Home, or to sign in when you are signed out. A template does not turn it on. This is the same switch Calendar and Maps have (see [Manage](userguide-environment-settings.md), "Menu").
+While it is off, or while To-do is off, opening `/todo` sends you to Home, or to sign in when you are signed out. A template does not turn it on. This is the same page of switches Calendar and Maps have (see [Manage](userguide-environment-settings.md), "Left nav"). Once it is on, To-do is one of your places in the left nav.
 
 ## To-do beside Global Calendar
 
-The Calendar has its own **To-do** panel. When an owner turns on **Show in the menu** on the Calendar's configuration page, the To-do is the **To-do** tab on the right of Global Calendar (see [Calendar](userguide-calendar.md), "Global Calendar"). It lists the open tasks from the environment and the spaces chosen under **Trips** (your environment's word for spaces), grouped **Overdue**, **Today**, **This week**, **Later** and **No date**, each with its space's icon, a tick box and its due date. **Open**, **Done** and **All** and **Add task** are at its top; ticking, changing and adding work in place, with **Where** as above. This tab is separate from the To-do page: it is grouped by due date, and it shows only while **Show in the Calendar** is on. In the narrow layout it is the **To-do** tab at the bottom. Tasks with a due date also show on the calendar itself, on their due day (see "On the Calendar" below).
+The Calendar has its own **To-do** panel. When the Calendar is a place in the left nav, the To-do is the **To-do** tab on the right of Global Calendar (see [Calendar](userguide-calendar.md), "Global Calendar"). It lists the open tasks from the environment and the spaces chosen under **Trips** (your environment's word for spaces), grouped **Overdue**, **Today**, **This week**, **Later** and **No date**, each with its space's icon, a tick box and its due date. **Open**, **Done** and **All** and **Add task** are at its top; ticking, changing and adding work in place, with **Where** as above. This tab is separate from the To-do page: it is grouped by due date, and it shows only while **Show in the Calendar** is on. In the narrow layout it is the **To-do** tab at the bottom. Tasks with a due date also show on the calendar itself, on their due day (see "On the Calendar" below).
 
 ## Your tasks on Home
 

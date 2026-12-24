@@ -96,8 +96,10 @@ function cleanHooks(raw) {
 // closes by its time). `phase`: the id of the template phase an entry names (a planner's; a phase measured by goals is done when every
 // entry that names it is done); `progress`: how far along it is, a whole number from 0 to 100. `minutes`: time spent, a whole
 // number from 1 to 1440; `billable`: true when it may be billed to a client (has=billable); `person`: the key of the person it
-// belongs to (plan-timesheets-invoicing.md, step 1).
-const SUMMARY_FIELDS = ['title', 'subtitle', 'when', 'end', 'allDay', 'done', 'doneAt', 'place', 'category', 'type', 'text', 'amount', 'planned', 'paidBy', 'sharedBy', 'icon', 'visit', 'color', 'spaces', 'phase', 'progress', 'minutes', 'billable', 'person'];
+// belongs to (plan-timesheets-invoicing.md, step 1). `number`: the object's own number, shown as "#1929" and found exactly by
+// the search (an issue's number, an invoice's); a whole number from 1 or a short text. Its field may be a dotted path
+// into the stored value ("source.number", up to three names), as no other key's may.
+const SUMMARY_FIELDS = ['title', 'subtitle', 'when', 'end', 'allDay', 'done', 'doneAt', 'place', 'category', 'type', 'text', 'amount', 'planned', 'paidBy', 'sharedBy', 'icon', 'visit', 'color', 'spaces', 'phase', 'progress', 'minutes', 'billable', 'person', 'number'];
 const REF_KIND_RE = /^[a-z][a-z0-9-]{0,23}$/;
 const REF_CONSUME_RE = /^[a-z][a-z0-9-]{1,31}:[a-z][a-z0-9-]{0,23}$/;
 const SCOPES = ['environment', 'space', 'person'];
@@ -253,7 +255,9 @@ function cleanRefs(rawRefs, id) {
     for (const field of SUMMARY_FIELDS) {
       const from = p.summary?.[field];
       if (from === undefined || from === null) continue;
-      if (typeof from !== 'string' || !/^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(from)) throw new ModuleError(`module.json: refs "${kind}" summary.${field} must name a stored field`);
+      // Only `number` may be a dotted path: the other keys are also read straight from the stored value in places.
+      const shape = field === 'number' ? /^[A-Za-z][A-Za-z0-9_]{0,31}(\.[A-Za-z][A-Za-z0-9_]{0,31}){0,2}$/ : /^[A-Za-z][A-Za-z0-9_]{0,31}$/;
+      if (typeof from !== 'string' || !shape.test(from)) throw new ModuleError(`module.json: refs "${kind}" summary.${field} must name a stored field`);
       summary[field] = from;
     }
     if (!summary.title) throw new ModuleError(`module.json: refs "${kind}" needs a summary.title`);

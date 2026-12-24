@@ -8,7 +8,7 @@ block, the notification model, Web Push, the checks), each module agent (one man
 (each step, and the device pass with Thomas), content-manager (the documents once steps land).
 
 **Status:** decided, ready to build, 2026-12-19, by product-planner. Updated 2026-12-20: the step 5 drawings of
-plan-phone-experience (shared sheets and bars) are approved for building, not built (decisions 15 to 21). All fourteen questions are Thomas's
+plan-phone-experience (shared sheets and bars) were approved for building (decisions 15 to 21). **Built, read as code by content-manager on 2026-12-23 (none tried on a real phone):** step 1's foundations (`host.screen` and the touch rules, #1858; one history entry for each sheet, #1861; the shared phone pieces, the action bar, the bottom sheet, the full-width banner and the offline banner, #1908); step 2 (`surfaces.phone` and its install checks, #1855); step 3 (every bundled module declares its mode, #1855); step 4 (a `desktop` module left out on a phone and the "made for a bigger screen" card, #1865; **Send to my computer** is not offered yet); step 5 (a template's `phone` block, #1857, which no page reads yet); step 9 (the installable web app, #1863). **Not built:** step 6 (the app bar and Today on a phone), step 7 (the Inbox), step 8 (quick add), steps 10 to 12 (notifications, offline read). Documented in [architecture-overview](../architecture/architecture-overview.md), "The phone", and [api-module-sdk](../api/api-module-sdk.md), "The screen and the phone". All fourteen questions are Thomas's
 decisions (1, 3, 6 and 10 on 2026-12-18; 2, 4, 5, 7, 8, 9, 11, 12, 13 and 14 on 2026-12-19; see "Decisions"). No
 question is left open.
 From Thomas, 2026-12-18, typed: "We need to start thinking through having

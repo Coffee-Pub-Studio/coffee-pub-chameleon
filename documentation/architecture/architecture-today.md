@@ -2,7 +2,7 @@
 
 **Audience:** a developer changing how Today is worked out, how Brief me asks the AI, or what an agent may read of it.
 
-Today is the top of Home, and the one read behind each space's card and overview there. The contract, field by field, is in [api-today](../api/api-today.md); what a person sees is in [Spaces](../userguides/userguide-spaces.md), "Today". The plan is [plan-today](../plans/plan-today.md). This page is the shape and the reasons.
+Today is the top of Home, and the one read behind each space's card there. The contract, field by field, is in [api-today](../api/api-today.md); what a person sees is in [Spaces](../userguides/userguide-spaces.md), "Today". The plan is [plan-today](../plans/plan-today.md). This page is the shape and the reasons.
 
 ## One answer, worked out once
 
@@ -13,6 +13,8 @@ Today is the top of Home, and the one read behind each space's card and overview
 - `GET /api/agent/today` gives an agent its own, narrower answer (`agent: true`).
 
 `week` and each space row's `doors` come out of the same pass as `needs` and `on` (`gather` in `server/today.js` fills `weekPool` and the per-space module list as it reads each module's rows), so they follow the same spaces, roles and permissions and a second read is never made for them. They are for the person's own answer only: an agent's has neither. The read carries no space-level buckets; they were added and then removed (#1799, #1806).
+
+The reading of the objects is the shared walk (`server/today-walk.js`), which Search and a project's Dashboard use too; how a module's kind joins it by its manifest, how the rows are kept and how each person's scope is applied are in [architecture-walk](architecture-walk.md).
 
 `todayOf` writes nothing. The visits marks are written only by `POST /api/today/seen`.
 

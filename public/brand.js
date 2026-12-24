@@ -389,11 +389,11 @@ function presentSpaceNow() {
 // setHeaderSearch, and until then the box is not shown (a page with no column, the guest page and the host console have none).
 const SEARCH_BOX = `<div class="topbar-search" id="topbar-search" hidden>
       <span class="topbar-search-lead" data-slot="lead" hidden></span>
-      <span class="sdk-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" id="topbar-search-input" placeholder="Search" aria-label="Search" aria-haspopup="dialog" autocomplete="off" spellcheck="false" maxlength="100"><kbd class="topbar-search-keys" aria-hidden="true" hidden></kbd></span>
+      <span class="sdk-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" id="topbar-search-input" placeholder="Search" aria-label="Search" autocomplete="off" spellcheck="false" maxlength="100"><kbd class="topbar-search-keys" aria-hidden="true" hidden></kbd></span>
       <span class="topbar-search-tail" data-slot="tail" hidden></span>
     </div>
     <button class="icon-link topbar-search-button" id="topbar-search-button" type="button" data-tip="Search" aria-label="Search" aria-haspopup="dialog" hidden><i class="fa-solid fa-magnifying-glass fa-fw" aria-hidden="true"></i></button>`;
-let searchState = { shown: false, keys: '', spoken: '', open: null };
+let searchState = { shown: false, keys: '', spoken: '', open: null, drop: null };
 let searchEls = null;
 function paintHeaderSearch() {
   if (!searchEls) return;
@@ -407,18 +407,19 @@ function paintHeaderSearch() {
     if (searchState.keys && searchState.spoken) el.setAttribute('aria-keyshortcuts', searchState.spoken); else el.removeAttribute('aria-keyshortcuts');
   }
 }
-// `open(text)` opens the search window with `text` already typed in its own field; `shown` whether this page has one to open.
+// `open(text, only)` opens the search window with `text` already typed in its own field (and narrowed to the space `only`); `shown` whether
+// this page has one to open; `drop` what the dropdown under the field needs (search-dropdown.js, `config`).
 export function setHeaderSearch(next = {}) {
   searchState = { ...searchState, ...next };
   paintHeaderSearch();
 }
-// The box that takes the keyboard back when the window closes, if it is drawn (not on a phone, where the button is).
-export function headerSearchFocus() {
+// The box that takes the keyboard (Ctrl+K, and back when the window closes), if it is drawn (not on a phone, where the button is).
+export function headerSearchFocus({ select = false } = {}) {
   if (!searchEls) return false;
   const target = [searchEls.input, searchEls.button].find((e) => e.getClientRects().length);
   if (!target) return false;
-  searchEls.quiet = true;
-  try { target.focus({ preventScroll: true }); } finally { searchEls.quiet = false; }
+  target.focus({ preventScroll: true });
+  if (select && target === searchEls.input) target.select();
   return true;
 }
 function wireHeaderSearch(header) {
@@ -427,20 +428,12 @@ function wireHeaderSearch(header) {
   const input = header.querySelector('#topbar-search-input');
   const button = header.querySelector('#topbar-search-button');
   const keys = header.querySelector('.topbar-search-keys');
-  searchEls = { box, input, button, keys, quiet: false };
-  const hand = () => {
-    const text = input.value;
-    input.value = ''; // what is typed lives in the window's own field from here
-    searchState.open?.(text);
-  };
-  input.addEventListener('focus', () => { if (!searchEls.quiet) hand(); });
-  input.addEventListener('click', hand); // already focused (the window just closed): a press opens it again
-  input.addEventListener('input', hand);
-  input.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') input.blur();
-    else if (event.key === 'Enter') { event.preventDefault(); hand(); }
+  searchEls = { box, input, button, keys };
+  // The field is a real one: you type in it and the results drop down under it (search-dropdown.js, loaded when the box is drawn).
+  import('./search-dropdown.js').then(({ attachSearchDropdown }) => {
+    if (searchEls?.box === box) attachSearchDropdown({ box, input, config: () => searchState.drop || null, keys: () => searchState.keys });
   });
-  button.addEventListener('click', () => { if (!searchEls.quiet) searchState.open?.(''); });
+  button.addEventListener('click', () => searchState.open?.(''));
   paintHeaderSearch();
 }
 
@@ -1605,6 +1598,7 @@ async function startNotifications() {
   let seenPersonTheme; // undefined until the first 'mode' event says which theme this person has
   let connected = false;
   let source = null;
+  let presenceTimer = 0;
   const connect = () => {
     source = new EventSource('/api/notifications/stream');
     const src = source;
@@ -1634,6 +1628,7 @@ async function startNotifications() {
     src.addEventListener('open', () => {
       if (connected) {
         document.dispatchEvent(new CustomEvent('app:modules-changed')); // one may have been turned on or off while it was down
+        document.dispatchEvent(new CustomEvent('app:presence')); // and people may have moved
         fetch('/api/branding').then((r) => (r.ok ? r.json() : null)).then((b) => b && setEnvironmentMode(b.themeMode, b.themeVersion)).catch(() => {});
         loadAccountMode(true);
       }
@@ -1641,6 +1636,12 @@ async function startNotifications() {
     });
     // A module was installed, turned on or off, rolled back or removed: the space's bar asks again (canvas.js).
     src.addEventListener('modules', () => document.dispatchEvent(new CustomEvent('app:modules-changed')));
+    // Someone came, left, moved or joined the call somewhere: one nudge on the document, so the left column, Today's cards and the
+    // space page each read who is where again (GET /api/presence). Runs of them become one; a page out of view reads when it returns.
+    src.addEventListener('presence', () => {
+      if (presenceTimer || document.hidden) return;
+      presenceTimer = setTimeout(() => { presenceTimer = 0; document.dispatchEvent(new CustomEvent('app:presence')); }, 400);
+    });
     // Someone asked you into a private conversation: join, or decline.
     src.addEventListener('invite', (ev) => {
       try {

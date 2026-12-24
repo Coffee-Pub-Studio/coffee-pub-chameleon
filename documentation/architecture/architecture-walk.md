@@ -1,0 +1,53 @@
+# The shared walk
+
+**Audience:** a developer changing how Today, Search or a project's Dashboard read objects, or a module author who wants to know how a kind of object gets onto them.
+
+Today, Search and the Dashboard all need the same thing: the objects a person may read, in the spaces they may enter, as short summaries. They read it through one piece, `server/today-walk.js` ("the walk is Today's", [plan-project-dashboard](../plans/plan-project-dashboard.md), "Where its data comes from"). This page is its shape and the reasons. The contracts are in [api-today](../api/api-today.md), [api-search](../api/api-search.md) and [api-dashboard](../api/api-dashboard.md).
+
+## A read at request time, not data pushed by modules
+
+No module sends Today, Search or the Dashboard anything. There is no registry that modules write to, no index and no copy of anyone's data. When a page asks, the server reads the modules' stored objects itself, works out the answer and sends it. Nothing is read when nobody asks, and no module code runs.
+
+## A module joins by its manifest
+
+Core names no module. A kind of object takes part because its `module.json` says so, under `refs.produces[]` ([api-modules](../api/api-modules.md), "`refs.produces`"):
+
+- `summary` maps the stored fields to the summary's fields: `title`, `subtitle`, `when`, `end`, `allDay`, `done`, `doneAt`, `category`, `place`, `text` and the others in that list.
+- `summary.done` says which stored field is "done". Work for Today's overdue and due rows, the Dashboard's work split, its areas and its pace all need it. `doneAt` makes the object done once a time has passed.
+- `dated` says the kind's objects have days (and a repeat), so Today can list them on their day.
+- `today` says what the kind gives: `on`, `due`, `answer`, `people`, `finished` and `ready` ([api-today](../api/api-today.md), "The manifest's `today` block").
+- `summary.text` makes a kind's own words searchable.
+
+A module installed later, or uploaded, takes part the same way, with no change to core. A kind with none of these gives nothing. A bad block refuses the install, so the walk never meets one.
+
+## What the walk does
+
+`makeWalk(deps)` gives each reader the same pieces. The main one is `walk(user, { only, kinds }, visit)`: for every readable object of the wanted kinds it calls `visit.row` once, and `visit.door` once for each module the person may read in a space. Each reader chooses what it keeps:
+
+- **Today** (`server/today.js`) walks every space the person may enter, for the kinds with a `today` block.
+- **Search** (`server/search.js`) walks the same spaces for every kind, with the objects' own words for kinds that name `summary.text`, and the person's own objects that are in no space.
+- **The Dashboard** (`server/space-dashboard.js`) walks one space twice: as Today does, for the person (the You card), and for everyone's objects there (the project's state, who is on what, what needs attention).
+
+Because they share the walk, they cannot disagree about what a person may see.
+
+## Who sees what
+
+The scoping is done in the walk, per person, and no reader decides it again:
+
+- Only spaces the person may enter, and only modules on there that their role reads (`readableSpacesOf`, `refScope`).
+- A stored field kept from the person (`hiddenFor`) is never read, so a summary, a title or a snippet cannot carry it.
+- A copy whose original the person may not see is left out (`copySight`), and a copy and its original count once.
+
+A space they cannot enter, or a module their role cannot read, gives nothing to any reader.
+
+## The row cache
+
+Reading every object of every kind on every request would be slow, so `keptRows` keeps a kind's summaries for one place (a space, the environment or the person's own) with `moduleData.memo`. A kept set is thrown away when that module's data in that place is written, when the module's version, the kind's key or its `today` block change, or after 10 minutes at most (`KEEP_MS`). The summaries are made after the person's hidden fields are taken out, and the list of those fields is part of what the kept set is checked against, so one person's set is never handed to someone who may read more or less. A library's files are never kept, since which of them a person may see is theirs alone. Rows that carry the objects' own words are kept apart, so Today and the Dashboard never hold them.
+
+## The limit
+
+One request looks at no more than 50,000 stored objects (`SCAN_MAX`) when it is a search or reads what changed. Past it the rest is not read; Search says so with `cut`.
+
+## Checked
+
+`tools/check-today.mjs`, `tools/check-search.mjs` and `tools/check-space-dashboard.mjs`. This page was written from `server/today-walk.js`, `server/search.js` and `server/space-dashboard.js` on `90a875cf`, read as code. The checks were not run for it.

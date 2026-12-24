@@ -214,8 +214,15 @@ Once the picked demo is in the environment, **Add demo space** gives way to two 
   A demo person who is in a real space, or who moderates one, or who another demo uses, is kept, and the report says why.
 
 Neither touches a real space or account. A space with the demo's name that was not made by a demo stops either one before
-anything changes. There is no nightly reset in the console yet; a demo site that must reset every night runs the seeder on
-a schedule (see [The demo seeder and the checks](../architecture/architecture-demo-site.md)).
+anything changes.
+
+To reset the demos of an environment every night, open that environment in the console and turn on **Reset demos every
+night**. It is off until you turn it on, and it is set for each environment. Once a night, at the hour the server is told
+to use (3 in the morning, server time, unless `DEMO_RESET_HOUR` says another whole hour from 0 to 23), the server resets
+every demo in that environment the way **Reset demo** does, but turns no module on. The demo people get new passwords
+that nobody is shown. Each run writes one line in the host's server log. A server that is off during that hour skips the
+night. A server without environments has no console, so it uses a scheduled run of the seeder instead (see
+[The demo seeder and the checks](../architecture/architecture-demo-site.md)).
 
 ## Update it later
 

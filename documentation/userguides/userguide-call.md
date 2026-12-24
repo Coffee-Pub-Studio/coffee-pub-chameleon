@@ -160,6 +160,8 @@ Videos in the pop-out keep playing when the main window is minimised or covered 
 If an owner pulls you into an aside or a private conversation, or back again, you stay on the call if you were on
 it. If you were not on the call, you arrive out of it.
 
+When you are in a private conversation and an owner pulls everyone back, a card says "You are being pulled back to <space> in..." and counts down from 10, so nobody is cut off mid-sentence. It has no cancel: it is the owner's call. Choose **Go now** to skip the wait and go back at once.
+
 Push to talk does nothing while you are not on the call.
 
 A role without **See and join the conference** enters with the conference closed and cannot open it: the
@@ -325,7 +327,7 @@ used when you come back, if your camera comes back on.
 
 Everyone on the call sees you as away, including anyone who joins, reloads or reconnects after you went away.
 
-Click the button again to come back. What you hear comes back (unless you had muted it with deafen), and only the
+Click the button again to come back. The button follows your click at once, even while the microphone and camera are still being switched. What you hear comes back (unless you had muted it with deafen), and only the
 microphone and camera that were on before come back on. If you joined the call while away, your microphone comes on
 when you come back, unless you use push to talk. Leaving the call while away ends it: nobody sees you as away any
 more.
@@ -392,6 +394,8 @@ To run Chameleon without browser bars, install it as an app:
 - **iPhones and iPads.** **Share, Add to Home Screen**.
 
 A hint under **Join the call** in the narrow layout says which applies to your browser.
+
+The installed app carries your environment's name and icon (the product's own mark when the environment has set none) and takes its colours from the environment's theme. Pressing and holding its icon, where your phone or computer offers shortcuts, lists **Today** and **Home**. The app is the same pages in their own window: it keeps nothing for use offline, and it needs a connection.
 
 Guests can't install Chameleon. On a guest link (and the windows popped out from it) there is no install hint and
 no install line in the settings, and the browser itself does not offer to install.

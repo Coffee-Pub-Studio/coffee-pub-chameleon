@@ -5,7 +5,7 @@ space, the "since you left" mark, the manifest's `ready` line and the checks), e
 its row in the left column, the shared pieces and the Design System entry, the phone) and content-manager (the API, design
 theme and user guide pages once each step lands). Module agents add their own `ready` line later.
 
-**Status:** Decided by Thomas, 2026-12-21. Steps 1 to 8 are built and merged (#1972 to #1990); what is left is step 9 and
+**Status:** Decided by Thomas, 2026-12-21. Steps 1 to 8 are built and merged (#1972 to #1990) and documented ([api-dashboard](../api/api-dashboard.md), [userguide-dashboard](../userguides/userguide-dashboard.md), [architecture-walk](../architecture/architecture-walk.md); content-manager, 2026-12-23, read as code). The head is now the shared project header, the same as Today's cards (#2002), and its faces follow who is here live (#2014); what is left is step 9 and
 "Decided: what a project opens with", below. Thomas's words the same day: "a project version of the 'today'
 page, but not specific to the user, specific to the project. It would be the landing page and we'd call it 'dashboard'."
 He answered eight open questions (decisions 4 to 11). Later that day he set how the page thinks: "For me it is what is the

@@ -86,6 +86,7 @@ export function pickObjects(options, deps, doc = document) {
       const el = pickRow(w.make, {
         icons: [s.icon, kindIcon.get(`${mod}:${s.ref.kind}`), s.module && s.module.icon],
         color: s.color,
+        number: s.number,
         title: s.title,
         sub: s.subtitle,
         meta: s.kindName || (s.module && s.module.name) || '',

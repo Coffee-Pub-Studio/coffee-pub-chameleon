@@ -62,7 +62,7 @@ export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', 
     spaceNav.showPlaces(columnPlaces({ destinations: destinationsNow(), needs: today ? today.needs.length : null, current: allSelected ? '' : place, choice: placeChoiceNow(doc) }));
     const openId = open();
     const seen = presenceNow();
-    setHeaderSearch({ shown: !spaceNav.el.hidden || spaceNav.isDrawer(), keys: searchKeysOn() ? formatHotkey(SEARCH_KEY) : '', spoken: isMac ? 'Meta+K' : 'Control+K', open: (text) => search(text) });
+    setHeaderSearch({ shown: !spaceNav.el.hidden || spaceNav.isDrawer(), keys: searchKeysOn() ? formatHotkey(SEARCH_KEY) : '', spoken: isMac ? 'Meta+K' : 'Control+K', open: (text, only) => search(text, only), drop: dropConfig });
     listenIn(doc);
     const { list, joins } = columnSpaces({ spaces: seen?.spaces, users: seen?.users, rows: today?.spaces, needs: today?.needs });
     spacesNow = list;
@@ -88,18 +88,28 @@ export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', 
   let spacesNow = []; // the projects as last painted, for the ones found by name
   let searching = null; // the search window while it is open
   const searchKeysOn = () => !callKeys().includes(SEARCH_KEY);
+  // What the dropdown under the header's field needs: the same search, the same ways of opening a result, and the window for more.
+  const dropConfig = {
+    search: (q, { space, signal }) => api('GET', `/api/search?${new URLSearchParams({ q, ...(space ? { space } : {}) })}`, undefined, undefined, signal),
+    spaces: () => spacesNow,
+    get words() { return { one: word('space'), many: word('space', { many: true }) }; },
+    onOpen: (ref, how) => (ref.scope === 'person' ? openOwn(ref, [open(), ...spacesNow.map((p) => p.id)].filter(Boolean), how) : openRef(ref, how)),
+    onSpace: (p, { newTab }) => { if (newTab) window.open(p.href, '_blank', 'noopener'); else pickSpace(p.id); },
+    openFull: (text, only) => search(text, only),
+  };
   // `text`: what was typed in the header's box, already in the window's field, the caret after it.
-  function search(text = '') {
+  function search(text = '', only = null) {
     if (searching) { searching.input.focus(); if (!text) searching.input.select(); return; }
     // The keyboard goes back to the header's box (its button on a phone), else, out of the phone's menu (which closes under the
     // window), to the menu's button.
     if (!headerSearchFocus() && spaceNav.isDrawer()) closeNavMenu({ focus: true });
     searching = openSearch({
       value: text,
+      only,
       doc: spaceNav.el.ownerDocument,
       spaces: () => spacesNow,
       words: { one: word('space'), many: word('space', { many: true }) },
-      search: (q, { space, signal }) => api('GET', `/api/search?${new URLSearchParams({ q, ...(space ? { space } : {}) })}`, undefined, undefined, signal),
+      search: dropConfig.search,
       onOpen: (ref, how) => (ref.scope === 'person' ? openOwn(ref, [open(), ...spacesNow.map((p) => p.id)].filter(Boolean), how) : openRef(ref, how)),
       onSpace: (p, { newTab }) => { if (newTab) window.open(p.href, '_blank', 'noopener'); else pickSpace(p.id); },
       onClose: () => { searching = null; },
@@ -118,7 +128,7 @@ export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', 
       if (spaceNav.el.hidden && !spaceNav.isDrawer()) return; // no column here (an aside, a guest)
       if (!searching && windowOpen(doc)) return;
       event.preventDefault();
-      search();
+      if (searching || !headerSearchFocus({ select: true })) search(); // the header's field takes the keys; on a phone the window
     });
   }
   let asking = 0;
@@ -146,6 +156,9 @@ export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', 
   window.addEventListener('storage', (event) => { if (event.key === PLACES_KEY) paint(); });
   // Back in view: Today and presence again, so the order is what it is now.
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+  // Someone came, left or moved (brand.js, the notification stream): the counts and faces are Today's rows and the order is
+  // Today's, so Today and the people are read again (a page with its own copy of the people reads that itself, space.js).
+  document.addEventListener('app:presence', () => refresh());
   spaceNav.setSpaceActions({
     onOpenSpace: (p) => pickSpace(p.id),
     onAllSpaces: () => showAllSpaces(),

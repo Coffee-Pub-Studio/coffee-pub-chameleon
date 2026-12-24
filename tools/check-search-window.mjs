@@ -8,7 +8,7 @@
  *      were searched, the count in words, a row's end.
  *   2. In Chromium (SKIPPED, said so, when there is none; it is not a pass), on the screenshot seed as a member of two trips, with tasks
  *      and notes added, at 1280 and on a 390 touch screen:
- *        - the row is the Today card's first and Ctrl+K opens the window; focus is in the field; one character asks nothing; the trips
+ *        - the box is a field you type in (focusing it opens nothing), its dropdown, and Ctrl+K focuses it; Open full search opens the window; focus is in its field; one character asks nothing; the trips
  *          found by name, Yours and a group for each trip come in that order, each a named group of options;
  *        - a word only in a note's text finds it with its line, the word marked, and markup in a note is text;
  *        - Down and Up go through every group, Enter opens the task in its trip, Escape closes and focus is back on the row;
@@ -136,13 +136,23 @@ else {
         tab, send, key,
         ctrlK: () => key('k', { code: 'KeyK', mods: 2 }),
         isOpen: () => tab.eval(`Boolean(document.querySelector('dialog.sdk-dialog-search[open]'))`),
+        // The window from the header's box: Ctrl+K focuses the box, the words drop their results down, and the last row of them, Open full search, opens it.
+        openWin: async (text = 'zz') => {
+          await key('k', { code: 'KeyK', mods: 2 });
+          await waitForPage(tab, `document.activeElement && document.activeElement.id === 'topbar-search-input'`, { what: 'the box focused by Ctrl+K' });
+          await send('Input.insertText', { text });
+          await waitForPage(tab, `document.querySelectorAll('.topbar-search-drop [role="option"]').length > 0 && !document.querySelector('.topbar-search-drop').hidden && document.querySelector('.topbar-search-drop [aria-busy]') === null`, { what: 'the dropdown' });
+          for (let i = 0; i < 20; i += 1) await key('ArrowDown');
+          await key('Enter');
+          await waitForPage(tab, `Boolean(document.querySelector('dialog.sdk-dialog-search[open]'))`, { what: 'the window, from Open full search' });
+        },
         type: async (text) => {
           await tab.eval(`(() => { const i = document.querySelector('.sdk-dialog-search input'); i.focus(); i.select(); return 1; })()`);
           if (text) await send('Input.insertText', { text }); else await key('Backspace');
-          await waitForPage(tab, `(() => { const s = document.querySelector('.sdk-dialog-search [role="status"]').textContent; return ${text.length < 2 ? "document.querySelector('.sdk-pick-status').textContent.startsWith('Type at least')" : 's.length > 0'}; })()`, { what: `the search for "${text}" to settle` });
+          await waitForPage(tab, `(() => { const s = document.querySelector('.sdk-dialog-search [role="status"]').textContent; return ${text.length < 2 ? "document.querySelector('.sdk-dialog-search .sdk-pick-status').textContent.startsWith('Type at least')" : 's.length > 0'}; })()`, { what: `the search for "${text}" to settle` });
         },
         said: () => tab.eval(`document.querySelector('.sdk-dialog-search [role="status"]').textContent`),
-        groups: () => tab.eval(`[...document.querySelectorAll('.sdk-pick-list [role="group"]')].map((g) => [document.getElementById(g.getAttribute('aria-labelledby')).querySelector('.sdk-pick-group-name').textContent, [...g.querySelectorAll('[role="option"]')].map((r) => (r.querySelector('.sdk-row-title') || r).textContent)])`),
+        groups: () => tab.eval(`[...document.querySelectorAll('.sdk-dialog-search .sdk-pick-list [role="group"]')].map((g) => [document.getElementById(g.getAttribute('aria-labelledby')).querySelector('.sdk-dialog-search .sdk-pick-group-name').textContent, [...g.querySelectorAll('[role="option"]')].map((r) => (r.querySelector('.sdk-row-title') || r).textContent)])`),
         active: () => tab.eval(`(() => { const i = document.querySelector('.sdk-dialog-search input'); const e = document.getElementById(i.getAttribute('aria-activedescendant')); return e && e.classList.contains('active') ? (e.querySelector('.sdk-row-title') || e).textContent : null; })()`),
         focus: () => tab.eval(`document.activeElement && document.activeElement.id`),
       };
@@ -154,18 +164,25 @@ else {
       assert.equal(await p.tab.eval(`Boolean(document.querySelector('#space-nav-search'))`), false, 'no Search row in the rail');
       assert.deepEqual(await p.tab.eval(`(() => { const b = document.querySelector('#topbar-search'); const i = b.querySelector('input'); const r = b.getBoundingClientRect(); const bar = document.querySelector('.topbar').getBoundingClientRect(); return [b.parentElement.id === 'topbar' || b.parentElement.classList.contains('topbar'), b.querySelector('.sdk-search') !== null && i.closest('.sdk-search') !== null, b.querySelector('.topbar-search-keys').textContent, i.placeholder, Math.abs((r.left + r.right) / 2 - bar.width / 2) < 4, [...b.querySelectorAll('[data-slot]')].map((e) => e.dataset.slot + e.hidden + e.children.length)]; })()`), [true, true, 'Ctrl+K', 'Search', true, ['leadtrue0', 'tailtrue0']], 'a field in the header\'s middle, centred, the shared search field with its keys inside, and two empty slots (a chip before, filters after)');
       await p.tab.click('#topbar-search-input');
-      await waitForPage(p.tab, p.isOpen, { what: 'the window' });
-      assert.deepEqual(await p.tab.eval(`(() => { const d = document.querySelector('.sdk-dialog-search'); const i = d.querySelector('input'); return [d.matches(':modal'), document.activeElement === i, i.getAttribute('role'), document.getElementById(i.getAttribute('aria-describedby')).textContent.length > 0, i.placeholder]; })()`), [true, true, 'combobox', true, 'Search your trips']);
+      await sleep(300);
+      assert.deepEqual([await p.isOpen(), await p.focus()], [false, 'topbar-search-input'], 'focusing the box opens nothing: it is a field you type in');
+      await p.send('Input.insertText', { text: 'zel' });
+      await waitForPage(p.tab, `document.querySelectorAll('.topbar-search-drop [role="option"]').length > 1`, { what: 'the dropdown' });
+      assert.deepEqual(await p.tab.eval(`(() => { const i = document.querySelector('#topbar-search-input'); const pa = document.querySelector('.topbar-search-drop'); const o = [...pa.querySelectorAll('[role="option"]')]; return [document.activeElement === i, i.getAttribute('role'), i.getAttribute('aria-expanded'), pa.querySelector('[role="listbox"]') !== null, pa.classList.contains('sdk-popover-dense'), o[0].classList.contains('active'), i.getAttribute('aria-activedescendant') === o[0].id, o[o.length - 1].textContent.startsWith('Open full search')]; })()`), [true, 'combobox', 'true', true, true, true, true, true], 'a combobox: the field keeps focus, the first row is highlighted, the last row opens the window');
+      for (let i = 0; i < 20; i += 1) await p.key('ArrowDown');
+      await p.key('Enter');
+      await waitForPage(p.tab, p.isOpen, { what: 'the window, from Open full search' });
+      assert.deepEqual(await p.tab.eval(`(() => { const i = document.querySelector('.sdk-dialog-search input'); return [i.value, i.selectionStart === 3, document.activeElement === i, document.querySelector('#topbar-search-input').value]; })()`), ['zel', true, true, ''], 'what was typed is in the window\'s field, the caret after it; the box keeps nothing');
       await p.key('Escape');
-      assert.deepEqual([await p.isOpen(), await p.focus()], [false, 'topbar-search-input']);
-      await p.tab.eval(`(() => { document.activeElement.blur(); const i = document.querySelector('#topbar-search-input'); i.value = 'zel'; i.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()`);
-      await waitForPage(p.tab, p.isOpen, { what: 'the window, from typing in the box' });
-      assert.deepEqual(await p.tab.eval(`(() => { const i = document.querySelector('.sdk-dialog-search input'); return [i.value, i.selectionStart === 3, document.activeElement === i, document.querySelector('#topbar-search-input').value]; })()`), ['zel', true, true, ''], 'what was typed is in the window\'s field, the caret after it, and the box keeps nothing');
-      await p.key('Escape');
+      assert.deepEqual([await p.isOpen(), await p.focus()], [false, 'topbar-search-input'], 'Escape closes the window and the keyboard is back on the box');
     });
-    await test('Ctrl+K opens it once; one character asks nothing', async () => {
+    await test('Ctrl+K focuses the box; the window opens from it once; one character asks nothing', async () => {
+      await p.tab.eval(`document.activeElement.blur()`);
       await p.ctrlK();
-      await waitForPage(p.tab, p.isOpen, { what: 'the window' });
+      assert.deepEqual([await p.isOpen(), await p.focus()], [false, 'topbar-search-input'], 'Ctrl+K puts the caret in the box');
+      await p.key('Escape');
+      await p.tab.eval(`(() => { const i = document.querySelector('#topbar-search-input'); i.value = ''; return 1; })()`);
+      await p.openWin();
       await p.ctrlK();
       assert.equal(await p.tab.eval(`document.querySelectorAll('dialog[open]').length`), 1);
       await p.tab.eval(`(() => { const f = window.fetch; window.__asked = 0; window.fetch = (u, o) => { if (String(u).startsWith('/api/search')) window.__asked += 1; return window.__failSearch ? Promise.reject(new Error('off')) : f(u, o); }; return 1; })()`);
@@ -196,14 +213,14 @@ else {
       assert.equal(await p.active(), 'Mine', 'and stops at the first');
       for (let i = 0; i < 9; i += 1) await p.key('ArrowDown');
       assert.equal(await p.active(), '2 more in Lisbon in autumn', 'the last');
-      assert.equal(await p.tab.eval(`(() => { const r = document.querySelector('.sdk-pick-row.active').getBoundingClientRect(); const l = document.querySelector('.sdk-pick-list').getBoundingClientRect(); return r.top >= l.top - 1 && r.bottom <= l.bottom + 1; })()`), true);
+      assert.equal(await p.tab.eval(`(() => { const r = document.querySelector('.sdk-dialog-search .sdk-pick-row.active').getBoundingClientRect(); const l = document.querySelector('.sdk-dialog-search .sdk-pick-list').getBoundingClientRect(); return r.top >= l.top - 1 && r.bottom <= l.bottom + 1; })()`), true);
     });
     await test('More in: that trip alone, in full; the chip\'s x, or Backspace in an empty field, searches all again', async () => {
       await p.type('zellige');
       await p.tab.click('.sdk-pick-more');
       await waitForPage(p.tab, async () => (await p.groups()).length === 1, { what: 'one group' });
       assert.deepEqual((await p.groups()).map((g) => [g[0], g[1].length]), [['Lisbon in autumn', 7]]);
-      assert.equal(await p.tab.eval(`document.querySelector('.sdk-pick-only').textContent`), 'In Lisbon in autumn');
+      assert.equal(await p.tab.eval(`document.querySelector('.sdk-dialog-search .sdk-pick-only').textContent`), 'In Lisbon in autumn');
       assert.equal(await p.tab.eval(`document.activeElement === document.querySelector('.sdk-dialog-search input')`), true);
       await p.tab.click('.sdk-pick-only .sdk-chip-x');
       await waitForPage(p.tab, async () => (await p.groups()).length === 3, { what: 'every group again' });
@@ -211,14 +228,14 @@ else {
       await waitForPage(p.tab, async () => (await p.groups()).length === 1, { what: 'one group' });
       await p.type('');
       await p.key('Backspace');
-      assert.equal(await p.tab.eval(`document.querySelector('.sdk-pick-only').hidden`), true);
+      assert.equal(await p.tab.eval(`document.querySelector('.sdk-dialog-search .sdk-pick-only').hidden`), true);
     });
     await test('a word only in a note\'s text: its line, the word marked, its markup as text', async () => {
       await p.type('QUAGGA');
-      assert.deepEqual(await p.tab.eval(`(() => { const l = document.querySelector('.sdk-pick-line'); return [l.textContent, [...l.querySelectorAll('mark')].map((m) => m.textContent), l.querySelectorAll('b').length]; })()`), ['Ask for <b>Ana</b>: the quagga tin is hers.', ['quagga'], 0]);
-      assert.match(await p.tab.eval(`document.querySelector('.sdk-pick-help').textContent`), /the words inside .*notes.*found by title\./);
+      assert.deepEqual(await p.tab.eval(`(() => { const l = document.querySelector('.sdk-dialog-search .sdk-pick-line'); return [l.textContent, [...l.querySelectorAll('mark')].map((m) => m.textContent), l.querySelectorAll('b').length]; })()`), ['Ask for <b>Ana</b>: the quagga tin is hers.', ['quagga'], 0]);
+      assert.match(await p.tab.eval(`document.querySelector('.sdk-dialog-search .sdk-pick-help').textContent`), /the words inside .*notes.*found by title\./);
       await p.type('shelf');
-      assert.deepEqual(await p.tab.eval(`[document.querySelectorAll('.sdk-pick-line').length, document.querySelector('.sdk-row-title mark').textContent]`), [0, 'shelf'], 'found by its title: no line, the title marked');
+      assert.deepEqual(await p.tab.eval(`[document.querySelectorAll('.sdk-dialog-search .sdk-pick-line').length, document.querySelector('.sdk-row-title mark').textContent]`), [0, 'shelf'], 'found by its title: no line, the title marked');
     });
     await test('nothing found, and a search that fails, say so; Enter then asks again', async () => {
       await p.type('qqxxqq');
@@ -247,8 +264,7 @@ else {
       await q.ctrlK();
       assert.equal(await q.isOpen(), false, 'a press something else took');
       await q.tab.eval(`document.removeEventListener('keydown', window.__take, true)`);
-      await q.ctrlK();
-      await waitForPage(q.tab, q.isOpen, { what: 'the window' });
+      await q.openWin();
       await q.type('kyoto zellige');
       await q.key('Enter');
       await waitForPage(q.tab, `location.pathname === '/' && !location.hash && document.querySelector('.space-nav-current-list')?.getAttribute('aria-label') === 'Kyoto in spring'`, { what: 'the trip on the space page' });
@@ -266,9 +282,9 @@ else {
       await m.tab.click('#topbar-search-button');
       await waitForPage(m.tab, m.isOpen, { what: 'the sheet' });
       await m.type('zellige');
-      assert.deepEqual(await m.tab.eval(`(() => { const d = document.querySelector('.sdk-dialog-search'); const r = d.getBoundingClientRect(); const h = (s) => Math.min(...[...d.querySelectorAll(s)].map((e) => e.getBoundingClientRect().height)); return [r.width === innerWidth, r.height === innerHeight, h('.sdk-pick-row') >= 44, h('input') >= 44, d.scrollWidth <= innerWidth && document.querySelector('.sdk-pick-list').scrollWidth <= document.querySelector('.sdk-pick-list').clientWidth]; })()`), [true, true, true, true, true]);
+      assert.deepEqual(await m.tab.eval(`(() => { const d = document.querySelector('.sdk-dialog-search'); const r = d.getBoundingClientRect(); const h = (s) => Math.min(...[...d.querySelectorAll(s)].map((e) => e.getBoundingClientRect().height)); return [r.width === innerWidth, r.height === innerHeight, h('.sdk-pick-row') >= 44, h('input') >= 44, d.scrollWidth <= innerWidth && document.querySelector('.sdk-dialog-search .sdk-pick-list').scrollWidth <= document.querySelector('.sdk-dialog-search .sdk-pick-list').clientWidth]; })()`), [true, true, true, true, true]);
       await m.type('quagga');
-      assert.equal(await m.tab.eval(`(() => { const k = document.querySelector('.sdk-pick-line mark').getBoundingClientRect(); const l = document.querySelector('.sdk-pick-line').getBoundingClientRect(); return k.right <= l.right; })()`), true, 'the word found is on the line\'s visible part');
+      assert.equal(await m.tab.eval(`(() => { const k = document.querySelector('.sdk-dialog-search .sdk-pick-line mark').getBoundingClientRect(); const l = document.querySelector('.sdk-dialog-search .sdk-pick-line').getBoundingClientRect(); return k.right <= l.right; })()`), true, 'the word found is on the line\'s visible part');
       await m.tab.click('.sdk-dialog-search .sdk-dialog-close');
       assert.deepEqual([await m.isOpen(), await m.focus()], [false, 'topbar-search-button']);
     });
