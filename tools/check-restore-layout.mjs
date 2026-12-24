@@ -120,23 +120,27 @@ try {
     return tab;
   };
   // Entering lands on the Dashboard (plan-project-dashboard.md, decision 2): its row is the one current, the canvas is not drawn, and the
-  // workspace the visit opens on waits behind it (#canvas[data-workspace], what Continue and a row bring back).
-  const landed = async (tab) => {
+  // workspace the visit opens on waits behind it (#canvas[data-workspace], what Continue and a row bring back). `on`: the workspace it lands on instead, the
+  // person's own remembered one or what the space opens on ("What a project opens with"; check-opens-on-page holds which).
+  const landed = async (tab, on = null) => {
+    if (on) await tab.waitFor(`#canvas[data-workspace="${on}"]`); // a slow reload is still drawing
     const d = await tab.eval(`({ dash: !document.getElementById('space-dashboard').hidden, row: document.getElementById('space-dashboard-row')?.getAttribute('aria-current') || '', rows: document.querySelectorAll('#layout-tabs [data-layout-tab][aria-current]').length, canvas: getComputedStyle(document.getElementById('canvas')).display })`);
-    assert.deepEqual(d, { dash: true, row: 'page', rows: 0, canvas: 'none' }, 'entering lands on the Dashboard');
+    // A phone's rows are drawn when its drawer opens, so there the canvas says it.
+    if (on) assert.deepEqual([d.dash, d.row, d.rows <= 1, await shown(tab)], [false, '', true, on], `entering lands on ${on}`);
+    else assert.deepEqual(d, { dash: true, row: 'page', rows: 0, canvas: 'none' }, 'entering lands on the Dashboard');
   };
-  const enter = async (as) => {
+  const enter = async (as, on = null) => {
     const tab = await open(`/#join=${ctx.trip}`, as, 1440); // the left nav's list holds every tab (it scrolls; nothing folds)
     await tab.waitFor('#layout-tabs [data-layout-tab]');
     await sleep(1500); // the restored tab is pressed once the layouts are read
-    await landed(tab);
+    await landed(tab, on);
     return tab;
   };
-  const reload = async (tab) => {
+  const reload = async (tab, on = null) => {
     await tab.cdp.send('Page.reload', {}, tab.sid);
     await tab.waitFor('#layout-tabs [data-layout-tab]');
     await sleep(1500);
-    await landed(tab);
+    await landed(tab, on);
   };
   // The left nav holds no module rows (Thomas, 2026-12-04): no module row or group, and what is in the workspaces' list is only the
   // Dashboard's row first (plan-project-dashboard.md, step 5) and the workspaces (their rows, faces, chevrons and the note), and
@@ -186,14 +190,14 @@ try {
     assert.equal(await shown(tab), 'calendar');
     assert.equal(await puts(tab), 1, 'one write for the press');
     assert.equal((await layoutsAs('mia')).last, 'calendar');
-    await reload(tab);
+    await reload(tab, 'calendar');
     assert.equal(await shown(tab), 'calendar', 'the last layout, over the first tab (conference)');
     assert.equal(await puts(tab), 0, 'no write on restore');
     const ws = (await layoutsAs('mia')).shared.find((l) => l.name === 'Working view').id;
     await tab.click(`[data-layout-tab=${ws}]`);
     await sleep(600);
     assert.equal((await layoutsAs('mia')).last, ws, 'to the shared Workspace is a change too');
-    await reload(tab);
+    await reload(tab, ws);
     assert.equal(await shown(tab), ws, 'a last shared workspace is not pushed to the first tab');
     assert.equal(await puts(tab), 0);
   });
@@ -224,7 +228,7 @@ try {
     const id = made.json.workspace.id;
     assert.equal((await api('mia', 'PUT', `/api/spaces/${ctx.trip}/workspaces/${id}/arrangement`, { arrangement: { open: ['budget'], placed: true, mode: 'panel', modules: { budget: { mode: 'dock', dockW: 360 } } } })).status, 200, 'its own arrangement');
     assert.equal((await api('mia', 'PUT', `/api/spaces/${ctx.trip}/last-layout`, { layout: id })).status, 200);
-    const tab = await enter('mia');
+    const tab = await enter('mia', id);
     assert.equal(await shown(tab), id, 'her workspace is opened as last');
     assert.deepEqual(await tab.eval(`[...document.querySelectorAll('.module-docked[data-module]')].map((s) => s.dataset.module)`), ['budget'], 'with its own arrangement');
     assert.equal(await puts(tab), 0);
@@ -263,7 +267,7 @@ try {
     assert.equal(s.areas, 1, 'one\'s own, a first visit: one empty area');
     assert.ok(s.choices > 0, 'with the chooser');
     assert.deepEqual(s.modules, [], 'and nothing else on the canvas');
-    await reload(tab);
+    await reload(tab, 'conference'); // a Gaming space opens on the Conference
     await toTab(tab, ws);
     s = await state(tab);
     assert.deepEqual([s.areas, s.modules, s.placed], [1, [], false], 'back with nothing chosen: the empty area and its chooser again');
@@ -274,13 +278,13 @@ try {
     assert.equal(s.modules.length, 1);
     assert.equal(s.placed, true, 'remembered as a choice');
     const chosen = s.modules[0];
-    await reload(tab);
+    await reload(tab, 'conference'); // a Gaming space opens on the Conference
     await toTab(tab, ws);
     s = await state(tab);
     assert.deepEqual([s.areas, s.modules], [0, [chosen]], 'after a reload: the chosen module, no chooser');
     await tab.eval(`document.querySelector('.module-docked[data-module=${JSON.stringify(chosen)}] .mf-close-btn').click()`);
     await sleep(800);
-    await reload(tab);
+    await reload(tab, 'conference'); // a Gaming space opens on the Conference
     await toTab(tab, ws);
     s = await state(tab);
     assert.deepEqual([s.areas, s.modules], [0, []], 'closed again: their own arrangement, a blank canvas, not the area');
@@ -505,7 +509,7 @@ try {
     assert.equal((await api('mia', 'PUT', `/api/spaces/${ctx.trip}/last-layout`, { layout: 'conference' })).status, 200, 'she starts on the Conference');
     const tab = await open(`/#join=${ctx.trip}`, 'mia', 390);
     await tab.cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: KEYHOOK }, tab.sid);
-    await reload(tab);
+    await reload(tab, 'conference');
     const isOpen = () => tab.eval(`document.getElementById('topbar').classList.contains('menu-open')`);
     const tabBar = () => tab.eval(`[...document.querySelectorAll('#modules-menu .sdk-tabbar-tab')].map((b) => b.dataset.builtin || b.dataset.module)`);
     // Closed: the menu button names the space; no Leave in the tab bar (it is the project card's menu, in the drawer), the nav not drawn.
@@ -569,7 +573,7 @@ try {
     await sleep(300);
     assert.deepEqual([await isOpen(), await tab.eval(`document.activeElement?.id`)], [false, 'nav-toggle'], 'Escape closes it, focus to the menu button');
     // A reload keeps the pick; the fold key was never written here.
-    await reload(tab);
+    await reload(tab, other);
     assert.equal(await shown(tab), other, 'a reload opens the workspace picked last');
     assert.equal(await tab.eval(`window.__navWrites.length`), 0, 'the drawer never writes the fold key');
     await tab.eval(`localStorage.removeItem('app.spaceNav')`);

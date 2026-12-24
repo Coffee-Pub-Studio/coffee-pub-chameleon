@@ -7,7 +7,7 @@
 //
 // The sections, in this order; each code id is also its address fragment (the ids are older than the words, and are kept):
 //   The space's own (the list's first group, headed with the space's name):
-//   details   "Basics": About (the picture, name, description), Welcome note (Write | Preview, How often), Template and
+//   details   "Basics": About (the picture, name, description, template, Opens on), Welcome note (Write | Preview, How often), Template and
 //             Launch link (its address and icon)
 //   members   "People": the members, Who can enter (with People can ask to come in), Waiting to come in, Guests can see
 //             costs, then Links (the invite link and the guest link: actions, at once)
@@ -117,7 +117,7 @@ export const tabLabelOf = (id) => ({
 
 // Which section each saved field lives on (the dirty dots, and the section a refusal opens).
 export const FIELD_TAB = Object.freeze({
-  name: 'details', description: 'details', welcomeNote: 'details', welcomeShow: 'details', welcomeEvery: 'details', template: 'details', link: 'details', linkIcon: 'details', tone: 'details', image: 'details', imageRemoved: 'details',
+  name: 'details', description: 'details', welcomeNote: 'details', welcomeShow: 'details', welcomeEvery: 'details', template: 'details', opensOn: 'details', link: 'details', linkIcon: 'details', tone: 'details', image: 'details', imageRemoved: 'details',
   members: 'members', allowGuests: 'members', entry: 'members', requestAccess: 'members', closed: 'members', guestsSeeHidden: 'members',
   phases: 'phases',
   tabs: 'layout',
@@ -296,6 +296,28 @@ export function layoutRows(tabs, system = [], shared = []) {
   const whole = tabsWhole(tabs);
   return [...whole.order, ...[...here.keys()].filter((id) => !whole.order.includes(id))].filter((id) => here.has(id)).map((id) => ({ id, ...here.get(id), shown: !whole.hide.includes(id) }));
 }
+// Opens on (plan-project-dashboard.md, "What a project opens with"): what entering the space opens on. `rows` is layoutRows();
+// `value` the space's own choice (a workspace's id, 'dashboard', or null for the template's).
+// The choices, [[value, label]]: the template's, the Dashboard, then each workspace in the bar in its order; a chosen one that is
+// not in the bar stays listed, so the field always says what is stored.
+export function opensOnChoices(rows = [], value = null) {
+  const shown = rows.filter((r) => r.shown).map((r) => [r.id, r.name]);
+  const known = !value || value === 'dashboard' || shown.some(([id]) => id === value);
+  return [['', CALL_SAME], ['dashboard', 'Dashboard'], ...shown, ...(known ? [] : [[value, rows.find((r) => r.id === value)?.name || 'A workspace that is gone']])];
+}
+// The template's own choice (`opensOn` as the template holds it: absent, 'dashboard', an id, or { shared: <name> }) as the name a
+// person reads here: the Dashboard when it names none, or one that is not in this space's bar.
+export function templateOpensOn(opensOn, rows = []) {
+  const shared = opensOn && typeof opensOn === 'object' ? String(opensOn.shared || '').toLowerCase() : null;
+  const row = rows.find((r) => r.shown && (shared !== null ? r.kind === 'shared' && r.name.toLowerCase() === shared : r.id === opensOn));
+  return row ? row.name : 'Dashboard';
+}
+// The line under the field: what the template says while the space follows it (`template`: its name, '' while not known), or that
+// the workspace chosen is not in the bar.
+export function opensOnNote(rows = [], value = null, template = '') {
+  if (!value) return template ? `Now: ${template}.` : '';
+  return value === 'dashboard' || rows.some((r) => r.shown && r.id === value) ? '' : "That workspace isn't in the bar, so it opens on the Dashboard.";
+}
 // Pin (show in the bar for everyone) or unpin one workspace (decision 11: the pin is the one control, it writes `tabs.hide`);
 // an id that is not a workspace's is no change.
 export function withLayoutShown(draft = {}, id, on) {
@@ -355,6 +377,8 @@ export function setupPatch(before = {}, after = {}, { phaseIds = null } = {}) {
     patch.welcomeEvery = /^\d{1,6}$/.test(every) ? Number(every) : every;
   }
   if (after.template && after.template !== before.template) patch.template = after.template; // a space always has one: there is no clearing
+  // What entering the space opens on: a workspace's id, 'dashboard', or null for the template's (sent only as a change).
+  if (after.opensOn !== undefined && after.opensOn !== (before.opensOn || null)) patch.opensOn = after.opensOn;
   if (after.profile !== undefined && after.profile !== (before.profile || 'participants')) patch.profile = after.profile;
   if (typeof after.link === 'string' && text(after.link) !== text(before.link)) patch.link = text(after.link);
   if (typeof after.linkIcon === 'string' && after.linkIcon && after.linkIcon !== before.linkIcon) patch.linkIcon = after.linkIcon;
@@ -395,6 +419,7 @@ const PROBLEM_FIELDS = [
   [/welcome note shows/i, 'welcomeShow'],
   [/welcome note/i, 'welcomeNote'],
   [/template/i, 'template'],
+  [/or the Dashboard/i, 'opensOn'],
   [/budget|currenc/i, 'budget'], [/may see/i, 'aiSees'], [/\bAI\b/, 'aiOff'], [/icon/i, 'linkIcon'], [/colou?r/i, 'tone'], [/publish/i, 'publishCalendar'], [/link/i, 'link'], [/member/i, 'members'], [/guest/i, 'allowGuests'],
   [/tabs|order|hide|always shown|listed twice|each layout once|at least one workspace|in the list|old workspace/i, 'tabs'], [/profile/i, 'profile'], [/phase|date|\b(starts?|ends?)\b/i, 'phases'],
 ];
@@ -409,7 +434,7 @@ export function problemField(patch = {}, problem = '') {
 // that did not with the server's sentence. `words` names a field in this environment's words: the panel always gives
 // the members ("the players") and the guest link switch, which are role words, and each module's settings by its name.
 const FIELD_WORDS = {
-  name: 'the name', description: 'the description', welcomeNote: 'the welcome note', welcomeShow: 'how often the welcome note shows', welcomeEvery: 'how often the welcome note shows', template: 'the template', profile: 'the faces in the call', link: 'the launch link', linkIcon: 'the link icon', tone: 'the colour',
+  name: 'the name', description: 'the description', welcomeNote: 'the welcome note', welcomeShow: 'how often the welcome note shows', welcomeEvery: 'how often the welcome note shows', template: 'the template', opensOn: 'what it opens on', profile: 'the faces in the call', link: 'the launch link', linkIcon: 'the link icon', tone: 'the colour',
   publishCalendar: 'the published calendar', phases: 'the phase dates', aiOff: 'Use AI', aiSees: 'What AI may see',
   tabs: 'the tabs in the bar', call: 'the call settings', image: 'the picture', imageRemoved: 'the picture', budget: 'the budget',
 };
@@ -437,6 +462,7 @@ function beforeOf(space = {}) {
     welcomeShow: ['off', 'always', 'every'].includes(space.welcomeShow) ? space.welcomeShow : 'once', // how often the note shows
     welcomeEvery: Number.isInteger(space.welcomeEvery) ? space.welcomeEvery : 5, // for 'every': every how many visits
     template: typeof space.template === 'string' ? space.template : NONE, // the space's own template; '' when it reads none
+    opensOn: typeof space.opensOn === 'string' && space.opensOn ? space.opensOn : null, // null: the template's
     // 'roleplaying' is the older name of the participants' pictures (server/store.js), so it reads as that here.
     profile: space.profile === 'characters' ? 'characters' : 'participants',
     link: typeof space.link === 'string' ? space.link : '',
@@ -548,7 +574,11 @@ export function createSpaceSetup(deps) {
         </div>
         <label class="sdk-field"><span class="sdk-label">Name</span><input type="text" id="setup-name" maxlength="40" autocomplete="off"></label>
         <label class="sdk-field"><span class="sdk-label">Description <span class="sdk-optional">(optional)</span></span><textarea id="setup-description" rows="3" maxlength="300"></textarea></label>
-        ${space.isLobby ? '' : `<label class="sdk-field" data-section="template" hidden><span class="sdk-label">Template</span><select id="setup-template"></select>${hintHtml('', 'setup-template-about')}</label>`}`));
+        ${space.isLobby ? '' : `<label class="sdk-field" data-section="template" hidden><span class="sdk-label">Template</span><select id="setup-template"></select>${hintHtml('', 'setup-template-about')}</label>`}
+        ${space.isLobby || !state.owner ? '' : `<div class="sdk-field" data-section="opens-on" hidden><label class="sdk-label" for="setup-opens-on">Opens on</label><select id="setup-opens-on" aria-describedby="setup-opens-on-hint setup-opens-on-now"></select>
+          ${hintHtml('What people see first when they enter.', 'setup-opens-on-hint')}
+          ${hintHtml('', 'setup-opens-on-now', { hidden: true })}
+          ${moreHtml(`<p>A link to something in this ${esc(spaceWord())} still goes straight to it. Someone who can't open the workspace gets the Dashboard.</p><p>People who remember their last tab go back to that instead.</p>`)}</div>`}`));
     if (!space.isLobby) {
       parts.push(groupHtml('welcome', 'Welcome note', `
         <div class="sdk-field sdk-field-wide" id="setup-welcome-field">
@@ -730,7 +760,7 @@ export function createSpaceSetup(deps) {
   function layoutsSectionHtml() {
     return groupHtml('layouts', 'Tabs in the bar', `
         ${hintHtml('Everyone here sees these tabs; keep at least one on.', 'setup-layouts-hint')}
-        ${moreHtml(`<p>Pin a workspace to show it as a tab for everyone in this ${esc(spaceWord())}. The first one opens first.</p><p>Nobody can hide a pinned tab for themselves.</p>`)}
+        ${moreHtml(`<p>Pin a workspace to show it as a tab for everyone in this ${esc(spaceWord())}. ${esc(word('guest', { many: true, cap: true }))} open on the first shared one.</p><p>Nobody can hide a pinned tab for themselves.</p>`)}
         <ul class="setup-layout-rows" id="setup-layout-rows" aria-labelledby="setup-layouts-heading" aria-describedby="setup-layouts-hint"></ul>
         ${hintHtml(KEEP_ONE, 'setup-layouts-keep', { hidden: true })}
         <p class="visually-hidden" id="setup-layouts-live" role="status" aria-live="polite"></p>
@@ -1147,6 +1177,33 @@ export function createSpaceSetup(deps) {
     about.textContent = (options.find((o) => o.value === q('#setup-template').value) || {}).description || '';
     about.hidden = !about.textContent;
   }
+  // Opens on (owners and the admin): the template's, the Dashboard or a workspace in the bar, as the draft's tabs have it. Hidden
+  // until the space's record and its workspaces are in. While it follows the template, the template's own choice is said under it.
+  function paintOpensOn() {
+    const section = q('[data-section="opens-on"]');
+    if (!section || !state) return;
+    section.hidden = !(state.ownerPartsIn && state.layouts.read);
+    if (section.hidden) return;
+    const { draft } = state;
+    const rows = rowsNow();
+    const select = q('#setup-opens-on');
+    select.replaceChildren(...opensOnChoices(rows, draft.opensOn).map(([v, label]) => new doc.defaultView.Option(label, v)));
+    select.value = draft.opensOn || '';
+    const known = state.templateOpens.get(draft.template);
+    if (!draft.opensOn && known === undefined) loadTemplateOpens(draft.template);
+    const note = q('#setup-opens-on-now');
+    note.textContent = opensOnNote(rows, draft.opensOn, known ? templateOpensOn(known.opensOn, rows) : '');
+    note.hidden = !note.textContent;
+  }
+  // What a template opens on, read once for each one looked at (GET /api/environment/templates/:id, an owner's); null when it can't be read.
+  async function loadTemplateOpens(id) {
+    const { space, templateOpens } = state;
+    templateOpens.set(id, null);
+    const found = id ? await api('GET', `/api/environment/templates/${encodeURIComponent(id)}`).then((r) => r.template || null).catch(() => null) : null;
+    if (!state || state.space.id !== space.id || !found) return;
+    templateOpens.set(id, { opensOn: found.opensOn });
+    paintOpensOn();
+  }
   // A moderator reads the template and does not choose it (decision 2): a line in Layout, named when the server says the name.
   function paintTemplateSeen(record, on) {
     const section = q('[data-section="template-seen"]');
@@ -1180,6 +1237,7 @@ export function createSpaceSetup(deps) {
     paintHow();
     set('#setup-welcome-every', String(draft.welcomeEvery));
     paintTemplate();
+    paintOpensOn();
     set('#setup-profile', draft.profile);
     set('#setup-link', draft.link);
     const cal = q('#setup-publish-calendar');
@@ -1429,6 +1487,7 @@ export function createSpaceSetup(deps) {
   }
   function paintLayouts() {
     paintLayoutRows();
+    paintOpensOn();
     const box = q('#setup-shared-section');
     if (box) box.hidden = !state.layouts.canShare;
     const reset = q('#setup-reset-tabs-box');
@@ -1866,7 +1925,9 @@ export function createSpaceSetup(deps) {
     if (welcome) writePreview(q('#setup-welcome-field'), { textarea: welcome, launch: (text) => previewWelcome(text, { title: `Welcome to ${state.space.name}` }), empty: 'No note yet.', idPrefix: 'setup-welcome' });
     field('#setup-link', 'link');
     const template = q('#setup-template');
-    if (template) template.addEventListener('change', () => { state.draft.template = template.value; paintTemplate(); refresh(); });
+    if (template) template.addEventListener('change', () => { state.draft.template = template.value; paintTemplate(); paintOpensOn(); refresh(); });
+    const opensOn = q('#setup-opens-on');
+    if (opensOn) opensOn.addEventListener('change', () => { state.draft.opensOn = opensOn.value || null; paintOpensOn(); });
     const profile = q('#setup-profile');
     if (profile) profile.addEventListener('change', () => { state.draft.profile = profile.value; });
     // A new object on each edit, so the draft never shares one with `before`.
@@ -2295,7 +2356,7 @@ export function createSpaceSetup(deps) {
       state.place.section(moduleTab('conference')).querySelector('.sdk-place-lede').textContent = moduleLede(confName);
       state.modulePlaces.set('conference', confName);
     }
-    state.layouts = { system: Array.isArray(layouts.system) ? layouts.system : [], shared: Array.isArray(layouts.shared) ? layouts.shared : [], canSetDefault: layouts.canSetDefault !== false, canShare: layouts.canShare === true, resetTabs: layouts.resetTabs === true, tabsBehind: layouts.tabsBehind === true };
+    state.layouts = { read: Array.isArray(layouts.system), system: Array.isArray(layouts.system) ? layouts.system : [], shared: Array.isArray(layouts.shared) ? layouts.shared : [], canSetDefault: layouts.canSetDefault !== false, canShare: layouts.canShare === true, resetTabs: layouts.resetTabs === true, tabsBehind: layouts.tabsBehind === true };
   }
 
   function open(opts) {
@@ -2309,7 +2370,7 @@ export function createSpaceSetup(deps) {
     const before = beforeOf(space);
     state = {
       space, tabs, tab: null, opts, owner: Boolean(opts.owner), before, draft: copyOf(before),
-      options: { modules: [], builtin: [] }, layouts: { system: [], shared: [], canSetDefault: true }, remember: null,
+      options: { modules: [], builtin: [] }, layouts: { read: false, system: [], shared: [], canSetDefault: true }, templateOpens: new Map(), remember: null,
       image: { file: null, url: '', remove: false }, links: { guestToken: space.guestToken || null, allowGuests: space.allowGuests !== false },
       users: null, saving: false, rule, phaseList, measure: opts.measure || 'dates', today: opts.today || null, installed: null, fixedRows: [], fixedDraft: {},
       // The module places: their names by module id; each module's draft answer (module-settings.js) for the space's settings
@@ -2385,7 +2446,7 @@ export function createSpaceSetup(deps) {
   // A refusal: the panel stays, on the field's tab, with the sentence and the keyboard on the field. What went through
   // before it stays saved and is said.
   const FIELD_INPUT = {
-    name: '#setup-name', description: '#setup-description', welcomeNote: '#setup-welcome', welcomeShow: '#setup-welcome-how [aria-checked="true"]', welcomeEvery: '#setup-welcome-every', template: '#setup-template', profile: '#setup-profile', link: '#setup-link', linkIcon: '#setup-link-icon [aria-checked="true"]', tone: '.setup-tone-field .sdk-picker',
+    name: '#setup-name', description: '#setup-description', welcomeNote: '#setup-welcome', welcomeShow: '#setup-welcome-how [aria-checked="true"]', welcomeEvery: '#setup-welcome-every', template: '#setup-template', opensOn: '#setup-opens-on', profile: '#setup-profile', link: '#setup-link', linkIcon: '#setup-link-icon [aria-checked="true"]', tone: '.setup-tone-field .sdk-picker',
     publishCalendar: '#setup-publish-calendar', members: '#setup-members input', allowGuests: '#setup-allow-guests', entry: '#setup-entry-accounts', closed: '#setup-open', requestAccess: '#setup-request-access', budget: '#setup-budget-amount',
     tabs: '#setup-layout-rows [data-layout-show]:not(:disabled)', image: '.setup-picture-pick input', imageRemoved: '.setup-picture-pick input',
     phases: '#setup-phase-list input:not(:disabled)', aiOff: '#setup-ai-off', aiSees: '#setup-ai-sees-follow', call: '#setup-call-join',

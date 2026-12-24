@@ -6,7 +6,7 @@
 // /new), its parts as tabs, one at a time, each with its own address (#templates/<id>/<part>; decision 52).
 import { api, escapeHtml, word } from '/brand.js';
 import { basicsHtml, labelsHtml, readBasics, readLabels, wireFields } from '/template-fields.js';
-import { tabListHtml, tabListClick, readTabList, syncSharedRows, syncModuleRows, sharedCards } from '/tab-list.js';
+import { tabListHtml, tabListClick, readTabList, opensOnHtml, readOpensOn, syncSharedRows, syncModuleRows, sharedCards } from '/tab-list.js';
 import { workspacesOf } from './layout-ids.js';
 import { setFoldHtml, setReactionChips, setIconChips, problemPlaces } from '/template-pages.js';
 import { mountTemplateWorkspaces, templateLayoutModules, usesNote } from '/template-layout.js';
@@ -222,6 +222,7 @@ const COMPARE_FIELDS = () => [
   ['modules', word('module', { many: true, cap: true })],
   ['call', 'Call'],
   ['workspace', 'Default Workspace'],
+  ['opensOn', 'Opens on'],
   ['phases', 'Phases'],
   ['phaseMeasure', 'A phase is done by'],
   ['reactions', 'Reactions'],
@@ -396,7 +397,9 @@ async function openEditor(t, cantOpen = {}) {
     onChange: () => markLayoutUses(),
   });
   markLayoutUses();
-  $('te-tabs').innerHTML = tabListHtml(w.tabs, { editable: true, workspaces: workspacesOf(shipped), shared: sharedCards(shared), listed: selectedModules() });
+  const rows = { editable: true, workspaces: workspacesOf(shipped), shared: sharedCards(shared), listed: selectedModules() };
+  $('te-opens-on').innerHTML = opensOnHtml(t && t.opensOn, w.tabs, rows);
+  $('te-tabs').innerHTML = tabListHtml(w.tabs, rows);
   const c = (t && t.call) || {};
   $('te-join').checked = c.joinOnEntry === true;
   $('te-call-position').innerHTML = options(CALL_POSITIONS, c.position || 'top');
@@ -599,7 +602,8 @@ function fields() {
     return { ...r, id };
   });
   const iconSet = iconSetNames();
-  const tabs = readTabList($('te-tabs'));
+  const opensOn = readOpensOn($('te-opens-on'));
+  const tabs = readTabList($('te-tabs'), { whole: Boolean(opensOn) });
   const shared = layoutPart && !$('te-layout').querySelector('[data-tw-add][hidden]') ? layoutPart.value() : null;
   const workspace = { ...(shared ? { shared } : {}), ...(tabs ? { tabs } : {}) };
   const call = { joinOnEntry: $('te-join').checked, position: $('te-call-position').value, layout: $('te-call-layout').value };
@@ -609,6 +613,7 @@ function fields() {
     ...readLabels($('te-labels'), { editing: Boolean(editing) }),
     modules,
     workspace: Object.keys(workspace).length ? workspace : (editing ? null : {}),
+    opensOn: opensOn || gone,
     call,
     phases: readPhases(),
     phaseMeasure: $('te-measure').value,

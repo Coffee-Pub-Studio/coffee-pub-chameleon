@@ -191,7 +191,7 @@ try {
 
   // Each setting in its section (plan-settings-cleanup.md, step 1), and each section's title and short line at its top.
   const WHERE = {
-    details: ['#setup-picture-file', '#setup-name', '#setup-description', '#setup-welcome', '#setup-welcome-how', '#setup-template', '#setup-link', '#setup-link-icon'],
+    details: ['#setup-picture-file', '#setup-name', '#setup-description', '#setup-welcome', '#setup-welcome-how', '#setup-template', '#setup-opens-on', '#setup-link', '#setup-link-icon'],
     members: ['#setup-members', '#setup-open', '#setup-entry-accounts', '#setup-allow-guests', '#setup-entry-guests', '#setup-request-access', '#setup-waiting', '#setup-guests-see-hidden', '#setup-make-invite', '#setup-guest-link-value'],
     phases: ['#setup-phase-list'],
     layout: ['#setup-layout-rows'],

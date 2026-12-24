@@ -116,7 +116,7 @@ try {
         assert.ok(!l.heads.includes('First visit'), `no First visit: ${JSON.stringify(l.heads)}`);
         assert.equal(l.radios, 0, 'no Opens first radios, no None');
         assert.equal(l.words, false, 'none of their words');
-        assert.match(l.more, /The first one opens first\./, 'the More says the first tab opens first');
+        assert.match(l.more, /Guests open on the first shared one\./, 'the More says what the order still decides');
         assert.match(l.more, /Nobody can hide a pinned tab for themselves\./, 'and that a pinned tab stays for everyone');
         assert.equal(l.oldLine, false, 'no read-only line from the template');
         assert.equal(l.noSideways, true, 'the page does not scroll sideways');
