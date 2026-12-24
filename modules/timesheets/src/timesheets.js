@@ -74,6 +74,7 @@
     links: new Map(), // entry id -> the summaries that point at it
     hiddenLinks: new Map(), // entry id -> how many links point at it from what this person can't see
     titles: new Map(), // objectKey -> the linked task's title now ('' while gone or hidden)
+    gone: new Set(), // objectKey of a linked task the host says is gone (not one this person may not see)
     loaded: false,
     editing: null,
     clock: null, // this person's running clock (timesheets-lib.js cleanClock), in this space or another, or null
@@ -117,6 +118,8 @@
     if (pending.size) Promise.all([...pending].map(wantIcon)).then(() => hydrate(scope));
   }
   const setIcon = (node, name) => { if (node) { node.dataset.icon = name || ''; delete node.dataset.shown; node.textContent = ''; } };
+  const TASK_GONE_WORDS = 'A task that was deleted';
+  const TASK_HIDDEN_WORDS = 'A task you can\'t see';
   const say = (text, kind) => { if (text && host.ui && host.ui.toast) host.ui.toast(String(text), kind ? { kind } : undefined).catch(() => {}); };
 
   // Days in words: "Mon, Dec 7"; the year only when it is not this one.
@@ -227,11 +230,17 @@
     let answer = [];
     try { answer = await host.objects.resolve(missing.map(([, r]) => r)); } catch (err) { return; }
     if (ask !== titlesAsked) return;
-    missing.forEach(([k], i) => { const s = answer[i]; state.titles.set(k, s && !s.error && typeof s.title === 'string' ? s.title : ''); });
+    missing.forEach(([k], i) => {
+      const s = answer[i];
+      state.titles.set(k, s && !s.error && typeof s.title === 'string' ? s.title : '');
+      if (s && s.state === 'gone') state.gone.add(k); else state.gone.delete(k);
+    });
     if (state.loaded) render();
   }
-  host.objects.onChange(({ ref }) => { if (ref) { state.titles.delete(host.util.objectKey(ref)); lookTitles(); } });
+  host.objects.onChange(({ ref }) => { if (ref) { state.titles.delete(host.util.objectKey(ref)); state.gone.delete(host.util.objectKey(ref)); lookTitles(); } });
   const taskTitle = (ref) => (ref ? state.titles.get(host.util.objectKey(ref)) || '' : '');
+  // What to call a linked task with no title to show: one that was deleted, or one this person may not read (the host tells them apart).
+  const taskWords = (ref) => taskTitle(ref) || (ref && state.gone.has(host.util.objectKey(ref)) ? TASK_GONE_WORDS : TASK_HIDDEN_WORDS);
 
   // --- the pieces of the page ---------------------------------------------------------------------------------------------
   const fit = () => {
@@ -348,7 +357,7 @@
     box.replaceChildren(...byWork(list, host.util.objectKey).map((g) => {
       const el = clone('tpl-group');
       setIcon(el.querySelector('[data-icon]'), g.ref ? 'list-check' : g.phase ? 'flag' : 'circle-question');
-      const title = g.ref ? (taskTitle(g.ref) || 'A task you can\'t see') : g.phase ? phaseLabel(g.phase) : 'No task or phase';
+      const title = g.ref ? taskWords(g.ref) : g.phase ? phaseLabel(g.phase) : 'No task or phase';
       fill(el, { title, total: durationWords(g.minutes) });
       el.querySelector('.rows').replaceChildren(...g.entries.map((e) => entryRow(e, { person: true, day: true, task: g.ref ? false : undefined, phase: g.ref ? undefined : false })));
       return el;
@@ -513,20 +522,32 @@
 
   // What the How long field reads as, under it, as the person types: "Reads as 1 h 30 m", or the sentence saying what is wrong.
   const MINUTES_HINT = 'Such as 1:30, 1.5 or 90m.';
+  let minutesAlert = ''; // the length sentence last put in the alert box
   function readMinutes() {
     const text = $('f-minutes').value;
     const hint = $('f-minutes-hint');
+    $('f-minutes').removeAttribute('aria-invalid');
+    if (minutesAlert && $('f-error').textContent === minutesAlert) editorError(''); // typing again takes back the length sentence, not another one
     if (!text.trim()) { hint.textContent = MINUTES_HINT; return null; }
     const got = parseDuration(text);
     hint.textContent = got.error ? got.error : `Reads as ${durationWords(got.minutes)}.`;
     return got;
+  }
+  // A length that can't be read is said once on Save: in the alert box (the one announced region), with the field marked invalid
+  // and its hint back to the plain example, so the sentence isn't also written under the field. As the person types, the hint says it.
+  function minutesError(text) {
+    $('f-minutes-hint').textContent = MINUTES_HINT;
+    $('f-minutes').setAttribute('aria-invalid', 'true');
+    minutesAlert = text;
+    editorError(text);
+    $('f-minutes').focus();
   }
   $('f-minutes').addEventListener('input', readMinutes);
 
   function showTask() {
     const ref = state.editing && state.editing.ref;
     const name = $('f-task-name');
-    name.textContent = ref ? (taskTitle(ref) || state.editing.refTitle || 'A task you can\'t see') : 'None';
+    name.textContent = ref ? (taskTitle(ref) || state.editing.refTitle || taskWords(ref)) : 'None';
     name.classList.toggle('unset', !ref);
     fill($('f-task-pick'), { label: ref ? 'Change' : 'Pick a task' });
     hide($('f-task-clear'), !ref || state.editing.readOnly);
@@ -608,7 +629,7 @@
     const day = $('f-day').value;
     if (!isTimeDay(day)) { editorError('The day is a date, such as 2026-10-14.'); $('f-day').focus(); return; }
     const got = parseDuration($('f-minutes').value);
-    if (got.error) { editorError(got.error); $('f-minutes').focus(); return; }
+    if (got.error) { minutesError(got.error); return; }
     const was = ed.id ? (state.entries.get(ed.id) || {}).entry : null;
     const note = cleanNote($('f-note').value);
     const byKey = was ? was.byKey : (canManage && $('f-person').value) || me;
