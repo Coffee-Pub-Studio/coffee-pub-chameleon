@@ -2,7 +2,8 @@
 import { Room, RoomEvent, Track, createLocalTracks } from '/lib/livekit-client.esm.mjs';
 import { loadBranding, api, noticeToast, showNote, actionToast, undoToast, renderTopbar, setTopbarLocation, setPresentSpace, setInSpace, closeNavMenu, openSwitcher as openSpaceSwitcher, openDestination, destinationsNow, setColumnOn, refreshNotices, iconClasses, spaceCrumbIcon, hasOwnerRights, word, verb, applyWords, followTheme, getIcons, setSpaceLook, clearSpaceLook } from '/brand.js';
 import { anchorSegments, layoutTabs, layoutIconChoices, iconMatches, gridStep, pageOpens, asidePlaceholder, mayMakeSpace, readOpenAddress } from '/primary-nav.js';
-import { createSpaceNav, menuCaretHtml, menuMoreHtml } from '/space-nav.js';
+import { createSpaceNav, menuCaretHtml } from '/space-nav.js';
+import { menuMoreHtml } from '/space-card.js';
 import { wireLeftColumn, columnDrawer } from '/left-column.js';
 import { drawSpaceMark, needsWords, paintSpaceTone } from '/space-card.js';
 import { createCardHead } from '/space-dashboard-pieces.js';
@@ -174,9 +175,6 @@ const spaceNav = createSpaceNav({
   onAdd: (from) => openNewWorkspaceMenu(from), // the plus in the foot: its menu, never a workspace made on the press
   onFold: () => spaceNavFolded(),
   onPlace: (id, href) => goToPlace(id, href), // your places (Model 6): Home and the destinations without dropping a call
-  // The open project's cover card's menu (plan-left-nav-cards.md, "In a project"): Leave <space>, what the switcher's last entry did,
-  // wide and in the phone drawer (its question on a call is leaveSpace's).
-  onCardMenu: (from) => openHostMenu(from, [{ icon: 'right-from-bracket', label: `Leave ${word('space')}`, onPick: () => leaveSpace() }]),
 });
 spaceBodyEl.prepend(spaceNav.el);
 // Home's row (Model 6): with no space shown, the column sits left of Home in #home-body, as it sits left of the work area in a
@@ -5046,7 +5044,7 @@ function renderLayoutTabs() {
       caret.setAttribute('aria-label', `${t.label} menu`);
       caret.setAttribute('aria-haspopup', 'menu');
       caret.setAttribute('aria-expanded', 'false');
-      caret.innerHTML = menuMoreHtml(); // the left nav's "..." (space-nav.js), as the project's card's: this opens a menu
+      caret.innerHTML = menuMoreHtml(); // the left nav's "..." (space-card.js), as the project's card's: this opens a menu
       return [b, side, caret];
     }).flat();
     const hadDash = doc.activeElement?.closest?.('[data-dashboard]') && layoutTabsEl.contains(doc.activeElement);
@@ -5333,6 +5331,9 @@ leftColumn = wireLeftColumn(spaceNav, {
   holds: () => columnHolds(),
   presence: () => (presenceRead ? { spaces: [...presenceSpaces, ...requestSpaces], users: [...presenceUsers.values()] } : null), // the page's own read (loadPresence)
   callKeys: () => [prefs.muteKey, prefs.camKey, prefs.pttKey],
+  // The open project's menu, after Pin or Unpin (plan-left-nav-cards.md, "In a project"): Leave <space>, what the switcher's last entry
+  // did, wide and in the phone drawer (its question on a call is leaveSpace's).
+  openMenu: () => [{ icon: 'right-from-bracket', label: `Leave ${word('space')}`, onPick: () => leaveSpace() }],
 });
 paintColumn = () => leftColumn.paint();
 syncSpaceNav();

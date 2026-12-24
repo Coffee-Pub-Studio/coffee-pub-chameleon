@@ -43,7 +43,8 @@ const { pageAnchor, profileEntries, seesUpdates, mayMakeSpace, hostConsoleUrl, s
 const spaceNavCopy = path.join(tmp, 'space-nav.mjs');
 fs.copyFileSync(path.join(ROOT, 'public/space-nav.js'), spaceNavCopy);
 fs.copyFileSync(path.join(ROOT, 'public/space-card.js'), path.join(tmp, 'space-card.js')); // the cards and the deck it draws, imported from beside it
-const { NAV_KEY, NAV_FOLD_QUERY, readNavFold, navFolded, foldWords, menuCaretHtml, menuMoreHtml, FIND_FROM, findMatches } = await import(pathToFileURL(spaceNavCopy).href);
+const { NAV_KEY, NAV_FOLD_QUERY, readNavFold, navFolded, foldWords, menuCaretHtml, FIND_FROM, findMatches } = await import(pathToFileURL(spaceNavCopy).href);
+const { menuMoreHtml } = await import(pathToFileURL(path.join(path.dirname(spaceNavCopy), 'space-card.js')).href);
 // The server's presence by membership (plan-primary-nav.md, step 3), so the pages' reading is held against the real answer.
 const { presenceView } = createRequire(import.meta.url)('../server/presence-view.js');
 fs.rmSync(tmp, { recursive: true, force: true });
@@ -540,20 +541,20 @@ test('the tab menu (plan-workspaces.md, decisions 40 and 44; Thomas, 2026-11-24)
   assert.ok(!/id: 'layout-menu'|openLayoutMenu|layoutButtonShown/.test(space), 'no Layout button');
   assert.match(space, /caret\.className = 'layout-tab-menu';\n\s*caret\.dataset\.tabMenu = t\.layout;/, 'an editable tab wears a caret');
   // One "..." for every menu of a thing in the left nav (Thomas, 2026-12-21, "replace the chevrons with the mouseover ..."): the
-  // project's cover card's menu (Leave, plan-left-nav-cards.md) and each workspace's menu draw space-nav.js's menuMoreHtml, shown
+  // project's cover card's menu (Leave, plan-left-nav-cards.md) and each workspace's menu draw space-card.js's menuMoreHtml, shown
   // while the pointer or the keyboard is on it; the phone's top-bar switcher keeps menuCaretHtml (the small filled triangle). A
   // chevron means expand or collapse and is never drawn for these, so they cannot drift apart.
   {
     const navSrc = fs.readFileSync(path.join(ROOT, 'public/space-nav.js'), 'utf8');
     assert.match(menuCaretHtml('space-switcher-caret'), /^<i class="fa-solid fa-caret-down fa-fw space-switcher-caret" aria-hidden="true"><\/i>$/, 'the shared caret is the switcher\'s fa-caret-down');
-    assert.match(space, /import \{ createSpaceNav, menuCaretHtml, menuMoreHtml \} from '\/space-nav\.js';/, 'space.js takes the caret and the "..." from the left nav\'s piece');
+    assert.match(space, /import \{ createSpaceNav, menuCaretHtml \} from '\/space-nav\.js';\nimport \{ menuMoreHtml \} from '\/space-card\.js';/, 'space.js takes the caret from the left nav\'s piece and the "..." from the card\'s');
     assert.equal(menuMoreHtml(), '<i class="fa-solid fa-ellipsis fa-fw" aria-hidden="true"></i>', 'the shared "..." is fa-ellipsis');
     assert.match(space, /spaceSwitcherButton\.innerHTML = [^\n]*menuCaretHtml\('space-switcher-caret'\);/, 'the switcher draws the shared caret');
     assert.match(space, /caret\.innerHTML = menuMoreHtml\(\);/, 'each workspace row\'s menu draws the shared "..."');
     assert.ok(!/space-nav-new/.test(navSrc), 'no New workspace row, caret or menu button is drawn in the list');
     const cssSrc = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
-    assert.match(navSrc, /cardMenu\.innerHTML = menuMoreHtml\(\);/, 'the project\'s cover card\'s menu draws the shared "..."');
-    assert.match(cssSrc, /\.space-nav-card-menu \{[^}]*color: var\(--text-muted\);[^}]*font-size: var\(--text-13\);/, 'the card\'s "..." is the rows\' size and colour');
+    assert.match(fs.readFileSync(path.join(ROOT, 'public/space-card.js'), 'utf8'), /b\.innerHTML = menuMoreHtml\(\);/, 'every card\'s menu draws the shared "..."');
+    assert.match(fs.readFileSync(path.join(ROOT, 'public/sdk/system.css'), 'utf8'), /\n\.sdk-space-card-menu \{[^}]*color: var\(--text-muted\);[^}]*font-size: var\(--text-13\);/, 'the card\'s "..." is the rows\' size and colour');
     assert.match(cssSrc, /\.layout-tabs > \.layout-tab-menu \{[^}]*color: var\(--text-muted\);/, 'a row\'s menu is muted');
     assert.match(cssSrc, /\.space-nav \.space-nav-list > \.layout-tabs > \.layout-tab-menu \{\n\s*font-size: var\(--text-13\);\n\s*opacity: 0;/, 'in the left nav a row\'s "..." is 13px and not shown at rest (it keeps its place)');
     for (const shown of [':is(:hover, :focus-visible) + .layout-tab-menu', ':is(:hover, :focus-visible) + .layout-tab-side + .layout-tab-menu', '.layout-tab-side:is(:hover, :focus-visible, [aria-expanded="true"]) + .layout-tab-menu', '.layout-tab-menu:is(:hover, :focus-visible, [aria-expanded="true"])']) {
@@ -3280,10 +3281,11 @@ test('the left nav folds (plan-left-nav-layout.md, step 5; decisions 2 and 9): t
   assert.match(css, /--space-nav-w-folded: 56px;/);
   assert.match(css, /\.space-nav\.space-nav-folded \{\n\s*width: var\(--space-nav-w-folded\);/);
   const hides = css.slice(css.indexOf('.space-nav.space-nav-folded .core-label,'), css.indexOf('display: none;', css.indexOf('.space-nav.space-nav-folded .core-label,')));
-  for (const sel of ['.core-label', '.space-nav-card-menu', '.layout-tab-menu']) assert.ok(hides.includes(sel), `folded, ${sel} is not drawn`);
+  for (const sel of ['.core-label', '.layout-tab-menu']) assert.ok(hides.includes(sel), `folded, ${sel} is not drawn`);
+  assert.match(fs.readFileSync(path.join(ROOT, 'public/sdk/system.css'), 'utf8'), /\.is-folded \.sdk-space-card-menu \{ display: none; \}/, 'nor a card\'s menu button');
   assert.match(css, /\.space-nav\.space-nav-folded \.space-nav-list > \.layout-tabs > \.layout-tab-side > \.tab-faces \{\n\s*display: none;/, 'no faces folded');
   assert.match(css, /\.space-nav\.space-nav-folded \.space-nav-list > \.layout-tabs > \.layout-tab-side::after \{\n\s*content: attr\(data-count\);/, 'a count instead');
-  assert.match(piece, /for \(const ul of \[covers, deck, current\.firstElementChild\]\.filter\(Boolean\)\) ul\.classList\.toggle\('is-folded', foldedNow\(\)\);/, 'the cover cards, the deck and the project\'s card fold with it (marks and initials)');
+  assert.match(piece, /for \(const ul of \[\.\.\.lists, current\.firstElementChild\]\.filter\(Boolean\)\) ul\.classList\.toggle\('is-folded', foldedNow\(\)\);/, 'the cover cards, the deck and the project\'s card fold with it (marks and initials)');
   const block = css.slice(css.indexOf('/* space-nav:start'), css.indexOf('/* space-nav:end */'));
   assert.ok(!/#[0-9a-f]{3,8}\b|rgba?\(/i.test(block), 'the left nav\'s colours are the theme\'s tokens');
   assert.ok(!/@media[^{]*max-width: 640px[^{]*\{[^}]*space-nav-folded/.test(css), 'no fold rule at a phone\'s width');
@@ -3346,7 +3348,7 @@ test('the phone drawer (plan-left-nav-cards.md, "Phone", step 5; plan-left-nav-l
   assert.match(sync, /const host = held \|\| !homeBodyEl \? spaceBodyEl : homeBodyEl;/, 'wider: in #space-body in a space, beside Home in #home-body otherwise (Model 6)');
   assert.match(sync, /if \(!drawer && \(spaceNav\.el\.parentNode !== host \|\| host\.firstElementChild !== spaceNav\.el\)\) host\.prepend\(spaceNav\.el\);/, 'back first in its row, wider');
   assert.ok(!/showLeave|onLeave: \(\) => leaveSpace|DRAWER_TOOL|setMenuNav/.test(space), 'no Leave in the drawer\'s foot (the card\'s menu holds it) and no second drawer tool');
-  assert.match(space, /onCardMenu: \(from\) => openHostMenu\(from, \[\{ icon: 'right-from-bracket', label: `Leave \$\{word\('space'\)\}`, onPick: \(\) => leaveSpace\(\) \}\]\),/, 'Leave <space word> on the project card\'s menu, wide and in the drawer, with its question on a call');
+  assert.match(space, /openMenu: \(\) => \[\{ icon: 'right-from-bracket', label: `Leave \$\{word\('space'\)\}`, onPick: \(\) => leaveSpace\(\) \}\],/, 'Leave <space word> on the project card\'s menu, wide and in the drawer, with its question on a call');
   // The Calendar, To-do and Map pages: the same drawer on a phone, back beside the parts wider.
   const dest = fs.readFileSync(path.join(ROOT, 'public/destination.js'), 'utf8');
   assert.match(dest, /const setDrawer = columnDrawer\(column\);/);

@@ -145,14 +145,49 @@ test('the projects: the person\'s own, in Today\'s order, never the Lobby or an 
 test('cover cards only for a need or a call live (decision 16), the rest the deck, in attention order; the order waits under the pointer or focus', () => {
   const { columnSpaces } = primary;
   const { list } = columnSpaces({ ...PRESENCE, rows: ROWS, now: NOW });
-  const { cover, deck } = card.splitSpaces(list);
+  const { cover, deck, pinned: none } = card.splitSpaces(list);
+  assert.deepEqual(none, [], 'nothing pinned, no Pinned group');
   assert.deepEqual(cover.map((p) => p.id), ['k', 'l', 's'], 'needs you, or a call live');
   assert.deepEqual(deck.map((p) => p.id), ['p', 'q'], 'others just here are in the deck too');
   const { orderHeld, roseToNeed } = nav;
   assert.equal(orderHeld({}), false);
-  for (const k of ['pointer', 'focus', 'shown']) assert.equal(orderHeld({ [k]: true }), true, `held while ${k}`);
+  for (const k of ['pointer', 'focus', 'shown', 'menu']) assert.equal(orderHeld({ [k]: true }), true, `held while ${k}`);
   assert.deepEqual(roseToNeed(null, [{ id: 'p', needs: 1 }]), [], 'nothing said on the first order');
   assert.deepEqual(roseToNeed([{ id: 'p', needs: 0 }, { id: 'k', needs: 2 }], [{ id: 'p', name: 'Portugal', needs: 1 }, { id: 'k', needs: 3 }, { id: 'new', needs: 1 }]).map((p) => p.id), ['p'], 'only a project that rose to need you');
+});
+
+// plan-left-nav-cards.md, "Pinning a project" (Thomas, 2026-12-24); check-pinned-page drives it in a browser.
+test('pinned projects: in pin order, each once and in no other group, big or short by the same rule; Pin off at three; the counts and words; only the pin routes written', () => {
+  const { columnSpaces } = primary;
+  const { list } = columnSpaces({ ...PRESENCE, rows: ROWS, now: NOW });
+  const got = card.splitSpaces(list, ['q', 's', 'k']);
+  assert.deepEqual(got.pinned.map((p) => p.id), ['q', 's', 'k'], 'in the order pinned, not the live order');
+  assert.deepEqual(got.pinned.map((p) => card.isBigCard(p)), [false, true, true], 'a quiet one is a row; a call live or a need is a big card');
+  assert.deepEqual([got.cover.map((p) => p.id), got.deck.map((p) => p.id)], [['l'], ['p']], 'and in no other group');
+  assert.deepEqual(card.splitSpaces(list, ['gone', 'p']).pinned.map((p) => p.id), ['p'], 'an id not among the person\'s projects draws nothing');
+  const column = read('public/left-column.js');
+  // left-column.js reads the page as it loads, so its one pure part runs from its source.
+  const src = column.slice(column.indexOf('export const MAX_PINNED'), column.indexOf('export function placeChoiceNow'));
+  const { pinEntry, MAX_PINNED } = new Function(`${src.replace(/export /g, '')}; return { pinEntry, MAX_PINNED };`)();
+  assert.equal(MAX_PINNED, Number(/const MAX_PINNED = (\d+);/.exec(read('server/store.js'))[1]), 'the most is the server\'s');
+  const row = ({ onPick, ...r }) => ({ ...r, picks: typeof onPick === 'function' });
+  assert.deepEqual(row(pinEntry('p', [], () => {})), { icon: 'thumbtack', label: 'Pin', picks: true });
+  assert.deepEqual(row(pinEntry('p', ['p', 'q', 's'], () => {})), { icon: 'thumbtack-slash', label: 'Unpin', picks: true }, 'at three a pinned one can still be unpinned');
+  assert.deepEqual(row(pinEntry('p', ['k', 'q', 's'], () => {})), { icon: 'thumbtack', label: 'Pin', disabled: true, hint: 'Unpin one first.', picks: false }, 'at three Pin is shown but off, with why');
+  assert.match(column, /api\('GET', '\/api\/me\/pinned-spaces'\)/);
+  assert.match(column, /api\(on \? 'PUT' : 'DELETE', `\/api\/me\/spaces\/\$\{encodeURIComponent\(p\.id\)\}\/pin`\)/);
+  assert.equal((column.match(/'(?:PUT|POST|PATCH|DELETE)'/g) || []).length, 4, 'the column writes a pin and an ask to enter, nothing else');
+  assert.match(column, /&& saves === pinSaves\) pinned = pins\.pinnedSpaces;/, 'a read that began before a pick does not undo it');
+  const piece = read('public/space-nav.js');
+  assert.match(piece, /space-nav-pin-label" hidden><span>Pinned<\/span><span class="space-nav-group-count" aria-hidden="true"><\/span><\/p>\n\s*<p class="space-nav-label space-nav-group-label space-nav-need-label"/, 'over Needs you');
+  assert.match(piece, /pinLabel\.hidden = !pinned\.length;[^\n]*\n\s*pinCount\.textContent = String\(pinned\.length\);/, 'its count; not drawn with none');
+  assert.match(piece, /shown\.pinned\.some\(\(p\) => needCount\(p\) > 0\) \? 'Nothing else needs you' : 'Nothing needs you'/);
+  assert.match(piece, /if \(now \|\| !heldNow\(\) \|\| !lastList\) applyOrder\(pending\);/, 'a pick moves the card at once, the one exception to the hold');
+  assert.match(piece, /const rose = roseToNeed\(lastList, all\);/);
+  assert.match(piece, /const all = \[\.\.\.shown\.pinned, \.\.\.shown\.cover, \.\.\.shown\.deck\];/, 'a pinned project that rises to need you is said too');
+  const sys = read('public/sdk/system.css');
+  assert.match(sys, /\.sdk-space-deck-row:is\(:not\(:first-child\), \.is-pinned\):not\(\.is-shown\) \{ --cover-h: 36px; \}/, 'a pinned row is short, the first too');
+  assert.match(sys, /\.sdk-space-deck-row \+ \.sdk-space-deck-row:not\(\.is-pinned\) \{ margin-top:/, 'and lies over no other');
 });
 
 test('the switcher\'s status for a space: a call live, then late, then needs you', () => {
@@ -172,11 +207,11 @@ test('the wiring: one piece, drawn on Home and in a space by space.js and on the
   assert.match(piece, /places\.setAttribute\('aria-label', 'Your places'\);/);
   assert.match(piece, /todayCard\.append\(places, divider, el\.querySelector\('#space-nav-all'\)\);\n\s*band\.append\(todayCard\);\n\s*el\.prepend\(band\);/, 'your places first in the Today card on its band, above the projects\' area');
   assert.ok(!/style\.(color|background)|#[0-9a-f]{3,6}\b/i.test(piece), 'no colours of its own');
-  assert.match(piece, /import \{ drawSpaceCard, drawSpaceCovers, drawSpaceDeck, drawSpaceDeckRow, paintSpaceTone \} from '\.\/space-card\.js';/, 'the cards and the deck are the shared pieces (public/space-card.js), none drawn by hand');
+  assert.match(piece, /import \{ drawSpaceCard, drawSpaceCardMenu, drawSpaceCovers, drawSpaceDeck, drawSpaceDeckRow, drawSpacePin, drawSpacePins, needCount, paintSpaceTone, spaceMenuTrigger \} from '\.\/space-card\.js';/, 'the cards and the deck are the shared pieces (public/space-card.js), none drawn by hand');
   const column = read('public/left-column.js');
   assert.match(column, /api\('GET', `\/api\/today/, 'the counts, the mark and the order come from the person\'s own Today read');
   assert.match(column, /api\('GET', '\/api\/presence'\)/, 'and presence, where the page keeps no copy of it');
-  assert.ok(!/\/api\/(?!today|presence)[a-z]/.test(column.replace(/\/api\/destinations/g, '').replace("search: (q, { signal, ...params } = {}) => api('GET', `/api/search?", '')), 'no other read, but the search window\'s own, asked only as someone types in it');
+  assert.ok(!/\/api\/(?!today|presence|me\/pinned-spaces\b|me\/spaces\/\$\{encodeURIComponent\(p\.id\)\}\/pin`)[a-z]/.test(column.replace(/^\s*\/\/.*$/gm, '').replace(/\/api\/destinations/g, '').replace("search: (q, { signal, ...params } = {}) => api('GET', `/api/search?", '')), 'no other read, but the person\'s pins and the search window\'s own, asked only as someone types in it');
   // Search (plan-global-search.md, step 2): the header's box (brand.js) hands over to the window; the Today card has no Search row.
   assert.ok(!/searchButton|space-nav-search|showSearchKeys|onSearch/.test(piece), 'no Search row in the column: Search is the header\'s box');
   const search = read('public/header-search.js'); // the search itself, shared with the pages that have no column
@@ -190,11 +225,11 @@ test('the wiring: one piece, drawn on Home and in a space by space.js and on the
   assert.match(search, /onClose: \(\) => \{ searching = null; query\.reset\(\); \}/, 'and when the window closes');
   assert.match(search, /paused: \(\) => Boolean\(searching\)/, 'the box leaves the question to the window while it is open');
   assert.match(search, /if \(event\.defaultPrevented \|\| event\.repeat \|\| !here\(\) \|\| !hotkeyMatches\(event, SEARCH_KEY\) \|\| !keysOn\(\)\) return;/, 'a module that took the press keeps it');
-  assert.match(column, /const \{ cover, deck \} = splitSpaces\(list\);/, 'split into cover cards and the deck by the shared rule');
+  assert.match(column, /const \{ pinned: pins, cover, deck \} = splitSpaces\(list, pinned\);/, 'split into the pinned, cover cards and the deck by the shared rule');
   assert.match(column, /mark: needWords\(today \? today\.spaces : \[\], held \? openId : ''\)/, 'the mark never counts the project open');
   assert.match(column, /spaceNav\.el\.setAttribute\('aria-label', `Your places and \$\{word\('space', \{ many: true \}\)\}`\);/, 'one nav, "Your places and <spaces>", in and out of a project');
   assert.ok(!/Choose \$\{word|openSwitcher|showChooser|showProject/.test(column), 'no "Choose a <space>" and no switcher');
-  assert.ok(!/localStorage\.setItem/.test(column), 'the column writes nothing');
+  assert.ok(!/localStorage\.setItem/.test(column), 'the column keeps nothing in the browser');
   const space = read('public/space.js');
   assert.match(space, /leftColumn = wireLeftColumn\(spaceNav, \{/);
   assert.match(space, /presence: \(\) => \(presenceRead \? \{ spaces: \[\.\.\.presenceSpaces, \.\.\.requestSpaces\], users: \[\.\.\.presenceUsers\.values\(\)\] \} : null\),/, 'the space page hands its own presence read over (no second read)');
@@ -248,31 +283,33 @@ test('out of a project: All projects (selected, in the Today card) shows Home\'s
 test('the deck: the first row medium at rest, the others short; hover, keyboard focus or a first tap shows only that row (the rows over it move down, the rows above stay); leaving, Escape or a tap elsewhere stacks it; no whole-deck spread', () => {
   const card = read('public/space-card.js');
   assert.match(card, /export function showDeckRow\(deck, row\) \{\n\s*for \(const r of deck\.querySelectorAll\('\.sdk-space-deck-row\.is-shown'\)\) if \(r !== row\) r\.classList\.remove\('is-shown'\);\n\s*if \(row\) row\.classList\.add\('is-shown'\);/, 'one row shown at a time: showing one stacks the one shown before');
-  assert.match(card, /deck\.addEventListener\('pointerover', \(ev\) => \{\n\s*if \(ev\.pointerType === 'touch'\) return;\n\s*const r = rowOf\(ev\.target\);\n\s*if \(r\) showDeckRow\(deck, r\);/, 'hover shows the row under the pointer; between two rows nothing changes');
-  assert.match(card, /deck\.addEventListener\('pointerleave', \(ev\) => \{\n\s*if \(ev\.pointerType === 'touch' \|\| keyboardIn\(deck\)\) return;\n\s*showDeckRow\(deck, null\);/, 'leaving stacks it again');
+  assert.match(card, /deck\.addEventListener\('pointerover', \(ev\) => \{\n\s*if \(ev\.pointerType === 'touch'\) return;\n\s*const card = ev\.target\.closest\('\.sdk-space-card'\);\n\s*if \(card\) showDeckRow\(deck, rowOf\(card\)\);/, 'hover shows the row under the pointer; between two rows nothing changes');
+  assert.match(card, /deck\.addEventListener\('pointerleave', \(ev\) => \{\n\s*if \(ev\.pointerType === 'touch' \|\| keyboardIn\(deck\) \|\| menuOpenIn\(deck\)\) return;\n\s*showDeckRow\(deck, null\);/, 'leaving stacks it again, unless a row\'s menu is open');
   assert.match(card, /deck\.addEventListener\('focusin', \(ev\) => \{ if \(ev\.target\.matches\(':focus-visible'\)\) showDeckRow\(deck, rowOf\(ev\.target\)\); \}\);/, 'keyboard focus shows the row it is on');
   assert.match(card, /if \(ev\.key !== 'Escape' \|\| !deck\.querySelector\('\.is-shown'\)\) return;[\s\S]*?showDeckRow\(deck, null\);/, 'Escape stacks it');
-  assert.match(card, /touchFirst = ev\.pointerType === 'touch' && !rowShown\(rowOf\(ev\.target\)\);/, 'on touch a first tap on a row not shown shows it; a tap on a shown row opens it');
+  assert.match(card, /touchFirst = ev\.pointerType === 'touch' && !rowShown\(rowOf\(ev\.target\)\) && !ev\.target\.closest\('\.sdk-space-card-menu'\);/, 'on touch a first tap on a row not shown shows it; a tap on a shown row opens it');
   assert.match(card, /export const rowShown = \(row\) => Boolean\(row\) && \(row\.classList\.contains\('is-shown'\) \|\| !row\.previousElementSibling\);/, 'the first row counts as shown');
   assert.ok(!/is-open|setDeckOpen|scrollTop/.test(card), 'no whole-deck spread, and nothing scrolled: the rows above the one shown never move, so it needs no anchor');
   const sys = read('public/sdk/system.css');
-  assert.match(sys, /\.sdk-space-deck-row \+ \.sdk-space-deck-row \{ margin-top: calc\(var\(--space-2\) \* -1\); \}/, 'each row lies over the one above by 8px');
-  assert.match(sys, /\.sdk-space-deck-row:is\(:first-child, \.is-shown\) \+ \.sdk-space-deck-row \{ margin-top: var\(--space-2\); \}/, 'the first row and the shown row in full, 8px under them: only the row after it (and so the rows after that) move down');
+  assert.match(sys, /\.sdk-space-deck-row \+ \.sdk-space-deck-row:not\(\.is-pinned\) \{ margin-top: calc\(var\(--space-2\) \* -1\); \}/, 'each row lies over the one above by 8px');
+  assert.match(sys, /\.sdk-space-deck-row:is\(:first-child, \.is-shown\) \+ \.sdk-space-deck-row:not\(\.is-pinned\) \{ margin-top: var\(--space-2\); \}/, 'the first row and the shown row in full, 8px under them: only the row after it (and so the rows after that) move down');
   assert.match(sys, /\.sdk-space-deck\.is-folded \.sdk-space-deck-row:is\(:first-child, \.is-shown\) \+ \.sdk-space-deck-row \{ margin-top: 2px; \}/, 'folded, the same, one initial at a time');
   assert.ok(!/\.sdk-space-deck\.is-open|\.sdk-space-deck\.is-folded\.is-open/.test(sys), 'no spread rule left');
-  assert.match(sys, /@media \(prefers-reduced-motion: reduce\) \{\n\s*\.sdk-space-card, \.sdk-space-deck-row, \.sdk-space-deck-row :is\(\.sdk-space-card-cover, \.sdk-space-card-icon, \.sdk-space-card-name, \.sdk-space-card-body\) \{ transition: none; \}/, 'reduced motion: no slide');
+  assert.match(sys, /@media \(prefers-reduced-motion: reduce\) \{\n\s*\.sdk-space-card, \.sdk-space-deck-row, \.sdk-space-deck-row :is\(\.sdk-space-card-cover, \.sdk-space-card-icon, \.sdk-space-card-name, \.sdk-space-card-body, \.sdk-space-card-menu\) \{ transition: none; \}/, 'reduced motion: no slide');
   // The three sizes: big 64px (below), medium 48px with its line, short 36px (44px with the card's inset) with none.
-  assert.match(sys, /\.sdk-space-deck-row \.sdk-space-card-cover \{\n\s*min-height: 0;\n\s*height: 48px;/, 'medium: a 48px cover');
-  const short = '\\.sdk-space-deck-row:not\\(:first-child, \\.is-shown\\) ';
-  assert.match(sys, new RegExp(`${short}\\.sdk-space-card-cover \\{ height: 36px; padding-top: calc\\(var\\(--space-1\\) \\+ var\\(--space-0\\)\\); \\}`), 'short: a 36px cover, the name at its top');
+  assert.match(sys, /\n\.sdk-space-deck-row \{ --cover-h: 48px;/, 'medium: a 48px cover');
+  assert.match(sys, /\.sdk-space-deck-row \.sdk-space-card-cover \{\n\s*min-height: 0;\n\s*height: var\(--cover-h\);/, 'drawn at it');
+  const short = '\\.sdk-space-deck-row:is\\(:not\\(:first-child\\), \\.is-pinned\\):not\\(\\.is-shown\\) ';
+  assert.match(sys, new RegExp(`${short}\\{ --cover-h: 36px; \\}`), 'short: a 36px cover');
+  assert.match(sys, new RegExp(`${short}\\.sdk-space-card-cover \\{ padding-top: calc\\(var\\(--space-1\\) \\+ var\\(--space-0\\)\\); \\}`), 'the name at its top');
   assert.match(sys, new RegExp(`${short}\\.sdk-space-card-body \\{ height: 0;[^}]*overflow: hidden; \\}`), 'short: no line');
-  assert.match(sys, /\.sdk-space-deck-row:is\(:first-child, \.is-shown\) \.sdk-space-card-live \{ display: none; \}/, 'who is here follows the name only on a short row');
+  assert.match(sys, /\.sdk-space-deck-row:is\(:first-child:not\(\.is-pinned\), \.is-shown\) \.sdk-space-card-live \{ display: none; \}/, 'who is here follows the name only on a short row');
   // What moves takes one time and curve, or a row reached for would slide from under the pointer.
   const deckCss = sys.slice(sys.indexOf('.sdk-space-deck {\n'), sys.indexOf('/* Folded, 56px'));
   assert.match(deckCss, /--deck-t: 0\.18s ease;/);
   for (const [, all] of deckCss.matchAll(/transition: ([^;]+);/g)) for (const one of all.split(', ')) if (!one.startsWith('box-shadow')) assert.match(one, /^[a-z-]+ var\(--deck-t\)$/, `one time for all of it: ${one}`);
   const piece = read('public/space-nav.js');
-  assert.match(piece, /shown: Boolean\(deck\.querySelector\('\.sdk-space-deck-row\.is-shown'\)\),/, 'the order holds while a row is shown');
+  assert.match(piece, /shown: lists\.some\(\(ul\) => ul\.querySelector\('\.sdk-space-deck-row\.is-shown'\)\),/, 'the order holds while a row is shown');
   const css = read('public/style.css');
   assert.match(css, /\.space-nav-body \{[^}]*overflow-y: auto;[^}]*scrollbar-width: none;/, 'the deck\'s scroller is the projects\' area, its scrollbar not drawn so the padding is kept on both edges');
 });
@@ -287,19 +324,21 @@ test('in a project: All projects (opens the view out of a project in place; agai
   assert.match(piece, /current\.hidden = !inProject \|\| allOpen;\n\s*spacesEl\.hidden = inProject && !allOpen;/, 'in a project: the card and no deck, until All projects opens them');
   assert.match(piece, /if \(inProject && allOpen\) setAllOpen\(false\);/, 'choosing a project closes it');
   assert.match(piece, /link\.setAttribute\('aria-current', 'true'\);/, 'the project\'s card link is current');
-  assert.match(piece, /currentCard\.append\(cardMenu, list\);/, 'its menu button and its workspaces are inside the card');
-  assert.match(piece, /cardMenu\.setAttribute\('aria-haspopup', 'menu'\);/);
-  assert.match(piece, /current\.addEventListener\('contextmenu'/, 'right-click and Shift+F10 open the same menu');
+  assert.match(piece, /cardMenu = drawSpaceCardMenu\(currentCard, p\.name, \(from\) => acts\.onCardMenu\?\.\(currentP, from\)\);\n\s*cardMenu\.id = 'space-nav-card-menu';\n\s*currentCard\.append\(list\);/, 'its menu button and its workspaces are inside the card');
+  const shared = read('public/space-card.js');
+  assert.match(shared, /b\.setAttribute\('aria-haspopup', 'menu'\);/);
+  assert.match(shared, /card\.addEventListener\('contextmenu'/, 'right-click and Shift+F10 open the same menu');
   assert.ok(!/space-switcher|space-nav-pick|showChooser|onPick|space-nav-head/.test(piece), 'no dropdown switcher, chooser or head band in the column');
   const space = read('public/space.js');
-  assert.match(space, /onCardMenu: \(from\) => openHostMenu\(from, \[\{ icon: 'right-from-bracket', label: `Leave \$\{word\('space'\)\}`, onPick: \(\) => leaveSpace\(\) \}\]\),/, 'Leave <space> is the card\'s menu');
+  assert.match(space, /openMenu: \(\) => \[\{ icon: 'right-from-bracket', label: `Leave \$\{word\('space'\)\}`, onPick: \(\) => leaveSpace\(\) \}\],/, 'Leave <space> is the page\'s row of the card\'s menu');
+  assert.match(read('public/left-column.js'), /openHostMenu\(from, \[entry, \.\.\.\(holds\(\) && \(!p\.id \|\| p\.id === open\(\)\) \? openMenu\(\) : \[\]\)\]/, 'after Pin or Unpin, on the open project only');
   assert.match(space, /spaceNav\.hold\(\{ workspaces: layoutTabsEl, rename: on && settingUp && hasOwnerRights\(me\) \? spaceSwitcher : null \}\);/, 'the switcher\'s element is in the column only as Set up\'s name input\'s place');
   assert.match(space, /layoutTabsEl\.setAttribute\('aria-label', held && spaceName \? `\$\{spaceName\} workspaces` : 'Workspaces'\);/, 'the workspaces are named "<name> workspaces"');
 });
 
 test('folded (56px): the cards, the deck and the project\'s card follow the fold', () => {
   const piece = read('public/space-nav.js');
-  assert.match(piece, /for \(const ul of \[covers, deck, current\.firstElementChild\]\.filter\(Boolean\)\) ul\.classList\.toggle\('is-folded', foldedNow\(\)\);/, 'marks and initials folded (system.css .is-folded)');
+  assert.match(piece, /for \(const ul of \[\.\.\.lists, current\.firstElementChild\]\.filter\(Boolean\)\) ul\.classList\.toggle\('is-folded', foldedNow\(\)\);/, 'marks and initials folded (system.css .is-folded)');
   const css = read('public/style.css');
   assert.match(css, /\.space-nav\.space-nav-folded :is\(\.space-nav-label, \.space-nav-empty, \.space-nav-find, \.space-nav-nomatch, \.space-nav-nothing, \.space-nav-join-words, \.space-nav-rename\) \{\n\s*display: none;/, 'no labels or words folded');
   assert.match(css, /\.space-nav:not\(\.space-nav-folded\) \.space-nav-all > \.space-nav-count,\n\.space-nav\.space-nav-folded \.space-nav-all > \.space-nav-mark \{\n\s*display: none;/, 'All projects folded: its icon and a count, not the words');
@@ -325,7 +364,7 @@ test('Find (step 6): from 30 projects, by name, case and accent aside; in the pa
   assert.match(piece, /noMatch\.textContent = `No \$\{words\.one\} matches`;/, 'plain words, the space word');
   assert.match(piece, /`1 \$\{words\.one\} matches` : `\$\{n\} \$\{words\.many\} match`/, 'the live region says how many match');
   assert.match(piece, /if \(event\.key !== 'Escape' \|\| !findInput\.value\) return;\n\s*event\.preventDefault\(\);\n\s*event\.stopPropagation\(\);\n\s*findInput\.value = '';/, 'Escape clears first; empty, it goes on to All projects');
-  assert.match(piece, /focus: covers\.contains\(doc\.activeElement\) \|\| deck\.contains\(doc\.activeElement\) \|\| doc\.activeElement === findInput,/, 'the live order waits while the field has focus (decision 14)');
+  assert.match(piece, /focus: lists\.some\(\(ul\) => ul\.contains\(doc\.activeElement\)\) \|\| doc\.activeElement === findInput,/, 'the live order waits while the field has focus (decision 14)');
   assert.match(piece, /findInput\.addEventListener\('focusout', \(\) => setTimeout\(tryOrder, 0\)\);/, 'and is put in when focus leaves it');
   assert.ok(!/fetch\(|api\(/.test(piece), 'no route: the list is already in the page');
   assert.match(read('public/style.css'), /\.space-nav-find \{\n\s*padding: 0 var\(--space-1\);/);
@@ -385,7 +424,7 @@ test('the card\'s faint icon draws the icon list\'s own classes: a brand or regu
   }
   assert.equal(iconOf(card.drawSpaceCard({ id: 'x', name: 'X', icon: 'hammer' })), 'fa-solid fa-hammer sdk-space-card-icon', 'with no list (the Design System page) a plain solid name');
   delete globalThis.document;
-  assert.match(read('public/space-nav.js'), /drawSpaceDeckRow\(p, \{ onOpen: open, iconClasses \}\)[\s\S]*drawSpaceCard\(p, \{ onOpen: open, iconClasses \}\)[\s\S]*drawSpaceDeckRow\(p, \{ onOpen: open, iconClasses \}\)/, 'the left column\'s cover cards pass the list\'s resolver');
+  assert.match(read('public/space-nav.js'), /const cardOpts = \{ onOpen: open, [^}]*, iconClasses \};[\s\S]*drawSpaceDeckRow\(p, \{ onOpen: open, iconClasses \}\)[\s\S]*drawSpacePin\(p, cardOpts\)[\s\S]*drawSpaceCard\(p, cardOpts\)[\s\S]*drawSpaceDeckRow\(p, cardOpts\)/, 'the left column\'s cover cards pass the list\'s resolver');
   assert.match(read('public/space.js'), /createSpaceNav\(\{\n  iconClasses,/, 'the page gives the column brand.js\'s iconClasses');
   assert.match(read('public/space-setup.js'), /drawSpaceCard\(one, \{ iconClasses \}\)/, 'Configuration\'s preview passes it too');
   assert.match(read('public/space.js'), /createSpaceSetup\(\{[^\n]*icons: getIcons, iconClasses,/, 'and the page hands it to Set up');
@@ -398,14 +437,15 @@ test('one card style: no other row or card drawn beside it, its size the only cu
   assert.ok(!/sdk-space-deck-(link|text|name|line|dot)\b/.test(src + sys + read('public/style.css')), 'no parts of its own: the old tinted row with an initial is gone');
   assert.ok(!/\.sdk-space-deck-row[^{,]*\{[^}]*background/.test(sys), 'and no fill of its own');
   assert.match(src, /if \(n > 0 && !row\) cover\.append\(hidden\(el\('span', 'sdk-badge-micro sdk-space-card-count'/, 'the count badge is the big card\'s');
-  assert.match(read('public/space-nav.js'), /drawSpaceDeckRow\(p, \{ onOpen: open, iconClasses \}\)/, 'the deck\'s faint icons are the list\'s too');
+  assert.match(read('public/space-nav.js'), /drawSpaceDeckRow\(p, cardOpts\)/, 'the deck\'s faint icons are the list\'s too');
 });
 
 test('the cover card is the approved cover (Thomas, 2026-12-21): a large faint picture bleeding off the right edge, the count top left, the name at the foot; no small corner icon and no mark open; every cover inset in the card\'s white (the open project\'s taller, with a "..." on it)', () => {
   const sys = read('public/sdk/system.css');
   assert.match(sys, /\.sdk-space-card-icon \{ position: absolute; top: 2px; right: -6px; font-size: calc\(var\(--text-40\) \+ var\(--text-22\)\); line-height: 1; color: var\(--space-ghost\); \}/, 'the picture is 62px, off the right edge, the header\'s own colour a step toward the text');
   assert.match(sys, /:is\(\.sdk-space-covers, \.sdk-space-deck\):not\(\.is-folded\) \.sdk-space-card-cover > \.sdk-space-mark \{ display: none; \}/, 'open, no mark on any cover (the mark is the folded card)');
-  assert.match(sys, /\.sdk-space-card-cover \{[^}]*min-height: 64px;[^}]*padding: var\(--space-2\) var\(--space-3\);/, 'a 64px cover, no extra top padding');
+  assert.match(sys, /\.sdk-space-card-cover \{[^}]*min-height: var\(--cover-h\);[^}]*padding: var\(--space-2\) var\(--space-3\);/, 'no extra top padding');
+  assert.match(sys, /\n\.sdk-space-card \{\n\s*--cover-h: 64px;/, 'a 64px cover');
   const css = read('public/style.css');
   const rule = (sel) => { const at = css.indexOf(`\n${sel} {`); assert.ok(at >= 0, `${sel} is a rule`); return css.slice(at, css.indexOf('}', at)); };
   // Every cover card (Thomas, 2026-12-21, after trying it: "a slight white padding around the colored top area", then "that same
@@ -414,21 +454,21 @@ test('the cover card is the approved cover (Thomas, 2026-12-21): a large faint p
   assert.match(sys, /\n\.sdk-space-card-cover \{[^}]*margin: var\(--space-1\);[^}]*border-radius: var\(--radius-medium\);[^}]*background: var\(--space-cover\);/, 'every cover inset 4px in the card\'s white, small corners');
   assert.match(sys, /:is\(\.sdk-space-covers, \.sdk-space-deck\)\.is-folded \.sdk-space-card \.sdk-space-card-cover \{[^}]*margin: 0;[^}]*border-radius: 0;[^}]*background: none;/, 'folded, no inset round the mark');
   // In a project the card is the medium cover card (48px, the deck's first row), no line, no count; the name stays in the display face.
-  assert.match(css, /\.space-nav-current-list > \.sdk-space-card \{\n\s*--current-cover-h: 48px;/, 'the open project\'s cover is the medium 48px');
   assert.match(read('public/space-nav.js'), /const fresh = drawSpaceDeckRow\(p, \{ onOpen: open, iconClasses \}\)/, 'the open card is the shared medium card (a deck row)');
-  assert.match(sys, /\.sdk-space-deck-row \.sdk-space-card-cover \{[^}]*height: 48px;/, 'the medium cover is 48px');
-  const cover = rule('.space-nav-current-list:not(.is-folded) .sdk-space-card-cover');
-  assert.ok(!/margin|border-radius|min-height|height/.test(cover), 'the inset, the corners and the height are the shared cover\'s, not drawn again here');
+  assert.match(sys, /\n\.sdk-space-deck-row \{ --cover-h: 48px;/, 'the medium cover is 48px');
+  assert.ok(!/space-nav-current-list:not\(\.is-folded\)|--cover-h|-cover \{[^}]*(min-height|border-radius)/.test(css.slice(css.indexOf('.space-nav-current-list'), css.indexOf('\n.space-nav-list {'))), 'the inset, the corners and the height are the shared cover\'s, not drawn again here');
   assert.ok(!css.includes('.space-nav-current-list:not(.is-folded) .sdk-space-card-name'), 'the name is the shared card\'s, not sized again here');
   assert.match(rule('.space-nav-current-list :is(.sdk-space-card-count, .sdk-space-card-body)'), /display: none;/, 'no count and no line on the open card');
   assert.match(sys, /\n\.sdk-space-card-body:not\(:has\(> \.sdk-space-card-line:not\(:empty\), > \.sdk-space-here\)\) \{ display: none; \}/, 'with no words and no one here, no empty line under the cover');
-  // Its menu (Leave <space>): a "..." on the cover's bottom right, under the picture, shown on the pointer or the keyboard.
-  const menu = rule('.space-nav-card-menu');
-  assert.match(menu, /position: absolute;[^}]*top: calc\(var\(--space-1\) \+ var\(--current-cover-h\) - var\(--space-1\) - var\(--space-6\)\);[^}]*right: calc\(var\(--space-1\) \+ var\(--space-1\)\);/, 'on the cover\'s bottom right corner, clear of the picture');
+  // Its menu, on every card and row: a "..." at the cover's foot on the right, under the picture, shown on the pointer or the keyboard.
+  const sysRule = (sel) => { const at = sys.indexOf(`\n${sel} {`); assert.ok(at >= 0, `${sel} is a rule`); return sys.slice(at, sys.indexOf('}', at)); };
+  const menu = sysRule('.sdk-space-card-menu');
+  assert.match(menu, /position: absolute;[^}]*top: calc\(var\(--space-1\) \+ var\(--cover-h\) - var\(--space-1\) - var\(--space-6\)\);[^}]*right: calc\(var\(--space-1\) \+ var\(--space-1\)\);/, 'on the cover\'s bottom right corner, clear of the picture');
   assert.match(menu, /border-radius: var\(--radius-small\);[^}]*background: var\(--surface-card\);/, 'a small white square, small corners');
   assert.match(menu, /opacity: 0;/, 'not shown at rest');
-  assert.match(css, /\.space-nav-current-list \.sdk-space-card-link:is\(:hover, :focus-visible\) ~ \.space-nav-card-menu,\n\.space-nav-card-menu:is\(:hover, :focus-visible, \[aria-expanded="true"\]\) \{\n\s*opacity: 1;/, 'shown on the card\'s cover under the pointer or the keyboard, on itself, and while its menu is open');
-  assert.match(css, /@media \(pointer: coarse\) \{\n\s*\.space-nav-card-menu \{\n\s*opacity: 1;/, 'always on a touch screen');
+  assert.match(sys, /\n\.sdk-space-card-link:is\(:hover, :focus-visible\) ~ \.sdk-space-card-menu,\n\.sdk-space-card-menu:is\(:hover, :focus-visible, \[aria-expanded="true"\]\) \{ opacity: 1; \}/, 'shown on the card under the pointer or the keyboard, on itself, and while its menu is open');
+  assert.match(sys, /@media \(pointer: coarse\), \(max-width: 640px\) \{\n\s*\.sdk-space-card-menu \{[^}]*width: var\(--tab-h-tap\);\n\s*height: var\(--tab-h-tap\);[^}]*opacity: 1;/, 'always on a touch screen and in the phone drawer, 44px to a thumb');
+  assert.ok(!/space-nav-card-menu/.test(css), 'one drawn button, none of the page\'s own');
 });
 
 if (failed) {
