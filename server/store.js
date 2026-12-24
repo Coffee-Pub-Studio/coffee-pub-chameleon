@@ -597,6 +597,13 @@ const MAX_THEMES = 100;
 // shape, newest first, at most MAX_COLOR_RECENT, checked the same way (colorRecentProblem).
 const MAX_COLOR_GRID = 48;
 const MAX_COLOR_RECENT = 8;
+// A person's pinned projects (plan-left-nav-cards.md, "Pinning a project"): space ids, oldest pin first, at most MAX_PINNED.
+const MAX_PINNED = 3;
+const cleanPinned = (list) => {
+  const out = [];
+  if (Array.isArray(list)) for (const id of list) if (typeof id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(id) && id !== LOBBY && !out.includes(id) && out.length < MAX_PINNED) out.push(id);
+  return out;
+};
 const GRID_HEX = /^#[0-9a-f]{6}$/;
 const isBareObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
 function colorListProblem(list, max, tooMany) {
@@ -1162,6 +1169,8 @@ class Store {
       // Their Recent colours (Thomas, 2026-11-22), newest first: kept only when they pass the route's own check, else dropped;
       // left off until first written.
       ...(!agent && colorRecentProblem(u.colorRecent) === null ? { colorRecent: u.colorRecent.map((c) => ({ color: c.color, opacity: c.opacity })) } : {}),
+      // Their pinned projects (plan-left-nav-cards.md): space ids, oldest first, at most 3; left off while empty and never on an agent.
+      ...(!agent && cleanPinned(u.pinnedSpaces).length ? { pinnedSpaces: cleanPinned(u.pinnedSpaces) } : {}),
       // Their calendar feed's address (plan-google-calendar.md): only the SHA-256 of its token, never the token; left
       // off while they have none.
       ...(!agent && cleanCalendarFeed(u.calendarFeed) ? { calendarFeed: cleanCalendarFeed(u.calendarFeed) } : {}),
@@ -2053,6 +2062,22 @@ class Store {
     user.colorRecent = list.map((c) => ({ color: c.color, opacity: c.opacity }));
     this.save();
     return this.colorRecent(user);
+  }
+
+  // A person's pinned projects, oldest pin first (the ids as stored; the route keeps only those they are still in).
+  pinnedSpaces(user) {
+    return user && Array.isArray(user.pinnedSpaces) ? [...user.pinnedSpaces] : [];
+  }
+
+  // Replaces their pinned list with `list` (at most MAX_PINNED space ids, no repeat); an empty list leaves the field off.
+  setPinnedSpaces(key, list) {
+    const user = this.userByKey(key);
+    if (!user) throw new StoreError('no such user', 404);
+    const clean = cleanPinned(list);
+    if (clean.length) user.pinnedSpaces = clean;
+    else delete user.pinnedSpaces;
+    this.save();
+    return this.pinnedSpaces(user);
   }
 
   // A user's video-box settings with the server defaults filled in.
@@ -3139,6 +3164,10 @@ class Store {
     // What each person kept for this space (its pictures, permissions, address) and the invites naming it.
     for (const u of this.data.users) {
       delete u.spaces?.[id];
+      if (u.pinnedSpaces?.includes(id)) {
+        u.pinnedSpaces = u.pinnedSpaces.filter((s) => s !== id);
+        if (!u.pinnedSpaces.length) delete u.pinnedSpaces;
+      }
       if (u.welcomeSpaces && id in u.welcomeSpaces) {
         delete u.welcomeSpaces[id];
         if (!Object.keys(u.welcomeSpaces).length) delete u.welcomeSpaces;
@@ -3811,6 +3840,6 @@ module.exports = {
   Store, StoreError, AGENT_CANT_BE, SLOTS, PARTICIPANT_SLOTS, CHARACTER_SLOTS, SPACE_PROFILES, SPACE_PROFILE_SLOTS,
   LEGACY_SLOTS, SITE_IMAGES, ROLES, ASSIGNABLE_ROLES, hasOwnerRights, ROLE_PERMISSIONS, IMAGE_TYPES, MAX_IMAGE_BYTES, DEFAULT_BORDER_COLOR, LOBBY, randomToken, cleanText, cleanLogin,
   sanitizeMfa, CURRENCIES, QUALITY_OPTIONS, SCREEN_QUALITY_OPTIONS, LANGUAGES, BUILTIN_THEME_IDS: BUILTIN_THEMES.map((t) => t.id), displayNameProblem,
-  THEME_BASE, THEME_OPTIONAL, DEFAULT_THEME, cleanColor, colorGridProblem, MAX_COLOR_GRID, colorRecentProblem, MAX_COLOR_RECENT, cleanAuthor, cleanReactions, cleanThemeName, MAX_THEMES,
+  THEME_BASE, THEME_OPTIONAL, DEFAULT_THEME, cleanColor, colorGridProblem, MAX_COLOR_GRID, colorRecentProblem, MAX_COLOR_RECENT, MAX_PINNED, cleanAuthor, cleanReactions, cleanThemeName, MAX_THEMES,
   DEFAULT_HOME_ICON, UNNAMED_ENVIRONMENT, MAX_EXTERNAL_CALENDARS, DEFAULT_SETTINGS,
 };

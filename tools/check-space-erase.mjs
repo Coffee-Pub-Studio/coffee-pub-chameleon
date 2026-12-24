@@ -85,6 +85,7 @@ function leftovers(dir, id) {
     env.noteActivity(MOD, 'saved a', ann.key, `space:${id}`);
     env.invites.set(`${id}-i`, { id: `${id}-i`, from: ann.key, to: bo.key, spaceId: id, at: Date.now() });
     store.setSpacePrefs(bo.key, id, { permissions: { moderator: true } });
+    store.setPinnedSpaces(bo.key, [...store.pinnedSpaces(store.userByKey(bo.key)), id]); // pinned in their rail (plan-left-nav-cards.md)
     const pics = store.imageDir(bo.key, id);
     fs.mkdirSync(pics, { recursive: true });
     fs.writeFileSync(path.join(pics, 'picture.png'), 'x');
@@ -137,6 +138,7 @@ function leftovers(dir, id) {
   assert.ok(fs.existsSync(env.vault.filePath(kept, env.vault.list(MOD, kept)[0].id)), 'with its bytes');
   assert.ok(env.facts.list(kept).length && env.attention.list(kept, bo.key), 'and its facts and attention');
   assert.ok(env.visits.of(bo.key).spaces[kept] && env.visits.of(bo.key).spaces[gone] === undefined, 'and the visits record keeps its mark, not the deleted space\'s');
+  assert.deepEqual(store.pinnedSpaces(store.userByKey(bo.key)), [kept], 'the deleted space is out of their pinned list and the other stays');
   assert.equal(env.tags.list(kept).length, 1, 'and its tags');
   assert.equal(env.tags.list(gone).length, 0, 'while the deleted space\'s tags went');
   assert.equal(env.comments.threadsOf(kept, MOD, 'a').length, 1, 'and its comments');
