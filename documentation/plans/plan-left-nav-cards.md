@@ -7,6 +7,10 @@ design theme document and the guides, once each step lands).
 
 **Status (content-manager, 2026-12-23, read as code):** Steps 1 to 6 are built and merged (#1952, #1955, #1959, #1960, #1963, #1961); step 7, the wide cover picture, is not built. Changed since by Thomas's decisions below: one card style where the more a project needs you the bigger it is (#1984), the open project's own card at the medium size (#2001), and Configuration's colour choice on the shared colour picker in its named mode (#2003). The faces on Today's cards are open (#2008, #2009). The left column is documented in [architecture-navigation](../architecture/architecture-navigation.md) and [userguide-spaces](../userguides/userguide-spaces.md). The pinning idea (end of this plan) is not decided or built.
 
+**Status (product-planner, 2026-12-23):** Thomas decided that a project's colour is any colour, chosen with the full shared
+colour picker (decision 7, replaced). The plan for it is "Any colour for a project" below. Not built: today's code still keeps
+one of eight names.
+
 **Status when decided:** Decided 2026-12-21: cover cards for the projects that need you and a deck for the quiet ones, out of a project;
 one cover card holding the modules, in a project. This supersedes the earlier decision the same day for exploration 4,
 "Cards that open in place". Thomas chose it from a second exploration page (the cover cards of option 1 and the deck of
@@ -77,8 +81,12 @@ What did not exist: a colour per project. Step 1 adds it (built, in review as PR
 6. **Replaced by decision 19 (the one white padded Projects card is gone).** Both states sat in the same white padded card (Thomas, 2026-12-21, "the same white padding ... much cleaner"):
    one `--surface-card` surface with the same inner padding in and out of a project; no card is clipped at the right
    edge; a slim scrollbar that does not eat the padding.
-7. **Each project has a colour, one of the eight tones**, shown as a cover fill, a tinted row or a filled initial, never
-   as an edge stripe ([design-theme](../designsystem/design-theme.md) rule 8, "no coloured edge").
+7. **A project's colour is any colour, chosen with the full shared colour picker** (Thomas, 2026-12-23, answering "Should a
+   project's colour be any colour, using the full colour picker?" with "Yes, any colour"). The eight themed colours stay as
+   quick picks. Reason: the colour screen showed only eight swatches, and he asked "WHere is the REAL color picker?". It is
+   the picker used everywhere else. It replaces "one of the eight tones" (2026-12-21). Kept from that decision: the colour is
+   a cover fill or a filled mark, never an edge stripe ([design-theme](../designsystem/design-theme.md) rule 8, "no coloured
+   edge"). The contract is "Any colour for a project".
 8. **One layout for the first release** (Thomas, 2026-12-21). Chameleon picks it; a per-person choice of layout may come
    later, not now.
 9. **Light and dark are both designed**, as the exploration draws them.
@@ -148,33 +156,15 @@ calls the rows in the cover card "modules"; in the product they are the project'
 
 ## The contract
 
-### The stored colour (server, step 1, in review)
+### The stored colour (server, step 1, built)
 
-- **Field:** `tone` on a space record. One of `gold`, `blue`, `green`, `teal`, `purple`, `red`, `orange`, `pink` (the
-  theme's own list, `TONES` in `public/theme-colour.js`). Planner's lean on the name, taken as a small choice: `tone`, not
-  `color`, because `color` elsewhere holds a picked `#rrggbb`, and `tone-*` is the theme's word for these eight.
-- **No migration:** a space with no `tone` reads as a default worked out from its id: a fixed hash of the id (FNV-1a)
-  over the eight in the order above. The same id always gives the same tone. Nothing is written until someone picks one.
-- **Who may set it:** owners, the admin and the project's moderators (decision 11). A member is refused.
-- **Route:** `PATCH /api/spaces/:id` with `{ "tone": "teal" }`; `{ "tone": null }` clears it back to the default. Through
-  `store.updateSpace`, beside `linkIcon`. Anything else is 400 with "Pick one of the eight colours." `tone` is added to
-  `MODERATOR_SPACE_FIELDS`, so a moderator of that project may send it; a member sending it is refused 403, as for
-  `linkIcon`.
-- **Where it is returned, always resolved** (stored, else the default), through one helper `spaceTone(r)` next to
-  `spaceIcon(r)`:
-  - `GET /api/presence`'s spaces (`describeSpace`), for every space row the person sees, including spaces they may join
-    or ask to enter;
-  - `GET /api/today`'s `spaces` rows;
-  - `GET /api/spaces/:id` and the `PATCH` answer (`answeredSpace`).
-  Other rows that carry `space: { id, name, icon }` (Today's needs, week, changed) do not gain it in step 1.
-- **Travels with the space:** the environment export and import carry it as stored; a set-up agent does not set it in
-  step 1.
-- **Check:** `tools/check-space-tone.mjs`: the default is stable and is one of the eight; an owner sets, reads back and
-  clears it; a bad value is 400; a moderator of that project may set it and a moderator of another project and a member
-  are refused 403; presence and Today carry it, and a space the person may not see gives no row (the existing sight
-  rules, unchanged).
+Built as one of eight names under `tone` (#1952). **Replaced by "Any colour for a project", "What is stored"** (decision 7):
+the key, the route, who may set it and where it is returned stay; what the key holds changes.
 
 ### The tokens (`public/sdk/system.css`, `design-theme.md`)
+
+**Replaced in part by "Any colour for a project", "The one recipe"** (decision 7): `--space-tone` holds the picked colour,
+`--space-ghost` is new, `--space-wash` goes, and the contrast check covers any colour, not eight.
 
 Each value is written from existing roles where it can be, so every theme and mode gets one. The exploration's own hex
 values were drawn on approximations of the light tints; the theme's real values are what count, and
@@ -355,10 +345,8 @@ card or deck by hand.
 
 ### Configuration's colour choice
 
-In Configuration's details, beside the icon and the picture: **Colour**, a row of eight swatches (the Pickers family's
-`.sdk-swatch`, a radio group named "Colour", each named by its tone: "Teal"), the current one chosen, saved with the
-details as `tone`. A small preview of the cover card and a deck row beside it. Shown to whoever may set it: owners, the
-admin and the project's moderators.
+**Replaced by "Any colour for a project", "What a person sees"** (decision 7). Built first as eight swatches, then as the shared
+picker in its named mode (#2003).
 
 ### Phone
 
@@ -373,7 +361,7 @@ are replaced by the drawer's cards.
 |---|---|---|---|
 | The column, fold, drawer | `public/space-nav.js`, `public/left-column.js` | (1) use it, changing its head | One nav piece; no second column |
 | The card's data | Today's `spaces` rows (`needs`, `here`, `inCall`, `faces`, `visited`), presence, `switcherEntries`, `spaceStatusWords` | (1) use them | No new read |
-| The project colour | Nothing per space; the eight `--tint-*` and `TONES` | (2) extend core once: `tone` on a space, `spaceTone()` beside `spaceIcon()` | Home, the column and later Today's rows all read it |
+| The project colour (as built in step 1; for any colour see "Any colour for a project", "Reuse check") | Nothing per space; the eight `--tint-*` and `TONES` | (2) extend core once: `tone` on a space, `spaceTone()` beside `spaceIcon()` | Home, the column and later Today's rows all read it |
 | The picture | The space picture route and `paintMono` | (1) use it as the mark | No new upload in the first build |
 | The cover card and deck | Nothing; Home's cards are their own | (2) extend core once: `space-card` and `space-deck` in `system.css`, `public/space-card.js` | A fix lands once; Home takes the mark and cover |
 | The colour choice | `.sdk-swatch` (Pickers family) | (1) use it | No new picker |
@@ -427,6 +415,202 @@ The kind of build is Thomas's to name. Every step that evolves the design update
   signed in as two people. How the deck feels under a real hand on a touch screen, and with thirty real projects, only
   Thomas can tell.
 
+## Any colour for a project (decided 2026-12-23)
+
+The build section for decision 7. Read as code only, against `main` at `e394e35e`; nothing was looked at live. The contrast
+figures were worked out with a script over the four built-in themes, both modes, and 216 colours spread over the whole range
+(black, white and the pure hues among them). Points marked **lean** are the planner's, taken as small choices so the build is not
+held up; Thomas may change any of them.
+
+### What changes from today
+
+| Part | Today | After |
+|---|---|---|
+| Choosing | A small popover of eight swatches | The full picker: area, Hue, Hex, the eyedropper where the browser has one, the eight quick picks, Recent |
+| Stored `tone` | A name, `teal` | A colour, `#00796b` |
+| Light and dark | A different value of the tone in each mode | One picked colour; the recipe makes both modes |
+| Header fill | The tone at 18% over the card | The same formula, from the picked colour |
+| Faint icon | Two recipes: the tone at 32% (cards) and at 26% (Today, Dashboard) | One, `--space-ghost`, made from the header fill |
+| You card | Its own recipe: the accent at 14%, its icon at 22% | The same recipe, with the accent as its colour |
+| Folded mark | The tone, with an initial in one fixed ink per mode | The picked colour, with a white or near-black initial, whichever reads better |
+
+### What is stored (server)
+
+- **The key stays `tone`; what it holds changes.** `tone` on a space is `#rrggbb`, lower case, six digits, no opacity. The word
+  no longer fits perfectly, but `CLAUDE.md` says not to rename stored keys unasked, and every read already carries it.
+- **Setting it:** `PATCH /api/spaces/:id` with `{ "tone": "#00796b" }`. Upper-case digits are taken and stored lower case, as
+  `cleanColor` in `server/tags.js` does. `{ "tone": null }` clears it.
+- **Anything else is 400, "Pick a colour, such as #00796b."** That includes the old names, `""`, three-digit and eight-digit hex,
+  a hex without `#`, a number, a list and markup. The Lobby stays 400, "The Lobby has no colour."
+- **Who may set it** is unchanged: owners, the admin and that project's moderators (decision 11); others get 403.
+- **The eight names already stored are not read.** Loading drops any `tone` that is not a six-digit hex, and the space shows its
+  default colour. No migration and no lookup of old names (`CLAUDE.md`: not released).
+- **The default colour (lean).** A space with none stored still gets one of the eight quick picks from its id, by the same hash
+  and order, now answered as a hex. So a project nobody coloured keeps its hue. Nothing is written until someone picks.
+- **Templates and agent-made projects.** A template carries no project colour today, and none is added. A project made from a
+  template, or by a set-up agent, gets the default like any other. An agent still cannot set the colour.
+- **Reads:** the same as today, always a resolved hex: `GET /api/spaces`, `GET /api/spaces/:id`, the `POST` and `PATCH` answers,
+  presence, Today's `spaces` rows and a search group's `space`. The export and import carry a chosen one as stored.
+
+### The eight quick picks
+
+- **They are eight fixed colours, each with its name (lean).** They are the values the eight tones have in light mode when a theme
+  sets none (`TONE_FILLS.light` in `public/theme-colour.js`): Gold `#94680a`, Blue `#2a62b0`, Green `#2e7d32`, Teal `#00796b`,
+  Purple `#6a3fb0`, Red `#b3372b`, Orange `#b35a00`, Pink `#ad3a78`.
+- **Why fixed.** A picked colour is data and looks the same in every theme (plan-colour-picker, decisions 7 and 25). Reading the
+  theme's token at the moment of the pick would store a different "Teal" for someone in dark mode than for someone in light.
+- **One list.** It lives once in `public/theme-colour.js`, which the server already requires, and is used for the default and for
+  the picker. `space.html` loads that file for Configuration.
+- **The themes' `--tone-*` and `--tint-*` tokens stay.** Modules, calendars and markers still use them. A theme's own tones just no
+  longer change a project's colour.
+
+### The one recipe (`public/sdk/system.css`)
+
+One block, on one selector list (`.sdk-space-card`, `.sdk-space-mark`, `.space-choice`, `.sdk-dash`, `.sdk-dash-card`), replaces
+the two blocks and the sixteen `data-tone` rules there now.
+
+| Token | Value | Use |
+|---|---|---|
+| `--space-tone` | The picked `#rrggbb`, set on the element by the shared helper; with none, the formulas fall back to `--text-muted` | The base of the rest, and the small dots in an insight's list |
+| `--space-cover` | `color-mix(in srgb, <tone> 18%, var(--surface-card))`, as today | The header fill: rail cards, Today's cards, the Dashboard's Project card |
+| `--space-ghost` | `color-mix(in oklab, var(--space-cover) 82%, var(--text-primary))` in light, 88% in dark | The faint icon, everywhere, as a solid colour |
+| `--space-solid`, `--space-ink` | The picked colour as it is, and white or near-black from `readableOn` | The folded mark and its initial |
+| `--space-muted` | Muted text at 35% over the primary text (45% today) | The label and the line on a header |
+
+- **The icon can no longer clash.** It is the header's own colour moved a step toward the text colour: darker in light mode,
+  lighter in dark. Today a white icon on a near-white header disappears; with this it does not. It will be fainter in light mode
+  than now, and a little greyer.
+- **`--space-wash` goes.** `design-theme.md` says the card and deck do not use it.
+- **You card:** `data-kind="you"` sets `--space-tone: var(--accent-fill)` and drops its own two formulas.
+- **Today and the Dashboard:** both draw `createCardHead` (#2002), so they follow with no rule of their own.
+- **The rail's own background does not take a project's colour**, today or after: it is one tint from the theme
+  (`--space-nav-fill`, decision 28). Only the cards on it do.
+- **One helper sets the colour:** `paintSpaceTone(el, hex)` in `public/space-card.js`. It takes only a six-digit hex, sets
+  `--space-tone` and the ink, and clears both for anything else. It replaces every `dataset.tone = space.tone` for a project
+  (`space-card.js`, `space-dashboard-pieces.js`, `space-dashboard.js`, `space.js`, `space-nav.js`) and the two copies of `TONES`.
+  This replaces the older rule "never an inline colour", which cannot hold for a free colour.
+- **What `data-tone` still means:** a status (`ok`, `warn`, `danger`, `info`, `neutral`) on chips, badges and pace. Those, and
+  `data-tint`, are not touched.
+
+### How the words stay readable
+
+The picked colour is never the ground under the title. Only 18% of it is, over the theme's card, so any colour gives a pale header
+in light mode and a deep one in dark. Worst cases found (AA needs 4.5):
+
+| Words | Light | Dark |
+|---|---|---|
+| Title on the header | 6.77 | 5.96 |
+| Label and line on the header, with `--space-muted` at 35% | 4.72 | 4.79 |
+| Title where it runs over the faint icon | 4.99 | 4.65 |
+
+- `--space-muted` has to change: at today's 45% the worst case is 4.25.
+- The header's small label uses `--text-muted` today, which falls to 3.93 on a white project in the default dark theme, and lower
+  in others. It moves to `--space-muted`.
+- The line would fall below 4.5 over the icon, so the label and the line stop before it, at every width.
+- **The initial on a folded mark** is white or near-black, whichever is better. About 1% of colours leave it between 4.45 and 4.5
+  (`#c841a0` is the worst found). Accepted (**lean**): the letter is hidden from a screen reader and the name is the tooltip.
+- **Very pale and very dark colours are allowed.** Near-white in light mode gives a header almost the colour of the card, and
+  near-black in dark mode one close to it. The name and the icon still read. Nothing is refused or shifted.
+
+### What a person sees
+
+- **Where:** Configuration, Basics for owners and the admin, Layout for a moderator. This is the only field for it; Manage has no
+  project colour today and gains none.
+- **The field** is the shared colour chip (`host.ui.colorField`, through `window.hostColour.field` on `#setup-tone`) named
+  "Colour", with `opacity: false` and the eight as its `palette`. The picker then shows the area, Hue, Hex, the eyedropper, the
+  eight in their palette row and Recent. No SDK change is needed for that.
+- **The person's own colour grid is not shown here.** A `palette` takes its place (plan-colour-picker, decision 26). Recent is.
+- **The preview** beside it (a big card and a medium one) follows live while dragging (`onInput`) and goes back on Escape.
+- **Use the default** stays beside the chip. While it waits for Save the chip is empty (`none`) and the preview keeps the last
+  saved colour, as today.
+- **Saving** sends `tone` only when it changed. A refusal shows the server's sentence beside the field, as now.
+
+### Reuse check
+
+| Piece | What core has | Which of the three | Why |
+|---|---|---|---|
+| Choosing the colour | The colour picker, `host.ui.colorPicker` and `host.ui.colorField`, with `palette`, `opacity: false`, `none`, `onInput` | (1) use it | It does all of this now |
+| The picker's named mode (`named`, `colourNamedCheck`, `colourNamedHex`) | Built for this one field (#2003); no module uses it | Remove it (**lean**) | With its only user gone it is unused code; the product is not released |
+| Checking a hex on the server | `cleanColor` in `server/tags.js` is the nearest; it also lets "" mean plain | (2) extend once: share the strict hex part, used by both | Two copies of one rule otherwise |
+| The eight colours | `TONES` and `TONE_FILLS` in `public/theme-colour.js`; `TINTS` in `server/tints.js` | (2) extend once: one named list, read by server and page | `TINTS` stays for modules' `color` |
+| The header fill | `--space-cover`, written twice | (2) extend once: one block | The two copies are how the recipes drifted |
+| The faint icon | Two shares in two places | (2) extend once: `--space-ghost` | The clash comes from this |
+| The initial's ink | `readableOn` in the SDK, the same maths as `pickOn` | (1) use it, exposed on `window.hostColour` beside `paintTag` | No third copy of the maths |
+| The header itself | `createCardHead`, `drawSpaceCard`, `drawSpaceMark` | (1) use them | Every place already draws these |
+
+### The Design System and the documents
+
+In the same pull request as the step that changes each:
+
+- **Design System pages** (`public/design-system/components-3.js`): the marks, cards, deck, card head and dashboard take hex
+  colours. A new specimen shows one header, icon and mark for each of the eight and for pure yellow, pure blue, near-white and
+  near-black, in light and dark. The live picker's third field shows a project colour with the eight quick picks, in place of the
+  named mode.
+- **`design-theme.md`:** "Colour" and its token table under the project cards; "Contrast" with the figures above; the You card's
+  sentence and "No new colour tokens" under the Dashboard; "Named colours" in the picker part goes; the `tone-*` row says a project
+  no longer follows it.
+- **content-manager, after the build:** `api-modules.md` ("A space's colour"), `api-search.md`'s example, `api-module-sdk.md`
+  (`named` goes), `architecture-navigation.md` ("The colour"), `userguide-spaces.md` (the eight colours), and the named mode's
+  line in `known-issues.md`.
+
+### The checks that change
+
+| Check | Change |
+|---|---|
+| `check-space-tone` | A hex is stored lower case; the old names and bad shapes are 400 with the new sentence; an old stored name reads as the default; the default is one of the eight hexes |
+| `check-today`, `check-access`, `check-request-access` | `check-today` asks for a hex, not a name; the other two read `spaceTone` and should follow without edits |
+| `check-setup-tabs` | The colour test: the area and Hex are there, the eight are the palette, a typed hex saves and survives a reload, the default clears it |
+| `check-nav` | `setupPatch`'s colour cases use hexes; a bad value is never sent |
+| `check-left-column` | Its sample spaces take hexes; the icon's rule is `--space-ghost` |
+| `check-theme-contrast` | Header, label, line and title over the icon for the 216 colours in every built-in theme, on the card colour the theme really sets (today it works the card out even where a theme sets one). It also holds a least step between icon and header. It reads the shares from `system.css`, so a changed share is measured |
+| `check-colour-picker` | Nothing for the named mode, which has no case; #2007's missing case is no longer needed. Its failures on `main` are separate |
+| `check-space-dashboard` | One case: the Project and You heads both use `--space-cover` and `--space-ghost` |
+| `check-shared-pieces` | No new entry. If a count falls, lower it with `--update` |
+
+### Left to build, in order
+
+Thomas names the kind of build; a try build is the default. This is a core change. Steps 1 and 2 go in **one pull request**: once
+the server answers a hex, today's pages would draw every project grey.
+
+| Step | What | Agent | Model | Size |
+|---|---|---|---|---|
+| 1 | **The stored value.** The one list of eight, the shared hex check, `spaceTone` answering a hex, the load rule, the `PATCH` rule and its sentence, `check-space-tone`, `check-today` | server-development | Opus (stored data) | S |
+| 2 | **The recipe.** The one token block, `--space-ghost`, `--space-muted`, `paintSpaceTone`, the callers moved, the You card, the label and line clear of the icon, the Design System specimens, `design-theme.md`, `check-theme-contrast`, `check-left-column`, `check-space-dashboard`. Configuration's field and preview keep working by the smallest change that sends a hex | experience-design | Opus (one recipe under every project surface) | M |
+| 3 | **The field.** The full picker with the eight as quick picks, the live preview, the named mode removed from the SDK and the Design System, `check-setup-tabs`, `check-nav` | experience-design | Sonnet | S |
+| 4 | **The documents** listed above | content-manager | Sonnet | S |
+
+Step 3 can join the same pull request if one builder does both.
+
+### Verify
+
+- **By a tool:** the checks above, run by name, not the whole suite.
+- **Seen live**, in headless Chromium, in the default theme and Strong Coffee, light and dark, for pure yellow `#ffff00`, pure blue
+  `#0000ff`, near-white `#fafafa` and near-black `#0a0a0a`: the rail's big, medium and short cards, the open project's card, the
+  folded rail's marks, Home's cards, Today, the Dashboard's Project and You cards, a project in the search dropdown and window, and
+  Configuration's preview. Each time the title and line read, the icon shows and is the header's own hue, and only the title and the
+  chips (which have their own ground) run over the icon. At 1280 and 390 px.
+- **The field live:** pick from the area, type a hex, press a quick pick, choose from Recent, Escape, Use the default; save, reload,
+  and see the same colour as a second person. A moderator can and a member cannot.
+- **An old name:** start a throwaway server on data holding `"tone": "teal"`; the project shows its default and nothing fails.
+- **Not checkable here:** the eyedropper on Thomas's own screen, and whether the colours feel right to him. No step needs a LiveKit
+  call, except seeing "Call live" on a coloured card.
+
+### Open questions
+
+None blocks the build; each is built on its lean.
+
+1. **Should the eight quick picks be fixed, or follow the environment's theme?** Lean: fixed. Two things will look different. In the
+   default theme's light mode the tones are the studio's muted hues (its Purple is a taupe), so an uncoloured "Purple" project
+   becomes a real purple. In dark mode the eight are deeper than today's dark tones, so those headers are quieter (about half to
+   two thirds of today's step from the card). Following the theme would keep light mode as it is, but the server would have to
+   know the theme on every read, and uncoloured projects would change when the theme does.
+2. **Opacity?** Lean: none, as for tags and phases. The recipe already decides how strong the colour is.
+3. **Is the readability guarantee right: always pale, never refuse a colour?** Lean: yes. The alternative, nudging a very pale or
+   very dark pick until its header stands out, would show a colour the person did not choose.
+4. **Where do the eight sit in the picker?** Lean: in the palette row, under the area and Hex, where every picker has its palette. The
+   decision note says "at the top of the picker"; moving the row up would change the shared picker for everyone.
+5. **Remove the picker's named mode?** Lean: yes, in step 3, since nothing else uses it.
+
 ## Pinning a project (idea, 2026-12-23, not decided)
 
 **Status:** nothing here is decided and nothing is built. Thomas is toying with letting a person pin a project to the top of
@@ -477,5 +661,6 @@ the words must make clear that this pin is only yours.
 
 ## Open questions
 
-On what is decided: none, except one lean Thomas did not rule on: when nothing needs you, the first of the rest is still the medium card
+For a project's colour: five, each with a lean and none blocking, at the end of "Any colour for a project". On the rest of what is
+decided: none, except one lean Thomas did not rule on: when nothing needs you, the first of the rest is still the medium card
 (decision 23). Thomas answered the three that were open on 2026-12-21 (decisions 15, 16 and 17).
