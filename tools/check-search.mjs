@@ -11,6 +11,9 @@
  *     title, a subtitle and a text match; Documents by title only; a word past the 8,000th character; a role that may not read a
  *     module, a module off, a closed space, a space they are not in or left, an owner outside the member list; Yours; the
  *     order of rows and groups; `more` and `space=`; Today's rows without the text; a module's data deleted is not found again.
+ *   - Filters (kind, state, when, person: alone, with words, OR in a list, AND across; a date or a person's field kept from them
+ *     decides nothing), facets, and Keep searching (`next`, `after`, `read`, `homesTotal`; an `after` the person may not search is
+ *     one refusal; the limit lowered through `scanMax`, so a real 50,000-object walk is not run).
  * No network beyond localhost.
  */
 import fs from 'node:fs';
@@ -97,7 +100,7 @@ function standIn(rowsBySpace, more = {}) {
     readableSpacesOf: () => spaces, homeSpacesOf: () => spaces, refScope, isFileKind: () => false,
     objectRows: (at, prefix) => moduleData.list('m', at.scopeKey, prefix),
     // As server/index.js makes a summary: the fields kept from the person taken out first, then the words.
-    objectSummary: (at, id, value, withText) => { const v = moduleGuards.hide(value, at.hide); return { ref: { ...at.ref, id }, kind: 'thing', title: v.title || 'Untitled', subtitle: v.sub, ...(v.num ? { number: v.num } : {}), ...(withText && v.body ? { text: v.body } : {}) }; },
+    objectSummary: (at, id, value, withText) => { const v = moduleGuards.hide(value, at.hide); return { ref: { ...at.ref, id }, kind: v.kind || 'thing', title: v.title || 'Untitled', subtitle: v.sub, ...(v.when ? { when: v.when } : {}), ...(v.end ? { end: v.end } : {}), ...(v.done !== undefined ? { done: v.done } : {}), ...(v.num ? { number: v.num } : {}), ...(withText && v.body ? { text: v.body } : {}) }; },
     markPair: (s) => (more.twin && more.twin[s.ref.id] ? { ...s, copy: true, twinOf: { ...s.ref, id: more.twin[s.ref.id] } } : s),
     pairIndex: () => ({}), copySight: () => ({ hides: (ref) => Boolean(more.unseen && more.unseen.includes(ref.id)) }),
     moduleCan: () => true, modulePerms: () => ({}), spaceIcon: () => 'folder', shownModule: () => ({ name: 'M', icon: 'x' }), kindNameOf: () => 'Thing',
@@ -143,7 +146,7 @@ await test('stand-in: a number finds its object first, the row carries it, and a
 });
 await test('stand-in: a kind the person may not read gives nothing, not its text kinds either', () => {
   const search = standIn({ s1: [{ id: 'a', title: 'Hotel' }] }, { deps: { refScope: () => { throw Object.assign(new Error('no'), { status: 403 }); } } });
-  assert.deepEqual(search({ q: 'hotel' }).json, { q: 'hotel', groups: [], moreGroups: 0, cut: false, textKinds: [] });
+  assert.deepEqual(search({ q: 'hotel' }).json, { q: 'hotel', groups: [], moreGroups: 0, cut: false, homesTotal: 1, read: 1, facets: { kinds: [], states: { open: 0, done: 0 } }, textKinds: [] });
 });
 await test('stand-in: a copy and its original are one row; a copy of something out of sight is none', () => {
   const rows = { s1: [{ id: 'orig', title: 'Flight' }, { id: 'copy', title: 'Flight' }] };
@@ -162,6 +165,103 @@ await test('stand-in: cut past the scan limit; at most 12 groups, ties by the la
   const cut = standIn(rows, { deps: { scanMax: 3 } })({ q: 'hotel' });
   assert.deepEqual([cut.json.cut, cut.json.groups.length], [true, 3]);
   assert.equal(standIn(rows, { deps: { scanMax: 14 } })({ q: 'hotel' }).json.cut, false, 'exactly the limit is not cut');
+});
+
+// --- filters and Keep searching, stand-in helpers ------------------------------------------------------------------------
+const nowDay = (k = 0) => new Date(Date.now() + k * 86400000).toISOString().slice(0, 10);
+const fRows = { s1: [
+  { id: 'a', title: 'Ferry ticket', when: nowDay(0), done: false, who: ['me'] },
+  { id: 'b', title: 'Ferry booked', when: nowDay(3), done: true, who: ['you'] },
+  { id: 'c', title: 'Ferry later', when: nowDay(20), done: false },
+  { id: 'd', title: 'Ferry note', kind: 'note', when: nowDay(1) },
+  { id: 'e', title: 'Ferry undated', done: false },
+] };
+const idsOf = (r) => r.json.groups.flatMap((g) => g.rows.map((x) => x.ref.id));
+await test('filters: alone they list, newest first, undated last; the words are optional only with a filter', () => {
+  const search = standIn(fRows);
+  assert.equal(search({}).status, 400, 'no words, no filter');
+  assert.equal(search({ q: 'x' }).status, 400);
+  assert.equal(search({ kind: 'note', q: 'x' }).status, 400, 'typed words are still checked');
+  const r = search({ state: 'open' });
+  assert.deepEqual([r.status, r.json.q, idsOf(r)], [200, '', ['c', 'a', 'e']], 'newest `when` first, undated last');
+  assert.deepEqual(idsOf(search({ kind: 'note' })), ['d']);
+});
+await test('filters: kind, state, when and person each; OR inside a list, AND across, and with words', () => {
+  const search = standIn(fRows);
+  assert.deepEqual(idsOf(search({ kind: 'thing,note' })).sort(), ['a', 'b', 'c', 'd', 'e']);
+  assert.deepEqual(idsOf(search({ kind: ['note', 'nope'] })), ['d'], 'a repeated param is a list too');
+  assert.deepEqual(idsOf(search({ state: 'done' })), ['b']);
+  assert.deepEqual(idsOf(search({ state: 'open' })), ['c', 'a', 'e'], 'a kind that cannot be done (note) is left out');
+  assert.deepEqual(idsOf(search({ state: 'open,done' })).sort(), ['a', 'b', 'c', 'e']);
+  assert.deepEqual(idsOf(search({ when: 'today' })), ['a']);
+  assert.deepEqual(idsOf(search({ when: 'week' })), ['b', 'd', 'a'], 'today and the six days after');
+  assert.equal(search({ when: 'any' }).status, 400, 'any is no filter');
+  assert.equal(idsOf(search({ q: 'ferry', when: 'any' })).length, 5, 'any narrows nothing');
+  assert.deepEqual(idsOf(search({ person: 'me' })), ['a']);
+  assert.deepEqual(idsOf(search({ when: 'week', state: 'open' })), ['a'], 'AND across');
+  assert.deepEqual(idsOf(search({ when: 'week', state: 'open,done' })), ['b', 'a']);
+  assert.deepEqual(idsOf(search({ q: 'booked', when: 'week' })), ['b'], 'words and a filter');
+  assert.deepEqual(idsOf(search({ q: 'booked', state: 'open' })), [], 'words and a filter that leaves none');
+  for (const bad of [{ state: 'x' }, { when: 'soon' }, { person: 'you' }, { kind: 'a b' }, { kind: ['ok', 'a/b'] }]) assert.equal(search({ q: 'ferry', ...bad }).status, 400, JSON.stringify(bad));
+  assert.equal(search({ q: 'ferry', kind: { a: 1 } }).status, 400);
+});
+await test('filters: a span touching the week counts; a time counts on its day; a date kept from the person never decides', () => {
+  const search = standIn({ s1: [
+    { id: 'span', title: 'Trip', when: nowDay(-2), end: nowDay(1) },
+    { id: 'time', title: 'Call', when: `${nowDay(0)}T23:59:00Z` },
+    { id: 'past', title: 'Old', when: nowDay(-3) },
+  ] });
+  assert.deepEqual(idsOf(search({ when: 'today' })).sort(), ['span', 'time']);
+  const kept = standIn({ s1: [{ id: 'x', title: 'Trip', when: nowDay(0) }] }, { hide: ['when'] });
+  assert.deepEqual(idsOf(kept({ when: 'today' })), [], 'a hidden date is not in the summary, so it finds nothing');
+  assert.deepEqual(idsOf(kept({ q: 'trip' })), ['x']);
+});
+await test('filters: a field kept from the person never shows who it is on, with person=me', () => {
+  const rows = { s1: [{ id: 'a', title: 'Hotel', who: ['me'] }] };
+  assert.deepEqual(idsOf(standIn(rows, { hide: ['who'] })({ person: 'me' })), []);
+  assert.deepEqual(idsOf(standIn(rows)({ person: 'me' })), ['a']);
+});
+await test('facets: counts per kind and state over the words, before kind and state are applied', () => {
+  const search = standIn(fRows);
+  const f = search({ q: 'ferry', state: 'done', kind: 'note' }).json.facets;
+  assert.deepEqual(f.kinds.map((k) => [k.kind, k.kindName, k.count]), [['thing', 'Thing', 4], ['note', 'Thing', 1]]);
+  assert.deepEqual(f.states, { open: 3, done: 1 });
+  assert.deepEqual(Object.keys(f.kinds[0]).sort(), ['count', 'kind', 'kindName', 'module']);
+  const w = search({ q: 'ferry', when: 'week' }).json.facets;
+  assert.deepEqual([w.kinds.map((k) => k.count), w.states], [[2, 1], { open: 1, done: 1 }], 'when narrows the counts');
+});
+await test('keep searching: next, after, read and homesTotal; no next when all fit; blocks are not re-sorted', () => {
+  const rows = Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`s${i}`, [{ id: 'a', title: 'Hotel' }, { id: 'b', title: 'Hotel two' }]]));
+  const first = standIn(rows, { deps: { scanMax: 5 } })({ q: 'hotel' });
+  // 5 rows: s0, s1 whole (4); s2 would pass the limit, so it starts the next block.
+  assert.deepEqual([first.json.cut, first.json.read, first.json.homesTotal, first.json.next, first.json.groups.map((g) => g.space.id).sort()], [true, 2, 6, 's2', ['s0', 's1']]);
+  const second = standIn(rows, { deps: { scanMax: 5 } })({ q: 'hotel', after: 's2' });
+  assert.deepEqual([second.json.next, second.json.read, second.json.homesTotal, second.json.groups.map((g) => g.space.id).sort()], ['s4', 2, 6, ['s2', 's3']]);
+  const last = standIn(rows, { deps: { scanMax: 5 } })({ q: 'hotel', after: 's4' });
+  assert.deepEqual([last.json.next, last.json.cut, last.json.read, last.json.groups.map((g) => g.space.id).sort()], [undefined, false, 2, ['s4', 's5']]);
+  const all = standIn(rows)({ q: 'hotel' });
+  assert.deepEqual([all.json.next, all.json.cut, all.json.read], [undefined, false, 6]);
+  assert.equal('next' in all.json, false);
+  // A space bigger than the limit is read as far as it goes when it starts a block, so the search always moves on.
+  const big = standIn({ s0: [{ id: 'a', title: 'Hotel' }, { id: 'b', title: 'Hotel' }, { id: 'c', title: 'Hotel' }], s1: [{ id: 'a', title: 'Hotel' }] }, { deps: { scanMax: 2 } });
+  const b1 = big({ q: 'hotel', after: 's0' });
+  assert.deepEqual([b1.json.cut, b1.json.next, b1.json.groups[0].rows.length + b1.json.groups[0].more], [true, 's1', 2]);
+  assert.deepEqual(big({ q: 'hotel', after: 's1' }).json.next, undefined);
+  // `yours` is the first block's only (the stand-in has none, so the first block carries it as nothing: after leaves it out).
+  assert.equal(standIn(rows)({ q: 'hotel', after: 's1' }).json.read, 5);
+});
+await test('keep searching: after a space that is not there or not readable is one refusal; filters and after go together', () => {
+  const search = standIn({ s1: [{ id: 'a', title: 'Hotel' }], s2: [{ id: 'a', title: 'Hotel' }] }, { deps: { homeSpacesOf: () => [{ id: 's1', name: 'S1', members: ['me'] }] } });
+  const said = (q) => { const r = search({ q: 'hotel', ...q }); return [r.status, r.json.error]; };
+  const refused = [400, 'That is not the id of space to continue from.']; // the stand-in's word() has no article
+  assert.deepEqual(said({ after: 's2' }), refused, 'a space they cannot search');
+  assert.deepEqual(said({ after: 'nosuch' }), refused, 'one that is not there: the same');
+  assert.deepEqual(said({ after: 'a/b' }), refused);
+  assert.deepEqual(said({ after: ['s1', 's1'] }), refused);
+  assert.deepEqual(said({ space: 'yours', after: 's1' }), refused);
+  assert.equal(search({ q: 'hotel', after: 's1' }).status, 200);
+  const two = standIn(fRows);
+  assert.deepEqual(idsOf(two({ state: 'open', after: 's1' })), ['c', 'a', 'e']);
 });
 
 // --- a real server -----------------------------------------------------------------------------------------------------
@@ -256,7 +356,7 @@ try {
   });
   await test('server: a title and a subtitle match, only from the person\'s spaces', async () => {
     const r = await search(mia, 'PASSPORT renew');
-    assert.deepEqual(Object.keys(r.json).sort(), ['cut', 'groups', 'moreGroups', 'q', 'textKinds']);
+    assert.deepEqual(Object.keys(r.json).sort(), ['cut', 'facets', 'groups', 'homesTotal', 'moreGroups', 'q', 'read', 'textKinds']);
     assert.deepEqual(titles(r), [['Portugal', ['Renew passport']]]);
     const [g] = r.json.groups;
     assert.deepEqual([Object.keys(g.space).sort(), g.space.id, g.more, r.json.cut], [['icon', 'id', 'name', 'tone'], A, 0, false]);
@@ -376,6 +476,31 @@ try {
     for (let i = 0; i < 55; i += 1) await put(...task(`m${i}`, `Marble ${i}`), A);
     assert.deepEqual([(await search(mia, 'marble')).json.groups[0]].map((g) => [g.rows.length, g.more]), [[5, 50]]);
     assert.deepEqual([(await search(mia, 'marble', `&space=${A}`)).json.groups[0]].map((g) => [g.rows.length, g.more]), [[50, 5]]);
+  });
+  await test('server: filters alone and with words, facets, and Keep searching on a real walk', async () => {
+    const f = await search(mia, '', `&state=open&kind=task&when=week`);
+    assert.equal(f.status, 200, f.text);
+    assert.ok(f.json.groups.every((g) => g.rows.every((x) => x.kind === 'task' && x.done === false)));
+    assert.deepEqual([f.json.homesTotal, f.json.read, 'next' in f.json], [2, 2, false]);
+    const dated = f.json.groups.flatMap((g) => g.rows).filter((x) => x.when);
+    assert.ok(dated.every((x) => x.when >= day(0) && x.when <= day(6)), 'only the week');
+    const none = await search(mia, 'boat', '&state=done');
+    assert.deepEqual(titles(none), [['Bakery', ['Boat ticket done']]]);
+    assert.ok(none.json.facets.kinds.some((k) => k.kind === 'task' && k.count >= 5), 'counted before the state');
+    const two = await search(mia, 'boat', '&state=done,open&kind=task');
+    assert.equal(two.json.groups[0].rows.length, 5);
+    assert.equal((await search(mia, '', '&state=nope')).status, 400);
+    assert.equal((await search(mia, '')).status, 400, 'no words and no filter');
+    // Keep searching: after names a space the person may search; one they may not read is the same refusal as one not there.
+    const home = (await search(mia, 'boat')).json;
+    const refused = await search(mia, 'boat', `&after=${C}`);
+    const unknown = await search(mia, 'boat', '&after=nosuchspace');
+    assert.deepEqual([refused.status, refused.text], [400, unknown.text]);
+    assert.doesNotMatch(refused.text, /Otto/);
+    const cont = await search(mia, 'boat', `&after=${B}`);
+    assert.deepEqual([cont.status, cont.json.read, cont.json.homesTotal, home.homesTotal], [200, 1, 2, 2]);
+    assert.equal((await search(mia, 'boat', `&after=${B}`)).json.groups.every((g) => g.space.id === B), true);
+    assert.equal(await (async () => (await search(mia, 'passport')).json.yours)(), undefined);
   });
   await test('server: a changed object is found by its new words and not its old ones; Today never carries the text', async () => {
     await put(...note('n1', 'Packing', 'only a cormorant now'), A);
