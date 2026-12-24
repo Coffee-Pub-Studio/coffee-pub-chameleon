@@ -3,7 +3,7 @@
 // environment's export and the host console's backup, which zip the whole data folder, carry it):
 //
 //   { "spaces": { "<space id>": { "shared": [layout],
-//                                  "last": { "<user key>": { "layout": "<layout id>", "at": <ms> } },
+//                                  "last": { "<user key>": { "layout": "<layout id>", "dashboard": true, "at": <ms> } },
 //                                  "remember": { "<user key>": true } } } }
 //
 // A person's own layouts and favorites are gone (plan-workspaces.md, decision 44): a person adds a workspace instead
@@ -17,7 +17,9 @@
 // person per space, about 100 bytes, no history; the server writes `at`. `layout` is a system id or a saved layout the
 // person can see, or a workspace the person added (`w` and six characters; whether it is still there is the route's,
 // server/workspaces.js). remove() clears the entries that name a deleted layout; forgetPerson() and forgetSpace() clear the rest;
-// the key is left out of a space's entry while nobody there has one. A guest has none. It is personal state, so an owner's
+// the key is left out of a space's entry while nobody there has one. `dashboard: true` (plan-project-dashboard.md, "What a project
+// opens with") says the person's last place was the Dashboard; it sits beside the last workspace, which stays so "Continue in ..."
+// still has one, and a later `layout` clears it. A guest has none. It is personal state, so an owner's
 // environment copy leaves it out (server/environment-export.js).
 // remember (plan-settings-cleanup.md, decision 13): whether a person wants `last` kept at all, per person per space, off by
 // default and stored only while on: "remember": { "<user key>": true }. While it is off, no `last` is written or answered, and
@@ -282,8 +284,10 @@ class Layouts {
       for (const [key, record] of Object.entries(isObject(entry.last) ? entry.last : {})) {
         if (key === '__proto__' || !isObject(record)) continue;
         const { layout, at } = record;
-        if (typeof layout !== 'string' || !layout || layout.length > LAST_ID_MAX || typeof at !== 'number' || !Number.isFinite(at)) continue;
-        if (isDeclaredShape(layout) || sharedIds.has(layout) || ADDED_WORKSPACE_ID.test(layout)) last[key] = { layout, at };
+        if (typeof at !== 'number' || !Number.isFinite(at)) continue;
+        const named = typeof layout === 'string' && layout && layout.length <= LAST_ID_MAX && (isDeclaredShape(layout) || sharedIds.has(layout) || ADDED_WORKSPACE_ID.test(layout));
+        const dashboard = record.dashboard === true;
+        if (named || dashboard) last[key] = { ...(named ? { layout } : {}), ...(dashboard ? { dashboard: true } : {}), at };
       }
       // Each person's choice to remember their last tab: kept only as `true` (anything else reads as off and is dropped).
       const remember = {};
@@ -376,12 +380,29 @@ class Layouts {
   // The caller has checked the id (knows(), and that a fixed one is on) and that this is a signed-in person.
   setLast(spaceId, userKey, layoutId) {
     this.mustWrite();
-    if (this.lastOf(spaceId, userKey) === layoutId) return layoutId;
+    if (this.lastOf(spaceId, userKey) === layoutId && !this.lastIsDashboard(spaceId, userKey)) return layoutId;
     const entry = this.spaces[spaceId] || (this.spaces[spaceId] = { shared: [] });
     entry.last = entry.last || {};
     entry.last[userKey] = { layout: layoutId, at: Date.now() };
     this.save();
     return layoutId;
+  }
+
+  // Whether `userKey`'s last place in a space was the Dashboard (false for a guest, and by default).
+  lastIsDashboard(spaceId, userKey) {
+    return Boolean(userKey) && this.spaces[spaceId]?.last?.[userKey]?.dashboard === true;
+  }
+
+  // Makes the Dashboard `userKey`'s last place in a space. The last workspace stays beside it (so "Continue in ..." has one);
+  // the server writes `at`. Already the Dashboard: no write. The caller has checked this is a signed-in person who remembers.
+  setLastDashboard(spaceId, userKey) {
+    this.mustWrite();
+    if (this.lastIsDashboard(spaceId, userKey)) return true;
+    const entry = this.spaces[spaceId] || (this.spaces[spaceId] = { shared: [] });
+    entry.last = entry.last || {};
+    entry.last[userKey] = { ...(entry.last[userKey]?.layout ? { layout: entry.last[userKey].layout } : {}), dashboard: true, at: Date.now() };
+    this.save();
+    return true;
   }
 
   // A shared layout by id in a space. { layout, shared: true } or null.
@@ -441,7 +462,11 @@ class Layouts {
     const list = this.sharedOf(spaceId);
     list.splice(list.findIndex((l) => l.id === layoutId), 1);
     const last = this.spaces[spaceId].last || {};
-    for (const key of Object.keys(last)) if (last[key].layout === layoutId) delete last[key];
+    for (const key of Object.keys(last)) {
+      if (last[key].layout !== layoutId) continue;
+      // A person whose last place is the Dashboard keeps that; only the workspace that is gone leaves.
+      if (last[key].dashboard === true) delete last[key].layout; else delete last[key];
+    }
     this.tidy(spaceId);
     this.save();
     return true;

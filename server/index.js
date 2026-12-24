@@ -2323,7 +2323,8 @@ function lookView(spaceId, guest = false) {
     delete workspace.tabs;
     if (Array.isArray(workspace.shared)) workspace.shared = workspace.shared.map((w) => guestShape(w, guest, spaceId));
   }
-  return { words: look.words, verbs: look.verbs, phases: phaseView(look.phases), phaseMeasure: look.phaseMeasure, call: { ...CALL_DEFAULTS, ...look.call }, reactions: look.reactions, icons: look.icons, inUseIcons: look.inUseIcons, workspace, phone: look.phone };
+  // `opensOn`: what entering the space opens on, the value in force (a workspace's id or "dashboard"); a guest is told none.
+  return { words: look.words, verbs: look.verbs, phases: phaseView(look.phases), phaseMeasure: look.phaseMeasure, call: { ...CALL_DEFAULTS, ...look.call }, ...(guest ? {} : { opensOn: look.opensOn }), reactions: look.reactions, icons: look.icons, inUseIcons: look.inUseIcons, workspace, phone: look.phone };
 }
 // The phases a space reads, for the rules that walk them (the AI's rollup, covering the main phase).
 const phasesOfSpace = (spaceId) => { const p = store.lookOf(spaceId).phases; return Array.isArray(p) ? p : []; };
@@ -9473,12 +9474,17 @@ function ownWorkspaceIds(found) {
 // What entering a space shows for this viewer when no remembered tab applies, resolved so the page does not re-derive it
 // (plan-layout-views.md, step 5; plan-settings-cleanup.md, decision 12): { layout: <workspace id> | null }. `layout` is the first
 // tab in this viewer's bar (shown and open to them). A guest has no tabs: the first shared workspace shown, else null. null is
-// nothing: no workspace to open (the page then shows the call and the chat alone).
+// nothing: no workspace to open (the page then shows the call and the chat alone). A signed-in person's answer also has `opensOn`.
 function firstVisitFor(found) {
   const space = found.space;
   const { order, hide } = tabsOf(space.tabs, store.tabIdsOf(space.id));
   const list = found.who.user ? barFor(found) : order.filter((id) => !hide.includes(id) && store.layouts.sharedOf(space.id).some((l) => l.id === id));
-  return { layout: list[0] || null };
+  if (!found.who.user) return { layout: list[0] || null };
+  // opensOn (plan-project-dashboard.md, "What a project opens with"): what the space names, else its template, else the Dashboard,
+  // as a workspace's id or "dashboard"; "dashboard" too when the named workspace is gone, hidden, off or not this person's to
+  // open. The stored id is left alone, so it works again when the workspace is back. A guest has none.
+  const named = store.lookOf(space.id).opensOn;
+  return { layout: list[0] || null, opensOn: named !== 'dashboard' && list.includes(named) ? named : 'dashboard' };
 }
 // The icon ids a layout in space `spaceId` may use: the icons that space offers (its own template's additions when it has
 // one, as its /look lists them, else the environment's), the modules' own icons, and the defaults.
@@ -9558,7 +9564,9 @@ app.get('/api/spaces/:id/layouts', (req, res) => {
   // none (`tabsFrom`, plan-template-tab-list.md, decisions 6 and 7). Both only for those who may set tabs.
   const resetTemplate = found.canShare ? tabsTemplateOf(found.space) : null;
   const remember = found.who.user ? { rememberLast: store.layouts.remembers(found.space.id, found.who.user.key) } : {};
-  res.json({ shared, system, bar, firstVisit: firstVisitFor(found), ...remember, canShare: found.canShare, canSetDefault: found.canSetDefault, ...(found.canShare ? { ...withNames(found, shared), resetTabs: Boolean(resetTemplate), tabsBehind: Boolean(resetTemplate) && templates.tabsBehind(found.space, resetTemplate) } : {}), ...(found.canSetDefault ? { tabs: tabsOf(found.space.tabs, store.tabIdsOf(found.space.id)) } : {}), ...(last ? { last } : {}) });
+  // lastDashboard: the person's last place was the Dashboard, only while they remember it; left out otherwise (plan-project-dashboard.md).
+  const lastDashboard = found.who.user && store.layouts.remembers(found.space.id, found.who.user.key) && store.layouts.lastIsDashboard(found.space.id, found.who.user.key) ? { lastDashboard: true } : {};
+  res.json({ shared, system, bar, firstVisit: firstVisitFor(found), ...remember, canShare: found.canShare, canSetDefault: found.canSetDefault, ...(found.canShare ? { ...withNames(found, shared), resetTabs: Boolean(resetTemplate), tabsBehind: Boolean(resetTemplate) && templates.tabsBehind(found.space, resetTemplate) } : {}), ...(found.canSetDefault ? { tabs: tabsOf(found.space.tabs, store.tabIdsOf(found.space.id)) } : {}), ...(last ? { last } : {}), ...lastDashboard });
 });
 
 // The layout a person last used in a space (plan-workspaces.md, decision 20): PUT { layout } writes the signed-in person's
@@ -9566,13 +9574,28 @@ app.get('/api/spaces/:id/layouts', (req, res) => {
 // guest has none (403: they open the first tab); 400 for a missing, too long or unknown id (a workspace in the bar, as
 // GET .../layouts lists it in `bar`, or a workspace this person added); 409 while the person has not asked to remember their
 // last tab here (PUT .../remember-last), and nothing is written; 404 for an Aside or a space that is not there, 403 for a space
-// the person is not in, as the other layouts routes. There is no DELETE and no way to read anyone else's.
+// the person is not in, as the other layouts routes. { dashboard: true } (instead of a layout) makes the Dashboard the last place
+// under the same rules, 200 { dashboard: true }; the stored layout stays, and sending a layout clears it. There is no DELETE and
+// no way to read anyone else's.
 app.put('/api/spaces/:id/last-layout', (req, res) => {
   const found = layoutSpaceFor(req, res);
   if (!found) return;
   if (!found.who.user) return res.status(403).json({ error: `${word('guest', { many: true, cap: true })} always open the first tab, so nothing is remembered for them.` });
-  const id = isPlainBody(req.body) ? req.body.layout : undefined;
+  const body = isPlainBody(req.body) ? req.body : {};
+  const id = body.layout;
   const me = found.who.user.key;
+  // The Dashboard as the last place (plan-project-dashboard.md, "What a project opens with"): { dashboard: true }, instead of a layout.
+  if (body.dashboard !== undefined) {
+    if (body.layout !== undefined) return res.status(400).json({ error: 'Send a layout or the Dashboard, not both.' });
+    if (body.dashboard !== true) return res.status(400).json({ error: 'Send dashboard as true.' });
+    if (!store.layouts.remembers(found.space.id, me)) return res.status(409).json({ error: 'Remembering the last tab is off.' });
+    try {
+      store.layouts.setLastDashboard(found.space.id, me);
+      return res.json({ dashboard: true });
+    } catch (err) {
+      return sendLayoutError(err, res);
+    }
+  }
   if (!knownTab(found, id)) return res.status(400).json({ error: 'There is no such layout here.' });
   if (!store.layouts.remembers(found.space.id, me)) return res.status(409).json({ error: 'Remembering the last tab is off.' });
   try {

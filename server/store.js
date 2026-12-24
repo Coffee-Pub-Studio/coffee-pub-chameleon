@@ -25,6 +25,8 @@ const { LEGACY_ENVIRONMENT_RECORD } = require('./migrate-names');
 const { DEFAULT_REACTION_LIST, DEFAULT_ICON_LIST } = require('./default-lists');
 const { deepFreeze } = require('./deep-freeze');
 const { workspaceFingerprint, FINGERPRINT_RE } = require('./fingerprint');
+// A workspace's id as a space's `opensOn` keeps it, or the word "dashboard" (plan-project-dashboard.md, "What a project opens with").
+const OPENS_ON_RE = /^[a-z][a-z0-9-]{0,63}$/;
 // The phase timeline rule, the one copy the pages use too (plan-one-bar.md, step 1).
 const phaseRule = require('../public/phases.js');
 const phaseMeasure = require('./phase-measure.js'); // the Done switches (plan-templates-redesign.md, step 6)
@@ -1039,6 +1041,10 @@ class Store {
       // The template this space reads (plan-space-templates.md): an id; absent means the environment's. Kept as stored, whether or
       // not this server has it (an unknown one reads as the environment's). Never on the Lobby.
       ...(id !== LOBBY && typeof r.template === 'string' && TEMPLATE_ID_RE.test(r.template) ? { template: r.template } : {}),
+      // What entering the space opens on (plan-project-dashboard.md, "What a project opens with"): a workspace's id or "dashboard", only
+      // when an owner chose one; absent follows the template's, read live (lookOf). Never the Lobby. Kept as stored: whether the
+      // workspace is still there is the read's (a gone one falls back to the Dashboard), the rule is updateSpace's.
+      ...(id !== LOBBY && typeof r.opensOn === 'string' && OPENS_ON_RE.test(r.opensOn) ? { opensOn: r.opensOn } : {}),
       // The template's phases' dates on this space, { <id>: { start?, end? } } (plan-one-bar.md, step 1; the rule is
       // public/phases.js); absent while none is set. Kept as stored: the rule's refusals are updateSpace's.
       ...(Object.keys(phaseRule.cleanDates(r.phases)).length ? { phases: phaseRule.cleanDates(r.phases) } : {}),
@@ -1471,6 +1477,10 @@ class Store {
       labels: byModule('labels'),
       settings: byModule('settings'),
       // The template's, then this space's own (an aside reads its origin space's): a missing key is the template's (decision 37).
+      // What entering the space opens on, the value in force (plan-project-dashboard.md, "What a project opens with"): the space's own
+      // choice, else its template's (live, as `call` is), else "dashboard"; a workspace's id or "dashboard". The Lobby, Home and an aside
+      // take none ("dashboard"). Whether that workspace is there and open to a person is the reader's (firstVisit).
+      opensOn: this.opensOnOf(isSpace && place !== LOBBY ? place : null, t),
       call: resolveCall(t?.call, (nameAt && nameAt !== LOBBY ? this.data.spaces.find((r) => r.id === nameAt) : null)?.call),
       workspace: isPlainObject(t?.workspace) ? structuredClone(t.workspace) : {},
       phone: isPlainObject(t?.phone) ? structuredClone(t.phone) : {},
@@ -1478,6 +1488,21 @@ class Store {
       icons,
       inUseIcons,
     };
+  }
+
+  // What a space opens on, from its own choice, else `template`'s (a space's lens): "dashboard" or a workspace id. A template names a
+  // shared workspace by its name (`{ shared }`), looked up in this space by that name; one not found reads as the Dashboard.
+  opensOnOf(spaceId, template) {
+    if (!spaceId) return 'dashboard';
+    const own = this.data.spaces.find((r) => r.id === spaceId)?.opensOn;
+    if (typeof own === 'string' && OPENS_ON_RE.test(own)) return own;
+    const t = template?.opensOn;
+    if (typeof t === 'string') return t === 'dashboard' || OPENS_ON_RE.test(t) ? t : 'dashboard';
+    if (isPlainObject(t) && typeof t.shared === 'string') {
+      const found = this.layouts.sharedOf(spaceId).find((l) => l.name === t.shared) || this.layouts.sharedOf(spaceId).find((l) => l.name.toLowerCase() === t.shared.toLowerCase());
+      return found ? found.id : 'dashboard';
+    }
+    return 'dashboard';
   }
 
   // What one module's entry in the template a place reads gives it, for the settings layer (server/module-settings.js) and
@@ -2915,6 +2940,14 @@ class Store {
       if (Object.keys(call).length) draft.call = call;
       else delete draft.call;
     }
+    // What entering the space opens on: a workspace of this space (its id), "dashboard", or null to follow the template again.
+    // Who may send it is the route's to decide (owners and the admin).
+    if (patch.opensOn !== undefined) {
+      if (id === LOBBY) throw new StoreError(`The Lobby takes no choice of what it opens on.`, 400);
+      if (patch.opensOn === null) delete draft.opensOn;
+      else if (patch.opensOn === 'dashboard' || (typeof patch.opensOn === 'string' && this.tabIdsOf(id).includes(patch.opensOn))) draft.opensOn = patch.opensOn;
+      else throw new StoreError(`Pick a workspace in this ${this.word('space')}, or the Dashboard.`, 400);
+    }
     if (patch.profile !== undefined) {
       if (!SPACE_PROFILES.includes(patch.profile)) throw new StoreError('profile must be roleplaying, participants or characters');
       draft.profile = patch.profile;
@@ -3014,6 +3047,7 @@ class Store {
     if (!('closed' in draft)) delete space.closed;
     if (!('aiSees' in draft)) delete space.aiSees;
     if (!('tone' in draft)) delete space.tone;
+    if (!('opensOn' in draft)) delete space.opensOn;
     // Someone taken off the member list loses their address for this space, as removeMember does.
     for (const u of this.data.users) if (!space.members.includes(u.key)) this.dropSpaceCalendarFeed(u, id);
     this.save();

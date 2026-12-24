@@ -2,7 +2,7 @@
   "id": "games",
   "name": "Gaming",
   "description": "Run a game together: the chat, the calendar for sessions, a game planner, quests, polls, and every player as a potential stream source.",
-  "version": 16,
+  "version": 17,
   "words": {
     "space": {
       "one": "game",
@@ -161,6 +161,7 @@
       { "id": "polls", "show": true }
     ]
   },
+  "opensOn": "conference",
   "phases": [
     {
       "id": "ideation",

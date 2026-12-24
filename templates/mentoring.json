@@ -2,7 +2,7 @@
   "id": "mentoring",
   "name": "Mentoring",
   "description": "Grow with a mentor: goals, next steps, check-ins, meeting logs and more.",
-  "version": 13,
+  "version": 14,
   "words": {
     "space": {
       "one": "room",
@@ -150,6 +150,7 @@
       { "id": "budget", "show": true }
     ]
   },
+  "opensOn": "conference",
   "phases": [
     {
       "id": "developing",

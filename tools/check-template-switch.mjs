@@ -204,7 +204,7 @@ try {
     assert.equal('layout' in (await as('GET', '/api/spaces')).json.spaces.find((s) => s.id === side), false, 'absent');
     const answer = await forSpace(side);
     assert.equal('layout' in answer, false, 'no layout is sent');
-    assert.deepEqual(Object.keys(answer.firstVisit), ['layout'], 'a first visit is the workspace that opens, and nothing else');
+    assert.deepEqual(Object.keys(answer.firstVisit), ['layout', 'opensOn'], 'a first visit is the workspace that opens and where entering lands, and nothing else');
     assert.equal(answer.firstVisit.layout, 'calendar', 'a space made with no template has no Workspace of its own: its first tab opens');
     assert.equal('opensWith' in answer || 'opensWith' in answer.firstVisit, false);
     assert.equal((await as('PATCH', `/api/spaces/${side}`, { name: 'Renamed', layout: { shape: 'two-equal', areas: [null, null] } })).status, 200);

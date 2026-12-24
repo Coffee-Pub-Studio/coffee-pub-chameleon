@@ -315,7 +315,7 @@ try {
   // Social (Thomas, 2026-12-06): plain communication, so no phases. The first shipped template with none.
   await test('Social: its words, modules, Hangout workspace and call are as Thomas built them, and it has no phases, so a space of it reads none', () => {
     const t = templates.get('social');
-    assert.deepEqual([t.name, t.description, t.version], ['Social', 'Just a place to hang out, chat, and maybe doodle.', 1]);
+    assert.deepEqual([t.name, t.description, t.version], ['Social', 'Just a place to hang out, chat, and maybe doodle.', 2]);
     // The words are read from the file, not spelled here: check-names fences the old word for a space in this folder's code.
     const { one, many } = t.words.space;
     assert.deepEqual([typeof one, many === `${one}s`, t.words.member], ['string', true, { one: 'member', many: 'members' }], 'a space word and its plural, the members as members');
@@ -359,8 +359,25 @@ try {
     assert.deepEqual(env.store.lookOf(space.id).phases.map((p) => p.id), ['math', 'english', 'chemistry'], 'a space of it reads the three phases');
   });
 
+  await test('opensOn (what a project opens with): "dashboard", a shown workspace row, the Conference or a shared name; anything else is refused; games, mentoring and social open on the Conference, the rest on the Dashboard', () => {
+    const games = JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', 'games.json'), 'utf8'));
+    const refusal = ['"opensOn" must be "dashboard" or a workspace in this template.'];
+    const withOpens = (opensOn, hideCalendar = false) => ({ ...games, opensOn, workspace: hideCalendar ? { ...games.workspace, tabs: games.workspace.tabs.map((r) => (r.id === 'calendar' ? { ...r, show: false } : r)) } : games.workspace });
+    for (const ok of ['dashboard', 'conference', 'calendar', { shared: 'Working view' }]) assert.deepEqual(problems(withOpens(ok)), [], JSON.stringify(ok));
+    for (const bad of ['nope', 'Conference', '', 7, null, ['conference'], { shared: 'Nope' }, { shared: 'Working view', x: 1 }, { id: 'conference' }]) assert.deepEqual(problems(withOpens(bad)), refusal, JSON.stringify(bad));
+    assert.deepEqual(problems(withOpens('calendar', true)), refusal, 'a hidden row is not one to open on');
+    assert.deepEqual(problems(minimal({ opensOn: 'conference' })), refusal, 'a template with no tab list names nothing but the Dashboard');
+    assert.deepEqual(problems(minimal({ opensOn: 'dashboard' })), []);
+    // Kept as given, and the template's fingerprint (what a project's tabs are compared with) does not move.
+    assert.deepEqual(templates.cleanTemplate(withOpens({ shared: 'Working view' })).opensOn, { shared: 'Working view' });
+    assert.equal(templates.cleanTemplate(minimal()).opensOn, undefined, 'absent stays absent: it reads as the Dashboard');
+    assert.equal(workspaceFingerprint(templates.cleanTemplate(withOpens('dashboard')).workspace), workspaceFingerprint(templates.cleanTemplate(games).workspace));
+    const bundled = Object.fromEntries([...templates.all().values()].map((t) => [t.id, t.opensOn ?? null]));
+    assert.deepEqual(bundled, { games: 'conference', learning: null, mentoring: 'conference', project: null, school: null, social: 'conference', travel: null });
+  });
+
   await test('the fields: an unknown one, and every old one (verbs, theme, moduleNames, moduleIcons), is refused with its sentence', () => {
-    const fields = 'id, name, description, version, words, home, icons, lobby, modules, call, workspace, phases, phaseMeasure, reactions, iconSet, spaceDefaults, starterSpaces, settings, phone';
+    const fields = 'id, name, description, version, words, home, icons, lobby, modules, call, workspace, phases, phaseMeasure, reactions, iconSet, spaceDefaults, starterSpaces, settings, phone, opensOn';
     for (const key of ['verbs', 'theme', 'moduleNames', 'moduleIcons', 'access', 'permissions']) {
       assert.deepEqual(problems(minimal({ [key]: {} })), [`"${key}" is not a template field; the fields are ${fields}.`], key);
     }
@@ -900,7 +917,7 @@ try {
       for (const [body, error] of [
         [{ words: { owner: { one: 'boss', many: 'bosses' } } }, 'words: "owner" reads the same everywhere, so a template can\'t change it.'],
         [{ modules: { chat: {}, travel: { permissions: { view: ['guest'] } } } }, 'modules.travel: a template sets only name, icon, settings, labels and starter.'],
-        [{ theme: { name: 'x' } }, '"theme" is not a template field; the fields are id, name, description, words, home, icons, lobby, modules, call, workspace, phases, phaseMeasure, reactions, iconSet, spaceDefaults, starterSpaces, settings, phone.'],
+        [{ theme: { name: 'x' } }, '"theme" is not a template field; the fields are id, name, description, words, home, icons, lobby, modules, call, workspace, phases, phaseMeasure, reactions, iconSet, spaceDefaults, starterSpaces, settings, phone, opensOn.'],
         [{ version: 9 }, 'A template\'s version is the server\'s to set.'],
         [{ id: 'other' }, 'A template\'s id can\'t be changed; copy it to make one with another id.'],
         [{ lobby: { name: 'x', constructor: { prototype: 1 } } }, 'A template can\'t hold a key called "constructor".'],
