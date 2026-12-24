@@ -9,14 +9,16 @@
 //     config() -> null (no search here yet) or { search(q, { space, signal }), spaces(), words, onOpen(ref, { newTab }), onSpace(space, { newTab }),
 //               openFull(text, only) }   `only`: { id, name } to open the window narrowed to that one space, else null
 //     keys()   the shortcut shown on the "Open full search" row ('' when none)
-//   -> { close() }
+//   -> { close(), sync() }   sync(): the slots drawn again (the page changed what they hold)
 //
 // The ARIA combobox: role="combobox" on the field, role="listbox" on the list, aria-activedescendant on the field, the count said by
 // a polite live line.
 import { createPickList } from './pick-list.js';
 import { pickRow, pickListbox } from './pick-window.js';
 import { drawSpaceMark } from './space-card.js';
-import { YOURS, spacesNamed, rangesOf, foundWords, resultRowEl, markedText, groupHead, moreRow, spaceMarkOf } from './search-window.js';
+import { spacesNamed, rangesOf, foundWords, resultRowEl, markedText, groupHead, moreRow, spaceMarkOf } from './search-window.js';
+import { YOURS, createSearchRun } from './search-query.js';
+import { createSearchControls, cutFootEl } from './search-controls.js';
 
 const Q_MIN = 2;
 const WAIT = 250; // ms after the last key, as the window
@@ -29,14 +31,16 @@ export function attachSearchDropdown({ box, input, config, keys = () => '' }) {
   const make = (tag, cls, text) => { const e = doc.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
   const drop = make('div', 'sdk-popover sdk-popover-dense topbar-search-drop');
   drop.hidden = true;
+  const chipsAt = make('div', 'topbar-search-chips'); // the applied filters, at the top
   const note = make('p', 'sdk-pick-status topbar-search-note');
   const list = pickListbox(make, `${id}-l`, { label: 'Search results' });
+  const foot = make('div', 'topbar-search-foot');
   const hints = make('p', 'topbar-search-hints');
   hints.setAttribute('aria-hidden', 'true');
   hints.innerHTML = '<span><kbd>\u2191</kbd><kbd>\u2193</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span>';
   const said = make('p', 'visually-hidden');
   said.setAttribute('role', 'status');
-  drop.append(note, list, hints, said);
+  drop.append(chipsAt, note, list, foot, hints, said);
   box.append(drop);
   input.setAttribute('role', 'combobox');
   input.setAttribute('aria-haspopup', 'listbox');
@@ -45,21 +49,63 @@ export function attachSearchDropdown({ box, input, config, keys = () => '' }) {
   input.setAttribute('aria-autocomplete', 'list');
 
   let timer = 0;
-  let asking = null;
   let fresh = false; // the rows drawn are for what is typed
   let answered = false; // there is something drawn for this text
+  let drawnFor = ''; // the words the rows are for
+  let asked = false; // a request is on its way
+  let controls = null;
+  let controlsFor = null;
+  let unlisten = () => {};
   const typed = () => input.value.replace(/\s+/g, ' ').trim();
   const isOpen = () => !drop.hidden;
+  const queryNow = () => { const c = config(); return c && c.query ? c.query : null; };
+  const filtered = () => { const q = queryNow(); return Boolean(q && q.count() > 0); };
+  const asking = () => Boolean(input.value) || filtered(); // there is a question: words, or filters alone
+  const runOf = createSearchRunOnce();
+  function createSearchRunOnce() {
+    let r = null;
+    let q = null;
+    return () => {
+      const cfg = config();
+      if (!cfg || !cfg.query) return null;
+      if (!r || q !== cfg.query) { q = cfg.query; r = createSearchRun({ query: cfg.query, search: (text, params) => config().search(text, params), onChange: () => { if (isOpen() && r.answer) paint(); } }); }
+      return r;
+    };
+  }
   const pick = createPickList({ list, input, id, make, onChoose: (value, { event }) => {
-    if (event.type === 'keydown' && !fresh) { if (!asking && [...typed()].length >= Q_MIN) run(); return; } // the rows are for other words: ask now, open nothing
+    if (event.type === 'keydown' && !fresh) { if (!asked && asking()) run(); return; } // the rows are for other words: ask now, open nothing
     if (value) value({ newTab: Boolean(event.metaKey || event.ctrlKey), event });
   } });
+
+  // The scope chip and the Filters button, in the box's own slots; drawn when the page has said what this search is.
+  function sync() {
+    const cfg = config();
+    const lead = box.querySelector('[data-slot=lead]');
+    const tail = box.querySelector('[data-slot=tail]');
+    if (!cfg || !cfg.query) { if (lead) lead.hidden = true; if (tail) tail.hidden = true; return; }
+    if (controlsFor !== cfg.query) {
+      unlisten();
+      controlsFor = cfg.query;
+      controls = createSearchControls({ doc, query: cfg.query, spaces: () => config()?.spaces() || [], words: () => config()?.words, search: (q, p) => config().search(q, p), text: typed });
+      if (lead) lead.replaceChildren(controls.scope);
+      if (tail) tail.replaceChildren(controls.filters);
+      chipsAt.replaceChildren(controls.chips);
+      unlisten = cfg.query.on(() => {
+        controls.sync();
+        if (config() && config().paused && config().paused()) return; // the window has the question now
+        if (asking() && (typed() === '' || [...typed()].length >= Q_MIN || filtered())) run(); else if (isOpen() && !asking()) close();
+      });
+    }
+    if (lead) lead.hidden = false;
+    if (tail) tail.hidden = false;
+    controls.sync();
+  }
 
   function open() { drop.hidden = false; input.setAttribute('aria-expanded', 'true'); }
   function close() {
     clearTimeout(timer);
-    asking?.abort();
-    asking = null;
+    runOf()?.cancel();
+    asked = false;
     drop.hidden = true;
     input.setAttribute('aria-expanded', 'false');
     input.removeAttribute('aria-activedescendant');
@@ -80,16 +126,17 @@ export function attachSearchDropdown({ box, input, config, keys = () => '' }) {
   }
   const fullRow = (text) => {
     const el = pickRow(make, { icons: ['expand'], title: 'Open full search', meta: keys() });
-    return { label: null, rows: [{ el, value: () => { const cfg = config(); leave(); cfg?.openFull(text, null); } }] };
+    return { label: null, rows: [{ el, value: () => { const cfg = config(); leave(); cfg?.openFull(text); } }] };
   };
 
   function groupsFor(q, got, cfg) {
     const words = cfg.words;
     const spaces = cfg.spaces();
-    const text = typed();
+    const text = drawnFor;
     const out = [];
-    const toFull = (only) => () => { leave(); cfg.openFull(text, only); };
-    const named = spacesNamed(spaces, q);
+    // Narrowing to one space (its "N more" row): the window opens on it, with the words and the filters kept.
+    const toFull = (only) => () => { leave(); if (only) cfg.query.setScope({ id: only.id, name: only.name }); cfg.openFull(text); };
+    const named = cfg.query.scope() || cfg.query.count() ? [] : spacesNamed(spaces, q);
     if (named.length) {
       const rows = named.slice(0, PER_GROUP).map((p) => ({ el: pickRow(make, { lead: drawSpaceMark(p), title: markedText(make, doc, p.name, rangesOf(p.name, q)) }), value: ({ newTab }) => { leave(); cfg.onSpace(p, { newTab }); } }));
       if (named.length > rows.length) rows.push(moreRow(make, `${named.length - rows.length} more ${named.length - rows.length === 1 ? words.one : words.many}`, toFull(null)));
@@ -106,64 +153,96 @@ export function attachSearchDropdown({ box, input, config, keys = () => '' }) {
     return { out, named: named.length };
   }
 
+  // The answer so far drawn: its rows, the foot when the read stopped early, and the line that says what was found.
+  function paint() {
+    const run_ = runOf();
+    const cfg = config();
+    const got = run_ && run_.answer;
+    if (!cfg || !got) return;
+    const q = drawnFor;
+    const at = pick.active();
+    const { out, named } = groupsFor(q, got, cfg);
+    const found = foundWords(got, named, cfg.words);
+    out.push(fullRow(q));
+    const message = found ? (q ? '' : 'No words typed') : q ? `Nothing found for "${q}"` : 'Nothing matches these filters';
+    note.textContent = message;
+    note.hidden = !message;
+    pick.draw(out);
+    if (run_.keeping && at > 0) pick.setActive(at, false); // the rows grow under the person's choice
+    const el = cutFootEl(make, {
+      answer: got, run: run_, words: cfg.words, scoped: Boolean(cfg.query.scope()),
+      onKeep: () => { if (!fresh) return; run_.keep(q).then((r) => { if (r && r.failed) { note.textContent = "Couldn't keep searching. Try again."; note.hidden = false; } said.textContent = foundWords(run_.answer, 0, cfg.words); }); },
+      onStop: () => run_.stop(),
+      onOne: () => controls && controls.openScope(),
+    });
+    foot.replaceChildren(...(el ? [el] : []));
+    open();
+    said.textContent = [message, found].filter(Boolean).join('. ');
+  }
+
   async function run() {
     clearTimeout(timer);
-    asking?.abort();
-    asking = null;
+    sync();
     const cfg = config();
+    const run_ = runOf();
     const q = typed();
-    if (!cfg || !input.value) { close(); return; }
-    if ([...q].length < Q_MIN) {
+    if (!cfg || !run_ || !asking()) { close(); return; }
+    if (q && [...q].length < Q_MIN) {
+      run_.cancel();
       fresh = false;
       answered = false;
+      foot.replaceChildren();
       show(`Type at least ${Q_MIN} characters.`);
       said.textContent = '';
       return;
     }
-    const mine = new AbortController();
-    asking = mine;
+    asked = true;
     fresh = false;
     list.setAttribute('aria-busy', 'true');
     searching();
     said.textContent = '';
-    let got = null;
-    let failed = false;
-    try { got = await cfg.search(q, { space: '', signal: mine.signal }); } catch (err) { failed = true; }
-    if (asking !== mine || mine.signal.aborted) return; // typed on, or closed
-    asking = null;
+    const got = await run_.ask(q);
+    if (!got.current) return; // typed on, or closed
+    asked = false;
     list.removeAttribute('aria-busy');
-    fresh = !failed;
+    fresh = !got.failed;
     answered = true;
-    const { out, named } = failed ? { out: [], named: 0 } : groupsFor(q, got, cfg);
-    const found = failed ? '' : foundWords(got, named, cfg.words);
-    out.push(fullRow(typed()));
-    const message = failed ? "Couldn't search. Try again." : found ? '' : `Nothing found for "${q}"`;
-    show(message, out);
-    said.textContent = [failed ? "Couldn't search. Try again." : '', found || (failed ? '' : `Nothing found for "${q}".`)].filter(Boolean).join(' ');
+    drawnFor = q;
+    if (got.failed) {
+      foot.replaceChildren();
+      const out = [fullRow(q)];
+      show("Couldn't search. Try again.", out);
+      said.textContent = "Couldn't search. Try again.";
+      return;
+    }
+    controls?.noteAnswer(got.answer, q);
+    paint();
   }
 
   input.addEventListener('input', () => {
     clearTimeout(timer);
     fresh = false;
-    if (!input.value) { close(); return; }
+    if (!input.value) { queryNow()?.reset(); if (!filtered()) { close(); return; } }
     if (!config()) return;
-    if ([...typed()].length < Q_MIN) { run(); return; }
+    if (typed() && [...typed()].length < Q_MIN) { run(); return; }
     timer = setTimeout(run, WAIT);
     searching();
   });
-  input.addEventListener('focus', () => { if (input.value && config() && !isOpen()) { if (answered) open(); else run(); } });
+  input.addEventListener('focus', () => { sync(); if (asking() && config() && !isOpen()) { if (answered) open(); else run(); } });
   input.addEventListener('keydown', (event) => {
     if (event.isComposing) return;
     if (event.key === 'Escape') {
-      if (isOpen()) { event.preventDefault(); event.stopPropagation(); close(); } else if (input.value) { event.preventDefault(); event.stopPropagation(); input.value = ''; answered = false; }
+      if (isOpen()) { event.preventDefault(); event.stopPropagation(); close(); } else if (input.value) { event.preventDefault(); event.stopPropagation(); input.value = ''; answered = false; queryNow()?.reset(); }
       return;
     }
-    if (event.key === 'Enter' && !isOpen()) { if (input.value && config()) { event.preventDefault(); run(); } return; }
-    if (event.key === 'ArrowDown' && !isOpen() && input.value && config()) { event.preventDefault(); if (answered) open(); else run(); return; }
+    if (event.key === 'Enter' && !isOpen()) { if (asking() && config()) { event.preventDefault(); run(); } return; }
+    if (event.key === 'ArrowDown' && !isOpen() && asking() && config()) { event.preventDefault(); if (answered) open(); else run(); return; }
     if (isOpen()) pick.key(event);
   });
-  const outside = (event) => { if (isOpen() && !box.contains(event.target)) close(); };
+  const inMenu = (t) => Boolean(t && t.closest && t.closest('.host-menu')); // the scope and Filters menus are the box's own
+  const outside = (event) => { if (isOpen() && !box.contains(event.target) && !inMenu(event.target)) close(); };
   doc.addEventListener('pointerdown', outside, true);
-  box.addEventListener('focusout', (event) => { if (isOpen() && event.relatedTarget && !box.contains(event.relatedTarget)) close(); });
-  return { close, focus: (select = false) => { input.focus({ preventScroll: true }); if (select) input.select(); } };
+  box.addEventListener('focusout', (event) => { if (isOpen() && event.relatedTarget && !box.contains(event.relatedTarget) && !inMenu(event.relatedTarget)) close(); });
+  sync();
+  return { close, sync, focus: (select = false) => { input.focus({ preventScroll: true }); if (select) input.select(); } };
 }

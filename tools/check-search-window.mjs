@@ -6,6 +6,8 @@
  *   1. In Node, the pure parts: where typed words stand in a text (any case, accents aside, on the text as it is), a text cut at its
  *      ranges and whole again, a line cut near its match on a phone, the spaces a name finds, the help line made from the kinds whose words
  *      were searched, the count in words, a row's end.
+ *      The question (public/search-query.js): the scope and the filters as the read takes them, the applied filters as chips, two blocks of an
+ *      answer as one (never re-sorted, the counts added), the Filters menu's entries (public/filters-menu.js).
  *   2. In Chromium (SKIPPED, said so, when there is none; it is not a pass), on the screenshot seed as a member of two trips, with tasks
  *      and notes added, at 1280 and on a 390 touch screen:
  *        - the box is a field you type in (focusing it opens nothing), its dropdown, and Ctrl+K focuses it; Open full search opens the window; focus is in its field; one character asks nothing; the trips
@@ -15,6 +17,8 @@
  *        - more than a group's rows: "more in" searches that trip alone, its chip's x and Backspace search all again;
  *        - the third trip, which she is not in, never shows; nothing found and a refused search say so; the count is read out;
  *        - Ctrl+K is left to a call key set to it, to a module that took it and while another window is open;
+ *        - the scope chip and its menu, the Filters button with its count, filters applied and removed, filters with no words, Keep searching
+ *          adding the next block and Stop ending it (the read is stubbed to stop early), the question starting again when the box is cleared;
  *        - on the touch screen: the row in the menu, a full-height sheet, rows, row and field 44px, no sideways scroll, focus back on
  *          the menu's button.
  * Usage: node tools/check-search-window.mjs. Browser: CHROME_PATH, else a Playwright or system Chromium.
@@ -90,6 +94,61 @@ await test('a row\'s end: Done, its day, or nothing', () => {
   assert.deepEqual([rowEnd({}, now), rowEnd({ when: 'soon' }, now)], ['', '']);
 });
 
+const { createSearchQuery, mergeAnswers, kindWords } = await import(pathToFileURL(path.join(ROOT, 'public/search-query.js')).href);
+const { filterItems, filterCount } = await import(pathToFileURL(path.join(ROOT, 'public/filters-menu.js')).href);
+await test('the question: scope and filters as the read takes them; the default scope; reset', async () => {
+  let here = { id: 'a1', name: 'Kyoto' };
+  const q = createSearchQuery({ defaultScope: () => here });
+  assert.deepEqual(q.params(), { space: 'a1' }, 'inside a project the scope is that project');
+  q.setScope(null);
+  assert.deepEqual(q.params(), {}, 'the x: all');
+  q.setScope({ id: 'yours', name: 'Yours' });
+  q.apply('kind', 'task', true); q.apply('kind', 'note', true); q.apply('state', 'open'); q.apply('when', 'week'); q.apply('person', 'me');
+  assert.deepEqual(q.params(), { space: 'yours', kind: 'task,note', state: 'open', when: 'week', person: 'me' });
+  assert.equal(q.count(), 5);
+  q.apply('kind', 'note', false);
+  assert.equal(q.count(), 4);
+  assert.deepEqual(q.chips().map((c) => c.label), ['Tasks', 'Open', 'This week', 'On me']);
+  q.chips()[0].remove();
+  assert.equal(q.filters.kinds.size, 0);
+  q.reset();
+  here = null;
+  assert.deepEqual([q.params(), q.count()], [{}, 0], 'reset: the default scope again and no filters');
+  let told = 0;
+  q.on(() => { told += 1; });
+  q.apply('state', 'done'); q.apply('when', 'today'); q.clear();
+  await Promise.resolve();
+  assert.equal(told, 1, 'a burst of changes is told once');
+  assert.equal(kindWords('Task'), 'Tasks');
+  assert.equal(kindWords('Entry'), 'Entries');
+});
+await test('two blocks of an answer are one: the second after the first, never re-sorted, the counts added', () => {
+  const k = (kind, count) => ({ kind, kindName: kind, module: { id: kind, name: kind }, count });
+  const a = { q: 'x', yours: { rows: [1], more: 0 }, groups: [{ space: { id: 'a' }, rows: [1], more: 0 }], moreGroups: 1, cut: true, next: 'b', homesTotal: 5, read: 2, facets: { kinds: [k('task', 2)], states: { open: 2, done: 0 } } };
+  const b = { q: 'x', groups: [{ space: { id: 'c' }, rows: [1], more: 0 }, { space: { id: 'b' }, rows: [1], more: 0 }], moreGroups: 0, cut: false, homesTotal: 5, read: 3, facets: { kinds: [k('task', 1), k('note', 4)], states: { open: 1, done: 1 } } };
+  const m = mergeAnswers(a, b);
+  assert.deepEqual(m.groups.map((g) => g.space.id), ['a', 'c', 'b'], 'the second block is added at the end as it came');
+  assert.deepEqual([m.read, m.moreGroups, m.cut, 'next' in m, m.yours.rows.length], [5, 1, false, false, 1]);
+  assert.deepEqual(m.facets.kinds.map((x) => [x.kind, x.count]), [['task', 3], ['note', 4]]);
+  assert.deepEqual(m.facets.states, { open: 3, done: 1 });
+  assert.equal(mergeAnswers(a, { ...b, cut: true, next: 'z' }).next, 'z');
+});
+await test('the Filters menu: Clear first, a heading for each group, a switch or a choice, a count after a kind', () => {
+  const fired = [];
+  const it = { groups: [
+    { id: 'kind', heading: 'Kind', options: [{ id: 'task', label: 'Tasks', on: true, count: 12 }, { id: 'note', label: 'Notes', count: 3 }] },
+    { id: 'state', heading: 'State', single: true, value: '', options: [{ id: '', label: 'Any' }, { id: 'open', label: 'Open' }], extra: () => [{ label: 'Only things that can be done', disabled: true }] },
+  ] };
+  const items = filterItems(it, { fire: (e) => fired.push(e) });
+  assert.deepEqual(items.map((i) => i.heading || i.label), ['Clear filters', 'Kind', 'Tasks', 'Notes', 'State', 'Any', 'Open', 'Only things that can be done']);
+  assert.deepEqual([items[0].disabled, items[2].toggle, items[2].badge, items[5].radio], [false, true, 12, true]);
+  assert.equal(filterCount(it), 1);
+  items[3].onPick();
+  items[6].onPick();
+  items[0].onPick();
+  assert.deepEqual(fired.map((e) => `${e.id}:${e.value}:${e.on}`), ['kind:note:true', 'state:open:undefined', 'kind:task:false', 'kind:note:false', 'state::undefined'], 'the picks, then Clear puts each back');
+});
+
 // ---- 2. Chromium ----
 const bin = findBrowser();
 let note = '';
@@ -162,7 +221,7 @@ else {
     await test('the header\'s box opens the window with what was typed in its field; Escape puts focus back on the box; the rail has no Search row', async () => {
       assert.equal(await p.tab.eval(`document.querySelector('.space-nav-today-card').firstElementChild.className`), 'space-nav-places', 'your places are the card\'s first row again');
       assert.equal(await p.tab.eval(`Boolean(document.querySelector('#space-nav-search'))`), false, 'no Search row in the rail');
-      assert.deepEqual(await p.tab.eval(`(() => { const b = document.querySelector('#topbar-search'); const i = b.querySelector('input'); const r = b.getBoundingClientRect(); const bar = document.querySelector('.topbar').getBoundingClientRect(); return [b.parentElement.id === 'topbar' || b.parentElement.classList.contains('topbar'), b.querySelector('.sdk-search') !== null && i.closest('.sdk-search') !== null, b.querySelector('.topbar-search-keys').textContent, i.placeholder, Math.abs((r.left + r.right) / 2 - bar.width / 2) < 4, [...b.querySelectorAll('[data-slot]')].map((e) => e.dataset.slot + e.hidden + e.children.length)]; })()`), [true, true, 'Ctrl+K', 'Search', true, ['leadtrue0', 'tailtrue0']], 'a field in the header\'s middle, centred, the shared search field with its keys inside, and two empty slots (a chip before, filters after)');
+      assert.deepEqual(await p.tab.eval(`(() => { const b = document.querySelector('#topbar-search'); const i = b.querySelector('input'); const r = b.getBoundingClientRect(); const bar = document.querySelector('.topbar').getBoundingClientRect(); return [b.parentElement.id === 'topbar' || b.parentElement.classList.contains('topbar'), b.querySelector('.sdk-search') !== null && i.closest('.sdk-search') !== null, b.querySelector('.topbar-search-keys').textContent, i.placeholder, Math.abs((r.left + r.right) / 2 - bar.width / 2) < 4, [...b.querySelectorAll('[data-slot]')].map((e) => e.dataset.slot + e.hidden + e.children.length)]; })()`), [true, true, 'Ctrl+K', 'Search', true, ['leadfalse1', 'tailfalse1']], 'a field in the header\'s middle, centred, the shared search field with its keys inside, the scope chip before and the Filters button after');
       await p.tab.click('#topbar-search-input');
       await sleep(300);
       assert.deepEqual([await p.isOpen(), await p.focus()], [false, 'topbar-search-input'], 'focusing the box opens nothing: it is a field you type in');
@@ -220,15 +279,15 @@ else {
       await p.tab.click('.sdk-pick-more');
       await waitForPage(p.tab, async () => (await p.groups()).length === 1, { what: 'one group' });
       assert.deepEqual((await p.groups()).map((g) => [g[0], g[1].length]), [['Lisbon in autumn', 7]]);
-      assert.equal(await p.tab.eval(`document.querySelector('.sdk-dialog-search .sdk-pick-only').textContent`), 'In Lisbon in autumn');
+      assert.equal(await p.tab.eval(`document.querySelector('.sdk-dialog-search .search-scope-picked .sdk-chip-label').textContent`), 'Lisbon in autumn');
       assert.equal(await p.tab.eval(`document.activeElement === document.querySelector('.sdk-dialog-search input')`), true);
-      await p.tab.click('.sdk-pick-only .sdk-chip-x');
+      await p.tab.click('.sdk-dialog-search .search-scope-picked .sdk-chip-x');
       await waitForPage(p.tab, async () => (await p.groups()).length === 3, { what: 'every group again' });
       await p.tab.click('.sdk-pick-more');
       await waitForPage(p.tab, async () => (await p.groups()).length === 1, { what: 'one group' });
       await p.type('');
       await p.key('Backspace');
-      assert.equal(await p.tab.eval(`document.querySelector('.sdk-dialog-search .sdk-pick-only').hidden`), true);
+      await waitForPage(p.tab, `!document.querySelector('.sdk-dialog-search .search-scope-picked')`, { what: 'the scope chip gone' });
     });
     await test('a word only in a note\'s text: its line, the word marked, its markup as text', async () => {
       await p.type('QUAGGA');
@@ -274,6 +333,114 @@ else {
       await r.ctrlK();
       assert.deepEqual([await r.isOpen(), await r.tab.eval(`document.querySelector('#topbar-search .topbar-search-keys').hidden`)], [false, true]);
       await fetch(`${server.base}/api/me/call-prefs`, { ...auth, body: JSON.stringify({ muteKey: 'Mod+KeyD' }) });
+    });
+    await test('inside a project the box opens as that project, the x one press away; the Calendar opens as all trips', async () => {
+      assert.equal(await p.tab.eval(`document.querySelector('#topbar-search .search-scope-picked .sdk-chip-label')?.textContent`), 'Kyoto in spring', 'the trip open on the page');
+      await p.tab.eval(`document.querySelector('#topbar-search .search-scope-picked .sdk-chip-x').click()`); // a task's own window is open over the page: press it here
+      await waitForPage(p.tab, `document.querySelector('#topbar-search .search-scope .sdk-chip .sdk-chip-label')?.textContent === 'All trips'`, { what: 'all trips' });
+    });
+    const s = await open(1280, '/calendar');
+    const pickFilter = async (t, sel, label) => {
+      await t.click(sel);
+      await waitForPage(t, `[...document.querySelectorAll('.host-menu [role^="menuitem"]')].some((e) => e.textContent.trim().startsWith('${label}'))`, { what: `the ${label} row` });
+      await t.eval(`[...document.querySelectorAll('.host-menu [role^="menuitem"]')].find((e) => e.textContent.trim().startsWith('${label}')).click()`);
+    };
+    await test('the scope chip: a menu of All trips, Yours and each trip; a pick searches there, with the chip and its x; the box and the window share it', async () => {
+      await waitForPage(s.tab, `document.querySelector('#topbar-search [data-slot=lead] .sdk-chip') !== null`, { what: 'the scope chip' });
+      assert.equal(await s.tab.eval(`document.querySelector('#topbar-search .search-scope .sdk-chip-label').textContent`), 'All trips');
+      assert.equal(await s.tab.eval(`parseFloat(getComputedStyle(document.querySelector('#topbar-search .search-scope .sdk-chip')).height) === parseFloat(getComputedStyle(document.querySelector('#topbar-search-input')).height)`), true, 'as tall as the field');
+      await s.tab.click('#topbar-search .search-scope .sdk-chip');
+      await waitForPage(s.tab, `document.querySelector('.host-menu') !== null`, { what: 'the scope menu' });
+      const rows = await s.tab.eval(`[...document.querySelectorAll('.host-menu [role^="menuitem"]')].map((e) => e.textContent.trim())`);
+      assert.deepEqual(rows.slice(0, 2), ['All trips', 'Yours']);
+      assert.ok(rows.includes('Kyoto in spring') && rows.includes('Lisbon in autumn'));
+      assert.ok(!rows.includes('Algarve'), 'never a trip she is not in');
+      await s.tab.eval(`[...document.querySelectorAll('.host-menu [role^="menuitem"]')].find((e) => e.textContent.trim() === 'Kyoto in spring').click()`);
+      await waitForPage(s.tab, `document.querySelector('#topbar-search .search-scope-picked') !== null`, { what: 'the picked chip' });
+      assert.equal(await s.tab.eval(`[document.querySelector('#topbar-search .search-scope-picked .sdk-space-mark') !== null, document.querySelector('#topbar-search .search-scope-picked .sdk-chip-label').textContent, document.querySelector('#topbar-search .search-scope-picked .sdk-chip-x').getAttribute('aria-label')].join('|')`), 'true|Kyoto in spring|Search all trips again');
+      await s.tab.click('#topbar-search-input');
+      await s.send('Input.insertText', { text: 'zellige' });
+      await waitForPage(s.tab, `!document.querySelector('.topbar-search-drop').hidden && document.querySelector('.topbar-search-note').textContent !== 'Searching...' && document.querySelector('.topbar-search-drop [aria-busy]') === null && document.querySelectorAll('.topbar-search-drop .sdk-pick-group-name').length > 0`, { what: 'the dropdown' });
+      assert.deepEqual(await s.tab.eval(`[...document.querySelectorAll('.topbar-search-drop .sdk-pick-group-name')].map((e) => e.textContent)`), ['Kyoto in spring'], 'only that trip is searched');
+      await s.tab.click('#topbar-search .search-scope-picked .sdk-chip-x');
+      await waitForPage(s.tab, `document.querySelectorAll('.topbar-search-drop .sdk-pick-group-name').length === 3`, { what: 'every group again' });
+      // the question starts again when the box is cleared
+      await s.tab.click('#topbar-search .search-scope .sdk-chip');
+      await waitForPage(s.tab, `document.querySelector('.host-menu') !== null`, { what: 'the scope menu' });
+      await s.tab.eval(`[...document.querySelectorAll('.host-menu [role^="menuitem"]')].find((e) => e.textContent.trim() === 'Yours').click()`);
+      await waitForPage(s.tab, `document.querySelector('#topbar-search .search-scope-picked') !== null`, { what: 'Yours picked' });
+      await s.tab.eval(`(() => { const i = document.querySelector('#topbar-search-input'); i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()`);
+      await waitForPage(s.tab, `document.querySelector('#topbar-search .search-scope-picked') === null`, { what: 'the scope reset by clearing the box' });
+    });
+    await test('Filters: a button with a count, a menu of kinds with counts, applied filters as chips with Clear; they narrow the words; with none typed the newest matches; clearing the box resets them', async () => {
+      await s.tab.click('#topbar-search-input');
+      await s.send('Input.insertText', { text: 'zellige' });
+      await waitForPage(s.tab, `!document.querySelector('.topbar-search-drop').hidden && document.querySelector('.topbar-search-note').textContent !== 'Searching...' && document.querySelector('.topbar-search-drop [aria-busy]') === null && document.querySelectorAll('.topbar-search-drop .sdk-pick-group-name').length === 3`, { what: 'the dropdown' });
+      assert.equal(await s.tab.eval(`document.querySelector('#topbar-search .search-filters').querySelector('.sdk-badge-micro')`), null, 'no count while nothing is applied');
+      await s.tab.click('#topbar-search .search-filters');
+      await waitForPage(s.tab, `[...document.querySelectorAll('.host-menu [role^="menuitem"]')].some((e) => /^Tasks\\d/.test(e.textContent.trim()))`, { what: 'the kinds with their counts' });
+      const labels = await s.tab.eval(`[...document.querySelectorAll('.host-menu [role^="menuitem"], .host-menu [role="presentation"], .host-menu .host-menu-heading')].map((e) => e.textContent.trim())`);
+      for (const w of ['Clear filters', 'Anyone', 'On me', 'Any time', 'Today', 'This week', 'Open', 'Done']) assert.ok(labels.some((l) => l.startsWith(w)), `${w} is in the menu`);
+      assert.ok(!labels.some((l) => /Made by|Changed/.test(l)), 'Made by and Changed are not drawn');
+      await s.tab.eval(`[...document.querySelectorAll('.host-menu [role^="menuitem"]')].find((e) => e.textContent.trim().startsWith('Done')).click()`);
+      await waitForPage(s.tab, `!document.querySelector('.topbar-search-drop').hidden && document.querySelector('.topbar-search-note').textContent !== 'Searching...' && document.querySelector('.topbar-search-drop [aria-busy]') === null && document.querySelector('#topbar-search .search-filters .sdk-badge-micro')?.textContent === '1'`, { what: 'the count and the narrowed list' });
+      assert.equal(await s.tab.eval(`document.querySelectorAll('.host-menu').length`), 1, 'the menu stays open for the next pick');
+      assert.deepEqual(await s.tab.eval(`[...document.querySelectorAll('.topbar-search-chips .sdk-chip-label')].map((e) => e.textContent)`), ['Done']);
+      assert.deepEqual(await s.tab.eval(`[...document.querySelectorAll('.topbar-search-drop [role="option"] .sdk-row-title')].map((e) => e.textContent)`).then((r) => r.filter((t) => !/Open full/.test(t))), ['Zellige sample 7'], 'the words and the filter, together');
+      await s.key('Escape');
+      await s.tab.click('.topbar-search-chips .sdk-chip-x');
+      await waitForPage(s.tab, `document.querySelector('#topbar-search .search-filters .sdk-badge-micro') === null && document.querySelectorAll('.topbar-search-drop .sdk-pick-group-name').length === 3`, { what: 'the chip removed' });
+      // no words: the newest matches
+      await pickFilter(s.tab, '#topbar-search .search-filters', 'Done');
+      await s.key('Escape');
+      await s.tab.eval(`(() => { const i = document.querySelector('#topbar-search-input'); i.focus(); i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()`);
+      await waitForPage(s.tab, `document.querySelector('#topbar-search .search-filters .sdk-badge-micro') === null`, { what: 'the question reset when the box is cleared' });
+      await pickFilter(s.tab, '#topbar-search .search-filters', 'Done');
+      await waitForPage(s.tab, `!document.querySelector('.topbar-search-drop').hidden && document.querySelector('.topbar-search-note').textContent !== 'Searching...' && document.querySelector('.topbar-search-drop [aria-busy]') === null && document.querySelectorAll('.topbar-search-drop [role="option"]').length > 1`, { what: 'filters alone listing' });
+      assert.match(await s.tab.eval(`document.querySelector('.topbar-search-note').textContent`), /No words typed/);
+      const listed = await s.tab.eval(`[...document.querySelectorAll('.topbar-search-drop [role="option"] .sdk-row-title')].map((e) => e.textContent)`);
+      assert.ok(listed.includes('Pastries in Belem') && !listed.includes('Kyoto zellige shop'), `only what is done, with no words typed: ${JSON.stringify(listed)}`);
+      await s.key('Escape');
+      await s.tab.eval(`document.querySelector('.topbar-search-chips .search-chips-clear').click()`);
+      await waitForPage(s.tab, `document.querySelector('#topbar-search .search-filters .sdk-badge-micro') === null`, { what: 'Clear' });
+    });
+    await test('the window: the same scope chip, Filters button and chips under the field; Done narrows; a read that stops early ends in "Searched N of M" with Keep searching, which adds the next blocks, and Stop', async () => {
+      await s.tab.eval(`(() => { const i = document.querySelector('#topbar-search-input'); i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()`);
+      await s.openWin('zellige');
+      assert.deepEqual(await s.tab.eval(`[...document.querySelectorAll('.sdk-dialog-search .search-window-row > *')].map((e) => e.className.split(' ')[0])`), ['search-scope', 'btn', 'search-chips']);
+      await pickFilter(s.tab, '.sdk-dialog-search .search-filters', 'Done');
+      await s.key('Escape');
+      await waitForPage(s.tab, `document.querySelector('.sdk-dialog-search .search-filters .sdk-badge')?.textContent === '1' && document.querySelector('.sdk-dialog-search .search-chips .sdk-chip-label')?.textContent === 'Done'`, { what: 'the window\'s count and chip' });
+      assert.equal(await s.isOpen(), true, 'Escape closed the menu, not the window');
+      assert.deepEqual((await s.groups()).map((g) => g[1]), [['Zellige sample 7']]);
+      await s.tab.click('.sdk-dialog-search .search-chips .sdk-chip-x');
+      await waitForPage(s.tab, async () => (await s.groups()).length === 3, { what: 'every group again' });
+      // the read stopped early (stubbed: the answer is cut, and the next blocks are made up)
+      await s.tab.eval(`(() => { const f = window.fetch; window.__blocks = 0; window.fetch = async (u, o) => {
+        if (!String(u).startsWith('/api/search')) return f(u, o);
+        const url = new URL(u, location.origin);
+        const after = url.searchParams.get('after');
+        if (after) { await new Promise((r) => setTimeout(r, 600)); window.__blocks += 1; const last = window.__blocks >= 2; return new Response(JSON.stringify({ q: 'zellige', groups: [{ space: { id: 'x' + window.__blocks, name: 'Block ' + window.__blocks, tone: 'teal' }, rows: [{ ref: { module: 'todo', kind: 'task', scope: 'space', space: 'x', id: 'x' }, title: 'Zellige more ' + window.__blocks, kind: 'task', kindName: 'Task', module: { id: 'todo', name: 'To-do', icon: 'list-check' }, open: true }], more: 0 }], moreGroups: 0, cut: !last, ...(last ? {} : { next: 'n2' }), homesTotal: 6, read: 2 }), { status: 200, headers: { 'content-type': 'application/json' } }); }
+        const r = await f(u, o); const a = await r.json(); a.cut = true; a.next = 'n1'; a.homesTotal = 6; a.read = 2; return new Response(JSON.stringify(a), { status: 200, headers: { 'content-type': 'application/json' } });
+      }; return 1; })()`);
+      await s.type('zellig');
+      await waitForPage(s.tab, `document.querySelector('.sdk-dialog-search .search-cut-line')?.textContent === 'Searched 2 of 6 trips. There may be more in the other 4.'`, { what: 'the cut foot' });
+      assert.deepEqual(await s.tab.eval(`[...document.querySelectorAll('.sdk-dialog-search .search-cut .btn')].map((e) => e.textContent.trim())`), ['Keep searching', 'Search one trip']);
+      const before = (await s.groups()).length;
+      await s.tab.click('.sdk-dialog-search .search-cut .btn-primary');
+      await waitForPage(s.tab, `document.querySelector('.sdk-dialog-search .search-cut .sdk-progress') !== null`, { what: 'the progress' });
+      assert.equal(await s.tab.eval(`document.querySelector('.sdk-dialog-search .search-cut-line').textContent`), 'Searching trip 3 of 6...');
+      assert.deepEqual(await s.tab.eval(`[...document.querySelectorAll('.sdk-dialog-search .search-cut .btn')].map((e) => e.textContent.trim())`), ['Stop']);
+      await waitForPage(s.tab, async () => (await s.groups()).length === before + 1, { what: 'the first block\'s rows added' });
+      assert.equal((await s.groups())[before][0], 'Block 1', 'added at the end, not sorted in');
+      await s.tab.click('.sdk-dialog-search .search-cut .btn');
+      await sleep(900);
+      assert.equal((await s.groups()).length, before + 1, 'Stop ends it: the block still on its way is not added');
+      assert.equal(await s.tab.eval(`document.querySelector('.sdk-dialog-search .search-cut-line').textContent`), 'Searched 4 of 6 trips. There may be more in the other 2.');
+      await s.tab.click('.sdk-dialog-search .search-cut .btn-primary');
+      await waitForPage(s.tab, `/^Searched all 6 trips\\. \\d+ found\\.$/.test(document.querySelector('.sdk-dialog-search .search-cut-line')?.textContent || '')`, { what: 'the end' });
+      assert.equal((await s.groups()).length, before + 2);
+      await s.key('Escape');
     });
     const m = await open(390);
     await test('on a phone: the magnifier button in the header, a full-height sheet, 44px targets, nothing sideways, focus back on the button', async () => {

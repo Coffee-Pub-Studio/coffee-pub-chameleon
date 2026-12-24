@@ -176,11 +176,16 @@ test('the wiring: one piece, drawn on Home and in a space by space.js and on the
   const column = read('public/left-column.js');
   assert.match(column, /api\('GET', `\/api\/today/, 'the counts, the mark and the order come from the person\'s own Today read');
   assert.match(column, /api\('GET', '\/api\/presence'\)/, 'and presence, where the page keeps no copy of it');
-  assert.ok(!/\/api\/(?!today|presence)[a-z]/.test(column.replace(/\/api\/destinations/g, '').replace("search: (q, { space, signal }) => api('GET', `/api/search?", '')), 'no other read, but the search window\'s own, asked only as someone types in it');
+  assert.ok(!/\/api\/(?!today|presence)[a-z]/.test(column.replace(/\/api\/destinations/g, '').replace("search: (q, { signal, ...params } = {}) => api('GET', `/api/search?", '')), 'no other read, but the search window\'s own, asked only as someone types in it');
   // Search (plan-global-search.md, step 2): the header's box (brand.js) hands over to the window; the Today card has no Search row.
   assert.ok(!/searchButton|space-nav-search|showSearchKeys|onSearch/.test(piece), 'no Search row in the column: Search is the header\'s box');
-  assert.match(column, /setHeaderSearch\(\{ shown: !spaceNav\.el\.hidden \|\| spaceNav\.isDrawer\(\), keys: searchKeysOn\(\) \? formatHotkey\(SEARCH_KEY\) : '', spoken: isMac \? 'Meta\+K' : 'Control\+K', open: \(text, only\) => search\(text, only\), drop: dropConfig \}\);/, 'the box is shown where the column is, with its keys');
+  assert.match(column, /setHeaderSearch\(\{ shown: !spaceNav\.el\.hidden \|\| spaceNav\.isDrawer\(\), keys: searchKeysOn\(\) \? formatHotkey\(SEARCH_KEY\) : '', spoken: isMac \? 'Meta\+K' : 'Control\+K', open: \(text\) => search\(text\), drop: dropConfig \}\);/, 'the box is shown where the column is, with its keys');
   assert.match(column, /const searchKeysOn = \(\) => !callKeys\(\)\.includes\(SEARCH_KEY\);/, 'the person\'s own call keys win over Search\'s');
+  // The scope and the filters (Thomas, 2026-12-23): one question for the box and the window; inside a project it starts as that project; it starts again when the project changes and when the window closes.
+  assert.match(column, /const query = createSearchQuery\(\{ defaultScope: \(\) => \{ const id = holds\(\) \? open\(\) : '';/, 'the scope starts as the open project');
+  assert.match(column, /if \(hereWas !== null && hereWas !== here\) query\.reset\(\);/, 'the question starts again when the page changes');
+  assert.match(column, /onClose: \(\) => \{ searching = null; query\.reset\(\); \}/, 'and when the window closes');
+  assert.match(column, /paused: \(\) => Boolean\(searching\)/, 'the box leaves the question to the window while it is open');
   assert.match(column, /if \(event\.defaultPrevented \|\| event\.repeat \|\| spaceNav\.el\.ownerDocument !== doc \|\| !hotkeyMatches\(event, SEARCH_KEY\) \|\| !searchKeysOn\(\)\) return;/, 'a module that took the press keeps it');
   assert.match(column, /const \{ cover, deck \} = splitSpaces\(list\);/, 'split into cover cards and the deck by the shared rule');
   assert.match(column, /mark: needWords\(today \? today\.spaces : \[\], held \? openId : ''\)/, 'the mark never counts the project open');

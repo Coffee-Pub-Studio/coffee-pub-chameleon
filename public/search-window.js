@@ -3,12 +3,13 @@
 // the spaces whose own name matches (from the list the page has, no request), "Yours", then a group for each space. The window, its rows
 // and its keyboard are public/pick-window.js's, shared with the object picker.
 //
-//   openSearch({ doc, value, spaces, words, search, onOpen, onSpace, onClose })
+//   openSearch({ doc, value, query, spaces, words, search, onOpen, onSpace, onClose })
 //     value      what is typed already (the header's box), in the window's own field
-//     only       { id, name }: open already narrowed to that one group (the dropdown's "N more in ...")
+//     query      the shared question (search-query.js: the scope and the filters), the header's own: the scope chip, the Filters button and
+//                the applied filters are drawn under the field (search-controls.js), and the read stopped early ends in a foot with Keep searching
 //     spaces()   the person's spaces as the column has them (columnSpaces: { id, name, tone, mark })
 //     words      { one, many }: what a space is called here
-//     search(q, { space, signal }) -> Promise<the answer>   GET /api/search; `space` a space's id, 'yours', or '' for all
+//     search(q, { space, kind, state, when, person, after, signal }) -> Promise<the answer>   GET /api/search
 //     onOpen(ref, { newTab })      a result was chosen
 //     onSpace(space, { newTab })   a space was chosen by its name
 //   -> the pick window
@@ -16,9 +17,11 @@
 // Everything the server sends is text and is set as text: a matched word is a <mark> element made here around a piece of it.
 import { openPickWindow, pickRow } from './pick-window.js';
 import { drawSpaceMark } from './space-card.js';
+import { YOURS, createSearchQuery, createSearchRun, manyOf } from './search-query.js';
+import { createSearchControls, cutFootEl } from './search-controls.js';
 
 export const SEARCH_KEY = 'Mod+KeyK';
-export const YOURS = 'yours'; // the server's `space=yours`: what is in no space
+export { YOURS };
 const Q_MIN = 2;
 const Q_MAX = 100;
 const WAIT = 250; // ms after the last key
@@ -90,10 +93,6 @@ export function spacesNamed(spaces, q) {
 
 // The line under the field, from the answer's `textKinds`: the kinds whose own words are searched, by name. Before any answer
 // (null) it names none.
-const manyOf = (name) => {
-  const n = String(name || '').trim().toLowerCase();
-  return !n || /s$/.test(n) ? n : /[^aeiou]y$/.test(n) ? `${n.slice(0, -1)}ies` : /(x|z|ch|sh)$/.test(n) ? `${n}es` : `${n}s`;
-};
 export function helpWords(textKinds) {
   if (!Array.isArray(textKinds)) return 'Finds things by title, and some by the words inside them.';
   const names = [...new Set(textKinds.map((k) => manyOf(k && k.kindName)).filter(Boolean))];
@@ -150,58 +149,45 @@ export const spaceMarkOf = (spaces, space) => drawSpaceMark({ ...space, mark: (s
 // --- the window ------------------------------------------------------------------------------------------------------------
 let textKinds = null; // the last answer's, so the next opening says it at once
 
-export function openSearch({ doc = document, value = '', only: first = null, spaces = () => [], words = { one: 'space', many: 'spaces' }, search, onOpen = () => {}, onSpace = () => {}, onClose = () => {} } = {}) {
-  let only = first; // the one group searched: { id, name }, or null for all
-  let answer = null; // what the server said for what is typed
-  let asking = null; // the request under way
+export function openSearch({ doc = document, value = '', query = createSearchQuery(), spaces = () => [], words = { one: 'space', many: 'spaces' }, search, onOpen = () => {}, onSpace = () => {}, onClose = () => {} } = {}) {
+  let asked = false; // a request is on its way
   let timer = 0;
   let fresh = false; // what is drawn is for what is typed
   let drawnFor = ''; // the words the rows are for
   let allNames = false; // every space that matches by name, not the first NAMES_MAX
+  let off = () => {};
 
   const w = openPickWindow({
     doc, title: 'Search', placeholder: `Search your ${words.many}`, maxLength: Q_MAX, name: 'sdk-dialog-search', said: false, describe: helpWords(textKinds),
-    onType: () => { fresh = false; said.textContent = ''; clearTimeout(timer); timer = setTimeout(run, typed().length < Q_MIN ? 0 : WAIT); },
+    onType: () => { fresh = false; said.textContent = ''; clearTimeout(timer); timer = setTimeout(go, typed().length < Q_MIN ? 0 : WAIT); },
     onChoose: (pick, { event }) => {
-      if (event.type === 'keydown' && !fresh) { if (!asking) run(); return; } // the rows are for other words: ask now, open nothing
+      if (event.type === 'keydown' && !fresh) { if (!asked) go(); return; } // the rows are for other words: ask now, open nothing
       if (pick) pick({ newTab: Boolean(event.metaKey || event.ctrlKey) });
     },
-    onClose: () => { clearTimeout(timer); asking?.abort(); onClose(); },
+    onClose: () => { clearTimeout(timer); runs.cancel(); off(); onClose(); },
   });
   const { make } = w;
   const typed = () => w.input.value.replace(/\s+/g, ' ').trim();
+  const runs = createSearchRun({ query, search: (q, p) => search(q, p), onChange: () => { if (runs.answer && drawnFor !== null) { paint(); } } });
   const said = make('p', 'visually-hidden'); // read out once the results are there, never while asking
   said.setAttribute('role', 'status');
   const note = make('p', 'sdk-pick-note'); // what the list leaves out
   note.hidden = true;
   w.body.append(note, said);
 
-  // Searching one group only: its chip beside the field, whose x (or Backspace in an empty field) searches everything again.
-  const chip = make('span', 'sdk-chip-removable sdk-pick-only');
-  chip.hidden = true;
-  const chipName = make('span', 'sdk-chip-label');
-  const chipOff = make('button', 'sdk-chip-x');
-  chipOff.type = 'button';
-  chipOff.innerHTML = '<i class="fa-solid fa-xmark" aria-hidden="true"></i>';
-  chip.append(chipName, chipOff);
-  w.top.prepend(chip);
-  function showChip() {
-    chip.hidden = !only;
-    if (!only) return;
-    chipName.textContent = only.id === YOURS ? 'In Yours' : `In ${only.name}`;
-    chipOff.setAttribute('aria-label', `Search all your ${words.many} again`);
-  }
-  function narrow(to) {
-    only = to;
-    showChip();
-    w.input.focus();
-    fresh = false;
-    run();
-  }
-  chipOff.addEventListener('click', () => narrow(null));
+  // Under the field: where to look, the Filters button and the applied filters, the same pieces as the header's box (search-controls.js).
+  const controls = createSearchControls({ doc, query, spaces, words: () => words, search, text: typed, labelled: true });
+  const row = make('div', 'search-window-row');
+  row.append(controls.scope, controls.filters, controls.chips);
+  w.top.after(row);
+  controls.sync();
+  off = query.on(() => { controls.sync(); w.input.focus(); fresh = false; go(); });
   w.input.addEventListener('keydown', (event) => {
-    if (event.key === 'Backspace' && only && !w.input.value && !event.repeat) { event.preventDefault(); narrow(null); }
+    if (event.key === 'Backspace' && query.scope() && !w.input.value && !event.repeat) { event.preventDefault(); query.setScope(null); }
   });
+  w.dlg.append(w.foot);
+  w.foot.hidden = true;
+  w.foot.classList.add('search-window-foot');
 
   const marked = (text, ranges) => markedText(make, doc, text, ranges);
   const label = (text, mark = null) => groupHead(make, text, mark);
@@ -215,9 +201,10 @@ export function openSearch({ doc = document, value = '', only: first = null, spa
 
   function paint() {
     const q = drawnFor;
-    const got = answer || { groups: [] };
+    const got = runs.answer || { groups: [] };
+    const scope = query.scope();
     const groups = [];
-    const named = only ? [] : spacesNamed(spaces(), q);
+    const named = scope || query.count() ? [] : spacesNamed(spaces(), q);
     if (named.length) {
       const shown = allNames ? named : named.slice(0, NAMES_MAX);
       const rows = shown.map(spaceRow);
@@ -226,57 +213,62 @@ export function openSearch({ doc = document, value = '', only: first = null, spa
     }
     const group = (g, head, to, moreWords) => {
       const rows = g.rows.map((r) => resultRow(r, q));
-      if (g.more && !only) rows.push(more(moreWords, () => narrow(to)));
+      if (g.more && !scope) rows.push(more(moreWords, () => query.setScope(to)));
       groups.push({ label: head, rows });
     };
     if (got.yours) group(got.yours, label('Yours'), { id: YOURS, name: 'Yours' }, `${got.yours.more} more in Yours`);
-    for (const g of got.groups) group(g, label(g.space.name, markOf(g.space)), g.space, `${g.more} more in ${g.space.name}`);
-    // The read stopped before the end: any space may hold more than is shown, and one alone is searched in full.
-    if (got.cut && !only) groups.push({ label: label(`Search one ${words.one}`), rows: spaces().map((p) => ({ el: pickRow(make, { lead: drawSpaceMark(p), title: p.name }), value: () => narrow(p) })) });
+    for (const g of got.groups) group(g, label(g.space.name, markOf(g.space)), { id: g.space.id, name: g.space.name }, `${g.more} more in ${g.space.name}`);
+    const at = w.active();
     w.draw(groups);
+    if (runs.keeping && at > 0) w.setActive(at, false); // the rows grow under the person's choice
+    // The read stopped before the end: the foot says so, and goes on from there. In one project alone there is no more to go to.
+    const foot = cutFootEl(make, {
+      answer: runs.answer, run: runs, words, scoped: Boolean(scope),
+      onKeep: () => { if (!fresh) return; runs.keep(drawnFor).then((r) => { if (r && r.failed) { note.textContent = "Couldn't keep searching. Try again."; note.hidden = false; } w.status.textContent = foundWords(runs.answer, 0, words); said.textContent = w.status.textContent; }); },
+      onStop: () => runs.stop(),
+      onOne: () => controls.openScope(),
+    });
+    w.foot.replaceChildren(...(foot ? [foot] : []));
+    w.foot.hidden = !foot;
 
-    const left = only ? [got.yours, ...got.groups].reduce((n, g) => n + ((g && g.more) || 0), 0) : got.moreGroups || 0;
-    note.textContent = got.cut ? (only ? 'There is too much here to search all of it.' : `Not everything was searched. Pick one ${words.one} to search all of it.`)
-      : left ? (only ? `${left} more. Narrow your words to see them.` : `${some(left, `more ${words.one} matches`, `more ${words.many} match`)}. Narrow your words to see ${left === 1 ? 'it' : 'them'}.`) : '';
+    const left = scope ? [got.yours, ...got.groups].reduce((n, g) => n + ((g && g.more) || 0), 0) : got.moreGroups || 0;
+    note.textContent = got.cut && scope && !got.next ? 'There is too much here to search all of it.'
+      : left ? (scope ? `${left} more. Narrow your words to see them.` : `${some(left, `more ${words.one} matches`, `more ${words.many} match`)}. Narrow your words to see ${left === 1 ? 'it' : 'them'}.`) : '';
     note.hidden = !note.textContent;
     return foundWords(got, named.length, words);
   }
 
-  async function run() {
+  async function go() {
     clearTimeout(timer);
-    asking?.abort();
-    asking = null;
     const q = typed();
     allNames = false;
     said.textContent = '';
-    if ([...q].length < Q_MIN) {
-      answer = null;
+    w.foot.hidden = true;
+    if ([...q].length < Q_MIN && (q || !query.count())) {
+      runs.clear();
+      asked = false;
       drawnFor = '';
       paint();
       w.status.textContent = `Type at least ${Q_MIN} characters.`;
       return;
     }
-    const mine = new AbortController();
-    asking = mine;
+    asked = true;
     w.status.textContent = 'Searching...';
-    let failed = false;
-    try {
-      answer = await search(q, { space: only ? only.id : '', signal: mine.signal });
-    } catch (err) {
-      failed = true;
+    const got = await runs.ask(q);
+    if (!got.current) return; // typed on, or closed
+    asked = false;
+    if (!got.failed) {
+      if (!query.scope() && Array.isArray(got.answer.textKinds)) { textKinds = got.answer.textKinds; w.help.textContent = helpWords(textKinds); }
+      controls.noteAnswer(got.answer, q);
     }
-    if (asking !== mine || mine.signal.aborted) return; // typed on, or closed
-    asking = null;
-    if (failed) answer = null;
-    else if (!only && Array.isArray(answer.textKinds)) { textKinds = answer.textKinds; w.help.textContent = helpWords(textKinds); }
     drawnFor = q;
-    fresh = !failed; // after a failure Enter asks again
+    fresh = !got.failed; // after a failure Enter asks again
     const found = paint();
-    w.status.textContent = [failed ? "Couldn't search. Try again." : '', found].filter(Boolean).join(' ') || `Nothing found for "${q}".`;
+    const none = q ? `Nothing found for "${q}".` : 'Nothing matches these filters.';
+    w.status.textContent = [got.failed ? "Couldn't search. Try again." : '', !q && found ? 'No words typed.' : '', found].filter(Boolean).join(' ') || none;
     said.textContent = w.status.textContent;
   }
-  showChip();
   if (value) { w.input.value = String(value).slice(0, Q_MAX); w.input.setSelectionRange(w.input.value.length, w.input.value.length); } // typed in the header's box first
-  run();
+  go();
   return w;
 }
