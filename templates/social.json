@@ -2,7 +2,7 @@
   "id": "social",
   "name": "Social",
   "description": "Just a place to hang out, chat, and maybe doodle.",
-  "version": 1,
+  "version": 2,
   "words": {
     "space": {
       "one": "room",
@@ -46,6 +46,7 @@
       { "id": "calendar", "show": true }
     ]
   },
+  "opensOn": "conference",
   "spaceDefaults": {
     "profile": "participants"
   },

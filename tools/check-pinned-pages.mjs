@@ -188,7 +188,7 @@ try {
     const seen = (await call('sam', 'GET', `/api/spaces/${ctx.trip}/layouts`)).json;
     assert.deepEqual(seen.system.filter((l) => l.pinned).map((l) => l.id).sort(), ['calendar', 'documents']);
     assert.deepEqual(seen.shared.filter((l) => l.pinned).map((l) => l.id), [WS], 'the shared Workspace is pinned too');
-    assert.deepEqual(seen.firstVisit, { layout: WS }, 'the first visit is the first tab in the bar');
+    assert.deepEqual(seen.firstVisit, { layout: WS, opensOn: 'dashboard' }, 'the first visit is the first tab in the bar');
     await shot(tab, 'tab-bar-1280.png');
   });
   await test('a member on a phone: the page does not scroll sideways', async () => {

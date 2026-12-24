@@ -1,6 +1,6 @@
 {
   "games": {
-    "version": 16,
+    "version": 17,
     "fingerprint": "3e6ab28466ba7843"
   },
   "learning": {
@@ -8,7 +8,7 @@
     "fingerprint": "8b231a4dcb283d7a"
   },
   "mentoring": {
-    "version": 13,
+    "version": 14,
     "fingerprint": "5c32a711ec8189ac"
   },
   "project": {
@@ -20,7 +20,7 @@
     "fingerprint": "aaf74df8f700250f"
   },
   "social": {
-    "version": 1,
+    "version": 2,
     "fingerprint": "1c9997912a8e5577"
   },
   "travel": {

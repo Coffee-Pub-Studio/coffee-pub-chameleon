@@ -120,6 +120,7 @@ try {
     const first = want.first === 'conference' ? 'conference' : shared.id;
     same(['defaultLayout' in space, 'defaultLayout' in got], [false, false], `${id}: no defaultLayout on the space or in the layouts answer`);
     same([got.firstVisit.layout, got.bar[0]], [first, first], `${id}: ${want.first === 'conference' ? 'the Conference' : 'the Workspace'} leads the bar, so it opens first`);
+    same([got.firstVisit.opensOn, file.opensOn ?? 'dashboard'], [want.first === 'conference' ? 'conference' : 'dashboard', want.first === 'conference' ? 'conference' : 'dashboard'], `${id}: what it opens on is the template's: ${want.first === 'conference' ? 'the Conference' : 'the Dashboard'}`);
     const link = (await expect(`${id} guest link`, 200, 'POST', `/api/spaces/${space.id}/guest-link`, { token: admin, body: {} })).json.space.guestToken;
     await expect(`${id} allows guests`, 200, 'PATCH', `/api/spaces/${space.id}`, { token: admin, body: { allowGuests: true } });
     const asGuest = (await expect(`${id} as a guest`, 200, 'GET', `${L(space.id)}?guest=${encodeURIComponent(link)}`)).json;
@@ -129,7 +130,8 @@ try {
     const other = id === 'travel' ? 'project' : 'travel';
     await expect(`${id} changes template`, 200, 'PATCH', `/api/spaces/${space.id}`, { token: admin, body: { template: other } });
     const after = (await expect(`${id} layouts again`, 200, 'GET', L(space.id), { token: admin })).json;
-    same([after.shared, after.tabs, after.firstVisit], [got.shared, got.tabs, got.firstVisit], `${id}: a later change of template touches none of it`);
+    same([after.shared, after.tabs, after.firstVisit.layout], [got.shared, got.tabs, got.firstVisit.layout], `${id}: a later change of template touches none of it`);
+    same(after.firstVisit.opensOn, 'dashboard', `${id}: but what it opens on follows the new template, read live: ${other} opens on the Dashboard`);
   }
 } finally {
   await stop();

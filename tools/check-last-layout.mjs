@@ -95,6 +95,44 @@ const shape = (name) => ({ name, shape: 'one', areas: [null] }); // a shared lay
   layouts.forgetPerson('pat');
   same(readJson(file), { spaces: {} }, 'and none after');
 
+  // The Dashboard as the last place (plan-project-dashboard.md, "What a project opens with"): `dashboard: true` beside the last workspace.
+  {
+    const keepD = layouts.add('s7', 'pat', { ...shape('Keep'), shared: true });
+    same([layouts.lastIsDashboard('s7', 'pat'), layouts.lastIsDashboard('s7', null)], [false, false], 'the Dashboard is nobody\'s last place to begin with, and a guest has none');
+    layouts.setLast('s7', 'pat', 'maps');
+    layouts.setLastDashboard('s7', 'pat');
+    same([layouts.lastOf('s7', 'pat'), layouts.lastIsDashboard('s7', 'pat')], ['maps', true], 'the Dashboard is the last place and the last workspace stays beside it');
+    same(Object.keys(readJson(file).spaces.s7.last.pat).sort(), ['at', 'dashboard', 'layout'], 'the record is { layout, dashboard, at }');
+    const dAt = readJson(file).spaces.s7.last.pat.at;
+    const dStat = fs.statSync(file).mtimeMs;
+    layouts.setLastDashboard('s7', 'pat');
+    same([readJson(file).spaces.s7.last.pat.at, fs.statSync(file).mtimeMs], [dAt, dStat], 'the Dashboard again writes nothing');
+    same(new Layouts(dir).lastIsDashboard('s7', 'pat'), true, 'read back by a new instance');
+    layouts.setLast('s7', 'pat', 'maps');
+    same([layouts.lastOf('s7', 'pat'), layouts.lastIsDashboard('s7', 'pat')], ['maps', false], 'the same workspace again is a pick of it: the Dashboard is no longer the last place');
+    same(Object.keys(readJson(file).spaces.s7.last.pat).sort(), ['at', 'layout'], 'and the record has no dashboard');
+    layouts.setLast('s7', 'pat', keepD.id);
+    layouts.setLastDashboard('s7', 'pat');
+    layouts.remove('s7', keepD.id);
+    same([layouts.lastOf('s7', 'pat'), layouts.lastIsDashboard('s7', 'pat')], [null, true], 'deleting the workspace it kept takes the workspace, and leaves the Dashboard');
+    layouts.setLast('s7', 'sam', 'maps');
+    layouts.setLastDashboard('s7', 'sam');
+    layouts.forgetPerson('sam');
+    same([layouts.lastIsDashboard('s7', 'sam'), layouts.lastIsDashboard('s7', 'pat')], [false, true], 'a removed person takes theirs, nobody else\'s');
+    same(layouts.setRemember('s7', 'pat', true), true);
+    same(layouts.setRemember('s7', 'pat', false), false);
+    same(layouts.lastIsDashboard('s7', 'pat'), false, 'turning remembering off takes the Dashboard too');
+    layouts.setLastDashboard('s7', 'pat');
+    layouts.forgetSpace('s7');
+    same(layouts.lastIsDashboard('s7', 'pat'), false, 'a removed space takes its entry');
+    // A hand-edited record: dashboard only as true, a layout that is gone dropped but the Dashboard kept, no `at` dropped whole.
+    const rawD = readJson(file);
+    rawD.spaces.s8 = { shared: [], last: { a: { dashboard: true, at: 1 }, b: { layout: 'maps', dashboard: true, at: 2 }, c: { layout: 'maps', dashboard: 'yes', at: 3 }, d: { dashboard: true }, e: { layout: 'lzzzzzz', dashboard: true, at: 4 }, f: { dashboard: false, at: 5 } } };
+    fs.writeFileSync(file, JSON.stringify(rawD));
+    same(JSON.parse(JSON.stringify(new Layouts(dir).spaces.s8.last)), { a: { dashboard: true, at: 1 }, b: { layout: 'maps', dashboard: true, at: 2 }, c: { layout: 'maps', at: 3 }, e: { dashboard: true, at: 4 } }, 'a hand-edited file keeps only a true dashboard, and a gone layout leaves the Dashboard');
+    fs.writeFileSync(file, JSON.stringify({ spaces: {} }));
+    new Layouts(dir).forgetSpace('s8');
+  }
   // A hand-edited file is cleaned on read.
   const keep = layouts.add('s4', 'pat', { ...shape('Keep'), shared: true });
   const raw = readJson(file);

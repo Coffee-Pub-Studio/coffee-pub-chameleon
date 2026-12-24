@@ -41,7 +41,7 @@ const { FA_FREE_SOLID } = require('./fa-solid');
 // The modules built into every environment: named like a bundled one, never installed.
 const BUILTIN_MODULE_IDS = ['conference', 'chat'];
 const ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
-const FIELDS = ['id', 'name', 'description', 'version', 'words', 'home', 'icons', 'lobby', 'modules', 'call', 'workspace', 'phases', 'phaseMeasure', 'reactions', 'iconSet', 'spaceDefaults', 'starterSpaces', 'settings', 'phone'];
+const FIELDS = ['id', 'name', 'description', 'version', 'words', 'home', 'icons', 'lobby', 'modules', 'call', 'workspace', 'phases', 'phaseMeasure', 'reactions', 'iconSet', 'spaceDefaults', 'starterSpaces', 'settings', 'phone', 'opensOn'];
 // What a module entry may hold (decision 15): nothing else, ever.
 const MODULE_KEYS = ['name', 'icon', 'settings', 'labels', 'starter'];
 const MODULE_KEYS_SENTENCE = 'a template sets only name, icon, settings, labels and starter.';
@@ -407,6 +407,17 @@ function problemsOf(raw, { file = null, manifests = null, faDir = FA_FREE_SOLID 
       }
     }
   }
+  // What a new project opens on (plan-project-dashboard.md, "What a project opens with"): "dashboard", a module's workspace that is a
+  // shown row of this template's own tab list (the Conference too), or { shared: <name> } for a shown one of its shared workspaces.
+  // Live, like the call, so it is not part of `workspace` (whose fingerprint tells a project its tabs are behind).
+  if (raw.opensOn !== undefined && raw.opensOn !== 'dashboard') {
+    const rows = Array.isArray(raw.workspace?.tabs) ? raw.workspace.tabs.filter((r) => isObject(r) && r.show === true) : [];
+    const conferenceToo = rows.length > 0 && BUILTIN_MODULES.some((b) => b.workspace && offers(raw, b.id) && !(Array.isArray(raw.workspace.tabs) && raw.workspace.tabs.some((r) => isObject(r) && r.id === b.id)));
+    const ok = typeof raw.opensOn === 'string'
+      ? rows.some((r) => r.id === raw.opensOn) || (conferenceToo && BUILTIN_MODULES.some((b) => b.workspace && b.id === raw.opensOn))
+      : isObject(raw.opensOn) && Object.keys(raw.opensOn).length === 1 && typeof raw.opensOn.shared === 'string' && rows.some((r) => r.shared === raw.opensOn.shared);
+    if (!ok) say('"opensOn" must be "dashboard" or a workspace in this template.');
+  }
   if (raw.phases !== undefined) {
     if (!Array.isArray(raw.phases) || raw.phases.length > MAX_PHASES) say(`"phases" must be a list of at most ${MAX_PHASES} phases.`);
     else {
@@ -591,6 +602,7 @@ function cleanTemplate(raw, { manifests = null } = {}) {
     modules: Object.fromEntries(Object.entries(raw.modules).map(([id, entry]) => [id, cleanModuleEntry(entry, catalog.get(id))])),
     call,
     workspace,
+    ...(raw.opensOn !== undefined ? { opensOn: isObject(raw.opensOn) ? { shared: raw.opensOn.shared } : raw.opensOn } : {}),
     phases: cleanPhases(raw.phases),
     phaseMeasure: raw.phaseMeasure || 'dates',
     reactions: (raw.reactions || []).map((r) => ({ id: r.id, glyph: r.glyph.trim(), label: (r.label || r.glyph).trim() })),
