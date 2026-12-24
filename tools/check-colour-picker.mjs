@@ -572,7 +572,7 @@ async function browserHalf(chrome) {
     const upload = async (id, runMode) => {
       const modDir = path.join(dataDir, `${id}-src`);
       fs.mkdirSync(path.join(modDir, 'src'), { recursive: true });
-      fs.writeFileSync(path.join(modDir, 'module.json'), JSON.stringify({ id, name: `Colour check ${id}`, version: '0.0.1', icon: 'palette', scope: ['environment'], surfaces: { page: { entry: `${id}.html` } } }));
+      fs.writeFileSync(path.join(modDir, 'module.json'), JSON.stringify({ id, name: `Colour check ${id}`, version: '0.0.1', icon: 'palette', scope: ['environment'], surfaces: { page: { entry: `${id}.html` }, phone: { mode: 'full' } } }));
       fs.writeFileSync(path.join(modDir, 'src', `${id}.html`), '<!doctype html><html><head><meta charset="utf-8"><style>/*__CSS__*/</style></head><body><form id="form"><label for="fld">Fill</label> <input id="fld" type="text" value="#1e5fd0"></form><script>/*__JS__*/</script></body></html>');
       fs.writeFileSync(path.join(modDir, 'src', `${id}.css`), 'form { padding: 80px 16px; }');
       fs.writeFileSync(path.join(modDir, 'src', `${id}.js`), `const host = (document.currentScript && document.currentScript.host) || window.host; window.__answers = []; window.__events = [];
@@ -607,7 +607,7 @@ host.ready().then(() => {
       const id = 'cpscroll';
       const modDir = path.join(dataDir, `${id}-src`);
       fs.mkdirSync(path.join(modDir, 'src'), { recursive: true });
-      fs.writeFileSync(path.join(modDir, 'module.json'), JSON.stringify({ id, name: 'Colour check scrolled', version: '0.0.1', icon: 'palette', scope: ['environment'], tags: true, surfaces: { page: { entry: `${id}.html` } } }));
+      fs.writeFileSync(path.join(modDir, 'module.json'), JSON.stringify({ id, name: 'Colour check scrolled', version: '0.0.1', icon: 'palette', scope: ['environment'], tags: true, surfaces: { page: { entry: `${id}.html` }, phone: { mode: 'full' } } }));
       fs.writeFileSync(path.join(modDir, 'src', `${id}.html`), '<!doctype html><html><head><meta charset="utf-8"><style>/*__CSS__*/</style></head><body><div id="tall"><button id="sb" type="button">Far down</button></div><script>/*__JS__*/</script></body></html>');
       fs.writeFileSync(path.join(modDir, 'src', `${id}.css`), 'body { margin: 0; } #tall { position: relative; height: 3200px; } #sb { position: absolute; left: 40px; top: 1300px; }');
       fs.writeFileSync(path.join(modDir, 'src', `${id}.js`), `const host = (document.currentScript && document.currentScript.host) || window.host;
