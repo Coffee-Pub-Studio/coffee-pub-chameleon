@@ -334,11 +334,11 @@ try {
       assert.deepEqual([inside.all, inside.expanded, inside.current, inside.rowsInCard, inside.menu, inside.switcher, inside.deck, inside.others], [true, 'false', 'true', true, true, 0, false, 1], `All projects, then the project's card holding its workspaces and its menu; no switcher, no deck (${JSON.stringify(inside)})`);
       assert.ok(inside.name.length > 0, 'the card names the project');
       assert.ok(inside.left === inside.right && inside.left > 0, `the same padding on both sides, nothing clipped (${JSON.stringify(inside)})`);
-      // The card's menu holds Leave <space>.
+      // The card's menu holds Pin (plan-left-nav-cards.md, "Pinning a project"), then Leave <space>.
       await tab.click('#space-nav-card-menu');
       await sleep(400);
       const leave = await tab.eval(`[...document.querySelectorAll('body > .host-menu [role=menuitem]')].map((b) => b.textContent.trim())`);
-      assert.ok(leave.length === 1 && /^Leave /.test(leave[0]), `the card's menu is Leave <space> (${JSON.stringify(leave)})`);
+      assert.ok(leave.length === 2 && leave[0] === 'Pin' && /^Leave /.test(leave[1]), `the card's menu is Pin, then Leave <space> (${JSON.stringify(leave)})`);
       await tab.key('Escape');
       await sleep(300);
       // All projects opens the cards and the deck in place; Escape closes it with the keyboard back on it.
@@ -521,10 +521,10 @@ try {
     assert.equal(await isOpen(), true);
     const d = await tab.eval(`(() => { const n = document.getElementById('space-nav'); return { inMenu: Boolean(n.closest('#topbar .nav-right')), cls: n.className, focus: n.contains(document.activeElement), first: n.querySelector('.space-nav-current .sdk-space-card-link[aria-current="true"]') !== null && !n.querySelector('.space-switcher-button'), leave: Boolean(document.getElementById('space-nav-card-menu')?.getClientRects().length) && !document.getElementById('space-nav-leave'), fold: Boolean(document.getElementById('space-nav-fold')?.getClientRects().length), spaces: [...document.querySelectorAll('#topbar .nav-right [id^="menu-space-"]')].filter((e) => e.getClientRects().length).length }; })()`);
     assert.deepEqual(d, { inMenu: true, cls: 'space-nav space-nav-drawer', focus: true, first: true, leave: true, fold: false, spaces: 0 }, `the nav in the menu, never folded, your places first (focused, Model 6), then the project's card (no switcher) with its menu button and no Leave in the foot, no fold button, no space entries of the menu's own (${JSON.stringify(d)})`);
-    // The card's menu: Leave <space>, as wide.
+    // The card's menu: Pin and Leave <space>, as wide.
     await tab.click('#space-nav-card-menu');
     await sleep(400);
-    assert.deepEqual(await tab.eval(`[...document.querySelectorAll('.host-menu [role="menuitem"]')].map((e) => e.textContent.trim())`), ['Leave trip'], 'the card\'s menu holds Leave');
+    assert.deepEqual(await tab.eval(`[...document.querySelectorAll('.host-menu [role="menuitem"]')].map((e) => e.textContent.trim())`), ['Pin', 'Leave trip'], 'the card\'s menu holds Pin, then Leave');
     assert.equal(await isOpen(), true, 'the drawer stays open under the card\'s menu');
     await tab.key('Escape');
     await sleep(300);

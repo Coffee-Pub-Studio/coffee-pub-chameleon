@@ -10621,7 +10621,6 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
    name in the display face), its cover inset in the card's white as every cover card's is (system.css), no line under it; then its
    workspaces (rows, not cards). Not clipped, so a row's focus ring shows. */
 .space-nav-current-list > .sdk-space-card {
-  --current-cover-h: 48px;
   overflow: visible;
 }
 
@@ -10629,59 +10628,9 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   border-radius: var(--radius-large) var(--radius-large) 0 0;
 }
 
-.space-nav-current-list:not(.is-folded) .sdk-space-card-cover {
-  padding-right: calc(var(--space-3) + var(--space-6) + var(--space-1)); /* the name keeps clear of the menu button */
-}
-
 /* The medium card has no line and no count: the cover is all of it. */
 .space-nav-current-list :is(.sdk-space-card-count, .sdk-space-card-body) {
   display: none;
-}
-
-/* The card's menu button (Leave <space>): a "..." on the cover's bottom right, on the name's line, below the cover's picture
-   (space-nav.js menuMoreHtml, the workspace rows' "..."). A small white square on the cover, shown while the pointer is on the
-   cover or the button, while either has the keyboard, and while its menu is open; always on a touch screen. It follows the
-   card's link in the page. */
-.space-nav-card-menu {
-  position: absolute;
-  z-index: 1;
-  top: calc(var(--space-1) + var(--current-cover-h) - var(--space-1) - var(--space-6)); /* 4px in from the cover's corner, under its picture */
-  right: calc(var(--space-1) + var(--space-1));
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--space-6);
-  height: var(--space-6);
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-small);
-  background: var(--surface-card);
-  color: var(--text-muted);
-  font: inherit;
-  font-size: var(--text-13);
-  cursor: pointer;
-  opacity: 0;
-}
-
-.space-nav-current-list .sdk-space-card-link:is(:hover, :focus-visible) ~ .space-nav-card-menu,
-.space-nav-card-menu:is(:hover, :focus-visible, [aria-expanded="true"]) {
-  opacity: 1;
-}
-
-.space-nav-card-menu:hover,
-.space-nav-card-menu[aria-expanded="true"] {
-  color: var(--text-primary);
-}
-
-.space-nav-card-menu:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -2px;
-}
-
-@media (pointer: coarse) {
-  .space-nav-card-menu {
-    opacity: 1;
-  }
 }
 
 .space-nav-list {
@@ -10888,7 +10837,7 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   font-variant-numeric: tabular-nums;
 }
 
-/* The small labels ("Needs you", "Everything else", "You can join"). */
+/* The small labels ("Pinned", "Needs you", "Everything else", "You can join"). */
 .space-nav-label {
   margin: 0;
   font-size: var(--text-11);
@@ -10903,7 +10852,7 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   padding: var(--space-1) var(--space-2) 0;
 }
 
-/* "Needs you" and "Everything else", each with how many at the line's end; "Nothing needs you" under the first when none does. */
+/* "Pinned", "Needs you" and "Everything else", each with how many at the line's end; "Nothing needs you" under the first when none does. */
 .space-nav-group-label {
   display: flex;
   justify-content: space-between;
@@ -11060,7 +11009,6 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
 }
 
 .space-nav.space-nav-folded .core-label,
-.space-nav.space-nav-folded .space-nav-card-menu,
 .space-nav.space-nav-folded .space-nav-list > .layout-tabs > .layout-tab-menu,
 .space-nav.space-nav-folded :is(.space-nav-label, .space-nav-empty, .space-nav-find, .space-nav-nomatch, .space-nav-nothing, .space-nav-join-words, .space-nav-rename) {
   display: none;
@@ -11221,18 +11169,6 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   .space-nav.space-nav-drawer > .space-nav-body {
     flex: none;
     overflow: visible;
-  }
-
-  /* A thumb's target: the card's menu button a 44px square on the cover's bottom right, the name kept clear of it. */
-  .space-nav.space-nav-drawer .space-nav-card-menu {
-    top: calc(var(--space-1) + var(--current-cover-h) - var(--space-1) - var(--tab-h-tap));
-    right: calc(var(--space-1) + var(--space-1));
-    width: var(--tab-h-tap);
-    height: var(--tab-h-tap);
-  }
-
-  .space-nav.space-nav-drawer .space-nav-current-list .sdk-space-card-cover {
-    padding-right: calc(var(--tab-h-tap) + var(--space-3));
   }
 
   .space-nav.space-nav-drawer > .space-nav-foot > .space-nav-fold {

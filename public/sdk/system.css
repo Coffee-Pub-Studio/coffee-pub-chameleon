@@ -1377,6 +1377,8 @@
    .sdk-space-here), a deck's also .sdk-space-deck-row. The colour is any '#rrggbb', set on the card (or on a
    lone mark) by paintSpaceTone, never in a page's own rule. Home's cards (.space-choice) take it the same way, for the card head (.sdk-dash-card-head)
    of a project's card, and the mark on a card for a space to join (decision 13).
+   .sdk-space-pins, on a .sdk-space-covers, is the Pinned list: big cards and short rows (.is-pinned) together, none over another.
+   .sdk-space-card-menu is a card's "..." (drawSpaceCardMenu), on the cover's right.
    .is-folded on a list is the 56px column (marks and badges only); .is-shown on a deck row is it shown medium (the first row always is). */
 /* spacecard:start */
 /* The one recipe (Thomas, 2026-12-23: any colour): everything a project's colour does on a card comes from here, for whatever draws one.
@@ -1421,8 +1423,9 @@
 
 /* The card */
 .sdk-space-card {
+  --cover-h: 64px;
   position: relative;
-  overflow: hidden;
+  overflow: clip; /* not hidden: focus on the menu button would scroll the card sideways */
   border-radius: var(--radius-large);
   background: var(--surface-card);
   box-shadow: var(--nav-card-shadow);
@@ -1435,7 +1438,7 @@
 .sdk-space-card-cover {
   position: relative;
   box-sizing: border-box;
-  min-height: 64px;
+  min-height: var(--cover-h);
   display: flex;
   align-items: flex-end;
   gap: var(--space-2);
@@ -1478,21 +1481,52 @@
 .sdk-space-here .sdk-dot { background: var(--status-ok-fill); }
 .sdk-space-here .sdk-avatar-stack { --av-overlap: calc(var(--space-1) * -1); }
 
+/* A card's menu: a "..." at the cover's foot on the right, below its picture, the name kept clear of it. A small white square, shown while
+   the pointer is on the card or the button, while either has the keyboard, and while its menu is open; always on a touch screen. It follows
+   the card's link in the page. */
+.sdk-space-card-menu {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--space-1) + var(--cover-h) - var(--space-1) - var(--space-6)); /* 4px in from the cover's corner */
+  right: calc(var(--space-1) + var(--space-1));
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-6);
+  height: var(--space-6);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: var(--surface-card);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--text-13);
+  cursor: pointer;
+  opacity: 0;
+}
+.sdk-space-card-link:is(:hover, :focus-visible) ~ .sdk-space-card-menu,
+.sdk-space-card-menu:is(:hover, :focus-visible, [aria-expanded="true"]) { opacity: 1; }
+.sdk-space-card-menu:is(:hover, [aria-expanded="true"]) { color: var(--text-primary); }
+.sdk-space-card-menu:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.sdk-space-card:has(> .sdk-space-card-menu) .sdk-space-card-cover { padding-right: calc(var(--space-3) + var(--space-6) + var(--space-1)); }
+
 /* The deck: the same card at two smaller sizes. The first row, and the one row reached for (.is-shown, space-card.js showDeckRow), is
    medium: a 48px cover and its line. The others are short: a 36px cover (44px in all) with the name at its top, each over the one
    above by 8px. A row that shows grows from its top, and the rows after it move down by as much; the rows above stay. Everything that
    moves takes one time and curve (--deck-t), so a row reached for from the one above is under the pointer all the way. */
+.sdk-space-pins,
 .sdk-space-deck {
   --deck-t: 0.18s ease;
   padding: 0;
 }
-.sdk-space-deck-row { transition: margin var(--deck-t), box-shadow 0.15s; }
-.sdk-space-deck-row + .sdk-space-deck-row { margin-top: calc(var(--space-2) * -1); }
-.sdk-space-deck-row:is(:first-child, .is-shown) + .sdk-space-deck-row { margin-top: var(--space-2); }
+.sdk-space-deck-row { --cover-h: 48px; transition: margin var(--deck-t), box-shadow 0.15s; }
+.sdk-space-deck-row + .sdk-space-deck-row:not(.is-pinned) { margin-top: calc(var(--space-2) * -1); }
+.sdk-space-deck-row:is(:first-child, .is-shown) + .sdk-space-deck-row:not(.is-pinned) { margin-top: var(--space-2); }
 .sdk-space-deck-row:is(:hover, :focus-within) { z-index: 2; }
 .sdk-space-deck-row .sdk-space-card-cover {
   min-height: 0;
-  height: 48px;
+  height: var(--cover-h);
   align-items: flex-start;
   padding: calc(var(--space-5) + var(--space-0)) var(--space-3) 0; /* the name's foot 8px over the cover's, as on the big card; from the top, so it slides */
   transition: height var(--deck-t), padding var(--deck-t);
@@ -1511,12 +1545,16 @@
   height: calc(var(--space-6) + var(--space-0));
   transition: height var(--deck-t), padding var(--deck-t), opacity var(--deck-t);
 }
+.sdk-space-deck-row .sdk-space-card-menu { transition: top var(--deck-t); }
 .sdk-space-card-live { position: relative; margin-top: var(--space-0); color: var(--text-primary); } /* it can lie over the icon, where muted words would not read */
-.sdk-space-deck-row:is(:first-child, .is-shown) .sdk-space-card-live { display: none; } /* the line says it */
-.sdk-space-deck-row:not(:first-child, .is-shown) .sdk-space-card-cover { height: 36px; padding-top: calc(var(--space-1) + var(--space-0)); }
-.sdk-space-deck-row:not(:first-child, .is-shown) .sdk-space-card-icon { font-size: calc(var(--text-40) + var(--space-1)); }
-.sdk-space-deck-row:not(:first-child, .is-shown) .sdk-space-card-name { font-size: var(--text-14); }
-.sdk-space-deck-row:not(:first-child, .is-shown) .sdk-space-card-body { height: 0; padding-block: 0; opacity: 0; overflow: hidden; }
+.sdk-space-deck-row:is(:first-child:not(.is-pinned), .is-shown) .sdk-space-card-live { display: none; } /* the line says it */
+/* Short: every row of the deck but the first, and every row of the Pinned list (.is-pinned, the first too), until it is shown. */
+.sdk-space-deck-row:is(:not(:first-child), .is-pinned):not(.is-shown) { --cover-h: 36px; }
+.sdk-space-deck-row:is(:not(:first-child), .is-pinned):not(.is-shown) .sdk-space-card-cover { padding-top: calc(var(--space-1) + var(--space-0)); }
+.sdk-space-deck-row:is(:not(:first-child), .is-pinned):not(.is-shown) .sdk-space-card-icon { font-size: calc(var(--text-40) + var(--space-1)); }
+.sdk-space-deck-row:is(:not(:first-child), .is-pinned):not(.is-shown) .sdk-space-card-name { font-size: var(--text-14); }
+.sdk-space-deck-row:is(:not(:first-child), .is-pinned):not(.is-shown) .sdk-space-card-body { height: 0; padding-block: 0; opacity: 0; overflow: hidden; }
+.sdk-space-deck-row:is(:not(:first-child), .is-pinned):not(.is-shown) .sdk-space-card-menu { top: var(--space-2); } /* on the name's line: the next row lies over the foot */
 
 /* Folded, 56px: a card is its mark, the one place the initial shows: with its badge for a big card, small and overlapping for the deck,
    shown one at a time the same way */
@@ -1524,7 +1562,9 @@
 :is(.sdk-space-covers, .sdk-space-deck).is-folded .sdk-space-card { overflow: visible; width: 34px; background: none; box-shadow: none; }
 :is(.sdk-space-covers, .sdk-space-deck).is-folded .sdk-space-card .sdk-space-card-cover { min-height: 0; height: auto; margin: 0; padding: 0; border-radius: 0; background: none; overflow: visible; }
 :is(.sdk-space-covers, .sdk-space-deck).is-folded .sdk-space-card :is(.sdk-space-card-icon, .sdk-space-card-count, .sdk-space-card-name, .sdk-space-card-live, .sdk-space-card-body) { display: none; }
+:is(.sdk-space-covers, .sdk-space-deck).is-folded .sdk-space-card-menu { display: none; }
 .sdk-space-covers.is-folded .sdk-space-mark { --mk: 34px; }
+.sdk-space-pins.is-folded .sdk-space-mark { font-size: var(--text-14); } /* a pinned row's mark is a big card's */
 .sdk-space-deck.is-folded { align-items: center; padding: var(--space-1) 0; }
 .sdk-space-deck.is-folded .sdk-space-deck-row { width: auto; }
 .sdk-space-deck.is-folded .sdk-space-deck-row + .sdk-space-deck-row { margin-top: calc((var(--space-4) + var(--space-0)) * -1); }
@@ -1535,7 +1575,20 @@
 .sdk-space-deck.is-folded .sdk-space-deck-row:is(:hover, :focus-within) .sdk-space-mark { box-shadow: var(--nav-card-lift); }
 
 @media (prefers-reduced-motion: reduce) {
-  .sdk-space-card, .sdk-space-deck-row, .sdk-space-deck-row :is(.sdk-space-card-cover, .sdk-space-card-icon, .sdk-space-card-name, .sdk-space-card-body) { transition: none; }
+  .sdk-space-card, .sdk-space-deck-row, .sdk-space-deck-row :is(.sdk-space-card-cover, .sdk-space-card-icon, .sdk-space-card-name, .sdk-space-card-body, .sdk-space-card-menu) { transition: none; }
+}
+/* A thumb's target: the menu button is 44px round the same small square (a clear border, the fill inside it), always shown. */
+@media (pointer: coarse), (max-width: 640px) {
+  .sdk-space-card-menu {
+    --menu-tap: calc((var(--tab-h-tap) - var(--space-6)) / 2);
+    width: var(--tab-h-tap);
+    height: var(--tab-h-tap);
+    margin: calc(var(--menu-tap) * -1);
+    border: var(--menu-tap) solid transparent;
+    border-radius: calc(var(--menu-tap) + var(--radius-small));
+    background-clip: padding-box;
+    opacity: 1;
+  }
 }
 @media (pointer: coarse) {
   .sdk-space-deck.is-folded .sdk-space-card-link { min-height: 44px; min-width: 44px; }

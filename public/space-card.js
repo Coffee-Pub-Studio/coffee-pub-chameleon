@@ -12,7 +12,8 @@
 //   here    how many people are here now; faces are their initials (up to three are drawn)
 //   inCall  a call is live there
 //   href    where the card goes; with `onOpen` in the options the link calls it instead
-// Options: { onOpen, folded, iconClasses, row }. `row` draws the card as a deck row (drawSpaceDeckRow). `iconClasses(id)` gives the full class list for an icon id (brand.js's iconClasses, which
+// Options: { onOpen, onMenu, folded, iconClasses, row, pinned }. `row` draws the card as a deck row (drawSpaceDeckRow); `pinned` draws that row for the
+// Pinned list (drawSpacePins). `onMenu(p, from)` gives the card its "..." (drawSpaceCardMenu); without it the card has no menu. `iconClasses(id)` gives the full class list for an icon id (brand.js's iconClasses, which
 // reads the admin's icon list); without it a plain solid name is assumed, as on the Design System page, which has no list.
 
 // A space's colour, set on what draws it (a card, a mark, a card head's card, the Dashboard): the one place that does. The recipe is
@@ -53,12 +54,16 @@ export function initialOf(name) {
 export const needCount = (p) => (typeof p.needs === 'number' ? p.needs : p.needs ? 1 : 0);
 export const needsWords = (n) => (n === 1 ? '1 needs you' : `${n} need you`);
 
-// A project is a big card only when it needs the person or a call is live there; the rest are the deck. Order is kept.
-export function splitSpaces(list) {
-  const cover = [];
-  const deck = [];
-  for (const p of list || []) (needCount(p) > 0 || p.inCall ? cover : deck).push(p);
-  return { cover, deck };
+// A project is a big card only when it needs the person or a call is live there; else a deck row.
+export const isBigCard = (p) => needCount(p) > 0 || Boolean(p.inCall);
+
+// The groups: the projects the person pinned (`pinned`, their ids, in pin order), each only there; then the big cards and the deck, in
+// the order given. A pin decides the place, never the size: a pinned project is a big card or a row by the same rule (isBigCard).
+export function splitSpaces(list, pinned = []) {
+  const all = list || [];
+  const pins = pinned.map((id) => all.find((p) => p.id === id)).filter(Boolean);
+  const rest = all.filter((p) => !pins.includes(p));
+  return { pinned: pins, cover: rest.filter(isBigCard), deck: rest.filter((p) => !isBigCard(p)) };
 }
 
 // The accessible name: "Linden Bakery, 1 needs you, 2 here". Counts, dots and faces are hidden from a screen reader.
@@ -119,11 +124,43 @@ function hereNow(p, cls, faces = []) {
   return here;
 }
 
+// The "..." of a thing in the left nav: its menu, shown when the pointer or the keyboard is on it (Thomas, 2026-12-21: "replace the
+// chevrons with the mouseover ..."). A card's menu button and each workspace row's draw it from here, so they stay one family. Pure,
+// for check-nav.
+export const MENU_MORE_CLASSES = 'fa-solid fa-ellipsis fa-fw';
+export function menuMoreHtml() {
+  return `<i class="${MENU_MORE_CLASSES}" aria-hidden="true"></i>`;
+}
+
+// A card's menu button, on the cover's right, added after its link (system.css shows it). A press, a right-click on the card and Shift+F10
+// call `onMenu(from)`, `from` being what the menu opens under: the button, or the card's link where the button is not drawn (folded).
+export function drawSpaceCardMenu(card, name, onMenu) {
+  const b = el('button', 'sdk-space-card-menu');
+  b.type = 'button';
+  b.setAttribute('aria-haspopup', 'menu');
+  b.setAttribute('aria-expanded', 'false');
+  b.setAttribute('aria-label', `${name}: menu`);
+  b.innerHTML = menuMoreHtml();
+  b.addEventListener('click', () => onMenu(b));
+  card.addEventListener('contextmenu', (ev) => {
+    if (!ev.target.closest?.('.sdk-space-card-link, .sdk-space-card-menu')) return;
+    ev.preventDefault();
+    onMenu(spaceMenuTrigger(card));
+  });
+  card.append(b);
+  return b;
+}
+// What holds the keyboard for a card's menu now: its button, or its link while the button is not drawn.
+export function spaceMenuTrigger(card) {
+  const b = card.querySelector('.sdk-space-card-menu');
+  return b?.getClientRects().length ? b : card.querySelector('.sdk-space-card-link');
+}
+
 // One project's card: an <li> holding one link. There is one card, and its size is the only thing that says how much the project
 // needs the person (Thomas, 2026-12-22): big (a 64px cover) here; as a deck row (drawSpaceDeckRow) medium when it shows, else short.
 export function drawSpaceCard(p, opts = {}) {
   const row = Boolean(opts.row);
-  const li = el('li', `sdk-space-card${row ? ' sdk-space-deck-row' : ''}`);
+  const li = el('li', `sdk-space-card${row ? ' sdk-space-deck-row' : ''}${row && opts.pinned ? ' is-pinned' : ''}`);
   paintSpaceTone(li, p.tone);
   li.dataset.spaceId = p.id;
   const a = link('sdk-space-card-link', p, opts);
@@ -146,6 +183,7 @@ export function drawSpaceCard(p, opts = {}) {
   if (p.here > 0) body.append(hereNow(p, 'sdk-space-here', (p.faces || []).slice(0, 3)));
   a.append(cover, body);
   li.append(a);
+  if (opts.onMenu) drawSpaceCardMenu(li, p.name, (from) => opts.onMenu(p, from));
   return li;
 }
 
@@ -169,6 +207,8 @@ export function showDeckRow(deck, row) {
 export const rowShown = (row) => Boolean(row) && (row.classList.contains('is-shown') || !row.previousElementSibling);
 
 const keyboardIn = (deck) => deck.contains(document.activeElement) && document.activeElement.matches(':focus-visible');
+// A row whose menu is open stays as it is, so the menu hangs from its button.
+const menuOpenIn = (deck) => Boolean(deck.querySelector('.sdk-space-card-menu[aria-expanded="true"]'));
 let tapBound = false;
 function bindTapElsewhere() {
   if (tapBound) return;
@@ -181,7 +221,8 @@ function bindTapElsewhere() {
   }, true);
 }
 
-function bindDeck(deck) {
+// `tapOpens`: the rows do not lie over each other (the Pinned list), so on touch the first tap opens the project.
+function bindDeck(deck, { tapOpens = false } = {}) {
   decks.add(deck);
   bindTapElsewhere();
   const rowOf = (n) => (n && n.closest ? n.closest('.sdk-space-deck-row') : null);
@@ -189,24 +230,25 @@ function bindDeck(deck) {
   // The pointer: the row it is on is shown; in the gap under a shown row nothing changes.
   deck.addEventListener('pointerover', (ev) => {
     if (ev.pointerType === 'touch') return;
-    const r = rowOf(ev.target);
-    if (r) showDeckRow(deck, r);
+    const card = ev.target.closest('.sdk-space-card');
+    if (card) showDeckRow(deck, rowOf(card)); // a big card (the Pinned list) shows no row
   });
   deck.addEventListener('pointerleave', (ev) => {
-    if (ev.pointerType === 'touch' || keyboardIn(deck)) return;
+    if (ev.pointerType === 'touch' || keyboardIn(deck) || menuOpenIn(deck)) return;
     showDeckRow(deck, null);
   });
   deck.addEventListener('focusin', (ev) => { if (ev.target.matches(':focus-visible')) showDeckRow(deck, rowOf(ev.target)); });
   deck.addEventListener('focusout', (ev) => {
-    if (!deck.contains(ev.relatedTarget) && !deck.matches(':hover')) showDeckRow(deck, null);
+    if (!deck.contains(ev.relatedTarget) && !deck.matches(':hover') && !menuOpenIn(deck)) showDeckRow(deck, null);
   });
   deck.addEventListener('keydown', (ev) => {
     if (ev.key !== 'Escape' || !deck.querySelector('.is-shown')) return;
     ev.stopPropagation();
     showDeckRow(deck, null);
   });
-  // On touch a first tap on a row that is not shown shows it; a tap on a shown row opens that project.
-  deck.addEventListener('pointerdown', (ev) => { touchFirst = ev.pointerType === 'touch' && !rowShown(rowOf(ev.target)); });
+  if (tapOpens) return;
+  // On touch a first tap on a row that is not shown shows it; a tap on a shown row opens that project. Its "..." opens the menu at once.
+  deck.addEventListener('pointerdown', (ev) => { touchFirst = ev.pointerType === 'touch' && !rowShown(rowOf(ev.target)) && !ev.target.closest('.sdk-space-card-menu'); });
   deck.addEventListener('click', (ev) => {
     if (!touchFirst) return;
     touchFirst = false;
@@ -234,8 +276,20 @@ export function drawSpaceCovers(list, opts = {}) {
   return ul;
 }
 
-// Both at once, from one list in attention order: { covers, deck } (either may be null).
+// The Pinned list (a <ul>): big cards and short rows together, in pin order. The rows do not lie over each other and the first is not
+// medium: a short row shows in full while it is reached for, as in the deck. `keep` draws the list even with none.
+export const drawSpacePin = (p, opts = {}) => (isBigCard(p) ? drawSpaceCard(p, opts) : drawSpaceDeckRow(p, { ...opts, pinned: true }));
+export function drawSpacePins(list, opts = {}) {
+  if (!list.length && !opts.keep) return null;
+  const ul = el('ul', `sdk-space-covers sdk-space-pins${opts.folded ? ' is-folded' : ''}`);
+  if (opts.label) ul.setAttribute('aria-label', opts.label);
+  for (const p of list) ul.append(drawSpacePin(p, opts));
+  bindDeck(ul, { tapOpens: true });
+  return ul;
+}
+
+// All of it, from one list in attention order: { pins, covers, deck } (each may be null). `pinned` in the options: the pinned ids.
 export function drawSpaces(list, opts = {}) {
-  const { cover, deck } = splitSpaces(list);
-  return { covers: drawSpaceCovers(cover, opts), deck: deck.length ? drawSpaceDeck(deck, { ...opts, label: opts.deckLabel }) : null };
+  const { pinned, cover, deck } = splitSpaces(list, opts.pinned);
+  return { pins: drawSpacePins(pinned, { ...opts, label: opts.pinLabel }), covers: drawSpaceCovers(cover, opts), deck: deck.length ? drawSpaceDeck(deck, { ...opts, label: opts.deckLabel }) : null };
 }

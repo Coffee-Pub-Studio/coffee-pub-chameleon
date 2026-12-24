@@ -10,10 +10,12 @@
 //      project it opens the view out of a project in place (aria-expanded; again, Escape, or a pick closes it);
 //   2. the projects (showSpaces), straight on the page's colour (decision 19, no card holding cards), scrolling as one, its
 //      scrollbar not drawn, so the inset is the same on both edges:
-//      - not in a project: Find (from FIND_FROM projects), "Needs you" with how many, over the big cards of the projects that need the
-//        person or have a call live (with none, "Nothing needs you"), then "Everything else" with how many, over the deck: one medium
+//      - not in a project: Find (from FIND_FROM projects), "Pinned" with how many, over the projects the person pinned, in pin order, a
+//        big card or a short row by the same rule (not drawn with none), "Needs you" with how many, over the big cards of the projects that need the
+//        person or have a call live (with none, "Nothing needs you", or "Nothing else needs you" when a pinned one does), then "Everything else" with how many, over the deck: one medium
 //        card, then short rows (or, with no projects at all, an empty card), then "You can join": the spaces they may join or ask to enter;
-//      - in a project: the card is the project's: its cover, its menu button (Leave <space>) and its workspaces (`layout-tabs`,
+//        Every card and row has a "..." menu (Pin or Unpin);
+//      - in a project: the card is the project's: its cover, its menu button (Pin or Unpin, Leave <space>) and its workspaces (`layout-tabs`,
 //        space.js, held in the card: hold). No deck and no other project's card. With All projects open, the view above, and
 //        "+ New <space>" after the deck.
 //      The cards and the deck are public/space-card.js's pieces; this keeps them by id and moves them (live order, decision 14:
@@ -40,7 +42,7 @@
 // data side, what the places and the projects are, is public/left-column.js's); this piece owns the structure, its name and the
 // controls it draws itself. Colours are the theme's tokens (style.css, "the left nav"; system.css's spacecard block). Its code
 // name is `space-nav`, its word "left nav", never "rail" (the chat column's fold is the rail).
-import { drawSpaceCard, drawSpaceCovers, drawSpaceDeck, drawSpaceDeckRow, paintSpaceTone } from './space-card.js';
+import { drawSpaceCard, drawSpaceCardMenu, drawSpaceCovers, drawSpaceDeck, drawSpaceDeckRow, drawSpacePin, drawSpacePins, needCount, paintSpaceTone, spaceMenuTrigger } from './space-card.js';
 
 // The fold, remembered in this browser for every space (plan-left-nav-layout.md, "Folding"): { folded: true|false }, written
 // only by a press on the fold or open button.
@@ -68,14 +70,6 @@ export function navFolded({ choice = null, narrow = false } = {}) {
 export const MENU_CARET_CLASSES = 'fa-solid fa-caret-down fa-fw';
 export function menuCaretHtml(extra = '') {
   return `<i class="${MENU_CARET_CLASSES}${extra ? ` ${extra}` : ''}" aria-hidden="true"></i>`;
-}
-
-// The left nav's "...": the menu of a thing in the rail, shown when the pointer or the keyboard is on it (Thomas, 2026-12-21:
-// "replace the chevrons with the mouseover ..."). The open project's cover card's menu button and each workspace row's draw it
-// from here, so they stay one family; style.css shows it. Pure, for check-nav.
-export const MENU_MORE_CLASSES = 'fa-solid fa-ellipsis fa-fw';
-export function menuMoreHtml() {
-  return `<i class="${MENU_MORE_CLASSES}" aria-hidden="true"></i>`;
 }
 
 // The fold button's words: what pressing it does. Pure, for check-nav.
@@ -127,9 +121,9 @@ export function needWords(rows = [], openId = '') {
 }
 
 // Whether the column's order may change now (decision 14): never while the pointer is over a card or row, focus is on one, or
-// a deck row is shown (reached for); the re-sort waits for them to end. Pure, for check-left-column.
-export function orderHeld({ pointer = false, focus = false, shown = false } = {}) {
-  return Boolean(pointer || focus || shown);
+// a deck row is shown (reached for), or a card's menu is open; the re-sort waits for them to end. Pure, for check-left-column.
+export function orderHeld({ pointer = false, focus = false, shown = false, menu = false } = {}) {
+  return Boolean(pointer || focus || shown || menu);
 }
 
 // Find (plan-left-nav-cards.md, step 6): the field shows from this many projects; it filters by name, in the page. 30, not 12
@@ -151,8 +145,8 @@ export function roseToNeed(before, after = []) {
 }
 
 // `onOpenSpace(p, event)`: a project's card or deck row pressed (p is its data); `onAllSpaces()`: All projects out of a project;
-// `onNewSpace()`: "+ New <space>"; `onJoin(row)`: a "You can join" row ({ id, name, kind: 'join' | 'request' | 'pending' }); `onCardMenu(button)`:
-// the open project's cover card's menu (Leave <space>), from its button, a right-click or Shift+F10; `iconClasses(id)`: how a cover card's
+// `onNewSpace()`: "+ New <space>"; `onJoin(row)`: a "You can join" row ({ id, name, kind: 'join' | 'request' | 'pending' }); `onCardMenu(p, from)`:
+// a card's or row's menu (left-column.js opens it), from its button, a right-click or Shift+F10, under `from`; `iconClasses(id)`: how a cover card's
 // faint icon id draws (brand.js's, from the admin's icon list; space-card.js assumes a solid name without it).
 export function createSpaceNav({ doc = document, onAdd = null, onFold = null, onPlace = null, onOpenSpace = null, onAllSpaces = null, onNewSpace = null, onJoin = null, onCardMenu = null, iconClasses = null } = {}) {
   const el = doc.createElement('nav');
@@ -168,6 +162,7 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
       <div class="space-nav-spaces" id="space-nav-spaces" hidden>
         <div class="space-nav-find" hidden><span class="sdk-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" id="space-nav-find" autocomplete="off" spellcheck="false" maxlength="60"></span></div>
         <p class="space-nav-nomatch" hidden></p>
+        <p class="space-nav-label space-nav-group-label space-nav-pin-label" hidden><span>Pinned</span><span class="space-nav-group-count" aria-hidden="true"></span></p>
         <p class="space-nav-label space-nav-group-label space-nav-need-label" hidden><span>Needs you</span><span class="space-nav-group-count" aria-hidden="true"></span></p>
         <p class="space-nav-nothing" hidden>Nothing needs you</p>
         <p class="space-nav-label space-nav-group-label space-nav-deck-label" hidden><span>Everything else</span><span class="space-nav-group-count" aria-hidden="true"></span></p>
@@ -223,7 +218,7 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
 
   // --- the projects (plan-left-nav-cards.md) ---
   // What a press does: public/left-column.js gives it (setSpaceActions), or the page through the options.
-  const acts = { onOpenSpace, onAllSpaces, onNewSpace, onJoin };
+  const acts = { onOpenSpace, onAllSpaces, onNewSpace, onJoin, onCardMenu };
   function setSpaceActions(next = {}) { Object.assign(acts, next); }
   const allButton = todayCard.querySelector('#space-nav-all');
   const rename = body.querySelector('.space-nav-rename');
@@ -231,6 +226,8 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
   const spacesEl = body.querySelector('.space-nav-spaces');
   const deckLabel = spacesEl.querySelector('.space-nav-deck-label');
   const deckCount = deckLabel.querySelector('.space-nav-group-count');
+  const pinLabel = spacesEl.querySelector('.space-nav-pin-label');
+  const pinCount = pinLabel.querySelector('.space-nav-group-count');
   const needLabel = spacesEl.querySelector('.space-nav-need-label');
   const needGroupCount = needLabel.querySelector('.space-nav-group-count');
   const nothing = spacesEl.querySelector('.space-nav-nothing');
@@ -250,12 +247,16 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
     if (inProject && allOpen) setAllOpen(false);
     acts.onOpenSpace?.(p, event);
   };
+  const cardOpts = { onOpen: open, onMenu: (p, from) => acts.onCardMenu?.(p, from), iconClasses };
+  const pins = drawSpacePins([], { keep: true, label: 'Pinned' });
+  pins.hidden = true;
   const covers = drawSpaceCovers([], { keep: true, onOpen: open, label: 'Needs you' });
   covers.hidden = true;
   const deck = drawSpaceDeck([], { onOpen: open, label: 'Everything else' });
   deck.hidden = true;
   deckLabel.after(deck);
-  nothing.after(covers); // Find, its "no match" line, then "Needs you" over the big cards, or "Nothing needs you"
+  pinLabel.after(pins);
+  nothing.after(covers); // Find, its "no match" line, "Pinned" over what the person pinned, then "Needs you" over the big cards, or "Nothing needs you"
   newButton.addEventListener('click', () => acts.onNewSpace?.(newButton));
   joinsEl.addEventListener('click', (event) => {
     const b = event.target.closest('button[data-join]');
@@ -307,23 +308,13 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
   // the workspaces stay (and the keyboard stays on the link). The card's menu: its button, a right-click on it, Shift+F10.
   let currentCard = null;
   let currentSig = '';
-  const cardMenu = doc.createElement('button');
-  cardMenu.type = 'button';
-  cardMenu.className = 'space-nav-card-menu';
-  cardMenu.id = 'space-nav-card-menu';
-  cardMenu.setAttribute('aria-haspopup', 'menu');
-  cardMenu.setAttribute('aria-expanded', 'false');
-  cardMenu.innerHTML = menuMoreHtml();
-  cardMenu.addEventListener('click', () => onCardMenu?.(cardMenu));
-  current.addEventListener('contextmenu', (event) => {
-    if (!onCardMenu || !event.target.closest?.('.sdk-space-card-link, .space-nav-card-menu')) return;
-    event.preventDefault();
-    onCardMenu(cardMenu);
-  });
+  let currentP = null;
+  let cardMenu = null;
   function paintCurrent(p) {
     const sig = JSON.stringify(p);
     if (sig === currentSig && currentCard) return;
     currentSig = sig;
+    currentP = p;
     const fresh = drawSpaceDeckRow(p, { onOpen: open, iconClasses }); // the medium cover card (48px), as the first of the rest is
     const link = fresh.querySelector('.sdk-space-card-link');
     link.setAttribute('aria-current', 'true');
@@ -331,7 +322,9 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
       const ul = doc.createElement('ul');
       ul.className = 'sdk-space-covers space-nav-current-list';
       currentCard = fresh;
-      currentCard.append(cardMenu, list);
+      cardMenu = drawSpaceCardMenu(currentCard, p.name, (from) => acts.onCardMenu?.(currentP, from));
+      cardMenu.id = 'space-nav-card-menu';
+      currentCard.append(list);
       ul.append(currentCard);
       ul.classList.toggle('is-folded', foldedNow());
       current.append(ul);
@@ -351,14 +344,16 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
   // The cover cards and the deck, kept by project id (decision 14): an element is drawn again only when its data changed, and
   // otherwise moved, sliding from where it was (about 200ms) unless motion is reduced. While the pointer is on them, focus is in
   // them or a deck row is shown, the new order waits (orderHeld) and is put in at once when that ends.
-  const kept = { cover: new Map(), deck: new Map() };
+  const kept = { pinned: new Map(), cover: new Map(), deck: new Map() };
   let pending = null;
   let lastList = null;
   const reduced = () => Boolean(doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  const lists = [pins, covers, deck];
   const heldNow = () => orderHeld({
-    pointer: covers.matches(':hover') || deck.matches(':hover'),
-    focus: covers.contains(doc.activeElement) || deck.contains(doc.activeElement) || doc.activeElement === findInput,
-    shown: Boolean(deck.querySelector('.sdk-space-deck-row.is-shown')),
+    pointer: lists.some((ul) => ul.matches(':hover')),
+    focus: lists.some((ul) => ul.contains(doc.activeElement)) || doc.activeElement === findInput,
+    shown: lists.some((ul) => ul.querySelector('.sdk-space-deck-row.is-shown')),
+    menu: lists.some((ul) => ul.querySelector('[aria-expanded="true"]')),
   });
   function placeAll(ul, items, kind, draw) {
     const map = kept[kind];
@@ -379,7 +374,7 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
   // Find: what is typed counts only while the field is drawn (from FIND_FROM projects, not folded).
   let total = 0;
   let words = { one: 'project', many: 'projects' };
-  let shown = { cover: [], deck: [] };
+  let shown = { pinned: [], cover: [], deck: [] };
   const finding = () => (!findBox.hidden && !foldedNow() ? findInput.value : '');
   function paintFind() {
     const on = total >= FIND_FROM && !foldedNow();
@@ -390,7 +385,7 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
   }
   function onFind() {
     paintOrder();
-    const n = covers.children.length + deck.children.length;
+    const n = lists.reduce((sum, ul) => sum + ul.children.length, 0);
     found.textContent = !finding() ? '' : n ? (n === 1 ? `1 ${words.one} matches` : `${n} ${words.many} match`) : noMatch.textContent;
   }
   findInput.addEventListener('input', onFind);
@@ -404,9 +399,9 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
   findInput.addEventListener('focusout', () => setTimeout(tryOrder, 0));
   function applyOrder(next) {
     pending = null;
-    shown = { cover: next.cover || [], deck: next.deck || [] };
+    shown = { pinned: next.pinned || [], cover: next.cover || [], deck: next.deck || [] };
     paintOrder();
-    const all = [...shown.cover, ...shown.deck];
+    const all = [...shown.pinned, ...shown.cover, ...shown.deck];
     const rose = roseToNeed(lastList, all);
     lastList = all.map((p) => ({ id: p.id, needs: p.needs }));
     if (rose.length) said.textContent = rose.map((p) => `${p.name} needs you`).join('. ');
@@ -414,19 +409,25 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
   }
   function paintOrder() {
     const q = finding();
+    const pinned = shown.pinned.filter((p) => findMatches(p.name, q));
     const cover = shown.cover.filter((p) => findMatches(p.name, q));
     const quiet = shown.deck.filter((p) => findMatches(p.name, q));
-    noMatch.hidden = !(q && total && !cover.length && !quiet.length);
+    noMatch.hidden = !(q && total && !pinned.length && !cover.length && !quiet.length);
     const before = new Map();
-    for (const kind of ['cover', 'deck']) for (const [id, rec] of kept[kind]) before.set(rec.el, rec.el.getBoundingClientRect().top);
-    placeAll(covers, cover, 'cover', (p) => drawSpaceCard(p, { onOpen: open, iconClasses }));
-    placeAll(deck, quiet, 'deck', (p) => drawSpaceDeckRow(p, { onOpen: open, iconClasses }));
+    for (const kind of ['pinned', 'cover', 'deck']) for (const [id, rec] of kept[kind]) before.set(rec.el, rec.el.getBoundingClientRect().top);
+    placeAll(pins, pinned, 'pinned', (p) => drawSpacePin(p, cardOpts));
+    placeAll(covers, cover, 'cover', (p) => drawSpaceCard(p, cardOpts));
+    placeAll(deck, quiet, 'deck', (p) => drawSpaceDeckRow(p, cardOpts));
+    pins.hidden = !pinned.length;
+    pinLabel.hidden = !pinned.length; // "Pinned" is there only with something pinned
+    pinCount.textContent = String(pinned.length);
     covers.hidden = !cover.length;
     deck.hidden = !quiet.length;
     // The two labels are always shown, a 0 too (while finding, only one with a match).
     needLabel.hidden = q ? !cover.length : !total;
     deckLabel.hidden = q ? !quiet.length : !total;
     nothing.hidden = Boolean(q || !total || cover.length);
+    nothing.textContent = shown.pinned.some((p) => needCount(p) > 0) ? 'Nothing else needs you' : 'Nothing needs you';
     needGroupCount.textContent = String(cover.length);
     deckCount.textContent = String(quiet.length);
     if (!reduced()) {
@@ -447,23 +448,34 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
   function tryOrder() {
     if (pending && !heldNow()) applyOrder(pending);
   }
-  for (const ul of [covers, deck]) {
+  for (const ul of lists) {
     ul.addEventListener('pointerleave', () => setTimeout(tryOrder, 0));
     ul.addEventListener('focusout', () => setTimeout(tryOrder, 0));
   }
   if (typeof doc.defaultView?.MutationObserver === 'function') {
-    new doc.defaultView.MutationObserver(() => setTimeout(tryOrder, 0)).observe(deck, { attributes: true, attributeFilter: ['class'], subtree: true });
+    const watched = new doc.defaultView.MutationObserver(() => setTimeout(tryOrder, 0));
+    for (const ul of [pins, deck]) watched.observe(ul, { attributes: true, attributeFilter: ['class'], subtree: true });
   }
+
+  // After Pin or Unpin the keyboard follows the card's menu button to where the card is now, unless the person has gone on elsewhere.
+  function focusCardMenu(id) {
+    if (doc.activeElement && doc.activeElement !== doc.body && !el.contains(doc.activeElement)) return;
+    const card = [...el.querySelectorAll('.sdk-space-card')].find((c) => c.dataset.spaceId === id && c.getClientRects().length);
+    if (card) spaceMenuTrigger(card).focus();
+  }
+  function say(text) { said.textContent = text; }
 
   // The projects, from left-column.js:
   //   inProject  a project is open and the page holds it (its card and workspaces are drawn); else the view out of a project
   //   many       the space word's plural as words run ("projects"); one, the space word; aOne, with its article to start a line ("A project")
   //   mark       "N need you" ('' for none), on All projects
   //   selected   out of a project, All projects is the row selected (where Today would be: the view out of a project is its view)
-  //   cover, deck  the cover cards and the deck rows, in attention order (public/space-card.js's data)
+  //   pinned     the projects the person pinned, in pin order; cover, deck: the cover cards and the deck rows of the rest, in attention
+  //              order (public/space-card.js's data)
+  //   now        the person just pinned or unpinned one: the order changes at once, though the pointer or focus is on a card
   //   current    the open project's card data (inProject)
   //   joins      the "You can join" rows; mayMake: "+ New <space>" is drawn; loaded: the list has been read (no empty card before)
-  function showSpaces({ inProject: inside = false, many = '', one = '', aOne = '', mark = '', selected = false, cover = [], deck: quiet = [], current: here = null, joins = [], mayMake = false, loaded = false } = {}) {
+  function showSpaces({ inProject: inside = false, many = '', one = '', aOne = '', mark = '', selected = false, pinned = [], cover = [], deck: quiet = [], current: here = null, joins = [], mayMake = false, loaded = false, now = false } = {}) {
     if (inProject !== Boolean(inside)) { inProject = Boolean(inside); if (!inProject) setAllOpen(false); }
     listed = true;
     allSelected = Boolean(selected);
@@ -477,10 +489,10 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
     ac.textContent = n > 99 ? '99+' : String(n);
     ac.hidden = !n;
     words = { one: one || 'project', many: many || 'projects' };
-    total = cover.length + quiet.length;
+    total = pinned.length + cover.length + quiet.length;
     noMatch.textContent = `No ${words.one} matches`;
     paintFind();
-    const none = loaded && !cover.length && !quiet.length;
+    const none = loaded && !total;
     empty.hidden = !none;
     empty.querySelector('.space-nav-empty-title').textContent = `No ${many} yet`;
     empty.querySelector('.space-nav-empty-line').textContent = `${aOne} is where a group meets and works together.`;
@@ -489,8 +501,8 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
     paintJoins(joins);
     if (inProject) paintCurrent(here || { id: '', name: nameNow() });
     paintParts();
-    pending = { cover, deck: quiet };
-    if (!heldNow() || !lastList) applyOrder(pending);
+    pending = { pinned, cover, deck: quiet };
+    if (now || !heldNow() || !lastList) applyOrder(pending);
   }
   let joinsDrawn = '';
   function paintJoins(rows = []) {
@@ -632,7 +644,7 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
   // The look for the state now: folded only wider than a phone (a drawer is never folded).
   function paintNow() {
     el.classList.toggle('space-nav-folded', foldedNow());
-    for (const ul of [covers, deck, current.firstElementChild].filter(Boolean)) ul.classList.toggle('is-folded', foldedNow());
+    for (const ul of [...lists, current.firstElementChild].filter(Boolean)) ul.classList.toggle('is-folded', foldedNow());
     el.classList.toggle('space-nav-drawer', drawer);
     paintFold();
     paintFind();
@@ -680,5 +692,5 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
   paintFold();
   watch(doc.defaultView);
 
-  return { el, body, list, foot, addButton, foldButton, allButton, hold, setName, showAdd, showPlaces, showSpaces, setSpaceActions, setAllOpen, setFolded, setDrawer, isDrawer: () => drawer, isFolded: foldedNow, nameRows, watch };
+  return { el, body, list, foot, addButton, foldButton, allButton, hold, setName, showAdd, showPlaces, showSpaces, focusCardMenu, say, setSpaceActions, setAllOpen, setFolded, setDrawer, isDrawer: () => drawer, isFolded: foldedNow, nameRows, watch };
 }

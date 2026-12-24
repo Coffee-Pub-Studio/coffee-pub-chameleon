@@ -6,16 +6,19 @@
 //   - the projects: their spaces from presence (GET /api/presence, or the page's own copy of it: `presence`), in the order of the
 //     Today read's `spaces` rows, split into cover cards (a need or a call live) and the deck (splitSpaces), with the mark "N need
 //     you" on All <spaces> (selected out of a project, in Today's place); the spaces they may join or ask to enter; in a project, that project's cover card (`holds`).
+//   - the pins (plan-left-nav-cards.md, "Pinning a project"; documentation/api/api-pinned-spaces.md): the projects the person pinned, from
+//     GET /api/me/pinned-spaces, shown first (splitSpaces); Pin and Unpin are in every card's "..." menu, opened here, saved one by one;
 //   - Search (plan-global-search.md, step 2): the header's box (brand.js, setHeaderSearch) and Ctrl+K (Cmd+K on a Mac) open the search window (search-window.js), which
 //     asks the server's search (server/search.js) and finds the projects above by name; a result opens as one of Today's rows does (dashboard.js openRef).
 // What a press does is brand.js's (the switcher's menu did the same: pickSpace, joinFromMenu, askFromMenu, newSpace,
 // showAllSpaces). The Today read is GET /api/today, the one Home draws; it is read as the column starts, when asked (refresh),
 // and when the window comes back into view; the order then changes live (space-nav.js keeps the card under the pointer or focus).
-import { api, closeNavMenu, setHeaderSearch, claimHeaderSearch, destinationsNow, word, pickSpace, joinFromMenu, askFromMenu, newSpace, showAllSpaces, mayMakeSpaceNow, setMenuNav } from '/brand.js';
+import { api, closeNavMenu, setHeaderSearch, claimHeaderSearch, destinationsNow, word, noticeToast, pickSpace, joinFromMenu, askFromMenu, newSpace, showAllSpaces, mayMakeSpaceNow, setMenuNav } from '/brand.js';
 import { nav } from '/nav-bar.js';
 import { columnPlaces, needWords, readPlaceChoice, PLACES_KEY } from '/space-nav.js';
 import { columnSpaces } from '/primary-nav.js';
-import { splitSpaces } from '/space-card.js';
+import { splitSpaces, isBigCard } from '/space-card.js';
+import { openHostMenu } from '/host-menu.js';
 import { createPageSearch } from '/header-search.js';
 
 claimHeaderSearch(); // this page draws the column, so the column's search is the header's (header-search.js, wirePageSearch is for pages without one)
@@ -41,6 +44,15 @@ export function columnDrawer(spaceNav) {
   };
 }
 
+// The most a person may pin (server/store.js, MAX_PINNED; the server refuses a fourth all the same).
+export const MAX_PINNED = 3;
+// The Pin or Unpin row of a project's menu (host-menu.js's entry): at the most, Pin is shown but off, with why. Pure, for check-left-column.
+export function pinEntry(id, pinned, onPick) {
+  if (pinned.includes(id)) return { icon: 'thumbtack-slash', label: 'Unpin', onPick: () => onPick(false) };
+  if (pinned.length >= MAX_PINNED) return { icon: 'thumbtack', label: 'Pin', disabled: true, hint: 'Unpin one first.' };
+  return { icon: 'thumbtack', label: 'Pin', onPick: () => onPick(true) };
+}
+
 export function placeChoiceNow(doc = document) {
   try { return readPlaceChoice(doc.defaultView?.localStorage?.getItem(PLACES_KEY) ?? null); } catch { return {}; }
 }
@@ -48,10 +60,13 @@ export function placeChoiceNow(doc = document) {
 // `current()`: the place whose page shows ('today', a destination's id, or ''); `open()`: the id of the space open on this
 // page, or ''; `holds()`: whether the page shows that space's own card and workspaces in the column. `presence()`: the page's own
 // copy of GET /api/presence ({ spaces, users }, or null while it has none); without it the column reads presence itself. `callKeys()`: the keys the person set for their calls (hotkeys.js's
-// form); one of them set to Search's own keys wins, so the shortcut and its hint are not there.
-export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', holds = () => false, presence = null, callKeys = () => [] } = {}) {
+// form); one of them set to Search's own keys wins, so the shortcut and its hint are not there. `openMenu()`: the page's own rows of the
+// open project's menu (Leave <space>), after Pin or Unpin.
+export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', holds = () => false, presence = null, callKeys = () => [], openMenu = () => [] } = {}) {
   let today = null; // { needs, spaces } from GET /api/today, or null until read (or when refused)
   let ownPresence = null; // GET /api/presence, read here when the page keeps no copy
+  let pinned = []; // the ids the person pinned, in pin order (GET /api/me/pinned-spaces)
+  let pinSaves = 0; // how many times a Pin or Unpin began or ended: a read that began before is older than it
   const presenceNow = () => (typeof presence === 'function' ? presence() : ownPresence);
   // The search itself (header-search.js): shared with every page that has the header and no column.
   const pageSearch = createPageSearch({
@@ -66,7 +81,8 @@ export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', 
   });
   const { query } = pageSearch;
   let hereWas = null;
-  function paint() {
+  // `now`: the person just pinned or unpinned one, so the order changes at once (showSpaces).
+  function paint({ now = false } = {}) {
     const doc = spaceNav.el.ownerDocument;
     const held = holds();
     const here = held ? open() : ''; // the project open, or none: Home, Today and the other places are one page to search from
@@ -82,7 +98,7 @@ export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', 
     pageSearch.listenIn(doc, () => spaceNav.el.ownerDocument === doc);
     const { list, joins } = columnSpaces({ spaces: seen?.spaces, users: seen?.users, rows: today?.spaces, needs: today?.needs });
     spacesNow = list;
-    const { cover, deck } = splitSpaces(list);
+    const { pinned: pins, cover, deck } = splitSpaces(list, pinned);
     spaceNav.showSpaces({
       inProject: held,
       many: word('space', { many: true }),
@@ -90,30 +106,61 @@ export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', 
       aOne: word('space', { a: true, cap: true }),
       mark: needWords(today ? today.spaces : [], held ? openId : ''),
       selected: allSelected,
-      cover: cover.map(({ status, seen: s, ...p }) => ({ ...p, line: status })),
-      deck: deck.map(({ status, seen: s, ...p }) => ({ ...p, line: s })),
+      pinned: pins.map((p) => (isBigCard(p) ? cardOf(p) : rowOf(p))),
+      cover: cover.map(cardOf),
+      deck: deck.map(rowOf),
       current: held ? cardOf(list.find((p) => p.id === openId)) : null,
       joins,
       mayMake: mayMakeSpaceNow(),
       loaded: Boolean(seen),
+      now,
     });
     spaceNav.el.setAttribute('aria-label', `Your places and ${word('space', { many: true })}`);
   }
+  // A project's data as a big card (its line what is going on) and as a row (its line when it was seen).
   const cardOf = (p) => (p ? (({ status, seen: s, ...rest }) => ({ ...rest, line: status }))(p) : null);
+  const rowOf = ({ status, seen: s, ...rest }) => ({ ...rest, line: s });
   let spacesNow = []; // the projects as last painted, for the ones found by name
   let asking = 0;
   async function refresh() {
     const n = ++asking;
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
-    const [got, pres] = await Promise.all([
+    const saves = pinSaves;
+    const [got, pres, pins] = await Promise.all([
       api('GET', `/api/today${tz ? `?tz=${encodeURIComponent(tz)}` : ''}`).catch(() => null),
       typeof presence === 'function' ? null : api('GET', '/api/presence').catch(() => null),
+      api('GET', '/api/me/pinned-spaces').catch(() => null),
     ]);
     if (n !== asking) return;
     // No counts and no mark when Today is refused: the column still leads everywhere.
     today = got ? { needs: Array.isArray(got.needs) ? got.needs : [], spaces: Array.isArray(got.spaces) ? got.spaces : [] } : null;
     if (pres) ownPresence = { spaces: Array.isArray(pres.spaces) ? pres.spaces : [], users: Array.isArray(pres.users) ? pres.users : [] };
+    if (Array.isArray(pins?.pinnedSpaces) && saves === pinSaves) pinned = pins.pinnedSpaces;
     paint();
+  }
+  // Pin or Unpin, one project a call (a page left open elsewhere undoes nothing). The card moves once it is saved; if it is not, it stays
+  // and a notice says why.
+  async function pin(p, on) {
+    pinSaves += 1;
+    try {
+      const got = await api(on ? 'PUT' : 'DELETE', `/api/me/spaces/${encodeURIComponent(p.id)}/pin`);
+      pinned = Array.isArray(got.pinnedSpaces) ? got.pinnedSpaces : [];
+    } catch (err) {
+      pinSaves += 1;
+      noticeToast(err.message, { kind: 'danger' });
+      refresh(); // pinned or unpinned elsewhere, perhaps: the menu is right the next time
+      return;
+    }
+    pinSaves += 1;
+    paint({ now: true });
+    spaceNav.focusCardMenu(p.id);
+    spaceNav.say(`${p.name} ${on ? 'pinned' : 'unpinned'}`);
+  }
+  // A card's or row's menu, on every page with the column: Pin or Unpin, then, on the open project's, the page's own rows (Leave <space>).
+  function openCardMenu(p, from) {
+    const entry = p.id ? pinEntry(p.id, pinned, (on) => pin(p, on)) : null;
+    if (entry?.disabled) spaceNav.say(`${entry.label}: ${entry.hint}`); // a row that is off takes no keyboard focus, so it is said
+    openHostMenu(from, [entry, ...(holds() && (!p.id || p.id === open()) ? openMenu() : [])].filter(Boolean));
   }
   // A "You can join" row: join and enter, ask, or withdraw the ask; the rows are read again after.
   async function joinRow(row) {
@@ -121,7 +168,7 @@ export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', 
     await askFromMenu(row.id, row.kind === 'pending' ? 'DELETE' : 'POST');
     refresh();
   }
-  document.addEventListener('app:destinations', paint);
+  document.addEventListener('app:destinations', () => paint());
   // The person's choice on their profile, from another tab of this browser.
   window.addEventListener('storage', (event) => { if (event.key === PLACES_KEY) paint(); });
   // Back in view: Today and presence again, so the order is what it is now.
@@ -134,6 +181,7 @@ export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', 
     onAllSpaces: () => showAllSpaces(),
     onNewSpace: () => newSpace(),
     onJoin: (row) => joinRow(row),
+    onCardMenu: (p, from) => openCardMenu(p, from),
   });
   paint();
   refresh();
