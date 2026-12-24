@@ -668,6 +668,7 @@
     hide($('f-save'), !canEdit());
     hide($('form').querySelector('[data-action="suggest-tags"]'), !(state.ai && canEdit() && id && kind !== 'photo'));
     // With the AI Assistant not turned on, say so where the button would be (not for a photo, which has no tags to suggest).
+    $('f-ai-note').textContent = state.aiWhy ? `Tags can not be suggested. ${state.aiWhy}` : 'Tags can not be suggested.';
     hide($('f-ai-note'), !(state.aiOff && canEdit() && id && kind !== 'photo'));
     hide($('f-delete'), !id || !cur || !mayRemove(cur));
     $('f-delete').textContent = 'Remove';
@@ -868,7 +869,14 @@
 
   async function checkAi() {
     state.aiOff = false;
-    try { const a = await host.ai.available(); state.ai = Boolean(a.available); state.aiOff = !a.available && (a.reason === 'not-set-up' || a.reason === 'module-off'); } catch (err) { state.ai = false; }
+    state.aiWhy = '';
+    try {
+      const a = await host.ai.available();
+      state.ai = Boolean(a.available);
+      state.aiOff = !a.available && (a.reason === 'not-set-up' || a.reason === 'module-off');
+      // The server's own sentence: the AI Assistant off, or no service yet (an owner is told where to fix it, anyone else whom to ask).
+      if (state.aiOff) state.aiWhy = String(a.why || '');
+    } catch (err) { state.ai = false; }
     // "Research this" asks in Chat, which a module's own page has none of.
     try { state.chat = Boolean((await host.chat.available()).available); } catch (err) { state.chat = false; }
   }
