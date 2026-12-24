@@ -52,8 +52,9 @@ const APP_LEFT_OUT = ['secrets', 'invites'];
 // (plan-agent-access.md), `kind` a set-up agent (plan-admin-agent.md) and `limits` an agent's own numbers
 // (plan-agent-limits.md): kept, its token is not (tokens.json).
 // `email`, `emailConfirmed` and `notices`: kept, like the rest of the account (plan-added-notices.md, "Small choices").
+// `pinnedSpaces` is left out: personal state, like visits.json and a person's last place (plan-left-nav-cards.md, "Pinning a project").
 const USER_FIELDS = ['key', 'login', 'displayName', 'role', 'hostAdmin', 'images', 'spaces', 'player', 'callPrefs', 'themeMode', 'theme', 'colorGrid', 'colorRecent', 'demo', 'agent', 'kind', 'off', 'limits', 'email', 'emailConfirmed', 'notices', 'createdAt'];
-const USER_LEFT_OUT = ['passwordHash', 'linkToken', 'mfa', 'externalCalendars', 'calendarFeed', 'firstPassword', 'agreed', 'welcomeSeen', 'welcomeSpaces', 'github'];
+const USER_LEFT_OUT = ['passwordHash', 'linkToken', 'mfa', 'externalCalendars', 'calendarFeed', 'firstPassword', 'agreed', 'welcomeSeen', 'welcomeSpaces', 'github', 'pinnedSpaces'];
 // A person's own record for one space (user.spaces[<space id>]).
 const USER_SPACE_FIELDS = ['images', 'useDefaultImages', 'permissions', 'joined'];
 const USER_SPACE_LEFT_OUT = ['calendarFeed'];

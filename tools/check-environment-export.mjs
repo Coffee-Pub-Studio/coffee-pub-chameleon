@@ -69,6 +69,7 @@ function seededApp(secrets = strong) {
         // When they marked the welcome note read: left out of the copy, so people in a restored copy see it again.
         welcomeSeen: '2026-01-05T00:00:00.000Z',
         welcomeSpaces: { trip01: { v: 'abcdef012345', n: 4 } },
+        pinnedSpaces: ['trip01'],
         // Their linked GitHub account (plan-github-full-sync.md, section 4): only ever theirs to see, so left out of the copy.
         github: { id: 4242, login: 'owner-gh', at: '2026-01-06T00:00:00.000Z' },
         // Their email address, its confirmation and their notice switches (plan-added-notices.md, step 5): kept in the copy.
@@ -277,6 +278,7 @@ test('the welcome note travels in a copy, and a restore cleans it as a save does
   assert.deepEqual(data.settings.welcomeNote, src.settings.welcomeNote);
   assert.ok(data.users.every((u) => !('welcomeSeen' in u)), 'the marks stay behind');
   assert.ok(data.users.every((u) => !('welcomeSpaces' in u)), 'the spaces\' marks and visit counts stay behind');
+  assert.ok(data.users.every((u) => !('pinnedSpaces' in u)), 'the pinned projects stay behind (personal state)');
   assert.ok(data.spaces.some((r) => r.welcomeNote && r.welcomeNote.text === 'Welcome to the **space**.'), 'a space\'s note is in the copy');
   assert.ok(data.spaces.some((r) => r.welcomeShow === 'every' && r.welcomeEvery === 7), 'how often it shows is in the copy');
   src.settings.welcomeNote = { text: `<img src=x onerror=alert(1)>\n# H\n[j](javascript:alert(1))${'z'.repeat(20)}`, updatedAt: { evil: 1 }, by: ['x'] };

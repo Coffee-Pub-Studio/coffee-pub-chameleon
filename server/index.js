@@ -117,7 +117,7 @@ const { createDeletePath, UNDO_WHY, keyOfChange } = require('./delete-path');
 const { partOf: objectPartOf, partKeysOf } = require('./object-parts');
 const { createMcp, isMcpPath, isToolCall, mcpTakesLarge } = require('./mcp');
 const { createOauth } = require('./oauth');
-const { DEFAULT_THEME, Store, NOTICE_KINDS, NOTICE_WAYS, StoreError, AGENT_CANT_BE, SLOTS, PARTICIPANT_SLOTS, CHARACTER_SLOTS, SPACE_PROFILES, SPACE_PROFILE_SLOTS, LEGACY_SLOTS, SITE_IMAGES, ROLE_PERMISSIONS, hasOwnerRights, IMAGE_TYPES, MAX_IMAGE_BYTES, LOBBY, randomToken, cleanText, cleanLogin, UNNAMED_ENVIRONMENT, MAX_EXTERNAL_CALENDARS, displayNameProblem } = require('./store');
+const { DEFAULT_THEME, Store, NOTICE_KINDS, NOTICE_WAYS, StoreError, AGENT_CANT_BE, SLOTS, PARTICIPANT_SLOTS, CHARACTER_SLOTS, SPACE_PROFILES, SPACE_PROFILE_SLOTS, LEGACY_SLOTS, SITE_IMAGES, ROLE_PERMISSIONS, hasOwnerRights, IMAGE_TYPES, MAX_IMAGE_BYTES, LOBBY, randomToken, cleanText, cleanLogin, UNNAMED_ENVIRONMENT, MAX_EXTERNAL_CALENDARS, displayNameProblem, MAX_PINNED } = require('./store');
 // The phase timeline rule (plan-one-bar.md, step 1), the one copy the pages use too.
 const phaseRule = require('../public/phases.js');
 const phaseMeasure = require('./phase-measure.js'); // a phase's Done switch and the count of the goals that name it (plan-templates-redesign.md, step 6)
@@ -5677,6 +5677,34 @@ app.put('/api/me/color-recent', noGuestColorGrid, requireUser, (req, res) => {
     return res.status(400).json({ error: 'Send the colours as a list, such as {"colors":[{"color":"#d62828","opacity":100}]}.' });
   }
   res.set('Cache-Control', 'no-store').json({ colors: store.setColorRecent(currentUser(req).key, body.colors) });
+});
+
+// A person's pinned projects (plan-left-nav-cards.md, "Pinning a project"): their own list of space ids, oldest pin first, at
+// most MAX_PINNED, and only spaces they are in now (one they left is not answered and frees its place on the next PUT). One
+// space per call, so a page left open in another tab cannot undo a pin made since. A guest 403, no session 401, and not on the
+// agent gate's list, so an agent's token can't reach it.
+const guestsGetNoPins = () => `${word('guest', { many: true, cap: true })} can't pin ${word('space', { many: true })}.`;
+const noGuestPins = (req, res, next) => (!currentUser(req) && hasGuestAccess(req) ? res.status(403).json({ error: guestsGetNoPins() }) : next());
+const livePins = (user) => store.pinnedSpaces(user).filter((id) => { const sp = store.spaceById(id); return sp && !sp.isLobby && userIsIn(user, sp); });
+const pinsAnswer = (res, user) => res.set('Cache-Control', 'no-store').json({ pinnedSpaces: livePins(user) });
+app.get('/api/me/pinned-spaces', noGuestPins, requireUser, (req, res) => pinsAnswer(res, currentUser(req)));
+app.put('/api/me/spaces/:spaceId/pin', noGuestPins, requireUser, (req, res) => {
+  const user = currentUser(req);
+  const space = store.spaceById(req.params.spaceId);
+  if (!space || space.isLobby || !userIsIn(user, space)) return res.status(403).json({ error: `You can only pin ${word('space', { many: true })} you are in.` });
+  const live = livePins(user);
+  if (!live.includes(space.id)) {
+    if (live.length >= MAX_PINNED) return res.status(409).json({ error: `You can pin ${MAX_PINNED} ${word('space', { many: true })}. Unpin one first.` });
+    live.push(space.id);
+  }
+  if (live.join() !== store.pinnedSpaces(user).join()) store.setPinnedSpaces(user.key, live);
+  pinsAnswer(res, store.userByKey(user.key));
+});
+app.delete('/api/me/spaces/:spaceId/pin', noGuestPins, requireUser, (req, res) => {
+  const user = currentUser(req);
+  const had = store.pinnedSpaces(user);
+  if (had.includes(req.params.spaceId)) store.setPinnedSpaces(user.key, had.filter((id) => id !== req.params.spaceId));
+  pinsAnswer(res, store.userByKey(user.key));
 });
 
 // Enrolment (documentation/plans/plan-mfa.md): for the signed-in person, or -- with no session yet -- whoever
