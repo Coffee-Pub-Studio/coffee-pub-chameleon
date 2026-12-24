@@ -7,7 +7,7 @@ import { moreHtml } from '/settings-place.js';
 import { listControl, readList, listClick, listWords } from '/list-rows.js';
 import { colourFields } from '/colour-field.js';
 import { layoutLine } from '/opens-with.js';
-import { tabListHtml, tabListClick, readTabList, sharedCards } from '/tab-list.js';
+import { tabListHtml, tabListClick, readTabList, sharedCards, opensOnHtml, readOpensOn } from '/tab-list.js';
 import { workspacesOf } from './layout-ids.js';
 
 const e = escapeHtml;
@@ -34,7 +34,7 @@ const entryOf = (t, id) => (t && isObject(t.modules) && isObject(t.modules[id]) 
 // --- Default Workspace ----------------------------------------------------------------------------------------------------
 // The template's first version of its shared workspaces (plan-shared-workspaces.md, decision 13 and step 6): `workspace.shared`,
 // each a name, a shape and its modules, which a new space gets as tabs for everyone; and the tab list: which workspaces a new
-// space shows and in what order, the first pinned one opening first (/tab-list.js), its shared ones among the modules' own.
+// space shows and in what order (/tab-list.js), its shared ones among the modules' own, and what the space opens on above it.
 // A workspace shown here is shown for everyone: nobody can hide it (decision 9). The shared workspaces are drawn here in plain
 // words as a place (`data-tw-shared`, the list as JSON) for the page to mount the cards with the layout picker in
 // (template-layout.js mountTemplateWorkspaces), which keep their own markup: a save reads what they hold (readWorkspace).
@@ -53,12 +53,14 @@ export function workspaceHtml(t, { editable, catalog, word }) {
   // Each helper one short line (plan-settings-cleanup.md, decision 6), the rest behind More.
   const sharedMore = moreHtml(`<p>They are the same for everyone. A ${e(word('moderator'))} can change them in the ${e(word('space'))} later. Each person's own arrangement of one is kept once they change it.</p>`);
   const sharedBox = `<div class="tp-shared-box" data-tw-shared="${e(JSON.stringify(shared))}">${words}</div>`;
-  const tabsMore = moreHtml('<p>The first pinned one opens first. A pinned workspace is shown for everyone; nobody can hide it.</p>');
-  const tabs = `<section class="sdk-section"><h4 class="sdk-section-title">Tabs</h4><span class="sdk-hint">The tabs of a new ${e(word('space'))}, first to last.</span>${tabsMore}<div data-tw-tabs>${tabListHtml(w.tabs, { editable, workspaces: workspacesOf(catalog), shared: sharedCards(shared), listed: t && t.modules })}</div></section>`;
-  return `<section class="sdk-section"><h4 class="sdk-section-title">Shared workspaces</h4><span class="sdk-hint">The workspaces a new ${e(word('space'))} starts with.</span>${sharedMore}${sharedBox}</section>${tabs}`;
+  const tabsMore = moreHtml(`<p>${e(word('guest', { many: true, cap: true }))} open on the first shared one. A pinned workspace is shown for everyone; nobody can hide it.</p>`);
+  const list = { editable, workspaces: workspacesOf(catalog), shared: sharedCards(shared), listed: t && t.modules };
+  const opens = `<section class="sdk-section"><h4 class="sdk-section-title">Entering</h4>${opensOnHtml(t && t.opensOn, w.tabs, list)}</section>`;
+  const tabs = `<section class="sdk-section"><h4 class="sdk-section-title">Tabs</h4><span class="sdk-hint">The tabs of a new ${e(word('space'))}, first to last.</span>${tabsMore}<div data-tw-tabs>${tabListHtml(w.tabs, list)}</div></section>`;
+  return `<section class="sdk-section"><h4 class="sdk-section-title">Shared workspaces</h4><span class="sdk-hint">The workspaces a new ${e(word('space'))} starts with.</span>${sharedMore}${sharedBox}</section>${opens}${tabs}`;
 }
 // The Default Workspace's fields: the shared workspaces the cards hold (each with a name and a whole shape; template-layout.js
-// draws them) and the tab list.
+// draws them), the tab list and what a space opens on (`opensOn`; the server takes one that names a row of the list, so the list then goes whole).
 export function readWorkspace(root, { editing = true } = {}) {
   const shared = [...root.querySelectorAll('[data-tw-key]')].map((card) => {
     let record = null;
@@ -67,9 +69,10 @@ export function readWorkspace(root, { editing = true } = {}) {
     const icon = card.dataset.twIcon || '';
     return record && typeof record.shape === 'string' && Array.isArray(record.areas) && name ? { name, ...(icon ? { icon } : {}), shape: record.shape, areas: record.areas } : null;
   }).filter(Boolean);
-  const tabs = readTabList(root);
+  const opensOn = readOpensOn(root);
+  const tabs = readTabList(root, { whole: Boolean(opensOn) });
   const workspace = { ...(shared.length || root.querySelector('[data-tw-key], [data-tw-add]') ? { shared } : {}), ...(tabs ? { tabs } : {}) };
-  return { workspace: Object.keys(workspace).length ? workspace : (editing ? null : {}) };
+  return { workspace: Object.keys(workspace).length ? workspace : (editing ? null : {}), ...(opensOn === undefined ? {} : { opensOn }) };
 }
 
 // --- Where a template's problems are shown (the host console's editor) ------------------------------------------------------

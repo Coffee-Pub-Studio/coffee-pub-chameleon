@@ -17,7 +17,7 @@ import { createCanvas } from '/canvas.js';
 import { shapeColumns, COLUMN_IDS } from '/layouts.js';
 import { SHAPES, shapeById } from '/layout-shapes.js';
 import { createLayoutPicker, cleanText } from '/layout-picker.js';
-import { conferenceAllowed, firstVisitLayout, shouldAutoJoin } from '/opens-with.js';
+import { conferenceAllowed, firstVisitLayout, entryPlace, DASHBOARD, shouldAutoJoin } from '/opens-with.js';
 import { switchListHtml, wireSwitchList } from '/switch-list.js';
 import { createWhoHere, createFaceStack, TAB_FACES } from '/space-people.js';
 import { openLiveStream, liveStreamUrl, peopleFromPresence, facesOnTab, bringAction, stayedCount, workspaceAction, workspaceWords } from '/space-live.js';
@@ -760,12 +760,12 @@ function paintSpaceCard(card, r, s, { about = false } = {}) {
   // The modules on there that I may read (`doors`): a button each that enters the space with that module open, and how many of its
   // things need me; at most four (doorsShown), then More, which enters the space onto its Dashboard, where every module is. At the
   // sentence's end the small Dashboard link, on every card the read speaks of: it enters onto the Dashboard too (plan-project-dashboard.md,
-  // "In the left column and on Home"), as the card itself does.
+  // "In the left column and on Home"), whatever the space opens on; the card itself opens where the space says.
   paintDoors(card, r, s && Array.isArray(s.doors) ? s.doors : []);
   const dashLink = card.querySelector('[data-dashboard]');
   dashLink.hidden = !s;
   if (s) {
-    dashLink.href = `/#join=${encodeURIComponent(r.id)}`;
+    dashLink.href = `/#join=${encodeURIComponent(r.id)}&dashboard`;
     dashLink.setAttribute('aria-label', `Dashboard of ${spaceDisplayName(r)}`);
   } else dashLink.removeAttribute('href');
   card.querySelector('[data-status]').hidden = !s;
@@ -1231,11 +1231,11 @@ $('spaces').addEventListener('click', (event) => {
   const door = event.target.closest('[data-door]');
   if (door) { openInSpace(card.dataset.space, door.dataset.door, null); return; }
   // More, and the Dashboard link: the space, entered onto its Dashboard (the link's new tab, Ctrl or the middle button, is the browser's).
-  if (event.target.closest('[data-doors-more]')) { enterFromCard(card.dataset.space); return; }
+  if (event.target.closest('[data-doors-more]')) { enterFromCard(card.dataset.space, 'dashboard'); return; }
   if (event.target.closest('a[data-dashboard]')) {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    enterFromCard(card.dataset.space);
+    enterFromCard(card.dataset.space, 'dashboard');
     return;
   }
   if (event.target.closest('[data-join]')) { enterFromCard(card.dataset.space); return; } // an aside's Join
@@ -1259,10 +1259,14 @@ async function joinOpenSpace(spaceId, button) {
     button.disabled = false;
   }
 }
-function enterFromCard(spaceId) {
+// `place`: 'dashboard' when the link names it; else the space opens where it says (landingFor).
+function enterFromCard(spaceId, place = '') {
   if (entered && currentSpace?.id === spaceId) { returnToCanvas(); showDashboard({ focus: true }); }
-  else if (entered) reconnectTo(spaceId);
-  else join(spaceId);
+  else {
+    landOn = { space: spaceId, place };
+    if (entered) reconnectTo(spaceId);
+    else join(spaceId);
+  }
 }
 
 let presenceRead = false; // presence has answered once: a space not in it is not mine
@@ -3905,7 +3909,7 @@ function setupSaved(space, said, saved = []) {
   loadPresence();
   updateCrumb();
   if (saved.includes('template') || saved.includes('call')) refreshSpaceLook(); // a change of the space's template: its words and phases follow at once
-  if (saved.includes('tabs')) refreshLayouts(); // the bar follows the owner's tabs (the first one opens first)
+  if (saved.includes('tabs')) refreshLayouts(); // the bar follows the owner's tabs
   if (said) saySetup(said);
 }
 // After Delete (the panel's own question; it does not wait for Save): the space is gone, so this page leaves it and
@@ -4000,7 +4004,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && en
 // the modules' workspaces (`system`, the Conference's too), the shared workspaces (`shared`, each with `shown`), and the bar
 // (`bar`: every one shown for everyone that this person can open, in the owner's order). `rememberLast` is this person's own
 // Remember the last tab I used (plan-settings-cleanup.md, decision 13; left out for a guest), and `last` comes only while it is
-// on; `firstVisit.layout` is the first tab in this person's bar. GET /api/spaces/:id/workspaces
+// on (`lastDashboard`: their last place was the Dashboard); `firstVisit.layout` is the first tab in this person's bar, and
+// `firstVisit.opensOn` what the space opens on for them (a workspace's id or "dashboard"). GET /api/spaces/:id/workspaces
 // answers this person's own (server/workspaces.js): the ones they added are tabs after the bar (`own`: { id, name, shape }).
 // A guest has no tabs (decision 14). A tab with something to offer wears ONE caret (Thomas, 2026-12-03) whose one menu holds
 // everything: Bring everyone here for those who may and who is here (tabMenuLead), then on the tab shown the canvas's
@@ -4008,7 +4013,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && en
 // share (the owner, the admin and the space's moderators), Edit layout, Rename, Change icon and Delete; on one the person
 // added, Edit layout, Rename and Delete. On a tab that is not shown the menu has the page's entries only (no Arrange). New workspace and, for those who may share, New workspace for everyone are
 // in the tabs' "...". The server keeps the limits and says what it refuses; its sentence is shown as it is.
-const emptyLayoutList = (spaceId = null) => ({ spaceId, shared: [], system: [], bar: [], own: [], ownLimit: 0, cantOpen: null, firstVisit: null, rememberLast: false, rememberShown: false, last: null, canShare: false, canSetDefault: false, tabsBehind: false });
+const emptyLayoutList = (spaceId = null) => ({ spaceId, shared: [], system: [], bar: [], own: [], ownLimit: 0, cantOpen: null, firstVisit: null, rememberLast: false, rememberShown: false, last: null, lastDashboard: false, canShare: false, canSetDefault: false, tabsBehind: false });
 let layoutList = emptyLayoutList();
 let layoutAsk = 0; // the latest request for the list; an older answer arriving late is dropped
 const layoutSpaceId = () => (currentSpace && !currentSpace.isAside ? currentSpace.id : null); // an aside has no workspaces
@@ -4095,7 +4100,7 @@ async function refreshLayouts() {
     if (ask !== layoutAsk || layoutSpaceId() !== id) return;
     const added = (own && Array.isArray(own.workspaces) ? own.workspaces : []).filter((w) => w && typeof w.id === 'string' && typeof w.name === 'string')
       .map((w) => ({ id: w.id, name: w.name, shape: w.shape || null }));
-    layoutList = { spaceId: id, own: added, ownLimit: Number(own?.limits?.added) || 0, shared: got.shared || [], system: Array.isArray(got.system) ? got.system : [], bar: Array.isArray(got.bar) ? got.bar.filter((x) => typeof x === 'string') : [], cantOpen: got.cantOpen && typeof got.cantOpen === 'object' && !Array.isArray(got.cantOpen) ? got.cantOpen : null, names: got.cantOpen && got.names && typeof got.names === 'object' && !Array.isArray(got.names) ? got.names : null, firstVisit: got.firstVisit && typeof got.firstVisit.layout === 'string' ? got.firstVisit : null, rememberLast: got.rememberLast === true, rememberShown: typeof got.rememberLast === 'boolean', last: typeof got.last === 'string' && got.last ? got.last : null, canShare: Boolean(got.canShare), canSetDefault: Boolean(got.canSetDefault), tabsBehind: got.tabsBehind === true };
+    layoutList = { spaceId: id, own: added, ownLimit: Number(own?.limits?.added) || 0, shared: got.shared || [], system: Array.isArray(got.system) ? got.system : [], bar: Array.isArray(got.bar) ? got.bar.filter((x) => typeof x === 'string') : [], cantOpen: got.cantOpen && typeof got.cantOpen === 'object' && !Array.isArray(got.cantOpen) ? got.cantOpen : null, names: got.cantOpen && got.names && typeof got.names === 'object' && !Array.isArray(got.names) ? got.names : null, firstVisit: got.firstVisit && typeof got.firstVisit.layout === 'string' ? got.firstVisit : null, rememberLast: got.rememberLast === true, rememberShown: typeof got.rememberLast === 'boolean', last: typeof got.last === 'string' && got.last ? got.last : null, lastDashboard: got.lastDashboard === true, canShare: Boolean(got.canShare), canSetDefault: Boolean(got.canSetDefault), tabsBehind: got.tabsBehind === true };
   } catch {
     if (ask !== layoutAsk) return;
     layoutList = emptyLayoutList(id);
@@ -4966,11 +4971,32 @@ function restorableLast() {
 // never for a restore. A refusal is dropped quietly: the layout is shown all the same.
 function rememberLayout(id) {
   const space = layoutSpaceId();
-  if (!space || guestToken || guestMode || !mayOwn() || layoutList.spaceId !== space || !layoutList.rememberLast || layoutList.last === id) return;
-  const before = layoutList.last;
-  layoutList.last = id;
+  if (!space || guestToken || guestMode || !mayOwn() || layoutList.spaceId !== space || !layoutList.rememberLast || (layoutList.last === id && !layoutList.lastDashboard)) return;
+  const before = { last: layoutList.last, lastDashboard: layoutList.lastDashboard };
+  Object.assign(layoutList, { last: id, lastDashboard: false });
   layoutRequest('PUT', `/api/spaces/${encodeURIComponent(space)}/last-layout`, { layout: id }).catch(() => {
-    if (layoutList.last === id) layoutList.last = before;
+    if (layoutList.last === id) Object.assign(layoutList, before);
+  });
+}
+// The Dashboard chosen by the person (its row, the project's card) is their last place, under the same rules; their last workspace
+// stays beside it for Continue. Landing on it by itself is never written.
+function rememberDashboard() {
+  const space = layoutSpaceId();
+  if (!space || guestToken || guestMode || !mayOwn() || layoutList.spaceId !== space || !layoutList.rememberLast || layoutList.lastDashboard) return;
+  layoutList.lastDashboard = true;
+  layoutRequest('PUT', `/api/spaces/${encodeURIComponent(space)}/last-layout`, { dashboard: true }).catch(() => { layoutList.lastDashboard = false; });
+}
+// Where this entry lands (opens-with.js entryPlace): the Dashboard, a workspace's id, or null for the first tab as before (a guest, an
+// aside, a link to a module). `link`: what the link that brought the person here names, 'module', 'dashboard' or ''.
+function landingFor(link) {
+  const here = layoutList.spaceId && layoutList.spaceId === layoutSpaceId();
+  return entryPlace({
+    link,
+    dashboard: dashFor(),
+    last: restorableLast(),
+    lastDashboard: here && layoutList.rememberLast && layoutList.lastDashboard,
+    opensOn: here ? layoutList.firstVisit?.opensOn : null,
+    tabs: here ? layoutTabList().map((t) => t.layout) : [],
   });
 }
 function layoutTabList() {
@@ -5045,8 +5071,9 @@ function markLayoutTabs() {
   if (canvasEl) canvasEl.dataset.workspace = currentLayoutTab || '';
 }
 // ---- The Dashboard (plan-project-dashboard.md, step 5, "The page in a project and the landing") ----
-// Entering a project lands on its Dashboard (decision 2) in the canvas's place; the call column and the chat stay. A link to a module
-// or an object (openInSpace) skips it (decision 5). Its row is the first in the project's workspace list (dashboardRow), with the
+// Entering a project lands on its Dashboard (decision 2) in the canvas's place, unless the project opens on a workspace or the person
+// goes back to their own last place (landingFor); the call column and the chat stay. A link to a module or an object (openInSpace)
+// skips it (decision 5). Its row is the first in the project's workspace list (dashboardRow), with the
 // fixed word "Dashboard" (decision 10): not a workspace, so it cannot be hidden, moved or deleted. public/space-dashboard.js reads
 // and draws it. For a member, a moderator, an owner and the admin; never a guest, an agent or in an aside (plan, "Who sees what").
 function dashFor() {
@@ -5113,7 +5140,7 @@ function openFromDashboard(target, event) {
   if (target.retry) { spaceDash.retry(); return; }
   if (target.join) { if (phoneWidth()) hideDashboard(); joinTheCall(); return; } // a phone's call is the canvas's view
   if (target.continue) {
-    if (target.continue === currentLayoutTab) { hideDashboard(); canvas.showWork(); return; }
+    if (target.continue === currentLayoutTab) { hideDashboard(); canvas.showWork(); rememberLayout(currentLayoutTab); return; }
     pressLayoutTab(target.continue);
     return;
   }
@@ -5189,6 +5216,7 @@ layoutTabsEl.addEventListener('click', (event) => {
   if (event.target.closest('[data-dashboard]')) {
     goBackToast?.close();
     showDashboard();
+    rememberDashboard();
     if (spaceNav.isDrawer()) closeNavMenu({ focus: true });
     return;
   }
@@ -7744,9 +7772,11 @@ async function fillDevices() {
 // From the dashboard: go into a space with one module's module open on one item, and nothing else changed. In the
 // space already, that is just showing the canvas and opening the module.
 // Into a space I was invited to (or started): the one I am in is left for it.
-async function joinInvitedSpace(spaceId) {
+// `place`: 'dashboard' when the link names it.
+async function joinInvitedSpace(spaceId, place = '') {
   if (isHomeRecord(spaceId)) return landOnHome(); // an old link or invitation to the Lobby: Home, over a space kept
   if (entered && currentSpace?.id === spaceId) { returnToCanvas(); showDashboard({ focus: true }); return; }
+  landOn = { space: spaceId, place };
   if (entered) return reconnectTo(spaceId);
   return join(spaceId);
 }
@@ -7756,7 +7786,9 @@ document.addEventListener('app:invite-accept', (event) => {
   joinInvitedSpace(event.detail.spaceId);
 });
 
-let landOnModule = ''; // the space an entry under way opens a module in (openInSpace), so it skips the Dashboard
+// What the link behind the entry under way names, { space, place }: 'module' (openInSpace), 'dashboard' (Home's Dashboard link and More),
+// or '' for none. enterSpace reads it once.
+let landOn = null;
 async function openInSpace(spaceId, moduleId, ref) {
   // An object kept in the Lobby (the Calendar's Lobby events): its module's own page there, which keeps working
   // (/modules/<id>?space=lobby), since the Lobby is never entered (plan-home-lobby.md, step 2).
@@ -7777,7 +7809,7 @@ async function openInSpace(spaceId, moduleId, ref) {
     return;
   }
   canvas.requestOpen(moduleId, ref);
-  landOnModule = spaceId; // straight to it, not the Dashboard (enterSpace)
+  landOn = { space: spaceId, place: 'module' }; // straight to it (enterSpace)
   if (entered) await reconnectTo(spaceId);
   else await join(spaceId);
 }
@@ -7971,6 +8003,7 @@ async function join(spaceId = 'lobby', { joinCall = false, pull = false } = {}) 
     enterSpace({ joinCall });
   } catch (err) {
     if (err?.closed || entry !== entries) return; // given way to another entry
+    landOn = null;
     if (placed) leaveSpaceNow(''); // back on Home, the space not kept
     setStatus('', false);
     forgetSpace(); // a space that cannot be joined is not remembered, so a reload does not try it again
@@ -8061,15 +8094,18 @@ function enterSpace({ joinCall = false } = {}) {
   // A fresh request, else the workspace this visit opens on (firstTabFor: the person's last, else the space's first visit) as
   // this person left it. The conference in the column opens in "Not in a call": entering never joins, and the microphone is
   // asked for only on a join. Restoring is not a change: nothing is written for the tab.
-  // A plain entry lands on the Dashboard (plan-project-dashboard.md, decision 2), the workspace this visit opens on ready behind it
-  // for Continue; a link to a module or an object (openInSpace, `landOnModule`) goes straight to it (decision 5).
-  const deep = landOnModule === currentSpace.id;
-  landOnModule = '';
-  currentLayoutTab = currentSpace.isAside ? null : firstTabFor();
+  // Where it lands (landingFor; plan-project-dashboard.md, "What a project opens with"): the Dashboard, with the first tab's workspace
+  // ready behind it for Continue, or a workspace itself; a link to a module or an object (openInSpace) goes straight to it (decision 5).
+  const place = currentSpace.isAside ? null : landingFor(landOn && landOn.space === currentSpace.id ? landOn.place : '');
+  landOn = null;
+  const onWorkspace = Boolean(place) && place !== DASHBOARD;
+  currentLayoutTab = currentSpace.isAside ? null : onWorkspace ? place : firstTabFor();
   syncConferenceView();
   canvas.restore({ tab: currentLayoutTab, ...startOf(currentLayoutTab) });
-  const landed = !deep && showDashboard({ focus: true }); // the workspace (and its floating modules) wait behind it
+  const landed = place === DASHBOARD && showDashboard({ focus: true }); // the workspace (and its floating modules) wait behind it
   if (currentLayoutTab === 'conference' && !landed) { syncConferenceView(); layoutNote('Conference layout.'); }
+  // A phone starts on the chat: a workspace the entry lands on shows its module there, the Conference the call.
+  if (onWorkspace) { if (place !== 'conference') canvas.showWork(); else if (phoneWidth()) canvas.showBuiltin('conference'); }
   applyColumnPref(); // the always-on column, open or a rail, as this space was left
   const enteredId = currentSpace.id;
   refreshLayouts(); // drawn again: the tab shown marked, the faces
@@ -9548,7 +9584,7 @@ document.addEventListener('app:enter-space', (event) => {
   // In an aside, the parent is marked "You are here": picking it does what Rejoin call does (and the breadcrumb's parent
   // segment), bringing everyone back, never leaving the others behind in the aside.
   if (connected && currentSpace.isAside && currentSpace.origin === id) returnFromAside();
-  else if (action === 'back' && connected && currentSpace.id === id) { returnToCanvas(); showDashboard(); } // the project's card: its Dashboard
+  else if (action === 'back' && connected && currentSpace.id === id) { returnToCanvas(); showDashboard(); rememberDashboard(); } // the project's card: its Dashboard
   else if (action === 'setup') openSetupFor(id, event.detail.tab || '');
   else joinInvitedSpace(id);
 });
@@ -10046,7 +10082,7 @@ async function init() {
   // module whose follow control it is (the `follows` ask, space-setup.js), which asks for the list.
   const linkBack = setupAsked ? null : linkReturnAddress(location.search);
   const reviewAsked = setupAsked || linkBack ? null : reviewAddress(location.search, location.hash);
-  const invited = /^#join=([a-z0-9]{4,16})$/.exec(location.hash);
+  const invited = /^#join=([a-z0-9]{4,16})(?:&(dashboard))?$/.exec(location.hash);
   const openAsked = readOpenAddress(location.hash);
   let entering = null; // the join or setup just started: the welcome note waits for it, so it never opens over it
   if (linkBack) {
@@ -10060,9 +10096,9 @@ async function init() {
     history.replaceState(null, '', `${location.pathname}${rest.toString() ? `?${rest}` : ''}`);
     entering = openSetupFor(setupAsked.id, setupAsked.tab);
   } else if (invited) {
-    // Following an invitation from another page: "/#join=<space>" goes straight into that space.
+    // Following an invitation from another page: "/#join=<space>" goes straight into that space ("&dashboard": onto its Dashboard).
     history.replaceState(null, '', location.pathname + location.search);
-    entering = joinInvitedSpace(invited[1]);
+    entering = joinInvitedSpace(invited[1], invited[2] || '');
   } else if (openAsked) {
     // An object chosen on a page that is not this one (dashboard.js openRef): into its space with it open, once.
     history.replaceState(null, '', location.pathname + location.search);

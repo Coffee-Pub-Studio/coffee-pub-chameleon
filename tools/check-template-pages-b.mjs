@@ -296,6 +296,7 @@ async function live() {
       const mine = await api('PATCH', '/api/environment/templates/mine', {
         modules: mods({ name: 'Timesheet', settings: { mode: true, title: 'Our plan', palette: [{ id: 'red', label: 'Red', icon: 'heart', color: '#d9534f' }, { id: 'blue', label: 'Blue', icon: 'water', color: '#4f8fdd' }] }, labels: { event: { one: 'meeting', many: 'meetings' } }, starter: { 'k:one': { a: 1 } } }),
         workspace: { shared: [{ name: 'Workspace', shape: 'two-equal', areas: ['marks', null] }], tabs: [{ shared: 'Workspace', show: true }, { id: 'calendar', show: true }, { id: 'maps', show: false }, { id: 'conference', show: false }] },
+        opensOn: null, // a copy of Gaming names the Conference, which this list does not show
         phases: phases3, phaseMeasure: 'dates',
         reactions: [{ id: 'ship', glyph: '\u{1F680}', label: 'Ship it' }], iconSet: ['rocket'],
       });

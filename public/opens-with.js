@@ -68,6 +68,22 @@ export function firstVisitLayout({ firstVisit = null, guest = false, last = null
   return layout;
 }
 
+// Where entering a space lands (plan-project-dashboard.md, "What a project opens with"): DASHBOARD, a workspace's id, or null for
+// "as the first tab says" (firstVisitLayout above: a guest, a person with no Dashboard, a link to a module). The first that applies:
+//   1. `link`: 'module' (a link to a module or an object goes straight to it) or 'dashboard' (a link that names the Dashboard);
+//   2. no Dashboard for this viewer (`dashboard` false: a guest, an aside);
+//   3. the person's own last place, only while they remember it: the Dashboard (`lastDashboard`), else a workspace (`last`);
+//   4. what the space opens on (`opensOn`, resolved by the server: the owner's choice, else the template's), while its tab is
+//      there for this person (`tabs`, ids);
+//   5. the Dashboard.
+export const DASHBOARD = 'dashboard';
+export function entryPlace({ link = '', dashboard = true, last = null, lastDashboard = false, opensOn = null, tabs = [] } = {}) {
+  if (link === 'module' || !dashboard) return null;
+  if (link === 'dashboard' || lastDashboard === true) return DASHBOARD;
+  for (const id of [last, opensOn]) if (typeof id === 'string' && id !== DASHBOARD && tabs.includes(id)) return id;
+  return DASHBOARD;
+}
+
 // Whether the conference may be opened: the server has a call service (branding.callService; with none there is no
 // conference at all), the environment's switch, for everyone (an owner and the admin included), then this person's own
 // permission ("See and join the conference").

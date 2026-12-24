@@ -204,6 +204,13 @@ try {
   await test('Kyoto, 1280: the template\'s call starts left as a strip for a person with no choice; the start is not kept; their own choice wins', async () => {
     const tab = await open(`/#join=${ctx.second}`, 'admin', 1280, { init: wide });
     await inSpace(tab);
+    // The call's place in the column is what this reads, so the space opens on the Dashboard here (a Gaming space opens on the Conference,
+    // where the call fills the page; plan-project-dashboard.md, "What a project opens with").
+    const opensOn = (value) => tab.eval(`fetch('/api/spaces/${ctx.second}', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ opensOn: ${JSON.stringify(value)} }) }).then((r) => r.status)`);
+    assert.equal(await opensOn('dashboard'), 200);
+    await tab.eval('(() => { location.reload(); return true; })()');
+    await sleep(500);
+    await inSpace(tab);
     let s = await shown(tab);
     assert.equal(s.left, true, JSON.stringify(s));
     assert.equal(s.layout, 'strip', JSON.stringify(s));
@@ -221,6 +228,7 @@ try {
     assert.equal(s.bottom, true, `their own position wins: ${JSON.stringify(s)}`);
     assert.equal(s.left, false);
     assert.equal(s.layout, 'grid', 'their own layout wins');
+    assert.equal(await opensOn(null), 200);
     await tab.close();
   });
   await test('Lisbon (no call of its own), 1280: the template\'s start is the top and a grid', async () => {
@@ -233,7 +241,7 @@ try {
 
   // Joining on entry (a stand-in call: no microphone is ever asked for; getUserMedia is counted).
   const gum = `window.__gum = 0; try { const md = navigator.mediaDevices; if (md) md.getUserMedia = async () => { window.__gum++; throw new DOMException('none here', 'NotFoundError'); }; } catch (e) {}`;
-  const inCall = (tab) => tab.eval(`(() => ({ gum: window.__gum, on: document.getElementById('hangup').classList.contains('danger'), micOff: document.getElementById('mic').classList.contains('off'), asked: /Tap to start the call\\./.test(document.body.textContent), toastBtn: (() => { const b = document.querySelector('.sdk-toast [data-toast-action="join"]'); return b ? b.textContent.trim() : ''; })(), toastFirst: (() => { const t = document.querySelector('.sdk-toast'); const f = t && t.querySelector('button'); return f ? f.dataset.toastAction || '' : ''; })(), toastWhy: /won't turn on sound or your microphone until you tap/.test(document.body.textContent), tapBtn: (() => { const b = document.getElementById('join-call'); return b && b.getClientRects().length ? b.textContent.replace(/\\s+/g, ' ').trim() : ''; })() }))()`);
+  const inCall = (tab) => tab.eval(`(() => ({ gum: window.__gum, on: document.getElementById('hangup').classList.contains('danger'), micOff: document.getElementById('mic').classList.contains('off'), asked: /Tap to start the call\\./.test(document.body.textContent), toastBtn: (() => { const b = document.querySelector('.sdk-toast [data-toast-action="join"]'); return b ? b.textContent.trim() : ''; })(), toastFirst: (() => { const t = document.querySelector('.sdk-toast'); const f = t && t.querySelector('button'); return f ? f.dataset.toastAction || '' : ''; })(), toastWhy: /won't turn on sound or your microphone until you tap/.test(document.body.textContent), tapBtn: (() => { const b = ['join-call', 'call-start'].map((id) => document.getElementById(id)).find((x) => x && x.getClientRects().length); return b ? b.textContent.replace(/\\s+/g, ' ').trim() : ''; })() }))()`);
   await test('joining on entry where the browser needs a tap: Join the call shows, the notice says why and has Tap to join, one tap joins with no microphone asked for', async () => {
     const tab = await open(`/#join=${ctx.second}`, 'admin', 1280, { stub: true, init: gum });
     await inSpace(tab);
@@ -260,7 +268,7 @@ try {
     await inSpace(tab);
     let s = await inCall(tab);
     assert.equal(s.asked, true, JSON.stringify(s));
-    await tab.click('#join-call');
+    await tab.click('#call-start'); // a Gaming space opens on the Conference: its large button
     await sleep(1500);
     s = await inCall(tab);
     assert.equal(s.on, true, JSON.stringify(s));
@@ -269,9 +277,9 @@ try {
   });
   await test('joining on entry where no tap is needed: entering joins at once, microphone and camera off, nothing asked for', async () => {
     const tab = await open('/', 'admin', 1280, { stub: true, init: gum });
-    await tab.waitFor(`[data-space="${ctx.second}"] [data-join]`);
+    await tab.waitFor(`[data-space="${ctx.second}"] a.sdk-open`);
     await sleep(600);
-    await tab.click(`[data-space="${ctx.second}"] [data-join]`); // a real press: the page has been tapped
+    await tab.click(`[data-space="${ctx.second}"] a.sdk-open`); // a real press: the page has been tapped
     await inSpace(tab);
     await sleep(1200);
     const s = await inCall(tab);
@@ -283,9 +291,9 @@ try {
   });
   await test('a space that does not join on entry, and a person who left the call: entering does not join', async () => {
     const tab = await open('/', 'admin', 1280, { stub: true, init: gum });
-    await tab.waitFor(`[data-space="${ctx.trip}"] [data-join]`);
+    await tab.waitFor(`[data-space="${ctx.trip}"] a.sdk-open`);
     await sleep(600);
-    await tab.click(`[data-space="${ctx.trip}"] [data-join]`);
+    await tab.click(`[data-space="${ctx.trip}"] a.sdk-open`);
     await inSpace(tab);
     await sleep(800);
     const s = await inCall(tab);

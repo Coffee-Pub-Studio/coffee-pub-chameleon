@@ -699,7 +699,7 @@ test('the first visit (plan-shared-workspaces.md, step 3): the workspace a visit
   const firstFn = space.slice(space.indexOf('function firstTabFor() {'), space.indexOf('function showNoWorkspace() {'));
   assert.match(firstFn, /const id = firstVisitLayout\(\{ firstVisit: layoutList\.firstVisit, guest, last: restorableLast\(\) \}\);/);
   assert.match(firstFn, /if \(!id\) return fallbackTab\(\);/, 'none set: the first tab');
-  assert.match(space, /currentLayoutTab = currentSpace\.isAside \? null : firstTabFor\(\);\n\s*syncConferenceView\(\);\n\s*canvas\.restore\(\{ tab: currentLayoutTab, \.\.\.startOf\(currentLayoutTab\) \}\);/, 'entering a space restores the workspace it opens on');
+  assert.match(space, /currentLayoutTab = currentSpace\.isAside \? null : onWorkspace \? place : firstTabFor\(\);\n\s*syncConferenceView\(\);\n\s*canvas\.restore\(\{ tab: currentLayoutTab, \.\.\.startOf\(currentLayoutTab\) \}\);/, 'entering a space restores the workspace it opens on');
   assert.ok(!/spaceDefaultLayout|spaceFirstVisit|entering = Boolean/.test(canvasJs), 'the canvas reads no first visit of its own: the page names the workspace');
   // Availability is gone from the pages (plan-layout-views.md, step 6): no "every space" checkbox on Manage > Modules,
   // no per-module switches in space settings' Modules tab, and the Lobby note beside Enable.

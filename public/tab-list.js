@@ -1,7 +1,7 @@
 // A template's tab list (plan-template-tab-list.md; plan-shared-workspaces.md, step 6): one row per workspace in the order a new
 // space shows them, each with its pin (shown in the bar, or not) and two arrows. A row is a module's workspace (the Conference's
 // too) or one of the template's shared workspaces. The rows are Set up's Tabs in the bar rows (space-setup.js, the Layout tab: the
-// same classes and markup, drawn with the same pieces below): the first shown row opens first (plan-settings-cleanup.md,
+// same classes and markup, drawn with the same pieces below): the first shown row is the first tab (plan-settings-cleanup.md,
 // decision 12). The list lives in the page: a move reorders the rows, and `readTabList` reads them back as the template's `workspace.tabs`,
 // [{ id, show } | { shared: <name>, show }]. Both template editors (the host console and Manage) draw and read it through here.
 //
@@ -87,13 +87,55 @@ export function tabListHtml(tabs, { editable, workspaces = [], shared = [], list
   return `<ul class="setup-layout-rows" data-tab-list data-tab-default="${e(known.map((k) => k.id).join(' '))}">${items}</ul><p class="visually-hidden" data-tab-live role="status" aria-live="polite"></p>`;
 }
 
-// The ends' buttons off. Called after every move or pin.
+// Opens on (plan-project-dashboard.md, "What a project opens with"): the Dashboard, else one of the list's shown rows, by name; the
+// template's `opensOn`. Drawn above the list by both editors, inside the same `[data-opens-scope]`, and kept to the list's rows by
+// syncOpensOn. A shared workspace's value is its row's key, so a rename keeps the choice.
+const opensId = (opensOn, shared) => {
+  if (typeof opensOn === 'string') return opensOn;
+  const name = opensOn && typeof opensOn.shared === 'string' ? opensOn.shared.toLowerCase() : null;
+  const card = name === null ? null : (Array.isArray(shared) ? shared : []).find((s) => String(s.name || '').toLowerCase() === name);
+  return card ? sharedId(card.key) : 'dashboard';
+};
+const optionsHtml = (rows, value) => [['dashboard', 'Dashboard'], ...rows].map(([v, label]) => `<option value="${e(v)}"${v === value ? ' selected' : ''}>${e(label)}</option>`).join('');
+export function opensOnHtml(opensOn, tabs, { editable, workspaces = [], shared = [], listed = null }) {
+  const known = KNOWN(listedWorkspaces(workspaces, listed), shared);
+  const rows = tabRows(tabs, workspaces, shared, listed).filter((r) => r.show).map((r) => [r.id, nameIn(known, r.id)]);
+  const want = opensId(opensOn, shared);
+  const value = rows.some(([id]) => id === want) ? want : 'dashboard';
+  if (!editable) return `<dl class="tf-read"><div class="tf-line"><dt>Opens on</dt><dd>${e((rows.find(([id]) => id === value) || [, 'Dashboard'])[1])}</dd></div></dl>`;
+  return `<label class="sdk-field"><span class="sdk-label">Opens on</span><select data-opens-on>${optionsHtml(rows, value)}</select><span class="sdk-hint">What people see first when they enter.</span><span class="sdk-hint" data-opens-note role="status"></span></label>`;
+}
+// The choices follow the rows: a new name, a new order, one unpinned or gone. The chosen one gone from the tabs: the Dashboard, and a
+// line says so.
+function syncOpensOn(list) {
+  const scope = list.closest('[data-opens-scope]');
+  const select = scope && scope.querySelector('[data-opens-on]');
+  if (!select) return;
+  const rows = [...list.querySelectorAll('[data-tab-id]')].filter((li) => isPinned(li.querySelector('[data-tab-show]'))).map((li) => [li.dataset.tabId, li.querySelector('[data-tab-name]').textContent]);
+  const had = select.selectedOptions[0];
+  const kept = !had || had.value === 'dashboard' || rows.some(([id]) => id === had.value);
+  const note = scope.querySelector('[data-opens-note]');
+  if (!kept) note.textContent = `${had.textContent} isn't in the tabs now, so it opens on the Dashboard.`;
+  select.onchange = () => { note.textContent = ''; }; // picked again: the line has done its work
+  select.innerHTML = optionsHtml(rows, kept && had ? had.value : 'dashboard');
+}
+// The field as the template's `opensOn`: null for the Dashboard (a template says it by leaving the key out), a module's id, or
+// { shared: <its name> }; undefined with no field on the page (read only).
+export function readOpensOn(root) {
+  const select = root.querySelector('[data-opens-on]');
+  if (!select) return undefined;
+  if (select.value === 'dashboard') return null;
+  return select.value.startsWith(SHARED) ? { shared: select.selectedOptions[0].textContent.trim() } : select.value;
+}
+
+// The ends' buttons off, and Opens on's choices. Called after every change to the rows.
 function settle(list) {
   const items = [...list.querySelectorAll('[data-tab-id]')];
   items.forEach((li, i) => {
     li.querySelector('[data-tab-move="up"]').disabled = i === 0;
     li.querySelector('[data-tab-move="down"]').disabled = i === items.length - 1;
   });
+  syncOpensOn(list);
 }
 export const settleTabList = (root) => { const list = root.querySelector('[data-tab-list]'); if (list) settle(list); };
 
@@ -155,6 +197,7 @@ export function tabListClick(ev) {
   if (pin && !pin.disabled) {
     setPin(pin, !isPinned(pin));
     const live = pin.closest('[data-tab-list]')?.parentElement.querySelector('[data-tab-live]');
+    syncOpensOn(pin.closest('[data-tab-list]'));
     if (live) live.textContent = `${pin.closest('[data-tab-id]').querySelector('[data-tab-name]').textContent}: ${isPinned(pin) ? 'pinned' : 'not pinned'}.`;
     return true;
   }
@@ -178,12 +221,13 @@ export function tabListClick(ev) {
 // The rows as the template's `workspace.tabs`, in the order on the page (a shared row as { shared: <its name>, show }); null
 // while they are the default (every workspace shown, in the default order), which a template says by leaving the list out.
 // Null too with no list on the page (read only). The page draws a row only for a module the template lists (the server
-// refuses a row that names another), so every row is read.
-export function readTabList(root) {
+// refuses a row that names another), so every row is read. `whole`: the rows even while they are the default (a template that
+// names what it opens on names a row of its own list).
+export function readTabList(root, { whole = false } = {}) {
   const items = [...root.querySelectorAll('[data-tab-id]')];
   if (!items.length) return null;
   const rows = items.map((li) => ({ id: li.dataset.tabId, show: isPinned(li.querySelector('[data-tab-show]')), name: li.querySelector('[data-tab-name]')?.textContent || '' }));
   const standard = String(root.querySelector('[data-tab-list]')?.dataset.tabDefault || '').split(' ');
-  if (rows.length === standard.length && rows.every((r, i) => r.show && r.id === standard[i])) return null;
+  if (!whole && rows.length === standard.length && rows.every((r, i) => r.show && r.id === standard[i])) return null;
   return rows.map((r) => (r.id.startsWith(SHARED) ? { shared: r.name.trim(), show: r.show } : { id: r.id, show: r.show }));
 }

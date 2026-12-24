@@ -469,17 +469,18 @@
                     </details>
                   </fieldset>
 
-                  <fieldset class="sdk-panel hc-part" id="te-part-workspace" role="tabpanel" aria-labelledby="te-tab-workspace" tabindex="-1" hidden>
+                  <fieldset class="sdk-panel hc-part" id="te-part-workspace" role="tabpanel" aria-labelledby="te-tab-workspace" tabindex="-1" data-opens-scope hidden>
                     <legend class="hc-part-name">Default Workspace</legend>
                     <span class="field-label">Shared workspaces</span>
                     <p class="sdk-hint">The workspaces a new space starts with, for everyone.</p>
                     <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>They are the same for everyone. A moderator can change them in the space later. Each person's own arrangement of one is kept once they change it.</p></div></details>
                     <div class="tp-shared-box" id="te-layout"></div>
+                    <div id="te-opens-on"></div>
                     <span class="field-label">Tabs</span>
                     <p class="sdk-hint">A new space's tabs, first to last.</p>
-                    <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>The first pinned one opens first. A pinned workspace is shown for everyone; nobody can hide it.</p></div></details>
+                    <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>Guests open on the first shared one. A pinned workspace is shown for everyone; nobody can hide it.</p></div></details>
                     <div id="te-tabs"></div>
-                    <ul class="problems" data-problems="workspace"></ul>
+                    <ul class="problems" data-problems="workspace opensOn"></ul>
                   </fieldset>
 
                   <fieldset class="sdk-panel hc-part" id="te-part-call" role="tabpanel" aria-labelledby="te-tab-call" tabindex="-1" hidden>

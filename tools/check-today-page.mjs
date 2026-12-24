@@ -560,12 +560,12 @@ async function main() {
         const bi = r.order.indexOf(B); const ai = r.order.indexOf(A);
         expect(JSON.stringify(r.doors[bi]?.map((d) => [d.door, d.label, d.text, d.badge])) === JSON.stringify([['todo', 'Open To-do in Linden Bakery, 1 needs you', 'To-do1', '1'], ['calendar', 'Open Calendar in Linden Bakery', 'Calendar', '']]) && r.doorsGroup === 'Open in Linden Bakery' && r.more[bi]?.length === 0, `${size}: Linden Bakery's module buttons are ${JSON.stringify(r.doors[bi])} (${r.doorsGroup}, More ${JSON.stringify(r.more[bi])})`);
         const q1i = r.order.indexOf(Q1); const q2i = r.order.indexOf(Q2);
-        expect(JSON.stringify(r.doors[q1i]?.map((d) => d.door)) === JSON.stringify(['todo']) && r.more[q1i]?.length === 0 && r.doors[q2i]?.length === 0 && r.ovl[q1i]?.[0] === `/#join=${Q1}`, `${size}: the quiet cards' module buttons are ${JSON.stringify([r.doors[q1i], r.doors[q2i]])} (Dashboard ${JSON.stringify(r.ovl[q1i])})`);
+        expect(JSON.stringify(r.doors[q1i]?.map((d) => d.door)) === JSON.stringify(['todo']) && r.more[q1i]?.length === 0 && r.doors[q2i]?.length === 0 && r.ovl[q1i]?.[0] === `/#join=${Q1}&dashboard`, `${size}: the quiet cards' module buttons are ${JSON.stringify([r.doors[q1i], r.doors[q2i]])} (Dashboard ${JSON.stringify(r.ovl[q1i])})`);
         // Portugal's six: To-do (2) and Polls (1) first, then Calendar and Chat in module order; Notes and Files behind a quiet More.
         expect(JSON.stringify(r.doors[ai]?.map((d) => d.door)) === JSON.stringify(['todo', 'polls', 'calendar', 'chat']), `${size}: Portugal's four module buttons are ${JSON.stringify(r.doors[ai]?.map((d) => d.door))}`);
         expect(r.more[ai]?.length === 1 && r.more[ai][0].text === 'More' && r.more[ai][0].label === '2 more in Portugal: the Dashboard' && /\bbtn-quiet\b/.test(r.more[ai][0].cls), `${size}: Portugal's More is ${JSON.stringify(r.more[ai])}`);
         // The Dashboard link: on each card the read speaks of, the card's own address (it enters onto the Dashboard).
-        expect(r.ovl[ai]?.[0] === `/#join=${A}` && r.ovl[bi]?.[0] === `/#join=${B}`, `${size}: the Dashboard links are ${JSON.stringify(r.ovl)}`);
+        expect(r.ovl[ai]?.[0] === `/#join=${A}&dashboard` && r.ovl[bi]?.[0] === `/#join=${B}&dashboard`, `${size}: the Dashboard links are ${JSON.stringify(r.ovl)}`);
         if (size === 390) expect(r.doors[bi]?.every((d) => d.h >= 44), `390: a module button's hit area is under 44px (${JSON.stringify(r.doors[bi])})`);
         // The seeded week: today's vote closing (a diamond, at its time), "+3 more"; the other days hold nothing (not drawn at 390).
         expect(r.weekDays.length === 7 && r.weekDays[0].entries.length === 1 && /^decision:decision:\S+ PM Where do we eat\?$/.test(r.weekDays[0].entries[0]) && r.weekDays[0].more === '+3 more', `${size}: the seeded week is ${JSON.stringify(r.weekDays[0])}`);
