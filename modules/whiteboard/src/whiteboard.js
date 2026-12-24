@@ -5238,5 +5238,13 @@
   $('app').hidden = false;
   if (surface.clientWidth > 0) { fitted = true; renderer.fit(); }
   updateStatus();
+  // Another place asking to show one of this module's boards (a search result, a link): switch to it. A board this person cannot
+  // see (not in the list) opens nothing and says nothing.
+  if (host.objects && host.objects.onOpen) {
+    host.objects.onOpen((ref) => {
+      if (ref.module !== info.module.id || ref.kind !== 'board' || !session.visible().some((b) => b.id === ref.id)) return;
+      useBoard(ref.id).catch(() => {});
+    });
+  }
   loadShared(); // someone may be presenting already: follow them
 })();
