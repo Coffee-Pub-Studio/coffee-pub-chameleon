@@ -190,7 +190,7 @@ test('a module\'s title bar: Dock, Window and Pop out are in its "..."', () => {
   assert.ok(frameJs.includes('return runs.flatMap((r, at) => (at ? [{ divider: true }, ...r] : r));'), 'after the module\'s own entries, below a line');
   assert.ok(frameJs.includes("const runs = [own, standard, Array.isArray(extra) ? extra : [], danger].filter((r) => r.length);"), 'the window\'s own entries (titlebar.extra: the stack entries) after the standard ones, before the destructive ones');
   assert.ok(frameJs.includes("menu.addEventListener('click', () => openHostMenu(menu, titlebarMenu));"), 'on the shared menu');
-  assert.ok(read('public/host-menu.js').includes('if (item.tip) b.title = item.tip;'), 'the old tooltips, on the entries');
+  assert.ok(read('public/host-menu.js').includes('if (item.tip) b.dataset.tip = item.tip;'), 'the old tooltips, on the entries');
 });
 
 test('the page\'s shared menu: a row\'s "..." (`more`) flies out beside it, the menu open behind it; on a phone it drills in', () => {
@@ -236,9 +236,9 @@ for (const [who, src, marker] of [['the page\'s menu', read('public/host-menu.js
 }
 test('both menus put the tip and the name on the row', () => {
   const page = read('public/host-menu.js');
-  assert.ok(page.includes("if (item.tip) b.title = item.tip;\n    const spoken = menuItemName(item);\n    if (spoken) b.setAttribute('aria-label', spoken);"));
+  assert.ok(page.includes("if (item.tip) b.dataset.tip = item.tip;\n    const spoken = menuItemName(item);\n    if (spoken) b.setAttribute('aria-label', spoken);"));
   const show = sdkSrc.slice(sdkSrc.indexOf('  function showMenu('), sdkSrc.indexOf('  const host = {\n'));
-  assert.ok(show.includes("if (item.tip) b.title = item.tip;\n      const spoken = menuItemName(item);\n      if (spoken) b.setAttribute('aria-label', spoken);"), 'host.menu.show honours `tip` and the name');
+  assert.ok(show.includes("if (item.tip) b.dataset.tip = item.tip;\n      const spoken = menuItemName(item);\n      if (spoken) b.setAttribute('aria-label', spoken);"), 'host.menu.show honours `tip` and the name');
   assert.ok(sdkSrc.includes('regular?, hint?, tip?, ariaLabel?, disabled?'), 'the contract says so');
 });
 test('a menu row that is a link sends no referrer', () => {

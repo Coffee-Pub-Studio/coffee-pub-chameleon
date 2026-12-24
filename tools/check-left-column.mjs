@@ -179,14 +179,17 @@ test('the wiring: one piece, drawn on Home and in a space by space.js and on the
   assert.ok(!/\/api\/(?!today|presence)[a-z]/.test(column.replace(/\/api\/destinations/g, '').replace("search: (q, { signal, ...params } = {}) => api('GET', `/api/search?", '')), 'no other read, but the search window\'s own, asked only as someone types in it');
   // Search (plan-global-search.md, step 2): the header's box (brand.js) hands over to the window; the Today card has no Search row.
   assert.ok(!/searchButton|space-nav-search|showSearchKeys|onSearch/.test(piece), 'no Search row in the column: Search is the header\'s box');
-  assert.match(column, /setHeaderSearch\(\{ shown: !spaceNav\.el\.hidden \|\| spaceNav\.isDrawer\(\), keys: searchKeysOn\(\) \? formatHotkey\(SEARCH_KEY\) : '', spoken: isMac \? 'Meta\+K' : 'Control\+K', open: \(text\) => search\(text\), drop: dropConfig \}\);/, 'the box is shown where the column is, with its keys');
-  assert.match(column, /const searchKeysOn = \(\) => !callKeys\(\)\.includes\(SEARCH_KEY\);/, 'the person\'s own call keys win over Search\'s');
+  const search = read('public/header-search.js'); // the search itself, shared with the pages that have no column
+  assert.match(column, /usable: \(\) => !spaceNav\.el\.hidden \|\| spaceNav\.isDrawer\(\)/, 'the box is shown where the column is');
+  assert.match(column, /setHeaderSearch\(pageSearch\.header\(\)\)/, 'and told what it opens with');
+  assert.match(search, /const header = \(\) => \(\{ shown: usable\(\), keys: keysOn\(\) \? formatHotkey\(SEARCH_KEY\) : '', spoken: isMac \? 'Meta\+K' : 'Control\+K', open: \(text\) => search\(text\), drop: dropConfig \}\);/, 'with its keys');
+  assert.match(search, /const keysOn = \(\) => !callKeys\(\)\.includes\(SEARCH_KEY\);/, 'the person\'s own call keys win over Search\'s');
   // The scope and the filters (Thomas, 2026-12-23): one question for the box and the window; inside a project it starts as that project; it starts again when the project changes and when the window closes.
-  assert.match(column, /const query = createSearchQuery\(\{ defaultScope: \(\) => \{ const id = holds\(\) \? open\(\) : '';/, 'the scope starts as the open project');
+  assert.match(search, /const query = createSearchQuery\(\{ defaultScope: \(\) => \{ const id = holds\(\) \? open\(\) : '';/, 'the scope starts as the open project');
   assert.match(column, /if \(hereWas !== null && hereWas !== here\) query\.reset\(\);/, 'the question starts again when the page changes');
-  assert.match(column, /onClose: \(\) => \{ searching = null; query\.reset\(\); \}/, 'and when the window closes');
-  assert.match(column, /paused: \(\) => Boolean\(searching\)/, 'the box leaves the question to the window while it is open');
-  assert.match(column, /if \(event\.defaultPrevented \|\| event\.repeat \|\| spaceNav\.el\.ownerDocument !== doc \|\| !hotkeyMatches\(event, SEARCH_KEY\) \|\| !searchKeysOn\(\)\) return;/, 'a module that took the press keeps it');
+  assert.match(search, /onClose: \(\) => \{ searching = null; query\.reset\(\); \}/, 'and when the window closes');
+  assert.match(search, /paused: \(\) => Boolean\(searching\)/, 'the box leaves the question to the window while it is open');
+  assert.match(search, /if \(event\.defaultPrevented \|\| event\.repeat \|\| !here\(\) \|\| !hotkeyMatches\(event, SEARCH_KEY\) \|\| !keysOn\(\)\) return;/, 'a module that took the press keeps it');
   assert.match(column, /const \{ cover, deck \} = splitSpaces\(list\);/, 'split into cover cards and the deck by the shared rule');
   assert.match(column, /mark: needWords\(today \? today\.spaces : \[\], held \? openId : ''\)/, 'the mark never counts the project open');
   assert.match(column, /spaceNav\.el\.setAttribute\('aria-label', `Your places and \$\{word\('space', \{ many: true \}\)\}`\);/, 'one nav, "Your places and <spaces>", in and out of a project');

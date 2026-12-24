@@ -1456,7 +1456,7 @@ test('Leave in the switcher (plan-one-bar.md, step 5): the top bar draws it last
   assert.match(hostMenuSrc, /makePortrait\(doc, \{ key: p\.key, name: p\.name \}, 20/, 'the menu draws the shared portrait piece');
   assert.match(hostMenuSrc, /people\.length > MENU_FACES \? people\.slice\(0, MENU_FACES - 1\)/, 'four at most, else three and +N');
   assert.match(hostMenuSrc, /group\.setAttribute\('aria-label'/, 'the group is named by the names');
-  assert.match(hostMenuSrc, /face\.title = p\.name/, 'each portrait has its name as its tooltip');
+  assert.match(hostMenuSrc, /face\.dataset\.tip = p\.name/, 'each portrait has its name as its tooltip');
   assert.match(fs.readFileSync(path.join(ROOT, 'public/sdk/system.css'), 'utf8'), /\.host-menu-faces \{[^}]*flex: none; margin-left: auto; \}/, 'the portraits sit at the row end and do not shrink');
   assert.match(brand, /function pickSpace\(id, action = switchPick\(presentSpaceNow\(\), id\)\)/);
   assert.match(brand, /if \(!unhandled \|\| action === 'leave'\) return;/, 'with no space page to take it, Leave goes nowhere');
@@ -2016,7 +2016,7 @@ test('the top bar is two zones: no middle centred from 1001px, the phone\'s plac
   assert.ok(!/(^|\n)\.brand span \{/.test(css), 'no rule sizes every span in the branding\'s zone');
   assert.match(css, /\n\.brand > span\[data-brand="environmentName"\],\n\.topbar \.brand-name \{\n\s*font-family: var\(--font-display\);\n\s*font-size: var\(--text-18\);\n\s*font-weight: var\(--weight-strong\);/, 'only the environment\'s name, the wordmark, is larger: Fraunces 600 at 18px (C3)');
   assert.match(css, /@media \(max-width: 640px\) \{\n\s*\.brand > span\[data-brand="environmentName"\],\n\s*\.topbar \.brand-name \{\n\s*font-family: var\(--font-ui\);\n\s*font-size: var\(--text-16\);/, 'below 640px the wordmark is Figtree at 16px (C3)');
-  assert.match(fs.readFileSync(path.join(ROOT, 'public/brand.js'), 'utf8'), /el\.title = tool\.label;/, 'and keep their name as the tooltip');
+  assert.match(fs.readFileSync(path.join(ROOT, 'public/brand.js'), 'utf8'), /el\.dataset\.tip = tool\.label;/, 'and keep their name as the tooltip');
   const navSrc = fs.readFileSync(path.join(ROOT, 'public/nav-bar.js'), 'utf8');
   assert.match(navSrc, /const lookOf = \(t\) => \(t\.bar === 'primary' && t\.zone === 'left' \? 'core'/, 'the core links\' look in the top bar\'s left zone');
   const html = fs.readFileSync(path.join(ROOT, 'public/brand.js'), 'utf8');

@@ -113,14 +113,14 @@ function peopleEl(doc, people) {
   group.setAttribute('aria-label', people.map((p) => p.name).filter(Boolean).join(', ') || `${people.length} here`);
   for (const p of shown) {
     const face = makePortrait(doc, { key: p.key, name: p.name }, 20, { portraitUrl: portraitOf, profileUrl: portraitOf });
-    if (p.name) face.title = p.name;
+    if (p.name) face.dataset.tip = p.name;
     group.appendChild(face);
   }
   if (more > 0) {
     const n = doc.createElement('span');
     n.className = 'sdk-badge-micro';
     n.textContent = `+${more}`;
-    n.title = people.slice(shown.length).map((p) => p.name).filter(Boolean).join(', ');
+    n.dataset.tip = people.slice(shown.length).map((p) => p.name).filter(Boolean).join(', ');
     group.appendChild(n);
   }
   return group;
@@ -283,7 +283,7 @@ function build(trigger, items, inline) {
       b.setAttribute('aria-expanded', 'false');
       b.classList.add('host-menu-category');
     }
-    if (item.tip) b.title = item.tip;
+    if (item.tip) b.dataset.tip = item.tip;
     const spoken = menuItemName(item);
     if (spoken) b.setAttribute('aria-label', spoken);
     b.tabIndex = -1;
@@ -348,7 +348,7 @@ function build(trigger, items, inline) {
       hint.className = 'host-menu-hint';
       hint.textContent = item.hint;
       // A module's one-line description: two lines at most, the whole in the title and read after the name.
-      if (item.clamp) { hint.classList.add('clamp'); hint.id = `host-menu-hint-${++hintCount}`; b.setAttribute('aria-describedby', hint.id); if (!item.tip) b.title = item.hint; }
+      if (item.clamp) { hint.classList.add('clamp'); hint.id = `host-menu-hint-${++hintCount}`; b.setAttribute('aria-describedby', hint.id); if (!item.tip) b.dataset.tip = item.hint; }
       b.appendChild(hint);
     }
     if (item.danger) b.classList.add('danger');

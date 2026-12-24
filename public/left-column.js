@@ -11,15 +11,14 @@
 // What a press does is brand.js's (the switcher's menu did the same: pickSpace, joinFromMenu, askFromMenu, newSpace,
 // showAllSpaces). The Today read is GET /api/today, the one Home draws; it is read as the column starts, when asked (refresh),
 // and when the window comes back into view; the order then changes live (space-nav.js keeps the card under the pointer or focus).
-import { api, closeNavMenu, setHeaderSearch, headerSearchFocus, destinationsNow, word, pickSpace, joinFromMenu, askFromMenu, newSpace, showAllSpaces, mayMakeSpaceNow, setMenuNav } from '/brand.js';
+import { api, closeNavMenu, setHeaderSearch, claimHeaderSearch, destinationsNow, word, pickSpace, joinFromMenu, askFromMenu, newSpace, showAllSpaces, mayMakeSpaceNow, setMenuNav } from '/brand.js';
 import { nav } from '/nav-bar.js';
 import { columnPlaces, needWords, readPlaceChoice, PLACES_KEY } from '/space-nav.js';
 import { columnSpaces } from '/primary-nav.js';
 import { splitSpaces } from '/space-card.js';
-import { openOwn, openRef } from '/dashboard.js';
-import { openSearch, SEARCH_KEY } from '/search-window.js';
-import { createSearchQuery } from '/search-query.js';
-import { formatHotkey, hotkeyMatches, isMac } from '/hotkeys.js';
+import { createPageSearch } from '/header-search.js';
+
+claimHeaderSearch(); // this page draws the column, so the column's search is the header's (header-search.js, wirePageSearch is for pages without one)
 
 // The phone drawer (plan-left-nav-cards.md, "Phone"; step 5): on a phone the column is not drawn beside the page; the top bar's
 // menu button opens it as the menu's drawer (the registry's right zone, brand.js's panel), open, never folded, the same column:
@@ -54,9 +53,18 @@ export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', 
   let today = null; // { needs, spaces } from GET /api/today, or null until read (or when refused)
   let ownPresence = null; // GET /api/presence, read here when the page keeps no copy
   const presenceNow = () => (typeof presence === 'function' ? presence() : ownPresence);
-  // What search asks beyond the words (search-query.js), shared by the header's box and the window: the scope (inside a project it is that
-  // project, the x one press away; else all) and the filters. Search is a question, not a view: it starts again when the page changes.
-  const query = createSearchQuery({ defaultScope: () => { const id = holds() ? open() : ''; const p = id && spacesNow.find((x) => x.id === id); return p ? { id: p.id, name: p.name } : null; } });
+  // The search itself (header-search.js): shared with every page that has the header and no column.
+  const pageSearch = createPageSearch({
+    doc: spaceNav.el.ownerDocument,
+    holds,
+    open,
+    spaces: () => spacesNow,
+    usable: () => !spaceNav.el.hidden || spaceNav.isDrawer(), // no column here (an aside, a guest): no search
+    // Out of the phone's menu (which closes under the window), the keyboard goes to the menu's button.
+    beforeOpen: () => { if (spaceNav.isDrawer()) closeNavMenu({ focus: true }); },
+    callKeys,
+  });
+  const { query } = pageSearch;
   let hereWas = null;
   function paint() {
     const doc = spaceNav.el.ownerDocument;
@@ -70,8 +78,8 @@ export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', 
     spaceNav.showPlaces(columnPlaces({ destinations: destinationsNow(), needs: today ? today.needs.length : null, current: allSelected ? '' : place, choice: placeChoiceNow(doc) }));
     const openId = open();
     const seen = presenceNow();
-    setHeaderSearch({ shown: !spaceNav.el.hidden || spaceNav.isDrawer(), keys: searchKeysOn() ? formatHotkey(SEARCH_KEY) : '', spoken: isMac ? 'Meta+K' : 'Control+K', open: (text) => search(text), drop: dropConfig });
-    listenIn(doc);
+    setHeaderSearch(pageSearch.header());
+    pageSearch.listenIn(doc, () => spaceNav.el.ownerDocument === doc);
     const { list, joins } = columnSpaces({ spaces: seen?.spaces, users: seen?.users, rows: today?.spaces, needs: today?.needs });
     spacesNow = list;
     const { cover, deck } = splitSpaces(list);
@@ -92,56 +100,7 @@ export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', 
     spaceNav.el.setAttribute('aria-label', `Your places and ${word('space', { many: true })}`);
   }
   const cardOf = (p) => (p ? (({ status, seen: s, ...rest }) => ({ ...rest, line: status }))(p) : null);
-  // --- Search ---
   let spacesNow = []; // the projects as last painted, for the ones found by name
-  let searching = null; // the search window while it is open
-  const searchKeysOn = () => !callKeys().includes(SEARCH_KEY);
-  // What the dropdown under the header's field needs: the same search, the same ways of opening a result, and the window for more.
-  const dropConfig = {
-    query,
-    paused: () => Boolean(searching),
-    // `params`: the scope and filters as the read takes them (search-query.js, params()); `after` the next block (Keep searching).
-    search: (q, { signal, ...params } = {}) => api('GET', `/api/search?${new URLSearchParams({ ...(q ? { q } : {}), ...params })}`, undefined, undefined, signal),
-    spaces: () => spacesNow,
-    get words() { return { one: word('space'), many: word('space', { many: true }) }; },
-    onOpen: (ref, how) => (ref.scope === 'person' ? openOwn(ref, [open(), ...spacesNow.map((p) => p.id)].filter(Boolean), how) : openRef(ref, how)),
-    onSpace: (p, { newTab }) => { if (newTab) window.open(p.href, '_blank', 'noopener'); else pickSpace(p.id); },
-    openFull: (text) => search(text),
-  };
-  // `text`: what was typed in the header's box, already in the window's field, the caret after it.
-  function search(text = '') {
-    if (searching) { searching.input.focus(); if (!text) searching.input.select(); return; }
-    // The keyboard goes back to the header's box (its button on a phone), else, out of the phone's menu (which closes under the
-    // window), to the menu's button.
-    if (!headerSearchFocus() && spaceNav.isDrawer()) closeNavMenu({ focus: true });
-    searching = openSearch({
-      value: text,
-      query,
-      doc: spaceNav.el.ownerDocument,
-      spaces: () => spacesNow,
-      words: { one: word('space'), many: word('space', { many: true }) },
-      search: dropConfig.search,
-      onOpen: (ref, how) => (ref.scope === 'person' ? openOwn(ref, [open(), ...spacesNow.map((p) => p.id)].filter(Boolean), how) : openRef(ref, how)),
-      onSpace: (p, { newTab }) => { if (newTab) window.open(p.href, '_blank', 'noopener'); else pickSpace(p.id); },
-      onClose: () => { searching = null; query.reset(); }, // the question ends with its window
-    });
-  }
-  // The keys (they focus the header's box, which opens the window), in whichever window the column is in (it moves with the canvas when that is popped out). A module that took the
-  // press keeps it, and so does another window open over the page.
-  const heard = new WeakSet();
-  // A window open over the page, the page's own or a module's (one that runs in the page draws its windows in its shadow root).
-  const windowOpen = (doc) => Boolean(doc.querySelector('dialog:modal') || [...doc.querySelectorAll('[data-in-page-module]')].some((e) => e.shadowRoot?.querySelector('dialog:modal')));
-  function listenIn(doc) {
-    if (heard.has(doc)) return;
-    heard.add(doc);
-    doc.addEventListener('keydown', (event) => {
-      if (event.defaultPrevented || event.repeat || spaceNav.el.ownerDocument !== doc || !hotkeyMatches(event, SEARCH_KEY) || !searchKeysOn()) return;
-      if (spaceNav.el.hidden && !spaceNav.isDrawer()) return; // no column here (an aside, a guest)
-      if (!searching && windowOpen(doc)) return;
-      event.preventDefault();
-      if (searching || !headerSearchFocus({ select: true })) search(); // the header's field takes the keys; on a phone the window
-    });
-  }
   let asking = 0;
   async function refresh() {
     const n = ++asking;
