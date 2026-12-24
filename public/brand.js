@@ -385,7 +385,8 @@ function presentSpaceNow() {
 // The header's search (Thomas, 2026-12-23): a persistent text field in the bar's middle, with the magnifier and the shortcut inside
 // it, and, on a phone, one magnifier button. The field is a row of three slots: a leading one (the scope chip), the shared
 // search field (.sdk-search) and a trailing one (the Filters button), both filled by public/search-dropdown.js once the page has a search. The box only hands over: the page that has the search window (left-column.js) says what it opens with
-// setHeaderSearch, and until then the box is not shown (a page with no column, the guest page and the host console have none).
+// setHeaderSearch. Every page with the header has the search (Thomas, 2026-12-24): the pages that draw the left column claim the box (left-column.js,
+// claimHeaderSearch) and say what it opens with; on any other page renderTopbar has header-search.js do it. The guest page and the host console have none.
 const SEARCH_BOX = `<div class="topbar-search" id="topbar-search" hidden>
       <span class="topbar-search-lead" data-slot="lead" hidden></span>
       <span class="sdk-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" id="topbar-search-input" placeholder="Search" aria-label="Search" autocomplete="off" spellcheck="false" maxlength="100"><kbd class="topbar-search-keys" aria-hidden="true" hidden></kbd></span>
@@ -409,6 +410,9 @@ function paintHeaderSearch() {
 }
 // `open(text, only)` opens the search window with `text` already typed in its own field (and narrowed to the space `only`); `shown` whether
 // this page has one to open; `drop` what the dropdown under the field needs (search-dropdown.js, `config`).
+let searchClaimed = false;
+export function claimHeaderSearch() { searchClaimed = true; }
+export const onHeaderSearchClaimed = () => searchClaimed;
 export function setHeaderSearch(next = {}) {
   searchState = { ...searchState, ...next };
   paintHeaderSearch();
@@ -456,7 +460,7 @@ export function renderTopbar({ location = '', adminHref = '/admin', themeSwitch:
   // The left zone: the logo (the environment's own, else the product's mark) and the
   // environment's name, one link home; for a guest, plain text. Modules, Spaces and the anchor are tools after them.
   const tag = guest ? 'span' : 'a';
-  const homeAttrs = guest ? '' : ` href="/" target="_top" title="${escapeHtml(word('home'))}"`;
+  const homeAttrs = guest ? '' : ` href="/" target="_top" data-tip="${escapeHtml(word('home'))}"`;
   header.innerHTML = `
     <div class="nav-left brand">
       <${tag} class="brand-home" id="brand-home-link"${homeAttrs}>
@@ -471,6 +475,8 @@ export function renderTopbar({ location = '', adminHref = '/admin', themeSwitch:
   `;
   nav.attach('primary', header);
   wireHeaderSearch(header);
+  // Every page with the header has the search; the pages that draw the left column have claimed it (left-column.js), the popped-out module has no header.
+  if (!guest && !hostConsole && !searchClaimed && !overCall() && !document.body.classList.contains('module-popout')) import('./header-search.js').then((m) => m.wirePageSearch());
   registerSystemTools(header);
   wireNavMenu(header);
   setTopbarLocation(location);
@@ -503,7 +509,7 @@ async function loadAccount() {
 // The bar's words, again once loadBranding() has this environment's (the home word, the module word).
 function refreshWords() {
   const home = byId('brand-home-link');
-  if (home && home.tagName === 'A') home.title = word('home');
+  if (home && home.tagName === 'A') home.dataset.tip = word('home');
   const link = byId('spaces-link');
   if (link) link.textContent = word('home');
   const caret = byId('spaces-switch');
@@ -650,7 +656,7 @@ async function loadDestinations({ wide, inMenuOnly }) {
       destinationIds.add(tool.id);
       if (!el) continue;
       el.dataset.destination = href;
-      if (!el.dataset.tip) el.title = tool.label;
+      if (!el.dataset.tip) el.dataset.tip = tool.label;
       if (current) el.setAttribute('aria-current', 'page');
       destinationEls.add(el);
     }
@@ -862,7 +868,7 @@ function paintWhoami(whoami) {
   if (onPhone() && hadFocus && !whoami.getClientRects().length) doc.getElementById('nav-toggle')?.focus();
   if (onPhone()) {
     whoami.tabIndex = -1;
-    whoami.removeAttribute('title');
+    delete whoami.dataset.tip;
     whoami.removeAttribute('aria-haspopup');
     whoami.removeAttribute('aria-expanded');
     whoami.setAttribute('aria-disabled', 'true'); // read as your name, not as a button to press
@@ -870,7 +876,7 @@ function paintWhoami(whoami) {
   } else {
     whoami.removeAttribute('tabindex');
     whoami.removeAttribute('aria-disabled');
-    whoami.title = 'Account';
+    whoami.dataset.tip = 'Account';
     whoami.setAttribute('aria-haspopup', 'menu');
     whoami.setAttribute('aria-expanded', 'false');
     whoami.setAttribute('aria-labelledby', 'whoami whoami-account'); // "<your name> Account"
@@ -1848,7 +1854,7 @@ export function renderPageBar({ name = '', icon = '', showName = true, manage = 
     if (nameEl) {
       nameEl.innerHTML = `${iconHtml(state.icon)}<span class="page-bar-label"></span>`;
       nameEl.querySelector('.page-bar-label').textContent = state.name;
-      nameEl.title = state.name;
+      nameEl.dataset.tip = state.name;
     }
     paintPageAnchor(state);
     nav.draw('secondary');
@@ -1879,7 +1885,7 @@ function paintPageAnchor({ name, icon, tabsInBar = false }) {
   const label = document.createElement('span');
   label.className = 'crumb-here'; // the nav text by the anchor's box (.crumb, style.css)
   label.setAttribute('aria-current', a.current);
-  label.title = a.title;
+  label.dataset.tip = a.title;
   if (a.icon) {
     const i = document.createElement('i');
     i.className = `${a.icon.includes(' ') ? a.icon : `fa-solid fa-${a.icon}`} fa-fw`;

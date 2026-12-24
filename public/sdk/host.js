@@ -4793,7 +4793,7 @@
       b.appendChild(label);
       // `tip`: the tooltip; and the accessible name when it is the label's full wording ("Flight" heard as "Add a
       // flight"), or `ariaLabel` when given. The same rule as the page's menu (host-menu.js).
-      if (item.tip) b.title = item.tip;
+      if (item.tip) b.dataset.tip = item.tip;
       const spoken = menuItemName(item);
       if (spoken) b.setAttribute('aria-label', spoken);
       if (category) {
@@ -5769,14 +5769,14 @@
     const show = (c) => {
       sw.removeAttribute('data-none');
       sw.style.setProperty('--sw', c);
-      trigger.title = c;
+      trigger.dataset.tip = c;
       trigger.setAttribute('aria-label', `${label}, ${names.has(c) ? `${names.get(c)}, ` : ''}${c}. Change it`);
     };
     const showHeld = () => {
       if (held() || !none) { show(value()); return; }
       sw.dataset.none = '';
       sw.style.removeProperty('--sw');
-      trigger.title = none;
+      trigger.dataset.tip = none;
       trigger.setAttribute('aria-label', `${label}, ${none}. Change it`);
     };
     showHeld();

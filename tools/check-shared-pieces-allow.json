@@ -81,8 +81,7 @@
       "tooltip-title": 1
     },
     "public/brand.js": {
-      "popup-role": 1,
-      "tooltip-title": 4
+      "popup-role": 1
     },
     "public/canvas.js": {
       "tooltip-title": 5
@@ -106,9 +105,6 @@
     },
     "public/file-viewer.js": {
       "tooltip-title": 3
-    },
-    "public/host-menu.js": {
-      "tooltip-title": 4
     },
     "public/host-templates.js": {
       "tooltip-title": 1
@@ -143,9 +139,6 @@
     "public/profile.html": {
       "tooltip-title": 29
     },
-    "public/sdk/host.js": {
-      "tooltip-title": 3
-    },
     "public/server-log-view.js": {
       "tooltip-title": 1
     },
@@ -175,7 +168,7 @@
       "dialog-shell": 3,
       "icon-grid": 1,
       "radiogroup-bare": 1,
-      "tooltip-title": 28
+      "tooltip-title": 26
     },
     "public/start.html": {
       "tooltip-title": 1
@@ -208,12 +201,6 @@
     },
     "public/manage-tabs.js": {
       "dialog-shell": "A documented sibling skin (the layout sheet) until Thomas decides."
-    },
-    "public/sdk/host.js": {
-      "tooltip-title": "The shared menu and colour field's own title fallback for an item tip; Thomas to decide whether it moves to data-tip."
-    },
-    "public/host-menu.js": {
-      "tooltip-title": "The shared menu's own title fallback for an item tip; Thomas to decide whether it moves to data-tip."
     }
   }
 }
