@@ -726,7 +726,7 @@ a:hover {
 }
 
 .topbar-search-drop .sdk-pick-list {
-  max-height: calc(100dvh - var(--topbar-h) - var(--space-9) * 2);
+  max-height: calc(100dvh - var(--topbar-h) - var(--space-9) * 4); /* room under it for the chips, the foot and the keys */
 }
 
 .topbar-search-drop .sdk-pick-list:empty {
@@ -770,6 +770,108 @@ a:hover {
   font-size: var(--text-11);
   color: var(--text-muted);
   pointer-events: none;
+}
+
+/* The scope chip, the Filters button, the applied filters and the foot of a read that stopped early (search-controls.js): drawn the same in the
+   header's box and in the search window. */
+.search-scope {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.search-scope .sdk-chip-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-scope-picked {
+  min-height: var(--btn-h-small); /* the same height as the field and the header's other controls */
+  max-width: calc(var(--space-9) * 3);
+}
+
+.search-scope-name {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.search-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+}
+
+.search-chips[hidden] {
+  display: none;
+}
+
+.search-chips-clear {
+  margin-left: auto;
+}
+
+.topbar-search-chips:has(> .search-chips:not([hidden])) {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--edge-hairline);
+}
+
+.search-window-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.search-filters .sdk-badge {
+  margin-left: var(--space-1);
+}
+
+.search-cut {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+}
+
+.search-cut-line {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-13);
+  line-height: 20px;
+}
+
+.search-cut-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.sdk-dialog-pick .search-window-foot {
+  display: block; /* the foot holds the one cut line and its buttons, not a row of dialog buttons */
+}
+
+.sdk-dialog-pick .search-window-foot[hidden] {
+  display: none;
+}
+
+.topbar-search-foot:not(:empty) {
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--edge-hairline);
+}
+
+@media (max-width: 640px), (pointer: coarse) {
+  .search-cut .btn {
+    min-height: 44px;
+  }
 }
 
 @media (pointer: coarse) {

@@ -99,6 +99,7 @@
 // title with a summary, Close, and a body the comments piece (public/module-comments.js) draws the threads in. Escape closes it when
 // the keyboard is in it, and the keyboard goes back to where it was. It is never in Print. Its events: { area: 'comments', id: 'open' | 'close' }.
 import { openHostMenu, closeHostMenu, hostMenuOpen, refreshHostMenu } from '/host-menu.js';
+import { filterItems, filterCount } from '/filters-menu.js';
 import '/tooltip.js';
 import { cleanFindState, findCountText, findReplacedText, findQuery, FIND_LIMITS } from '/module-chrome.js';
 
@@ -523,41 +524,12 @@ export function createModuleFrame(opts = {}) {
   // A group is single (one choice; the first option is "nothing applied") or switches (any number; each applied while it
   // is not its `default`, off unless given). The menu stays open. The button is kept between draws, so an open menu
   // stays under it while the module draws its row again; it reads the newest entry as it opens and as it is drawn again.
-  const isOn = (o) => Boolean(o.on);
-  const applied = (g) => (g.single ? (g.options.length && g.value !== g.options[0].id ? 1 : 0) : g.options.filter((o) => isOn(o) !== Boolean(o.default)).length);
-  const filterCount = (it) => it.groups.reduce((n, g) => n + applied(g), 0);
-  // A pick acts on the entry shown now (the module may have drawn its row again since the menu was drawn: the newest entry
-  // is what the menu reads) and is kept until the menu closes, so an answer still on its way with an older state never shows
-  // the previous choice as chosen.
   const nowGroup = (g) => { const k = kept.get('filters'); return (k && k.it.groups.find((x) => x.id === g.id)) || g; };
   const pick = (key, value) => { const k = kept.get('filters'); if (k) k.picks.set(key, value); };
-  function filterItems(it) {
-    const list = [{ label: 'Clear filters', icon: 'xmark', disabled: filterCount(it) === 0, keepOpen: true, onPick: () => {
-      for (const g0 of it.groups) {
-        const g = nowGroup(g0);
-        if (g.single) { if (applied(g)) { g.value = g.options[0].id; pick(g.id, g.value); fire({ id: g.id, value: g.value }); } continue; }
-        for (const o of g.options) if (isOn(o) !== Boolean(o.default)) { o.on = Boolean(o.default); pick(`${g.id}\n${o.id}`, o.on); fire({ id: g.id, value: o.id, on: o.on }); }
-      }
-      refreshCount();
-    } }];
-    for (const g of it.groups) {
-      if (g.heading) list.push({ heading: g.heading });
-      for (const o of g.options) {
-        const look = { ...(o.icon ? { icon: o.icon } : {}), ...(TINT.test(o.tint || '') ? { tint: o.tint } : /^#[0-9a-f]{6}$/.test(o.tint || '') ? { colour: o.tint } : {}), ...(o.note ? { hint: o.note } : {}) };
-        list.push(g.single
-          ? { label: o.label, ...look, radio: true, checked: o.id === g.value, badge: o.count, keepOpen: true, onPick: () => { const n = nowGroup(g); n.value = o.id; pick(n.id, o.id); fire({ id: n.id, value: o.id }); refreshCount(); } }
-          : { label: o.label, ...look, checked: isOn(o), toggle: true, badge: o.count, onPick: () => {
-            const n = nowGroup(g);
-            const on = n.options.find((x) => x.id === o.id) || o;
-            on.on = !isOn(on);
-            pick(`${n.id}\n${on.id}`, on.on);
-            fire({ id: n.id, value: on.id, on: on.on });
-            refreshCount();
-          } });
-      }
-    }
-    return list;
-  }
+  // A pick acts on the entry shown now (the module may have drawn its row again since the menu was drawn: the newest entry
+  // is what the menu reads) and is kept until the menu closes, so an answer still on its way with an older state never shows
+  // the previous choice as chosen. The menu itself is the shared one (filters-menu.js).
+  const filterMenu = (it) => filterItems(it, { fire, current: nowGroup, remember: pick, changed: refreshCount });
   function refreshCount() {
     const k = kept.get('filters');
     if (!k) return;
@@ -574,7 +546,7 @@ export function createModuleFrame(opts = {}) {
       b.dataset.key = 'filters';
       b.append(icon('filter'), word(it.label || 'Filters'));
       k = { b, it, picks: new Map() };
-      b.addEventListener('click', () => { k.picks.clear(); openHostMenu(b, () => filterItems(k.it)); });
+      b.addEventListener('click', () => { k.picks.clear(); openHostMenu(b, () => filterMenu(k.it)); });
       kept.set('filters', k);
     }
     // While the menu is open, the picks made in it hold over an entry drawn from an older state, and the menu is drawn again.
@@ -638,7 +610,7 @@ export function createModuleFrame(opts = {}) {
         onPick: () => { it.value = o.id; fire({ id: it.id, value: o.id }); redraw(); },
       }))];
     }
-    if (it.type === 'filters') return filterItems(it);
+    if (it.type === 'filters') return filterMenu(it);
     if (it.type === 'chips') {
       return [{ heading: it.label || 'Filters' }, ...it.options.map((o) => ({
         label: o.label, checked: Boolean(o.on), toggle: true,

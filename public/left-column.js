@@ -18,6 +18,7 @@ import { columnSpaces } from '/primary-nav.js';
 import { splitSpaces } from '/space-card.js';
 import { openOwn, openRef } from '/dashboard.js';
 import { openSearch, SEARCH_KEY } from '/search-window.js';
+import { createSearchQuery } from '/search-query.js';
 import { formatHotkey, hotkeyMatches, isMac } from '/hotkeys.js';
 
 // The phone drawer (plan-left-nav-cards.md, "Phone"; step 5): on a phone the column is not drawn beside the page; the top bar's
@@ -53,16 +54,23 @@ export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', 
   let today = null; // { needs, spaces } from GET /api/today, or null until read (or when refused)
   let ownPresence = null; // GET /api/presence, read here when the page keeps no copy
   const presenceNow = () => (typeof presence === 'function' ? presence() : ownPresence);
+  // What search asks beyond the words (search-query.js), shared by the header's box and the window: the scope (inside a project it is that
+  // project, the x one press away; else all) and the filters. Search is a question, not a view: it starts again when the page changes.
+  const query = createSearchQuery({ defaultScope: () => { const id = holds() ? open() : ''; const p = id && spacesNow.find((x) => x.id === id); return p ? { id: p.id, name: p.name } : null; } });
+  let hereWas = null;
   function paint() {
     const doc = spaceNav.el.ownerDocument;
     const held = holds();
+    const here = held ? open() : ''; // the project open, or none: Home, Today and the other places are one page to search from
+    if (hereWas !== null && hereWas !== here) query.reset();
+    hereWas = here;
     // Out of a project the column's view is All <spaces>: that row is selected where Today would be (Thomas, 2026-12-21).
     const place = current();
     const allSelected = !held && place === 'today';
     spaceNav.showPlaces(columnPlaces({ destinations: destinationsNow(), needs: today ? today.needs.length : null, current: allSelected ? '' : place, choice: placeChoiceNow(doc) }));
     const openId = open();
     const seen = presenceNow();
-    setHeaderSearch({ shown: !spaceNav.el.hidden || spaceNav.isDrawer(), keys: searchKeysOn() ? formatHotkey(SEARCH_KEY) : '', spoken: isMac ? 'Meta+K' : 'Control+K', open: (text, only) => search(text, only), drop: dropConfig });
+    setHeaderSearch({ shown: !spaceNav.el.hidden || spaceNav.isDrawer(), keys: searchKeysOn() ? formatHotkey(SEARCH_KEY) : '', spoken: isMac ? 'Meta+K' : 'Control+K', open: (text) => search(text), drop: dropConfig });
     listenIn(doc);
     const { list, joins } = columnSpaces({ spaces: seen?.spaces, users: seen?.users, rows: today?.spaces, needs: today?.needs });
     spacesNow = list;
@@ -90,29 +98,32 @@ export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', 
   const searchKeysOn = () => !callKeys().includes(SEARCH_KEY);
   // What the dropdown under the header's field needs: the same search, the same ways of opening a result, and the window for more.
   const dropConfig = {
-    search: (q, { space, signal }) => api('GET', `/api/search?${new URLSearchParams({ q, ...(space ? { space } : {}) })}`, undefined, undefined, signal),
+    query,
+    paused: () => Boolean(searching),
+    // `params`: the scope and filters as the read takes them (search-query.js, params()); `after` the next block (Keep searching).
+    search: (q, { signal, ...params } = {}) => api('GET', `/api/search?${new URLSearchParams({ ...(q ? { q } : {}), ...params })}`, undefined, undefined, signal),
     spaces: () => spacesNow,
     get words() { return { one: word('space'), many: word('space', { many: true }) }; },
     onOpen: (ref, how) => (ref.scope === 'person' ? openOwn(ref, [open(), ...spacesNow.map((p) => p.id)].filter(Boolean), how) : openRef(ref, how)),
     onSpace: (p, { newTab }) => { if (newTab) window.open(p.href, '_blank', 'noopener'); else pickSpace(p.id); },
-    openFull: (text, only) => search(text, only),
+    openFull: (text) => search(text),
   };
   // `text`: what was typed in the header's box, already in the window's field, the caret after it.
-  function search(text = '', only = null) {
+  function search(text = '') {
     if (searching) { searching.input.focus(); if (!text) searching.input.select(); return; }
     // The keyboard goes back to the header's box (its button on a phone), else, out of the phone's menu (which closes under the
     // window), to the menu's button.
     if (!headerSearchFocus() && spaceNav.isDrawer()) closeNavMenu({ focus: true });
     searching = openSearch({
       value: text,
-      only,
+      query,
       doc: spaceNav.el.ownerDocument,
       spaces: () => spacesNow,
       words: { one: word('space'), many: word('space', { many: true }) },
       search: dropConfig.search,
       onOpen: (ref, how) => (ref.scope === 'person' ? openOwn(ref, [open(), ...spacesNow.map((p) => p.id)].filter(Boolean), how) : openRef(ref, how)),
       onSpace: (p, { newTab }) => { if (newTab) window.open(p.href, '_blank', 'noopener'); else pickSpace(p.id); },
-      onClose: () => { searching = null; },
+      onClose: () => { searching = null; query.reset(); }, // the question ends with its window
     });
   }
   // The keys (they focus the header's box, which opens the window), in whichever window the column is in (it moves with the canvas when that is popped out). A module that took the

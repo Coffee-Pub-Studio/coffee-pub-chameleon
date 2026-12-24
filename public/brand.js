@@ -383,9 +383,8 @@ function presentSpaceNow() {
 }
 
 // The header's search (Thomas, 2026-12-23): a persistent text field in the bar's middle, with the magnifier and the shortcut inside
-// it, and, on a phone, one magnifier button. The field is a row of three slots: a leading one (a scope chip, later), the shared
-// search field (.sdk-search) and a trailing one (filter controls, later); the slots are drawn empty and hidden until something
-// fills them. The box only hands over: the page that has the search window (left-column.js) says what it opens with
+// it, and, on a phone, one magnifier button. The field is a row of three slots: a leading one (the scope chip), the shared
+// search field (.sdk-search) and a trailing one (the Filters button), both filled by public/search-dropdown.js once the page has a search. The box only hands over: the page that has the search window (left-column.js) says what it opens with
 // setHeaderSearch, and until then the box is not shown (a page with no column, the guest page and the host console have none).
 const SEARCH_BOX = `<div class="topbar-search" id="topbar-search" hidden>
       <span class="topbar-search-lead" data-slot="lead" hidden></span>
@@ -403,6 +402,7 @@ function paintHeaderSearch() {
   button.hidden = !on;
   if (keys.textContent !== searchState.keys) keys.textContent = searchState.keys;
   keys.hidden = !searchState.keys;
+  searchEls.drop?.sync(); // the scope chip and Filters button follow what the page says this search is
   for (const el of [input, button]) {
     if (searchState.keys && searchState.spoken) el.setAttribute('aria-keyshortcuts', searchState.spoken); else el.removeAttribute('aria-keyshortcuts');
   }
@@ -431,7 +431,7 @@ function wireHeaderSearch(header) {
   searchEls = { box, input, button, keys };
   // The field is a real one: you type in it and the results drop down under it (search-dropdown.js, loaded when the box is drawn).
   import('./search-dropdown.js').then(({ attachSearchDropdown }) => {
-    if (searchEls?.box === box) attachSearchDropdown({ box, input, config: () => searchState.drop || null, keys: () => searchState.keys });
+    if (searchEls?.box === box) { searchEls.drop = attachSearchDropdown({ box, input, config: () => searchState.drop || null, keys: () => searchState.keys }); paintHeaderSearch(); }
   });
   button.addEventListener('click', () => searchState.open?.(''));
   paintHeaderSearch();
