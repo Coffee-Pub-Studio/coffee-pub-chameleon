@@ -270,11 +270,11 @@
   --map-label: color-mix(in srgb, var(--text-primary) 40%, var(--text-muted)); /* small labels */
   --map-boundary: var(--text-muted);
 
-  /* A space's card (plan-left-nav-cards.md, "The tokens"; the spacecard block below draws it). The colour of a project is one of the eight
-     tints, named by data-tone on the card (--space-tone, --space-cover and --space-wash are set there, so each resolves against its own
-     card's tone). Colour is a fill, a cover or a filled mark, never an edge (design-theme.md, rule 8). */
-  --text-on-tone: var(--surface-page); /* the initial on a solid tone: the dark ink (the tones are light in a dark mode); light mode sets the light one below */
-  --space-muted: color-mix(in srgb, var(--text-muted) 45%, var(--text-primary)); /* a card's second line: muted text, a little stronger so it reads on a tinted cover in every theme */
+  /* A space's card (plan-left-nav-cards.md, "The tokens"; the spacecard block below draws it). The colour of a project is any
+     colour, --space-tone on the card; its header and icon colours (--space-cover, --space-ghost) are made there, so each resolves
+     against its own card's. Colour is a fill, a cover or a filled mark, never an edge (design-theme.md, rule 8). */
+  --space-ghost-share: 88%; /* how much of the header its faint icon keeps, the rest the text colour; light mode sets its own below */
+  --space-muted: color-mix(in srgb, var(--text-muted) 35%, var(--text-primary)); /* the label and the line on a header, and a card's second line: muted text, stronger, so it reads on a header of any colour in every theme */
   --nav-card-shadow: 0 1px 3px color-mix(in srgb, black 35%, transparent); /* a card at rest */
   --nav-card-lift: 0 4px 14px color-mix(in srgb, black 45%, transparent); /* hover, focus, and the deck row under the pointer */
 }
@@ -289,7 +289,7 @@
   --shadow-4: -14px 0 44px color-mix(in srgb, var(--text-primary) 32%, transparent), -2px 0 8px color-mix(in srgb, var(--text-primary) 22%, transparent);
   --shadow-color: color-mix(in srgb, black 10%, transparent);
   --text-danger: color-mix(in srgb, var(--status-danger-fill) 70%, var(--text-primary));
-  --text-on-tone: var(--surface-panel);
+  --space-ghost-share: 82%;
   --nav-card-shadow: 0 1px 3px color-mix(in srgb, black 10%, transparent), 0 0 0 1px color-mix(in srgb, var(--edge-hairline) 60%, transparent);
   --nav-card-lift: 0 4px 14px color-mix(in srgb, black 14%, transparent), 0 0 0 1px color-mix(in srgb, var(--edge-hairline) 60%, transparent);
   --map-land: var(--surface-panel);
@@ -1368,30 +1368,25 @@
 /* avatars:end */
 
 /* A space's card and deck (plan-left-nav-cards.md; public/space-card.js draws them from plain data). There is one card, white with the
-   project's tone as an inset cover, and its size is the only thing that says how much the project needs the person (Thomas, 2026-12-22):
+   project's colour as an inset cover, and its size is the only thing that says how much the project needs the person (Thomas, 2026-12-22):
    big (a 64px cover, .sdk-space-covers) when it needs them or a call is live there; the rest are the deck, the first medium (48px), the
-   others short rows, one shown medium when reached for. Colour is a cover (--space-cover, the tone at 18% over the card) or a filled
-   mark (--space-tone with --text-on-tone): never a coloured edge. Classes: .sdk-space-mark (the 28px mark: the space's picture, else its
-   initial on its tone; -sm 22px, -lg 34px; -badge and -dot, a .sdk-badge-micro and a .sdk-dot; on a card it shows only folded),
+   others short rows, one shown medium when reached for. Colour is a cover (--space-cover, the colour at 18% over the card) or a filled
+   mark (--space-tone with --space-ink): never a coloured edge. Classes: .sdk-space-mark (the 28px mark: the space's picture, else its
+   initial on its colour; -sm 22px, -lg 34px; -badge and -dot, a .sdk-badge-micro and a .sdk-dot; on a card it shows only folded),
    .sdk-space-covers and .sdk-space-deck (the two lists) with .sdk-space-card (-link, -cover, -icon, -count, -name, -live, -body, -line,
-   .sdk-space-here), a deck's also .sdk-space-deck-row. The tone is data-tone="gold|blue|green|teal|purple|red|orange|pink" on the card (or
-   on a lone mark). Home's cards (.space-choice) take the same tone names, for the card head (.sdk-dash-card-head)
+   .sdk-space-here), a deck's also .sdk-space-deck-row. The colour is any '#rrggbb', set on the card (or on a
+   lone mark) by paintSpaceTone, never in a page's own rule. Home's cards (.space-choice) take it the same way, for the card head (.sdk-dash-card-head)
    of a project's card, and the mark on a card for a space to join (decision 13).
    .is-folded on a list is the 56px column (marks and badges only); .is-shown on a deck row is it shown medium (the first row always is). */
 /* spacecard:start */
-:is(.sdk-space-card, .space-choice) { --space-tone: var(--text-muted); }
-:is(.sdk-space-mark, .sdk-space-card, .space-choice)[data-tone="gold"] { --space-tone: var(--tint-gold); }
-:is(.sdk-space-mark, .sdk-space-card, .space-choice)[data-tone="blue"] { --space-tone: var(--tint-blue); }
-:is(.sdk-space-mark, .sdk-space-card, .space-choice)[data-tone="green"] { --space-tone: var(--tint-green); }
-:is(.sdk-space-mark, .sdk-space-card, .space-choice)[data-tone="teal"] { --space-tone: var(--tint-teal); }
-:is(.sdk-space-mark, .sdk-space-card, .space-choice)[data-tone="purple"] { --space-tone: var(--tint-purple); }
-:is(.sdk-space-mark, .sdk-space-card, .space-choice)[data-tone="red"] { --space-tone: var(--tint-red); }
-:is(.sdk-space-mark, .sdk-space-card, .space-choice)[data-tone="orange"] { --space-tone: var(--tint-orange); }
-:is(.sdk-space-mark, .sdk-space-card, .space-choice)[data-tone="pink"] { --space-tone: var(--tint-pink); }
-:is(.sdk-space-card, .space-choice) {
-  --space-cover: color-mix(in srgb, var(--space-tone) 18%, var(--surface-card));
-  --space-wash: color-mix(in srgb, var(--space-tone) 10%, var(--surface-card));
+/* The one recipe (Thomas, 2026-12-23: any colour): everything a project's colour does on a card comes from here, for whatever draws one.
+   --space-tone is the picked colour, set on the element by paintSpaceTone (space-card.js) with --space-ink; the You card's is the accent.
+   With none it is neutral. The colour is never the ground under words, only 18% of it, so any colour, white and black too, reads. */
+:is(.sdk-space-card, .space-choice, .sdk-dash, .sdk-dash-card) {
+  --space-cover: color-mix(in srgb, var(--space-tone, var(--text-muted)) 18%, var(--surface-card)); /* the header */
+  --space-ghost: color-mix(in oklab, var(--space-cover) var(--space-ghost-share), var(--text-primary)); /* the faint icon: the header's own colour a step toward the text colour, so it never clashes and never disappears */
 }
+.sdk-dash-card[data-kind="you"] { --space-tone: var(--accent-fill); }
 
 .sdk-space-mark {
   --mk: 28px;
@@ -1404,16 +1399,14 @@
   width: var(--mk);
   height: var(--mk);
   border-radius: var(--radius-medium);
-  --space-solid: var(--space-tone);
-  background: var(--space-solid, var(--surface-track));
-  color: var(--text-on-tone);
+  --space-solid: var(--space-tone, var(--surface-track));
+  background: var(--space-solid);
+  color: var(--space-ink, var(--text-primary)); /* white or near-black, whichever reads better on the colour */
   font-family: var(--font-display);
   font-weight: 700;
   font-size: var(--text-14);
   line-height: 1;
 }
-:root[data-theme-mode="light"] .sdk-space-mark,
-:root[data-mode-shown="light"]:not([data-theme-mode="dark"]) .sdk-space-mark { --space-solid: color-mix(in srgb, var(--space-tone) 92%, var(--text-primary)); } /* a hair darker, so the light ink reads on every tone */
 .sdk-space-mark-sm { --mk: 22px; font-size: var(--text-11); }
 .sdk-space-mark-lg { --mk: 34px; font-size: var(--text-16); }
 .sdk-space-mark > img { display: block; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
@@ -1453,8 +1446,8 @@
   background: var(--space-cover);
 }
 /* The cover's picture: the project's icon, large and faint, bleeding off the cover's right edge behind the name (the approved cover,
-   Thomas 2026-12-21: no small corner icon). 62px, the tone at 32% over the cover. */
-.sdk-space-card-icon { position: absolute; top: 2px; right: -6px; font-size: calc(var(--text-40) + var(--text-22)); line-height: 1; color: color-mix(in srgb, var(--space-tone) 32%, transparent); }
+   Thomas 2026-12-21: no small corner icon). 62px, --space-ghost. */
+.sdk-space-card-icon { position: absolute; top: 2px; right: -6px; font-size: calc(var(--text-40) + var(--text-22)); line-height: 1; color: var(--space-ghost); }
 .sdk-space-card-count { top: var(--space-2); right: auto; left: 10px; }
 /* Open, the cover is the picture, the count and the name: the mark is drawn only folded (the 56px column's whole card). */
 :is(.sdk-space-covers, .sdk-space-deck):not(.is-folded) .sdk-space-card-cover > .sdk-space-mark { display: none; }
@@ -1518,7 +1511,7 @@
   height: calc(var(--space-6) + var(--space-0));
   transition: height var(--deck-t), padding var(--deck-t), opacity var(--deck-t);
 }
-.sdk-space-card-live { position: relative; margin-top: var(--space-0); }
+.sdk-space-card-live { position: relative; margin-top: var(--space-0); color: var(--text-primary); } /* it can lie over the icon, where muted words would not read */
 .sdk-space-deck-row:is(:first-child, .is-shown) .sdk-space-card-live { display: none; } /* the line says it */
 .sdk-space-deck-row:not(:first-child, .is-shown) .sdk-space-card-cover { height: 36px; padding-top: calc(var(--space-1) + var(--space-0)); }
 .sdk-space-deck-row:not(:first-child, .is-shown) .sdk-space-card-icon { font-size: calc(var(--text-40) + var(--space-1)); }
@@ -7159,7 +7152,8 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
    A project's landing page, drawn by public/space-dashboard-pieces.js from the read (GET /api/spaces/:id/dashboard). Arrangement 3
    (decision 12): the head, then zone 1 (three insight cards across the top, then the You and Project cards side by side), zone 2 (the
    wider picture) and zone 3 (everything else). Its width is the canvas's, not the window's, so every step is a container query on
-   .sdk-dash. Colour is a fill, a cover or a tint, never an edge (rule 8); the space's tone comes in by data-tone.
+   .sdk-dash. Colour is a fill, a cover or a tint, never an edge (rule 8); the space's colour comes in as --space-tone (the
+   spacecard block's recipe).
      .sdk-dash             the page: .sdk-dash-head, .sdk-dash-zone (.sdk-dash-zone-title), .sdk-dash-insights, .sdk-dash-pair, .sdk-dash-parts
      .sdk-insight          a small card: .sdk-insight-title (-icon), .sdk-insight-big (-n, -unit), .sdk-insight-line, .sdk-insight-lines,
                            .sdk-insight-link; data-empty draws its answer quiet
@@ -7174,17 +7168,7 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
      .sdk-door, .sdk-doors a module door (a small button: .sdk-door-icon, .sdk-door-name, the late mark, the shared .sdk-badge); Home's cards
                            use it too */
 /* dashboard:start */
-.sdk-dash[data-tone="gold"] { --space-tone: var(--tint-gold); }
-.sdk-dash[data-tone="blue"] { --space-tone: var(--tint-blue); }
-.sdk-dash[data-tone="green"] { --space-tone: var(--tint-green); }
-.sdk-dash[data-tone="teal"] { --space-tone: var(--tint-teal); }
-.sdk-dash[data-tone="purple"] { --space-tone: var(--tint-purple); }
-.sdk-dash[data-tone="red"] { --space-tone: var(--tint-red); }
-.sdk-dash[data-tone="orange"] { --space-tone: var(--tint-orange); }
-.sdk-dash[data-tone="pink"] { --space-tone: var(--tint-pink); }
 .sdk-dash {
-  --space-tone: var(--text-muted);
-  --space-cover: color-mix(in srgb, var(--space-tone) 18%, var(--surface-card));
   --dash-gap: var(--space-3);
   container: dash / inline-size;
   display: flex;
@@ -7232,7 +7216,7 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
 .sdk-insight-line { margin: 0; color: var(--text-muted); font-size: var(--text-13); line-height: var(--leading-body); }
 .sdk-insight-lines { display: flex; flex-direction: column; gap: var(--space-0); margin: var(--space-1) 0 0; padding: 0; list-style: none; font-size: var(--text-12); font-weight: var(--weight-strong); }
 .sdk-insight-lines li { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; }
-.sdk-insight-lines li::before { content: ""; flex: none; width: 5px; height: 5px; border-radius: var(--radius-small); background: var(--space-tone); transform: translateY(-1px); }
+.sdk-insight-lines li::before { content: ""; flex: none; width: 5px; height: 5px; border-radius: var(--radius-small); background: var(--space-tone, var(--text-muted)); transform: translateY(-1px); }
 .sdk-insight-lines li > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sdk-insight-link { color: inherit; text-decoration: underline; text-decoration-color: var(--edge-hairline); text-underline-offset: 3px; }
 .sdk-insight-link:hover { text-decoration-color: currentColor; }
@@ -7253,7 +7237,7 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
   background: var(--surface-card);
   box-shadow: var(--nav-card-shadow);
 }
-/* The card head, one piece for these cards and a project's card on Today (createCardHead): the tone as a cover inset 4px in the white card,
+/* The card head, one piece for these cards and a project's card on Today (createCardHead): the colour as a cover inset 4px in the white card,
    the picture large and faint off its right edge. The label, the name and the line at the left; the marks beside the label, who is there
    beside the name, and a place for a small chart beside the line. An empty slot takes no room. */
 .sdk-dash-card-head {
@@ -7269,14 +7253,13 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
   border-radius: var(--radius-medium);
   background: var(--space-cover);
 }
-.sdk-dash-card[data-kind="you"] .sdk-dash-card-head { background: color-mix(in srgb, var(--accent-fill) 14%, var(--surface-card)); }
-.sdk-dash-card-picture { position: absolute; top: -10px; right: -8px; font-size: calc(var(--text-40) * 2); line-height: 1; color: color-mix(in srgb, var(--space-tone) 26%, transparent); pointer-events: none; }
-.sdk-dash-card[data-kind="you"] .sdk-dash-card-picture { color: color-mix(in srgb, var(--accent-fill) 22%, transparent); }
+.sdk-dash-card-picture { position: absolute; top: -10px; right: -8px; font-size: calc(var(--text-40) * 2); line-height: 1; color: var(--space-ghost); pointer-events: none; }
 .sdk-dash-card-head > :not(.sdk-dash-card-picture) { position: relative; }
-.sdk-dash-card-eyebrow { grid-area: eyebrow; }
+.sdk-dash-card-eyebrow { grid-area: eyebrow; color: var(--space-muted); } /* on the header, any colour's */
 .sdk-dash-card-title { grid-area: name; min-width: 0; margin: 0; font-family: var(--font-display); font-size: var(--text-22); font-weight: 700; line-height: var(--leading-title); overflow-wrap: anywhere; }
 .sdk-dash-card-sub { grid-area: sub; margin: 0; color: var(--space-muted); font-size: var(--text-13); font-weight: var(--weight-medium); }
 .sdk-dash-card-sub b { color: var(--text-primary); }
+.sdk-dash-card-head:has(> .sdk-dash-card-picture:not([hidden])) > :is(.sdk-dash-card-eyebrow, .sdk-dash-card-sub) { padding-right: calc(var(--text-40) * 2); } /* the label and the line stop before the icon (its size; it lies 8px past the edge); only the name, in the text colour, and the marks, on their own ground, run over it */
 .sdk-dash-card-marks { display: flex; grid-area: marks; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-1) var(--space-2); min-width: 0; }
 .sdk-dash-card-marks > .sdk-badge { background: var(--accent-fill); color: var(--text-on-accent); } /* what needs the person, as the count on the left column's cards */
 .sdk-dash-card-head .sdk-status { background: color-mix(in srgb, var(--surface-card) 82%, var(--space-cover)); } /* a chip reads over any tone and over the picture; its words keep their own colour */

@@ -5045,47 +5045,15 @@
     }
   }
 
-  // A fixed set of named colours (the `named` option of the picker and the field): [{ name, label, value }], a fresh copy. `name` is what
-  // the answer and the page keep (lower case, letters, digits and hyphens), `label` what a person reads, `value` the colour to draw: a
-  // #rrggbb or any CSS colour, a theme token (var(--tint-gold)) included, so the choice follows the theme. At most 16, names unique.
-  function colourNamedCheck(list) {
-    const refuse = () => new TypeError('host.ui.colorPicker: a named colour needs a name, a label and a colour');
-    if (!Array.isArray(list) || !list.length || list.length > 16) throw refuse();
-    const out = [];
-    for (let i = 0; i < list.length; i += 1) {
-      const e = Object.prototype.hasOwnProperty.call(list, i) ? list[i] : undefined;
-      const name = e && typeof e === 'object' && typeof e.name === 'string' ? e.name : '';
-      const label = e && typeof e === 'object' && typeof e.label === 'string' ? e.label.trim() : '';
-      const value = e && typeof e === 'object' && typeof e.value === 'string' ? e.value.trim() : '';
-      if (!/^[a-z][a-z0-9-]{0,30}$/.test(name) || !label || label.length > 40 || /[<>\u0000-\u001f]/.test(label) || !value || value.length > 80 || /[;{}<>]/.test(value)) throw refuse();
-      if (out.some((c) => c.name === name)) throw refuse();
-      out.push({ name, label, value });
-    }
-    return out;
-  }
-  // The colour a named colour's `value` draws as right now, '#rrggbb' (a token follows the theme), read from an element in `where`.
-  function colourNamedHex(value, where) {
-    const probe = document.createElement('span');
-    probe.style.color = value;
-    probe.style.display = 'none';
-    where.appendChild(probe);
-    const drawn = getComputedStyle(probe).color;
-    probe.remove();
-    return colourOfCss(drawn);
-  }
-
   function showColourPicker(o) {
     const opt = o && typeof o === 'object' ? o : {};
     const anchor = opt.anchor && opt.anchor.nodeType === 1 && typeof opt.anchor.getBoundingClientRect === 'function' ? opt.anchor : null;
     const at = opt.at && typeof opt.at === 'object' && Number.isFinite(opt.at.x) && Number.isFinite(opt.at.y) ? { x: opt.at.x, y: opt.at.y } : null;
     if (!anchor && !at) throw new Error('host.ui.colorPicker needs an anchor or a point');
     // No palette: the person's own grid (decisions 22 to 26). A module's palette: its groups, in place of the grid and not editable.
-    // Named colours (`named`): only those colours, one group, and the answer carries the chosen one's name; no area, Hue, Opacity, Hex,
-    // eyedropper, Recent or "+" (a fixed set the page keeps by name).
-    const named = opt.named === undefined ? null : colourNamedCheck(opt.named);
-    const own = opt.palette === undefined && !named;
-    const checked = opt.palette !== undefined && !named ? colourPaletteCheck(opt.palette) : null; // a bad palette throws at once
-    const keeps = opt.opacity !== false && !named;
+    const own = opt.palette === undefined;
+    const palette = own ? null : colourPaletteCheck(opt.palette);
+    const keeps = opt.opacity !== false;
     const label = typeof opt.label === 'string' && opt.label.trim() ? opt.label.trim().slice(0, 80) : 'Colour';
     const onInput = typeof opt.onInput === 'function' ? opt.onInput : null;
     // The same call again while it is open closes it (null): the same anchor element, or the same point (a toolbar button pressed
@@ -5117,11 +5085,6 @@
       // What had the focus before the picker took it: in a module in the page the element inside its shadow root, not the root's host.
       const opener = (env.root !== document && env.root.activeElement) || document.activeElement;
       const uid = `sdk-cp-${++colourSeq}`;
-      // Named colours drawn as they are now (a theme token follows the theme), as one group with no heading.
-      const drawn = named ? named.map((n) => ({ name: n.label, color: colourNamedHex(n.value, container) || '#808080', key: n.name })) : null;
-      const palette = named ? [{ heading: '', colours: drawn.map(({ name, color }) => ({ name, color })) }] : checked;
-      const keyOf = (hexColour) => { const d = drawn && drawn.find((c) => c.color === hexColour); return d ? d.key : null; };
-      const chosenKey = named ? (named.some((n) => n.name === opt.value) ? opt.value : null) : null;
       const names = new Map();
       for (const g of own ? [{ colours: COLOUR_GRID_START }] : palette) for (const c of g.colours) if (!names.has(c.color)) names.set(c.color, c.name);
       // The grid as last seen (the starting colours, not editable, until the page answers).
@@ -5129,10 +5092,10 @@
       const gridList = () => (grid.colors || COLOUR_GRID_START.map((c) => ({ color: c.color, opacity: c.opacity })));
       const editable = () => Boolean(own && grid.editable);
       // The person's Recent colours as last seen (none until the page answers); recent: false leaves them out.
-      const showsRecent = opt.recent !== false && !named;
+      const showsRecent = opt.recent !== false;
       let recentList = showsRecent && colourRecentSeen ? colourRecentSeen.colors || [] : [];
 
-      const startHex = (named ? (chosenKey ? drawn.find((c) => c.key === chosenKey).color : null) : colourClean(opt.value)) || (own ? (colourGridOrder(gridList())[0] || COLOUR_GRID_START[0]).color : palette[0].colours[0].color);
+      const startHex = colourClean(opt.value) || (own ? (colourGridOrder(gridList())[0] || COLOUR_GRID_START[0]).color : palette[0].colours[0].color);
       let hsv = colourToHsv(startHex);
       let hex = startHex;
       let alpha = keeps ? colourOpacity(opt.opacity === undefined ? 100 : opt.opacity) : 100;
@@ -5141,7 +5104,6 @@
       let dropping = false;
       let mine = null; // this picker's own entry as the open menu (openMenu), once it is open
       let sent = `${hex}/${alpha}`;
-      let picked = Boolean(chosenKey); // named colours: a colour is chosen (none is while the field holds none)
       let touched = false; // the person changed the colour or the opacity since it opened
 
       const pop = make('div', 'sdk-popover sdk-popover-dense sdk-picker-pop sdk-cp');
@@ -5174,11 +5136,11 @@
       const hue = slider('sdk-cp-hue', 'Hue', 359);
       // Opacity only where it is kept: where it is not, there is no slider at all (what cannot be set is not shown).
       const opac = keeps ? slider('sdk-cp-alpha', 'Opacity', 100) : null;
-      if (!named) pop.append(area, hue);
+      pop.append(area, hue);
       if (opac) pop.appendChild(opac);
       else pop.classList.add('sdk-cp-solid');
 
-      // The row: the colour as it is, the hex, and the eyedropper (not with named colours).
+      // The row: the colour as it is, the hex, and the eyedropper.
       const row = make('div', 'sdk-cp-row');
       const current = make('span', 'sdk-cp-current');
       current.setAttribute('aria-hidden', 'true');
@@ -5201,7 +5163,7 @@
       const error = make('p', 'sdk-error sdk-cp-error');
       error.id = `${uid}-error`;
       error.setAttribute('aria-live', 'polite');
-      if (!named) pop.append(row, error);
+      pop.append(row, error);
 
       // The swatches, each group one radio group (one Tab stop, the arrows inside). The person's grid: one group with no headings, sorted
       // by colour, a "+" at its end where it can be edited (the next Tab stop). A module's palette: its groups under their headings.
@@ -5215,7 +5177,7 @@
         b.setAttribute('aria-checked', 'false');
         const said = c.label || c.name || c.color;
         b.setAttribute('aria-label', said);
-        b.dataset.tip = c.name && !named ? `${c.name}, ${c.color}` : said;
+        b.dataset.tip = c.name ? `${c.name}, ${c.color}` : said;
         b.dataset.color = c.color;
         if (c.opacity !== undefined) {
           b.dataset.opacity = String(c.opacity);
@@ -5263,7 +5225,7 @@
       if (own) drawGrid();
       // Recent: one group, drawn again when the page's answer differs; hidden while it is empty. Each colour carries its opacity, named
       // by its name in what this picker shows (at 100), else by its hex, with the percent below 100.
-      const recentGroup = showsRecent && !named ? swatchGroup('Recent', []) : null;
+      const recentGroup = showsRecent ? swatchGroup('Recent', []) : null;
       const drawRecent = () => {
         if (!recentGroup) return;
         const cells = make('div', 'sdk-swatch-grid');
@@ -5317,14 +5279,14 @@
           // The chosen one: a grid swatch of this colour at this opacity, else the first of this colour (a palette or Recent swatch has
           // no opacity of its own).
           const exact = cells.find((b) => b.dataset.color === hex && b.dataset.opacity !== undefined && Number(b.dataset.opacity) === alpha);
-          const chosen = named && !picked ? null : exact || cells.find((b) => b.dataset.color === hex) || null;
+          const chosen = exact || cells.find((b) => b.dataset.color === hex) || null;
           for (const b of cells) { const on = b === chosen; b.setAttribute('aria-checked', String(on)); if (on && !stop) stop = b; }
           const focused = cells.find((b) => b.tabIndex === 0 && b === ((env.root && env.root.activeElement) || document.activeElement));
           stop = focused || stop || cells[0];
           for (const b of cells) b.tabIndex = b === stop ? 0 : -1;
         }
       };
-      const answer = () => (named ? { ...colourAnswer(hex, 100, false), name: keyOf(hex) } : colourAnswer(hex, alpha, keeps));
+      const answer = () => colourAnswer(hex, alpha, keeps);
       const changed = (from) => {
         paint(from);
         const key = `${hex}/${alpha}`;
@@ -5456,7 +5418,6 @@
           const b = e.target.closest('.sdk-swatch');
           if (!b || !g.contains(b)) return;
           if (keeps && b.dataset.opacity !== undefined) alpha = colourOpacity(Number(b.dataset.opacity)); // a grid colour answers its own opacity
-          picked = true;
           setHex(b.dataset.color);
           finish(true);
         });
@@ -5676,7 +5637,7 @@
         first.addEventListener('blur', back);
         first.addEventListener('pointerover', back); // before the tooltip's own listener on the document, so a hover shows it
       }
-      const take = first || (named ? gridGroup.querySelector('.sdk-swatch[tabindex="0"]') : hexIn);
+      const take = first || hexIn;
       take.focus({ preventScroll: true });
       // A module in its frame: the press that opened this was in the page (its toolbar), and a browser keeps the keyboard there
       // until the page gives the frame the focus, so the focus above did not take. The host focuses the frame; then this focuses again.
@@ -5703,7 +5664,7 @@
         if (e.key !== 'Tab') return;
         const now = active();
         if (!now || !pop.contains(now)) return;
-        const stops = [area, hue, opac, hexIn, dropper.hidden ? null : dropper, gridGroup.querySelector('.sdk-swatch[tabindex="0"]'), plus && plus.isConnected ? plus : null, ...groups.slice(1).map((g) => g.querySelector('.sdk-swatch[tabindex="0"]'))].filter((x) => x && pop.contains(x));
+        const stops = [area, hue, opac, hexIn, dropper.hidden ? null : dropper, gridGroup.querySelector('.sdk-swatch[tabindex="0"]'), plus && plus.isConnected ? plus : null, ...groups.slice(1).map((g) => g.querySelector('.sdk-swatch[tabindex="0"]'))].filter(Boolean);
         const i = stops.indexOf(now);
         if (now === pop) { e.preventDefault(); stops[e.shiftKey ? stops.length - 1 : 0].focus(); return; } // after a press on a part with no focus
         if (e.shiftKey && i === 0) { e.preventDefault(); stops[stops.length - 1].focus(); } else if (!e.shiftKey && i === stops.length - 1) { e.preventDefault(); stops[0].focus(); }
@@ -5769,10 +5730,8 @@
     if (!input || input.nodeType !== 1 || input.tagName !== 'INPUT') throw new Error('host.ui.colorField needs an <input>');
     const opt = o && typeof o === 'object' ? o : {};
     // A module's palette, or (none given) the person's grid, whose starting colours carry the names.
-    // `named`: a fixed set of named colours; the input then holds the chosen one's NAME (or nothing), not a hex, and there is no opacity.
-    const named = opt.named !== undefined ? colourNamedCheck(opt.named) : null;
-    const palette = named ? [{ heading: '', colours: named.map((n) => ({ name: n.label, color: '#808080' })) }] : opt.palette !== undefined ? colourPaletteCheck(opt.palette) : [{ heading: '', colours: COLOUR_GRID_START }];
-    const keeps = opt.opacity !== false && !named;
+    const palette = opt.palette !== undefined ? colourPaletteCheck(opt.palette) : [{ heading: '', colours: COLOUR_GRID_START }];
+    const keeps = opt.opacity !== false;
     let alpha = keeps ? colourOpacity(opt.opacity === undefined ? 100 : opt.opacity) : 100;
     const names = new Map();
     for (const g of palette) for (const c of g.colours) if (!names.has(c.color)) names.set(c.color, c.name);
@@ -5801,21 +5760,13 @@
     }
     // What the input holds ('#rrggbb', or null when it holds no colour), and what the trigger shows (the palette's or the starting
     // grid's first colour then).
-    const held = () => (named ? (named.some((n) => n.name === input.value) ? input.value : null) : colourClean(input.value));
-    const value = () => held() || (named ? named[0].name : palette[0].colours[0].color);
+    const held = () => colourClean(input.value);
+    const value = () => held() || palette[0].colours[0].color;
     // `none`: the words the chip's name and tooltip say while the input holds no colour (an empty, checked swatch then), for a field
     // where no colour is a choice the page offers beside it ("No colour"); set('') then empties the field. Without it the chip shows
     // the first colour.
     const none = typeof opt.none === 'string' ? opt.none.trim().slice(0, 40) : '';
     const show = (c) => {
-      if (named) {
-        const n = named.find((x) => x.name === c) || named[0];
-        sw.removeAttribute('data-none');
-        sw.style.setProperty('--sw', n.value); // the theme's own colour, so the chip follows light and dark
-        trigger.dataset.tip = n.label;
-        trigger.setAttribute('aria-label', `${label}, ${n.label}. Change it`);
-        return;
-      }
       sw.removeAttribute('data-none');
       sw.style.setProperty('--sw', c);
       trigger.title = c;
@@ -5838,10 +5789,10 @@
     // pick ends with nothing chosen after it was called, once more with what the field holds, so what was shown live goes back.
     const live = typeof opt.onInput === 'function' ? opt.onInput : null;
     let shownLive = false;
-    const tellLive = (a) => { if (!live) return; shownLive = true; try { live(named ? { name: a.name, color: a.color, opacity: a.opacity } : { color: a.color, opacity: a.opacity }); } catch (err) { console.error(err); } };
+    const tellLive = (a) => { if (!live) return; shownLive = true; try { live({ color: a.color, opacity: a.opacity }); } catch (err) { console.error(err); } };
     const open = () => {
       if (input.matches(':disabled') && !opened) return Promise.resolve(null); // a disabled input, or one in a disabled fieldset
-      const asked = showColourPicker({ anchor: trigger, value: named ? held() || '' : value(), opacity: keeps ? alpha : false, palette: !named && opt.palette !== undefined ? palette : undefined, named: named || undefined, recent: opt.recent, label, onInput: (a) => { show(named ? a.name : a.color); tellLive(a); } });
+      const asked = showColourPicker({ anchor: trigger, value: value(), opacity: keeps ? alpha : false, palette: opt.palette !== undefined ? palette : undefined, recent: opt.recent, label, onInput: (a) => { show(a.color); tellLive(a); } });
       if (opened) return asked; // the same trigger again: that was the toggle, the picker is closed
       opened = true;
       shownLive = false;
@@ -5849,17 +5800,17 @@
       return asked.then((a) => {
         opened = false;
         trigger.setAttribute('aria-expanded', 'false');
-        if (!a) { showHeld(); if (shownLive) tellLive(named ? { name: value(), color: '', opacity: 100 } : { color: value(), opacity: alpha }); return null; }
-        const moved = named ? a.name !== held() : a.color !== held(); // an empty field takes any answer, the palette's first colour too
+        if (!a) { showHeld(); if (shownLive) tellLive({ color: value(), opacity: alpha }); return null; }
+        const moved = a.color !== held(); // an empty field takes any answer, the palette's first colour too
         const faded = a.opacity !== alpha;
         alpha = a.opacity;
         if (moved) {
-          input.value = named ? a.name : a.color;
+          input.value = a.color;
           input.dispatchEvent(new Event('input', { bubbles: true }));
           input.dispatchEvent(new Event('change', { bubbles: true }));
         }
         showHeld();
-        if ((moved || faded) && typeof opt.onChange === 'function') { try { opt.onChange(named ? { name: a.name, color: a.color, opacity: a.opacity } : { color: a.color, opacity: a.opacity }); } catch (err) { console.error(err); } }
+        if ((moved || faded) && typeof opt.onChange === 'function') { try { opt.onChange({ color: a.color, opacity: a.opacity }); } catch (err) { console.error(err); } }
         return a;
       });
     };
@@ -5871,7 +5822,7 @@
       // Shows a colour without telling anyone (no events, no onChange); anything that is not a hex is ignored, but '' empties a field
       // made with `none`.
       set: (c) => {
-        const x = named ? (named.some((n) => n.name === c) ? c : null) : colourClean(c);
+        const x = colourClean(c);
         if (!x && !(none && c === '')) return false;
         input.value = x || '';
         showHeld();
@@ -6554,11 +6505,6 @@
       // is for showing live only, as the picker's: each change while it is open, and once more with the field's own colour when the
       // pick ends with nothing chosen, so a preview goes back. Save on the input's change (or onChange), never on onInput.
       //   colorField(input, { palette?, opacity?, recent?, label?, none?, onChange?, onInput? }) -> { value, set(hex), open(), close(), destroy() }
-      // named: [{ name, label, value }] (on colorPicker and colorField): a fixed set of named colours, up to 16, in place of the grid. `name`
-      // is what is kept (lower case), `label` what a person reads, `value` the colour drawn: a #rrggbb or a theme token such as
-      // 'var(--tint-gold)', so it follows the theme. The picker shows only those swatches (no area, Hue, Opacity, Hex, eyedropper or
-      // Recent) and the answer is { color, opacity: 100, name }. A field then holds the NAME in its input, set('name') takes one, and
-      // onChange gets { name, color, opacity }. A name not in the list is no choice (the field shows `none` words, or the first colour).
       // none: the words shown while the input holds no colour ("No colour"; an empty swatch); set('') then empties it. Anything but an input throws "host.ui.colorField needs an <input>".
       colorField: (input, o) => colourField(input, o),
       // A view or filter switch, drawn in the toolbar (see host.toolbar.set) -- its most common tool, so
@@ -9523,5 +9469,5 @@
     }
     return colourPage.ui;
   };
-  global.hostColour = { field: (input, o) => colourUi().colorField(input, o), picker: (o) => colourUi().colorPicker(o), palette: COLOUR_GRID_START, paintTag }; // palette: the 24 starting colours, read only (frozen); paintTag(el, color): a tag chip's colour
+  global.hostColour = { field: (input, o) => colourUi().colorField(input, o), picker: (o) => colourUi().colorPicker(o), palette: COLOUR_GRID_START, paintTag, readableOn: colourReadableOn }; // palette: the 24 starting colours, read only (frozen); paintTag(el, color): a tag chip's colour; readableOn(fill): host.util.readableOn
 })(window);

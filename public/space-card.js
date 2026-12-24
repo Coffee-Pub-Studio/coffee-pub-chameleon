@@ -3,7 +3,7 @@
 // Nothing draws a project card or deck by hand: the left column, and the Design System page, call these.
 //
 // A space is plain data: { id, name, tone, mark, icon, line, needs, count, here, faces, inCall, href }
-//   tone    one of TONES (the space's resolved colour; the server sends it, `tone` on a space)
+//   tone    '#rrggbb', the space's resolved colour (the server sends it, `tone` on a space); paintSpaceTone sets it on what is drawn
 //   mark    the space's picture URL (a path or a URL), else a letter, else the name's first letter
 //   icon    the space's icon id ("hammer"), faint in a cover card; optional. An id is a name in the admin's icon list, not always a
 //           solid Font Awesome name (the list holds brand and regular icons), so the caller says what draws it: `iconClasses` in the options
@@ -15,7 +15,31 @@
 // Options: { onOpen, folded, iconClasses, row }. `row` draws the card as a deck row (drawSpaceDeckRow). `iconClasses(id)` gives the full class list for an icon id (brand.js's iconClasses, which
 // reads the admin's icon list); without it a plain solid name is assumed, as on the Design System page, which has no list.
 
-export const TONES = ['gold', 'blue', 'green', 'teal', 'purple', 'red', 'orange', 'pink'];
+// A space's colour, set on what draws it (a card, a mark, a card head's card, the Dashboard): the one place that does. The recipe is
+// system.css's (the spacecard block): --space-tone is the colour, --space-ink the initial's white or near-black on it. Anything but a
+// '#rrggbb' clears both, and the thing draws neutral. Answers the element.
+const COLOUR = /^#[0-9a-f]{6}$/i;
+export const isSpaceTone = (tone) => typeof tone === 'string' && COLOUR.test(tone);
+export function paintSpaceTone(el, tone) {
+  if (!isSpaceTone(tone)) {
+    el.style.removeProperty('--space-tone');
+    el.style.removeProperty('--space-ink');
+    return el;
+  }
+  const hex = tone.toLowerCase();
+  el.style.setProperty('--space-tone', hex);
+  const ink = globalThis.hostColour?.readableOn(hex).color; // from the page's /sdk/host.js, which every page with a card loads
+  if (ink) el.style.setProperty('--space-ink', ink);
+  return el;
+}
+
+// The quick picks: the eight colours of the theme showing now, in the mode showing now (style.css's --tint-*, which follow the theme's
+// own --tone-*), as [{ name, color }]. A picked one is kept as its colour, so it stays when the theme changes.
+const TINT_NAMES = ['gold', 'blue', 'green', 'teal', 'purple', 'red', 'orange', 'pink'];
+export function themeTones(root = document.documentElement) {
+  const css = getComputedStyle(root);
+  return TINT_NAMES.map((n) => ({ name: n[0].toUpperCase() + n.slice(1), color: css.getPropertyValue(`--tint-${n}`).trim().toLowerCase() })).filter((c) => isSpaceTone(c.color));
+}
 
 const PICTURE = /^(\/|https?:|data:|blob:)/;
 export const isPicture = (mark) => typeof mark === 'string' && PICTURE.test(mark);
@@ -55,11 +79,11 @@ function el(tag, cls, text) {
 }
 const hidden = (e) => { e.setAttribute('aria-hidden', 'true'); return e; };
 
-// The mark: the picture, else the letter on the space's tone. `size` is 'sm' (22px, a deck row), '' (28px) or 'lg' (34px).
+// The mark: the picture, else the letter on the space's colour. `size` is 'sm' (22px, a deck row), '' (28px) or 'lg' (34px).
 // The badge and the green dot are drawn always and show only when the list is folded, as the mark itself does.
 export function drawSpaceMark(p, { size = '' } = {}) {
   const m = hidden(el('span', `sdk-space-mark${size ? ` sdk-space-mark-${size}` : ''}`));
-  if (TONES.includes(p.tone)) m.dataset.tone = p.tone;
+  paintSpaceTone(m, p.tone);
   if (isPicture(p.mark)) {
     const img = el('img');
     img.src = p.mark;
@@ -100,7 +124,7 @@ function hereNow(p, cls, faces = []) {
 export function drawSpaceCard(p, opts = {}) {
   const row = Boolean(opts.row);
   const li = el('li', `sdk-space-card${row ? ' sdk-space-deck-row' : ''}`);
-  if (TONES.includes(p.tone)) li.dataset.tone = p.tone;
+  paintSpaceTone(li, p.tone);
   li.dataset.spaceId = p.id;
   const a = link('sdk-space-card-link', p, opts);
   const cover = el('span', 'sdk-space-card-cover');

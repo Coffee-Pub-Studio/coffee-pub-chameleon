@@ -46,6 +46,15 @@ const test = async (name, fn) => {
 };
 
 // --- the visits record -------------------------------------------------------------------------------------------------
+await test('the cards\' heads are one recipe (plan-left-nav-cards.md, "The one recipe"): the cover and the faint icon, the You card only sets its colour', () => {
+  const css = fs.readFileSync(new URL('../public/sdk/system.css', import.meta.url), 'utf8');
+  assert.equal(css.match(/--space-cover:/g).length, 1, '--space-cover is written once');
+  assert.equal(css.match(/--space-ghost:/g).length, 1, '--space-ghost is written once');
+  assert.match(css, /\n\.sdk-dash-card-head \{[^}]*background: var\(--space-cover\);/);
+  assert.match(css, /\n\.sdk-dash-card-picture \{[^}]*color: var\(--space-ghost\);/);
+  assert.deepEqual([...css.matchAll(/data-kind="you"\][^{]*\{[^}]*\}/g)].map((m) => m[0]), ['data-kind="you"] { --space-tone: var(--accent-fill); }']);
+});
+
 await test('visits: left is stored and read back; entering settles a lost leave mark; since is null on a first visit', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-dash-visits-'));
   let clock = 1000;

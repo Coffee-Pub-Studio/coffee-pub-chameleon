@@ -575,27 +575,29 @@ try {
     if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, 'layouts-moderator-1280.png'), await tab.shoot(false)); }
   });
 
-  // The space's colour (plan-left-nav-cards.md, step 4): the shared colour picker on eight named colours and a preview, an owner's on Basics and a moderator's on Layout, saved
+  // The space's colour (plan-left-nav-cards.md, step 4): the full shared colour picker and a preview, an owner's on Basics and a moderator's on Layout, saved
   // as `tone`, kept after a reload; a member has no Set up and so no colour.
-  await test('Colour: an owner and a moderator see the colour chip and a preview, pick one of eight named colours in the shared picker, save it and see it after a reload; a member has none', async () => {
+  await test('Colour: an owner and a moderator see the colour chip and a preview, pick a quick pick or type any colour in the full shared picker, save it and see it after a reload; a member has none', async () => {
     const toneOf = async (as) => (await fetch(`${server.base}/api/spaces/${ctx.trip}`, { headers: { cookie: cookieOf(as) } }).then((r) => r.json())).space.tone;
-    // The field: the shared picker's chip, its input holding the tone's name (empty while "Use the default" waits for Save).
+    // The field: the shared picker's chip, its input holding '#rrggbb' (empty while "Use the default" waits for Save).
     const swatches = (tab) => tab.eval(`(() => { const g = document.getElementById('setup-tone'); return g ? { chip: Boolean(document.querySelector('.setup-tone-field > .sdk-picker')), checked: g.value ? [g.value] : [], cover: Boolean(document.querySelector('#setup-tone-preview .sdk-space-covers > .sdk-space-card')), deck: Boolean(document.querySelector('#setup-tone-preview .sdk-space-deck-row')), inert: document.getElementById('setup-tone-preview').inert } : null; })()`);
-    const pickOther = async (tab, tab_) => {
-      const now = (await swatches(tab)).checked[0];
-      const to = now === 'teal' ? 'orange' : 'teal';
+    const pickOther = async (tab, tab_, typed) => {
       await showTab(tab, tab_);
       await tab.eval(`document.querySelector('.setup-tone-field > .sdk-picker').click()`);
       await sleep(200);
-      await tab.eval(`document.querySelector('.sdk-cp .sdk-swatch[aria-label="${to[0].toUpperCase() + to.slice(1)}"]').click()`);
+      const now = (await swatches(tab)).checked[0];
+      // A typed hex (any colour), else the first quick pick that is not the colour now.
+      const to = typed || await tab.eval(`[...document.querySelectorAll('.sdk-cp .sdk-swatch')].map((b) => b.dataset.color).find((c) => c !== ${JSON.stringify(now)})`);
+      if (typed) await tab.eval(`(() => { const i = document.querySelector('.sdk-cp-hexin'); i.focus(); i.value = ${JSON.stringify(typed.toUpperCase())}; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()`);
+      else await tab.eval(`document.querySelector('.sdk-cp .sdk-swatch[data-color="${to}"]').click()`);
       await sleep(200);
       assert.deepEqual((await swatches(tab)).checked, [to], 'the pick is the one chosen');
-      assert.equal(await tab.eval(`document.querySelector('#setup-tone-preview .sdk-space-card').dataset.tone`), to, 'the preview follows the pick');
+      assert.equal(await tab.eval(`document.querySelector('#setup-tone-preview .sdk-space-card').style.getPropertyValue('--space-tone')`), to, 'the preview follows the pick');
       await tab.click('#setup-save');
       await sleep(1500);
       return to;
     };
-    for (const [as, section] of [['admin', 'details'], ['mia', 'layout']]) {
+    for (const [as, section, typed] of [['admin', 'details', '#ffff00'], ['mia', 'layout', '']]) {
       const tab = await inSpace(as, 1280);
       await openSetup(tab);
       await showTab(tab, section);
@@ -605,22 +607,24 @@ try {
       assert.equal(first.checked.length, 1, 'the current one is chosen, the default too');
       await tab.eval(`document.querySelector('.setup-tone-field > .sdk-picker').click()`);
       await sleep(200);
-      const shown = await tab.eval(`(() => { const p = document.querySelector('.sdk-cp'); return p ? { names: [...p.querySelectorAll('.sdk-swatch')].map((b) => b.getAttribute('aria-label')), hex: Boolean(p.querySelector('.sdk-cp-hexin')), area: Boolean(p.querySelector('.sdk-cp-area')) } : null; })()`);
+      const shown = await tab.eval(`(() => { const p = document.querySelector('.sdk-cp'); return p ? { names: [...p.querySelectorAll('.sdk-swatch')].slice(0, 8).map((b) => b.getAttribute('aria-label')), colours: [...p.querySelectorAll('.sdk-swatch')].slice(0, 8).map((b) => b.dataset.color), theme: ['gold', 'blue', 'green', 'teal', 'purple', 'red', 'orange', 'pink'].map((t) => getComputedStyle(document.documentElement).getPropertyValue('--tint-' + t).trim().toLowerCase()), opacity: Boolean(p.querySelector('.sdk-cp-alpha')), hue: Boolean(p.querySelector('.sdk-cp-hue')), hex: Boolean(p.querySelector('.sdk-cp-hexin')), area: Boolean(p.querySelector('.sdk-cp-area')) } : null; })()`);
       assert.ok(shown, 'the chip opens the shared picker');
-      assert.deepEqual(shown.names, ['Gold', 'Blue', 'Green', 'Teal', 'Purple', 'Red', 'Orange', 'Pink'], 'eight swatches named by their tone');
-      assert.equal(shown.hex || shown.area, false, 'no free colour: no area, no hex');
+      assert.deepEqual(shown.names, ['Gold', 'Blue', 'Green', 'Teal', 'Purple', 'Red', 'Orange', 'Pink'], 'the eight quick picks');
+      assert.deepEqual(shown.colours, shown.theme, 'the quick picks are the theme\'s own eight, as they show now');
+      assert.ok(shown.area && shown.hue && shown.hex, 'any colour: the area, Hue and Hex');
+      assert.equal(shown.opacity, false, 'no Opacity');
       await tab.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
       await sleep(200);
       assert.ok(first.cover && first.deck && first.inert, 'a cover card and a deck row, not reachable by keyboard');
       assert.equal(await tab.eval(`Boolean(document.querySelector('#setup-tone-default'))`), true, 'Use the default');
-      const to = await pickOther(tab, section);
+      const to = await pickOther(tab, section, typed);
       assert.equal(await toneOf('admin'), to, `${as}'s pick is stored`);
       const again = await inSpace(as, 1280);
       await openSetup(again);
       await showTab(again, section);
       assert.deepEqual((await swatches(again)).checked, [to], 'a reload shows the saved colour');
     }
-    // Use the default clears it: the answer is the default again, still one of the eight.
+    // Use the default clears it: the answer is the default again, a colour from the server.
     const clear = await inSpace('admin', 1280);
     await openSetup(clear);
     await showTab(clear, 'details');

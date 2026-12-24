@@ -5,7 +5,7 @@
 // The data is the server's read as it comes, GET /api/spaces/:id/dashboard (server/space-dashboard.js has the whole shape):
 //   { day, since, head, insights: { stands, changed, next }, you, project, wide, tail }
 // and a few things the page knows about the space: { name, tone, icon, spaceWord }:
-//   name       the space's name; tone one of the eight tones (space-card.js TONES); icon a Font Awesome name (the faint picture on the
+//   name       the space's name; tone its colour, '#rrggbb' (space-card.js paintSpaceTone); icon a Font Awesome name (the faint picture on the
 //              Project card's cover)
 //   spaceWord  the template's space word for the Project card's title ("Project", "Trip"); word('space') without it
 // Options, for every draw: { onOpen(target, event), burndown(el, options), iconClasses(name), portraitUrl(key), profileUrl(key), workspaceName(id), now }
@@ -21,8 +21,7 @@
 
 import { createFaceStack } from '/space-people.js';
 import { word } from '/words.js';
-
-export const TONES = ['gold', 'blue', 'green', 'teal', 'purple', 'red', 'orange', 'pink'];
+import { paintSpaceTone } from '/space-card.js';
 
 // ---- small helpers ----
 function el(tag, cls, text) {
@@ -321,13 +320,13 @@ export function drawDoors(doors, opts = {}) {
 }
 
 // ---- the card head: one piece for the Dashboard's You and Project cards and for a project's card on Today (public/space.js) ----
-// A small label, the name in the display face and an optional line under it, on the project's tone (--space-cover), inset 4px in the white
+// A small label, the name in the display face and an optional line under it, on the project's colour (--space-cover), inset 4px in the white
 // card, with the project's icon large and faint off its right edge. At its right end, three slots, each drawn only when it holds something:
 //   marks   what the page puts there (`marks`, an element: You're here, the made mark with Keep), after the count of what needs the person
 //   who     who is there now: a camera while a call is live, up to HEAD_FACES faces, then "+N" for the rest. Never a number of its own
 //   glance  room for a small chart at a glance; nothing is drawn in it yet
 // In a card under 440px wide the marks and the faces take a row of their own under the name, so the name is never squeezed.
-// The card around it is the query container `dash-card` and gives the tone (--space-tone, --space-cover).
+// The card around it is the query container `dash-card` and gives the colour (--space-tone; system.css makes --space-cover and --space-ghost from it).
 // opts: { tag, portraitUrl(key), profileUrl(key) }; `tag` is the name's element, an h4 without it.
 // Answers { el, marks, glance, draw(d) }; draw may be called again (the faces keep their pictures). d: { eyebrow, name, sub, icon, needs, here,
 // inCall, faces }: sub is a node or null, icon the full icon classes, faces [{ key, name }], here how many are there (faces is the first of them).
@@ -383,7 +382,7 @@ export function createCardHead({ tag = 'h4', portraitUrl, profileUrl } = {}) {
 function cardFrame(kind, d, opts, tone) {
   const card = el('section', 'sdk-dash-card');
   card.dataset.kind = kind;
-  if (TONES.includes(tone)) card.dataset.tone = tone;
+  if (tone) paintSpaceTone(card, tone);
   const head = createCardHead(opts);
   head.draw(d);
   const body = el('div', 'sdk-dash-card-body');
@@ -553,7 +552,6 @@ export function drawProjectCard(project, space = {}, opts = {}) {
 export function drawDashHead(head, space = {}, project = {}, opts = {}) {
   const h = head || {};
   const box = el('header', 'sdk-dash-head');
-  if (TONES.includes(space.tone)) box.dataset.tone = space.tone;
   const text = el('div', 'sdk-dash-head-text');
   const title = el('h2', 'sdk-dash-head-name', space.name || '');
   title.tabIndex = -1;
@@ -771,7 +769,7 @@ export function drawDash(data, space = {}, opts = {}) {
   const d = data || {};
   const o = { ...opts, today: d.day, here: d.head && d.head.here, inCall: d.head && d.head.inCall, faces: d.head && d.head.faces };
   const root = el('div', 'sdk-dash');
-  if (TONES.includes(space.tone)) root.dataset.tone = space.tone;
+  paintSpaceTone(root, space.tone);
   root.setAttribute('role', 'region');
   root.setAttribute('aria-label', `${space.name || ''} dashboard`);
   root.append(drawDashHead(d.head, space, d.project, o));

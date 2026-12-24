@@ -40,7 +40,7 @@
 // data side, what the places and the projects are, is public/left-column.js's); this piece owns the structure, its name and the
 // controls it draws itself. Colours are the theme's tokens (style.css, "the left nav"; system.css's spacecard block). Its code
 // name is `space-nav`, its word "left nav", never "rail" (the chat column's fold is the rail).
-import { drawSpaceCard, drawSpaceCovers, drawSpaceDeck, drawSpaceDeckRow } from './space-card.js';
+import { drawSpaceCard, drawSpaceCovers, drawSpaceDeck, drawSpaceDeckRow, paintSpaceTone } from './space-card.js';
 
 // The fold, remembered in this browser for every space (plan-left-nav-layout.md, "Folding"): { folded: true|false }, written
 // only by a press on the fold or open button.
@@ -339,7 +339,7 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
       const old = currentCard.querySelector('.sdk-space-card-link');
       const had = doc.activeElement === old;
       old.replaceWith(link);
-      if (fresh.dataset.tone) currentCard.dataset.tone = fresh.dataset.tone; else delete currentCard.dataset.tone;
+      paintSpaceTone(currentCard, p.tone);
       currentCard.dataset.spaceId = p.id;
       if (had) link.focus();
     }
