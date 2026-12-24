@@ -101,7 +101,6 @@
 
 const { zoneOk, wallOf } = require('./busy-times');
 const rules = require('./today-rules');
-const { spaceTone } = require('./tints');
 const { AiError } = require('./ai');
 const { MAX_BRIEF_ROWS, BRIEF_TEXT } = require('./prompts/inputs');
 const { makeWalk, occurrences, shown } = require('./today-walk');
@@ -115,7 +114,7 @@ const BRIEF_EVERY_MS = 30 * 1000; // one Brief me a person in this time
 
 function mountToday(app, deps) {
   const {
-    word, currentUser, serverZone, visits, homeSpacesOf, bellList, spaceEntry, lobby, spaceIcon,
+    word, currentUser, serverZone, visits, homeSpacesOf, bellList, spaceEntry, lobby, spaceIcon, spaceTone,
     brief = null, agentOf = () => null,
   } = deps;
   // The walk over the person's objects (server/today-walk.js), shared with the Dashboard (server/space-dashboard.js).

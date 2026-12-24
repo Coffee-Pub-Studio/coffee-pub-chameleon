@@ -25,7 +25,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const door = require('../server/guest-door.js');
 const spaceAccess = require('../server/space-access.js');
-const { spaceTone } = require('../server/tints.js');
+const { spaceTone, tonesOf } = require('../server/tints.js');
+const { DEFAULT_THEME } = require('../server/store.js');
 const { AccessRequests, AccessRequestError, readLimits } = require('../server/access-requests.js');
 let n = 0;
 let failed = 0;
@@ -323,7 +324,7 @@ try {
 
   await test('a request-access space shows a stranger its id, name, picture flag, description and colour, and nothing else', async () => {
     // `tone`: the colour the switcher draws it in (plan-left-nav-cards.md, "The stored colour": presence carries it for a space they may ask to enter).
-    const expect = { id: ids.req, name: 'Secret Trip', description: '<img src=x onerror=alert(1)> Where we go', hasImage: false, request: 'request', tone: spaceTone({ id: ids.req }) };
+    const expect = { id: ids.req, name: 'Secret Trip', description: '<img src=x onerror=alert(1)> Where we go', hasImage: false, request: 'request', tone: spaceTone({ id: ids.req }, tonesOf(DEFAULT_THEME.dark, 'dark')) };
     const list = await A.call('GET', '/api/spaces', { token: tokens.out1 });
     assert.equal(list.status, 200);
     const mine = list.json.spaces.filter((s) => s.id === ids.req);

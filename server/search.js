@@ -43,7 +43,6 @@
 'use strict';
 
 const { wallOf, dayStart, addDays } = require('./busy-times');
-const { spaceTone } = require('./tints');
 const { personGate } = require('./person-gate');
 const { makeWalk, onePerPair, ymdMs, msOf, YMD, SCAN_MAX, WEEK_DAYS } = require('./today-walk');
 
@@ -174,7 +173,7 @@ const shownTime = (v) => (typeof v === 'number' ? new Date(v).toISOString() : v)
 const validTime = (v) => v !== undefined && (typeof v !== 'number' || Math.abs(v) <= 8.64e15);
 
 function mountSearch(app, deps) {
-  const { word, visits, homeSpacesOf, spaceIcon, serverZone, shownModule, kindNameOf, scanMax = SCAN_MAX } = deps;
+  const { word, visits, homeSpacesOf, spaceIcon, spaceTone, serverZone, shownModule, kindNameOf, scanMax = SCAN_MAX } = deps;
   const { walk } = makeWalk(deps);
   const personOf = personGate(deps, { guest: () => 'Search is for people with an account.', key: 'The access key has no search. Sign in to search.', agent: 'Search is for people with an account.' });
 

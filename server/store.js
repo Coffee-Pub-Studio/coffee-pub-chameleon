@@ -34,7 +34,7 @@ const aiPolicy = require('./ai-policy');
 const { applyCallPatch, resolveCall } = require('./call-settings');
 const { cleanAgreed, hasAgreed } = require('./agreements');
 const welcomeNoteLib = require('./welcome-note');
-const { isTint } = require('./tints');
+const { pickedColor, tonesOf } = require('./tints');
 const { endsWithGuestMark, endsWithAgentMark, endsWithSetupMark, hasCarriedWords } = require('./guest-door');
 const { AGENT_ONLY_PERMISSIONS, AGENT_BUILT_IN, AGENT_DEFAULTS, SETUP_BUILT_IN, SETUP_DEFAULTS } = require('./agent-routes');
 const { cleanAgentLimits } = require('./agent-log');
@@ -995,9 +995,9 @@ class Store {
       linkIcon: typeof r.linkIcon === 'string' && /^[a-z0-9-]{1,40}$/.test(r.linkIcon) ? r.linkIcon : DEFAULT_SPACE_LINK_ICON,
       // The set-up agent that made it (plan-admin-agent.md, "Marked"): its key, until an owner chooses Keep. Only a space it
       // made is one it may change. Never the Lobby; absent for a space a person made.
-      // The space's colour (`tone`), one of the eight tints, only when an owner chose one; absent means the one worked out from
-      // its id (server/tints.js spaceTone, which the answers read). Never the Lobby.
-      ...(id !== LOBBY && isTint(r.tone) ? { tone: r.tone } : {}),
+      // The space's colour (`tone`), '#rrggbb', only when someone chose one; absent means the one worked out from its id
+      // (server/tints.js spaceTone, which the answers read), and anything else stored is dropped. Never the Lobby.
+      ...(id !== LOBBY && pickedColor(r.tone) ? { tone: pickedColor(r.tone) } : {}),
       ...(id !== LOBBY && typeof r.madeBy === 'string' && /^[a-z0-9]{4,16}$/.test(r.madeBy) ? { madeBy: r.madeBy } : {}),
       // A standing door code: anyone with this space's guest link joins it
       // with just a name, no account. null while off. See enableGuestLink.
@@ -1983,6 +1983,13 @@ class Store {
     return { light: theme.light || theme.dark || null, dark: theme.dark || theme.light || null };
   }
 
+  // The eight colours of the environment's theme, in the mode it opens in: what a space nobody coloured takes its colour from
+  // (server/tints.js spaceTone). One answer for everyone, whatever theme or mode a person has chosen for themselves.
+  spaceTones() {
+    const mode = cleanMode(this.data.settings.themeMode);
+    return tonesOf(this.activeThemeSets()[mode], mode);
+  }
+
   // A person's own light or dark (GitHub #62): 'light' or 'dark', or null to follow the environment's default mode
   // again (the key is then left off the account altogether). Anything else is refused and nothing changes.
   setThemeMode(key, mode) {
@@ -2861,14 +2868,14 @@ class Store {
     }
     if (patch.name !== undefined) draft.name = cleanText(patch.name, SPACE_NAME_MAX) || draft.name;
     if (patch.description !== undefined) draft.description = String(patch.description ?? '').trim().slice(0, 300);
-    // The space's colour (plan-left-nav-cards.md, "The stored colour"): one of the eight tint names, or null to go back to the
-    // one its id gives (stored as nothing); anything else is refused. Who may send it is the route's to decide (owners and the
-    // admin, as for the name and the icon).
+    // The space's colour (plan-left-nav-cards.md, "Any colour for a project"): any '#rrggbb', stored lower case, or null to go back
+    // to the one its id gives (stored as nothing); anything else is refused. Who may send it is the route's to decide (owners, the
+    // admin and that space's moderators).
     if (patch.tone !== undefined) {
       if (id === LOBBY) throw new StoreError('The Lobby has no colour.', 400);
       if (patch.tone === null) delete draft.tone;
-      else if (isTint(patch.tone)) draft.tone = patch.tone;
-      else throw new StoreError('Pick one of the eight colours.', 400);
+      else if (pickedColor(patch.tone)) draft.tone = pickedColor(patch.tone);
+      else throw new StoreError('Pick a colour, such as #00796b.', 400);
     }
     // Keep (plan-admin-agent.md, "Marked"): `madeBy: null` clears the set-up agent's mark, and with it the agent's reach over
     // the space. Nothing else is taken: the mark is only ever set by the agent's own route.

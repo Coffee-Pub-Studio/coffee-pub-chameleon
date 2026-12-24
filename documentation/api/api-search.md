@@ -43,7 +43,7 @@ A copy and its original (a Calendar twin of a task, say) are one row: the origin
   "q": "menu",
   "yours": { "rows": [ { "...": "rows, as below" } ], "more": 0 },
   "groups": [
-    { "space": { "id": "a1b2c3d4", "name": "Linden Bakery", "icon": "bread-slice", "tone": "gold" },
+    { "space": { "id": "a1b2c3d4", "name": "Linden Bakery", "icon": "bread-slice", "tone": "#94680a" },
       "rows": [ { "...": "rows, as below" } ], "more": 3 }
   ],
   "moreGroups": 0,

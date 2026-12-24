@@ -4,7 +4,7 @@ import { loadBranding, api, noticeToast, showNote, actionToast, undoToast, rende
 import { anchorSegments, layoutTabs, layoutIconChoices, iconMatches, gridStep, pageOpens, asidePlaceholder, mayMakeSpace, readOpenAddress } from '/primary-nav.js';
 import { createSpaceNav, menuCaretHtml, menuMoreHtml } from '/space-nav.js';
 import { wireLeftColumn, columnDrawer } from '/left-column.js';
-import { drawSpaceMark, needsWords, TONES } from '/space-card.js';
+import { drawSpaceMark, needsWords, paintSpaceTone } from '/space-card.js';
 import { createCardHead } from '/space-dashboard-pieces.js';
 import { openPhaseSheet, FACT_CHIPS_HIDDEN_AT } from '/phase-sheet.js';
 import { createSpaceSetup, setupAddress, CONFIGURATION_LABEL, resetTabsWords, resetTabsDone } from '/space-setup.js';
@@ -1090,7 +1090,7 @@ function renderSpaces() {
     });
     paintMono(card, { src: !r.isAside && r.hasImage ? `/img/space/${encodeURIComponent(r.id)}` : '', icon: r.isAside ? 'phone' : '', name: spaceDisplayName(r) });
     paintProjectMark(card, r, joinable);
-    if (TONES.includes(r.tone) && enterable) card.dataset.tone = r.tone; else delete card.dataset.tone;
+    paintSpaceTone(card, enterable ? r.tone : '');
     const s = enterable && spaceRows ? spaceRows.get(r.id) || null : null;
     paintProjectHead(card, r, s, enterable);
     paintSpaceCard(card, r, s, { about: enterable && spaceRead === 'ok' });
@@ -1140,7 +1140,7 @@ function paintRequestCard(card, r) {
   go.removeAttribute('title');
   go.removeAttribute('aria-label');
   go.hidden = true;
-  delete card.dataset.tone;
+  paintSpaceTone(card, '');
   paintProjectHead(card, r, null, false);
   card.querySelector('.space-choice-name').textContent = r.name;
   card.querySelector('[data-back]').hidden = true;

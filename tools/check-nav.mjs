@@ -2521,10 +2521,10 @@ test('Set up: a right-zone tool after your picture, before the window controls, 
   assert.equal(tabOfField('closed', setupTabs({ moderator: true })), 'layout', 'a moderator closes the space in Layout (no People)');
   assert.equal(closedTabOf(['phases', 'layout', 'tags']), 'layout');
   // The colour (plan-left-nav-cards.md, step 4): one of the eight, or null for the default; an owner's on Basics, a moderator's on Layout.
-  assert.deepEqual(setupPatch({ tone: 'teal' }, { tone: 'orange' }), { tone: 'orange' }, 'a new colour goes as `tone`');
-  assert.deepEqual(setupPatch({ tone: 'teal' }, { tone: 'teal' }), {}, 'the same colour is no change (the default shows chosen and is not stored)');
-  assert.deepEqual(setupPatch({ tone: 'teal' }, { tone: null }), { tone: null }, 'Use the default clears it');
-  assert.deepEqual(setupPatch({ tone: 'teal' }, { tone: 'mauve' }), {}, 'a word that is not one of the eight is never sent');
+  assert.deepEqual(setupPatch({ tone: '#00796b' }, { tone: '#ffff00' }), { tone: '#ffff00' }, 'a new colour goes as `tone`');
+  assert.deepEqual(setupPatch({ tone: '#00796b' }, { tone: '#00796b' }), {}, 'the same colour is no change (the default shows chosen and is not stored)');
+  assert.deepEqual(setupPatch({ tone: '#00796b' }, { tone: null }), { tone: null }, 'Use the default clears it');
+  for (const bad of ['teal', '', '#fff', '#00796b80', 'red;}', 7]) assert.deepEqual(setupPatch({ tone: '#00796b' }, { tone: bad }), {}, 'anything that is not #rrggbb is never sent');
   assert.equal(tabOfField('tone', setupTabs({ owner: true })), 'details', 'an owner picks it in Basics');
   assert.equal(tabOfField('tone', setupTabs({ moderator: true })), 'layout', 'a moderator, who has no Basics, in Layout');
   assert.deepEqual([...MODERATOR_FIELDS], ['phases', 'tabs', 'budget', 'closed', 'tone'], 'the server\'s MODERATOR_SPACE_FIELDS');

@@ -56,11 +56,11 @@ function mayEnterOpen(viewer, space) {
 const closedFor = (viewer, space) => Boolean(viewer && space && isClosed(space) && !mayEnter(viewer, space) && mayEnterOpen(viewer, { ...space, closed: false }));
 
 // The space's colour as the lists draw it (server/tints.js: the chosen one, else the one its id gives), on each view below. None
-// on the Lobby.
-const toneOf = (space) => (space.isLobby || space.id === 'lobby' ? {} : { tone: spaceTone(space) });
+// on the Lobby. `tones`: the environment's eight (store.spaceTones()).
+const toneOf = (space, tones) => (space.isLobby || space.id === 'lobby' ? {} : { tone: spaceTone(space, tones) });
 
 // What a person who is only refused because the space is closed is told of it: its id, name, picture flag and description.
-const closedView = (space) => ({ id: space.id, name: space.name, description: space.description || '', hasImage: Boolean(space.hasImage), ...toneOf(space), entry: entryOf(space), members: [], isLobby: false, closed: true });
+const closedView = (space, tones) => ({ id: space.id, name: space.name, description: space.description || '', hasImage: Boolean(space.hasImage), ...toneOf(space, tones), entry: entryOf(space), members: [], isLobby: false, closed: true });
 
 // Whether `viewer` may ask to enter `space`: it has request access on, is not the Lobby, and the viewer is a signed-in
 // person (not the access key, not a link guest) or a door guest while the door is on, and may not enter it already.
@@ -81,13 +81,13 @@ function requestView(space, pending = false) {
 const enterable = (viewer, spaces) => spaces.filter((s) => mayEnter(viewer, s));
 
 // A space as a person who may enter it but is not in it yet is told of it: what the lists show, never its people.
-function openSpaceView(space) {
+function openSpaceView(space, tones) {
   return {
     id: space.id,
     name: space.name,
     description: space.description,
     hasImage: Boolean(space.hasImage),
-    ...toneOf(space),
+    ...toneOf(space, tones),
     entry: entryOf(space),
     members: [],
     isLobby: false,

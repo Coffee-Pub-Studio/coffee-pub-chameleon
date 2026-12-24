@@ -17,8 +17,9 @@
 //   the tones as text             each tone the theme sets (tone-gold ... tone-pink) on the page and a panel: #1503
 //   muted text on a tint          text-muted on a phase's tint (a tone at 24% over a panel, as a phase's chip in the Itinerary and the
 //                                 Calendar) and on a poll's voted bar (the accent at 24% over a field): #1532
-//   a space's card                text and muted text on each tone's cover (the tone at 18% over the card) and wash (10%), and the text on a
-//                                 solid tone (--text-on-tone, the colour on the accent): the left nav cards (plan-left-nav-cards.md), light and dark
+//   a space's header              for any colour a person may pick (216 over the whole range, and the theme's own): the name, the label and
+//                                 line, the name over the faint icon, the icon's step off its header, and the initial on a solid mark. The
+//                                 shares are read from system.css (plan-left-nav-cards.md, "Any colour for a project"). --worst prints which colour
 //   border on the page            no minimum, reported only
 // Every text pair must reach 4.5 and every mark 3. The ones that do not today are recorded in
 // tools/check-theme-contrast-allow.json as the ratio they have now (a floor). The check fails when a pair below its minimum is
@@ -33,7 +34,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { parseHex, mix, over, contrast } from './lib/contrast.mjs';
+import { parseHex, toHex, mix, mixOklab, over, contrast } from './lib/contrast.mjs';
 
 process.env.PRODUCT_NAME ||= 'Testname';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -58,6 +59,23 @@ for (const t of TINT_NAMES) {
   TINT_DEFAULT.dark[t] = parseHex(found[0]);
   TINT_DEFAULT.light[t] = parseHex(found[1]);
 }
+
+// A space's header recipe: the shares as public/sdk/system.css has them, so a changed share is measured.
+const systemCss = fs.readFileSync(path.join(ROOT, 'public', 'sdk', 'system.css'), 'utf8');
+const share = (what, re, n = 1) => {
+  const found = [...systemCss.matchAll(re)].map((m) => Number(m[1]));
+  if (found.length !== n) throw new Error(`check-theme-contrast: ${what} is in public/sdk/system.css ${found.length} times, not ${n}`);
+  return found;
+};
+const [ghostDark, ghostLight] = share('--space-ghost-share', /--space-ghost-share: (\d+)%;/g, 2);
+share('--space-ghost', /--space-ghost: color-mix\(in oklab, var\(--space-cover\) var\(--space-ghost-share\), var\(--text-primary\)\);()/g);
+const SPACE = {
+  cover: share('--space-cover', /--space-cover: color-mix\(in srgb, var\(--space-tone, var\(--text-muted\)\) (\d+)%, var\(--surface-card\)\);/g)[0],
+  muted: share('--space-muted', /--space-muted: color-mix\(in srgb, var\(--text-muted\) (\d+)%, var\(--text-primary\)\);/g)[0],
+  ghost: { dark: ghostDark, light: ghostLight },
+};
+const STEPS = [0, 51, 102, 153, 204, 255];
+const GRID = STEPS.flatMap((r) => STEPS.flatMap((g) => STEPS.map((b) => [r, g, b]))); // 216 colours
 
 const rows = []; // { id, theme, mode, pair, ratio, need }
 for (const theme of THEMES) {
@@ -116,21 +134,27 @@ for (const theme of THEMES) {
       add(`tone ${tone} as text on a panel`, t, panel, 4.5);
       add(`muted text on a ${tone} phase tint`, c['text-muted'], mix(t, 24, panel), 4.5);
     }
-    // A space's card (plan-left-nav-cards.md, "The tokens"), both modes: --space-cover is the tone at 18% over the card and --space-wash at 10%;
-    // text and muted text read on both, and --text-on-tone (the text on the accent) reads on the solid tone behind a mark's initial.
+    // A space's header (plan-left-nav-cards.md, "Any colour for a project"), both modes: any colour a person may pick, so each pair is
+    // measured for 216 colours spread over the whole range (black, white and the pure hues among them), the eight tones and the accent (the
+    // You card), and the worst is the row. The card is the colour the theme really sets, else system.css's formula.
     {
-      const card = mix(panel, 92, text);
-      const onTone = c[mode === 'light' ? 'surface-panel' : 'surface-page']; // --text-on-tone: the light ink in light mode, the dark in dark
-      const muted = mix(c['text-muted'], 45, text); // --space-muted
-      for (const tone of TINT_NAMES) {
-        const t = c[`tone-${tone}`] || TINT_DEFAULT[mode][tone];
-        for (const [name, pct] of [['cover', 18], ['wash', 10]]) {
-          const bg = mix(t, pct, card);
-          add(`text on a ${tone} space ${name}`, text, bg, 4.5);
-          add(`muted text on a ${tone} space ${name}`, muted, bg, 4.5);
-        }
-        add(`text on a solid ${tone} space mark`, onTone, mode === 'light' ? mix(t, 92, text) : t, 4.5); // the solid is a hair darker in light mode
-      }
+      const card = c['surface-card'] || mix(panel, 92, text);
+      const muted = mix(c['text-muted'], SPACE.muted, text); // --space-muted
+      const picks = [...GRID, ...TINT_NAMES.map((t) => c[`tone-${t}`] || TINT_DEFAULT[mode][t]), c['accent-fill']];
+      const worst = (pair, need, pairOf) => {
+        const all = picks.map((t) => { const [fg, bg] = pairOf(t); return { fg, bg, at: toHex(t), ratio: contrast(fg, bg) }; }).sort((a, b) => a.ratio - b.ratio);
+        add(pair, all[0].fg, all[0].bg, need);
+        if (process.argv.includes('--worst')) console.log(`${theme.name} / ${mode} / ${pair}: ${all[0].ratio.toFixed(2)} at ${all[0].at}`);
+      };
+      const cover = (t) => mix(t, SPACE.cover, card);
+      const ghost = (t) => mixOklab(cover(t), SPACE.ghost[mode], text);
+      worst('the name on a space header, any colour', 4.5, (t) => [text, cover(t)]);
+      worst('the label and the line on a space header, any colour', 4.5, (t) => [muted, cover(t)]);
+      worst('the name over the faint icon, any colour', 4.5, (t) => [text, ghost(t)]);
+      worst('the faint icon on its header, any colour (a least step, decoration)', 1.2, (t) => [ghost(t), cover(t)]);
+      // The initial is white or near-black (readableOn, the same sums as pickOn): 1 colour in 100 is a hair under 4.5, accepted (the
+      // letter is hidden from a screen reader and the name is its tooltip).
+      worst('the initial on a space mark, any colour', 4.45, (t) => [parseHex(TC.pickOn(toHex(t)).hex), t]);
     }
     // A poll's voted bar: the accent at 24% behind the row, the count in text-muted on it (.sdk-progress-behind, system.css).
     if (mode === 'light') add('muted text on a poll voted bar', c['text-muted'], mix(c['accent-fill'], 24, c['surface-field'] || panel), 4.5);

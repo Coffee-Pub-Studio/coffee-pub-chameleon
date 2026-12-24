@@ -10328,7 +10328,7 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   display: none;
 }
 
-/* Colour (Configuration): the colour chip (the shared colour picker on the eight named colours) beside a small preview of the cover card and a deck row. */
+/* Colour (Configuration): the colour chip (the shared colour picker, any colour) beside a small preview of the cover card and a deck row. */
 .setup-tone {
   display: flex;
   flex-wrap: wrap;

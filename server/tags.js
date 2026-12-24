@@ -25,9 +25,9 @@ const path = require('path');
 const crypto = require('crypto');
 const { EventEmitter } = require('events');
 const { word } = require('./words');
+const { pickedColor } = require('./tints');
 
 const LIMITS = { name: 24, perObject: 8, perList: 200, rawName: 200 };
-const COLOR_RE = /^#[0-9a-f]{6}$/i;
 const ID_LENGTH = 10;
 const ID_RE = /^[a-z0-9]{8,12}$/;
 const ID_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789';
@@ -71,7 +71,8 @@ function cleanName(raw) {
 // value that is not a colour (an old tone name) reads as plain there.
 function cleanColor(raw) {
   if (raw === undefined || raw === null || raw === '') return { color: '' };
-  if (typeof raw === 'string' && COLOR_RE.test(raw)) return { color: raw.toLowerCase() };
+  const color = pickedColor(raw);
+  if (color) return { color };
   return { error: "A tag's colour must be a colour (#rrggbb), or none." };
 }
 

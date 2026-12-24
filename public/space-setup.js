@@ -64,7 +64,7 @@ import { createSettingsPlace, moreHtml, segmentedHtml, pickSegment, writePreview
 import { mountSees, fullSees, sameSees } from './ai-sees.js';
 import { loadTemplateChoices, fillSelect, optionList, changeQuestion, NONE } from './template-choice.js';
 import { rowsOf, dayWords, plainDays, sameDates, rowIconHtml } from './phase-sheet.js';
-import { TONES, drawSpaceCard, drawSpaceDeck } from './space-card.js';
+import { isSpaceTone, themeTones, drawSpaceCard, drawSpaceDeck } from './space-card.js';
 import { pinButtonHtml, moveButtonsHtml, isPinned, rememberHtml, wireRemember } from './tab-row.js';
 
 // The name of the Set up button and of the panel's title, for every space word (the panel names the space beside it).
@@ -133,8 +133,6 @@ export const FIELD_TAB = Object.freeze({
 export const closedTabOf = (tabs) => (tabs.includes('members') ? 'members' : 'layout');
 // The space's colour is an owner's on Basics, and a moderator's (who has no Basics) on Layout, beside the other things they set.
 export const toneTabOf = (tabs) => (tabs.includes('details') ? 'details' : 'layout');
-// A colour's name for a person: "Teal" (the theme's tone words, TONES).
-export const toneName = (tone) => (typeof tone === 'string' && tone ? tone[0].toUpperCase() + tone.slice(1) : '');
 
 // The Fixed Workspaces' switches (plan-workspaces.md, decisions 35 and 38): from the layouts the server lists for this space
 // (`system`, each Fixed Workspace with its `settings`), one row per module setting, each once even when two workspaces offer
@@ -360,10 +358,10 @@ export function setupPatch(before = {}, after = {}, { phaseIds = null } = {}) {
   if (after.profile !== undefined && after.profile !== (before.profile || 'participants')) patch.profile = after.profile;
   if (typeof after.link === 'string' && text(after.link) !== text(before.link)) patch.link = text(after.link);
   if (typeof after.linkIcon === 'string' && after.linkIcon && after.linkIcon !== before.linkIcon) patch.linkIcon = after.linkIcon;
-  // The colour: one of the eight when it is not the one shown now; null means "use the default" and is sent whenever it was asked for
+  // The colour, '#rrggbb', when it is not the one shown now; null means "use the default" and is sent whenever it was asked for
   // (the space's stored colour is not told apart from its default, so a stored one can always be cleared).
   if (after.tone === null) patch.tone = null;
-  else if (TONES.includes(after.tone) && after.tone !== before.tone) patch.tone = after.tone;
+  else if (isSpaceTone(after.tone) && after.tone !== before.tone) patch.tone = after.tone;
   if (typeof after.publishCalendar === 'boolean' && after.publishCalendar !== (before.publishCalendar !== false)) patch.publishCalendar = after.publishCalendar;
   if (Array.isArray(after.members) && !sameSet(after.members, Array.isArray(before.members) ? before.members : [])) patch.members = [...after.members];
   if (typeof after.entry === 'string' && after.entry !== (before.entry || 'invited')) patch.entry = after.entry;
@@ -443,7 +441,7 @@ function beforeOf(space = {}) {
     profile: space.profile === 'characters' ? 'characters' : 'participants',
     link: typeof space.link === 'string' ? space.link : '',
     linkIcon: typeof space.linkIcon === 'string' ? space.linkIcon : '',
-    tone: TONES.includes(space.tone) ? space.tone : '', // the colour shown: the one chosen, else the server's default for the space
+    tone: isSpaceTone(space.tone) ? space.tone : '', // the colour shown: the one chosen, else the server's default for the space
     publishCalendar: space.publishCalendar !== false,
     members: Array.isArray(space.members) ? [...space.members] : [],
     allowGuests: space.allowGuests !== false,
@@ -519,8 +517,7 @@ export function createSpaceSetup(deps) {
   // A helper line (.sdk-hint): one sentence of at most 60 characters (tools/check-forms.mjs); longer help goes in moreHtml.
   const hintHtml = (words, id = '', { hidden = false } = {}) => `<span class="sdk-hint"${id ? ` id="${id}"` : ''}${hidden ? ' hidden' : ''}>${words}</span>`;
 
-  // Colour (plan-left-nav-cards.md, "Configuration's colour choice"): the shared colour picker on the eight named colours, a preview of how the cards look,
-  // and a way back to the default. An owner's on Basics, a moderator's on Layout (they have no Basics).
+  // Colour (plan-left-nav-cards.md, "Configuration's colour choice"): the full shared colour picker, a preview of how the cards look, and a way back to the default. An owner's on Basics, a moderator's on Layout (they have no Basics).
   const colourGroupHtml = () => groupHtml('colour', 'Colour', `
         <div class="sdk-field" role="group" aria-labelledby="setup-tone-label"><span class="sdk-label visually-hidden" id="setup-tone-label">Colour</span>
           <div class="setup-tone">
@@ -1300,30 +1297,42 @@ export function createSpaceSetup(deps) {
     refresh();
   }
 
-  // The colour: eight swatches named by their tone, the draft's one chosen (none while "Use the default" waits for Save), and the
-  // big card and the medium one as they would look. `state.draft.tone` is a tone, or null for the default.
+  // The colour: the colour chip, which opens the full shared picker, and the big card and the medium one as they would look.
+  // `state.draft.tone` is '#rrggbb', or null for the default (the chip is empty until Save, and the preview keeps the saved colour).
   let toneField = null;
+  let toneMadeFor = null; // the input it was made on, and the quick picks it was made with
+  let tonePicks = '';
+  let toneWatched = false; // listening for a change of theme
   function paintTone() {
-    const grid = q('#setup-tone');
-    if (!grid) return;
+    const input = q('#setup-tone');
+    if (!input) return;
     const now = state.draft.tone;
-    // The colour field is the shared picker on the eight named colours (host.ui.colorField, `named`): its input holds the tone's name,
-    // or nothing while "Use the default" waits for Save. Each tone is drawn from the theme's own tint, so it follows light and dark.
-    if (!grid.dataset.colourReady && window.hostColour) {
-      grid.dataset.colourReady = 'yes';
-      toneField = window.hostColour.field(grid, {
-        named: TONES.map((t) => ({ name: t, label: toneName(t), value: `var(--tint-${t})` })),
+    // The quick picks are the theme's own eight as they show now, so the field is made again when the theme or its mode changes.
+    const picks = themeTones(doc.documentElement);
+    const key = picks.map((c) => c.color).join();
+    if (window.hostColour && (toneMadeFor !== input || key !== tonePicks)) {
+      if (toneField) toneField.destroy();
+      toneMadeFor = input;
+      tonePicks = key;
+      toneField = window.hostColour.field(input, {
+        ...(picks.length ? { palette: [{ heading: 'Quick picks', colours: picks }] } : {}),
+        opacity: false,
         none: 'The default',
         label: 'Colour',
-        onChange: ({ name }) => pickTone(name),
+        onChange: ({ color }) => pickTone(color),
+        // While a colour is dragged the preview follows; when the picker closes with nothing chosen it goes back to the draft's.
+        onInput: ({ color }) => previewTone(doc.querySelector('.setup-tone-field > [aria-expanded="true"]') ? color : state.draft.tone),
       });
     }
-    if (toneField) toneField.set(TONES.includes(now) ? now : '');
+    if (toneField) toneField.set(isSpaceTone(now) ? now : '');
     const keep = q('#setup-tone-default');
     if (keep) keep.setAttribute('aria-pressed', String(now === null));
+    previewTone(now);
+  }
+  function previewTone(now) {
     const box = q('#setup-tone-preview');
     if (!box) return;
-    const shown = TONES.includes(now) ? now : state.before.tone;
+    const shown = isSpaceTone(now) ? now : state.before.tone;
     const { space: s, image } = state;
     const src = image.file ? image.url : !image.remove && s.hasImage ? `/img/space/${encodeURIComponent(s.id)}?v=${s.imageVersion || 0}` : '';
     const one = { id: s.id, name: s.name || '', tone: shown, mark: src, icon: state.draft.linkIcon || s.linkIcon || '', needs: 1, line: 'Needs you' };
@@ -1905,6 +1914,7 @@ export function createSpaceSetup(deps) {
     const tones = q('#setup-tone');
     if (tones) {
       q('#setup-tone-default').addEventListener('click', () => pickTone(null));
+      if (!toneWatched) { toneWatched = true; document.addEventListener('app:theme', () => { if (state) paintTone(); }); } // light or dark, or another theme: its own eight quick picks
     }
 
     const file = q('#setup-picture-file');

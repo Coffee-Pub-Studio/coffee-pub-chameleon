@@ -17,6 +17,7 @@
 // when it has them), the page. One polite line says "N need you" when the You count changes and "New changes" when Since you left grows,
 // never on the first read (plan, "Keyboard and screen reader").
 import { api } from '/brand.js';
+import { paintSpaceTone } from '/space-card.js';
 import { FRESH_MS, BACK_MS, readDue, createNudge, newChangesWords } from '/space-dashboard-live.js';
 import { drawDash, foldOpen, drawDashHead, drawDashLoading, drawDashError, drawTail, layoutDash, pageBurndown } from '/space-dashboard-pieces.js';
 
@@ -146,7 +147,7 @@ export function createSpaceDashboard({ box, space, onOpen, workspaceName, iconCl
     const s = space();
     const root = document.createElement('div');
     root.className = 'sdk-dash';
-    if (s.tone) root.dataset.tone = s.tone;
+    paintSpaceTone(root, s.tone);
     root.setAttribute('role', 'region');
     root.setAttribute('aria-label', `${s.name || ''} dashboard`);
     const o = opts();

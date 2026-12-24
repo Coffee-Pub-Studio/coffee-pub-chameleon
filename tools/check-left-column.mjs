@@ -94,15 +94,15 @@ test('the mark: how many spaces need you, never the open one', () => {
 // plan-left-nav-cards.md, "Not in a project", "The deck", "Live order" (decisions 1, 2, 14, 16).
 const PRESENCE = {
   spaces: [
-    { id: 'k', name: 'Kitchen remodel', mine: true, tone: 'orange', icon: 'hammer', hasImage: false },
-    { id: 'l', name: 'Linden Bakery', mine: true, tone: 'gold', icon: 'folder', hasImage: true },
-    { id: 's', name: 'The Salt Crown', mine: true, tone: 'teal' },
-    { id: 'p', name: 'Portugal', mine: true, tone: 'blue' },
-    { id: 'q', name: 'Quiet studio', mine: true, tone: 'pink' },
+    { id: 'k', name: 'Kitchen remodel', mine: true, tone: '#b35a00', icon: 'hammer', hasImage: false },
+    { id: 'l', name: 'Linden Bakery', mine: true, tone: '#94680a', icon: 'folder', hasImage: true },
+    { id: 's', name: 'The Salt Crown', mine: true, tone: '#00796b' },
+    { id: 'p', name: 'Portugal', mine: true, tone: '#2a62b0' },
+    { id: 'q', name: 'Quiet studio', mine: true, tone: '#ad3a78' },
     { id: 'lobby', name: 'Lobby', mine: true, isLobby: true },
     { id: 'aside1', name: 'Aside', mine: true, isAside: true },
-    { id: 'open1', name: 'Open hall', mine: false, entry: true, tone: 'green' },
-    { id: 'ask1', name: 'Board', request: 'request', tone: 'red' },
+    { id: 'open1', name: 'Open hall', mine: false, entry: true, tone: '#2e7d32' },
+    { id: 'ask1', name: 'Board', request: 'request', tone: '#b3372b' },
     { id: 'ask2', name: 'Studio', request: 'pending' },
     { id: 'ask3', name: 'Vault', request: 'request', answer: 'denied' },
   ],
@@ -121,7 +121,7 @@ test('the projects: the person\'s own, in Today\'s order, never the Lobby or an 
   const { list, joins } = columnSpaces({ ...PRESENCE, rows: ROWS, needs: [{ why: 'overdue', space: { id: 'k' } }], now: NOW });
   assert.deepEqual(list.map((p) => p.id), ['k', 'l', 's', 'p', 'q'], 'Today\'s order, then the rest as presence lists them');
   const k = list[0];
-  assert.deepEqual([k.tone, k.icon, k.mark, k.needs, k.status, k.href], ['orange', 'hammer', '', 2, '1 late', '/#join=k']);
+  assert.deepEqual([k.tone, k.icon, k.mark, k.needs, k.status, k.href], ['#b35a00', 'hammer', '', 2, '1 late', '/#join=k']);
   assert.equal(list[1].mark, '/img/space/l', 'the space\'s square picture is its mark (decision 12)');
   assert.equal(list[1].icon, '', 'the neutral folder is no icon in the cover');
   assert.equal(list[1].status, '', '"1 needs you" is the card\'s own words, not its line');
@@ -172,7 +172,7 @@ test('the wiring: one piece, drawn on Home and in a space by space.js and on the
   assert.match(piece, /places\.setAttribute\('aria-label', 'Your places'\);/);
   assert.match(piece, /todayCard\.append\(places, divider, el\.querySelector\('#space-nav-all'\)\);\n\s*band\.append\(todayCard\);\n\s*el\.prepend\(band\);/, 'your places first in the Today card on its band, above the projects\' area');
   assert.ok(!/style\.(color|background)|#[0-9a-f]{3,6}\b/i.test(piece), 'no colours of its own');
-  assert.match(piece, /import \{ drawSpaceCard, drawSpaceCovers, drawSpaceDeck, drawSpaceDeckRow \} from '\.\/space-card\.js';/, 'the cards and the deck are the shared pieces (public/space-card.js), none drawn by hand');
+  assert.match(piece, /import \{ drawSpaceCard, drawSpaceCovers, drawSpaceDeck, drawSpaceDeckRow, paintSpaceTone \} from '\.\/space-card\.js';/, 'the cards and the deck are the shared pieces (public/space-card.js), none drawn by hand');
   const column = read('public/left-column.js');
   assert.match(column, /api\('GET', `\/api\/today/, 'the counts, the mark and the order come from the person\'s own Today read');
   assert.match(column, /api\('GET', '\/api\/presence'\)/, 'and presence, where the page keeps no copy of it');
@@ -366,8 +366,8 @@ test('the switcher\'s menu (an aside\'s top bar and a page with no column still 
 });
 
 test('the card\'s faint icon draws the icon list\'s own classes: a brand or regular icon is never forced to fa-solid, and every drawer passes them', () => {
-  // A bare element is enough for drawSpaceCard: it only sets className, dataset, attributes and children.
-  const make = (tag) => ({ tag, className: '', dataset: {}, children: [], attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, append(...c) { this.children.push(...c); }, addEventListener() {}, set textContent(v) { this.text = v; } });
+  // A bare element is enough for drawSpaceCard: it only sets className, dataset, its colour, attributes and children.
+  const make = (tag) => ({ tag, className: '', dataset: {}, style: { setProperty() {}, removeProperty() {} }, children: [], attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, append(...c) { this.children.push(...c); }, addEventListener() {}, set textContent(v) { this.text = v; } });
   globalThis.document = { createElement: make, createTextNode: (t) => ({ text: t }) };
   const iconOf = (el) => { const walk = (e) => (e.className && /sdk-space-card-icon/.test(e.className) ? e : (e.children || []).map(walk).find(Boolean)); return walk(el).className; };
   const list = { bluesky: 'fa-brands fa-bluesky', star: 'fa-regular fa-star', hammer: 'fa-solid fa-hammer' };
@@ -395,7 +395,7 @@ test('one card style: no other row or card drawn beside it, its size the only cu
 
 test('the cover card is the approved cover (Thomas, 2026-12-21): a large faint picture bleeding off the right edge, the count top left, the name at the foot; no small corner icon and no mark open; every cover inset in the card\'s white (the open project\'s taller, with a "..." on it)', () => {
   const sys = read('public/sdk/system.css');
-  assert.match(sys, /\.sdk-space-card-icon \{ position: absolute; top: 2px; right: -6px; font-size: calc\(var\(--text-40\) \+ var\(--text-22\)\); line-height: 1; color: color-mix\(in srgb, var\(--space-tone\) 32%, transparent\); \}/, 'the picture is 62px, off the right edge, the tone at 32%');
+  assert.match(sys, /\.sdk-space-card-icon \{ position: absolute; top: 2px; right: -6px; font-size: calc\(var\(--text-40\) \+ var\(--text-22\)\); line-height: 1; color: var\(--space-ghost\); \}/, 'the picture is 62px, off the right edge, the header\'s own colour a step toward the text');
   assert.match(sys, /:is\(\.sdk-space-covers, \.sdk-space-deck\):not\(\.is-folded\) \.sdk-space-card-cover > \.sdk-space-mark \{ display: none; \}/, 'open, no mark on any cover (the mark is the folded card)');
   assert.match(sys, /\.sdk-space-card-cover \{[^}]*min-height: 64px;[^}]*padding: var\(--space-2\) var\(--space-3\);/, 'a 64px cover, no extra top padding');
   const css = read('public/style.css');
