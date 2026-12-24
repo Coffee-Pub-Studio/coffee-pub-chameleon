@@ -75,7 +75,7 @@ const { Ai, AiError, listModelsFor, managedOffer, MANAGED_PROVIDERS } = require(
 const objectFormat = require('./object-format');
 const { presenceView, belongsToSpace } = require('./presence-view');
 const spaceAccess = require('./space-access');
-const { isTint, spaceTone } = require('./tints');
+const { isTint, spaceTone: toneIn } = require('./tints');
 const { mergeCall, cleanAwayMessage } = require('./live');
 const { streamWriter } = require('./stream-write');
 const destinations = require('./destinations');
@@ -2238,7 +2238,7 @@ function withoutBudget(space) {
 // they may enter but are not in yet (open to accounts or guests) is told as its name, picture and description only. One
 // that is closed for set up and would otherwise be theirs is told the same way, with `closed: true`.
 function spacesFor(req, viewer, spaces) {
-  return [...spaceAccess.enterable(viewer, spaces).map((r) => (viewer.all || viewer.owner || spaceAccess.isMember(viewer, r) ? shownSpace(req, r) : spaceAccess.openSpaceView(r))), ...spaces.filter((r) => spaceAccess.closedFor(viewer, r)).map(spaceAccess.closedView), ...requestSpacesFor(viewer, spaces)];
+  return [...spaceAccess.enterable(viewer, spaces).map((r) => (viewer.all || viewer.owner || spaceAccess.isMember(viewer, r) ? shownSpace(req, r) : spaceAccess.openSpaceView(r, store.spaceTones()))), ...spaces.filter((r) => spaceAccess.closedFor(viewer, r)).map((r) => spaceAccess.closedView(r, store.spaceTones())), ...requestSpacesFor(viewer, spaces)];
 }
 // The spaces a signed-in person may only ask to enter (request access on; step 6), each as spaceAccess.requestView: id, name,
 // picture flag, description and their own request's state, and nothing else. None for owners, the access key and guests.
@@ -2251,7 +2251,9 @@ function requestSpacesFor(viewer, spaces) {
     return { ...spaceAccess.requestView(r, asked), tone: spaceTone(r), ...(!asked && access.lastAnswer(r.id, who)?.state === 'denied' ? { answer: 'denied' } : {}) };
   });
 }
-// A space with its colour resolved (server/tints.js spaceTone: the one chosen, else the one its id gives), as every answer that
+// A space's colour: the one chosen, else the one its id gives among the eight of this environment's theme (server/tints.js).
+const spaceTone = (space) => toneIn(space, store.spaceTones());
+// A space with its colour resolved (spaceTone: the one chosen, else the one its id gives), as every answer that
 // lists or draws a space carries it (plan-left-nav-cards.md, "The stored colour"). The Lobby has none.
 const withTone = (space) => (!space || space.isLobby || space.id === LOBBY ? space : { ...space, tone: spaceTone(space) });
 function shownSpace(req, space) {
@@ -6315,8 +6317,9 @@ app.get('/api/presence', async (req, res) => {
     online: byKey,
     present: isPresent,
     describeUser: presenceUser,
-    describeSpace: (r) => ({ ...(viewer.all || viewer.owner || viewer.guestSpace || spaceAccess.isMember(viewer, r) ? shownSpace(req, r) : spaceAccess.openSpaceView(r)), icon: spaceIcon(r) }), // `icon`: the one rule for a space's icon (spaceIcon), for the space switcher
+    describeSpace: (r) => ({ ...(viewer.all || viewer.owner || viewer.guestSpace || spaceAccess.isMember(viewer, r) ? shownSpace(req, r) : spaceAccess.openSpaceView(r, store.spaceTones())), icon: spaceIcon(r) }), // `icon`: the one rule for a space's icon (spaceIcon), for the space switcher
     activeSpace: activeSpaceId(byKey),
+    tones: store.spaceTones(),
   });
   if (viewer.key && !viewer.owner) view.spaces = [...view.spaces, ...requestSpacesFor(viewer, store.spaces)];
   // `?space=<id>`: the reactions that space reads (the environment's list, then its template's additions), for a reader that
@@ -13511,6 +13514,7 @@ app.get('/api/modules/:id/markers', (req, res) => {
 const isHomeSpace = (r) => Boolean(r) && !r.isLobby && r.id !== LOBBY;
 const todayParts = {
   word,
+  spaceTone,
   modules,
   moduleData,
   currentUser,

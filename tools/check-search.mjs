@@ -103,7 +103,7 @@ function standIn(rowsBySpace, more = {}) {
     objectSummary: (at, id, value, withText) => { const v = moduleGuards.hide(value, at.hide); return { ref: { ...at.ref, id }, kind: v.kind || 'thing', title: v.title || 'Untitled', subtitle: v.sub, ...(v.when ? { when: v.when } : {}), ...(v.end ? { end: v.end } : {}), ...(v.done !== undefined ? { done: v.done } : {}), ...(v.num ? { number: v.num } : {}), ...(withText && v.body ? { text: v.body } : {}) }; },
     markPair: (s) => (more.twin && more.twin[s.ref.id] ? { ...s, copy: true, twinOf: { ...s.ref, id: more.twin[s.ref.id] } } : s),
     pairIndex: () => ({}), copySight: () => ({ hides: (ref) => Boolean(more.unseen && more.unseen.includes(ref.id)) }),
-    moduleCan: () => true, modulePerms: () => ({}), spaceIcon: () => 'folder', shownModule: () => ({ name: 'M', icon: 'x' }), kindNameOf: () => 'Thing',
+    moduleCan: () => true, modulePerms: () => ({}), spaceTone: () => '#00796b', spaceIcon: () => 'folder', shownModule: () => ({ name: 'M', icon: 'x' }), kindNameOf: () => 'Thing',
     serverZone: () => 'UTC', visits: { of: () => ({ home: null, spaces: more.visited || {} }) }, ...more.deps,
   });
   return (query) => {

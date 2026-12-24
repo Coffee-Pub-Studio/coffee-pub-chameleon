@@ -37,7 +37,6 @@ import { startFakeModel } from './fake-model.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
-const { TINTS } = require('../server/tints.js');
 const { cleanManifest } = require('../server/modules.js');
 const { pickNext, orderNeeds, orderOn, changedText, leadTitle } = require('../server/today-rules.js');
 const { Visits } = require('../server/visits.js');
@@ -533,7 +532,7 @@ try {
     assert.ok(!r.json.spaces.some((x) => x.id === B || x.id === C), 'not the closed one, not one she is not in');
     for (const s of r.json.spaces) {
       assert.deepEqual(Object.keys(s).sort(), SPACE_KEYS);
-      assert.ok(TINTS.includes(s.tone), `${s.name}: one of the eight colours`);
+      assert.match(s.tone, /^#[0-9a-f]{6}$/, `${s.name}: a colour`);
       assert.equal(s.needs, r.json.needs.filter((x) => x.space.id === s.id).length, `${s.name}: "N need you" counts its needs rows`);
       assert.equal(s.changed, entryFor(r, s.id) ? entryFor(r, s.id).messages + entryFor(r, s.id).lines.reduce((n, l) => n + l.added + l.changed, 0) : 0, `${s.name}: its new count is changed's`);
       assert.equal(s.phases, null, 'no template phases: none');

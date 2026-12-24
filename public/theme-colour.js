@@ -202,5 +202,5 @@
     return { picks, fills, report, flags };
   }
 
-  return { WHITE, NEAR_BLACK, MIN_TEXT, MIN_MARK, STATUSES, STATUS_WORD, STATUS_AUTO, TONE_AUTO, AUTO_CSS, LEGACY, LEGACY_AUTO, hexOf, contrast, pickOn, pickMix, resolve };
+  return { WHITE, NEAR_BLACK, MIN_TEXT, MIN_MARK, STATUSES, STATUS_WORD, STATUS_AUTO, TONES, TONE_AUTO, AUTO_CSS, LEGACY, LEGACY_AUTO, hexOf, contrast, pickOn, pickMix, resolve };
 }));
