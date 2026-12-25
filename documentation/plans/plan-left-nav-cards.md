@@ -5,11 +5,10 @@ route and its check), experience-design (the tokens, the shared cover card and d
 column in and out of a project, Configuration's colour choice, the phone drawer and Find), and content-manager (the
 design theme document and the guides, once each step lands).
 
-**Status (content-manager, 2026-12-23, read as code):** Steps 1 to 6 are built and merged (#1952, #1955, #1959, #1960, #1963, #1961); step 7, the wide cover picture, is not built. Changed since by Thomas's decisions below: one card style where the more a project needs you the bigger it is (#1984), the open project's own card at the medium size (#2001), and Configuration's colour choice on the shared colour picker in its named mode (#2003). The faces on Today's cards are open (#2008, #2009). The left column is documented in [architecture-navigation](../architecture/architecture-navigation.md) and [userguide-spaces](../userguides/userguide-spaces.md). Pinning a project (end of this plan) was decided on 2026-12-24 and is not built.
+**Status (content-manager, 2026-12-23, read as code):** Steps 1 to 6 are built and merged (#1952, #1955, #1959, #1960, #1963, #1961); step 7, the wide cover picture, is not built. Changed since by Thomas's decisions below: one card style where the more a project needs you the bigger it is (#1984), the open project's own card at the medium size (#2001), and Configuration's colour choice on the shared colour picker (in its named mode at first, #2003; any colour since, #2024). The faces on Today's cards are open (#2008, #2009). The left column is documented in [architecture-navigation](../architecture/architecture-navigation.md) and [userguide-spaces](../userguides/userguide-spaces.md). Any colour for a project is built (#2024) and pinning a project (end of this plan) is built, the server half in #2030 and the page half in #2031; both are documented in [architecture-navigation](../architecture/architecture-navigation.md), [userguide-spaces](../userguides/userguide-spaces.md) and [api-pinned-spaces](../api/api-pinned-spaces.md).
 
 **Status (product-planner, 2026-12-23):** Thomas decided that a project's colour is any colour, chosen with the full shared
-colour picker (decision 7, replaced). The plan for it is "Any colour for a project" below. Not built: today's code still keeps
-one of eight names.
+colour picker (decision 7, replaced). The plan for it is "Any colour for a project" below. Built since (#2024, content-manager, 2026-12-25, read as code): `tone` is a `#rrggbb`, one recipe makes the header and the icon, the quick picks follow the theme, and the picker's named mode is gone. Two differences from the plan, both Thomas's: the quick picks follow the environment's theme rather than being eight fixed colours, and a project nobody coloured gets one of the theme's eight.
 
 **Status when decided:** Decided 2026-12-21: cover cards for the projects that need you and a deck for the quiet ones, out of a project;
 one cover card holding the modules, in a project. This supersedes the earlier decision the same day for exploration 4,
@@ -613,7 +612,7 @@ None blocks the build; each is built on its lean.
 
 ## Pinning a project (decided 2026-12-24)
 
-**Status:** decided, not built. The idea is Thomas's (2026-12-23). On 2026-12-24 he answered "Build with the leans", so each
+**Status:** decided and built (#2030 the server half, #2031 the page half; content-manager, 2026-12-25, read as code). The idea is Thomas's (2026-12-23). On 2026-12-24 he answered "Build with the leans", so each
 open question took its lean, and those are the decisions below. Drafted by product-planner, read as code only against `main` at
 `277f3460`.
 

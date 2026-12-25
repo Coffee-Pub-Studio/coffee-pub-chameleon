@@ -1,6 +1,6 @@
 # Search API
 
-**Audience:** a developer changing global search (`server/search.js`, `public/search-window.js`, `public/search-dropdown.js`), and a module author who wants a kind of object found by its words.
+**Audience:** a developer changing global search (`server/search.js`, `public/header-search.js`, `public/search-query.js`, `public/search-controls.js`, `public/search-window.js`, `public/search-dropdown.js`), and a module author who wants a kind of object found by its words.
 
 Search finds objects by their title and by the words inside them, across the spaces a signed-in person is in. It is one read, `GET /api/search`. The plan is [plan-global-search](../plans/plan-global-search.md). What a person sees is in [Search](../userguides/userguide-search.md). How the read finds objects without naming a module is in [architecture-walk](../architecture/architecture-walk.md).
 
@@ -116,8 +116,15 @@ The spaces are read one at a time, in the order Today reads them. When the limit
 
 ## The page
 
-The global header's search box and Ctrl+K (Cmd+K on a Mac) use this read. While a person types, `public/search-dropdown.js` asks for it 250 ms after the last key and shows at most two rows a group in a small list under the box. **Open full search**, or **N more in <space>** (which sends `space`), opens the window (`public/search-window.js`) with the words. The window draws the same answer; its keys and highlight are the shared `public/pick-list.js`. Everything the server sends is set as text. See [architecture-navigation](../architecture/architecture-navigation.md), "The header's search", and [design-theme](../designsystem/design-theme.md), "The search window".
+The global header's search box and Ctrl+K (Cmd+K on a Mac) use this read, on every page with the shared header except the guest page, the host console, a page over a call and a popped-out module window (`public/header-search.js`). While a person types, `public/search-dropdown.js` asks for it 250 ms after the last key and shows at most two rows a group in a small list under the box. **Open full search**, or **N more in <space>** (which sends `space`), opens the window (`public/search-window.js`) with the words. The window draws the same answer; its keys and highlight are the shared `public/pick-list.js`. Everything the server sends is set as text.
+
+What the page sends and does with the new parts:
+
+- **Scope.** The scope chip sets `space` (`yours`, or one project's id). Inside a project the question starts as that project.
+- **Filters.** The Filters menu sets `kind` (a comma list from the Kind rows and the Module flyout), `person=me` (**On me**), `state` (**Open**, **Done**) and `when` (**Today**, **This week**), and shows the `facets` counts beside its rows. Made by, Changed and a module as a parameter are not drawn: they wait for a manifest's `summary.by` and `summary.changed`. With filters and no words the page sends no `q`, and the list says "No words typed".
+- **Keep searching.** When the answer has `next`, the foot says "Searched `read` of `homesTotal` projects" and offers **Keep searching**, which sends the same question with `after=<next>` and adds each block's rows at the end of the list, without sorting across blocks, until an answer has no `next` or the person presses **Stop**. **Search one project** opens the scope menu.
+- **A new question.** The scope, the filters and the run start again when the box is cleared, when the window closes and when the open project changes. See [architecture-navigation](../architecture/architecture-navigation.md), "The header's search", and [design-theme](../designsystem/design-theme.md), "The search window".
 
 ## Checked
 
-`tools/check-search.mjs` (the read: matching, order, privacy and the limit on throwaway servers) and `tools/check-search-window.mjs` (the window). This page was written from `server/search.js` and `server/today-walk.js` on `90a875cf`, read as code. The checks were not run for it.
+`tools/check-search.mjs` (the read: matching, order, privacy, the filters and Keep searching on throwaway servers; the limit is lowered through `scanMax`) and `tools/check-search-window.mjs` (the window, the scope chip, the Filters menu and Keep searching, with the answer stubbed to stop early). A real walk of 50,000 objects was not run. This page was written from `server/search.js` and the pages above, read as code (content-manager, 2026-12-25); the checks were not run for it.

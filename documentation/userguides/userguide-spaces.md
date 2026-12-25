@@ -159,11 +159,27 @@ the fold button, **New space** or, in a space, the plus and **Configuration**. A
 **One rule: the more a space needs you, the bigger it is.** Each space is a white card with its colour inset in it,
 its first letter or picture and its name.
 
+- Spaces you pinned are in a **Pinned** group above everything else (see "Pinning a space" below).
 - A space that needs you, or has a call live, is a **big** card under **Needs you**, with how many things need you and
-  who is there now. With nothing to show, the label says **Nothing needs you**.
+  who is there now. With nothing to show, the label says **Nothing needs you**, or **Nothing else needs you** when
+  only a pinned space does.
 - Under **Everything else**, the first of the quiet spaces is a **medium** card with a line such as "Seen yesterday".
   The others are **short** rows with a green dot and a count when people are there. Point at a short row, Tab into it,
   or tap it once on a touch screen and it grows to the medium size. A second tap on a row enters it.
+
+**Pinning a space.** Pin the spaces you want to keep at the top of the column, whatever else is going on. Anyone with an
+account can pin; a guest cannot.
+
+1. Point at a space's card or row and press its **...** button. On a touch screen the button is always there. With the
+   keyboard, Tab to it. When the column is folded, right-click the mark or press Shift+F10 on it.
+2. Choose **Pin**. The space moves into **Pinned**, above **Needs you**, after the ones you pinned before it.
+3. To take it off, open the same menu and choose **Unpin**.
+
+You can pin up to three. At three, **Pin** is greyed out and says "Unpin one first." Pins are yours alone: nobody else
+sees them, and an owner cannot pin for you. They are kept on the server, so they follow you to your phone and to
+another browser. A pinned space is still big when it needs you or has a call live, and a short row when it is quiet;
+a pin changes only where it sits. It shows once, in **Pinned**, not again under **Needs you**. Today on Home does not
+follow your pins. A space you leave comes off your pins by itself.
 
 **Out of a space** (on Home or a page of your own):
 
@@ -187,7 +203,7 @@ waits until you move away. Who is there, the counts and the order follow people 
    the cards in place of this space's card; press it again, press Escape, or choose a space to go back.
 2. The space's own card is the medium card. It holds its workspaces, with **Dashboard** first (see
    [The Dashboard](userguide-dashboard.md)). A small "..." on the card (also a right-click, or Shift+F10) opens a menu
-   with **Leave space**.
+   with **Pin** or **Unpin**, then **Leave space**.
 3. At the foot: the fold button, the plus (**New workspace**, **New workspace for everyone**, **Manage tabs**) and
    **Configuration**.
 
@@ -196,7 +212,7 @@ mark. The choice is kept in this browser. An aside shows no left column.
 
 **The phone menu.** On a phone the left column is the menu. Press the menu button (three lines; in a space it also shows
 the space's name) and the column opens at the drawer's full width, never folded, with the same cards, **New
-space** and **You can join**. In a space it shows **All projects**, the space's card and **Leave space**. The menu no
+space** and **You can join**, and the same **Pinned** group and **...** menus. In a space it shows **All projects**, the space's card and **Leave space**. The menu no
 longer has a list of spaces of its own.
 
 **Search** is in the middle of the top bar, not in the column (see [Search](userguide-search.md)).
@@ -301,12 +317,16 @@ cannot be invited, and you need the permission to start a private conversation (
 
 ## What opens when you enter
 
-Entering a space lands you on its Dashboard (see [The Dashboard](userguide-dashboard.md)), and the workspace waits behind it: **Continue in <workspace>** goes there, and a link or notice that opens one object skips the Dashboard. The workspace you see is the first of these that applies:
+A space opens where it says it opens. Most open on the Dashboard (see [The Dashboard](userguide-dashboard.md)), and the workspace you last used waits behind it: **Continue in <workspace>** goes there. The place you land is the first of these that applies:
 
-1. A link or a notice that opens one object, which wins.
-2. **The layout you last used in this space**, only if you turned on **Remember the last tab I used** for this space (it is off until you do; see "Set up" below) and that layout is still there. The server keeps it for each person and space, so it follows you to another browser. A change of layout by you writes it; opening the space again does not.
-3. **The first tab in the bar.** The space's tab bar decides what opens first: the first tab shown is the one that opens, and the order is the one owners, the admin and moderators set under **Layouts** (or the template's). There is no separate "Opens first" choice any more.
-4. The Workspace, laid out as the space's template says (its **Default Workspace** layout: how many areas, how wide, and which module goes in each), else the chat and every module on in the space. On a first visit this is what opens. On a later visit your own arrangement opens instead, once you have put a module of your own on the canvas. Until then, a space on the **Default** template opens one empty area with the module chooser in it each time you come back. A guest always gets the template's layout. On a phone, a space on the **Default** template shows the chat until you pick a module.
+1. **A link or a notice** that opens one object or one module goes straight there. A link that names the Dashboard, such as the Dashboard link on a space's card on Home, gives you the Dashboard.
+2. **Your own last place in this space**, only if you turned on **Remember the last tab I used** for this space (it is off until you do; see "Set up" below) and it is still there. The Dashboard counts as a place. The server keeps it for each person and space, so it follows you to another browser. Choosing a workspace, the Dashboard row or the space's card writes it; landing does not.
+3. **What the space opens on.** An owner or the admin sets it in Configuration, in **Basics** under **Template**, in **Opens on**; while it says **Same as the template**, it is the template's choice. The shipped templates **Gaming**, **Mentoring** and **Social** open on the Conference, and **Projects**, **Travel**, **Education** and **School** open on the Dashboard.
+4. **The Dashboard**, also when the workspace named in 3 is gone, hidden or not yours to open.
+
+On a phone, a space that opens on a workspace shows that workspace's module (or the call), not the chat. The order of the tabs in the bar is only the order, set under **Layouts** (or the template's).
+
+**The Workspace.** laid out as the space's template says (its **Default Workspace** layout: how many areas, how wide, and which module goes in each), else the chat and every module on in the space. On a first visit this is what opens. On a later visit your own arrangement opens instead, once you have put a module of your own on the canvas. Until then, a space on the **Default** template opens one empty area with the module chooser in it each time you come back. A guest always gets the template's layout. On a phone, a space on the **Default** template shows the chat until you pick a module.
 
 A guest has no layout kept: a guest always gets the first tab in the bar, and the Workspace when that tab is one a guest cannot use (Calendar, Map, Conference, Whiteboards, Documents, To-do), with the chat and the call's tiles when nothing else is set. A layout that has gone, is switched off, or has been hidden by the owner is skipped, and the next rule applies. The call shows **Start call** (or **Join call**) and entering joins it only where the space says so with **Join on entry** in Set up (off unless the template or the space turns it on); a join on entry starts with your microphone and camera off (see [The call](userguide-call.md)).
 
@@ -354,16 +374,21 @@ The tabs, in this order, with your environment's words for them:
   cropped to the middle), **Name**, **Description**, **Faces in the call** (what each person's tile shows while their
   camera is off: their own pictures, or their character pictures; see
   [Participant and Character images](userguide-images.md)), **Template** (owners and the admin, not on the Lobby; see
-  "A space's own template" below), **Launch link** and its **Link icon**, **In the published
+  "A space's own template" below), **Opens on** (owners and the admin, not on the Lobby: **Same as the template**,
+  **Dashboard**, or one of the workspaces in the bar; while it follows the template a line says what that is, such as
+  "Now: Conference."; see "What opens when you enter" above), **Launch link** and its **Link icon**, **In the published
   calendar** (shown only while an owner has the published calendar on; see "The published calendar (owner)" in
   [Calendar](userguide-calendar.md)), and last the section **Delete this <space>** (with the
   environment's word).
   - **Colour** (owners and the admin, in the Basics tab; a moderator, who has no Basics, finds it in the **Layout** tab):
-    press the colour square to open the colour picker, which shows the eight colours, **Gold**, **Blue**, **Green**,
-    **Teal**, **Purple**, **Red**, **Orange** and **Pink**, and nothing else (you cannot make a colour of your own).
-    Next to it is a small preview of the space's big and medium cards. Choose one and press **Save**. **Use the default**
-    goes back to the colour Chameleon gave the space, which is the same every time. Everyone sees the colour in the left
-    column, on Home and on the Dashboard. The Lobby has none.
+    press the colour square to open the colour picker. A space can be any colour: pick it in the area, type a hex such as
+    `#00796b`, use the eyedropper where your browser has one, or take one of the eight quick picks under it, which are
+    the environment's theme colours (gold, blue, green, teal, purple, red, orange and pink, as the theme draws them).
+    There is no opacity. Next to it is a small preview of the space's big and medium cards. Choose a colour and press
+    **Save**. A quick pick is kept as the colour it was when you picked it, so it does not change if the theme does.
+    **Use the default** goes back to the colour Chameleon gave the space: one of the theme's eight, the same every
+    time, which does follow a change of theme. Words laid over the colour stay readable whatever you pick. Everyone sees
+    the colour in the left column, on Home and on the Dashboard. The Lobby has none.
 - **Members** (named for the environment's word for members, such as **Planners**): who belongs to the space,
   **Allow guests**, then **Generate invite link** and the guest link (**Turn on**, **Copy**, **New link**, **Turn
   off**). Members and **Allow guests** are saved with **Save**. The links work at once and are not part of it.
@@ -381,7 +406,7 @@ The tabs, in this order, with your environment's words for them:
   (see [Budget](userguide-budget.md)).
 - **Settings**: five kinds of section.
   - **Template** (a moderator sees this; owners and the admin choose it on the **Space** tab): a line naming the template the space reads, "This <space> reads the <template> template.", with "Only the <owner> can change it." Until the template's name is read, the line shows the template's id.
-  - **Layouts** (owners, the admin and moderators): one row for each layout the space can show, in the order the bar shows them. Each row has its name, a **pin** and two arrow buttons that carry only their icons (**Move up** and **Move down** are their names for a screen reader; no dragging, and a line announces "<name> moved to position N."). The pin has two states and is the one control for showing a tab: pinned is in the bar for everyone and nobody can hide it for themselves (a person who tries is told "The <owner> keeps this one in the bar."); not pinned is left to each person. The Workspace's stays pinned. The first tab in the order opens first. It is part of **Save**. Everyone in the space sees the bar this makes; each person can hide more for themselves but cannot bring back what you hid.
+  - **Layouts** (owners, the admin and moderators): one row for each layout the space can show, in the order the bar shows them. Each row has its name, a **pin** and two arrow buttons that carry only their icons (**Move up** and **Move down** are their names for a screen reader; no dragging, and a line announces "<name> moved to position N."). The pin has two states and is the one control for showing a tab: pinned is in the bar for everyone and nobody can hide it for themselves (a person who tries is told "The <owner> keeps this one in the bar."); not pinned is left to each person. The Workspace's stays pinned. The order is only the order; what opens is **Opens on**. It is part of **Save**. Everyone in the space sees the bar this makes; each person can hide more for themselves but cannot bring back what you hid.
   - **What a new person sees**: under **In the Workspace, a new person sees these open** is one line, read-only: what the space's template says the Workspace opens with (for example, "Whiteboard opens on the left, with Goals above Documents on the right."), and "This comes from the <space>'s template." To change it, give the space another template, or edit your own template's **Default Workspace** in Manage. **Stop using it** returns to the Workspace. After a first visit each person's own arrangement is remembered.
   - **Tabs** (everyone in the space, under **You**): **Remember the last tab I used**, one switch for you alone in this space. Off, every entry opens the first tab in the bar; on, entry opens the tab you last used. It is also in the tabs sheet a member opens from the tab bar, since a member has no Set up. A guest has no remembered tab.
   - **Call** (every space but the Lobby and an aside; owners, the admin and moderators; on the **Space** tab, or **Settings** if there is none): **Join on entry** (**Join the call on entry** or **Do not join on entry**), **Position** (**Top of the column**, **Bottom of the column**, **Left of the chat**, **Right of the chat**, **Floating window**, **In the workspace**, **Its own window**) and **Layout** (**Grid**, **Strip**, **Focus**, **Spotlight**). Each starts at **Same as the template**, with a line under it saying what that is now ("Now: joins on entry."). Saved with **Save**. Joining on entry starts with the microphone and camera off. A person's own position and layout, picked in the call, win once they pick them.

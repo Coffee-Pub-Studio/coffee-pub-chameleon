@@ -6,7 +6,7 @@ The Dashboard is the page a space opens on when you enter it. It answers three t
 
 ## Getting to it
 
-- **Entering a space** lands you on its Dashboard. The workspace you last used waits behind it.
+- **Entering a space** lands you on its Dashboard unless the space opens on a workspace: an owner can choose that in Configuration under **Opens on**, and the Gaming, Mentoring and Social templates open on the Conference. The workspace you last used waits behind the Dashboard and is one press away. With **Remember the last tab I used** on, you land on your own last place, the Dashboard included. The whole order is in [Spaces](userguide-spaces.md), "What opens when you enter".
 - A link or a notice that opens one object skips the Dashboard and opens the object.
 - **Dashboard** is the first row in the space's workspace list in the left column. It is not a workspace: it cannot be hidden, moved or deleted. On a phone it is the first row in the menu's drawer.
 - On Home, the small Dashboard link on a space's card, and **More** under its module buttons, enter the space on the Dashboard.
