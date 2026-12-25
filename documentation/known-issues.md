@@ -20,11 +20,10 @@ The left column draws a space's cards, the deck, Find and the phone menu ([archi
 
 Found while building the header search, the shared project header and live presence (read from the issues, the pull requests and the code; none was looked at live):
 
-- **The header search is missing on some pages** (#2010). It shows on Home, a space, the Calendar, To-do and Map pages, which draw the left column. Profile, Manage, a module's configuration and the popped-out module window have a header but nothing wires the field, so they show no search. Workaround: open Search on a page with the left column, or press Ctrl+K (Cmd+K) there.
 - **Today's cards show three faces and do not say who is on the call** (#2008). The shared project header can draw five faces, but Today sends at most three, and they are everyone there, so the camera mark sits next to all of them.
 - **Faces on Today's cards show no name when you point at them** (#2009). The card's one link lies over the faces, so a screen reader gets the names but no tooltip appears.
-- **Some tips use the browser's own tooltip** (#2011). The shared menu code sets a native `title` for an item's tip instead of the shared tooltip, so those tips look different. A check lists 216 such places across the product.
-- **Two checks fail on a clean `main`** (read from the issues, 2026-12-23): `tools/check-restore-layout.mjs` fails "entering lands on the Dashboard" and the cases after it (#2006), and `tools/check-colour-picker.mjs`'s four browser cases and two cases of `tools/check-tags-sdk.mjs` fail (#2007). The picker's `named` mode has no direct case of its own yet; it is covered only through `check-setup-tabs`. Neither failure comes from the work around it. Workaround: none needed to use the product.
+- **Some tips still use the browser's own tooltip.** The shared menu, the SDK's colour chip and the header's links now use the shared tooltip (#2011), but a check (`tools/check-shared-pieces.mjs`) still lists other places that set a native `title` for a tip, so those tips look different. Workaround: none needed to use the product.
+- **Two checks fail on a clean `main`** (read from the issues, 2026-12-23): `tools/check-restore-layout.mjs` fails "entering lands on the Dashboard" and the cases after it (#2006), and `tools/check-colour-picker.mjs`'s four browser cases and two cases of `tools/check-tags-sdk.mjs` fail (#2007). Neither failure comes from the work around it. Workaround: none needed to use the product.
 
 ## Whiteboard: limits that are known
 
