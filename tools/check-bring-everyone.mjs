@@ -53,12 +53,12 @@ const same = (got, want, label) => { assert.deepEqual(got, want, label); n += 1;
   const live = fs.readFileSync(path.join(ROOT, 'public/space-live.js'), 'utf8');
   const brand = fs.readFileSync(path.join(ROOT, 'public/brand.js'), 'utf8');
   ok(/onBring: bringNudge,/.test(space) && /else if \(BRING_NUDGES\.includes\(data\.type\)\)/.test(live), 'the live stream hands both events to bringNudge');
-  ok(/pressLayoutTab\(bring\.layout, null, \{ remember: false \}\)/.test(space), 'being moved writes no last layout');
+  ok(/pressLayoutTab\(bring\.layout, null, \{ remember: false, leaveDashboard: true \}\)/.test(space), 'being moved writes no last layout (and leaves the Dashboard, which remember: false would otherwise keep)');
   ok(/actions: \[\{ id: 'stay', label: 'Stay here', primary: true \}\]/.test(space) && /actions: \[\{ id: 'back', label: 'Go back' \}\]/.test(space) && /actions: \[\{ id: 'cancel', label: 'Cancel' \}\]/.test(space), 'Stay here, Go back and Cancel');
   ok(/export function actionToast\(/.test(brand) && /pushToast\(\{/.test(brand.slice(brand.indexOf('export function actionToast('))), 'the warning is the shared toast stack\'s');
   ok(/label: 'Bring everyone here'/.test(space) && /!mayBring\(\) \|\| !bringable\(id\)/.test(space), 'offered on a fixed tab\'s menu, to those who may');
   ok(/function bringable\(id\) \{ return layoutList\.bar\.includes\(id\); \}/.test(space), 'a workspace shown for everyone, a module\'s or a shared one (plan-shared-workspaces.md, step 3)');
-  ok(/if \(layoutSpaceId\(\) !== space \|\| inAside\(\) \|\| currentLayoutTab === bring\.layout/.test(space), 'nobody is moved after entering an aside or leaving the space');
+  ok(/if \(layoutSpaceId\(\) !== space \|\| inAside\(\) \|\| !layoutList\.bar\.includes\(bring\.layout\)\) return;\n\s*if \(currentLayoutTab === bring\.layout\)/.test(space), 'nobody is moved after entering an aside or leaving the space');
 }
 
 // --- the routes, against a throwaway server --------------------------------------------------------------------------------
@@ -236,13 +236,13 @@ try {
   const faces = await admin.eval(`document.querySelector('#layout-tabs > .layout-tab-side[data-tab-side="${WS}"]')?.getAttribute('aria-label')`);
   ok(/^On Working view: /.test(faces || '') && /Mia/.test(faces) && /Sam/.test(faces), `the Workspace tab's faces name who is on it (${faces})`);
   same(await admin.eval(`Boolean(document.querySelector('#topbar > .nav-right #who-here-toggle')?.getClientRects().length)`), true, 'Who is here is in the top bar\'s right zone');
-  // One chevron per tab (Thomas, 2026-12-03): the faces carry no caret of their own; each tab's one menu holds Bring everyone
+  // One menu button per tab (Thomas, 2026-12-03; the left nav's "..." since, `.layout-tab-menu`; a stray chevron or caret still counts): the faces carry no caret of their own; each tab's one menu holds Bring everyone
   // here, who is here and, on the tab shown, Arrange; on a tab not shown it holds no Arrange.
   const chevrons = JSON.parse(await admin.eval(`JSON.stringify((() => {
     const groups = [];
     for (const el of document.querySelectorAll('#layout-tabs > *')) {
       if (el.matches('[data-layout-tab]')) groups.push({ tab: el.dataset.layoutTab, n: 0 });
-      else if (groups.length && !el.matches('.layout-favorites-note')) groups[groups.length - 1].n += el.querySelectorAll('.fa-chevron-down, .fa-caret-down').length;
+      else if (groups.length && !el.matches('.layout-favorites-note')) groups[groups.length - 1].n += (el.matches('.layout-tab-menu') ? 1 : 0) + el.querySelectorAll('.layout-tab-menu, .fa-chevron-down, .fa-caret-down').length;
     }
     return groups;
   })())`));
