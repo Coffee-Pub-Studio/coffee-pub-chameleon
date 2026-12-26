@@ -8187,9 +8187,11 @@ async function startCall() {
     try {
       await call.connect(ticket.livekitUrl, ticket.token, { autoSubscribe: false });
     } catch (err) {
-      console.warn('[app] the call service:', err);
+      let ticketHost = '';
+      try { ticketHost = new URL(ticket.livekitUrl).host; } catch { /* the helper says the address */ }
+      console.warn('[app] the call service:', err, { callHost: ticketHost, page: location.origin, callNameLength: String(ticket.call || '').length });
       const problem = callConnectProblem(err, ticket.livekitUrl);
-      if (!stopped() && problem.say) setJoinProblem(problem.say);
+      if (!stopped() && problem.say) setJoinProblem(problem.say, problem.detail);
       return await backOut();
     }
     if (stopped()) return await backOut();
@@ -8259,10 +8261,10 @@ async function startCall() {
 // The join check's refusal (or no answer), said plainly where the person is looking: an error notice in Chat's status
 // line (chatNotice) while the chat is in sight, else a toast (a phone showing the Conference or a module, the side
 // column collapsed, the chat closed). '' says nothing (the notice clears itself).
-function setJoinProblem(text) {
+function setJoinProblem(text, detail = '') {
   if (!text) return;
-  if (chatInSight()) chatNotice(text, true);
-  else noticeToast(text, { kind: 'danger' });
+  if (chatInSight()) chatNotice(detail ? `${text} ${detail}` : text, true);
+  else noticeToast(text, { kind: 'danger', text: detail });
 }
 // Whether the chat is where the person can read it: the space's open, not behind the collapsed column, and on a phone the
 // view being shown.

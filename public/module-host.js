@@ -362,8 +362,11 @@ async function watchMedia({ key, audio = false, video = true, space: startSpace 
       try {
         await viewer.connect(livekitUrl, token, { autoSubscribe });
       } catch (err) {
-        console.warn('[viewer] the call service:', err);
-        throw new Error(callConnectProblem(err, livekitUrl).say || err.message);
+        let callHost = '';
+        try { callHost = new URL(livekitUrl).host; } catch { /* the helper says the address */ }
+        console.warn('[viewer] the call service:', err, { callHost, page: location.origin });
+        const problem = callConnectProblem(err, livekitUrl);
+        throw new Error(problem.say ? `${problem.say}${problem.detail ? ` ${problem.detail}` : ''}` : err.message);
       }
       connectedSpace = target;
       call('connection', { connected: true, space: target });
