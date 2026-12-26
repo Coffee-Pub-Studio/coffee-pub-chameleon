@@ -1616,7 +1616,7 @@ test('presence by membership: those stepped out into an aside are not here, in t
   const headPiece = pieces.slice(pieces.indexOf('export function createCardHead('), pieces.indexOf('function cardFrame('));
   const cardHead = space.slice(space.indexOf('function paintProjectHead('), space.indexOf('function paintProjectMark('));
   assert.ok(!/function renderMembers\(/.test(space) && /createCardHead\(\{ tag: 'strong', portraitUrl:/.test(cardHead) && /faces: s && s\.faces/.test(cardHead), 'the project cards\' head is the shared one (createCardHead), given the read\'s faces, not member tiles');
-  assert.ok(/createFaceStack\(\{ doc: document, portraitUrl:/.test(headPiece) && /createCardHead\(opts\)/.test(pieces.slice(pieces.indexOf('function cardFrame('))), 'the shared head draws its faces with the shared stack (createFaceStack), and the Dashboard\'s cards use the same head');
+  assert.ok(/const pieces = \{ doc: document, portraitUrl: portraitUrl/.test(headPiece) && /createFaceStack\(pieces\)/.test(headPiece) && /createCardHead\(opts\)/.test(pieces.slice(pieces.indexOf('function cardFrame('))), 'the shared head draws its faces with the shared stack (createFaceStack), and the Dashboard\'s cards use the same head');
 });
 
 test('presence by membership: the "In an aside" placeholder tiles come from the answer, and a private one names nobody', () => {
