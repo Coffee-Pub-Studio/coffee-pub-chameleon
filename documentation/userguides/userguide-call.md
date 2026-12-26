@@ -146,6 +146,18 @@ Each space remembers the modules you had open in the Workspace when you last use
 and how big, and opens them again when you enter. It also remembers which layout you last used (the Workspace, the **Conference** layout and so on) and opens on that. The first time, the space's **First visit** setting decides (see
 "What opens when you enter" and "Set up" in [Spaces](userguide-spaces.md)). The call is joined by entering only where the space says so (see "Joining on entry" above).
 
+## If the call does not start
+
+The page says why, once, in the chat or as a note. Each message begins "Call not started:" and points at one fix, for whoever runs the server.
+
+| It says | Why | The fix |
+|---|---|---|
+| This page is secure but the call address is not | The page is https, but the server gave out a `ws://` call address, because the proxy does not send `X-Forwarded-Proto: https` | Make the proxy send that header. The server also logs one line saying so |
+| The call service did not accept this server's key | The call service and the app were set up with different `LIVEKIT_API_KEY` or `LIVEKIT_API_SECRET` | Use the same key and secret on both |
+| The call service at a host did not answer | The address in `LIVEKIT_HOST` is wrong, has no certificate, or the proxy does not pass WebSockets | Check the address and certificate, and turn WebSockets on in the proxy host |
+| The call service answered, but sound and video could not connect | Port `7881` (TCP) or the UDP ports are blocked | Open `7881` TCP and the call service's UDP ports (`7882` and `3478` as set up in the compose file) |
+| Anything else | The call service's own short reason is shown | Read it, and see the browser console for the full error |
+
 ## Leaving the call, staying in the space
 
 The red leave button on the toolbar, or **Leave the call** in the call's menu, leaves the call, not the space. Your
