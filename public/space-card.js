@@ -1,6 +1,7 @@
 // A space's card and the deck, drawn from plain data (documentation/plans/plan-left-nav-cards.md, "Shared drawn pieces").
 // The styles are the spacecard block of public/sdk/system.css; this file only draws the markup and shows the deck's rows one at a time.
 // Nothing draws a project card or deck by hand: the left column, and the Design System page, call these.
+import { FACE_MAX } from './space-people.js';
 //
 // A space is plain data: { id, name, tone, mark, icon, line, needs, count, here, faces, inCall, href }
 //   tone    '#rrggbb', the space's resolved colour (the server sends it, `tone` on a space); paintSpaceTone sets it on what is drawn
@@ -9,7 +10,7 @@
 //           solid Font Awesome name (the list holds brand and regular icons), so the caller says what draws it: `iconClasses` in the options
 //   line    the words under the name ("Behind by 4 days", "Seen yesterday"); optional
 //   needs   how many things need the person (0 or missing: none); count is the badge, `needs` by default
-//   here    how many people are here now; faces are their initials (up to three are drawn)
+//   here    how many people are here now; faces are their first letters (up to five are drawn, as Today's card head does; then "+N" for the rest)
 //   inCall  a call is live there
 //   href    where the card goes; with `onOpen` in the options the link calls it instead
 // Options: { onOpen, onMenu, folded, iconClasses, row, pinned }. `row` draws the card as a deck row (drawSpaceDeckRow); `pinned` draws that row for the
@@ -119,6 +120,7 @@ function hereNow(p, cls, faces = []) {
   if (faces.length) {
     const stack = el('span', 'sdk-avatar-stack');
     for (const f of faces) stack.append(el('span', 'sdk-avatar sdk-avatar-20', f));
+    if (p.here > faces.length) stack.append(el('span', 'sdk-badge-micro', `+${p.here - faces.length}`)); // the same "+N" the shared face stack draws
     here.append(stack);
   } else here.append(document.createTextNode(String(p.here)));
   return here;
@@ -180,7 +182,7 @@ export function drawSpaceCard(p, opts = {}) {
   if (need > 0) line.append(el('b', '', needsWords(need)));
   if (p.line) line.append(document.createTextNode(need > 0 ? ` · ${p.line}` : p.line));
   body.append(line);
-  if (p.here > 0) body.append(hereNow(p, 'sdk-space-here', (p.faces || []).slice(0, 3)));
+  if (p.here > 0) body.append(hereNow(p, 'sdk-space-here', (p.faces || []).slice(0, FACE_MAX)));
   a.append(cover, body);
   li.append(a);
   if (opts.onMenu) drawSpaceCardMenu(li, p.name, (from) => opts.onMenu(p, from));

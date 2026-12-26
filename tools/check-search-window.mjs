@@ -17,7 +17,7 @@
  *        - more than a group's rows: "more in" searches that trip alone, its chip's x and Backspace search all again;
  *        - the third trip, which she is not in, never shows; nothing found and a refused search say so; the count is read out;
  *        - Ctrl+K is left to a call key set to it, to a module that took it and while another window is open;
- *        - the scope chip and its menu, the Filters button with its count, filters applied and removed, filters with no words, Keep searching
+ *        - the Project filter and its flyout, the Filters button with its count, filters applied and removed, filters with no words, Keep searching
  *          adding the next block and Stop ending it (the read is stubbed to stop early), the question starting again when the box is cleared;
  *        - on the touch screen: the row in the menu, a full-height sheet, rows, row and field 44px, no sideways scroll, focus back on
  *          the menu's button.
@@ -105,12 +105,19 @@ await test('the question: scope and filters as the read takes them; the default 
   q.setScope({ id: 'yours', name: 'Yours' });
   q.apply('kind', 'task', true); q.apply('kind', 'note', true); q.apply('state', 'open'); q.apply('when', 'week'); q.apply('person', 'me');
   assert.deepEqual(q.params(), { space: 'yours', kind: 'task,note', state: 'open', when: 'week', person: 'me' });
-  assert.equal(q.count(), 5);
+  assert.equal(q.count(), 6, 'the scope counts as a filter');
+  assert.equal(q.narrowed(), 5, 'narrowed leaves the scope out');
   q.apply('kind', 'note', false);
-  assert.equal(q.count(), 4);
-  assert.deepEqual(q.chips().map((c) => c.label), ['Tasks', 'Open', 'This week', 'On me']);
-  q.chips()[0].remove();
+  assert.equal(q.count(), 5);
+  assert.deepEqual(q.chips().map((c) => c.label), ['Yours', 'Tasks', 'Open', 'This week', 'On me'], 'the scope is the first applied chip');
+  q.chips()[1].remove();
   assert.equal(q.filters.kinds.size, 0);
+  q.chips()[0].remove();
+  assert.deepEqual([q.params().space, q.count()], [undefined, 3], 'the project chip\'s x searches all again');
+  q.setScope({ id: 'a1', name: 'Kyoto' });
+  q.clear();
+  assert.deepEqual([q.params(), q.count()], [{}, 0], 'clear takes the scope too');
+  q.setScope({ id: 'a1', name: 'Kyoto' });
   q.reset();
   here = null;
   assert.deepEqual([q.params(), q.count()], [{}, 0], 'reset: the default scope again and no filters');
@@ -132,6 +139,17 @@ await test('two blocks of an answer are one: the second after the first, never r
   assert.deepEqual(m.facets.kinds.map((x) => [x.kind, x.count]), [['task', 3], ['note', 4]]);
   assert.deepEqual(m.facets.states, { open: 3, done: 1 });
   assert.equal(mergeAnswers(a, { ...b, cut: true, next: 'z' }).next, 'z');
+});
+await test('the Filters menu: a flyout group is one row that names the choice, counts as a filter and clears', () => {
+  const fired = [];
+  const g = { id: 'scope', single: true, value: 'a1', flyout: { label: 'Trip', icon: 'folder' }, options: [{ id: '', label: 'All trips' }, { divider: true }, { id: 'a1', label: 'Kyoto' }] };
+  const items = filterItems({ groups: [g] }, { fire: (e) => fired.push(e) });
+  assert.deepEqual(items.map((i) => i.label), ['Clear filters', 'Trip']);
+  assert.equal(items[1].hint, 'Kyoto');
+  assert.deepEqual(items[1].items().map((i) => i.divider ? '-' : `${i.label}:${i.checked}`), ['All trips:false', '-', 'Kyoto:true']);
+  assert.equal(filterCount({ groups: [g] }), 1);
+  items[0].onPick();
+  assert.deepEqual(fired, [{ id: 'scope', value: '' }]);
 });
 await test('the Filters menu: Clear first, a heading for each group, a switch or a choice, a count after a kind', () => {
   const fired = [];
@@ -221,7 +239,7 @@ else {
     await test('the header\'s box opens the window with what was typed in its field; Escape puts focus back on the box; the rail has no Search row', async () => {
       assert.equal(await p.tab.eval(`document.querySelector('.space-nav-today-card').firstElementChild.className`), 'space-nav-places', 'your places are the card\'s first row again');
       assert.equal(await p.tab.eval(`Boolean(document.querySelector('#space-nav-search'))`), false, 'no Search row in the rail');
-      assert.deepEqual(await p.tab.eval(`(() => { const b = document.querySelector('#topbar-search'); const i = b.querySelector('input'); const r = b.getBoundingClientRect(); const bar = document.querySelector('.topbar').getBoundingClientRect(); return [b.parentElement.id === 'topbar' || b.parentElement.classList.contains('topbar'), b.querySelector('.sdk-search') !== null && i.closest('.sdk-search') !== null, b.querySelector('.topbar-search-keys').textContent, i.placeholder, Math.abs((r.left + r.right) / 2 - bar.width / 2) < 4, [...b.querySelectorAll('[data-slot]')].map((e) => e.dataset.slot + e.hidden + e.children.length)]; })()`), [true, true, 'Ctrl+K', 'Search', true, ['leadfalse1', 'tailfalse1']], 'a field in the header\'s middle, centred, the shared search field with its keys inside, the scope chip before and the Filters button after');
+      assert.deepEqual(await p.tab.eval(`(() => { const b = document.querySelector('#topbar-search'); const i = b.querySelector('input'); const r = b.getBoundingClientRect(); const bar = document.querySelector('.topbar').getBoundingClientRect(); return [b.parentElement.id === 'topbar' || b.parentElement.classList.contains('topbar'), b.querySelector('.sdk-search') !== null && i.closest('.sdk-search') !== null, b.querySelector('.topbar-search-keys').textContent, i.placeholder, Math.abs((r.left + r.right) / 2 - bar.width / 2) < 4, [...b.querySelectorAll('[data-slot]')].map((e) => e.dataset.slot + e.hidden + e.children.length)]; })()`), [true, true, 'Ctrl+K', 'Search', true, ['leadtrue0', 'tailfalse1']], 'a field in the header\'s middle, centred, the shared search field with its keys inside, nothing before it and the Filters button after');
       await p.tab.click('#topbar-search-input');
       await sleep(300);
       assert.deepEqual([await p.isOpen(), await p.focus()], [false, 'topbar-search-input'], 'focusing the box opens nothing: it is a field you type in');
@@ -279,15 +297,15 @@ else {
       await p.tab.click('.sdk-pick-more');
       await waitForPage(p.tab, async () => (await p.groups()).length === 1, { what: 'one group' });
       assert.deepEqual((await p.groups()).map((g) => [g[0], g[1].length]), [['Lisbon in autumn', 7]]);
-      assert.equal(await p.tab.eval(`document.querySelector('.sdk-dialog-search .search-scope-picked .sdk-chip-label').textContent`), 'Lisbon in autumn');
+      assert.equal(await p.tab.eval(`document.querySelector('.sdk-dialog-search .search-chips .sdk-chip-label').textContent`), 'Lisbon in autumn', 'the project is the first applied chip');
       assert.equal(await p.tab.eval(`document.activeElement === document.querySelector('.sdk-dialog-search input')`), true);
-      await p.tab.click('.sdk-dialog-search .search-scope-picked .sdk-chip-x');
+      await p.tab.click('.sdk-dialog-search .search-chips .sdk-chip-x');
       await waitForPage(p.tab, async () => (await p.groups()).length === 3, { what: 'every group again' });
       await p.tab.click('.sdk-pick-more');
       await waitForPage(p.tab, async () => (await p.groups()).length === 1, { what: 'one group' });
       await p.type('');
       await p.key('Backspace');
-      await waitForPage(p.tab, `!document.querySelector('.sdk-dialog-search .search-scope-picked')`, { what: 'the scope chip gone' });
+      await waitForPage(p.tab, `!document.querySelector('.sdk-dialog-search .search-chips .sdk-chip-label')`, { what: 'the project chip gone' });
     });
     await test('a word only in a note\'s text: its line, the word marked, its markup as text', async () => {
       await p.type('QUAGGA');
@@ -334,10 +352,16 @@ else {
       assert.deepEqual([await r.isOpen(), await r.tab.eval(`document.querySelector('#topbar-search .topbar-search-keys').hidden`)], [false, true]);
       await fetch(`${server.base}/api/me/call-prefs`, { ...auth, body: JSON.stringify({ muteKey: 'Mod+KeyD' }) });
     });
-    await test('inside a project the box opens as that project, the x one press away; the Calendar opens as all trips', async () => {
-      assert.equal(await p.tab.eval(`document.querySelector('#topbar-search .search-scope-picked .sdk-chip-label')?.textContent`), 'Kyoto in spring', 'the trip open on the page');
-      await p.tab.eval(`document.querySelector('#topbar-search .search-scope-picked .sdk-chip-x').click()`); // a task's own window is open over the page: press it here
-      await waitForPage(p.tab, `document.querySelector('#topbar-search .search-scope .sdk-chip .sdk-chip-label')?.textContent === 'All trips'`, { what: 'all trips' });
+    await test('inside a project the box searches that project: the Filters button counts it, the Project row names it, All trips takes it off', async () => {
+      assert.equal(await p.tab.eval(`document.querySelector('#topbar-search .search-filters .sdk-badge-micro')?.textContent`), '1', 'the trip open on the page counts as the one filter');
+      assert.equal(await p.tab.eval(`document.querySelector('#topbar-search .search-scope') === null && document.querySelector('#topbar-search [data-slot=lead]').children.length`), 0, 'no scope chip in the box');
+      await p.tab.eval(`document.querySelector('#topbar-search .search-filters').click()`); // a task's own window is open over the page: press it here
+      await waitForPage(p.tab, `[...document.querySelectorAll('.host-menu [role^="menuitem"]')].some((e) => e.textContent.trim().startsWith('Trip'))`, { what: 'the Project row' });
+      assert.match(await p.tab.eval(`[...document.querySelectorAll('.host-menu [role^="menuitem"]')].find((e) => e.textContent.trim().startsWith('Trip')).textContent`), /Kyoto in spring/, 'the row says the choice');
+      await p.tab.eval(`[...document.querySelectorAll('.host-menu [role^="menuitem"]')].find((e) => e.textContent.trim().startsWith('Trip')).click()`);
+      await waitForPage(p.tab, `[...document.querySelectorAll('.host-menu-flyout [role^="menuitem"]')].some((e) => e.textContent.trim() === 'All trips')`, { what: 'the flyout' });
+      await p.tab.eval(`[...document.querySelectorAll('.host-menu-flyout [role^="menuitem"]')].find((e) => e.textContent.trim() === 'All trips').click()`);
+      await waitForPage(p.tab, `document.querySelector('#topbar-search .search-filters .sdk-badge-micro') === null`, { what: 'all trips' });
     });
     const s = await open(1280, '/calendar');
     const pickFilter = async (t, sel, label) => {
@@ -345,32 +369,38 @@ else {
       await waitForPage(t, `[...document.querySelectorAll('.host-menu [role^="menuitem"]')].some((e) => e.textContent.trim().startsWith('${label}'))`, { what: `the ${label} row` });
       await t.eval(`[...document.querySelectorAll('.host-menu [role^="menuitem"]')].find((e) => e.textContent.trim().startsWith('${label}')).click()`);
     };
-    await test('the scope chip: a menu of All trips, Yours and each trip; a pick searches there, with the chip and its x; the box and the window share it', async () => {
-      await waitForPage(s.tab, `document.querySelector('#topbar-search [data-slot=lead] .sdk-chip') !== null`, { what: 'the scope chip' });
-      assert.equal(await s.tab.eval(`document.querySelector('#topbar-search .search-scope .sdk-chip-label').textContent`), 'All trips');
-      assert.equal(await s.tab.eval(`parseFloat(getComputedStyle(document.querySelector('#topbar-search .search-scope .sdk-chip')).height) === parseFloat(getComputedStyle(document.querySelector('#topbar-search-input')).height)`), true, 'as tall as the field');
-      await s.tab.click('#topbar-search .search-scope .sdk-chip');
-      await waitForPage(s.tab, `document.querySelector('.host-menu') !== null`, { what: 'the scope menu' });
-      const rows = await s.tab.eval(`[...document.querySelectorAll('.host-menu [role^="menuitem"]')].map((e) => e.textContent.trim())`);
+    await test('the Project filter: a row in the Filters menu with a flyout of All trips, Yours and each trip; a pick searches there and shows as a chip with its x; the box and the window share it', async () => {
+      await waitForPage(s.tab, `document.querySelector('#topbar-search .search-filters') !== null`, { what: 'the Filters button' });
+      assert.equal(await s.tab.eval(`document.querySelector('#topbar-search .search-filters .sdk-badge-micro')`), null, 'All trips is the default: no count');
+      await s.tab.click('#topbar-search .search-filters');
+      await waitForPage(s.tab, `document.querySelector('.host-menu') !== null`, { what: 'the Filters menu' });
+      const first = await s.tab.eval(`[...document.querySelectorAll('.host-menu [role^="menuitem"], .host-menu .host-menu-heading')].map((e) => e.textContent.trim()).slice(0, 2)`);
+      assert.deepEqual(first, ['Clear filters', 'Trip'], 'the Project row is the first filter');
+      await s.tab.eval(`[...document.querySelectorAll('.host-menu [role^="menuitem"]')].find((e) => e.textContent.trim().startsWith('Trip')).click()`);
+      await waitForPage(s.tab, `document.querySelector('.host-menu-flyout') !== null`, { what: 'the flyout' });
+      const rows = await s.tab.eval(`[...document.querySelectorAll('.host-menu-flyout [role^="menuitem"]')].map((e) => e.textContent.trim())`);
       assert.deepEqual(rows.slice(0, 2), ['All trips', 'Yours']);
       assert.ok(rows.includes('Kyoto in spring') && rows.includes('Lisbon in autumn'));
       assert.ok(!rows.includes('Algarve'), 'never a trip she is not in');
-      await s.tab.eval(`[...document.querySelectorAll('.host-menu [role^="menuitem"]')].find((e) => e.textContent.trim() === 'Kyoto in spring').click()`);
-      await waitForPage(s.tab, `document.querySelector('#topbar-search .search-scope-picked') !== null`, { what: 'the picked chip' });
-      assert.equal(await s.tab.eval(`[document.querySelector('#topbar-search .search-scope-picked .sdk-space-mark') !== null, document.querySelector('#topbar-search .search-scope-picked .sdk-chip-label').textContent, document.querySelector('#topbar-search .search-scope-picked .sdk-chip-x').getAttribute('aria-label')].join('|')`), 'true|Kyoto in spring|Search all trips again');
+      await s.tab.eval(`[...document.querySelectorAll('.host-menu-flyout [role^="menuitem"]')].find((e) => e.textContent.trim() === 'Kyoto in spring').click()`);
+      await waitForPage(s.tab, `document.querySelector('#topbar-search .search-filters .sdk-badge-micro')?.textContent === '1'`, { what: 'the count' });
       await s.tab.click('#topbar-search-input');
       await s.send('Input.insertText', { text: 'zellige' });
       await waitForPage(s.tab, `!document.querySelector('.topbar-search-drop').hidden && document.querySelector('.topbar-search-note').textContent !== 'Searching...' && document.querySelector('.topbar-search-drop [aria-busy]') === null && document.querySelectorAll('.topbar-search-drop .sdk-pick-group-name').length > 0`, { what: 'the dropdown' });
       assert.deepEqual(await s.tab.eval(`[...document.querySelectorAll('.topbar-search-drop .sdk-pick-group-name')].map((e) => e.textContent)`), ['Kyoto in spring'], 'only that trip is searched');
-      await s.tab.click('#topbar-search .search-scope-picked .sdk-chip-x');
+      assert.equal(await s.tab.eval(`[document.querySelector('.topbar-search-chips .sdk-chip-label').textContent, document.querySelector('.topbar-search-chips .sdk-chip-x').getAttribute('aria-label')].join('|')`), 'Kyoto in spring|Remove filter: Kyoto in spring');
+      await s.tab.click('.topbar-search-chips .sdk-chip-x');
       await waitForPage(s.tab, `document.querySelectorAll('.topbar-search-drop .sdk-pick-group-name').length === 3`, { what: 'every group again' });
       // the question starts again when the box is cleared
-      await s.tab.click('#topbar-search .search-scope .sdk-chip');
-      await waitForPage(s.tab, `document.querySelector('.host-menu') !== null`, { what: 'the scope menu' });
-      await s.tab.eval(`[...document.querySelectorAll('.host-menu [role^="menuitem"]')].find((e) => e.textContent.trim() === 'Yours').click()`);
-      await waitForPage(s.tab, `document.querySelector('#topbar-search .search-scope-picked') !== null`, { what: 'Yours picked' });
+      await s.key('Escape');
+      await s.tab.click('#topbar-search .search-filters');
+      await waitForPage(s.tab, `document.querySelector('.host-menu') !== null`, { what: 'the Filters menu' });
+      await s.tab.eval(`[...document.querySelectorAll('.host-menu [role^="menuitem"]')].find((e) => e.textContent.trim().startsWith('Trip')).click()`);
+      await waitForPage(s.tab, `document.querySelector('.host-menu-flyout') !== null`, { what: 'the flyout' });
+      await s.tab.eval(`[...document.querySelectorAll('.host-menu-flyout [role^="menuitem"]')].find((e) => e.textContent.trim() === 'Yours').click()`);
+      await waitForPage(s.tab, `document.querySelector('#topbar-search .search-filters .sdk-badge-micro')?.textContent === '1'`, { what: 'Yours picked' });
       await s.tab.eval(`(() => { const i = document.querySelector('#topbar-search-input'); i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()`);
-      await waitForPage(s.tab, `document.querySelector('#topbar-search .search-scope-picked') === null`, { what: 'the scope reset by clearing the box' });
+      await waitForPage(s.tab, `document.querySelector('#topbar-search .search-filters .sdk-badge-micro') === null`, { what: 'the scope reset by clearing the box' });
     });
     await test('Filters: a button with a count, a menu of kinds with counts, applied filters as chips with Clear; they narrow the words; with none typed the newest matches; clearing the box resets them', async () => {
       await s.tab.click('#topbar-search-input');
@@ -404,10 +434,10 @@ else {
       await s.tab.eval(`document.querySelector('.topbar-search-chips .search-chips-clear').click()`);
       await waitForPage(s.tab, `document.querySelector('#topbar-search .search-filters .sdk-badge-micro') === null`, { what: 'Clear' });
     });
-    await test('the window: the same scope chip, Filters button and chips under the field; Done narrows; a read that stops early ends in "Searched N of M" with Keep searching, which adds the next blocks, and Stop', async () => {
+    await test('the window: the same Filters button and chips under the field; Done narrows; a read that stops early ends in "Searched N of M" with Keep searching, which adds the next blocks, and Stop', async () => {
       await s.tab.eval(`(() => { const i = document.querySelector('#topbar-search-input'); i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()`);
       await s.openWin('zellige');
-      assert.deepEqual(await s.tab.eval(`[...document.querySelectorAll('.sdk-dialog-search .search-window-row > *')].map((e) => e.className.split(' ')[0])`), ['search-scope', 'btn', 'search-chips']);
+      assert.deepEqual(await s.tab.eval(`[...document.querySelectorAll('.sdk-dialog-search .search-window-row > *')].map((e) => e.className.split(' ')[0])`), ['btn', 'search-chips']);
       await pickFilter(s.tab, '.sdk-dialog-search .search-filters', 'Done');
       await s.key('Escape');
       await waitForPage(s.tab, `document.querySelector('.sdk-dialog-search .search-filters .sdk-badge')?.textContent === '1' && document.querySelector('.sdk-dialog-search .search-chips .sdk-chip-label')?.textContent === 'Done'`, { what: 'the window\'s count and chip' });

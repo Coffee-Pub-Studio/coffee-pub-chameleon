@@ -15,14 +15,15 @@ Each row shows the module's icon, the title, a quiet line (what kind of object i
 
 Every word you type must be found in the same object. Capitals and accents do not matter. A word is looked for in the title and subtitle, then in the kind's name and place, then inside the object's own words, for the modules that let their words be searched. The matched words are marked. When the only match is inside the object's own words, a second line shows a few words around it.
 
-## Where to look: the scope chip
+## Where to look: the Project filter
 
-At the start of the box is a chip that says where Search looks. It reads **All projects** (the environment's word for spaces) at first. Press it to choose **All projects**, **Yours** (what is in no space) or one project. When you pick one, the chip shows that project's mark and name with an **x**; press the **x** to search everything again. Inside a project the chip already names that project, with the **x** one press away.
+Where Search looks is a filter, the first one in the **Filters** menu. It is called **Project** (the environment's word for spaces) and searches **All projects** at first. Open it to choose **All projects**, **Yours** (what is in no space) or one project. A project you pick shows as the first chip under the words, with an **x**; press the **x** to search everything again. Inside a project Search already looks in that project, so the Filters button shows a 1.
 
 ## Filters
 
 Press the **Filters** button at the end of the box (a funnel; a small number on it counts what is applied) to narrow the results.
 
+- **Project**: where to look, as above.
 - **Kind**: the kinds of object found, such as tasks or notes, each with how many there are. A **Module** list groups the kinds by module.
 - **Person**: **Anyone**, or **On me** for what is assigned to you.
 - **State**: **Any**, **Open** or **Done**. A state leaves out the things that cannot be done, and the menu says so.
@@ -30,7 +31,7 @@ Press the **Filters** button at the end of the box (a funnel; a small number on 
 
 Every filter you apply shows as a small chip with an **x**, under the words, and **Clear** removes them all. The words and every filter must all match. You can use filters without typing any words: the list then shows the newest matches and says "No words typed".
 
-Your scope and filters start again when you clear the box, close the full search window or open another project.
+Your filters, the project too, start again when you clear the box, close the full search window or open another project.
 
 ## The dropdown's last rows
 
@@ -55,7 +56,7 @@ There is no box. The **Search** button (a magnifier) in the top bar opens the fu
 
 ## Keep searching
 
-When a search stops early, the foot of the list says how many projects it read. Press **Keep searching** to read the next ones; their results are added at the end of the list, not mixed in. A bar shows how far it has got, and **Stop** ends it where it is. When every project has been read, the foot says "Searched all 20 projects. 7 found." **Search one project** opens the scope chip's menu, so you can look in a single project instead.
+When a search stops early, the foot of the list says how many projects it read. Press **Keep searching** to read the next ones; their results are added at the end of the list, not mixed in. A bar shows how far it has got, and **Stop** ends it where it is. When every project has been read, the foot says "Searched all 20 projects. 7 found." **Search one project** opens the Filters menu, so you can pick a Project in a single project instead.
 
 ## Where the box is
 

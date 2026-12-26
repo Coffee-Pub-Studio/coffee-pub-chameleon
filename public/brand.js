@@ -383,7 +383,7 @@ function presentSpaceNow() {
 }
 
 // The header's search (Thomas, 2026-12-23): a persistent text field in the bar's middle, with the magnifier and the shortcut inside
-// it, and, on a phone, one magnifier button. The field is a row of three slots: a leading one (the scope chip), the shared
+// it, and, on a phone, one magnifier button. The field is a row of three slots: a leading one (kept empty), the shared
 // search field (.sdk-search) and a trailing one (the Filters button), both filled by public/search-dropdown.js once the page has a search. The box only hands over: the page that has the search window (left-column.js) says what it opens with
 // setHeaderSearch. Every page with the header has the search (Thomas, 2026-12-24): the pages that draw the left column claim the box (left-column.js,
 // claimHeaderSearch) and say what it opens with; on any other page renderTopbar has header-search.js do it. The guest page and the host console have none.

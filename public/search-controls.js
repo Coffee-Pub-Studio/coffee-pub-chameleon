@@ -1,17 +1,16 @@
 // What the header's search box and the search window both draw around the words (Thomas, 2026-12-23), from ONE search-query.js question,
-// so the two never differ: the scope chip (where to look), the Filters button with its count, the applied filters as removable chips with
+// so the two never differ: the Filters button with its count (where to look is its Project row, Thomas, 2026-12-26), the applied filters as removable chips with
 // Clear, and the foot when the read stopped early ("Searched N of M projects", Keep searching).
 //
 //   createSearchControls({ doc, query, spaces(), words(), search, text(), labelled })
 //     query    the shared question (search-query.js)    spaces()  the person's spaces { id, name, tone, mark }   words()  { one, many }
 //     search   GET /api/search as search-window.js has it (the Filters menu asks for its counts with it)    text()  the words typed now
 //     labelled the Filters button says "Filters" (the window); else it is the header's icon button
-//   -> { scope, filters, chips, sync(), openScope(), noteAnswer(answer, text) }
-//   sync() draws all three from the question; noteAnswer keeps the answer's counts for the Filters menu.
+//   -> { filters, chips, sync(), openFilters(), noteAnswer(answer, text) }
+//   sync() draws both from the question; noteAnswer keeps the answer's counts for the Filters menu.
 //
 //   cutFootEl(make, { answer, run, words, scoped, onKeep, onStop, onOne }) -> the foot's element, or null when nothing is to be said
 import { filterItems } from './filters-menu.js';
-import { drawSpaceMark } from './space-card.js';
 import { YOURS, kindWords, WHEN, STATE } from './search-query.js';
 
 // The shared menu (host-menu.js) is loaded when a menu is first opened: the pure parts of search-window.js are read by Node checks, which have no page.
@@ -24,7 +23,6 @@ const icon = (doc, name) => { const i = doc.createElement('i'); i.className = `f
 
 export function createSearchControls({ doc, query, spaces = () => [], words = () => ({ one: 'space', many: 'spaces' }), search, text = () => '', labelled = false }) {
   const make = (tag, cls, t) => { const e = doc.createElement(tag); if (cls) e.className = cls; if (t !== undefined) e.textContent = t; return e; };
-  const scope = make('span', 'search-scope');
   const filters = make('button', labelled ? 'btn btn-small search-filters' : 'icon-link search-filters');
   filters.type = 'button';
   filters.setAttribute('aria-haspopup', 'menu');
@@ -32,49 +30,6 @@ export function createSearchControls({ doc, query, spaces = () => [], words = ()
   chips.setAttribute('role', 'group');
   chips.setAttribute('aria-label', 'Applied filters');
   chips.hidden = true;
-
-  // --- where to look ---
-  const scopeItems = () => {
-    const w = words();
-    const now = query.scope();
-    const row = (label, space, lead) => ({ label, radio: true, checked: (now ? now.id : null) === (space ? space.id : null), keepOpen: false, ...(lead ? { icon: lead } : {}), onPick: () => query.setScope(space) });
-    return [
-      row(`All ${w.many}`, null, 'layer-group'),
-      row('Yours', { id: YOURS, name: 'Yours' }, 'user'),
-      { divider: true },
-      ...spaces().map((p) => row(p.name, { id: p.id, name: p.name })),
-    ];
-  };
-  function drawScope() {
-    const w = words();
-    const now = query.scope();
-    scope.replaceChildren();
-    if (!now) {
-      const b = make('button', 'sdk-chip');
-      b.type = 'button';
-      b.setAttribute('aria-haspopup', 'menu');
-      b.setAttribute('aria-label', `Search in: all ${w.many}`);
-      b.append(make('span', 'sdk-chip-label', `All ${w.many}`), icon(doc, 'chevron-down'));
-      b.addEventListener('click', () => openHostMenu(b, scopeItems));
-      scope.append(b);
-      return;
-    }
-    const c = make('span', 'sdk-chip-removable search-scope-picked');
-    const p = spaces().find((x) => x.id === now.id);
-    if (p) c.append(drawSpaceMark(p, { size: 'sm' })); else c.append(icon(doc, now.id === YOURS ? 'user' : 'folder'));
-    const name = make('button', 'sdk-chip-label search-scope-name', now.name);
-    name.type = 'button';
-    name.setAttribute('aria-haspopup', 'menu');
-    name.setAttribute('aria-label', `Search in: ${now.name}. Change`);
-    name.addEventListener('click', () => openHostMenu(name, scopeItems));
-    const x = make('button', 'sdk-chip-x');
-    x.type = 'button';
-    x.setAttribute('aria-label', `Search all ${w.many} again`);
-    x.innerHTML = '<i class="fa-solid fa-xmark" aria-hidden="true"></i>';
-    x.addEventListener('click', () => query.setScope(null));
-    c.append(name, x);
-    scope.append(c);
-  }
 
   // --- the filters ---
   const groups = () => {
@@ -85,7 +40,11 @@ export function createSearchControls({ doc, query, spaces = () => [], words = ()
     const modules = new Map();
     for (const k of listed) if (k.module) modules.set(k.module.id, { ...k.module, kinds: [...((modules.get(k.module.id) || {}).kinds || []), k.kind] });
     const states = (fx && fx.states) || {};
+    const w = words();
+    const now = query.scope();
     return [
+      { id: 'scope', single: true, value: now ? now.id : '', flyout: { label: w.one.charAt(0).toUpperCase() + w.one.slice(1), icon: 'folder' },
+        options: [{ id: '', label: `All ${w.many}`, icon: 'layer-group' }, { id: YOURS, label: 'Yours', icon: 'user' }, { divider: true }, ...spaces().map((p) => ({ id: p.id, label: p.name }))] },
       { id: 'kind', heading: 'Kind', options: kinds.map((k) => ({ id: k.kind, label: kindWords(k.kindName), on: f.kinds.has(k.kind), count: fx ? k.count : undefined })),
         extra: () => [
           ...(fx ? [] : [{ label: 'Looking for kinds...', disabled: true }]),
@@ -97,7 +56,7 @@ export function createSearchControls({ doc, query, spaces = () => [], words = ()
       { id: 'when', heading: 'Date', single: true, value: f.when, options: [{ id: '', label: 'Any time' }, { id: 'today', label: WHEN.today }, { id: 'week', label: WHEN.week }] },
     ];
   };
-  const menu = () => filterItems({ groups: groups() }, { fire: ({ id, value, on }) => query.apply(id, value, on) });
+  const menu = () => filterItems({ groups: groups() }, { fire: ({ id, value, on }) => (id === 'scope' ? query.setScope(value === YOURS ? { id: YOURS, name: 'Yours' } : spaces().filter((p) => p.id === value).map((p) => ({ id: p.id, name: p.name }))[0] || null) : query.apply(id, value, on)) });
   // The counts beside the kinds are the matches for the words typed (the answer's facets); before there is one for these, ask.
   async function prime() {
     const t = text();
@@ -110,7 +69,7 @@ export function createSearchControls({ doc, query, spaces = () => [], words = ()
     if (!q) p.state = 'open'; // a question with no words needs a filter; the kinds are counted before it
     try {
       const a = await search(q, p);
-      if (a && a.facets) { query.setFacets(a.facets, key); refreshHostMenu(); }
+      if (a && a.facets) { query.setFacets(a.facets, key); if (!doc.querySelector('.host-menu-flyout')) refreshHostMenu(); } // drawing the menu again would close the Project flyout under the pointer
     } catch { /* the menu stays without counts */ }
   }
   filters.addEventListener('click', () => { openHostMenu(filters, menu); prime(); });
@@ -144,11 +103,11 @@ export function createSearchControls({ doc, query, spaces = () => [], words = ()
       chips.append(clear);
     }
   }
-  const sync = () => { drawScope(); drawFilters(); drawChips(); };
-  // "Search one project": the scope menu, from the chip.
-  const openScope = () => { const b = scope.querySelector('button'); if (b) openHostMenu(b, scopeItems); };
+  const sync = () => { drawFilters(); drawChips(); };
+  // "Search one project": the Filters menu, where the Project row is.
+  const openFilters = () => { openHostMenu(filters, menu); prime(); };
   const noteAnswer = (answer, t) => { if (answer && answer.facets) query.setFacets(answer.facets, query.facetKey(t)); };
-  return { scope, filters, chips, sync, openScope, noteAnswer };
+  return { filters, chips, sync, openFilters, noteAnswer };
 }
 
 // How many were found in an answer (rows and the ones left out under "N more").

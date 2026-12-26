@@ -21,6 +21,8 @@
 // back to the button on Escape. Nothing here reads the page's globals: space.js hands in what it needs.
 
 export const MAX_FACES = 4;
+// The most faces any card draws (a project card's head, a left nav card; the server sends up to the same five), then "+N" for the rest.
+export const FACE_MAX = 5;
 // How many faces a layout tab shows before "+N" (plan-workspaces.md, decision 47).
 export const TAB_FACES = 3;
 
