@@ -120,11 +120,11 @@ The global header's search box and Ctrl+K (Cmd+K on a Mac) use this read, on eve
 
 What the page sends and does with the new parts:
 
-- **Scope.** The scope chip sets `space` (`yours`, or one project's id). Inside a project the question starts as that project.
+- **Scope.** The Project filter (the first row of the Filters menu) sets `space` (`yours`, or one project's id). Inside a project the question starts as that project.
 - **Filters.** The Filters menu sets `kind` (a comma list from the Kind rows and the Module flyout), `person=me` (**On me**), `state` (**Open**, **Done**) and `when` (**Today**, **This week**), and shows the `facets` counts beside its rows. Made by, Changed and a module as a parameter are not drawn: they wait for a manifest's `summary.by` and `summary.changed`. With filters and no words the page sends no `q`, and the list says "No words typed".
 - **Keep searching.** When the answer has `next`, the foot says "Searched `read` of `homesTotal` projects" and offers **Keep searching**, which sends the same question with `after=<next>` and adds each block's rows at the end of the list, without sorting across blocks, until an answer has no `next` or the person presses **Stop**. **Search one project** opens the scope menu.
 - **A new question.** The scope, the filters and the run start again when the box is cleared, when the window closes and when the open project changes. See [architecture-navigation](../architecture/architecture-navigation.md), "The header's search", and [design-theme](../designsystem/design-theme.md), "The search window".
 
 ## Checked
 
-`tools/check-search.mjs` (the read: matching, order, privacy, the filters and Keep searching on throwaway servers; the limit is lowered through `scanMax`) and `tools/check-search-window.mjs` (the window, the scope chip, the Filters menu and Keep searching, with the answer stubbed to stop early). A real walk of 50,000 objects was not run. This page was written from `server/search.js` and the pages above, read as code (content-manager, 2026-12-25); the checks were not run for it.
+`tools/check-search.mjs` (the read: matching, order, privacy, the filters and Keep searching on throwaway servers; the limit is lowered through `scanMax`) and `tools/check-search-window.mjs` (the window, the Project filter and the Filters menu and Keep searching, with the answer stubbed to stop early). A real walk of 50,000 objects was not run. This page was written from `server/search.js` and the pages above, read as code (content-manager, 2026-12-25); the checks were not run for it.

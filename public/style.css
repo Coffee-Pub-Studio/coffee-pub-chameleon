@@ -772,36 +772,8 @@ a:hover {
   pointer-events: none;
 }
 
-/* The scope chip, the Filters button, the applied filters and the foot of a read that stopped early (search-controls.js): drawn the same in the
+/* The Filters button, the applied filters and the foot of a read that stopped early (search-controls.js): drawn the same in the
    header's box and in the search window. */
-.search-scope {
-  display: inline-flex;
-  align-items: center;
-  min-width: 0;
-}
-
-.search-scope .sdk-chip-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.search-scope-picked {
-  min-height: var(--btn-h-small); /* the same height as the field and the header's other controls */
-  max-width: calc(var(--space-9) * 3);
-}
-
-.search-scope-name {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
 .search-chips {
   display: flex;
   flex-wrap: wrap;

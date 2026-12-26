@@ -6,7 +6,8 @@
 //   createSearchQuery({ defaultScope() -> { id, name } | null })   the scope when none is chosen (the open project, else all)
 //     .scope() -> { id, name } | null     where to look now (null: all)
 //     .setScope(space | null)             a choice; null is "all", even inside a project
-//     .filters -> { kinds: Set, state, when, person }     .count()  how many are applied   .apply(id, value, on)   .clear()   .reset()
+//     .filters -> { kinds: Set, state, when, person }     .count()  how many are applied (the scope too: it is one of the filters, Thomas, 2026-12-26)
+//     .narrowed()  how many of them are not the scope (words are needed unless one is set)   .apply(id, value, on)   .clear()   .reset()
 //     .params() -> { space, kind, state, when, person }   the strings GET /api/search takes (a part left out when not set)
 //     .chips() -> [{ key, label, tip?, remove() }]        .facets / .setFacets(f, key) / .facetKey(q)
 //     .on(fn) -> off      fn() once after a burst of changes
@@ -38,13 +39,14 @@ export function createSearchQuery({ defaultScope = () => null } = {}) {
     filters,
     scope: () => (picked === undefined ? defaultScope() : picked),
     setScope(space) { picked = space || null; changed(); },
-    count: () => filters.kinds.size + (filters.state ? 1 : 0) + (filters.when ? 1 : 0) + (filters.person ? 1 : 0),
+    narrowed: () => filters.kinds.size + (filters.state ? 1 : 0) + (filters.when ? 1 : 0) + (filters.person ? 1 : 0),
+    count: () => q.narrowed() + (q.scope() ? 1 : 0),
     apply(id, value, on) {
       if (id === 'kind') { if (on) filters.kinds.add(value); else filters.kinds.delete(value); } else if (id in filters) filters[id] = value || '';
       changed();
     },
-    clear() { if (!q.count()) return; filters.kinds.clear(); filters.state = ''; filters.when = ''; filters.person = ''; changed(); },
-    reset() { const was = picked !== undefined; picked = undefined; if (was && q.count() === 0) changed(); q.clear(); }, // told only when something was set
+    clear() { if (!q.count()) return; filters.kinds.clear(); filters.state = ''; filters.when = ''; filters.person = ''; if (q.scope()) picked = null; changed(); },
+    reset() { const was = picked !== undefined; picked = undefined; if (was && q.narrowed() === 0) changed(); q.clear(); picked = undefined; }, // told only when something was set; the scope goes back to the default
     params() {
       const s = q.scope();
       return {
@@ -57,6 +59,8 @@ export function createSearchQuery({ defaultScope = () => null } = {}) {
     },
     chips() {
       const out = [];
+      const s = q.scope();
+      if (s) out.push({ key: 'scope', label: s.name, tip: s.id === YOURS ? 'Only what is in no space' : '', remove: () => q.setScope(null) });
       const kindOf = (id) => ((facets && facets.kinds.find((k) => k.kind === id)) || {}).kindName || id;
       for (const id of filters.kinds) out.push({ key: `kind:${id}`, label: kindWords(kindOf(id)), remove: () => q.apply('kind', id, false) });
       if (filters.state) out.push({ key: 'state', label: STATE[filters.state], tip: 'Only things that can be done', remove: () => q.apply('state', '') });

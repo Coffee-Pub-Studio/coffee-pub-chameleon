@@ -59,7 +59,7 @@ export function attachSearchDropdown({ box, input, config, keys = () => '' }) {
   const typed = () => input.value.replace(/\s+/g, ' ').trim();
   const isOpen = () => !drop.hidden;
   const queryNow = () => { const c = config(); return c && c.query ? c.query : null; };
-  const filtered = () => { const q = queryNow(); return Boolean(q && q.count() > 0); };
+  const filtered = () => { const q = queryNow(); return Boolean(q && q.narrowed() > 0); };
   const asking = () => Boolean(input.value) || filtered(); // there is a question: words, or filters alone
   const runOf = createSearchRunOnce();
   function createSearchRunOnce() {
@@ -77,17 +77,17 @@ export function attachSearchDropdown({ box, input, config, keys = () => '' }) {
     if (value) value({ newTab: Boolean(event.metaKey || event.ctrlKey), event });
   } });
 
-  // The scope chip and the Filters button, in the box's own slots; drawn when the page has said what this search is.
+  // The Filters button, in the box's tail slot (the lead slot stays empty: the box is just the box and the funnel); drawn when the page has said what this search is.
   function sync() {
     const cfg = config();
     const lead = box.querySelector('[data-slot=lead]');
     const tail = box.querySelector('[data-slot=tail]');
-    if (!cfg || !cfg.query) { if (lead) lead.hidden = true; if (tail) tail.hidden = true; return; }
+    if (lead) lead.hidden = true;
+    if (!cfg || !cfg.query) { if (tail) tail.hidden = true; return; }
     if (controlsFor !== cfg.query) {
       unlisten();
       controlsFor = cfg.query;
       controls = createSearchControls({ doc, query: cfg.query, spaces: () => config()?.spaces() || [], words: () => config()?.words, search: (q, p) => config().search(q, p), text: typed });
-      if (lead) lead.replaceChildren(controls.scope);
       if (tail) tail.replaceChildren(controls.filters);
       chipsAt.replaceChildren(controls.chips);
       unlisten = cfg.query.on(() => {
@@ -96,7 +96,6 @@ export function attachSearchDropdown({ box, input, config, keys = () => '' }) {
         if (asking() && (typed() === '' || [...typed()].length >= Q_MIN || filtered())) run(); else if (isOpen() && !asking()) close();
       });
     }
-    if (lead) lead.hidden = false;
     if (tail) tail.hidden = false;
     controls.sync();
   }
@@ -173,7 +172,7 @@ export function attachSearchDropdown({ box, input, config, keys = () => '' }) {
       answer: got, run: run_, words: cfg.words, scoped: Boolean(cfg.query.scope()),
       onKeep: () => { if (!fresh) return; run_.keep(q).then((r) => { if (r && r.failed) { note.textContent = "Couldn't keep searching. Try again."; note.hidden = false; } said.textContent = foundWords(run_.answer, 0, cfg.words); }); },
       onStop: () => run_.stop(),
-      onOne: () => controls && controls.openScope(),
+      onOne: () => controls && controls.openFilters(),
     });
     foot.replaceChildren(...(el ? [el] : []));
     open();

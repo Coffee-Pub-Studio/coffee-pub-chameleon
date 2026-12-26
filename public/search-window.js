@@ -178,7 +178,7 @@ export function openSearch({ doc = document, value = '', query = createSearchQue
   // Under the field: where to look, the Filters button and the applied filters, the same pieces as the header's box (search-controls.js).
   const controls = createSearchControls({ doc, query, spaces, words: () => words, search, text: typed, labelled: true });
   const row = make('div', 'search-window-row');
-  row.append(controls.scope, controls.filters, controls.chips);
+  row.append(controls.filters, controls.chips);
   w.top.after(row);
   controls.sync();
   off = query.on(() => { controls.sync(); w.input.focus(); fresh = false; go(); });
@@ -226,7 +226,7 @@ export function openSearch({ doc = document, value = '', query = createSearchQue
       answer: runs.answer, run: runs, words, scoped: Boolean(scope),
       onKeep: () => { if (!fresh) return; runs.keep(drawnFor).then((r) => { if (r && r.failed) { note.textContent = "Couldn't keep searching. Try again."; note.hidden = false; } w.status.textContent = foundWords(runs.answer, 0, words); said.textContent = w.status.textContent; }); },
       onStop: () => runs.stop(),
-      onOne: () => controls.openScope(),
+      onOne: () => controls.openFilters(),
     });
     w.foot.replaceChildren(...(foot ? [foot] : []));
     w.foot.hidden = !foot;
@@ -244,7 +244,7 @@ export function openSearch({ doc = document, value = '', query = createSearchQue
     allNames = false;
     said.textContent = '';
     w.foot.hidden = true;
-    if ([...q].length < Q_MIN && (q || !query.count())) {
+    if ([...q].length < Q_MIN && (q || !query.narrowed())) {
       runs.clear();
       asked = false;
       drawnFor = '';
