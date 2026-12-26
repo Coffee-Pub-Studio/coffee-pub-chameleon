@@ -154,8 +154,10 @@ The page says why, once, in the chat or as a note. Each message begins "Call not
 |---|---|---|
 | This page is secure but the call address is not | The page is https, but the server gave out a `ws://` call address, because the proxy does not send `X-Forwarded-Proto: https` | Make the proxy send that header. The server also logs one line saying so |
 | The call service did not accept this server's key | The call service and the app were set up with different `LIVEKIT_API_KEY` or `LIVEKIT_API_SECRET` | Use the same key and secret on both |
-| The call service at a host did not answer | The address in `LIVEKIT_HOST` is wrong, has no certificate, or the proxy does not pass WebSockets | Check the address and certificate, and turn WebSockets on in the proxy host |
+| The call service at a host did not answer | Nothing answered at the address in `LIVEKIT_HOST`: the name does not resolve, the certificate is wrong, the proxy does not pass WebSockets, or the network is cut | Check the address and certificate, and turn WebSockets on in the proxy host |
+| A host answered, but it is not the call service | The address answers, but not as the call service (a 404 or "service not found"): the proxy sends it somewhere else | Make the proxy send that address to the call service, WebSocket path included |
 | The call service answered, but sound and video could not connect | Port `7881` (TCP) or the UDP ports are blocked | Open `7881` TCP and the call service's UDP ports (`7882` and `3478` as set up in the compose file) |
+| A line under it starting "Detail:" | The facts the call library gave (the reason, the status, a short message; never the key or a link's query), so the two of you can tell causes apart | Copy it to whoever runs the server; the browser console has the full error |
 | Anything else | The call service's own short reason is shown | Read it, and see the browser console for the full error |
 
 ## Leaving the call, staying in the space
