@@ -19,7 +19,7 @@
 //   now        a Date for "since" words (the Design System page holds it still); the clock without it
 // Every sentence here is made by rules from counts and stored fields (decision 13): nothing is written by an AI.
 
-import { createFaceStack } from '/space-people.js';
+import { createFaceStack, FACE_MAX } from '/space-people.js';
 import { word } from '/words.js';
 import { paintSpaceTone } from '/space-card.js';
 
@@ -331,7 +331,7 @@ export function drawDoors(doors, opts = {}) {
 // opts: { tag, portraitUrl(key), profileUrl(key) }; `tag` is the name's element, an h4 without it.
 // Answers { el, marks, glance, draw(d) }; draw may be called again (the faces keep their pictures). d: { eyebrow, name, sub, icon, needs, here,
 // inCall, faces }: sub is a node or null, icon the full icon classes, faces [{ key, name, onCall }], here how many are there (faces is the first of them).
-export const HEAD_FACES = 5;
+export const HEAD_FACES = FACE_MAX;
 export function createCardHead({ tag = 'h4', portraitUrl, profileUrl } = {}) {
   const head = el('header', 'sdk-dash-card-head');
   const picture = hidden(el('i'));

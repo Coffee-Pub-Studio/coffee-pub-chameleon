@@ -26,6 +26,7 @@ const { arrange, isVisible, cleanModuleTools, bandOf, BANDS, DEFAULT_ORDER, phon
 // stream's presence (space-live.js) are pure.
 const peopleCopy = path.join(tmp, 'space-people.mjs');
 fs.copyFileSync(path.join(ROOT, 'public/space-people.js'), peopleCopy);
+fs.copyFileSync(path.join(ROOT, 'public/space-people.js'), path.join(tmp, 'space-people.js')); // space-card.js and primary-nav.js import the card's face count from beside them
 const { facesThatFit, hereWords, MAX_FACES } = await import(pathToFileURL(peopleCopy).href);
 const liveCopy = path.join(tmp, 'space-live.mjs');
 fs.copyFileSync(path.join(ROOT, 'public/space-live.js'), liveCopy);
