@@ -1,5 +1,6 @@
 // The call page: players see and hear each other.
 import { Room, RoomEvent, Track, createLocalTracks } from '/lib/livekit-client.esm.mjs';
+import { callAddressProblem, callConnectProblem } from '/call-errors.js';
 import { loadBranding, api, noticeToast, showNote, actionToast, undoToast, renderTopbar, setTopbarLocation, setPresentSpace, setInSpace, closeNavMenu, openSwitcher as openSpaceSwitcher, openDestination, destinationsNow, setColumnOn, refreshNotices, iconClasses, spaceCrumbIcon, hasOwnerRights, word, verb, applyWords, followTheme, getIcons, setSpaceLook, clearSpaceLook } from '/brand.js';
 import { anchorSegments, layoutTabs, layoutIconChoices, iconMatches, gridStep, pageOpens, asidePlaceholder, mayMakeSpace, readOpenAddress } from '/primary-nav.js';
 import { createSpaceNav, menuCaretHtml } from '/space-nav.js';
@@ -8177,11 +8178,18 @@ async function startCall() {
     await disconnectCall(); // a call still closing (a hang up a moment ago, a move) finishes first
     if (stopped()) return;
     // Nothing is received until the tracks are asked for (subscribeAll), so autoSubscribe is off.
+    const addressProblem = callAddressProblem(ticket.livekitUrl, location.protocol);
+    if (addressProblem) {
+      console.warn('[app] the call address:', ticket.livekitUrl, addressProblem.kind);
+      if (!stopped()) setJoinProblem(addressProblem.say);
+      return await backOut();
+    }
     try {
       await call.connect(ticket.livekitUrl, ticket.token, { autoSubscribe: false });
     } catch (err) {
-      console.warn('[app] the call service:', err.message);
-      if (!stopped()) setJoinProblem('Call not started: voice and video are unreachable.');
+      console.warn('[app] the call service:', err);
+      const problem = callConnectProblem(err, ticket.livekitUrl);
+      if (!stopped() && problem.say) setJoinProblem(problem.say);
       return await backOut();
     }
     if (stopped()) return await backOut();

@@ -5,6 +5,7 @@
 // space's canvas (canvas.js).
 
 import { validRef, withRef } from '/error-ref.js';
+import { callAddressProblem, callConnectProblem } from '/call-errors.js';
 import { api, accessKeyHeaders, word, words, withinSpacePage, showNote, progressNote, undoToast } from '/brand.js';
 import { confirmDialog, cleanConfirm } from '/confirm.js';
 import { promptDialog, cleanPrompt } from '/prompt.js';
@@ -356,7 +357,14 @@ async function watchMedia({ key, audio = false, video = true, space: startSpace 
     const target = wantedSpace;
     try {
       const { token, livekitUrl } = await api('POST', '/api/token', { role: 'viewer', space: target });
-      await viewer.connect(livekitUrl, token, { autoSubscribe });
+      const addressProblem = callAddressProblem(livekitUrl, location.protocol);
+      if (addressProblem) throw new Error(addressProblem.say);
+      try {
+        await viewer.connect(livekitUrl, token, { autoSubscribe });
+      } catch (err) {
+        console.warn('[viewer] the call service:', err);
+        throw new Error(callConnectProblem(err, livekitUrl).say || err.message);
+      }
       connectedSpace = target;
       call('connection', { connected: true, space: target });
       for (const p of viewer.remoteParticipants.values()) adopt(p);

@@ -1842,6 +1842,19 @@ function livekitWsUrl(req) {
   return `${auth.isSecure(req) ? 'wss' : 'ws'}://${LIVEKIT_HOST}`;
 }
 
+// The page is https (its Origin or Referer says so) but this request did not look secure, so the call address goes out as
+// ws:// and the browser blocks it: the proxy is not sending X-Forwarded-Proto: https. Said once, not per request.
+let schemeWarned = false;
+function warnCallScheme(req) {
+  if (schemeWarned || auth.isSecure(req)) return;
+  const from = String(req.get('origin') || req.get('referer') || '');
+  if (!/^https:/i.test(from)) return;
+  schemeWarned = true;
+  const say = `Calls will not start: people reach this server over https, but it answers with an insecure call address (ws://${LIVEKIT_HOST}). The proxy must send the X-Forwarded-Proto: https header.`;
+  console.warn(say);
+  startLine('warn', say);
+}
+
 function livekitApiUrl() {
   if (LIVEKIT_API_URL) return LIVEKIT_API_URL;
   const local = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(LIVEKIT_HOST);
@@ -5810,6 +5823,7 @@ app.post('/api/token', async (req, res) => {
   const theSpace = store.spaceById(spaceId) || store.asideById(spaceId);
   if (!theSpace) return res.status(404).json({ error: `no such ${word('space')}` });
   const call = callName(spaceId);
+  warnCallScheme(req);
   const identity = `obs-${Date.now().toString(36)}-${randomToken(4)}`;
   res.json({ token: await mintToken({ identity, name: 'OBS', call, publisher: false }), livekitUrl: livekitWsUrl(req), identity, call, spaceId });
 });
@@ -5876,6 +5890,7 @@ app.post('/api/call/join', async (req, res) => {
     if (refusal) return res.status(403).json({ error: refusal });
   }
   const call = callName(spaceId);
+  warnCallScheme(req);
   const token = await mintToken({ identity: caller.identity, name: caller.name, call, publisher: true });
   res.json({ ok: true, token, livekitUrl: livekitWsUrl(req), call });
 });
