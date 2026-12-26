@@ -229,7 +229,9 @@
         const lineStart = state.atBlockStart;
         let written = state.esc(t.replace(/\n/g, ' '), lineStart);
         if (dollars(state, parent) >= 2) written = written.replace(/\$/g, '\\$'); // two in one run of words would read as a formula
-        if (!node.marks.some((m) => m.type.name === 'link')) {
+        // The reader does not take "[a \[x\](b)](address)" as one link (an escaped "]" and then "(" inside the words): the "(" is escaped too.
+        if (node.marks.some((m) => m.type.name === 'link')) written = written.replace(/\\\]\(/g, '\\]\\(');
+        else {
           // words that are not a link must not turn into one: an address, www. and a mail address
           written = written.replace(/(https?|ftp):\/\//gi, '$1\\://').replace(/www\./gi, 'www\\.').replace(/([A-Za-z0-9._+-])@(?=[A-Za-z0-9_-]+\.)/g, '$1\\@');
         }

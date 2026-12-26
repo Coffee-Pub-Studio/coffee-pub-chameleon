@@ -116,6 +116,25 @@ undo history may point at it, and only the person who added a file or an owner m
 removes is one it sent that never got a block. Orphan uploads stay with the space and count toward the 500 files, and there
 is no tidy-up yet.
 
+### Files from the Vault
+
+A file of the Vault can be on a board without a copy ([plan-vault-drop](../plans/plan-vault-drop.md)). The manifest's `refs`
+now `consumes` `vault:file`, which an owner approves when turning the module on; without that approval the module can
+find, resolve and link no file. Two ways in, one call: a Vault row dropped on the board (`host.objects.dropTarget`, with
+`host.files.isFile` to decide whether to show the drop) and **Add from the Vault** in the **+**, both through
+`host.files.take(board, { dropped?, multiple: true })` ([api-module-sdk](../api/api-module-sdk.md), "Linking files from
+your objects"). `take` checks each file with the person's and the module's own rights and links it to the board.
+
+- A JPEG, PNG, WebP or GIF becomes an image block with `file: { module, id }` where a computer's picture has `upload`,
+  drawn by `host.files.src`. Any other file becomes a **file** block (`lib-e-block-file`, `{ file, w, h }`), drawn by
+  `host.ui.fileChips` and opened with `host.files.open`. Neither holds a name, type or size: they follow the Vault and
+  its privacy rule, and read "Picture not found" or "File removed" when the file is gone or hidden.
+- The board's links to files are the files its blocks hold (`wbFileKeys`, `createFileLinks` in `lib-i-pictures`), set
+  through `host.objects.setLinks` a moment after a change, so the link goes when the last block holding the file goes and
+  an undo brings it back.
+- The **+** takes at most eight choices (`ADD_LIMITS.top` in `public/module-chrome.js`). The two picture ways share one
+  choice, **Add a picture or file**, and the ninth choice, **Paste**, is dropped (GitHub #1720).
+
 ## Snap to grid and the colour strip
 
 `WB_GRID = 24` board units, and the renderer's dots sit on its multiples; `wbSnap(v)` rounds. `ctx.snapping(event)` is the

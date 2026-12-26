@@ -54,7 +54,7 @@ test('the page opens its menu only in the rich editor for a person who may type,
   assert.ok(fn.includes('!ed.editor.hasRange') && fn.includes('ed.lost') && fn.includes('joining()') && fn.includes('coReadOnly()'), 'the browser\'s menu stays when it is not the rich editor, or lost, joining or read-only');
   assert.ok(fn.includes('host.menu.show'), 'the SDK menu, not a new one');
   assert.ok(fn.includes('e.preventDefault()') && fn.indexOf('e.preventDefault()') > fn.indexOf('return; //'), 'the browser\'s menu is stopped only after the page decides to draw its own');
-  for (const label of ['Cut', 'Copy', 'Paste', 'Select all', 'Bold', 'Italic', 'Link', 'Table', 'Page break', 'Delete page break']) assert.ok(fn.includes(`'${label}'`), label);
+  for (const label of ['Cut', 'Copy', 'Paste', 'Select all', 'Bold', 'Italic', 'Link', 'Table', 'Picture from your device', 'Add from the Vault', 'Open link', 'Page break', 'Delete page break']) assert.ok(fn.includes(`'${label}'`), label);
 });
 
 if (fails.length) { console.log(fails.map((f) => `FAIL ${f}`).join('\n')); process.exit(1); }

@@ -4,7 +4,7 @@
 adds the one core call to the SDK; each module agent then uses it in its own module (Vault, Documents, Whiteboard,
 Itinerary); content-manager documents it.
 
-**Status:** decided (2026-12-15); ready to build when Thomas says go and names the build kind; nothing built. Thomas asked (2026-12-14) for a
+**Status:** decided (2026-12-15); steps 1 to 6 are built as try builds (content-manager, 2026-12-16, read as code and the merge log: core `host.files.take` #1702, the Vault's drag #1707, Documents #1713, the Whiteboard #1719 and #1723, Itinerary #1712) and step 7, the documents, is written; the Whiteboard's **+** has no **Paste** while it holds more than eight choices (GitHub #1720). Thomas asked (2026-12-14) for a
 plan for dropping a Vault file onto a module's object: "This should all be unified code". Dropping on a document, on the
 Whiteboard and on an Itinerary (a travel document on a booking) is one piece of core that every module uses, never a copy
 per module. It answers GitHub #458 (Whiteboard: drag a file from the Vault onto the Whiteboard) and builds on

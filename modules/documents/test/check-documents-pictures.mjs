@@ -27,7 +27,7 @@ import { loadRich } from './support/rich-corpus.mjs';
 const t0 = Date.now();
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const src = path.resolve(process.argv.slice(2).find((a) => !a.startsWith('--')) || path.join(root, 'modules/documents/src'));
-const { PM, L, lex } = loadRich(src, ['DL', 'dlFilePictureIds', 'dlPictureAddress', 'dlPictureIdOf', 'dlPictureIsFile', 'DL_MARKED_MATH', 'DL_MARKED_HOOKS', 'dlDescribe', 'dlDescribedText', 'dlBuild', 'dlRichSchema', 'dlRichRead', 'dlRichText', 'dlRichEditor',
+const { PM, L, lex } = loadRich(src, ['DL', 'dlFileIds', 'dlPictureAddress', 'dlPictureIdOf', 'dlPictureIsFile', 'DL_MARKED_MATH', 'DL_MARKED_HOOKS', 'dlDescribe', 'dlDescribedText', 'dlBuild', 'dlRichSchema', 'dlRichRead', 'dlRichText', 'dlRichEditor',
   'dlPictureAdd', 'dlPicturesAdd', 'dlPictureFiles', 'dlPictureText', 'dlPictureUnused', 'dlCleanCaption', 'dlExportMarkdown', 'dlExportPictureIds', 'dlExportName', 'dlZip', 'dlCrc32', 'DL_PICTURE']);
 const N = L.dlRichSchema(PM).nodes;
 
@@ -170,13 +170,13 @@ test('a Vault picture reads as a picture (an <img> with its id) and a link to th
   const kinds = JSON.stringify(L.dlDescribe(`[the file](object:${FILE_ID})`, lex));
   assert.ok(!kinds.includes('"picture"'), 'a link is not a picture');
 });
-test('Vault pictures in a text: once each, in order, not an upload and not a link; the download names them like the others', () => {
+test('Vault files in a text (a picture or a link line): once each, in order, not an upload; the download names the pictures like the others', () => {
   const text = `![a](object:${FILE_ID}) ![b](upload:${ID}) [c](object:vault:file:zzz) ![d](object:${FILE_ID} "30%") ![e](object:vault:file:two)\n`;
-  assert.deepEqual(L.dlFilePictureIds(text), [FILE_ID, 'vault:file:two']);
+  assert.deepEqual(L.dlFileIds(text), [FILE_ID, 'vault:file:zzz', 'vault:file:two'], 'a link line to a file is a file the document links, as a picture is');
   assert.deepEqual(L.dlExportPictureIds(text), [FILE_ID, ID, 'vault:file:two']);
   assert.equal(L.dlExportMarkdown(`![a](object:${FILE_ID} "30%: Cap") [l](object:vault:file:q)`, { [FILE_ID]: 'pictures/1.png' }), '![a](pictures/1.png)\n\n*Cap* l');
   assert.equal(L.dlExportMarkdown(`![a](object:${FILE_ID})`, {}), '![a]()');
-  assert.deepEqual(L.dlFilePictureIds('```\n![a](object:vault:file:x)\n```'), ['vault:file:x'], 'the one place that reads fences is the tidy-up and the download, not this list');
+  assert.deepEqual(L.dlFileIds('```\n![a](object:vault:file:x)\n```'), ['vault:file:x'], 'the one place that reads fences is the tidy-up and the download, not this list');
 });
 test('the Markdown box: a Vault picture is written as its object address', () => {
   assert.equal(L.dlPictureText([{ id: FILE_ID, alt: 'a' }], '', ''), `![a](object:${FILE_ID})`);

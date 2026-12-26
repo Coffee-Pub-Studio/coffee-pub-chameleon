@@ -135,6 +135,9 @@ Thomas answered all 16 questions on 2026-11-16. Fifteen took the plan's lean; qu
 2. **Where it is made: Manage > Users, by owners and the admin.** An agent is an account of the environment and may
    work in several spaces; a moderator never mints credentials. It joins a space through that space's Set up members
    list, as any member.
+   Note (2026-12-04): Changed for ordinary agents by [plan-agent-owners](plan-agent-owners.md) (decided, not built): an agent
+   belongs to the person who connected it. Since 2026-12-20 any member may connect their own, with no owner switch. The
+   set-up agent stays as decided here.
 3. **Scope: the spaces the agent is a member of, space data only.** No environment-scoped data, no person-scoped data,
    no Lobby unless added.
    Note (2026-11-21): an agent now also reads, resolves, links and asks changes on environment-scope objects that are
@@ -212,6 +215,7 @@ Whiteboard and Vault have no agent action. The fixes are small module-lane build
 person can enter, with delete staying off (decision 7). Already changed: the host's input cap per action went from 10 to
 20, and `list_actions` now shows each action's description and per-input hints.
 (Changed by plan-agent-edit-delete.md, decision 1: delete is no longer always off.)
+(Agents may add files to the Vault: see [plan-agent-vault](plan-agent-vault.md), Thomas 2026-12-16.)
 
 ## The first version
 
@@ -456,7 +460,8 @@ are seen at once by everyone in the space, so a leak can put misleading text, la
 people. It cannot sign in to any page, see another space, read environment or personal data or private messages,
 delete or clear, join the call, upload, change a setting, role or
 member, or make another token. (Changed by plan-agent-edit-delete.md, decision 2: with the Delete right it can ask to
-delete, which deletes nothing until a person approves.) The kill switches, smallest first: **Post in Chat** off (Chat only), **Revoke**,
+delete, which deletes nothing until a person approves.) (Agents may add files to the Vault: see
+[plan-agent-vault](plan-agent-vault.md), Thomas 2026-12-16.) The kill switches, smallest first: **Post in Chat** off (Chat only), **Revoke**,
 **Turn off**, **Agents** off, `AGENT_TOKENS=false` and a restart.
 
 ## Left to build, in order

@@ -16,7 +16,7 @@ The To-do page shows every task you can see, in one list. An owner turns it on f
 
 The list is grouped by place: the environment's own list first, then each space's, each headed by its icon and name. Choose **Open**, **Done** or **All** at the top to change what it shows. The page's **Filters** menu has a switch for the environment and one for each space, to show or hide that place. **+** adds a task, and the status line says how many are shown.
 
-- Tick the box to mark a task done. **Open**, **Done** and **All** choose what the list shows. Open tasks are ordered by due date, with undated ones after, and done tasks are listed newest first.
+- Tick the box to mark a task done. A screen reader names each box "Done: <the task's title>". **Open**, **Done** and **All** choose what the list shows. Open tasks are ordered by due date, with undated ones after, and done tasks are listed newest first.
 - Click a task's name to change it, or delete it. A due date shows beside the task: Today and Tomorrow in the accent color, and a date in the past in red.
 - The page also shows the list of every space you belong to that has To-do on. You can tick off and change a space's task here if you may change tasks in that space; otherwise it opens read-only and says "Only people who can add tasks in <space> can change this."
 - A new task asks **Where** it goes: the environment's own list (if you may change tasks there) or one of the spaces where you may. It starts empty every time, and **Save** says "Pick a space first." until you choose (in your environment's word for space). A task already saved stays where it is.
@@ -39,9 +39,9 @@ While it is off, or while To-do is off, opening `/todo` sends you to Home, or to
 
 The Calendar has its own **To-do** panel. When an owner turns on **Show in the menu** on the Calendar's configuration page, the To-do is the **To-do** tab on the right of Global Calendar (see [Calendar](userguide-calendar.md), "Global Calendar"). It lists the open tasks from the environment and the spaces chosen under **Trips** (your environment's word for spaces), grouped **Overdue**, **Today**, **This week**, **Later** and **No date**, each with its space's icon, a tick box and its due date. **Open**, **Done** and **All** and **Add task** are at its top; ticking, changing and adding work in place, with **Where** as above. This tab is separate from the To-do page: it is grouped by due date, and it shows only while **Show in the Calendar** is on. In the narrow layout it is the **To-do** tab at the bottom. Tasks with a due date also show on the calendar itself, on their due day (see "On the Calendar" below).
 
-## Due soon on Home
+## Your tasks on Home
 
-On Home, the Modules column's **Due soon** card lists tasks that are not done and are due within the next week or already overdue, soonest first (up to eight), across every space you are in and the environment's own list. Overdue ones are marked in red, and each shows its space's icon. Click a task to open it. While the To-do page is on, it opens there; else while Global Calendar is on, it opens on the Calendar's **To-do** panel (the **To-do** tab in the narrow layout); otherwise it opens in its space. The heading opens the To-do page when it is on; else Global Calendar's **To-do** panel when that is on, and Calendar then keeps that choice; otherwise it opens the full list. From inside a space these open over the space, and you are Away on the call until you go back. Ctrl-click, Cmd-click, Shift-click, a middle click or Ctrl or Cmd with Enter opens it in a new tab instead, leaving home and the call alone. Tasks with no due date are not shown. See [Spaces](userguide-spaces.md).
+Home no longer has a **Due soon** card. A task that is not done and whose day has come shows in **Needs you** (overdue first, the oldest first, then due today), and a task due in the next seven days shows in **This week** as a square on its day. A task has no person on it, so it needs everyone who can change To-do in that space. Click a task to open it in its space with To-do open on it. Tasks with no due date are not shown. Ctrl-click, Cmd-click, Shift-click or a middle click opens it in a new tab instead, leaving Home and the call alone. See [Spaces](userguide-spaces.md), "Today".
 
 ## Add a task
 
@@ -51,7 +51,11 @@ The form opens in a window over the whole page (the whole screen in the narrow l
 
 ## Open, Done and All
 
-In a space, three icons in the To-do's titlebar, before the module's own buttons and set off by a pipe, choose what the list shows: the empty square for the tasks still open (its tooltip says how many), the ticked square for done tasks, and the list icon for all of them. On the environment's page, which has no titlebar to put them in, they stay as buttons at the top of the page.
+In a space, three icons in the To-do's titlebar, before the module's own buttons and set off by a pipe, choose what the list shows: the empty square for the tasks still open (its tooltip says how many), the ticked square for done tasks, and the list icon for all of them. The number in the open icon's tooltip and badge counts the open tasks the list shows now, under the page's **Filters**. On the environment's page, which has no titlebar to put them in, they stay as buttons at the top of the page.
+
+## Phase
+
+In a space whose template has phases, a task's form has a **Phase** choice: none, or one of the template's phases, in their order (a phase skipped on purpose is left out). It shows under every way the template measures its phases, so a task that names a phase counts as that phase's work and the status strip can say whether the phase is on pace (see [Spaces](userguide-spaces.md), "Phases"). The choice is not on the To-do's page of every space's tasks, where there is no one list of phases.
 
 ## Link a task to an event or a poll
 

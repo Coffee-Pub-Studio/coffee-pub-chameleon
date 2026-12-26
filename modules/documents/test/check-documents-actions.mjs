@@ -89,7 +89,7 @@ await test('the manifest: the server carries it, what an agent may ask, the part
   for (const f of manifest.actions.pageOnly) assert.ok(fs.existsSync(path.join(dir, f)), `${f} exists`);
   assert.ok(!manifest.actions.pageOnly.includes(manifest.actions.server));
   assert.ok(manifest.actions.provides.length <= 10);
-  assert.deepEqual(manifest.actions.provides.map((a) => a.name), ['createDocument', 'renameDocument', 'setTags', 'appendText', 'replaceText', 'replaceSection', 'setPage', 'comment', 'deleteDocument']);
+  assert.deepEqual(manifest.actions.provides.map((a) => a.name), ['createDocument', 'renameDocument', 'setTags', 'appendText', 'addFile', 'replaceText', 'replaceSection', 'setPage', 'comment', 'deleteDocument']);
   for (const a of manifest.actions.provides) {
     assert.match(a.description, /^[^.!?]+\.$/, `${a.name}: one sentence`);
     assert.equal(a.aiChat, a.effect === 'write' ? false : undefined, `${a.name}: not offered to the chat`);
@@ -165,7 +165,8 @@ await test('setTags: the space\'s own tags on and off, in the tags record only; 
   assert.deepEqual(none.writes[0].value.tags, []); assert.match(none.data.note, /Took all its tags off/);
   const again = await run({ document: ref('doc00001'), add: 'food' }, world(had));
   assert.equal(again.writes.length, 0); assert.match(again.data.note, /nothing changed/);
-  assert.equal((await run({ document: ref('doc00001'), add: 'beach' }, world(rows))).refused, "That tag isn't in this space.", 'an agent never makes a tag');
+  assert.equal((await run({ document: ref('doc00001'), add: 'beach' }, world(rows))).refused, "That tag isn't in this space. Tags here: food, must-see, rain-plan.", 'an agent never makes a tag, and is told which the space has');
+  assert.equal((await onRunner('documents', 'setTags', { document: ref('doc00001'), add: 'beach' }, { ...world(rows), tags: [] }, { kinds: ['document'], now: NOW, carrier: 'server' })).refused, "That tag isn't in this space. There are no tags here.", 'a space with no tags says so');
   assert.match((await run({ document: ref('doc00001') }, world(rows))).refused, /at least one tag/);
   assert.equal((await run({ document: ref('doc00001'), add: 'food' }, world(stored('doc00001', 'Trip plan', TEXT, { lock: { by: 'ann', name: 'Ann', at: NOW - 1000 } })))).refused, 'That document is locked.');
   const nine = Array.from({ length: 9 }, (_x, i) => ({ id: `tagid${String(i).padStart(4, '0')}`, name: `t${i}` }));

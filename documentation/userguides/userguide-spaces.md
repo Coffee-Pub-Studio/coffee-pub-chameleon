@@ -18,17 +18,19 @@ The bar at the top of every page takes you around the environment. What is in it
 
 - **The logo and the environment's name.** The logo is the picture the owner uploaded, or the home icon when there
   is none. Click either to go Home. On a narrower window (up to about 820 pixels wide) the name is left out and the
-  logo stays. A number on the logo is the unread messages in Home's chat while you are not looking at it.
-- **Spaces** (or the environment's word for its home page). Click the word to go Home. Click the small arrow beside
-  it (**Switch space**) for a menu of the spaces you belong to: the one you are in says "You are here", and a space
-  with people in it says how many ("3 here"), not counting anyone who has stepped into an aside. Pick one to go to it.
-  Owners and the admin also have **New space** at the end.
+  logo stays.
+- **Spaces** (or the environment's word for its home page), on Manage and Profile, where there is no left column. Click
+  the word to go Home. Click the small arrow beside it (**Switch space**) for a menu of the spaces you belong to: the
+  one you are in says "You are here", and a space with people in it says how many ("3 here"), not counting anyone who has
+  stepped into an aside. Pick one to go to it. Owners and the admin also have **New space** at the end. On Home, in a
+  space and on the Calendar, To-do and Map pages the left column does this job (see "The left column" below).
 - On the right, **the bell** and **your picture**, which opens the profile menu (see "The profile menu" below).
 
 **In a space**, the word **Spaces** gives way to the space's own controls, from left to right:
 
-- **The space's name with an arrow.** Click it for the same menu of your spaces, with **Leave space** at the end.
-  In an aside it shows the aside's own name; picking the space it came from in the menu does what **Rejoin call**
+- **In an aside, the aside's name with an arrow.** Click it for the menu of your spaces, with **Leave space** at the end.
+  (In a space itself the left column lists your spaces, and **Leave space** is on the space's card there.)
+  An aside shows its own name; picking the space it came from in the menu does what **Rejoin call**
   does: everyone goes back to that space's call. A long name is cut short with "…"; hover over it for the whole name.
 - **The layout tabs**: **Workspace**, the owner's other tabs and the workspaces you added, with small pictures of who is on each (see "Layout tabs" below and [Tabs and workspaces](userguide-workspaces.md)).
 - **Who is here**: the people in the space, on guests' and asides' bars and the phone's Online list; on a wide screen their pictures are on the tabs (see [The call](userguide-call.md), "Who is here").
@@ -149,6 +151,50 @@ shown, **New space** for owners and the admin, then your picture and the profile
 layout tabs are not drawn; the tab bar at the foot of the page has a tab for each module open, with the Calendar and
 Map as tabs of their own (see [The call](userguide-call.md), "In the narrow layout").
 
+## The left column
+
+On a wide window the left column runs down the left of Home, the Calendar, To-do and Map pages and every space. It is
+where you move between your spaces. Your places (**Today** and the pages you chose on your profile) are at the top; your
+spaces are under them, in a white card of their own. A colour is only a fill: no coloured edges.
+
+**Out of a space** (on Home or a page of your own):
+
+1. The heading, the environment's word for spaces (**Projects**, say), takes you to Home. It says "2 need you" when
+   other spaces need you.
+2. A space that needs you, or has a call live, is a large card in its own colour: its picture or first letter, its name,
+   a line such as "2 need you" or "Call live", and who is there now. Press it to enter the space where you left off.
+3. Under **Other projects**, the quiet spaces are a deck of overlapping rows, each in its own colour. Point at the deck,
+   Tab into it, or tap it once on a touch screen and it spreads so every row shows. A second tap on a row enters it.
+4. **New space** follows the deck, for people who may make one. With no spaces there is a card that says so.
+5. **You can join** lists spaces you may join (**Join**) or ask to enter (**Request access**, then **Requested** with
+   **Withdraw**, or **Declined**).
+
+With 12 spaces or more, **Find among N** appears above the cards. Type to narrow the cards and the deck by name; capitals
+and accents do not matter. **No space matches** means nothing fits. Escape or the field's clear button brings them all back.
+
+The order changes by itself as things happen: a space that comes to need you moves up to the large cards, and a short
+line is read out for it. It never moves a card while you are pointing at it, have it in focus or have the deck spread; it
+waits until you move away.
+
+**In a space:**
+
+1. **All projects** is the first row (with "N need you" when other spaces need you). Press it to see the cards and the
+   deck in place of this space's card; press it again, press Escape, or choose a space to go back.
+2. The space's own card holds its workspaces. Its small arrow (also a right-click, or Shift+F10) opens a menu with
+   **Leave space**.
+3. At the foot: the fold button, the plus (**New workspace**, **New workspace for everyone**, **Manage tabs**) and
+   **Configuration**.
+
+The fold button narrows the column to a strip of 56 pixels with only marks and counts; a name shows when you point at a
+mark. The choice is kept in this browser. An aside shows no left column.
+
+**The phone menu.** On a phone the left column is the menu. Press the menu button (three lines; in a space it also shows
+the space's name) and the column opens at the drawer's full width, never folded, with the same cards, the deck, **New
+space** and **You can join**. In a space it shows **All projects**, the space's card and **Leave space**. The menu no
+longer has a list of spaces of its own.
+
+A space's colour is chosen in Configuration (see "Set up" below, **Colour**).
+
 ## The status strip
 
 In a space whose environment has phases (the Travel template has them; see [Templates](userguide-templates.md)), a
@@ -205,6 +251,11 @@ object with no date waits.
 
 Under progress and goals the phase chip reads the phase the space is in and how far, such as "Practice · 2 of 4" (goals done in that phase, or, with none named, the phases done of all), and "All done · 3 of 3" once every phase is.
 
+**On pace.** Work that names a phase (a task, a goal) counts as that phase's work under every way of measuring, whenever the template has phases. Where a phase has dates and work, the strip and the sheet say how the work stands against the dates: "On pace", "Behind by 2 days", "Ahead by 1 day", or "Late: 3 left" once the phase has ended with work open. Some details:
+
+- A phase that is over with work still open is **late**, never "done". Its tooltip on the strip reads, for example, "late, 3 left", with no "done" beside it. After the last phase, the strip's label reads "Phase 4 of 4, late" while that phase's work is open and "Phase 4 of 4, done" otherwise.
+- A phase skipped on purpose counts no work. If tasks or goals still name one, the phases sheet says so above its hint, in the template's own word for them: "2 tasks name a skipped phase." The work is kept; move it to another phase from its own form.
+
 **Who can:** anyone in the space reads the sheet. Owners, the admin and the space's moderators change the dates.
 
 To change the dates from the strip:
@@ -222,53 +273,78 @@ on the **Phases** tab of Set up (see below), where they are saved with everythin
 ## Home
 
 Home is the page you land on after signing in, and what the logo, **Spaces** and the narrow-layout 's home entry show.
-Wider than 1200 pixels it has three columns, using the page's width:
+It is one column: **Today** first (see "Today" below), then the heading with the home word and one
+card for each space (see "The space cards" below), then **Who's around**, quieter, at the bottom. For owners and the admin the last card is **Add space**, a dashed
+empty card: it makes a space, makes you one of its members, and opens it with Set up so it can be named at once.
 
-- **Chat**, on the left: the environment's chat for everyone, with the **Discussion | Assistant** tabs a space's chat
-  has (see [Chat](userguide-chat.md)). It is the chat the Lobby had; nothing said there was lost. Drag its right edge
-  to make it wider or narrower, or focus the edge and use the arrow keys (Shift for more, Home and End for the
-  least and the most, Shift and Enter for the default). It is not shown to guests, or to a role that cannot read chat.
-- **Spaces**, in the middle: **Who's around**, then the heading with the home word, then the space cards. For owners
-  and the admin the last item in the grid is **Add space**, a dashed empty card: it makes a space, makes you one of
-  its members, and opens it with Set up so it can be named at once.
-- **Modules**, on the right: the cards modules provide (see "The Modules column" below), headed with the module word.
-  It is hidden while no module has a card.
+Home has no chat and no column of module cards any more. Chat is in each space, and a module's own page is one click
+from a space's card (the module buttons on it).
 
-Under 1200 pixels the Modules go under the space cards. At 760 pixels and below Home is one column: the spaces first,
-then the chat at a height of its own, then the Modules.
-
-The Lobby is no longer a card or a place you enter. Everyone is still in it, behind the scenes: it is what Home's chat
-belongs to, and it is still listed first on Manage's **Spaces** tab. Its row there wears the product's mark, not a picture, and has no **Edit** button.
+The Lobby is no longer a card or a place you enter. Everyone is still in it, behind the scenes, and it is still listed
+first on Manage's **Spaces** tab. Its row there wears the product's mark, not a picture, and has no **Edit** button.
 
 A space you are not a member of can still appear on Home: one open to anyone with an account shows a **Join** button, and one you may only ask to enter shows its picture, name and description with **Request access** (see "Who can enter" below).
 
 Going Home from inside a space, with the logo, **Spaces** or the narrow-layout , does not leave the space or the call. You
-stay in the call, set to Away, and the space's card reads **Back to <space>**. Home's chat shows while you are there,
-and a number on the logo counts what was said in it while you were in a space. **Back to <space>** brings the space's
-chat back, with whatever was said in it meanwhile.
+stay in the call, set to Away, and the space's card reads **Back to <space>**, which brings the space back as you left it.
 
-### The space list
+### Today
 
-Pressing a space card, anywhere on it, enters the space; its **Enter** button (a door) comes first. After it comes
-the space's launch link, if it has one. There is no pop-out button and no **Set up** on the card: open **Set up** from the
-top bar once you are in the space (see "Set up" below). On a narrow
-card the launch link moves to a line of its own under **Enter**. A space you are still connected to offers
-**Back to <space>** instead of Enter; a long name is cut short with "…", and hovering over the button shows it in full.
+The top of Home is Today: what to do first, what needs you and what is on, from every space you are in. It starts with today's date, such as "Wednesday, December 16", a greeting by the time of day with your first name ("Good morning, Ana"), and one or two sentences from what Chameleon knows: "6 things need you across 3 spaces, 1 late. 2 spaces are on pace and 1 is ahead." Guests have no Today. It shows nothing from a space you may not enter.
 
-**Enter** is the word on that button everywhere: it reads the same in every environment and template (see "Words" in [Manage](userguide-environment-settings.md)).
+- **The next step.** One sentence and one button, first on the page, headed **Start here**, or **Happening now** when a call is running or something is on. The button reads **Open** when the sentence is about one thing (it opens that thing in its space, with the module open), and **Enter** when it is about a space (a call is running there). After the rules above come the asks for owners and the admin, then the space with the most new since you last left Home ("3 new messages and 2 changes in Portugal."), then the next thing on any later day, and last the space you entered most recently ("Back to Portugal."). The sentence says why: "Proofread the menu page is overdue by 2 days in Linden Bakery." The server picks it by fixed rules, in this order, and the first that fits wins: a call running in one of your spaces, or something that starts within the hour or is on now; the oldest thing overdue that needs you; the first thing due today; the vote or answer that closes soonest. There is no AI in it.
+- **Why now.** Under the next step's sentence, a short list of the reasons, each read from what Chameleon already knows: for something overdue, how late it is (see "How late is shown" below), with "Due Sun, Dec 13 · 5 days late"; "Due today"; for a vote, when it closes ("Closes at 6:00 PM", "Closes tomorrow"); the space's pace ("Behind by 5 days in Rough-in"); and the space's next phase ("Tiling in 17 days"). A line appears only when Chameleon has it, so some next steps have no Why now. The step's colour follows how urgent it is: red when it is late, amber when it is due today or a vote closes today, green for a live call, blue otherwise.
+- **Then.** Beside the next step (under it on a narrow screen): up to three more rows, the other things that need you first, then what is still on today, never the next step itself. Each has its status and one line about its space (its pace, or its next phase). **All N that need you** shows when more need you than the next step and Then hold. It opens the whole list of what needs you right under Then, the oldest late thing first, then what is due today, then votes you have not cast; each row ends with why ("Overdue by 2 days", "Due today", "Closes today", "Closes tomorrow", "Closes in 4 days" or "Needs your answer") and opens its object.
+- **This week.** Your next seven days across your spaces. If something is late, a **Late** column comes first: the late things, the oldest first, three shown, then "+N more" (**All N that need you** has every one). After it comes a column for today ("Today") and each of the next six days ("Sat 19"). Each entry has a small shape for what it is (a circle for something on, a square for something due, a triangle for something late, a diamond for a vote closing), its time if it has one, its title and its space; a key above names only the shapes shown. A day shows three entries at most, then "+N more" (counted over all your spaces, so it can't tell you which space they are in). Click an entry to open it. On a narrow screen it is one list, **Late** first, and days with nothing are left out; on a phone it is long (see [known issues](../known-issues.md)). It is not drawn when nothing is late and the week holds nothing.
 
-An aside you are part of also shows on the list while it lasts, as a card with **Join** (the narrow layout) and a pop-out
-button, "Join in a pop-out window". An aside is a call, so its button always reads Join, not **Enter**.
+There are no separate lists of what needs you, what is on today or what is new on Home any more. What each said is in the next step, Then, the week and the cards ("4 new since Tue" is at the foot of a card).
 
-The card says who is there: "3 here · 2 in the call", "3 here" when nobody is in the call, or "Nobody here". Someone
-who has stepped into an aside is not counted as here. In the row of members, someone in the call has a small camera
-mark beside their green dot; hover over it for "<name> is in the call". Someone who is not here has their dot off,
-and hovering over them says where they are instead: "<name> is in <space>" for a space you belong to, "<name> is in
-an aside" or "<name> is in a private conversation", or "<name> is in another space" for a space you don't belong to.
+**How late is shown.** A late thing has a row of small red triangles, one for each day late, up to a week. Past a week it has one triangle and the number in words ("84 days late"). The same rule is used in Why now, in the late rows, in the **Late** column and in a card's sentence.
 
-A member who is online but not where the stream is (the space an owner or the admin is in) is marked **off stream**.
-When the stream is somewhere you can't see, everyone whose place you can see is marked off stream; people in another
-space, or in an aside you aren't part of, are not marked, since they may be where the stream is.
+**What counts as needing you.** A task in To-do that is not done and whose day has come. A task has no person on it, so it needs everyone who can change To-do in that space. A poll in Polls that is open and that you have not voted in, if you may vote. An event on today in Calendar. Work in Project that is past its end and not done, and a goal in Goals that is past its date and not done, for the people named as its owners. An entry on today in Itinerary. Other modules add nothing yet. Only what you may see in a space you may enter is counted.
+
+**Asks.** If you are an owner of a space, or the admin, a request from someone to enter it shows in the list that **All N that need you** opens, as "Mia asks to enter", with the space's name. Pressing it opens that space's Set up, where you answer. When you have nothing else to do first, the next step can be an ask. An agent's request to delete something is not listed here; it stays on the bell.
+
+**Brief me.** If your environment has an AI service and you may use AI, a **Brief me** button sits under the next step. Press it and Chameleon writes a short paragraph about your day from what Today already shows: what needs you, what is on and what is new. It uses only titles, the names of spaces and modules, dates and counts. It never reads chat messages, what is inside an object or people's names, and it skips any space where AI is off for you or the owner has not let AI see that module. The paragraph has **Close**. You can ask for one brief every 30 seconds, and each one counts against the environment's AI limits. If it can't be written, it says "Couldn't write the brief. Try again." with **Try again**. Without an AI service there is no button.
+
+**Agents.** An agent can read its own Today, from the spaces it is in, (see [Agents](userguide-agents.md)). It shows only what the agent may read, never marks anything as seen for you, and shows in the agent's log as "Read its Today".
+
+To use it:
+
+1. Open Home. Today reads as Home comes into view; until it answers, three grey rows hold its place.
+2. Press the next step's button, or any row, to open that thing in its space. Ctrl-click, Cmd-click, Shift-click or a middle click opens it in a new tab and leaves Home alone.
+3. With nothing to do it says "Nothing needs you today." If you are in no space it says "You're not in any <spaces> yet." (with your environment's word). If it can't be read, it says "Couldn't load today." with **Retry**; Who's around and the space cards still show.
+
+Today reads again when Home comes into view, when the browser tab becomes visible again and when a notice arrives on the bell while Home shows. It does not refresh on a clock, so a change someone makes while you stay on Home shows after one of those. For a screen reader the page is a region named by the date, each list is a list, and "3 things need you" is read when that number changes.
+
+What it shows is read from each kind of object a module offers; a module author adds a kind with the `today` block ([Today API](../api/api-today.md)).
+
+### The space cards
+
+Each space is one card, in the order Chameleon works out: spaces with something for you first (the most that need you, then the most new), then the rest by when you last entered them, the latest first. The cards sit in an even grid, three across on a wide page, two on a medium one and one on a phone, with no card left alone on a row; the first card that needs you is wider only where that fills the rows. The spaces you may join come next, then any aside you are part of. A card shows, top to bottom:
+
+- the space's picture, or its first letter, and its name. The name is the card's one link: pressing the card enters the space. Ctrl-click, Cmd-click or a middle click opens it in a new tab;
+- one sentence about where it stands, made from what Chameleon knows (it starts with the lateness line when something is late): "1 thing is 5 days late, and 1 more needs you.", "2 things need you.", "Nothing waits on you, but it runs behind." or "Nothing needs you right now." It is red when something is late;
+- the phase and the pace ("Booking · day 2 of 3", then an arrow down and "Behind by 5 days", or an arrow up when ahead), and under it a thin line, the space's journey: a segment for each phase in the phase's colour, the one you are in stronger, and a dot at today, with "Phase 3 of 5" under it;
+- the Budget bar, where the space has a budget target. It says the figure ("EUR 800 of 1,200"), how old it is when more than a day, and turns red and striped past the target;
+- module buttons, one for each module that is on in the space and that you may read. They sit at the bottom of the card, under a thin line. Each says "Open <module> in <space>" and shows a number when it has things that need you. A card shows at most four: the modules that need you come first, then the rest in the order the space has them; with more than four a quiet **More** opens the space's overview. A button enters the space with that module open;
+- at the foot, above the module buttons, "4 new since Tue" (or since a time today) and the faces of up to three people there now. The **Overview** link is at the top of the card, beside its name.
+
+A space with nothing for you, nothing new and no late or behind pace is one quiet line, "Nothing needs you here", after the others. With two or more spaces, a quiet line under the heading says "What needs you comes first." Under the cards one quiet line says "Hours and invoices are not on <Home word> yet." (in your environment's word). Chameleon shows only what it knows, so a card has no made-up figures.
+
+If you are still connected to a space, its card says **You're here** and pressing it takes you back (**Back to <space>**). A space's launch link, if it has one, is a small link button on its card. There is no pop-out button and no **Set up** on the card: open **Set up** from the top bar once you are in the space (see "Set up" below). The card's tooltip uses your environment's word for entering, then the space's name (see "Words" in [Manage](userguide-environment-settings.md)).
+
+On a phone the cards are one column. If Today cannot be read, every card shows only its name, and you can still enter every space.
+
+An aside you are part of also shows on the list while it lasts, as a card with **Join**. An aside is a call, so its button always reads Join.
+
+A space you may only ask to enter is a card with its picture, name and description (the only cards that show a description) and **Request access**. Once you ask, it reads **Requested** with **Withdraw**; after a denial it reads **Declined**; a space closed for set up reads **Closed for set up**.
+
+The faces and counts change when Today reads again (when Home comes into view, the tab becomes visible again or a notice arrives on the bell), not every few seconds. Hover over the faces for "2 people here, 1 in the call: Ana, Ben". Where each person is stays on the **Who's around** strip (see "What you can see of where people are" below).
+
+### A space's overview
+
+Press **Overview** on a card (or **More** under its module buttons) to see one space on its own, at `/?overview=<space id>` in the address bar. It shows, from what Chameleon already knows about the space: **Enter**, the sentence, the phase with its pace and thin line, the Budget bar, **Needs you** (that space's rows, with the module's name; this list stays here), **This week** (that space's entries, by day), what is new there (a line for each module with counts, and the messages, never a person's name), **Here now** (the faces and names, or "Nobody is here now.") and every module button, with no limit of four. Press a row or an entry to open it in the space. **Back to <Home word>**, the browser's Back and the top bar's Home link return to Home with the card focused. The address opens in a new tab if you Ctrl-click or middle-click **Overview**. If the space isn't one you are in, or Today can't be read, you land on Home. There are no milestones, invoice list or actions on it yet.
 
 ### What you can see of where people are
 
@@ -277,22 +353,6 @@ aside. Someone in a space you don't belong to shows as "in another space", never
 call. Someone who has stepped into an aside from one of your spaces shows as "in an aside", or "in a private
 conversation"; you are not told who else is in it. You always see where you are yourself. A guest sees only their own
 space and the people in it.
-
-### The Modules column
-
-Home's right-hand column holds a card for each module that offers one, across all of your spaces. In the narrow layout it is
-below the spaces. The Calendar's **Coming up** is a small month with a dot on each day that has something (click a day
-to open it in the full calendar), over the next few events; the To-do's **Due soon** the tasks due within a week or
-overdue, and Polls' **Need your vote** the open polls you have not voted in; each draws from every space you are in and
-the environment's own data. Each entry shows its space's icon on the left and an arrow on the right that says clicking
-goes there. Click an entry to go to it in its space, or click a card's heading to open that module in full. While
-Global Calendar is on, the Calendar's and the To-do's headings open it, an event or a task opens there with its editor
-open (a task on the **To-do** panel), and a day in the small month opens Global Calendar at that day; Polls' entries
-still go to their space. While you are in a space (with Home shown over it), the module's page opens over the space
-instead of leaving it: the call keeps running, you are marked Away on it, and **Back to <space>** returns you. A card's
-own "open in full" link, a link to a module inside a card, and an entry that isn't in any space open the same way.
-Ctrl-click, Cmd-click, Shift-click, a middle click, or Ctrl or Cmd with Enter, opens a new tab instead, and leaves
-Home and the call alone. The cards are laid out by Chameleon, the same for everyone. Guests do not see them.
 
 ## Who is online, and inviting someone to talk
 
@@ -346,6 +406,8 @@ To open it:
    a line saying what was saved. **Cancel** drops every change. Escape does the same, and asks "Discard your changes?"
    first if you changed something. A click outside the panel does nothing.
 
+While nothing is changed, the button that closes the panel reads **Done**, not **Cancel**: some controls in Set up act the moment you press them (the module switches, tags, and what a module setting such as **Follows GitHub** does), and **Done** says you are finished with them. Once you change a field that waits for **Save**, it reads **Cancel** again.
+
 If the server refuses something, the panel stays open on the tab it belongs to with the server's sentence, and says
 what did save. Change it and press **Save** again.
 
@@ -363,6 +425,10 @@ The tabs, in this order, with your environment's words for them:
   calendar** (shown only while an owner has the published calendar on; see "The published calendar (owner)" in
   [Calendar](userguide-calendar.md)), and last the section **Delete this <space>** (with the
   environment's word).
+  - **Colour** (owners and the admin, in the Basics tab; a moderator, who has no Basics, finds it in the **Layout** tab):
+    eight swatches, **Gold**, **Blue**, **Green**, **Teal**, **Purple**, **Red**, **Orange** and **Pink**, and a small preview of the
+    space's card and deck row. Choose one and press **Save**. **Use the default** goes back to the colour Chameleon gave
+    the space, which is the same every time. Everyone sees the colour in the left column and on Home. The Lobby has none.
 - **Members** (named for the environment's word for members, such as **Planners**): who belongs to the space,
   **Allow guests**, then **Generate invite link** and the guest link (**Turn on**, **Copy**, **New link**, **Turn
   off**). Members and **Allow guests** are saved with **Save**. The links work at once and are not part of it.
@@ -420,8 +486,8 @@ The Lobby, behind Home, is always for everyone and has none of these.
 
 To ask (anyone who cannot enter, signed in or a guest from the door):
 
-1. On Home, or in the **Spaces** menu, choose **Request access** on the space. The card then reads **Requested**, with **Withdraw** to take it back.
-2. Wait. A request ends after 7 days. If an owner denies it, the card reads **Declined** and you cannot ask again for 24 hours.
+1. On Home, or in the **Spaces** menu, choose **Request access** on the space. The row then reads **Requested**, with **Withdraw** to take it back.
+2. Wait. A request ends after 7 days. If an owner denies it, the row reads **Declined** and you cannot ask again for 24 hours.
 3. When approved, a notice in the bell says "You can enter <space>", and the space is yours to enter. A guest's approval lasts until their session ends.
 
 To answer (owner or admin): a notice in the bell, "Request to enter <space>", opens Set up on **Members**. Under **Waiting to come in**, choose **Approve** or **Deny** beside the name. Someone approved becomes a member. There are limits on how many requests a person, an address and a space can have at once; they are the server's, in the [Settings reference](userguide-settings-reference.md), "Agreements, guests and entering".
@@ -456,7 +522,7 @@ clicking anything on their own end.
 Each pulled player, and the owner, gets a **Rejoin call** button in the top bar (in the narrow layout, in the tab bar). Clicking
 it on any one of their screens brings the rest back too, to whichever space they were pulled out of. Everyone who was on
 the call stays on it, into the aside and back again; anyone who was not arrives out of the call. The aside shows on
-Home only for the people in it and owners, with **Join** (see "The space list"), and it disappears on its own once
+Home only for the people in it and owners, with **Join** (see "The space cards"), and it disappears on its own once
 everyone has left it.
 
 Anyone left behind sees those tiles dim to a placeholder reading **In an aside**, naming who they

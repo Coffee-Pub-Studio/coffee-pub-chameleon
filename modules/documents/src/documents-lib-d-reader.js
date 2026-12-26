@@ -16,6 +16,33 @@
   const dlPictureIdOf = (href) => { const a = DL_PICTURE_ADDRESS.exec(href); if (a) return a[1]; const f = DL_PICTURE_FILE.exec(href); return f ? f[1] : null; };
   const dlPictureAddress = (id) => (DL_PICTURE_UPLOAD_ID.test(id) ? `upload:${id}` : `object:${id}`);
   const dlPictureIsFile = (id) => DL_PICTURE_FILE_ID.test(String(id));
+  // The Vault files a text holds as pictures or as link lines ([name](object:<module>:file:<id>)), once each, in order. The document links
+  // all of them (host.files.link), so the cap below counts both. (Here, not with the pictures' page code, because an agent's addFile in the
+  // server's runner uses them too.)
+  function dlFileIds(text) {
+    const seen = [];
+    for (const m of String(text == null ? '' : text).matchAll(/!?\[(?:[^\[\]\\\n]|\\.)*\]\(object:([a-z][a-z0-9-]{1,31}:file:[A-Za-z0-9_-]{1,64})(?: "[^"\n]*")?\)/g)) if (!seen.includes(m[1])) seen.push(m[1]);
+    return seen;
+  }
+  const DL_FILES_MOST = 20; // host.objects.setLinks takes at most 20 targets: pictures and link lines together
+  // What host.files.take answered ([{ pointer, name, group }]) as what goes in: a picture (group 'image') as a picture named by its file name
+  // without the ending, any other file as a link line named by its file name; once each. `have` is the ids the text holds now. Files that are
+  // already in the text count once; what would go over the cap is left in `over`. -> { take: [{ id, pointer, link, alt }], over: n }
+  function dlFilesPlan(got, have, most = DL_FILES_MOST) {
+    const list = [];
+    for (const f of got || []) {
+      if (!f || !f.pointer) continue;
+      const id = `${f.pointer.module}:file:${f.pointer.id}`;
+      if (list.some((x) => x.id === id)) continue;
+      const picture = f.group === 'image';
+      list.push({ id, pointer: f.pointer, link: !picture, alt: dlCleanLine(picture ? String(f.name || '').replace(/\.[A-Za-z0-9]{1,5}$/, '') : String(f.name || ''), DL.altMax) });
+    }
+    const held = (have || []).filter((id) => !list.some((x) => x.id === id)).length;
+    const take = list.slice(0, Math.max(0, most - held));
+    return { take, over: list.length - take.length };
+  }
+  // One Vault file as the line the text keeps: { id: '<module>:file:<id>', alt, link? } -> ![alt](object:...) for a picture, [name](object:...) for a link line.
+  const dlFileMarkdown = (p) => `${p.link ? '' : '!'}[${dlEscapeLabel(p.alt || '').replace(/\\\|/g, '|')}](${dlPictureAddress(p.id)})`;
   // The title a picture is written with: ` "45% right"` (a leading space), or nothing when it has neither width nor place.
   // With a caption: ` "45% right: Caption words"`, or ` ": Caption words"` when it has no size or place.
   const dlPictureTitleOf = (a) => {

@@ -164,7 +164,7 @@ When an owner of a space wants to follow a repository, they do this themselves:
 1. Open **Set up**, then **Modules**, then **Follows GitHub**, and choose **Connect to GitHub**.
 2. Sign in to GitHub as themselves. GitHub asks them once to authorize the app.
 3. If the app is not yet installed on the account or organization that holds the repository, install it there on GitHub. The owner needs the right to install apps in that account or organization.
-4. Back in Chameleon, pick the repository and choose **Follow**.
+4. Back in Chameleon, pick the repository and choose **Use this repository**.
 
 For this to work, other people must be able to install your app. Register it for **Any account** (step 7 of part 2). Making the app public does not let anyone touch your repositories: a person installs the app on their own repository, and your private key stays on your server. The key is what lets Chameleon act as the app.
 
@@ -259,7 +259,7 @@ Once installed, the app appears in the repository's **Settings**, then **Integra
 
 1. An owner opens the space's **Set up**, then **Modules**, and finds **Follows GitHub** in Planner - Projects' section.
 2. Choose **Connect to GitHub**. GitHub opens in the same tab. Sign in if asked; this happens once, and later it sends you straight back.
-3. Back in **Set up**, a list shows the repositories the app is installed on that you can reach. Choose **Follow** next to the repository.
+3. Back in **Set up**, a list shows the repositories the app is installed on that you can reach. Choose **Use this repository** next to the repository.
 
 The space must have an empty plan, or one that holds only this repository's own pulled work. If not, the page says "Clear the plan first (in Planner - Projects, Export and import, then Clear), or use a new space." (with the space word of your environment). Clear the plan or make a new space, then choose **Follow** again. More on this step is in [Planner - Projects](userguide-planner-projects.md), "Follow a GitHub repository".
 

@@ -6,6 +6,17 @@ as new.
 A defect is recorded here once it has been observed, with a workaround if one exists, and moves to
 the CHANGELOG once fixed.
 
+## The left column's cards: what was not tried
+
+The left column draws a space's cards, the deck, Find and the phone menu ([architecture-navigation](architecture/architecture-navigation.md), "The left column's projects"; [plan-left-nav-cards](plans/plan-left-nav-cards.md)). It was built and checked by tools and headless Chromium, so some things are not verified.
+
+- **Not tried on a real phone.** The phone menu, the deck spreading on a tap and the 44 px targets were seen only in a narrow headless window, not under a real finger.
+- **Not tried in a real call.** "Call live", its count and who is in the call need a LiveKit call, which there is not here. "Here now" was seen with two browsers signed in.
+- **Not tried with a screen reader.** The accessible names, the deck spreading on focus, the live line for a space that rises to need you and the menu's focus are read as code, not heard.
+- **Thirty real spaces.** How the deck and Find feel with that many was seen with made-up spaces only.
+- **The project card's menu button sits on the faint cover icon.** In a space, the arrow that opens **Leave space** is drawn over the cover's faint icon, so the two overlap and the arrow can be hard to see. Workaround: right-click the card, or press Shift+F10 with focus on it.
+- **A check fails on `main`:** the Set up tabs "What AI may see, Only these" switch position fails in its own check on `main`. It is not from the left column and was not changed there.
+
 ## Whiteboard: limits that are known
 
 These are recorded for the Whiteboard up to 0.1.64 ([userguide-whiteboard](userguides/userguide-whiteboard.md),
@@ -26,6 +37,7 @@ These are recorded for the Whiteboard up to 0.1.64 ([userguide-whiteboard](userg
 - **The Highlighter and the note pointer do not lock on.** A highlight stays where it was put when the words under it move, and a note's pointer tip stays where it was put; it does not follow a block it points at. Locking on is designed in the code and not built.
 - **Connectors go round only their own two blocks,** not other blocks in the way.
 - **Brush pressure** was not tried with a real pen or a touch screen that senses force.
+- **The Whiteboard's + has no Paste** (#1720). The **+** of every module takes at most eight choices on its first level, and the Whiteboard has more (**Add a note**, **Add text**, **Add a rectangle**, **Add a timer**, **Add a table**, **Add a frame**, **Add a flowchart shape**, **Add a picture or file** and then **Paste**), so **Paste** is cut and never shows. Read as code (`ADD_LIMITS.top` in `public/module-chrome.js`, `setAdd` in the Whiteboard). Workaround: the toolbar has a **Paste** button of its own, and **Ctrl+V** (**Cmd+V**) and the right-click menu's **Paste** and **Paste here** work.
 - **Toolbar placement.** The colour swatches are not in the toolbar row, because a toolbar button holds only an icon. The magnifier's menu opens at the top of the module's content, not under its button in the title bar.
 - **Resizing a group.** Picking a group and dragging a handle to resize it as one selection is not built. Resize the blocks one at a time.
 - **Ctrl+L and Ctrl+G** (Cmd on a Mac), the keys for lock and group, were tried with synthetic key events and not in a real browser, where a browser may use them for itself. The same commands are in the right-click menu.
@@ -81,11 +93,9 @@ The access bundle, steps 1 to 7 ([architecture-access](architecture/architecture
 
 - **The bell labels a request notice "Modules".** A request to enter a space, and its answer, show under the wrong label.
 - **Raw requests do not follow an agreement answer** (#684). Only the shared `api()` call sends a 403 with `agreementRequired` to **/agree**; about 47 raw `fetch()` calls in the pages, and the guest page, do not, so a person who has not agreed sees plain errors there.
-- **A few routes answer 403 for a space the person may not enter** (#685), where the main routes answer 404. They confirm only that the id exists; the independent reads found no data leak.
 - **No module open in a guest's canvas was tested.** A guest from the door sees a space; what a module does for that guest was checked for the guest link only.
 - **The guest door's count is in memory.** A restart forgets who is here; a session still in date is counted again when it next asks.
 - **The Trips step is not built** (step 8 of the plan): a person who joined a space cannot yet remove it themselves from their profile.
-- **A guest and a member read a chat citation to a space they cannot enter differently** (decided 2026-11-19, not a defect). A citation to another space reads "hidden" (403) for a guest and "gone" (404) for a member who cannot enter it. Thomas decided to leave guests as they are: it is intended.
 
 ## Documents: Paper, the rich editor and writing together
 
@@ -95,7 +105,7 @@ Documents 0.7 to 0.11.36 ([userguide-documents](userguides/userguide-documents.m
 - **The editor and the reading view can count pages differently** for a very large table: the editor does not split a table between pages, reading does.
 - **Writing together is on by default, and not yet tried on Safari, an iPad or a phone** (#665, setting `coediting`, on by default since Documents 0.11.33). Thomas tried it live with several people typing and it worked; the module tests pass. An owner can switch it off in Module Configuration, and an environment that saved it off stays off. The document lock is kept by the editing pages only: a hostile editor can bypass it.
 - **A teal rectangle** can show in the reading sheet where a focus outline is drawn (#778, from its title).
-- **Text that does not make the round trip in Rich text.** A run of four or more `$` signs is not kept exactly (#611). A link made at a caret, with no words selected, to a `mailto:` address with square brackets is not kept exactly: the "cannot keep exactly" note shows (#632).
+- **Text that does not make the round trip in Rich text.** A run of four or more `$` signs is not kept exactly (#611).
 - **Paste from Word keeps only the words** (#800): its formatting is never read, by design (see the guide); the issue asks for more.
 - **Print and Save as Markdown file** were read from the code and not tried in a real print dialog or in Safari or Firefox (0.11.18).
 
@@ -167,6 +177,9 @@ Agent access, steps 1 to 4 ([architecture-agent-access](architecture/architectur
 - **Chat text can steer the assistant.** An agent reads the public Chat of its spaces, and anything people write there, guests included, reaches the assistant's context. No check on the server can close that. What bounds it: the agent's writes go only through gated actions and labelled posts (off until the owner turns on **Post in Chat**), within its limits, all logged. Workaround: add an agent only to spaces whose Chat you are happy for it to read.
 - **A restore can carry `chatPost` on an agent while Agents is off.** An owner's copy keeps `chatPost`. The agent then has it on, but its token does nothing until **Agents** is turned on, so it has no effect. Turn **Post in Chat** off on the agent's page if you do not want it on again with Agents.
 - **An agent is not held to the terms or the NDA.** On a server with `TERMS_FILE` or `NDA_FILE` set, a person must agree before anything else; an agent is let past (`agreementExempt`), since it can't agree. Whether it should be is not decided. Workaround: none needed; the owner who made the agent has agreed, and the agent reaches only what a member reaches.
+- **An agent's file has no small picture in the Vault.** A file an agent adds has no thumbnail, since only the person who adds a file makes one and an agent has no route for it. The Vault's list shows a tile for its type instead; opening the file shows the picture as usual. No workaround; read as code ([plan-agent-vault](plans/plan-agent-vault.md)).
+- **Nothing looks at what an agent's picture shows.** The Vault checks a file's kind, its contents' shape, PDFs for scripts and its size, but does not look at the picture itself (for example for harmful images). What bounds it: the row is off until an owner ticks it, 20 files and 200 MB a day, each file labelled as the agent's, logged and undoable for 7 days. Workaround: add an agent only to spaces whose people you trust it with; untick **Add files to the Vault** to stop it.
+- **How large a file Claude can send is not known.** `add_file` carries a file in the message the model writes, so about 2 MB at most. A larger file needs a direct call with the agent's token, which an agent connected by sign-in does not have. A real Claude adding a file was not tried (the checks run against a real server without one).
 - **OAuth sign-in is not built.** The Claude apps connect with a token header, which works (proven by Thomas on 2026-11-20; [Connecting Claude](userguides/userguide-connecting-claude.md)). There is no "Sign in" flow for them, so a person has to make a token and paste it as a header.
 
 ## Pages and the back-forward cache
@@ -177,7 +190,7 @@ Agent access, steps 1 to 4 ([architecture-agent-access](architecture/architectur
 
 The templates redesign ([plan-templates-redesign](plans/plan-templates-redesign.md)) is merged through step 15b. These differ from the plan or are not built. Read from the code on 255fd8e3 and again on a19d7d34, 2026-11-16; none was seen in a browser.
 
-- **Some driven settings do not exist.** Budget's unit and split, To-do's owners, Documents' default editor and Maps' real and picture map switches were to be set by templates and are not built. Projects' **Effort**, Education's and Mentoring's **Time** and Gaming's maps are names and categories only. Workaround: none; the names and categories work.
+- **Some driven settings do not exist.** Budget's unit and split, To-do's owners, Documents' default editor and Maps' real and picture map switches were to be set by templates and are not built. Education's and Mentoring's **Time** and Gaming's maps are names and categories only. Workaround: none; the names and categories work.
 - **Some module words are declared and not wired.** Maps (`place`), Research (`note`) and Whiteboard (`board`) declare their labels, and their pages do not read them, so a template renaming one changes nothing there. Workaround: none.
 - **The host console does not have the Manage pages.** Its template editor is one form; it does not edit a module's settings, renamed words or starter content (they are kept as they are). Workaround: edit those in Manage on an owner's copy, or write the template file.
 - **Manage has no page for a template's call settings or starter spaces.** An owner's copy keeps those of the template it was copied from. Workaround: the host console edits them.
@@ -302,15 +315,28 @@ Workaround: do not put a demo person into a real space; make a real account inst
 
 ## The demo's Home shows an "admin" tile
 
-The demo loader adds whoever runs it to the demo space, so the demo's Home shows a tile for that person, usually "admin". Decided 2026-11-19, not a defect: Thomas chose to leave it, because Home is not one of the product-page screens.
+The demo loader adds whoever runs it to the demo space, so that person is a member of the demo space, usually as "admin". Decided 2026-11-19, not a defect: Thomas chose to leave it, because Home is not one of the product-page screens. Since the Home rebuild (2026-12-18) Home's cards carry no member tiles, so that person shows only as a face on the space's card while online and in Who's around; this was read from the code, not looked at live.
 
 Workaround: none is needed.
 
-## There is no Remove demo
+## The demo has no nightly reset
 
-The host console's **Add demo space** (#884, #909) has a picker for the five demos and **Turn these on too** for the modules a demo needs. There is no **Remove demo** (#882): to take a demo away, delete its space (and its people, if wanted). The loader turns on only the modules the host ticks; one left off is skipped and said in the report.
+The host console's **Reset demo** and **Remove demo** are built (#1821, parts 1 and 2). A nightly reset the console would run by itself is agreed and not built (#1821, part 3). A demo's dates are offsets from the day it was loaded or last reset, so a demo nobody resets drifts toward the past.
 
-Workaround: delete the demo's space by hand.
+Workaround: press **Reset demo** when it is stale, or run `npm run seed:demo` on a schedule ([architecture-demo-site](architecture/architecture-demo-site.md)).
+
+## Home: open edges from the rebuild
+
+Found while building Home's cards and overview and its two layout passes (read from the code and the pull requests, not looked at live):
+
+- **No page draws a module's widget** (#1812). Home lost its tiles, so `surfaces.widget`, `GET /api/modules/widgets`, the modules' widget files (Calendar, To-do, Polls) and their checks do nothing. They are still declared and built. Nothing a person does is affected.
+- **The module buttons on a card are in install order** (#1815). `doors` in Today's read lists the modules in the order they were installed, not the order a space's layout or its template would give. A card shows at most four and **More** opens the overview; the order inside them is the install order.
+- **The week strip is long on a phone** (#1829). At 900 pixels and below the strip is one list, the Late column first and a row for each day with something on it, so on a phone it is a long scroll before the project cards. Nothing is cut; only the order is awkward.
+- **A space's overview has no lateness line in its sentence** (#1830). A card's sentence leads with the lateness line (the late marks) when something in the space is late; the overview's sentence does not, though its **Needs you** rows show it.
+- **`system.css` loads after `style.css`** (#1818). A rule in `public/style.css` that restates one of the shared pieces in `public/sdk/system.css` at the same weight loses to it, so Home's own rules are written one class heavier. The page loads `style.css` first and `system.css` after it, as `public/space.html` links them. In the visual pass `check-system-css` caught one place where Home redefined a variable `system.css` owns, and it was moved to Home-only variables.
+- **The week's "+N more" is for the whole day** (#1817). It counts the entries left out across every space, so a space's overview shows its own entries for the day but cannot say how many of the hidden ones are its own.
+
+Workaround: none is needed.
 
 ## The demo space's marker is a public string
 
@@ -492,9 +518,9 @@ While an editor from the Calendar or the Map is open, a floating module window c
 
 Workaround: close or move the floating window first.
 
-## Some muted text on tinted surfaces is under 4.5:1 in light mode
+## Some text colours are under 4.5:1 in light mode in the other themes
 
-Muted text on a plain surface now meets 4.5:1 in Strong Coffee's light mode, but three cases on tinted surfaces do not: the dates on phase-tinted chips (3.85:1), the counts on a poll's voted bar (3.78:1) and the struck-through titles of done objects (3.81:1).
+The default theme's light mode reaches 4.5:1 for its accent, gold and green text and for muted text on a phase's tint and on a poll's voted bar, and Strong Coffee's muted text is well over it (#1503, #1532). The shipped themes still have a few pairs under 4.5:1 in light mode: muted text on cards, fields, menus and a poll's voted bar in Burnt Orange and Calming Teal, the accent as typed text on Strong Coffee's top bar (3.99:1), and the orange and pink tones as text in the default theme (4.1 to 4.4:1). `tools/check-theme-contrast-allow.json` records each pair with the ratio it has today, and the check fails if one gets worse or a new one appears.
 
 Workaround: none; use a dark theme if the text is hard to read.
 

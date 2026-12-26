@@ -2,8 +2,8 @@
 
 **Audience:** a member of a space who logs the hours they work, a moderator who fixes anyone's hours, and an owner who turns the module on.
 
-Timesheets keeps the hours spent in a space: each person logs their own, one entry at a time, with a day, a length, a
-note, and, if you like, the task and the phase it was spent on. It works in any space, whether it is a project, a class
+Timesheets keeps the hours spent in a space: each person logs their own, one entry at a time, either by typing how long
+they worked or by running a clock, with a day, a length, a note, and, if you like, the task and the phase it was spent on. It works in any space, whether it is a project, a class
 or a small business. Nothing in it names money or clients. The words here are the defaults; an environment may show the
 module under another name (see [Modules](userguide-modules.md)).
 
@@ -15,13 +15,16 @@ module under another name (see [Modules](userguide-modules.md)).
    in its tabs once someone sets the tabs up (see "Set up" in [Spaces](userguide-spaces.md)).
 3. On the Roles tab, under **Module: Timesheets**, choose who may **See hours**, **Log your own hours** and **Change
    anyone's hours**.
+4. Timesheets asks to schedule and send notices, which is how the clock can ask "Still working?" while Timesheets is
+   closed. Approve it to allow that. Without it the clock still works, and "Still working?" appears while Timesheets is
+   open in the space.
 
 **Who can:** members and moderators may see hours and log their own. Only moderators may change anyone's. Guests may do
 none of these. Owners and the admin may do all three.
 
 ## Log time
 
-1. Open Timesheets and press **+** in its titlebar, or choose **Log time**.
+1. Open Timesheets and press **+** in its titlebar, then choose **Log time**.
 2. In **How long**, say how long you worked. See "How long can be written" below. Under the field, Timesheets says how it
    read what you typed: "Reads as 1 h 30 m."
 3. Check the **Day**. It starts as today, or as the first day of the week you are looking at.
@@ -30,8 +33,9 @@ none of these. Owners and the admin may do all three.
    **Phase**. A phase can be chosen only in a space that has phases. Both are optional.
 6. Choose **Save**.
 
-An entry is at least 1 minute and at most 24 hours on one day. It belongs to one day, so work that runs past midnight is
-two entries. If you save an entry on a day outside the week you are looking at, Timesheets shows that week.
+An entry is at least 1 minute and at most 24 hours. A typed entry belongs to one day, so to log work that runs past
+midnight, use the clock (below), or type it as two entries. If you save an entry on a day outside the week you are
+looking at, Timesheets shows that week.
 
 A moderator, and anyone else who may change anyone's hours, also sees **Whose hours** when logging time, to log it for
 someone else. An entry's person cannot be changed afterwards.
@@ -47,6 +51,44 @@ Any of these work, and a decimal comma is read too.
 
 Part minutes are rounded to the nearest minute. Anything it cannot read is refused with the way to write it: "Write it as
 1:30, 1.5 or 90m."
+
+## The clock
+
+The clock records how long you worked while you work, so you do not have to remember it later.
+
+1. Press **+** in the titlebar and choose **Start the clock**. The status line shows "Clock running since 7:19 PM, 4 h 30
+   m" and keeps counting while Timesheets is open.
+2. When you are done, press **+** and choose **Stop the clock**.
+3. The form opens with the day you started, how long the clock ran, and the line "Clocked from Sat, Dec 19, 7:19 PM to
+   Sat, Dec 19, 11:49 PM." Add a note, a task or a phase if you like, and choose **Save**.
+
+The saved entry is an ordinary entry. You change it, delete it and see it in the views like any other, and its hours are
+the length of the time it ran. The form keeps the "Clocked from" line, which records when you worked and is not what is
+added up. If you change the length, the line stays as it was.
+
+**Work that runs past midnight.** Midnight is not a boundary. A clock started at 10 PM and stopped at 2 AM is one entry of
+4 hours, on the day it started. The hours are what count.
+
+**One clock at a time.** You have one clock, in every space. If you start a second one, Timesheets asks first: **Keep it
+running**, or **Throw it away and start here**. The clock runs in the space where you started it, and you stop it there,
+so to keep its time, open that space and stop it. Throwing it away loses what it had run.
+
+**Cancel keeps it running.** If you choose **Stop the clock** and then close the form, the clock keeps running. It is
+removed only when you save the entry. A clock stopped within half a minute of starting logs nothing, and Timesheets says so.
+
+**Longer than 24 hours.** An entry holds at most 24 hours. If a clock ran longer, the form opens with 24 hours and says
+"The clock ran past 24 hours, which is the most one entry can hold. Trim it to what you worked." Change the length, then
+save.
+
+### Still working?
+
+A clock left running asks "Still working?" after a set time, and again the same time after each answer. Choose **Still
+working** to keep it going, or **Stop the clock** to open the form as above, where the clock keeps running until you save.
+The question shows while Timesheets is open in the space where the clock runs. If it is closed, a notice is sent instead,
+provided the owner approved it (see "Set it up").
+
+You choose how long to wait on your profile page, under Module settings, then **Timesheets**, then **Ask "Still working?"
+after**: 30 minutes, 1, 2, 3 or 4 hours. It starts at 2 hours. It is your own choice and does not change anyone else's.
 
 ## Change or delete an entry
 
@@ -95,5 +137,5 @@ may not see says "On an invoice you can't see". With no such module on in the sp
 
 An agent, such as Claude, may log hours and change the entries it logged. The entry is in the agent's own name, not in the
 name of the person who asked it. An agent gives either a number of minutes or a number of hours, never both, and the same
-limits apply: at least 1 minute and at most 24 hours. It deletes an entry it made only if the owner has let it delete in
+limits apply: at least 1 minute and at most 24 hours. An agent has no clock. It deletes an entry it made only if the owner has let it delete in
 Timesheets; otherwise it asks, and a person approves. See [Agents](userguide-agents.md).

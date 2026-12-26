@@ -68,7 +68,7 @@ off shows the shared **Guest images** picture set (see
 [Manage](userguide-environment-settings.md)). A space can turn guests off entirely with **Allow
 Guests** on the **Members** tab of its **Set up** panel (the tab carries your environment's word for members), which also turns off any link already in use there.
 
-A guest who comes in on the environment's Home link (the Lobby's) reads Home's chat live and can post in it, but has
+A guest who comes in on the environment's guest link (the Lobby's) reads the Lobby's chat live and can post in it, but has
 no Assistant. To keep one link from flooding the chat, a guest link may post 20 messages a minute (one address, half of
 that) and hold 25 live chat streams open; past that the chat says to try again in a number of seconds. The chat stops
 for a guest the moment the link is turned off or replaced. An operator can change these numbers (see

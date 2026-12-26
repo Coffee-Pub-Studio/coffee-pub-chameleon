@@ -810,7 +810,7 @@ The host's backup is not filtered.
 - **Left out of `app.json`:** `secrets` (the session key and the stream key), `invites`; on each person `passwordHash`,
   `linkToken`, `mfa`, `externalCalendars`, `calendarFeed`, `firstPassword`; on each space `guestToken`; `settings.publishedCalendarFeed`.
   The AI Assistant's setting (`modules/assistant/ai.json`) is kept without any `key`; the key is the module's sealed secret in `modules/secrets.json`, which is never copied.
-- **Left out of the files:** `secrets.key`, the pre-names copies, `chat-private.json`, `ai-threads.moved.json`, each person's
+- **Left out of the files:** `secrets.key`, the pre-names copies, `chat-private.json`, `ai-threads.moved.json`, `visits.json` (when each person last saw Home and entered each space; personal state, [api-today](../api/api-today.md)), each person's
   module data, hold and uploads (`modules/<id>/data|trash/person-<key>.json`, `modules/<id>/uploads/person-<key>/`), a library
   module's `*.shares.json`, and half-written files (`*.tmp`, `*.part`, names starting with a dot).
 - **Still in the copy:** logins and display names, module notifications, AI-log counts (never the text), module setting

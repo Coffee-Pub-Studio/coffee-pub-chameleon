@@ -16,7 +16,7 @@
   //     bold "**x**", italic "*x*" and "_x_", strike "~~x~~", code "`x`"; the words start and end without a space
   //     link "[words](address)": only an address the reader allows (dlSafeAddress: http, https, mailto, object:); any other
   //     address is left as the words typed. An object: address makes the chip, as reading the same Markdown does.
-  //     autolink   an address typed as words (an http or https address, www.x.org, name@site.com) and then a space: made a link (dlBareFind)
+  //     autolink   an address typed as words (an http or https address, www.x.org, name@site.com) and then a space, or Enter (dlRichAutolinkAtCaret): made a link (dlBareFind)
   //   No mark is read inside an address being typed.
   // The reader's bounds hold: no fifth list level, no ninth quote. In the first line of a list row no heading and no quote is
   // made (an empty one there cannot be written by the block: "- # " with no words yet), and in a checklist row no code
@@ -49,6 +49,27 @@
     if (!href || /^object:/i.test(href)) return null;
     return { mark: schema.marks.link.create({ href, title: kept }) };
   }
+
+  // The transaction that makes the address typed as words in start..end a link, or null (the same checks for the space rule and for Enter).
+  function dlRichAutolinkMark(PM, state, start, end, word) {
+    const M = dlRichSchema(PM).marks;
+    if (state.doc.textBetween(start, end, null, '\ufffc') !== word) return null;
+    const found = dlBareFind(word);
+    if (found.length !== 1 || found[0].start !== 0) return null;
+    const to = start + found[0].end;
+    if (state.doc.rangeHasMark(start, to, M.link) || state.doc.rangeHasMark(start, to, M.code) || !state.doc.resolve(start).parent.type.allowsMarkType(M.link)) return null;
+    const made = dlRichLinkOf(PM, found[0].href, word.slice(0, found[0].end));
+    if (!made || !made.mark) return null;
+    return state.tr.addMark(start, to, made.mark);
+  }
+  // Enter after an address typed as words: the link, made before the line breaks. null when the caret is not right after one.
+  function dlRichAutolinkAtCaret(PM, state) {
+    const sel = state.selection;
+    if (!sel.empty || !sel.$from.parent.isTextblock || sel.$from.parent.type.spec.code) return null;
+    const m = /(\S+)$/.exec(sel.$from.parent.textBetween(0, sel.$from.parentOffset, null, '\ufffc'));
+    return m ? dlRichAutolinkMark(PM, state, sel.from - m[1].length, sel.from, m[1]) : null;
+  }
+
 
   const dlRichRuleSets = new WeakMap();
   function dlRichRules(PM) {
@@ -164,14 +185,8 @@
       })],
       // An address typed as words (an http or https address, www.example.org, name@site.com) becomes a link when a space follows it.
       ['autolink', rule(/(\S+) $/, (state, match, start, end) => {
-        if (state.doc.textBetween(start, end, null, '\ufffc') !== match[1]) return null;
-        const found = dlBareFind(match[1]);
-        if (found.length !== 1 || found[0].start !== 0) return null;
-        const to = start + found[0].end;
-        if (state.doc.rangeHasMark(start, to, M.link) || state.doc.rangeHasMark(start, to, M.code) || !state.doc.resolve(start).parent.type.allowsMarkType(M.link)) return null;
-        const made = dlRichLinkOf(PM, found[0].href, match[1].slice(0, found[0].end));
-        if (!made || !made.mark) return null;
-        return state.tr.addMark(start, to, made.mark).insertText(' ', end).removeMark(end, end + 1, M.link);
+        const tr = dlRichAutolinkMark(PM, state, start, end, match[1]);
+        return tr ? tr.insertText(' ', end).removeMark(end, end + 1, M.link) : null;
       })],
     ].map(([name, made]) => ({ name, rule: made }));
     dlRichRuleSets.set(PM, rules);

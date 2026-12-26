@@ -240,6 +240,47 @@
   const dlaPlainLines = (md) => String(md).replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').split('\n');
   const dlaAnswer = (ctx, id, record, note) => ({ ref: dlaRef(ctx, id), data: { ...dlaNote(note), document: record.title, size: record.size } });
 
+  // ---- a Vault file in a document (plan-agent-vault.md, step 2) -----------------------------------------------------------------------
+  // The file an agent points at: a file of THIS space's Vault, as the agent may see it (the server checked that before the run: the pointer is a
+  // Vault file, in one of the agent's spaces, seen by it; ctx.refs holds what the Vault says of it). -> { pointer, name, picture } or the sentence.
+  // The Vault's fact for a file carries its name and its `group` ('image', 'audio', 'video' or 'document'): a picture is a file of group 'image', so
+  // a picture saved with no ending in its name is still one. Only when the fact has no group, the name's ending tells (the Vault takes a picture only as
+  // JPEG, PNG, WebP or GIF); a file with neither is a link line, never a picture.
+  const dlaPictureName = (name) => /\.(jpe?g|png|webp|gif)$/i.test(String(name || ''));
+  function dlaFile(v, ctx) {
+    const space = ctx.util && typeof ctx.util.word === 'function' ? ctx.util.word('space') : 'space';
+    if (!v || typeof v !== 'object' || Array.isArray(v) || v.module !== 'vault' || v.kind !== 'file' || typeof v.id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(v.id)) throw new Error('Point at a file in the Vault.');
+    if (v.scope !== 'space' || v.space !== ctx.space.id) throw new Error(`That file is not in this ${space}'s Vault.`);
+    const pointer = { module: 'vault', kind: 'file', id: v.id, scope: 'space', space: ctx.space.id };
+    const fact = ctx.refs && ctx.util && typeof ctx.util.objectKey === 'function' ? ctx.refs[ctx.util.objectKey(pointer)] : null;
+    if (!fact || fact.error === 'unavailable') throw new Error(`That file is not in this ${space}'s Vault.`);
+    if (fact.error === 'gone' || /no longer there/.test(String(fact.error))) throw new Error('That file is no longer in the Vault.');
+    if (fact.error) throw new Error('That file is not available to you.');
+    const name = dlCleanLine(fact.title, DL.altMax);
+    return { pointer, name, picture: typeof fact.group === 'string' && fact.group ? fact.group === 'image' : dlaPictureName(name) };
+  }
+  // Puts one Vault file in a document, as a person's drop does (plan-vault-drop.md): a picture as ![words](object:vault:file:<id>), any other file as
+  // the link line [name](object:vault:file:<id>), at the end or at the end of a section (appendText's `after`); the document links the file. An open
+  // document takes it by the hand-over, as appendText does, since the line is one appendText.
+  function dlaAddFile(input, ctx) {
+    const { id, rec } = dlaDoc(input.document, ctx);
+    const file = dlaFile(input.file, ctx);
+    const was = dlJoin(dlaChunks(ctx, rec).map((c) => c.text));
+    const plan = dlFilesPlan([{ pointer: file.pointer, name: file.name, group: file.picture ? 'image' : 'document' }], dlFileIds(was));
+    if (!plan.take.length) throw new Error(`A document can hold ${DL_FILES_MOST} files from the Vault.`);
+    const asked = dlaGiven(input.alt) ? dlCleanLine(String(input.alt), DL.altMax) : '';
+    const one = { ...plan.take[0], alt: asked || plan.take[0].alt || (plan.take[0].link ? 'File' : '') };
+    const e = dlaEditOf('appendText', { text: dlFileMarkdown(one), ...(dlaGiven(input.after) ? { after: input.after } : {}) });
+    const mode = dlaWritable(ctx, id, rec, true);
+    dlaEditText('appendText', e, was); // the refusals now, whoever has it open: a heading that is not there, a document too long
+    const words = file.picture ? 'picture' : 'file';
+    const where = e.after !== undefined ? `the end of "${dlCut(dlCleanLine(e.after, DLA.findMax), 60)}"` : 'the end of the document';
+    const links = [{ add: { from: dlaRef(ctx, id), to: file.pointer } }];
+    if (mode === 'open') { const r = dlaHandOver(ctx, id, 'appendText', e); return { ...r, links }; }
+    const { writes, record } = dlaSave(ctx, id, rec, dlaEditText('appendText', e, was), {});
+    return { writes, ...dlaAnswer(ctx, id, record, `Added the ${words} "${dlCut(one.alt, 60)}" at ${where}.`), links };
+  }
+
   const ACTION_HANDLERS = {
     // A new document, by the asker. `text` is Markdown; `layout` is 'fluid' or 'paper', `pageSize` 'letter' or 'a4'.
     createDocument(input, ctx) {
@@ -274,6 +315,8 @@
     },
     // Words added at the end, or at the end of the section a heading names.
     appendText(input, ctx) { return dlaTextAction('appendText', input, ctx); },
+    // A Vault file in the document: a picture as a picture, any other file as a link line. The file is the Vault's; nothing is copied.
+    addFile(input, ctx) { return dlaAddFile(input, ctx); },
     // Words that stand once, changed. `with` left out or "" takes them out.
     replaceText(input, ctx) { return dlaTextAction('replaceText', input, ctx); },
     // What is under a heading, replaced.
@@ -318,6 +361,7 @@
       if (rec.lock) throw new Error('That document is locked.');
       const space = ctx.util && typeof ctx.util.word === 'function' ? ctx.util.word('space') : 'space';
       const byName = new Map(ctx.tags.map((t) => [t.name, t.id]));
+      const have = byName.size ? `Tags here: ${[...byName.keys()].join(', ')}.` : 'There are no tags here.';
       const named = (v, what) => {
         if (!dlaGiven(v)) return [];
         if (typeof v !== 'string') throw new Error(`Name the tags to ${what} in one line, with commas between them.`);
@@ -326,7 +370,7 @@
           const name = raw.normalize('NFKC').replace(/[\s\p{Z}]+/gu, '-').toLowerCase().replace(/-{2,}/g, '-').replace(/^-+|-+$/g, '');
           if (!name) continue;
           const tag = byName.get(name);
-          if (!tag) throw new Error(`That tag isn't in this ${space}.`);
+          if (!tag) throw new Error(`That tag isn't in this ${space}. ${have}`);
           if (!ids.includes(tag)) ids.push(tag);
         }
         return ids;

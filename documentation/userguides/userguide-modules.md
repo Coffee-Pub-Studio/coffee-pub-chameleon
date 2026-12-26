@@ -59,7 +59,7 @@ A module can have **settings** that a template sets. A setting the template **dr
 ## Show a module under another name
 
 Every module, the built-in Conference and Chat included, has **Shown as**: an icon and a name this environment
-shows the module as, everywhere: the top bar, Home's Modules column (beside a card's own title), the
+shows the module as, everywhere: the top bar, the module buttons on Home's cards, the
 Roles grid ("Tool: Itinerary"), Set up's **Modules** tab and each module's header, the line in Set up that says what the Workspace opens with, pop-out windows,
 Module Configuration, notifications and messages. Only an owner can change it.
 
@@ -122,6 +122,8 @@ A module can have its actions run on the server, so an agent such as Claude can 
 4. To take it back, choose **Withdraw**. The next request an agent makes to the module is refused at once.
 
 The approval is for the exact files you saw. Uploading a new version, switching to another version, turning the module off or uninstalling it removes the approval, and an agent's request is refused with "Needs the admin's approval to run on the server." until you approve again.
+
+Turning the module off and uninstalling it ask first when it has an approval. **Turn off** asks "Turn off <module>?" and says "This takes back its approval to run actions on the server. Turning it on again needs approving again." **Uninstall** adds "This also takes back its approval to run actions on the server." to its question. On the module's own tab the approval, or the wait for it, is at the top, under its name, so it is seen before the module's other settings. If another admin approves, withdraws, installs or turns a module on or off while you have **Modules** open, the list draws again by itself.
 
 The module also needs the server itself to allow it. If the card shows a line such as "This server doesn't run uploaded modules' actions for agents: ACTION_RUNNER_NETWORK is not namespace." or "...: it can't make a network namespace (see the seccomp profile in deploy/).", approving is still allowed and is kept, but nothing runs until whoever runs the server changes the deploy ([Getting Started](userguide-getting-started.md), "Let uploaded modules act for agents (optional)"). There is no wall around this beyond the sandbox and your approval, so approve only code you trust.
 

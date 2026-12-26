@@ -1,4 +1,4 @@
-  // Shared by the calendar and its dashboard widget (inlined into both by the build).
+  // Shared by the calendar page (inlined by the build).
   const DAY = 24 * 60 * 60 * 1000;
 
   // Which phase a day is in, for the colour a day wears (the bands of host.util.phaseTimeline): the dated band whose first
