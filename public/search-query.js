@@ -60,7 +60,7 @@ export function createSearchQuery({ defaultScope = () => null } = {}) {
     chips() {
       const out = [];
       const s = q.scope();
-      if (s) out.push({ key: 'scope', label: s.name, tip: s.id === YOURS ? 'Only what is in no space' : '', remove: () => q.setScope(null) });
+      if (s) out.push({ key: 'scope', label: s.name, remove: () => q.setScope(null) });
       const kindOf = (id) => ((facets && facets.kinds.find((k) => k.kind === id)) || {}).kindName || id;
       for (const id of filters.kinds) out.push({ key: `kind:${id}`, label: kindWords(kindOf(id)), remove: () => q.apply('kind', id, false) });
       if (filters.state) out.push({ key: 'state', label: STATE[filters.state], tip: 'Only things that can be done', remove: () => q.apply('state', '') });
