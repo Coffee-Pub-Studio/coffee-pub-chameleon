@@ -19,7 +19,7 @@
 import { api } from '/brand.js';
 import { paintSpaceTone } from '/space-card.js';
 import { FRESH_MS, BACK_MS, readDue, createNudge, newChangesWords } from '/space-dashboard-live.js';
-import { drawDash, foldOpen, drawDashHead, drawDashLoading, drawDashError, drawTail, layoutDash, pageBurndown } from '/space-dashboard-pieces.js';
+import { HEAD_FACES, drawDash, foldOpen, drawDashHead, drawDashLoading, drawDashError, drawTail, layoutDash, pageBurndown } from '/space-dashboard-pieces.js';
 
 const zone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; } };
 
@@ -117,9 +117,10 @@ export function createSpaceDashboard({ box, space, onOpen, workspaceName, iconCl
   function followPeople() {
     const list = others();
     if (!data || !data.head || !Array.isArray(list)) return false;
-    const known = new Map(list.filter((p) => p && p.key && !p.guest).map((p) => [p.key, p.name]));
-    const kept = (Array.isArray(data.head.faces) ? data.head.faces : []).filter((f) => known.has(f.key)).map((f) => ({ key: f.key, name: known.get(f.key) }));
-    const faces = kept.concat([...known].filter(([key]) => !kept.some((f) => f.key === key)).map(([key, name]) => ({ key, name }))).slice(0, 3);
+    const known = new Map(list.filter((p) => p && p.key && !p.guest).map((p) => [p.key, p]));
+    const face = (p) => ({ key: p.key, name: p.name, onCall: Boolean(p.onCall) });
+    const kept = (Array.isArray(data.head.faces) ? data.head.faces : []).filter((f) => known.has(f.key)).map((f) => face(known.get(f.key)));
+    const faces = kept.concat([...known.values()].filter((p) => !kept.some((f) => f.key === p.key)).map(face)).slice(0, HEAD_FACES);
     const head = { ...data.head, here: list.length, inCall: list.filter((p) => p.onCall).length, faces };
     if (JSON.stringify(head) === JSON.stringify(data.head)) return false;
     data = { ...data, head };

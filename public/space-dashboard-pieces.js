@@ -323,13 +323,14 @@ export function drawDoors(doors, opts = {}) {
 // A small label, the name in the display face and an optional line under it, on the project's colour (--space-cover), inset 4px in the white
 // card, with the project's icon large and faint off its right edge. At its right end, three slots, each drawn only when it holds something:
 //   marks   what the page puts there (`marks`, an element: You're here, the made mark with Keep), after the count of what needs the person
-//   who     who is there now: a camera while a call is live, up to HEAD_FACES faces, then "+N" for the rest. Never a number of its own
+//   who     who is there now: up to HEAD_FACES faces, then "+N" for the rest. The camera sits before the faces that are on the call (they come first),
+//           so it is never by someone who is not. Each face names its person on hover (data-tip). Never a number of its own
 //   glance  room for a small chart at a glance; nothing is drawn in it yet
 // In a card under 440px wide the marks and the faces take a row of their own under the name, so the name is never squeezed.
 // The card around it is the query container `dash-card` and gives the colour (--space-tone; system.css makes --space-cover and --space-ghost from it).
 // opts: { tag, portraitUrl(key), profileUrl(key) }; `tag` is the name's element, an h4 without it.
 // Answers { el, marks, glance, draw(d) }; draw may be called again (the faces keep their pictures). d: { eyebrow, name, sub, icon, needs, here,
-// inCall, faces }: sub is a node or null, icon the full icon classes, faces [{ key, name }], here how many are there (faces is the first of them).
+// inCall, faces }: sub is a node or null, icon the full icon classes, faces [{ key, name, onCall }], here how many are there (faces is the first of them).
 export const HEAD_FACES = 5;
 export function createCardHead({ tag = 'h4', portraitUrl, profileUrl } = {}) {
   const head = el('header', 'sdk-dash-card-head');
@@ -347,9 +348,11 @@ export function createCardHead({ tag = 'h4', portraitUrl, profileUrl } = {}) {
   call.dataset.call = '';
   call.append(hidden(el('i', 'fa-solid fa-video fa-fw')));
   const none = () => 'data:,'; // no pictures given: the first letters
-  const stack = createFaceStack({ doc: document, portraitUrl: portraitUrl || none, profileUrl: profileUrl || portraitUrl || none });
+  const pieces = { doc: document, portraitUrl: portraitUrl || none, profileUrl: profileUrl || portraitUrl || none };
+  const stack = createFaceStack(pieces); // the people not on the call, then "+N"
+  const callStack = createFaceStack(pieces); // the people on the call, after the camera
   const whoWords = el('span', 'visually-hidden');
-  who.append(call, stack.el, whoWords);
+  who.append(call, callStack.el, stack.el, whoWords);
   const glance = el('div', 'sdk-dash-card-glance');
   head.append(picture, eyebrow, title, marks, who, glance);
   let line = null;
@@ -368,8 +371,13 @@ export function createCardHead({ tag = 'h4', portraitUrl, profileUrl } = {}) {
     const faces = people.slice(0, HEAD_FACES);
     const here = Math.max(people.length, count(d.here), count(d.inCall));
     const inCall = count(d.inCall);
-    stack.draw(faces, here - faces.length);
-    stack.el.hidden = !here;
+    const calling = faces.filter((p) => p.onCall);
+    const rest = faces.filter((p) => !p.onCall);
+    callStack.draw(calling);
+    stack.draw(rest, here - faces.length);
+    callStack.el.hidden = !calling.length;
+    stack.el.hidden = !rest.length && here <= faces.length;
+    for (const [list, node] of [[calling, callStack.el], [rest, stack.el]]) list.forEach((p, i) => { if (node.children[i]) node.children[i].dataset.tip = p.name || ''; }); // a face names its person
     call.hidden = !inCall;
     who.hidden = !here;
     whoWords.textContent = here ? `${plural(here, 'person', 'people')} here${inCall ? `, ${inCall} in the call` : ''}${faces.length ? `: ${faces.map((p) => p.name).join(', ')}` : ''}` : '';

@@ -16,7 +16,7 @@
 //     day       the person's today, 'YYYY-MM-DD', in `tz` (else the server's zone)
 //     since     "since you left" (ISO) or null on a first visit: the visits record's leave mark for this space
 //               (server/visits.js sinceOf; decision 14). Reading it moves no mark, so it is the same for the whole visit.
-//     head      { here, inCall, faces: [{ key, name }], last: { workspace } | null }: others here now and on the call (the live
+//     head      { here, inCall, faces: [{ key, name, onCall }], last: { workspace } | null }: others here now and on the call (the live
 //               register, never the person, never a guest's face), and the person's last workspace here (only while they
 //               remember it and it can still be opened, as GET .../layouts answers `last`)
 //     insights  { stands, changed, next }
