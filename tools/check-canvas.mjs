@@ -2706,6 +2706,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
       painted: [],
       nudges: [],
       kicked: 0,
+      dashPeople: 0,
     };
     const run = new Function('env', `
       const { openLiveStream, liveStreamUrl, peopleFromPresence, api, guestToken, call, tiles, showAway, joinCallButton } = env;
@@ -2723,6 +2724,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
       function workspaceNudge() {} // a shared workspace changed (check-workspace-notice has the rest)
       function sayWhere() {} // the tab, said on each ready (check-layout-presence)
       function myWhere() { return null; }
+      const spaceDash = { people() { env.dashPeople += 1; } }; // the Dashboard head follows who is here (check-space-dashboard has the rest)
       const entered = true; // livePeople reads my tab only once entered
       function leaveKicked() { env.kicked += 1; }
       ${block}
@@ -2760,6 +2762,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
     assert.deepEqual(run.livePeople().map((p) => [p.key, p.you, p.onCall]), [['me', true, false], ['bo', false, true], ['zed', false, false]], 'who is here is the stream\'s people: you first, then by name, with who is on the call');
     assert.deepEqual(run.liveOthersOnCall().map((p) => p.key), ['bo'], '"Not in a call" lists the stream\'s people on the call, not the call\'s participants');
     assert.ok(env.synced > 0, 'a presence event redraws who is here, the note and Join call (syncCallControl)');
+    assert.ok(env.dashPeople > 0, 'a presence event tells the Dashboard who is here (spaceDash.people)');
     assert.equal(verb.textContent, 'Join', 'someone on the call (on the stream): Join call');
     sources[0].say({ type: 'presence', space: 's1', people: [{ key: 'me', name: 'Me Myself', onCall: false }] });
     assert.equal(verb.textContent, 'Start', 'nobody else on the call (whatever the call\'s participants say): Start call');

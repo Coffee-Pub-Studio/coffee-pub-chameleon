@@ -132,6 +132,11 @@ try {
       assert.equal(s.overflow, false);
       assert.doesNotMatch(s.kept, /game|player|whisper|Game/, `localStorage: ${s.kept}`);
       // The modules open on the canvas read the space's words and names through their own context (the server answers it per space).
+      // The Games template opens a space on its call (opensOn "conference", plan-project-dashboard.md), which holds no module here: open the
+      // first tab, the shared Workspace, to read the modules.
+      await tab.eval(`document.querySelector('#layout-tabs [data-layout-tab]').click()`);
+      await tab.waitFor('section[data-module]');
+      await sleep(900);
       const modules = await tab.eval(`[...document.querySelectorAll('section[data-module]')].map((e) => e.dataset.module + ': ' + e.textContent.replace(/\\s+/g, ' ')).join(' | ')`);
       // Kyoto keeps the shared Workspace it was made with (Travel's Working view: the Itinerary, Budget and To-do; a template change seeds no
       // workspace, plan-shared-workspaces.md). Games names no module (step 5), so To-do reads as its own, not Quests, and the Itinerary,

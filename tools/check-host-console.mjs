@@ -655,8 +655,12 @@ try {
       await tab.evaluate("document.getElementById('te-save').click()");
       await tab.waitFor("/^Saved /.test(document.getElementById('templates-status').textContent) && document.activeElement && document.activeElement.closest('#template-list [data-id=\"tabs-copy\"]') !== null", 'the tab list saved');
       { const got = await call(port, 'GET', 'admin', '/api/host/templates/tabs-copy', undefined, { cookie }); assert.deepEqual(got.json.template.workspace.tabs, [['travel', true], ['Working view', true], ['research', true], ['budget', true], ['calendar', true], ['todo', true], ['maps', false], ['vault', true], ['documents', true], ['whiteboard', true], ['polls', true], ['conference', true]].map(([id, show]) => (id === 'Working view' ? { shared: id, show } : { id, show })), 'the list as the page held it, the shared Working view by its name, Maps hidden'); }
+      // The editor still holds the saved form while the template loads again, so the same list reads back from it at once: mark the old
+      // list, and wait for it to be drawn anew (the editor is drawn once, a moment after the load), or a tick below lands on the old
+      // form and the load then draws over it.
+      await tab.evaluate("document.querySelector('#te-tabs [data-tab-list]').dataset.stale = 'yes'");
       await tab.go('#templates/tabs-copy/workspace');
-      await tab.waitFor(`${tab.visible('#te-tabs [data-tab-id]')} && ${tabIds}.join() === 'travel,shared:k0,research,budget,calendar,todo,maps-,vault,documents,whiteboard,polls,conference'`, 'the list read back');
+      await tab.waitFor(`${tab.visible('#te-tabs [data-tab-id]')} && !document.querySelector('#te-tabs [data-stale]') && ${tabIds}.join() === 'travel,shared:k0,research,budget,calendar,todo,maps-,vault,documents,whiteboard,polls,conference'`, 'the list read back');
       // A layout refusal (plan-layout-picker.md, step 3): untick a module the layout uses and save. Before saving, the
       // Modules tab and the picker both say so (step 5); the Vault area keeps its name and Vault is no longer offered.
       // sentence with `parts: ['workspace']`, so it lands once in the Default Workspace part and badges that tab alone; the
