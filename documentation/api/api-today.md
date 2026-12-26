@@ -129,7 +129,7 @@ A space with no mark yet (neither Home's nor its own) gives no entry, since ther
 `spaces` is where things stand, one row for each space the person is in and may enter (the same set as `changed`; the Lobby never), at most 100. The order is the order Home draws: spaces with something for the person (a need or something new) first, the most needs first, then the most new; then the rest by `visited`, the latest first and never visited last; then by name. Only the first 100 are worked out.
 
 ```json
-{ "id": "a1b2c3d4", "name": "Portugal", "icon": "plane", "here": 2, "inCall": 1, "faces": [ { "key": "k3m9", "name": "Ana" } ],
+{ "id": "a1b2c3d4", "name": "Portugal", "icon": "plane", "here": 2, "inCall": 1, "faces": [ { "key": "k3m9", "name": "Ana", "onCall": true } ],
   "phases": { "...": "see below" }, "facts": [ { "module": "budget", "icon": "wallet", "text": "EUR 800 of 1,200" } ],
   "factsAt": "2026-12-16T09:00:00.000Z", "doors": [ { "module": "todo", "name": "To-do", "needs": 2 }, { "module": "calendar", "name": "Calendar", "needs": 0 } ],
   "needs": 2, "changed": 5, "visited": "2026-12-15T20:10:00.000Z" }
@@ -138,7 +138,7 @@ A space with no mark yet (neither Home's nor its own) gives no entry, since ther
 | Field | What it holds |
 |---|---|
 | `here`, `inCall` | How many other people are in the space now, and on its call. From the live register; never the person. |
-| `faces` | Up to three of them, the first come first: `[{ key, name }]`. Never a guest. |
+| `faces` | Up to five of them, the people on the call first, then the rest, the first come first: `[{ key, name, onCall }]`. Never a guest. |
 | `phases` | `null` when the space has no phases; else what the status strip says, from the same rule (`public/phases.js`) on the person's today. |
 | `facts` | Up to two chips the space's modules last reported (`host.facts`), only from modules the person may read there. A fact's day is put in words and a past one is left out: `{ module, icon, text, value?, progress? }`. |
 | `factsAt` | The oldest report's time among them (ISO), or `null`. A fact is as fresh as its module's last report, so the page may say its age. |

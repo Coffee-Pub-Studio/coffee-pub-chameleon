@@ -29,7 +29,7 @@ const REF_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const SCAN_MAX = 50000; // stored records looked at for what changed, or by a search, in one request; past it the rest is not read
 const NAMES_MAX = 3; // names a line of what changed carries
 const FACT_CHIPS = 2; // fact chips a space carries
-const FACES_MAX = 3; // faces a space carries
+const FACES_MAX = 5; // faces a space carries (the card head draws up to five)
 
 const ymdMs = (ymd) => Date.parse(`${ymd}T00:00:00Z`);
 const ymdOfUtc = (ms) => new Date(ms).toISOString().slice(0, 10);
@@ -403,7 +403,7 @@ function makeWalk(deps) {
   }
 
   // Who is in each space now, from the live register (their pages' word): space id -> { here, inCall, faces }. Never the
-  // person; never a guest's face; up to FACES_MAX faces, the first come first.
+  // person; never a guest's face; up to FACES_MAX faces: the people on the call first, then the rest, each the first come first; a face says `onCall`.
   function hereOf(userKey) {
     const by = new Map();
     for (const [key, place] of livePlaces()) {
@@ -412,11 +412,11 @@ function makeWalk(deps) {
       if (!h) by.set(place.space, (h = { here: 0, inCall: 0, people: [] }));
       h.here += 1;
       if (place.onCall) h.inCall += 1;
-      if (!place.guest) h.people.push({ key, since: place.since || 0 });
+      if (!place.guest) h.people.push({ key, since: place.since || 0, onCall: Boolean(place.onCall) });
     }
     const out = new Map();
     for (const [id, h] of by) {
-      const faces = h.people.sort((a, b) => a.since - b.since).slice(0, FACES_MAX).map((p) => ({ key: p.key, name: nameOf(p.key) })).filter((p) => p.name);
+      const faces = h.people.sort((a, b) => Number(b.onCall) - Number(a.onCall) || a.since - b.since).slice(0, FACES_MAX).map((p) => ({ key: p.key, name: nameOf(p.key), onCall: p.onCall })).filter((p) => p.name);
       out.set(id, { here: h.here, inCall: h.inCall, faces });
     }
     return out;

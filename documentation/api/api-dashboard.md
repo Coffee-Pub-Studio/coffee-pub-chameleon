@@ -21,7 +21,7 @@ For a signed-in person who may enter the space. The answer is never cached (`Cac
 |---|---|
 | `day` | The person's today, `YYYY-MM-DD`, in `tz`. |
 | `since` | When the person last left this space (ISO), or `null` on a first visit. It comes from the visits record ([api-today](api-today.md), `POST /api/today/seen`). It is the same for the whole visit. |
-| `head` | `{ here, inCall, faces: [{ key, name }], last }`: the others here now and on the call (never the person, never a guest's face), and `last`, `{ workspace }` the person's last workspace here while it can still be opened, else `null`. |
+| `head` | `{ here, inCall, faces: [{ key, name, onCall }], last }`: the others here now and on the call (never the person, never a guest's face). `faces` holds up to five, the people on the call first; `onCall` says who is, and `last`, `{ workspace }` the person's last workspace here while it can still be opened, else `null`. |
 | `insights` | `{ stands, changed, next }`, below. |
 | `you` | Today's rules on this space only: `{ next: { why, text, row } or null, needs: [row], more, week: [{ day, finished }] }`. `needs` holds up to three rows that wait on the person (overdue, due today, answers, and for owners and the admin, asks to enter) and `more` is the rest. `week` is the seven days to today, oldest first, with how many objects the person finished each day. |
 | `project` | `{ phases, pace, work, areas }`, below. |

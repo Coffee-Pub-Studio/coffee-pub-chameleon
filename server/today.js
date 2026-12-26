@@ -54,7 +54,7 @@
 //              most new; then the rest by `visited`, the latest first, never visited last; then by name:
 //              [{ id, name, icon, here, inCall, faces, phases, facts, factsAt, needs, changed, finished, finishedBefore, visited }]
 //                here, inCall  how many others are there now, and on its call (the live register; never the person)
-//                faces     up to three of them, the first come first: [{ key, name }] (never a guest's)
+//                faces     up to five of them, the people on the call first, then the rest, the first come first: [{ key, name, onCall }] (never a guest's)
 //                phases    null with no phases, else what the status strip says (public/phases.js, the same rule, on the
 //                          person's today, with the measure's states as GET /api/spaces/:id/phases gives them):
 //                          { measure, words, label: { of, name, color }, tally, pace, next, countdown, said, segments }

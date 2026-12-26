@@ -1416,7 +1416,8 @@
    Their ring, and the folded deck's ring round each initial, is the colour under them: --space-ring, the card colour unless the place sets it. */
 .sdk-space-mark .sdk-space-mark-badge { top: -5px; right: -6px; display: none; box-shadow: 0 0 0 2px var(--space-ring, var(--surface-card)); }
 .sdk-space-mark .sdk-space-mark-dot { position: absolute; right: -3px; bottom: -3px; display: none; background: var(--status-ok-fill); box-shadow: 0 0 0 2px var(--space-ring, var(--surface-card)); }
-:is(.sdk-space-covers, .sdk-space-deck).is-folded :is(.sdk-space-mark-badge, .sdk-space-mark-dot) { display: block; }
+:is(.sdk-space-covers, .sdk-space-deck).is-folded .sdk-space-mark-badge { display: inline-flex; } /* the micro count's own display, so its number stays centred */
+:is(.sdk-space-covers, .sdk-space-deck).is-folded .sdk-space-mark-dot { display: block; }
 
 .sdk-space-covers, .sdk-space-deck { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .sdk-space-covers { gap: var(--space-2); }
@@ -7325,6 +7326,7 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
   justify-self: end;
   gap: var(--space-2);
 }
+.space-choice .sdk-dash-card-who { position: relative; z-index: 1; cursor: pointer; } /* above the card's link cover so a face can name its person on hover; a click still opens the card (space.js) */
 .sdk-dash-card-who[hidden], .sdk-dash-card-who > [hidden], .sdk-dash-card-picture[hidden], .sdk-dash-card-marks > [hidden] { display: none; }
 .sdk-dash-card-who .sdk-avatar-stack > .sdk-avatar { --av: 24px; }
 .sdk-dash-card-who .sdk-avatar-stack > .sdk-badge-micro { /* "+7": beside the last face at its height, not on its corner */

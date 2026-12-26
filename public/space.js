@@ -1238,7 +1238,7 @@ $('spaces').addEventListener('click', (event) => {
   }
   if (event.target.closest('[data-join]')) { enterFromCard(card.dataset.space); return; } // an aside's Join
   // The row's one link enters (Enter on it, or a click anywhere on the row: its cover); a click meant for a new tab is the browser's.
-  const go = event.target.closest('a.sdk-open[data-go]');
+  const go = event.target.closest('a.sdk-open[data-go]') || (event.target.closest('.sdk-dash-card-who') && card.querySelector('a.sdk-open[data-go]')); // the faces sit above the link's cover (for their names): a click on them opens the card
   if (!go) return;
   if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
