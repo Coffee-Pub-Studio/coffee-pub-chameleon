@@ -70,7 +70,7 @@ export async function showTemplatesView(id, part = '') {
   if (id === shownId) { selectPart(part); return; } // the same template: only its tab changes, what was typed stays
   shownId = id;
   // The last template's layout goes at once, so nothing reads it as this one's while this one loads.
-  if (layoutPart) { layoutPart.destroy(); layoutPart = null; }
+  blankEditor();
   if (id === 'new') { await openEditor(null, {}); if (shownId === id) selectPart(shownPartAsked); return; }
   // Only a template id reaches the route (the server's pattern, server/templates.js): "." or ".." in the address would
   // otherwise walk the request to another route.
@@ -359,6 +359,17 @@ const CALL_LAYOUTS = [['grid', 'Grid'], ['strip', 'Strip'], ['focus', 'Focus'], 
 const MEASURES = [['dates', 'Its dates'], ['goals', 'Its goals'], ['progress', 'Progress'], ['parallel', 'Side by side']];
 const options = (list, value) => list.map(([v, l]) => `<option value="${escapeHtml(v)}"${v === value ? ' selected' : ''}>${escapeHtml(l)}</option>`).join('');
 
+// The editor's form emptied and locked while the next template loads: the last one's form stays in the page after a save, and
+// would otherwise be shown, editable, until the load draws over it (a tick or a typed word then lost). openEditor unlocks it.
+const EDITOR_DRAWN = ['te-basics', 'te-labels', 'te-modules', 'te-module-display', 'te-layout', 'te-opens-on', 'te-tabs', 'te-phases', 'te-reactions', 'te-starter', 'te-reactions-set', 'te-icons-set', 'te-icon-preview'];
+function blankEditor() {
+  if (layoutPart) { layoutPart.destroy(); layoutPart = null; }
+  $('template-editor').reset();
+  EDITOR_DRAWN.forEach((id) => $(id).replaceChildren());
+  $('template-editor-title').textContent = '';
+  say($('te-status'), '');
+  $('template-editor').inert = true;
+}
 async function openEditor(t, cantOpen = {}) {
   editing = t;
   editingCantOpen = cantOpen && typeof cantOpen === 'object' ? cantOpen : {};
@@ -413,6 +424,7 @@ async function openEditor(t, cantOpen = {}) {
   drawSets();
   $('te-starter').replaceChildren(...((t && t.starterSpaces) || []).map(starterRow));
   $('te-starter-add').disabled = $('te-starter').childElementCount >= MAX_STARTER;
+  $('template-editor').inert = false;
   window.scrollTo(0, 0);
   $('template-editor-title').focus({ preventScroll: true });
 }

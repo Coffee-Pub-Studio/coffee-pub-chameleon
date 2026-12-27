@@ -655,12 +655,14 @@ try {
       await tab.evaluate("document.getElementById('te-save').click()");
       await tab.waitFor("/^Saved /.test(document.getElementById('templates-status').textContent) && document.activeElement && document.activeElement.closest('#template-list [data-id=\"tabs-copy\"]') !== null", 'the tab list saved');
       { const got = await call(port, 'GET', 'admin', '/api/host/templates/tabs-copy', undefined, { cookie }); assert.deepEqual(got.json.template.workspace.tabs, [['travel', true], ['Working view', true], ['research', true], ['budget', true], ['calendar', true], ['todo', true], ['maps', false], ['vault', true], ['documents', true], ['whiteboard', true], ['polls', true], ['conference', true]].map(([id, show]) => (id === 'Working view' ? { shared: id, show } : { id, show })), 'the list as the page held it, the shared Working view by its name, Maps hidden'); }
-      // The editor still holds the saved form while the template loads again, so the same list reads back from it at once: mark the old
-      // list, and wait for it to be drawn anew (the editor is drawn once, a moment after the load), or a tick below lands on the old
-      // form and the load then draws over it.
-      await tab.evaluate("document.querySelector('#te-tabs [data-tab-list]').dataset.stale = 'yes'");
+      // Opening the template again (the editor hid after the save): while it loads, the last form is blank and locked, never the old
+      // one left editable to be drawn over. The load is held for a moment so that window can be looked at, then let go.
+      await tab.evaluate("window.__fetch = window.fetch; window.fetch = (u, o) => (/\\/api\\/host\\/templates\\/tabs-copy$/.test(String(u)) && (!o || !o.method || o.method === 'GET') ? new Promise((r) => { window.__release = () => r(window.__fetch(u, o)); }) : window.__fetch(u, o))");
       await tab.go('#templates/tabs-copy/workspace');
-      await tab.waitFor(`${tab.visible('#te-tabs [data-tab-id]')} && !document.querySelector('#te-tabs [data-stale]') && ${tabIds}.join() === 'travel,shared:k0,research,budget,calendar,todo,maps-,vault,documents,whiteboard,polls,conference'`, 'the list read back');
+      await tab.waitFor("typeof window.__release === 'function'", 'the template asked for');
+      assert.deepEqual(await tab.evaluate("({ locked: document.getElementById('template-editor').inert, tabs: document.getElementById('te-tabs').children.length, basics: document.getElementById('te-basics').children.length, layout: document.getElementById('te-layout').children.length, id: document.getElementById('te-id').value, title: document.getElementById('template-editor-title').textContent })"), { locked: true, tabs: 0, basics: 0, layout: 0, id: '', title: '' }, 'while it loads the form is blank and locked, not the last template\'s');
+      await tab.evaluate("window.fetch = window.__fetch; window.__release()");
+      await tab.waitFor(`${tab.visible('#te-tabs [data-tab-id]')} && !document.getElementById('template-editor').inert && ${tabIds}.join() === 'travel,shared:k0,research,budget,calendar,todo,maps-,vault,documents,whiteboard,polls,conference'`, 'the list read back');
       // A layout refusal (plan-layout-picker.md, step 3): untick a module the layout uses and save. Before saving, the
       // Modules tab and the picker both say so (step 5); the Vault area keeps its name and Vault is no longer offered.
       // sentence with `parts: ['workspace']`, so it lands once in the Default Workspace part and badges that tab alone; the
