@@ -277,6 +277,7 @@ goes stale. Two long-running checks are still open:
 - #39 The nav colours in the theme editor: the top bar's branding area and right side are in Manage > Theme ([plan-two-zone-nav](plans/plan-two-zone-nav.md), built 2026-10-02); the space bar's colour is not, by decision.
 - #31 Customising the dashboard's layout, and snapping on the spaces page.
 - #58 One input in Chat ([plan-one-input](plans/plan-one-input.md)): every step is built. Still to come: the plan's live checks in a browser and a real call.
+- #1929 The call when you move to another project ([plan-call-on-move](plans/plan-call-on-move.md)): decided 2026-12-27, ask each time. Nothing built. Phase 1 (leave, join or stay here) can ship alone; phase 2 (stay on the call while in another project) waits on question 1.
 - Navigating away without hanging up: decided (2026-10-02), views over the space that set Away while on the call ([plan-primary-nav](plans/plan-primary-nav.md), steps 7 and 8).
 - A private conversation started by invitation has no origin: decided (2026-10-02), its parent is the inviter's space ([plan-primary-nav](plans/plan-primary-nav.md), step 5).
 - An aside's **Join** entry in the space list: decided (2026-10-02), asides leave the space list ([plan-primary-nav](plans/plan-primary-nav.md), step 6).
