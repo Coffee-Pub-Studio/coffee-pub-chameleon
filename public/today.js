@@ -50,7 +50,7 @@
 //
 // Shared with the Dashboard (public/space-dashboard-pieces.js, one copy each): what a row says at its end (rowWhen) and a space's pace as
 // a status (paceStatus).
-import { api, escapeHtml, iconClasses, word, verb } from '/brand.js';
+import { api, escapeHtml, iconClasses, word, verb, openAsk } from '/brand.js';
 import { tileRefTarget } from '/primary-nav.js';
 import { openRef } from '/dashboard.js';
 import { rowWhen as dashRowWhen, paceStatus } from '/space-dashboard-pieces.js';
@@ -661,7 +661,7 @@ function onClick(event) {
 function go(r) {
   if (!r) return;
   if (isRef(r.ref)) { openRef(r.ref); return; }
-  if (askHref(r)) { window.location.href = askHref(r); return; }
+  if (askHref(r)) { openAsk(askHref(r)); return; }
   if (r.space && r.space.id && hooks.enterSpace) hooks.enterSpace(r.space.id);
 }
 

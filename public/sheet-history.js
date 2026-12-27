@@ -2,7 +2,9 @@
 // `compact` width) every sheet, menu drill-in and picker pushes one history entry when it opens, so the back gesture,
 // Android's back button and the page's own Back close it; closing it by its own control goes back one entry, so the
 // history never fills. Entering a space pushes one entry too, and Back from its base view goes to Home. Switching views
-// never touches history. Wider than a phone nothing is pushed and Back is the browser's, as before.
+// never touches history. Wider than a phone nothing is pushed and Back is the browser's, as before, but for a page opened over a
+// space (`wide`): Profile, Manage, Home and the places have an entry at any width, since Back there would otherwise leave the
+// space page and end the call (plan-primary-nav.md, decision 2).
 //
 // Everything that opens a sheet opens it here: the page's own sheets (Set up, the phases sheet, the page's menu) call
 // sheetHistory() directly; a module's sheets (host.ui.editor, host.ui.kindPicker, host.menu.show's drill-in) reach it
@@ -10,6 +12,7 @@
 // A module never touches `history` itself.
 //
 //   const entry = sheetHistory(win).open({ back })  // `back()`: Back was pressed; close the sheet as its own Close does
+//   sheetHistory(win).open({ back, wide: true })      // an entry at any width, not only a phone's
 //   entry.close()                                     // the sheet closed, by any way: its entry goes, if it is still there
 //
 // A sheet that asks first ("Discard your changes?") stays open after back(): its entry is pushed again while it asks.
@@ -84,10 +87,10 @@ function createOwner(win) {
     if (backs > 0) waiting.push(entry); else push(entry);
   };
   return {
-    open({ back } = {}) {
+    open({ back, wide = false } = {}) {
       const entry = { id: ++seq, back: typeof back === 'function' ? back : () => {}, pushed: false };
       open.push(entry);
-      if (compact(win)) {
+      if (wide || compact(win)) {
         if (backs > 0) waiting.push(entry); else push(entry);
       }
       return {

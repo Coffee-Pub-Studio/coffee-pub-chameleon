@@ -1866,6 +1866,9 @@ function homeHarness({ present = true, inSpace = true, home = false, overlayOpen
     let viewingHome = ${home};
     let placeShown = ''; // no place shown (space.js showPlace): hidePlace has nothing to put back
     let leftColumn = null;
+    let overlayEntry = null; // no history entry held (check-call-kept.mjs drives the real one)
+    ${fn('dropOverlayEntry')}
+    function freshFrame() {}
     function showSpaceList() { setAway(true); viewingHome = true; document.body.classList.remove('in-space'); }
     function refreshNotices() {}
     ${fn('closeOverlay')}
@@ -1901,7 +1904,14 @@ test('Spaces or the logo on home while present stays in the page (the call keeps
   assert.equal(h.state.navigated, true, 'present nowhere: a real navigation');
   // The same links in the header of a page opened over the call (target _top) go the same way.
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
-  assert.match(space, /\$\('page-overlay-frame'\)\.addEventListener\('load', \(\) => \{[\s\S]*?doc\?\.addEventListener\('click', \(event\) => \{\n\s*if \(event\.target\.closest\?\.\(HOME_LINKS\)\) goHome\(event\);/);
+  // They are handed over as the page draws its header, not once it has loaded.
+  assert.match(space, /window\.appHomeLinks = \(doc\) => doc\.addEventListener\('click', \(event\) => \{\n\s*if \(event\.target\.closest\?\.\(HOME_LINKS\)\) goHome\(event\);/);
+  assert.match(fs.readFileSync(path.join(ROOT, 'public/brand.js'), 'utf8'), /if \(withinSpacePage\(\)\) \{\n\s*try \{ window\.parent\.appHomeLinks\?\.\(document\); \}/);
+  // An ask (the bell's, its toast's, Today's, the Dashboard's) opens through openAsk, which asks the space page first; going to
+  // its address would load the page again and end the call.
+  assert.match(fs.readFileSync(path.join(ROOT, 'public/today.js'), 'utf8'), /if \(askHref\(r\)\) \{ openAsk\(askHref\(r\)\); return; \}/);
+  assert.match(space.slice(space.indexOf('function openFromDashboard('), space.indexOf('\n}\n', space.indexOf('function openFromDashboard('))), /openAsk\(url\.pathname \+ url\.search \+ url\.hash\);/);
+  assert.ok(!/location\.href = (li\.dataset\.setup|setupHrefOf\(n\))/.test(fs.readFileSync(path.join(ROOT, 'public/brand.js'), 'utf8')), 'the bell and its toast never navigate to a request');
 });
 
 test('closing a page opened from home keeps Away; Away clears only back on the space\'s canvas', () => {
@@ -1947,8 +1957,8 @@ test('a panel\'s address: /calendar#panel=<id> survives the overlay, and opens t
   // The space page's overlay puts its ?from=space… before the hash.
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   const ov = space.slice(space.indexOf('function overlayParams() {'), space.indexOf('\n}\n', space.indexOf('function openOverlay(path) {'))) + '\n}';
-  const frame = { hidden: true, src: '' };
-  new Function('$', 'document', 'spaceName', 'setAway', `${ov}\nopenOverlay('/calendar#panel=todo');`)(() => frame, { querySelector: () => null }, 'Paris', () => {});
+  const frame = { hidden: true, src: '', cloneNode: () => ({ removeAttribute() {} }), replaceWith() {} }; // freshFrame() swaps it
+  new Function('$', 'document', 'spaceName', 'setAway', 'sheetHistory', `${ov}\nopenOverlay('/calendar#panel=todo');`)(() => frame, { querySelector: () => null }, 'Paris', () => {}, () => ({ open: () => ({ close() {} }) }));
   assert.equal(frame.src, '/calendar?from=space&spaceName=Paris#panel=todo', 'over the space: the query, then the hash');
 
   // destination.js's takeHash, run against stand-ins.
@@ -2999,7 +3009,7 @@ test('the one bar: the switcher out of the top bar wider than a phone (the left 
   const canvasJs = fs.readFileSync(path.join(ROOT, 'public/canvas.js'), 'utf8');
   assert.match(canvasJs, /if \(guestToken\) q\.set\('guest', guestToken\);\n\s*else if \(typeof frameParams === 'function'\) for \(const \[k, v\] of frameParams\(\)\) if \(!q\.has\(k\)\) q\.set\(k, v\);/, 'the composite\'s page gets the handoff, its space kept');
   assert.match(canvasJs, /post\(\{ type: 'app:compositehello' \}\);\n\s*if \(typeof onCompositeLoad === 'function'\) \{ try \{ onCompositeLoad\(frame\); \}/, 'every page that loads in the frame is handed to the space page');
-  const homeIn = space.slice(space.indexOf('function homeLinksIn(frame) {'), space.indexOf("$('page-overlay-frame').addEventListener('load'"));
+  const homeIn = space.slice(space.indexOf('function homeLinksIn(frame) {'), space.indexOf('window.appHomeLinks = '));
   assert.match(homeIn, /doc = frame\.contentDocument;[\s\S]*if \(event\.target\.closest\?\.\(HOME_LINKS\)\) goHome\(event\);/, 'home inside the frame is home over the space, the call kept');
   assert.match(space, /window\.closeProfileOverlay = \(\) => \{\n\s*if \(!\$\('page-overlay-frame'\)\.hidden\) closeOverlay\(\);\n\s*else backInComposite\(document\.activeElement\);/, 'a Back inside a composite\'s frame goes back to its page');
   assert.match(space, /function backInComposite\(frame\) \{\n\s*if \(!frame \|\| !frame\.matches\?\.\('iframe\[data-composite\]'\)\) return;[^\n]*\n\s*const own = frame\.getAttribute\('src'\);\n\s*if \(own\) frame\.src = own;/);
