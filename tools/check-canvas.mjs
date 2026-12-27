@@ -2121,7 +2121,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   if (/isHomeRecord/.test(body('async function joinAsGuest('))) fail(F, 'a guest link made for the Lobby keeps working (working assumption, question 3)');
 
   // Home over a space: the person stays in the space's call, Away (showSpaceList); Back to <space> takes them back.
-  if (!/setAway\(true\);/.test(body('function showSpaceList() {'))) fail(F, 'going Home from a space sets Away');
+  if (!/setAway\(true\);/.test(body('function showSpaceList({ byBack = false } = {}) {'))) fail(F, 'going Home from a space sets Away');
   if (/publishChat|topic: 'chat'|'chat-image'|sendChatMessage|RoomEvent\.ChatMessage/.test(spaceJs)) fail(F, 'nothing of the chat goes over the call: every chat event comes on the live stream');
   // The live stream is a space's only; its chat events are drawn for the space the page is in.
   if (!/if \(liveSpaceId && data\.space === liveSpaceId && currentSpace\?\.id === liveSpaceId\) applyChatNotice\(data\);/.test(body('function liveChatNotice(data) {'))) fail(F, 'the live stream\'s chat is the space\'s own, nothing else');

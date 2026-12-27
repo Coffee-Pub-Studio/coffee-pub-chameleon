@@ -474,6 +474,10 @@ export function renderTopbar({ location = '', adminHref = '/admin', themeSwitch:
     <button class="icon-link nav-toggle" id="nav-toggle" type="button" data-tip="Menu" aria-label="Menu" aria-expanded="false"><i class="fa-solid fa-bars fa-fw" aria-hidden="true"></i></button>
   `;
   nav.attach('primary', header);
+  // Within the space page the home links are its own (goHome, space.js): they target the top window, and going there ends the call.
+  if (withinSpacePage()) {
+    try { window.parent.appHomeLinks?.(document); } catch { /* another origin's frame: real links */ }
+  }
   wireHeaderSearch(header);
   // Every page with the header has the search; the pages that draw the left column have claimed it (left-column.js), the popped-out module has no header.
   if (!guest && !hostConsole && !searchClaimed && !overCall() && !document.body.classList.contains('module-popout')) import('./header-search.js').then((m) => m.wirePageSearch());
@@ -702,13 +706,17 @@ function openManage(hash = '') {
 // anywhere else the page goes to /?setup=<id>.
 async function newSpace() {
   const space = await openSpaceAdd({ api, word: envWord, owner: hasOwnerRights(account), self: account?.key || '' });
-  if (!space) return;
+  if (space) openSetup(space.id);
+}
+// A space's Set up, on `tab` ('#members') when given: the space page takes it (app:enter-space) and stays, so a call in that
+// space goes on; anywhere else the page goes to /?setup=<id>.
+function openSetup(id, tab = '') {
   let doc = document;
   if (overCall()) {
     try { doc = window.parent.document; } catch { doc = document; }
   }
   const view = doc.defaultView || window;
-  const unhandled = doc.dispatchEvent(new view.CustomEvent('app:enter-space', { detail: { id: space.id, action: 'setup' }, cancelable: true }));
+  const unhandled = doc.dispatchEvent(new view.CustomEvent('app:enter-space', { detail: { id, action: 'setup', tab }, cancelable: true }));
   if (!unhandled) return;
   let win = window;
   try {
@@ -716,7 +724,7 @@ async function newSpace() {
   } catch {
     // framed by another origin: this page goes
   }
-  win.location.href = `/?setup=${encodeURIComponent(space.id)}`;
+  win.location.href = `/?setup=${encodeURIComponent(id)}${tab}`;
 }
 // The host console, on a hosted server, for the host admin's stand-in: the host's own address. Over a call it opens in
 // a new tab, so the call keeps running.
@@ -1104,6 +1112,15 @@ function openReviewHref(href) {
   if (!document.dispatchEvent(new CustomEvent('app:open-agent-review', { detail, cancelable: true }))) return;
   window.location.href = href;
 }
+// Where an ask is answered, by its address (the bell's, Today's and the Dashboard's): a space's Set up or Agents view, opened
+// by the space page without leaving it; any other address is gone to.
+export function openAsk(href) {
+  if (setupHrefOf({ href })) {
+    const url = new URL(href, location.origin);
+    openSetup(url.searchParams.get('setup'), url.hash);
+  } else if (reviewHrefOf({ href })) openReviewHref(href);
+  else window.location.href = href;
+}
 const manageTabOf = (n) => (typeof n.href === 'string' && n.href.startsWith('/admin#') ? n.href.slice(7) : '');
 function noticeHtml(n) {
   const icon = String(n.icon || 'bell');
@@ -1244,7 +1261,7 @@ async function toggleNotices(bell) {
     if (!li || (event.type === 'keydown' && event.key !== 'Enter')) return;
     event.preventDefault();
     closeNotices();
-    if (li.dataset.setup) window.location.href = li.dataset.setup;
+    if (li.dataset.setup) openAsk(li.dataset.setup);
     else if (li.dataset.review) openReviewHref(li.dataset.review);
     else openManage(li.dataset.manage);
   };
@@ -1412,7 +1429,7 @@ function showToast(n) {
     ms: 9000,
     onOpen: () => {
       if (manageTabOf(n)) return openManage(manageTabOf(n));
-      if (setupHrefOf(n)) { window.location.href = setupHrefOf(n); return; }
+      if (setupHrefOf(n)) { openAsk(setupHrefOf(n)); return; }
       if (reviewHrefOf(n)) { openReviewHref(reviewHrefOf(n)); return; }
       // The call page handles opening a space module's panel; anything else goes to the module's page.
       const handled = !document.dispatchEvent(new CustomEvent('app:notification', { detail: n, cancelable: true }));

@@ -1,7 +1,7 @@
 // The call page: players see and hear each other.
 import { Room, RoomEvent, Track, createLocalTracks } from '/lib/livekit-client.esm.mjs';
 import { callAddressProblem, callConnectProblem } from '/call-errors.js';
-import { loadBranding, api, noticeToast, showNote, actionToast, undoToast, renderTopbar, setTopbarLocation, setPresentSpace, setInSpace, closeNavMenu, openSwitcher as openSpaceSwitcher, openDestination, destinationsNow, setColumnOn, refreshNotices, iconClasses, spaceCrumbIcon, hasOwnerRights, word, verb, applyWords, followTheme, getIcons, setSpaceLook, clearSpaceLook } from '/brand.js';
+import { loadBranding, api, noticeToast, showNote, actionToast, undoToast, renderTopbar, setTopbarLocation, setPresentSpace, setInSpace, closeNavMenu, openSwitcher as openSpaceSwitcher, openDestination, destinationsNow, setColumnOn, refreshNotices, iconClasses, spaceCrumbIcon, hasOwnerRights, word, verb, applyWords, followTheme, getIcons, setSpaceLook, clearSpaceLook, openAsk } from '/brand.js';
 import { anchorSegments, layoutTabs, layoutIconChoices, iconMatches, gridStep, pageOpens, asidePlaceholder, mayMakeSpace, readOpenAddress } from '/primary-nav.js';
 import { createSpaceNav, menuCaretHtml } from '/space-nav.js';
 import { menuMoreHtml } from '/space-card.js';
@@ -5149,9 +5149,7 @@ function openFromDashboard(target, event) {
     let url = null;
     try { url = new URL(target.ask, location.origin); } catch { return; }
     if (url.origin !== location.origin) return;
-    const setupId = url.searchParams.get('setup');
-    if (setupId && setupId === currentSpace.id) { openSetupFor(setupId, url.hash || ''); return; }
-    location.href = url.pathname + url.search + url.hash;
+    openAsk(url.pathname + url.search + url.hash);
   }
 }
 // The visits record's marks for "Since you left" (decision 14; today.js): the entry when the person enters a project or comes back
@@ -5361,6 +5359,8 @@ function showPlace(id, href) {
   if (!$('page-overlay-frame').hidden) closeOverlay();
   const [path] = String(href).split(/[?#]/);
   placeShown = id;
+  holdHomeEntry(); // Home reached by a phone's Back has none
+  freshFrame('place-frame');
   $('place-frame').src = `${path}?from=space`;
   $('place-frame').hidden = false;
   $('page-scroll').hidden = true;
@@ -5370,7 +5370,7 @@ function hidePlace() {
   if (!placeShown) return;
   placeShown = '';
   $('place-frame').hidden = true;
-  $('place-frame').src = 'about:blank';
+  freshFrame('place-frame');
   $('page-scroll').hidden = false;
   leftColumn?.paint();
 }
@@ -5712,7 +5712,7 @@ function savedForEveryone(layoutId, undo, { fresh = false, said = 'Put back for 
 document.addEventListener('app:notification', (event) => {
   const n = event.detail;
   if (canvas.handleNotification(n)) event.preventDefault();
-  else if (n.scope === 'environment' && document.body.classList.contains('in-space')) {
+  else if (n.scope === 'environment' && currentSpace) { // Home over the space too: a navigation would end the call
     event.preventDefault();
     openOverlay(`/modules/${encodeURIComponent(n.module)}`);
   }
@@ -7631,6 +7631,7 @@ function leaveSpaceNow(said = `left the ${word('space')}`) {
   }
   spaceDash.forget();
   dropSpaceEntry(); // its history entry goes with it
+  dropHomeEntry();
   canvas.suspend(); // tearing the space down must not become its remembered layout
   stopCall(); // on the call: off it (the call service only), its tiles and microphone gone
   closeLive(); // out of the space: the live stream goes with it (the server keeps me there for its grace)
@@ -9510,10 +9511,29 @@ function overlayParams() {
   if (logo?.dataset.siteIcon === 'dark') params.set('hasIconDark', '1'); // and it has a dark mode one (brand.js siteIconSrc)
   return params;
 }
+// An empty frame in place of one of this page's, before a page is shown in it and once it closes. The browser counts a frame's
+// pages as steps of Back, before this page's own, so in a used frame Back would blank the page over the space instead of
+// closing it; a new frame's first page is no step.
+function freshFrame(id) {
+  const used = $(id);
+  const frame = used.cloneNode(false);
+  frame.removeAttribute('src');
+  used.replaceWith(frame);
+}
+// The page over the space has one history entry, at any width: Back closes it, as its own Back button does. Without one, Back
+// left the space page, which ended the call.
+let overlayEntry = null;
+function dropOverlayEntry() {
+  const entry = overlayEntry;
+  overlayEntry = null;
+  if (entry) entry.close();
+}
 function openOverlay(path) {
   const params = overlayParams();
   // The query goes before any #section (Manage's #modules or #add-space), so the page reads both.
   const [where, section] = String(path).split('#');
+  if (!overlayEntry) overlayEntry = sheetHistory().open({ wide: true, back: () => closeOverlay() });
+  freshFrame('page-overlay-frame');
   $('page-overlay-frame').src = `${where}${where.includes('?') ? '&' : '?'}${params}${section ? `#${section}` : ''}`;
   $('page-overlay-frame').hidden = false;
   setAway(true);
@@ -9530,8 +9550,9 @@ function templateNotice() {
   });
 }
 function closeOverlay() {
+  dropOverlayEntry();
   $('page-overlay-frame').hidden = true;
-  $('page-overlay-frame').src = 'about:blank';
+  freshFrame('page-overlay-frame');
   // Closed onto home over the space, you are still away from the call: Away clears only back on the space's canvas
   // (returnToCanvas, from the breadcrumb or Back to <space>).
   if (!viewingHome) setAway(false);
@@ -9657,7 +9678,7 @@ function holdSpaceEntry() {
     back: () => {
       if (spaceEntry === entry) spaceEntry = null;
       entry.close();
-      if (entered && document.body.classList.contains('in-space')) showSpaceList();
+      if (entered && document.body.classList.contains('in-space')) showSpaceList({ byBack: true });
     },
   });
   spaceEntry = entry;
@@ -9667,11 +9688,24 @@ function dropSpaceEntry() {
   spaceEntry = null;
   if (entry) entry.close();
 }
-function showSpaceList() {
+// Home over the space (a place's page in its row too) has one entry as well, at any width: Back returns to the space, the call
+// kept. Home reached by a phone's Back has none, or Back would go round between the two.
+let homeEntry = null;
+function holdHomeEntry() {
+  if (!guestMode && entered && !homeEntry) homeEntry = sheetHistory().open({ wide: true, back: () => returnToCanvas() });
+}
+function dropHomeEntry() {
+  const entry = homeEntry;
+  homeEntry = null;
+  if (entry) entry.close();
+}
+function showSpaceList({ byBack = false } = {}) {
   if (doorGuest) { location.href = '/guest#home'; return; } // a guest's Home is their list of spaces
   if (!document.body.classList.contains('in-space')) return;
   markLeft(); // going Home leaves the project for "Since you left" (the call may stay on)
+  dropOverlayEntry(); // a page open over the space closes with this (goHome, showPlace): its entry goes before Home's comes
   dropSpaceEntry();
+  if (!byBack) holdHomeEntry();
   setAway(true);
   viewingHome = true;
   leftColumn?.refresh(); // Today's count and the mark, as Home shows
@@ -9693,6 +9727,7 @@ function showSpaceList() {
 function returnToCanvas() {
   if (!entered) return;
   hidePlace();
+  dropHomeEntry();
   if (viewingHome && currentSpace && !currentSpace.isAside) markEntered(currentSpace.id); // back from Home: entered again
   $('join').hidden = true;
   $('guest-join').hidden = true;
@@ -9796,16 +9831,10 @@ function homeLinksIn(frame) {
     if (event.target.closest?.(HOME_LINKS)) goHome(event);
   });
 }
-$('page-overlay-frame').addEventListener('load', () => {
-  let doc = null;
-  try {
-    doc = $('page-overlay-frame').contentDocument;
-  } catch {
-    return; // not our own page
-  }
-  doc?.addEventListener('click', (event) => {
-    if (event.target.closest?.(HOME_LINKS)) goHome(event);
-  });
+// The page open over the call hands its document over as it draws its header (brand.js, renderTopbar), not once it has loaded:
+// a press on the logo before that left the page, and the call with it.
+window.appHomeLinks = (doc) => doc.addEventListener('click', (event) => {
+  if (event.target.closest?.(HOME_LINKS)) goHome(event);
 });
 
 // `message` is the optional away message; without one the tile just says Away.
