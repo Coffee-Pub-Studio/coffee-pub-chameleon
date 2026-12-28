@@ -33,7 +33,7 @@ Documented in [api-today](../api/api-today.md), [userguide-spaces](../userguides
 
 **See also, 2026-12-28:** [plan-lobby-retire](plan-lobby-retire.md), the separate plan for the Lobby that the Direction below asks for. Thomas decided it that day: the old Lobby is shown as a normal space, then deleted. He also said: "We will be sticking with 'Today' as the place they land."
 
-**See also, 2026-12-28:** [plan-guest-today](plan-guest-today.md). Thomas decided that guests get a Today too, which changes "Guests: no change" under The page. How it is built is a draft.
+**See also, 2026-12-28:** [plan-guest-today](plan-guest-today.md). Thomas decided that guests get a Today too, which replaces "Guests: no change" under The page. Not built.
 
 Thomas, 2026-12-16: "Right now we dump our user into a bunch of spaces. Ideally, we would dump them someplace that lets them think through what they need to do today, know what's important, tell them the thing that they need to know, show them the data that they need to see, and guide them into the space they need to be in to get work done. Our lobby is not that place. [...] It's time this product grows up and stops being just a bunch of tools in a toolbox."
 
@@ -242,7 +242,7 @@ On a phone (390 px), one column on Home's own tab, in the same order:
 - **Loading:** three skeleton rows (`.sdk-skel`) at a fixed height, so the spaces below do not jump. **Empty:** "Nothing needs you today.", with the next thing on, or **Back to <space>**. **Error:** one line with **Retry**; Who's around and the spaces still draw, since they do not depend on the read.
 - **One space:** the same page. The next step enters that space. **Many spaces:** rows with something for me come first, then the rest by last visit.
 - **No spaces or nothing yet:** Today shows only the start slot (`#today-start`). Until onboarding is built it holds the empty line from [plan-entering](plan-entering.md): "You're not in any spaces yet."
-- **Guests:** no change. A guest has no Home and no Today.
+- **Guests:** no change. A guest has no Home and no Today. *Replaced by Thomas, 2026-12-28: guests get a Today ([plan-guest-today](plan-guest-today.md)); not built yet.*
 - **Owners and the admin:** the same page, plus `ask` rows.
 - **Keyboard and screen readers.** Today is a `<section>` region named by its heading. The date is an `h2`, as Who's around and the space list are; each group is an `h3`. Each group is a list; each row is one link, one tab stop, opened with Enter. The next step's button is the first stop in the region. One polite status says "3 things need you" when the number changes, and nothing else is read aloud.
 - **Fresh.** Today reads again when Home comes into view, when the bell's `notification` event arrives, and every five minutes while Home is in view. No new stream.

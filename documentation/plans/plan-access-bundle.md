@@ -45,7 +45,7 @@ The project manager, under Thomas's delegation:
 5. **The texts** come from `TERMS_FILE` and `NDA_FILE`, paths to files on the server, read once at start and shown as Markdown through the safe reader, never raw HTML. The version is a hash of the text. Exempt: only the host admin's stand-in and the access key.
 6. **A door guest is known by a `guest_session` cookie** (HttpOnly, SameSite, Secure over https) and one resolver that every route and page uses. No secret sits in the address.
 7. **Leaving.** A person can remove only the spaces they entered on their own, through a space's "anyone" setting. People stay when a space goes back to invited-only.
-8. **The guest link stays beside the door,** unchanged, and goes through the same agreement gate once the resolver exists.
+8. **The guest link stays beside the door,** unchanged, and goes through the same agreement gate once the resolver exists. *Replaced by Thomas, 2026-12-28: the link opens its space first and its guest then has Today ([plan-guest-today](plan-guest-today.md)); not built yet.*
 9. **A door guest is shown by the typed name, marked as a guest.** A name equal to a member's is refused.
 10. **Builds and models.** Every server step is a production build: the plan, an independent security read with live probing, the documentation. Fable at high effort for steps 1, 3, 4, 5 and 6; sonnet for the rest.
 
