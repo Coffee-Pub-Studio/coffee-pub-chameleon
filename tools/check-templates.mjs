@@ -194,7 +194,7 @@ try {
         // Gaming (step 5): every tab shown, Conference first, then the Working view.
         games: { order: ['conference', wid, 'calendar', 'maps', 'whiteboard', 'documents', 'research', 'todo', 'goals', 'vault', 'budget', 'polls'] },
         // Education (step 5): every tab shown, the shared workspace first.
-        learning: { order: [wid, 'conference', 'whiteboard', 'vault', 'documents', 'goals', 'todo', 'research', 'calendar', 'maps', 'budget', 'polls'] },
+        learning: { order: [wid, 'conference', 'whiteboard', 'vault', 'documents', 'goals', 'todo', 'studyguide', 'research', 'calendar', 'maps', 'budget', 'polls'] },
         // Mentoring (step 5): every tab shown, the Conference first (it opens first), then the shared workspace; Maps is off, so it has no row.
         mentoring: { order: ['conference', wid, 'whiteboard', 'documents', 'vault', 'research', 'todo', 'goals', 'calendar', 'polls', 'budget'] },
         // School: the Study hall first, then the Conference and the tabs it lists; the Chat, the Assistant and the Weather have no tab.

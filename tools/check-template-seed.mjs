@@ -26,7 +26,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Every workspace a module declares (the twelve and the Conference): a new space's tabs are the template's list, then each of these it leaves out.
-const KNOWN = ['calendar', 'maps', 'whiteboard', 'documents', 'schedule', 'todo', 'budget', 'goals', 'invoices', 'polls', 'research', 'timesheets', 'travel', 'vault', 'conference'];
+const KNOWN = ['calendar', 'maps', 'whiteboard', 'documents', 'schedule', 'todo', 'budget', 'goals', 'invoices', 'polls', 'research', 'studyguide', 'timesheets', 'travel', 'vault', 'conference'];
 let n = 0;
 const same = (got, want, label) => { assert.deepEqual(got, want, label); n += 1; };
 const ok = (cond, label) => { assert.ok(cond, label); n += 1; };
@@ -110,7 +110,7 @@ try {
     // Then every known workspace the template leaves out, appended in id order and seeded hidden.
     const listed = file.workspace.tabs.map((r) => ({ id: typeof r.shared === 'string' ? shared.id : r.id, show: r.show }));
     const left = KNOWN.filter((w) => !listed.some((r) => r.id === w)).sort().map((w) => ({ id: w, show: false }));
-    ok(left.length > 0 && left.every((r) => ['budget', 'goals', 'invoices', 'polls', 'research', 'timesheets', 'travel', 'vault'].includes(r.id) || !Object.keys(file.modules).includes(r.id)), `${id}: the workspaces the template leaves out are the new six, and those of modules it does not list`);
+    ok(left.length > 0 && left.every((r) => ['budget', 'goals', 'invoices', 'polls', 'research', 'studyguide', 'timesheets', 'travel', 'vault'].includes(r.id) || !Object.keys(file.modules).includes(r.id)), `${id}: the workspaces the template leaves out are the new six, and those of modules it does not list`);
     const rows = [...listed, ...left];
     same(got.tabs.order, rows.map((r) => r.id), `${id}: the order is the template's list, the Workspace where the list puts it`);
     same(got.tabs.hide, rows.filter((r) => !r.show).map((r) => r.id), `${id}: and the rows it does not show are hidden`);
