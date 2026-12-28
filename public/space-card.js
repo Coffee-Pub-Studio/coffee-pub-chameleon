@@ -129,7 +129,7 @@ function hereNow(p, cls, faces = []) {
 // The "..." of a thing in the left nav: its menu, shown when the pointer or the keyboard is on it (Thomas, 2026-12-21: "replace the
 // chevrons with the mouseover ..."). A card's menu button and each workspace row's draw it from here, so they stay one family. Pure,
 // for check-nav.
-export const MENU_MORE_CLASSES = 'fa-solid fa-ellipsis fa-fw';
+export const MENU_MORE_CLASSES = 'fa-solid fa-ellipsis-vertical fa-fw';
 export function menuMoreHtml() {
   return `<i class="${MENU_MORE_CLASSES}" aria-hidden="true"></i>`;
 }
