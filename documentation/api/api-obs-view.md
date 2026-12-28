@@ -31,7 +31,7 @@ display name does. The page needs no sign-in; the stream key stands in for it.
 | `kind` | `player` (default): the camera, the Participant picture when it is off, the talking and muted borders and the overlays. `character`: the Character pictures and their overlays, never the video. |
 | `plate` | `1` forces the name plate on. Normally the plate follows the player's own **Name plate** option, whose default for everyone is in the Stream module's settings. |
 | `audio` | The player view always plays the player's audio; `0` makes it silent. Whether it reaches the OBS mixer is OBS's own "Control audio via OBS" option on the source. |
-| `reactions` | Both kinds float the player's reactions up the box; `0` keeps a source clean. The glyphs come from the list of the space the player is in (the environment's list, then its template's additions); in the Lobby they come from the environment's list. |
+| `reactions` | Both kinds float the player's reactions up the box; `0` keeps a source clean. The glyphs come from the list of the space the player is in (the environment's list, then its template's additions); while the player is in no space they come from the environment's list. |
 | `debug` | `1` shows connection messages on the page. |
 
 The parameter is still spelled `kind=player` for the Participant box because existing OBS scenes
@@ -47,6 +47,16 @@ player's profile photo when no Participant picture is set anywhere (the real pho
 plate, and never for the Character box). One link keeps working as someone moves
 between spaces with different picture sets. While someone is in a private aside, their pictures come
 from the space they were pulled out of.
+
+While the player is in no space, the view follows none: it is on no call, and shows their own Offline picture (or
+nothing), as above.
+
+## Which space the stream follows
+
+`GET /api/status` (with the stream key) answers `activeSpace`, the space or aside the stream follows: where the first
+owner online is. It is `null` when no owner is in a space, and `ownerOnline` is then `false`. There is no default
+space, so a caller must take `null` as "follow nothing". For an owner in a private conversation it is the space they
+stepped out of.
 
 ## Pictures over HTTP
 

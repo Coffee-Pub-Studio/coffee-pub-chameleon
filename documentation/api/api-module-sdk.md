@@ -1226,7 +1226,7 @@ const p = await host.presence.get();             // or host.presence.get({ space
 //                  elsewhere: online somewhere you don't belong (space is then null and inCall false)
 // p.spaces       [{ id, name }]
 // p.asides       [{ id, origin, private }]   only the asides you belong to; origin: the space it was pulled from; private: a private conversation
-// p.activeSpace  the space the stream follows (an owner's or the admin's), or null when it is somewhere you can't see; p.ownerOnline whether one is online
+// p.activeSpace  the space the stream follows (an owner's or the admin's), or null when it follows none (no owner is in a space) or it is somewhere you can't see; p.ownerOnline whether one is online
 // p.reactions    [{ id, glyph }]   the environment's list; get({ space }) answers the list that space reads (the environment's, then its template's additions) for a space the viewer may enter, else the environment's. onChange still carries the environment's list
 // p.pictureScale the conference's portrait size, a percentage of the tile height; the participant box uses it
 const stop = host.presence.onChange((p) => { ... }, { every: 5000 }); // polls; called once at the start and whenever anything differs
@@ -1244,16 +1244,18 @@ host.images.release(url);                                     // playerAside, pl
 **Media.** Watch one person's camera and microphone, read-only, following them from space to space (a module that runs in the page only, since the elements are handed to you):
 
 ```js
-const w = await host.media.watch(key, { video: true, audio: false, space: 'lobby' }, {
+const w = await host.media.watch(key, { video: true, audio: false, space }, {   // space: the one they are in, or null
   state: ({ online, cameraOn, micOn, speaking, name }) => { ... },
   video: (el) => { /* a <video> to place, or null when it went away */ },
   audio: (el) => { /* an <audio> to place, or null */ },
   reaction: (id) => { ... },            // as they react in the call
   connection: ({ connected, space }) => { ... },
 });
-w.follow(spaceId);   // the roster says they moved: leave this space for that one
+w.follow(spaceId);   // the roster says they moved: leave this space for that one; null: they are in none
 w.stop();
 ```
+
+**In no space.** With no `space`, and after `w.follow(null)`, there is nothing to watch: the host leaves the call, `state` says `online: false`, `connection` says `{ connected: false, space: null }`, and nothing is asked for until `follow` names a space. There is no default space.
 
 With `video: false` and `audio: false` only the state is followed (the host subscribes to the microphone alone, so it still knows who is talking, and plays nothing). The host reconnects by itself when the connection drops.
 
