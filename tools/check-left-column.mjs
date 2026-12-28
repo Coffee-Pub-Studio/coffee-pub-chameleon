@@ -467,7 +467,7 @@ test('the cover card is the approved cover (Thomas, 2026-12-21): a large faint p
   assert.match(menu, /border-radius: var\(--radius-small\);[^}]*background: var\(--surface-card\);/, 'a small white square, small corners');
   assert.match(menu, /opacity: 0;/, 'not shown at rest');
   assert.match(sys, /\n\.sdk-space-card-link:is\(:hover, :focus-visible\) ~ \.sdk-space-card-menu,\n\.sdk-space-card-menu:is\(:hover, :focus-visible, \[aria-expanded="true"\]\) \{ opacity: 1; \}/, 'shown on the card under the pointer or the keyboard, on itself, and while its menu is open');
-  assert.match(sys, /@media \(pointer: coarse\), \(max-width: 640px\) \{\n\s*\.sdk-space-card \{ overflow-clip-margin: var\(--space-3\); \}[^\n]*\n\s*\.sdk-space-card-menu \{[^}]*--menu-tap: calc\(\(var\(--tab-h-tap\) - var\(--space-6\)\) \/ 2\);[^}]*opacity: 1;[^}]*\}\n\s*\.sdk-space-card-menu::after \{[^}]*inset: calc\(var\(--menu-tap\) \* -1\);/, 'always on a touch screen and in the phone drawer, 44px to a thumb (an invisible ::after, the square keeps its small corners; the card clip leaves room for it)');
+  assert.match(sys, /@media \(pointer: coarse\), \(max-width: 640px\) \{\n\s*\.sdk-space-card \{ overflow-clip-margin: var\(--space-3\); \}[^\n]*\n\s*\.sdk-space-card-menu \{[^}]*--menu-tap: calc\(\(var\(--tab-h-tap\) - var\(--space-6\)\) \/ 2\);[^}]*opacity: 1;[^}]*\}\n\s*\.sdk-space-card-menu::after \{[^}]*inset: calc\(var\(--menu-tap\) \* -1\);/, 'always on a touch screen and in the phone drawer, 44px to a thumb (an invisible ::after, the square keeps its small corners; the card clip does not cut it off)');
   assert.ok(!/space-nav-card-menu/.test(css), 'one drawn button, none of the page\'s own');
 });
 
