@@ -19,6 +19,11 @@
 //   run      optional function (a page's own, never a module's): the action runs it while the dialog stays open; if it throws,
 //            the dialog stays and shows the error's message under the question (so a refusal is read where it was asked), and
 //            the action can be pressed again; if it returns, the dialog closes and the promise resolves true.
+//   choices  optional, a page's own, never a module's: a question with more than one yes, [{ id, label, kind, run }], in place of
+//            `action`, `kind`, `solid`, `typed` and `single`. Each is a button after Cancel, drawn by its `kind` as an action is, with its own `run`
+//            (as above; while one runs, only Cancel and the close button answer). The promise resolves the pressed choice's `id`; false is
+//            still Cancel, Escape, the close button and the backdrop. Focus starts on Cancel. The buttons stack, full width, on a phone, and
+//            wherever they do not fit one line.
 //
 // The look is the Dialogs family (documentation/designsystem), the confirm block of /sdk/system.css. A module in a frame asks through
 // host.ui.confirm, which the page answers with this (module-host.js, 'ui.confirm').
@@ -37,10 +42,21 @@ export function cleanConfirm(o) {
   return { title, message: text(t.message, 1000), action: text(t.action, 40) || 'OK', cancel: text(t.cancel, 40) || 'Cancel', kind, typed: kind === 'final' ? typed : '' };
 }
 
+const buttonKind = (kind, solid = false) => (kind === 'plain' ? 'btn-primary' : kind === 'final' || solid ? 'btn-danger solid' : 'btn-danger');
+// The choices as asked, or null for a question with one action. Badly asked (no id, no label, an unknown kind) throws.
+function choicesOf(options) {
+  if (options.choices === undefined) return null;
+  const list = Array.isArray(options.choices) ? options.choices : [];
+  const good = (c) => c && typeof c.id === 'string' && c.id && typeof c.label === 'string' && c.label.trim() && (c.kind === undefined || KINDS.includes(c.kind));
+  if (!list.length || !list.every(good)) throw Object.assign(new Error('each choice needs an id, a label and a known kind'), { status: 400 });
+  return list;
+}
+
 export function confirmDialog(options, doc = document) {
   return new Promise((resolve, reject) => {
     let o;
-    try { o = cleanConfirm(options); } catch (err) { reject(err); return; }
+    let choices;
+    try { o = cleanConfirm(options); choices = choicesOf(options); } catch (err) { reject(err); return; }
     if (!doc || !doc.body || typeof doc.createElement !== 'function') { reject(new Error('there is no page to ask on')); return; }
     const make = (tag, cls, text) => { const e = doc.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
     const id = `sdk-confirm-${++uid}`;
@@ -65,7 +81,7 @@ export function confirmDialog(options, doc = document) {
     for (const p of paras) body.appendChild(make('p', '', p));
     if (paras.length) { body.id = `${id}-d`; dlg.setAttribute('aria-describedby', body.id); }
     let input = null;
-    if (o.typed) {
+    if (o.typed && !choices) {
       const label = make('label', 'sdk-field');
       label.appendChild(make('span', 'sdk-label', `Type ${o.typed} to confirm`));
       input = make('input');
@@ -99,11 +115,19 @@ export function confirmDialog(options, doc = document) {
     const cancel = make('button', 'btn', o.cancel);
     cancel.type = 'button';
     cancel.dataset.close = '';
-    const ok = make('button', `btn ${o.kind === 'plain' ? 'btn-primary' : o.kind === 'final' || options.solid === true ? 'btn-danger solid' : 'btn-danger'}`, o.action);
+    const ok = make('button', `btn ${buttonKind(o.kind, options.solid === true)}`, o.action);
     ok.type = 'button';
     ok.dataset.ok = '';
     if (input) ok.disabled = true;
-    if (options.single === true) foot.append(ok); else foot.append(cancel, ok);
+    // What can be pressed for a yes: the one action, or each choice; `value` is what the promise resolves.
+    const answers = choices ? choices.map((c) => {
+      const button = make('button', `btn ${buttonKind(c.kind || 'plain')}`, c.label.trim());
+      button.type = 'button';
+      button.dataset.choice = c.id;
+      return { button, run: c.run, value: c.id };
+    }) : [{ button: ok, run: options.run, value: true }];
+    if (choices) dlg.dataset.choices = '';
+    if (options.single === true && !choices) foot.append(ok); else foot.append(cancel, ...answers.map((a) => a.button));
     dlg.append(head, body, foot);
 
     const root = doc.documentElement;
@@ -120,18 +144,17 @@ export function confirmDialog(options, doc = document) {
       resolve(value);
     };
     // The action: straight away, or through `run`, which may refuse.
-    const run = typeof options.run === 'function' ? options.run : null;
     let running = false;
     let problem = null;
-    const accept = async () => {
-      if (!run) { done(true); return; }
+    const accept = async ({ button, run, value }) => {
       if (running) return;
+      if (typeof run !== 'function') { done(value); return; }
       running = true;
-      ok.disabled = true;
+      for (const a of answers) a.button.disabled = true;
       dlg.setAttribute('aria-busy', 'true');
       try {
         await run();
-        done(true);
+        done(value);
       } catch (err) {
         if (!problem) {
           problem = make('p', 'sdk-error');
@@ -141,8 +164,8 @@ export function confirmDialog(options, doc = document) {
           body.hidden = false;
         }
         problem.textContent = (err && err.message) || 'It could not be done.';
-        ok.disabled = Boolean(input) && input.value.trim() !== o.typed;
-        ok.focus();
+        for (const a of answers) a.button.disabled = Boolean(input) && input.value.trim() !== o.typed;
+        button.focus();
       } finally {
         running = false;
         dlg.removeAttribute('aria-busy');
@@ -153,7 +176,7 @@ export function confirmDialog(options, doc = document) {
     dlg.addEventListener('cancel', (e) => { e.preventDefault(); done(false); }); // Escape
     dlg.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') { e.preventDefault(); done(false); return; }
-      if (e.key === 'Enter' && e.target === input) { e.preventDefault(); if (!ok.disabled) accept(); return; }
+      if (e.key === 'Enter' && e.target === input) { e.preventDefault(); if (!ok.disabled) accept(answers[0]); return; }
       if (e.key !== 'Tab') return;
       const f = focusables();
       if (!f.length) return;
@@ -163,14 +186,17 @@ export function confirmDialog(options, doc = document) {
     dlg.addEventListener('click', (e) => {
       if (e.target === dlg) { done(false); return; } // the backdrop
       if (e.target.closest('[data-close]')) { done(false); return; }
-      if (e.target.closest('[data-ok]') && !ok.disabled) accept();
+      const answer = answers.find((a) => a.button.contains(e.target));
+      if (answer && !answer.button.disabled) accept(answer);
     });
     if (input) input.addEventListener('input', () => { ok.disabled = input.value.trim() !== o.typed; });
 
     doc.body.appendChild(dlg);
     root.style.overflow = 'hidden';
     try { dlg.showModal(); } catch (err) { root.style.overflow = was; dlg.remove(); reject(err); return; }
+    // Choices that do not fit one line stack (on a phone they always do: system.css, the confirm block).
+    if (choices && [...foot.children].some((b) => b.offsetTop !== foot.firstChild.offsetTop)) dlg.dataset.choices = 'stacked';
     // Focus: Cancel for anything that removes (so Enter does not delete), the action for a plain question, the name field for a typed one.
-    (input || (o.kind === 'plain' || options.single === true ? ok : cancel)).focus();
+    (input || (!choices && (o.kind === 'plain' || options.single === true) ? ok : cancel)).focus();
   });
 }

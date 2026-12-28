@@ -149,13 +149,16 @@ window.DS_FAMILIES = window.DS_FAMILIES || [];
 
   // ---- The confirm ----
   const confirm = (title, text, action, kind) => `<dialog class="sdk-dialog-confirm" open role="alertdialog" aria-label="${title}" style="position:static;margin:0"><div class="sdk-dialog-head"><h2 class="sdk-dialog-title">${title}</h2><button type="button" class="sdk-icon-btn btn-quiet btn-small sdk-dialog-close" aria-label="Close">${fa('xmark')}</button></div><div class="sdk-dialog-body"><p>${text}</p></div><div class="sdk-dialog-foot"><button type="button" class="btn">Cancel</button><button type="button" class="btn ${kind}">${action}</button></div></dialog>`;
+  const choice = (refused) => `<dialog class="sdk-dialog-confirm" data-choices="stacked" open role="alertdialog" aria-label="Move to Paris?" style="position:static;margin:0"><div class="sdk-dialog-head"><h2 class="sdk-dialog-title">Move to Paris?</h2><button type="button" class="sdk-icon-btn btn-quiet btn-small sdk-dialog-close" aria-label="Close">${fa('xmark')}</button></div><div class="sdk-dialog-body"><p>You're on the call in Kyoto.</p>${refused ? '<p class="sdk-error" role="alert">This environment\'s plan allows 1 call at once; one is running in Kyoto</p>' : ''}</div><div class="sdk-dialog-foot"><button type="button" class="btn">Stay here</button><button type="button" class="btn btn-danger">Leave the call</button><button type="button" class="btn btn-primary">Join the call there</button></div></dialog>`;
   F.push({
     id: 'confirm', group: 'Containers', name: 'Confirm',
-    desc: 'The question public/confirm.js asks in place of <code>window.confirm</code> (a module: <code>host.ui.confirm</code>): <code>dialog.sdk-dialog-confirm</code>, 360px, with <code>.sdk-dialog-head</code>, <code>.sdk-dialog-body</code> and <code>.sdk-dialog-foot</code>. The action is Primary (plain), Danger (destructive) or solid Danger (final).',
+    desc: 'The question public/confirm.js asks in place of <code>window.confirm</code> (a module: <code>host.ui.confirm</code>): <code>dialog.sdk-dialog-confirm</code>, 360px, with <code>.sdk-dialog-head</code>, <code>.sdk-dialog-body</code> and <code>.sdk-dialog-foot</code>. The action is Primary (plain), Danger (destructive) or solid Danger (final). A page may offer more than one yes (<code>choices</code>): the buttons stack at full width where they do not fit one line, and always on a phone.',
     variants: [
       { n: 'Plain', ctx: 'app', sel: 'dialog.sdk-dialog-confirm', static: true, html: confirm('Leave the call?', 'You can join again at any time.', 'Leave', 'btn-primary') },
       { n: 'Destructive', ctx: 'app', sel: '.sdk-dialog-foot', static: true, html: confirm('Remove Ben?', 'Ben will no longer see this space.', 'Remove', 'btn-danger') },
       { n: 'Final', ctx: 'app', sel: '.sdk-dialog-confirm .sdk-dialog-body', static: true, html: confirm('Delete the space?', 'Everything in it is deleted. This cannot be undone.', 'Delete', 'btn-danger solid') },
+      { n: 'More than one yes', ctx: 'app', sel: '.sdk-dialog-confirm[data-choices]', static: true, note: 'A page\'s own (confirm.js, choices): moving to another space while on a call. Focus starts on Stay here; Escape and the close button mean it too.', html: choice(false) },
+      { n: 'More than one yes, refused', ctx: 'app', sel: '.sdk-dialog-confirm .sdk-error', static: true, note: 'A choice that cannot be done keeps the dialog open and says why.', html: choice(true) },
     ],
   });
 

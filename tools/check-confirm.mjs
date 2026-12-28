@@ -15,7 +15,9 @@
  *      alertdialog, named by its title and described by its message; it is 360px wide at 1280 and not full screen at 390; focus starts
  *      on Cancel for a destructive or final confirm and on the action for a plain one; Tab and Shift+Tab stay inside the dialog; Enter
  *      presses the focused button; a typed final confirm keeps its action off until the name matches; focus goes back to the control that
- *      opened it; the page's scroll lock is set and cleared; nothing is left in the page after any answer.
+ *      opened it; the page's scroll lock is set and cleared; nothing is left in the page after any answer. A question with `choices`
+ *      starts on Cancel, resolves the pressed choice's id, false for every no, keeps the dialog open with the reason when a choice's
+ *      `run` refuses, and stacks its buttons where they do not fit one line, always on a phone (44px high there).
  */
 import fs from 'node:fs';
 import http from 'node:http';
@@ -60,7 +62,7 @@ for (const file of [...walk(path.join(ROOT, 'public')), ...walk(path.join(ROOT, 
   // A module may not ask for a page's own options: the handler passes cleanConfirm's fields only, and cleanConfirm drops list, solid and run.
   const cc = read('public/confirm.js');
   const cleaned = /export function cleanConfirm\(o\) \{[\s\S]*?\n\}/.exec(cc);
-  ok(Boolean(cleaned) && !/\b(list|solid|run)\b/.test(cleaned[0].replace(/\/\/.*$/gm, '')), 'public/confirm.js: cleanConfirm must not pass list, solid or run through');
+  ok(Boolean(cleaned) && !/\b(list|solid|run|choices)\b/.test(cleaned[0].replace(/\/\/.*$/gm, '')), 'public/confirm.js: cleanConfirm must not pass list, solid, run or choices through');
   ok(!/'ui\.confirm'\(o\)\s*\{[^}]*(\.\.\.o\b|confirmDialog\(o\))/.test(mh), 'public/module-host.js: the "ui.confirm" handler passes the module\'s options on whole');
   const css = read('public/sdk/system.css');
   const block = /\/\* confirm:start \*\/([\s\S]*?)\/\* confirm:end \*\//.exec(css);
@@ -100,6 +102,12 @@ for (const bad of [undefined, {}, { title: '' }, { title: 'x', kind: 'nope' }]) 
   await confirmDialog(bad, {}).then(() => { outcome = 'resolved'; }, (e) => { outcome = e && e.status === 400 ? 'rejected' : 'rejected-other'; });
   ok(outcome === 'rejected', `confirmDialog(${JSON.stringify(bad)}) should reject with a 400; it ${outcome}`);
 }
+for (const choices of [[], 'x', [{ id: 'a' }], [{ label: 'A' }], [{ id: 'a', label: 'A', kind: 'nope' }]]) {
+  let outcome = 'resolved';
+  await confirmDialog({ title: 'x', choices }, {}).then(() => {}, (e) => { outcome = e && e.status === 400 ? 'rejected' : 'rejected-other'; });
+  ok(outcome === 'rejected', `confirmDialog with choices ${JSON.stringify(choices)} should reject with a 400; it ${outcome}`);
+}
+ok(!('choices' in cleanConfirm({ title: 'x', choices: [{ id: 'a', label: 'A' }] })), 'cleanConfirm: a module could send choices');
 {
   let outcome = 'resolved';
   await confirmDialog({ title: 'x' }, null).then(() => {}, () => { outcome = 'rejected'; });
@@ -277,6 +285,38 @@ else {
       ok(!(await ev("document.querySelector('[data-ok]').disabled")), `${label}: the final action did not turn on when the name matched`);
       await key('Enter');
       await afterAnswer(`${label} typed final`, 'resolved:true');
+
+      // More than one yes (choices): each id, every no, a refusal, the layout.
+      const askChoices = async (labels) => {
+        await ev(`(() => { window.__r = 'pending'; window.__refuse = true; const o = document.getElementById('opener'); o.focus(); const [a, b] = ${JSON.stringify(labels)}; window.__cd({ title: 'Move to Paris?', message: 'You are on the call in Kyoto.', cancel: 'Stay here', choices: [{ id: 'a', label: a, kind: 'destructive' }, { id: 'b', label: b, run: async () => { if (window.__refuse) throw new Error('Two calls are running.'); } }] }).then((v) => { window.__r = 'resolved:' + v; }, (e) => { window.__r = 'rejected:' + e.message; }); return true; })()`);
+        await wait(300);
+      };
+      const LONG = ['Leave the call', 'Start a call there'];
+      const foot = () => ev(`JSON.stringify([...document.querySelectorAll('.sdk-dialog-foot > button')].map((b) => { const r = b.getBoundingClientRect(); return { t: b.textContent, c: b.className, y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }; }))`).then(JSON.parse);
+      await askChoices(LONG);
+      st = await state();
+      ok(st.active === 'cancel', `${label}: a question with choices should start on Cancel (${st.active})`);
+      let f = await foot();
+      ok(f.map((b) => b.t).join('|') === 'Stay here|Leave the call|Start a call there', `${label}: the choices are ${f.map((b) => b.t).join('|')}`);
+      ok(/btn-danger/.test(f[1].c) && /btn-primary/.test(f[2].c), `${label}: a choice is not drawn by its kind`);
+      ok(f[0].y < f[1].y && f[1].y < f[2].y && new Set(f.map((b) => b.w)).size === 1 && f[0].w > 250, `${label}: choices that do not fit should stack at full width (${JSON.stringify(f)})`);
+      if (width === 390) ok(f.every((b) => b.h >= 44), `${label}: a stacked choice is under 44px high`);
+      await key('Enter');
+      await afterAnswer(`${label} choices, Enter on Cancel`, 'resolved:false');
+      await askChoices(LONG); await key('Escape'); await afterAnswer(`${label} choices, Escape`, 'resolved:false');
+      await askChoices(LONG); await ev("document.querySelector('.sdk-dialog-close').click()"); await afterAnswer(`${label} choices, close button`, 'resolved:false');
+      await askChoices(LONG); await click(2, 2); await afterAnswer(`${label} choices, backdrop`, 'resolved:false');
+      await askChoices(LONG); await ev(`document.querySelector('[data-choice="a"]').click()`); await afterAnswer(`${label} the first choice`, 'resolved:a');
+      await askChoices(LONG);
+      await ev(`document.querySelector('[data-choice="b"]').click()`);
+      ok((await result()) === 'pending' && (await ev("document.querySelector('.sdk-dialog-body [role=alert]')?.textContent || ''")) === 'Two calls are running.', `${label}: a choice's refusal did not stay in the dialog with its reason`);
+      ok(await ev(`document.activeElement?.dataset.choice === 'b' && [...document.querySelectorAll('.sdk-dialog-foot button')].every((b) => !b.disabled)`), `${label}: after a refusal the choices cannot be pressed again`);
+      await ev(`window.__refuse = false, document.querySelector('[data-choice="b"]').click()`);
+      await afterAnswer(`${label} the refused choice, pressed again`, 'resolved:b');
+      await askChoices(['No', 'Yes']);
+      f = await foot();
+      ok(width === 390 ? f[0].y < f[1].y : new Set(f.map((b) => b.y)).size === 1, `${label}: choices that fit one line ${width === 390 ? 'still stack on a phone' : 'stay on it'} (${JSON.stringify(f)})`);
+      await key('Escape'); await result();
 
       // Bad input rejects; a "no" never does.
       await ask({ message: 'no title' });

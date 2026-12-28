@@ -319,6 +319,10 @@ An icon-only button (`.sdk-icon-btn`) is a square the same height as a button of
 
 A time input (`host.ui.timeField`, [api-module-sdk](../api/api-module-sdk.md), "Time fields") is drawn as a text field in the Fields family, with tabular figures (`.sdk-timefield`), so "10:30 PM" and "22:30" line up in a column of them. On a touch screen it is at least 44px tall with 16px text. It is invalid (`aria-invalid`) the way any field is, and takes no colour of its own. The block is `timefield` in `public/sdk/host.css`.
 
+## The confirm
+
+The question dialog (`public/confirm.js`, `dialog.sdk-dialog-confirm`) is 360px wide (`--dlg-w-confirm`), on a phone too, with Cancel and one action: `.btn-primary` (plain), `.btn-danger` (destructive) or `.btn-danger.solid` (final). A page may offer more than one yes (`choices`, never a module): each is a button after Cancel, coloured by its own kind. The buttons stack at full width where they do not fit one line (`data-choices="stacked"`), and always on a phone, 44px high. Focus starts on Cancel. A choice that is refused keeps the dialog open with the reason (`.sdk-error`) under the message.
+
 ## The object picker
 
 The window that chooses another module's object (`host.objects.pick`, [api-module-sdk](../api/api-module-sdk.md), "Picking an object") is a dialog in the Dialogs family: 560px wide (`--dlg-w-form`), at most 640px tall, `--surface-panel` on a hairline, `--radius-large`, `--shadow-3`, with the Dialogs head, title and foot. Under the head is a search box and a status line (`.sdk-pick-status`, 12px `--text-muted`: searching, nothing found, could not search), then the results in a scrolling list of shared rows (`.sdk-row`, the kind's icon in a disc, the title, the subtitle and the module). The row the keys are on is `--fill-selected`; a ticked row (when several may be chosen) shows a check. At 640px and below it is a full-height sheet with 44px rows and a 16px search box, and rows are 44px on any touch screen. The block is `objectpick` in `public/sdk/system.css`. The window itself, its rows and its keyboard are `public/pick-window.js`, which the search window draws too.
