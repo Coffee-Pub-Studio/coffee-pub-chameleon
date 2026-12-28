@@ -8,7 +8,7 @@
 //   - streams: one entry per open live stream, { id, who, name, guest, space, onCall, layout, openedAt }. `who` is a
 //     person's key or a guest's id; `space` is a space's or an aside's id, or null for a page in no space (Home).
 //     `layout` is the tab (workspace) that page shows, as it said with PUT /api/spaces/:id/where (plan-workspaces.md,
-//     decision 47), or null until it says; the route checks the id, the register keeps what it is given.
+//     decision 47), 'dashboard' for the space's Dashboard, or null until it says; the route checks the id, the register keeps what it is given.
 //   - left: a person whose last stream for a space closed, { who, name, guest, space, layout, openedAt, until }. They still read
 //     as in that space until `until` (the grace), so a reload or a short drop does not read as leaving. Never on the call.
 //   - away: per person and space, { away, awayMessage }, kept while they are there (a stream or the grace).

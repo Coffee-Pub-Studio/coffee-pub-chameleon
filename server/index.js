@@ -10329,9 +10329,11 @@ app.patch('/api/spaces/:id/presence', (req, res) => {
 const BRING_SECONDS = 5;
 // The tab a person is on, as everyone in the space reads it on the presence event: a fixed layout's id or a layout for
 // everyone's id as it is; a person's own saved layout reads as 'personal' (nobody else has that tab, and its id is theirs);
-// null when the page has not said (a guest, a page still loading).
+// 'dashboard' for the space's Dashboard; null when the page has not said (a guest, a page still loading) or shows no workspace.
+const DASHBOARD_PLACE = 'dashboard';
 function sharedWhere(spaceId, layout) {
   if (!layout) return null;
+  if (layout === DASHBOARD_PLACE) return layout;
   if (isSystemId(layout)) return layout; // a module's workspace
   return store.layouts.find(spaceId, layout) ? layout : 'personal';
 }
@@ -10355,7 +10357,7 @@ setInterval(() => {
 // in the bar for them (`bar`) or a workspace they added, as PUT .../last-layout takes; `stream`
 // is the id the live stream gave (`ready`), else every live stream of theirs there. Members of the space, its owners and
 // the admin; never a guest (403: they have no tabs) nor an agent (403). 200 { layout }, and the space's streams get
-// presence when what they read changed; `layout: null` says the page shows no workspace (the Dashboard, which has no tab); 400 for an id that is not one; 409 with no live stream of theirs there; 429 past
+// presence when what they read changed; `layout: 'dashboard'` says the page shows the Dashboard, `null` that it shows no workspace (none in the bar); 400 for an id that is not one; 409 with no live stream of theirs there; 429 past
 // PRESENCE_CHANGES_PER_MINUTE tab changes in this space. A closed space or an Aside answers as the layouts routes do.
 app.put('/api/spaces/:id/where', (req, res) => {
   const found = layoutSpaceFor(req, res);
@@ -10365,7 +10367,7 @@ app.put('/api/spaces/:id/where', (req, res) => {
   const body = isPlainBody(req.body) ? req.body : {};
   const id = body.layout;
   const me = found.who.user.key;
-  if (id !== null && !knownTab(found, id)) return res.status(400).json({ error: 'There is no such layout here.' });
+  if (id !== null && id !== DASHBOARD_PLACE && !knownTab(found, id)) return res.status(400).json({ error: 'There is no such layout here.' });
   if (body.stream !== undefined && typeof body.stream !== 'string') return res.status(400).json({ error: 'The stream must be the id the live stream gave.' });
   const wait = whereWait(me, found.space.id);
   if (wait) return res.status(429).set('Retry-After', String(wait)).json({ error: 'Too many tab changes. Wait a moment.' });
