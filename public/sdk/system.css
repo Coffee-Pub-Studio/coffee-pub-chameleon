@@ -1580,6 +1580,7 @@
 }
 /* A thumb's target: the menu button keeps its small square (the fill and its --radius-small corners) and an invisible ::after reaches out to 44px round it, always shown. */
 @media (pointer: coarse), (max-width: 640px) {
+  .sdk-space-card { overflow-clip-margin: var(--space-3); } /* the card still clips, but not the button's target at its edge (a plain length: calc() does not compute here) */
   .sdk-space-card-menu {
     --menu-tap: calc((var(--tab-h-tap) - var(--space-6)) / 2);
     opacity: 1;
