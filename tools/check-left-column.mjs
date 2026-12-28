@@ -19,14 +19,21 @@
 //   - the profile menu has no destination lines; the Spaces slot leaves the top bar while the column is drawn.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
-const nav = await import(pathToFileURL(path.join(ROOT, 'public/space-nav.js')).href);
-const primary = await import(pathToFileURL(path.join(ROOT, 'public/primary-nav.js')).href);
-const card = await import(pathToFileURL(path.join(ROOT, 'public/space-card.js')).href);
+// The pages' scripts are ES modules in a folder whose package.json names no type (the pages are plain files, so it
+// stays that way). Loaded from where they sit, Node warns once about it; so they are loaded from a copy in a folder
+// with no package.json, as check-nav does.
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'left-column-'));
+process.on('exit', () => fs.rmSync(tmp, { recursive: true, force: true }));
+for (const f of ['space-nav.js', 'primary-nav.js', 'space-card.js', 'space-people.js', 'layout-ids.js']) fs.copyFileSync(path.join(ROOT, 'public', f), path.join(tmp, f));
+const nav = await import(pathToFileURL(path.join(tmp, 'space-nav.js')).href);
+const primary = await import(pathToFileURL(path.join(tmp, 'primary-nav.js')).href);
+const card = await import(pathToFileURL(path.join(tmp, 'space-card.js')).href);
 
 let n = 0;
 let failed = 0;
