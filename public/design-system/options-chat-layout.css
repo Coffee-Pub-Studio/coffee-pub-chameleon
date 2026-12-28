@@ -1,0 +1,161 @@
+/* Chat layout options (options-chat-layout.html): the page around the frames (.clo-*), then what each option changes on the product's
+   own message (.clo-m on .message, by the frame's data-opt). Colours, spaces and corners are tokens only. Nothing here ships. */
+
+/* ================= the page ================= */
+.clo-page { margin: 0; overflow: auto; height: auto; min-height: 100vh; background: var(--surface-page); color: var(--text-primary); font-size: var(--text-14); line-height: var(--leading-body); }
+#clo { display: flex; flex-direction: column; gap: var(--space-9); box-sizing: border-box; max-width: 1400px; margin: 0 auto; padding: 0 var(--space-5) var(--space-9); }
+.clo-bar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin: 0 calc(-1 * var(--space-5)); padding: var(--space-2) var(--space-5); border-bottom: 1px solid var(--edge-hairline); background: var(--surface-page); }
+.clo-bar nav { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); }
+.clo-bar a { color: var(--text-link); }
+.clo-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-left: auto; }
+.clo-tools select { width: auto; }
+.clo-tools label { display: inline-flex; align-items: center; gap: var(--space-2); }
+.clo-sec { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; scroll-margin-top: 64px; }
+.clo-sec h1, .clo-sec h2 { margin: 0; font-family: var(--font-display); font-size: var(--text-28); font-weight: var(--weight-strong); line-height: var(--leading-title); }
+.clo-sec h2 { font-size: var(--text-22); }
+.clo-sec > p { max-width: 720px; margin: 0; }
+.clo-pitch { font-size: var(--text-16); }
+.clo-dim { color: var(--text-muted); }
+.clo-notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-4) var(--space-6); max-width: 1100px; }
+.clo-notes h3 { margin: 0 0 var(--space-1); font-size: var(--text-14); font-weight: var(--weight-strong); }
+.clo-notes ul { margin: 0; padding-left: var(--space-5); }
+.clo-notes li { margin: 0 0 var(--space-1); }
+.clo-row { display: flex; align-items: flex-start; gap: var(--space-5); min-width: 0; padding-bottom: var(--space-3); overflow-x: auto; }
+.clo-fig { flex: none; margin: 0; }
+.clo-fig figcaption { margin: 0 0 var(--space-2); color: var(--text-muted); font-size: var(--text-13); }
+.clo-fig figcaption b { color: var(--text-primary); font-weight: var(--weight-strong); }
+.clo-table { min-width: 1080px; border-collapse: collapse; }
+.clo-table th, .clo-table td { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--edge-hairline); text-align: left; vertical-align: top; }
+.clo-table thead th { color: var(--text-muted); font-size: var(--text-12); font-weight: var(--weight-strong); }
+.clo-table tbody th { width: 130px; font-weight: var(--weight-strong); }
+.clo-tag { display: block; color: var(--text-muted); font-size: var(--text-11); font-weight: var(--weight-strong); }
+.clo-tag[data-t="Dropped"] { color: var(--status-danger-text); }
+.clo-tag[data-t="Added"] { color: var(--status-ok-text); }
+.clo-tag[data-t="Changed"] { color: var(--status-info-text); }
+
+/* ================= a frame: the chat as it stands in the product, its list drawn whole ================= */
+.clo-frame { box-sizing: border-box; width: var(--w); overflow: hidden; border: 1px solid var(--edge-hairline); border-radius: var(--radius-medium); background: var(--surface-page); }
+.clo-frame .messages { container: clo / inline-size; overflow: visible; }
+.clo-compose { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-top: 1px solid var(--edge-hairline); background: var(--surface-field); color: var(--text-muted); }
+.clo-compose span { flex: 1; min-width: 0; padding: var(--space-2); overflow: hidden; border: 1px solid var(--edge-field); border-radius: var(--radius-small); text-overflow: ellipsis; white-space: nowrap; }
+
+/* The faces are initials here; the product's own drawing of them is a dark circle in both modes. */
+.clo-frame .message:not([data-tint]) .message-portrait { background: var(--text-primary); color: var(--surface-page); }
+:root[data-theme-mode="dark"] .clo-frame .message:not([data-tint]) .message-portrait { background: var(--surface-page); color: var(--text-accent); box-shadow: 0 0 0 1px var(--edge-hairline); }
+
+/* ================= what the three options share ================= */
+.clo-frame:not([data-opt="today"]) .messages { gap: 0; padding-block: var(--space-4); }
+.clo-m.message { --face: 28px; --msg-portrait: var(--face); display: grid; grid-template-columns: var(--face) minmax(0, 1fr); column-gap: var(--space-2); margin-top: var(--run-gap, var(--space-1)); border: 0; border-radius: 0; background: none; }
+.clo-m.message[data-first] { margin-top: var(--turn-gap, var(--space-4)); }
+.clo-line + .clo-m.message[data-first], .clo-m.message:first-child { margin-top: 0; }
+.clo-main { position: relative; grid-row: 1; grid-column: 2; display: flex; flex-direction: column; align-items: flex-start; justify-self: start; min-width: 0; max-width: min(100% - 64px, 520px); }
+.clo-m.own { grid-template-columns: minmax(0, 1fr); }
+.clo-m.own .clo-main { grid-column: 1; align-items: flex-end; justify-self: end; }
+.clo-m > .message-portrait { grid-column: 1; grid-row: 1; }
+.clo-who { display: flex; align-items: center; gap: var(--space-2); max-width: 100%; margin-bottom: var(--space-1); }
+.clo-time { color: var(--msg-meta); font-size: var(--text-11); line-height: 16px; white-space: nowrap; }
+.clo-bubble { box-sizing: border-box; max-width: 100%; padding: var(--space-2) var(--space-3); border-radius: var(--radius-large); background: var(--bub, none); color: var(--bub-ink, var(--text-primary)); }
+.clo-m .clo-bubble blockquote { margin: 0 0 var(--space-2); }
+.clo-m .clo-bubble blockquote b { display: block; font-weight: var(--weight-strong); }
+.clo-m.own .clo-bubble a:not(:is(.chat-object, .chat-link) *) { color: inherit; } /* underlined; the link colour is too faint on a tinted bubble in some themes */
+.clo-m .clo-bubble .chat-link, .clo-m .clo-bubble .chat-object { color: var(--text-primary); }
+/* A picture is its own shape: no bubble round it. */
+.clo-m[data-pic] .clo-bubble { padding: 0; border: 0; background: none; }
+.clo-m[data-pic] .clo-bubble.text img:not(#clo) { margin: 0; border-radius: var(--radius-large); }
+.clo-foot { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-1); }
+.clo-m .message-unsent { margin-top: var(--space-1); }
+.clo-m .clo-shared { color: var(--msg-meta); font-size: var(--text-11); }
+.clo-reacts { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); }
+.clo-react { display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-0) var(--space-2); border: 1px solid var(--edge-hairline); border-radius: var(--radius-round); background: var(--surface-card); color: var(--text-primary); font: inherit; font-size: var(--text-12); line-height: 18px; cursor: pointer; }
+.clo-react[aria-pressed="true"] { background: var(--fill-selected); }
+.clo-react:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.clo-no-reacts .clo-reacts { display: none; }
+/* Reply and More: there on hover, on keyboard focus and after a tap (.is-open), beside the bubble so nothing moves or is covered. */
+.clo-acts { position: absolute; top: 0; left: calc(100% + var(--space-1)); display: flex; align-items: center; opacity: 0; }
+.clo-m.own .clo-acts { right: calc(100% + var(--space-1)); left: auto; }
+.clo-m:hover .clo-acts, .clo-m:focus-within .clo-acts, .clo-m.is-open .clo-acts { opacity: 1; }
+/* A day, or where you opened Chat: a quiet word in the middle, no rule. */
+.clo-line { align-self: center; margin: var(--space-5) 0 var(--space-3); color: var(--msg-meta); font-size: var(--text-11); font-weight: var(--weight-medium); line-height: 16px; text-align: center; }
+.clo-line:first-child { margin-top: 0; }
+
+/* ================= A: Bubbles ================= */
+[data-opt="a"] .clo-m { --bub: var(--surface-card); }
+[data-opt="a"] .clo-m:not(.own, [data-pic]) .clo-bubble { border: 1px solid var(--edge-hairline); }
+[data-opt="a"] .clo-m.own { --bub: var(--accent-fill); --bub-ink: var(--text-on-accent); --msg-quote-fill: color-mix(in srgb, var(--text-on-accent) 16%, transparent); }
+[data-opt="a"] .clo-m.own .clo-bubble blockquote { color: inherit; }
+
+[data-opt="a"] .clo-m:not(.own) > .message-portrait { grid-row: 1; margin-top: var(--space-5); }
+[data-opt="a"] .clo-m[data-kind="ai"] .clo-main { width: 100%; }
+[data-opt="a"] .clo-m[data-kind="ai"] .clo-bubble { width: 100%; }
+/* Narrow (the column beside the Dashboard, a phone): More only beside the bubble, so the bubble gets the room; Reply is in More. */
+@container clo (max-width: 479px) {
+  [data-opt="a"] .clo-main { max-width: calc(100% - 36px); }
+  [data-opt="a"] .clo-acts [data-tip="Reply"] { display: none; }
+}
+[data-opt="a"] .clo-m[data-first]:not(.own) .clo-acts { top: var(--space-5); } /* level with the bubble, not the name */
+/* A run is joined on the speaker's side: the corners between two of its bubbles are the smallest. */
+[data-opt="a"] .clo-m:not(.own):not([data-last]) .clo-bubble { border-bottom-left-radius: var(--radius-min); }
+[data-opt="a"] .clo-m:not(.own):not([data-first]) .clo-bubble { border-top-left-radius: var(--radius-min); }
+[data-opt="a"] .clo-m.own:not([data-last]) .clo-bubble { border-bottom-right-radius: var(--radius-min); }
+[data-opt="a"] .clo-m.own:not([data-first]) .clo-bubble { border-top-right-radius: var(--radius-min); }
+
+/* ================= B: Page ================= */
+[data-opt="b"] .clo-m { --turn-gap: var(--space-6); --run-gap: var(--space-2); }
+[data-opt="b"] .clo-m .clo-bubble { line-height: 22px; }
+[data-opt="b"] .clo-m.own { --bub: color-mix(in srgb, var(--wash-ink) 28%, var(--surface-panel)); }
+[data-opt="b"] .clo-m:not(.own) { --face: 28px; column-gap: var(--space-3); }
+[data-opt="b"] .clo-m:not(.own) .clo-main { width: 100%; max-width: 100%; }
+[data-opt="b"] .clo-m:not(.own) .clo-bubble { padding: 0; border-radius: 0; }
+[data-opt="b"] .clo-m:not(.own) .clo-who { min-height: var(--face); margin-bottom: 0; }
+[data-opt="b"] .clo-m.own .clo-main { max-width: min(82%, 520px); }
+/* The words use the whole width, so the buttons sit on the message's top edge, with its time. */
+[data-opt="b"] .clo-m .clo-acts { top: calc(-1 * var(--space-5)); right: 0; left: auto; z-index: 1; gap: var(--space-1); padding: 0 0 0 var(--space-2); border: 1px solid var(--edge-hairline); border-radius: var(--radius-medium); background: var(--surface-menu); box-shadow: var(--shadow-1); }
+[data-opt="b"] .clo-m[data-first]:not(.own) .clo-acts { top: calc(-1 * var(--space-2)); }
+[data-opt="b"] .clo-m[data-first]:not(.own) .clo-acts .clo-time { display: none; } /* by the name already */
+[data-opt="b"] .clo-m[data-first]:not(.own) .clo-acts { padding: 0; }
+[data-opt="b"] .messages > * { box-sizing: border-box; width: 100%; max-width: 680px; margin-inline: auto; }
+/* Narrow: the face goes into the name's line and the words take the whole column. */
+@container clo (max-width: 479px) {
+  [data-opt="b"] .clo-m:not(.own) { --face: 24px; column-gap: 0; }
+  [data-opt="b"] .clo-m:not(.own) .clo-main { grid-column: 1 / -1; }
+  [data-opt="b"] .clo-m:not(.own) .clo-who { padding-left: calc(var(--face) + var(--space-2)); margin-bottom: var(--space-1); }
+}
+
+/* ================= C: Compact ================= */
+[data-opt="c"] .clo-m { --turn-gap: var(--space-2); --run-gap: var(--space-0); --bub: var(--surface-card); }
+[data-opt="c"] .clo-m.own { --bub: color-mix(in srgb, var(--accent-fill) 20%, var(--surface-panel)); }
+[data-opt="c"] .clo-bubble { padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3); border: 1px solid var(--edge-hairline); }
+[data-opt="c"] .clo-m.own .clo-bubble { border-color: transparent; }
+[data-opt="c"] .clo-main { max-width: min(88%, 560px); }
+[data-opt="c"] .clo-m > .message-portrait { align-self: end; }
+/* The tail: the last bubble of a run has a square corner on its speaker's side. */
+[data-opt="c"] .clo-m[data-last]:not(.own) .clo-bubble { border-bottom-left-radius: 0; }
+[data-opt="c"] .clo-m.own[data-last] .clo-bubble { border-bottom-right-radius: 0; }
+[data-opt="c"] .clo-m[data-pic] .clo-bubble.text img:not(#clo) { border-radius: inherit; }
+[data-opt="c"] .clo-bubble > .clo-who { margin-bottom: 0; }
+[data-opt="c"] .clo-who .message-portrait { display: none; --msg-portrait: 18px; font-size: var(--text-9); }
+[data-opt="c"] .clo-who img.message-portrait:not(#clo) { display: none; margin: 0; border-radius: var(--radius-round); cursor: default; } /* over the picture rules of .message .text */
+[data-opt="c"] .clo-in { display: inline-flex; align-items: center; float: right; height: 16px; margin: var(--space-1) 0 0 var(--space-2); color: var(--msg-meta); font-size: var(--text-11); white-space: nowrap; }
+[data-opt="c"] .message-stack .clo-in { float: none; align-self: flex-end; margin-top: calc(-1 * var(--space-1)); }
+[data-opt="c"] .clo-reacts { position: relative; margin-top: calc(-1 * var(--space-1)); padding-inline: var(--space-2); } /* on the bubble's edge */
+[data-opt="c"] .clo-line { margin: var(--space-3) 0 var(--space-2); }
+[data-opt="c"] .clo-line:first-child { margin-top: 0; }
+[data-opt="c"] .messages { padding-block: var(--space-3); }
+[data-opt="c"] .clo-m[data-pic] .clo-in { float: none; display: flex; justify-content: flex-end; }
+[data-opt="c"] .clo-dots { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin: calc(-1 * var(--space-1)) 0; padding: 0; border: 0; border-radius: var(--radius-small); background: none; color: inherit; font: inherit; cursor: pointer; }
+[data-opt="c"] .clo-dots:hover { background: var(--fill-hover); }
+[data-opt="c"] .clo-dots:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+@container clo (max-width: 479px) {
+  [data-opt="c"] .clo-m:not(.own) { grid-template-columns: minmax(0, 1fr); }
+  [data-opt="c"] .clo-m:not(.own) .clo-main { grid-column: 1; }
+  [data-opt="c"] .clo-m > .message-portrait { display: none; }
+  [data-opt="c"] .clo-who .message-portrait { display: inline-flex; }
+  [data-opt="c"] .clo-who img.message-portrait:not(#clo) { display: block; }
+}
+
+/* A phone reading this page: the frames scroll sideways in their row, the page itself never does. */
+@media (max-width: 640px) {
+  #clo { padding-inline: var(--space-3); }
+  .clo-bar { position: static; margin-inline: calc(-1 * var(--space-3)); padding-inline: var(--space-3); }
+  .clo-tools { margin-left: 0; }
+}
