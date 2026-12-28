@@ -2,7 +2,7 @@
 
 **Audience:** Thomas, who decides what a guest lands on. Then server-development (what a guest is told, the demo reset, the guest link), experience-design (Home for a guest, Manage, Set up), a reader for the security read, and content-manager.
 
-**Status:** Thomas decided the direction and four of the seven questions on 2026-12-28 (relayed by the project manager). The page itself is his stated leaning, not yet his final word. Five questions are open; steps 1 to 3 wait for none of them. Nothing is built, and he has not named a kind of build. Read against `main` at `f860a16e`. Thomas: "I think there is a today for guests… so it matches the same models as other users."
+**Status:** Thomas decided the direction, and then all but one of the questions, on 2026-12-28 (relayed by the project manager). The page itself is his stated leaning, and he has since decided how it is configured (decision 7). One question is open, and it blocks no step. Nothing is built, and he has not named a kind of build. Read against `main` at `f860a16e`. Thomas: "I think there is a today for guests… so it matches the same models as other users."
 
 **Related plans:** [plan-today](plan-today.md) (Today for people with an account), [plan-access-bundle](plan-access-bundle.md) (the guest door, asking to enter), [plan-entering](plan-entering.md) (the welcome note), [plan-demo-space](plan-demo-space.md) (the demos and the reset), [plan-lobby-retire](plan-lobby-retire.md) (the Lobby goes).
 
@@ -69,6 +69,10 @@ Thomas, 2026-12-28.
 4. **Things to try come from both:** the space's owner, up to three lines, and the modules that are on.
 5. **A guest link opens its space first.** In his words: "I would expect a guest link to a space to deep link into that space initially… and they they still have the today nav and it is that space, any open to guests (or requestable per our current functionailty), and any message from the owner." This replaces plan-access-bundle decision 8, that the link stays unchanged.
 6. **The demo server is one environment with the seven demos as spaces.**
+7. **"Configurable" means** the environment's owner writes the message and switches the optional parts on or off. The order is fixed, and nobody arranges Home.
+8. **Each module brings its own line** for things to try, one line in its manifest.
+9. **Guests may change things on the demo server,** and it is cleared every night. It is a setting there, not a new default for guests elsewhere.
+10. **A guest does not see what is on today or this week in the first build.** It stays a later step.
 
 **His leaning, not final: the real Today, configurable.** He asked: "What is the right answer from a scale an maintenance perspective? I am actually thinking the real one, configurable." The next section answers it. The plan is written around the real one.
 
@@ -102,7 +106,7 @@ Thomas, 2026-12-28.
 | **Host** | Whether the guest door is on, and the limits | No |
 | **Environment's owner** | The message to guests, and which of the optional parts guests see | Yes, in Manage, Environment, under **Guests** |
 | **Space's owner** | Whether the space is open to guests or can be asked for; its things to try | The second is new, in Set up |
-| **Template** | Nothing at first. It could set the starting values later | Question 1 |
+| **Template** | Nothing (decision 7) | No |
 
 **Fixed, and never a switch:** what needs you, what is new since your last visit, the bell, Brief me, Search and who is around. A guest has no account to have them for, and a switch would be a way to show a stranger too much.
 
@@ -158,7 +162,7 @@ One short text from the environment's owner, at the top of a guest's Today. "Wel
 
 **From the owner:** up to three lines on each space, each able to open one module. "Look at the ten days in the Itinerary."
 
-**From the modules:** each module that is on, that a guest may read there and that has something in it, gives one line. How it is worded is question 2.
+**From the modules:** each module that is on, that a guest may read there and that has something in it, gives one line. The module writes it itself (decision 8), such as "Go through the trip day by day". A module that brings no line gives none.
 
 **How they combine.** Today shows five at most.
 
@@ -181,7 +185,7 @@ One short text from the environment's owner, at the top of a guest's Today. "Wel
 | Owner's lines | Nothing | Extend core once: a field on a space |
 | Modules' lines | The manifest's `today` block, which modules opt into | Extend core once, the same way |
 
-Nothing is built inside a module, apart from one manifest line each if question 2 says so. `public/guest.html` and `public/guest.js` are removed.
+Nothing is built inside a module, apart from one manifest line each. `public/guest.html` and `public/guest.js` are removed.
 
 ## The contract
 
@@ -224,7 +228,7 @@ Nothing is built inside a module, apart from one manifest line each if question 
 - **`GET /api/today` for a guest** answers the same shape, plus `guest: { name, message, tryFirst, parts, unavailable }`. `spaces` is filled; `next` is null and `needs`, `on`, `week`, `changed` and `notices` are empty. `POST /api/today/seen` and `/brief` still refuse a guest.
 - **`GET /api/presence` for a guest in no space** answers the spaces they may enter or ask for, and no people.
 - **`GET /api/guest-door`** answers who the guest is and what they may do. Its list of spaces moves to Today, so there is one list and not two.
-- **Settings:** `guestMessage` and `guestToday: { tryFirst }`, the switches of question 1, for owners and the admin.
+- **Settings:** `guestMessage`, and `guestToday: { tryFirst: true | false }`, on unless switched off, for owners and the admin. **Things to try** is the one switch in the first build; an empty message is its own off. What is on would be the second, with step 7.
 - **`tryFirst` on a space:** at most three `{ text, module? }`, through `PATCH /api/spaces/:id`, for owners and the admin. Never on an aside. A demo file may carry it.
 - **The demo reset** reads **Visiting guests** and **Request access** from the space it is about to remove, and sets them on the new one. If that fails, its report says so.
 
@@ -242,14 +246,14 @@ All core. Each is a try build unless Thomas names another kind.
 1. **The demo reset keeps guests in** (server-development, small). Waits for nothing. "Reset by running it again." leaves the demo descriptions too.
 2. **What a guest is told** (server-development, medium). A guest's own `GET /api/today` and presence, with neither message nor things to try. For guests from the sign-in page only. Security points 5 and 8.
 3. **The real Home for a guest** (experience-design, the larger model, large). `/` serves it, the guest list and its check, the left column, the phone. `/guest` goes. Link guests work as today until step 6.
-4. **The message to guests** (server-development, then experience-design; small to medium). The setting, its place in Manage, and the switches. Question 1 blocks only the switches.
-5. **Things to try** (server-development, then experience-design; medium). The field, Set up, the modules' lines and the seven demo files. Question 2 blocks the modules' half only.
+4. **The message to guests** (server-development, then experience-design; small to medium). The setting and its place in Manage. The switch comes with step 5, which it is for.
+5. **Things to try** (server-development, then experience-design; medium). The field on a space, Set up, the switch, the manifest line in core with its check, and the seven demo files. Then one line and a patch version bump in each module a guest may read. The line must be true for a guest who can only look.
 6. **Guest links** (server-development, the larger model, then experience-design; large). The cookie, the link's space first and Today after, asking to enter, the limits. The pass and the token in the pages go. Security points 1 to 4, 6 and 7, read before it merges.
-7. **What is on** (medium, only if question 3 says yes).
+7. **What is on** (later; medium; nobody assigned). Not in the first build (decision 10).
 
 Steps 1 to 5 give the demo server what it needs. Links come last because they are the riskiest, and the demo does not need them. If Thomas wants links sooner, step 6 can follow step 3.
 
-**The demo server itself** then needs only setting up: turn on the guest door, add the seven demos, open each to guests, write the message, and settle questions 4 and 5. Ten guests in a space may be too few for a busy day; it is a server setting.
+**The demo server itself** then needs only setting up: turn on the guest door, add the seven demos, open each to guests, write the message, and let guests edit in Manage, Roles (decision 9). That role is for the whole environment, and the nightly reset clears only the demo spaces, so no other space there should be open to guests. Voting stays off, since a vote needs an account. Ten guests in a space may be too few for a busy day; it is a server setting.
 
 ## Verify
 
@@ -266,7 +270,7 @@ Steps 1 to 5 give the demo server what it needs. Links come last because they ar
 - [plan-today](plan-today.md): "Guests: no change" no longer holds.
 - [plan-access-bundle](plan-access-bundle.md): decision 8 is replaced, and the two-screen landing goes with step 3.
 - [plan-entering](plan-entering.md): decision 14's "nothing is stored" holds for the server. A guest now gets more than one line, and no welcome dialog.
-- [plan-demo-space](plan-demo-space.md): decisions 5 and 12, if question 5 drops the shared login.
+- [plan-demo-space](plan-demo-space.md): decisions 5 and 12, if the open question drops the shared login.
 
 ## Small choices taken on the planner's lean
 
@@ -278,27 +282,9 @@ Thomas may reverse any.
 - With no message to guests, the welcome note takes its place.
 - The message is for the whole environment. A space has its own welcome note already.
 
-## Open questions for Thomas
+## Open question for Thomas
 
-New, from his answers:
-
-1. **What does "configurable" cover?** Blocks the switches in step 4.
-   - (a) The owner writes the message and turns the optional parts on or off. The order is fixed. **Lean.**
-   - (b) That, and a template sets how it starts. Useful when many environments are made the same way; more to build in the template format.
-   - (c) That, and the owner arranges the parts too. Home has no arranging for anyone today, so it would be new for all.
-2. **How is a module's own "thing to try" worded?** Blocks the modules' half of step 5.
-   - (a) Each module brings one line of its own, such as "Go through the trip day by day". It reads well; each module needs a one-line change. **Lean.**
-   - (b) Core says the same for all: "See what is in Itinerary". No module changes, but it is dull.
-
-Still open from before:
-
-3. **Should a guest see what is on today and this week?** Decides step 7.
-   - (a) Not in the first build. **Lean.** It can be one of the owner's switches later.
-   - (b) Yes, from the spaces they may enter. It makes a demo look alive, and it is more privacy work.
-4. **May guests change things on the demo server?** Blocks setting it up.
-   - (a) Yes, cleared every night. An owner turns it on for guests in Roles, and nothing is built. Voting stays off. **Lean.**
-   - (b) No, look only.
-5. **Do guests replace the shared demo login?** It was decided on 2026-11-06 and is not built. Blocks nothing here.
+1. **Do guests replace the shared demo login?** It was decided on 2026-11-06 and is not built. Blocks nothing here.
    - (a) Yes, drop it. One way in, and no known password. **Lean.**
    - (b) Keep both. The login shows a member's Today, with things that need you, but every visitor shares it.
 
