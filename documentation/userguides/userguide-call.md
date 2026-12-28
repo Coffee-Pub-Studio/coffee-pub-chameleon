@@ -152,6 +152,7 @@ The page says why, once, in the chat or as a note. Each message begins "Call not
 
 | It says | Why | The fix |
 |---|---|---|
+| The server gave no usable call address | The server sent no call address, or one that is not a `ws://` or `wss://` address | Check `LIVEKIT_HOST` |
 | This page is secure but the call address is not | The page is https, but the server gave out a `ws://` call address, because the proxy does not send `X-Forwarded-Proto: https` | Make the proxy send that header. The server also logs one line saying so |
 | The call service did not accept this server's key | The call service and the app were set up with different `LIVEKIT_API_KEY` or `LIVEKIT_API_SECRET` | Use the same key and secret on both |
 | The call service at a host did not answer | Nothing answered at the address in `LIVEKIT_HOST`: the name does not resolve, the certificate is wrong, the proxy does not pass WebSockets, or the network is cut | Check the address and certificate, and turn WebSockets on in the proxy host |
@@ -159,6 +160,27 @@ The page says why, once, in the chat or as a note. Each message begins "Call not
 | The call service answered, but sound and video could not connect | Port `7881` (TCP) or the UDP ports are blocked | Open `7881` TCP and the call service's UDP ports (`7882` and `3478` as set up in the compose file) |
 | A line under it starting "Detail:" | The facts the call library gave (the reason, the status, a short message; never the key or a link's query), so the two of you can tell causes apart | Copy it to whoever runs the server; the browser console has the full error |
 | Anything else | The call service's own short reason is shown | Read it, and see the browser console for the full error |
+
+## Moving to another project while on the call
+
+When you are on a call and pick another project, Chameleon asks what should happen to the call. The question is in the middle of the window, over what you pressed:
+
+> **Move to Paris?**
+> You're on the call in Kyoto.
+
+1. Press another project in the left column, a Home card, a card's module button, or an object or search result that lives in another project.
+2. Choose one of the answers:
+   - **Stay here** changes nothing. You stay in the project you are in, on its call, and any page open over it stays open. It is the choice that has focus, so pressing Enter never ends a call by accident. Escape, the close button and a click outside mean the same.
+   - **Leave the call** moves you to the other project and off the call. The other project's **Join on entry** does not put you on its call, because you just said no.
+   - **Join the call there** moves you to the other project and onto its call. It reads **Start a call there** when nobody is on that call yet. Chameleon asks first, while you are still on the old call; if you may not join, the dialog says why and nothing moves.
+
+**Join the call there** is left out when you may not use the call in the other project (voice and video are off there, or your role does not allow it). Nothing remembers your answer: it asks each time. Not on a call, nothing asks.
+
+If you were muted or Away before the move, you arrive with your microphone off. The same goes when an owner pulls you into an aside or back out of one.
+
+Some moves are not asked. Going Home, opening the Calendar, the Map, the To-do, your profile or Manage keeps the call and marks you Away (see "Away"). A pull by an owner, **Leave space**, and a private conversation you start or accept (your call moves with you) do not ask either.
+
+Staying on the call while you look at another project is not built yet. Today **Stay here** is the way to keep the call, and the other project waits.
 
 ## Leaving the call, staying in the space
 
@@ -397,6 +419,7 @@ away, because leaving the page would drop the call. To open your profile, click 
 top bar and choose **View profile**; **Manage** is in the same menu, for owners and the admin. A module's page opens from
 its card's heading on Home. A **Back to** button in that page's header returns you, and it stays there if
 you go on from your profile to Manage, or from Manage to your profile.
+The browser's Back button does the same as **Back to**: it closes the page and puts you back on the call. From Home or from the Calendar, Map or To-do, Back returns you to the project. It works at any width. Pressing Back from the project itself, on a computer, reloading the page, or closing the tab still ends the call. A request to enter a project, from the bell, its notice or Today, opens in place and keeps the call.
 
 ## Install it as an app, and pop it out
 

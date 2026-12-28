@@ -8,7 +8,7 @@ On a phone there are no tabs: the modules are tabs along the bottom, and the lis
 
 ## Who is on which tab
 
-Small round pictures sit inside each tab after its name: up to three people, then "+2" for the rest. Your own picture always shows. A person with no photo shows their first letter on a colour. The people on the call still show in the **Who is here** list where that control is drawn. A tab folded into the **...** menu takes its pictures with it.
+Small round pictures sit inside each tab after its name: up to three people, then "+2" for the rest. Your own picture always shows. A person with no photo shows their first letter on a colour. The people on the call still show in the **Who is here** list where that control is drawn. A tab folded into the **...** menu takes its pictures with it. The **Dashboard** row in the left column shows its own: a person looking at a project's Dashboard shows there, and on no workspace's row. Pressing the pictures lists who is where, with a **Dashboard** heading, and **Who is here** says "Dashboard" for them. A folded column shows the count on the Dashboard's icon, and the phone's drawer shows the pictures on its row.
 
 ## Add a workspace of your own
 

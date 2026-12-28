@@ -433,6 +433,7 @@ for the new names.
 - **Dark only.** The console's host serves no `/theme.css` light set, so the console is dark today. Light mode needs a server change.
 - **Names in the lists** (environment, owner, template and plan names) are set as text and never run as markup.
 - The console never learns the host admin's session beyond `GET /api/host/me` succeeding or not: signed out, it shows the sign-in panel and nothing else.
+- **The template editor locks while it loads** (#2041). Asking for another template runs `blankEditor()` in `public/host-templates.js`: it resets the form, empties every drawn part (basics, labels, modules, layout, tabs, phases, reactions, starter spaces), clears the title and status and sets the form `inert`, so the last template's form is never shown, or edited, under the next one's name. `openEditor` unlocks it once the template is drawn. `tools/check-host-console.mjs` holds the load, asserts the blank locked form, then releases it and reads the drawn list back (seen in headless Chromium by the pull request; not looked at by eye).
 - **Checks.** `tools/check-host-console.mjs` drives Chromium against throwaway hosted servers seeded by `tools/host-console-seed.mjs` (30 environments in every state, then 6, then none); `tools/check-first-password-console.mjs` follows the link to the page's Owners and two-step tab.
 
 ## The Names migration

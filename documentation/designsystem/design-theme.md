@@ -360,7 +360,7 @@ A toast is `.sdk-toast` in the one stack `.sdk-toasts` (drawn by `public/brand.j
 
 - **Kinds** are `data-kind`: `info` (the default), `ok`, `warn` and `danger`, which take the status roles' `fill`, `text`, `tint` and `on-fill`. A module asks with `host.ui.toast(text, { kind })` and the words `info`, `success`, `warning` and `danger` ([api-module-sdk](../api/api-module-sdk.md), `host.ui`).
 - **Look.** A neutral card with a hairline and `--shadow-2`. The kind shows on the icon chip and as a subtle border in the kind's colour. Icons: `circle-info`, `circle-check`, `triangle-exclamation`, `circle-xmark`.
-- **Time.** `info` and `success` 4.5 seconds, `warning` 6, `danger` 7; progress notes up to a minute; an Undo note until its undo time.
+- **Time.** `info` and `success` 4.5 seconds, `warning` 6, `danger` 7; progress notes up to a minute; an Undo note until its undo time. A notice from the page itself (`noticeToast`, such as why a call did not start) stays 9 seconds and may carry a second, muted line (`text`; the call's failure Detail). That second line is the toast's existing one, not a new piece.
 - Read from code (`public/brand.js`, `public/sdk/system.css`); not rendered for this document.
 
 ## Menu scroll cue

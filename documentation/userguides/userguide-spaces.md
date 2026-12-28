@@ -68,14 +68,14 @@ The tabs, in the order the owner chose (by default this one):
 - **Conference** is there for anyone who may see and join the call (the server has a call service, the environment has
   the conference on, and your role allows it). The call and the chat fill the page; see [The call](userguide-call.md),
   "Call position". Nobody joins by pressing it.
-- **Whiteboards**, **Documents**, **Projects** and **To-do** are there while that module is on in the space and you may read it. **To-do** is hidden by default in every shipped template: an owner, the admin or a moderator shows it under **Layouts** on Set up's **Settings** tab (the **To-do** row, **Show in the bar**, then **Save**), and can move it or set it as **Opens first**. It opens the To-do alone in the work area.
+- **Whiteboards**, **Documents**, **Projects** and **To-do** are there while that module is on in the space and you may read it. **To-do** is hidden by default in every shipped template: an owner, the admin or a moderator shows it under **Layouts** on Set up's **Settings** tab (the **To-do** row, **Show in the bar**, then **Save**), and can move it. To make a space open on it, they (or the admin) set **Opens on** in Configuration (see "What opens when you enter" below). It opens the To-do alone in the work area.
 - After them, the workspaces you added, in your order (see [Tabs and workspaces](userguide-workspaces.md)).
 
 Press a tab to show it. Except on the Conference layout, the call and the chat stay where they are, in the column beside the work area (see
 [The call](userguide-call.md)), whichever tab is shown. The small arrow on the Workspace and on a workspace you added opens its menu. A guest has no
 tabs (only a menu arrow on the Workspace), and neither has an aside.
 
-**The owner sets the bar.** Owners, the admin and the space's moderators choose, under **Layouts** on Set up's **Settings** tab, which layouts show in the bar for everyone in the space, in what order, and which one opens first (see "Set up" below). A person can't hide, rename or reorder the owner's tabs; they can reorder and remove the workspaces they added (see **Manage tabs** in [Tabs and workspaces](userguide-workspaces.md)).
+**The owner sets the bar.** Owners, the admin and the space's moderators choose, under **Layouts** on Set up's **Settings** tab, which layouts show in the bar for everyone in the space, and in what order (see "Set up" below). What a space opens on is a separate choice, **Opens on** in Configuration. A person can't hide, rename or reorder the owner's tabs; they can reorder and remove the workspaces they added (see **Manage tabs** in [Tabs and workspaces](userguide-workspaces.md)).
 
 ### The profile menu
 
@@ -161,7 +161,7 @@ its first letter or picture and its name.
 
 - Spaces you pinned are in a **Pinned** group above everything else (see "Pinning a space" below).
 - A space that needs you, or has a call live, is a **big** card under **Needs you**, with how many things need you and
-  who is there now. With nothing to show, the label says **Nothing needs you**, or **Nothing else needs you** when
+  who is there now (up to five first letters, then "+N"; the people on the call come first). With nothing to show, the label says **Nothing needs you**, or **Nothing else needs you** when
   only a pinned space does.
 - Under **Everything else**, the first of the quiet spaces is a **medium** card with a line such as "Seen yesterday".
   The others are **short** rows with a green dot and a count when people are there. Point at a short row, Tab into it,
@@ -236,6 +236,8 @@ A space you are not a member of can still appear on Home: one open to anyone wit
 
 Going Home from inside a space, with the logo, **Spaces** or the narrow-layout , does not leave the space or the call. You
 stay in the call, set to Away, and the space's card reads **Back to <space>**, which brings the space back as you left it.
+
+Picking another space while you are on a call asks what happens to the call: **Stay here**, **Leave the call** or **Join the call there** (see [The call](userguide-call.md), "Moving to another project while on the call"). Going Home does not ask.
 
 ### Today
 
@@ -330,7 +332,7 @@ On a phone, a space that opens on a workspace shows that workspace's module (or 
 
 A guest has no layout kept: a guest always gets the first tab in the bar, and the Workspace when that tab is one a guest cannot use (Calendar, Map, Conference, Whiteboards, Documents, To-do), with the chat and the call's tiles when nothing else is set. A layout that has gone, is switched off, or has been hidden by the owner is skipped, and the next rule applies. The call shows **Start call** (or **Join call**) and entering joins it only where the space says so with **Join on entry** in Set up (off unless the template or the space turns it on); a join on entry starts with your microphone and camera off (see [The call](userguide-call.md)).
 
-After that, each person's own arrangement of the Workspace is remembered for each space: the modules open, how, and how big. In the narrow layout, the first tab shown is the first thing opened.
+After that, each person's own arrangement of the Workspace is remembered for each space: the modules open, how, and how big. In the narrow layout, the first thing opened is the workspace the space opens on, as above.
 
 If you reload the page while you are in a space, you are put back in that space rather than on Home. It is remembered
 for that browser tab only; leaving the space, being removed from it, or a space that cannot be joined clears it, and a
@@ -408,7 +410,7 @@ The tabs, in this order, with your environment's words for them:
   - **Template** (a moderator sees this; owners and the admin choose it on the **Space** tab): a line naming the template the space reads, "This <space> reads the <template> template.", with "Only the <owner> can change it." Until the template's name is read, the line shows the template's id.
   - **Layouts** (owners, the admin and moderators): one row for each layout the space can show, in the order the bar shows them. Each row has its name, a **pin** and two arrow buttons that carry only their icons (**Move up** and **Move down** are their names for a screen reader; no dragging, and a line announces "<name> moved to position N."). The pin has two states and is the one control for showing a tab: pinned is in the bar for everyone and nobody can hide it for themselves (a person who tries is told "The <owner> keeps this one in the bar."); not pinned is left to each person. The Workspace's stays pinned. The order is only the order; what opens is **Opens on**. It is part of **Save**. Everyone in the space sees the bar this makes; each person can hide more for themselves but cannot bring back what you hid.
   - **What a new person sees**: under **In the Workspace, a new person sees these open** is one line, read-only: what the space's template says the Workspace opens with (for example, "Whiteboard opens on the left, with Goals above Documents on the right."), and "This comes from the <space>'s template." To change it, give the space another template, or edit your own template's **Default Workspace** in Manage. **Stop using it** returns to the Workspace. After a first visit each person's own arrangement is remembered.
-  - **Tabs** (everyone in the space, under **You**): **Remember the last tab I used**, one switch for you alone in this space. Off, every entry opens the first tab in the bar; on, entry opens the tab you last used. It is also in the tabs sheet a member opens from the tab bar, since a member has no Set up. A guest has no remembered tab.
+  - **Tabs** (everyone in the space, under **You**): **Remember the last tab I used**, one switch for you alone in this space. Off, every entry opens what the space opens on (see "What opens when you enter" below); on, entry opens the tab you last used. It is also in the tabs sheet a member opens from the tab bar, since a member has no Set up. A guest has no remembered tab.
   - **Call** (every space but the Lobby and an aside; owners, the admin and moderators; on the **Space** tab, or **Settings** if there is none): **Join on entry** (**Join the call on entry** or **Do not join on entry**), **Position** (**Top of the column**, **Bottom of the column**, **Left of the chat**, **Right of the chat**, **Floating window**, **In the workspace**, **Its own window**) and **Layout** (**Grid**, **Strip**, **Focus**, **Spotlight**). Each starts at **Same as the template**, with a line under it saying what that is now ("Now: joins on entry."). Saved with **Save**. Joining on entry starts with the microphone and camera off. A person's own position and layout, picked in the call, win once they pick them.
   - **AI** (while the AI Assistant is on and the space's template offers it; owners and the admin): **Use AI in this space** and **What AI may see**
     (tick **Same as the environment's choice** off to set what goes to the AI for this space alone, as described in

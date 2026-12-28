@@ -2,7 +2,7 @@
 
 **Audience:** Thomas decides the open questions; experience-design builds the question and the move; server-development builds phase 2's server part, if there is one; content-manager documents.
 
-**Status:** drafted 2026-12-27 from GitHub #1929 ("Keep the call when moving between projects?"). One decision is made: the product asks each time (Thomas, 2026-12-27). Nothing is built. Phase 1 can ship alone; phase 2 waits on question 1. The build kind is not named yet.
+**Status:** drafted 2026-12-27 from GitHub #1929 ("Keep the call when moving between projects?"). One decision is made: the product asks each time (Thomas, 2026-12-27). **Phase 1 is built** (steps 1 to 3: `choices` in the confirm, the question and its three answers, and the links that reloaded the page; #2047 and #2050, on `main` 2026-12-27). Also built, as the planner suggested: a private conversation you start or accept moves your call with you without asking (question 3), and a person who was muted or Away arrives muted, for a move and for pulls (question 4). **Phase 2, staying on the call while in another project, is not built**; it waits on question 1. Not verified by anyone: a real call (no LiveKit server in the checks). The user guide is [The call](../userguides/userguide-call.md), "Moving to another project while on the call"; the architecture is in [architecture-canvas](../architecture/architecture-canvas.md).
 
 "Project" is the word a person reads for a space under the current template. This plan says **space** for the thing in code and "project" in example wording; the product takes the word from `word('space')`.
 
