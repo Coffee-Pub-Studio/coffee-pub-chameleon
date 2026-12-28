@@ -122,7 +122,7 @@
       {
         "name": "createDeck",
         "label": "Make a deck",
-        "description": "Make a new deck of flash cards from a title and a JSON list. Send about 20 short ones a call, then add more with addPairs.",
+        "description": "Make a new deck of flash cards from a title and a JSON list, about 20 short ones a call, with more added by addPairs.",
         "effect": "write",
         "input": {
           "title": "string",
@@ -151,7 +151,7 @@
       {
         "name": "createTest",
         "label": "Make a practice test",
-        "description": "Make a new multiple-choice practice test from a title and a JSON list. Send five questions a call, then add more with addQuestions.",
+        "description": "Make a new multiple-choice practice test from a title and a JSON list, five questions a call, with more added by addQuestions.",
         "effect": "write",
         "input": {
           "title": "string",
