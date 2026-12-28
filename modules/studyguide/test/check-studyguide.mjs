@@ -47,6 +47,8 @@ await test('createDeck: a draft with approving on, live with it off', async () =
 await test('createTest: the right choice by its words, stored as its place', async () => {
   const r = await both('createTest', { title: 'Sums', content: QUESTIONS }, world());
   assert.equal(r.writes[0].value.questions[0].right, 1);
+  const sums = await both('createTest', { title: 'Sums', content: JSON.stringify([{ ask: '1+1?', choices: [1, 2, 3], right: 2 }]) }, world());
+  assert.equal(sums.writes[0].value.questions[0].right, 1, 'a number is the answer, not its place');
 });
 
 await test('refusals: cut JSON, too long, too many, a wrong right', async () => {

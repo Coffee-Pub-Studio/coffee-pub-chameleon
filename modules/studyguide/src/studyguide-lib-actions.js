@@ -6,10 +6,14 @@
   const sgActRef = (ctx, kind, id) => ({ module: 'studyguide', kind, id, scope: 'space', space: ctx.space.id });
   const sgApproveFirst = (ctx) => !ctx.settings || ctx.settings.approveFirst !== false;
 
+  // What was sent, as entries. A `right` sent as a number is the answer's words (2 of 1, 2, 3), never its place: only what is
+  // stored, and the form, hold a place.
+  const sgSent = (kind, input) => sgList(input.content, SG_KINDS[kind].list).map((e) => (e && typeof e.right === 'number' ? { ...e, right: String(e.right) } : e));
+
   function sgCreate(kind, input, ctx) {
     const k = SG_KINDS[kind];
     const title = sgTitle(input.title);
-    const entries = sgEntries(kind, sgList(input.content, k.list), [], ctx.util.id);
+    const entries = sgEntries(kind, sgSent(kind, input), [], ctx.util.id);
     const id = ctx.util.id();
     const draft = sgApproveFirst(ctx);
     const value = { id, title, [k.list]: entries, draft, createdAt: ctx.now, by: ctx.credit.name, byKey: ctx.credit.key };
@@ -34,7 +38,7 @@
     if (!cur || !Array.isArray(cur[k.list])) throw new Error("That isn't here.");
     if (cur.byKey !== ctx.byKey) throw new Error('You can only add to what you made. Make a new one instead.');
     if (cur.approvedBy || (!cur.draft && sgApproveFirst(ctx))) throw new Error('A person has approved that, so it stays as it is. Make a new one instead.');
-    const more = sgEntries(kind, sgList(input.content, k.list), cur[k.list], ctx.util.id);
+    const more = sgEntries(kind, sgSent(kind, input), cur[k.list], ctx.util.id);
     const value = { ...cur, [k.list]: [...cur[k.list], ...more] };
     return { writes: [{ key: `${kind}:${ref.id}`, value }], ref: sgActRef(ctx, kind, ref.id), data: { note: `It now has ${value[k.list].length}.` } };
   }

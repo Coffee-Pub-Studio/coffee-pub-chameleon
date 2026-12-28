@@ -47,7 +47,7 @@
     if (choices.length < SG_LIMITS.minChoices || choices.length > SG_LIMITS.maxChoices) throw new Error(`Question ${n} needs ${SG_LIMITS.minChoices} to ${SG_LIMITS.maxChoices} choices.`);
     if (new Set(choices.map((c) => c.toLowerCase())).size !== choices.length) throw new Error(`Question ${n} has the same choice twice.`);
     const right = Number.isInteger(e.right) ? e.right : choices.findIndex((c) => c.toLowerCase() === sgClean(String(e.right === undefined ? '' : e.right)).toLowerCase());
-    if (right < 0 || right >= choices.length) throw new Error(`Question ${n} needs "right": the exact words of one of its choices.`);
+    if (right < 0 || right >= choices.length) throw new Error(typeof e.right === 'number' ? `Mark the right choice for question ${n}.` : `Question ${n} needs "right": the exact words of one of its choices.`);
     const why = sgClean(e.why);
     if (why.length > SG_LIMITS.why) throw new Error(`The reason in question ${n} can be ${SG_LIMITS.why} letters at most.`);
     return { ask, choices, right, why };
