@@ -5657,7 +5657,7 @@ function bringNudge(data) {
     bring.toast?.close();
     if (layoutSpaceId() !== space || inAside() || !layoutList.bar.includes(bring.layout)) return;
     if (currentLayoutTab === bring.layout) { hideDashboard(); return; } // there already (behind the Dashboard: brought to it)
-    const from = goBackToast && goBackTo ? goBackTo : currentLayoutTab;
+    const from = goBackToast && goBackTo ? goBackTo : tabShown(); // the Dashboard when it shows, not the workspace behind it
     goBackToast?.close();
     pressLayoutTab(bring.layout, null, { remember: false, leaveDashboard: true });
     goBackTo = from;
@@ -5666,7 +5666,11 @@ function bringNudge(data) {
       title: `${by} brought everyone to ${name}`,
       ms: 30000,
       actions: [{ id: 'back', label: 'Go back' }],
-      onAction: () => { if (layoutSpaceId() === space) pressLayoutTab(from); return true; },
+      onAction: () => {
+        if (layoutSpaceId() !== space) return true;
+        if (from === DASHBOARD) { showDashboard(); rememberDashboard(); } else pressLayoutTab(from);
+        return true;
+      },
       onClose: () => { if (goBackToast === back) { goBackToast = null; goBackTo = null; } },
     });
     goBackToast = back;
