@@ -94,7 +94,7 @@ test('one store: no local echo, no AI thread load, no second public post (no dup
   assert.match(stored, /visibility: m\.visibility === 'private' \? 'private' : 'public'/, 'absent means public');
 });
 
-test('the badge: the author of a stored message flips it with PATCH, both ways; pictures and local echoes are plain', () => {
+test('who sees it: the author of a stored message flips it with PATCH, both ways; not a picture or a local echo', () => {
   const rule = fnBody(space, 'function canChangeVisibility(entry) {');
   const can = new Function('me', 'guestToken', 'chatIdOk', `${rule}; return canChangeVisibility;`);
   const ok = (id) => /^[a-f0-9]{12}$/.test(id);
@@ -109,17 +109,17 @@ test('the badge: the author of a stored message flips it with PATCH, both ways; 
   assert.equal(can(pat, 'tok', ok)(mine), false, 'nor a guest link');
   const set = fnBody(space, 'async function setMessageVisibility(entry, visibility) {');
   assert.match(set, /api\('PATCH', `\/api\/spaces\/\$\{encodeURIComponent\(currentSpace\.id\)\}\/chat\/\$\{entry\.id\}`, \{ visibility \}\)/);
-  assert.match(set, /chatNotice\(err\.message \|\| 'Could not change who sees that\.', true\);\n\s*return false;/, 'a refusal leaves the badge and says why');
+  assert.match(set, /chatNotice\(err\.message \|\| 'Could not change who sees that\.', true\);\n\s*return false;/, 'a refusal changes nothing and says why');
   const frame = fnBody(space, 'function frameMessage(');
-  assert.match(frame, /const done = await setMessageVisibility\(entry, next\);\n\s*if \(!done\) return;/, 'the badge repaints only once the server took it');
-  assert.match(frame, /label: next === 'public' \? 'Make public' : 'Make private'/);
-  // The mark is an icon, never a word and never a lock: one person private, three people public and shared, each with a
-  // tooltip and a label in plain words.
-  assert.match(frame, /icon: next === 'public' \? 'users' : 'user',/, 'Make public shows three people, Make private one');
-  assert.match(frame, /fa-solid \$\{said === 'private' \? 'fa-user' : 'fa-users'\} fa-fw/, 'one person private, three people public and shared');
-  assert.match(frame, /const words = said === 'private' \? 'Only you' : said === 'shared' \? 'Shared with everyone' : 'Everyone';/);
-  assert.match(frame, /vis\.dataset\.tip = words;\n\s*vis\.dataset\.mark = said;\n\s*vis\.setAttribute\('aria-label', words\);/, 'tooltip and aria-label say it');
-  assert.ok(!/vis\.textContent/.test(frame) && !/lock/.test(frame), 'no word in the header, no lock');
+  assert.match(frame, /const flipTo = async \(next\) => \{\n\s*if \(!await setMessageVisibility\(entry, next\)\) return;\n\s*el\.repaintVis\(next\);/, 'the message repaints only once the server took it');
+  // Both ways are in More (chat layout "Page"): Share for a private one, Make private for a public one, the author's only.
+  assert.match(frame, /if \(canChange && state === 'private'\) \{\n\s*items\.push\(\{\n\s*icon: 'users',\n\s*label: 'Share',[\s\S]*?onPick: \(\) => flipTo\('public'\),\n\s*\}\);\n\s*\} else if \(canChange\) items\.push\(\{ icon: 'user', label: 'Make private', onPick: \(\) => flipTo\('private'\) \}\);/, 'Share shows three people, Make private one');
+  // The mark is an icon, never a word and never a lock: three people, only on an answer everyone sees, with a tooltip and a
+  // label in plain words.
+  assert.match(frame, /shared\.innerHTML = '<i class="fa-solid fa-users fa-fw" aria-hidden="true"><\/i>';/, 'three people');
+  assert.match(frame, /shared\.hidden = !\(kind === 'ai' && state === 'public'\);/, 'on a shared answer only');
+  assert.match(frame, /shared\.setAttribute\('aria-label', 'Shared with everyone'\);\n\s*shared\.dataset\.tip = 'Shared with everyone';/, 'tooltip and aria-label say it');
+  assert.ok(!/shared\.textContent/.test(frame) && !/lock/.test(frame), 'no word in the header, no lock');
   assert.ok(!/fa-(user-)?lock|'lock'/.test(chat) && !/fa-(user-)?lock|'lock'/.test(space.slice(space.indexOf('function messageEl('), space.indexOf('function placeMessage('))), 'no lock for private in Chat');
 });
 
@@ -312,7 +312,7 @@ test('the views: which messages each shows (one store, no copies)', () => {
   // The page: data-in from viewOf on each message, repainted with its badge; the person's own shared one reads shared.
   const frame = fnBody(space, 'function frameMessage(');
   assert.match(frame, /const mine = Boolean\(me\?\.key && entry\?\.by === me\.key\);/);
-  assert.match(frame, /el\.dataset\.in = viewOf\(\{ visibility: state, kind, mine \}\);\n\s*const said = el\.dataset\.in === 'both' \? 'shared' : state;/);
+  assert.match(frame, /el\.dataset\.vis = state;\n\s*el\.dataset\.in = viewOf\(\{ visibility: state, kind, mine \}\);\n\s*shared\.hidden = /, 'its place and its mark change together');
   assert.match(chat, /box\.dataset\.in = 'assistant';/, 'the "not open" question is the person\'s own');
   // The Assistant's empty line; the Discussion shows none, as before.
   assert.equal(emptyLine('discussion', []), '');
@@ -380,10 +380,10 @@ test('the views: the marks for what is new, the rail counts both, the news read 
   assert.match(fnBody(chat.replace(/^ {2}/gm, ''), 'function announce(text) {'), /\$\('chat-view-news'\)/);
 });
 
-test('Share: the author\'s private message, made public with the PATCH the badge sends', () => {
+test('Share: the author\'s private message, made public with the PATCH Make private sends', () => {
   const frame = fnBody(space, 'function frameMessage(');
   assert.match(frame, /if \(canChange && state === 'private'\) \{\n\s*items\.push\(\{\n\s*icon: 'users',\n\s*label: 'Share',/);
-  assert.match(frame, /if \(!await setMessageVisibility\(entry, 'public'\)\) return;\n\s*el\.repaintVis\('public'\);/, 'repainted only once the server took it');
+  assert.match(frame, /label: 'Share',\n\s*hint: [^\n]*\n\s*onPick: \(\) => flipTo\('public'\),/, 'through flipTo, which repaints only once the server took it');
   assert.ok(frame.indexOf("label: 'Share'") < frame.indexOf("label: 'Send to...'"), 'Share before Send to...');
 });
 

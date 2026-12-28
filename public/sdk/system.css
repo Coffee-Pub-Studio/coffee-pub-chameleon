@@ -175,8 +175,8 @@
   --surface-popover: var(--surface-menu);
   --surface-toast: var(--surface-card);
   --surface-tooltip: var(--text-primary); /* the inverse of the page */
-  --surface-message: color-mix(in srgb, var(--ink-neutral) 5%, transparent); /* a chat message's box: a step off the window until a theme sets it (the studio's is a white card) */
-  --surface-chat-own: color-mix(in srgb, var(--wash-ink) var(--wash-own), transparent);
+  --surface-message: color-mix(in srgb, var(--ink-neutral) 5%, transparent); /* a theme may set it; nothing draws it since Chat's messages lost their boxes */
+  --surface-chat-own: color-mix(in srgb, var(--wash-ink) 28%, var(--surface-panel)); /* your own message's bubble in Chat */
   --surface-toolbar: var(--surface-field);
   --surface-bar-top: var(--surface-page);
   --surface-bar-nav: var(--surface-page);
@@ -204,7 +204,7 @@
   --edge-menu: var(--edge-hairline);
   --scrollbar-thumb: var(--text-muted);
 
-  /* Interaction. The wash is what a chosen thing, today and your own chat message are tinted with: the accent by default; a theme that
+  /* Interaction. The wash is what a chosen thing, today and your own chat bubble are tinted with: the accent by default; a theme that
      sets wash-ink (a neutral ink) also gets quieter steps (server/theme-css.js writes them), so no large area is a tint of the accent. */
   --wash-ink: var(--accent-fill);
   /* What a chosen thing is drawn with, apart from the accent that marks an action: the fill of a chosen segment or day and the base of the
@@ -1699,12 +1699,12 @@
 }
 :is(.sdk-card-add, .space-choice-add) > i { font-size: var(--text-18); }
 
-/* ---- the banded card: an object box with a head band (a message, an object with a title row) ----
+/* ---- the banded card: an object box with a head band (an object with a title row) ----
    One hairline box. The head is a band across the top, a shaded step of the box's own surface (--card-head-tint at
    --card-head-step over --s), 30px (--card-head-h) and a hairline under it; the body sits on the box's own surface. The band is part of the box,
    not a nesting level: window > banded card > card. Its head holds a portrait or icon, the title, the meta, and the "..."
-   at the right. Aliases: .message (Chat). */
-:where(.sdk-card-banded, .message) {
+   at the right. */
+:where(.sdk-card-banded) {
   --s: var(--card-fill, var(--surface-card)); /* --card-fill: a box that sits on a different surface */
   --card-head-fill: color-mix(in srgb, var(--card-head-tint) var(--card-head-step), var(--card-head-base, var(--s))); /* --card-head-base: a surface the band is shaded from when it is not the box's own */
   position: relative;
@@ -1721,8 +1721,7 @@
   color: var(--text-primary);
   box-shadow: none;
 }
-.sdk-card-banded > .sdk-card-head,
-:where(.message) > .message-head {
+.sdk-card-banded > .sdk-card-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1736,8 +1735,7 @@
   border-top-right-radius: var(--radius-medium);
   background: var(--card-head-fill);
 }
-:where(.sdk-card-banded) > .sdk-card-body,
-:where(.message) > .message-body {
+:where(.sdk-card-banded) > .sdk-card-body {
   min-width: 0;
   margin: 0;
   padding: var(--space-2) var(--space-3) var(--space-3); /* 12 in line with the head; a card inside keeps 12 from the edge */
@@ -4894,25 +4892,24 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
 /* ================= Chat: the message and the composer (design system step 29) =================
    Source: public/design-system/proposed-chat.css, without the .ds-proposed prefix, on the product's own class names (the drawing's
    .sdk-message, .sdk-message-head, -portrait, -name, -command, -time, -body, -text, -quote are .message, .message-head, ... here).
-   - Others' messages are FLAT on the window: no box, no fill, no padding. Two flat messages in a row have the list's 8px gap and a
-     hairline (with 8px above it) between them. Your own message (.own) is the one boxed kind: the 10% accent fill, the medium
-     corner, 12px of padding (4px above the head). Nesting stops at window > your own message > a card or a quote.
-   - The head is 30px: a 24px round portrait, the name 12px weight 600, the command and the time 11px in --msg-meta (muted, but
-     readable on both message fills), then "private"/"public" and the "..." (the Quiet small icon button), always shown.
+   - "Page" (Thomas, 2026-12-28; chosen from public/design-system/options-chat-layout.html): your own messages (.own) on the right in a
+     quiet bubble with no name or face, everyone else's on the left, plain words on the page with a face (28px, 24px when narrow), a
+     name and a time. .message is .message-portrait and .message-main (.message-head, .message-body, .message-acts, .message-unsent).
+   - A run (one person, at most 5 minutes apart) carries the face and name once, on the message with data-first (public/chat-list.js);
+     8px between its messages, 24px before the next speaker. A day, and where you opened Chat, is a .chat-line.
    - A command's or the AI's message (data-tint) has its tint on the portrait only: a 22% tint behind the glyph and the glyph in
      the readable mix. No left edge, no fill of the message.
-   - The body is 14px on 20px. A quote (the AI answer's question, a block quote) is a nested neutral fill, not a rule.
+   - The body is 14px on 22px. A quote (the AI answer's question, a block quote) is a nested neutral fill, not a rule.
    - The composer's field is the Fields text area: --field-h high (38px, 44px on a phone, 16px words there), growing to five
      lines, then it scrolls. Enter sends; there is no Send button.
    The text rules leave a card in the text alone (:not(:is(.chat-object, .chat-link) *)), so it keeps its own type.
    The cards in a message (an object, a link box) are the Cards family and read --bg-card, which no colour role equals yet, so
-   their rules stay in style.css's chat block (their corner: medium on the window, small inside your own message). */
+   their rules stay in style.css's chat block. */
 /* chat:start */
 :root {
   --msg-quote-fill: color-mix(in srgb, var(--ink-neutral) 7%, transparent);
-  --msg-portrait: 24px;
-  --msg-meta: color-mix(in srgb, var(--text-primary) 78%, var(--text-muted)); /* the time and the command: 4.5 to 1 on both message fills */
-  --msg-fill: var(--surface-message); /* the box's own surface: a step off the window */
+  --msg-portrait: 28px;
+  --msg-meta: color-mix(in srgb, var(--text-primary) 78%, var(--text-muted)); /* the time, the command and the day: 4.5 to 1 on the page and in your bubble */
   --composer-lines: 5;
   --composer-lh: 20px;
   --composer-pad-y: var(--space-2);
@@ -4922,50 +4919,123 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
   :root { --composer-lh: 22px; --composer-pad-y: 10px; }
 }
 
-/* ---- the list of messages ---- */
+/* ---- the list of messages: the space between two of them is the message's own (a run is close, a new speaker is not) ---- */
 .chat .messages {
+  container: chat-list / inline-size;
   display: flex;
   flex-direction: column;
   flex: 1;
-  gap: var(--space-2);
+  gap: 0;
   min-height: 0;
   overflow-y: auto;
-  padding: var(--pad-window);
+  padding: var(--space-4) var(--pad-window);
   font-size: var(--text-14);
-  line-height: 20px;
+  line-height: 22px;
 }
 
-/* ---- the message: a banded card (Cards family: .sdk-card-banded), its own surface a step off the window ---- */
+/* In a wide chat the talk keeps to 680 and stays centred. */
+.chat .messages > * {
+  flex: none;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 680px;
+  margin-inline: auto;
+}
+
+/* ---- a line between messages: a day, or where you opened Chat. A quiet word in the middle, no rule. ---- */
+.chat-line {
+  margin-block: var(--space-5) var(--space-3);
+  color: var(--msg-meta);
+  font-size: var(--text-11);
+  font-weight: var(--weight-medium);
+  line-height: 16px;
+  text-align: center;
+}
+
+.chat-line:is(:first-child, [data-top]) {
+  margin-top: 0;
+}
+
+/* ---- the message ---- */
 .message {
-  --s: var(--msg-fill);
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--msg-portrait) minmax(0, 1fr);
+  column-gap: var(--space-3);
+  min-width: 0;
+  margin-top: var(--space-2);
+  color: var(--text-primary);
   font-size: var(--text-14);
-  line-height: 20px;
+  line-height: 22px;
 }
 
-/* Your own message: the accent tint on the box, its head band in the same family. */
+.message[data-first] {
+  margin-top: var(--space-6);
+}
+
+.message[data-first="top"] {
+  margin-top: 0;
+}
+
+.message-main {
+  position: relative;
+  grid-row: 1;
+  grid-column: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+/* Your own: one column, the bubble at the right. */
 .message.own {
-  --s: var(--surface-chat-own);
-  --card-head-tint: var(--accent-fill);
-  --card-head-step: 12%;
+  grid-template-columns: minmax(0, 1fr);
 }
 
-.message-head-side {
+.message.own > .message-main {
+  grid-column: 1;
+  align-items: flex-end;
+  justify-self: end;
+  max-width: min(82%, 520px);
+}
+
+.message-head {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden; /* in a narrow chat the time is cut, never drawn under "public" */
+  max-width: 100%;
+  min-height: var(--msg-portrait);
 }
 
-.message-head-side:last-child {
-  flex: none;
-  gap: var(--space-0);
-  overflow: visible;
+.message.own > .message-main > .message-head {
+  min-height: 0;
+  margin-bottom: var(--space-1);
+}
+
+.message.own .message-head > .message-when,
+.message.own > .message-portrait,
+.message:not([data-first]) > .message-portrait {
+  display: none;
+}
+
+/* Kept for a screen reader: your own name, and the name and time of a message that carries on a run. */
+.message.own .message-name,
+.message.own > .message-main > .message-head:not(:has(> .message-command)),
+.message:not([data-first]) > .message-main > .message-head {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .message-portrait {
   display: inline-flex;
+  grid-row: 1;
+  grid-column: 1;
   align-items: center;
   justify-content: center;
   flex: none;
@@ -4980,6 +5050,11 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
   font-weight: var(--weight-strong);
   line-height: var(--leading-ui);
   object-fit: cover;
+}
+
+/* A picture as dark as the page keeps its shape. */
+img.message-portrait {
+  box-shadow: 0 0 0 1px var(--edge-hairline);
 }
 
 /* A command or the AI: the tint on the portrait only. */
@@ -4998,7 +5073,7 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
   white-space: nowrap;
 }
 
-/* The command after the person's name ("/r"). */
+/* The command you typed ("/ai"), over your bubble. */
 .message-command {
   flex: none;
   color: var(--msg-meta);
@@ -5007,74 +5082,139 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
   line-height: 16px;
 }
 
-.message-dash {
+.message-when {
   flex: none;
   color: var(--msg-meta);
   font-size: var(--text-11);
   font-weight: var(--weight-regular);
   line-height: 16px;
-}
-
-/* The time gives way before the name: it shrinks first and ends in an ellipsis. */
-.message-when {
-  flex: 0 100 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* An answer everyone can see: three people. */
+.message-shared {
+  flex: none;
   color: var(--msg-meta);
   font-size: var(--text-11);
-  font-weight: var(--weight-regular);
   line-height: 16px;
 }
 
-/* Private (one person) or public and shared (three people): an icon, a button for its author. */
-.message-vis {
-  padding: var(--space-0) var(--space-1);
-  border: 0;
-  border-radius: var(--radius-small);
-  background: none;
-  color: var(--msg-meta);
-  font: inherit;
-  font-size: var(--text-11);
-  font-weight: var(--weight-strong);
-  line-height: 16px;
-  cursor: pointer;
+.message-shared[hidden] {
+  display: none;
 }
 
-button.message-vis:hover {
-  background: var(--fill-hover);
+/* Narrow (the column beside the Dashboard, a phone): the face joins the name's line and the words take the whole width. */
+@container chat-list (max-width: 479px) {
+  .message:not(.own) {
+    --msg-portrait: 24px;
+    column-gap: 0;
+  }
+
+  .message:not(.own) > .message-main {
+    grid-column: 1 / -1;
+  }
+
+  .message:not(.own)[data-first] > .message-main > .message-head {
+    box-sizing: border-box;
+    margin-bottom: var(--space-1);
+    padding-left: calc(var(--msg-portrait) + var(--space-2));
+  }
 }
 
-button.message-vis:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -2px;
+/* ---- the time, Reply and More: on hover, on keyboard focus, after a tap (.is-open, chat-list.js) and while More's menu is open.
+   They sit on the message's top edge, over nothing it says, and take no click while they do not show. ---- */
+.message-acts {
+  position: absolute;
+  top: calc(-1 * var(--space-5));
+  right: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-left: var(--space-2);
+  border: 1px solid var(--edge-hairline);
+  border-radius: var(--radius-medium);
+  background: var(--surface-menu);
+  box-shadow: var(--shadow-1);
+  opacity: 0;
+  pointer-events: none;
 }
 
-span.message-vis {
-  cursor: default;
+/* The first of a run has its time by the name already. */
+.message[data-first]:not(.own) > .message-main > .message-acts {
+  top: calc(-1 * var(--space-2));
+  padding-left: 0;
+}
+
+.message[data-first]:not(.own) .message-acts > .message-when {
+  display: none;
+}
+
+.message:is(.is-open, :has(:focus-visible), :has(> .message-main > .message-acts > [aria-expanded="true"])) > .message-main > .message-acts {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Not on a phone, where a tap leaves a hover behind it. */
+@media not all and (hover: none) and (pointer: coarse) {
+  .message:hover > .message-main > .message-acts {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+/* A touch screen: the buttons are 44px, so they stand above the words. */
+@media (pointer: coarse) {
+  .message > .message-main > .message-acts {
+    top: auto;
+    bottom: calc(100% - var(--space-1));
+  }
+
+  .message[data-first]:not(.own) > .message-main > .message-acts {
+    top: calc(-1 * var(--space-4));
+    bottom: auto;
+  }
 }
 
 /* ---- the body ---- */
 .message-body {
+  box-sizing: border-box;
   min-width: 0;
+  max-width: 100%;
   background: none;
   font-size: var(--text-14);
-  line-height: 20px;
+  line-height: 22px;
+}
+
+/* An import and what was read are rows to go through: the whole width. */
+.message:is(.chat-import-msg, .chat-read-msg) > .message-main > .message-body {
+  width: 100%;
+}
+
+.message.own > .message-main > .message-body {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-large);
+  background: var(--surface-chat-own);
+}
+
+/* A picture is its own shape: no bubble round it. */
+.message.own[data-pic] > .message-main > .message-body {
+  padding: 0;
+  background: none;
 }
 
 /* Not sent (plan-phone-experience.md, decision 15; plan-phone-app.md, decision 21): a message that failed to send stays at the end of the
-   list, its words a step quieter (data-unsent on the .message), with a line at the end of its body: the reason (.message-unsent-word, its
-   icon and word in the danger text colour) and Send again (a small Secondary button). No colour on the message's edge. */
-.message[data-unsent] > .message-body { color: var(--text-muted); }
+   list (data-unsent on the .message), with a line under its bubble: Not sent (.message-unsent-word, its icon and word in the danger text
+   colour), why when it is known (.message-unsent-why) and Send again (a small Secondary button). */
 .message-unsent {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-3);
-  margin-top: var(--space-2);
+  margin-top: var(--space-1);
   white-space: normal;
 }
+.message.own .message-unsent { justify-content: flex-end; text-align: right; }
 .message-unsent-word {
   display: inline-flex;
   align-items: center;
@@ -5082,6 +5222,15 @@ span.message-vis {
   color: var(--status-danger-text);
   font-size: var(--text-13);
   font-weight: var(--weight-medium);
+}
+.message-unsent-why {
+  order: 1; /* under the word and the button */
+  flex-basis: 100%;
+  min-width: 0;
+  color: var(--msg-meta);
+  font-size: var(--text-12);
+  line-height: 16px;
+  overflow-wrap: anywhere;
 }
 
 .message .text {
@@ -5115,12 +5264,16 @@ span.message-vis {
   text-decoration: underline;
 }
 
+/* In your bubble the link colour is too faint in some themes: the words' own, underlined. */
+.message.own .text a:not(:is(.chat-object, .chat-link) *) {
+  color: inherit;
+}
+
 .message .text img:not(:is(.chat-object, .chat-link) *) {
   display: block;
   max-width: 100%;
   max-height: 240px;
-  margin-top: var(--space-0);
-  border-radius: var(--radius-small);
+  border-radius: var(--radius-large);
   cursor: zoom-in;
 }
 
@@ -5155,10 +5308,12 @@ span.message-vis {
   background: none;
 }
 
-/* A quote: a nested neutral fill with the small corner, not a rule. The AI answer's question is one line. */
+/* A quote: a nested neutral fill with the small corner, not a rule, as wide as its words. The AI answer's question is one line. */
 .message-quote,
 .message .text blockquote {
   box-sizing: border-box;
+  width: fit-content;
+  max-width: 100%;
   margin: 0 0 var(--space-2);
   padding: var(--space-1) var(--space-2);
   border: 0;
@@ -5177,6 +5332,16 @@ span.message-vis {
 
 .message .text blockquote {
   margin: var(--space-1) 0;
+}
+
+.message .text blockquote:first-child {
+  margin-top: 0;
+}
+
+/* A reply's quote: who said it, on a line of its own. */
+.message .text blockquote > b:first-child {
+  display: block;
+  font-weight: var(--weight-strong);
 }
 
 /* ---- the composer's field: the Fields text area, one line to start, five at most, then it scrolls ---- */

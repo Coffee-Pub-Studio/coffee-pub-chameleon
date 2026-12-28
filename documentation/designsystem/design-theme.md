@@ -143,7 +143,7 @@ Eight named colours mark what a message or a module is from: a module's own colo
 
 **The brand name.** The product's name in the start page's header and in the top bar's lockup is drawn in `--ink-brand`, a theme role (the accent until a theme sets it; Chameleon sets coral). It is for large text only, 24 px and up (a lockup marked `data-size="large"`), never body text. The start page does not read it: it has its own palette (below). `--brand-coral` is removed.
 
-`data-tint="<name>"` on an element sets `--tint` to that token. A tint colours an icon and a thin edge only (a message's 3-pixel left edge and its portrait's icon, a module's icon in its titlebar and the Layout menu); text and backgrounds keep their usual tokens. The tokens are in `public/style.css` and in `/sdk/host.css`, so a module's page has them too.
+`data-tint="<name>"` on an element sets `--tint` to that token. A tint colours an icon and a thin edge only (a message's portrait and its icon, a module's icon in its titlebar and the Layout menu); text and backgrounds keep their usual tokens. The tokens are in `public/style.css` and in `/sdk/host.css`, so a module's page has them too.
 
 **Phase colours.** Each phase has its own colour, `color`, a `#rrggbb` the owner sets on the template's Phases page with the colour picker ([plan-colour-picker](../plans/plan-colour-picker.md), decision 32). A phase with none takes the colour its place in the template's list gives, in this order: blue, green, teal, purple, orange, pink, yellow, red, and round again after the eighth (`Phases.colorOf()` and `COLORS` in `public/phases.js`). The same phase has the same colour in the status strip, the timeline sheet, Set up's phase rows, Budget's chart (each band's `color`) and a module that draws `host.util.phaseTimeline()`'s bands (each band's `color` is the colour). A phase's colour is a fill and a dot, never a coloured border (Thomas, 2026-10-14: "no colored borders"): a band is a wash of `var(--tint)` mixed into transparent (`color-mix(in srgb, var(--tint) 22%, transparent)` ahead of today, 12% behind it, and a stronger mix of 50% with `--header-bg` for today's band) inside a neutral `--border` edge; the dot beside the phase chip is solid `var(--tint)`; and in the timeline sheet a band has a 4px top edge in the tint with a 16% wash. The colour never carries the meaning alone: every band is named, and today's band says "now".
 
@@ -379,7 +379,7 @@ A person with no profile photo, and a guest, get a picture the server draws as a
 
 **The default theme** is Chameleon, named by the product's short name. It is the Coffee Pub studio's design system read into the theme roles (`DEFAULT_THEME` in `server/store.js`): cream, navy and teal, with coral for the lockup's second word. The dark set is the navy ground (`#0e1a2b`) with cream ink and a teal accent (`#5cc8cf`); it is also the palette `public/style.css` starts from (`tools/check-theme.mjs` holds the two equal). The light set is the studio's page: a cream ground, white panels, cards, menus and fields on a tan hairline, teal (`#0b757e`, darkened from `#0b7a84` so it reaches 4.5:1 on the brand zone and a chosen row; the light gold is `#8b6c2c` and the light green `#2e7d75`, for the same reason) only on primary buttons, a switch that is on, the focus ring and links. It is the theme a server with no saved theme sends. Titles and heading icons are ink, not teal; the accent stays on actions. **Strong Coffee**, the default before, is now one of the built-in themes, unchanged, beside Calming Teal and Burnt Orange. The Design System pages list Chameleon first.
 
-**Light mode is designed, not inverted.** Every neutral wash (a hover, a press, a card's head band, a track) is mixed from one ink, so in Chameleon's light set they read as cream and sand, never grey. Soft tints mark the eight tones, a chat message sits on a white card, and the icons are ink navy, turning teal on hover. The text colours are checked against their surfaces by `tools/check-theme-contrast.mjs`.
+**Light mode is designed, not inverted.** Every neutral wash (a hover, a press, a card's head band, a track) is mixed from one ink, so in Chameleon's light set they read as cream and sand, never grey. Soft tints mark the eight tones, your own chat bubble is a warm sand, and the icons are ink navy, turning teal on hover. The text colours are checked against their surfaces by `tools/check-theme-contrast.mjs`.
 
 **The optional roles** below are set in the theme editor on Manage > Theme. Each follows the base colours until a theme sets it (**Auto**), so a theme that never touches one keeps working. They are stored and sent like the others (`THEME_OPTIONAL` in `server/store.js`; the Auto formulas are in `public/theme-colour.js`).
 
@@ -392,7 +392,7 @@ A person with no profile photo, and a guest, get a picture the server draws as a
 | `ink-neutral` | Neutral wash ink (hover, press, quiet fills) | The ink every neutral wash is mixed from. Auto is the text colour. |
 | `tone-gold`, `tone-blue`, `tone-green`, `tone-teal`, `tone-purple`, `tone-red`, `tone-orange`, `tone-pink` | Tone: gold, and so on (eight rows) | The eight colours that tint modules, phases and kinds (`--tint-*` follow them). They are also the quick picks for a project's colour and its default until someone picks one; a colour picked for a project does not follow them afterwards. Auto is the Tints table above. |
 | `icon-bar` | Top bar icons | The icons and links in the top bar. Auto is the bar text at 75%. |
-| `surface-message` | Chat message background | A chat message's box. Auto is a 5% wash of the neutral ink. |
+| `surface-message` | Chat message background | Nothing at the moment: it was the box of a chat message, and Chat's messages have none now ("Chat messages" below). Auto is a 5% wash of the neutral ink. |
 
 Removed: nothing a theme file holds. A theme saved before these roles keeps working, since each is optional.
 
@@ -439,6 +439,18 @@ The shared outline (`host.ui.outline`, [api-module-sdk](../api/api-module-sdk.md
 ## The switch
 
 A view or filter switch (**Month | Week | Day | Agenda**, **Open | Done | All**, **All | Private | Public**) is one row of segments, each an icon beside its word, the chosen one marked. It is one radio group: the row is `role="radiogroup"`, each segment `role="radio"` with `aria-checked` (not `aria-pressed`), and only the chosen segment is a Tab stop. The arrow keys move to the next segment and choose it, **Home** and **End** go to the first and last, **Space** and **Enter** choose, and **Tab** leaves the row. The same switch (`.mf-switch`) is used by the module frame's view switch, Chat's **Discussion | Assistant** and a choice in a form (the Planner's **How you get there**); the keyboard is one listener in `public/sdk/host.js` (`hostSwitch.keydown`, `hostSwitch.rove`). When the row is too narrow for the words, every segment shows its icon only (`.tb-tabs-compact`), and the word stays the tooltip and the accessible name; a segment with no icon always shows its word. It takes its colours from the tokens above and needs no tokens of its own. The rules are in `public/style.css` for the app's pages and in `public/sdk/host.css` for a module's (`.tb-tabs`, `.tb-tab`, `.tb-tab-glyph`, `.tb-tab-word`, `.tb-tabs-compact`); a module draws one with `host.ui.viewSwitch` ([api-module-sdk](../api/api-module-sdk.md)) and never sizes it, which `tools/check-switches.mjs` holds.
+
+## Chat messages
+
+Chat is laid out as **Page** (Thomas, 2026-12-28): option B of the three on `public/design-system/options-chat-layout.html`, which stays as the record of what was chosen from. The rules are the Chat block of `public/sdk/system.css`; `frameMessage` in `public/space.js` draws a message, and `public/chat-list.js` finds the runs and the days. The Design System shows it under Content, "Chat messages".
+
+- **Sides.** Your own messages are on the right in a quiet bubble (`--surface-chat-own`, 28% of the wash ink over the window; `--radius-large`), with no name or face drawn; the name stays for a screen reader. Everyone else's are on the left, plain words on the page with a face, a name and a time.
+- **Runs.** Messages from one person at most 5 minutes apart are joined: the face and the name once, 8px between them, 24px before the next speaker. A command or an AI answer stands alone.
+- **Lines.** A day (**Today**, **Yesterday**, a date) and **You opened Chat** are a small word in the middle, with no rule.
+- **Reply and More** show on hover, on keyboard focus and after a tap, on the message's top edge with its time; each is 44px on a touch screen. Share and Make private are in More.
+- **Who sees it.** Only a shared answer carries the people icon.
+- **Not sent** is a line under the bubble: the word, **Send again**, and why when it is known.
+- **Widths.** The list is a container (`chat-list`). Under 480px the face (28px, then 24px) joins the name's line and the words take the whole width; in a wide chat the talk keeps to 680px, centred. Your bubble is at most 82% of the column and 520px.
 
 ## Choice rows and the on and off switch
 

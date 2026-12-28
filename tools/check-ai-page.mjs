@@ -588,8 +588,8 @@ async function main() {
       await t.typeInto('#chat-input', 'FAILME please');
       await t.key('Enter');
       for (let i = 0; i < 40 && !(await t.eval(`document.querySelectorAll('#messages .chat-failed').length`)); i += 1) await sleep(250);
-      const failed = await t.eval(`(() => { const m = document.querySelector('#messages .chat-failed'); const i = document.getElementById('chat-input'); return m ? { text: m.querySelector('.chat-failed-line')?.textContent, why: m.querySelector('.chat-failed-why')?.textContent, again: [...m.querySelectorAll('button')].some((b) => b.textContent === 'Send again'), value: i.value, disabled: i.disabled, pending: document.querySelectorAll('#messages .chat-pending').length } : null; })()`);
-      expect(failed && failed.text === 'Failed to send "FAILME please"' && failed.why && !/^HTTP \d+$/.test(failed.why) && failed.again, `a failed send does not show the words, why and Send again (${JSON.stringify(failed)})`);
+      const failed = await t.eval(`(() => { const m = document.querySelector('#messages .chat-failed'); const i = document.getElementById('chat-input'); return m ? { text: m.querySelector('.message-body')?.textContent, said: m.querySelector('.message-unsent-word')?.textContent, why: m.querySelector('.message-unsent-why')?.textContent, again: [...m.querySelectorAll('button')].some((b) => b.textContent === 'Send again'), value: i.value, disabled: i.disabled, pending: document.querySelectorAll('#messages .chat-pending').length } : null; })()`);
+      expect(failed && failed.text === 'FAILME please' && failed.said === 'Not sent' && failed.why && !/^HTTP \d+$/.test(failed.why) && failed.again, `a failed send does not show the words, why and Send again (${JSON.stringify(failed)})`);
       expect(failed && failed.value === '' && !failed.disabled && failed.pending === 0, `after a failed send the box is not usable (${JSON.stringify(failed)})`);
       await snap(t, 'chat-failed');
       const sentBefore = await t.eval('window.__sent.length');

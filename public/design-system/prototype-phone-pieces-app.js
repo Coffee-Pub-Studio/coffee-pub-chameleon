@@ -155,22 +155,22 @@ function daysSheet() {
 }
 
 // ---- Chat, with a message that was not sent (system.css: the Chat block's .message, data-unsent and .message-unsent) ----
-function message(name, ini, time, words, { own = false, unsent = false } = {}) {
-  const body = el('div', 'message-body text', {}, [el('p', '', { text: words })]);
-  if (unsent) body.append(el('div', 'message-unsent', {}, [el('span', 'message-unsent-word', {}, [ico('circle-exclamation'), el('span', '', { text: 'Not sent' })]), textBtn('Send again', 'btn-small', 'rotate-right')]));
-  return el('div', `message${own ? ' own' : ''}`, { 'data-unsent': unsent || null }, [
-    el('div', 'message-head', {}, [el('span', 'message-head-side', {}, [el('span', 'message-portrait', { 'aria-hidden': 'true', text: ini }), el('span', 'message-name', { text: name }), el('span', 'message-dash', { 'aria-hidden': 'true', text: '–' }), el('span', 'message-when', { text: time })])]),
-    body,
+function message(name, ini, time, words, { first = '', own = false, unsent = false } = {}) {
+  const main = el('div', 'message-main', {}, [
+    el('div', 'message-head', {}, [el('span', 'message-name', { text: name }), el('span', 'message-when', { text: time })]),
+    el('div', 'message-body text', {}, [el('p', '', { text: words })]),
   ]);
+  if (unsent) main.append(el('div', 'message-unsent', {}, [el('span', 'message-unsent-word', {}, [ico('circle-exclamation'), el('span', '', { text: 'Not sent' })]), textBtn('Send again', 'btn-small', 'rotate-right')]));
+  return el('div', `message${own ? ' own' : ''}`, { 'data-first': first, 'data-unsent': unsent || null }, [el('span', 'message-portrait', { 'aria-hidden': 'true', text: ini }), main]);
 }
 function chatView() {
-  const msgs = el('div', 'ph-msgs', { role: 'log', 'aria-label': 'Messages' }, [
-    message('Sam Okafor', 'S', '9:12', 'Tram 28 is packed, walking instead.'),
+  const msgs = el('div', 'messages', { role: 'log', 'aria-label': 'Messages' }, [
+    message('Sam Okafor', 'S', '9:12', 'Tram 28 is packed, walking instead.', { first: 'top' }),
     message('Ana Costa', 'A', '9:14', 'Meet at the museum door at ten?'),
     message('Mia Alvarez', 'M', '9:20', 'Yes, see you there. I have the tickets.', { own: true, unsent: true }),
   ]);
   const field = el('textarea', 'ph-compose-field', { rows: 1, placeholder: 'Send a message', 'aria-label': 'Message', enterkeyhint: 'send' });
-  return el('main', 'ph-view', { 'aria-label': 'Chat' }, [el('section', 'ph-chat', {}, [msgs, el('div', 'ph-compose', {}, [field, el('button', 'btn btn-primary ph-send', { type: 'button' }, [ico('paper-plane'), el('span', '', { text: 'Send' })])])])]);
+  return el('main', 'ph-view', { 'aria-label': 'Chat' }, [el('section', 'ph-chat chat', {}, [msgs, el('div', 'ph-compose', {}, [field, el('button', 'btn btn-primary ph-send', { type: 'button' }, [ico('paper-plane'), el('span', '', { text: 'Send' })])])])]);
 }
 
 // ---- the states ----
