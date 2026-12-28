@@ -100,6 +100,14 @@ export function shouldAutoJoin({ setting = false, inCall = false, canJoin = fals
   return setting === true && !inCall && Boolean(canJoin) && !aside && !left;
 }
 
+// What a person on a call is asked when they move to another space themselves (plan-call-on-move.md): null, no question (not on a
+// call, or already there: `same`), else { join }: 'join' when somebody is on that call, 'start' when nobody is, '' when they may
+// not join it (`mayJoin`), so only Leave the call and Stay here are offered.
+export function moveCallOffer({ inCall = false, same = false, mayJoin = false, running = false } = {}) {
+  if (!inCall || same) return null;
+  return { join: !mayJoin ? '' : running ? 'join' : 'start' };
+}
+
 // What Set up says a new person sees open, read only, in plain words (plan-layout-picker.md, step 3): the template's
 // layout (`layout`, { shape, areas }) as its shape and the modules in it, else, with none, what the product opens (the
 // chat and the modules on here). `nameOf(id)` is the name a person reads; `groupOf(id)` the id whose name an id sits

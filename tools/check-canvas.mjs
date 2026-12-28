@@ -94,7 +94,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   const copy = path.join(tmp, 'opens-with.mjs');
   fs.copyFileSync(path.join(ROOT, 'public/opens-with.js'), copy);
   fs.copyFileSync(path.join(ROOT, 'public/layout-ids.js'), path.join(tmp, 'layout-ids.js')); // the one list of fixed layouts, imported from beside it
-  const { whatOpens, conferenceAllowed, layoutLine, shouldAutoJoin, firstVisitLayout, firstVisitShape } = await import(pathToFileURL(copy).href);
+  const { whatOpens, conferenceAllowed, layoutLine, shouldAutoJoin, moveCallOffer, firstVisitLayout, firstVisitShape } = await import(pathToFileURL(copy).href);
   fs.rmSync(tmp, { recursive: true, force: true });
   // GitHub #199: entering joins the call by itself only with the environment's setting on, out of the call, where Join
   // the call would show, not in an aside, and not for a person who left the call since they entered.
@@ -111,6 +111,20 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
     ['nothing given: no join', undefined, false],
   ]) {
     if (shouldAutoJoin(input) !== want) fail('public/opens-with.js', `shouldAutoJoin, ${name}: got ${shouldAutoJoin(input)}, want ${want}`);
+  }
+  // GitHub #1929 (plan-call-on-move.md, phase 1): what a person on a call is asked when they move to another space themselves.
+  const moveBase = { inCall: true, same: false, mayJoin: true, running: true };
+  for (const [name, input, want] of [
+    ['somebody on that call: Join', moveBase, { join: 'join' }],
+    ['nobody on it: Start', { ...moveBase, running: false }, { join: 'start' }],
+    ['may not join it: no third choice', { ...moveBase, mayJoin: false }, { join: '' }],
+    ['may not join it, and nobody on it: no third choice', { ...moveBase, mayJoin: false, running: false }, { join: '' }],
+    ['not on a call: no question', { ...moveBase, inCall: false }, null],
+    ['not on a call, nobody there: no question', { ...moveBase, inCall: false, running: false }, null],
+    ['the space they are in: no question', { ...moveBase, same: true }, null],
+    ['nothing given: no question', undefined, null],
+  ]) {
+    if (JSON.stringify(moveCallOffer(input)) !== JSON.stringify(want)) fail('public/opens-with.js', `moveCallOffer, ${name}: got ${JSON.stringify(moveCallOffer(input))}, want ${JSON.stringify(want)}`);
   }
   const everyone = () => true;
   const noConference = (id) => id !== 'conference';
@@ -1274,13 +1288,14 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   // Entering a space never joins the call, for members and guests alike (Thomas, 2026-09-30): the conference shows
   // "Not in a call", and only a click joins (the green phone or "Join the call", both through phoneButton()). The one
   // other way on (Thomas, 2026-09-30, "Pull keeps you on the call"): a pull (into an aside, or back) while on the call
-  // moves the call with you: reconnectTo(..., { keepCall: true }) reads inCall before it leaves, and hands
+  // moves the call with you, and (Thomas, 2026-12-27, "Ask each time"; plan-call-on-move.md) a move of my own where I
+  // answered Join the call there: reconnectTo(..., { keepCall: true }) reads inCall before it leaves, and hands
   // join() and enterSpace() `joinCall`, false unless so, which alone starts the call there (joinTheCall(), which
   // is still startCall()). The space bar's Join the call (GitHub #165) is a click too, through joinTheCall().
   // Entering connects to no call service at all (plan-realtime-optional-livekit.md, step 5): only startCall() does.
   const setup = spaceJs.slice(spaceJs.indexOf('function enterSpace('), spaceJs.indexOf('\n}\n', spaceJs.indexOf('function enterSpace(')) + 3);
   if (!setup.includes('canvas.restore(')) fail('public/space.js', 'enterSpace() must open what the space starts with (canvas.restore())');
-  if (!/^function enterSpace\(\{ joinCall = false \} = \{\}\)/m.test(spaceJs)) fail('public/space.js', 'enterSpace() joins only when told to (joinCall, false unless so)');
+  if (!/^function enterSpace\(\{ joinCall = false, muted = false \} = \{\}\)/m.test(spaceJs)) fail('public/space.js', 'enterSpace() joins only when told to (joinCall, false unless so)');
   const connects = [...spaceJs.matchAll(/^.*\bcall\.connect\(.*$/gm)].map((m) => m[0].trim());
   const startBody = spaceJs.slice(spaceJs.indexOf('async function startCall('), spaceJs.indexOf('\n}\n', spaceJs.indexOf('async function startCall(')));
   if (connects.length !== 1 || !startBody.includes(connects[0])) fail('public/space.js', `only startCall() connects to the call service (found ${JSON.stringify(connects)})`);
@@ -1289,8 +1304,9 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   // GET /api/spaces/:id/look), asked through autoJoinOnEntry() (shouldAutoJoin, opens-with.js) in the same function, so it is the same
   // join (joinTheCall), with the microphone and camera off (quietJoin), or Join the call where the browser needs a tap first.
   const JOIN_LINE = 'else if (autoJoinOnEntry()) {';
+  const JOIN_TOLD = 'if (joinCall) { quietJoin = muted; joinTheCall(); }'; // muted before, muted on the new call (Thomas, 2026-12-27)
   const setupRest = setup.slice(0, setup.indexOf(JOIN_LINE));
-  if (!setup.includes('if (joinCall) joinTheCall();') || !setup.includes(JOIN_LINE) || /startCall|joinTheCall|joinOnShow|callStarting|autoJoinOnEntry\(\)/.test(setupRest.replace('if (joinCall) joinTheCall();', ''))) fail('public/space.js', 'entering a space (enterSpace) must never join the call by itself, only a pull that moves the call or the space\'s own setting (if (joinCall) joinTheCall(); else if (autoJoinOnEntry()) {...})');
+  if (!setup.includes(JOIN_TOLD) || !setup.includes(JOIN_LINE) || /startCall|joinTheCall|joinOnShow|callStarting|autoJoinOnEntry\(\)/.test(setupRest.replace(JOIN_TOLD, ''))) fail('public/space.js', 'entering a space (enterSpace) must never join the call by itself, only a move told to join (a pull, my own answer) or the space\'s own setting (if (joinCall) {...} else if (autoJoinOnEntry()) {...})');
   if (!/const autoJoinOnEntry = \(\) => shouldAutoJoin\(\{ setting: spaceCall\?\.joinOnEntry, inCall, canJoin: joinCallWanted\(\), aside: inAside\(\), left: leftCall \}\);/.test(spaceJs)) fail('public/space.js', 'autoJoinOnEntry() asks shouldAutoJoin with the space\'s own joinOnEntry (from its look), inCall, Join the call\'s own rule (joinCallWanted), the aside and leftCall');
   if (!/browserNeedsTap\(\)\) askForTap\(\);\n    else \{ quietJoin = true; joinTheCall\(\); \}/.test(setup)) fail('public/space.js', 'joining on entry asks for a tap where the browser needs one (askForTap), else joins with the microphone and camera off (quietJoin)');
   if (!/const quiet = quietJoin;/.test(spaceJs) || !/\} else try \{\n      const track = await openMic\(\);/.test(spaceJs)) fail('public/space.js', 'a quiet join (joining on entry) opens no microphone: startCall() skips openMic() when `quiet`');
@@ -1304,19 +1320,38 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   if (!/if \(!pull\) leftCall = false;/.test(spaceJs) || !/leftCall = false; \/\/ a fresh entry/.test(spaceJs)) fail('public/space.js', 'entering again (join() not as a pull, joinAsGuest()) clears leftCall');
   if (/setAttributes\(/.test(spaceJs)) fail('public/space.js', 'no call attributes: being at the call service is being on the call, and away is said on the live stream');
   if (/joinOnShow/.test(spaceJs)) fail('public/space.js', 'no joinOnShow: entering a space never joins the call');
-  if (!/async function join\(spaceId = 'lobby', \{ joinCall = false, pull = false \} = \{\}\)/.test(spaceJs)) fail('public/space.js', 'join() joins the call only when told to (joinCall, false unless so; pull says it is not the person entering again)');
+  if (!/async function join\(spaceId = 'lobby', \{ joinCall = false, muted = false, pull = false \} = \{\}\)/.test(spaceJs)) fail('public/space.js', 'join() joins the call only when told to (joinCall, false unless so; pull says it is not the person entering again)');
   const joinCallers = [...spaceJs.matchAll(/\bjoin\([^)]*joinCall[^)]*\)/g)].map((m) => m[0]).filter((c) => !c.startsWith('join(spaceId = '));
   const reconnect = spaceJs.slice(spaceJs.indexOf('async function reconnectTo('), spaceJs.indexOf('\n}\n', spaceJs.indexOf('async function reconnectTo(')));
   if (joinCallers.length !== 1 || !reconnect.includes(joinCallers[0])) fail('public/space.js', `only reconnectTo() may ask join() to join the call (found ${JSON.stringify(joinCallers)})`);
   if (!/const stayOnCall = Boolean\(keepCall\) && inCall;/.test(reconnect) || reconnect.indexOf('stayOnCall =') > reconnect.indexOf('leaveSpaceNow(')) fail('public/space.js', 'reconnectTo() keeps the call only for a pull, and only when I was on it (read before leaving)');
-  if (!reconnect.includes('{ joinCall: stayOnCall, pull: true }')) fail('public/space.js', 'reconnectTo() tells join() it is a pull, so a person who left the call is not joined again by the setting');
+  if (!/const muted = inCall && !prefs\.ptt && !call\.localParticipant\.isMicrophoneEnabled;/.test(reconnect) || reconnect.indexOf('muted =') > reconnect.indexOf('leaveSpaceNow(')) fail('public/space.js', 'reconnectTo() carries a microphone that was off to the new call (read before leaving)');
+  if (!reconnect.includes('{ joinCall: stayOnCall || joinCall, muted, pull: true }')) fail('public/space.js', 'reconnectTo() tells join() it is a pull, so a person who left the call is not joined again by the setting');
   // Which moves are pulls: in and out of an aside, never going somewhere myself (an invitation, the dashboard, a pop-out).
   const keepers = [...spaceJs.matchAll(/^.*reconnectTo\(.*\{ keepCall: true \}.*$/gm)].length;
   if (keepers !== 6) fail('public/space.js', `a pull keeps the call: the aside's pull (an owner's, a peer's), following back, the recall's countdown, pullAside and Rejoin call (found ${keepers})`);
-  for (const fn of ['async function joinInvitedSpace(', 'async function openInSpace(']) {
-    const body = spaceJs.slice(spaceJs.indexOf(fn), spaceJs.indexOf('\n}\n', spaceJs.indexOf(fn)));
-    if (/keepCall/.test(body)) fail('public/space.js', `${fn.replace('async function ', '').replace('(', '()')} goes somewhere myself: it never joins the call`);
+  // Going somewhere myself never joins by itself: the three movers ask moveCallChoice() before they change anything, stop on
+  // 'stay', and move with moveToSpace() alone, which joins only on the answer 'join'.
+  const bodyOf = (fn) => { const at = spaceJs.indexOf(fn); return at < 0 ? '' : spaceJs.slice(at, spaceJs.indexOf('\n}\n', at)); };
+  for (const fn of ['async function enterFromCard(', 'async function joinInvitedSpace(', 'async function openInSpace(']) {
+    const body = bodyOf(fn);
+    const name = fn.replace('async function ', '').replace('(', '()');
+    if (/keepCall|joinCall|joinTheCall|startCall|reconnectTo\(|\bjoin\(/.test(body)) fail('public/space.js', `${name} goes somewhere myself: it never joins the call by itself, and moves with moveToSpace() alone`);
+    const asked = body.search(/const answer = await moveCallChoice\(spaceId\);[^\n]*\n  if \(answer === 'stay'\) return;\n/);
+    if (asked < 0) fail('public/space.js', `${name} asks moveCallChoice() and stops on 'stay'`);
+    const first = ['landOn =', 'canvas.requestOpen(', 'closeOverlay(', 'hidePlace(', 'moveToSpace('].map((what) => body.indexOf(what)).filter((at) => at >= 0);
+    if (!body.includes('moveToSpace(spaceId, answer)') || Math.min(...first) < asked) fail('public/space.js', `${name} changes nothing before the question is answered`);
   }
+  if ((spaceJs.match(/await moveCallChoice\(/g) || []).length !== 3) fail('public/space.js', 'moveCallChoice() is asked by the three ways of moving myself, once each');
+  const moveTo = bodyOf('function moveToSpace(');
+  if (!/if \(answer === 'leave'\) leftCall = true;/.test(moveTo) || !moveTo.includes("reconnectTo(spaceId, '', { joinCall: answer === 'join' })")) fail('public/space.js', "moveToSpace(): 'leave' marks leftCall (Join on entry leaves them out), and only 'join' joins the call there");
+  // Who tells reconnectTo() to join: the answer, and a private conversation of my own (a call and nothing else), whose join the server is asked first.
+  const tellers = [...spaceJs.matchAll(/^.*\breconnectTo\(.*joinCall.*$/gm)].map((m) => m[0].trim()).filter((l) => !l.startsWith('async function reconnectTo('));
+  const priv = bodyOf('async function joinPrivate(');
+  if (tellers.length !== 2 || !priv.includes("await reconnectTo(spaceId, '', { joinCall: true });")) fail('public/space.js', `only moveToSpace() and joinPrivate() tell reconnectTo() to join (found ${JSON.stringify(tellers)})`);
+  if (!/^\s*if \(!inCall\) return joinInvitedSpace\(spaceId\);/m.test(priv) || !(priv.indexOf("api('POST', '/api/call/join', { space: spaceId })") > -1 && priv.indexOf("'/api/call/join'") < priv.indexOf('reconnectTo('))) fail('public/space.js', 'joinPrivate() joins only for someone on a call, and asks the server before leaving it');
+  const question = bodyOf('async function moveCallChoice(');
+  if (/reconnectTo|leaveSpaceNow|stopCall|landOn|leftCall|localStorage|sessionStorage/.test(question) || !/moveCallOffer\(/.test(question) || !question.includes("api('POST', '/api/call/join', { space: spaceId })")) fail('public/space.js', 'moveCallChoice() only asks: it moves nothing and remembers nothing, and a join is asked of the server while still on the old call');
   const callers = [...spaceJs.matchAll(/^.*\bstartCall\(\).*$/gm)].map((m) => m[0].trim()).filter((line) => !line.startsWith('//') && !line.startsWith('async function startCall('));
   const inPhone = spaceJs.slice(spaceJs.indexOf('function phoneButton('), spaceJs.indexOf('async function toggleMic('));
   const linesOf = (text) => text.split('\n').map((l) => l.trim()); // whole lines: one caller's line may hold another's
@@ -1329,7 +1364,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   // (plan-project-dashboard.md, step 5), nothing else.
   if (!/^function joinTheCall\(\) \{\n  if \(!canvas\.showBuiltin\('conference'\)\) return;\n  startCall\(\)/m.test(spaceJs)) fail('public/space.js', 'joinTheCall() shows the conference (canvas.showBuiltin) and then joins (startCall)');
   const sharedCallers = [...spaceJs.matchAll(/^.*\bjoinTheCall\(\).*$/gm)].map((m) => m[0].trim()).filter((line) => !line.startsWith('//') && !line.startsWith('function joinTheCall('));
-  if (sharedCallers.length !== 5 || !sharedCallers.includes('if (target.join) { if (phoneWidth()) hideDashboard(); joinTheCall(); return; } // a phone\'s call is the canvas\'s view') || !sharedCallers.some((l) => l.startsWith('tapToast = actionToast(') && l.includes("onAction: () => { joinTheCall(); }")) || !sharedCallers.includes('if (joinCall) joinTheCall();') || !sharedCallers.includes('else { quietJoin = true; joinTheCall(); }') || !sharedCallers.some((l) => l.startsWith('joinCallButton.addEventListener('))) fail('public/space.js', `joinTheCall() is called from enterSpace() (a pull, or the setting), the space bar's Join the call, the tap notice's Tap to join and the Dashboard's Join alone (found ${JSON.stringify(sharedCallers)})`);
+  if (sharedCallers.length !== 5 || !sharedCallers.includes('if (target.join) { if (phoneWidth()) hideDashboard(); joinTheCall(); return; } // a phone\'s call is the canvas\'s view') || !sharedCallers.some((l) => l.startsWith('tapToast = actionToast(') && l.includes("onAction: () => { joinTheCall(); }")) || !sharedCallers.includes(JOIN_TOLD) || !sharedCallers.includes('else { quietJoin = true; joinTheCall(); }') || !sharedCallers.some((l) => l.startsWith('joinCallButton.addEventListener('))) fail('public/space.js', `joinTheCall() is called from enterSpace() (a pull, or the setting), the space bar's Join the call, the tap notice's Tap to join and the Dashboard's Join alone (found ${JSON.stringify(sharedCallers)})`);
   const confDef = spaceJs.slice(spaceJs.indexOf("id: 'conference',"), spaceJs.indexOf("$('conf-close').addEventListener"));
   if (/startCall/.test(confDef)) fail('public/space.js', 'showing the conference (its onChange) must never join the call');
 }
@@ -1347,7 +1382,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   const at = (s) => start.indexOf(s);
   if (at("'/api/call/join'") < 0 || at("'/api/call/join'") > at('inCall = true') || at("'/api/call/join'") > at('openMic(')) fail('public/space.js', 'startCall() must ask POST /api/call/join before it joins or asks for the microphone');
   const refused = start.slice(at("'/api/call/join'"), at('inCall = true'));
-  if (!/catch \(err\) \{[^}]*setJoinProblem\(err\.status && err\.serverSaid \? err\.message :[^}]*return;/.test(refused)) fail('public/space.js', 'a refused join check must say the server\'s own sentence (or a plain one, never "HTTP 500") as an error notice in Chat\'s status line (setJoinProblem) and not join');
+  if (!/catch \(err\) \{[^}]*setJoinProblem\(joinRefusal\(err\)\);[^}]*return;/.test(refused) || !/^const joinRefusal = \(err\) => \(err\.status && err\.serverSaid \? err\.message : 'Could not reach the server/m.test(spaceJs)) fail('public/space.js', 'a refused join check must say the server\'s own sentence (or a plain one, never "HTTP 500") as an error notice in Chat\'s status line (setJoinProblem) and not join');
   const joinProblem = spaceJs.slice(spaceJs.indexOf('function setJoinProblem(text, detail'), spaceJs.indexOf('\n}\n', spaceJs.indexOf('function setJoinProblem(text, detail')));
   if (!/if \(chatInSight\(\)\) chatNotice\(detail \? `\$\{text\} \$\{detail\}` : text, true\);\s*else noticeToast\(text, \{ kind: 'danger', text: detail \}\);/.test(joinProblem)) fail('public/space.js', 'a join that did not go through is said where the person is looking: Chat\'s status line while the chat is in sight, else a toast (QA: on a phone it landed in the hidden Chat panel)');
   const inSight = spaceJs.slice(spaceJs.indexOf('function chatInSight() {'), spaceJs.indexOf('\n}\n', spaceJs.indexOf('function chatInSight() {')));

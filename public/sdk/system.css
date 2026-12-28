@@ -3975,7 +3975,8 @@ dialog.sdk-dialog-confirm:not([open]) { display: none; }
 .sdk-welcome ul { padding-left: 1.25em; }
 .sdk-welcome strong { color: var(--text-primary); }
 .sdk-welcome a { color: var(--text-link); }
-.sdk-dialog-confirm .sdk-dialog-body > p { margin: 0; color: var(--text-muted); overflow-wrap: anywhere; }
+.sdk-dialog-confirm .sdk-dialog-body > p { margin: 0; overflow-wrap: anywhere; }
+.sdk-dialog-confirm .sdk-dialog-body > p:not(.sdk-error) { color: var(--text-muted); } /* a refusal keeps its own colour */
 /* The confirm's list of effects (confirm.js's `list`: one line each with its icon), the same on every page. */
 .sdk-confirm-effects { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 .sdk-confirm-effects > li { display: flex; align-items: flex-start; gap: var(--space-3); overflow-wrap: anywhere; }
@@ -3984,11 +3985,14 @@ dialog.sdk-dialog-confirm:not([open]) { display: none; }
   margin: 0;
   padding: var(--pad-dialog-y) var(--dlg-pad-x) calc(var(--pad-dialog-y) + env(safe-area-inset-bottom, 0px));
 }
+/* More than one yes (confirm.js's `choices`): the buttons stack at full width where they do not fit one line, and always on a phone. */
+.sdk-dialog-confirm[data-choices="stacked"] .sdk-dialog-foot { flex-direction: column; align-items: stretch; }
 @media (max-width: 640px), (pointer: coarse) {
   .sdk-dialog-confirm .sdk-dialog-close::after { content: ""; position: absolute; inset: var(--btn-hit); }
 }
 @media (max-width: 640px) {
   .sdk-dialog-confirm .sdk-dialog-foot > .btn { --btn-h: 44px; }
+  .sdk-dialog-confirm[data-choices] .sdk-dialog-foot { flex-direction: column; align-items: stretch; }
 }
 @media (prefers-reduced-motion: reduce) {
   dialog.sdk-dialog-confirm { transition: none; }
