@@ -916,6 +916,72 @@
     }
   },
   {
+    "name": "studyguide__addPairs",
+    "module": "studyguide",
+    "action": "addPairs",
+    "label": "Add to a deck",
+    "description": "Add more flash cards to a deck you made that nobody has approved yet.",
+    "effect": "write",
+    "input": {
+      "deck": "ref:studyguide:deck",
+      "content": "text"
+    },
+    "clears": [],
+    "schema": {
+      "type": "object",
+      "properties": {
+        "deck": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The number n of a deck shown in this question."
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
+        }
+      },
+      "required": [
+        "deck",
+        "content"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "studyguide__addQuestions",
+    "module": "studyguide",
+    "action": "addQuestions",
+    "label": "Add to a practice test",
+    "description": "Add more questions to a practice test you made that nobody has approved or taken yet.",
+    "effect": "write",
+    "input": {
+      "test": "ref:studyguide:test",
+      "content": "text"
+    },
+    "clears": [],
+    "schema": {
+      "type": "object",
+      "properties": {
+        "test": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The number n of a test shown in this question."
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
+        }
+      },
+      "required": [
+        "test",
+        "content"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "timesheets__updateTime",
     "module": "timesheets",
     "action": "updateTime",
