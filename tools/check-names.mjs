@@ -631,7 +631,7 @@ function callNamesCheck() {
   const hasSpace = (id) => known.has(id);
   test('a space\'s call is its id, an aside\'s is aside-<id>; hosted, <slug>.<id>; nothing named table', () => {
     assert.equal(callName({ spaceId: 'lobby' }), 'lobby');
-    assert.equal(callName({}), 'lobby', 'no space: the Lobby');
+    assert.throws(() => callName({}), /no spaceId/, 'no space: no call, never the Lobby\'s');
     assert.equal(callName({ spaceId: 'keep01' }), 'keep01');
     assert.equal(callName({ spaceId: 'aside22', aside: true }), 'aside-aside22');
     assert.equal(callName({ slug: 'acme', spaceId: 'lobby' }), 'acme.lobby');

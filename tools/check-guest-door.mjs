@@ -503,7 +503,8 @@ try {
     const cookie = sam.cookie;
     assert.equal((await A.call('POST', '/api/call/join', { cookie, body: { space: a.ids.closed } })).status, 404);
     assert.equal((await A.call('POST', '/api/call/join', { cookie, body: { space: 'lobby' } })).status, 404);
-    assert.equal((await A.call('POST', '/api/call/join', { cookie, body: {} })).status, 404, 'says which');
+    const unnamed = await A.call('POST', '/api/call/join', { cookie, body: {} });
+    assert.deepEqual([unnamed.status, unnamed.json.error], [400, "say which space's call to join"], 'says which');
     const open = await A.call('POST', '/api/call/join', { cookie, body: { space: a.ids.open } });
     assert.ok([200, 403, 503].includes(open.status), `open: ${open.status} ${open.text}`);
     assert.equal((await A.call('POST', '/api/call/join', { body: { space: a.ids.open } })).status, 401);
@@ -745,7 +746,7 @@ try {
   const GUEST_ROUTES = {
     'GET /api/guest-door': [200], 'POST /api/guest-door': [201, 400, 403, 409, 429], 'DELETE /api/guest-door': [200],
     'GET /api/spaces/:id/chat': [200], 'POST /api/spaces/:id/chat': [200, 400, 429], 'GET /api/live': [200],
-    'GET /api/presence': [200], 'POST /api/call/join': [200, 403, 404, 503],
+    'GET /api/presence': [200], 'POST /api/call/join': [400],
     // What a guest link's guest reaches the same way (through moduleViewer, the space asked for being one the guest may
     // enter), each answering the guest role's share: read-only lists, the guest's refusals ("Guests can't use AI"), or nothing.
     'GET /api/spaces/:id/tags': [200], 'GET /api/spaces/:id/layouts': [200], 'GET /api/spaces/:id/ai': [200], 'GET /api/spaces/:id/objects/check': [200],
