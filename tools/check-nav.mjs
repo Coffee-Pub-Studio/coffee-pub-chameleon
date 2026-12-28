@@ -549,7 +549,7 @@ test('the tab menu (plan-workspaces.md, decisions 40 and 44; Thomas, 2026-11-24)
     const navSrc = fs.readFileSync(path.join(ROOT, 'public/space-nav.js'), 'utf8');
     assert.match(menuCaretHtml('space-switcher-caret'), /^<i class="fa-solid fa-caret-down fa-fw space-switcher-caret" aria-hidden="true"><\/i>$/, 'the shared caret is the switcher\'s fa-caret-down');
     assert.match(space, /import \{ createSpaceNav, menuCaretHtml \} from '\/space-nav\.js';\nimport \{ menuMoreHtml \} from '\/space-card\.js';/, 'space.js takes the caret from the left nav\'s piece and the "..." from the card\'s');
-    assert.equal(menuMoreHtml(), '<i class="fa-solid fa-ellipsis fa-fw" aria-hidden="true"></i>', 'the shared "..." is fa-ellipsis');
+    assert.equal(menuMoreHtml(), '<i class="fa-solid fa-ellipsis-vertical fa-fw" aria-hidden="true"></i>', 'the shared "..." is fa-ellipsis-vertical (the design system rule: one icon for every ...)');
     assert.match(space, /spaceSwitcherButton\.innerHTML = [^\n]*menuCaretHtml\('space-switcher-caret'\);/, 'the switcher draws the shared caret');
     assert.match(space, /caret\.innerHTML = menuMoreHtml\(\);/, 'each workspace row\'s menu draws the shared "..."');
     assert.ok(!/space-nav-new/.test(navSrc), 'no New workspace row, caret or menu button is drawn in the list');
