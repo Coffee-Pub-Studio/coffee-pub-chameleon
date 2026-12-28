@@ -1106,11 +1106,27 @@ const setupHrefOf = (n) => (typeof n.href === 'string' && /^\/\?setup=[A-Za-z0-9
 // space's Agents view at that line (space.js takes
 // app:open-agent-review when it can show it without leaving; otherwise the address does it).
 const reviewHrefOf = (n) => (typeof n.href === 'string' && /^\/\?agents=[A-Za-z0-9_-]{1,64}(#(ask|change)-[a-f0-9]{1,32})?$/.test(n.href) ? n.href : '');
+// Over a call (Profile or Manage in the space page's frame) the space page is the parent: it takes the event, the frame
+// is never sent to a page the server refuses to frame. True when nobody took it.
+function askSpacePage(name, detail) {
+  let doc = document;
+  if (overCall()) {
+    try { doc = window.parent.document; } catch { doc = document; }
+  }
+  const view = doc.defaultView || window;
+  return doc.dispatchEvent(new view.CustomEvent(name, { detail, cancelable: true }));
+}
 function openReviewHref(href) {
   const url = new URL(href, location.origin);
   const detail = { space: url.searchParams.get('agents'), ask: /^#ask-/.test(url.hash) ? url.hash.slice(5) : '', change: /^#change-/.test(url.hash) ? url.hash.slice(8) : '' };
-  if (!document.dispatchEvent(new CustomEvent('app:open-agent-review', { detail, cancelable: true }))) return;
-  window.location.href = href;
+  if (!askSpacePage('app:open-agent-review', detail)) return;
+  let win = window;
+  try {
+    if (window.top.location.origin === window.location.origin) win = window.top;
+  } catch {
+    // framed by another origin: this page goes
+  }
+  win.location.href = href;
 }
 // Where an ask is answered, by its address (the bell's, Today's and the Dashboard's): a space's Set up or Agents view, opened
 // by the space page without leaving it; any other address is gone to.
@@ -1272,7 +1288,7 @@ async function toggleNotices(bell) {
     asksLine.addEventListener('click', (event) => {
       event.preventDefault();
       closeNotices();
-      if (!document.dispatchEvent(new CustomEvent('app:open-agent-review', { detail: { space: null, ask: '' }, cancelable: true }))) return;
+      if (!askSpacePage('app:open-agent-review', { space: null, ask: '' })) return;
       if (hasOwnerRights(account)) openManage('users');
     });
   }

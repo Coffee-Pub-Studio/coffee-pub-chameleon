@@ -3980,6 +3980,7 @@ paintSetupTool();
 // A bell line about an ask opens it at that ask (or at a delete made without asking, #change-<id>): app:open-agent-review from
 // brand.js, or /?agents=<space>#ask-<id> by address.
 const agentReview = mountSpaceReview({ nav, api, word, hour12: () => undefined, space: () => (entered && !viewingHome ? currentSpace : null), mayReview: () => canSetUp() });
+const closePageOver = () => { if (!$('page-overlay-frame').hidden) closeOverlay(); };
 async function openReviewFor(spaceId, ask = '', change = '') {
   if (!spaceId || currentSpace?.id !== spaceId || !entered) {
     if (!spaceId) return;
@@ -3991,10 +3992,11 @@ document.addEventListener('app:open-agent-review', (event) => {
   const { space, ask, change } = event.detail || {};
   if (!space) {
     // The bell's own line: this space's view when something waits here, else the bell does its own thing.
-    if (entered && canSetUp() && nav.isVisible(nav.get('agent-review'))) { event.preventDefault(); agentReview.open(); }
+    if (entered && canSetUp() && nav.isVisible(nav.get('agent-review'))) { event.preventDefault(); closePageOver(); agentReview.open(); }
     return;
   }
   event.preventDefault();
+  closePageOver(); // asked from Profile or Manage over the call: that page gives way, the call goes on
   openReviewFor(space, ask, change);
 });
 document.addEventListener('app:unread', () => { if (entered) agentReview.refresh(); }); // a new ask comes with a bell line
