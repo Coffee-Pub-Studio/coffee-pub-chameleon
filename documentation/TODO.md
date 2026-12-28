@@ -219,6 +219,8 @@ goes stale. Two long-running checks are still open:
 
 ## Small fixes and checks
 
+- `docker-compose.yml` lacks lines for `SMTP_URL`, `MAIL_FROM` (email for the added notices, [plan-added-notices](plans/plan-added-notices.md); `server/mail.js`) and `DEMO_RESET_HOUR` (the hour of the nightly demo reset, 3 when unset; `server/demo-nightly.js`). `AGENT_SETUP` is there, commented out. Add the lines to the compose file (the documentation did not edit it; found 2026-12-28).
+- Routes with no page of their own: about 90, listed in [known issues](known-issues.md) ("Routes with no page of their own"). [api-account](api/api-account.md) now covers sign-out, the second step, colours, call settings, the welcome note, status facts and tab reset.
 - Top bar follow-ups from steps 1 and 2 ([plan-primary-nav](plans/plan-primary-nav.md)):
   - `server/index.js` still sends `module.nav` in a module's context (about line 5533), from `surfaces.page.nav`, which nothing reads now; drop it.
   - The space list shown while still connected has an empty breadcrumb until the return pill (step 7).
@@ -277,7 +279,7 @@ goes stale. Two long-running checks are still open:
 - #39 The nav colours in the theme editor: the top bar's branding area and right side are in Manage > Theme ([plan-two-zone-nav](plans/plan-two-zone-nav.md), built 2026-10-02); the space bar's colour is not, by decision.
 - #31 Customising the dashboard's layout, and snapping on the spaces page.
 - #58 One input in Chat ([plan-one-input](plans/plan-one-input.md)): every step is built. Still to come: the plan's live checks in a browser and a real call.
-- #1929 The call when you move to another project ([plan-call-on-move](plans/plan-call-on-move.md)): decided 2026-12-27, ask each time. Nothing built. Phase 1 (leave, join or stay here) can ship alone; phase 2 (stay on the call while in another project) waits on question 1.
+- #1929 The call when you move to another project ([plan-call-on-move](plans/plan-call-on-move.md)): decided 2026-12-27, ask each time. Phase 1 is built and on `main` (#2047, #2050: the question, the three answers, Back keeping the call; documented 2026-12-28, not tried in a real call). Phase 2 (stay on the call while in another project, with a call bar) is not built and waits on question 1.
 - Navigating away without hanging up: decided (2026-10-02), views over the space that set Away while on the call ([plan-primary-nav](plans/plan-primary-nav.md), steps 7 and 8).
 - A private conversation started by invitation has no origin: decided (2026-10-02), its parent is the inviter's space ([plan-primary-nav](plans/plan-primary-nav.md), step 5).
 - An aside's **Join** entry in the space list: decided (2026-10-02), asides leave the space list ([plan-primary-nav](plans/plan-primary-nav.md), step 6).

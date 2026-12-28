@@ -111,6 +111,8 @@ Manage has no page for a template's call settings or starter spaces: a copy keep
 
 On a server with environments, the host admin makes templates in the host console's **Templates** section. It lists every template with where it comes from (**Bundled** or **Own**), its version, **Used by** (the environments that use it, by name, each a link to that environment's page; past four it reads "and N more"), and whether it is **Hidden**. A **More** menu on each row has **Edit**, **Export**, **Duplicate**, **Reset to shipped** (a bundled template you edited) and **Delete** (an Own template nothing uses). A bundled template can be edited (see "Edit a bundled template"), but never deleted; **Default** can be duplicated but not edited, hidden or deleted. **Import file** and **New template** are above the list. The editor opens as a page of its own with its parts as tabs, one part on the screen at a time (a scrolling row of tabs on a phone), and one **Save template** that saves every part: **Environment Basics**, **Experience Labels**, **Modules**, **Default Workspace**, **Call**, **Phases**, **Reactions**, **Icons** and **Starter spaces**.
 
+While a template opens, its form is blank and locked for a moment, then fills in; you cannot type into the last template's form by mistake.
+
 **Make one:**
 
 1. Click **New template**.

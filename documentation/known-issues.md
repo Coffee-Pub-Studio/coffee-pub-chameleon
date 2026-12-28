@@ -20,10 +20,21 @@ The left column draws a space's cards, the deck, Find and the phone menu ([archi
 
 Found while building the header search, the shared project header and live presence (read from the issues, the pull requests and the code; none was looked at live):
 
-- **Today's cards show three faces and do not say who is on the call** (#2008). The shared project header can draw five faces, but Today sends at most three, and they are everyone there, so the camera mark sits next to all of them.
-- **Faces on Today's cards show no name when you point at them** (#2009). The card's one link lies over the faces, so a screen reader gets the names but no tooltip appears.
 - **Some tips still use the browser's own tooltip.** The shared menu, the SDK's colour chip and the header's links now use the shared tooltip (#2011), but a check (`tools/check-shared-pieces.mjs`) still lists other places that set a native `title` for a tip, so those tips look different. Workaround: none needed to use the product.
-- **Two checks fail on a clean `main`** (read from the issues, 2026-12-23): `tools/check-restore-layout.mjs` fails "entering lands on the Dashboard" and the cases after it (#2006), and `tools/check-colour-picker.mjs`'s four browser cases and two cases of `tools/check-tags-sdk.mjs` fail (#2007). Neither failure comes from the work around it. Workaround: none needed to use the product.
+
+## Routes with no page of their own (2026-12-28)
+
+`node tools/check-route-table.mjs` lists every route the server mounts; reading it against `documentation/` (route and path searched in every document but the plans) found about 90 routes mentioned nowhere. The ones that could be read from `server/index.js` are now in [api-account](api/api-account.md). These are not documented yet:
+
+- **OAuth and agent connection:** `GET /.well-known/oauth-protected-resource` (and `/mcp`), `GET /.well-known/oauth-authorization-server`, `POST /oauth/register`, `POST /oauth/token`, `GET /api/oauth/requests/:id` with `allow` and `deny`, `GET /connect-app`. Plan: [plan-mcp-oauth](plans/plan-mcp-oauth.md).
+- **Agent set-up:** `GET /api/agent/templates`, `/icons`, `/people`, `POST /api/agent/spaces`, `PATCH /api/agent/spaces/:id`, `POST /api/agent/spaces/:id/asks`, and an owner's `POST /api/users/:key/changes/:id/undo`. Plans: [plan-admin-agent](plans/plan-admin-agent.md), [plan-agent-access](plans/plan-agent-access.md).
+- **Shared and booking pages (Calendar):** `/api/modules/:id/shared-pages`, `/booking-pages`, `/bookings`, `/api/shared/:token/*` and `GET /embed.js`. Plans: [plan-booking-pages](plans/plan-booking-pages.md), [plan-shared-pages-rich](plans/plan-shared-pages-rich.md).
+- **Pictures:** `PUT` and `DELETE` of `/api/me/images/:slot`, `/api/me/spaces/:spaceId/images/:slot`, the same under `/api/users/:key/`, `/api/settings/:image`, `/api/settings/guest-images/:slot`, `/api/settings/default-images/:slot`; `GET /img/site/*`, `/img/guest/:slot`, `/img/default/:slot` and `/about/studio-logo`.
+- **Sign-in pages:** `GET /login/verify`, `GET /login/enrol`.
+- **Module caches:** `GET /api/modules/:id/geocode/stats`, `POST .../geocode/purge`, `GET /api/modules/:id/region-cut/:jobId/stream`.
+- **Others:** `POST /api/spaces/:id/ai/extract`.
+
+The list was made by a search for each route's path, so a route written in a shortened form (`/api/me/mfa/{start,enable}`) may be listed here although a document names it. Workaround: none needed to use the product.
 
 ## Whiteboard: limits that are known
 

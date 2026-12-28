@@ -64,6 +64,7 @@ Known defects and their workarounds are in [Known issues](known-issues.md).
 - [Search API](api/api-search.md) -- `GET /api/search`: what is matched, the order, the privacy rules and the limit.
 - [Dashboard API](api/api-dashboard.md) -- `GET /api/spaces/:id/dashboard` and its Activity page: every part of the answer and who sees what.
 - [Welcome note API](api/api-welcome-note.md) -- the routes and the text cleaner behind the welcome note.
+- [Account and smaller routes API](api/api-account.md) -- signing out, the second step of sign-in, a person's own colours and call settings, a project's welcome note and status facts, resetting its tabs.
 - [Theme and design tokens](designsystem/design-theme.md) -- the colors every page, and every
   module, must draw from.
 - [Architecture overview](architecture/architecture-overview.md) -- the pieces, the technology,

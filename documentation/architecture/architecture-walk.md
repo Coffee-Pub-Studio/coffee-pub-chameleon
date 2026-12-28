@@ -30,6 +30,8 @@ A module installed later, or uploaded, takes part the same way, with no change t
 
 Because they share the walk, they cannot disagree about what a person may see.
 
+The same piece also reads who is in each space now (`hereOf`, from the live register): `{ here, inCall, faces }` for each space, never the person themselves or a guest's face, at most five faces with the people on the call first, then the rest in the order they came, each face saying `onCall`. Today and the Dashboard use it, and the left column's cards draw those five faces (`FACE_MAX` in `public/space-people.js`; #2039, #2042). `tools/check-today.mjs` runs the real `hereOf` for this (#2046).
+
 ## Who sees what
 
 The scoping is done in the walk, per person, and no reader decides it again:
@@ -46,8 +48,8 @@ Reading every object of every kind on every request would be slow, so `keptRows`
 
 ## The limit
 
-One request looks at no more than 50,000 stored objects (`SCAN_MAX`) when it is a search or reads what changed. Past it the rest is not read; Search says so with `cut`.
+One request looks at no more than 50,000 stored objects (`SCAN_MAX`) when it is a search or reads what changed. Past it the rest is not read. Search says so with `cut`, and also answers `next`, the first project not read; the page asks again with `after=<next>`, which reads the next block of up to the same limit and answers only that block's rows (**Keep searching**, [api-search](../api/api-search.md)). The objects in no project are read in the first block only.
 
 ## Checked
 
-`tools/check-today.mjs`, `tools/check-search.mjs` and `tools/check-space-dashboard.mjs`. This page was written from `server/today-walk.js`, `server/search.js` and `server/space-dashboard.js` on `90a875cf`, read as code. The checks were not run for it.
+`tools/check-today.mjs`, `tools/check-search.mjs` and `tools/check-space-dashboard.mjs`. This page was written from `server/today-walk.js`, `server/search.js` and `server/space-dashboard.js` on `90a875cf`, and read again against `main` at `3c17743c` for the limit and `hereOf`, as code. The checks were not run for it.
