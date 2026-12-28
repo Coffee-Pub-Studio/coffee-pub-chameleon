@@ -5049,7 +5049,7 @@ function renderLayoutTabs() {
       return [b, side, caret];
     }).flat();
     const hadDash = doc.activeElement?.closest?.('[data-dashboard]') && layoutTabsEl.contains(doc.activeElement);
-    layoutTabsEl.replaceChildren(...(dash ? [dashboardRow(doc)] : []), ...buttons, favoritesNote);
+    layoutTabsEl.replaceChildren(...(dash ? [dashboardRow(doc), tabSide(doc, { layout: DASHBOARD })] : []), ...buttons, favoritesNote);
     if (hadDash) layoutTabsEl.querySelector('[data-dashboard]')?.focus();
     else if (hadId) (layoutTabsEl.querySelector(`[data-layout-tab="${CSS.escape(hadId)}"]`) || layoutTabsEl.querySelector('[data-layout-tab]'))?.focus();
   }
@@ -5101,6 +5101,9 @@ function dashboardRow(doc) {
   b.innerHTML = '<i class="fa-solid fa-gauge-high fa-fw" aria-hidden="true"></i><span class="core-label">Dashboard</span>';
   return b;
 }
+// The place this page shows: the Dashboard, else the workspace on the canvas (null: none in the bar). The one answer for what is said to the
+// server, for my own face and for a bring; the workspace waiting behind the Dashboard is never where I am.
+function tabShown() { return dashShown ? DASHBOARD : currentLayoutTab; }
 // The Dashboard in the canvas's place. `focus`: the keyboard to the space's name once drawn (entering).
 function showDashboard({ focus = false } = {}) {
   if (!dashFor()) return false;
@@ -5109,6 +5112,7 @@ function showDashboard({ focus = false } = {}) {
   spaceDash.show(currentSpace.id, { entry: entryMark && entryMark.id === currentSpace.id && !entryMark.read ? entryMark.done : null, focus });
   if (entryMark && entryMark.id === currentSpace.id) entryMark.read = true; // a visit's first read waits for its mark, once
   markLayoutTabs();
+  paintTabSides(); // my face on the Dashboard's row, off the workspace's
   sayWhere();
   return true;
 }
@@ -5118,7 +5122,7 @@ function hideDashboard({ draw = true } = {}) {
   dashShown = false;
   spaceDash.hide();
   syncDashboardView();
-  if (draw) markLayoutTabs();
+  if (draw) { markLayoutTabs(); paintTabSides(); }
   sayWhere();
 }
 // The page follows: the canvas is not drawn under the Dashboard (style.css, .work.view-dashboard), a floating module waits beside it,
@@ -5448,6 +5452,7 @@ layoutTabsEl.addEventListener('click', (event) => {
 // event then carries everyone's `layout`, and each tab wears the faces of who is on it (a button beside the tab, the
 // shared face stack from space-people.js: three and "+N"). Its press opens who is where, on the shared menu; for an owner,
 // the admin or a moderator, the tab's one menu (its caret, or the faces) starts with Bring everyone here.
+// The Dashboard is a place too, said as 'dashboard': its row wears its faces, and a person on it is on no workspace.
 // A guest says nothing (no tabs); a phone says its tab too (the bring reaches it), and reads who is where in Online's list.
 let whereTimer = 0;
 let whereSaid = ''; // `${stream}|${layout}` the server has
@@ -5459,7 +5464,7 @@ async function sendWhere() {
   const ready = liveStream?.ready;
   const space = layoutSpaceId();
   if (!ready || !space || liveSpaceId !== space || !mayOwn()) return;
-  const layout = dashShown ? null : currentLayoutTab; // on the Dashboard, on no workspace
+  const layout = tabShown(); // 'dashboard' on the Dashboard; null only with no workspace to show
   const said = `${ready.stream}|${layout}`;
   if (said === whereSaid) return;
   try {
@@ -5473,13 +5478,14 @@ async function sendWhere() {
 // My tab as the others read it (the server's sharedWhere): my own saved layout is 'personal'.
 function myWhere() {
   if (!layoutSpaceId() || guestToken || !mayOwn()) return null;
-  const id = currentLayoutTab;
-  if (!id) return null;
+  const id = tabShown();
+  if (!id || id === DASHBOARD) return id;
   return findSystemLayout(id) || layoutList.shared.some((l) => l.id === id) ? id : 'personal';
 }
 // The name this person sees for a tab, for the list and the warnings.
 function tabLabelOf(id) {
   if (id === 'personal') return 'Their own workspace';
+  if (id === DASHBOARD) return 'Dashboard';
   return layoutTabList().find((t) => t.layout === id)?.label || findSystemLayout(id)?.name || findLayout(id)?.name || '';
 }
 // Bring everyone here: owners, the admin and this space's moderators (the server's canShare), never a guest or in an aside.
@@ -5508,7 +5514,7 @@ function fitTabSides() {
   let changed = false;
   for (const side of layoutTabsEl.querySelectorAll(':scope > [data-tab-side]')) {
     const owner = side.previousElementSibling;
-    if (!owner?.matches('[data-layout-tab]')) continue;
+    if (!owner?.matches('[data-layout-tab], [data-dashboard]')) continue;
     const menuButton = side.nextElementSibling?.matches('[data-tab-menu]') ? side.nextElementSibling : null;
     const w = (side.hidden ? 0 : Math.round(side.getBoundingClientRect().width)) + (menuButton ? Math.round(menuButton.getBoundingClientRect().width) : 0);
     const marked = [owner, side, menuButton].filter(Boolean);
@@ -5571,7 +5577,7 @@ async function bringEveryone(layout) {
     return;
   }
   const name = tabLabelOf(layout);
-  if (currentLayoutTab !== layout) pressLayoutTab(layout);
+  if (tabShown() !== layout) pressLayoutTab(layout);
   if (!got.told) { showNote(`Nobody else is here to bring to ${name}.`); return; }
   const seconds = Number(got.seconds) || BRING_SECONDS;
   const mine = { id: got.bring, layout, toast: null, tick: 0, done: false };
@@ -5624,7 +5630,7 @@ function bringNudge(data) {
     }
     return;
   }
-  if (!entered || bringAction({ data, spaceId: layoutSpaceId(), aside: inAside(), current: currentLayoutTab, canOpen: layoutList.bar.includes(data.layout) }) !== 'warn') return;
+  if (!entered || bringAction({ data, spaceId: layoutSpaceId(), aside: inAside(), current: tabShown(), canOpen: layoutList.bar.includes(data.layout) }) !== 'warn') return;
   dropPendingBring(); // a newer bring replaces a warning still showing
   const by = String(data.by || 'Someone');
   const name = tabLabelOf(data.layout);

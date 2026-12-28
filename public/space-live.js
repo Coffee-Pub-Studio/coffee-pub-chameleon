@@ -38,7 +38,8 @@ export function liveStreamUrl({ space = null, guest = null, pass = '' } = {}) {
 // then by name. `you` is the key the stream's `ready` gave; `youName` names you when the list does not have you yet (the
 // first event is on its way, or the stream is reconnecting); `meOnCall` is the page's own say about the call (it knows
 // before the server echoes it back), and `meLayout` the tab the page shows (likewise). `layout` is the tab each person is
-// on (the server's: a fixed layout's id, a layout for everyone's id, 'personal' for their own one, or null).
+// on (the server's: a fixed layout's id, a layout for everyone's id, 'personal' for their own one,
+// 'dashboard' for the Dashboard, or null: not said).
 export function peopleFromPresence(list, { you = null, youName = '', meOnCall = false, meLayout = null } = {}) {
   const out = [];
   const others = [];

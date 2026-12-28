@@ -132,8 +132,12 @@ try {
   await expect('the same again', 200, 'PUT', W(), { who: T.member, body: { layout: 'calendar' } });
   await quiet(300);
   same(watch.events.slice(before).filter((e) => e.type === 'presence').length, 0, 'the same tab again tells nobody');
-  // The Dashboard has no tab: the page says null (on no workspace); it is accepted, and the others read null.
-  await expect('on the Dashboard (null)', 200, 'PUT', W(), { who: T.member, body: { layout: null } });
+  // The Dashboard is a place of its own, said by name: the others read it, never the workspace waiting behind it.
+  await expect('on the Dashboard', 200, 'PUT', W(), { who: T.member, body: { layout: 'dashboard' } });
+  await watch.until((e) => e.type === 'presence' && e.people.find((p) => p.key === keys.member)?.layout === 'dashboard');
+  n += 1;
+  // No workspace to show: null, which reads as unsaid.
+  await expect('on no workspace (null)', 200, 'PUT', W(), { who: T.member, body: { layout: null } });
   await watch.until((e) => e.type === 'presence' && e.people.find((p) => p.key === keys.member)?.layout === null);
   n += 1;
   await expect('back on a tab', 200, 'PUT', W(), { who: T.member, body: { layout: 'calendar' } });
@@ -159,7 +163,7 @@ try {
 
   // What it takes.
   const NONE = 'There is no such layout here.';
-  for (const [label, body] of [['no body', undefined], ['an empty object', {}], ['a number', { layout: 7 }], ['a list', { layout: ['map'] }], ['an empty id', { layout: '' }], ['an unknown id', { layout: 'nosuch' }], ['a different case', { layout: 'Calendar' }], ['__proto__', { layout: '__proto__' }], ['Map, with Maps not on', { layout: 'map' }], ['a long id', { layout: 'x'.repeat(5000) }]]) {
+  for (const [label, body] of [['no body', undefined], ['an empty object', {}], ['a number', { layout: 7 }], ['a list', { layout: ['map'] }], ['an empty id', { layout: '' }], ['an unknown id', { layout: 'nosuch' }], ['a different case', { layout: 'Calendar' }], ['the Dashboard in another case', { layout: 'Dashboard' }], ['__proto__', { layout: '__proto__' }], ['Map, with Maps not on', { layout: 'map' }], ['a long id', { layout: 'x'.repeat(5000) }]]) {
     const r = await refuse(label, 400, { who: T.member, body });
     same(r.json.error, NONE, `${label}: the sentence`);
   }
