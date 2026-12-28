@@ -24,10 +24,10 @@
 .clo-fig { flex: none; margin: 0; }
 .clo-fig figcaption { margin: 0 0 var(--space-2); color: var(--text-muted); font-size: var(--text-13); }
 .clo-fig figcaption b { color: var(--text-primary); font-weight: var(--weight-strong); }
-.clo-table { min-width: 1080px; border-collapse: collapse; }
-.clo-table th, .clo-table td { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--edge-hairline); text-align: left; vertical-align: top; }
-.clo-table thead th { color: var(--text-muted); font-size: var(--text-12); font-weight: var(--weight-strong); }
-.clo-table tbody th { width: 130px; font-weight: var(--weight-strong); }
+.clo-compare { min-width: 1080px; border-collapse: collapse; }
+.clo-compare th, .clo-compare td { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--edge-hairline); text-align: left; vertical-align: top; }
+.clo-compare thead th { color: var(--text-muted); font-size: var(--text-12); font-weight: var(--weight-strong); }
+.clo-compare tbody th { width: 130px; font-weight: var(--weight-strong); }
 .clo-tag { display: block; color: var(--text-muted); font-size: var(--text-11); font-weight: var(--weight-strong); }
 .clo-tag[data-t="Dropped"] { color: var(--status-danger-text); }
 .clo-tag[data-t="Added"] { color: var(--status-ok-text); }

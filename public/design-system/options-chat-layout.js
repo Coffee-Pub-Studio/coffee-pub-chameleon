@@ -16,7 +16,7 @@ const TALK = [
   { line: 'Yesterday' },
   { who: SAM, day: 'Oct 14', at: '6:02 PM', html: '<p>Did anyone sort out the hotel?</p>' },
   { who: MIA, day: 'Oct 14', at: '6:05 PM', html: '<p>I think so. Give me a minute.</p>' },
-  { who: MIA, day: 'Oct 14', at: '6:08 PM', html: '<p>This one: <a href="https://example.com/">https://example.com/avenida-palace</a></p>', card: LINK, reacts: [['❤️', 2, 'Heart']] },
+  { who: MIA, day: 'Oct 14', at: '6:08 PM', html: '<p>This one: <a href="https://example.com/">https://example.com/avenida-palace</a></p>', embed: LINK, reacts: [['❤️', 2, 'Heart']] },
   { line: 'Today' },
   { who: SAM, day: 'Oct 15', at: '7:40 AM', html: '<p>Oh, that is lovely.</p>' },
   { who: SAM, day: 'Oct 15', at: '7:41 AM', html: '<p>Is breakfast included?</p>' },
@@ -33,7 +33,7 @@ const TALK = [
 const OTHER = [
   { line: 'Assistant' },
   { who: MIA, day: 'Oct 15', at: '8:30 AM', command: '/ai', only: true, html: '<p>What should we see on the second day?</p>' },
-  { who: 'AI', ai: true, only: true, day: 'Oct 15', at: '8:31 AM', html: '<p>Start in the old town:</p>', card: OBJECT, after: '<p>Book ahead if you can.</p>' },
+  { who: 'AI', ai: true, only: true, day: 'Oct 15', at: '8:31 AM', html: '<p>Start in the old town:</p>', embed: OBJECT, after: '<p>Book ahead if you can.</p>' },
   { line: 'Discussion' },
   { who: `AI, for ${SAM}`, ai: true, day: 'Oct 15', at: '8:40 AM', shared: true, quote: ['', 'How long is the train to Sintra?'], html: '<p>About 40 minutes from Rossio.</p>' },
   { who: LEE, day: 'Oct 15', at: '8:44 AM', html: '<p class="message-picture-gone">Picture no longer available.</p>' },
@@ -65,17 +65,17 @@ function moreButton(m, cls, dated) {
       { icon: 'copy', label: 'Copy', onPick: none }, { icon: 'reply', label: 'Reply', onPick: none },
       ...(own && m.only ? [{ icon: 'users', label: 'Share', onPick: none }] : []),
       ...(dated && own && !m.only ? [{ icon: 'user', label: 'Make private', onPick: none }] : []),
-      ...(m.card || m.html ? [{ icon: 'share', label: 'Send to...', onPick: none }] : []),
+      ...(m.embed || m.html ? [{ icon: 'share', label: 'Send to...', onPick: none }] : []),
       ...(own ? [{ icon: 'trash', label: 'Delete', danger: true, onPick: none }] : []),
     ]);
   });
   return b;
 }
 function fillBody(body, m, named) {
-  const stack = Boolean(m.card);
+  const stack = Boolean(m.embed);
   if (stack) body.classList.add('message-stack');
   const quote = m.quote ? (named && m.quote[0] ? `<blockquote><b>${m.quote[0]}</b>${m.quote[1]}</blockquote>` : m.quote[0] ? `<blockquote>${m.quote[0]}: ${m.quote[1]}</blockquote>` : `<p class="message-quote">${m.quote[1]}</p>`) : '';
-  body.innerHTML = stack ? `<div>${m.html}</div>${m.card}${m.after ? `<div>${m.after}</div>` : ''}` : quote + m.html;
+  body.innerHTML = stack ? `<div>${m.html}</div>${m.embed}${m.after ? `<div>${m.after}</div>` : ''}` : quote + m.html;
   return body;
 }
 
@@ -134,7 +134,7 @@ function option(opt, m, first, last, still) {
     const meta = el('span', 'clo-in');
     meta.append(span('clo-time', m.at), moreButton(m, 'clo-dots', true));
     const end = bubble.lastElementChild;
-    if (!m.card && !m.pic && end?.tagName === 'P') end.append(meta); else bubble.append(meta);
+    if (!m.embed && !m.pic && end?.tagName === 'P') end.append(meta); else bubble.append(meta);
   } else if (who.childNodes.length) main.append(who);
   main.append(bubble);
   if (opt !== 'c') {
@@ -189,7 +189,7 @@ const OPTS = {
   b: { name: 'B. Page', pitch: 'Closest to Claude: others are plain words on the page with a face and a name, and only yours sit in a quiet bubble on the right.',
     drops: ['Every box on other people\'s messages', 'Your own name and face', 'The name, face and time on every message of a run: once per run', 'The people icon on every message'],
     changes: ['Reply, More and the message\'s time show on hover, on keyboard focus or after a tap', 'In a narrow column the face joins the name\'s line and the words take the whole width', 'In a wide column the talk keeps to 680 and stays centred', 'Make private moves from the icon into More', 'Lines are 22 apart, from 20'],
-    watch: ['With no boxes, one person ends and the next begins only by the space, the face and the name', 'The time of your own message is hidden until you point at it or tap it', 'Beside the Dashboard this talk is 14% shorter than today'] },
+    watch: ['With no boxes, one person ends and the next begins only by the gap, the face and the name', 'The time of your own message is hidden until you point at it or tap it', 'Beside the Dashboard this talk is 14% shorter than today'] },
   c: { name: 'C. Compact', pitch: 'The most talk on screen: small joined bubbles on both sides, with the time and More always inside each one.',
     drops: ['Your own name and face', 'The name on every message of a run: once per run, inside the first bubble', 'The people icon on every message', 'The head band'],
     changes: ['Time and More sit in the bubble\'s last line: always there, nothing to hover for', 'A picture keeps its time under it', 'The face stands beside the last bubble, or by the name in a narrow column', 'The last bubble of a run has a square corner, its tail', 'Make private moves from the icon into More', 'Reply is in More only, as today'],
@@ -208,19 +208,19 @@ const ROWS = [
   ['More', 'Three dots, always there', T('Changed', 'On hover, focus or tap, beside the bubble'), T('Changed', 'On hover, focus or tap, at the top edge'), T('Same', 'Always there, inside the bubble')],
   ['Reply', 'In More', T('Added', 'A button beside More in a wide column; else in More'), T('Added', 'A button beside More, at every width'), T('Same', 'In More')],
   ['The quoted message', 'One line: name and words', T('Changed', 'Name on its own line, inside the bubble'), T('Changed', 'Name on its own line, above the words'), T('Changed', 'Name on its own line, inside the bubble')],
-  ['Link and Keep', 'A card under the words', T('Same', 'The same card'), T('Same', 'The same card'), T('Same', 'The same card')],
+  ['Link and Keep', 'A box under the words', T('Same', 'The same box'), T('Same', 'The same box'), T('Same', 'The same box')],
   ['Picture', 'Inside the box', T('Changed', 'On its own, no box'), T('Changed', 'On its own, no box'), T('Changed', 'On its own, time under it')],
   ['Reaction on a message', 'None: reactions exist only in a call', T('Added', 'Under the bubble. Needs the server to store it'), T('Added', 'Under the words. Needs the server'), T('Added', 'Under the bubble. Needs the server')],
   ['Where you opened Chat', 'A line with the day and time', T('Changed', 'The words "You opened Chat", no rule'), T('Changed', 'As A'), T('Changed', 'As A')],
   ['Agent mark', 'After the name', T('Same', 'After the name'), T('Same', 'After the name'), T('Same', 'After the name')],
-  ['AI answer', 'A box with its cards', T('Changed', 'A bubble as wide as the column'), T('Changed', 'Plain words on the page, its cards between them'), T('Changed', 'A bubble on the left')],
+  ['AI answer', 'A box with its boxes', T('Changed', 'A bubble as wide as the column'), T('Changed', 'Plain words on the page, its boxes between them'), T('Changed', 'A bubble on the left')],
   ['Command', '/ai after your name; the robot for your face', T('Changed', '/ai above your bubble; no robot'), T('Changed', 'As A'), T('Changed', '/ai inside your bubble; no robot')],
   ['Not sent', 'Inside the box', T('Changed', 'Under the bubble'), T('Changed', 'Under the bubble'), T('Changed', 'Under the bubble')],
 ];
 
 // ---- the page ----
 const root = document.getElementById('clo');
-const bar = el('div', 'clo-bar', '<nav aria-label="On this page"><a href="#compare">Side by side</a><a href="#a">A</a><a href="#b">B</a><a href="#c">C</a><a href="#table">What changes</a></nav>');
+const bar = el('div', 'clo-bar', '<nav aria-label="On this page"><a href="#compare">Side by side</a><a href="#a">A</a><a href="#b">B</a><a href="#c">C</a><a href="#changes">What changes</a></nav>');
 const tools = el('div', 'clo-tools');
 const reacts = el('label', '', '<input type="checkbox" checked> Show reactions (new)');
 reacts.firstChild.addEventListener('change', (e) => document.body.classList.toggle('clo-no-reacts', !e.target.checked));
@@ -254,9 +254,9 @@ for (const [id, o] of Object.entries(OPTS)) {
     row(figure('Phone', '390', frame(id, 390, TALK, 'phone'), `${id}-390`), figure('The rest', 'Assistant, a shared answer, a picture that has gone, not sent', frame(id, 390, OTHER, 'side'), `${id}-rest`)));
 }
 
-const last = section('table', 'What changes from today');
-const wrap = row(); const table = el('table', 'clo-table');
-table.append(el('thead', '', '<tr><th scope="col">Element</th><th scope="col">Today</th><th scope="col">A. Bubbles</th><th scope="col">B. Page</th><th scope="col">C. Compact</th></tr>'));
+const last = section('changes', 'What changes from today');
+const wrap = row(); const compare = el('table', 'clo-compare');
+compare.append(el('thead', '', '<tr><th scope="col">Element</th><th scope="col">Today</th><th scope="col">A. Bubbles</th><th scope="col">B. Page</th><th scope="col">C. Compact</th></tr>'));
 const tb = el('tbody');
 for (const [name, live, ...cells] of ROWS) { const tr = el('tr'); const th = el('th'); th.scope = 'row'; th.textContent = name; const td = el('td'); td.textContent = live; tr.append(th, td); for (const [t, words] of cells) { const c = el('td'); const g = span('clo-tag', t); g.dataset.t = t; c.append(g, words); tr.append(c); } tb.append(tr); }
-table.append(tb); wrap.append(table); last.append(wrap);
+compare.append(tb); wrap.append(compare); last.append(wrap);
