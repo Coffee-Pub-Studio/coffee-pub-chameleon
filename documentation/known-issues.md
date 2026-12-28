@@ -22,6 +22,10 @@ Found while building the header search, the shared project header and live prese
 
 - **Some tips still use the browser's own tooltip.** The shared menu, the SDK's colour chip and the header's links now use the shared tooltip (#2011), but a check (`tools/check-shared-pieces.mjs`) still lists other places that set a native `title` for a tip, so those tips look different. Workaround: none needed to use the product.
 
+## Chat message background draws nothing now (2026-12-28)
+
+Chat's new layout ([userguide-chat](userguides/userguide-chat.md), "How messages look"; [design-theme](designsystem/design-theme.md), "Chat messages") has no box around a message. The theme setting **Chat message background** (`surface-message`) and the `wash-own` step are still written by `server/`, but nothing in Chat draws them. Changing them in the theme editor changes nothing in Chat. Workaround: none needed. Removing them is a server change, not made yet.
+
 ## Routes with no page of their own (2026-12-28)
 
 `node tools/check-route-table.mjs` lists every route the server mounts; reading it against `documentation/` (route and path searched in every document but the plans) found about 90 routes mentioned nowhere. The ones that could be read from `server/index.js` are now in [api-account](api/api-account.md). These are not documented yet:

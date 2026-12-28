@@ -11,6 +11,16 @@ Text that starts with a command does something else: `/ai` asks the AI privately
 
 Who can use it: anyone allowed to send messages in the space (set per role on the Roles tab). Commands work only in a space, not in an aside.
 
+## How messages look
+
+- **Your messages are on the right**, in a quiet bubble, with no name or face. Everyone else's are on the left, as plain words on the page with a face and a name.
+- **A run is joined.** Messages from one person, no more than 5 minutes apart, sit together under one face and one name. A command, or an answer from the AI, always stands alone.
+- **Day lines.** A small line in the middle says **Today**, **Yesterday** or the date where a new day starts. When you open Chat with older messages above, a line reads **You opened Chat** where they end.
+- **The time** is beside the name, on the first message of a run. The others show their own time when you hover over them. **More** has the full date and time at the top.
+- **Reply and More** appear when you hover over a message or move to it with the keyboard. On a touch screen, tap a message once to show them; each is 44px tall. Tap another message, and the first one's buttons go.
+- **Wide chat.** The messages keep to 680px, in the middle. In a narrow chat the face moves up beside the name and the words take the whole width.
+- **There are no reactions** on a message.
+
 ## Commands
 
 | Command | What it does | Needs |
@@ -36,7 +46,7 @@ What to know:
 
 ## Ask the AI
 
-Type `/ai` and your question, then press Enter. The question appears in the **Assistant** tab at once and the box is free, so you can ask another before the first is answered; several can be out together, and each answer comes under its own question. If a question cannot be sent, it stays in place as `Failed to send "<your question>"`, with the reason and a **Send again** button. The question and the answer appear in the **Assistant** tab with the one-person mark (private): nobody else in the space sees them. The answer is from **AI**, in gold. Both are kept for you in this space, after a refresh or on another device, with your other private messages.
+Type `/ai` and your question, then press Enter. The question appears in the **Assistant** tab at once and the box is free, so you can ask another before the first is answered; several can be out together, and each answer comes under its own question. If a question cannot be sent, it stays in place, and under it a line reads **Not sent**, with a **Send again** button and the reason below. (An ordinary message that cannot be sent goes back into the box, with a note under it.) The question and the answer appear in the **Assistant** tab with the one-person mark (private): nobody else in the space sees them. The answer is from **AI**, as plain words, with its links and the objects it holds (see **Keep**, below) between them. Both are kept for you in this space, after a refresh or on another device, with your other private messages.
 
 To show an answer to everyone, share it (see "Private, public and shared" below). Others then see it in their Discussion from **AI, for <your name>**, with your question above it.
 
@@ -63,12 +73,14 @@ An assistant that an owner has added as an [agent](userguide-agents.md) can read
 
 ## Private, public and shared
 
-Every message has a small mark in its header that says who sees it: one person for a private message ("Only you"), three people for a public one ("Everyone"). Your own command or answer that you shared shows the three people too, with the tooltip "Shared with everyone". There are no words on the mark and no lock; hover over it, or let a screen reader read its label. A message is public when you type it plainly in Discussion, and private when it is a command or an AI answer. Only you see your private messages; not even an owner or the admin sees them. They are in your **Assistant** tab, and public ones are in **Discussion**.
+A message is public when you type it plainly in Discussion, and private when it is a command or an AI answer. Only you see your private messages; not even an owner or the admin sees them. They are in your **Assistant** tab, and public ones are in **Discussion**.
 
-1. To show one of your private messages to the space, open its **⋮** menu and choose **Share**. The menu says "Everyone in this space sees it in Discussion". Or click the mark and choose **Make public**.
-2. To take it back, click its mark and choose **Make private**.
+A small mark of three people shows only on an AI answer that you shared, with the tooltip "Shared with everyone". Other messages have no mark. Hover over it, or let a screen reader read its label.
 
-The message itself moves: nobody gets a copy. A command or an AI answer you shared shows in everyone's Discussion and stays in your Assistant too, marked as shared. Made private again, it disappears from their chat. Only the person who wrote a message can change it, and guests can't. Pictures are always public and not kept.
+1. To show one of your private messages to the space, open its **More** (the three dots) and choose **Share**. The menu says "Everyone in this space sees it in Discussion".
+2. To take a shared one back, open its **More** and choose **Make private**.
+
+The message itself moves: nobody gets a copy. An AI answer you shared (or a command, from More) shows in everyone's Discussion and stays in your Assistant too, marked as shared. Made private again, it disappears from their chat. Only the person who wrote a message can change it, and guests can't. Pictures are always public and not kept.
 
 With nothing in Assistant it says "Your commands, AI answers and what you bring in show here. Only you see them." The tab you were on is remembered for this space until you close the browser tab.
 
@@ -89,7 +101,7 @@ you alone.
 
 Any message in a space's chat can be sent to a module that can take it: a picture to Research, a message to the To-do as a task, a link to Research, an AI answer's objects to the Planner.
 
-1. Open the message's **⋮** menu and choose **Send to...**. It is there only when something on in this space can take that message, and only places you may add to are listed.
+1. Open the message's **More** and choose **Send to...**. It is there only when something on in this space can take that message, and only places you may add to are listed.
 2. Choose a place. It is sent at once, and the line under the box says how it went.
 
 What the places look like:
