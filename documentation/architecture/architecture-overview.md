@@ -251,8 +251,9 @@ call alone: no chat, no chat pictures, no modules (`inAside()` in `public/space.
     The viewer always reads their own place.
   - `spaces` lists every space, each with `mine` (whether the viewer belongs to it). `asides` lists only the asides
     the viewer belongs to, each record with `mine: true`.
-  - `activeSpace` is the space the stream follows, or `null` when it is somewhere the viewer cannot see: a space
-    they do not belong to, or an aside they are not in.
+  - `activeSpace` is the space the stream follows, or `null`. `null` means follow nothing: no owner is in a space
+    or aside, or it is somewhere the viewer cannot see (a space they do not belong to, or an aside they are not in).
+    There is no Lobby to fall back to.
   - A guest reads only their own space: `spaces` holds it alone, `users` holds the people in it and its members
     (members who are not in it read `online: false`, `present: false`, with no place), and nobody else.
   - The access key (Coffee Pub Studio, OBS) reads everything, as before.
@@ -264,13 +265,13 @@ call alone: no chat, no chat pictures, no modules (`inAside()` in `public/space.
   go ahead with the spaces they already know, `loadPresence()` gives up after three seconds, and the next poll tries
   again (`public/space.js`).
 - How a space's Workspace first looks is its template's **Default Workspace**, `workspace.layout`: one of six shapes and a module id (or `null`, an empty area) for each of its areas ([plan-layout-picker](../plans/plan-layout-picker.md), decision 12, which replaced `workspace.opensWith`; the stored form is in [architecture-environments](architecture-environments.md), "Templates", and the shapes in [architecture-canvas](architecture-canvas.md), "Layout shapes and the picker"). It is read live through `Store#layoutOf(spaceId)` (`{ shape, areas }` or `null`), and the chat and the call are not in it: they are the column on the left. A space record carries no layout of its own and `PATCH /api/spaces/:id` takes no `opensWith`. `GET /api/modules/for-space` answers it as `layout` beside `defaultLayout` and `firstVisit` (a space's default saved layout; see [api-modules](../api/api-modules.md), "Saved layouts"). Asides never carry it. The space still keeps `aiOff` (the space's **Use AI in this space** switch, stored as off), which until 2026-09-30 was dropped every time `app.json` was loaded.
-- `POST /api/token` `{ role: 'viewer', space }` answers an OBS viewer's token, `{ token, livekitUrl, identity, call, spaceId }`, with the access key; 400 for anything else (a person's token is made only by `POST /api/call/join`), 503 with no call service. `POST /api/guest-join` `{ token, name }` answers `{ spaceId, spaceName, permissions, guest: { id, name, pass } }` and no LiveKit token; `pass` proves the guest's id and name to the live stream and to the call. No person's token is minted by entering a space, so nobody is at LiveKit until they join the call, and there is no `call` attribute any more.
+- `POST /api/token` `{ role: 'viewer', space }` answers an OBS viewer's token, `{ token, livekitUrl, identity, call, spaceId }`, with the access key; 400 for anything else (a person's token is made only by `POST /api/call/join`) and 400 "say which `<space>`'s call to watch" when `space` is left out (`<space>` is the environment's own word for a space, built with `word('space')`), 503 with no call service. `POST /api/guest-join` `{ token, name }` answers `{ spaceId, spaceName, permissions, guest: { id, name, pass } }` and no LiveKit token; `pass` proves the guest's id and name to the live stream and to the call. No person's token is minted by entering a space, so nobody is at LiveKit until they join the call, and there is no `call` attribute any more.
 - `POST /api/call/join` is asked by the page just before it joins the call, for the plan's calls cap. A signed-in
-  person sends `{ space }` (the Lobby when left out) and must belong to it, or be an owner; a guest sends
+  person sends `{ space }` and must belong to it, or be an owner (left out, it answers 400 "say which `<space>`'s call to join", with the environment's own word for a space); a guest sends
   `{ guest }`, the guest link's token, in the body or as `?guest=`, and may send `space` only as that link's own
   space. It answers 200 `{ ok: true, token, livekitUrl, call }`, the call's token, the only one a person gets (a guest also sends its `pass`); 503 "voice and video are not set up on this server" with no call service, before anything else; 401 "sign in first"; 403 "voice and video are off" or "you can't join the call in this <space>" where the person may not, "you are not in that space", "that guest link is
   for another space", or the cap's sentence, "This <environment>'s plan allows N call(s) at once; one is running
-  in <space>". The sentence names a space only to someone who belongs to it (`overCallsSentence()`); otherwise it
+  in <space>." The sentence names a space only to someone who belongs to it (`overCallsSentence()`); otherwise it
   reads "in an aside" (the `aside` word) or "in another <space>" (the `space` word). `POST /api/asides` uses the
   same sentence. 404 "no such space" or "that guest link is off or wrong". An aside's call is never refused here.
   How the cap counts is in [architecture-environments](architecture-environments.md), "Phases 2 to 5".
@@ -287,8 +288,9 @@ call alone: no chat, no chat pictures, no modules (`inAside()` in `public/space.
   back, and answers `{ recalled }`, the number of them; 400 "you need to be in a space yourself to recall anyone"
   or "nobody is off in a private conversation from here right now".
 - `POST /api/asides/return` takes the caller, and the aside's other members, back to the space the aside came
-  from (the Lobby when that space is gone) and answers `{ space }`; 400 "you are not
-  in an aside".
+  from and answers `{ space }`; 400 "you are not
+  in an aside". When that space is gone, `space` is `null`, `aside-return` carries `spaceId: null`, and everyone in the aside
+  goes Home and leaves the call (the page does not rejoin one).
 
 The server tells the other people involved on the live stream (never LiveKit), on four topics: `aside-pull`
 `{ type, spaceId, byOwner, private, from }` to the people pulled, `aside-started` to everyone on the call the

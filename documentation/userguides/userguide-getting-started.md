@@ -208,7 +208,9 @@ or if it would take the environment past its plan's limit of members.
 Once the picked demo is in the environment, **Add demo space** gives way to two buttons. Both ask first.
 
 - **Reset demo** empties the demo's space and fills it again with dates from today. The demo people stay and get new
-  one-time passwords, shown once. Anything people added to the demo's space is lost. The report says which modules it
+  one-time passwords, shown once. Anything people added to the demo's space is lost, except who can enter it: **Visiting
+  guests** and **Request access** are read from the old space and set on the new one, so a reset never closes a demo to
+  guests. The welcome note and the demo's guest link are not kept yet; the new space has the usual ones. The report says which modules it
   turned on, if you ticked any.
 - **Remove demo** deletes the demo's space with its objects, files and chat, and the demo people no other space uses.
   A demo person who is in a real space, or who moderates one, or who another demo uses, is kept, and the report says why.
@@ -220,7 +222,7 @@ To reset the demos of an environment every night, open that environment in the c
 night**. It is off until you turn it on, and it is set for each environment. Once a night, at the hour the server is told
 to use (3 in the morning, server time, unless `DEMO_RESET_HOUR` says another whole hour from 0 to 23), the server resets
 every demo in that environment the way **Reset demo** does, but turns no module on. The demo people get new passwords
-that nobody is shown. Each run writes one line in the host's server log. A server that is off during that hour skips the
+that nobody is shown. **Visiting guests** and **Request access** are kept, as in **Reset demo**. Each run writes one line in the host's server log. A server that is off during that hour skips the
 night. A server without environments has no console, so it uses a scheduled run of the seeder instead (see
 [The demo seeder and the checks](../architecture/architecture-demo-site.md)).
 
