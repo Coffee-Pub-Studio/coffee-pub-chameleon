@@ -8174,6 +8174,7 @@ function enterSpace({ joinCall = false, muted = false } = {}) {
   // Where it lands (landingFor; plan-project-dashboard.md, "What a project opens with"): the Dashboard, with the first tab's workspace
   // ready behind it for Continue, or a workspace itself; a link to a module or an object (openInSpace) goes straight to it (decision 5).
   const place = currentSpace.isAside ? null : landingFor(landOn && landOn.space === currentSpace.id ? landOn.place : '');
+  const keepView = phoneWidth() && landOn?.place === 'module' && landOn.space === currentSpace.id; // moved to open an object: it stays showing
   landOn = null;
   const onWorkspace = Boolean(place) && place !== DASHBOARD;
   currentLayoutTab = currentSpace.isAside ? null : onWorkspace ? place : firstTabFor();
@@ -8194,10 +8195,10 @@ function enterSpace({ joinCall = false, muted = false } = {}) {
   // through the join check and the microphone rules a click goes through; muted before, muted here (quietJoin). Not awaited: the space is entered either way, and a
   // refusal is said in the "Not in a call" note as for a click. The space's "Join on entry"
   // (autoJoinOnEntry) joins the same way, once per entry, with the microphone and camera off; blocked or refused, the Join row stays.
-  if (joinCall) { quietJoin = muted; joinTheCall(); }
+  if (joinCall) { quietJoin = muted; joinTheCall({ keepView }); }
   else if (autoJoinOnEntry()) {
     if (browserNeedsTap()) askForTap();
-    else { quietJoin = true; joinTheCall(); }
+    else { quietJoin = true; joinTheCall({ keepView }); }
   }
   // The space's own welcome note, once, the first time this person enters it (welcome-note.js): after the environment's
   // note when both are due, never over it, and not when they have left again meanwhile. An aside has none.
@@ -8418,8 +8419,9 @@ function setNoCall(off) {
 // (enterSpace). Shows the Conference the way its Show switch does (canvas.showBuiltin: opened if hidden, brought
 // into view on a phone), so its "Not in a call" note is there to say a refusal, then joins through startCall(), the
 // one join path. Nothing happens where the conference may not open.
-function joinTheCall() {
-  if (!canvas.showBuiltin('conference')) return;
+// `keepView`: a phone that landed on a module (a moved-to object) keeps that module showing; the call still joins.
+function joinTheCall({ keepView = false } = {}) {
+  if (!canvas.showBuiltin('conference', { keepView })) return;
   startCall().catch((err) => setStatus(`call: ${err.message}`, true));
 }
 // The toolbar's phone: red hangs up, green dials back in.
