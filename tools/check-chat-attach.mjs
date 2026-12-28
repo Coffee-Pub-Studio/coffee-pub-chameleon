@@ -506,7 +506,7 @@ async function pageCases(shots, bin) {
     assert.equal(await tab.eval(`typeof window.__hosts.at(-1).chat.attach`), 'function', 'the module is given host.chat.attach');
     const fromModule = (code) => tab.eval(`(async () => { const host = window.__hosts.at(-1); ${code} })()`);
     const posts = () => pageFake.seen.length;
-    const chips = () => tab.eval(`[...document.querySelectorAll('#chat-ai-context .chat-ai-chip')].map((c) => ({ text: c.querySelector('.chat-ai-chip-text').textContent, title: c.title, html: c.innerHTML.includes('<img') || c.innerHTML.includes('<script'), clip: c.getBoundingClientRect().right <= document.querySelector('#chat-ai-context').getBoundingClientRect().right + 1, remove: c.querySelector('.sdk-chip-x').getAttribute('aria-label') }))`);
+    const chips = () => tab.eval(`[...document.querySelectorAll('#chat-ai-context .chat-ai-chip')].map((c) => ({ text: c.querySelector('.chat-ai-chip-text').textContent, title: c.dataset.tip || '', html: c.innerHTML.includes('<img') || c.innerHTML.includes('<script'), clip: c.getBoundingClientRect().right <= document.querySelector('#chat-ai-context').getBoundingClientRect().right + 1, remove: c.querySelector('.sdk-chip-x').getAttribute('aria-label') }))`);
     const view = () => tab.eval(`document.getElementById('chat').dataset.view`);
     const clearChips = async () => { while ((await chips()).length) { await tab.eval(`document.querySelector('#chat-ai-context .chat-ai-chip .sdk-chip-x').click()`); await sleep(100); } };
     const idle = async () => { await tab.eval(`(() => { const b = document.getElementById('chat-input'); b.value = ''; if (document.activeElement) document.activeElement.blur(); return true; })()`); await sleep(2200); };
