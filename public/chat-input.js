@@ -2300,7 +2300,9 @@ export function attachChatInput({ $, api, word, openObject = null, getSpace, get
       pending.classList.remove('chat-pending');
       pending.classList.add('chat-failed');
       pending.removeAttribute('aria-busy');
-      pending.querySelector('.message-body').replaceWith(failedBody(text, whyAiFailed(err), () => {
+      pending.dataset.unsent = '';
+      line?.remove();
+      pending.querySelector('.message-body').after(unsentLine(whyAiFailed(err), () => {
         pending.remove();
         askNow(text, refs, attached);
       }));
@@ -2331,24 +2333,25 @@ export function attachChatInput({ $, api, word, openObject = null, getSpace, get
     return body;
   }
 
-  // The notice that takes the answer's place: what was not sent (so it can be copied), why, and a button to send it again.
-  function failedBody(text, why, again) {
-    const body = document.createElement('div');
-    body.className = 'message-body text chat-failed-body';
-    body.setAttribute('role', 'alert');
-    const head = document.createElement('p');
-    head.className = 'chat-failed-line';
-    head.textContent = `Failed to send "${text || 'your question'}"`;
-    const reason = document.createElement('p');
-    reason.className = 'chat-failed-why';
+  // Not sent (.message-unsent, public/sdk/system.css): under the question, which stays as typed (so it can be copied), why and a
+  // button to send it again.
+  function unsentLine(why, again) {
+    const line = document.createElement('div');
+    line.className = 'message-unsent';
+    line.setAttribute('role', 'alert');
+    const said = document.createElement('span');
+    said.className = 'message-unsent-word';
+    said.innerHTML = '<i class="fa-solid fa-circle-exclamation fa-fw" aria-hidden="true"></i><span>Not sent</span>';
+    const reason = document.createElement('span');
+    reason.className = 'message-unsent-why';
     reason.textContent = why;
     const send = document.createElement('button');
     send.type = 'button';
     send.className = 'btn btn-small';
-    send.textContent = 'Send again';
+    send.innerHTML = '<i class="fa-solid fa-rotate-right fa-fw" aria-hidden="true"></i><span>Send again</span>';
     send.addEventListener('click', again);
-    body.append(head, reason, send);
-    return body;
+    line.append(said, reason, send);
+    return line;
   }
 
   function postCommand(parsed, chosen) {

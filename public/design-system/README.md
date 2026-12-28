@@ -62,7 +62,7 @@ One entry each in `proposed-families.json`, in the order they are drawn.
 - `states`: Empty, loading and error states (owns the one skeleton, `.sdk-skel`)
 - `toasts`: Toasts and banners
 - `modulechrome`: Module window
-- `chat`: Chat
+- `chat`: Chat (laid out as "Page", option B of `options-chat-layout.html`, chosen by Thomas on 2026-12-28)
 - `journey`: Journey bar
 - `tabbar`: Phone bottom bar
 - `links`: Links

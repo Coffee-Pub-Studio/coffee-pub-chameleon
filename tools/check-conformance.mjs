@@ -259,8 +259,10 @@ const SYMMETRY_FAMILIES = [
   { sel: '.user-card, .space-choice, .sdk-card-add, .space-choice-add', name: 'card (page)', h: false },
   { sel: ['.sdk-pan' + 'el', '.pan' + 'el'].join(', '), name: 'content box', h: false, stack: '*' },
   { sel: '.sdk-row', name: 'row', h: false },
-  { sel: '.sdk-card-head, .message-head', name: 'band head', h: false },
-  { sel: '.sdk-card-banded, .message', name: 'banded box', h: false, box: false, stack: '*' },
+  { sel: '.sdk-card-head', name: 'band head', h: false },
+  { sel: '.message-head', name: 'message head', h: false },
+  { sel: '.message.own .message-body', name: 'own chat bubble', h: false },
+  { sel: '.sdk-card-banded', name: 'banded box', h: false, box: false, stack: '*' },
   { sel: '.sdk-chip, .sdk-strip-chip', name: 'chip', h: true, hExcept: '.sdk-strip-phase, .sdk-strip-attn' },
   { sel: '.mf-titlebar, .mf-toolbar, .sdk-toolbar, .mf-status', name: 'band', h: false },
   { sel: '.sdk-search, .mf-search', name: 'search field', h: false },
@@ -275,7 +277,7 @@ const SYMMETRY_FAMILIES = [
   { sel: '.sdk-choice-row, .sdk-choice-boxed', name: 'choice row', h: false },
 ];
 // EXCEPTIONS, each with its reason:
-// - a banded box's body (.message-body, .sdk-card-body: 8px under the head band, 12px at the foot) is approved as 8/12/12 (Cards,
+// - a banded box's body (.sdk-card-body: 8px under the head band, 12px at the foot) is approved as 8/12/12 (Cards,
 //   the banded card): its top sits against the band, not an edge, so it is not held to top = bottom;
 // - the phase chip (.sdk-strip-phase) starts with its round dot 8px in and ends 10px after its words: the approved optical
 //   correction (public/design-system/legacy/system-v1/proposed-journey.css, the Journey bar family), so it is held to top = bottom only;

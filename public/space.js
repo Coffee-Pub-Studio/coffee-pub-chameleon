@@ -28,6 +28,7 @@ import { initDashboard, openRef } from '/dashboard.js';
 import { initToday, markSpaceSeen, markSpaceLeft, paceStatus, latelineHtml, finishedOf, finishedBeforeOf, finishedWords } from '/today.js';
 import { createSpaceDashboard } from '/space-dashboard.js';
 import { nav } from '/nav-bar.js';
+import { keepArranged } from '/chat-list.js';
 import { attachChatInput, viewOf, discussionWord, placeAbove, stripSummaryMarkers, clearChoices, ofClearType, inClearScope, clearTakesPicture, clearNoticeTakes, cleanPreview, cleanKept, siteName, linkKeeper, previewNoticeTakes, keptNoticeTakes } from '/chat-input.js';
 import { openHostMenu, openConfirmMenu, closeHostMenu, setGuestPass, joinStream } from '/module-host.js';
 import { confirmDialog } from '/confirm.js';
@@ -6240,7 +6241,7 @@ function dropChatMessage(id) {
   if (at >= 0) chatLog.splice(at, 1);
 }
 function dropSharedChat() {
-  for (const el of [...($('messages')?.querySelectorAll('.message, .chat-session-divider, .chat-closed-ask') || [])]) el.remove();
+  for (const el of [...($('messages')?.querySelectorAll('.message, .chat-line, .chat-closed-ask') || [])]) el.remove();
   chatLog.length = 0;
   unread = 0;
   canvas.setBuiltinUnread('chat', 0);
@@ -6417,8 +6418,8 @@ async function renderChatHistory(spaceId) {
   // there's actually old chat to separate from the new.
   if (history.length) {
     const divider = document.createElement('div');
-    divider.className = 'chat-session-divider';
-    divider.innerHTML = `<span>${escapeHtml(new Date().toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }))}</span>`;
+    divider.className = 'chat-line chat-session-divider';
+    divider.textContent = 'You opened Chat';
     fragment.appendChild(divider);
     $('messages').prepend(fragment);
     $('messages').scrollTop = $('messages').scrollHeight;
@@ -6506,12 +6507,16 @@ function replyToEntry(entry) {
   resizeChatInput();
 }
 
+// A message's time ("7:40 AM"), beside its name; the menu's heading has the day too (messageStamp).
+function messageTime(at) {
+  const d = at instanceof Date ? at : new Date(at);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+
 function messageStamp(at) {
   const d = at instanceof Date ? at : new Date(at);
   if (Number.isNaN(d.getTime())) return '';
-  const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  const date = d.toLocaleDateString([], { month: 'short', day: 'numeric' });
-  return `${date}, ${time}`;
+  return `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${messageTime(d)}`;
 }
 
 function senderKey(entry) {
@@ -6548,117 +6553,82 @@ function messagePortrait(name, kind, icon, by) {
   return el;
 }
 
-// A chat message is a header and a container. The header has a left zone (portrait, name, time) and a
-// right zone (the private or public mark, an icon, then the menu). The container is the message itself.
-// `tint` is the colour of a command's module, or gold for the AI (plan-chat-model.md, decision 18): the portrait's icon
-// and a thin left edge. `command` ("/n") follows the name. data-vis says private or public; data-in which of Chat's
-// views shows it (viewOf: private in the Assistant, the person's own shared command or answer in both, else the
-// Discussion). The person's own shared one shows the public icon, labelled "Shared with everyone".
+// A chat message (the design system's Chat messages, "Page"). Everyone else's: the face, then the name and time over the words, on
+// the page with no box. The person's own (.own): the words in a quiet bubble on the right, no face, the name kept for a screen
+// reader. chat-list.js says which message starts a run (data-first); the rest of the run shows only its words. The buttons
+// (.message-acts: the time, Reply, More) show on hover, on keyboard focus and after a tap.
+// `tint` is the colour of a command's module, or gold for the AI (plan-chat-model.md, decision 18), on the portrait's icon.
+// `command` ("/n") follows the name. data-vis says private or public; data-in which of Chat's views shows it (viewOf: private
+// in the Assistant, the person's own shared command or answer in both, else the Discussion). Only a shared answer carries the
+// mark that everyone sees it; Share and Make private are in More.
 function frameMessage({ name, at, visibility = 'public', kind, icon, by, body, entry, tint, command }) {
   const el = document.createElement('div');
   el.className = 'message';
   if (kind === 'own' || kind === 'you') el.classList.add('own');
   if (kind === 'ai' || kind === 'you' || kind === 'command') el.classList.add('private-ai');
   if (kind === 'ai') el.classList.add('msg-ai');
+  if (entry?.picture) el.dataset.pic = '';
   if (/^(gold|blue|green|teal|purple|red|orange|pink)$/.test(tint || '')) el.dataset.tint = tint;
   const atMs = at instanceof Date ? at.getTime() : new Date(at).getTime();
   if (Number.isFinite(atMs)) el.dataset.at = String(atMs);
+  // Who a run is by (chat-list.js): the account and the name (guests share one account). A command or an answer stands alone.
+  el.runWho = `${entry?.by || ''}|${name || ''}`;
+  el.runAlone = kind === 'ai' || kind === 'command' || kind === 'you';
+  const say = (cls, text) => {
+    const s = document.createElement('span');
+    s.className = cls;
+    s.textContent = text;
+    return s;
+  };
+  const main = document.createElement('div');
+  main.className = 'message-main';
   const head = document.createElement('div');
   head.className = 'message-head';
-  const left = document.createElement('span');
-  left.className = 'message-head-side';
-  const nameEl = document.createElement('span');
-  nameEl.className = 'message-name';
-  nameEl.textContent = name || 'someone';
-  const dash = document.createElement('span');
-  dash.className = 'message-dash';
-  dash.setAttribute('aria-hidden', 'true');
-  dash.textContent = '–';
-  const when = document.createElement('span');
-  when.className = 'message-when';
-  when.textContent = messageStamp(at);
-  left.append(messagePortrait(name, kind, icon, by), nameEl);
-  if (entry && entry.agent === true) {
-    // An agent's post: the account's name, then the mark (the server says it; never read from the name).
-    const mark = document.createElement('span');
-    mark.className = 'sdk-status activity-agent message-agent';
-    mark.textContent = 'agent';
-    left.append(mark);
-  }
-  if (command) {
-    const cmd = document.createElement('span');
-    cmd.className = 'message-command';
-    cmd.textContent = command;
-    left.append(cmd);
-  }
-  if (when.textContent) left.append(dash, when);
-  const right = document.createElement('span');
-  right.className = 'message-head-side';
+  head.append(say('message-name', name || 'someone'));
+  // An agent's post: the account's name, then the mark (the server says it; never read from the name).
+  if (entry && entry.agent === true) head.append(say('sdk-status activity-agent message-agent', 'agent'));
+  if (command) head.append(say('message-command', command));
+  if (messageTime(at)) head.append(say('message-when', messageTime(at)));
   let state = visibility === 'private' ? 'private' : 'public';
-  el.dataset.vis = state;
   const mine = Boolean(me?.key && entry?.by === me.key);
   const canChange = canChangeVisibility(entry);
-  const vis = document.createElement(canChange ? 'button' : 'span');
-  if (canChange) vis.type = 'button';
-  vis.className = 'message-vis';
-  // The mark is an icon: one person for private, three for public and for the author's shared one. The words are its
-  // tooltip and its label ("Only you", "Everyone", "Shared with everyone").
+  const shared = document.createElement('span');
+  shared.className = 'message-shared';
+  shared.setAttribute('role', 'img');
+  shared.setAttribute('aria-label', 'Shared with everyone');
+  shared.dataset.tip = 'Shared with everyone';
+  shared.innerHTML = '<i class="fa-solid fa-users fa-fw" aria-hidden="true"></i>';
+  head.append(shared);
   const paintVis = () => {
+    el.dataset.vis = state;
     el.dataset.in = viewOf({ visibility: state, kind, mine });
-    const said = el.dataset.in === 'both' ? 'shared' : state;
-    const words = said === 'private' ? 'Only you' : said === 'shared' ? 'Shared with everyone' : 'Everyone';
-    vis.innerHTML = `<i class="fa-solid ${said === 'private' ? 'fa-user' : 'fa-users'} fa-fw" aria-hidden="true"></i>`;
-    vis.dataset.tip = words;
-    vis.dataset.mark = said;
-    vis.setAttribute('aria-label', words);
-    if (!canChange) vis.setAttribute('role', 'img');
-    else vis.setAttribute('aria-haspopup', 'menu');
+    shared.hidden = !(kind === 'ai' && state === 'public');
   };
   paintVis();
-  // The badge flips who sees it, and nothing else (decision 3): PATCH, then repaint here and tell the call. On a
-  // refusal the badge stays and Chat's status line says why.
-  if (canChange) vis.addEventListener('click', (event) => {
-    event.stopPropagation();
-    const next = state === 'private' ? 'public' : 'private';
-    openHostMenu(vis, [{
-      icon: next === 'public' ? 'users' : 'user',
-      label: next === 'public' ? 'Make public' : 'Make private',
-      onPick: async () => {
-        const done = await setMessageVisibility(entry, next);
-        if (!done) return;
-        state = next;
-        el.dataset.vis = state;
-        paintVis();
-      },
-    }]);
-  });
-  el.repaintVis = (v) => { state = v === 'private' ? 'private' : 'public'; el.dataset.vis = state; paintVis(); };
-  const more = document.createElement('button');
-  more.type = 'button';
-  more.className = 'sdk-icon-btn btn-quiet btn-small';
-  more.dataset.tip = 'More';
-  more.setAttribute('aria-label', 'More');
-  more.setAttribute('aria-haspopup', 'menu');
-  more.innerHTML = '<i class="fa-solid fa-ellipsis-vertical fa-fw" aria-hidden="true"></i>';
-  more.addEventListener('click', (event) => {
+  el.repaintVis = (v) => { state = v === 'private' ? 'private' : 'public'; paintVis(); };
+  // Who sees it is the author's to flip, and nothing else (decision 3): PATCH, then repaint here. On a refusal nothing
+  // changes and Chat's status line says why.
+  const flipTo = async (next) => {
+    if (!await setMessageVisibility(entry, next)) return;
+    el.repaintVis(next);
+  };
+  const more = iconButton('ellipsis-vertical', 'More', (event) => {
     event.stopPropagation();
     const items = [
+      ...(messageStamp(at) ? [{ heading: messageStamp(at) }] : []),
       { icon: 'copy', label: 'Copy', onPick: () => copyEntry(entry) },
       { icon: 'reply', label: 'Reply', onPick: () => replyToEntry(entry) },
     ];
     // Share (GitHub #203): the author's private message, made public, shows in everyone's Discussion; an Assistant
-    // one stays in their Assistant too, marked shared. The badge's Make public, from the menu.
+    // one stays in their Assistant too. Make private takes a public one back.
     if (canChange && state === 'private') {
       items.push({
         icon: 'users',
         label: 'Share',
         hint: `Everyone in this ${word('space')} sees it in ${$('chat-view-discussion')?.querySelector('.mf-word')?.textContent || 'Discussion'}`,
-        onPick: async () => {
-          if (!await setMessageVisibility(entry, 'public')) return;
-          el.repaintVis('public');
-        },
+        onPick: () => flipTo('public'),
       });
-    }
+    } else if (canChange) items.push({ icon: 'user', label: 'Make private', onPick: () => flipTo('private') });
     // Send to... (plan-object-handoff.md): only where something here can take what the message is.
     if (entry?.chat && chatInput.canSendTo(entry)) items.push({ icon: 'share', label: 'Send to...', onPick: () => chatInput.sendTo(entry, more) });
     if (!entry?.chat || canDeleteChatEntry(entry)) {
@@ -6666,9 +6636,13 @@ function frameMessage({ name, at, visibility = 'public', kind, icon, by, body, e
     }
     openHostMenu(more, items);
   });
-  right.append(vis, more);
-  head.append(left, right);
-  el.append(head, body);
+  more.setAttribute('aria-haspopup', 'menu');
+  const acts = document.createElement('div');
+  acts.className = 'message-acts';
+  if (messageTime(at)) acts.append(say('message-when', messageTime(at)));
+  acts.append(iconButton('reply', 'Reply', () => { el.classList.remove('is-open'); replyToEntry(entry); }), more);
+  main.append(head, body, acts);
+  el.append(messagePortrait(name, kind, icon, by), main);
   return el;
 }
 
@@ -6851,7 +6825,7 @@ function stackBody(body) {
 }
 function paintLinkBox(entry) {
   const node = chatMessageNode(entry.id);
-  const body = node?.querySelector(':scope > .message-body');
+  const body = node?.querySelector(':scope > .message-main > .message-body');
   if (!body) return;
   const had = body.querySelector(':scope > .chat-link');
   const box = linkBox(entry);
@@ -6920,6 +6894,17 @@ function ownEntry(entry) {
   return Boolean(me?.key && entry.by === me.key) || entry.who === me?.displayName;
 }
 
+// A reply's quote ("> Sam Okafor: words", replyToEntry): the name on a line of its own over the words.
+function nameQuote(body) {
+  const first = body.firstElementChild?.tagName === 'BLOCKQUOTE' ? body.firstElementChild.firstChild : null;
+  const said = first?.nodeType === Node.TEXT_NODE ? /^([^:]{1,60}): (?=\S)/.exec(first.data) : null;
+  if (!said) return;
+  const who = document.createElement('b');
+  who.textContent = said[1];
+  first.data = first.data.slice(said[0].length);
+  first.before(who);
+}
+
 // One message, whatever it is: an ordinary message (its text, any {{summary:N}} left in an old copy removed, decision
 // 16), a command's echo (the person, with the command's icon and colour), an AI answer ("AI", gold, its objects with
 // Keep; public, "AI, for <name>" and the question quoted in one line, decision 11), or a picture.
@@ -6942,6 +6927,7 @@ function messageEl(entry, own) {
       const gone = document.createElement('p');
       gone.className = 'message-picture-gone';
       gone.textContent = PICTURE_GONE;
+      delete img.closest('.message')?.dataset.pic; // words again, so your own go back in their bubble
       img.replaceWith(gone);
     }, { once: true });
     img.src = entry.src;
@@ -6963,6 +6949,7 @@ function messageEl(entry, own) {
     body.className = 'message-body text';
     if (entry.kind === 'command') look = chatInput.commandLook(entry);
     body.innerHTML = renderMarkup(entry.kind ? entry.text : stripSummaryMarkers(entry.text));
+    nameQuote(body);
     // The words a module attached to an /ai question: its label under the question, as text (the words stay on the server).
     if (entry.kind === 'command' && entry.attached && typeof entry.attached.label === 'string' && entry.attached.label) {
       const line = document.createElement('p');
@@ -8810,6 +8797,7 @@ const chatInput = attachChatInput({
   },
 });
 chatViews = chatInput;
+keepArranged($('messages'));
 chatNoteFn = (text, error) => chatInput.note(text, error);
 chatLongFn = () => chatInput.paintLong();
 paintChatConn();
