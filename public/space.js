@@ -6891,7 +6891,9 @@ function applyLinkNotice(data) {
 // Whether a message is this person's own (its colour in the chat).
 function ownEntry(entry) {
   if (entry.kind === 'ai') return false;
-  return Boolean(me?.key && entry.by === me.key) || entry.who === me?.displayName;
+  // The name stands in only for an entry with no sender: an agent named like the person is not the person's own.
+  if (entry.by) return Boolean(me?.key && entry.by === me.key);
+  return entry.who === me?.displayName;
 }
 
 // A reply's quote ("> Sam Okafor: words", replyToEntry): the name on a line of its own over the words.
