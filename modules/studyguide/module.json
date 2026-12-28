@@ -11,6 +11,7 @@
   ],
   "surfaces": {
     "phone": {"mode": "full"},
+    "workspace": {},
     "canvas": {
       "entry": "canvas.html",
       "width": 760,
