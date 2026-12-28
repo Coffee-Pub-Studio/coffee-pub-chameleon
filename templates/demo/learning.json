@@ -4,7 +4,7 @@
   "label": "Learning demo",
   "name": "Demo (Education): Conversational Spanish",
   "icon": "graduation-cap",
-  "description": "A twelve-week Spanish course: goals with steps, exercises, a journal and reading. Reset by running it again.",
+  "description": "A twelve-week Spanish course: goals with steps, exercises, a journal and reading.",
   "anchor": 42,
   "guestLink": true,
   "phases": {

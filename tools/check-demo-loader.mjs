@@ -267,6 +267,35 @@ try {
     for (const l of ['mia', 'lee', 'sam']) assert.equal(users.filter((u) => u.login === l).length, 1, `one ${l}`);
   });
 
+  await step('(e2) a rerun keeps Visiting guests and Request access; a demo left closed stays closed (plan-guest-today.md, step 1)', async () => {
+    const G = await boot({ ENABLE_GUEST_DOOR: 'true' });
+    const guestList = async () => {
+      const door = await fetch(`${G.base}/api/guest-door`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Visitor' }) });
+      assert.equal(door.status, 201, `the door lets a guest in: ${await door.clone().text()}`);
+      const cookie = door.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+      const list = await fetch(`${G.base}/api/guest-door`, { headers: { cookie } });
+      assert.equal(list.status, 200);
+      return (await list.json()).spaces;
+    };
+    const travel = await G.run();
+    const games = await G.run({ templateId: 'games' });
+    assert.deepEqual(await guestList(), [], 'a new demo is closed to guests');
+    assert.equal((await G.api('PATCH', `/api/spaces/${travel.space.id}`, { entry: 'guests', requestAccess: true })).status, 200);
+    assert.deepEqual((await guestList()).map((x) => x.id), [travel.space.id], 'open to guests: a guest sees it');
+    const again = await G.run();
+    assert.notEqual(again.space.id, travel.space.id, 'a new space');
+    assert.ok(!again.skipped.some((x) => x.module === 'guests'), JSON.stringify(again.skipped));
+    const now = (await G.api('GET', `/api/spaces/${again.space.id}`)).json.space;
+    assert.equal(now.entry, 'guests', 'Visiting guests is kept');
+    assert.equal(now.requestAccess, true, 'Request access is kept');
+    assert.deepEqual((await guestList()).map((x) => x.id), [again.space.id], 'after the reset a guest still sees it, under its new id');
+    const gamesAgain = await G.run({ templateId: 'games' });
+    const g = (await G.api('GET', `/api/spaces/${gamesAgain.space.id}`)).json.space;
+    assert.ok(g.entry === undefined && g.requestAccess === undefined, 'a demo left closed stays closed');
+    assert.notEqual(gamesAgain.space.id, games.space.id);
+    assert.deepEqual((await guestList()).map((x) => x.id), [again.space.id], 'and a guest still sees only the open one');
+  });
+
   const B = await travelServer();
   await step('(c) the same, run again with the owner\'s own cookie', async () => {
     const login = await fetch(`${B.base}/api/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ login: 'admin', password: PASSWORD }) });
