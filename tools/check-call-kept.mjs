@@ -57,6 +57,18 @@ async function run(browser, S, size) {
 
     await profile(); await step('Profile', PAGE_OVER);
     await back(); await step('the browser\'s Back from Profile', IN_SPACE);
+    // An agent's ask pressed in the bell inside Profile (the shared openAsk, run in the frame): the space page opens it and the
+    // page over the call gives way; the frame is never sent to the project page, which the server refuses to frame (GitHub #2052).
+    await profile(); await step('Profile for an ask', PAGE_OVER);
+    const note = { id: 'n2', module: 'host', moduleName: 'Host', icon: 'bell', title: 'An ask waits', body: '', at: new Date().toISOString(), href: `/?agents=${S.ctx.trip}#ask-abc`, scope: 'environment', read: false };
+    await tab.eval(`(() => { const w = ${FRAME}.contentWindow, f = w.fetch; w.fetch = (u, o) => (String(u).endsWith('/api/notifications') ? Promise.resolve(new w.Response(${JSON.stringify(JSON.stringify({ notifications: [note], byModule: {}, unread: 1, asks: 0 }))}, { headers: { 'content-type': 'application/json' } })) : f(u, o)); return 0; })()`);
+    await waitForPage(tab, `Boolean(${FRAME}.contentDocument.querySelector('[aria-label^="Notifications"]'))`, { what: 'the bell in Profile' });
+    await tab.eval(`(${FRAME}.contentDocument.querySelector('[aria-label^="Notifications"]').click(), 0)`);
+    await waitForPage(tab, `Boolean(${FRAME}.contentDocument.querySelector('.bell-notice[data-review]'))`, { what: 'the ask in the bell' });
+    await tab.eval(`(${FRAME}.contentDocument.querySelector('.bell-notice[data-review]').click(), 0)`);
+    await step('an ask pressed in Profile', IN_SPACE);
+    await waitForPage(tab, `Boolean(document.querySelector('dialog[open] .sdk-dialog-close'))`, { what: 'the Agents view, opened by the ask' });
+    await tab.eval(`(document.querySelector('dialog[open] .sdk-dialog-close').click(), 0)`);
     // Opened and closed by its own Back, twice: Back is where it was, not a step further each time.
     for (const n of [1, 2]) {
       await profile(); await step(`Profile again (${n})`, PAGE_OVER);
@@ -74,6 +86,10 @@ async function run(browser, S, size) {
     await step('an environment module\'s notice on Home', { ...PAGE_OVER, inSpace: false });
     await back(); await step('Back from that module', HOME);
     await back(); await step('the browser\'s Back from Home', IN_SPACE);
+    // A project module's notice while Home shows: Home gives way and the module shows, the call kept (GitHub #2053).
+    await tab.eval(`(document.querySelector('.brand-home').click(), 0)`); await step('Home again', HOME);
+    if (await ask('app:notification', { module: 'calendar', scope: 'space', spaceId: S.ctx.trip })) throw new Error('a project module\'s notice is left to a page load');
+    await step('a project module\'s notice on Home', IN_SPACE);
     await ask('app:open-page', { href: '/calendar', kind: 'destination' }); await step('the Calendar', PLACE);
     await back(); await step('the browser\'s Back from the Calendar', IN_SPACE);
 

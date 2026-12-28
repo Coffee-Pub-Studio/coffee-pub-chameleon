@@ -3980,6 +3980,7 @@ paintSetupTool();
 // A bell line about an ask opens it at that ask (or at a delete made without asking, #change-<id>): app:open-agent-review from
 // brand.js, or /?agents=<space>#ask-<id> by address.
 const agentReview = mountSpaceReview({ nav, api, word, hour12: () => undefined, space: () => (entered && !viewingHome ? currentSpace : null), mayReview: () => canSetUp() });
+const closePageOver = () => { if (!$('page-overlay-frame').hidden) closeOverlay(); };
 async function openReviewFor(spaceId, ask = '', change = '') {
   if (!spaceId || currentSpace?.id !== spaceId || !entered) {
     if (!spaceId) return;
@@ -3991,10 +3992,11 @@ document.addEventListener('app:open-agent-review', (event) => {
   const { space, ask, change } = event.detail || {};
   if (!space) {
     // The bell's own line: this space's view when something waits here, else the bell does its own thing.
-    if (entered && canSetUp() && nav.isVisible(nav.get('agent-review'))) { event.preventDefault(); agentReview.open(); }
+    if (entered && canSetUp() && nav.isVisible(nav.get('agent-review'))) { event.preventDefault(); closePageOver(); agentReview.open(); }
     return;
   }
   event.preventDefault();
+  closePageOver(); // asked from Profile or Manage over the call: that page gives way, the call goes on
   openReviewFor(space, ask, change);
 });
 document.addEventListener('app:unread', () => { if (entered) agentReview.refresh(); }); // a new ask comes with a bell line
@@ -5657,7 +5659,7 @@ function bringNudge(data) {
     bring.toast?.close();
     if (layoutSpaceId() !== space || inAside() || !layoutList.bar.includes(bring.layout)) return;
     if (currentLayoutTab === bring.layout) { hideDashboard(); return; } // there already (behind the Dashboard: brought to it)
-    const from = goBackToast && goBackTo ? goBackTo : currentLayoutTab;
+    const from = goBackToast && goBackTo ? goBackTo : tabShown(); // the Dashboard when it shows, not the workspace behind it
     goBackToast?.close();
     pressLayoutTab(bring.layout, null, { remember: false, leaveDashboard: true });
     goBackTo = from;
@@ -5666,7 +5668,11 @@ function bringNudge(data) {
       title: `${by} brought everyone to ${name}`,
       ms: 30000,
       actions: [{ id: 'back', label: 'Go back' }],
-      onAction: () => { if (layoutSpaceId() === space) pressLayoutTab(from); return true; },
+      onAction: () => {
+        if (layoutSpaceId() !== space) return true;
+        if (from === DASHBOARD) { showDashboard(); rememberDashboard(); } else pressLayoutTab(from);
+        return true;
+      },
       onClose: () => { if (goBackToast === back) { goBackToast = null; goBackTo = null; } },
     });
     goBackToast = back;
@@ -5719,8 +5725,10 @@ function savedForEveryone(layoutId, undo, { fresh = false, said = 'Put back for 
 // A toast about a space module opens it on the canvas; an environment module opens over the call.
 document.addEventListener('app:notification', (event) => {
   const n = event.detail;
-  if (canvas.handleNotification(n)) event.preventDefault();
-  else if (n.scope === 'environment' && currentSpace) { // Home over the space too: a navigation would end the call
+  if (canvas.handleNotification(n)) {
+    event.preventDefault();
+    if (viewingHome) returnToCanvas(); // Home covers the canvas: leave it (the call goes on) so the module shows
+  } else if (n.scope === 'environment' && currentSpace) { // Home over the space too: a navigation would end the call
     event.preventDefault();
     openOverlay(`/modules/${encodeURIComponent(n.module)}`);
   }

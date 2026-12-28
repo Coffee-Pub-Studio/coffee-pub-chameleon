@@ -57,6 +57,7 @@ const same = (got, want, label) => { assert.deepEqual(got, want, label); n += 1;
   ok(/actions: \[\{ id: 'stay', label: 'Stay here', primary: true \}\]/.test(space) && /actions: \[\{ id: 'back', label: 'Go back' \}\]/.test(space) && /actions: \[\{ id: 'cancel', label: 'Cancel' \}\]/.test(space), 'Stay here, Go back and Cancel');
   ok(/export function actionToast\(/.test(brand) && /pushToast\(\{/.test(brand.slice(brand.indexOf('export function actionToast('))), 'the warning is the shared toast stack\'s');
   ok(/label: 'Bring everyone here'/.test(space) && /!mayBring\(\) \|\| !bringable\(id\)/.test(space), 'offered on a fixed tab\'s menu, to those who may');
+  ok(/const from = goBackToast && goBackTo \? goBackTo : tabShown\(\);/.test(space) && /if \(from === DASHBOARD\) \{ showDashboard\(\);/.test(space), 'Go back returns to the place shown (the Dashboard too), not the workspace behind it');
   ok(/function bringable\(id\) \{ return layoutList\.bar\.includes\(id\); \}/.test(space), 'a workspace shown for everyone, a module\'s or a shared one (plan-shared-workspaces.md, step 3)');
   ok(/if \(layoutSpaceId\(\) !== space \|\| inAside\(\) \|\| !layoutList\.bar\.includes\(bring\.layout\)\) return;\n\s*if \(currentLayoutTab === bring\.layout\)/.test(space), 'nobody is moved after entering an aside or leaving the space');
 }
@@ -296,6 +297,21 @@ try {
   await mia.click('.sdk-toast [data-toast-action="back"]');
   await sleep(600);
   same(await shown(mia), WS, 'Go back returns to the tab they were on');
+  // Brought from the Dashboard, Go back returns to the Dashboard, not to the workspace waiting behind it (GitHub #2051).
+  const onDashboard = (tab) => tab.eval(`Boolean(document.querySelector('#layout-tabs [data-dashboard][aria-current=page]'))`);
+  await mia.click('#layout-tabs [data-dashboard]');
+  await sleep(600);
+  same(await onDashboard(mia), true, 'Mia is on the Dashboard');
+  await admin.click('#layout-tabs > [data-tab-menu="calendar"]');
+  await admin.click('.host-menu [role=menuitem]', 'Bring everyone here');
+  await waitText(mia, /is bringing everyone to Calendar/);
+  await sleep(6000);
+  same([await onDashboard(mia), await shown(mia)], [false, 'calendar'], 'brought from the Dashboard: moved to Calendar');
+  await mia.click('.sdk-toast [data-toast-action="back"]');
+  await sleep(600);
+  same(await onDashboard(mia), true, 'Go back returns to the Dashboard');
+  await mia.click(`#layout-tabs [data-layout-tab="${WS}"]`); // the next part starts on the Workspace as before
+  await sleep(600);
   // Cancel stops it for everyone. (On Calendar again: the Conference tab can sit in the "...", and its button with it.)
   await sleep(1000);
   await admin.click('#layout-tabs > [data-tab-menu="calendar"]');
