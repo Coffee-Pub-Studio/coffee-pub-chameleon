@@ -132,7 +132,7 @@ test('the projects: the person\'s own, in Today\'s order, never the Lobby or an 
   assert.equal(list[1].mark, '/img/space/l', 'the space\'s square picture is its mark (decision 12)');
   assert.equal(list[1].icon, '', 'the neutral folder is no icon in the cover');
   assert.equal(list[1].status, '', '"1 needs you" is the card\'s own words, not its line');
-  assert.deepEqual([list[2].inCall, list[2].status, list[2].here, list[2].faces], [true, 'Call live', 3, ['A', 'B']]);
+  assert.deepEqual([list[2].inCall, list[2].status, list[2].here, list[2].faces], [true, 'Call live', 3, [{ key: 'a', name: 'Ann Lee' }, { key: 'b', name: 'Bo' }]]);
   assert.equal(list[3].seen, 'Seen yesterday');
   assert.equal(list[4].here, 1, 'no Today row: who is there from presence');
   assert.deepEqual(joins, [

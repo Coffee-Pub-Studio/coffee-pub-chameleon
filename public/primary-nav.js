@@ -98,7 +98,6 @@ export function seenWords(at, now = Date.now()) {
 // cover card's line (spaceStatusWords' "Call live" or "2 late"; a "need you" is the card's own words), `seen` a deck row's.
 // `joins`: the spaces they may join, then those they may ask to enter, worded as the switcher's menu worded them. Pure.
 const FOLDER = 'folder';
-const facesOf = (name) => { const w = String(name || '').trim(); return w ? Array.from(w)[0].toUpperCase() : ''; }; // the first letter, as the shared face stack draws a face with no picture
 export function columnSpaces({ spaces = [], users = [], rows = [], needs = [], now = Date.now() } = {}) {
   const list = Array.isArray(spaces) ? spaces.filter(Boolean) : [];
   const read = Array.isArray(rows) ? rows.filter((r) => r && typeof r.id === 'string') : [];
@@ -118,7 +117,7 @@ export function columnSpaces({ spaces = [], users = [], rows = [], needs = [], n
       icon: icon && icon !== FOLDER && /^[a-z0-9-]{1,40}$/.test(icon) ? icon : '',
       needs: row ? Math.max(0, Number(row.needs) || 0) : 0,
       here: row ? Math.max(0, Number(row.here) || 0) : e.count,
-      faces: row && Array.isArray(row.faces) ? row.faces.map((f) => facesOf(f && f.name)).filter(Boolean).slice(0, FACE_MAX) : [],
+      faces: row && Array.isArray(row.faces) ? row.faces.filter((f) => f && f.key && String(f.name || '').trim()).map((f) => ({ key: String(f.key), name: String(f.name).trim() })).slice(0, FACE_MAX) : [],
       inCall: Boolean(row && Number(row.inCall) > 0),
       status: status && !/ you$/.test(status) ? status : '',
       seen: row ? seenWords(row.visited, now) : '',

@@ -21,7 +21,7 @@ import { SHAPES, shapeById } from '/layout-shapes.js';
 import { createLayoutPicker, cleanText } from '/layout-picker.js';
 import { conferenceAllowed, firstVisitLayout, entryPlace, DASHBOARD, shouldAutoJoin, moveCallOffer } from '/opens-with.js';
 import { switchListHtml, wireSwitchList } from '/switch-list.js';
-import { createWhoHere, createFaceStack, TAB_FACES } from '/space-people.js';
+import { createWhoHere, createFaceStack, profilePortraitUrl, TAB_FACES } from '/space-people.js';
 import { openLiveStream, liveStreamUrl, peopleFromPresence, facesOnTab, bringAction, stayedCount, workspaceAction, workspaceWords } from '/space-live.js';
 import { hotkeyMatches, formatHotkey } from '/hotkeys.js';
 import { initDashboard, openRef } from '/dashboard.js';
@@ -989,7 +989,7 @@ function paintProjectHead(card, r, s, on) {
     return;
   }
   if (!card._head) {
-    card._head = createCardHead({ tag: 'strong', portraitUrl: (k) => imgUrl(k, 'profile'), profileUrl: (k) => imgUrl(k, 'profile') });
+    card._head = createCardHead({ tag: 'strong', portraitUrl: (k) => profilePortraitUrl(k, guestToken), profileUrl: (k) => profilePortraitUrl(k, guestToken) });
     line.before(card._head.el);
     card._head.marks.append(marks);
   }
