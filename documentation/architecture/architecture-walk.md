@@ -50,6 +50,20 @@ Reading every object of every kind on every request would be slow, so `keptRows`
 
 One request looks at no more than 50,000 stored objects (`SCAN_MAX`) when it is a search or reads what changed. Past it the rest is not read. Search says so with `cut`, and also answers `next`, the first project not read; the page asks again with `after=<next>`, which reads the next block of up to the same limit and answers only that block's rows (**Keep searching**, [api-search](../api/api-search.md)). The objects in no project are read in the first block only.
 
+## Search speed
+
+`node tools/search-speed.mjs [--size small|medium|large]` measures `GET /api/search`. It is a measurement, not a check: it is not in `npm run check` and asserts nothing. It makes a throwaway data folder under the system temp directory (20 spaces; 200, 1,000 or 4,000 made-up objects in each, over To-do, Research, Documents, Travel and Project), starts the server on it on a spare port, signs in as a member, times a common word, a rare word, a word only in an object's own text and a word nothing has (first page, and the whole Keep searching chain), and stops the server by its process id. `--keep` keeps the folder, `--port N` picks the port.
+
+The numbers below are from synthetic data on a 4-core cloud container, not a real data folder; a real install, with longer texts and other modules, will differ. Median of 5, milliseconds, a warm server (the row cache is filled).
+
+| Objects | Common | Rare | Text only | No match | Whole chain (common) | First search after start | Memory after |
+|---|---|---|---|---|---|---|---|
+| 4,000 | 173 | 159 | 165 | 156 | 173 | 257 | 162 MB |
+| 20,000 | 223 | 180 | 189 | 177 | 223 | 400 | 194 MB |
+| 80,000 | 225 | 172 | 177 | 165 | 374 (2 blocks) | 574 | 299 MB |
+
+What it shows: a search costs about 160 ms before it reads one object. The no-match word at 4,000 objects (156 ms) costs about the same as at 50,000 objects read (165 ms). The cost is per space and module, not per object: a profile of 15 searches shows the time in `modules.manifestOf` (it stringifies the environment's words for its cache key on every call), `words.resolve` and `store.resolvedWords`, reached from the walk's `shownModule` for each space and module. `space=yours` answers in 4 ms, so the walk's setup is the cost. See the report for the proposed fix; it is not built.
+
 ## Checked
 
 `tools/check-today.mjs`, `tools/check-search.mjs` and `tools/check-space-dashboard.mjs`. This page was written from `server/today-walk.js`, `server/search.js` and `server/space-dashboard.js` on `90a875cf`, and read again against `main` at `3c17743c` for the limit and `hereOf`, as code. The checks were not run for it.
