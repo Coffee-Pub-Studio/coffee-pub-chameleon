@@ -220,8 +220,8 @@ do in it; in short:
 - **Commands and the AI.** The box reads **Chat or type / for commands...** (shorter in a narrow chat): `/ai` asks the AI privately, and a module's command (`/t`, `/c`, `/r`, `/p`, `/v`) opens its add form. The formatting layer also has **Commands** and **Bring in research**.
 - **Pictures.** Paste, drop or pick a picture (the picture button is in that layer) to send it. Pictures larger than 1600 px or 1.5 MB are
   shrunk first.
-- **Reply, copy and save.** Hover a message for **Reply** (it quotes the message and puts your cursor
-  on the next line), **Copy** (the text, or the picture itself) and, on pictures, **Save**. The
+- **Reply, copy and save.** Hover a message (or tap it on a touch screen) for **Reply** (it quotes the message and puts your cursor
+  on the next line) and **More**, which has **Copy** (the text, or the picture itself) and, on pictures, **Save**. The
   download button in the header saves the whole chat as a text file.
 - **Emoji.** The smiley button offers the same emoji as the reactions tray.
 - **History.** Text messages travel live over the media server, and the server also keeps a rolling
