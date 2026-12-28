@@ -48,6 +48,7 @@ const EXPECT = {
   research: { canvas: /Search research/ },
   schedule: { page: /works inside a/, canvas: /No plan yet.*Add a milestone/ }, // not in the Travel template: opened in any space, since the enabled list decides
   stream: { page: /Access key/ },
+  studyguide: { canvas: /(New deck|No decks|Decks)/ },
   timesheets: { canvas: /(Log time|No time logged)/ }, // in no template yet (plan-timesheets-invoicing.md, small choice 7): opened in any space, since the enabled list decides
   todo: { page: TODO_IN_CALENDAR, canvas: TODO_IN_CALENDAR }, // the page and the window are the Calendar's To-do panel while the Calendar is on
   travel: { page: /Itinerary works inside a/, canvas: /Add.*Days.*Bookings/ },
