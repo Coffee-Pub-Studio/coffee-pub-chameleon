@@ -334,7 +334,7 @@ export function mountTemplateWorkspaces(holder, {
   const paintAdd = () => {
     add.hidden = readOnly;
     add.disabled = entries.length >= SHARED_MAX;
-    add.title = add.disabled ? `A template has at most ${SHARED_MAX}.` : '';
+    add.dataset.tip = add.disabled ? `A template has at most ${SHARED_MAX}.` : '';
   };
   function makeCard(spec, { focus = false } = {}) {
     const key = `k${next}`;

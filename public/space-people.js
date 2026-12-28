@@ -222,7 +222,7 @@ export function createWhoHere({ doc = document, people: listPeople = () => [], e
     // Its name is "Who is here" wherever it is; how many, and how many on the call, is its description.
     const saidEl = el.querySelector('#who-here-said');
     if (saidEl.textContent !== said) saidEl.textContent = said;
-    toggle.title = said;
+    toggle.dataset.tip = said;
   }
 
   function drawList() {

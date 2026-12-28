@@ -191,7 +191,7 @@ export function mountServerLog(root, o = {}) {
       l.count ? `<span class="sdk-table-sub slog-repeat">And ${esc(l.count)} more like it in the minute before</span>` : '',
     ].join('');
     return `<tr data-i="${i}" data-ref="${esc(l.ref)}" data-level="${esc(l.level)}">`
-      + `<th scope="row" class="slog-ref-cell"><code class="slog-ref">${esc(l.ref)}</code><time class="sdk-table-sub" datetime="${esc(l.at)}" title="${esc(l.at)}">${esc(whenText(l.at))}</time></th>`
+      + `<th scope="row" class="slog-ref-cell"><code class="slog-ref">${esc(l.ref)}</code><time class="sdk-table-sub" datetime="${esc(l.at)}" data-tip="${esc(l.at)}">${esc(whenText(l.at))}</time></th>`
       + (showAll() ? `<td class="slog-env-cell">${esc(env)}${l.env && l.env !== 'host' && env !== l.env ? `<span class="sdk-table-sub">${esc(l.env)}</span>` : ''}</td>` : '')
       + `<td class="slog-level-cell">${chip}</td>`
       + `<td class="slog-area-cell">${esc(areaWord(l.area, word))}</td>`

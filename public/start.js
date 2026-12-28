@@ -51,7 +51,7 @@ function paintMode() {
   const mode = shownMode();
   const b = $('sp-theme');
   const word = mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
-  b.setAttribute('aria-label', word); b.title = word;
+  b.setAttribute('aria-label', word); b.dataset.tip = word;
   b.replaceChildren(fa(mode === 'dark' ? 'sun' : 'moon'));
 }
 $('sp-theme').addEventListener('click', () => {
@@ -126,7 +126,7 @@ function drawRecent(focusAt) {
     });
     main.append(a, h('span', 'sp-chip-addr', addr(env.slug)));
     const x = h('button', 'sp-chip-x');
-    x.type = 'button'; x.setAttribute('aria-label', `Remove ${env.name} from Recent`); x.title = 'Remove from Recent';
+    x.type = 'button'; x.setAttribute('aria-label', `Remove ${env.name} from Recent`); x.dataset.tip = 'Remove from Recent';
     x.append(fa('xmark'));
     x.addEventListener('click', () => {
       dropRecent(env.slug);

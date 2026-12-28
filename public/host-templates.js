@@ -550,7 +550,7 @@ function drawSets() {
   $('te-icons-set').innerHTML = builtInLists ? setFoldHtml(word('environment', { a: true }), builtInLists.icons.length, setIconChips(builtInLists.icons), { starts: true }) : '';
 }
 const iconSetNames = () => $('te-icon-set').value.split(/[\s,]+/).map((s) => s.trim().replace(/^fa-/, '')).filter(Boolean);
-function previewIconSet() { $('te-icon-preview').innerHTML = iconSetNames().slice(0, 60).map((n) => `<i class="fa-solid fa-${escapeHtml(n)} fa-fw" title="${escapeHtml(n)}"></i>`).join(''); }
+function previewIconSet() { $('te-icon-preview').innerHTML = iconSetNames().slice(0, 60).map((n) => `<i class="fa-solid fa-${escapeHtml(n)} fa-fw" data-tip="${escapeHtml(n)}"></i>`).join(''); }
 $('te-icon-set').addEventListener('input', previewIconSet);
 
 function reactionRow(r = {}) {

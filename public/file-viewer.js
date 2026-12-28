@@ -175,7 +175,7 @@ function createManager(doc) {
   }
   function wireDrag(w) {
     const grip = h('span', 'fv-grip');
-    grip.title = 'Drag to resize';
+    grip.dataset.tip = 'Drag to resize';
     w.el.append(grip);
     let drag = null;
     const begin = (kind) => (e) => {
@@ -521,7 +521,7 @@ function createManager(doc) {
     const k = KINDS[kindOf(f)];
     w.frame.setTitle(f.name, k.icon);
     const t = w.frame.el.querySelector('.mf-titlebar-title');
-    if (t) t.title = f.name;
+    if (t) t.dataset.tip = f.name;
     w.frame.setStatus({ text: statusOf(w, f) });
     w.frame.setTitlebar({ actions: menuActions(w) });
     if (w.view) w.view.destroy();
@@ -611,7 +611,7 @@ function createManager(doc) {
         if (before && f.name !== before.name) {
           w.frame.setTitle(f.name, KINDS[kindOf(f)].icon);
           const t = w.frame.el.querySelector('.mf-titlebar-title');
-          if (t) t.title = f.name;
+          if (t) t.dataset.tip = f.name;
           w.frame.setStatus({ text: statusOf(w, f) });
         }
         w.frame.setToolbar(toolbar(w));

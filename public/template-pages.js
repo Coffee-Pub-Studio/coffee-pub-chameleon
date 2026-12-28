@@ -160,8 +160,8 @@ const dupSlot = '<p class="sdk-hint tp-dropped" data-tp-dropped hidden></p>';
 const reactionRow = (r) => `<div class="reaction-row tp-reaction" data-tr-id="${e(r.id || '')}"><input class="reaction-glyph" type="text" maxlength="8" value="${e(r.glyph || '')}" placeholder="🙂" aria-label="Emoji"><input class="reaction-label" type="text" maxlength="40" value="${e(r.label && r.label !== r.glyph ? r.label : '')}" placeholder="Label" aria-label="Label"><button class="btn btn-small btn-danger" type="button" data-tr-remove>Remove</button>${dupSlot}</div>`;
 const iconRow = (name) => `<div class="reaction-row tp-icon" data-ti-row><span class="icon-preview" aria-hidden="true">${name ? iconTag(name) : ''}</span><input class="reaction-label" type="text" data-ti-name maxlength="40" value="${e(name || '')}" placeholder="Font Awesome name, such as dice" aria-label="Icon, a Font Awesome name" autocapitalize="off" spellcheck="false"><button class="btn btn-small btn-danger" type="button" data-ti-remove>Remove</button>${dupSlot}</div>`;
 const chipsOf = (list, draw) => `<div class="tp-chips">${list.length ? list.map(draw).join('') : '<span class="sdk-card-sub">None</span>'}</div>`;
-export const setReactionChips = (list) => chipsOf(list, (r) => `<span class="tp-chip" title="${e(r.label || '')}">${e(r.glyph)}</span>`);
-export const setIconChips = (list) => chipsOf(list, (i) => `<span class="tp-chip" title="${e(i.label || i.id)}"><i class="${e(i.classes)} fa-fw" aria-hidden="true"></i></span>`);
+export const setReactionChips = (list) => chipsOf(list, (r) => `<span class="tp-chip" data-tip="${e(r.label || '')}">${e(r.glyph)}</span>`);
+export const setIconChips = (list) => chipsOf(list, (i) => `<span class="tp-chip" data-tip="${e(i.label || i.id)}"><i class="${e(i.classes)} fa-fw" aria-hidden="true"></i></span>`);
 // What the sentence under each list says, and the fold's heading.
 export const addedOnTop = (whose) => `Added on top of ${whose}'s set.`;
 // `starts`: the built-in lists an environment's set starts as (the console), not a set that is read now.
@@ -183,8 +183,8 @@ export function additionsHtml(t, { editable, set, whose }) {
   const reactionSet = fold(setReactions, setReactionChips(setReactions));
   const iconSet = fold(setIcons, setIconChips(setIcons));
   if (!editable) {
-    return `<section class="sdk-section"><h4 class="sdk-section-title">Reactions this template adds</h4>${said}${chipsOf(reactions, (r) => `<span class="tp-chip" title="${e(r.label || '')}">${e(r.glyph)}</span>`)}${reactions.filter(hasR).map((r) => noteLine(r.glyph)).join('')}${reactionSet}</section>`
-      + `<section class="sdk-section"><h4 class="sdk-section-title">Icons this template adds</h4><span class="sdk-hint">${e(addedOnTop(whose))}</span>${chipsOf(icons, (n) => `<span class="tp-chip" title="${e(n)}">${iconTag(n)}</span>`)}${icons.filter(hasI).map((n) => noteLine(n)).join('')}${iconSet}</section>`;
+    return `<section class="sdk-section"><h4 class="sdk-section-title">Reactions this template adds</h4>${said}${chipsOf(reactions, (r) => `<span class="tp-chip" data-tip="${e(r.label || '')}">${e(r.glyph)}</span>`)}${reactions.filter(hasR).map((r) => noteLine(r.glyph)).join('')}${reactionSet}</section>`
+      + `<section class="sdk-section"><h4 class="sdk-section-title">Icons this template adds</h4><span class="sdk-hint">${e(addedOnTop(whose))}</span>${chipsOf(icons, (n) => `<span class="tp-chip" data-tip="${e(n)}">${iconTag(n)}</span>`)}${icons.filter(hasI).map((n) => noteLine(n)).join('')}${iconSet}</section>`;
   }
   return `<section class="sdk-section"><h4 class="sdk-section-title">Reactions this template adds</h4>${said}<div class="reactions-list" data-tr-list${dupData(setReactions.map((x) => [x.id, x.glyph]))}>${reactions.map(reactionRow).join('')}</div><div class="row"><button class="btn btn-small" type="button" data-tr-add>Add a reaction</button></div>${reactionSet}</section>`
     + `<section class="sdk-section"><h4 class="sdk-section-title">Icons this template adds</h4><span class="sdk-hint">${e(addedOnTop(whose))}</span><div class="reactions-list" data-ti-list${dupData(setIcons.map((x) => [x.id]))}>${icons.map(iconRow).join('')}</div><div class="row"><button class="btn btn-small" type="button" data-ti-add>Add an icon</button></div>${iconSet}</section>`;

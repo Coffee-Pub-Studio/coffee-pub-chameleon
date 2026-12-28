@@ -2720,7 +2720,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
     const patches = [];
     let probeStatus = 0;
     const verb = { textContent: '' };
-    const joinCallButton = { querySelector: () => verb, setAttribute() {}, title: '' };
+    const joinCallButton = { querySelector: () => verb, setAttribute() {}, dataset: {} };
     const lkRemote = new Map([['lk-only', { identity: 'lk-only', name: 'Only at LiveKit', attributes: { call: 'on' } }]]);
     const env = {
       openLiveStream: (o) => liveMod.openLiveStream({ ...o, EventSourceImpl: FakeES, schedule: (f, ms) => { timers.push({ f, ms }); return timers.length; }, cancel: () => {} }),

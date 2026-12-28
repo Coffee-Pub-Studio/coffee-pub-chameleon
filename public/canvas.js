@@ -1221,7 +1221,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     dv.className = 'side-column-splitter side-column-splitter-h stack-divider';
     dv.setAttribute('role', 'separator');
     dv.setAttribute('aria-orientation', 'horizontal');
-    dv.title = 'Drag to resize';
+    dv.dataset.tip = 'Drag to resize';
     const off = () => !dv._stack || dv.classList.contains('stack-divider-off');
     let press = null;
     dv.addEventListener('pointerdown', (event) => {
@@ -1939,7 +1939,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     floater.dataset.module = m.id;
     const grip = doc.createElement('span');
     grip.className = 'module-floating-grip';
-    grip.title = 'Drag to resize';
+    grip.dataset.tip = 'Drag to resize';
     const frame = reuse ? reuse.frame : makeFrame(m, 'float', holderElement(m));
     frame.el.classList.remove('mf-docked');
     floater.append(frame.el, grip);
@@ -1966,7 +1966,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     const section = doc.createElement('section');
     section.className = 'module module-docked';
     section.dataset.module = m.id;
-    section.innerHTML = '<div class="dock-resize" title="Drag to resize"></div><div class="mod-content dock-content"></div>';
+    section.innerHTML = '<div class="dock-resize" data-tip="Drag to resize"></div><div class="mod-content dock-content"></div>';
     const frame = reuse ? reuse.frame : makeFrame(m, 'dock', holderElement(m));
     frame.el.classList.add('mf-docked');
     section.querySelector('.dock-content').append(frame.el);
@@ -2049,7 +2049,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
       floater.appendChild(wrapFor(def, el, doc));
       const grip = doc.createElement('span');
       grip.className = 'module-floating-grip';
-      grip.title = 'Drag to resize';
+      grip.dataset.tip = 'Drag to resize';
       floater.appendChild(grip);
       layerFor(doc).appendChild(floater);
       el.hidden = false;
@@ -2835,7 +2835,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     const section = doc.createElement('section');
     section.className = 'module module-docked module-area';
     section.dataset.area = String(slot.area);
-    section.innerHTML = '<div class="dock-resize" title="Drag to resize"></div><div class="mod-content dock-content"></div>';
+    section.innerHTML = '<div class="dock-resize" data-tip="Drag to resize"></div><div class="mod-content dock-content"></div>';
     const body = doc.createElement('div');
     body.className = 'area-chooser';
     const lead = doc.createElement('p');

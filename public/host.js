@@ -421,7 +421,7 @@ function useCell(t, compact) {
   if (!compact) return `<div class="hc-use">${uses.map((x) => useRow(t, x)).join('')}</div>`;
   const top = uses.reduce((a, b) => (b.cap && (!a.cap || ratio(b) > ratio(a)) ? b : a));
   const all = uses.map((x) => `${x.long} ${useText(x)}`).join(', ');
-  return `<div class="hc-use hc-use-one" title="${escapeHtml(all)}">${useRow(t, top)}<span class="visually-hidden">All uses: ${escapeHtml(all)}</span></div>`;
+  return `<div class="hc-use hc-use-one" data-tip="${escapeHtml(all)}">${useRow(t, top)}<span class="visually-hidden">All uses: ${escapeHtml(all)}</span></div>`;
 }
 
 const listing = { q: '', filter: 'all', sort: 'attention', density: 'comfortable' };
@@ -687,7 +687,7 @@ function renderOverview(t) {
     t.degradedAt ? banner('warn', 'arrow-trend-down', escapeHtml(`Went back to the Free plan on ${day(t.degradedAt)}, after a payment stayed past due.`)) : '',
     t.deleteRequestedAt ? banner('warn', 'trash-can', escapeHtml(`Its owner asked for it to be deleted on ${day(t.deleteRequestedAt)}${t.deleteRequestReason ? `: ${t.deleteRequestReason}` : '.'}`)) : '',
   ].join('');
-  if (r) $('env-banners').querySelector('.sdk-banner').title = r.message || '';
+  if (r) $('env-banners').querySelector('.sdk-banner').dataset.tip = r.message || '';
   const u = t.usage || {};
   const facts = [
     ['Status', chip(STATUS_TONE[statusOf(t)], STATUS_WORD[statusOf(t)])],
@@ -1469,6 +1469,6 @@ if (brandHome) {
   const product = await fetch('/api/product').then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
   brandHome.replaceChildren(productLockup(product.name || ''));
   brandHome.href = '/';
-  brandHome.title = 'Host console';
+  brandHome.dataset.tip = 'Host console';
 }
 await load();

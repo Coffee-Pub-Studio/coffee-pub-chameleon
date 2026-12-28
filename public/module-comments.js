@@ -190,7 +190,7 @@ export function createCommentsColumn({ shell, api, moduleId, spaceId, tell, load
   const whenEl = (at) => {
     const t = el('time', 'cm-when', { text: commentAgo(at, now()), datetime: new Date(at).toISOString() });
     t.dataset.at = String(at);
-    try { t.title = new Date(at).toLocaleString(); } catch { /* no title */ }
+    try { t.dataset.tip = new Date(at).toLocaleString(); } catch { /* no title */ }
     return t;
   };
   // A comment's words: the safe Markdown subset (hostText.markdown), then each person it mentions set as a chip.
@@ -370,7 +370,7 @@ export function createCommentsColumn({ shell, api, moduleId, spaceId, tell, load
     const top = el('div', 'cm-top');
     const quote = el('button', 'cm-quote', { type: 'button', 'aria-label': t.quote ? `Show ${t.quote}` : 'Show where this is', 'aria-pressed': String(t.id === current) });
     quote.append(el('span', 'cm-quote-text', { text: t.quote || t.where || 'Comment' }));
-    if (t.where && t.quote) quote.title = t.where;
+    if (t.where && t.quote) quote.dataset.tip = t.where;
     quote.addEventListener('click', () => select(t.id));
     top.append(quote);
     if (rights.manage) top.append(moreButton('Thread actions', [{ label: 'Delete thread', icon: 'trash', danger: true, onPick: () => askDeleteThread(t) }]));

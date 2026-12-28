@@ -57,14 +57,14 @@
             <div class="site-images">
               <div class="slot" data-site="icon" data-slot-name="Light mode icon">
                 <div class="slot-pick-wrap">
-                  <label class="slot-pick icon-size" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label>
+                  <label class="slot-pick icon-size" data-tip="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label>
                   <button class="slot-remove" data-action="site-clear" type="button" data-tip="Remove" aria-label="Remove">&times;</button>
                 </div>
                 <span>Shown in light mode</span>
               </div>
               <div class="slot" data-site="icon-dark" data-slot-name="Dark mode icon">
                 <div class="slot-pick-wrap">
-                  <label class="slot-pick icon-size" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label>
+                  <label class="slot-pick icon-size" data-tip="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label>
                   <button class="slot-remove" data-action="site-clear" type="button" data-tip="Remove" aria-label="Remove">&times;</button>
                 </div>
                 <span>Shown in dark mode</span>
@@ -103,7 +103,7 @@
             <div class="site-images">
               <div class="slot" data-site="background" data-slot-name="Sign-in background">
                 <div class="slot-pick-wrap">
-                  <label class="slot-pick wide" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label>
+                  <label class="slot-pick wide" data-tip="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label>
                   <button class="slot-remove" data-action="site-clear" type="button" data-tip="Remove" aria-label="Remove">&times;</button>
                 </div>
                 <button class="btn btn-small slot-library" type="button" data-action="site-library">Choose from the library</button>
@@ -189,8 +189,8 @@
           <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>The switch picks the default: what everyone sees until they pick their own at the top of any page. Apply puts the theme and the default live on every open page.</p><p>Border reaches further than its name: it is mixed into the toolbar and header shading and into recessed fields, not just outlines.</p></div></details>
           <div class="row">
             <select id="theme-select" aria-label="Theme"></select>
-            <a class="btn" id="theme-export" href="/api/themes/default/export" download title="Download the theme in the chooser as a file"><i class="fa-solid fa-file-export fa-fw" aria-hidden="true"></i> Export</a>
-            <button class="btn" id="theme-import" type="button" title="Add a theme from a file"><i class="fa-solid fa-file-import fa-fw" aria-hidden="true"></i> Import…</button>
+            <a class="btn" id="theme-export" href="/api/themes/default/export" download data-tip="Download the theme in the chooser as a file"><i class="fa-solid fa-file-export fa-fw" aria-hidden="true"></i> Export</a>
+            <button class="btn" id="theme-import" type="button" data-tip="Add a theme from a file"><i class="fa-solid fa-file-import fa-fw" aria-hidden="true"></i> Import…</button>
             <input id="theme-import-file" type="file" accept=".json,application/json" hidden>
             <button class="theme-mode" id="theme-mode" type="button" role="switch" aria-checked="true" aria-label="Dark by default" data-tip="The default: light or dark"><i class="fa-solid fa-sun fa-fw" aria-hidden="true"></i><span class="theme-mode-track" aria-hidden="true"><span class="theme-mode-knob"></span></span><i class="fa-solid fa-moon fa-fw" aria-hidden="true"></i></button>
             <button class="btn btn-primary" id="theme-apply" type="button">Apply</button>
@@ -201,15 +201,15 @@
       <div class="theme-preview" id="theme-preview">
         <div class="theme-preview-header topbar-sample">
           <span class="theme-preview-brand" data-fill><i class="fa-solid fa-couch fa-fw" aria-hidden="true"></i> {Environment} name</span>
-          <span><a class="icon-link" href="#" title="Sample icon"><i class="fa-solid fa-gear fa-fw" aria-hidden="true"></i></a><a class="icon-link" href="#" title="Sample icon"><i class="fa-solid fa-right-from-bracket fa-fw" aria-hidden="true"></i></a></span>
+          <span><a class="icon-link" href="#" data-tip="Sample icon" aria-label="Sample icon"><i class="fa-solid fa-gear fa-fw" aria-hidden="true"></i></a><a class="icon-link" href="#" data-tip="Sample icon" aria-label="Sample icon"><i class="fa-solid fa-right-from-bracket fa-fw" aria-hidden="true"></i></a></span>
         </div>
         <div class="theme-preview-main">
         <p>Body text, a <a href="#">link</a>, and <span class="theme-preview-dim">dim text</span>.</p>
         <div class="row">
           <button class="btn btn-primary" type="button">Primary</button>
           <button class="btn" type="button">Secondary</button>
-          <a class="icon-link" href="#" title="Sample icon"><i class="fa-solid fa-gear fa-fw" aria-hidden="true"></i></a>
-          <a class="icon-link" href="#" title="Sample icon"><i class="fa-solid fa-comments fa-fw" aria-hidden="true"></i></a>
+          <a class="icon-link" href="#" data-tip="Sample icon" aria-label="Sample icon"><i class="fa-solid fa-gear fa-fw" aria-hidden="true"></i></a>
+          <a class="icon-link" href="#" data-tip="Sample icon" aria-label="Sample icon"><i class="fa-solid fa-comments fa-fw" aria-hidden="true"></i></a>
         </div>
         </div>
         <div class="sdk-members">
@@ -349,12 +349,12 @@
           <span class="sdk-hint">Shown for someone with no picture of their own.</span>
           <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p data-fill>The Participant box shows these once neither the person nor the {space} they are in has set their own picture for a slot; after them the box goes transparent.</p><p data-fill>{Aside} shows while they are online but in {an aside} elsewhere; Private the same, for a private call.</p></div></details>
       <div class="slots" id="default-images" data-slot-group="Default">
-        <div class="slot" data-default-slot="playerOffline"><div class="slot-pick-wrap"><label class="slot-pick" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="default-image-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Offline</span></div>
-        <div class="slot" data-default-slot="player"><div class="slot-pick-wrap"><label class="slot-pick" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="default-image-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Online</span></div>
-        <div class="slot" data-default-slot="playerTalking"><div class="slot-pick-wrap"><label class="slot-pick" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="default-image-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Talking</span></div>
-        <div class="slot" data-default-slot="playerMuted"><div class="slot-pick-wrap"><label class="slot-pick" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="default-image-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Muted</span></div>
-        <div class="slot" data-default-slot="playerAside"><div class="slot-pick-wrap"><label class="slot-pick" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="default-image-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span data-fill>{Aside}</span></div>
-        <div class="slot" data-default-slot="playerPrivate"><div class="slot-pick-wrap"><label class="slot-pick" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="default-image-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Private</span></div>
+        <div class="slot" data-default-slot="playerOffline"><div class="slot-pick-wrap"><label class="slot-pick" data-tip="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="default-image-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Offline</span></div>
+        <div class="slot" data-default-slot="player"><div class="slot-pick-wrap"><label class="slot-pick" data-tip="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="default-image-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Online</span></div>
+        <div class="slot" data-default-slot="playerTalking"><div class="slot-pick-wrap"><label class="slot-pick" data-tip="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="default-image-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Talking</span></div>
+        <div class="slot" data-default-slot="playerMuted"><div class="slot-pick-wrap"><label class="slot-pick" data-tip="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="default-image-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Muted</span></div>
+        <div class="slot" data-default-slot="playerAside"><div class="slot-pick-wrap"><label class="slot-pick" data-tip="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="default-image-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span data-fill>{Aside}</span></div>
+        <div class="slot" data-default-slot="playerPrivate"><div class="slot-pick-wrap"><label class="slot-pick" data-tip="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="default-image-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Private</span></div>
       </div>
         </section>
 
@@ -363,12 +363,12 @@
           <span class="sdk-hint" data-fill>The one set every {guest} shows in the call.</span>
           <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p data-fill>{A guest} has no account to hold pictures of their own, so this set stands in for all of them. Online falls back to a plain icon when it is not set; the others stay off.</p></div></details>
       <div class="slots" id="guest-images" data-slot-group="{Guest}">
-        <div class="slot" data-guest-slot="playerOffline"><div class="slot-pick-wrap"><label class="slot-pick" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="guest-image-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Offline</span></div>
-        <div class="slot" data-guest-slot="player"><div class="slot-pick-wrap"><label class="slot-pick" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="guest-image-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Online</span></div>
-        <div class="slot" data-guest-slot="playerTalking"><div class="slot-pick-wrap"><label class="slot-pick" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="guest-image-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Talking</span></div>
-        <div class="slot" data-guest-slot="playerMuted"><div class="slot-pick-wrap"><label class="slot-pick" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="guest-image-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Muted</span></div>
-        <div class="slot" data-guest-slot="playerAside"><div class="slot-pick-wrap"><label class="slot-pick" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="guest-image-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span data-fill>{Aside}</span></div>
-        <div class="slot" data-guest-slot="playerPrivate"><div class="slot-pick-wrap"><label class="slot-pick" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="guest-image-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Private</span></div>
+        <div class="slot" data-guest-slot="playerOffline"><div class="slot-pick-wrap"><label class="slot-pick" data-tip="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="guest-image-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Offline</span></div>
+        <div class="slot" data-guest-slot="player"><div class="slot-pick-wrap"><label class="slot-pick" data-tip="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="guest-image-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Online</span></div>
+        <div class="slot" data-guest-slot="playerTalking"><div class="slot-pick-wrap"><label class="slot-pick" data-tip="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="guest-image-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Talking</span></div>
+        <div class="slot" data-guest-slot="playerMuted"><div class="slot-pick-wrap"><label class="slot-pick" data-tip="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="guest-image-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Muted</span></div>
+        <div class="slot" data-guest-slot="playerAside"><div class="slot-pick-wrap"><label class="slot-pick" data-tip="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="guest-image-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span data-fill>{Aside}</span></div>
+        <div class="slot" data-guest-slot="playerPrivate"><div class="slot-pick-wrap"><label class="slot-pick" data-tip="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="guest-image-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Private</span></div>
       </div>
         </section>
       </div>
@@ -509,7 +509,7 @@
             <!-- Import of a template file as one of your own; each row has its own Export. -->
             <div class="template-files" id="template-files">
               <div class="row">
-                <button class="btn" id="template-import" type="button" title="Add a template from a file"><i class="fa-solid fa-file-import fa-fw" aria-hidden="true"></i> Import a file</button>
+                <button class="btn" id="template-import" type="button" data-tip="Add a template from a file"><i class="fa-solid fa-file-import fa-fw" aria-hidden="true"></i> Import a file</button>
                 <input id="template-import-file" type="file" accept=".json,application/json" hidden>
                 <span class="status" id="template-files-status" role="status"></span>
               </div>
@@ -625,7 +625,7 @@
               <div class="ai-model-row">
                 <select id="ai-model-select" aria-label="Model"></select>
                 <input id="ai-model" type="text" maxlength="100" placeholder="the model's name" autocomplete="off" aria-label="Model" hidden>
-                <button class="btn btn-small" type="button" id="ai-models-refresh" title="Load the list of models again"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Refresh</button>
+                <button class="btn btn-small" type="button" id="ai-models-refresh" data-tip="Load the list of models again"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Refresh</button>
               </div>
               <p class="sdk-hint" id="ai-models-hint"></p>
               <button class="linklike" type="button" id="ai-model-manual" hidden>Type a model name instead</button>
@@ -1011,11 +1011,11 @@
 
   <template id="user-card">
     <article class="user-card">
-      <span class="dot" data-dot title="offline"></span>
+      <span class="dot" data-dot data-tip="offline"></span>
       <img class="thumb" data-thumb alt="">
       <div class="user-title">
         <strong data-name></strong>
-        <span class="meta"><span data-login></span> · <span data-role></span> · key <code data-key></code> <span class="sdk-status" data-mfa hidden title="Signs in in two steps">two-step</span> <span class="sdk-status" data-feed hidden title="Has a private address for a calendar app">calendar feed</span> <span class="sdk-status" data-tone="warn" data-off hidden title="Its token does nothing until it is turned on">off</span> <span class="sdk-status" data-token-end hidden></span></span>
+        <span class="meta"><span data-login></span> · <span data-role></span> · key <code data-key></code> <span class="sdk-status" data-mfa hidden data-tip="Signs in in two steps">two-step</span> <span class="sdk-status" data-feed hidden data-tip="Has a private address for a calendar app">calendar feed</span> <span class="sdk-status" data-tone="warn" data-off hidden data-tip="Its token does nothing until it is turned on">off</span> <span class="sdk-status" data-token-end hidden></span></span>
       </div>
       <span class="live" data-live></span>
       <button class="btn btn-small" data-action="mute" type="button">Mute mic</button>

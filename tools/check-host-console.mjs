@@ -319,7 +319,7 @@ try {
           const row = document.querySelector('#env-rows tr[data-slug="lisbon-in-may"]');
           const cell = row.querySelector(${JSON.stringify(width <= 640 ? '.hc-use-in-name' : 'td.hc-use-cell')});
           const box = cell.querySelector('.hc-use-one');
-          return { shown: cell.getClientRects().length > 0 && getComputedStyle(cell).display !== 'none', bars: cell.querySelectorAll('.hc-use-row').length, key: cell.querySelector('.hc-use-key').textContent, title: box.title, said: box.querySelector('.visually-hidden').textContent, column: getComputedStyle(row.querySelector('td.hc-use-cell')).display };
+          return { shown: cell.getClientRects().length > 0 && getComputedStyle(cell).display !== 'none', bars: cell.querySelectorAll('.hc-use-row').length, key: cell.querySelector('.hc-use-key').textContent, title: box.dataset.tip, said: box.querySelector('.visually-hidden').textContent, column: getComputedStyle(row.querySelector('td.hc-use-cell')).display };
         })()`);
         assert.deepEqual([one.shown, one.bars, one.key], [true, 1, 'AI'], 'one bar, the use closest to its cap');
         assert.equal(one.title, 'Members 1 / 10, AI calls this month 45 / 50, Calls at once 0 / 2', 'the others in the tooltip');

@@ -69,32 +69,17 @@
     "public/action-bar.js": {
       "popup-role": 2
     },
-    "public/admin.html": {
-      "tooltip-title": 27
-    },
     "public/admin.js": {
-      "icon-grid": 1,
-      "tooltip-title": 8
+      "icon-grid": 1
     },
     "public/background-picker.js": {
-      "popup-role": 1,
-      "tooltip-title": 1
+      "popup-role": 1
     },
     "public/brand.js": {
       "popup-role": 1
     },
-    "public/canvas.js": {
-      "tooltip-title": 5
-    },
     "public/chat-input.js": {
-      "native-date": 2,
-      "tooltip-title": 6
-    },
-    "public/dashboard.js": {
-      "tooltip-title": 1
-    },
-    "public/destination.html": {
-      "tooltip-title": 1
+      "native-date": 2
     },
     "public/destination.js": {
       "tooltip-title": 1
@@ -103,90 +88,39 @@
       "find-bar": 1,
       "search-bare": 1
     },
-    "public/file-viewer.js": {
-      "tooltip-title": 3
-    },
-    "public/host-templates.js": {
-      "tooltip-title": 1
-    },
-    "public/host.html": {
-      "tooltip-title": 1
-    },
-    "public/host.js": {
-      "tooltip-title": 3
-    },
     "public/layout-picker.js": {
       "radiogroup-bare": 1
     },
     "public/list-rows.js": {
-      "icon-grid": 1,
-      "tooltip-title": 1
+      "icon-grid": 1
     },
     "public/manage-tabs.js": {
       "dialog-shell": 1
-    },
-    "public/module-comments.js": {
-      "tooltip-title": 2
     },
     "public/module-settings.js": {
       "native-dialog": 3
     },
     "public/phase-sheet.js": {
       "dialog-shell": 1,
-      "native-date": 3,
-      "tooltip-title": 1
-    },
-    "public/profile.html": {
-      "tooltip-title": 29
-    },
-    "public/server-log-view.js": {
-      "tooltip-title": 1
-    },
-    "public/settings-place.js": {
-      "tooltip-title": 1
-    },
-    "public/shared.js": {
-      "tooltip-title": 1
+      "native-date": 3
     },
     "public/space-nav.js": {
-      "tooltip-title": 1
-    },
-    "public/space-people.js": {
       "tooltip-title": 1
     },
     "public/space-setup.js": {
       "icon-grid": 1,
       "native-date": 3,
       "popup-role": 1,
-      "radiogroup-bare": 1,
-      "tooltip-title": 1
-    },
-    "public/space.html": {
-      "tooltip-title": 10
+      "radiogroup-bare": 1
     },
     "public/space.js": {
       "dialog-shell": 3,
       "icon-grid": 1,
       "radiogroup-bare": 1,
-      "tooltip-title": 26
-    },
-    "public/start.html": {
-      "tooltip-title": 1
-    },
-    "public/start.js": {
-      "tooltip-title": 2
+      "tooltip-title": 6
     },
     "public/template-fields.js": {
       "icon-grid": 1
-    },
-    "public/template-layout.js": {
-      "tooltip-title": 1
-    },
-    "public/template-pages.js": {
-      "tooltip-title": 4
-    },
-    "public/today.js": {
-      "tooltip-title": 2
     }
   },
   "reasons": {
