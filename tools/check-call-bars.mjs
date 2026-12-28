@@ -144,10 +144,11 @@ async function runArea(browser, S) {
     // sits at the window's right edge with the canvas filling the rest, its edge on its left; a drag to the left widens
     // it; folded it is the rail at the right edge, the handle pointing back left. The width is put back after.
     const EDGE = `(() => { const r = (id) => { const e = document.getElementById(id); const b = e.getBoundingClientRect(); return { x: Math.round(b.x), r: Math.round(b.right), w: Math.round(b.width), y: Math.round(b.y), h: Math.round(b.height) }; };
-      return { order: [...document.getElementById('work').children].map((e) => e.id).filter(Boolean).join(','), ...${WORK}, canvas: r('canvas'), column: r('side-column'), edge: r('side-column-splitter'), icon: document.querySelector('#side-column-toggle i').className, collapsed: document.getElementById('side-column').classList.contains('collapsed') }; })()`;
+      const shown = [...document.getElementById('work').children].filter((e) => e.id && getComputedStyle(e).display !== 'none'); // the Dashboard takes the canvas's place (style.css, .work.view-dashboard), so the one drawn is the area beside the column
+      return { order: shown.map((e) => e.id).join(','), ...${WORK}, area: shown[0] ? r(shown[0].id) : null, canvas: r('canvas'), column: r('side-column'), edge: r('side-column-splitter'), icon: document.querySelector('#side-column-toggle i').className, collapsed: document.getElementById('side-column').classList.contains('collapsed') }; })()`;
     const at = await tab.eval(EDGE);
-    if (at.order !== 'canvas,side-column') failures.push(`the column comes after the canvas in #work (${at.order})`);
-    if (at.column.r !== at.left + at.win || Math.abs(at.canvas.r - at.column.x) > 1 || at.canvas.x !== at.left) failures.push(`the column sits at the window's right edge and the canvas fills the rest, no gap or overlap (canvas ${JSON.stringify(at.canvas)}, column ${JSON.stringify(at.column)})`);
+    if (!/^(canvas|space-dashboard),side-column$/.test(at.order)) failures.push(`the column comes after the canvas in #work (${at.order})`);
+    if (at.column.r !== at.left + at.win || !at.area || Math.abs(at.area.r - at.column.x) > 1 || at.area.x !== at.left) failures.push(`the column sits at the window's right edge and the canvas (or the Dashboard in its place) fills the rest, no gap or overlap (area ${JSON.stringify(at.area)}, column ${JSON.stringify(at.column)})`);
     if (Math.abs(at.edge.x + at.edge.w / 2 - at.column.x) > 2) failures.push(`the column's edge is on its left (edge ${JSON.stringify(at.edge)}, column ${JSON.stringify(at.column)})`);
     if (!/fa-angles-right/.test(at.icon)) failures.push(`the open column's handle points right (${at.icon})`);
     {
@@ -159,8 +160,8 @@ async function runArea(browser, S) {
       await input('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x - 80, y, button: 'left', buttons: 0, clickCount: 1 });
       await sleep(400);
       const wide = await tab.eval(EDGE);
-      if (wide.column.w !== at.column.w + 80 || wide.column.r !== wide.left + wide.win || Math.abs(wide.canvas.r - wide.column.x) > 1) failures.push(`a drag of 80px to the left widens the column by 80px, still at the right edge (${at.column.w} -> ${wide.column.w}; ${JSON.stringify(wide.column)})`);
-      say(`chat on the right: ${at.order}; canvas ${at.canvas.x}-${at.canvas.r}, column ${at.column.x}-${at.column.r}, edge at ${at.edge.x}; dragged left 80px: ${at.column.w} -> ${wide.column.w}px`);
+      if (wide.column.w !== at.column.w + 80 || wide.column.r !== wide.left + wide.win || !wide.area || Math.abs(wide.area.r - wide.column.x) > 1) failures.push(`a drag of 80px to the left widens the column by 80px, still at the right edge (${at.column.w} -> ${wide.column.w}; ${JSON.stringify(wide.column)})`);
+      say(`chat on the right: ${at.order}; ${at.order.split(',')[0]} ${at.area.x}-${at.area.r}, column ${at.column.x}-${at.column.r}, edge at ${at.edge.x}; dragged left 80px: ${at.column.w} -> ${wide.column.w}px`);
       await tab.eval(`(() => { const e = document.getElementById('side-column-splitter'); e.focus(); e.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true })); })()`); await sleep(300); // back to the default width
     }
     await tab.click('#side-column-toggle'); await sleep(400);
