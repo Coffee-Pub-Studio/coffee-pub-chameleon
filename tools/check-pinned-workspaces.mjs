@@ -186,9 +186,9 @@ try {
   const SA = await sharedIdOf(A.id);
   const SB = await sharedIdOf(B.id);
   // The template lists seven workspaces; the six modules that declare one since follow in id order, hidden.
-  const NEW_SIX = ['budget', 'goals', 'invoices', 'polls', 'research', 'timesheets', 'travel', 'vault'];
+  const NEW_SIX = ['budget', 'goals', 'invoices', 'polls', 'research', 'studyguide', 'timesheets', 'travel', 'vault'];
   // The template names six of the workspaces: the rest follow in id order, hidden.
-  const LEFT_OUT = ['budget', 'goals', 'invoices', 'polls', 'research', 'schedule', 'timesheets', 'todo', 'travel', 'vault'];
+  const LEFT_OUT = ['budget', 'goals', 'invoices', 'polls', 'research', 'schedule', 'studyguide', 'timesheets', 'todo', 'travel', 'vault'];
   same([A.tabs, 'defaultLayout' in A], [{ order: ['documents', SA, 'calendar', 'maps', 'conference', 'whiteboard', ...LEFT_OUT], hide: ['maps', 'conference', 'whiteboard', ...LEFT_OUT] }, false], 'the record the route answers carries the seed');
   same([B.tabs, 'defaultLayout' in B], [{ order: [SB, 'calendar', 'maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo', ...NEW_SIX], hide: ['todo', ...NEW_SIX] }, false], 'a space with no template and an environment on that template seeds its Workspace first (so it opens first) and the hidden To-do tab');
   let seen = await sysOf(A.id, T.member);
