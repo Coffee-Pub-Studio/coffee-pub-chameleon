@@ -1210,13 +1210,13 @@ test('Join the call shows only out of the call, in the space, where the conferen
   // A press shows the conference as its switch does and joins through the one join path; the bar draws again when the
   // call state changes.
   assert.match(space, /joinCallButton\.addEventListener\('click', \(\) => joinTheCall\(\)\);/);
-  assert.match(space, /function joinTheCall\(\) \{\n  if \(!canvas\.showBuiltin\('conference'\)\) return;\n  startCall\(\)\.catch\(\(err\) => setStatus\(`call: \$\{err\.message\}`, true\)\);\n\}/);
+  assert.match(space, /function joinTheCall\(\{ keepView = false \} = \{\}\) \{\n  if \(!canvas\.showBuiltin\('conference', \{ keepView \}\)\) return;\n  startCall\(\)\.catch\(\(err\) => setStatus\(`call: \$\{err\.message\}`, true\)\);\n\}/);
   const sync = space.slice(space.indexOf('function syncCallControl('), space.indexOf('\n}\n', space.indexOf('function syncCallControl(')));
   assert.match(sync, /nav\.draw\('secondary'\)/, 'syncCallControl() (called as the call starts and stops) draws the bar again');
   const canvasJs = fs.readFileSync(path.join(ROOT, 'public/canvas.js'), 'utf8');
-  const show = canvasJs.slice(canvasJs.indexOf('const api_showBuiltin = (id) => {'), canvasJs.indexOf('\n  };\n', canvasJs.indexOf('const api_showBuiltin = (id) => {')));
+  const show = canvasJs.slice(canvasJs.indexOf('const api_showBuiltin = (id, { keepView = false } = {}) => {'), canvasJs.indexOf('\n  };\n', canvasJs.indexOf('const api_showBuiltin = (id, { keepView = false } = {}) => {')));
   assert.match(show, /if \(!opened\.has\(id\)\) api_openBuiltin\(id\);/, 'closed: opened as the switch opens it');
-  assert.match(show, /else setView\(id\);/, 'open behind another view: shown, as the switch does');
+  assert.match(show, /else if \(!keepView\) setView\(id\);/, 'open behind another view: shown, as the switch does');
   assert.ok(!/closeBuiltin/.test(show), 'showing never closes (closing the conference hangs up)');
   assert.match(canvasJs, /\n    showBuiltin: api_showBuiltin,\n/);
 });

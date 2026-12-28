@@ -196,6 +196,17 @@ async function run(browser, S, size) {
       await waitForPage(tab, `${STATE}.mic === 'on'`, { what: 'the microphone to come on when pressed' });
       await h.again();
     });
+    // #2055: moved to open an object, then Join: on a phone the object's module stays showing and the call still joins; wide, the call shows as before.
+    await guard('Join the call there after moving to open an object: a phone keeps the object showing', async () => {
+      const openObject = () => tab.eval(`(import('/dashboard.js').then((m) => m.openRef({ module: 'todo', kind: 'task', id: 'x', scope: 'space', space: '${other}' })), 0)`);
+      await ask('Join the call there', 'an object, then Join', openObject); await h.press('Join the call there');
+      await h.arrived(other, { on: true, mic: 'on' }, 'Join after an object');
+      await sleep(1500);
+      const shown = await tab.eval(`document.querySelector('.sdk-tabbar-tab[aria-current="page"]')?.textContent || ''`);
+      if (size <= 640) h.check(/to-?do/i.test(shown), `on a phone the object's module should stay showing after Join; the tab showing is ${JSON.stringify(shown)}`);
+      else h.check(!/to-?do/i.test(shown), `wide, the call shows after Join; the tab showing is ${JSON.stringify(shown)}`);
+      await h.again();
+    });
     await guard('a private conversation of my own asks nothing and keeps the call, muted staying muted', async () => {
       const start = `fetch('/api/asides/invite', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ to: '${S.ctx.mia}' }) }).then((r) => r.json()).then((a) => { document.dispatchEvent(new CustomEvent('app:invite-accept', { detail: { spaceId: a.aside.id }, cancelable: true })); return a.aside.id; })`;
       await h.mute();

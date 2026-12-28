@@ -3479,11 +3479,14 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
   // Show a built-in module the way its switch does (the click handler above): open it if it is closed; if it is open
   // but out of sight (behind another view on a narrow canvas, or floating behind), bring it forward; a window of its
   // own is focused. Never closes it. Says whether it is open now (false: it may not open here).
-  const api_showBuiltin = (id) => {
+  // `keepView`: open it if closed, but leave the view shown as it is (a phone that moved to open an object and joined the call).
+  const api_showBuiltin = (id, { keepView = false } = {}) => {
     if (!builtins.has(id)) return false;
+    const was = view;
     if (!opened.has(id)) api_openBuiltin(id);
     else if (opened.get(id).mode === 'window') opened.get(id).win?.focus?.();
-    else setView(id);
+    else if (!keepView) setView(id);
+    if (keepView && was !== id && opened.has(was)) setView(was);
     if (opened.has(id) && inColumn(opened.get(id))) builtins.get(id).onShow?.(); // the column's: its owner brings it into view (the rail opens)
     update();
     return opened.has(id);
