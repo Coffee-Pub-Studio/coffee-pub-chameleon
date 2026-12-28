@@ -5725,8 +5725,10 @@ function savedForEveryone(layoutId, undo, { fresh = false, said = 'Put back for 
 // A toast about a space module opens it on the canvas; an environment module opens over the call.
 document.addEventListener('app:notification', (event) => {
   const n = event.detail;
-  if (canvas.handleNotification(n)) event.preventDefault();
-  else if (n.scope === 'environment' && currentSpace) { // Home over the space too: a navigation would end the call
+  if (canvas.handleNotification(n)) {
+    event.preventDefault();
+    if (viewingHome) returnToCanvas(); // Home covers the canvas: leave it (the call goes on) so the module shows
+  } else if (n.scope === 'environment' && currentSpace) { // Home over the space too: a navigation would end the call
     event.preventDefault();
     openOverlay(`/modules/${encodeURIComponent(n.module)}`);
   }

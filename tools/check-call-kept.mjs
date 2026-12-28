@@ -86,6 +86,10 @@ async function run(browser, S, size) {
     await step('an environment module\'s notice on Home', { ...PAGE_OVER, inSpace: false });
     await back(); await step('Back from that module', HOME);
     await back(); await step('the browser\'s Back from Home', IN_SPACE);
+    // A project module's notice while Home shows: Home gives way and the module shows, the call kept (GitHub #2053).
+    await tab.eval(`(document.querySelector('.brand-home').click(), 0)`); await step('Home again', HOME);
+    if (await ask('app:notification', { module: 'calendar', scope: 'space', spaceId: S.ctx.trip })) throw new Error('a project module\'s notice is left to a page load');
+    await step('a project module\'s notice on Home', IN_SPACE);
     await ask('app:open-page', { href: '/calendar', kind: 'destination' }); await step('the Calendar', PLACE);
     await back(); await step('the browser\'s Back from the Calendar', IN_SPACE);
 
