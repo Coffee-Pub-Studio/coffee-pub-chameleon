@@ -33,6 +33,8 @@ Documented in [api-today](../api/api-today.md), [userguide-spaces](../userguides
 
 **See also, 2026-12-28:** [plan-lobby-retire](plan-lobby-retire.md), the separate plan for the Lobby that the Direction below asks for. Thomas decided it that day: the old Lobby is shown as a normal space, then deleted. He also said: "We will be sticking with 'Today' as the place they land."
 
+**See also, 2026-12-28:** [plan-guest-today](plan-guest-today.md). Thomas decided that guests get a Today too, which changes "Guests: no change" under The page. How it is built is a draft.
+
 Thomas, 2026-12-16: "Right now we dump our user into a bunch of spaces. Ideally, we would dump them someplace that lets them think through what they need to do today, know what's important, tell them the thing that they need to know, show them the data that they need to see, and guide them into the space they need to be in to get work done. Our lobby is not that place. [...] It's time this product grows up and stops being just a bunch of tools in a toolbox."
 
 ## Direction, 2026-12-17
