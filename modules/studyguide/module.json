@@ -1,0 +1,205 @@
+{
+  "id": "studyguide",
+  "name": "Study Guide",
+  "version": "0.1.0",
+  "icon": "graduation-cap",
+  "color": "teal",
+  "description": "Flash cards and practice tests for each {space}, written by hand or drafted by an agent.",
+  "author": "Coffee Pub",
+  "scope": [
+    "space"
+  ],
+  "surfaces": {
+    "phone": {"mode": "full"},
+    "canvas": {
+      "entry": "canvas.html",
+      "width": 760,
+      "height": 560,
+      "mode": [
+        "dock",
+        "float"
+      ]
+    }
+  },
+  "permissions": [
+    {
+      "key": "view",
+      "label": "See decks and tests",
+      "default": { "member": true, "guest": false, "moderator": true }
+    },
+    {
+      "key": "study",
+      "label": "Study decks and take tests",
+      "default": { "member": true, "guest": false, "moderator": true }
+    },
+    {
+      "key": "create",
+      "label": "Make decks and tests",
+      "default": { "member": true, "guest": false, "moderator": true }
+    },
+    {
+      "key": "approve",
+      "label": "Approve, change or delete what others made",
+      "default": { "member": false, "guest": false, "moderator": true }
+    }
+  ],
+  "labels": {
+    "flashcard": { "one": "flash card", "many": "flash cards" },
+    "deck": { "one": "deck", "many": "decks" },
+    "test": { "one": "practice test", "many": "practice tests" }
+  },
+  "settings": [
+    {
+      "key": "approveFirst",
+      "label": "Approve what an agent makes first",
+      "type": "boolean",
+      "scope": "space",
+      "default": true,
+      "help": "An agent's deck or test waits until someone who may approve has read it. Turn this off to show it at once."
+    }
+  ],
+  "access": {
+    "read": "view",
+    "write": "study"
+  },
+  "guards": {
+    "clear": "approve",
+    "only": true,
+    "keys": [
+      {
+        "key": "deck:{id}",
+        "owner": "byKey",
+        "ownerName": "by",
+        "need": "create",
+        "others": { "change": "approve", "delete": "approve" },
+        "fields": {
+          "title": { "type": "string", "required": true, "maxLength": 120 },
+          "pairs": { "type": "array", "required": true, "maxLength": 80, "of": "object", "unique": "id" },
+          "draft": { "type": "boolean" },
+          "approvedBy": { "type": "string", "null": true }
+        }
+      },
+      {
+        "key": "test:{id}",
+        "owner": "byKey",
+        "ownerName": "by",
+        "need": "create",
+        "others": { "change": "approve", "delete": "approve" },
+        "settled": ["questions"],
+        "fields": {
+          "title": { "type": "string", "required": true, "maxLength": 120 },
+          "questions": { "type": "array", "required": true, "maxLength": 30, "of": "object", "unique": "id" },
+          "draft": { "type": "boolean" },
+          "approvedBy": { "type": "string", "null": true }
+        }
+      },
+      {
+        "key": "progress:{deck}:{person}",
+        "personName": "name",
+        "need": "study",
+        "parent": "deck:{deck}",
+        "fields": {
+          "pairs": { "type": "object", "required": true }
+        }
+      },
+      {
+        "key": "attempt:{test}:{person}:{n}",
+        "personName": "name",
+        "need": "study",
+        "parent": "test:{test}",
+        "fields": {
+          "answers": { "type": "array", "required": true, "maxLength": 30, "of": "number" },
+          "score": { "type": "number", "min": 0, "max": 30 },
+          "total": { "type": "number", "min": 0, "max": 30 },
+          "at": { "type": "number" }
+        }
+      }
+    ]
+  },
+  "actions": {
+    "server": "src/studyguide-lib-actions.js",
+    "provides": [
+      {
+        "name": "createDeck",
+        "label": "Make a deck",
+        "description": "Make a new deck of flash cards from a title and a JSON list. Send about 20 short ones a call, then add more with addPairs.",
+        "effect": "write",
+        "input": {
+          "title": "string",
+          "content": "text",
+          "source": "ref?"
+        },
+        "inputHints": {
+          "content": "JSON: [{\"front\":\"Question or term\",\"back\":\"Answer\"}]. Front up to 200 letters, back up to 400. About 20 a call; 8,000 letters at most.",
+          "source": "What it was made from, as a pointer."
+        }
+      },
+      {
+        "name": "addPairs",
+        "label": "Add to a deck",
+        "description": "Add more flash cards to a deck you made that nobody has approved yet.",
+        "effect": "write",
+        "input": {
+          "deck": "ref:studyguide:deck",
+          "content": "text"
+        },
+        "inputHints": {
+          "deck": "The deck, as a pointer.",
+          "content": "JSON: [{\"front\":\"...\",\"back\":\"...\"}]. About 20 a call; a deck holds 80."
+        }
+      },
+      {
+        "name": "createTest",
+        "label": "Make a practice test",
+        "description": "Make a new multiple-choice practice test from a title and a JSON list. Send five questions a call, then add more with addQuestions.",
+        "effect": "write",
+        "input": {
+          "title": "string",
+          "content": "text",
+          "source": "ref?"
+        },
+        "inputHints": {
+          "content": "JSON: [{\"ask\":\"...\",\"choices\":[\"A\",\"B\"],\"right\":\"A\",\"why\":\"...\"}]. 2 to 5 choices; right is the exact words of one. Five questions a call.",
+          "source": "What it was made from, as a pointer."
+        }
+      },
+      {
+        "name": "addQuestions",
+        "label": "Add to a practice test",
+        "description": "Add more questions to a practice test you made that nobody has approved or taken yet.",
+        "effect": "write",
+        "input": {
+          "test": "ref:studyguide:test",
+          "content": "text"
+        },
+        "inputHints": {
+          "test": "The practice test, as a pointer.",
+          "content": "JSON: [{\"ask\":\"...\",\"choices\":[\"A\",\"B\"],\"right\":\"A\",\"why\":\"...\"}]. Five a call; a test holds 30."
+        }
+      }
+    ]
+  },
+  "refs": {
+    "produces": [
+      {
+        "kind": "deck",
+        "name": "Deck",
+        "open": true,
+        "backlinks": true,
+        "key": "deck:{id}",
+        "summary": { "title": "title" }
+      },
+      {
+        "kind": "test",
+        "name": "Practice test",
+        "open": true,
+        "backlinks": true,
+        "key": "test:{id}",
+        "summary": { "title": "title" }
+      }
+    ],
+    "consumes": [
+      "*"
+    ]
+  }
+}

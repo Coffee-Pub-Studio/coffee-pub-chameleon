@@ -1,0 +1,44 @@
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+.msg { padding: 16px; }
+
+/* the list beside the open deck or test; one of the two at a time when the module is narrow (studyguide.js sets .narrow) */
+.split { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(200px, 260px) minmax(0, 1fr); gap: var(--space-4); }
+.list, .open { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--space-2); }
+.split.narrow { grid-template-columns: minmax(0, 1fr); }
+.split.narrow.showing .list { display: none; }
+.split.narrow:not(.showing) .open { display: none; }
+
+.entry-btn { width: 100%; text-align: left; cursor: pointer; flex-wrap: wrap; justify-content: space-between; }
+.entry-btn .name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.entry-btn .sub { color: var(--text-muted); font-size: var(--text-12); }
+
+.top { display: flex; align-items: center; gap: var(--space-2); }
+.top h2 { flex: 1; min-width: 0; margin: 0; font-size: var(--text-16); overflow-wrap: anywhere; }
+.muted { color: var(--text-muted); font-size: var(--text-12); margin: 0; }
+
+/* studying: one thing fills the space, the answers in large buttons under it */
+.study { display: flex; flex-direction: column; gap: var(--space-3); min-height: 0; }
+.study:has(.flip) { flex: 1; }
+.flip { flex: 1; min-height: 160px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--edge-field); border-radius: var(--radius-small); background: var(--surface-field); color: var(--text); font: inherit; font-size: var(--text-16); text-align: center; white-space: pre-wrap; overflow-wrap: anywhere; cursor: pointer; }
+.flip:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.flip.back { border-color: var(--accent-fill); }
+.flip .side { color: var(--text-muted); font-size: var(--text-12); }
+.answers { display: flex; gap: var(--space-2); }
+.answers .btn { flex: 1; min-height: 44px; }
+.ask { font-size: var(--text-16); margin: 0; overflow-wrap: anywhere; }
+.choices { display: flex; flex-direction: column; gap: var(--space-2); }
+.choices label { min-height: 44px; }
+
+.review { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-2); }
+.review li { padding: var(--space-2) var(--pad-row-x); border: 1px solid var(--edge-hairline); border-radius: var(--radius-small); overflow-wrap: anywhere; }
+.review li strong { font-weight: var(--weight-strong); }
+.score { font-size: var(--text-16); font-weight: var(--weight-strong); margin: 0; }
+
+/* the form */
+.entries { display: flex; flex-direction: column; gap: var(--space-3); width: 100%; }
+.entry-row { display: flex; flex-direction: column; gap: var(--space-2); width: 100%; padding-bottom: var(--space-3); border-bottom: 1px solid var(--edge-hairline); }
+.entry-row input[type="text"], .entry-row textarea { width: 100%; }
+.entry-field { display: flex; flex-direction: column; gap: var(--space-1); }
+.choice-row { display: flex; align-items: center; gap: var(--space-2); }
+.choice-row input[type="text"] { flex: 1; min-width: 0; }
