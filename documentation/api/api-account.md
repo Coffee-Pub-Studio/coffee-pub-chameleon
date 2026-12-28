@@ -17,6 +17,8 @@ A guest is a person with a link and no account. "Signed in" means a session; an 
 | `POST /api/me/mfa/disable` `{ code }` | Signed in | Turns the second step off. 200 `{ ok: true, token }`. 400 `no second factor to disable`, 403 when the environment requires one for this account, 401 `wrong code`. |
 | `POST /api/me/mfa/reset` `{ password }` | An owner or the admin, only while `ADMIN_MFA_LOCKOUT_BYPASS` is on | The way back in for someone who lost their means of making a code. 200 `{ ok: true, token }`. 403 when the bypass is off or the account may not use it, 401 `wrong password`. |
 | `DELETE /api/users/:key/mfa` | An owner or the admin | Resets another person's second step; they are signed out everywhere. 200 `{ ok: true }`. 400 for your own account (use disable) and for the server's admin; 404 `no such user`. |
+| `GET /login/verify` | Anyone | The page for the second step, for an account that has one. A person already fully signed in is sent to `next`. |
+| `GET /login/enrol` | Anyone | The same page, for an account the environment requires a second step for and that has none yet. The same redirect. |
 
 The four `/api/me/mfa/*` routes answer 403 `two-step sign-in is not offered on this server` where it is not offered.
 
