@@ -3818,7 +3818,7 @@ function overCallsSentence(cap, running, identity) {
   const viewer = guestSpace ? { guestSpace: guestSpace.id } : user ? personViewer(user) : { key: identity, owner: false };
   const shown = running.map((id) => store.spaceById(id)).find((r) => r && belongsToSpace(viewer, r));
   const runningName = shown?.name || (store.asideById(running[0]) ? word('aside', { a: true }) : `another ${word('space')}`);
-  return `This ${word('environment')}'s plan allows ${cap} call${cap === 1 ? '' : 's'} at once; one is running in ${runningName}`;
+  return `This ${word('environment')}'s plan allows ${cap} call${cap === 1 ? '' : 's'} at once; one is running in ${runningName}.`;
 }
 // Whether `identity` may start or join the call in `spaceId`: null when they may (and then a new start holds its
 // slot, unless `hold` is false), else the refusal's sentence. `leaving` are people moving out of their calls with this start (an aside's
