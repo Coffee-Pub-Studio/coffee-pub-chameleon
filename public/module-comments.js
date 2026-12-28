@@ -17,13 +17,13 @@
 // (the safe subset Chat uses), into a div of its own. No comment text is logged or put in an attribute.
 import { openHostMenu } from '/host-menu.js';
 import { confirmDialog } from '/confirm.js';
-import { makePortrait } from '/space-people.js';
+import { makePortrait, profilePortraitUrl } from '/space-people.js';
 import {
   cleanCommentThread, commentMarks, commentSections, commentSummary, commentAgo, commentRights, commentActions, commentMayMove, commentSay, commentNewer,
   cleanCommentTarget, mentionAt, mentionOptions, mentionInsert, mentionKeys, commentCount, COMMENT_LIMITS,
 } from '/module-chrome.js';
 
-const portraitOf = (key) => `/img/${encodeURIComponent(key)}/profile`;
+const portraitOf = (key) => profilePortraitUrl(key);
 const REANCHOR_WAIT = 1200; // ms of quiet before a fresher anchor the module found is saved
 const TIMES_EVERY = 60000;
 

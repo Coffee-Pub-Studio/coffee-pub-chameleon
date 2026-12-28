@@ -377,7 +377,6 @@ export function createCardHead({ tag = 'h4', portraitUrl, profileUrl } = {}) {
     stack.draw(rest, here - faces.length);
     callStack.el.hidden = !calling.length;
     stack.el.hidden = !rest.length && here <= faces.length;
-    for (const [list, node] of [[calling, callStack.el], [rest, stack.el]]) list.forEach((p, i) => { if (node.children[i]) node.children[i].dataset.tip = p.name || ''; }); // a face names its person
     call.hidden = !inCall;
     who.hidden = !here;
     whoWords.textContent = here ? `${plural(here, 'person', 'people')} here${inCall ? `, ${inCall} in the call` : ''}${faces.length ? `: ${faces.map((p) => p.name).join(', ')}` : ''}` : '';

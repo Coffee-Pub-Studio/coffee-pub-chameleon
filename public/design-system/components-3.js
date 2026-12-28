@@ -552,7 +552,7 @@ window.DS_NOT_MOUNTED = window.DS_NOT_MOUNTED || [];
   ];
 
   // The live pieces' colours by name; the real host.js is loaded for its readableOn (a mark's ink).
-  const SC_LOAD = `var HUES = ${JSON.stringify(SC_HUES)}; var HARD = ${JSON.stringify(SC_HARD)};
+  const SC_LOAD = `var HUES = ${JSON.stringify(SC_HUES)}; var HARD = ${JSON.stringify(SC_HARD)}; var FACES = [{ key: 'a', name: 'Ana' }, { key: 'j', name: 'Jo' }, { key: 'm', name: 'Maya' }, { key: 'r', name: 'Rui' }, { key: 'k', name: 'Kai' }]; function PORTRAIT(key) { return key === 'a' || key === 'm' ? 'data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 20 20%27%3E%3Crect width=%2720%27 height=%2720%27 fill=%27%23c9a46a%27/%3E%3Ccircle cx=%2710%27 cy=%278%27 r=%274%27 fill=%27%23fff%27/%3E%3Crect x=%274%27 y=%2713%27 width=%2712%27 height=%278%27 rx=%274%27 fill=%27%23fff%27/%3E%3C/svg%3E' : 'data:,'; }
     return new Promise(function (ok, no) { var s = document.createElement('script'); s.src = '/sdk/host.js'; s.setAttribute('data-host-sdk', ''); s.onload = ok; s.onerror = function () { no(new Error('could not load /sdk/host.js')); }; document.head.appendChild(s); }).then(function () { `;
   // The spaces the live pieces below draw: [name, colour, icon, needs, here, line, inCall]. Their order is Today's.
   const SC_DATA = `var ALL = [['Kitchen remodel', 'orange', 'hammer', 2, 0, 'Behind by 4 days', 0], ['Linden Bakery', 'gold', 'bread-slice', 1, 1, '1 invoice late', 0], ['The Salt Crown', 'purple', 'dragon', 0, 3, 'Call live', 1],
@@ -561,9 +561,9 @@ window.DS_NOT_MOUNTED = window.DS_NOT_MOUNTED || [];
       ['Book club', 'gold', 'book', 0, 0, 'Seen last week', 0], ['Website refresh', 'blue', 'globe', 0, 0, 'Seen 2 weeks ago', 0], ['Studio move', 'teal', 'truck', 0, 0, 'Seen 2 weeks ago', 0]];
     ['Harbour cafe', 'Podcast', 'Tax 2026', 'Choir', 'Lisbon offsite', 'Grant bid', 'Hiring', 'Brand kit', 'Board games', 'Cabin rebuild', 'Newsletter', 'Ceramics', 'Summer camp', 'Tour 2027', 'Photo archive', 'Recipe book', 'Volunteer day', 'Old house']
       .forEach(function (n, i) { ALL.push([n, Object.values(HUES)[(i + 3) % 8], 'folder', 0, 0, 'Seen ' + (i + 3) + ' weeks ago', 0]); });
-    function plain(r, i) { return { id: 'p' + i, name: r[0], tone: HUES[r[1]] || r[1], icon: r[2], needs: r[3], here: r[4], faces: ['A', 'J', 'M', 'R', 'K'].slice(0, Math.min(r[4], 5)), line: r[5], inCall: !!r[6], mark: i === 4 ? PIC : '' }; }
+    function plain(r, i) { return { id: 'p' + i, name: r[0], tone: HUES[r[1]] || r[1], icon: r[2], needs: r[3], here: r[4], faces: FACES.slice(0, Math.min(r[4], 5)), line: r[5], inCall: !!r[6], mark: i === 4 ? PIC : '' }; }
     function mount(id, list, folded, extra) {
-      var box = document.getElementById(id); var r = m.drawSpaces(list, { folded: folded, label: 'Needs you', deckLabel: 'Everything else', onOpen: function () {} });
+      var box = document.getElementById(id); var r = m.drawSpaces(list, { folded: folded, label: 'Needs you', deckLabel: 'Everything else', onOpen: function () {}, portraitUrl: PORTRAIT });
       function head(words) { if (folded) return; var h = document.createElement('p'); h.className = 'sdk-group-head'; h.textContent = words; box.append(h); }
       if (r.covers) { head('Needs you'); box.append(r.covers); }
       if (r.deck) { head('Everything else'); box.append(r.deck); }
@@ -584,18 +584,18 @@ window.DS_NOT_MOUNTED = window.DS_NOT_MOUNTED || [];
     scFrame(30, Array.from({ length: 30 }, (_, i) => i)),
     {
       id: 'live-spacecard-states', block: 'spacecard', name: 'Live: every big card state, and any colour', height: 1310, title: 'Space cards, each state and colour', ctx: 'app', module: true,
-      desc: 'A big card for a space that needs the person (a count and "N need you"), one with a call live and people here (up to five faces and a green dot, then "+N" for the rest, as Today\'s card head draws them), one with a picture for its mark, one with a long name that wraps; then a card in each of eight plain hues, and in the four that try the recipe hardest: pure yellow, pure blue, near-white and near-black. Look at it in light and dark: the name, the line and the icon read on every one. The hover and focus look (<code>--nav-card-lift</code>) is on the first card, forced.',
+      desc: 'A big card for a space that needs the person (a count and "N need you"), one with a call live and people here (up to five faces and a green dot, then "+N" for the rest, drawn by the same face stack as Today\'s card head: a portrait when the person has one, else their first letter, the name on hover; here Ana and Maya have a portrait), one with a picture for its mark, one with a long name that wraps; then a card in each of eight plain hues, and in the four that try the recipe hardest: pure yellow, pure blue, near-white and near-black. Look at it in light and dark: the name, the line and the icon read on every one. The hover and focus look (<code>--nav-card-lift</code>) is on the first card, forced.',
       body: '<div class="dsf-live"><div style="display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap"><div id="sc-states" style="width:248px;box-sizing:border-box;padding:8px;background:var(--surface-page);border-radius:var(--radius-large)"></div><div id="sc-tones" style="width:248px;box-sizing:border-box;padding:8px;background:var(--surface-page);border-radius:var(--radius-large)"></div></div></div>',
       script: `var PIC = ${JSON.stringify(PIC)}; ${SC_LOAD} return import('/space-card.js'); }).then(function (m) {
         var states = [
           { id: 'a', name: 'Kitchen remodel', tone: '#b35a00', icon: 'hammer', needs: 2, line: 'Behind by 4 days' },
-          { id: 'b', name: 'The Salt Crown', tone: '#6a3fb0', icon: 'dragon', here: 7, faces: ['A', 'J', 'M', 'R', 'K'], line: 'Call live', inCall: true },
-          { id: 'c', name: 'Portugal', tone: '#2a62b0', icon: 'plane', needs: 1, here: 1, faces: ['A'], line: 'Flights Saturday', mark: PIC },
+          { id: 'b', name: 'The Salt Crown', tone: '#6a3fb0', icon: 'dragon', here: 7, faces: FACES, line: 'Call live', inCall: true },
+          { id: 'c', name: 'Portugal', tone: '#2a62b0', icon: 'plane', needs: 1, here: 1, faces: FACES.slice(0, 1), line: 'Flights Saturday', mark: PIC },
           { id: 'd', name: 'Annual general meeting and report for the whole of the year', tone: '#2e7d32', icon: 'chart-line', needs: 12, line: '12 things to read' }];
-        var ul = m.drawSpaceCovers(states, { onOpen: function () {} }); document.getElementById('sc-states').append(ul);
+        var ul = m.drawSpaceCovers(states, { onOpen: function () {}, portraitUrl: PORTRAIT }); document.getElementById('sc-states').append(ul);
         ul.children[0].style.boxShadow = 'var(--nav-card-lift)';
         var tones = HARD.concat(Object.keys(HUES).map(function (t) { return [t.charAt(0).toUpperCase() + t.slice(1), HUES[t]]; })).map(function (t, i) { return { id: 't' + i, name: t[0], tone: t[1], icon: 'folder', needs: 1, line: t[1] }; });
-        document.getElementById('sc-tones').append(m.drawSpaceCovers(tones, { onOpen: function () {} })); });`,
+        document.getElementById('sc-tones').append(m.drawSpaceCovers(tones, { onOpen: function () {}, portraitUrl: PORTRAIT })); });`,
     },
     {
       id: 'live-spacecard-deck', block: 'spacecard', name: 'Live: the deck at rest and with a row shown', height: 460, title: 'The deck, at rest and with a row shown', ctx: 'app', module: true,
@@ -603,8 +603,8 @@ window.DS_NOT_MOUNTED = window.DS_NOT_MOUNTED || [];
       body: '<div class="dsf-live"><div style="display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap"><div id="sd-rest" style="width:248px;box-sizing:border-box;padding:8px;background:var(--surface-page);--space-ring:var(--surface-page);border-radius:var(--radius-large)"></div><div id="sd-spread" style="width:248px;box-sizing:border-box;padding:8px;background:var(--surface-page);--space-ring:var(--surface-page);border-radius:var(--radius-large)"></div><div id="sd-frest" style="width:56px;box-sizing:border-box;padding:6px 4px;background:var(--surface-page);--space-ring:var(--surface-page);border-radius:var(--radius-large)"></div><div id="sd-fspread" style="width:56px;box-sizing:border-box;padding:6px 4px;background:var(--surface-page);--space-ring:var(--surface-page);border-radius:var(--radius-large)"></div></div></div>',
       script: `var PIC = ${JSON.stringify(PIC)}; ${SC_LOAD} return import('/space-card.js'); }).then(function (m) { ${SC_DATA}
         var list = [3, 4, 5, 6, 7].map(function (i) { return plain(ALL[i], i); });
-        list[1].needs = 0; list[2].here = 1; list[2].faces = ['A'];
-        function put(id, folded, spread) { var d = m.drawSpaceDeck(list, { folded: folded, label: 'Everything else', onOpen: function () {} }); if (spread) m.showDeckRow(d, d.children[2]); document.getElementById(id).append(d); }
+        list[1].needs = 0; list[2].here = 1; list[2].faces = FACES.slice(0, 1);
+        function put(id, folded, spread) { var d = m.drawSpaceDeck(list, { folded: folded, label: 'Everything else', onOpen: function () {}, portraitUrl: PORTRAIT }); if (spread) m.showDeckRow(d, d.children[2]); document.getElementById(id).append(d); }
         put('sd-rest', false, false); put('sd-spread', false, true); put('sd-frest', true, false); put('sd-fspread', true, true); });`,
     },
   );
@@ -624,7 +624,7 @@ window.DS_NOT_MOUNTED = window.DS_NOT_MOUNTED || [];
       }
       function put(id, folded) {
         var box = document.getElementById(id); box.replaceChildren();
-        var r = m.drawSpaces(list, { pinned: pinned, folded: folded, pinLabel: 'Pinned', label: 'Needs you', deckLabel: 'Everything else', onOpen: function () {}, onMenu: onMenu });
+        var r = m.drawSpaces(list, { pinned: pinned, folded: folded, pinLabel: 'Pinned', label: 'Needs you', deckLabel: 'Everything else', onOpen: function () {}, portraitUrl: PORTRAIT, onMenu: onMenu });
         [['Pinned', r.pins], ['Needs you', r.covers], ['Everything else', r.deck]].forEach(function (g) {
           if (!g[1]) return;
           if (!folded) { var h = document.createElement('p'); h.className = 'sdk-group-head'; h.textContent = g[0]; box.append(h); }

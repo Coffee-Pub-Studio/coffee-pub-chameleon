@@ -35,6 +35,12 @@ export function personTint(key) {
   return PERSON_TINTS[h % PERSON_TINTS.length];
 }
 
+// A person's profile picture address: the one place it is built (the left nav's card faces, Today's card head, comments). `guest` is the
+// viewer's own guest token, when they are a guest, so the server knows this tab without a session.
+export function profilePortraitUrl(key, guest = '') {
+  return `/img/${encodeURIComponent(String(key ?? ''))}/profile${guest ? `?guest=${encodeURIComponent(guest)}` : ''}`;
+}
+
 const plain = (url) => `${url}${url.includes('?') ? '&' : '?'}fallback=none`;
 // A portrait (the shared piece both who is here and the tabs draw): an .sdk-avatar of `size` px holding this space's
 // picture, else the profile picture, else the first letter. Decorative (aria-hidden): the name is said by what holds it.
@@ -64,7 +70,7 @@ export function makePortrait(doc, person, size, { portraitUrl, profileUrl }) {
 
 // The faces of the people on one layout tab (space.js's tab side): an .sdk-avatar-stack of 20px portraits, at most
 // TAB_FACES, then the micro count of the rest. Portraits are kept per person, so a redraw does not fetch them again.
-// Answers { el, draw(faces, more) }; `faces` are people ({ key, name, you, onCall }).
+// Answers { el, draw(faces, more) }; `faces` are people ({ key, name, you, onCall }). Each face names its person on hover (data-tip).
 export function createFaceStack({ doc = document, portraitUrl, profileUrl }) {
   const el = doc.createElement('span');
   el.className = 'sdk-avatar-stack tab-faces';
@@ -80,6 +86,7 @@ export function createFaceStack({ doc = document, portraitUrl, profileUrl }) {
       let entry = kept.get(p.key);
       if (!entry || entry.src !== src) { entry = { src, node: makePortrait(doc, p, 20, { portraitUrl, profileUrl }) }; kept.set(p.key, entry); }
       entry.node.classList.toggle('you', Boolean(p.you));
+      entry.node.dataset.tip = p.name || ''; // a face names its person
       entry.node.style.zIndex = String(i + 1); // each face over the one before, so a first letter is not the one cut
       return entry.node;
     }));
