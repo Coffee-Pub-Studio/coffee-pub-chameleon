@@ -841,7 +841,11 @@ try {
       // The section shows only when the server has an AI service: save one, as the admin does.
       const put = await tab.eval(`fetch('/api/ai', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: true, provider: 'compatible', address: 'http://127.0.0.1:9', model: 'm', key: 'check-key' }) }).then((r) => r.status)`);
       assert.equal(put, 200, 'the AI service is saved');
-      await tab.eval('location.reload()');
+      // The reload is asynchronous: until it lands, the old page still shows its tab and its Configuration button, so a wait on those
+      // is met by stale state and the click below is lost when the page goes. Mark the old page and wait for one without the mark.
+      await tab.eval('(() => { window.__beforeReload = true; location.reload(); return true; })()');
+      for (let i = 0; i < 300; i++) { if (await tab.eval('!window.__beforeReload').catch(() => false)) break; await sleep(100); }
+      assert.equal(await tab.eval('!window.__beforeReload'), true, 'the page reloaded');
       await tab.waitFor('#layout-tabs [aria-current="page"]'); // the space has loaded and a tab is shown
       await sleep(600);
       if (width < 600) { await tab.waitFor('#setup'); await tab.eval(`document.querySelector('#setup').click()`); await tab.waitFor('#space-setup .sdk-place-item'); await sleep(900); } else await openSetup(tab);

@@ -610,8 +610,9 @@ function scannerCheck() {
 
   test('"item" and "card" for an object in what a person reads, a manifest label too; not a class, a property or a tool\'s message', () => {
     const page = "toast('That item is gone.');\nel.innerHTML = `<button class=\"item today\">Open</button>`;\nstyle = 'align-items: center; background: var(--bg-card)';\nthrow new Error('no such card here');\n";
-    // A class list inside a module's markup reads as text to the scanner; the allow-list's `class="item` entry covers it.
-    assert.deepEqual(hitsOf('modules/demo/src/demo.js', page, 'words', realAllow.map((e) => ({ ...e, used: 0 }))).object, ['1:item', '4:card']);
+    // A class list inside a module's markup reads as text to the scanner; an allow-list entry for `class="item` covers it (no module needs one today, so the test brings its own).
+    const classAllow = validateAllow([{ file: 'modules/*/src/*.js', level: 'object', pattern: '^item$', line: 'class="item', reason: 'A CSS class in a module\'s own markup.' }]).entries;
+    assert.deepEqual(hitsOf('modules/demo/src/demo.js', page, 'words', classAllow).object, ['1:item', '4:card']);
     const manifest = '{\n  "permissions": [{ "key": "edit", "label": "Change the cards" }],\n  "actions": { "provides": [{ "name": "a", "label": "Link this item to it" }] }\n}\n';
     assert.deepEqual(hitsOf('modules/demo/module.json', manifest, 'words', []).object, ['2:cards', '3:item']);
     assert.deepEqual(hitsOf('tools/check-demo.mjs', "assert.ok(x, 'the item is kept');\n", 'words', []).object, [], 'a tool\'s own message is not read by anyone');
