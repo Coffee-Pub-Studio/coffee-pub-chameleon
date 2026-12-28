@@ -151,7 +151,7 @@ function card(f) {
     }
     if (f.group === 'video') { const play = h('span', 'sh-play'); play.append(fa('play')); thumb.append(play); }
     name.textContent = f.name;
-    name.title = f.name;
+    name.dataset.tip = f.name;
     name.addEventListener('click', () => open(f.id, name));
     thumb.addEventListener('click', () => name.click()); // the picture opens the file as the name does
     thumb.classList.add('is-open');
@@ -172,7 +172,7 @@ function list() {
   const nodes = [head, grid];
   if (!data.download) nodes.push(h('p', 'sh-foot', 'These files are for looking at. The person who shared them has not allowed downloads.'));
   show(...nodes);
-  if (back) { const to = [...root.querySelectorAll('.sh-name')].find((b) => b.title === back); if (to) to.focus({ preventScroll: true }); back = null; }
+  if (back) { const to = [...root.querySelectorAll('.sh-name')].find((b) => b.dataset.tip === back); if (to) to.focus({ preventScroll: true }); back = null; }
 }
 
 // ---- a shared page -----------------------------------------------------------------------------------------------------------------

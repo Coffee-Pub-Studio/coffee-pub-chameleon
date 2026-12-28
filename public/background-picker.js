@@ -84,7 +84,7 @@ export function pickBackground({ title = 'Choose a background' } = {}) {
       root.querySelector('.bgpick-filters').hidden = themes.length < 2 && styles.length < 2;
       const shown = list.filter((b) => (!filter.theme || b.theme === filter.theme) && (!filter.style || b.style === filter.style));
       body.innerHTML = shown.length
-        ? `<div class="bgpick-grid">${shown.map((b) => `<button class="bgpick-tile" type="button" data-file="${escapeHtml(b.file)}" aria-pressed="${chosen && chosen.file === b.file}" title="${escapeHtml(b.label)}"><img src="${escapeHtml(b.url)}" alt="" loading="lazy" decoding="async"><span>${escapeHtml(b.label)}</span></button>`).join('')}</div>`
+        ? `<div class="bgpick-grid">${shown.map((b) => `<button class="bgpick-tile" type="button" data-file="${escapeHtml(b.file)}" aria-pressed="${chosen && chosen.file === b.file}" data-tip="${escapeHtml(b.label)}" aria-label="${escapeHtml(b.label)}"><img src="${escapeHtml(b.url)}" alt="" loading="lazy" decoding="async"><span>${escapeHtml(b.label)}</span></button>`).join('')}</div>`
         : '<p class="hint bgpick-msg">Nothing matches.</p>';
     }
     api('GET', '/api/backgrounds').then((d) => {

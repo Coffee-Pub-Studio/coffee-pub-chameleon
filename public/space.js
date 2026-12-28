@@ -1059,10 +1059,10 @@ function renderSpaces() {
     else go.removeAttribute('href');
     go.hidden = !enterable;
     if (enterable) {
-      go.title = back ? `Back to ${spaceDisplayName(r)}` : `${verb('enter')} ${spaceDisplayName(r)}`;
+      go.dataset.tip = back ? `Back to ${spaceDisplayName(r)}` : `${verb('enter')} ${spaceDisplayName(r)}`;
       go.setAttribute('aria-label', spaceDisplayName(r));
     } else {
-      go.removeAttribute('title');
+      go.removeAttribute('data-tip');
       go.removeAttribute('aria-label');
     }
     const enter = card.querySelector('[data-join]');
@@ -1070,7 +1070,7 @@ function renderSpaces() {
     const action = back ? 'Back' : 'Join';
     card.querySelector('[data-join-icon]').className = `fa-solid fa-${r.isAside ? 'phone' : 'user-plus'} fa-fw`;
     card.querySelector('[data-join-label]').textContent = action;
-    if (enter.title !== action) enter.title = action;
+    if (enter.dataset.tip !== action) enter.dataset.tip = action;
     const link = card.querySelector('[data-link]');
     link.hidden = !r.link;
     card.querySelector('.space-choice-actions').hidden = enterable && !r.link; // nothing to press but the card itself: no empty row
@@ -1136,7 +1136,7 @@ function paintRequestCard(card, r) {
   const go = card.querySelector('[data-go]');
   go.classList.remove('sdk-open');
   go.removeAttribute('href');
-  go.removeAttribute('title');
+  go.removeAttribute('data-tip');
   go.removeAttribute('aria-label');
   go.hidden = true;
   paintSpaceTone(card, '');
@@ -1187,7 +1187,7 @@ function renderSpaceListHead() {
   const button = $('home-add-space');
   const label = `Add ${word('space', { cap: true })}`;
   $('home-add-space-label').textContent = label;
-  button.title = label;
+  button.dataset.tip = label;
   button.setAttribute('aria-label', label);
   button.hidden = Boolean(guestMode) || !mayMakeSpace(me?.role);
 }
@@ -1363,7 +1363,7 @@ function paintChatConn() {
   }[state];
   if (text.textContent !== look[0]) text.textContent = look[0];
   const item = $('chat-conn');
-  item.title = look[2];
+  item.dataset.tip = look[2];
   item.classList.toggle('error', state === 'paused' || state === 'link-off');
   $('chat-conn-icon').className = look[1] ? `fa-solid fa-${look[1]} fa-fw` : 'fa-solid fa-fw';
   paintChatTime();
@@ -1542,7 +1542,8 @@ function tileFor(participant) {
     vol.min = '0';
     vol.max = '100';
     vol.value = String(Math.round((prefs.volumes[participant.identity] ?? 1) * 100));
-    vol.title = 'Volume';
+    vol.dataset.tip = 'Volume';
+    vol.setAttribute('aria-label', 'Volume');
     vol.addEventListener('input', () => setVolume(participant, Number(vol.value) / 100));
     vol.addEventListener('click', (e) => e.stopPropagation());
     vol.addEventListener('pointerenter', () => (tile.draggable = false));
@@ -1556,7 +1557,7 @@ function tileFor(participant) {
       const aside = document.createElement('button');
       aside.type = 'button';
       aside.className = 'tile-aside';
-      aside.title = `Have a private word with ${participant.name || participant.identity} (pick one or more, then confirm)`;
+      aside.dataset.tip = `Have a private word with ${participant.name || participant.identity} (pick one or more, then confirm)`;
       aside.innerHTML = '<i class="fa-solid fa-people-arrows" aria-hidden="true"></i>';
       aside.classList.toggle('selected', asideSelection.has(participant.identity));
       aside.addEventListener('click', (e) => { e.stopPropagation(); toggleAsideSelection(participant.identity, aside); });
@@ -1963,7 +1964,7 @@ joinCallButton.type = 'button';
 joinCallButton.id = 'join-call';
 joinCallButton.className = 'btn btn-small btn-primary join-call nav-text'; // the nav text's type, the accent button's colours
 joinCallButton.setAttribute('aria-label', 'Start call');
-joinCallButton.title = 'Start a call from this chat';
+joinCallButton.dataset.tip = 'Start a call from this chat';
 joinCallButton.dataset.role = 'join'; // on a phone a tab whose phone is in the call's ok colour (system.css, tabbar block)
 joinCallButton.innerHTML = '<i class="fa-solid fa-phone fa-fw" aria-hidden="true"></i> <span class="join-call-label sdk-tabbar-label"><span class="join-call-verb">Start</span><span class="join-call-more"> call</span></span>';
 // "Start call" while no one is in the call, "Join call" while one is running (the live stream's people on the call, as
@@ -1973,7 +1974,7 @@ function paintJoinCall() {
   const verb = running ? 'Join' : 'Start';
   joinCallButton.querySelector('.join-call-verb').textContent = verb;
   joinCallButton.setAttribute('aria-label', `${verb} call`);
-  joinCallButton.title = tapPending ? 'Join the call' : running ? 'Join the call that is running' : 'Start a call from this chat';
+  joinCallButton.dataset.tip = tapPending ? 'Join the call' : running ? 'Join the call that is running' : 'Start a call from this chat';
 }
 joinCallButton.addEventListener('click', () => joinTheCall());
 $('call-start').addEventListener('click', () => joinCallButton.click()); // the large one, in the call's own area: the title bar's press, so one way in
@@ -2504,14 +2505,15 @@ function syncRail() {
   faces.replaceChildren(...people.map((t) => {
     const face = faces.ownerDocument.createElement('span');
     face.className = 'side-column-rail-face';
-    face.title = t.querySelector('.name')?.textContent || '';
+    const who = t.querySelector('.name')?.textContent || '';
+    face.dataset.tip = who;
     const src = t.querySelector('.placeholder')?.getAttribute('src');
     if (src) {
       const img = faces.ownerDocument.createElement('img');
       img.src = src;
-      img.alt = face.title;
+      img.alt = who;
       face.appendChild(img);
-    } else face.textContent = (face.title || '?').charAt(0).toUpperCase();
+    } else face.textContent = (who || '?').charAt(0).toUpperCase();
     return face;
   }));
 }
@@ -2780,7 +2782,7 @@ function showCallTime() {
     const t = el.querySelector('time');
     if (t.textContent !== text) { t.textContent = text; t.setAttribute('datetime', callDuration(seconds)); }
     const head = el.closest('header');
-    if (head) head.title = callTimeStart ? `In the call for ${text}` : '';
+    if (head) head.dataset.tip = callTimeStart ? `In the call for ${text}` : '';
   }
 }
 function stopCallTime() {
@@ -3091,7 +3093,7 @@ function drawStatusTrack(track, bands, today) {
     // The rule is read beside the tally (the label, the title), not drawn: the strip has no room for it. The sheet it opens draws it.
     const said = [track.close.tally, pace ? pace.words : '', track.close.rule.replace(/\.$/, ''), track.close.next].filter(Boolean).join('. ');
     statusClose.setAttribute('aria-label', `${said}. Phases`);
-    statusClose.title = [track.close.tally, pace ? pace.words : '', track.close.rule].filter(Boolean).join('. ');
+    statusClose.dataset.tip = [track.close.tally, pace ? pace.words : '', track.close.rule].filter(Boolean).join('. ');
   }
   // The days to go to the main phase, when the closing block does not already say it (the next phase is not the main one).
   const togo = R.countdown(bands, today);
@@ -3165,7 +3167,7 @@ function drawStatusBars(spec) {
     } else statusClose.replaceChildren(rule);
     const said = [spec.close.tally, worst ? worst.words : '', spec.close.rule.replace(/\.$/, '')].filter(Boolean).join('. ');
     statusClose.setAttribute('aria-label', `${said}. Phases`);
-    statusClose.title = [spec.close.tally, worst ? worst.words : '', spec.close.rule].filter(Boolean).join('. ');
+    statusClose.dataset.tip = [spec.close.tally, worst ? worst.words : '', spec.close.rule].filter(Boolean).join('. ');
   }
   if (key !== barsDrawn) {
     barsDrawn = key;
@@ -3314,7 +3316,7 @@ function drawAttentionCount() {
     rest.className = 'sdk-strip-attn-words';
     rest.textContent = words.slice(String(n).length);
     attentionButton.replaceChildren(count, rest);
-    attentionButton.title = `${words}. Show the list`;
+    attentionButton.dataset.tip = `${words}. Show the list`;
   }
 }
 // The list: a section per module (its name), its label with the count, then its items. A pick opens the object, or the
@@ -3411,8 +3413,8 @@ function factChip(f) {
   b.dataset.module = f.module;
   if (f.weather) b.dataset.weather = '';
   b.setAttribute('aria-haspopup', 'menu');
-  b.title = f.weather ? f.said : f.value ? `${f.text} · ${f.value}. ${f.name}` : `${f.text}. ${f.name}`;
-  b.setAttribute('aria-label', b.title);
+  b.dataset.tip = f.weather ? f.said : f.value ? `${f.text} · ${f.value}. ${f.name}` : `${f.text}. ${f.name}`;
+  b.setAttribute('aria-label', b.dataset.tip);
   if (typeof f.progress === 'number') {
     const fill = document.createElement('span');
     fill.className = 'sdk-strip-fact-fill'; // the progress, a fill from the left (system.css)
@@ -3599,7 +3601,7 @@ function updatePhaseChip() {
   if (phaseChip.dataset.said !== track.said) {
     phaseChip.dataset.said = track.said;
     writeLabel(track.label, track.close.pace);
-    phaseChip.title = `${track.said}. Phases`;
+    phaseChip.dataset.tip = `${track.said}. Phases`;
     phaseChip.setAttribute('aria-label', `${track.said}. Phases`);
   }
   // The dot takes the colour of the phase the label names.
@@ -3623,7 +3625,7 @@ function drawBarsChip(R) {
   if (phaseChip.dataset.said !== spec.said) {
     phaseChip.dataset.said = spec.said;
     writeLabel(spec.label, spec.close.pace);
-    phaseChip.title = `${spec.said}. Phases`;
+    phaseChip.dataset.tip = `${spec.said}. Phases`;
     phaseChip.setAttribute('aria-label', `${spec.said}. Phases`);
   }
   phaseChip.querySelector('.sdk-strip-dot').hidden = true;
@@ -5543,7 +5545,7 @@ function paintTabSides({ draw = true } = {}) {
     const names = all.map((p) => (p.you ? 'you' : p.name));
     const said = names.length ? `On ${label}: ${names.length > 4 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ')}` : `${label}: more`;
     side.setAttribute('aria-label', said);
-    side.title = said;
+    side.dataset.tip = said;
     side.dataset.count = all.length > 9 ? '9+' : String(all.length); // the folded nav's small count (style.css, the left nav)
   }
   if (fitTabSides()) changed = true;
@@ -6834,7 +6836,7 @@ function linkKeepEl(entry, look) {
   b.type = 'button';
   b.className = 'btn btn-quiet btn-small chat-link-keep';
   b.textContent = 'Keep';
-  b.title = `Keep this link in ${look.name}`;
+  b.dataset.tip = `Keep this link in ${look.name}`;
   b.addEventListener('click', () => keepLink(entry, b));
   return b;
 }
@@ -6933,7 +6935,7 @@ function messageEl(entry, own) {
     body.className = 'message-body text';
     const img = document.createElement('img');
     img.alt = entry.name || 'picture';
-    img.title = 'Open full size';
+    img.dataset.tip = 'Open full size';
     img.addEventListener('click', () => window.open(img.src, '_blank'));
     // Fetched from the server, which holds it a short while: once it has gone, a plain line says so.
     img.addEventListener('error', () => {
@@ -6953,7 +6955,7 @@ function messageEl(entry, own) {
       const q = document.createElement('p');
       q.className = 'message-quote';
       q.textContent = quote.text.replace(/\s+/g, ' ').trim();
-      q.title = quote.text;
+      q.dataset.tip = quote.text;
       body.prepend(q);
     }
   } else {

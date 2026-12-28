@@ -1432,7 +1432,7 @@ export function createSpaceSetup(deps) {
       const full = String((state.before && state.before.name) || state.space.name || '').trim() || spaceWord();
       const chars = [...full];
       open.textContent = `${membersWord(true)} of ${chars.length > 30 ? `${chars.slice(0, 29).join('')}…` : full}`;
-      open.title = `${membersWord(true)} of ${full}`;
+      open.dataset.tip = `${membersWord(true)} of ${full}`;
     }
     const name = q('#setup-environment-name');
     if (name) name.textContent = state.environmentName || word('environment');

@@ -62,7 +62,7 @@ export function createSettingsPlace({ doc = document, idPrefix = 'place', label 
       ${it.html || ''}</section>`;
   el.innerHTML = `<div class="sdk-place-frame">
       <div class="sdk-place-pick"><label class="visually-hidden" for="${p}-pick">${esc(label)}</label><select id="${p}-pick" class="sdk-place-select"></select>${links.map((l) => linkHtml(l, 'sdk-place-link sdk-place-link-pick')).join('')}</div>
-      <nav class="sdk-place-nav" aria-label="${esc(label)}"><div class="sdk-place-list" id="${p}-tabs" role="tablist" aria-orientation="vertical" aria-label="${esc(label)}">${groups.map(groupHtml).join('')}</div>${links.length ? `<div class="sdk-place-links">${links.map((l) => linkHtml(l, 'sdk-place-link')).join('')}</div>` : ''}${foot ? '<p class="sdk-place-foot" data-brand="version" title="The build running here"></p>' : ''}</nav>
+      <nav class="sdk-place-nav" aria-label="${esc(label)}"><div class="sdk-place-list" id="${p}-tabs" role="tablist" aria-orientation="vertical" aria-label="${esc(label)}">${groups.map(groupHtml).join('')}</div>${links.length ? `<div class="sdk-place-links">${links.map((l) => linkHtml(l, 'sdk-place-link')).join('')}</div>` : ''}${foot ? '<p class="sdk-place-foot" data-brand="version" data-tip="The build running here"></p>' : ''}</nav>
       <div class="sdk-place-body action-content">${items.map(sectionHtml).join('')}</div>
     </div>`;
   const q = (sel) => el.querySelector(sel);

@@ -1556,7 +1556,7 @@ export function attachChatInput({ $, api, word, openObject = null, getSpace, get
       btn.className = 'btn btn-quiet btn-small chat-object-place-btn';
       btn.setAttribute('aria-haspopup', 'menu');
       btn.setAttribute('aria-label', `Keep in ${t.moduleName}: choose another place`);
-      btn.title = 'Choose where';
+      btn.dataset.tip = 'Choose where';
       const label = document.createElement('span');
       label.textContent = `in ${t.moduleName}`;
       const caret = document.createElement('i');
@@ -1629,7 +1629,7 @@ export function attachChatInput({ $, api, word, openObject = null, getSpace, get
         keep.textContent = words[0];
         keep.setAttribute('aria-label', words[1]);
       }
-      if (o.result === 'queued') keep.title = t.askerOnly ? `Waiting: it is added when you next open ${t.moduleName}` : `Waiting: it is added when ${t.moduleName} is next open`;
+      if (o.result === 'queued') keep.dataset.tip = t.askerOnly ? `Waiting: it is added when you next open ${t.moduleName}` : `Waiting: it is added when ${t.moduleName} is next open`;
       if (out) view.moved = false; // the person saw where it went
       drawPlace();
       if (out && onKept) onKept(keep);
@@ -1744,14 +1744,14 @@ export function attachChatInput({ $, api, word, openObject = null, getSpace, get
     b.type = 'button';
     b.className = cite ? 'message-cite' : 'message-ref';
     b.textContent = cite || kindLabel(ref);
-    const label = (t) => { b.setAttribute('aria-label', cite ? `Open ${t}` : t); b.title = `Open ${t}`; };
+    const label = (t) => { b.setAttribute('aria-label', cite ? `Open ${t}` : t); b.dataset.tip = `Open ${t}`; };
     label(kindLabel(ref));
     b.addEventListener('click', () => { if (typeof openObject === 'function') openObject(ref); else canvas.openRef(ref); });
     resolveRefs([ref]).then(([summary]) => {
       if (!summary || summary.error) {
         b.disabled = true;
         b.classList.add('is-gone');
-        b.title = '';
+        b.dataset.tip = '';
         if (!cite) b.textContent = summary && summary.state === 'hidden' ? `${word('object', { a: true, cap: true })} you can't see` : `${word('object', { a: true, cap: true })} that is gone`;
         return;
       }
@@ -2171,7 +2171,7 @@ export function attachChatInput({ $, api, word, openObject = null, getSpace, get
     if (aiWords) {
       const chip = document.createElement('span');
       chip.className = 'sdk-chip-removable chat-ai-chip chat-ai-words';
-      chip.title = [...aiWords.text].slice(0, 300).join('') + ([...aiWords.text].length > 300 ? '\u2026' : '');
+      chip.dataset.tip = [...aiWords.text].slice(0, 300).join('') + ([...aiWords.text].length > 300 ? '\u2026' : '');
       const text = document.createElement('span');
       text.className = 'chat-ai-chip-text';
       text.textContent = aiWords.label;
@@ -2194,7 +2194,7 @@ export function attachChatInput({ $, api, word, openObject = null, getSpace, get
       const text = document.createElement('span');
       text.className = 'chat-ai-chip-text';
       text.textContent = label;
-      if (c.label) chip.title = c.label;
+      if (c.label) chip.dataset.tip = c.label;
       const x = document.createElement('button');
       x.type = 'button';
       x.className = 'sdk-chip-x';

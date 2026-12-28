@@ -370,7 +370,7 @@ function weekEntryHtml(e) {
   const time = !e.allDay && Number.isFinite(ms) ? new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(ms)) : '';
   const space = e.space && e.space.name ? e.space.name : '';
   // A long title is cut at two lines (style.css); the whole of it is the link's tooltip.
-  return `<li><a class="today-week-entry" href="${escapeHtml(href)}" data-week="${i}" data-kind="${kind}" title="${escapeHtml([time, shownTitle(e)].filter(Boolean).join(' '))}">`
+  return `<li><a class="today-week-entry" href="${escapeHtml(href)}" data-week="${i}" data-kind="${kind}" data-tip="${escapeHtml([time, shownTitle(e)].filter(Boolean).join(' '))}">`
     + `${markHtml(kind)}<span class="today-week-what"><span class="visually-hidden">${WEEK_WORD[kind]}: </span>`
     + `<span class="today-week-title">${time ? `<time class="today-week-time">${escapeHtml(time)}</time> ` : ''}${escapeHtml(shownTitle(e))}</span>`
     + (space ? `<span class="today-week-space">${escapeHtml(space)}</span>` : '')
@@ -392,7 +392,7 @@ function lateColumnHtml(needs) {
   const entry = ({ r, i }) => {
     const href = isRef(r.ref) ? tileRefTarget(r.ref).href : askHref(r) || (r.space && typeof r.space.id === 'string' ? `/#join=${encodeURIComponent(r.space.id)}` : '#');
     const days = plural(lateDays(r), 'day', 'days');
-    return `<li><a class="today-week-entry" href="${escapeHtml(href)}" data-row="${i}" data-kind="late" title="${escapeHtml(shownTitle(r))}">`
+    return `<li><a class="today-week-entry" href="${escapeHtml(href)}" data-row="${i}" data-kind="late" data-tip="${escapeHtml(shownTitle(r))}">`
       + `${latelineHtml(lateDays(r))}<span class="today-week-what"><span class="visually-hidden">Late: </span>`
       + `<span class="today-week-title">${escapeHtml(shownTitle(r))}</span>`
       + `<span class="today-week-space">${escapeHtml([r.space && r.space.name, days].filter(Boolean).join(' · '))}</span>`

@@ -162,7 +162,7 @@ function rowBadge(id, count, label) {
   const row = $(`manage-tab-${id}`);
   if (!row) return;
   row.querySelector('.badge')?.remove();
-  row.title = count ? label : '';
+  row.dataset.tip = count ? label : '';
   if (!count) return;
   const badge = document.createElement('span');
   badge.className = 'badge update-badge badge-ok';
@@ -487,7 +487,7 @@ function fill(card, user) {
 function renderLive(card, online) {
   const dot = card.querySelector('[data-dot]');
   dot.classList.toggle('online', !!online);
-  dot.title = online ? 'in a call' : 'offline';
+  dot.dataset.tip = online ? 'in a call' : 'offline';
   const live = card.querySelector('[data-live]');
   const inSpace = online && online.space ? spaces.find((r) => r.id === online.space) : null;
   live.textContent = online ? `${inSpace ? `in ${inSpace.name} · ` : ''}${online.micOn ? 'mic on' : 'mic off'} · ${online.cameraOn ? 'camera on' : 'camera off'}` : '';
@@ -1206,7 +1206,7 @@ function renderThemeContrast() {
         const fix = mk('button', 'btn btn-small', 'Auto-fix');
         fix.type = 'button';
         fix.dataset.fixOnAccent = r.pick;
-        fix.title = `Set the text on the accent to ${r.pick}, the color picked for it`;
+        fix.dataset.tip = `Set the text on the accent to ${r.pick}, the color picked for it`;
         item.append(fix);
       } else {
         item.append(mk('span', '', `Neither white nor near-black reaches 4.5 : 1 on this accent; the better one reads at ${ratioText(r.ratio)}. Pick a lighter or a darker accent.`));
@@ -1282,7 +1282,7 @@ function renderThemeChooser() {
   select.value = selectedThemeId || '';
   const selected = selectedTheme();
   $('theme-mode').setAttribute('aria-checked', String(selectedMode === 'dark'));
-  $('theme-mode').title = selectedMode === 'dark' ? 'The default is dark: switch to light' : 'The default is light: switch to dark';
+  $('theme-mode').dataset.tip = selectedMode === 'dark' ? 'The default is dark: switch to light' : 'The default is light: switch to dark';
   $('theme-update-name').textContent = selected ? `${selected.name}, ${selectedMode}` : '';
   $('theme-update').hidden = !selected;
   $('theme-delete').hidden = !selected;
@@ -1737,7 +1737,7 @@ function moduleCard(m, shape = 'full') {
   const head = `
     <div class="module-head">
       <i class="fa-solid fa-${escapeHtml(shownIcon(m))} fa-fw module-icon" aria-hidden="true"></i>
-      <div class="grow"><h2>${shape === 'row' ? `<a href="#modules/${escapeHtml(encodeURIComponent(m.id))}" title="Open ${name}">${name}</a>` : name} <span class="sdk-card-sub">${m.displayName ? `${escapeHtml(m.name)} ` : ''}v${escapeHtml(m.version)}${m.author ? ' by ' + escapeHtml(m.author) : ''}</span></h2>
+      <div class="grow"><h2>${shape === 'row' ? `<a href="#modules/${escapeHtml(encodeURIComponent(m.id))}" data-tip="Open ${name}">${name}</a>` : name} <span class="sdk-card-sub">${m.displayName ? `${escapeHtml(m.name)} ` : ''}v${escapeHtml(m.version)}${m.author ? ' by ' + escapeHtml(m.author) : ''}</span></h2>
         <div class="sdk-card-sub">${escapeHtml(scopes)}</div></div>
       ${modeTag} ${control}
     </div>`;
@@ -1799,7 +1799,7 @@ function builtinCard(b, { link = false } = {}) {
   el.innerHTML = `
     <div class="module-head">
       <i class="fa-solid fa-${escapeHtml(shownIcon(b))} fa-fw module-icon" aria-hidden="true"></i>
-      <div class="grow"><h2>${link && builtinHasTab(b) ? `<a href="#modules/${escapeHtml(encodeURIComponent(b.id))}" title="Open ${name}">${name}</a>` : name} <span class="sdk-card-sub">${b.displayName ? `${escapeHtml(b.name)}, ` : ''}built in</span></h2>
+      <div class="grow"><h2>${link && builtinHasTab(b) ? `<a href="#modules/${escapeHtml(encodeURIComponent(b.id))}" data-tip="Open ${name}">${name}</a>` : name} <span class="sdk-card-sub">${b.displayName ? `${escapeHtml(b.name)}, ` : ''}built in</span></h2>
         <div class="sdk-card-sub">On ${escapeHtml(word('space', { a: true }))}'s ${escapeHtml(word('canvas'))}</div></div>
       ${control}
     </div>
@@ -1845,7 +1845,7 @@ function displayEditor(m) {
         <details class="icon-pick"><summary title="Icon" aria-label="Icon: ${escapeHtml(chosen || (t.icon ? "the template's" : 'its own'))}"><i class="fa-solid fa-${escapeHtml(chosen || fallbackIcon)} fa-fw" aria-hidden="true"></i></summary><div class="icon-grid" role="group" aria-label="Icon">${iconButton('', firstIcon, !chosen)}${displayIconChoices().map(([id, label]) => iconButton(id, label, id === chosen)).join('')}</div></details>
         <input type="text" data-display-name maxlength="40" autocomplete="off" spellcheck="false" value="${escapeHtml(m.ownDisplayName || '')}" placeholder="${escapeHtml(fallbackName)}" aria-label="Display name (blank for ${escapeHtml(fallbackName)})">
         <button class="btn btn-small" type="button" data-display-save>Save</button>
-        <button class="btn btn-small" type="button" data-display-reset ${own ? '' : 'disabled'} title="${escapeHtml(back)}" data-display-back="${escapeHtml(back)}">Reset</button>
+        <button class="btn btn-small" type="button" data-display-reset ${own ? '' : 'disabled'} data-tip="${escapeHtml(back)}" data-display-back="${escapeHtml(back)}">Reset</button>
       </div>
       <span class="status" data-display-status aria-live="polite"></span>
     </div>`;
@@ -1993,7 +1993,7 @@ async function loadActivity() {
     const li = document.createElement('li');
     li.className = 'activity-row';
     li.dataset.level = activityLevel(a.what);
-    li.innerHTML = `<span class="activity-time" title="${escapeHtml(new Date(a.at).toLocaleString())}">${escapeHtml(activityWhen(a.at))}</span><span class="activity-source">${escapeHtml(a.moduleName)}</span><span class="activity-event">${li.dataset.level === 'warn' ? '<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ' : ''}${escapeHtml(a.what)}</span>`;
+    li.innerHTML = `<span class="activity-time" data-tip="${escapeHtml(new Date(a.at).toLocaleString())}">${escapeHtml(activityWhen(a.at))}</span><span class="activity-source">${escapeHtml(a.moduleName)}</span><span class="activity-event">${li.dataset.level === 'warn' ? '<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ' : ''}${escapeHtml(a.what)}</span>`;
     li.querySelector('.activity-event').append(activityBy(a));
     return li;
   }));

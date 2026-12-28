@@ -224,7 +224,7 @@
             <p id="aside-overlay-prompt"></p>
             <div class="aside-overlay-actions">
               <button class="btn btn-primary" id="aside-confirm" type="button"><i class="fa-solid fa-user-group fa-fw" aria-hidden="true"></i> <span id="aside-confirm-label">Step aside</span></button>
-              <button class="btn" id="aside-confirm-private" type="button" title="Off the record: hidden from the recording entirely, not just muted and dimmed"><i class="fa-solid fa-user-lock fa-fw" aria-hidden="true"></i> <span id="aside-confirm-private-label">Privately</span></button>
+              <button class="btn" id="aside-confirm-private" type="button" data-tip="Off the record: hidden from the recording entirely, not just muted and dimmed"><i class="fa-solid fa-user-lock fa-fw" aria-hidden="true"></i> <span id="aside-confirm-private-label">Privately</span></button>
               <button class="btn btn-small" id="aside-cancel" type="button">Cancel</button>
             </div>
           </div>
@@ -331,9 +331,9 @@
           <h3>Tiles</h3>
           <div class="layout-pick" id="layout-pick" role="group" aria-label="Tiles">
             <button type="button" data-view="grid"><i class="fa-solid fa-table-cells-large fa-fw" aria-hidden="true"></i> Grid</button>
-            <button type="button" data-view="strip" title="Strip: one row or column"><i class="fa-solid fa-grip fa-fw" aria-hidden="true"></i> Strip</button>
-            <button type="button" data-view="focus" title="Focus: one big tile, pinned or picked by hand"><i class="fa-solid fa-expand fa-fw" aria-hidden="true"></i> Focus</button>
-            <button type="button" data-view="spotlight" title="Spotlight: one big tile that follows whoever is speaking"><i class="fa-solid fa-bullseye fa-fw" aria-hidden="true"></i> Spotlight</button>
+            <button type="button" data-view="strip" data-tip="Strip: one row or column"><i class="fa-solid fa-grip fa-fw" aria-hidden="true"></i> Strip</button>
+            <button type="button" data-view="focus" data-tip="Focus: one big tile, pinned or picked by hand"><i class="fa-solid fa-expand fa-fw" aria-hidden="true"></i> Focus</button>
+            <button type="button" data-view="spotlight" data-tip="Spotlight: one big tile that follows whoever is speaking"><i class="fa-solid fa-bullseye fa-fw" aria-hidden="true"></i> Spotlight</button>
           </div>
           <p class="hint">Drag tiles to reorder them. Click a tile to spotlight it. Hover a tile for its volume.</p>
         </div>
@@ -357,7 +357,7 @@
     </section>
 
     <aside class="chat module module-chat" id="chat" hidden>
-      <div class="chat-resize" id="chat-resize" title="Drag to resize"></div>
+      <div class="chat-resize" id="chat-resize" data-tip="Drag to resize"></div>
       <div class="mod-content" id="chat-content">
       <header class="mf-titlebar chat-head">
         <span class="mf-titlebar-icon" aria-hidden="true"><i class="fa-solid fa-message fa-fw" data-module-icon></i></span>
@@ -470,7 +470,7 @@
     <!-- The conference, as a strip of tiles while on the call (canvas.js puts it here). -->
     <div class="side-column-strip" id="side-column-strip"></div>
     <!-- The split between the call's strip and the chat: dragged, or Up and Down with the keyboard. Shown on the call. -->
-    <div class="side-column-splitter side-column-splitter-h" id="side-column-strip-splitter" role="separator" aria-orientation="horizontal" aria-label="Resize the call" tabindex="0" title="Drag to resize"></div>
+    <div class="side-column-splitter side-column-splitter-h" id="side-column-strip-splitter" role="separator" aria-orientation="horizontal" aria-label="Resize the call" tabindex="0" data-tip="Drag to resize"></div>
     <!-- The call out of the column (its own window, or floating): a slim strip with its controls and Bring the call back.
          Each control clicks the call's own, so it does just what it does there. -->
     <div class="side-column-call-out" id="call-out" hidden>
@@ -496,18 +496,18 @@
          (wider) and Right with the keyboard (Shift for more, Home and End for the least and the most, double-click or
          Shift+Enter for the default).
          space.js remembers the width per person (the chat's width preference). -->
-    <div class="side-column-splitter side-column-splitter-v" id="side-column-splitter" role="separator" aria-orientation="vertical" aria-label="Resize the chat column" tabindex="0" title="Drag to resize"></div>
+    <div class="side-column-splitter side-column-splitter-v" id="side-column-splitter" role="separator" aria-orientation="vertical" aria-label="Resize the chat column" tabindex="0" data-tip="Drag to resize"></div>
     <!-- Call position Left and Right: the line between the call (on the left, or the right) and the chat, the same keys
          as the edge. Shown only then; space.js remembers the call's width per person (prefs.callSideWidth). -->
-    <div class="side-column-splitter side-column-splitter-side" id="side-column-call-splitter" role="separator" aria-orientation="vertical" aria-label="Resize the call beside the chat" tabindex="0" title="Drag to resize" hidden></div>
+    <div class="side-column-splitter side-column-splitter-side" id="side-column-call-splitter" role="separator" aria-orientation="vertical" aria-label="Resize the call beside the chat" tabindex="0" data-tip="Drag to resize" hidden></div>
     <!-- Call position In the workspace: the call's edge beside the modules docked on the canvas, setting the call's
          width there (the same keys as the others). Shown only then; space.js remembers the width per person
          (prefs.callWorkWidth). -->
-    <div class="side-column-splitter side-column-splitter-work" id="side-column-work-splitter" role="separator" aria-orientation="vertical" aria-label="Resize the call in the workspace" tabindex="0" title="Drag to resize" hidden></div>
+    <div class="side-column-splitter side-column-splitter-work" id="side-column-work-splitter" role="separator" aria-orientation="vertical" aria-label="Resize the call in the workspace" tabindex="0" data-tip="Drag to resize" hidden></div>
     <!-- The Conference layout with the call above or below the chat: the line between the two, setting the chat's
          height (Up and Down, the same keys as the others). Shown only then; space.js remembers the height per person
          (prefs.conferenceChatHeight). -->
-    <div class="side-column-splitter side-column-splitter-chat" id="side-column-chat-splitter" role="separator" aria-orientation="horizontal" aria-label="Resize the chat" tabindex="0" title="Drag to resize" hidden></div>
+    <div class="side-column-splitter side-column-splitter-chat" id="side-column-chat-splitter" role="separator" aria-orientation="horizontal" aria-label="Resize the chat" tabindex="0" data-tip="Drag to resize" hidden></div>
   </aside>
   </div>
   </div>
