@@ -275,8 +275,11 @@ try {
     const phone = await open('/', 'mia', 390, { touch: true });
     await phone.click('#nav-toggle');
     await sleep(600);
-    const sizes = await phone.eval(`[...document.querySelectorAll('#space-nav .sdk-space-card-menu')].filter((b) => b.getClientRects().length).map((b) => { const r = b.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), getComputedStyle(b).opacity].join(' '); })`);
-    assert.deepEqual([...new Set(sizes)], ['44 44 1'], JSON.stringify(sizes));
+    // The button keeps its small drawn square; an invisible ::after reaches out to a 44px target (the card does not clip it). Measure the
+    // hit area: a point 21px off the centre (inside 44, outside the 24px box) lands on a menu button, never the card's link; a point 23px
+    // off the centre of the 44 reach, sideways or up, lands on none. Below, the next stacked row's own button may take the overlap.
+    const sizes = await phone.eval(`[...document.querySelectorAll('#space-nav .sdk-space-card-menu')].filter((b) => b.getClientRects().length).map((b) => { const r = b.getBoundingClientRect(); const cx = r.left + r.width / 2, cy = r.top + r.height / 2; const own = (dx, dy) => { const e = document.elementFromPoint(cx + dx, cy + dy); return !!e && (e === b || b.contains(e)); }; const any = (dx, dy) => { const e = document.elementFromPoint(cx + dx, cy + dy); return !!e && !!e.closest('.sdk-space-card-menu'); }; return [own(21, 0), own(-21, 0), any(0, 21), own(0, -21), own(23, 0), own(0, 23), getComputedStyle(b).opacity].join(' '); })`);
+    assert.deepEqual([...new Set(sizes)], ['true true true true false false 1'], JSON.stringify(sizes));
     assert.equal(sizes.length, 6);
     const drawer = () => phone.eval(`document.getElementById('topbar').classList.contains('menu-open')`);
     await tap(phone, more(id[CEDAR]));
