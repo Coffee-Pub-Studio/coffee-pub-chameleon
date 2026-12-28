@@ -337,6 +337,87 @@ test('actions.list passes a valid ref on, cleaned, and drops a bad one; the drop
   });
 }
 
+// host.media.watch (watchMedia in public/module-host.js; plan-lobby-retire.md, step 1): a box follows a person from space to
+// space, and is on no call while they are in none: it never asks for a token without a space, and never stays on the call it
+// was still connecting to when they left. Run with a stand-in for LiveKit's client and for the server.
+{
+  const src = slice('public/module-host.js', "const MEDIA_UNAVAILABLE = '", '\n}\n').replace("await import('/lib/livekit-client.esm.mjs')", 'lib');
+  assert.ok(src.includes('livekit = lib;'), 'the client library is stood in for');
+  const RoomEvent = Object.fromEntries(['ParticipantConnected', 'ParticipantDisconnected', 'TrackPublished', 'TrackSubscribed', 'TrackUnsubscribed', 'TrackMuted', 'TrackUnmuted', 'DataReceived', 'ActiveSpeakersChanged', 'Disconnected'].map((k) => [k, k]));
+  const rig = (space) => {
+    const env = { asked: [], on: null, states: [], conns: [], holdConnect: null };
+    class Room {
+      constructor() { this.fns = {}; this.remoteParticipants = new Map(); }
+      on(ev, fn) { this.fns[ev] = fn; return this; }
+      async connect(_url, token) {
+        if (env.holdConnect) await env.holdConnect;
+        env.on = token;
+        this.remoteParticipants = new Map([['p', { identity: 'ann', name: 'Ann', trackPublications: new Map(), getTrackPublication: () => null }]]);
+      }
+      async disconnect() { if (env.on === null) return; env.on = null; this.remoteParticipants.clear(); this.fns.Disconnected(); }
+    }
+    const lib = { Room, RoomEvent, Track: { Source: {}, Kind: {} } };
+    const api = async (method, url, body) => { env.asked.push([method, url, body.space]); return { token: body.space, livekitUrl: 'ws://x' }; };
+    const watchMedia = new Function('lib', 'api', 'brandingOnce', 'callAddressProblem', 'callConnectProblem', 'location', 'setTimeout', `${src}\nreturn watchMedia;`)(
+      lib, api, async () => ({ callService: true }), () => null, () => ({}), { protocol: 'http:' }, (fn) => setTimeout(fn, 0));
+    const started = watchMedia({ key: 'ann', ...(space === undefined ? {} : { space }), handlers: { state: (s) => env.states.push(s.online), connection: (c) => env.conns.push([c.connected, c.space, c.error]) } });
+    return { env, started };
+  };
+  const settle = () => new Promise((r) => setTimeout(r, 30));
+  for (const none of [undefined, null, '']) {
+    test(`media.watch with no space (${JSON.stringify(none)}): no token asked, on no call, until follow names one`, async () => {
+      const { env, started } = rig(none);
+      const w = await started;
+      await settle();
+      assert.deepEqual([env.asked, env.on, env.states, env.conns], [[], null, [false], [[false, null, undefined]]]);
+      w.follow('keep');
+      await settle();
+      assert.deepEqual([env.asked, env.on, env.states.at(-1)], [[['POST', '/api/token', 'keep']], 'keep', true]);
+      w.stop();
+    });
+  }
+  test('media.watch: follow(null) leaves the call and asks for nothing more; a later space is followed again', async () => {
+    const { env, started } = rig('keep');
+    const w = await started;
+    await settle();
+    assert.equal(env.on, 'keep');
+    w.follow('tower');
+    await settle();
+    assert.equal(env.on, 'tower', 'from space to space, as before');
+    w.follow(null);
+    await settle();
+    assert.deepEqual([env.on, env.states.at(-1), env.conns.at(-1), env.asked.length], [null, false, [false, null, undefined], 2]);
+    w.follow('keep');
+    await settle();
+    assert.deepEqual([env.on, env.asked.length], ['keep', 3]);
+    w.stop();
+  });
+  test('media.watch: a person who leaves or moves while it is still connecting is never watched on the old call', async () => {
+    for (const next of [null, 'tower']) {
+      const { env, started } = rig('keep');
+      let go;
+      env.holdConnect = new Promise((r) => { go = r; });
+      const w = await started;
+      await settle();
+      w.follow(next);
+      env.holdConnect = null;
+      go();
+      await settle();
+      assert.equal(env.on, next, `then ${next}`);
+      assert.ok(!env.conns.some((c) => c[1] === 'keep'), 'and the old one is never said to be connected');
+      w.stop();
+    }
+  });
+  test('host.media.watch and the Stream box name no space of their own: null, never the Lobby', () => {
+    const sdk = fs.readFileSync(new URL('../public/sdk/host.js', import.meta.url), 'utf8');
+    assert.match(sdk, /space: \(o && o\.space\) \|\| null, handlers: handlers \|\| \{\}/);
+    const box = fs.readFileSync(new URL('../modules/stream/src/stream-keyed.js', import.meta.url), 'utf8');
+    assert.doesNotMatch(box, /'lobby'/);
+    assert.match(box, /playerSpace = \(me\.online && me\.space\) \|\| null;/);
+    assert.match(box, /if \(watcher\) watcher\.follow\(playerSpace\);/);
+  });
+}
+
 // A module's own window (public/module.js): Clear in the title bar's "..." runs clearModuleData, a top-level function.
 // It once used start()'s local `scope` and failed with "scope is not defined". Run it with only the page's top-level
 // names (id, spaceId, guestToken, api) and check what it asks the server to clear.

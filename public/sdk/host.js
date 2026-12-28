@@ -7239,10 +7239,11 @@
     // in the page only). `watch(key, { video, audio, space }, handlers)` connects as a viewer and calls
     // handlers.state({ online, cameraOn, micOn, speaking, name }), handlers.video(element or null) and
     // handlers.audio(element or null) with elements to place, handlers.reaction(id) as they react, and
-    // handlers.connection({ connected, space }). It resolves to { follow(spaceId), stop() }. With `video: false` and
-    // `audio: false` only the state is followed.
+    // handlers.connection({ connected, space }). It resolves to { follow(spaceId), stop() }. With no `space`, and after
+    // follow(null) (the person is in none), it is on no call and watches nothing until follow names one. With `video: false`
+    // and `audio: false` only the state is followed.
     media: {
-      watch: (key, o, handlers) => (o && o.room !== undefined ? Promise.reject(Object.assign(new Error('host.media.watch: "room" is an old name; use { space }'), { status: 400 })) : call('media.watch', { key, video: !(o && o.video === false), audio: Boolean(o && o.audio), space: (o && o.space) || 'lobby', handlers: handlers || {} })),
+      watch: (key, o, handlers) => (o && o.room !== undefined ? Promise.reject(Object.assign(new Error('host.media.watch: "room" is an old name; use { space }'), { status: 400 })) : call('media.watch', { key, video: !(o && o.video === false), audio: Boolean(o && o.audio), space: (o && o.space) || null, handlers: handlers || {} })),
     },
 
     // The server's access key, the one a keyed page's link carries (`/<path>/<key>?s=<access key>`): null unless the
