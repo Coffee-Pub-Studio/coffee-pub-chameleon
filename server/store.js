@@ -1405,7 +1405,7 @@ class Store {
   // words.SPACE_KEYS follow a space's own template (none: the owner's words, else the defaults); every locked word and both verbs
   // read the same everywhere (decisions 5 and 32), and `home` is the environment's. With no space: resolvedWords().
   wordsOf(id = null) {
-    const env = this.resolvedWords();
+    const env = { ...this.sharedWords() };
     if (!this.templatedSpaceOf(id)) return env;
     const t = this.spaceTemplateFor(id);
     const full = words.resolve(this.data.settings.words, t ? words.ownOnly(t.words) : null);
@@ -1549,13 +1549,25 @@ class Store {
   // The words in force for the current request: the space's when the request is about one (currentSpace), else the environment's.
   wordsNow() {
     const id = typeof this.currentSpace === 'function' ? this.currentSpace() : null;
-    return id ? this.wordsOf(id) : this.resolvedWords();
+    return id ? this.wordsOf(id) : this.sharedWords();
   }
 
   // Every level's and role's words for this environment (server/words.js): the owner's, else the template's, else
   // the default.
   resolvedWords() {
     return words.resolve(this.data.settings.words, this.templateWords);
+  }
+
+  // resolvedWords() kept while neither the owner's words nor the template's words object has been replaced (both are only ever
+  // replaced, never edited in place), for callers that read it often and never change it: the same object comes back until the
+  // words change, so it can also stand as a cheap cache key. Never mutate what it returns.
+  sharedWords() {
+    const own = this.data.settings.words;
+    const c = this.sharedWordsCache;
+    if (c && c.own === own && c.template === this.templateWords) return c.resolved;
+    const resolved = words.resolve(own, this.templateWords);
+    this.sharedWordsCache = { own, template: this.templateWords, resolved };
+    return resolved;
   }
 
   // The template's own words, unresolved ({ <key>: { one, many, a? } }), or null for an environment with no template.
@@ -3345,7 +3357,7 @@ class Store {
   // The built-in labels and groups name levels by {space}-style placeholders, filled with this environment's words.
   // With the Agent column shown, the agent-only rows ("Agents", agentOnly: true) close the built-in ones.
   allPermissions() {
-    const resolved = this.resolvedWords();
+    const resolved = this.sharedWords();
     const fill = (p) => ({ ...p, label: words.fill(p.label, resolved), group: words.fill(p.group, resolved) });
     const agentRows = AGENT_ONLY_PERMISSIONS.filter((p) => (p.column === 'setup' ? this.setupColumn : this.agentColumn));
     const extras = [...this.extraPermissions()];
@@ -3436,7 +3448,7 @@ class Store {
   setRolePermissions(role, patch) {
     if (OWNER_RIGHTS.includes(role)) throw new StoreError(`the ${this.word('owner')} has every permission, so that role can't be changed`);
     if (!this.roleColumns().includes(role)) throw new StoreError('no such role', 404);
-    const resolved = this.resolvedWords();
+    const resolved = this.sharedWords();
     if (role === 'agent' || role === 'setup') {
       const tickable = new Set(role === 'setup' ? SETUP_BUILT_IN : this.agentTickable());
       const asked = this.allPermissions().find((p) => !tickable.has(p.key) && patch?.[p.key] !== undefined);
@@ -3448,7 +3460,7 @@ class Store {
     if (role === 'guest') {
       const locked = new Set(this.guestLocked());
       const asked = this.allPermissions().find((p) => locked.has(p.key) && patch?.[p.key] === true);
-      if (asked) throw new StoreError(`${this.word('guest', { many: true, cap: true })} can never have "${words.fill(asked.label, this.resolvedWords())}".`);
+      if (asked) throw new StoreError(`${this.word('guest', { many: true, cap: true })} can never have "${words.fill(asked.label, this.sharedWords())}".`);
     }
     const mine = (this.data.settings.roles[role] ??= {});
     for (const p of this.allPermissions()) if (patch?.[p.key] !== undefined) mine[p.key] = Boolean(patch[p.key]);
