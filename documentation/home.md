@@ -65,6 +65,11 @@ Known defects and their workarounds are in [Known issues](known-issues.md).
 - [Dashboard API](api/api-dashboard.md) -- `GET /api/spaces/:id/dashboard` and its Activity page: every part of the answer and who sees what.
 - [Welcome note API](api/api-welcome-note.md) -- the routes and the text cleaner behind the welcome note.
 - [Account and smaller routes API](api/api-account.md) -- signing out, the second step of sign-in, a person's own colours and call settings, a project's welcome note and status facts, resetting its tabs.
+- [Agent connection API](api/api-agent-connect.md) -- the OAuth routes an app uses to connect to the MCP door, and the approval page an owner answers.
+- [Set-up agent API](api/api-agent-setup.md) -- the routes a set-up agent uses to make and change spaces and ask about people, and an owner's undo.
+- [Shared pages and booking pages API](api/api-sharing.md) -- making and managing share links, booking pages and bookings, and the routes a visitor uses.
+- [Pictures API](api/api-images.md) -- setting, removing and reading a person's pictures, the OBS sets, the site icons and the studio logo.
+- [Read bookings from text API](api/api-ai-extract.md) -- `POST /api/spaces/:id/ai/extract`: the request, the answer and the refusals.
 - [Theme and design tokens](designsystem/design-theme.md) -- the colors every page, and every
   module, must draw from.
 - [Architecture overview](architecture/architecture-overview.md) -- the pieces, the technology,

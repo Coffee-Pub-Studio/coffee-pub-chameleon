@@ -28,17 +28,9 @@ Chat's new layout ([userguide-chat](userguides/userguide-chat.md), "How messages
 
 ## Routes with no page of their own (2026-12-28)
 
-`node tools/check-route-table.mjs` lists every route the server mounts; reading it against `documentation/` (route and path searched in every document but the plans) found about 90 routes mentioned nowhere. The ones that could be read from `server/index.js` are now in [api-account](api/api-account.md). These are not documented yet:
+`node tools/check-route-table.mjs` lists every route the server mounts; reading it against `documentation/` (route and path searched in every document but the plans) found about 90 routes mentioned nowhere. Each one whose handler could be read is now documented: [api-account](api/api-account.md), [api-agent-connect](api/api-agent-connect.md), [api-agent-setup](api/api-agent-setup.md), [api-sharing](api/api-sharing.md), [api-images](api/api-images.md), [api-ai-extract](api/api-ai-extract.md) and the module caches in [api-modules](api/api-modules.md). Read as code only; none was called live.
 
-- **OAuth and agent connection:** `GET /.well-known/oauth-protected-resource` (and `/mcp`), `GET /.well-known/oauth-authorization-server`, `POST /oauth/register`, `POST /oauth/token`, `GET /api/oauth/requests/:id` with `allow` and `deny`, `GET /connect-app`. Plan: [plan-mcp-oauth](plans/plan-mcp-oauth.md).
-- **Agent set-up:** `GET /api/agent/templates`, `/icons`, `/people`, `POST /api/agent/spaces`, `PATCH /api/agent/spaces/:id`, `POST /api/agent/spaces/:id/asks`, and an owner's `POST /api/users/:key/changes/:id/undo`. Plans: [plan-admin-agent](plans/plan-admin-agent.md), [plan-agent-access](plans/plan-agent-access.md).
-- **Shared and booking pages (Calendar):** `/api/modules/:id/shared-pages`, `/booking-pages`, `/bookings`, `/api/shared/:token/*` and `GET /embed.js`. Plans: [plan-booking-pages](plans/plan-booking-pages.md), [plan-shared-pages-rich](plans/plan-shared-pages-rich.md).
-- **Pictures:** `PUT` and `DELETE` of `/api/me/images/:slot`, `/api/me/spaces/:spaceId/images/:slot`, the same under `/api/users/:key/`, `/api/settings/:image`, `/api/settings/guest-images/:slot`, `/api/settings/default-images/:slot`; `GET /img/site/*`, `/img/guest/:slot`, `/img/default/:slot` and `/about/studio-logo`.
-- **Sign-in pages:** `GET /login/verify`, `GET /login/enrol`.
-- **Module caches:** `GET /api/modules/:id/geocode/stats`, `POST .../geocode/purge`, `GET /api/modules/:id/region-cut/:jobId/stream`.
-- **Others:** `POST /api/spaces/:id/ai/extract`.
-
-The list was made by a search for each route's path, so a route written in a shortened form (`/api/me/mfa/{start,enable}`) may be listed here although a document names it. Workaround: none needed to use the product.
+Not documented: nothing from that list remains for want of a handler. Routes found since the search may still be missing; run the search again to find them. Workaround: none needed to use the product.
 
 ## Whiteboard: limits that are known
 
