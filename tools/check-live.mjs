@@ -9,13 +9,13 @@
  * (429); two people in one space each see the other in `presence`; away and onCall changes arrive; GET /api/presence
  * and GET /api/status answer from the register; a guest is listed and says away with their stream's id; a person
  * taken out of the space gets `removed` and the stream ends; an aside's stream is for its members only. Asides and the
- * kick on the live stream (step 4, Verify point 4), with no call service answering: POST /api/asides, /recall and /return
+ * kick on the live stream (step 4, Verify point 4; returning from an aside whose space is gone answers and tells null), with no call service answering: POST /api/asides, /recall and /return
  * read who is in the space and on the call from the register; each nudge reaches only its people; a nudge (and a kick)
  * for a stream that is reconnecting arrives when it opens again, within 30 seconds; a kick sends `removed { reason:
  * 'kicked' }`, ends the stream and leaves the space at once.
  * Then chat on the live stream (step 3, Verify point 3; what check-chat-stream and check-guest-chat held), on a second
- * server: a post reaches the other streams with its stored id and its space (a space's stream carries its own chat and
- * the Lobby's, Home's the Lobby's, a guest's their space's); deletes, visibility, Clear... and Delete the chat arrive; a
+ * server: a post reaches the other streams with its stored id and its space (a stream carries its own space's chat only,
+ * Home's none; plan-lobby-retire.md, step 1); deletes, visibility, Clear... and Delete the chat arrive; a
  * private message never does; a reader without chatRead gets none; pictures are told as small events (type and size checked,
  * never stored, deleted and cleared by their sender); nothing is replayed on a reconnect; the guest limits on posts and
  * open streams (LIVE_STREAMS_PER_PERSON, LIVE_STREAMS_PER_GUEST_LINK) hold, spoofed addresses change nothing, and a guest
@@ -334,6 +334,35 @@ try {
   const watch = async (p, cookie) => { const s = await openStream(p, cookie); if (s.status === 200) open.push(s); return s; };
   const K = `/api/live?space=${keep.id}`;
 
+  // --- nothing falls back to the Lobby (plan-lobby-retire.md, step 1) ----------------------------------------------
+  // With no owner in a space the stream follows nothing; a viewer's token and joining the call need a space named.
+  const status = async () => (await call('GET', `/api/status?s=${encodeURIComponent(streamKey)}`)).json;
+  {
+    const nook = (await call('POST', '/api/spaces', { cookie: owner, body: { name: 'Nook', members: [pat.key] } })).json.space;
+    const N = `/api/live?space=${nook.id}`;
+    const st = await status();
+    same(['activeSpace' in st, st.activeSpace, st.ownerOnline], [true, null, false], 'GET /api/status: activeSpace null with no owner in a space');
+    same((await call('GET', '/api/presence', { cookie: owner })).json.activeSpace, null, 'and in GET /api/presence');
+    const patAlone = await watch(N, patC);
+    await patAlone.until((e) => e.type === 'ready');
+    same((await status()).activeSpace, null, 'a member alone in a space is not followed');
+    patAlone.close();
+    const bossIn = await watch(N, owner);
+    await bossIn.until((e) => e.type === 'ready');
+    same([(await status()).activeSpace, (await status()).ownerOnline], [nook.id, true], 'an owner in a space is');
+    bossIn.close();
+    const viewer = (body) => call('POST', `/api/token?s=${encodeURIComponent(streamKey)}`, { body: { role: 'viewer', ...body } });
+    for (const body of [{}, { space: '' }, { space: null }, { space: 7 }]) {
+      const v = await viewer(body);
+      same([v.status, v.json], [400, { error: "say which space's call to watch" }], `a viewer's token with ${JSON.stringify(body)}: 400`);
+      const j = await call('POST', '/api/call/join', { cookie: patC, body });
+      same([j.status, j.json], [400, { error: "say which space's call to join" }], `joining the call with ${JSON.stringify(body)}: 400`);
+    }
+    same((await call('POST', '/api/token', { body: { role: 'viewer' } })).status, 403, 'the access key is asked first');
+    const named = await viewer({ space: nook.id });
+    same([named.status, named.json.spaceId, named.json.call], [200, nook.id, nook.id], 'a viewer\'s token for a space named');
+  }
+
   // --- entering, chatting, moving and leaving ask the call service nothing (step 5) --------------------------------
   // Two people and a guest in the Hall: each enters (opens the live stream), says away, chats, reads presence as the page
   // polls it, one moves to the Yard and back to Home, and all leave; the call service is never asked. Once someone says
@@ -618,6 +647,35 @@ try {
   ownerS.close();
   ok(!/listener failed/.test(serverOut), `no listener failed:\n${serverOut}`);
 
+  // --- back from an aside whose space is gone: no space, never the Lobby (plan-lobby-retire.md, step 1) --------------
+  {
+    const shed = (await call('POST', '/api/spaces', { cookie: owner, body: { name: 'Shed', members: [ownerKey, lou.key] } })).json.space;
+    const S = `/api/live?space=${shed.id}`;
+    const on = async (cookie) => {
+      const s = await watch(S, cookie);
+      same((await say(cookie, shed.id, { onCall: true, stream: await readyOf(s) })).status, 200);
+      return s;
+    };
+    const shedOwner = await on(owner);
+    const shedLou = await on(louC);
+    const out = await pull(owner, { with: [lou.key] });
+    same(out.status, 200, out.text);
+    const a3 = out.json.aside.id;
+    const ownerA = await watch(`/api/live?space=${a3}`, owner);
+    await readyOf(ownerA);
+    const louA = await watch(`/api/live?space=${a3}`, louC);
+    await readyOf(louA);
+    shedOwner.close();
+    shedLou.close();
+    same((await call('DELETE', `/api/spaces/${shed.id}`, { cookie: owner })).status, 200, 'the space is deleted meanwhile');
+    const home = await call('POST', '/api/asides/return', { cookie: owner });
+    same([home.status, home.json], [200, { space: null }], 'returning answers no space');
+    const told = await louA.until((e) => e.type === 'aside-return');
+    same(['spaceId' in told, told.spaceId], [true, null], 'and tells the others the same');
+    ownerA.close();
+    louA.close();
+  }
+
   // --- the access no longer holding: removed, and the stream ends ------------------------------------------------
   await call('PATCH', `/api/spaces/${keep.id}`, { cookie: owner, body: { members: [pat.key] } });
   const removed = await samS.until((e) => e.type === 'removed', 4000);
@@ -719,15 +777,16 @@ if (!failed) {
     const chatOf = (s, id) => s.events.filter((e) => e.id === id && /^chat/.test(e.type));
 
     // --- who hears which chat --------------------------------------------------------------------------------------
-    // Home's stream (no space) carries the Lobby's chat; a space's stream carries its own and the Lobby's; a guest's
-    // stream carries their space's only (the Lobby's guest: the Lobby's).
+    // A stream carries its own space's chat only (plan-lobby-retire.md, step 1): Home's (no space) none, a space's not the
+    // Lobby's, a guest's their space's.
     const patHome = await watch('/api/live', patC);
     const bossHome = await watch('/api/live', owner);
+    const patLobby = await watch('/api/live?space=lobby', patC);
     const patTrip = await watch(LT, patC);
     const samTrip = await watch(LT, samC);
     const lobbyGuest = await watch(await LG(lobbyToken), { ip: '10.0.0.1' });
     const tripGuest = await watch(`${LT}&${g(tripToken)}&${await pass(tripToken, 'Tia')}`, { ip: '10.0.0.20' });
-    for (const s of [patHome, bossHome, patTrip, samTrip, lobbyGuest, tripGuest]) {
+    for (const s of [patHome, bossHome, patLobby, patTrip, samTrip, lobbyGuest, tripGuest]) {
       same(s.status, 200, 'an allowed reader is in');
       await s.until((e) => e.type === 'ready');
     }
@@ -736,15 +795,16 @@ if (!failed) {
     const posted = await call('POST', L, { cookie: samC, body: { text: 'hello from Home https://example.com/a' } });
     same(posted.status, 200, posted.text);
     const lm = posted.json.message;
-    for (const s of [patHome, bossHome, patTrip, samTrip, lobbyGuest]) {
+    for (const s of [patLobby, lobbyGuest]) {
       const e = await s.until((x) => x.type === 'chat' && x.id === lm.id);
-      same([e.space, e.text, e.who, e.by, e.at], ['lobby', lm.text, 'Sam', sam.key, lm.at], 'a Lobby post reaches every reader of the Lobby, as stored, with its space');
+      same([e.space, e.text, e.who, e.by, e.at], ['lobby', lm.text, 'Sam', sam.key, lm.at], 'a Lobby post reaches the streams open for it, as stored, with its space');
       same(e.preview, { url: 'https://example.com/a' }, 'with its link');
     }
     const tp = (await call('POST', T, { cookie: patC, body: { text: 'trip talk' } })).json.message;
     for (const s of [samTrip, patTrip, tripGuest]) same((await s.until((x) => x.type === 'chat' && x.id === tp.id)).space, trip.id, "a space's post reaches its streams (the sender's own too)");
     await quiet();
-    ok(!patHome.events.some((e) => e.id === tp.id) && !lobbyGuest.events.some((e) => e.id === tp.id), "Home's stream and the Lobby's guest hear nothing of the Trip");
+    for (const s of [patHome, bossHome, patTrip, samTrip]) ok(!s.events.some((e) => e.id === lm.id), "no other stream, Home's and a space's alike, carries the Lobby's chat");
+    ok(!patHome.events.some((e) => e.id === tp.id) && !patLobby.events.some((e) => e.id === tp.id) && !lobbyGuest.events.some((e) => e.id === tp.id), "Home's stream and the Lobby's guest hear nothing of the Trip");
     ok(!tripGuest.events.some((e) => e.id === lm.id), "another space's guest hears nothing of the Lobby");
 
     // --- delete, visibility, clear, a private message --------------------------------------------------------------
@@ -861,9 +921,9 @@ if (!failed) {
     same([expired.status, expired.error], [404, 'that picture is no longer available'], 'after CHAT_PICTURE_KEEP_MINUTES it is gone: 404');
 
     // --- a reconnect: nothing replayed, the history whole --------------------------------------------------------------
-    patHome.close();
+    patLobby.close();
     const kept = (await call('POST', L, { cookie: samC, body: { text: 'while away' } })).json.message;
-    const again = await watch('/api/live', patC);
+    const again = await watch('/api/live?space=lobby', patC);
     await again.until((e) => e.type === 'ready');
     ok(!again.events.some((e) => e.id === kept.id), 'nothing is replayed');
     ok((await call('GET', L, { cookie: patC })).json.messages.some((m) => m.id === kept.id), 'the history has what was missed');
@@ -880,7 +940,7 @@ if (!failed) {
     same(forged.status, 403, "another link's pass is not one");
     await lobbyGuest.until((e) => e.type === 'chat' && e.id === guestPost.json.message.id);
     await again.until((e) => e.type === 'chat' && e.id === guestPost.json.message.id);
-    ok(true, "the guest's own message comes back on their stream, and reaches Home");
+    ok(true, "the guest's own message comes back on their stream, and reaches the others there");
     for (const [what, r] of [
       ['history', await call('GET', `${T}?${g(lobbyToken)}`, { ip: '10.0.0.9' })],
       ['post', await call('POST', `${T}?${g(lobbyToken)}&${await pass(lobbyToken)}`, { ip: '10.0.0.9', body: { text: 'sneaking in' } })],

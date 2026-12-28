@@ -18,9 +18,10 @@ const SEPARATOR = '.';
 const PREVIOUS_CALL_BASE = 'table';
 
 // The call for a space or an aside. `slug` is the environment's (null on a single-environment install); `aside`
-// whether the id is an aside's.
-function callName({ slug = null, spaceId = LOBBY, aside = false } = {}) {
-  const own = `${aside ? ASIDE_PREFIX : ''}${spaceId || LOBBY}`;
+// whether the id is an aside's. There is no call without a space: the routes refuse one before they ask here.
+function callName({ slug = null, spaceId, aside = false } = {}) {
+  if (!spaceId) throw new Error('callName: no spaceId');
+  const own = `${aside ? ASIDE_PREFIX : ''}${spaceId}`;
   return slug ? `${slug}${SEPARATOR}${own}` : own;
 }
 

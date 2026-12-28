@@ -1887,8 +1887,7 @@ async function mintToken({ identity, name, call, publisher }) {
 // A call's name at the call service, and the space a call belongs to (server/call-names.js, plan-names decision
 // 14): worked out from the environment's slug and the space, never stored.
 function callName(spaceId) {
-  const id = spaceId || LOBBY;
-  return callNames.callName({ slug: currentEnvironment().slug, spaceId: id, aside: Boolean(store.asideById(id)) });
+  return callNames.callName({ slug: currentEnvironment().slug, spaceId, aside: Boolean(store.asideById(spaceId)) });
 }
 function spaceIdOfCall(name) {
   return callNames.spaceIdOfCall(name, {
@@ -1943,7 +1942,8 @@ function withoutCall(p) {
 
 
 // The space the stream currently hears: the first online owner's space (the
-// host admin's stand-in counts as one), or the Lobby if no owner is in a call.
+// host admin's stand-in counts as one), or null when no owner is in one: the
+// stream then follows nothing (plan-lobby-retire.md, decision 4).
 // With the usual single GM this is exactly "wherever the GM is"; with more
 // than one online owner, whichever is earliest in the user list wins.
 function activeSpaceId(online) {
@@ -1952,7 +1952,7 @@ function activeSpaceId(online) {
     const p = online.get(u.key);
     if (p) return followableSpaceId(p.space);
   }
-  return LOBBY;
+  return null;
 }
 
 // A private aside is off the record entirely -- the stream should keep
@@ -1965,10 +1965,9 @@ function followableSpaceId(spaceId) {
   return spaceId;
 }
 
-// Whether activeSpace actually means anything right now: with no owner
-// online there's no "wherever the GM is" to compare against, and view.js's
-// aside dim treatment needs to know that rather than reading activeSpace's
-// Lobby fallback as a real space everyone else is suddenly "aside" from.
+// Whether an owner is online. activeSpace alone doesn't say: it also reads
+// null to a viewer who can't see where the stream is (activeSpaceFor), and the
+// Stream module's aside dim applies only while there is an owner to be aside from.
 function hasOnlineOwner(online) {
   return store.users.some((u) => hasOwnerRights(u) && online.has(u.key));
 }
@@ -5812,14 +5811,15 @@ app.delete('/api/users/:key/mfa', requireOwner, (req, res) => {
 });
 
 // An OBS viewer's token for the call service (`role: 'viewer'`, the stream key): hidden, watching one space's or
-// aside's call (the Lobby unless asked, as `space`; host.media.watch, the Stream module's keyed page). `call` in the
+// aside's call (`space`, 400 without it; host.media.watch, the Stream module's keyed page). `call` in the
 // answer is the call's own name there. Never refused by the calls cap. A person's token for the call is POST
 // /api/call/join's, the only one there is (plan-realtime-optional-livekit.md, step 5): entering a space asks for none.
 app.post('/api/token', async (req, res) => {
   if (req.body?.role !== 'viewer') return res.status(400).json({ error: "only an OBS viewer's token is made here (role: 'viewer'); the call's is POST /api/call/join" });
   if (!HAS_CALL_SERVICE) return res.status(503).json({ error: NO_CALL_SERVICE });
   if (!hasStreamAccess(req)) return res.status(403).json({ error: 'stream key required' });
-  const spaceId = typeof req.body?.space === 'string' && req.body.space ? req.body.space : LOBBY;
+  const spaceId = typeof req.body?.space === 'string' ? req.body.space : '';
+  if (!spaceId) return res.status(400).json({ error: `say which ${word('space')}'s call to watch` });
   const theSpace = store.spaceById(spaceId) || store.asideById(spaceId);
   if (!theSpace) return res.status(404).json({ error: `no such ${word('space')}` });
   const call = callName(spaceId);
@@ -5831,9 +5831,9 @@ app.post('/api/token', async (req, res) => {
 // Joining the call (a click, or a pull that moves the call: entering a space never joins, and asks the call service
 // nothing): the calls cap, counted from people actually on a call, then the call's token, the only way a person gets
 // one, so being at the call service is being on the call. Joining a call already running is never refused; starting a
-// new one is, once the plan's limit is spent elsewhere. A person signed in asks for `space` (the Lobby unless given;
-// its members, owners and the admin); a guest sends their guest link's token as `guest` (in the body or the query, as
-// the guest reads do) and their guest pass as `pass`, and joins that link's space as the id on the pass. Refused
+// new one is, once the plan's limit is spent elsewhere. A person signed in names the `space`
+// (its members, owners and the admin; 400 without one), and so does a guest from the guest door; a guest with a link
+// sends its token as `guest` (in the body or the query, as the guest reads do) and their guest pass as `pass`, and joins that link's space as the id on the pass. Refused
 // (403) where the person may not join the call (Conference off, or no "See and join the conference"). An aside's call
 // was checked when it was made (POST /api/asides), so joining it is never refused by the cap.
 // Answers { ok, token, livekitUrl, call }; 503 with no call service, before anything else.
@@ -5841,12 +5841,14 @@ app.post('/api/call/join', async (req, res) => {
   if (!HAS_CALL_SERVICE) return res.status(503).json({ error: NO_CALL_SERVICE });
   const guestLink = typeof req.body?.guest === 'string' ? req.body.guest : typeof req.query.guest === 'string' ? req.query.guest : '';
   const asked = typeof req.body?.space === 'string' && req.body.space ? req.body.space : null;
+  const noSpaceNamed = () => `say which ${word('space')}'s call to join`;
   let spaceId;
   let identity;
   let caller = null; // who joins, at the call service: { identity, name, media }
   const user = currentUser(req);
   if (user) {
-    spaceId = asked || LOBBY;
+    if (!asked) return res.status(400).json({ error: noSpaceNamed() });
+    spaceId = asked;
     const theSpace = store.spaceById(spaceId) || store.asideById(spaceId);
     if (!theSpace) return res.status(404).json({ error: `no such ${word('space')}` });
     if (spaceAccess.closedFor(personViewer(user), theSpace)) return res.status(403).json({ error: closedSentence(), closed: true });
@@ -5870,7 +5872,8 @@ app.post('/api/call/join', async (req, res) => {
   } else if (guestOf(req)) {
     // A guest from the guest door: the space they ask for, when they may enter it, and room in it.
     const door = guestOf(req);
-    const theSpace = asked ? store.spaceById(asked) : null;
+    if (!asked) return res.status(400).json({ error: noSpaceNamed() });
+    const theSpace = store.spaceById(asked);
     if (!theSpace || !spaceAccess.mayEnter(doorViewer(door), theSpace)) {
       if (theSpace && spaceAccess.closedFor(doorViewer(door), theSpace)) return res.status(403).json({ error: closedSentence(), closed: true });
       return res.status(404).json({ error: `no such ${word('space')}` });
@@ -6438,17 +6441,17 @@ app.post('/api/asides/recall', requireOwner, (req, res) => {
   res.json({ recalled: privateAsides.length });
 });
 
-// Whoever leaves an aside returns to the space it was pulled from (the Lobby if that space is gone by now), and
-// takes the aside's other member(s) with them the same way a pull does: a nudge on their live stream (aside-return),
-// since leaving would otherwise be as one-sided as arriving used to be.
+// Whoever leaves an aside returns to the space it was pulled from, and takes the aside's other member(s) with them the
+// same way a pull does: a nudge on their live stream (aside-return), since leaving would otherwise be as one-sided as
+// arriving used to be. With that space gone by now, `space` here and `spaceId` in the nudge are null: the pages go Home.
 app.post('/api/asides/return', requireUser, (req, res) => {
   const me = currentUser(req);
   const mine = live.placeOf(me.key);
   const current = mine ? store.asideById(mine.space) : null;
   if (!current) return res.status(400).json({ error: `you are not in ${word('aside', { a: true })}` });
-  const dest = (current.origin && store.spaceById(current.origin)) || store.spaceById(LOBBY);
-  for (const key of current.members) if (key !== me.key) tellLive(key, current.id, { type: 'aside-return', spaceId: dest.id });
-  res.json({ space: shownSpace(req, dest) });
+  const dest = current.origin ? store.spaceById(current.origin) : null;
+  for (const key of current.members) if (key !== me.key) tellLive(key, current.id, { type: 'aside-return', spaceId: dest ? dest.id : null });
+  res.json({ space: dest ? shownSpace(req, dest) : null });
 });
 
 // Stream API (OBS pages and the Studio app) ---------------------------------
@@ -10174,12 +10177,12 @@ function tellLiveSpace(space, data) {
 //   presence  { space, people: [{ key, name, guest, onCall, away, awayMessage, layout }] }: everyone there, on connect
 //             and on every change (server/live.js). `layout` is the tab each is on (PUT /api/spaces/:id/where; sharedWhere).
 //   chat, chat-delete, chat-clear, chat-clear-some, chat-visibility, chat-preview, chat-kept, chat-picture: what tellChat
-//             says, each with `space`, for this stream's space and for the Lobby (Home's chat), each only while the
-//             reader may read that chat (chatAccess with chatRead, asked at every event). A private message is never sent;
+//             says, each with `space`, for this stream's space only (none on Home), and only while the reader may
+//             read that chat (chatAccess with chatRead, asked at every event). A private message is never sent;
 //             nothing is replayed, so a page catches up from GET /api/spaces/:id/chat after a reconnect.
 //   aside-pull { spaceId, byOwner, private, from }, aside-started { spaceId, private, members? }, aside-recall { spaceId,
-//             spaceName }, aside-return { spaceId }: the asides' nudges (POST /api/asides, /recall, /return), only to the
-//             people they are for; one for a stream that was reconnecting comes when it opens again, within 30 seconds.
+//             spaceName }, aside-return { spaceId } (null: Home): the asides' nudges (POST /api/asides, /recall,
+//             /return), only to the people they are for; one for a stream that was reconnecting comes when it opens again, within 30 seconds.
 //   layout-bring { spaceId, bring, layout, by, seconds }, layout-bring-cancel { spaceId, bring, by }: Bring everyone
 //             here (POST and DELETE /api/spaces/:id/bring-everyone), to the others with a stream open; never held.
 //   workspace-changed { spaceId, layout, change, by, at }: a shared workspace was saved, added or removed, or the tabs
@@ -10212,9 +10215,9 @@ app.get('/api/live', (req, res) => {
       [liveEvents, 'presence', (stream, id) => {
         if (id === spaceId && stream.check()) stream.send({ type: 'presence', space: spaceId, people: livePeople(spaceId) });
       }],
-      // The chat of this space and the Lobby's (Home's chat), to a reader of it. check() drops the cached person first.
+      // The chat of this space, to a reader of it. check() drops the cached person first.
       [liveEvents, 'chat', (stream, id, data) => {
-        if (id !== spaceId && id !== LOBBY) return;
+        if (id !== spaceId) return;
         if (!stream.check() || chatAccess(req, id, 'chatRead').error) return;
         stream.send(data); // one object for every reader (tellChat), so its bytes are made once and shared
       }],

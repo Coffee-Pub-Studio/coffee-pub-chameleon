@@ -1,9 +1,10 @@
 // The live stream (documentation/plans/plan-realtime-optional-livekit.md, steps 2 and 3): one server-sent stream per
 // page, GET /api/live?space=<id> while the page is in a space or an aside, GET /api/live on Home. It says who is there
-// (`presence`, the whole list on connect and on every change) and what happens in the chat (the space's and the Lobby's,
-// Home's chat) and the asides' nudges for this person (step 4), and the page says its own state with PATCH /api/spaces/:id/presence (in the space is the stream being
-// open; away, its message and on the call are said). space.js opens it on entering and on Home; who is here, the
-// conference's "Not in a call" list, Start or Join call, the tiles' away and the chat read it.
+// (`presence`, the whole list on connect and on every change) and what happens in the space's chat (none
+// on Home) and the asides' nudges for this person (step 4), and the page says its own state with PATCH
+// /api/spaces/:id/presence (in the space is the stream being open; away, its message and on the call
+// are said). space.js opens it on entering; who is here, the conference's "Not in a call" list, Start or Join call, the
+// tiles' away and the chat read it.
 //
 // The stream drops (a network blip, a server restart): it is opened again after 2, 4, 8 seconds and so on, up to a
 // minute between tries, for as long as the page stays in the space. Each opening is a new stream with a new id, so the
@@ -61,7 +62,7 @@ export function peopleFromPresence(list, { you = null, youName = '', meOnCall = 
 // Open the stream. `url` is liveStreamUrl's; `onReady({ you, space, stream }, first)` on every opening (`first` true
 // only the first time, so the page catches up on the others), `onPresence(people)` on every presence event for this
 // space, `onChat(data)` on every chat event (`chat`, `chat-delete`, ... each with its `space`), `onAside(data)` on every
-// aside nudge (`aside-pull`, `aside-started`, `aside-recall`, `aside-return`, each with its `spaceId`), `onBring(data)` on
+// aside nudge (`aside-pull`, `aside-started`, `aside-recall`, `aside-return`, each with its `spaceId`; `aside-return`'s is null when that space is gone), `onBring(data)` on
 // every Bring everyone here (`layout-bring`, `layout-bring-cancel`, each with its `spaceId` and `bring`), `onWorkspace(data)` on
 // each change to the shared workspaces or the tabs (`workspace-changed`, with its `spaceId`, `layout`, `change`, `by`, `at`;
 // plan-shared-workspaces.md, decision 6), `onState('live' |
@@ -183,7 +184,9 @@ export function openLiveStream({ url, onReady = () => {}, onPresence = () => {},
       } else if (typeof data.type === 'string' && data.type.startsWith('chat')) {
         if (live && typeof data.space === 'string') onChat(data);
       } else if (ASIDE_NUDGES.includes(data.type)) {
-        if (live && typeof data.spaceId === 'string' && data.spaceId) onAside(data);
+        // Only aside-return may name no space (null, said outright): the space the aside came from is gone.
+        const home = data.type === 'aside-return' && data.spaceId === null;
+        if (live && (home || (typeof data.spaceId === 'string' && data.spaceId))) onAside(data);
       } else if (BRING_NUDGES.includes(data.type)) {
         if (live && typeof data.spaceId === 'string' && data.spaceId && typeof data.bring === 'string') onBring(data);
       } else if (data.type === 'workspace-changed') {

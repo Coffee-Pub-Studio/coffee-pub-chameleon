@@ -7893,11 +7893,13 @@ async function openInSpace(spaceId, moduleId, ref) {
 // conversation of mine). Either way a microphone that was off, muted or held off while Away, is off on the new call too
 // (Thomas, 2026-12-27: "Arrive muted"); push to talk holds its own off anyway.
 // Moving is leaving this space (its live stream closes, the call here ends) and entering the next (its live stream opens).
+// With no `spaceId` (back from an aside whose space is gone) there is nowhere to go on to: the call ends and Home shows.
 async function reconnectTo(spaceId, statusText, { keepCall = false, joinCall = false } = {}) {
   const stayOnCall = Boolean(keepCall) && inCall; // read before leaving, which ends the call here
   const muted = inCall && !prefs.ptt && !call.localParticipant.isMicrophoneEnabled; // as is this
   if (entered) leaveSpaceNow(statusText || `left the ${word('space')}`);
   else if (statusText) setStatus(statusText);
+  if (!spaceId) return landOnHome();
   await join(spaceId, { joinCall: stayOnCall || joinCall, muted, pull: true });
 }
 
@@ -7950,12 +7952,12 @@ async function pullAside(identities, priv = false) {
 }
 
 // "Rejoin call": return to the space a pull-aside space came from
-// (whichever space that was, not always the Lobby), and bring whoever else
-// is still in there with me.
+// (Home when that space is gone), and bring whoever else is still in
+// there with me.
 async function returnFromAside() {
   try {
     const { space: homeSpace } = await api('POST', '/api/asides/return');
-    await reconnectTo(homeSpace.id, 'back to the call...', { keepCall: true });
+    await reconnectTo(homeSpace && homeSpace.id, 'back to the call...', { keepCall: true });
   } catch (err) {
     setStatus(`rejoin call: ${err.message}`, true);
   }
@@ -9833,9 +9835,9 @@ function goHome(event) {
 }
 // --- the Lobby is Home (plan-home-lobby.md, step 2) -------------------------------------------------------------------
 // Decision 6 keeps the Lobby's record as Home's hidden backing: no card, no switcher entry, no Set up, never entered by a
-// signed-in person. Old ways in (/#join=lobby, a reload that remembers it, an aside that falls back to it, an invitation to
-// it) land on Home instead. A guest link made for it still enters it as before (joinAsGuest), and everything that reads the
-// record (OBS, tokens, Stream, Manage) is unchanged. Home has no chat of its own (plan-home-vision.md: the chat left Home).
+// signed-in person. Old ways in (/#join=lobby, a reload that remembers it, an invitation to it) land on
+// Home instead. A guest link made for it still enters it as before (joinAsGuest). Nothing falls back to it any more
+// (plan-lobby-retire.md, step 1): the stream, a token, a call and an aside ask for a space or go nowhere. Home has no chat of its own (plan-home-vision.md: the chat left Home).
 function isHomeRecord(id) {
   return !guestMode && id === LOBBY;
 }

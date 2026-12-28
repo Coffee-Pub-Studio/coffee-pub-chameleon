@@ -57,11 +57,11 @@
   let REACTIONS = new Map(); // id -> glyph, from the reaction list of the space the player is in (a Map: an id such as "toString" is none)
   let displayName = '';
 
-  // Whichever space the person is in right now (the Lobby while they are away); the box follows them from space
-  // to space, and that space's own pictures for a slot follow along too.
-  let playerSpace = 'lobby';
-  let imageSpace = 'lobby'; // playerSpace, or an aside's origin space: whose pictures apply
-  let lastImageSpace = null;
+  // Whichever space the person is in right now, null while they are away (the box then watches nothing and draws from
+  // their own pictures); the box follows them from space to space, and that space's own pictures for a slot follow along too.
+  let playerSpace = null;
+  let imageSpace = null; // playerSpace, or an aside's origin space: whose pictures apply
+  let lastImageSpace; // undefined until the first pictures are asked for (null is a place too: no space)
   let onlineNow = false; // server-tracked presence, not this page's own connection
   let isAside = false; // online, but not in the space the stream is following: for the dim and tint
   let inAside = false; // stepped away into an aside themselves: for the Aside overlay picture
@@ -128,7 +128,7 @@
     const me = (p.people || []).find((u) => u.key === wanted);
     if (me) {
       displayName = me.name || '';
-      playerSpace = (me.online && me.space) || 'lobby';
+      playerSpace = (me.online && me.space) || null;
       // An aside (or a private conversation) is not a space: its pictures are those of the space it came out of.
       const aside = (p.asides || []).find((a) => a.id === playerSpace);
       imageSpace = aside && aside.origin ? aside.origin : playerSpace;
@@ -138,6 +138,8 @@
       inAside = onlineNow && Boolean(here) && !here.private;
       isPrivate = Boolean(here && here.private);
     } else {
+      playerSpace = null;
+      imageSpace = null;
       onlineNow = false;
       isAside = false;
       inAside = false;
@@ -152,10 +154,10 @@
     render();
   }
 
-  // The reactions of the space the box shows (its template adds some); the Lobby and an aside's origin read as the environment's.
+  // The reactions of the space the box shows (its template adds some); in no space, the environment's.
   let reactionsFor = null;
   async function loadReactions() {
-    const space = imageSpace === 'lobby' ? '' : imageSpace;
+    const space = imageSpace || '';
     if (reactionsFor === space) return;
     reactionsFor = space;
     const p = await host.presence.get(space ? { space } : undefined).catch(() => null);
@@ -253,7 +255,7 @@
     },
     audio: (el) => { if (el) box.appendChild(el); },
     reaction: showReaction,
-    connection: (c) => { if (!c.unavailable) msg(c.connected ? '' : c.error || 'disconnected'); },
+    connection: (c) => { if (!c.unavailable) msg(c.connected ? '' : c.error || (playerSpace ? 'disconnected' : 'waiting for player')); },
   });
   host.presence.onChange(applyPresence);
   setInterval(loadImages, 5 * 60000); // a replaced picture shows without a reload of the source

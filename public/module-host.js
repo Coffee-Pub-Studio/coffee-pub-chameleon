@@ -226,7 +226,9 @@ export function relayStreamToFrame(frame, { win = window, allow }) {
 
 // --- watching one person's media (host.media.watch) ----------------------------------------------
 // A read-only viewer connection to the space the person is in, following them as they move (`follow`),
-// that never publishes. The module gets the elements to place (`handlers.video`, `handlers.audio`),
+// that never publishes. In no space (none named, or follow(null)) it leaves the call, says so (`state` offline,
+// `connection` not connected) and asks for no token until `follow` names one.
+// The module gets the elements to place (`handlers.video`, `handlers.audio`),
 // the person's state (`handlers.state`: online, cameraOn, micOn, speaking, name) and their reactions
 // (`handlers.reaction`). The client library is loaded the first time anyone watches.
 // With no call service on the server (branding.callService false) there is no media to watch: it answers at once, once,
@@ -235,7 +237,7 @@ export function relayStreamToFrame(frame, { win = window, allow }) {
 // do nothing. The module draws from host.presence and host.images alone.
 const MEDIA_UNAVAILABLE = 'Voice and video are not set up on this server.';
 let livekit = null;
-async function watchMedia({ key, audio = false, video = true, space: startSpace = 'lobby', handlers = {} }) {
+async function watchMedia({ key, audio = false, video = true, space: startSpace = null, handlers = {} }) {
   if (typeof key !== 'string' || !key) throw Object.assign(new Error('media.watch needs the person\'s key'), { status: 400 });
   const call = (name, ...args) => { try { if (typeof handlers[name] === 'function') handlers[name](...args); } catch (err) { console.error(err); } };
   if ((await brandingOnce()).callService === false) {
@@ -251,7 +253,9 @@ async function watchMedia({ key, audio = false, video = true, space: startSpace 
   const autoSubscribe = video || audio;
   let participant = null;
   let speaking = false;
-  let wantedSpace = typeof startSpace === 'string' && startSpace ? startSpace : 'lobby';
+  const spaceOrNone = (id) => (typeof id === 'string' && id ? id : null);
+  let wantedSpace = spaceOrNone(startSpace); // null: watch nothing
+  let resting = false; // no space to watch, and nothing under way: follow has to start the next connect
   let connectedSpace = null;
   let following = false; // this disconnect is ours (follow), so reconnect at once, not after the usual pause
   let stopped = false;
@@ -355,6 +359,12 @@ async function watchMedia({ key, audio = false, video = true, space: startSpace 
   async function connect() {
     if (stopped) return;
     const target = wantedSpace;
+    resting = !target;
+    if (resting) {
+      state();
+      call('connection', { connected: false, space: null });
+      return;
+    }
     try {
       const { token, livekitUrl } = await api('POST', '/api/token', { role: 'viewer', space: target });
       const addressProblem = callAddressProblem(livekitUrl, location.protocol);
@@ -368,6 +378,11 @@ async function watchMedia({ key, audio = false, video = true, space: startSpace 
         const problem = callConnectProblem(err, livekitUrl);
         throw new Error(problem.say ? `${problem.say}${problem.detail ? ` ${problem.detail}` : ''}` : err.message);
       }
+      if (stopped || wantedSpace !== target) { // they moved, or left, while this was connecting: never stay on that call
+        following = true;
+        viewer.disconnect().catch(() => {});
+        return;
+      }
       connectedSpace = target;
       call('connection', { connected: true, space: target });
       for (const p of viewer.remoteParticipants.values()) adopt(p);
@@ -379,13 +394,17 @@ async function watchMedia({ key, audio = false, video = true, space: startSpace 
   }
   connect();
   return {
-    // The person moved: leave this space for that one (the reconnect follows Disconnected).
+    // The person moved: leave this space for that one, or for none (the reconnect follows Disconnected).
     follow(spaceId) {
-      if (typeof spaceId !== 'string' || !spaceId || spaceId === wantedSpace) return;
-      wantedSpace = spaceId;
+      const next = spaceOrNone(spaceId);
+      if (next === wantedSpace) return;
+      wantedSpace = next;
       if (connectedSpace) {
         following = true;
         viewer.disconnect().catch(() => {});
+      } else if (resting) {
+        resting = false;
+        connectLater(0);
       }
     },
     stop() {

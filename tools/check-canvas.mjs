@@ -2860,7 +2860,10 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
     sources[6].say({ type: 'ready', you: 'me', space: 's4', stream: 'st-4' });
     for (const type of ['aside-pull', 'aside-started', 'aside-recall', 'aside-return']) sources[6].say({ type, spaceId: 'a9' });
     sources[6].say({ type: 'aside-pull' }); // no spaceId: not one
-    assert.deepEqual(env.nudges.map((d) => [d.type, d.spaceId]), [['aside-pull', 'a9'], ['aside-started', 'a9'], ['aside-recall', 'a9'], ['aside-return', 'a9']], 'each aside nudge reaches asideNudge, once the stream is live');
+    sources[6].say({ type: 'aside-pull', spaceId: null }); // nor null, for any but a return
+    sources[6].say({ type: 'aside-return' });
+    sources[6].say({ type: 'aside-return', spaceId: null }); // the space the aside came from is gone: Home
+    assert.deepEqual(env.nudges.map((d) => [d.type, d.spaceId]), [['aside-pull', 'a9'], ['aside-started', 'a9'], ['aside-recall', 'a9'], ['aside-return', 'a9'], ['aside-return', null]], 'each aside nudge reaches asideNudge, once the stream is live');
     sources[6].say({ type: 'removed', reason: 'kicked' });
     assert.deepEqual([sources[6].closed, env.kicked, timers.length], [true, 1, 0], 'a kick ends the stream for good and leaves the space (leaveKicked)');
     // Home: a stream in no space, for Home's chat.
@@ -2892,6 +2895,8 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   if (!/const ending = disconnectCall\(\);/.test(stopBody) || /closeLive|leaveSpaceNow|forgetSpace/.test(stopBody)) fail(F, 'stopCall() (Hang up) disconnects from the call service only; the page stays in the space');
   if (!/sayPresence\(\{ onCall: false/.test(stopBody)) fail(F, 'hanging up says off the call on the live stream');
   const moveBody = fn('async function reconnectTo(');
+  const goneHome = moveBody.indexOf('if (!spaceId) return landOnHome();');
+  if (goneHome < 0 || goneHome < moveBody.indexOf('leaveSpaceNow(') || goneHome > moveBody.indexOf('await join(')) fail(F, 'back from an aside whose space is gone (no space named): leaves, then Home, entering nothing');
   if (!(moveBody.indexOf('leaveSpaceNow(') > -1 && moveBody.indexOf('leaveSpaceNow(') < moveBody.indexOf('await join('))) fail(F, 'moving (reconnectTo) leaves this space, then enters the next');
   if (!/if \(endingCall > 0 \|\| unloading \|\| !inCall\) return;/.test(spaceJs)) fail(F, 'the call\'s Disconnected is nothing more when this page ended the call (disconnectCall)');
   if (!/sayPresence\(\{ onCall: true,/.test(fn('async function startCall('))) fail(F, 'startCall() says onCall: true on the live stream');
