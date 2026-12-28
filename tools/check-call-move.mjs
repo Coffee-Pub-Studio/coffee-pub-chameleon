@@ -20,7 +20,7 @@ const say = (...a) => console.log('check-call-move:', ...a);
 const failures = [];
 const DIALOG = 'dialog.sdk-dialog-confirm[open]';
 const FRAME = `document.getElementById('page-overlay-frame')`;
-const REFUSED = "This environment's plan allows 1 call at once; one is running in Lisbon";
+const REFUSED = "This environment's plan allows 1 call at once; one is running in Lisbon.";
 // Before the page's own scripts: a silent microphone, a mark that a reload loses, the joins asked of the server, and a refusal or a
 // changed permission when the check asks for one.
 const PRELUDE = `

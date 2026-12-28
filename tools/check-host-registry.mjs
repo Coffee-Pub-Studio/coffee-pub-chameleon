@@ -1350,7 +1350,7 @@ try {
       const passOf = async (link) => (await call(server, 'acme', 'POST', '/api/guest-join', { body: { token: link, name: 'Wanderer' } })).json?.guest?.pass || '';
       const guestCallJoin = async (link, body = {}) => call(server, 'acme', 'POST', '/api/call/join', { body: { guest: link, pass: await passOf(link), ...body } });
       const keepLink = (await call(server, 'acme', 'POST', `/api/spaces/${keep}/guest-link`, { cookie: owner })).json.guestUrl.split('/guest/')[1];
-      const OVER = (where) => ({ error: `This environment's plan allows 1 call at once; one is running in ${where}` });
+      const OVER = (where) => ({ error: `This environment's plan allows 1 call at once; one is running in ${where}.` });
       const consoleCallsNow = async () => Object.fromEntries((await call(server, 'admin', 'GET', '/api/host/environments', { cookie: hostCookie })).json.environments.map((e) => [e.slug, e.usage.callsNow]));
       setCalls({ [`acme.${keep}`]: [{ id: 'obs-1', hidden: true }], 'acme.lobby': [{ id: 'obs-2', hidden: true }] });
       assert.equal(await callsNow(), 0, 'only OBS viewers watching: nobody on a call');
