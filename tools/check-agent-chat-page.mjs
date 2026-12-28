@@ -92,12 +92,17 @@ async function main() {
       await tab.cdp.send('Fetch.enable', { patterns: [{ urlPattern: `*${chat}`, requestStage: 'Response' }] }, tab.sid);
       await tab.cdp.send('Page.navigate', { url: `${server.base}/#join=${space.id}` }, tab.sid);
       await sleep(400);
+      // On a phone the page lands on the Dashboard; Chat is one tab away (as check-chat-layout does).
+      if (size < 600) {
+        await sleep(800);
+        await tab.eval(`[...document.querySelectorAll('button, a')].filter((b) => b.getClientRects().length && /chat/i.test((b.getAttribute('aria-label') || '') + b.textContent))[0]?.click()`);
+      }
       await tab.waitFor('#messages .message');
       await sleep(600);
       await tab.settle();
       return tab;
     };
-    const rows = (tab) => tab.eval(`[...document.querySelectorAll('#messages .message')].map((m) => ({ name: m.querySelector('.message-name').textContent, marks: [...m.querySelectorAll('.activity-agent')].map((e) => e.textContent), text: m.querySelector('.message-body').textContent, markup: m.querySelectorAll('.message-body img, .message-body script').length }))`);
+    const rows = (tab) => tab.eval(`[...document.querySelectorAll('#messages .message')].map((m) => ({ own: m.classList.contains('own'), name: m.querySelector('.message-name').textContent, marks: [...m.querySelectorAll('.activity-agent')].map((e) => e.textContent), text: m.querySelector('.message-body').textContent, markup: m.querySelectorAll('.message-body img, .message-body script').length }))`);
     const shot = async (tab, name) => { if (SHOTS) fs.writeFileSync(path.join(SHOTS, `${name}.png`), await tab.shoot(false)); };
     const pwn = (tab) => tab.eval(`window.__pwn === undefined ? 0 : 1`);
     const byText = (list, t) => list.find((r) => r.text.includes(t));
@@ -107,6 +112,7 @@ async function main() {
       const list = await rows(tab);
       const a = byText(list, 'Pack the tent');
       expect(a && a.name === 'Claude' && a.marks.length === 1 && a.marks[0] === 'agent', `${size}: the agent's message (history) shows ${JSON.stringify(a)}, not "Claude" with one "agent" mark`);
+      expect(a && !a.own, `${size}: an agent named like the person is drawn as the person's own message`);
       const h = byText(list, 'window.__pwn');
       expect(h && h.marks.length === 1 && h.markup === 0, `${size}: the script-looking text is not drawn as text (${JSON.stringify(h)})`);
       const p = byText(list, 'I am a person named Claude');
