@@ -472,6 +472,15 @@ async function runDemo({ base, publicBase = '', templateId, today, session = {},
   const moderator = (file.people.find((p) => p.moderator) || file.people[0]).login;
 
   // --- reset only the demo space, then make it ---
+  // Who may enter (Visiting guests: `entry`) and Request access are read from the space about to go and set on the new one, so a
+  // reset never closes a demo to guests (plan-guest-today.md, step 1). A read that fails is said in `skipped`, not hidden.
+  let carried = null;
+  for (const id of old) {
+    const r = await call('caller', 'GET', `/api/spaces/${encodeURIComponent(id)}`);
+    const was = r.status < 300 && r.json && r.json.space;
+    if (!was) { skipped.push({ module: 'guests', why: `The old demo ${word('space')} could not be read (${(r.json && r.json.error) || `answered ${r.status}`}), so who could enter it was not kept.` }); continue; }
+    if (!carried) carried = { ...(was.entry ? { entry: was.entry } : {}), ...(was.requestAccess === true ? { requestAccess: true } : {}) };
+  }
   for (const id of old) { await ok('caller', 'DELETE', `/api/spaces/${id}`); say(`Removed the old demo ${word('space')}.`); }
   const members = [...new Set([...logins.map((l) => keys[l]), callerKey].filter(Boolean))];
   const description = `${MARKER} ${file.description}`.trim();
@@ -487,6 +496,10 @@ async function runDemo({ base, publicBase = '', templateId, today, session = {},
   if (file.icon) {
     const r = await call('caller', 'PATCH', `/api/spaces/${space.id}`, { linkIcon: file.icon });
     if (r.status >= 300) skipped.push({ module: 'icon', why: `The demo ${word('space')} could not take the icon ${file.icon} (${(r.json && r.json.error) || `answered ${r.status}`}), so it shows the usual one.` });
+  }
+  if (carried && Object.keys(carried).length) {
+    const r = await call('caller', 'PATCH', `/api/spaces/${space.id}`, carried);
+    if (r.status >= 300) skipped.push({ module: 'guests', why: `The new demo ${word('space')} could not take who can enter and Request access from the old one (${(r.json && r.json.error) || `answered ${r.status}`}), so they are as a new ${word('space')} has them.` });
   }
   for (const p of file.people.filter((x) => x.moderator)) await ok('caller', 'PATCH', `/api/users/${keys[p.login]}/spaces/${space.id}`, { permissions: { moderator: true } });
   const ctx = { today, start, keys, space: space.id, base: shown, now };

@@ -4,7 +4,7 @@
   "label": "Social demo",
   "name": "Demo (Social): Friday hangout",
   "icon": "users",
-  "description": "A quiet room for three: some chat and a poll about dinner. Reset by running it again.",
+  "description": "A quiet room for three: some chat and a poll about dinner.",
   "anchor": 1,
   "people": [
     {

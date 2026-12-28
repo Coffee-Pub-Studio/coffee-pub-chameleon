@@ -173,6 +173,8 @@ try {
   // --- gamma: reset gives a new space, dates from today and new passwords ---
   const addG = await call('POST', 'admin', url('gamma'), { demo: 'travel' }, admin);
   assert.equal(addG.status, 200, addG.text);
+  // Open the demo to guests and let others ask, as a host does before the nightly reset; the reset keeps both.
+  assert.equal((await call('PATCH', 'gamma', `/api/spaces/${addG.json.space.id}`, { entry: 'guests', requestAccess: true }, await ownerOf('gamma'))).status, 200);
   const reset = await call('POST', 'admin', `${url('gamma')}/reset`, { demo: 'travel', modules: [] }, admin);
   assert.equal(reset.status, 200, reset.text);
   assert.equal(reset.json.reset, true);
@@ -180,6 +182,10 @@ try {
   const today = new Date().toISOString().slice(0, 10);
   assert.equal(reset.json.start, dayPlus(today, travel.anchor), 'the story starts from today');
   assert.notEqual(reset.json.space.id, addG.json.space.id, 'a new space');
+  const kept = (await call('GET', 'gamma', `/api/spaces/${reset.json.space.id}`, undefined, await ownerOf('gamma'))).json.space;
+  assert.equal(kept.entry, 'guests', 'the reset keeps Visiting guests');
+  assert.equal(kept.requestAccess, true, 'and Request access');
+  assert.ok(!(reset.json.skipped || []).some((x) => x.module === 'guests'), 'with nothing said to be lost');
   const gammaSpaces = await spacesOf('gamma');
   assert.equal(gammaSpaces.filter((s) => s.name === travel.name).length, 1, 'the old one is gone');
   assert.ok(!gammaSpaces.some((s) => s.id === addG.json.space.id), 'by its id too');

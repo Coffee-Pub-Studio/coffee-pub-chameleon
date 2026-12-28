@@ -4,7 +4,7 @@
   "label": "Mentoring demo",
   "name": "Demo (Mentoring): Noa and Omar",
   "icon": "handshake-angle",
-  "description": "A first year as a team lead, with a mentor: goals, next steps, check-ins and a meeting log. Reset by running it again.",
+  "description": "A first year as a team lead, with a mentor: goals, next steps, check-ins and a meeting log.",
   "anchor": 2,
   "phases": {
     "developing": {"start":"today-44","end":"today-31"},

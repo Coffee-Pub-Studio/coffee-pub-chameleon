@@ -4,7 +4,7 @@
   "label": "Project demo",
   "name": "Demo (Projects): Linden Bakery website",
   "icon": "diagram-project",
-  "description": "A new website for a small bakery: a brief, a plan with milestones, the work and who does it. Reset by running it again.",
+  "description": "A new website for a small bakery: a brief, a plan with milestones, the work and who does it.",
   "anchor": 24,
   "guestLink": true,
   "budget": {"amount":8000,"currency":"USD"},

@@ -4,7 +4,7 @@
   "label": "School demo",
   "name": "Demo (School): Class 7B",
   "icon": "school",
-  "description": "A class with Math, English and Chemistry homework, notes and a calendar. Reset by running it again.",
+  "description": "A class with Math, English and Chemistry homework, notes and a calendar.",
   "anchor": 1,
   "people": [
     {"cast":"rosa","moderator":true},

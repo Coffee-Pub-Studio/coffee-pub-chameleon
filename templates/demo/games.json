@@ -4,7 +4,7 @@
   "label": "Games demo",
   "name": "Demo (Gaming): The Salt Crown",
   "icon": "dice-d20",
-  "description": "A sea campaign for four: a drowned town, a stolen crown and three silver bells. Reset by running it again.",
+  "description": "A sea campaign for four: a drowned town, a stolen crown and three silver bells.",
   "anchor": 1,
   "guestLink": true,
   "budget": {"amount":300,"currency":"USD"},
