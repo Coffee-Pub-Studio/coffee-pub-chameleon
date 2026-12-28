@@ -55,6 +55,7 @@ let moduleRows = null;
   fs.copyFileSync(path.join(ROOT, 'public/opens-with.js'), path.join(dir, 'opens-with.mjs'));
   fs.copyFileSync(path.join(ROOT, 'public/layout-ids.js'), path.join(dir, 'layout-ids.js')); // the Workspace's id and the saved layout's form, imported from beside opens-with
   const { firstVisitLayout, firstVisitShape } = await import(pathToFileURL(path.join(dir, 'opens-with.mjs')).href);
+  fs.copyFileSync(path.join(ROOT, 'public/space-people.js'), path.join(dir, 'space-people.js')); // primary-nav imports FACE_MAX from beside it
   fs.copyFileSync(path.join(ROOT, 'public/primary-nav.js'), path.join(dir, 'primary-nav.mjs'));
   ({ layoutTabs, moduleRows } = await import(pathToFileURL(path.join(dir, 'primary-nav.mjs')).href)); // the left nav's rows and the tab bar's, held against the page
   fs.rmSync(dir, { recursive: true, force: true });

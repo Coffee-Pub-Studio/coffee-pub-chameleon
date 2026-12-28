@@ -1578,17 +1578,16 @@
 @media (prefers-reduced-motion: reduce) {
   .sdk-space-card, .sdk-space-deck-row, .sdk-space-deck-row :is(.sdk-space-card-cover, .sdk-space-card-icon, .sdk-space-card-name, .sdk-space-card-body, .sdk-space-card-menu) { transition: none; }
 }
-/* A thumb's target: the menu button is 44px round the same small square (a clear border, the fill inside it), always shown. */
+/* A thumb's target: the menu button keeps its small square (the fill and its --radius-small corners) and an invisible ::after reaches out to 44px round it, always shown. */
 @media (pointer: coarse), (max-width: 640px) {
   .sdk-space-card-menu {
     --menu-tap: calc((var(--tab-h-tap) - var(--space-6)) / 2);
-    width: var(--tab-h-tap);
-    height: var(--tab-h-tap);
-    margin: calc(var(--menu-tap) * -1);
-    border: var(--menu-tap) solid transparent;
-    border-radius: calc(var(--menu-tap) + var(--radius-small));
-    background-clip: padding-box;
     opacity: 1;
+  }
+  .sdk-space-card-menu::after {
+    content: "";
+    position: absolute;
+    inset: calc(var(--menu-tap) * -1);
   }
 }
 @media (pointer: coarse) {
