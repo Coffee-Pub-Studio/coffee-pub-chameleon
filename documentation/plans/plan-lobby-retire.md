@@ -2,15 +2,16 @@
 
 **Audience:** Thomas, who decides what happens to the Lobby. Then the builders, one step each: server-development (the record, the fallbacks, the delete) and experience-design (Home, Manage, Set up).
 
-**Status:** a draft for Thomas, 2026-12-28. Nothing is built. Read against `main` at `a37f1e5a`. Thomas asked, about a space he saw in Manage with no **Edit** button and a reminder from it: "How are we dealing with the legacy lobbies? This lobby no longer exists... nor does the idea of a lobby... correct?", and then: "do we delete the legacy 'home/lobby' spaces or do we expose them as a normal, deletable space? Which is safer?"
+**Status:** decided by Thomas, 2026-12-28 (decisions 1 to 5 below; 2 to 5 relayed by the project manager from the options he picked). Nothing is built, and he has not named a kind of build. Four questions are still open, none about the direction. Read against `main` at `a37f1e5a`. Thomas asked, about a space he saw in Manage with no **Edit** button and a reminder from it: "How are we dealing with the legacy lobbies? This lobby no longer exists... nor does the idea of a lobby... correct?", and then: "do we delete the legacy 'home/lobby' spaces or do we expose them as a normal, deletable space? Which is safer?"
 
 **Related plans:** [plan-home-lobby](plan-home-lobby.md) (the Lobby became Home's hidden record), [plan-today](plan-today.md) (Today is where people land), [plan-home-vision](plan-home-vision.md) (decision 9: the chat left Home), [plan-modules](plan-modules.md) (which modules the Lobby takes), [plan-environment-templates](plan-environment-templates.md) (a template names the Lobby).
 
 ## The short answer
 
-- **Exposing it is safer.** Nothing is lost, and it can be undone. Deleting cannot be undone.
-- **It cannot simply be deleted today.** The server refuses, makes a new one at the next start if it is missing, and falls back to it in several places.
-- **The lean, not a decision:** show it as a normal space, stop everything else leaning on it, then let an owner delete it. No data has to be moved for that.
+- The old Lobby is shown as a normal space, with everyone in it. Nothing is lost at that point.
+- Before that, everything that falls back to it stops doing so. New environments no longer get one.
+- Then each old one is looked at and deleted, one environment at a time.
+- Showing it can be undone. Deleting it cannot.
 
 ## What it is today
 
@@ -42,16 +43,16 @@ The Calendar page leaves the Lobby's events out on purpose (`load()` in `modules
 
 ## What depends on it
 
-"Normal" means the id stays `lobby` and it is treated like any other space. "Deleted" means the record is gone.
+"Normal" means the id stays `lobby`, it is treated like any other space, and its member list starts with everyone (decision 2). "Deleted" means the record is gone.
 
 ### The record and who is in it
 
 | Where | What it does | If normal | If deleted |
 |---|---|---|---|
 | `server/store.js`, load | Makes a Lobby when there is none | Must stop, or every new environment gets a stray space | Must stop, or it comes back at the next start |
-| `server/store.js`, `spaces` | Everyone is a member; `isLobby: true`. The record's own member list starts empty | Nobody is a member until someone is added | Nothing left to do |
+| `server/store.js`, `spaces` | Everyone is a member; `isLobby: true`. The record's own member list starts empty | The list must be filled once, with everyone, or nobody is in it | Nothing left to do |
 | `server/store.js`, `updateSpace`, `removeSpace`; `server/space-erase.js` | Refuses a colour, template, members, who can enter, closing, a welcome note, call settings, Opens on, and delete | The refusals go; delete waits for step 3 | The erase already clears everything a space holds |
-| `server/space-access.js` | Lets every account in, whoever is a member; never closed, never open to door guests | Must change with the member list, or "members" means nothing | Nothing left to do |
+| `server/space-access.js` | Lets every account in, whoever is a member; never closed, never open to door guests | Must follow the member list, or an owner cannot take anyone out | Nothing left to do |
 | `server/index.js`, spaces lists, pins, profile, access requests | Leave it out | Works like any space | Nothing left to do |
 
 ### Chat, the call and the stream
@@ -60,9 +61,9 @@ The Calendar page leaves the Lobby's events out on purpose (`load()` in `modules
 |---|---|---|---|
 | `server/chat-history.js` | Keeps its chat and each person's Assistant messages, 30 days at most | Shows again in the space | Lost |
 | `server/index.js`, live stream | Sends the Lobby's chat to every space's page, to those who may read it | Must stop: a space's page needs only its own chat | Nothing left to do |
-| `activeSpaceId()`, `GET /api/status` | The stream follows the first owner online, else the Lobby | Works, but points at a space nobody chose | Must answer "none" |
+| `activeSpaceId()`, `GET /api/status` | The stream follows the first owner online, else the Lobby | Goes in step 1 (decision 4) | Must answer "none" |
 | `POST /api/token`, `POST /api/call/join`, `server/call-names.js` | Use the Lobby when no space is named | Works | Must ask for a space |
-| `POST /api/asides/return` | Sends people to the Lobby when the space they came from is gone | Would put people in a space they may not be in | Fails: there is no space to answer with. Must answer Home |
+| `POST /api/asides/return` | Sends people to the Lobby when the space they came from is gone | Goes in step 1: Home instead | Fails: there is no space to answer with. Must answer Home |
 | `modules/stream/src/stream-keyed.js`, `host.media.watch` (`public/sdk/host.js`, `public/module-host.js`) | An OBS box watches the Lobby while its person is away | Works | Must watch nothing. The Stream module gets a version bump |
 | Coffee Pub Studio | Reads `isLobby` from `GET /api/status` (from plan-home-lobby; Studio's code is not here) | `isLobby` is false everywhere | Same. Needs a look at Studio first |
 
@@ -82,8 +83,8 @@ The Calendar page leaves the Lobby's events out on purpose (`load()` in `modules
 | Where | What it does | If normal | If deleted |
 |---|---|---|---|
 | Guest link (`/guest/<token>`) | An old Lobby link still works and shows the Lobby's chat | Set up can turn it off | The link stops |
-| Agents (`agentWorksIn`) | Never in the Lobby | An owner could add one, as anywhere | Nothing left to do |
-| `server/added-notices.js` | Says nothing about the Lobby | People are told when they are added | Nothing left to do |
+| Agents (`agentWorksIn`) | Never in the Lobby | Left out when the list is filled; an owner could add one later, as anywhere | Nothing left to do |
+| `server/added-notices.js` | Says nothing about the Lobby | The first fill tells nobody; later changes are told as anywhere | Nothing left to do |
 
 ### Templates and the pages
 
@@ -109,17 +110,26 @@ The Calendar page leaves the Lobby's events out on purpose (`load()` in `modules
 Thomas, 2026-12-28.
 
 1. **People land on Today.** "We will be sticking with 'Today' as the place they land."
+2. **When the old Lobby shows as a normal space, everyone in the environment is in it.** What follows:
+   - its Calendar reminders keep reaching everyone, and everyone sees its events, its last 30 days of chat and a new card on Home;
+   - an owner can take people out later, and from then on they cannot read it;
+   - its member list has to be written once, because today it is empty and "everyone" is worked out on each read.
+3. **New environments do not start with a shared space.** No Lobby is made, and templates lose the Lobby's name and description. An owner's own saved template that has them needs saving again.
+4. **The stream and an OBS box follow nothing when nobody is in a call.** There is no default place, and every fallback to the Lobby goes.
+5. **Once it shows, the old ones are deleted, one environment at a time.** Look first, make again what is worth keeping, then delete.
 
-Not decided: what happens to the Lobby. Thomas on a place shared by everyone: "I suppose there is a use case for anyone on the server having a share place, but not convinced."
+A shared place on purpose (option C) is not being built. Thomas: "I suppose there is a use case for anyone on the server having a share place, but not convinced."
 
-## The options
+## The options, as laid out
+
+Thomas chose A, then B. Kept here for the reasons.
 
 ### A. Show it as a normal space
 
 It gets a card for its members, **Edit**, members, a template and every module. The id stays `lobby`, so its chat, events and guest link stay where they are, with nothing copied.
 
 - **For:** nothing is lost. The reminder has a place again. The guest link can be turned off. Most special cases go.
-- **Against:** one more space to look at until it is deleted. Someone has to decide who is in it.
+- **Against:** one more space to look at until it is deleted. Everyone gets one more card.
 - **Cost:** medium. It touches who may enter a space, so it is core work.
 
 ### B. Delete it
@@ -133,7 +143,7 @@ Safe only after the fallbacks above are gone. For each environment, the delete t
 
 **Keeping any of it.** The product is unreleased, so there is no automatic migration (`CLAUDE.md`, Rules). Two plain ways:
 
-- **After A (the lean):** open the space, make again the few events worth keeping in the right space, copy any chat worth keeping, then delete. Nothing to build.
+- **After A (chosen, decision 5):** open the space, make again the few events worth keeping in the right space, copy any chat worth keeping, then delete. Nothing to build.
 - **Without A:** a one-time **Move its events to...** in Manage, which writes each event and its reminder into a space the owner picks and says how many moved. It is new code used once per environment. Chat would not move.
 
 An environment's copy (the export) holds its chat, events and reminders as files, but not private Assistant messages. It is worth taking before a delete.
@@ -157,8 +167,6 @@ Only putting everyone in automatically, new accounts included, would be new: an 
 | Answers the stray reminder | Yes | Yes, by removing it | Yes |
 | Needed first | The access rule | All fallbacks gone | A |
 
-**Lean (a suggestion):** A, then B, one environment at a time and whenever Thomas likes. Leave C.
-
 ## Reuse check
 
 | Piece | What core has | Which |
@@ -169,12 +177,15 @@ Only putting everyone in automatically, new accounts included, would be new: an 
 | Open to every account | **Who can enter** (`entry: "accounts"`) | Use it |
 | Everyone a member automatically | Only the Lobby's own rule | Not built. If C is ever chosen, extend core once |
 
-## The contract, if Thomas picks the lean
+## The contract
 
 - **Server.**
   - `lobby` is an ordinary id. `mayEnter` and the member list treat it as any other, and `isLobby` leaves the answers.
+  - **The member list is filled once.** At the first start after step 2, an environment that has an old Lobby gets every account it has at that moment written as a member, and a stored mark so it never happens again, even if an owner later empties the list. Agents are left out: they count as accounts, but have never been allowed in the Lobby. Nobody gets an "added" notice.
+  - **This is a one-time data write,** which `CLAUDE.md` (Rules, no migrations) otherwise rules out. Decision 2 needs it. It is this one write only, and it is removed once Thomas's environments have run it.
+  - **Accounts made later are not added.** Nothing would add them, as with any space: an owner adds them, or opens the space under **Who can enter** (question 4).
   - No Lobby is made at start. A record already there is kept as it is.
-  - `activeSpace` in `GET /api/status` and in presence is `null` when no owner is in a call.
+  - `activeSpace` in `GET /api/status` and in presence is `null` when no owner is online in a space. That is today's rule for whom the stream follows, with "none" in place of the Lobby. An OBS box watches nothing while its person is away.
   - `POST /api/token` and `POST /api/call/join` answer 400 with a plain sentence when no space is named.
   - `POST /api/asides/return` answers `{ space: null }` when the space is gone, and the pages go Home.
 - **Pages.** Members see its card and its place in the left column. Owners see its row with **Edit** and the arrows. A person who is not a member sees nothing of it. No sentence names the Lobby.
@@ -183,22 +194,23 @@ Only putting everyone in automatically, new accounts included, would be new: an 
 
 ## Left to build, in order
 
-Each step is a try build unless Thomas says otherwise. All three are core.
+Each step is a try build unless Thomas says otherwise. All three are core. The order is fixed: a Lobby can stop being made only once nothing needs one.
 
 0. **Look first** (Thomas, no build). On each environment, open `/modules/calendar?space=lobby` and note what is there. Delete or change the event behind the reminder. This alone stops it.
-1. **Stop leaning on it** (server-development, then experience-design for the pages; the larger model). The call, token, aside, stream and OBS fallbacks answer "none" or Home. The extra Lobby chat on every live stream stops. Nothing a signed-in person sees changes, except an OBS box whose person is away. Blocked by question 4.
-2. **Show it** (server-development for the access rule and the start; experience-design for Home, Manage and Set up; the larger model, since it changes who may enter a space). The template field and the words go in the same step. New environments no longer get a Lobby. Blocked by questions 1 and 2.
-3. **Allow the delete** (server-development; small). The refusal goes, and the ordinary **Delete** works. Thomas then deletes each one himself, or keeps it. Blocked by question 3.
-
-Step 1 comes before step 2 because new environments can stop getting a Lobby only once nothing needs one. If Thomas wants to see it sooner, step 2 can go first, and new environments get a stray Lobby until step 1 lands.
+1. **Remove the fallbacks** (server-development, then experience-design for the pages; the larger model). The call, token, aside, stream and OBS fallbacks answer "none" or Home (decision 4). The extra Lobby chat on every live stream stops. Nothing a signed-in person sees changes, except an OBS box whose person is away. Ready to build, except that the `GET /api/status` part waits for question 3 (Studio).
+2. **Show it as a normal space, with everyone in it** (server-development for the access rule, the one-time fill and the start; experience-design for Home, Manage and Set up; the larger model, since it changes who may enter a space). No Lobby is made for a new environment, and the template field and the words go in the same step (decisions 2 and 3). Needs step 1. `isLobby` leaves the answers here, so question 3 comes first.
+3. **Allow the delete** (server-development; small). The refusal goes, and the ordinary **Delete** works. Needs step 2.
+4. **Delete the old ones** (Thomas, no build; decision 5). For each environment: look, make again what is worth keeping in the right space, take a copy if wanted, then delete.
 
 ## Verify
 
 - **Step 0:** Thomas, on his servers.
 - **Step 1:** by a tool, on a throwaway server: `check-live`, `check-presence`, `check-obs-reactions`, and new cases for a token and a call join with no space, and for an aside whose space is gone. Real calls, OBS and Studio are Thomas's to try.
 - **Step 2:** by a tool: `check-access`, `check-templates`, `check-setup-tabs`, `check-nav`, `check-calendar-todo`. New cases, on a data folder that has an old Lobby with chat, an event, a reminder and a guest link:
-  - after a start, all four are still there;
-  - a person who is not a member is refused its chat, events and call, as for an unknown id;
+  - after a start, all four are still there, every person is a member and no agent is;
+  - a reminder still reaches everyone;
+  - a person an owner takes out is refused its chat, events and call, as for an unknown id, and stays out after a restart;
+  - an account made afterwards is not in it;
   - an owner can open Set up and turn the guest link off;
   - a new data folder has no Lobby.
 
@@ -207,20 +219,17 @@ Step 1 comes before step 2 because new environments can stop getting a Lobby onl
 
 ## Risks
 
-- **Access.** Today any account may read the Lobby. If one of the access exceptions is missed in step 2, people who were not added could still read it.
-- **Old things showing again.** The last 30 days of chat, old events and any old module data become visible to whoever is added.
-- **Reminders go quiet.** If it starts with no members (question 1), its reminders reach nobody until someone is added.
+- **Access.** Today any account may read the Lobby. If one of the access exceptions is missed in step 2, people an owner took out could still read it.
+- **Old things showing again.** The last 30 days of chat, old events and any old module data become visible to everyone in the environment.
+- **Agents.** They are accounts too. If the one-time fill does not leave them out, they gain a space nobody gave them.
+- **Reminders carry on** to everyone until the event is changed or the space is deleted.
 - **OBS.** A box that relied on the Lobby while its person was away will show nothing from a call.
 
 ## Open questions for Thomas
 
-1. **Who is in it when it appears?** Blocks step 2.
-   - (a) Nobody: owners find it in Manage and add who they want. No one else gets a surprise card, and nothing has to be migrated.
-   - (b) Everyone, as today: nothing changes in who can read it, but every person gets a new card, and it needs a one-time write to each environment.
+Answered on 2026-12-28 and now under Decisions: who is in it (decision 2), new environments (3), what the stream and OBS follow (4), and what happens to the old ones (5).
 
-   Lean: (a).
-2. **Does a new environment still start with a shared space?** Blocks step 2. (a) No: Home starts with **Add space**, or with a template's starter spaces (only the project template has one today). (b) Yes, a normal one. Lean: (a).
-3. **After it shows, do you want to delete the old ones, or keep any?** Blocks step 3 only. Lean: allow the delete, and choose for each environment.
-4. **What should the stream and an OBS box follow when no owner is in a call, or the person is away?** Blocks step 1. (a) Nothing. (b) A space the owner picks, which is more to build. Lean: (a). Does Coffee Pub Studio need the Lobby for anything?
-5. **Is anything in the old Lobby chat worth keeping?** Blocks nothing here, but it is on a clock: messages go after 30 days, so the last ones from Home go around 2027-01-17. If yes, take an environment's copy before then.
-6. **Is a guest link to a Lobby in use anywhere?** Blocks nothing. It cannot be turned off from a page until step 2.
+1. **Is anything in the old Lobby chat worth keeping?** Blocks nothing, but it is on a clock: messages go after 30 days, so the last ones from Home go around 2027-01-17. If yes, take an environment's copy before then.
+2. **Is a guest link to a Lobby in use anywhere?** Blocks nothing until the delete, which stops the link. It cannot be turned off from a page until step 2.
+3. **Does Coffee Pub Studio need the Lobby for anything?** Blocks the `GET /api/status` part of step 1, and step 2. Its code is not here, so someone has to look or try it.
+4. **Should accounts made after it shows be in it too?** Blocks nothing. (a) No, as with any space. (b) They can join themselves: an owner sets **Who can enter** to anyone with an account, which core already does. (c) Added automatically, which is new code. Lean, used unless Thomas says otherwise: (a), since the space is to be deleted.

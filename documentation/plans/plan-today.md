@@ -31,7 +31,7 @@ Documented in [api-today](../api/api-today.md), [userguide-spaces](../userguides
 
 **See also, 2026-12-18:** [plan-home-vision](plan-home-vision.md), a vision for Home's future state that Thomas asked to see before any tile is retired. Not decided; nothing here is changed by it.
 
-**See also, 2026-12-28:** [plan-lobby-retire](plan-lobby-retire.md), a draft for Thomas on the old Lobby, the separate plan the Direction below asks for. Thomas the same day: "We will be sticking with 'Today' as the place they land."
+**See also, 2026-12-28:** [plan-lobby-retire](plan-lobby-retire.md), the separate plan for the Lobby that the Direction below asks for. Thomas decided it that day: the old Lobby is shown as a normal space, then deleted. He also said: "We will be sticking with 'Today' as the place they land."
 
 Thomas, 2026-12-16: "Right now we dump our user into a bunch of spaces. Ideally, we would dump them someplace that lets them think through what they need to do today, know what's important, tell them the thing that they need to know, show them the data that they need to see, and guide them into the space they need to be in to get work done. Our lobby is not that place. [...] It's time this product grows up and stops being just a bunch of tools in a toolbox."
 
