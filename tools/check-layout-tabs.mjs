@@ -39,7 +39,7 @@ const tmp = (name) => fs.mkdtempSync(path.join(os.tmpdir(), `check-layout-tabs-$
 const DECLARED = ['calendar', 'conference', 'documents', 'maps', 'schedule', 'todo', 'whiteboard'];
 const IDS = DECLARED;
 // Every module the server declares a workspace for (the unit cases above pass their own `known`; the server cases see these).
-const ALL_IDS = [...DECLARED, ...['budget', 'goals', 'invoices', 'polls', 'research', 'timesheets', 'travel', 'vault']].sort();
+const ALL_IDS = [...DECLARED, ...['budget', 'goals', 'invoices', 'polls', 'research', 'studyguide', 'timesheets', 'travel', 'vault']].sort();
 // The workspaces these spaces list: the modules this check turns on and the call. This environment has no template, so a space starts with no saved tabs: every workspace the server declares, in id order, none hidden.
 const INSTALLED = DECLARED.filter((id) => ['calendar', 'whiteboard', 'documents', 'conference'].includes(id)); // the four this check turns on (Conference is the call's), in id order
 const without = (...gone) => INSTALLED.filter((id) => !gone.includes(id));
@@ -49,7 +49,7 @@ const templateTabs = (id) => JSON.parse(fs.readFileSync(path.join(ROOT, 'templat
 // The tabs a space made on that template shows, in its order, among the modules on here.
 const shownOn = (id, here) => templateTabs(id).filter((t) => t.show && here.includes(t.id)).map((t) => t.id);
 // The workspaces a written order does not name: appended to it in id order (and shown).
-const LEFT_OUT = ['budget', 'goals', 'invoices', 'polls', 'research', 'timesheets', 'travel', 'vault'];
+const LEFT_OUT = ['budget', 'goals', 'invoices', 'polls', 'research', 'studyguide', 'timesheets', 'travel', 'vault'];
 // What a refused tab id is told: which one, and what to do (the list the person holds is out of date; saving it again cannot work).
 const NOT_HERE = /^(A workspace in the list \(".*"\)|The old Workspace) is not here any more\. Cancel and open Set up again to see the current list\.$/;
 const noHere = (id) => `A workspace in the list ("${id}") is not here any more. Cancel and open Set up again to see the current list.`;
@@ -410,14 +410,14 @@ try {
   const stored = { order: [...tabs.order, ...LEFT_OUT], hide: tabs.hide };
   for (const [who, token] of [['owner', T.owner], ['admin', T.admin], ['moderator of the space', T.mod]]) {
     r = await expect(`${who} writes tabs`, 200, 'PATCH', P(A), { token, body: { tabs: { order: ['documents'], hide: ['maps'] } } });
-    same(r.json.space.tabs, { order: ['documents', 'budget', 'calendar', 'conference', 'goals', 'invoices', 'maps', 'polls', 'research', 'schedule', 'timesheets', 'todo', 'travel', 'vault', 'whiteboard'], hide: ['maps'] }, `${who}: stored whole`);
+    same(r.json.space.tabs, { order: ['documents', 'budget', 'calendar', 'conference', 'goals', 'invoices', 'maps', 'polls', 'research', 'schedule', 'studyguide', 'timesheets', 'todo', 'travel', 'vault', 'whiteboard'], hide: ['maps'] }, `${who}: stored whole`);
   }
   for (const [who, token, status] of [['a member', T.member, 403], ['a moderator of another space', T.modB, 404], ['someone not in the space', T.other, 403], ['nobody', undefined, 401]]) {
     r = await call('PATCH', P(A), { token, body: { tabs } });
     ok(r.status === status || (who === 'a moderator of another space' && r.status === 403), `${who} is refused (${r.status})`);
     ok(!JSON.stringify(r.json).includes('conference'), `${who}: the answer says nothing of the tabs`);
   }
-  same((await call('GET', P(A), { token: T.admin })).json.space.tabs, { order: ['documents', 'budget', 'calendar', 'conference', 'goals', 'invoices', 'maps', 'polls', 'research', 'schedule', 'timesheets', 'todo', 'travel', 'vault', 'whiteboard'], hide: ['maps'] }, 'refusals changed nothing');
+  same((await call('GET', P(A), { token: T.admin })).json.space.tabs, { order: ['documents', 'budget', 'calendar', 'conference', 'goals', 'invoices', 'maps', 'polls', 'research', 'schedule', 'studyguide', 'timesheets', 'todo', 'travel', 'vault', 'whiteboard'], hide: ['maps'] }, 'refusals changed nothing');
   await expect('a guest link writes tabs', 401, 'PATCH', `${P(A)}${asGuest}`, { body: { tabs } });
   await expect('a door guest writes tabs', 401, 'PATCH', P(A), { cookie: doorCookie, body: { tabs } });
   // A moderator may send tabs with the other moderator fields, and not with an owners-only field.

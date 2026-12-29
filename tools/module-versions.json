@@ -43,6 +43,10 @@
     "version": "0.1.19",
     "hash": "c6ec6add4a722067"
   },
+  "studyguide": {
+    "version": "0.1.0",
+    "hash": "6c949601b5aff03a"
+  },
   "timesheets": {
     "version": "0.1.4",
     "hash": "8eda076413d935e3"

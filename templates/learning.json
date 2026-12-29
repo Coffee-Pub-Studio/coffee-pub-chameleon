@@ -2,7 +2,7 @@
   "id": "learning",
   "name": "Education",
   "description": "Learn something together: exercises, reading, a journal and sessions on a calendar.",
-  "version": 12,
+  "version": 13,
   "words": {
     "space": {
       "one": "room",
@@ -136,6 +136,7 @@
     "assistant": {},
     "whiteboard": {},
     "polls": {},
+    "studyguide": {},
     "weather": {},
     "chat": {},
     "conference": {}
@@ -157,6 +158,7 @@
       { "id": "documents", "show": true },
       { "id": "goals", "show": true },
       { "id": "todo", "show": true },
+      { "id": "studyguide", "show": true },
       { "id": "research", "show": true },
       { "id": "calendar", "show": true },
       { "id": "maps", "show": true },

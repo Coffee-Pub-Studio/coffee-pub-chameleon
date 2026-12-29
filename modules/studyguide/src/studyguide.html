@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Study Guide</title>
+<style>
+/*__CSS__*/
+</style>
+</head>
+<body>
+<div id="app" class="app sdk-slot" hidden>
+  <p class="sdk-form-error" id="note" role="alert" hidden></p>
+  <div id="split" class="split">
+    <nav id="list" class="list" aria-label="Decks and tests"></nav>
+    <main id="open" class="open"></main>
+  </div>
+
+  <dialog id="editor" class="sdk-editor">
+    <form id="form" class="sdk-form">
+      <h3 id="editor-title">New deck</h3>
+      <label class="sdk-field"><span class="sdk-label">Title</span><input id="f-title" type="text" maxlength="120" required></label>
+      <div id="f-entries" class="entries"></div>
+      <div><button class="btn btn-small" id="f-more" type="button">Add another</button></div>
+      <div class="sdk-form-error" id="f-error" role="alert" hidden></div>
+      <div class="sdk-editor-actions">
+        <button class="btn btn-quiet" type="button" id="f-cancel">Cancel</button>
+        <button class="btn btn-primary" type="button" id="f-save">Save</button>
+      </div>
+    </form>
+  </dialog>
+</div>
+<div id="loading" class="msg" aria-busy="true"><div class="sdk-skel-list"><div class="sdk-skel sdk-skel-block"></div><div class="sdk-skel sdk-skel-block"></div></div></div>
+<div id="msg" class="sdk-empty" hidden></div>
+<script>
+/*__JS__*/
+</script>
+</body>
+</html>
