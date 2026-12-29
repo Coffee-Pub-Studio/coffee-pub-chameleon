@@ -146,7 +146,7 @@ It does not block the first try.
 
 ## Next: views, card styles and tags (decided in part, 2026-12-29)
 
-**Status:** mostly decided by Thomas on 2026-12-29; two questions are still open (see the end). Nothing here is built. Thomas asked for five things on 2026-12-29, after trying the module:
+**Status:** mostly decided by Thomas on 2026-12-29; two questions are still open (see the end), and decisions 8 to 11 on shuffle, continue and the deck page were added the same day. Nothing here is built. Thomas asked for five things on 2026-12-29, after trying the module:
 
 | Ask | Issue | His words |
 |---|---|---|
@@ -167,6 +167,10 @@ What this section says about today was read in the code of Study Guide 0.1.0; no
 5. **"Card styles" means both** the kinds of card and the looks of a card. The first new kinds are **picture** and **multiple choice**. Type the answer and fill in the blank come later.
 6. **Whoever may change a deck or test may tag it.**
 7. **An agent may add or remove tags on a deck or test a person has already approved.** Tags only, never the words, with **Undo** for 7 days.
+8. **A deck can be shuffled like a deck of cards** (#2127). A shuffled order is kept when the person continues later. **Shuffle again**, or **Start over**, makes a new order. The order is the person's own and never changes the deck.
+9. **Tests shuffle too.** The questions and the order of the choices each run.
+10. **Continue puts the person at the card they stopped on,** with how far through they are, plus **Continue** and **Start over** (#2119). This applies to decks as well as tests, so the saved place in a deck (a per-person record: the shuffled order and the position) sits beside the known marks and the test run.
+11. **A deck opens as a full page** with **Start**, **Continue**, **Shuffle** and **Start over** at the top, not straight into the first card. This closes the old question on how a deck opens.
 
 ### How the five fit together
 
@@ -212,18 +216,19 @@ What this section says about today was read in the code of Study Guide 0.1.0; no
 - **B. In that person's private data.** Nobody else could read it. The questions would not be held, so an edit could break the run.
 - **C. In the browser only.** Nothing new is stored, but it is lost on another device.
 
-A deck needs no new record: **Continue** follows from what is already marked.
+**Where a deck's place is kept (decisions 8 and 10).** A deck's place is a per-person record: the card order (shuffled or as written) and the position reached. Proposal: it joins the existing per-person record, `progress:{deck}:{person}`, as two new fields, `order` (a list of card ids, absent when not shuffled) and `position` (a number). That record is already written by that person only, saved after each answer, and read when the deck opens, so it needs no new guard. The size is small: a 250-card order is 250 ids, a few kilobytes at most, which is far under what a record may hold. A test's run, `run:{test}:{person}` (open, question 1), carries the same two fields for its questions, plus the order of the choices in each question. A shuffled order is stored only for the person who made it, so it never changes the deck or anyone else's view. **Shuffle again** and **Start over** replace `order`; **Start over** also clears the marks (decision 3).
 
 **What a person sees**
 
 | | Deck | Test |
 |---|---|---|
 | In the list | "82 of 120 known" and a bar | "Question 43 of 120" and a bar |
-| **Continue** | the next card still to learn | the first question not answered |
-| **Start over** clears (decision 3) | your own known marks for this deck | the unfinished run only; finished scores stay |
+| **Continue** | the card they stopped on, in the kept order (decision 10) | the question they stopped on, in the kept order |
+| **Shuffle** | a new random order of the cards, kept (decision 8) | none as a button: each run shuffles the questions and the choices (decision 9) |
+| **Start over** clears (decision 3) | your own known marks for this deck, and a new order | the unfinished run only; finished scores stay |
 
 - **Exit** is the title bar's **Back** arrow while studying. It asks nothing, because everything is saved. It goes to the deck's or test's page.
-- **Continue** (the main button) and **Start over** sit on that page. Before anything is started there is one button, **Start**.
+- **Start**, **Continue**, **Shuffle** and **Start over** sit at the top of that page (decision 11). Before anything is started there is **Start** and **Shuffle**; **Continue** and **Start over** show once there is a place to return to. The page shows how far through the person is.
 - **Start over** asks first and says what it clears. It never touches anyone else's results.
 - An unfinished run shows only to its own person on the page. If it is kept in the space (A), it is still space data, so an agent that reads the module can read it, as it can the scores (decision 4 of the first plan).
 
@@ -236,6 +241,19 @@ A deck needs no new record: **Continue** follows from what is already marked.
 | How far through | `host.ui.progress` | 1 |
 | The question before Start over | `host.ui.confirm` | 1 |
 | Working out the next card or question | nothing; `sgQueue` in the module does it for decks | 3 |
+| Shuffling, and keeping the order and position | nothing; no other module shuffles | 3 |
+| Storing the order and position | the existing per-person progress record, with two fields | 1 |
+
+### Shuffle (#2127)
+
+Decisions 8, 9 and 10 set what it does; this is how it reads.
+
+- **Deck:** **Shuffle** on the deck's page makes a random order of its cards and starts at the first. **Continue** later keeps that order and returns to the card the person stopped on. **Shuffle again** and **Start over** make a new order. Without a shuffle the cards run as written.
+- **Test:** each run shuffles the questions and, within each, the order of the choices. The run keeps both, so **Continue** returns to the same question with the choices where they were. A new run, after **Finish** or **Start over**, shuffles again.
+- **Never changes the deck:** the order is the person's own. The deck's or test's words and order stay as written, and nobody else sees it.
+- **Not decided:** nothing here concerns tags or an agent. Whether a multiple-choice card's choices shuffle in a deck, as they do in a test, is for the card styles step.
+
+**Later (not decided, nothing proposed).** #2125 (retest only what I missed) and #2126 (spaced repetition) are filed as issues. Both would read the same per-person record, so they are noted here and left alone.
 
 ### Tags (#2118)
 
@@ -302,7 +320,7 @@ A deck needs no new record: **Continue** follows from what is already marked.
 
 **What is built (decision 2).** One page of drawings for Thomas to choose from, `public/design-system/options-study-guide.html`, made as `options-chat-layout.html` was. It is not the design system until he picks.
 
-- **What each option draws:** the list; a deck's page; a card, front and back, in each style; a test question; the page with **Continue** and **Start over**; and the result. Tags show wherever they would sit, on the deck and the test.
+- **What each option draws:** the list; a deck's page; a card, front and back, in each style; a test question; the page with **Start**, **Continue**, **Shuffle** and **Start over**, shown before and after a place is kept, with how far through; and the result. Tags show wherever they would sit, on the deck and the test.
 - **How:** phone and desktop widths, light and dark, theme tokens only, with the shared buttons, chips, bars and rows as they are. Today's look stands beside them to compare.
 - **Looks drawn, all three, for a card, a deck, a test and the result:**
   - **A. Index card:** a paper card with depth that turns over. Warm, and closest to the real thing.
@@ -323,19 +341,18 @@ A deck needs no new record: **Continue** follows from what is already marked.
 ### Steps
 
 1. **The options page** (#2120): all three looks (decision 2). No product code changes. *Experience-design.* Thomas picks.
-2. **Views, and exit, continue and start over** (#2117, #2119), in the picked look, with its Design System entry. The column goes (decision 1). The `run` record, if question 1 ends as A, is a new rule in the manifest's `guards`. *Module agent; the project manager adds the Design System entry, and the shared sheet if look B is picked.*
+2. **Views, exit, continue, start over and shuffle** (#2117, #2119, #2127), in the picked look, with the deck's full page (decision 11) and the saved place and order (decisions 8 to 10), and its Design System entry. The column goes (decision 1). The `run` record, if question 1 ends as A, is a new rule in the manifest's `guards`. *Module agent; the project manager adds the Design System entry, and the shared sheet if look B is picked.*
 3. **Tags in core** (#2118): the two shared pieces, with Documents moved onto them. *Server-development and experience-design.*
 4. **Tags in Study Guide** (#2118): on decks and tests, the filter, then the agent's action with Undo. *Module agent.*
 5. **Card styles** (#2116): picture first, then multiple choice. Type the answer and fill in the blank come later. *Module agent.*
 
 Steps 2, 4 and 5 change `module.json` (`guards`, `tags`, `actions`), which the module agent's fence keeps it out of. Decision 6 of the first plan covered the first pull request only, so Thomas either extends it or the project manager makes those edits (open, question 2).
 
-**Verify.** By a tool, in the module's own tests: a run saved, continued and started over; finished scores kept; a deck's marks cleared by Start over; an unknown tag refused; a tag change undone; a card without a style read as two-sided; a three-choice question. By hand: every view at 390 and 1280 wide, light and dark, with a deck of 250 cards. Only Thomas can check it on his daughter's phone with his own agent. No call is involved.
+**Verify.** By a tool, in the module's own tests: a run saved, continued and started over; finished scores kept; a deck's marks cleared by Start over; a shuffled order kept across a Continue and replaced by Shuffle again and Start over; a test's questions and choices shuffled each run and kept on Continue; Continue landing on the card stopped on; the order never written to the deck; a 250-card order saved and read back; an unknown tag refused; a tag change undone; a card without a style read as two-sided; a three-choice question. By hand: every view at 390 and 1280 wide, light and dark, with a deck of 250 cards. Only Thomas can check it on his daughter's phone with his own agent. No call is involved.
 
 ### Open questions for this section
 
-Question 1 blocks step 2 only if the run is kept; question 2 blocks steps 2, 4 and 5. The rest of the section is decided.
+Question 1 blocks step 2, and question 2 blocks steps 2, 4 and 5. The rest of the section is decided. Decision 10 needs a test's run kept somewhere, so question 1 is about where, not whether.
 
 1. **Where is a test in progress kept?** A. In the space, so it continues on any device (lean). B. In private data only that person can read.
 2. **Who edits `module.json` for steps 2, 4 and 5?** A. Thomas extends decision 6 of the first plan so the module agent may. B. The project manager makes those edits.
-3. **How does a deck open?** (Small; not asked yet.) A. As a full page that lists its cards, with **Start** (lean, and what the views section assumes). B. Straight into the first card.
