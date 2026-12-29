@@ -144,9 +144,9 @@ It does not block the first try.
    - B. Flash cards only, soon, through today's `host.ai.ask`. No core work, but no tests, and it cannot read a whole Document. Untried.
    - C. Not at all, unless someone without an agent asks.
 
-## Next: views, card styles and tags (draft, 2026-12-29)
+## Next: views, card styles and tags (decided in part, 2026-12-29)
 
-**Status:** a proposal. Nothing here is decided or built; every "lean" is the planner's. Thomas asked for five things on 2026-12-29, after trying the module:
+**Status:** mostly decided by Thomas on 2026-12-29; two questions are still open (see the end). Nothing here is built. Thomas asked for five things on 2026-12-29, after trying the module:
 
 | Ask | Issue | His words |
 |---|---|---|
@@ -156,29 +156,37 @@ It does not block the first try.
 | Leaving and coming back | #2119 | "There needs to be a way to exit, continue later, start over." |
 | A nicer look | #2120 | "We need some nicer design options too." |
 
-What this section says about today was read in the code of Study Guide 0.1.0; nothing was run. In the reuse checks, kinds 1, 2 and 3 mean what they do in "Reuse check" above.
+What this section says about today was read in the code of Study Guide 0.1.0; nothing was run. In the reuse checks, kinds 1, 2 and 3 mean what they do in "Reuse check" above. A "lean" is still the planner's; a numbered decision below is Thomas's.
+
+### Decisions of 2026-12-29
+
+1. **The module's own left column of decks and tests goes entirely.** One full view at a time, as Documents does. (Answers the old question on the column.)
+2. **The options page draws all three looks** (Index card, Page and Bold) for a card, a deck, a test and the result.
+3. **Start over.** In a deck it clears the person's own known marks, so every card comes round again. In a test it clears only the unfinished run; finished scores stay.
+4. **Tags go on decks and tests, not on cards.** A deck's or test's tags sit on the parent of its cards or questions. Thomas: "tagging every card would not add much value unless we want to do dynamic decks, and we aren't there yet." This replaces the planner's lean of cards and decks. Dynamic decks (a deck built at run time from the cards that share a tag) are a later idea and are not planned here. With tags on the parent only, each deck or test holds one small list, so the earlier 27 KB size concern no longer applies.
+5. **"Card styles" means both** the kinds of card and the looks of a card. The first new kinds are **picture** and **multiple choice**. Type the answer and fill in the blank come later.
+6. **Whoever may change a deck or test may tag it.**
+7. **An agent may add or remove tags on a deck or test a person has already approved.** Tags only, never the words, with **Undo** for 7 days.
 
 ### How the five fit together
 
 - **Views come first in the thinking.** They decide where the tag filter, **Continue** and **Start over** sit.
-- **Tags and card styles both add to a card's stored shape,** so they are best settled together.
+- **Tags and card styles are now separate.** Tags sit on the deck or test; styles sit on the card.
 - **The look is chosen from drawings that show all of it,** so the drawings come before the build.
 
 ### Views (#2117)
 
-**The problem.** The module draws its own column of decks and tests, 200 to 260 pixels wide, at the left of its window (`<nav id="list">` in `studyguide.html`, `.split` in `studyguide.css`). It stands beside the app's own left column, so there are two. This is almost certainly the "additional left nav": it is the only navigation the module adds. The first contract asked for it ("Desktop: the list beside the open deck or test"), and that line would be replaced. When the module is narrow, it already shows one thing at a time.
+**The problem.** The module draws its own column of decks and tests, 200 to 260 pixels wide, at the left of its window (`<nav id="list">` in `studyguide.html`, `.split` in `studyguide.css`). It stands beside the app's own left column, so there are two. This is the "additional left nav": it is the only navigation the module adds. The first contract asked for it ("Desktop: the list beside the open deck or test"), and that line is replaced (decision 1).
 
 **How Documents does it.** The list fills the window. Opening a document replaces the list. The title bar then has a **Back** arrow and the document's name, which is a menu of the others. There is no column.
 
-**Options**
+**What is built (decision 1).** Three full views, one at a time:
 
-- **A. As Documents does (lean).** Three full views, one at a time:
-  1. **All:** decks and tests across the full width, with **Waiting for you** first. The toolbar has a **Decks | Tests** switch, search and **Filters**.
-  2. **The deck or test, as a page.** A deck reads like a document: title, what it was made from, then every card with its front, back and tags. A test's page shows its length, your last scores and the buttons. It shows the questions and answers only to people who may change the test, so a learner does not see them first.
-  3. **Studying:** one card or question fills the window, as today.
-  - *Cost:* module work only. *Rules out:* seeing the list and a deck side by side.
-- **B. Keep the column, but let it fold.** Smaller, but it keeps what he dislikes.
-- **C. Each open deck is a tab.** Core has no tabs for a module's open objects, so this is new core work. It pays off only for someone who moves between several decks at once.
+1. **All:** decks and tests across the full width, with **Waiting for you** first. The toolbar has a **Decks | Tests** switch, search and **Filters**.
+2. **The deck or test, as a page.** A deck reads like a document: title, what it was made from, then every card with its front and back. A test's page shows its length, your last scores and the buttons. It shows the questions and answers only to people who may change the test, so a learner does not see them first. Tags show on the page of a deck or test.
+3. **Studying:** one card or question fills the window, as today.
+
+*Cost:* module work only. *Rules out:* seeing the list and a deck side by side.
 
 **Reuse check**
 
@@ -198,7 +206,7 @@ What this section says about today was read in the code of Study Guide 0.1.0; no
 - **A test** saves nothing until **Finish**. `attempt:{test}:{person}:{n}` is written once, with the answers, score and total. Leaving at question 90 of 120 loses all 90 answers.
 - There is no **Exit** and no **Start over**. **Try again** and **Go through them all again** show only at the end.
 
-**Where a test in progress is kept**
+**Where a test in progress is kept (open, question 1 below)**
 
 - **A. A new record in the space, `run:{test}:{person}` (lean),** with the answers so far and the place reached. It is saved after each answer and removed on **Finish**, when the attempt is written. It works from another device, and only that person can write it. Core's guard already stops a test's questions changing once anything belongs to it, so the test would not change under someone halfway through. The catch: a test started and never finished holds its questions too, until that person finishes or starts over.
 - **B. In that person's private data.** Nobody else could read it. The questions would not be held, so an edit could break the run.
@@ -206,18 +214,18 @@ What this section says about today was read in the code of Study Guide 0.1.0; no
 
 A deck needs no new record: **Continue** follows from what is already marked.
 
-**What a person would see (lean)**
+**What a person sees**
 
 | | Deck | Test |
 |---|---|---|
 | In the list | "82 of 120 known" and a bar | "Question 43 of 120" and a bar |
 | **Continue** | the next card still to learn | the first question not answered |
-| **Start over** clears | your own known marks for this deck | the unfinished run only; finished scores stay |
+| **Start over** clears (decision 3) | your own known marks for this deck | the unfinished run only; finished scores stay |
 
 - **Exit** is the title bar's **Back** arrow while studying. It asks nothing, because everything is saved. It goes to the deck's or test's page.
 - **Continue** (the main button) and **Start over** sit on that page. Before anything is started there is one button, **Start**.
 - **Start over** asks first and says what it clears. It never touches anyone else's results.
-- An unfinished run shows only to its own person on the page. It is still space data, so an agent that reads the module can read it, as it can the scores (decision 4).
+- An unfinished run shows only to its own person on the page. If it is kept in the space (A), it is still space data, so an agent that reads the module can read it, as it can the scores (decision 4 of the first plan).
 
 **Reuse check**
 
@@ -231,25 +239,23 @@ A deck needs no new record: **Continue** follows from what is already marked.
 
 ### Tags (#2118)
 
-**The problem.** A deck can hold 250 cards, and nothing groups them or finds the ones about, say, road signs.
+**The problem.** There are many decks and tests, and nothing groups them or finds the ones about, say, road signs.
 
 **What core has.** Each space has one shared list of tags, with a picker, chips and a filter (`host.tags`). Documents uses it. Study Guide does not ask for it yet (`"tags": true` in `module.json`).
 
+**What carries tags (decision 4).** Decks and tests only. Tags sit on the deck or test, not on its cards or questions. Cards and questions are not tagged. Dynamic decks, which would need tags on cards, are a later idea.
+
+**Who may tag (decision 6).** Whoever may change the deck or test.
+
 **What an agent has.** `list_tags`, `add_tag`, `change_tag` and `delete_tag` work on the space's list only, and the last three need the agent's tag permission. None of them puts a tag on an object. In Documents that is the module's own action, `setTags`. Study Guide needs its own:
 
-- `createDeck` and `addPairs` take an optional `tags` for each card, by name.
-- A new action, `tagPairs`, puts tags on cards already there, or takes them off.
+- `createDeck` (and the action that makes a test) takes an optional `tags`, by name.
+- A new action puts tags on a deck or test already there, or takes them off. An agent may do this on a deck or test a person already approved: tags only, never the words, with **Undo** for 7 days (decision 7).
 - A name that is not a tag in the space is refused with a sentence that lists the ones there are, as Documents does.
 
-**What carries tags**
+**Where the filter lives (lean).** In the toolbar's **Filters** menu, as in Documents. In the list it picks decks or tests. Studying one tag across every deck is not planned (it is the dynamic-deck idea).
 
-- **A. Cards only.** What he asked for by name.
-- **B. Cards and decks (lean).** Tags on decks sort the list; tags on cards choose what to study. The filter is the same piece in both places.
-- **C. Cards, decks, tests and questions.** The most even. But questions are fixed once someone has taken the test, so their tags would have to be stored beside the questions, not in them.
-
-**Where the filter lives (lean).** In the toolbar's **Filters** menu, as in Documents. In the list it picks decks. On a deck's page it picks cards, and **Start** or **Continue** then studies only those. Studying one tag across every deck is useful, but it is a later step.
-
-**How it is stored.** Each card gains `tags`, a list of up to 8 tag ids, which is core's rule. A renamed tag then changes everywhere, and a deleted one is not shown. At the limits, tags add about 27 KB to a deck of 250 cards, so the work on #2114 has to count them in the size one deck may be.
+**How it is stored.** Each deck and each test gains `tags`, a list of up to 8 tag ids, which is core's rule. A renamed tag then changes everywhere, and a deleted one is not shown. It is one small list per deck or test, so it adds nothing to the size one deck may be (#2114).
 
 **Reuse check**
 
@@ -259,29 +265,27 @@ A deck needs no new record: **Continue** follows from what is already marked.
 | Making and renaming tags by agent | the four tag tools | 1 |
 | Counting, matching and dropping deleted tags | only Documents' own copy (`documents-lib-i-tags.js`) | 2: move it to `host.tags`; Documents uses it too |
 | Turning tag names into ids in an agent's action | only Documents' own copy (`setTags`) | 2: give it to every module's action; Documents uses it too |
-| Tags on a card inside a deck | nothing | 3 |
+| Tags on a deck or test | nothing | 3 |
 
 ### Card styles (#2116)
 
-**The problem.** Every card is words on the front and words on the back. "Styles" could mean kinds of card or looks. This part covers kinds; "A nicer look" covers looks. Question 1 checks which he meant.
+**What it means (decision 5).** Both the kinds of card and the looks of a card. Kinds are here; looks are in "A nicer look".
 
-**The kinds worth having**
+**The kinds**
 
-| Style | What a person does | What it adds to the card |
-|---|---|---|
-| Two sides (today) | flips it | nothing |
-| Type the answer | types, then sees if it matches | nothing but the style |
-| Fill in the blank | reads a sentence with a gap, then flips | nothing but the style; the gap is `___` in the front |
-| Picture | sees a picture, such as a road sign, then flips | a pointer to a picture in the Vault |
+| Style | What a person does | What it adds to the card | When |
+|---|---|---|---|
+| Two sides (today) | flips it | nothing | now |
+| Picture | sees a picture, such as a road sign, then flips | a pointer to a picture in the Vault | first |
+| Multiple choice | picks one answer from the choices | the choices and which one is right | first |
+| Type the answer | types, then sees if it matches | nothing but the style | later |
+| Fill in the blank | reads a sentence with a gap, then flips | nothing but the style; the gap is `___` in the front | later |
 
-**Options**
+**Three choices.** The real driver's test has three choices for each question. The DMV's pages say: "one correct answer and the other two answer choices will be either obviously wrong..." So multiple-choice cards, and the tests, should support 3 choices. The module accepts 2 to 5 today, which already covers it; the plan only requires that 3 works and is what an agent is told to write for a driver's test.
 
-- **A. A style on each card (lean).** One deck can mix a picture of a sign with a plain question.
-- **B. One style for a whole deck.** Simpler to pick, but a mixed deck has to be split.
+**A style on each card or a style for a whole deck (open, small).** The planner's lean is a style on each card, so one deck can mix a picture of a sign with a plain question. A style for a whole deck is simpler to pick, but a mixed deck has to be split.
 
-**How it is stored.** A card gains an optional `style`, and a picture card also a `picture`. A card without a `style` is two-sided, so the decks there now need no migration. Progress is kept by the card's id, so it is untouched. The server's guard checks only that each card is an object with its own id; the module's library checks the rest. An agent sends `style` in the same JSON, and a style it does not know is refused.
-
-**Which first (lean).** Picture, then type the answer. The driver's test needs road signs, and typing is already in the plan's later list. An agent can point only to a picture already in the Vault, or one it is allowed to add there.
+**How it is stored.** A card gains an optional `style`, and a picture card also a `picture`; a multiple-choice card gains its choices. A card without a `style` is two-sided, so the decks there now need no migration. Progress is kept by the card's id, so it is untouched. The server's guard checks only that each card is an object with its own id; the module's library checks the rest. An agent sends `style` in the same JSON, and a style it does not know is refused. An agent can point only to a picture already in the Vault, or one it is allowed to add there.
 
 **Reuse check**
 
@@ -289,19 +293,20 @@ A deck needs no new record: **Continue** follows from what is already marked.
 |---|---|---|
 | Choosing a picture | `host.files.pick`, `host.files.take` | 1 |
 | Choosing a style in the form | the shared choice rows | 1 |
-| Drawing each style and checking a typed answer | nothing | 3 |
+| Drawing each style | nothing | 3 |
+| Multiple choice | the module already draws a test question with choices; check whether the card can reuse it | 3 |
 
 ### A nicer look (#2120)
 
 **The problem.** The module looks plain: a bordered box for a card, and stacked buttons.
 
-**The proposal.** One page of drawings for Thomas to choose from, `public/design-system/options-study-guide.html`, made as `options-chat-layout.html` was. It is not the design system until he picks.
+**What is built (decision 2).** One page of drawings for Thomas to choose from, `public/design-system/options-study-guide.html`, made as `options-chat-layout.html` was. It is not the design system until he picks.
 
-- **What each option draws:** the list; a deck's page; a card, front and back, in each style; a test question; the page with **Continue** and **Start over**; and the result. Tags show wherever they would sit.
+- **What each option draws:** the list; a deck's page; a card, front and back, in each style; a test question; the page with **Continue** and **Start over**; and the result. Tags show wherever they would sit, on the deck and the test.
 - **How:** phone and desktop widths, light and dark, theme tokens only, with the shared buttons, chips, bars and rows as they are. Today's look stands beside them to compare.
-- **Looks to explore:**
+- **Looks drawn, all three, for a card, a deck, a test and the result:**
   - **A. Index card:** a paper card with depth that turns over. Warm, and closest to the real thing.
-  - **B. Page (lean):** a deck and a test read as a sheet, as in Documents; the card is a calm, large panel. It fits "more like documents" best.
+  - **B. Page:** a deck and a test read as a sheet, as in Documents; the card is a calm, large panel. It fits "more like documents" best.
   - **C. Bold:** large words on a panel in the module's colour, with a strong result. The most fun for a child.
 
 **After he picks.** The pull request that builds the look also adds it to the Design System pages in `public/design-system/` and to `documentation/designsystem/design-theme.md`. The options page stays as the record. Anything another module could use goes into the shared stylesheet once. The flash card itself stays the module's own, and the Design System page reads its styles from the module at run time.
@@ -315,30 +320,22 @@ A deck needs no new record: **Continue** follows from what is already marked.
 | The sheet a deck reads on | Documents draws its own | 2 if look B is picked: one shared sheet; else not needed |
 | The flash card and the result | nothing | 3 |
 
-### Steps, once the questions are answered
+### Steps
 
-1. **The options page** (#2120). No product code changes. *Experience-design.* Thomas picks.
-2. **Views, and exit, continue and start over** (#2117, #2119), in the picked look, with its Design System entry. The column goes. The `run` record is a new rule in the manifest's `guards`. *Module agent; the project manager adds the Design System entry, and the shared sheet if look B is picked.*
+1. **The options page** (#2120): all three looks (decision 2). No product code changes. *Experience-design.* Thomas picks.
+2. **Views, and exit, continue and start over** (#2117, #2119), in the picked look, with its Design System entry. The column goes (decision 1). The `run` record, if question 1 ends as A, is a new rule in the manifest's `guards`. *Module agent; the project manager adds the Design System entry, and the shared sheet if look B is picked.*
 3. **Tags in core** (#2118): the two shared pieces, with Documents moved onto them. *Server-development and experience-design.*
-4. **Tags in Study Guide** (#2118): on cards and the filter, then the agent's action. *Module agent.*
-5. **Card styles** (#2116), one at a time. *Module agent.*
+4. **Tags in Study Guide** (#2118): on decks and tests, the filter, then the agent's action with Undo. *Module agent.*
+5. **Card styles** (#2116): picture first, then multiple choice. Type the answer and fill in the blank come later. *Module agent.*
 
-Steps 2, 4 and 5 change `module.json` (`guards`, `tags`, `actions`), which the module agent's fence keeps it out of. Decision 6 covered the first pull request only, so Thomas either extends it or the project manager makes those edits.
+Steps 2, 4 and 5 change `module.json` (`guards`, `tags`, `actions`), which the module agent's fence keeps it out of. Decision 6 of the first plan covered the first pull request only, so Thomas either extends it or the project manager makes those edits (open, question 2).
 
-**Verify.** By a tool, in the module's own tests: a run saved, continued and started over; finished scores kept; an unknown tag refused; a card without a style read as two-sided. By hand: every view at 390 and 1280 wide, light and dark, with a deck of 250 cards. Only Thomas can check it on his daughter's phone with his own agent. No call is involved.
+**Verify.** By a tool, in the module's own tests: a run saved, continued and started over; finished scores kept; a deck's marks cleared by Start over; an unknown tag refused; a tag change undone; a card without a style read as two-sided; a three-choice question. By hand: every view at 390 and 1280 wide, light and dark, with a deck of 250 cards. Only Thomas can check it on his daughter's phone with his own agent. No call is involved.
 
 ### Open questions for this section
 
-Questions 2 to 4 shape the drawings in step 1; 5 to 7 block step 2; 8 to 10 block step 4; 1 and 11 block step 5.
+Question 1 blocks step 2 only if the run is kept; question 2 blocks steps 2, 4 and 5. The rest of the section is decided.
 
-1. **What did "card styles" mean?** A. Kinds of card, such as picture or typed. B. Looks. C. Both (lean).
-2. **Does the left column go entirely?** A. Yes, one full view at a time, as Documents does (lean). B. Keep it, folded by default.
-3. **How does a deck open?** A. As a full page that lists its cards, with **Start** (lean). B. Straight into the first card. C. As a tab, which needs core work.
-4. **Which looks should be drawn?** A. All three: Index card, Page and Bold (lean). B. Page and Index card only. C. Page only, in three variations.
-5. **What does Start over clear in a test?** A. The unfinished run only; finished scores stay (lean). B. Your finished scores too.
-6. **What does Start over clear in a deck?** A. Your known marks, so every card comes round again (lean). B. Nothing; it goes through every card once and keeps the marks.
-7. **Where is a test in progress kept?** A. In the space, so it continues on any device (lean). B. In private data only that person can read.
-8. **What carries tags?** A. Cards only. B. Cards and decks (lean). C. Cards, decks, tests and questions.
-9. **Who may tag a card?** A. Whoever may change the deck (lean). B. Anyone who may study.
-10. **May an agent tag cards a person has already approved?** A. Yes, tags only, never the words, with **Undo** (lean). B. No, only its own drafts.
-11. **Which new card style first?** A. Picture (lean). B. Type the answer. C. Fill in the blank.
+1. **Where is a test in progress kept?** A. In the space, so it continues on any device (lean). B. In private data only that person can read.
+2. **Who edits `module.json` for steps 2, 4 and 5?** A. Thomas extends decision 6 of the first plan so the module agent may. B. The project manager makes those edits.
+3. **How does a deck open?** (Small; not asked yet.) A. As a full page that lists its cards, with **Start** (lean, and what the views section assumes). B. Straight into the first card.
