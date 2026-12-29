@@ -2,7 +2,7 @@
 
 **Audience:** a member planning what to learn or where to grow with the Planner - Goals module on a Coffee Pub Chameleon server, and an owner setting it up.
 
-Planner - Goals (module id `goals`; the Goal outline) keeps a plan of **goals**, the **steps** under each and how far along each is, with dates optional. It is one of three planners; the others are the day-by-day [Planner - Itinerary](userguide-planner.md) and [Planner - Projects](userguide-planner-projects.md). A space has the planner its template lists: the Education template lists this one and shows it as **Learning plan**, and the Mentoring template shows it as **Development plan**, with the goal's owner read as **mentee**. Under the Default template it is there too, with every other module. The words below are the defaults; a template may rename a goal, a step, a note and an owner.
+Planner - Goals (module id `goals`; the Goal outline) keeps a plan of **goals**, the **steps** under each and how far along each is, with dates optional. It is one of three planners; the others are the day-by-day [Planner - Itinerary](userguide-planner.md) and [Planner - Projects](userguide-planner-projects.md). The Education template shows this one as **Learning plan**, and the Mentoring template shows it as **Development plan**, with the goal's owner read as **mentee**. A template never turns a module off in a space: once it is on for the environment, it is there. The words below are the defaults; a template may rename a goal, a step, a note and an owner.
 
 Who can: anyone who may **See the goals** (members, guests and moderators by default) sees them; **Add and change goals** (members and moderators by default) adds and changes; **Clear all goals** (moderators by default) clears them. Owners always may. An owner changes who on the Roles tab, under **Module: Planner - Goals**.
 
@@ -57,4 +57,4 @@ Under the Education and Mentoring templates the phases are measured by goals: a 
 
 ## Who sees what
 
-A guest can see the goals when **See the goals** allows it (it does by default) and cannot change them. A space whose template leaves the module out has no goals there, and what was written is kept: if the space changes template and back, it is as it was. Changing to a template with another planner starts that planner empty; nothing is copied or deleted.
+A guest can see the goals when **See the goals** allows it (it does by default) and cannot change them.

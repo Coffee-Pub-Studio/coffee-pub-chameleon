@@ -316,7 +316,7 @@ Workaround: before creating an environment, make sure no folder is left for that
 
 The demo loader (`server/demo-loader.js`) never changes an environment-wide setting, and the host console's **Add demo space** calls only it, turning on just the modules the host ticks. The seeder around it does:
 `npm run seed:demo` installs and turns on every bundled module, turns on the calendar and map options, sets the
-place search to the public Photon service and, on a new environment on the Default template with no space of its own, switches the template to the demo's. Use it only on test and demo
+place search to the public Photon service and, on a new environment with no template and no space of its own, switches the template to the demo's. Use it only on test and demo
 environments ([plan-demo-space](plans/plan-demo-space.md)).
 
 Workaround: run the seeder only on a throwaway environment. See [Getting Started](userguide-getting-started.md), "Try it with demo data".
