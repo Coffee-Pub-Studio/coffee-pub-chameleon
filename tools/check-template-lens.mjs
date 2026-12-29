@@ -98,6 +98,14 @@ await test('an environment with no template: every enabled module, the core word
   assert.deepEqual(look.icons, DEFAULT_ICON_LIST);
   assert.deepEqual([look.phases, look.phaseMeasure, look.call, look.labels, look.settings], [[], 'dates', {}, {}, {}], 'no template: nothing the template would carry (the call settings fall back to the built-in ones in server/call-settings.js)');
   assert.deepEqual(look.words, store.resolvedWords());
+  // sharedWords() is resolvedWords() kept: the same object until the owner's words (or the template's) change, then the new ones.
+  const shared = store.sharedWords();
+  assert.deepEqual(shared, store.resolvedWords());
+  assert.equal(store.sharedWords(), shared, 'unchanged words: the same object');
+  store.updateSettings({ words: { space: { one: 'voyage', many: 'voyages' } } });
+  assert.equal(store.sharedWords().space.one, 'voyage', 'the owner changed a word: the new one shows');
+  store.updateSettings({ words: { space: null } });
+  assert.equal(store.sharedWords().space.one, 'space', 'and back to the default');
   assert.equal('template' in store.spaceById(a.id), false, 'and a space made there records none: there is none to record');
   // A Store on its own (no environment's build) knows of no enabled module.
   const alone = new Store(fs.mkdtempSync(path.join(tmp, 'alone-')));

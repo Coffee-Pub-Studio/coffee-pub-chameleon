@@ -448,6 +448,27 @@ test('a manifest\'s text a person reads is filled with the environment\'s words;
   assert.equal(fillManifest(m, null).description, 'For every space.', 'no words: the defaults');
 });
 
+test('manifestOf keeps a filled manifest per set of words and shows the new words as soon as they change', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-modules-words-'));
+  const { resolve } = createRequire(import.meta.url)('../server/words.js');
+  const mm = new ModuleManager(dir);
+  const stored = { id: 'demo', name: 'Demo', version: '1.0.0', description: 'For every {space}.' };
+  mm.storedManifestOf = () => stored;
+  mm.withPlaceholders.add(stored);
+  let words = resolve({ space: { one: 'trip', many: 'trips' } }, null);
+  mm.wordsOf = () => words;
+  const first = mm.manifestOf('demo', '1.0.0');
+  assert.equal(first.description, 'For every trip.');
+  assert.equal(mm.manifestOf('demo', '1.0.0'), first, 'the same words: the same filled manifest, kept');
+  words = resolve({ space: { one: 'game', many: 'games' } }, null);
+  assert.equal(mm.manifestOf('demo', '1.0.0').description, 'For every game.', 'the words changed: the new words show');
+  words = resolve({ space: { one: 'trip', many: 'trips' } }, null);
+  assert.equal(mm.manifestOf('demo', '1.0.0').description, 'For every trip.', 'back to the first words: its words again, not the last');
+  mm.wordsOf = () => null;
+  assert.equal(mm.manifestOf('demo', '1.0.0').description, 'For every space.', 'no words: the defaults');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('a kind\'s {name} is the module\'s shown name, never a word: the words leave it as it is', () => {
   const { fillManifest } = createRequire(import.meta.url)('../server/modules.js');
   const { resolve } = createRequire(import.meta.url)('../server/words.js');

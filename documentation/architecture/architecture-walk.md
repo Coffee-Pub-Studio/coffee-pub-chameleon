@@ -58,11 +58,11 @@ The numbers below are from synthetic data on a 4-core cloud container, not a rea
 
 | Objects | Common | Rare | Text only | No match | Whole chain (common) | First search after start | Memory after |
 |---|---|---|---|---|---|---|---|
-| 4,000 | 173 | 159 | 165 | 156 | 173 | 257 | 162 MB |
-| 20,000 | 223 | 180 | 189 | 177 | 223 | 400 | 194 MB |
-| 80,000 | 225 | 172 | 177 | 165 | 374 (2 blocks) | 574 | 299 MB |
+| 4,000 | 60 | 55 | 57 | 52 | 60 | 139 | 165 MB |
+| 20,000 | 100 | 74 | 79 | 74 | 100 | 239 | 195 MB |
+| 80,000 | 154 | 95 | 101 | 94 | 255 (2 blocks) | 442 | 304 MB |
 
-What it shows: a search costs about 160 ms before it reads one object. The no-match word at 4,000 objects (156 ms) costs about the same as at 50,000 objects read (165 ms). The cost is per space and module, not per object: a profile of 15 searches shows the time in `modules.manifestOf` (it stringifies the environment's words for its cache key on every call), `words.resolve` and `store.resolvedWords`, reached from the walk's `shownModule` for each space and module. `space=yours` answers in 4 ms, so the walk's setup is the cost. See the report for the proposed fix; it is not built.
+What it shows: a search cost about 160 ms before it read one object, from `modules.manifestOf` (it stringified the environment's words for its cache key on every call) and `words.resolve` (run again for every words read); both now read one kept set of words (`store.sharedWords()`, the same object until the words change), and a search costs about 50 ms before it reads an object. The cost is per space and module, not per object.
 
 ## Checked
 

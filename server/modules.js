@@ -234,6 +234,10 @@ function cleanEntry(value, files, what) {
   return entry;
 }
 
+// A number for each set of words manifestOf has seen (by identity), so the filled-manifest cache is keyed without reading the words.
+const wordsSerial = new WeakMap();
+let wordsSerialLast = 0;
+
 const clamp = (value, min, max, fallback) => (Number.isFinite(Number(value)) ? Math.max(min, Math.min(max, Math.round(Number(value)))) : fallback);
 
 // The validated manifest we keep, or a ModuleError saying what's wrong.
@@ -1568,7 +1572,13 @@ class ModuleManager {
     const manifest = this.storedManifestOf(id, version);
     if (!manifest || !this.withPlaceholders.has(manifest)) return manifest;
     const words = this.wordsOf();
-    const key = `${id}@${version}|${words ? JSON.stringify(words) : ''}`;
+    // The words object itself stands for its content: the store hands out the same one until the words change.
+    let serial = '';
+    if (words) {
+      serial = wordsSerial.get(words);
+      if (serial === undefined) wordsSerial.set(words, (serial = ++wordsSerialLast));
+    }
+    const key = `${id}@${version}|${serial}`;
     if (!this.filled.has(key)) {
       if (this.filled.size > 500) this.filled.clear();
       this.filled.set(key, fillManifest(manifest, words));

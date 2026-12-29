@@ -142,7 +142,7 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
     return row ? { key: row.key, label: row.label, group: modules.permissionGroup(manifest), agentOnly: true, column: 'agent' } : null;
   }).filter(Boolean);
   // A manifest's text in this environment's words, and a module's display name and icon (server/store.js).
-  modules.wordsOf = () => store.resolvedWords();
+  modules.wordsOf = () => store.sharedWords();
   modules.displayOf = (id) => store.moduleDisplay(id);
   store.moduleIconIds = () => Object.entries(modules.registry.modules).map(([id, e]) => modules.storedManifestOf(id, e.version)?.icon).filter(Boolean);
   // The one list that decides a place's modules (plan-template-modules.md, decision 3): the installed modules enabled for this
