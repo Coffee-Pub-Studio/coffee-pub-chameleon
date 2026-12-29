@@ -156,15 +156,15 @@ the warnings below).
 3. Optional settings, added with `-e` before the container name: `SEED_NO_AI=1` skips the two `/ai`
    exchanges otherwise made when an AI service is set up; `SEED_MAP=0` skips the map file;
    `SEED_SEARCH_URL` swaps the place search service. `SEED_DEMO` picks the demo: `travel`, `games`,
-   `project`, `learning` or `mentoring` (with none, the environment's own template's demo, else travel). A host
+   `project`, `learning`, `mentoring`, `school` or `social` (with none, the environment's own template's demo, else travel). A host
    admin can also add a demo space to an environment from the host console; see "Add a demo space" below.
 
 What it creates:
 
-- One space, **Demo: Portugal** for the travel demo, a trip that starts about 45 days from the day you run it. Every date is
-  worked out from today. The other four are **Demo: The Salt Crown** (games), **Demo: Linden Bakery website**
-  (project), **Demo: Conversational Spanish** (learning) and **Demo: Zoe and Omar** (mentoring), each read
-  through its own template.
+- One space, **Demo (Travel): Portugal** for the travel demo, a trip that starts about 45 days from the day you run it. Every date is
+  worked out from today. The other six are **Demo (Gaming): The Salt Crown** (games), **Demo (Projects): Linden Bakery website**
+  (project), **Demo (Education): Conversational Spanish** (learning), **Demo (Mentoring): Noa and Omar** (mentoring),
+  **Demo (School): Class 7B** (school) and **Demo (Social): Friday hangout** (social), each read through its own template.
 - The travel demo's data in every module: Planner - Itinerary 76 objects, Places 37, Calendar 77 events, To-do 16, Polls 3, Budget 18,
   Research 4 and Chat 25 messages. It is invented; links go to `example.com`.
 - Invented demo people (the travel demo has three: `mia`, a moderator, `lee` and `sam`; each of the others has two to
