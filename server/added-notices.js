@@ -5,8 +5,8 @@
 // change calls one of these after the store call succeeded and hands each answer to moduleHooks.announce (server/index.js,
 // tellAdded). Each answer is { to: [key], title, body, href?, spaceId, group?, about }.
 //
-// Never told: the person who made the change (`by`), an agent, a host admin's stand-in, a demo account, an account that is
-// gone, and anyone about the Lobby. A bulk add is one notice per person.
+// Never told: the person who made the change (`by`), an agent, a host admin's stand-in, a demo account, or an account that
+// is gone. A bulk add is one notice per person.
 //
 // What a notice may say: the space's name goes only to a person who is a member of it now (added, role) or was one a moment
 // ago (taken off); never to anyone else. A taken-off notice carries no spaceId, so it is not dropped for being about a space
@@ -14,8 +14,6 @@
 //
 // `about`: { kind: 'added', space, change: 'added' | 'removed' } and { kind: 'role', space | null, role, on }.
 const { word: currentWord } = require('./words');
-
-const LOBBY = 'lobby';
 
 // May this account be told? `userByKey(key)` answers the account or null.
 function tellable(key, by, userByKey) {
@@ -25,7 +23,7 @@ function tellable(key, by, userByKey) {
   return u;
 }
 
-const spaceOk = (space) => Boolean(space) && space.id !== LOBBY && !space.isLobby;
+const spaceOk = (space) => Boolean(space);
 
 // The people who joined or left a space, one notice each. `before` and `after`: the member keys either side of the change.
 // `by`: the key of the person who did it (never told); `byName`: how to name them in the words.

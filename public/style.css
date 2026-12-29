@@ -8179,7 +8179,6 @@ body.in-space .sdk-banner[data-page-banner="template"], body:not(.in-space) .sdk
 .tpl-save { margin-top: 16px; }
 .tpl-own-words { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
 .tpl-own-words p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-.tf-lobby { margin-top: var(--space-2); }
 .tf-read { display: grid; margin: 0; }
 .tf-line { display: grid; grid-template-columns: minmax(8em, 14em) minmax(0, 1fr); gap: 4px 12px; padding: 8px 0; border-top: 1px solid var(--border); }
 .tf-line:first-child { border-top: none; }

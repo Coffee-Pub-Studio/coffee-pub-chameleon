@@ -41,14 +41,13 @@ export function hostConsoleUrl({ protocol = 'https:', hostname = '', port = '' }
   return `${protocol}//admin.${base}${port ? `:${port}` : ''}/`;
 }
 
-// The space switcher (decision 15): the spaces the viewer belongs to, in the space list's order, never an aside and
-// never the Lobby (Home's hidden backing, plan-home-lobby.md, decision 6: Home is reached by the Home link). Each
+// The space switcher (decision 15): the spaces the viewer belongs to, in the space list's order, never an aside. Each
 // says whether you are present there and how many are. `present` is the space you are present in (an aside's parent
 // when you are in an aside), or null. Present somewhere in the list, the last entry is Leave for that space
 // (plan-one-bar.md, step 5: `{ id, leave: true }`; the top bar's menu draws it last, and the space page leaves on a pick).
 export function switcherEntries({ spaces = [], users = [], present = null } = {}) {
   const out = spaces
-    .filter((s) => s && s.mine && !s.isAside && !s.isLobby) // the Lobby is Home itself (plan-home-lobby.md, step 2)
+    .filter((s) => s && s.mine && !s.isAside)
     .map((s) => ({
       id: s.id,
       name: s.name,
@@ -58,7 +57,7 @@ export function switcherEntries({ spaces = [], users = [], present = null } = {}
       people: users.filter((u) => isHere(u, s.id)).map((u) => ({ key: u.key, name: u.displayName || u.name || '' })),
     }));
   // Spaces I may enter but have not joined come after mine, to be joined from the menu (`join: true`).
-  for (const s of spaces) if (s && !s.mine && s.entry && !s.isAside && !s.isLobby) out.push({ id: s.id, name: s.name, icon: s.icon || 'folder', here: false, count: 0, people: [], join: true });
+  for (const s of spaces) if (s && !s.mine && s.entry && !s.isAside) out.push({ id: s.id, name: s.name, icon: s.icon || 'folder', here: false, count: 0, people: [], join: true });
   if (present && out.some((e) => e.here)) out.push({ id: present, leave: true });
   return out;
 }
@@ -93,7 +92,7 @@ export function seenWords(at, now = Date.now()) {
 // The left column's spaces (plan-left-nav-cards.md; public/left-column.js draws them through space-nav.js): from presence (the
 // person's spaces, `tone` and `hasImage` on each, who is where, the ones they may join or ask to enter) and their Today read
 // (`rows`, the `spaces` rows in attention order: needs, here, inCall, faces, visited; `needs`, the read's rows, for "late").
-// `list`: the person's own spaces (switcherEntries' rule: never an aside or the Lobby) in Today's order, each the plain data
+// `list`: the person's own spaces (switcherEntries' rule: never an aside) in Today's order, each the plain data
 // public/space-card.js draws ({ id, name, tone, mark, icon, needs, here, faces, inCall, status, seen, href }); `status` is the
 // cover card's line (spaceStatusWords' "Call live" or "2 late"; a "need you" is the card's own words), `seen` a deck row's.
 // `joins`: the spaces they may join, then those they may ask to enter, worded as the switcher's menu worded them. Pure.

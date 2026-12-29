@@ -394,7 +394,7 @@ try {
     const me = await call(server, 'GET', '/api/agent/me', A());
     ok(me, '/api/agent/me');
     assert.deepEqual(me.json.agent, { key: agent.key, name: 'Claude' });
-    assert.deepEqual(me.json.spaces, [{ id: S1, name: 'Camp' }], 'only its own spaces, never the Lobby');
+    assert.deepEqual(me.json.spaces, [{ id: S1, name: 'Camp' }], 'only its own spaces');
     assert.deepEqual([me.json.limits.reads.perMinute, me.json.limits.reads.perDay, me.json.limits.writes.perMinute, me.json.limits.writes.perDay], [60, 3000, 20, 300]);
     assert.ok(me.json.limits.reads.usedToday >= 1);
     assert.equal(me.json.expiresAt, made.json.expiresAt);
@@ -452,8 +452,8 @@ try {
     for (const leak of ['login', 'email', 'role', 'hash', 'token', 'link']) assert.ok(!raw.toLowerCase().includes(`"${leak}`), `no ${leak}`);
   });
 
-  await test('members: another space, the Lobby and an unknown space are 404; a person is refused', async () => {
-    for (const id of [S2, 'lobby', 'zzzz9999']) {
+  await test('members: another space and an unknown space are 404; a person is refused', async () => {
+    for (const id of [S2, 'zzzz9999']) {
       const r = await call(server, 'GET', `/api/spaces/${id}/members`, await P());
       assert.equal(r.status, 404, `members of ${id}: ${r.status}`);
       assert.match(r.json.error, /^no such /);
@@ -474,7 +474,7 @@ try {
       { module: 'todo', kind: 'task', id: 'envsecret1', scope: 'environment' },
       { module: 'todo', kind: 'task', id: 't1', scope: 'space', space: S2 },
       { module: 'todo', kind: 'task', id: 't1', scope: 'person' },
-      { module: 'todo', kind: 'task', id: 't1', scope: 'space', space: 'lobby' },
+      { module: 'todo', kind: 'task', id: 't1', scope: 'space', space: 'zzzz9999' },
     ]) {
       refused(await call(server, 'POST', `/api/spaces/${S1}/action`, { ...(await P()), body: { action: 'todo:linkTask', input: { task: t1, target } } }), 403, CANT, `a target at ${target.scope} ${target.space || ''}`);
       refused(await call(server, 'POST', `/api/spaces/${S1}/action`, { ...(await P()), body: { action: 'todo:createTask', input: { title: 'x', ref: target } } }), 403, CANT, `a ref at ${target.scope} ${target.space || ''}`);
@@ -499,7 +499,7 @@ try {
 
   await test('a space it is not in is the unknown space\'s 404; another scope is 403', async () => {
     const notFound = (r, what) => { assert.equal(r.status, 404, `${what}: ${r.status} ${r.text}`); assert.match(r.json.error, /^no such /); };
-    for (const id of [S2, 'lobby', 'zzzz9999']) {
+    for (const id of [S2, 'zzzz9999']) {
       notFound(await call(server, 'GET', `/api/spaces/${id}/actions`, await P()), `actions in ${id}`);
       notFound(await call(server, 'POST', `/api/spaces/${id}/action`, { ...(await P()), body: { action: 'todo:createTask', input: { title: 'x' } } }), `an action in ${id}`);
       notFound(await call(server, 'GET', `/api/modules/todo/data?scope=space&space=${id}`, await P()), `data in ${id}`);

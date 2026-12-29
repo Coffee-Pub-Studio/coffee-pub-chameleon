@@ -401,8 +401,6 @@ try {
     assert.deepEqual([long.status, long.json.error], [400, 'The welcome note is at most 4000 characters.']);
     const num = await call(single, null, 'PATCH', `/api/spaces/${id}`, { cookie: owner, body: { welcomeNote: 5 } });
     assert.deepEqual([num.status, num.json.error], [400, 'The welcome note is text.']);
-    const lobby = await call(single, null, 'PATCH', '/api/spaces/lobby', { cookie: owner, body: { welcomeNote: 'x' } });
-    assert.deepEqual([lobby.status, lobby.json.error], [400, 'The Lobby has no welcome note.']);
     assert.equal((await call(single, null, 'GET', W, { cookie: sam })).json.note.text, kept);
     // seen is per person and per space; a new text asks nobody again
     assert.equal((await call(single, null, 'POST', `${W}/seen`, { cookie: sam })).json.seen, true);
@@ -526,8 +524,6 @@ try {
       assert.deepEqual([r.status, r.json.error], [400, 'How many visits must be a whole number from 2 to 99.'], JSON.stringify(bad));
     }
     assert.notEqual((await call(single, null, 'GET', S, { cookie: owner })).json.space.description, 'not saved');
-    const lobby = await call(single, null, 'PATCH', '/api/spaces/lobby', { cookie: owner, body: { welcomeShow: 'off' } });
-    assert.deepEqual([lobby.status, lobby.json.error], [400, 'The Lobby has no welcome note.']);
     // a member's general view of the space never carries the choice
     const listed = (await call(single, null, 'GET', '/api/spaces', { cookie: sam })).json.spaces.find((x) => x.id === id);
     assert.ok(listed && !('welcomeShow' in listed) && !('welcomeEvery' in listed));
@@ -556,7 +552,6 @@ try {
     // the space's note is cleaned the same way, and a person's marks keep only space ids
     const attic = app.spaces.find((x) => x.id === keptSpace);
     attic.welcomeNote = { text: '<img src=x onerror=alert(1)>\n# H\n[j](javascript:alert(1)) kept', updatedAt: { evil: 1 }, by: ['x'] };
-    app.spaces.find((x) => x.id === 'lobby').welcomeNote = { text: 'never' };
     app.users.find((u) => u.login === 'sam').welcomeSpaces = { '../x': { v: 'abcdef012345' }, [keptSpace]: { v: 'abcdef012345', n: 3.5, evil: 1 }, zzzz9999: 'x', abcd1234: { v: '<script>', n: -4 } };
     attic.welcomeShow = 'sometimes';
     attic.welcomeEvery = 500;
@@ -569,7 +564,6 @@ try {
     const atticRead = await call(single, null, 'GET', `/api/spaces/${keptSpace}/welcome`, { cookie: await signIn(single, null, 'sam', 'member-password-1') });
     // a bad stored choice falls back to the defaults; the person's mark keeps a good version only (and it is not this text's)
     assert.deepEqual(atticRead.json, { note: { text: 'H\nj kept', updatedAt: null }, seen: false, guest: false, maxLength: 4000, how: 'once', every: 5, version: atticRead.json.version, show: true });
-    assert.ok(!('welcomeNote' in (await call(single, null, 'GET', '/api/spaces/lobby', { cookie: owner })).json.space), 'the Lobby keeps no note');
     await single.stop();
     app.settings.welcomeNote = { text: `<img src=x onerror=alert(1)>\n# H\n[j](javascript:alert(1)) ${'z'.repeat(20)}`, updatedAt: { evil: 1 }, by: ['x'] };
     fs.writeFileSync(file, JSON.stringify(app));

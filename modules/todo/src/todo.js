@@ -194,7 +194,7 @@
     for (const item of await host.storage.list('task:')) remember('own', item);
     if (!inSpace && info.context.scope === 'environment') {
       try {
-        for (const r of await host.spaces()) if (r.id !== 'lobby') spaceInfo.set(r.id, r); // the Lobby is not a trip: as in the Calendar
+        for (const r of await host.spaces()) spaceInfo.set(r.id, r);
         for (const item of await host.storage.list('task:', { scope: 'spaces' })) remember('spaces', item, item.spaceId);
       } catch (err) {
         // just the environment's own list

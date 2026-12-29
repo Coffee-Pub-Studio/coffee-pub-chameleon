@@ -55,7 +55,7 @@ The page reads and answers a request with these routes. Each needs a signed-in p
 
 | Route | What it does |
 |---|---|
-| `GET /api/oauth/requests/:id` | 200 `{ app: { name, returnsTo }, environment, mayApprove, agentsOn }`. `returnsTo` is the host of the return address. For an owner or the admin, with agents on, it also holds `kinds`, `agents` (each `{ key, name, kind, hasToken, connected }`), `spaces` (`{ id, name }`, never the Lobby), `lifetimes`, `defaultLifetime` and `form`, a one-time value made new each time the page is opened and tied to this session. |
+| `GET /api/oauth/requests/:id` | 200 `{ app: { name, returnsTo }, environment, mayApprove, agentsOn }`. `returnsTo` is the host of the return address. For an owner or the admin, with agents on, it also holds `kinds`, `agents` (each `{ key, name, kind, hasToken, connected }`), `spaces` (`{ id, name }`), `lifetimes`, `defaultLifetime` and `form`, a one-time value made new each time the page is opened and tied to this session. |
 | `POST /api/oauth/requests/:id/allow` | Body `{ form, agent, name?, kind?, spaces?, expires? }`. `agent` is `new` or the key of an existing agent; `name` and `kind` (`agent` or `setup`) go only with `new`; `spaces` is a list of space ids (a set-up agent takes none); `expires` is one of `lifetimes`. It makes or picks the agent, adds it to the spaces and ends its other way in. 200 `{ redirect }`, the return address with `code`, `state` and `iss`. |
 | `POST /api/oauth/requests/:id/deny` | Body `{ form }`. 200 `{ redirect }`, the return address with `error=access_denied`, `state` and `iss`. |
 

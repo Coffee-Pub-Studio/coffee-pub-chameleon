@@ -2,7 +2,7 @@
   "id": "travel",
   "name": "Travel",
   "description": "Plan trips for yourself, your family, your group, or your business.",
-  "version": 23,
+  "version": 24,
   "words": {
     "space": {
       "one": "trip",
@@ -11,10 +11,6 @@
   },
   "icons": {
     "home": "suitcase-rolling"
-  },
-  "lobby": {
-    "name": "Lobby",
-    "description": "Talk about your past trips and guide the trips of those around you."
   },
   "modules": {
     "travel": {

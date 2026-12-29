@@ -229,8 +229,10 @@ empty card: it makes a space, makes you one of its members, and opens it with Se
 Home has no chat and no column of module cards any more. Chat is in each space, and a module's own page is one click
 from a space's card (the module buttons on it).
 
-The Lobby is no longer a card or a place you enter. Everyone is still in it, behind the scenes, and it is still listed
-first on Manage's **Spaces** tab. Its row there wears the product's mark, not a picture, and has no **Edit** button.
+**The old Lobby.** Environments made before this version had a Lobby that everyone was in, hidden behind Home. If yours
+has one, it is now a space like any other: a card on Home and a row on Manage's **Spaces** tab. Everyone who had an account at the update is a
+member, and its bar shows Calendar and Chat; an owner can show the other modules, change its members, turn its guest
+link off, or delete it in **Set up**. Accounts made later are not in it until they are added. New environments have none.
 
 A space you are not a member of can still appear on Home: one open to anyone with an account shows a **Join** button, and one you may only ask to enter shows its picture, name and description with **Request access** (see "Who can enter" below).
 
@@ -375,8 +377,8 @@ The tabs, in this order, with your environment's words for them:
 - **Space** (named for the environment's word, such as **Trip**): the space's **Picture** (square; anything else is
   cropped to the middle), **Name**, **Description**, **Faces in the call** (what each person's tile shows while their
   camera is off: their own pictures, or their character pictures; see
-  [Participant and Character images](userguide-images.md)), **Template** (owners and the admin, not on the Lobby; see
-  "A space's own template" below), **Opens on** (owners and the admin, not on the Lobby: **Same as the template**,
+  [Participant and Character images](userguide-images.md)), **Template** (owners and the admin; see
+  "A space's own template" below), **Opens on** (owners and the admin: **Same as the template**,
   **Dashboard**, or one of the workspaces in the bar; while it follows the template a line says what that is, such as
   "Now: Conference."; see "What opens when you enter" above), **Launch link** and its **Link icon**, **In the published
   calendar** (shown only while an owner has the published calendar on; see "The published calendar (owner)" in
@@ -390,7 +392,7 @@ The tabs, in this order, with your environment's words for them:
     **Save**. A quick pick is kept as the colour it was when you picked it, so it does not change if the theme does.
     **Use the default** goes back to the colour Chameleon gave the space: one of the theme's eight, the same every
     time, which does follow a change of theme. Words laid over the colour stay readable whatever you pick. Everyone sees
-    the colour in the left column, on Home and on the Dashboard. The Lobby has none.
+    the colour in the left column, on Home and on the Dashboard.
 - **Members** (named for the environment's word for members, such as **Planners**): who belongs to the space,
   **Allow guests**, then **Generate invite link** and the guest link (**Turn on**, **Copy**, **New link**, **Turn
   off**). Members and **Allow guests** are saved with **Save**. The links work at once and are not part of it.
@@ -411,13 +413,13 @@ The tabs, in this order, with your environment's words for them:
   - **Layouts** (owners, the admin and moderators): one row for each layout the space can show, in the order the bar shows them. Each row has its name, a **pin** and two arrow buttons that carry only their icons (**Move up** and **Move down** are their names for a screen reader; no dragging, and a line announces "<name> moved to position N."). The pin has two states and is the one control for showing a tab: pinned is in the bar for everyone and nobody can hide it for themselves (a person who tries is told "The <owner> keeps this one in the bar."); not pinned is left to each person. The Workspace's stays pinned. The order is only the order; what opens is **Opens on**. It is part of **Save**. Everyone in the space sees the bar this makes; each person can hide more for themselves but cannot bring back what you hid.
   - **What a new person sees**: under **In the Workspace, a new person sees these open** is one line, read-only: what the space's template says the Workspace opens with (for example, "Whiteboard opens on the left, with Goals above Documents on the right."), and "This comes from the <space>'s template." To change it, give the space another template, or edit your own template's **Default Workspace** in Manage. **Stop using it** returns to the Workspace. After a first visit each person's own arrangement is remembered.
   - **Tabs** (everyone in the space, under **You**): **Remember the last tab I used**, one switch for you alone in this space. Off, every entry opens what the space opens on (see "What opens when you enter" below); on, entry opens the tab you last used. It is also in the tabs sheet a member opens from the tab bar, since a member has no Set up. A guest has no remembered tab.
-  - **Call** (every space but the Lobby and an aside; owners, the admin and moderators; on the **Space** tab, or **Settings** if there is none): **Join on entry** (**Join the call on entry** or **Do not join on entry**), **Position** (**Top of the column**, **Bottom of the column**, **Left of the chat**, **Right of the chat**, **Floating window**, **In the workspace**, **Its own window**) and **Layout** (**Grid**, **Strip**, **Focus**, **Spotlight**). Each starts at **Same as the template**, with a line under it saying what that is now ("Now: joins on entry."). Saved with **Save**. Joining on entry starts with the microphone and camera off. A person's own position and layout, picked in the call, win once they pick them.
+  - **Call** (owners, the admin and moderators; on the **Space** tab, or **Settings** if there is none): **Join on entry** (**Join the call on entry** or **Do not join on entry**), **Position** (**Top of the column**, **Bottom of the column**, **Left of the chat**, **Right of the chat**, **Floating window**, **In the workspace**, **Its own window**) and **Layout** (**Grid**, **Strip**, **Focus**, **Spotlight**). Each starts at **Same as the template**, with a line under it saying what that is now ("Now: joins on entry."). Saved with **Save**. Joining on entry starts with the microphone and camera off. A person's own position and layout, picked in the call, win once they pick them.
   - **AI** (while the AI Assistant is on and the space's template offers it; owners and the admin): **Use AI in this space** and **What AI may see**
     (tick **Same as the environment's choice** off to set what goes to the AI for this space alone, as described in
     [Modules](userguide-modules.md), "The AI Assistant"; **Let AI look things up** can be turned off for one space, but not
     on when the environment has it off). The switches under **What AI may see** sit at the right, with their words at
     the left.
-  - **Tags** (not on the Lobby): the space's shared tags, which every module that has tags uses (Documents, for one).
+  - **Tags**: the space's shared tags, which every module that has tags uses (Documents, for one).
     Each row has the tag's name (type a new one to rename it), a colour list (**Plain**, **Gold**, **Blue**, **Green**,
     **Teal**, **Purple**, **Red**, **Orange**, **Pink**) and **Delete**. These happen at once and do not wait for **Save**; a new name or colour shows on everything tagged, and deleting a tag takes it off everything.
     Only people with the **Rename, recolour and delete tags** right see the controls (moderators and owners by default;
@@ -427,9 +429,8 @@ The tabs, in this order, with your environment's words for them:
     module settings only. A file a module holds is deleted at once, not on **Save**. There is no longer a read-only
     list of modules on this tab: the switches are on the **Modules** tab.
 
-**Delete** (the last section of the **Space** tab) asks first, inside the panel: "Delete <name>? Its members stay in the Lobby." Choose
-**Delete** or **Keep**. It does not wait for **Save**. Afterwards you are on Home. The Lobby, Home's backing, has no
-Delete, no member list and no calendar switch.
+**Delete** (the last section of the **Space** tab) asks first, inside the panel: "Delete <name>? Its members keep their accounts." Choose
+**Delete** or **Keep**. It does not wait for **Save**. Afterwards you are on Home.
 
 Older settings addresses still work: `/spaces/<id>` (with `#space`, `#members` or `#modules`; `#modules` opens **Settings**, and `#show` opens **Modules**) and
 `/module-settings?space=<id>` take you to Set up on the same tab. The separate settings pages are gone.
@@ -442,8 +443,6 @@ By default a space is for its members only. **Who can enter**, on the **Members*
 - **All <environment> members**: everyone with an account in the environment sees the space on Home with **Join**. Choosing it makes them a member.
 - **Invited guests**: guests who come in by the space's guest link. On by default; off, the space's guest link is turned off and none can be made.
 - **Visiting guests**: guests who came in by the guest door ([Accounts](userguide-accounts.md), "Guests"). It needs **All <environment> members** (turning it on turns that on; turning that off turns this off) and works only while the host has the guest door on. While it is off at the host, the switch is dimmed with a line saying "The host has not turned guest sign-in on, so this does nothing yet."
-
-The Lobby, behind Home, is always for everyone and has none of these.
 
 **People can ask to come in** (a switch beside them) lets a person who cannot enter ask. A closed space with this off does not appear to them at all, and its address answers as if it did not exist. With it on they see the space's picture, name and description on Home and in the **Spaces** menu, with **Request access**.
 

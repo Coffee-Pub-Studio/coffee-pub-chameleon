@@ -257,7 +257,7 @@ try {
   // A page of a space (#1389): `space` is set when the page is made, a space the person is in, and never changes.
   const SPACE_SAY = `A booking page can belong only to a ${SPACE_ONE} you are in.`;
   const FIXED_SAY = `A booking page's ${SPACE_ONE} is set when it is made and can't be changed.`;
-  for (const [label, space] of [['one they are not in', other.id], ['the Lobby', 'lobby'], ['one that does not exist', 'nosuchspace'], ['not a string', 7], ['an empty id', '']]) {
+  for (const [label, space] of [['one they are not in', other.id], ['one that does not exist', 'nosuchspace'], ['not a string', 7], ['an empty id', '']]) {
     const r = await pat('POST', PAGES, { ...good, space });
     same([r.status, r.json], [400, { error: SPACE_SAY }], `a page for ${label}: 400 "${SPACE_SAY}"`);
   }
@@ -273,7 +273,7 @@ try {
   ok(listAll.length > 1 && listAll.some((x) => x.space === null), 'with no space asked, every page of the person is listed');
   same(listIn.map((x) => x.id), [SP.id], 'asked for a space, only that space\'s pages');
   same((await pat('GET', `${PAGES}?space=${second.id}`)).json, { pages: [] }, 'a space they are in with no pages: none');
-  for (const [label, q] of [['one they are not in', other.id], ['the Lobby', 'lobby'], ['one that does not exist', 'nosuchspace']]) {
+  for (const [label, q] of [['one they are not in', other.id], ['one that does not exist', 'nosuchspace']]) {
     const r = await pat('GET', `${PAGES}?space=${q}`);
     same([r.status, r.json], [400, { error: SPACE_SAY }], `pages of ${label}: 400`);
   }

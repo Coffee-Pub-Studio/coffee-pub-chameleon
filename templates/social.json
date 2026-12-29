@@ -2,7 +2,7 @@
   "id": "social",
   "name": "Social",
   "description": "Just a place to hang out, chat, and maybe doodle.",
-  "version": 2,
+  "version": 3,
   "words": {
     "space": {
       "one": "room",
@@ -19,10 +19,6 @@
   },
   "icons": {
     "home": "users"
-  },
-  "lobby": {
-    "name": "Lobby",
-    "description": "A place to hang out and get to know other maybe not in one of your normal rooms."
   },
   "modules": {
     "chat": {},

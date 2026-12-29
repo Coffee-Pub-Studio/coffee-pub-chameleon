@@ -5,7 +5,7 @@
  * Against a throwaway seeded server with Kyoto on a template that adds a reaction (a unicorn):
  *   - GET /api/presence with the access key and no space holds the environment's list (what a reader with no space gets);
  *   - the same with ?space=<Kyoto> holds the list with the unicorn after it; the rest of the answer is the same shape;
- *   - ?space= of the Lobby, an unknown id or a space the viewer may not enter keeps the environment's list;
+ *   - ?space= of an unknown id or a space the viewer may not enter keeps the environment's list;
  *   - source: the stream view looks a reaction up in a Map (an id such as "toString" is none), asks for its space's list,
  *     and host.presence.get passes the space on.
  * A real OBS source and a real call need LiveKit and are not checked here.
@@ -62,8 +62,8 @@ try {
     assert.deepEqual(ids(kyoto), [...env, 'unicorn-x']);
     assert.deepEqual(Object.keys(kyoto.json).sort(), Object.keys(plain.json).sort());
   });
-  await test('the other space, the Lobby and an unknown id keep the environment\'s list', async () => {
-    for (const id of [ctx.trip, 'lobby', 'nope']) assert.deepEqual(ids(await asId(id)), env, id);
+  await test('the other space and an unknown id keep the environment\'s list', async () => {
+    for (const id of [ctx.trip, 'nope']) assert.deepEqual(ids(await asId(id)), env, id);
   });
 } finally {
   if (server) await stopServer(server);

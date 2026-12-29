@@ -316,13 +316,13 @@ function mountBooking(app, deps) {
     external: store.externalCalendarsOf(user.key).map((c) => c.id),
     spaceOk: (id) => {
       const space = store.spaceById(id);
-      return Boolean(space && !space.isLobby && userIsIn(user, space));
+      return Boolean(space && userIsIn(user, space));
     },
     spacesSay: `${word('space', { many: true, cap: true })} that block time must be ${word('space', { many: true })} you are in.`,
     spaceSay: `A booking page can belong only to ${word('space', { a: true })} you are in.`,
     spaceFixed: `A booking page's ${word('space')} is set when it is made and can't be changed.`,
   });
-  // The space an ask names (`?space=`), or null for none; throws one sentence for one the person is not in, or the Lobby.
+  // The space an ask names (`?space=`), or null for none; throws one sentence for one the person is not in.
   function askedSpace(req, own) {
     const raw = req.query.space;
     if (raw === undefined) return null;

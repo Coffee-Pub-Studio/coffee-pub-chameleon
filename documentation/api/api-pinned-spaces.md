@@ -8,7 +8,7 @@ Every error is `{ "error": "<sentence>" }`. Every answer is never cached (`Cache
 
 ## The list
 
-`pinnedSpaces` is an ordered list of space ids on the person's own record, oldest pin first, at most three. It is left off while empty and never on an agent. When the server loads, anything that is not a space id, a repeat, the Lobby and anything past three is dropped.
+`pinnedSpaces` is an ordered list of space ids on the person's own record, oldest pin first, at most three. It is left off while empty and never on an agent. When the server loads, anything that is not a space id, a repeat and anything past three is dropped.
 
 - It is in no other person's answer: the person's record in `GET /api/me`, the listing of people and an owner's view of a person do not carry it.
 - Deleting a space takes its id out of every person's list; deleting the person deletes the list with the record.
@@ -34,7 +34,7 @@ One space per call, not the whole list, so a page left open in another tab canno
 | 401 | No session | `sign in first` |
 | 403 | A guest, on any of the three | `Guests can't pin spaces.` |
 | 403 | An agent's token: the routes are not on the agents' list | `An agent can't do that.` |
-| 403 | `PUT` for a space the person is not in, the Lobby, an aside or an id that is nothing | `You can only pin spaces you are in.` |
+| 403 | `PUT` for a space the person is not in, an aside or an id that is nothing | `You can only pin spaces you are in.` |
 | 409 | `PUT` for a fourth space | `You can pin 3 spaces. Unpin one first.` |
 
 A refusal changes nothing.

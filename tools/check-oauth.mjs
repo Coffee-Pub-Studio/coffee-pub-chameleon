@@ -423,7 +423,7 @@ try {
       assert.equal(v.json.environment, envName);
       assert.equal(v.json.agentsOn, true);
       assert.deepEqual(v.json.kinds, ['agent'], 'no set-up kind on this server');
-      assert.ok(v.json.spaces.some((s) => s.id === S1) && !v.json.spaces.some((s) => s.id === 'lobby'), 'its spaces, never the Lobby');
+      assert.ok(v.json.spaces.some((s) => s.id === S1), 'its spaces');
       assert.deepEqual(v.json.lifetimes, ['30d', '60d', '90d', '1y', 'never']);
       assert.equal(v.json.defaultLifetime, '30d');
       assert.match(v.headers['content-security-policy'], /frame-ancestors 'none'/);
@@ -642,7 +642,7 @@ try {
     assert.equal(person.json.error, 'That account is not an agent.');
     const extra = await call(server, 'POST', `/api/oauth/requests/${requestId}/allow`, { cookie: admin, body: { form: v.form, agent: agent.key, spaces: [], scope: 'everything' } });
     assert.equal(extra.status, 400, 'the app\'s request never chooses: no other field');
-    assert.equal((await call(server, 'POST', `/api/oauth/requests/${requestId}/allow`, { cookie: admin, body: { form: v.form, agent: agent.key, spaces: ['lobby'] } })).status, 404, 'never the Lobby');
+    assert.equal((await call(server, 'POST', `/api/oauth/requests/${requestId}/allow`, { cookie: admin, body: { form: v.form, agent: agent.key, spaces: ['zzzz9999'] } })).status, 404, 'never an id no space has');
     assert.equal((await call(server, 'POST', `/api/oauth/requests/${requestId}/allow`, { cookie: admin, body: { form: v.form, agent: agent.key, spaces: [], expires: '5y' } })).status, 400, 'a lifetime of the list');
     const r = await call(server, 'POST', `/api/oauth/requests/${requestId}/allow`, { cookie: admin, body: { form: v.form, agent: agent.key, spaces: [S2] } });
     ok(r, 'allowed for the existing agent');

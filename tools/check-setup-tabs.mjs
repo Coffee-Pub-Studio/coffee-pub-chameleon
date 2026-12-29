@@ -264,7 +264,7 @@ try {
     await sleep(300);
     const ask = await tab.eval(`(() => { const a = document.querySelector('#space-setup .action-bar-delete-ask'); return { shown: Boolean(a && !a.hidden && a.getClientRects().length), text: a?.querySelector('.action-bar-delete-text')?.textContent, focus: document.activeElement.id }; })()`);
     assert.equal(ask.shown, true, 'the question shows in the bar');
-    assert.match(ask.text, /^Delete .+\? Its .+ stay in the Lobby\.$/);
+    assert.match(ask.text, /^Delete .+\? Its .+ keep their accounts\.$/);
     assert.equal(ask.focus, 'setup-delete-keep', 'the keyboard on Keep, the safe answer');
     await tab.key('Escape');
     await sleep(300);
@@ -820,14 +820,8 @@ try {
     assert.equal(await home.eval(`Boolean(document.querySelector('#setup')?.getClientRects().length)`), false, 'Home has no Set up button');
   });
 
-  await test('Delete: the Lobby has none, and a moderator has none', async () => {
-    // The Lobby is Home and has no Set up panel to open (plan-home-lobby.md, step 2): no Set up button, no Delete anywhere.
-    // The panel's own guard is read as code: the bar is given Delete only for an owner outside the Lobby.
-    const lobby = await open('/#join=lobby', 'admin', 1280);
-    await lobby.waitFor('#whoami-link');
-    await sleep(1200);
-    assert.equal(await lobby.eval(`Boolean(document.querySelector('#setup')?.getClientRects().length) || Boolean(document.getElementById('setup-delete')?.getClientRects().length)`), false, 'the Lobby has no Set up and no Delete');
-    assert.match(fs.readFileSync(new URL('../public/space-setup.js', import.meta.url), 'utf8'), /const mayDelete = state\.owner && !space\.isLobby;/, 'the panel gives the bar no Delete in the Lobby or for a moderator');
+  await test('Delete: a moderator has none, in any space', async () => {
+    assert.match(fs.readFileSync(new URL('../public/space-setup.js', import.meta.url), 'utf8'), /const mayDelete = state\.owner;/, 'the panel gives the bar Delete for an owner only');
     const mod = await inSpace('mia', 1280);
     await openSetup(mod);
     const m = await mod.eval(`({ spaceTab: Boolean(document.getElementById('setup-tab-details')), spaceContent: Boolean(document.getElementById('setup-content-details')), del: Boolean(document.getElementById('setup-delete')?.getClientRects().length), tabs: [...document.querySelectorAll('#setup-tabs .sdk-place-item')].filter((t) => !t.hidden).map((t) => t.dataset.tab) })`);

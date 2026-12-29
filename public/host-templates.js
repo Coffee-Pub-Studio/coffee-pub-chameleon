@@ -218,7 +218,6 @@ const COMPARE_FIELDS = () => [
   ['words', 'Words'],
   ['home', 'Home page'],
   ['icons', 'Home Icon'],
-  ['lobby', 'Lobby'],
   ['modules', word('module', { many: true, cap: true })],
   ['call', 'Call'],
   ['workspace', 'Default Workspace'],

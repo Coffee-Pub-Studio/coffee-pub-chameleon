@@ -31,7 +31,6 @@ const test = async (name, fn) => {
 
 // --- the rule on its own ------------------------------------------------------------------------------------------
 {
-  const lobby = { id: 'lobby', members: ['mem', 'out'], isLobby: true };
   const cases = [
     // [viewer, space, expected]
     [{ key: 'own', owner: true }, sp('aaaa'), true],
@@ -41,7 +40,10 @@ const test = async (name, fn) => {
     [{ key: 'out' }, sp('aaaa', 'bogus'), false],
     [{ key: 'out' }, sp('aaaa', 'accounts'), true],
     [{ key: 'out' }, sp('aaaa', 'guests'), true],
-    [{ key: 'out' }, lobby, true],
+    // The old Lobby is a space like any other (plan-lobby-retire.md, step 2): its members, and nobody else.
+    [{ key: 'mem' }, sp('lobby'), true],
+    [{ key: 'out' }, sp('lobby'), false],
+    [{ key: 'own', owner: true }, sp('lobby'), true],
     [{ guestSpace: 'aaaa' }, sp('aaaa'), true],
     [{ guestSpace: 'aaaa' }, sp('bbbb', 'guests'), false],
     [{ guestSpace: 'aaaa' }, sp('bbbb', 'accounts'), false],
@@ -59,7 +61,7 @@ const test = async (name, fn) => {
   });
   await test('openSpaceView tells no people', () => {
     const v = openSpaceView({ ...sp('aaaa', 'accounts', ['mem', 'x']), hasImage: true, description: 'd', guestToken: 'secret', budget: { amount: 1 } });
-    assert.deepEqual(Object.keys(v).sort(), ['description', 'entry', 'hasImage', 'id', 'isLobby', 'members', 'name', 'tone']);
+    assert.deepEqual(Object.keys(v).sort(), ['description', 'entry', 'hasImage', 'id', 'members', 'name', 'tone']);
     assert.deepEqual(v.members, []);
     assert.equal(v.tone, spaceTone(v), 'its colour, as the switcher draws it (server/tints.js)');
   });
@@ -159,7 +161,6 @@ try {
     assert.equal((await call('GET', `/api/spaces/${inv}`, { token: admin })).json.space.entry, undefined, 'invited is stored as nothing');
     const bad = await call('PATCH', `/api/spaces/${inv}`, { token: admin, body: { entry: 'everyone' } });
     assert.equal(bad.status, 400);
-    assert.equal((await call('PATCH', '/api/spaces/lobby', { token: admin, body: { entry: 'accounts' } })).status, 400);
   });
 
   await test('PATCH entry: owners and the admin only; a moderator and a member are refused', async () => {
@@ -181,7 +182,8 @@ try {
     for (const who of ['mod', 'member']) for (const id of [inv, acc, gst]) assert.ok((await ids(who)).includes(id), `${who} sees ${id}`);
     const out = await ids('outsider');
     assert.ok(!out.includes(inv), 'the outsider is not told of the closed one');
-    assert.ok(out.includes(acc) && out.includes(gst) && out.includes('lobby'));
+    assert.ok(out.includes(acc) && out.includes(gst));
+    assert.ok(!out.includes('lobby'), 'a new environment has no Lobby');
     const rec = (await call('GET', '/api/spaces', { token: T.outsider })).json.spaces.find((s) => s.id === acc);
     assert.deepEqual(rec.members, []);
     assert.equal(rec.guestToken, undefined);
@@ -277,7 +279,6 @@ try {
     const closed = await call('POST', `/api/spaces/${inv}/join`, { token: T.outsider });
     assert.equal(closed.status, 404);
     assert.equal(closed.json.error, unknown.json.error);
-    assert.equal((await call('POST', '/api/spaces/lobby/join', { token: T.outsider })).status, 400);
     assert.equal((await call('POST', `/api/spaces/${acc}/join`, {})).status, 401);
     // a member of the closed space joining it is an owner-or-member already: 200 without change
     assert.equal((await call('POST', `/api/spaces/${acc}/join`, { token: T.member })).status, 200);

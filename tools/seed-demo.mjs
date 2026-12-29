@@ -96,8 +96,8 @@ export async function runSeed({ base, login = 'admin', adminPassword, today, say
   const current = ((await ok('admin', 'GET', '/api/settings')).settings.template || {}).id || null;
   const templateId = demo || (current && DEMOS.some((d) => d.id === current) ? current : 'travel');
   if (!current) {
-    // Switching the whole environment is only for a fresh one: refused when it already has spaces of its own (the Lobby aside).
-    const own = ((await ok('admin', 'GET', '/api/spaces')).spaces || []).filter((sp) => !sp.isLobby && sp.id !== 'lobby');
+    // Switching the whole environment is only for a fresh one: refused when it already has spaces of its own.
+    const own = ((await ok('admin', 'GET', '/api/spaces')).spaces || []);
     const w = (brand.json.words && brand.json.words.space) || {};
     if (own.length) throw new SeedError(`This environment has no template and already has ${own.length === 1 ? (w.a || 'a space') : `${own.length} ${w.many || 'spaces'}`} of its own, so the seeder will not switch it to the ${templateId} template. Switch its template yourself first, or use a fresh data folder.`);
     await ok('admin', 'PATCH', '/api/settings', { template: templateId });

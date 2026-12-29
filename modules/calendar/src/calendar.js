@@ -42,7 +42,6 @@
   // (this space, or the environment on its page -- the frame's own context),
   // 'environment' (shown read-only in a space) or 'spaces' (another space's, on the environment page).
   const events = new Map();
-  const LOBBY = 'lobby'; // the Lobby's id: not a space of the viewer's trips
   const spaceInfo = new Map(); // space id -> { id, name, icon, svg, write }, on the environment page
   const hiddenSpaces = new Set(); // spaces filtered out on the environment page
   let hideOwn = false; // as a part: the page's filter has the environment's own events off
@@ -225,8 +224,7 @@
     } else if (info.context.scope === 'environment') {
       // Every space the viewer belongs to that has the calendar on.
       try {
-        // The Lobby is not a trip: the destination's filter and the To-do leave it out, so does this.
-        for (const r of await host.spaces()) if (r.id !== LOBBY) spaceInfo.set(r.id, r);
+        for (const r of await host.spaces()) spaceInfo.set(r.id, r);
         for (const item of await host.storage.list('event:', { scope: 'spaces' })) if (spaceInfo.has(item.spaceId)) remember('spaces', item, item.spaceId);
       } catch (err) {
         // no spaces is fine: just the environment's own events
@@ -237,7 +235,7 @@
   function applyChange(e) {
     if (!e.key.startsWith('event:')) return false;
     if (e.scope === 'environment' && inSpace && !showsEnvironment) return false; // not shown here: a part in a space
-    if (e.scope === 'spaces' && !spaceInfo.has(e.spaceId)) return false; // the Lobby, or a space this page does not list
+    if (e.scope === 'spaces' && !spaceInfo.has(e.spaceId)) return false; // a space this page does not list
     const scope = e.scope === 'spaces' ? 'spaces' : e.scope === 'environment' && inSpace ? 'environment' : 'here';
     const id = e.key.slice(6);
     if (e.deleted) { events.delete(keyOf(scope, id, e.spaceId)); pairInfo.delete(keyOf(scope, id, e.spaceId)); }
@@ -967,11 +965,11 @@
   });
 
   // --- the list of booking pages ---
-  // The spaces the person is in (host.spaces), read once: the form's "what blocks your time" ticks and this space's name. The Lobby is not one.
+  // The spaces the person is in (host.spaces), read once: the form's "what blocks your time" ticks and this space's name.
   let bookingSpacesAsked = null;
   function bookingSpaces() {
     if (!bookingSpacesAsked) {
-      bookingSpacesAsked = host.spaces().then((list) => (Array.isArray(list) ? list : []).filter((r) => r && r.id && r.id !== LOBBY).map((r) => ({ id: String(r.id), name: String(r.name || '') }))).catch(() => []);
+      bookingSpacesAsked = host.spaces().then((list) => (Array.isArray(list) ? list : []).filter((r) => r && r.id).map((r) => ({ id: String(r.id), name: String(r.name || '') }))).catch(() => []);
     }
     return bookingSpacesAsked;
   }

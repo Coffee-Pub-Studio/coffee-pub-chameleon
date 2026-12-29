@@ -900,7 +900,7 @@ function migrationCheck() {
       assert.equal(fs.readFileSync(path.join(dir, 'app.json'), 'utf8'), '\u0000');
       const fresh = path.join(base, 'fresh-unreadable-check');
       assert.deepEqual(names.migrateEnvironment(fresh, { log: quiet }), names.ENVIRONMENT_PARTS.map((p) => p.id), 'a missing app.json is a new environment');
-      assert.ok(new Store(fresh).spaces.length > 0);
+      assert.ok(Array.isArray(new Store(fresh).spaces));
     });
 
     test('a new directory records its parts as run, moving nothing', () => {
@@ -911,7 +911,7 @@ function migrationCheck() {
       assert.deepEqual(record.migrations.map((m) => [m.id, m.moved]), [['names-frame-check', []]]);
       assert.equal(fs.existsSync(path.join(dir, 'pre-names')), false);
       const store = new Store(dir);
-      assert.equal(store.spaces.length > 0, true, 'Store still builds a whole app.json around the record');
+      assert.deepEqual(store.spaces, [], 'Store still builds a whole app.json around the record');
       assert.deepEqual(names.recordedParts(JSON.parse(fs.readFileSync(path.join(dir, 'app.json'), 'utf8'))), ['names-frame-check']);
       const empty = path.join(base, 'fresh-no-parts');
       assert.deepEqual(names.migrateEnvironment(empty, { log: quiet }), names.ENVIRONMENT_PARTS.map((p) => p.id));

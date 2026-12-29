@@ -143,8 +143,8 @@ test('the Set up panel: Save and Cancel are the panel\'s bar, not the top bar\'s
   assert.ok(!/setup-row-done|setup-row-cancel|<button[^>]*>\s*(Done|Cancel)\s*<\/button>/.test(setup), 'no row-edit Done or Cancel button (the phases\' Done is a switch, not a button)');
   assert.match(setup, /<input type="checkbox" class="sdk-switch" role="switch" data-phase-done=/, 'the phases\' Done is a switch');
   assert.match(setup, /ids: \{ save: 'setup-save', cancel: 'setup-cancel-button', delete: 'setup-delete', deleteYes: 'setup-delete-yes', deleteKeep: 'setup-delete-keep' \}/);
-  // Delete is the bar's slot (plan-settings-cleanup.md, decision 2), given only to an owner outside the Lobby; no Delete section.
-  assert.match(setup, /const mayDelete = state\.owner && !space\.isLobby;/);
+  // Delete is the bar's slot (plan-settings-cleanup.md, decision 2), given only to an owner; no Delete section.
+  assert.match(setup, /const mayDelete = state\.owner;/);
   assert.match(setup, /deleteLabel: `Delete \$\{spaceWord\(\)\}`/, 'the button says what it deletes, in the template\'s word: "Delete trip", "Delete space"');
   assert.match(setup, /\.\.\.\(mayDelete \? \{ onDelete: \(\) => deleteSpace\(\),/);
   assert.ok(!/dangerSectionHtml|setup-delete-confirm/.test(setup), 'no Delete section or its own confirm');

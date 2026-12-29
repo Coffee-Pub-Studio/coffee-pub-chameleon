@@ -106,7 +106,6 @@ const PRESENCE = {
     { id: 's', name: 'The Salt Crown', mine: true, tone: '#00796b' },
     { id: 'p', name: 'Portugal', mine: true, tone: '#2a62b0' },
     { id: 'q', name: 'Quiet studio', mine: true, tone: '#ad3a78' },
-    { id: 'lobby', name: 'Lobby', mine: true, isLobby: true },
     { id: 'aside1', name: 'Aside', mine: true, isAside: true },
     { id: 'open1', name: 'Open hall', mine: false, entry: true, tone: '#2e7d32' },
     { id: 'ask1', name: 'Board', request: 'request', tone: '#b3372b' },
@@ -123,7 +122,7 @@ const ROWS = [
   { id: 'p', needs: 0, here: 0, inCall: 0, visited: '2026-12-20T18:00:00' },
 ];
 
-test('the projects: the person\'s own, in Today\'s order, never the Lobby or an aside; their colour, picture, line, seen line and where they go', () => {
+test('the projects: the person\'s own, in Today\'s order, never an aside; their colour, picture, line, seen line and where they go', () => {
   const { columnSpaces, seenWords } = primary;
   const { list, joins } = columnSpaces({ ...PRESENCE, rows: ROWS, needs: [{ why: 'overdue', space: { id: 'k' } }], now: NOW });
   assert.deepEqual(list.map((p) => p.id), ['k', 'l', 's', 'p', 'q'], 'Today\'s order, then the rest as presence lists them');

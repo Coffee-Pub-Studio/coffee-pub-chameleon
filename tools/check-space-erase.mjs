@@ -37,13 +37,16 @@ function leftovers(dir, id) {
 }
 
 // Part 1: the environment.
-{
+// Twice: a space made today, and the old Lobby, whose id is `lobby` (plan-lobby-retire.md, step 3).
+for (const asId of [null, 'lobby']) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-space-erase-'));
   const env = buildEnvironment(dir, { log: () => {} });
   const { store } = env;
   const ann = store.addUser({ login: 'ann', displayName: 'Ann', role: 'owner', password: 'memberpass1234' });
   const bo = store.addUser({ login: 'bo', displayName: 'Bo', role: 'member', password: 'memberpass1234' });
-  const gone = store.addSpace({ name: 'Doomed', members: [bo.key], creator: ann.key }).id;
+  const doomed = store.addSpace({ name: 'Doomed', members: [bo.key], creator: ann.key }).id;
+  const gone = asId || doomed;
+  store.data.spaces.find((x) => x.id === doomed).id = gone;
   const kept = store.addSpace({ name: 'Kept', members: [bo.key], creator: ann.key }).id;
   const MOD = 'notes';
   const fill = (id) => {
@@ -117,7 +120,6 @@ function leftovers(dir, id) {
   assert.ok(store.spaceById(gone), 'and the space is still there to delete again');
   env.moduleUploads.forgetSpace = was;
 
-  assert.throws(() => eraseSpace(env, 'lobby'), (e) => e.status === 400 && /Lobby/.test(e.message), 'the Lobby cannot be deleted');
   assert.throws(() => eraseSpace(env, 'nosuch1'), (e) => e.status === 404, 'a space that is not there is a 404');
 
   const done = eraseSpace(env, gone);
@@ -248,7 +250,7 @@ try {
   assert.ok(!fs.existsSync(upDir), 'the deleted space\'s uploads are gone');
   assert.equal((await call('GET', `/api/spaces/${spaceC}`, { token: olive })).status, 404);
   assert.equal((await call('DELETE', `/api/spaces/${spaceC}`, { token: olive })).status, 404, 'deleting it again is a 404');
-  assert.equal((await call('DELETE', '/api/spaces/lobby', { token: admin })).status, 400, 'the Lobby stays');
+  assert.equal((await call('DELETE', '/api/spaces/lobby', { token: admin })).status, 404, 'a new environment has no Lobby to delete');
   console.log('check-space-erase: ok');
 } finally {
   await new Promise((resolve) => { if (child.exitCode !== null) return resolve(); child.once('exit', resolve); child.kill('SIGTERM'); });

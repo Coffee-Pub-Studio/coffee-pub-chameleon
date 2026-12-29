@@ -2,7 +2,7 @@
 /*
  * check-space-create.mjs -- who is in a new space, and the Home cards (GitHub #239, #225, #226).
  * The creator becomes a member of the space they make (every path: the store and POST /api/spaces), once, with the
- * members asked for kept; the Lobby is untouched. The host admin's stand-in (hostAdmin: true) is the one creator that does
+ * members asked for kept. The host admin's stand-in (hostAdmin: true) is the one creator that does
  * not join (#334), and can still be added on purpose. A member may make one too and is then its moderator (Thomas, 2026-11-23).
  * The Home card is one button by role, named for the space, with no
  * pop-out button. The routes run against a throwaway server.
@@ -112,7 +112,7 @@ try {
   assert.deepEqual(r.json.space.members, [mia, olive], 'the members asked for are kept, plus the creator');
   r = await call('POST', '/api/spaces', { token: owner, body: { name: 'Twice', members: [olive, mia] } });
   assert.deepEqual(r.json.space.members, [olive, mia], 'a creator already listed is not added twice');
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dataDir, 'app.json'), 'utf8').toString()).spaces?.find?.((x) => x.id === 'lobby')?.members ?? [], [], 'the stored Lobby is untouched');
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dataDir, 'app.json'), 'utf8')).spaces.map((x) => x.name), ['Trip', 'Admin trip', 'With Mia', 'Twice'], 'and only the spaces asked for are made');
   // A member may add one too (Thomas, 2026-11-23), and is its member and its moderator; an owner-only field is refused.
   const miaToken = await signIn('mia', 'memberpass1234');
   r = await call('POST', '/api/spaces', { token: miaToken, body: { name: 'Mine', members: [] } });

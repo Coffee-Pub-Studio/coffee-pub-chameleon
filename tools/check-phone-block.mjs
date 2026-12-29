@@ -81,7 +81,7 @@ test('Travel and Projects carry the approved content, valid against the real man
   }
 });
 
-test('lookOf answers it per space, live; the Lobby, Home and a space on none read {}', () => {
+test('lookOf answers it per space, live; Home and a space on none read {}', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'check-phone-block-'));
   try {
     const store = new Store(tmp);
@@ -94,7 +94,6 @@ test('lookOf answers it per space, live; the Lobby, Home and a space on none rea
     assert.equal(store.lookOf(work.id).phone.lead, 'needs');
     assert.deepEqual(store.lookOf(work.id).phone.hide, ['whiteboard', 'stream']);
     assert.deepEqual(store.lookOf(games.id).phone, {}, 'a template with no block');
-    assert.deepEqual(store.lookOf('lobby').phone, store.lookOf(null).phone, 'the Lobby reads the environment\'s');
     // a copy: changing the answer never changes the template
     store.lookOf(trip.id).phone.bar.push('x');
     assert.equal(templates.get('travel').phone.bar.length, 4);

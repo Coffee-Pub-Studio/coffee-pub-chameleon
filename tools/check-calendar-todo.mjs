@@ -12,7 +12,7 @@
 //   5. The status bar keeps the To-do's "overdue" beside the calendar's items.
 //   6. The feedback fixes: the chosen day's focus ring reads 3 to 1 against the page and its fill, in each mode; today wears a ring in
 //      each mode; the Undo notice is inside the To-do's box and off the status bar; a guest's copy wears its icon; the Filters
-//      list has no Lobby; Polls and the To-do count alike; the notes' words.
+//      list has every space the person is in; Polls and the To-do count alike; the notes' words.
 //   7. The Calendar's page in a frame (a docked Calendar), in the page and in a sandbox frame, stacked (880, 600) and beside (1280):
 //      Week, Day and Month keep their height, two samples 2 s apart within 1 px (the week once grew without end).
 import fs from 'node:fs';
@@ -68,7 +68,7 @@ async function key(tab, k) {
   await tab.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k, windowsVirtualKeyCode: KEYS[k] }, tab.sid);
 }
 
-// Source rules that need no browser: one count style, the notes' words, the Lobby left out.
+// Source rules that need no browser: one count style, the notes' words, no space left out.
 function sourceRules() {
   const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
   const polls = read('modules/polls/src/polls.js');
@@ -78,7 +78,7 @@ function sourceRules() {
   ok(/count: openCount/.test(todo), 'the To-do counts with the count option');
   ok(/The length and All day are set by the/.test(cal), "a copy's editor note says what the original sets");
   ok(/'Nothing this day\.'/.test(cal), "an empty day reads 'Nothing this day.'");
-  ok(/r\.id !== LOBBY/.test(cal) && /r\.id !== 'lobby'/.test(todo), "neither the Calendar's nor the To-do's list of spaces has the Lobby");
+  ok(!/lobby/i.test(cal) && !/lobby/i.test(todo), "the Calendar's and the To-do's lists of spaces leave none out");
   ok(/id="f-summary"/.test(read('modules/todo/src/todo.html')) && /summaryHtml\(t\)/.test(todo), 'a read-only task opens a summary');
 }
 
@@ -207,10 +207,9 @@ async function main() {
         // today wears a ring in both modes (not transparent)
         const todayRing = await tab.eval(`getComputedStyle(document.querySelector('#dest-main .dest-part-root').shadowRoot.querySelector('.sdk-cal-cell.is-today')).boxShadow`);
         ok(/inset/.test(todayRing) && !/^rgba\(0, 0, 0, 0\)/.test(todayRing), `${mode}: today wears a visible ring`, todayRing);
-        // the Filters list leaves the Lobby out
+        // the Filters list has the person's spaces
         const filterWords = await tab.eval(`(async () => { const b = document.querySelector('#dest-frame .mf-toolbar .mf-filters button, #dest-frame .mf-toolbar .mf-filters'); b.click(); await new Promise((r) => setTimeout(r, 600)); const t = [...document.querySelectorAll('.sdk-menu, [role="menu"]')].map((m) => m.textContent).join(' | '); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return t; })()`);
         ok(/Lisbon|Kyoto|Tasks due/.test(filterWords), `${mode}: the Filters list opened`, filterWords.slice(0, 120));
-        ok(!/Lobby/.test(filterWords), `${mode}: the Filters list leaves the Lobby out`, filterWords.slice(0, 160));
         // the To-do panel: the overdue date, and the status bar keeping "overdue"
         await tab.click('[data-key="switch:dest-panel:panel:todo"]');
         await sleep(1500);

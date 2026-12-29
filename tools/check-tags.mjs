@@ -710,7 +710,7 @@ try {
     assert.equal(other.status, 200, 'it is counted per person');
   });
 
-  await test('200 to a list is a 409; the Lobby and an aside\'s id have no such list', async () => {
+  await test('200 to a list is a 409; an aside\'s id has no such list', async () => {
     const U = (await call('POST', '/api/spaces', { cookie: admin, body: { name: 'Big list', members: [pat.key] } })).json.space.id;
     const Q = `/api/spaces/${U}/tags`;
     for (let i = 0; i < 200; i += 1) {
@@ -790,8 +790,6 @@ try {
     assert.equal((await request(hosted, 'beta', 'PATCH', `/api/spaces/${sb}/tags/${tag.json.tag.id}`, { cookie: beta, body: { name: 'mine-now' } })).status, 404, 'alpha\'s tag id is not a tag in beta');
     assert.equal((await request(hosted, 'beta', 'DELETE', `/api/spaces/${sb}/tags/${tag.json.tag.id}`, { cookie: beta })).status, 404);
     assert.equal((await request(hosted, 'beta', 'PATCH', `/api/spaces/${sa}/tags/${tag.json.tag.id}`, { cookie: beta, body: { name: 'mine-now' } })).status, 404);
-    // the Lobby has the same id in every environment: it is still each one's own
-    assert.deepEqual((await read('beta', beta, 'lobby')).json, { tags: [] });
     assert.deepEqual((await read('alpha', alpha, sa)).json.tags.map((t) => t.name), ['alpha-only'], 'and alpha\'s is untouched');
     const files = ['alpha', 'beta'].map((s) => path.join(hostDir, 'environments', s, 'tags.json'));
     assert.ok(fs.existsSync(files[0]) && !fs.existsSync(files[1]), 'each environment keeps its own file');

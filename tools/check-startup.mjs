@@ -120,7 +120,8 @@ await withServer({ LIVEKIT_API_KEY: 'devkey', LIVEKIT_API_SECRET: 'devsecretdevs
   same([card.enabled, card.unavailable], [true, undefined], 'the Conference card: on, no sentence');
   same((await call('PATCH', '/api/settings', { cookie: owner, body: { conferenceEnabled: false } })).status, 200, 'switched off');
   same((await call('PATCH', '/api/settings', { cookie: owner, body: { conferenceEnabled: true } })).status, 200, 'and on again');
-  const join = await call('POST', '/api/call/join', { cookie: owner, body: { space: 'lobby' } });
+  const made = await call('POST', '/api/spaces', { cookie: owner, body: { name: 'Trip', members: [] } });
+  const join = await call('POST', '/api/call/join', { cookie: owner, body: { space: made.json.space.id } });
   same(join.status, 200, `POST /api/call/join mints a token: ${join.text}`);
   ok(typeof join.json.token === 'string' && typeof join.json.livekitUrl === 'string', 'with the token and the address');
 });

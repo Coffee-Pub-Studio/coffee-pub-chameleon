@@ -47,9 +47,9 @@
 //              A space with no mark yet (neither Home's nor its own) gives no entry: there is nothing to compare with,
 //              so before the first mark `changed` is empty.
 //     notices  the unread notices, as GET /api/notifications lists them ({ id, module, scope, spaceId, title, body, at,
-//              read, by, moduleName, icon, ... }), newest first, none about a space the person may not enter (Home's own,
-//              the Lobby's, stay); at most 50
-//     spaces   where things stand: one a space the person is in and may enter (the same set as `changed`; the Lobby never),
+//              read, by, moduleName, icon, ... }), newest first, none about a space the person may not enter; at
+//              most 50
+//     spaces   where things stand: one a space the person is in and may enter (the same set as `changed`),
 //              at most 100. Those with something for me (a need or something new) first, the most needs first, then the
 //              most new; then the rest by `visited`, the latest first, never visited last; then by name:
 //              [{ id, name, icon, here, inCall, faces, phases, facts, factsAt, needs, changed, finished, finishedBefore, visited }]
@@ -114,7 +114,7 @@ const BRIEF_EVERY_MS = 30 * 1000; // one Brief me a person in this time
 
 function mountToday(app, deps) {
   const {
-    word, currentUser, serverZone, visits, homeSpacesOf, bellList, spaceEntry, lobby, spaceIcon, spaceTone,
+    word, currentUser, serverZone, visits, homeSpacesOf, bellList, spaceEntry, spaceIcon, spaceTone,
     brief = null, agentOf = () => null,
   } = deps;
   // The walk over the person's objects (server/today-walk.js), shared with the Dashboard (server/space-dashboard.js).
@@ -194,7 +194,7 @@ function mountToday(app, deps) {
   }
 
   // Today, worked out once for one person: the answer GET /api/today sends, and what Brief me and read_today read.
-  // `agent`: read_today's narrower answer for an agent's account (its own spaces only, never the Lobby; no ask rows, no
+  // `agent`: read_today's narrower answer for an agent's account (its own spaces only; no ask rows, no
   // notices, no space rows) whose `changed` counts from `since` (milliseconds, or null: nothing), since an agent has no
   // visits marks and never writes one. Nothing here writes anything.
   function todayOf(user, tz, now, { agent = false, since = null } = {}) {
@@ -218,7 +218,7 @@ function mountToday(app, deps) {
       changed,
     };
     if (agent) return answer;
-    const enterable = new Set([...homes.map((r) => r.id), lobby]); // Home's own (the Lobby's) notices stay
+    const enterable = new Set(homes.map((r) => r.id));
     return {
       ...answer,
       notices: bellList(user.key).filter((n) => !n.read && (!n.spaceId || enterable.has(n.spaceId))).slice(0, NOTICES_MAX),
@@ -324,7 +324,7 @@ function mountToday(app, deps) {
   });
 
   // --- read_today, for an agent (phase 5) ------------------------------------------------------------------------------
-  // GET /api/agent/today?tz=&since=: an agent's own Today, read only. The spaces it is in and may enter (never the Lobby), and
+  // GET /api/agent/today?tz=&since=: an agent's own Today, read only. The spaces it is in and may enter, and
   // in each only the modules its Agent column may read there (readableSpacesOf and refScope read its column, as for any
   // read). Answers { day, since, next, needs, on, changed }: no ask rows, no notices, no space rows, and no visits mark is read
   // or written, the owner's or its own. `changed` counts what others did after `since` (an ISO time the agent keeps, such as

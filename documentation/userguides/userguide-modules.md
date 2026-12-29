@@ -52,8 +52,6 @@ In To-do, Calendar, Polls, Research, Places and the Planner, the form for adding
 
 There is no switch per space. A module is **installed** and **enabled** here, on the Modules tab, and then every space has it, whatever template the space reads. A template names the modules and sets them up (their names, words and settings; see [Templates](userguide-templates.md)), but it never decides which are on, and a space can't turn a module off on its own. To take a module out of every space, choose **Disable**; its data is kept, and it comes back as it was if you enable it again. A space's **Set up** panel lists the modules that are on there, on its **Modules** tab; it does not turn them on or off.
 
-The Lobby is Home's backing record: it has the chat, the call, and only the modules made for it (the Calendar is one), from the template the environment uses. Other modules are never on there. Manage says so beside such a module's **Enable** button: "(not in <Lobby>)", with the Lobby's own name.
-
 A module can have **settings** that a template sets. A setting the template **drives** is shown read-only with "Set by the <template> template."; nobody changes it in that space, so to change it copy the template and edit your copy. One the template **seeds** shows "From the template" with **Reset**: you may change it, and **Reset** goes back to the template's value. A setting the module marks as its own is never touched by a template. A module also lists the words a template may rename (an event read as a meeting, say); those follow the template.
 
 ## Show a module under another name

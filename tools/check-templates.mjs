@@ -41,7 +41,6 @@ const { buildEnvironment } = require('../server/environment.js');
 const { bundledModules, buildModule, bundledBuild, bundledBuildCount, zipFiles } = require('../server/module-build.js');
 const { ModuleManager, readZip } = require('../server/modules.js');
 const { checkModule } = require('../server/module-check.js');
-const { LOBBY } = require('../server/store.js');
 const { DEFAULT_REACTION_LIST, DEFAULT_ICON_LIST } = require('../server/default-lists.js');
 
 let n = 0;
@@ -126,7 +125,7 @@ try {
     for (const [id, cur] of Object.entries(now)) {
       const was = recorded[id];
       if (!was) throw new Error(`templates/${id}.json is not in tools/template-versions.json; run node tools/check-templates.mjs --update`);
-      if (was.fingerprint !== cur.fingerprint && cur.version <= was.version) throw new Error(`templates/${id}.json changed what it applies or creates once (its modules, settings, Lobby, space defaults, workspace, reactions, icon set or starter content) but kept version ${cur.version}; raise "version", then run node tools/check-templates.mjs --update`);
+      if (was.fingerprint !== cur.fingerprint && cur.version <= was.version) throw new Error(`templates/${id}.json changed what it applies or creates once (its modules, settings, space defaults, workspace, reactions, icon set or starter content) but kept version ${cur.version}; raise "version", then run node tools/check-templates.mjs --update`);
       if (was.fingerprint !== cur.fingerprint || was.version !== cur.version) throw new Error(`templates/${id}.json has a new version; record it with node tools/check-templates.mjs --update`);
     }
   });
@@ -260,7 +259,7 @@ try {
     assert.deepEqual(t.words, { space: { one: 'trip', many: 'trips' } });
     assert.deepEqual(Object.keys(t.modules), ['travel', 'maps', 'research', 'vault', 'assistant', 'calendar', 'budget', 'polls', 'todo', 'documents', 'weather', 'whiteboard', 'chat', 'conference']);
     assert.deepEqual([t.modules.travel, t.modules.vault, t.modules.maps], [{ name: 'Itinerary' }, {}, {}]);
-    assert.deepEqual([t.icons.home, t.lobby, t.spaceDefaults, t.workspace], ['suitcase-rolling', { name: 'Lobby', description: 'Talk about your past trips and guide the trips of those around you.' }, { profile: 'participants' }, TRAVEL_WORKSPACE]);
+    assert.deepEqual([t.icons.home, 'lobby' in t, t.spaceDefaults, t.workspace], ['suitcase-rolling', false, { profile: 'participants' }, TRAVEL_WORKSPACE]);
     assert.deepEqual(t.settings, { showCalendar: true, showMap: true, calendarFeeds: true, otherCalendars: true });
     assert.deepEqual(t.phases.map((p) => [p.id, p.icon]), [['planning', 'clipboard-list'], ['booking', 'ticket'], ['pre-trip', 'suitcase-rolling'], ['trip', 'plane'], ['post-trip', 'camera']]);
     assert.deepEqual(t.phases.map((p) => p.label), ['Planning', 'Booking', 'Pre-Trip', 'Trip', 'Post-Trip']);
@@ -272,7 +271,7 @@ try {
     assert.deepEqual(Object.keys(g.modules), ['maps', 'research', 'documents', 'budget', 'todo', 'calendar', 'polls', 'vault', 'assistant', 'chat', 'conference', 'goals', 'stream', 'weather', 'whiteboard']);
     assert.equal(Object.hasOwn(g.modules, 'travel') || Object.hasOwn(g.modules, 'schedule'), false, 'Games has the Goals planner, neither the Itinerary nor Projects');
     assert.deepEqual([g.modules.calendar, g.modules.todo.name, g.modules.research.name, g.modules.budget.name, g.modules.vault], [{}, undefined, undefined, undefined, {}], 'no themed names');
-    assert.deepEqual([g.icons.home, g.lobby, g.spaceDefaults, g.workspace, g.call], ['dice-d20', { name: 'Lobby', description: 'A place for everyone to share their latest stories, brag on their stats, or guide others.' }, { profile: 'roleplaying' }, GAMES_WORKSPACE, { joinOnEntry: true, position: 'top', layout: 'grid' }]);
+    assert.deepEqual([g.icons.home, 'lobby' in g, g.spaceDefaults, g.workspace, g.call], ['dice-d20', false, { profile: 'roleplaying' }, GAMES_WORKSPACE, { joinOnEntry: true, position: 'top', layout: 'grid' }]);
     assert.equal(g.description, 'Run a game together: the chat, the calendar for sessions, a game planner, quests, polls, and every player as a potential stream source.');
     assert.deepEqual(g.phases, [{ id: 'ideation', label: 'Ideation', icon: 'lightbulb', color: '#f28c28' }, { id: 'planning', label: 'Planning', icon: 'clipboard-list', color: '#2e9e3e' }, { id: 'creation', label: 'Creation', icon: 'hammer', color: '#d62828' }]);
     assert.equal(g.phaseMeasure, 'progress');
@@ -300,11 +299,11 @@ try {
     }
     assert.deepEqual(templates.get('mentoring').modules.goals.labels, { owner: { one: 'mentee', many: 'mentees' } });
     assert.deepEqual([p.words.space.one, p.icons.home, p.modules.budget.name, p.modules.goals.name, p.home, p.modules.todo.settings, p.phases.map((x) => [x.id, x.icon, x.color, Boolean(x.main)]), p.phaseMeasure], ['project', 'diagram-project', undefined, undefined, null, { inCalendar: true }, [['plan', 'compass-drafting', '#1e5fd0', false], ['design', 'pen-ruler', '#2e9e3e', false], ['build', 'hammer', '#008080', true], ['test', 'vial', '#7b3fb5', false], ['release', 'rocket', '#f28c28', false]], 'dates']);
-    assert.deepEqual([p.lobby.name, p.call.joinOnEntry, Object.hasOwn(p.modules, 'itinerary'), ['goals', 'stream', 'weather', 'maps'].map((m) => Object.hasOwn(p.modules, m))], ['Lobby', false, false, [true, true, true, true]], 'Projects: the Lobby words, no joining on entry, the Itinerary off, Goals, Stream and Weather on');
+    assert.deepEqual(['lobby' in p, p.call.joinOnEntry, Object.hasOwn(p.modules, 'itinerary'), ['goals', 'stream', 'weather', 'maps'].map((m) => Object.hasOwn(p.modules, m))], [false, false, false, [true, true, true, true]], 'Projects: no Lobby words, no joining on entry, the Itinerary off, Goals, Stream and Weather on');
     assert.deepEqual(p.starterSpaces, [{ name: 'Your first project', description: 'A place to try things.' }]);
     assert.deepEqual([templates.get('learning').modules.calendar.labels.event.one, templates.get('learning').modules.maps.labels.place.one, templates.get('learning').phaseMeasure], ['session', 'visit', 'goals']);
     const mn = templates.get('mentoring');
-    assert.deepEqual([mn.modules.calendar.labels.event.one, mn.modules.todo.name, mn.modules.calendar.name, mn.words.member, mn.home, mn.lobby.name], ['check-in', undefined, undefined, undefined, null, 'Lobby'], 'Mentoring: To-do and Calendar show as the modules themselves; the member word and the Home word stay the defaults');
+    assert.deepEqual([mn.modules.calendar.labels.event.one, mn.modules.todo.name, mn.modules.calendar.name, mn.words.member, mn.home, 'lobby' in mn], ['check-in', undefined, undefined, undefined, null, false], 'Mentoring: To-do and Calendar show as the modules themselves; the member word and the Home word stay the defaults');
     assert.deepEqual(['maps', 'schedule', 'stream', 'travel'].filter((m) => Object.hasOwn(mn.modules, m)), [], 'Mentoring has Maps, the Project, the Stream and the Itinerary off');
     assert.deepEqual(mn.phases.map((x) => [x.id, x.icon, x.color, Boolean(x.main)]), [['developing', 'seedling', '#1e5fd0', true], ['proficient', 'chart-line', '#2e9e3e', false], ['accomplished', 'award', '#008080', false], ['mastered', 'trophy', '#7b3fb5', false]], 'Mentoring: four coloured phases, Developing the main one');
     for (const id of ['project', 'learning', 'mentoring', 'games']) assert.equal(Object.keys(templates.get(id).modules.documents.starter).length >= 2, true, `${id} starts with a document`);
@@ -315,13 +314,13 @@ try {
   // Social (Thomas, 2026-12-06): plain communication, so no phases. The first shipped template with none.
   await test('Social: its words, modules, Hangout workspace and call are as Thomas built them, and it has no phases, so a space of it reads none', () => {
     const t = templates.get('social');
-    assert.deepEqual([t.name, t.description, t.version], ['Social', 'Just a place to hang out, chat, and maybe doodle.', 2]);
+    assert.deepEqual([t.name, t.description, t.version], ['Social', 'Just a place to hang out, chat, and maybe doodle.', 3]);
     // The words are read from the file, not spelled here: check-names fences the old word for a space in this folder's code.
     const { one, many } = t.words.space;
     assert.deepEqual([typeof one, many === `${one}s`, t.words.member], ['string', true, { one: 'member', many: 'members' }], 'a space word and its plural, the members as members');
     const homeWord = `${many[0].toUpperCase()}${many.slice(1)}`;
     assert.deepEqual([t.home, t.icons.home, t.spaceDefaults, t.call], [{ one: homeWord, many: homeWord }, 'users', { profile: 'participants' }, { joinOnEntry: true, position: 'top', layout: 'grid' }]);
-    assert.deepEqual(t.lobby, { name: 'Lobby', description: `A place to hang out and get to know other maybe not in one of your normal ${many}.` });
+    assert.equal('lobby' in t, false);
     assert.deepEqual(Object.keys(t.modules), ['chat', 'conference', 'whiteboard', 'documents', 'polls', 'calendar', 'weather']);
     assert.deepEqual(t.workspace.shared, [{ name: 'Hangout', icon: 'users', shape: 'wide-split', areas: ['whiteboard', 'polls', 'documents'] }]);
     assert.deepEqual(t.workspace.tabs.map((r) => [r.shared ?? r.id, r.show]), [['conference', true], ['Hangout', true], ['whiteboard', true], ['documents', true], ['polls', true], ['calendar', true]]);
@@ -337,7 +336,7 @@ try {
   // School: the first shipped template whose phases read side by side (plan-progress-tracks.md, step 5).
   await test('School: its words, modules, Study hall workspace and call, and phases read side by side (parallel), each with an icon and a colour, so a space of it reads three bars', () => {
     const t = templates.get('school');
-    assert.deepEqual([t.name, t.version, t.phaseMeasure], ['School', 1, 'parallel']);
+    assert.deepEqual([t.name, t.version, t.phaseMeasure], ['School', 2, 'parallel']);
     assert.deepEqual([t.words.space, t.words.member], [{ one: 'class', many: 'classes' }, { one: 'student', many: 'students' }]);
     assert.deepEqual([t.home, t.icons.home, t.spaceDefaults, t.call], [{ one: 'Classes', many: 'Classes' }, 'school', { profile: 'participants' }, { joinOnEntry: true, position: 'top', layout: 'grid' }]);
     assert.deepEqual(Object.keys(t.modules), ['todo', 'documents', 'calendar', 'chat', 'conference', 'polls', 'whiteboard', 'vault', 'assistant']);
@@ -377,7 +376,7 @@ try {
   });
 
   await test('the fields: an unknown one, and every old one (verbs, theme, moduleNames, moduleIcons), is refused with its sentence', () => {
-    const fields = 'id, name, description, version, words, home, icons, lobby, modules, call, workspace, phases, phaseMeasure, reactions, iconSet, spaceDefaults, starterSpaces, settings, phone, opensOn';
+    const fields = 'id, name, description, version, words, home, icons, modules, call, workspace, phases, phaseMeasure, reactions, iconSet, spaceDefaults, starterSpaces, settings, phone, opensOn';
     for (const key of ['verbs', 'theme', 'moduleNames', 'moduleIcons', 'access', 'permissions']) {
       assert.deepEqual(problems(minimal({ [key]: {} })), [`"${key}" is not a template field; the fields are ${fields}.`], key);
     }
@@ -397,8 +396,8 @@ try {
   await test('hostile shapes: prototype keys anywhere, too deep, too big; refused before anything else', () => {
     for (const key of ['__proto__', 'constructor', 'prototype']) {
       const deep = minimal();
-      deep.lobby = JSON.parse(`{ "name": "x", "${key}": { "polluted": true } }`);
-      assert.deepEqual(problems(deep), [`A template can't hold a key called "${key}".`], `lobby.${key}`);
+      deep.home = JSON.parse(`{ "one": "x", "${key}": { "polluted": true } }`);
+      assert.deepEqual(problems(deep), [`A template can't hold a key called "${key}".`], `home.${key}`);
       const top = JSON.parse(`{ "id": "mini", "name": "Mini", "description": "A small one.", "modules": { "chat": {} }, "${key}": {} }`);
       assert.deepEqual(problems(top), [`A template can't hold a key called "${key}".`], key);
       const inModules = JSON.parse(`{ "id": "mini", "name": "Mini", "description": "A small one.", "modules": { "chat": {}, "${key}": {} } }`);
@@ -408,7 +407,7 @@ try {
     let nested = {};
     const root = nested;
     for (let i = 0; i < 20; i += 1) { nested.a = {}; nested = nested.a; }
-    assert.deepEqual(problems(minimal({ lobby: root })), ['A template can nest at most 16 levels deep.']);
+    assert.deepEqual(problems(minimal({ home: root })), ['A template can nest at most 16 levels deep.']);
     assert.deepEqual(problems(minimal({ description: 'x'.repeat(130 * 1024) })), ['A template can be at most 128 KB.']);
   });
 
@@ -591,7 +590,7 @@ try {
     assert.deepEqual(problems(minimal({ starterSpaces: Array.from({ length: 6 }, () => ({ name: 'x' })) })), ['"starterSpaces" must be a list of at most 5 spaces.']);
     assert.deepEqual(problems(minimal({ starterSpaces: [{ name: 'x', members: [] }] })), ['starterSpaces[0] takes only name and description.']);
     assert.deepEqual(problems(minimal({ starterSpaces: [{ name: '' }] })), ['starterSpaces[0]: a name is plain text of 1 to 40 characters.']);
-    assert.deepEqual(problems(minimal({ lobby: { name: 'x', size: 1 } })), ['"lobby" takes only "name" and "description".']);
+    assert.match(problems(minimal({ lobby: { name: 'x' } }))[0], /^"lobby" is not a template field; /, 'a template names no space');
     assert.deepEqual(problems(minimal({ icons: { home: 'plane', other: 'x' } })), ['"icons" takes only "home".']);
   });
 
@@ -628,15 +627,14 @@ try {
     const app = JSON.parse(fs.readFileSync(path.join(env.store.dir, 'app.json'), 'utf8'));
     const registryFile = path.join(env.modules.dir, 'registry.json');
     const registry = fs.existsSync(registryFile) ? JSON.parse(fs.readFileSync(registryFile, 'utf8')) : { modules: {} };
-    const lobby = app.spaces.find((s) => s.id === LOBBY);
     return {
       settings: { conferenceEnabled: app.settings.conferenceEnabled, homeIcon: app.settings.homeIcon, spaceDefaults: app.settings.spaceDefaults, icons: app.settings.icons.map((i) => i.id), reactions: app.settings.reactions.map((r) => r.id) },
-      lobby: [lobby.name, lobby.description],
+      spaces: app.spaces.map((s) => [s.name, s.description]),
       modules: Object.fromEntries(Object.entries(registry.modules).map(([id, e]) => [id, [e.version, e.enabled]])),
     };
   };
   const travel = templates.get('travel');
-  await test('applying twice gives the same environment: settings, the Lobby, space defaults, icons, modules', async () => {
+  await test('applying twice gives the same environment: settings, spaces, space defaults, icons, modules', async () => {
     const env = freshEnvironment('twice');
     const t = { ...travel, reactions: [{ id: 'ship', glyph: '\u{1f680}', label: 'Ship it' }], iconSet: ['diagram-project'] };
     const first = await templates.applyTemplate(env, t);
@@ -645,7 +643,7 @@ try {
     assert.deepEqual(second, first);
     assert.deepEqual(snapshot(env), once);
     assert.deepEqual(first, []);
-    assert.deepEqual(once.lobby, ['Lobby', 'Talk about your past trips and guide the trips of those around you.']);
+    assert.deepEqual(once.spaces, [], 'and makes or names no space');
     assert.deepEqual([once.settings.conferenceEnabled, once.settings.homeIcon, once.settings.spaceDefaults], [true, null, { profile: 'participants' }]);
     assert.deepEqual([once.settings.icons, once.settings.reactions], [DEFAULT_ICON_LIST.map((i) => i.id), DEFAULT_REACTION_LIST.map((r) => r.id)], 'nothing of the template (its home icon, module icons, added icons or reactions) is copied into the environment\'s lists (decision 12): they are read live');
     const look = env.store.lookOf(null);
@@ -760,7 +758,7 @@ try {
     templates.useLive(env.store, null);
     const after = snapshot(env);
     assert.deepEqual(after.modules, before.modules);
-    assert.deepEqual([after.settings.reactions, after.settings.icons, after.lobby], [before.settings.reactions, before.settings.icons, before.lobby]);
+    assert.deepEqual([after.settings.reactions, after.settings.icons, after.spaces], [before.settings.reactions, before.settings.icons, before.spaces]);
     assert.equal(after.settings.conferenceEnabled, true);
     assert.equal(env.store.environmentTemplate(), null, 'no template is read');
     assert.deepEqual([env.store.lookOf(null).phases, env.store.lookOf(null).template], [null, null]);
@@ -778,14 +776,13 @@ try {
 
   await test('a switch offers only what the template adds; confirming applies only what is ticked', async () => {
     const env = freshEnvironment('offer');
-    const t = templates.cleanTemplate(minimal({ modules: { chat: {}, polls: {} }, reactions: [{ id: 'ship', glyph: '\u{1f680}' }], iconSet: ['diagram-project'], lobby: { name: 'Front desk' }, spaceDefaults: { profile: 'participants' }, workspace: { layout: { shape: 'one', areas: ['polls'] } } }));
+    const t = templates.cleanTemplate(minimal({ modules: { chat: {}, polls: {} }, reactions: [{ id: 'ship', glyph: '\u{1f680}' }], iconSet: ['diagram-project'], spaceDefaults: { profile: 'participants' }, workspace: { layout: { shape: 'one', areas: ['polls'] } } }));
     const offer = templates.offerFor(env, t);
     assert.deepEqual(offer.modules.map((m) => m.id), ['polls']);
-    assert.deepEqual([offer.reactions, offer.iconSet, offer.lobby.name, offer.spaceDefaults], [undefined, undefined, 'Front desk', { profile: 'participants' }], 'reactions and icons are never offered: a template\'s additions are live');
+    assert.deepEqual([offer.reactions, offer.iconSet, 'lobby' in offer, offer.spaceDefaults], [undefined, undefined, false, { profile: 'participants' }], 'reactions and icons are never offered: a template\'s additions are live');
     await templates.applyOffer(env, t, { reactions: true, modules: ['polls'] });
     assert.deepEqual(env.store.settings.reactions, DEFAULT_REACTION_LIST, 'a reactions tick applies nothing: the environment\'s list is as it was');
     assert.equal(env.modules.enabled('polls') !== null, true);
-    assert.equal(env.store.spaceById(LOBBY).name !== 'Front desk', true, 'the Lobby was not ticked');
     const again = templates.offerFor(env, t);
     assert.deepEqual(again.modules, []);
   });
@@ -906,7 +903,7 @@ try {
         assert.deepEqual([r.status, r.json.error], [status, error], JSON.stringify(body));
       }
       const stored = JSON.parse(fs.readFileSync(path.join(single, 'app.json'), 'utf8')).templates;
-      assert.deepEqual(stored.map((x) => [x.id, x.version, x.copiedFrom]), [['plain', 1, { id: 'project', version: templates.get('project').version }], ['trips', 1, { id: 'travel', version: 23 }]]);
+      assert.deepEqual(stored.map((x) => [x.id, x.version, x.copiedFrom]), [['plain', 1, { id: 'project', version: templates.get('project').version }], ['trips', 1, { id: 'travel', version: templates.get('travel').version }]]);
       for (const x of stored) assert.ok(x.createdAt && x.updatedAt, 'dated');
     });
 
@@ -917,10 +914,10 @@ try {
       for (const [body, error] of [
         [{ words: { owner: { one: 'boss', many: 'bosses' } } }, 'words: "owner" reads the same everywhere, so a template can\'t change it.'],
         [{ modules: { chat: {}, travel: { permissions: { view: ['guest'] } } } }, 'modules.travel: a template sets only name, icon, settings, labels and starter.'],
-        [{ theme: { name: 'x' } }, '"theme" is not a template field; the fields are id, name, description, words, home, icons, lobby, modules, call, workspace, phases, phaseMeasure, reactions, iconSet, spaceDefaults, starterSpaces, settings, phone, opensOn.'],
+        [{ theme: { name: 'x' } }, '"theme" is not a template field; the fields are id, name, description, words, home, icons, modules, call, workspace, phases, phaseMeasure, reactions, iconSet, spaceDefaults, starterSpaces, settings, phone, opensOn.'],
         [{ version: 9 }, 'A template\'s version is the server\'s to set.'],
         [{ id: 'other' }, 'A template\'s id can\'t be changed; copy it to make one with another id.'],
-        [{ lobby: { name: 'x', constructor: { prototype: 1 } } }, 'A template can\'t hold a key called "constructor".'],
+        [{ home: { one: 'x', constructor: { prototype: 1 } } }, 'A template can\'t hold a key called "constructor".'],
         [{ name: null }, '"name" must be plain text of 1 to 40 characters.'],
       ]) {
         const r = await api('PATCH', '/api/environment/templates/trips', body);
@@ -967,7 +964,7 @@ try {
       assert.equal(file.status, 200, file.text);
       const imported = await api('POST', '/api/templates/import?id=from-file', file.json);
       assert.equal(imported.status, 201, imported.text);
-      assert.deepEqual([imported.json.template.source, imported.json.template.version, imported.json.template.copiedFrom], ['own', 23, null]);
+      assert.deepEqual([imported.json.template.source, imported.json.template.version, imported.json.template.copiedFrom], ['own', templates.get('travel').version, null]);
       const theme = await api('POST', '/api/templates/import?id=themed', { ...file.json, theme: { name: 'x' } });
       assert.deepEqual([theme.status, theme.json.error.slice(0, 32)], [400, '"theme" is not a template field;']);
       const badLayout = { ...file.json, workspace: { shared: [{ name: 'Main', shape: 'one', areas: ['zzz'] }] } };
@@ -1275,7 +1272,7 @@ try {
 
   await test('a shipped change to a live part only (phase icons): never-edited copy updates silently, an edited one gets the notice once, and nothing is applied again', async () => {
     // The shipped file as an older version had it: no phase icons. Only the whole-template fingerprint can tell; what is
-    // applied once (modules, settings, Lobby, space defaults, workspace, reactions, icon set) must be the same.
+    // applied once (modules, settings, space defaults, workspace, reactions, icon set) must be the same.
     const shipped = templates.get('travel');
     const old = { ...shipped, version: 5, phases: shipped.phases.map(({ icon, ...rest }) => rest) };
     assert.equal(templates.appliedOnceFingerprint(old), templates.appliedOnceFingerprint(shipped), 'icons on phases are not an applied-once part');

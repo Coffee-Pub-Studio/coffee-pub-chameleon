@@ -41,7 +41,7 @@
 // An owner and the admin see every section; a moderator sees Phases, Layout (with the template it reads), Tags, the module
 // places and You (the server lets a moderator PATCH exactly `phases`, `tabs`, `closed`, `budget` and the
 // call's settings, and set a space's module settings); a member has no Set up. Phases is left out when the template has
-// none, Tags in the Lobby, and AI shows once the environment's AI is known to be on and set up.
+// none, and AI shows once the environment's AI is known to be on and set up.
 //
 // Every field is a draft until Save. Save sends, in order, and stops at the first refusal: PATCH /api/spaces/:id with
 // what changed (one body; a moderator's holds only their fields), the call's own PATCH, the picture (PUT or DELETE
@@ -89,13 +89,12 @@ export const moduleTab = (id) => `module-${id}`;
 export const moduleOfTab = (tab) => (/^module-[a-z0-9_-]+$/i.test(String(tab)) ? String(tab).slice(7) : null);
 // The fields a moderator's PATCH may hold (server/index.js, MODERATOR_SPACE_FIELDS; the call goes in its own PATCH).
 export const MODERATOR_FIELDS = Object.freeze(['phases', 'tabs', 'budget', 'closed', 'tone']);
-// `phases`: the template has phases; `lobby`: the Lobby, which has no tags, is never entered (no call, no tabs of one's own)
-// and has no pictures of its own; `ownTabs`: the person may keep tabs of their own here (the Manage tabs sheet, drawn in
+// `phases`: the template has phases; `ownTabs`: the person may keep tabs of their own here (the Manage tabs sheet, drawn in
 // Tabs; Tabs shows without it too, for Remember the last tab I used). AI is drawn
 // for an owner and shown only once the environment's AI is known to be on (the panel hides its row until then).
-export function setupTabs({ owner = false, moderator = false, phases = true, lobby = false } = {}) {
+export function setupTabs({ owner = false, moderator = false, phases = true } = {}) {
   const tabs = owner ? OWNER_TABS : moderator ? MODERATOR_TABS : [];
-  return tabs.filter((t) => (t !== 'phases' || phases) && (t !== 'tags' || !lobby) && (t !== 'you-tabs' || !lobby) && (t !== 'you-call' || !lobby));
+  return tabs.filter((t) => t !== 'phases' || phases);
 }
 // The section an address fragment asks for, else the first the person may see (an unknown fragment is never an error). A
 // module's place is added once the server answers, so the panel asks again then (`#modules` is the Modules group's first).
@@ -246,12 +245,11 @@ export function budgetEntryProblem(v) {
 }
 // Whether Set up shows the Budget section, and the module it names: a module that reads the target is on here (its
 // manifest says `"budget": true`; `installed` is the module list the person may read: GET /api/modules for an owner,
-// GET /api/modules/for-space for a moderator, every enabled module being on in every space but the Lobby keeping its
-// own), a module reported a fact marked `budget` (`reported`, { name }), or a target is set already, an amount or a
+// GET /api/modules/for-space for a moderator, every enabled module being on in every space),
+// a module reported a fact marked `budget` (`reported`, { name }), or a target is set already, an amount or a
 // currency alone. { show, name, id }: `id` the module whose place holds the target (Budget's when it is on here, else the
 // first module that reads it, else 'budget'), and `icon` its icon.
-export function budgetWanted({ lobby = false, installed = [], reported = null, stored = null } = {}) {
-  if (lobby) return { show: false, name: '', id: 'budget', icon: '' };
+export function budgetWanted({ installed = [], reported = null, stored = null } = {}) {
   const readers = (Array.isArray(installed) ? installed : []).filter((m) => m && m.enabled !== false && m.budget === true && Array.isArray(m.scope) && m.scope.includes('space'));
   const reads = readers.find((m) => m.id === 'budget') || readers[0];
   const name = (reported && reported.name) || (reads ? reads.displayName || reads.name || '' : '');
@@ -556,8 +554,7 @@ export function createSpaceSetup(deps) {
           ${hintHtml(`The ${esc(spaceWord())}'s colour in the left column.`)}
         </div>`);
 
-  // Basics: About (picture, name, description and the template, an owner's, shown once the choices are in), Welcome note
-  // (not the Lobby, which is never entered) and Launch link.
+  // Basics: About (picture, name, description and the template, an owner's, shown once the choices are in), Welcome note and Launch link.
   function detailsTabHtml() {
     const { space } = state;
     const parts = [];
@@ -574,28 +571,26 @@ export function createSpaceSetup(deps) {
         </div>
         <label class="sdk-field"><span class="sdk-label">Name</span><input type="text" id="setup-name" maxlength="40" autocomplete="off"></label>
         <label class="sdk-field"><span class="sdk-label">Description <span class="sdk-optional">(optional)</span></span><textarea id="setup-description" rows="3" maxlength="300"></textarea></label>
-        ${space.isLobby ? '' : `<label class="sdk-field" data-section="template" hidden><span class="sdk-label">Template</span><select id="setup-template"></select>${hintHtml('', 'setup-template-about')}</label>`}
-        ${space.isLobby || !state.owner ? '' : `<div class="sdk-field" data-section="opens-on" hidden><label class="sdk-label" for="setup-opens-on">Opens on</label><select id="setup-opens-on" aria-describedby="setup-opens-on-hint setup-opens-on-now"></select>
+        <label class="sdk-field" data-section="template" hidden><span class="sdk-label">Template</span><select id="setup-template"></select>${hintHtml('', 'setup-template-about')}</label>
+        ${!state.owner ? '' : `<div class="sdk-field" data-section="opens-on" hidden><label class="sdk-label" for="setup-opens-on">Opens on</label><select id="setup-opens-on" aria-describedby="setup-opens-on-hint setup-opens-on-now"></select>
           ${hintHtml('What people see first when they enter.', 'setup-opens-on-hint')}
           ${hintHtml('', 'setup-opens-on-now', { hidden: true })}
           ${moreHtml(`<p>A link to something in this ${esc(spaceWord())} still goes straight to it. Someone who can't open the workspace gets the Dashboard.</p><p>People who remember their last tab go back to that instead.</p>`)}</div>`}`));
-    if (!space.isLobby) {
-      parts.push(groupHtml('welcome', 'Welcome note', `
-        <div class="sdk-field sdk-field-wide" id="setup-welcome-field">
-          <div class="sdk-field-head"><label class="sdk-label" for="setup-welcome">Note <span class="sdk-optional">(optional)</span></label></div>
-          <textarea id="setup-welcome" rows="6" aria-describedby="setup-welcome-count" placeholder="A few lines for people when they come in"></textarea>
-          ${hintHtml('', 'setup-welcome-count')}
-          ${moreHtml(`<p>Shown when someone enters this ${esc(spaceWord())}, as How often says. Leave it empty for no note.</p><p>Plain text, with <code>**bold**</code>, <code>*italic*</code>, lines that start with <code>- </code> for a list, and <code>[words](https://address)</code> for a link. Anything else is saved as plain text.</p>`)}
+    parts.push(groupHtml('welcome', 'Welcome note', `
+      <div class="sdk-field sdk-field-wide" id="setup-welcome-field">
+        <div class="sdk-field-head"><label class="sdk-label" for="setup-welcome">Note <span class="sdk-optional">(optional)</span></label></div>
+        <textarea id="setup-welcome" rows="6" aria-describedby="setup-welcome-count" placeholder="A few lines for people when they come in"></textarea>
+        ${hintHtml('', 'setup-welcome-count')}
+        ${moreHtml(`<p>Shown when someone enters this ${esc(spaceWord())}, as How often says. Leave it empty for no note.</p><p>Plain text, with <code>**bold**</code>, <code>*italic*</code>, lines that start with <code>- </code> for a list, and <code>[words](https://address)</code> for a link. Anything else is saved as plain text.</p>`)}
+      </div>
+      <div class="sdk-field" role="group" aria-labelledby="setup-welcome-how-label"><span class="sdk-label" id="setup-welcome-how-label">How often</span>
+        <div class="setup-how">
+          ${segmentedHtml({ id: 'setup-welcome-how', labelledBy: 'setup-welcome-how-label', choices: WELCOME_HOW })}
+          <span class="setup-how-every"><input type="number" class="setup-welcome-every" id="setup-welcome-every" min="2" max="99" step="1" inputmode="numeric" autocomplete="off" aria-label="Every how many visits"><span class="sdk-unit">visits</span></span>
         </div>
-        <div class="sdk-field" role="group" aria-labelledby="setup-welcome-how-label"><span class="sdk-label" id="setup-welcome-how-label">How often</span>
-          <div class="setup-how">
-            ${segmentedHtml({ id: 'setup-welcome-how', labelledBy: 'setup-welcome-how-label', choices: WELCOME_HOW })}
-            <span class="setup-how-every"><input type="number" class="setup-welcome-every" id="setup-welcome-every" min="2" max="99" step="1" inputmode="numeric" autocomplete="off" aria-label="Every how many visits"><span class="sdk-unit">visits</span></span>
-          </div>
-          ${moreHtml('<p>Off keeps the note but never shows it.</p><p>Once shows it the first time each person enters, and again to anyone who read it when you change the text.</p><p>Every N visits shows it on the first visit, then on every Nth one after, from 2 to 99.</p>', { id: 'setup-welcome-how-more' })}
-        </div>`));
-    }
-    if (state.owner && !space.isLobby) parts.push(colourGroupHtml());
+        ${moreHtml('<p>Off keeps the note but never shows it.</p><p>Once shows it the first time each person enters, and again to anyone who read it when you change the text.</p><p>Every N visits shows it on the first visit, then on every Nth one after, from 2 to 99.</p>', { id: 'setup-welcome-how-more' })}
+      </div>`));
+    if (state.owner) parts.push(colourGroupHtml());
     const enter = typeof deps.verb === 'function' ? deps.verb('enter') : 'Enter';
     const icons = (typeof deps.icons === 'function' ? deps.icons() : []).length > 0;
     parts.push(groupHtml('link', 'Launch link', `
@@ -605,7 +600,7 @@ export function createSpaceSetup(deps) {
   }
 
   // The budget (#216): an amount and its currency, a draft saved with Save, in the place of the module that reads it (Budget;
-  // decision 2). Drawn for every space but the Lobby, parked until a module here reads it or one is set (budgetWanted;
+  // decision 2). Drawn for every space, parked until a module here reads it or one is set (budgetWanted;
   // paintBudgetSection), which is known only once the person's own record, the module list and the facts have come; then it
   // moves into that module's place, so nothing typed is lost. An owner, the admin and a moderator of the space have it.
   function budgetSectionHtml() {
@@ -621,7 +616,7 @@ export function createSpaceSetup(deps) {
   }
 
   // The call (plan-templates-redesign.md, step 4; plan-workspaces.md, decision 38), in Conference's place (decision 2): Join
-  // on entry, Position and Layout, each the template's until set, for every space but the Lobby and an aside, shown once the
+  // on entry, Position and Layout, each the template's until set, for every space but an aside, shown once the
   // stored values are in (hidden until then, so nothing typed is lost) and saved with Save as its own request (a person's own
   // Position and Layout, picked in the call, win over these: Call shows them); then, an owner's, Faces in the call.
   function callSectionHtml() {
@@ -639,7 +634,7 @@ export function createSpaceSetup(deps) {
           <option value="characters">Their character pictures</option>
         </select>${hintHtml('What a tile shows while its camera is off.')}</label>`);
   }
-  const callAsked = () => !state.space.isLobby && !state.space.isAside;
+  const callAsked = () => !state.space.isAside;
   const callWord = (list, v) => (list.find(([x]) => x === v) || [, ''])[1];
   function paintCall() {
     const section = q('[data-section="call"]');
@@ -671,10 +666,8 @@ export function createSpaceSetup(deps) {
     const guests = word('guest', { many: true, cap: true });
     const guestsMany = word('guest', { many: true });
     const parts = [];
-    parts.push(groupHtml('members', esc(membersWord(true)), space.isLobby
-      ? hintHtml(`Everyone belongs to the ${esc(space.name || 'Lobby')}.`)
-      : '<div class="setup-members" id="setup-members" role="group" aria-labelledby="setup-members-heading"></div>', { titleId: 'setup-members-heading' }));
-    if (state.owner && !space.isLobby) {
+    parts.push(groupHtml('members', esc(membersWord(true)), '<div class="setup-members" id="setup-members" role="group" aria-labelledby="setup-members-heading"></div>', { titleId: 'setup-members-heading' }));
+    if (state.owner) {
       parts.push(groupHtml('entry', 'Who can enter', `<div class="setup-switches" id="setup-entry" role="group" aria-labelledby="setup-entry-heading">
           ${switchRow('setup-open', '<span id="setup-open-label"></span>')}
           ${switchRow('setup-entry-accounts', `All <span id="setup-environment-name"></span> ${esc(membersWord())}`)}
@@ -789,9 +782,9 @@ export function createSpaceSetup(deps) {
   // to the template follows.
   function layoutTabHtml() {
     const parts = [layoutsSectionHtml(), sharedSectionHtml()];
-    if (!state.owner && !state.space.isLobby) parts.push(colourGroupHtml());
-    if (!state.owner && !state.space.isLobby) parts.unshift(groupHtml('template-seen', 'Template', `<p id="setup-template-seen"></p>${hintHtml(`Only the ${esc(word('owner'))} can change it.`)}`, { hidden: true }));
-    if (!state.owner && !state.space.isLobby) {
+    if (!state.owner) parts.push(colourGroupHtml());
+    if (!state.owner) parts.unshift(groupHtml('template-seen', 'Template', `<p id="setup-template-seen"></p>${hintHtml(`Only the ${esc(word('owner'))} can change it.`)}`, { hidden: true }));
+    if (!state.owner) {
       parts.push(groupHtml('open', 'Who can enter', `${switchRow('setup-open', '<span id="setup-open-label"></span>', `Off closes the ${esc(spaceWord())} while you set it up.`)}${hintHtml(`Closed: only ${esc(word('owner', { many: true }))}, ${esc(word('moderator', { many: true }))} and the ${esc(word('admin'))} can enter.`, 'setup-closed-note', { hidden: true })}`, { titleId: 'setup-open-heading' }));
     }
     return parts.join('');
@@ -823,8 +816,8 @@ export function createSpaceSetup(deps) {
   function parkedHtml() {
     const { space } = state;
     const parts = [];
-    if (!space.isLobby) parts.push(budgetSectionHtml());
-    if (state.owner && !space.isLobby) {
+    parts.push(budgetSectionHtml());
+    if (state.owner) {
       parts.push(`<div class="setup-module-field" data-section="calendar" hidden>${switchRow('setup-publish-calendar', 'In the published calendar', `${esc(word('owner', { many: true, cap: true }))} can publish one calendar of every ${esc(spaceWord())}.`)}</div>`);
     }
     return `<div class="setup-parked" id="setup-parked" hidden>${parts.join('')}</div>`;
@@ -850,10 +843,8 @@ export function createSpaceSetup(deps) {
   }
   function youProfileHtml() {
     const parts = [];
-    if (!state.space.isLobby) {
-      parts.push(groupHtml('you-pictures', `Pictures in this ${esc(spaceWord())}`, `<p class="setup-you-action"><a class="btn btn-small" id="setup-you-pictures" target="_blank" rel="noopener"><i class="fa-solid fa-image fa-fw" aria-hidden="true"></i> Your pictures</a></p>
-        ${hintHtml('Your own pictures here, on your profile.')}`));
-    }
+    parts.push(groupHtml('you-pictures', `Pictures in this ${esc(spaceWord())}`, `<p class="setup-you-action"><a class="btn btn-small" id="setup-you-pictures" target="_blank" rel="noopener"><i class="fa-solid fa-image fa-fw" aria-hidden="true"></i> Your pictures</a></p>
+      ${hintHtml('Your own pictures here, on your profile.')}`));
     parts.push(groupHtml('you-everywhere', 'Everywhere', `<p class="setup-you-action"><a class="btn btn-small" id="setup-you-profile" href="/profile" target="_blank" rel="noopener"><i class="fa-solid fa-user fa-fw" aria-hidden="true"></i> Open your profile</a></p>
         ${hintHtml('Your picture, sign-in and look.')}`));
     return parts.join('');
@@ -1077,8 +1068,8 @@ export function createSpaceSetup(deps) {
     el.insertAdjacentHTML('beforeend', parkedHtml());
     if (conferenceWanted()) modulePlace('conference', 'Conference', 'video', conferenceHtml());
     el.insertAdjacentHTML('beforeend', '<p class="setup-status status" id="space-setup-status" role="status" aria-live="polite"></p>');
-    // Delete is the bar's (plan-settings-cleanup.md, decision 2): an owner's, never the Lobby's, with its own question there.
-    const mayDelete = state.owner && !space.isLobby;
+    // Delete is the bar's (plan-settings-cleanup.md, decision 2): an owner's, with its own question there.
+    const mayDelete = state.owner;
     state.bar = actionBar({
       label: 'Save the set up',
       doc,
@@ -1088,7 +1079,7 @@ export function createSpaceSetup(deps) {
       dirty: isDirty,
       onSave: () => done(),
       onCancel: () => close(),
-      ...(mayDelete ? { onDelete: () => deleteSpace(), deleteLabel: `Delete ${spaceWord()}`, deleteAsk: () => `Delete ${state ? state.space.name : ''}? Its ${membersWord()} stay in the Lobby.` } : {}),
+      ...(mayDelete ? { onDelete: () => deleteSpace(), deleteLabel: `Delete ${spaceWord()}`, deleteAsk: () => `Delete ${state ? state.space.name : ''}? Its ${membersWord()} keep their accounts.` } : {}),
     });
     el.appendChild(state.bar.el);
     state.place.setBar(state.bar);
@@ -1165,7 +1156,7 @@ export function createSpaceSetup(deps) {
     paintDots();
   }
 
-  // The Template choice (owners and the admin): each template offered. Hidden until the choices are in, and on the Lobby.
+  // The Template choice (owners and the admin): each template offered. Hidden until the choices are in.
   function paintTemplate() {
     const section = q('[data-section="template"]');
     if (!section || !state) return;
@@ -1205,12 +1196,12 @@ export function createSpaceSetup(deps) {
     paintOpensOn();
   }
   // A moderator reads the template and does not choose it (decision 2): a line in Layout, named when the server says the name.
-  function paintTemplateSeen(record, on) {
+  function paintTemplateSeen(record) {
     const section = q('[data-section="template-seen"]');
     if (!section) return;
     const id = record && typeof record.template === 'string' ? record.template : '';
     const name = (record && record.templateName) || id;
-    section.hidden = !on;
+    section.hidden = false;
     q('#setup-template-seen').textContent = id ? `This ${spaceWord()} reads the ${name} template.` : `This ${spaceWord()} reads no template.`;
   }
 
@@ -1301,7 +1292,7 @@ export function createSpaceSetup(deps) {
   // Whether the Budget section shows, and its hint naming the module that reads it (budgetWanted). Once shown it stays
   // for this opening, so a field someone is typing in never goes away under them.
   function budgetNow() {
-    return budgetWanted({ lobby: state.space.isLobby, installed: state.installed || (state.options && state.options.budgetModules) || [], reported: state.opts.budget || null, stored: state.before.budget });
+    return budgetWanted({ installed: state.installed || (state.options && state.options.budgetModules) || [], reported: state.opts.budget || null, stored: state.before.budget });
   }
   function paintBudgetSection() {
     const section = q('[data-section="budget"]');
@@ -2126,7 +2117,7 @@ export function createSpaceSetup(deps) {
     if (!state || state.space.id !== space.id) return;
     if (!record) return;
     takeCall(record, lookCall); // the stored target is not known: the Budget section stays hidden rather than risk replacing it
-    paintTemplateSeen(record, !space.isLobby);
+    paintTemplateSeen(record);
     if (!state || state.space.id !== space.id) return;
     const fresh = budgetText(record.budget);
     if (sameValue(state.draft.budget, state.before.budget)) { state.draft.budget = { ...fresh }; state.before.budget = fresh; }
@@ -2217,10 +2208,10 @@ export function createSpaceSetup(deps) {
     let lookCall = null; // the call as it is in force now (the template's, then this space's own): GET's `look.call`
     const [record, users, installed, ai, templates] = await Promise.all([
       api('GET', `/api/spaces/${id}`).then((r) => { lookCall = r.look && r.look.call ? r.look.call : null; return r.space; }).catch(() => null),
-      space.isLobby ? Promise.resolve([]) : api('GET', '/api/users').then((r) => r.users || []).catch(() => []),
+      api('GET', '/api/users').then((r) => r.users || []).catch(() => []),
       api('GET', '/api/modules').then((r) => r.modules || []).catch(() => null),
       api('GET', '/api/ai').then((r) => r.ai || null).catch(() => null),
-      space.isLobby ? Promise.resolve(null) : loadTemplateChoices(api), // the Lobby has no template of its own
+      loadTemplateChoices(api),
     ]);
     if (!state || state.space.id !== space.id) return;
     if (record) { takeServerSpace(record); takeCall(record, lookCall); }
@@ -2252,7 +2243,7 @@ export function createSpaceSetup(deps) {
     state.envSees = fullSees(ai && ai.sees);
     paintAiSees();
     refresh();
-    if (!space.isLobby) loadCalendarSwitch(space);
+    loadCalendarSwitch(space);
   }
   // For the whole environment (an owner's): each module place names the settings of its module kept one level up, with a
   // link to the module in Manage (the plan's lean: a link, never a copy). A Fixed Workspace switch drawn in the place is
@@ -2365,7 +2356,7 @@ export function createSpaceSetup(deps) {
     // The template's phases (a list) and the rule (public/phases.js); without either, no phases tab.
     const rule = opts.rule || null;
     const phaseList = rule && Array.isArray(opts.phases) ? rule.cleanPhases(opts.phases) : [];
-    const tabs = setupTabs({ owner: opts.owner, moderator: opts.moderator, phases: phaseList.length > 0, lobby: Boolean(space && space.isLobby) });
+    const tabs = setupTabs({ owner: opts.owner, moderator: opts.moderator, phases: phaseList.length > 0 });
     if (!tabs.length) return false;
     const before = beforeOf(space);
     state = {
@@ -2397,7 +2388,7 @@ export function createSpaceSetup(deps) {
     refresh();
     state.optionsIn = loadOptions().then(() => { if (state && state.space.id === space.id) { if (q('#setup-layout-rows')) paintLayouts(); paintFixed(); paintBudgetSection(); refresh(); } });
     if (state.owner) { loadOwnerParts(space); loadEnvironmentSettings(space); }
-    else if (opts.moderator && !space.isLobby) loadModeratorParts(space);
+    else if (opts.moderator) loadModeratorParts(space);
     loadModuleSettings(space);
     if (state.tabs.includes('tags')) loadTags(space);
     return true;

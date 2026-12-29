@@ -2,13 +2,13 @@
 
 // Templates (documentation/plans/plan-templates-redesign.md, "The template, as stored"; and plan-environment-templates.md
 // for picking and switching): a template is a lens over the environment's catalog. It renames the words people may rename
-// (space and member; home and the Lobby only as the environment's default template), offers a set of the catalog's
+// (space and member; home only as the environment's default template), offers a set of the catalog's
 // modules and names them, adds reactions and icons to the environment's own lists, and says what a new space and a new
 // environment start with. One shape for every source: the bundled files (templates/<id>.json), the host's (host.json)
 // and the owner's own (app.json).
 //
 // Its words, phases, home icon and module names and icons follow the template live (the store reads them from here on
-// every build); its settings, Lobby, space defaults, added reactions and icons and modules are applied once when the
+// every build); its settings, space defaults, added reactions and icons and modules are applied once when the
 // environment is made, or offered on a switch and applied as confirmed, and recorded in app.json's own `template`.
 //
 // A template is easy to import, so every field is checked here, and nothing in it can reach a module's permissions,
@@ -22,7 +22,7 @@ const fs = require('fs');
 const path = require('path');
 const { fingerprint, workspaceFingerprint } = require('./fingerprint');
 const words = require('./words');
-const { SPACE_NAME_MAX, SPACE_PROFILES, QUALITY_OPTIONS, LANGUAGES, CURRENCIES, LOBBY, displayNameProblem, StoreError } = require('./store');
+const { SPACE_NAME_MAX, SPACE_PROFILES, QUALITY_OPTIONS, LANGUAGES, CURRENCIES, displayNameProblem, StoreError } = require('./store');
 const { deepFreeze } = require('./deep-freeze');
 const { DESTINATIONS } = require('./destinations');
 const { LAYOUT_LIMITS, KEEP_ONE, tabsOf, LayoutError } = require('./layouts');
@@ -41,7 +41,7 @@ const { FA_FREE_SOLID } = require('./fa-solid');
 // The modules built into every environment: named like a bundled one, never installed.
 const BUILTIN_MODULE_IDS = ['conference', 'chat'];
 const ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
-const FIELDS = ['id', 'name', 'description', 'version', 'words', 'home', 'icons', 'lobby', 'modules', 'call', 'workspace', 'phases', 'phaseMeasure', 'reactions', 'iconSet', 'spaceDefaults', 'starterSpaces', 'settings', 'phone', 'opensOn'];
+const FIELDS = ['id', 'name', 'description', 'version', 'words', 'home', 'icons', 'modules', 'call', 'workspace', 'phases', 'phaseMeasure', 'reactions', 'iconSet', 'spaceDefaults', 'starterSpaces', 'settings', 'phone', 'opensOn'];
 // What a module entry may hold (decision 15): nothing else, ever.
 const MODULE_KEYS = ['name', 'icon', 'settings', 'labels', 'starter'];
 const MODULE_KEYS_SENTENCE = 'a template sets only name, icon, settings, labels and starter.';
@@ -97,7 +97,7 @@ const TEMPLATE_MARKS = ['driven', 'default'];
 // plan-template-workspaces.md names; `tabs` is its tab list (workspace.tabs), a part of its own so a change of the order or of which
 // tabs show opens the offer (plan-template-tab-list.md, decision 4). A tab list is applied to a space that exists only by that
 // space's reset (resetTabs).
-const PARTS = ['modules', 'lobby', 'spaceDefaults', 'workspace', 'tabs'];
+const PARTS = ['modules', 'spaceDefaults', 'workspace', 'tabs'];
 // The value of one applied-once part: the module ids (their names and icons are live), and what a new space starts with
 // (its profile; the Default Workspace is read live from the template, so it is not part of this).
 function partValue(template, part) {
@@ -129,7 +129,7 @@ function appliedPartsChanged(record, template) {
 // What a template applies or creates once, as a whole: a bundled template's version must go up when this changes
 // (tools/template-versions.json).
 const starterOf = (template) => (isObject(template.modules) ? Object.entries(template.modules).filter(([, m]) => m.starter).map(([id, m]) => [id, m.starter]) : []);
-const appliedOnceFingerprint = (template) => fingerprint([moduleIdsOf(template), ...['settings', 'lobby', 'spaceDefaults', 'reactions', 'iconSet', 'workspace', 'starterSpaces'].map((k) => template[k] ?? null), starterOf(template)]);
+const appliedOnceFingerprint = (template) => fingerprint([moduleIdsOf(template), ...['settings', 'spaceDefaults', 'reactions', 'iconSet', 'workspace', 'starterSpaces'].map((k) => template[k] ?? null), starterOf(template)]);
 // The whole template apart from its version. An edited bundled template's notice opens when this or the applied-once
 // fingerprint differs from the file the edits were made against (addendum 3).
 const wholeFingerprint = (template) => fingerprint(FIELDS.filter((k) => k !== 'version').map((k) => template[k] ?? null));
@@ -154,8 +154,6 @@ const SETTINGS = {
   publishedCalendar: bool,
   bookingPages: bool,
 };
-const LOBBY_NAME_MAX = 40;
-const LOBBY_DESCRIPTION_MAX = 300;
 
 const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 const drawable = (icon, faDir) => typeof icon === 'string' && /^[a-z0-9-]{1,40}$/.test(icon) && fs.existsSync(path.join(faDir, `${icon}.svg`));
@@ -298,13 +296,6 @@ function problemsOf(raw, { file = null, manifests = null, faDir = FA_FREE_SOLID 
   if (raw.icons !== undefined) {
     if (!isObject(raw.icons) || Object.keys(raw.icons).some((k) => k !== 'home')) say('"icons" takes only "home".');
     else if (raw.icons.home !== undefined && !drawable(raw.icons.home, faDir)) say(`icons.home: "${shown(raw.icons.home)}" is not a Font Awesome Free solid icon.`);
-  }
-  if (raw.lobby !== undefined) {
-    if (!isObject(raw.lobby) || Object.keys(raw.lobby).some((k) => !['name', 'description'].includes(k))) say('"lobby" takes only "name" and "description".');
-    else {
-      if (raw.lobby.name !== undefined && !plainText(raw.lobby.name, LOBBY_NAME_MAX)) say(`lobby.name must be plain text of 1 to ${LOBBY_NAME_MAX} characters.`);
-      if (raw.lobby.description !== undefined && !plainText(raw.lobby.description, LOBBY_DESCRIPTION_MAX, { empty: true })) say(`lobby.description must be plain text of at most ${LOBBY_DESCRIPTION_MAX} characters.`);
-    }
   }
 
   // modules: one entry per module id, in display order. "*" (every module) is not allowed: a template lists what it sets up.
@@ -598,7 +589,6 @@ function cleanTemplate(raw, { manifests = null } = {}) {
     words: own,
     home: raw.home !== undefined ? words.cleanWord('home', raw.home).word : null,
     icons: { ...(raw.icons?.home ? { home: raw.icons.home } : {}) },
-    lobby: { ...(raw.lobby?.name !== undefined ? { name: raw.lobby.name.trim() } : {}), ...(raw.lobby?.description !== undefined ? { description: raw.lobby.description.trim() } : {}) },
     modules: Object.fromEntries(Object.entries(raw.modules).map(([id, entry]) => [id, cleanModuleEntry(entry, catalog.get(id))])),
     call,
     workspace,
@@ -685,8 +675,7 @@ function withRequirements(ids, manifests) {
 const modulesToTurnOn = (template) => moduleIdsOf(template);
 
 // Installs (when needed), puts in every space and turns on the bundled modules `ids`, each after what it requires,
-// with those added. Answers what was skipped: [{ id, why }]. An enabled module is on in every space it may be in; a
-// module not made for the Lobby never lands there (plan-modules, "the Lobby is for being together").
+// with those added. Answers what was skipped: [{ id, why }]. An enabled module is on in every space.
 async function turnOnModules(env, ids, { allowed = () => true, modulesDir = MODULES_DIR, name = (id) => id } = {}) {
   const { modules } = env;
   const manifests = new Map(bundledModules(modulesDir).map((m) => [m.id, m]));
@@ -724,14 +713,13 @@ function spaceDefaultsOf(template) {
   return out;
 }
 
-// Applies a template's once-only part to an environment made from it (settings, the Lobby, the space defaults, then
+// Applies a template's once-only part to an environment made from it (settings, the space defaults, then
 // its modules; its icons are read live, store.allIcons), and answers what was skipped: [{ id, why }]. Safe
 // to run again (the same result), but the server runs it only while the record has no appliedAt. `allowed(id)`: whether
 // the billing plan includes a bundled module (a template never widens a plan); `modulesDir` where the bundled modules are.
 async function applyTemplate(env, template, { allowed = () => true, modulesDir = MODULES_DIR, name = (id) => id } = {}) {
   const { store } = env;
   if (Object.keys(template.settings).length) store.updateSettings(template.settings);
-  if (template.lobby.name !== undefined || template.lobby.description !== undefined) store.updateSpace(LOBBY, template.lobby);
   const defaults = spaceDefaultsOf(template);
   if (Object.keys(defaults).length) store.updateSettings({ spaceDefaults: defaults });
   // The home icon itself stays the template's (settings.homeIcon unset) until the owner picks one. Its icons are read
@@ -747,9 +735,8 @@ async function applyTemplate(env, template, { allowed = () => true, modulesDir =
 // home icon, never touches the environment's settings (decision 1 at approval) or any module's data.
 
 // What a switch to `template` would add, for the person switching to confirm:
-//   modules: each module it lists (with what it requires) not already on in every space it may be in, with whether
+//   modules: each module it lists (with what it requires) not already on, with whether
 //            the plan allows it ({ id, name, allowed, why? }); the conference when listed and off
-//   lobby: the template's Lobby name and description when they differ from the Lobby's own, else null
 //   spaceDefaults: the new-space profile, for each that differs from the environment's, else null
 //   workspace: the template's shared workspaces for the spaces that read it (workspaceOffer), else null
 //   tabs: { rows } when the template's tab list changed (the order and which tabs show), else null; applied to a space only by its reset
@@ -773,15 +760,12 @@ function offerFor(env, template, { allowed = () => true, modulesDir = MODULES_DI
     offered.push({ id, name: name(id), allowed: ok, ...(ok ? {} : { why: 'not in the plan' }) });
   }
   if (changed('modules') && offers(template, 'conference') && store.settings.conferenceEnabled === false) offered.push({ id: 'conference', name: name('conference'), allowed: true });
-  const lobby = store.spaceById(LOBBY);
-  const lobbyDiffers = (template.lobby.name !== undefined && template.lobby.name !== lobby?.name) || (template.lobby.description !== undefined && template.lobby.description !== lobby?.description);
   const wanted = spaceDefaultsOf(template);
   const haveDefaults = store.settings.spaceDefaults;
   const defaultsOffer = {};
   if (wanted.profile && wanted.profile !== haveDefaults?.profile) defaultsOffer.profile = wanted.profile;
   const offer = {
     modules: offered,
-    lobby: changed('lobby') && lobbyDiffers ? { name: template.lobby.name ?? lobby?.name ?? '', description: template.lobby.description ?? lobby?.description ?? '' } : null,
     spaceDefaults: changed('spaceDefaults') && Object.keys(defaultsOffer).length ? defaultsOffer : null,
     workspace: changed('workspace') ? workspaceOffer(env, template) : null,
     tabs: changed('tabs') && hasTabList(template) ? { rows: template.workspace.tabs.length } : null,
@@ -791,12 +775,11 @@ function offerFor(env, template, { allowed = () => true, modulesDir = MODULES_DI
 
 // The plain list of what changed, one line for each part of an offer that has something, in the environment's words, and last the
 // fixed line: words and phases are read live from the template, so nothing records that they changed and nothing can say so.
-// [{ part: 'modules' | 'lobby' | 'spaceDefaults' | 'workspace' | 'tabs' | 'live', text }]
+// [{ part: 'modules' | 'spaceDefaults' | 'workspace' | 'tabs' | 'live', text }]
 function changesOf(store, offer, name) {
   const space = store.word('space');
   const out = [];
   if (offer.modules.length) out.push({ part: 'modules', text: `${store.word('module', { many: true, cap: true })} to turn on: ${offer.modules.map((m) => `${m.name || name(m.id)}${m.allowed === false ? ' (not in the plan)' : ''}`).join(', ')}.` });
-  if (offer.lobby) out.push({ part: 'lobby', text: "The Lobby's name or description changes." });
   if (offer.spaceDefaults) out.push({ part: 'spaceDefaults', text: `What a new ${space} starts with changes.` });
   if (offer.workspace) out.push({ part: 'workspace', text: `Workspaces to add or replace: ${offer.workspace.rows.map((r) => r.name).join(', ')}.` });
   if (offer.tabs) out.push({ part: 'tabs', text: 'The tab order and which tabs show changed.' });
@@ -816,10 +799,10 @@ function resettableOf(store, template) {
 }
 
 // --- the template's shared workspaces, for the spaces that exist (plan-template-workspaces.md) ---------------------------
-// The spaces a template's workspaces reach: every space but the Lobby (never seeded; asides are not spaces) that reads the template,
+// The spaces a template's workspaces reach: every space (asides are not spaces) that reads the template,
 // through its own (while the environment lets a space have one) or the environment's: Store#lensTemplateOf, the one resolver.
 const DIFFERS_LISTED = 20;
-const spacesReading = (store, template) => store.spaces.filter((sp) => !sp.isLobby && store.lensTemplateOf(sp.id).template?.id === template.id);
+const spacesReading = (store, template) => store.spaces.filter((sp) => store.lensTemplateOf(sp.id).template?.id === template.id);
 const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
 const hasWorkspace = (store, spaceId, spec) => store.layouts.sharedOf(spaceId).find((l) => sameName(l.name, spec.name)) || null;
 // Whether a space's workspace is not what the template gives: another shape or areas, or another icon when the template gives
@@ -977,15 +960,14 @@ function resetSpaces(env, template, { by = null } = {}) {
   return out;
 }
 
-// Applies what was confirmed of the offer: `modules` (ids from the offer; anything else is ignored), and `lobby` and
+// Applies what was confirmed of the offer: `modules` (ids from the offer; anything else is ignored), and
 // `spaceDefaults` (true to take the template's). Answers what was skipped: every offered
 // module the plan leaves out, and any confirmed one that could not be turned on, with why. Turns nothing off.
-async function applyOffer(env, template, { modules: ids = [], lobby = false, spaceDefaults = false } = {}, opts = {}) {
+async function applyOffer(env, template, { modules: ids = [], spaceDefaults = false } = {}, opts = {}) {
   const { store } = env;
   const offer = offerFor(env, template, opts);
   const offeredIds = new Set(offer.modules.map((m) => m.id));
   const chosen = [...new Set((Array.isArray(ids) ? ids : []).filter((id) => typeof id === 'string' && offeredIds.has(id)))];
-  if (lobby === true && offer.lobby) store.updateSpace(LOBBY, offer.lobby);
   if (spaceDefaults === true && offer.spaceDefaults) store.updateSettings({ spaceDefaults: offer.spaceDefaults });
   if (chosen.includes('conference')) store.updateSettings({ conferenceEnabled: true }); // offered only while off; never turned off
   const skipped = offer.modules.filter((m) => !m.allowed).map((m) => ({ id: m.id, why: m.why }));

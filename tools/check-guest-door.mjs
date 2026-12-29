@@ -138,12 +138,9 @@ const test = async (name, fn) => {
     await test(`mayEnter: ${name}`, () => {
       assert.deepEqual(['invited', 'accounts', 'guests'].map((e) => mayEnter(viewer, space(e))), want[name]);
       assert.equal(mayEnter(viewer, space(undefined)), want[name][0], 'no entry is invited');
-      assert.equal(mayEnter(viewer, space('guests', { isLobby: true })), name === 'door guest, door on' ? false : name === 'link guest of it' || ['access key', 'owner', 'member', 'other account'].includes(name), 'the Lobby is never a door guest\'s');
+      assert.deepEqual(['invited', 'accounts', 'guests'].map((e) => mayEnter(viewer, { ...space(e), id: name === 'link guest of it' ? 'sp1' : 'lobby' })), want[name], 'the old Lobby has the same rule');
     });
   }
-  await test('a door guest is never let into the Lobby, however it is written', () => {
-    for (const lobby of [{ id: 'lobby', entry: 'guests', members: [] }, { id: 'x', isLobby: true, entry: 'guests', members: [] }]) assert.equal(mayEnter({ doorGuest: true, doorOn: true }, lobby), false);
-  });
 }
 
 // --- 2. real servers ----------------------------------------------------------------------------------------------
@@ -536,7 +533,7 @@ try {
     assert.equal((await E.call('GET', `/api/spaces/${e.ids.open}/chat`, { cookie })).status, 200, 'in');
     assert.notEqual((await E.call('GET', `/api/spaces/${e.ids.accounts}/chat`, { cookie })).status, 200, 'a space open to accounts only: not for a guest');
     assert.notEqual((await E.call('GET', `/api/spaces/${e.ids.closed}/chat`, { cookie })).status, 200, 'a closed one: not for a guest');
-    assert.notEqual((await E.call('GET', '/api/spaces/lobby/chat', { cookie })).status, 200, 'never the Lobby');
+    assert.notEqual((await E.call('GET', '/api/spaces/lobby/chat', { cookie })).status, 200, 'nor an id no space has');
     assert.equal((await E.call('PATCH', `/api/spaces/${e.ids.open}`, { token: e.admin, body: { entry: 'accounts' } })).status, 200);
     assert.notEqual((await E.call('GET', `/api/spaces/${e.ids.open}/chat`, { cookie })).status, 200, 'closed again: shut at once');
     assert.deepEqual((await E.call('GET', '/api/guest-door', { cookie })).json.spaces, []);

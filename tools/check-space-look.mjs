@@ -11,7 +11,7 @@
  *   - Home over a space, a move between the two spaces and leaving: the environment's words on Home, never the last space's words
  *   - a plain member (Mia, a member of Kyoto, not its moderator) and a moderator, read from GET /api/spaces/:id/look: the space's words
  *   - a person the server refuses a look (a member of Lisbon only, asking for Kyoto's): a 404 and the environment's words, no error shown
- *   - the Lobby and Home: the environment's words
+ *   - Home: the environment's words
  *   - a guest link and a door guest into Kyoto: the space's words once in (1280 and 390)
  *   - Set up's save sends only the phases the panel shows (a date for a phase the template lacks is never sent, never a change)
  *   - a phase skipped on purpose (Lisbon): the sheet's rows say Skipped with Unskip, a phase not scheduled has Add dates and Skip,
@@ -239,9 +239,8 @@ try {
     await tab.close();
   });
 
-  await test('the Lobby and Home read the environment\'s words', async () => {
-    assert.equal((await api('GET', '/api/spaces/lobby/look')).status, 404);
-    const tab = await open('/#join=lobby', 'admin', 1280);
+  await test('Home reads the environment\'s words', async () => {
+    const tab = await open('/', 'admin', 1280);
     await sleep(2500);
     const s = await state(tab);
     assert.equal(s.inSpace, false);

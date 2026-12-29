@@ -9,7 +9,7 @@
  *     only-me and chosen people work as for a person; where a picture was taken is removed even when keepPosition=1 is sent;
  *   - refused: over 25 MB (413, the agent's sentence, before the body is read), SVG (named .svg, or SVG bytes named .png), HTML
  *     named .png, a double extension, a program named .png (400); path tricks in the name are cleaned and the bytes stay in the
- *     space's folder; a space not the agent's, the Lobby, a closed space and a space sent twice are 404; a module that is not a
+ *     space's folder; a space not the agent's, a closed space and a space sent twice are 404; a module that is not a
  *     library is 404; the 21st file of a day and a file past 200 MB of the day are 429 with Retry-After, counted from the log
  *     after a restart;
  *   - a guest pass and a person outside the space are refused as before; a person's own upload is as before (no pointer,
@@ -342,9 +342,8 @@ try {
     assert.ok(!fs.existsSync(path.join(vaultDir, '..', 'etc')) && !fs.existsSync('/abs'), 'nothing outside');
   });
 
-  await test('only the agent\'s own spaces: another, the Lobby, a closed one, one sent twice; only a library module', async () => {
+  await test('only the agent\'s own spaces: another, a closed one, one sent twice; only a library module', async () => {
     refused(await add(A, S2, 'pic.png', png, 'image/png'), 404, NO_SPACE, 'a space not the agent\'s');
-    refused(await add(A, 'lobby', 'pic.png', png, 'image/png'), 404, NO_SPACE, 'the Lobby');
     refused(await add(A, S3, 'pic.png', png, 'image/png'), 404, NO_SPACE, 'a space closed for set up');
     refused(await add(A, 'nosuchsp', 'pic.png', png, 'image/png'), 404, NO_SPACE, 'no such space');
     refused(await call(server, 'POST', `/api/modules/vault/library?space=${S1}&space=${S2}&name=pic.png`, { token: A.token, raw: png, type: 'image/png' }), 404, NO_SPACE, 'a space sent twice');

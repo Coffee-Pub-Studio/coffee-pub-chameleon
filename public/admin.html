@@ -126,7 +126,7 @@
       <div data-part="joining">
         <section class="sdk-section" id="signup-section" aria-labelledby="signup-title">
           <h4 class="sdk-section-title" id="signup-title">Sign-up</h4>
-          <label class="sdk-choice-row"><input type="checkbox" id="set-allow-registration"><span class="sdk-choice-text"><span class="sdk-choice-label">Let anyone sign up at /register</span><span class="sdk-choice-desc">They land in the Lobby, like everyone.</span></span></label>
+          <label class="sdk-choice-row"><input type="checkbox" id="set-allow-registration"><span class="sdk-choice-text"><span class="sdk-choice-label">Let anyone sign up at /register</span><span class="sdk-choice-desc" data-fill>They are in no {space} until someone adds them.</span></span></label>
           <div class="row">
             <button class="btn btn-primary" id="save-registration" type="button">Save</button>
             <span class="status" id="registration-status"></span>
@@ -478,7 +478,7 @@
             <div class="tpl-head" data-tpl-head></div>
             <h4 class="sdk-section-title" id="tpl-labels-title">Experience labels</h4>
             <span class="sdk-hint" data-fill>The words people read for {a space}, {a member} and Home.</span>
-            <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p data-fill>And what the Lobby is called. A {space}'s own template can change the first two for that {space}. Each {module}'s own words are below.</p></div></details>
+            <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p data-fill>A {space}'s own template can change the first two for that {space}. Each {module}'s own words are below.</p></div></details>
             <div id="tpl-labels-box"></div>
             <div class="row tpl-save" data-tpl-save hidden>
               <button class="btn btn-primary" type="button" data-tpl-save-button>Save</button>
@@ -795,7 +795,7 @@
             <span class="status" id="spaces-status"></span>
             <button class="btn btn-primary btn-small" id="add-space" type="button" data-fill>Add {space}</button>
           </div>
-          <span class="sdk-hint" data-fill>Everyone is in the Lobby; each {space} has its own people.</span>
+          <span class="sdk-hint" data-fill>Each {space} has its own people.</span>
           <div id="spaces" class="users"></div>
         </div>
       </div>

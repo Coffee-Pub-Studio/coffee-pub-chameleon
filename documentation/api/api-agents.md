@@ -16,7 +16,7 @@ The token is `agt_` and 43 characters (`agt_` plus 32 random bytes in base64url)
 |---|---|---|
 | 401 | `That agent token is not valid.` (with `WWW-Authenticate: Bearer`) | The token is unknown, past its end, revoked, from another environment, or its agent is turned off or gone; or **Agents** is off in this environment. The same sentence for every reason. With `AGENT_TOKENS` off the token is an unknown bearer value and the server answers as for any request without a session. |
 | 403 | `An agent can't do that.` | The route is not on the list below, the method is not `GET`, `HEAD` or `POST`, or the call names a scope other than `space`. |
-| 404 | `no such <space word>` | The space is one the agent is not a member of (or the Lobby, or does not exist). |
+| 404 | `no such <space word>` | The space is one the agent is not a member of, or does not exist. |
 | 429 | `The agent has done as much as it may for now.` (with `Retry-After`, in seconds) | A limit is reached. |
 
 ### Limits
@@ -48,7 +48,7 @@ For an agent's token only (a person's session answers 403 `This is for an agent'
 }
 ```
 
-`spaces` are the spaces the agent is a member of and may enter, never the Lobby. `GET /api/spaces/:id` is not on the list (it answers a member "owners only"); this is how an agent learns its spaces. `name` is the agent's display name as typed, without "(agent)". `chatPost` is whether its owner's **Post in Chat** is on (false for a new agent); see "Chat" below. `limits.files` is on an ordinary agent's answer only (a set-up agent has none): the most one file may be (`fileBytes`), the files and bytes it may add in a day (`perDay`, `bytesPerDay`) and what it has used today (`usedToday` files, `bytesToday` bytes); see "Adding a file to the Vault". The key `agentFiles` is in `permissions` while its row is ticked.
+`spaces` are the spaces the agent is a member of and may enter. `GET /api/spaces/:id` is not on the list (it answers a member "owners only"); this is how an agent learns its spaces. `name` is the agent's display name as typed, without "(agent)". `chatPost` is whether its owner's **Post in Chat** is on (false for a new agent); see "Chat" below. `limits.files` is on an ordinary agent's answer only (a set-up agent has none): the most one file may be (`fileBytes`), the files and bytes it may add in a day (`perDay`, `bytesPerDay`) and what it has used today (`usedToday` files, `bytesToday` bytes); see "Adding a file to the Vault". The key `agentFiles` is in `permissions` while its row is ticked.
 
 ### Reading
 
