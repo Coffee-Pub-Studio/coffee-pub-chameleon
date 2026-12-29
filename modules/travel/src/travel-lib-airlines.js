@@ -150,6 +150,13 @@ function airlineLinks(item, now, list = AIRLINES) {
   return { name: a.name, checkIn, status, soon: { checkIn: !!checkIn && open.checkIn, status: !!status && open.status } };
 }
 
+// The flight number to put on the clipboard when Flight status opens: the number as an airline writes it, code and number ("AA 1615"),
+// else the number as stored; '' when there is none.
+function flightNumberToCopy(item) {
+  const raw = item && typeof item.number === 'string' ? item.number.trim() : '';
+  return flightNumberOf(raw) || raw;
+}
+
 // The list a flight is looked up in: the built-in airlines with the environment's own changes on top (rows of { label, code, checkIn,
 // status, hidden }, made by airlineRowsFrom from what the Airlines screen stores). A row names an airline by its two-character `code`.
 // For a built-in airline it replaces the check-in and flight-status addresses it fills in (an empty one keeps the built-in), and
