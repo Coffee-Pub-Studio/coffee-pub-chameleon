@@ -5,8 +5,10 @@ server half (`server/templates.js`, `server/store.js`, `server/modules.js`, `ser
 experience-design, which builds the pages (the host console, Manage, Add space, Set up, the layout picker); content-manager
 for the guides once Thomas names the build kind.
 
-**Status:** draft for Thomas, 2026-12-04. Decisions 1 to 5 taken, with clickable choices (4 and 5 answer open questions 1
-and 2, both as the plan's lean); steps 1 and 2 no longer wait on Thomas. Not yet approved as a whole; nothing built. From his
+**Status:** steps 1, 2, 3 and 5 built on `main` (status brought into line with the code, 2026-12-29; read as code and by
+the check files' own assertions, not run live). Decisions 1 to 5 taken by Thomas, 2026-12-04, with clickable choices (4 and 5
+answer open questions 1 and 2, both as the plan's lean). Not built: asking for a module (step 6, blocked on question 3);
+step 4 (reset test data) and step 7 (the guides) are not confirmed. Questions 3, 4, 6 and 7 are still open. From his
 decisions of 2026-12-04, taken with
 clickable choices while designing the shipped templates, recorded on GitHub #1524 ("Core: Remove the Default template and
 assign a template everywhere") and #1525 ("Core: Templates, the modules a space may use, and asking for modules"). His
@@ -44,6 +46,11 @@ you might have Budget in a shared layout, but you don't have Budget in the main 
 enabled for the environment." And the Default template, which offers everything and names nothing, is "meaningless".
 
 ## What it is today
+
+*This section describes the code before steps 1 to 3 and 5. Those are built now: the Default template, `"*"`, `offeredIn`,
+`store.moduleOffered`, `templateOffers`, `settings.spaceTemplates` and `moduleShift` are gone from `server/`, `public/` and
+the checks (`tools/check-template-lens.mjs`, `check-space-templates.mjs` and `check-template-pages-b.mjs` assert it).
+Asking for a module (the last bullet) is still as described.*
 
 - **Three gates on a module in a space** (code). A module is on in a space when (1) the host's plan allows it, which gates
   only turning it on (`moduleAllowedByPlan`, `index.js` 3508; a list of ids or `all`), (2) it is enabled for the environment
@@ -215,25 +222,29 @@ where, what the asker sees while waiting and after, how the plan cap is said, an
 
 ## Left to build, in order
 
-1. **One gate** (server-development, core, M). `onInSpace` without `offeredIn`; every `moduleOffered` caller moved;
+Built state, 2026-12-29 (read in code on `main`; nothing run live): steps 1, 2, 3 and 5 are built. Step 4 is not confirmed
+(no code; the project manager's). Step 6 is not built (`server/access-requests.js` has no module kind). Step 7: a docs pass
+(#2092) touched some pages; `architecture-environments.md` still describes the old model (content-manager's).
+
+1. **One gate** (built) (server-development, core, M). `onInSpace` without `offeredIn`; every `moduleOffered` caller moved;
    `lookOf().modules`; no module turns off on a template change. No dependency. *Check:* `check-template-lens`,
    `check-modules`, `check-template-switch`, `check-template-ai` updated and passing; a new case: a module enabled and not in
    the space's template is on there.
-2. **Delete Default, server half** (server-development, core, M). The file, the constant, the start check, `"*"`, the 403s,
+2. **Delete Default, server half** (built) (server-development, core, M). The file, the constant, the start check, `"*"`, the 403s,
    the version entry; environments and spaces always record a template; the gone state; delete-in-use refused; the tab-row
    check and the shipped-template name and icon check (the shipped files get placeholder names and icons until step 5, so
    `main` stays green, or the check lands with step 5: the builder says which). Needs step 1; decisions 4 and 5 settle what it builds. *Check:*
    `check-templates`, `check-space-templates`, `check-space-template-choice`, `check-template-seed`, `check-host-registry`,
    `check-admin-load` and every check the grep for `'default'` finds (about 30 files in `tools/` name it; the build lists the
    ones it changed).
-3. **Delete Default, pages** (experience-design, core, M). The host console create form and switch, Manage's Template tab,
+3. **Delete Default, pages** (built) (experience-design, core, M). The host console create form and switch, Manage's Template tab,
    the space's Template choice, the Modules switch's words. Needs step 2.
-4. **Reset test data** (project manager, on the test servers; no code). After step 3 is merged.
-5. **The shipped templates' names, icons and tab lists** (server-development, files, S to M). Needs the whiteboard designs.
+4. **Reset test data** (not confirmed; project manager, on the test servers; no code). After step 3 is merged.
+5. **The shipped templates' names, icons and tab lists** (built) (server-development, files, S to M). Needs the whiteboard designs.
    *Check:* `check-templates` with the versions raised.
-6. **Asking for a module** (server-development then experience-design, core, M to L). Needs question 3; planned as an
+6. **Asking for a module** (not built; server-development then experience-design, core, M to L). Needs question 3; planned as an
    addendum here once answered.
-7. **The guides** (content-manager, when Thomas names a feedback or production build): `userguide-templates.md` (Default
+7. **The guides** (partly; content-manager, when Thomas names a feedback or production build): `userguide-templates.md` (Default
    goes; it also has the stale lines the audit found), `userguide-environment-settings.md`, the host's guide to creating
    an environment, and the architecture page on templates.
 
