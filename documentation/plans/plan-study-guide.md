@@ -2,7 +2,7 @@
 
 **Audience:** Thomas, who decides it and has one question left at the end. Then the Study Guide module agent, whose contract this is, and the project manager, who owns the core pieces.
 
-**Status:** decided by Thomas, 2026-12-28 (decisions 3 to 6 chosen from the offered options and relayed by the project manager); nothing built. One question is open, and it does not block the first try. Thomas, 2026-12-28: "Given my daughter's struggling, I am fast tracking a new module we will use in the learning template... 'Study Guide'... it will generate flash cards, practice tests and other things to help a kid learn content." And: "We can do a short plan, but the idea will likely be an external agent with access to the space and content with an option for internal." Whatever in "The contract" is not one of the decisions is the planner's lean.
+**Status:** decided by Thomas, 2026-12-28 (decisions 3 to 6 chosen from the offered options and relayed by the project manager); nothing built; the size limits changed 2026-12-29 and that change is a try build tracked as #2114. One question is open, and it does not block the first try. Thomas, 2026-12-28: "Given my daughter's struggling, I am fast tracking a new module we will use in the learning template... 'Study Guide'... it will generate flash cards, practice tests and other things to help a kid learn content." And: "We can do a short plan, but the idea will likely be an external agent with access to the space and content with an option for internal." Whatever in "The contract" is not one of the decisions is the planner's lean.
 
 **Related plans:** [plan-agent-access](plan-agent-access.md), [plan-agent-owners](plan-agent-owners.md), [plan-ai-integration](plan-ai-integration.md), [plan-module-agents](plan-module-agents.md).
 
@@ -14,6 +14,7 @@
 4. **Everyone in the space sees the results, for the first try** (Thomas, 2026-12-28). Reason: nothing in core to build, and a parent can help. Whatever the agent can read in the space, scores included, goes to the AI company behind it. Private results stay a later core step.
 5. **The learning template is Education only,** `templates/learning.json` (Thomas, 2026-12-28). School and Mentoring do not get the module.
 6. **The module agent writes the new `module.json`, this once, following this plan** (Thomas, 2026-12-28). Reason: one builder and one pull request. This is a recorded exception to its fence; "How the module agent starts" says what it covers.
+7. **A deck holds up to 250 cards and a practice test up to 250 questions** (Thomas, 2026-12-29, issue #2114): "my daughter has had tests with far more than 100 questions... the drivers test is over 100." Reason: real tests are longer than the first limits (80 cards, 30 questions). The sizes of one AI call and the field lengths stay as they are.
 
 ## What exists today
 
@@ -34,8 +35,8 @@ Id `studyguide`, shown as **Study Guide**, scope `space`. The guards make the se
 
 | Object | Stored key | Holds |
 |---|---|---|
-| Deck | `deck:{id}` | title, up to 80 `pairs` (`id`, `front` up to 200 characters, `back` up to 400), `source` (a pointer to what it was made from), `draft`, `approvedBy`, who made it |
-| Practice test | `test:{id}` | title, up to 30 `questions` (`id`, `ask` up to 300, 2 to 5 `choices` up to 150, `right`, `why` up to 300), `source`, `draft`, `approvedBy`, who made it |
+| Deck | `deck:{id}` | title, up to 250 `pairs` (`id`, `front` up to 200 characters, `back` up to 400), `source` (a pointer to what it was made from), `draft`, `approvedBy`, who made it |
+| Practice test | `test:{id}` | title, up to 250 `questions` (`id`, `ask` up to 300, 2 to 5 `choices` up to 150, `right`, `why` up to 300), `source`, `draft`, `approvedBy`, who made it |
 | Progress | `progress:{deck}:{person}` | for each pair: known or not, and when |
 | Attempt | `attempt:{test}:{person}:{n}` | answers, score, when |
 
