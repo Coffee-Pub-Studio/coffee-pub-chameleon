@@ -101,7 +101,7 @@ const { productName, shortProductName } = require('./product-name');
 const { readStudio, studioView, mountStudioLogo } = require('./studio');
 const templateFile = require('./template-file');
 const { EventEmitter } = require('events');
-const { ModuleData, isBookkeeping } = require('./module-data');
+const { ModuleData, isBookkeeping, LIMITS: MODULE_DATA_LIMITS } = require('./module-data');
 const moduleGuards = require('./module-guards');
 const { ModuleHooks, HOST_SOURCE } = require('./module-hooks');
 const moduleNotices = require('./module-notices');
@@ -2629,7 +2629,10 @@ const EXTRACT_ROUTE = /^\/api\/spaces\/[^/]+\/ai\/extract\/?$/i;
 // the + (POST /api/spaces/:id/issues), the description and the comment routes read their own bodies with issueTextJson, after
 // the check that someone is signed in or holds a guest link.
 const ISSUE_TEXT_ROUTE = /^\/api\/spaces\/[^/]+\/issues(?:\/\d+\/(?:description|comments(?:\/\d+)?))?\/?$/i;
-const jsonBody = express.json({ limit: '64kb', type: (req) => !(req.method === 'PUT' && MODULE_FILE_UPLOAD.test(req.path)) && !LIBRARY_ROUTE.test(req.path) && !SHARED_PAGES_ROUTE.test(req.path) && !TEMPLATE_ROUTE.test(req.path) && !(req.method === 'PATCH' && SETTINGS_ROUTE.test(req.path)) && !(req.method === 'POST' && EXTRACT_ROUTE.test(req.path)) && !(['POST', 'PUT', 'PATCH'].includes(req.method) && ISSUE_TEXT_ROUTE.test(req.path)) && Boolean(req.is('application/json')), verify: (req, _res, buf) => { req.rawBody = buf; } });
+// One value of a module's data (PUT /api/modules/:id/data/:key) may be up to 400 KB (server/module-data.js): that route reads
+// its own body with moduleValueJson, after the check that this person may write there and is under the module's write limit.
+const MODULE_VALUE_ROUTE = /^\/api\/modules\/[^/]+\/data\/[^/]+\/?$/i;
+const jsonBody = express.json({ limit: '64kb', type: (req) => !(req.method === 'PUT' && MODULE_FILE_UPLOAD.test(req.path)) && !LIBRARY_ROUTE.test(req.path) && !SHARED_PAGES_ROUTE.test(req.path) && !TEMPLATE_ROUTE.test(req.path) && !(req.method === 'PATCH' && SETTINGS_ROUTE.test(req.path)) && !(req.method === 'POST' && EXTRACT_ROUTE.test(req.path)) && !(['POST', 'PUT', 'PATCH'].includes(req.method) && ISSUE_TEXT_ROUTE.test(req.path)) && !(req.method === 'PUT' && MODULE_VALUE_ROUTE.test(req.path)) && Boolean(req.is('application/json')), verify: (req, _res, buf) => { req.rawBody = buf; } });
 // POST /mcp with an agent's token is read up to 3 MB, so add_file can carry a small file as base64 (plan-agent-vault.md,
 // "MCP: add_file"); any other message over the 64 KB every other body is held to is refused as before (the same 413).
 // That body is not read here: it waits, unread (req.mcpBodyHeld), until the agent gate has checked the token from the
@@ -2702,6 +2705,8 @@ const settingsJson = express.json({ limit: '256kb', verify: (req, _res, buf) => 
 const extractJson = express.json({ limit: '256kb' });
 // An issue's text or a comment (the routes ISSUE_TEXT_ROUTE names): 65,536 characters at most, as JSON.
 const issueTextJson = express.json({ limit: '400kb' });
+// One value of a module's data (the route MODULE_VALUE_ROUTE names): the largest value, and 50 KB for what is sent beside it.
+const moduleValueJson = express.json({ limit: MODULE_DATA_LIMITS.valueBytes + 50 * 1024 });
 // A theme file's text (POST /api/themes/import). Its own 16 KB limit: a JSON body is parsed
 // by the app's own parser (64 KB) and measured by the route by the bytes received; any other type is read as text up
 // to the limit (a bigger one, and one the app's parser can't read, get the same sentence -- see the error handler).
@@ -18179,11 +18184,16 @@ function sendModuleConflict(err, res, hide = []) {
   if (err.status === 409) return res.status(409).json({ error: err.message, current: hideItem(err.current || null, hide) });
   throw err;
 }
-app.put('/api/modules/:id/data/:key', async (req, res) => {
+// Who may write and how often are settled before a body of this size is read; who may is asked again once it is in.
+app.put('/api/modules/:id/data/:key', (req, res, next) => {
   const ctx = moduleAccess(req, res, 'own');
   if (!ctx) return;
   const slow = overLimit(ctx.manifest.id, ctx.by, 'write');
   if (slow) return void res.set('Retry-After', String(slow.retrySeconds)).status(429).json({ error: limitMessage() });
+  moduleValueJson(req, res, next);
+}, async (req, res) => {
+  const ctx = moduleAccess(req, res, 'own');
+  if (!ctx) return;
   // Pulled work in a space that writes back: the change goes to the service first (issueWriteThrough), per field.
   if (ctx.manifest.id === issuesLib.MODULE_ID && ctx.scope === 'space' && ctx.spaceId && issuesLib.WORK_KEY.test(req.params.key)) {
     const pull = issuePulls.get(ctx.spaceId);
