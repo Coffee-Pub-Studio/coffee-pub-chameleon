@@ -1,7 +1,7 @@
 {
   "id": "travel",
   "name": "Itinerary",
-  "version": "0.16.59",
+  "version": "0.16.60",
   "icon": "suitcase-rolling",
   "color": "teal",
   "description": "Plan together: a day-by-day itinerary that draws in the events, tasks and polls your {space} already has.",
@@ -216,11 +216,12 @@
           "endTime": "End time as HH:MM; it is measured from the start time given, else the entry's own.",
           "cost": "The estimated cost, a number from 0 in the trip's currency, for example 120.50. \"\" clears it.",
           "notes": "The notes, which replace the old ones. Line breaks are allowed. \"\" clears them.",
-          "placeRef": "A saved place from Maps, for a stop only. The stop then shows that place's name, and its address if it has none."
+          "placeRef": "A saved place from Maps, for a stop only. The stop then shows that place's name, and its address if it has none.",
+          "returnOf": "Make this journey the return of that outbound journey, one booking (the outbound holds the reference, cost and payer). Not a car. \"\" makes it one-way again."
         },
         "effect": "write",
         "phaseEnd": true,
-        "clears": ["time", "minutes", "cost", "notes"],
+        "clears": ["time", "minutes", "cost", "notes", "returnOf"],
         "patch": true,
         "input": {
           "entry": "ref:travel:plan",
@@ -232,7 +233,8 @@
           "endTime": "string?",
           "cost": "number?",
           "notes": "text?",
-          "placeRef": "ref:maps:place?"
+          "placeRef": "ref:maps:place?",
+          "returnOf": "ref:travel:plan?"
         },
         "takes": [
           { "kinds": ["flight", "train", "bus", "ferry", "car"], "as": "{kind}" },

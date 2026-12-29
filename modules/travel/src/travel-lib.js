@@ -692,6 +692,21 @@
     if (!canHaveLegs(out)) return null;
     return (returnOf(items, out.id) || {}).id === item.id ? out : null;
   }
+  // Making `back` the return of the journey `outId` (the editor's Round trip, for an agent's request), by the same rule the page
+  // keeps: only a journey that is not a car and not itself a leg has legs, a leg has none of its own, never itself. Linked, the
+  // outbound holds the booking, so the return's own reference, cost and payer are set aside as the editor sets them aside.
+  // Returns { patch } or { error: the sentence }; an empty outId unlinks.
+  function returnLinkPatch(items, back, outId) {
+    if (!outId) return { patch: { legOf: null } };
+    if (!back || back.kind !== 'journey' || back.mode === 'car') return { error: 'Only a journey other than a car can be a return.' };
+    if (outId === back.id) return { error: 'An entry cannot be its own return.' };
+    const out = items.find((i) => i.id === outId);
+    if (!out) return { error: "That outbound isn't on the itinerary any more." };
+    if (out.kind !== 'journey' || out.mode === 'car') return { error: 'Only a journey other than a car can have a return.' };
+    if (out.legOf) return { error: 'That journey is itself a return, so it cannot have one.' };
+    if (legsOf(items, back.id).length) return { error: 'That entry has a return of its own, so it cannot be a return. Unlink that one first.' };
+    return { patch: { legOf: out.id, confirm: '', cost: null, estimate: null, paidBy: '' } };
+  }
   // A return placed before its outbound (allowed; its card says so). Both need a day; on one day, both need a time.
   function returnBefore(back, out) {
     if (!back || !out || !back.date || !out.date) return false;
