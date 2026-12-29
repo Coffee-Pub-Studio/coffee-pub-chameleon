@@ -1052,7 +1052,7 @@ hidden, is at its LiveKit call (`runningCalls() in `server/index.js`: LiveKit's 
 their participants listed; never cached, so a call ending frees its place at once). The cap is asked just before a
 join, by `POST /api/call/join` (`callsCapRefusal()`): joining a call already running is never refused, the person
 joining is left out of the count (moving from one call to another never counts their own), and over the limit the
-answer is 403 "This <environment>'s plan allows N call(s) at once; one is running in <space>". Two starts at the
+answer is 403 "This <environment>'s plan allows N call(s) at once; one is running in <space>." Two starts at the
 same moment would both see a free place, so a start that passes holds its space's place for 15 seconds
 (`CALL_START_HOLD_MS`, in memory for each environment, `callStartHolds`) until the person shows on the call; a
 restart drops the holds, which only reopens that short window. `POST /api/asides` asks the cap before pulling anyone,

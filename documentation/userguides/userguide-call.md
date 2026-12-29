@@ -22,7 +22,7 @@ you're ready. Until you join, the call's area is its title bar and its menu, and
 of its own (the **Conference** layout, or **In the workspace** below) a large **Start call** button shows there as well.
 
 If the environment's plan allows only so many calls at once and they are all running elsewhere, the column says so
-under the button, for example "This environment's plan allows 1 call at once; one is running in The Keep". It names the
+under the button, for example "This environment's plan allows 1 call at once; one is running in The Keep." It names the
 space only if you belong to it; otherwise it says "one is running in another space" or "one is running in an aside".
 Joining a call that is already running is never refused. If the server does not answer, it says "Could not reach the
 server to join the call. Try again in a moment."
