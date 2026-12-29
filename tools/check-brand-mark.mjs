@@ -128,11 +128,11 @@ function selfTest() {
 
 selfTest();
 const problems = problemsOf(ROOT);
-// Manage > Spaces: Home's row wears the product's mark and has no Edit button (it would open an empty page).
+// Manage > Spaces: every row is a space, drawn alike: its own picture and an Edit button, no row of Home's (plan-lobby-retire.md, step 2).
 const adminJs = fs.readFileSync(path.join(ROOT, 'public/admin.js'), 'utf8');
 const rowFn = adminJs.slice(adminJs.indexOf('function fillSpaceRow'), adminJs.indexOf('function renderSpaces'));
-if (!/space\.isLobby\) img\.src = productMarkSrc\(\)/.test(rowFn)) problems.push('public/admin.js: the Home row\'s picture should be productMarkSrc()');
-if (!/edit\.hidden = space\.isLobby/.test(rowFn)) problems.push('public/admin.js: the Home row should have no Edit button');
+if (rowFn.length < 200 || /lobby|productMarkSrc/i.test(rowFn)) problems.push('public/admin.js: a space\'s row should not treat one space apart');
+if (/edit\.hidden/.test(rowFn)) problems.push('public/admin.js: every space\'s row should have its Edit button');
 if (problems.length) {
   console.error(`check-brand-mark: ${problems.length} problem(s)`);
   for (const p of problems) console.error(`  ${p}`);

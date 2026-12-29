@@ -759,13 +759,14 @@ if (!failed) {
     const tabC = await login('tab', 'memberpass1234');
     const trip = (await call('POST', '/api/spaces', { cookie: owner, body: { name: 'Trip', members: [pat.key, sam.key] } })).json.space;
     await call('PATCH', `/api/spaces/${trip.id}`, { cookie: owner, body: { members: [pat.key, sam.key] } });
-    const L = '/api/spaces/lobby/chat';
+    const hall = (await call('POST', '/api/spaces', { cookie: owner, body: { name: 'Hall', members: [pat.key, sam.key] } })).json.space;
+    const L = `/api/spaces/${hall.id}/chat`;
     const T = `/api/spaces/${trip.id}/chat`;
     const LT = `/api/live?space=${trip.id}`;
     const watch = async (p, who) => { const s = await openStream(p, who); if (s.status === 200) open.push(s); return s; };
-    let lobbyToken = (await call('POST', '/api/spaces/lobby/guest-link', { cookie: owner, body: {} })).json?.space?.guestToken;
+    let hallToken = (await call('POST', `/api/spaces/${hall.id}/guest-link`, { cookie: owner, body: {} })).json?.space?.guestToken;
     const tripToken = (await call('POST', `/api/spaces/${trip.id}/guest-link`, { cookie: owner, body: {} })).json?.space?.guestToken;
-    ok(lobbyToken && tripToken, 'guest links made');
+    ok(hallToken && tripToken, 'guest links made');
     const g = (token) => `guest=${encodeURIComponent(token)}`;
     // A guest's stream carries their pass (POST /api/guest-join), one per link, made as it is first asked for.
     const passes = new Map();
@@ -773,39 +774,39 @@ if (!failed) {
       if (!passes.has(token)) passes.set(token, (await call('POST', '/api/guest-join', { body: { token, name } })).json?.guest?.pass || 'none');
       return `pass=${encodeURIComponent(passes.get(token))}`;
     };
-    const LG = async (token) => `/api/live?space=lobby&${g(token)}&${await pass(token)}`;
+    const LG = async (token) => `/api/live?space=${hall.id}&${g(token)}&${await pass(token)}`;
     const chatOf = (s, id) => s.events.filter((e) => e.id === id && /^chat/.test(e.type));
 
     // --- who hears which chat --------------------------------------------------------------------------------------
     // A stream carries its own space's chat only (plan-lobby-retire.md, step 1): Home's (no space) none, a space's not the
-    // Lobby's, a guest's their space's.
+    // Hall's, a guest's their space's.
     const patHome = await watch('/api/live', patC);
     const bossHome = await watch('/api/live', owner);
-    const patLobby = await watch('/api/live?space=lobby', patC);
+    const patHall = await watch(`/api/live?space=${hall.id}`, patC);
     const patTrip = await watch(LT, patC);
     const samTrip = await watch(LT, samC);
-    const lobbyGuest = await watch(await LG(lobbyToken), { ip: '10.0.0.1' });
+    const hallGuest = await watch(await LG(hallToken), { ip: '10.0.0.1' });
     const tripGuest = await watch(`${LT}&${g(tripToken)}&${await pass(tripToken, 'Tia')}`, { ip: '10.0.0.20' });
-    for (const s of [patHome, bossHome, patLobby, patTrip, samTrip, lobbyGuest, tripGuest]) {
+    for (const s of [patHome, bossHome, patHall, patTrip, samTrip, hallGuest, tripGuest]) {
       same(s.status, 200, 'an allowed reader is in');
       await s.until((e) => e.type === 'ready');
     }
-    same((await call('GET', `${L}?${g(lobbyToken)}`, { ip: '10.0.0.9' })).status, 200, "the Lobby's guest reads its history");
+    same((await call('GET', `${L}?${g(hallToken)}`, { ip: '10.0.0.9' })).status, 200, "the Hall's guest reads its history");
 
     const posted = await call('POST', L, { cookie: samC, body: { text: 'hello from Home https://example.com/a' } });
     same(posted.status, 200, posted.text);
     const lm = posted.json.message;
-    for (const s of [patLobby, lobbyGuest]) {
+    for (const s of [patHall, hallGuest]) {
       const e = await s.until((x) => x.type === 'chat' && x.id === lm.id);
-      same([e.space, e.text, e.who, e.by, e.at], ['lobby', lm.text, 'Sam', sam.key, lm.at], 'a Lobby post reaches the streams open for it, as stored, with its space');
+      same([e.space, e.text, e.who, e.by, e.at], [hall.id, lm.text, 'Sam', sam.key, lm.at], 'a Hall post reaches the streams open for it, as stored, with its space');
       same(e.preview, { url: 'https://example.com/a' }, 'with its link');
     }
     const tp = (await call('POST', T, { cookie: patC, body: { text: 'trip talk' } })).json.message;
     for (const s of [samTrip, patTrip, tripGuest]) same((await s.until((x) => x.type === 'chat' && x.id === tp.id)).space, trip.id, "a space's post reaches its streams (the sender's own too)");
     await quiet();
-    for (const s of [patHome, bossHome, patTrip, samTrip]) ok(!s.events.some((e) => e.id === lm.id), "no other stream, Home's and a space's alike, carries the Lobby's chat");
-    ok(!patHome.events.some((e) => e.id === tp.id) && !patLobby.events.some((e) => e.id === tp.id) && !lobbyGuest.events.some((e) => e.id === tp.id), "Home's stream and the Lobby's guest hear nothing of the Trip");
-    ok(!tripGuest.events.some((e) => e.id === lm.id), "another space's guest hears nothing of the Lobby");
+    for (const s of [patHome, bossHome, patTrip, samTrip]) ok(!s.events.some((e) => e.id === lm.id), "no other stream, Home's and a space's alike, carries the Hall's chat");
+    ok(!patHome.events.some((e) => e.id === tp.id) && !patHall.events.some((e) => e.id === tp.id) && !hallGuest.events.some((e) => e.id === tp.id), "Home's stream and the Hall's guest hear nothing of the Trip");
+    ok(!tripGuest.events.some((e) => e.id === lm.id), "another space's guest hears nothing of the Hall");
 
     // --- delete, visibility, clear, a private message --------------------------------------------------------------
     const m2 = (await call('POST', T, { cookie: samC, body: { text: 'second' } })).json.message;
@@ -877,7 +878,7 @@ if (!failed) {
     same([gpic.status, (await samTrip.until((x) => x.type === 'chat-picture' && x.id === gpic.json.id)).who], [200, 'Tia (Guest)'], "a guest sends one, under their pass's name (a ?name= is ignored)");
     const noPass = await call('POST', `${P}?${g(tripToken)}&name=Pat`, { ip: '10.0.0.20', raw: PNG, type: 'image/png' });
     same([noPass.status, noPass.json.error], [403, 'that guest pass is not valid; enter again'], "a guest's picture without a pass: 403");
-    same((await call('POST', `/api/spaces/lobby/chat/pictures?${g(tripToken)}`, { ip: '10.0.0.20', raw: PNG, type: 'image/png' })).status, 404, 'not into another space (404, as an unknown id)');
+    same((await call('POST', `/api/spaces/${hall.id}/chat/pictures?${g(tripToken)}`, { ip: '10.0.0.20', raw: PNG, type: 'image/png' })).status, 404, 'not into another space (404, as an unknown id)');
     same((await call('DELETE', `${T}/${pic.json.id}`, { cookie: samC })).json, { error: 'you can only delete a message you sent' }, 'someone else\'s picture can\'t be deleted');
     same((await call('DELETE', `${T}/${pic.json.id}`, { cookie: patC })).status, 200, 'its sender deletes it');
     await samTrip.until((x) => x.type === 'chat-delete' && x.id === pic.json.id);
@@ -892,8 +893,8 @@ if (!failed) {
     same((await call('DELETE', `${T}/${pic2}`, { cookie: patC })).status, 404, 'and the cleared picture is gone');
     same((await fetchBytes(`${P}/${pic2}`, { cookie: samC })).status, 404, 'its bytes too');
     // Not into Home's chat: refused before anything is told.
-    const homePic = await call('POST', '/api/spaces/lobby/chat/pictures', { cookie: patC, raw: PNG, type: 'image/png' });
-    same([homePic.status, homePic.json.error], [403, "pictures can only be sent in a space's chat"], "Home's chat takes no pictures: 403");
+    const hallPic = await call('POST', `/api/spaces/${hall.id}/chat/pictures`, { cookie: patC, raw: PNG, type: 'image/png' });
+    same(hallPic.status, 200, `every space's chat takes pictures: ${hallPic.text}`);
     await quiet();
     ok(!patHome.events.some((e) => e.type === 'chat-picture') && !bossHome.events.some((e) => e.type === 'chat-picture'), "and Home's streams hear none");
     // Sign-in is asked before the body is read: signed out, an oversized picture is 401, not 413.
@@ -921,9 +922,9 @@ if (!failed) {
     same([expired.status, expired.error], [404, 'that picture is no longer available'], 'after CHAT_PICTURE_KEEP_MINUTES it is gone: 404');
 
     // --- a reconnect: nothing replayed, the history whole --------------------------------------------------------------
-    patLobby.close();
+    patHall.close();
     const kept = (await call('POST', L, { cookie: samC, body: { text: 'while away' } })).json.message;
-    const again = await watch('/api/live?space=lobby', patC);
+    const again = await watch(`/api/live?space=${hall.id}`, patC);
     await again.until((e) => e.type === 'ready');
     ok(!again.events.some((e) => e.id === kept.id), 'nothing is replayed');
     ok((await call('GET', L, { cookie: patC })).json.messages.some((m) => m.id === kept.id), 'the history has what was missed');
@@ -931,25 +932,25 @@ if (!failed) {
     await again.until((e) => e.type === 'chat' && e.id === next.id);
     n += 1;
 
-    // --- the Lobby's guest posts in the Lobby, and nowhere else --------------------------------------------------------
-    const guestPost = await call('POST', `${L}?${g(lobbyToken)}&${await pass(lobbyToken)}`, { ip: '10.0.0.1', body: { name: 'Pat', text: 'hello from a guest' } });
+    // --- the Hall's guest posts in the Hall, and nowhere else --------------------------------------------------------
+    const guestPost = await call('POST', `${L}?${g(hallToken)}&${await pass(hallToken)}`, { ip: '10.0.0.1', body: { name: 'Pat', text: 'hello from a guest' } });
     same([guestPost.status, guestPost.json.message.by, guestPost.json.message.who], [200, 'guest', 'Vic (Guest)'], "kept as a guest, under their pass's name (a name in the body is ignored)");
-    const unpassed = await call('POST', `${L}?${g(lobbyToken)}`, { ip: '10.0.0.10', body: { name: 'Pat', text: 'no pass' } });
+    const unpassed = await call('POST', `${L}?${g(hallToken)}`, { ip: '10.0.0.10', body: { name: 'Pat', text: 'no pass' } });
     same([unpassed.status, unpassed.json.error], [403, 'that guest pass is not valid; enter again'], "a guest's post without a pass: 403");
-    const forged = await call('POST', `${L}?${g(lobbyToken)}&pass=${encodeURIComponent(passes.get(tripToken))}`, { ip: '10.0.0.10', body: { text: 'wrong pass' } });
+    const forged = await call('POST', `${L}?${g(hallToken)}&pass=${encodeURIComponent(passes.get(tripToken))}`, { ip: '10.0.0.10', body: { text: 'wrong pass' } });
     same(forged.status, 403, "another link's pass is not one");
-    await lobbyGuest.until((e) => e.type === 'chat' && e.id === guestPost.json.message.id);
+    await hallGuest.until((e) => e.type === 'chat' && e.id === guestPost.json.message.id);
     await again.until((e) => e.type === 'chat' && e.id === guestPost.json.message.id);
     ok(true, "the guest's own message comes back on their stream, and reaches the others there");
     for (const [what, r] of [
-      ['history', await call('GET', `${T}?${g(lobbyToken)}`, { ip: '10.0.0.9' })],
-      ['post', await call('POST', `${T}?${g(lobbyToken)}&${await pass(lobbyToken)}`, { ip: '10.0.0.9', body: { text: 'sneaking in' } })],
-      ['stream', await watch(`${LT}&${g(lobbyToken)}`, { ip: '10.0.0.9' })],
+      ['history', await call('GET', `${T}?${g(hallToken)}`, { ip: '10.0.0.9' })],
+      ['post', await call('POST', `${T}?${g(hallToken)}&${await pass(hallToken)}`, { ip: '10.0.0.9', body: { text: 'sneaking in' } })],
+      ['stream', await watch(`${LT}&${g(hallToken)}`, { ip: '10.0.0.9' })],
     ]) {
-      same(r.status, 404, `another space's ${what} is refused to the Lobby's guest, as an unknown id (GitHub #685)`);
+      same(r.status, 404, `another space's ${what} is refused to the Hall's guest, as an unknown id (GitHub #685)`);
       same(r.error || r.json?.error, 'no such space', 'with the unknown id\'s sentence');
     }
-    same((await call('POST', `${L}?${g(tripToken)}&${await pass(tripToken)}`, { ip: '10.0.0.9', body: { text: 'wrong place' } })).status, 404, "another space's guest can't post in the Lobby (404, as an unknown id)");
+    same((await call('POST', `${L}?${g(tripToken)}&${await pass(tripToken)}`, { ip: '10.0.0.9', body: { text: 'wrong place' } })).status, 404, "another space's guest can't post in the Hall (404, as an unknown id)");
     const dead = await call('POST', `${L}?guest=nosuchtoken0000000000`, { ip: '10.0.0.9', body: { name: 'X', text: 'x' } });
     same([dead.status, dead.json.error], [401, 'that guest link is off or wrong'], 'a token that names no space says so');
 
@@ -962,20 +963,20 @@ if (!failed) {
     same((await call('POST', `${T}?${g(tripToken)}&${await pass(tripToken)}`, { ip: '10.0.0.5', body: { text: 'a'.repeat(70 * 1024) } })).status, 413, 'a body over 64 KB is refused');
 
     // --- guest posts: per address (half the link's) and per guest link --------------------------------------------------
-    // 10.0.0.1 has posted once with the Lobby's link (above): four more, then the sixth in the minute is refused as the
+    // 10.0.0.1 has posted once with the Hall's link (above): four more, then the sixth in the minute is refused as the
     // address's, though the link has five left.
-    for (let i = 0; i < 4; i += 1) same((await call('POST', `${L}?${g(lobbyToken)}&${await pass(lobbyToken)}`, { ip: '10.0.0.1', body: { text: `post ${i}` } })).status, 200);
-    const limited = await call('POST', `${L}?${g(lobbyToken)}&${await pass(lobbyToken)}`, { ip: '10.0.0.1', body: { text: 'one too many' } });
+    for (let i = 0; i < 4; i += 1) same((await call('POST', `${L}?${g(hallToken)}&${await pass(hallToken)}`, { ip: '10.0.0.1', body: { text: `post ${i}` } })).status, 200);
+    const limited = await call('POST', `${L}?${g(hallToken)}&${await pass(hallToken)}`, { ip: '10.0.0.1', body: { text: 'one too many' } });
     same(limited.status, 429, 'the sixth guest post in a minute from one address is refused');
     same(limited.json.error.replace(/\d+ seconds?$/, 'N seconds'), 'Guests can post 5 messages a minute from one address; try again in N seconds', 'with one plain sentence');
     ok(Number(limited.retryAfter) >= 1 && Number(limited.retryAfter) <= 60, `with Retry-After (${limited.retryAfter})`);
     for (let i = 0; i < 5; i += 1) {
-      const spoofed = await call('POST', `${L}?${g(lobbyToken)}&${await pass(lobbyToken)}`, { ip: `203.0.113.${i + 1}, 10.0.0.1`, body: { text: `spoof ${i}` } });
+      const spoofed = await call('POST', `${L}?${g(hallToken)}&${await pass(hallToken)}`, { ip: `203.0.113.${i + 1}, 10.0.0.1`, body: { text: `spoof ${i}` } });
       same(spoofed.status, 429, `a spoofed X-Forwarded-For (${i + 1}) does not raise the address's limit`);
     }
     same((await call('POST', `${T}?${g(tripToken)}&${await pass(tripToken)}`, { ip: '10.0.0.1', body: { text: 'other link' } })).status, 429, 'the address is limited with another guest link too');
-    for (let i = 0; i < 5; i += 1) same((await call('POST', `${L}?${g(lobbyToken)}&${await pass(lobbyToken)}`, { ip: '10.0.0.2', body: { text: `from elsewhere ${i}` } })).status, 200, 'another address on the link still posts');
-    const linkLimited = await call('POST', `${L}?${g(lobbyToken)}&${await pass(lobbyToken)}`, { ip: '10.0.0.3', body: { text: 'link is full' } });
+    for (let i = 0; i < 5; i += 1) same((await call('POST', `${L}?${g(hallToken)}&${await pass(hallToken)}`, { ip: '10.0.0.2', body: { text: `from elsewhere ${i}` } })).status, 200, 'another address on the link still posts');
+    const linkLimited = await call('POST', `${L}?${g(hallToken)}&${await pass(hallToken)}`, { ip: '10.0.0.3', body: { text: 'link is full' } });
     same(linkLimited.status, 429, "the guest link's minute is spent");
     same(linkLimited.json.error.replace(/\d+ seconds?$/, 'N seconds'), 'Guests can post 10 messages a minute; try again in N seconds', 'with one plain sentence');
     same((await call('POST', `${T}?${g(tripToken)}&${await pass(tripToken)}`, { ip: '10.0.0.3', body: { text: 'fresh' } })).status, 200, 'another link from another address is not');
@@ -991,52 +992,52 @@ if (!failed) {
     same((await watch('/api/live', tabC)).status, 200, 'a closed stream frees its place');
 
     // --- open streams: a guest address (40% of the link's, here 2) and the guest link (5) --------------------------------
-    // The Lobby's guest at 10.0.0.1 holds one already (lobbyGuest): one more there, the third refused as the address's.
-    same((await watch(await LG(lobbyToken), { ip: '10.0.0.1' })).status, 200);
-    const gFull = await watch(await LG(lobbyToken), { ip: '10.0.0.1' });
+    // The Hall's guest at 10.0.0.1 holds one already (hallGuest): one more there, the third refused as the address's.
+    same((await watch(await LG(hallToken), { ip: '10.0.0.1' })).status, 200);
+    const gFull = await watch(await LG(hallToken), { ip: '10.0.0.1' });
     same([gFull.status, gFull.error], [429, 'you have too many live streams open (2 at most); close one and try again'], "a guest address's own cap");
-    for (let i = 0; i < 3; i += 1) same((await watch(await LG(lobbyToken), { ip: `198.51.100.${i + 1}, 10.0.0.1` })).status, 429, `a spoofed X-Forwarded-For (${i + 1}) does not open another stream`);
-    same((await watch(await LG(lobbyToken), { ip: '10.0.0.2' })).status, 200, 'another address on the link');
-    same((await watch(await LG(lobbyToken), { ip: '10.0.0.2' })).status, 200, 'its second');
-    same((await watch(await LG(lobbyToken), { ip: '10.0.0.4' })).status, 200, 'a third address: the fifth of the link');
-    const linkFull = await watch(await LG(lobbyToken), { ip: '10.0.0.6' });
+    for (let i = 0; i < 3; i += 1) same((await watch(await LG(hallToken), { ip: `198.51.100.${i + 1}, 10.0.0.1` })).status, 429, `a spoofed X-Forwarded-For (${i + 1}) does not open another stream`);
+    same((await watch(await LG(hallToken), { ip: '10.0.0.2' })).status, 200, 'another address on the link');
+    same((await watch(await LG(hallToken), { ip: '10.0.0.2' })).status, 200, 'its second');
+    same((await watch(await LG(hallToken), { ip: '10.0.0.4' })).status, 200, 'a third address: the fifth of the link');
+    const linkFull = await watch(await LG(hallToken), { ip: '10.0.0.6' });
     same([linkFull.status, linkFull.error], [429, 'this guest link has too many live streams open (5 at most); close one and try again'], "the guest link's cap");
 
     // --- an owner's delete and clear reach the guest; a guest moderates nothing ---------------------------------------
     same((await call('DELETE', `${L}/${lm.id}`, { cookie: owner })).status, 200);
-    await lobbyGuest.until((e) => e.type === 'chat-delete' && e.id === lm.id);
+    await hallGuest.until((e) => e.type === 'chat-delete' && e.id === lm.id);
     ok(true, "an owner's delete reaches the guest");
     same((await call('DELETE', `${L}/messages?type=chat&scope=everyone`, { cookie: owner })).status, 200);
-    await lobbyGuest.until((e) => e.type === 'chat-clear-some' && e.ids.includes(guestPost.json.message.id));
+    await hallGuest.until((e) => e.type === 'chat-clear-some' && e.ids.includes(guestPost.json.message.id));
     ok(true, "an owner's clear reaches the guest");
     const guestIp = { ip: '10.0.0.7' };
     const keep = (await call('POST', L, { cookie: patC, body: { text: 'keep me' } })).json.message;
-    same((await call('DELETE', `${L}/${keep.id}?${g(lobbyToken)}`, guestIp)).status, 403, "a guest can't delete a message");
-    same((await call('DELETE', `${L}?${g(lobbyToken)}`, guestIp)).status, 403, "a guest can't delete the chat");
-    same((await call('DELETE', `${L}/messages?${g(lobbyToken)}&type=chat&scope=everyone`, guestIp)).status, 403, "a guest can't clear");
-    same((await call('PATCH', `${L}/${keep.id}?${g(lobbyToken)}`, { ...guestIp, body: { visibility: 'private' } })).status, 403, "a guest can't change who sees a message");
-    const ai = await call('POST', `/api/spaces/lobby/ai?${g(lobbyToken)}`, { ...guestIp, body: { question: 'hi' } });
+    same((await call('DELETE', `${L}/${keep.id}?${g(hallToken)}`, guestIp)).status, 403, "a guest can't delete a message");
+    same((await call('DELETE', `${L}?${g(hallToken)}`, guestIp)).status, 403, "a guest can't delete the chat");
+    same((await call('DELETE', `${L}/messages?${g(hallToken)}&type=chat&scope=everyone`, guestIp)).status, 403, "a guest can't clear");
+    same((await call('PATCH', `${L}/${keep.id}?${g(hallToken)}`, { ...guestIp, body: { visibility: 'private' } })).status, 403, "a guest can't change who sees a message");
+    const ai = await call('POST', `/api/spaces/${hall.id}/ai?${g(hallToken)}`, { ...guestIp, body: { question: 'hi' } });
     same([ai.status, ai.json.error], [403, "Guests can't use AI."], 'the Assistant is for members');
 
     // --- a guest link turned off, regenerated, or guests turned off ends the stream at once ---------------------------
     const offAt = Date.now();
-    same((await call('DELETE', '/api/spaces/lobby/guest-link', { cookie: owner })).status, 200);
-    same(await within(lobbyGuest.ended, 1500), true, 'turning the link off ends its streams');
+    same((await call('DELETE', `/api/spaces/${hall.id}/guest-link`, { cookie: owner })).status, 200);
+    same(await within(hallGuest.ended, 1500), true, 'turning the link off ends its streams');
     ok(Date.now() - offAt < 1500, 'at once');
-    same([lobbyGuest.events.at(-1).type, lobbyGuest.events.at(-1).reason, lobbyGuest.events.at(-1).error], ['removed', 'access', 'that guest link is off or wrong'], 'with a last event that says why');
-    same((await call('POST', `${L}?${g(lobbyToken)}&${await pass(lobbyToken)}`, { ip: '10.0.0.8', body: { text: 'still here?' } })).status, 401, 'and refuses its posts');
-    same((await watch(await LG(lobbyToken), { ip: '10.0.0.8' })).status, 401, 'and its streams');
-    lobbyToken = (await call('POST', '/api/spaces/lobby/guest-link', { cookie: owner, body: {} })).json.space.guestToken;
-    const s2 = await watch(await LG(lobbyToken), { ip: '10.0.0.8' });
+    same([hallGuest.events.at(-1).type, hallGuest.events.at(-1).reason, hallGuest.events.at(-1).error], ['removed', 'access', 'that guest link is off or wrong'], 'with a last event that says why');
+    same((await call('POST', `${L}?${g(hallToken)}&${await pass(hallToken)}`, { ip: '10.0.0.8', body: { text: 'still here?' } })).status, 401, 'and refuses its posts');
+    same((await watch(await LG(hallToken), { ip: '10.0.0.8' })).status, 401, 'and its streams');
+    hallToken = (await call('POST', `/api/spaces/${hall.id}/guest-link`, { cookie: owner, body: {} })).json.space.guestToken;
+    const s2 = await watch(await LG(hallToken), { ip: '10.0.0.8' });
     await s2.until((e) => e.type === 'ready');
-    const fresh = (await call('POST', '/api/spaces/lobby/guest-link', { cookie: owner, body: { regenerate: true } })).json.space.guestToken;
-    ok(fresh && fresh !== lobbyToken, 'regenerated');
+    const fresh = (await call('POST', `/api/spaces/${hall.id}/guest-link`, { cookie: owner, body: { regenerate: true } })).json.space.guestToken;
+    ok(fresh && fresh !== hallToken, 'regenerated');
     same(await within(s2.ended, 1500), true, "regenerating the link ends the old token's streams");
-    same((await call('POST', `${L}?${g(lobbyToken)}&${await pass(lobbyToken)}`, { ip: '10.0.0.8', body: { text: 'old link' } })).status, 401, "and refuses the old token's posts");
+    same((await call('POST', `${L}?${g(hallToken)}&${await pass(hallToken)}`, { ip: '10.0.0.8', body: { text: 'old link' } })).status, 401, "and refuses the old token's posts");
     same((await call('POST', `${L}?${g(fresh)}&${await pass(fresh)}`, { ip: '10.0.0.8', body: { text: 'new link' } })).status, 200, 'the new token posts');
     const s3 = await watch(await LG(fresh), { ip: '10.0.0.8' });
     await s3.until((e) => e.type === 'ready');
-    same((await call('PATCH', '/api/spaces/lobby', { cookie: owner, body: { allowGuests: false } })).status, 200);
+    same((await call('PATCH', `/api/spaces/${hall.id}`, { cookie: owner, body: { allowGuests: false } })).status, 200);
     same(await within(s3.ended, 1500), true, "turning guests off in the space ends a guest's stream");
 
     // --- a member's stream still works after all of that ---------------------------------------------------------------

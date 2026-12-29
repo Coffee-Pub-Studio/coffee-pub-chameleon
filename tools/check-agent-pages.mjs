@@ -1106,7 +1106,7 @@ async function main() {
       await go(t, '/admin#spaces');
       await t.waitFor(`#spaces [data-space="${porto.id}"] [data-made-keep]`);
       const mark = await t.eval(`(() => ({ lisbon: (document.querySelector('#spaces [data-space="${lisbon.id}"] .made-mark') || {}).textContent, porto: (document.querySelector('#spaces [data-space="${porto.id}"] .made-mark') || {}).textContent, lobby: !!document.querySelector('#spaces .lobby .made-mark') }))()`);
-      expect(mark.lisbon === MARK && mark.porto === MARK && !mark.lobby, `the marks read ${JSON.stringify(mark)}`);
+      expect(mark.lisbon === MARK && mark.porto === MARK, `the marks read ${JSON.stringify(mark)}`);
       expect(await pwn(t) === 0 && !(await t.eval(`!!document.querySelector('#spaces img[src="x"]')`)), 'a script-looking space name ran on Manage\'s list');
       await shot(t, 'setup-agent-mark-manage-1280-dark');
       await press(t, `[data-made-keep="${porto.id}"]`);

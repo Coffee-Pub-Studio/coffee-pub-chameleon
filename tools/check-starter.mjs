@@ -9,7 +9,7 @@
  *     why; every value a copy; nothing else in a template entry is read.
  *   - starterSpacesOf: at most 5, names trimmed, a broken entry left out. starterSpaceCreator: the first owner, else the
  *     admin, else the host admin's stand-in, else nobody.
- *   - Store#claimStarter: true once, then false; never the Lobby or an unknown id; starterDone kept by sanitizeSpace and
+ *   - Store#claimStarter: true once, then false; never an unknown id; starterDone kept by sanitizeSpace and
  *     by an update, and never set by one.
  *
  * Part 2, the routes on a throwaway single install (PORT=0, DATA_DIR under the system tmpdir, no template yet): two test
@@ -70,7 +70,7 @@ process.env.TZ = 'UTC';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const starter = require('../server/starter.js');
-const { Store, LOBBY, SPACE_NAME_MAX } = require('../server/store.js');
+const { Store, SPACE_NAME_MAX } = require('../server/store.js');
 const { zipFiles } = require('../server/module-build.js');
 const templates = require('../server/templates.js');
 
@@ -166,13 +166,12 @@ await test('starterSpacesOf and starterSpaceCreator', () => {
   assert.equal(starter.starterSpaceCreator([u('a', 'member'), u('g', 'guest')]), null);
 });
 
-await test('Store#claimStarter: once; never the Lobby or an unknown id; kept, never set by an update', () => {
+await test('Store#claimStarter: once; never an unknown id; kept, never set by an update', () => {
   const store = new Store(fs.mkdtempSync(path.join(tmp, 'store-')));
   const sp = store.addSpace({ name: 'One' });
   assert.equal(sp.starterDone, undefined);
   assert.equal(store.claimStarter(sp.id), true);
   assert.equal(store.claimStarter(sp.id), false);
-  assert.equal(store.claimStarter(LOBBY), false);
   assert.equal(store.claimStarter('nosuch1'), false);
   assert.equal(store.spaceById(sp.id).starterDone, true);
   store.updateSpace(sp.id, { name: 'Renamed', starterDone: false });
@@ -181,7 +180,6 @@ await test('Store#claimStarter: once; never the Lobby or an unknown id; kept, ne
   store.updateSpace(other.id, { starterDone: true });
   assert.equal(store.spaceById(other.id).starterDone, undefined, 'an update never sets it');
   assert.equal(new Store(store.dir).spaceById(sp.id).starterDone, true, 'read back from app.json');
-  assert.equal(store.sanitizeSpace({ id: LOBBY, name: 'Lobby', starterDone: true }).starterDone, undefined);
 });
 
 // Every place that makes a space: POST /api/spaces (which gives it its starter content) and makeStarterSpaces (a template's
@@ -520,7 +518,7 @@ try {
     assert.equal(made.status, 201, made.text);
     const c = cookieOf(await call(hs, 'acme', 'POST', '/api/login', { body: { login: 'owner-acme', password: 'owner-acme-password-1' } }));
     const as = (method, url, body) => call(hs, 'acme', method, url, { cookie: c, body });
-    const named = async () => (await as('GET', '/api/spaces')).json.spaces.filter((s) => s.id !== LOBBY);
+    const named = async () => (await as('GET', '/api/spaces')).json.spaces;
     let spaces = [];
     for (let i = 0; i < 100 && spaces.length < 2; i += 1) { spaces = await named(); if (spaces.length < 2) await new Promise((r) => setTimeout(r, 100)); }
     assert.deepEqual(spaces.map((s) => s.name), ['Your first project', 'Second']);
@@ -581,7 +579,7 @@ try {
     }
     assert.ok(record?.appliedAt, 'the template was applied again');
     await new Promise((r) => setTimeout(r, 300));
-    const list = (await call(hs, 'acme', 'GET', '/api/spaces', { cookie: c })).json.spaces.filter((sp) => sp.id !== LOBBY);
+    const list = (await call(hs, 'acme', 'GET', '/api/spaces', { cookie: c })).json.spaces;
     assert.equal(list.length, 2, `a restore makes no starter spaces: ${list.map((sp) => sp.name).join(', ')}`);
   });
   await test('hosted: a shipped template\'s starter document reads as written by the person who made the space, now (the real Documents module and record)', async () => {
@@ -636,7 +634,7 @@ try {
       assert.ok(applied, 'the template was applied');
     }
     const ownerKey = ((await as('GET', '/api/me')).json.user || {}).key;
-    const named = async (who = as) => (await who('GET', '/api/spaces')).json.spaces.filter((sp) => sp.id !== LOBBY);
+    const named = async (who = as) => (await who('GET', '/api/spaces')).json.spaces;
     const quietBefore = (await named(quiet)).map((sp) => sp.id);
     // A member, and a member who moderates a space.
     const side = (await as('POST', '/api/spaces', { name: 'Side' })).json.space.id;
@@ -676,7 +674,7 @@ try {
       [{ starterSpaces: [0], offerId }, 400, "Send the offer's offerId and version."],
       [{ starterSpaces: [0], version }, 400, "Send the offer's offerId and version."],
       [{}, 400, "Send the offer's offerId and version."],
-      [{ modules: [], lobby: true, spaceDefaults: true }, 400, "Send the offer's offerId and version.", 'the body the pages sent before offerId'],
+      [{ modules: [], spaceDefaults: true }, 400, "Send the offer's offerId and version.", 'the body the pages sent before offerId'],
       [{ starterSpaces: [0], version: '1', offerId }, 400, "version is the template's version from the offer."],
       [{ starterSpaces: [0], version, offerId: 5 }, 400, "offerId is the offer's own, as the offer gave it."],
       [{ starterSpaces: [0], version: 7, offerId }, 409, CHANGED],
@@ -820,7 +818,7 @@ try {
     const again = await startServer(path.join(tmp, 'hosted'), { BASE_DOMAIN: 'localhost', ADMIN_LOGIN: 'boss', ADMIN_PASSWORD: 'host-password-1' });
     servers.push(again);
     const c = cookieOf(await call(again, 'acme', 'POST', '/api/login', { body: { login: 'owner-acme', password: 'owner-acme-password-1' } }));
-    const list = async () => (await call(again, 'acme', 'GET', '/api/spaces', { cookie: c })).json.spaces.filter((s) => s.id !== LOBBY);
+    const list = async () => (await call(again, 'acme', 'GET', '/api/spaces', { cookie: c })).json.spaces;
     await new Promise((r) => setTimeout(r, 300));
     assert.equal((await list()).length, 2);
     await again.stop();

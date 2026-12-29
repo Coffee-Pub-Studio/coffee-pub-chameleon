@@ -122,11 +122,11 @@ A space with no mark yet (neither Home's nor its own) gives no entry, since ther
 
 ## Notices
 
-`notices` is the bell's own list (the same `bellList` `GET /api/notifications` uses), unread only, newest first, at most 50. Each is shaped as that route gives it (`id`, `module`, `scope`, `spaceId`, `title`, `body`, `at`, `read`, `by`, `moduleName`, `icon` and the rest). A notice about a space the person may not enter is left out; Home's own and the Lobby's stay. The page does not draw them again; the bell lists them.
+`notices` is the bell's own list (the same `bellList` `GET /api/notifications` uses), unread only, newest first, at most 50. Each is shaped as that route gives it (`id`, `module`, `scope`, `spaceId`, `title`, `body`, `at`, `read`, `by`, `moduleName`, `icon` and the rest). A notice about a space the person may not enter is left out; Home's own stay. The page does not draw them again; the bell lists them.
 
 ## The space rows
 
-`spaces` is where things stand, one row for each space the person is in and may enter (the same set as `changed`; the Lobby never), at most 100. The order is the order Home draws: spaces with something for the person (a need or something new) first, the most needs first, then the most new; then the rest by `visited`, the latest first and never visited last; then by name. Only the first 100 are worked out.
+`spaces` is where things stand, one row for each space the person is in and may enter (the same set as `changed`), at most 100. The order is the order Home draws: spaces with something for the person (a need or something new) first, the most needs first, then the most new; then the rest by `visited`, the latest first and never visited last; then by name. Only the first 100 are worked out.
 
 ```json
 { "id": "a1b2c3d4", "name": "Portugal", "icon": "plane", "here": 2, "inCall": 1, "faces": [ { "key": "k3m9", "name": "Ana", "onCall": true } ],
@@ -181,7 +181,7 @@ An agent's own Today, read only. For an agent's token only; it is the MCP tool `
 
 The rows are shaped as above, with these differences from a person's answer:
 
-- Only the spaces the agent is a member of and may enter; never the Lobby or a closed space. In each, only modules its Agent column may read.
+- Only the spaces the agent is a member of and may enter; never a closed space. In each, only modules its Agent column may read.
 - No ask rows, no `notices`, no `spaces` and no `start`.
 - `since` is `null` when the agent sent none.
 
@@ -213,7 +213,7 @@ The marks are in `DATA_DIR/visits.json`, one file for each environment (`server/
 
 ### Who sees what
 
-- Only the spaces the person is a member of and may enter are read. A space closed to them gives no row, no count and no name. The Lobby is never read. A module that is off in a space, or that the person's role may not read there, gives nothing from it. Hidden fields stay hidden, and a copy whose original the person may not see is left out. A pair (a dated object and its Calendar twin) is offered once.
+- Only the spaces the person is a member of and may enter are read. A space closed to them gives no row, no count and no name. A module that is off in a space, or that the person's role may not read there, gives nothing from it. Hidden fields stay hidden, and a copy whose original the person may not see is left out. A pair (a dated object and its Calendar twin) is offered once.
 - "Needs this person" is per kind (below). A kind with no `people` field sends its `due` rows to everyone who can write in that module in that space, because a task with no assignee needs everyone there. Answers need only people who can write there.
 - A call is counted from other people's open pages (the live register); the call service is not asked. The same goes for `here`, `inCall` and `faces` on a space row.
 - An ask row goes only to an owner of that space and the admin. `changed` and `notices` follow the same rule as the rows: nothing about a space the person may not enter.

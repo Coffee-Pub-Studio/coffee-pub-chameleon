@@ -2,7 +2,7 @@
   "id": "mentoring",
   "name": "Mentoring",
   "description": "Grow with a mentor: goals, next steps, check-ins, meeting logs and more.",
-  "version": 14,
+  "version": 15,
   "words": {
     "space": {
       "one": "room",
@@ -11,10 +11,6 @@
   },
   "icons": {
     "home": "handshake-angle"
-  },
-  "lobby": {
-    "name": "Lobby",
-    "description": "A shared space where everyone can learn and guide each other."
   },
   "modules": {
     "goals": {

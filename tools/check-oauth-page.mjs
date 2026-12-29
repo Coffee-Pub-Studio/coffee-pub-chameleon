@@ -148,7 +148,7 @@ async function main() {
       expect(form.agent[0] === 'A new agent' && form.agent.includes('Old helper (agent)'), `Connect as lists ${JSON.stringify(form.agent)}`);
       expect(form.kindShown && form.kinds.join('|') === 'Works in spaces|Makes and names spaces', `the kind is ${JSON.stringify(form.kinds)} (shown ${form.kindShown})`);
       expect(form.name === flow.name.slice(0, 40), `the name box starts as "${form.name}"`);
-      expect(form.spaces.includes('Paris trip') && form.spaces.includes('Rome <b>trip</b>') && form.spaces.length === 2, `the spaces are ${JSON.stringify(form.spaces)} (no Lobby)`);
+      expect(form.spaces.includes('Paris trip') && form.spaces.includes('Rome <b>trip</b>') && form.spaces.length === 2, `the spaces are ${JSON.stringify(form.spaces)}`);
       expect(form.life.join('|') === '30 days|60 days|90 days|1 year|Never expires' && form.lifeNow === '30 days', `how long is ${JSON.stringify(form.life)}, now ${form.lifeNow}`);
       expect(/^It can read what a member can read in these spaces, read their Chat, and ask their modules for changes\. It can't delete anything, change settings or see other spaces\.$/.test(form.can), `what it can do reads "${form.can}"`);
       expect(form.buttons.join('|') === 'Allow|Don\'t allow', `the buttons are ${JSON.stringify(form.buttons)}`);

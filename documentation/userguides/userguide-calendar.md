@@ -37,9 +37,9 @@ One address with every space's events, for anyone you give it to: a page for the
 
 Afterwards the line reads "Made <date>. Last read <time ago>." (or "Not read yet."). **New address** replaces it, so the old one stops working for everyone who has it; **Turn off** stops it. Both ask first. Turning the **Published calendar** switch off stops the address at once too, and hides this part of the page; the address is kept and works again when the switch goes back on.
 
-It holds the environment's own events and the events of every space where the Calendar is on, in the calendar app under the environment's name, each event's description naming its space. The Lobby is never in it, and asides hold no modules. Never anyone's other calendars. While the Calendar itself is off, the address answers an empty calendar.
+It holds the environment's own events and the events of every space where the Calendar is on, in the calendar app under the environment's name, each event's description naming its space. Asides hold no modules. Never anyone's other calendars. While the Calendar itself is off, the address answers an empty calendar.
 
-**Leaving a space out.** Every space is in it unless an owner leaves it out: on the space's own page (Manage > **Spaces**, then the space), the **Space** tab has a **Calendar** section with **In the published calendar**, on by default and saved as you flip it. The section shows only while the published calendar is on, and never for the Lobby. See "Add and set up a space" in [Spaces](userguide-spaces.md).
+**Leaving a space out.** Every space is in it unless an owner leaves it out: on the space's own page (Manage > **Spaces**, then the space), the **Space** tab has a **Calendar** section with **In the published calendar**, on by default and saved as you flip it. The section shows only while the published calendar is on. See "Add and set up a space" in [Spaces](userguide-spaces.md).
 
 ## Global Calendar
 

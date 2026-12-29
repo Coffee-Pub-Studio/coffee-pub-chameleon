@@ -16,7 +16,7 @@ const path = require('path');
 const { storageLine, STORAGE_SAY } = require('./server-log');
 const yauzl = require('yauzl');
 const { productName } = require('./product-name');
-const { StoreError, LOBBY } = require('./store');
+const { StoreError } = require('./store');
 const weatherProviders = require('./weather-providers');
 const { word, fill } = require('./words');
 const { DESTINATION_IDS, DESTINATION_PARTS } = require('./destinations');
@@ -1312,12 +1312,6 @@ function cleanManifest(raw, files) {
         const modes = [...new Set(Array.isArray(c.mode) ? c.mode : [])].filter((m) => ['float', 'dock'].includes(m));
         return modes.length ? modes : ['float'];
       })(),
-      // Whether it belongs on the Lobby's canvas (plan-modules, "the Lobby is for being together"): absent or false
-      // keeps it out of the Lobby. Narrows where a module can be and widens nothing, so it asks for no approval.
-      lobby: (() => {
-        if (c.lobby !== undefined && typeof c.lobby !== 'boolean') throw new ModuleError('module.json: surfaces.canvas.lobby must be true or false');
-        return c.lobby === true;
-      })(),
       // Whether the canvas menu offers it to open. A module can be on in a space (permissions, hooks)
       // without a window of its own. Absent or true: listed. False: not offered, not restored.
       menu: (() => {
@@ -1818,8 +1812,6 @@ class ModuleManager {
       // No longer live settings: kept so an older page still reads them, fixed (the stored values are ignored).
       allSpaces: true,
       spaces: [],
-      // Whether it may be on in the Lobby (surfaces.canvas.lobby).
-      lobby: ModuleManager.lobbyAllowed(manifest),
       versions: [...entry.versions].sort(compareVersions).reverse(),
       // The installed versions whose manifest uses an old name: kept, but never run or rolled back to.
       outdatedVersions: [...entry.versions].sort(compareVersions).reverse().filter((v) => this.manifestOf(id, v)?.outdated),
@@ -1839,19 +1831,14 @@ class ModuleManager {
     };
   }
 
-  // --- where a module is on (plan-modules, "the Lobby is for being together"; plan-template-modules.md, decision 3) ----
+  // --- where a module is on (plan-template-modules.md, decision 3) ----
   // The one check for "is this module on in this space": a module is on in a space when it is enabled for the environment
-  // (with what it requires running, as enabled() reads it) and, in the Lobby, its manifest declares surfaces.canvas.lobby.
+  // (with what it requires running, as enabled() reads it).
   // That is the one gate: the template a space reads names and sets up modules, it never decides which are on. A space cannot
   // turn a module off on its own. A module that is off keeps its data. The stored `allSpaces` and `spaces` stay on the
   // entry, unread.
-  static lobbyAllowed(manifest) {
-    return manifest?.surfaces?.canvas?.lobby === true;
-  }
-
   onInSpace(entry, manifest, spaceId) {
     if (!entry || !manifest || !entry.enabled || manifest.outdated) return false;
-    if (spaceId === LOBBY && !ModuleManager.lobbyAllowed(manifest)) return false;
     return (manifest.requires || []).every((r) => this.enabled(r) !== null);
   }
 

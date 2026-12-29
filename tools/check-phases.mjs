@@ -1215,12 +1215,13 @@ try {
   });
 
   await test('the app keeps behaving as before: a space without the key reads as {} and a stored set survives a restart', async () => {
+    const plain = (await asAdmin('POST', '/api/spaces', { name: 'Plain', members: [] })).json.space.id;
     await stopServer();
     const again = await startServer(dataDir);
     const cookie = cookieOf(await call(again, 'POST', '/api/login', { body: { login: 'admin', password: 'admin-password-1' } }));
     const got = await call(again, 'GET', `/api/spaces/${trip.id}`, { cookie });
     assert.deepEqual(got.json.space.phases, stored().phases);
-    assert.deepEqual((await call(again, 'GET', '/api/spaces/lobby', { cookie })).json.space.phases, {});
+    assert.deepEqual((await call(again, 'GET', `/api/spaces/${plain}`, { cookie })).json.space.phases, {});
     await stopServer();
   });
 } finally {

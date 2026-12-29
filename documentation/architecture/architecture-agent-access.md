@@ -24,7 +24,7 @@ Both must be on to make an agent or a token, and for a token to work. Reading an
 - **No door signs it in.** `signInWithPassword` (`server/signin.js`) refuses an agent (after one dummy scrypt run, like any refusal), the personal-link lookup (`server/store.js`) never finds one, and `currentUser` never returns an agent from a cookie session (`req._user` is set to null for it). It is never online, never in the call and never sent a notification (the notification recipients in `server/environment.js` leave agents out).
 - **What it can't be or have** is refused with 400 `An agent can't be that.` (`AGENT_CANT_BE`): a role other than `member`, a password, a personal link, a change of login, being made the server's admin, starting two-step enrolment, and the moderator tick in any space.
 - **Names.** `store.checkDisplayName` refuses, for every person and agent, a name that ends in `(agent)` (400 `A name can't end in (agent).`) or has `carried out by` in it (400 `A name can't have "carried out by" in it.`). Both are compared as a person reads them, with lookalike letters folded and any white space as one space (`endsWithAgentMark`, `hasCarriedWords` in `server/guest-door.js`). A name stored before the rule is shown plain in the activity list, and one that still reads so is shown as "someone". The "(agent)" mark on a page comes from the account's `agent` flag, never from the name.
-- **Spaces.** It is a member of a space only when an owner adds it in Set up, as any member, where it shows as `<name> (agent)` with no moderator tick. `agentWorksIn` is the one test of where an agent works: a member of the space who may enter it (so not while the space is closed for set up, which lets in no ordinary member) and a space that is not the Lobby. The Lobby holds every account and nobody is added to it, so the Lobby is never an agent's space.
+- **Spaces.** It is a member of a space only when an owner adds it in Set up, as any member, where it shows as `<name> (agent)` with no moderator tick. `agentWorksIn` is the one test of where an agent works: a member of the space who may enter it (so not while the space is closed for set up, which lets in no ordinary member).
 - **Deleting** the agent deletes its token. What it added keeps its `by` key.
 - `publicUser` carries `agent: true`, `off` and `chatPost` for an agent. Its profile page redirects to its page in Manage (`public/profile.js`).
 
@@ -260,7 +260,6 @@ These are in `npm run check`:
 
 - **`GET /api/spaces/:id` is not on the gate's list.** The plan listed it "as a member reads it"; that route answers a member "owners only", so it is left off and an agent gets its spaces from `GET /api/agent/me`.
 - **The asker is a hint**, not a record the server believes. The plan said `/complete` and the data write carry `for`; built, `/complete` and `DELETE` never name an asker, and the data `PUT` carries `for` and `request` under the conditions above.
-- **The Lobby is never an agent's space.**
 - **`GET /api/users/:key/token`** answers `{ token: { id, createdAt, expiresAt, lastUsedAt, lastAddress } }`, or `{ token: null }`, not the bare object.
 - **The log** is a folder of day files, not the one `agent-log.jsonl` the plan named.
 - **`updateEntry` has no `progress` input.**

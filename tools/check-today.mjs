@@ -542,7 +542,7 @@ try {
     const r = await today(mia);
     assert.equal(r.status, 200, r.text);
     assert.ok(Array.isArray(r.json.spaces));
-    const homes = (await srv.call('GET', '/api/spaces', { token: mia.token })).json.spaces.filter((x) => !x.isLobby && x.id !== 'lobby' && !x.closed && !x.request).map((x) => x.id).sort();
+    const homes = (await srv.call('GET', '/api/spaces', { token: mia.token })).json.spaces.filter((x) => !x.closed && !x.request).map((x) => x.id).sort();
     assert.deepEqual(r.json.spaces.map((x) => x.id).sort(), homes, 'the spaces she is in and may enter');
     assert.ok(!r.json.spaces.some((x) => x.id === B || x.id === C), 'not the closed one, not one she is not in');
     for (const s of r.json.spaces) {

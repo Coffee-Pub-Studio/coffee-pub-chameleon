@@ -171,16 +171,12 @@ try {
     });
   }
 
-  await test('a plain member has no Set up and no call controls; the Lobby has none either', async () => {
+  await test('a plain member has no Set up and no call controls', async () => {
     const tab = await open(`/?setup=${ctx.second}`, 'mia', 1280);
     await sleep(2500);
     assert.equal(await tab.eval(`!!document.getElementById('setup-call-join')`), false);
     assert.equal(await tab.eval(`(() => { const p = document.getElementById('space-setup'); return !p || p.hidden; })()`), true, 'no panel for a member');
     await tab.close();
-    const admin = await open('/?setup=lobby', 'admin', 1280);
-    await sleep(2500);
-    assert.equal(await admin.eval(`!!document.getElementById('setup-call-join')`), false, 'the Lobby follows the template');
-    await admin.close();
   });
 
   for (const width of [1280, 390]) {

@@ -25,7 +25,7 @@ let mfaBypass = false; // the server's admin lockout bypass applies to the signe
 // { on, why }: whether one can be linked on this server, and the sentence to show when it can't.
 let github = null;
 let githubApp = { on: false, why: '' };
-let spacesById = new Map(); // every real space (not the Lobby), for the per-space sections below
+let spacesById = new Map(); // every space, for the per-space sections below
 let environmentName = ''; // the environment's own name, for the calendar feed's hint
 // Your own Calendars tab's addresses, from GET /api/me/calendars (plan-space-calendars.md, section 4): { switches, reasons,
 // module, everything: { allowed, reason, on, made, readAt }, spaces: [{ id, name, icon, address: { ... } }], external }.
@@ -230,8 +230,7 @@ function render() {
 }
 
 // --- per-space images -------------------------------------------------------
-// One section per real space this person belongs to (never the Lobby --
-// per-space images are for spaces an admin actually picked them into). A
+// One section per space this person belongs to. A
 // space's profile decides which of the two groups it even offers; an unset
 // slot here simply uses the Default Profile Images above, so someone in
 // two campaigns can give each its own Character images without the other

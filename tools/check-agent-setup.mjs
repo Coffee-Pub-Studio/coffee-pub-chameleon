@@ -14,7 +14,7 @@
  *     403 on every one of the set-up agent's;
  *   - bodies: any other key is 400, an unknown template or icon is 400 with its sentence, the space made has `madeBy` and
  *     the agent as a member, a person's own template list decides;
- *   - reach: a space it did not make is 404, the Lobby too; Keep (an owner's madeBy: null) ends its reach;
+ *   - reach: a space it did not make is 404; Keep (an owner's madeBy: null) ends its reach;
  *   - the daily caps (5 spaces, 30 changes) answer 429 and survive a restart (read back from the log);
  *   - the log: one line a call with `space` and `change`, never a name or a description;
  *   - hosted: a set-up agent's token of one environment is 401 at another.
@@ -258,7 +258,7 @@ try {
     assert.ok(!('madeBy' in theirs), 'no mark on a person\'s space');
   });
 
-  await test('changing: only name, description and icon, only spaces it made; never the Lobby; Keep ends its reach', async () => {
+  await test('changing: only name, description and icon, only spaces it made; Keep ends its reach', async () => {
     const C = (id, body) => call(server, 'PATCH', `/api/agent/spaces/${id}`, { ...S.T, body });
     ok(await C(made.id, { name: 'Lisbon 2028' }), 'renamed');
     const changed = await C(made.id, { description: 'Spring', icon: (await call(server, 'GET', '/api/agent/icons', S.T)).json.icons[1] });
@@ -276,7 +276,6 @@ try {
     refused(await C(camp.id, { name: 'Mine' }), 404, 'no such space', 'a space a person made');
     ok(await call(server, 'PATCH', `/api/spaces/${camp.id}`, { cookie: admin, body: { members: [S.user.key] } }), 'even with it added as a member');
     refused(await C(camp.id, { name: 'Mine' }), 404, 'no such space', 'still not its own');
-    refused(await C('lobby', { name: 'Mine' }), 404, 'no such space', 'the Lobby');
     refused(await C('zzzz9999', { name: 'Mine' }), 404, 'no such space', 'no space');
     const other = await setupOf('Other');
     const theirs = (await call(server, 'POST', '/api/agent/spaces', { ...other.T, body: { name: 'Theirs', template: templateId } })).json.space;
@@ -405,7 +404,6 @@ try {
     refused(await P({ ask: 'moderator', person: mia.key, on: true }), 409, 'They are not in this space.', 'ticking someone not in it');
     const camp = (await call(server, 'GET', '/api/spaces', { cookie: admin })).json.spaces.find((x) => x.name === 'Camp');
     refused(await call(server, 'POST', `/api/agent/spaces/${camp.id}/asks`, { ...R.T, body: { ask: 'add', person: mia.key } }), 404, 'no such space', 'a space a person made');
-    refused(await call(server, 'POST', '/api/agent/spaces/lobby/asks', { ...R.T, body: { ask: 'add', person: mia.key } }), 404, 'no such space', 'the Lobby');
     refused(await call(server, 'POST', `/api/agent/spaces/${porto.id}/asks`, { ...R.T, body: { ask: 'add', person: mia.key } }), 404, 'no such space', 'another set-up agent\'s space');
     assert.equal((await call(server, 'GET', `/api/users/${R.user.key}/asks`, { cookie: admin })).json.asks.length, 0, 'nothing refused was kept');
   });

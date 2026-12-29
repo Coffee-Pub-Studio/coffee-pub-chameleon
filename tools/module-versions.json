@@ -8,8 +8,8 @@
     "hash": "22fdd5f049f3f55a"
   },
   "calendar": {
-    "version": "1.24.68",
-    "hash": "a6e7dc7e57607cf5"
+    "version": "1.24.69",
+    "hash": "77ec2e91f74ad339"
   },
   "documents": {
     "version": "0.12.35",
@@ -52,8 +52,8 @@
     "hash": "8eda076413d935e3"
   },
   "todo": {
-    "version": "1.15.47",
-    "hash": "7bde53067f57cdd5"
+    "version": "1.15.48",
+    "hash": "a5e4072650702e7b"
   },
   "travel": {
     "version": "0.16.59",

@@ -145,13 +145,12 @@ export async function seedServer(call) {
   return { trip, second, users };
 }
 
-// The chat, written to DATA_DIR/chat.json and chat-private.json while the server is stopped: the same talk in Home's chat
-// (the Lobby, the only chat a page can show without a call) and in the trip's.
+// The chat, written to DATA_DIR/chat.json and chat-private.json while the server is stopped: the talk in the trip's chat.
 export function seedChat(dataDir, { tripId, users }) {
   const { ChatHistory } = require(path.join(root, 'server', 'chat-history.js'));
   const h = new ChatHistory(dataDir);
   const at = (hh, mm) => Date.parse(`${TODAY}T${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:00Z`);
-  for (const spaceId of ['lobby', tripId]) {
+  for (const spaceId of [tripId]) {
     const say = (key, who, text, when, extra = {}) => h.add(spaceId, { by: key, who, text, at: when, ...extra });
     say(users.mia, 'Mia Alvarez', 'I found a hotel near the square. Want to see it?', at(7, 40));
     say(users.sam, 'Sam Okafor', 'Yes please. Is breakfast included?', at(7, 44));
@@ -281,12 +280,12 @@ export async function seedGames(call) {
 }
 
 // The chat, written to DATA_DIR while the server is stopped: in-character talk with a link card and an Assistant answer, in the
-// Common room (the Lobby) and in the campaign.
+// campaign.
 export function seedGamesChat(dataDir, { tripId, users }) {
   const { ChatHistory } = require(path.join(root, 'server', 'chat-history.js'));
   const h = new ChatHistory(dataDir);
   const at = (hh, mm) => Date.parse(`${TODAY}T${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:00Z`);
-  for (const spaceId of ['lobby', tripId]) {
+  for (const spaceId of [tripId]) {
     const say = (key, who, text, when, extra = {}) => h.add(spaceId, { by: key, who, text, at: when, ...extra });
     say(users.mia, 'Mia Alvarez', 'I keep the silver key. Nobody touch the abbey door until Thursday.', at(7, 40));
     say(users.sam, 'Sam Okafor', 'Too late. My character already knocked.', at(7, 44));

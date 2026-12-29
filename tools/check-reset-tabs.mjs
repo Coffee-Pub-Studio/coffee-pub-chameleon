@@ -10,7 +10,7 @@
  *   - nothing else changes: the whole space record apart from `tabs` (no `defaultLayout` is stored), the modules on or off, the people's own
  *     workspaces, the other shared workspaces' contents
  *   - refusals, each with nothing written: a member, a guest, an agent, another space's moderator (403), signed out (401), an aside's id
- *     (404), the Lobby and a template with no workspace (400, and the layouts answer has no `resetTabs`), a space over the cap of shared
+ *     (404), a template with no workspace (400, and the layouts answer has no `resetTabs`), a space over the cap of shared
  *     workspaces, a template whose shown tabs are all for modules that are off (400)
  *   - a shared workspace with every area empty in the template is neither added nor set
  *   - the notices: once for each workspace added or set, then once for the tabs, to the others with the space open
@@ -84,8 +84,6 @@ try {
   const guestRes = await call('POST', `/api/spaces/${S}/reset-tabs?guest=${encodeURIComponent(link)}&pass=${encodeURIComponent(pass)}`, {});
   ok([401, 403, 404].includes(guestRes.status), `a guest is refused (${guestRes.status})`);
   await same2('the refusals');
-  const lobby = await refuse('the Lobby', 400, T.admin, 'lobby');
-  same(lobby.json.error, 'The Lobby is never set from a template, so it has no tabs to reset.', 'the Lobby\'s sentence');
 
   // The notices: the others with the space open, and not the editor.
   const live = async (who, id = S) => { const s = await openStream(`/api/live?space=${id}`, who); open.push(s); return s; };
@@ -263,8 +261,6 @@ try {
   const guestKeep = await call('POST', `/api/spaces/${A}/keep-tabs?guest=${encodeURIComponent(link)}&pass=${encodeURIComponent(pass)}`, {});
   ok([401, 403, 404].includes(guestKeep.status), `keep: a guest is refused (${guestKeep.status})`);
   same([await record(A), await layouts(A)], aWas, 'keep: nothing was written for a guest');
-  const lobbyKeep = await call('POST', '/api/spaces/lobby/keep-tabs', { who: T.admin });
-  same([lobbyKeep.status, lobbyKeep.json.error], [400, 'The Lobby is never set from a template, so it has no tabs to keep.'], 'keep: the Lobby');
   const bareNow = [await record(bare), await layouts(bare)];
   const bareKeep = await call('POST', `/api/spaces/${bare}/keep-tabs`, { who: T.admin });
   same(bareKeep.status, 400, 'keep: a template with no workspace: 400');

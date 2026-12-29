@@ -117,7 +117,7 @@ function leftovers(dir, id) {
   assert.ok(store.spaceById(gone), 'and the space is still there to delete again');
   env.moduleUploads.forgetSpace = was;
 
-  assert.throws(() => eraseSpace(env, 'lobby'), (e) => e.status === 400 && /Lobby/.test(e.message), 'the Lobby cannot be deleted');
+  assert.throws(() => eraseSpace(env, 'lobby'), (e) => e.status === 400 && /can't be deleted yet/.test(e.message), 'the old Lobby cannot be deleted yet');
   assert.throws(() => eraseSpace(env, 'nosuch1'), (e) => e.status === 404, 'a space that is not there is a 404');
 
   const done = eraseSpace(env, gone);
@@ -248,7 +248,7 @@ try {
   assert.ok(!fs.existsSync(upDir), 'the deleted space\'s uploads are gone');
   assert.equal((await call('GET', `/api/spaces/${spaceC}`, { token: olive })).status, 404);
   assert.equal((await call('DELETE', `/api/spaces/${spaceC}`, { token: olive })).status, 404, 'deleting it again is a 404');
-  assert.equal((await call('DELETE', '/api/spaces/lobby', { token: admin })).status, 400, 'the Lobby stays');
+  assert.equal((await call('DELETE', '/api/spaces/lobby', { token: admin })).status, 400, 'the old Lobby cannot be deleted yet');
   console.log('check-space-erase: ok');
 } finally {
   await new Promise((resolve) => { if (child.exitCode !== null) return resolve(); child.once('exit', resolve); child.kill('SIGTERM'); });

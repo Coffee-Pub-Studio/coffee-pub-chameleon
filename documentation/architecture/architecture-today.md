@@ -32,7 +32,7 @@ The route turns the answer into row-level facts (`briefFacts`), sends them to th
 
 `GET /api/agent/today` is on the agent gate's list (`server/agent-routes.js`) as a read that needs the module, and the MCP tool `read_today` wraps it ([architecture-agent-access](architecture-agent-access.md), "The MCP door"). It runs `todayOf` with `agent: true`, which:
 
-- reads only the agent's own spaces (`gather` takes the set of space ids), never the Lobby or a closed space, and only the modules its Agent column may read;
+- reads only the agent's own spaces (`gather` takes the set of space ids), never a closed space, and only the modules its Agent column may read;
 - leaves out ask rows, notices and space rows;
 - counts `changed` from an optional `since` that the agent sends, since an agent has no visits marks; and never reads or writes a mark.
 

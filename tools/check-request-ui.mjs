@@ -7,7 +7,7 @@
  *   - a request card is not entered by a click (it has no role=button, and its click goes to its two buttons only);
  *   - the buttons call POST and DELETE /api/spaces/:id/request, and the server's own sentence is shown in a toast;
  *   - Set up: the switch is saved with Save (requestAccess in the patch), the waiting list reads and answers the routes,
- *     marks a guest, draws names as text and shows a refusal plainly; owners only, never the Lobby;
+ *     marks a guest, draws names as text and shows a refusal plainly; owners only;
  *   - the bell opens only a strictly shaped Set up address, and draws the notice escaped;
  *   - solid icons only, and 44px tap targets on a phone for each new control.
  */
@@ -47,7 +47,7 @@ const setup = read('public/space-setup.js');
 ok(/patch\.requestAccess = after\.requestAccess/.test(setup) && /requestAccess: 'members'/.test(setup) && /switchRow\('setup-request-access'/.test(setup), 'set up: the switch is saved with Save');
 ok(/People can ask to come in/.test(setup) && /Waiting to come in/.test(setup), 'set up: the switch and the list have their words');
 const members = setup.slice(setup.indexOf('function membersTabHtml'), setup.indexOf('function phasesTabHtml'));
-ok(/state\.owner && !space\.isLobby[\s\S]*setup-request-access[\s\S]*data-section|state\.owner && !space\.isLobby[\s\S]{0,3000}'waiting'/.test(members), 'set up: owners only, never the Lobby');
+ok(/state\.owner[\s\S]*setup-request-access[\s\S]*data-section|state\.owner[\s\S]{0,3000}'waiting'/.test(members) && !/lobby/i.test(members), 'set up: owners only, in every space');
 const waiting = setup.slice(setup.indexOf('async function loadWaiting'), setup.indexOf('async function loadOwnerParts'));
 ok(waiting.length > 500 && !/innerHTML|insertAdjacentHTML/.test(waiting), 'set up: the waiting list is drawn as text');
 ok(/access-requests`\)/.test(waiting) && /access-requests\/\$\{encodeURIComponent\(r\.id\)\}`, \{ decision \}/.test(waiting) && /'approve'/.test(waiting) && /'deny'/.test(waiting), 'set up: the list reads and answers the routes');

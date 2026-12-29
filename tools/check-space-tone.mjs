@@ -5,15 +5,14 @@
  *     the same id every time, spread over more than one; the eight are the environment's theme's own (store.spaceTones()), in the mode it opens in;
  *   - the store: a space stored without `tone` (an old one) reads the one its id gives; a stored tone that is not a six-digit
  *     hex (an old name, "teal") is dropped when loaded and reads as the default; a chosen one is stored lower case, null clears it,
- *     "" or any other value is refused; the Lobby takes none;
+ *     "" or any other value is refused;
  *   - the copy (server/environment-export.js): a chosen tone is carried, a default one is not written;
  *   - against a throwaway seeded server (the travel seed; no LiveKit): PATCH /api/spaces/:id { tone } by the admin sets it and
  *     null clears it back to the default; a moderator of that space (Mia) may set and clear it too (Thomas, 2026-12-21), but
  *     not with an owners' field in the same body, and not in a space she does not moderate; a member (Sam), a member agent
- *     and nobody signed in are refused and nothing changes; anything that is not '#rrggbb' ("", a name, a short or long hex, markup, a number) is 400 with one sentence; the
- *     Lobby takes none (400); the tone is on every read the switcher and the left column use: the PATCH answer, GET /api/spaces,
- *     GET /api/spaces/:id (owner and moderator), GET /api/presence's spaces and GET /api/today's `spaces` rows; the Lobby
- *     carries none on any of them.
+ *     and nobody signed in are refused and nothing changes; anything that is not '#rrggbb' ("", a name, a short or long hex, markup, a number) is 400 with one sentence;
+ *     the tone is on every read the switcher and the left column use: the PATCH answer, GET /api/spaces,
+ *     GET /api/spaces/:id (owner and moderator), GET /api/presence's spaces and GET /api/today's `spaces` rows.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -58,12 +57,11 @@ await test('the rule: a hex, one of the eight by default, stable, the chosen one
   for (const id of ids.slice(0, 20)) assert.equal(tonesOf(DEFAULT_THEME.light, 'light').indexOf(toneIn({ id }, tonesOf(DEFAULT_THEME.light, 'light'))), EIGHT.indexOf(spaceTone({ id })));
 });
 
-await test('the store: an old space reads its default, a bad stored tone is dropped, only a chosen one is stored, none on the Lobby', async () => {
+await test('the store: an old space reads its default, a bad stored tone is dropped, only a chosen one is stored', async () => {
   const dir = fs.mkdtempSync(path.join(work, 'store-'));
   fs.writeFileSync(path.join(dir, 'app.json'), JSON.stringify({
     users: [{ key: 'ownerkey', login: 'owner', displayName: 'Owner', role: 'owner' }],
     spaces: [
-      { id: 'lobby', name: 'Lobby', members: [], tone: 'blue' },
       { id: 'old00001', name: 'Old', members: ['ownerkey'] },
       { id: 'bad00001', name: 'Bad', members: ['ownerkey'], tone: '<b>red</b>' },
       { id: 'set00001', name: 'Set', members: ['ownerkey'], tone: '#00796B' },
@@ -80,7 +78,6 @@ await test('the store: an old space reads its default, a bad stored tone is drop
   assert.equal('tone' in raw('old00001'), false, 'the default is not stored');
   assert.equal('tone' in raw('bad00001'), false, 'a bad tone is dropped');
   assert.equal('tone' in raw('nam00001'), false, 'an old name is dropped');
-  assert.equal('tone' in raw('lobby'), false);
   assert.deepEqual(store.spaceTones(), EIGHT, 'the environment\'s eight');
   store.updateSettings({ themeMode: 'light' });
   assert.deepEqual(store.spaceTones(), tonesOf(DEFAULT_THEME.light, 'light'), 'and in light, the light ones');
@@ -93,7 +90,6 @@ await test('the store: an old space reads its default, a bad stored tone is drop
   store.updateSpace('set00001', { tone: '#ffff00' });
   store.updateSpace('set00001', { name: 'Renamed' });
   assert.equal(raw('set00001').tone, '#ffff00', 'another change keeps it');
-  assert.throws(() => store.updateSpace('lobby', { tone: '#ffff00' }), /^Error: The Lobby has no colour\.$/);
   for (const bad of ['gold', '', '#fff', 'ffff00']) assert.throws(() => store.updateSpace('set00001', { tone: bad }), (err) => err.status === 400 && err.message === BAD);
   assert.equal(raw('set00001').tone, '#ffff00', 'a refused tone changes nothing');
   // The copy carries the chosen one and writes no default.
@@ -119,7 +115,7 @@ try {
   const derived = spaceTone({ id: trip });
   const listed = async (as = 'admin') => (await api('GET', '/api/spaces', undefined, as)).json.spaces;
   const toneNow = async () => (await api('GET', `/api/spaces/${trip}`)).json.space.tone;
-  // Every read the switcher and the left column use, as `as` reads it: the tone of `trip` on each, and none on the Lobby.
+  // Every read the switcher and the left column use, as `as` reads it: the tone of `trip` on each, and a colour on every space.
   const reads = async (as, want) => {
     const sp = (await listed(as)).find((x) => x.id === trip);
     assert.equal(sp?.tone, want, `GET /api/spaces as ${as}`);
@@ -128,8 +124,7 @@ try {
     const today = await api('GET', '/api/today?tz=UTC', undefined, as);
     assert.equal(today.status, 200, JSON.stringify(today.json));
     assert.equal(today.json.spaces.find((x) => x.id === trip)?.tone, want, `GET /api/today as ${as}`);
-    for (const lobby of [(await listed(as)).find((x) => x.isLobby), pres.find((x) => x.isLobby)]) if (lobby) assert.equal('tone' in lobby, false, 'the Lobby has no tone');
-    for (const s of [...(await listed(as)), ...pres].filter((x) => !x.isLobby)) assert.ok(HEX.test(s.tone), `${s.id} has a colour (${s.tone})`);
+    for (const s of [...(await listed(as)), ...pres]) assert.ok(HEX.test(s.tone), `${s.id} has a colour (${s.tone})`);
   };
 
   await test('a seeded space (none stored) reads its default on every read', async () => {
@@ -205,9 +200,6 @@ try {
       assert.equal(r.json.error, BAD);
     }
     assert.equal(await toneNow(), derived);
-    const lobby = await api('PATCH', '/api/spaces/lobby', { tone: '#ff0000' });
-    assert.equal(lobby.status, 400);
-    assert.equal(lobby.json.error, 'The Lobby has no colour.');
   });
 
   await test('a space a person may only ask to enter carries its colour in their switcher too', async () => {

@@ -13,7 +13,7 @@
  *   - a post is a write in the agent's budget (20 a minute), and a read reply a read;
  *   - the log: a post's line keeps its message id, a read's how many messages it carried, never any text;
  *   - reading: public messages only (a private one never), newest first, 100 a reply, older ones by `before`; works with
- *     Send chat messages off; a space it is not in (and the Lobby) is 404; without the Agent column's `chatRead` a read is
+ *     Send chat messages off; a space it is not in is 404; without the Agent column's `chatRead` a read is
  *     403, without its `chat` a post is 403, and the member column no longer changes either;
  *   - no live stream, no deleting, hiding, pictures, Keep, previews or private messages: 403;
  *   - Send chat messages off stops posting only: its action requests still go;
@@ -305,8 +305,8 @@ try {
     ok(await agentColumn({ chat: true }), 'on again');
   });
 
-  await test('a space it is not in, the Lobby and an unknown one are 404, for reading and posting', async () => {
-    for (const id of [S2, 'lobby', 'zzzz9999']) {
+  await test('a space it is not in and an unknown one are 404, for reading and posting', async () => {
+    for (const id of [S2, 'zzzz9999']) {
       const r = await call(server, 'GET', chat(id), A);
       assert.equal(r.status, 404, `read ${id}`);
       assert.match(r.json.error, /^no such /);

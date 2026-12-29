@@ -1,11 +1,11 @@
 // A template's offer after a switch (plan-environment-templates.md, "Addendum: switching a template", GitHub #59), shared
 // by Manage's Template tab and the host console's environment card. The offer is what the server answers with a switch:
-// { modules: [{ id, name, allowed, why? }], lobby: { name, description } | null, spaceDefaults: { profile? } | null,
+// { modules: [{ id, name, allowed, why? }], spaceDefaults: { profile? } | null,
 // reactions: [{ id, glyph, label }] | null, iconSet: [Font Awesome names] | null } (addendum 2, "templates grow"; no theme: the
 // theme left templates, plan-templates-redesign.md decision 13).
 // Modules are ticked by default; one the plan leaves out is shown unticked and disabled, with the server's why. The
-// Lobby, the new-space profile, the reactions and the icons are unticked (the Lobby's words are the owner's by now). Apply sends what is ticked
-// ({ offerId, version, modules, lobby, spaceDefaults, reactions, iconSet, starterSpaces }); even with nothing ticked it closes the offer.
+// new-space profile, the reactions and the icons are unticked. Apply sends what is ticked
+// ({ offerId, version, modules, spaceDefaults, reactions, iconSet, starterSpaces }); even with nothing ticked it closes the offer.
 // Not now only hides it here. The starter spaces (offer.starterSpaces: [{ index, name, description }], only for a switch not yet
 // confirmed) are offered unticked; the ticked ones are sent by their index and made once. offerId and version go back exactly as the offer gave them.
 //
@@ -108,27 +108,19 @@ export function adoptedSentence(answer, w = word) {
   return out.join(' ');
 }
 // True when the offer has anything to tick.
-const hasExtras = (offer) => Boolean(offer && (offer.lobby || offer.spaceDefaults || offer.reactions || (offer.iconSet && offer.iconSet.length)));
+const hasExtras = (offer) => Boolean(offer && (offer.spaceDefaults || offer.reactions || (offer.iconSet && offer.iconSet.length)));
 export const offerHasChoices = (offer) => Boolean(offer && ((offer.modules || []).length || hasExtras(offer)));
 
-// Draws the offer into `box`. `templateName` names the template; `lobbyName` is the Lobby's name as the environment has
-// it (the console doesn't know it: "the Lobby"). `apply(body)` sends the confirmed part and resolves once the caller has
+// Draws the offer into `box`. `templateName` names the template. `apply(body)` sends the confirmed part and resolves once the caller has
 // redrawn; `later()` hides the offer. Errors from apply are shown in the box as the server sent them.
 // `notice`: a refusal to show in the status line at first (the offer was read again after the server turned a confirm down).
 // `updated`: the offer is a newer version of the template than the one applied (templateUpdated), so the title asks to adopt it.
-export function renderOffer(box, { templateName, offer, lobbyName = '', apply, later, notice = '', updated = false }) {
-  const lobby = !lobbyName || lobbyName === 'Lobby' ? 'the Lobby' : lobbyName; // as a sentence reads it
+export function renderOffer(box, { templateName, offer, apply, later, notice = '', updated = false }) {
   const mods = (offer && offer.modules) || [];
   const uid = `offer-${Math.random().toString(36).slice(2, 8)}`;
   const moduleRow = (m) => {
     const why = m.allowed ? '' : sentence(m.why);
     return `<label class="sdk-choice-row${m.allowed ? '' : ' offer-refused'}"><input type="checkbox" data-offer-module="${escapeHtml(m.id)}"${m.allowed ? ' checked' : ' disabled'}> <span><strong>${escapeHtml(m.name || m.id)}</strong>${why ? ` <span class="hint">${escapeHtml(why)}</span>` : ''}</span></label>`;
-  };
-  const lobbyRow = () => {
-    const l = offer.lobby;
-    const renames = l.name && l.name !== lobbyName;
-    const text = renames ? `Name ${escapeHtml(lobby)} "${escapeHtml(l.name)}"` : `Give ${escapeHtml(lobby)} the template's description`;
-    return `<label class="sdk-choice-row"><input type="checkbox" data-offer-lobby> <span>${text}${l.description ? ` <span class="hint">${escapeHtml(l.description)}</span>` : ''}</span></label>`;
   };
   const profileRow = () => {
     const defaults = offer.spaceDefaults;
@@ -179,9 +171,9 @@ export function renderOffer(box, { templateName, offer, lobbyName = '', apply, l
       ${changesGroup()}
       ${warn ? headsUpRow() : ''}
       ${offerHasChoices(offer) ? `<p class="hint">Untick anything you don't want.</p>` : starters.length ? `<p class="hint">Tick what you want.</p>` : adopt ? '' : `<p class="hint">Nothing more to add: what it lists is already on.</p>`}
-      ${mods.length ? `<div class="offer-group"><span class="field-label">Turn on</span>${mods.map(moduleRow).join('')}<p class="hint">Each goes on in every ${escapeHtml(word('space'))}. ${escapeHtml(lobby[0].toUpperCase() + lobby.slice(1))} keeps only chat, the call and ${escapeHtml(word('module', { many: true }))} made for it.</p></div>` : ''}
+      ${mods.length ? `<div class="offer-group"><span class="field-label">Turn on</span>${mods.map(moduleRow).join('')}<p class="hint">Each goes on in every ${escapeHtml(word('space'))}.</p></div>` : ''}
       ${wsRows.length ? wsGroup() : ''}
-      ${hasExtras(offer) ? `<div class="offer-group"><span class="field-label">Also</span>${offer.lobby ? lobbyRow() : ''}${offer.spaceDefaults ? profileRow() : ''}${offer.reactions ? reactionsRow() : ''}${offer.iconSet && offer.iconSet.length ? iconSetRow() : ''}</div>` : ''}
+      ${hasExtras(offer) ? `<div class="offer-group"><span class="field-label">Also</span>${offer.spaceDefaults ? profileRow() : ''}${offer.reactions ? reactionsRow() : ''}${offer.iconSet && offer.iconSet.length ? iconSetRow() : ''}</div>` : ''}
       ${starters.length ? `<div class="offer-group" data-offer-starters><span class="field-label">${escapeHtml(word('space', { many: true, cap: true }))} to start with</span>${starters.map(starterRow).join('')}<p class="hint">Tick the ones to make now. They are made once; each starts with what the template gives it.</p></div>` : ''}
       ${resettable ? resetGroup() : ''}
       <div class="row">
@@ -233,7 +225,6 @@ export function renderOffer(box, { templateName, offer, lobbyName = '', apply, l
       version: offer && offer.version,
       starterSpaces: [...box.querySelectorAll('[data-offer-starter]:checked')].map((i) => Number(i.dataset.offerStarter)),
       modules: [...box.querySelectorAll('[data-offer-module]:checked:not(:disabled)')].map((i) => i.dataset.offerModule),
-      lobby: Boolean(box.querySelector('[data-offer-lobby]')?.checked),
       spaceDefaults: Boolean(box.querySelector('[data-offer-space-defaults]')?.checked),
       reactions: Boolean(box.querySelector('[data-offer-reactions]')?.checked),
     };

@@ -4,7 +4,7 @@
  * throwaway DATA_DIR:
  *   - GET /api/me/pinned-spaces answers { pinnedSpaces: [] } at first; PUT /api/me/spaces/:id/pin adds the space last and
  *     answers the list; pinning again changes nothing; DELETE takes it off and answers the list (also when it was not pinned);
- *   - the fourth pin is 409; a space the person is not in, the Lobby, an aside and an id that is nothing are 403;
+ *   - the fourth pin is 409; a space the person is not in, an aside and an id that is nothing are 403;
  *   - no session is 401, a guest 403, and an agent's token can't reach any of the three;
  *   - nobody else's answer carries it (the person's own view, another person's view, the owner's view, the listing of people);
  *   - a space the person has left is not answered and its place is free for the next pin;
@@ -149,8 +149,8 @@ try {
     assert.deepEqual((await put(ann, b)).json.pinnedSpaces, [c, d, b], 'pinned again goes last');
   });
 
-  await test('PUT is only for a space the person is in: another\'s, the Lobby and nothing are 403', async () => {
-    for (const id of [other, 'lobby', 'nosuchid', 'x'.repeat(200)]) {
+  await test('PUT is only for a space the person is in: another\'s and nothing are 403', async () => {
+    for (const id of [other, 'nosuchid', 'x'.repeat(200)]) {
       const r = await put(ann, id);
       assert.equal(r.status, 403, `${id.slice(0, 12)}: ${r.text}`);
       assert.equal(r.json.error, 'You can only pin spaces you are in.');
@@ -247,7 +247,7 @@ await test('a restarted server keeps it; an aside is 403; a bad stored list is c
     await stopServer();
   }
   const store = new Store(dataDir);
-  assert.deepEqual(store.users.find((u) => u.login === 'ben').pinnedSpaces, [ids[0], 'aaaa', 'bbbb'], 'a repeat, a bad id, a number, the Lobby and anything past three are dropped');
+  assert.deepEqual(store.users.find((u) => u.login === 'ben').pinnedSpaces, [ids[0], 'lobby', 'aaaa'], 'a repeat, a bad id, a number and anything past three are dropped');
   assert.equal('pinnedSpaces' in store.sanitizeUser({ key: 'key1abc', login: 'x', pinnedSpaces: [] }), false);
   assert.equal('pinnedSpaces' in store.sanitizeUser({ key: 'key1abc', login: 'x', pinnedSpaces: 'abc' }), false);
   assert.equal('pinnedSpaces' in store.sanitizeUser({ key: 'key1abc', login: 'x', agent: true, pinnedSpaces: ['aaaa'] }), false, 'never on an agent');

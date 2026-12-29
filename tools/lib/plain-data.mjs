@@ -1,7 +1,7 @@
 // A data directory for an environment with no template: the state an install is in when its template record is not there
 // (plan-template-modules.md, decision 5: a fresh install must name a template, so a check that wants the bare environment
 // starts from data that already exists). Written through the Store, as the server would have left it, with the names
-// migration recorded as run so the server does not run it again. Nothing is installed, no space but the Lobby is made.
+// migration recorded as run so the server does not run it again. Nothing is installed, no space is made.
 // An environment that has settled has been told about the bundled modules already (server/module-notices.js), so the
 // record of what was announced lists every bundled module: without it the first start, finding data but no record,
 // announces each uninstalled module ("X is available") as an unread notice, and a check that counts the bell starts

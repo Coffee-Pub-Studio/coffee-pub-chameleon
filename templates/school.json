@@ -2,7 +2,7 @@
   "id": "school",
   "name": "School",
   "description": "A class with a bar for each subject that fills as its homework is done.",
-  "version": 1,
+  "version": 2,
   "words": {
     "space": {
       "one": "class",
@@ -19,10 +19,6 @@
   },
   "icons": {
     "home": "school"
-  },
-  "lobby": {
-    "name": "Lobby",
-    "description": "A shared space for students to help each other."
   },
   "modules": {
     "todo": {

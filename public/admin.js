@@ -1,4 +1,4 @@
-import { loadBranding, api, wireOverlayBack, renderTopbar, renderPageBar, escapeHtml, getIcons, setUpdateBadge, setManageBadge, manageBadgeLabel, waitsForApproval, hasOwnerRights, roleLabel, word, setWords, applyWords, themeMode, productName, productMarkSrc, overCall, showNote } from '/brand.js';
+import { loadBranding, api, wireOverlayBack, renderTopbar, renderPageBar, escapeHtml, getIcons, setUpdateBadge, setManageBadge, manageBadgeLabel, waitsForApproval, hasOwnerRights, roleLabel, word, setWords, applyWords, themeMode, productName, overCall, showNote } from '/brand.js';
 import { pickBackground } from '/background-picker.js';
 import { promptDialog, copyOrShow } from '/prompt.js';
 import { basicsHtml, labelsHtml, readBasics, readLabels, wireFields, showChosenIcon } from '/template-fields.js';
@@ -585,7 +585,6 @@ async function loadUsers() {
   users = status.users;
   spaces = status.spaces || spaces;
   renderUsers();
-  renderModules(); // the "(not in <Lobby>)" hints, now the Lobby's name is known
 }
 
 // --- roles ---------------------------------------------------------------------
@@ -687,31 +686,23 @@ const PROFILE_LABELS = { roleplaying: 'Participant images', participants: 'Parti
 
 function fillSpaceRow(row, space, index) {
   const img = row.querySelector('[data-thumb]');
-  // Home (the Lobby) wears the product's mark, set by the product and never stored; a stored picture is not shown for it.
-  const picture = space.isLobby || space.hasImage;
-  img.hidden = !picture;
-  if (space.isLobby) img.src = productMarkSrc();
-  else if (space.hasImage) img.src = `/img/space/${space.id}?v=${Date.now()}`;
-  row.querySelector('[data-thumb-fallback]').hidden = picture;
+  img.hidden = !space.hasImage;
+  if (space.hasImage) img.src = `/img/space/${space.id}?v=${Date.now()}`;
+  row.querySelector('[data-thumb-fallback]').hidden = space.hasImage;
   row.querySelector('[data-name]').textContent = space.name;
-  const count = space.isLobby ? users.length : space.members.length;
-  const who = space.isLobby ? 'Everyone' : `${count} ${word('member', { many: count !== 1 })}`;
+  const count = space.members.length;
+  const who = `${count} ${word('member', { many: count !== 1 })}`;
   row.querySelector('[data-meta]').textContent = `${who} · ${PROFILE_LABELS[space.profile] || 'Roleplaying'}`;
-  // Home has nothing to set up (no members, modules or layouts; plan-home-lobby.md, step 2): no Edit button for it.
-  const edit = row.querySelector('[data-action="edit"]');
-  edit.hidden = space.isLobby;
-  edit.href = setupHref(space.id);
-  row.classList.toggle('lobby', space.isLobby);
+  row.querySelector('[data-action="edit"]').href = setupHref(space.id);
   // "Made by Claude (set-up agent)" and Keep, until an owner chooses Keep.
   drawMadeMark(row.querySelector('[data-made]'), space, {
     api, word,
     onKept: () => { delete space.madeBy; fillSpaceRow(row, space, index); say($('spaces-status'), 'Kept'); },
     onError: (text) => say($('spaces-status'), text, true),
   });
-  // The Lobby always sits first and isn't reorderable; among the rest, hide
-  // whichever arrow would be a no-op at that end of the list.
-  row.querySelector('[data-action="space-up"]').hidden = space.isLobby || index <= 1;
-  row.querySelector('[data-action="space-down"]').hidden = space.isLobby || index >= spaces.length - 1;
+  // Hide whichever arrow would be a no-op at that end of the list.
+  row.querySelector('[data-action="space-up"]').hidden = index <= 0;
+  row.querySelector('[data-action="space-down"]').hidden = index >= spaces.length - 1;
 }
 
 function renderSpaces() {
@@ -732,7 +723,7 @@ function renderSpaces() {
 
 async function saveSpaceOrder() {
   try {
-    await api('POST', '/api/spaces/order', { order: spaces.filter((r) => !r.isLobby).map((r) => r.id) });
+    await api('POST', '/api/spaces/order', { order: spaces.map((r) => r.id) });
   } catch (err) {
     say($('spaces-status'), err.message, true);
   }
@@ -773,7 +764,7 @@ $('spaces').addEventListener('click', (event) => {
   const id = button.closest('.user-card').dataset.space;
   const index = spaces.findIndex((r) => r.id === id);
   const swapWith = button.dataset.action === 'space-up' ? index - 1 : index + 1;
-  if (index < 0 || swapWith < 0 || swapWith >= spaces.length || spaces[swapWith].isLobby) return;
+  if (index < 0 || swapWith < 0 || swapWith >= spaces.length) return;
   [spaces[index], spaces[swapWith]] = [spaces[swapWith], spaces[index]];
   renderSpaces();
   saveSpaceOrder();
@@ -1447,7 +1438,6 @@ function renderInviteSpaces() {
   const container = $('invite-spaces');
   const keep = new Set();
   for (const space of spaces) {
-    if (space.isLobby) continue; // everyone is already there; nothing to pick
     keep.add(space.id);
     let label = container.querySelector(`[data-space="${CSS.escape(space.id)}"]`);
     if (!label) {
@@ -1751,7 +1741,6 @@ function moduleCard(m, shape = 'full') {
     </div>${uploadedChecks(m)}`;
   const actions = `
     <div class="row">
-      ${m.scope.includes('space') && !m.outdated && m.lobby === false ? `<span class="sdk-card-sub">${escapeHtml(notInLobby())}</span>` : ''}
       ${!m.outdated && !m.enabled && m.missing?.length ? `<span class="sdk-card-sub">Needs ${m.missing.map(needsText).join(', and ')} first.</span>` : ''}
       ${!m.outdated && m.needsUpdate?.length ? `<span class="sdk-card-sub">Needs ${m.needsUpdate.map(nameOf).join(' and ')}, which ${m.needsUpdate.length === 1 ? 'needs' : 'need'} an update from ${m.needsUpdate.length === 1 ? 'its author' : 'their authors'}.</span>` : ''}
       ${several ? `<select data-module-version aria-label="Version">${m.versions.map((v) => `<option value="${escapeHtml(v)}"${v === m.version ? ' selected' : ''}${staleVersions.has(v) && v !== m.version ? ' disabled' : ''}>${escapeHtml(v)}${v === m.version ? ' (current)' : ''}${staleVersions.has(v) ? ' (needs an update)' : ''}</option>`).join('')}</select><button class="btn" data-module-action="rollback" type="button" disabled>Switch to this version</button>` : ''}
@@ -1850,10 +1839,6 @@ function displayEditor(m) {
       <span class="status" data-display-status aria-live="polite"></span>
     </div>`;
 }
-// The Lobby's own name here ("Home base" under the travel template), and the hint beside Enable for a module
-// not made for it (plan-modules, "the Lobby is for being together": the server keeps it out of the Lobby).
-const lobbyName = () => spaces.find((sp) => sp.isLobby)?.name || 'the Lobby';
-const notInLobby = () => `(not in ${lobbyName()})`;
 // On a Modules card: the name and icon it is shown as, and a link to its row on the Template tab, where they change.
 function shownAsLink(m) {
   return `<div class="module-shown-as"><span class="field-label">Shown as</span> <span><i class="fa-solid fa-${escapeHtml(shownIcon(m))} fa-fw" aria-hidden="true"></i> ${escapeHtml(shownName(m))}</span> <a href="#template-module-${escapeHtml(m.id)}" aria-label="Change the name and icon of ${escapeHtml(shownName(m))}">Change</a></div>`;
@@ -2753,7 +2738,6 @@ function renderTemplateOffer() {
     templateName: templateName(madeFrom),
     offer: templateOffer,
     updated: templateUpdated(madeFrom),
-    lobbyName: spaces.find((sp) => sp.isLobby)?.name || '',
     notice: offerNotice,
     later: () => {
       offerPutAway = true;
@@ -2785,7 +2769,7 @@ function renderTemplateOffer() {
       templateOffer = answer.offer || null;
       box.dataset.drawnFor = '';
       await loadModules(); // what was turned on (and renders the note, with what was left out)
-      await loadUsers(); // the Lobby's name, if it was taken
+      await loadUsers();
       await loadRoles().catch(() => {});
       const skipped = (madeFrom && madeFrom.skipped) || [];
       const made = madeSentence(offered, body.starterSpaces, answer.made);
@@ -2919,7 +2903,7 @@ async function drawTplPage(kind) {
     await loadCatalog();
     if (mine !== tplDrawing || tplPart !== kind) return;
     box.innerHTML = labelsHtml(t, { editable, environmentParts: forEnvironment, extra: moduleLabelsHtml(t, { editable, catalog: templateCatalog(true), word }) })
-      + (forEnvironment ? '' : `<p class="sdk-hint">Home's name and the Lobby come from the ${escapeHtml(templateName(tplList.find((c) => c.id === madeFrom?.id) || madeFrom))} template.</p>`);
+      + (forEnvironment ? '' : `<p class="sdk-hint">Home's name comes from the ${escapeHtml(templateName(tplList.find((c) => c.id === madeFrom?.id) || madeFrom))} template.</p>`);
     drawOwnWords(forEnvironment);
   }
   panel.querySelector('[data-tpl-save]').hidden = !editable;

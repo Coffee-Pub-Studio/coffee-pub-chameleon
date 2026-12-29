@@ -37,7 +37,7 @@ const { StoreError, LOBBY } = require('./store');
 // that failed; never leaves a half-deleted space behind quietly. Answers how many of each thing went.
 function eraseSpace(env, id) {
   const { store } = env;
-  if (id === LOBBY) throw new StoreError('the Lobby cannot be deleted');
+  if (id === LOBBY) throw new StoreError(`This ${store.word('space')} can't be deleted yet.`);
   if (!store.spaceById(id)) throw new StoreError(`no such ${store.word('space')}`, 404);
   const gone = {};
   const mod = store.word('module');

@@ -198,7 +198,7 @@ try {
   assert.equal(takeover.json.error, 'An account called "noa" already exists and was not made by a demo, so it is left alone. Rename or remove it first.');
   assert.equal((await call('POST', 'eps', '/api/login', { login: 'noa', password: OWNER_PASSWORD })).status, 200, 'her password still works');
   assert.ok(!(await call('GET', 'eps', '/api/spaces', undefined, epsOwner)).json.spaces.some((x) => x.name === 'Demo (Projects): Linden Bakery website'), 'no demo space was made');
-  assert.ok(!(await call('GET', 'eps', '/api/users', undefined, epsOwner)).json.users.some((u) => u.login === 'host-demo'), 'a refused load leaves no stand-in behind (nor in the Lobby)');
+  assert.ok(!(await call('GET', 'eps', '/api/users', undefined, epsOwner)).json.users.some((u) => u.login === 'host-demo'), 'a refused load leaves no stand-in behind');
   // A forged forwarded host and a port that is not digits never reach the links: they stay on <slug>.<base domain>.
   const evilHost = await call('POST', 'admin', url('zeta'), { demo: 'mentoring' }, { ...admin, 'x-forwarded-host': 'evil.example:9999' });
   assert.notEqual(evilHost.status, 200, 'a forged forwarded host does not reach the console at all');

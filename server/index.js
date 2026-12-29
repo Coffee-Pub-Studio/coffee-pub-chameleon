@@ -117,7 +117,7 @@ const { createDeletePath, UNDO_WHY, keyOfChange } = require('./delete-path');
 const { partOf: objectPartOf, partKeysOf } = require('./object-parts');
 const { createMcp, isMcpPath, isToolCall, mcpTakesLarge } = require('./mcp');
 const { createOauth } = require('./oauth');
-const { DEFAULT_THEME, Store, NOTICE_KINDS, NOTICE_WAYS, StoreError, AGENT_CANT_BE, SLOTS, PARTICIPANT_SLOTS, CHARACTER_SLOTS, SPACE_PROFILES, SPACE_PROFILE_SLOTS, LEGACY_SLOTS, SITE_IMAGES, ROLE_PERMISSIONS, hasOwnerRights, IMAGE_TYPES, MAX_IMAGE_BYTES, LOBBY, randomToken, cleanText, cleanLogin, UNNAMED_ENVIRONMENT, MAX_EXTERNAL_CALENDARS, displayNameProblem, MAX_PINNED } = require('./store');
+const { DEFAULT_THEME, Store, NOTICE_KINDS, NOTICE_WAYS, StoreError, AGENT_CANT_BE, SLOTS, PARTICIPANT_SLOTS, CHARACTER_SLOTS, SPACE_PROFILES, SPACE_PROFILE_SLOTS, LEGACY_SLOTS, SITE_IMAGES, ROLE_PERMISSIONS, hasOwnerRights, IMAGE_TYPES, MAX_IMAGE_BYTES, randomToken, cleanText, cleanLogin, UNNAMED_ENVIRONMENT, MAX_EXTERNAL_CALENDARS, displayNameProblem, MAX_PINNED } = require('./store');
 // The phase timeline rule (plan-one-bar.md, step 1), the one copy the pages use too.
 const phaseRule = require('../public/phases.js');
 const phaseMeasure = require('./phase-measure.js'); // a phase's Done switch and the count of the goals that name it (plan-templates-redesign.md, step 6)
@@ -1037,7 +1037,7 @@ function environmentFor(slug) {
     const { manifest, entry } = decl;
     const canRead = (m) => {
       const found = enabled.find((e) => e.manifest.id === m.id);
-      return Boolean(found) && m.scope.includes('space') && !refusedInLobby(m, spaceId) && env.modules.isOnIn(found.entry.id, spaceId);
+      return Boolean(found) && m.scope.includes('space') && env.modules.isOnIn(found.entry.id, spaceId);
     };
     if (decl.destination) {
       const shown = destinations.resolveDestinationInSpace(decl.destination, { enabled, canRead, hasFile: (m) => envContext.run(env, () => moduleHasFile(m)), values: (m) => envContext.run(env, () => moduleSettings.values(m, 'environment', {})) });
@@ -1051,6 +1051,8 @@ function environmentFor(slug) {
     const decl = declaredAll(env).find((d) => d.id === id);
     return decl ? decl.workspace.name || (decl.builtin || decl.manifest).name : id;
   };
+  // The old Lobby, shown as an ordinary space with everyone in it: once, before anyone is served (plan-lobby-retire.md, step 2).
+  if (env.store.showOldLobby()) console.log(`${slug ? `[${slug}] ` : ''}The old Lobby is an ordinary ${env.store.word('space')} now, with everyone in it.`);
   // An environment's own name (settings.environmentName). Still on the shipped sentinel default --
   // a brand new environment, or one never renamed since before this was configurable -- picks its real one up
   // right here: the default environment gets the product's own name, an environment its registry name. Runs on every
@@ -1102,7 +1104,7 @@ function useTemplate(env, slug, fresh) {
   return record.appliedAt || record.switchedAt ? null : template;
 }
 
-// A template's once-only part (its settings, Lobby, space defaults, icons and modules), then the record's appliedAt,
+// A template's once-only part (its settings, space defaults, icons and modules), then the record's appliedAt,
 // so it never runs again. A module the environment's plan does not include is skipped, and recorded with why.
 async function applyRecordedTemplate(env, slug, template, fresh) {
   const where = slug ? `[${slug}] ` : '';
@@ -1322,7 +1324,7 @@ function offerIsOpen(record, template, env = null) {
   // read, so a changed part the environment already has still shows as an offer until it is opened.
   if (!env?.modules) return templates.appliedPartsChanged(record, template);
   const offer = templates.offerFor(env, template, { ...templateOptions(env, env.slug), applied: record.applied || null });
-  return Boolean(offer.modules.length || offer.lobby || offer.spaceDefaults || offer.workspace || offer.tabs);
+  return Boolean(offer.modules.length || offer.spaceDefaults || offer.workspace || offer.tabs);
 }
 
 // Why a `template` a switch names can't be used (one sentence), or null: a template this environment can see and that
@@ -1379,7 +1381,7 @@ const offerIdOf = (record, template) => crypto.createHash('sha256').update(JSON.
 // The starter spaces a confirm may make (see templateAnswer): only on a switch not yet confirmed.
 const starterOffer = (record, template) => (record?.switchedAt && !record.appliedAt ? starter.starterSpacesOf(template).map((sp, index) => ({ index, ...sp })) : []);
 
-// Applies what was confirmed of the open offer ({ modules: [ids], lobby: boolean, spaceDefaults: boolean,
+// Applies what was confirmed of the open offer ({ modules: [ids], spaceDefaults: boolean,
 // starterSpaces: [indexes], workspaces: [indexes], replace: [indexes], version, offerId }), then records appliedAt and what was skipped, so the offer is not made
 // again for this template. `starterSpaces`: the offer's starter spaces ticked, by their `index`; each is made once, by
 // `creator` (the person who confirmed on the environment's own route, the host's stand-in included, as for POST
@@ -1405,7 +1407,7 @@ async function applyTemplateOfferNow(env, slug, body, creator) {
   const b = body;
   const spaces = env.store.word('space', { many: true });
   if (b.modules !== undefined && (!Array.isArray(b.modules) || b.modules.some((m) => typeof m !== 'string'))) throw new StoreError(`Name the ${env.store.word('module', { many: true })} to turn on as a list of their ids.`);
-  for (const key of ['lobby', 'spaceDefaults', 'resetSpaces']) if (b[key] !== undefined && typeof b[key] !== 'boolean') throw new StoreError(`${key} must be true or false.`);
+  for (const key of ['spaceDefaults', 'resetSpaces']) if (b[key] !== undefined && typeof b[key] !== 'boolean') throw new StoreError(`${key} must be true or false.`);
   const ticked = b.starterSpaces === undefined ? [] : b.starterSpaces;
   if (!Array.isArray(ticked) || ticked.some((i) => !Number.isInteger(i) || i < 0)) throw new StoreError(`Name the starter ${spaces} to make as a list of their numbers from the offer.`);
   if (ticked.length > templates.MAX_STARTER_SPACES) throw new StoreError(`At most ${templates.MAX_STARTER_SPACES} starter ${spaces} can be made.`);
@@ -1437,7 +1439,7 @@ async function applyTemplateOfferNow(env, slug, body, creator) {
   if (noRow !== undefined) throw new StoreError(`This offer has no workspace ${noRow}.`);
   if (replaceRows.some((i) => !addRows.includes(i))) throw new StoreError('Replace mine needs its workspace ticked too.');
   if (addRows.length) env.store.layouts.mustWrite(); // an unreadable layouts file refuses before anything is changed
-  const skipped = await templates.applyOffer(env, template, { modules: b.modules || [], lobby: b.lobby === true, spaceDefaults: b.spaceDefaults === true }, options);
+  const skipped = await templates.applyOffer(env, template, { modules: b.modules || [], spaceDefaults: b.spaceDefaults === true }, options);
   // The confirming person, when there is one: the owner's own route (the host's stand-in is no one the store knows).
   const person = creator && env.store.userByKey(creator.key) ? creator : null;
   // Nothing that changes the record runs while this one waits (templateTurn, which a delete of the owner's own template in use
@@ -2168,13 +2170,11 @@ function wayInView(key) {
   return way ? { kind: way.kind === 'connection' ? 'connection' : 'token', expiresAt: way.expiresAt } : null;
 }
 function publicUser(req, u, opts = {}) {
-  // Every space this person actually belongs to right now (never the Lobby --
-  // per-space images are for the spaces an owner picked them into, not the
-  // one everyone is always in), each with which of their own images override
+  // Every space this person actually belongs to right now, each with which of their own images override
   // the defaults there.
   const spaces = {};
   for (const space of store.spaces) {
-    if (space.isLobby || !space.members.includes(u.key)) continue;
+    if (!space.members.includes(u.key)) continue;
     spaces[space.id] = {
       images: Object.fromEntries(SLOTS.map((slot) => [slot, !!u.spaces[space.id]?.images?.[slot]])),
       useDefaultImages: u.spaces[space.id]?.useDefaultImages !== false,
@@ -2266,8 +2266,8 @@ function requestSpacesFor(viewer, spaces) {
 // A space's colour: the one chosen, else the one its id gives among the eight of this environment's theme (server/tints.js).
 const spaceTone = (space) => toneIn(space, store.spaceTones());
 // A space with its colour resolved (spaceTone: the one chosen, else the one its id gives), as every answer that
-// lists or draws a space carries it (plan-left-nav-cards.md, "The stored colour"). The Lobby has none.
-const withTone = (space) => (!space || space.isLobby || space.id === LOBBY ? space : { ...space, tone: spaceTone(space) });
+// lists or draws a space carries it (plan-left-nav-cards.md, "The stored colour").
+const withTone = (space) => (!space ? space : { ...space, tone: spaceTone(space) });
 function shownSpace(req, space) {
   const general = withTone(withoutBudget(space));
   if (!general) return general;
@@ -2293,7 +2293,7 @@ const answeredSpace = (req, space) => {
 };
 // A space as its editors read it: the welcome note's "how often" always stated, the default ones too (stored as nothing).
 function withWelcomeChoice(space) {
-  if (!space || space.isLobby || space.id === LOBBY) return space;
+  if (!space) return space;
   const how = store.spaceWelcomeHow(space.id);
   return { ...space, welcomeShow: how.show, welcomeEvery: how.every };
 }
@@ -3472,14 +3472,14 @@ function demoModeratesOf(env) {
     const u = env.store.userByLogin(login);
     if (!u || !u.spaces) return [];
     return Object.entries(u.spaces).filter(([, e]) => e && e.permissions && e.permissions.moderator === true)
-      .map(([id]) => env.store.spaceById(id)).filter((sp) => sp && !sp.isLobby)
+      .map(([id]) => env.store.spaceById(id)).filter(Boolean)
       .map((sp) => ({ name: sp.name, description: sp.description, member: sp.members.includes(u.key) }));
   };
 }
 // One demo run, as the demo run's own stand-in (never the host admin's login: an ordinary account may have that name; fixed
 // login, no password), with the run's mark set for its length. `run({ user, mark, session, base, headers })` does the work and
-// answers its result. A stand-in made here is taken away again when the run fails (as everyone is, it is in the Lobby while it
-// exists), and also when `keepStandIn(result)` says no. `doing` finishes the refusal of a host-demo account that is not the stand-in.
+// answers its result. A stand-in made here is taken away again when the run fails, and also when `keepStandIn(result)` says no.
+// `doing` finishes the refusal of a host-demo account that is not the stand-in.
 async function withDemoRun(env, slug, envWord, run, { doing = 'added', keepStandIn = () => true } = {}) {
   let user = env.store.userByLogin(DEMO_STANDIN_LOGIN);
   if (user && (!user.hostAdmin || user.passwordHash)) throw new HostError(`A person called "${DEMO_STANDIN_LOGIN}" already has an account in this ${envWord('environment')}, so the demo cannot be ${doing}. Rename or remove that account first.`, 409);
@@ -4422,9 +4422,8 @@ const AGENT_CANT = "An agent can't do that.";
 const AGENT_CANT_ASK = "An agent can't ask for that.";
 const AGENT_OVER = 'The agent has done as much as it may for now.';
 // The spaces an agent works in: those it is a member of and may enter (a space closed for set up is not one); never by an
-// owner's rights, which it never has. Never the Lobby: the Lobby holds every account and nobody is added to it, so an
-// agent is in it only by being an account, never by an owner's choice.
-const agentWorksIn = (agent, space) => Boolean(space) && !space.isLobby && userIsIn(agent, space);
+// owner's rights, which it never has.
+const agentWorksIn = (agent, space) => Boolean(space) && userIsIn(agent, space);
 const agentSpaceOf = (agent, id) => {
   if (typeof id !== 'string') return null;
   const space = store.spaceById(id);
@@ -4433,12 +4432,12 @@ const agentSpaceOf = (agent, id) => {
 const agentSpaces = (agent) => store.spaces.filter((r) => agentWorksIn(agent, r));
 // A space a set-up agent made and may still change (plan-admin-agent.md, decision 3): marked with its key (until an owner
 // chooses Keep) and with the agent still one of its members it may enter (userIsIn: a space closed for set up is not one,
-// as for an ordinary agent). Never the Lobby, never a space a person made. `standing` asks membership only, never whether
+// as for an ordinary agent). Never a space a person made. `standing` asks membership only, never whether
 // the space is closed for now, so a waiting ask does not end for good while a space is closed for set up (agentAskStands).
 const agentMadeOf = (agent, id, { standing = false } = {}) => {
   if (typeof id !== 'string' || !agent || agent.kind !== 'setup') return null;
   const space = store.spaceById(id);
-  if (!space || space.id === LOBBY || space.madeBy !== agent.key) return null;
+  if (!space || space.madeBy !== agent.key) return null;
   return (standing ? spaceAccess.isMember({ key: agent.key }, space) : userIsIn(agent, space)) ? space : null;
 };
 const agentMadeSpaces = (agent) => store.spaces.filter((r) => agentMadeOf(agent, r.id));
@@ -5450,8 +5449,7 @@ app.post('/api/login/first-password/set', (req, res, next) => {
 });
 
 // Self sign-up: only works while an admin has it turned on. A self-signed
-// account is a normal user, in the Lobby like everyone (that's automatic,
-// not something to grant).
+// account is a normal user, in no space until someone adds them.
 app.post('/api/register', (req, res) => {
   // Also off while an owner here has not yet set their first password, so nobody arrives before the owner
   // (plan-first-password.md).
@@ -5697,13 +5695,13 @@ app.put('/api/me/color-recent', noGuestColorGrid, requireUser, (req, res) => {
 // agent gate's list, so an agent's token can't reach it.
 const guestsGetNoPins = () => `${word('guest', { many: true, cap: true })} can't pin ${word('space', { many: true })}.`;
 const noGuestPins = (req, res, next) => (!currentUser(req) && hasGuestAccess(req) ? res.status(403).json({ error: guestsGetNoPins() }) : next());
-const livePins = (user) => store.pinnedSpaces(user).filter((id) => { const sp = store.spaceById(id); return sp && !sp.isLobby && userIsIn(user, sp); });
+const livePins = (user) => store.pinnedSpaces(user).filter((id) => { const sp = store.spaceById(id); return sp && userIsIn(user, sp); });
 const pinsAnswer = (res, user) => res.set('Cache-Control', 'no-store').json({ pinnedSpaces: livePins(user) });
 app.get('/api/me/pinned-spaces', noGuestPins, requireUser, (req, res) => pinsAnswer(res, currentUser(req)));
 app.put('/api/me/spaces/:spaceId/pin', noGuestPins, requireUser, (req, res) => {
   const user = currentUser(req);
   const space = store.spaceById(req.params.spaceId);
-  if (!space || space.isLobby || !userIsIn(user, space)) return res.status(403).json({ error: `You can only pin ${word('space', { many: true })} you are in.` });
+  if (!space || !userIsIn(user, space)) return res.status(403).json({ error: `You can only pin ${word('space', { many: true })} you are in.` });
   const live = livePins(user);
   if (!live.includes(space.id)) {
     if (live.length >= MAX_PINNED) return res.status(409).json({ error: `You can pin ${MAX_PINNED} ${word('space', { many: true })}. Unpin one first.` });
@@ -5945,7 +5943,7 @@ function hostGuestDoorOn() {
 const guestDoorOn = () => hostGuestDoorOn();
 // Whether at least one space is open to guests (Who can enter: Anyone, including guests). With the host's switch on and no
 // such space the door still shows and a guest lands on an empty Home; mayEnter lets them into nothing.
-const guestDoorHasOpenSpace = () => guestDoorOn() && store.spaces.some((r) => !r.isLobby && r.id !== 'lobby' && spaceAccess.entryOf(r) === 'guests');
+const guestDoorHasOpenSpace = () => guestDoorOn() && store.spaces.some((r) => spaceAccess.entryOf(r) === 'guests');
 const guestEpoch = () => Number(store.settings.guestEpoch) || 0;
 const guestDoorClosed = () => `The ${word('guest')} door is closed.`;
 
@@ -6372,7 +6370,7 @@ app.get('/api/presence', async (req, res) => {
   // follows one person into their space (the OBS views). Only for a space the viewer may enter (the access key, all);
   // anything else, and no space, keeps the environment's own list.
   const asked = typeof req.query.space === 'string' ? store.spaceById(req.query.space) : null;
-  const own = asked && !asked.isLobby && asked.id !== LOBBY && (viewer.all || spaceAccess.mayEnter(viewer, asked)) ? { reactions: store.lookOf(asked.id).reactions } : {};
+  const own = asked && (viewer.all || spaceAccess.mayEnter(viewer, asked)) ? { reactions: store.lookOf(asked.id).reactions } : {};
   res.json({ ...branding(), ...own, ...view, ownerOnline: hasOnlineOwner(byKey) });
 });
 
@@ -6479,7 +6477,7 @@ app.get('/api/pages/:path', requireStream, (req, res) => {
   res.json({ page: { path: req.params.path, entry: manifest.surfaces.keyed.entry, module: { id: manifest.id, ...shownModule(manifest), version: manifest.version, runMode } } });
 });
 
-// Spaces: the Lobby (everyone) plus the spaces an owner curates. Signed-in
+// Spaces: the ones the environment has. Signed-in
 // users and stream key holders can read them; owners change them.
 // Inside /api/spaces/:id the words are that space's (plan-space-templates.md), but only for a person who may enter it: for anyone else
 // the answer to an id must read exactly as it does for an id that does not exist, so no word of a closed or unseen space's
@@ -6493,12 +6491,11 @@ app.use('/api/spaces/:id', (req, res, next) => {
 // GET /api/spaces/:id/look: what a space reads, { look: { words, verbs, phases, phaseMeasure, reactions, icons } } (lookView), for anyone who may enter it: a member, a
 // moderator, an owner, the admin, a link guest of that space, a door guest who may enter it. No template id is told. Anyone
 // else gets what an id that does not exist gets: 404 and the same sentence, in the environment's words, whatever the reason
-// (an outsider, a closed space, an aside, the Lobby, an unknown id, no session, the access key). The Lobby has no template of
-// its own, so it is refused here like an unknown id and the page keeps the environment's words there.
+// (an outsider, a closed space, an aside, an unknown id, no session, the access key).
 app.get('/api/spaces/:id/look', (req, res) => {
   res.set('Cache-Control', 'no-store');
   const space = store.spaceById(req.params.id);
-  const viewer = space && !space.isLobby && space.id !== LOBBY ? presenceViewer(req) : null;
+  const viewer = space ? presenceViewer(req) : null;
   if (!space || !viewer || viewer.all || !spaceAccess.mayEnter(viewer, space)) return res.status(404).json({ error: spaceContext.exit(() => `no such ${word('space')}`) }); // outside the space's own words: the access key is let into the context
   res.json({ look: lookView(space.id, !currentUser(req)) });
 });
@@ -6515,7 +6512,6 @@ app.post('/api/spaces/:id/join', requireUser, (req, res) => {
   const space = store.spaceById(req.params.id);
   const user = currentUser(req);
   if (!space || !spaceAccess.mayEnter(accountViewer(req), space)) return res.status(entryStatus(req, space)).json(entryBody(req, space, `no such ${word('space')}`));
-  if (space.isLobby) return res.status(400).json({ error: `everyone is already in the Lobby` });
   const joined = store.joinSpace(user.key, space.id);
   res.json({ space: shownSpace(req, joined) });
 });
@@ -6747,7 +6743,7 @@ app.post('/api/spaces/:id/phases/cover', (req, res) => {
 app.get('/api/spaces/:id/phases', (req, res) => {
   res.set('Cache-Control', 'no-store');
   const space = store.spaceById(req.params.id);
-  const viewer = space && !space.isLobby && space.id !== LOBBY ? presenceViewer(req) : null;
+  const viewer = space ? presenceViewer(req) : null;
   if (!space || !viewer || viewer.all || !spaceAccess.mayEnter(viewer, space)) return res.status(404).json({ error: spaceContext.exit(() => `no such ${word('space')}`) });
   res.json(phaseAnswerOf(space.id));
 });
@@ -6781,7 +6777,7 @@ app.put('/api/spaces/:id/phases/:phase/done', requireUser, (req, res) => {
 // a guest has no record, so theirs is not stored (the page keeps it for the browser session, as for the environment's note).
 function spaceForWelcome(req) {
   const space = store.spaceById(req.params.id);
-  const viewer = space && !space.isLobby && space.id !== LOBBY ? presenceViewer(req) : null;
+  const viewer = space ? presenceViewer(req) : null;
   return space && viewer && !viewer.all && spaceAccess.mayEnter(viewer, space) ? space : null;
 }
 // `show`: whether it is due for this person now. An account's is decided here (the person's marks and visit count; `visit`
@@ -7028,7 +7024,7 @@ function connectionUsable(connection) {
   return Boolean(agent && agent.agent && !agent.off && env.tokens.live(connection) && agentTokensOn && store.settings.agents === true && (agent.kind !== 'setup' || setupAgentsOn()));
 }
 // What the approval page offers an owner: whether agents are on, the kinds of agent it may make, the agents it may pick (each
-// with whether it has a pasted token or a connection), the spaces it may tick (never the Lobby) and the lifetimes.
+// with whether it has a pasted token or a connection), the spaces it may tick and the lifetimes.
 function connectFacts(_req, _user) {
   const setup = setupAgentsOn();
   const tokens = currentEnvironment().tokens;
@@ -7036,7 +7032,7 @@ function connectFacts(_req, _user) {
     agentsOn: store.settings.agents === true,
     kinds: setup ? ['agent', 'setup'] : ['agent'],
     agents: store.users.filter((u) => u.agent && !u.off && (u.kind !== 'setup' || setup)).map((u) => ({ key: u.key, name: u.displayName, kind: agentKindOf(u), hasToken: Boolean(tokens.of(u.key, 'agent')), connected: Boolean(tokens.of(u.key, 'connection')) })),
-    spaces: store.spaces.filter((r) => !r.isLobby).map((r) => ({ id: r.id, name: r.name })),
+    spaces: store.spaces.map((r) => ({ id: r.id, name: r.name })),
     lifetimes: Object.keys(LIFETIMES),
     defaultLifetime: DEFAULT_TOKEN_LIFETIME,
   };
@@ -7058,7 +7054,7 @@ function approveConnection(req, user, body, appFacts) {
   const spaces = [];
   for (const id of new Set(spaceIds)) {
     const space = store.spaceById(id);
-    if (!space || space.isLobby || space.id === LOBBY) return { status: 404, error: `no such ${word('space')}` };
+    if (!space) return { status: 404, error: `no such ${word('space')}` };
     spaces.push(space);
   }
   let agent;
@@ -8165,7 +8161,7 @@ function deleteAskLive(a) {
   const agent = store.userByKey(a.agent);
   if (!agentTokensOn || store.settings.agents !== true || !agent || !agent.agent || agentKindOf(agent) !== 'agent' || agent.off) return false;
   const space = store.spaceById(a.space);
-  return Boolean(space) && !space.isLobby && spaceAccess.isMember({ key: agent.key }, space); // listed, closed for now or not
+  return Boolean(space) && spaceAccess.isMember({ key: agent.key }, space); // listed, closed for now or not
 }
 // The module's word for the kind an ask or a change is about ("task"), lower case.
 const kindWord = (found, kind) => String(found?.manifest.refs.produces.find((p) => p.kind === kind)?.name || kind).toLowerCase();
@@ -8890,15 +8886,7 @@ function moduleViewer(req) {
   return hasStreamKey(req) ? { user: null, guestSpace: null, keyed: true } : null;
 }
 
-// The sentence for a module that can't be in the Lobby (plan-modules, "the Lobby is for being together"): its display
-// name, and the Lobby's own name as this environment has it ("Home base" under the travel template).
-function lobbyRefusal(manifest) {
-  return `${modules.shownName(manifest)} can't be turned on in ${store.spaceById(LOBBY)?.name || 'the Lobby'}, which is kept for chat, the call and a few ${word('module', { many: true })} made for it.`;
-}
-const refusedInLobby = (manifest, spaceId) => spaceId === LOBBY && manifest && !ModuleManager.lobbyAllowed(manifest);
-
-// Whether someone may see a module in a space at all: on for that space (modules.isOnIn, the one check, which keeps
-// the Lobby for the modules that declare it), and in it.
+// Whether someone may see a module in a space at all: on for that space (modules.isOnIn, the one check), and in it.
 function moduleSpaceAccess(entry, who, space) {
   return !moduleSpaceRefusal(entry, who, space);
 }
@@ -8988,7 +8976,6 @@ function moduleAccess(req, res, need) {
 function moduleAccessAt({ manifest, entry }, who, scope, space, need) {
   let spaceId = null;
   if (scope === 'space') {
-    if (refusedInLobby(manifest, space.id)) return { status: 404, error: lobbyRefusal(manifest) };
     const refused = moduleSpaceRefusal(entry, who, space);
     if (refused) return { status: 403, error: refused };
     spaceId = space.id;
@@ -9109,10 +9096,10 @@ function attentionFor(req, res) {
   if (!(hasOwnerRights(who.user) || userIsIn(who.user, space))) return void res.status(403).json({ error: `You are not in that ${word('space')}.` });
   return { who, space, perms: modulePerms(who, space.id) };
 }
-// The module in this space for this person, or null: on here, in a space-scope module, and not kept out of the Lobby.
+// The module in this space for this person, or null: on here, in a space-scope module.
 function attentionModule(id, ctx) {
   const found = modules.enabled(id);
-  if (!found || !found.manifest.scope.includes('space') || refusedInLobby(found.manifest, ctx.space.id)) return null;
+  if (!found || !found.manifest.scope.includes('space')) return null;
   return moduleSpaceAccess(found.entry, ctx.who, ctx.space) ? found : null;
 }
 app.get('/api/spaces/:id/attention', (req, res) => {
@@ -9449,7 +9436,7 @@ function systemLayoutsFor(found) {
     if (decl.destination) {
       const dest = destinationInSpace(decl.destination, found.who, found.space.id);
       if (!dest || dest.shown.main.manifest.id !== manifest.id) continue;
-    } else if (!manifest.scope.includes('space') || !manifest.surfaces.canvas || refusedInLobby(manifest, found.space.id) || !moduleSpaceAccess(entry, found.who, found.space) || !moduleCan(manifest, perms, 'read')) {
+    } else if (!manifest.scope.includes('space') || !manifest.surfaces.canvas || !moduleSpaceAccess(entry, found.who, found.space) || !moduleCan(manifest, perms, 'read')) {
       continue;
     }
     const shown = shownModule(manifest);
@@ -9478,7 +9465,7 @@ const knownTab = (found, id) => typeof id === 'string' && (barFor(found).include
 // The switches on one Fixed Workspace's Modules tab for this viewer (plan-workspaces.md, decisions 34 and 35): the
 // schema's { module, setting } entries (server/fixed-workspaces.js), kept only while the setting exists in the module's
 // manifest and is a boolean, the module is on in this space and in this person's reach (the same rules as its own
-// canvas entry: space scope, not refused in the Lobby, in the space, read allowed) and the setting is offered (its
+// canvas entry: space scope, in the space, read allowed) and the setting is offered (its
 // `needsModule` is on). Each is { module, moduleName, key, label, type: 'boolean', scope, value, canChange, help? }; `value` is what
 // GET /api/modules/:id/settings/values answers for this viewer, `canChange` whether this viewer may write it through
 // PUT /api/modules/:id/settings/:scope (the environment's: owners and the admin; a space's: also its moderators; a
@@ -9492,7 +9479,7 @@ function fixedSettingsFor(found, id) {
     const { manifest, entry } = here;
     const def = (manifest.settings || []).find((d) => d.key === setting);
     if (!def || def.type !== 'boolean') continue;
-    if (!manifest.scope.includes('space') || refusedInLobby(manifest, found.space.id) || !moduleSpaceAccess(entry, found.who, found.space) || !moduleCan(manifest, perms, 'read')) continue;
+    if (!manifest.scope.includes('space') || !moduleSpaceAccess(entry, found.who, found.space) || !moduleCan(manifest, perms, 'read')) continue;
     if (!settingOffered(def, def.scope === 'space' ? found.space.id : null)) continue;
     const values = moduleSettings.effective(manifest, { spaceId: found.space.id, userKey: found.who.user?.key || null });
     // A setting the space's template drives (and gives) is nobody's to change: `locked` says so.
@@ -9545,7 +9532,7 @@ const layoutIconIds = (spaceId) => [...new Set([...store.iconIdsAt(spaceId), ...
 // shipped, so a sentence names a module as the space shows it. Checked when the layout is saved, never when it is read.
 function sharedShapeOptions(space) {
   const on = modules.enabledAll()
-    .filter(({ manifest, entry }) => manifest.scope.includes('space') && manifest.surfaces?.canvas && !refusedInLobby(manifest, space.id) && modules.isOnIn(entry.id, space.id))
+    .filter(({ manifest, entry }) => manifest.scope.includes('space') && manifest.surfaces?.canvas && modules.isOnIn(entry.id, space.id))
     .map(({ manifest }) => manifest.id);
   const names = Object.create(null);
   // A name that is not a good display name (a stored one edited by hand) is not used: the manifest's own is.
@@ -9745,9 +9732,8 @@ app.delete('/api/spaces/:id/layouts/:layoutId', (req, res) => {
 });
 
 // The template a space's tabs can be reset to: the one it reads (store.lensTemplateOf, as the template's update offer does), when it
-// has shared workspaces or a tab list to give; else null. The Lobby is never seeded, so it has none.
+// has shared workspaces or a tab list to give; else null.
 function tabsTemplateOf(space) {
-  if (space.isLobby) return null;
   const { template } = store.lensTemplateOf(space.id);
   return template && templates.hasTabsToReset(template) ? template : null;
 }
@@ -9758,14 +9744,14 @@ function tabsTemplateOf(space) {
 // may save the space's tabs (owners, the admin and this space's moderators); never a member, a guest or an agent. 200
 // { space, added, saved, hidden }: how many shared workspaces were added and set, and the names of the space's own the template does not
 // name (now hidden); 400 with nothing written when the template has no workspace to give, the space would be over its shared
-// workspaces, nothing would be on in the bar, or the space is the Lobby; 401, 403, 404 as the layouts routes. Everyone else with the
+// workspaces, or nothing would be on in the bar; 401, 403, 404 as the layouts routes. Everyone else with the
 // space open is told once for each workspace added or set, then once for the tabs, as the template's offer tells them.
 app.post('/api/spaces/:id/reset-tabs', (req, res) => {
   const found = layoutSpaceFor(req, res);
   if (!found) return;
   if (!found.who.user || found.who.user.agent || !found.canSetDefault) return res.status(403).json({ error: `Only ${word('owner', { many: true })}, the ${word('admin')} and this ${word('space')}'s ${word('moderator', { many: true })} can reset its tabs.` });
   const template = tabsTemplateOf(found.space);
-  if (!template) return res.status(400).json({ error: found.space.isLobby ? 'The Lobby is never set from a template, so it has no tabs to reset.' : `This ${word('space')}'s template has no workspaces to reset its tabs to.` });
+  if (!template) return res.status(400).json({ error: `This ${word('space')}'s template has no workspaces to reset its tabs to.` });
   try {
     const done = templates.resetTabs(currentEnvironment(), template, found.space.id, { by: found.who.user.key });
     if (done.refused) return res.status(400).json({ error: done.refused });
@@ -9783,13 +9769,13 @@ app.post('/api/spaces/:id/reset-tabs', (req, res) => {
 // POST /api/spaces/:id/keep-tabs, no body: Keep mine (plan-template-tab-list.md, decision 9). The space keeps its tabs as they are and is no
 // longer told they are behind its template, until the template's workspace changes again: it writes `tabsFrom` (the fingerprint of the
 // template's workspace now) and nothing else. The same people and refusals as reset-tabs: 401, 403 (a member, a guest, an agent), 404, 400
-// for the Lobby and for a template with no workspace. 200 { space } as reset-tabs answers it. Tells nobody: nothing in the bar changed.
+// for a template with no workspace. 200 { space } as reset-tabs answers it. Tells nobody: nothing in the bar changed.
 app.post('/api/spaces/:id/keep-tabs', (req, res) => {
   const found = layoutSpaceFor(req, res);
   if (!found) return;
   if (!found.who.user || found.who.user.agent || !found.canSetDefault) return res.status(403).json({ error: `Only ${word('owner', { many: true })}, the ${word('admin')} and this ${word('space')}'s ${word('moderator', { many: true })} can keep its tabs.` });
   const template = tabsTemplateOf(found.space);
-  if (!template) return res.status(400).json({ error: found.space.isLobby ? 'The Lobby is never set from a template, so it has no tabs to keep.' : `This ${word('space')}'s template has no workspaces to keep its tabs from.` });
+  if (!template) return res.status(400).json({ error: `This ${word('space')}'s template has no workspaces to keep its tabs from.` });
   try {
     templates.keepTabs(currentEnvironment(), template, found.space.id, { by: found.who.user.key });
     console.log(`[keep-tabs] ${found.who.user.key} kept the tabs of ${found.space.id} against the "${template.id}" template`);
@@ -10830,13 +10816,12 @@ const tooManyPictures = (res, wait) => res.status(429).set('Retry-After', String
 // body with its type (PNG, JPEG, GIF or WebP): held (see above) and told at once to the live streams that may read this
 // chat as { type: 'chat-picture', space, id, by, who, file, mime, size, url, at }, never with its bytes; answers
 // { id, url }. Needs "send pictures";
-// counted as a chat post (the same limits, a guest's too), and under CHAT_PICTURE_MB_PER_MINUTE (429). Not in Home's
-// chat (the Lobby: 403). A guest is shown by the name on their pass (403 without a valid one). Who may send, Home, the
+// counted as a chat post (the same limits, a guest's too), and under CHAT_PICTURE_MB_PER_MINUTE (429).
+// A guest is shown by the name on their pass (403 without a valid one). Who may send, the
 // pass, the size the request says (Content-Length, 413) and the picture limit are all asked before the body is read.
 function chatPictureFirst(req, res, next) {
   const found = chatSpaceFor(req, res, 'sendPictures');
   if (!found) return;
-  if (found.space.id === LOBBY) return res.status(403).json({ error: `pictures can only be sent in a ${word('space')}'s chat` });
   const declared = Number(req.get('content-length'));
   if (Number.isFinite(declared) && declared > chatPictureMaxBytes) return res.status(413).json({ error: `that picture is over ${chatPictureMaxSaid}` });
   const pass = found.who.user ? null : chatGuestPass(req);
@@ -12451,14 +12436,14 @@ function bookingSpaceEvents(req, moduleId, userKey, spaceIds) {
   const sources = [];
   for (const id of spaceIds) {
     const space = store.spaceById(id);
-    if (!space || space.isLobby || !userIsIn(user, space)) continue;
+    if (!space || !userIsIn(user, space)) continue;
     for (const found of feedModulesFor(who, space)) if (found.manifest.id === moduleId) sources.push({ ...found, places: [spacePlace(space)] });
   }
   if (!sources.length) return { events: [], tz: ics.serverZone() };
   return readFeed(req, sources, { destinationFor: () => null, nameSpaces: false, who });
 }
-// The published calendar: no person's rights. The environment's own events and every space's (never the Lobby, which
-// has no members of its own; asides hold no modules) where the module is on, except spaces left out
+// The published calendar: no person's rights. The environment's own events and every space's (asides hold no modules) where the
+// module is on, except spaces left out
 // (space.publishCalendar === false) and spaces closed for set up (left out while closed). The link goes to the Calendar destination when it is shown.
 function publishedFeedEvents(req) {
   const ctx = { settings: store.settings, enabled: modules.enabledAll(), canRead: (manifest) => manifest.scope.includes('environment'), hasFile: moduleHasFile, values: envSettingValues };
@@ -12469,7 +12454,7 @@ function publishedFeedEvents(req) {
       ...found,
       places: [
         ...(found.manifest.scope.includes('environment') ? [environmentPlace] : []),
-        ...(found.manifest.scope.includes('space') ? store.spaces.filter((r) => !r.isLobby && r.publishCalendar !== false && !spaceAccess.isClosed(r) && modules.isOnIn(found.entry.id, r.id)).map(spacePlace) : []),
+        ...(found.manifest.scope.includes('space') ? store.spaces.filter((r) => r.publishCalendar !== false && !spaceAccess.isClosed(r) && modules.isOnIn(found.entry.id, r.id)).map(spacePlace) : []),
       ],
     }));
   return readFeed(req, sources, { destinationFor: (id) => destinationPathOf(id, ctx), nameSpaces: true, published: true });
@@ -12513,7 +12498,7 @@ app.get('/api/me/calendars', requireUser, (req, res) => {
     externalCalendars.noteSeen(user.key);
     externalCalendars.readMissing(user.key);
   }
-  const spaces = store.spaces.filter((r) => !r.isLobby && userIsIn(user, r)).map((r) => {
+  const spaces = store.spaces.filter((r) => userIsIn(user, r)).map((r) => {
     const reason = spaceAddressWhy(user, r);
     return { ...spaceSummary(r), address: { allowed: !reason, reason, ...feedView(user.spaces?.[r.id]?.calendarFeed) } };
   });
@@ -12531,7 +12516,7 @@ app.get('/api/me/calendars', requireUser, (req, res) => {
 app.post('/api/me/spaces/:id/feed', requireUser, (req, res) => {
   const user = currentUser(req);
   const space = store.spaceById(req.params.id);
-  if (!space || space.isLobby || closedTo(req, space)) return res.status(entryStatus(req, space)).json(entryBody(req, space, `no such ${word('space')}`));
+  if (!space || closedTo(req, space)) return res.status(entryStatus(req, space)).json(entryBody(req, space, `no such ${word('space')}`));
   const why = spaceAddressWhy(user, space);
   if (why) return res.status(403).json({ error: why });
   const token = newFeedToken();
@@ -12587,7 +12572,7 @@ function findFeed(hash) {
     const held = store.spaceFeedByHash(hash);
     if (held) {
       const space = store.spaceById(held.spaceId);
-      if (!space || space.isLobby || spaceAddressWhy(held.user, space)) return null;
+      if (!space || spaceAddressWhy(held.user, space)) return null;
       return { kind: 'space', user: held.user, space };
     }
   }
@@ -13559,7 +13544,6 @@ app.get('/api/modules/:id/markers', (req, res) => {
 // --- Today (documentation/plans/plan-today.md, phase 1a; server/today.js) -------------------------------------------------
 // GET /api/today: what needs the signed-in person, what is on today and the one next step, read across the spaces they may
 // enter through the same helpers the cross-space reads use (readableSpacesOf, refScope, objectRows, copySight).
-const isHomeSpace = (r) => Boolean(r) && !r.isLobby && r.id !== LOBBY;
 const todayParts = {
   word,
   spaceTone,
@@ -13582,22 +13566,21 @@ const todayParts = {
   shownModule,
   livePlaces: () => live.places(),
   serverZone: () => ics.serverZone(),
-  enterableSpace: (id, user) => { const r = store.spaceById(String(id)); return isHomeSpace(r) && userIsIn(user, r) ? r : null; },
+  enterableSpace: (id, user) => { const r = store.spaceById(String(id)); return r && userIsIn(user, r) ? r : null; },
   // Phase 2, what changed: the visits record, the spaces a person is in and may enter, Chat's count and the bell's list.
   visits,
   chatHistory,
-  homeSpacesOf: (user) => store.spaces.filter((r) => isHomeSpace(r) && userIsIn(user, r)),
+  homeSpacesOf: (user) => store.spaces.filter((r) => userIsIn(user, r)),
   mayReadChat: (user, space) => Boolean(store.spacePermissions(user.key, space.id).chatRead),
   nameOf: (key) => (key === 'guest' ? word('guest', { cap: true }) : store.userByKey(key)?.displayName || null),
   bellList: (key) => bellList(key),
-  lobby: LOBBY,
   // The space a person marks entered or left: one they may enter (spaceAccess.mayEnter: a member, an owner or the admin, who
   // enter any space), else the refusal any space route gives ({ status, error }).
   spaceEntry: (id, user) => {
     const r = store.spaceById(String(id));
-    if (isHomeSpace(r) && spaceAccess.mayEnter(personViewer(user), r)) return { space: r };
+    if (r && spaceAccess.mayEnter(personViewer(user), r)) return { space: r };
     const viewer = personViewer(user);
-    const a = entryRefusalOf(viewer, isHomeSpace(r) && spaceAccess.isMember(viewer, r) ? r : null, `no such ${word('space')}`);
+    const a = entryRefusalOf(viewer, r && spaceAccess.isMember(viewer, r) ? r : null, `no such ${word('space')}`);
     return { status: a.status, error: a.body.error };
   },
   // Phase 3, where things stand: each space's phases as its status strip reads them (the template's list and measure, the
@@ -13628,7 +13611,7 @@ const todayParts = {
     if (!hasOwnerRights(user)) return [];
     const access = currentEnvironment().accessRequests;
     const viewer = personViewer(user);
-    return store.spaces.filter((r) => isHomeSpace(r) && spaceAccess.mayEnter(viewer, r))
+    return store.spaces.filter((r) => spaceAccess.mayEnter(viewer, r))
       .flatMap((r) => access.pendingFor(r.id).map((q) => ({ space: r, ...accessWho(q) })));
   },
   // Phase 5, Brief me: the one AI policy (purpose 'today'), its rate limit and refusals, the environment's service through
@@ -13667,8 +13650,8 @@ mountSearch(app, { ...todayParts, kindNameOf });
 mountSpaceDashboard(app, {
   ...todayParts,
   // The person's last workspace here, { workspace } or null: only while they remember it and it can still be opened (lastLayoutFor).
-  // The gate: a space the person may enter (spaceAccess.mayEnter: a member, an owner or the admin), never the Lobby; else null.
-  mayEnterSpace: (id, user) => { const r = store.spaceById(String(id)); return isHomeSpace(r) && spaceAccess.mayEnter(personViewer(user), r) ? r : null; },
+  // The gate: a space the person may enter (spaceAccess.mayEnter: a member, an owner or the admin); else null.
+  mayEnterSpace: (id, user) => { const r = store.spaceById(String(id)); return r && spaceAccess.mayEnter(personViewer(user), r) ? r : null; },
   // Whether the module routes count the person in the space (moduleSpaceRefusal's rule): a member, an owner or the admin.
   inSpace: (user, space) => hasOwnerRights(user) || userIsIn(user, space),
   lastWorkspaceOf: (user, space) => {
@@ -13975,7 +13958,7 @@ function agentAskStands(a, { standing = false } = {}) {
   if (!token || !tokens.live(token) || typeof a.agentToken !== 'string' || token.id !== a.agentToken) return false;
   const spaceId = a.space || (typeof a.scopeKey === 'string' && a.scopeKey.startsWith('space:') ? a.scopeKey.slice(6) : null);
   const space = spaceId ? store.spaceById(spaceId) : null;
-  if (standing) return Boolean(space) && !space.isLobby && space.members.includes(agent.key);
+  if (standing) return Boolean(space) && space.members.includes(agent.key);
   return Boolean(agentSpaceOf(agent, spaceId));
 }
 // Ends, for good, every waiting request of an agent that may no longer ask for it: called by every route that can take
@@ -14493,7 +14476,7 @@ function destinationInSpace(id, who, spaceId) {
   const enabled = modules.enabledAll();
   const canRead = (manifest) => {
     const found = enabled.find((m) => m.manifest.id === manifest.id);
-    return Boolean(found) && manifest.scope.includes('space') && !refusedInLobby(manifest, space.id) && modules.isOnIn(found.entry.id, space.id) && moduleCan(manifest, perms, 'read');
+    return Boolean(found) && manifest.scope.includes('space') && modules.isOnIn(found.entry.id, space.id) && moduleCan(manifest, perms, 'read');
   };
   const shown = destinations.resolveDestinationInSpace(id, { enabled, canRead, hasFile: moduleHasFile, values: envSettingValues });
   return shown ? { shown, space } : null;
@@ -14901,7 +14884,6 @@ function moduleSpaceCtx(req, res, need, { file = false, offers, verb = null, age
   if (!agents && who.user.agent) return refuse(403, AGENT_CANT);
   const space = store.spaceById(String(req.query.space || ''));
   if (!space || closedTo(req, space)) return refuse(entryStatus(req, space), entryBody(req, space, `There is no such ${word('space')}.`).error);
-  if (refusedInLobby(manifest, space.id)) return refuse(404, lobbyRefusal(manifest));
   if (!moduleSpaceAccess(entry, who, space)) return refuse(404, `There is no such ${word('space')}.`);
   const perms = modulePerms(who, space.id);
   const can = (key) => Boolean(perms[`module.${manifest.id}.${key}`]);
@@ -15776,7 +15758,7 @@ function weatherSpacePick(who, perms, space) {
   if (!space || !who) return null;
   for (const { manifest, entry } of modules.enabledAll()) {
     const mn = manifest.weather && manifest.weather.main;
-    if (!mn || !mn.place || !manifest.scope.includes('space') || refusedInLobby(manifest, space.id)) continue;
+    if (!mn || !mn.place || !manifest.scope.includes('space')) continue;
     if (moduleSpaceRefusal(entry, who, space) || !moduleCan(manifest, perms, 'read') || shutFromGuests(who, manifest, space.id)) continue;
     const scopeKey = `space:${space.id}`;
     const text = weatherMainText({ manifest, scopeKey, hide: hiddenFor(who, manifest, space.id) });
@@ -17911,14 +17893,13 @@ app.put('/api/modules/:id/settings/:scope', (req, res) => {
   if (!place) return;
   const found = modules.enabled(req.params.id);
   if (!found) return res.status(404).json({ error: `no such ${word('module')}` });
-  // A module that is not on in the space (its template leaves it out, or the Lobby is not for it) takes no settings there,
+  // A module that is not on in the space (its template leaves it out) takes no settings there,
   // as it answers every other route there (moduleAccess): the space's settings, and a person's own when asked through a space.
   const named = place.space || (req.params.scope === 'person' && (req.query.space || req.body?.space) ? store.spaceById(String(req.query.space || req.body?.space)) : null);
   // A space the asker may enter (closedTo false): someone not in it is told so first, whether the module is on there or
   // not, as the data route does (moduleSpaceRefusal). A space they can't enter, or an id that is no space, is not checked
   // here (a person's own setting is saved as ever), so the answer says nothing about what is on there.
   if (named && !closedTo(req, named)) {
-    if (refusedInLobby(found.manifest, named.id)) return res.status(404).json({ error: lobbyRefusal(found.manifest) });
     const refused = moduleSpaceRefusal(found.entry, { user: place.user, guestSpace: null }, named);
     if (refused) return res.status(403).json({ error: refused });
   }
@@ -18084,9 +18065,6 @@ app.get('/modules/:id', (req, res) => {
       return res.redirect(`${to}${asked.search}${/^#panel=[A-Za-z0-9_%-]+$/.test(partHash) ? partHash : ''}`);
     }
   }
-  // A module popped out of the Lobby that the Lobby doesn't allow: the sentence, not its page.
-  const found = req.query.space === LOBBY ? modules.enabled(req.params.id) : null;
-  if (found && refusedInLobby(found.manifest, LOBBY)) return res.status(404).type('text').send(lobbyRefusal(found.manifest));
   res.sendFile(page('module.html'));
 });
 
@@ -19240,7 +19218,6 @@ function moduleLiveFor(req, res) {
   if (typeof req.query.space !== 'string' || !req.query.space) return void res.status(400).json({ error: `live messages are only in ${word('space', { a: true })}; say which one` });
   const space = store.spaceById(req.query.space);
   if (!space || closedTo(req, space)) return void res.status(entryStatus(req, space)).json(entryBody(req, space, `no such ${word('space')}`));
-  if (refusedInLobby(manifest, space.id)) return void res.status(404).json({ error: lobbyRefusal(manifest) });
   const refused = moduleSpaceRefusal(entry, who, space);
   if (refused) return void res.status(403).json({ error: refused });
   const perms = modulePerms(who, space.id);
@@ -19629,7 +19606,7 @@ app.get('/api/templates/:id/export', requireOwner, (req, res) => {
   const t = templateFor(env, req.params.id);
   sendTemplateFile(res, t && (!t.hidden || env.store.templateRecord?.id === t.id) ? t : null, req.params.id);
 });
-// Confirms the open offer: { offerId, version, modules: [ids], lobby: boolean, spaceDefaults: boolean, starterSpaces:
+// Confirms the open offer: { offerId, version, modules: [ids], spaceDefaults: boolean, starterSpaces:
 // [indexes], workspaces: [indexes], replace: [indexes] } (applyTemplateOffer); `offerId` and `version` as the offer gave them,
 // always; the ticked starter spaces are made by the person confirming, and the ticked workspaces (the offer's `workspace` rows)
 // are added to, or with `replace` overwrite, those of every space reading the template. 400 without offerId and version, or

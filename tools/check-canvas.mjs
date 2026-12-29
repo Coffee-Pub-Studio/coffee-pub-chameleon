@@ -1320,8 +1320,8 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   if (!/if \(!pull\) leftCall = false;/.test(spaceJs) || !/leftCall = false; \/\/ a fresh entry/.test(spaceJs)) fail('public/space.js', 'entering again (join() not as a pull, joinAsGuest()) clears leftCall');
   if (/setAttributes\(/.test(spaceJs)) fail('public/space.js', 'no call attributes: being at the call service is being on the call, and away is said on the live stream');
   if (/joinOnShow/.test(spaceJs)) fail('public/space.js', 'no joinOnShow: entering a space never joins the call');
-  if (!/async function join\(spaceId = 'lobby', \{ joinCall = false, muted = false, pull = false \} = \{\}\)/.test(spaceJs)) fail('public/space.js', 'join() joins the call only when told to (joinCall, false unless so; pull says it is not the person entering again)');
-  const joinCallers = [...spaceJs.matchAll(/\bjoin\([^)]*joinCall[^)]*\)/g)].map((m) => m[0]).filter((c) => !c.startsWith('join(spaceId = '));
+  if (!/async function join\(spaceId, \{ joinCall = false, muted = false, pull = false \} = \{\}\)/.test(spaceJs)) fail('public/space.js', 'join() joins the call only when told to (joinCall, false unless so; pull says it is not the person entering again)');
+  const joinCallers = [...spaceJs.matchAll(/\bjoin\([^)]*joinCall[^)]*\)/g)].map((m) => m[0]).filter((c) => !c.startsWith('join(spaceId, { joinCall = false'));
   const reconnect = spaceJs.slice(spaceJs.indexOf('async function reconnectTo('), spaceJs.indexOf('\n}\n', spaceJs.indexOf('async function reconnectTo(')));
   if (joinCallers.length !== 1 || !reconnect.includes(joinCallers[0])) fail('public/space.js', `only reconnectTo() may ask join() to join the call (found ${JSON.stringify(joinCallers)})`);
   if (!/const stayOnCall = Boolean\(keepCall\) && inCall;/.test(reconnect) || reconnect.indexOf('stayOnCall =') > reconnect.indexOf('leaveSpaceNow(')) fail('public/space.js', 'reconnectTo() keeps the call only for a pull, and only when I was on it (read before leaving)');
@@ -1812,7 +1812,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
     page.nudge({ type: 'aside-started', spaceId: 'a1', members: ['me', 'ann'] });
     assert.ok(page.list().some((r) => r.id === 'a1' && r.isAside), 'aside-started lists the aside at once');
     page.join('a1'); // the pulled person's join, before presence has answered
-    page.presence([{ id: 'a1', origin: 'lobby', members: ['me', 'ann'], private: false }]);
+    page.presence([{ id: 'a1', origin: 'hall', members: ['me', 'ann'], private: false }]);
     assert.equal(page.rejoinShown(), true, 'Rejoin call shows once presence has answered with where the aside came from');
   } catch (err) {
     fail('public/space.js', `in an aside, Rejoin call must show (the aside-started entry gives way to presence's record): ${err.message}`);
@@ -2142,18 +2142,11 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   if (!/const joinCallWanted = \(\) => Boolean\(currentSpace\) && entered && !inCall/.test(spaceJs)) fail(F, 'Start call and Join call are offered in a space entered, never on Home');
   if (/word\('module', \{ many: true, cap: true \}\)/.test(spaceJs.slice(spaceJs.indexOf('function renderSpaceListHead('), spaceJs.indexOf('async function addSpace(')))) fail(F, 'no Modules heading on Home');
 
-  // Step 2: the Lobby leaves the pages' lists. Its record stays (decision 6); its card is not drawn, and every way into
-  // it for a signed-in person (join, an invitation, /#join=lobby, a remembered `lobby`, an aside's fallback, Set up by
-  // address) lands on Home. A guest link still enters it (joinAsGuest never asks isHomeRecord).
+  // The old Lobby is a space like any other (plan-lobby-retire.md, step 2): a card, a way in, a Set up; the page has no word for it.
   const body = (head) => { const at = spaceJs.indexOf(head); return at < 0 ? '' : spaceJs.slice(at, spaceJs.indexOf('\n}\n', at)); };
-  if (!/presenceSpaces\.filter\(\(x\) => x\.mine && !x\.isLobby/.test(body('function renderSpaces() {'))) fail(F, 'Home draws no card for the Lobby (renderSpaces leaves out isLobby)');
-  if (!/return !guestMode && id === LOBBY;/.test(body('function isHomeRecord(id) {'))) fail(F, 'isHomeRecord: the Lobby, for anyone but a guest link');
-  if (!/^\s*if \(isHomeRecord\(spaceId\)\) return landOnHome\(\);/m.test(body("async function join(spaceId = 'lobby'"))) fail(F, 'join() never enters the Lobby: it lands on Home');
-  if (!/^\s*if \(isHomeRecord\(spaceId\)\) return landOnHome\(\);/m.test(body("async function joinInvitedSpace(spaceId, place = '') {"))) fail(F, 'an invitation or /#join=lobby lands on Home');
-  if (!/if \(isHomeRecord\(id\)\) \{\s*landOnHome\(\);\s*if \(hasOwnerRights\(me\)\) openOverlay\('\/admin#spaces'\);/.test(body('async function openSetupFor('))) fail(F, '/?setup=lobby opens Manage at Spaces for owners and the admin, never the Lobby\'s Set up');
-  const land = body('function landOnHome() {');
-  if (!/if \(rememberedSpace\(\) === LOBBY\) forgetSpace\(\);/.test(land) || !/showSpaceList\(\);/.test(land)) fail(F, 'landing on Home forgets a remembered Lobby, and over a space shows Home over it (the call kept)');
-  if (/isHomeRecord/.test(body('async function joinAsGuest('))) fail(F, 'a guest link made for the Lobby keeps working (working assumption, question 3)');
+  if (!/presenceSpaces\.filter\(\(x\) => x\.mine && !x\.isAside\)/.test(body('function renderSpaces() {'))) fail(F, 'Home draws a card for every space of mine (renderSpaces leaves out only the asides)');
+  if (/isLobby|isHomeRecord|LOBBY|'lobby'|\bthe Lobby\b/.test(spaceJs)) fail(F, 'no space is treated apart: nothing asks whether a space is the Lobby');
+  if (!/showSpaceList\(\);/.test(body('function landOnHome() {'))) fail(F, 'landing on Home over a space shows Home over it (the call kept)');
 
   // Home over a space: the person stays in the space's call, Away (showSpaceList); Back to <space> takes them back.
   if (!/setAway\(true\);/.test(body('function showSpaceList({ byBack = false } = {}) {'))) fail(F, 'going Home from a space sets Away');
@@ -2785,10 +2778,10 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
     assert.equal(env.catchUps, 0, 'the first ready catches nothing up');
     // The chat (step 3): every chat event, with its space, goes to the page's chat; nothing over the call.
     sources[0].say({ type: 'chat', space: 's1', id: 'aaaaaaaaaaaa', text: 'hi', by: 'zed', who: 'Zed' });
-    sources[0].say({ type: 'chat-delete', space: 'lobby', id: 'aaaaaaaaaaaa' });
+    sources[0].say({ type: 'chat-delete', space: 's2', id: 'aaaaaaaaaaaa' });
     sources[0].say({ type: 'chat-picture', space: 's1', id: 'bbbbbbbbbbbb', mime: 'image/png', data: '' });
     sources[0].say({ type: 'chat', id: 'cccccccccccc' }); // no space: not one of ours
-    assert.deepEqual(env.chats.map((d) => [d.type, d.space]), [['chat', 's1'], ['chat-delete', 'lobby'], ['chat-picture', 's1']], 'the live stream\'s chat events reach the chat, each with its space');
+    assert.deepEqual(env.chats.map((d) => [d.type, d.space]), [['chat', 's1'], ['chat-delete', 's2'], ['chat-picture', 's1']], 'the live stream\'s chat events reach the chat, each with its space');
     sources[0].say({ type: 'presence', space: 's1', people: [
       { key: 'me', name: 'Me Myself', onCall: false, away: false, awayMessage: '' },
       { key: 'zed', name: 'Zed', onCall: false, away: true, awayMessage: 'lunch' },

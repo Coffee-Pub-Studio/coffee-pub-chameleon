@@ -6,7 +6,7 @@
  *      request's state), the request store (one pending, daily limit, pending cap, expiry, answers, idempotence, grants
  *      that never outlive a guest's session, a file that cannot be read, a bounded file);
  *   2. real servers on throwaway data folders, asked as every kind of actor (admin, owner, moderator, member, outsider, door
- *      guest, link guest, signed out): the setting (owners only, 400 on bad values, never the Lobby); a closed space without
+ *      guest, link guest, signed out): the setting (owners only, 400 on bad values); a closed space without
  *      the switch is told exactly as an unknown id; a request-access space shows only its id, name, picture flag and
  *      description; asking, withdrawing, the owners' list, answering, two answers at once, the limits, the notices (a
  *      hostile name stays text), a guest's approval and its end, switching it off, deleting the space.
@@ -39,7 +39,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'check-request-access-'));
 {
   const { mayEnter, mayRequest, requestView } = spaceAccess;
   const sp = (extra = {}) => ({ id: 'sp1', name: 'Secret', description: 'About it', hasImage: true, members: ['mem'], phases: [{ x: 1 }], requestAccess: true, ...extra });
-  await test('mayRequest: accounts and door guests, never the key, a link guest, the Lobby or a space with the switch off', () => {
+  await test('mayRequest: accounts and door guests, never the key, a link guest or a space with the switch off', () => {
     assert.equal(mayRequest({ key: 'out' }, sp()), true);
     assert.equal(mayRequest({ key: 'out' }, sp({ requestAccess: undefined })), false);
     assert.equal(mayRequest({ key: 'out' }, sp({ requestAccess: 'true' })), false, 'only true');
@@ -48,8 +48,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'check-request-access-'));
     assert.equal(mayRequest({ key: 'out', owner: true }, sp()), false);
     assert.equal(mayRequest({ all: true }, sp()), false);
     assert.equal(mayRequest({ guestSpace: 'sp9' }, sp()), false);
-    assert.equal(mayRequest({ key: 'out' }, sp({ id: 'lobby' })), false);
-    assert.equal(mayRequest({ key: 'out' }, sp({ isLobby: true })), false);
+    assert.equal(mayRequest({ key: 'out' }, sp({ id: 'lobby' })), true, 'the old Lobby has the same rule');
     assert.equal(mayRequest({ doorGuest: true, doorOn: true }, sp()), true);
     assert.equal(mayRequest({ doorGuest: true, doorOn: false }, sp()), false);
     assert.equal(mayRequest({ doorGuest: true }, sp()), false);
@@ -57,11 +56,10 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'check-request-access-'));
     assert.equal(mayRequest(null, sp()), false);
     assert.equal(mayRequest({ key: 'out' }, null), false);
   });
-  await test('a grant lets a door guest in while the door is on, never the Lobby, never another space', () => {
+  await test('a grant lets a door guest in while the door is on, never another space', () => {
     assert.equal(mayEnter({ doorGuest: true, doorOn: true, granted: ['sp1'] }, sp({ requestAccess: undefined })), true);
     assert.equal(mayEnter({ doorGuest: true, doorOn: false, granted: ['sp1'] }, sp()), false);
     assert.equal(mayEnter({ doorGuest: true, doorOn: true, granted: ['sp2'] }, sp()), false);
-    assert.equal(mayEnter({ doorGuest: true, doorOn: true, granted: ['lobby'] }, { id: 'lobby', members: [] }), false);
     assert.equal(mayEnter({ doorGuest: true, doorOn: true, granted: 'sp1' }, sp()), false, 'a list only');
   });
   await test('requestView tells four fields and the asker\'s own state, and nothing else', () => {
@@ -265,7 +263,7 @@ try {
     outsider: { token: tokens.out1 }, none: {},
   };
 
-  await test('the setting: owners and the admin only, true or false only, never the Lobby', async () => {
+  await test('the setting: owners and the admin only, true or false only', async () => {
     const patch = (opts, body, id = ids.req) => A.call('PATCH', `/api/spaces/${id}`, { ...opts, body });
     assert.equal((await A.call('GET', `/api/spaces/${ids.req}`, { token: tokens.admin })).json.space.requestAccess, true);
     assert.equal((await A.call('GET', `/api/spaces/${ids.closed}`, { token: tokens.admin })).json.space.requestAccess, undefined, 'absent while off');
@@ -278,10 +276,6 @@ try {
       assert.match(r.json.error, /true or false/);
     }
     assert.equal((await A.call('GET', `/api/spaces/${ids.req}`, { token: tokens.admin })).json.space.requestAccess, true, 'a refused value changes nothing');
-    const lobby = (await A.call('GET', '/api/spaces', { token: tokens.admin })).json.spaces.find((s) => s.isLobby);
-    const l = await patch(who.admin, { requestAccess: true }, lobby.id);
-    assert.equal(l.status, 400);
-    assert.match(l.json.error, /Lobby/);
     const mod = await patch(who.moderator, { requestAccess: false });
     assert.equal(mod.status, 403, 'a moderator may not');
     assert.match(mod.json.error, /only/);

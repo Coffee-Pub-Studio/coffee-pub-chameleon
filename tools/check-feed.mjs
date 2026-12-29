@@ -31,7 +31,7 @@
  *     from the space (either route), the space's deletion and the person's; the token gone from app.json each time.
  *   - The published calendar (step 4): made by owners while its switch is on, 403 off, members never; every space's
  *     events and the environment's with nobody's rights, named after the environment; a space left out
- *     (publishCalendar false, true or false only, never the Lobby) or with the module off; 404 with the switch off,
+ *     (publishCalendar false, true or false only) or with the module off; 404 with the switch off,
  *     after New address, after Turn off and while no module offering events is on; its state in GET /api/settings,
  *     never its hash.
  *   - A server with BASE_DOMAIN and two environments: one environment's address (personal, space or published) is 404
@@ -787,7 +787,7 @@ try {
     assert.deepEqual(tab.module, { id: 'feed-dates', name: 'feed-dates', on: true });
     assert.deepEqual(tab.everything, { allowed: true, reason: null, on: true, made: tab.everything.made, readAt: tab.everything.readAt });
     assert.ok(tab.everything.made && tab.everything.readAt);
-    assert.deepEqual(tab.spaces.map((s) => s.id), [spaceA], 'only the spaces she is in, never the Lobby');
+    assert.deepEqual(tab.spaces.map((s) => s.id), [spaceA], 'only the spaces she is in');
     const row = rowOf(tab, spaceA);
     assert.deepEqual([row.name, typeof row.icon, row.svg.startsWith('<svg')], ['Keep, East', 'string', true]);
     assert.deepEqual(row.address, { allowed: true, reason: null, on: false, made: null, readAt: null });
@@ -835,7 +835,7 @@ try {
     const owner = await call('POST', `/api/me/spaces/${spaceA}/feed`, { cookie: admin, body: {} });
     assert.deepEqual([owner.status, owner.json], [403, { error: 'You are not in this space.' }], 'managing a space is not being in it');
     assert.equal((await call('POST', '/api/me/spaces/nowhere1/feed', { cookie: aliceC, body: {} })).status, 404);
-    assert.equal((await call('POST', '/api/me/spaces/lobby/feed', { cookie: aliceC, body: {} })).status, 404, 'the Lobby is not a space one is a member of');
+    assert.equal((await call('POST', '/api/me/spaces/lobby/feed', { cookie: aliceC, body: {} })).status, 404, 'an id no space has');
   });
 
   await test('space addresses: 404 while the module is off or the person cannot read it there, with the row saying why', async () => {
@@ -983,9 +983,6 @@ try {
   await test('published calendar: a space left out (publishCalendar false) is not in it', async () => {
     const bad = await call('PATCH', `/api/spaces/${spaceB}`, { cookie: admin, body: { publishCalendar: 'yes' } });
     assert.deepEqual([bad.status, bad.json], [400, { error: 'publishCalendar is true or false' }]);
-    const lobby = await call('PATCH', '/api/spaces/lobby', { cookie: admin, body: { publishCalendar: false } });
-    assert.deepEqual([lobby.status, lobby.json], [400, { error: 'the Lobby is never in the published calendar' }], 'the Lobby is never in it, so it takes no switch');
-    assert.equal('publishCalendar' in stored().spaces.find((r) => r.id === 'lobby'), false);
     const out = await call('PATCH', `/api/spaces/${spaceB}`, { cookie: admin, body: { publishCalendar: false } });
     assert.equal(out.status, 200, out.text);
     assert.equal(out.json.space.publishCalendar, false);

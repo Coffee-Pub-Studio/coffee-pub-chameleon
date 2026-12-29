@@ -56,7 +56,7 @@ test('a manifest\'s scopes are environment, space and person', () => {
   const both = { page: { entry: 'page.html' }, canvas: { entry: 'canvas.html', width: 500, height: 9999, mode: ['dock', 'sideways'] } };
   const m = cleanManifest({ ...base(), scope: ['environment', 'space', 'person'], surfaces: both, settings: [{ key: 'a', label: 'A', type: 'boolean', scope: 'space' }, { key: 'b', label: 'B', type: 'boolean' }, { key: 'c', label: 'C', type: 'boolean', scope: 'person' }], install: { auto: true, settingsFrom: 'environment' } }, files);
   assert.deepEqual(m.scope, ['environment', 'space', 'person']);
-  assert.deepEqual(m.surfaces.canvas, { entry: 'canvas.html', width: 500, height: 1000, mode: ['dock'], lobby: false, menu: true }, 'surfaces.canvas: its size kept within bounds, its modes only dock and float, not in the Lobby unless it says so, listed in the menu unless it says not');
+  assert.deepEqual(m.surfaces.canvas, { entry: 'canvas.html', width: 500, height: 1000, mode: ['dock'], menu: true }, 'surfaces.canvas: its size kept within bounds, its modes only dock and float, listed in the menu unless it says not');
   assert.equal(cleanManifest({ ...base(), scope: ['environment', 'space'], surfaces: { page: { entry: 'page.html' }, canvas: { entry: 'canvas.html', menu: false } } }, files).surfaces.canvas.menu, false);
   assert.throws(() => cleanManifest({ ...base(), scope: ['environment', 'space'], surfaces: { page: { entry: 'page.html' }, canvas: { entry: 'canvas.html', menu: 'no' } } }, files), /surfaces.canvas.menu must be true or false/);
   assert.deepEqual(m.settings.map((d) => d.scope), ['space', 'environment', 'person'], 'a setting with no scope is the environment\'s');
@@ -543,50 +543,33 @@ test('a display name and icon are checked before anything is saved, each with on
   }
 });
 
-// The Lobby is for being together (plan-modules, GitHub #63): surfaces.canvas.lobby, the one check, and the start-up
-// sync that takes the Lobby out of a module's spaces when it isn't made for it, keeping its data.
-test('the Lobby: surfaces.canvas.lobby is checked, the one check keeps other modules out, and the sync switches them off there only', () => {
-  const canvas = (lobby) => ({ ...base(), scope: ['space'], surfaces: { canvas: { entry: 'canvas.html', ...(lobby === undefined ? {} : { lobby }) } } });
-  assert.equal(cleanManifest(canvas(true), files).surfaces.canvas.lobby, true);
-  assert.equal(cleanManifest(canvas(undefined), files).surfaces.canvas.lobby, false, 'absent: never in the Lobby');
-  assert.throws(() => cleanManifest(canvas('yes'), files), (err) => err instanceof ModuleError && err.message === 'module.json: surfaces.canvas.lobby must be true or false');
-  const bundledLobby = fs.readdirSync(path.join(ROOT, 'modules')).filter((id) => {
+// Which spaces a module is in: every one, the old Lobby among them (plan-lobby-retire.md, step 2). No module says it is made
+// for the Lobby any more, and the lists an older version stored are kept and never read.
+test('an enabled module is in every space, `lobby` too, whatever its stored lists say; no manifest or view speaks of the Lobby', () => {
+  const canvas = cleanManifest({ ...base(), scope: ['space'], surfaces: { canvas: { entry: 'canvas.html' } } }, files).surfaces.canvas;
+  assert.equal('lobby' in canvas, false);
+  for (const id of fs.readdirSync(path.join(ROOT, 'modules'))) {
     const f = path.join(ROOT, 'modules', id, 'module.json');
-    return fs.existsSync(f) && JSON.parse(fs.readFileSync(f, 'utf8')).surfaces?.canvas?.lobby === true;
-  });
-  assert.deepEqual(bundledLobby, ['calendar'], 'the Calendar declares it, and no other bundled module');
+    if (fs.existsSync(f)) assert.equal('lobby' in (JSON.parse(fs.readFileSync(f, 'utf8')).surfaces?.canvas || {}), false, id);
+  }
 
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-modules-lobby-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-modules-spaces-'));
   try {
-    const put = (id, lobby) => {
-      const d = path.join(dir, 'modules', id, 'versions', '1.0.0');
-      fs.mkdirSync(d, { recursive: true });
-      fs.writeFileSync(path.join(d, 'module.json'), JSON.stringify({ id, name: id, version: '1.0.0', scope: ['space'], surfaces: { canvas: { entry: 'canvas.html', ...(lobby ? { lobby: true } : {}) } } }));
-    };
-    put('tasks', false);
-    put('every', false);
-    put('dates', true);
-    const entry = (id, allSpaces, spaces) => ({ id, versions: ['1.0.0'], version: '1.0.0', enabled: true, allSpaces, spaces, approved: { permissions: [], hooks: [], refs: [], events: [], actions: [] }, source: 'upload' });
+    const d = path.join(dir, 'modules', 'tasks', 'versions', '1.0.0');
+    fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(d, 'module.json'), JSON.stringify({ id: 'tasks', name: 'tasks', version: '1.0.0', scope: ['space'], surfaces: { canvas: { entry: 'canvas.html' } } }));
     const file = path.join(dir, 'modules', 'registry.json');
-    fs.writeFileSync(file, JSON.stringify({ modules: { tasks: entry('tasks', false, ['lobby', 's1']), every: entry('every', true, []), dates: entry('dates', true, []) }, autoInstalled: [] }));
-    const lobbyData = path.join(dir, 'modules', 'tasks', 'data', 'space-lobby.json');
-    fs.mkdirSync(path.dirname(lobbyData), { recursive: true });
-    fs.writeFileSync(lobbyData, '{"task:a":{"value":1}}');
+    fs.writeFileSync(file, JSON.stringify({ modules: { tasks: { id: 'tasks', versions: ['1.0.0'], version: '1.0.0', enabled: true, allSpaces: false, spaces: ['s1'], approved: { permissions: [], hooks: [], refs: [], events: [], actions: [] }, source: 'upload' } }, autoInstalled: [] }));
     const mm = new ModuleManager(dir);
     const on = (id) => ['lobby', 's1', 's2'].filter((sp) => mm.isOnIn(id, sp));
-    assert.deepEqual(on('tasks'), ['s1', 's2'], 'an enabled module is in every space, whatever allSpaces and spaces stored');
-    assert.deepEqual(on('every'), ['s1', 's2'], 'the Lobby stays out for a module not made for it');
-    assert.deepEqual(on('dates'), ['lobby', 's1', 's2'], 'a module made for the Lobby is in it too');
+    assert.deepEqual(on('tasks'), ['lobby', 's1', 's2'], 'every space, whatever allSpaces and spaces stored');
     assert.equal(mm.isOnIn('offmod', 's1'), false);
-    assert.equal(mm.view('tasks').lobby, false);
-    assert.equal(mm.view('dates').lobby, true);
+    assert.equal('lobby' in mm.view('tasks'), false);
     assert.deepEqual([mm.view('tasks').allSpaces, mm.view('tasks').spaces], [true, []], 'the view no longer shows the stored settings');
-    assert.equal(typeof mm.lobbySync, 'undefined', 'nothing rewrites the stored lists');
     const disk = JSON.parse(fs.readFileSync(file, 'utf8')).modules;
-    assert.deepEqual([disk.tasks.spaces, disk.tasks.allSpaces], [['lobby', 's1'], false], 'stored fields kept, unread');
-    assert.equal(fs.readFileSync(lobbyData, 'utf8'), '{"task:a":{"value":1}}', 'its Lobby data kept, untouched');
+    assert.deepEqual([disk.tasks.spaces, disk.tasks.allSpaces], [['s1'], false], 'stored fields kept, unread');
     mm.update('tasks', { allSpaces: false, spaces: [] });
-    assert.deepEqual(on('tasks'), ['s1', 's2'], 'a patch sending them changes nothing');
+    assert.deepEqual(on('tasks'), ['lobby', 's1', 's2'], 'a patch sending them changes nothing');
     mm.update('tasks', { enabled: false });
     assert.deepEqual(on('tasks'), [], 'a disabled module is nowhere');
   } finally {

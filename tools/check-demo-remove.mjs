@@ -136,7 +136,7 @@ try {
   assert.deepEqual(gone2.json.people.map((p) => p.login).sort(), ['lee', 'mia', 'omar', 'rosa']);
   assert.deepEqual(gone2.json.kept, []);
   names = (await spacesOf('alpha')).map((s) => s.name);
-  assert.deepEqual(names.filter((n) => n !== 'Lobby').sort(), ['Real trip'], `only the real space is left: ${names}`);
+  assert.deepEqual([...names].sort(), ['Real trip'], `only the real space is left: ${names}`);
   logins = await loginsOf('alpha');
   assert.deepEqual(logins, ['boss', 'ownalpha', 'realfan'], 'the stand-in went with the last demo; every real account stays');
   assert.equal((await call('POST', 'admin', '/api/host/login', HOST)).status, 200, 'the host admin still signs in to the console');

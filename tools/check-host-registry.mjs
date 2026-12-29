@@ -757,8 +757,9 @@ try {
     assert.equal(withPassword.status, 201, withPassword.text);
     const withLink = await call(server, 'beta', 'POST', '/api/users', { cookie: owner.cookie, body: { login: 'linky', displayName: 'Linky Export', passwordless: true } });
     assert.equal(withLink.status, 201, withLink.text);
-    assert.equal((await call(server, 'beta', 'POST', '/api/spaces/lobby/guest-link', { cookie: owner.cookie, body: {} })).status, 200);
-    assert.equal((await call(server, 'beta', 'POST', '/api/invites', { cookie: owner.cookie, body: { spaces: ['lobby'] } })).status, 201);
+    const hall = (await call(server, 'beta', 'POST', '/api/spaces', { cookie: owner.cookie, body: { name: 'Hall' } })).json.space.id;
+    assert.equal((await call(server, 'beta', 'POST', `/api/spaces/${hall}/guest-link`, { cookie: owner.cookie, body: {} })).status, 200);
+    assert.equal((await call(server, 'beta', 'POST', '/api/invites', { cookie: owner.cookie, body: { spaces: [hall] } })).status, 201);
     const started = await call(server, 'beta', 'POST', '/api/me/mfa/start', { cookie: owner.cookie });
     assert.equal(started.status, 200, started.text);
     const enabled = await call(server, 'beta', 'POST', '/api/me/mfa/enable', { cookie: owner.cookie, body: { code: auth.totpCode(started.json.secret) } });
@@ -794,13 +795,13 @@ try {
     fs.mkdirSync(path.join(envDir, 'pre-names', 'a-part'), { recursive: true });
     fs.writeFileSync(path.join(envDir, 'pre-names', 'a-part', 'app.json'), JSON.stringify({ marker: `pre-names-${fileSecret}` }));
     fs.mkdirSync(path.join(envDir, 'modules', 'vault', 'library'), { recursive: true });
-    fs.writeFileSync(path.join(envDir, 'modules', 'vault', 'library', 'space-lobby.shares.json'), JSON.stringify({ marker: `shares-${fileSecret}` }));
+    fs.writeFileSync(path.join(envDir, 'modules', 'vault', 'library', `space-${hall}.shares.json`), JSON.stringify({ marker: `shares-${fileSecret}` }));
     fs.writeFileSync(path.join(envDir, 'app.json.tmp'), `tmp-${fileSecret}`);
     // Other people's private chat (never in an owner's copy, always in the backup), and links planted in the folder
     // to a file and a folder outside it (in neither: a link is never followed).
-    const posted = await call(server, 'beta', 'POST', '/api/spaces/lobby/chat', { cookie: ownerCookie, body: { text: `private-${fileSecret}` } });
+    const posted = await call(server, 'beta', 'POST', `/api/spaces/${hall}/chat`, { cookie: ownerCookie, body: { text: `private-${fileSecret}` } });
     assert.equal(posted.status, 200, posted.text);
-    const madePrivate = await call(server, 'beta', 'PATCH', `/api/spaces/lobby/chat/${posted.json.message.id}`, { cookie: ownerCookie, body: { visibility: 'private' } });
+    const madePrivate = await call(server, 'beta', 'PATCH', `/api/spaces/${hall}/chat/${posted.json.message.id}`, { cookie: ownerCookie, body: { visibility: 'private' } });
     assert.equal(madePrivate.status, 200, madePrivate.text);
     fs.writeFileSync(path.join(envDir, 'ai-threads.moved.json'), `{"marker":"threads-${fileSecret}"}\n`);
     // Each person's own module data, held clear and uploads: private to them, so in the backup and never in the export.
@@ -835,7 +836,7 @@ try {
       ownerHash: byLogin(fullApp, 'owner').passwordHash,
       robinHash: byLogin(fullApp, 'robin').passwordHash,
       linkToken: byLogin(fullApp, 'linky').linkToken,
-      guestToken: fullApp.spaces.find((s) => s.id === 'lobby').guestToken,
+      guestToken: fullApp.spaces.find((s) => s.id === hall).guestToken,
       invite: fullApp.invites[0]?.token,
       mfaSecret: byLogin(fullApp, 'owner').mfa?.secret,
       recovery: byLogin(fullApp, 'owner').mfa?.recovery?.[0],
@@ -847,7 +848,7 @@ try {
     for (const [what, value] of Object.entries(secrets)) assert.ok(typeof value === 'string' && value.length >= 16, `the backup carries ${what}`);
     assert.match(secrets.mfaSecret, /^aesgcm\$/);
     assert.match(secrets.aiKey, /^aesgcm\$/);
-    for (const name of ['secrets.key', 'pre-names/a-part/app.json', 'modules/vault/library/space-lobby.shares.json', 'app.json.tmp']) assert.ok(inBackup.has(name), `the backup carries ${name}`);
+    for (const name of ['secrets.key', 'pre-names/a-part/app.json', `modules/vault/library/space-${hall}.shares.json`, 'app.json.tmp']) assert.ok(inBackup.has(name), `the backup carries ${name}`);
     for (const [name, marker] of Object.entries(privateFiles)) assert.ok(inBackup.get(name)?.toString('utf8').includes(marker), `the backup carries ${name}`);
     assert.ok(!inBackup.get('chat.json').toString('utf8').includes(privateFiles['chat-private.json']), 'a private message is only in chat-private.json');
     assert.match(byLogin(fullApp, 'owner').externalCalendars[0].url, /^aesgcm\$/, "the backup carries the owner's other calendar");
@@ -892,7 +893,7 @@ try {
     for (const name of [...Object.keys(privateFiles), ...linked]) assert.ok(!inExport.has(name), `the export leaves out ${name}`);
     for (const name of inExport.keys()) assert.ok(name === 'app.json' || name === 'modules/assistant/ai.json' || exportLists.fileAllowed(name, declaredFolders), `the export carries ${name}, which is not allowed`);
     for (const name of onDisk.keys()) if (exportLists.fileAllowed(name, declaredFolders)) assert.ok(onDisk.get(name).equals(inExport.get(name)), `the export carries ${name} as it is`);
-    for (const name of ['secrets.key', 'pre-names/a-part/app.json', 'modules/vault/library/space-lobby.shares.json', 'app.json.tmp']) assert.ok(!inExport.has(name), `the export leaves out ${name}`);
+    for (const name of ['secrets.key', 'pre-names/a-part/app.json', `modules/vault/library/space-${hall}.shares.json`, 'app.json.tmp']) assert.ok(!inExport.has(name), `the export leaves out ${name}`);
     for (const [name, bytes] of inExport) {
       const text = bytes.toString('utf8');
       for (const [what, value] of Object.entries({ ...secrets, standInHash, standInLink, ...privateFiles, linked: `linked-${fileSecret}` })) assert.ok(!text.includes(value), `the export's ${name} carries ${what}`);
@@ -989,7 +990,7 @@ try {
     const fromBackup = (await restoreApp(fullApp)).secrets;
     assert.ok(fromBackup.session !== secrets.session && fromBackup.stream !== secrets.stream, "a backup's keys are not restored either");
 
-    assert.equal((await call(server, 'beta', 'DELETE', `/api/spaces/lobby/chat/${posted.json.message.id}`, { cookie: ownerCookie })).status, 200);
+    assert.equal((await call(server, 'beta', 'DELETE', `/api/spaces/${hall}/chat/${posted.json.message.id}`, { cookie: ownerCookie })).status, 200);
     for (const name of ['secrets.key', 'pre-names', 'modules/vault/library', 'modules/personcheck', 'app.json.tmp', 'ai-threads.moved.json', 'chat-linked.json', 'images/linked']) fs.rmSync(path.join(envDir, name), { recursive: true, force: true });
     fs.rmSync(outside, { recursive: true, force: true });
     assert.equal((await call(server, 'admin', 'DELETE', '/api/host/environments/gamma', { cookie })).status, 200, 'gamma goes again, so the later lists are as they were');
@@ -1312,15 +1313,16 @@ try {
         req.end();
       });
 
+      const hall = (await call(server, 'acme', 'POST', '/api/spaces', { cookie: owner, body: { name: 'Hall' } })).json.space.id;
       // Other environments' calls only: new names of acme-aside and acme-table, their old shapes, and QA's acme-table-lobby.
       setCalls({ 'acme-aside.lobby': ['x1'], 'acme-table.lobby': ['x2'], 'acme-aside-table': ['x3'], 'acme-table-table': ['x4'], [`acme-table-table-${keep}`]: ['x5'], 'acme-table-lobby': ['x6'], lobby: ['x7'] });
       assert.equal(await callsNow(), 0, 'none of them is acme\'s');
       // The names, from an OBS viewer's token (a join would hold its call's slot for a moment, and the cap is asked below).
       const streamKey = (await call(server, 'acme', 'GET', '/api/settings', { cookie: owner })).json.streamKey;
       const watchToken = (space) => call(server, 'acme', 'POST', `/api/token?s=${encodeURIComponent(streamKey)}`, { body: { role: 'viewer', space } });
-      const first = await watchToken('lobby');
+      const first = await watchToken(hall);
       assert.equal(first.status, 200, first.text);
-      assert.equal(first.json.call, 'acme.lobby', 'the new hosted name');
+      assert.equal(first.json.call, `acme.${hall}`, 'the new hosted name');
       assert.equal((await watchToken(keep)).json.call, `acme.${keep}`);
       const presence = (await call(server, 'acme', 'GET', '/api/presence', { cookie: owner })).json;
       assert.equal(presence.users.find((u) => u.key === ownerKey).online, false, 'nobody in another environment\'s call is placed here');
@@ -1329,9 +1331,9 @@ try {
       // no "call" attribute (being there is being on the call), not hidden. POST /api/token makes only an OBS viewer's,
       // and a guest entering gets their pass, no token.
       const claims = (jwt) => JSON.parse(Buffer.from(jwt.split('.')[1], 'base64url').toString('utf8'));
-      const personToken = await call(server, 'acme', 'POST', '/api/token', { cookie: owner, body: { space: 'lobby' } });
+      const personToken = await call(server, 'acme', 'POST', '/api/token', { cookie: owner, body: { space: hall } });
       assert.equal(personToken.status, 400, `a person's POST /api/token is gone: ${personToken.text}`);
-      const guestUrl = (await call(server, 'acme', 'POST', '/api/spaces/lobby/guest-link', { cookie: owner })).json.guestUrl;
+      const guestUrl = (await call(server, 'acme', 'POST', `/api/spaces/${hall}/guest-link`, { cookie: owner })).json.guestUrl;
       const guestLink = guestUrl.split('/guest/')[1];
       const guestJoin = (body) => call(server, 'acme', 'POST', '/api/guest-join', { body: { token: guestLink, name: 'Wanderer', ...body } });
       const guest = await guestJoin();
@@ -1352,18 +1354,18 @@ try {
       const keepLink = (await call(server, 'acme', 'POST', `/api/spaces/${keep}/guest-link`, { cookie: owner })).json.guestUrl.split('/guest/')[1];
       const OVER = (where) => ({ error: `This environment's plan allows 1 call at once; one is running in ${where}.` });
       const consoleCallsNow = async () => Object.fromEntries((await call(server, 'admin', 'GET', '/api/host/environments', { cookie: hostCookie })).json.environments.map((e) => [e.slug, e.usage.callsNow]));
-      setCalls({ [`acme.${keep}`]: [{ id: 'obs-1', hidden: true }], 'acme.lobby': [{ id: 'obs-2', hidden: true }] });
+      setCalls({ [`acme.${keep}`]: [{ id: 'obs-1', hidden: true }], [`acme.${hall}`]: [{ id: 'obs-2', hidden: true }] });
       assert.equal(await callsNow(), 0, 'only OBS viewers watching: nobody on a call');
       assert.deepEqual(await consoleCallsNow(), { acme: 0, 'acme-aside': undefined, 'acme-table': undefined }, 'the host console counts the same way; left out with no cap');
 
       // One of acme's own calls running: counted. Entering anywhere is never refused; starting a second call is, while
       // joining the running one is not.
-      setCalls({ 'acme-aside.lobby': ['x1'], [`acme.${keep}`]: [ownerKey, 'm1', { id: 'obs-3', hidden: true }], 'acme.lobby': [{ id: 'obs-4', hidden: true }] });
+      setCalls({ 'acme-aside.lobby': ['x1'], [`acme.${keep}`]: [ownerKey, 'm1', { id: 'obs-3', hidden: true }], [`acme.${hall}`]: [{ id: 'obs-4', hidden: true }] });
       assert.equal(await callsNow(), 1);
       assert.equal((await consoleCallsNow()).acme, 1, 'and the host console');
       assert.equal(await enters(owner, keep), 200, 'entering over the cap is never refused (the live stream opens)');
       assert.equal((await guestJoin()).status, 200, 'nor is a guest entering');
-      const refused = await join('lobby');
+      const refused = await join(hall);
       assert.deepEqual([refused.status, refused.json], [403, OVER('The Keep')], 'starting a second call is refused');
       const refusedGuest = await guestCallJoin(guestLink);
       assert.deepEqual([refusedGuest.status, refusedGuest.json], [403, OVER('another project')], 'a guest starting one too, never told where a space they don\'t belong to has its call');
@@ -1372,7 +1374,7 @@ try {
       assert.deepEqual([joined.status, joined.json.ok, joined.json.call, own.sub, own.attributes, own.video.hidden, own.video.canPublish, own.video.canUpdateOwnMetadata], [200, true, `acme.${keep}`, ownerKey, undefined, false, true, false], 'joining the running call is never refused, and its answer is the call\'s token: no attribute (being there is being on the call)');
       assert.deepEqual(await guestCallJoin(keepLink).then((r) => [r.status, r.json.ok, typeof r.json.token]), [200, true, 'string']);
       assert.deepEqual(await guestCallJoin(keepLink, { pass: 'not-a-pass' }).then((r) => [r.status, r.json]), [403, { error: 'that guest pass is not valid; enter again' }], 'a guest joins the call only with their pass');
-      assert.equal((await call(server, 'acme', 'POST', `/api/token?s=${encodeURIComponent(streamKey)}`, { body: { role: 'viewer', space: 'lobby' } })).status, 200, 'an OBS viewer is never asked about the cap');
+      assert.equal((await call(server, 'acme', 'POST', `/api/token?s=${encodeURIComponent(streamKey)}`, { body: { role: 'viewer', space: hall } })).status, 200, 'an OBS viewer is never asked about the cap');
       // Presence is the live register's: the owner is in the Keep (the stream opened above, still in its grace), and the
       // call service is asked only while the register has someone on a call, so being at it alone puts nobody on the call
       // (the aside below has people on the call by their page's word).
@@ -1380,25 +1382,25 @@ try {
       assert.deepEqual([placed.online, placed.space, placed.inCall], [true, keep, false]);
 
       // The join route's own refusals.
-      assert.deepEqual(await call(server, 'acme', 'POST', '/api/call/join', { body: { space: 'lobby' } }).then((r) => [r.status, r.json]), [401, { error: 'sign in first' }]);
+      assert.deepEqual(await call(server, 'acme', 'POST', '/api/call/join', { body: { space: hall } }).then((r) => [r.status, r.json]), [401, { error: 'sign in first' }]);
       assert.deepEqual(await join('nowhere').then((r) => [r.status, r.json]), [404, { error: 'no such project' }]);
       assert.deepEqual(await guestCallJoin('wrong').then((r) => [r.status, r.json]), [404, { error: 'that guest link is off or wrong' }]);
       assert.deepEqual(await guestCallJoin(guestLink, { space: keep }).then((r) => [r.status, r.json]), [403, { error: 'that guest link is for another project' }]);
 
-      // Moving from one call to another never counts the mover's own: the only one on the Keep's call starts the Lobby's.
+      // Moving from one call to another never counts the mover's own: the only one on the Keep's call starts the Hall's.
       setCalls({ [`acme.${keep}`]: [ownerKey] });
-      assert.equal((await join('lobby')).status, 200, 'their own call is not another one');
-      // Two starts at once: the Lobby's start holds its slot until its person shows on the call, so a guest starting the
+      assert.equal((await join(hall)).status, 200, 'their own call is not another one');
+      // Two starts at once: the Hall's start holds its slot until its person shows on the call, so a guest starting the
       // Keep's a moment later, with nobody on any call yet, is refused.
       setCalls({});
       assert.equal(await callsNow(), 0);
-      assert.deepEqual(await guestCallJoin(keepLink).then((r) => [r.status, r.json]), [403, OVER('another project')], 'the race is closed (the Lobby is not named to a guest of the Keep)');
+      assert.deepEqual(await guestCallJoin(keepLink).then((r) => [r.status, r.json]), [403, OVER('another project')], 'the race is closed (the Hall is not named to a guest of the Keep)');
       assert.equal((await guestCallJoin(guestLink)).status, 200, 'joining the call just started is joining');
 
       // acme's own call under its old name (someone on it across the upgrade): counted and placed, and joining it is joining.
-      setCalls({ 'acme-table': [ownerKey, 'm1'], 'acme-aside-table': ['x3'] });
+      setCalls({ [`acme-table-${hall}`]: [ownerKey, 'm1'], 'acme-aside-table': ['x3'] });
       assert.equal(await callsNow(), 1);
-      assert.equal((await join('lobby')).status, 200, 'the Lobby\'s call is running under its old name: joining');
+      assert.equal((await join(hall)).status, 200, 'the Hall\'s call is running under its old name: joining');
       assert.equal((await join(keep)).status, 403, 'a second call is refused');
 
       // An aside is a call. Pulling everyone on a call into one moves the call (allowed); pulling some while others stay
@@ -1442,7 +1444,7 @@ try {
 
       // No limit: every join is allowed, however many calls are running.
       assert.equal((await call(server, 'admin', 'PATCH', '/api/host/environments/acme', { cookie: hostCookie, body: { plan: { calls: null } } })).status, 200);
-      assert.deepEqual(await join('lobby').then((r) => [r.status, r.json.ok]), [200, true], 'no cap: starting a third call is allowed');
+      assert.deepEqual(await join(hall).then((r) => [r.status, r.json.ok]), [200, true], 'no cap: starting a third call is allowed');
       assert.equal((await guestCallJoin(guestLink)).status, 200);
       assert.equal((await call(server, 'acme', 'POST', '/api/asides', { cookie: owner, body: { with: [pat] } })).status, 200, 'and an aside beside them');
       for (const close of leaveLive) close();
@@ -1880,7 +1882,6 @@ try {
     const admin = cookieOf(await call(server, '', 'POST', '/api/login', { body: { login: 'admin', password: 'admin-password-1' } }));
     const byId = Object.fromEntries((await call(server, '', 'GET', '/api/modules', { cookie: admin })).json.modules.map((m) => [m.id, m]));
     for (const id of ['maps', 'stream']) assert.deepEqual([id, byId[id].version, byId[id].enabled, byId[id].missing, byId[id].needsUpdate], [id, current[id], true, [], []]);
-    // An ordinary space: the Lobby keeps only the modules made for it (plan-modules, the Lobby addendum).
     const side = (await call(server, '', 'POST', '/api/spaces', { cookie: admin, body: { name: 'Side' } })).json.space.id;
     assert.equal((await call(server, '', 'GET', `/api/modules/maps/context?scope=space&space=${side}`, { cookie: admin })).status, 200, 'Maps runs');
     await server.stop();
@@ -1895,7 +1896,7 @@ try {
     plainData(single); // an environment with no template, so no template installs a module beside the ones this test sets up
     server = await startServer(single, { ADMIN_PASSWORD: 'admin-password-1' });
     await waitForOutput(server, 'Auto-installed and enabled "stream"');
-    // An ordinary space for the Planner's data: the Lobby keeps only the modules made for it (the Lobby addendum).
+    // A space for the Planner's data.
     const side = (await call(server, '', 'POST', '/api/spaces', { cookie: cookieOf(await call(server, '', 'POST', '/api/login', { body: { login: 'admin', password: 'admin-password-1' } })), body: { name: 'Side' } })).json.space.id;
     await server.stop();
     const modulesDir = path.join(single, 'modules');
@@ -1984,7 +1985,7 @@ try {
     server = await startServer(single, { ADMIN_PASSWORD: 'admin-password-1' });
     const admin = cookieOf(await call(server, '', 'POST', '/api/login', { body: { login: 'admin', password: 'admin-password-1' } }));
     const as = (method, url, body, type) => call(server, '', method, url, { cookie: admin, body, type });
-    const side = (await as('POST', '/api/spaces', { name: 'Side' })).json.space.id; // not the Lobby (the Lobby addendum)
+    const side = (await as('POST', '/api/spaces', { name: 'Side' })).json.space.id;
     assert.equal((await as('POST', '/api/modules/bundled/todo/install')).status, 201);
     assert.equal((await as('PATCH', '/api/modules/todo', { enabled: true, allSpaces: true })).status, 200);
     const shipped = readJson(path.join(ROOT, 'modules', 'todo', 'module.json'));
@@ -2050,7 +2051,7 @@ try {
     server = await startServer(single, { ADMIN_PASSWORD: 'admin-password-1' });
     const admin = cookieOf(await call(server, '', 'POST', '/api/login', { body: { login: 'admin', password: 'admin-password-1' } }));
     const as = (method, url, body) => call(server, '', method, url, { cookie: admin, body });
-    const side = (await as('POST', '/api/spaces', { name: 'Side' })).json.space.id; // not the Lobby (the Lobby addendum)
+    const side = (await as('POST', '/api/spaces', { name: 'Side' })).json.space.id;
     assert.equal((await as('POST', '/api/modules/bundled/travel/install')).status, 201);
     await waitForOutput(server, 'Auto-installed and enabled "stream"');
     assert.equal((await as('PATCH', '/api/modules/travel', { enabled: true, allSpaces: true })).status, 200);
@@ -2100,7 +2101,7 @@ try {
     await as('PATCH', '/api/modules/travel', { displayIcon: 'compass' });
     const conference = await as('PATCH', '/api/modules/conference', { displayName: 'Call', displayIcon: 'video' });
     assert.deepEqual([conference.status, conference.json.module.name, conference.json.module.displayName], [200, 'Conference', 'Call'], 'a built-in module takes a display name');
-    assert.deepEqual((await as('GET', '/api/modules/for-space?space=lobby')).json.builtin.find((b) => b.id === 'conference'), { id: 'conference', name: 'Call', icon: 'video', content: 'padded', description: 'Voice and video for the space: the tiles, the toolbar, reactions, asides and the OBS views.' });
+    assert.deepEqual((await as('GET', `/api/modules/for-space?space=${side}`)).json.builtin.find((b) => b.id === 'conference'), { id: 'conference', name: 'Call', icon: 'video', content: 'padded', description: 'Voice and video for the space: the tiles, the toolbar, reactions, asides and the OBS views.' });
     assert.deepEqual(await as('PATCH', '/api/modules/conference', { enabled: false }).then((r) => [r.status, r.json]), [400, { error: 'Call is built in, so only its display name and icon can be changed here.' }]);
 
     // The aside and module words are locked (plan-templates-redesign.md, decisions 5 and 32): only space and member change.

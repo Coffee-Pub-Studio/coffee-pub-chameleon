@@ -285,7 +285,8 @@ const IMAGE_TYPES = {
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 // The environment's own icon for light mode ("icon") and for dark mode ("icon-dark"), and the sign-in background.
 const SITE_IMAGES = ['icon', 'icon-dark', 'background'];
-// Every user belongs to the Lobby; it cannot be deleted.
+// The id of the space every environment was once made with (documentation/plans/plan-lobby-retire.md): an ordinary space now, and
+// none is made any more. Only the one-time write that shows an old one (showOldLobby) and the delete ask for it.
 const LOBBY = 'lobby';
 // The longest a space's name is kept; a template's starter space names are held to the same (server/templates.js).
 const SPACE_NAME_MAX = 40;
@@ -326,8 +327,8 @@ const DEFAULT_SETTINGS = {
   homeIcon: null,
   loginText: 'Your browser will ask for camera and microphone once. Nothing to install.',
   // Self-service sign-up at /register, off by default. A self-registered
-  // account is a normal user, added automatically like everyone is to the
-  // Lobby, with no password requirement beyond what they pick.
+  // account is a normal user, in no space until someone adds them, with no
+  // password requirement beyond what they pick.
   allowRegistration: false,
   // The guest door (plan-access-bundle.md, step 4): guestEpoch is folded into every guest session's signature; raising it
   // ends them all. (The door's switch is the host's alone; there is no owner switch.)
@@ -601,7 +602,7 @@ const MAX_COLOR_RECENT = 8;
 const MAX_PINNED = 3;
 const cleanPinned = (list) => {
   const out = [];
-  if (Array.isArray(list)) for (const id of list) if (typeof id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(id) && id !== LOBBY && !out.includes(id) && out.length < MAX_PINNED) out.push(id);
+  if (Array.isArray(list)) for (const id of list) if (typeof id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(id) && !out.includes(id) && out.length < MAX_PINNED) out.push(id);
   return out;
 };
 const GRID_HEX = /^#[0-9a-f]{6}$/;
@@ -901,10 +902,9 @@ class Store {
       // (pruneAsides), so a list from before a restart is swept on the first presence poll that finds it empty.
       asides: Array.isArray(raw.asides) ? raw.asides.map((a) => this.sanitizeAside(a)).filter(Boolean) : [],
       invites: Array.isArray(raw.invites) ? raw.invites.map((i) => this.sanitizeInvite(i)).filter(Boolean) : [],
+      // The old Lobby's one-time write has run here (showOldLobby).
+      ...(raw.lobbyShown === true ? { lobbyShown: true } : {}),
     };
-    if (!data.spaces.some((r) => r.id === LOBBY)) {
-      data.spaces.unshift(this.sanitizeSpace({ id: LOBBY, name: 'Lobby', description: 'Where everyone meets.', members: [], createdAt: new Date().toISOString() }));
-    }
     // Ships each of BUILTIN_THEMES exactly once -- a list of the ids already shipped rather than "seed whatever's missing by id"
     // every load, so deleting one (an admin decides they don't want it) sticks instead of it reappearing on the next restart,
     // and a built-in added later reaches an environment that was seeded before it existed.
@@ -988,7 +988,7 @@ class Store {
     if (!id) return null;
     return {
       id,
-      name: cleanText(r.name, SPACE_NAME_MAX) || (id === LOBBY ? 'Lobby' : this.word('space', { cap: true })),
+      name: cleanText(r.name, SPACE_NAME_MAX) || this.word('space', { cap: true }),
       description: String(r.description ?? '').trim().slice(0, 300),
       members: Array.isArray(r.members) ? [...new Set(r.members.filter((k) => typeof k === 'string'))] : [],
       createdAt: typeof r.createdAt === 'string' ? r.createdAt : new Date().toISOString(),
@@ -1001,11 +1001,11 @@ class Store {
       link: cleanSpaceLink(r.link),
       linkIcon: typeof r.linkIcon === 'string' && /^[a-z0-9-]{1,40}$/.test(r.linkIcon) ? r.linkIcon : DEFAULT_SPACE_LINK_ICON,
       // The set-up agent that made it (plan-admin-agent.md, "Marked"): its key, until an owner chooses Keep. Only a space it
-      // made is one it may change. Never the Lobby; absent for a space a person made.
+      // made is one it may change. Absent for a space a person made.
       // The space's colour (`tone`), '#rrggbb', only when someone chose one; absent means the one worked out from its id
-      // (server/tints.js spaceTone, which the answers read), and anything else stored is dropped. Never the Lobby.
-      ...(id !== LOBBY && pickedColor(r.tone) ? { tone: pickedColor(r.tone) } : {}),
-      ...(id !== LOBBY && typeof r.madeBy === 'string' && /^[a-z0-9]{4,16}$/.test(r.madeBy) ? { madeBy: r.madeBy } : {}),
+      // (server/tints.js spaceTone, which the answers read), and anything else stored is dropped.
+      ...(pickedColor(r.tone) ? { tone: pickedColor(r.tone) } : {}),
+      ...(typeof r.madeBy === 'string' && /^[a-z0-9]{4,16}$/.test(r.madeBy) ? { madeBy: r.madeBy } : {}),
       // A standing door code: anyone with this space's guest link joins it
       // with just a name, no account. null while off. See enableGuestLink.
       guestToken: typeof r.guestToken === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(r.guestToken) ? r.guestToken : null,
@@ -1013,27 +1013,26 @@ class Store {
       // spaces from before this setting existed keep working as before.
       allowGuests: r.allowGuests === undefined ? true : Boolean(r.allowGuests),
       // Who can enter (plan-access-bundle.md, step 3): 'accounts' or 'guests'; absent means invited people only.
-      // The Lobby takes neither.
-      ...(id !== LOBBY && (r.entry === 'accounts' || r.entry === 'guests') ? { entry: r.entry } : {}),
-      // Whether a person who may not enter is told the space exists and may ask to (step 6); absent while off. Not the Lobby.
-      ...(id !== LOBBY && r.requestAccess === true ? { requestAccess: true } : {}),
+      ...((r.entry === 'accounts' || r.entry === 'guests') ? { entry: r.entry } : {}),
+      // Whether a person who may not enter is told the space exists and may ask to (step 6); absent while off.
+      ...(r.requestAccess === true ? { requestAccess: true } : {}),
       // The space's welcome note (plan-entering.md, "The space's welcome note, 2026-12-01"): { text, updatedAt, by }, cleaned as
-      // the environment's is (server/welcome-note.js); absent while there is none. Not the Lobby, which is never entered.
-      ...(id !== LOBBY && welcomeNoteLib.cleanStored(r.welcomeNote) ? { welcomeNote: welcomeNoteLib.cleanStored(r.welcomeNote) } : {}),
+      // the environment's is (server/welcome-note.js); absent while there is none.
+      ...(welcomeNoteLib.cleanStored(r.welcomeNote) ? { welcomeNote: welcomeNoteLib.cleanStored(r.welcomeNote) } : {}),
       // How often it is shown: 'off', 'always' or 'every' (with `welcomeEvery`, 2 to 99); absent means once, the default.
-      ...(id !== LOBBY && welcomeNoteLib.cleanShow(r.welcomeShow) !== welcomeNoteLib.DEFAULT_SHOW ? { welcomeShow: welcomeNoteLib.cleanShow(r.welcomeShow) } : {}),
-      ...(id !== LOBBY && welcomeNoteLib.cleanEvery(r.welcomeEvery) !== welcomeNoteLib.DEFAULT_EVERY ? { welcomeEvery: welcomeNoteLib.cleanEvery(r.welcomeEvery) } : {}),
-      // Closed for set up: only owners, the admin and the space's moderators enter it (space-access.js); absent while open. Not the Lobby.
-      ...(id !== LOBBY && r.closed === true ? { closed: true } : {}),
+      ...(welcomeNoteLib.cleanShow(r.welcomeShow) !== welcomeNoteLib.DEFAULT_SHOW ? { welcomeShow: welcomeNoteLib.cleanShow(r.welcomeShow) } : {}),
+      ...(welcomeNoteLib.cleanEvery(r.welcomeEvery) !== welcomeNoteLib.DEFAULT_EVERY ? { welcomeEvery: welcomeNoteLib.cleanEvery(r.welcomeEvery) } : {}),
+      // Closed for set up: only owners, the admin and the space's moderators enter it (space-access.js); absent while open.
+      ...(r.closed === true ? { closed: true } : {}),
       // What the space opens with is the first tab in its bar (plan-settings-cleanup.md, decision 12): its tabs, seeded from its
       // template on creation (Store#seedWorkspaces). An old stored `defaultLayout` is not read.
       // The owner's tabs (plan-shared-workspaces.md): { order?, hide? } of the module workspaces' and shared workspaces' ids,
-      // cleaned as read (unknown ids and the old `workspace` dropped); absent while nothing is set. The Lobby has them like any space.
+      // cleaned as read (unknown ids and the old `workspace` dropped); absent while nothing is set.
       ...(cleanTabs(r.tabs).tabs ? { tabs: cleanTabs(r.tabs).tabs } : {}),
       // Which version of its template's workspace (shared workspaces and tab list) the tabs were last set from (plan-template-tab-list.md,
       // decision 6): the 16-character fingerprint of it (server/fingerprint.js), written when the space is made, when its tabs are reset
-      // and by Keep mine; absent for a space made before it (it counts as older) and for the Lobby.
-      ...(id !== LOBBY && typeof r.tabsFrom === 'string' && FINGERPRINT_RE.test(r.tabsFrom) ? { tabsFrom: r.tabsFrom } : {}),
+      // and by Keep mine; absent for a space made before it (it counts as older).
+      ...(typeof r.tabsFrom === 'string' && FINGERPRINT_RE.test(r.tabsFrom) ? { tabsFrom: r.tabsFrom } : {}),
       // AI turned off in this space, whatever a role may do (updateSpace); absent while AI is allowed here.
       ...(r.aiOff === true ? { aiOff: true } : {}),
       // What AI may see in this space, its owner's own choice (server/ai-policy.js); absent means the environment's choice.
@@ -1044,14 +1043,14 @@ class Store {
       // booking codes, Budget's amounts); an owner turns it on. Absent means they don't.
       ...(r.guestsSeeHidden === true ? { guestsSeeHidden: true } : {}),
       // The call's own settings for this space (server/call-settings.js): only the keys that hold a usable value; absent while the template's rule.
-      ...(id !== LOBBY && Object.keys(resolveCall(r.call)).length ? { call: resolveCall(r.call) } : {}),
+      ...(Object.keys(resolveCall(r.call)).length ? { call: resolveCall(r.call) } : {}),
       // The template this space reads (plan-space-templates.md): an id; absent means the environment's. Kept as stored, whether or
-      // not this server has it (an unknown one reads as the environment's). Never on the Lobby.
-      ...(id !== LOBBY && typeof r.template === 'string' && TEMPLATE_ID_RE.test(r.template) ? { template: r.template } : {}),
+      // not this server has it (an unknown one reads as the environment's).
+      ...(typeof r.template === 'string' && TEMPLATE_ID_RE.test(r.template) ? { template: r.template } : {}),
       // What entering the space opens on (plan-project-dashboard.md, "What a project opens with"): a workspace's id or "dashboard", only
-      // when an owner chose one; absent follows the template's, read live (lookOf). Never the Lobby. Kept as stored: whether the
+      // when an owner chose one; absent follows the template's, read live (lookOf). Kept as stored: whether the
       // workspace is still there is the read's (a gone one falls back to the Dashboard), the rule is updateSpace's.
-      ...(id !== LOBBY && typeof r.opensOn === 'string' && OPENS_ON_RE.test(r.opensOn) ? { opensOn: r.opensOn } : {}),
+      ...(typeof r.opensOn === 'string' && OPENS_ON_RE.test(r.opensOn) ? { opensOn: r.opensOn } : {}),
       // The template's phases' dates on this space, { <id>: { start?, end? } } (plan-one-bar.md, step 1; the rule is
       // public/phases.js); absent while none is set. Kept as stored: the rule's refusals are updateSpace's.
       ...(Object.keys(phaseRule.cleanDates(r.phases)).length ? { phases: phaseRule.cleanDates(r.phases) } : {}),
@@ -1061,14 +1060,14 @@ class Store {
       // The budget target (#216; budgetOf): { amount?, currency? }, absent while none is set.
       ...(budgetOf(r.budget) ? { budget: budgetOf(r.budget) } : {}),
       // Its template's starter content was written, or passed over, when it was made (server/starter.js): never again.
-      // Absent on a space made before, or on the Lobby. Only claimStarter sets it.
-      ...(id !== LOBBY && r.starterDone === true ? { starterDone: true } : {}),
+      // Absent on a space made before. Only claimStarter sets it.
+      ...(r.starterDone === true ? { starterDone: true } : {}),
     };
   }
 
   // An aside (plan-names step 8): a conversation pulled out of a space, for the call only. It is not a space: no
   // name, modules, chat, layout, pictures or settings of its own. `origin` is the space it was pulled out of, so
-  // leaving it returns everyone there rather than to the Lobby (null for a private conversation started by invite).
+  // leaving it returns everyone there (null for a private conversation started by invite).
   // An aside is still part of the recording -- Studio mutes/dims the members who stepped out, but they stay on stream.
   // A *private* one is a real off-the-record word: Studio hides those sources entirely, and the owner stepping into
   // one must not drag the stream's "follow the owner" space along (followableSpaceId in server/index.js).
@@ -1357,8 +1356,8 @@ class Store {
     return byId.get(id);
   }
 
-  // The record of the space a place is, for what it reads from a template: a space's own, or an aside's origin space, never the
-  // Lobby, or null (the Lobby, Home, an id this environment does not have).
+  // The record of the space a place is, for what it reads from a template: a space's own, or an aside's origin space,
+  // or null (Home, an id this environment does not have).
   templatedSpaceOf(id) {
     if (typeof id !== 'string' || !id) return null;
     let space = this.data.spaces.find((r) => r.id === id) || null;
@@ -1366,11 +1365,11 @@ class Store {
       const aside = this.data.asides.find((a) => a.id === id);
       space = aside && aside.origin ? this.data.spaces.find((r) => r.id === aside.origin) || null : null;
     }
-    return space && space.id !== LOBBY ? space : null;
+    return space;
   }
 
-  // The template a space (or an aside, through the space it was pulled out of) reads, from the catalog, or null: it is the
-  // Lobby or no space, the space records none, or the id it records is one this server no longer has (said once in the log;
+  // The template a space (or an aside, through the space it was pulled out of) reads, from the catalog, or null: it is
+  // no space, the space records none, or the id it records is one this server no longer has (said once in the log;
   // then the space reads no template at all, never the environment's). Never answers a thing about a space that is not here.
   spaceTemplateFor(id) {
     const space = this.templatedSpaceOf(id);
@@ -1385,8 +1384,8 @@ class Store {
 
   // --- the lens: what a template gives a place (plan-templates-redesign.md, "Resolution per space") -------------------
   // One template per place, never two mixed: a space reads the one it records (spaceTemplateFor), and with none to read (it
-  // records none, or the server no longer has it) it reads no template: the core words, the modules' own names, no phases. The
-  // Lobby and Home (no space) read the environment's (environmentTemplate); an aside reads its origin space's.
+  // records none, or the server no longer has it) it reads no template: the core words, the modules' own names, no phases.
+  // Home (no space) reads the environment's (environmentTemplate); an aside reads its origin space's.
   lensTemplateOf(id = null) {
     if (!this.templatedSpaceOf(id)) return { template: this.environmentTemplate(), own: false };
     const own = this.spaceTemplateFor(id);
@@ -1420,7 +1419,7 @@ class Store {
   //   phases, phaseMeasure: the template's, as stored; an aside has none of its own, so it reads the environment's
   //   modules: the module ids enabled for this environment, in the catalog's order (enabledModuleIds), whatever the template
   //            lists: the template names and sets up modules, it never decides which are on (plan-template-modules.md,
-  //            decision 3). Whether one is on in this place is ModuleManager#onInSpace (enabled, and the Lobby's rule)
+  //            decision 3). Whether one is on in this place is ModuleManager#onInSpace (enabled)
   //   names: { <module id>: { name, icon } } for each of those: the owner's own, then the template's, else null (the
   //          manifest's own)
   //   labels, settings: { <module id>: {...} }, only for those of them the template has an entry for and gives some to
@@ -1456,8 +1455,8 @@ class Store {
       names[m] = { name: d.name, icon: d.icon };
     }
     // A copy: the template's own list is the catalog's, which no reader may change.
-    // A space reads its own template's phases, and none when it reads no template; the Lobby, Home and an aside read the environment's.
-    const inSpace = isSpace && place !== LOBBY;
+    // A space reads its own template's phases, and none when it reads no template; Home and an aside read the environment's.
+    const inSpace = isSpace;
     const phases = structuredClone(inSpace ? (Array.isArray(t?.phases) ? t.phases : []) : this.templatePhases);
     const measureFrom = inSpace ? t : this.environmentTemplate();
     // The environment's whole list first, in its order, then the template's additions: a repeat of anything before it (by
@@ -1487,10 +1486,10 @@ class Store {
       settings: byModule('settings'),
       // The template's, then this space's own (an aside reads its origin space's): a missing key is the template's (decision 37).
       // What entering the space opens on, the value in force (plan-project-dashboard.md, "What a project opens with"): the space's own
-      // choice, else its template's (live, as `call` is), else "dashboard"; a workspace's id or "dashboard". The Lobby, Home and an aside
+      // choice, else its template's (live, as `call` is), else "dashboard"; a workspace's id or "dashboard". Home and an aside
       // take none ("dashboard"). Whether that workspace is there and open to a person is the reader's (firstVisit).
-      opensOn: this.opensOnOf(isSpace && place !== LOBBY ? place : null, t),
-      call: resolveCall(t?.call, (nameAt && nameAt !== LOBBY ? this.data.spaces.find((r) => r.id === nameAt) : null)?.call),
+      opensOn: this.opensOnOf(isSpace ? place : null, t),
+      call: resolveCall(t?.call, (nameAt ? this.data.spaces.find((r) => r.id === nameAt) : null)?.call),
       workspace: isPlainObject(t?.workspace) ? structuredClone(t.workspace) : {},
       phone: isPlainObject(t?.phone) ? structuredClone(t.phone) : {},
       reactions,
@@ -1533,15 +1532,14 @@ class Store {
     };
   }
 
-  // The phases a space record reads, for a draft not saved yet: its template's (live), else none; the Lobby's are the environment's.
+  // The phases a space record reads, for a draft not saved yet: its template's (live), else none.
   // The phase measure a space record reads (its template's, as lookOf reads it): 'dates' when it has none.
   measureOfDraft(draft) {
-    const t = draft.id === LOBBY ? this.environmentTemplate() : typeof draft.template === 'string' ? this.templateById(draft.template) : null;
+    const t = typeof draft.template === 'string' ? this.templateById(draft.template) : null;
     return (t && typeof t.phaseMeasure === 'string' && t.phaseMeasure) || 'dates';
   }
 
   phasesOfDraft(draft) {
-    if (draft.id === LOBBY) return Array.isArray(this.templatePhases) ? this.templatePhases : [];
     const t = typeof draft.template === 'string' ? this.templateById(draft.template) : null;
     return t && Array.isArray(t.phases) ? t.phases : [];
   }
@@ -2687,14 +2685,13 @@ class Store {
   }
 
   // --- spaces --------------------------------------------------------------
-  // The Lobby holds everyone; other spaces hold the members an admin picks.
+  // Each holds the members its owner picks.
 
   get spaces() {
     const everyone = this.data.users.map((u) => u.key);
     return this.data.spaces.map((r) => ({
       ...r,
-      members: r.id === LOBBY ? everyone : r.members.filter((k) => everyone.includes(k)),
-      isLobby: r.id === LOBBY,
+      members: r.members.filter((k) => everyone.includes(k)),
       hasImage: !!this.spaceImagePath(r.id),
       // The phases' dates, always an object here ({} while none is set) so every reader of a space can count on it.
       phases: r.phases ? { ...r.phases } : {},
@@ -2702,28 +2699,45 @@ class Store {
     }));
   }
 
+  // Shows the old Lobby as an ordinary space, once (plan-lobby-retire.md, step 2, decisions 2 and 6): every account but an agent is
+  // written as a member, since until now "everyone" was worked out on each read and the stored list was empty, and every tab but
+  // the Calendar's is hidden, unless an owner's tabs are stored or the Calendar is not on. Nobody is told. Marked (`lobbyShown`), so
+  // it never runs again, even once an owner has emptied the list. The environment's build calls it once the workspaces that are on
+  // are known. Remove it when the environments that have an old Lobby have started once.
+  showOldLobby() {
+    const space = this.data.spaces.find((r) => r.id === LOBBY);
+    if (!space || this.data.lobbyShown === true) return false;
+    space.members = this.data.users.filter((u) => !u.agent).map((u) => u.key);
+    const on = this.onHereIds(LOBBY).filter((id) => !isSavedLayoutId(id));
+    if (!space.tabs && on.includes('calendar')) {
+      const { tabs } = cleanTabs({ hide: on.filter((id) => id !== 'calendar') });
+      if (tabs) space.tabs = tabs;
+    }
+    this.data.lobbyShown = true;
+    this.save();
+    return true;
+  }
+
   spaceById(id) {
     return this.spaces.find((r) => r.id === id) || null;
   }
 
-  // The Spaces tab's own order (the Lobby always stays first): reorder to
+  // The Spaces tab's own order: reorder to
   // match `order`, a full or partial list of space ids -- anything named
   // that exists moves into that order, anything left out keeps its place
   // relative to the rest, nothing is ever dropped.
   reorderSpaces(order) {
     if (!Array.isArray(order)) throw new StoreError('order must be a list of space ids');
-    const rest = this.data.spaces.filter((r) => r.id !== LOBBY);
-    const wanted = order.filter((id) => id !== LOBBY && rest.some((r) => r.id === id));
+    const rest = this.data.spaces;
+    const wanted = order.filter((id) => rest.some((r) => r.id === id));
     const byId = new Map(rest.map((r) => [r.id, r]));
-    const reordered = [...wanted.map((id) => byId.get(id)), ...rest.filter((r) => !wanted.includes(r.id))];
-    const lobby = this.data.spaces.find((r) => r.id === LOBBY);
-    this.data.spaces = lobby ? [lobby, ...reordered] : reordered;
+    this.data.spaces = [...wanted.map((id) => byId.get(id)), ...rest.filter((r) => !wanted.includes(r.id))];
     this.save();
     return this.spaces;
   }
 
   // `creator` is the key of whoever makes it: they become one of its members (GitHub #239) so they can be picked in its
-  // people lists; never twice, and the Lobby (made by the store itself) is not made here. The host admin's stand-in
+  // people lists; never twice. The host admin's stand-in
   // (hostAdmin: true) does not join what it makes (GitHub #334): it manages everything without being a member, and it can
   // still be added on purpose.
   // `madeBy`: a set-up agent's key when one made it (plan-admin-agent.md), kept on the space until an owner chooses Keep.
@@ -2755,11 +2769,11 @@ class Store {
   }
 
   // Claims a space's starter content (server/starter.js): records starterDone and answers true the first time, false for
-  // a space that has it already, the Lobby or an id this environment does not have. Recorded before any write, so a
+  // a space that has it already or an id this environment does not have. Recorded before any write, so a
   // write that fails, or a stop halfway, never leads to a second run.
   claimStarter(id) {
     const space = this.data.spaces.find((r) => r.id === id);
-    if (!space || space.id === LOBBY || space.starterDone === true) return false;
+    if (!space || space.starterDone === true) return false;
     space.starterDone = true;
     this.save();
     return true;
@@ -2878,7 +2892,6 @@ class Store {
     // The space's welcome note: text (cleaned by the one cleaner, server/welcome-note.js), or null or '' for none. Over the
     // length or not text is refused with the cleaner's sentence. `by`: who saved it. Marks nobody as seen or unseen.
     if (patch.welcomeNote !== undefined) {
-      if (id === LOBBY) throw new StoreError('The Lobby has no welcome note.');
       let text;
       try { text = welcomeNoteLib.clean(patch.welcomeNote); } catch (err) {
         if (err instanceof welcomeNoteLib.NoteError) throw new StoreError(err.message);
@@ -2890,7 +2903,6 @@ class Store {
     // How often the note is shown (welcomeShow) and every how many visits (welcomeEvery, 2 to 99). The defaults, once and 5,
     // are stored as nothing. Marks nobody as seen or unseen and resets no count.
     if (patch.welcomeShow !== undefined || patch.welcomeEvery !== undefined) {
-      if (id === LOBBY) throw new StoreError('The Lobby has no welcome note.');
       try {
         if (patch.welcomeShow !== undefined) {
           if (welcomeNoteLib.checkShow(patch.welcomeShow) === welcomeNoteLib.DEFAULT_SHOW) delete draft.welcomeShow; else draft.welcomeShow = patch.welcomeShow;
@@ -2909,7 +2921,6 @@ class Store {
     // to the one its id gives (stored as nothing); anything else is refused. Who may send it is the route's to decide (owners, the
     // admin and that space's moderators).
     if (patch.tone !== undefined) {
-      if (id === LOBBY) throw new StoreError('The Lobby has no colour.', 400);
       if (patch.tone === null) delete draft.tone;
       else if (pickedColor(patch.tone)) draft.tone = pickedColor(patch.tone);
       else throw new StoreError('Pick a colour, such as #00796b.', 400);
@@ -2923,30 +2934,26 @@ class Store {
     // The space's own template (plan-space-templates.md): an id, always one (a space has none to fall back to). Changes the live
     // part only: nothing else on the record is touched. Who may send it is the route's to decide (owners and the admin).
     if (patch.template !== undefined) {
-      if (id === LOBBY) throw new StoreError(`The Lobby reads the ${this.word('environment')}'s template and takes none of its own.`, 400);
       if (patch.template === null) throw new StoreError(`Pick a template for the ${this.word('space')}.`, 400);
       else if (patch.template === space.template) { /* the id already stored: nothing to check or change, even if it is gone */ }
       else draft.template = this.chosenTemplate(patch.template, space.template).id;
     }
-    if (patch.members !== undefined && id !== LOBBY) {
+    if (patch.members !== undefined) {
       if (!Array.isArray(patch.members)) throw new StoreError('members must be a list of user keys');
       draft.members = [...new Set(patch.members.filter((k) => typeof k === 'string' && this.userByKey(k)))];
     }
     if (patch.entry !== undefined) {
       if (!['invited', 'accounts', 'guests'].includes(patch.entry)) throw new StoreError('that is not a choice for who can enter');
-      if (id === LOBBY) throw new StoreError(`the Lobby takes no setting for who can enter`);
       if (patch.entry === 'invited') delete draft.entry;
       else draft.entry = patch.entry;
     }
     if (patch.requestAccess !== undefined) {
       if (typeof patch.requestAccess !== 'boolean') throw new StoreError('requestAccess must be true or false');
-      if (id === LOBBY) throw new StoreError(`the Lobby takes no setting for requesting access`);
       if (patch.requestAccess) draft.requestAccess = true;
       else delete draft.requestAccess;
     }
     if (patch.closed !== undefined) {
       if (typeof patch.closed !== 'boolean') throw new StoreError('closed must be true or false');
-      if (id === LOBBY) throw new StoreError('the Lobby cannot be closed');
       if (patch.closed) draft.closed = true;
       else delete draft.closed;
     }
@@ -2959,11 +2966,9 @@ class Store {
         try { draft.aiSees = aiPolicy.cleanSees(patch.aiSees); } catch (err) { throw new StoreError(err.message, 400); }
       }
     }
-    // In the published calendar (plan-space-calendars.md, section 2): true is the default and is stored as nothing. The
-    // Lobby is never in it (it has no members of its own), so it takes no switch.
+    // In the published calendar (plan-space-calendars.md, section 2): true is the default and is stored as nothing.
     if (patch.publishCalendar !== undefined) {
       if (typeof patch.publishCalendar !== 'boolean') throw new StoreError('publishCalendar is true or false');
-      if (id === LOBBY) throw new StoreError('the Lobby is never in the published calendar');
       if (patch.publishCalendar) delete draft.publishCalendar;
       else draft.publishCalendar = false;
     }
@@ -2978,7 +2983,6 @@ class Store {
     // the template gives and this space may change; a key set to null, or the whole of it null, follows the template again.
     // Who may send it is the route's to decide (owners, the admin and this space's moderators).
     if (patch.call !== undefined) {
-      if (id === LOBBY) throw new StoreError("The Lobby follows the template's call.", 400);
       const { call, error } = applyCallPatch(space.call, patch.call);
       if (error) throw new StoreError(error, 400);
       if (Object.keys(call).length) draft.call = call;
@@ -2987,7 +2991,6 @@ class Store {
     // What entering the space opens on: a workspace of this space (its id), "dashboard", or null to follow the template again.
     // Who may send it is the route's to decide (owners and the admin).
     if (patch.opensOn !== undefined) {
-      if (id === LOBBY) throw new StoreError(`The Lobby takes no choice of what it opens on.`, 400);
       if (patch.opensOn === null) delete draft.opensOn;
       else if (patch.opensOn === 'dashboard' || (typeof patch.opensOn === 'string' && this.tabIdsOf(id).includes(patch.opensOn))) draft.opensOn = patch.opensOn;
       else throw new StoreError(`Pick a workspace in this ${this.word('space')}, or the Dashboard.`, 400);
@@ -3007,7 +3010,7 @@ class Store {
     }
     if (patch.linkIcon !== undefined) {
       // What the environment offers and what this space's own template offers (as this save leaves it): spaceIconIds.
-      const own = id !== LOBBY && typeof draft.template === 'string' ? this.templateNamed(draft.template) : null;
+      const own = typeof draft.template === 'string' ? this.templateNamed(draft.template) : null;
       // The icon it has already is taken back unchanged (it may be one a template switched away offered); a new one is checked.
       if (patch.linkIcon !== space.linkIcon && !this.spaceIconIds(own).includes(patch.linkIcon)) throw new StoreError(`That icon is not one this ${this.word('environment')} offers.`);
       draft.linkIcon = patch.linkIcon;
@@ -3033,10 +3036,8 @@ class Store {
       else delete draft.tabs;
     }
     // Which version of the template's workspace the tabs were set from (templates.js resetTabs and keepTabs write it, in the same save as
-    // the tabs): a fingerprint, given as an option and never as a field of the patch, so the space's PATCH route can't set it. Never on
-    // the Lobby.
+    // the tabs): a fingerprint, given as an option and never as a field of the patch, so the space's PATCH route can't set it.
     if (tabsFrom !== undefined) {
-      if (id === LOBBY) throw new StoreError('The Lobby is never set from a template, so it has no tabs to keep.');
       if (typeof tabsFrom !== 'string' || !FINGERPRINT_RE.test(tabsFrom)) throw new StoreError("tabsFrom is the fingerprint of the template's workspace.");
       draft.tabsFrom = tabsFrom;
     }
@@ -3121,7 +3122,7 @@ class Store {
   joinSpace(key, id, by = 'self') {
     const space = this.data.spaces.find((r) => r.id === id);
     const user = this.userByKey(key);
-    if (!space || !user || id === LOBBY) throw new StoreError(`no such ${this.word('space')}`, 404);
+    if (!space || !user) throw new StoreError(`no such ${this.word('space')}`, 404);
     if (space.members.includes(key)) return this.spaceById(id);
     space.members.push(key);
     this.spaceEntry(user, id).joined = { by: by === 'request' ? 'request' : 'self', at: new Date().toISOString() };
@@ -3168,7 +3169,7 @@ class Store {
   }
 
   removeSpace(id) {
-    if (id === LOBBY) throw new StoreError('the Lobby cannot be deleted');
+    if (id === LOBBY) throw new StoreError(`This ${this.word('space')} can't be deleted yet.`);
     const space = this.data.spaces.find((r) => r.id === id);
     if (!space) throw new StoreError(`no such ${this.word('space')}`, 404);
     this.data.spaces = this.data.spaces.filter((r) => r.id !== id);
@@ -3235,8 +3236,7 @@ class Store {
 
   // --- invites --------------------------------------------------------------
   // A link an admin hands out that signs someone up and drops them straight
-  // into the spaces picked when it was made (the Lobby always, everyone is
-  // there already). Single use, expires on its own after a week.
+  // into the spaces picked when it was made. Single use, expires on its own after a week.
 
   sanitizeInvite(i) {
     if (!i || typeof i !== 'object') return null;
@@ -3262,7 +3262,7 @@ class Store {
   }
 
   createInvite(spaces) {
-    const wanted = (Array.isArray(spaces) ? spaces : []).filter((id) => id !== LOBBY && this.data.spaces.some((r) => r.id === id));
+    const wanted = (Array.isArray(spaces) ? spaces : []).filter((id) => this.data.spaces.some((r) => r.id === id));
     const invite = this.sanitizeInvite({ token: randomToken(24), spaces: wanted });
     this.data.invites.push(invite);
     this.save();
@@ -3512,7 +3512,7 @@ class Store {
     const user = this.userByKey(key);
     if (!user) throw new StoreError('no such user', 404);
     const space = this.spaceById(spaceId);
-    if (!space || space.isLobby) throw new StoreError(`no such ${this.word('space')}`, 404);
+    if (!space) throw new StoreError(`no such ${this.word('space')}`, 404);
     if (!space.members.includes(key)) throw new StoreError(`not ${this.word('member', { a: true })} of that ${this.word('space')}`);
     if (user.agent && patch.permissions && typeof patch.permissions === 'object' && patch.permissions.moderator) throw new StoreError(AGENT_CANT_BE);
     const entry = this.spaceEntry(user, spaceId);
@@ -3526,7 +3526,7 @@ class Store {
 
   removeMember(spaceId, key) {
     const space = this.data.spaces.find((r) => r.id === spaceId);
-    if (!space || space.id === LOBBY) throw new StoreError(`no such ${this.word('space')}`, 404);
+    if (!space) throw new StoreError(`no such ${this.word('space')}`, 404);
     if (!space.members.includes(key)) throw new StoreError(`not in that ${this.word('space')}`, 404);
     space.members = space.members.filter((k) => k !== key);
     // Their address for this space ends with their membership; their pictures and ticks there stay.
@@ -3571,7 +3571,7 @@ class Store {
     }
     if (!/^[0-9a-f]{64}$/.test(String(hash))) throw new StoreError('a feed is kept by its hash');
     const space = this.spaceById(spaceId);
-    if (!space || space.isLobby) throw new StoreError(`no such ${this.word('space')}`, 404);
+    if (!space) throw new StoreError(`no such ${this.word('space')}`, 404);
     const entry = this.spaceEntry(user, spaceId);
     entry.calendarFeed = { hash, made: new Date().toISOString(), readAt: null };
     this.save();

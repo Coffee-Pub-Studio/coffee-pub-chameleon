@@ -4,10 +4,10 @@
  * step 2 of "Left to build").
  *
  * Part 1, the store and the module manager in node: which template a place reads (a space's own, else the environment's,
- * else none; the Lobby, Home and an unknown id the environment's; an aside its origin's), never two
+ * else none; Home and an unknown id the environment's; an aside its origin's), never two
  * templates mixed; the words (only space and member move, every locked word reads the default); the module set (the
  * modules enabled for the environment, in the catalog's order, whatever the template lists: plan-template-modules.md,
- * decision 3) and ModuleManager#onInSpace (enabled with what it requires, and the Lobby's rule; no template); module
+ * decision 3) and ModuleManager#onInSpace (enabled with what it requires; no template); module
  * names and icons; labels and settings carried as stored, ready for the manifest marks of step 3; reactions and icons
  * (the environment's own lists in their order, then the template's additions, a repeat of the environment's dropped;
  * decision 12 as corrected 2026-11-16); phases, the measure, the call and the workspace
@@ -193,7 +193,7 @@ await test('labels and settings are carried as the template stores them, ready f
   assert.deepEqual([store.lookOf(s.id).labels, store.lookOf(s.id).settings], [{}, {}]);
 });
 
-await test('locked words read the defaults in every space; Home, the Lobby, no space and an unknown id read the environment', () => {
+await test('locked words read the defaults in every space; Home, no space and an unknown id read the environment', () => {
   const store = fresh('words', { env: 'games' });
   const p = store.addSpace({ name: 'P', template: 'project' });
   const look = store.lookOf(p.id);
@@ -202,14 +202,12 @@ await test('locked words read the defaults in every space; Home, the Lobby, no s
   }
   assert.equal(look.words.home.many, 'Games', 'home is the environment\'s');
   assert.deepEqual(look.verbs, { enter: 'Enter', layout: 'Layout' });
-  for (const id of [null, 'lobby', 'nosuchspace', '__proto__', 'constructor', '']) {
+  for (const id of [null, 'nosuchspace', '__proto__', 'constructor', '']) {
     const l = store.lookOf(id);
     assert.equal(l.template, null, String(id));
     assert.deepEqual(l.modules, CATALOG, String(id));
     assert.equal(l.words.space.one, 'game', String(id));
   }
-  store.data.spaces.find((r) => r.id === 'lobby').template = 'project';
-  assert.deepEqual([store.lookOf('lobby').template, store.lookOf('lobby').words.space.one], [null, 'game'], 'the Lobby never reads a template of its own');
   assert.equal(store.lookOf(null).words.space.one, 'game', "Home reads the environment's (games)");
 });
 
@@ -310,7 +308,6 @@ await test("the environment's own template is read live from the catalog too, no
   live.set('project', made({ ...PROJECT_RAW, modules: { travel: {}, chat: {} }, workspace: undefined }));
   host += 1; // the host's templates changed; nothing called useLive
   assert.equal(lists(store, null, 'maps'), false, 'the edit is read at once');
-  assert.equal(lists(store, 'lobby', 'maps'), false);
   live.delete('project');
   host += 1;
   assert.equal(lists(store, null, 'maps'), true, 'gone from the catalog: the last live template (here the project as it was)');
@@ -318,18 +315,18 @@ await test("the environment's own template is read live from the catalog too, no
   assert.equal(lists(store, null, 'calendar'), false, 'a missing one reads no template, as useTemplate sets it');
 });
 
-await test('ModuleManager#onInSpace: enabled (with what it requires) and the Lobby\'s rule; no template; the one check', () => {
+await test('ModuleManager#onInSpace: enabled (with what it requires); no template; the one check', () => {
   const dir = fs.mkdtempSync(path.join(tmp, 'mm-'));
-  const put = (id, lobby, requires = []) => {
+  const put = (id, requires = []) => {
     const d = path.join(dir, 'modules', id, 'versions', '1.0.0');
     fs.mkdirSync(d, { recursive: true });
-    fs.writeFileSync(path.join(d, 'module.json'), JSON.stringify({ id, name: id, version: '1.0.0', scope: ['space'], ...(requires.length ? { requires } : {}), surfaces: { canvas: { entry: 'canvas.html', ...(lobby ? { lobby: true } : {}) } } }));
+    fs.writeFileSync(path.join(d, 'module.json'), JSON.stringify({ id, name: id, version: '1.0.0', scope: ['space'], ...(requires.length ? { requires } : {}), surfaces: { canvas: { entry: 'canvas.html' } } }));
   };
-  put('travel', false);
-  put('maps', false);
-  put('calendar', true);
-  put('polls', true);
-  put('needy', false, ['calendar']);
+  put('travel');
+  put('maps');
+  put('calendar');
+  put('polls');
+  put('needy', ['calendar']);
   const entry = (id, enabled = true) => ({ id, versions: ['1.0.0'], version: '1.0.0', enabled, approved: { permissions: [], hooks: [], refs: [], events: [], actions: [] }, source: 'upload' });
   fs.writeFileSync(path.join(dir, 'modules', 'registry.json'), JSON.stringify({ modules: { travel: entry('travel'), maps: entry('maps'), calendar: entry('calendar', false), polls: entry('polls'), needy: entry('needy') }, autoInstalled: [] }));
   const mm = new ModuleManager(dir);
@@ -341,13 +338,13 @@ await test('ModuleManager#onInSpace: enabled (with what it requires) and the Lob
   const on = (spaceId) => ALL.filter((id) => mm.isOnIn(id, spaceId));
   assert.deepEqual(on(p.id), ['travel', 'maps', 'polls'], 'every enabled module, whatever the project template lists');
   assert.deepEqual(on(q.id), ['travel', 'maps', 'polls'], 'lean leaves Maps out of its list: on all the same');
-  assert.deepEqual(on('lobby'), ['polls'], "the Lobby: enabled and the Lobby's rule");
+  assert.deepEqual(on('lobby'), ['travel', 'maps', 'polls'], 'the old Lobby: as any space');
   assert.deepEqual(on(null), ['travel', 'maps', 'polls'], 'no space: the same');
   assert.equal(mm.isOnIn('needy', p.id), false, 'enabled, but what it requires is off: off everywhere');
   assert.equal(mm.isOnIn('__proto__', p.id), false);
   assert.equal(mm.isOnIn('constructor', p.id), false);
   assert.equal(mm.onInSpace(mm.registry.modules.maps, mm.manifestOf('maps', '1.0.0'), q.id), true, 'the same answer asked by entry');
-  assert.equal(mm.onInSpace(mm.registry.modules.calendar, mm.manifestOf('calendar', '1.0.0'), 'lobby'), false, 'off for the environment: off in the Lobby too');
+  assert.equal(mm.onInSpace(mm.registry.modules.calendar, mm.manifestOf('calendar', '1.0.0'), p.id), false, 'off for the environment: off by entry too');
   assert.equal(typeof ModuleManager.onInSpace, 'undefined', 'no second check');
   // Turning a module off for the environment turns it off in every space; its data stays.
   mm.registry.modules.maps.enabled = false;
@@ -533,10 +530,6 @@ try {
     const back = await mia.as('GET', `/api/modules/maps/data?scope=space&space=${bridge.id}`);
     assert.equal(back.status, 200, back.text);
     assert.ok(JSON.stringify(back.json).includes('Kept'), 'back with its data');
-    // The Lobby's rule stays: a module not made for the Lobby is not on there.
-    const lobby = await mia.as('GET', '/api/modules/maps/data?scope=space&space=lobby');
-    assert.equal(lobby.status, 404, `Maps in the Lobby: ${lobby.text}`);
-    assert.match(lobby.json?.error || '', /^Maps can't be turned on in [^,]+, which is kept for chat/);
   });
 
   await test('who sees what: the owner, a moderator and a member see one set; guests a part of it; an outsider an unknown id', async () => {
@@ -585,24 +578,13 @@ try {
     assert.equal((await admin('PATCH', `/api/spaces/${bridge.id}`, { entry: 'invited' })).status, 200);
   });
 
-  await test('settings: a module takes settings in every space it is on in, whatever the template lists; none in the Lobby when not made for it; a disabled one is 404', async () => {
+  await test('settings: a module takes settings in every space it is on in, whatever the template lists; a disabled one is 404', async () => {
     assert.ok(installed.includes('polls') && installed.includes('calendar'), `polls and calendar are on: ${installed}`);
-    const notInLobby = /^Polls can't be turned on in [^,]+, which is kept for chat, the call and a few modules made for it\.$/;
-    const stored = () => JSON.stringify(fs.existsSync(path.join(single, 'modules', 'polls')) ? fs.readdirSync(path.join(single, 'modules', 'polls'), { recursive: true }) : []);
     // Harbor does not list Polls: its settings are taken there all the same.
     for (const [who, label] of [[admin, 'the admin'], [owner.as, 'an owner'], [mo.as, 'its moderator']]) {
       const r = await who('PUT', `/api/modules/polls/settings/space?space=${bridge.id}`, { values: { addableByDefault: true } });
       assert.equal(r.status, 200, `${label}: ${r.text}`);
     }
-    // In the Lobby, where Polls is not made to be, the write is refused and nothing is saved.
-    const before = stored();
-    const lobbyWrite = await admin('PUT', '/api/modules/polls/settings/space?space=lobby', { values: { addableByDefault: true } });
-    assert.equal(lobbyWrite.status, 404, lobbyWrite.text);
-    assert.match(lobbyWrite.json?.error || '', notInLobby);
-    assert.equal(stored(), before, 'nothing saved by a refusal');
-    const read = await mia.as('GET', '/api/modules/polls/settings/values?scope=space&space=lobby');
-    assert.equal(read.status, 404, `and every read agrees: ${read.text}`);
-    assert.match(read.json?.error || '', notInLobby);
     assert.equal((await mia.as('GET', `/api/modules/polls/settings/values?scope=space&space=${bridge.id}`)).status, 200);
     // A person's own setting, asked through a space whose template does not list the module: theirs, as with no space.
     assert.equal((await mia.as('PUT', `/api/modules/calendar/settings/person?space=${bridge.id}`, { values: { defaultView: 'week' } })).status, 200);
@@ -644,7 +626,7 @@ try {
     }
   });
 
-  await test('Home and the Lobby list every enabled module whatever the environment\'s template: a switch turns nothing off', async () => {
+  await test('Home lists every enabled module whatever the environment\'s template: a switch turns nothing off', async () => {
     const nav = async () => (await mia.as('GET', '/api/modules/nav')).json.modules.map((m) => m.id).sort();
     const navAll = await nav();
     assert.ok(navAll.includes('maps') && navAll.includes('travel'), `the environment's template: every page (${navAll})`);
@@ -659,8 +641,6 @@ try {
     const fresh = (await admin('POST', '/api/spaces', { name: 'Fresh', members: [mia.key] })).json.space;
     assert.equal(fresh.template, 'lean', "a space made with none named records the environment's template");
     assert.equal((await forSpace(mia.as, fresh.id)).json.modules.find((m) => m.id === 'travel').name, 'Plan', "lean's name for it");
-    const lobby = ids(await forSpace(mia.as, 'lobby'));
-    assert.ok(lobby.length > 0 && lobby.every((id) => installed.includes(id) && manifests.get(id).surfaces.canvas.lobby === true), `the Lobby: every enabled module made for it (${lobby})`);
     assert.equal((await owner.as('PATCH', '/api/settings', { template: 'project' })).status, 200);
     assert.deepEqual(await nav(), navAll, 'back to Project: the same');
   });

@@ -2,7 +2,7 @@
   "id": "project",
   "name": "Projects",
   "description": "Run a project together: plans, tasks, meetings, budgets, brief and a whole lot more to keep you focused and moving forward.",
-  "version": 12,
+  "version": 13,
   "words": {
     "space": {
       "one": "project",
@@ -11,10 +11,6 @@
   },
   "icons": {
     "home": "diagram-project"
-  },
-  "lobby": {
-    "name": "Lobby",
-    "description": "A shared space where everyone can communicate and coordinate regardless of project."
   },
   "modules": {
     "schedule": {

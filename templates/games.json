@@ -2,7 +2,7 @@
   "id": "games",
   "name": "Gaming",
   "description": "Run a game together: the chat, the calendar for sessions, a game planner, quests, polls, and every player as a potential stream source.",
-  "version": 17,
+  "version": 18,
   "words": {
     "space": {
       "one": "game",
@@ -15,10 +15,6 @@
   },
   "icons": {
     "home": "dice-d20"
-  },
-  "lobby": {
-    "name": "Lobby",
-    "description": "A place for everyone to share their latest stories, brag on their stats, or guide others."
   },
   "modules": {
     "maps": {},

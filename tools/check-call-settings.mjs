@@ -77,7 +77,7 @@ const fresh = (name, env = null) => {
   return store;
 };
 
-await test('the resolver: the template, then the space; a missing key is the template\'s; the Lobby reads the environment\'s', () => {
+await test('the resolver: the template, then the space; a missing key is the template\'s; no space reads the environment\'s', () => {
   const store = fresh('resolver', 'project');
   const a = store.addSpace({ name: 'A' });
   assert.deepEqual(store.lookOf(a.id).call, { joinOnEntry: true, position: 'left', layout: 'strip' });
@@ -89,7 +89,7 @@ await test('the resolver: the template, then the space; a missing key is the tem
   assert.equal(store.lookOf(a.id).call.joinOnEntry, false, 'the space\'s own false beats the template\'s true');
   const b = store.addSpace({ name: 'B' });
   assert.deepEqual(store.lookOf(b.id).call, { joinOnEntry: true, position: 'left', layout: 'strip' }, 'another space is not touched');
-  assert.deepEqual(store.lookOf(null).call, { joinOnEntry: true, position: 'left', layout: 'strip' }, 'the Lobby reads the environment\'s template');
+  assert.deepEqual(store.lookOf(null).call, { joinOnEntry: true, position: 'left', layout: 'strip' }, 'Home reads the environment\'s template');
   store.updateSpace(a.id, { call: null });
   assert.equal('call' in store.spaceById(a.id), false, 'null stores nothing');
   assert.deepEqual(store.lookOf(a.id).call, { joinOnEntry: true, position: 'left', layout: 'strip' });
@@ -98,16 +98,12 @@ await test('the resolver: the template, then the space; a missing key is the tem
   assert.equal('call' in store.spaceById(a.id), false, 'the last key cleared stores nothing');
 });
 
-await test('a refused patch changes nothing; the Lobby refuses call and reads only the template\'s', () => {
+await test('a refused patch changes nothing', () => {
   const store = fresh('refuse', 'project');
   const a = store.addSpace({ name: 'A' });
   store.updateSpace(a.id, { call: { position: 'right' } });
   assert.throws(() => store.updateSpace(a.id, { name: 'Renamed', call: { position: 'right', layout: 'wall' } }), (e) => e.status === 400 && /layout must be one of/.test(e.message));
   assert.deepEqual([store.spaceById(a.id).name, store.spaceById(a.id).call], ['A', { position: 'right' }]);
-  assert.throws(() => store.updateSpace('lobby', { call: { layout: 'focus' } }), (e) => e.status === 400 && e.message === "The Lobby follows the template's call.");
-  assert.equal('call' in store.spaceById('lobby'), false, 'nothing stored on the Lobby');
-  store.spaceById('lobby').call = { layout: 'focus' }; // a hand-edited record
-  assert.equal(store.lookOf('lobby').call.layout, 'strip', 'the Lobby reads only the template\'s call');
 });
 
 await test('a template change keeps what a space holds and follows the new template for the rest; an edited template follows at once', () => {
@@ -129,11 +125,11 @@ await test('load keeps only usable values; export and import carry the key', () 
   const file = path.join(dir, 'app.json');
   const app = JSON.parse(fs.readFileSync(file, 'utf8'));
   app.spaces.find((s) => s.id === a.id).call = { position: 'sideways', layout: 'focus', joinOnEntry: 'yes', extra: 1 };
-  app.spaces.find((s) => s.id === 'lobby').call = 'nope';
+  app.spaces.push({ id: 'bbbb', name: 'B', members: [], call: 'nope' });
   fs.writeFileSync(file, JSON.stringify(app));
   const again = new Store(dir);
   assert.deepEqual(again.spaceById(a.id).call, { layout: 'focus' }, 'a bad value, a wrong type and an unknown key are dropped');
-  assert.equal('call' in again.spaceById('lobby'), false);
+  assert.equal('call' in again.spaceById('bbbb'), false);
   assert.ok(exportLib.SPACE_FIELDS.includes('call'), 'a space\'s call travels in an environment export');
 });
 
@@ -274,10 +270,7 @@ try {
     assert.deepEqual((await lookOf(mia.as, trip.id)).call, DEFAULTS);
   });
 
-  await test('the Lobby refuses call; a door guest and the access key are refused', async () => {
-    const l = await asAdmin('PATCH', '/api/spaces/lobby', { call: { position: 'left' } });
-    assert.deepEqual([l.status, l.json], [400, { error: "The Lobby follows the template's call." }]);
-    assert.equal('call' in stored('lobby'), false);
+  await test('a door guest and the access key are refused', async () => {
     const door = await call(server, 'POST', '/api/guest-door', { body: { name: 'Dora' } });
     const dg = cookieOf(door);
     const body = { call: { position: 'left' } };
@@ -293,7 +286,7 @@ try {
     assert.equal(JSON.stringify(stored(trip.id)), before, 'nothing changed');
   });
 
-  await test('a link guest reads the space\'s call; the Lobby\'s look stays refused; the environment has no autoJoinCall', async () => {
+  await test('a link guest reads the space\'s call; the environment has no autoJoinCall', async () => {
     await asAdmin('PATCH', `/api/spaces/${trip.id}`, { call: { joinOnEntry: true } });
     const link = (await asAdmin('POST', `/api/spaces/${trip.id}/guest-link`, {})).json.space.guestToken;
     assert.ok(link, 'a guest link exists');

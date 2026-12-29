@@ -44,12 +44,12 @@ await test('mayEnter on a closed space: owner, its moderator, the access key; no
   assert.equal(mayEnter({ doorGuest: true, doorOn: true, granted: ['aaaa'] }, s), false, 'a door guest, even with a grant');
   assert.equal(mayEnter(null, s), false);
 });
-await test('reopening restores exactly; absent and false are open; the Lobby is never closed', () => {
+await test('reopening restores exactly; absent and false are open; the old Lobby closes like any space', () => {
   assert.equal(mayEnter({ key: 'mem' }, space({ closed: false })), true);
   const { closed: _c, ...open } = space();
   assert.equal(mayEnter({ key: 'out' }, open), true);
-  assert.equal(mayEnter({ key: 'out' }, { id: 'lobby', isLobby: true, members: [], closed: true }), true);
-  assert.equal(isClosed({ id: 'lobby', closed: true }), false);
+  assert.equal(mayEnter({ key: 'mem' }, space({ id: 'lobby' })), false);
+  assert.equal(isClosed({ id: 'lobby', closed: true }), true);
   assert.equal(mayEnter({ key: 'mem' }, space({ closed: 'yes' })), true, 'only true closes');
 });
 await test('closedFor: refused only because closed; an outsider of an invited space is not told', () => {
@@ -60,7 +60,7 @@ await test('closedFor: refused only because closed; an outsider of an invited sp
   assert.equal(closedFor({ key: 'own', owner: true }, space()), false);
   assert.equal(closedFor({ all: true }, space()), false);
   assert.equal(closedFor({ key: 'mem' }, space({ closed: false })), false);
-  assert.deepEqual(Object.keys(closedView(space({ guestToken: 'secret' }))).sort(), ['closed', 'description', 'entry', 'hasImage', 'id', 'isLobby', 'members', 'name', 'tone']);
+  assert.deepEqual(Object.keys(closedView(space({ guestToken: 'secret' }))).sort(), ['closed', 'description', 'entry', 'hasImage', 'id', 'members', 'name', 'tone']);
   assert.deepEqual(closedView(space()).members, []);
 });
 await test('mayRequest: while closed nobody may ask', () => {
@@ -125,7 +125,7 @@ await test('closed is on the environment copy', () => {
 // fails until it uses userIsIn / spaceAccess.mayEnter or is added here with a reason.
 await test('server/index.js: no bare members.includes gates a route unless it is listed with a reason', () => {
   const ALLOWED = [
-    ['if (space.isLobby || !space.members.includes(u.key)) continue;', 'a person\'s own pictures per space, in their own profile answer; reveals nothing of the space'],
+    ['if (!space.members.includes(u.key)) continue;', 'a person\'s own pictures per space, in their own profile answer; reveals nothing of the space'],
     ['return Boolean(user && space && space.members.includes(user.key)', 'userIsIn itself: the member test, then mayEnter'],
     ['return Boolean(user && space && space.members.includes(user.key) && store.spaceFlags(user.key, space.id).moderator);', 'moderates(): the flag; mayEnter asks it only together with the closed test'],
     ["if (!theSpace.members.includes(user.key) && !isOwner(req)) {", 'POST /api/call/join: after closedFor; an outsider is answered as an unknown id by mayEnter'],
@@ -133,7 +133,7 @@ await test('server/index.js: no bare members.includes gates a route unless it is
     ["if (!space.members.includes(currentUser(req).key) && !isOwner(req)) return res.status(403)", 'requireSpaceMember (the space address routes): right after its spaceAccess.mayEnter refusal'],
     ["aside.members.includes(user.key)", 'an aside: asides cannot be closed (isClosed is for spaces)'],
     ["member: sp.members.includes(u.key) }));", 'the demo loader\'s moderatesOf: the host console\'s list of a login\'s stored moderator ticks, with whether they are also a member; it reads, it gates no route'],
-    ["if (standing) return Boolean(space) && !space.isLobby && space.members.includes(agent.key);", 'agentAskStands({ standing }): membership only, on purpose, never whether the space is closed for now, so ending an agent\'s requests for good does not happen while a space is closed for set up'],
+    ["if (standing) return Boolean(space) && space.members.includes(agent.key);", 'agentAskStands({ standing }): membership only, on purpose, never whether the space is closed for now, so ending an agent\'s requests for good does not happen while a space is closed for set up'],
     ["if (people.some((k) => !space.members.includes(k)))", 'checks who was chosen, not who asks; the asker passed the route\'s own entry test'],
   ];
   const lines = fs.readFileSync(path.join(ROOT, 'server', 'index.js'), 'utf8').split('\n');
@@ -310,7 +310,6 @@ try {
     for (const bad of ['yes', 1, null, [], {}]) assert.equal((await patch('admin', ids.A, { closed: bad })).status, 400, `closed ${JSON.stringify(bad)}`);
     for (const bad of ['everyone', 5, null, true]) assert.equal((await patch('admin', ids.A, { entry: bad })).status, 400, `entry ${JSON.stringify(bad)}`);
     for (const bad of ['yes', 0, null, 'false']) assert.equal((await patch('admin', ids.A, { allowGuests: bad })).status, 400, `allowGuests ${JSON.stringify(bad)}`);
-    assert.equal((await patch('admin', 'lobby', { closed: true })).status, 400, 'the Lobby cannot be closed');
     const kept = (await srv.call('GET', `/api/spaces/${ids.A}`, { token: T.admin })).json.space;
     assert.equal(kept.entry, 'guests');
     assert.equal(kept.allowGuests, true);

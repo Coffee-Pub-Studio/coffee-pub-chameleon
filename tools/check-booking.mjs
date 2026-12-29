@@ -272,7 +272,7 @@ try {
   const inRange = (await call('GET', `/api/modules/calendar/bookings?space=${space.id}&from=${D}&to=${D}`, people.pat.token)).json.bookings;
   same(inRange.map((b) => b.name), ['Sam Visitor'], 'the space filter and the days together');
   same((await call('GET', `/api/modules/calendar/bookings?space=${space.id}&from=${plus(D, 5)}`, people.pat.token)).json.bookings, [], 'the space filter and a later day: none');
-  for (const [label, q] of [['one they are not in', elsewhere.id], ['the Lobby', 'lobby'], ['one that does not exist', 'nosuchspace']]) {
+  for (const [label, q] of [['one they are not in', elsewhere.id], ['one that does not exist', 'nosuchspace']]) {
     const r = await call('GET', `/api/modules/calendar/bookings?space=${q}`, people.pat.token);
     same([r.status, r.json.bookings], [400, undefined], `bookings of ${label}: 400`);
   }

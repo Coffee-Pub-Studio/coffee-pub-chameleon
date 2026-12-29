@@ -45,7 +45,7 @@ chat and reactions, and can be published to OBS like anyone else.
 ## Let people sign themselves up
 
 Off by default. On the **Environment** tab, under **Sign-up**, turn on **Let anyone at /register sign themselves up** and anyone
-who finds that link can make their own account, as a member in the Lobby.
+who finds that link can make their own account, as a member. They are in no space until they join one or are added to one.
 
 Without opening it up, an owner can still **invite** someone straight into specific spaces: pick the
 spaces and choose **Generate invite link**, then send the link. It works whether or not general
@@ -68,7 +68,7 @@ off shows the shared **Guest images** picture set (see
 [Manage](userguide-environment-settings.md)). A space can turn guests off entirely with **Allow
 Guests** on the **Members** tab of its **Set up** panel (the tab carries your environment's word for members), which also turns off any link already in use there.
 
-A guest who comes in on the environment's guest link (the Lobby's) reads the Lobby's chat live and can post in it, but has
+A guest who comes in on a space's guest link reads that space's chat live and can post in it, but has
 no Assistant. To keep one link from flooding the chat, a guest link may post 20 messages a minute (one address, half of
 that) and hold 25 live chat streams open; past that the chat says to try again in a number of seconds. The chat stops
 for a guest the moment the link is turned off or replaced. An operator can change these numbers (see
@@ -84,7 +84,7 @@ A guest can also come in from the sign-in page, with no link. One switch makes i
 
 **To make the door available (the host):** set `ENABLE_GUEST_DOOR` on a single-environment install, or tick **Allow guest sign-in on this environment** in the host console for the environment (the words follow the template). With it off, **Continue as guest** is not shown, and a guest already in is signed out.
 
-**To let guests into a space (owner):** open that space's Set up, and on the **Members** tab, under **Who can enter**, turn on **Visiting guests** (see [Spaces](userguide-spaces.md), "Who can enter"). A guest can enter only the spaces that allow it, never Home's Lobby. With the door available and no space open to guests, **Continue as guest** still shows, and the guest lands on a Home that says "No spaces are open to guests at this time."
+**To let guests into a space (owner):** open that space's Set up, and on the **Members** tab, under **Who can enter**, turn on **Visiting guests** (see [Spaces](userguide-spaces.md), "Who can enter"). A guest can enter only the spaces that allow it. With the door available and no space open to guests, **Continue as guest** still shows, and the guest lands on a Home that says "No spaces are open to guests at this time."
 
 **In Manage:** the **Users** tab has its own **Guests** section (the word follows the template), separate from **Sign-up** and from the invite link. With the door available it says that guests come in from the sign-in page with a name and no account, for 24 hours (the server's setting), and only into spaces set to **Anyone, including guests**, and it tells you the next step: open a space and set **Who can enter** to that. **End all guest sessions now** is in it. With the door not available, the section says guests cannot come in from the sign-in page here and that the host turns that on.
 
@@ -187,7 +187,7 @@ When something changes about what you can reach, a notice appears in the bell (i
 - **You are now a moderator in <space>** or **You are no longer a moderator in <space>**.
 - **You are now an owner of <environment>** or **You are now a member of <environment>**, when an owner or the admin changes your role.
 
-The words follow your environment's own: its word for a space, a moderator, an owner and a member. You are not told about what you did yourself, and not about the Lobby. Adding many people at once gives each one their own notice. A newer notice about the same space or role replaces an older one that is still unread, and a notice goes away by itself when it is no longer true (you were added, then taken off; or the role is no longer the one it says). Guests and demo accounts get none, and an agent gets none.
+The words follow your environment's own: its word for a space, a moderator, an owner and a member. You are not told about what you did yourself. Adding many people at once gives each one their own notice. A newer notice about the same space or role replaces an older one that is still unread, and a notice goes away by itself when it is no longer true (you were added, then taken off; or the role is no longer the one it says). Guests and demo accounts get none, and an agent gets none.
 
 Email is not part of this yet. A server can be set up to send one kind of email, the message that asks you to confirm your own email address, but no page offers to set the address, and no notice goes by email. The email switches that are kept for each kind of notice have no effect until that is built ([plan-added-notices](../plans/plan-added-notices.md)).
 

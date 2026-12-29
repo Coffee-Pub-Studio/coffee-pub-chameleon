@@ -72,7 +72,7 @@ const wordRow = (key, name, w, base, { editable, article }) => {
     + (article ? `<label><span class="sdk-label">With its article</span><input type="text" data-tf-part="a" maxlength="41" autocomplete="off" spellcheck="false" value="${e(w && w.a ? w.a : '')}" placeholder="${e(usualArticle((w && w.one) || base.one))}" aria-label="${e(name)}, with its article (optional)"></label>` : '<span></span>')
     + `</div>`;
 };
-// `environmentParts`: the Home plural and the Lobby's name and description, which belong to the environment's default
+// `environmentParts`: the Home plural, which belongs to the environment's default
 // template only (decision 6). The console shows them for every template, since any may be an environment's default.
 // `extra`: more words of the template, drawn after these and before the locked ones (Manage's module words).
 export function labelsHtml(t, { editable, environmentParts = true, extra = '' }) {
@@ -80,15 +80,10 @@ export function labelsHtml(t, { editable, environmentParts = true, extra = '' })
   const spaceMany = (words.space && words.space.many) || DEFAULTS.space.many;
   const rows = WORD_ROWS.map(([key, name]) => wordRow(key, name, words[key], DEFAULTS[key], { editable, article: true })).join('');
   const home = environmentParts ? wordRow('home', 'Home page', t && t.home, homeDefault({ many: spaceMany }), { editable, article: false }) : '';
-  const lobby = (t && t.lobby) || {};
-  const lobbyPart = !environmentParts ? '' : editable
-    ? `<div class="sdk-section tf-lobby">${field('Lobby name', `<input type="text" data-tf="lobby-name" maxlength="40" autocomplete="off" value="${e(lobby.name || '')}" placeholder="Lobby">`)}`
-      + `${field('Lobby description', `<input type="text" data-tf="lobby-description" maxlength="300" autocomplete="off" value="${e(lobby.description || '')}">`)}</div>`
-    : `<dl class="tf-read">${line('Lobby name', lobby.name ? e(lobby.name) : '<span class="sdk-card-sub">Lobby, the usual</span>')}${line('Lobby description', lobby.description ? e(lobby.description) : '<span class="sdk-card-sub">None</span>')}</dl>`;
   const locked = `<section class="sdk-section tf-locked"><h4 class="sdk-section-title">Words that never change</h4><span class="sdk-hint">These read the same everywhere.</span>${moreHtml(`<p>${e(LOCKED_MORE)}</p>`)}<dl class="tf-read tf-locked-list">`
     + `${LOCKED.map((k) => line(cap(DEFAULTS[k].one), `${e(DEFAULTS[k].one)} / ${e(DEFAULTS[k].many)}`)).join('')}</dl></section>`;
   const wordsBox = editable ? `<div class="tf-words">${rows}${home}</div>` : `<dl class="tf-read">${rows}${home}</dl>`;
-  return `<section class="sdk-section tf-labels"><h4 class="sdk-section-title">Words you can change</h4>${editable ? '<span class="sdk-hint">Blank keeps the usual word; give both forms.</span>' : ''}${wordsBox}${lobbyPart}</section>${extra}${locked}`;
+  return `<section class="sdk-section tf-labels"><h4 class="sdk-section-title">Words you can change</h4>${editable ? '<span class="sdk-hint">Blank keeps the usual word; give both forms.</span>' : ''}${wordsBox}</section>${extra}${locked}`;
 }
 export function readLabels(root, { editing = true } = {}) {
   const words = {};
@@ -102,14 +97,6 @@ export function readLabels(root, { editing = true } = {}) {
   }
   const out = { words };
   if (root.querySelector('[data-tf-word="home"]')) out.home = home || (editing ? null : undefined);
-  if (root.querySelector('[data-tf="lobby-name"]')) {
-    const lobby = {};
-    const name = root.querySelector('[data-tf="lobby-name"]').value.trim();
-    const description = root.querySelector('[data-tf="lobby-description"]').value.trim();
-    if (name) lobby.name = name;
-    if (description) lobby.description = description;
-    out.lobby = Object.keys(lobby).length ? lobby : (editing ? null : {});
-  }
   for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k];
   return out;
 }

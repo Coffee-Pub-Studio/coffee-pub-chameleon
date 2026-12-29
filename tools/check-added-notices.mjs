@@ -3,7 +3,7 @@
  * check-added-notices.mjs -- the bell's notices for being added to a space, taken off one, and a role change
  * (documentation/plans/plan-added-notices.md, step 1; server/added-notices.js).
  *   - The rule on its own: who is told (one notice per person, never the person who did it, an agent, a host admin's
- *     stand-in, a demo account, an account that is gone, or anyone about the Lobby), the words, and what a notice opens.
+ *     stand-in, a demo account, or an account that is gone), the words, and what a notice opens.
  *     A taken-off notice carries no space, so it is never hidden for being about a space the person may no longer enter.
  *   - The settled rule: added is settled when the person is no longer a member, taken off when they are one again, a role
  *     when the tick or the role is no longer what it said, and a space that is gone settles all of them.
@@ -62,9 +62,8 @@ await test('rule: taken off says so, opens nothing and carries no space', () => 
   assert.equal(r.spaceId, null);
   assert.deepEqual(r.about, { kind: 'added', space: 'camp1', change: 'removed' });
 });
-await test('rule: nobody is told about the Lobby, and an unchanged list tells nobody', () => {
-  assert.deepEqual(membersChanged({ space: { id: 'lobby', name: 'Lobby' }, before: [], after: ['ana'], by: 'doer', userByKey }), []);
-  assert.deepEqual(membersChanged({ space: { id: 'x', name: 'X', isLobby: true }, before: [], after: ['ana'], by: 'doer', userByKey }), []);
+await test('rule: an unchanged list tells nobody', () => {
+  assert.equal(membersChanged({ space: { id: 'lobby', name: 'Lobby' }, before: [], after: ['ana'], by: 'doer', userByKey }).length, 1, 'the old Lobby is a space like any other');
   assert.deepEqual(membersChanged({ space: camp, before: ['ana'], after: ['ana'], by: 'doer', userByKey }), []);
 });
 await test('rule: the words come from the word function', () => {
@@ -88,7 +87,7 @@ await test('rule: a moderator tick', () => {
   assert.equal(off.body, 'Dee changed it.');
   assert.deepEqual(roleChanged({ person: 'ana', space: camp, from: true, to: true, by: 'doer', userByKey }), []);
 });
-await test('rule: an environment role, owner or member only; no one for the doer, an agent, a demo account or the Lobby', () => {
+await test('rule: an environment role, owner or member only; no one for the doer, an agent or a demo account', () => {
   const [o] = roleChanged({ person: 'ana', from: 'member', to: 'owner', by: 'doer', byName: 'Dee', environmentName: 'Home', userByKey });
   assert.equal(o.href, '/');
   assert.equal(o.spaceId, null);
@@ -98,7 +97,6 @@ await test('rule: an environment role, owner or member only; no one for the doer
   assert.equal(roleChanged({ person: 'ana', from: 'owner', to: 'member', by: 'doer', byName: 'Dee', userByKey })[0].body, 'Dee changed your role.');
   assert.deepEqual(roleChanged({ person: 'ana', from: 'member', to: 'admin', by: 'doer', userByKey }), []);
   for (const who of ['doer', 'bot', 'stand', 'demo', 'gone']) assert.deepEqual(roleChanged({ person: who, from: 'member', to: 'owner', by: 'doer', userByKey }), [], who);
-  assert.deepEqual(roleChanged({ person: 'ana', space: { id: 'lobby' }, from: false, to: true, by: 'doer', userByKey }), []);
 });
 await test('rule: when a notice is settled', () => {
   const members = { camp1: ['ana'] };
@@ -269,12 +267,6 @@ try {
     for (const who of ['bo', 'dee', 'demo']) assert.ok(!JSON.stringify((await bell(who)).json).includes('Secret plans'), `${who} sees nothing of it`);
     assert.equal((await call(server, 'DELETE', `/api/spaces/${secret.id}/members/${keys.maria}`, { cookie: admin })).status, 404, 'not in it: no notice, the refusal as before');
     assert.equal(titles(await bell('maria')).filter((t) => /Secret plans/.test(t)).length, 1);
-  });
-
-  await test('live: nobody is told about the Lobby', async () => {
-    const before = JSON.stringify((await bell('bo')).json.notifications.map((x) => x.id));
-    await call(server, 'PATCH', '/api/spaces/lobby', { cookie: admin, body: { members: [keys.bo, keys.maria] } });
-    assert.equal(JSON.stringify((await bell('bo')).json.notifications.map((x) => x.id)), before);
   });
 } finally {
   if (server) await server.stop();

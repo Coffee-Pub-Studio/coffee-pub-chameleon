@@ -212,7 +212,7 @@ query kept): `/img/room/:id` to `/img/space/:id`, `/img/:key/:slot?room=&roomOnl
 `/space-settings.html`, `/roomconfig.html`, `/module-settings.html` and `/module-settings` with no id go to `/`.
 `/?setup=<id>#<tab>` is the Set up panel's own address ([architecture-canvas](architecture-canvas.md), "Set up").
 
-Each space has one call, a LiveKit room (LiveKit's own word for a call) named from the space's id (`lobby` for the Lobby, `aside-<id>` for an
+Each space has one call, a LiveKit room (LiveKit's own word for a call) named from the space's id (`aside-<id>` for an
 aside, each prefixed `<slug>.` on a hosted server; see "Call names" in
 [architecture-environments](architecture-environments.md)). Nothing about the name is stored. The call carries audio,
 video and reactions only; chat, who is here, away and the asides' nudges are the live stream's. A person is never at
@@ -233,11 +233,11 @@ call alone: no chat, no chat pictures, no modules (`inAside()` in `public/space.
   person, the access key (`?s=` or `x-stream-key`) or a guest's token (`?guest=`) may ask; anyone else gets 401
   "sign in first". `?space=<id>` answers `reactions` from that space's resolved list (the environment's, then its
   template's additions) instead of the environment's, for a reader that follows one person into their space (the OBS
-  views). The access key may ask for any space; a signed-in person or a guest only for a space they may enter. The
-  Lobby, an unknown id and no `space` give the environment's list, and a space the viewer may not enter, an erased one
+  views). The access key may ask for any space; a signed-in person or a guest only for a space they may enter. An
+  unknown id and no `space` give the environment's list, and a space the viewer may not enter, an erased one
   and an unknown id get the same answer, so the answer tells nothing about a space the viewer cannot see. The answer is filtered by membership ([plan-primary-nav](../plans/plan-primary-nav.md),
-  decision 6, step 3): a viewer reads where a person is only for the spaces and asides the viewer belongs to. Every
-  space member belongs to the Lobby; owners and the admin belong to every space and every aside. The rules are
+  decision 6, step 3): a viewer reads where a person is only for the spaces and asides the viewer belongs to: a
+  member the spaces they are in; owners and the admin belong to every space and every aside. The rules are
   `presenceView()` in `server/presence-view.js` (the viewer is `presenceViewer()` in `server/index.js`), held by
   `tools/check-presence.mjs`.
   - Each user carries `online`, `present`, `space`, `inCall`, `aside`, `asidePrivate` and `elsewhere`:
@@ -253,7 +253,6 @@ call alone: no chat, no chat pictures, no modules (`inAside()` in `public/space.
     the viewer belongs to, each record with `mine: true`.
   - `activeSpace` is the space the stream follows, or `null`. `null` means follow nothing: no owner is in a space
     or aside, or it is somewhere the viewer cannot see (a space they do not belong to, or an aside they are not in).
-    There is no Lobby to fall back to.
   - A guest reads only their own space: `spaces` holds it alone, `users` holds the people in it and its members
     (members who are not in it read `online: false`, `present: false`, with no place), and nobody else.
   - The access key (Coffee Pub Studio, OBS) reads everything, as before.
@@ -468,7 +467,7 @@ Chameleon sends email for one purpose so far: to confirm a person's own address.
 
 **Not built yet.** The gathering of unread notices into one email after 10 minutes, the mail queue, a Notices section on the profile page, and the "named on an object" notice are still plan ([plan-added-notices](../plans/plan-added-notices.md), steps 2, 3, 4, 6 and 7). Until then the switches in `PATCH /api/me/notices` are kept and read back but no notice goes by email.
 
-**Notices of access.** When a person is added to a space, taken off one, or has a role changed (made or unmade a moderator, made an owner or a member), `server/added-notices.js` says who is told and what, and each route that made the change hands the answers to the bell (`tellAdded` in `server/index.js`). The module is pure: it reads and writes nothing. Never told: the person who made the change, an agent, a host admin's stand-in, a demo account, an account that is gone, and anyone about the Lobby. A bulk add is one notice for each person. The space's name goes only to a person who is a member now (added, role) or was a moment ago (taken off). A newer notice of the same kind about the same space replaces an older one; an "added" notice leaves the bell once the person is no longer a member, a "taken off" notice once they are one again, and a role notice once the role no longer matches (`noticeIsSettled`). A failure to tell is logged and never fails the change. The words come from the environment's words (space, moderator, owner, member): "You were added to <space>", "You were taken off <space>", "You are now a moderator in <space>", "You are no longer a moderator in <space>", "You are now an owner of <environment>", "You are now a member of <environment>".
+**Notices of access.** When a person is added to a space, taken off one, or has a role changed (made or unmade a moderator, made an owner or a member), `server/added-notices.js` says who is told and what, and each route that made the change hands the answers to the bell (`tellAdded` in `server/index.js`). The module is pure: it reads and writes nothing. Never told: the person who made the change, an agent, a host admin's stand-in, a demo account and an account that is gone. A bulk add is one notice for each person. The space's name goes only to a person who is a member now (added, role) or was a moment ago (taken off). A newer notice of the same kind about the same space replaces an older one; an "added" notice leaves the bell once the person is no longer a member, a "taken off" notice once they are one again, and a role notice once the role no longer matches (`noticeIsSettled`). A failure to tell is logged and never fails the change. The words come from the environment's words (space, moderator, owner, member): "You were added to <space>", "You were taken off <space>", "You are now a moderator in <space>", "You are no longer a moderator in <space>", "You are now an owner of <environment>", "You are now a member of <environment>".
 
 ## Files on disk
 

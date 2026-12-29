@@ -617,7 +617,7 @@ try {
   await expect('nobody signed in', 401, 'GET', L);
   await expect('a member of another space', 404, 'GET', L, { cookie: out });
   await expect('no such space', 404, 'GET', '/api/spaces/nosuchsp/layouts', { cookie: pat });
-  await expect('a guest of this space reading another (as an unknown id, GitHub #685)', 404, 'GET', `/api/spaces/${(await call('GET', '/api/spaces', { cookie: owner })).json.spaces.find((s) => s.isLobby).id}/layouts${asGuest}`);
+  await expect('a guest of this space reading another (as an unknown id, GitHub #685)', 404, 'GET', `/api/spaces/${(await call('POST', '/api/spaces', { cookie: owner, body: { name: 'Another', members: [] } })).json.space.id}/layouts${asGuest}`);
   n += 1;
 
   // Saving: only a layout for everyone, by owners, the admin and the space's moderators; never a member's own (a

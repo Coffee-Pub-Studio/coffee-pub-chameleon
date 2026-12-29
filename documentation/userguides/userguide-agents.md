@@ -20,7 +20,7 @@ It can't:
 
 - Sign in, join the call, or use any page.
 - Delete anything by itself, clear a module, restore a copy, upload a file anywhere but the Vault, or change a setting, a role or a member. It can only ask a person to delete one object, and nothing goes until a person approves that ask.
-- See any space it hasn't been added to, the Lobby, or anyone's private data.
+- See any space it hasn't been added to, or anyone's private data.
 - Delete or change a message in Chat, send a private message, use a command or ask the AI. It can only read the public messages and, if you allow it, post.
 - Make another token.
 

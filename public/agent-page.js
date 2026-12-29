@@ -597,8 +597,8 @@ export function mountAgentPage(ctx) {
   let usedToday = null; // the log's first page's usedToday: { reads, writes, files? } (files: as /api/agent/me's limits.files)
   const tokenUrl = () => `/api/users/${encodeURIComponent(agent.key)}/token`;
   const spaceHint = () => { const first = ctx.spaces()[0]; return { spaceWord: ctx.word('space'), spaceName: first ? first.name : '', spaceWords: (n) => ctx.word('space', { many: n !== 1 }), agentLabel: agentName(agent), setup: agent.kind === 'setup', word: ctx.word }; };
-  // The names of the spaces the agent is a member of (the Lobby is never one), from the spaces list.
-  const memberOf = async () => ((await ctx.api('GET', '/api/spaces')).spaces || []).filter((r) => !r.isLobby && Array.isArray(r.members) && r.members.includes(agent.key)).map((r) => r.name);
+  // The names of the spaces the agent is a member of , from the spaces list.
+  const memberOf = async () => ((await ctx.api('GET', '/api/spaces')).spaces || []).filter((r) => Array.isArray(r.members) && r.members.includes(agent.key)).map((r) => r.name);
   const useNow = async () => ({ ...(await ctx.api('GET', tokenUrl())).token, spaceNames: await memberOf() });
 
   const spaceName = (id) => { const s = ctx.spaces().find((r) => r.id === id); return s ? s.name : ''; };

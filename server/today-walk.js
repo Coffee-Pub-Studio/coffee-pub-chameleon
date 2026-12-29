@@ -520,7 +520,7 @@ function makeWalk(deps) {
     }
     return { today, needs: kept.filter((r) => r.why !== 'on'), on: kept.filter((r) => r.why === 'on'), upcoming: upcoming ? upcoming.row : null, calls: [...calls.values()], spaces: mine, week, doors: doorsBy, finished, finishedBefore };
   }
-  // A space with no Today kind on it, for a call: one the person is in and may enter (deps.enterableSpace), never the Lobby.
+  // A space with no Today kind on it, for a call: one the person is in and may enter (deps.enterableSpace).
   function spaceOf(id, user) {
     const space = deps.enterableSpace(id, user);
     return space ? { id: space.id, name: space.name, icon: spaceIcon(space) } : null;

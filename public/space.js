@@ -244,7 +244,6 @@ let awayRestoreMic = false;
 let awayRestoreCam = false;
 let awayMessage = ''; // the away message others read (the "awayMessage" attribute), '' for a plain Away
 let awayRestartCam = false; // a camera change (device, quality) made while away, applied on Back (restartCamera)
-const LOBBY = 'lobby';
 // Server-wide call feature toggles (Manage > Settings) -- these defaults
 // hold until init() replaces them with whatever /api/branding actually says.
 let features = { maxQuality: 720, allowScreenShare: true, allowAsides: true, allowPrivate: true, allowReactions: true, callService: true, conferenceEnabled: true };
@@ -299,11 +298,11 @@ function conferenceSlot(spaceId, offline) {
 }
 // That set's picture, in the same order as the other views: this space's own,
 // then this person's, then the default set. The profile photo is only the last
-// step, when the image fails to load. The lobby and a guest have no space
+// step, when the image fails to load. A guest has no space
 // picture, so they use the profile photo.
 function spacePortraitUrl(key) {
   const spaceId = currentSpace?.isAside ? currentSpace.origin : currentSpace?.id;
-  if (!spaceId || spaceId === LOBBY || key.startsWith(GUEST_PREFIX)) return imgUrl(key, 'profile');
+  if (!spaceId || key.startsWith(GUEST_PREFIX)) return imgUrl(key, 'profile');
   return imgUrl(key, conferenceSlot(spaceId), { space: spaceId });
 }
 // One box. Only the address changes when the space's set changes, or when the
@@ -1018,14 +1017,14 @@ function renderSpaces() {
   const list = $('spaces');
   if (!list) return;
   const keep = new Set();
-  // The Lobby is Home itself (plan-home-lobby.md, step 2): its record stays, its card is not drawn. Mine first, in Today's order
+  // Mine first, in Today's order
   // (the server's: something for me first, then by my last visit), the quiet ones after the rest; then those I may join; my asides last.
   const rank = (r) => (spaceRows && spaceRows.has(r.id) ? spaceRows.get(r.id).rank : Infinity);
   // After them, those that do not need me: quiet, or (once the read has answered) not in it at all.
   const quietOf = (r) => (spaceRows && (!spaceRows.has(r.id) || quietSpace(spaceRows.get(r.id))) ? 1 : 0);
-  const mine = presenceSpaces.filter((x) => x.mine && !x.isLobby && !x.isAside).map((r, i) => ({ r, i }))
+  const mine = presenceSpaces.filter((x) => x.mine && !x.isAside).map((r, i) => ({ r, i }))
     .sort((a, b) => (quietOf(a.r) - quietOf(b.r)) || (rank(a.r) - rank(b.r)) || a.i - b.i).map((x) => x.r);
-  const order = [...mine, ...presenceSpaces.filter((x) => !x.mine && x.entry && !x.isAside && !x.isLobby), ...presenceSpaces.filter((x) => x.mine && x.isAside)];
+  const order = [...mine, ...presenceSpaces.filter((x) => !x.mine && x.entry && !x.isAside), ...presenceSpaces.filter((x) => x.mine && x.isAside)];
   let large = false; // the first card that needs me is the large one
   for (const r of order) {
     keep.add(r.id);
@@ -3022,7 +3021,7 @@ let heldLook = null;
 // owner, the admin, a link guest (the link's token rides on the read) and a door guest (the cookie). Any refusal is a 404
 // and the page keeps the environment's words, with nothing said.
 async function fetchSpaceLook(id) {
-  if (!id || isHomeRecord(id)) return null;
+  if (!id) return null;
   try {
     const query = guestToken ? `?guest=${encodeURIComponent(guestToken)}` : '';
     const answer = await api('GET', `/api/spaces/${encodeURIComponent(id)}/look${query}`, undefined, undefined, AbortSignal.timeout(4000));
@@ -3031,8 +3030,8 @@ async function fetchSpaceLook(id) {
     return null;
   }
 }
-// The space a record reads: an aside reads the space it was pulled out of; the Lobby none.
-const lookSpaceOf = (record, id) => (record && record.isAside ? record.origin || null : isHomeRecord(id) ? null : id);
+// The space a record reads: an aside reads the space it was pulled out of.
+const lookSpaceOf = (record, id) => (record && record.isAside ? record.origin || null : id);
 // Read again for the space I am in (a change of its template in Set up).
 async function refreshSpaceLook() {
   const here = currentSpace;
@@ -3877,13 +3876,6 @@ function linkReturnAddress(search) {
   return space && link && done ? { space, link, done } : null;
 }
 async function openSetupFor(id, tab = '') {
-  // The Lobby has no Set up any more (plan-home-lobby.md, step 2): /?setup=lobby opens Manage at its Spaces tab, where
-  // Home's row is, for owners and the admin; anyone else stays on Home.
-  if (isHomeRecord(id)) {
-    landOnHome();
-    if (hasOwnerRights(me)) openOverlay('/admin#spaces');
-    return;
-  }
   const hash = tab ? `#${String(tab).replace(/^#/, '')}` : '';
   if (settingUp && currentSpace?.id === id) { if (hash) spaceSetup.select(hash.slice(1)); return; }
   await joinInvitedSpace(id);
@@ -7784,7 +7776,6 @@ async function fillDevices() {
 // Into a space I was invited to (or started): the one I am in is left for it.
 // `place`: 'dashboard' when the link names it.
 async function joinInvitedSpace(spaceId, place = '') {
-  if (isHomeRecord(spaceId)) return landOnHome(); // an old link or invitation to the Lobby: Home, over a space kept
   if (entered && currentSpace?.id === spaceId) { returnToCanvas(); showDashboard({ focus: true }); return; }
   const answer = await moveCallChoice(spaceId);
   if (answer === 'stay') return;
@@ -7862,14 +7853,6 @@ document.addEventListener('app:invite-accept', (event) => {
 // or '' for none. enterSpace reads it once.
 let landOn = null;
 async function openInSpace(spaceId, moduleId, ref) {
-  // An object kept in the Lobby (the Calendar's Lobby events): its module's own page there, which keeps working
-  // (/modules/<id>?space=lobby), since the Lobby is never entered (plan-home-lobby.md, step 2).
-  if (isHomeRecord(spaceId)) {
-    const href = `/modules/${encodeURIComponent(moduleId)}?${new URLSearchParams({ space: spaceId })}${ref ? `#ref=${encodeURIComponent(JSON.stringify(ref))}` : ''}`;
-    if (currentSpace) openOverlay(href);
-    else location.href = href;
-    return;
-  }
   const answer = await moveCallChoice(spaceId); // 'move' at once when it is this space
   if (answer === 'stay') return;
   // A page open over the space, or in Home's place, gives way (Search opens from there too).
@@ -8032,8 +8015,7 @@ function updateCrumb() {
 // the person entering again, so having left the call still counts (leftCall stays).
 // Entering is opening the space's live stream (openLive): its first `ready` is the server's yes, its refusal the error
 // said on Home (no such space, not one of mine). The call service is never asked.
-async function join(spaceId = 'lobby', { joinCall = false, muted = false, pull = false } = {}) {
-  if (isHomeRecord(spaceId)) return landOnHome(); // the Lobby is Home now (plan-home-lobby.md, step 2): never entered
+async function join(spaceId, { joinCall = false, muted = false, pull = false } = {}) {
   if (!pull) leftCall = false; // entering again: a person who left the call may be joined again
   tapPending = false; quietJoin = false; if (tapToast) tapToast.close(); // a tap asked for in the last space is not this one's
   viewingHome = false; // entering any space shows it, and its breadcrumb, whatever was on screen before
@@ -9687,7 +9669,7 @@ document.addEventListener('app:enter-space', (event) => {
   event.preventDefault();
   const connected = entered && currentSpace;
   // The page the pick was made in gives way. Into another space, only once a person on a call has answered (joinInvitedSpace does it).
-  const moving = connected && action !== 'leave' && currentSpace.id !== id && !isHomeRecord(id) && !(currentSpace.isAside && currentSpace.origin === id);
+  const moving = connected && action !== 'leave' && currentSpace.id !== id && !(currentSpace.isAside && currentSpace.origin === id);
   if (!moving && !$('page-overlay-frame').hidden) closeOverlay();
   // The switcher's last entry, Leave (plan-one-bar.md, step 5): what the space bar's Leave button does (on a phone it
   // is still there, in the tab bar). Present nowhere, there is nothing to leave.
@@ -9833,16 +9815,9 @@ function goHome(event) {
   hidePlace();
   return true;
 }
-// --- the Lobby is Home (plan-home-lobby.md, step 2) -------------------------------------------------------------------
-// Decision 6 keeps the Lobby's record as Home's hidden backing: no card, no switcher entry, no Set up, never entered by a
-// signed-in person. Old ways in (/#join=lobby, a reload that remembers it, an invitation to it) land on
-// Home instead. A guest link made for it still enters it as before (joinAsGuest). Nothing falls back to it any more
-// (plan-lobby-retire.md, step 1): the stream, a token, a call and an aside ask for a space or go nowhere. Home has no chat of its own (plan-home-vision.md: the chat left Home).
-function isHomeRecord(id) {
-  return !guestMode && id === LOBBY;
-}
+// --- landing on Home, and the chat of the space in sight ---------------------------------------------------------------
+// Where a person goes when there is no space to go to (an aside whose space is gone).
 function landOnHome() {
-  if (rememberedSpace() === LOBBY) forgetSpace();
   if (currentSpace && document.body.classList.contains('in-space')) {
     showSpaceList(); // present in a space: Home over it, the call kept
     return;
@@ -9850,8 +9825,8 @@ function landOnHome() {
   setStatus('', false);
   $('join').hidden = false;
 }
-// A chat event from the live stream (space-live.js), each with its `space`: only the chat of the space this page is in (a
-// guest's in the Lobby too) is drawn.
+// A chat event from the live stream (space-live.js), each with its `space`: only the chat of the space this page is in
+// is drawn.
 function liveChatNotice(data) {
   if (!data || typeof data.type !== 'string') return;
   if (liveSpaceId && data.space === liveSpaceId && currentSpace?.id === liveSpaceId) applyChatNotice(data);
@@ -9893,7 +9868,7 @@ function mergeChatHistory(history) {
     addEntry(entry, ownEntry(entry));
   }
 }
-// --- end the Lobby is Home ---
+// --- end landing on Home ---
 
 const HOME_LINKS = '#spaces-link, #menu-home, .brand-home';
 document.addEventListener('click', (event) => {

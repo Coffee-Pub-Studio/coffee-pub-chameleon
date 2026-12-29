@@ -1,11 +1,9 @@
 #!/usr/bin/env node
 /*
  * check-template-switch.mjs -- switching a template (plan-environment-templates.md, "Addendum: switching a template",
- * GitHub #59) and the Lobby kept for being together (plan-modules.md, "Addendum: the Lobby is for being together",
- * GitHub #63), against real servers on throwaway DATA_DIRs:
- *   - a single install: the start-up sync (To-do switched off in the Lobby only, its data kept, logged), "every space"
- *     leaving the Lobby out, the Calendar allowed there, the refusals with the module's display name and the Lobby's
- *     own name; an owner switching to travel (the words at once, the owner's own word and home icon kept, the offer),
+ * GitHub #59), against real servers on throwaway DATA_DIRs:
+ *   - a single install: a module on for the environment is in every space, the old Lobby too (plan-lobby-retire.md, step 2),
+ *     whatever the registry's old lists say, and no switch or confirm renames that space; an owner switching to travel (the words at once, the owner's own word and home icon kept, the offer),
  *     confirming part of the offer, 409s, switching to none (refused), the history, and a switched template never applied on a
  *     restart (a space's "AI off" kept across it);
  *   - a hosted server: the host switching an environment made with no template, the plan's refusal in the offer and
@@ -156,7 +154,10 @@ try {
   assert.equal((await as('PATCH', '/api/modules/polls', { enabled: true, allSpaces: true })).status, 200);
   assert.equal((await as('PATCH', '/api/modules/calendar', { enabled: true, allSpaces: true })).status, 200);
   await server.stop();
-  // To-do on in the Lobby as an older build allowed, with data there.
+  // The old Lobby, as an older server left it, with To-do's data there.
+  const oldApp = readJson(path.join(single, 'app.json'));
+  oldApp.spaces.unshift({ id: 'lobby', name: 'Lobby', members: [], createdAt: '2026-08-01T00:00:00.000Z' });
+  fs.writeFileSync(path.join(single, 'app.json'), JSON.stringify(oldApp));
   const registryFile = path.join(single, 'modules', 'registry.json');
   const registry = readJson(registryFile);
   registry.modules.todo.spaces = ['lobby', side];
@@ -167,32 +168,30 @@ try {
   server = await startServer(single, env);
   cookie = cookieOf(await call(server, '', 'POST', '/api/login', { body: { login: 'admin', password: 'admin-password-1' } }));
   as = (method, url, body) => call(server, '', method, url, { cookie, body });
-  const lobbySentence = (name) => `${name} can't be turned on in Lobby, which is kept for chat, the call and a few modules made for it.`;
 
-  await test('on start, nothing rewrites the stored spaces; To-do is in every space but the Lobby, its data kept', async () => {
+  await test('on start, nothing rewrites the stored spaces; To-do is in every space, the old Lobby too, its data kept', async () => {
     assert.deepEqual(readJson(registryFile).modules.todo.spaces, ['lobby', side], 'stored spaces left as they were');
     assert.deepEqual(readJson(registryFile).modules.todo.allSpaces, false);
     const ids = async (space) => (await as('GET', `/api/modules/for-space?space=${space}`)).json.modules.map((m) => m.id);
     assert.ok((await ids(side)).includes('todo'), 'in the space it was set for');
-    assert.ok(!(await ids('lobby')).includes('todo'), 'not in the Lobby: it is not made for it');
-    assert.ok(fs.existsSync(lobbyData), 'its Lobby data is kept');
+    assert.ok((await ids('lobby')).includes('todo'), 'and in the old Lobby');
+    assert.ok(fs.existsSync(lobbyData), 'its data there is kept');
   });
 
-  await test('the Lobby lists only the modules made for it; every other space lists them all', async () => {
+  await test('every space lists every module that is on, the old Lobby too', async () => {
     const ids = async (space) => (await as('GET', `/api/modules/for-space?space=${space}`)).json.modules.map((m) => m.id).sort();
-    assert.deepEqual(await ids('lobby'), ['calendar'], 'Polls in every space leaves the Lobby out; the Calendar is allowed');
+    assert.deepEqual(await ids('lobby'), ['calendar', 'polls', 'todo']);
     assert.deepEqual(await ids(side), ['calendar', 'polls', 'todo']);
-    const lobbyModules = (await as('GET', '/api/modules/for-space?space=lobby')).json;
-    assert.deepEqual(lobbyModules.builtin.map((b) => b.id), ['conference', 'chat'], 'chat and the conference are the built-ins, as before');
+    const listed = (await as('GET', '/api/modules/for-space?space=lobby')).json;
+    assert.deepEqual(listed.builtin.map((b) => b.id), ['conference', 'chat'], 'chat and the conference are the built-ins, as before');
     // #237: each module and built-in carries its one-line description, in the environment's words, never a made-up one.
-    assert.ok(lobbyModules.builtin.every((b) => typeof b.description === 'string' && b.description && !/[{}]/.test(b.description)), 'built-ins describe themselves, placeholders filled');
+    assert.ok(listed.builtin.every((b) => typeof b.description === 'string' && b.description && !/[{}]/.test(b.description)), 'built-ins describe themselves, placeholders filled');
     const sideModules = (await as('GET', `/api/modules/for-space?space=${side}`)).json.modules;
     assert.ok(sideModules.every((m) => m.description === undefined || (typeof m.description === 'string' && m.description && !/[{}]/.test(m.description))), 'a module\'s description is its manifest\'s, filled, or absent');
     assert.ok(sideModules.some((m) => m.description), 'at least one bundled module is described');
-    assert.equal('layout' in lobbyModules, false, 'no layout is sent: the template\'s Workspace is a shared workspace of the space now (plan-shared-workspaces.md)');
-    assert.equal('opensWith' in lobbyModules, false, 'opensWith is gone');
-    assert.equal((await as('GET', '/api/modules')).json.modules.find((m) => m.id === 'polls').lobby, false);
-    assert.equal((await as('GET', '/api/modules')).json.modules.find((m) => m.id === 'calendar').lobby, true);
+    assert.equal('layout' in listed, false, 'no layout is sent: the template\'s Workspace is a shared workspace of the space now (plan-shared-workspaces.md)');
+    assert.equal('opensWith' in listed, false, 'opensWith is gone');
+    assert.ok((await as('GET', '/api/modules')).json.modules.every((m) => !('lobby' in m)), 'no module says anything of the Lobby');
   });
 
   // What a space starts with is its template's (plan-templates-redesign.md, decision 8; plan-layout-picker.md, decision 12):
@@ -229,19 +228,18 @@ try {
     assert.equal((await as('PATCH', `/api/spaces/${side}`, { opensWith: ['chat'] })).status, 200, 'the owner sending opensWith: ignored');
     assert.equal('opensWith' in stored(), false, 'and nothing stored');
     assert.deepEqual(await asMember('PATCH', `/api/spaces/${side}`, { name: 'Side 2' }).then((x) => [x.status, x.json]), [403, { error: 'owners only' }], 'the name is still the owners\'');
-    assert.equal('layout' in (await asMember('GET', '/api/modules/for-space?space=lobby')).json, false, 'a member is sent no layout either');
+    assert.equal('layout' in (await asMember('GET', `/api/modules/for-space?space=${side}`)).json, false, 'a member is sent no layout either');
     assert.equal((await as('DELETE', `/api/users/${key}`)).status, 200);
   });
 
-  await test('a module not made for the Lobby is refused there with its display name and the Lobby\'s own name', async () => {
+  await test('the old lists of spaces are accepted and ignored; a module answers in every space', async () => {
     assert.equal((await as('PATCH', '/api/modules/todo', { spaces: ['lobby', side], allSpaces: false })).status, 200, 'accepted and ignored');
     assert.deepEqual(readJson(registryFile).modules.todo.spaces, ['lobby', side], 'nothing changed');
     assert.equal((await as('PATCH', '/api/modules/polls', { displayName: 'Votes' })).status, 200);
     assert.equal((await as('PATCH', '/api/modules/polls', { spaces: ['lobby'] })).status, 200, 'accepted and ignored');
-    assert.deepEqual(await as('GET', '/api/modules/todo/data?scope=space&space=lobby').then((r) => [r.status, r.json]), [404, { error: lobbySentence('To-do') }], 'its data there is shown nowhere');
-    const page = await as('GET', '/modules/todo?space=lobby');
-    assert.deepEqual([page.status, page.text], [404, lobbySentence('To-do')]);
-    assert.equal((await as('PATCH', '/api/modules/calendar', { spaces: ['lobby'] })).status, 200, 'the Calendar may be');
+    const there = await as('GET', '/api/modules/todo/data?scope=space&space=lobby');
+    assert.ok(there.status === 200 && there.text.includes('kept'), `its data in the old Lobby shows: ${there.text}`);
+    assert.equal((await as('GET', '/modules/todo?space=lobby')).status, 200);
     assert.equal((await as('GET', `/api/modules/todo/data?scope=space&space=${side}`)).status, 200, 'another space is as before');
   });
 
@@ -270,7 +268,7 @@ try {
     assert.ok(r.json.settings, 'the settings, as before');
     assert.deepEqual([r.json.template.id, r.json.template.name, r.json.template.offerOpen, r.json.template.appliedAt], ['travel', 'Travel', true, null]);
     assert.deepEqual(r.json.offer.modules.map((m) => [m.id, m.allowed]), [['travel', true], ['maps', true], ['research', true], ['vault', true], ['assistant', true], ['budget', true], ['documents', true], ['weather', true], ['whiteboard', true]], 'the Calendar is on in every space already; the conference is on');
-    assert.deepEqual(r.json.offer.lobby, { name: 'Lobby', description: 'Talk about your past trips and guide the trips of those around you.' });
+    assert.equal('lobby' in r.json.offer, false, 'no space is renamed by a template');
     assert.deepEqual(r.json.offer.spaceDefaults, { profile: 'participants' });
     // The template's version, sent back with a confirm; Travel has no starter spaces to offer (check-starter: those that do).
     assert.deepEqual([r.json.offer.version, r.json.offer.starterSpaces], [JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', 'travel.json'), 'utf8')).version, []]);
@@ -301,23 +299,23 @@ try {
   });
 
   let travelOffer = null;
-  await test('confirming part of the offer turns on only that, in every space but the Lobby; then 409', async () => {
+  await test('confirming part of the offer turns on only that, in every space; then 409', async () => {
     assert.deepEqual(await as('POST', '/api/environment/template/apply', { modules: 'travel' }).then((r) => [r.status, r.json]), [400, { error: 'Name the modules to turn on as a list of their ids.' }]);
     // Every confirm names its offer (offerId and version, as the offer gave them).
     assert.deepEqual(await as('POST', '/api/environment/template/apply', { modules: ['travel'] }).then((r) => [r.status, r.json]), [400, { error: "Send the offer's offerId and version." }]);
     assert.equal((await as('GET', '/api/environment/template')).json.template.offerOpen, true, 'and the offer stays open');
     const { offerId, version } = (await as('GET', '/api/environment/template')).json.offer;
     travelOffer = { offerId, version };
-    const r = await as('POST', '/api/environment/template/apply', { modules: ['travel', 'maps'], lobby: false, spaceDefaults: true, offerId, version });
+    const r = await as('POST', '/api/environment/template/apply', { modules: ['travel', 'maps'], spaceDefaults: true, offerId, version });
     assert.equal(r.status, 200, r.text);
     assert.deepEqual([r.json.template.offerOpen, typeof r.json.template.appliedAt, r.json.offer, r.json.template.skipped, r.json.made], [false, 'string', null, [], []]);
     const mods = Object.fromEntries((await as('GET', '/api/modules')).json.modules.map((m) => [m.id, m]));
     for (const id of ['travel', 'maps']) assert.deepEqual([id, mods[id].enabled, mods[id].allSpaces], [id, true, true]);
     assert.equal(mods.research, undefined, 'Research, not ticked, not installed');
     const lobby = (await as('GET', '/api/modules/for-space?space=lobby')).json.modules.map((m) => m.id);
-    assert.deepEqual(lobby.sort(), ['calendar'], 'the Lobby keeps its own');
+    assert.ok(lobby.includes('travel') && lobby.includes('maps'), 'the old Lobby has them too');
     assert.ok((await as('GET', `/api/modules/for-space?space=${side}`)).json.modules.some((m) => m.id === 'travel'));
-    assert.equal((await as('GET', '/api/spaces')).json.spaces.find((s) => s.id === 'lobby').name, 'Lobby', 'the Lobby\'s name, not ticked, kept');
+    assert.equal((await as('GET', '/api/spaces')).json.spaces.find((s) => s.id === 'lobby').name, 'Lobby', 'the old Lobby keeps its name');
     assert.equal((await as('POST', '/api/spaces', { name: 'Lisbon' })).json.space.profile, 'participants', 'the new-space profile, ticked, taken');
     assert.deepEqual(await as('POST', '/api/environment/template/apply', travelOffer).then((r2) => [r2.status, r2.json]), [409, { error: 'This template has already been applied.' }]);
   });
@@ -426,7 +424,7 @@ try {
   const confirmWith = async (body, offer = null) => { const o = offer || await openOffer(); return as('POST', '/api/environment/template/apply', { offerId: o.offerId, version: o.version, ...body }); };
   const appliedPrint = () => readJson(path.join(tws1, 'app.json')).template.applied;
 
-  await test('workspaces: a switch to Travel with two spaces reading it offers one row, Already here in both, differing in both; the Lobby and a space on another template are left out', async () => {
+  await test('workspaces: a switch to Travel with two spaces reading it offers one row, Already here in both, differing in both; a space on another template are left out', async () => {
     const r = await switchTo('travel');
     assert.deepEqual(r.offer.workspace, { spaces: 2, rows: [{ index: 0, name: TRAVEL_SHARED, icon: SHARED_OF('travel').icon, add: 0, here: 2, differs: [{ id: s1, name: 'One' }, { id: s2, name: 'Two' }], differsMore: 0 }], full: [] }, 'Gaming\'s Workspace is empty, so both differ');
   });
@@ -587,7 +585,7 @@ try {
     const r = await switchTo('my-ws');
     const plan = { index: 0, name: 'Plan', icon: 'star', add: 4, here: 1, differs: [], differsMore: 0 };
     const board = { index: 2, name: 'Board', add: 4, here: 1, differs: [], differsMore: 0 };
-    assert.deepEqual(r.offer.workspace, { spaces: 5, rows: [plan, board], full: [{ id: nine, name: 'Nine', free: 1 }] }, 'no row for index 1; Mine has all three; Other reads Project; the Lobby is no space here');
+    assert.deepEqual(r.offer.workspace, { spaces: 5, rows: [plan, board], full: [{ id: nine, name: 'Nine', free: 1 }] }, 'no row for index 1; Mine has all three; Other reads Project');
   });
 
   await test('workspaces: every refusal has its one sentence on the owner\'s route and changes nothing; a stale offer is refused whole', async () => {
@@ -712,7 +710,7 @@ try {
     const got = (await as('GET', '/api/environment/template')).json;
     assert.equal(got.template.offerOpen, true, 'a tab list changed: the offer opens');
     const o = got.offer;
-    assert.deepEqual([o.modules, o.lobby, o.spaceDefaults, o.workspace], [[], null, null, null], 'nothing else is in it');
+    assert.deepEqual([o.modules, o.spaceDefaults, o.workspace], [[], null, null], 'nothing else is in it');
     assert.equal(o.tabs.rows, 4, 'the tab list: the three rows and the Conference the template adds');
     assert.deepEqual(o.changes, [
       { part: 'tabs', text: 'The tab order and which tabs show changed.' },
@@ -856,19 +854,18 @@ try {
     const listed = (await console_('GET', '/api/host/environments')).json.environments.find((e) => e.slug === 'beta');
     assert.deepEqual([listed.template.id, listed.template.offerOpen], ['travel', true]);
     const ids = r.json.environment.offer.modules.map((m) => m.id);
-    const applied = await console_('POST', '/api/host/environments/beta/template/apply', { modules: ids, lobby: true, spaceDefaults: true, offerId: r.json.environment.offer.offerId, version: r.json.environment.offer.version });
+    const applied = await console_('POST', '/api/host/environments/beta/template/apply', { modules: ids, spaceDefaults: true, offerId: r.json.environment.offer.offerId, version: r.json.environment.offer.version });
     assert.equal(applied.status, 200, applied.text);
     assert.deepEqual(applied.json.environment.template.skipped.map((x) => [x.id, x.why]), [['maps', 'not in the plan'], ['assistant', 'not in the plan'], ['documents', 'not in the plan'], ['weather', 'not in the plan'], ['whiteboard', 'not in the plan']], 'the plan\'s refusal; Research needs no AI service, so it is not skipped');
     assert.equal(applied.json.environment.template.offerOpen, false);
     const owner = cookieOf(await call(server, 'beta', 'POST', '/api/login', { body: { login: 'owner', password: 'owner-password-1' } }));
-    const lobby = (await call(server, 'beta', 'GET', '/api/spaces', { cookie: owner })).json.spaces.find((s) => s.id === 'lobby');
-    assert.equal(lobby.name, 'Lobby', 'the Lobby\'s name, ticked, taken');
-    const home = (await call(server, 'beta', 'GET', '/api/modules/for-space?space=lobby', { cookie: owner })).json;
-    assert.deepEqual(home.modules.map((m) => m.id), ['calendar'], 'the Planner is not in "Lobby"');
+    assert.deepEqual((await call(server, 'beta', 'GET', '/api/spaces', { cookie: owner })).json.spaces, [], 'neither the environment nor the template made a space');
+    const own = (await call(server, 'beta', 'POST', '/api/spaces', { cookie: owner, body: { name: 'Own' } })).json.space.id;
+    const home = (await call(server, 'beta', 'GET', `/api/modules/for-space?space=${own}`, { cookie: owner })).json;
     assert.equal('layout' in home, false, 'no layout is sent: the template\'s Workspace is a shared workspace of each space it makes (plan-shared-workspaces.md)');
     // Nobody sets a layout on a space, on a hosted environment as on a single one.
-    await call(server, 'beta', 'PATCH', '/api/spaces/lobby', { cookie: owner, body: { layout: { shape: 'one', areas: [null] } } });
-    assert.equal('layout' in (await call(server, 'beta', 'GET', '/api/modules/for-space?space=lobby', { cookie: owner })).json, false, 'and nothing changed');
+    await call(server, 'beta', 'PATCH', `/api/spaces/${own}`, { cookie: owner, body: { layout: { shape: 'one', areas: [null] } } });
+    assert.equal('layout' in (await call(server, 'beta', 'GET', `/api/modules/for-space?space=${own}`, { cookie: owner })).json, false, 'and nothing changed');
     assert.equal((await call(server, 'beta', 'GET', '/api/environment', { cookie: owner })).json.template.id, 'travel');
     const history = readJson(path.join(hosted, 'environments', 'beta', 'app.json')).templateHistory;
     assert.deepEqual(history.map((h) => [h.from, h.to, h.by]), [['games', 'travel', 'host']]);
@@ -876,7 +873,7 @@ try {
   });
 
   // plan-template-games.md: an environment made from the games template reads in its words and opens with the chat and the calendar.
-  await test('hosted: an environment made from the games template has its words, names, Lobby and modules (Maps offered, off)', async () => {
+  await test('hosted: an environment made from the games template has its words, names and modules, and no space (Maps offered, off)', async () => {
     const made = await console_('POST', '/api/host/environments', { slug: 'dice', name: 'Dice', template: 'games', owner: { login: 'owner', password: 'owner-password-1' } });
     assert.equal(made.status, 201, made.text);
     const owner = cookieOf(await call(server, 'dice', 'POST', '/api/login', { body: { login: 'owner', password: 'owner-password-1' } }));
@@ -888,8 +885,7 @@ try {
     assert.deepEqual([b.words.environment.one, b.words.space.one, b.words.home.many, b.words.owner.one, b.words.aside.one, b.words.member.one, b.words.moderator.one, b.words.guest.one], ['environment', 'game', 'Games', 'owner', 'aside', 'player', 'moderator', 'guest'], 'environment, owner and aside are locked');
     assert.equal(b.homeIcon, 'dice-d20');
     assert.deepEqual((b.phases || []).map((p) => [p.id, p.label]), [['ideation', 'Ideation'], ['planning', 'Planning'], ['creation', 'Creation']], 'its three phases (plan-template-modules.md, step 5)');
-    const lobby = (await asOwner('GET', '/api/spaces')).json.spaces.find((s) => s.id === 'lobby');
-    assert.deepEqual([lobby.name, lobby.description], ['Lobby', 'A place for everyone to share their latest stories, brag on their stats, or guide others.']);
+    assert.deepEqual((await asOwner('GET', '/api/spaces')).json.spaces, []);
     const mods = (await asOwner('GET', '/api/modules')).json.modules;
     const on = (id) => mods.find((m) => m.id === id)?.enabled === true;
     for (const id of ['calendar', 'polls', 'todo', 'whiteboard', 'goals', 'stream', 'weather']) assert.equal(on(id), true, `${id} on`);
@@ -901,7 +897,7 @@ try {
     const inside = (await asOwner('GET', `/api/modules/for-space?space=${campaign.json.space.id}`)).json.modules;
     const shown = Object.fromEntries(inside.filter((m) => ['calendar', 'todo'].includes(m.id)).map((m) => [m.id, [m.name, m.icon]]));
     assert.deepEqual([shown.calendar[0], shown.todo[0]], ['Calendar', 'To-do'], 'Gaming gives no module a name of its own (step 5)');
-    const home = (await asOwner('GET', '/api/modules/for-space?space=lobby')).json;
+    const home = (await asOwner('GET', `/api/modules/for-space?space=${campaign.json.space.id}`)).json;
     assert.equal('layout' in home, false, 'no layout is sent');
     assert.equal((await asOwner('GET', '/api/settings')).json.settings.showMap, true, 'Games has Maps now, so the map is shown');
     assert.equal((await console_('DELETE', '/api/host/environments/dice')).status < 500, true);

@@ -336,7 +336,7 @@ test('no tag text goes through innerHTML, and the picker is the SDK\'s own piece
   assert.equal(/#[0-9a-fA-F]{3,8}\b|rgb\(/.test(makeSrc), false, 'no raw colour in the SDK piece');
 });
 
-test('Set up\'s Tags section: the server\'s routes, asked before deleting, the server\'s sentence, not for the Lobby', () => {
+test('Set up\'s Tags section: the server\'s routes, asked before deleting, the server\'s sentence', () => {
   const src = slice('public/space-setup.js', '  const TAG_NO_COLOUR = ', '  const TAB_HTML = {');
   assert.match(src, /api\('PATCH', tagsPath\(spaceId, tag\.id\), patch\)/);
   assert.match(src, /api\('DELETE', tagsPath\(spaceId, tag\.id\)\)/);
@@ -346,8 +346,8 @@ test('Set up\'s Tags section: the server\'s routes, asked before deleting, the s
   assert.match(src, /takes it off everything that uses it|taken off everything that uses it/);
   assert.match(src, /tagsSay\(err\.message, true\)/);
   assert.match(setup, /tags: tagsSectionHtml,/, 'the Tags tab draws the section');
-  assert.match(setup, /if \(state\.tabs\.includes\('tags'\)\) loadTags\(space\);/, 'loaded only when the person has the tab (the Lobby has none)');
-  assert.match(setup, /\(t !== 'tags' \|\| !lobby\)/, 'not for the Lobby');
+  assert.match(setup, /if \(state\.tabs\.includes\('tags'\)\) loadTags\(space\);/, 'loaded only when the person has the tab');
+  assert.doesNotMatch(setup, /!lobby\b/, 'and for every space alike');
   assert.match(src, /name\.value = t\.name;/);
   assert.match(src, /chip\.textContent = t\.name;/);
   assert.match(src, /paintTagChip\(chip, t\.color\);/, 'the read-only chip is drawn by the SDK\'s paintTag');

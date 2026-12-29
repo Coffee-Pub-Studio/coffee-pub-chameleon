@@ -340,7 +340,7 @@ try {
     for (const id of added) assert.equal(editedIcons.some((i) => i.id === id), false, `${id} is not the environment's`);
     for (const [step, body] of [['switch to the copy', { template: 'myproject' }], ['confirm its offer', null], ['switch back to Games', { template: 'games' }], ['switch to Project', { template: 'project' }], ['and back again', { template: 'games' }]]) {
       const offer = body ? null : (await call('GET', '/api/environment/template')).json.offer;
-      const r = body ? await call('PATCH', '/api/settings', body) : await call('POST', '/api/environment/template/apply', { modules: [], lobby: true, spaceDefaults: true, offerId: offer?.offerId, version: offer?.version });
+      const r = body ? await call('PATCH', '/api/settings', body) : await call('POST', '/api/environment/template/apply', { modules: [], spaceDefaults: true, offerId: offer?.offerId, version: offer?.version });
       assert.equal(r.status, 200, `${step}: ${r.text}`);
       assert.deepEqual(await own(), before, `${step}: ownReactions and ownIcons unchanged`);
       assert.deepEqual(stored(), storedBefore, `${step}: and so is what is stored`);
@@ -662,7 +662,7 @@ await test('a stored home icon or link icon that is no Font Awesome icon (an imp
   const keptLists = { reactions: app.settings.reactions, icons: app.settings.icons };
   const odd = ['fw', '10x', 'rotate-180', 'flip-both', 'sr-only', 'stack', '../evil', 'spin'];
   app.settings.homeIcon = 'sr-only';
-  const base = app.spaces.find((r) => r.id !== 'lobby');
+  const base = app.spaces.find(Boolean);
   odd.forEach((linkIcon, i) => app.spaces.push({ ...base, id: `odd${String(i).padStart(5, '0')}`, name: `Odd ${i}`, linkIcon, members: [] }));
   app.spaces.push({ ...base, id: 'oddhippo', name: 'Hippo', linkIcon: 'hippo', members: [] });
   fs.writeFileSync(file, JSON.stringify(app));

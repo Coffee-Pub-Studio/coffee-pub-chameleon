@@ -1,5 +1,5 @@
 // Call names (documentation/plans/plan-names.md, decision 14). Each space has its own call at the call service,
-// named by nothing stored: a space's call is its id (the Lobby's is `lobby`) and an aside's is `aside-<id>`. On a
+// named by nothing stored: a space's call is its id and an aside's is `aside-<id>`. On a
 // hosted server (BASE_DOMAIN set), where the environments share one LiveKit, each is prefixed with the environment's
 // slug and a dot: `<slug>.<id>`, `<slug>.aside-<id>`. No slug (host-registry's SLUG_RE: letters, digits and hyphens)
 // and no space or aside id (Store.sanitizeSpace: 4 to 16 lower-case letters and digits) can hold a dot, so the dot
