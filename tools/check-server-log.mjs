@@ -39,7 +39,7 @@
  *   another owner's or a member's; the host admin reads all four; no typed value is in any file, answer or the output.
  *   - step 5: a body in a charset the parser can't read reaches the last-resort handler: 500 'server error' with a ref that is
  *     a `server` line (the route's shape, the account, never what was sent); a write from another site is one `refused` line
- *     for three (403, the answer as it was); a body over 64 KB is a `refused` 413 line; a module's value over 60 KB is a
+ *     for three (403, the answer as it was); a body over 64 KB is a `refused` 413 line; a module's value over 400 KB is a
  *     `modules` line with the module's id, and a 409 conflict writes nothing; none of what was typed or sent is anywhere.
  * Live, on a host with environments (BASE_DOMAIN=localhost) and no GitHub app:
  *   - a refused link in two environments and an unknown back address on the product host: each environment's owner reads only
@@ -1166,12 +1166,12 @@ await live('step 5: a body over its limit is a refused 413 line, never the body'
 await live('step 5: a module\'s data write refused for its size is a modules line with the module\'s id', async () => {
   plant('a typed value', TYPED_VALUE);
   const before = await refsNow();
-  const r = await call('PUT', '/api/modules/schedule/data/log-check-big', { token: S.admin, body: { value: `${TYPED_VALUE} ${'z'.repeat(61 * 1024)}` } });
-  assert.deepEqual([r.status, r.json], [413, { error: 'a value can be at most 60 KB' }], 'the answer is as it was');
+  const r = await call('PUT', '/api/modules/schedule/data/log-check-big', { token: S.admin, body: { value: `${TYPED_VALUE} ${'z'.repeat(401 * 1024)}` } });
+  assert.deepEqual([r.status, r.json], [413, { error: 'a value can be at most 400 KB' }], 'the answer is as it was');
   const lines = (await since(before)).filter((l) => l.area === 'modules');
   assert.equal(lines.length, 1, JSON.stringify(lines));
   assert.deepEqual([lines[0].level, lines[0].status, lines[0].module, lines[0].route, lines[0].who, lines[0].role], ['warn', 413, 'schedule', '/api/modules/:id/data/:key', S.adminKey, 'admin']);
-  assert.equal(lines[0].reason, 'A module\'s data write was refused: a value can be at most 60 KB.');
+  assert.equal(lines[0].reason, 'A module\'s data write was refused: a value can be at most 400 KB.');
   // A conflict (someone else's change) is not a fault and writes nothing.
   ok(await call('PUT', '/api/modules/schedule/data/log-check-small', { token: S.admin, body: { value: { n: 1 } } }), 'a write');
   const conflict = await call('PUT', '/api/modules/schedule/data/log-check-small', { token: S.admin, body: { value: { n: 2 }, version: 99 } });

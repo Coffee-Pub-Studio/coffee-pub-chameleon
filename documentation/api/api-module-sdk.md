@@ -109,7 +109,7 @@ const items = await host.storage.list('event:');                  // items whose
 await host.storage.delete('event:123');
 ```
 
-- Keys are 1 to 128 of letters, digits and `. _ : / -`. A value can be any JSON up to about 60 KB. A module may store 5 MB in all.
+- Keys are 1 to 128 of letters, digits and `. _ : / -`. A value can be any JSON up to 400 KB. A module may store 5 MB in all.
 - Every write bumps the key's `version`. Pass the version you read to detect a change made since: `set(key, value, { version })` rejects with `error.status === 409` and `error.current` (what is stored now) if someone wrote first. Without a version, the last write wins.
 - Store each thing under its own key, not everything as one blob, so two people editing different things never collide.
 - `set` and `delete` also send the browser's time zone, which the server uses only to turn an instant into a day and a time for [held pointers and twins](#keeping-links-true). You pass nothing, except that `set(key, value, { tz })` names the IANA zone the value's clock times are in when it is not the person's own (the Calendar names the trip's zone when it saves a copy of an Itinerary object, so the time does not move with where the person is); a zone the server does not accept falls back to its `TZ`, then UTC, and the write still succeeds.

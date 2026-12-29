@@ -20,9 +20,9 @@
  *   - Never on a change of template (PATCH a space onto the template), never with `starter: false` (the demo loader's), and
  *     `starter` must be true or false (400).
  *   - Ten spaces made at once: each gets exactly its own starter content, once (version 1 each).
- *   - Through the data route's own checks: a value the guards refuse (no title; in someone else's name) and one over the
- *     60 KB value cap are skipped, the rest written, the space still made; a key with ".." stays a key of that space's data
- *     and no file is written outside the module's data folder.
+ *   - Through the data route's own checks: a value the guards refuse (no title; in someone else's name) is skipped, the
+ *     rest written, the space still made; a key with ".." stays a key of that space's data and no file is written outside
+ *     the module's data folder. A template's whole starter content (64 KB) is under the cap of one value, so its largest is written.
  *   - The template's checks: starter for a module that does not opt in, a bad key, a prototype key (as raw JSON), more
  *     than 20 keys, over 64 KB, a ".." module id: each 400 with its sentence.
  *   - A template that was valid but whose module no longer opts in (a hand edit of app.json) writes nothing; a module the
@@ -73,6 +73,7 @@ const starter = require('../server/starter.js');
 const { Store, SPACE_NAME_MAX } = require('../server/store.js');
 const { zipFiles } = require('../server/module-build.js');
 const templates = require('../server/templates.js');
+const { LIMITS: DATA_LIMITS } = require('../server/module-data.js');
 
 let n = 0;
 let failed = 0;
@@ -395,11 +396,12 @@ try {
     const r = await owner.as('POST', '/api/spaces', { name: 'Hostile', template: 'proj' });
     assert.equal(r.status, 200, r.text);
     const items = await dataOf(owner.as, 'notes', r.json.space.id);
-    assert.deepEqual(items.map((i) => i.key).sort(), ['note:..', 'note:ok']);
+    assert.deepEqual(items.map((i) => i.key).sort(), ['note:..', 'note:big', 'note:ok']);
+    assert.ok(templates.MAX_STARTER_BYTES < DATA_LIMITS.valueBytes, 'no template can hold a value over the cap of one value');
     assert.ok(items.every((i) => i.value.byKey === owner.key && i.by === owner.key));
     assert.deepEqual(fs.readdirSync(path.join(tmp, 'single')).sort(), before.sort(), 'nothing new beside the data');
     assert.ok(fs.readdirSync(dataDir).every((f) => /^space-[a-z0-9]+\.json$/.test(f)), fs.readdirSync(dataDir).join(','));
-    assert.match(server.output(), /Starter content for "Hostile": wrote 2, skipped /);
+    assert.match(server.output(), /Starter content for "Hostile": wrote 3, skipped /);
   });
 
   await test("the template's checks: each refusal with its sentence", async () => {

@@ -19,9 +19,9 @@ const KEY_RE = /^[A-Za-z0-9_.:/-]{1,128}$/;
 const SPACE_RE = /^[a-z0-9]{4,16}$/;
 const PERSON_RE = /^[a-z0-9]{4,40}$/; // a person's key
 const LIMITS = {
-  valueBytes: 60 * 1024, // one key's value, serialized
+  valueBytes: 400 * 1024, // one key's value, serialized (a deck or a test of 250; the data route's body limit follows it, server/index.js)
   moduleBytes: 5 * 1024 * 1024, // everything one module has stored
-  batchBytes: 256 * 1024, // a 'changes' event bigger than this goes without its values: a reload hint (`reload: true`)
+  batchBytes: 256 * 1024, // a 'changes' event (many keys) bigger than this goes without its values: a reload hint (`reload: true`); one write's 'change' always holds its value
 };
 
 // A module's own bookkeeping, not an object: a key that starts with "_" (the SDK's `_cursor:events`, a module's
