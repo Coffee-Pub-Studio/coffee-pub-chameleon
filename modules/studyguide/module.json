@@ -1,7 +1,7 @@
 {
   "id": "studyguide",
   "name": "Study Guide",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "icon": "graduation-cap",
   "color": "teal",
   "description": "Flash cards and practice tests for each {space}, written by hand or drafted by an agent.",
@@ -75,7 +75,7 @@
         "others": { "change": "approve", "delete": "approve" },
         "fields": {
           "title": { "type": "string", "required": true, "maxLength": 120 },
-          "pairs": { "type": "array", "required": true, "maxLength": 80, "of": "object", "unique": "id" },
+          "pairs": { "type": "array", "required": true, "maxLength": 250, "of": "object", "unique": "id" },
           "draft": { "type": "boolean" },
           "approvedBy": { "type": "string", "null": true }
         }
@@ -89,7 +89,7 @@
         "settled": ["questions"],
         "fields": {
           "title": { "type": "string", "required": true, "maxLength": 120 },
-          "questions": { "type": "array", "required": true, "maxLength": 30, "of": "object", "unique": "id" },
+          "questions": { "type": "array", "required": true, "maxLength": 250, "of": "object", "unique": "id" },
           "draft": { "type": "boolean" },
           "approvedBy": { "type": "string", "null": true }
         }
@@ -109,9 +109,9 @@
         "need": "study",
         "parent": "test:{test}",
         "fields": {
-          "answers": { "type": "array", "required": true, "maxLength": 30, "of": "number" },
-          "score": { "type": "number", "min": 0, "max": 30 },
-          "total": { "type": "number", "min": 0, "max": 30 },
+          "answers": { "type": "array", "required": true, "maxLength": 250, "of": "number" },
+          "score": { "type": "number", "min": 0, "max": 250 },
+          "total": { "type": "number", "min": 0, "max": 250 },
           "at": { "type": "number" }
         }
       }
@@ -146,7 +146,7 @@
         },
         "inputHints": {
           "deck": "The deck, as a pointer.",
-          "content": "JSON: [{\"front\":\"...\",\"back\":\"...\"}]. About 20 a call; a deck holds 80."
+          "content": "JSON: [{\"front\":\"...\",\"back\":\"...\"}]. About 20 a call; a deck holds 250."
         }
       },
       {
@@ -175,7 +175,7 @@
         },
         "inputHints": {
           "test": "The practice test, as a pointer.",
-          "content": "JSON: [{\"ask\":\"...\",\"choices\":[\"A\",\"B\"],\"right\":\"A\",\"why\":\"...\"}]. Five a call; a test holds 30."
+          "content": "JSON: [{\"ask\":\"...\",\"choices\":[\"A\",\"B\"],\"right\":\"A\",\"why\":\"...\"}]. Five a call; a test holds 250."
         }
       }
     ]
