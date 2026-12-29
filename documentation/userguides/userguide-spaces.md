@@ -231,8 +231,8 @@ from a space's card (the module buttons on it).
 
 **The old Lobby.** Environments made before this version had a Lobby that everyone was in, hidden behind Home. If yours
 has one, it is now a space like any other: a card on Home and a row on Manage's **Spaces** tab. Everyone who had an account at the update is a
-member, and its bar shows Calendar and Chat; an owner can show the other modules, change its members, or turn its guest
-link off in **Set up**. Accounts made later are not in it until they are added. New environments have none.
+member, and its bar shows Calendar and Chat; an owner can show the other modules, change its members, turn its guest
+link off, or delete it in **Set up**. Accounts made later are not in it until they are added. New environments have none.
 
 A space you are not a member of can still appear on Home: one open to anyone with an account shows a **Join** button, and one you may only ask to enter shows its picture, name and description with **Request access** (see "Who can enter" below).
 
@@ -430,7 +430,7 @@ The tabs, in this order, with your environment's words for them:
     list of modules on this tab: the switches are on the **Modules** tab.
 
 **Delete** (the last section of the **Space** tab) asks first, inside the panel: "Delete <name>? Its members keep their accounts." Choose
-**Delete** or **Keep**. It does not wait for **Save**. Afterwards you are on Home. The old Lobby can't be deleted yet.
+**Delete** or **Keep**. It does not wait for **Save**. Afterwards you are on Home.
 
 Older settings addresses still work: `/spaces/<id>` (with `#space`, `#members` or `#modules`; `#modules` opens **Settings**, and `#show` opens **Modules**) and
 `/module-settings?space=<id>` take you to Set up on the same tab. The separate settings pages are gone.

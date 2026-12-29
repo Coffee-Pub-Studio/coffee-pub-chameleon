@@ -286,7 +286,7 @@ const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 // The environment's own icon for light mode ("icon") and for dark mode ("icon-dark"), and the sign-in background.
 const SITE_IMAGES = ['icon', 'icon-dark', 'background'];
 // The id of the space every environment was once made with (documentation/plans/plan-lobby-retire.md): an ordinary space now, and
-// none is made any more. Only the one-time write that shows an old one (showOldLobby) and the delete ask for it.
+// none is made any more. Only the one-time write that shows an old one (showOldLobby) asks for it.
 const LOBBY = 'lobby';
 // The longest a space's name is kept; a template's starter space names are held to the same (server/templates.js).
 const SPACE_NAME_MAX = 40;
@@ -3169,7 +3169,6 @@ class Store {
   }
 
   removeSpace(id) {
-    if (id === LOBBY) throw new StoreError(`This ${this.word('space')} can't be deleted yet.`);
     const space = this.data.spaces.find((r) => r.id === id);
     if (!space) throw new StoreError(`no such ${this.word('space')}`, 404);
     this.data.spaces = this.data.spaces.filter((r) => r.id !== id);

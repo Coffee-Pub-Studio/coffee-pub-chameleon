@@ -426,7 +426,7 @@ environment that has one keeps it as an ordinary space. The first start after th
 aside, and its bar shows Calendar and Chat with its other modules' workspaces hidden. It writes `lobbyShown: true` in `app.json`
 so it never runs again: a person an owner takes out stays out, a workspace an owner shows stays shown, and an account
 made later is not in it. The space records no template, so it reads the built-in words and no phases until an owner
-picks one in Set up.
+picks one in Set up. An owner deletes it as any space, with everything in it, and it does not come back.
 
 ## The console
 

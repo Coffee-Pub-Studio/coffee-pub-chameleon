@@ -30,14 +30,13 @@
 // In memory: pending two-person invitations to it, link previews asked for in its chat.
 'use strict';
 
-const { StoreError, LOBBY } = require('./store');
+const { StoreError } = require('./store');
 
 // Erases it all, then the space itself. The space's record goes last, so a step that fails leaves the space in place
 // to be deleted again (every step does nothing when there is nothing left). Throws with a plain message naming the step
 // that failed; never leaves a half-deleted space behind quietly. Answers how many of each thing went.
 function eraseSpace(env, id) {
   const { store } = env;
-  if (id === LOBBY) throw new StoreError(`This ${store.word('space')} can't be deleted yet.`);
   if (!store.spaceById(id)) throw new StoreError(`no such ${store.word('space')}`, 404);
   const gone = {};
   const mod = store.word('module');

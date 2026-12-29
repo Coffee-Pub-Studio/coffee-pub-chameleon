@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /*
  * check-old-lobby.mjs -- the space every environment was once made with, id `lobby` (documentation/plans/plan-lobby-retire.md,
- * step 2). A throwaway server makes a new environment (it has no such space and never gets one), then an old one is put in its
+ * steps 2 and 3). A throwaway server makes a new environment (it has no such space and never gets one), then an old one is put in its
  * data as an older server left it (an empty member list; chat, a Calendar event, a reminder, a guest link) and it is started again:
  *   - the chat, the event, the reminder and the guest link are still there; every account is a member and no agent is; nobody is
  *     told they were added; only the Calendar's tab shows;
@@ -9,6 +9,7 @@
  *   - no answer has `isLobby`; an account made afterwards is not in it and is refused it as an id that does not exist;
  *   - an owner sets it up as any space: a tab shown again stays shown after a restart, the guest link can be turned off;
  *   - a person taken out is refused its chat, events and call as for an unknown id, before and after a restart;
+ *   - an owner deletes it: its event is gone from Today, its reminder does not fire and it does not come back after a restart;
  *   - an owner's stored tabs, and an environment without the Calendar, are left alone by the one-time write.
  *
  *   node tools/check-old-lobby.mjs
@@ -172,7 +173,7 @@ try {
     for (const url of ['/api/spaces', '/api/presence', '/api/today', '/api/search?q=hall']) {
       const { notices, ...rest } = (await s.call('GET', url, { token })).json;
       assert.ok(!JSON.stringify(rest).includes('Little Hall') && !JSON.stringify(rest).includes('Hall night'), `${url} says nothing of it to ${who}: ${JSON.stringify(rest).slice(0, 400)}`);
-      assert.ok((notices || []).every((n) => n.about?.kind === 'added'), `${url}: ${JSON.stringify(notices)}`);
+      assert.ok((notices || []).every((n) => n.spaceId !== ID || n.about?.kind === 'added'), `${url}: ${JSON.stringify(notices)}`);
     }
   };
   await test('an account made afterwards is not in it, and is refused it as an unknown id', async () => {
@@ -201,10 +202,6 @@ try {
     r = await s.call('PATCH', `/api/spaces/${ID}`, { token: T.olive, body: { tone: '#336699', welcomeNote: 'Hello', closed: false, entry: 'invited' } });
     assert.equal(r.status, 200, r.text);
   });
-  await test("it can't be deleted yet", async () => {
-    const r = await s.call('DELETE', `/api/spaces/${ID}`, { token: T.olive });
-    assert.deepEqual([r.status, r.json], [400, { error: "This space can't be deleted yet." }]);
-  });
   await s.stop();
 
   // --- its reminder comes due over a restart ---------------------------------------------------------------------------
@@ -229,6 +226,49 @@ try {
     await s.stop();
     s = await start(dataDir);
     assert.deepEqual(stored().members, []);
+    assert.equal((await s.call('PATCH', `/api/spaces/${ID}`, { token: T.olive, body: { members: [keys.mia, keys.olive] } })).status, 200);
+  });
+
+  // --- deleting it (step 3) --------------------------------------------------------------------------------------------
+  // An event today and a reminder in it, and the same in the other space, which must still come: both fall due while the server is stopped.
+  await s.stop();
+  {
+    const env = buildEnvironment(dataDir, { log: () => {} });
+    const at = new Date(); at.setHours(23, 58, 0, 0);
+    for (const [space, title] of [[ID, 'Hall supper'], [other, 'Trip supper']]) {
+      env.moduleData.put('calendar', `space:${space}`, 'event:e9', { title, allDay: false, start: at.toISOString(), end: null, desc: '', remind: 30, repeat: null }, { by: keys.mia });
+      env.moduleHooks.schedules.push({ id: `calendar|space:${space}|remind:e9`, module: 'calendar', scopeKey: `space:${space}`, spaceId: space, key: 'remind:e9', at: Date.now() + 86400000, payload: null, notify: { to: 'space', title, body: 'Soon' }, repeat: null, by: keys.mia });
+    }
+    env.moduleHooks.write(env.moduleHooks.schedulesFile, env.moduleHooks.schedules);
+    flushEnvironment(env);
+    setAsideEnvironment(env);
+    env.moduleHooks.stop?.();
+  }
+  s = await start(dataDir);
+  const today = async () => { const { notices, ...rest } = (await s.call('GET', '/api/today', { token: T.mia })).json; return JSON.stringify(rest); };
+  await test('an owner deletes it, a member may not: gone from Home, Today and the calls, as an unknown id', async () => {
+    assert.ok((await today()).includes('Hall supper') && (await today()).includes('Trip supper'), 'both events are in Today first');
+    assert.ok(schedules().some((x) => x.spaceId === ID), 'and its reminder waits');
+    assert.equal((await s.call('DELETE', `/api/spaces/${ID}`, { token: T.mia })).status, 403, 'a member may not');
+    const r = await s.call('DELETE', `/api/spaces/${ID}`, { token: T.olive });
+    assert.equal(r.status, 200, r.text);
+    assert.ok(!(await today()).includes('Hall supper') && (await today()).includes('Trip supper'), 'only its event is gone');
+    await refusedAsUnknown('mia');
+    await refusedAsUnknown('olive');
+    assert.equal((await s.call('DELETE', `/api/spaces/${ID}`, { token: T.olive })).status, 404, 'again is a 404');
+  });
+  await s.stop();
+  assert.ok(!schedules().some((x) => x.spaceId === ID), 'no reminder of it is left');
+  fs.writeFileSync(path.join(dataDir, 'modules', 'schedules.json'), JSON.stringify(schedules().map((x) => (x.key === 'remind:e9' ? { ...x, at: Date.now() - 1000 } : x))));
+  s = await start(dataDir);
+  await test('after a restart it does not come back and its reminder does not fire', async () => {
+    assert.equal(stored(), undefined, 'not stored');
+    assert.ok(!(await s.call('GET', '/api/spaces', { token: T.admin })).json.spaces.some((x) => x.id === ID));
+    const bell = async () => (await s.call('GET', '/api/notifications', { token: T.mia })).text;
+    await waitFor(async () => (await bell()).includes('Trip supper'), { what: "the other space's reminder", timeoutMs: 40000 });
+    assert.ok(!(await bell()).includes('Hall supper') && !(await bell()).includes('Hall night'), 'nothing from it, the old notice included');
+    assert.ok(!(await today()).includes('Hall supper'));
+    await refusedAsUnknown('mia');
   });
 } finally {
   await s.stop();
