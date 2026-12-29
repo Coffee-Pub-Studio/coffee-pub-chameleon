@@ -213,6 +213,10 @@ Start every GitHub issue title with its area and a colon, then the title (`Setti
 areas listed in `CLAUDE.md` Rules; Thomas's decision of 2026-10-15. Retitle an issue that lacks one when
 you triage it.
 
+Every request Thomas makes for a plan, a build or a change to the product is tracked as an issue first, so
+the work can be followed (Thomas, 2026-12-29); the pull request says `Fixes #N`. Reuse an open issue that
+already covers it. A change to data in an environment (adding a flight to a trip, say) is not an issue.
+
 ## When Thomas is away (overnight)
 
 Thomas's decision of 2026-10-14. While he sleeps, work only from the issues he put in the "now"
