@@ -11,8 +11,8 @@ import assert from 'node:assert/strict';
 
 const src = new URL('../src/', import.meta.url);
 const read = (n) => fs.readFileSync(new URL(n, src), 'utf8');
-const lib = new Function(`${read('travel-lib-object.js').match(/function flightNumberOf[\s\S]*?\n  \}\n/)[0]}\n${read('travel-lib-airlines.js')}\nreturn { AIRLINES, airlineOf, airlineLinks, flightWindow, airlineText, airlineListWith };`)();
-const { AIRLINES, airlineOf, airlineLinks, flightWindow, airlineText, airlineListWith } = lib;
+const lib = new Function(`${read('travel-lib-object.js').match(/function flightNumberOf[\s\S]*?\n  \}\n/)[0]}\n${read('travel-lib-airlines.js')}\nreturn { AIRLINES, airlineOf, airlineLinks, flightWindow, airlineText, airlineListWith, flightNumberToCopy };`)();
+const { AIRLINES, airlineOf, airlineLinks, flightWindow, airlineText, airlineListWith, flightNumberToCopy } = lib;
 
 let failures = 0;
 const test = (name, fn) => {
@@ -228,6 +228,14 @@ test('a row for an unknown code adds an airline named by its label, only with an
     assert.equal(airlineListWith([bad]).length, AIRLINES.length, JSON.stringify(bad));
   }
   assert.equal(airlineListWith([{ code: 'WN', checkIn: 'http://example.test/' }]).find((a) => a.code === 'WN').checkIn, AIRLINES.find((a) => a.code === 'WN').checkIn);
+});
+
+test('Flight status copies the flight as an airline writes it: code and number, else the number as stored', () => {
+  assert.equal(flightNumberToCopy({ number: 'AA 1615' }), 'AA 1615');
+  assert.equal(flightNumberToCopy({ number: 'aa1615' }), 'AA 1615');
+  assert.equal(flightNumberToCopy({ number: ' Southwest 2483 ' }), 'Southwest 2483');
+  assert.equal(flightNumberToCopy({}), '');
+  assert.equal(flightNumberToCopy(null), '');
 });
 
 const release = process.argv.includes('--release') || process.env.RELEASE_GATE === '1';

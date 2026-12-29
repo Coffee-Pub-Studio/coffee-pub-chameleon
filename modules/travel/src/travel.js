@@ -307,6 +307,16 @@
   // referrer. Nothing is fetched and nothing of the passenger goes in an address (plan-flight-airline-links.md). An airline that is
   // not in the list has none.
   const airlineTip = (name) => `Opens ${name}${/s$/i.test(name) ? "'" : "'s"} site in a new tab`;
+  // Copies text to the clipboard; true when it did, false when the browser would not (no clipboard here, or no click behind it).
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; } catch (err) { return false; }
+  }
+  // Opening Flight status also copies the flight number, as an airline writes it ("AA 1615"), for the airline's page. It runs on the
+  // click itself, is not awaited, and never stops the link: a copy that fails says nothing.
+  function copyFlightNumber(item) {
+    const number = flightNumberToCopy(item);
+    if (number) copyText(number).then((done) => { if (done) host.ui.toast('Flight number copied'); });
+  }
   function airlineMenuItems(item) {
     const links = airlineLinks(item, new Date(), airlines);
     if (!links) return [];
@@ -314,7 +324,7 @@
     return [
       { separator: true },
       links.checkIn ? { id: 'airline-check-in', label: 'Check in', icon: 'arrow-up-right-from-square', tip, href: links.checkIn } : null,
-      links.status ? { id: 'airline-status', label: 'Flight status', icon: 'arrow-up-right-from-square', tip, href: links.status } : null,
+      links.status ? { id: 'airline-status', label: 'Flight status', icon: 'arrow-up-right-from-square', tip, href: links.status, onClick: () => copyFlightNumber(item) } : null,
     ];
   }
   // The card's row of the same links, from 48 hours before departure (check in until it departs, flight status until the day it lands
@@ -332,6 +342,7 @@
       a.href = address;
       a.title = tip;
       a.setAttribute('aria-label', `${label}. ${tip}`);
+      if (key === 'status') a.addEventListener('click', () => copyFlightNumber(item));
     }
     el.append(row);
   }
@@ -1347,8 +1358,7 @@
   async function copyAirlines() {
     if (!airlineStore.size) return airlinesSay('Nothing is changed yet, so there is nothing to copy.', true);
     const text = airlineJsonOf(airlineRowsNow());
-    let done = false;
-    try { await navigator.clipboard.writeText(text); done = true; } catch (err) { done = false; }
+    const done = await copyText(text);
     if (done) return airlinesSay(`Copied ${airlineStore.size === 1 ? '1 airline' : `${airlineStore.size} airlines`}.`);
     openAirlinesJson('copy', text, $('airlines-more'));
   }
