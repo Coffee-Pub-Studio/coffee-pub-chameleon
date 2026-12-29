@@ -173,7 +173,7 @@ What it creates:
 What it changes in the environment itself: it installs and turns on every bundled module, turns on the
 calendar and map options, sets the place search to the public Photon service, and switches an environment
 that has no template to the demo's template (travel when none is asked for). It does this only for a new
-environment on the Default template with no space of its own; any other environment keeps its template.
+environment that has no template and no space of its own; any other environment keeps its template.
 
 To reset, run the same command again. It resets only the demo space (found by its name and a marker in its
 description) and its demo people. A demo person is an account an earlier load made and marked; it refuses to touch a space or an

@@ -34,7 +34,7 @@ Known defects and their workarounds are in [Known issues](known-issues.md).
 - [Connecting Claude](userguides/userguide-connecting-claude.md) -- giving an agent's token to Claude Code: the command, checking it, what to ask, the limits and what is not yet tried for the Claude apps.
 - [Creating themes](userguides/userguide-themes.md) -- the colours, light and dark, and sharing a theme as a file.
 - [Your environment](userguides/userguide-environments.md) -- an owner's view on a hosted server: the plan, the caps, a copy, leaving.
-- [Templates](userguides/userguide-templates.md) -- the shipped templates (Default, Travel, Gaming, Projects, Education and Mentoring), the pages, switching a template and its starter spaces, a space's own template, and making your own.
+- [Templates](userguides/userguide-templates.md) -- the shipped templates (Travel, Gaming, Projects, Education and Mentoring), the pages, switching a template and its starter spaces, a space's own template, and making your own.
 - [Chat](userguides/userguide-chat.md) -- one box with Discussion and Assistant tabs: messages, `/ai`, module commands and bringing in research.
 - [Modules](userguides/userguide-modules.md) -- adding features with a module zip.
 - [Calendar](userguides/userguide-calendar.md) -- events and reminders, for the environment and for each space.

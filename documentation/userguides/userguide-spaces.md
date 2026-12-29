@@ -457,14 +457,14 @@ To answer (owner or admin): a notice in the bell, "Request to enter <space>", op
 
 ## A space's own template
 
-An environment has one template, and a space can read another. A group that runs a trip and a campaign in one environment can give each its own words and phases. Owners and the admin choose, at any time, and only while Manage's **Template** tab has **Let a space use its own template** on (see [Manage](userguide-environment-settings.md)).
+Every space has a template. A new space gets the one picked when it is added, else the environment's. A group that runs a trip and a campaign in one environment can give each its own words and phases. Owners and the admin choose, at any time (see [Manage](userguide-environment-settings.md)).
 
-To choose when adding a space: on Home, choose **Add space** (with your environment's word). When the choice is on and there are templates to pick from, a small dialog asks for the **Template**, with **Add** and **Cancel**. The first choice is "Same as the <environment>" (with the template it reads in brackets).
+To choose when adding a space: on Home, choose **Add space** (with your environment's word). When there are templates to pick from, a small dialog asks for the **Template**, with **Add** and **Cancel**. It starts on the environment's template.
 
 To change it later:
 
 1. Open Set up on the **Space** tab.
-2. In **Template**, choose another template, or "Same as the <environment>" to go back.
+2. In **Template**, choose another template.
 3. Choose **Save**. It first asks "Change this <space> to <template>?" and says "Its words, phases and <module> names change now. The same <modules> stay on. Nothing is deleted." Choose **Change**.
 
 What a space's template changes, inside that space only: the words for a space and a member; the phases and how they are measured; the names, icons, words and settings of its modules; what the Workspace opens with and which workspaces a new space shows; how the call starts (**Join on entry**, **Position** and **Layout**, until the space's own **Call** section says otherwise); and the reactions and icons it adds. Anything an owner set by hand in Manage still wins where it is theirs to set. What stays the environment's everywhere: the words that never change (environment, aside, canvas, module, object, owner, moderator, guest, host, admin and the entering button's word), the home page's word, and every list that spans spaces (Home, the **Spaces** menu, the bell). A space made with a template starts with that template's picture profile, workspaces and, if it has any, starter content (once: see below); a later change of template does not touch what is already there.
