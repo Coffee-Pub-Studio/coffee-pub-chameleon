@@ -139,6 +139,7 @@ Thomas, 2026-12-20, answering by clickable options, each the planner's lean.
    profile"). Decided in intent; the exact placement is the planner's proposal below, **Profile > Agents**, for Thomas to
    confirm. Manage > Users still lists every agent for owners and the admin. Reason: agents live only in Manage > Users today,
    which a member can't open, so a member could connect an app but never see, renew or end it.
+   Note (2026-12-29): the page is Profile > Connections, [plan-connect-ai](plan-connect-ai.md) decision 1.
 
 ## Small choices at the planner's lean
 
@@ -391,8 +392,8 @@ server (see plan-mcp-oauth, Verify). This plan needs no LiveKit call. The rest i
 
 ## What is not decided
 
-1. **The placement, Profile > Agents** (choice 10), is the planner's proposal for decision 9. Thomas confirms it before step 5;
-   steps 1 to 4 do not wait for it.
+1. **The placement, Profile > Agents** (choice 10): settled by Thomas, 2026-12-29, in [plan-connect-ai](plan-connect-ai.md)
+   decision 1. It is one page, Profile > Connections, which also holds the person's own agents. Nothing waits for it.
 2. **Whether ChatGPT and Codex agents need anything Claude's do not.** Not as far as the plans show; Thomas's live trial of
    plan-mcp-oauth decides. Does not block the build.
 3. **Whether everyone in a space should see which agents work there** (choice 19) is a lean, not Thomas's decision. Does not block

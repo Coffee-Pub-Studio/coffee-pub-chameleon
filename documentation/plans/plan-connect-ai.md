@@ -4,15 +4,36 @@
 what a row does. experience-design builds the Connections page, the line on Home and the approval page's changes;
 server-development builds the few fields they read.
 
-**Status:** a draft for Thomas, 2026-12-29. Nothing here is decided and nothing is built. The idea is Thomas's, 2026-12-29,
-relayed by the project manager: make it easier for people, when they join an environment or the site, to connect their AI app,
-the way a phone app he uses does it. That app's profile page has a **Connections** screen with a short sample of what the AI can
-then answer, headed **Example**, and one row for each AI app (ChatGPT, Claude) that you tap to connect. The planner has that
-description only, not the picture. The build kind is not named.
+**Status:** approved by Thomas, 2026-12-29, and not built. The build kind is not named. It depends on
+[plan-agent-owners](plan-agent-owners.md) steps 1 to 3 (members may connect, the cap, a space's refusal). The idea is Thomas's,
+2026-12-29, relayed by the project manager: make it easier for people, when they join an environment or the site, to connect
+their AI app, the way a phone app he uses does it. That app's profile page has a **Connections** screen with a short sample of
+what the AI can then answer, headed **Example**, and one row for each AI app (ChatGPT, Claude) that you tap to connect. The
+planner had that description only, not the picture. Thomas answered the six questions on 2026-12-29 by clickable options, taking
+the planner's lean on each; they are the Decisions below.
 
 **Why a plan of its own.** [plan-mcp-oauth](plan-mcp-oauth.md) is the approved contract for how an app signs in, and its server
 and page are built. [plan-agent-owners](plan-agent-owners.md) decides who an agent belongs to. This plan is what a person sees
 before and around both, and changes neither's decisions.
+
+## Decisions
+
+Thomas, 2026-12-29, chosen from clickable options, the planner's lean each time. The Options section below keeps the
+alternatives he did not choose.
+
+1. **One page, Profile > Connections, which also holds the person's own agents.** This also settles the placement of
+   Profile > Agents in plan-agent-owners (decision 9, choice 10): that page is this one. Reason: one place to connect and to
+   manage.
+2. **One line on Home, once, only when connecting would work.** It shows when agents are on, the person is in a space and they
+   have no agent, and never comes back once closed. Reason: new people hear of it without being asked before they have seen
+   the place.
+3. **Rows: Claude, ChatGPT, Codex and Another app.** Each does the most its app allows.
+4. **A written example, marked "Example", with nothing real read.** The same for everyone, so it says nothing false about a
+   person's own spaces.
+5. **No space ticked on the approval page, at least one needed, and a person's only space ticked for them.** This changes
+   "Reach starts empty" (plan-agent-owners, choice 12) for that one case.
+6. **When agents are off, only owners see the page,** with one sentence and a link to the switch. Members see nothing. The switch
+   stays a deliberate act in Manage (plan-mcp-oauth, decision 8).
 
 ## The problem
 
@@ -69,7 +90,7 @@ the one thing to paste. The app sends the person to the approval page that exist
 
 ## Options
 
-Each lean is the planner's suggestion, not a decision.
+These are the options as put to Thomas. His choices are the Decisions above; each "(lean)" was the one he took.
 
 ### 1. Where it lives
 
@@ -137,7 +158,7 @@ If `AGENT_TOKENS` is off on the server, nobody sees the page.
 
 What the agent may then do is not changed: the Agent column, and never more than its person.
 
-## The contract, if the leans are taken
+## The contract
 
 ### Server (server-development)
 
@@ -222,15 +243,5 @@ No module is touched, so every step is core.
 
 ## Open questions
 
-Thomas can answer each with one choice. The first is the lean.
-
-1. **Where does it live?** (a) One page, Profile > Connections, which also holds a person's agents. (b) Two pages, Connections and
-   Agents. (c) Only in Manage. *Blocks step 4.*
-2. **What does someone new see?** (a) One line on Home, once. (b) A step right after sign-up. (c) Nothing. *Blocks step 5.*
-3. **Which rows first?** (a) Claude, ChatGPT, Codex and Another app. (b) Claude and ChatGPT only. (c) Claude only, until the others
-   are tried. *Blocks step 4.*
-4. **What does the example show?** (a) A written example. (b) A real answer from their spaces. (c) None. *Blocks step 4.*
-5. **Which spaces start ticked?** (a) None, but at least one is needed, and a person's only space is ticked. (b) All of theirs.
-   (c) None, as today. *Blocks step 3.*
-6. **When agents are off, who sees the page?** (a) Owners only, with a link to the switch. (b) Everyone, with "Ask an owner".
-   (c) Nobody. *Blocks step 4.*
+None. The six questions are decided above. What is still unknown is how each app behaves against a public server (step 1 of
+the build), which may change the rows and does not block the server work.
