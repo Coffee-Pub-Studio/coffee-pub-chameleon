@@ -177,7 +177,7 @@ await test('updatePlan: "" clears the time, minutes, cost or notes (the manifest
   await refuses('updatePlan', { entry: entry('f1'), time: '', endTime: '10:30' }, world(rows), 'An end time needs a start time too.');
   const m = JSON.parse(fs.readFileSync(new URL('../module.json', import.meta.url), 'utf8'));
   const act = m.actions.provides.find((a) => a.name === 'updatePlan');
-  assert.deepEqual(act.clears, ['time', 'minutes', 'cost', 'notes']);
+  assert.deepEqual(act.clears, ['time', 'minutes', 'cost', 'notes', 'returnOf']);
   assert.equal(act.patch, true);
   assert.equal(m.actions.server, 'src/travel-lib-actions.js');
 });
@@ -249,7 +249,7 @@ await test('the page adapter holds a handler to the runner\'s rules', async () =
 await test('the manifest: updatePlan, the object hint names the flight fields, within the caps', async () => {
   const m = JSON.parse(fs.readFileSync(new URL('../module.json', import.meta.url), 'utf8'));
   const act = (name) => m.actions.provides.find((a) => a.name === name);
-  assert.deepEqual(act('updatePlan').input, { entry: 'ref:travel:plan', object: 'object?', title: 'string?', date: 'date?', time: 'string?', minutes: 'number?', endTime: 'string?', cost: 'number?', notes: 'text?', placeRef: 'ref:maps:place?' });
+  assert.deepEqual(act('updatePlan').input, { entry: 'ref:travel:plan', object: 'object?', title: 'string?', date: 'date?', time: 'string?', minutes: 'number?', endTime: 'string?', cost: 'number?', notes: 'text?', placeRef: 'ref:maps:place?', returnOf: 'ref:travel:plan?' });
   assert.equal(act('updatePlan').effect, 'write');
   assert.deepEqual(act('updatePlan').takes, act('acceptSuggestion').takes);
   for (const name of ['acceptSuggestion', 'updatePlan']) for (const f of ['airline', 'number', 'terminal', 'gate', 'seat', 'class', 'reference', 'cost', 'travellers']) assert.match(act(name).inputHints.object, new RegExp(f), `${name}: ${f}`);
@@ -259,6 +259,31 @@ await test('the manifest: updatePlan, the object hint names the flight fields, w
   const agentActions = m.actions.provides.filter((a) => !a.local && a.effect !== 'delete').map((a) => a.name).sort();
   assert.deepEqual(agentActions, ['acceptSuggestion', 'addStop', 'addToDay', 'setStopPlace', 'updatePlan']);
   for (const name of agentActions) assert.match(lib, new RegExp(`\\n    ${name}\\(input, ctx\\) \\{`), `${name} is a handler in the library`);
+});
+
+await test('updatePlan returnOf: links a return to its outbound as one booking, unlinks with "", and keeps the page\'s rule', async () => {
+  const rows = { 'plan:f1': { ...FLIGHT, estimate: 300, paidBy: 'u1' }, 'plan:b1': { ...FLIGHT, title: 'Back', date: '2026-10-03', confirm: 'XYZ', estimate: 50, paidBy: 'u2', order: 1100 }, 'plan:c1': { kind: 'journey', mode: 'car', title: 'Rental', date: '2026-10-01', category: 'travel', order: 1200, by: 'Ann' }, 'plan:s1': { ...NOTE_STOP } };
+  const w = world(rows);
+  const linked = await same('updatePlan', { entry: entry('b1'), returnOf: entry('f1') }, w);
+  const v = written(linked, 'plan:b1');
+  assert.deepEqual([v.legOf, v.confirm, v.cost, v.estimate, v.paidBy], ['f1', '', null, null, ''], 'the outbound holds the booking');
+  assert.equal(written(linked, 'plan:f1'), undefined, 'the outbound is left as it is');
+  const back = { ...rows, 'plan:b1': { ...rows['plan:b1'], legOf: 'f1' } };
+  const un = await same('updatePlan', { entry: entry('b1'), returnOf: '' }, world(back));
+  assert.equal(written(un, 'plan:b1').legOf, null, 'a "" makes it a one-way journey');
+  await refuses('updatePlan', { entry: entry('c1'), returnOf: entry('f1') }, w, 'Only a journey other than a car can be a return.');
+  await refuses('updatePlan', { entry: entry('b1'), returnOf: entry('c1') }, w, 'Only a journey other than a car can have a return.');
+  await refuses('updatePlan', { entry: entry('b1'), returnOf: entry('b1') }, w, 'An entry cannot be its own return.');
+  await refuses('updatePlan', { entry: entry('s1'), returnOf: entry('f1') }, w, 'Only a journey other than a car can be a return.');
+  await refuses('updatePlan', { entry: entry('b1'), returnOf: entry('zz') }, w, "That outbound isn't on the itinerary any more.");
+  // A leg of a leg: f1 is already a return of x1; b1 cannot be the return of f1. And f1 has a return, so it cannot be one.
+  const chain = { ...rows, 'plan:x1': { ...FLIGHT, title: 'Out', order: 900 }, 'plan:f1': { ...rows['plan:f1'], legOf: 'x1' } };
+  await refuses('updatePlan', { entry: entry('b1'), returnOf: entry('f1') }, world(chain), 'That journey is itself a return, so it cannot have one.');
+  const hasLeg = { ...rows, 'plan:b1': { ...rows['plan:b1'], legOf: 'f1' } };
+  await refuses('updatePlan', { entry: entry('f1'), returnOf: entry('c1') }, world(hasLeg), 'Only a journey other than a car can have a return.');
+  await refuses('updatePlan', { entry: entry('f1'), returnOf: entry('s1') }, world(hasLeg), 'Only a journey other than a car can have a return.');
+  const x = { ...hasLeg, 'plan:x1': { ...FLIGHT, title: 'Out', order: 900 } };
+  await refuses('updatePlan', { entry: entry('f1'), returnOf: entry('x1') }, world(x), 'That entry has a return of its own, so it cannot be a return. Unlink that one first.');
 });
 
 if (!process.exitCode) console.log(`check-travel-actions: OK (${n} tests)`);

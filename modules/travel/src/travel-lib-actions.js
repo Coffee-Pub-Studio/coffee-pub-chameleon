@@ -281,6 +281,14 @@
         const at = actWithPlace({ kind, address: patch.address !== undefined ? patch.address : item.address }, input.placeRef, ctx);
         Object.assign(patch, { placeRef: at.placeRef, place: at.place, ...(at.address ? { address: at.address } : {}) });
       }
+      if (input.returnOf !== undefined && input.returnOf !== null) {
+        const outId = input.returnOf === '' ? '' : (actEntry(plan, input.returnOf, ctx, "That outbound isn't on the itinerary any more.")).id;
+        if (outId || item.legOf) {
+          const link = returnLinkPatch([...plan.items.values()], { ...item, ...patch, kind }, outId);
+          if (link.error) throw new Error(link.error);
+          Object.assign(patch, link.patch);
+        }
+      }
       if (!Object.keys(patch).length) throw new Error('Say what to change: a title, a day, a time, the notes, the cost, a place, or an "object" with its details. Send "" to clear the time, minutes, cost or notes.');
       // The editor's checks for what it would save.
       const nextKind = patch.kind || item.kind;
