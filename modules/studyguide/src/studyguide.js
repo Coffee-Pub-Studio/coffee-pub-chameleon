@@ -203,9 +203,8 @@
   })));
   let showing = 'all'; // Filters, Show: all, deck or test
   const listBox = document.createElement('div');
-  listBox.className = 'sheet';
-  listBox.append(document.createElement('div'));
-  const list = host.ui.objectList(listBox.firstChild, {
+  listBox.className = 'wide';
+  const list = host.ui.objectList(listBox, {
     label: 'study',
     looks: ['list', 'thumbs'],
     groups: [{ id: 'type', label: 'Type', of: (o) => [{ id: o.kind, label: Label(o.kind, true), order: TYPES.indexOf(o.kind) }] }, 'alpha', 'tag', 'author', 'date'],
