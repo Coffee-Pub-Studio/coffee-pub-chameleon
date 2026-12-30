@@ -1,7 +1,7 @@
 {
   "id": "studyguide",
   "name": "Study Guide",
-  "version": "0.2.9",
+  "version": "0.2.10",
   "icon": "graduation-cap",
   "color": "teal",
   "description": "Flash cards and practice tests for each {space}, written by hand or drafted by an agent.",
@@ -134,6 +134,16 @@
           "score": { "type": "number", "min": 0, "max": 250 },
           "total": { "type": "number", "min": 0, "max": 250 },
           "at": { "type": "number" }
+        }
+      },
+      {
+        "key": "retest:{test}:{person}",
+        "personName": "name",
+        "need": "study",
+        "parent": "test:{test}",
+        "fields": {
+          "attempt": { "type": "string", "required": true, "maxLength": 64 },
+          "right": { "type": "array", "required": true, "maxLength": 250, "of": "string", "unique": true }
         }
       }
     ]

@@ -170,5 +170,15 @@
     });
     return fits && Number.isInteger(run.position) && run.position >= 0 && run.position < questions.length && run.position <= run.answers.length ? run : null;
   }
+  // What a person still has to look at again: the questions wrong in their last finished go (`last`, with its `n`), less the ones
+  // they got right since. `retest` counts only for the go it names, so finishing the test again starts a fresh list.
+  function sgMissed(questions, last, retest) {
+    if (!last || !Array.isArray(last.answers)) return [];
+    const since = retest && retest.attempt === last.n && Array.isArray(retest.right) ? retest.right : [];
+    return (questions || []).filter((q, i) => last.answers[i] !== q.right && !since.includes(q.id));
+  }
+  // What is stored once question `id` is got right in a retest.
+  const sgRetested = (last, retest, id) => ({ attempt: last.n, right: [...new Set([...(retest && retest.attempt === last.n && Array.isArray(retest.right) ? retest.right : []), id])] });
+
   // A run's answers in the test's own order (what an attempt holds); -1 where there is none.
   const sgWritten = (questions, run) => questions.map((q) => { const a = run.answers[run.order.indexOf(q.id)]; return a === undefined ? -1 : a; });

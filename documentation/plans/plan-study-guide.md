@@ -370,7 +370,7 @@ The two earlier questions are closed (decisions 13 and 14). What is still open d
 
 ## Next: retest only what you missed (2026-12-30)
 
-**Status:** the three main choices are Thomas's, 2026-12-30 (decisions 18 to 20). The rest is the planner's lean, and nothing is built. It waits for his go. The issue is #2125, from his question on 2026-12-29 about how someone learns beyond reading: study again only the cards marked not known, and retest only the questions they got wrong. What this section says about today was read in the code of Study Guide 0.2.7.
+**Status:** the three main choices are Thomas's, 2026-12-30 (decisions 18 to 20). The rest is the planner's lean. Thomas gave his go on 2026-12-30, and step 1 is a try build, Study Guide 0.2.10; step 2 is not done. The issue is #2125, from his question on 2026-12-29 about how someone learns beyond reading: study again only the cards marked not known, and retest only the questions they got wrong. What this section says about today was read in the code of Study Guide 0.2.7.
 
 ### What it is today
 
