@@ -32,7 +32,8 @@
   }
 
   // A flash card with no `style` has two sides of words. `picture` shows a picture of the Vault, held as { module, id } (the file
-  // stays in the Vault), and its words on the front are optional.
+  // stays in the Vault), and its words on the front are optional. `choice` is a question on the front with its `choices` and the
+  // place of the `right` one, as a test's question has them; its back is why, and optional, and it may have a picture too.
   const sgPictureOf = (v) => (v && /^[a-z][a-z0-9-]{1,31}$/.test(v.module) && /^[A-Za-z0-9_-]{1,64}$/.test(v.id) ? { module: v.module, id: v.id } : null);
   const sgPointer = (picture, space) => ({ module: picture.module, kind: 'file', id: picture.id, scope: 'space', space });
   // The different pictures of a deck, each once.
@@ -46,8 +47,14 @@
   function sgPair(entry, n) {
     const e = entry && typeof entry === 'object' ? entry : {};
     const style = e.style || '';
-    if (style && style !== 'picture') throw new Error(`Number ${n} has a style that isn't one of these: picture.`);
+    if (style && style !== 'picture' && style !== 'choice') throw new Error(`Number ${n} has a style that isn't one of these: picture, choice.`);
+    if (!style && e.choices) throw new Error(`Number ${n} has choices, so it needs "style": "choice".`);
     const picture = style ? sgPictureOf(e.picture) : null;
+    if (style === 'choice') {
+      const why = sgClean(e.back);
+      if (why.length > SG_LIMITS.back) throw new Error(`The back of number ${n} can be ${SG_LIMITS.back} letters at most.`);
+      return { style, ...(picture ? { picture } : {}), front: sgText(e.front, SG_LIMITS.front, `Number ${n} has no front.`, `The front of number ${n}`), ...sgChoices(e, `number ${n}`), back: why };
+    }
     if (style && !picture) throw new Error(`Number ${n} has no picture.`);
     return {
       ...(picture ? { style, picture } : {}),
@@ -56,15 +63,22 @@
     };
   }
 
-  // `right` is the exact words of one choice, or its place counted from 0 (what is stored).
+  // The choices of a question or of a flash card, `what` ("question 3", "number 3"). `right` is the exact words of one choice, or
+  // its place counted from 0 (what is stored).
+  function sgChoices(e, what) {
+    const What = what[0].toUpperCase() + what.slice(1);
+    const choices = (Array.isArray(e.choices) ? e.choices : []).map((c) => sgText(typeof c === 'number' ? String(c) : c, SG_LIMITS.choice, `${What} has an empty choice.`, `A choice in ${what}`));
+    if (choices.length < SG_LIMITS.minChoices || choices.length > SG_LIMITS.maxChoices) throw new Error(`${What} needs ${SG_LIMITS.minChoices} to ${SG_LIMITS.maxChoices} choices.`);
+    if (new Set(choices.map((c) => c.toLowerCase())).size !== choices.length) throw new Error(`${What} has the same choice twice.`);
+    const right = Number.isInteger(e.right) ? e.right : choices.findIndex((c) => c.toLowerCase() === sgClean(String(e.right === undefined ? '' : e.right)).toLowerCase());
+    if (right < 0 || right >= choices.length) throw new Error(typeof e.right === 'number' ? `Mark the right choice for ${what}.` : `${What} needs "right": the exact words of one of its choices.`);
+    return { choices, right };
+  }
+
   function sgQuestion(entry, n) {
     const e = entry && typeof entry === 'object' ? entry : {};
     const ask = sgText(e.ask, SG_LIMITS.ask, `Question ${n} has no words.`, `Question ${n}`);
-    const choices = (Array.isArray(e.choices) ? e.choices : []).map((c) => sgText(typeof c === 'number' ? String(c) : c, SG_LIMITS.choice, `Question ${n} has an empty choice.`, `A choice in question ${n}`));
-    if (choices.length < SG_LIMITS.minChoices || choices.length > SG_LIMITS.maxChoices) throw new Error(`Question ${n} needs ${SG_LIMITS.minChoices} to ${SG_LIMITS.maxChoices} choices.`);
-    if (new Set(choices.map((c) => c.toLowerCase())).size !== choices.length) throw new Error(`Question ${n} has the same choice twice.`);
-    const right = Number.isInteger(e.right) ? e.right : choices.findIndex((c) => c.toLowerCase() === sgClean(String(e.right === undefined ? '' : e.right)).toLowerCase());
-    if (right < 0 || right >= choices.length) throw new Error(typeof e.right === 'number' ? `Mark the right choice for question ${n}.` : `Question ${n} needs "right": the exact words of one of its choices.`);
+    const { choices, right } = sgChoices(e, `question ${n}`);
     const why = sgClean(e.why);
     if (why.length > SG_LIMITS.why) throw new Error(`The reason in question ${n} can be ${SG_LIMITS.why} letters at most.`);
     return { ask, choices, right, why };
