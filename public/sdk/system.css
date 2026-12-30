@@ -7705,7 +7705,8 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
      .sdk-choice-row                  the row (a <label> around the input and the words)
      .sdk-choice-text, -label, -desc  the words
      .sdk-choice-list                 a group of rows, 4px apart
-     .sdk-choice-boxed                the boxed row: a card row with a hairline, ONLY where each option has a description
+     .sdk-choice-boxed                the boxed row: a card row with a hairline, ONLY where each option has a description, or where an option is one of
+                                      a few answers to pick between on a page (Study Guide's test question: a boxed row with no description)
    A switch row is a row whose input is .sdk-switch: the switch on the left, then the words, in every settings row (Thomas, 2026-12-20); the
    description hangs under the label, beside the switch. On or off is the switch, so the row takes no fill.
    Two to six short options as one control are the segmented switch (.mf-switch, the Tabs block), not a row. */
