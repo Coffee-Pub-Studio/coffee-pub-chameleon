@@ -110,7 +110,7 @@ list.set(objects); list.show(true); list.refresh(); list.destroy();
 
 - Its list is drawn by the piece. `DL_GROUPS`, `dlCleanGroup`, `dlDateGroup`, `dlGroupDocs`, `DL_LISTVIEWS`, `dlCleanListView`, the two browser keys and the list's own CSS are removed. No copy is left.
 - It keeps its page thumbnail, the excerpt, who is editing now, the lock words, the trash with Restore and Delete for good, and the storage words in the line under the list.
-- It looks and works as it does today, apart from the "Showing" words. A person's remembered choice is lost once, since the browser key is new; the product is not released, so nothing is carried over.
+- It works as it does today, apart from the "Showing" words, and looks the same but for small differences where its hand-drawn row becomes the shared one; those are shown on the pull request. A person's remembered choice is lost once, since the browser key is new; the product is not released, so nothing is carried over.
 
 ### Study Guide
 
@@ -164,13 +164,14 @@ The Calendar, the Itinerary, Maps and Project draw by day, place or column, so t
 
 ## Reuse check
 
-The kinds are those of `CLAUDE.md`: 1 use it, 2 extend core once and move the copies onto it, 3 build it in the module.
+The kinds are those of `CLAUDE.md`: 1 use it, 2 extend core once and move the copies onto it, 3 build it in the module. Shared pieces are mandatory (Thomas, 2026-12-23): once the object list is in the Design System, a module that shows such a list uses the piece itself, never its look alone. Where a module needs more, the piece is extended.
 
 | Piece | Core has | Kind |
 |---|---|---|
 | The switches, search, Filters, the "...", icons | `host.ui.viewSwitch`, `host.toolbar.set`, `host.ui.moreButton`, `host.menu.show` | 1 |
 | Matching the search; tag chips, counts and matching | `host.util.text`, `host.tags` | 1 |
-| Row and heading looks | `.sdk-row`, `.sdk-list`, `.sdk-group-head`, `.sdk-group-count` | 1 for the row; 2 for a heading that folds (Documents' copy moves) |
+| Rows | the shared row, `.sdk-row` in `.sdk-list`; Documents draws its own `.row` by hand | 1: the piece draws the shared row, and Documents' own goes |
+| Headings | the shared group heading, `.sdk-group-head` with `.sdk-group-count`; it does not fold | 2: it gains a folding form, and Documents' copy goes |
 | Grouping and its order | nothing; Documents has it | 2: Documents, Study Guide and Whiteboard use it |
 | The thumbnail grid and frame | nothing; Documents has it, the Vault and Research have their own | 2: Documents moves now, the others can later |
 | Remembering the look and grouping | nothing shared; each module has its own | 2: Documents moves now |
@@ -186,7 +187,7 @@ The kinds are those of `CLAUDE.md`: 1 use it, 2 extend core once and move the co
 The same pull request that builds the piece adds:
 
 - **An entry, "Object list"**, in `public/design-system/components-3.js`: the toolbar's order, the list, the thumbnails, a heading open and folded, a pinned heading, nothing yet, nothing matching, and the phone width; light and dark. A working one goes under the live SDK pieces.
-- **A section in `documentation/designsystem/design-theme.md`**: when to use it, the toolbar's order, and the heading's look. Documents' folding heading is plain strong text with a caret, while the shared `.sdk-group-head` is small grey capitals. **Lean:** the folding one looks as in Documents, and the plain one stays as it is.
+- **A section in `documentation/designsystem/design-theme.md`**: when to use it, the toolbar's order, and the heading's look. Documents' folding heading is plain strong text with a caret, while the shared `.sdk-group-head` is small grey capitals. **Lean:** the shared heading gains a folding form that looks as in Documents, and the plain one stays as it is.
 - **The Study Guide entry** is updated when Study Guide moves. The Whiteboard's board picture is added to the Object list entry when it is built. A module agent may not edit those pages, so the project manager's experience-design builder does it with that step.
 
 `documentation/api/api-module-sdk.md` gets the call, as it did for the tag rules.
