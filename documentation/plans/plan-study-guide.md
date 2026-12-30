@@ -263,7 +263,7 @@ Decisions 8, 9 and 10 set what it does; this is how it reads.
 - **Choices in a deck:** a multiple-choice card's choices shuffle each time it is shown, as in a test (decision 16).
 - **Not decided:** nothing here concerns tags or an agent.
 
-**Later (not decided, nothing proposed).** #2125 (retest only what I missed) and #2126 (spaced repetition) are filed as issues. Both would read the same per-person record, so they are noted here and left alone.
+**Later.** #2125 (retest only what I missed) has its own section now, "Next: retest only what you missed". #2126 (spaced repetition) is filed as an issue; nothing is decided or proposed for it.
 
 ### Tags (#2118)
 
@@ -367,3 +367,68 @@ Steps 2, 4 and 5 change `module.json` (`guards`, `tags`, `actions`), which the m
 The two earlier questions are closed (decisions 13 and 14). What is still open does not block step 2; each is settled by the time its step starts.
 
 1. **When does the internal option's timing come?** The same question as "Open question" above; it blocks nothing here.
+
+## Next: retest only what you missed (2026-12-30)
+
+**Status:** the three main choices are Thomas's, 2026-12-30 (decisions 18 to 20). The rest is the planner's lean, and nothing is built. It waits for his go. The issue is #2125, from his question on 2026-12-29 about how someone learns beyond reading: study again only the cards marked not known, and retest only the questions they got wrong. What this section says about today was read in the code of Study Guide 0.2.7.
+
+### What it is today
+
+- **A deck already does its half.** **Continue** skips the cards the person knows, and a card marked **Still learning** comes round again until it is known (`sgNextAt` in `studyguide-lib.js`). Cards not reached yet are mixed in with them.
+- **A test does not.** The result lists the wrong answers under **Look at these again**, but the only way to be asked them again is **Try again**, which asks every question. Once the person leaves the result, the list is gone from view.
+- The wrong answers are already saved: each `attempt:{test}:{person}:{n}` holds the answer to every question, in the test's own order.
+
+### Decisions on the retest
+
+18. **Decks stay as they are** (Thomas, 2026-12-30). Reason: nothing marked **Still learning** is lost today, and the deck's page stays simple. This plan covers tests only.
+19. **A question leaves the missed list once the person gets it right** (Thomas, 2026-12-30). Finishing the whole test again makes a fresh list. Reason: the list shrinks as they learn, instead of asking again what they have since got right.
+20. **Going over the missed questions is practice, not a score** (Thomas, 2026-12-30). Reason: finished scores stay whole tests only, so they can be compared, and practising never looks like a bad or an easy score.
+
+### What a person does
+
+Everything in this part is a lean.
+
+- **Where it starts.** A **Retest missed** button is on the result, and on the test's page while anything is missed. It is the main button in both places; **Try again** (on the result) and **Start** (on the test's page) stay beside it. The test's page says how many are left, such as "6 to look at again", next to the last score. With nothing missed there is no button.
+- **An unfinished test comes first.** While the person is partway through the whole test, **Continue** stays the main button and **Retest missed** sits after it. The two do not touch each other.
+- **Going through them.** One question at a time on the page a test uses now, with the questions and their choices shuffled, and right or wrong straight after each answer. The top says how many are to go.
+- **Each missed question is asked once in a go.** A wrong one stays on the list for the next go. Asking it again straight away would test whether they remember the answer they just read.
+- **The end.** It says how many they got right and how many are left. With some left, the main button is **Go again**; with none left, it is **Take the whole test**. Both ends have **Back to the test**.
+- **Leaving partway loses nothing.** Each right answer is saved as it is given, so the button comes back with what is left. There is no place to continue from.
+- **Start over** clears the unfinished test only, as it does now (decision 3). The missed list stays.
+
+### The contract for the retest
+
+One new record for each learner and test:
+
+| Key | Fields | Written |
+|---|---|---|
+| `retest:{test}:{person}` | `attempt`, the `{n}` of the finished test it belongs to; `right`, the ids of the questions got right since; `name` | after each right answer in a retest |
+
+- **The missed list is worked out, not stored:** the questions wrong in the person's latest finished attempt, less the ones in `right` when `attempt` names that same attempt. A newer finished test therefore starts a fresh list by itself, with nothing to clear, and tests finished before this is built have a list from the first day.
+- **The rule in the manifest's `guards`** follows the one for `run`: `personName` is `name`, `need` is `study`, `parent` is `test:{test}`; `attempt` is required text, and `right` is a required list of text, up to 250, no entry twice. Only the learner writes their own, and deleting the test deletes it.
+- **It holds nothing new still.** A test's questions already cannot change once someone has finished it, and there is no retest before that.
+- **Nothing is written to `attempt` or `run`,** so the finished scores, the last score in the list and **Your best so far** do not move.
+- **An agent** gets no new action. Like a run, the record is space data, so an agent that may read the module can read it (decision 4).
+- The page shows nobody else's missed list.
+
+### Reuse check for the retest
+
+| Piece | What there is | Kind |
+|---|---|---|
+| The question, its choices, right or wrong, the progress bar | the module's own test page and core's `.sdk-choice-boxed` and `.sdk-progress` | 1 |
+| Saving, and who may write | `host.storage` and the manifest's `guards` | 1 |
+| Shuffling | the module's `sgShuffle` | 1 |
+| Working out what was missed | nothing in core: Polls has votes, not right answers, and no other module asks questions with one right answer | 3 |
+
+No core change. The Study Guide entry in the Design System gains the button on the test's page and the retest's end page. That is outside the module agent's fence, so the project manager's builder adds it.
+
+### Steps for the retest
+
+1. **Retest missed in tests** (#2125), as one try build, with the user guide's words on tests. *Module agent.* It adds one rule to `guards` in `module.json`. Decision 14 names the views, tags and card styles steps only, so Thomas's go for this step also allows that edit.
+2. **The Design System's Study Guide entry.** *Project manager's builder.*
+
+**Verify.** By a tool, in the module's own tests: the list from the latest attempt; a right answer taking a question off and a wrong one leaving it; a newer attempt making a fresh list; an attempt saved before this build having a list; no attempt written by a retest; another person's record refused, and more than 250 ids refused. By hand in a browser: a retest from the result and from the test's page, left halfway and opened again, down to none left, and beside an unfinished test, at 390 and 1280 wide, light and dark. Only Thomas can check it on his daughter's phone. No call is involved.
+
+### Open for the retest
+
+Nothing blocks the build but his go. He can change any lean above when he gives it, or after trying it.
