@@ -54,7 +54,7 @@
 
   // The page's icons, fetched once as inline SVG since it builds its markup from strings.
   const icons = new Map();
-  await Promise.all(['clone', 'list-check', 'circle-check', 'circle-half-stroke', 'circle-xmark', 'play', 'shuffle', 'rotate', 'rotate-left', 'rotate-right', 'check', 'xmark', 'arrow-right', 'arrow-left', 'pen', 'trash', 'magnifying-glass', 'graduation-cap', 'image', 'tags']
+  await Promise.all(['clone', 'list-check', 'circle-check', 'circle-half-stroke', 'circle-xmark', 'play', 'shuffle', 'rotate', 'rotate-left', 'rotate-right', 'check', 'xmark', 'arrow-right', 'arrow-left', 'pen', 'trash', 'magnifying-glass', 'graduation-cap', 'image']
     .map((name) => host.ui.icon(name).then((svg) => icons.set(name, svg)).catch(() => {})));
   const ic = (name) => `<span class="ic" aria-hidden="true">${icons.get(name) || ''}</span>`;
 
@@ -213,7 +213,7 @@
     return `<div class="sheet">${html || (words || tagged.length ? emptyHtml('magnifying-glass', 'Nothing matches', `Clear the ${words ? 'search' : 'tags in Filters'} to see more.`) : emptyHtml(show === 'deck' ? 'clone' : 'list-check', `No ${label(show, { many: true })} yet`, 'Choose All to see the rest.'))}</div>`;
   }
 
-  const headHtml = (kind, v) => `<div class="head"><p class="quiet">${esc(Label(kind))}, ${esc(countWords(kind, v))}</p><h1 class="title" tabindex="-1">${esc(v.title)}</h1>${v.source ? '<div data-source></div>' : ''}${mayChange(v) || tagsOf(v).length ? `<div class="tags" data-tags="${kind}:${esc(v.id)}"></div>` : ''}</div>`;
+  const headHtml = (kind, v) => `<div class="head"><p class="quiet">${esc(Label(kind))}, ${esc(countWords(kind, v))}</p><h1 class="title" tabindex="-1">${esc(v.title)}</h1>${v.source ? '<div data-source></div>' : ''}<div class="tags" data-tags="${kind}:${esc(v.id)}"></div></div>`;
   const standingHtml = (words, bar, text, buttons) => `<section class="standing" aria-label="How far you are"><div class="reach"><p class="reach-words">${esc(words)}</p>${bar}<p class="quiet">${esc(text)}</p></div><div class="actions">${buttons}</div></section>`;
   // A draft: read below in full with its answers, then approved or deleted.
   const waitingHtml = (v) => standingHtml('Waiting for you', '', `Made by ${v.by || 'someone'}. Only people who approve can see it until you do.`, btnHtml('approve', 'Approve', 'check', 'btn-primary') + btnHtml('edit', 'Edit', 'pen') + btnHtml('delete', 'Delete', 'trash', 'btn-danger'));
@@ -369,11 +369,7 @@
 
   // --- tags (host.tags, the space's shared list): ids kept on the deck or test itself ---
 
-  const tagButton = document.createElement('button'); // one element, so the picker stays under it when the page is drawn again
-  tagButton.type = 'button';
-  tagButton.className = 'btn btn-small';
-  tagButton.dataset.do = 'tags';
-  tagButton.innerHTML = `${ic('tags')}<span>Tags</span>`;
+  let tagButton = null; // the shared toolbar button, there while a deck's or test's page is open to someone who may change it
   let tagPicker = null;
   let ticks = []; // what the picker shows ticked; a change is counted from it, so what someone else did meanwhile is not undone
   let tagsSaving = 0;
@@ -390,16 +386,21 @@
       const cut = at.dataset.tags.indexOf(':');
       const x = storeOf(at.dataset.tags.slice(0, cut)).get(at.dataset.tags.slice(cut + 1));
       if (!x) continue;
-      at.replaceChildren(...tagsOf(x.value).map((id) => host.tags.chip(id)).filter(Boolean), ...(open && mayChange(x.value) ? [tagButton] : []));
+      at.replaceChildren(...tagsOf(x.value).map((id) => host.tags.chip(id)).filter(Boolean));
     }
   }
   function closeTags() { if (tagPicker) { tagPicker.close(); tagPicker = null; } }
-  function pickTags() {
+  // The toolbar button has no element here, so the picker opens under an invisible point at its left edge, as in Documents.
+  function pickTags(e) {
     const x = current();
     if (!x || !mayChange(x.value)) return;
     const { kind, id } = open;
+    const box = host.rootElement.getBoundingClientRect();
+    const at = $('tag-anchor');
+    at.style.left = `${box.left + (e && Number.isFinite(e.x) ? e.x : 0)}px`;
+    at.style.top = `${box.top}px`;
     ticks = tagsOf(x.value);
-    tagPicker = host.tags.picker(tagButton, { selected: ticks, max: host.tags.max, onChange: (ids) => changeTags(kind, id, ids) });
+    tagPicker = host.tags.picker(at, { selected: ticks, max: host.tags.max, onChange: (ids) => changeTags(kind, id, ids) });
   }
   // The ticks as a change on what is stored now, one at a time, so a tag someone else put on is kept.
   function changeTags(kind, id, ids) {
@@ -491,6 +492,9 @@
         options: [{ id: 'all', label: 'All', icon: 'layer-group' }, { id: 'deck', label: Label('deck', true), icon: 'clone' }, { id: 'test', label: Label('test', true), icon: 'list-check' }],
       });
     } else if (!listing && showSwitch) { showSwitch.destroy(); showSwitch = null; }
+    const tagging = Boolean(open && !session && mayChange(current().value));
+    if (tagging && !tagButton) tagButton = host.ui.toolbarButton({ id: 'tags', label: 'Tags', icon: 'tags', iconOnly: true, onClick: pickTags });
+    else if (!tagging && tagButton) { closeTags(); tagButton.destroy(); tagButton = null; }
     const words = `Search ${label('deck', { many: true })} and ${label('test', { many: true })}`;
     const tools = listing ? [{ type: 'search', id: 'search', value: find, placeholder: 'Search', label: words }] : [];
     if (listing) {
@@ -498,7 +502,7 @@
       const counts = host.tags.counts([...all.deck, ...all.test].map((v) => v.tags || []));
       for (const id of tagged) if (!counts.has(id)) counts.set(id, 0);
       const options = host.tags.filterOptions(counts).map((o) => ({ ...o, on: tagged.includes(o.id) }));
-      if (options.length) tools.push({ type: 'chips', id: 'tags', label: 'Tags', options });
+      if (options.length) tools.push({ type: 'chips', id: 'tag-filter', label: 'Tags', options });
     }
     if (JSON.stringify(tools) !== toolbarWas) { toolbarWas = JSON.stringify(tools); host.toolbar.set(tools).catch(() => {}); }
 
@@ -508,7 +512,7 @@
     host.status.set(!total ? [] : shown < total ? [{ text: `Showing ${shown} of ${total}` }] : counts).catch(() => {});
   }
   host.on('toolbar', (e) => { if (e.id === 'search' && String(e.value || '') !== find) { find = String(e.value || ''); render(); }
-    else if (e.id === 'tags' && typeof e.value === 'string') { tagged = e.on ? [...new Set([...tagged, e.value])] : tagged.filter((t) => t !== e.value); render(); } });
+    else if (e.id === 'tag-filter' && typeof e.value === 'string') { tagged = e.on ? [...new Set([...tagged, e.value])] : tagged.filter((t) => t !== e.value); render(); } });
   host.on('header', (e) => {
     if (e.id === 'back') back();
     else if (!open) return;
@@ -928,7 +932,6 @@
     yes: () => answer(true),
     next,
     approve,
-    tags: pickTags,
     edit: () => openEditor(open.kind, current()),
     delete: remove,
   };

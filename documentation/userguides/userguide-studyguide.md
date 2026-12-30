@@ -2,7 +2,7 @@
 
 **Audience:** a learner using Study Guide in a Coffee Pub Chameleon space, a parent or teacher who makes or approves what they study, and an owner setting it up.
 
-Study Guide helps someone learn with decks of flash cards and tests. You can write them yourself, or ask an agent such as Claude to make them from notes or a worksheet. This page describes version 0.2.3.
+Study Guide helps someone learn with decks of flash cards and tests. You can write them yourself, or ask an agent such as Claude to make them from notes or a worksheet. This page describes version 0.2.4.
 
 ## Set it up (owner)
 
@@ -133,7 +133,7 @@ Each flash card has two more buttons, and one deck can mix every kind:
 
 Tags group decks and tests, such as `road-signs` or `week-1`. They are the space's shared tags, the same ones [Documents](userguide-documents.md) uses.
 
-- **To tag one,** open its page and choose **Tags**. Tick the ones you want, or type a new name to make a tag. You can tag what you may change, up to 8 tags on each deck or test.
+- **To tag one,** open its page and choose **Tags** in the toolbar. Tick the ones you want, or type a new name to make a tag. You can tag what you may change, up to 8 tags on each deck or test.
 - **To find by tag,** open **Filters** above the list. If you choose two tags, you see only what has both.
 - **An agent** can use only tags the space already has, and only on what it made. It can do so after you approve it. An owner or a moderator can undo that for 7 days (see [Agents](userguide-agents.md)).
 
