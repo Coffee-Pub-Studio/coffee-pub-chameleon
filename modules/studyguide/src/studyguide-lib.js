@@ -2,7 +2,7 @@
   // questions from JSON, and the order a deck is studied in. No page in it: the page, the server's runner and the module's
   // test all use it. A throw is the refusal; its message is the sentence the asker reads.
 
-  const SG_LIMITS = { title: 120, pairs: 250, front: 200, back: 400, questions: 250, ask: 300, choice: 150, why: 300, minChoices: 2, maxChoices: 5 };
+  const SG_LIMITS = { title: 120, pairs: 250, front: 200, back: 400, questions: 250, ask: 300, choice: 150, why: 300, minChoices: 2, maxChoices: 5, links: 20 }; // links: what one deck may point at (server/module-links.js)
 
   const sgClean = (v) => (typeof v === 'string' ? v : '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ').replace(/[ \t]+/g, ' ').trim();
 
@@ -31,10 +31,27 @@
     return data;
   }
 
+  // A flash card with no `style` has two sides of words. `picture` shows a picture of the Vault, held as { module, id } (the file
+  // stays in the Vault), and its words on the front are optional.
+  const sgPictureOf = (v) => (v && /^[a-z][a-z0-9-]{1,31}$/.test(v.module) && /^[A-Za-z0-9_-]{1,64}$/.test(v.id) ? { module: v.module, id: v.id } : null);
+  const sgPointer = (picture, space) => ({ module: picture.module, kind: 'file', id: picture.id, scope: 'space', space });
+  // The different pictures of a deck, each once.
+  const sgPictures = (pairs) => [...new Map((pairs || []).map((p) => sgPictureOf(p.picture)).filter(Boolean).map((p) => [`${p.module}|${p.id}`, p])).values()];
+  // A deck is linked to its pictures and to what it was made from, and one object holds so many links.
+  function sgPicturesFit(pairs, source) {
+    const most = SG_LIMITS.links - (source ? 1 : 0);
+    if (sgPictures(pairs).length > most) throw new Error(`A deck can hold ${most} different pictures at most. Put the rest in another deck.`);
+  }
+
   function sgPair(entry, n) {
     const e = entry && typeof entry === 'object' ? entry : {};
+    const style = e.style || '';
+    if (style && style !== 'picture') throw new Error(`Number ${n} has a style that isn't one of these: picture.`);
+    const picture = style ? sgPictureOf(e.picture) : null;
+    if (style && !picture) throw new Error(`Number ${n} has no picture.`);
     return {
-      front: sgText(e.front, SG_LIMITS.front, `Number ${n} has no front.`, `The front of number ${n}`),
+      ...(picture ? { style, picture } : {}),
+      front: picture && !sgClean(e.front) ? '' : sgText(e.front, SG_LIMITS.front, `Number ${n} has no front.`, `The front of number ${n}`),
       back: sgText(e.back, SG_LIMITS.back, `Number ${n} has no back.`, `The back of number ${n}`),
     };
   }

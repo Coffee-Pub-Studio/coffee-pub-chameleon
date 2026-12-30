@@ -45,6 +45,7 @@
     return;
   }
   const me = info.user.key;
+  const spaceId = String((info.context && info.context.spaceId) || '');
   const canStudy = host.can('study');
   const canCreate = host.can('create');
   const canApprove = host.can('approve');
@@ -53,7 +54,7 @@
 
   // The page's icons, fetched once as inline SVG since it builds its markup from strings.
   const icons = new Map();
-  await Promise.all(['clone', 'list-check', 'circle-check', 'circle-half-stroke', 'circle-xmark', 'play', 'shuffle', 'rotate', 'rotate-left', 'rotate-right', 'check', 'xmark', 'arrow-right', 'arrow-left', 'pen', 'trash', 'magnifying-glass', 'graduation-cap']
+  await Promise.all(['clone', 'list-check', 'circle-check', 'circle-half-stroke', 'circle-xmark', 'play', 'shuffle', 'rotate', 'rotate-left', 'rotate-right', 'check', 'xmark', 'arrow-right', 'arrow-left', 'pen', 'trash', 'magnifying-glass', 'graduation-cap', 'image']
     .map((name) => host.ui.icon(name).then((svg) => icons.set(name, svg)).catch(() => {})));
   const ic = (name) => `<span class="ic" aria-hidden="true">${icons.get(name) || ''}</span>`;
 
@@ -172,6 +173,8 @@
   // --- drawing ----------------------------------------------------------------
 
   const barHtml = (done, total, name) => `<span class="sdk-progress sdk-progress-sm" role="progressbar" aria-label="${esc(name)}" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}" data-pct="${total ? Math.round((done / total) * 100) : 0}"><span class="sdk-progress-fill"></span></span>`;
+  // A picture of the Vault, filled in once the page is drawn (drawPictures).
+  const picHtml = (p, cls) => { const at = sgPictureOf(p.picture); return at ? `<span class="pic ${cls}" data-module="${esc(at.module)}" data-id="${esc(at.id)}"></span>` : ''; };
   const btnHtml = (action, words, icon, role = '', after = false) => `<button type="button" class="btn ${role}" data-do="${action}">${after ? '' : ic(icon)}<span>${esc(words)}</span>${after ? ic(icon) : ''}</button>`;
 
   // How far this person is, for the list: words, and a bar while they are partway.
@@ -229,7 +232,7 @@
     const mark = (p) => { const known = Boolean(seen[p.id] && seen[p.id].known); return `<span class="mark"${known ? ' data-known' : ''}>${ic(known ? 'circle-check' : 'circle-half-stroke')}${known ? 'Known' : 'To learn'}</span>`; };
     const results = [...progress].filter(([k]) => k.startsWith(`${v.id}:`)).map(([, x]) => `<li><b>${esc(x.name || 'Someone')}</b><span>knows ${sgKnown(v.pairs, x)} of ${v.pairs.length}</span></li>`);
     return `<article class="sheet page">${headHtml('deck', v)}${v.draft ? waitingHtml(v) : canStudy ? deckStanding(v) : ''}
-      <section class="part"><h2 class="h2">${esc(Label('flashcard', true))}</h2><ol>${v.pairs.map((p) => `<li class="pair"${seen ? '' : ' data-wide'}><p class="pair-front">${esc(p.front)}</p><p>${esc(p.back)}</p>${seen ? mark(p) : ''}</li>`).join('')}</ol></section>
+      <section class="part"><h2 class="h2">${esc(Label('flashcard', true))}</h2><ol>${v.pairs.map((p) => `<li class="pair"${seen ? '' : ' data-wide'}><div class="pair-front">${picHtml(p, 'pic-small')}${p.front ? `<p>${esc(p.front)}</p>` : ''}</div><p>${esc(p.back)}</p>${seen ? mark(p) : ''}</li>`).join('')}</ol></section>
       ${results.length ? `<section class="part"><h2 class="h2">Results</h2><p class="quiet">Everyone here can see these.</p><ul class="scores">${results.join('')}</ul></section>` : ''}</article>`;
   }
 
@@ -250,7 +253,7 @@
   }
 
   const topHtml = (words, side, done, total) => `<div class="top"><p><b>${esc(words)}</b><span class="quiet">${esc(side)}</span></p>${barHtml(done, total, 'How far you are')}</div>`;
-  const faceHtml = (side, words) => `<span class="face" data-side="${side}">${side === 'back' ? '<span class="side">Answer</span>' : ''}<span class="words"${words.length > 120 ? ' data-long' : ''}>${esc(words)}</span><span class="hint">${ic('rotate')}${side === 'back' ? 'Press to turn back' : 'Press to turn'}</span></span>`;
+  const faceHtml = (side, words, pic = '') => `<span class="face" data-side="${side}">${side === 'back' ? '<span class="side">Answer</span>' : ''}${pic}${words ? `<span class="words"${words.length > 120 ? ' data-long' : ''}>${esc(words)}</span>` : ''}<span class="hint">${ic('rotate')}${side === 'back' ? 'Press to turn back' : 'Press to turn'}</span></span>`;
   const turnedHtml = () => (session.flipped ? btnHtml('no', 'Still learning', 'rotate-left') + btnHtml('yes', 'Knew it', 'check', 'btn-primary') : btnHtml('flip', 'Show answer', 'rotate', 'btn-primary'));
 
   // The place kept is where this person stopped; a deck changed since, or another device, moves it on to the next to learn.
@@ -269,7 +272,7 @@
       return `<article class="sheet page"><div class="outcome"><p class="score"><b>${total}</b> of ${total}</p><h1 class="title" tabindex="-1">You know them all</h1><p>Every ${esc(label('flashcard'))} in ${esc(v.title)}.</p></div><div class="actions">${btnHtml('page', `Back to the ${label('deck')}`, 'arrow-left', 'btn-primary')}${btnHtml('over', 'Start over', 'rotate-left')}</div></article>`;
     }
     return `<div class="study">${topHtml(`${total - known} to go`, `You know ${known} of ${total}`, known, total)}
-      <button type="button" class="flip" data-do="flip" data-face="${session.flipped ? 'back' : 'front'}">${faceHtml('front', pair.front)}${faceHtml('back', pair.back)}</button>
+      <button type="button" class="flip" data-do="flip" data-face="${session.flipped ? 'back' : 'front'}">${faceHtml('front', pair.front, picHtml(pair, 'pic-large'))}${faceHtml('back', pair.back)}</button>
       <div class="actions" id="turned">${turnedHtml()}</div></div>`;
   }
 
@@ -314,6 +317,23 @@
     return session.done ? resultPage(v) : studyTest(v);
   }
 
+  // The host hands over a picture this module links (host.files.src). One that is gone or not theirs to see says so in its place.
+  // Someone else's new deck can arrive a moment before its links do, so "not linked yet" (403) is asked once more.
+  async function drawPicture(at, again = true) {
+    try {
+      const img = document.createElement('img');
+      img.alt = 'Picture';
+      img.src = await host.files.src(sgPointer({ module: at.dataset.module, id: at.dataset.id }, spaceId), { thumb: at.classList.contains('pic-small') });
+      at.replaceChildren(img);
+    } catch (err) {
+      if (err.status === 403 && again) return void setTimeout(() => { if (at.isConnected) drawPicture(at, false); }, 1500);
+      at.dataset.gone = '';
+      at.textContent = err.message;
+    }
+  }
+  const drawPictures = () => { for (const at of $('view').querySelectorAll('.pic')) drawPicture(at); };
+  host.on('library', () => { if (open && $('view').querySelector('.pic')) render(); });
+
   async function drawSource(v) {
     const at = $('view').querySelector('[data-source]');
     if (!at || !v.source || !host.objects) return;
@@ -344,7 +364,7 @@
     const spot = focusSpot();
     $('view').innerHTML = open ? openHtml() : listHtml();
     for (const bar of $('view').querySelectorAll('[data-pct]')) bar.firstElementChild.style.setProperty('--pct', `${bar.dataset.pct}%`);
-    if (open) drawSource(current().value);
+    if (open) { drawSource(current().value); drawPictures(); }
     if (spot) $('view').querySelector(spot)?.focus({ preventScroll: true });
     renderChrome();
   }
@@ -529,11 +549,15 @@
 
   // --- approving, deleting ----------------------------------------------------
 
+  const linksOf = (v) => (v ? [...(v.source ? [v.source] : []), ...sgPictures(v.pairs).map((p) => sgPointer(p, spaceId))] : []);
   async function save(kind, value, version) {
+    const had = linksOf(storeOf(kind).get(value.id)?.value);
     const saved = await host.storage.set(`${kind}:${value.id}`, value, version === undefined ? undefined : { version });
     apply(`${kind}:${value.id}`, saved.value || value, saved.version);
-    // What it was made from stays linked to it, so that object can show it (the server links an agent's own at once).
-    if (value.source && host.objects) host.objects.setLinks(host.objects.make(kind, value.id), [value.source]).catch(() => {});
+    // What it was made from and its pictures stay linked to it, so they can say where they are used (the server links an agent's
+    // own at once). This takes out the link to a picture no longer in it.
+    const links = linksOf(value);
+    if (host.objects && (links.length || had.length)) host.objects.setLinks(host.objects.make(kind, value.id), links).catch(() => {});
   }
   async function approve() {
     const x = current();
@@ -568,6 +592,39 @@
   let editing = null; // { kind, id (null for new), version, locked }
   let opened = null;
 
+  // A flash card's picture in the form: the shared file chip, and one button that adds, changes or takes it out.
+  function pictureField(row, picture, n) {
+    const box = document.createElement('div');
+    box.className = 'entry-picture';
+    const chip = document.createElement('div');
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'btn btn-small';
+    add.innerHTML = `${ic('image')}<span></span>`;
+    const draw = (now) => {
+      row.dataset.picture = now ? JSON.stringify(now) : '';
+      chip.replaceChildren();
+      if (now) host.ui.fileChips(chip, [sgPointer(now, spaceId)], { live: false });
+      chip.hidden = !now;
+      add.lastChild.textContent = now ? 'Remove picture' : 'Add a picture';
+      add.setAttribute('aria-label', `${add.lastChild.textContent}, number ${n}`);
+    };
+    add.addEventListener('click', async () => {
+      if (row.dataset.picture) return draw(null);
+      add.disabled = true;
+      try {
+        const [got] = await host.files.take(null, { accept: ['image'], title: 'Add a picture' });
+        if (got && row.isConnected) draw(sgPictureOf(got.pointer));
+      } catch (err) {
+        host.ui.toast(err.message, { kind: 'warning' });
+      }
+      add.disabled = false;
+    });
+    draw(picture);
+    box.append(chip, add);
+    return box;
+  }
+
   function entryRow(kind, entry) {
     const e = entry || {};
     const row = document.createElement('div');
@@ -594,7 +651,7 @@
       return box;
     };
     if (kind === 'deck') {
-      row.append(field('e-front', 'Front', e.front, SG_LIMITS.front, 'textarea'), field('e-back', 'Back', e.back, SG_LIMITS.back, 'textarea'));
+      row.append(field('e-front', 'Front', e.front, SG_LIMITS.front, 'textarea'), pictureField(row, sgPictureOf(e.picture), n), field('e-back', 'Back', e.back, SG_LIMITS.back, 'textarea'));
     } else {
       row.append(field('e-ask', 'Question', e.ask, SG_LIMITS.ask, 'textarea'));
       const count = Math.max(4, e.choices ? e.choices.length : 0);
@@ -623,7 +680,8 @@
       if (kind === 'deck') {
         const front = row.querySelector('.e-front').value.trim();
         const back = row.querySelector('.e-back').value.trim();
-        return front || back ? { id: row.dataset.id, front, back } : null;
+        const picture = row.dataset.picture ? JSON.parse(row.dataset.picture) : null;
+        return front || back || picture ? { id: row.dataset.id, ...(picture ? { style: 'picture', picture } : {}), front, back } : null;
       }
       const ask = row.querySelector('.e-ask').value.trim();
       const all = [...row.querySelectorAll('.choice-row')].map((line) => ({ text: line.querySelector('.e-choice').value.trim(), right: line.querySelector('.e-right').checked }));
@@ -689,6 +747,7 @@
         if (!rows.length) throw new Error(kind === 'deck' ? `Add at least one ${label('flashcard')}.` : 'Add at least one question.');
         if (rows.length > k.max) throw new Error(k.full);
         entries = rows.map((r, i) => ({ id: r.id || newId(), ...k.read(r, i + 1) }));
+        if (kind === 'deck') sgPicturesFit(entries, had && had.source);
       }
       value = had
         ? { ...had, title, [k.list]: entries }
