@@ -146,7 +146,7 @@ It does not block the first try.
 
 ## Next: views, card styles and tags (decided in part, 2026-12-29)
 
-**Status:** mostly decided by Thomas on 2026-12-29; two questions are still open (see the end), and decisions 8 to 11 on shuffle, continue and the deck page were added the same day. Nothing here is built. Thomas asked for five things on 2026-12-29, after trying the module:
+**Status:** decided by Thomas on 2026-12-29 and 2026-12-30. Decisions 8 to 11 on shuffle, continue and the deck page were added on the 29th. On the 30th he picked the look (Page, with the Bold card back), asked for right or wrong after each answer, and settled where a run is kept and who edits `module.json` (decisions 12 to 14). Three smaller questions are still open (see the end), and none blocks step 2. Nothing here is built. Thomas asked for five things on 2026-12-29, after trying the module:
 
 | Ask | Issue | His words |
 |---|---|---|
@@ -171,6 +171,12 @@ What this section says about today was read in the code of Study Guide 0.1.0; no
 9. **Tests shuffle too.** The questions and the order of the choices each run.
 10. **Continue puts the person at the card they stopped on,** with how far through they are, plus **Continue** and **Start over** (#2119). This applies to decks as well as tests, so the saved place in a deck (a per-person record: the shuffled order and the position) sits beside the known marks and the test run.
 11. **A deck opens as a full page** with **Start**, **Continue**, **Shuffle** and **Start over** at the top, not straight into the first card. This closes the old question on how a deck opens.
+
+### Decisions of 2026-12-30
+
+12. **The look is Page** (option B on `public/design-system/options-study-guide.html`, merged in pull request 2129), **with the card back from option C (Bold).** The answer side is a tinted filled card with a small **Answer** label and the answer in large bold type. The front of the card stays as Page draws it. **A test says right or wrong straight after each answer**; today it says so only at the end. The chosen look is built into the Design System pages (`public/design-system/` and `documentation/designsystem/`) in the views build, in the same pull request, as `CLAUDE.md` requires. This answers #2120.
+13. **A test in progress is kept in the space** (`run:{test}:{person}`), so it continues on any device. The catch: an unfinished run stops that test's questions being edited until the person finishes or starts over. This closes open question 1.
+14. **The Study Guide module agent may edit the module's `module.json` for the views, tags and card styles steps,** so it builds them end to end. This extends decision 6 of the first plan to those steps, for this module only. This closes open question 2.
 
 ### How the five fit together
 
@@ -341,18 +347,19 @@ Decisions 8, 9 and 10 set what it does; this is how it reads.
 ### Steps
 
 1. **The options page** (#2120): all three looks (decision 2). No product code changes. *Experience-design.* Thomas picks.
-2. **Views, exit, continue, start over and shuffle** (#2117, #2119, #2127), in the picked look, with the deck's full page (decision 11) and the saved place and order (decisions 8 to 10), and its Design System entry. The column goes (decision 1). The `run` record, if question 1 ends as A, is a new rule in the manifest's `guards`. *Module agent; the project manager adds the Design System entry, and the shared sheet if look B is picked.*
+2. **Views, exit, continue, start over and shuffle** (#2117, #2119, #2127), in the Page look with the Bold card back (decision 12), with the deck's full page (decision 11), the saved place and order (decisions 8 to 10), right or wrong after each answer, and the look's entry in the Design System pages and `documentation/designsystem/` in the same pull request. The column goes (decision 1). The `run:{test}:{person}` record (decision 13) is a new rule in the manifest's `guards`, and a rule that stops a test's questions being edited while a run is unfinished. The same build fixes the two Study Guide check-buttons offenders, `.answers .btn` in `studyguide.css` and the `.sdk-more` button at `studyguide.js:148` (#2130). *Module agent, who edits `module.json` (decision 14); the project manager adds the shared sheet for the Page look if the reuse check calls for it.*
 3. **Tags in core** (#2118): the two shared pieces, with Documents moved onto them. *Server-development and experience-design.*
 4. **Tags in Study Guide** (#2118): on decks and tests, the filter, then the agent's action with Undo. *Module agent.*
 5. **Card styles** (#2116): picture first, then multiple choice. Type the answer and fill in the blank come later. *Module agent.*
 
-Steps 2, 4 and 5 change `module.json` (`guards`, `tags`, `actions`), which the module agent's fence keeps it out of. Decision 6 of the first plan covered the first pull request only, so Thomas either extends it or the project manager makes those edits (open, question 2).
+Steps 2, 4 and 5 change `module.json` (`guards`, `tags`, `actions`), which the module agent's fence normally keeps it out of. Decision 14 lets the Study Guide module agent make those edits for these steps, for this module only. Step 3 is core and stays with the others.
 
-**Verify.** By a tool, in the module's own tests: a run saved, continued and started over; finished scores kept; a deck's marks cleared by Start over; a shuffled order kept across a Continue and replaced by Shuffle again and Start over; a test's questions and choices shuffled each run and kept on Continue; Continue landing on the card stopped on; the order never written to the deck; a 250-card order saved and read back; an unknown tag refused; a tag change undone; a card without a style read as two-sided; a three-choice question. By hand: every view at 390 and 1280 wide, light and dark, with a deck of 250 cards. Only Thomas can check it on his daughter's phone with his own agent. No call is involved.
+**Verify.** By a tool, in the module's own tests: a run saved in the space, continued and started over; an unfinished run refusing edits to its test's questions until it is finished or started over; right or wrong shown after each answer; finished scores kept; a deck's marks cleared by Start over; a shuffled order kept across a Continue and replaced by Shuffle again and Start over; a test's questions and choices shuffled each run and kept on Continue; Continue landing on the card stopped on; the order never written to the deck; a 250-card order saved and read back; an unknown tag refused; a tag change undone; a card without a style read as two-sided; a three-choice question. By a tool, in the views build: the check for the check-buttons offenders (#2130) passes for Study Guide with its allow-list entries gone. By hand: every view at 390 and 1280 wide, light and dark, with a deck of 250 cards, the Bold card back included, and the new Design System entry beside the module's own styles. Only Thomas can check it on his daughter's phone with his own agent. No call is involved.
 
 ### Open questions for this section
 
-Question 1 blocks step 2, and question 2 blocks steps 2, 4 and 5. The rest of the section is decided. Decision 10 needs a test's run kept somewhere, so question 1 is about where, not whether.
+The two earlier questions are closed (decisions 13 and 14). What is still open does not block step 2; each is settled by the time its step starts.
 
-1. **Where is a test in progress kept?** A. In the space, so it continues on any device (lean). B. In private data only that person can read.
-2. **Who edits `module.json` for steps 2, 4 and 5?** A. Thomas extends decision 6 of the first plan so the module agent may. B. The project manager makes those edits.
+1. **Do a multiple-choice card's choices shuffle inside a deck?** Tests shuffle their choices (decision 9); a deck is not yet said. Blocks step 5 only.
+2. **Is a card's style set per card or per deck?** Blocks step 5 only.
+3. **When does the internal option's timing come?** The same question as "Open question" above; it blocks nothing here.
