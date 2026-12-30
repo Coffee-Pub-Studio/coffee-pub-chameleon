@@ -54,7 +54,7 @@
 
   // The page's icons, fetched once as inline SVG since it builds its markup from strings.
   const icons = new Map();
-  await Promise.all(['clone', 'list-check', 'circle-check', 'circle-half-stroke', 'circle-xmark', 'play', 'shuffle', 'rotate', 'rotate-left', 'rotate-right', 'check', 'xmark', 'arrow-right', 'arrow-left', 'pen', 'trash', 'magnifying-glass', 'graduation-cap', 'image']
+  await Promise.all(['clone', 'list-check', 'circle-check', 'circle-half-stroke', 'circle-xmark', 'play', 'shuffle', 'rotate', 'rotate-left', 'rotate-right', 'check', 'xmark', 'arrow-right', 'arrow-left', 'pen', 'trash', 'magnifying-glass', 'graduation-cap', 'image', 'tags']
     .map((name) => host.ui.icon(name).then((svg) => icons.set(name, svg)).catch(() => {})));
   const ic = (name) => `<span class="ic" aria-hidden="true">${icons.get(name) || ''}</span>`;
 
@@ -71,6 +71,7 @@
   let session = null;
   let show = 'all'; // all, deck or test
   let find = '';
+  let tagged = []; // the tags chosen in the toolbar's Filters
 
   // --- storage ----------------------------------------------------------------
 
@@ -151,6 +152,7 @@
     const x = storeOf(open.kind).get(open.id);
     return x && (!x.value.draft || canApprove) ? x : null;
   };
+  const tagsOf = (v) => host.tags.known(v.tags || []); // a deleted tag is not shown
   const progressOf = (deckId) => progress.get(`${deckId}:${me}`);
   const attemptsOf = (testId) => [...attempts].filter(([k]) => k.startsWith(`${testId}:`)).map(([k, v]) => ({ ...v, person: k.split(':')[1] }))
     .sort((a, b) => (b.at || 0) - (a.at || 0));
@@ -193,7 +195,7 @@
     const last = attemptsOf(v.id).find((a) => a.person === me);
     return last ? `${ic('circle-check')}<span>Last score ${last.score} of ${last.total}</span>` : '<span>Not started</span>';
   }
-  const lineHtml = (kind) => (v) => `<button type="button" class="sdk-row line" data-open="${kind}:${esc(v.id)}">${ic(kind === 'deck' ? 'clone' : 'list-check')}<span class="sdk-row-main"><span class="sdk-row-title line-title">${esc(v.title)}</span><span class="sdk-row-sub line-sub">${esc(countWords(kind, v))}${v.draft ? `, made by ${esc(v.by || 'someone')}` : ''}</span></span><span class="state">${stateHtml(kind, v)}</span></button>`;
+  const lineHtml = (kind) => (v) => `<button type="button" class="sdk-row line" data-open="${kind}:${esc(v.id)}">${ic(kind === 'deck' ? 'clone' : 'list-check')}<span class="sdk-row-main"><span class="sdk-row-title line-title">${esc(v.title)}</span><span class="sdk-row-sub line-sub">${esc(countWords(kind, v))}${v.draft ? `, made by ${esc(v.by || 'someone')}` : ''}</span>${tagsOf(v).length ? `<span class="tags" data-tags="${kind}:${esc(v.id)}"></span>` : ''}</span><span class="state">${stateHtml(kind, v)}</span></button>`;
   const groupHtml = (title, rows) => (rows.length ? `<section class="sdk-list-group group"><h2 class="sdk-group-head">${esc(title)}<span class="sdk-group-count">${rows.length}</span></h2><div class="lines">${rows.join('')}</div></section>` : '');
   const emptyHtml = (icon, title, text) => `<div class="sdk-empty">${ic(icon)}<p class="sdk-empty-title">${esc(title)}</p><p class="sdk-empty-text">${esc(text)}</p></div>`;
 
@@ -202,16 +204,16 @@
     const total = all.deck.length + all.test.length;
     if (!total) return `<div class="sheet">${emptyHtml('graduation-cap', 'Nothing to study yet', canCreate ? `Use + to make a ${label('deck')} or a ${label('test')}, or ask your agent to.` : 'What people make for you shows here.')}</div>`;
     const words = find.trim().toLowerCase();
-    const pick = (kind) => (show === 'all' || show === kind ? all[kind].filter((v) => !words || v.title.toLowerCase().includes(words)) : []);
+    const pick = (kind) => (show === 'all' || show === kind ? all[kind].filter((v) => (!words || v.title.toLowerCase().includes(words)) && host.tags.matches(v.tags || [], tagged)) : []);
     const deck = pick('deck');
     const test = pick('test');
     const html = groupHtml('Waiting for you', [...deck.filter((v) => v.draft).map(lineHtml('deck')), ...test.filter((v) => v.draft).map(lineHtml('test'))])
       + groupHtml(Label('deck', true), deck.filter((v) => !v.draft).map(lineHtml('deck')))
       + groupHtml(Label('test', true), test.filter((v) => !v.draft).map(lineHtml('test')));
-    return `<div class="sheet">${html || (words ? emptyHtml('magnifying-glass', 'Nothing matches', 'Clear the search to see them all.') : emptyHtml(show === 'deck' ? 'clone' : 'list-check', `No ${label(show, { many: true })} yet`, 'Choose All to see the rest.'))}</div>`;
+    return `<div class="sheet">${html || (words || tagged.length ? emptyHtml('magnifying-glass', 'Nothing matches', `Clear the ${words ? 'search' : 'tags in Filters'} to see more.`) : emptyHtml(show === 'deck' ? 'clone' : 'list-check', `No ${label(show, { many: true })} yet`, 'Choose All to see the rest.'))}</div>`;
   }
 
-  const headHtml = (kind, v) => `<div class="head"><p class="quiet">${esc(Label(kind))}, ${esc(countWords(kind, v))}</p><h1 class="title" tabindex="-1">${esc(v.title)}</h1>${v.source ? '<div data-source></div>' : ''}</div>`;
+  const headHtml = (kind, v) => `<div class="head"><p class="quiet">${esc(Label(kind))}, ${esc(countWords(kind, v))}</p><h1 class="title" tabindex="-1">${esc(v.title)}</h1>${v.source ? '<div data-source></div>' : ''}${mayChange(v) || tagsOf(v).length ? `<div class="tags" data-tags="${kind}:${esc(v.id)}"></div>` : ''}</div>`;
   const standingHtml = (words, bar, text, buttons) => `<section class="standing" aria-label="How far you are"><div class="reach"><p class="reach-words">${esc(words)}</p>${bar}<p class="quiet">${esc(text)}</p></div><div class="actions">${buttons}</div></section>`;
   // A draft: read below in full with its answers, then approved or deleted.
   const waitingHtml = (v) => standingHtml('Waiting for you', '', `Made by ${v.by || 'someone'}. Only people who approve can see it until you do.`, btnHtml('approve', 'Approve', 'check', 'btn-primary') + btnHtml('edit', 'Edit', 'pen') + btnHtml('delete', 'Delete', 'trash', 'btn-danger'));
@@ -365,6 +367,74 @@
     } catch (err) { /* the source is gone or not readable: say nothing */ }
   }
 
+  // --- tags (host.tags, the space's shared list): ids kept on the deck or test itself ---
+
+  const tagButton = document.createElement('button'); // one element, so the picker stays under it when the page is drawn again
+  tagButton.type = 'button';
+  tagButton.className = 'btn btn-small';
+  tagButton.dataset.do = 'tags';
+  tagButton.innerHTML = `${ic('tags')}<span>Tags</span>`;
+  let tagPicker = null;
+  let ticks = []; // what the picker shows ticked; a change is counted from it, so what someone else did meanwhile is not undone
+  let tagsSaving = 0;
+  let tagQueue = Promise.resolve();
+  function syncTags() {
+    if (!tagPicker || tagsSaving || !open || !current()) return;
+    const now = tagsOf(current().value);
+    if (now.join() === ticks.join()) return;
+    ticks = now;
+    tagPicker.set(ticks);
+  }
+  function drawTags() {
+    for (const at of $('view').querySelectorAll('[data-tags]')) {
+      const cut = at.dataset.tags.indexOf(':');
+      const x = storeOf(at.dataset.tags.slice(0, cut)).get(at.dataset.tags.slice(cut + 1));
+      if (!x) continue;
+      at.replaceChildren(...tagsOf(x.value).map((id) => host.tags.chip(id)).filter(Boolean), ...(open && mayChange(x.value) ? [tagButton] : []));
+    }
+  }
+  function closeTags() { if (tagPicker) { tagPicker.close(); tagPicker = null; } }
+  function pickTags() {
+    const x = current();
+    if (!x || !mayChange(x.value)) return;
+    const { kind, id } = open;
+    ticks = tagsOf(x.value);
+    tagPicker = host.tags.picker(tagButton, { selected: ticks, max: host.tags.max, onChange: (ids) => changeTags(kind, id, ids) });
+  }
+  // The ticks as a change on what is stored now, one at a time, so a tag someone else put on is kept.
+  function changeTags(kind, id, ids) {
+    const x = storeOf(kind).get(id);
+    if (!x) return;
+    const change = host.tags.delta(ticks, host.tags.known(ids));
+    if (!change.add.length && !change.remove.length) return;
+    ticks = host.tags.known(ids);
+    x.value = { ...x.value, tags: host.tags.apply(x.value.tags || [], change).ids };
+    drawTags();
+    tagsSaving += 1;
+    tagQueue = tagQueue.then(async () => {
+      const key = `${kind}:${id}`;
+      for (let tries = 1; ; tries += 1) {
+        try {
+          const cur = await host.storage.get(key);
+          if (!cur || !cur.value) break;
+          const out = host.tags.apply(cur.value.tags || [], change);
+          const saved = await host.storage.set(key, { ...cur.value, tags: out.ids }, { version: cur.version });
+          apply(key, saved.value || { ...cur.value, tags: out.ids }, saved.version);
+          if (out.full) note(`Up to ${host.tags.max} tags on one ${label(kind)}.`);
+          break;
+        } catch (err) {
+          if (err.status === 409 && tries < 4) continue;
+          note(`The tags were not saved: ${err.message}`);
+          await load().catch(() => {});
+          break;
+        }
+      }
+      tagsSaving -= 1;
+      render();
+    });
+  }
+  host.on('tags', () => render());
+
   // Which thing has focus is found again after a redraw, by its data attribute.
   function focusSpot() {
     const a = root.activeElement;
@@ -380,6 +450,8 @@
     const spot = focusSpot();
     $('view').innerHTML = open ? openHtml() : listHtml();
     for (const bar of $('view').querySelectorAll('[data-pct]')) bar.firstElementChild.style.setProperty('--pct', `${bar.dataset.pct}%`);
+    drawTags();
+    syncTags();
     if (open) { drawSource(current().value); drawPictures(); }
     if (spot) $('view').querySelector(spot)?.focus({ preventScroll: true });
     renderChrome();
@@ -421,6 +493,13 @@
     } else if (!listing && showSwitch) { showSwitch.destroy(); showSwitch = null; }
     const words = `Search ${label('deck', { many: true })} and ${label('test', { many: true })}`;
     const tools = listing ? [{ type: 'search', id: 'search', value: find, placeholder: 'Search', label: words }] : [];
+    if (listing) {
+      tagged = host.tags.known(tagged);
+      const counts = host.tags.counts([...all.deck, ...all.test].map((v) => v.tags || []));
+      for (const id of tagged) if (!counts.has(id)) counts.set(id, 0);
+      const options = host.tags.filterOptions(counts).map((o) => ({ ...o, on: tagged.includes(o.id) }));
+      if (options.length) tools.push({ type: 'chips', id: 'tags', label: 'Tags', options });
+    }
     if (JSON.stringify(tools) !== toolbarWas) { toolbarWas = JSON.stringify(tools); host.toolbar.set(tools).catch(() => {}); }
 
     if (!host.status) return;
@@ -428,7 +507,8 @@
     const counts = ['deck', 'test'].map((kind) => ({ text: `${all[kind].length} ${label(kind, { many: all[kind].length !== 1 })}` }));
     host.status.set(!total ? [] : shown < total ? [{ text: `Showing ${shown} of ${total}` }] : counts).catch(() => {});
   }
-  host.on('toolbar', (e) => { if (e.id === 'search' && String(e.value || '') !== find) { find = String(e.value || ''); render(); } });
+  host.on('toolbar', (e) => { if (e.id === 'search' && String(e.value || '') !== find) { find = String(e.value || ''); render(); }
+    else if (e.id === 'tags' && typeof e.value === 'string') { tagged = e.on ? [...new Set([...tagged, e.value])] : tagged.filter((t) => t !== e.value); render(); } });
   host.on('header', (e) => {
     if (e.id === 'back') back();
     else if (!open) return;
@@ -446,6 +526,7 @@
     toPage();
   }
   function toPage() {
+    closeTags();
     session = null;
     say('');
     render();
@@ -456,6 +537,7 @@
   function back() {
     if (session) return toPage();
     if (!open) return;
+    closeTags();
     const was = `${open.kind}:${open.id}`;
     open = null;
     render();
@@ -846,6 +928,7 @@
     yes: () => answer(true),
     next,
     approve,
+    tags: pickTags,
     edit: () => openEditor(open.kind, current()),
     delete: remove,
   };
@@ -886,7 +969,7 @@
 
   async function start() {
     try {
-      await load();
+      await Promise.all([load(), host.tags.list().catch(() => {})]); // without the list no tag is shown
     } catch (err) {
       showMsg(`${info.module.name} could not load`, err.message, start);
       return;

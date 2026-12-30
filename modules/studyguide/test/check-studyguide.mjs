@@ -116,6 +116,23 @@ await test('createDeck and addPairs take flash cards with choices, mixed with pl
   assert.equal((await both('addPairs', { deck: ref('deck', 'd1'), content: mixed }, world({ 'deck:d1': deck }))).writes[0].value.pairs[3].style, 'choice');
 });
 
+await test('tags: named when made, set and cleared by their maker, also once approved, never the words; an unknown name refused', async () => {
+  const tags = [{ id: 'tagaaaa1', name: 'road-signs' }, { id: 'tagaaaa2', name: 'week-1' }];
+  const run = (action, input, rows = {}, list = tags) => onRunner('studyguide', action, input, { ...world(rows), tags: list }, { ...opts, carrier: 'server' });
+  assert.deepEqual((await run('createDeck', { title: 'Cells', content: PAIRS, tags: 'Road signs, week-1' })).writes[0].value.tags, ['tagaaaa1', 'tagaaaa2']);
+  assert.equal((await run('createTest', { title: 'Sums', content: QUESTIONS })).writes[0].value.tags, undefined);
+  assert.match((await run('createDeck', { title: 'Cells', content: PAIRS, tags: 'maths' })).refused, /Tags here: road-signs, week-1/);
+  const deck = { id: 'd1', title: 'Cells', pairs: [{ id: 'p1', front: 'a', back: 'b' }], draft: false, approvedBy: 'ann', byKey: 'agent1', by: 'Claude (agent)', createdAt: 1, tags: ['tagaaaa1'] };
+  const set = (input, value = deck) => run('setTags', { deck: ref('deck', 'd1'), ...input }, { 'deck:d1': value });
+  assert.deepEqual((await set({ add: 'week-1', remove: 'road-signs' })).writes[0].value, { ...deck, tags: ['tagaaaa2'] }, 'an approved deck: only its tags change');
+  assert.ok(!(await set({ add: 'road-signs' })).writes?.length, 'nothing to change, nothing written');
+  assert.match((await set({})).refused, /at least one tag/);
+  assert.match((await set({ add: 'week-1' }, { ...deck, byKey: 'ann' })).refused, /what you made/);
+  assert.match((await set({ add: 'week-1', test: ref('test', 't1') })).refused, /one deck or one test/);
+  const nine = Array.from({ length: 9 }, (_, i) => ({ id: `tagbbbb${i}`, name: `t${i}` }));
+  assert.match((await run('createDeck', { title: 'Cells', content: PAIRS, tags: nine.map((t) => t.name).join(',') }, {}, nine)).refused, /at most 8/);
+});
+
 await test('createDeck with what it was made from: kept and linked when the asker can see it, refused when not', async () => {
   const source = { module: 'documents', kind: 'document', id: 'n1', scope: 'space', space: 's1' };
   const made = await both('createDeck', { title: 'Cells', content: PAIRS, source }, seeing({}, { ref: source, title: 'Notes', kind: 'document' }));

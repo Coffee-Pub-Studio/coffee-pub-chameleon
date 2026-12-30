@@ -33,6 +33,10 @@
 .state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); color: var(--text-muted); font-size: var(--text-13); }
 .state > .ic, .mark[data-known] .ic { color: var(--status-ok-mark); }
 
+/* the tags of a deck or test, in its line and on its page */
+.tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.line .tags { margin-top: var(--space-1); }
+
 /* a deck's or test's page */
 .head { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
 [data-source] { min-height: 24px; } /* the link's height, so nothing moves when its name arrives */
