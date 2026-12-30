@@ -2,7 +2,7 @@
 
 **Audience:** Thomas, who decides. Then the core builders (experience-design, with server-development for the check), and the Study Guide and Whiteboard module agents, who build from "The contract".
 
-**Status:** decided by Thomas, 2026-12-30, for issue #2145 (decisions 3 to 8 chosen from the offered options and relayed by the project manager). Nothing is built, and nothing is open that blocks the build. Thomas, comparing three modules: "Documents is correct. Study Guide only leverages part of it, Whiteboard is lacking the top level view altogether." Asked how to plan the shared piece, he chose to plan it from Documents. Everything marked **lean** is the planner's suggestion, not a decision. What is said about the code was read, not run.
+**Status:** decided by Thomas, 2026-12-30, for issue #2145 (decisions 3 to 10 chosen from the offered options and relayed by the project manager). Nothing is built, and nothing is open that blocks the build. Thomas, comparing three modules: "Documents is correct. Study Guide only leverages part of it, Whiteboard is lacking the top level view altogether." Asked how to plan the shared piece, he chose to plan it from Documents. Everything marked **lean** is the planner's suggestion, not a decision. What is said about the code was read, not run.
 
 **Related plans:** [plan-documents](plan-documents.md), [plan-study-guide](plan-study-guide.md), [plan-whiteboard-boards](plan-whiteboard-boards.md), [plan-tags](plan-tags.md), [plan-module-agents](plan-module-agents.md).
 
@@ -20,6 +20,8 @@ A module that holds objects shows them all in one list with the same tools: how 
 6. **A board's thumbnail is a small drawing, shapes and colours, no words** (Thomas, 2026-12-30: "A small drawing, no words"). Reason: small and always current.
 7. **Boards are grouped by everything Documents has** (Thomas, 2026-12-30: "Tag and Author too"): None, A to Z, Tag, Author, Edit date. So boards get tags, and a stored author. Reason: the same tools everywhere.
 8. **Decks and tests have thumbnails, showing the first flash card or question** (Thomas, 2026-12-30: "Yes, first card or question"). Reason: the same two looks as Documents.
+9. **Whiteboard keeps the exceptions to opening on all the boards** (Thomas, 2026-12-30: "Keep the exceptions"): a link or a search result opens its board, and a presentation to everyone on the person's last board opens that board. Otherwise it is always the list. Reason: nobody misses a presentation, and a link goes where it says.
+10. **An agent may tag a board: tags only, never the drawing, with Undo for 7 days** (Thomas, 2026-12-30: "Yes, tags only with Undo"). Reason: the same as in Documents and Study Guide.
 
 ## What exists today
 
@@ -134,7 +136,7 @@ list.set(objects); list.show(true); list.refresh(); list.destroy();
 - **Going back to the list** ends what a switch of boards ends today: it finishes an edit or a stroke, sends what waits, stops presenting, and stops sending the pointer. The board's tools and keyboard shortcuts are off while the list is shown.
 - **While someone has a board open**, a board deleted by another person takes them to the list, with "This board was deleted."
 - **What it reads:** the last change and the count come from the boards' blocks, read when the list is shown. There are at most 10 boards, and the module holds at most 5 MB in all.
-- **Two ways past the list:** a link or a search result opens its board. **Lean:** if someone is presenting to everyone on the person's last board, it opens on that board as it does today, so nobody misses the presentation.
+- **Two ways past the list (decision 9):** a link or a search result opens its board. If someone is presenting to everyone on the person's last board, it opens on that board as it does today, so nobody misses the presentation.
 
 **The picture of a board (decision 6).** The blocks as shapes in their own colours, on the board's background, with no words and no pictures: a picture block is a plain box. The sums are the overview's (`whiteboard-lib-n-overview.js`), which draws plain boxes today. It is drawn from the blocks when the thumbnails are shown and is never saved. An empty board is its background alone.
 
@@ -152,7 +154,16 @@ list.set(objects); list.show(true); list.refresh(); list.destroy();
 - **The code that must know the new fields:** the record's cleaner (`wbCleanBoardRecord` drops fields it does not know), the page's new, rename, delete and restore, and the agent's two actions that make and rename a board. An agent's board has the agent as its author.
 - **Clear and delete:** a board in the trash keeps its tags. The 7-day purge removes `tags:<id>` with the rest, `main`'s too; `main` keeps its author. The module's Clear takes the tags, and its Undo brings them back.
 - **Who may tag:** whoever may edit the board. Tagging is not an edit of the drawing, so it does not change the edit date.
-- **`module.json`** gets `"tags": true`. No permission changes.
+- **`module.json`** gets `"tags": true` and the action below. No permission changes.
+
+**An agent tags a board (decision 10).** A new action, `setTags`, shown as "Tag this board", carried by the server like the module's others:
+
+- **It takes** `board` (the id, left out for the first board, as the module's other actions do), `add` and `remove`: tag names in one line with commas, turned into ids by `ctx.util.tags.named` and applied by `ctx.util.tags.apply`.
+- **It writes `tags:<id>` and nothing else**, so it cannot touch the drawing, the name or the author.
+- **It refuses with a sentence:** a tag the space does not have (listing the ones it has; an agent never makes a tag here), more than 8 tags, neither `add` nor `remove`, and a board that is not there or is in the trash. If nothing would change, it says so and writes nothing.
+- **Undo** is core's: the change is in the agent's **What it changed** list for 7 days.
+- **Which boards (lean):** any board the agent may edit, as in Documents, and as its rename already works. Study Guide's allows only what the agent made, because only the maker or an approver may change a deck; a board has no such rule.
+- It is not offered to the built-in AI chat (`aiChat: false`), as in the other two modules.
 
 ## Which other modules would gain
 
@@ -173,6 +184,7 @@ The kinds are those of `CLAUDE.md`: 1 use it, 2 extend core once and move the co
 | The switches, search, Filters, the "...", icons | `host.ui.viewSwitch`, `host.toolbar.set`, `host.ui.moreButton`, `host.menu.show` | 1 |
 | Matching the search; the tag picker, chips, counts and matching | `host.util.text`, `host.tags` | 1 |
 | Saving a tag change so two people's tags both stay | nothing; Documents (`dlTagsCommit`) and Study Guide (`changeTags`) each have a copy | 2: a third copy is not allowed, so `host.tags` gains it and both move, before boards get tags |
+| An agent naming tags | `ctx.util.tags.named` and `apply`, the server's check on `tags:<id>`, Undo | 1; the action itself is the module's, 3 |
 | Sort by | the single choice in Filters; the orders are the Vault's own | 2: the three orders go in the piece |
 | Rows | the shared row, `.sdk-row` in `.sdk-list`; Documents draws its own `.row` by hand | 1: the piece draws the shared row, and Documents' own goes |
 | Headings | the shared group heading, `.sdk-group-head` with `.sdk-group-count`; it does not fold | 2: it gains a folding form, and Documents' copy goes |
@@ -205,18 +217,18 @@ Thomas names the build kind when he says go. Each step can be tried on its own.
 | 1 | The shared piece with Sort by, and its rules, in `public/sdk/host.js` and `system.css`; its check; the Design System entry; and Documents moved onto it in the same pull request, so there is never a second copy | experience-design (core); server-development for `tools/check-object-list-sdk.mjs` | nothing |
 | 2 | Study Guide moves onto it, with its thumbnails | Study Guide module agent | step 1 |
 | 3 | Saving a tag change, in `host.tags`, with Documents and Study Guide moved onto it; and the one line `"tags": true` in the Whiteboard's `module.json` | server-development (core) | not at the same time as steps 1 and 2, which change the same files |
-| 4 | Whiteboard: the list of boards, opening on it, Back, Show with the deleted boards, the stored author, and tags on boards with their picker, chips and filter | Whiteboard module agent | steps 1 and 3 |
+| 4 | Whiteboard: the list of boards, opening on it, Back, Show with the deleted boards, the stored author, tags on boards with their picker, chips and filter, and the agent's `setTags` | Whiteboard module agent | steps 1 and 3 |
 | 5 | Whiteboard: the picture of a board | Whiteboard module agent | step 4 |
 
 Until step 5 the Whiteboard offers List only. A changed module bumps its version in each step.
 
-**The module agents.** There is one definition, `.claude/agents/module-agent.md`, started by Thomas for a module with `/module`. `CLAUDE.md` says Whiteboard's exists, Documents was the pilot, and Study Guide's tags (#2143) were module-agent work. Documents' own agent is not needed for step 1, but should not change the list while steps 1 and 3 are open. A module agent may not turn on `tags` in `module.json` (its fence), so step 3 does that one line (**lean**), and step 4 needs no exception.
+**The module agents.** There is one definition, `.claude/agents/module-agent.md`, started by Thomas for a module with `/module`. `CLAUDE.md` says Whiteboard's exists, Documents was the pilot, and Study Guide's tags (#2143) were module-agent work. Documents' own agent is not needed for step 1, but should not change the list while steps 1 and 3 are open. A module agent may not turn on `tags` in `module.json` (its fence), so step 3 does that one line (**lean**). The `setTags` entry under `actions` is fenced too, and it cannot come before its code, so it is part of step 4: Thomas allows the Whiteboard agent that one entry when he starts it, as he did for Study Guide, or server-development adds it to the same pull request.
 
 **What the decisions made bigger**
 
 - **Step 1** has a sort that Documents never had, so Documents changes a little in use and is not only moved.
 - **Step 3 is new.** Tags on boards would have been a third copy of the same saving code.
-- **Step 4** is now the largest Whiteboard step: a new top level, two stored fields, a new record, the purge, and two agent actions. If one pull request is too much, the list with the author comes first and tags second.
+- **Step 4** is now the largest Whiteboard step: a new top level, two stored fields, a new record, the purge, two agent actions changed and one new. If one pull request is too much, the list with the author comes first, and tags with `setTags` second.
 - **Step 2** gains a thumbnail to draw, with the Vault's pictures in it.
 
 ## Verify
@@ -227,6 +239,8 @@ Until step 5 the Whiteboard offers List only. A changed module bumps its version
 - The piece: a stored title is set as text, never as HTML; a failing `row` leaves the rest; the toolbar has each tool once, and none while an object is open.
 - Documents: none of the removed names is left, and its module checks pass.
 - Whiteboard: what waits is sent when a person goes back to the list, and nothing is written for a board that is not open. The author stays through a rename, a delete and a restore, by a person and by an agent. A purge removes the tags. A board with no author reads as "Someone".
+- Whiteboard's opening: the list; a link's board; the last board while someone presents on it to everyone, and the list again once nobody does.
+- An agent's `setTags`: tags added and taken off by name, each refusal above, only `tags:<id>` written, and Undo on a board that had tags and on one that had none.
 - Tags: two people tag the same object at once and both tags stay, in all three modules.
 - Study Guide: a thumbnail never holds the answer or marks the right choice.
 - `npm run check:module -- <id>` for each module moved, the Design System checks and `npm run check:docs`.
@@ -250,9 +264,8 @@ Until step 5 the Whiteboard offers List only. A changed module bumps its version
 ## What is not decided
 
 - When the Vault and Research move onto it.
-- Whether an agent may tag a board. Documents and Study Guide have a `setTags` action; the Whiteboard would need its own, in `module.json`. Left out, since nobody asked.
 - Whether an agent's list calls should group the same way. Nothing here needs it.
 
 ## Open questions
 
-None. The first six are decisions 3 to 8. The leans above stand unless Thomas says otherwise.
+None. The first six are decisions 3 to 8, and two later ones are decisions 9 and 10. The leans above stand unless Thomas says otherwise.
