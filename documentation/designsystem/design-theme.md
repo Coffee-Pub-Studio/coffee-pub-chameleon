@@ -452,6 +452,19 @@ Chat is laid out as **Page** (Thomas, 2026-12-28): option B of the three on `pub
 - **Not sent** is a line under the bubble: the word, **Send again**, and why when it is known.
 - **Widths.** The list is a container (`chat-list`). Under 480px the face (28px, then 24px) joins the name's line and the words take the whole width; in a wide chat the talk keeps to 680px, centred. Your bubble is at most 82% of the column and 520px.
 
+## Study Guide
+
+Study Guide is laid out as **Page** with the answer side of **Bold** (Thomas, 2026-12-30): options B and C of `public/design-system/options-study-guide.html`, which stays as the record of what was chosen from. The rules are the module's own, `modules/studyguide/src/studyguide.css`; the lines, choices, bars and buttons are the shared pieces. The Design System shows it under Content, "Study Guide: decks, flash cards and tests".
+
+- **One view at a time.** The list, then a deck's or test's page, then studying. **Back** in the title bar goes one step out, and the name beside it is a menu of the others. There is no left column.
+- **The sheet.** `--surface-panel` on `--surface-page` with a hairline and `--shadow-1`, `--radius-medium`, at most 960px wide and centred. Titles are in `--font-display`.
+- **A line in the list.** An icon, the name and what it holds, then how far you are: words, and a thin bar only while you are partway. **Waiting for you** is the first group.
+- **The top of a deck or test.** Where you are, a bar, one sentence and the buttons, between two hairlines. Start or **Continue** is the only primary button. The buttons are 44px at every width.
+- **The flash card.** The front is a sheet with the words centred in the display face. The answer side is filled, 14% of `--tint-teal` in `--surface-panel`, with a small **Answer** above the answer in 40px strong. Both faces share one place, so nothing moves when it turns. Words over 120 letters are smaller.
+- **Right and wrong.** Said straight after each answer, always as a fill, an icon and a word: **Right**, **Your pick**, **Right answer**. The other choices go quiet.
+- **The result.** The score large, one square for each question, then the wrong ones with your answer, the right one and why.
+- **Widths.** The view is a container (`study`). Under 600px a line puts its state below its name, the sheet's padding and the type step down, and the buttons fill the row.
+
 ## Choice rows and the on and off switch
 
 A setting that is a tick box, a radio or an on and off switch is a **choice row** (`.sdk-choice-row` in the Choice rows block of `public/sdk/system.css`): a whole-row label around the input and its words, `--check-h` high (32px; 44px on a phone), with the quiet fill on hover and the neutral selected fill when checked. The words are `.sdk-choice-text`, `.sdk-choice-label` and `.sdk-choice-desc` (the line under the label); a group of rows is `.sdk-choice-list`; `.sdk-choice-boxed` is the card row, used only where each option has a description.

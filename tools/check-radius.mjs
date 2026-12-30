@@ -173,6 +173,7 @@ const ROUND_OK = [
   { file: 'public/design-system/options-study-guide.css', sel: '.sgo-letter', why: 'the Study Guide options: the A, B or C before a choice, a 28px disc' },
   { file: 'public/design-system/options-study-guide.css', sel: '[data-opt="a"] .sgo-score', why: 'the Study Guide options: the score circled as on a graded paper, 128px square' },
   { file: 'public/design-system/options-study-guide.css', sel: '[data-opt="c"] .sgo-score', why: 'the Study Guide options: the score ring, 160px square' },
+  { file: 'modules/studyguide/src/studyguide.css', sel: '.letter', why: 'the A, B or C before a test\'s choice, a 28px disc' },
   { file: 'modules/maps/src/maps.css', sel: '.pin-badge', why: 'a 16px disc on a pin' },
   { file: 'modules/maps/src/maps.css', sel: '.pin.cluster .pin-body', why: 'a 38px cluster circle' },
   { file: 'modules/maps/src/maps.css', sel: '.pin[data-scope="person"]::after', why: 'a 12px person mark' },

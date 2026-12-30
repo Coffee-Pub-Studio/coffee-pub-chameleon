@@ -1,8 +1,9 @@
-// Study Guide (documentation/plans/plan-study-guide.md): flash cards and practice tests for a space. One page: the list of
-// decks and tests beside the open one, or one at a time when the module is narrow.
+// Study Guide (documentation/plans/plan-study-guide.md): flash cards and practice tests for a space. One view at a time, as
+// Documents: every deck and test, then one of them as a page, then studying it. Back is the title bar's.
 //
-// Storage: `deck:<id>` and `test:<id>` are the two kinds; `progress:<deck>:<person>` is which pairs a person knows;
-// `attempt:<test>:<person>:<n>` is one go at a test. Everyone who can see the module sees everyone's results.
+// Storage: `deck:<id>` and `test:<id>` are the two kinds; `progress:<deck>:<person>` is which pairs a person knows and their
+// place in the deck; `run:<test>:<person>` is a test they are partway through, removed when it is finished;
+// `attempt:<test>:<person>:<n>` is one finished go. Everyone who can see the module sees everyone's results.
 (async function () {
   'use strict';
 
@@ -50,18 +51,25 @@
   const label = (key, opts) => host.util.label(key, opts);
   const Label = (key, many) => label(key, { cap: true, many });
 
-  let prefs = { approveFirst: true };
-  await host.settings.get().then((v) => { prefs = { ...prefs, ...v }; }).catch(() => {});
-  host.settings.onChange((v) => { prefs = { ...prefs, ...v }; });
+  // The page's icons, fetched once as inline SVG since it builds its markup from strings.
+  const icons = new Map();
+  await Promise.all(['clone', 'list-check', 'circle-check', 'circle-half-stroke', 'circle-xmark', 'play', 'shuffle', 'rotate', 'rotate-left', 'rotate-right', 'check', 'xmark', 'arrow-right', 'arrow-left', 'pen', 'trash', 'magnifying-glass', 'graduation-cap']
+    .map((name) => host.ui.icon(name).then((svg) => icons.set(name, svg)).catch(() => {})));
+  const ic = (name) => `<span class="ic" aria-hidden="true">${icons.get(name) || ''}</span>`;
 
   const decks = new Map(); // id -> { value, version }
   const tests = new Map();
   const progress = new Map(); // `${deck}:${person}` -> value
+  const runs = new Map(); // `${test}:${person}` -> value
   const attempts = new Map(); // `${test}:${person}:${n}` -> value
   const storeOf = (kind) => (kind === 'deck' ? decks : tests);
 
   let open = null; // { kind, id }
-  let session = null; // studying: { kind: 'deck', queue, flipped, answered } or { kind: 'test', at, answers, done }
+  // Studying, else the open one's page: { kind: 'deck', id, flipped } or { kind: 'test', run }, and once finished
+  // { kind: 'test', run, done, score, best }.
+  let session = null;
+  let show = 'all'; // all, deck or test
+  let find = '';
 
   // --- storage ----------------------------------------------------------------
 
@@ -69,24 +77,56 @@
     const at = key.indexOf(':');
     const prefix = key.slice(0, at);
     const rest = key.slice(at + 1);
-    const map = { deck: decks, test: tests, progress, attempt: attempts }[prefix];
+    const map = { deck: decks, test: tests, progress, run: runs, attempt: attempts }[prefix];
     if (!map) return false;
     if (deleted || !value) map.delete(rest);
     else map.set(rest, prefix === 'deck' || prefix === 'test' ? { value, version } : value);
     return true;
   }
   async function load() {
-    for (const map of [decks, tests, progress, attempts]) map.clear();
-    for (const prefix of ['deck:', 'test:', 'progress:', 'attempt:']) {
-      for (const item of await host.storage.list(prefix)) apply(item.key, item.value, item.version);
-    }
+    const found = [];
+    for (const prefix of ['deck:', 'test:', 'progress:', 'run:', 'attempt:']) found.push(...await host.storage.list(prefix));
+    for (const map of [decks, tests, progress, runs, attempts]) map.clear();
+    for (const item of found) apply(item.key, item.value, item.version);
+    for (const [key, value] of keeping) apply(key, value);
   }
-  host.on('change', (e) => { if (apply(e.key, e.value, e.version, e.deleted)) render(); });
+
+  // This person's own records (progress, run) are drawn at once and saved behind, one write of a key at a time: a quick second
+  // answer never arrives before the first. `null` removes the record. Until a key is saved, what comes back live is older.
+  const keeping = new Map(); // key -> the newest value
+  const writing = new Map(); // key -> the promise that saves it
+  function keep(key, value) {
+    apply(key, value);
+    keeping.set(key, value);
+    if (!writing.has(key)) {
+      writing.set(key, (async () => {
+        try {
+          for (;;) {
+            const now = keeping.get(key);
+            if (now) await host.storage.set(key, now);
+            else await host.storage.delete(key);
+            if (keeping.get(key) === now) return;
+          }
+        } finally {
+          keeping.delete(key);
+          writing.delete(key);
+        }
+      })());
+    }
+    return writing.get(key);
+  }
+  const keepOrSay = (key, value) => keep(key, value).then(() => true).catch((err) => {
+    note(`That was not saved: ${err.message}`);
+    load().then(render).catch(() => {}); // what is shown is what is stored
+    return false;
+  });
+
+  host.on('change', (e) => { if (!keeping.has(e.key) && apply(e.key, e.value, e.version, e.deleted)) render(); });
   host.on('changes', (e) => {
     const list = Array.isArray(e.changes) ? e.changes : [];
     if (list.some((c) => !c.deleted && c.value === undefined)) { load().then(render).catch(() => {}); return; }
     let any = false;
-    for (const c of list) any = apply(c.key, c.value, c.version, c.deleted) || any;
+    for (const c of list) any = (!keeping.has(c.key) && apply(c.key, c.value, c.version, c.deleted)) || any;
     if (any) render();
   });
   host.on('reconnected', () => { load().then(render).catch(() => {}); });
@@ -114,101 +154,168 @@
   const attemptsOf = (testId) => [...attempts].filter(([k]) => k.startsWith(`${testId}:`)).map(([k, v]) => ({ ...v, person: k.split(':')[1] }))
     .sort((a, b) => (b.at || 0) - (a.at || 0));
 
+  // Why a test's questions cannot be changed now, or ''. The server holds it too (module.json's guards, `settled`).
+  function heldWhy(testId) {
+    if (attemptsOf(testId).length) return 'Someone has taken this test, so its questions stay as they are.';
+    if (runs.has(`${testId}:${me}`)) return 'You are partway through this test. Finish it or start over before you change its questions.';
+    if ([...runs.keys()].some((k) => k.startsWith(`${testId}:`))) return 'Someone is partway through this test, so its questions stay as they are until they finish or start over.';
+    return '';
+  }
+  const runOf = (v) => sgRunOf(v.questions, runs.get(`${v.id}:${me}`));
+
+  const cardWords = (n) => `${n} ${label('flashcard', { many: n !== 1 })}`;
   const countWords = (kind, v) => {
     const n = listOf(kind, v).length;
-    return kind === 'deck' ? `${n} ${label('flashcard', { many: n !== 1 })}` : `${n} ${n === 1 ? 'question' : 'questions'}`;
+    return kind === 'deck' ? cardWords(n) : `${n} ${n === 1 ? 'question' : 'questions'}`;
   };
 
   // --- drawing ----------------------------------------------------------------
 
-  function rowHtml(kind, v) {
-    const on = open && open.kind === kind && open.id === v.id;
-    let sub = countWords(kind, v);
-    if (kind === 'deck' && canStudy && progressOf(v.id)) sub += ` \u00b7 you know ${sgKnown(v.pairs, progressOf(v.id))}`;
-    if (kind === 'test') {
-      const mine = attemptsOf(v.id).find((a) => a.person === me);
-      if (mine) sub += ` \u00b7 last ${mine.score} of ${mine.total}`;
-    }
-    return `<button type="button" class="sdk-row entry-btn ${on ? 'on' : ''}" data-open="${kind}:${esc(v.id)}" ${on ? 'aria-current="true"' : ''}><span class="name">${esc(v.title)}</span><span class="sub">${esc(sub)}</span></button>`;
-  }
-  const groupHtml = (title, rows) => (rows.length ? `<section class="sdk-list-group"><h4 class="sdk-group-head">${esc(title)}</h4><div class="sdk-card-list">${rows.join('')}</div></section>` : '');
+  const barHtml = (done, total, name) => `<span class="sdk-progress sdk-progress-sm" role="progressbar" aria-label="${esc(name)}" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}" data-pct="${total ? Math.round((done / total) * 100) : 0}"><span class="sdk-progress-fill"></span></span>`;
+  const btnHtml = (action, words, icon, role = '', after = false) => `<button type="button" class="btn ${role}" data-do="${action}">${after ? '' : ic(icon)}<span>${esc(words)}</span>${after ? ic(icon) : ''}</button>`;
 
-  function renderList() {
+  // How far this person is, for the list: words, and a bar while they are partway.
+  function stateHtml(kind, v) {
+    if (v.draft) return '<span>Read and approve</span>';
+    if (!canStudy) return '';
+    if (kind === 'deck') {
+      const mine = progressOf(v.id);
+      if (!mine) return '<span>Not started</span>';
+      const known = sgKnown(v.pairs, mine);
+      if (known === v.pairs.length) return `${ic('circle-check')}<span>All ${known} known</span>`;
+      return `<span>${known} of ${v.pairs.length} known</span>${barHtml(known, v.pairs.length, `${v.title}, how far you are`)}`;
+    }
+    const run = runOf(v);
+    if (run) return `<span>Question ${run.position + 1} of ${v.questions.length}</span>${barHtml(run.answers.length, v.questions.length, `${v.title}, how far you are`)}`;
+    const last = attemptsOf(v.id).find((a) => a.person === me);
+    return last ? `${ic('circle-check')}<span>Last score ${last.score} of ${last.total}</span>` : '<span>Not started</span>';
+  }
+  const lineHtml = (kind) => (v) => `<button type="button" class="sdk-row line" data-open="${kind}:${esc(v.id)}">${ic(kind === 'deck' ? 'clone' : 'list-check')}<span class="sdk-row-main"><span class="sdk-row-title line-title">${esc(v.title)}</span><span class="sdk-row-sub line-sub">${esc(countWords(kind, v))}${v.draft ? `, made by ${esc(v.by || 'someone')}` : ''}</span></span><span class="state">${stateHtml(kind, v)}</span></button>`;
+  const groupHtml = (title, rows) => (rows.length ? `<section class="sdk-list-group group"><h2 class="sdk-group-head">${esc(title)}<span class="sdk-group-count">${rows.length}</span></h2><div class="lines">${rows.join('')}</div></section>` : '');
+  const emptyHtml = (icon, title, text) => `<div class="sdk-empty">${ic(icon)}<p class="sdk-empty-title">${esc(title)}</p><p class="sdk-empty-text">${esc(text)}</p></div>`;
+
+  function listHtml() {
     const all = { deck: visible('deck'), test: visible('test') };
-    const waiting = [...all.deck.filter((v) => v.draft).map((v) => rowHtml('deck', v)), ...all.test.filter((v) => v.draft).map((v) => rowHtml('test', v))];
-    const html = groupHtml('Waiting for you', waiting)
-      + groupHtml(Label('deck', true), all.deck.filter((v) => !v.draft).map((v) => rowHtml('deck', v)))
-      + groupHtml(Label('test', true), all.test.filter((v) => !v.draft).map((v) => rowHtml('test', v)));
-    const empty = canCreate ? `Nothing to study yet. Use + to make a ${label('deck')} or a ${label('test')}, or ask your agent to.` : 'Nothing to study yet.';
-    $('list').innerHTML = html || `<p class="sdk-empty">${esc(empty)}</p>`;
-    if (host.status) host.status.set(all.deck.length + all.test.length ? [{ text: `${all.deck.length} ${label('deck', { many: all.deck.length !== 1 })}` }, { text: `${all.test.length} ${label('test', { many: all.test.length !== 1 })}` }] : []).catch(() => {});
+    const total = all.deck.length + all.test.length;
+    if (!total) return `<div class="sheet">${emptyHtml('graduation-cap', 'Nothing to study yet', canCreate ? `Use + to make a ${label('deck')} or a ${label('test')}, or ask your agent to.` : 'What people make for you shows here.')}</div>`;
+    const words = find.trim().toLowerCase();
+    const pick = (kind) => (show === 'all' || show === kind ? all[kind].filter((v) => !words || v.title.toLowerCase().includes(words)) : []);
+    const deck = pick('deck');
+    const test = pick('test');
+    const html = groupHtml('Waiting for you', [...deck.filter((v) => v.draft).map(lineHtml('deck')), ...test.filter((v) => v.draft).map(lineHtml('test'))])
+      + groupHtml(Label('deck', true), deck.filter((v) => !v.draft).map(lineHtml('deck')))
+      + groupHtml(Label('test', true), test.filter((v) => !v.draft).map(lineHtml('test')));
+    return `<div class="sheet">${html || (words ? emptyHtml('magnifying-glass', 'Nothing matches', 'Clear the search to see them all.') : emptyHtml(show === 'deck' ? 'clone' : 'list-check', `No ${label(show, { many: true })} yet`, 'Choose All to see the rest.'))}</div>`;
   }
 
-  function topHtml(v) {
-    return `<div class="top">${narrow ? '<button type="button" class="btn btn-small" data-back>Back</button>' : ''}<h2 tabindex="-1">${esc(v.title)}</h2>${mayChange(v) ? '<button type="button" class="sdk-icon-btn btn-quiet btn-small sdk-more" data-menu aria-haspopup="menu" aria-label="Actions" data-tip="Actions"></button>' : ''}</div>${v.source ? '<div data-source></div>' : ''}`;
+  const headHtml = (kind, v) => `<div class="head"><p class="quiet">${esc(Label(kind))}, ${esc(countWords(kind, v))}</p><h1 class="title" tabindex="-1">${esc(v.title)}</h1>${v.source ? '<div data-source></div>' : ''}</div>`;
+  const standingHtml = (words, bar, text, buttons) => `<section class="standing" aria-label="How far you are"><div class="reach"><p class="reach-words">${esc(words)}</p>${bar}<p class="quiet">${esc(text)}</p></div><div class="actions">${buttons}</div></section>`;
+  // A draft: read below in full with its answers, then approved or deleted.
+  const waitingHtml = (v) => standingHtml('Waiting for you', '', `Made by ${v.by || 'someone'}. Only people who approve can see it until you do.`, btnHtml('approve', 'Approve', 'check', 'btn-primary') + btnHtml('edit', 'Edit', 'pen') + btnHtml('delete', 'Delete', 'trash', 'btn-danger'));
+
+  function deckStanding(v) {
+    const mine = progressOf(v.id);
+    const total = v.pairs.length;
+    if (!mine) return standingHtml('Not started', '', 'Every answer is saved as you go.', btnHtml('start', 'Start', 'play', 'btn-primary') + btnHtml('shuffle', 'Shuffle', 'shuffle'));
+    const known = sgKnown(v.pairs, mine);
+    const bar = barHtml(known, total, 'How far you are');
+    if (known === total) return standingHtml(`All ${total} known`, bar, 'Start over to go through them again.', btnHtml('over', 'Start over', 'rotate-left', 'btn-primary'));
+    const shuffled = Array.isArray(mine.order);
+    return standingHtml(`${known} of ${total} known`, bar, `${cardWords(total - known)} still to learn${shuffled ? ', in your shuffled order' : ''}. Every answer is saved as you go.`,
+      btnHtml('start', 'Continue', 'play', 'btn-primary') + btnHtml('shuffle', shuffled ? 'Shuffle again' : 'Shuffle', 'shuffle') + btnHtml('over', 'Start over', 'rotate-left'));
+  }
+  function deckPage(v) {
+    const seen = (canStudy && !v.draft && progressOf(v.id)?.pairs) || null;
+    const mark = (p) => { const known = Boolean(seen[p.id] && seen[p.id].known); return `<span class="mark"${known ? ' data-known' : ''}>${ic(known ? 'circle-check' : 'circle-half-stroke')}${known ? 'Known' : 'To learn'}</span>`; };
+    const results = [...progress].filter(([k]) => k.startsWith(`${v.id}:`)).map(([, x]) => `<li><b>${esc(x.name || 'Someone')}</b><span>knows ${sgKnown(v.pairs, x)} of ${v.pairs.length}</span></li>`);
+    return `<article class="sheet page">${headHtml('deck', v)}${v.draft ? waitingHtml(v) : canStudy ? deckStanding(v) : ''}
+      <section class="part"><h2 class="h2">${esc(Label('flashcard', true))}</h2><ol>${v.pairs.map((p) => `<li class="pair"${seen ? '' : ' data-wide'}><p class="pair-front">${esc(p.front)}</p><p>${esc(p.back)}</p>${seen ? mark(p) : ''}</li>`).join('')}</ol></section>
+      ${results.length ? `<section class="part"><h2 class="h2">Results</h2><p class="quiet">Everyone here can see these.</p><ul class="scores">${results.join('')}</ul></section>` : ''}</article>`;
   }
 
-  // A draft, read in full with its answers, then approved or deleted.
-  function draftHtml(kind, v) {
-    const rows = kind === 'deck'
-      ? v.pairs.map((p) => `<li><strong>${esc(p.front)}</strong><br>${esc(p.back)}</li>`)
-      : v.questions.map((q) => `<li><strong>${esc(q.ask)}</strong><br>${q.choices.map((c, i) => (i === q.right ? `<strong>${esc(c)} (right)</strong>` : esc(c))).join('<br>')}${q.why ? `<p class="muted">${esc(q.why)}</p>` : ''}</li>`);
-    return `<p class="muted">Made by ${esc(v.by || 'someone')}. Only people who approve can see it until you do.</p>
-      <div class="answers"><button type="button" class="btn btn-primary" data-approve>Approve</button><button type="button" class="btn" data-edit>Edit</button><button type="button" class="btn btn-danger" data-delete>Delete</button></div>
-      <ul class="review">${rows.join('')}</ul>`;
+  function testStanding(v) {
+    const total = v.questions.length;
+    const run = runOf(v);
+    if (run) return standingHtml(`Question ${run.position + 1} of ${total}`, barHtml(run.answers.length, total, 'How far you are'), `You answered ${run.answers.length}. ${run.answers.length === 1 ? 'It is' : 'They are'} saved, so you can go on from any device.`, btnHtml('start', 'Continue', 'play', 'btn-primary') + btnHtml('over', 'Start over', 'rotate-left'));
+    const last = attemptsOf(v.id).find((a) => a.person === me);
+    return standingHtml(last ? `Last score ${last.score} of ${last.total}` : 'Not started', '', 'The questions and their choices are shuffled each time. Every answer is saved as you go.', btnHtml('start', 'Start', 'play', 'btn-primary'));
+  }
+  function testPage(v) {
+    const day = (at) => new Date(at).toLocaleDateString([], { month: 'short', day: 'numeric' });
+    const results = attemptsOf(v.id).slice(0, 30).map((a) => `<li><b>${esc(a.name || 'Someone')}</b><span>${a.score} of ${a.total}</span><span class="quiet">${esc(day(a.at))}</span></li>`);
+    // The questions and answers are for the people who may change them, so a learner does not read them first.
+    const questions = mayChange(v) ? `<section class="part"><h2 class="h2">Questions</h2>${v.draft ? '' : `<p class="quiet">Only people who can change this ${esc(label('test'))} see these here.</p>`}<ol>${v.questions.map((q) => `<li class="pair" data-wide><p class="pair-front">${esc(q.ask)}</p><div><ul>${q.choices.map((c, i) => `<li${i === q.right ? ' data-right' : ''}>${esc(c)}${i === q.right ? ' (right)' : ''}</li>`).join('')}</ul>${q.why ? `<p class="quiet">${esc(q.why)}</p>` : ''}</div></li>`).join('')}</ol></section>` : '';
+    return `<article class="sheet page">${headHtml('test', v)}${v.draft ? waitingHtml(v) : canStudy ? testStanding(v) : ''}
+      ${results.length ? `<section class="part"><h2 class="h2">Finished scores</h2><p class="quiet">Everyone here can see these. Start over does not clear them.</p><ul class="scores">${results.join('')}</ul></section>` : ''}${questions}</article>`;
   }
 
-  function deckHtml(v) {
-    if (!session) session = { kind: 'deck', queue: sgQueue(v.pairs, progressOf(v.id)), flipped: false };
-    const byId = new Map(v.pairs.map((p) => [p.id, p]));
-    session.queue = session.queue.filter((id) => byId.has(id));
-    const p = byId.get(session.queue[0]);
+  const topHtml = (words, side, done, total) => `<div class="top"><p><b>${esc(words)}</b><span class="quiet">${esc(side)}</span></p>${barHtml(done, total, 'How far you are')}</div>`;
+  const faceHtml = (side, words) => `<span class="face" data-side="${side}">${side === 'back' ? '<span class="side">Answer</span>' : ''}<span class="words"${words.length > 120 ? ' data-long' : ''}>${esc(words)}</span><span class="hint">${ic('rotate')}${side === 'back' ? 'Press to turn back' : 'Press to turn'}</span></span>`;
+  const turnedHtml = () => (session.flipped ? btnHtml('no', 'Still learning', 'rotate-left') + btnHtml('yes', 'Knew it', 'check', 'btn-primary') : btnHtml('flip', 'Show answer', 'rotate', 'btn-primary'));
+
+  // The place kept is where this person stopped; a deck changed since, or another device, moves it on to the next to learn.
+  const deckNow = (v) => {
+    const mine = progressOf(v.id);
+    const order = sgOrder(v.pairs, mine);
+    const at = sgNextAt(order, mine, mine ? mine.position : 0);
+    return { at, pair: at < 0 ? null : v.pairs.find((p) => p.id === order[at]) };
+  };
+  function studyDeck(v) {
+    const { pair } = deckNow(v);
+    const total = v.pairs.length;
     const known = sgKnown(v.pairs, progressOf(v.id));
-    const results = [...progress].filter(([k]) => k.startsWith(`${v.id}:`)).map(([, x]) => `<li>${esc(x.name || 'Someone')}: knows ${sgKnown(v.pairs, x)} of ${v.pairs.length}</li>`);
-    const resultsHtml = results.length ? `<h4 class="sdk-group-head">Results</h4><p class="muted">Everyone here can see these.</p><ul class="review">${results.join('')}</ul>` : '';
-    if (!p) return `<div class="study"><p class="score">You know all ${v.pairs.length}.</p><div class="answers"><button type="button" class="btn btn-primary" data-again>Go through them all again</button></div></div>${resultsHtml}`;
-    const controls = session.flipped && canStudy
-      ? '<div class="answers"><button type="button" class="btn" data-answer="no">Still learning</button><button type="button" class="btn btn-primary" data-answer="yes">Knew it</button></div>'
-      : '';
-    return `<div class="study"><p class="muted">${session.queue.length} to go \u00b7 you know ${known} of ${v.pairs.length}</p>
-      <button type="button" class="flip ${session.flipped ? 'back' : ''}" data-flip aria-live="polite"><span class="side">${session.flipped ? 'Answer' : 'Tap to flip'}</span><span>${esc(session.flipped ? p.back : p.front)}</span></button>${controls}</div>${resultsHtml}`;
+    if (pair && session.id !== pair.id) Object.assign(session, { id: pair.id, flipped: false }); // another one never opens on its answer
+    if (!pair) {
+      return `<article class="sheet page"><div class="outcome"><p class="score"><b>${total}</b> of ${total}</p><h1 class="title" tabindex="-1">You know them all</h1><p>Every ${esc(label('flashcard'))} in ${esc(v.title)}.</p></div><div class="actions">${btnHtml('page', `Back to the ${label('deck')}`, 'arrow-left', 'btn-primary')}${btnHtml('over', 'Start over', 'rotate-left')}</div></article>`;
+    }
+    return `<div class="study">${topHtml(`${total - known} to go`, `You know ${known} of ${total}`, known, total)}
+      <button type="button" class="flip" data-do="flip" data-face="${session.flipped ? 'back' : 'front'}">${faceHtml('front', pair.front)}${faceHtml('back', pair.back)}</button>
+      <div class="actions" id="turned">${turnedHtml()}</div></div>`;
   }
 
-  function testHtml(v) {
-    if (!session) session = { kind: 'test', at: -1, answers: [], done: false };
-    const results = attemptsOf(v.id).map((a) => `<li>${esc(a.name || 'Someone')}: ${a.score} of ${a.total}, ${esc(new Date(a.at).toLocaleDateString([], { month: 'short', day: 'numeric' }))}</li>`);
-    const resultsHtml = results.length ? `<h4 class="sdk-group-head">Results</h4><p class="muted">Everyone here can see these.</p><ul class="review">${results.slice(0, 30).join('')}</ul>` : '';
-    if (session.done) {
-      const wrong = v.questions.map((q, i) => ({ q, i })).filter(({ q, i }) => session.answers[i] !== q.right);
-      return `<p class="score">${sgScore(v.questions, session.answers)} of ${v.questions.length}</p>
-        <ul class="review">${wrong.map(({ q, i }) => `<li><strong>${esc(q.ask)}</strong><br>You chose: ${esc(q.choices[session.answers[i]] || 'nothing')}<br>Right answer: ${esc(q.choices[q.right])}${q.why ? `<p class="muted">${esc(q.why)}</p>` : ''}</li>`).join('')}</ul>
-        <div class="answers"><button type="button" class="btn btn-primary" data-again>Try again</button></div>${resultsHtml}`;
-    }
-    if (session.at < 0) {
-      return `<p class="muted">${esc(countWords('test', v))}</p>${canStudy ? '<div class="answers"><button type="button" class="btn btn-primary" data-start>Start</button></div>' : ''}${resultsHtml}`;
-    }
-    const q = v.questions[session.at];
-    const last = session.at === v.questions.length - 1;
-    return `<div class="study"><p class="muted">Question ${session.at + 1} of ${v.questions.length}</p><p class="ask">${esc(q.ask)}</p>
-      <div class="sdk-choice-list choices" role="radiogroup" aria-label="Choices">${q.choices.map((c, i) => `<label class="sdk-choice-row"><input type="radio" name="choice" value="${i}" ${session.answers[session.at] === i ? 'checked' : ''}><span>${esc(c)}</span></label>`).join('')}</div>
-      <div class="answers"><button type="button" class="btn btn-primary" data-next ${session.answers[session.at] === undefined ? 'disabled' : ''}>${last ? 'Finish' : 'Next'}</button></div></div>`;
+  function studyTest(v) {
+    const { run } = session;
+    const total = v.questions.length;
+    const q = v.questions.find((x) => x.id === run.order[run.position]);
+    const mine = run.answers[run.position];
+    const done = mine !== undefined;
+    const choice = (i, n) => {
+      const state = !done ? '' : i === q.right ? 'right' : i === mine ? 'wrong' : 'rest';
+      const verdict = state === 'right' ? `<span class="verdict">${ic('check')}${mine === i ? 'Right' : 'Right answer'}</span>` : state === 'wrong' ? `<span class="verdict">${ic('xmark')}Your pick</span>` : '';
+      return `<label class="sdk-choice-row choice"${state ? ` data-state="${state}"` : ''}><input type="radio" name="choice" value="${i}"${i === mine ? ' checked' : ''}${done ? ' disabled' : ''}><span class="letter" aria-hidden="true">${'ABCDE'[n]}</span><span class="choice-words">${esc(q.choices[i])}</span>${verdict}</label>`;
+    };
+    const right = mine === q.right;
+    const last = run.position === total - 1;
+    return `<div class="study test">${topHtml(`Question ${run.position + 1} of ${total}`, v.title, run.answers.length, total)}
+      <div class="paper"><p class="ask" id="ask">${esc(q.ask)}</p>
+      <div class="sdk-choice-list choices" role="radiogroup" aria-labelledby="ask">${run.choices[q.id].map(choice).join('')}</div>
+      ${done ? `<div class="said" data-state="${right ? 'right' : 'wrong'}">${ic(right ? 'circle-check' : 'circle-xmark')}<p><b>${right ? 'Right.' : 'Not this time.'}</b> ${esc(q.why || '')}</p></div>` : ''}</div>
+      <div class="actions"><button type="button" class="btn btn-primary" data-do="next"${done ? '' : ' disabled'}><span>${last ? 'Finish' : 'Next'}</span>${ic('arrow-right')}</button></div></div>`;
   }
 
-  function renderOpen() {
-    const x = current();
-    if (!x) {
-      $('open').innerHTML = '<p class="sdk-empty">Choose something to study.</p>';
-      return;
-    }
-    const v = x.value;
-    $('open').innerHTML = topHtml(v) + (v.draft ? draftHtml(open.kind, v) : open.kind === 'deck' ? deckHtml(v) : testHtml(v));
-    const more = $('open').querySelector('[data-menu]');
-    if (more) host.ui.moreButton(more, { label: 'Actions' });
-    drawSource(v);
+  function resultPage(v) {
+    const { run, score, best } = session;
+    const total = v.questions.length;
+    const byId = new Map(v.questions.map((q) => [q.id, q]));
+    const asked = run.order.map((id, i) => ({ n: i + 1, q: byId.get(id), mine: run.answers[i] })).filter((x) => x.q);
+    const wrong = asked.filter((x) => x.mine !== x.q.right);
+    const title = !wrong.length ? 'Every one right' : score / total >= 0.7 ? 'Nice work' : 'Keep going';
+    const words = `${score} right${wrong.length ? `, ${wrong.length} to look at again` : ''}.${best ? ' Your best so far.' : ''}`;
+    return `<article class="sheet page"><div class="outcome"><p class="score"><b>${score}</b> of ${total}</p><h1 class="title" tabindex="-1">${title}</h1><p>${words}</p>
+      <div class="strip" role="img" aria-label="${wrong.length ? `Wrong: ${wrong.length === 1 ? 'question' : 'questions'} ${wrong.map((x) => x.n).join(', ')}. The rest are right.` : 'All right.'}">${asked.map((x) => (x.mine === x.q.right ? `<span>${ic('check')}</span>` : `<span data-wrong>${ic('xmark')}</span>`)).join('')}</div></div>
+      <div class="actions">${btnHtml('start', 'Try again', 'rotate-right', 'btn-primary')}${btnHtml('page', `Back to the ${label('test')}`, 'arrow-left')}</div>
+      ${wrong.length ? `<section class="part"><h2 class="h2">Look at these again</h2><ol class="wrong">${wrong.map(({ n, q, mine }) => `<li><p class="pair-front"><span class="num">${n}</span>${esc(q.ask)}</p><p class="yours">${ic('xmark')}<span><b>You chose</b> ${esc(q.choices[mine] || 'nothing')}</span></p><p class="correct">${ic('check')}<span><b>Right answer</b> ${esc(q.choices[q.right])}</span></p>${q.why ? `<p class="quiet">${esc(q.why)}</p>` : ''}</li>`).join('')}</ol></section>` : ''}</article>`;
+  }
+
+  function openHtml() {
+    const v = current().value;
+    if (!session) return open.kind === 'deck' ? deckPage(v) : testPage(v);
+    if (session.kind === 'deck') return studyDeck(v);
+    return session.done ? resultPage(v) : studyTest(v);
   }
 
   async function drawSource(v) {
-    const at = $('open').querySelector('[data-source]');
+    const at = $('view').querySelector('[data-source]');
     if (!at || !v.source || !host.objects) return;
     try {
       const [s] = await host.objects.resolve([v.source]);
@@ -222,84 +329,202 @@
     } catch (err) { /* the source is gone or not readable: say nothing */ }
   }
 
-  let narrow = false;
   // Which thing has focus is found again after a redraw, by its data attribute.
   function focusSpot() {
     const a = root.activeElement;
-    if (!a || !$('split').contains(a)) return null;
+    if (!a || !$('view').contains(a)) return null;
     if (a.name === 'choice') return `input[name="choice"][value="${a.value}"]`;
+    if (a.classList.contains('flip')) return '.flip';
     const attr = [...a.attributes].find((t) => t.name.startsWith('data-'));
-    return attr ? `[${attr.name}="${CSS.escape(attr.value)}"]` : null;
+    return attr ? `[${attr.name}="${CSS.escape(attr.value)}"]` : a.matches('h1') ? 'h1' : null;
   }
   function render() {
     if ($('app').hidden) return;
     if (open && !current()) { open = null; session = null; }
     const spot = focusSpot();
-    renderList();
-    renderOpen();
-    $('split').classList.toggle('showing', Boolean(open));
-    if (spot) $('split').querySelector(spot)?.focus({ preventScroll: true });
+    $('view').innerHTML = open ? openHtml() : listHtml();
+    for (const bar of $('view').querySelectorAll('[data-pct]')) bar.firstElementChild.style.setProperty('--pct', `${bar.dataset.pct}%`);
+    if (open) drawSource(current().value);
+    if (spot) $('view').querySelector(spot)?.focus({ preventScroll: true });
+    renderChrome();
   }
+  const focusOn = (selector) => $('view').querySelector(selector)?.focus({ preventScroll: true });
+  const say = (text) => { $('said').textContent = text; };
 
-  function select(kind, id) {
-    open = { kind, id };
-    session = null;
-    render();
-    $('open').querySelector('h2')?.focus({ preventScroll: true });
+  // --- the title bar, the toolbar and the status line ---------------------------
+
+  const SELECT_MOST = 40; // the title bar's menu holds 50 entries
+  let headerWas = '';
+  let toolbarWas = '';
+  let showSwitch = null;
+  function renderChrome() {
+    const all = { deck: visible('deck'), test: visible('test') };
+    const total = all.deck.length + all.test.length;
+    let header = [];
+    if (open) {
+      const v = current().value;
+      const list = all[open.kind];
+      const near = list.slice(0, SELECT_MOST);
+      if (!near.includes(v)) near[near.length - 1] = v;
+      const rows = near.map((x) => ({ id: x.id, label: x.title, ...(x === v ? { current: true } : {}) }));
+      if (list.length > near.length) rows.push({ id: 'more', label: `${list.length - near.length} more in the list`, disabled: true });
+      header = [
+        { id: 'back', title: session ? `Back to the ${label(open.kind)}` : 'Back to all', icon: 'arrow-left', zone: 'start' },
+        { kind: 'select', id: 'which', label: v.title, title: Label(open.kind, true), items: rows },
+        ...(mayChange(v) ? [{ id: 'edit', title: 'Edit', icon: 'pen', overflow: true }, { id: 'delete', title: `Delete ${label(open.kind)}`, icon: 'trash', overflow: true, danger: true }] : []),
+      ];
+    }
+    if (JSON.stringify(header) !== headerWas) { headerWas = JSON.stringify(header); host.header.set(header).catch(() => {}); }
+
+    const listing = !open && total > 0;
+    if (listing && !showSwitch) {
+      showSwitch = host.ui.viewSwitch({
+        id: 'show', label: 'Show', value: show, onChange: (id) => { show = id; render(); },
+        options: [{ id: 'all', label: 'All', icon: 'layer-group' }, { id: 'deck', label: Label('deck', true), icon: 'clone' }, { id: 'test', label: Label('test', true), icon: 'list-check' }],
+      });
+    } else if (!listing && showSwitch) { showSwitch.destroy(); showSwitch = null; }
+    const words = `Search ${label('deck', { many: true })} and ${label('test', { many: true })}`;
+    const tools = listing ? [{ type: 'search', id: 'search', value: find, placeholder: 'Search', label: words }] : [];
+    if (JSON.stringify(tools) !== toolbarWas) { toolbarWas = JSON.stringify(tools); host.toolbar.set(tools).catch(() => {}); }
+
+    if (!host.status) return;
+    const shown = listing ? $('view').querySelectorAll('[data-open]').length : total;
+    const counts = ['deck', 'test'].map((kind) => ({ text: `${all[kind].length} ${label(kind, { many: all[kind].length !== 1 })}` }));
+    host.status.set(!total ? [] : shown < total ? [{ text: `Showing ${shown} of ${total}` }] : counts).catch(() => {});
   }
-  function back() {
-    const was = open && `${open.kind}:${open.id}`;
-    open = null;
+  host.on('toolbar', (e) => { if (e.id === 'search' && String(e.value || '') !== find) { find = String(e.value || ''); render(); } });
+  host.on('header', (e) => {
+    if (e.id === 'back') back();
+    else if (!open) return;
+    else if (e.id === 'edit') openEditor(open.kind, current());
+    else if (e.id === 'delete') remove();
+    else if (e.id === 'which' && storeOf(open.kind).has(String(e.value))) select(open.kind, String(e.value));
+  });
+
+  // --- moving between the views ---------------------------------------------------
+
+  let listAt = 0; // how far down the list was
+  function select(kind, id) {
+    if (!open) listAt = $('view').scrollTop;
+    open = { kind, id };
+    toPage();
+  }
+  function toPage() {
     session = null;
+    say('');
     render();
-    if (was) $('list').querySelector(`[data-open="${CSS.escape(was)}"]`)?.focus();
+    $('view').scrollTop = 0;
+    focusOn('h1');
+  }
+  // Back asks nothing: every answer is saved as it is given. From studying to the page, from the page to the list.
+  function back() {
+    if (session) return toPage();
+    if (!open) return;
+    const was = `${open.kind}:${open.id}`;
+    open = null;
+    render();
+    $('view').scrollTop = listAt;
+    focusOn(`[data-open="${CSS.escape(was)}"]`);
   }
 
   // --- studying ---------------------------------------------------------------
 
-  async function answer(knew) {
+  // Start and Continue: the place kept, else the beginning.
+  function study() {
     const x = current();
-    if (!x || !canStudy || session?.kind !== 'deck' || !session.flipped) return;
-    const id = session.queue.shift();
-    if (!knew) session.queue.push(id);
-    session.flipped = false;
-    const key = `${x.value.id}:${me}`;
-    const value = { pairs: { ...(progress.get(key)?.pairs || {}), [id]: { known: knew, at: Date.now() } }, name: info.user.name };
-    progress.set(key, value);
-    render();
-    $('open').querySelector('[data-flip]')?.focus({ preventScroll: true });
-    try {
-      await host.storage.set(`progress:${key}`, value);
-    } catch (err) {
-      note(`That was not saved: ${err.message}`);
-    }
+    if (!x || x.value.draft || !canStudy) return;
+    const v = x.value;
+    if (open.kind === 'deck') session = { kind: 'deck', flipped: false };
+    else session = { kind: 'test', run: (!session && runOf(v)) || sgRun(v.questions) };
+    drawStudy();
   }
+  function drawStudy() {
+    render();
+    $('view').scrollTop = 0;
+    if (session.kind === 'deck') return focusOn($('view').querySelector('.flip') ? '.flip' : 'h1');
+    focusOn(session.done ? 'h1' : session.run.answers[session.run.position] === undefined ? 'input[name="choice"]' : '[data-do="next"]');
+  }
+  function shuffle() {
+    const x = current();
+    if (!x || !canStudy || open.kind !== 'deck') return;
+    keepOrSay(`progress:${x.value.id}:${me}`, { ...sgShuffled(x.value.pairs, progressOf(x.value.id)), name: info.user.name });
+    study();
+  }
+  async function startOver() {
+    const x = current();
+    if (!x || !canStudy) return;
+    const { kind, id } = open;
+    const v = x.value;
+    const mine = progressOf(id);
+    const known = kind === 'deck' ? sgKnown(v.pairs, mine) : 0;
+    const given = kind === 'test' ? runOf(v)?.answers.length || 0 : 0;
+    const message = kind === 'deck'
+      ? `${known ? `Your ${known} known ${label('flashcard', { many: known !== 1 })} ${known === 1 ? 'goes' : 'go'} back to learning.` : 'Your place is cleared.'}${mine && Array.isArray(mine.order) ? ` The shuffle is cleared too, so the ${label('flashcard', { many: true })} are back in the order they were written.` : ''} Nobody else's marks change.`
+      : `The ${given === 1 ? 'answer' : `${given} answers`} you gave ${given === 1 ? 'is' : 'are'} cleared. Your finished scores stay.`;
+    const sure = await host.ui.confirm({ title: `Start this ${label(kind)} over?`, message, action: 'Start over', kind: 'destructive' });
+    if (!sure || !open || open.kind !== kind || open.id !== id || !current()) return;
+    session = null;
+    // The whole record goes: a deck's marks, place and shuffle (so it is as written again), or a test's answers.
+    keepOrSay(`${kind === 'deck' ? 'progress' : 'run'}:${id}:${me}`, null);
+    study();
+  }
+
   function flip() {
     if (session?.kind !== 'deck') return;
+    const card = $('view').querySelector('.flip');
+    if (!card) return;
     session.flipped = !session.flipped;
+    card.dataset.face = session.flipped ? 'back' : 'front';
+    $('turned').innerHTML = turnedHtml();
+    say(session.flipped ? `Answer: ${deckNow(current().value).pair.back}` : '');
+    card.focus({ preventScroll: true });
+  }
+  function answer(knew) {
+    const x = current();
+    if (!x || !canStudy || session?.kind !== 'deck' || !session.flipped) return;
+    const { at } = deckNow(x.value);
+    if (at < 0) return;
+    session.flipped = false;
+    say('');
+    keepOrSay(`progress:${x.value.id}:${me}`, { ...sgAnswered(x.value.pairs, progressOf(x.value.id), at, knew, Date.now()), name: info.user.name });
+    drawStudy();
+  }
+
+  // A choice is final: it says right or wrong at once, and the run is saved.
+  function pick(choice) {
+    const x = current();
+    if (!x || session?.kind !== 'test' || session.done || session.run.answers[session.run.position] !== undefined) return;
+    const { run } = session;
+    session.run = { ...run, answers: [...run.answers, choice], name: info.user.name };
+    keepOrSay(`run:${x.value.id}:${me}`, session.run);
     render();
-    $('open').querySelector('[data-flip]')?.focus({ preventScroll: true });
+    focusOn('[data-do="next"]');
+    const q = x.value.questions.find((o) => o.id === run.order[run.position]);
+    say(choice === q.right ? `Right. ${q.why || ''}` : `Not this time. The right answer is ${q.choices[q.right]}. ${q.why || ''}`);
   }
   async function next() {
     const x = current();
-    if (!x || session?.kind !== 'test' || session.answers[session.at] === undefined) return;
+    if (!x || session?.kind !== 'test' || session.done || session.run.answers[session.run.position] === undefined) return;
     const v = x.value;
-    if (session.at < v.questions.length - 1) {
-      session.at += 1;
-      render();
-      $('open').querySelector('input[name="choice"]')?.focus({ preventScroll: true });
-      return;
+    const { run } = session;
+    say('');
+    if (run.position < v.questions.length - 1) {
+      session.run = { ...run, position: run.position + 1 };
+      keepOrSay(`run:${v.id}:${me}`, session.run);
+      return void drawStudy();
     }
-    session.done = true;
-    const value = { answers: session.answers.slice(), score: sgScore(v.questions, session.answers), total: v.questions.length, at: Date.now(), name: info.user.name };
-    const key = `${v.id}:${me}:${newId()}`;
-    attempts.set(key, value);
+    const answers = sgWritten(v.questions, run);
+    const score = sgScore(v.questions, answers);
+    const before = attemptsOf(v.id).filter((a) => a.person === me);
+    const value = { answers, score, total: v.questions.length, at: Date.now(), name: info.user.name };
+    session = { kind: 'test', run, done: true, score, best: before.length > 0 && before.every((a) => a.score < score) };
+    drawStudy();
+    // The score first, then the run goes: if the score is not saved, the run is still there to finish.
+    if (!await keepOrSay(`attempt:${v.id}:${me}:${newId()}`, value)) return;
+    const kept = runs.get(`${v.id}:${me}`);
+    if (!kept || kept.order.join() !== run.order.join()) return; // Try again was quicker: that is another run
+    await keepOrSay(`run:${v.id}:${me}`, null);
     render();
-    try {
-      await host.storage.set(`attempt:${key}`, value);
-    } catch (err) {
-      note(`Your score was not saved: ${err.message}`);
-    }
   }
 
   // --- approving, deleting ----------------------------------------------------
@@ -422,8 +647,8 @@
 
   function openEditor(kind, x) {
     const v = x ? x.value : null;
-    // A test somebody has taken keeps its questions (the server holds it too): only its title changes.
-    const locked = kind === 'test' && v && attemptsOf(v.id).length > 0;
+    // A test somebody has taken or is taking keeps its questions (the server holds it too): only its title changes.
+    const locked = (kind === 'test' && v && heldWhy(v.id)) || '';
     editing = { kind, id: v ? v.id : null, version: x ? x.version : undefined, locked };
     fail('');
     $('editor-title').textContent = `${v ? 'Edit' : 'New'} ${label(kind)}`;
@@ -433,11 +658,11 @@
     if (!locked) for (const e of entries) entryRow(kind, e);
     else {
       const p = document.createElement('p');
-      p.className = 'muted';
-      p.textContent = 'Someone has taken this test, so its questions stay as they are.';
+      p.className = 'quiet';
+      p.textContent = locked;
       $('f-entries').append(p);
     }
-    $('f-more').hidden = locked;
+    $('f-more').hidden = Boolean(locked);
     $('f-save').textContent = 'Save';
     opened = snapshot();
     editor.open();
@@ -477,7 +702,8 @@
       editor.close();
       select(kind, value.id);
     } catch (err) {
-      fail(err.status === 409 ? 'Someone changed it while you were editing. Close and open it again.' : err.message);
+      const held = err.status === 403 && kind === 'test' && id ? heldWhy(id) : ''; // someone began it while the form was open
+      fail(held || (err.status === 409 ? 'Someone changed it while you were editing. Close and open it again.' : err.message));
     } finally {
       $('f-save').disabled = false;
     }
@@ -485,53 +711,38 @@
 
   // --- what the person does ---------------------------------------------------
 
-  $('list').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-open]');
-    if (!b) return;
-    const [kind, id] = b.dataset.open.split(':');
-    select(kind, id);
-  });
-  $('open').addEventListener('click', (e) => {
+  const DO = {
+    start: study,
+    shuffle,
+    over: startOver,
+    page: toPage,
+    flip,
+    no: () => answer(false),
+    yes: () => answer(true),
+    next,
+    approve,
+    edit: () => openEditor(open.kind, current()),
+    delete: remove,
+  };
+  $('view').addEventListener('click', (e) => {
     const t = e.target.closest('button');
     if (!t) return;
-    const has = (name) => t.hasAttribute(name);
-    if (has('data-back')) return void back();
-    if (has('data-flip')) return void flip();
-    if (has('data-answer')) return void answer(t.dataset.answer === 'yes');
-    if (has('data-approve')) return void approve();
-    if (has('data-delete')) return void remove();
-    if (has('data-edit')) return void openEditor(open.kind, current());
-    if (has('data-next')) return void next();
-    if (has('data-start')) { session = { kind: 'test', at: 0, answers: [], done: false }; render(); return void $('open').querySelector('input[name="choice"]')?.focus(); }
-    if (has('data-again')) {
-      const x = current();
-      session = open.kind === 'deck'
-        ? { kind: 'deck', queue: sgQueue(x.value.pairs, progressOf(x.value.id), true), flipped: false }
-        : { kind: 'test', at: 0, answers: [], done: false };
-      return void render();
-    }
-    if (has('data-menu')) {
-      host.menu.show({
-        id: `study-${open.kind}-${open.id}`,
-        anchor: t,
-        items: [
-          { id: 'edit', label: 'Edit', icon: 'pen', onClick: () => openEditor(open.kind, current()) },
-          { separator: true },
-          { id: 'delete', label: `Delete ${label(open.kind)}`, icon: 'trash', danger: true, onClick: () => { remove(); } },
-        ],
-      });
-    }
+    if (t.dataset.open) { const at = t.dataset.open.indexOf(':'); select(t.dataset.open.slice(0, at), t.dataset.open.slice(at + 1)); } else if (open && t.dataset.do) DO[t.dataset.do]?.();
   });
-  $('open').addEventListener('change', (e) => {
-    if (e.target.name !== 'choice' || session?.kind !== 'test') return;
-    session.answers[session.at] = Number(e.target.value);
-    const n = $('open').querySelector('[data-next]');
-    if (n) n.disabled = false;
-  });
-  // Space flips; the left and right arrows answer once it is flipped.
-  $('split').addEventListener('keydown', (e) => {
-    if (session?.kind !== 'deck' || e.altKey || e.ctrlKey || e.metaKey || e.target.closest('[data-open], input, textarea')) return;
-    if (e.key === ' ' && (!e.target.closest('button') || e.target.closest('[data-flip]'))) { e.preventDefault(); flip(); }
+  $('view').addEventListener('change', (e) => { if (e.target.name === 'choice') pick(Number(e.target.value)); });
+  // A flash card: space turns it, and once it is turned the left and right arrows answer. A question: the arrows only move
+  // between the choices (a pick is final, so moving must not pick); space or Enter picks.
+  $('view').addEventListener('keydown', (e) => {
+    if (!session || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.target.name === 'choice') {
+      const all = [...$('view').querySelectorAll('input[name="choice"]')];
+      const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+      if (step) { e.preventDefault(); all[(all.indexOf(e.target) + step + all.length) % all.length].focus(); }
+      else if (e.key === 'Enter') { e.preventDefault(); pick(Number(e.target.value)); }
+      return;
+    }
+    if (session.kind !== 'deck' || !$('view').querySelector('.flip')) return;
+    if (e.key === ' ' && (!e.target.closest('button') || e.target.closest('.flip'))) { e.preventDefault(); if (!e.repeat) flip(); }
     else if (session.flipped && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) { e.preventDefault(); answer(e.key === 'ArrowRight'); }
   });
 
@@ -546,18 +757,6 @@
     host.actions.provide(host.actions.fromLibrary(ACTION_HANDLERS, {
       after: ({ writes }) => { for (const w of writes) apply(w.key, w.value, w.version); render(); },
     }));
-  }
-
-  if (window.ResizeObserver) {
-    new ResizeObserver(() => {
-      const w = $('split').clientWidth;
-      if (!w) return;
-      const now = w < 560;
-      if (now === narrow) return;
-      narrow = now;
-      $('split').classList.toggle('narrow', narrow);
-      render();
-    }).observe($('split'));
   }
 
   async function start() {
