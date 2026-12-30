@@ -22,6 +22,7 @@ A module that holds objects shows them all in one list with the same tools: how 
 8. **Decks and tests have thumbnails, showing the first flash card or question** (Thomas, 2026-12-30: "Yes, first card or question"). Reason: the same two looks as Documents.
 9. **Whiteboard keeps the exceptions to opening on all the boards** (Thomas, 2026-12-30: "Keep the exceptions"): a link or a search result opens its board, and a presentation to everyone on the person's last board opens that board. Otherwise it is always the list. Reason: nobody misses a presentation, and a link goes where it says.
 10. **An agent may tag a board: tags only, never the drawing, with Undo for 7 days** (Thomas, 2026-12-30: "Yes, tags only with Undo"). Reason: the same as in Documents and Study Guide.
+11. **A list built on the shared piece fills the whole window width** (Thomas, 2026-12-30, after looking at Study Guide's list, drawn in a fixed-width centred 960 px column with empty space on either side, beside Documents' list, which fills the window). It is never put in a fixed-width centred inner frame. A reading column (a `max-width` with auto margins) is only for a page that reads like a page: a document, a deck's or test's page, studying. Reason: the list is a working surface and every module's should look the same. Cause: Study Guide's `.view > * { max-width: 960px; margin-inline: auto }` in `studyguide.css` applied the reading column to its list in 0.2.7; the Study Guide module agent is fixing it.
 
 ## What exists today
 
@@ -110,6 +111,7 @@ list.set(objects); list.show(true); list.refresh(); list.destroy();
 - **The line under the list (lean):** "3 documents", or "Showing 2 of 3 documents" while a search or filter is on, then the module's own words. "Showing" is new for Documents; it comes from Study Guide.
 - **Nothing to show:** "No documents yet." or "Nothing matches that."
 - **Remembered (lean):** the look, the grouping and the sort, for each person in this browser and for each module, as Documents does for the first two. Search, filters and folded headings are not. A choice the module no longer offers falls back to its start. With no browser storage it lasts for the visit.
+- **Width (decision 11):** the list, its headings and its thumbnails fill the whole width of the window, as Documents' do. This is a rule for every module that adopts the piece, Whiteboard's step 4 and later lists included. A module never puts its list in a fixed-width centred inner frame (a `max-width` with auto margins, or a rule that applies one to every child of the view). A reading column is only for a page that reads like a page, such as a document, a deck's or test's page, or studying.
 - **Phone:** the thumbnails are one column, a heading and each "..." are at least 44 px tall, and the toolbar folds as the host already does it.
 - **Who may do what** does not change. The piece shows what the module hands it, so a module leaves out what a person may not see or do.
 
@@ -250,6 +252,7 @@ Until step 5 the Whiteboard offers List only. A changed module bumps its version
 - Documents before and after, side by side: list and thumbnails, each grouping with each sort, trash, light and dark, at 390 and 1280 wide.
 - The keyboard alone: every switch, heading, object and "...". The focus stays when another person's change arrives.
 - Two people: a new, renamed or deleted object appears in the other's list without closing a heading or moving the page.
+- Width (decision 11): each adopting module's list is checked at 1280, 390 and a wide window (1920), and it fills the width at each, with no empty column either side.
 - Whiteboard with 10 full boards: how long the list takes. Draw, go back at once, open again: the stroke is there.
 
 **Cannot be checked here:** anything in a real call, such as a shared presentation while people come from the list, since there is no LiveKit server. A real phone is Thomas's to try.
