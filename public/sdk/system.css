@@ -1969,6 +1969,22 @@
   text-transform: uppercase;
 }
 .sdk-group-head > .sdk-group-count { margin-left: auto; font-weight: var(--weight-medium); letter-spacing: normal; }
+/* The folding form (.sdk-group-head-folds, a heading that folds its group): plain strong text with a caret and the count beside the name, all of
+   it one button (.sdk-group-fold) that says whether it is open. host.ui.objectList draws it. */
+.sdk-group-head-folds { padding: 0; color: var(--text-primary); font-size: var(--text-14); line-height: 20px; letter-spacing: normal; text-transform: none; }
+.sdk-group-fold { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--space-2); margin: 0; padding: var(--space-2) var(--space-1); border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.sdk-group-fold:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; border-radius: var(--radius-small); }
+.sdk-group-fold > .sdk-group-name { min-width: 0; overflow-wrap: anywhere; }
+.sdk-group-fold > .sdk-group-count { flex: none; color: var(--text-muted); font-size: var(--text-12); font-weight: var(--weight-regular); }
+.sdk-group-caret { flex: none; display: inline-flex; justify-content: center; width: 1em; color: var(--text-muted); transition: transform var(--motion-fast) var(--ease-out); }
+.sdk-group-caret > svg { display: block; width: auto; height: 0.9em; fill: currentColor; }
+.sdk-group-fold[aria-expanded="true"] > .sdk-group-caret { transform: rotate(90deg); }
+@media (max-width: 640px) {
+  .sdk-group-fold { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sdk-group-caret { transition: none; }
+}
 .sdk-list-group + .sdk-list-group { margin-top: var(--gap-group); }
 .sdk-list-group > .sdk-group-head { margin-bottom: var(--gap-in); }
 :where(.sdk-list) { display: flex; flex-direction: column; gap: var(--gap-in); min-width: 0; } /* :where, so a module can lay the list out as a grid */
@@ -7068,6 +7084,33 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
   .sdk-outline-fold .ic { transition: none; }
 }
 /* outline:end */
+
+/* ================= Object list (host.ui.objectList) =================
+   A module's objects in one list with the same tools: the look, Organise, search and Filters in the toolbar (the host draws those), then the
+   headings that fold (.sdk-group-head-folds, in the Cards block), the rows or the thumbnails, and the count under them. A row is the shared row
+   (.sdk-row) and a thumbnail the shared card (.sdk-card); the module draws what is inside.
+     .sdk-objects          the list; .sdk-objects-body its groups (.sdk-list-group), .sdk-objects-foot the count under it, at the foot of a tall page
+     .sdk-object           one object: a .sdk-row, or a .sdk-card with .sdk-object-thumb; .is-broken for a record that could not be read
+     .sdk-object-body      the module's words under the title; .sdk-object-end the place at the row's end (under the words in a thumbnail)
+     .sdk-object-thumbs    the grid of thumbnails; .sdk-object-picture the module's picture in one */
+/* objectlist:start */
+.sdk-objects { flex: 1 0 auto; display: flex; flex-direction: column; gap: var(--gap-in); min-width: 0; }
+.sdk-objects[hidden], .sdk-objects [hidden] { display: none; }
+.sdk-objects-body { min-width: 0; }
+.sdk-objects :is(.sdk-list, .sdk-object-thumbs) { margin: 0; padding: 0; list-style: none; }
+.sdk-objects-foot { margin: auto 0 0; padding-top: var(--space-2); color: var(--text-muted); font-size: var(--text-12); overflow-wrap: anywhere; }
+.sdk-object-thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr)); gap: var(--space-4); }
+.sdk-object .sdk-row-main { gap: var(--space-1); }
+.sdk-object .sdk-row-title { white-space: normal; overflow-wrap: anywhere; } /* a title is read whole */
+.sdk-object-body { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; line-height: 18px; }
+.sdk-object-body:empty, .sdk-object-end:empty { display: none; }
+.sdk-object-end { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.sdk-object-end > * { position: relative; z-index: 1; } /* above the cover that opens the object */
+.sdk-object.is-broken { color: var(--text-muted); }
+.sdk-object-thumb > .sdk-row-main, .sdk-object-thumb .sdk-object-body { flex: 1 1 auto; }
+.sdk-object-picture { position: relative; min-width: 0; }
+.sdk-object-thumb > .sdk-card-menu { top: var(--space-4); right: var(--space-4); border-radius: var(--radius-small); background: color-mix(in srgb, var(--surface-card) 85%, transparent); } /* it stands on the picture */
+/* objectlist:end */
 
 /* ================= Board (host.ui.board) =================
    Columns side by side, each a heading with its count, a "+" and a "...", and a list of the module's cards. The module draws a card's

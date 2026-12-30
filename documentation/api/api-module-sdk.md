@@ -706,6 +706,33 @@ Two planners share an ordered, nested list, so the pieces live in the SDK, open 
 
 `tools/check-outline.mjs` runs the pure parts (order keys, rollup, the tree and its moves) in node, sliced out of `public/sdk/host.js` between its `outline:start` and `outline:end` markers, and the drawn pieces in a browser.
 
+### The object list
+
+`host.ui.objectList(el, options)` draws a module's objects in one list, with its tools in the toolbar: the look, **Organise**, the search and **Filters** with **Sort by** first ([plan-organise-objects](../plans/plan-organise-objects.md)). It returns `{ set(objects), show(on), refresh(), destroy() }` and never writes the module's data. Make it once after `host.ready()`, then call `set(objects)` on every change; nothing is drawn before the first `set`.
+
+| Option | What it is |
+| --- | --- |
+| `label` | Required. The module's own renameable word (`host.util.label`), used in the search, the count and "No documents yet." |
+| `facts(object)` | Required. `{ id, title, text?, tags?, author?, editedAt?, pinned?, broken? }`: all the list knows of an object. `text` is more words the search looks in; `tags` its tag ids (`null` and the Tags filter leaves it alone); `pinned: { id, label }` puts it under a heading that is always first; `broken` is a sentence for a record that could not be read, drawn last. |
+| `looks` | `['list', 'thumbs']`; `['list']` by default. With one look there is no switch. |
+| `groups` | Of `'alpha'`, `'tag'`, `'author'`, `'date'` and the module's own `{ id, label, of(object) }`, where `of` answers `[{ id, label, order }]`. **None** is always there. Left out: A to Z, Author and Edit date. `'tag'` (for a module with `"tags": true`) also brings the Tags filter. |
+| `start` | `{ look, group, sort }` until the person chooses. `sort` is `newest` (the default), `oldest` or `alpha`. |
+| `filters()` | The module's own groups in **Filters**, asked on every draw: `[{ id, label, single?, value?, options, test(object, chosen) }]`. `chosen` is the option's id for a `single` one (its first option is "nothing applied"), else the list of the options that are on. |
+| `row(object, box, { look, end })` | Draws under the title, in both looks. `end` is the place at the row's end, for a button or who is editing. |
+| `thumb(object, box)` | Draws the picture of a thumbnail. |
+| `menu(object)` | The entries of the **...** menu (as `host.menu.show`); none, and there is no button. |
+| `onOpen(object)`, `canOpen(object)` | Opening an object from its row; `canOpen` answers `false` for one that does not open. |
+| `foot()` | More words after the count. |
+| `empty()` | The module's own words when there is nothing. |
+| `onChange(state)` | The person changed a tool: `{ look, group, sort, query, tags, filters: { <id>: chosen } }`. |
+
+- **The toolbar.** The list adds its tools itself, around the ones the module gives `host.toolbar.set`: the look and Organise before them, the search and Filters after. `show(false)` takes the list and its tools away while one object is open. The tools count towards the toolbar's limits ("The toolbar", below), and their ids start with `objects-`.
+- **What is kept.** The look, the grouping and the sort, for the person and the module, in the browser. The search, the filters and the folded headings are for the visit.
+- **Order.** Days are the person's own calendar days: Today, Yesterday, This week, This month, Older, turned round by Oldest edit. A to Z reads numbers as numbers (Board 2 before Board 10). With **Tag**, an object with two tags is under both headings; two tags chosen in Filters mean both.
+- **Drawing again.** An object is drawn again when it changed (compared as JSON), so a change by someone else keeps the keyboard, the scroll and the folds; `refresh()` draws every one, for a row that shows something the object does not hold.
+
+`tools/check-object-list-sdk.mjs` runs the rules in node, sliced out of `public/sdk/host.js` between its `objects:start` and `objects:end` markers, and the drawn list in a browser.
+
 ### The screen and the phone (`host.screen`)
 
 `host.screen` says what kind of screen the module is shown on. It has five facts, read as properties, and one event:

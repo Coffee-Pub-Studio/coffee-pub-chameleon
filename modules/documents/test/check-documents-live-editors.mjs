@@ -35,7 +35,7 @@ test('a person not heard for 20 s is gone; the list draws again only on a change
 });
 test('the stack: the SDK\'s, three pictures and a count; on the tile, the row, the reading view and the chips of a shared document', () => {
   assert.ok(page.includes('sdk-avatar-stack doc-live') && page.includes('keys.slice(0, 3)') && page.includes("el('span', 'sdk-badge-micro', `+${keys.length - 3}`)"), 'the stack and its count');
-  assert.ok(page.includes("liveStack(rec.id, 'thumb-portrait')") && page.includes("liveStack(rec.id, 'row-portrait')"), 'tile and row');
+  assert.ok(page.includes("liveStack(rec.id, 'thumb-portrait')") && page.includes('const live = liveStack(rec.id); if (live) at.end.append(live);'), 'tile and row');
   assert.ok(html.includes('id="read-live"') && page.includes('function paintLive()'), 'the reading view');
   assert.ok(page.includes("li.append(portrait(x.key, x.name, 'co-portrait'));"), 'the chips of a shared document are pictures');
   assert.ok(css.includes('.doc-portrait[data-tint="blue"]') && css.includes('.doc-live'), 'each ringed in the person\'s own colour');

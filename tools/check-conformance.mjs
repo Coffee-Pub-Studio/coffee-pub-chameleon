@@ -676,7 +676,7 @@ async function main() {
           const shown = await tab.eval(`(() => { const sr = ${docs}; const v = ['read', 'editor', 'list'].find((i) => { const e = sr.querySelector('#' + i); return e && !e.hidden && e.getClientRects().length; }); return v; })()`);
           if (shown !== 'read' && shown !== 'editor') {
             // a new document opens in the reading view or the editor; the list's own rows are measured once it is open
-            await tab.eval(`(() => { const sr = ${docs}; const b = sr.querySelector('.row-main'); if (b) b.click(); })()`);
+            await tab.eval(`(() => { const sr = ${docs}; const b = sr.querySelector('#rows .sdk-open'); if (b) b.click(); })()`);
             await sleep(2000);
           }
           judgeGutter('document open', await stable());

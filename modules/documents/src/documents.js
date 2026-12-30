@@ -11,7 +11,6 @@
   const root = host.root;
   const $ = (id) => root.getElementById(id);
   const doc = root.ownerDocument || document;
-  const searchText = host.util.text; // the SDK's search matcher: every word typed must be found
 
   /*__LIB__*/
 
@@ -52,12 +51,10 @@
   const docs = new Map(); // id -> cleaned small record
   const unreadable = new Set(); // ids whose record did not clean
   const trash = new Map(); // id -> cleaned trash record
-  let showTrash = false; // the trash alone (showMode 'trash'); 'all' shows both and is not this
+  let showTrash = false; // the Filters' Show choice is the trash alone ('all' shows both and is not this)
   const SHOWS = [{ id: 'docs', label: host.util.label('document', { many: true }).replace(/^./, (c) => c.toUpperCase()) }, { id: 'trash', label: 'Trash' }, { id: 'all', label: 'Both' }];
-  let showMode = 'docs'; // the Filters' Show choice: 'docs', 'trash' or 'all'
   let openId = null; // the document being read
   let shownRev = 0;
-  let query = '';
   let noteTimer = 0;
   const locks = new Map(); // id -> { rec, version, seenAt }: the locks heard, with when this page saw them change
   let ed = null; // the editing session, or null
@@ -66,7 +63,6 @@
   let commenter = null; // core's comment column, made further down (host.ui.comments) once the host says this person may comment here
   let coOpening = false;
   const tagsOf = new Map(); // id -> the tag ids of that document (cleaned; a dead id is dropped when shown)
-  let filterTags = []; // the tags chosen in the list's filter (not stored)
   let tagPicker = null; // the open tag picker, or null
   let tagQueue = Promise.resolve(); // this page's own tag changes, one after the other
 
@@ -263,21 +259,17 @@
 
   // ---- the list ------------------------------------------------------------------------------------------------------------
   function el(tag, cls, text) { const e = doc.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
-  function row(rec, trashRec) {
-    const li = el('li', 'row');
-    li.setAttribute('data-id', rec.id);
-    const main = el(trashRec ? 'div' : 'button', 'row-main');
-    if (!trashRec) { main.type = 'button'; main.addEventListener('click', () => openDoc(rec.id)); }
-    main.append(el('span', 'row-title', rec.title));
-    if (rec.excerpt) main.append(el('span', 'row-excerpt', rec.excerpt));
-    main.append(el('span', 'meta', trashRec ? `Deleted by ${trashRec.name}, ${when(trashRec.at)}` : `Edited by ${rec.editedByName}, ${when(rec.editedAt)}`));
-    const tagRow = !trashRec && tagsOn && chipRow(rec.id);
-    if (tagRow) main.append(tagRow);
-    const held = !trashRec && liveLock(rec.id);
-    if (held) main.append(el('span', 'lock-tag', `${held.rec.name} is editing`));
-    li.append(main);
-    if (!trashRec) { const live = liveStack(rec.id, 'row-portrait'); if (live) li.append(live); } // who is editing now: after the words and before the three dots, never over the content
-    if (trashRec && canEdit) {
+  // The words under a title, in a row and in a thumbnail alike; `at.end` is the place at the row's end (the people editing now, or a deleted
+  // document's two buttons). The list itself is the SDK's (host.ui.objectList); `d` is one of listObjects() below.
+  function drawRow(d, box, at) {
+    const { rec, trashed } = d;
+    if (at.look === 'list' && rec.excerpt) box.append(el('span', 'row-excerpt', rec.excerpt));
+    box.append(el('span', 'meta', trashed ? `Deleted by ${trashed.name}, ${when(trashed.at)}` : `Edited by ${rec.editedByName}, ${when(rec.editedAt)}`));
+    const tagRow = !trashed && tagsOn && chipRow(rec.id);
+    if (tagRow) box.append(tagRow);
+    if (d.held) box.append(el('span', 'lock-tag', `${d.held} is editing`));
+    if (at.look === 'list' && !trashed) { const live = liveStack(rec.id); if (live) at.end.append(live); } // after the words and before the three dots, never over the content
+    if (trashed && canEdit) {
       const back = el('button', 'btn btn-small', 'Restore');
       back.type = 'button';
       back.addEventListener('click', () => restore(rec.id).then(render).catch((e) => note(e.message)));
@@ -286,10 +278,8 @@
       gone.addEventListener('click', async () => {
         if (await host.ui.confirm({ title: 'Delete for good?', message: `"${rec.title}" and its text will be gone.`, action: 'Delete for good', kind: 'final' })) removeForGood(rec.id).catch((e) => note(e.message));
       });
-      li.append(back, gone);
+      at.end.append(back, gone);
     }
-    if (!trashRec) coRowMore(li, rec);
-    return li;
   }
   // Who last edited a document: their profile picture in a small circle (the SDK's avatar), on the thumbnail's corner or inline in the
   // list. The initials show until the picture comes; a person's picture is asked for once.
@@ -306,8 +296,8 @@
     else if (host.images && key) host.images.get(key, 'profile').then((url) => { portraits.set(key, url || null); show(url); }).catch(() => { portraits.set(key, null); });
     return a;
   }
-  // A thumbnail: a small copy of the page in the document's own colour, its first lines through the same safe reader
-  // (tokens to elements, no HTML), the title and who edited it. The description is kept per revision, the elements made fresh.
+  // A thumbnail's picture: a small copy of the page in the document's own colour, its first lines through the same safe reader
+  // (tokens to elements, no HTML). The description is kept per revision, the elements made fresh.
   const described = new Map();
   function thumbDesc(rec) {
     const k = `${rec.id}:${rec.rev}`;
@@ -317,11 +307,7 @@
     }
     return described.get(k);
   }
-  function thumbItem(rec, trashRec) {
-    const li = el('li', 'thumb-item');
-    li.setAttribute('data-id', rec.id);
-    const main = el(trashRec ? 'div' : 'button', 'thumb-main');
-    if (!trashRec) { main.type = 'button'; main.addEventListener('click', () => openDoc(rec.id)); }
+  function drawThumb({ rec, trashed }, box) {
     const thumb = el('div', 'sheet thumb');
     paintPaper(thumb, rec.paper);
     thumb.setAttribute('aria-hidden', 'true');
@@ -337,74 +323,41 @@
     page.append(dlBuild(pg.layout === 'paper' ? dlDescribe(dlThumbPreview(dlThumbText(rec)), lex) : thumbDesc(rec), doc));
     for (const a of page.querySelectorAll('a')) { a.removeAttribute('href'); a.removeAttribute('target'); }
     thumb.append(page);
-    const wrap = el('div', 'thumb-wrap');
-    wrap.append(thumb);
-    if (!trashRec) { const live = liveStack(rec.id, 'thumb-portrait'); if (live) wrap.append(live); }
-    main.append(wrap, el('span', 'row-title', rec.title));
-    main.append(el('span', 'meta', trashRec ? `Deleted by ${trashRec.name}, ${when(trashRec.at)}` : `Edited by ${rec.editedByName}, ${when(rec.editedAt)}`));
-    const tagRow = !trashRec && tagsOn && chipRow(rec.id);
-    if (tagRow) main.append(tagRow);
-    const held = !trashRec && liveLock(rec.id);
-    if (held) main.append(el('span', 'lock-tag', `${held.rec.name} is editing`));
-    li.append(main);
-    if (trashRec && canEdit) {
-      const bar = el('div', 'bar');
-      const back = el('button', 'btn btn-small', 'Restore');
-      back.type = 'button';
-      back.addEventListener('click', () => restore(rec.id).then(render).catch((e) => note(e.message)));
-      const gone = el('button', 'btn btn-quiet btn-small', 'Delete for good');
-      gone.type = 'button';
-      gone.addEventListener('click', async () => {
-        if (await host.ui.confirm({ title: 'Delete for good?', message: `"${rec.title}" and its text will be gone.`, action: 'Delete for good', kind: 'final' })) removeForGood(rec.id).catch((e) => note(e.message));
-      });
-      bar.append(back, gone);
-      li.append(bar);
-    }
-    if (!trashRec) coRowMore(li, rec);
-    return li;
+    box.append(thumb);
+    if (!trashed) { const live = liveStack(rec.id, 'thumb-portrait'); if (live) box.append(live); }
   }
+  // What the list is given: one object for each document, one for each in the trash (for who may edit) and one for each record that could not be read, holding all
+  // that a row shows (who edits it now, its tags), so the list draws again only the ones that changed.
+  function listObjects() {
+    const live = [...docs.values()].map((rec) => { const l = liveLock(rec.id); return { rec, held: l ? l.rec.name : '', editors: editorsOf(rec.id).map((k) => [k, nameOfPerson(k)]), tags: tagsOf.get(rec.id) || [] }; });
+    const gone = !canEdit ? [] : [...trash.values()].map((t) => ({ rec: t.doc, trashed: { name: t.name, at: t.at } }));
+    return [...live, ...gone, ...[...unreadable].map((id) => ({ unreadable: id }))];
+  }
+  const objects = host.ui.objectList($('rows'), {
+    label: 'document',
+    looks: ['list', 'thumbs'],
+    groups: ['alpha', 'tag', 'author', 'date'],
+    facts: ({ rec, trashed, tags, unreadable: id }) => (id ? { id, broken: 'This document could not be read.' } : {
+      id: rec.id, title: rec.title, text: rec.excerpt, tags: trashed ? null : tags, editedAt: trashed ? trashed.at : rec.editedAt,
+      author: peopleNames.get(rec.by) || (rec.editedBy === rec.by ? rec.editedByName : 'Someone'),
+    }),
+    filters: () => (canEdit ? [{ id: 'show', label: 'Show', single: true, value: 'docs', options: SHOWS.map((o) => ({ id: o.id, label: o.label, ...(o.id === 'docs' ? {} : { count: trash.size }) })), test: (d, show) => show === 'all' || (show === 'trash') === Boolean(d.trashed) }] : []),
+    row: drawRow,
+    thumb: drawThumb,
+    menu: ({ rec, trashed }) => (trashed ? [] : rowMenu(rec)),
+    canOpen: (d) => !d.trashed,
+    onOpen: ({ rec }) => openDoc(rec.id),
+    empty: () => (showTrash ? 'The trash is empty.' : canEdit ? `No ${host.util.label('document', { many: true })} yet.` : 'Nothing has been written here yet.'),
+    foot: () => {
+      const chars = [...docs.values(), ...[...trash.values()].map((t) => t.doc)].reduce((n, r) => n + r.size, 0);
+      return `about ${Math.max(1, Math.round(chars / 1000))} KB of text. Documents has 5 MB in all, shared by every ${host.util.word('space')}.`;
+    },
+    onChange: ({ filters }) => { showTrash = filters.show === 'trash'; render(); },
+  });
   function render() {
     if (showTrash) $('make').hidden = true;
     renderChrome();
-    const q = query.trim();
-    const inTrash = [...trash.values()].sort((a, b) => b.at.localeCompare(a.at)).map((t) => ({ rec: t.doc, t }));
-    const inDocs = [...docs.values()].sort((a, b) => b.editedAt.localeCompare(a.editedAt)).map((rec) => ({ rec }));
-    const recs = showMode === 'trash' ? inTrash : showMode === 'all' ? [...inDocs, ...inTrash] : inDocs;
-    const byTag = (rec) => showTrash || trash.has(rec.id) && !docs.has(rec.id) || host.tags.matches(tagsOf.get(rec.id) || [], filterTags);
-    const shown = recs.filter(({ rec }) => byTag(rec) && searchText.matchAll(q, [rec.title, rec.excerpt]));
-    const thumbs = listView === 'thumbs';
-    $('rows').className = thumbs ? 'thumbs' : 'rows';
-    const build = ({ rec, t }) => (thumbs ? thumbItem(rec, t) : row(rec, t));
-    const groups = dlGroupDocs(shown, listGroup, {
-      now: Date.now(),
-      tags: (rec) => shownTags(rec.id).map((id) => ({ id, name: String((host.tags.get(id) || {}).name || id) })),
-      author: (rec) => peopleNames.get(rec.by) || (rec.editedBy === rec.by ? rec.editedByName : 'Someone'),
-    });
-    const items = [];
-    if (!groups) items.push(...shown.map(build));
-    else for (const g of groups) {
-      const key = `${listGroup}:${g.id}`;
-      const open = !collapsedGroups.has(key);
-      const head = el('li', 'group-head');
-      const toggle = el('button', 'group-toggle');
-      toggle.type = 'button';
-      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-      toggle.append(el('span', 'group-caret', open ? '\u25BE' : '\u25B8'), el('span', 'group-name', g.label), el('span', 'group-count meta', String(g.items.length)));
-      toggle.addEventListener('click', () => { if (collapsedGroups.has(key)) collapsedGroups.delete(key); else collapsedGroups.add(key); render(); });
-      head.append(toggle);
-      items.push(head);
-      if (open) items.push(...g.items.map(build));
-    }
-    if (!showTrash) for (const id of unreadable) { const li = el('li', thumbs ? 'thumb-item unreadable' : 'row unreadable'); li.append(el('span', 'row-title', 'This document could not be read.')); items.push(li); }
-    if (!items.length) {
-      const text = q || filterTags.length ? 'Nothing matches that.' : showTrash ? 'The trash is empty.' : canEdit ? `No ${host.util.label('document', { many: true })} yet.` : 'Nothing has been written here yet.';
-      const li = el('li', 'meta', text);
-      li.setAttribute('role', 'status');
-      items.push(li);
-    }
-    $('rows').replaceChildren(...items);
-    const chars = [...docs.values(), ...[...trash.values()].map((t) => t.doc)].reduce((n, r) => n + r.size, 0);
-    $('size').textContent = `${docs.size} ${docs.size === 1 ? 'document' : 'documents'}, about ${Math.max(1, Math.round(chars / 1000))} KB of text. Documents has 5 MB in all, shared by every ${host.util.word("space")}.`;
+    objects.set(listObjects());
   }
 
   // ---- the page colour -----------------------------------------------------------------------------------------------------
@@ -1986,20 +1939,14 @@
       if (ed === mine) { stopEditing(); closeDoc(); } // the other editors hear the record go: 'This document was deleted.'
     } catch (err) { note(cleanMsg(err)); }
   }
-  // The list: the three dots on each document open its menu (only with the switch on, for a person who may edit).
-  function coRowMore(li, rec) {
-    if (!coediting || !canEdit) return;
-    const more = host.ui.moreButton(null, { label: `More for ${rec.title}` }); // the shared three dots (#803 review)
-    more.classList.add('row-more');
-    more.addEventListener('click', () => {
-      const lock = dlCoLockClean(rec.lock);
-      const go = {
-        rename: () => coRenameTo(rec.id, rec.title, async (t) => { await rename(rec.id, t); render(); }),
-        remove: async () => { try { if (!(await coAskDelete(rec))) return; await coTrash(rec.id); render(); } catch (err) { note(cleanMsg(err)); } },
-      };
-      host.menu.show({ id: `doc-${rec.id}`, anchor: more, items: coEntries(lock).map((e) => ({ ...e, onClick: () => go[e.id]() })) });
-    });
-    li.append(more);
+  // The list: what the three dots on a document offer (only with the switch on, for a person who may edit).
+  function rowMenu(rec) {
+    if (!coediting || !canEdit) return [];
+    const go = {
+      rename: () => coRenameTo(rec.id, rec.title, async (t) => { await rename(rec.id, t); render(); }),
+      remove: async () => { try { if (!(await coAskDelete(rec))) return; await coTrash(rec.id); render(); } catch (err) { note(cleanMsg(err)); } },
+    };
+    return coEntries(dlCoLockClean(rec.lock)).map((e) => ({ ...e, onClick: () => go[e.id]() }));
   }
   // A document renamed from the list while it is open here: the writer puts the record's new title into the shared settings, so every page shows it. A title the
   // page already saved or already shows is not a rename; one that was applied once is not applied again.
@@ -2390,27 +2337,6 @@
   const VIEW_KEY = 'documents-view';
   let view = 'fit';
   try { view = dlViewRead(window.localStorage.getItem(VIEW_KEY)); } catch { /* no browser storage: Fit width */ }
-  // The list's look: rows or thumbnails, the shared view switch in the list's toolbar, remembered per person in this browser.
-  const LISTVIEW_KEY = 'documents-listview';
-  let listView = 'list';
-  try { listView = dlCleanListView(window.localStorage.getItem(LISTVIEW_KEY)); } catch { /* the list */ }
-  let listSwitch = null;
-  // The list's grouping (headings by A to Z, tag, author or edit date), remembered per person in this browser; a heading folds its group.
-  const LISTGROUP_KEY = 'documents-listgroup';
-  let listGroup = 'none';
-  try { listGroup = dlCleanGroup(window.localStorage.getItem(LISTGROUP_KEY)); } catch { /* none */ }
-  let groupSwitch = null;
-  const collapsedGroups = new Set();
-  function setListGroup(v) {
-    listGroup = dlCleanGroup(v);
-    try { window.localStorage.setItem(LISTGROUP_KEY, listGroup); } catch { /* kept for this visit only */ }
-    render();
-  }
-  function setListView(v) {
-    listView = dlCleanListView(v);
-    try { window.localStorage.setItem(LISTVIEW_KEY, listView); } catch { /* kept for this visit only */ }
-    render();
-  }
   const MOD = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '') ? 'Cmd' : 'Ctrl';
   const KEYS = Boolean(window.matchMedia && window.matchMedia('(any-pointer: fine)').matches);
   const keyHint = (keys) => (KEYS ? `${MOD} ${keys}` : undefined);
@@ -3004,15 +2930,7 @@
         { type: 'button', id: 'edit', label: 'Edit', icon: 'pen', primary: true, zone: 'end', ...(editOff ? { disabled: true } : {}) },
       );
     } else {
-      items = [{ type: 'search', id: 'search', value: query, placeholder: 'Search documents', label: 'Search documents' }];
-      if (tagsOn && !showTrash) {
-        const counts = host.tags.counts([...docs.keys()].map((id) => tagsOf.get(id) || []));
-        for (const t of filterTags) if (host.tags.get(t) && !counts.has(t)) counts.set(t, 0);
-        const options = host.tags.filterOptions(counts).map((o) => ({ ...o, on: filterTags.includes(o.id) }));
-        if (options.length) items.push({ type: 'chips', id: 'tag-filter', label: 'Tags', options });
-      }
-      if (canEdit) items.push({ type: 'button', id: 'tidy-pictures', label: 'Remove unused pictures', icon: 'image', placement: 'menu' });
-      if (canEdit) items.push({ type: 'chips', id: 'show', label: 'Show', single: true, value: showMode, options: SHOWS.map((o) => ({ id: o.id, label: o.label, ...(o.id === 'docs' ? {} : { count: trash.size }) })) });
+      items = canEdit ? [{ type: 'button', id: 'tidy-pictures', label: 'Remove unused pictures', icon: 'image', placement: 'menu' }] : []; // the list brings its own tools
     }
     // The shared buttons and switches draw in the order they were made, so they are made together, in the row's order, whenever the
     // set of them changes: [Back] [Tags] then the formatting buttons and Insert on the left; on the right the Page button, the
@@ -3022,12 +2940,12 @@
     // (A locked shared document keeps the Page button for a person who can type: its menu holds Unlock.)
     const wantPage = wantFmt || Boolean(ed && ed.co && ed.co.ready && !ed.lost && ed.co.editor && coLocked());
     const wantTags = Boolean(tagsOn && canEdit && !(ed && ed.lost) && (openId || (ed && (!ed.co || joining() || !coReadOnly())))); // gone with the formatting once this page can no longer edit (#634)
-    const wantSwitch = !ed && !openId; // the list's look switch is there only while the list is
-    const made = [wantTags, wantFmt, wantPage, wantSwitch].join();
+    objects.show(!ed && !openId); // the list's own tools are there only while the list is
+    const made = [wantTags, wantFmt, wantPage].join();
     if (made !== chromeMade) {
       chromeMade = made;
-      for (const b of [tagButton, insertButton, paperButton, richSwitch, layoutSwitch, listSwitch, groupSwitch, ...fmtButtons]) if (b) b.destroy();
-      tagButton = insertButton = paperButton = richSwitch = layoutSwitch = listSwitch = groupSwitch = null; fmtButtons = []; fmtFor = null; fmtOn = [];
+      for (const b of [tagButton, insertButton, paperButton, richSwitch, layoutSwitch, ...fmtButtons]) if (b) b.destroy();
+      tagButton = insertButton = paperButton = richSwitch = layoutSwitch = null; fmtButtons = []; fmtFor = null; fmtOn = [];
       if (!wantTags) closeTagPicker();
       if (wantTags) tagButton = host.ui.toolbarButton({ id: 'tags', label: 'Tags', icon: 'tags', iconOnly: true, onClick: (e) => tagsMenu(e) });
       if (wantFmt) {
@@ -3041,15 +2959,9 @@
         layoutSwitch = host.ui.viewSwitch({ id: 'layout', label: 'Layout', options: DL_LAYOUTS.map((o) => ({ ...o })), value: ed.page.layout, zone: 'end', onChange: chooseLayout });
         richSwitch = host.ui.viewSwitch({ id: 'editview', label: 'Editor', options: DL_EDITVIEWS.map((o) => ({ ...o })), value: dlEditViewId(rich), zone: 'end', onChange: (v) => setRich(dlEditViewIsRich(v)) });
       }
-      if (wantSwitch) {
-        listSwitch = host.ui.viewSwitch({ id: 'listview', label: 'View', options: DL_LISTVIEWS.map((o) => ({ ...o })), value: listView, onChange: setListView });
-        groupSwitch = host.ui.viewSwitch({ id: 'listgroup', label: 'Organise', options: DL_GROUPS.map((o) => ({ ...o })), value: listGroup, onChange: setListGroup });
-      }
     }
     if (richSwitch) richSwitch.set(dlEditViewId(rich));
     if (layoutSwitch) layoutSwitch.set(ed.page.layout);
-    if (listSwitch) listSwitch.set(listView);
-    if (groupSwitch) groupSwitch.set(listGroup);
     // In the rich editor an entry with no action there yet (Grid, Formula) is off; Heading's levels are all there.
     // There Bold, Italic, Code and Link name their keys, and Checklist the key that ticks a row.
     if (fmtButtons.length && fmtFor !== `${rich}${joining()}`) {
@@ -3080,9 +2992,6 @@
   }
   host.on('toolbar', (e) => {
     const id = String(e.id || '');
-    if (id === 'search') { query = String(e.value || ''); render(); return; }
-    if (id === 'tag-filter' && typeof e.value === 'string') { filterTags = e.on ? [...new Set([...filterTags, e.value])] : filterTags.filter((t) => t !== e.value); render(); return; }
-    if (id === 'show') { showMode = dlCleanShow(e.value); showTrash = showMode === 'trash'; render(); return; }
     if (id === 'tidy-pictures') { tidyPictures(); return; }
     if (id === 'edit') { startEdit(); return; }
     if (id === 'done') { finish(); return; }
