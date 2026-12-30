@@ -176,6 +176,10 @@ test('Void keeps the number and the record and frees what it billed; a source on
   // The page clears the void invoice's links (Timesheets' and Budget's "Invoiced" goes), and links a sent one to its sources.
   assert.match(page, /host\.objects\.setLinks\(invoicePointer\(found\.invoice\.id\), \[\]\)/);
   assert.match(page, /host\.objects\.setLinks\(invoicePointer\(inv\.id\), refs\.slice\(0, LINKS_MAX\)\)/);
+  // Every line an invoice may hold is linked: the number the page keeps is not below the lines an invoice may hold.
+  const linksMax = Number(/const LINKS_MAX = (\d+);/.exec(page)?.[1]);
+  const linesMax = Number(/const MAX_LINES = (\d+);/.exec(read('../src/invoices-lib.js'))?.[1]);
+  assert.ok(linesMax >= 200 && linksMax >= linesMax, `LINKS_MAX ${linksMax} must not be below the ${linesMax} lines an invoice may hold`);
 });
 test('payments: more than is left refused, Paid at the total, Sent again when one is removed; whole cents', () => {
   const s = send(draft(), 1);
