@@ -75,6 +75,7 @@ decide those.
   (one short QA pass for regressions, must-fixes only, a CHANGELOG line) and a **production build**
   (the full flow: plan, QA, docs, version bumps). Never treat a try build as production, and never
   offer or recommend a production build: only Thomas calls one (Thomas, 2026-11-19).
+- Merging (Thomas, 2026-12-30: "from now on just merge"). The project manager and every module agent merge their own pull requests once every GitHub check is green, without asking Thomas each time. A pull request with a failing check is never merged, a production build still waits for Thomas, and a change that needs a decision of his is asked first. Thomas's "merge when green" no longer has to be said per pull request.
 - Core stability: the core may change as much as needed before release, because the product must stand on a stable
   platform. A core change must leave `main` with every check green, and a check red on `main` is fixed before more
   core work builds on it (Thomas, 2026-11-19).
