@@ -1515,7 +1515,8 @@
       else waitingRef = ref;
     });
     host.on('links', (e) => {
-      if (e.ref && e.ref.kind === 'event' && editing && events.get(backlinksFor) && events.get(backlinksFor).id === e.ref.id) showBacklinks(events.get(backlinksFor));
+      const shown = editing && events.get(backlinksFor);
+      if (shown && e.refs.some((r) => r.kind === 'event' && r.id === shown.id)) showBacklinks(shown);
     });
   }
 

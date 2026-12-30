@@ -263,8 +263,8 @@ await test('at most `most` pictures and `bytes` bytes; the oldest goes first and
   for (const id of ['a', 'b', 'c']) await big.cache.src(pointer(id));
   assert.equal(big.cache.size().pictures, 2);
   assert.equal(big.revoked.length, 1);
-  // The defaults the plan sets: 100 pictures, 150 MB, ten minutes.
-  has(sdkSrc, /const FILE_SRC_MOST = 100;/, 'the SDK keeps at most 100 pictures');
+  // The defaults the plans set (plan-vault-picture-address.md; the count, plan-object-links-limit.md): 300 pictures, 150 MB, ten minutes.
+  has(sdkSrc, /const FILE_SRC_MOST = 300;/, 'the SDK keeps at most 300 pictures');
   has(sdkSrc, /const FILE_SRC_BYTES = 150 \* 1024 \* 1024;/, 'the SDK keeps at most 150 MB');
   has(sdkSrc, /const FILE_SRC_TTL = 10 \* 60 \* 1000;/, 'the SDK keeps a picture ten minutes');
 });

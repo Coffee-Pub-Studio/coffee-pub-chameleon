@@ -23,7 +23,7 @@ const demoNightly = require('./demo-nightly');
 const starter = require('./starter');
 const http = require('http');
 const net = require('net');
-const { ModuleLinks, objectKey } = require('./module-links');
+const { ModuleLinks, objectKey, LINK_LIMITS } = require('./module-links');
 const { Backgrounds } = require('./backgrounds');
 const { ModuleBus, BUS_LIMITS } = require('./module-bus');
 const { createModuleActions, outcomeOf: moduleActionOutcome, faultWords: moduleActionFault, MODULE_ACTION_LIMITS } = require('./module-actions');
@@ -13709,7 +13709,7 @@ app.post('/api/objects/links', (req, res) => {
   if (!['replace', 'add', 'remove'].includes(mode) || (mode !== 'replace' && only === null)) return res.status(400).json({ error: 'op is add or remove, with a kind' });
   const tos = [];
   const held = fromHidden ? [] : moduleLinks.from(from);
-  for (const to of (Array.isArray(req.body?.to) ? req.body.to : []).slice(0, 20)) {
+  for (const to of (Array.isArray(req.body?.to) ? req.body.to : []).slice(0, LINK_LIMITS.perItem)) {
     if (to && to.scope === 'person') continue; // a shared link never points into someone's private data
     if (only !== null && !(to && to.kind === only)) return res.status(400).json({ error: `every link must be to a ${only}` });
     if (mode === 'remove') {
@@ -13744,7 +13744,7 @@ app.post('/api/objects/links', (req, res) => {
     }
   }
   if (fromHidden) return res.json({ links: mode === 'remove' ? 0 : tos.length }); // as for an object that holds no links
-  moduleLinks.set(from, tos, who.user?.key || 'guest', only, mode);
+  if (moduleLinks.set(from, tos, who.user?.key || 'guest', only, mode) === null) return res.status(507).json({ error: 'no more links can be kept' }); // the environment's total is used up
   // Only the links this person can see are counted.
   const counted = mode === 'replace' ? tos : moduleLinks.from(from).filter((l) => l.kind === only);
   res.json({ links: counted.filter((l) => !isLibraryFileRef(l) || refFileSeen(who, l, true)).length });

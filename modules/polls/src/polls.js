@@ -209,8 +209,9 @@
       }
     });
     host.on('links', (e) => {
-      if (!e.ref || e.ref.kind !== 'poll') return;
-      for (const x of polls.values()) if (x.id === e.ref.id) asked.delete(x.key);
+      const changed = new Set(e.refs.filter((r) => r.kind === 'poll').map((r) => r.id));
+      if (!changed.size) return;
+      for (const x of polls.values()) if (changed.has(x.id)) asked.delete(x.key);
       askBacklinks();
     });
   }

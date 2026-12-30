@@ -1460,6 +1460,30 @@ try {
     assert.deepEqual(one.json.effects, { notified: 1 });
   });
 
+  await test('effects: the 250th link of an object is made, the 251st is refused and its links stay as they were', async () => {
+    as = fxAgents[2];
+    const from = noteRef('fxfull');
+    ok(await call('PUT', `/api/modules/fixture-notes/data/note:fxfull?scope=space&space=${camp}`, { cookie: miaC, body: { value: { title: 'Full' } } }), 'the holder');
+    // 249 events a page may link the note to, written by two people (one may write to a module 240 times a minute), and two notes.
+    const eventRef = (i) => ({ module: 'calendar', kind: 'event', id: `fxt${i}`, scope: 'space', space: camp });
+    for (let i = 0; i < 249; i += 1) ok(await call('PUT', `/api/modules/calendar/data/event:fxt${i}?scope=space&space=${camp}`, { cookie: i % 2 ? miaC : admin, body: { value: { id: `fxt${i}`, title: `T ${i}`, start: Date.now() + i * 60000 } } }), `event ${i}`);
+    for (const id of ['fxt249', 'fxt250']) ok(await call('PUT', `/api/modules/fixture-notes/data/note:${id}?scope=space&space=${camp}`, { cookie: miaC, body: { value: { title: id } } }), id);
+    const first = await call('POST', '/api/objects/links', { cookie: miaC, body: { module: 'fixture-notes', from, to: Array.from({ length: 249 }, (_, i) => eventRef(i)) } });
+    ok(first, 'a page links 249');
+    assert.equal(first.json.links, 249);
+    const mine = () => linksNow().filter((l) => l.from.id === 'fxfull');
+    const last = await fx({ links: [{ add: { from, to: noteRef('fxt249') } }] });
+    ok(last, 'the 250th');
+    assert.deepEqual(last.json.effects, { links: { added: 1, removed: 0 } });
+    assert.equal(mine().length, 250);
+    const before = await everything();
+    const w = [noteWrite('fxover')];
+    await refusedWhole(await fx({ writes: w, links: [{ add: { from, to: noteRef('fxt250') } }] }), 413, 'Nothing was changed: an object holds at most 250 links.', before);
+    // Taken out and too many put in, in one request: the one taken out is back.
+    await refusedWhole(await fx({ writes: w, links: [{ remove: { from, to: eventRef(0) } }, { add: { from, to: noteRef('fxt250') } }, { add: { from, to: eventRef(0) } }] }), 413, 'Nothing was changed: an object holds at most 250 links.', before);
+    assert.equal(mine().length, 250);
+  });
+
   await test('effects: a module without the hook, or not approved to link, is refused; a link between its own objects still works', async () => {
     as = fxAgents[4];
     const P = 'fixture-plain';

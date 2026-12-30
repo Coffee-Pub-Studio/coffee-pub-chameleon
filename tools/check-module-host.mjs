@@ -182,6 +182,80 @@ test('nothing is left of the old translation (WIRE_SCOPE, toSdk, toWire)', () =>
   });
 }
 
+// The links of an object that holds many (plan-object-links-limit.md): what the page sends, how a long list is resolved, and one
+// event for a burst. The handlers' own lines are run, with the request stubbed.
+{
+  const pieces = slice('public/module-host.js', 'const RESOLVE_BATCH = 50;', "// --- end of the links' pieces");
+  const { resolveInBatches, gatherLinks } = new Function(`${hostSrc}\n${pieces}\nreturn { resolveInBatches, gatherLinks };`)();
+  const handler = (name, next) => { const src = slice('public/module-host.js', `async '${name}'(`, next); return src.slice(0, src.lastIndexOf('},') + 1); };
+  const run = (api) => new Function('api', 'resolveInBatches', `${hostSrc}
+    const module = { id: 'studyguide' }; const guestToken = null; const scopeOf = (scope, space) => ({ scope, space });
+    return { ${handler('objects.resolve', "// The kinds of other modules' objects")}, ${handler('objects.setLinks', "// What points at one of this module's objects")} };`)(api, resolveInBatches);
+  const card = (i) => ({ module: 'vault', kind: 'file', id: `f${i}`, scope: 'space', space: 'gq2zb7pq' });
+  test('objects.setLinks passes on 250 pointers, and the longest make a body under 64 KB', async () => {
+    const sent = [];
+    const h = run(async (method, url, body) => { sent.push(body); return { links: body.to.length }; });
+    const from = { module: 'studyguide', kind: 'deck', id: 'd1', scope: 'space', space: 'gq2zb7pq' };
+    await h['objects.setLinks']({ from, to: Array.from({ length: 250 }, (_, i) => card(i)) });
+    assert.deepEqual(sent[0].to, Array.from({ length: 250 }, (_, i) => card(i)));
+    await h['objects.setLinks']({ from, to: Array.from({ length: 251 }, (_, i) => card(i)) });
+    assert.equal(sent[1].to.length, 251, 'the server cuts the list, not the page');
+    const long = (i, m = 'm', k = 'k') => ({ module: m.repeat(32), kind: k.repeat(24), id: String(i).padStart(64, 'x'), scope: 'space', space: 's'.repeat(64) });
+    assert.ok(REF_SHAPE(long(1)) && !REF_SHAPE({ ...long(1), id: 'x'.repeat(65) }), 'the longest pointers the page lets through');
+    await h['objects.setLinks']({ from: long('from'), to: Array.from({ length: 250 }, (_, i) => long(i)), kind: 'k'.repeat(24), op: 'remove' });
+    assert.equal(sent[2].to.length, 250);
+    const size = Buffer.byteLength(JSON.stringify(sent[2]));
+    assert.ok(size < 64 * 1024, `${size} bytes`);
+  });
+  test('objects.resolve asks for 120 pointers in three requests, one after another, and answers 120 in order', async () => {
+    const asked = [];
+    let open = 0;
+    const h = run(async (method, url, body) => {
+      open += 1;
+      assert.equal(open, 1, 'one at a time');
+      await new Promise((r) => setTimeout(r, 1));
+      open -= 1;
+      asked.push([method, url, body.from, body.refs.length]);
+      return { summaries: body.refs.map((ref) => ({ ref })) };
+    });
+    const list = Array.from({ length: 120 }, (_, i) => card(i));
+    assert.deepEqual((await h['objects.resolve']({ refs: list })).map((s) => s.ref), list);
+    assert.deepEqual(asked, [50, 50, 20].map((count) => ['POST', '/api/objects/resolve', 'studyguide', count]));
+    assert.equal((await h['objects.resolve']({ refs: Array.from({ length: 501 }, (_, i) => card(i)) })).length, 500, 'at most 500 a call');
+    asked.length = 0;
+    assert.deepEqual([await h['objects.resolve']({ refs: [] }), await h['objects.resolve']({}), asked], [[], [], []], 'nothing asked for nothing');
+  });
+  test('the SDK hands a list longer than 500 over in calls of 500, so none is dropped', async () => {
+    const src = slice('public/sdk/host.js', 'resolve: async (pointers) => {', '\n      },\n');
+    const counts = [];
+    const { resolve } = new Function('call', `return { ${src} };`)(async (name, { refs }) => { counts.push([name, refs.length]); return refs.map((ref) => ({ ref })); });
+    const list = Array.from({ length: 620 }, (_, i) => card(i));
+    assert.deepEqual((await resolve(list)).map((s) => s.ref), list);
+    assert.deepEqual(counts, [['objects.resolve', 500], ['objects.resolve', 120]]);
+    assert.deepEqual(await resolve(card(7)), { ref: card(7) }, 'one pointer, one answer');
+  });
+  test('many links events at once reach the module as one, every pointer once', () => {
+    const told = [];
+    let timers = [];
+    const g = gatherLinks((e) => told.push(e), (fn, ms) => { const t = { fn, ms }; timers.push(t); return t; }, (t) => { timers = timers.filter((x) => x !== t); });
+    const deck = { module: 'studyguide', kind: 'deck', id: 'd1', scope: 'space', space: 'gq2zb7pq' };
+    for (let i = 0; i < 250; i += 1) { g.add({ ...deck }); g.add(card(i)); }
+    g.add(null); g.add({ module: 'vault' });
+    assert.deepEqual([told.length, timers.length, timers[0].ms], [0, 1, 100], 'one wait, from the first');
+    timers.shift().fn();
+    assert.deepEqual(told, [{ refs: [deck, ...Array.from({ length: 250 }, (_, i) => card(i))] }]);
+    g.add(card(1));
+    timers.shift().fn();
+    assert.deepEqual(told[1], { refs: [card(1)] }, 'the next burst starts afresh');
+    g.add(card(2));
+    g.stop();
+    assert.deepEqual([timers.length, told.length], [0, 2], 'a mount that closed hears no more');
+    const src = fs.readFileSync(new URL('../public/module-host.js', import.meta.url), 'utf8');
+    assert.ok(src.includes("const linksHeard = gatherLinks((e) => send('links', e));") && src.includes("else if (type === 'links') linksHeard.add(d.ref);") && src.includes('linksHeard.stop();'), 'the mount gathers them, and stops when it closes');
+    assert.equal(src.split("send('links',").length, 2, 'and sends them nowhere else');
+  });
+}
+
 // host.objects.search (objectSearchParams in public/module-host.js; plan-map-destination, "SDK and the host"): an
 // environment page may search every space at once and ask only for summaries with a place; a space mount may not.
 {
