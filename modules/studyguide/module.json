@@ -1,7 +1,7 @@
 {
   "id": "studyguide",
   "name": "Study Guide",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "icon": "graduation-cap",
   "color": "teal",
   "description": "Flash cards and practice tests for each {space}, written by hand or drafted by an agent.",
