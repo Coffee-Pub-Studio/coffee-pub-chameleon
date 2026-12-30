@@ -517,9 +517,10 @@
   // --- Send, payments and Void ------------------------------------------------------------------------------------------------------
   const invoicePointer = (id) => host.objects.make('invoice', id);
   // The links from an invoice to what it billed, so Timesheets and Budget show "Invoiced" (their backlinks). The host keeps at most
-  // 20 links on one object, so an invoice with more sourced lines links only its first 20; Invoices itself never relies on the links
-  // (what an invoice bills is read from its own lines, billedRefs).
-  const LINKS_MAX = 20;
+  // 250 links on one object (LIMITS.perItem, server/module-links.js; a module cannot read it) and an invoice holds at most 200 lines,
+  // so every sourced line is linked; Invoices itself never relies on the links (what an invoice bills is read from its own lines,
+  // billedRefs).
+  const LINKS_MAX = 250;
   function linkSources(inv) {
     const seen = new Set();
     const refs = [];
