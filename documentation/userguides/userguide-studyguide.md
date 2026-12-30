@@ -2,7 +2,7 @@
 
 **Audience:** a learner using Study Guide in a Coffee Pub Chameleon space, a parent or teacher who makes or approves what they study, and an owner setting it up.
 
-Study Guide helps someone learn with decks of flash cards and tests. You can write them yourself, or ask an agent such as Claude to make them from notes or a worksheet. This page describes version 0.2.6.
+Study Guide helps someone learn with decks of flash cards and tests. You can write them yourself, or ask an agent such as Claude to make them from notes or a worksheet. This page describes version 0.2.7.
 
 ## Set it up (owner)
 
@@ -53,7 +53,11 @@ Tell the agent the space, what you want and what to make it from. For example:
 
 Study Guide shows one thing at a time:
 
-- **The list:** anything **Waiting for you** first (only for people who may approve), then **Decks**, then **Tests**, each with how far you are. Above it, choose **All**, **Decks** or **Tests**, search by title, or choose tags in **Filters**.
+- **The list:** anything **Waiting for you** first (only for people who may approve), then **Decks**, then **Tests**, each with how far you are. Press a heading to fold it. Above the list:
+  - **List** or **Thumbnails**. A thumbnail shows the first flash card's front, or the first question, never the answer.
+  - **Organise** sets the headings: by type, first letter, tag, author or edit date, or none.
+  - **Search** looks in the titles.
+  - **Filters** has **Sort by**, tags, and **Show** for only decks or only tests.
 - **The page of a deck or test:** where you start or carry on, see what is in it and read the results.
 - **Studying:** one flash card or question at a time.
 
