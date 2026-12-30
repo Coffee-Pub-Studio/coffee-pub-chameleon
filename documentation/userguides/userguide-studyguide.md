@@ -2,7 +2,7 @@
 
 **Audience:** a learner using Study Guide in a Coffee Pub Chameleon space, a parent or teacher who makes or approves what they study, and an owner setting it up.
 
-Study Guide helps someone learn with decks of flash cards and tests. You can write them yourself, or ask an agent such as Claude to make them from notes or a worksheet. This page describes version 0.2.4.
+Study Guide helps someone learn with decks of flash cards and tests. You can write them yourself, or ask an agent such as Claude to make them from notes or a worksheet. This page describes version 0.2.6.
 
 ## Set it up (owner)
 
@@ -123,7 +123,7 @@ Each flash card has two more buttons, and one deck can mix every kind:
 | | Most it can hold |
 |---|---|
 | Deck | 250 flash cards |
-| Pictures in a deck | 20 different ones |
+| Pictures in a deck | 250 different ones, one fewer if the deck shows what it was made from |
 | Front, back | 200 and 400 characters |
 | Choices on a flash card | 2 to 5, each 150 characters |
 | Test | 250 questions, each with 2 to 5 choices |

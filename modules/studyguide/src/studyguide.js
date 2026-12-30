@@ -349,7 +349,11 @@
       at.textContent = err.message;
     }
   }
-  const drawPictures = () => { for (const at of $('view').querySelectorAll('.pic')) drawPicture(at); };
+  // A deck may hold 250 of them, so each is fetched only once it is near what is on screen.
+  const near = new IntersectionObserver((seen) => {
+    for (const { isIntersecting, target } of seen) if (isIntersecting) { near.unobserve(target); drawPicture(target); }
+  }, { root: $('view'), rootMargin: '400px 0px' });
+  const drawPictures = () => { near.disconnect(); for (const at of $('view').querySelectorAll('.pic')) near.observe(at); };
   host.on('library', () => { if (open && $('view').querySelector('.pic')) render(); });
 
   async function drawSource(v) {

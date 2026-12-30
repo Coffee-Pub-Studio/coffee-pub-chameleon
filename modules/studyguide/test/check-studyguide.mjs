@@ -102,8 +102,10 @@ await test('addPicture: on a new deck or its own draft, linked to the picture; r
   assert.match((await both('addPicture', input, seeing(rows))).refused, /can see here/);
   assert.match((await both('addPicture', { ...input, picture: file('f1', 's2') }, seeing(rows, sign))).refused, /Vault/);
   assert.match((await both('addPicture', input, seeing({ 'deck:d1': { ...deck, draft: false, approvedBy: 'ann' } }, sign))).refused, /approved/);
-  const twenty = Array.from({ length: 20 }, (_, i) => ({ id: `e${i}`, style: 'picture', picture: { module: 'vault', id: `x${i}` }, front: '', back: 'b' }));
-  assert.match((await both('addPicture', input, seeing({ 'deck:d1': { ...deck, pairs: twenty } }, sign))).refused, /20 different pictures/);
+  const full = Array.from({ length: 249 }, (_, i) => ({ id: `e${i}`, style: 'picture', picture: { module: 'vault', id: `x${i}` }, front: '', back: 'b' }));
+  const source = { module: 'documents', kind: 'document', id: 'n1', scope: 'space', space: 's1' };
+  assert.equal((await both('addPicture', input, seeing({ 'deck:d1': { ...deck, pairs: full } }, sign))).writes[0].value.pairs.length, 250, 'the 250th picture');
+  assert.match((await both('addPicture', input, seeing({ 'deck:d1': { ...deck, pairs: full, source } }, sign))).refused, /249 different pictures/);
   const smuggled = JSON.stringify([{ style: 'picture', picture: { module: 'vault', id: 'f9' }, back: 'b' }]);
   assert.match((await both('createDeck', { title: 'Signs', content: smuggled }, world())).refused, /addPicture/, 'a picture in the text is never taken unchecked');
 });
@@ -173,9 +175,9 @@ await test('styles: none is two sides of words, a picture needs one, an unknown 
   assert.throws(() => one({ ...asked, choices: ['Stop'] }), /2 to 5/);
   assert.throws(() => one({ ...asked, style: undefined, back: 'b' }), /"style": "choice"/, 'choices are never dropped unsaid');
   assert.throws(() => one({ style: 'poem', front: 'a', back: 'b' }), /style/);
-  const pics = Array.from({ length: 20 }, (_, i) => ({ picture: { module: 'vault', id: `f${i}` } }));
+  const pics = Array.from({ length: 250 }, (_, i) => ({ picture: { module: 'vault', id: `f${i}` } }));
   lib.sgPicturesFit([...pics, pics[0]], null);
-  assert.throws(() => lib.sgPicturesFit(pics, { id: 'n1' }), /19 different/, 'what it was made from takes one of the 20 links');
+  assert.throws(() => lib.sgPicturesFit(pics, { id: 'n1' }), /249 different/, 'what it was made from takes one of the 250 links');
 });
 
 await test('Continue lands on the one stopped on; a deck changed since still opens', async () => {
