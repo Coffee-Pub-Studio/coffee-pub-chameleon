@@ -83,6 +83,37 @@ window.DS_NOT_MOUNTED = window.DS_NOT_MOUNTED || [];
     notMounted: 'the stacked phone look and the drag itself; the live piece below draws the real thing.',
   });
 
+  // ---- Object list (host.ui.objectList) ----
+  const olMore = (title) => `<button type="button" class="sdk-icon-btn btn-quiet btn-small" aria-haspopup="menu" aria-label="More for ${title}"><span class="ic" aria-hidden="true">${fa('ellipsis-vertical')}</span></button>`;
+  const olTag = (name) => `<span class="sdk-chip-tag"><span class="sdk-chip-label">${name}</span></span>`;
+  const olRow = (title, meta, o = {}) => `<li class="sdk-object sdk-row"><div class="sdk-row-main"><button type="button" class="sdk-open"><span class="sdk-row-title">${title}</span></button><div class="sdk-object-body"><span class="sdk-hint">${meta}</span>${o.tag ? `<span>${olTag(o.tag)}</span>` : ''}</div></div>${o.end ? `<div class="sdk-object-end">${o.end}</div>` : ''}${o.plain ? '' : olMore(title)}</li>`;
+  const olPage = '<div aria-hidden="true" style="display:grid;gap:6px;align-content:start;height:104px;padding:12px;border:1px solid var(--edge-hairline);border-radius:var(--radius-small);background:var(--surface-panel)"><span style="height:8px;width:60%;background:var(--text-muted);opacity:.6"></span><span style="height:5px;background:var(--text-muted);opacity:.3"></span><span style="height:5px;width:85%;background:var(--text-muted);opacity:.3"></span></div>';
+  const olThumb = (title, meta) => `<li class="sdk-object sdk-card sdk-object-thumb"><div class="sdk-object-picture">${olPage}</div><div class="sdk-row-main"><button type="button" class="sdk-open"><span class="sdk-card-title">${title}</span></button><div class="sdk-object-body"><span class="sdk-hint">${meta}</span></div></div><div class="sdk-card-menu">${olMore(title)}</div></li>`;
+  const olHead = (name, count, open = true) => `<h3 class="sdk-group-head sdk-group-head-folds"><button type="button" class="sdk-group-fold" aria-expanded="${open}"><span class="ic sdk-group-caret" aria-hidden="true">${fa('caret-right')}</span><span class="sdk-group-name">${name}</span><span class="sdk-group-count">${count}</span></button></h3>`;
+  const olGroup = (name, count, inner) => `<section class="sdk-list-group">${olHead(name, count, Boolean(inner))}${inner ? `<ul class="sdk-list" role="list">${inner}</ul>` : ''}</section>`;
+  const olList = (inner, foot) => `<div class="sdk-objects"><div class="sdk-objects-body">${inner}</div>${foot ? `<p class="sdk-objects-foot">${foot}</p>` : ''}</div>`;
+  const olPlain = (rows, cls = 'sdk-list') => `<section class="sdk-list-group"><ul class="${cls}" role="list">${rows}</ul></section>`;
+  const olSwitch = (label, list, icons) => `<div class="mf-switch" role="radiogroup" aria-label="${label}">${list.map(([word, icon], i) => `<button type="button" class="mf-switch-btn" role="radio" aria-checked="${i === 0}" tabindex="${i ? -1 : 0}" aria-label="${word}">${icon ? fa(icon, 'fa-fw') : ''}${icons ? '' : `<span class="mf-word">${word}</span>`}</button>`).join('')}</div>`;
+  const olTools = (phone) => `<div class="mf-toolbar" role="group" aria-label="Tools">${olSwitch('View', [['List', 'list'], ['Thumbnails', 'table-cells-large']], phone)}${phone ? '' : olSwitch('Organise', [['None'], ['A to Z'], ['Tag'], ['Author'], ['Edit date']])}<span class="mf-spacer" aria-hidden="true"></span>${phone ? '' : `<form class="mf-search" role="search"><span class="mf-search-glyph" aria-hidden="true">${fa('magnifying-glass', 'fa-fw')}</span><input class="mf-search-input" type="search" placeholder="Search documents" aria-label="Search documents"></form>`}<button type="button" class="mf-btn mf-btn-secondary" aria-haspopup="menu">${fa('filter', 'fa-fw')}<span class="mf-word">Filters</span></button></div>`;
+  const olWindow = (phone) => `<section class="mf" style="max-width:${phone ? 358 : 860}px" aria-label="Documents">${olTools(phone)}<div class="mf-content" style="padding:12px">${olList(olPlain(olRow('Menu for Saturday', 'Edited by Mia, today', { tag: 'food' }) + olRow('Packing', 'Edited by Sam, yesterday') + olRow('Rainy day ideas', 'Edited by Mia, 12 October', { tag: 'rain-plan' })), '3 documents')}</div></section>`;
+  const olPick = (word, on) => `<button type="button" class="host-menu-item" role="menuitemradio" aria-checked="${on}"><span class="host-menu-label">${word}</span></button>`;
+  const olTick = (word, count) => `<button type="button" class="host-menu-item" role="menuitemcheckbox" aria-checked="false"><span class="host-menu-label">${word}</span><span class="sdk-badge">${count}</span><span class="host-menu-switch" aria-hidden="true"></span></button>`;
+  F.push({
+    id: 'objectlist', group: 'Content', name: 'Object list',
+    desc: 'All the objects of a module in one list with the same tools (<code>host.ui.objectList</code>). The toolbar is in one order everywhere: the look (List, Thumbnails), <b>Organise</b>, the module\'s own buttons, then at the right the search and one <b>Filters</b> button. <b>Organise makes the headings and Sort by orders the objects under each one</b>; Sort by is the first group in Filters. A row is the shared row, a thumbnail the shared card; the module draws what is inside. The look, the grouping and the sort are kept for the person in this browser. A module that shows such a list uses the piece, never its look alone.',
+    variants: [
+      { wide: true, n: 'In a module: the tools in their order, the list, the count .sdk-objects', ctx: 'app', sel: '.sdk-objects', html: olWindow(false) },
+      { n: 'Filters: Sort by first, then Tags, then the module\'s own', ctx: 'app', sel: '.host-menu', static: true, note: 'Drawn by the host (public/filters-menu.js). A sort other than Newest edit counts as one filter applied, and Clear filters puts it back.', html: `<div class="host-menu" role="menu" style="position:static"><button type="button" class="host-menu-item" role="menuitem">${fa('xmark', 'fa-fw')}<span class="host-menu-label">Clear filters</span></button><div class="host-menu-heading">Sort by</div>${olPick('Newest edit', true)}${olPick('Oldest edit', false)}${olPick('A to Z', false)}<div class="host-menu-heading">Tags</div>${olTick('food', 2)}${olTick('rain-plan', 1)}<div class="host-menu-heading">Show</div>${olPick('Documents', true)}${olPick('Trash', false)}${olPick('Both', false)}</div>` },
+      { n: 'Narrow: the row folds, the rows stay whole', ctx: 'app', sel: '.sdk-objects', note: 'The host folds Organise into More; the thumbnails are one column, and a heading and each "..." are 44px high on a phone.', html: olWindow(true) },
+      { n: 'Headings that fold .sdk-group-head-folds', ctx: 'host', sel: '.sdk-group-fold', note: 'Plain strong text with a caret and the count beside the name; the whole heading is one button. A pinned heading (Waiting for you) is always first, whatever the grouping. Folded, only the heading is left.', html: olList(olGroup('Waiting for you', 1, olRow('Road signs, new cards', 'By Claude, today')) + olGroup('Today', 2, olRow('Menu for Saturday', 'Edited by Mia') + olRow('Packing', 'Edited by Sam')) + olGroup('Yesterday', 3, '') + olGroup('This week', 5, '')), target: '.sdk-group-fold', states: ['focus'] },
+      { wide: true, n: 'Thumbnails .sdk-object-thumbs', ctx: 'host', sel: '.sdk-object-thumbs', note: 'The picture is the module\'s (.sdk-object-picture: a page in Documents); the frame, the title and the place of the "..." are the piece\'s.', html: olList(olPlain(olThumb('Menu for Saturday', 'Edited by Mia, today') + olThumb('Packing', 'Edited by Sam, yesterday') + olThumb('Rainy day ideas', 'Edited by Mia, 12 October'), 'sdk-object-thumbs'), '3 documents') },
+      { n: 'At a row\'s end .sdk-object-end, and one that could not be read .is-broken', ctx: 'host', sel: '.sdk-object', html: olList(olPlain(olRow('Old menu', 'Deleted by Sam, yesterday', { plain: true, end: '<button type="button" class="btn btn-small">Restore</button>' }) + '<li class="sdk-object sdk-row is-broken"><span class="sdk-row-main">This document could not be read.</span></li>'), 'Showing 1 of 4 documents') },
+      { n: 'Nothing yet', ctx: 'host', sel: '.sdk-empty-line', html: '<div class="sdk-objects"><p class="sdk-empty-line" role="status">No documents yet.</p><p class="sdk-objects-foot">0 documents</p></div>' },
+      { n: 'Nothing matching', ctx: 'host', sel: '.sdk-empty-line', html: '<div class="sdk-objects"><p class="sdk-empty-line" role="status">Nothing matches that.</p><p class="sdk-objects-foot">Showing 0 of 3 documents</p></div>' },
+    ],
+    notMounted: 'the row folding as it narrows and the menus themselves; the live piece below draws the real thing.',
+  });
+
   // ---- Burndown (host.ui.burndown) ----
   const bnKey = (label, kind) => '<li class="sdk-burndown-key is-' + kind + '"><span class="sdk-burndown-swatch"></span><span>' + label + '</span></li>';
   F.push({
@@ -480,6 +511,34 @@ window.DS_NOT_MOUNTED = window.DS_NOT_MOUNTED || [];
           menu: function () { return [{ label: 'Edit', icon: 'pen' }]; },
           onAdd: function () {},
           onMove: function (m) { data = data.map(function (x) { return x.id === m.id ? Object.assign({}, x, { column: m.column }) : x; }); bdr.set(data); } });`,
+    },
+    {
+      id: 'live-objectlist', block: 'objectlist', name: 'Live: object list', height: 620, title: 'Live object list', ctx: 'app',
+      desc: 'host.ui.objectList mounted by the real SDK, its tools in the real module panel (public/module-frame.js) as in a module. Change the look, Organise it, sort it in Filters, search, fold a heading, open an object\'s "..." menu. This page keeps the objects itself, as a module would. Narrow the page to see the row fold and the thumbnails in one column.',
+      body: '<div class="dsf-live"><div id="ol-window" style="height:540px;min-width:0"></div></div>',
+      script: `
+        document.documentElement.dataset.themeMode = parent.document.documentElement.dataset.themeMode; // the SDK starts dark with no theme
+        var DAY = 86400000;
+        var data = [['Menu for Saturday', 0, 'Mia', ['foodfood']], ['Packing', 1, 'Sam', []], ['Board 10', 1, 'Mia', []], ['Board 2', 3, 'Mia', ['rainrain']], ['Rainy day ideas', 12, 'Sam', ['foodfood', 'rainrain']], ['7 walks', 90, 'Sam', []]]
+          .map(function (d, i) { return { id: 'o' + i, title: d[0], at: new Date(Date.now() - d[1] * DAY).toISOString(), by: d[2], tags: d[3] }; });
+        var el = document.createElement('div'); el.style.cssText = 'padding:12px;min-height:100%;box-sizing:border-box;display:flex;flex-direction:column';
+        var here = document.getElementById('ol-window');
+        try {
+          if (parent.location.protocol === 'file:') throw 0;
+          var frames = await import('/module-frame.js'); var chrome = await import('/module-chrome.js');
+          var frame = frames.createModuleFrame({ title: 'Documents', icon: 'file-lines', titlebar: {}, onAction: function (e) { if (e.area === 'toolbar') made.emit('toolbar', { id: e.id, value: e.value, on: e.on }); } });
+          window.__dsToolbar = function (items) { frame.setToolbar(chrome.frameToolbar(chrome.cleanToolbarItems(items))); };
+          frame.el.style.height = '100%'; frame.setContent(el); here.append(frame.el);
+        } catch (e) { here.append(el); } // a copy of this page on disk cannot load the panel: the list alone
+        var list = host.ui.objectList(el, {
+          label: 'document', looks: ['list', 'thumbs'], groups: ['alpha', 'tag', 'author', 'date'], start: { group: 'date' },
+          facts: function (o) { return { id: o.id, title: o.title, tags: o.tags, author: o.by, editedAt: o.at }; },
+          row: function (o, box) { var p = document.createElement('span'); p.className = 'sdk-hint'; p.textContent = 'Edited by ' + o.by + ', ' + new Date(o.at).toLocaleDateString('en', { day: 'numeric', month: 'long' }); box.append(p);
+            var t = document.createElement('span'); o.tags.forEach(function (id) { var c = host.tags.chip(id); if (c) t.append(c, ' '); }); if (t.firstChild) box.append(t); },
+          thumb: function (o, box) { var p = document.createElement('div'); p.setAttribute('aria-hidden', 'true'); p.style.cssText = 'height:104px;padding:12px;box-sizing:border-box;border:1px solid var(--edge-hairline);border-radius:var(--radius-small);background:var(--surface-panel)'; p.textContent = o.title; box.append(p); },
+          menu: function (o) { return [{ label: 'Delete', icon: 'trash', danger: true, onClick: function () { data = data.filter(function (x) { return x !== o; }); list.set(data); } }]; },
+          onOpen: function (o) { host.ui.toast('Opens ' + o.title + '.'); } });
+        list.set(data);`,
     },
     {
       id: 'live-burndown', block: 'burndown', name: 'Live: burndown', height: 340, title: 'Live burndown',

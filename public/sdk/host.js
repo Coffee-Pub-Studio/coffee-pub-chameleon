@@ -2998,6 +2998,113 @@
   });
   // tags:end
 
+  // ---- host.ui.objectList: the rules of the shared list of a module's objects (plan-organise-objects.md) ----
+  // Pure (no page, no module's words), sliced out by tools/check-object-list-sdk.mjs between the markers. An entry is { object, facts }:
+  // the module's own object, and what the list knows of it (`facts`, cleaned here).
+  //   facts(raw)                      -> { id, title, text, tags, author, editedAt, pinned, broken }, every field of its own kind
+  //   groups(asked)                   -> the Organise choices: None, then the ones asked for, by name or the module's own { id, label, of }
+  //   choice(saved, start, looks, groups) -> { look, group, sort }: what was saved where it is still offered, else the module's start, else the first
+  //   dateGroup(iso, now)             -> { id, label, order }: Today, Yesterday, This week, This month, Older, by the calendar's days here
+  //   sort(entries, by)               -> a new list, newest edit first ('newest'), oldest first ('oldest') or A to Z ('alpha'); a tie goes by title, then id
+  //   arrange(entries, { group, sort, groups, now, tagName }) -> [{ id, label, entries }] in the order they are drawn: a pinned heading first, then
+  //       the grouping's own (an entry with two tags is under both), then the ones that could not be read under no heading (label '')
+  //   countLine({ shown, total, on, one, many }) -> "3 documents", or "Showing 2 of 3 documents" while a search or a filter is on
+  // objects:start
+  const objectRules = Object.freeze((() => {
+    const LOOKS = Object.freeze([{ id: 'list', label: 'List', icon: 'list' }, { id: 'thumbs', label: 'Thumbnails', icon: 'table-cells-large' }]);
+    const GROUPS = Object.freeze([{ id: 'none', label: 'None' }, { id: 'alpha', label: 'A to Z' }, { id: 'tag', label: 'Tag' }, { id: 'author', label: 'Author' }, { id: 'date', label: 'Edit date' }]);
+    const SORTS = Object.freeze([{ id: 'newest', label: 'Newest edit' }, { id: 'oldest', label: 'Oldest edit' }, { id: 'alpha', label: 'A to Z' }]);
+    const line = (v) => (typeof v === 'string' ? v.trim() : '');
+    // Names in order: capitals count for nothing, and a number reads as a number ("2" before "10").
+    const byName = (a, b) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true });
+    const byId = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+    const heading = (h) => (h && typeof h === 'object' && line(h.id) && line(h.label) ? { id: line(h.id), label: line(h.label) } : null);
+    const facts = (raw) => {
+      const f = raw && typeof raw === 'object' ? raw : {};
+      return {
+        id: line(typeof f.id === 'number' ? String(f.id) : f.id),
+        title: line(f.title),
+        text: line(f.text),
+        tags: f.tags === null ? null : Array.isArray(f.tags) ? f.tags.filter((t) => typeof t === 'string') : [],
+        author: line(f.author),
+        editedAt: line(f.editedAt),
+        pinned: heading(f.pinned),
+        broken: line(f.broken),
+      };
+    };
+    const groups = (asked) => {
+      const out = [GROUPS[0]];
+      for (const g of Array.isArray(asked) ? asked : ['alpha', 'author', 'date']) {
+        const known = typeof g === 'string' ? GROUPS.find((x) => x.id === g) : heading(g) && typeof g.of === 'function' ? { ...heading(g), of: g.of } : null;
+        if (known && !out.some((x) => x.id === known.id)) out.push(known);
+      }
+      return out;
+    };
+    const choice = (saved, start, looks, offered) => {
+      const one = (key, list) => {
+        for (const from of [saved, start]) { const v = from && typeof from === 'object' ? from[key] : null; if (list.some((x) => x.id === v)) return v; }
+        return list[0].id;
+      };
+      return { look: one('look', looks), group: one('group', offered), sort: one('sort', SORTS) };
+    };
+    const dayStart = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+    const dateGroup = (iso, now) => {
+      const t = Date.parse(iso);
+      const days = Number.isFinite(t) ? Math.round((dayStart(now) - dayStart(t)) / 86400000) : Infinity; // rounded: a day the clocks change is not 24 hours
+      if (days <= 0) return { id: 'today', label: 'Today', order: 0 };
+      if (days === 1) return { id: 'yesterday', label: 'Yesterday', order: 1 };
+      if (days < 7) return { id: 'week', label: 'This week', order: 2 };
+      if (days < 30) return { id: 'month', label: 'This month', order: 3 };
+      return { id: 'older', label: 'Older', order: 4 };
+    };
+    const sort = (entries, by) => {
+      const at = (e) => { const t = Date.parse(e.facts.editedAt); return Number.isFinite(t) ? t : 0; };
+      const tie = (a, b) => byName(a.facts.title, b.facts.title) || byId(a.facts.id, b.facts.id);
+      const time = by === 'oldest' ? 1 : -1;
+      return [...entries].sort((a, b) => (by === 'alpha' ? 0 : (at(a) - at(b)) * time) || tie(a, b));
+    };
+    const arrange = (entries, o) => {
+      const { group, sort: by, groups: offered, now, tagName } = o;
+      const plain = sort(entries.filter((e) => !e.facts.broken), by);
+      const broken = entries.filter((e) => e.facts.broken);
+      const pinned = new Map();
+      const made = new Map();
+      const put = (map, id, label, order, e) => { if (!map.has(id)) map.set(id, { id, label, order, entries: [] }); map.get(id).entries.push(e); };
+      const own = (offered || []).find((g) => g.id === group && typeof g.of === 'function');
+      for (const e of plain) {
+        const f = e.facts;
+        if (f.pinned) { put(pinned, `pinned:${f.pinned.id}`, f.pinned.label, 0, e); continue; }
+        if (own) {
+          let under = [];
+          try { under = own.of(e.object); } catch (err) { console.error(err); }
+          const heads = (Array.isArray(under) ? under : [under]).map((h) => heading(h) && { ...heading(h), order: Number.isFinite(h.order) ? h.order : 0 }).filter(Boolean);
+          if (!heads.length) put(made, 'none', 'Other', Infinity, e); // an object is always somewhere
+          for (const h of heads) put(made, `${group}:${h.id}`, h.label, h.order, e);
+        } else if (group === 'alpha') {
+          const first = f.title.charAt(0).toLocaleUpperCase();
+          const letter = /^\p{L}$/u.test(first) ? first : '#';
+          put(made, `alpha:${letter}`, letter, letter === '#' ? 1 : 0, e);
+        } else if (group === 'tag') {
+          const tags = [...new Set(f.tags || [])].map((id) => [id, tagName(id)]).filter((t) => t[1]);
+          if (!tags.length) put(made, 'tag:none', 'No tag', 1, e);
+          for (const [id, name] of tags) put(made, `tag:${id}`, name, 0, e);
+        } else if (group === 'author') {
+          const name = f.author || 'Someone';
+          put(made, `author:${name}`, name, 0, e);
+        } else if (group === 'date') {
+          const d = dateGroup(f.editedAt, now);
+          put(made, `date:${d.id}`, d.label, by === 'oldest' ? -d.order : d.order, e);
+        } else put(made, 'all', '', 0, e);
+      }
+      const inOrder = (map) => [...map.values()].sort((a, b) => (a.order === b.order ? 0 : a.order - b.order) || byName(a.label, b.label) || byId(a.id, b.id));
+      return [...inOrder(pinned), ...inOrder(made), ...(broken.length ? [{ id: 'broken', label: '', entries: broken }] : [])]
+        .map(({ id, label, entries: list }) => ({ id, label, entries: list }));
+    };
+    const countLine = ({ shown, total, on, one, many }) => (on ? `Showing ${shown} of ${total} ${total === 1 ? one : many}` : `${total} ${total === 1 ? one : many}`);
+    return { LOOKS, GROUPS, SORTS, facts, groups, choice, dateGroup, sort, arrange, countLine };
+  })());
+  // objects:end
+
   // ---- host.ui.findBar: the module's side of the shared find bar (issue #1355) ----
   // The host draws the bar in the module's frame (public/module-frame.js) and sends what the person does as the 'find' event; this
   // runs the module's adapter and tells the bar what was found. Pure (no page), sliced out by tools/check-find-bar.mjs between the
@@ -3188,6 +3295,332 @@
     };
   }
   // comments:end
+
+  // ---- host.ui.objectList: the drawn piece (its rules are objectRules, above) ----
+  // host.ui.objectList(el, { label, facts(object), looks?, groups?, start?, filters?(), row?(object, box, { look, end }), thumb?(object, box),
+  //   menu?(object), onOpen?(object), canOpen?(object), foot?(), empty?(), onChange?(state) }) -> { set(objects), show(on), refresh(), destroy() }.
+  // It draws the list, its headings, its count and its tools in the toolbar; it never writes a module's data. Only the look, the grouping and the
+  // sort are kept, for the person and the module, in this browser. deps, from the module's host: { icon(name), menu(args), more(label), on(event, fn),
+  // tags(), label(key, o), matchAll(query, fields), who() -> { module, person } or null, ready, root, toolbar: { add(tools), remove(tools), current(tools) } }.
+  function createObjectList(el, o, deps) {
+    if (!el || el.nodeType !== 1) throw new Error('host.ui.objectList needs an element');
+    const options = o || {};
+    if (typeof options.facts !== 'function') throw new Error('host.ui.objectList needs facts(o), which says what each one is');
+    if (typeof options.label !== 'string' || !options.label) throw new Error('host.ui.objectList needs a label, a word of host.util.label');
+    const doc = el.ownerDocument;
+    const win = doc.defaultView || window;
+    const key = options.label;
+    const one = () => deps.label(key);
+    const many = () => deps.label(key, { many: true });
+    const looks = objectRules.LOOKS.filter((l) => (Array.isArray(options.looks) ? options.looks : ['list']).includes(l.id));
+    if (!looks.length) looks.push(objectRules.LOOKS[0]);
+    const groups = objectRules.groups(options.groups);
+    const byTag = groups.some((g) => g.id === 'tag') && Boolean(deps.tags()); // a module that offers Tag has the Tags filter too
+    const make = (tag, cls, text) => { const e = doc.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+    const ask = (fn, fallback, ...args) => { if (typeof fn !== 'function') return fallback; try { return fn(...args); } catch (err) { console.error(err); return fallback; } };
+
+    // ---- what the person chose ----
+    let memory = '';
+    let choice = objectRules.choice(null, options.start, looks, groups);
+    const recall = () => {
+      const who = deps.who();
+      if (!who || memory) return;
+      memory = `app:objects:${who.module}:${who.person}`;
+      let saved = null;
+      try { saved = JSON.parse(win.localStorage.getItem(memory) || 'null'); } catch (err) { /* none kept */ }
+      choice = objectRules.choice(saved, options.start, looks, groups);
+    };
+    const keep = () => { if (memory) { try { win.localStorage.setItem(memory, JSON.stringify(choice)); } catch (err) { /* kept for this visit only */ } } };
+    let query = '';
+    let tagsChosen = [];
+    const picked = new Map(); // a module's own filter -> the option chosen (single) or a Set of the ones that are on
+    const shut = new Set(); // the headings folded, `<grouping>|<heading>`; for this visit only
+
+    // The module's own filters as they are now (its counts and options may change), each with what is chosen in it.
+    function filtersNow() {
+      const list = ask(options.filters, []);
+      return (Array.isArray(list) ? list : []).filter((f) => f && typeof f.id === 'string' && Array.isArray(f.options) && f.options.length).map((f) => {
+        const has = (id) => f.options.some((x) => x.id === id);
+        if (f.single) {
+          const none = f.options[0].id; // the first choice is "nothing applied", as the toolbar counts it
+          const chosen = has(picked.get(f.id)) ? picked.get(f.id) : has(f.value) ? f.value : none;
+          return { ...f, chosen, none, on: chosen !== none };
+        }
+        const none = f.options.filter((x) => x.default === true).map((x) => x.id);
+        const set = picked.get(f.id) instanceof Set ? picked.get(f.id) : new Set(f.options.filter((x) => (x.on === undefined ? x.default === true : x.on)).map((x) => x.id));
+        const chosen = f.options.map((x) => x.id).filter((id) => set.has(id));
+        return { ...f, chosen, none, on: chosen.join('\n') !== none.join('\n') };
+      });
+    }
+    const stateNow = () => ({ ...choice, query, tags: [...tagsChosen], filters: Object.fromEntries(filtersNow().map((f) => [f.id, f.chosen])) });
+
+    // ---- the objects ----
+    let entries = [];
+    function read(objects) {
+      return (Array.isArray(objects) ? objects : []).map((object) => {
+        const facts = objectRules.facts(ask(options.facts, { broken: `This ${one()} could not be read.` }, object));
+        return { object, facts };
+      }).filter((e) => e.facts.id || e.facts.broken);
+    }
+    // What the search and the filters leave, and how many there are to choose from: what the module's own filters show at rest or now.
+    function pick() {
+      const filters = filtersNow();
+      const passes = (e, how) => filters.every((f) => ask(f.test, true, e.object, f[how]) !== false);
+      const here = entries.filter((e) => passes(e, 'chosen'));
+      const tags = byTag ? deps.tags() : null;
+      const chosen = tags ? tags.known(tagsChosen) : [];
+      const shown = here.filter(({ facts: f }) => f.broken || ((!chosen.length || f.tags === null || tags.matches(f.tags, chosen)) && deps.matchAll(query.trim(), [f.title, f.text])));
+      const whole = (list) => list.filter((e) => !e.facts.broken);
+      const inHere = new Set(here);
+      return {
+        filters, here, shown, chosen,
+        asked: Boolean(query.trim() || chosen.length),
+        count: objectRules.countLine({
+          shown: whole(shown).length, total: whole(entries).filter((e) => inHere.has(e) || passes(e, 'none')).length,
+          on: Boolean(query.trim() || chosen.length || filters.some((f) => f.on)), one: one(), many: many(),
+        }),
+      };
+    }
+
+    // ---- the tools in the toolbar: the look and Organise lead the row; the search and the filters are the row's own ----
+    const TOOL = 'objects-';
+    const tools = {
+      lead: () => [
+        ...(looks.length > 1 ? [{ type: 'tabs', id: `${TOOL}look`, label: 'View', value: choice.look, options: looks }] : []),
+        ...(groups.length > 1 ? [{ type: 'tabs', id: `${TOOL}group`, label: 'Organise', value: choice.group, options: groups.map(({ id, label }) => ({ id, label })) }] : []),
+      ],
+      end: () => {
+        const { filters, here, chosen } = pick();
+        const out = [
+          { type: 'search', id: `${TOOL}search`, value: query, placeholder: `Search ${many()}`, label: `Search ${many()}` },
+          { type: 'chips', id: `${TOOL}sort`, label: 'Sort by', single: true, value: choice.sort, options: objectRules.SORTS },
+        ];
+        // Tags only where something shown can have one (never stuck: a tag chosen stays in the menu).
+        if (byTag && (chosen.length || here.some((e) => e.facts.tags !== null && !e.facts.broken))) {
+          const tags = deps.tags();
+          const counts = tags.counts(entries.filter((e) => e.facts.tags !== null).map((e) => e.facts.tags));
+          for (const t of chosen) if (!counts.has(t)) counts.set(t, 0);
+          const list = tags.filterOptions(counts).map((x) => ({ ...x, on: chosen.includes(x.id) }));
+          if (list.length) out.push({ type: 'chips', id: `${TOOL}tags`, label: 'Tags', options: list });
+        }
+        for (const f of filters) {
+          out.push({ type: 'chips', id: `${TOOL}f-${f.id}`, label: f.label, ...(f.single ? { single: true, value: f.chosen } : {}),
+            options: f.options.map((x) => (f.single ? x : { ...x, default: x.default === true, on: f.chosen.includes(x.id) })) });
+        }
+        return out;
+      },
+    };
+    const offTools = deps.on('toolbar', (e) => {
+      const id = String((e && e.id) || '');
+      if (!shown || !id.startsWith(TOOL) || !deps.toolbar.current(tools)) return;
+      const name = id.slice(TOOL.length);
+      const value = typeof e.value === 'string' ? e.value : '';
+      if (name === 'look' || name === 'group' || name === 'sort') {
+        choice = objectRules.choice({ ...choice, [name]: value }, choice, looks, groups);
+        keep();
+      } else if (name === 'search') query = value;
+      else if (name === 'tags') tagsChosen = e.on ? [...new Set([...tagsChosen, value])] : tagsChosen.filter((t) => t !== value);
+      else if (name.startsWith('f-')) {
+        const f = filtersNow().find((x) => x.id === name.slice(2));
+        if (!f) return;
+        if (f.single) picked.set(f.id, value);
+        else { const set = new Set(f.chosen); if (e.on) set.add(value); else set.delete(value); picked.set(f.id, set); }
+      } else return;
+      draw();
+      ask(options.onChange, null, stateNow());
+    });
+
+    // ---- the page ----
+    const CARET = { icon: 'caret-right' }; // written so the Design System's icon list finds it
+    el.classList.add('sdk-objects');
+    const body = make('div', 'sdk-objects-body');
+    const none = make('p', 'sdk-empty-line');
+    none.setAttribute('role', 'status');
+    none.hidden = true;
+    const foot = make('p', 'sdk-objects-foot');
+    el.replaceChildren(body, none, foot);
+    let shown = true;
+    let given = false; // nothing is drawn, here or in the toolbar, before the first set()
+    let dead = false;
+    let drawn = new Map(); // `<look>|<grouping>|<heading>|<id>` -> { li, sig, entry }
+    let sections = new Map(); // `<look>|<grouping>|<heading>` -> { box, list, fold, name, count }
+
+    // The children put in place only where they are not already: an element that stays keeps the keyboard, its pictures and its place.
+    const place = (parent, kids) => {
+      if (kids.length === parent.childNodes.length && kids.every((k, i) => parent.childNodes[i] === k)) return;
+      parent.replaceChildren(...kids);
+    };
+    const icon = (name, cls) => {
+      const s = make('span', `ic ${cls}`);
+      s.setAttribute('aria-hidden', 'true');
+      Promise.resolve(deps.icon(name)).then((svg) => { if (svg && !dead) s.innerHTML = svg; }).catch(() => {}); // the app's own icon, never a person's words
+      return s;
+    };
+    const entriesOf = (entry) => { const list = entry.facts.broken ? [] : ask(options.menu, [], entry.object); return Array.isArray(list) ? list.filter(Boolean) : []; };
+    const opens = (entry) => !entry.facts.broken && typeof options.onOpen === 'function' && ask(options.canOpen, true, entry.object) !== false;
+
+    function build(entry, look, hold) {
+      const f = entry.facts;
+      const thumbs = look === 'thumbs';
+      const li = make('li', `sdk-object ${thumbs ? 'sdk-card sdk-object-thumb' : 'sdk-row'}`);
+      if (f.id) li.dataset.id = f.id;
+      if (f.broken) { li.classList.add('is-broken'); li.append(make('span', 'sdk-row-main', f.broken)); return li; }
+      const open = () => ask(options.onOpen, null, hold.entry.object);
+      const words = make('span', thumbs ? 'sdk-card-title' : 'sdk-row-title', f.title || 'Untitled');
+      const main = make('div', 'sdk-row-main');
+      if (opens(entry)) {
+        const b = make('button', 'sdk-open');
+        b.type = 'button';
+        b.append(words);
+        main.append(b);
+        // The button's cover makes the whole box press it; what the module draws above the cover (a picture with a tooltip) opens it too.
+        li.addEventListener('click', (e) => { if (!e.defaultPrevented && (b.contains(e.target) || !e.target.closest('button, a, input, select, textarea, label, summary'))) open(); });
+      } else main.append(words);
+      const inside = make('div', 'sdk-object-body');
+      const end = make('div', 'sdk-object-end');
+      main.append(inside);
+      if (thumbs && typeof options.thumb === 'function') {
+        const picture = make('div', 'sdk-object-picture');
+        try { options.thumb(entry.object, picture); li.append(picture); } catch (err) { console.error(err); }
+      }
+      if (typeof options.row === 'function') { try { options.row(entry.object, inside, { look, end }); } catch (err) { console.error(err); inside.replaceChildren(); end.replaceChildren(); } }
+      li.append(main, end);
+      if (entriesOf(entry).length) {
+        const more = deps.more(`More for ${f.title || 'Untitled'}`);
+        more.addEventListener('click', () => deps.menu({ id: `object-${f.id}`, anchor: more, items: entriesOf(hold.entry) }));
+        if (thumbs) { const slot = make('div', 'sdk-card-menu'); slot.append(more); li.append(slot); } else li.append(more);
+      }
+      return li;
+    }
+    // An object is drawn again only when it changed: the module's object as it can be written out, what the list knows of it, and what it offers.
+    let odd = 0;
+    const signature = (e) => { try { return JSON.stringify([e.facts, e.object, opens(e), entriesOf(e).length > 0]); } catch (err) { odd += 1; return `odd${odd}`; } };
+
+    function section(at, g) {
+      let s = sections.get(at);
+      if (!s) {
+        s = { box: make('section', 'sdk-list-group'), list: make('ul') };
+        s.list.setAttribute('role', 'list');
+        if (g.label) {
+          const head = make('h3', 'sdk-group-head sdk-group-head-folds');
+          s.fold = make('button', 'sdk-group-fold');
+          s.fold.type = 'button';
+          s.name = make('span', 'sdk-group-name');
+          s.count = make('span', 'sdk-group-count');
+          s.fold.append(icon(CARET.icon, 'sdk-group-caret'), s.name, s.count);
+          s.fold.addEventListener('click', () => { if (shut.has(at)) shut.delete(at); else shut.add(at); draw(); });
+          head.append(s.fold);
+          s.box.append(head);
+        }
+        s.box.append(s.list);
+      }
+      return s;
+    }
+
+    // Where the keyboard is in the list, so a draw that replaces that element can put it back: the same object and the same one of its controls,
+    // else (the object is gone) the one now in its place.
+    const controls = (li) => [...li.querySelectorAll('button, a[href], input, select, textarea, [tabindex]')];
+    function focusNow() {
+      const act = (deps.root && deps.root.activeElement) || doc.activeElement;
+      if (!act || act === el || !body.contains(act)) return null;
+      let at = 0;
+      for (const [k, d] of drawn) {
+        if (d.li.contains(act)) return { act, k, id: d.entry.facts.id, at, n: controls(d.li).indexOf(act) };
+        at += 1;
+      }
+      return { act };
+    }
+    function focusBack(was) {
+      if (!was || !was.k) return;
+      const now = (deps.root && deps.root.activeElement) || doc.activeElement;
+      if (now === was.act) return;
+      if (now && now !== doc.body && !(deps.root && deps.root.host === now) && el.ownerDocument.contains(now) && !body.contains(now)) return; // the person is elsewhere
+      const list = [...drawn.values()];
+      const same = drawn.get(was.k) || list.find((d) => d.entry.facts.id === was.id); // under another heading now
+      const d = same || list[Math.min(was.at, list.length - 1)];
+      const c = d && d.li.isConnected ? controls(d.li) : [];
+      const to = c[same ? was.n : 0] || c[0];
+      if (to) to.focus({ preventScroll: true });
+    }
+
+    function draw() {
+      if (dead || !shown || !given) return;
+      recall();
+      const { look, group } = choice;
+      const got = pick();
+      const tags = byTag ? deps.tags() : null;
+      const plan = objectRules.arrange(got.shown, { group, sort: choice.sort, groups, now: Date.now(), tagName: (id) => { const t = tags && tags.get(id); return t ? t.name : ''; } });
+      const was = focusNow();
+      const next = new Map();
+      const nextSections = new Map();
+      const boxes = plan.map((g) => {
+        const at = `${look}|${group}|${g.id}`;
+        const s = section(at, g);
+        nextSections.set(at, s);
+        s.list.className = look === 'thumbs' ? 'sdk-object-thumbs' : 'sdk-list';
+        const folded = Boolean(g.label) && shut.has(at);
+        if (g.label) {
+          s.fold.setAttribute('aria-expanded', String(!folded));
+          if (s.name.textContent !== g.label) s.name.textContent = g.label;
+          s.count.textContent = String(g.entries.length);
+          s.list.setAttribute('aria-label', g.label);
+        } else s.list.setAttribute('aria-label', many().replace(/^./, (c) => c.toLocaleUpperCase()));
+        const lis = [];
+        for (const entry of folded ? [] : g.entries) {
+          let k = `${at}|${entry.facts.id}`;
+          while (next.has(k)) k += '~'; // the same id twice (an object being restored) is two lines, never one lost
+          const sig = signature(entry);
+          let d = drawn.get(k);
+          if (!d || d.sig !== sig) { d = { sig, entry }; d.li = build(entry, look, d); }
+          d.entry = entry;
+          next.set(k, d);
+          lis.push(d.li);
+        }
+        s.list.hidden = folded;
+        place(s.list, lis);
+        return s.box;
+      });
+      drawn = next;
+      sections = nextSections;
+      place(body, boxes);
+      focusBack(was);
+      const applied = got.filters.some((f) => f.on);
+      none.hidden = plan.length > 0;
+      none.textContent = plan.length ? '' : got.asked ? 'Nothing matches that.' : String(ask(options.empty, '') || '') || (applied ? 'Nothing matches that.' : `No ${many()} yet.`);
+      const more = String(ask(options.foot, '') || '');
+      foot.textContent = more ? `${got.count}, ${more}` : got.count;
+      deps.toolbar.add(tools); // there already: the row is drawn again
+    }
+    function refresh() { drawn = new Map(); draw(); }
+
+    const offTags = byTag ? deps.on('tags', () => refresh()) : () => {};
+    if (byTag) Promise.resolve(deps.tags().list()).then(() => { if (given) refresh(); }).catch(() => {}); // the names may come after the first draw
+    if (!deps.who()) deps.ready.then(() => { if (!dead) draw(); }).catch(() => {}); // made before host.ready(): the kept choice is known now
+    return {
+      // Draws what changed: the keyboard's place, the scroll and the folded headings stay as they were.
+      set(objects) { entries = read(objects); given = true; draw(); },
+      // Takes the list and its tools away while one object is open, and brings them back with the search and the filters as they were.
+      show(on) {
+        const to = on !== false;
+        if (dead || to === shown) return;
+        shown = to;
+        el.hidden = !to;
+        if (to) draw(); else deps.toolbar.remove(tools);
+      },
+      // Draws every object again: what a row shows changed, and the objects did not.
+      refresh,
+      destroy() {
+        if (dead) return;
+        dead = true;
+        offTools();
+        offTags();
+        deps.toolbar.remove(tools);
+        el.classList.remove('sdk-objects');
+        el.hidden = false;
+        el.replaceChildren();
+      },
+    };
+  }
 
   // ---- host.ui.board: a board of columns and cards (documentation/plans/plan-projects-kanban.md, "The SDK piece") ----
   // The pure parts (sliced out by tools/check-board.mjs between the markers): the module's columns made safe, the cards grouped under
@@ -4448,15 +4881,22 @@
   let finder = null; // the module's one find bar (host.ui.findBar)
   let commenter = null; // the module's one comments column (host.ui.comments)
   let ownToolbar = [];
+  const objectTools = []; // the object lists shown (host.ui.objectList): the last one's look and Organise lead the row, its search and filters come before the module's items
   let toolbarSig = '';
   function drawToolbar() {
-    const items = [...switches.map((s) => s.item()), ...ownToolbar];
+    const list = objectTools[objectTools.length - 1];
+    const items = [...(list ? list.lead() : []), ...switches.map((s) => s.item()), ...(list ? list.end() : []), ...ownToolbar];
     const sig = JSON.stringify(items);
     if (sig === toolbarSig) return Promise.resolve(true);
     toolbarSig = sig;
     return call('toolbar.set', { items });
   }
   const drawSwitches = () => { drawToolbar().catch(() => {}); };
+  const objectToolbar = {
+    add: (tools) => { if (!objectTools.includes(tools)) objectTools.push(tools); drawSwitches(); },
+    remove: (tools) => { const at = objectTools.indexOf(tools); if (at >= 0) objectTools.splice(at, 1); drawSwitches(); },
+    current: (tools) => objectTools[objectTools.length - 1] === tools,
+  };
   // A toolbar item's zone: 'start' (the left, the default) or 'end' (the right, after the search and Filters); anything else is left out.
   const zoneOf = (z) => (z === 'start' || z === 'end' ? { zone: z } : {});
 
@@ -6633,6 +7073,31 @@
       // "..." (columnMenu(column)). At 640 px and narrower, or with a touch screen, the columns stack and the done ones start folded.
       // { set(cards, columns?), focus(id), destroy() }. See createBoard above for every option.
       board: (el, o) => createBoard(el, o, { root: env.root, icon: (name) => menuIcon(name), menu: (args) => showMenu(args) }),
+      // The shared list of a module's objects (plan-organise-objects.md): List and Thumbnails, Organise (the headings), search, one Filters
+      // button (Sort by, Tags, the module's own), headings that fold, the count, and the person's choice kept. The module says what its objects
+      // are and draws what is inside each one; the piece never writes a module's data. Make it once, after host.ready(), then set(objects) on every change.
+      //   label      the module's own renameable word (host.util.label), for the search, the count and the empty message
+      //   facts(o)   -> { id, title, text, tags, author, editedAt, pinned, broken }: all the list knows of an object. `text`: more words the search looks
+      //              in. `tags`: its tag ids (null: the tag filter leaves it alone). `pinned`: { id, label }, a heading always first. `broken`: a
+      //              sentence, for a record that could not be read; always last
+      //   looks      ['list', 'thumbs']; one look: no switch
+      //   groups     of 'alpha', 'tag', 'author', 'date' and your own { id, label, of(o) -> [{ id, label, order }] }; None is always there. 'tag' (a
+      //              module with "tags": true) brings the Tags filter too
+      //   start      { look, group, sort } until the person chooses; sort 'newest', 'oldest' or 'alpha'
+      //   filters()  -> [{ id, label, single, value, options, test(o, chosen) }]: your own groups in Filters, asked on every draw. `chosen` is the option's
+      //              id (single; the first option is "nothing applied"), else the list of the ones that are on
+      //   row(o, box, { look, end })  draws under the title, in both looks; `end` is the place at the row's end (a button, who is editing)
+      //   thumb(o, box)               draws the picture of a thumbnail
+      //   menu(o)    -> the "..." entries (host.menu.show's); none: no button.   onOpen(o), and canOpen(o) false for one that does not open
+      //   foot()     -> more words after the count, joined by a comma.   empty() -> your own words when there is nothing (else "No documents yet.")
+      //   onChange(state)  the person changed a tool: { look, group, sort, query, tags, filters: { id: chosen } }
+      // An object is drawn again when it changed (compared as JSON); refresh() draws them all, for a row that shows something the object does not hold.
+      // { set(objects), show(on), refresh(), destroy() }: show(false) takes the list and its tools away while one object is open.
+      objectList: (el, o) => createObjectList(el, o, {
+        root: env.root, icon: (name) => menuIcon(name), menu: (args) => showMenu(args), more: (label) => host.ui.moreButton(null, { label }),
+        on: (event, fn) => host.on(event, fn), tags: () => host.tags, label: (k, opt) => utilLabel(locale().labels, k, opt), matchAll: utilText.matchAll,
+        who: () => (info ? { module: (info.module && info.module.id) || '', person: (info.user && info.user.key) || '' } : null), ready: readyPromise, toolbar: objectToolbar,
+      }),
       // What is left over time (plan-projects-sizing-burndown.md): burndown(el, { total, series: [{ id, label, points: [{ day, left }],
       // kind: "solid" | "dashed" }], from, to, bands?, format?(n), words?, empty? }) -> { set(options), destroy() }. Step lines, the
       // guides, the phase bands (as host.util.phaseTimeline() answers), Today, the legend and the words, which are also its accessible
@@ -8133,7 +8598,8 @@
     // Every title, text, tabs and button item (and host.ui.viewSwitch, host.ui.toolbarButton) may say `zone: 'end'` for the row's
     // right zone: at the far right, after the search and Filters, in the order given, and kept in place while the left zone
     // folds. `zone` is 'start' (the left, the default) or 'end'; any other value is ignored.
-    // Your view switches and toolbar buttons (host.ui.viewSwitch, host.ui.toolbarButton) come first, then your items;
+    // Your view switches and toolbar buttons (host.ui.viewSwitch, host.ui.toolbarButton) come first, then your items; a shown object list
+    // (host.ui.objectList) puts its look and Organise before them all, and its search and Filters groups before your items;
     // call set on every render (the same row is not drawn twice). Resolves true wherever the module is drawn; only a
     // destination's part answers false.
     toolbar: {

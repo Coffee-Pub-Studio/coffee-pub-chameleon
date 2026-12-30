@@ -343,7 +343,7 @@ window.__dsLog = [];
 (function () { var f = HTMLElement.prototype.focus; HTMLElement.prototype.focus = function (o) { return f.call(this, Object.assign({}, o, { preventScroll: true })); }; })();
 (function () {
   var svgs = ${JSON.stringify(SRC.svgs || {})};
-  var locale = { language: 'en', clock: '12', currency: 'USD', currencies: ['EUR', 'GBP', 'JPY', 'USD', 'CAD', 'AUD', 'CHF', 'SEK'], words: {} };
+  var locale = { language: 'en', clock: '12', currency: 'USD', currencies: ['EUR', 'GBP', 'JPY', 'USD', 'CAD', 'AUD', 'CHF', 'SEK'], words: {}, labels: { document: { one: 'document', many: 'documents' } } };
   function note(t) {
     var layer = document.getElementById('toast-layer');
     if (!layer) { layer = document.createElement('div'); layer.id = 'toast-layer'; layer.className = 'sdk-toasts'; layer.style.position = 'static'; layer.style.pointerEvents = 'auto'; document.body.appendChild(layer); }
@@ -357,6 +357,8 @@ window.__dsLog = [];
     if (m === 'hello') return Promise.resolve({ locale: locale, theme: null, module: { id: 'design-system' } });
     if (m === 'icons.svg') return svgs[p.name] ? Promise.resolve(svgs[p.name]) : Promise.reject(new Error('no such icon'));
     if (m === 'ui.toast') { note(p.text); return Promise.resolve(true); }
+    if (m === 'tags.list') return Promise.resolve([{ id: 'foodfood', name: 'food', color: '#c0392b' }, { id: 'rainrain', name: 'rain-plan', color: '#2a62b0' }]);
+    if (m === 'toolbar.set' && window.__dsToolbar) { window.__dsToolbar(p.items); return Promise.resolve(true); } // a live piece that brings a module panel for its tools
     return Promise.resolve({});
   };
 })();`;
