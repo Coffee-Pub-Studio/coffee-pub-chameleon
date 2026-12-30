@@ -2,7 +2,7 @@
 
 **Audience:** a learner using Study Guide in a Coffee Pub Chameleon space, a parent or teacher who makes or approves what they study, and an owner setting it up.
 
-Study Guide helps someone learn with decks of flash cards and tests. You can write them yourself, or ask an agent such as Claude to make them from notes or a worksheet. This page describes version 0.2.0.
+Study Guide helps someone learn with decks of flash cards and tests. You can write them yourself, or ask an agent such as Claude to make them from notes or a worksheet. This page describes version 0.2.3.
 
 ## Set it up (owner)
 
@@ -43,14 +43,17 @@ Tell the agent the space, what you want and what to make it from. For example:
 > Make a deck of 15 flash cards and a test of 5 questions from these notes, in Study Guide in the Science space.
 
 - An agent can read the space's documents, but not a file in the Vault. Give it a worksheet directly, or put its text in [Documents](userguide-documents.md).
+- It can write multiple-choice flash cards and mix them with plain ones. Ask for them if you want them.
+- It can add a flash card with a picture from the space's [Vault](userguide-vault.md). It goes by the file's name and what you tell it, so give the pictures clear names, such as `stop-sign.png`. It can't put a picture on a multiple-choice flash card; add that yourself in the form.
+- It can put the space's tags on what it makes (see "Use tags").
 - For a long deck or test, the agent sends a few at a time. That is normal.
-- An agent can add to what it made until a person approves it. After that, ask it to make a new one.
+- An agent can add to what it made until a person approves it. After that it can only change the tags; for anything else, ask it to make a new one.
 
 ## Find your way around
 
 Study Guide shows one thing at a time:
 
-- **The list:** anything **Waiting for you** first (only for people who may approve), then **Decks**, then **Tests**, each with how far you are. Above it, choose **All**, **Decks** or **Tests**, or search by title.
+- **The list:** anything **Waiting for you** first (only for people who may approve), then **Decks**, then **Tests**, each with how far you are. Above it, choose **All**, **Decks** or **Tests**, search by title, or choose tags in **Filters**.
 - **The page of a deck or test:** where you start or carry on, see what is in it and read the results.
 - **Studying:** one flash card or question at a time.
 
@@ -61,7 +64,7 @@ The back arrow in the title bar goes from studying to the page, and from the pag
 You need **Approve, change or delete what others made**.
 
 1. Open Study Guide in the space. New work is at the top of the list, under **Waiting for you**.
-2. Choose the deck or test, and read all of it. A test shows which choice is marked **(right)**. An agent can be wrong, so check the answers.
+2. Choose the deck or test, and read all of it. A test, or a multiple-choice flash card, shows which choice is marked **(right)**. An agent can be wrong, so check the answers.
 3. To fix something, choose **Edit**, change it, and choose **Save**.
 4. Choose **Approve** to let everyone study it, or **Delete** to remove it.
 
@@ -74,6 +77,8 @@ Until then the page doesn't show it to people who can't approve. Study Guide's p
 3. Think of the answer, then press the flash card, or **Show answer**, to turn it.
 4. Choose **Knew it** or **Still learning**.
 
+Some flash cards show a picture on the front. Others are multiple choice: pick an answer, and it says at once whether you were right and, if there is one, the reason. A right pick counts as known, and a wrong one as still learning. A pick can't be changed. Choose **Next** to go on. The choices are in a new order each time.
+
 Flash cards you are still learning come round again until you know them all. The line at the top says how many are left.
 
 On the deck's page:
@@ -84,7 +89,7 @@ On the deck's page:
 | **Shuffle** | Mixes the order, for you only, and starts. What you know stays known. **Shuffle again** mixes it once more |
 | **Start over** | Asks first, then clears what you know and your shuffle, so the deck is back in the order it was written |
 
-On a keyboard, **Space** turns the flash card. Once it is turned, the right arrow means **Knew it** and the left arrow means **Still learning**.
+On a keyboard, **Space** turns the flash card. Once it is turned, the right arrow means **Knew it** and the left arrow means **Still learning**. On a multiple-choice one, the arrows move between the choices, and **Space** or **Enter** picks one.
 
 ## Take a test
 
@@ -110,12 +115,27 @@ You need **Make decks and tests**.
 3. For a deck, fill in the **Front** and **Back** of each flash card. For a test, write the question and its choices, mark the right one, and add why it is right if you like.
 4. Choose **Add another** for more, then **Save**.
 
+Each flash card has two more buttons, and one deck can mix every kind:
+
+- **Add a picture** picks one from the space's [Vault](userguide-vault.md) for the front. Add the file to the Vault first. The words on the front are then optional. **Remove picture** takes it off the flash card and leaves it in the Vault.
+- **Use choices** makes it multiple choice. The **Back** becomes the first choice, marked right. Add the others, and why it is right if you like. **Use two sides** changes it back and keeps the right choice as the **Back**.
+
 | | Most it can hold |
 |---|---|
 | Deck | 250 flash cards |
+| Pictures in a deck | 20 different ones |
 | Front, back | 200 and 400 characters |
+| Choices on a flash card | 2 to 5, each 150 characters |
 | Test | 250 questions, each with 2 to 5 choices |
 | Question, choice, reason | 300, 150 and 300 characters |
+
+## Use tags
+
+Tags group decks and tests, such as `road-signs` or `week-1`. They are the space's shared tags, the same ones [Documents](userguide-documents.md) uses.
+
+- **To tag one,** open its page and choose **Tags**. Tick the ones you want, or type a new name to make a tag. You can tag what you may change, up to 8 tags on each deck or test.
+- **To find by tag,** open **Filters** above the list. If you choose two tags, you see only what has both.
+- **An agent** can use only tags the space already has, and only on what it made. It can do so after you approve it. An owner or a moderator can undo that for 7 days (see [Agents](userguide-agents.md)).
 
 ## Change or delete one
 
@@ -132,4 +152,6 @@ People who may change a test also see its questions and answers on its page. Oth
 - **"Your role can't do that in this module." when an agent tries:** tick **Make decks and tests** in the **Agent** column (see "Let an agent make decks and tests").
 - **The agent says it saved something and the learner can't see it:** it is waiting for approval.
 - **"That is not whole JSON, so nothing was saved.":** the agent sent too much at once. Ask it to send fewer at a time.
+- **A flash card says "File removed." or "Not available to you." where its picture was:** the file was taken out of the Vault, or isn't shared with that person. Add another picture, or change who can see the file in the Vault.
+- **"That tag isn't in this space." when an agent tries:** make the tag first, or choose from the ones the message lists.
 - **"A person has approved that, so it stays as it is.":** ask the agent to make a new one.
