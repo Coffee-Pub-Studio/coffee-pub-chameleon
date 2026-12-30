@@ -2,7 +2,7 @@
 
 **Audience:** a learner using Study Guide in a Coffee Pub Chameleon space, a parent or teacher who makes or approves what they study, and an owner setting it up.
 
-Study Guide helps someone learn with decks of flash cards and tests. You can write them yourself, or ask an agent such as Claude to make them from notes or a worksheet. This page describes version 0.2.8.
+Study Guide helps someone learn with decks of flash cards and tests. You can write them yourself, or ask an agent such as Claude to make them from notes or a worksheet. This page describes version 0.2.9.
 
 ## Set it up (owner)
 
