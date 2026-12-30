@@ -2,7 +2,7 @@
 
 **Audience:** a learner using Study Guide in a Coffee Pub Chameleon space, a parent or teacher who makes or approves what they study, and an owner setting it up.
 
-Study Guide helps someone learn with decks of flash cards and practice tests. You can write them yourself, or ask an agent such as Claude to make them from notes or a worksheet. This page describes version 0.1.1.
+Study Guide helps someone learn with decks of flash cards and tests. You can write them yourself, or ask an agent such as Claude to make them from notes or a worksheet. This page describes version 0.2.0.
 
 ## Set it up (owner)
 
@@ -40,11 +40,21 @@ What a person makes by hand never waits.
 
 Tell the agent the space, what you want and what to make it from. For example:
 
-> Make a deck of 15 flash cards and a practice test of 5 questions from these notes, in Study Guide in the Science space.
+> Make a deck of 15 flash cards and a test of 5 questions from these notes, in Study Guide in the Science space.
 
 - An agent can read the space's documents, but not a file in the Vault. Give it a worksheet directly, or put its text in [Documents](userguide-documents.md).
 - For a long deck or test, the agent sends a few at a time. That is normal.
 - An agent can add to what it made until a person approves it. After that, ask it to make a new one.
+
+## Find your way around
+
+Study Guide shows one thing at a time:
+
+- **The list:** anything **Waiting for you** first (only for people who may approve), then **Decks**, then **Tests**, each with how far you are. Above it, choose **All**, **Decks** or **Tests**, or search by title.
+- **The page of a deck or test:** where you start or carry on, see what is in it and read the results.
+- **Studying:** one flash card or question at a time.
+
+The back arrow in the title bar goes from studying to the page, and from the page to the list. It never loses anything, because every answer is saved as you give it. The name in the title bar is a menu of the other decks or tests.
 
 ## Approve what an agent made
 
@@ -59,32 +69,43 @@ Until then the page doesn't show it to people who can't approve. Study Guide's p
 
 ## Study a deck
 
-1. Choose a deck. The first flash card shows its front.
-2. Think of the answer, then tap the flash card to flip it.
-3. Choose **Knew it** or **Still learning**.
+1. Choose a deck. Its page lists every flash card, front and back, with **Known** or **To learn** once you have begun.
+2. Choose **Start**.
+3. Think of the answer, then press the flash card, or **Show answer**, to turn it.
+4. Choose **Knew it** or **Still learning**.
 
-Flash cards you are still learning come back until you know them, and the line above says how many are left. What you know is saved, so you can stop and come back later. When you know them all, **Go through them all again** starts over.
+Flash cards you are still learning come round again until you know them all. The line at the top says how many are left.
 
-On a keyboard, **Space** flips the flash card. Once it is flipped, the right arrow means **Knew it** and the left arrow means **Still learning**.
+On the deck's page:
 
-## Take a practice test
+| Button | What it does |
+|---|---|
+| **Continue** | Takes you back to the flash card you stopped on, on any device |
+| **Shuffle** | Mixes the order, for you only, and starts. What you know stays known. **Shuffle again** mixes it once more |
+| **Start over** | Asks first, then clears what you know and your shuffle, so the deck is back in the order it was written |
 
-1. Choose a test, then **Start**.
-2. Pick a choice and choose **Next**. On the last question, choose **Finish**.
-3. Read your score. Each question you missed shows what you chose, the right answer and, if the test gives one, the reason.
-4. Choose **Try again** to take it again. Every score is kept.
+On a keyboard, **Space** turns the flash card. Once it is turned, the right arrow means **Knew it** and the left arrow means **Still learning**.
 
-Finish a test in one go. If you leave before the end, your answers so far are not kept.
+## Take a test
+
+1. Choose a test, then **Start**. The questions and their choices are in a new order each time.
+2. Pick a choice. It says at once whether you were right and, if the test gives one, the reason. A pick can't be changed.
+3. Choose **Next**. On the last question, choose **Finish**.
+4. Read your score, and **Look at these again** for the ones you missed. **Try again** starts a new run.
+
+You can stop part-way. The test's page then has **Continue**, which takes you to the question you stopped on, on any device, and **Start over**, which asks first and clears the answers you gave. Finished scores always stay.
+
+On a keyboard, the arrows move between the choices, and **Space** or **Enter** picks one.
 
 ## See how it is going
 
-Under **Results**, a deck shows how many flash cards each person knows, and a test shows each person's scores with the date. **Everyone in the space who can open Study Guide can see these**, not only the learner and a parent.
+A deck's page has **Results**: how many flash cards each person knows. A test's page has **Finished scores**, with the date. **Everyone in the space who can open Study Guide can see these**, not only the learner and a parent.
 
 ## Make one by hand
 
 You need **Make decks and tests**.
 
-1. Choose the **+** in Study Guide's titlebar, then **New deck** or **New practice test**.
+1. Choose the **+** in Study Guide's titlebar, then **New deck** or **New test**.
 2. Give it a title.
 3. For a deck, fill in the **Front** and **Back** of each flash card. For a test, write the question and its choices, mark the right one, and add why it is right if you like.
 4. Choose **Add another** for more, then **Save**.
@@ -93,15 +114,18 @@ You need **Make decks and tests**.
 |---|---|
 | Deck | 250 flash cards |
 | Front, back | 200 and 400 characters |
-| Practice test | 250 questions, each with 2 to 5 choices |
+| Test | 250 questions, each with 2 to 5 choices |
 | Question, choice, reason | 300, 150 and 300 characters |
 
 ## Change or delete one
 
-Open it, choose the **...** button, then **Edit** or **Delete**. You can change what you made; changing what others made needs **Approve, change or delete what others made**.
+Open its page, then choose **Edit** or **Delete** from the **...** menu in the title bar. You can change what you made; changing what others made needs **Approve, change or delete what others made**.
 
-- Once someone has taken a test, only its title can change, so that scores stay true to the questions. To change the questions, make a new test.
-- Deleting a deck or a test deletes everyone's results for it too.
+- **A test someone has taken** keeps its questions, so that scores stay true to them. Only its title can change. To change the questions, make a new test.
+- **A test someone is part-way through** keeps its questions until they finish or start over. The form says so. If they never do, the only other way is to delete the test.
+- **Deleting** a deck or a test deletes everyone's results for it too.
+
+People who may change a test also see its questions and answers on its page. Other people don't.
 
 ## If something doesn't work
 
