@@ -68,12 +68,16 @@ The **Eraser** (E) is a choice in the **Tools** switch. With it on, press and dr
 
 A space can hold up to ten boards, so a session's drawings do not have to share one canvas. The first board is called **Board 1** until it is renamed. The board dropdown in the title bar, after the title, shows the name of the board you are on. It is there for people who can change the board, and for everyone as soon as there is more than one board. Open it and choose a board to switch. Each board has its own blocks, background, timer and Present state, and other people's pointers show only on the board they are on. The board you used last is the one you land on, in this browser.
 
-The menu lists the boards, the current one marked. It lists at most ten; if more exist (the rest stay stored), a grey line says "n more boards exist". People who can change the board also find **Manage boards…** in it, which opens a flyout (a drill-in with a Back row on a phone):
+The whiteboard opens on the **list of boards**, not on a board. Each row shows the board's name, how many blocks it holds ("Empty", "1 block", "12 blocks"), who made it and when it last changed. Press a row to open that board. A link or a search result that points at a board opens that board directly, and so does a presentation to everyone on the board you were last on. On a board, **Back** (the arrow at the start of the title bar) returns to the list.
+
+The list has the same tools as the other lists: **Organise** groups the boards (None, A to Z, Author or Edit date), **Filters** has **Sort by** (Newest first, Oldest first, Name A to Z) and, for people who can change the board, **Show** (Boards, Deleted boards, All), and the search box finds a board by its name or its author. A board made before authors were kept shows "Someone". Only the List look is there for now.
+
+The board dropdown in the title bar, after the title, shows the name of the board you are on, and choosing another board switches to it. It lists at most ten boards; if more exist (the rest stay stored), a grey line says "n more boards exist". People who can change the board also find these in it, and **New board** is also the + at the end of the list's tools:
 
 - **New board…** asks for a name (up to 40 characters, not the same as another board's) and opens the new board. At ten boards it is off, with "10 boards at most".
-- **Rename board…** renames the board you are on.
+- **Rename board…** renames the board you are on (a row's own menu in the list renames that board).
 - **Delete board…** asks first ("Board "<name>" and its N blocks go to Deleted boards for 7 days."). The last board cannot be deleted; the entry is off and says "The last board stays".
-- **Deleted boards…** lists the boards in the trash with the days left, and the count beside it; choose one to restore it. After 7 days a deleted board is removed for good, the next time someone who can change the board has the page open.
+- **Deleted boards** are a choice in **Show** in the list: a deleted board shows the days left and a **Restore** button. After 7 days a deleted board is removed for good, the next time someone who can change the board has the page open.
 
 **Save as image** names the file after the board. The dropdown is the host's own menu, so it looks and moves like the title bar's other menus. Before 0.1.60 the boards were tabs in the toolbar; they are not any more.
 

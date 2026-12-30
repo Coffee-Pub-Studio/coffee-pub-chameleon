@@ -57,9 +57,9 @@ const trashed = (id, ago, extra = {}) => rec(id, { deleted: true, trashedAt: new
 // ---- the menu and the tabs ---------------------------------------------------------------------------------------------
 {
   ok(same(L.wbBoardsMenu({ canEdit: false, count: 3 }), []), 'a viewer has no Boards… entries');
-  const e = L.wbBoardsMenu({ canEdit: true, count: 3, trashed: 2 });
-  ok(same(e.map((x) => x.id), ['new', 'rename', 'delete', 'deleted']) && e.every((x) => !x.disabled), 'an editor has New, Rename, Delete, Deleted boards, all on');
-  ok(e.find((x) => x.id === 'deleted').hint === '2', 'Deleted boards shows how many');
+  const e = L.wbBoardsMenu({ canEdit: true, count: 3 });
+  ok(same(e.map((x) => x.id), ['new', 'rename', 'delete']) && e.every((x) => !x.disabled), 'an editor has New, Rename, Delete, all on');
+  ok(!e.some((x) => x.id === 'deleted' || x.id === 'manage'), 'no Deleted boards and no Manage boards entry: the list has Show for the deleted ones');
   const last = L.wbBoardsMenu({ canEdit: true, count: 1 });
   ok(last.find((x) => x.id === 'delete').disabled === true && /last/i.test(last.find((x) => x.id === 'delete').hint) && !last.find((x) => x.id === 'new').disabled, 'with one board Delete is off with a hint, New is on');
   const ten = L.wbBoardsMenu({ canEdit: true, count: 10 });
@@ -230,7 +230,7 @@ const note = (id, extra = {}) => ({ id, type: 'note', x: 0, y: 0, z: 1, w: 180, 
   const made = session.saveRecord({ id: 'plan1', type: 'board-record', name: 'Plan B', order: L.wbNextOrder(list), by: 'u1', at: '2026-11-12T10:00:00.000Z', deleted: false, trashedAt: '' });
   await settle();
   ok(made && st.data.has('board:plan1') && !st.data.has('board:main'), 'creating a second board writes its record and not main\'s');
-  ok(same(st.data.get('board:plan1').value, { id: 'plan1', type: 'board-record', name: 'Plan B', order: 1, by: 'u1', at: '2026-11-12T10:00:00.000Z', deleted: false, trashedAt: '' }), 'the record written has exactly the fields id, type, name, order, by, at, deleted, trashedAt');
+  ok(same(st.data.get('board:plan1').value, { id: 'plan1', type: 'board-record', name: 'Plan B', order: 1, by: 'u1', at: '2026-11-12T10:00:00.000Z', madeBy: '', madeByName: '', deleted: false, trashedAt: '' }), 'the record written has exactly the fields id, type, name, order, by, at, madeBy, madeByName, deleted, trashedAt');
   ok(same(session.visible().map((b) => b.id), ['main', 'plan1']), 'the list: implicit main first, then by order');
   // rename the implicit main: its record is written the first time, order 0
   session.saveRecord({ id: 'main', type: 'board-record', name: 'Map', order: 0, by: 'u1', at: '2026-11-12T10:01:00.000Z', deleted: false, trashedAt: '' });
@@ -433,10 +433,10 @@ const note = (id, extra = {}) => ({ id, type: 'note', x: 0, y: 0, z: 1, w: 180, 
   const items = (n, active, canEdit, trashed = 0) => L.wbBoardsSelectItems(L.wbBoardsSelect(mkList(n), active, canEdit), { canEdit, count: n, trashed });
   const ed = items(3, 'b1', true, 2);
   ok(same(ed.slice(0, 3), [{ id: 'b.main', label: 'Board 1' }, { id: 'b.b1', label: 'Plan 1', current: true }, { id: 'b.b2', label: 'Plan 2' }]), 'editor: the boards, the current one marked');
-  ok(same(ed[3], { divider: true }) && ed[4].id === 'manage' && ed[4].label === 'Manage boards…' && same(ed[4].items.map((x) => x.id), ['new', 'rename', 'delete', 'deleted']), 'editor: a divider, then Manage boards… with New, Rename, Delete, Deleted boards');
-  ok(items(1, 'main', true).find((x) => x.id === 'manage').items.find((x) => x.id === 'delete').disabled === true, 'the last board: Delete is off');
-  ok(items(10, 'main', true).find((x) => x.id === 'manage').items.find((x) => x.id === 'new').disabled === true, '10 boards: New is off');
-  ok(items(3, 'b1', true).find((x) => x.id === 'manage').items.every((x) => !x.disabled), '3 boards: every manage entry is on');
+  ok(same(ed[3], { divider: true }) && same(ed.slice(4).map((x) => x.id), ['new', 'rename', 'delete']), 'editor: a divider, then New board, Rename board, Delete board (as Documents has them)');
+  ok(items(1, 'main', true).find((x) => x.id === 'delete').disabled === true, 'the last board: Delete is off');
+  ok(items(10, 'main', true).find((x) => x.id === 'new').disabled === true, '10 boards: New is off');
+  ok(items(3, 'b1', true).filter((x) => ['new', 'rename', 'delete'].includes(x.id)).every((x) => !x.disabled), '3 boards: every action is on');
   const many = items(13, 'main', true);
   ok(many.find((x) => x.id === 'more').disabled === true && many.find((x) => x.id === 'more').label === '3 more boards exist', 'more than 10: a grey "3 more boards exist" line');
   const vw = items(3, 'b2', false);

@@ -1,7 +1,8 @@
   // ---- whiteboard-lib-s-boards.js: several boards in one space -------------------------------------------------------------
   //
-  // A board is a record `board:<id>` = { id, type: 'board-record', name, order, by, at, deleted, trashedAt } in the module's
-  // space storage; its blocks are block:<id>:<block id>, its settings _board:<id>:settings, its presentation _present:<id>:state.
+  // A board is a record `board:<id>` = { id, type: 'board-record', name, order, by, at, madeBy, madeByName, deleted, trashedAt } in
+  // the module's space storage (`by` is whoever saved the record last; `madeBy` and `madeByName` are who made the board and are
+  // written once, when it is made); its blocks are block:<id>:<block id>, its settings _board:<id>:settings, its presentation _present:<id>:state.
   // Today's one board keeps the id `main` and its keys. A space with no `board:main` record reads as one board named
   // "Board 1" (an implicit first board; opening a space writes nothing). `deleted` / `trashedAt` mark a board in the trash (the
   // blocks stay where they are). No page, no host: the pure rules are here, and createBoardSession, which owns the syncs of
@@ -29,6 +30,8 @@
 
   // A board's name as it is kept: control and direction characters out (they can hide or reorder the words), spaces folded, cut.
   const wbCleanBoardName = (v) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, WB_BOARD_NAME_MAX).trim() : '');
+  const WB_BOARD_WHO_NAME_MAX = 80;
+  const wbCleanWho = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max).trim() : '');
   // The record as it is held, or null when it is not a board. Unknown fields are dropped, the name cleaned (control
   // characters out, spaces folded) and cut, the order a finite number, the trash fields plain.
   function wbCleanBoardRecord(v) {
@@ -46,6 +49,8 @@
       order: Math.max(-1e9, Math.min(1e9, v.order)),
       by: typeof v.by === 'string' ? v.by.slice(0, 64) : '',
       at: typeof v.at === 'string' ? v.at.slice(0, 40) : '',
+      madeBy: typeof v.madeBy === 'string' ? v.madeBy.slice(0, 64) : '',
+      madeByName: wbCleanWho(v.madeByName, WB_BOARD_WHO_NAME_MAX),
       deleted: v.deleted === true || Boolean(trashedAt),
       trashedAt,
     };
@@ -56,7 +61,7 @@
   function wbBoardList(records) {
     const recs = (Array.isArray(records) ? records : []).map((r) => wbCleanBoardRecord(r)).filter(Boolean);
     const out = recs.filter((r) => !wbBoardTrashed(r));
-    if (!recs.some((r) => r.id === WB_BOARD_FIRST)) out.push({ id: WB_BOARD_FIRST, type: 'board-record', name: 'Board 1', order: 0, by: '', at: '', deleted: false, trashedAt: '', implicit: true });
+    if (!recs.some((r) => r.id === WB_BOARD_FIRST)) out.push({ id: WB_BOARD_FIRST, type: 'board-record', name: 'Board 1', order: 0, by: '', at: '', madeBy: '', madeByName: '', deleted: false, trashedAt: '', implicit: true });
     const seen = new Set();
     return out
       .sort((a, b) => a.order - b.order || (a.at < b.at ? -1 : a.at > b.at ? 1 : 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
@@ -142,15 +147,15 @@
   // The board selector in the title bar (host.header.set, kind 'select'): shown to someone who may edit (even for one board,
   // so they can add a second) and to anyone when there are several boards; a viewer of a single board sees none.
   const wbShowSelect = ({ canEdit, count }) => Boolean(canEdit) || count > 1;
-  // The manage entries (the menu's Manage boards… flyout) for this person: none for a viewer; New is off at the limit, Delete when this is the last board.
-  function wbBoardsMenu({ canEdit, count, trashed = 0, max = WB_BOARD_MAX, more = 0 }) {
+  // The actions of the board shown, in the select's menu after the boards: for this person: none for a viewer; New is off at the limit,
+  // Delete when this is the last board. (Deleted boards are the list's Show; Restore is there.)
+  function wbBoardsMenu({ canEdit, count, max = WB_BOARD_MAX, more = 0 }) {
     if (!canEdit) return [];
     return [
       ...(more > 0 ? [{ id: 'more', label: more === 1 ? '1 more board exists' : `${more} more boards exist`, disabled: true }] : []),
       { id: 'new', label: 'New board…', icon: 'plus', ...(count >= max ? { disabled: true, hint: `${max} boards at most` } : {}) },
       { id: 'rename', label: 'Rename board…', icon: 'pen' },
       { id: 'delete', label: 'Delete board…', icon: 'trash', ...(count <= 1 ? { disabled: true, hint: 'The last board stays' } : {}) },
-      { id: 'deleted', label: 'Deleted boards…', icon: 'trash-can-arrow-up', ...(trashed ? { hint: String(trashed) } : {}) },
     ];
   }
 
@@ -175,15 +180,15 @@
   }
 
   // The select's menu as DATA for host.header.set (the host draws it under the button): the boards (the current one marked, ids
-  // `b.<board id>`), the grey "n more boards exist" line, then for an editor a divider and Manage boards… (id `manage`) whose
-  // children are New / Rename / Delete / Deleted boards (ids new, rename, delete, deleted) with wbBoardsMenu's enable rules.
-  // `sel` is wbBoardsSelect's answer. A viewer gets the boards only.
-  function wbBoardsSelectItems(sel, { canEdit, count, trashed = 0 }) {
-    const manage = canEdit ? wbBoardsMenu({ canEdit: true, count, trashed }) : [];
+  // `b.<board id>`), the grey "n more boards exist" line, then for an editor a divider and New, Rename and Delete (ids new, rename,
+  // delete) with wbBoardsMenu's enable rules, as Documents' select has them. `sel` is wbBoardsSelect's answer. A viewer gets the
+  // boards only.
+  function wbBoardsSelectItems(sel, { canEdit, count }) {
+    const acts = canEdit ? wbBoardsMenu({ canEdit: true, count }) : [];
     return [
       ...sel.rows.map((r) => ({ id: `b.${r.id}`, label: r.label, ...(r.current ? { current: true } : {}) })),
       ...(sel.more > 0 ? [{ id: 'more', label: sel.more === 1 ? '1 more board exists' : `${sel.more} more boards exist`, disabled: true }] : []),
-      ...(manage.length ? [{ divider: true }, { id: 'manage', label: 'Manage boards…', items: manage.map((m) => ({ id: m.id, label: m.label, ...(m.disabled ? { disabled: true } : {}) })) }] : []),
+      ...(acts.length ? [{ divider: true }, ...acts.map((m) => ({ id: m.id, label: m.label, ...(m.disabled ? { disabled: true } : {}), ...(m.hint ? { hint: m.hint } : {}) }))] : []),
     ];
   }
 
@@ -202,6 +207,93 @@
       .map(({ id, name, record, left }) => ({ id, name, record, left }));
   }
   const wbDaysLeftWord = (n) => (n <= 1 ? '1 day left' : `${n} days left`);
+  // ---- the list of boards (the SDK's host.ui.objectList; plan-organise-objects.md) --------------------------------------------
+  // What the list shows of a board beyond its record: how many blocks it holds and when one last changed. Both come from the keys
+  // of the board's blocks (`storage.list` answers `{ key, updatedAt }` for each); a block that was deleted leaves no key, so
+  // deleting can move the last change back. `entries` is what storage.list answered for `block:<id>:`.
+  function wbBoardStats(entries) {
+    let count = 0;
+    let last = '';
+    for (const e of Array.isArray(entries) ? entries : []) {
+      if (!e || typeof e.key !== 'string') continue;
+      count += 1;
+      const t = typeof e.updatedAt === 'string' ? e.updatedAt : Number.isFinite(e.updatedAt) ? new Date(e.updatedAt).toISOString() : '';
+      if (t > last) last = t;
+    }
+    return { count, last };
+  }
+  const WB_NO_AUTHOR = 'Someone'; // Documents' word for a record that has no author
+  // The author a board is shown with: the name kept when it was made, else Someone (a board made before this, and the first
+  // "Board 1" that has no record yet).
+  const wbBoardAuthor = (r) => (r && r.madeByName ? r.madeByName : WB_NO_AUTHOR);
+  // One object for each board to give the list: the live boards, then (for someone who may bring them back) the ones in the trash
+  // with the days left. `stats` is a Map of board id -> wbBoardStats; a board it has not read yet shows no count and no change.
+  // `at` is the last change, else the time the record was saved, else when it went to the trash, as an ISO time ('' when none).
+  function wbBoardObjects(records, stats, now, canEdit = true) {
+    const st = stats instanceof Map ? stats : new Map();
+    const live = wbBoardList(records).map((r) => {
+      const s = st.get(r.id) || { count: null, last: '' };
+      return { id: r.id, name: r.name, author: wbBoardAuthor(r), madeBy: r.madeBy, at: s.last || r.at || '', blocks: s.count, trashed: null };
+    });
+    const gone = canEdit ? wbTrashedBoards(records, now).map((g) => {
+      const s = st.get(g.id) || { count: null, last: '' };
+      return { id: g.id, name: g.name, author: wbBoardAuthor(g.record), madeBy: g.record.madeBy, at: g.record.trashedAt || '', blocks: s.count, trashed: { left: g.left, record: g.record } };
+    }) : [];
+    return [...live, ...gone];
+  }
+  // The words under a board's name: when it last changed and how many blocks it holds ("12 blocks", "1 block", "Empty").
+  const wbBlocksWord = (n) => (n === null || n === undefined ? '' : n === 0 ? 'Empty' : n === 1 ? '1 block' : `${n} blocks`);
+
+  // The board's own tools in the toolbar (host.ui.viewSwitch, host.ui.toolbarButton and the title bar's zoom buttons) while the list of
+  // boards is shown: the SDK draws every switch and button a module has made beside the list's own tools, with no way to hide them,
+  // so they are taken away (park) and made again as they were, in the same order (resume). `hold.button(o)` and `hold.switch(o)` are
+  // used in place of the SDK's and answer the same { set, destroy }; `hold.own(items)` is host.toolbar.set.
+  function wbToolHold(host) {
+    const made = []; // the tools that exist, in the order they were made: { make, h }
+    let parked = false;
+    let ownItems = [];
+    const keep = (make) => {
+      const rec = { make, h: null };
+      made.push(rec);
+      if (!parked) rec.h = make();
+      return rec;
+    };
+    const drop = (rec) => {
+      const at = made.indexOf(rec);
+      if (at >= 0) made.splice(at, 1);
+      if (rec.h) { rec.h.destroy(); rec.h = null; }
+    };
+    return {
+      button(o) {
+        const cur = { ...o };
+        const rec = keep(() => host.ui.toolbarButton(cur));
+        return { set(next) { Object.assign(cur, next || {}); if (rec.h) rec.h.set(next); }, destroy: () => drop(rec) };
+      },
+      switch(o) {
+        const cur = { ...o };
+        const rec = keep(() => host.ui.viewSwitch(cur));
+        return { set(value, options) { cur.value = value; if (options) cur.options = options; if (rec.h) rec.h.set(value, options); }, destroy: () => drop(rec) };
+      },
+      own(items) {
+        ownItems = Array.isArray(items) ? items : [];
+        return parked ? Promise.resolve(true) : host.toolbar.set(ownItems);
+      },
+      get parked() { return parked; },
+      park() {
+        if (parked) return;
+        parked = true;
+        for (const rec of made) if (rec.h) { rec.h.destroy(); rec.h = null; }
+        host.toolbar.set([]).catch(() => {});
+      },
+      resume() {
+        if (!parked) return;
+        parked = false;
+        for (const rec of made) rec.h = rec.make();
+        host.toolbar.set(ownItems).catch(() => {});
+      },
+    };
+  }
+
   // The boards to purge: in the trash for 7 days or more (a record with no valid time is never purged), oldest first.
   function wbPurgePlan(records, now) {
     return (Array.isArray(records) ? records : []).map((r) => wbCleanBoardRecord(r)).filter((r) => r && r.deleted && Number.isFinite(wbTrashedAtMs(r)) && now - wbTrashedAtMs(r) >= WB_TRASH_MS)
@@ -258,7 +350,7 @@
               if (id === WB_BOARD_FIRST) {
                 // main is never deleted: its record is written again live and empty, under its old name, so there is one main and
                 // the implicit "Board 1" does not come back as a second (an 11th) board. Written only if the record is as read.
-                await host.storage.set(`${WB_BOARD_LIST_PREFIX}${id}`, { id: r.id, type: 'board-record', name: r.name, order: r.order, by: r.by, at: r.at, deleted: false, trashedAt: '' }, { version: fresh.version });
+                await host.storage.set(`${WB_BOARD_LIST_PREFIX}${id}`, { id: r.id, type: 'board-record', name: r.name, order: r.order, by: r.by, at: r.at, madeBy: r.madeBy, madeByName: r.madeByName, deleted: false, trashedAt: '' }, { version: fresh.version });
               } else await host.storage.delete(`${WB_BOARD_LIST_PREFIX}${id}`).catch((err) => { if (!err || err.status !== 404) throw err; });
               n += 1; work = null; return { status: 'done', id, deleted: n };
             }
