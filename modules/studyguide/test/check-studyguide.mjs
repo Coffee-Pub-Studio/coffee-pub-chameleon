@@ -80,7 +80,42 @@ await test('addPairs: its own draft; not after a person approved; not another\'s
   assert.match((await add({ ...deck, byKey: 'ann' })).refused, /what you made/);
 });
 
-const lib = new Function(`${library('studyguide').js}\nreturn { sgEntries, SG_LIMITS, SG_KINDS, sgShuffle, sgOrder, sgNextAt, sgAnswered, sgShuffled, sgKnown, sgRun, sgRunOf, sgWritten, sgScore };`)();
+// A picture of the Vault, as the server hands its facts to a handler and as the page's host answers them.
+const file = (id, space = 's1') => ({ module: 'vault', kind: 'file', id, scope: 'space', space });
+const seeing = (rows, ...facts) => {
+  const refs = Object.fromEntries(facts.map(({ ref: r, ...fact }) => [[r.module, r.kind, r.id, r.scope, r.space].join('|'), fact]));
+  return { ...world(rows), refs, summaries: facts };
+};
+await test('addPicture: on a new deck or its own draft, linked to the picture; refused when hidden, not a picture or elsewhere', async () => {
+  const sign = { ref: file('f1'), title: 'Stop.png', kind: 'file', group: 'image' };
+  const made = await both('addPicture', { title: 'Signs', picture: file('f1'), back: 'Stop' }, seeing({}, sign));
+  const v = made.writes[0].value;
+  assert.deepEqual([v.title, v.draft, v.pairs.length], ['Signs', true, 1]);
+  assert.deepEqual({ ...v.pairs[0], id: 0 }, { id: 0, style: 'picture', picture: { module: 'vault', id: 'f1' }, front: '', back: 'Stop' });
+  const deck = { id: 'd1', title: 'Signs', pairs: [{ id: 'p1', front: 'a', back: 'b' }], draft: true, byKey: 'agent1', by: 'Claude (agent)', createdAt: 1 };
+  const rows = { 'deck:d1': deck };
+  const input = { deck: ref('deck', 'd1'), picture: file('f1'), front: 'What is this?', back: 'Stop' };
+  assert.equal((await both('addPicture', input, seeing(rows, sign))).writes[0].value.pairs[1].front, 'What is this?');
+  const ran = await onRunner('studyguide', 'addPicture', input, seeing(rows, sign), { ...opts, carrier: 'server' });
+  assert.deepEqual(JSON.parse(JSON.stringify(ran.effects.links)), [{ op: 'add', from: ref('deck', 'd1'), to: file('f1') }], 'the deck is linked to it');
+  assert.match((await both('addPicture', input, seeing(rows, { ref: file('f1'), title: 'Notes', kind: 'file', group: 'document' }))).refused, /not a picture/);
+  assert.match((await both('addPicture', input, seeing(rows))).refused, /can see here/);
+  assert.match((await both('addPicture', { ...input, picture: file('f1', 's2') }, seeing(rows, sign))).refused, /Vault/);
+  assert.match((await both('addPicture', input, seeing({ 'deck:d1': { ...deck, draft: false, approvedBy: 'ann' } }, sign))).refused, /approved/);
+  const twenty = Array.from({ length: 20 }, (_, i) => ({ id: `e${i}`, style: 'picture', picture: { module: 'vault', id: `x${i}` }, front: '', back: 'b' }));
+  assert.match((await both('addPicture', input, seeing({ 'deck:d1': { ...deck, pairs: twenty } }, sign))).refused, /20 different pictures/);
+  const smuggled = JSON.stringify([{ style: 'picture', picture: { module: 'vault', id: 'f9' }, back: 'b' }]);
+  assert.match((await both('createDeck', { title: 'Signs', content: smuggled }, world())).refused, /addPicture/, 'a picture in the text is never taken unchecked');
+});
+
+await test('createDeck with what it was made from: kept and linked when the asker can see it, refused when not', async () => {
+  const source = { module: 'documents', kind: 'document', id: 'n1', scope: 'space', space: 's1' };
+  const made = await both('createDeck', { title: 'Cells', content: PAIRS, source }, seeing({}, { ref: source, title: 'Notes', kind: 'document' }));
+  assert.deepEqual(made.writes?.[0].value.source, source, made.refused);
+  assert.match((await both('createDeck', { title: 'Cells', content: PAIRS, source }, seeing({}))).refused, /can see here/);
+});
+
+const lib = new Function(`${library('studyguide').js}\nreturn { sgPictures, sgPicturesFit, sgEntries, SG_LIMITS, SG_KINDS, sgShuffle, sgOrder, sgNextAt, sgAnswered, sgShuffled, sgKnown, sgRun, sgRunOf, sgWritten, sgScore };`)();
 const seeded = (seed) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; // the same "random" each time
 const sorted = (list) => [...list].sort();
 const wire = (v) => JSON.parse(JSON.stringify(v)); // as stored and read back
@@ -98,6 +133,17 @@ await test('a deck as written: from the first, on to the next not known, round a
   assert.equal(at(), -1);
   assert.equal(lib.sgKnown(PAIRS5, mine), 5);
   assert.equal(mine.order, undefined, 'no order is kept for a deck nobody shuffled');
+});
+
+await test('styles: none is two sides of words, a picture needs one, an unknown one is refused; the same picture counts once', async () => {
+  const one = (e) => lib.sgEntries('deck', [e], [], () => 'n')[0];
+  assert.deepEqual(one({ front: 'a', back: 'b' }), { id: 'n', front: 'a', back: 'b' }, 'as it was stored before styles');
+  assert.throws(() => one({ style: 'picture', back: 'b' }), /no picture/);
+  assert.throws(() => one({ style: 'picture', picture: { module: 'vault', id: 'f1' } }), /no back/);
+  assert.throws(() => one({ style: 'poem', front: 'a', back: 'b' }), /style/);
+  const pics = Array.from({ length: 20 }, (_, i) => ({ picture: { module: 'vault', id: `f${i}` } }));
+  lib.sgPicturesFit([...pics, pics[0]], null);
+  assert.throws(() => lib.sgPicturesFit(pics, { id: 'n1' }), /19 different/, 'what it was made from takes one of the 20 links');
 });
 
 await test('Continue lands on the one stopped on; a deck changed since still opens', async () => {
