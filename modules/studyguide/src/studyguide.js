@@ -66,7 +66,7 @@
   const storeOf = (kind) => (kind === 'deck' ? decks : tests);
 
   let open = null; // { kind, id }
-  // Studying, else the open one's page: { kind: 'deck', id, flipped } or { kind: 'test', run }, and once finished
+  // Studying, else the open one's page: { kind: 'deck', id, flipped, shown, picked } or { kind: 'test', run }, and once finished
   // { kind: 'test', run, done, score, best }.
   let session = null;
   let show = 'all'; // all, deck or test
@@ -227,12 +227,14 @@
     return standingHtml(`${known} of ${total} known`, bar, `${cardWords(total - known)} still to learn${shuffled ? ', in your shuffled order' : ''}. Every answer is saved as you go.`,
       btnHtml('start', 'Continue', 'play', 'btn-primary') + btnHtml('shuffle', shuffled ? 'Shuffle again' : 'Shuffle', 'shuffle') + btnHtml('over', 'Start over', 'rotate-left'));
   }
+  // The choices with the right one marked, and why.
+  const answersHtml = (q, why) => `<div><ul>${q.choices.map((c, i) => `<li${i === q.right ? ' data-right' : ''}>${esc(c)}${i === q.right ? ' (right)' : ''}</li>`).join('')}</ul>${why ? `<p class="quiet">${esc(why)}</p>` : ''}</div>`;
   function deckPage(v) {
     const seen = (canStudy && !v.draft && progressOf(v.id)?.pairs) || null;
     const mark = (p) => { const known = Boolean(seen[p.id] && seen[p.id].known); return `<span class="mark"${known ? ' data-known' : ''}>${ic(known ? 'circle-check' : 'circle-half-stroke')}${known ? 'Known' : 'To learn'}</span>`; };
     const results = [...progress].filter(([k]) => k.startsWith(`${v.id}:`)).map(([, x]) => `<li><b>${esc(x.name || 'Someone')}</b><span>knows ${sgKnown(v.pairs, x)} of ${v.pairs.length}</span></li>`);
     return `<article class="sheet page">${headHtml('deck', v)}${v.draft ? waitingHtml(v) : canStudy ? deckStanding(v) : ''}
-      <section class="part"><h2 class="h2">${esc(Label('flashcard', true))}</h2><ol>${v.pairs.map((p) => `<li class="pair"${seen ? '' : ' data-wide'}><div class="pair-front">${picHtml(p, 'pic-small')}${p.front ? `<p>${esc(p.front)}</p>` : ''}</div><p>${esc(p.back)}</p>${seen ? mark(p) : ''}</li>`).join('')}</ol></section>
+      <section class="part"><h2 class="h2">${esc(Label('flashcard', true))}</h2><ol>${v.pairs.map((p) => `<li class="pair"${seen ? '' : ' data-wide'}><div class="pair-front">${picHtml(p, 'pic-small')}${p.front ? `<p>${esc(p.front)}</p>` : ''}</div>${p.style === 'choice' ? answersHtml(p, p.back) : `<p>${esc(p.back)}</p>`}${seen ? mark(p) : ''}</li>`).join('')}</ol></section>
       ${results.length ? `<section class="part"><h2 class="h2">Results</h2><p class="quiet">Everyone here can see these.</p><ul class="scores">${results.join('')}</ul></section>` : ''}</article>`;
   }
 
@@ -247,7 +249,7 @@
     const day = (at) => new Date(at).toLocaleDateString([], { month: 'short', day: 'numeric' });
     const results = attemptsOf(v.id).slice(0, 30).map((a) => `<li><b>${esc(a.name || 'Someone')}</b><span>${a.score} of ${a.total}</span><span class="quiet">${esc(day(a.at))}</span></li>`);
     // The questions and answers are for the people who may change them, so a learner does not read them first.
-    const questions = mayChange(v) ? `<section class="part"><h2 class="h2">Questions</h2>${v.draft ? '' : `<p class="quiet">Only people who can change this ${esc(label('test'))} see these here.</p>`}<ol>${v.questions.map((q) => `<li class="pair" data-wide><p class="pair-front">${esc(q.ask)}</p><div><ul>${q.choices.map((c, i) => `<li${i === q.right ? ' data-right' : ''}>${esc(c)}${i === q.right ? ' (right)' : ''}</li>`).join('')}</ul>${q.why ? `<p class="quiet">${esc(q.why)}</p>` : ''}</div></li>`).join('')}</ol></section>` : '';
+    const questions = mayChange(v) ? `<section class="part"><h2 class="h2">Questions</h2>${v.draft ? '' : `<p class="quiet">Only people who can change this ${esc(label('test'))} see these here.</p>`}<ol>${v.questions.map((q) => `<li class="pair" data-wide><p class="pair-front">${esc(q.ask)}</p>${answersHtml(q, q.why)}</li>`).join('')}</ol></section>` : '';
     return `<article class="sheet page">${headHtml('test', v)}${v.draft ? waitingHtml(v) : canStudy ? testStanding(v) : ''}
       ${results.length ? `<section class="part"><h2 class="h2">Finished scores</h2><p class="quiet">Everyone here can see these. Start over does not clear them.</p><ul class="scores">${results.join('')}</ul></section>` : ''}${questions}</article>`;
   }
@@ -257,7 +259,10 @@
   const turnedHtml = () => (session.flipped ? btnHtml('no', 'Still learning', 'rotate-left') + btnHtml('yes', 'Knew it', 'check', 'btn-primary') : btnHtml('flip', 'Show answer', 'rotate', 'btn-primary'));
 
   // The place kept is where this person stopped; a deck changed since, or another device, moves it on to the next to learn.
+  // One answered by its choices stays in view, saved already, until Next.
   const deckNow = (v) => {
+    const held = session && session.picked !== undefined ? v.pairs.find((p) => p.id === session.id && p.style === 'choice' && session.shown.length === p.choices.length) : null;
+    if (held) return { at: -1, pair: held };
     const mine = progressOf(v.id);
     const order = sgOrder(v.pairs, mine);
     const at = sgNextAt(order, mine, mine ? mine.position : 0);
@@ -267,20 +272,23 @@
     const { pair } = deckNow(v);
     const total = v.pairs.length;
     const known = sgKnown(v.pairs, progressOf(v.id));
-    if (pair && session.id !== pair.id) Object.assign(session, { id: pair.id, flipped: false }); // another one never opens on its answer
+    if (pair && session.id !== pair.id) Object.assign(session, { id: pair.id, flipped: false, shown: null, picked: undefined }); // another one never opens on its answer
     if (!pair) {
       return `<article class="sheet page"><div class="outcome"><p class="score"><b>${total}</b> of ${total}</p><h1 class="title" tabindex="-1">You know them all</h1><p>Every ${esc(label('flashcard'))} in ${esc(v.title)}.</p></div><div class="actions">${btnHtml('page', `Back to the ${label('deck')}`, 'arrow-left', 'btn-primary')}${btnHtml('over', 'Start over', 'rotate-left')}</div></article>`;
     }
-    return `<div class="study">${topHtml(`${total - known} to go`, `You know ${known} of ${total}`, known, total)}
+    const top = topHtml(`${total - known} to go`, `You know ${known} of ${total}`, known, total);
+    if (pair.style === 'choice') {
+      if (!session.shown || session.shown.length !== pair.choices.length) session.shown = sgShuffle(pair.choices.map((c, i) => i)); // a new order each time it comes round
+      return `<div class="study">${top}${paperHtml({ ...pair, ask: pair.front, why: pair.back }, session.shown, session.picked)}
+        <div class="actions">${nextHtml('Next', session.picked !== undefined)}</div></div>`;
+    }
+    return `<div class="study">${top}
       <button type="button" class="flip" data-do="flip" data-face="${session.flipped ? 'back' : 'front'}">${faceHtml('front', pair.front, picHtml(pair, 'pic-large'))}${faceHtml('back', pair.back)}</button>
       <div class="actions" id="turned">${turnedHtml()}</div></div>`;
   }
 
-  function studyTest(v) {
-    const { run } = session;
-    const total = v.questions.length;
-    const q = v.questions.find((x) => x.id === run.order[run.position]);
-    const mine = run.answers[run.position];
+  // A question and its choices in the order `shown`; once one is picked (`mine`), which is right, and why.
+  function paperHtml(q, shown, mine) {
     const done = mine !== undefined;
     const choice = (i, n) => {
       const state = !done ? '' : i === q.right ? 'right' : i === mine ? 'wrong' : 'rest';
@@ -288,12 +296,20 @@
       return `<label class="sdk-choice-row choice"${state ? ` data-state="${state}"` : ''}><input type="radio" name="choice" value="${i}"${i === mine ? ' checked' : ''}${done ? ' disabled' : ''}><span class="letter" aria-hidden="true">${'ABCDE'[n]}</span><span class="choice-words">${esc(q.choices[i])}</span>${verdict}</label>`;
     };
     const right = mine === q.right;
-    const last = run.position === total - 1;
+    return `<div class="paper">${picHtml(q, 'pic-large')}<p class="ask" id="ask">${esc(q.ask)}</p>
+      <div class="sdk-choice-list choices" role="radiogroup" aria-labelledby="ask">${shown.map(choice).join('')}</div>
+      ${done ? `<div class="said" data-state="${right ? 'right' : 'wrong'}">${ic(right ? 'circle-check' : 'circle-xmark')}<p><b>${right ? 'Right.' : 'Not this time.'}</b> ${esc(q.why || '')}</p></div>` : ''}</div>`;
+  }
+  const nextHtml = (words, ready) => `<button type="button" class="btn btn-primary" data-do="next"${ready ? '' : ' disabled'}><span>${words}</span>${ic('arrow-right')}</button>`;
+
+  function studyTest(v) {
+    const { run } = session;
+    const total = v.questions.length;
+    const q = v.questions.find((x) => x.id === run.order[run.position]);
+    const mine = run.answers[run.position];
     return `<div class="study test">${topHtml(`Question ${run.position + 1} of ${total}`, v.title, run.answers.length, total)}
-      <div class="paper"><p class="ask" id="ask">${esc(q.ask)}</p>
-      <div class="sdk-choice-list choices" role="radiogroup" aria-labelledby="ask">${run.choices[q.id].map(choice).join('')}</div>
-      ${done ? `<div class="said" data-state="${right ? 'right' : 'wrong'}">${ic(right ? 'circle-check' : 'circle-xmark')}<p><b>${right ? 'Right.' : 'Not this time.'}</b> ${esc(q.why || '')}</p></div>` : ''}</div>
-      <div class="actions"><button type="button" class="btn btn-primary" data-do="next"${done ? '' : ' disabled'}><span>${last ? 'Finish' : 'Next'}</span>${ic('arrow-right')}</button></div></div>`;
+      ${paperHtml(q, run.choices[q.id], mine)}
+      <div class="actions">${nextHtml(run.position === total - 1 ? 'Finish' : 'Next', mine !== undefined)}</div></div>`;
   }
 
   function resultPage(v) {
@@ -461,7 +477,7 @@
   function drawStudy() {
     render();
     $('view').scrollTop = 0;
-    if (session.kind === 'deck') return focusOn($('view').querySelector('.flip') ? '.flip' : 'h1');
+    if (session.kind === 'deck') return focusOn(['.flip', 'input[name="choice"]'].find((s) => $('view').querySelector(s)) || 'h1');
     focusOn(session.done ? 'h1' : session.run.answers[session.run.position] === undefined ? 'input[name="choice"]' : '[data-do="next"]');
   }
   function shuffle() {
@@ -509,10 +525,28 @@
     keepOrSay(`progress:${x.value.id}:${me}`, { ...sgAnswered(x.value.pairs, progressOf(x.value.id), at, knew, Date.now()), name: info.user.name });
     drawStudy();
   }
+  const sayPicked = (q, choice, why) => say(choice === q.right ? `Right. ${why || ''}` : `Not this time. The right answer is ${q.choices[q.right]}. ${why || ''}`);
+  // A flash card with choices marks itself: right is known, wrong is still to learn. It stays in view until Next.
+  function pickCard(v, choice) {
+    const { at, pair } = deckNow(v);
+    if (!canStudy || at < 0 || pair.style !== 'choice' || session.id !== pair.id) return;
+    session.picked = choice;
+    keepOrSay(`progress:${v.id}:${me}`, { ...sgAnswered(v.pairs, progressOf(v.id), at, choice === pair.right, Date.now()), name: info.user.name });
+    render();
+    focusOn('[data-do="next"]');
+    sayPicked(pair, choice, pair.back);
+  }
+  function nextCard() {
+    if (session.picked === undefined) return;
+    Object.assign(session, { id: null, picked: undefined });
+    say('');
+    drawStudy();
+  }
 
   // A choice is final: it says right or wrong at once, and the run is saved.
   function pick(choice) {
     const x = current();
+    if (x && session?.kind === 'deck') return pickCard(x.value, choice);
     if (!x || session?.kind !== 'test' || session.done || session.run.answers[session.run.position] !== undefined) return;
     const { run } = session;
     session.run = { ...run, answers: [...run.answers, choice], name: info.user.name };
@@ -520,10 +554,11 @@
     render();
     focusOn('[data-do="next"]');
     const q = x.value.questions.find((o) => o.id === run.order[run.position]);
-    say(choice === q.right ? `Right. ${q.why || ''}` : `Not this time. The right answer is ${q.choices[q.right]}. ${q.why || ''}`);
+    sayPicked(q, choice, q.why);
   }
   async function next() {
     const x = current();
+    if (x && session?.kind === 'deck') return nextCard();
     if (!x || session?.kind !== 'test' || session.done || session.run.answers[session.run.position] === undefined) return;
     const v = x.value;
     const { run } = session;
@@ -625,12 +660,13 @@
     return box;
   }
 
-  function entryRow(kind, entry) {
+  // One entry's fields, added at the end or in place of the row `was`.
+  function entryRow(kind, entry, was) {
     const e = entry || {};
     const row = document.createElement('div');
     row.className = 'entry-row';
     row.dataset.id = e.id || '';
-    const n = $('f-entries').children.length + 1;
+    const n = was ? [...$('f-entries').children].indexOf(was) + 1 : $('f-entries').children.length + 1;
     const field = (cls, text, value, max, tag = 'input') => {
       const el = document.createElement(tag);
       if (tag === 'input') el.type = 'text';
@@ -650,10 +686,7 @@
       el.placeholder = '';
       return box;
     };
-    if (kind === 'deck') {
-      row.append(field('e-front', 'Front', e.front, SG_LIMITS.front, 'textarea'), pictureField(row, sgPictureOf(e.picture), n), field('e-back', 'Back', e.back, SG_LIMITS.back, 'textarea'));
-    } else {
-      row.append(field('e-ask', 'Question', e.ask, SG_LIMITS.ask, 'textarea'));
+    const choiceLines = () => {
       const count = Math.max(4, e.choices ? e.choices.length : 0);
       for (let i = 0; i < Math.min(count + 1, SG_LIMITS.maxChoices); i += 1) {
         const line = document.createElement('div');
@@ -664,30 +697,63 @@
         right.className = 'e-right';
         right.value = i;
         right.checked = e.right === i;
-        right.setAttribute('aria-label', `Choice ${i + 1} is right, question ${n}`);
+        right.setAttribute('aria-label', `Choice ${i + 1} is right, number ${n}`);
         line.append(right, field('e-choice', `Choice ${i + 1}`, e.choices && e.choices[i], SG_LIMITS.choice));
         row.append(line);
       }
+    };
+    if (kind === 'deck') {
+      const choosing = e.style === 'choice';
+      row.dataset.style = choosing ? 'choice' : '';
+      const tools = pictureField(row, sgPictureOf(e.picture), n);
+      // The answer goes along when a flash card changes between two sides and choices.
+      const turn = document.createElement('button');
+      turn.type = 'button';
+      turn.className = 'btn btn-small';
+      turn.innerHTML = `${ic(choosing ? 'clone' : 'list-check')}<span>${choosing ? 'Use two sides' : 'Use choices'}</span>`;
+      turn.setAttribute('aria-label', `${turn.textContent}, number ${n}`);
+      turn.addEventListener('click', () => {
+        const now = pairOf(row);
+        const next = choosing ? { ...now, style: '', back: now.choices[now.right] || '' } : { ...now, style: 'choice', choices: now.back ? [now.back] : [], right: now.back ? 0 : -1, back: '' };
+        entryRow(kind, next, row).querySelector(choosing ? '.e-back' : '.e-choice').focus();
+      });
+      tools.append(turn);
+      if (choosing) {
+        row.append(field('e-front', 'Question', e.front, SG_LIMITS.front, 'textarea'), tools);
+        choiceLines();
+        row.append(field('e-back', 'Why it is right (optional)', e.back, SG_LIMITS.back, 'textarea'));
+      } else row.append(field('e-front', 'Front', e.front, SG_LIMITS.front, 'textarea'), tools, field('e-back', 'Back', e.back, SG_LIMITS.back, 'textarea'));
+    } else {
+      row.append(field('e-ask', 'Question', e.ask, SG_LIMITS.ask, 'textarea'));
+      choiceLines();
       row.append(field('e-why', 'Why it is right (optional)', e.why, SG_LIMITS.why, 'textarea'));
     }
-    $('f-entries').append(row);
+    if (was) was.replaceWith(row);
+    else $('f-entries').append(row);
     return row;
   }
 
-  // The form's rows as entries, empty rows left out; a test's right choice follows the empty choices taken out.
+  // A row's choices, the empty ones left out; the right one's place follows.
+  const choicesOf = (row) => {
+    const filled = [...row.querySelectorAll('.choice-row')].map((line) => ({ text: line.querySelector('.e-choice').value.trim(), right: line.querySelector('.e-right').checked })).filter((c) => c.text);
+    return { choices: filled.map((c) => c.text), right: filled.findIndex((c) => c.right) };
+  };
+  const pairOf = (row) => {
+    const picture = row.dataset.picture ? JSON.parse(row.dataset.picture) : null;
+    const style = row.dataset.style || (picture ? 'picture' : '');
+    return { id: row.dataset.id, ...(style ? { style } : {}), ...(picture ? { picture } : {}), front: row.querySelector('.e-front').value.trim(), ...(style === 'choice' ? choicesOf(row) : {}), back: row.querySelector('.e-back').value.trim() };
+  };
+  // The form's rows as entries, empty rows left out.
   function formEntries(kind) {
     return [...$('f-entries').children].map((row) => {
       if (kind === 'deck') {
-        const front = row.querySelector('.e-front').value.trim();
-        const back = row.querySelector('.e-back').value.trim();
-        const picture = row.dataset.picture ? JSON.parse(row.dataset.picture) : null;
-        return front || back || picture ? { id: row.dataset.id, ...(picture ? { style: 'picture', picture } : {}), front, back } : null;
+        const pair = pairOf(row);
+        return pair.front || pair.back || pair.picture || pair.choices?.length ? pair : null;
       }
       const ask = row.querySelector('.e-ask').value.trim();
-      const all = [...row.querySelectorAll('.choice-row')].map((line) => ({ text: line.querySelector('.e-choice').value.trim(), right: line.querySelector('.e-right').checked }));
-      const filled = all.filter((c) => c.text);
-      if (!ask && !filled.length) return null;
-      return { id: row.dataset.id, ask, choices: filled.map((c) => c.text), right: filled.findIndex((c) => c.right), why: row.querySelector('.e-why').value.trim() };
+      const { choices, right } = choicesOf(row);
+      if (!ask && !choices.length) return null;
+      return { id: row.dataset.id, ask, choices, right, why: row.querySelector('.e-why').value.trim() };
     }).filter(Boolean);
   }
   const snapshot = () => JSON.stringify([$('f-title').value, editing && !editing.locked ? formEntries(editing.kind) : []]);

@@ -108,6 +108,14 @@ await test('addPicture: on a new deck or its own draft, linked to the picture; r
   assert.match((await both('createDeck', { title: 'Signs', content: smuggled }, world())).refused, /addPicture/, 'a picture in the text is never taken unchecked');
 });
 
+await test('createDeck and addPairs take flash cards with choices, mixed with plain ones; a number is the answer, not its place', async () => {
+  const mixed = JSON.stringify([{ front: 'a', back: 'b' }, { style: 'choice', front: '1+1?', choices: [1, 2, 3], right: 2, back: 'Count.' }]);
+  const v = (await both('createDeck', { title: 'Sums', content: mixed }, world())).writes[0].value;
+  assert.deepEqual([v.pairs[0].style, v.pairs[1].choices, v.pairs[1].right], [undefined, ['1', '2', '3'], 1]);
+  const deck = { ...v, id: 'd1' };
+  assert.equal((await both('addPairs', { deck: ref('deck', 'd1'), content: mixed }, world({ 'deck:d1': deck }))).writes[0].value.pairs[3].style, 'choice');
+});
+
 await test('createDeck with what it was made from: kept and linked when the asker can see it, refused when not', async () => {
   const source = { module: 'documents', kind: 'document', id: 'n1', scope: 'space', space: 's1' };
   const made = await both('createDeck', { title: 'Cells', content: PAIRS, source }, seeing({}, { ref: source, title: 'Notes', kind: 'document' }));
@@ -140,6 +148,13 @@ await test('styles: none is two sides of words, a picture needs one, an unknown 
   assert.deepEqual(one({ front: 'a', back: 'b' }), { id: 'n', front: 'a', back: 'b' }, 'as it was stored before styles');
   assert.throws(() => one({ style: 'picture', back: 'b' }), /no picture/);
   assert.throws(() => one({ style: 'picture', picture: { module: 'vault', id: 'f1' } }), /no back/);
+  const asked = { style: 'choice', front: 'Red light?', choices: ['Go', 'Stop', 'Wait'], right: 'stop' };
+  assert.deepEqual(one(asked), { id: 'n', style: 'choice', front: 'Red light?', choices: ['Go', 'Stop', 'Wait'], right: 1, back: '' }, 'three choices, the right one by its words, why optional');
+  assert.deepEqual(one({ ...asked, picture: { module: 'vault', id: 'f1' } }).picture, { module: 'vault', id: 'f1' });
+  assert.throws(() => one({ ...asked, right: 'Slow' }), /Number 1 needs "right"/);
+  assert.throws(() => one({ ...asked, right: -1 }), /Mark the right choice for number 1/);
+  assert.throws(() => one({ ...asked, choices: ['Stop'] }), /2 to 5/);
+  assert.throws(() => one({ ...asked, style: undefined, back: 'b' }), /"style": "choice"/, 'choices are never dropped unsaid');
   assert.throws(() => one({ style: 'poem', front: 'a', back: 'b' }), /style/);
   const pics = Array.from({ length: 20 }, (_, i) => ({ picture: { module: 'vault', id: `f${i}` } }));
   lib.sgPicturesFit([...pics, pics[0]], null);

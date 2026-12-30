@@ -10,7 +10,7 @@
   // stored, and the form, hold a place.
   // A picture is never taken from this text: only a pointer in a field of its own is checked against what the asker may see.
   const sgSent = (kind, input) => sgList(input.content, SG_KINDS[kind].list).map((e) => {
-    if (kind === 'deck' && e && (e.style || e.picture)) throw new Error('Add one with a picture by addPicture, one a call.');
+    if (kind === 'deck' && e && (e.style === 'picture' || e.picture)) throw new Error('Add one with a picture by addPicture, one a call.');
     return e && typeof e.right === 'number' ? { ...e, right: String(e.right) } : e;
   });
 
