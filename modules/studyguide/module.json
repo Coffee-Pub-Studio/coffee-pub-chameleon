@@ -1,7 +1,7 @@
 {
   "id": "studyguide",
   "name": "Study Guide",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "icon": "graduation-cap",
   "color": "teal",
   "description": "Flash cards and practice tests for each {space}, written by hand or drafted by an agent.",
@@ -183,7 +183,7 @@
           "tags": "string?"
         },
         "inputHints": {
-          "picture": "The picture's pointer, as add_file or a Vault search answered it. A deck holds 20 different pictures.",
+          "picture": "The picture's pointer, as add_file or a Vault search answered it. A deck holds 250 different pictures.",
           "back": "The answer, up to 400 letters.",
           "front": "Words under the picture, up to 200 letters. Don't give the answer away.",
           "deck": "The deck, as a pointer. Leave it out to make a new deck.",

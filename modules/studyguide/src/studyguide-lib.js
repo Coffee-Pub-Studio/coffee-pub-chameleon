@@ -2,7 +2,7 @@
   // questions from JSON, and the order a deck is studied in. No page in it: the page, the server's runner and the module's
   // test all use it. A throw is the refusal; its message is the sentence the asker reads.
 
-  const SG_LIMITS = { title: 120, pairs: 250, front: 200, back: 400, questions: 250, ask: 300, choice: 150, why: 300, minChoices: 2, maxChoices: 5, links: 20 }; // links: what one deck may point at (server/module-links.js)
+  const SG_LIMITS = { title: 120, pairs: 250, front: 200, back: 400, questions: 250, ask: 300, choice: 150, why: 300, minChoices: 2, maxChoices: 5, links: 250 }; // links: what one deck may point at (server/module-links.js)
 
   const sgClean = (v) => (typeof v === 'string' ? v : '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ').replace(/[ \t]+/g, ' ').trim();
 
