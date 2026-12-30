@@ -113,8 +113,6 @@
     if (order.length > 1 && order.every((id, i) => id === was[i])) order.push(order.shift());
     return { ...(progress || {}), pairs: (progress && progress.pairs) || {}, order, position: 0 };
   }
-  // Start over: nothing is known. A shuffled deck gets a new order; one as written keeps nothing at all (null).
-  const sgOver = (pairs, progress, random) => (progress && Array.isArray(progress.order) ? sgShuffled(pairs, { order: progress.order }, random) : null);
 
   // How many of a deck's pairs this progress says are known.
   const sgKnown = (pairs, progress) => (pairs || []).filter((p) => progress && progress.pairs && progress.pairs[p.id] && progress.pairs[p.id].known).length;

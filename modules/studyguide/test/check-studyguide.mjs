@@ -80,7 +80,7 @@ await test('addPairs: its own draft; not after a person approved; not another\'s
   assert.match((await add({ ...deck, byKey: 'ann' })).refused, /what you made/);
 });
 
-const lib = new Function(`${library('studyguide').js}\nreturn { sgEntries, SG_LIMITS, SG_KINDS, sgShuffle, sgOrder, sgNextAt, sgAnswered, sgShuffled, sgOver, sgKnown, sgRun, sgRunOf, sgWritten, sgScore };`)();
+const lib = new Function(`${library('studyguide').js}\nreturn { sgEntries, SG_LIMITS, SG_KINDS, sgShuffle, sgOrder, sgNextAt, sgAnswered, sgShuffled, sgKnown, sgRun, sgRunOf, sgWritten, sgScore };`)();
 const seeded = (seed) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; // the same "random" each time
 const sorted = (list) => [...list].sort();
 const wire = (v) => JSON.parse(JSON.stringify(v)); // as stored and read back
@@ -122,13 +122,14 @@ await test('Shuffle: every one once, never the order it was, kept on Continue, t
   assert.deepEqual(PAIRS5, before, 'the deck is as it was');
 });
 
-await test('Start over in a deck: nothing known; a shuffled one gets a new order, one as written keeps no record', async () => {
-  const mine = lib.sgShuffled(PAIRS5, { pairs: { b: { known: true, at: 1 } } }, seeded(3));
-  const over = lib.sgOver(PAIRS5, mine, seeded(5));
-  assert.deepEqual([over.pairs, over.position], [{}, 0]);
-  assert.deepEqual(sorted(over.order), ['a', 'b', 'c', 'd', 'e']);
-  assert.notDeepEqual(over.order, mine.order);
-  assert.equal(lib.sgOver(PAIRS5, { pairs: { b: { known: true, at: 1 } }, position: 2 }), null);
+await test('Start over in a deck: the record goes, so nothing is known, the shuffle is gone and the deck is as written', async () => {
+  const mine = wire({ ...lib.sgShuffled(PAIRS5, { pairs: { b: { known: true, at: 1 } } }, seeded(3)), name: 'Kid' });
+  assert.notDeepEqual(lib.sgOrder(PAIRS5, mine), ['a', 'b', 'c', 'd', 'e']);
+  // What the page reads once the record is gone.
+  assert.deepEqual(lib.sgOrder(PAIRS5, undefined), ['a', 'b', 'c', 'd', 'e']);
+  assert.deepEqual([lib.sgKnown(PAIRS5, undefined), lib.sgNextAt(lib.sgOrder(PAIRS5, undefined), undefined, 0)], [0, 0]);
+  const first = wire(lib.sgAnswered(PAIRS5, undefined, 0, true, 1));
+  assert.equal(first.order, undefined, 'the first answer after it keeps no order');
 });
 
 await test('a test run: questions and choices shuffled each time, kept, and scored in the test\'s own order', async () => {
@@ -193,6 +194,9 @@ await test('the guards: an unfinished run is its person\'s own and holds the tes
   assert.deepEqual([refused.status, refused.error], [403, "That already has answers, so questions can't be changed."]);
   assert.ok(put('test:t1', t, { ...t, title: 'New name' }, mum, going).value, 'its title still changes');
   assert.ok(put('test:t1', t, edited, mum, rows).value, 'and its questions, once the run is gone');
+  const marks = { pairs: { a: { known: true, at: 1 } }, order: ['b', 'a'], position: 1, name: 'kid' }; // a deck's record goes the same way
+  assert.ok(!checkDelete(guards, { key: 'progress:d1:kid', before: marks, who: kid, read: () => null }), 'their own marks and shuffle go');
+  assert.equal(checkDelete(guards, { key: 'progress:d1:kid', before: marks, who: mum, read: () => null }).status, 403, 'nobody else clears them');
   assert.equal(checkDelete(guards, { key: 'run:t1:kid', before: run, who: mum, read: (k) => going[k] ?? null }).status, 403, 'only its person starts over');
   assert.equal(checkDelete(guards, { key: 'run:t1:kid', before: run, who: kid, read: (k) => going[k] ?? null }), null);
   assert.deepEqual(childrenOf(guards, 'test:t1', Object.keys(going)), ['run:t1:kid'], 'deleting a test takes its runs');

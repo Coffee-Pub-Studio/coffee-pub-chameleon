@@ -459,15 +459,13 @@
     const known = kind === 'deck' ? sgKnown(v.pairs, mine) : 0;
     const given = kind === 'test' ? runOf(v)?.answers.length || 0 : 0;
     const message = kind === 'deck'
-      ? `${known ? `Your ${known} known ${label('flashcard', { many: known !== 1 })} ${known === 1 ? 'goes' : 'go'} back to learning.` : 'Your place is cleared.'}${mine && Array.isArray(mine.order) ? ' You get a new shuffled order.' : ''} Nobody else's marks change.`
+      ? `${known ? `Your ${known} known ${label('flashcard', { many: known !== 1 })} ${known === 1 ? 'goes' : 'go'} back to learning.` : 'Your place is cleared.'}${mine && Array.isArray(mine.order) ? ` The shuffle is cleared too, so the ${label('flashcard', { many: true })} are back in the order they were written.` : ''} Nobody else's marks change.`
       : `The ${given === 1 ? 'answer' : `${given} answers`} you gave ${given === 1 ? 'is' : 'are'} cleared. Your finished scores stay.`;
     const sure = await host.ui.confirm({ title: `Start this ${label(kind)} over?`, message, action: 'Start over', kind: 'destructive' });
     if (!sure || !open || open.kind !== kind || open.id !== id || !current()) return;
     session = null;
-    if (kind === 'deck') {
-      const fresh = sgOver(v.pairs, progressOf(id));
-      keepOrSay(`progress:${id}:${me}`, fresh && { ...fresh, name: info.user.name });
-    } else keepOrSay(`run:${id}:${me}`, null);
+    // The whole record goes: a deck's marks, place and shuffle (so it is as written again), or a test's answers.
+    keepOrSay(`${kind === 'deck' ? 'progress' : 'run'}:${id}:${me}`, null);
     study();
   }
 
