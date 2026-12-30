@@ -356,7 +356,7 @@ Decisions 8, 9 and 10 set what it does; this is how it reads.
 4. **Tags in Study Guide** (#2118): on decks and tests, the filter, then the agent's action with Undo. *Module agent.*
 5. **Card styles** (#2116): picture first, then multiple choice. Type the answer and fill in the blank come later. Per card (decision 17), and a multiple-choice card's choices shuffle in a deck (decision 16). *Module agent.*
 
-Steps 3 to 5 are for the Study Guide module agent (Thomas decided builds move to it after the views step, 2026-12-30).
+Steps 4 and 5 are for the Study Guide module agent (Thomas decided builds move to it after the views step, 2026-12-30). Step 3 is core, so it stays with the project manager's server-development and experience-design builders; a module agent may not change core.
 
 Steps 2, 4 and 5 change `module.json` (`guards`, `tags`, `actions`), which the module agent's fence normally keeps it out of. Decision 14 lets the Study Guide module agent make those edits for these steps, for this module only. Step 3 is core and stays with the others.
 
