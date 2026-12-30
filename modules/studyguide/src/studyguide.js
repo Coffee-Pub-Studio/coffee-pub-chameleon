@@ -394,7 +394,6 @@
   let tagPicker = null;
   let ticks = []; // what the picker shows ticked; a change is counted from it, so what someone else did meanwhile is not undone
   let tagsSaving = 0;
-  let tagQueue = Promise.resolve();
   function syncTags() {
     if (!tagPicker || tagsSaving || !open || !current()) return;
     const now = tagsOf(current().value);
@@ -423,8 +422,8 @@
     ticks = tagsOf(x.value);
     tagPicker = host.tags.picker(at, { selected: ticks, max: host.tags.max, onChange: (ids) => changeTags(kind, id, ids) });
   }
-  // The ticks as a change on what is stored now, one at a time, so a tag someone else put on is kept.
-  function changeTags(kind, id, ids) {
+  // The ticks as a change, saved on what is stored now (host.tags.commit), so a tag someone else put on is kept.
+  async function changeTags(kind, id, ids) {
     const x = storeOf(kind).get(id);
     if (!x) return;
     const change = host.tags.delta(ticks, host.tags.known(ids));
@@ -433,27 +432,18 @@
     x.value = { ...x.value, tags: host.tags.apply(x.value.tags || [], change).ids };
     drawTags();
     tagsSaving += 1;
-    tagQueue = tagQueue.then(async () => {
-      const key = `${kind}:${id}`;
-      for (let tries = 1; ; tries += 1) {
-        try {
-          const cur = await host.storage.get(key);
-          if (!cur || !cur.value) break;
-          const out = host.tags.apply(cur.value.tags || [], change);
-          const saved = await host.storage.set(key, { ...cur.value, tags: out.ids }, { version: cur.version });
-          apply(key, saved.value || { ...cur.value, tags: out.ids }, saved.version);
-          if (out.full) note(`Up to ${host.tags.max} tags on one ${label(kind)}.`);
-          break;
-        } catch (err) {
-          if (err.status === 409 && tries < 4) continue;
-          note(`The tags were not saved: ${err.message}`);
-          await load().catch(() => {});
-          break;
-        }
-      }
-      tagsSaving -= 1;
-      render();
-    });
+    const key = `${kind}:${id}`;
+    try {
+      const out = await host.tags.commit(key, change); // null: it was deleted meanwhile
+      if (out) apply(key, out.value, out.version);
+      if (out && out.full) note(`Up to ${host.tags.max} tags on one ${label(kind)}.`);
+    } catch (err) {
+      note(`The tags were not saved: ${err.message}`);
+      const now = await host.storage.get(key).catch(() => undefined); // what is shown is what is stored
+      if (now !== undefined) apply(key, now && now.value, now && now.version, false, now && now.updatedAt);
+    }
+    tagsSaving -= 1;
+    render();
   }
   host.on('tags', () => render());
 

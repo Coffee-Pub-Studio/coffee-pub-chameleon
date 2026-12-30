@@ -64,7 +64,6 @@
   let coOpening = false;
   const tagsOf = new Map(); // id -> the tag ids of that document (cleaned; a dead id is dropped when shown)
   let tagPicker = null; // the open tag picker, or null
-  let tagQueue = Promise.resolve(); // this page's own tag changes, one after the other
 
   const note = (text) => {
     const n = $('note');
@@ -200,7 +199,7 @@
 
   // ---- tags -------------------------------------------------------------------------------------------------------------------
   // A document's tag ids are kept in tags:<id>, apart from doc:<id>: a text save writes only the small record and the chunks, a tag
-  // change only this one, so neither can 409 or write over the other. Two people tagging at once are merged (dlTagsCommit). Only
+  // change only this one, so neither can 409 or write over the other. Two people tagging at once are merged (host.tags.commit). Only
   // the ids of tags the space has now are shown or counted; a tag deleted in Set up simply stops showing.
   const tagsOn = Boolean(host.tags);
   const shownTags = (id) => host.tags.known(tagsOf.get(id) || []);
@@ -224,26 +223,24 @@
     if (flow) schedulePaginate();
   }
   // Saves the person's ticks as a change on what is stored (so a second person's tag is kept), in order, off the text path.
-  function changeTags(id, ids) {
+  async function changeTags(id, ids) {
     const delta = host.tags.delta(shownTags(id), host.tags.known(ids));
     if (!delta.add.length && !delta.remove.length) return;
     tagsOf.set(id, host.tags.known(ids));
-    const store = { get: (k) => host.storage.get(k), set: (k, v, o) => host.storage.set(k, v, o) };
-    tagQueue = tagQueue.then(async () => {
-      try {
-        const out = await dlTagsCommit({ store, id, delta, tags: host.tags, me, now: new Date().toISOString() });
-        tagsOf.set(id, out.ids);
-        if (out.full) note(`Up to ${host.tags.max} tags on one ${host.util.word('object')}.`);
-        if (tagPicker && openId === id) tagPicker.set(out.ids);
-      } catch (err) {
-        note(err.status === 409 ? 'Someone else changed the tags at the same time. Try again.' : cleanMsg(err));
-        const cur = await host.storage.get(dlTagsKey(id)).catch(() => null);
-        const rec = cur && dlCleanTags(cur.value, id, host.tags.clean);
-        if (rec) tagsOf.set(id, rec.tags); else tagsOf.delete(id);
-        if (tagPicker && openId === id) tagPicker.set(shownTags(id));
-      }
-      if (openId === id) paintTags(); else if (!openId && !ed) render();
-    });
+    const idsIn = (value) => { const rec = dlCleanTags(value, id, host.tags.clean); return rec ? rec.tags : []; };
+    try {
+      const out = await host.tags.commit(dlTagsKey(id), delta, { ids: idsIn, value: (now) => dlTagsRecord(id, now, me, new Date().toISOString()) });
+      tagsOf.set(id, out.ids);
+      if (out.full) note(`Up to ${host.tags.max} tags on one ${host.util.word('object')}.`);
+      if (tagPicker && openId === id) tagPicker.set(out.ids);
+    } catch (err) {
+      note(err.status === 409 ? 'Someone else changed the tags at the same time. Try again.' : cleanMsg(err));
+      const cur = await host.storage.get(dlTagsKey(id)).catch(() => null);
+      const rec = cur && dlCleanTags(cur.value, id, host.tags.clean);
+      if (rec) tagsOf.set(id, rec.tags); else tagsOf.delete(id);
+      if (tagPicker && openId === id) tagPicker.set(shownTags(id));
+    }
+    if (openId === id) paintTags(); else if (!openId && !ed) render();
   }
   // The picker opens under an invisible point at the button's left edge, at the top of the module (the toolbar button has no element here).
   function tagsMenu(e) {

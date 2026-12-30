@@ -544,6 +544,7 @@ host.tags.clean(ids);                   // the ids of the right shape, each once
 host.tags.known(ids);                   // the same, only tags the space has now
 host.tags.delta(before, after);         // { add, remove }
 host.tags.apply(stored, delta);         // { ids, full }
+await host.tags.commit(key, delta, { ids, value }); // saves a change: { ids, full, value, version }, or null
 host.tags.counts(lists);                // Map id -> number, for filterOptions
 host.tags.matches(ids, chosen);         // true when the object has every chosen tag
 host.on('tags', ({ op, tag }) => { ... }); // op: 'added', 'changed' or 'removed'
@@ -553,12 +554,16 @@ host.on('tags', ({ op, tag }) => { ... }); // op: 'added', 'changed' or 'removed
 - `add(name, { color })` needs the module's write right in the space and is never allowed to a guest. A refusal rejects with the server's sentence (a bad name, 200 tags in the list, no right).
 - `picker(anchor, ...)` opens a small popover under the element `anchor`: type to filter, tick a tag to add it or take it off, and **Create "x"** makes a tag from what was typed (hidden when `create` is `false`, for a reader). `selected` is the object's tag ids; `max` is at most 8; `onChange(ids)` runs with the ids ticked now on every change. Only one menu or picker is open at a time.
 - `filterOptions(counts)` takes `{ [id]: number }` or a `Map` and returns one option per tag, named for the tag, in its tone, with its count. A tag filter means "has all of them": `matches()`.
-- **The ids on your objects.** A module keeps a list of tag ids on each object and uses these on it; none of them stores anything. They read the space's list as it is now, so call `list()` first: until it has answered, no id is known.
+- **The ids on your objects.** A module keeps a list of tag ids on each object and uses these on it. Only `commit` stores anything. They read the space's list as it is now, so call `list()` first: until it has answered, no id is known.
   - `clean(ids)` when a record is read: a wrong shape, a repeat and anything past the eighth are dropped. Dead ids stay, because the list may not be there yet.
   - `known(ids)` for what is shown: `clean` without the dead ids.
   - `delta(before, after)` turns two lists of ticks into a change, and `apply(stored, delta)` makes that change to whatever is stored now, so another person's tag is kept. Dead ids are dropped, 8 are kept, and `full` is true when an addition did not fit.
+  - `commit(key, delta, { ids, value })` is how a page saves a change, so two people's tags both stay. It reads the record stored at `key` of the module's own data, applies the change to the tags in it now, and writes it with the version it read. If someone else wrote first (409), it reads again, up to 4 tries in all. Changes to one key are saved in the order asked.
+    - The record's shape is the module's. `ids(stored)` answers the ids in it, and `value(ids, stored)` the record to write; `stored` is `null` when there is none. Leave both out when the tags sit on the object itself as `tags`: the rest of it is kept as stored now.
+    - It answers `{ ids, full, value, version }` with what was written, or `null` when `value` gave `null` and nothing was written. Without `value`, that is when there is no record.
+    - It asks for the space's list first if it is not there yet. Every refusal but a 409 rejects at once, and so does the fourth 409, as `host.storage` gave it.
   - `counts(lists)` takes one list of ids for each object. `matches(ids, chosen)` passes everything when nothing is chosen, and ignores a chosen tag that was deleted.
-- **In an actions library** the same rules are `ctx.util.tags`, where `known`, `apply`, `counts` and `matches` take the space's list, `ctx.tags`, as the last argument. It also has `named(typed, ctx.tags, what)`, which turns tag names into ids ([api-modules](api-modules.md), "Actions the server carries").
+- **In an actions library** the same rules are `ctx.util.tags`, where `known`, `apply`, `counts` and `matches` take the space's list, `ctx.tags`, as the last argument. It also has `named(typed, ctx.tags, what)`, which turns tag names into ids ([api-modules](api-modules.md), "Actions the server carries"). There is no `commit` there: a handler answers its write, and the server saves it with the version the handler read.
 - A deleted tag leaves a dead id on objects; `chip()` returns `null` for it, so skip it. The SDK has already updated `list()` when `tags` is heard.
 - **The rules** (server, `server/tags.js`): a name is 1 to 24 characters, lower case, letters of any language, digits and dashes (spaces become dashes; invisible characters are taken out) and unique in the list; a colour is one of eight tones (`gold`, `blue`, `green`, `teal`, `purple`, `red`, `orange`, `pink`) or plain; at most 8 tags on one object and 200 in a list.
 - Renaming, recolouring and deleting are not in the SDK: people do them in Set up, **Settings** tab, under **Tags**, with the **Rename, recolour and delete tags** permission (`manageTags`).

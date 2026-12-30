@@ -12,8 +12,8 @@
     "hash": "bd2213ccd3e7064b"
   },
   "documents": {
-    "version": "0.12.38",
-    "hash": "05211c319fac7b45"
+    "version": "0.12.39",
+    "hash": "b6dfb12836c67aa4"
   },
   "goals": {
     "version": "0.1.20",
@@ -44,8 +44,8 @@
     "hash": "c6ec6add4a722067"
   },
   "studyguide": {
-    "version": "0.2.7",
-    "hash": "88e709dea9d6e482"
+    "version": "0.2.8",
+    "hash": "ece322584298789a"
   },
   "timesheets": {
     "version": "0.1.4",
@@ -68,7 +68,7 @@
     "hash": "3dfa1847f46761f3"
   },
   "whiteboard": {
-    "version": "0.2.16",
-    "hash": "0229158be10b30ad"
+    "version": "0.2.17",
+    "hash": "20f0512128f4a1be"
   }
 }

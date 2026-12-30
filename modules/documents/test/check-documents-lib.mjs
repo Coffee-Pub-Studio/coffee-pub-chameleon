@@ -23,7 +23,7 @@ const NAMES = ['DL', 'dlCleanText', 'dlTrimBreaks', 'dlCleanLine', 'dlCut', 'dlC
   'DL_SAVE', 'dlPlanSave', 'dlIsDirty', 'dlCommitResult', 'dlAutosaveDelay', 'dlWriteWait', 'dlSaveWord',
   'DL_PAPERS', 'DL_PAPER_DEFAULT', 'dlCleanPaper', 'dlPaperHex', 'dlContrast', 'dlInkFor', 'dlHexRgb',
   'dlPreview', 'dlCleanPreview', 'dlThumbText', 'DL_EDITVIEWS', 'dlEditViewId', 'dlEditViewIsRich',
-  'dlTagsKey', 'dlCleanTags', 'dlTagsCommit',
+  'dlTagsKey', 'dlCleanTags', 'dlTagsRecord',
   'dlResyncPlan', 'dlResyncAfterHidden', 'DL_VIEW', 'dlCleanView', 'dlViewStore', 'dlViewRead', 'dlViewLabel', 'dlViewSheet', 'dlViewStep', 'dlViewKey',
   'dlCleanLayout', 'dlCleanPageSize', 'dlCleanPageNumbers', 'DL_TEXT_SIZES', 'DL_TEXT_DEFAULT', 'dlCleanTextSize', 'DL_FONTS', 'dlCleanFont', 'dlCleanMargins', 'DL_MARGIN', 'dlCleanPage', 'dlSamePage', 'DL_PAGE_SIZES', 'dlPageGeometry', 'DL_PAGE_FIT_MAX', 'dlPageFit', 'dlFluidFit', 'DL_PAGE_FLOOR', 'dlPaperNarrow', 'dlThumbPreview', 'DL_LAYOUTS', 'dlPageMenuModel', 'dlPageBreak', 'DL_PAGE_BREAK_LINE', 'dlPageBreaks',
   'DL_ACTIONS', 'dlTextareaEditor', 'dlStubEditor', 'dlEditorDirty', 'dlEditorSnapshot'];
@@ -786,7 +786,7 @@ test('view: keys', () => {
 });
 
 // ---- tags ----
-const T1 = 'tagaaaa1', T2 = 'tagbbbb2', T3 = 'tagcccc3';
+const T1 = 'tagaaaa1', T2 = 'tagbbbb2';
 // The SDK's own rules for the ids (tools/check-tags-sdk.mjs holds them), as host.tags gives them to the page: against the space's list.
 const RULES = (() => {
   const win = { addEventListener() {}, removeEventListener() {}, location: { search: '', href: 'http://localhost/' } };
@@ -794,8 +794,6 @@ const RULES = (() => {
   new Function('window', 'document', fs.readFileSync(path.join(root, 'public/sdk/host.js'), 'utf8'))(win, { createElement: (tag) => ({ tag }), currentScript: null });
   return win.hostActions.util({}).tags;
 })();
-const known = [T1, T2, T3].map((id) => ({ id }));
-const tags = { clean: RULES.clean, apply: (stored, delta) => RULES.apply(stored, delta, known) };
 test('tags: the record is cleaned on reading (type, id, extra fields dropped)', () => {
   assert.equal(L.dlCleanTags({ id: 'abcd1234', type: 'tags', tags: [T1, 'x'], by: 'u1', at: '2026-11-11T10:00:00.000Z', evil: '<script>' }, 'abcd1234', RULES.clean).tags.length, 1);
   assert.ok(!('evil' in L.dlCleanTags({ id: 'abcd1234', type: 'tags', tags: [], evil: 1 }, 'abcd1234', RULES.clean)));
@@ -825,23 +823,13 @@ function fakeStore() {
     },
   };
 }
-test('tags: a tag change is saved; a second person tagging first is merged, not lost (retry on 409)', async () => {
-  const s = fakeStore();
-  const ID = 'abcd1234';
-  await L.dlTagsCommit({ store: s, id: ID, delta: { add: [T1], remove: [] }, tags, me: 'u1', now: 'n' });
-  // while u2 is about to write, u3 writes first: u2's write 409s, reads again and adds its own on top
-  s.hook = async () => { await L.dlTagsCommit({ store: s, id: ID, delta: { add: [T3], remove: [] }, tags, me: 'u3', now: 'n' }); };
-  const out = await L.dlTagsCommit({ store: s, id: ID, delta: { add: [T2], remove: [] }, tags, me: 'u2', now: 'n' });
-  assert.deepEqual([...out.ids].sort(), [T1, T2, T3]);
-  assert.deepEqual([...s.m.get(L.dlTagsKey(ID)).value.tags].sort(), [T1, T2, T3]);
-});
-test('tags: a removal and an addition by two people both stand', async () => {
-  const s = fakeStore();
-  const ID = 'abcd1234';
-  await L.dlTagsCommit({ store: s, id: ID, delta: { add: [T1, T2], remove: [] }, tags, me: 'u1', now: 'n' });
-  s.hook = async () => { await L.dlTagsCommit({ store: s, id: ID, delta: { add: [T3], remove: [] }, tags, me: 'u3', now: 'n' }); };
-  await L.dlTagsCommit({ store: s, id: ID, delta: { add: [], remove: [T1] }, tags, me: 'u2', now: 'n' });
-  assert.deepEqual([...s.m.get(L.dlTagsKey(ID)).value.tags].sort(), [T2, T3]);
+test('tags: the record written is the one read back; saving it is the SDK\'s (tools/check-tags-sdk.mjs), no copy here', () => {
+  const rec = L.dlTagsRecord('abcd1234', [T1, T2], 'u1', '2026-11-11T10:00:00.000Z');
+  assert.deepEqual(rec, { id: 'abcd1234', type: 'tags', tags: [T1, T2], by: 'u1', at: '2026-11-11T10:00:00.000Z' });
+  assert.deepEqual(L.dlCleanTags(rec, 'abcd1234', RULES.clean), rec);
+  const page = fs.readFileSync(path.join(root, 'modules/documents/src/documents.js'), 'utf8');
+  assert.match(page, /host\.tags\.commit\(dlTagsKey\(id\), delta, /);
+  assert.doesNotMatch(page, /host\.storage\.set\(dlTagsKey/);
 });
 test('tags: a text save and a tag change write different keys, so neither can 409 or lose the other', async () => {
   const s = fakeStore();
@@ -849,7 +837,8 @@ test('tags: a text save and a tag change write different keys, so neither can 40
   await s.set(`doc:${ID}`, { ...doc, id: ID }, { version: 0 });
   const docVersion = (await s.get(`doc:${ID}`)).version;
   // a tag change lands between the editor's read and its commit
-  s.hook = async () => { await L.dlTagsCommit({ store: s, id: ID, delta: { add: [T1], remove: [] }, tags, me: 'u2', now: 'n' }); };
+  const tagged = async (ids) => { const cur = await s.get(L.dlTagsKey(ID)); await s.set(L.dlTagsKey(ID), L.dlTagsRecord(ID, ids, 'u2', 'n'), { version: cur ? cur.version : 0 }); };
+  s.hook = () => tagged([T1]);
   const plan = L.dlPlanSave({ old: [{ id: 'aaaa1111', text: 'Hi' }], text: 'Hi there', title: 'Plan', paper: 'light-white', rec: { ...doc, id: ID }, me: 'u1', name: 'Ana', now: '2026-11-11T11:00:00.000Z', fresh: () => 'zzzz0000', lex });
   assert.ok(plan.ok);
   await s.set(`doc:${ID}`, plan.record, { version: docVersion }); // no 409
@@ -857,7 +846,7 @@ test('tags: a text save and a tag change write different keys, so neither can 40
   assert.equal(s.m.get(`doc:${ID}`).value.rev, 3);
   // and a tag change under a held text lock or a later text save does not disturb the record's rev or the other way round
   const rev = s.m.get(`doc:${ID}`).value.rev;
-  await L.dlTagsCommit({ store: s, id: ID, delta: { add: [T2], remove: [] }, tags, me: 'u2', now: 'n' });
+  await tagged([T1, T2]);
   assert.equal(s.m.get(`doc:${ID}`).value.rev, rev);
   assert.equal(s.m.get(`doc:${ID}`).version, 2);
   // a text save does not write the tags key
@@ -866,12 +855,6 @@ test('tags: a text save and a tag change write different keys, so neither can 40
   await s.set(`doc:${ID}`, { ...plan.record, rev: rev + 1 }, { version: v2 });
   assert.equal(s.writes.filter((k) => k === L.dlTagsKey(ID)).length, before);
   assert.deepEqual([...s.m.get(L.dlTagsKey(ID)).value.tags].sort(), [T1, T2]);
-});
-test('tags: a conflict that never clears gives up with the 409 after the tries', async () => {
-  const s = { async get() { return null; }, async set() { throw Object.assign(new Error('c'), { status: 409 }); } };
-  await assert.rejects(L.dlTagsCommit({ store: s, id: 'abcd1234', delta: { add: [T1], remove: [] }, tags, me: 'u', now: 'n', tries: 3 }), (e) => e.status === 409);
-  const s2 = { async get() { return null; }, async set() { throw Object.assign(new Error('no'), { status: 403 }); } };
-  await assert.rejects(L.dlTagsCommit({ store: s2, id: 'abcd1234', delta: { add: [T1], remove: [] }, tags, me: 'u', now: 'n' }), (e) => e.status === 403);
 });
 
 test('resync: the list state redraws the list', () => {
