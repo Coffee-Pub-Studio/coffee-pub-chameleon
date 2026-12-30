@@ -44,7 +44,7 @@
  *     clearing the due date; linkTask and unlinkTask on the Calendar's event; the same request through an uploaded copy is refused
  *     at once.
  *   - plan-agent-server-actions.md steps 1 and 2: ctx.settings are what GET settings/values answers (person settings at their
- *     default); ctx.util gains label (the manifest's words, then the template's), order, rollup and geo, frozen and with no way
+ *     default); ctx.util gains label (the manifest's words, then the template's), order, rollup, geo and tags, frozen and with no way
  *     out; ctx.space.phases carry their labels (the travel template, which this copy's templates let offer the fixture); a
  *     handler's data beyond its note reaches the agent in the answer, request_status and MCP, capped; a ref
  *     input may be declared in `clears`, and "" then clears it through the bus and the gate; checkToolInput keeps "" for a
@@ -807,7 +807,7 @@ try {
     const seen = (await data())['probe:escapeUtil'].value;
     assert.equal(seen.frozen, 'frozen');
     for (const k of ['replaced', 'added', 'swapped']) assert.equal(seen[k], 'kept', k);
-    assert.equal(seen.keys, 'detailLines,geo,id,label,localWhen,objectKey,order,parseYmd,plain,rollup,time,word,ymd');
+    assert.equal(seen.keys, 'detailLines,geo,id,label,localWhen,objectKey,order,parseYmd,plain,rollup,tags,time,word,ymd');
     for (const k of ['window', 'document', 'hostActions', 'hostText', 'createHost', 'hostColour', 'locale']) assert.equal(seen[k], 'undefined', `no ${k}: the rest of the SDK is gone`);
     for (const k of ['plainCtor', 'wordCtor', 'ymdCtor', 'localWhenProto', 'stackFrames']) assert.equal(seen[k], 'blocked', k);
     assert.equal(seen.word, 'Spaces', 'the environment\'s words');
@@ -885,10 +885,10 @@ try {
     assert.deepEqual((await data(lodge))['probe:helpers'].value.settings, { tone: 'warm', greeting: 'Hello', mine: true }, 'another space\'s own (the default)');
   });
 
-  await test('ctx.util gains label, order, rollup and geo, pure and frozen; ctx.space.phases carry their labels', async () => {
+  await test('ctx.util gains label, order, rollup, geo and tags, pure and frozen; ctx.space.phases carry their labels', async () => {
     as = agents[11];
     const h = (await data())['probe:helpers'].value;
-    assert.equal(h.keys, 'detailLines,geo,id,label,localWhen,objectKey,order,parseYmd,plain,rollup,time,word,ymd');
+    assert.equal(h.keys, 'detailLines,geo,id,label,localWhen,objectKey,order,parseYmd,plain,rollup,tags,time,word,ymd');
     assert.equal(h.label, 'Jottings', 'the module\'s own word, as the manifest names it');
     assert.equal(h.labelA, 'a jotting');
     assert.equal(h.labelUnknown, 'thing', 'a key it does not declare answers the fallback');
@@ -902,7 +902,10 @@ try {
     assert.equal(h.navigator, 'undefined');
     assert.equal(h.geoFrozen, 'frozen');
     assert.equal(h.geoKept, 'kept');
-    for (const k of ['geoCtor', 'orderCtor']) assert.equal(h[k], 'blocked', `${k}: no code from strings through a helper`);
+    assert.equal(h.tagsFrozen, 'frozen');
+    assert.equal(h.tagsNamed, "That tag isn't in this space. Tags here: red, rain-plan.", 'a name that is not a tag, in the environment\'s words, with the ones there are');
+    assert.deepEqual(h.tagsIds, ['rainrain12', 'redredred1'], 'names to ids, in the order typed');
+    for (const k of ['geoCtor', 'orderCtor', 'tagsCtor']) assert.equal(h[k], 'blocked', `${k}: no code from strings through a helper`);
     assert.deepEqual(h.phases, [], 'no template phases: none');
     // A template with phases: each carries its label, as the space shows it.
     ok(await call('PATCH', '/api/settings', { cookie: admin, body: { template: 'travel' } }), 'the travel template');

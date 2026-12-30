@@ -2927,6 +2927,76 @@
     };
     return { inRange, round6, oneLine, coord, parsePoint, coordsText, mapsLink, mapsSearch };
   })());
+  // The tags on one object (plan-study-guide.md, "Tags"; the rules are the server's, server/tags.js): what a module does with the
+  // list of tag ids it keeps on a document, a deck or any other object. One copy, used in two places: a page's host.tags (makeTags,
+  // which gives `tags` itself: the space's list as it is now) and a library's ctx.util.tags (utilTags, where the handler gives
+  // ctx.tags). Pure and frozen. `tags` is the space's list ([{ id }]), or a Map or Set of its ids; an id that is not in it (a deleted
+  // tag, another space's) is a dead id: never counted, matched or kept.
+  //   max                            8: the most tags on one object
+  //   clean(ids)                  -> only the ids of the right shape, each once, in order, the first 8 (dead ids stay)
+  //   known(ids, tags)            -> the same, only the ids that are tags of the space now
+  //   delta(before, after)        -> { add, remove }: what changed between two lists
+  //   apply(stored, delta, tags)  -> { ids, full }: a change made to whatever is stored now (never replacing it): the removals out, the
+  //                                  additions in at the end, dead ids dropped, 8 kept; `full` says an addition did not fit
+  //   counts(lists, tags)         -> Map id -> how many of `lists` (one list of ids for each object) have it, for filterOptions
+  //   matches(ids, chosen, tags)  -> true when the object has every chosen tag; no choice, or only dead ids chosen, passes all
+  // tags:start
+  const TAG_ID = /^[a-z0-9]{8,12}$/;
+  const TAG_MAX = 8;
+  const tagRules = Object.freeze((() => {
+    const shaped = (ids) => [...new Set((Array.isArray(ids) ? ids : []).filter((t) => typeof t === 'string' && TAG_ID.test(t)))];
+    const here = (tags) => (tags instanceof Map || tags instanceof Set ? tags : new Set((Array.isArray(tags) ? tags : []).map((t) => t && t.id)));
+    const clean = (ids) => shaped(ids).slice(0, TAG_MAX);
+    const known = (ids, tags) => { const live = here(tags); return clean(ids).filter((t) => live.has(t)); };
+    const delta = (before, after) => {
+      const a = clean(before);
+      const b = clean(after);
+      return { add: b.filter((t) => !a.includes(t)), remove: a.filter((t) => !b.includes(t)) };
+    };
+    const apply = (stored, change, tags) => {
+      const live = here(tags);
+      const gone = new Set(shaped(change && change.remove));
+      const kept = known(stored, live).filter((t) => !gone.has(t));
+      const all = [...new Set([...kept, ...shaped(change && change.add).filter((t) => live.has(t))])];
+      return { ids: all.slice(0, TAG_MAX), full: all.length > TAG_MAX };
+    };
+    const counts = (lists, tags) => {
+      const live = here(tags);
+      const out = new Map();
+      for (const ids of Array.isArray(lists) ? lists : []) for (const t of known(ids, live)) out.set(t, (out.get(t) || 0) + 1);
+      return out;
+    };
+    const matches = (ids, chosen, tags) => {
+      const live = here(tags);
+      const have = known(ids, live);
+      return known(chosen, live).every((t) => have.includes(t));
+    };
+    return { max: TAG_MAX, clean, known, delta, apply, counts, matches };
+  })());
+  // The same for a library's handler (ctx.util.tags), with one more: named(typed, tags, what?) -> the ids of the tags an asker named in
+  // one line, with commas between them, each once in the order typed (nothing typed: []). A name is read as the server reads one
+  // (spaces become dashes, lower case). An agent's action never makes a tag: a name that is not in the list is refused with a sentence
+  // that says which ones there are. `tags` is ctx.tags; without it (a page's own request, a module without `"tags": true`) that is
+  // refused too. `what` is the word in the refusal of something that is not a line of names ('add', or 'remove').
+  const utilTags = (word) => Object.freeze({
+    ...tagRules,
+    named(typed, tags, what) {
+      if (typed === undefined || typed === null || typed === '') return [];
+      if (!Array.isArray(tags)) throw new Error('Tags are not available here.');
+      if (typeof typed !== 'string') throw new Error(`Name the tags to ${what || 'add'} in one line, with commas between them.`);
+      const byName = new Map(tags.map((t) => [t.name, t.id]));
+      const ids = [];
+      for (const raw of typed.split(',')) {
+        const name = raw.normalize('NFKC').replace(/[\s\p{Z}]+/gu, '-').toLowerCase().replace(/-{2,}/g, '-').replace(/^-+|-+$/g, '');
+        if (!name) continue;
+        const id = byName.get(name);
+        if (!id) throw new Error(`That tag isn't in this ${word('space')}. ${byName.size ? `Tags here: ${[...byName.keys()].join(', ')}.` : 'There are no tags here.'}`);
+        if (!ids.includes(id)) ids.push(id);
+      }
+      return ids;
+    },
+  });
+  // tags:end
 
   // ---- host.ui.findBar: the module's side of the shared find bar (issue #1355) ----
   // The host draws the bar in the module's frame (public/module-frame.js) and sends what the person does as the 'find' event; this
@@ -8381,15 +8451,17 @@
   //   host.tags.filterOptions(counts)       -> options for a toolbar 'chips' item (host.toolbar.set): one per tag in `counts`
   //                                            ({ [id]: number } or a Map), named for the tag, in its colour (`tint`, '#rrggbb': a dot
   //                                            before the name in the Filters menu), with the count. A tag
-  //                                            filter means "has all of them"; the module applies it.
+  //                                            filter means "has all of them": matches(), below.
+  //   host.tags.get(id)                     -> { id, name, color } of a tag of this space, or null (as chip(): a dead id, or not listed yet)
+  //   host.tags.max, clean(ids), known(ids), delta(before, after), apply(stored, delta), counts(lists), matches(ids, chosen)
+  //                                            what a module does with the ids it keeps on an object (tagRules, above), against the
+  //                                            space's list as it is now; before list() is answered no id is known
   //   host.on('tags', ({ op, tag }) => ...) op 'added', 'changed' (renamed or recoloured) or 'removed'; the SDK has already
   //                                            updated list(). A deleted tag leaves a dead id on objects: chip() returns null for it.
   // What a tag's name or colour may be, the 8 to an object, 24 characters and 200 to a list are the server's rules; the
   // picker only stops offering a tick past `max`, and shows the server's sentence for the rest.
   // A tag's colour is '#rrggbb' lower case or '' (plain); anything else is plain here.
   const TAG_HEX = /^#[0-9a-f]{6}$/;
-  const TAG_ID = /^[a-z0-9]{8,12}$/;
-  const TAG_MAX = 8;
   const cleanTagShape = (t) => {
     if (!t || typeof t !== 'object' || typeof t.id !== 'string' || !TAG_ID.test(t.id)) return null;
     if (typeof t.name !== 'string' || !t.name || [...t.name].length > 24) return null;
@@ -8615,7 +8687,16 @@
       };
     }
 
+    const live = () => cache || new Map();
     const tags = {
+      max: tagRules.max,
+      clean: tagRules.clean,
+      delta: tagRules.delta,
+      known: (ids) => tagRules.known(ids, live()),
+      apply: (stored, delta) => tagRules.apply(stored, delta, live()),
+      counts: (lists) => tagRules.counts(lists, live()),
+      matches: (ids, chosen) => tagRules.matches(ids, chosen, live()),
+      get: (id) => { const t = live().get(id); return t ? { ...t } : null; },
       list: ({ fresh } = {}) => {
         if (cache && fresh !== true) return Promise.resolve(sorted());
         if (!loading) loading = readyPromise.then(load);
@@ -9059,12 +9140,13 @@
     };
   }
   // The SDK helpers a handler may call (`ctx.util`): plain functions of their arguments, the same ones the runner hands it, and
-  // `geo`, the frozen set of place helpers (host.util.geo). `order` and `rollup` are the outline's (host.util.order, rollup) and
+  // `geo`, the frozen set of place helpers (host.util.geo), and `tags`, the frozen set for the tags on an object (utilTags). `order` and `rollup` are the outline's (host.util.order, rollup) and
   // `label` the module's own renameable words as this place reads them (host.util.label).
   const LIBRARY_UTIL = ['plain', 'localWhen', 'detailLines', 'time', 'ymd', 'parseYmd', 'objectKey', 'id', 'word', 'label', 'order', 'rollup'];
   const libraryUtil = (util) => Object.freeze({
     ...Object.fromEntries(LIBRARY_UTIL.filter((k) => typeof util[k] === 'function').map((k) => [k, util[k]])),
     ...(util.geo === utilGeo ? { geo: utilGeo } : {}),
+    tags: utilTags(typeof util.word === 'function' ? util.word : (key) => key),
   });
   // The same helpers with no page: `time` on `locale.clock` ('12' or '24'), `word` from `locale.words` (an environment's, as
   // host.locale().words gives them; the defaults for any it leaves out) and `label` from `locale.labels` (the module's words as the

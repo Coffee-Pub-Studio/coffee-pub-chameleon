@@ -12,6 +12,9 @@
  *   - the stream's 'tags' event reaches only a module that opted in, for its own space, cleaned;
  *   - the SDK keeps the list current from the event, chip() draws a name with textContent in the tag's colour, filterOptions() gives a
  *     toolbar's options, add() refuses a colour that is not #rrggbb before asking, and a server refusal reaches the module as it came;
+ *   - the rules for the tag ids on an object (tagRules, moved here from Documents): cleaned, known, a change applied, counted and
+ *     matched, one copy that host.tags gives a page (against the list as it is now) and ctx.util.tags a module's action; and names to
+ *     ids (ctx.util.tags.named), with the refusal that lists the tags there are;
  *   - no tag text goes through innerHTML (SDK, bridge, Set up);
  *   - Set up's Tags section calls the server's routes, asks before deleting, and shows the server's sentence; its colour is the SDK's
  *     colour field (no opacity) with "No colour" beside it, and its chips are drawn by the SDK's paintTag.
@@ -23,7 +26,7 @@ import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 
 const require = createRequire(import.meta.url);
-const { cleanColor } = require('../server/tags.js');
+const { cleanColor, LIMITS, ID_RE } = require('../server/tags.js');
 const rd = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const slice = (file, from, to) => {
   const src = rd(file);
@@ -45,6 +48,8 @@ const bridge = rd('public/module-host.js');
 const setup = rd('public/space-setup.js');
 const css = rd('public/sdk/system.css');
 const makeSrc = slice('public/sdk/host.js', '  const TAG_HEX = ', '  host.tags = makeTags();');
+const rulesSrc = slice('public/sdk/host.js', '  // tags:start', '  // tags:end');
+const { tagRules, utilTags } = new Function(`${rulesSrc}\nreturn { tagRules, utilTags };`)();
 // paintTag and what it stands on: the colour picker's pure block (colourReadableOn) and paintTag itself, run in Node.
 const colourBlock = slice('public/sdk/host.js', '  // colour:start', '  // colour:end');
 const paintSrc = slice('public/sdk/host.js', '  function paintTag(el, color) {', '\n    return el;\n  }');
@@ -178,7 +183,7 @@ function sdkWith(callImpl) {
   const document = { createElement: () => fakeEl() };
   const calls = [];
   const call = async (m, p) => { calls.push([m, p]); return callImpl(m, p); };
-  const make = new Function('host', 'call', 'readyPromise', 'document', 'openMenu', 'closeMenu', 'editorAt', 'env', 'menuStep', 'window', 'menuIcon', 'paintTag', `${makeSrc}\nreturn host.tags;`);
+  const make = new Function('host', 'call', 'readyPromise', 'document', 'openMenu', 'closeMenu', 'editorAt', 'env', 'menuStep', 'window', 'menuIcon', 'paintTag', `${rulesSrc}\n${makeSrc}\nreturn host.tags;`);
   hostStub.tags = make(hostStub, call, Promise.resolve(), document, null, () => {}, () => null, { root: document, rootElement: {} }, () => 0, {}, async () => '<svg/>', paintTag);
   return { tags: hostStub.tags, calls, hear: (e, d) => { for (const fn of listeners.get(e) || []) fn(d); }, listeners };
 }
@@ -223,6 +228,86 @@ test('host.tags: list is kept and current; chip uses textContent in the tag\'s c
   assert.equal((await s.tags.list({ fresh: true })).length, 3, 'fresh is what the server sends');
   assert.equal(s.calls.filter(([m]) => m === 'tags.list').length, 2, 'fresh asks again');
   assert.equal(s.listeners.get('tags').size, 1, 'the SDK listens once, first');
+});
+
+const T1 = 'tagaaaa1', T2 = 'tagbbbb2', T3 = 'tagcccc3';
+const here = [T1, T2, T3].map((id) => ({ id }));
+const many = Array.from({ length: 12 }, (_, i) => `tagnum${String(i).padStart(2, '0')}`);
+
+test('the tags on an object: ids cleaned strictly (shape, duplicates, 8 at most, never a name), dead ids known as such', () => {
+  assert.ok(Object.isFrozen(tagRules));
+  assert.equal(tagRules.max, LIMITS.perObject, 'the server\'s limit');
+  assert.match(rulesSrc, new RegExp(`const TAG_ID = ${ID_RE.toString().replace(/[/\\^$*+?.()|[\]{}]/g, '\\$&')};`), 'the server\'s shape of an id');
+  assert.deepEqual(tagRules.clean([T1, T1, 'ski-trip', 'Short', 'UPPERCASE1', 5, null, {}, '<b>x</b>', T2]), [T1, T2]);
+  for (const bad of ['nope', null, undefined, {}]) assert.deepEqual(tagRules.clean(bad), []);
+  assert.deepEqual(tagRules.clean(many), many.slice(0, 8));
+  assert.deepEqual(tagRules.clean(['a'.repeat(13), 'a'.repeat(7), 'a'.repeat(8), 'a'.repeat(12)]), ['a'.repeat(8), 'a'.repeat(12)]);
+  assert.deepEqual(tagRules.known([T1, 'deleted01', T2], here), [T1, T2]);
+  for (const none of [[], new Map(), null, undefined]) assert.deepEqual(tagRules.known([T1], none), []);
+  assert.deepEqual(tagRules.known([T1, T2], new Map([[T2, 1]])), [T2], 'a Map or a Set of ids does for the list');
+  assert.deepEqual(tagRules.known([T1, T2], new Set([T1])), [T1]);
+});
+
+test('the tags on an object: a change is applied to what is stored: removals out, additions in, dead ids dropped, 8 kept', () => {
+  assert.deepEqual(tagRules.delta([T1], [T1, T2]), { add: [T2], remove: [] });
+  assert.deepEqual(tagRules.delta([T1, T2], [T2, T3]), { add: [T3], remove: [T1] });
+  assert.deepEqual(tagRules.apply([T1], { add: [T2], remove: [] }, here), { ids: [T1, T2], full: false });
+  assert.deepEqual(tagRules.apply([T1, T2], { add: [], remove: [T1] }, here), { ids: [T2], full: false });
+  assert.deepEqual(tagRules.apply([T1, 'deleted01'], { add: [T2, 'deleted02'], remove: [] }, here).ids, [T1, T2]);
+  assert.deepEqual(tagRules.apply([T1], null, here), { ids: [T1], full: false });
+  const big = many.map((id) => ({ id }));
+  const over = tagRules.apply(many.slice(0, 8), { add: [many[8]], remove: [] }, big);
+  assert.deepEqual(over, { ids: many.slice(0, 8), full: true });
+  assert.equal(tagRules.apply(many.slice(0, 8), { add: [many[8]], remove: [many[0]] }, big).full, false);
+  assert.equal(tagRules.apply([], { add: many.slice(0, 9), remove: [] }, big).full, true, 'nine added at once never fit');
+  assert.deepEqual(tagRules.apply([many[9]], { add: [], remove: many }, big).ids, [], 'every removal counts, past the eighth too');
+});
+
+test('the tags on an object: the filter is "has all of them", ignores a dead choice, and only known tags are counted', () => {
+  assert.ok(tagRules.matches([T1, T2], [T1, T2], here));
+  assert.ok(!tagRules.matches([T1], [T1, T2], here));
+  assert.ok(tagRules.matches([], [], here));
+  assert.ok(tagRules.matches([T1], ['deleted01'], here), 'a deleted chosen tag no longer filters');
+  assert.ok(!tagRules.matches([], [T3], here));
+  const c = tagRules.counts([[T1, T2], [T1, T1, 'deleted01'], [], null], here);
+  assert.deepEqual([...c], [[T1, 2], [T2, 1]]);
+});
+
+test('host.tags gives a page the same rules against the space\'s list as it is now', async () => {
+  const s = sdkWith(async () => [T(T1, 'food', '#c0392b'), T(T2, 'rain-plan')]);
+  assert.deepEqual(s.tags.known([T1]), [], 'before list() no id is known');
+  assert.equal(s.tags.get(T1), null);
+  assert.ok(s.tags.matches([], [T1]), 'and nothing is filtered');
+  await s.tags.list();
+  assert.equal(s.tags.max, 8);
+  assert.deepEqual(s.tags.clean([T3, 'x']), [T3]);
+  assert.deepEqual(s.tags.known([T1, T3]), [T1]);
+  assert.deepEqual(s.tags.delta([T1], [T2]), { add: [T2], remove: [T1] });
+  assert.deepEqual(s.tags.apply([T1, T3], { add: [T2], remove: [] }), { ids: [T1, T2], full: false });
+  assert.deepEqual(s.tags.filterOptions(s.tags.counts([[T1], [T1, T2], [T3]])).map((o) => [o.label, o.count]), [['food', 2], ['rain-plan', 1]]);
+  assert.ok(!s.tags.matches([T1], [T1, T2]));
+  assert.deepEqual(s.tags.get(T1), { id: T1, name: 'food', color: '#c0392b' });
+  s.tags.get(T1).name = 'changed';
+  assert.equal(s.tags.get(T1).name, 'food', 'a copy');
+  s.hear('tags', { op: 'removed', tag: T(T2, 'rain-plan') });
+  assert.deepEqual(s.tags.known([T1, T2]), [T1], 'a tag deleted in Set up is dropped at once');
+  assert.ok(s.tags.matches([T1], [T1, T2]));
+});
+
+test('ctx.util.tags.named: an agent\'s tag names to ids, or the sentence that lists the ones there are', () => {
+  const u = utilTags((key) => (key === 'space' ? 'trip' : key));
+  assert.ok(Object.isFrozen(u));
+  for (const k of Object.keys(tagRules)) assert.equal(u[k], tagRules[k], `${k}: the page\'s own copy`);
+  const list = [T(T1, 'food'), T(T2, 'must-see'), T(T3, 'été')];
+  assert.deepEqual(u.named(' Must See, food,, FOOD , ÉTÉ', list), [T2, T1, T3], 'read as the server reads a name, each once, in order');
+  for (const none of [undefined, null, '', ' , ']) assert.deepEqual(u.named(none, list), []);
+  const says = (typed, tags, what) => { try { u.named(typed, tags, what); return null; } catch (err) { return err.message; } };
+  assert.equal(says('food, beach', list), "That tag isn't in this trip. Tags here: food, must-see, été.");
+  assert.equal(says('beach', []), "That tag isn't in this trip. There are no tags here.");
+  assert.equal(says('food', undefined), 'Tags are not available here.');
+  assert.equal(says(['food'], list), 'Name the tags to add in one line, with commas between them.');
+  assert.equal(says(5, list, 'remove'), 'Name the tags to remove in one line, with commas between them.');
+  assert.match(host, /    tags: utilTags\(typeof util\.word === 'function' \? util\.word : /, 'every library\'s ctx.util has it, on a page and on the server');
 });
 
 test('host.tags.add asks the page, refuses a colour that is not #rrggbb before asking, and keeps what it made', async () => {

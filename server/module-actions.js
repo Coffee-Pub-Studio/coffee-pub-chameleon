@@ -14,15 +14,15 @@
 //     read(key), list(prefix), util, tags? }
 // `tags` is only for a module that says `"tags": true`: the space's tag list as plain data, [{ id, name }] in name order (server/tags.js
 // runnerTags). A write of its own at `tags:<id>` may hold only ids of that list (server/index.js, plan-agent-documents-whiteboard.md,
-// contract 4); an agent makes no tag.
+// contract 4); an agent makes no tag. A handler turns the names it was sent into those ids with util.tags.named(typed, ctx.tags).
 // The asker is the agent and so is the credit; read and list see only this module's data in the request's space, as the agent
 // may read it; the facts (space, people, refs) are server/index.js actionFacts, refs only for the input's own pointers as the
 // agent may see them. `settings` are the module's settings in that space as host.settings.get() gives them (server/index.js
 // moduleSettingValues, which GET /api/modules/:id/settings/values answers with), each person setting at its default since an
 // agent has none of its own. `util` is the SDK's pure helpers, frozen (hostActions.util: plain, localWhen, detailLines, time,
-// ymd, parseYmd, objectKey, id, word, label, order, rollup and geo; `time` on the environment's clock, `word` in its words,
+// ymd, parseYmd, objectKey, id, word, label, order, rollup, geo and tags; `time` on the environment's clock, `word` in its words,
 // `label` the module's own words as the space's template renames them, `order` and `rollup` the outline's, `geo` the frozen
-// place helpers, which reach no network), and `ymd` and `parseYmd` are
+// place helpers, which reach no network, `tags` the frozen rules for the tags on an object), and `ymd` and `parseYmd` are
 // beside the library as on a page: the worker builds them from public/sdk/host.js itself before the library runs, so a page
 // and the server run one copy. `carrier` is 'server' (a page's is 'page'). A handler answers what to write (at most
 // LIMITS.writes values, each { key, value }, in the module's own data in that space and nowhere else; for an action whose

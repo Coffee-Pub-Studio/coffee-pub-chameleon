@@ -121,11 +121,12 @@ const ACTION_HANDLERS = {
   facts(input, ctx) {
     return { writes: [{ key: 'probe:facts', value: { input, space: ctx.space, people: ctx.people, refs: ctx.refs, carrier: ctx.carrier, tz: ctx.tz, keys: Object.keys(ctx).sort(), hasTags: 'tags' in ctx, tags: ctx.tags === undefined ? null : ctx.tags } }] };
   },
-  // The settings, the newer helpers (label, order, rollup, geo) and the phases' names, written down as they came.
+  // The settings, the newer helpers (label, order, rollup, geo, tags) and the phases' names, written down as they came.
   helpers(input, ctx) {
     const u = ctx.util;
     const first = u.order(null, null);
     const entries = [{ id: 'a' }, { id: 'b', parent: 'a', done: true }, { id: 'c', parent: 'a' }, { id: 'd', parent: 'c', done: true }];
+    const tagList = [{ id: 'redredred1', name: 'red' }, { id: 'rainrain12', name: 'rain-plan' }];
     const geoChanged = fixtureTry(() => { u.geo.parsePoint = () => null; return 'changed'; });
     const value = {
       settings: ctx.settings,
@@ -144,6 +145,10 @@ const ACTION_HANDLERS = {
       geoKept: geoChanged === 'blocked' || u.geo.parsePoint('1,2') !== null ? 'kept' : 'changed',
       geoCtor: fixtureTry(() => u.geo.parsePoint.constructor('return typeof process')()),
       orderCtor: fixtureTry(() => u.order.constructor('return typeof process')()),
+      tagsFrozen: Object.isFrozen(u.tags) ? 'frozen' : 'open',
+      tagsIds: u.tags.named('Rain plan, red', tagList),
+      tagsNamed: (() => { try { u.tags.named('red, beach', tagList); return 'taken'; } catch (err) { return err.message; } })(),
+      tagsCtor: fixtureTry(() => u.tags.named.constructor('return typeof process')()),
       navigator: typeof navigator,
       phases: ctx.space.phases,
     };
