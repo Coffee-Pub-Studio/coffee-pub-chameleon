@@ -385,7 +385,10 @@ The same library runs on the page through `host.actions.fromLibrary` ([api-modul
 | `settings` | The module's settings in that space as `host.settings.get()` gives them; each person setting is at its default, since an agent has none. |
 | `lookups` | The place search's answer for each input the action declares in `lookups` (below). |
 | `read(key, scope?)`, `list(prefix, scope?)` | The module's own data in the request's space, as the agent may read it. With `'environment'`: the module's own objects of kinds whose `refs.produces[].summary.spaces` is set, marked for this space, and nothing else. |
-| `util` | Frozen pure helpers: `plain, localWhen, detailLines, time, ymd, parseYmd, objectKey, id, word, label, order, rollup, geo`. `geo` is the place helpers; none reaches a network. |
+| `util` | Frozen pure helpers: `plain, localWhen, detailLines, time, ymd, parseYmd, objectKey, id, word, label, order, rollup, geo, tags`. `geo` is the place helpers and `tags` the rules for the tag ids on an object ([api-module-sdk](api-module-sdk.md), "Shared tags"); none reaches a network. |
+| `tags` | Only for a module with `"tags": true`: the space's tags, `[{ id, name }]` in name order. Absent on a page. An agent's write at `tags:<id>` may hold only these ids. |
+
+**Tag names in an action.** An agent names tags, and a module stores ids. `ctx.util.tags.named(typed, ctx.tags, what)` takes the names in one line with commas between them and answers their ids, each once, in the order typed; nothing typed answers `[]`. Names are read as the server reads them: spaces become dashes, lower case. It never makes a tag. A name the space does not have is refused with the ones it has: `That tag isn't in this space. Tags here: food, rain-plan.` Without `ctx.tags` it is refused with `Tags are not available here.` `what` (`add` by default, or `remove`) is only the word in the refusal of something that is not text. Documents' `setTags` is the example.
 
 **What a handler answers.**
 

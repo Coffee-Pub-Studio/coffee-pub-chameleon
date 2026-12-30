@@ -356,30 +356,13 @@
     // never waits for someone who is typing. An agent never makes a tag: a name that is not in the list is refused.
     setTags(input, ctx) {
       const { id, rec } = dlaDoc(input.document, ctx);
-      if (!Array.isArray(ctx.tags)) throw new Error('Tags are not available here.');
       if (!dlaGiven(input.add) && !dlaGiven(input.remove)) throw new Error('Say at least one tag to add or to remove.');
       if (rec.lock) throw new Error('That document is locked.');
-      const space = ctx.util && typeof ctx.util.word === 'function' ? ctx.util.word('space') : 'space';
-      const byName = new Map(ctx.tags.map((t) => [t.name, t.id]));
-      const have = byName.size ? `Tags here: ${[...byName.keys()].join(', ')}.` : 'There are no tags here.';
-      const named = (v, what) => {
-        if (!dlaGiven(v)) return [];
-        if (typeof v !== 'string') throw new Error(`Name the tags to ${what} in one line, with commas between them.`);
-        const ids = [];
-        for (const raw of v.split(',')) {
-          const name = raw.normalize('NFKC').replace(/[\s\p{Z}]+/gu, '-').toLowerCase().replace(/-{2,}/g, '-').replace(/^-+|-+$/g, '');
-          if (!name) continue;
-          const tag = byName.get(name);
-          if (!tag) throw new Error(`That tag isn't in this ${space}. ${have}`);
-          if (!ids.includes(tag)) ids.push(tag);
-        }
-        return ids;
-      };
-      const delta = { add: named(input.add, 'add'), remove: named(input.remove, 'remove') };
-      const known = new Set(ctx.tags.map((t) => t.id));
-      const before = dlCleanTags(ctx.read(dlTagsKey(id)), id);
-      const out = dlTagsApply(before ? before.tags : [], delta, known);
-      if (out.full || delta.add.length > DL_TAGS_MAX) throw new Error(`A document holds at most ${DL_TAGS_MAX} tags.`);
+      const tags = ctx.util.tags;
+      const delta = { add: tags.named(input.add, ctx.tags, 'add'), remove: tags.named(input.remove, ctx.tags, 'remove') };
+      const before = dlCleanTags(ctx.read(dlTagsKey(id)), id, tags.clean);
+      const out = tags.apply(before ? before.tags : [], delta, ctx.tags);
+      if (out.full) throw new Error(`A document holds at most ${tags.max} tags.`);
       const same = before && before.tags.length === out.ids.length && before.tags.every((t, i) => t === out.ids[i]);
       if (same || (!before && !out.ids.length)) return { ref: dlaRef(ctx, id), data: dlaNote('Its tags are already as asked; nothing changed.') };
       const who = dlaWho(ctx);

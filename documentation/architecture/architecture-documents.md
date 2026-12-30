@@ -33,7 +33,7 @@ The page listens to `change`, so a reader sees a save as it lands. On `host.on('
 
 ## Tags
 
-`"tags": true` in `module.json`. The page uses `host.tags` (list, picker, chip, `filterOptions`) and hears `tags` ([api-module-sdk](../api/api-module-sdk.md), "Shared tags"). A document's ids sit in `tags:<id>`; a deleted tag's id is skipped when drawn.
+`"tags": true` in `module.json`. The page uses `host.tags` (list, picker, chip, `filterOptions`) and hears `tags` ([api-module-sdk](../api/api-module-sdk.md), "Shared tags"). A document's ids sit in `tags:<id>`; a deleted tag's id is skipped when drawn. The rules for the ids (shape, 8 at most, a change applied to what is stored, counts, the filter) are the SDK's, not the module's: `host.tags` on the page, and `ctx.util.tags` in `setTags`, which also turns an agent's tag names into ids. `i-tags` keeps only the record's own shape and its save, which reads again and applies the change once more when someone else tagged first.
 
 ## The rich editor and Paper
 

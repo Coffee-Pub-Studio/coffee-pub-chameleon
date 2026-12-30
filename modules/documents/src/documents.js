@@ -66,7 +66,6 @@
   let commenter = null; // core's comment column, made further down (host.ui.comments) once the host says this person may comment here
   let coOpening = false;
   const tagsOf = new Map(); // id -> the tag ids of that document (cleaned; a dead id is dropped when shown)
-  const knownTags = new Map(); // the space's tags now: id -> { id, name, color }
   let filterTags = []; // the tags chosen in the list's filter (not stored)
   let tagPicker = null; // the open tag picker, or null
   let tagQueue = Promise.resolve(); // this page's own tag changes, one after the other
@@ -94,7 +93,7 @@
       if (rec && rec.id === id) { docs.set(id, rec); unreadable.delete(id); } else { docs.delete(id); unreadable.add(id); }
     } else if (item.key.startsWith('tags:')) {
       const id = idOf(item.key, 'tags:');
-      const rec = item.value ? dlCleanTags(item.value, id) : null;
+      const rec = item.value ? dlCleanTags(item.value, id, host.tags.clean) : null;
       if (rec) tagsOf.set(id, rec.tags); else tagsOf.delete(id);
     } else if (item.key.startsWith('_trash:')) {
       const rec = item.value ? dlCleanTrash(item.value) : null;
@@ -208,10 +207,10 @@
   // change only this one, so neither can 409 or write over the other. Two people tagging at once are merged (dlTagsCommit). Only
   // the ids of tags the space has now are shown or counted; a tag deleted in Set up simply stops showing.
   const tagsOn = Boolean(host.tags);
-  const shownTags = (id) => dlKnownTagIds(tagsOf.get(id) || [], knownTags);
+  const shownTags = (id) => host.tags.known(tagsOf.get(id) || []);
   async function loadTags() {
     if (!tagsOn) return;
-    try { const list = await host.tags.list(); knownTags.clear(); for (const t of list) knownTags.set(t.id, t); } catch (err) { /* chips stay off */ }
+    try { await host.tags.list(); } catch (err) { /* chips stay off */ }
   }
   function chipRow(id) {
     const chips = shownTags(id).map((t) => host.tags.chip(t)).filter(Boolean);
@@ -230,20 +229,20 @@
   }
   // Saves the person's ticks as a change on what is stored (so a second person's tag is kept), in order, off the text path.
   function changeTags(id, ids) {
-    const delta = dlTagsDelta(shownTags(id), dlKnownTagIds(ids, knownTags));
+    const delta = host.tags.delta(shownTags(id), host.tags.known(ids));
     if (!delta.add.length && !delta.remove.length) return;
-    tagsOf.set(id, dlKnownTagIds(ids, knownTags));
+    tagsOf.set(id, host.tags.known(ids));
     const store = { get: (k) => host.storage.get(k), set: (k, v, o) => host.storage.set(k, v, o) };
     tagQueue = tagQueue.then(async () => {
       try {
-        const out = await dlTagsCommit({ store, id, delta, known: knownTags, me, now: new Date().toISOString() });
+        const out = await dlTagsCommit({ store, id, delta, tags: host.tags, me, now: new Date().toISOString() });
         tagsOf.set(id, out.ids);
-        if (out.full) note(`Up to ${DL_TAGS_MAX} tags on one ${host.util.word('object')}.`);
+        if (out.full) note(`Up to ${host.tags.max} tags on one ${host.util.word('object')}.`);
         if (tagPicker && openId === id) tagPicker.set(out.ids);
       } catch (err) {
         note(err.status === 409 ? 'Someone else changed the tags at the same time. Try again.' : cleanMsg(err));
         const cur = await host.storage.get(dlTagsKey(id)).catch(() => null);
-        const rec = cur && dlCleanTags(cur.value, id);
+        const rec = cur && dlCleanTags(cur.value, id, host.tags.clean);
         if (rec) tagsOf.set(id, rec.tags); else tagsOf.delete(id);
         if (tagPicker && openId === id) tagPicker.set(shownTags(id));
       }
@@ -258,7 +257,7 @@
     const a = $('tag-anchor');
     a.style.left = `${box.left + (e && Number.isFinite(e.x) ? e.x : 0)}px`;
     a.style.top = `${box.top}px`;
-    try { tagPicker = host.tags.picker(a, { selected: shownTags(id), max: DL_TAGS_MAX, create: canEdit, onChange: (ids) => changeTags(id, ids) }); } catch (err) { note(cleanMsg(err)); }
+    try { tagPicker = host.tags.picker(a, { selected: shownTags(id), max: host.tags.max, create: canEdit, onChange: (ids) => changeTags(id, ids) }); } catch (err) { note(cleanMsg(err)); }
   }
   function closeTagPicker() { if (tagPicker) { try { tagPicker.close(); } catch (err) { /* already closed */ } tagPicker = null; } }
 
@@ -371,14 +370,14 @@
     const inTrash = [...trash.values()].sort((a, b) => b.at.localeCompare(a.at)).map((t) => ({ rec: t.doc, t }));
     const inDocs = [...docs.values()].sort((a, b) => b.editedAt.localeCompare(a.editedAt)).map((rec) => ({ rec }));
     const recs = showMode === 'trash' ? inTrash : showMode === 'all' ? [...inDocs, ...inTrash] : inDocs;
-    const byTag = (rec) => showTrash || trash.has(rec.id) && !docs.has(rec.id) || dlTagsMatch(tagsOf.get(rec.id) || [], filterTags, knownTags);
+    const byTag = (rec) => showTrash || trash.has(rec.id) && !docs.has(rec.id) || host.tags.matches(tagsOf.get(rec.id) || [], filterTags);
     const shown = recs.filter(({ rec }) => byTag(rec) && searchText.matchAll(q, [rec.title, rec.excerpt]));
     const thumbs = listView === 'thumbs';
     $('rows').className = thumbs ? 'thumbs' : 'rows';
     const build = ({ rec, t }) => (thumbs ? thumbItem(rec, t) : row(rec, t));
     const groups = dlGroupDocs(shown, listGroup, {
       now: Date.now(),
-      tags: (rec) => shownTags(rec.id).map((id) => ({ id, name: String((knownTags.get(id) || {}).name || id) })),
+      tags: (rec) => shownTags(rec.id).map((id) => ({ id, name: String((host.tags.get(id) || {}).name || id) })),
       author: (rec) => peopleNames.get(rec.by) || (rec.editedBy === rec.by ? rec.editedByName : 'Someone'),
     });
     const items = [];
@@ -3007,8 +3006,8 @@
     } else {
       items = [{ type: 'search', id: 'search', value: query, placeholder: 'Search documents', label: 'Search documents' }];
       if (tagsOn && !showTrash) {
-        const counts = dlTagCounts([...docs.keys()].map((id) => tagsOf.get(id) || []), knownTags);
-        for (const t of filterTags) if (knownTags.has(t) && !counts.has(t)) counts.set(t, 0);
+        const counts = host.tags.counts([...docs.keys()].map((id) => tagsOf.get(id) || []));
+        for (const t of filterTags) if (host.tags.get(t) && !counts.has(t)) counts.set(t, 0);
         const options = host.tags.filterOptions(counts).map((o) => ({ ...o, on: filterTags.includes(o.id) }));
         if (options.length) items.push({ type: 'chips', id: 'tag-filter', label: 'Tags', options });
       }
