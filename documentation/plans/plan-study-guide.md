@@ -178,6 +178,8 @@ What this section says about today was read in the code of Study Guide 0.1.0; no
 13. **A test in progress is kept in the space** (`run:{test}:{person}`), so it continues on any device. The catch: an unfinished run stops that test's questions being edited until the person finishes or starts over. This closes open question 1.
 14. **The Study Guide module agent may edit the module's `module.json` for the views, tags and card styles steps,** so it builds them end to end. This extends decision 6 of the first plan to those steps, for this module only. This closes open question 2.
 15. **On a shuffled deck, Start over clears the known marks and the shuffle,** so the deck is back in its written order; only **Shuffle** (or **Shuffle again**) makes a new order. Thomas, 2026-12-30: "Back to the written order." The reason: a shuffled deck would otherwise have no way back to the written order. This corrects decision 8, which said Start over makes a new order. Step 2 (pull request 2135) builds it.
+16. **A multiple-choice card's choices shuffle inside a deck, each time** (Thomas, 2026-12-30), the same as in a test (decision 9). Reason: the same as for tests; a child should not learn the answer by its place. This closes the old open question on it.
+17. **A card's style is set per card, not per deck** (Thomas, 2026-12-30). A deck can mix plain, picture and multiple-choice cards. A card with no style is the plain two-sided card, so nothing needs migrating. This closes the old open question on it.
 
 ### How the five fit together
 
@@ -258,7 +260,8 @@ Decisions 8, 9 and 10 set what it does; this is how it reads.
 - **Deck:** **Shuffle** on the deck's page makes a random order of its cards and starts at the first. **Continue** later keeps that order and returns to the card the person stopped on. **Shuffle again** makes a new order; **Start over** clears the shuffle and the marks, so the cards run as written. Without a shuffle the cards run as written.
 - **Test:** each run shuffles the questions and, within each, the order of the choices. The run keeps both, so **Continue** returns to the same question with the choices where they were. A new run, after **Finish** or **Start over**, shuffles again.
 - **Never changes the deck:** the order is the person's own. The deck's or test's words and order stay as written, and nobody else sees it.
-- **Not decided:** nothing here concerns tags or an agent. Whether a multiple-choice card's choices shuffle in a deck, as they do in a test, is for the card styles step.
+- **Choices in a deck:** a multiple-choice card's choices shuffle each time it is shown, as in a test (decision 16).
+- **Not decided:** nothing here concerns tags or an agent.
 
 **Later (not decided, nothing proposed).** #2125 (retest only what I missed) and #2126 (spaced repetition) are filed as issues. Both would read the same per-person record, so they are noted here and left alone.
 
@@ -308,9 +311,9 @@ Decisions 8, 9 and 10 set what it does; this is how it reads.
 
 **Three choices.** The real driver's test has three choices for each question. The DMV's pages say: "one correct answer and the other two answer choices will be either obviously wrong..." So multiple-choice cards, and the tests, should support 3 choices. The module accepts 2 to 5 today, which already covers it; the plan only requires that 3 works and is what an agent is told to write for a driver's test.
 
-**A style on each card or a style for a whole deck (open, small).** The planner's lean is a style on each card, so one deck can mix a picture of a sign with a plain question. A style for a whole deck is simpler to pick, but a mixed deck has to be split.
+**A style on each card (decision 17).** The style is set per card, so one deck can mix a picture of a sign with a plain question and a multiple-choice card. A multiple-choice card's choices shuffle each time it is shown, in a deck as in a test (decision 16).
 
-**How it is stored.** A card gains an optional `style`, and a picture card also a `picture`; a multiple-choice card gains its choices. A card without a `style` is two-sided, so the decks there now need no migration. Progress is kept by the card's id, so it is untouched. The server's guard checks only that each card is an object with its own id; the module's library checks the rest. An agent sends `style` in the same JSON, and a style it does not know is refused. An agent can point only to a picture already in the Vault, or one it is allowed to add there.
+**How it is stored.** A card gains an optional `style`, and a picture card also a `picture`; a multiple-choice card gains its choices. A card without a `style` is the plain two-sided card (decision 17), so the decks there now need no migration. Progress is kept by the card's id, so it is untouched. The server's guard checks only that each card is an object with its own id; the module's library checks the rest. An agent sends `style` in the same JSON, and a style it does not know is refused. An agent can point only to a picture already in the Vault, or one it is allowed to add there.
 
 **Reuse check**
 
@@ -351,7 +354,9 @@ Decisions 8, 9 and 10 set what it does; this is how it reads.
 2. **Views, exit, continue, start over and shuffle** (#2117, #2119, #2127), in the Page look with the Bold card back (decision 12), with the deck's full page (decision 11), the saved place and order (decisions 8 to 10), right or wrong after each answer, and the look's entry in the Design System pages and `documentation/designsystem/` in the same pull request. The column goes (decision 1). The `run:{test}:{person}` record (decision 13) is a new rule in the manifest's `guards`, and a rule that stops a test's questions being edited while a run is unfinished. The same build fixes the two Study Guide check-buttons offenders, `.answers .btn` in `studyguide.css` and the `.sdk-more` button at `studyguide.js:148` (#2130). *Module agent, who edits `module.json` (decision 14); the project manager adds the shared sheet for the Page look if the reuse check calls for it.*
 3. **Tags in core** (#2118): the two shared pieces, with Documents moved onto them. *Server-development and experience-design.*
 4. **Tags in Study Guide** (#2118): on decks and tests, the filter, then the agent's action with Undo. *Module agent.*
-5. **Card styles** (#2116): picture first, then multiple choice. Type the answer and fill in the blank come later. *Module agent.*
+5. **Card styles** (#2116): picture first, then multiple choice. Type the answer and fill in the blank come later. Per card (decision 17), and a multiple-choice card's choices shuffle in a deck (decision 16). *Module agent.*
+
+Steps 3 to 5 are for the Study Guide module agent (Thomas decided builds move to it after the views step, 2026-12-30).
 
 Steps 2, 4 and 5 change `module.json` (`guards`, `tags`, `actions`), which the module agent's fence normally keeps it out of. Decision 14 lets the Study Guide module agent make those edits for these steps, for this module only. Step 3 is core and stays with the others.
 
@@ -361,6 +366,4 @@ Steps 2, 4 and 5 change `module.json` (`guards`, `tags`, `actions`), which the m
 
 The two earlier questions are closed (decisions 13 and 14). What is still open does not block step 2; each is settled by the time its step starts.
 
-1. **Do a multiple-choice card's choices shuffle inside a deck?** Tests shuffle their choices (decision 9); a deck is not yet said. Blocks step 5 only.
-2. **Is a card's style set per card or per deck?** Blocks step 5 only.
-3. **When does the internal option's timing come?** The same question as "Open question" above; it blocks nothing here.
+1. **When does the internal option's timing come?** The same question as "Open question" above; it blocks nothing here.
