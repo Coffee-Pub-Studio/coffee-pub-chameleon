@@ -24,7 +24,7 @@
     for (const m of String(text == null ? '' : text).matchAll(/!?\[(?:[^\[\]\\\n]|\\.)*\]\(object:([a-z][a-z0-9-]{1,31}:file:[A-Za-z0-9_-]{1,64})(?: "[^"\n]*")?\)/g)) if (!seen.includes(m[1])) seen.push(m[1]);
     return seen;
   }
-  const DL_FILES_MOST = 20; // host.objects.setLinks takes at most 20 targets: pictures and link lines together
+  const DL_FILES_MOST = 250; // core keeps at most 250 links for one object (LIMITS.perItem, server/module-links.js): pictures and link lines together
   // What host.files.take answered ([{ pointer, name, group }]) as what goes in: a picture (group 'image') as a picture named by its file name
   // without the ending, any other file as a link line named by its file name; once each. `have` is the ids the text holds now. Files that are
   // already in the text count once; what would go over the cap is left in `over`. -> { take: [{ id, pointer, link, alt }], over: n }

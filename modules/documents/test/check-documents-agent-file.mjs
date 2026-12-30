@@ -8,7 +8,7 @@
  * 1. THE MANIFEST. The action is declared, takes a Vault file pointer, and is a write the chat is not offered; the module consumes `vault:file`.
  * 2. THE TEXT. A picture, a PDF, the same text a drop stores (dlFileMarkdown), at the end and under a heading; a name the Markdown would break.
  * 3. THE LINK. One `links` effect, from the document to the file, so "where it is used" is true; nothing of the file's bytes is written.
- * 4. THE REFUSALS. Another space's file, a person's file, a pointer that is not a Vault file, a file that is gone or hidden, the 20 files a document
+ * 4. THE REFUSALS. Another space's file, a person's file, a pointer that is not a Vault file, a file that is gone or hidden, the 250 files a document
  *    holds, a heading that is not there, a locked document, a document too long: each one plain sentence, nothing written.
  * 5. THE CAPS. The words are cut at 200 characters; the 150,000-character document cap and the 8,000-character text cap of appendText still stand.
  * 6. AN OPEN DOCUMENT. It is handed over as an appendText of the same line (the page applies it), and the file is still linked.
@@ -173,17 +173,18 @@ await test('refused: a heading that is not there or stands twice, a locked docum
   await refused({ file: file('f1') }, typing, 'Bob is editing this document now. Try again when they are done.');
 });
 
-await test('a document holds at most 20 files from the Vault: the 21st is refused, a 20th is not, and a file already held is not a new one', async () => {
+await test('a document holds at most 250 files from the Vault: the 251st is refused, a 250th is not, and a file already held is not a new one', async () => {
   const held = (k) => Array.from({ length: k }, (_x, i) => `![p${i}](object:vault:file:f${i})`).join('\n\n');
-  const nineteen = DOC(`${TEXT}\n${held(19)}\n`);
-  const ok = await run({ file: file('new1') }, world(nineteen, { new1: 'Doc.pdf' }));
+  const most = L.DL_FILES_MOST;
+  const nearly = DOC(`${TEXT}\n${held(most - 1)}\n`);
+  const ok = await run({ file: file('new1') }, world(nearly, { new1: 'Doc.pdf' }));
   assert.ok(!ok.runner.refused && !ok.page.refused, ok.runner.refused);
-  assert.equal(L.dlFileIds(textOf(ok.runner, nineteen)).length, 20, 'the 20th goes in');
-  const twenty = DOC(`${TEXT}\n${held(20)}\n`);
-  await refused({ file: file('new1') }, world(twenty, { new1: 'Doc.pdf' }), 'A document can hold 20 files from the Vault.');
-  const again = await run({ file: file('f3') }, world(twenty, { f3: 'p3.png' }));
-  assert.ok(!again.runner.refused, 'a file the text already holds is not a 21st');
-  assert.equal(L.DL_FILES_MOST, 20);
+  assert.equal(L.dlFileIds(textOf(ok.runner, nearly)).length, 250, 'the 250th goes in');
+  const full = DOC(`${TEXT}\n${held(most)}\n`);
+  await refused({ file: file('new1') }, world(full, { new1: 'Doc.pdf' }), 'A document can hold 250 files from the Vault.');
+  const again = await run({ file: file('f3') }, world(full, { f3: 'p3.png' }));
+  assert.ok(!again.runner.refused, 'a file the text already holds is not a 251st');
+  assert.equal(L.DL_FILES_MOST, 250);
 });
 
 await test('the caps: the words are cut at 200 characters, the document stays under 150,000, and appendText still refuses 8,001 characters', async () => {

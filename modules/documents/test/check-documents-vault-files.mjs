@@ -46,12 +46,13 @@ test('the same file twice is one; nothing answered is nothing to add', () => {
   assert.deepEqual(L.dlFilesPlan(null, null), { take: [], over: 0 });
 });
 test('the cap counts the files the text holds, pictures and link lines together; a file already in the text costs nothing', () => {
-  assert.equal(L.DL_FILES_MOST, 20);
+  assert.equal(L.DL_FILES_MOST, 250);
+  const most = L.DL_FILES_MOST;
   const got = [file('n1', 'a.pdf'), file('n2', 'b.pdf'), file('n3', 'c.pdf')];
-  const full = L.dlFilesPlan(got, ids(19));
+  const full = L.dlFilesPlan(got, ids(most - 1));
   assert.deepEqual([full.take.length, full.over], [1, 2]);
-  assert.deepEqual(L.dlFilesPlan(got, ids(20)), { take: [], over: 3 });
-  const again = L.dlFilesPlan([file('f3', 'x.pdf')], ids(20));
+  assert.deepEqual(L.dlFilesPlan(got, ids(most)), { take: [], over: 3 });
+  const again = L.dlFilesPlan([file('f3', 'x.pdf')], ids(most));
   assert.deepEqual([again.take.length, again.over], [1, 0], 'a file already held is not a new one');
 });
 
