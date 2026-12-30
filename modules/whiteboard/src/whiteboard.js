@@ -514,17 +514,20 @@
 
   // The board shown and its syncs (lib-s createBoardSession): `sync` is the blocks' and `boardSync` the settings' of the board
   // whose id is session.id (the ONE place the active board lives); useBoard() switches them. The board list is read at the start.
+  let landingChance = false; // while the page is opening: a presentation on the board used last takes the person to that board, not the list
+  let view = 'board'; // 'list' while the list of boards is shown, 'board' while a board is (the list of boards, below)
+  const toolHold = wbToolHold(host); // the board's own tools in the toolbar, taken away while the list of boards is shown (lib-s)
   let sync = null;
   let boardSync = null;
   const session = createBoardSession({
     host, scope: spaceId, me, clean: wbClean, cleanSettings: wbCleanBoard,
-    handlers: { onRemote, onReload: reload, onSettings: takeBoard, onSettingsReload: reloadBoard, onList: (list) => { boardsDraw(list); boardListChanged(list); }, onRefused, onBusy, onSyncs: (a, b) => { sync = a; boardSync = b; } },
+    handlers: { onRemote, onReload: reload, onSettings: takeBoard, onSettingsReload: reloadBoard, onList: (list) => { boardsDraw(list); boardListChanged(list); listChanged(); }, onRefused, onBusy, onSyncs: (a, b) => { sync = a; boardSync = b; } },
   });
   const presentRecKey = () => wbPresentKey(session.id);
   // The board selector: after the title, a divider and a dropdown button with the current board's name (host.header.set,
   // kind 'select'; lib-s wbBoardsSelect). Shown to someone who may edit and to anyone while there are several boards. One
   // dropdown at every width. Its menu is the host's (items as data, lib-s wbBoardsSelectItems): the boards, then (for an editor)
-  // Manage boards…. The select is in the bar at every width, so the "..." has no Boards entry of its own.
+  // New board, Rename board and Delete board. The select is in the bar at every width, so the "..." has no Boards entry of its own.
   const selectOf = (list = session.visible()) => wbBoardsSelect(list, session.id, policy.canEdit);
   let selectKey = '';
   function boardsDraw(list = session.visible()) {
@@ -533,10 +536,11 @@
     if (key !== selectKey) { selectKey = key; if (started) setHeader(); }
   }
   // A pick in the select's menu (the 'header' event: id = the select's, value = the picked row's id). The menu itself is the host's.
-  const selectItemsOf = (sel) => wbBoardsSelectItems(sel, { canEdit: policy.canEdit, count: session.visible().length, trashed: wbTrashedBoards(session.records(), Date.now()).length });
+  const selectItemsOf = (sel) => wbBoardsSelectItems(sel, { canEdit: policy.canEdit, count: session.visible().length });
   function boardsPick(value) {
-    const act = { new: newBoard, rename: renameBoard, delete: deleteBoard, deleted: () => setTimeout(() => deletedMenu(toolbarAt(null)), 0) };
+    const act = { new: () => newBoard(), rename: () => renameBoard(session.id), delete: () => deleteBoard(session.id) };
     if (typeof value === 'string' && value.startsWith('b.')) { const id = value.slice(2); if (session.visible().some((b) => b.id === id)) useBoard(id).catch(() => {}); return; }
+    if (value === 'more') return;
     if (policy.canEdit && Object.prototype.hasOwnProperty.call(act, value)) act[value]();
   }
 
@@ -814,14 +818,14 @@
     if (Boolean(presentTool) === wantPresent && Boolean(deleteButton) === wantDelete && Boolean(arrangeButton) === wantArrange && Boolean(cutButton) === wantCopy && Boolean(copyButton) === wantCopy && Boolean(pasteButton) === wantPaste && Boolean(commentAddButton) === wantCommentAdd && Boolean(commentPinButton) === wantCommentPin) return;
     for (const b of [arrangeButton, cutButton, copyButton, pasteButton, deleteButton, presentTool, commentAddButton, commentPinButton]) if (b) b.destroy();
     arrangeButton = cutButton = copyButton = pasteButton = deleteButton = presentTool = commentAddButton = commentPinButton = null;
-    if (wantPresent) presentTool = host.ui.toolbarButton({ id: 'present-tool', label: 'Present the frames', icon: 'play', iconOnly: true, on: Boolean(presenting), onClick: () => presentToggle() });
-    if (wantCopy) cutButton = host.ui.toolbarButton({ id: 'clip-cut', label: 'Cut', icon: 'scissors', iconOnly: true, onClick: () => { if (presenting) return; if (tool.id === 'area' && pictureArea) copyArea(true); else { copy({ cut: true }); writeClipLine(); } } });
-    if (wantCopy) copyButton = host.ui.toolbarButton({ id: 'clip-copy', label: 'Copy', icon: 'copy', iconOnly: true, onClick: () => { if (tool.id === 'area' && pictureArea) copyArea(false); else { copy(); writeClipLine(); } } });
-    if (wantPaste) pasteButton = host.ui.toolbarButton({ id: 'clip-paste', label: 'Paste', icon: 'paste', iconOnly: true, onClick: () => pasteButtonPress() });
-    if (wantDelete) deleteButton = host.ui.toolbarButton({ id: 'delete', label: 'Delete', icon: 'trash', iconOnly: true, onClick: () => removeMany([...sel]) });
-    if (wantArrange) arrangeButton = host.ui.toolbarButton({ id: 'arrange', label: 'Arrange', icon: 'arrows-left-right-to-line', iconOnly: true, onClick: (e) => arrangeMenu(toolbarAt(e)) });
-    if (wantCommentPin) commentPinButton = host.ui.toolbarButton({ id: 'comment-pin', label: 'Comment on a spot', icon: 'location-dot', iconOnly: true, on: pinning, onClick: () => pinMode(!pinning) });
-    if (wantCommentAdd) commentAddButton = host.ui.toolbarButton({ id: 'comment-add', label: 'Add comment', icon: 'comment-dots', iconOnly: true, onClick: () => { if (commenter) commenter.add(); } });
+    if (wantPresent) presentTool = toolHold.button({ id: 'present-tool', label: 'Present the frames', icon: 'play', iconOnly: true, on: Boolean(presenting), onClick: () => presentToggle() });
+    if (wantCopy) cutButton = toolHold.button({ id: 'clip-cut', label: 'Cut', icon: 'scissors', iconOnly: true, onClick: () => { if (presenting) return; if (tool.id === 'area' && pictureArea) copyArea(true); else { copy({ cut: true }); writeClipLine(); } } });
+    if (wantCopy) copyButton = toolHold.button({ id: 'clip-copy', label: 'Copy', icon: 'copy', iconOnly: true, onClick: () => { if (tool.id === 'area' && pictureArea) copyArea(false); else { copy(); writeClipLine(); } } });
+    if (wantPaste) pasteButton = toolHold.button({ id: 'clip-paste', label: 'Paste', icon: 'paste', iconOnly: true, onClick: () => pasteButtonPress() });
+    if (wantDelete) deleteButton = toolHold.button({ id: 'delete', label: 'Delete', icon: 'trash', iconOnly: true, onClick: () => removeMany([...sel]) });
+    if (wantArrange) arrangeButton = toolHold.button({ id: 'arrange', label: 'Arrange', icon: 'arrows-left-right-to-line', iconOnly: true, onClick: (e) => arrangeMenu(toolbarAt(e)) });
+    if (wantCommentPin) commentPinButton = toolHold.button({ id: 'comment-pin', label: 'Comment on a spot', icon: 'location-dot', iconOnly: true, on: pinning, onClick: () => pinMode(!pinning) });
+    if (wantCommentAdd) commentAddButton = toolHold.button({ id: 'comment-add', label: 'Add comment', icon: 'comment-dots', iconOnly: true, onClick: () => { if (commenter) commenter.add(); } });
   }
   // The Present button: start (or follow a presentation to everyone, when one runs and this person is not in it), or leave.
   function presentToggle() {
@@ -1253,7 +1257,7 @@
     boardAfterPointer();
   };
   const toolSwitch = SWITCH.filter(inSwitch).length > 1
-    ? host.ui.viewSwitch({ id: 'tool', label: 'Tools', value: tool.id, options: SWITCH.filter(inSwitch), onChange: pickTool })
+    ? toolHold.switch({ id: 'tool', label: 'Tools', value: tool.id, options: SWITCH.filter(inSwitch), onChange: pickTool })
     : null;
   // An apart tool's button, and its key or a mode's (the Hand's H), turn it on, and again off, back to the tool used before it.
   const goesBack = (t) => Boolean(t && (t.apart || t.mode));
@@ -1261,7 +1265,7 @@
   const toggleTool = (t) => setTool(tool === t ? toolBefore : t.id);
   const apartButtons = allowed.filter((t) => t.apart).map((t) => ({
     tool: t,
-    button: host.ui.toolbarButton({ id: `tool-${t.id}`, label: withKey(t.label, t.key.toUpperCase()), icon: t.icon, iconOnly: true, on: false, onClick: () => { toggleTool(t); boardAfterPointer(); } }),
+    button: toolHold.button({ id: `tool-${t.id}`, label: withKey(t.label, t.key.toUpperCase()), icon: t.icon, iconOnly: true, on: false, onClick: () => { toggleTool(t); boardAfterPointer(); } }),
   }));
   const showTool = () => {
     if (toolSwitch) toolSwitch.set(family || (SWITCH.some((o) => o.id === tool.id) ? tool.id : ''));
@@ -2389,8 +2393,8 @@
   }
 
   if (policy.canEdit) {
-    undoButton = host.ui.toolbarButton({ id: 'undo', label: withKey('Undo', `${MOD} Z`), icon: 'rotate-left', iconOnly: true, disabled: true, onClick: () => { undoRedo('undo'); if (!history.canUndo()) keepKeyboard(); } });
-    redoButton = host.ui.toolbarButton({ id: 'redo', label: withKey('Redo', `${MOD} Shift Z`), icon: 'rotate-right', iconOnly: true, disabled: true, onClick: () => { undoRedo('redo'); if (!history.canRedo()) keepKeyboard(); } });
+    undoButton = toolHold.button({ id: 'undo', label: withKey('Undo', `${MOD} Z`), icon: 'rotate-left', iconOnly: true, disabled: true, onClick: () => { undoRedo('undo'); if (!history.canUndo()) keepKeyboard(); } });
+    redoButton = toolHold.button({ id: 'redo', label: withKey('Redo', `${MOD} Shift Z`), icon: 'rotate-right', iconOnly: true, disabled: true, onClick: () => { undoRedo('redo'); if (!history.canRedo()) keepKeyboard(); } });
   }
 
   // Zoom is the window's, in the title bar: Zoom out and Zoom in as icons, and the magnifier's menu with the rest. Toolbar
@@ -2408,7 +2412,7 @@
       { id: 'actual', label: 'Actual size', icon: 'magnifying-glass', onClick: () => { if (!presenting) { renderer.reset(); updateStatus(); } } },
     ],
   });
-  host.toolbar.set([
+  toolHold.own([
     { type: 'button', id: 'zoom-out', title: withKey('Zoom out', '-'), icon: 'magnifying-glass-minus', placement: 'titlebar' },
     { type: 'button', id: 'zoom-in', title: withKey('Zoom in', '+'), icon: 'magnifying-glass-plus', placement: 'titlebar' },
     { type: 'button', id: 'zoom', title: 'Zoom', icon: 'up-right-and-down-left-from-center', placement: 'titlebar' },
@@ -2532,10 +2536,10 @@
   // and Grid are for everyone who can see the board (they only change the view); Snap is for editors.
   const overviewStore = () => window.localStorage;
   let overviewOn = wbOverviewLoad(overviewStore);
-  const overviewButton = host.ui.toolbarButton({ id: 'overview', label: 'Overview', icon: 'map', iconOnly: true, on: overviewOn, zone: 'end', onClick: () => toggleOverview() });
-  host.ui.toolbarButton({ id: 'grid', label: 'Grid', icon: 'table-cells', iconOnly: true, zone: 'end', onClick: () => { if (gridPop.hidden) openGrid(); else closeGrid(); } });
+  const overviewButton = toolHold.button({ id: 'overview', label: 'Overview', icon: 'map', iconOnly: true, on: overviewOn, zone: 'end', onClick: () => toggleOverview() });
+  toolHold.button({ id: 'grid', label: 'Grid', icon: 'table-cells', iconOnly: true, zone: 'end', onClick: () => { if (gridPop.hidden) openGrid(); else closeGrid(); } });
   if (policy.canEdit) {
-    const snapButton = host.ui.toolbarButton({
+    const snapButton = toolHold.button({
       id: 'snap', label: 'Snap to grid', icon: 'border-all', iconOnly: true, on: snapOn, zone: 'end',
       onClick: () => {
         snapOn = !snapOn;
@@ -2682,7 +2686,7 @@
     if (!timerHidden && timerDef.clock()) timerDef.clock().focus({ preventScroll: true });
   }
   const timerButton = policy.canEdit
-    ? host.ui.toolbarButton({ id: 'tool-timer', label: withKey('Timer', 'Y'), icon: 'stopwatch', iconOnly: true, on: false, onClick: () => toggleTimer(false) })
+    ? toolHold.button({ id: 'tool-timer', label: withKey('Timer', 'Y'), icon: 'stopwatch', iconOnly: true, on: false, onClick: () => toggleTimer(false) })
     : { set() {} };
   timerButton.set({ on: Boolean(timerDef.current()) && !timerHidden });
   timerDef.changed = () => timerButton.set({ on: Boolean(timerDef.current()) && !timerHidden });
@@ -3077,6 +3081,11 @@
   // a connector are picked).
   function setAdd() {
     if (!policy.canEdit || !host.add) return;
+    if (view === 'list') { // the + makes a board, not a block, while the list shows (and not in the trash's own view)
+      const can = wbCanCreateBoard(session.visible());
+      host.add.set(shows === 'deleted' ? [] : [{ id: 'new-board', label: 'New board', icon: 'plus', ...(can ? {} : { disabled: true, hint: `${WB_BOARD_MAX} boards at most` }) }]).catch(() => {});
+      return;
+    }
     addCanConnect = Boolean(pair());
     const shape = (id) => { const t = tools.get(id); return t ? [{ id, label: t.label, icon: t.icon, hint: t.key ? keyHint(t.key.toUpperCase()) : undefined }] : []; };
     host.add.set([
@@ -3105,6 +3114,7 @@
   if (policy.canEdit && host.add) {
     setAdd();
     host.on('add', ({ id }) => {
+      if (view === 'list') { if (id === 'new-board') newBoard().catch(() => {}); return; }
       if (presenting) return;
       if (id === 'paste') { paste(); return; }
       if (id === 'picture') { if (pictures) $('picker').click(); return; }
@@ -3129,6 +3139,7 @@
     if (statusFrame) return;
     statusFrame = requestAnimationFrame(() => {
       statusFrame = 0;
+      if (view === 'list') { if (host.status) host.status.set([]).catch(() => {}); return; } // the list has its own count
       const n = Math.max(0, board.size - [...drafts].filter((id) => board.has(id) && blockTypes.get(board.get(id).type) && !blockTypes.get(board.get(id).type).floating).length);
       const items = [{ text: n === 1 ? '1 block' : `${n} blocks`, icon: 'shapes' }];
       if (sel.size > 1) {
@@ -3335,9 +3346,11 @@
   // The title bar's menu: set again when the pointers entry changes.
   function setHeader() {
     if (!host.header) return;
+    if (view === 'list') { host.header.set([]).catch(() => {}); return; } // the list has no tools of the board's in the title bar
     const sel = selectOf();
     commentsHeadKey = commentsHeadNow();
     host.header.set([
+      { id: 'back', title: 'Back to all boards', icon: 'arrow-left', zone: 'start' }, // the title bar's leading slot, as Documents has it
       ...(sel.show ? [{ kind: 'select', id: 'boards-select', label: sel.label, title: 'Boards', items: selectItemsOf(sel) }] : []),
       ...(commentsHeadKey !== 'none' ? [{ id: 'comments', icon: 'comments', title: 'Comments', on: commentsHeadKey === 'on' }] : []),
       ...(policy.canEdit ? [{ id: 'background', icon: 'palette', title: 'Background colour…', overflow: true }] : []),
@@ -3350,6 +3363,7 @@
   }
   if (host.header) {
     host.on('header', (e) => {
+      if (e && e.id === 'back') { showList(); return; }
       if (e && e.id === 'boards-select') boardsPick(e.value);
       if (e && e.id === 'comments') { if (commenter && commentsOk && !presenting) commenter.toggle(commentObject()); }
       if (e && e.id === 'export') openExport();
@@ -3910,7 +3924,10 @@
     const what = wbPresentHear({ rec, fresh, me, mode, sending: false, left: shared.left, offered: Boolean(rec) && shared.offered === rec.presenter });
     if (!rec || !fresh) { shared.left = false; shared.offered = ''; }
     if (what === 'end') { stopPresenting('ended'); note(`${shared.name || 'The presenter'} stopped presenting.`); }
-    else if (what === 'follow') startFollow(rec);
+    else if (what === 'follow') {
+      if (view === 'list') { if (landingChance) showBoard().catch(() => {}); else rejoinShow(); return; } // only the page opening goes past the list; showBoard() follows
+      startFollow(rec);
+    }
     else if (what === 'update') { dimShow(); followFrame(); }
     else if (what === 'offer') { shared.offered = rec.presenter; note(`${rec.name} is presenting. Press Follow to join.`); }
     rejoinShow();
@@ -5125,12 +5142,14 @@
   // kept for the board that went are dropped (R2).
   function boardListChanged(list) {
     if (!started || list.some((b) => b.id === session.id)) return;
-    note('This board was deleted.');
-    useBoard(wbLanding(list, null)).catch(() => {}); // its kept writes go on (a trash keeps them; only a purge drops them)
+    const shownNow = view === 'board';
+    if (shownNow) note('This board was deleted.');
+    useBoard(wbLanding(list, null)).then(() => { if (shownNow && view === 'board') showList(); }).catch(() => {}); // its kept writes go on (a trash keeps them; only a purge drops them)
   }
 
-  // ---- the Boards… menu: new, rename, delete, deleted boards --------------------------------------------------------------
-  // Anyone who may edit does all of these. Records are written by this page only, through the list sync (session.saveRecord).
+  // ---- new, rename, delete and bring back a board ------------------------------------------------------------------------
+  // Anyone who may edit does all of these, from the list's "..." and the title bar's menu. Records are written by this page only,
+  // through the list sync (session.saveRecord). A record keeps who made the board (madeBy, madeByName): written once, here.
   const recordOf = (b) => session.records().find((r) => r.id === b.id) || b; // the implicit first board has none until it is written
   const iso = () => new Date().toISOString();
   async function newBoard() {
@@ -5142,55 +5161,48 @@
     if (!wbCanCreateBoard(list)) { note(`You can have ${WB_BOARD_MAX} boards at most.`); return; }
     if (wbBoardNameProblem(name, list)) { note(wbBoardNameProblem(name, list)); return; }
     const id = wbNewBoardId(Math.random, session.records().map((r) => r.id));
-    if (!session.saveRecord({ id, type: 'board-record', name: wbCleanBoardName(name), order: wbNextOrder(list), by: me, at: iso(), deleted: false, trashedAt: '' })) return;
-    await useBoard(id);
+    if (!session.saveRecord({ id, type: 'board-record', name: wbCleanBoardName(name), order: wbNextOrder(list), by: me, at: iso(), madeBy: me, madeByName: myName, deleted: false, trashedAt: '' })) return;
+    await showBoard(id);
   }
   // The shown board's name (the file name of Save as image and the title of a print): 'Board 1' for the implicit first.
   const activeBoardName = () => { const b = session.visible().find((r) => r.id === session.id); return b ? b.name : ''; };
-  async function renameBoard() {
+  async function renameBoard(id = session.id) {
     if (!policy.canEdit) return;
-    const cur = session.visible().find((b) => b.id === session.id);
+    const cur = session.visible().find((b) => b.id === id);
     if (!cur) return;
     const name = await host.ui.prompt({ title: 'Rename board', label: 'Name', value: cur.name, action: 'Rename', maxLength: WB_BOARD_NAME_MAX, validate: (v) => wbBoardNameProblem(v, session.visible(), cur.id) });
     if (name === null) return;
     const clean = wbCleanBoardName(name);
     if (!clean || clean === cur.name || wbBoardNameProblem(name, session.visible(), cur.id)) return;
     const base = recordOf(cur);
-    session.saveRecord({ id: base.id, type: 'board-record', name: clean, order: base.order, by: me, at: base.at || iso(), deleted: false, trashedAt: '' });
+    session.saveRecord({ ...base, name: clean, by: me, at: base.at || iso(), deleted: false, trashedAt: '' });
   }
-  async function deleteBoard() {
+  async function deleteBoard(id = session.id) {
     if (!policy.canEdit) return;
     const list = session.visible();
-    const cur = list.find((b) => b.id === session.id);
+    const cur = list.find((b) => b.id === id);
     if (!cur || list.length <= 1) return;
-    const n = board.all().length;
-    const yes = await host.ui.confirm({ title: 'Delete board?', message: `Board "${cur.name}" and its ${n === 1 ? '1 block' : `${n} blocks`} go to Deleted boards for ${WB_TRASH_DAYS} days.`, action: 'Delete', kind: 'destructive' });
-    if (!yes || session.id !== cur.id) return;
-    const next = session.visible().find((b) => b.id !== cur.id);
-    if (!next) return;
-    await useBoard(next.id); // the first board is shown, and what waited for this one is sent first
+    const known = id === session.id ? board.all().length : (stats.get(id) || {}).count;
+    const words = Number.isFinite(known) ? ` and its ${known === 1 ? '1 block' : `${known} blocks`}` : '';
+    const yes = await host.ui.confirm({ title: 'Delete board?', message: `Board "${cur.name}"${words} ${words ? 'go' : 'goes'} to Deleted boards for ${WB_TRASH_DAYS} days.`, action: 'Delete', kind: 'destructive' });
+    if (!yes) return;
+    if (id === session.id) { // the board loaded goes: another is loaded first (the one shown, or the one behind the list), and what waited for this one is sent first
+      const next = session.visible().find((b) => b.id !== cur.id);
+      if (!next) return;
+      await useBoard(next.id);
+    }
     const base = recordOf(cur);
-    session.saveRecord({ id: base.id, type: 'board-record', name: base.name, order: base.order, by: me, at: base.at || iso(), deleted: true, trashedAt: iso() });
+    session.saveRecord({ ...base, by: me, at: base.at || iso(), deleted: true, trashedAt: iso() });
     histories.drop(cur.id);
     note(`Board "${cur.name}" is in Deleted boards for ${WB_TRASH_DAYS} days.`);
   }
-  function deletedMenu(where) {
-    const gone = wbTrashedBoards(session.records(), Date.now());
-    host.menu.show({
-      id: 'boards-deleted',
-      ...where,
-      items: [{ heading: 'Deleted boards' }, ...(gone.length
-        ? gone.map((g) => ({ id: g.id, label: g.name, hint: wbDaysLeftWord(g.left), icon: 'trash-can-arrow-up', onClick: () => { restoreBoard(g); } }))
-        : [{ id: 'none', label: 'No deleted boards', disabled: true }])],
-    });
-  }
+  // Bring a board back from the trash (the list's Restore): to the list, with its name or, when that is taken, "<name> restored".
   async function restoreBoard(g) {
     if (!policy.canEdit) return;
     if (!wbCanCreateBoard(session.visible())) { note(`You can have ${WB_BOARD_MAX} boards at most. Delete one first.`); return; }
     const taken = wbBoardNameProblem(g.name, session.visible()) !== '';
     const name = taken ? wbCleanBoardName(`${g.name.slice(0, WB_BOARD_NAME_MAX - 9)} restored`) : g.name;
-    if (!session.saveRecord({ ...g.record, name, by: me, deleted: false, trashedAt: '' })) return;
-    await useBoard(g.id);
+    session.saveRecord({ ...g.record, name, by: me, deleted: false, trashedAt: '' });
   }
   // The purge of boards 7 days in the Deleted boards (lib-s createBoardPurge): from one page at a time, a few deletes every
   // 15 seconds, never the board shown. Only a page that may edit.
@@ -5203,10 +5215,118 @@
     setTimeout(run, 4000);
   }
 
+  // ---- the list of boards: what the Whiteboard opens on (plan-organise-objects.md) ------------------------------------------------
+  // The list is the SDK's host.ui.objectList: Organise, Sort by, Filters (with Show: Boards, Deleted boards, All) and search. A board
+  // is opened from it, and Back in the title bar returns. While it shows, the board stays loaded behind it (its syncs, history and
+  // presentation reading go on) but its tools, title bar items and comments column are away, and the board is hidden. What a switch
+  // of boards ends is ended when the list is shown: an edit, a stroke, presenting, the pointer.
+  let shows = 'live'; // Show: the boards (live), the deleted ones or all
+  const SHOWS = [{ id: 'live', label: 'Boards' }, { id: 'deleted', label: 'Deleted boards' }, { id: 'all', label: 'All' }];
+  const stats = new Map(); // board id -> { count, last }: how many blocks it holds and when one last changed (lib-s wbBoardStats)
+  const myName = (info.user && info.user.name) || 'Someone';
+  const whenWords = (iso) => { try { return new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }); } catch { return ''; } };
+  const boardsEl = $('boards');
+  const spanOf = (cls, text) => { const s = document.createElement('span'); s.className = cls; s.textContent = text; return s; };
+  const boardObjects = () => wbBoardObjects(session.records(), stats, Date.now(), policy.canEdit);
+  function drawRow(b, box, at) {
+    const words = b.trashed ? [`Deleted, ${wbDaysLeftWord(b.trashed.left)}`] : [wbBlocksWord(b.blocks), `Made by ${b.author}`, b.at ? `Changed ${whenWords(b.at)}` : ''];
+    box.append(spanOf('meta', words.filter(Boolean).join(' · ')));
+    if (b.trashed && policy.canEdit) {
+      const back = document.createElement('button');
+      back.type = 'button';
+      back.className = 'btn btn-small';
+      back.textContent = 'Restore';
+      back.addEventListener('click', () => { restoreBoard({ id: b.id, name: b.name, record: b.trashed.record }).catch(() => {}); });
+      at.end.append(back);
+    }
+  }
+  const boardMenu = (b) => (b.trashed || !policy.canEdit ? [] : [
+    { id: 'rename', label: 'Rename…', icon: 'pen', onClick: () => { renameBoard(b.id).catch(() => {}); } },
+    { id: 'delete', label: 'Delete…', icon: 'trash', ...(session.visible().length <= 1 ? { disabled: true, hint: 'The last board stays' } : {}), onClick: () => { deleteBoard(b.id).catch(() => {}); } },
+  ]);
+  const boardList = host.ui.objectList(boardsEl, {
+    label: 'board',
+    looks: ['list'], // thumbnails come with step 5 of the plan
+    groups: ['alpha', 'author', 'date'],
+    facts: (b) => ({ id: b.id, title: b.name, author: b.author, editedAt: b.at }),
+    filters: () => (policy.canEdit ? [{ id: 'show', label: 'Show', single: true, value: 'live', options: SHOWS.map((o) => ({ id: o.id, label: o.label, ...(o.id === 'live' ? {} : { count: wbTrashedBoards(session.records(), Date.now()).length }) })), test: (b, show) => show === 'all' || (show === 'deleted') === Boolean(b.trashed) }] : []),
+    row: drawRow,
+    menu: boardMenu,
+    canOpen: (b) => !b.trashed,
+    onOpen: (b) => { showBoard(b.id).catch(() => {}); },
+    empty: () => (shows === 'deleted' ? 'No deleted boards.' : 'No boards yet.'),
+    foot: () => `${WB_BOARD_MAX} boards at most in ${host.util.word('space', { a: true })}.`,
+    onChange: ({ filters }) => { shows = filters && filters.show ? filters.show : 'live'; setAdd(); },
+  });
+  boardList.show(false); // the board shows first: the list's own tools join the toolbar only while it is shown
+  const drawList = () => { if (view === 'list') boardList.set(boardObjects()); };
+  // The records changed (heard, or made here): the list is drawn again, and a board that has no count yet is read.
+  function listChanged() {
+    if (view !== 'list') return;
+    drawList();
+    setAdd();
+    if ([...session.visible(), ...wbTrashedBoards(session.records(), Date.now())].some((b) => !stats.has(b.id))) statsSoon();
+  }
+  // The counts and last changes come from the keys of each board's blocks. Read when the list is shown, and again a moment after a
+  // block of any board is heard to change while it is.
+  let statsTimer = 0;
+  async function loadStats() {
+    const ids = [...new Set([...session.visible(), ...wbTrashedBoards(session.records(), Date.now())].map((b) => b.id))];
+    await Promise.all(ids.map(async (id) => {
+      try { stats.set(id, wbBoardStats(await host.storage.list(wbBlockPrefix(id)))); } catch { /* the board shows no count until the next read */ }
+    }));
+    drawList();
+  }
+  const statsSoon = () => { if (!statsTimer) statsTimer = setTimeout(() => { statsTimer = 0; if (view === 'list') loadStats().catch(() => {}); }, 900); };
+  const heardBlock = (e) => view === 'list' && e && (typeof e.key === 'string' ? e.key.startsWith('block:') : Array.isArray(e.changes) && e.changes.some((c) => c && typeof c.key === 'string' && c.key.startsWith('block:')));
+  // Show the list: the board goes away without being left.
+  function showList() {
+    if (view === 'list') return;
+    if (presenting) stopPresenting(); else if (sender.active) stopSharing();
+    if (editing) { const e = editing; editing = null; e.finish(true); }
+    finishGesture();
+    liveLeave();
+    select(null);
+    closeFind({ quiet: true });
+    closeGrid();
+    session.flush(); // what waits is sent now
+    if (commenter && commenter.isOpen()) commenter.close().catch(() => {});
+    view = 'list';
+    $('app').dataset.view = 'list';
+    boardsEl.hidden = false;
+    toolHold.park();
+    boardList.show(true);
+    drawList();
+    setHeader();
+    setAdd();
+    updateStatus();
+    loadStats().catch(() => {});
+  }
+  // Show a board (the one given, else the one loaded): from a row, a link, a search result or the New board that was just made.
+  async function showBoard(id) {
+    if (id && id !== session.id) { if (!session.visible().some((b) => b.id === id)) return; await useBoard(id); }
+    if (view === 'board') return;
+    view = 'board';
+    $('app').dataset.view = 'board';
+    boardsEl.hidden = true;
+    boardList.show(false);
+    toolHold.resume();
+    try { localStorage.setItem(WB_BOARD_LAST(spaceId), session.id); } catch { /* not kept */ }
+    liveBoard();
+    setHeader();
+    setAdd();
+    commentsShow();
+    updateStatus();
+    if (!fitted && surface.clientWidth > 0) { fitted = true; renderer.fit(); }
+    applyShared(); // someone may be presenting on this board: followed, as on a switch of boards
+    surface.focus({ preventScroll: true });
+  }
+
   // ---- start ------------------------------------------------------------------------------------------------------------
-  host.on('change', (e) => { session.handle(e); hearShared(e); });
+  host.on('change', (e) => { session.handle(e); hearShared(e); if (heardBlock(e)) statsSoon(); });
   host.on('changes', (e) => {
     keepBackground(e); session.handleMany(e);
+    if (heardBlock(e)) statsSoon(); // the list's counts and change times follow what others do
     if (e && (!e.scope || e.scope === 'space')) { // a Clear takes the record with the rest, a put-back may bring it
       if (e.cleared || e.restored) loadShared(); else for (const c of Array.isArray(e.changes) ? e.changes : []) hearShared({ ...c, scope: e.scope });
     }
@@ -5223,7 +5343,6 @@
   commentsStart();
   session.replayOthers(); // R4: the kept writes of the other boards, each into its own board
   boardsDraw();
-  setHeader();
   purgeStart();
   // A dropped connection: read the board again when the live stream is back (the host's 'reconnected' event), when the
   // browser is back online, and when the page shows again after a while hidden.
@@ -5238,13 +5357,17 @@
   $('app').hidden = false;
   if (surface.clientWidth > 0) { fitted = true; renderer.fit(); }
   updateStatus();
+  // The Whiteboard opens on the list of boards (decision 5), with two ways past it: a link or a search result opens its board
+  // (below), and a presentation to everyone on the board this person used last opens that board, so nobody misses it.
+  showList();
+  landingChance = true;
+  loadShared().catch(() => {}).then(() => { landingChance = false; }); // someone may be presenting already
   // Another place asking to show one of this module's boards (a search result, a link): switch to it. A board this person cannot
   // see (not in the list) opens nothing and says nothing.
   if (host.objects && host.objects.onOpen) {
     host.objects.onOpen((ref) => {
       if (ref.module !== info.module.id || ref.kind !== 'board' || !session.visible().some((b) => b.id === ref.id)) return;
-      useBoard(ref.id).catch(() => {});
+      showBoard(ref.id).catch(() => {});
     });
   }
-  loadShared(); // someone may be presenting already: follow them
 })();

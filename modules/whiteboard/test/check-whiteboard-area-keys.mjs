@@ -67,6 +67,7 @@ try {
   for (const kv of cookie.split('; ')) { const i = kv.indexOf('='); await tab.cdp.send('Network.setCookie', { name: kv.slice(0, i), value: kv.slice(i + 1), url: server.base, httpOnly: true }, tab.sid); }
   await tab.cdp.send('Page.navigate', { url: `${server.base}/modules/whiteboard?space=${space}&popout=1` }, tab.sid);
   await tab.waitFor('#module-frame >>> .wb-block[data-id="p1"]');
+  await (await import('./lib/open-board.mjs')).openBoard(tab); // the page opens on the list of boards
   await sleep(1200);
   const Q = (sel) => `__q('#module-frame >>> ${sel}')`;
   await tab.eval(`(() => { window.__wbErrors = []; window.addEventListener('error', (e) => window.__wbErrors.push(e.message)); window.__clip = []; navigator.clipboard.write = async (items) => { for (const it of items) for (const t of it.types) { const b = await it.getType(t); const bm = await createImageBitmap(b); window.__clip.push({ type: t, w: bm.width, h: bm.height }); } }; return true; })()`);

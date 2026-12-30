@@ -57,7 +57,7 @@ const rec = (id, extra = {}) => ({ id, type: 'board-record', name: `Board ${id}`
   const c = L.wbCleanBoardRecord;
   const good = c(rec('b2'));
   ok(good && good.id === 'b2' && good.name === 'Board b2' && good.order === 1 && good.deleted === false && good.trashedAt === '' && good.type === 'board-record', 'a good record is kept as it is');
-  ok(same(Object.keys(good), ['id', 'type', 'name', 'order', 'by', 'at', 'deleted', 'trashedAt']), 'its fields are exactly these');
+  ok(same(Object.keys(good), ['id', 'type', 'name', 'order', 'by', 'at', 'madeBy', 'madeByName', 'deleted', 'trashedAt']), 'its fields are exactly these');
   const hostile = [null, undefined, 0, 'x', [], [rec('b2')], {}, rec('B2'), rec('b2:x'), rec(''), rec('a'.repeat(17)), rec('b 2'), rec('b2\n'), rec('__proto__'), rec('b2', { name: '' }), rec('b2', { name: '   ' }),
     rec('b2', { name: '\u0000\u0007' }), rec('b2', { name: 5 }), rec('b2', { name: null }), rec('b2', { order: NaN }), rec('b2', { order: Infinity }), rec('b2', { order: '1' }), rec('b2', { order: null }), rec('b2', { order: undefined })];
   ok(hostile.every((h) => c(h) === null), 'hostile records (not an object, a bad id, no name, a name of only controls, an order that is not a finite number) are null');

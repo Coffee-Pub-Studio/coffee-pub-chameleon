@@ -340,7 +340,8 @@
       const known = wbKnownBoardIds(records);
       const given = String(ctx.util.id());
       const id = WB_BOARD_ID_RE.test(given) && !known.has(given) ? given : wbNewBoardId(Math.random, known);
-      const rec = { id, type: 'board-record', name, order: wbNextOrder(list), ...wbActWho(ctx) };
+      const who = wbActWho(ctx);
+      const rec = { id, type: 'board-record', name, order: wbNextOrder(list), ...who, madeBy: who.by, madeByName: ctx.credit && typeof ctx.credit.name === 'string' ? ctx.credit.name : '' }; // the agent made it: it is the author
       return { writes: [{ key: `board:${id}`, value: rec }], ref: wbActRef(id, ctx), data: { note: `Added the board "${name}"`, board: id } };
     },
     // A board's new name, by the page's rules.

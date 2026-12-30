@@ -122,6 +122,8 @@ try {
   const tab = await open(1280);
   await tab.click('[data-layout-tab]', 'Work');
   await tab.waitFor('[data-module-root=whiteboard] >>> #board');
+  await tab.click('[data-module-root=whiteboard] >>> #boards .sdk-open'); // the page opens on the list of boards
+  await tab.waitFor('[data-module-root=whiteboard] >>> #app[data-view="board"]');
   await tab.waitFor('[data-module-root=vault] >>> .vt-row', 'Harbour.png');
   await sleep(1200);
   const board = await tab.rect('[data-module-root=whiteboard] >>> #board');
@@ -168,6 +170,8 @@ try {
   await tab.waitFor('[data-layout-tab]');
   await tab.click('[data-layout-tab]', 'Work');
   await tab.waitFor('[data-module-root=whiteboard] >>> .wb-block');
+  await tab.click('[data-module-root=whiteboard] >>> #boards .sdk-open'); // a reload opens on the list of boards again
+  await tab.waitFor('[data-module-root=whiteboard] >>> #app[data-view="board"]');
   await reseed(tab);
   check(await until(async () => (await blocks(tab)).some((x) => x.type === 'image' && x.loaded)), 'after a refresh the Vault picture is on the board and drawn again');
   check(await until(async () => (await blocks(tab)).some((x) => x.type === 'file' && /Booking\.pdf/.test(x.chip))), 'after a refresh the file card is on the board and shows the name again');
@@ -242,6 +246,8 @@ try {
     await sleep(600);
     await phone.click('[data-layout-tab=whiteboard]');
     await phone.waitFor('[data-module-root=whiteboard] >>> #board');
+    await phone.click('[data-module-root=whiteboard] >>> #boards .sdk-open'); // the page opens on the list of boards
+    await phone.waitFor('[data-module-root=whiteboard] >>> #app[data-view="board"]');
     await until(async () => (await blocks(phone)).length > 0);
     await sleep(1500);
     const before = (await blocks(phone)).filter((b) => b.type === 'image').length;

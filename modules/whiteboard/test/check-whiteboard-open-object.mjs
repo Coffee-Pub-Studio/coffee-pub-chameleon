@@ -25,7 +25,7 @@ test('the page opens its own board on host.objects.onOpen, only one it holds', (
   assert.ok(at > 0, 'onOpen is used');
   const body = page.slice(at, at + 400);
   assert.ok(body.includes('ref.module !== info.module.id') && body.includes("ref.kind !== 'board'"), 'own module and kind only');
-  assert.ok(body.includes('session.visible') && body.includes('useBoard(ref.id)'), 'a board not held opens nothing; one held is shown');
+  assert.ok(body.includes('session.visible') && body.includes('showBoard(ref.id)'), 'a board not held opens nothing; one held is shown');
   assert.ok(!/toast|note\(|showMsg/.test(body), 'no message when it cannot open');
 });
 test('onOpen is set after the page has started', () => {

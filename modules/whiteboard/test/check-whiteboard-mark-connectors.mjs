@@ -76,6 +76,7 @@ try {
   for (const kv of cookie.split('; ')) { const i2 = kv.indexOf('='); await tab.cdp.send('Network.setCookie', { name: kv.slice(0, i2), value: kv.slice(i2 + 1), url: server.base, httpOnly: true }, tab.sid); }
   await tab.cdp.send('Page.navigate', { url: `${server.base}/modules/whiteboard?space=${space}&popout=1` }, tab.sid);
   await tab.waitFor('#module-frame >>> .wb-block[data-id="c2"]');
+  await (await import('./lib/open-board.mjs')).openBoard(tab); // the page opens on the list of boards
   await sleep(1500);
   const Q = (sel) => `__q('#module-frame >>> ${sel}')`;
   await tab.eval(`(() => { window.__wbErrors = []; window.addEventListener('error', (e) => window.__wbErrors.push(e.message)); return true; })()`);

@@ -22,7 +22,8 @@
   the status line. The board's spoken help (its aria-label) is set by whiteboard.js, in the words of the device: the keys
   only where there is a keyboard.
 -->
-<div id="app" class="app sdk-slot" hidden>
+<div id="app" class="app sdk-slot" data-view="board" hidden>
+  <div id="boards" class="wb-boards" hidden></div>
   <div id="paint" class="wb-paint" role="group" aria-label="Colours and line width" hidden></div>
   <div id="board" class="board" tabindex="0" role="application" aria-roledescription="whiteboard" aria-label="Whiteboard">
     <div id="world" class="world">
