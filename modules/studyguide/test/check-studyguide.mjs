@@ -142,7 +142,7 @@ await test('createDeck with what it was made from: kept and linked when the aske
   assert.match((await both('createDeck', { title: 'Cells', content: PAIRS, source }, seeing({}))).refused, /can see here/);
 });
 
-const lib = new Function(`${library('studyguide').js}\nreturn { sgFirst, sgPictures, sgPicturesFit, sgEntries, SG_LIMITS, SG_KINDS, sgShuffle, sgOrder, sgNextAt, sgAnswered, sgShuffled, sgKnown, sgRun, sgRunOf, sgWritten, sgScore };`)();
+const lib = new Function(`${library('studyguide').js}\nreturn { sgFirst, sgPictures, sgPicturesFit, sgEntries, SG_LIMITS, SG_KINDS, sgShuffle, sgOrder, sgNextAt, sgAnswered, sgShuffled, sgKnown, sgRun, sgRunOf, sgWritten, sgScore, sgMissed, sgRetested };`)();
 const seeded = (seed) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; // the same "random" each time
 const sorted = (list) => [...list].sort();
 const wire = (v) => JSON.parse(JSON.stringify(v)); // as stored and read back
@@ -260,6 +260,22 @@ await test('the guards: who may approve, a taken test keeps its questions, resul
   assert.equal(checkDelete(guards, { key: 'test:t1', before: t, who: kid, read: read(taken) }).status, 403);
 });
 
+await test('retest missed: the last go\'s wrong ones, less those got right since; another go starts a fresh list', () => {
+  const questions = ['a', 'b', 'c', 'd'].map((id) => ({ id, ask: id, choices: ['x', 'y'], right: 0 }));
+  const ids = (list) => list.map((q) => q.id);
+  const last = { n: 'one', answers: [0, 1, 1, -1], score: 1, total: 4 };
+  assert.deepEqual(ids(lib.sgMissed(questions, last, undefined)), ['b', 'c', 'd'], 'a score from before there was a retest has a list too');
+  const kept = wire(lib.sgRetested(last, undefined, 'c'));
+  assert.deepEqual(kept, { attempt: 'one', right: ['c'] });
+  assert.deepEqual(ids(lib.sgMissed(questions, last, kept)), ['b', 'd'], 'one got right leaves; the others stay');
+  assert.deepEqual(lib.sgRetested(last, kept, 'c').right, ['c'], 'never twice');
+  assert.deepEqual(ids(lib.sgMissed(questions, last, ['b', 'd'].reduce((r, id) => lib.sgRetested(last, r, id), kept))), [], 'down to none');
+  const again = { n: 'two', answers: [0, 0, 1, 0] };
+  assert.deepEqual(ids(lib.sgMissed(questions, again, kept)), ['c'], 'finished again: what was right before does not count');
+  assert.deepEqual(lib.sgRetested(again, kept, 'c'), { attempt: 'two', right: ['c'] });
+  assert.deepEqual(lib.sgMissed(questions, undefined, kept), [], 'nothing before the first score');
+});
+
 await test('the guards: an unfinished run is its person\'s own and holds the test\'s questions until it goes', async () => {
   const m = JSON.parse(fs.readFileSync(new URL('../module.json', import.meta.url), 'utf8'));
   const guards = cleanGuards(m.guards, m.permissions.map((p) => p.key), Error);
@@ -276,6 +292,13 @@ await test('the guards: an unfinished run is its person\'s own and holds the tes
   assert.equal(put('run:t2:kid', null, run, kid, rows).status, 404, 'no run without its test');
   assert.equal(put('run:t1:kid', null, { ...run, position: 'x' }, kid, rows).status, 400);
   const going = { ...rows, 'run:t1:kid': run };
+  const back = { attempt: 'n1', right: ['q1'] };
+  assert.equal(put('retest:t1:kid', null, back, kid, rows).value.name, 'kid', 'what they got right since is theirs');
+  assert.equal(put('retest:t1:kid', null, back, mum, rows).status, 403, 'nobody else writes it');
+  assert.equal(put('retest:t1:kid', null, back, who('kid', 'view'), rows).status, 403, 'only with Study');
+  assert.equal(put('retest:t2:kid', null, back, kid, rows).status, 404, 'none without its test');
+  for (const bad of [{ right: ['q1'] }, { attempt: 'n1' }, { ...back, right: ['q1', 'q1'] }, { ...back, right: Array.from({ length: 251 }, (_, i) => `q${i}`) }]) assert.equal(put('retest:t1:kid', null, bad, kid, rows).status, 400);
+  assert.deepEqual(childrenOf(guards, 'test:t1', ['retest:t1:kid']), ['retest:t1:kid'], 'deleting a test takes it too');
   const edited = { ...t, questions: [{ ...t.questions[0], right: 1 }] };
   const refused = put('test:t1', t, edited, mum, going);
   assert.deepEqual([refused.status, refused.error], [403, "That already has answers, so questions can't be changed."]);

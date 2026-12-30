@@ -3,7 +3,8 @@
 //
 // Storage: `deck:<id>` and `test:<id>` are the two kinds; `progress:<deck>:<person>` is which pairs a person knows and their
 // place in the deck; `run:<test>:<person>` is a test they are partway through, removed when it is finished;
-// `attempt:<test>:<person>:<n>` is one finished go. Everyone who can see the module sees everyone's results.
+// `attempt:<test>:<person>:<n>` is one finished go; `retest:<test>:<person>` is which of its wrong questions they got right since.
+// Everyone who can see the module sees everyone's results.
 (async function () {
   'use strict';
 
@@ -63,6 +64,7 @@
   const progress = new Map(); // `${deck}:${person}` -> value
   const runs = new Map(); // `${test}:${person}` -> value
   const attempts = new Map(); // `${test}:${person}:${n}` -> value
+  const retests = new Map(); // `${test}:${person}` -> value
   const storeOf = (kind) => (kind === 'deck' ? decks : tests);
 
   let open = null; // { kind, id }
@@ -76,7 +78,7 @@
     const at = key.indexOf(':');
     const prefix = key.slice(0, at);
     const rest = key.slice(at + 1);
-    const map = { deck: decks, test: tests, progress, run: runs, attempt: attempts }[prefix];
+    const map = { deck: decks, test: tests, progress, run: runs, attempt: attempts, retest: retests }[prefix];
     if (!map) return false;
     if (deleted || !value) map.delete(rest);
     else map.set(rest, prefix === 'deck' || prefix === 'test' ? { value, version, updatedAt: updatedAt || new Date().toISOString() } : value); // just saved here: now
@@ -84,8 +86,8 @@
   }
   async function load() {
     const found = [];
-    for (const prefix of ['deck:', 'test:', 'progress:', 'run:', 'attempt:']) found.push(...await host.storage.list(prefix));
-    for (const map of [decks, tests, progress, runs, attempts]) map.clear();
+    for (const prefix of ['deck:', 'test:', 'progress:', 'run:', 'attempt:', 'retest:']) found.push(...await host.storage.list(prefix));
+    for (const map of [decks, tests, progress, runs, attempts, retests]) map.clear();
     for (const item of found) apply(item.key, item.value, item.version, false, item.updatedAt);
     for (const [key, value] of keeping) apply(key, value);
   }
@@ -151,7 +153,7 @@
   };
   const tagsOf = (v) => host.tags.known(v.tags || []); // a deleted tag is not shown
   const progressOf = (deckId) => progress.get(`${deckId}:${me}`);
-  const attemptsOf = (testId) => [...attempts].filter(([k]) => k.startsWith(`${testId}:`)).map(([k, v]) => ({ ...v, person: k.split(':')[1] }))
+  const attemptsOf = (testId) => [...attempts].filter(([k]) => k.startsWith(`${testId}:`)).map(([k, v]) => ({ ...v, person: k.split(':')[1], n: k.split(':')[2] }))
     .sort((a, b) => (b.at || 0) - (a.at || 0));
 
   // Why a test's questions cannot be changed now, or ''. The server holds it too (module.json's guards, `settled`).
@@ -161,6 +163,8 @@
     if ([...runs.keys()].some((k) => k.startsWith(`${testId}:`))) return 'Someone is partway through this test, so its questions stay as they are until they finish or start over.';
     return '';
   }
+  const lastOf = (testId) => attemptsOf(testId).find((a) => a.person === me);
+  const missedOf = (v) => sgMissed(v.questions, lastOf(v.id), retests.get(`${v.id}:${me}`));
   const runOf = (v) => sgRunOf(v.questions, runs.get(`${v.id}:${me}`));
 
   const cardWords = (n) => `${n} ${label('flashcard', { many: n !== 1 })}`;
@@ -189,7 +193,7 @@
     }
     const run = runOf(v);
     if (run) return `<span>Question ${run.position + 1} of ${v.questions.length}</span>${barHtml(run.answers.length, v.questions.length, `${v.title}, how far you are`)}`;
-    const last = attemptsOf(v.id).find((a) => a.person === me);
+    const last = lastOf(v.id);
     return last ? `${ic('circle-check')}<span>Last score ${last.score} of ${last.total}</span>` : '<span>Not started</span>';
   }
   // --- the list: the SDK's (host.ui.objectList), as in Documents -----------------
@@ -259,9 +263,12 @@
   function testStanding(v) {
     const total = v.questions.length;
     const run = runOf(v);
-    if (run) return standingHtml(`Question ${run.position + 1} of ${total}`, barHtml(run.answers.length, total, 'How far you are'), `You answered ${run.answers.length}. ${run.answers.length === 1 ? 'It is' : 'They are'} saved, so you can go on from any device.`, btnHtml('start', 'Continue', 'play', 'btn-primary') + btnHtml('over', 'Start over', 'rotate-left'));
-    const last = attemptsOf(v.id).find((a) => a.person === me);
-    return standingHtml(last ? `Last score ${last.score} of ${last.total}` : 'Not started', '', 'The questions and their choices are shuffled each time. Every answer is saved as you go.', btnHtml('start', 'Start', 'play', 'btn-primary'));
+    const missed = missedOf(v).length;
+    const retest = (role) => (missed ? btnHtml('retest', 'Retest missed', 'rotate', role) : '');
+    const look = missed ? `${missed} to look at again from your last score. ` : '';
+    if (run) return standingHtml(`Question ${run.position + 1} of ${total}`, barHtml(run.answers.length, total, 'How far you are'), `You answered ${run.answers.length}. ${run.answers.length === 1 ? 'It is' : 'They are'} saved, so you can go on from any device.${look ? ` ${look.trim()}` : ''}`, btnHtml('start', 'Continue', 'play', 'btn-primary') + retest('') + btnHtml('over', 'Start over', 'rotate-left'));
+    const last = lastOf(v.id);
+    return standingHtml(last ? `Last score ${last.score} of ${last.total}` : 'Not started', '', `${look}The questions and their choices are shuffled each time. Every answer is saved as you go.`, retest('btn-primary') + btnHtml('start', 'Start', 'play', missed ? '' : 'btn-primary'));
   }
   function testPage(v) {
     const day = (at) => new Date(at).toLocaleDateString([], { month: 'short', day: 'numeric' });
@@ -321,15 +328,23 @@
   const nextHtml = (words, ready) => `<button type="button" class="btn btn-primary" data-do="next"${ready ? '' : ' disabled'}><span>${words}</span>${ic('arrow-right')}</button>`;
 
   function studyTest(v) {
-    const { run } = session;
-    const total = v.questions.length;
+    const { run, retest } = session;
+    const total = run.order.length;
     const q = v.questions.find((x) => x.id === run.order[run.position]);
     const mine = run.answers[run.position];
-    return `<div class="study test">${topHtml(`Question ${run.position + 1} of ${total}`, v.title, run.answers.length, total)}
+    return `<div class="study test">${topHtml(retest ? `${total - run.position} to go` : `Question ${run.position + 1} of ${total}`, retest ? 'Retest missed' : v.title, run.answers.length, total)}
       ${paperHtml(q, run.choices[q.id], mine)}
       <div class="actions">${nextHtml(run.position === total - 1 ? 'Finish' : 'Next', mine !== undefined)}</div></div>`;
   }
 
+  // The end of a go over the missed ones: practice, so no score is kept.
+  function retestPage(v) {
+    const total = session.run.order.length;
+    const left = missedOf(v).length;
+    const buttons = left ? btnHtml('retest', 'Go again', 'rotate-right', 'btn-primary') : btnHtml('start', runOf(v) ? `Continue the ${label('test')}` : `Take the whole ${label('test')}`, 'play', 'btn-primary');
+    return `<article class="sheet page"><div class="outcome"><p class="score"><b>${session.got}</b> of ${total}</p><h1 class="title" tabindex="-1">${left ? 'Keep going' : 'Nothing left to look at again'}</h1><p>${session.got} right${left ? `, ${left} to look at again` : ''}. This was practice, so your scores stay as they are.</p></div>
+      <div class="actions">${buttons}${btnHtml('page', `Back to the ${label('test')}`, 'arrow-left')}</div></article>`;
+  }
   function resultPage(v) {
     const { run, score, best } = session;
     const total = v.questions.length;
@@ -340,7 +355,7 @@
     const words = `${score} right${wrong.length ? `, ${wrong.length} to look at again` : ''}.${best ? ' Your best so far.' : ''}`;
     return `<article class="sheet page"><div class="outcome"><p class="score"><b>${score}</b> of ${total}</p><h1 class="title" tabindex="-1">${title}</h1><p>${words}</p>
       <div class="strip" role="img" aria-label="${wrong.length ? `Wrong: ${wrong.length === 1 ? 'question' : 'questions'} ${wrong.map((x) => x.n).join(', ')}. The rest are right.` : 'All right.'}">${asked.map((x) => (x.mine === x.q.right ? `<span>${ic('check')}</span>` : `<span data-wrong>${ic('xmark')}</span>`)).join('')}</div></div>
-      <div class="actions">${btnHtml('start', 'Try again', 'rotate-right', 'btn-primary')}${btnHtml('page', `Back to the ${label('test')}`, 'arrow-left')}</div>
+      <div class="actions">${wrong.length ? btnHtml('retest', 'Retest missed', 'rotate', 'btn-primary') : ''}${btnHtml('start', 'Try again', 'rotate-right', wrong.length ? '' : 'btn-primary')}${btnHtml('page', `Back to the ${label('test')}`, 'arrow-left')}</div>
       ${wrong.length ? `<section class="part"><h2 class="h2">Look at these again</h2><ol class="wrong">${wrong.map(({ n, q, mine }) => `<li><p class="pair-front"><span class="num">${n}</span>${esc(q.ask)}</p><p class="yours">${ic('xmark')}<span><b>You chose</b> ${esc(q.choices[mine] || 'nothing')}</span></p><p class="correct">${ic('check')}<span><b>Right answer</b> ${esc(q.choices[q.right])}</span></p>${q.why ? `<p class="quiet">${esc(q.why)}</p>` : ''}</li>`).join('')}</ol></section>` : ''}</article>`;
   }
 
@@ -348,7 +363,8 @@
     const v = current().value;
     if (!session) return open.kind === 'deck' ? deckPage(v) : testPage(v);
     if (session.kind === 'deck') return studyDeck(v);
-    return session.done ? resultPage(v) : studyTest(v);
+    if (!session.done) return studyTest(v);
+    return session.retest ? retestPage(v) : resultPage(v);
   }
 
   // The host hands over a picture this module links (host.files.src). One that is gone or not theirs to see says so in its place.
@@ -546,7 +562,16 @@
     if (!x || x.value.draft || !canStudy) return;
     const v = x.value;
     if (open.kind === 'deck') session = { kind: 'deck', flipped: false };
-    else session = { kind: 'test', run: (!session && runOf(v)) || sgRun(v.questions) };
+    else session = { kind: 'test', run: ((!session || session.retest) && runOf(v)) || sgRun(v.questions) };
+    drawStudy();
+  }
+  // Only the questions still missed, once each. It has no place to continue from: each right answer is saved as it is given.
+  function retest() {
+    const x = current();
+    if (!x || x.value.draft || !canStudy || open.kind !== 'test') return;
+    const missed = missedOf(x.value);
+    if (!missed.length) return void toPage(); // got right on another device
+    session = { kind: 'test', retest: true, attempt: lastOf(x.value.id).n, run: sgRun(missed), got: 0 };
     drawStudy();
   }
   function drawStudy() {
@@ -624,11 +649,17 @@
     if (x && session?.kind === 'deck') return pickCard(x.value, choice);
     if (!x || session?.kind !== 'test' || session.done || session.run.answers[session.run.position] !== undefined) return;
     const { run } = session;
+    const q = x.value.questions.find((o) => o.id === run.order[run.position]);
     session.run = { ...run, answers: [...run.answers, choice], name: info.user.name };
-    keepOrSay(`run:${x.value.id}:${me}`, session.run);
+    if (!session.retest) keepOrSay(`run:${x.value.id}:${me}`, session.run);
+    else if (choice === q.right) {
+      session.got += 1;
+      const last = lastOf(x.value.id);
+      const key = `${x.value.id}:${me}`;
+      if (last && last.n === session.attempt) keepOrSay(`retest:${key}`, { ...sgRetested(last, retests.get(key), q.id), name: info.user.name }); // else the test was finished again elsewhere: that list is another
+    }
     render();
     focusOn('[data-do="next"]');
-    const q = x.value.questions.find((o) => o.id === run.order[run.position]);
     sayPicked(q, choice, q.why);
   }
   async function next() {
@@ -638,9 +669,13 @@
     const v = x.value;
     const { run } = session;
     say('');
-    if (run.position < v.questions.length - 1) {
+    if (run.position < run.order.length - 1) {
       session.run = { ...run, position: run.position + 1 };
-      keepOrSay(`run:${v.id}:${me}`, session.run);
+      if (!session.retest) keepOrSay(`run:${v.id}:${me}`, session.run);
+      return void drawStudy();
+    }
+    if (session.retest) {
+      session.done = true;
       return void drawStudy();
     }
     const answers = sgWritten(v.questions, run);
@@ -648,9 +683,10 @@
     const before = attemptsOf(v.id).filter((a) => a.person === me);
     const value = { answers, score, total: v.questions.length, at: Date.now(), name: info.user.name };
     session = { kind: 'test', run, done: true, score, best: before.length > 0 && before.every((a) => a.score < score) };
-    drawStudy();
     // The score first, then the run goes: if the score is not saved, the run is still there to finish.
-    if (!await keepOrSay(`attempt:${v.id}:${me}:${newId()}`, value)) return;
+    const saving = keepOrSay(`attempt:${v.id}:${me}:${newId()}`, value);
+    drawStudy();
+    if (!await saving) return;
     const kept = runs.get(`${v.id}:${me}`);
     if (!kept || kept.order.join() !== run.order.join()) return; // Try again was quicker: that is another run
     await keepOrSay(`run:${v.id}:${me}`, null);
@@ -913,6 +949,7 @@
 
   const DO = {
     start: study,
+    retest,
     shuffle,
     over: startOver,
     page: toPage,

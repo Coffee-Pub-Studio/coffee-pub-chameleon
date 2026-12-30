@@ -2,7 +2,7 @@
 
 **Audience:** a learner using Study Guide in a Coffee Pub Chameleon space, a parent or teacher who makes or approves what they study, and an owner setting it up.
 
-Study Guide helps someone learn with decks of flash cards and tests. You can write them yourself, or ask an agent such as Claude to make them from notes or a worksheet. This page describes version 0.2.9.
+Study Guide helps someone learn with decks of flash cards and tests. You can write them yourself, or ask an agent such as Claude to make them from notes or a worksheet. This page describes version 0.2.10.
 
 ## Set it up (owner)
 
@@ -100,11 +100,17 @@ On a keyboard, **Space** turns the flash card. Once it is turned, the right arro
 1. Choose a test, then **Start**. The questions and their choices are in a new order each time.
 2. Pick a choice. It says at once whether you were right and, if the test gives one, the reason. A pick can't be changed.
 3. Choose **Next**. On the last question, choose **Finish**.
-4. Read your score, and **Look at these again** for the ones you missed. **Try again** starts a new run.
+4. Read your score, and **Look at these again** for the ones you missed. **Retest missed** asks only those. **Try again** starts the whole test again.
 
 You can stop part-way. The test's page then has **Continue**, which takes you to the question you stopped on, on any device, and **Start over**, which asks first and clears the answers you gave. Finished scores always stay.
 
 On a keyboard, the arrows move between the choices, and **Space** or **Enter** picks one.
+
+### Go over what you missed
+
+Choose **Retest missed** on your result, or later on the test's page, which says how many are left. It asks each one once, and one you get right leaves the list. **Go again** asks what is still left. You can stop at any time, since every right answer is saved.
+
+This is practice: it never changes your scores. Finishing the whole test again makes a new list from that score.
 
 ## See how it is going
 
