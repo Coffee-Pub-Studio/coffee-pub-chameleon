@@ -67,23 +67,73 @@
     return raw.map((entry, i) => ({ id: newId(), ...k.read(entry, offset + i + 1) }));
   }
 
-  // The order a deck is studied in: what is still being learned first (longest ago first), then what was never seen, in the
-  // deck's order. What is known is left out, unless everything is wanted.
-  function sgQueue(pairs, progress, all) {
-    const seen = (progress && progress.pairs) || {};
-    const learning = [];
-    const fresh = [];
-    const known = [];
-    for (const p of pairs || []) {
-      const s = seen[p.id];
-      if (!s) fresh.push(p.id);
-      else if (s.known) known.push(p.id);
-      else learning.push(p.id);
+  // --- a person's own place (plan-study-guide.md, decisions 8 to 13) ---
+  // A deck's is in `progress:{deck}:{person}`: `pairs` (what they know), `order` (ids; absent when not shuffled) and `position`
+  // (where in that order they are). A test's is `run:{test}:{person}`: `order` (question ids), `choices` (for each question, the
+  // written places in the order shown), `answers` (written places, in the run's order) and `position`.
+
+  // The entries of `list` in a random order, as a new list.
+  function sgShuffle(list, random = Math.random) {
+    const out = list.slice();
+    for (let i = out.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(random() * (i + 1));
+      [out[i], out[j]] = [out[j], out[i]];
     }
-    learning.sort((a, b) => (seen[a].at || 0) - (seen[b].at || 0));
-    return all ? [...learning, ...fresh, ...known] : [...learning, ...fresh];
+    return out;
   }
+
+  // The ids of a deck in the order this person goes through them: their shuffled one (what is gone left out, what is new at the
+  // end), else as written.
+  function sgOrder(pairs, progress) {
+    const ids = (pairs || []).map((p) => p.id);
+    if (!progress || !Array.isArray(progress.order)) return ids;
+    const kept = [...new Set(progress.order)].filter((id) => ids.includes(id));
+    return [...kept, ...ids.filter((id) => !kept.includes(id))];
+  }
+  // The place of the next one this person does not know yet, from `from` on and round again; -1 when all are known.
+  function sgNextAt(order, progress, from) {
+    const seen = (progress && progress.pairs) || {};
+    const start = Number.isInteger(from) && from >= 0 && from < order.length ? from : 0;
+    for (let i = 0; i < order.length; i += 1) {
+      const at = (start + i) % order.length;
+      if (!(seen[order[at]] && seen[order[at]].known)) return at;
+    }
+    return -1;
+  }
+  // What is stored after an answer at place `at`: the mark, and the place of the next one.
+  function sgAnswered(pairs, progress, at, known, now) {
+    const order = sgOrder(pairs, progress);
+    const next = { ...(progress || {}), pairs: { ...((progress && progress.pairs) || {}), [order[at]]: { known, at: now } } };
+    return { ...next, position: Math.max(0, sgNextAt(order, next, at + 1)) };
+  }
+  // Shuffle and Shuffle again: a new order (never the one it was) from its start; what is known stays known.
+  function sgShuffled(pairs, progress, random) {
+    const was = sgOrder(pairs, progress);
+    const order = sgShuffle(was, random);
+    if (order.length > 1 && order.every((id, i) => id === was[i])) order.push(order.shift());
+    return { ...(progress || {}), pairs: (progress && progress.pairs) || {}, order, position: 0 };
+  }
+  // Start over: nothing is known. A shuffled deck gets a new order; one as written keeps nothing at all (null).
+  const sgOver = (pairs, progress, random) => (progress && Array.isArray(progress.order) ? sgShuffled(pairs, { order: progress.order }, random) : null);
+
   // How many of a deck's pairs this progress says are known.
   const sgKnown = (pairs, progress) => (pairs || []).filter((p) => progress && progress.pairs && progress.pairs[p.id] && progress.pairs[p.id].known).length;
 
   const sgScore = (questions, answers) => (questions || []).reduce((n, q, i) => n + (answers[i] === q.right ? 1 : 0), 0);
+
+  // One go at a test: its questions in a new order, and each one's choices too.
+  function sgRun(questions, random) {
+    const order = sgShuffle(questions.map((q) => q.id), random);
+    return { order, choices: Object.fromEntries(questions.map((q) => [q.id, sgShuffle(q.choices.map((c, i) => i), random)])), answers: [], position: 0 };
+  }
+  // A stored run that fits the test, or null: every question once, every choice once, and a place that is in it.
+  function sgRunOf(questions, run) {
+    if (!run || !Array.isArray(run.order) || !Array.isArray(run.answers) || run.order.length !== questions.length || new Set(run.order).size !== questions.length) return null;
+    const fits = questions.every((q) => {
+      const shown = run.choices && run.choices[q.id];
+      return run.order.includes(q.id) && Array.isArray(shown) && shown.length === q.choices.length && q.choices.every((c, i) => shown.includes(i));
+    });
+    return fits && Number.isInteger(run.position) && run.position >= 0 && run.position < questions.length && run.position <= run.answers.length ? run : null;
+  }
+  // A run's answers in the test's own order (what an attempt holds); -1 where there is none.
+  const sgWritten = (questions, run) => questions.map((q) => { const a = run.answers[run.order.indexOf(q.id)]; return a === undefined ? -1 : a; });

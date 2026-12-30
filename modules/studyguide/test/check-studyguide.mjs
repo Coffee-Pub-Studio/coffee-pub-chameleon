@@ -3,8 +3,10 @@
  * check-studyguide.mjs -- Study Guide's rules and its actions (documentation/plans/plan-study-guide.md, step 1), run through
  * the server's runner and the SDK's page adapter (tools/module-actions-harness.mjs): the limits, cut JSON refused, an
  * agent's work a draft with `approveFirst` on and live with it off, a waiting draft still waiting after the switch goes off,
- * no adding to what a person approved, the study order; and the server's guards on the manifest (who may approve, a test
- * that was taken keeps its questions, results written only by their learner); and the size of both, 250 entries: taken, 251
+ * no adding to what a person approved; a person's place in a deck (as written, shuffled, continued, started over) and a run of
+ * a test; and the server's guards on the manifest (who may approve, a test
+ * that was taken keeps its questions, results and runs written only by their learner, a run
+ * holding the test's questions); and the size of both, 250 entries: taken, 251
  * refused, added to up to the cap, and stored and read back whole (server/module-data.js). Exits 1 on failure.
  */
 import assert from 'node:assert/strict';
@@ -78,12 +80,75 @@ await test('addPairs: its own draft; not after a person approved; not another\'s
   assert.match((await add({ ...deck, byKey: 'ann' })).refused, /what you made/);
 });
 
-await test('the study order: still learning first, then unseen; known left out', async () => {
-  const sgQueue = new Function(`${library('studyguide').js}\nreturn sgQueue;`)();
-  const pairs = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }];
-  const progress = { pairs: { a: { known: true, at: 1 }, c: { known: false, at: 5 }, d: { known: false, at: 2 } } };
-  assert.deepEqual(sgQueue(pairs, progress), ['d', 'c', 'b']);
-  assert.deepEqual(sgQueue(pairs, progress, true), ['d', 'c', 'b', 'a']);
+const lib = new Function(`${library('studyguide').js}\nreturn { sgEntries, SG_LIMITS, SG_KINDS, sgShuffle, sgOrder, sgNextAt, sgAnswered, sgShuffled, sgOver, sgKnown, sgRun, sgRunOf, sgWritten, sgScore };`)();
+const seeded = (seed) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; // the same "random" each time
+const sorted = (list) => [...list].sort();
+const wire = (v) => JSON.parse(JSON.stringify(v)); // as stored and read back
+const PAIRS5 = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, front: id, back: id }));
+
+await test('a deck as written: from the first, on to the next not known, round again until all are', async () => {
+  let mine;
+  const at = () => lib.sgNextAt(lib.sgOrder(PAIRS5, mine), mine, mine ? mine.position : 0);
+  const seen = [];
+  for (const known of [true, false, true, true, true, false, true]) {
+    seen.push(PAIRS5[at()].id);
+    mine = wire(lib.sgAnswered(PAIRS5, mine, at(), known, 1));
+  }
+  assert.deepEqual(seen, ['a', 'b', 'c', 'd', 'e', 'b', 'b'], 'the one still being learned comes round again until it is known');
+  assert.equal(at(), -1);
+  assert.equal(lib.sgKnown(PAIRS5, mine), 5);
+  assert.equal(mine.order, undefined, 'no order is kept for a deck nobody shuffled');
+});
+
+await test('Continue lands on the one stopped on; a deck changed since still opens', async () => {
+  const mine = wire(lib.sgAnswered(PAIRS5, lib.sgAnswered(PAIRS5, null, 0, true, 1), 1, false, 2));
+  assert.equal(mine.position, 2);
+  assert.equal(lib.sgNextAt(lib.sgOrder(PAIRS5, mine), mine, mine.position), 2);
+  assert.equal(lib.sgNextAt(['a'], { pairs: {} }, 9), 0, 'a place past the end starts at the beginning');
+  assert.deepEqual(lib.sgOrder([{ id: 'c' }, { id: 'n' }, { id: 'a' }], { order: ['b', 'a', 'c'] }), ['a', 'c', 'n'], 'what is gone is left out and what is new comes last');
+  assert.equal(lib.sgNextAt(['a', 'b'], { pairs: { a: { known: true, at: 1 } } }, undefined), 1, 'marks with no place kept start at the first not known');
+});
+
+await test('Shuffle: every one once, never the order it was, kept on Continue, the marks and the deck untouched', async () => {
+  const before = wire(PAIRS5);
+  const one = wire(lib.sgShuffled(PAIRS5, { pairs: { b: { known: true, at: 1 } }, position: 3 }, seeded(7)));
+  assert.deepEqual(sorted(one.order), ['a', 'b', 'c', 'd', 'e']);
+  assert.deepEqual([one.position, one.pairs.b.known], [0, true]);
+  for (let seed = 1; seed < 40; seed += 1) assert.notDeepEqual(lib.sgShuffled(PAIRS5.slice(0, 2), one, seeded(seed)).order, lib.sgOrder(PAIRS5.slice(0, 2), one), 'even two trade places');
+  const at = lib.sgNextAt(one.order, one, one.position);
+  const on = wire(lib.sgAnswered(PAIRS5, one, at, false, 2));
+  assert.deepEqual(on.order, one.order, 'an answer keeps the order');
+  assert.notDeepEqual(lib.sgShuffled(PAIRS5, on, seeded(9)).order, on.order, 'Shuffle again makes a new one');
+  assert.deepEqual(PAIRS5, before, 'the deck is as it was');
+});
+
+await test('Start over in a deck: nothing known; a shuffled one gets a new order, one as written keeps no record', async () => {
+  const mine = lib.sgShuffled(PAIRS5, { pairs: { b: { known: true, at: 1 } } }, seeded(3));
+  const over = lib.sgOver(PAIRS5, mine, seeded(5));
+  assert.deepEqual([over.pairs, over.position], [{}, 0]);
+  assert.deepEqual(sorted(over.order), ['a', 'b', 'c', 'd', 'e']);
+  assert.notDeepEqual(over.order, mine.order);
+  assert.equal(lib.sgOver(PAIRS5, { pairs: { b: { known: true, at: 1 } }, position: 2 }), null);
+});
+
+await test('a test run: questions and choices shuffled each time, kept, and scored in the test\'s own order', async () => {
+  const questions = Array.from({ length: 6 }, (_, i) => ({ id: `q${i}`, ask: 'a', choices: ['x', 'y', 'z'], right: i % 3 })); // three choices, as the driver's test
+  const run = lib.sgRun(questions, seeded(11));
+  assert.deepEqual(sorted(run.order), questions.map((q) => q.id));
+  for (const q of questions) assert.deepEqual(sorted(run.choices[q.id]), [0, 1, 2]);
+  assert.notDeepEqual(lib.sgRun(questions, seeded(12)).order, run.order, 'a new run is another order');
+  const firsts = new Set(Array.from({ length: 40 }, (_, i) => lib.sgRun([{ id: 'q', choices: ['x', 'y'] }], seeded((i + 1) * 40009033)).choices.q[0]));
+  assert.equal(firsts.size, 2, 'two choices are sometimes as written and sometimes not');
+  const part = { ...run, answers: [0, 1], position: 2 };
+  assert.deepEqual(lib.sgRunOf(questions, wire(part)), part, 'read back as it was left');
+  assert.equal(lib.sgRunOf(questions.slice(1), part), null, 'a run of another set of questions is not taken up');
+  assert.equal(lib.sgRunOf(questions, { ...part, position: 4 }), null, 'nor one past its answers');
+  assert.equal(lib.sgRunOf(questions, undefined), null);
+  const all = { ...run, answers: run.order.map((id, i) => (i === 2 ? (questions.find((q) => q.id === id).right + 1) % 3 : questions.find((q) => q.id === id).right)), position: 5 };
+  const written = lib.sgWritten(questions, all);
+  assert.equal(lib.sgScore(questions, written), 5);
+  assert.equal(questions.findIndex((q, i) => written[i] !== q.right), questions.findIndex((q) => q.id === run.order[2]), 'the wrong one is the third asked');
+  assert.equal(lib.sgWritten(questions, part).filter((x) => x === -1).length, 4);
 });
 
 await test('the guards: who may approve, a taken test keeps its questions, results are the learner\'s', async () => {
@@ -107,11 +172,36 @@ await test('the guards: who may approve, a taken test keeps its questions, resul
   assert.equal(checkDelete(guards, { key: 'test:t1', before: t, who: kid, read: read(taken) }).status, 403);
 });
 
+await test('the guards: an unfinished run is its person\'s own and holds the test\'s questions until it goes', async () => {
+  const m = JSON.parse(fs.readFileSync(new URL('../module.json', import.meta.url), 'utf8'));
+  const guards = cleanGuards(m.guards, m.permissions.map((p) => p.key), Error);
+  const who = (key, ...perms) => ({ key, name: key, can: (p) => perms.includes(p), owner: false });
+  const kid = who('kid', 'view', 'study', 'create');
+  const mum = who('mum', 'view', 'study', 'create', 'approve');
+  const t = { id: 't1', title: 'T', questions: [{ id: 'q1', ask: 'a', choices: ['x', 'y'], right: 0 }], draft: false, byKey: 'mum', by: 'mum' };
+  const run = { order: ['q1'], choices: { q1: [1, 0] }, answers: [1], position: 0 };
+  const put = (key, before, value, asWho, rows) => checkPut(guards, { key, before, value, who: asWho, read: (k) => rows[k] ?? null, keys: () => Object.keys(rows) });
+  const rows = { 'test:t1': t };
+  assert.equal(put('run:t1:kid', null, run, kid, rows).value.name, 'kid', 'the learner saves theirs, in their own name');
+  assert.equal(put('run:t1:kid', null, run, mum, rows).status, 403, 'nobody else writes it');
+  assert.equal(put('run:t1:kid', null, run, who('kid', 'view'), rows).status, 403, 'only with Study');
+  assert.equal(put('run:t2:kid', null, run, kid, rows).status, 404, 'no run without its test');
+  assert.equal(put('run:t1:kid', null, { ...run, position: 'x' }, kid, rows).status, 400);
+  const going = { ...rows, 'run:t1:kid': run };
+  const edited = { ...t, questions: [{ ...t.questions[0], right: 1 }] };
+  const refused = put('test:t1', t, edited, mum, going);
+  assert.deepEqual([refused.status, refused.error], [403, "That already has answers, so questions can't be changed."]);
+  assert.ok(put('test:t1', t, { ...t, title: 'New name' }, mum, going).value, 'its title still changes');
+  assert.ok(put('test:t1', t, edited, mum, rows).value, 'and its questions, once the run is gone');
+  assert.equal(checkDelete(guards, { key: 'run:t1:kid', before: run, who: mum, read: (k) => going[k] ?? null }).status, 403, 'only its person starts over');
+  assert.equal(checkDelete(guards, { key: 'run:t1:kid', before: run, who: kid, read: (k) => going[k] ?? null }), null);
+  assert.deepEqual(childrenOf(guards, 'test:t1', Object.keys(going)), ['run:t1:kid'], 'deleting a test takes its runs');
+});
+
 // Lists at the size a real one has, or as `o` says (the field limits).
 const cards = (count, o = {}) => Array.from({ length: count }, (_, i) => ({ front: `Card ${i} `.padEnd(o.front || 60, 'f'), back: `Back ${i} `.padEnd(o.back || 120, 'b') }));
 const asks = (count, o = {}) => Array.from({ length: count }, (_, i) => ({ ask: `Question ${i} `.padEnd(o.ask || 90, 'q'), choices: Array.from({ length: o.choices || 3 }, (__, c) => `Choice ${c} `.padEnd(o.choice || 35, 'c')), right: i % 2, why: 'Because '.padEnd(o.why || 60, 'w') }));
 const withIds = (list) => list.map((e, i) => ({ id: `e${i}`, ...e }));
-const lib = new Function(`${library('studyguide').js}\nreturn { sgEntries, SG_LIMITS, SG_KINDS };`)();
 
 await test('250 at most: a whole list from the form and from an agent, one more refused', async () => {
   let ids = 0;
@@ -157,14 +247,15 @@ await test('the server keeps 250 and refuses 251: the guards, then the store, re
       'deck:d1': deck('d1', cards(250)), 'test:t1': quiz('t1', asks(250)),
       'deck:d2': deck('d2', cards(250, { front: lib.SG_LIMITS.front, back: lib.SG_LIMITS.back })), 'test:t2': quiz('t2', asks(250, most)),
       'attempt:t1:kid1:a': { answers: Array.from({ length: 250 }, () => 1), score: 250, total: 250, at: 1 },
-      'progress:d1:kid1': { pairs: Object.fromEntries(Array.from({ length: 250 }, (_, i) => [`e${i}`, { known: true, at: 1767000000000 }])) },
+      'progress:d1:kid1': { pairs: Object.fromEntries(Array.from({ length: 250 }, (_, i) => [`e${i}`, { known: true, at: 1767000000000 }])), order: lib.sgShuffle(Array.from({ length: 250 }, (_, i) => `e${i}`)), position: 249 },
+      'run:t1:kid1': { ...lib.sgRun(withIds(asks(250))), answers: Array.from({ length: 250 }, () => 1), position: 249 },
     };
     for (const [key, value] of Object.entries(kept)) assert.ok(put(key, value).item, `${key} is kept`);
     assert.ok(JSON.stringify(kept['test:t1']).length > 60 * 1024, 'a usual test of 250 is past the old 60 KB');
     const fresh = new ModuleData(dir);
     for (const [key, value] of Object.entries(kept)) {
       const back = fresh.get(...where, key).value;
-      for (const k of ['pairs', 'questions', 'answers', 'score', 'total']) assert.deepEqual(back[k], value[k], `${key} ${k} back as it went`);
+      for (const k of ['pairs', 'questions', 'answers', 'score', 'total', 'order', 'position', 'choices']) assert.deepEqual(back[k], value[k], `${key} ${k} back as it went`);
     }
     assert.match(put('deck:d3', deck('d3', cards(251))).error, /at most 250 entries/);
     assert.match(put('test:t3', quiz('t3', asks(251))).error, /at most 250 entries/);

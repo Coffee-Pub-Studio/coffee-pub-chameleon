@@ -63,6 +63,7 @@ One entry each in `proposed-families.json`, in the order they are drawn.
 - `toasts`: Toasts and banners
 - `modulechrome`: Module window
 - `chat`: Chat (laid out as "Page", option B of `options-chat-layout.html`, chosen by Thomas on 2026-12-28)
+- `studyguide`: Study Guide (laid out as "Page", option B of `options-study-guide.html`, with option C's answer side, chosen by Thomas on 2026-12-30); drawn with the module's own stylesheet
 - `journey`: Journey bar
 - `tabbar`: Phone bottom bar
 - `links`: Links

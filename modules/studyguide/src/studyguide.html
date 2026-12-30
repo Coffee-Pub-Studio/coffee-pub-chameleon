@@ -11,10 +11,9 @@
 <body>
 <div id="app" class="app sdk-slot" hidden>
   <p class="sdk-form-error" id="note" role="alert" hidden></p>
-  <div id="split" class="split">
-    <nav id="list" class="list" aria-label="Decks and tests"></nav>
-    <main id="open" class="open"></main>
-  </div>
+  <!-- One view at a time: every deck and test, one of them as a page, or studying it (studyguide.js draws them). -->
+  <main id="view" class="view"></main>
+  <p id="said" class="said-aloud" role="status"></p>
 
   <dialog id="editor" class="sdk-editor">
     <form id="form" class="sdk-form">
