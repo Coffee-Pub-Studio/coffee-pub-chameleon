@@ -20,22 +20,23 @@
 .sheet { display: flex; flex-direction: column; padding: var(--space-6) var(--space-8) var(--space-8); border-radius: var(--radius-medium); background: var(--surface-panel); box-shadow: 0 0 0 1px var(--edge-hairline), var(--shadow-1); }
 .view > .page { flex-grow: 0; gap: var(--space-7); }
 
-/* the list: a line for each deck and test */
-.group + .group { margin-top: var(--space-6); }
-.lines { margin-inline: calc(-1 * var(--space-3)); }
-.line { display: grid; grid-template-columns: 20px minmax(0, 1fr) 168px; gap: var(--space-1) var(--space-3); width: 100%; min-height: 56px; padding: var(--space-2) var(--space-3); border: 0; border-radius: var(--radius-small); background: none; cursor: pointer; }
-.line + .line::before { content: ""; position: absolute; inset: 0 var(--space-3) auto; border-top: 1px solid var(--edge-hairline); }
-.line:hover { background: var(--fill-hover); }
-.line:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
-.line > .ic { color: var(--text-muted); }
-.line-title { overflow-wrap: anywhere; white-space: normal; font-size: var(--text-16); font-weight: var(--weight-strong); line-height: var(--leading-section); }
-.line-sub { font-size: var(--text-13); line-height: var(--leading-body); }
+/* the list is the shared one (host.ui.objectList); these are the words, how far the person is, and the picture of a thumbnail */
+.about { display: flex; align-items: flex-start; gap: var(--space-1) var(--space-3); min-width: 0; }
+.says { display: flex; flex: 1; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.line-sub { display: flex; align-items: center; gap: var(--space-1); color: var(--text-muted); font-size: var(--text-13); overflow-wrap: anywhere; }
+.about > .state { flex: none; width: 168px; }
+.sdk-object-thumb .about { flex: 1; flex-direction: column; }
+.sdk-object-thumb .says { flex: none; }
+.sdk-object-thumb .about > .state { width: 100%; margin-top: auto; }
+.first { display: flex; flex-direction: column; justify-content: center; gap: var(--space-2); height: 11rem; padding: var(--space-3); border: 1px solid var(--edge-hairline); border-radius: var(--radius-small); background: var(--surface-page); overflow: hidden; text-align: center; }
+.first p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; font-family: var(--font-display); font-size: var(--text-16); line-height: var(--leading-section); overflow-wrap: anywhere; }
+.first .pic + p { flex: none; -webkit-line-clamp: 2; }
+.pic-first { flex: 1; min-height: 0; }
 .state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); color: var(--text-muted); font-size: var(--text-13); }
 .state > .ic, .mark[data-known] .ic { color: var(--status-ok-mark); }
 
 /* the tags of a deck or test, in its line and on its page */
 .tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
-.line .tags { margin-top: var(--space-1); }
 .tags:empty { display: none; }
 .tag-anchor { position: fixed; width: 1px; height: 1px; pointer-events: none; }
 
@@ -127,8 +128,8 @@
 
 @container study (max-width: 599px) {
   .sheet { padding: var(--space-4); }
-  .line { grid-template-columns: 20px minmax(0, 1fr); padding-block: var(--space-3); }
-  .line > .state { grid-column: 2; }
+  .about { flex-direction: column; }
+  .about > .state { width: 100%; }
   .title { font-size: var(--text-28); }
   .standing { flex-direction: column; align-items: stretch; }
   .actions .btn { flex: 1 1 auto; }

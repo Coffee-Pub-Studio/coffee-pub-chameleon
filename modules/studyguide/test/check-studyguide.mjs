@@ -142,7 +142,7 @@ await test('createDeck with what it was made from: kept and linked when the aske
   assert.match((await both('createDeck', { title: 'Cells', content: PAIRS, source }, seeing({}))).refused, /can see here/);
 });
 
-const lib = new Function(`${library('studyguide').js}\nreturn { sgPictures, sgPicturesFit, sgEntries, SG_LIMITS, SG_KINDS, sgShuffle, sgOrder, sgNextAt, sgAnswered, sgShuffled, sgKnown, sgRun, sgRunOf, sgWritten, sgScore };`)();
+const lib = new Function(`${library('studyguide').js}\nreturn { sgFirst, sgPictures, sgPicturesFit, sgEntries, SG_LIMITS, SG_KINDS, sgShuffle, sgOrder, sgNextAt, sgAnswered, sgShuffled, sgKnown, sgRun, sgRunOf, sgWritten, sgScore };`)();
 const seeded = (seed) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; // the same "random" each time
 const sorted = (list) => [...list].sort();
 const wire = (v) => JSON.parse(JSON.stringify(v)); // as stored and read back
@@ -178,6 +178,13 @@ await test('styles: none is two sides of words, a picture needs one, an unknown 
   const pics = Array.from({ length: 250 }, (_, i) => ({ picture: { module: 'vault', id: `f${i}` } }));
   lib.sgPicturesFit([...pics, pics[0]], null);
   assert.throws(() => lib.sgPicturesFit(pics, { id: 'n1' }), /249 different/, 'what it was made from takes one of the 250 links');
+});
+
+await test('a thumbnail shows the first front or question in the written order, never an answer, a choice or which one is right', () => {
+  const pic = { module: 'vault', id: 'f1' };
+  assert.deepEqual(lib.sgFirst('deck', { pairs: [{ id: 'a', style: 'choice', front: 'Red?', choices: ['Stop', 'Go'], right: 0, back: 'Because', picture: pic }, { id: 'b', front: 'x', back: 'y' }] }), { picture: pic, words: 'Red?' });
+  assert.deepEqual(lib.sgFirst('test', { questions: [{ id: 'a', ask: 'Go?', choices: ['Yes', 'No'], right: 1, why: 'w' }] }), { picture: null, words: 'Go?' });
+  assert.deepEqual(lib.sgFirst('deck', { pairs: [] }), { picture: null, words: '' });
 });
 
 await test('Continue lands on the one stopped on; a deck changed since still opens', async () => {

@@ -36,6 +36,12 @@
   // place of the `right` one, as a test's question has them; its back is why, and optional, and it may have a picture too.
   const sgPictureOf = (v) => (v && /^[a-z][a-z0-9-]{1,31}$/.test(v.module) && /^[A-Za-z0-9_-]{1,64}$/.test(v.id) ? { module: v.module, id: v.id } : null);
   const sgPointer = (picture, space) => ({ module: picture.module, kind: 'file', id: picture.id, scope: 'space', space });
+  // What a thumbnail shows: the front of a deck's first flash card, or a test's first question, in the written order. Never an answer or a choice.
+  function sgFirst(kind, v) {
+    const first = (v[SG_KINDS[kind].list] || [])[0] || {};
+    return kind === 'deck' ? { picture: sgPictureOf(first.picture), words: first.front || '' } : { picture: null, words: first.ask || '' };
+  }
+
   // The different pictures of a deck, each once.
   const sgPictures = (pairs) => [...new Map((pairs || []).map((p) => sgPictureOf(p.picture)).filter(Boolean).map((p) => [`${p.module}|${p.id}`, p])).values()];
   // A deck is linked to its pictures and to what it was made from, and one object holds so many links.

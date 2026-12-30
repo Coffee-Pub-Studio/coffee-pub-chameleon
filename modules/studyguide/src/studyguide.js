@@ -54,7 +54,7 @@
 
   // The page's icons, fetched once as inline SVG since it builds its markup from strings.
   const icons = new Map();
-  await Promise.all(['clone', 'list-check', 'circle-check', 'circle-half-stroke', 'circle-xmark', 'play', 'shuffle', 'rotate', 'rotate-left', 'rotate-right', 'check', 'xmark', 'arrow-right', 'arrow-left', 'pen', 'trash', 'magnifying-glass', 'graduation-cap', 'image']
+  await Promise.all(['clone', 'list-check', 'circle-check', 'circle-half-stroke', 'circle-xmark', 'play', 'shuffle', 'rotate', 'rotate-left', 'rotate-right', 'check', 'xmark', 'arrow-right', 'arrow-left', 'pen', 'trash', 'image']
     .map((name) => host.ui.icon(name).then((svg) => icons.set(name, svg)).catch(() => {})));
   const ic = (name) => `<span class="ic" aria-hidden="true">${icons.get(name) || ''}</span>`;
 
@@ -69,27 +69,24 @@
   // Studying, else the open one's page: { kind: 'deck', id, flipped, shown, picked } or { kind: 'test', run }, and once finished
   // { kind: 'test', run, done, score, best }.
   let session = null;
-  let show = 'all'; // all, deck or test
-  let find = '';
-  let tagged = []; // the tags chosen in the toolbar's Filters
 
   // --- storage ----------------------------------------------------------------
 
-  function apply(key, value, version, deleted) {
+  function apply(key, value, version, deleted, updatedAt) {
     const at = key.indexOf(':');
     const prefix = key.slice(0, at);
     const rest = key.slice(at + 1);
     const map = { deck: decks, test: tests, progress, run: runs, attempt: attempts }[prefix];
     if (!map) return false;
     if (deleted || !value) map.delete(rest);
-    else map.set(rest, prefix === 'deck' || prefix === 'test' ? { value, version } : value);
+    else map.set(rest, prefix === 'deck' || prefix === 'test' ? { value, version, updatedAt: updatedAt || new Date().toISOString() } : value); // just saved here: now
     return true;
   }
   async function load() {
     const found = [];
     for (const prefix of ['deck:', 'test:', 'progress:', 'run:', 'attempt:']) found.push(...await host.storage.list(prefix));
     for (const map of [decks, tests, progress, runs, attempts]) map.clear();
-    for (const item of found) apply(item.key, item.value, item.version);
+    for (const item of found) apply(item.key, item.value, item.version, false, item.updatedAt);
     for (const [key, value] of keeping) apply(key, value);
   }
 
@@ -123,12 +120,12 @@
     return false;
   });
 
-  host.on('change', (e) => { if (!keeping.has(e.key) && apply(e.key, e.value, e.version, e.deleted)) render(); });
+  host.on('change', (e) => { if (!keeping.has(e.key) && apply(e.key, e.value, e.version, e.deleted, e.updatedAt)) render(); });
   host.on('changes', (e) => {
     const list = Array.isArray(e.changes) ? e.changes : [];
     if (list.some((c) => !c.deleted && c.value === undefined)) { load().then(render).catch(() => {}); return; }
     let any = false;
-    for (const c of list) any = (!keeping.has(c.key) && apply(c.key, c.value, c.version, c.deleted)) || any;
+    for (const c of list) any = (!keeping.has(c.key) && apply(c.key, c.value, c.version, c.deleted, c.updatedAt)) || any;
     if (any) render();
   });
   host.on('reconnected', () => { load().then(render).catch(() => {}); });
@@ -195,23 +192,43 @@
     const last = attemptsOf(v.id).find((a) => a.person === me);
     return last ? `${ic('circle-check')}<span>Last score ${last.score} of ${last.total}</span>` : '<span>Not started</span>';
   }
-  const lineHtml = (kind) => (v) => `<button type="button" class="sdk-row line" data-open="${kind}:${esc(v.id)}">${ic(kind === 'deck' ? 'clone' : 'list-check')}<span class="sdk-row-main"><span class="sdk-row-title line-title">${esc(v.title)}</span><span class="sdk-row-sub line-sub">${esc(countWords(kind, v))}${v.draft ? `, made by ${esc(v.by || 'someone')}` : ''}</span>${tagsOf(v).length ? `<span class="tags" data-tags="${kind}:${esc(v.id)}"></span>` : ''}</span><span class="state">${stateHtml(kind, v)}</span></button>`;
-  const groupHtml = (title, rows) => (rows.length ? `<section class="sdk-list-group group"><h2 class="sdk-group-head">${esc(title)}<span class="sdk-group-count">${rows.length}</span></h2><div class="lines">${rows.join('')}</div></section>` : '');
-  const emptyHtml = (icon, title, text) => `<div class="sdk-empty">${ic(icon)}<p class="sdk-empty-title">${esc(title)}</p><p class="sdk-empty-text">${esc(text)}</p></div>`;
+  // --- the list: the SDK's (host.ui.objectList), as in Documents -----------------
 
-  function listHtml() {
-    const all = { deck: visible('deck'), test: visible('test') };
-    const total = all.deck.length + all.test.length;
-    if (!total) return `<div class="sheet">${emptyHtml('graduation-cap', 'Nothing to study yet', canCreate ? `Use + to make a ${label('deck')} or a ${label('test')}, or ask your agent to.` : 'What people make for you shows here.')}</div>`;
-    const words = find.trim().toLowerCase();
-    const pick = (kind) => (show === 'all' || show === kind ? all[kind].filter((v) => (!words || v.title.toLowerCase().includes(words)) && host.tags.matches(v.tags || [], tagged)) : []);
-    const deck = pick('deck');
-    const test = pick('test');
-    const html = groupHtml('Waiting for you', [...deck.filter((v) => v.draft).map(lineHtml('deck')), ...test.filter((v) => v.draft).map(lineHtml('test'))])
-      + groupHtml(Label('deck', true), deck.filter((v) => !v.draft).map(lineHtml('deck')))
-      + groupHtml(Label('test', true), test.filter((v) => !v.draft).map(lineHtml('test')));
-    return `<div class="sheet">${html || (words || tagged.length ? emptyHtml('magnifying-glass', 'Nothing matches', `Clear the ${words ? 'search' : 'tags in Filters'} to see more.`) : emptyHtml(show === 'deck' ? 'clone' : 'list-check', `No ${label(show, { many: true })} yet`, 'Choose All to see the rest.'))}</div>`;
-  }
+  const TYPES = ['deck', 'test'];
+  const paintBars = (el) => { for (const bar of el.querySelectorAll('[data-pct]')) bar.firstElementChild.style.setProperty('--pct', `${bar.dataset.pct}%`); };
+  // One deck or test as the list has it: all that its row and thumbnail show, so it is drawn again only when that changed.
+  const listed = () => TYPES.flatMap((kind) => visible(kind).map((v) => ({
+    kind, id: v.id, title: v.title, about: `${countWords(kind, v)}${v.draft ? `, made by ${v.by || 'someone'}` : ''}`, draft: Boolean(v.draft), by: v.by || '',
+    editedAt: storeOf(kind).get(v.id).updatedAt, tags: v.tags || [], state: stateHtml(kind, v), first: sgFirst(kind, v),
+  })));
+  let showing = 'all'; // Filters, Show: all, deck or test
+  const listBox = document.createElement('div');
+  listBox.className = 'sheet';
+  listBox.append(document.createElement('div'));
+  const list = host.ui.objectList(listBox.firstChild, {
+    label: 'study',
+    looks: ['list', 'thumbs'],
+    groups: [{ id: 'type', label: 'Type', of: (o) => [{ id: o.kind, label: Label(o.kind, true), order: TYPES.indexOf(o.kind) }] }, 'alpha', 'tag', 'author', 'date'],
+    start: { look: 'list', group: 'type', sort: 'newest' },
+    facts: (o) => ({ id: `${o.kind}:${o.id}`, title: o.title, tags: o.tags, author: o.by, editedAt: o.editedAt, pinned: o.draft ? { id: 'waiting', label: 'Waiting for you' } : null }),
+    filters: () => [{ id: 'show', label: 'Show', single: true, value: 'all', options: [{ id: 'all', label: 'All' }, ...TYPES.map((kind) => ({ id: kind, label: Label(kind, true), count: visible(kind).length }))], test: (o, chosen) => chosen === 'all' || chosen === o.kind }],
+    row: (o, box) => {
+      const about = document.createElement('div');
+      about.className = 'about';
+      about.innerHTML = `<div class="says"><span class="line-sub">${ic(o.kind === 'deck' ? 'clone' : 'list-check')}${esc(o.about)}</span><span class="tags"></span></div>${o.state ? `<div class="state">${o.state}</div>` : ''}`;
+      about.querySelector('.tags').append(...host.tags.known(o.tags).map((id) => host.tags.chip(id)).filter(Boolean));
+      paintBars(about);
+      box.append(about);
+    },
+    thumb: (o, box) => {
+      box.innerHTML = `<div class="first" aria-hidden="true">${picHtml(o.first, 'pic-first')}${o.first.words ? `<p>${esc(o.first.words)}</p>` : ''}</div>`;
+      const pic = box.querySelector('.pic');
+      if (pic) near.observe(pic);
+    },
+    onOpen: (o) => select(o.kind, o.id),
+    empty: () => (showing !== 'all' ? `No ${label(showing, { many: true })} yet.` : `Nothing to study yet. ${canCreate ? `Use + to make a ${label('deck')} or a ${label('test')}, or ask your agent to.` : 'What people make for you shows here.'}`),
+    onChange: ({ filters }) => { showing = filters.show; },
+  });
 
   const headHtml = (kind, v) => `<div class="head"><p class="quiet">${esc(Label(kind))}, ${esc(countWords(kind, v))}</p><h1 class="title" tabindex="-1">${esc(v.title)}</h1>${v.source ? '<div data-source></div>' : ''}<div class="tags" data-tags="${kind}:${esc(v.id)}"></div></div>`;
   const standingHtml = (words, bar, text, buttons) => `<section class="standing" aria-label="How far you are"><div class="reach"><p class="reach-words">${esc(words)}</p>${bar}<p class="quiet">${esc(text)}</p></div><div class="actions">${buttons}</div></section>`;
@@ -341,7 +358,7 @@
     try {
       const img = document.createElement('img');
       img.alt = 'Picture';
-      img.src = await host.files.src(sgPointer({ module: at.dataset.module, id: at.dataset.id }, spaceId), { thumb: at.classList.contains('pic-small') });
+      img.src = await host.files.src(sgPointer({ module: at.dataset.module, id: at.dataset.id }, spaceId), { thumb: !at.classList.contains('pic-large') });
       at.replaceChildren(img);
     } catch (err) {
       if (err.status === 403 && again) return void setTimeout(() => { if (at.isConnected) drawPicture(at, false); }, 1500);
@@ -353,8 +370,8 @@
   const near = new IntersectionObserver((seen) => {
     for (const { isIntersecting, target } of seen) if (isIntersecting) { near.unobserve(target); drawPicture(target); }
   }, { root: $('view'), rootMargin: '400px 0px' });
-  const drawPictures = () => { near.disconnect(); for (const at of $('view').querySelectorAll('.pic')) near.observe(at); };
-  host.on('library', () => { if (open && $('view').querySelector('.pic')) render(); });
+  const drawPictures = () => { near.disconnect(); for (const at of $('view').querySelectorAll('.pic:empty')) near.observe(at); };
+  host.on('library', () => { if (!$('view').querySelector('.pic')) return; if (open) render(); else list.refresh(); });
 
   async function drawSource(v) {
     const at = $('view').querySelector('[data-source]');
@@ -452,35 +469,38 @@
   function render() {
     if ($('app').hidden) return;
     if (open && !current()) { open = null; session = null; }
-    const spot = focusSpot();
-    $('view').innerHTML = open ? openHtml() : listHtml();
-    for (const bar of $('view').querySelectorAll('[data-pct]')) bar.firstElementChild.style.setProperty('--pct', `${bar.dataset.pct}%`);
-    drawTags();
-    syncTags();
-    if (open) { drawSource(current().value); drawPictures(); }
-    if (spot) $('view').querySelector(spot)?.focus({ preventScroll: true });
+    list.show(!open);
+    if (open) {
+      const spot = focusSpot();
+      $('view').innerHTML = openHtml();
+      paintBars($('view'));
+      drawTags();
+      syncTags();
+      drawSource(current().value);
+      if (spot) $('view').querySelector(spot)?.focus({ preventScroll: true });
+    } else {
+      if (!listBox.isConnected) $('view').replaceChildren(listBox);
+      list.set(listed());
+    }
+    drawPictures();
     renderChrome();
   }
   const focusOn = (selector) => $('view').querySelector(selector)?.focus({ preventScroll: true });
   const say = (text) => { $('said').textContent = text; };
 
-  // --- the title bar, the toolbar and the status line ---------------------------
+  // --- the title bar and the toolbar --------------------------------------------
 
   const SELECT_MOST = 40; // the title bar's menu holds 50 entries
   let headerWas = '';
-  let toolbarWas = '';
-  let showSwitch = null;
   function renderChrome() {
-    const all = { deck: visible('deck'), test: visible('test') };
-    const total = all.deck.length + all.test.length;
     let header = [];
     if (open) {
       const v = current().value;
-      const list = all[open.kind];
-      const near = list.slice(0, SELECT_MOST);
-      if (!near.includes(v)) near[near.length - 1] = v;
-      const rows = near.map((x) => ({ id: x.id, label: x.title, ...(x === v ? { current: true } : {}) }));
-      if (list.length > near.length) rows.push({ id: 'more', label: `${list.length - near.length} more in the list`, disabled: true });
+      const same = visible(open.kind);
+      const some = same.slice(0, SELECT_MOST);
+      if (!some.includes(v)) some[some.length - 1] = v;
+      const rows = some.map((x) => ({ id: x.id, label: x.title, ...(x === v ? { current: true } : {}) }));
+      if (same.length > some.length) rows.push({ id: 'more', label: `${same.length - some.length} more in the list`, disabled: true });
       header = [
         { id: 'back', title: session ? `Back to the ${label(open.kind)}` : 'Back to all', icon: 'arrow-left', zone: 'start' },
         { kind: 'select', id: 'which', label: v.title, title: Label(open.kind, true), items: rows },
@@ -489,34 +509,10 @@
     }
     if (JSON.stringify(header) !== headerWas) { headerWas = JSON.stringify(header); host.header.set(header).catch(() => {}); }
 
-    const listing = !open && total > 0;
-    if (listing && !showSwitch) {
-      showSwitch = host.ui.viewSwitch({
-        id: 'show', label: 'Show', value: show, onChange: (id) => { show = id; render(); },
-        options: [{ id: 'all', label: 'All', icon: 'layer-group' }, { id: 'deck', label: Label('deck', true), icon: 'clone' }, { id: 'test', label: Label('test', true), icon: 'list-check' }],
-      });
-    } else if (!listing && showSwitch) { showSwitch.destroy(); showSwitch = null; }
     const tagging = Boolean(open && !session && mayChange(current().value));
     if (tagging && !tagButton) tagButton = host.ui.toolbarButton({ id: 'tags', label: 'Tags', icon: 'tags', iconOnly: true, onClick: pickTags });
     else if (!tagging && tagButton) { closeTags(); tagButton.destroy(); tagButton = null; }
-    const words = `Search ${label('deck', { many: true })} and ${label('test', { many: true })}`;
-    const tools = listing ? [{ type: 'search', id: 'search', value: find, placeholder: 'Search', label: words }] : [];
-    if (listing) {
-      tagged = host.tags.known(tagged);
-      const counts = host.tags.counts([...all.deck, ...all.test].map((v) => v.tags || []));
-      for (const id of tagged) if (!counts.has(id)) counts.set(id, 0);
-      const options = host.tags.filterOptions(counts).map((o) => ({ ...o, on: tagged.includes(o.id) }));
-      if (options.length) tools.push({ type: 'chips', id: 'tag-filter', label: 'Tags', options });
-    }
-    if (JSON.stringify(tools) !== toolbarWas) { toolbarWas = JSON.stringify(tools); host.toolbar.set(tools).catch(() => {}); }
-
-    if (!host.status) return;
-    const shown = listing ? $('view').querySelectorAll('[data-open]').length : total;
-    const counts = ['deck', 'test'].map((kind) => ({ text: `${all[kind].length} ${label(kind, { many: all[kind].length !== 1 })}` }));
-    host.status.set(!total ? [] : shown < total ? [{ text: `Showing ${shown} of ${total}` }] : counts).catch(() => {});
   }
-  host.on('toolbar', (e) => { if (e.id === 'search' && String(e.value || '') !== find) { find = String(e.value || ''); render(); }
-    else if (e.id === 'tag-filter' && typeof e.value === 'string') { tagged = e.on ? [...new Set([...tagged, e.value])] : tagged.filter((t) => t !== e.value); render(); } });
   host.on('header', (e) => {
     if (e.id === 'back') back();
     else if (!open) return;
@@ -550,7 +546,7 @@
     open = null;
     render();
     $('view').scrollTop = listAt;
-    focusOn(`[data-open="${CSS.escape(was)}"]`);
+    focusOn(`.sdk-object[data-id="${CSS.escape(was)}"] .sdk-open`);
   }
 
   // --- studying ---------------------------------------------------------------
@@ -942,7 +938,7 @@
   $('view').addEventListener('click', (e) => {
     const t = e.target.closest('button');
     if (!t) return;
-    if (t.dataset.open) { const at = t.dataset.open.indexOf(':'); select(t.dataset.open.slice(0, at), t.dataset.open.slice(at + 1)); } else if (open && t.dataset.do) DO[t.dataset.do]?.();
+    if (open && t.dataset.do) DO[t.dataset.do]?.();
   });
   $('view').addEventListener('change', (e) => { if (e.target.name === 'choice') pick(Number(e.target.value)); });
   // A flash card: space turns it, and once it is turned the left and right arrows answer. A question: the arrows only move
