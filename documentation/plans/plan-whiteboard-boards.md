@@ -40,7 +40,7 @@ Decided 2026-11-12 by the project manager under Thomas's delegation (he was away
 5. **DECIDED: 10 boards for a space.** *Reason:* the tabs hold 12, and the module's 5 MB is shared by every space.
 6. **DECIDED: Duplicate board is a later step.** *Reason:* it is a burst of one write for each block against 240 a minute.
 7. **DECIDED: the timer is for each board.** *Reason:* it is a block, so it follows the board for free.
-8. **DECIDED: a person lands on the board they used last in this browser, else the first.** *Reason:* it returns them to their work.
+8. **DECIDED: a person lands on the board they used last in this browser, else the first.** *Reason:* it returns them to their work. **Replaced by Thomas, 2026-12-30:** the Whiteboard opens on all the boards, always, and the list view with thumbnails (option C in "How boards are listed and switched") is to be built; [plan-organise-objects](plan-organise-objects.md), decision 5. Until that is built, the code does what this decision says.
 
 The other leans in the options (history kept for each board in memory, pointers on a topic for each board, present for each board) stand as the plan's contract.
 
