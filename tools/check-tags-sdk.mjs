@@ -15,6 +15,9 @@
  *   - the rules for the tag ids on an object (tagRules, moved here from Documents): cleaned, known, a change applied, counted and
  *     matched, one copy that host.tags gives a page (against the list as it is now) and ctx.util.tags a module's action; and names to
  *     ids (ctx.util.tags.named), with the refusal that lists the tags there are;
+ *   - host.tags.commit, the one way a page saves a tag change (moved here from Documents and Study Guide): applied to what is stored
+ *     now and written with the version read, read again on a 409 up to 4 times, in order for one key, the record's shape the module's;
+ *     no bundled module keeps a copy;
  *   - no tag text goes through innerHTML (SDK, bridge, Set up);
  *   - Set up's Tags section calls the server's routes, asks before deleting, and shows the server's sentence; its colour is the SDK's
  *     colour field (no opacity) with "No colour" beside it, and its chips are drawn by the SDK's paintTag.
@@ -177,9 +180,9 @@ test('the bridge: the mounts hand the flag over and for-space sends it; the stre
 });
 
 // A stand-in for the SDK around makeTags: the call to the page, the event bus, the DOM it draws a chip with.
-function sdkWith(callImpl) {
+function sdkWith(callImpl, storage) {
   const listeners = new Map();
-  const hostStub = { on: (e, fn) => { if (!listeners.has(e)) listeners.set(e, new Set()); listeners.get(e).add(fn); }, util: { word: () => 'object' }, tags: null };
+  const hostStub = { on: (e, fn) => { if (!listeners.has(e)) listeners.set(e, new Set()); listeners.get(e).add(fn); }, util: { word: () => 'object' }, storage, tags: null };
   const document = { createElement: () => fakeEl() };
   const calls = [];
   const call = async (m, p) => { calls.push([m, p]); return callImpl(m, p); };
@@ -292,6 +295,92 @@ test('host.tags gives a page the same rules against the space\'s list as it is n
   s.hear('tags', { op: 'removed', tag: T(T2, 'rain-plan') });
   assert.deepEqual(s.tags.known([T1, T2]), [T1], 'a tag deleted in Set up is dropped at once');
   assert.ok(s.tags.matches([T1], [T1, T2]));
+});
+
+// A store with compare-and-set, as host.storage: set with { version } is a 409 when the record moved on. `hook` runs once, just before
+// the next write: someone else writing between this page's read and its write.
+function fakeStore() {
+  const m = new Map();
+  const copy = (v) => JSON.parse(JSON.stringify(v));
+  return {
+    m, sets: 0, hook: null,
+    async get(k) { const e = m.get(k); return e ? { key: k, ...copy(e) } : null; },
+    async set(k, v, o = {}) {
+      this.sets += 1;
+      if (this.hook) { const h = this.hook; this.hook = null; await h(); }
+      const e = m.get(k);
+      if (o.version !== undefined && (e ? e.version : 0) !== o.version) throw Object.assign(new Error('conflict'), { status: 409 });
+      m.set(k, { value: copy(v), version: (e ? e.version : 0) + 1 });
+      return { key: k, ...copy(m.get(k)) };
+    },
+  };
+}
+const add = (...ids) => ({ add: ids, remove: [] });
+const off = (...ids) => ({ add: [], remove: ids });
+// Pages of different people on one store. Two shapes: a record of its own for the tags (Documents), and tags on the object itself (Study Guide).
+const pageOn = (store, tagList = [T1, T2, T3]) => sdkWith(async () => tagList.map((id, i) => T(id, `tag-${i}`)), store).tags;
+const KEY = 'tags:abcd1234';
+const own = (me) => ({ ids: (v) => (v && v.type === 'tags' ? v.tags : []), value: (ids) => ({ id: 'abcd1234', type: 'tags', tags: ids, by: me, at: 'n' }) });
+
+test('host.tags.commit: two people tag one object at once and both tags stay, in a record of its own and on the object itself', async () => {
+  const s = fakeStore();
+  const [ann, bob] = [pageOn(s), pageOn(s)];
+  const first = await ann.commit(KEY, add(T1), own('ann'));
+  assert.deepEqual(first, { ids: [T1], full: false, value: { id: 'abcd1234', type: 'tags', tags: [T1], by: 'ann', at: 'n' }, version: 1 }, 'made when there was none');
+  s.hook = () => bob.commit(KEY, add(T3), own('bob'));
+  assert.deepEqual((await ann.commit(KEY, add(T2), own('ann'))).ids, [T1, T3, T2]);
+  assert.deepEqual(s.m.get(KEY), { value: { id: 'abcd1234', type: 'tags', tags: [T1, T3, T2], by: 'ann', at: 'n' }, version: 3 });
+  s.hook = () => bob.commit(KEY, off(T3), own('bob'));
+  await ann.commit(KEY, off(T1), own('ann'));
+  assert.deepEqual(s.m.get(KEY).value.tags, [T2], 'two removals both stand');
+  // On the object: the rest of the record is what is stored now, never what this page read before.
+  await s.set('deck:d1', { id: 'd1', title: 'Cells', tags: [T1] });
+  s.hook = () => s.set('deck:d1', { id: 'd1', title: 'Renamed', draft: false, tags: [T1, T3] });
+  assert.deepEqual((await ann.commit('deck:d1', add(T2))).value, { id: 'd1', title: 'Renamed', draft: false, tags: [T1, T3, T2] });
+  await s.set('deck:d2', { id: 'd2' });
+  assert.deepEqual((await ann.commit('deck:d2', add(T2))).ids, [T2], 'an object with no tags yet');
+});
+
+test('host.tags.commit: gives up with the last 409 after 4 tries, other refusals at once; nothing there, nothing written', async () => {
+  const refuse = (status) => ({ sets: 0, async get() { return null; }, async set() { this.sets += 1; throw Object.assign(new Error('no'), { status }); } });
+  for (const [status, sets] of [[409, 4], [403, 1]]) {
+    const s = refuse(status);
+    await assert.rejects(pageOn(s).commit(KEY, add(T1), own('ann')), (e) => e.status === status);
+    assert.equal(s.sets, sets, `${status}`);
+  }
+  const s = fakeStore();
+  assert.equal(await pageOn(s).commit('deck:gone', add(T1)), null, 'an object deleted meanwhile is not made again');
+  assert.equal(s.sets, 0);
+  const noList = sdkWith(async () => { throw Object.assign(new Error('Away.'), { status: 503 }); }, s).tags;
+  await s.set('deck:d1', { id: 'd1', tags: [T1] });
+  await assert.rejects(noList.commit('deck:d1', add(T2)), (e) => e.status === 503);
+  assert.deepEqual(s.m.get('deck:d1').value.tags, [T1], 'without the space\'s list nothing is taken off');
+  assert.deepEqual((await pageOn(s).commit('deck:d1', add(T2))).ids, [T1, T2], 'the list is asked for when it was not there yet');
+});
+
+test('host.tags.commit: one key in the order asked, one that failed does not stop the next; 8 kept and said', async () => {
+  const s = fakeStore();
+  const page = pageOn(s, many);
+  await s.set('deck:d1', { id: 'd1', tags: [] });
+  const quick = await Promise.all([page.commit('deck:d1', add(many[0])), page.commit('deck:d1', off(many[0])), page.commit('deck:d1', add(many[1]))]);
+  assert.deepEqual(quick.map((r) => r.ids), [[many[0]], [], [many[1]]]);
+  assert.equal(s.sets, 4, 'none of its own writes met another');
+  s.hook = () => { throw Object.assign(new Error('no'), { status: 500 }); };
+  const [bad, good] = await Promise.allSettled([page.commit('deck:d1', add(many[2])), page.commit('deck:d1', add(many[3]))]);
+  assert.equal(bad.reason.status, 500);
+  assert.deepEqual(good.value.ids, [many[1], many[3]]);
+  await s.set('deck:d2', { id: 'd2', tags: many.slice(0, 7) });
+  s.hook = () => s.set('deck:d2', { id: 'd2', tags: many.slice(0, 8) });
+  const over = await page.commit('deck:d2', add(many[8]));
+  assert.deepEqual([over.ids, over.full], [many.slice(0, 8), true], 'the eighth was someone else\'s: it stays');
+});
+
+test('the modules that tag use it, and none keeps a copy of the save', () => {
+  const files = (dir) => fs.readdirSync(new URL(`../${dir}`, import.meta.url), { recursive: true }).filter((f) => /^[^/]+\/src\/.*\.js$/.test(f)).map((f) => `${dir}/${f}`);
+  const src = files('modules').map((f) => [f, rd(f)]);
+  for (const id of ['documents', 'studyguide']) assert.ok(src.some(([f, s]) => f.startsWith(`modules/${id}/`) && /host\.tags\.commit\(/.test(s)), id);
+  assert.deepEqual(src.filter(([, s]) => /tags\.apply\([\s\S]{0,400}?\.set\([^\n]*version/.test(s)).map(([f]) => f), [], 'a page that applies a change and stores it by hand');
+  for (const id of ['documents', 'studyguide', 'whiteboard']) assert.equal(JSON.parse(rd(`modules/${id}/module.json`)).tags, true, id);
 });
 
 test('ctx.util.tags.named: an agent\'s tag names to ids, or the sentence that lists the ones there are', () => {

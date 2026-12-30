@@ -8925,6 +8925,15 @@
   //   host.tags.max, clean(ids), known(ids), delta(before, after), apply(stored, delta), counts(lists), matches(ids, chosen)
   //                                            what a module does with the ids it keeps on an object (tagRules, above), against the
   //                                            space's list as it is now; before list() is answered no id is known
+  //   await host.tags.commit(key, change, { ids?, value? }) -> { ids, full, value, version }, or null when nothing was written
+  //                                            saves a change (delta's { add, remove }) in the record stored at `key` of this module's
+  //                                            own data: reads the record, applies the change to the tags in it now, and writes it with
+  //                                            the version it read. When someone else wrote first (409) it reads again, up to 4 tries in
+  //                                            all, so two people's tags both stay. Changes to one key are saved in the order asked.
+  //                                            The record's shape is the module's: ids(stored) -> the ids in it (its `tags`), and
+  //                                            value(ids, stored) -> the record to write (the same record with these `tags`), or null to
+  //                                            write nothing (no record there). `stored` is null when there is none. Any other refusal,
+  //                                            and the last 409, reject as host.storage gave them.
   //   host.on('tags', ({ op, tag }) => ...) op 'added', 'changed' (renamed or recoloured) or 'removed'; the SDK has already
   //                                            updated list(). A deleted tag leaves a dead id on objects: chip() returns null for it.
   // What a tag's name or colour may be, the 8 to an object, 24 characters and 200 to a list are the server's rules; the
@@ -9157,6 +9166,26 @@
     }
 
     const live = () => cache || new Map();
+    const COMMIT_TRIES = 4;
+    const saving = new Map(); // key -> the last change asked for there, until it has ended
+    async function commitNow(key, change, o) {
+      const idsIn = o.ids || ((stored) => (stored ? stored.tags : []));
+      const valueOf = o.value || ((ids, stored) => (stored ? { ...stored, tags: ids } : null));
+      await tags.list(); // with no list every id is a dead one, and the change would take them all off
+      for (let n = 1; ; n += 1) {
+        const cur = await host.storage.get(key);
+        const stored = (cur && cur.value) || null;
+        const out = tags.apply(idsIn(stored), change);
+        const next = valueOf(out.ids, stored);
+        if (!next) return null;
+        try {
+          const saved = await host.storage.set(key, next, { version: cur ? cur.version : 0 });
+          return { ...out, value: (saved && saved.value) || next, version: saved && saved.version };
+        } catch (err) {
+          if (!err || err.status !== 409 || n >= COMMIT_TRIES) throw err;
+        }
+      }
+    }
     const tags = {
       max: tagRules.max,
       clean: tagRules.clean,
@@ -9166,6 +9195,14 @@
       counts: (lists) => tagRules.counts(lists, live()),
       matches: (ids, chosen) => tagRules.matches(ids, chosen, live()),
       get: (id) => { const t = live().get(id); return t ? { ...t } : null; },
+      commit: (key, change, o) => {
+        const run = () => commitNow(key, change, o || {});
+        const mine = (saving.get(key) || Promise.resolve()).then(run, run); // one that failed never stops the next
+        saving.set(key, mine);
+        const done = () => { if (saving.get(key) === mine) saving.delete(key); };
+        mine.then(done, done);
+        return mine;
+      },
       list: ({ fresh } = {}) => {
         if (cache && fresh !== true) return Promise.resolve(sorted());
         if (!loading) loading = readyPromise.then(load);

@@ -367,6 +367,6 @@
       if (same || (!before && !out.ids.length)) return { ref: dlaRef(ctx, id), data: dlaNote('Its tags are already as asked; nothing changed.') };
       const who = dlaWho(ctx);
       const names = out.ids.map((t) => (ctx.tags.find((x) => x.id === t) || {}).name).filter(Boolean);
-      return { writes: [{ key: dlTagsKey(id), value: { id, type: 'tags', tags: out.ids, by: who.me, at: dlaNow(ctx) } }], ref: dlaRef(ctx, id), data: { ...dlaNote(names.length ? `Its tags are now: ${names.join(', ')}.` : 'Took all its tags off.'), document: rec.title } };
+      return { writes: [{ key: dlTagsKey(id), value: dlTagsRecord(id, out.ids, who.me, dlaNow(ctx)) }], ref: dlaRef(ctx, id), data: { ...dlaNote(names.length ? `Its tags are now: ${names.join(', ')}.` : 'Took all its tags off.'), document: rec.title } };
     },
   };
