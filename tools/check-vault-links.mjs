@@ -28,6 +28,7 @@ import { plainData } from './lib/plain-data.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const { buildModule } = require('../server/module-build.js');
+const { ModuleLinks, objectKey, LINK_LIMITS } = require('../server/module-links.js');
 
 let n = 0;
 let failed = 0;
@@ -343,6 +344,75 @@ try {
   await test('the access key and a stranger to the session are refused', async () => {
     assert.equal((await call(server, 'POST', '/api/objects/resolve', { body: { from: 'holder', refs: [ref(doc.id)] } })).status, 401);
   });
+
+  // --- how many links one object holds, and who hears of a change (plan-object-links-limit.md, step 1) ---------------------
+  const target = (i) => ({ module: 'thing', kind: 'other', id: `t${i}`, scope: 'space', space: space.id });
+  const big = { module: 'holder', kind: 'row', id: '4', scope: 'space', space: space.id };
+  const say = (body, cookie = people.pat.cookie) => as(cookie, 'POST', '/api/objects/links', { module: 'holder', from: big, ...body });
+  const heldBy = async () => (await as(people.pat.cookie, 'GET', `/api/objects/links?from=holder&dir=from&ref=${encodeURIComponent(JSON.stringify(big))}`)).json.summaries.map((s) => s.ref.id);
+  const upTo = (count, from = 0) => Array.from({ length: count }, (_, i) => target(from + i));
+  await test('one object holds 250 links: the 251st is left out, by a replace and by an add, and every kind counts', async () => {
+    assert.equal(LINK_LIMITS.perItem, 250);
+    // 252 things to point at: half made by each of two people (a module may be written to 240 times a minute by one person).
+    for (let i = 0; i < 252; i += 1) {
+      const put = await as(i % 2 ? people.pat.cookie : people.sam.cookie, 'PUT', `/api/modules/thing/data/other:t${i}?scope=space&space=${space.id}`, { value: { title: `Thing ${i}` } });
+      assert.equal(put.status, 200, put.text);
+    }
+    assert.equal((await say({ to: upTo(251) })).json.links, 250);
+    assert.deepEqual(await heldBy(), upTo(250).map((t) => t.id), 'the first 250, in order');
+    assert.equal((await say({ to: [target(251)], kind: 'other', op: 'add' })).json.links, 250, 'an add to a full object');
+    assert.deepEqual(await heldBy(), upTo(250).map((t) => t.id), 'keeps the 250 it had');
+    assert.equal((await say({ to: [ref(doc.id)], kind: 'file', op: 'add' })).json.links, 0, 'a file does not fit beside 250 links of another kind');
+    assert.equal((await say({ to: [target(0)], kind: 'other', op: 'remove' })).json.links, 249);
+    assert.equal((await say({ to: [ref(doc.id)], kind: 'file', op: 'add' })).json.links, 1, 'it does beside 249');
+    assert.equal((await say({ to: [target(0)], kind: 'other', op: 'add' })).json.links, 249, 'and it counts');
+    assert.equal((await heldBy()).length, 250);
+  });
+
+  await test('a change is announced to the object and to what it gained or lost, never to a target that stays', async () => {
+    const heard = (from) => patStream.of('links').slice(from).map((e) => e.ref.id);
+    assert.equal((await say({ to: upTo(5) })).json.links, 5);
+    // Something small and last, to a target nothing has pointed at yet, so everything before it has been heard.
+    const settle = async (mark) => {
+      const at = { ...big, id: '3' };
+      assert.equal((await as(people.pat.cookie, 'POST', '/api/objects/links', { module: 'holder', from: at, to: [target(mark)] })).status, 200);
+      await waitForCondition(() => patStream.of('links').some((e) => e.ref.id === `t${mark}`), { what: `the event of t${mark}` });
+    };
+    await settle(250);
+    let start = patStream.of('links').length;
+    assert.equal((await say({ to: [target(0), target(1), target(9), target(3), target(4)] })).json.links, 5, 'one target of five is swapped');
+    await patStream.waitForEvents('links', start + 3);
+    await settle(251);
+    assert.deepEqual(heard(start).slice(0, -3), ['4', 't2', 't9'], 'the object, the one lost and the one gained');
+    start = patStream.of('links').length;
+    assert.equal((await say({ to: [target(4), target(3), target(9), target(1), target(0)] })).json.links, 5, 'the same targets in another order');
+    await as(people.pat.cookie, 'POST', '/api/objects/links', { module: 'holder', from: { ...big, id: '3' }, to: [] });
+    await patStream.waitForEvents('links', start + 2);
+    assert.deepEqual(heard(start), ['3', 't251'], 'nobody hears of a list that did not change');
+  });
+
+  await test('a store that is full answers 507, keeps nothing, and still lets a link go', async () => {
+    assert.equal((await say({ to: [target(0), target(1)] })).json.links, 2);
+    for (const s of streams.splice(0)) s.close();
+    await server.stop();
+    // Filled in the file, not through 80 requests: links between objects of the same space, up to the total.
+    const file = path.join(base, 'data', 'modules', 'links.json');
+    const links = JSON.parse(fs.readFileSync(file, 'utf8'));
+    for (let i = 0; links.length < LINK_LIMITS.total; i += 1) links.push({ from: { ...big, id: `filler${i % 100}` }, to: { ...target(0), id: `filled${i}` }, by: 'x', at: 1 });
+    fs.writeFileSync(file, JSON.stringify(links));
+    server = await startServer(path.join(base, 'data'), path.join(base, 'vault'));
+    const pat = await login('pat', 'memberpass1234');
+    const kept = () => JSON.parse(fs.readFileSync(file, 'utf8')).filter((l) => objectKey(l.from) === objectKey(big)).map((l) => l.to.id);
+    const full = await say({ to: [target(0), target(1), target(2)] }, pat);
+    assert.deepEqual([full.status, full.json], [507, { error: 'no more links can be kept' }]);
+    const added = await say({ to: [target(2)], kind: 'other', op: 'add' }, pat);
+    assert.deepEqual([added.status, added.json], [507, { error: 'no more links can be kept' }]);
+    assert.deepEqual(kept(), ['t0', 't1'], 'the object holds what it held');
+    assert.equal((await say({ to: [target(0), target(1)] }, pat)).status, 200, 'the same list again is no refusal');
+    assert.equal((await say({ to: [target(0), target(2)] }, pat)).status, 200, 'nor is a swap');
+    assert.equal((await say({ to: [target(0)], kind: 'other', op: 'remove' }, pat)).json.links, 1, 'a link is taken out');
+    assert.equal((await say({ to: [target(1)], kind: 'other', op: 'add' }, pat)).json.links, 2, 'and one more fits again');
+  });
 } catch (err) {
   failed += 1;
   console.error(err);
@@ -351,6 +421,87 @@ try {
   for (const s of streams) s.close();
   if (server) await server.stop();
   fs.rmSync(base, { recursive: true, force: true });
+}
+
+// The store on its own (server/module-links.js): what points at what is answered from an index, which must be right after
+// every kind of change; and who is told.
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-vault-links-store-'));
+  try {
+    const at = (module, id, space = 's1') => ({ module, kind: 'row', id: String(id), scope: 'space', space });
+    const fresh = () => { fs.rmSync(path.join(dir, 'links.json'), { force: true }); return new ModuleLinks(dir); };
+    const everyRef = [];
+    for (const m of ['deck', 'vault', 'cal']) for (const s of ['s1', 's2']) for (let i = 0; i < 5; i += 1) everyRef.push(at(m, i, s));
+    // The answers the index must give: read from the stored links one by one.
+    const right = (links, what) => {
+      for (const r of everyRef) {
+        const k = objectKey(r);
+        assert.deepEqual(links.to(r), links.items.filter((l) => objectKey(l.to) === k).map((l) => l.from), `to, after ${what}`);
+        assert.deepEqual(links.from(r), links.items.filter((l) => objectKey(l.from) === k).map((l) => l.to), `from, after ${what}`);
+      }
+    };
+    await test('to and from are right after every kind of change', () => {
+      const links = fresh();
+      right(links, 'nothing');
+      links.set(at('deck', 0), [at('vault', 0), at('vault', 1), at('vault', 2)], 'x'); right(links, 'set');
+      links.set(at('deck', 1), [at('vault', 1)], 'x'); right(links, 'a second set');
+      assert.deepEqual(links.to(at('vault', 1)).map((r) => r.id), ['0', '1']);
+      const held = links.held(at('deck', 0));
+      links.set(at('deck', 0), [at('vault', 3)], 'x', 'row', 'add'); right(links, 'an add');
+      links.putBack(at('deck', 0), held); right(links, 'putBack');
+      links.addPair(at('deck', 2), at('cal', 2), 'x'); right(links, 'addPair');
+      links.detachPair(at('cal', 2)); right(links, 'detachPair');
+      links.addPair(at('deck', 3), at('cal', 3), 'x'); links.removePairs(at('deck', 3)); right(links, 'removePairs');
+      links.set(at('deck', 0, 's2'), [at('vault', 0, 's2')], 'x'); right(links, 'a set in another space');
+      links.drop(at('vault', 1)); right(links, 'drop');
+      assert.deepEqual(links.to(at('vault', 1)), []);
+      links.forgetSpace('s2'); right(links, 'forgetSpace');
+      assert.deepEqual(links.from(at('deck', 0, 's2')), []);
+      links.dropModule('vault'); right(links, 'dropModule');
+      assert.deepEqual(links.from(at('deck', 0)), []);
+      // A list handed out is the asker's own: changing it changes no later answer.
+      links.set(at('deck', 0), [at('vault', 0)], 'x');
+      links.to(at('vault', 0)).push('mine');
+      right(links, 'an answer changed by its asker');
+    });
+    await test('set, putBack and drop name each pointer once, as fresh copies, and only what changed', () => {
+      const links = fresh();
+      const told = [];
+      links.on('change', ({ refs }) => told.push(refs));
+      const ids = () => told.splice(0).map((refs) => refs.map((r) => `${r.module}${r.id}`));
+      links.set(at('deck', 0), [at('vault', 0), at('vault', 1), at('vault', 2)], 'x');
+      assert.deepEqual(ids(), [['deck0', 'vault0', 'vault1', 'vault2']]);
+      const held = links.held(at('deck', 0));
+      assert.deepEqual(links.set(at('deck', 0), [at('vault', 0), at('vault', 3), at('vault', 2)], 'x').map((r) => r.id), ['0', '1', '3']);
+      assert.deepEqual(ids(), [['deck0', 'vault1', 'vault3']], 'a swap');
+      links.putBack(at('deck', 0), held);
+      assert.deepEqual(ids(), [['deck0', 'vault3', 'vault1']], 'and its undo');
+      links.putBack(at('deck', 0), held);
+      assert.deepEqual(links.set(at('deck', 0), [at('vault', 2), at('vault', 1), at('vault', 0)], 'x'), [], 'nothing changed');
+      assert.deepEqual(ids(), []);
+      links.set(at('deck', 1), [at('vault', 0)], 'x');
+      told.length = 0;
+      const stored = links.items.flatMap((l) => [l.from, l.to]);
+      links.drop(at('deck', 0));
+      assert.ok(told[0].every((r) => !stored.includes(r)), 'never the stored pointer: each needs its own event id');
+      assert.deepEqual(ids(), [['deck0', 'vault0', 'vault1', 'vault2']], 'the holder once, not once for each link');
+    });
+    await test('set answers null when the store is full, and keeps what was there', () => {
+      const links = fresh();
+      links.items = Array.from({ length: LINK_LIMITS.total - 1 }, (_, i) => ({ from: at('deck', `f${i % 100}`), to: at('vault', `v${i}`), by: 'x', at: 1 }));
+      let told = 0;
+      links.on('change', () => { told += 1; });
+      const was = links.items;
+      assert.equal(links.set(at('deck', 0), [at('vault', 0), at('vault', 1)], 'x'), null);
+      assert.equal(links.items, was);
+      assert.equal(told, 0);
+      assert.equal(links.set(at('deck', 0), [at('vault', 0)], 'x').length, 2, 'the last one fits');
+      assert.deepEqual(links.set(at('deck', 0), [at('vault', 0)], 'x'), [], '[] still means nothing changed');
+      assert.equal(links.set(at('deck', 0), [at('vault', 1)], 'x', 'row', 'add'), null);
+    });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 }
 if (failed) { console.error(`check-vault-links: ${failed} failed`); process.exit(1); }
 console.log(`check-vault-links: ${n} checks OK`);

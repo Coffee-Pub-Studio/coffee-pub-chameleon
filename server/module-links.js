@@ -11,10 +11,18 @@ const { writePrivate } = require('./private-files');
 const path = require('path');
 const { EventEmitter } = require('events');
 
-const LIMITS = { perItem: 20, total: 20000 };
+// perItem: the links one object holds, of every kind together (a pair, the server's own, is not counted). The one place core
+// writes the number (documentation/plans/plan-object-links-limit.md): the route and server/action-effects.js read it here.
+const LIMITS = Object.freeze({ perItem: 250, total: 20000 });
 
 const key = (r) => [r.module, r.kind, r.id, r.scope, r.space || ''].join('|');
 const plain = (r) => ({ module: r.module, kind: r.kind, id: r.id, scope: r.scope, ...(r.scope === 'space' ? { space: r.space } : {}) });
+// The targets gained or lost between two lists of links from one object, as fresh copies.
+function changedEnds(before, after) {
+  const had = new Set(before.map((l) => key(l.to)));
+  const has = new Set(after.map((l) => key(l.to)));
+  return [...before.filter((l) => !has.has(key(l.to))), ...after.filter((l) => !had.has(key(l.to)))].map((l) => plain(l.to));
+}
 
 class ModuleLinks extends EventEmitter {
   constructor(modulesDir) {
@@ -23,6 +31,7 @@ class ModuleLinks extends EventEmitter {
     this.file = path.join(modulesDir, 'links.json');
     this.items = [];
     this.index = null; // pairIndex(), kept until the links change
+    this.ends = null; // endsIndex(), the same
     try {
       const raw = JSON.parse(fs.readFileSync(this.file, 'utf8'));
       if (Array.isArray(raw)) this.items = raw.filter((l) => l && l.from && l.to);
@@ -32,11 +41,13 @@ class ModuleLinks extends EventEmitter {
   }
 
   save() {
-    this.index = null; // every change ends here: the pair index is made again when next asked (first, so a failed write can't keep it)
+    this.index = null; // every change ends here: the indexes are made again when next asked (first, so a failed write can't keep them)
+    this.ends = null;
     writePrivate(this.file, JSON.stringify(this.items));
   }
 
-  // Replace everything `from` points at with `tos`. Returns every pointer whose links changed.
+  // Replace everything `from` points at with `tos`. Returns every pointer whose links changed (`from`, and each target gained
+  // or lost, never one that was linked and still is), [] when nothing changed, or null when the store is full: nothing is kept.
   // With `kind`, only the links to objects of that kind are replaced (a module telling the host its files, whatever else the
   // object points at stays): every link of `from` to another kind is kept.
   // `mode` 'add' or 'remove' (with a kind): add `tos` to the links of that kind, or take them out, leaving the rest.
@@ -50,7 +61,7 @@ class ModuleLinks extends EventEmitter {
     const pairs = this.items.filter((l) => key(l.from) === fk && (l.pair === 'active' || l.pair === 'detached'));
     const before = this.items.filter((l) => key(l.from) === fk && !l.pair && (!kind || l.to.kind === kind));
     const kept = this.items.filter((l) => key(l.from) !== fk);
-    // With a kind, what `from` points at of other kinds stays, and counts against its 20.
+    // With a kind, what `from` points at of other kinds stays, and counts against its LIMITS.perItem.
     const others = kind ? this.items.filter((l) => key(l.from) === fk && !l.pair && l.to.kind !== kind) : [];
     const seen = new Set();
     const added = [];
@@ -60,7 +71,7 @@ class ModuleLinks extends EventEmitter {
       seen.add(tk);
       added.push({ from: plain(from), to: plain(to), by, at: Date.now() });
     }
-    if (kept.length + others.length + added.length + pairs.length > LIMITS.total) return [];
+    if (kept.length + others.length + added.length + pairs.length > LIMITS.total) return null;
     const same = before.length === added.length && before.every((l) => seen.has(key(l.to)));
     if (same) return [];
     this.items = [...kept, ...others, ...added, ...pairs];
@@ -68,7 +79,7 @@ class ModuleLinks extends EventEmitter {
     // Fresh copies, never the stored pointers: the stream gives each emitted object its own event id (index.js,
     // eventIdOf), so emitting a stored `l.to` twice (linked, unlinked, linked again) would give two events one id and
     // the page would drop the second as already heard.
-    const changed = [plain(from), ...before.map((l) => plain(l.to)), ...added.map((l) => plain(l.to))];
+    const changed = [plain(from), ...changedEnds(before, added)];
     this.emit('change', { refs: changed });
     return changed;
   }
@@ -88,18 +99,30 @@ class ModuleLinks extends EventEmitter {
     if (same) return;
     this.items = [...this.items.filter((l) => !mine(l)), ...items.map((l) => ({ ...l, from: plain(l.from), to: plain(l.to) }))];
     this.save();
-    this.emit('change', { refs: [plain(from), ...now.map((l) => plain(l.to)), ...items.map((l) => plain(l.to))] });
+    this.emit('change', { refs: [plain(from), ...changedEnds(now, items)] });
   }
 
-  // What points at `ref`, and what `ref` points at.
+  // What points at `ref`, and what `ref` points at, in the order they are stored.
   to(ref) {
-    const k = key(ref);
-    return this.items.filter((l) => key(l.to) === k).map((l) => l.from);
+    return [...(this.endsIndex().to.get(key(ref)) || [])];
   }
 
   from(ref) {
-    const k = key(ref);
-    return this.items.filter((l) => key(l.from) === k).map((l) => l.to);
+    return [...(this.endsIndex().from.get(key(ref)) || [])];
+  }
+
+  // Every link by each of its ends, for `to` and `from`: kept until the links change (save), so asking about hundreds of files
+  // reads the stored links once, not once for each.
+  endsIndex() {
+    if (this.ends) return this.ends;
+    const ends = { to: new Map(), from: new Map() };
+    const put = (map, k, ref) => { const list = map.get(k); if (list) list.push(ref); else map.set(k, [ref]); };
+    for (const l of this.items) {
+      put(ends.to, key(l.to), l.from);
+      put(ends.from, key(l.from), l.to);
+    }
+    this.ends = ends;
+    return ends;
   }
 
   // Pairs are links the server keeps between a dated object and its twin. `to` and `from` include them.
@@ -176,9 +199,10 @@ class ModuleLinks extends EventEmitter {
     const gone = this.items.filter((l) => key(l.from) === k || key(l.to) === k);
     this.items = left;
     this.save();
-    const refs = [];
-    for (const l of gone) refs.push(plain(l.from), plain(l.to));
-    this.emit('change', { refs });
+    // Each pointer once: an object that held many links is one end of every one of them.
+    const refs = new Map();
+    for (const l of gone) for (const end of [l.from, l.to]) refs.set(key(end), plain(end));
+    this.emit('change', { refs: [...refs.values()] });
   }
 
   // A deleted space: every pointer in it, and every link that has one end in it, goes.
@@ -201,4 +225,4 @@ class ModuleLinks extends EventEmitter {
   }
 }
 
-module.exports = { ModuleLinks, objectKey: key };
+module.exports = { ModuleLinks, objectKey: key, LINK_LIMITS: LIMITS };

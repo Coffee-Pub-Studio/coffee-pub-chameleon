@@ -34,13 +34,13 @@
 // can't be taken back.
 const { StoreError } = require('./store');
 const { word } = require('./words');
+const { LINK_LIMITS } = require('./module-links');
 
 const LIMITS = Object.freeze({
   links: 5, // link changes in one answer
   schedules: 5, // schedules set or cancelled in one answer
   notify: 1, // notices in one answer
   payloadBytes: 4000, // a schedule's payload, as server/module-hooks.js keeps it
-  perObject: 20, // links one object holds (server/module-links.js LIMITS.perItem)
 });
 
 const plainObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
@@ -261,7 +261,7 @@ function createActionEffects(deps) {
       if (!here) return fail(refuse(403, `a link can only be to ${word('object', { a: true })} in this ${word('space')}`));
       try { resolveRef(who, to, id, to.module === id ? { skipConsumer: true } : {}); } catch (err) { return fail(thrown(err)); }
       if (holds()) continue;
-      if (moduleLinks.held(from).length >= LIMITS.perObject) return fail(refuse(413, `${word('object', { a: true })} holds at most ${LIMITS.perObject} links`));
+      if (moduleLinks.held(from).length >= LINK_LIMITS.perItem) return fail(refuse(413, `${word('object', { a: true })} holds at most ${LINK_LIMITS.perItem} links`));
       moduleLinks.set(from, [to], ctx.by, to.kind, 'add');
       if (!holds()) return fail(refuse(507, 'no more links can be kept'));
       added += 1;

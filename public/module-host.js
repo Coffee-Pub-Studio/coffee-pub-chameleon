@@ -521,6 +521,46 @@ const REF_SHAPE = (r) => r && typeof r.module === 'string' && typeof r.kind === 
 // A pointer that passed REF_SHAPE, with only its own fields.
 const cleanPointer = (r) => ({ module: r.module, kind: r.kind, id: r.id, scope: r.scope, ...(r.scope === 'space' ? { space: r.space } : {}) });
 
+// host.objects.resolve (plan-object-links-limit.md): the server answers 50 pointers a request, so a longer list, up to 500, is asked
+// for in batches, one after another, and answered as one list in the same order. `ask(refs)` -> the summaries of one batch.
+const RESOLVE_BATCH = 50;
+const RESOLVE_MOST = 500;
+async function resolveInBatches(refs, ask) {
+  const list = Array.isArray(refs) ? refs.slice(0, RESOLVE_MOST) : [];
+  const summaries = [];
+  for (let i = 0; i < list.length; i += RESOLVE_BATCH) summaries.push(...await ask(list.slice(i, i + RESOLVE_BATCH)));
+  return summaries;
+}
+
+// The 'links' events of one mount (plan-object-links-limit.md): the stream sends one for each pointer, and a save may change
+// hundreds, so those heard within LINKS_GATHER ms of the first go to the module as one, { refs }, each pointer once.
+// `stop` drops what is still waiting (the mount closed). `later` and `cancel` are timers (a check hands in its own).
+const LINKS_GATHER = 100;
+function gatherLinks(tell, later = (fn, ms) => setTimeout(fn, ms), cancel = (t) => clearTimeout(t)) {
+  let waiting = new Map(); // pointer, written out -> the pointer
+  let timer = null;
+  return {
+    add(ref) {
+      if (!REF_SHAPE(ref)) return;
+      const pointer = cleanPointer(ref);
+      waiting.set(JSON.stringify(pointer), pointer);
+      if (timer !== null) return;
+      timer = later(() => {
+        const refs = [...waiting.values()];
+        waiting = new Map();
+        timer = null;
+        tell({ refs });
+      }, LINKS_GATHER);
+    },
+    stop() {
+      if (timer !== null) cancel(timer);
+      timer = null;
+      waiting = new Map();
+    },
+  };
+}
+// --- end of the links' pieces
+
 // host.files.src, the host's half (plan-vault-picture-address.md, decisions 1 and 2): a picture of the Vault this module links,
 // fetched here with the person's session and handed to the module as a Blob (the SDK makes the blob: address in the module's own
 // document). One per mount. Every refusal comes before any fetch: the pointer's shape, another space, the module not approved
@@ -2001,7 +2041,7 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
     // Always asked on this module's behalf (`from`), so the server can check it was approved for them.
     async 'objects.resolve'({ refs }) {
       const q = guestToken ? `?guest=${encodeURIComponent(guestToken)}` : '';
-      return (await api('POST', `/api/objects/resolve${q}`, { from: module.id, refs: Array.isArray(refs) ? refs.slice(0, 50) : [] })).summaries;
+      return resolveInBatches(refs, async (batch) => (await api('POST', `/api/objects/resolve${q}`, { from: module.id, refs: batch })).summaries);
     },
     // The kinds of other modules' objects this module may link to, so it need not know them by name.
     async 'objects.kinds'() {
@@ -2100,7 +2140,8 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
       if (!onOpenPage) throw Object.assign(new Error('nothing here can open it'), { status: 400 });
       return Boolean(await onOpenPage(h, { newTab: newTab === true }));
     },
-    // Tell the host what one of this module's objects points at (all of it: the list replaces the last).
+    // Tell the host what one of this module's objects points at (all of it: the list replaces the last). The server keeps as
+    // many as an object may hold (server/module-links.js), so the number is not written here.
     async 'objects.setLinks'({ from, to, space, kind, op }) {
       if (!REF_SHAPE(from)) throw Object.assign(new Error('that is not a valid reference'), { status: 400 });
       // The object's own place, as any other write: a mount in a space speaks only for that space, and { space } must
@@ -2110,7 +2151,7 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
         if (place.space !== from.space) throw Object.assign(new Error('that object is in another space'), { status: 400 });
       } else if (space !== undefined && space !== null && space !== '') throw Object.assign(new Error('that object is not in a space'), { status: 400 });
       const q = guestToken ? `?guest=${encodeURIComponent(guestToken)}` : '';
-      return api('POST', `/api/objects/links${q}`, { module: module.id, from: cleanPointer(from), to: (Array.isArray(to) ? to : []).filter(REF_SHAPE).slice(0, 20).map(cleanPointer), ...(typeof kind === 'string' && /^[a-z][a-z0-9_-]{0,31}$/i.test(kind) ? { kind } : {}), ...(op === 'add' || op === 'remove' ? { op } : {}) });
+      return api('POST', `/api/objects/links${q}`, { module: module.id, from: cleanPointer(from), to: (Array.isArray(to) ? to : []).filter(REF_SHAPE).map(cleanPointer), ...(typeof kind === 'string' && /^[a-z][a-z0-9_-]{0,31}$/i.test(kind) ? { kind } : {}), ...(op === 'add' || op === 'remove' ? { op } : {}) });
     },
     // What points at one of this module's objects ('to'), or what it points at ('from'): summaries.
     async 'objects.links'({ ref, dir }) {
@@ -3166,6 +3207,7 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
   // After the stream dropped and came back (`lost`, then `ready`) the module missed events: it hears 'reconnected', with no
   // data, once per drop, and reads what it shows again. Only a mount in a space (a keyed page has no stream).
   const reconnectWatch = createReconnectWatch(!keyed && scope === 'space' ? spaceId : null);
+  const linksHeard = gatherLinks((e) => send('links', e));
   const leaveStream = keyed ? pollSettings() : joinStream(scope === 'space' ? spaceId : null, guestToken, (type, d) => {
     // Live messages (plan-module-live.md): the stream's id, its loss, a message, someone joining or leaving. The bridge
     // keeps to this module and this space.
@@ -3219,7 +3261,7 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
     } else if (type === 'refchange') {
       if (Array.isArray(d.modules) && d.modules.includes(module.id)) send('refchange', { ref: d.ref, change: d.change });
     }
-    else if (type === 'links') send('links', { ref: d.ref });
+    else if (type === 'links') linksHeard.add(d.ref);
     else if (type === 'settings') send('settings', { scope: d.scope });
     else if (type === 'bus') {
       // An event some module published: only the modules the server named may hear it, in their own place.
@@ -3393,6 +3435,7 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
       if (phasesChannel) phasesChannel.close();
       if (phasesTimer) { clearInterval(phasesTimer); window.removeEventListener('focus', phasesLook); document.removeEventListener('visibilitychange', phasesLook); }
       leaveStream();
+      linksHeard.stop();
       live.destroy(); // leaves its live messages
       window.removeEventListener('pagehide', onPageHide);
       window.removeEventListener('pageshow', onPageShow);

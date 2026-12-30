@@ -119,7 +119,7 @@ person can read is sent, and the answer, stored in the current space, can be mad
   `refs.produces` (`resolveRef`, `objectSummary`, `GET /api/objects/search`). Actions (`actions.provides`) have a label
   and a typed `input`, no description and no mark of what they change. A request is carried out by the providing
   module's open page (`server/module-bus.js`).
-- **Links between objects** are kept by `server/module-links.js` (`to`, `from`), pointers only, up to 20 per object.
+- **Links between objects** are kept by `server/module-links.js` (`to`, `from`), pointers only, up to 250 per object.
 - **Sign-in.** A session is a signed cookie, or the same token as `Authorization: Bearer`. There are no personal
   tokens (#64).
 - **Phases.** A space's phases are the template's, with their dates on the space (`space.phases`, `public/phases.js`).

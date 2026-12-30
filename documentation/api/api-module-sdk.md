@@ -215,6 +215,7 @@ const summary = await host.objects.resolve(ref);
 // a hidden one "Not available to you" (show nothing else about it), and neither opens an editor. Ask again now and then, since an
 // object can change or go where it lives without telling you.
 const summaries = await host.objects.resolve([refA, refB]);
+// A list may be as long as you need: Chameleon asks the server for it in batches of 50. host.files.resolve is the same.
 
 // Find objects to link to, in this place (or from a space, { scope: 'environment' }): every kind this module consumes.
 const found = await host.objects.search('retreat');     // summaries, each with its pointer in summary.ref
@@ -243,14 +244,16 @@ await host.objects.setLinks(host.objects.make('task', id), [refA, refB]);
 // From an environment page, for one of a space's objects: the pointer already carries the space; { space } is only a check.
 await host.objects.setLinks(host.objects.make('task', id, { scope: 'space', space }), [refA], { space });
 // With { kind }, only the links to objects of that kind are replaced and the rest stay; with { kind, op: 'add' | 'remove' } the list is added to those
-// links or taken out of them. At most 20 targets. host.files.link and unlink do exactly this for kind 'file'.
+// links or taken out of them. One object holds at most 250 links, of every kind together, and more are left out. It rejects with 507
+// "no more links can be kept" when the environment holds as many as it may. host.files.link and unlink do exactly this for kind 'file'.
 await host.objects.setLinks(object, fileRefs, { kind: 'file', op: 'add' });
 // What points at one of your objects (kind has "backlinks": true), and what one points at: summaries.
 const from = await host.objects.linksTo(ref);
 const to = await host.objects.linksFrom(ref);
 // What points at each of several of your objects, in one request (a list of places asks once, not once per place): [{ ref, summaries }], only the objects something points at. Up to 200 refs.
 const many = await host.objects.linksToAll([refA, refB]);
-host.on('links', (e) => { /* e.ref: one of your objects whose links changed: ask again */ });
+// One event for a burst of changes (those within about 100 ms), each pointer once.
+host.on('links', (e) => { /* e.refs: your objects whose links changed: ask again */ });
 
 // Other modules' objects that show on a calendar as markers (a kind with "marker": true): a task's due day, a poll's closing time.
 const markers = await host.objects.markers({ from: '2026-10-01', to: '2026-10-31' });

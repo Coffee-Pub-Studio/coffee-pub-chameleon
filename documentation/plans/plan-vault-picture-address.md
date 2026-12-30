@@ -227,7 +227,7 @@ Written to option C (decision 1). Where B or A would differ, it says so.
   for someone who may see the file anyway. In option A it opens for anyone until it ends.
 - **Rate and size.** At most four fetches at once per module on the page (a small choice, below), so the twelve-stream
   budget holds. A 429 is waited out by its `Retry-After`, then the call rejects with `err.status === 429` and
-  `err.retryAfter`, as every host call does. The SDK's cache per module is bounded (a small choice: 100 pictures or 150 MB,
+  `err.retryAfter`, as every host call does. The SDK's cache per module is bounded (a small choice: 300 pictures or 150 MB,
   whichever comes first; the oldest is dropped). The Vault's own limits hold: 25 MB a picture, 100 million pixels at
   most.
 - **Content type and active content.** The Vault refuses SVG, HTML and anything that runs, at the door. The host checks
@@ -294,7 +294,7 @@ img.src = src;
 ### The SDK's half (`public/sdk/host.js`)
 
 - `host.files.src` makes the `blob:` address with `URL.createObjectURL` in the module's own document, and keeps it in a
-  cache keyed by the pointer and `thumb`: at most 100 pictures or 150 MB, ten minutes each; the oldest goes first and is
+  cache keyed by the pointer and `thumb`: at most 300 pictures or 150 MB, ten minutes each; the oldest goes first and is
   let go (`URL.revokeObjectURL`).
 - It listens for `library`: on `removed` or `visibility` for a file it holds, it drops that file at once. On `thumb` it
   drops the file's small picture.
@@ -352,7 +352,7 @@ Recorded on the planner's leans, 2026-12-07, after Thomas's decisions 1 to 3; no
 - Pictures only (`group` `image`). Video and audio stay in the file window.
 - `thumb` with no thumbnail gives the whole picture, not an error.
 - At most four fetches at once per module on the page; one 429 is waited out before the call rejects.
-- The cache: 100 pictures or 150 MB per module on the page, ten minutes a picture.
+- The cache: 300 pictures or 150 MB per module on the page, ten minutes a picture.
 - No change to the Vault's routes, headers or stream limits.
 - **Guests:** the Vault's rule stays. A guest who may read a document sees its Vault pictures as "Not available to
   you", since the Vault never shows a guest a file; Documents says so in its guide. This differs from Documents'

@@ -309,7 +309,7 @@
   // thumbnail drops its small picture, so the next call asks the server again; a call already on its way for that file asks
   // again too, so it never keeps what was fetched before the change. `call`, `urls` (createObjectURL, revokeObjectURL), `now`
   // and `later` are handed in (a check hands in its own).
-  const FILE_SRC_MOST = 100;
+  const FILE_SRC_MOST = 300;
   const FILE_SRC_BYTES = 150 * 1024 * 1024;
   const FILE_SRC_TTL = 10 * 60 * 1000;
   function fileSrcCache({ call, urls, now = () => Date.now(), later = (fn, ms) => setTimeout(fn, ms), most = FILE_SRC_MOST, bytes: mostBytes = FILE_SRC_BYTES, ttl = FILE_SRC_TTL }) {
@@ -7042,7 +7042,7 @@
       //                            alike (plan-vault-picture-address.md). Only a picture (JPEG, PNG, WebP, GIF) of this space's Vault
       //                            that this module links from one of its objects (link it first). `thumb: true` asks for the small
       //                            picture, and gives the whole one when there is none. Call it each time you draw: the answer is
-      //                            kept (100 pictures or 150 MB, ten minutes each) and let go when the file is removed or shown to
+      //                            kept (300 pictures or 150 MB, ten minutes each) and let go when the file is removed or shown to
       //                            other people, so do not keep the string. Rejects with err.status and a sentence: 400 "That is not
       //                            a file.", 403 "That file is not in this {space}.", 403 "This {module} may not open files.", 403
       //                            "Link the file first.", 404 with err.state 'removed', 'missing' or 'hidden' (as resolve), 415 "That
@@ -7354,9 +7354,9 @@
       // One pointer, or a list, to summaries. A list keeps its order.
       resolve: async (pointers) => {
         const list = Array.isArray(pointers) ? pointers : [pointers];
-        // the host answers up to 50 at a time.
+        // the host answers up to 500 a call (and asks the server for them in batches).
         const summaries = [];
-        for (let i = 0; i < list.length; i += 50) summaries.push(...await call('objects.resolve', { refs: list.slice(i, i + 50) }));
+        for (let i = 0; i < list.length; i += 500) summaries.push(...await call('objects.resolve', { refs: list.slice(i, i + 500) }));
         return Array.isArray(pointers) ? summaries : summaries[0];
       },
       // The kinds of other modules' objects this module may link to: [{ module, moduleName, icon, kind, name, open }].
@@ -7390,9 +7390,12 @@
       // the pointer from make() already carries it, so it is only a check.
       // `{ kind: 'file' }` changes only the links to objects of that kind and leaves the rest as they are; with it `{ op: 'add' }` or
       // `{ op: 'remove' }` adds `to` to those links or takes it out instead of replacing them (host.files.link and unlink do this).
+      // One object holds at most 250 links, of every kind together; more are left out. Rejects with 507 "no more links can be
+      // kept" when the environment holds as many as it may.
       setLinks: (from, to, o) => call('objects.setLinks', { from, to, ...(o && o.space ? { space: String(o.space) } : {}), ...(o && o.kind ? { kind: String(o.kind) } : {}), ...(o && (o.op === 'add' || o.op === 'remove') ? { op: o.op } : {}) }),
       // What points at one of your objects (its kind must have "backlinks": true in module.json), and what
-      // one points at: summaries. The 'links' event says when to ask again.
+      // one points at: summaries. The 'links' event, { refs: [your objects whose links changed] }, says when to ask again:
+      // one event for a burst of changes, each pointer once.
       linksTo: (ref) => call('objects.links', { ref, dir: 'to' }),
       linksFrom: (ref) => call('objects.links', { ref, dir: 'from' }),
       // What points at each of several of this module's objects, in one request: [{ ref, summaries }] (only those something points at).
