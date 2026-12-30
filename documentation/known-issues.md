@@ -611,3 +611,10 @@ Recorded for the server log of 2026-11-29 ([plan-server-log](plans/plan-server-l
 - **A restore still wipes an environment's agents' log.** A restore keeps the environment's server log (`server-log/`) but replaces everything else in its folder, including `agent-log/` (what agents did). Its lines written before the restore are gone unless the host's backup being restored carries them. An open item.
 - **Known and unknown accounts take a different time to refuse at sign-in.** A wrong password for an account that exists takes longer to answer than a sign-in for one that does not, so the time can tell the two apart. This was true before the log and the log does not change it; the answers themselves are the same. Not yet fixed.
 - **Not seen:** the log's lines for a failed second-step code, the host console's refusal of a verify, a disk-full 500 and a few other rare ones were read as code only; see the CHANGELOG entry for what was exercised.
+
+## Study Guide: what the server does not check
+
+Study Guide 0.1.1 ([userguide-studyguide](userguides/userguide-studyguide.md), [plan-study-guide](plans/plan-study-guide.md)). Read as code.
+
+- **The length of each front, back, question, choice and reason is not checked by the server.** The form and the agent's actions refuse one that is too long; a person writing to the module's data by hand could store a longer one. The server does check the title and how many a deck or test holds. No workaround needed in ordinary use.
+- **A draft waiting for approval is hidden by the page, not by the server.** Someone who may see decks and tests could read a waiting draft, answers included, by asking the server for the module's data. Workaround: delete a draft you don't want read.

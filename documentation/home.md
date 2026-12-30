@@ -40,6 +40,7 @@ Known defects and their workarounds are in [Known issues](known-issues.md).
 - [Calendar](userguides/userguide-calendar.md) -- events and reminders, for the environment and for each space.
 - [To-do](userguides/userguide-todo.md) -- a shared task list, for the environment and for each space.
 - [Polls](userguides/userguide-polls.md) -- asking a group to choose.
+- [Study Guide](userguides/userguide-studyguide.md) -- flash cards and practice tests for a space, made by hand or by an agent and approved first.
 - [Planner - Itinerary](userguides/userguide-planner.md) -- planning a trip day by day, with phases (the Itinerary in the Travel template).
 - [Planner - Projects](userguides/userguide-planner-projects.md) -- milestones, work with owners and dates, and what waits on what, with Export and import as a JSON file (the Project plan in the Projects template).
 - [Planner - Goals](userguides/userguide-planner-goals.md) -- goals, steps and progress, with dates optional, with Export and import as a JSON file (the Learning plan and the Development plan).
