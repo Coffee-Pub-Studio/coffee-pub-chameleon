@@ -1,7 +1,7 @@
 {
   "id": "studyguide",
   "name": "Study Guide",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "icon": "graduation-cap",
   "color": "teal",
   "description": "Flash cards and practice tests for each {space}, written by hand or drafted by an agent.",
@@ -47,7 +47,7 @@
   "labels": {
     "flashcard": { "one": "flash card", "many": "flash cards" },
     "deck": { "one": "deck", "many": "decks" },
-    "test": { "one": "practice test", "many": "practice tests" }
+    "test": { "one": "test", "many": "tests" }
   },
   "settings": [
     {
@@ -100,7 +100,21 @@
         "need": "study",
         "parent": "deck:{deck}",
         "fields": {
-          "pairs": { "type": "object", "required": true }
+          "pairs": { "type": "object", "required": true },
+          "order": { "type": "array", "maxLength": 250, "of": "string", "unique": true },
+          "position": { "type": "number", "min": 0, "max": 249 }
+        }
+      },
+      {
+        "key": "run:{test}:{person}",
+        "personName": "name",
+        "need": "study",
+        "parent": "test:{test}",
+        "fields": {
+          "order": { "type": "array", "required": true, "maxLength": 250, "of": "string", "unique": true },
+          "choices": { "type": "object", "required": true },
+          "answers": { "type": "array", "required": true, "maxLength": 250, "of": "number" },
+          "position": { "type": "number", "required": true, "min": 0, "max": 249 }
         }
       },
       {

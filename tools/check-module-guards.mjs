@@ -113,7 +113,7 @@ await test('manifest: every bundled module reads, guards and all; Polls, Budget,
     else if (id === 'studyguide') {
       assert.equal(m.guards.clear, 'approve');
       assert.equal(m.guards.only, true);
-      assert.deepEqual(m.guards.keys.map((r) => [r.key, r.need]), [['deck:{id}', 'create'], ['test:{id}', 'create'], ['progress:{deck}:{person}', 'study'], ['attempt:{test}:{person}:{n}', 'study']], 'study guide guards a deck and a test by Create, and a learner\'s progress and attempts by Study');
+      assert.deepEqual(m.guards.keys.map((r) => [r.key, r.need]), [['deck:{id}', 'create'], ['test:{id}', 'create'], ['progress:{deck}:{person}', 'study'], ['run:{test}:{person}', 'study'], ['attempt:{test}:{person}:{n}', 'study']], 'study guide guards a deck and a test by Create, and a learner\'s progress, unfinished run and attempts by Study');
     }
     else if (id !== 'travel') assert.equal(m.guards, null, `${id} declares none`);
     if (id === 'travel') assert.deepEqual(m.guards.hidden, ['cost', 'estimate', 'confirm', 'paidBy']);
