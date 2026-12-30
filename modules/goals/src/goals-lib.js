@@ -24,9 +24,9 @@ const GoalsLib = (() => {
   const MAX_WHY = 2000;
   const MAX_TEXT = 8000;
   const MAX_OWNERS = 50;
-  const MAX_LINKS = 20;
+  const MAX_LINKS = 250; // core keeps at most 250 links for one object (LIMITS.perItem, server/module-links.js); a module cannot read it
 
-  // The pointers an entry keeps to other modules' objects (host.objects): { module, kind, id, scope, space? }, at most 20, no repeats.
+  // The pointers an entry keeps to other modules' objects (host.objects): { module, kind, id, scope, space? }, at most MAX_LINKS (250), no repeats.
   function cleanLinks(raw) {
     const out = [];
     const seen = new Set();
@@ -314,5 +314,5 @@ const GoalsLib = (() => {
     return { owners: owners.slice(0, MAX_OWNERS), problem: '' };
   }
 
-  return { KINDS, doneAtOf, ownersFor, goalFor, phaseFor, fromObject, cleanLinks, readEntry, compare, treeOf, goalState, goalPatch, entryPatch, isOwnRef, childIndex, outlineEntries, moveProblem, valueOf, stored };
+  return { KINDS, doneAtOf, ownersFor, goalFor, phaseFor, fromObject, cleanLinks, MAX_LINKS, readEntry, compare, treeOf, goalState, goalPatch, entryPatch, isOwnRef, childIndex, outlineEntries, moveProblem, valueOf, stored };
 })();

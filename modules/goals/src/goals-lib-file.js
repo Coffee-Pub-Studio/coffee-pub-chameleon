@@ -109,7 +109,7 @@ const GoalsFile = (() => {
         if (v.by !== undefined && v.by !== null && (typeof v.by !== 'string' || v.by.length > 200)) return `${w}: "by" must be text.`;
         if (v.parent !== undefined && v.parent !== null && v.parent !== '' && typeof v.parent !== 'string') return `${w}: "parent" must be the id of ${label('goal', { a: true })} in the file.`;
         if (v.links !== undefined && v.links !== null) {
-          if (!Array.isArray(v.links) || v.links.length > 20) return `${w}: "links" must be a list of at most 20.`;
+          if (!Array.isArray(v.links) || v.links.length > L.MAX_LINKS) return `${w}: "links" must be a list of at most ${L.MAX_LINKS}.`;
           if (L.cleanLinks(v.links).length !== v.links.length) return `${w}: each of "links" must be a pointer as Export writes it, and none twice.`;
         }
       return '';

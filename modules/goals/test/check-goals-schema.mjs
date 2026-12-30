@@ -132,7 +132,7 @@ const BAD = [
   ['by over 200', wrap([g({ by: 'x'.repeat(201) })]), null],
   ['parent a number', wrap([g(), st({ parent: 5 })]), null],
   ['progress 101', wrap([g({ progress: 101 })]), null],
-  ['links 21', wrap([g({ links: Array.from({ length: 21 }, (_, i) => ({ module: 'm', kind: 'k', id: `i${i}`, scope: 'space' })) })]), null],
+  ['links 251', wrap([g({ links: Array.from({ length: 251 }, (_, i) => ({ module: 'm', kind: 'k', id: `i${i}`, scope: 'space' })) })]), null],
   ['link without a scope', wrap([g({ links: [{ module: 'm', kind: 'k', id: 'i' }] })]), null],
   ['link with another scope', wrap([g({ links: [{ module: 'm', kind: 'k', id: 'i', scope: 'host' }] })]), null],
   ['step with no parent', wrap([{ kind: 'step', title: 'S' }]), null],
