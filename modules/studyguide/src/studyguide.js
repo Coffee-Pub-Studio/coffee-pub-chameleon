@@ -295,7 +295,7 @@
     const choice = (i, n) => {
       const state = !done ? '' : i === q.right ? 'right' : i === mine ? 'wrong' : 'rest';
       const verdict = state === 'right' ? `<span class="verdict">${ic('check')}${mine === i ? 'Right' : 'Right answer'}</span>` : state === 'wrong' ? `<span class="verdict">${ic('xmark')}Your pick</span>` : '';
-      return `<label class="sdk-choice-row choice"${state ? ` data-state="${state}"` : ''}><input type="radio" name="choice" value="${i}"${i === mine ? ' checked' : ''}${done ? ' disabled' : ''}><span class="letter" aria-hidden="true">${'ABCDE'[n]}</span><span class="choice-words">${esc(q.choices[i])}</span>${verdict}</label>`;
+      return `<label class="sdk-choice-row sdk-choice-boxed choice"${state ? ` data-state="${state}"` : ''}><input type="radio" name="choice" value="${i}"${i === mine ? ' checked' : ''}${done ? ' disabled' : ''}><span class="letter" aria-hidden="true">${'ABCDE'[n]}</span><span class="choice-words">${esc(q.choices[i])}</span>${verdict}</label>`;
     };
     const right = mine === q.right;
     return `<div class="paper">${picHtml(q, 'pic-large')}<p class="ask" id="ask">${esc(q.ask)}</p>
