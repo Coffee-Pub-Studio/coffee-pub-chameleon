@@ -168,6 +168,7 @@
         "label": "Add a picture to a deck",
         "description": "Add one flash card that shows a picture from the Vault, such as a road sign, to a deck you made that nobody has approved yet, or to a new deck.",
         "effect": "write",
+        "aiChat": false,
         "input": {
           "picture": "ref:vault:file",
           "back": "string",
