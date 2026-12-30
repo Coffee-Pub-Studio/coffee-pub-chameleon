@@ -10,7 +10,7 @@
  *     by done, is its own tick; the patch is null when the stored value already says so.
  *   - moveProblem: a goal stays at the top, a step goes under a goal, a note under a goal or at the top; the sentence
  *     uses the module's words.
- *   - cleanLinks: an entry's own pointers kept to the pointer shape, no repeats, at most 20.
+ *   - cleanLinks: an entry's own pointers kept to the pointer shape, no repeats, at most 250.
  *   - entryPatch: `shownDate` (what the Calendar and the summaries see) is the date while dates are optional, none while off.
  *   - isOwnRef: a pointer to another space's entry is refused even when its id matches one here.
  *   - Hostile lists: a 50,000-long parent chain and far-off dates (0100, 9999) read, index and flatten in one pass each; the
@@ -157,7 +157,8 @@ test('cleanLinks', () => {
   const r = { module: 'todo', kind: 'task', id: 't1', scope: 'space', space: 'r1' };
   const out = plain(L.cleanLinks([r, { ...r }, { module: 'x', kind: 'y', id: 'z', scope: 'person' }, null, 'x', { ...r, id: '' }, { ...r, id: 't2', extra: 1 }]));
   assert.deepEqual(out, [r, { module: 'todo', kind: 'task', id: 't2', scope: 'space', space: 'r1' }]);
-  assert.equal(L.cleanLinks(Array.from({ length: 30 }, (_, i) => ({ ...r, id: `t${i}` }))).length, 20);
+  assert.equal(L.cleanLinks(Array.from({ length: 300 }, (_, i) => ({ ...r, id: `t${i}` }))).length, 250);
+  assert.equal(L.MAX_LINKS, 250);
   const g = L.readEntry('g', L.valueOf('goal', { title: 'G', links: [r] }));
   assert.deepEqual(plain(L.stored(g).links), [r]);
 });

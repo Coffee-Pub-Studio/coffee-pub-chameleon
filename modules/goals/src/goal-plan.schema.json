@@ -38,7 +38,7 @@
         "by": { "type": ["string", "null"], "maxLength": 200 },
         "links": {
           "type": ["array", "null"],
-          "maxItems": 20,
+          "maxItems": 250,
           "items": {
             "type": "object",
             "required": ["module", "kind", "id", "scope"],

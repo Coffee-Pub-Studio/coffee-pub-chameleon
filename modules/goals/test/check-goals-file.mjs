@@ -145,9 +145,16 @@ test('hostile: 500 steps under one goal, and __proto__ keys', () => {
   const r2 = F.parseFile('{"format":"goal-plan","version":1,"entries":[{"kind":"goal","title":"x","__proto__":{"kind":"step"}}]}', {});
   assert.equal(F.importEntries(r2.entries, impl('add'))[0].value.kind, 'goal');
 });
-test('one entry stays under the 60 KB a key may hold', () => {
-  const big = F.importEntries(F.parseFile(file([goal({ title: 't'.repeat(200), why: 'w'.repeat(2000), owners: Array.from({ length: 50 }, (_, i) => `o${i}`.padEnd(200, 'x')), links: Array.from({ length: 20 }, (_, i) => ({ module: 'm', kind: 'k', id: `i${i}`, scope: 'space', space: 's' })) })]), {}).entries, impl('add'));
-  assert.ok(JSON.stringify(big[0].value).length < 60 * 1024);
+test('one entry takes 250 links and refuses 251', () => {
+  const links = (n) => Array.from({ length: n }, (_, i) => ({ module: 'm', kind: 'k', id: `i${i}`, scope: 'space', space: 's' }));
+  const ok = F.parseFile(file([goal({ links: links(250) })]), {});
+  assert.equal(ok.problem, undefined);
+  assert.equal(F.importEntries(ok.entries, impl('add'))[0].value.links.length, 250);
+  refused(file([goal({ links: links(251) })]), 'at most 250');
+});
+test('one entry with 250 of the longest pointers stays under the 400 KB a key may hold', () => {
+  const big = F.importEntries(F.parseFile(file([goal({ title: 't'.repeat(200), why: 'w'.repeat(2000), owners: Array.from({ length: 50 }, (_, i) => `o${i}`.padEnd(200, 'x')), links: Array.from({ length: 250 }, (_, i) => ({ module: 'm'.repeat(64), kind: 'k'.repeat(64), id: `i${i}`.padEnd(64, 'x'), scope: 'environment', space: 's'.repeat(64) })) })]), {}).entries, impl('add'));
+  assert.ok(JSON.stringify(big[0].value).length < 400 * 1024);
 });
 
 if (fails.length) { console.error(`check-goals-file: ${fails.length} failed\n  ${fails.join('\n  ')}`); process.exit(1); }
