@@ -10,7 +10,7 @@
   const WB_ACT_SHAPES = ['rect', 'ellipse', 'rounded', 'diamond', 'pill', 'parallelogram'];
   const WB_ACT_GAP = 40;
   const WB_ACT_COMMENT_MAX = 2000; // a comment's words (core's comment rules)
-  const WB_ACT_FILES_MOST = 20; // the files one board links (server/module-links.js LIMITS.perItem); a plain sentence before the server's
+  const WB_ACT_FILES_MOST = 250; // the files one board links (server/module-links.js LIMITS.perItem); a plain sentence before the server's
   const WB_ACT_PICTURES = ['JPEG', 'PNG', 'WebP', 'GIF']; // the Vault's words for the pictures host.files.src draws (server/index.js FILE_WORDS)
   const WB_ACT_REMOVE_MAX = 10; // the keys one request may write or remove (server/module-actions.js LIMITS.writes)
   const WB_ACT_ARRANGE = ['align-left', 'align-center', 'align-right', 'align-top', 'align-middle', 'align-bottom', 'distribute-horizontal', 'distribute-vertical', 'group', 'ungroup', 'lock', 'unlock', 'front', 'back'];

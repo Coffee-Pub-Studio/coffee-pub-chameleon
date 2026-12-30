@@ -194,12 +194,12 @@ await test('a board that is not here is refused', async () => {
   await refuses({ file: ptr('f1'), board: 'b2' }, world(rows(['board:b2', rec])), 'that board is not here');
 });
 
-await test('a board holds 20 different files at most; the same file again is allowed', async () => {
+await test('a board holds 250 different files at most; the same file again is allowed', async () => {
   const held = (count) => rows(...Array.from({ length: count }, (_, i) => row(`p${i}`, { type: 'image', x: i * 10, y: 0, w: 100, h: 80, file: { module: 'vault', id: `g${i}` } })));
   const w = (count) => world(held(count), [PNG, sum('g0', 'a.png', '1 KB · PNG')]);
-  assert.equal(first(await same({ file: ptr('f1') }, w(19))).type, 'image', 'the 20th goes on');
-  await refuses({ file: ptr('f1') }, w(20), 'A board can hold 20 different files at most.');
-  assert.equal(first(await same({ file: ptr('g0') }, w(20))).type, 'image', 'a file the board holds already is not another file');
+  assert.equal(first(await same({ file: ptr('f1') }, w(249))).type, 'image', 'the 250th goes on');
+  await refuses({ file: ptr('f1') }, w(250), 'A board can hold 250 different files at most.');
+  assert.equal(first(await same({ file: ptr('g0') }, w(250))).type, 'image', 'a file the board holds already is not another file');
 });
 
 await test('the file card and the picture block read back unchanged (what an agent writes is what the page would write)', async () => {
