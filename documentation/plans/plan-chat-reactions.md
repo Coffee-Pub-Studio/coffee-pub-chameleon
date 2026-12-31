@@ -2,11 +2,12 @@
 
 **Audience:** Thomas decides; server-development and experience-design build; content-manager documents.
 
-**Status:** Proposed; waits for Thomas's decisions (2026-12-31, GitHub issue #2197). Nothing is built. Thomas, with a
+**Status:** Decided by Thomas 2026-12-31 (reactions list; the rest at the planner's lean); build waits for his go.
+Nothing is built (GitHub issue #2197). Thomas, with a
 screenshot of the message menu in his other software (Reply; React, which opens Like, Dislike, Love, Laugh, Huh?; Send
 to Foundry Chat; Delete Message): "in our chat we need to add an option for "react" like i did in my other software. So
-users can react to a message from someone." The four questions at the end are the only ones; the rest is a lean, listed
-under "Leans", that Thomas can change.
+users can react to a message from someone." The plan asked four questions: Thomas answered the first (decision 6), and
+the project manager took the other three at the planner's lean (small choices 1 to 3), which Thomas may change.
 
 In short: a message's **More** menu gets **React**. The reaction shows as a small chip with a count under the message,
 for everyone, and stays there. Pressing a chip adds yours or takes it off.
@@ -60,8 +61,7 @@ From Thomas:
 1. **A person can react to a message in Chat, from the message's menu,** with **React** opening the reactions
    (2026-12-31, #2197). Reason: it works that way in his other software.
 2. **The reactions are the environment's list, and a template only adds to it**
-   ([plan-templates-redesign](plan-templates-redesign.md), decision 12). Chat makes no list of its own unless question 1 is
-   answered C.
+   ([plan-templates-redesign](plan-templates-redesign.md), decision 12). Chat makes no list of its own.
 3. **A reaction sits under the words as a tag chip with a count, yours in the selected fill** (the Chat design approved
    2026-10-21, and the **Page** layout chosen 2026-12-28).
 4. **An emoji is drawn by the device, and what is stored is the emoji and its label, not only an id**
@@ -69,10 +69,22 @@ From Thomas:
    owner changes the list.
 5. **Agents don't react.** [plan-agent-matrix](plan-agent-matrix.md) puts reactions among the rows an agent never has.
    That was written about the call; this plan reads it as covering Chat too.
+6. **React shows the first six reactions of the environment's list, then More reactions... for the rest** (Thomas,
+   2026-12-31, chosen from three). An owner picks the six by moving them to the top, which also sets the call's keys 1 to 6.
+   Not chosen: the whole list at once, and a separate short list just for Chat.
+
+## Small choices
+
+Each of these three was taken at the planner's lean by the project manager, 2026-12-31; Thomas may change it.
+
+1. **A person may give one message several reactions, up to 5.** Not one that a new pick replaces.
+2. **Guests may react while Use reactions is ticked for guests,** as it is today for the call.
+3. **The person who wrote the message is not told.** Reason: the chip is enough, and Chat sends nothing to the bell today,
+   not even for a new message.
 
 ## Leans
 
-Taken so the build is not held up. None is Thomas's decision; each is easy to change now.
+The planner's own, never put to Thomas as questions, taken so the build is not held up. Each is easy to change now.
 
 - **One permission and one switch for the call and Chat.** **Use reactions** decides who may react in both, and **Allow
   reactions** off stops both. Cost: an owner can't have one without the other. The switch stays where it is, with a
@@ -237,21 +249,4 @@ Step 2 does the page's half of plan-module-emoji first; that plan's own steps th
 
 ## Open questions
 
-1 changes steps 1 and 3 if the answer is C. 2 and 3 change step 1. 4 blocks nothing unless the answer is B or C.
-
-1. **Which reactions does React show?**
-   - **A (lean).** The first six of the environment's list, then **More reactions...** for the rest. An owner picks the six
-     by moving them to the top, which also sets the call's keys 1 to 6.
-   - B. The whole list at once, in the picker. One step fewer for a rare one, one more look for a common one.
-   - C. A short list just for Chat, set by the owner, starting as yours: Like, Dislike, Love, Laugh, Huh?. A second list
-     to look after.
-2. **How many reactions may one person give one message?**
-   - **A (lean).** Several, up to 5.
-   - B. One: picking another replaces it.
-3. **May guests react?**
-   - **A (lean).** Yes, while **Use reactions** is ticked for guests, as it is today for the call.
-   - B. No: they see the chips and can't press them.
-4. **Is the person who wrote the message told?**
-   - **A (lean).** No. The chip is enough; Chat sends nothing to the bell today, not even for a new message.
-   - B. A quiet mark on Chat while it is closed, with no number.
-   - C. A notice in the bell, one for each message however many react.
+None.
