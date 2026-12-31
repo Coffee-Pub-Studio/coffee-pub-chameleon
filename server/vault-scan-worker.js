@@ -5,7 +5,8 @@
 //   { ok: true }                                         nothing stops the file
 //   { ok: true, size, sha256, taken, camera }            a picture, checked and cleaned into <file>.clean
 //   { refuse: { code } }                                 'picture-damaged', 'picture-large', 'kind', 'damaged',
-//                                                        'pdf-damaged', 'pdf-unchecked'
+//                                                        'pdf-damaged'
+//   { refuse: { code: 'pdf-unchecked', why } }            a PDF it could not judge: 'password', 'big' or 'part'
 //   { refuse: { code: 'pdf-active', name, what } }       what a PDF holds
 // A throw, or running out of time or memory, is the caller's 'unsafe'.
 'use strict';
@@ -47,7 +48,7 @@ function check({ file, type, keepPosition, picture, allowed }) {
   if (type === 'application/pdf') {
     const r = pdfScanFile(file); // read a window at a time, never the whole file at once
     if (!r) return { ok: true };
-    if (r.refuse) return { refuse: { code: r.refuse === 'damaged' ? 'pdf-damaged' : 'pdf-unchecked' } };
+    if (r.refuse) return { refuse: r.refuse === 'damaged' ? { code: 'pdf-damaged' } : { code: 'pdf-unchecked', why: r.why } };
     return { refuse: { code: 'pdf-active', name: r.name, what: r.what } };
   }
   const code = vaultTypes.structureRefusal(file, type);

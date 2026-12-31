@@ -29,7 +29,7 @@
 //      `files` holds only the files its maker can still see, checked on every open; one they can't is left out as a removed
 //      one is, and its routes below answer as for a file outside the set.
 //                                           429 { error: "Too many tries. Wait a few minutes." }  (Retry-After)
-//      file: { id, name, type, group, size, hasThumb, viewable?: false, content: <url>, thumb?: <url>, download?: <url> }
+//      file: { id, name, type, group, size, hasThumb, viewable?: false, uncheckedWhy?, content: <url>, thumb?: <url>, download?: <url> }
 //            or { id, removed: true } for a file of the set no longer there ("File removed")
 //   POST /api/shared/<token>/unlock         { password }  200 { ok: true } and the cookie; 401 { error: "That password isn't right." };
 //                                           404 ended; 429 too many tries
@@ -46,6 +46,7 @@
 
 const fs = require('fs');
 const { API_HEADERS } = require('./share-links');
+const { downloadOnly } = require('./vault-store');
 
 const NO_SUCH_FILE = 'There is no such file.';
 const NO_SUCH_SHARE = 'There is no such share link.';
@@ -185,7 +186,7 @@ function mountVaultShares(app, deps) {
       if (!r) return { id: fid, removed: true };
       return {
         id: r.id, name: r.name, type: r.type, group: r.group, size: r.size, hasThumb: Boolean(r.thumb),
-        ...(r.viewable === false ? { viewable: false } : {}),
+        ...downloadOnly(r),
         content: `${base}/${r.id}/content`,
         ...(r.thumb ? { thumb: `${base}/${r.id}/thumb` } : {}),
         ...(share.download ? { download: `${base}/${r.id}/content?download=1` } : {}),

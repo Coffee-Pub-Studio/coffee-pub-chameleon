@@ -546,6 +546,52 @@ const memoryLines = [];
     same(await scan(Buffer.concat([objStm('', { data: Buffer.from('not compressed at all') }).subarray(0, -7)])), 'refused:damaged', 'a PDF cut short is damaged, also where it could not be judged');
     same(await scan(Buffer.concat([pdfOf('/OpenAction << /S /URI /URI <9f3a01c7e2> >>').subarray(0, -6), Buffer.from(' 1 0 obj /', 'latin1'), Buffer.alloc(PDF_WINDOW + 70000, 0x61), Buffer.from(' endobj\n%%EOF\n')])), 'URI', 'a link to nowhere found before the scan stops at what it can\'t judge is still refused');
   }
+  // Why a PDF could not be judged (documentation/plans/plan-vault-large-pdf.md, The contract, 2): the scan says it with
+  // `unchecked`, from memory and from a file alike. What passes and what is refused does not change.
+  {
+    const why = (bytes) => { const a = pdfScan(bytes); same(pdfScanFile(file(bytes)), a, 'the reason is the same from a file'); return a && `${a.refuse}:${a.why}`; };
+    const small = zlib.deflateSync(Buffer.from('4 0 << /Type /Page >>', 'latin1'));
+    const streams = (count) => Buffer.concat([Buffer.from('%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\n', 'latin1'), ...Array.from({ length: count }, (_, k) => Buffer.concat([Buffer.from(`${k + 10} 0 obj << /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode /Length ${small.length} >> stream\n`, 'latin1'), small, Buffer.from('\nendstream endobj\n')])), Buffer.from('trailer << /Root 1 0 R >>\n%%EOF\n')]);
+    const lock = (bytes, entry = '/Encrypt 9 0 R') => Buffer.from(bytes.toString('latin1').replace('trailer << /Root 1 0 R', `trailer << /Root 1 0 R ${entry}`), 'latin1');
+    const odd = objStm('', { data: Buffer.from('not compressed at all') });
+    same(why(streams(PDF_LIMITS.decodedStreams)), null, 'as many object streams as the limit pass');
+    same(why(streams(PDF_LIMITS.decodedStreams + 1)), 'unchecked:big', 'one more: big');
+    same(why(objStm('', { data: zlib.deflateSync(Buffer.alloc(17 * 1024 * 1024, 0x20)) })), 'unchecked:big', 'an object stream that unpacks past its limit: big');
+    same(why(objStm('', { filter: `[${'/FlateDecode '.repeat(9)}]` })), 'unchecked:big', 'more filters than the limit: big');
+    same(why(objStm('', { filter: `[${'/FlateDecode '.repeat(300)}]` })), 'unchecked:big', 'and more than the scan keeps of a dictionary');
+    same(why(Buffer.concat([Buffer.from('%PDF-1.7\n1 0 obj /', 'latin1'), Buffer.alloc(PDF_WINDOW + 70000, 0x61), Buffer.from(' endobj\ntrailer << >>\n%%EOF\n')])), 'unchecked:big', 'a name longer than a window: big');
+    same(why(odd), 'unchecked:part', 'an object stream that can\'t be unpacked: part');
+    same(why(objStm('', { filter: '/DCTDecode' })), 'unchecked:part', 'one with a filter the scan does not read: part');
+    same(why(objStm('6 0 << /S /URI /URI 9 0 R >>')), 'unchecked:part', 'a link whose address is elsewhere: part');
+    same(why(Buffer.from(pdfOf().toString('latin1').replace('trailer', '3 0 obj << /Length 8 0 R >> stream\nabc\nendstream endobj\ntrailer'), 'latin1')), 'unchecked:part', 'a /Length that can\'t be followed: part');
+    same(why(lock(pdfOf())), 'unchecked:password', 'a lock read by the scan: password');
+    same(why(lock(odd)), 'unchecked:password', 'a scan that stopped before the lock\'s entry still says password');
+    same(why(lock(odd, '/Encrypt << /Filter /Standard >>')), 'unchecked:password', 'also when the lock is written out there');
+    same(why(lock(streams(PDF_LIMITS.decodedStreams + 1))), 'unchecked:password', 'and when it stopped at a limit');
+    same(why(Buffer.concat([lock(odd).subarray(0, -6), Buffer.from(`%${' '.repeat(40)}\n`), Buffer.from('trailer << >>\n%%EOF\n')])), 'unchecked:password', 'an entry that is not the last thing in the file');
+    // The entry a little before each window's edge, counted from the end, so it lies across one.
+    for (const back of [PDF_WINDOW - 3, PDF_WINDOW, PDF_WINDOW + 4, PDF_WINDOW + 9]) {
+      const head = Buffer.concat([odd.subarray(0, odd.lastIndexOf('trailer')), Buffer.from('trailer << ')]);
+      const end = Buffer.from('\nstartxref\n9\n%%EOF\n');
+      const entry = Buffer.from('/Encrypt 9 0 R >>');
+      same(why(Buffer.concat([head, entry, Buffer.alloc(back - entry.length - end.length, 0x20), end])), 'unchecked:password', `an entry ${back} bytes from the end is found across the windows`);
+    }
+    same(why(lock(odd, '/EncryptMetadata false')), 'unchecked:part', 'a longer name is not a lock');
+    same(why(lock(odd, '/Encrypt null')), 'unchecked:part', 'nor is an entry that holds none');
+    same(pdfScan(lock(pdfOf()).subarray(0, -7)), { refuse: 'damaged' }, 'a locked PDF cut short is damaged, with no reason');
+    same(pdfScan(lock(objStm('6 0 << /S /JavaScript >>'))), { name: 'JavaScript', what: 'scripts' }, 'and what is found is found, locked or not');
+    // Thousands of names that look like the entry, looked through once.
+    const t0 = Date.now();
+    same(why(Buffer.concat([odd.subarray(0, odd.lastIndexOf('trailer')), Buffer.from('/Encrypt '.repeat(1000000)), Buffer.from('\ntrailer << >>\n%%EOF\n')])), 'unchecked:part', 'a million empty ones are no lock');
+    ok(Date.now() - t0 < 2500, `and are looked through quickly: ${Date.now() - t0} ms for two scans`);
+    // Through the worker: the scan's reason, and its own for a check that did not end.
+    const answered = async (scanner, job) => { const a = await scanner.scan(job); ok(Number.isInteger(a.refuse?.ms) && a.refuse.ms >= 0, `the answer says how long it took: ${JSON.stringify(a)}`); return [a.refuse.code, a.refuse.why]; };
+    const scanner = createScanner({ seconds: 20 });
+    const job = (bytes) => ({ file: file(bytes), type: 'application/pdf' });
+    same(await answered(scanner, job(lock(odd))), ['pdf-unchecked', 'password'], 'the worker passes the reason on');
+    same(await answered(createScanner({ seconds: 0.001 }), job(pdfOf())), ['unsafe', 'time'], 'out of time: time');
+    same(await answered(scanner, { file: path.join(dir, 'not-there'), type: 'application/pdf' }), ['unsafe', 'stopped'], 'a check that fails: stopped');
+  }
   // Read in windows (the plan's 1 MB, with an overlap), from the file: never read whole.
   {
     for (const [label, bytes, want] of [
@@ -996,16 +1042,24 @@ try {
     const NOTE = 'This PDF can\'t be opened here. Download it.';
     const fileUrl = (f, q = '') => `/api/modules/shelf/library/${f.id}/content?space=${trip.id}${q}`;
     const added = [];
+    const reasons = { 'bomb.pdf': 'big', 'odd.pdf': 'part', 'locked.pdf': 'password' };
     for (const [label, name, bytes] of [
       ['an object stream too big to check', 'bomb.pdf', objStm('', { data: zlib.deflateSync(Buffer.alloc(17 * 1024 * 1024, 0x20)) })],
       ['an object stream that can\'t be inflated', 'odd.pdf', objStm('', { data: Buffer.from('not compressed at all') })],
       ['an encrypted PDF', 'locked.pdf', encryptedPdf],
     ]) {
+      const logged = A.out().length;
       const r = await add('kit', name, bytes, { type: 'application/pdf' });
       same([r.status, r.json?.file?.viewable, r.json?.file?.type, r.json?.file?.name], [201, false, 'application/pdf', name], `${label} is kept as download only: ${r.text}`);
       if (r.status !== 201) continue;
       const f = r.json.file;
       added.push(f);
+      same(f.uncheckedWhy, reasons[name], `${label}: the answer says why`);
+      same(JSON.parse(fs.readFileSync(path.join(A.dataDir, 'modules', 'shelf', 'library', `space-${trip.id}.json`), 'utf8'))[f.id].uncheckedWhy, reasons[name], `${label}: and so does its record`);
+      await quiet(50);
+      const lines = A.out().slice(logged).split('\n').filter((l) => /could not be checked/.test(l));
+      ok(lines.length === 1 && new RegExp(`^A library PDF could not be checked, so it is kept for download only: ${reasons[name]}, \\d+(\\.\\d+)? [KM]B, \\d+ ms$`).test(lines[0]), `${label}: one line in the log, with the reason, size and time: ${JSON.stringify(lines)}`);
+      ok(!A.out().slice(logged).includes(name), `${label}: and never its name`);
       same(JSON.parse(fs.readFileSync(path.join(A.dataDir, 'modules', 'shelf', 'library', `space-${trip.id}.json`), 'utf8'))[f.id].viewable, false, `${label}: its record says viewable: false`);
       same(fs.readFileSync(path.join(spaceDir, `${f.id}.bin`)), bytes, `${label}: kept as sent`);
       const inline = await send(A, 'GET', fileUrl(f), { cookie: people.sam.token });
@@ -1020,6 +1074,8 @@ try {
     }
     const listed = (await send(A, 'GET', lib(), { cookie: people.sam.token })).json.files;
     same(added.map((f) => listed.find((x) => x.id === f.id)?.viewable), added.map(() => false), 'the list says viewable: false for each');
+    same(added.map((f) => listed.find((x) => x.id === f.id)?.uncheckedWhy), added.map((f) => reasons[f.name]), 'and why for each');
+    ok(listed.every((x) => x.viewable === false || !('uncheckedWhy' in x)), 'uncheckedWhy only beside viewable: false');
     ok(listed.filter((x) => x.type === 'application/pdf' && !added.some((f) => f.id === x.id)).every((x) => !('viewable' in x)), 'and no viewable key on a PDF that can be opened');
     await json('PATCH', '/api/roles/member', admin, { 'module.shelf.download': false });
     const noDl = await send(A, 'GET', fileUrl(added[0], '&download=1'), { cookie: people.sam.token });
@@ -1516,6 +1572,9 @@ try {
     const uadd = (name, body, type) => send(U, 'POST', `/api/modules/shelf/library?space=${sp.id}&name=${name}`, { cookie: uAdmin, headers: { 'content-type': type }, body });
     const p = await uadd('plain.pdf', pdfOf(PDF_WEB_LINK), 'application/pdf');
     same([p.status, p.json?.file?.viewable], [201, false], `a PDF whose check ran out of time is kept as download only: ${p.text}`);
+    same(p.json?.file?.uncheckedWhy, 'time', 'and says why: time');
+    await quiet(50);
+    ok(/^A library PDF could not be checked, so it is kept for download only: time, 1 KB, \d+ ms \(it took more than 0\.001 seconds\)$/m.test(U.out()) && !U.out().includes('plain.pdf'), 'with its line in the log, without its name');
     same((await send(U, 'GET', `/api/modules/shelf/library/${p.json?.file?.id}/content?space=${sp.id}`, { cookie: uAdmin })).status, 404, 'and is not sent inline');
     same((await send(U, 'GET', `/api/modules/shelf/library/${p.json?.file?.id}/content?space=${sp.id}&download=1`, { cookie: uAdmin })).headers['content-disposition']?.split(';')[0], 'attachment', 'only as a download');
     const pic = await uadd('beach.jpg', jpegOf(), 'image/jpeg');

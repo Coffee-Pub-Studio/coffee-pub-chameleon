@@ -59,7 +59,7 @@ const { RegionCutJobs, RegionCutError } = require('./region-cut');
 const { pmtilesInfo, pmtilesWhyNot } = require('./pmtiles-header');
 const { ModuleUploads } = require('./module-uploads');
 const { inspectHead } = require('./image-clean');
-const { cleanName, nameForType, folderBytes, VISIBILITIES, PEOPLE_MAX } = require('./vault-store');
+const { cleanName, nameForType, folderBytes, downloadOnly, VISIBILITIES, PEOPLE_MAX } = require('./vault-store');
 const vaultTypes = require('./vault-types');
 const { whoCantOpen, canOpenArea, COMPOSITES: LAYOUT_COMPOSITES } = require('./layout-shapes');
 const lockedRule = require('../public/locked-workspace.js'); // what a locked workspace may hold: the page runs the same copy
@@ -12916,8 +12916,8 @@ function objectValue(at, id) {
 const FILE_ICONS = { image: 'file-image', audio: 'file-audio', video: 'file-video', document: 'file-lines' };
 const FILE_WORDS = { 'image/jpeg': 'JPEG', 'image/png': 'PNG', 'image/webp': 'WebP', 'image/gif': 'GIF', 'audio/mpeg': 'MP3', 'audio/ogg': 'OGG', 'audio/wav': 'WAV', 'audio/mp4': 'M4A', 'video/mp4': 'MP4', 'video/webm': 'WebM', 'video/quicktime': 'MOV', 'application/pdf': 'PDF', 'text/markdown': 'Markdown' };
 // What a file's summary adds to the usual: its icon and size, `missing` when the record is there and its bytes are not (a
-// restore without VAULT_DIR: "File missing"), `viewable: false` for a PDF kept as download only, `hasThumb` when it has a
-// small picture. A file hidden from the viewer never gets here (objectValue refuses it first), so its answer says none of it.
+// restore without VAULT_DIR: "File missing"), `viewable: false` (and `uncheckedWhy`) for a PDF kept as download only,
+// `hasThumb` when it has a small picture. A file hidden from the viewer never gets here (objectValue refuses it first), so its answer says none of it.
 function fileSummaryExtras(summary, value, ref) {
   const type = typeof value?.type === 'string' ? value.type : '';
   const size = Number.isFinite(value?.size) ? value.size : 0;
@@ -12926,7 +12926,7 @@ function fileSummaryExtras(summary, value, ref) {
   summary.group = typeof value?.group === 'string' ? value.group : '';
   summary.size = size;
   summary.type = type;
-  if (value?.viewable === false) summary.viewable = false;
+  Object.assign(summary, downloadOnly(value));
   // `hasThumb`: the page that added it made a small picture (host.files.src asks for it with `thumb`).
   if (value?.thumb) summary.hasThumb = true;
   let there = true;
@@ -14973,9 +14973,10 @@ function shareMakerHolds(userKey, spaceId, moduleId, keys) {
   return user;
 }
 const fileRef = (ctx, fid) => ({ module: ctx.manifest.id, kind: 'file', id: fid, scope: 'space', space: ctx.spaceId });
-// `viewable: false` only on a PDF kept as download only (decision 18): the app never opens it, only downloads it.
+// `viewable: false`, with `uncheckedWhy`, only on a PDF kept as download only (decision 18): the app never opens it, only
+// downloads it.
 // `visibility` and `people` only for someone who may change them (fileManageable): nobody else learns who else sees a file.
-const fileView = (ctx, r, present = null) => ({ id: r.id, name: r.name, type: r.type, group: r.group, size: r.size, by: r.by, at: r.at, ...(r.taken ? { taken: r.taken } : {}), hasThumb: Boolean(r.thumb), uses: moduleLinks.to(fileRef(ctx, r.id)).length, ...(r.viewable === false ? { viewable: false } : {}), ...((present ? !present.has(`${r.id}.bin`) : vault.isMissing(ctx.spaceId, r.id)) ? { missing: true } : {}), ...(fileManageable(ctx.who, r) ? { visibility: visibilityOf(r), ...(visibilityOf(r) === 'people' ? { people: [...(r.people || [])] } : {}) } : {}) });
+const fileView = (ctx, r, present = null) => ({ id: r.id, name: r.name, type: r.type, group: r.group, size: r.size, by: r.by, at: r.at, ...(r.taken ? { taken: r.taken } : {}), hasThumb: Boolean(r.thumb), uses: moduleLinks.to(fileRef(ctx, r.id)).length, ...downloadOnly(r), ...((present ? !present.has(`${r.id}.bin`) : vault.isMissing(ctx.spaceId, r.id)) ? { missing: true } : {}), ...(fileManageable(ctx.who, r) ? { visibility: visibilityOf(r), ...(visibilityOf(r) === 'people' ? { people: [...(r.people || [])] } : {}) } : {}) });
 // The owner's lower quotas, when the module declares them as `number` settings for the environment: spaceMaxGb and
 // personMaxGb, in GB; 0 or unset leaves the server's.
 function libraryQuotas(manifest) {
@@ -15261,7 +15262,7 @@ app.post('/api/modules/:id/library', async (req, res) => {
     if (got.failed) { dropPart(); console.error(`A library upload could not be written: ${got.failed}`); return refuse(500, LIBRARY_NOT_SAVED); }
     const group = vaultTypes.TYPES[type].group;
     let kept = { size: got.size, sha256: got.sha256, taken: null, camera: '' };
-    let viewable = true;
+    let unjudged = null; // the check's answer about a PDF it could not judge: { why, ms, reason? }
     // The whole file's check, in a worker (server/vault-scan.js): the main thread only waits for it.
     if (group === 'image' || type === 'application/pdf' || vaultTypes.STRUCTURED.includes(type)) {
       const checked = await vaultScanner.scan({ file: part, type, keepPosition: !agent && req.query.keepPosition === '1' });
@@ -15269,8 +15270,7 @@ app.post('/api/modules/:id/library', async (req, res) => {
       // finish (unsafe: over its time or memory) is kept as download only (decision 18): never sent inline, never shown.
       // What it positively finds, and a damaged PDF, are still refused.
       if (checked.refuse && type === 'application/pdf' && (checked.refuse.code === 'pdf-unchecked' || checked.refuse.code === 'unsafe')) {
-        if (checked.refuse.code === 'unsafe') console.error(`A library PDF could not be checked, so it is kept for download only: ${checked.refuse.reason}`);
-        viewable = false;
+        unjudged = checked.refuse;
       } else if (checked.refuse) {
         dropPart();
         fs.rmSync(`${part}.clean`, { force: true });
@@ -15293,7 +15293,7 @@ app.post('/api/modules/:id/library', async (req, res) => {
     // (Thomas, 2026-10-30: that overshoot is accepted).
     const fullNow = vaultFullOnDisk(ctx, keys, kept.size);
     if (fullNow) { dropPart(); return refuse(413, fullNow.error); }
-    const record = { id: vault.newId(), name: nameForType(name, vaultTypes.TYPES[type].exts), type, group, size: kept.size, sha256: kept.sha256, by: ctx.by, at: new Date().toISOString(), ...(kept.taken ? { taken: kept.taken } : {}), ...(kept.camera ? { camera: kept.camera } : {}), ...(viewable ? {} : { viewable: false }), thumb: null, ...(sight.visibility !== 'everyone' ? { visibility: sight.visibility } : {}), ...(sight.visibility === 'people' ? { people: sight.people } : {}) };
+    const record = { id: vault.newId(), name: nameForType(name, vaultTypes.TYPES[type].exts), type, group, size: kept.size, sha256: kept.sha256, by: ctx.by, at: new Date().toISOString(), ...(kept.taken ? { taken: kept.taken } : {}), ...(kept.camera ? { camera: kept.camera } : {}), ...(unjudged ? { viewable: false, uncheckedWhy: unjudged.why } : {}), thumb: null, ...(sight.visibility !== 'everyone' ? { visibility: sight.visibility } : {}), ...(sight.visibility === 'people' ? { people: sight.people } : {}) };
     if (flight.stopped) { dropPart(); return refuse(404, removedWhileArriving); }
     try {
       vault.commit(ctx.manifest.id, ctx.spaceId, part, record);
@@ -15304,6 +15304,8 @@ app.post('/api/modules/:id/library', async (req, res) => {
     }
     part = null;
     keptSize = record.size;
+    // One line for every PDF kept this way: why, its size and how long the check took, never its name.
+    if (unjudged) console.error(`A library PDF could not be checked, so it is kept for download only: ${unjudged.why}, ${sizeText(record.size)}, ${unjudged.ms} ms${unjudged.reason ? ` (${unjudged.reason})` : ''}`);
     // A file not everyone may see writes no activity line: the line alone would tell the others something was added.
     if (sight.visibility === 'everyone') noteActivity(ctx.manifest.id, `added a file to ${ctx.name}`, ctx.by, `space:${ctx.spaceId}`);
     if (!agent) return void res.status(201).json({ file: fileView(ctx, record) });

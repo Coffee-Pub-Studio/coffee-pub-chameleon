@@ -25,8 +25,10 @@
 //   match by chance.
 // - The end: %%EOF and startxref (or a trailer) in the last kilobyte, and at least one object.
 // - Whether it is encrypted (an /Encrypt name): its strings and streams can't be read, so it is not judged.
-// Answers null, { name, what } for what it holds, { refuse: 'damaged' } or { refuse: 'unchecked' }. What it holds and a
-// damaged file are refused; a PDF it could not judge is kept as download only (decision 18; server/index.js).
+// Answers null, { name, what } for what it holds, { refuse: 'damaged' } or { refuse: 'unchecked', why }. What it holds and
+// a damaged file are refused; a PDF it could not judge is kept as download only (decision 18; server/index.js). `why`
+// (documentation/plans/plan-vault-large-pdf.md, The contract, 2) is 'password' (it is encrypted, wherever the scan
+// stopped), 'big' (over one of the scan's limits) or 'part' (a part it can't unpack or follow).
 'use strict';
 
 const fs = require('fs');
@@ -63,8 +65,9 @@ const LIMITS = {
   linkKept: 2048, // bytes of a link's address looked at
 };
 
-class Unchecked extends Error {}
-const unchecked = () => { throw new Unchecked('unchecked'); };
+class Unchecked extends Error { constructor(why) { super('unchecked'); this.why = why; } }
+const unchecked = () => { throw new Unchecked('part'); }; // a part it can't unpack or follow
+const tooBig = () => { throw new Unchecked('big'); }; // over one of the scan's limits
 
 const WS = 1;
 const DELIM = 2;
@@ -259,7 +262,7 @@ function readableText(bytes) {
 class Out {
   constructor(cap, hint) { this.cap = cap; this.b = Buffer.allocUnsafe(Math.max(64, Math.min(cap, hint))); this.n = 0; }
   fit(k) {
-    if (this.n + k > this.cap) unchecked();
+    if (this.n + k > this.cap) tooBig();
     if (this.n + k > this.b.length) { const nb = Buffer.allocUnsafe(Math.min(this.cap, Math.max(this.b.length * 2, this.n + k))); this.b.copy(nb, 0, 0, this.n); this.b = nb; }
   }
   push(c) { this.fit(1); this.b[this.n] = c; this.n += 1; }
@@ -393,7 +396,7 @@ function predict(d, parms, cap) {
   }
   if (p < 10 || p > 15) unchecked();
   const rows = Math.floor(d.length / (rowLen + 1));
-  if (rows * rowLen > cap) unchecked();
+  if (rows * rowLen > cap) tooBig();
   const o = Buffer.alloc(rows * rowLen);
   for (let r = 0; r < rows; r += 1) {
     const t = d[r * (rowLen + 1)];
@@ -426,7 +429,8 @@ function decodeOne(d, filter, parms, cap, whole = false) {
     let out;
     try {
       out = zlib.inflateSync(d, whole ? { maxOutputLength: cap } : { maxOutputLength: cap, finishFlush: zlib.constants.Z_SYNC_FLUSH });
-    } catch {
+    } catch (err) {
+      if (err.code === 'ERR_BUFFER_TOO_LARGE') tooBig();
       unchecked();
     }
     return predict(out, parms, cap);
@@ -457,6 +461,7 @@ const pairs = (items) => {
 function oneValue(entries, key) {
   const list = entries.get(key);
   if (!list) return undefined;
+  if (list.some((v) => v[0] && v[0].over)) tooBig();
   if (list.length !== 1 || list[0].length !== 1) unchecked();
   return list[0][0];
 }
@@ -465,7 +470,7 @@ function filterChain(entries) {
   const p = oneValue(entries, 'DecodeParms');
   if (f === undefined) return [];
   const names = f.n !== undefined ? [f] : f.a ? f.a : unchecked();
-  if (names.length > LIMITS.filters) unchecked();
+  if (names.length > LIMITS.filters) tooBig();
   let parms = [];
   if (p !== undefined && !(p.k === 'null')) parms = p.d ? [p] : p.a ? p.a : unchecked();
   return names.map((x, k) => {
@@ -626,7 +631,7 @@ function integerObjects(ctx) {
     if (k + 6 > d.length || !d.subarray(k, k + 6).equals(ENDOBJ) || (k + 6 < d.length && CLS[d[k + 6]] === 0)) return;
     const had = found.get(key);
     if (had === undefined) {
-      if (found.size >= LIMITS.integerObjects) unchecked();
+      if (found.size >= LIMITS.integerObjects) tooBig();
       found.set(key, { value: v, ints: 1, all: 0 });
     } else { had.ints += 1; if (had.value !== v) had.value = null; }
   });
@@ -662,7 +667,7 @@ function windowAt(ctx, depth, pos, to) {
 // does not read as syntax (a string, a comment, a stream's bytes) that holds the start of an object is read again from
 // that start, one level deeper.
 function scanRange(ctx, from, to, depth) {
-  if (depth > MAX_DEPTH) unchecked();
+  if (depth > MAX_DEPTH) tooBig();
   const count = ctx.count;
   let w = windowAt(ctx, depth, from, to);
   let b = w.b;
@@ -717,7 +722,7 @@ function scanRange(ctx, from, to, depth) {
     if (!w.last && T_END >= b.length) {
       if (kind === EOF) { move(w.base + b.length, true); continue; }
       if (T_START !== 0) { move(w.base + T_START, true); continue; }
-      if (kind !== STR && kind !== COMMENT) unchecked();
+      if (kind !== STR && kind !== COMMENT) tooBig();
       longEnd = endOfLong(ctx, b[0], w.base, to);
     }
     if (kind === EOF) break;
@@ -791,7 +796,7 @@ function scanRange(ctx, from, to, depth) {
         if (p1 === INT && p2 === INT) {
           ctx.sawObj = true;
           count.objects += 1;
-          if (count.objects > LIMITS.objects) unchecked();
+          if (count.objects > LIMITS.objects) tooBig();
         }
         reset();
       } else if (word === 'stream' && wasClosed) {
@@ -818,7 +823,7 @@ function scanRange(ctx, from, to, depth) {
 function stream(ctx, b, base, i, entries, to, depth) {
   const count = ctx.count;
   count.streams += 1;
-  if (count.streams > LIMITS.streams) unchecked();
+  if (count.streams > LIMITS.streams) tooBig();
   // The data starts on the next line.
   let s = i;
   for (let k = i; k < Math.min(b.length, i + 256); k += 1) {
@@ -861,19 +866,19 @@ function stream(ctx, b, base, i, entries, to, depth) {
   const objectStream = entries.has('N') || entries.has('First') || entries.has('Extends') || typeList.some((v) => v.some((x) => x && x.n === 'ObjStm'));
   if (objectStream) {
     count.decoded += 1;
-    if (count.decoded > LIMITS.decodedStreams) unchecked();
-    if (end - s > LIMITS.rawStream) unchecked();
+    if (count.decoded > LIMITS.decodedStreams) tooBig();
+    if (end - s > LIMITS.rawStream) tooBig();
     let d = ctx.src.read(s, end - s);
     const chain = filterChain(entries);
     // Not ended by its own /Length, a reader may take more of it: its first filter must end inside what the scan took.
     if (!byLength && !chain.length) unchecked();
     chain.forEach((step, k) => {
       const left = Math.min(LIMITS.streamOut, LIMITS.allOut - count.out);
-      if (left <= 0) unchecked();
+      if (left <= 0) tooBig();
       d = decodeOne(d, step.filter, step.parms, left, !byLength && k === 0);
     });
     count.out += d.length;
-    if (count.out > LIMITS.allOut) unchecked();
+    if (count.out > LIMITS.allOut) tooBig();
     const found = namesIn(d, 0, d.length);
     if (found) return { found };
     // A name that reading did not see as one (inside what it read as a string) is one a reader taking each object from
@@ -884,9 +889,27 @@ function stream(ctx, b, base, i, entries, to, depth) {
   return { resume };
 }
 
+// Whether the file names a lock (/Encrypt with a reference or a dictionary after it), looked for from the end of the file,
+// where a reader finds it. Only for a scan that stopped before it read that far, and only to say why (`why`): it never
+// changes whether a PDF passes, so it does not touch ctx.encrypted.
+const ENCRYPT = Buffer.from('/Encrypt', 'latin1');
+function namesLock(ctx) {
+  for (let stop = ctx.size; stop > 0; stop -= WINDOW) {
+    const from = Math.max(0, stop - WINDOW);
+    const d = chunk(ctx, from, stop - from + 64); // the name and what follows it, across the window's edge
+    for (let at = d.lastIndexOf(ENCRYPT); at >= 0; at = at ? d.lastIndexOf(ENCRYPT, at - 1) : -1) {
+      let k = at + ENCRYPT.length;
+      if (CLS[d[k]] === 0) continue; // a longer name (/EncryptMetadata)
+      while (k < Math.min(d.length, at + 48) && CLS[d[k]] === WS) k += 1;
+      if (isDigit(d[k]) || (d[k] === 0x3c && d[k + 1] === 0x3c)) return true;
+    }
+  }
+  return false;
+}
+
 // What the scan answers (decision 18, step 3): a refused name or link it finds, first; then a damaged file (no %%EOF and
-// startxref or trailer in its last kilobyte, or no object); then what it could not judge, { refuse: 'unchecked' }: a
-// part it could not read within its bounds, or an encrypted PDF (its /Encrypt), whose strings and streams the scan
+// startxref or trailer in its last kilobyte, or no object); then what it could not judge, { refuse: 'unchecked', why }:
+// a part it could not read within its bounds, or an encrypted PDF (its /Encrypt), whose strings and streams the scan
 // can't read. A link whose address is not readable text in a PDF that is not encrypted is a link to no web or email
 // address, so found, also when the scan then stopped at something it could not judge.
 const LINK_FOUND = { name: 'URI', what: 'opens' };
@@ -901,24 +924,26 @@ function run(src) {
   } catch (err) {
     if (!(err instanceof Unchecked)) throw err;
     if (ctx.unreadableLink && !ctx.encrypted) return LINK_FOUND;
-    return cutShort ? { refuse: 'damaged' } : { refuse: 'unchecked' };
+    if (cutShort) return { refuse: 'damaged' };
+    return { refuse: 'unchecked', why: ctx.encrypted || namesLock(ctx) ? 'password' : err.why };
   }
   if (found) return found;
   if (ctx.unreadableLink && !ctx.encrypted) return LINK_FOUND;
   if (!ctx.sawObj || cutShort) return { refuse: 'damaged' };
-  if (ctx.encrypted) return { refuse: 'unchecked' };
+  if (ctx.encrypted) return { refuse: 'unchecked', why: 'password' };
   return null;
 }
 function answer(fn) {
   try {
     return fn();
   } catch (err) {
-    if (err instanceof Unchecked) return { refuse: 'unchecked' };
+    if (err instanceof Unchecked) return { refuse: 'unchecked', why: err.why };
     throw err;
   }
 }
 
-// The scan of a whole PDF held in a Buffer: null, { name, what } or { refuse: 'damaged' | 'unchecked' }.
+// The scan of a whole PDF held in a Buffer: null, { name, what }, { refuse: 'damaged' } or
+// { refuse: 'unchecked', why }.
 function pdfScan(b) {
   return answer(() => run(bufferSource(b)));
 }

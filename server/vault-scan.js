@@ -15,31 +15,33 @@ const WORKER = path.join(__dirname, 'vault-scan-worker.js');
 const MEMORY_MB = 256;
 
 // A scanner: scan({ file, type, keepPosition }) answers what the worker found (see vault-scan-worker.js), or
-// { refuse: { code: 'unsafe', reason } } when it ran out of time or memory or stopped (`reason` is for the log).
+// { refuse: { code: 'unsafe', why, reason } } when it ran out of time ('time') or memory ('big') or stopped ('stopped');
+// `reason` is for the log. Every `refuse` also says `ms`, how long the check took from when its turn started.
 function createScanner({ seconds = 5, atOnce = Math.max(1, Math.min(4, (os.availableParallelism ? os.availableParallelism() : os.cpus().length) - 1)) } = {}) {
   const queue = [];
   let running = 0;
-  const unsafe = (reason) => ({ refuse: { code: 'unsafe', reason } });
+  const unsafe = (why, reason) => ({ refuse: { code: 'unsafe', why, reason } });
   function runOne(job) {
     return new Promise((resolve) => {
       let done = false;
       let worker;
+      const started = Date.now();
       const end = (r) => {
         if (done) return;
         done = true;
         clearTimeout(timer);
         if (worker) worker.terminate().catch(() => {});
-        resolve(r);
+        resolve(r.refuse ? { ...r, refuse: { ...r.refuse, ms: Date.now() - started } } : r);
       };
-      const timer = setTimeout(() => end(unsafe(`it took more than ${seconds} seconds`)), seconds * 1000);
+      const timer = setTimeout(() => end(unsafe('time', `it took more than ${seconds} seconds`)), seconds * 1000);
       try {
         worker = new Worker(WORKER, { workerData: job, resourceLimits: { maxOldGenerationSizeMb: MEMORY_MB, maxYoungGenerationSizeMb: 32, stackSizeMb: 4 } });
       } catch (err) {
-        return end(unsafe(err.message));
+        return end(unsafe('stopped', err.message));
       }
-      worker.once('message', (m) => end(m && typeof m === 'object' ? m : unsafe('it answered nothing')));
-      worker.once('error', (err) => end(unsafe(err.code === 'ERR_WORKER_OUT_OF_MEMORY' ? 'it ran out of memory' : err.message)));
-      worker.once('exit', (code) => end(unsafe(`it stopped (${code})`)));
+      worker.once('message', (m) => end(m && typeof m === 'object' ? m : unsafe('stopped', 'it answered nothing')));
+      worker.once('error', (err) => end(err.code === 'ERR_WORKER_OUT_OF_MEMORY' ? unsafe('big', 'it ran out of memory') : unsafe('stopped', err.message)));
+      worker.once('exit', (code) => end(unsafe('stopped', `it stopped (${code})`)));
     });
   }
   function pump() {
