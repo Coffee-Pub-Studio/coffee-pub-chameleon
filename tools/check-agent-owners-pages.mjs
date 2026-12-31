@@ -6,20 +6,21 @@
  *     nothing is known of; no other page writes "(agent)" of its own;
  *   - the approval page as a member: Connect as lists only their own agents by label; "Shows as" is the name as it will read, follows
  *     the typing, counts to the next free number, and is what the server then stores; a space that refuses agents can't be ticked and
- *     says why; a refused name and the hourly limit show the server's sentence, and the form stays usable;
+ *     says why; a refused name shows the server's sentence and the form stays usable; a name they already have is said; a reached limit is
+ *     said before the form, where their own agents can still be connected again;
  *   - Chat's chip says whose agent it is, by the name the person has now; a reply quotes the agent by its label; a long name neither
  *     widens the page nor pushes the time out;
- *   - Profile > Connections as a member: in the list only on their own Profile while agents are on; Add an agent with its "Shows as"
- *     line, the cap's and the hourly limit's sentences; the agent's page there (one markup, agent-page.js): rename, the spaces ticked at
- *     once with a refusing space's two lines, a token of 90 days at most, no limits; an owner's Off (no Turn on, no Delete, the token's
- *     409 sentence); Delete;
- *   - Manage > Users: a person's agents are chips on their row with their state, never a row, and open the same page, which for
- *     someone else's agent has no Make token, lifetime, guide or ticks;
+ *   - Profile > Connections as a member: in the list only on their own Profile while agents are on; Add agent (agent-add.js, the piece Manage
+ *     has) with its "Shows as" line, 90 days at most and no set-up kind, the cap said before the form and the hourly limit's sentence; the agent's page there (one markup, agent-page.js): rename, the spaces ticked at
+ *     once with a refusing space's two lines, Reconnect, no limits; an owner's Off (no Turn on, no Delete, no
+ *     Reconnect); Delete;
+ *   - Manage > Agents: every agent with its owner, where it works and how it stands, each opening the same page, which for someone else's
+ *     agent has no Reconnect or ticks; Manage > Users lists people only;
  *   - Set up: no agent among the members; who works in the space with Take off at once; Let agents work here saved with Save, which
  *     keeps the agents' places; a moderator has the switch on Layout and the list of who works here, without Take off;
  *   - the space's Agents view opens for a member with an agent, and not for one without;
  *   - an owner's Off holds the person: Profile > Connections, the agent's page and the approval page say so instead of offering a
- *     token or a connection; Manage > Users says it on the row and lets the person connect again;
+ *     connection; Manage > Users says it on the row and lets the person connect again;
  *   - New link, and on a person's Profile a new password and a new or removed link, say the person's agents are disconnected too.
  * `--shots=<dir>`: also writes pictures (1280 and 390, light and dark).
  * Run it under the browser lock: flock /tmp/browser-checks.lock node tools/check-agent-owners-pages.mjs
@@ -140,15 +141,18 @@ async function main() {
       same(await text(tab, '#connect-shows'), "Shows as Claude 2 (Mia's agent).", `${at}: the line under the name`);
       const spaces = await tab.eval(`[...document.querySelectorAll('#connect-spaces .sdk-choice-row')].map((r) => ({ name: r.querySelector('.sdk-choice-label').textContent, off: r.querySelector('input').disabled, on: r.querySelector('input').checked, why: (r.querySelector('.sdk-choice-desc') || {}).textContent || '' }))`);
       expect(JSON.stringify(spaces.sort((a, b) => a.name.localeCompare(b.name))) === JSON.stringify([{ name: 'Camp', off: false, on: false, why: '' }, { name: 'Quiet', off: true, on: false, why: 'Agents are off in Quiet.' }]), `${at}: Works in lists ${JSON.stringify(spaces)}`);
+      same(await text(tab, '#connect-twin'), "You already have Claude (Mia's agent). Choose it under Connect as to reconnect it, so you do not get two.", `${at}: a name she already has`);
       expect(await wide(tab) <= 1, `${at}: the page scrolls sideways`);
       await shot(tab, `connect-owners-${size}-${mode}`);
       if (size === 1280 && mode === 'light') {
         await type(tab, 'ChatGPT');
         same(await text(tab, '#connect-shows'), "Shows as ChatGPT (Mia's agent).", 'the line while typing');
+        expect(!(await tab.eval(`document.getElementById('connect-twin').getClientRects().length`)), 'a free name still says she has it');
         await type(tab, '');
         same(await text(tab, '#connect-shows'), "Shows as Claude 2 (Mia's agent).", 'the line with an empty box');
         await tab.eval(`(() => { const s = document.getElementById('connect-agent'); s.value = ${JSON.stringify(claude.key)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
         expect(await tab.eval(`document.getElementById('connect-shows').getClientRects().length`) === 0, 'an existing agent still shows the "Shows as" line');
+        same(await tab.eval(`[...document.querySelectorAll('#connect-spaces input:checked')].map((i) => i.value).join()`), camp.id, "an existing agent's spaces, ticked already");
         await tab.eval(`(() => { const s = document.getElementById('connect-agent'); s.value = 'new'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
       }
       if (mode === 'light') {
@@ -183,10 +187,11 @@ async function main() {
     for (const [size, mode] of [[1280, 'dark'], [390, 'light']]) {
       const tab = await open(size, mode, 'mia', await authorizeUrl('ChatGPT'));
       await tab.waitFor('#connect-form:not([hidden])', '', 20000);
-      await press(tab, '#connect-allow');
-      expect(await waitText(tab, '#connect-error', 'You have made as many agents as you may this hour. Try again later.'), `the hourly limit at ${size} says ${JSON.stringify(await text(tab, '#connect-error'))}`);
-      expect(!(await tab.eval(`document.getElementById('connect-allow').disabled`)), `after the hourly limit Allow stays off at ${size}`);
-      await tab.eval(`document.getElementById('connect-error').scrollIntoView({ block: 'end' })`);
+      same(await text(tab, '#connect-full'), 'You have made as many agents as you may this hour. Try again later.', `the hourly limit at ${size}, before the form`);
+      same(await tab.eval(`[...document.querySelectorAll('#connect-agent option')].map((o) => o.textContent).join('|')`), "Choose one|Claude (Mia's agent)", `at the limit, Connect as at ${size}`);
+      expect(await tab.eval(`document.getElementById('connect-allow').disabled && !document.getElementById('connect-name-field').getClientRects().length`), `at the limit Allow is on before an agent is chosen, or a name is asked, at ${size}`);
+      await tab.eval(`(() => { const s = document.getElementById('connect-agent'); s.value = ${JSON.stringify(claude.key)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+      expect(await tab.eval(`!document.getElementById('connect-allow').disabled`), `at the limit an agent of theirs can't be connected again at ${size}`);
       await shot(tab, `connect-hourly-limit-${size}-${mode}`);
       await close(tab, 'the hourly limit');
     }
@@ -229,24 +234,41 @@ async function main() {
     const seen = (tab, sel) => tab.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); return Boolean(e) && e.getClientRects().length > 0; })()`);
     const until = async (tab, expression, what) => expect(await waitForPage(tab, expression, { soft: true }), what);
     const put = (tab, sel, value) => tab.eval(`(() => { const n = document.querySelector(${JSON.stringify(sel)}); n.value = ${JSON.stringify(value)}; n.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-    const profile = async (size, mode, as, hash = '#connections') => { const tab = await open(size, mode, as, `${server.base}/profile${hash}`); await until(tab, `document.querySelector('#own-agents-empty:not([hidden]), #own-agents .sdk-row, #agent-page:not([hidden]) [data-agent-space]')`, `Connections did not open for ${as} at ${size}`); await tab.settle(); return tab; };
+    const profile = async (size, mode, as, hash = '#connections') => { const tab = await open(size, mode, as, `${server.base}/profile${hash}`); await until(tab, `document.querySelector('#own-agents-empty:not([hidden]), #own-agents .sdk-row, #agent-page:not([hidden]) [data-agent-space], #agent-add select, [data-agent-add-no]')`, `Connections did not open for ${as} at ${size}`); await tab.settle(); return tab; };
+    const pick = (tab, sel, value) => tab.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); e.value = ${JSON.stringify(value)}; e.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    // The token's window: copied (the clipboard stood in for), then closed.
+    const closeToken = async (tab) => {
+      await tab.eval(`Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => {} } })`);
+      await press(tab, 'dialog [data-agent="copy"]');
+      await until(tab, `document.querySelector('.agent-token-dialog .status').textContent === 'Copied'`, 'Copy said nothing');
+      await tab.click('[data-agent="token-done"]');
+      await until(tab, `!document.querySelector('dialog[open]')`, 'the token window did not close');
+    };
     let own = null;
     {
       const t = await profile(1280, 'light', 'lou');
-      expect(await seen(t, '#own-agents-empty') && await text(t, '#own-agent-add') === 'Connect an app', 'with no agent, Connections does not say so with Connect an app');
+      expect(await seen(t, '#own-agents-empty') && await text(t, '#own-agent-add') === 'Add agent', 'with no agent, Connections does not say so with Add agent');
       same(await t.eval(`document.querySelector('#profile-tabs [data-tab="connections"]').textContent.trim()`), 'Connections', 'the section');
       await shot(t, 'connections-empty-1280-light');
       await press(t, '#own-agent-add');
-      same(await text(t, '#own-agent-shows'), "Shows as Claude (Lou's agent).", 'the line under the new name');
+      await t.waitFor('#agent-add select');
+      same(await t.eval('location.hash'), '#connections&add', 'the address of Add agent');
+      await pick(t, '#agent-add [data-agent-route]', 'code');
+      same(await text(t, '[data-agent-new-shows]'), "Shows as Claude (Lou's agent).", 'the line under the new name');
+      same(await t.eval(`[...document.querySelectorAll('#agent-add [data-agent-lifetime] option')].map((o) => o.value).join()`), '30d,60d,90d', "a member's lifetimes");
+      expect(!(await seen(t, '[data-agent-kind]')), 'a member is offered a set-up agent');
       await shot(t, 'connections-add-1280-light');
-      await press(t, '#own-agent-make');
-      await until(t, `document.querySelector('#agent-page:not([hidden]) [data-agent-space]')`, "Add did not open the agent's page");
+      await press(t, '#agent-add [data-agent="make"]');
+      await t.waitFor('dialog.agent-token-dialog[open]');
+      expect(await waitText(t, 'dialog [data-agent-route-view] li', 'Choose the spaces it works in.'), 'the token window does not start with the spaces');
+      await shot(t, 'connections-token-1280-light');
+      await closeToken(t);
+      await until(t, `document.querySelector('#agent-page:not([hidden]) [data-agent-space]')`, "the token window did not lead to the agent's page");
       own = (await must(200, 'lou', 'GET', '/api/me')).user.agents[0];
       same(await text(t, '[data-agent-title]'), "Claude (Lou's agent)", "the agent's page");
       same(await t.eval('location.hash'), `#connections&agent=${own.key}`, 'the address of the page');
-      same(await t.eval(`[...document.querySelectorAll('[data-agent-lifetime] option')].map((o) => o.value).join()`), '30d,60d,90d', "a member's lifetimes");
       expect(!(await seen(t, '[data-agent-own-limits]')), 'a person sees the limits of their own agent on Profile');
-      expect(await seen(t, '[data-agent="make"]') && await seen(t, '[data-agent-route]'), 'a person has no Make token or guide for their own agent');
+      expect(await seen(t, '[data-agent="reconnect"]') && await text(t, '[data-agent-owner]') === 'Owner: Lou', 'a person has no Reconnect for their own agent');
       const ticks = () => t.eval(`[...document.querySelectorAll('[data-agent-works-list] .sdk-choice-row')].map((r) => [r.querySelector('.sdk-choice-label').textContent, r.querySelector('input').checked, r.querySelector('input').disabled, (r.querySelector('.sdk-choice-desc') || {}).textContent || ''].join('/')).sort().join('|')`);
       same(await ticks(), 'Camp/false/false/|Quiet/false/true/Agents are off in Quiet.', 'Works in');
       await press(t, `[data-agent-space="${camp.id}"]`);
@@ -258,27 +280,33 @@ async function main() {
       same(await text(t, '[data-agent-shows]'), "Shows as Codex (Lou's agent).", 'the line while renaming');
       await press(t, '[data-agent="rename"]');
       expect(await waitText(t, '[data-agent-title]', "Codex (Lou's agent)"), 'Save name did not rename');
-      await press(t, '[data-agent="make"]');
+      await press(t, '[data-agent="reconnect"]');
+      await t.waitFor('dialog[open] .agent-reconnect');
+      same(await t.eval(`[...document.querySelectorAll('dialog [data-agent-lifetime] option')].map((o) => o.value).join()`), '30d,60d,90d', "a member's lifetimes in Reconnect");
+      await press(t, 'dialog [data-ok]');
       await t.waitFor('dialog.agent-token-dialog[open]');
-      await t.click('[data-agent="token-done"]');
+      await closeToken(t);
       await press(t, '[data-agent="back"]');
-      await until(t, `document.querySelector('#own-agents .sdk-row .sdk-status') && !document.getElementById('agents-main').hidden && document.querySelector('#own-agents .sdk-row .sdk-status').textContent === 'Has a token'`, `the list does not say Has a token (${await text(t, '#own-agents')})`);
+      await until(t, `document.querySelector('#own-agents .sdk-row .sdk-status') && !document.getElementById('agents-main').hidden && document.querySelector('#own-agents .sdk-row .sdk-status').textContent === 'Not used yet'`, `the list does not say Not used yet (${await text(t, '#own-agents')})`);
       same(await text(t, '#own-agents .sdk-row-title'), "Codex (Lou's agent)", 'the row');
       same(await text(t, '#own-agents .sdk-row-sub'), 'Works in Camp', 'the row\'s line');
-      // The cap (2 here): the second goes through, the third is refused with the server's sentence and the form stays.
+      // The cap (2 here): the second goes through; then Add agent says so and asks nothing.
       await must(201, 'lou', 'POST', '/api/users', { agent: true, displayName: 'Codex' });
       await press(t, '#own-agent-add');
-      await press(t, '#own-agent-make');
-      expect(await waitText(t, '#own-agent-error', 'You have connected as many agents as you can. Delete one first.'), `the cap says ${JSON.stringify(await text(t, '#own-agent-error'))}`);
-      expect(!(await t.eval(`document.getElementById('own-agent-make').disabled`)), 'after the cap Add stays off');
+      await t.waitFor('[data-agent-add-no]');
+      same(await text(t, '[data-agent-add-no]'), 'You have connected as many agents as you can. Delete one first.', 'the cap');
+      expect(!(await seen(t, '#agent-add select')), 'at the cap Add agent still asks what to connect');
       await shot(t, 'connections-cap-1280-light');
       await close(t, 'Connections, a new agent');
     }
     {
       const t = await profile(390, 'dark', 'mia'); // Mia has used her hour
       await press(t, '#own-agent-add');
-      await press(t, '#own-agent-make');
-      expect(await waitText(t, '#own-agent-error', 'You have made as many agents as you may this hour. Try again later.'), `the hourly limit on Profile says ${JSON.stringify(await text(t, '#own-agent-error'))}`);
+      await t.waitFor('#agent-add select');
+      await pick(t, '#agent-add [data-agent-route]', 'script');
+      await press(t, '#agent-add [data-agent="make"]');
+      expect(await waitText(t, '[data-agent-add-error]', 'You have made as many agents as you may this hour. Try again later.'), `the hourly limit on Profile says ${JSON.stringify(await text(t, '[data-agent-add-error]'))}`);
+      expect(!(await t.eval(`document.querySelector('#agent-add [data-agent="make"]').disabled`)) && await wide(t) <= 1, 'after the hourly limit Make token stays off, or the form scrolls sideways');
       await shot(t, 'connections-hourly-390-dark');
       await close(t, 'Connections, the hourly limit');
     }
@@ -286,10 +314,10 @@ async function main() {
     await must(200, 'admin', 'PATCH', `/api/spaces/${camp.id}`, { agentsOff: true });
     for (const [size, mode] of [[1280, 'light'], [1280, 'dark'], [390, 'light'], [390, 'dark']]) {
       const t = await profile(size, mode, 'lou');
-      same(await text(t, `[data-own-agent="${own.key}"] .sdk-row-sub`), "Can't work anywhere now.", `Connections ${size} ${mode}: the row`);
+      same(await text(t, `[data-agent-row="${own.key}"] .sdk-row-sub`), "Can't work anywhere now", `Connections ${size} ${mode}: the row`);
       expect(await wide(t) <= 1, `Connections ${size} ${mode} scrolls sideways`);
       await shot(t, `connections-${size}-${mode}`);
-      await press(t, `[data-own-agent="${own.key}"]`);
+      await press(t, `[data-agent-row="${own.key}"]`);
       await until(t, `document.querySelector('#agent-page:not([hidden]) [data-agent-space="${camp.id}"]')`, `the agent's page did not open at ${size}`);
       const c = await t.eval(`(() => { const i = document.querySelector('[data-agent-space="${camp.id}"]'); return [i.checked, i.disabled, i.closest('label').querySelector('.sdk-choice-desc').textContent].join('/'); })()`);
       same(c, "true/false/Off here for now: Camp doesn't let agents work in it.", `Connections ${size} ${mode}: the ticked space`);
@@ -307,16 +335,18 @@ async function main() {
       expect(!(await seen(t, '[data-agent="off"]')) && !(await seen(t, '[data-agent="delete"]')), `an owner's Off at ${size}: Turn on or Delete is still there`);
       same(await text(t, '[data-agent-off-hint]'), "An owner turned this agent off. Only owners and the admin can turn it on again or delete it. You can't connect another until then.", `an owner's Off at ${size}`);
       await shot(t, `own-agent-held-${size}-${mode}`);
-      // The person is held: no Make token and no Connect an app block, the server's sentence in their place (decision 22).
+      // The person is held: no Reconnect, the server's sentence in its place (decision 22).
       const HELD = "An owner turned off an agent of yours. Only owners and the admin can let you connect one again.";
-      expect(!(await seen(t, '[data-agent="make"]')) && !(await seen(t, '[data-agent-connect] [data-agent-guide], [data-agent-connect] .agent-connect')), `a held person at ${size} is still offered Make token or Connect an app`);
-      same(await text(t, '[data-agent-make-hint]'), HELD, `the held hint at ${size}`);
-      expect(await t.eval(`document.querySelector('[data-agent-connect]').parentElement.hidden`), `the Connect an app block shows at ${size} while the person is held`);
-      await t.eval(`document.querySelector('[data-agent-make-hint]').scrollIntoView({ block: 'center' })`);
+      expect(!(await seen(t, '[data-agent="reconnect"]')) && !(await seen(t, '[data-agent="delete-ended"]')), `a held person at ${size} is still offered Reconnect`);
+      same(await text(t, '[data-agent-reconnect-hint]'), HELD, `the held hint at ${size}`);
+      await t.eval(`document.querySelector('[data-agent-reconnect-hint]').scrollIntoView({ block: 'center' })`);
       await shot(t, `own-agent-held-token-${size}-${mode}`);
       const list = await profile(size, mode, 'lou', '#connections');
       same(await text(list, '#own-agents-held'), HELD, `the held line on Connections at ${size}`);
-      expect(!(await seen(list, '#own-agent-add')), `Add an agent is offered to a held person at ${size}`);
+      expect(!(await seen(list, '#own-agent-add')), `Add agent is offered to a held person at ${size}`);
+      const go = await profile(size, mode, 'lou', '#connections&add');
+      expect(await waitText(go, '[data-agent-add-no]', HELD) && !(await seen(go, '#agent-add select')), `the address of Add agent offers a held person the form at ${size}`);
+      await close(go, `held Add agent ${size}`);
       await shot(list, `own-agents-held-${size}-${mode}`);
       await close(list, `held Connections ${size}`);
       await close(t, `an owner's Off ${size}`);
@@ -337,6 +367,7 @@ async function main() {
         const u = await open(size, mode, 'admin', `${server.base}/admin#users`);
         await until(u, `document.querySelector('[data-key="${lou.key}"] [data-held]') && !document.querySelector('[data-key="${lou.key}"] [data-held]').hidden`, `the Users row does not say ${size} ${mode} that Lou can't connect agents`);
         expect(await wide(u) <= 1, `Users held ${size} ${mode} scrolls sideways`);
+        expect(await u.eval(`[...document.querySelectorAll('[data-key="${lou.key}"] > .btn')].filter((b) => b.getClientRects().length).every((b) => { const c = b.closest('.user-card').getBoundingClientRect(); const x = b.getBoundingClientRect(); return x.right <= c.right && b.scrollWidth <= b.clientWidth + 1; })`), `Users held ${size} ${mode}: a button is cut or runs outside its row`);
         await shot(u, `users-held-${size}-${mode}`);
         if (size === 390 && mode === 'dark') {
           await press(u, `[data-key="${lou.key}"] [data-action="allow-agents"]`);
@@ -348,31 +379,35 @@ async function main() {
     }
     await must(200, 'admin', 'PATCH', `/api/users/${own.key}`, { off: false });
 
-    // ---- Manage > Users: chips on the person's row, and the same page as a manager ----
+    // ---- Manage > Users: people only; Manage > Agents: every agent, and the same page as a manager ----
     for (const [size, mode] of [[1280, 'light'], [1280, 'dark'], [390, 'light'], [390, 'dark']]) {
       const u = await open(size, mode, 'admin', `${server.base}/admin#users`);
-      await u.waitFor(`[data-key="${lou.key}"] [data-agent-chip]`);
-      await until(u, `document.querySelector('[data-key="${mia.key}"] [data-action="link"]').getClientRects().length > 0`, 'the Users list did not show'); // the page opens on the address once it has loaded
+      await until(u, `document.querySelector('[data-key="${mia.key}"] [data-action="link"]') && document.querySelector('[data-key="${mia.key}"] [data-action="link"]').getClientRects().length > 0`, 'the Users list did not show'); // the page opens on the address once it has loaded
       await u.settle();
-      same(await u.eval(`[...document.querySelectorAll('[data-key="${lou.key}"] [data-agent-chip]')].map((c) => c.textContent.trim()).sort().join('|')`), 'Codex 2, not connected|Codex, has a token', `Users ${size} ${mode}: Lou's chips`);
-      expect(await u.eval(`!document.querySelector('#users .user-card[data-key="${claude.key}"], #users .user-card[data-key="${own.key}"]')`), `Users ${size} ${mode}: an ordinary agent still has a row`);
+      expect(await u.eval(`document.querySelectorAll('#users .user-card').length === 3 && !document.querySelector('#users a[href*="#agent/"]')`), `Users ${size} ${mode}: an agent is listed, or a person is not`);
       expect(await wide(u) <= 1, `Users ${size} ${mode} scrolls sideways`);
-      expect(await u.eval(`[...document.querySelectorAll('[data-agent-chip] .sdk-chip-label')].every((l) => l.scrollWidth <= l.clientWidth + 1)`), `Users ${size} ${mode}: a chip's words are cut`);
       await shot(u, `users-owners-${size}-${mode}`);
       await press(u, `[data-key="${mia.key}"] [data-action="link"]`);
       await u.waitFor('dialog[open]');
       expect((await text(u, 'dialog[open]')).includes('Any link they had stops working, and they are signed out everywhere. Their agents, and the set-up agents they connected, are disconnected too.'), `New link ${size} ${mode} asks ${JSON.stringify(await text(u, 'dialog[open]'))}`);
       await u.click('dialog[open] .sdk-dialog-foot .btn:not([data-ok])');
       await until(u, `!document.querySelector('dialog[open]')`, 'the New link question did not close');
-      await press(u, `[data-agent-chip="${own.key}"]`);
-      await until(u, `document.querySelector('#agent-page:not([hidden]) .agent-works-in')`, `the chip did not open the agent's page at ${size}`);
+      await u.eval(`location.hash = 'agents'`);
+      await u.waitFor(`[data-agent-row="${own.key}"]`);
+      await until(u, `document.querySelectorAll('#agents-list .sdk-row').length === 4`, `Agents ${size} ${mode} does not list every agent`);
+      same(await u.eval(`[...document.querySelectorAll('#agents-list .sdk-row')].map((x) => ['.sdk-row-title', '.sdk-row-sub', '.sdk-status'].map((q) => x.querySelector(q).textContent).join(' / ')).filter((x) => /Lou/.test(x)).sort().join('|')`), "Codex (Lou's agent) / Owner: Lou \u00b7 Works in Camp / Not used yet|Codex 2 (Lou's agent) / Owner: Lou \u00b7 Not in any space yet / Disconnected", `Agents ${size} ${mode}: Lou's`);
+      expect(await wide(u) <= 1, `Agents ${size} ${mode} scrolls sideways`);
+      await shot(u, `agents-${size}-${mode}`);
+      await press(u, `[data-agent-row="${own.key}"]`);
+      await until(u, `document.querySelector('#agent-page:not([hidden]) .agent-works-in')`, `the row did not open the agent's page at ${size}`);
       same(await text(u, '[data-agent-title]'), "Codex (Lou's agent)", `the manager's page ${size}`);
       const has = {};
-      for (const [k, sel] of Object.entries({ make: '[data-agent="make"]', life: '[data-agent-lifetime]', guide: '[data-agent-route]', tick: '[data-agent-space]', revoke: '[data-agent="revoke"]', off: '[data-agent="off"]', del: '[data-agent="delete"]', limits: '[data-agent-own-limits]' })) { if (k === 'limits') await until(u, `document.querySelector('[data-agent-own-limits]').getClientRects().length > 0`, 'no Limits for a manager'); has[k] = await seen(u, sel); }
-      expect(!has.make && !has.life && !has.guide && !has.tick && has.revoke && has.off && has.del && has.limits, `the manager's page ${size} shows ${JSON.stringify(has)}`);
-      same(await text(u, '[data-agent-make-hint]'), 'Only Lou can make a token for it or connect it.', `the manager's page ${size}: the line`);
+      for (const [k, sel] of Object.entries({ reconnect: '[data-agent="reconnect"]', tick: '[data-agent-space]', off: '[data-agent="off"]', del: '[data-agent="delete"]', limits: '[data-agent-own-limits]' })) { if (k === 'limits') await until(u, `document.querySelector('[data-agent-own-limits]').getClientRects().length > 0`, 'no Limits for a manager'); has[k] = await seen(u, sel); }
+      expect(!has.reconnect && !has.tick && has.off && has.del && has.limits, `the manager's page ${size} shows ${JSON.stringify(has)}`);
+      same(await text(u, '[data-agent-owner]'), 'Owner: Lou', `the manager's page ${size}: the owner`);
+      same(await text(u, '[data-agent-reconnect-hint]'), 'Only Lou can reconnect it.', `the manager's page ${size}: the line`);
       await shot(u, `manager-agent-${size}-${mode}`);
-      await close(u, `Users ${size} ${mode}`);
+      await close(u, `Users and Agents ${size} ${mode}`);
     }
 
     // ---- Set up: who works in the space, and the switch. A set-up agent here is one of them, never among the people; one that is not here is nowhere ----
@@ -494,7 +529,7 @@ async function main() {
       await t.waitFor('dialog[open]');
       await put(t, 'dialog[open] input', 'Codex');
       await t.click('dialog[open] [data-ok]');
-      await until(t, `!document.getElementById('agents-main').hidden && !document.querySelector('[data-own-agent="${own.key}"]') && document.querySelectorAll('#own-agents .sdk-row').length === 1`, 'Delete did not go back to the list without it');
+      await until(t, `!document.getElementById('agents-main').hidden && !document.querySelector('[data-agent-row="${own.key}"]') && document.querySelectorAll('#own-agents .sdk-row').length === 1`, 'Delete did not go back to the list without it');
       expect((await call('lou', 'GET', `/api/users/${own.key}`)).status === 404, 'the agent was not deleted');
       await close(t, 'Delete');
     }

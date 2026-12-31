@@ -7,14 +7,15 @@
  *     the redirect to the app's address (a small listener here), trade the code for tokens and call /mcp with the access token;
  *   - the page's words: title, first line, the host it goes back to, the name box, the kind (only while set-up agents are on),
  *     the spaces (none for a set-up agent), how long, what it can do, Allow and Don't allow; an existing agent with a token
- *     says "This ends its current token."; the app's name is drawn as text;
+ *     says its token stops working; the app's name is drawn as text; with no agent of theirs there is no Connect as; the agent this same
+ *     app was is chosen already, with its spaces ticked; at the limit it is said before the form, their own can still be connected again,
+ *     and with none to connect there is only Back; signing in over a token ends it, and a new token ends the sign-in;
  *   - signed out goes to sign in and, once signed in, comes back to the page; a member is offered their own
  *     agents and spaces, 90 days at most and no set-up kind; an ended sign-in has Back and no form; a stale form (the page opened again elsewhere) is refused with the server's sentence; Don't allow goes back
  *     with access_denied; an ended sign-in says so; agents off says so; with AGENT_TOKENS off the page is an unknown path;
  *   - the page is never framed or cached;
- *   - the agent's page: the Connection line (app, who allowed it, when, goes back to, how long, last used and from where), End
- *     connection (and its log line), the log lines for a connection and for an old key used again, the address to give an
- *     app that signs in with Copy;
+ *   - the agent's page: the Connection panel (the app, when, how long, goes back to, last used and from where), Reconnect (from inside the
+ *     app, with the address to copy; nothing here ends it) and the log lines for a connection and for an old key used again;
  *   - 1280 and 390 wide: nothing scrolls sideways, and at 390 the buttons, selects and rows are at least 44 px tall.
  * `--shots=<dir>`: also writes pictures (the page as an owner and as a member, and the agent's connection line; light and dark).
  * With no Chromium it says SKIPPED (not a pass).
@@ -143,11 +144,11 @@ async function main() {
       const envName = await text(tab, '[data-brand="environmentName"]');
       expect(await text(tab, '#connect-title') === `Connect ${flow.name}`, `the title is "${await text(tab, '#connect-title')}"`);
       expect(await text(tab, '#connect-lead') === `${flow.name} wants to work in ${envName} as an agent.`, `the first line is "${await text(tab, '#connect-lead')}"`);
-      expect(await text(tab, '#connect-fact') === 'This name is what the app calls itself. After you allow it, you go back to 127.0.0.1.', `the small line is "${await text(tab, '#connect-fact')}"`);
+      expect(await text(tab, '#connect-fact') === 'This name is what the app calls itself. After you press Allow, you go back to 127.0.0.1.', `the small line is "${await text(tab, '#connect-fact')}"`);
       expect(await tab.eval(`window.__pwn === undefined && !document.querySelector('#connect img[src="x"]')`), 'the app\'s name was drawn as markup');
       const form = await tab.eval(`(() => ({ agent: [...document.querySelectorAll('#connect-agent option')].map((o) => o.textContent), kinds: [...document.querySelectorAll('#connect-kind option')].map((o) => o.textContent), kindShown: !document.getElementById('connect-kind-field').hidden, name: document.getElementById('connect-name').value, spaces: [...document.querySelectorAll('#connect-spaces .sdk-choice-label')].map((e) => e.textContent), life: [...document.querySelectorAll('#connect-lifetime option')].map((o) => o.textContent), lifeNow: document.getElementById('connect-lifetime').selectedOptions[0].textContent, can: document.getElementById('connect-can').textContent, buttons: [...document.querySelectorAll('.connect-buttons .btn')].filter((b) => b.getClientRects().length).map((b) => b.textContent), agentNote: document.getElementById('connect-agent-note').hidden }))()`);
       expect(form.agent[0] === 'A new agent' && form.agent.includes("Old helper (admin's agent)"), `Connect as lists ${JSON.stringify(form.agent)}`);
-      expect(form.kindShown && form.kinds.join('|') === 'Works in spaces|Makes and names spaces', `the kind is ${JSON.stringify(form.kinds)} (shown ${form.kindShown})`);
+      expect(form.kindShown && form.kinds.join('|') === 'Works in spaces|Sets up spaces', `the kind is ${JSON.stringify(form.kinds)} (shown ${form.kindShown})`);
       expect(form.name === flow.name.slice(0, 40), `the name box starts as "${form.name}"`);
       expect(form.spaces.includes('Paris trip') && form.spaces.includes('Rome <b>trip</b>') && form.spaces.length === 2, `the spaces are ${JSON.stringify(form.spaces)}`);
       expect(form.life.join('|') === '30 days|60 days|90 days|1 year|Never expires' && form.lifeNow === '30 days', `how long is ${JSON.stringify(form.life)}, now ${form.lifeNow}`);
@@ -170,7 +171,7 @@ async function main() {
       await shot(tab, 'connect-form-1280-dark');
       // An existing agent with a token: the note; a set-up kind: no spaces and other words.
       await setValue(tab, '#connect-agent', existing.key);
-      expect(await text(tab, '#connect-agent-note') === 'This ends its current token.' && await hiddenOf(tab, '#connect-name-field') && await hiddenOf(tab, '#connect-kind-field'), 'picking an agent with a token does not say it ends the token (or still shows the name and kind)');
+      expect(await text(tab, '#connect-agent-note') === 'Its token stops working.' && await hiddenOf(tab, '#connect-name-field') && await hiddenOf(tab, '#connect-kind-field'), 'picking an agent with a token does not say it ends the token (or still shows the name and kind)');
       await setValue(tab, '#connect-agent', 'new');
       await setValue(tab, '#connect-kind', 'setup');
       expect(await hiddenOf(tab, '#connect-spaces-field'), 'a set-up agent is offered spaces');
@@ -201,6 +202,21 @@ async function main() {
       expect(tab.problems.length === 0, `the page threw: ${tab.problems.join('; ')}`);
       // The sign-in is over: opening it again says so.
       const id = where.split('=')[1];
+      // The same app again: the agent it was is chosen, its spaces ticked; unticking one and Allow takes it out, and there is still one agent.
+      await nav(tab, authorizeUrl(flow.clientId, pkce(), 'again-1'));
+      await pageReady(tab, '#connect-form:not([hidden])');
+      const again = await tab.eval(`({ agent: document.getElementById('connect-agent').value, note: document.getElementById('connect-agent-note').textContent, name: document.getElementById('connect-name-field').hidden, on: [...document.querySelectorAll('#connect-spaces input:checked')].map((i) => i.value) })`);
+      expect(again.agent === agentKey && again.note === 'This app was connected as this agent. Its old connection stops.' && again.name && again.on.join() === space.id, `the same app again reads ${JSON.stringify(again)}`);
+      await shot(tab, 'connect-again-1280-dark');
+      await setValue(tab, '#connect-agent', 'new');
+      expect(await tab.eval(`document.querySelectorAll('#connect-spaces input:checked').length`) === 0, "a new agent keeps the other one's ticks");
+      await setValue(tab, '#connect-agent', agentKey);
+      await tab.click('#connect-spaces input:checked');
+      await tab.click('#connect-allow');
+      expect(!!(await waitArrival(2)), 'Allow for the same app did not go back to it');
+      const all = (await call('admin', 'GET', '/api/users')).json.users.filter((u) => u.agent);
+      expect(all.length === 2 && !(await call('admin', 'GET', `/api/spaces/${space.id}`)).json.space.members.includes(agentKey), 'connecting the same app again made another agent, or left it in the space unticked');
+      await call('admin', 'PATCH', `/api/users/${agentKey}/spaces/${space.id}`, { member: true });
       await nav(tab, `${server.base}/connect-app?request=${id}`);
       await waitText(tab, '#connect-lead', 'This sign-in has ended');
       expect(await text(tab, '#connect-lead') === `This sign-in has ended. Start again from ${flow.name}.`, `an ended sign-in says "${await text(tab, '#connect-lead')}"`);
@@ -221,11 +237,11 @@ async function main() {
       await pageReady(tabB, '#connect-form:not([hidden])');
       await tabA.click('#connect-allow');
       expect(await waitText(tabA, '#connect-error', FORM_WRONG), `a stale form says "${await text(tabA, '#connect-error')}"`);
-      expect(arrived.length === 1, 'a stale form still sent the browser to the app');
+      expect(arrived.length === 2, 'a stale form still sent the browser to the app');
       expect(!(await tabA.eval(`document.getElementById('connect-allow').disabled`)), 'after a refusal the buttons stay off');
       await shot(tabA, 'connect-refused-1280-dark');
       await tabB.click('#connect-deny');
-      const hit = await waitArrival(2);
+      const hit = await waitArrival(3);
       expect(!!hit && hit.searchParams.get('error') === 'access_denied' && hit.searchParams.get('state') === 'deny-state' && !hit.searchParams.get('code'), `Don't allow sent ${hit ? hit.search : 'nothing'}`);
       await tabA.close(); await tabB.close();
     }
@@ -263,8 +279,8 @@ async function main() {
       const m = await open(390, 'light', 'mia');
       await nav(m, authorizeUrl(await register('Member App'), pkce(), 'mia'));
       await pageReady(m, '#connect-form:not([hidden])');
-      const offered = await m.eval(`({ agent: [...document.querySelectorAll('#connect-agent option')].map((o) => o.textContent), kind: !document.getElementById('connect-kind-field').hidden, spaces: [...document.querySelectorAll('#connect-spaces .sdk-choice-label')].map((e) => e.textContent), life: [...document.querySelectorAll('#connect-lifetime option')].map((o) => o.textContent) })`);
-      expect(offered.agent.join('|') === 'A new agent' && !offered.kind && offered.spaces.join('|') === 'Paris trip' && offered.life.join('|') === '30 days|60 days|90 days', `a member is offered ${JSON.stringify(offered)}, not only what is theirs`);
+      const offered = await m.eval(`({ agentShown: document.getElementById('connect-agent-field').getClientRects().length > 0, agent: [...document.querySelectorAll('#connect-agent option')].map((o) => o.textContent), kind: !document.getElementById('connect-kind-field').hidden, spaces: [...document.querySelectorAll('#connect-spaces .sdk-choice-label')].map((e) => e.textContent), life: [...document.querySelectorAll('#connect-lifetime option')].map((o) => o.textContent) })`);
+      expect(offered.agent.join('|') === 'A new agent' && offered.agentShown === false && !offered.kind && offered.spaces.join('|') === 'Paris trip' && offered.life.join('|') === '30 days|60 days|90 days', `a member is offered ${JSON.stringify(offered)}, not only what is theirs`);
       expect(await wide(m) <= 1, 'a member\'s form scrolls sideways at 390');
       await shot(m, 'connect-member-390-light');
       await m.switchMode('dark');
@@ -289,26 +305,29 @@ async function main() {
       await o.close();
     }
 
-    // ---- the agent's page: the connection, its log lines, End connection ----
+    // ---- the agent's page: the connection, its log lines, Reconnect ----
     if (agentKey) {
       const tab = await open(1280, 'light', 'admin');
       await nav(tab, `${server.base}/admin#agent/${agentKey}`);
       await tab.waitFor('[data-agent-title]:not(:empty)', '', 40000);
       await sleep(500);
-      const st = await text(tab, '[data-agent-token-state]');
-      expect(/^Connected by sign-in: Nova img src=x onerror=window\.__pwn=1, allowed by .+ on [A-Z][a-z]{2} \d{1,2}, \d{4}\. Goes back to 127\.0\.0\.1\.$/.test(st), `the connection line reads "${st}"`);
-      expect(/^Works for 30 days, until [A-Z][a-z]{2} \d{1,2}, \d{4}\.$/.test(await text(tab, '[data-agent-connection-life]')), `the end reads "${await text(tab, '[data-agent-connection-life]')}"`);
-      expect(/^Last used .+ from .+/.test(await text(tab, '[data-agent-used]')), `last used reads "${await text(tab, '[data-agent-used]')}"`);
-      expect(await text(tab, '[data-agent="revoke"]') === 'End connection' && !(await hiddenOf(tab, '[data-agent="revoke"]')), 'End connection is not offered');
-      expect(await text(tab, '[data-agent="make"]') === 'Make token' && await text(tab, '[data-agent-make-hint]') === 'A token ends the connection.', 'Make token does not say it ends the connection');
+      const st = await text(tab, '[data-agent-way]');
+      expect(/^Signed in from Nova img src=x onerror=window\.__pwn=1 on [A-Z][a-z]{2} \d{1,2}, \d{4}\.$/.test(st), `the connection line reads "${st}"`);
+      expect(/^Works for 30 days, until [A-Z][a-z]{2} \d{1,2}, \d{4}\. Goes back to 127\.0\.0\.1\.$/.test(await text(tab, '[data-agent-life]')), `the end reads "${await text(tab, '[data-agent-life]')}"`);
+      expect(await text(tab, '[data-agent-state]') === 'Active', `the agent, used before it signed in again, reads ${await text(tab, '[data-agent-state]')}`);
+      expect(await tab.eval(`!/Revoke|End connection|Make token/.test(document.querySelector('#agent-page').textContent)`), 'the page has a way to end the connection beside Reconnect');
       expect(await tab.eval(`window.__pwn === undefined`), 'the app name ran as markup on the agent page');
-      const guide = await tab.eval(`(() => { const s = document.querySelector('[data-agent-signin]'); const sel = document.querySelector('[data-agent-route]'); return s ? { shown: !s.hidden, route: sel.value, label: sel.selectedOptions[0].textContent, address: s.querySelector('.agent-copy-text').textContent, copy: !!s.querySelector('button'), hint: s.querySelector('p.hint').textContent, steps: [...s.querySelectorAll(':scope > ol > li')].map((l) => l.firstChild.textContent) } : null; })()`);
-      expect(!!guide && guide.shown && guide.route === 'signin' && guide.label === 'An app that signs in (easiest)' && guide.address === `${server.base}/mcp` && guide.copy, `the sign-in address block is ${JSON.stringify(guide)}`);
-      expect(!!guide && /No token needed/.test(guide.hint) && guide.steps[2] === 'Allow it on the page that opens.', 'the sign-in route does not say no token is needed and to allow it on the page that opens');
+      await press(tab, '[data-agent="reconnect"]');
+      await tab.waitFor('dialog[open]');
+      const rc = await tab.eval(`(() => { const d = document.querySelector('dialog[open]'); return { title: d.querySelector('.sdk-dialog-title').textContent, says: [...d.querySelectorAll('.sdk-dialog-body > p')].map((p) => p.textContent), box: d.querySelector('.agent-copy-text').textContent, buttons: [...d.querySelectorAll('.sdk-dialog-foot button')].map((b) => b.textContent).join(), selects: d.querySelectorAll('select').length }; })()`);
+      expect(rc.title === "Reconnect Nova helper (admin's agent)?" && rc.says.join('|') === `Do this from inside the app. In ${CLEANED}, connect again. On the page that opens, choose Nova helper (admin's agent) under Connect as.|The old connection stops when you press Allow there.` && rc.box === `${server.base}/mcp` && rc.buttons === 'Close' && !rc.selects, `Reconnect for an app that signed in reads ${JSON.stringify(rc)}`);
+      await shot(tab, 'agent-reconnect-app-1280-light');
+      await tab.click('dialog[open] [data-ok]');
+      await waitDialog(tab, false);
       const lines = await tab.eval(`[...document.querySelectorAll('[data-agent-log] .agent-log-what')].map((e) => e.textContent)`);
       expect(lines.some((l) => /^Connected by sign-in: Nova img src=x onerror=window\.__pwn=1, allowed by .+$/.test(l)), `the log has no "Connected by sign-in" line (${JSON.stringify(lines)})`);
       expect(await wide(tab) <= 1, 'the agent page scrolls sideways at 1280');
-      await tab.eval(`document.querySelector('[data-agent-token-state]').scrollIntoView({ block: 'center' })`);
+      await tab.eval(`document.querySelector('[data-agent-way]').scrollIntoView({ block: 'center' })`);
       await shot(tab, 'agent-connection-1280-light');
       await tab.switchMode('dark');
       await shot(tab, 'agent-connection-1280-dark');
@@ -316,39 +335,74 @@ async function main() {
       // The old-key line, as the server writes it, is read in plain words.
       const reuse = await tab.eval(`import('/agent-page.js').then((m) => [m.logLine({ at: new Date().toISOString(), kind: null, event: 'reused', app: 'X', by: null }).text, m.logLine({ at: new Date().toISOString(), kind: null, event: 'ended', app: 'X', by: { key: 'k', name: 'Ana' } }).text])`);
       expect(reuse[0] === 'Connection ended: an old key was used again' && reuse[1] === 'Connection ended by Ana', `the end lines read ${JSON.stringify(reuse)}`);
-      // End connection.
-      await press(tab, '[data-agent="revoke"]');
-      expect(await waitDialog(tab, true), 'End connection asked nothing');
-      expect(await tab.eval(`document.querySelector('dialog[open] [data-ok]').textContent`) === 'End connection', 'the question\'s button is not End connection');
-      await tab.click('dialog [data-ok]');
-      expect(await waitDialog(tab, false), 'the End connection question did not close');
-      expect(await waitText(tab, '[data-agent-token-state]', 'No token yet.'), 'after End connection the page still shows a connection');
-      expect(await waitText(tab, '[data-agent-log]', 'Connection ended by '), 'the log has no "Connection ended by" line');
+      // Signing in over a pasted token, and the reverse: one way in, and the page follows without a reload.
+      await call('admin', 'POST', `/api/users/${agentKey}/token`, { expires: '30d' });
+      expect(await waitText(tab, '[data-agent-way]', 'Has a token, made '), 'a token made over the sign-in does not show');
       const got = (await call('admin', 'GET', `/api/users/${agentKey}/token`)).json;
-      expect(got.token === null && got.connection === null, 'the server still holds a connection');
+      expect(got.token && got.connection === null, 'the sign-in outlived the new token');
+      const over = await open(1280, 'light', 'admin');
+      await nav(over, authorizeUrl(flow.clientId, pkce(), 'over'));
+      await pageReady(over, '#connect-form:not([hidden])');
+      expect(await over.eval(`document.getElementById('connect-agent').value`) === 'new', 'an app a token replaced is still taken for that agent');
+      await setValue(over, '#connect-agent', agentKey);
+      expect(await text(over, '#connect-agent-note') === 'Its token stops working.', `signing in over a token warns "${await text(over, '#connect-agent-note')}"`);
+      const n = arrived.length;
+      await over.click('#connect-allow');
+      expect(!!(await waitArrival(n + 1)), 'signing in over a token did not go through');
+      const now = (await call('admin', 'GET', `/api/users/${agentKey}/token`)).json;
+      expect(now.token === null, 'the token outlived the sign-in');
+      await over.close();
       await tab.close();
       const phone = await open(390, 'light', 'admin');
       await nav(phone, `${server.base}/admin#agent/${agentKey}`);
       await phone.waitFor('[data-agent-title]:not(:empty)', '', 40000);
       await sleep(400);
       expect(await wide(phone) <= 1, 'the agent page scrolls sideways at 390');
-      expect((await targets(phone, ['[data-agent-signin] button']))[0][1] >= 28, 'the Copy button of the sign-in address is missing at 390');
       await phone.close();
+    }
+
+    // ---- at the limit (5 a person here): said before the form ----
+    {
+      const own = [];
+      for (;;) { const r = await call('mia', 'POST', '/api/users', { agent: true, displayName: 'Spare' }); if (r.status !== 201) break; own.push(r.json.user.key); }
+      expect(own.length === 5, `Mia made ${own.length} agents`);
+      const FULL = 'You have connected as many agents as you can. Delete one first.';
+      const m = await open(390, 'light', 'mia');
+      const fullApp = await register('Full App'); // an address may register 10 apps an hour
+      await nav(m, authorizeUrl(fullApp, pkce(), 'full'));
+      await pageReady(m, '#connect-form:not([hidden])');
+      const f = await m.eval(`({ full: document.getElementById('connect-full').textContent, first: document.getElementById('connect-agent').options[0].textContent, news: [...document.querySelectorAll('#connect-agent option')].some((o) => o.value === 'new'), n: document.getElementById('connect-agent').options.length, allow: document.getElementById('connect-allow').disabled })`);
+      expect(f.full === FULL && f.first === 'Choose one' && !f.news && f.n === 6 && f.allow, `at the limit the form is ${JSON.stringify(f)}`);
+      expect(await wide(m) <= 1, 'at the limit the form scrolls sideways at 390');
+      await shot(m, 'connect-full-390-light');
+      // All of them off: there is nothing to connect as, so no form.
+      for (const k of own) await call('mia', 'PATCH', `/api/users/${k}`, { off: true });
+      await nav(m, authorizeUrl(fullApp, pkce(), 'full2'));
+      await pageReady(m, '#connect-back-row:not([hidden])');
+      expect(await text(m, '#connect-lead') === 'You have as many agents as you can. Delete one in Profile, Connections, then start again from Full App.' && await hiddenOf(m, '#connect-form'), `at the limit with none to pick it says "${await text(m, '#connect-lead')}"`);
+      await m.close();
     }
 
     // ---- agents off, and the kind only while set-up agents are on ----
     {
       expect((await call('admin', 'PATCH', '/api/settings', { setupAgents: false })).status === 200, 'could not turn Set-up agents off');
       const tab = await open(1280, 'light', 'admin');
-      await nav(tab, authorizeUrl(await register('Kind App'), pkce(), 'kind'));
+      const kindApp = await register('Kind App');
+      await nav(tab, authorizeUrl(kindApp, pkce(), 'kind'));
       await pageReady(tab, '#connect-form:not([hidden])');
       expect(await hiddenOf(tab, '#connect-kind-field'), 'the kind is offered with Set-up agents off');
+      // Agents turned off while the page is open: the server's sentence, and no agent.
+      const count = async () => (await call('admin', 'GET', '/api/users')).json.users.filter((u) => u.agent).length;
+      const had = await count();
+      await call('admin', 'PATCH', '/api/settings', { agents: false });
+      await tab.click('#connect-allow');
+      expect(await waitForPage(tab, async () => (await text(tab, '#connect-error')).length > 5, { soft: true }) && await count() === had, 'Allow with agents turned off part way made one, or said nothing');
       await tab.close();
       expect((await call('admin', 'PATCH', '/api/settings', { agents: false })).status === 200, 'could not turn Agents off');
       const off = await open(1280, 'light', 'admin');
-      await nav(off, authorizeUrl(await register('Off App'), pkce(), 'off'));
+      await nav(off, authorizeUrl(kindApp, pkce(), 'off'));
       await pageReady(off, '#connect-back-row:not([hidden])');
-      expect(/^Agents are off for .+\. An owner can turn them on in Manage, Users\.$/.test(await text(off, '#connect-lead')), `agents off reads "${await text(off, '#connect-lead')}"`);
+      expect(/^Agents are off for .+\. An owner can turn them on in Manage, Agents\.$/.test(await text(off, '#connect-lead')), `agents off reads "${await text(off, '#connect-lead')}"`);
       expect(await hiddenOf(off, '#connect-form'), 'agents off still shows the form');
       await off.close();
     }
