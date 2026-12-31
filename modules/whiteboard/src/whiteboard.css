@@ -14,6 +14,8 @@
 .wb-thumb-block { stroke: color-mix(in srgb, var(--text-primary) 35%, transparent); stroke-width: 0.5px; vector-effect: non-scaling-stroke; }
 .wb-thumb-plain { fill: color-mix(in srgb, var(--text-muted) 30%, transparent); stroke: var(--text-muted); stroke-width: 0.5px; vector-effect: non-scaling-stroke; }
 .wb-thumb-frame { fill: none; stroke: var(--text-muted); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.wb-boards .meta { margin: 0; color: var(--text-muted); font-size: var(--text-12); overflow-wrap: anywhere; }
+.wb-boards .chips { display: flex; flex-wrap: wrap; gap: var(--space-1); min-width: 0; }
 .tag-anchor { position: fixed; width: 1px; height: 1px; pointer-events: none; }
 .wb-boards { flex: 1; min-height: 0; overflow: auto; padding: var(--space-3) var(--space-4); }
 .app[data-view="list"] > .board, .app[data-view="list"] > .wb-paint { display: none; }
@@ -42,7 +44,7 @@
 }
 .board[data-grid="off"] { background-image: none; }
 /* Fixed neutrals chosen by a person, the same in light and dark and in every theme. Move to core design-system tokens when the colour picker lands. */
-.board {
+.board, .wb-boards { /* the list of boards draws a board's picture with these too */
   --wb-fixed-light-white: #ffffff;
   --wb-fixed-light-creme: #f5eedb;
   --wb-fixed-light-grey: #e4e6ea;
