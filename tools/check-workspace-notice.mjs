@@ -55,7 +55,7 @@ const same = (got, want, label) => { assert.deepEqual(got, want, label); n += 1;
   const live = fs.readFileSync(path.join(ROOT, 'public/space-live.js'), 'utf8');
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   ok(/data\.type === 'workspace-changed'[\s\S]{0,200}onWorkspace\(data\)/.test(live), 'the live stream hands workspace-changed to onWorkspace');
-  ok(/onWorkspace: workspaceNudge,/.test(space), 'the page passes workspaceNudge');
+  ok(/onWorkspace: now\(workspaceNudge\),/.test(space), 'the page passes workspaceNudge');
   const nudge = /async function workspaceNudge\(data\) \{[\s\S]*?\n\}\n/.exec(space)?.[0] || '';
   ok(/workspaceAction\(/.test(nudge) && /await refreshLayouts\(\)/.test(nudge), 'it reads the layouts again');
   ok(/pressLayoutTab\(id, null, \{ remember: false, fresh: true \}\)/.test(nudge), 'a person on the saved workspace has it placed again, and nothing is written as their last tab');

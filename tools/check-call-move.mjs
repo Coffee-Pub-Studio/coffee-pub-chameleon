@@ -3,11 +3,15 @@
 // (plan-call-on-move.md, phase 1; GitHub #1929; Thomas, 2026-12-27: "Ask each time", and "Arrive muted" when they were muted).
 // Measured in the running product: headless Chromium, the screenshot seed, the call's client library replaced by
 // tools/shots-livekit-stub.mjs and a silent microphone given to the page (no call service, so sound is not measured).
-// At 1280 and 390: off a call, no question; on one, the title, the message, the three answers and focus on Stay here; Stay here, Escape
+// At 1280 and 390: off a call, no question; on one, the title, the message, the four answers and focus on Stay here; Stay here, Escape
 // and the close button keep the space, the call and an open page; Leave the call arrives off the call where Join on entry is on; Join
 // arrives on the new call, with the microphone as it was, on or muted; a refused join stays on the old call and says why; "Start a
-// call there" with nobody on it; no third choice for a person who may not join there; an object, a Set up and a request in another
-// space ask; Home, Profile and coming back ask nothing; a pull and a private conversation move the call and ask nothing, muted staying muted.
+// call there" with nobody on it; no such choice for a person who may not join there; an object, a Set up and a request in another
+// space ask. Home and the other places ask without the join; a phone's Back does not. Away (GitHub #1929): the call goes on, silent, while
+// the page is Home or in another space, moving on asks nothing and Join on entry does not join; the entry in the top bar, its menu, Back
+// and Hang up, and nothing in the bar meeting it at any width; starting a call there asks to hang up; the server's record of where
+// I am and which call I am on; the others' Away mark whole on every size of tile, their word when an Away person leaves, a kick, and
+// one call across two devices. A pull and a private conversation move the call and ask nothing, muted staying muted.
 // SHOT_DIR=<dir> also saves the question's pictures, light and dark. Usage: node tools/check-call-move.mjs. With no Chromium it says
 // SKIPPED and exits 0 (a skip, never a pass).
 import fs from 'node:fs';
@@ -18,6 +22,7 @@ import { waitForPage } from './lib/page-wait.mjs';
 
 const say = (...a) => console.log('check-call-move:', ...a);
 const failures = [];
+const ONLY = process.env.ONLY || ''; // the cases whose name has these words, by hand
 const DIALOG = 'dialog.sdk-dialog-confirm[open]';
 const FRAME = `document.getElementById('page-overlay-frame')`;
 const MEANS = 'Away, you stay on it: your microphone and camera are off and you hear nothing.';
@@ -126,7 +131,7 @@ async function run(browser, S, size) {
   const seen = (q) => JSON.stringify([q.title, q.text, q.buttons, q.focus]);
   const wants = (offer) => JSON.stringify(['Move to Kyoto in spring?', `You're on the call in ${S.tripName}. ${MEANS}${offer ? ' Joining a call there hangs this one up.' : ''}`, ['Stay here', 'Go and be Away', ...(offer ? [offer] : []), 'Leave the call'], 'Stay here']);
   let mia = null; let tab = null;
-  const guard = async (label, what) => { try { await what(); say(size, label, 'ok'); } catch (err) { failures.push(`${size}, ${label}: ${err.message}`); say(size, label, 'FAILED', err.message); } };
+  const guard = async (label, what) => { if (!label.includes(ONLY)) return; try { await what(); say(size, label, 'ok'); } catch (err) { failures.push(`${size}, ${label}: ${err.message}`); say(size, label, 'FAILED', err.message); } };
   const nobodyThere = () => waitForPage({ eval: async () => { const p = await S.api('GET', '/api/presence'); return !p.users.some((u) => u.space === other && u.inCall); } }, 'true', { what: 'the other call to be empty' });
   try {
     await nobodyThere();
@@ -180,6 +185,10 @@ async function run(browser, S, size) {
       const mine = (await S.api('GET', '/api/presence')).users.find((u) => u.key === S.me);
       h.check(mine.space === other && mine.callSpace === S.ctx.trip && mine.inCall === false, `the server has ${JSON.stringify([mine.space, mine.callSpace, mine.inCall])}`);
       await h.shot(`entry-space-${size}-light`); await h.fits('another space');
+      if (size > 640) {
+        for (const width of [1440, 1201, 1024, 820, 700]) { await tab.cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false }, tab.sid); await sleep(500); await h.fits(`another space at ${width}`); await h.shot(`entry-space-${width}-light`); }
+        await tab.cdp.send('Emulation.setDeviceMetricsOverride', { width: size, height: 900, deviceScaleFactor: 1, mobile: false }, tab.sid); await sleep(500);
+      }
       if (size > 640) h.check(await tab.eval(`[...document.querySelectorAll('#no-call-said, #call-empty-note')].some((n) => n.textContent === "You're Away on the call in ${S.tripName}.")`), 'the call area says where I am Away');
       // A page over it, and moving on: nothing asked, still Away; the page's own Back link gives way to the entry.
       await tab.eval(`(document.dispatchEvent(new CustomEvent('app:open-profile', { cancelable: true })), 0)`);

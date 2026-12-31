@@ -105,6 +105,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
     ['the setting absent: no join', { inCall: false, canJoin: true }, false],
     ['the setting not a boolean true: no join', { ...joinBase, setting: 'true' }, false],
     ['already in the call: no join', { ...joinBase, inCall: true }, false],
+    ['Away on another space\'s call: no join', { ...joinBase, elsewhere: true }, false],
     ['may not join (no permission, the conference off, a guest without it): no join', { ...joinBase, canJoin: false }, false],
     ['an aside: left as it is', { ...joinBase, aside: true }, false],
     ['left the call since entering: stays out', { ...joinBase, left: true }, false],
@@ -1289,7 +1290,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   // "Not in a call", and only a click joins (the green phone or "Join the call", both through phoneButton()). The one
   // other way on (Thomas, 2026-09-30, "Pull keeps you on the call"): a pull (into an aside, or back) while on the call
   // moves the call with you, and (Thomas, 2026-12-27, "Ask each time"; plan-call-on-move.md) a move of my own where I
-  // answered Join the call there: reconnectTo(..., { keepCall: true }) reads inCall before it leaves, and hands
+  // answered Join the call there: reconnectTo(..., { keepCall: true }) reads callSpace before it leaves, and hands
   // join() and enterSpace() `joinCall`, false unless so, which alone starts the call there (joinTheCall(), which
   // is still startCall()). The space bar's Join the call (GitHub #165) is a click too, through joinTheCall().
   // Entering connects to no call service at all (plan-realtime-optional-livekit.md, step 5): only startCall() does.
@@ -1304,10 +1305,12 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   // GET /api/spaces/:id/look), asked through autoJoinOnEntry() (shouldAutoJoin, opens-with.js) in the same function, so it is the same
   // join (joinTheCall), with the microphone and camera off (quietJoin), or Join the call where the browser needs a tap first.
   const JOIN_LINE = 'else if (autoJoinOnEntry()) {';
-  const JOIN_TOLD = 'if (joinCall) { quietJoin = muted; joinTheCall({ keepView }); }'; // muted before, muted on the new call (Thomas, 2026-12-27)
+  const JOIN_TOLD = 'else if (joinCall) { quietJoin = muted; joinTheCall({ keepView }); }'; // muted before, muted on the new call (Thomas, 2026-12-27)
   const setupRest = setup.slice(0, setup.indexOf(JOIN_LINE));
-  if (!setup.includes(JOIN_TOLD) || !setup.includes(JOIN_LINE) || /startCall|joinTheCall|joinOnShow|callStarting|autoJoinOnEntry\(\)/.test(setupRest.replace(JOIN_TOLD, ''))) fail('public/space.js', 'entering a space (enterSpace) must never join the call by itself, only a move told to join (a pull, my own answer) or the space\'s own setting (if (joinCall) {...} else if (autoJoinOnEntry()) {...})');
-  if (!/const autoJoinOnEntry = \(\) => shouldAutoJoin\(\{ setting: spaceCall\?\.joinOnEntry, inCall, canJoin: joinCallWanted\(\), aside: inAside\(\), left: leftCall \}\);/.test(spaceJs)) fail('public/space.js', 'autoJoinOnEntry() asks shouldAutoJoin with the space\'s own joinOnEntry (from its look), inCall, Join the call\'s own rule (joinCallWanted), the aside and leftCall');
+  if (!setup.includes(JOIN_TOLD) || !setup.includes(JOIN_LINE) || /startCall|joinTheCall|joinOnShow|callStarting|autoJoinOnEntry\(\)/.test(setupRest.replace(JOIN_TOLD, ''))) fail('public/space.js', 'entering a space (enterSpace) must never join the call by itself, only a move told to join (a pull, my own answer) or the space\'s own setting (if (back) comeBackToCall() else if (joinCall) {...} else if (autoJoinOnEntry()) {...})');
+  // Its own call, one I am Away on, is taken up again: never left, so never joined.
+  if (!setup.includes('if (back) comeBackToCall({ keepView });\n') || !setup.includes('const back = callElsewhere() && callSpace.id === currentSpace.id;')) fail('public/space.js', 'entering the space of the call I am Away on takes it up again (comeBackToCall)');
+  if (!/const autoJoinOnEntry = \(\) => shouldAutoJoin\(\{ setting: spaceCall\?\.joinOnEntry, inCall, elsewhere: callElsewhere\(\), canJoin: joinCallWanted\(\), aside: inAside\(\), left: leftCall \}\);/.test(spaceJs)) fail('public/space.js', 'autoJoinOnEntry() asks shouldAutoJoin with the space\'s own joinOnEntry (from its look), inCall, a call I am Away on elsewhere, Join the call\'s own rule (joinCallWanted), the aside and leftCall');
   if (!/browserNeedsTap\(\)\) askForTap\(\);\n    else \{ quietJoin = true; joinTheCall\(\{ keepView \}\); \}/.test(setup)) fail('public/space.js', 'joining on entry asks for a tap where the browser needs one (askForTap), else joins with the microphone and camera off (quietJoin)');
   if (!/const quiet = quietJoin;/.test(spaceJs) || !/\} else try \{\n      const track = await openMic\(\);/.test(spaceJs)) fail('public/space.js', 'a quiet join (joining on entry) opens no microphone: startCall() skips openMic() when `quiet`');
   if (!/spaceCall = look\.call && typeof look\.call === 'object' \? look\.call : null;/.test(spaceJs) || !/\/api\/spaces\/\$\{encodeURIComponent\(id\)\}\/look/.test(spaceJs)) fail('public/space.js', 'the space\'s call settings (look.call) are read from GET /api/spaces/:id/look when entering');
@@ -1324,11 +1327,14 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   const joinCallers = [...spaceJs.matchAll(/\bjoin\([^)]*joinCall[^)]*\)/g)].map((m) => m[0]).filter((c) => !c.startsWith('join(spaceId, { joinCall = false'));
   const reconnect = spaceJs.slice(spaceJs.indexOf('async function reconnectTo('), spaceJs.indexOf('\n}\n', spaceJs.indexOf('async function reconnectTo(')));
   if (joinCallers.length !== 1 || !reconnect.includes(joinCallers[0])) fail('public/space.js', `only reconnectTo() may ask join() to join the call (found ${JSON.stringify(joinCallers)})`);
-  if (!/const stayOnCall = Boolean\(keepCall\) && inCall;/.test(reconnect) || reconnect.indexOf('stayOnCall =') > reconnect.indexOf('leaveSpaceNow(')) fail('public/space.js', 'reconnectTo() keeps the call only for a pull, and only when I was on it (read before leaving)');
-  if (!/const muted = inCall && !prefs\.ptt && !call\.localParticipant\.isMicrophoneEnabled;/.test(reconnect) || reconnect.indexOf('muted =') > reconnect.indexOf('leaveSpaceNow(')) fail('public/space.js', 'reconnectTo() carries a microphone that was off to the new call (read before leaving)');
+  if (!/const stayOnCall = Boolean\(keepCall\) && Boolean\(callSpace\);/.test(reconnect) || reconnect.indexOf('stayOnCall =') > reconnect.indexOf('leaveSpaceNow(')) fail('public/space.js', 'reconnectTo() keeps the call only for a pull, and only when I was on it (read before leaving)');
+  // Away on a call and only moving on, the call goes on without me; a pull, a join or Leave the call ends it (GitHub #1929).
+  if (!reconnect.includes("const carry = Boolean(spaceId) && (away || callSpace?.id === spaceId || (callElsewhere() && !stayOnCall && !joinCall));") || !reconnect.includes('{ keepCall: carry, moving: Boolean(spaceId) }') || !/if \(callSpace && !carry\) stopCall\(\);/.test(reconnect)) fail('public/space.js', 'reconnectTo() keeps a call I am Away on, and ends it for a pull, a join or Leave the call');
+  if (!/const muted = Boolean\(callSpace\) && !prefs\.ptt && !call\.localParticipant\.isMicrophoneEnabled;/.test(reconnect) || reconnect.indexOf('muted =') > reconnect.indexOf('leaveSpaceNow(')) fail('public/space.js', 'reconnectTo() carries a microphone that was off to the new call (read before leaving)');
   if (!reconnect.includes('{ joinCall: stayOnCall || joinCall, muted, pull: true }')) fail('public/space.js', 'reconnectTo() tells join() it is a pull, so a person who left the call is not joined again by the setting');
   // Which moves are pulls: in and out of an aside, never going somewhere myself (an invitation, the dashboard, a pop-out).
-  const keepers = [...spaceJs.matchAll(/^.*reconnectTo\(.*\{ keepCall: true \}.*$/gm)].length;
+  // Pulled from (true), my call moves wherever I am; going back out of an aside moves it only when I am on it there, not Away on another.
+  const keepers = [...spaceJs.matchAll(/^.*reconnectTo\(.*\{ keepCall: (?:true|inCall) \}.*$/gm)].length;
   if (keepers !== 6) fail('public/space.js', `a pull keeps the call: the aside's pull (an owner's, a peer's), following back, the recall's countdown, pullAside and Rejoin call (found ${keepers})`);
   // Going somewhere myself never joins by itself: the three movers ask moveCallChoice() before they change anything, stop on
   // 'stay', and move with moveToSpace() alone, which joins only on the answer 'join'.
@@ -1344,25 +1350,31 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   }
   if ((spaceJs.match(/await moveCallChoice\(/g) || []).length !== 3) fail('public/space.js', 'moveCallChoice() is asked by the three ways of moving myself, once each');
   const moveTo = bodyOf('function moveToSpace(');
-  if (!/if \(answer === 'leave'\) leftCall = true;/.test(moveTo) || !moveTo.includes("reconnectTo(spaceId, '', { joinCall: answer === 'join' })")) fail('public/space.js', "moveToSpace(): 'leave' marks leftCall (Join on entry leaves them out), and only 'join' joins the call there");
+  if (!/if \(answer === 'leave'\) leftCall = true;/.test(moveTo) || !moveTo.includes("reconnectTo(spaceId, '', { joinCall: answer === 'join', away: answer === 'away' })")) fail('public/space.js', "moveToSpace(): 'leave' marks leftCall (Join on entry leaves them out), and only 'join' joins the call there");
   // Who tells reconnectTo() to join: the answer, and a private conversation of my own (a call and nothing else), whose join the server is asked first.
   const tellers = [...spaceJs.matchAll(/^.*\breconnectTo\(.*joinCall.*$/gm)].map((m) => m[0].trim()).filter((l) => !l.startsWith('async function reconnectTo('));
   const priv = bodyOf('async function joinPrivate(');
   if (tellers.length !== 2 || !priv.includes("await reconnectTo(spaceId, '', { joinCall: true });")) fail('public/space.js', `only moveToSpace() and joinPrivate() tell reconnectTo() to join (found ${JSON.stringify(tellers)})`);
-  if (!/^\s*if \(!inCall\) return joinInvitedSpace\(spaceId\);/m.test(priv) || !(priv.indexOf("api('POST', '/api/call/join', { space: spaceId })") > -1 && priv.indexOf("'/api/call/join'") < priv.indexOf('reconnectTo('))) fail('public/space.js', 'joinPrivate() joins only for someone on a call, and asks the server before leaving it');
+  const asksJoin = /^const askJoin = \(spaceId\) => async \(\) => \{\n  try \{ await api\('POST', '\/api\/call\/join', \{ space: spaceId \}\); \} catch \(err\) \{ throw new Error\(joinRefusal\(err\)\); \}\n\};/m.test(spaceJs);
+  if (!asksJoin || !/^\s*if \(!callSpace\) return joinInvitedSpace\(spaceId\);/m.test(priv) || !/if \(isAway\) \{[^\n]*\n\s*if \(callSpace\.id !== spaceId && !await freeToJoin\(spaceId, \{ here: false \}\)\) return;/.test(priv) || !(priv.indexOf('askJoin(spaceId)()') > -1 && priv.indexOf('askJoin(spaceId)()') < priv.indexOf('reconnectTo('))) fail('public/space.js', 'joinPrivate() joins only for someone on a call, asks the server before leaving it, and asks me first when I am Away on it');
   const question = bodyOf('async function moveCallChoice(');
-  if (/reconnectTo|leaveSpaceNow|stopCall|landOn|leftCall|localStorage|sessionStorage/.test(question) || !/moveCallOffer\(/.test(question) || !question.includes("api('POST', '/api/call/join', { space: spaceId })")) fail('public/space.js', 'moveCallChoice() only asks: it moves nothing and remembers nothing, and a join is asked of the server while still on the old call');
+  if (/reconnectTo|leaveSpaceNow|stopCall|landOn|leftCall|localStorage|sessionStorage/.test(question) || !/moveCallOffer\(/.test(question) || !question.includes('runJoin: askJoin(spaceId)') || !/if \(isAway\) return 'away';/.test(question)) fail('public/space.js', 'moveCallChoice() only asks: it moves nothing and remembers nothing, and a join is asked of the server while still on the old call, and nothing is asked of someone Away already');
   const callers = [...spaceJs.matchAll(/^.*\bstartCall\(\).*$/gm)].map((m) => m[0].trim()).filter((line) => !line.startsWith('//') && !line.startsWith('async function startCall('));
+  // Both ask first when I am on another call (startHere, freeToJoin): one call per person (GitHub #1929).
+  const starts = [...spaceJs.matchAll(/^.*\bstartHere\(\).*$/gm)].map((m) => m[0].trim()).filter((line) => !line.startsWith('//') && !line.startsWith('async function startHere('));
+  const free = bodyOf('async function freeToJoin(');
+  if (callers.length !== 1 || !/^async function startHere\(\) \{\n  if \(await freeToJoin\(\)\) await startCall\(\);\n  else quietJoin = false;\n\}/m.test(spaceJs)) fail('public/space.js', `startCall() is called from startHere() alone, once I am free to join (found ${JSON.stringify(callers)})`);
+  if (!/if \(!await confirmDialog\(hangUpQuestion\(\{[^\n]*run: askJoin\(spaceId\) \}\)\)\) return false;\n    if \(callSpace\) stopCall\(\);/.test(free)) fail('public/space.js', 'freeToJoin() hangs up the other call only on a yes, after the server allowed the new one');
   const inPhone = spaceJs.slice(spaceJs.indexOf('function phoneButton('), spaceJs.indexOf('async function toggleMic('));
   const linesOf = (text) => text.split('\n').map((l) => l.trim()); // whole lines: one caller's line may hold another's
-  const byClick = callers.filter((line) => linesOf(inPhone).includes(line));
+  const byClick = starts.filter((line) => linesOf(inPhone).includes(line));
   const shared = spaceJs.slice(spaceJs.indexOf('function joinTheCall('), spaceJs.indexOf('\n}\n', spaceJs.indexOf('function joinTheCall(')));
-  const byShared = callers.filter((line) => linesOf(shared).includes(line));
-  if (byClick.length !== 1 || byShared.length !== 1 || callers.length !== 2) fail('public/space.js', `startCall() is called from phoneButton() (a click in the conference) and joinTheCall() alone (found ${JSON.stringify(callers)})`);
+  const byShared = starts.filter((line) => linesOf(shared).includes(line));
+  if (byClick.length !== 1 || byShared.length !== 1 || starts.length !== 2) fail('public/space.js', `startHere() is called from phoneButton() (a click in the conference) and joinTheCall() alone (found ${JSON.stringify(starts)})`);
   // joinTheCall() shows the conference as its switch does, then joins; called by enterSpace() (a pull's joinCall,
   // or the environment's "join the call on entering", GitHub #199), by the space bar's Join the call and by the Dashboard's Join
   // (plan-project-dashboard.md, step 5), nothing else.
-  if (!/^function joinTheCall\(\{ keepView = false \} = \{\}\) \{\n  if \(!canvas\.showBuiltin\('conference', \{ keepView \}\)\) return;\n  startCall\(\)/m.test(spaceJs)) fail('public/space.js', 'joinTheCall() shows the conference (canvas.showBuiltin) and then joins (startCall)');
+  if (!/^function joinTheCall\(\{ keepView = false \} = \{\}\) \{\n  if \(!canvas\.showBuiltin\('conference', \{ keepView \}\)\) return;\n  startHere\(\)/m.test(spaceJs)) fail('public/space.js', 'joinTheCall() shows the conference (canvas.showBuiltin) and then joins (startHere)');
   const sharedCallers = [...spaceJs.matchAll(/^.*\bjoinTheCall\((?:\{ keepView \})?\).*$/gm)].map((m) => m[0].trim()).filter((line) => !line.startsWith('//') && !line.startsWith('function joinTheCall('));
   if (sharedCallers.length !== 5 || !sharedCallers.includes('if (target.join) { if (phoneWidth()) hideDashboard(); joinTheCall(); return; } // a phone\'s call is the canvas\'s view') || !sharedCallers.some((l) => l.startsWith('tapToast = actionToast(') && l.includes("onAction: () => { joinTheCall(); }")) || !sharedCallers.includes(JOIN_TOLD) || !sharedCallers.includes('else { quietJoin = true; joinTheCall({ keepView }); }') || !sharedCallers.some((l) => l.startsWith('joinCallButton.addEventListener('))) fail('public/space.js', `joinTheCall() is called from enterSpace() (a pull, or the setting), the space bar's Join the call, the tap notice's Tap to join and the Dashboard's Join alone (found ${JSON.stringify(sharedCallers)})`);
   const confDef = spaceJs.slice(spaceJs.indexOf("id: 'conference',"), spaceJs.indexOf("$('conf-close').addEventListener"));
@@ -1391,7 +1403,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   if (!/const stopped = \(\) => generation !== callGeneration/.test(start)) fail('public/space.js', 'startCall() must know when a stop came while it waited (callGeneration)');
   const stopBody = stop.split('\n');
   const bump = stopBody.findIndex((l) => /callGeneration \+= 1/.test(l));
-  const early = stopBody.findIndex((l) => /if \(!inCall\) return/.test(l));
+  const early = stopBody.findIndex((l) => /if \(!callSpace\) return/.test(l));
   if (bump < 0 || bump > early) fail('public/space.js', 'stopCall() must count callGeneration up before it returns out of the call, so a join still asking backs out');
   // Every wait after the join check, outside backOut itself, is followed by stopped() before the next wait.
   const lines = start.split('\n');
@@ -1493,7 +1505,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
       shownInCall,
       updateMuted: (p) => { if (shownInCall(p)) marks.set(p.identity, micMarkedMuted(p.getTrackPublication('microphone'))); },
       updateCamera: () => {}, attachTrack: () => {}, detachTrack: () => {}, tileFor: () => {}, subscribeAll: () => {}, applyLayout: () => {},
-      removeParticipant: (p) => marks.delete(p.identity),
+      removeParticipant: (p) => marks.delete(p.identity), leftAway: new Set(), sayLeftAway: () => {},
     };
     const names = Object.keys(stubs);
     new Function(...names, `const call = arguments[${names.length}];\n${chain};`)(...names.map((k) => stubs[k]), fakeCall);
@@ -1557,12 +1569,13 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
       return body;
     }).join('');
     const make = () => new Function('Track', '$', 'applyHearing', 'reflectMic', 'updateCamera', 'updateAwayOverlay', 'setStatus', 'applyBackground', 'videoConstraints', 'prefs', 'sayPresence', `
-      let call; let isAway = false; let awayRestoreMic = false; let awayRestoreCam = false; let awayMessage = ''; let awayRestartCam = false;
+      let call; let isAway = false; let awayRestoreMic = false; let awayRestoreCam = false; let awayMessage = ''; let awayRestartCam = false; let awaySince = 0; let elsewhere = false;
+      function paintAway() {} const callElsewhere = () => elsewhere;
       let inCall = true; let camToggling = false; const me = { key: 'me' };
       async function setCameraEnabledWithRetry(enabled) { await call.localParticipant.setCameraEnabled(enabled); }
       function livePerson() { return null; }
       ${helpers}
-      return { setAway, toggleCam, restartCamera, showAway, set call(c) { call = c; }, set inCall(v) { inCall = v; }, get isAway() { return isAway; } };
+      return { setAway, toggleCam, restartCamera, showAway, set call(c) { call = c; }, set inCall(v) { inCall = v; }, set elsewhere(v) { elsewhere = v; }, get isAway() { return isAway; } };
     `)(
       { Source: { Camera: 'camera' } }, (id) => ({ classList: { toggle(cls, on) { if (id === 'away-toggle' && cls === 'off') awayButton.off = Boolean(on); }, add() {}, remove() {} }, dataset: {} }),
       () => {}, () => {}, () => {}, (identity, on, message) => overlays.set(identity, on ? `away${message ? `: ${message}` : ''}` : 'here'),
@@ -1594,6 +1607,10 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
     assert.equal(said, 'away: come back to turn your camera on', 'and says why');
     await away.restartCamera();
     assert.equal(restarts.length, 0, 'a camera change while away does not open the camera (restartTrack)');
+    away.elsewhere = true;
+    await away.setAway(false);
+    assert.equal(away.isAway, true, 'in another space, closing a page or coming back to its canvas does not end Away on the call');
+    away.elsewhere = false;
     await away.setAway(false);
     assert.deepEqual(patches.at(-1), { away: false, awayMessage: '' }, 'coming back says so, and clears the message');
     assert.equal(me.isCameraEnabled, true, 'coming back turns on the camera that was on before');
@@ -1695,7 +1712,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
       shownInCall: () => true,
       updateMuted: () => {}, updateCamera: () => {}, attachTrack: () => {}, detachTrack: () => {}, subscribeAll: () => {}, applyLayout: () => {},
       tileFor: (p) => { if (!tilesMade.has(p.identity)) { tilesMade.add(p.identity); showAway(p); } },
-      removeParticipant: (p) => { tilesMade.delete(p.identity); overlays.delete(p.identity); },
+      removeParticipant: (p) => { tilesMade.delete(p.identity); overlays.delete(p.identity); }, leftAway: new Set(), sayLeftAway: () => {},
       showAway, updateAwayOverlay, paintChatConn: () => {}, setStatus: () => {},
       decoder: { decode: (payload) => payload },
     };
@@ -1799,6 +1816,8 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
       let currentSpace = null;
       let spaceName = '';
       ${entryLine}
+      const callElsewhere = () => false;
+      ${fn('function endedWithoutMe(')}
       ${fn('function adoptPendingSpace(')}
       ${nudge}
       return {
@@ -2153,13 +2172,14 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   if (/publishChat|topic: 'chat'|'chat-image'|sendChatMessage|RoomEvent\.ChatMessage/.test(spaceJs)) fail(F, 'nothing of the chat goes over the call: every chat event comes on the live stream');
   // The live stream is a space's only; its chat events are drawn for the space the page is in.
   if (!/if \(liveSpaceId && data\.space === liveSpaceId && currentSpace\?\.id === liveSpaceId\) applyChatNotice\(data\);/.test(body('function liveChatNotice(data) {'))) fail(F, 'the live stream\'s chat is the space\'s own, nothing else');
-  if (/openLive\(null\)/.test(spaceJs)) fail(F, 'Home opens no live stream of its own');
+  // Only a call I am Away on, with no space left to be in, keeps one open on Home (GitHub #1929).
+  if ((spaceJs.match(/openLive\(null\)/g) || []).length !== 1 || !/if \(callSpace && !moving\) openLive\(null\);/.test(body('function leaveSpaceNow('))) fail(F, 'Home opens no live stream of its own, but for a call I am Away on');
   // Catch-up: every `ready` after the first (a reconnect) reads the history again (the retries and their backoff are
   // space-live.js's, run below against a stand-in EventSource). A drop says Reconnecting; a refusal or `removed`, paused;
   // for a guest, that their link was turned off (a reload can't bring it back).
   const openLiveBody = body('function openLive(spaceId) {');
   if (!/if \(!isFirst\) catchUpLiveChat\(\);/.test(openLiveBody)) fail(F, 'a reconnected stream catches up on what was missed');
-  if (!/onChat: liveChatNotice,/.test(openLiveBody) || !/chatStream = state;\s*paintChatConn\(\);/.test(openLiveBody) || !/chatStream = guestToken \? 'link-off' : 'paused';\s*paintChatConn\(\);/.test(openLiveBody)) fail(F, 'the live stream feeds the chat and says its state in Chat\'s status line (a guest: their link was turned off)');
+  if (!/onChat: now\(liveChatNotice\),/.test(openLiveBody) || !/chatStream = state;\s*paintChatConn\(\);/.test(openLiveBody) || !/chatStream = guestToken \? 'link-off' : 'paused';\s*paintChatConn\(\);/.test(openLiveBody)) fail(F, 'the live stream feeds the chat and says its state in Chat\'s status line (a guest: their link was turned off)');
   if (!/'link-off': \[`This \$\{word\('guest'\)\} link was turned off`/.test(body('function paintChatConn() {'))) fail(F, 'a guest whose link was turned off is told so plainly, not to reload');
   if (!/fetchChatHistory\(id\)/.test(body('async function catchUpLiveChat() {'))) fail(F, 'the catch-up reads the space\'s history');
 }
@@ -2357,7 +2377,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   }
   if ((spaceJs.match(/currentLayoutTab = null; \/\/[^\n]*\n  syncConferenceView\(\);/g) || []).length !== 2) fail(F, 'leaving a space and entering one drop the Conference layout with the tab');
   if (!/beside: \{ \.\.\.pick, checked: on\('beside'\), icon: 'table-columns', label: 'Beside the chat'/.test(spaceJs) || !/const from = conference \? conferenceItems : columnItems;/.test(spaceJs)) fail(F, 'on the Conference layout Call position offers its own choices (Beside the chat first) and Its own window; nothing floats there');
-  if (!/id="call-empty-note"/.test(emptyHtml) || !/said\.textContent = tapPending \? `\$\{TAP_SAID\} \$\{TAP_WHY\}` : verb === 'Join' \? 'A call is running\. You are not in it\.' : 'You are not in a call\.';/.test(spaceJs)) fail(F, 'under the large Start call a plain line says there is no call, or that one is running');
+  if (!/id="call-empty-note"/.test(emptyHtml) || !/said\.textContent = callElsewhere\(\) \? awayOnSaid\(\) : tapPending \? `\$\{TAP_SAID\} \$\{TAP_WHY\}` : verb === 'Join' \? 'A call is running\. You are not in it\.' : 'You are not in a call\.';/.test(spaceJs)) fail(F, 'under the large Start call a plain line says there is no call, that one is running, or where I am Away on one');
   {
     const from = css.indexOf('/* The Conference layout (plan-workspaces.md, step 4');
     const block = from < 0 ? '' : css.slice(from, css.indexOf('/* side-column:end */', from));
@@ -2738,7 +2758,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
     };
     const run = new Function('env', `
       const { openLiveStream, liveStreamUrl, peopleFromPresence, api, guestToken, call, tiles, showAway, joinCallButton } = env;
-      let me = env.me; let inCall = false; let tapPending = false; let isAway = false; let awayMessage = ''; const guestPass = '';
+      let me = env.me; let inCall = false; let callSpace = null; const noteLeftAway = () => {}; const callEnded = (data) => env.nudges.push(data); let tapPending = false; let isAway = false; let awayMessage = ''; const guestPass = '';
       const fetch = async () => { const status = env.fetchStatus(); return { status, ok: status === 200, json: async () => ({ error: 'no such space' }) }; };
       const console = { debug() {} };
       function syncCallControl() { env.synced += 1; paintJoinCall(); }
@@ -2759,7 +2779,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
       ${paint}
       return {
         openLive, closeLive, sayPresence, livePeople, liveOthersOnCall, presenceState,
-        set inCall(v) { inCall = v; }, set isAway(v) { isAway = v; }, set awayMessage(v) { awayMessage = v; },
+        set inCall(v) { inCall = v; callSpace = v ? { id: 's1' } : null; }, set callSpace(v) { callSpace = v; }, set isAway(v) { isAway = v; }, set awayMessage(v) { awayMessage = v; },
         get saying() { return liveSaying; },
       };
     `)(env);
@@ -2877,21 +2897,42 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
     const givenWay = run.openLive('s7');
     run.closeLive();
     await assert.rejects(givenWay, (err) => err.closed === true, 'closed before ready: the entry gives way');
+    // Away on a call in s8 and moving to s9 (GitHub #1929): the first stream stays open, unheard, until the next has said I am on that call.
+    run.openLive('s8');
+    const last = () => sources.at(-1);
+    const old = last();
+    old.say({ type: 'ready', you: 'me', space: 's8', stream: 'st-8' });
+    run.isAway = true; run.awayMessage = 'brb'; run.callSpace = { id: 's8' };
+    env.nudges.length = 0; patches.length = 0;
+    run.closeLive({ hold: true });
+    run.openLive('s9');
+    assert.equal(old.closed, false, 'the stream I leave stays open while the next one opens');
+    old.say({ type: 'aside-pull', spaceId: 'a9' });
+    assert.equal(env.nudges.length, 0, 'what it still says is left alone');
+    last().say({ type: 'ready', you: 'me', space: 's9', stream: 'st-9' });
+    await settle();
+    assert.deepEqual(patches.at(-1), { method: 'PATCH', url: '/api/spaces/s8/presence', body: { onCall: true, away: true, awayMessage: 'brb', stream: 'st-9' } }, 'the new stream says I am Away on the call of the space I left');
+    assert.equal(old.closed, true, 'and then the old one closes');
+    last().say({ type: 'call-ended', reason: 'kicked' });
+    last().say({ type: 'call-ended', spaceId: 's8', reason: 'kicked' });
+    assert.deepEqual(env.nudges.map((d) => [d.type, d.spaceId]), [['call-ended', 's8']], 'call-ended reaches the page, with the space it names');
   } catch (err) {
     fail(F, `the page must read who is here from the live stream and say its state there: ${err.message}`);
   }
   // Where the page opens, reads and writes it.
   if (!/await liveOpened\(openLive\(spaceId\)\);/.test(fn('async function join(')) || !/await liveOpened\(openLive\(joinedId\)\);/.test(fn('async function joinAsGuest('))) fail(F, 'entering a space is opening its live stream and waiting for its answer (join(), joinAsGuest())');
-  if (!/\n  closeLive\(\);/.test(fn('function leaveSpaceNow(')) || /closeLive|leaveSpaceNow/.test(spaceJs.slice(spaceJs.indexOf('.on(RoomEvent.Disconnected, () => {'), spaceJs.indexOf("// The page's own end of the call")))) fail(F, 'leaving the space (leaveSpaceNow) closes the live stream; the call ending never leaves the space');
+  if (!/\n  closeLive\(\{ hold: Boolean\(callSpace\) \}\);/.test(fn('function leaveSpaceNow(')) || /closeLive|leaveSpaceNow/.test(spaceJs.slice(spaceJs.indexOf('.on(RoomEvent.Disconnected, () => {'), spaceJs.indexOf("// The page's own end of the call")))) fail(F, 'leaving the space (leaveSpaceNow) closes the live stream; the call ending never leaves the space');
   // Hanging up is the call only: the call service disconnected, the space and its live stream kept (step 5).
   const stopBody = fn('async function stopCall(');
-  if (!/const ending = disconnectCall\(\);/.test(stopBody) || /closeLive|leaveSpaceNow|forgetSpace/.test(stopBody)) fail(F, 'stopCall() (Hang up) disconnects from the call service only; the page stays in the space');
+  // Hang up from Home, with no space: the stream there was for the call, and closes once the server has heard.
+  const HOME_STREAM = "if (!entered && liveStream && !liveSpaceId) { const home = liveStream; liveSaying.then(() => { if (liveStream === home && !callSpace) closeLive(); }); }";
+  if (!stopBody.includes(HOME_STREAM) || !/const ending = disconnectCall\(\);/.test(stopBody) || /closeLive|leaveSpaceNow|forgetSpace/.test(stopBody.replace(HOME_STREAM, ''))) fail(F, 'stopCall() (Hang up) disconnects from the call service only; the page stays in the space');
   if (!/sayPresence\(\{ onCall: false/.test(stopBody)) fail(F, 'hanging up says off the call on the live stream');
   const moveBody = fn('async function reconnectTo(');
   const goneHome = moveBody.indexOf('if (!spaceId) return landOnHome();');
   if (goneHome < 0 || goneHome < moveBody.indexOf('leaveSpaceNow(') || goneHome > moveBody.indexOf('await join(')) fail(F, 'back from an aside whose space is gone (no space named): leaves, then Home, entering nothing');
   if (!(moveBody.indexOf('leaveSpaceNow(') > -1 && moveBody.indexOf('leaveSpaceNow(') < moveBody.indexOf('await join('))) fail(F, 'moving (reconnectTo) leaves this space, then enters the next');
-  if (!/if \(endingCall > 0 \|\| unloading \|\| !inCall\) return;/.test(spaceJs)) fail(F, 'the call\'s Disconnected is nothing more when this page ended the call (disconnectCall)');
+  if (!/if \(endingCall > 0 \|\| unloading \|\| !callSpace\) return;/.test(spaceJs)) fail(F, 'the call\'s Disconnected is nothing more when this page ended the call (disconnectCall)');
   if (!/sayPresence\(\{ onCall: true,/.test(fn('async function startCall('))) fail(F, 'startCall() says onCall: true on the live stream');
   if (!/sayPresence\(\{ onCall: false, away: false, awayMessage: '' \}\)/.test(fn('async function stopCall('))) fail(F, 'stopCall() says onCall: false, and away ended, on the live stream');
   if (!/sayPresence\(\{ away: on,/.test(fn('async function sendAway('))) fail(F, 'sendAway() says away and its message on the live stream');
@@ -2902,7 +2943,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   if (!/const whoHere = createWhoHere\(\{\n\s*people: livePeople,/.test(spaceJs)) fail(F, 'who is here reads the live stream (createWhoHere({ people: livePeople }))');
   if (/RoomEvent\.Participant(Connected|Disconnected|AttributesChanged), syncCallControl/.test(spaceJs)) fail(F, 'who is here, the note and Join call follow the live stream, not the call\'s participant events');
   // Step 4: the asides' nudges and the kick come on the live stream, never the call's data channel.
-  if (/topic === 'aside-|'aside-(pull|started|recall|return)' &&/.test(spaceJs) || !/onAside: asideNudge,/.test(spaceJs)) fail(F, 'the asides\' nudges come on the live stream (onAside: asideNudge), not the call\'s DataReceived');
+  if (/topic === 'aside-|'aside-(pull|started|recall|return)' &&/.test(spaceJs) || !/onAside: now\(asideNudge\),/.test(spaceJs)) fail(F, 'the asides\' nudges come on the live stream (onAside: asideNudge), not the call\'s DataReceived');
   if (!/if \(reason === 'kicked'\) return leaveKicked\(\);/.test(spaceJs)) fail(F, 'a kick\'s `removed` on the live stream leaves the space (leaveKicked)');
 }
 

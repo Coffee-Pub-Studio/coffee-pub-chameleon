@@ -7866,13 +7866,7 @@ function leaveSpaceNow(said = `left the ${word('space')}`, { keepCall = callElse
 // An aside's nudge, from the live stream (openLive's onAside; the server's POST /api/asides, /recall and /return), with
 // its `spaceId`. Deferred a tick, so the stream's own event finishes first.
 function asideNudge(data) {
-  // Away on an aside's call from somewhere else, and everyone goes back: its call is over for me; I stay where I am.
-  if ((data.type === 'aside-return' || data.type === 'aside-recall') && callElsewhere() && callSpace.aside && !currentSpace?.isAside) {
-    const { name } = callSpace;
-    stopCall();
-    noticeToast(`Everyone went back, so the call in ${name} ended.`);
-    return;
-  }
+  if (endedWithoutMe(data)) return;
   // Someone pulled me aside. An owner's word is final -- just go. A peer's "Privately" needs this end to actually agree
   // to it first.
   if (data.type === 'aside-pull') {
@@ -7916,6 +7910,14 @@ function asideNudge(data) {
   else if (data.type === 'aside-recall') {
     startRecallCountdown(data.spaceId, data.spaceName);
   }
+}
+// Away on an aside's call from somewhere else, and everyone goes back: its call is over for me too, and I stay where I am.
+function endedWithoutMe(data) {
+  if (!['aside-return', 'aside-recall'].includes(data.type) || !callElsewhere() || !callSpace.aside || currentSpace?.isAside) return false;
+  const { name } = callSpace;
+  stopCall();
+  noticeToast(`Everyone went back, so the call in ${name} ended.`);
+  return true;
 }
 // Kicked (the live stream's `removed { reason: 'kicked' }`): out of the space, as leaving it. The server also takes them
 // off the call, whose Disconnected may get here first (the call ends; the space is left here).

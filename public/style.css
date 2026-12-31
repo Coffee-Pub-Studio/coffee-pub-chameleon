@@ -859,17 +859,25 @@ a:hover {
   }
 }
 
+/* A narrow window, and a phone: "Away 4:12"; its menu names the space. The search field is at its least there. */
 @media (max-width: 900px) {
+  .call-away-dot,
   .call-away-name {
-    max-width: 8ch;
+    display: none;
+  }
+
+  .topbar:has(> .topbar-search:not([hidden])):has(.call-away-entry:not([hidden])) {
+    grid-template-columns: auto minmax(calc(var(--space-9) * 2), 1fr) auto;
+  }
+
+  .topbar:has(.call-away-entry:not([hidden])) .topbar-search-keys {
+    display: none;
   }
 }
 
-/* A phone: "Away 4:12". No moon (the light or dark button beside it is one); its menu names the space. */
+/* A phone has no moon in it: the light or dark button beside it is one. */
 @media (max-width: 640px) {
-  .call-away-moon,
-  .call-away-dot,
-  .call-away-name {
+  .call-away-moon {
     display: none;
   }
 

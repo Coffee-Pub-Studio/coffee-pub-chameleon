@@ -795,6 +795,7 @@ try {
     same((await call('POST', `/api/users/${ria.key}/mute`, { cookie: moeC })).status, 502, 'Moe mutes Ria: the call service is asked about her (and answers nobody here)');
     ok(lkAsked.slice(asked).includes('GetParticipant'), 'asked');
     same((await call('POST', `/api/users/${ria.key}/mute`, { cookie: tiaC })).status, 403, 'Tia may not');
+    same((await call('POST', `/api/users/${ria.key}/mute`, { cookie: owner })).status, 502, 'an owner who is in neither mutes her on her call too');
     // Kicked from the Den: off its call, told so in the Loft, and still in the Loft.
     let drops = lkDropped.length;
     same((await call('POST', `/api/users/${ria.key}/kick`, { cookie: moeC })).json, { ok: true }, 'Moe kicks her from the Den');
@@ -854,6 +855,17 @@ try {
       await quiet();
     };
     const patchDen = (body) => call('PATCH', `/api/spaces/${den.id}`, { cookie: owner, body });
+    // Taking herself out of the Den (Profile): off its call, and the page she is on, in the Loft, stays.
+    await patchDen({ members: [moe.key, ned.key], entry: 'accounts' });
+    same((await call('POST', `/api/spaces/${den.id}/join`, { cookie: riaC })).status < 300, true, 'Ria joins the open Den herself');
+    const mine = await go();
+    const out = await call('DELETE', `/api/spaces/${den.id}/members/${ria.key}`, { cookie: riaC });
+    same(out.status, 200, `Ria leaves the Den: ${out.text}`);
+    same((await mine.next.until((m) => m.type === 'call-ended')).spaceId, den.id, 'she is off its call');
+    await quiet();
+    ok(!mine.next.events.some((m) => m.type === 'removed'), 'and her page in the Loft stays');
+    mine.next.close();
+    await patchDen({ members: [ria.key, moe.key, ned.key], entry: 'invited' });
     await ends('taken out of the Den', () => patchDen({ members: [moe.key, ned.key] }), () => patchDen({ members: [ria.key, moe.key, ned.key] }));
     await ends('the Den closed for set up', () => patchDen({ closed: true }), () => patchDen({ closed: false }));
     await ends('the Den deleted', () => call('DELETE', `/api/spaces/${den.id}`, { cookie: owner }));
