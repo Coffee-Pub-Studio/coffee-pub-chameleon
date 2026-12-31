@@ -743,7 +743,8 @@ function paintSpaceCard(card, r, s, { about = false } = {}) {
   // The phase words and the pace, and the thin track: on every card the read speaks of, quiet or not, when it has phases.
   const { words: phase, showPace } = paintPhase(card, s, pace, true);
   // The work bar: how much is done, in words over a bar (the words say it, so the bar is not read).
-  const workWords = paintWork(card.querySelector('[data-work]'), s, true);
+  // (Never the bare [data-work]: a band of the track above it wears that too, journey-layout.js.)
+  const workWords = paintWork(card.querySelector('.space-choice-money[data-work]'), s, true);
   // The Budget bar, only where a module reports a share; its words say it, so the bar is not read.
   const fact = s ? moneyFact(s) : null;
   const money = card.querySelector('[data-money]');
@@ -1147,7 +1148,7 @@ function paintRequestCard(card, r) {
   paintProjectHead(card, r, null, false);
   card.querySelector('.space-choice-name').textContent = r.name;
   card.querySelector('[data-back]').hidden = true;
-  for (const sel of ['[data-made]', '[data-status]', '[data-where]', '[data-track]', '[data-phase-of]', '[data-work]', '[data-money]', '[data-about]', '[data-doors]', '[data-foot]']) card.querySelector(sel).hidden = true;
+  for (const sel of ['[data-made]', '[data-status]', '[data-where]', '[data-track]', '[data-phase-of]', '.space-choice-money[data-work]', '[data-money]', '[data-about]', '[data-doors]', '[data-foot]']) card.querySelector(sel).hidden = true;
   card.querySelector('[data-said]').textContent = '';
   const desc = card.querySelector('.space-choice-desc');
   desc.textContent = r.description || '';
@@ -3854,9 +3855,7 @@ function enterSetup({ tab = location.hash } = {}) {
     // here (the browser's record, startCallFromTemplate): null for a choice left to the space.
     manageTabs: mayOwn() ? () => manageTabs() : null,
     ownCall: () => ({ position: callPicked ? (columnPref.callFloat ? 'float' : columnPref.callPosition) : null, layout: ownCallLayout }),
-    phases: templatePhases, // drawn inline in the Phases section, a draft saved with Save (the chip's sheet is its own)
-    measure: phaseMeasure, // the template's: under parallel the tab has no dates and no Done switches (plan-progress-tracks.md)
-    rule: phaseRule(),
+    rule: phaseRule(), // the Phases section reads the space's own set itself (GET /api/spaces/:id, phaseSetup), hidden or not
     today: phaseToday(),
     tab,
     nameInput: setupNameInput,

@@ -6,6 +6,7 @@ import { escapeHtml } from '/brand.js';
 import { moreHtml } from '/settings-place.js';
 import { listControl, readList, listClick, listWords } from '/list-rows.js';
 import { colourFields } from '/colour-field.js';
+import { phaseSetEditor, phaseIcons, copySet, MEASURES } from '/phase-set.js';
 import { layoutLine } from '/opens-with.js';
 import { tabListHtml, tabListClick, readTabList, sharedCards, opensOnHtml, readOpensOn } from '/tab-list.js';
 import { workspacesOf } from './layout-ids.js';
@@ -19,11 +20,6 @@ const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v)
 
 // The planners sit together under "Plans" (decision 46): they are alternatives.
 export const PLANNER_IDS = ['travel', 'schedule', 'goals'];
-// `parallel` (plan-progress-tracks.md, step 4): the phases are bars side by side, so the Main choice is hidden under it (a saved
-// main stays), and Set up has no dates or Done switches.
-// Under dates, goals and progress the phases have dates too, and work that names one shows its pace (plan-phase-pace.md, decision 2).
-const PACE = 'Work that names a phase shows whether it is on pace for its dates.';
-const MEASURES = [['dates', 'Dates', `Each phase has dates, set in Set up. ${PACE}`], ['goals', 'Goals', `A phase is done when every planner entry and task that names it is done. One nothing names has a Done switch in Set up. ${PACE}`], ['progress', 'Progress', `Each phase has a Done switch in Set up. ${PACE}`], ['parallel', 'Side by side', 'Each phase is its own bar. Tasks and planner entries that name it fill it.']];
 export const measureName = (m) => (MEASURES.find(([v]) => v === m) || MEASURES[0])[1];
 
 // The modules a template can offer, { id, name, icon }: what `catalog` holds (the installed and the built-in ones), in order.
@@ -96,12 +92,6 @@ export function problemPlaces(problems, fields = [], marks = []) {
 // --- Phases -----------------------------------------------------------------------------------------------------------------
 // A phase's colour (decision 32): its own, else its place's default (Phases.colorOf), so a new row starts on its default and a save stores it.
 const phaseColour = (p, i) => (globalThis.Phases ? globalThis.Phases.colorOf(p, i) : (/^#[0-9a-f]{6}$/i.test(p.color || '') ? p.color.toLowerCase() : ''));
-const phaseRow = (p, i, measure) => `<div class="tp-phase" data-tp-phase="${e(p.id || '')}">`
-  + `<label class="sdk-field sdk-field-wide"><span class="sdk-label">Name</span><input type="text" data-tp-label maxlength="40" autocomplete="off" value="${e(p.label || '')}"></label>`
-  + `<div class="sdk-field sdk-field-wide tp-phase-colour"><span class="sdk-label">Colour</span><input type="text" data-colour-field data-tp-color aria-label="Colour" value="${e(phaseColour(p, i))}"></div>`
-  + `<label class="sdk-field sdk-field-wide"><span class="sdk-label">Icon</span><input type="text" data-tp-icon maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" value="${e(p.icon || '')}" placeholder="Font Awesome name"></label>`
-  + `<label class="sdk-choice-row tp-main"${measure === 'parallel' ? ' hidden' : ''}><input type="checkbox" data-tp-main${p.main ? ' checked' : ''}><span class="sdk-choice-text">Main</span></label>`
-  + `<span class="tp-actions"><button class="btn btn-small" type="button" data-tp-up aria-label="Move earlier" data-tip="Move earlier">&uarr;</button><button class="btn btn-small" type="button" data-tp-down aria-label="Move later" data-tip="Move later">&darr;</button><button class="btn btn-small btn-danger" type="button" data-tp-remove>Remove</button></span></div>`;
 export function phasesHtml(t, { editable, word }) {
   const phases = Array.isArray(t && t.phases) ? t.phases : [];
   const measure = (t && t.phaseMeasure) || 'dates';
@@ -111,42 +101,27 @@ export function phasesHtml(t, { editable, word }) {
     // With no phases there is nothing to measure, so the page says only that (the saved measure stays).
     return `${phases.length ? `<dl class="tf-read">${line('Measured by', `${e(measureName(measure))}. <span class="sdk-card-sub">${e(about)}</span>`)}</dl>` : ''}<section class="sdk-section"><h4 class="sdk-section-title">Phases</h4>${list}</section>`;
   }
-  const options = MEASURES.map(([v, l]) => `<option value="${v}"${v === measure ? ' selected' : ''}>${e(l)}</option>`).join('');
-  // What the chosen measure means is long help, behind More beside the choice; the list's helper is one line, and the main
-  // phase's sentence (hidden side by side) is its own line under it.
-  return `<section class="sdk-section" data-tp-measure-box${phases.length ? '' : ' hidden'}><h4 class="sdk-section-title">Measured by</h4><div class="sdk-field"><span class="sdk-label" aria-hidden="true">What tells a phase is done</span><select data-tp-measure aria-label="What tells a phase is done">${options}</select>`
-    + `${moreHtml(`<p data-tp-measure-about>${e(about)}</p>`)}</div></section>`
-    + `<section class="sdk-section"><h4 class="sdk-section-title">Phases</h4><span class="sdk-hint">In order, up to 12 phases.</span><span class="sdk-hint" data-tp-main-hint${measure === 'parallel' ? ' hidden' : ''}>The main one is what the ${e(word('space'))} is about.</span><div class="tp-phases" data-tp-list>${phases.map((p, i) => phaseRow(p, i, measure)).join('')}</div>`
-    + `<span class="sdk-hint" data-tp-none${phases.length ? ' hidden' : ''}>No phases, so ${e(word('space', { a: true }))} of this template has no phase strip.</span>`
-    + `<div class="row"><button class="btn btn-small" type="button" data-tp-add>Add a phase</button></div></section>`;
+  return '<div data-tp-phases></div>'; // mountPhases draws into it, under the page's own heading
 }
-// With no phase rows there is no strip to measure, so the measure is hidden (its saved value stays) and a plain line says so.
-// The same line and rule as the host console's template editor (host-templates.js, showMeasure).
-// Side by side (`parallel`) hides the Main choice and its sentence, following the select as it changes (a saved main stays checked).
-function showMeasure(root) {
-  const none = root.querySelector('[data-tp-list]').childElementCount === 0;
-  root.querySelector('[data-tp-none]').hidden = !none;
-  root.querySelector('[data-tp-measure-box]').hidden = none;
-  const measure = root.querySelector('[data-tp-measure]')?.value || 'dates';
-  const about = root.querySelector('[data-tp-measure-about]');
-  if (about) about.textContent = (MEASURES.find(([v]) => v === measure) || MEASURES[0])[2];
-  const side = measure === 'parallel';
-  for (const main of root.querySelectorAll('.tp-main')) main.hidden = side;
-  const hint = root.querySelector('[data-tp-main-hint]');
-  if (hint) hint.hidden = side;
+// The template's phases in the shared editor of a set (phase-set.js), drawn into `box` by the owner's page and the host console alike,
+// with what a template's says around it. `icons`: the icons offered ([{ id, label?, classes? }]); `openMenu`: the page's own menu
+// (host-menu.js). A template keeps no list of what left and asks nothing: nothing changes until Save. readPhases reads it back.
+const phaseEditors = new WeakMap();
+export function mountPhases(box, t, { word, icons = () => [], openMenu }) {
+  const set = copySet({ measure: t && t.phaseMeasure, phases: ((t && t.phases) || []).map((p, i) => ({ ...p, color: phaseColour(p, i) })) });
+  box.innerHTML = `<p class="sdk-hint">In order, up to 12 phases. <span data-tp-main-hint>The main one is what the ${e(word('space'))} is about.</span></p><div data-tp-set></div>`;
+  const hint = box.querySelector('[data-tp-main-hint]');
+  const paint = (now) => { hint.hidden = now.measure === 'parallel' || !now.phases.length; };
+  phaseEditors.set(box, phaseSetEditor(box.querySelector('[data-tp-set]'), {
+    set, rule: globalThis.Phases, word, openMenu, onChange: paint,
+    icons: () => phaseIcons(icons(), [set]),
+    none: `No phases, so ${word('space', { a: true })} of this template has no phase strip.`,
+  }));
+  paint(set);
 }
-export function readPhases(root, { editing = true } = {}) {
-  const seen = new Set();
-  const phases = [...root.querySelectorAll('[data-tp-phase]')].map((row) => {
-    const label = row.querySelector('[data-tp-label]').value.trim();
-    const icon = row.querySelector('[data-tp-icon]').value.trim().replace(/^fa-/, '');
-    let id = row.dataset.tpPhase || slug(label).replace(/^[^a-z]+/, '') || 'phase';
-    while (seen.has(id)) id = `${id.slice(0, 28)}-${Math.random().toString(36).slice(2, 5)}`;
-    seen.add(id);
-    const color = (row.querySelector('[data-tp-color]')?.value || '').trim().toLowerCase();
-    return { id, label, ...(row.querySelector('[data-tp-main]').checked ? { main: true } : {}), ...(icon ? { icon } : {}), ...(/^#[0-9a-f]{6}$/.test(color) ? { color } : {}) };
-  }).filter((p) => p.label);
-  const measure = root.querySelector('[data-tp-measure]')?.value || 'dates';
+// The fields of the editor in `box`. No phases is null when an existing template is edited (the server removes the field); the measure stays.
+export function readPhases(box, { editing = true } = {}) {
+  const { measure, phases } = copySet(phaseEditors.get(box).get());
   return { phases: phases.length ? phases : (editing ? null : []), phaseMeasure: measure };
 }
 
@@ -377,18 +352,7 @@ export function wirePages(root) {
     const t = ev.target;
     if (t.closest('[data-list-setting]')) { listClick(ev); return; }
     if (tabListClick(ev)) return;
-    const phase = t.closest('[data-tp-phase]');
-    if (phase && t.closest('[data-tp-remove]')) { phase.remove(); showMeasure(root); }
-    else if (phase && t.closest('[data-tp-up]') && phase.previousElementSibling) phase.parentElement.insertBefore(phase, phase.previousElementSibling);
-    else if (phase && t.closest('[data-tp-down]') && phase.nextElementSibling) phase.parentElement.insertBefore(phase.nextElementSibling, phase);
-    else if (t.closest('[data-tp-add]')) {
-      const list = root.querySelector('[data-tp-list]');
-      if (list.children.length >= 12) return;
-      list.insertAdjacentHTML('beforeend', phaseRow({}, list.children.length, root.querySelector('[data-tp-measure]')?.value));
-      colourFields(list.lastElementChild);
-      showMeasure(root);
-      list.lastElementChild.querySelector('[data-tp-label]').focus();
-    } else if (t.closest('[data-tr-remove]')) t.closest('.tp-reaction').remove();
+    if (t.closest('[data-tr-remove]')) t.closest('.tp-reaction').remove();
     else if (t.closest('[data-tr-add]')) { root.querySelector('[data-tr-list]').insertAdjacentHTML('beforeend', reactionRow({})); root.querySelector('[data-tr-list]').lastElementChild.querySelector('.reaction-glyph').focus(); }
     else if (t.closest('[data-ti-remove]')) t.closest('[data-ti-row]').remove();
     else if (t.closest('[data-ti-add]')) { root.querySelector('[data-ti-list]').insertAdjacentHTML('beforeend', iconRow('')); root.querySelector('[data-ti-list]').lastElementChild.querySelector('[data-ti-name]').focus(); }
@@ -403,8 +367,6 @@ export function wirePages(root) {
       for (const input of set.closest('[data-ts]').querySelectorAll('[data-ts-value]')) input.disabled = !set.checked;
       for (const list of set.closest('[data-ts]').querySelectorAll('.tp-list')) list.inert = !set.checked; // a list is not one field: all of it goes off
     }
-    if (ev.target.matches('[data-tp-main]') && ev.target.checked) for (const other of root.querySelectorAll('[data-tp-main]')) if (other !== ev.target) other.checked = false; // one main phase
-    if (ev.target.matches('[data-tp-measure]')) showMeasure(root);
   });
   root.addEventListener('input', (ev) => {
     const addRow = ev.target.closest('.tp-reaction, [data-ti-row]');
