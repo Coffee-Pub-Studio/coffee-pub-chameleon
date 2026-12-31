@@ -575,25 +575,24 @@
   // --- the phase a task fills -------------------------------------------------------
   // Offered only in a space (not on this module's page of many spaces' tasks, where there is no one list of phases to pick from),
   // while its template has phases, under any measure: core counts a task that names a phase as that phase's work and judges its
-  // pace (plan-phase-pace.md, step 6). None is first, then the phases in the template's order, a skipped one left out. A task's phase that is not offered (skipped, or the
-  // template dropped it) stays as an extra choice, so a save does not drop it.
-  function phaseChoices() {
-    if (!inSpace || typeof host.phases !== 'function') return null;
-    const list = host.phases() || [];
-    return list.length ? list : null;
-  }
-  function fillPhase(t) {
-    const list = phaseChoices();
+  // pace (plan-phase-pace.md, step 6). The list is the SDK's own (host.util.phaseChoices, plan-space-phases.md): the space's set in force,
+  // a skipped one left out, and the task's own phase always kept ("Booking (skipped)", "Booking (removed)" or "A phase that is gone"), so a
+  // save does not drop it. None is this module's, first. null (no phases, hidden, or this page of many spaces): the field is hidden and a save keeps the stored phase.
+  function fillPhase(held) {
+    const list = inSpace ? host.util.phaseChoices(held) : null;
     $('f-phase-wrap').hidden = !list;
     if (!list) return;
-    const options = [{ id: '', label: 'None' }, ...list.filter((p) => !p.skipped)];
-    if (t.phase && !options.some((p) => p.id === t.phase)) {
-      const held = list.find((p) => p.id === t.phase);
-      options.push({ id: t.phase, label: held ? `${held.label} (skipped)` : 'A phase that is gone' });
-    }
+    const options = [{ id: '', label: 'None' }, ...list];
     $('f-phase').replaceChildren(...options.map((p) => Object.assign(document.createElement('option'), { value: p.id, textContent: p.label })));
-    $('f-phase').value = t.phase && options.some((p) => p.id === t.phase) ? t.phase : '';
+    $('f-phase').value = held && options.some((p) => p.id === held) ? held : '';
   }
+  // The space's phases changed while the editor is open: draw the choice again, keeping what is chosen.
+  function redrawPhase() {
+    if (!editing || editing.readOnly) return;
+    fillPhase($('f-phase-wrap').hidden ? editing.phase : $('f-phase').value);
+  }
+  host.on('phases', redrawPhase);
+  host.on('phaseStates', redrawPhase);
 
   // What a person who may not change a task reads instead of the form: when it is due, whether it is done, the notes.
   function summaryHtml(t) {
@@ -628,7 +627,8 @@
     $('f-due').value = t.due || '';
     duePicker.refresh();
     $('f-remind').checked = Boolean(t.remind);
-    fillPhase(t);
+    editing.phase = t.phase || '';
+    fillPhase(editing.phase);
     $('f-done').checked = Boolean(t.done);
     $('f-by').textContent = x && t.by ? `Added by ${t.by}` : '';
     for (const id of ['f-title', 'f-notes', 'f-due', 'f-remind', 'f-phase', 'f-done']) $(id).disabled = readOnly;

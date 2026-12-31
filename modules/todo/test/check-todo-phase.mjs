@@ -53,16 +53,24 @@ function form() {
 }
 
 // The page, opened in a space (`scope: 'space'`) or on To-do's own page (`'environment'`). `phases` is what host.phases() answers.
-async function page({ scope = 'space', phases = [], measure = 'goals', tasks = {}, spaceTasks = [] } = {}) {
+async function page({ scope = 'space', phases = [], measure = 'goals', tasks = {}, spaceTasks = [], gone = [] } = {}) {
   const store = new Map(Object.entries(tasks).map(([k, value]) => [k, { value, version: 1 }]));
   const writes = [];
-  const list = Object.assign(phases.map((p) => ({ ...p })), { measure });
+  let list = Object.assign(phases.map((p) => ({ ...p })), { measure, gone });
+  const handlers = {};
   const dom = form();
   let provided = null;
   let opener = null;
   const own = {
     root: dom,
-    util: { esc: (v) => String(v), ymd: (d) => d.toISOString().slice(0, 10), parseYmd: (s) => new Date(`${s}T00:00:00`), id: () => 'new', word: (k) => k, label: (k) => k, objectKey: (r) => `${r.module}:${r.kind}:${r.id}:${r.scope || ''}:${r.space || ''}`, hour: () => '', parseWhen: () => ({}) },
+    // The SDK's own answer (public/sdk/host.js, util.phaseChoices), as a stand-in: the set in force, skipped left out, the held one always kept.
+    util: { phaseChoices: (held) => {
+      const ps = own.space() ? own.phases() : [];
+      if (!ps.length) return null;
+      const out = ps.filter((p) => !p.skipped || p.id === held).map((p) => ({ id: p.id, label: p.skipped ? `${p.label} (skipped)` : p.label }));
+      if (typeof held === 'string' && held && !out.some((p) => p.id === held)) { const was = (ps.gone || []).find((g) => g.id === held); out.push({ id: held, label: was ? `${was.label} (removed)` : 'A phase that is gone' }); }
+      return out;
+    }, esc: (v) => String(v), ymd: (d) => d.toISOString().slice(0, 10), parseYmd: (s) => new Date(`${s}T00:00:00`), id: () => 'new', word: (k) => k, label: (k) => k, objectKey: (r) => `${r.module}:${r.kind}:${r.id}:${r.scope || ''}:${r.space || ''}`, hour: () => '', parseWhen: () => ({}) },
     ready: async () => ({ context: { scope, environment: { name: 'Env' } }, user: { name: 'Mia' } }),
     can: () => true,
     spaces: async () => (scope === 'environment' ? [{ id: 's1', name: 'Launch', write: true }] : []),
@@ -73,7 +81,7 @@ async function page({ scope = 'space', phases = [], measure = 'goals', tasks = {
     phases: () => list,
     people: async () => [],
     events: { subscribe: () => {} },
-    on: () => {},
+    on: (type, fn) => { (handlers[type] ||= []).push(fn); },
     storage: {
       list: async (prefix, o) => (o && o.scope === 'spaces' ? spaceTasks.map((t) => ({ key: `task:${t.id}`, value: JSON.parse(JSON.stringify(t)), version: 1, spaceId: 's1' })) : [...store].filter(([k]) => k.startsWith(prefix)).map(([key, v]) => ({ key, value: JSON.parse(JSON.stringify(v.value)), version: v.version }))),
       set: async (key, value, o) => { const v = (store.get(key)?.version || 0) + 1; store.set(key, { value, version: v }); writes.push({ key, value: JSON.parse(JSON.stringify(value)), opts: o }); return { version: v }; },
@@ -94,6 +102,9 @@ async function page({ scope = 'space', phases = [], measure = 'goals', tasks = {
   const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
   return {
     $, writes, store,
+    // The space's set changed (what host.phases() answers now), then the SDK's events, as the host sends them.
+    async change(next, g = []) { list = Object.assign(next.map((p) => ({ ...p })), { measure, gone: g }); for (const t of ['phaseStates', 'phases']) for (const fn of handlers[t] || []) fn({}); await settle(); },
+    heard: () => [handlers.phases?.length || 0, handlers.phaseStates?.length || 0],
     // Open a new task's form, or an existing one's (a pointer, as another module's "show it" gives).
     async openNew() { await provided.addTask({ text: 'Write it' }); await settle(); },
     async openTask(id, space) { opener({ module: 'todo', kind: 'task', id, scope: 'space', space: space || 's1' }); await settle(); },
@@ -171,12 +182,15 @@ await test('a save writes the chosen phase; None writes none; a task keeps the o
 await test('a task\'s phase the choice does not offer (skipped, or gone from the template) is kept by a save', async () => {
   const p = await page({ phases: PHASES, tasks: { 'task:s': { ...TASK, id: 's', phase: 'ship' }, 'task:g': { ...TASK, id: 'g', phase: 'removed' } } });
   await p.openTask('s');
-  assert.deepEqual(p.choices().at(-1), ['ship', 'Ship (skipped)'], 'offered as it is, so it can stay');
+  assert.deepEqual(p.choices().find((c) => c[0] === 'ship'), ['ship', 'Ship (skipped)'], 'offered in its place, so it can stay');
   assert.equal(p.$('f-phase').value, 'ship');
   await p.save();
   assert.equal(last(p).phase, 'ship');
   await p.openTask('g');
   assert.deepEqual(p.choices().at(-1), ['removed', 'A phase that is gone']);
+  const r = await page({ phases: PHASES, gone: [{ id: 'removed', label: 'Booking' }], tasks: { 'task:g': { ...TASK, id: 'g', phase: 'removed' } } });
+  await r.openTask('g');
+  assert.deepEqual(r.choices().at(-1), ['removed', 'Booking (removed)'], 'the removed phase keeps its name');
   await p.save();
   assert.equal(last(p).phase, 'removed');
   p.$('f-phase').value = '';
@@ -218,6 +232,29 @@ await test('on To-do\'s own page the choice is never shown, and a save of a spac
   assert.equal(last(q).phase, 'dev', 'the stored phase is kept');
   assert.equal(last(q).title, 'Edited here');
   assert.equal(q.writes.at(-1).opts.space, 's1', 'written to its own space\'s list');
+});
+
+await test('an open editor redraws on phases and phaseStates, keeps the chosen phase, and hides when the set is hidden (the stored phase is kept)', async () => {
+  const p = await page({ phases: PHASES, tasks: { 'task:a': { ...TASK, phase: 'dev' } } });
+  assert.deepEqual(p.heard().map((n) => n > 0), [true, true], 'it listens to both');
+  await p.openTask('a');
+  p.$('f-phase').value = 'design';
+  await p.change([...PHASES, { id: 'qa', label: 'QA' }]);
+  assert.deepEqual(p.choices().at(-1), ['qa', 'QA'], 'a phase added shows');
+  assert.equal(p.$('f-phase').value, 'design', 'what was chosen stays, not the stored one');
+  await p.change(PHASES.filter((x) => x.id !== 'design'), [{ id: 'design', label: 'Design' }]);
+  assert.deepEqual(p.choices().at(-1), ['design', 'Design (removed)'], 'the chosen one removed stays, named');
+  assert.equal(p.$('f-phase').value, 'design');
+  await p.change([]);
+  assert.equal(p.shown(), false, 'hidden: no field');
+  await p.save();
+  assert.equal(last(p).phase, 'dev', 'and the save keeps the stored phase');
+  // Shown again: the field returns on the task's own phase.
+  await p.openTask('a');
+  await p.change([]);
+  await p.change(PHASES);
+  assert.equal(p.shown(), true);
+  assert.equal(p.$('f-phase').value, 'dev');
 });
 
 if (fails.length) { console.error(fails.join('\n')); console.error(`check-todo-phase: ${fails.length} failed, ${passed} passed`); process.exit(1); }

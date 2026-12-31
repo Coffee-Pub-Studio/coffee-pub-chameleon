@@ -48,12 +48,12 @@
     "hash": "885842183cf5538a"
   },
   "timesheets": {
-    "version": "0.1.4",
-    "hash": "8eda076413d935e3"
+    "version": "0.1.5",
+    "hash": "beb5e8cfe1a01655"
   },
   "todo": {
-    "version": "1.15.48",
-    "hash": "a5e4072650702e7b"
+    "version": "1.15.49",
+    "hash": "cd68da16b6fc83a5"
   },
   "travel": {
     "version": "0.16.62",
