@@ -1335,7 +1335,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   // Which moves are pulls: in and out of an aside, never going somewhere myself (an invitation, the dashboard, a pop-out).
   // Pulled from (true), my call moves wherever I am; going back out of an aside moves it only when I am on it there, not Away on another.
   const keepers = [...spaceJs.matchAll(/^.*reconnectTo\(.*\{ keepCall: (?:true|inCall) \}.*$/gm)].length;
-  if (keepers !== 6) fail('public/space.js', `a pull keeps the call: the aside's pull (an owner's, a peer's), following back, the recall's countdown, pullAside and Rejoin call (found ${keepers})`);
+  if (keepers !== 6) fail('public/space.js', `a pull keeps the call: the aside's pull (an owner's, a peer's), following back, pullAside and Rejoin call (its own way, and an owner's who only looked in) (found ${keepers})`);
   // Going somewhere myself never joins by itself: the three movers ask moveCallChoice() before they change anything, stop on
   // 'stay', and move with moveToSpace() alone, which joins only on the answer 'join'.
   const bodyOf = (fn) => { const at = spaceJs.indexOf(fn); return at < 0 ? '' : spaceJs.slice(at, spaceJs.indexOf('\n}\n', at)); };
@@ -1807,7 +1807,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
     const stubs = {
       presenceUsers: new Map(), startedAsides: new Map(), loadPresence: noop, reconnectTo: noop, confirmDialog: noop, startRecallCountdown: noop,
       word: () => 'Aside', reconcileGhostTiles: noop,
-      setTimeout: noop, spaceDisplayName: (r) => r.name, applyPermissions: noop, updateRecallButton: noop, updateCrumb: noop,
+      setTimeout: noop, spaceDisplayName: (r) => r.name, applyPermissions: noop, nav: { draw: noop }, updateCrumb: noop,
       phoneWidth: () => true, // the bar's Rejoin call shows where the bar is the phone's tab bar; wider, the top bar's aside-rejoin is the one
     };
     const names = Object.keys(stubs);
@@ -2866,12 +2866,12 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
     run.openLive('s4');
     sources[6].say({ type: 'aside-pull', spaceId: 'a9', byOwner: true, private: false, from: 'Boss' }); // before ready: not yet
     sources[6].say({ type: 'ready', you: 'me', space: 's4', stream: 'st-4' });
-    for (const type of ['aside-pull', 'aside-started', 'aside-recall', 'aside-return']) sources[6].say({ type, spaceId: 'a9' });
+    for (const type of ['aside-pull', 'aside-started', 'aside-return']) sources[6].say({ type, spaceId: 'a9' });
     sources[6].say({ type: 'aside-pull' }); // no spaceId: not one
     sources[6].say({ type: 'aside-pull', spaceId: null }); // nor null, for any but a return
     sources[6].say({ type: 'aside-return' });
     sources[6].say({ type: 'aside-return', spaceId: null }); // the space the aside came from is gone: Home
-    assert.deepEqual(env.nudges.map((d) => [d.type, d.spaceId]), [['aside-pull', 'a9'], ['aside-started', 'a9'], ['aside-recall', 'a9'], ['aside-return', 'a9'], ['aside-return', null]], 'each aside nudge reaches asideNudge, once the stream is live');
+    assert.deepEqual(env.nudges.map((d) => [d.type, d.spaceId]), [['aside-pull', 'a9'], ['aside-started', 'a9'], ['aside-return', 'a9'], ['aside-return', null]], 'each aside nudge reaches asideNudge, once the stream is live');
     sources[6].say({ type: 'removed', reason: 'kicked' });
     assert.deepEqual([sources[6].closed, env.kicked, timers.length], [true, 1, 0], 'a kick ends the stream for good and leaves the space (leaveKicked)');
     // Home: a stream in no space, for Home's chat.
@@ -2938,7 +2938,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   if (!/const whoHere = createWhoHere\(\{\n\s*people: livePeople,/.test(spaceJs)) fail(F, 'who is here reads the live stream (createWhoHere({ people: livePeople }))');
   if (/RoomEvent\.Participant(Connected|Disconnected|AttributesChanged), syncCallControl/.test(spaceJs)) fail(F, 'who is here, the note and Join call follow the live stream, not the call\'s participant events');
   // Step 4: the asides' nudges and the kick come on the live stream, never the call's data channel.
-  if (/topic === 'aside-|'aside-(pull|started|recall|return)' &&/.test(spaceJs) || !/onAside: now\(asideNudge\),/.test(spaceJs)) fail(F, 'the asides\' nudges come on the live stream (onAside: asideNudge), not the call\'s DataReceived');
+  if (/topic === 'aside-|'aside-(pull|started|return)' &&/.test(spaceJs) || !/onAside: now\(asideNudge\),/.test(spaceJs)) fail(F, 'the asides\' nudges come on the live stream (onAside: asideNudge), not the call\'s DataReceived');
   if (!/if \(reason === 'kicked'\) return leaveKicked\(\);/.test(spaceJs)) fail(F, 'a kick\'s `removed` on the live stream leaves the space (leaveKicked)');
 }
 

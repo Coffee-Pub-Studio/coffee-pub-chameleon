@@ -68,8 +68,8 @@ const spaceBodyEl = document.getElementById('space-body');
 const spaceAreaEl = document.getElementById('space-area');
 const $ = (id) => (id === 'canvas' ? canvasEl : document.getElementById(id) || canvasEl.querySelector(`#${id}`) || confEl.querySelector(`#${id}`) || topbarEl.querySelector(`#${id}`) || chatEl.querySelector(`#${id}`) || spaceBodyEl.querySelector(`#${id}`));
 // Before anything else touches a header element -- the header itself is
-// built here, not left static in space.html, so every #topbar-crumb,
-// #recall-button etc. lookup below needs this to have already run.
+// built here, not left static in space.html, so every #topbar-crumb
+// etc. lookup below needs this to have already run.
 renderTopbar();
 if (new URLSearchParams(location.search).has('layout')) import('/layout-debug.js'); // a live geometry readout, see there
 // The space's own bar. Wider than a phone it is the status strip (plan-space-status-strip.md, step 1: the phase chip and its
@@ -158,7 +158,7 @@ function placeSubnav() {
   }
   placeColumnTools(); // Join the call and Online: in the side column wider than a phone, in the bar (the tab bar) below
   placeStatusStrip(tabs); // the status strip: this row wider than a phone, a line under the top row on a phone
-  // The Workspace's tools (Layout, Full screen, Pop out, Pull participants back, a module's): in the top
+  // The Workspace's tools (Layout, Full screen, Pop out, a module's): in the top
   // bar wider than a phone, in the tab bar's "..." on a phone (nav-bar.js, `workspace`).
   nav.setWorkspace({ bar: tabs ? 'secondary' : 'primary' });
   nav.draw('secondary'); // the space bar folds again in the window it is in now (plan-phone-space-bar.md)
@@ -348,7 +348,7 @@ function adoptPendingSpace() {
   currentSpace = found;
   spaceName = spaceDisplayName(found);
   applyPermissions();
-  updateRecallButton();
+  nav.draw();
   updateCrumb();
 }
 
@@ -395,91 +395,12 @@ async function loadPresence() {
     if (!guestMode) initToday({ enterSpace: enterFromCard, spaces: takeSpaceRows, who: () => me }); // Today on Home (plan-today.md, phases 1b and 3): wired once, reads itself as Home shows; its `spaces` are the rows
     reconcileGhostTiles();
     renderGuestLink();
-    updateRecallButton();
+    nav.draw();
     if (inAside()) followAside();
     adoptPendingSpace();
   } catch (err) {
     // default colour stands; the next poll tries again
   }
-}
-
-// Admin only: shows "Pull participants back" whenever a Private
-// Conversation was pulled out of the space I'm currently in -- the admin
-// is never part of those (see /api/asides), so without this
-// there'd be no way to know one is even happening, let alone end it.
-let recallButtonTimer = 0;
-let recallButtonCountingDown = false;
-
-// The tool's `visible` (see its registration above): shown while the countdown runs, whatever else changes.
-function recallWanted() {
-  return recallButtonCountingDown || Boolean(hasOwnerRights(me) && currentSpace && presenceSpaces.some((r) => r.isAside && r.private && r.origin === currentSpace.id));
-}
-
-function updateRecallButton() {
-  nav.draw(); // the tool is in the top bar wider than a phone, the tab bar's "..." on a phone
-}
-
-function resetRecallButton() {
-  clearInterval(recallButtonTimer);
-  recallButtonCountingDown = false;
-  const btn = $('recall-button');
-  if (!btn) return;
-  btn.disabled = false;
-  btn.innerHTML = '<i class="fa-solid fa-people-arrows fa-fw" aria-hidden="true"></i> Pull participants back';
-}
-
-async function recallParticipants() {
-  const btn = $('recall-button');
-  try {
-    await api('POST', '/api/asides/recall');
-    recallButtonCountingDown = true;
-    btn.disabled = true;
-    let n = 10;
-    btn.textContent = `Rejoining in... ${n}`;
-    clearInterval(recallButtonTimer);
-    recallButtonTimer = setInterval(() => {
-      n -= 1;
-      if (n <= 0) {
-        resetRecallButton();
-        updateRecallButton();
-        return;
-      }
-      btn.textContent = `Rejoining in... ${n}`;
-    }, 1000);
-  } catch (err) {
-    setStatus(`pull participants back: ${err.message}`, true);
-  }
-}
-
-// The countdown a Private Conversation's own participants see once the
-// admin recalls them -- a warning, not an instant yank, so it doesn't cut
-// anyone off mid-sentence. Re-triggering (e.g. the admin clicks it twice)
-// restarts the same countdown rather than stacking a second one.
-let recallTimer = 0;
-let recallGo = null;
-// The countdown's end and the Go now button are the same move.
-function goBackFromRecall(spaceId) {
-  clearInterval(recallTimer);
-  recallGo = null;
-  $('recall-overlay').hidden = true;
-  reconnectTo(spaceId, 'pulled back to the call...', { keepCall: true });
-}
-$('recall-go-now').addEventListener('click', () => { if (recallGo) recallGo(); });
-function startRecallCountdown(spaceId, name) {
-  clearInterval(recallTimer);
-  recallGo = () => goBackFromRecall(spaceId);
-  $('recall-space-name').textContent = name || 'the call';
-  $('recall-overlay').hidden = false;
-  let n = 10;
-  $('recall-countdown').textContent = n;
-  recallTimer = setInterval(() => {
-    n -= 1;
-    if (n <= 0) {
-      goBackFromRecall(spaceId);
-      return;
-    }
-    $('recall-countdown').textContent = n;
-  }, 1000);
 }
 
 // A member of the space I'm in who is online but not actually connected
@@ -1753,7 +1674,7 @@ window.hostModules = canvas; // for debugging and tests
 
 // The space's actions, in the right zone: one group in the bands plan-nav.md sets out (full screen and pop out
 // secondary, the aside's two utility), and Leave last on its own, a divider before it. Registered here, after the
-// state their `visible` functions read exists. Full screen, Pop out and Pull participants back are Workspace tools
+// state their `visible` functions read exists. Full screen and Pop out are Workspace tools
 // (nav-bar.js, `workspace`): wider than a phone the registry draws them in the top bar's right zone, Full screen and
 // Pop out last of all, right of your picture (`place: 'end'`; Thomas, 2026-10-13: as in his drawing), Pull
 // participants back before Set up; they fold into the top bar's "..." (Pop out, then Full screen first),
@@ -1772,7 +1693,6 @@ nav.register({ ...SPACE_TOOL, id: 'popout', order: 12, icon: 'up-right-from-squa
 function registerWordTools() {
   nameModuleChooser();
   if (nav.get('module-chooser')) nav.register({ ...nav.get('module-chooser'), label: word('module', { many: true, cap: true }) });
-  nav.register({ ...SPACE_TOOL, id: 'recall-button', order: 51, icon: 'people-arrows', label: 'Pull participants back', title: `Give everyone in a Private Conversation from this ${word('space')} a 10 second warning, then pull them back`, labelled: true, workspace: 'every', visible: () => recallWanted(), onClick: recallParticipants });
   // Leave is in the space bar only where the bar is the phone's tab bar (plan-one-bar.md, step 5 and decision 3) and the
   // phone drawer is not drawn (a guest, Set up open for an owner), and in an aside (Call, Chat, Leave); where it is, Leave is the project's cover card's
   // menu in the drawer (plan-left-nav-cards.md, "Phone"), as it is in the wide column. An aside's switcher has it as its last
@@ -7893,10 +7813,7 @@ function leaveSpaceNow(said = `left the ${word('space')}`, { keepCall = callElse
   refreshLayouts(); // no space, no layouts
   document.body.classList.remove('in-space');
   $('canvas').hidden = true;
-  resetRecallButton();
-  updateRecallButton(); // no room, so the tool's own `visible` hides it
-  clearInterval(recallTimer);
-  $('recall-overlay').hidden = true;
+  nav.draw(); // out of the space: its tools hide
   // A guest has no session and no room to pick from -- back to their own
   // name-only form for the one space their link is for, not the real
   // members' space list (which they can't do anything with anyway).
@@ -7920,7 +7837,7 @@ function leaveSpaceNow(said = `left the ${word('space')}`, { keepCall = callElse
   loadPresence();
 }
 
-// An aside's nudge, from the live stream (openLive's onAside; the server's POST /api/asides, /recall and /return), with
+// An aside's nudge, from the live stream (openLive's onAside; the server's POST /api/asides and /return), with
 // its `spaceId`. Deferred a tick, so the stream's own event finishes first.
 function asideNudge(data) {
   if (endedWithoutMe(data)) return;
@@ -7972,15 +7889,10 @@ function asideNudge(data) {
     followAside();
     loadPresence();
   }
-  // The admin clicked "Pull participants back" in the space this Private Conversation came from: warn, don't yank -- a
-  // countdown, then go.
-  else if (data.type === 'aside-recall') {
-    startRecallCountdown(data.spaceId, data.spaceName);
-  }
 }
 // Away on an aside's call from somewhere else, and everyone goes back: its call is over for me too, and I stay where I am.
 function endedWithoutMe(data) {
-  if (!['aside-return', 'aside-recall'].includes(data.type) || !callElsewhere() || !callSpace.aside || currentSpace?.isAside) return false;
+  if (data.type !== 'aside-return' || !callElsewhere() || !callSpace.aside || currentSpace?.isAside) return false;
   const { name } = callSpace;
   leaveTalk(presenceSpaces.find((r) => r.id === callSpace.id));
   stopCall();
@@ -8203,7 +8115,7 @@ async function openInSpace(spaceId, moduleId, ref) {
   landOn = { space: spaceId, place: 'module' }; // straight to it (enterSpace)
   await moveToSpace(spaceId, answer);
 }
-// A pull (into an aside, or back: "Pull participants back", "Rejoin call", following the others back) moves the call
+// A pull (into an aside, or back: "Rejoin call", following the others back) moves the call
 // with you (Thomas, 2026-09-30, "Pull keeps you on the call"): `keepCall` says this is one, and if I was on the call I
 // am on the new one without a click, through the same join check and microphone rules as a click (startCall). Out of
 // the call, I land out of it. Going somewhere myself joins only when I said so (`joinCall`: moveCallChoice, or a private
@@ -8412,7 +8324,7 @@ async function join(spaceId, { joinCall = false, muted = false, pull = false } =
     if (entry !== entries) return;
     spaceName = spaceDisplayName(currentSpace);
     applyPermissions();
-    updateRecallButton();
+    nav.draw();
     enterSpace({ joinCall, muted });
   } catch (err) {
     if (err?.closed || entry !== entries) return; // given way to another entry
@@ -8469,7 +8381,7 @@ async function joinAsGuest(joinedId, joinedName) {
     if (!currentSpace.isAside) await refreshLayouts(); // the shared workspace a guest is shown (decision 14), known before the canvas opens
     if (entry !== entries) return;
     applyPermissions();
-    updateRecallButton();
+    nav.draw();
     enterSpace();
   } catch (err) {
     if (err?.closed || entry !== entries) return;

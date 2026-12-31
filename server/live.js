@@ -273,7 +273,7 @@ class LiveRegister {
     if (left) left.onCall = false;
   }
 
-  // A nudge (an aside's pull, return or recall, or a kick's `removed`) for `who` in `space` whose stream there is
+  // A nudge (an aside's pull or return, or a kick's `removed`) for `who` in `space` whose stream there is
   // reconnecting: kept for NUDGE_HOLD_MS and handed to the next stream they open there (takeHeld). Only while they are
   // still there (the grace); answers whether it was kept.
   hold(who, space, data) {

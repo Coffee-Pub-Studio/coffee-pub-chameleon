@@ -911,7 +911,7 @@ a:hover {
 /* The nav text: ONE type for every word in the top bar and its second row (the --nav-* tokens in :root). The layout
    tabs and destinations (.core-link) are the reference and wear it by their own class; every other element tool with
    words carries .nav-text (the space switcher, Who is here, your name, Join the call, the phase chip, a band's name, a
-   labelled button the registry draws: Pull participants back). No element restates
+   labelled button the registry draws). No element restates
    a size or weight of its own. `.btn.nav-text` outweighs the button's own type (.btn, .btn-small come later) and keeps
    the button's colours. Anything else wears the bar's link colour at rest; what is current (the tab shown, the chip's
    phase, today's band) says --header-text in its own rule. The exceptions, each for a reason: the
@@ -5113,12 +5113,6 @@ body:has(> .page-overlay:not([hidden])) > .topbar {
 .aside-overlay-card p {
   margin: 0;
   font-weight: var(--weight-medium);
-}
-
-.recall-countdown {
-  font-size: var(--text-40);
-  font-weight: var(--weight-strong);
-  color: var(--accent);
 }
 
 .aside-overlay-actions {
