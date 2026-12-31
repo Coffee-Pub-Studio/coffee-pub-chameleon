@@ -1656,6 +1656,12 @@ try {
     refused(await call(hosted, 'GET', '/api/me', { host: 'acme', cookie: oldAt }), 401, null, 'its session ends');
     refused(await call(hosted, 'POST', '/api/login', { host: 'acme', body: { login: 'boss', password: 'host-password-2' } }), 401, null, 'it signs in no more');
     assert.deepEqual([await works(itsToken), await works(itsSetup), await works(secret), await works(keptSetup)], [401, 401, 200, 200], 'its agents\' tokens end, nobody else\'s');
+    // Named again, it is back; what was ended stays ended.
+    await hosted.stop();
+    hosted = await startServer(path.join(base, 'hosted'), { ...hostEnv, ADMIN_PASSWORD: 'host-password-2' });
+    refused(await call(hosted, 'GET', '/api/me', { host: 'acme', cookie: oldAt }), 401, null, 'the old session');
+    await signIn(hosted, 'boss', 'host-password-2', 'acme');
+    assert.deepEqual([await works(itsToken), await works(itsSetup), await works(secret)], [401, 401, 200], 'the old tokens');
     await hosted.stop();
   });
 } catch (err) {

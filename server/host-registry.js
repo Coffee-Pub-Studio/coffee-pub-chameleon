@@ -203,6 +203,9 @@ function cleanBundledEdit(raw) {
   };
 }
 
+// A host admin record that may act (findAdminByLogin, findAdminByKey), else null.
+const usableAdmin = (a, issued) => (a && !a.off && !(issued < a.cut) ? a : null);
+
 class HostRegistry {
   constructor(dataDir) {
     this.dir = dataDir;
@@ -238,7 +241,7 @@ class HostRegistry {
       },
       hostAdmins: Array.isArray(raw.hostAdmins)
         ? raw.hostAdmins.filter((a) => a && typeof a.key === 'string' && typeof a.login === 'string' && typeof a.passwordHash === 'string')
-          .map((a) => ({ key: a.key, login: a.login, passwordHash: a.passwordHash, mfa: sanitizeMfa(a.mfa) }))
+          .map((a) => ({ key: a.key, login: a.login, passwordHash: a.passwordHash, mfa: sanitizeMfa(a.mfa), ...(a.off === true ? { off: true } : {}), ...(Number.isFinite(a.cut) ? { cut: a.cut } : {}) }))
         : [],
       // The host admin ADMIN_LOGIN named at the last start (setEnvAdmin), by key.
       envAdmin: typeof raw.envAdmin === 'string' ? raw.envAdmin : null,
@@ -594,22 +597,30 @@ class HostRegistry {
 
   // host admins -----------------------------------------------------------------------------------------------
   listAdmins() {
-    return this.data.hostAdmins.map((a) => ({ key: a.key, login: a.login, mfaEnrolled: Boolean(a.mfa) }));
+    return this.data.hostAdmins.map((a) => ({ key: a.key, login: a.login, mfaEnrolled: Boolean(a.mfa), ...(a.off ? { off: true } : {}) }));
   }
 
-  findAdminByLogin(login) {
+  // The host admin with this login or key who may act: never a switched-off one (setEnvAdmin), nor, for a session issued
+  // at `issued`, one switched off since. Every sign-in and session reads these two.
+  findAdminByLogin(login, issued) {
+    return usableAdmin(this.adminRecord(login), issued);
+  }
+
+  findAdminByKey(key, issued) {
+    return usableAdmin(this.data.hostAdmins.find((a) => a.key === key), issued);
+  }
+
+  // The record with this login, switched off or not: the server's start, which brings one back.
+  adminRecord(login) {
     const clean = cleanLogin(login);
     return this.data.hostAdmins.find((a) => a.login === clean) || null;
-  }
-
-  findAdminByKey(key) {
-    return this.data.hostAdmins.find((a) => a.key === key) || null;
   }
 
   addAdmin({ login, passwordHash }) {
     const clean = cleanLogin(login);
     if (!clean) throw new HostError('a login is required');
-    if (this.data.hostAdmins.some((a) => a.login === clean)) throw new HostError('that login is already a host admin', 409);
+    const taken = this.adminRecord(clean);
+    if (taken) throw new HostError(taken.off ? 'that login is a switched-off host admin: remove it first, or name it in ADMIN_LOGIN' : 'that login is already a host admin', 409);
     const admin = { key: randomKey(), login: clean, passwordHash, mfa: null };
     this.data.hostAdmins.push(admin);
     this.save();
@@ -624,21 +635,28 @@ class HostRegistry {
     this.save();
   }
 
-  // Records the host admin ADMIN_LOGIN names. When it named another at the last start, that one is removed: answers it,
-  // or null. Host admins it never named are left as they are.
+  // Records the host admin ADMIN_LOGIN names, and switches it on. The one it named at the last start, when another, is
+  // switched off: it may do nothing and its sessions are over, and its record (password, two-step sign-in) is kept for
+  // when ADMIN_LOGIN names it again. Host admins it never named are left as they are. Answers { old, back }: the one
+  // switched off or null, and whether this one had been off.
   setEnvAdmin(key) {
-    if (!this.findAdminByKey(key)) throw new HostError('no such host admin', 404);
-    if (this.data.envAdmin === key) return null;
-    const old = this.findAdminByKey(this.data.envAdmin);
+    const admin = this.data.hostAdmins.find((a) => a.key === key);
+    if (!admin) throw new HostError('no such host admin', 404);
+    const back = admin.off === true;
+    if (this.data.envAdmin === key && !back) return { old: null, back };
+    const old = this.data.hostAdmins.find((a) => a.key === this.data.envAdmin && a.key !== key) || null;
+    delete admin.off;
     this.data.envAdmin = key;
-    if (old) this.data.hostAdmins = this.data.hostAdmins.filter((a) => a.key !== old.key);
+    if (old) Object.assign(old, { off: true, cut: Date.now() });
     this.save();
-    return old;
+    return { old, back };
   }
 
+  // A real removal, switched off or not.
   removeAdmin(key) {
-    if (!this.data.hostAdmins.some((a) => a.key === key)) throw new HostError('no such host admin', 404);
-    if (this.data.hostAdmins.length <= 1) throw new HostError('the last host admin cannot be removed');
+    const gone = this.data.hostAdmins.find((a) => a.key === key);
+    if (!gone) throw new HostError('no such host admin', 404);
+    if (!gone.off && this.data.hostAdmins.filter((a) => !a.off).length <= 1) throw new HostError('the last host admin cannot be removed');
     this.data.hostAdmins = this.data.hostAdmins.filter((a) => a.key !== key);
     this.save();
   }
