@@ -706,7 +706,8 @@ test('the first visit (plan-shared-workspaces.md, step 3): the workspace a visit
   // Availability is gone from the pages (plan-layout-views.md, step 6): no "every space" checkbox on Manage > Modules,
   // no per-module switches in space settings' Modules tab, and no note beside Enable about where a module may be.
   const adminSrc = fs.readFileSync(path.join(ROOT, 'public/admin.js'), 'utf8');
-  assert.doesNotMatch(adminSrc, /data-module-all-spaces|Available in every|allSpaces/, 'Manage > Modules has no availability checkbox');
+  assert.doesNotMatch(adminSrc, /data-module-all-spaces|allSpaces/, 'Manage > Modules has no per-space availability checkbox');
+  assert.match(adminSrc, /> Available in every \$\{escapeHtml\(word\('space'\)\)\}<\/label>/, "Manage > Modules' switch says Available in every <space> (Thomas, 2026-12-30)");
   assert.doesNotMatch(adminSrc, /isLobby|m\.lobby|notInLobby/, 'a module that is on is in every space: no note beside Enable');
   assert.doesNotMatch(settings, /allSpaces|\.spaces\b|on for every|data-module|switchRowHtml/, 'the Set up panel has no availability switches ("off in this" left out: Use AI in this space is the panel\'s own AI switch)');
   assert.doesNotMatch(settings, /setup-module-list|paintModuleList|keeps only chat, the call/, 'the Settings tab has no read-only module list (Thomas): not the list, its loading state, nor a hint about where modules may be');

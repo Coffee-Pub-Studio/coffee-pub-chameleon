@@ -1633,9 +1633,9 @@ function bundledNeeds(b) {
 }
 
 // The switch that turns a module, or a built-in one on and off (#264): one control in place of the
-// Enabled pill and the Disable button, the switch (input.sdk-switch) with "On in every <space>" beside it. Its name says whose it is.
+// Enabled pill and the Disable button, the switch (input.sdk-switch) with "Available in every <space>" beside it. Its name says whose it is.
 function enabledSwitch({ id, attr, name, on, disabled = false }) {
-  return `<label class="sdk-choice-row module-toggle"><input type="checkbox" class="sdk-switch" role="switch" ${attr}="${escapeHtml(id)}" aria-label="${escapeHtml(name)}: on in every ${escapeHtml(word('space'))}"${on ? ' checked' : ''}${disabled ? ' disabled' : ''}> On in every ${escapeHtml(word('space'))}</label>`;
+  return `<label class="sdk-choice-row module-toggle"><input type="checkbox" class="sdk-switch" role="switch" ${attr}="${escapeHtml(id)}" aria-label="${escapeHtml(name)}: available in every ${escapeHtml(word('space'))}"${on ? ' checked' : ''}${disabled ? ' disabled' : ''}> Available in every ${escapeHtml(word('space'))}</label>`;
 }
 
 // An uploaded module's check and, if it carries actions for agents, the admin's approval to run them on the server (plan-agent-server-actions.md,

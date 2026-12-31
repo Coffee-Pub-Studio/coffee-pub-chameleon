@@ -171,7 +171,7 @@ export function renderOffer(box, { templateName, offer, apply, later, notice = '
       ${changesGroup()}
       ${warn ? headsUpRow() : ''}
       ${offerHasChoices(offer) ? `<p class="hint">Untick anything you don't want.</p>` : starters.length ? `<p class="hint">Tick what you want.</p>` : adopt ? '' : `<p class="hint">Nothing more to add: what it lists is already on.</p>`}
-      ${mods.length ? `<div class="offer-group"><span class="field-label">Turn on</span>${mods.map(moduleRow).join('')}<p class="hint">Each goes on in every ${escapeHtml(word('space'))}.</p></div>` : ''}
+      ${mods.length ? `<div class="offer-group"><span class="field-label">Turn on</span>${mods.map(moduleRow).join('')}<p class="hint">Each becomes available in every ${escapeHtml(word('space'))}.</p></div>` : ''}
       ${wsRows.length ? wsGroup() : ''}
       ${hasExtras(offer) ? `<div class="offer-group"><span class="field-label">Also</span>${offer.spaceDefaults ? profileRow() : ''}${offer.reactions ? reactionsRow() : ''}${offer.iconSet && offer.iconSet.length ? iconSetRow() : ''}</div>` : ''}
       ${starters.length ? `<div class="offer-group" data-offer-starters><span class="field-label">${escapeHtml(word('space', { many: true, cap: true }))} to start with</span>${starters.map(starterRow).join('')}<p class="hint">Tick the ones to make now. They are made once; each starts with what the template gives it.</p></div>` : ''}

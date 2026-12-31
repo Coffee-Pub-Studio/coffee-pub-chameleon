@@ -9,7 +9,7 @@ Manage is a list of sections down the left, in four groups, with one section sho
 - **You.** Your own place in this environment, and the way to your profile.
 - **The environment's own** (headed with the environment's word): **Basics** (plan and use, name and icon, the welcome note), **Sign-in** (the sign-in page, two-step sign-in), **Joining** (sign-up, the invite link, guests), **Language** (language, time and money), **Look** (theme, reactions and icons, default pictures), **Left nav** (see below), **Roles**, **Agents**, **Template** and **AI** (only while the AI Assistant module is installed).
 - **Lists:** **Users** (an agent's page opens here in place of the list), **Spaces** (the environment's word), **About** and **Log**.
-- **Modules** (the environment's word): which modules are on and new ones to add, then a section for each module that is on, by its name.
+- **Modules** (the environment's word): which modules are on and new ones to add, then a section for each module that is on, by its name. Each module has a switch, **Available in every space** (with your environment's word): it says whether a module is available to spaces at all. Each space's **Set up** says what that space shows, and the template only sets what a new space shows first.
 
 The headings further down this page still use the older names of these places (Environment, Theme, Spaces and Users, and so on). Read them as the section that holds the same thing; the older addresses `#server`, `#settings`, `#rooms`, `#words` and `#home-icon` still open the nearest section. The pages reached from here (a person's profile, a module's configuration, the AI configuration) have **Manage** at the start of the bar under the top bar, to come back.
 ## Environment

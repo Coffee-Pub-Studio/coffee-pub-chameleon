@@ -238,9 +238,9 @@ async function main() {
           }[t];
           if (data) expect(await tab.eval(data) > 0, `${size}: the ${t} section has none of its main data`);
           if (t === 'modules') {
-            // The switch says what it does now: on in every <space> (plan-template-modules.md, "Pages").
+            // The switch says what it does now: available in every <space> (plan-template-modules.md, "Pages").
             const sw = await tab.eval(`[...document.querySelectorAll('#modules-list .module-toggle')].map((l) => l.textContent.trim())`);
-            expect(sw.length > 0 && sw.every((x) => /^On in every [a-z]+$/i.test(x)), `${size}: the Modules switch says ${JSON.stringify([...new Set(sw)])}, not "On in every <space>"`);
+            expect(sw.length > 0 && sw.every((x) => /^Available in every [a-z]+$/i.test(x)), `${size}: the Modules switch says ${JSON.stringify([...new Set(sw)])}, not "Available in every <space>"`);
           }
           if (t === 'template') {
             // The short page: no "none", no Default, the shipped ones and the owner's own among the choices, and no switch for a space's own template.
