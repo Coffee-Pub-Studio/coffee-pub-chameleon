@@ -887,7 +887,7 @@ A space may carry `budget`, the target its money is counted against ([plan-budge
 
 | Where | Who gets it |
 |---|---|
-| `GET /api/spaces/:id` | An owner or the admin gets the whole space. A moderator of that space gets `{ id, phases, phaseSet, phasesOff, tabs, budget, closed, call, tone, agentsOff }` (only those the space has set) (the fields they may change, as stored, a field only when set). Both get `look` and `phaseSetup` ("A space's own phases") beside it; anyone else is 403 `<owners> only`. This route used to be for owners only |
+| `GET /api/spaces/:id` | An owner or the admin gets the whole space. A moderator of that space gets `{ id, phases, phaseSet, phasesOff, tabs, budget, closed, call, tone, agentsOff }` (only those the space has set) (the fields they may change, as stored, a field only when set). Both get `look`, `phaseSetup` ("A space's own phases") and `agents` ([Agents API](api-agents.md), "The agents of a space") beside it; anyone else is 403 `<owners> only`. This route used to be for owners only |
 | The answer to a `PATCH` | The whole space for an owner, the admin or that space's moderator; for anyone else it leaves `budget` out |
 | `GET /api/modules/:id/context`, `space.budget` | Any signed-in person who may read that module there: the target, or `null` while none is set. This is how a member reads it, through a module. A guest always gets `null` |
 | `GET /api/spaces`, the presence list, the stream's status, a guest's view, an access key's view | Never |

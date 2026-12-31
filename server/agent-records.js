@@ -174,7 +174,7 @@ const ownerOf = (r) => r.whose?.person || r.agent;
 const copyOf = (r) => (r.object ? { ...r, object: { ...r.object }, ...(r.fields ? { fields: [...r.fields] } : {}) } : { ...r });
 
 class AgentRecords {
-  // `whoseAgent(agent key)` says whose it is now (Store#whoseAgent).
+  // `whoseAgent(agent key)` says whose it is, or was when it was deleted (Store#whoseAgent).
   constructor(dir, { log = console.warn, whoseAgent = () => null } = {}) {
     this.dir = dir;
     this.whoseAgent = whoseAgent;

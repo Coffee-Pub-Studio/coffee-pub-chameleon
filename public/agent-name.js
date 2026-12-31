@@ -32,3 +32,8 @@ export function numberedAgentName(typed, taken = []) {
     if (!used.has(same(next))) return next;
   }
 }
+
+// The line under a name box: the whole name as people will read it. Only the app's part is typed; the rest is the person's, and is not
+// in the box. `person` is { key, name }, whose agent it is; `taken` the names of their other agents (leave out the one being renamed);
+// `kind: 'setup'` for a set-up agent, which belongs to nobody and is not numbered.
+export const showsAsText = (typed, { person = null, taken = [], kind = '' } = {}) => `Shows as ${agentName(kind === 'setup' ? { displayName: typed, kind } : { displayName: numberedAgentName(typed, taken), onBehalfOf: person })}.`;

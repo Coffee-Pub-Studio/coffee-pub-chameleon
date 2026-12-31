@@ -3112,6 +3112,26 @@ button.whoami:focus-visible {
   font-size: var(--text-11);
 }
 
+/* A person's agents on their row (admin.js): a chip each, on a line of their own under what the row says. */
+.user-agents {
+  margin-top: var(--space-1);
+}
+
+.user-agents[hidden] {
+  display: none;
+}
+
+/* On a phone a row with agents gives the person and the chips a line, and the buttons the next, so a chip's words are not cut. */
+@media (max-width: 640px) {
+  .user-card:has(.user-agents:not([hidden])) {
+    flex-wrap: wrap;
+  }
+
+  .user-card:has(.user-agents:not([hidden])) > .user-title {
+    flex-basis: 60%;
+  }
+}
+
 .thumb {
   width: 36px;
   height: 36px;
@@ -5400,7 +5420,7 @@ body:has(> .page-overlay:not([hidden])) > .topbar {
 
 .tab-stack .panel h2:first-child,
 .tab-stack .panel .section-head h1,
-.manage .panel h2:first-child {
+:is(.manage, .profile-page) .panel h2:first-child {
   margin-top: 0;
 }
 
@@ -12357,10 +12377,13 @@ a.guest-space:focus-visible { outline: 2px solid var(--focus-ring, var(--accent)
 #guest-unavailable { margin: 8px 0 0; padding-left: 18px; }
 #guest-leave { margin-top: 12px; }
 
-/* An agent's page in Manage > Users (agent-page.js): its name box, the token's dialog and What it did. */
+/* An agent's page in Manage > Users and Profile > Connections (agent-page.js): its name box, the token's dialog and What it did. */
 .section-head #add-agent-toggle:not([hidden]) + .btn { margin-left: 0; } /* both buttons sit at the right: only the first takes the free space */
 #manage-content-users .section-head { flex-wrap: wrap; }
 .agent-name-field { flex: 1 1 14em; max-width: 24em; min-width: 0; }
+.own-agent-form { display: flex; flex-direction: column; gap: var(--space-3); max-width: 28em; }
+.own-agent-form[hidden] { display: none; }
+.agent-works-in { margin: 0; padding: var(--space-1) 0; } /* a space it works in, for someone who can't tick it */
 .agent-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .agent-log-line { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; border-top: 1px solid var(--border); min-width: 0; }
 .agent-log-line:first-child { border-top: 0; }

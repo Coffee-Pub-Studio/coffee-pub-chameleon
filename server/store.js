@@ -820,6 +820,8 @@ function cleanSpaceLink(value) {
   }
 }
 
+// How many deleted agents a running server remembers (Store#whoseAgent): far more than have a request under way.
+const GONE_AGENTS_MAX = 1000;
 class Store {
   constructor(dir) {
     this.dir = dir;
@@ -831,6 +833,7 @@ class Store {
     this.imagesDir = path.join(dir, 'images');
     makePrivateDir(this.imagesDir);
     this.data = this.load();
+    this.goneAgents = new Map(); // agent key -> whose it was, for the agents deleted since the start (whoseAgent); never written
     // Saved layouts (plan-saved-layouts.md): their own file, kept in step when a space or a person is removed.
     this.layouts = new Layouts(dir);
     // Each person's own workspaces and their arrangements (plan-workspaces.md, decision 39): their own file, kept in step likewise.
@@ -2346,10 +2349,13 @@ class Store {
   }
 
   // Whose an agent is, for a record of what it did to keep with it (server/agent-whose.js), so the record still says so once
-  // the account is gone: { name, person, personName }, or { name, kind: 'setup' }; null for anyone else.
+  // the account is gone: { name, person, personName }, or { name, kind: 'setup' }; null for anyone else. An agent deleted while a
+  // request of its own still waited on something (a service's answer, a file arriving) is said as it was when it was deleted, so
+  // what that request then writes is named too.
   whoseAgent(key) {
     const agent = typeof key === 'string' ? this.userByKey(key) : null;
-    if (!agent?.agent) return null;
+    if (!agent) return this.goneAgents.get(key) || null;
+    if (!agent.agent) return null;
     const person = agent.kind === 'setup' ? null : this.userByKey(agent.onBehalfOf);
     return { name: agent.displayName, ...(agent.kind === 'setup' ? { kind: 'setup' } : person ? { person: person.key, personName: person.displayName } : {}) };
   }
@@ -2775,6 +2781,10 @@ class Store {
     if (!user) throw new StoreError('no such user', 404);
     if (user.role === 'admin' && !user.hostAdmin) throw new StoreError("this account is the server's admin, so it can't be removed here");
     for (const agent of this.agentsOf(key)) this.removeUser(agent.key); // a person's agents go with them (plan-agent-owners.md)
+    if (user.agent) {
+      this.goneAgents.set(key, this.whoseAgent(key));
+      if (this.goneAgents.size > GONE_AGENTS_MAX) this.goneAgents.delete(this.goneAgents.keys().next().value);
+    }
     this.data.users = this.data.users.filter((u) => u.key !== key);
     for (const space of this.data.spaces) space.members = space.members.filter((k) => k !== key);
     for (const aside of this.data.asides) aside.members = aside.members.filter((k) => k !== key);

@@ -24,7 +24,8 @@
   <!-- Profile is on the settings place (plan-settings-cleanup.md, step 5; public/settings-place.js): a side list of sections in
        two groups, one section shown at a time, and on a phone a selector at the top.
          the person's own   Account (picture, name, role, GitHub), Sign-in (two-step, personal link), Look (theme),
-                            Pictures (background, default profile images) and the {spaces} (pictures and role in each);
+                            Pictures (background, default profile images), the {spaces} (pictures and role in each) and
+                            Connections (your own agents: the apps you connect; your own profile only, while agents are on);
          Modules            Conference (the call settings), Calendars (the Calendar's settings and calendars), then one
                             section per other module with settings of your own while it is on (profile.js, buildModuleTabs()).
        Each part's markup is below (#profile-parts, one [data-part] per section) and is moved into its section once, so every
@@ -89,6 +90,30 @@
             <button class="btn btn-small" id="kick-btn" type="button">Kick</button>
             <button class="btn btn-small btn-danger" id="delete-btn" type="button">Delete user</button>
           </div>
+        </section>
+      </div>
+
+      <!-- Connections (plan-agent-owners.md, step 5; the name and place are plan-connect-ai.md, decision 1): your own agents, each opening
+           its page in place of the list (agent-page.js draws it, the same piece as Manage > Users). -->
+      <div data-part="connections">
+        <div class="manage-list" id="agent-page" hidden></div>
+        <section class="sdk-section" id="agents-main" aria-labelledby="own-agents-title">
+          <h4 class="sdk-section-title" id="own-agents-title">Your agents</h4>
+          <span class="sdk-hint">An agent works for you and can't do what you can't.</span>
+          <div class="sdk-card-list" id="own-agents"></div>
+          <p class="sdk-empty-line" id="own-agents-empty" hidden>You have not connected an app yet.</p>
+          <div class="row">
+            <button class="btn btn-small" id="own-agent-add" type="button" aria-expanded="false" aria-controls="own-agent-form">Add an agent</button>
+            <span class="status" id="own-agents-status" role="status"></span>
+          </div>
+          <form id="own-agent-form" class="own-agent-form" hidden>
+            <label class="sdk-field"><span class="sdk-label">Name</span><input id="own-agent-name" type="text" maxlength="40" value="Claude" autocomplete="off" aria-describedby="own-agent-shows"><span class="sdk-hint" id="own-agent-shows"></span></label>
+            <div class="row">
+              <button class="btn btn-primary btn-small" id="own-agent-make" type="submit">Add</button>
+              <button class="btn btn-quiet btn-small" id="own-agent-cancel" type="button">Cancel</button>
+            </div>
+            <p class="status error" id="own-agent-error" role="alert" hidden></p>
+          </form>
         </section>
       </div>
 

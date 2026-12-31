@@ -5625,6 +5625,10 @@ app.get('/api/me', requireUser, (req, res) => {
     mfaBypass: mfaBypassApplies(user),
     // Their own linked GitHub account ({ login } or null) and whether one can be linked here (plan-github-full-sync.md, section 4).
     ...githubMeView(user),
+    // Whether agents work here (AGENT_TOKENS and the environment's Agents switch) and how many ordinary ones each person may
+    // have, so Profile shows Connections, and says the cap, before anything is tried (plan-agent-owners.md).
+    agentsOn: agentsRefusal() === null,
+    agentsPerPerson: AGENTS_PER_PERSON,
     // Email (plan-added-notices.md, step 5): whether this server can send it, their own address ({ address, confirmed } or
     // null; only ever in this answer, which is their own) and their notice switches.
     ...mailMeView(user),
@@ -6747,20 +6751,25 @@ app.post('/api/spaces', (req, res) => {
 app.post('/api/spaces/order', requireOwner, (req, res) => {
   res.json({ spaces: store.reorderSpaces((req.body || {}).order) });
 });
+// The ordinary agents with a place in `space`, for its Set up (plan-agent-owners.md, step 6), in the members' order: [{ key,
+// displayName, off, onBehalfOf: { key, name } }] and nothing else, since a moderator reads it: never its other spaces, its limits,
+// its token or who turned it off. They keep their places, and stay listed, while the space has agents off.
+const agentsPlacedIn = (space) => space.members.map((key) => store.userByKey(key)).filter((a) => personOf(a))
+  .map((a) => ({ key: a.key, displayName: a.displayName, off: a.off === true, ...onBehalfOfOut(a) }));
 // Set up's read. Owners and the admin get the whole record; a moderator of that space gets its id and the fields a
 // moderator may change (MODERATOR_SPACE_FIELDS, the budget among them) as stored; anyone else is "owners only". Both get the look and
-// `phaseSetup` (phaseSetupOf), what Set up's Phases tab edits.
+// `phaseSetup` (phaseSetupOf), what Set up's Phases tab edits, and `agents` (agentsPlacedIn), the agents of this space.
 app.get('/api/spaces/:id', requireUser, (req, res) => {
   const space = store.spaceById(req.params.id);
   if (!space || closedTo(req, space)) return res.status(entryStatus(req, space)).json(entryBody(req, space, `no such ${word('space')}`));
-  if (isOwner(req)) return res.json({ space: withTone(withWelcomeChoice({ ...space, template: space.template || null })), look: lookView(space.id), phaseSetup: phaseSetupOf(space) });
+  if (isOwner(req)) return res.json({ space: withTone(withWelcomeChoice({ ...space, template: space.template || null })), look: lookView(space.id), phaseSetup: phaseSetupOf(space), agents: agentsPlacedIn(space) });
   if (!moderates(currentUser(req), space)) return res.status(403).json({ error: `${word('owner', { many: true })} only` });
   const theirs = { id: space.id, template: space.template || null, tone: spaceTone(space) }; // a moderator reads the template and the colour and chooses neither
   // The name of that same template (the one the owner's list shows), so Set up can say it: never another template's, and none when the space has none or the server no longer has it.
   const own = space.template ? templateFor(currentEnvironment(), space.template) : null;
   if (own && own.name) theirs.templateName = own.name;
   for (const k of MODERATOR_SPACE_FIELDS) if (k in space) theirs[k] = space[k];
-  res.json({ space: theirs, look: lookView(space.id), phaseSetup: phaseSetupOf(space) });
+  res.json({ space: theirs, look: lookView(space.id), phaseSetup: phaseSetupOf(space), agents: agentsPlacedIn(space) });
 });
 // Owners and the admin change anything; a member ticked as this space's moderator may send `phases` (the dates on
 // the timeline, plan-one-bar.md step 1), `phaseSet` and `phasesOff` (the space's own phases and hiding them, plan-space-phases.md, small
@@ -7250,7 +7259,7 @@ function connectFacts(_req, user) {
 }
 // Allow on the approval page: { agent: "new" | <key>, name?, kind?, spaces: [ids], expires? }. Makes or picks the agent, adds
 // it to the spaces ticked (ones this person is in), ends its other way in and makes the connection: { connection }, or
-// { status, error }.
+// { status, error, retrySeconds? } (retrySeconds past AGENTS_MADE_PER_HOUR).
 const SPACES_FIELD = 'spaces'; // the body's field, named in its refusals as it is sent
 const CONNECT_FIELDS = ['agent', 'name', 'kind', SPACES_FIELD, 'expires'];
 function approveConnection(req, user, body, appFacts) {
@@ -7282,7 +7291,7 @@ function approveConnection(req, user, body, appFacts) {
     try {
       agent = newAgent(user, (typeof body.name === 'string' && body.name.trim()) || appFacts.name, kind);
     } catch (err) {
-      if (err instanceof StoreError) return { status: err.status || 400, error: err.message };
+      if (err instanceof StoreError) return { status: err.status || 400, error: err.message, ...(err.retrySeconds ? { retrySeconds: err.retrySeconds } : {}) };
       throw err;
     }
   } else {
@@ -19038,7 +19047,7 @@ function noticeTokenEnds(env) {
       const about = { kind: 'token', agent: n.agent, wayIn: n.wayIn, point: n.point };
       hooks.announce(people, { ...moduleNotices.tokenEndText(n, agentLabel(agent)), href: `/admin#agent/${encodeURIComponent(n.agent)}`, about });
       const person = personOf(agent);
-      if (person && !people.includes(person.key)) hooks.announce([person.key], { ...moduleNotices.tokenEndText(n, agentLabel(agent), { own: true }), href: '/profile', about });
+      if (person && !people.includes(person.key)) hooks.announce([person.key], { ...moduleNotices.tokenEndText(n, agentLabel(agent), { own: true }), href: '/profile#connections', about });
     }
   } catch (err) {
     console.error(`Could not tell about an agent's token ending: ${err.message}`);

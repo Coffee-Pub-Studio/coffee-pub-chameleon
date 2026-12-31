@@ -1284,7 +1284,7 @@
     inset: calc((var(--chip-h) - 2px - var(--chip-hit)) / 2) 0;
   }
   /* The hit area reaches past the chip, so the chip must not cut it (a long label is cut by .sdk-chip-label instead). */
-  :is(.sdk-chip, .sdk-chip-people, .sdk-people > label, .sdk-chip-removable, button.sdk-chip-tag) { overflow: visible; }
+  :is(.sdk-chip, .sdk-chip-people, .sdk-people > label, .sdk-chip-removable, .sdk-chip-tag:is(button, a)) { overflow: visible; }
   /* The x of a removable chip: 20px to look at, 44px to press. */
   .sdk-chip-removable > .sdk-chip-x::before {
     content: "";
