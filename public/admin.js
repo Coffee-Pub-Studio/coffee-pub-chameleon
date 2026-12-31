@@ -424,7 +424,7 @@ const whoseAgent = (u) => (u.kind === 'setup' ? u.madeBy : u.onBehalfOf) || null
 const agentsOfPerson = (key) => users.filter((u) => u.agent === true && u.kind !== 'setup' && u.onBehalfOf && u.onBehalfOf.key === key).map((u) => ({ key: u.key, name: u.displayName }));
 function renderAgents() {
   const list = users.filter((u) => u.agent === true);
-  const rows = list.map((a) => agentRow(a, { href: `#agent/${encodeURIComponent(a.key)}`, about: [whoseAgent(a) && whoseAgent(a).name ? `Owner: ${whoseAgent(a).name}` : '', worksText(a, spaces, word)] }));
+  const rows = list.map((a) => agentRow(a, { href: `#agent/${encodeURIComponent(a.key)}`, about: [whoseAgent(a) && whoseAgent(a).name ? `${word('owner', { cap: true })}: ${whoseAgent(a).name}` : '', worksText(a, spaces, word)] }));
   const drawn = $('agents-list').contains(document.activeElement) ? document.activeElement.dataset.agentRow : '';
   $('agents-list').replaceChildren(...rows);
   if (drawn) rows.find((row) => row.dataset.agentRow === drawn)?.focus(); // drawn again under the keyboard

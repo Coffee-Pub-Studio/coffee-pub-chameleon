@@ -370,14 +370,13 @@ export async function reconnectDialog(ctx, { agent, wayIn, app = '' }) {
   return true;
 }
 
-// Add agent, drawn into `root` in place of the page's list. `ctx`: { api, say, word, me() ({ key, displayName }), owner(), setup()
+// Add agent, drawn into the box in `root` in place of the page's list. `ctx`: { api, say, word, me() ({ key, displayName }), owner(), setup()
 // (whether a set-up agent may be made here), back ({ href, label }), onMade(user) (it is there: the list shows it), onDone(user) (the
 // token window was closed: its page), onChanged(user) }. Returns { open(), close() }.
 export function mountAgentAdd(root, ctx) {
   let asked = 0; // a later open or close ends one still reading
   let mine = null; // GET /api/me's user: their own agents, for the "Shows as" line
   let busy = false;
-  const panel = make('div', 'panel');
   const back = make('p', 'manage-back');
   const link = make('a', '', `\u2190 ${ctx.back.label}`);
   link.href = ctx.back.href;
@@ -385,8 +384,7 @@ export function mountAgentAdd(root, ctx) {
   back.append(link);
   const form = make('form', 'agent-add');
   form.autocomplete = 'off';
-  panel.append(back, make('h2', '', 'Add agent'), form);
-  root.replaceChildren(panel);
+  root.firstElementChild.replaceChildren(back, make('h2', '', 'Add agent'), form);
 
   function paint(full) {
     const setup = ctx.setup();

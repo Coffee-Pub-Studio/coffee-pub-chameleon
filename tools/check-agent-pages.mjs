@@ -179,7 +179,7 @@ async function main() {
       await press(tab, 'dialog [data-ok]');
       await tab.waitFor('dialog.agent-token-dialog[open]');
     };
-    const panelOf = (tab) => tab.eval(`(() => { const g = (s) => { const e = document.querySelector('#agent-page ' + s); return !e || e.hidden || !e.getClientRects().length ? '' : e.textContent; }; return { state: g('[data-agent-state]'), owner: g('[data-agent-owner]'), way: g('[data-agent-way]'), ended: g('[data-agent-ended]'), used: g('[data-agent-used]'), life: g('[data-agent-life]'), ending: g('[data-agent-ending]'), hint: g('[data-agent-reconnect-hint]'), reconnect: g('[data-agent="reconnect"]'), del: g('[data-agent="delete-ended"]'), primary: document.querySelector('[data-agent="reconnect"]').classList.contains('btn-primary') }; })()`);
+    const connectionOf = (tab) => tab.eval(`(() => { const g = (s) => { const e = document.querySelector('#agent-page ' + s); return !e || e.hidden || !e.getClientRects().length ? '' : e.textContent; }; return { state: g('[data-agent-state]'), owner: g('[data-agent-owner]'), way: g('[data-agent-way]'), ended: g('[data-agent-ended]'), used: g('[data-agent-used]'), life: g('[data-agent-life]'), ending: g('[data-agent-ending]'), hint: g('[data-agent-reconnect-hint]'), reconnect: g('[data-agent="reconnect"]'), del: g('[data-agent="delete-ended"]'), primary: document.querySelector('[data-agent="reconnect"]').classList.contains('btn-primary') }; })()`);
     const pwn = (tab) => tab.eval(`window.__pwn === undefined ? 0 : 1`);
 
     // ---- the server's variable off: the section says so, nothing to switch or add ----
@@ -520,7 +520,7 @@ async function main() {
     // The Connection panel: how it gets in, and Reconnect; nothing to revoke, and no way to make a token or connect an app beside it.
     await go(tab, `/admin#agent/${agent.key}`);
     await tab.waitFor('[data-agent="reconnect"]:not([hidden])');
-    let cp = await panelOf(tab);
+    let cp = await connectionOf(tab);
     expect(cp.state === 'Active' && cp.owner === 'Owner: admin' && /^Has a token, made [A-Z][a-z]{2} \d{1,2}, \d{4}\.$/.test(cp.way) && /^Last used /.test(cp.used) && /^Works for 30 days, until /.test(cp.life) && cp.reconnect === 'Reconnect' && !cp.primary && !cp.del && !cp.ended, `the Connection panel reads ${JSON.stringify(cp)}`);
     expect(await tab.eval(`(() => { const p = document.querySelector('#agent-page'); return !/Revoke|End connection|Make token|Connect an app|What to try next/.test(p.textContent) && !p.querySelector('[data-agent-lifetime], [data-agent-route], [data-agent="make"], [data-agent="revoke"]'); })()`), 'the page still has Revoke, a lifetime, Make token or Connect an app');
     await shot(tab, 'agent-page-connection-1280-dark');
@@ -558,7 +558,7 @@ async function main() {
     expect(await waitText(tab, 'dialog.agent-token-dialog [data-agent-connected]', 'This token has ended'), 'a token replaced from another tab still looks good in its window');
     await copyAndClose(tab, 'the second token');
     expect((await call('x', 'GET', '/api/agent/me', undefined, server, other)).status === 200, 'closing the window ended the other tab\'s token');
-    cp = await panelOf(tab);
+    cp = await connectionOf(tab);
     expect(cp.state === 'Active', `a reconnected agent that was used reads ${cp.state}, not Active`);
     await go(tab, `/admin#agent/${agent.key}`);
     await tab.waitFor('[data-agent="reconnect"]:not([hidden])');
@@ -719,7 +719,7 @@ async function main() {
     await call('admin', 'DELETE', `/api/users/${agent.key}/token`);
     await go(tab, `/admin#agent/${agent.key}`);
     expect(await waitText(tab, '[data-agent-way]', 'Not connected.'), 'an agent with no way in does not say Not connected');
-    cp = await panelOf(tab);
+    cp = await connectionOf(tab);
     expect(cp.state === 'Disconnected' && cp.ended === "Claude can't get in." && cp.hint === 'Reconnect it, or delete it here and remove it from the app too.' && cp.primary && cp.del === 'Delete' && !cp.life, `a disconnected agent reads ${JSON.stringify(cp)}`);
     await press(tab, '[data-agent="reconnect"]');
     await tab.waitFor('dialog[open] .agent-reconnect');
@@ -732,7 +732,7 @@ async function main() {
     await press(tab, '[data-agent="off"]');
     expect(await waitText(tab, '[data-agent="off"]', 'Turn on'), 'Turn off did not change the button to Turn on');
     expect((await call('admin', 'GET', `/api/users/${agent.key}`)).json.user.off === true, 'Turn off did not turn the agent off on the server');
-    cp = await panelOf(tab);
+    cp = await connectionOf(tab);
     expect(cp.state === 'Off' && !cp.reconnect && !cp.del && cp.hint === 'It is off. Turn it on to reconnect it.', `while off the panel reads ${JSON.stringify(cp)}`);
     await press(tab, '[data-agent="back"]');
     await tab.waitFor('#agents-main:not([hidden])');
@@ -740,7 +740,7 @@ async function main() {
     await tab.click(`[data-agent-row="${agent.key}"]`);
     await tab.waitFor('#agent-page:not([hidden])');
     await press(tab, '[data-agent="off"]');
-    expect(await waitText(tab, '[data-agent="off"]', 'Turn off') && (await panelOf(tab)).state === 'Disconnected', 'Turn on did not turn it on');
+    expect(await waitText(tab, '[data-agent="off"]', 'Turn off') && (await connectionOf(tab)).state === 'Disconnected', 'Turn on did not turn it on');
     expect((await call('admin', 'GET', `/api/users/${agent.key}`)).json.user.off === false, 'Turn on did not turn the agent on on the server');
 
     // Set up, People (before the delete): whose agent it is, no moderator tick, and Take off.
@@ -847,7 +847,7 @@ async function main() {
       await copyAndClose(t, '390');
       const scriptKey = await t.eval(`location.hash.slice('#agent/'.length)`);
       await t.waitFor('[data-agent="reconnect"]:not([hidden])');
-      const lost = await panelOf(t);
+      const lost = await connectionOf(t);
       expect(lost.state === 'Not used yet' && lost.hint === 'Lost the token? Reconnect makes a new one.', `an unused token's panel reads ${JSON.stringify(lost)}`);
       await call('admin', 'DELETE', `/api/users/${scriptKey}`);
       await go(t, `/admin#agents`);
@@ -928,7 +928,7 @@ async function main() {
       await go(t, '/admin#agents');
       await t.waitFor(`[data-agent-row="${made.key}"]`);
       const sr = await rowOf(t, made.key);
-      expect(sr.name === "Claude (admin's set-up agent)" && sr.sub === 'Owner: admin \u00b7 Makes and names spaces', `its row reads ${JSON.stringify(sr)}`);
+      expect(sr.name === "Claude (admin's set-up agent)" && sr.sub === 'Owner: admin \u00b7 Sets up spaces', `its row reads ${JSON.stringify(sr)}`);
       const roles = (await call('admin', 'GET', '/api/roles', undefined, setup)).json;
       expect(roles.columns.join() === 'owner,moderator,member,guest,agent,setup', `the server's columns are ${roles.columns}`);
       await go(t, '/admin#roles');
@@ -976,7 +976,7 @@ async function main() {
       expect(never.lifetime === 'never' && never.expiresAt === null, `the page did not send expires: never (stored ${JSON.stringify(never)})`);
       await copyAndClose(t, 'never');
       await waitText(t, '[data-agent-life]', 'Never expires.'); // the panel is read again once the window closes
-      let st = await panelOf(t);
+      let st = await connectionOf(t);
       expect(st.life === 'Never expires.' && !st.ending && st.state === 'Not used yet', `a never-expiring token reads ${JSON.stringify(st)}`);
       // The default: 30 days.
       await press(t, '[data-agent="reconnect"]');
@@ -990,7 +990,7 @@ async function main() {
       expect(new RegExp(`^Ends ${DATE}\\.$`).test(endLine) && endLine.includes(await t.eval(`new Date(${JSON.stringify(madeEnd.expiresAt)}).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })`)), `the 30-day token window's end reads "${endLine}"`);
       await copyAndClose(t, '30 days');
       await waitText(t, '[data-agent-life]', 'Works for 30 days'); // the panel is read again once the window closes
-      st = await panelOf(t);
+      st = await connectionOf(t);
       expect(new RegExp(`^Works for 30 days, until ${DATE}\\.$`).test(st.life) && !st.ending, `a 30-day token reads ${JSON.stringify(st)}`);
       const rowNow = async () => { await go(t, '/admin#agents'); await t.waitFor(`[data-agent-row="${ag.key}"]`); return rowOf(t, ag.key); };
       let ends = await rowNow();
@@ -1011,7 +1011,7 @@ async function main() {
       t = await open(1280, 'dark', 'admin', exp);
       await go(t, page);
       await t.waitFor('[data-agent="reconnect"]:not([hidden])');
-      st = await panelOf(t);
+      st = await connectionOf(t);
       expect(new RegExp(`^Ends in 3 days \\(${DATE}\\)\\. Reconnect before then\\.$`).test(st.ending) && st.state === 'Not used yet' && new RegExp(`^Works for 30 days, until ${DATE}\\.$`).test(st.life), `a token ending in 3 days reads ${JSON.stringify(st)}`);
       await shot(t, 'agent-page-token-ends-soon-1280-dark');
       ends = await rowNow();
@@ -1021,7 +1021,7 @@ async function main() {
       t = await open(1280, 'dark', 'admin', exp);
       await go(t, page);
       await t.waitFor('[data-agent="reconnect"]:not([hidden])');
-      st = await panelOf(t);
+      st = await connectionOf(t);
       expect(st.state === 'Disconnected' && new RegExp(`^The token ended ${DATE}\\.$`).test(st.way) && st.ended === "Claude can't get in." && st.primary && st.del === 'Delete' && !st.ending && !st.life, `an ended token reads ${JSON.stringify(st)}`);
       await shot(t, 'agent-page-token-ended-1280-dark');
       ends = await rowNow();

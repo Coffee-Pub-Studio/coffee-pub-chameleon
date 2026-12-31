@@ -60,7 +60,7 @@ export function agentRow(a, { href, about, now = Date.now() }) {
 }
 // Where an agent works, in a line, from the spaces the page has: their names, or that it is in none.
 export function worksText(a, spaces, word) {
-  if (a.kind === 'setup') return `Makes and names ${word('space', { many: true })}`;
+  if (a.kind === 'setup') return `Sets up ${word('space', { many: true })}`;
   const at = spaces.filter((r) => Array.isArray(r.members) && r.members.includes(a.key));
   if (!at.length) return `Not in any ${word('space')} yet`;
   return at.every((r) => r.agentsOff === true) ? "Can't work anywhere now" : `Works in ${at.map((r) => r.name).join(', ')}`;
@@ -413,7 +413,7 @@ export function mountAgentPage(ctx) {
     for (const part of document.querySelectorAll('#agent-page [data-agent-ordinary]')) part.hidden = setup;
     const own = mine();
     const whose = setup ? agent.madeBy : agent.onBehalfOf;
-    $('[data-agent-owner]').textContent = whose && whose.name ? `Owner: ${whose.name}` : '';
+    $('[data-agent-owner]').textContent = whose && whose.name ? `${ctx.word('owner', { cap: true })}: ${whose.name}` : '';
     $('[data-agent-owner]').hidden = !(whose && whose.name);
     $('[data-agent-works]').hidden = setup;
     $('[data-agent-works-hint]').textContent = own ? `It sees only the ${ctx.word('space', { many: true })} you tick.` : `Only ${personName()} can add it to ${ctx.word('space', { a: true })}.`;
