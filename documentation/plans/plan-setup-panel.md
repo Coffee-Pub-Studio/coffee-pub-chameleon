@@ -2,6 +2,10 @@
 
 **Audience:** Thomas, who decides; experience-design, which builds the panel, its tabs and the links; server-development, which builds the redirects and changes the checks.
 
+**The panel is called Configuration** (Thomas, 2026-12-31, "call it configuration", issue #2232): in every word a person reads,
+not "Set up". The verb "set up" and the set-up agent keep their names, and code ids and addresses (`?setup=`) are unchanged.
+Built in #2236. Where this plan and older ones say "Set up" for the panel, read Configuration.
+
 **Status:** built, steps 1 to 8, 2026-10-14 (the tabs and one Save; the Trip, Members, Phases, First visit and Modules tabs; opening by address; the redirects of the old settings pages; the old pages removed). Changed since drafting: the Space tab is called Trip and **Opens with** and the default layout became one **First visit** choice (layout-views step 5). Left: the live checks in the plan's Verify with a real phone and a screen reader. Changed 2026-10-15: the Phases tab lets each start be set freely and phases may have gaps; the Buffer phase is gone (plan-itinerary-phases-markers, step 1b; not built).
 
 **Status when drafted:** drafted 2026-10-13 by product-planner with Thomas away; nothing here is approved or built. Each step is a try build (one builder, one pass, its own checks, a patch version bump for any module it changes, the app working after it). Thomas's words, looking at the Set up panel with "Full settings" circled and at the full settings page: "I can see no reason to not just have all of the settings in this flyout panel with tabs and the fixed save bar at the bottom. This simplifies the entire system since settings will all be within the context of the thing the settings are for." Earlier the same day, as a rule for every settings and edit surface: "all settings experiences need actual save buttons. Clicking outside must not close an edit window. Always have a save button in an 'action' bar locked to the bottom." Builds on [plan-one-bar](plan-one-bar.md) (decision 5, step 4) and on the shared action bar, which a separate try build is making now.

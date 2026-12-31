@@ -1,7 +1,7 @@
 # Space Phases Plan
 
 **Audience:** Thomas, who decided what a space may do with its phases. server-development builds the stored set, the rules and the
-routes; experience-design builds Set up, the strip's live update and the shared pieces; the module agents of Goals, Project,
+routes; experience-design builds Configuration, the strip's live update and the shared pieces; the module agents of Goals, Project,
 Itinerary, To-do, Timesheets, Calendar and Budget each build their own step.
 
 **Status:** Built, steps 1 to 10, as try builds (2026-12-31); see "Progress". Decided by Thomas 2026-12-31 (four decisions). The plan's two open questions were taken at the
@@ -12,7 +12,7 @@ code on `main` at `3b65baaf`; nothing was run.
 
 ## The idea in one paragraph
 
-A space starts with its template's phases. In Set up > Phases an owner may add, remove, rename and reorder them, and change the icon,
+A space starts with its template's phases. In Configuration > Phases an owner may add, remove, rename and reorder them, and change the icon,
 the colour and how they are measured. From then on the space has its own set, and everything that shows or counts phases there reads
 that set. One switch hides phases altogether; the set, its dates and the work that names it are kept, and come back with the switch.
 
@@ -35,7 +35,7 @@ that set. One switch hides phases altogether; the set, its dates and the work th
   Timesheets already keep an id they can't find, shown as "A phase that is gone".
 - **Two modules lose it.** Saving a goal in the Goals form, or work in the Project form, while its phase is not in the list writes no phase.
   The Itinerary does the same for an entry with no day. Rare today; with sets that change it would be ordinary. Fixed in steps 5 to 7.
-- **Set up's Phases tab** edits dates, skips and Done switches only, for owners, the admin and the space's moderators. It is not there
+- **Configuration's Phases tab** edits dates, skips and Done switches only, for owners, the admin and the space's moderators. It is not there
   when the template has no phases.
 - **Changing a space's template** asks "Change this {space} to {name}?" and says its phases change now.
 
@@ -48,7 +48,7 @@ Thomas, 2026-12-31, all four chosen from options.
 2. **When the owner later changes the space's template, ask:** keep the space's set, or use the new template's. Reason: neither answer
    is safe to assume.
 3. **Goals, Project, Itinerary, the strip and the pace count all read the space's own set.** Reason: one space, one set.
-4. **A space can hide phases altogether with one switch in Set up:** no bar, no strip, no Phase choice. Turning it on restores the set.
+4. **A space can hide phases altogether with one switch in Configuration:** no bar, no strip, no Phase choice. Turning it on restores the set.
    Reason: some spaces have no use for phases, and hiding must not cost the set.
 
 ## The rules
@@ -109,7 +109,7 @@ The set in force is an empty list, so each reader behaves as in a space whose te
 | Budget | The burndown has no bands and does not take its range from the phases' dates |
 | Weather | As in a space without phases |
 | AI and agents | The context holds no phases; an action that names one is refused with the module's sentence for no phases |
-| Set up | The Phases tab stays, with only the switch and its line |
+| Configuration | The Phases tab stays, with only the switch and its line |
 
 Dates and Done switches are kept and cannot be edited while hidden. New work names no phase.
 
@@ -170,7 +170,7 @@ To-do). Itinerary and Timesheets do not report that, so the words never claim it
 - `template` alone keeps the space's own set, so nothing is lost by a caller that did not ask. `template` with `phaseSet: null` takes the new
   template's.
 - The server writes `phasesGone`: what was in force and is not in the new set goes on it; what came back comes off. A client can't send it.
-- A dates save while hidden is 409: "Phases are off in this {space}. Turn them on in Set up."
+- A dates save while hidden is 409: "Phases are off in this {space}. Turn them on in Configuration."
 
 **`GET /api/spaces/:id/phases`** answers `phases: []` while hidden. Its answer, and the module context, gain `gone` (`[{ id, label }]`). The
 Done route answers the same 409 while hidden; the cover route answers 204, as with no phases.
@@ -194,10 +194,11 @@ short hash of the set in force; a page whose stamp differs reads the look again.
 - `public/module-host.js` stops asking for the context once a space has no phases, so an open module would never hear the switch turned back
   on. It must keep asking in every space.
 
-### Set up > Phases
+### Configuration > Phases
 
 The tab always shows for owners, the admin and moderators, so a space whose template has no phases can add some. Everything is a draft until
-**Save**. The layout is a proposal; experience-design draws it and Thomas looks at it before it is built into the Design System.
+**Save**. The layout is decided, kept as built (#2229, Design System entries included): Thomas looked at screenshots of it on
+2026-12-31 and chose "Keep the layout".
 
 1. **Show phases**, the switch, first.
 2. A line saying whose phases these are, and **Use the template's phases** when they are the space's own.
@@ -246,7 +247,7 @@ The Itinerary's name in these words is the one the space shows. The "Turning off
 | Demo loader | `server/demo-loader.js` | Follows; its "template has no phase" sentences are still true, as a demo space is new |
 | The rule | `public/phases.js` | New: move, new id |
 | The strip and its sheet | `public/space.js`, `public/phase-sheet.js` | Read the look again on `phaseStamp`; the rest follows |
-| Set up; template question | `public/space-setup.js`, `public/template-choice.js` | The new tab; the third button |
+| Configuration; template question | `public/space-setup.js`, `public/template-choice.js` | The new tab; the third button |
 | Template editors | `public/template-pages.js`, `public/host-templates.js` | Move onto the shared editor |
 | Home's cards, Today, Dashboard pieces | `public/space.js`, `public/today.js`, `public/space-dashboard-pieces.js` | Follows |
 | SDK and module host | `public/sdk/host.js`, `public/module-host.js` | As the contract |
@@ -266,7 +267,7 @@ Kinds: 1, core does it, use it; 2, extend core once; 3, build it in a module. No
 |---|---|---|
 | Which phases a space reads | `lookOf` | 2: the space's set first |
 | Checking a set | The phases part of the template check in `server/templates.js` | 2: one function for templates and spaces |
-| Editing a set | Two hand-built rows: `phaseRow` in `public/template-pages.js` and in `public/host-templates.js` | 2: one page piece, `public/phase-set.js`, for Set up and both template editors; both copies go |
+| Editing a set | Two hand-built rows: `phaseRow` in `public/template-pages.js` and in `public/host-templates.js` | 2: one page piece, `public/phase-set.js`, for Configuration and both template editors; both copies go |
 | A new phase's id | `readPhases` in `public/template-pages.js` | 2: moves to `public/phases.js` |
 | Dates in the rows | `setPhaseDate`, `addDatesFor`, `skipPhase` | 1, plus one new `movePhase` in `public/phases.js` (2) |
 | Colour | The colour picker, `host.ui.colorPicker`, through its field `host.ui.colorField` (`public/colour-field.js` on a page). Design System: Pickers | 1 |
@@ -302,12 +303,12 @@ Say so if any is wrong; none blocks the build.
 
 ## Risks
 
-- **A phase dropped by a form.** The worst one, because nobody sees it happen. The module steps that stop it (5 to 7) land before Set up can change
+- **A phase dropped by a form.** The worst one, because nobody sees it happen. The module steps that stop it (5 to 7) land before Configuration can change
   a set (step 4 is merged last).
 - **No main phase.** The Itinerary takes its first and last day from it. With none, it shows from its first entry to its last. The question says so.
-- **Two people editing the set at once.** The last Save wins, as for the rest of Set up.
+- **Two people editing the set at once.** The last Save wins, as for the rest of Configuration.
 - **A module that keeps its own copy of the list.** Each module step checks a rename while the module is open.
-- **Five icon grids moving at once** touches Manage, Set up, layouts and template pages. It is its own step, so it can be undone alone.
+- **Five icon grids moving at once** touches Manage, Configuration, layouts and template pages. It is its own step, so it can be undone alone.
 
 ## Steps
 
@@ -316,7 +317,7 @@ Say so if any is wrong; none blocks the build.
 | 1 | **The set on the space.** Stored keys, `lookOf`, the shared set rule, `phaseSetup`, the PATCH fields, `phasesGone`, hidden, the export, `phaseStamp`; `movePhase` and the new id in `public/phases.js`; `tools/check-space-phases.mjs` | server-development | L | Core |
 | 2 | **Modules hear it.** `gone`, `host.util.phaseChoices`, the event order, the context asked in every space, only shown dates; the page reads the look again on `phaseStamp` | experience-design | M | Core |
 | 3 | **The icon picker**, its Design System entry, and the five grids moved onto it | experience-design | M | Core |
-| 4 | **Set up > Phases**: the shared set editor, the switch, Removed, the questions, the template change; both template editors moved onto it; Design System entries. Built after 3, merged after 5 to 7 | experience-design | L | Core |
+| 4 | **Configuration > Phases**: the shared set editor, the switch, Removed, the questions, the template change; both template editors moved onto it; Design System entries. Built after 3, merged after 5 to 7 | experience-design | L | Core |
 | 5 | **Goals**: the Phase field, redraw | the Goals module agent | S | Module |
 | 6 | **Project**: the Phase field, filter, redraw | the Project module agent | S | Module |
 | 7 | **Itinerary**: the Phase field, its days with no phases, redraw when they go or return | the Itinerary module agent | M | Module |
@@ -331,7 +332,7 @@ Say so if any is wrong; none blocks the build.
 | 1 The set on the space | Built and merged | #2206 |
 | 2 Modules hear it | Built and merged | #2213 |
 | 3 The icon picker | Built and merged | #2220 |
-| 4 Set up > Phases | Built and merged | #2229 |
+| 4 Configuration > Phases | Built and merged | #2229 |
 | 5 Goals | Built and merged (0.1.21) | #2215 |
 | 6 Project | Built and merged (0.1.72) | #2217 |
 | 7 Itinerary | Built and merged (0.16.62) | #2216 |
@@ -340,8 +341,8 @@ Say so if any is wrong; none blocks the build.
 | 10 Documentation | Written | this change |
 
 Verification, as the pull requests report it, not repeated here: steps 1 to 4 were checked by tool, and steps 2 and 4 were also
-seen in headless Chromium; the module steps (5 to 9) were checked by tool and not opened in a browser. No real call was tried, and
-Set up's layout, which this plan calls a proposal, has not been looked at by Thomas as far as these records say.
+seen in headless Chromium; the module steps (5 to 9) were checked by tool and not opened in a browser. No real call was tried.
+Configuration > Phases' layout: Thomas looked at screenshots on 2026-12-31 and it is kept as built.
 
 ## Order
 
@@ -361,7 +362,7 @@ Checked by a tool:
 - **Each module's own tests**: an object that names a removed phase, and one saved while phases are hidden, keep the id.
 
 In a browser, on a local server: rename a phase with Goals, Project, Itinerary and Calendar open and see each change; a second person sees the
-strip change without entering again; hide and show; remove Booking with work on it and bring it back; Set up at phone width and by keyboard.
+strip change without entering again; hide and show; remove Booking with work on it and bring it back; Configuration at phone width and by keyboard.
 
 Not checkable locally: nothing here needs a LiveKit call. Pop-out windows during a real call are worth one look.
 

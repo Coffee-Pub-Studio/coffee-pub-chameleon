@@ -3,12 +3,16 @@
 **Audience:** Thomas decides how an app a member connects (Claude, ChatGPT, Codex) belongs to that member
 (Decisions). server-development builds the stored owner field, the name rule, the routes' rights, the caps and the reach
 (`server/`, `tools/`; larger model, security); experience-design builds the Connect screen, Profile > Agents, the Users list,
-Set up and the labels. If Thomas later calls a feedback or production build, quality-assurance reads the server half as a
+Configuration and the labels. If Thomas later calls a feedback or production build, quality-assurance reads the server half as a
 security change and content-manager documents it and changes the Names entry in `CLAUDE.md`.
 
 **Status:** decided by Thomas, 2026-12-04 (four decisions), 2026-12-05 ("Use onBehalfOf, build before the freeze") and
 2026-12-20 (the name, who may connect, where a member manages their agents, and "Update the plan, then build", a try build
-now) and 2026-12-31 (decisions 22 and 23: Off stops new agents; set-up credentials end with their maker). The rest are small choices taken at the planner's lean (below). Nothing is built. The request, Thomas, 2026-12-04: every
+now) and 2026-12-31 (decisions 22 and 23: Off stops new agents; set-up credentials end with their maker; decisions 24 to 27:
+set-up agents sit under Agents with their maker's name, every agent lives in Manage > Agents, and one flow adds one). The rest
+are small choices taken at the planner's lean (below). Built as try builds: the six steps (#2214, #2221, #2223, with follow-ups
+#2224 to #2226 and #2230), the set-up agent's place and name (#2238) and the one add flow in Manage > Agents (#2240). Taken from
+the pull requests; no record here says it was tried with a real app. The request, Thomas, 2026-12-04: every
 member will attach their own tools, and "when I have my agent do something, it is doing so on behalf of me... not just on its
 own"; there should be alignment between "Thomas", "Thomas's Claude" and "Thomas's ChatGPT". On 2026-12-20, seeing the Connect
 screen: "I assume every member who connects an agent will get this screen... Should the name get the user appended to it? ...
@@ -18,7 +22,7 @@ menu. I am thinking it is actually part of their profile." This reverses [plan-a
 [plan-agent-edit-delete](plan-agent-edit-delete.md) decision 5 (dated notes added there). It was drafted on 2026-12-04 in
 draft pull request #1529 and brought onto `main` on 2026-12-20; that pull request's code is not used.
 
-## What it is today
+## What it was before the build
 
 Read as code only, on `main` at `752f2ad1` (2026-12-20); nothing run live.
 
@@ -137,8 +141,8 @@ Thomas, 2026-12-20, answering by clickable options, each the planner's lean.
    which is past. The kind is a try build: one builder a step, its own checks, no QA pass, documentation or CHANGELOG.
 9. **A member manages their own agents from their Profile** (Thomas, 2026-12-20: "I am thinking it is actually part of their
    profile"). Decided in intent; the exact placement is the planner's proposal below, **Profile > Agents**, for Thomas to
-   confirm. Manage > Users still lists every agent for owners and the admin. Reason: agents live only in Manage > Users today,
-   which a member can't open, so a member could connect an app but never see, renew or end it.
+   confirm. Owners and the admin see every agent in Manage > Agents (decision 25). Reason: agents could be managed only from a
+   page a member can't open, so a member could connect an app but never see, renew or end it.
    Note (2026-12-29): the page is Profile > Connections, [plan-connect-ai](plan-connect-ai.md) decision 1.
 
 ## Small choices at the planner's lean
@@ -157,8 +161,8 @@ Taken under the rule for small choices, written down, and Thomas can change any 
     agent there, an owner's too, at once; the memberships stay, so turning it back restores them.
 14. **A member's connection lasts at most 90 days; "a year" and "never" stay for owners and the admin.** Members choose 30, 60
     or 90 days.
-15. **What owners and the admin do to another person's agent.** They see it, turn it off and on (Off also stops that person making new agents, decision 22), revoke its token or connection,
-    delete it, read its log and set its limits ([plan-agent-limits](plan-agent-limits.md)). They never make a token for it, so
+15. **What owners and the admin do to another person's agent.** They see it, turn it off and on (Off also stops that person making new agents, decision 22),
+    delete it (no Revoke button, decision 27), read its log and set its limits ([plan-agent-limits](plan-agent-limits.md)). They never make a token for it, so
     they never hold another person's token, and they never make an agent in another person's name (decision 7, "for
     themselves"). A member cannot change their own agent's limits.
 16. **The person's role changing, or the person going, is followed at once.** Rights are worked out when asked, so a role change
@@ -166,8 +170,8 @@ Taken under the rule for small choices, written down, and Thomas can change any 
     who becomes a guest loses theirs.
 17. **The agreement gate follows the person.** An ordinary agent is refused while its person has not agreed to the current terms
     and NDA (plan-agent-access's recorded "smaller fix", with `onBehalfOf` for `madeBy`). The set-up agent is as today.
-18. **The set-up agent is not changed.** Still made by an owner or the admin, belonging to nobody (its credentials end with their maker, decision 23), its own row in Manage > Users,
-    "Claude (set-up agent)", never on Profile > Agents. Decisions 6, 7 and 9 are about ordinary agents.
+18. **The set-up agent is not changed.** Still made by an owner or the admin, belonging to nobody (its credentials end with their maker, decision 23), its own row in Manage > Agents,
+    "Claude (Thomas's set-up agent)" (decision 24), never on Profile > Connections. Decisions 6, 7 and 9 are about ordinary agents.
 19. **Everyone in a space sees which agents work there** (taken 2026-12-05 so the build was not held up). A person whose agent
     works in the space carries a small mark in the space's People list ("Claude works here for Thomas"), not in the
     environment-wide lists. Reason: it answers an outside AI reading chat unseen, and it is what "show which users have an
@@ -197,6 +201,25 @@ Thomas, 2026-12-31, answering two questions by clickable options; each took the 
     A held person (an owner turned off one of their agents, decision 22) cannot renew tokens until an owner or the admin
     lifts it (Thomas, 2026-12-31). A token that runs out while the person is held stays out until the lift.
 
+Thomas, 2026-12-31, on where agents are listed and how one is added (issues #2234, #2109 and #2112).
+
+24. **Set-up agents sit under Agents and carry their maker's name** (#2234). In a space's Configuration > People a set-up agent
+    is in the **Agents** group, not among the people. It reads as its typed name, then its maker's: "Claude (Thomas's set-up
+    agent)". Old ones are deleted and added again; no migration.
+25. **All agents live in Manage > Agents** (#2109): the switches, the list of every agent with its owner, **Add agent** and each
+    agent's page. Users lists only people. Thomas: "I thought we decided to move agents OUT of users and into agents in the manage
+    area". This replaces decision 9's earlier line that Manage > Users lists every agent.
+26. **One flow adds an agent, and members get the same one** (#2112). **Add agent**, then a selector, then only what that choice
+    needs, with no activity or "what it can do" clutter before the agent exists. The agent is created only when the person makes
+    the token or completes the address flow (**Allow**), never on first use; first use marks it **Active**. For the address flow
+    the name and the rest are set on the approval page; for the other ways they show under the selector, as they apply. Once the
+    agent exists the adding steps are gone, and no control offers a token lifetime that would cancel the token by accident. An
+    expired or lost way in offers **Reconnect** where possible; where not, the page says it is disconnected and must be deleted in
+    Chameleon and in the app.
+27. **Answers on the screens.** No **Revoke** or End connection button: **Reconnect**, **Turn off** and **Delete** cover it. The
+    approval page keeps both lines: what the agent can do, and that the app chose its own name. Ticking a space is not required.
+    The second kind reads **Sets up spaces** (the space word is the template's).
+
 ## The contract
 
 ### The account (server)
@@ -224,7 +247,8 @@ Thomas, 2026-12-31, answering two questions by clickable options; each took the 
 ### The name (server and pages)
 
 - **Rule.** An ordinary agent reads `<typed name> (<person's name>'s agent)`: "Claude (Thomas's agent)", "Claude 2 (Thomas's
-  agent)". A set-up agent reads `<typed name> (set-up agent)`, as today. The person's name is their display name now.
+  agent)". A set-up agent reads `<typed name> (<maker's name>'s set-up agent)` (decision 24), from the maker's display name now, or
+  `<typed name> (set-up agent)` when the maker is gone or was never kept. The person's name is their display name now.
 - **Server.** One helper (`agentMark` grows into it, taking the agent and reading `onBehalfOf`), used everywhere the server
   writes an agent's name in words: the members list, an ask's words, `madeBy`, the activity names, the change records (where
   `agentShownName` and the inline joins move onto it), the bell line, and `GET /api/agent/me`.
@@ -232,7 +256,7 @@ Thomas, 2026-12-31, answering two questions by clickable options; each took the 
   added if the person already has an agent of that name (choice 20). A typed name ending in an agent mark is refused, as today.
   `checkDisplayName` also refuses a person's name ending in "(<anything>'s agent)".
 - **Pages.** One helper, `agentName` in `public/agent-page.js`, given the agent with its `onBehalfOf`, draws the label. Every
-  page that names an agent uses it: Manage > Users and the agent's page, Profile > Agents, the Connect screen, Set up's agent
+  page that names an agent uses it: Manage > Agents and the agent's page, Profile > Connections, the Connect screen, Configuration's agent
   section, the review list and its Waiting-for-you and delete-ask cards (`public/agent-review.js`), the log lines
   (`public/admin.js`), and the bell. Chat's message carries `agent: true` and `onBehalfOf: { key, name }` from the server at
   read; its chip reads "Thomas's agent" instead of "agent", after the typed name (choice 21). The Roles grid's column word stays
@@ -276,33 +300,42 @@ on their own agents and gets 404 for anyone else's, so the route does not say it
   adds it only to spaces the person is a member of (403 otherwise), applies the cap and the lifetime rule, and records
   `allowedBy` as today.
 
-### Profile > Agents (pages; the placement is a proposal, choice 10)
+### Profile > Connections and Manage > Agents (pages)
 
-One shared piece, no second copy: the agent's page (`mountAgentPage`) and its parts (the Connect an app block, the token card
-with its warning before a token ends, the spaces' ticks, the log, the review list) are mounted by both Manage > Users and Profile >
-Agents. The page passes who is looking (`viewer: "own"` or `"manager"`), and the piece hides what that viewer may not do: an
-owner or the admin looking at another person's agent gets no **Make token**; a person looking at their own gets no limits. The
-server refuses the same things, so the page hiding a button is never the only guard. Making the piece take `viewer` is part of
-step 5, not a copy.
+One shared piece each, no second copy, mounted by both pages: **Add agent** (`public/agent-add.js`) and the agent's page
+(`mountAgentPage`, `public/agent-page.js`). The page passes who is looking (`viewer: "own"` or `"manager"`), and the piece hides
+what that viewer may not do: an owner or the admin looking at another person's agent can't reconnect it or tick its spaces; a
+person looking at their own gets no limits. The server refuses the same things, so the page hiding a button is never the only
+guard. Built in #2223 and #2240; read from the code, checked by tools as those pull requests report.
 
-A person on Profile > Agents sees:
+A person sees:
 
-- A list of their own agents by label, each with its state (connected, has a token, off, ends on <date>), opening that agent's
-  page in place. **Connect an app** when they have none, and **Add an agent** under the cap; at the cap, the line "You have
-  connected as many agents as you can. Delete one to add another."
-- On an agent's page: the name (typed part only, with the "Shows as" line), the Connect an app block and the consent flow it
-  starts (the same Connect screen), the token card (make a new token, how long, revoke, and the warning before it ends), the
-  ticks of their own spaces it works in, **Waiting for you** (its delete asks, approved or declined here) and **What it
-  changed** with Undo, **What it did** (the log), **Turn off** and **Delete**.
+- **The list.** Their own agents by label (Manage > Agents: every agent, with its owner), each with its state (**Active**,
+  **Not used yet**, **Off** or **Disconnected**, and "Token ends in N days" or "Sign-in ends in N days" while that is near),
+  opening that agent's page in place. **Add agent** under the cap. A set-up agent is added in Manage > Agents only.
+- **Add agent** (decision 26). "What are you connecting?": **An app that signs in (Claude app)**, **Claude Code**, **Codex or
+  another app with a form**, **A script or other tool**.
+  - An app that signs in: the address and short steps only. "Nothing is added until you press Allow." Name, kind, spaces and
+    lifetime are set on the approval page.
+  - Any other: **Name** (with the "Shows as" line), **What it does** (**Works in spaces** or **Sets up spaces**, only where a
+    set-up agent may be made), "How long should it work?" (30 days first; a year and never for owners and the admin), and **Make
+    token**. "Nothing is added until you press Make token." `POST /api/users` with `expires` makes the agent and its token
+    together, or neither.
+  - The token window shows the token once, the steps of the chosen way only, the spaces to tick (not required) and whether it
+    has been used yet.
+- **An agent's page:** the name, the **Connection** panel (how it gets in, last use, how long it lasts, the warning before it
+  ends, **Reconnect**), the spaces it works in, **Waiting for you**, **What it changed** with Undo, the limits (owners and the
+  admin), **What it did**, **Turn off** and **Delete**. No Revoke (decision 27). **Delete** says to remove it from the app too.
+- **Reconnect:** for a token, a warning and then a new token; for an app that signs in, how to connect again from inside the
+  app, choosing this agent under **Connect as**.
 - A space that refuses agents: in the ticks, an already ticked space keeps its tick with "Off here for now: <space> doesn't let
   agents work in it." and an unticked one can't be ticked, with "Agents are off in <space>." The agent's membership stays, so it
   works again when the space turns agents back on. When every ticked space refuses, the agent's line on the list says "Can't
   work anywhere now."
 - Agents off for the environment: the page is not in the nav (choice 10).
 
-Manage > Users (owners and the admin) still lists every agent: ordinary agents as chips on their person's row (see below),
-opening the same piece as a manager, who may see, turn off and on, revoke, delete, read the log and set limits, but not make a
-token.
+Manage > Agents (owners and the admin, decision 25) lists every agent, opening the same piece as a manager, who may see, turn
+off and on, delete, read the log and set limits, but not make a token for another person's agent.
 
 ### Reach and rights (server)
 
@@ -326,10 +359,9 @@ token.
 
 ### Elsewhere (pages)
 
-- **Users list** (Manage): ordinary agents have no row. Each person's row carries a chip for each of their agents ("Claude",
-  "Claude 2", "ChatGPT") with its state (connected, off), opening that agent's page. A set-up agent keeps its row.
-- **A space's Set up:** the members list no longer lists ordinary agents. A section **Agents in this space** lists those working
-  there by label, with **Take off** for anyone who may set the space up, and the switch **Let agents work here** (`agentsOff`).
+- **Users list** (Manage): people only (decision 25). No agent has a row or a chip there.
+- **A space's Configuration > People:** the members list lists no agents. The **Agents** group lists those working there by
+  label, set-up agents among them (decision 24), with **Take off** for anyone who may set the space up, and the switch **Let agents work here** (`agentsOff`).
 - **The space's People list:** the mark of choice 19.
 - **Roles grid:** the sentence under the grid gains "An agent also can't do what the person it belongs to can't."
 
@@ -348,6 +380,9 @@ token.
 ## Left to build, in order
 
 Each step is core and a try build. Sizes are S (an hour or two), M (a day), L (more than a day).
+
+All six are built (see Status). They are kept as written; where one says Manage > Users lists agents or carries chips, or
+Profile > Agents, decisions 25 to 27 and the contract above hold.
 
 1. **The account, the name and who may connect (server-development, larger model; security; L).** The hold of decision 22 on the
    person, and `madeBy` with the endings of decision 23. `onBehalfOf` in
@@ -385,9 +420,9 @@ server (see plan-mcp-oauth, Verify). This plan needs no LiveKit call. The rest i
   for it.
 - The label: "Claude (Thomas's agent)" from the server's helper and the pages' helper; a second "Claude" of one person is stored
   "Claude 2"; two people's "Claude" both stand; renaming the person changes the label with nothing else changed; a person's name
-  ending in "(Ana's agent)" is refused; a set-up agent still reads "Claude (set-up agent)".
-- Profile > Agents is in the nav on a person's own Profile while agents are on, and not when an owner opens another person's;
-  the Users page and Profile mount the same piece (a page check that no second copy of the agent page exists).
+  ending in "(Ana's agent)" is refused; a set-up agent reads "Claude (Thomas's set-up agent)".
+- Profile > Connections is in the nav on a person's own Profile while agents are on, and not when an owner opens another person's;
+  Manage > Agents and Profile mount the same piece (a page check that no second copy of the agent page exists).
 - An agent never exceeds its person: a member's agent is refused a write a member without that right is refused; a moderator's
   agent has the moderator's ticks only in the space they moderate; an owner's agent has the Agent column and no more.
 - A person leaves a space: the agent's next call there is refused. A person deleted or made a guest: the agent and its token are
@@ -400,7 +435,7 @@ server (see plan-mcp-oauth, Verify). This plan needs no LiveKit call. The rest i
   ends them, and the set-up agent stays and can be connected again by an owner. Another person's set-up credentials are not ended.
 - The cap; a member's lifetime refused above 90 days; a member cannot change limits or approve an ask for an object they cannot
   delete.
-- The Lobby is never an agent's space, and Set up lists no ordinary agent as a member.
+- The Lobby is never an agent's space, and Configuration lists no agent as a member.
 - `tools/route-table.json` unchanged (no new route), `check-names`, and `npm run check:docs` for this plan.
 
 ## Risks, worst first
@@ -414,7 +449,7 @@ server (see plan-mcp-oauth, Verify). This plan needs no LiveKit call. The rest i
 4. **Prompt injection through chat steering a person's agent.** The same bound as today (the gate, the Agent column, the cap on
    writes, Undo), and a delete still waits for a person's yes; the person approving their own agent's ask is the one new way
    through, so the ask names the object and the reason as the agent's words.
-5. **A token shared or left behind.** The person revokes it; an owner or the admin can turn it off or revoke it; a member's
+5. **A token shared or left behind.** The person reconnects or deletes the agent; an owner or the admin can turn it off or delete it; a member's
    lifetime is at most 90 days, with the warning before it ends.
 6. **A person's Off undone by a new agent, or a set-up credential outliving its maker.** Bounded by decisions 22 and 23; step 1's
    check covers each route that makes a token or a connection.

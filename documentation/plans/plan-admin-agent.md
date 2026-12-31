@@ -2,13 +2,16 @@
 
 **Audience:** Thomas decided what the set-up agent is, what it may do to a space and what waits for a person
 (Decisions). server-development builds the account kind, the gate's rows, the routes, the waiting list, the MCP tools
-and the checks (`server/`, `tools/`); experience-design builds the pages (Manage > Users, the agent's page, the mark on
+and the checks (`server/`, `tools/`); experience-design builds the pages (Manage > Agents, the agent's page, the mark on
 a space); quality-assurance reads the server half as a security change; content-manager documents.
 
 **Status:** approved, 2026-11-20. Built since, read as code by content-manager on 2026-12-23: steps 1 to 4 (the account kind and its direct changes, #993; asks and undo, #994; the MCP tools, #995; the pages, #996, with `AGENT_SETUP`, the **Sets up spaces** kind, **Waiting for you**, **Undo** and **Keep**). Step 5 (documentation) is written as the "Set-up agents" section of [userguide-agents](../userguides/userguide-agents.md), from the pull requests and the code, not from using it; [api-agents](../api/api-agents.md) and [architecture-agent-access](../architecture/architecture-agent-access.md) name the kind only in part. Thomas, 2026-11-20: "I think we need to add 'Creating and Managing'
 spaces to an admin agent (does not exist yet)." Then, on the seven open questions: "take the leans". The decisions are
 below; the contract follows them. This makes the set-up agent an exception to [plan-agent-access](plan-agent-access.md)
 decisions 4 and 5 (a dated note is on both). Thomas names the kind of build.
+
+**2026-12-31:** Thomas changed where a set-up agent is listed and how it reads (decision 2 and [plan-agent-owners](plan-agent-owners.md)
+decision 24), and moved every agent to Manage > Agents with one add flow (its decisions 25 to 27). Built: #2238 and #2240.
 
 ## Decisions
 
@@ -17,9 +20,12 @@ Thomas, 2026-11-20, taking the product-planner's leans on all seven questions th
 1. **A second kind of agent, not a switch on the existing one.** An agent record gets `kind: "setup"` beside
    `agent: true`; the kind is chosen when it is made and never changes. Reason: one token that reads Chat (open to
    steering by anyone in a space) must not also add people. The set-up agent reads nothing in a space.
-2. **The word: "set-up agent", code `setup`, shown "Claude (set-up agent)".** Reason: "admin" is a role name in
+2. **The word: "set-up agent", code `setup`, shown "Claude (Thomas's set-up agent)".** Reason: "admin" is a role name in
    CLAUDE.md and this agent is not an admin. The word is added to CLAUDE.md's Names. ("Admin agent" below, in
    Thomas's request and in the file's name, is the working name.)
+   Changed by Thomas, 2026-12-31 (#2234): it carries its maker's name, "Claude (Thomas's set-up agent)"; earlier it read
+   "Claude (set-up agent)", which it still does when its maker is gone. It is listed with a space's agents, not its people.
+   Old ones are deleted and added again; no migration.
 3. **It may change only spaces it made.** Reason: the smallest reach that still lets it do the work; a space a person
    made is never touched.
 4. **It may see the names and keys of the environment's members, never guests, agents, owners or the admin.** Reason:
@@ -83,9 +89,9 @@ CLAUDE.md's Names has the new word (decision 2 above).
 - **It reads no module data and no Chat.** Its gate is set up only. This is the main reason for a separate kind: an
   agent that reads Chat can be steered by what anyone in a space writes there (plan-agent-access, "Reading Chat"); an
   agent that can add people must not read that text. Claude holds two tokens when it needs both.
-- **Who makes one:** owners and the admin, on Manage > Users, as for any agent (decision 2). Never a moderator. On a
+- **Who makes one:** owners and the admin, on Manage > Agents, as for any agent (decision 2). Never a moderator. On a
   hosted server the host admin's stand-in may, as an environment's admin does; the host console shows nothing.
-- **How it shows:** "Claude (admin agent)" was Thomas's working name. Decided: "Claude (set-up agent)", code `setup`,
+- **How it shows:** "Claude (admin agent)" was Thomas's working name. Decided: "Claude (Thomas's set-up agent)", code `setup`,
   since "admin" is a role name in CLAUDE.md and this agent is not an admin (decision 2).
 
 ## What it may do
@@ -126,14 +132,14 @@ and billing, the host console, or approve anything. Archive: not in this plan (d
 | GET | `/api/agent/asks/:id` | read | `waiting`, `approved`, `declined` or `expired` |
 
 - **Marked.** A space it makes stores `madeBy` (the agent's key). Manage's spaces list and Home show "Made by Claude
-  (set-up agent)" on it until an owner opens it and chooses **Keep**, which clears the mark. The agent joins its members
+  (Thomas's set-up agent)" on it until an owner opens it and chooses **Keep**, which clears the mark. The agent joins its members
   so it can be found; an ordinary agent is not added.
 - **Limits**, on top of the agent limits and counted as writes: 5 spaces made a day, 30 set-up changes a day, 10 asks
   waiting at once. Over: 429 with the existing sentence.
 - **The log:** one line a call as today, with `space` and the kind of change (`made`, `renamed`, `ask:add`), never a
   name or a description.
 - **Switches:** a new server variable `AGENT_SETUP` (default off; needs `AGENT_TOKENS` on too) and an owner's switch
-  **Set-up agents** on Manage > Users. A server without it behaves exactly as before (decision 7).
+  **Set-up agents** on Manage > Agents. A server without it behaves exactly as before (decision 7).
 - **MCP:** new tools, listed only for the set-up agent's token: `list_templates`, `list_icons`, `list_people`,
   `make_space`, `change_space`, `ask_owner` (add, remove, moderator) and `ask_status`, plus `me`. The ordinary agent's
   tools are not listed for it. Not through `list_actions`, which stays module actions on the bus.
@@ -150,18 +156,19 @@ and billing, the host console, or approve anything. Archive: not in this plan (d
   environment's data, not the log, since the log holds no content). The agent's page shows **Undo** on each. Undo of a
   made space erases it, only while nobody but the agent has written in it, and only by an owner: the agent itself never
   deletes (decision 7).
-- **Kill switches**, smallest first: **Turn off** or **Revoke** the agent, **Set-up agents** off, `AGENT_SETUP` off.
+- **Kill switches**, smallest first: **Turn off** or **Delete** the agent, **Set-up agents** off, `AGENT_SETUP` off.
   Turning one off expires its waiting asks.
 - **A leaked token** can make up to 5 empty spaces a day with names it chose, rename or re-describe those, and ask to add
   people, which nobody need approve. It cannot read anything in a space, add anyone without a yes, or delete.
 
 ## What a person reads
 
-- Manage > Users: **Add an agent** offers "Works in spaces" (the ordinary agent) and "Sets up spaces" (the set-up agent).
-- The agent's row and page: "Claude (set-up agent)". **Waiting for you:** "Claude (set-up agent) asks to add Ana to
-  Lisbon 2027." with **Approve** and **Decline**.
+- Manage > Agents: **Add agent**, then under **What it does** "Works in spaces" (the ordinary agent) or "Sets up spaces" (the
+  set-up agent).
+- The agent's row and page: "Claude (Thomas's set-up agent)". **Waiting for you:** "Claude (Thomas's set-up agent) asks to add
+  Ana to Lisbon 2027." with **Approve** and **Decline**.
 - **What it did:** "Made the space Lisbon 2027", "Renamed a space", "Asked to add a person to Lisbon 2027, approved".
-- On a space it made: "Made by Claude (set-up agent)" and **Keep**.
+- On a space it made: "Made by Claude (Thomas's set-up agent)" and **Keep**.
 - Refusals: "An agent can't do that.", "That template is not one this environment offers.", "An agent can only ask to
   add a member of this environment.", "This agent has made as many spaces as it may today."
 - The word for space comes from the environment's template, as everywhere.
