@@ -62,7 +62,7 @@ export function peopleFromPresence(list, { you = null, youName = '', meOnCall = 
 // Open the stream. `url` is liveStreamUrl's; `onReady({ you, space, stream }, first)` on every opening (`first` true
 // only the first time, so the page catches up on the others), `onPresence(people)` on every presence event for this
 // space, `onChat(data)` on every chat event (`chat`, `chat-delete`, ... each with its `space`), `onAside(data)` on every
-// aside nudge (`aside-pull`, `aside-started`, `aside-recall`, `aside-return`, `aside-left`, each with its `spaceId`; `aside-return`'s is null when that space is gone), `onBring(data)` on
+// aside nudge (`aside-pull`, `aside-started`, `aside-recall`, `aside-return`, `aside-left`, each with its `spaceId`; `aside-return`'s and `aside-recall`'s is null when there is no space to go back to, and a private `aside-started` has none for someone not in it), `onBring(data)` on
 // every Bring everyone here (`layout-bring`, `layout-bring-cancel`, each with its `spaceId` and `bring`), `onWorkspace(data)` on
 // each change to the shared workspaces or the tabs (`workspace-changed`, with its `spaceId`, `layout`, `change`, `by`, `at`;
 // plan-shared-workspaces.md, decision 6), `onState('live' |
@@ -186,9 +186,11 @@ export function openLiveStream({ url, onReady = () => {}, onPresence = () => {},
       } else if (typeof data.type === 'string' && data.type.startsWith('chat')) {
         if (live && typeof data.space === 'string') onChat(data);
       } else if (ASIDE_NUDGES.includes(data.type)) {
-        // Only aside-return may name no space (null, said outright): the space the aside came from is gone.
-        const home = data.type === 'aside-return' && data.spaceId === null;
-        if (live && (home || (typeof data.spaceId === 'string' && data.spaceId))) onAside(data);
+        // aside-return and aside-recall may name no space (null, said outright): there is none to go back to. A private
+        // conversation's aside-started names none to someone who is not in it.
+        const home = ['aside-return', 'aside-recall'].includes(data.type) && data.spaceId === null;
+        const unnamed = data.type === 'aside-started' && data.private === true && data.spaceId === undefined;
+        if (live && (home || unnamed || (typeof data.spaceId === 'string' && data.spaceId))) onAside(data);
       } else if (BRING_NUDGES.includes(data.type)) {
         if (live && typeof data.spaceId === 'string' && data.spaceId && typeof data.bring === 'string') onBring(data);
       } else if (data.type === 'call-ended') {

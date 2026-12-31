@@ -87,6 +87,18 @@ function activeSpaceFor(viewer, id, { spaceById, asideById }) {
   return belongsToSpace(viewer, spaceById(id)) ? id : null;
 }
 
+// The private conversations an owner is not in, which they may only end (POST /api/asides/recall): the space each was
+// pulled from (null: started by invitation, or that space is gone) and who is in it. `left`: asideView's.
+function endablePrivate({ asides, spaces, asideView }, key) {
+  return asides
+    .filter((a) => a.private)
+    .map((a) => {
+      const left = asideView(a.id).left || [];
+      return { id: a.id, origin: spaces.some((s) => s.id === a.origin) ? a.origin : null, members: (a.members || []).filter((k) => !left.includes(k)) };
+    })
+    .filter((a) => a.members.length && !a.members.includes(key));
+}
+
 // The users, spaces and asides of GET /api/presence for `viewer`.
 //   users, spaces, asides: the store's records; online: key -> participant (LiveKit's, this request);
 //   present(key): the page heartbeat; describeUser(u) and describeSpace(space): what the answer carries of each;
@@ -122,14 +134,12 @@ function presenceView(viewer, { users, spaces, asides, online, present, describe
       .map((s) => ({ ...describeSpace(s), mine: belongsToSpace(viewer, s) }))
       .concat(spaces.filter((s) => closedFor(viewer, s)).map((s) => closedView(s, tones))),
     asides: asides.filter((a) => belongsToAside(viewer, a)).map((a) => ({ ...a, mine: true, ...((a.members || []).includes(viewer.key) ? asideView(a.id) : {}) })),
-    // An owner is told a private conversation of others exists and who is in it, for each space it was pulled from, so they can
-    // pull its people back (POST /api/asides/recall; Thomas, 2026-12-31). Not its id, nor anything else of it.
-    ...(viewer.owner ? { privateAsides: asides.map((a) => ({ a, left: asideView(a.id).left || [] }))
-      .filter(({ a, left }) => a.private && a.origin && !((a.members || []).includes(viewer.key) && !left.includes(viewer.key)))
-      .map(({ a, left }) => ({ origin: a.origin, members: (a.members || []).filter((k) => !left.includes(k)) }))
-      .filter((a) => a.members.length) } : {}),
+    // An owner is told a private conversation of others exists and who is in it (and the space it was pulled from, when
+    // there is one), so they can end it (POST /api/asides/recall; Thomas, 2026-12-31). Not its id, nor anything else of it.
+    ...(viewer.owner ? { privateAsides: endablePrivate({ asides, spaces, asideView }, viewer.key)
+      .map(({ origin, members }) => (origin ? { origin, members } : { members })) } : {}),
     activeSpace: activeSpaceFor(viewer, activeSpace, find),
   };
 }
 
-module.exports = { belongsToSpace, belongsToAside, placeFor, activeSpaceFor, presenceView };
+module.exports = { belongsToSpace, belongsToAside, placeFor, activeSpaceFor, endablePrivate, presenceView };

@@ -765,7 +765,7 @@ try {
   const a2 = priv.json.aside.id;
   const privPull = await samS.until((e) => e.type === 'aside-pull' && e.spaceId === a2);
   same([privPull.byOwner, privPull.private], [false, true], 'a peer\'s private pull asks first');
-  same(Object.keys(await ownerS.until((e) => e.type === 'aside-started' && e.spaceId === a2)).filter((k) => k !== '_id').sort(), ['private', 'spaceId', 'type'], 'a private aside-started names nobody');
+  same(Object.keys(await ownerS.until((e) => e.type === 'aside-started' && e.private)).filter((k) => k !== '_id').sort(), ['private', 'type'], 'a private aside-started names nobody, and not the conversation to someone outside it');
   const patY = await watch(`/api/live?space=${a2}`, patC);
   await readyOf(patY);
   const samY = await watch(`/api/live?space=${a2}`, samC);
