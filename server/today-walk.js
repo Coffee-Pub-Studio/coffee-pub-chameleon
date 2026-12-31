@@ -402,17 +402,22 @@ function makeWalk(deps) {
     };
   }
 
-  // Who is in each space now, from the live register (their pages' word): space id -> { here, inCall, faces }. Never the
+  // Who is in each space now, or Away on its call from elsewhere (as the space's own list has them), from the live register
+  // (their pages' word): space id -> { here, inCall, faces }. Never the
   // person; never a guest's face; up to FACES_MAX faces: the people on the call first, then the rest, each the first come first; a face says `onCall`.
   function hereOf(userKey) {
     const by = new Map();
     for (const [key, place] of livePlaces()) {
-      if (key === userKey || !place || !place.space) continue;
-      let h = by.get(place.space);
-      if (!h) by.set(place.space, (h = { here: 0, inCall: 0, people: [] }));
-      h.here += 1;
-      if (place.onCall) h.inCall += 1;
-      if (!place.guest) h.people.push({ key, since: place.since || 0, onCall: Boolean(place.onCall) });
+      if (key === userKey || !place) continue;
+      for (const id of new Set([place.space, place.callSpace])) {
+        if (!id) continue;
+        const onCall = place.callSpace === id;
+        let h = by.get(id);
+        if (!h) by.set(id, (h = { here: 0, inCall: 0, people: [] }));
+        h.here += 1;
+        if (onCall) h.inCall += 1;
+        if (!place.guest) h.people.push({ key, since: place.since || 0, onCall });
+      }
     }
     const out = new Map();
     for (const [id, h] of by) {
@@ -512,8 +517,8 @@ function makeWalk(deps) {
     // Others on a call in one of my spaces now, from the live register (their pages' word; the call service is not asked).
     const calls = new Map();
     for (const [key, place] of livePlaces()) {
-      if (key === user.key || !place || !place.onCall || !place.space) continue;
-      const space = mine.get(place.space) || spaceOf(place.space, user);
+      if (key === user.key || !place || !place.callSpace) continue;
+      const space = mine.get(place.callSpace) || spaceOf(place.callSpace, user);
       if (!space || (only && !only.has(space.id))) continue;
       mine.set(space.id, space);
       calls.set(space.id, { space, people: (calls.get(space.id)?.people || 0) + 1 });

@@ -240,7 +240,11 @@ call alone: no chat, no chat pictures, no modules (`inAside()` in `public/space.
   member the spaces they are in; owners and the admin belong to every space and every aside. The rules are
   `presenceView()` in `server/presence-view.js` (the viewer is `presenceViewer()` in `server/index.js`), held by
   `tools/check-presence.mjs`.
-  - Each user carries `online`, `present`, `space`, `inCall`, `aside`, `asidePrivate` and `elsewhere`:
+  - Each user carries `online`, `present`, `space`, `callSpace`, `inCall`, `aside`, `asidePrivate` and `elsewhere`. Where a
+    person is (`space`) and which call they are on (`callSpace`) are two facts: Away, a person stays on one space's call
+    while they are in another, or on Home (`space: null`). `callSpace` is the id of that space or aside, told only to a
+    viewer who belongs to it, else `null`; `inCall` is that it is the call of the `space` shown. A guest reads someone
+    Away on their space's call as in that space:
     - in a space the viewer belongs to: `space` is its id, `aside: false`, `elsewhere: false`;
     - in an aside the viewer belongs to: `space` is the aside's id, `aside: true`;
     - in an aside pulled out of a space the viewer belongs to, but not the viewer's aside: `space` is that parent
@@ -248,7 +252,7 @@ call alone: no chat, no chat pictures, no modules (`inAside()` in `public/space.
       nothing in the answer says who else is in it;
     - anywhere else: `space: null`, `elsewhere: true`, `online: true`, `inCall: false`;
     - in no call: `space: null`, `aside: false`, `elsewhere: false`, `inCall: false`.
-    The viewer always reads their own place.
+    The viewer always reads their own place, and their own `callSpace`.
   - `spaces` lists every space, each with `mine` (whether the viewer belongs to it). `asides` lists only the asides
     the viewer belongs to, each record with `mine: true`.
   - `activeSpace` is the space the stream follows, or `null`. `null` means follow nothing: no owner is in a space

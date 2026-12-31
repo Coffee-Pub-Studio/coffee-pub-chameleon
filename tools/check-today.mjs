@@ -130,18 +130,21 @@ await test('rules: the next step\'s sentence never says a title\'s area twice ("
 });
 await test('faces: hereOf marks who is on the call, puts them first, keeps five at most, and leaves out guests and the person', () => {
   const { makeWalk } = require('../server/today-walk.js');
-  const place = (space, since, extra = {}) => ({ space, since, ...extra });
+  const place = (space, since, { onCall = false, callSpace = onCall ? space : null, guest = false } = {}) => ({ space, since, onCall, callSpace, guest });
   const places = new Map([
     ['me', place('s1', 1, { onCall: true })],
     ['a', place('s1', 10)], ['b', place('s1', 20)], ['c', place('s1', 30, { onCall: true })], ['d', place('s1', 40)],
     ['e', place('s1', 50, { onCall: true })], ['f', place('s1', 60)], ['g', place('s1', 5, { guest: true, onCall: true })],
     ['z', place('s2', 1)],
+    ['w', place('s3', 2, { callSpace: 's4' })], ['h', place(null, 3, { callSpace: 's4' })], // Away on s4's call: from s3, and from Home
   ]);
   const walk = makeWalk({ livePlaces: () => places, nameOf: (k) => k.toUpperCase() });
   const s1 = walk.hereOf('me').get('s1');
   assert.deepEqual(s1.faces.map((f) => [f.key, f.onCall]), [['c', true], ['e', true], ['a', false], ['b', false], ['d', false]], 'call people first (the first come first within each), the rest after, five at most, no guest, not the person');
   assert.deepEqual([s1.here, s1.inCall], [7, 3], 'the counts still cover everyone but the person, a guest too');
   assert.deepEqual(walk.hereOf('me').get('s2').faces, [{ key: 'z', name: 'Z', onCall: false }], 'a face always says onCall, true or false');
+  assert.deepEqual(walk.hereOf('me').get('s4'), { here: 2, inCall: 2, faces: [{ key: 'w', name: 'W', onCall: true }, { key: 'h', name: 'H', onCall: true }] }, 'the call they are Away on counts them, on the call');
+  assert.deepEqual(walk.hereOf('me').get('s3'), { here: 1, inCall: 0, faces: [{ key: 'w', name: 'W', onCall: false }] }, 'the space they are in does not say they are on a call');
 });
 await test('rules: one rule for every title Home draws: the page and the server share public/lead-title.js, and a title is never changed in the read', async () => {
   const shared = (await import('node:module')).createRequire(import.meta.url)('../public/lead-title.js');

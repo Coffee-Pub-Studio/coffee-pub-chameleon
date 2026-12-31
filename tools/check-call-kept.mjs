@@ -40,12 +40,16 @@ async function run(browser, S, size) {
     const ok = await waitForPage(tab, state, { test: (v) => v === JSON.stringify(want), timeoutMs: 10000, soft: true }) === JSON.stringify(want);
     if (!ok) throw new Error(`${what}: ${await state()}, not ${JSON.stringify(want)}`);
   };
+  // On the call and not Away yet, going there is asked (GitHub #1929; its words are check-call-move.mjs's): Go and be Away.
+  const AWAY = `[...document.querySelectorAll('dialog.sdk-dialog-confirm[open] button')].find((b) => b.textContent === 'Go and be Away')`;
+  const goAway = async (what) => { await waitForPage(tab, `Boolean(${AWAY})`, { what: `the question (${what})` }); await tab.eval(`(${AWAY}.click(), 0)`); };
   const ask = (type, detail) => tab.eval(`document.dispatchEvent(new CustomEvent(${JSON.stringify(type)}, { detail: ${JSON.stringify(detail || {})}, cancelable: true }))`);
   const history = () => tab.cdp.send('Page.getNavigationHistory', {}, tab.sid);
   const back = async () => { const h = await history(); await tab.cdp.send('Page.navigateToHistoryEntry', { entryId: h.entries[h.currentIndex - 1].id }, tab.sid); };
-  const profile = async () => {
+  const profile = async ({ asked = true } = {}) => {
     if (size > 640) { await tab.click('#whoami-img'); await tab.waitFor('.host-menu [role="menuitem"]', 'Profile'); await tab.click('.host-menu [role="menuitem"]', 'Profile'); }
     else await ask('app:open-profile'); // the phone menu's entry asks the same (brand.js, viewProfile)
+    if (asked) await goAway('Profile');
     await waitForPage(tab, LOADED, { what: 'Profile over the call' });
   };
   try {
@@ -69,32 +73,33 @@ async function run(browser, S, size) {
     await step('an ask pressed in Profile', IN_SPACE);
     await waitForPage(tab, `Boolean(document.querySelector('dialog[open] .sdk-dialog-close'))`, { what: 'the Agents view, opened by the ask' });
     await tab.eval(`(document.querySelector('dialog[open] .sdk-dialog-close').click(), 0)`);
-    // Opened and closed by its own Back, twice: Back is where it was, not a step further each time.
+    // Opened, and Back to the space in the top bar's Away entry (the page has no Back of its own beside it), twice: Back is where it was, not a step further each time.
     for (const n of [1, 2]) {
       await profile(); await step(`Profile again (${n})`, PAGE_OVER);
-      await tab.eval(`([...${FRAME}.contentDocument.querySelectorAll('.page-bar button')].find((b) => /Back to/.test(b.textContent)).click(), 0)`);
-      await step(`Profile's own Back (${n})`, IN_SPACE);
+      if (await tab.eval(`[...${FRAME}.contentDocument.querySelectorAll('.page-bar button')].some((b) => /Back to/.test(b.textContent) && b.getClientRects().length > 0)`)) throw new Error('Profile has a Back link beside the Away entry');
+      await tab.click('#call-away'); await tab.click('.host-menu [role="menuitem"]', 'Back to');
+      await step(`Back in the Away entry (${n})`, IN_SPACE);
     }
     await waitForPage(tab, async () => (await history()).currentIndex, { test: (i) => i === depth, timeoutMs: 5000, what: `Back to be at step ${depth} again after closing Profile` });
 
-    await ask('app:open-page', { href: '/admin', kind: 'manage' }); await waitForPage(tab, LOADED, { what: 'Manage over the call' }); await step('Manage', PAGE_OVER);
+    await ask('app:open-page', { href: '/admin', kind: 'manage' }); await goAway('Manage'); await waitForPage(tab, LOADED, { what: 'Manage over the call' }); await step('Manage', PAGE_OVER);
     await back(); await step('the browser\'s Back from Manage', IN_SPACE);
-    await tab.eval(`(document.querySelector('.brand-home').click(), 0)`); await step('Home', HOME);
-    await profile(); await step('Profile over Home', { ...PAGE_OVER, inSpace: false });
+    await tab.eval(`(document.querySelector('.brand-home').click(), 0)`); await goAway('Home'); await step('Home', HOME);
+    await profile({ asked: false }); await step('Profile over Home', { ...PAGE_OVER, inSpace: false });
     await back(); await step('Back from Profile over Home', HOME);
     if (await ask('app:notification', { module: 'calendar', scope: 'environment' })) throw new Error('an environment module\'s notice while Home shows is left to a page load');
     await step('an environment module\'s notice on Home', { ...PAGE_OVER, inSpace: false });
     await back(); await step('Back from that module', HOME);
     await back(); await step('the browser\'s Back from Home', IN_SPACE);
     // A project module's notice while Home shows: Home gives way and the module shows, the call kept (GitHub #2053).
-    await tab.eval(`(document.querySelector('.brand-home').click(), 0)`); await step('Home again', HOME);
+    await tab.eval(`(document.querySelector('.brand-home').click(), 0)`); await goAway('Home again'); await step('Home again', HOME);
     if (await ask('app:notification', { module: 'calendar', scope: 'space', spaceId: S.ctx.trip })) throw new Error('a project module\'s notice is left to a page load');
     await step('a project module\'s notice on Home', IN_SPACE);
-    await ask('app:open-page', { href: '/calendar', kind: 'destination' }); await step('the Calendar', PLACE);
+    await ask('app:open-page', { href: '/calendar', kind: 'destination' }); await goAway('the Calendar'); await step('the Calendar', PLACE);
     await back(); await step('the browser\'s Back from the Calendar', IN_SPACE);
 
     // The logo in the bar the moment a page opens over the space, before that page has loaded.
-    await ask('app:open-profile');
+    await ask('app:open-profile'); await goAway('Profile, then the logo');
     await tab.click('.brand-home');
     await step('the logo in a page still loading', HOME);
     await back(); await step('and Back from there', IN_SPACE);
