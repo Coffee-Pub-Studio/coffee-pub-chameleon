@@ -309,12 +309,13 @@ async function run(browser, S, size) {
     await guard('a private conversation of my own asks nothing and keeps the call, muted staying muted', async () => {
       const start = `fetch('/api/asides/invite', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ to: '${S.ctx.mia}' }) }).then((r) => r.json()).then((a) => { document.dispatchEvent(new CustomEvent('app:invite-accept', { detail: { spaceId: a.aside.id }, cancelable: true })); return a.aside.id; })`;
       await h.mute();
-      await tab.eval(start);
+      const talk = await tab.eval(start);
       await waitForPage(tab, async () => { const s = await h.state(); h.check(!s.asking, 'a private conversation asked'); return s.on && s.call !== h.home; }, { what: 'on the private conversation\'s call', timeoutMs: 12000 });
       await sleep(500); h.check((await h.state()).mic === 'off', 'muted, a private conversation opened the microphone');
       await h.enter(S.ctx.trip); await h.asking('out of a private conversation');
       const q = await h.asking('its words'); h.check(q.text.startsWith("You're on the call in a private conversation. Away,"), `from a private conversation it reads ${JSON.stringify(q.text)}`);
       await h.press('Leave the call'); await waitForPage(tab, `sessionStorage.getItem('app.space') === '${S.ctx.trip}' && document.body.classList.contains('in-space')`, { what: 'back in the first space' });
+      await tab.eval(`fetch('/api/asides/${talk}/leave', { method: 'POST' }).then((r) => r.status)`); // for good: the next width asks her again (one open invitation a pair)
       await h.again();
     });
     await tab.close(); tab = null;
