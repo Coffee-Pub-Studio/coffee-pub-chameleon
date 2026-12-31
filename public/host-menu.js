@@ -10,14 +10,14 @@
 // moves from a row to its "..." (`more`), Left back; Right or Enter on the "..." opens that row's own entries in a
 // flyout beside it, as a category's, and Left or Escape closes just that flyout.
 //
-// An item is { label, icon?, regular?, tint?, hint?, clamp?, tip?, ariaLabel?, danger?, disabled?, checked?, toggle?, radio?,
+// An item is { label, icon?, glyph?, regular?, tint?, hint?, clamp?, tip?, ariaLabel?, danger?, disabled?, checked?, toggle?, radio?,
 // keepOpen?, badge?, tag?, mark?, people?, more?, colour?, onPick }. `checked` (true or false) makes it a checkbox item that says whether it is on (a tool
 // that toggles, folded into the space bar's "..."); with `toggle: true` it is drawn as a switch instead (the same switch
 // as the Show list's) and the menu stays open as it flips, so several can be flipped in a row; with `radio: true` it is
 // one of a set, the one chosen drawn filled (no check mark: a check is only for a tick box). `keepOpen: true` keeps the menu open after a pick and draws it again (the
 // items given as a function are asked again, so what the pick changed shows). `badge` is a count shown after its
 // label; `tag` a small word after it (Default); `mark` a small accent icon after it (a favorite's heart); `people` ([{ key, name }]) the portraits of who is in it, at the row's end (the space switcher): up to four, else three and "+N", each with the person's name as its tooltip, the group named by the names. `icon` is a
-// Font Awesome name, or a whole class list (a module's own icon); `tint` colours it, one of the eight tint names (a
+// Font Awesome name, or a whole class list (a module's own icon); `glyph` is an emoji (text) drawn in the icon's place when there is no `icon`, hidden from a screen reader; `tint` colours it, one of the eight tint names (a
 // module's colour, gold for the AI), as a message's icon is. `colour` ('#rrggbb', a shared tag's) is a dot before the label, drawn
 // as a tag's dot is (window.hostColour.paintTag, the SDK's one tag look). `tip` is the row's tooltip and, when it holds the label,
 // its accessible name (a short row, "Flight", is heard as "Add a flight"); `ariaLabel` names it outright. `more` (a list of items, or a function
@@ -69,6 +69,16 @@ export function refreshHostMenu() {
 }
 
 const TINT = /^(gold|blue|green|teal|purple|red|orange|pink)$/;
+
+// An emoji (a reaction's) in the icon's place: text in the device's own emoji font, hidden from a screen reader (the row's
+// label says it). Same box as the icon: .sdk-menu-glyph in system.css.
+function glyphEl(doc, glyph) {
+  const g = doc.createElement('span');
+  g.className = 'sdk-menu-glyph';
+  g.setAttribute('aria-hidden', 'true');
+  g.textContent = String(glyph);
+  return g;
+}
 
 function iconEl(doc, icon, regular, tint) {
   const i = doc.createElement('i');
@@ -297,6 +307,7 @@ function build(trigger, items, inline) {
       b.appendChild(box);
     }
     if (item.icon) b.appendChild(iconEl(doc, item.icon, item.regular, item.tint));
+    else if (item.glyph) b.appendChild(glyphEl(doc, item.glyph));
     if (typeof item.colour === 'string' && /^#[0-9a-f]{6}$/.test(item.colour)) {
       const dot = doc.createElement('span');
       dot.className = 'sdk-chip-dot host-menu-dot';

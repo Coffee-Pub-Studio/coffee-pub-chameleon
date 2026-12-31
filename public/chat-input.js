@@ -2833,7 +2833,7 @@ export function attachChatInput({ $, api, word, openObject = null, getSpace, get
       delete el.dataset.collapsed;
     }
     $('chat-help-popup').hidden = true;
-    $('chat-emoji-popup').hidden = true;
+    document.dispatchEvent(new CustomEvent('emoji-picker-close')); // the picker (emoji-picker.js) listens
     document.dispatchEvent(new CustomEvent('chat-tools-changed'));
   }
 
@@ -2863,7 +2863,7 @@ export function attachChatInput({ $, api, word, openObject = null, getSpace, get
     e.preventDefault();
     e.stopPropagation();
     $('chat-help-popup').hidden = true;
-    $('chat-emoji-popup').hidden = true;
+    document.dispatchEvent(new CustomEvent('emoji-picker-close')); // the picker (emoji-picker.js) listens
     openPlusMenu(e.currentTarget);
   });
   // Bring in research: what is in the box, if it holds an answer; else it says where to paste one.

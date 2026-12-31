@@ -2107,9 +2107,9 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
       // nothing. The call's controls were dead after a closed pop-out (GitHub, 2026-11-13).
       win.addEventListener('pagehide', park);
       def.onWindow?.(win);
-      // Popups the chat opens (emoji, formatting help) close on a click elsewhere.
+      // Popups the chat opens (formatting help) close on a click elsewhere.
       win.document.addEventListener('click', (e) => {
-        for (const id of ['chat-help-popup', 'chat-emoji-popup', 'chat-command-menu']) {
+        for (const id of ['chat-help-popup', 'chat-command-menu']) {
           const p = win.document.getElementById(id);
           if (p && !p.hidden && !e.target.closest(`#${id}`) && !e.target.closest('#chat-help, #chat-emoji, #chat-plus')) p.hidden = true;
         }

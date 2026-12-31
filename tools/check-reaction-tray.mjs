@@ -75,9 +75,17 @@ try {
     await sleep(1200);
     return tab;
   };
-  const read = (tab) => tab.eval(`(() => ({
+  // The chat's Emoji button opens the shared picker (public/emoji-picker.js); its cells are the list. Opened, counted, closed.
+  const read = async (tab) => {
+    await tab.eval(`(() => { const b = document.getElementById('chat-emoji'); if (!b.hidden) b.click(); })()`);
+    await sleep(150);
+    const emoji = await tab.eval(`document.querySelectorAll('.sdk-emoji-picker .sdk-emoji-cell').length`);
+    await tab.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+    await sleep(100);
+    return { ...(await readTray(tab)), emoji };
+  };
+  const readTray = (tab) => tab.eval(`(() => ({
     tray: [...document.querySelectorAll('#react-tray [data-reaction]')].map((b) => b.dataset.reaction),
-    emoji: document.querySelectorAll('#chat-emoji-popup .chat-emoji-btn').length,
     toggleHidden: document.getElementById('react-toggle').hidden,
     emojiHidden: document.getElementById('chat-emoji').hidden,
   }))()`);

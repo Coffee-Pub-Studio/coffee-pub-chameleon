@@ -4557,7 +4557,7 @@ a.crumb-here:hover {
 }
 
 /* Positions each popup relative to the button that opens it, not the bar
-   as a whole -- see .chat-help-popup/.chat-emoji-popup below. */
+   as a whole -- see .chat-help-popup below. */
 .chat-format-item {
   position: relative;
   display: flex;
@@ -4578,37 +4578,6 @@ a.crumb-here:hover {
 
 .chat-help-popup code {
   font-size: var(--text-11);
-}
-
-/* Toggled by #chat-emoji. A grid of picks, placed from the button so the column cannot clip it. */
-.chat-emoji-popup {
-  position: fixed;
-  z-index: var(--z-menu);
-  display: grid;
-  grid-template-columns: repeat(6, 32px);
-  gap: 2px;
-  width: max-content;
-  max-height: min(260px, 50vh);
-  overflow-x: hidden;
-  overflow-y: auto;
-}
-
-.chat-emoji-btn {
-  border: none;
-  background: none;
-  border-radius: var(--radius-small);
-  font-size: var(--text-18);
-  line-height: var(--leading-body);
-  cursor: pointer;
-}
-
-.chat-emoji-popup[hidden],
-.chat-help-popup[hidden] {
-  display: none;
-}
-
-.chat-emoji-btn:hover {
-  background: var(--menu-hover);
 }
 
 .chat form {
