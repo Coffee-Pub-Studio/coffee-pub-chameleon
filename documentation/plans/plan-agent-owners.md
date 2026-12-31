@@ -8,7 +8,7 @@ security change and content-manager documents it and changes the Names entry in 
 
 **Status:** decided by Thomas, 2026-12-04 (four decisions), 2026-12-05 ("Use onBehalfOf, build before the freeze") and
 2026-12-20 (the name, who may connect, where a member manages their agents, and "Update the plan, then build", a try build
-now). The rest are small choices taken at the planner's lean (below). Nothing is built. The request, Thomas, 2026-12-04: every
+now) and 2026-12-31 (decisions 22 and 23: Off stops new agents; set-up credentials end with their maker). The rest are small choices taken at the planner's lean (below). Nothing is built. The request, Thomas, 2026-12-04: every
 member will attach their own tools, and "when I have my agent do something, it is doing so on behalf of me... not just on its
 own"; there should be alignment between "Thomas", "Thomas's Claude" and "Thomas's ChatGPT". On 2026-12-20, seeing the Connect
 screen: "I assume every member who connects an agent will get this screen... Should the name get the user appended to it? ...
@@ -157,7 +157,7 @@ Taken under the rule for small choices, written down, and Thomas can change any 
     agent there, an owner's too, at once; the memberships stay, so turning it back restores them.
 14. **A member's connection lasts at most 90 days; "a year" and "never" stay for owners and the admin.** Members choose 30, 60
     or 90 days.
-15. **What owners and the admin do to another person's agent.** They see it, turn it off and on, revoke its token or connection,
+15. **What owners and the admin do to another person's agent.** They see it, turn it off and on (Off also stops that person making new agents, decision 22), revoke its token or connection,
     delete it, read its log and set its limits ([plan-agent-limits](plan-agent-limits.md)). They never make a token for it, so
     they never hold another person's token, and they never make an agent in another person's name (decision 7, "for
     themselves"). A member cannot change their own agent's limits.
@@ -166,7 +166,7 @@ Taken under the rule for small choices, written down, and Thomas can change any 
     who becomes a guest loses theirs.
 17. **The agreement gate follows the person.** An ordinary agent is refused while its person has not agreed to the current terms
     and NDA (plan-agent-access's recorded "smaller fix", with `onBehalfOf` for `madeBy`). The set-up agent is as today.
-18. **The set-up agent is not changed.** Still made by an owner or the admin, tied to nobody, its own row in Manage > Users,
+18. **The set-up agent is not changed.** Still made by an owner or the admin, belonging to nobody (its credentials end with their maker, decision 23), its own row in Manage > Users,
     "Claude (set-up agent)", never on Profile > Agents. Decisions 6, 7 and 9 are about ordinary agents.
 19. **Everyone in a space sees which agents work there** (taken 2026-12-05 so the build was not held up). A person whose agent
     works in the space carries a small mark in the space's People list ("Claude works here for Thomas"), not in the
@@ -180,6 +180,18 @@ Taken under the rule for small choices, written down, and Thomas can change any 
 21. **Chat keeps its typed name as posted, and draws the owner part live.** A message keeps `who` as posted, as a person's
     messages do today; the owner part comes from the agent's `onBehalfOf` when the message is read, so a person's rename shows
     on all their agent's messages, and an agent's own rename does not change old ones.
+
+Thomas, 2026-12-31, answering two questions by clickable options; each took the planner's lean.
+
+22. **An owner's Off on a person's agents also stops that person making or connecting new agents.** While an owner or the admin
+    has turned a person's agents off, that person can't make an agent, mint a token or connect an app until an owner or the
+    admin turns them on again. Reason: otherwise Off is undone by connecting a new agent. Not chosen: Off stops only the agents
+    that exist.
+23. **Set-up agents end with their maker's sign-in.** Each set-up token and each set-up connection records the person who made
+    it, on the token or connection itself, in one new stored key, `madeBy`. When that person's password or personal link changes,
+    or they are removed, the set-up tokens and connections they made end. The set-up agent itself stays and belongs to nobody
+    (decision 18 stands); any owner connects it again. Reason: a credential should not outlive the sign-in that made it. Not
+    chosen: leaving the set-up credentials alive when their maker's sign-in changes.
 
 ## The contract
 
@@ -195,6 +207,13 @@ Taken under the rule for small choices, written down, and Thomas can change any 
 - Deleting a person deletes their agents, the tokens and their sign-in connections
   ([architecture-agent-access](../architecture/architecture-agent-access.md), "Deleting"). Making a guest of a person does the
   same.
+- Off on a person's agents (decision 22): while it is set, `POST /api/users { agent: true }`, `POST /api/users/:key/token` and
+  `approveConnection` for that person are refused 403 "Your agents are off. Ask an owner to turn them on." Turning them on lifts
+  it. It is a stored mark on the person, set and lifted only by an owner or the admin.
+- `madeBy` (decision 23): the key of the person who made a set-up token or connection, stored on the token or connection record
+  (`server/tokens.js`, `server/oauth.js`). A password change, a personal-link change or removing a person ends every set-up token
+  and connection whose `madeBy` is that person, in the same step that ends their own sessions. The set-up agent's record is not
+  touched and has no maker; any owner or the admin connects it again.
 - `AGENTS_PER_PERSON` (default 5) bounds how many ordinary agents one person has. Making one more is refused 409 "You have
   connected as many agents as you can. Delete one first."
 
@@ -326,7 +345,8 @@ token.
 
 Each step is core and a try build. Sizes are S (an hour or two), M (a day), L (more than a day).
 
-1. **The account, the name and who may connect (server-development, larger model; security; L).** `onBehalfOf` in
+1. **The account, the name and who may connect (server-development, larger model; security; L).** The hold of decision 22 on the
+   person, and `madeBy` with the endings of decision 23. `onBehalfOf` in
    `sanitizeUser` and `addAgent`, the cascades on delete and on becoming a guest, `AGENTS_PER_PERSON`, `mayManageAgent` on the
    routes above (a member acts on their own agents only; a manager never makes another person's token), the 90-day rule, the name
    rule (the one server helper, the number, the person-name refusal), `mayApprove`, `connectFacts` and `approveConnection` for any
@@ -370,6 +390,10 @@ server (see plan-mcp-oauth, Verify). This plan needs no LiveKit call. The rest i
   gone, and a call with the old token is 401.
 - `agentsOff` stops every ordinary agent in the space, an owner's too, the page shows its lines, and turning it back restores
   the memberships.
+- Off on a person's agents: their existing agents are refused, and so are a new agent, a new token and a new connection (403),
+  until an owner or the admin turns them on; a member can't lift it.
+- A set-up token and a set-up connection each carry `madeBy`; their maker changing password or personal link, or being removed,
+  ends them, and the set-up agent stays and can be connected again by an owner. Another person's set-up credentials are not ended.
 - The cap; a member's lifetime refused above 90 days; a member cannot change limits or approve an ask for an object they cannot
   delete.
 - The Lobby is never an agent's space, and Set up lists no ordinary agent as a member.
@@ -388,7 +412,9 @@ server (see plan-mcp-oauth, Verify). This plan needs no LiveKit call. The rest i
    through, so the ask names the object and the reason as the agent's words.
 5. **A token shared or left behind.** The person revokes it; an owner or the admin can turn it off or revoke it; a member's
    lifetime is at most 90 days, with the warning before it ends.
-6. **Many more agents.** Every member may now connect; the cap and each agent's own limits bound the load.
+6. **A person's Off undone by a new agent, or a set-up credential outliving its maker.** Bounded by decisions 22 and 23; step 1's
+   check covers each route that makes a token or a connection.
+7. **Many more agents.** Every member may now connect; the cap and each agent's own limits bound the load.
 
 ## What is not decided
 

@@ -61,7 +61,7 @@ function seededApp(secrets = strong) {
     users: [
       {
         key: 'ownerkey', login: 'owner', displayName: 'Owner', role: 'owner', passwordHash: `scrypt$${hex(16)}`, linkToken: token(24), mfa,
-        images: { profile: 'profile.png' }, player: {}, callPrefs: { gain: 120 }, agentLimits: { reads: { perDay: 500 } }, themeMode: 'light', theme: 'strong-coffee', colorGrid: [{ color: '#d62828', opacity: 100 }], colorRecent: [{ color: '#d62828', opacity: 100 }], createdAt: '2026-01-01T00:00:00.000Z',
+        images: { profile: 'profile.png' }, player: {}, callPrefs: { gain: 120 }, agentLimits: { reads: { perDay: 500 } }, agentsOff: true, themeMode: 'light', theme: 'strong-coffee', colorGrid: [{ color: '#d62828', opacity: 100 }], colorRecent: [{ color: '#d62828', opacity: 100 }], createdAt: '2026-01-01T00:00:00.000Z',
         calendarFeed: feed(),
         externalCalendars: [{ id: 'cal1', name: 'Work', url: `aesgcm$${hex(24)}`, readAt: null, error: null }],
         // What they agreed to (server/agreements.js): left out of the copy, so everyone is asked again after a restore of it.
@@ -182,7 +182,7 @@ test('the copy carries only allowed fields, keeps each of them as it is, and non
   assert.equal(back.users.find((u) => u.key === 'demoper1').demo, true, 'a demo person stays marked in the copy');
   assert.deepEqual(['agent', 'kind', 'off', 'chatPost'].map((f) => back.users.find((u) => u.key === 'agentkey')[f]), [true, 'setup', true, undefined], 'an agent stays an agent of its kind and turned off in the copy, with no chatPost');
   assert.deepEqual([back.users.find((u) => u.key === 'agentown').agent, back.users.find((u) => u.key === 'agentown').onBehalfOf], [true, 'ownerkey'], 'an ordinary agent stays its person\'s in the copy');
-  assert.deepEqual([back.users.find((u) => u.key === 'agentown').offByOwner, back.users[0].agentLimits], [true, { reads: { perDay: 500 } }], 'an owner\'s Off and the limits too');
+  assert.deepEqual([back.users.find((u) => u.key === 'agentown').offByOwner, back.users[0].agentLimits, back.users[0].agentsOff], [true, { reads: { perDay: 500 } }, true], 'an owner\'s Off and the limits too');
   assert.equal(back.spaces.find((x) => x.id === 'trip01').madeBy, 'agentkey', 'the set-up agent\'s mark survives a copy');
   assert.ok(copy.users.every((u) => !('chatPost' in u)), 'no chatPost in the copy');
   assert.deepEqual(copy.settings.roles, { member: { chat: false }, agent: { chat: true, agentMembers: false }, setup: { agentMakeSpaces: true } }, 'the agent columns are in the copy');

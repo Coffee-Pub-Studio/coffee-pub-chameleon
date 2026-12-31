@@ -13,7 +13,8 @@
 // stored (a token this random gains nothing from a slow hash). An agent record is
 // { id, kind, user, hash, createdAt, lifetime, expiresAt, lastUsedAt, lastAddress }; `lifetime` is the owner's choice (a
 // key of LIFETIMES) and `expiresAt` its end, null for "never"; `id` is random and names the token in the agent's log,
-// never the token itself. A connection is { id, kind, user, client, app, returnsTo, resource, scope, allowedBy, createdAt,
+// never the token itself. A set-up agent's token or connection also has `madeBy`, the key of the person who made it: it ends with
+// their sign-in (plan-agent-owners.md, decision 23), since the agent belongs to nobody. A connection is { id, kind, user, client, app, returnsTo, resource, scope, allowedBy, createdAt,
 // lifetime, expiresAt, lastUsedAt, lastAddress }; its id names it in the log. An access or refresh record is
 // { id, kind, user, connection, client, resource, hash, createdAt, expiresAt } (and `endedAt` for a refresh token).
 // One way in per agent (plan-mcp-oauth.md, decision 5): a pasted token or one connection, each ending the other.
@@ -92,6 +93,7 @@ class Tokens {
         continue;
       }
       if (t.kind === 'agent' && !HASH_RE.test(String(t.hash))) continue;
+      if (t.madeBy !== undefined && !KEY_RE.test(String(t.madeBy))) continue;
       if (t.kind === 'connection' && (!CLIENT_RE.test(String(t.client)) || !shortText(t.app, 60) || !shortText(t.returnsTo, 2000) || !shortText(t.resource, 300) || !shortText(t.scope, 100) || !KEY_RE.test(String(t.allowedBy)))) continue;
       // A record from before the owner could choose has no lifetime: it was made for 30 days.
       const lifetime = t.lifetime === undefined ? DEFAULT_LIFETIME : t.lifetime;
@@ -107,7 +109,7 @@ class Tokens {
         const life = Date.parse(t.expiresAt) - Date.parse(t.cutAt || t.createdAt);
         if (!(life > 0 && life <= days * 86400000)) continue;
       }
-      const common = { id: t.id, kind: t.kind, user: t.user, createdAt: t.createdAt, ...(t.cutAt ? { cutAt: t.cutAt } : {}), lifetime, expiresAt: t.expiresAt, lastUsedAt: isTime(t.lastUsedAt) ? t.lastUsedAt : null, lastAddress: addressOf(t.lastAddress) };
+      const common = { id: t.id, kind: t.kind, user: t.user, createdAt: t.createdAt, ...(t.cutAt ? { cutAt: t.cutAt } : {}), lifetime, expiresAt: t.expiresAt, ...(t.madeBy ? { madeBy: t.madeBy } : {}), lastUsedAt: isTime(t.lastUsedAt) ? t.lastUsedAt : null, lastAddress: addressOf(t.lastAddress) };
       ways.push(t.kind === 'agent'
         ? { ...common, hash: t.hash }
         : { ...common, client: t.client, app: t.app, returnsTo: t.returnsTo, resource: t.resource, scope: t.scope, allowedBy: t.allowedBy });
@@ -142,11 +144,11 @@ class Tokens {
 
   // A new token for `user` of `kind`, ending any earlier one: { token, record }. The token is in the answer only.
   // `lifetime` is a key of LIFETIMES (the route checks the owner's word first).
-  // Making one ends the agent's connection too (one way in per agent).
-  make(user, kind = 'agent', lifetime = DEFAULT_LIFETIME) {
+  // Making one ends the agent's connection too (one way in per agent). `madeBy`: who made it, for a set-up agent's.
+  make(user, kind = 'agent', lifetime = DEFAULT_LIFETIME, { madeBy = null } = {}) {
     if (!Object.hasOwn(LIFETIMES, lifetime)) throw new Error(`unknown token lifetime ${lifetime}`);
     if (kind !== 'agent') throw new Error(`unknown token kind ${kind}`);
-    if (!KEY_RE.test(String(user))) throw new Error('a token is made for an account key');
+    if (!KEY_RE.test(String(user)) || (madeBy !== null && !KEY_RE.test(String(madeBy)))) throw new Error('a token is made for an account key');
     const token = `${PREFIXES[kind]}${crypto.randomBytes(32).toString('base64url')}`;
     const at = this.now();
     const record = {
@@ -157,6 +159,7 @@ class Tokens {
       createdAt: new Date(at).toISOString(),
       lifetime,
       expiresAt: LIFETIMES[lifetime] === null ? null : new Date(at + LIFETIMES[lifetime] * 86400000).toISOString(),
+      ...(madeBy ? { madeBy } : {}),
       lastUsedAt: null,
       lastAddress: null,
     };
@@ -166,10 +169,10 @@ class Tokens {
   }
 
   // A new sign-in connection for agent `user` (plan-mcp-oauth.md), ending its pasted token and any earlier connection:
-  // the connection record. It holds no token yet: the app's code is exchanged for its first pair (issue).
-  connect(user, { client, app, returnsTo, resource, scope, allowedBy, lifetime = DEFAULT_LIFETIME }) {
+  // the connection record (`madeBy` as in make). It holds no token yet: the app's code is exchanged for its first pair (issue).
+  connect(user, { client, app, returnsTo, resource, scope, allowedBy, lifetime = DEFAULT_LIFETIME, madeBy = null }) {
     if (!Object.hasOwn(LIFETIMES, lifetime)) throw new Error(`unknown token lifetime ${lifetime}`);
-    if (!KEY_RE.test(String(user)) || !KEY_RE.test(String(allowedBy))) throw new Error('a connection is made for an account key');
+    if (!KEY_RE.test(String(user)) || !KEY_RE.test(String(allowedBy)) || (madeBy !== null && !KEY_RE.test(String(madeBy)))) throw new Error('a connection is made for an account key');
     if (!CLIENT_RE.test(String(client)) || !shortText(app, 60) || !shortText(returnsTo, 2000) || !shortText(resource, 300) || !shortText(scope, 100)) throw new Error('a connection needs its client, app, return address, resource and scope');
     const at = this.now();
     const record = {
@@ -185,6 +188,7 @@ class Tokens {
       createdAt: new Date(at).toISOString(),
       lifetime,
       expiresAt: LIFETIMES[lifetime] === null ? null : new Date(at + LIFETIMES[lifetime] * 86400000).toISOString(),
+      ...(madeBy ? { madeBy } : {}),
       lastUsedAt: null,
       lastAddress: null,
     };
@@ -243,6 +247,11 @@ class Tokens {
   // The agent's one way in, live or past its end: its pasted token's record or its connection, else null.
   wayInOf(user) {
     return this.list.find((t) => (t.kind === 'agent' || t.kind === 'connection') && t.user === user) || null;
+  }
+
+  // The agents whose way in this person made (`madeBy`): the set-up agents'.
+  agentsMadeBy(person) {
+    return person ? this.list.filter((t) => t.madeBy === person).map((t) => t.user) : [];
   }
 
   // The connections of one client (live or past their end).

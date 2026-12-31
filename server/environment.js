@@ -204,13 +204,20 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
   const agentRecords = new AgentRecords(dataDir, { log, whoseAgent: (key) => store.whoseAgent(key) });
   // Ends every token and connection of this person's agents, and what waits for an answer: with their own way in (a password, a
   // personal link). The agents stay, and are connected again. `by`: the key of who did it, null for the server itself.
+  // So do the set-up agents' tokens and connections this person made (plan-agent-owners.md, decision 23).
   function endAgentsWaysIn(person, by = null) {
-    for (const agent of store.agentsOf(person)) {
-      const connection = tokens.of(agent.key, 'connection');
-      tokens.revoke(agent.key);
-      if (connection) agentLog.write({ agent: connection.user, token: connection.id, event: 'ended', app: connection.app, by, kind: null });
-      agentRecords.expire((a) => a.agent === agent.key);
-    }
+    for (const agent of store.agentsOf(person)) endWayIn(agent.key, by);
+    endSetupWaysIn(person, by);
+  }
+  // Ends the set-up agents' tokens and connections this person made: with their sign-in, or with their account.
+  function endSetupWaysIn(person, by = null) {
+    for (const agent of tokens.agentsMadeBy(person)) endWayIn(agent, by);
+  }
+  function endWayIn(agent, by) {
+    const connection = tokens.of(agent, 'connection');
+    tokens.revoke(agent);
+    if (connection) agentLog.write({ agent, token: connection.id, event: 'ended', app: connection.app, by, kind: null });
+    agentRecords.expire((a) => a.agent === agent);
   }
 
   if (admin) {
@@ -442,7 +449,7 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
     store, modules, moduleData, moduleHolds, moduleHooks, chatHistory, attention, facts, visits, tags, comments, moduleLinks, moduleBus, moduleSettings, ai, moduleUploads, vault, pageLinks, bookingPages, bookings,
     geocodeCache, regionCutJobs, moduleLimits, limiter, live, liveEvents, moduleLive, invites, inviteEvents, themeEvents, moduleEvents, chatPictures, chatPosts, chatPreviewsAsked, iconSvgs,
     moduleActivity, noteActivity, saveActivity, externalCalendars, guestAgreements, accessRequests, accessAddresses, guestRegister, guestLimits, newGuestSessions,
-    tokens, agentLog, agentRecords, agentsMade, endAgentsWaysIn, issuePulls, serverLog,
+    tokens, agentLog, agentRecords, agentsMade, endAgentsWaysIn, endSetupWaysIn, issuePulls, serverLog,
   };
 }
 

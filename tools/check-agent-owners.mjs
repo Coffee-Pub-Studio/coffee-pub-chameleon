@@ -17,7 +17,8 @@
  *     where it is; it works only where its person is a member who may enter; `agentsOff` stops every ordinary agent in a space;
  *     its person answers its asks and undoes its changes, only what they could do themselves, and sees nobody else's agent's;
  *     Chat, `me` and the MCP text say whose agent it is; it waits for its person to agree to the terms;
- *   - what an owner turned off stays off; an owner's limits and the day's count are the person's; a password reset ends the tokens;
+ *   - what an owner turned off stays off, and its person makes no agent, token or connection until an owner or the admin lets them;
+ *     a set-up agent's token or connection ends with the password, link or account of who made it, and the agent stays; an owner's limits and the day's count are the person's; a password reset ends the tokens;
  *   - what the pages need: `GET /api/me` says whether agents are on and the cap; Set up's read lists the agents placed in that
  *     space, to its moderator too, with nothing else of them; an agent deleted while its request waits still leaves its name;
  *   - the independent read: deleting an agent hides nothing it did; presence, names, an ex-owner's tokens, a space left, the bell;
@@ -175,9 +176,9 @@ await test('AGENTS_PER_PERSON: 5 unless a whole number above 0, at most 100, wit
   assert.deepEqual([undefined, '', '3', '100', '101', '0', '-1', '2.5', 'many'].map(read), [[5, 0], [5, 0], [3, 0], [100, 0], [100, 1], [5, 1], [5, 1], [5, 1], [5, 1]]);
 });
 
-// An app's sign-in at another server, up to the approval page as `cookie` sees it: { id, view }.
-async function approvalOf(server, cookie, whole = false, host = undefined) {
-  const app = ok(await call(server, 'POST', '/oauth/register', { host, body: { client_name: 'Claude', redirect_uris: ['https://app.example/cb'], token_endpoint_auth_method: 'none' } }), 'registered', 201);
+// An app's sign-in at another server, up to the approval page as `cookie` sees it: { id, view }. `known`: an app registered before (only so many register in an hour).
+async function approvalOf(server, cookie, whole = false, host = undefined, known = null) {
+  const app = known || ok(await call(server, 'POST', '/oauth/register', { host, body: { client_name: 'Claude', redirect_uris: ['https://app.example/cb'], token_endpoint_auth_method: 'none' } }), 'registered', 201);
   const verifier = crypto.randomBytes(32).toString('base64url');
   const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
   const r = await call(server, 'GET', `/oauth/authorize?${new URLSearchParams({ response_type: 'code', client_id: app.client_id, code_challenge: challenge, code_challenge_method: 'S256' })}`, { host });
@@ -1052,6 +1053,152 @@ try {
       assert.equal(ok(await by('olga', 'PATCH', `/api/users/${own.key}`, { off: true }), 'an owner\'s own').user.offByOwner, undefined);
       await off('olga', true);
       ok(await by('olga', 'DELETE', url), 'an owner deletes it');
+      ok(await by('olga', 'PATCH', `/api/users/${P.bob}`, { agentsOff: false }), 'and lets him connect again');
+    });
+    await test('an owner\'s Off is the person\'s: no new agent, token or connection of theirs until an owner or the admin lets them', async () => {
+      const HELD = 'An owner turned off an agent of yours. Only owners and the admin can let you connect one again.';
+      const rob = ok(await by('admin', 'POST', '/api/users', { login: 'rob', displayName: 'Rob', password: 'rob-password-1' }), 'Rob', 201).user.key;
+      J.rob = await signIn(srv, 'rob', 'rob-password-1');
+      const stopped = await agentOf('rob', null, 'Stopped');
+      const second = await agentOf('rob', null, 'Second');
+      const idle = ok(await by('rob', 'POST', '/api/users', { agent: true, displayName: 'Idle' }), 'one not connected', 201).user;
+      const off = async (who, key, value) => ok(await by(who, 'PATCH', `/api/users/${key}`, { off: value }), `${who}: off ${value}`).user;
+      const count = async () => ok(await by('admin', 'GET', `/api/users/${rob}`), 'Rob').user.agents.length;
+      const approve = async (choice) => { const s = await approvalOf(srv, J.rob, false, undefined, app); return by('rob', 'POST', `/api/oauth/requests/${s.id}/allow`, { form: s.view.form, spaces: [], ...choice }); };
+      const { app } = await approvalOf(srv, J.rob, true);
+      const held = async (what) => {
+        const before = await count();
+        refused(await by('rob', 'POST', '/api/users', { agent: true }), 409, HELD, `${what}: a new agent`);
+        refused(await approve({ agent: 'new', name: 'App' }), 409, HELD, `${what}: a new agent by the approval page`);
+        refused(await approve({ agent: idle.key }), 409, HELD, `${what}: an app for one he has`);
+        refused(await by('rob', 'POST', `/api/users/${idle.key}/token`, {}), 409, HELD, `${what}: a token for one he has`);
+        assert.equal(await count(), before, `${what}: none made`);
+        assert.equal(ok(await by('rob', 'GET', '/api/me'), 'me').user.agentsOff, true, `${what}: his pages can say so`);
+      };
+      const free = async (what) => {
+        const { key } = ok(await by('rob', 'POST', '/api/users', { agent: true }), `${what}: a new agent`, 201).user;
+        ok(await by('rob', 'POST', `/api/users/${key}/token`, {}), `${what}: its token`, 201);
+        ok(await by('rob', 'DELETE', `/api/users/${key}`), 'deleted');
+        assert.ok(!('agentsOff' in ok(await by('rob', 'GET', '/api/me'), 'me').user), `${what}: nothing said`);
+      };
+      await off('rob', stopped.key, true);
+      await free('his own off');
+      for (const who of ['olga', 'admin']) {
+        await off(who, stopped.key, true);
+        await held(`off by ${who}`);
+        ok(await ag(second, 'GET', '/api/agent/me'), 'one that is on goes on');
+        await off('rob', second.key, true);
+        await off('rob', second.key, false);
+        await held('his own off and on of another');
+        await off(who, stopped.key, false);
+        await free(`on by ${who}`);
+      }
+      // Two turned off: until the last of them is on. It is kept over a restart.
+      await off('olga', stopped.key, true);
+      await off('olga', second.key, true);
+      await off('olga', stopped.key, false);
+      await srv.stop(); srv = await startServer(dir, env);
+      await held('one of two still off');
+      // Gone with the agent: no; only an owner or the admin lifts it, and what is off stays off.
+      ok(await by('olga', 'DELETE', `/api/users/${second.key}`), 'an owner deletes it');
+      await held('the agent deleted');
+      await off('rob', stopped.key, true);
+      await off('rob', stopped.key, false);
+      await held('his own off and on once it is gone');
+      const me = `/api/users/${rob}`;
+      refused(await by('rob', 'PATCH', me, { agentsOff: false }), 403, null, 'not himself');
+      refused(await by('rob', 'PATCH', `/api/users/${stopped.key}`, { agentsOff: false }), 403, null, 'nor on his agent');
+      refused(await by('mod', 'PATCH', me, { agentsOff: false }), 403, null, 'nor a moderator');
+      refused(await ag(stopped, 'PATCH', me, { agentsOff: false }), 403, CANT, 'nor his agent');
+      for (const bad of [true, 'no', null, 0]) refused(await by('olga', 'PATCH', me, { agentsOff: bad }), 400, "agentsOff can only be false. Turn an agent off to stop its person's agents.", String(bad));
+      refused(await by('olga', 'PATCH', `/api/users/${stopped.key}`, { agentsOff: false }), 400, 'agentsOff is for a person. Send off for an agent.', 'on an agent');
+      await held('still');
+      // Told to him and to owners; nobody else, and nobody else is held or learns it from a refusal.
+      assert.equal(ok(await by('olga', 'GET', me), 'an owner').user.agentsOff, true);
+      refused(await by('ana', 'POST', `/api/users/${idle.key}/token`, {}), 404, NOT_THERE, 'someone else');
+      refused(await by('olga', 'POST', `/api/users/${idle.key}/token`, {}), 403, NOT_YOUR_TOKEN, 'an owner');
+      const theirs = await agentOf('ana', null, 'Unheld');
+      ok(await by('ana', 'DELETE', `/api/users/${theirs.key}`), 'Ana makes hers');
+      // An owner is held by nobody's Off, and is again as a member.
+      ok(await by('admin', 'PATCH', me, { role: 'owner' }), 'an owner now');
+      await free('as an owner');
+      ok(await by('admin', 'PATCH', me, { role: 'member' }), 'a member again');
+      await held('a member again');
+      await off('olga', stopped.key, true);
+      assert.ok(!('agentsOff' in ok(await by('olga', 'PATCH', me, { agentsOff: false }), 'an owner lets him').user));
+      await free('let');
+      refused(await by('rob', 'PATCH', `/api/users/${stopped.key}`, { off: false }), 403, null, 'what is off stays off');
+      ok(await by('admin', 'DELETE', me), 'Rob goes');
+    });
+    await test('a set-up agent\'s token or connection ends with its maker\'s password, link or account; the agent stays, and nobody else\'s ends', async () => {
+      const oz = ok(await by('admin', 'POST', '/api/users', { login: 'oz', displayName: 'Oz', password: 'oz-password-1', role: 'owner' }), 'Oz', 201).user.key;
+      J.oz = await signIn(srv, 'oz', 'oz-password-1');
+      const mint = async (who, key) => ({ token: ok(await by(who, 'POST', `/api/users/${key}/token`, {}), `${who}'s token`, 201).token });
+      const setup = async (who, name) => ok(await by(who, 'POST', '/api/users', { agent: true, kind: 'setup', displayName: name }), name, 201).user.key;
+      const connectAs = async (who, key) => {
+        const s = await approvalOf(srv, J[who], true);
+        const yes = ok(await by(who, 'POST', `/api/oauth/requests/${s.id}/allow`, { form: s.view.form, agent: key }), 'an app');
+        const code = new URL(yes.redirect).searchParams.get('code');
+        const pair = ok(await call(srv, 'POST', '/oauth/token', { form: { client_id: s.app.client_id, grant_type: 'authorization_code', code, redirect_uri: 'https://app.example/cb', code_verifier: s.verifier } }), 'its tokens');
+        return { token: pair.access_token, renew: () => call(srv, 'POST', '/oauth/token', { form: { client_id: s.app.client_id, grant_type: 'refresh_token', refresh_token: pair.refresh_token } }) };
+      };
+      const uses = (x) => (x.renew ? ag(x, 'POST', '/mcp', { jsonrpc: '2.0', id: 1, method: 'ping' }) : ag(x, 'GET', '/api/agent/me'));
+      const [byToken, byApp, others, taken] = [await setup('oz', 'ByToken'), await setup('olga', 'ByApp'), await setup('oz', 'Others'), await setup('oz', 'Taken')];
+      const fresh = async () => [await mint('oz', byToken), await connectAs('oz', byApp)];
+      const rest = [await mint('olga', others)];
+      await mint('oz', taken);
+      rest.push(await mint('olga', taken)); // connected again by another owner: that one is hers
+      const records = () => JSON.parse(fs.readFileSync(path.join(dir, 'tokens.json'), 'utf8')).tokens;
+      const goOn = async (what) => { for (const x of rest) ok(await uses(x), `${what}: another owner's goes on`); };
+      const ended = async (own, what) => {
+        for (const x of own) assert.equal((await uses(x)).status, 401, `${what}: ended`);
+        assert.equal((await own[1].renew()).status, 400, `${what}: nor does the app renew`);
+        assert.ok(!records().some((t) => t.user === byToken || t.user === byApp), `${what}: nothing kept`);
+        for (const key of [byToken, byApp]) assert.deepEqual([ok(await by('olga', 'GET', `/api/users/${key}`), 'the agent stays').user].map((u) => [u.kind, u.off, u.wayIn]), [['setup', false, null]], what);
+        await goOn(what);
+      };
+      let own = await fresh();
+      assert.deepEqual(records().filter((t) => t.user === byToken || t.user === byApp).filter((t) => t.kind === 'agent' || t.kind === 'connection').map((t) => t.madeBy), [oz, oz], 'who made it is kept on it');
+      assert.ok(records().filter((t) => t.kind === 'agent' && ![byToken, others, taken].includes(t.user)).every((t) => !('madeBy' in t)), 'and on no ordinary agent\'s');
+      ok(await by('olga', 'PATCH', `/api/users/${oz}`, { displayName: 'Ozzy' }), 'a change that is not the password');
+      for (const x of own) ok(await uses(x), 'ends nothing');
+      await srv.stop(); srv = await startServer(dir, env);
+      ok(await uses(own[0]), 'nor does a restart');
+      assert.deepEqual(records().filter((t) => t.madeBy === oz).length, 2, 'who made it is read back');
+      own = await fresh(); // the app again: its sign-in names the address, whose port a restart here changes
+      for (const x of own) ok(await uses(x), 'both work');
+      ok(await by('olga', 'PATCH', `/api/users/${oz}`, { password: 'oz-password-2' }), 'a new password');
+      await ended(own, 'a new password');
+      const log = ok(await by('olga', 'GET', `/api/users/${byApp}/agent-log`), 'its log');
+      assert.ok(JSON.stringify(log).includes('"ended"'), 'its log says the app ended');
+      J.oz = await signIn(srv, 'oz', 'oz-password-2');
+      own = await fresh();
+      const { link } = ok(await by('olga', 'POST', `/api/users/${oz}/link`, {}), 'a link').user;
+      await ended(own, 'a new link');
+      const r = await call(srv, 'GET', new URL(link).pathname);
+      J.oz = [r.headers['set-cookie'] || []].flat().map((c) => c.split(';')[0]).join('; ');
+      own = await fresh();
+      ok(await by('olga', 'DELETE', `/api/users/${oz}/link`), 'no link');
+      await ended(own, 'the link taken away');
+      J.oz = await signIn(srv, 'oz', 'oz-password-2');
+      own = await fresh();
+      ok(await by('olga', 'DELETE', `/api/users/${oz}`), 'Oz goes');
+      await ended(own, 'the account gone');
+      // Any owner connects it again. A record from before this has no maker, and is left; one with a made-up maker is not read.
+      rest.push(await mint('olga', byToken));
+      await goOn('connected again');
+      await srv.stop();
+      const file = path.join(dir, 'tokens.json');
+      const kept = JSON.parse(fs.readFileSync(file, 'utf8'));
+      for (const t of kept.tokens) { if (t.user === others) delete t.madeBy; if (t.user === taken) t.madeBy = '../x'; }
+      fs.writeFileSync(file, JSON.stringify(kept));
+      srv = await startServer(dir, env);
+      refused(await uses(rest[1]), 401, INVALID, 'a made-up maker');
+      ok(await by('admin', 'PATCH', `/api/users/${P.olga}`, { password: 'olga-password-2' }), 'Olga\'s new password');
+      J.olga = await signIn(srv, 'olga', 'olga-password-2');
+      refused(await uses(rest[2]), 401, INVALID, 'hers ends');
+      ok(await uses(rest[0]), 'one with no maker is left');
+      for (const key of [byToken, byApp, others, taken]) ok(await by('olga', 'DELETE', `/api/users/${key}`), 'deleted');
     });
 
     await test('an owner\'s limits and the day\'s count are the person\'s: a second agent shares them, a remade one starts under them', async () => {
@@ -1189,10 +1336,14 @@ try {
     await test('a new ADMIN_PASSWORD ends the admin\'s agents\' tokens, the same one doesn\'t', async () => {
       const a = await agentOf('admin', null, 'Admins');
       const other = await agentOf('mod', null, 'Mods');
+      const maker = ok(await by('admin', 'POST', '/api/users', { agent: true, kind: 'setup' }), 'a set-up agent', 201).user.key;
+      const builder = { token: ok(await by('admin', 'POST', `/api/users/${maker}/token`, {}), 'its token', 201).token };
       await srv.stop(); srv = await startServer(dir, env);
+      ok(await ag(builder, 'GET', '/api/agent/me'), 'the set-up agent goes on too');
       ok(await ag(a, 'GET', '/api/agent/me'), 'the same password');
       await srv.stop(); srv = await startServer(dir, { ...env, ADMIN_PASSWORD: 'admin-password-2' });
       refused(await ag(a, 'GET', '/api/agent/me'), 401, INVALID, 'a new one');
+      refused(await ag(builder, 'GET', '/api/agent/me'), 401, INVALID, 'the set-up agent\'s, which the admin made');
       ok(await ag(other, 'GET', '/api/agent/me'), 'someone else\'s goes on');
       await srv.stop(); srv = await startServer(dir, { ...env, ADMIN_LOGIN: 'mod', ADMIN_PASSWORD: 'mod-password-1' });
       ok(await ag(other, 'GET', '/api/agent/me'), 'made the admin with the password they had');
@@ -1259,8 +1410,13 @@ try {
     const vices = ok(await call(hosted, 'POST', '/api/users', { host: 'acme', cookie: viceAt, body: { agent: true } }), 'theirs', 201).user;
     const viceToken = ok(await call(hosted, 'POST', `/api/users/${vices.key}/token`, { host: 'acme', cookie: viceAt, body: {} }), 'its token', 201).token;
     ok(await call(hosted, 'GET', '/api/agent/me', { host: 'acme', token: viceToken }), 'works');
+    ok(await call(hosted, 'PATCH', '/api/settings', { host: 'acme', cookie: H.acme.owner, body: { setupAgents: true } }), 'set-up agents at acme');
+    const setupOf = async (cookie) => { const { key } = ok(await call(hosted, 'POST', '/api/users', { host: 'acme', cookie, body: { agent: true, kind: 'setup' } }), 'a set-up agent', 201).user; return ok(await call(hosted, 'POST', `/api/users/${key}/token`, { host: 'acme', cookie, body: {} }), 'its token', 201).token; };
+    const [viceSetup, ownerSetup] = [await setupOf(viceAt), await setupOf(H.acme.owner)];
     ok(await call(hosted, 'DELETE', `/api/host/admins/${vice.key}`, { host: 'admin', cookie: chief }), 'taken away');
     refused(await call(hosted, 'GET', '/api/agent/me', { host: 'acme', token: viceToken }), 401, INVALID, 'ended');
+    refused(await call(hosted, 'GET', '/api/agent/me', { host: 'acme', token: viceSetup }), 401, INVALID, 'the set-up agent\'s they made too');
+    ok(await call(hosted, 'GET', '/api/agent/me', { host: 'acme', token: ownerSetup }), 'the owner\'s goes on');
     ok(await call(hosted, 'GET', '/api/agent/me', { host: 'acme', token: secret }), 'Mia\'s still goes on');
     await hosted.stop();
   });
