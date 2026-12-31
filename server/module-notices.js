@@ -130,7 +130,7 @@ function planTokenEnds({ ways, record, now }) {
 // The words of the notice. `name` is the agent as people read it ("Claude (Thomas's agent)"). `own`: for its person, who may have no
 // agent's page to open.
 function tokenEndText(n, name, { own = false } = {}) {
-  const make = own ? 'Make a new token for it' : "Open the agent's page, make a new token";
+  const make = own ? 'Press Reconnect on its page' : "Open the agent's page, press Reconnect";
   const days = n.days === 1 ? '1 day' : `${n.days} days`;
   if (n.kind === 'connection') {
     return n.point === 'ended'
@@ -138,8 +138,8 @@ function tokenEndText(n, name, { own = false } = {}) {
       : { title: `${name}: its sign-in ends in ${days}`, body: 'In the app, press Connect and sign in again before then.' };
   }
   return n.point === 'ended'
-    ? { title: `${name}: its token has ended`, body: `The app can't connect. ${make} and put it in the app.` }
-    : { title: `${name}: its token ends in ${days}`, body: `${make} and put it in the app before then.` };
+    ? { title: `${name}: its token has ended`, body: `The app can't connect. ${make} and put the new token in the app.` }
+    : { title: `${name}: its token ends in ${days}`, body: `${make} and put the new token in the app before then.` };
 }
 
 module.exports = { plan, noticeText, planAgentActions, agentActionNames, agentNoticeText, planTokenEnds, tokenEndText, endPoint, TOKEN_WARN_DAYS };

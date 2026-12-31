@@ -13,8 +13,8 @@ import { goToIssueService } from '/issue-service.js';
 import { mountEnrolment, mountDisable } from '/mfa-enrol.js';
 import { createSettingsPlace, pickSegment } from '/settings-place.js';
 import { PLACES_KEY, placeOn, readPlaceChoice } from '/space-nav.js';
-import { mountAgentPage, agentState } from '/agent-page.js';
-import { agentName, showsAsText } from '/agent-name.js';
+import { mountAgentPage, agentRow, worksText } from '/agent-page.js';
+import { mountAgentAdd } from '/agent-add.js';
 import { agentsOn, heldSentence, capSentence } from '/agents-on.js';
 
 const $ = (id) => document.getElementById(id);
@@ -1325,6 +1325,8 @@ function paintPlaceWords() {
 // What showing a section does: the address follows (#calendars&space=<id> keeps its space while Calendars is shown).
 let spaceAsked = null;
 let agentAsked = '';
+let addAsked = false; // #connections&add: Add agent
+let lateAdd = false;
 let lateAgent = ''; // the agent an address named before Connections could show
 function onSection(id) {
   lateAsk = null; // a section picked (or the fallback) ends the wait for one asked before it could show
@@ -1332,14 +1334,16 @@ function onSection(id) {
   spaceAsked = null;
   const agentKey = id === 'connections' ? agentAsked : '';
   agentAsked = '';
-  const hash = spaceId ? `#calendars&space=${encodeURIComponent(spaceId)}` : agentKey ? agentHash(agentKey) : `#${id}`;
+  const adding = id === 'connections' && addAsked;
+  addAsked = false;
+  const hash = spaceId ? `#calendars&space=${encodeURIComponent(spaceId)}` : agentKey ? agentHash(agentKey) : adding ? '#connections&add' : `#${id}`;
   if (location.hash !== hash) history.replaceState(null, '', hash);
   if (spaceId) {
     const row = $('address-list').querySelector(`[data-space="${CSS.escape(spaceId)}"]`);
     row?.scrollIntoView({ block: 'center' });
     (row?.querySelector('.row button:not([hidden])') || row)?.focus?.();
   }
-  if (id === 'connections') showConnections(agentKey);
+  if (id === 'connections') showConnections(agentKey, adding);
   else leaveConnections();
 }
 function openAddress(hash) {
@@ -1347,12 +1351,16 @@ function openAddress(hash) {
   const extra = new URLSearchParams(rest.join('&'));
   spaceAsked = asked === 'calendars' ? extra.get('space') : null;
   agentAsked = asked === 'connections' ? extra.get('agent') || '' : '';
+  addAsked = asked === 'connections' && extra.has('add');
   lateAsk = null;
   const wanted = agentAsked;
+  const wantedAdd = addAsked;
   if (!place.select(asked)) {
     agentAsked = '';
+    addAsked = false;
     place.select(place.shownIds()[0]);
     lateAgent = wanted;
+    lateAdd = wantedAdd;
     lateAsk = asked; // a section that shows once its data is in (Look, Calendars, the spaces) opens then, unless one is picked first
   }
 }
@@ -1360,18 +1368,20 @@ function openAddress(hash) {
 function showSection(id, on) {
   place.setShown(id, on);
   if (on && lateAsk === id) {
-    if (id === 'connections') agentAsked = lateAgent;
+    if (id === 'connections') { agentAsked = lateAgent; addAsked = lateAdd; }
     place.select(id);
   }
 }
 window.addEventListener('hashchange', () => openAddress(location.hash.slice(1)));
 
 // --- Connections: your own agents (plan-agent-owners.md, step 5; plan-connect-ai.md, decision 1) ------------------------------------
-// A list of your agents, each a row with its state that opens its page in place (agent-page.js, the piece Manage > Users mounts too),
-// and Add an agent. Your own profile only, and only while agents are on (agents-on.js). #connections&agent=<key> is one agent's page.
+// A list of your agents, each a row with its state that opens its page in place (agent-page.js, the piece Manage > Agents mounts too),
+// and Add agent (agent-add.js, the same). Your own profile only, and only while agents are on (agents-on.js). #connections&agent=<key> is
+// one agent's page and #connections&add is Add agent.
 const agentHash = (key) => `#connections&agent=${encodeURIComponent(key)}`;
 let ownAgents = []; // each of user.agents as its own account (GET /api/users/:key), so a row can say how it stands
 let agentPage = null;
+let agentAdd = null;
 let agentsCap = 0; // GET /api/me's agentsPerPerson: how many agents one person may have
 let connectionsAsk = 0;
 const meNow = () => ({ key: user.key, displayName: user.displayName });
@@ -1389,38 +1399,34 @@ async function readOwnAgents() {
   // One that went while the list was read is left out; the rest still show.
   ownAgents = (await Promise.all(user.agents.map((a) => api('GET', `/api/users/${encodeURIComponent(a.key)}`).then((r) => r.user).catch(() => null)))).filter(Boolean);
 }
-// Where an agent works, in a line: the spaces' names, or why it can't work anywhere.
-function worksText(a) {
-  const at = [...spacesById.values()].filter((r) => Array.isArray(r.members) && r.members.includes(a.key));
-  if (!at.length) return `Not in any ${word('space')} yet.`;
-  if (at.every((r) => r.agentsOff === true)) return "Can't work anywhere now.";
-  return `Works in ${at.map((r) => r.name).join(', ')}`;
-}
 function drawOwnAgents() {
-  $('own-agents').replaceChildren(...ownAgents.map((a) => {
-    const row = document.createElement('a');
-    row.className = 'sdk-row';
-    row.href = agentHash(a.key);
-    row.dataset.ownAgent = a.key;
-    row.innerHTML = '<span class="sdk-row-main"><span class="sdk-row-title"></span><span class="sdk-row-sub"></span></span><span class="sdk-status"></span>';
-    row.querySelector('.sdk-row-title').textContent = agentName(a);
-    row.querySelector('.sdk-row-sub').textContent = worksText(a);
-    const state = agentState(a);
-    const chip = row.querySelector('.sdk-status');
-    chip.textContent = state.text;
-    if (state.tone) chip.dataset.tone = state.tone;
-    return row;
-  }));
+  $('own-agents').replaceChildren(...ownAgents.map((a) => agentRow(a, { href: agentHash(a.key), about: [worksText(a, [...spacesById.values()], word)] })));
   $('own-agents-empty').hidden = ownAgents.length > 0;
-  $('own-agent-add').textContent = ownAgents.length ? 'Add an agent' : 'Connect an app';
   // The cap before the attempt; while an owner's Off holds you, the sentence the server would answer with, and no way to add one.
   const held = user.agentsOff === true;
   $('own-agents-cap').textContent = held ? '' : capSentence(agentsCap);
   $('own-agents-cap').hidden = held || !$('own-agents-cap').textContent;
   $('own-agents-held').textContent = held ? heldSentence(word) : '';
   $('own-agents-held').hidden = !held;
-  $('own-agent-add').hidden = held || !$('own-agent-form').hidden;
-  if (held) $('own-agent-form').hidden = true;
+  $('own-agent-add').hidden = held;
+}
+const changedAgent = (changed) => {
+  ownAgents = ownAgents.map((a) => (a.key === changed.key ? { ...a, ...changed } : a));
+  user.agents = (user.agents || []).map((a) => (a.key === changed.key ? { ...a, name: changed.displayName, off: changed.off === true } : a));
+};
+function openAgentAdd() {
+  agentAdd ||= mountAgentAdd($('agent-add'), {
+    api, say: sayField, word, me: meNow,
+    owner: () => hasOwnerRights(user),
+    setup: () => false, // a set-up agent is added in Manage, Agents
+    back: { href: '#connections', label: 'Connections' },
+    onMade: () => {}, // the list is read again when it shows
+    onChanged: changedAgent,
+    onDone: (made) => { history.replaceState(null, '', agentHash(made.key)); openAddress(location.hash.slice(1)); }, // in place of the form, so Back is the list
+  });
+  $('agent-add').hidden = false;
+  window.scrollTo(0, 0);
+  agentAdd.open();
 }
 function openOwnAgent(agent) {
   if (!agentPage) {
@@ -1437,10 +1443,7 @@ function openOwnAgent(agent) {
       viewer: 'own',
       back: { href: '#connections', label: 'Connections' },
       rolesHref: '/admin#roles',
-      onChanged: (changed) => {
-        ownAgents = ownAgents.map((a) => (a.key === changed.key ? { ...a, ...changed } : a));
-        user.agents = (user.agents || []).map((a) => (a.key === changed.key ? { ...a, name: changed.displayName, off: changed.off === true } : a));
-      },
+      onChanged: changedAgent,
       held: () => user.agentsOff === true,
       onDeleted: () => { location.hash = '#connections'; },
     });
@@ -1453,13 +1456,15 @@ function openOwnAgent(agent) {
 function leaveConnections() {
   connectionsAsk += 1;
   if (agentPage) agentPage.close();
+  if (agentAdd) agentAdd.close();
 }
-async function showConnections(key) {
+async function showConnections(key, adding = false) {
   leaveConnections();
   const asked = connectionsAsk;
   $('agent-page').hidden = true;
-  $('agents-main').hidden = Boolean(key);
-  showOwnAgentForm(false);
+  $('agent-add').hidden = true;
+  $('agents-main').hidden = Boolean(key) || adding;
+  if (adding) { openAgentAdd(); return; }
   sayField($('own-agents-status'), '');
   try {
     await readOwnAgents();
@@ -1476,34 +1481,9 @@ async function showConnections(key) {
   $('agents-main').hidden = false;
   if (key) history.replaceState(null, '', '#connections'); // gone, or not yours: the list
 }
-function showOwnAgentForm(on) {
-  $('own-agent-form').hidden = !on;
-  $('own-agent-add').hidden = on || user.agentsOff === true;
-  $('own-agent-add').setAttribute('aria-expanded', String(on));
-  $('own-agent-error').hidden = true;
-  if (on) paintOwnAgentShows();
-}
-const typedAgentName = () => $('own-agent-name').value.trim() || 'Claude';
-function paintOwnAgentShows() {
-  $('own-agent-shows').textContent = showsAsText(typedAgentName(), { person: { key: user.key, name: user.displayName }, taken: (user.agents || []).map((a) => a.name) });
-}
-$('own-agent-name').addEventListener('input', paintOwnAgentShows);
-$('own-agent-add').addEventListener('click', () => { showOwnAgentForm(true); $('own-agent-name').focus(); $('own-agent-name').select(); });
-$('own-agent-cancel').addEventListener('click', () => { showOwnAgentForm(false); $('own-agent-add').focus(); });
-$('own-agent-form').addEventListener('submit', async (event) => {
-  event.preventDefault();
-  $('own-agent-error').hidden = true;
-  $('own-agent-make').disabled = true;
-  try {
-    const { user: made } = await api('POST', '/api/users', { agent: true, displayName: typedAgentName() });
-    $('own-agent-form').reset();
-    location.hash = agentHash(made.key); // its page, to tick its spaces and connect it
-  } catch (err) { // as many as one person may have, too many this hour, a name that is refused: the server's sentence
-    $('own-agent-error').textContent = failure(err);
-    $('own-agent-error').hidden = false;
-  } finally {
-    $('own-agent-make').disabled = false;
-  }
+// Read again when this tab comes back to the list: an app may have signed in, or another tab may have added one.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && location.hash === '#connections' && !$('agents-main').hidden) showConnections('');
 });
 
 async function init() {

@@ -2226,8 +2226,9 @@ function publicUser(req, u, opts = {}) {
     // `kind: "setup"` for a set-up agent (plan-admin-agent.md): the pages show "(Thomas's set-up agent)" instead.
     // `limits`: its own numbers exactly as stored, only those set (plan-agent-limits.md), so its page tells "set" from the default.
     // `wayIn`: how its token or sign-in ends, { kind: 'token' | 'connection', expiresAt } (null for never), or null with
-    // neither, so the Users list can say "Token ends in 3 days" or "Token ended" (never the token or its id).
-    ...(u.agent ? { agent: true, off: u.off === true, ...(u.offByOwner ? { offByOwner: true } : {}), ...(u.kind === 'setup' ? { kind: 'setup' } : {}), ...(store.agentLimitsOf(u) ? { limits: store.agentLimitsOf(u) } : {}), wayIn: wayInView(u.key) } : {}),
+    // neither, so a list can say "Token ends in 3 days" or "Disconnected" (never the token or its id). `used`: it has made a call
+    // at least once, on this way in or an earlier one.
+    ...(u.agent ? { agent: true, off: u.off === true, ...(u.offByOwner ? { offByOwner: true } : {}), ...(u.kind === 'setup' ? { kind: 'setup' } : {}), ...(store.agentLimitsOf(u) ? { limits: store.agentLimitsOf(u) } : {}), used: u.used === true, wayIn: wayInView(u.key) } : {}),
     ...agentTies(req, u, opts),
     mfaEnrolled: Boolean(u.mfa), // the only mfa field a person other than the account itself ever sees
     // The personal link only for those maySeeLink allows; left out entirely for anyone else.
@@ -4634,7 +4635,7 @@ const oauth = createOauth({
   mayApprove: (user) => Boolean(user) && !user.agent,
   environmentName: () => environmentCalled(),
   notForGuests: (name) => guestsCantConnect(name),
-  facts: (req, user) => connectFacts(req, user),
+  facts: (req, user, client) => connectFacts(req, user, client),
   approve: (req, user, body, appFacts) => approveConnection(req, user, body, appFacts),
   usable: (connection) => connectionUsable(connection),
   reused: (connection) => endConnection(connection, { reused: true }),
@@ -4799,6 +4800,7 @@ function agentGate(req, res, next) {
       return res.json({ error: AGENT_OVER });
     }
     env.tokens.touch(record, address); // a call over a limit touches nothing
+    store.agentUsed(agent.key);
     let logged = false;
     const writeLine = () => {
       if (logged) return;
@@ -7223,7 +7225,9 @@ function spaceForOwnAgent(user, id) {
   if (space.agentsOff === true) return { status: 403, error: `Agents are off in ${space.name}.` };
   return { space };
 }
-// POST /api/users { agent: true, displayName?, kind? }: a new agent account, a member in no space, 201 { user }. `kind: "setup"`
+// POST /api/users { agent: true, displayName?, kind?, expires? }: a new agent account, a member in no space, 201 { user }. With
+// `expires` (a lifetime, as POST /api/users/:key/token takes) its token is made in the same step, by the same rules, and is in this
+// answer only: 201 { user, token, lifetime, expiresAt }. If either can't be made, neither is there. `kind: "setup"`
 // makes a set-up agent (plan-admin-agent.md), which needs AGENT_SETUP and Set-up agents too. An ordinary agent belongs to the
 // person who makes it (`onBehalfOf`), always: nobody makes one in another's name. 409 at AGENTS_PER_PERSON, 429 past
 // AGENTS_MADE_PER_HOUR.
@@ -7233,11 +7237,32 @@ function addAgent(req, res) {
   if (body.kind !== undefined && body.kind !== 'setup') return res.status(400).json({ error: `kind is setup, or left out for an agent that works in ${word('space', { many: true })}.` });
   const refused = body.kind === 'setup' ? setupRefusal() : agentsRefusal();
   if (refused) return res.status(403).json({ error: refused });
-  if (Object.keys(body).some((k) => k !== 'agent' && k !== 'displayName' && k !== 'kind')) return res.status(400).json({ error: AGENT_CANT_BE });
+  if (Object.keys(body).some((k) => k !== 'agent' && k !== 'displayName' && k !== 'kind' && k !== 'expires')) return res.status(400).json({ error: AGENT_CANT_BE });
+  const person = currentUser(req);
+  const tooLong = body.expires === undefined ? null : lifetimeProblem(person, body.expires);
+  if (tooLong) return res.status(400).json({ error: tooLong });
   if (body.kind === 'setup' && refuseOverMembers(res)) return undefined;
-  const user = newAgent(currentUser(req), body.displayName, body.kind);
-  return res.status(201).json({ user: publicUser(req, user) });
+  if (body.expires === undefined) return res.status(201).json({ user: publicUser(req, newAgent(person, body.displayName, body.kind)) });
+  const { agent, made } = newAgentWith(person, body.displayName, body.kind, (a) => currentEnvironment().tokens.make(a.key, 'agent', body.expires, madeByOf(a, person)));
+  return res.status(201).set('Cache-Control', 'no-store').json({ user: publicUser(req, agent), token: made.token, lifetime: made.record.lifetime, expiresAt: made.record.expiresAt });
 }
+// A new agent and its way in, in one step: `connect(agent)` makes the token or the connection. When it can't, the agent goes again
+// and the error is passed on, so nobody is left with an agent that was never connected.
+function newAgentWith(person, displayName, kind, connect) {
+  const agent = newAgent(person, displayName, kind);
+  try {
+    return { agent, made: connect(agent) };
+  } catch (err) {
+    // Each of these drops it from memory before it writes, so a disk that refuses here too still leaves nothing behind.
+    try { currentEnvironment().tokens.revoke(agent.key); } catch { /* the error above says it */ }
+    try { store.removeUser(agent.key); } catch { /* the error above says it */ }
+    throw err;
+  }
+}
+// Why this person can make no more ordinary agents now, in one sentence, or null: the same two limits newAgent holds them to.
+const AGENTS_FULL = 'You have connected as many agents as you can. Delete one first.'; // the store's sentence too
+const AGENTS_TOO_FAST = 'You have made as many agents as you may this hour. Try again later.';
+const agentsFull = (person) => (store.agentsOf(person.key).length >= AGENTS_PER_PERSON ? AGENTS_FULL : currentEnvironment().agentsMade.blocked(person.key) ? AGENTS_TOO_FAST : null);
 function newAgent(person, displayName, kind) {
   if (kind === 'setup') return store.addAgent({ displayName, kind, madeBy: person.key });
   if (agentsHeld(person)) throw new StoreError(agentsHeldSay(), 409);
@@ -7245,7 +7270,7 @@ function newAgent(person, displayName, kind) {
   const { agentsMade } = currentEnvironment();
   if (agentsMade.blocked(person.key)) {
     const oldest = Math.min(...agentsMade.recent(person.key, Date.now()));
-    throw Object.assign(new StoreError('You have made as many agents as you may this hour. Try again later.', 429), { retrySeconds: Math.max(1, Math.ceil((oldest + agentsMade.windowMs - Date.now()) / 1000)) });
+    throw Object.assign(new StoreError(AGENTS_TOO_FAST, 429), { retrySeconds: Math.max(1, Math.ceil((oldest + agentsMade.windowMs - Date.now()) / 1000)) });
   }
   const agent = store.addAgent({ displayName, onBehalfOf: person.key, max: AGENTS_PER_PERSON });
   agentsMade.count(person.key);
@@ -7285,22 +7310,29 @@ function connectionUsable(connection) {
 // What the approval page offers a person: whether agents are on, the kinds of agent they may make, their own agents to pick
 // from (each with its label, and whether it has a pasted token or a connection), the spaces they are in and the lifetimes. Set-up
 // agents only for an owner or the admin (plan-agent-owners.md, "The Connect screen"). `deletes`: whether any "Delete {objects}
-// without asking" row is ticked for agents, so the page's words on what it can do say so.
-function connectFacts(_req, user) {
+// without asking" row is ticked for agents, so the page's words on what it can do say so. `full`: why they can make no more
+// ordinary agents now, or null (`kinds` then leaves that kind out; their own can still be connected again). `again`: the key of the
+// agent this same app (`client`) last signed in as, when it is one of `agents`, else null. An agent's `spaces` are those it is in.
+function connectFacts(_req, user, client) {
   const setup = setupAgentsOn() && hasOwnerRights(user);
   const tokens = currentEnvironment().tokens;
+  const full = agentsFull(user);
+  const theirs = store.users.filter((u) => u.agent && !u.off && (u.kind === 'setup' ? setup : mayManageAgent(user, u, 'token')));
   return {
     agentsOn: store.settings.agents === true,
-    kinds: setup ? ['agent', 'setup'] : ['agent'],
-    agents: store.users.filter((u) => u.agent && !u.off && (u.kind === 'setup' ? setup : mayManageAgent(user, u, 'token'))).map((u) => ({ key: u.key, name: u.displayName, label: agentLabel(u), kind: agentKindOf(u), hasToken: Boolean(tokens.of(u.key, 'agent')), connected: Boolean(tokens.of(u.key, 'connection')) })),
+    kinds: [...(full ? [] : ['agent']), ...(setup ? ['setup'] : [])],
+    full,
+    again: theirs.find((u) => u.client && u.client === client)?.key || null,
+    agents: theirs.map((u) => ({ key: u.key, name: u.displayName, label: agentLabel(u), kind: agentKindOf(u), hasToken: Boolean(tokens.of(u.key, 'agent')), connected: Boolean(tokens.of(u.key, 'connection')), spaces: store.spaces.filter((r) => r.members.includes(u.key)).map((r) => r.id) })),
     spaces: store.spaces.filter((r) => userIsIn(user, r)).map((r) => ({ id: r.id, name: r.name, agentsOff: r.agentsOff === true })),
     deletes: store.agentDeleteRows().some((p) => store.roleSet('agent')[p.key] === true),
     lifetimes: lifetimesFor(user),
     defaultLifetime: DEFAULT_TOKEN_LIFETIME,
   };
 }
-// Allow on the approval page: { agent: "new" | <key>, name?, kind?, spaces: [ids], expires? }. Makes or picks the agent, adds
-// it to the spaces ticked (ones this person is in), ends its other way in and makes the connection: { connection }, or
+// Allow on the approval page: { agent: "new" | <key>, name?, kind?, spaces: [ids], expires? }. Makes or picks the agent, puts
+// it in the spaces ticked (ones this person is in) and takes one that was there off the others of theirs (`spaces` left out: as it
+// is), ends its other way in and makes the connection: { connection }, or
 // { status, error, retrySeconds? } (retrySeconds past AGENTS_MADE_PER_HOUR).
 const SPACES_FIELD = 'spaces'; // the body's field, named in its refusals as it is sent
 const CONNECT_FIELDS = ['agent', 'name', 'kind', SPACES_FIELD, 'expires'];
@@ -7315,12 +7347,23 @@ function approveConnection(req, user, body, appFacts) {
   const spaceIds = body.spaces === undefined ? [] : body.spaces;
   if (!Array.isArray(spaceIds) || spaceIds.length > 500 || spaceIds.some((id) => typeof id !== 'string')) return { status: 400, error: `${SPACES_FIELD} is a list of ${word('space')} ids.` };
   const spaces = [];
+  const picked = typeof body.agent === 'string' && body.agent !== 'new' ? store.userByKey(body.agent) : null;
+  const already = (space) => Boolean(picked && space && mayManageAgent(user, picked, 'token') && space.members.includes(picked.key));
   for (const id of new Set(spaceIds)) {
+    if (already(store.spaceById(id))) continue; // it is there: nothing to add, also where agents are off for now
     const found = spaceForOwnAgent(user, id);
     if (found.error) return found;
     spaces.push(found.space);
   }
+  const env = currentEnvironment();
+  const connect = (a) => {
+    for (const space of spaces) store.addAgentToSpace(space.id, a.key);
+    store.setAgentClient(a.key, appFacts.client, user.key);
+    return env.tokens.connect(a.key, { client: appFacts.client, app: appFacts.name, returnsTo: appFacts.returnsTo, resource: appFacts.resource, scope: appFacts.scope, allowedBy: user.key, lifetime, ...madeByOf(a, user) });
+  };
   let agent;
+  let connection;
+  let before = null;
   if (body.agent === 'new') {
     const kind = body.kind === undefined ? 'agent' : body.kind;
     if (kind !== 'agent' && kind !== 'setup') return { status: 400, error: `kind is agent, or setup for an agent that makes and names ${word('space', { many: true })}.` };
@@ -7331,7 +7374,7 @@ function approveConnection(req, user, body, appFacts) {
     const cap = planCap('members');
     if (kind === 'setup' && cap !== null && store.memberCount() >= cap) return { status: 403, error: `This ${word('environment')} is at its limit of ${cap} ${word('member', { many: true })}.` };
     try {
-      agent = newAgent(user, (typeof body.name === 'string' && body.name.trim()) || appFacts.name, kind);
+      ({ agent, made: connection } = newAgentWith(user, (typeof body.name === 'string' && body.name.trim()) || appFacts.name, kind, connect));
     } catch (err) {
       if (err instanceof StoreError) return { status: err.status || 400, error: err.message, ...(err.retrySeconds ? { retrySeconds: err.retrySeconds } : {}) };
       throw err;
@@ -7351,10 +7394,15 @@ function approveConnection(req, user, body, appFacts) {
       if (spaces.length) return { status: 400, error: `A set-up agent works only in the ${word('space', { many: true })} it makes, so it takes none.` };
     }
   }
-  for (const space of spaces) store.addAgentToSpace(space.id, agent.key);
-  const env = currentEnvironment();
-  const before = env.tokens.wayInOf(agent.key);
-  const connection = env.tokens.connect(agent.key, { client: appFacts.client, app: appFacts.name, returnsTo: appFacts.returnsTo, resource: appFacts.resource, scope: appFacts.scope, allowedBy: user.key, lifetime, ...madeByOf(agent, user) });
+  if (!connection) {
+    before = env.tokens.wayInOf(agent.key);
+    connection = connect(agent);
+    if (body.spaces !== undefined && agent.kind !== 'setup') {
+      const gone = store.spaces.filter((r) => userIsIn(user, r) && r.members.includes(agent.key) && !spaceIds.includes(r.id) && !spaces.includes(r));
+      for (const space of gone) store.removeMember(space.id, agent.key);
+      if (gone.length) liveAccessChanged();
+    }
+  }
   if (before && before.kind === 'connection') connectionLine(env, before, 'ended', user.key);
   connectionLine(env, connection, 'connected', user.key);
   endAgentAsks(); // what the earlier token or connection asked for ends with it
@@ -7386,6 +7434,7 @@ app.post('/api/users/:key/token', requireManagerOf, (req, res) => {
   if (agent.off) return res.status(409).json({ error: agentOffSay(agent, currentUser(req)) });
   if (agent.kind !== 'setup' && agentsHeld(currentUser(req))) return res.status(409).json({ error: agentsHeldSay() });
   const ended = currentEnvironment().tokens.of(agent.key, 'connection'); // a pasted token ends its connection (one way in)
+  store.setAgentClient(agent.key, null);
   const { token, record } = currentEnvironment().tokens.make(agent.key, 'agent', lifetime, madeByOf(agent, currentUser(req)));
   if (ended) connectionLine(currentEnvironment(), ended, 'ended', currentUser(req).key);
   endAgentAsks(); // what the earlier token asked for ends with it

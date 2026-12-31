@@ -174,6 +174,7 @@ const SPACE_PERMISSIONS = ['moderator'];
 // An agent account (documentation/plans/plan-agent-access.md): a member that is not a person and can never sign in. What it
 // can't be (an owner, the admin, a moderator) or have (a password, a personal link, two-step sign-in) is refused with this.
 const AGENT_CANT_BE = "An agent can't be that.";
+const AGENT_CLIENT = /^[A-Za-z0-9_-]{8,64}$/; // an app's client id (server/tokens.js, CLIENT_RE)
 // The four roles (Settings > Roles): no custom roles yet. Owner always has
 // every permission and can't be edited; the other three are a grid of
 // on/off per permission, defaults below. The last group are enforced by
@@ -1192,7 +1193,9 @@ class Store {
       // numbers (plan-agent-limits.md), only those set and each a whole number up to the code's bound; left off while it
       // follows the server's default. An ordinary agent's are its person's `agentLimits`, for all their agents. `agentsOff`, on a
       // person: an owner turned an agent of theirs off, so they make and connect none (plan-agent-owners.md, decision 22).
-      ...(agent ? { agent: true, ...(u.kind === 'setup' ? { kind: 'setup', ...(typeof u.madeBy === 'string' && /^[a-z0-9]{4,16}$/.test(u.madeBy) && u.madeBy !== key ? { madeBy: u.madeBy } : {}) } : { onBehalfOf: u.onBehalfOf }), ...(u.off === true ? { off: true } : {}), ...(u.off === true && u.offByOwner === true && u.kind !== 'setup' ? { offByOwner: true } : {}), ...(u.kind === 'setup' && cleanAgentLimits(u.limits) ? { limits: cleanAgentLimits(u.limits) } : {}) } : { ...(cleanAgentLimits(u.agentLimits) ? { agentLimits: cleanAgentLimits(u.agentLimits) } : {}), ...(u.agentsOff === true ? { agentsOff: true } : {}) }),
+      // `used`: it has made a call at least once, whatever way in it had then (its status reads Active). `client`: the id of the app
+      // that last signed in as it, so the approval page offers this agent when that app asks again.
+      ...(agent ? { agent: true, ...(u.kind === 'setup' ? { kind: 'setup', ...(typeof u.madeBy === 'string' && /^[a-z0-9]{4,16}$/.test(u.madeBy) && u.madeBy !== key ? { madeBy: u.madeBy } : {}) } : { onBehalfOf: u.onBehalfOf }), ...(u.off === true ? { off: true } : {}), ...(u.off === true && u.offByOwner === true && u.kind !== 'setup' ? { offByOwner: true } : {}), ...(u.kind === 'setup' && cleanAgentLimits(u.limits) ? { limits: cleanAgentLimits(u.limits) } : {}), ...(u.used === true ? { used: true } : {}), ...(typeof u.client === 'string' && AGENT_CLIENT.test(u.client) ? { client: u.client } : {}) } : { ...(cleanAgentLimits(u.agentLimits) ? { agentLimits: cleanAgentLimits(u.agentLimits) } : {}), ...(u.agentsOff === true ? { agentsOff: true } : {}) }),
       images,
       spaces,
       player: {}, // borders and the plate are server-wide now; older per-user values are dropped
@@ -2336,8 +2339,29 @@ class Store {
     const user = this.sanitizeUser({ key, login: `agent-${key}`, displayName: kind === 'setup' ? name : this.freeAgentName(onBehalfOf, name), role: 'member', agent: true, ...(kind === 'setup' ? { kind, madeBy } : { onBehalfOf }), images: {}, createdAt: new Date().toISOString() });
     if (this.userByLogin(user.login)) throw new StoreError('that username is taken');
     this.data.users.push(user);
-    this.save();
+    try { this.save(); } catch (err) { this.data.users = this.data.users.filter((u) => u !== user); throw err; } // not written: not made
     return user;
+  }
+
+  // An agent's first call: kept for good, so its status still reads Active after it is connected again. Written once; a write that
+  // fails leaves the call alone, and the next save has it.
+  agentUsed(key) {
+    const agent = this.userByKey(key);
+    if (!agent?.agent || agent.used) return;
+    agent.used = true;
+    try { this.save(); } catch (err) { console.error(`An agent's first use could not be written: ${err.message}`); }
+  }
+
+  // The app (its client id) that signed in as this agent; null when a pasted token took its place. An app is one agent's at a time
+  // among those `person` may connect: their own and the set-up agents.
+  setAgentClient(key, client, person) {
+    const agent = this.userByKey(key);
+    if (!agent?.agent) throw new StoreError('Only an agent has an app.');
+    if (client === null && !agent.client) return;
+    if (client !== null) for (const a of this.data.users) if (a.agent && a.client === client && (a.onBehalfOf === person || a.kind === 'setup')) delete a.client;
+    if (client === null) delete agent.client;
+    else agent.client = client;
+    this.save();
   }
 
   // The ordinary agents that belong to this person.

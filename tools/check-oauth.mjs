@@ -634,7 +634,7 @@ try {
     const client = await newClient(server);
     const { requestId, pk } = await startSignIn(server, client);
     const v = (await call(server, 'GET', `/api/oauth/requests/${requestId}`, { cookie: admin })).json;
-    assert.deepEqual(v.agents.find((a) => a.key === agent.key), { key: agent.key, name: 'Both', label: "Both (admin's agent)", kind: 'agent', hasToken: true, connected: false });
+    assert.deepEqual(v.agents.find((a) => a.key === agent.key), { key: agent.key, name: 'Both', label: "Both (admin's agent)", kind: 'agent', hasToken: true, connected: false, spaces: [] });
     const bad = await call(server, 'POST', `/api/oauth/requests/${requestId}/allow`, { cookie: admin, body: { form: v.form, agent: agent.key, name: 'Renamed', spaces: [] } });
     assert.equal(bad.status, 400, 'an existing agent keeps its name');
     const nobody = await call(server, 'POST', `/api/oauth/requests/${requestId}/allow`, { cookie: admin, body: { form: v.form, agent: 'zzzz9999', spaces: [] } });

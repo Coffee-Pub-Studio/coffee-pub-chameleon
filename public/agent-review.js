@@ -1,5 +1,5 @@
 // The review of what agents ask and what they changed (plan-agent-edit-delete.md, "The shared piece"): one drawn piece used in two
-// places, the agent's page in Manage > Users (both kinds of agent, agent-page.js) and a space's Agents view (space.js, through
+// places, the agent's page in Manage > Agents (both kinds of agent, agent-page.js) and a space's Agents view (space.js, through
 // mountSpaceReview below, for that space's approvers: owners, the admin and its moderators).
 //
 //   createReview({ api, say, hour12, word, answerUrl(ask), undoUrl(change), textOf(change)?, beforeUndo(change)?, onChanged(), toastUndo? })

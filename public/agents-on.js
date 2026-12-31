@@ -17,3 +17,6 @@ export const heldSentence = (word) => `${word('owner', { a: true, cap: true })} 
 
 // The cap, said before the attempt (GET /api/me's agentsPerPerson): "You can have 3 agents." / "You can have 1 agent."
 export const capSentence = (n) => (Number.isInteger(n) && n > 0 ? `You can have ${n} ${n === 1 ? 'agent' : 'agents'}.` : '');
+
+// As many as one person may have: the server's own sentence, said before the attempt.
+export const fullSentence = 'You have connected as many agents as you can. Delete one first.';

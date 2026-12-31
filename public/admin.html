@@ -24,7 +24,7 @@
   <!-- Manage is a settings place (plan-settings-cleanup.md, step 3; public/settings-place.js): a side list of sections in four
        groups (the environment's own, Lists, Modules, You), one section shown at a time. admin.js makes the place in #manage and
        moves each part below (data-part, the section's id) into its section, so every element keeps its id. The address names
-       the section: #basics, #roles, #users, #agent/<key>, #modules (Turn on), #modules/<id> (a module's place), #template/... -->
+       the section: #basics, #roles, #users, #agents, #agents/add, #agent/<key>, #modules (Turn on), #modules/<id> (a module's place), #template/... -->
   <main class="admin manage" id="manage">
     <div class="manage-parts" id="manage-parts" hidden>
 
@@ -399,26 +399,40 @@
         </section>
       </div>
 
-      <!-- Agents (plan-agent-access.md): the server's variable AGENT_TOKENS makes them available; this switch is each environment's own. -->
+      <!-- Agents (plan-agent-access.md): the server's variable AGENT_TOKENS makes them available; the switches are each environment's own.
+           Then every agent here (admin.js). Add agent (agent-add.js, #agents/add) or an agent's page (agent-page.js, #agent/<key>) shows in
+           their place while one is open. -->
       <div data-part="agents">
+        <div class="manage-list" id="agent-page" hidden></div>
+        <div class="manage-list" id="agent-add" hidden><div class="panel"></div></div>
+        <div id="agents-main">
         <section class="sdk-section" id="agents-section" aria-labelledby="agents-title">
-          <h4 class="sdk-section-title" id="agents-title">Agents</h4>
+          <h4 class="sdk-section-title" id="agents-title">Switches</h4>
           <div id="agents-off-server" hidden>
             <p class="sdk-hint">Agents are off on this server.</p>
             <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>The person who runs the server sets AGENT_TOKENS=true and restarts it.</p></div></details>
           </div>
           <div id="agents-on-server" hidden>
-            <label class="sdk-choice-row"><span class="sdk-choice-text"><span class="sdk-choice-label" data-fill>Let this {environment} have agents</span><span class="sdk-choice-desc">Off stops every agent's token; saved as you switch.</span></span><input type="checkbox" class="sdk-switch" role="switch" id="set-agents"></label>
+            <label class="sdk-choice-row"><span class="sdk-choice-text"><span class="sdk-choice-label" data-fill>Let this {environment} have agents</span><span class="sdk-choice-desc">Off stops every agent; saved as you switch.</span></span><input type="checkbox" class="sdk-switch" role="switch" id="set-agents"></label>
             <span class="status" id="agents-status" role="status"></span>
             <!-- Set-up agents (plan-admin-agent.md, decision 7): only while the server's AGENT_SETUP is on too. -->
             <div id="setup-agents-on-server" hidden>
               <label class="sdk-choice-row"><span class="sdk-choice-text"><span class="sdk-choice-label" data-fill>Let this {environment} have set-up agents</span><span class="sdk-choice-desc" data-fill>One makes {spaces} from a template and names them.</span></span><input type="checkbox" class="sdk-switch" role="switch" id="set-setup-agents"></label>
-              <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p data-fill>A set-up agent reads nothing in a {space}, and changes only the {spaces} it made. Turn this off and every set-up agent's token stops working. Saved as you switch.</p></div></details>
+              <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p data-fill>A set-up agent reads nothing in a {space}, and changes only the {spaces} it made. Turn this off and every set-up agent stops working. Saved as you switch.</p></div></details>
               <span class="status" id="setup-agents-status" role="status"></span>
             </div>
           </div>
-          <p class="sdk-hint" id="agents-users-line" hidden>Add one, and open its page, in <a href="#users">Users</a>.</p>
         </section>
+        <section class="sdk-section" id="agents-list-section" aria-labelledby="agents-list-title" hidden>
+          <div class="section-head agents-head">
+            <h4 class="sdk-section-title" id="agents-list-title">Agents</h4>
+            <a class="btn btn-primary btn-small" id="add-agent-toggle" href="#agents/add" hidden>Add agent</a>
+          </div>
+          <p class="sdk-hint" id="agents-off-line" hidden>Agents are off, so none of these can do anything.</p>
+          <div class="sdk-card-list" id="agents-list"></div>
+          <p class="sdk-empty-line" id="agents-empty" hidden>No agents yet.</p>
+        </section>
+        </div>
       </div>
 
       <!-- Template (plan-templates-redesign.md, step 11a): short pages, one per setting, chosen in the heading's row (#tpl-subtabs)
@@ -654,33 +668,13 @@
         </section>
       </div>
 
-      <!-- Users: everyone who signs in here, each with their agents; an agent's page (drawn by agent-page.js, #agent/<key>) shows in place of the list
-           while one is open. -->
+      <!-- Users: everyone who signs in here. Their agents are in Agents. -->
       <div data-part="users">
-        <div class="manage-list" id="agent-page" hidden></div>
-
         <div class="manage-list" id="users-main">
           <div class="section-head manage-list-head">
             <span class="status" id="party-status"></span>
-            <button class="btn btn-small" id="add-agent-toggle" type="button" hidden>Add an agent</button>
             <button class="btn btn-primary btn-small" id="add-toggle" type="button">Add user</button>
           </div>
-
-          <form class="panel add-user" id="add-agent" hidden>
-            <h2>New agent</h2>
-            <div class="fields">
-              <label>Name<input id="new-agent-name" type="text" maxlength="40" value="Claude" autocomplete="off" aria-describedby="new-agent-shows"></label>
-              <!-- The kind (plan-admin-agent.md): shown only while Set-up agents are on here. -->
-              <label id="new-agent-kind-field" data-fill hidden>What it does<select id="new-agent-kind"><option value="" selected>Works in {spaces}</option><option value="setup">Sets up {spaces}</option></select></label>
-            </div>
-            <p class="sdk-hint" id="new-agent-shows"></p>
-            <p class="sdk-hint">It can't sign in; it works through a token you make for it.</p>
-            <div class="row">
-              <button class="btn btn-primary" type="submit">Add</button>
-              <button class="btn btn-quiet" id="add-agent-cancel" type="button">Cancel</button>
-              <span class="status error" id="add-agent-error" hidden></span>
-            </div>
-          </form>
 
           <form class="panel add-user" id="add-user" hidden>
             <h2>New user</h2>
@@ -931,8 +925,7 @@
       <img class="thumb" data-thumb alt="">
       <div class="user-title">
         <strong data-name></strong>
-        <span class="meta"><span data-login></span> · <span data-role></span> · key <code data-key></code> <span class="sdk-status" data-mfa hidden data-tip="Signs in in two steps">two-step</span> <span class="sdk-status" data-feed hidden data-tip="Has a private address for a calendar app">calendar feed</span> <span class="sdk-status" data-tone="warn" data-off hidden data-tip="Its token does nothing until it is turned on">off</span> <span class="sdk-status" data-token-end hidden></span> <span class="sdk-status" data-tone="warn" data-held hidden data-tip="One of their agents was turned off, so they can't connect another">can't connect agents</span></span>
-        <span class="sdk-chips user-agents" data-agents role="group" hidden></span>
+        <span class="meta"><span data-login></span> · <span data-role></span> · key <code data-key></code> <span class="sdk-status" data-mfa hidden data-tip="Signs in in two steps">two-step</span> <span class="sdk-status" data-feed hidden data-tip="Has a private address for a calendar app">calendar feed</span> <span class="sdk-status" data-tone="warn" data-held hidden data-tip="One of their agents was turned off, so they can't connect another">can't connect agents</span></span>
       </div>
       <span class="live" data-live></span>
       <button class="btn btn-small" data-action="mute" type="button">Mute mic</button>
