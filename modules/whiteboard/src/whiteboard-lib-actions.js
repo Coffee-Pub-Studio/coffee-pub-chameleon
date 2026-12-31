@@ -344,6 +344,22 @@
       const rec = { id, type: 'board-record', name, order: wbNextOrder(list), ...who, madeBy: who.by, madeByName: ctx.credit && typeof ctx.credit.name === 'string' ? ctx.credit.name : '' }; // the agent made it: it is the author
       return { writes: [{ key: `board:${id}`, value: rec }], ref: wbActRef(id, ctx), data: { note: `Added the board "${name}"`, board: id } };
     },
+    // Tags of the space's shared list put on or taken off a board. They are kept in their own record (`tags:<id>`), so this never touches
+    // the drawing, the name or the author. An agent never makes a tag: a name that is not in the list is refused.
+    setTags(input, ctx) {
+      if (!wbActGiven(input.add) && !wbActGiven(input.remove)) throw new Error('Say at least one tag to add or to remove.');
+      const id = wbActBoard(input, ctx);
+      const tags = ctx.util.tags;
+      const delta = { add: tags.named(input.add, ctx.tags, 'add'), remove: tags.named(input.remove, ctx.tags, 'remove') };
+      const before = wbCleanTags(ctx.read(wbTagsKey(id)), id, tags.clean);
+      const out = tags.apply(before ? before.tags : [], delta, ctx.tags);
+      if (out.full) throw new Error(`A board holds at most ${tags.max} tags.`);
+      const same = before && before.tags.length === out.ids.length && before.tags.every((t, i) => t === out.ids[i]);
+      if (same || (!before && !out.ids.length)) return { ref: wbActRef(id, ctx), data: { note: 'Its tags are already as asked; nothing changed.', board: id } };
+      const who = wbActWho(ctx);
+      const names = out.ids.map((t) => (ctx.tags.find((x) => x.id === t) || {}).name).filter(Boolean);
+      return { writes: [{ key: wbTagsKey(id), value: wbTagsRecord(id, out.ids, who.by, who.at) }], ref: wbActRef(id, ctx), data: { note: names.length ? `Its tags are now: ${names.join(', ')}.` : 'Took all its tags off.', board: id } };
+    },
     // A board's new name, by the page's rules.
     renameBoard(input, ctx) {
       const id = wbActBoard(input, ctx);

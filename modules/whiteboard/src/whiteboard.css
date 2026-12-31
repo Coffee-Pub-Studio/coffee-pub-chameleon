@@ -10,6 +10,7 @@
 .msg { padding: 16px; color: var(--text-muted); }
 
 /* the list of boards (the SDK's host.ui.objectList) fills the module while it shows; the board is put away, not left */
+.tag-anchor { position: fixed; width: 1px; height: 1px; pointer-events: none; }
 .wb-boards { flex: 1; min-height: 0; overflow: auto; padding: var(--space-3) var(--space-4); }
 .app[data-view="list"] > .board, .app[data-view="list"] > .wb-paint { display: none; }
 

@@ -294,13 +294,23 @@
     };
   }
 
+  // A board's tags are kept in a record of their own, `tags:<id>` ({ id, type: 'tags', tags: [tag id], by, at }), so a rename and a tag made
+  // at the same moment cannot write over each other (the board's record is saved whole). Only ids are stored; the names and colours are the
+  // space's. `clean` is the SDK's (host.tags.clean, ctx.util.tags.clean): a list of ids -> the ones of the right shape, at most 8.
+  const wbTagsKey = (id) => `tags:${id}`;
+  function wbCleanTags(v, id, clean) {
+    if (!v || typeof v !== 'object' || Array.isArray(v) || v.type !== 'tags' || v.id !== id) return null;
+    return { id, type: 'tags', tags: clean(v.tags), by: typeof v.by === 'string' ? v.by.slice(0, 64) : '', at: typeof v.at === 'string' ? v.at.slice(0, 40) : '' };
+  }
+  const wbTagsRecord = (id, ids, me, now) => ({ id, type: 'tags', tags: ids, by: me, at: now });
+
   // The boards to purge: in the trash for 7 days or more (a record with no valid time is never purged), oldest first.
   function wbPurgePlan(records, now) {
     return (Array.isArray(records) ? records : []).map((r) => wbCleanBoardRecord(r)).filter((r) => r && r.deleted && Number.isFinite(wbTrashedAtMs(r)) && now - wbTrashedAtMs(r) >= WB_TRASH_MS)
       .sort((a, b) => wbTrashedAtMs(a) - wbTrashedAtMs(b) || (a.id < b.id ? -1 : 1)).map((r) => r.id);
   }
   // Every key a purge may delete for one board, and nothing else.
-  const wbPurgeOwns = (id, key) => typeof key === 'string' && WB_BOARD_ID_RE.test(id) && (key.startsWith(wbBlockPrefix(id)) || key.startsWith(wbSettingsPrefix(id)) || key === wbPresentKey(id) || key === `${WB_BOARD_LIST_PREFIX}${id}`);
+  const wbPurgeOwns = (id, key) => typeof key === 'string' && WB_BOARD_ID_RE.test(id) && (key.startsWith(wbBlockPrefix(id)) || key.startsWith(wbSettingsPrefix(id)) || key === wbPresentKey(id) || key === wbTagsKey(id) || key === `${WB_BOARD_LIST_PREFIX}${id}`);
   // The purge: one page at a time (a claim in `_purge:lock`, taken with the version read, stale after 2 minutes), at most
   // `perTick` deletes a tick, a board's blocks first and its record last (so a purge that stops half way is found again). It
   // reads the board's record again before every tick: a board restored meanwhile, or the one shown, is left alone.
@@ -335,7 +345,7 @@
           if (!r || !r.deleted || !(now() - wbTrashedAtMs(r) >= WB_TRASH_MS)) { work = null; return { status: 'skipped', deleted: 0 }; }
           if (!work) {
             const keys = [];
-            for (const p of [wbBlockPrefix(id), wbSettingsPrefix(id), wbPresentKey(id)]) for (const e of await host.storage.list(p)) if (wbPurgeOwns(id, e.key) && !keys.includes(e.key)) keys.push(e.key);
+            for (const p of [wbBlockPrefix(id), wbSettingsPrefix(id), wbPresentKey(id), wbTagsKey(id)]) for (const e of await host.storage.list(p)) if (wbPurgeOwns(id, e.key) && !keys.includes(e.key)) keys.push(e.key);
             work = { id, keys };
           }
           let n = 0;
