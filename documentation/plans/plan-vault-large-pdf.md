@@ -2,7 +2,7 @@
 
 **Audience:** Thomas decides. server-development builds the scan, the record and the routes; experience-design builds the viewer's words, the file's row and the button; quality-assurance reviews the scan steps as a security change; content-manager documents.
 
-**Status:** Decided by Thomas 2026-12-31; build waits for his go. Nothing built. Issue #2163. Thomas, 2026-12-30: "Plan the large PDF check." It began with his question "What happened to viewing PDFs?" and a file that said "This PDF can't be opened here. Download it. Vault could not check this file, so it is kept for download only."
+**Status:** Decided by Thomas 2026-12-31. Built: steps 2 to 8 (the reasons and words, #2181 and #2186; the limit, files inside and locked files, #2228; check again and the clock, #2235) and step 9, the documentation. Step 1, confirming that Thomas's file is the handbook, is not recorded as done, and his file has not been tried on his server. "What it is today" describes `main` before the build. Issue #2163. Thomas, 2026-12-30: "Plan the large PDF check." It began with his question "What happened to viewing PDFs?" and a file that said "This PDF can't be opened here. Download it. Vault could not check this file, so it is kept for download only."
 
 **Related plans:** [plan-attachments-vault](plan-attachments-vault.md) (decisions 9, 16 and 18: what a PDF may hold, and what happens to one the scan can't judge) stays the contract for everything not said here. [plan-vault-office-files](plan-vault-office-files.md) proposes a `checked: false` field; see The contract, 2.
 
