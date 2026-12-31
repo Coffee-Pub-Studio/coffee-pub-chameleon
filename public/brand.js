@@ -1417,9 +1417,9 @@ function pushToast(spec) {
   placeToast(spec);
 }
 // A page's own notice as a toast (a notice: 9 s), for a word the person must see wherever they are looking: `kind`
-// 'danger' for a refusal or a failure, else 'info'.
-export function noticeToast(title, { kind = 'info', icon = kind === 'danger' ? 'triangle-exclamation' : 'circle-info', text = '' } = {}) {
-  if (title) pushToast({ kind, icon, title: String(title), ...(text ? { text: String(text) } : {}), ms: 9000 });
+// 'danger' for a refusal or a failure, else 'info'. `ms`: longer for a word said to someone who is not looking.
+export function noticeToast(title, { kind = 'info', icon = kind === 'danger' ? 'triangle-exclamation' : 'circle-info', text = '', ms = 9000 } = {}) {
+  if (title) pushToast({ kind, icon, title: String(title), ...(text ? { text: String(text) } : {}), ms });
 }
 
 function showToast(n) {

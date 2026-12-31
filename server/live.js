@@ -21,6 +21,7 @@
 //   - away: per person and space, { away, awayMessage }, kept while they are there or on its call (a stream or the grace).
 //   - beats: the page heartbeat (POST /api/presence), per person: on the site for siteMs after the last.
 //   - held: nudges (an aside's, a kick's) for someone whose stream was reconnecting, kept for holdMs (30 seconds).
+//   - alone: per person and call, since when they have been Away on it with nobody else on it (loneAway, aloneMs).
 //
 // A person is in the space of their most recently opened stream that is in a space; with none open, the space they
 // left last, while its grace runs. They are on a space's call while one of their open streams, wherever it is, says so; a
@@ -33,15 +34,20 @@ const GRACE_MS = 15 * 1000;
 const SITE_MS = 75 * 1000;
 const AWAY_MESSAGE_MAX = 200;
 const NUDGE_HOLD_MS = 30 * 1000;
+// A person Away on a call with nobody else on it is taken off it after this long (GitHub #2250). AWAY_ALONE_TEST_MS
+// shortens it for a check.
+const AWAY_ALONE_MS = Number(process.env.AWAY_ALONE_TEST_MS) > 0 ? Number(process.env.AWAY_ALONE_TEST_MS) : 10 * 60 * 1000;
 
 const pairKey = (who, space) => `${who}\u0000${space}`;
 
 class LiveRegister {
-  constructor({ now = Date.now, graceMs = GRACE_MS, siteMs = SITE_MS, holdMs = NUDGE_HOLD_MS, makeId } = {}) {
+  constructor({ now = Date.now, graceMs = GRACE_MS, siteMs = SITE_MS, holdMs = NUDGE_HOLD_MS, aloneMs = AWAY_ALONE_MS, makeId } = {}) {
     this.now = now;
     this.graceMs = graceMs;
     this.siteMs = siteMs;
     this.holdMs = holdMs;
+    this.aloneMs = aloneMs;
+    this.alone = new Map(); // pairKey -> since: `space` is the call's
     this.held = []; // nudges for a stream that is reconnecting: { who, space, data, until }
     // A stream's id is a guest's proof that the stream is theirs (PATCH /api/spaces/:id/presence), so it can't be guessed.
     this.makeId = makeId || (() => crypto.randomBytes(12).toString('base64url'));
@@ -109,6 +115,42 @@ class LiveRegister {
   joined(who, space) {
     this.noteJoin(who, space);
     this.held = this.held.filter((h) => !(h.who === who && h.space === space && h.data.type === 'call-ended'));
+    // Someone coming: whoever was Away alone on it is not.
+    for (const key of this.alone.keys()) if (key.endsWith(`\u0000${space}`) && key !== pairKey(who, space)) this.alone.delete(key);
+  }
+
+  // Whether a page of anyone but `who` says it is on the call of `space`, or did when it dropped (its grace running).
+  othersOnCall(who, space) {
+    return [...this.streams.values()].some((e) => e.who !== who && e.callSpace === space)
+      || [...this.leftCall.values()].some((l) => l.who !== who && l.space === space)
+      || [...this.left.values()].some((l) => l.who !== who && l.space === space && l.onCall);
+  }
+
+  // Keeps `alone`. Run at every change to a call or to away, so someone who comes and goes between two looks still
+  // starts the time again.
+  noteAlone() {
+    for (const key of this.alone.keys()) if (!this.away.get(key)?.away) this.alone.delete(key);
+    for (const [key, a] of this.away) {
+      if (!a.away) continue;
+      const [who, space] = key.split('\u0000');
+      if (this.othersOnCall(who, space)) this.alone.delete(key);
+      else if (!this.alone.has(key) && this.callsOf(who).includes(space)) this.alone.set(key, this.now());
+    }
+  }
+
+  // Who has been Away on a call with nobody else on it for aloneMs: [{ who, space }].
+  loneAway() {
+    this.sweep();
+    this.noteAlone();
+    return [...this.alone]
+      .filter(([, since]) => this.now() - since >= this.aloneMs)
+      .map(([key]) => { const [who, space] = key.split('\u0000'); return { who, space }; })
+      .filter(({ who, space }) => this.callsOf(who).includes(space));
+  }
+
+  // They turned out not to be alone (the call service's word): the time starts again.
+  notAlone(who, space) {
+    this.alone.set(pairKey(who, space), this.now());
   }
 
   noteJoin(who, space) {
@@ -163,6 +205,7 @@ class LiveRegister {
       }
       // Said by a page now, on or off: what a dropped stream left on that call is over.
       this.dropCall(who, space);
+      if (!patch.onCall) this.alone.delete(pairKey(who, space));
     }
     if (typeof patch.away === 'boolean' || typeof patch.awayMessage === 'string') {
       const key = pairKey(who, space);
@@ -176,6 +219,7 @@ class LiveRegister {
       if (next.away || next.awayMessage) this.away.set(key, next);
       else this.away.delete(key);
     }
+    this.noteAlone();
     return changed;
   }
 
@@ -218,6 +262,7 @@ class LiveRegister {
     for (const e of this.streams.values()) if (e.who === who && e.callSpace === space) { e.callSpace = null; was = true; }
     this.dropCall(who, space);
     this.away.delete(pairKey(who, space));
+    this.noteAlone();
     return was;
   }
 
@@ -253,7 +298,7 @@ class LiveRegister {
     for (const map of [this.left, this.leftCall]) for (const [key, l] of map) if (l.until <= now) map.delete(key);
     for (const key of this.away.keys()) {
       const [who, space] = key.split('\u0000');
-      if (!this.left.has(key) && !this.leftCall.has(key) && !this.streamsFor(who, space).length) this.away.delete(key);
+      if (!this.left.has(key) && !this.leftCall.has(key) && !this.streamsFor(who, space).length) { this.away.delete(key); this.alone.delete(key); }
     }
     for (const [who, at] of this.beats) if (now - at >= this.siteMs) this.beats.delete(who);
     if (this.joins.size) {
@@ -364,4 +409,4 @@ function mergeCall(places, call = []) {
   return out;
 }
 
-module.exports = { LiveRegister, mergeCall, cleanAwayMessage, GRACE_MS, SITE_MS, AWAY_MESSAGE_MAX, NUDGE_HOLD_MS };
+module.exports = { LiveRegister, mergeCall, cleanAwayMessage, GRACE_MS, SITE_MS, AWAY_MESSAGE_MAX, NUDGE_HOLD_MS, AWAY_ALONE_MS };

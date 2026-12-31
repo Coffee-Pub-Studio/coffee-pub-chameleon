@@ -74,7 +74,7 @@ export function peopleFromPresence(list, { you = null, youName = '', meOnCall = 
 export const ASIDE_NUDGES = ['aside-pull', 'aside-started', 'aside-recall', 'aside-return'];
 // Bring everyone here (plan-workspaces.md, decisions 36 and 48): `onBring(data)` on each, with its `spaceId` and `bring`.
 // Off a call this page is on (GitHub #1929): `onCallEnded(data)`, with the call's `spaceId` and `reason` ('kicked', 'left', 'access',
-// 'elsewhere': on a call on another device now).
+// 'elsewhere': on a call on another device now; 'alone', with `minutes`: Away on it with nobody else there that long).
 export const BRING_NUDGES = ['layout-bring', 'layout-bring-cancel'];
 // The notice (plan-shared-workspaces.md, decision 6): `change` is one of these, as the server sends it.
 export const WORKSPACE_CHANGES = ['saved', 'added', 'removed', 'tabs'];

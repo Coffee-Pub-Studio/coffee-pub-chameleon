@@ -76,7 +76,7 @@ const objectFormat = require('./object-format');
 const { presenceView, belongsToSpace } = require('./presence-view');
 const spaceAccess = require('./space-access');
 const { isTint, spaceTone: toneIn } = require('./tints');
-const { mergeCall, cleanAwayMessage } = require('./live');
+const { mergeCall, cleanAwayMessage, AWAY_ALONE_MS } = require('./live');
 const { streamWriter } = require('./stream-write');
 const destinations = require('./destinations');
 const { fetchPreview, fetchImage, cachedImage, PreviewError, calendarUrl } = require('./link-preview');
@@ -3910,7 +3910,7 @@ async function callsCapRefusal(spaceId, identity, { leaving = [], hold = true } 
   const running = await runningCalls({ without });
   if (!running) return null;
   for (const held of heldCalls(without)) running.add(held);
-  if (running.has(spaceId)) return null; // already running (or just started): joining it
+  if (running.has(spaceId) || heldCalls().has(spaceId)) return null; // already running, or just allowed to start: joining it
   if (running.size < cap) {
     if (hold) holdCallStart(spaceId, identity);
     return null;
@@ -5960,11 +5960,11 @@ app.post('/api/token', async (req, res) => {
 // Joining the call (a click, or a pull that moves the call: entering a space never joins, and asks the call service
 // nothing): the calls cap, counted from people actually on a call, then the call's token, the only way a person gets
 // one, so being at the call service is being on the call. Joining a call already running is never refused; starting a
-// new one is, once the plan's limit is spent elsewhere. A person signed in names the `space`
+// new one (a space's or an aside's) is, once the plan's limit is spent elsewhere. A person signed in names the `space`
 // (its members, owners and the admin; 400 without one), and so does a guest from the guest door; a guest with a link
 // sends its token as `guest` (in the body or the query, as the guest reads do) and their guest pass as `pass`, and joins that link's space as the id on the pass. Refused
-// (403) where the person may not join the call (Conference off, or no "See and join the conference"). An aside's call
-// was checked when it was made (POST /api/asides), so joining it is never refused by the cap.
+// (403) where the person may not join the call (Conference off, or no "See and join the conference"). Making an aside
+// (POST /api/asides, /invite) asks the cap too and holds its slot for a moment, so those it was made for get on it.
 // Answers { ok, token, livekitUrl, call }; 503 with no call service, before anything else.
 app.post('/api/call/join', async (req, res) => {
   if (!HAS_CALL_SERVICE) return res.status(503).json({ error: NO_CALL_SERVICE });
@@ -6017,10 +6017,8 @@ app.post('/api/call/join', async (req, res) => {
     return res.status(401).json({ error: 'sign in first' });
   }
   if (!caller.media) return res.status(403).json({ error: store.settings.conferenceEnabled === false ? 'voice and video are off' : `you can't join the call in this ${word('space')}` });
-  if (!store.asideById(spaceId)) {
-    const refusal = await callsCapRefusal(spaceId, identity);
-    if (refusal) return res.status(403).json({ error: refusal });
-  }
+  const refusal = await callsCapRefusal(spaceId, identity);
+  if (refusal) return res.status(403).json({ error: refusal });
   const call = callName(spaceId);
   warnCallScheme(req);
   const token = await mintToken({ identity: caller.identity, name: caller.name, call, publisher: true });
@@ -6405,7 +6403,7 @@ function callOffRefusal() {
   if (store.settings.conferenceEnabled === false) return [403, 'voice and video are off'];
   return null;
 }
-app.post('/api/asides/invite', requireUser, (req, res) => {
+app.post('/api/asides/invite', requireUser, async (req, res) => {
   const off = callOffRefusal();
   if (off) return res.status(off[0]).json({ error: off[1] });
   const me = currentUser(req);
@@ -6413,8 +6411,13 @@ app.post('/api/asides/invite', requireUser, (req, res) => {
   if (!to || to.key === me.key) return res.status(400).json({ error: 'pick someone else to invite' });
   if (store.settings.allowPrivate === false) return res.status(403).json({ error: 'private conversations are turned off' });
   if (!store.spacePermissions(me.key, null).privateCall) return res.status(403).json({ error: "you can't start a private conversation" });
+  if (to.agent) return res.status(400).json({ error: "an agent can't join a private conversation" });
   if (!isPresent(to.key)) return res.status(409).json({ error: `${to.displayName} is not online right now` });
+  // A new call: the inviter's own is not counted (they leave it for this one), the invited person's is, until they accept.
+  const refusal = await callsCapRefusal(null, me.key, { hold: false });
+  if (refusal) return res.status(403).json({ error: refusal });
   const aside = store.addAside([me.key, to.key], null, true);
+  if (planCap('calls') !== null) holdCallStart(aside.id, me.key);
   const invite = { id: randomToken(), from: me.key, to: to.key, spaceId: aside.id, at: Date.now() };
   invites.set(invite.id, invite);
   for (const [id, i] of invites) if (Date.now() - i.at > INVITE_MS) invites.delete(id);
@@ -8930,18 +8933,33 @@ function leaveRefusal(req) {
   return null;
 }
 // Off the call of `spaceId`, whatever page they are on (GitHub #1929): the call service drops them, a page of theirs that is
-// on it from another space (or Home) is told `call-ended` with why ('kicked', 'left', 'access', or 'elsewhere': they joined
+// on it from another space (or Home) is told `call-ended` with why ('kicked', 'left', 'access', 'alone': endLoneAway, or 'elsewhere': they joined
 // another call on another device), and the space's people are told. A page in the space itself is told by `removed`, or,
 // for 'elsewhere', this too. The call service is asked whatever the pages said: `onCall` is their own word, and a stream may
 // have dropped while the call goes on. A kick is kept for a page elsewhere whose stream is reconnecting, which would say it is
 // on that call again. A 404 is the call service saying they are not on the call.
-async function endCallOf(key, spaceId, reason) {
+async function endCallOf(key, spaceId, reason, more = {}) {
   const hold = reason === 'kicked' && live.placeOf(key)?.space !== spaceId;
-  if (hold || live.callOf(key)?.space === spaceId || reason === 'elsewhere') tellLive(key, spaceId, { type: 'call-ended', spaceId, reason }, { hold });
+  if (hold || live.callOf(key)?.space === spaceId || reason === 'elsewhere') tellLive(key, spaceId, { type: 'call-ended', spaceId, reason, ...more }, { hold });
   live.endCall(key, spaceId);
   tellLivePresence([spaceId]);
   if (callService) await callService.removeParticipant(callName(spaceId), key).catch((err) => { if (err.status !== 404) console.error(`Removing ${key} from the call failed: ${err.message}`); });
 }
+// A person Away on a call with nobody else on it would hold one of the plan's calls for as long as they liked: they are
+// taken off it after AWAY_ALONE_MS (server/live.js; GitHub #2250) and told, `call-ended { reason: 'alone', minutes }`.
+// The call service is asked first, for someone on the call whose live stream is gone.
+async function endLoneAway() {
+  for (const { who, space } of live.loneAway()) {
+    let others = [];
+    if (callService) others = await callService.listParticipants(callName(space)).catch(() => []);
+    if (others.some((p) => !p.permission?.hidden && p.identity !== who)) { live.notAlone(who, space); continue; }
+    // Asked again: they may have come back, or someone joined, while the call service answered.
+    if (live.loneAway().some((l) => l.who === who && l.space === space)) await endCallOf(who, space, 'alone', { minutes: Math.round(AWAY_ALONE_MS / 60000) });
+  }
+}
+setInterval(() => {
+  for (const env of environments.values()) envContext.run(env, () => endLoneAway().catch((err) => console.error(`Ending an Away call failed: ${err.message}`)));
+}, Math.min(10000, Math.ceil(AWAY_ALONE_MS / 10))).unref();
 // Someone who left on their own is out of the space now: off its call, their open pages of it told (`removed`, 'left'), and
 // gone from the register at once, as a kick does. Only an open page is told: a held nudge would put them out again if they
 // came straight back.
@@ -10612,7 +10630,8 @@ function tellLiveSpace(space, data) {
 //             changed (POST, PUT, DELETE /api/spaces/:id/layouts[/:id], PATCH /api/spaces/:id { tabs });
 //             to the others with a stream open there, never to a guest or an agent, never held (tellWorkspaceChanged).
 //   call-ended { spaceId, reason }: this person is off the call of a space they were on: kicked from it ('kicked'), the space
-//             left ('left') or no longer theirs, closed or deleted ('access'), while this page is elsewhere (Away on it); or
+//             left ('left') or no longer theirs, closed or deleted ('access'), while this page is elsewhere (Away on it); Away on
+//             it with nobody else there for 10 minutes ('alone', with `minutes`: a page in the space is told this too); or
 //             they joined another call on another device ('elsewhere'): one call a person. The stream goes on.
 //   removed   { reason: 'access', error }: the access no longer holds (asked every STREAM_RECHECK_MS and at once on
 //             liveAccessChanged); { reason: 'kicked' }: a kick (POST /api/users/:key/kick); { reason: 'left' }: they

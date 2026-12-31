@@ -7928,7 +7928,7 @@ function leaveKicked(said = `removed from the ${word('space')}`) {
 }
 
 // The server took me off a call (space-live.js, call-ended): the media ends here, and I am told why where I am.
-function callEnded({ spaceId, reason }) {
+function callEnded({ spaceId, reason, minutes }) {
   if (callSpace?.id !== spaceId) return; // off it already
   const { name } = callSpace;
   const here = inCall;
@@ -7937,6 +7937,8 @@ function callEnded({ spaceId, reason }) {
   if (reason === 'kicked') noticeToast(`You were taken off the call in ${name}.`, { kind: 'danger' });
   else if (reason === 'access') noticeToast(`The call in ${name} ended for you: you can't be in it any more.`, { kind: 'danger' });
   else if (reason === 'elsewhere') noticeToast(`The call in ${name} ended here: you're on a call on another device.`);
+  // Said to someone who is Away: it stays until they are likely back to read it (an hour, or closed).
+  else if (reason === 'alone') noticeToast(`The call in ${name} ended: you were Away and alone on it for ${minutes} minutes.`, { ms: 60 * 60 * 1000 });
 }
 
 async function fillDevices() {
