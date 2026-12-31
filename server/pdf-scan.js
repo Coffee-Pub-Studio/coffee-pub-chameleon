@@ -87,6 +87,7 @@ const DELIM = 2;
 const CLS = new Uint8Array(256);
 for (const c of [0, 9, 10, 12, 13, 32]) CLS[c] = WS;
 for (const c of '()<>[]{}/%') CLS[c.charCodeAt(0)] = DELIM;
+const isDigit = (c) => c >= 0x30 && c <= 0x39;
 const hexVal = (c) => (c >= 48 && c <= 57 ? c - 48 : c >= 65 && c <= 70 ? c - 55 : c >= 97 && c <= 102 ? c - 87 : -1);
 
 // --- the tokenizer ---------------------------------------------------------------------------------------------------
@@ -98,6 +99,8 @@ let T_START = 0;
 let T_END = 0;
 let T_VAL = null;
 let T_INT = 0;
+let T_CUT = false; // a string whose end was not there
+let T_WIDE = false; // a string (read with `keep`) with an escape past one byte (\\400 and up), which readers take differently
 
 function lexName(b, i, to) {
   let j = i + 1;
@@ -127,6 +130,7 @@ function lexLiteral(b, i, to, keep) {
         let v = 0;
         let k = j + 1;
         while (k < to && k < j + 4 && b[k] >= 0x30 && b[k] <= 0x37) { v = v * 8 + b[k] - 0x30; k += 1; }
+        if (v > 0xff) T_WIDE = true;
         put(v & 0xff);
         j = k;
         continue;
@@ -145,6 +149,7 @@ function lexLiteral(b, i, to, keep) {
   }
   T_END = to;
   T_VAL = out;
+  T_CUT = true;
   return STR;
 }
 
@@ -161,11 +166,42 @@ function lexHex(b, i, to, keep) {
   }
   if (out && hi >= 0 && out.length < LIMITS.linkKept) out.push(hi * 16);
   T_END = Math.min(j + 1, to);
+  T_CUT = j >= to;
   T_VAL = out;
   return STR;
 }
 
+// A number, ended where the viewer's pdf.js ends it: "7.0", "7-0" and "0obj" are not one word to it. Digits with at most a
+// sign are INT; anything else it takes for a number is REAL, also one that comes out whole, so that no count, length,
+// object number or reference is ever read from it. A sign or a dot with no digit is a number too (0) at the end of a word,
+// and nothing (OTHER) before other bytes.
+function lexNumber(b, i, to) {
+  let j = i;
+  if (b[j] === 0x2d) { j += 1; if (j < to && b[j] === 0x2d) j += 1; } else if (b[j] === 0x2b) j += 1;
+  let whole = j - i < 2;
+  while (j < to && (b[j] === 0x0a || b[j] === 0x0d)) { j += 1; whole = false; }
+  let dot = j < to && b[j] === 0x2e;
+  if (dot) { j += 1; whole = false; }
+  if (j >= to || !isDigit(b[j])) {
+    T_END = j;
+    return j >= to || CLS[b[j]] === WS || b[j] === 0x28 || b[j] === 0x3c ? REAL : OTHER;
+  }
+  let v = 0;
+  let digits = 0;
+  for (; j < to; j += 1) {
+    const d = b[j];
+    if (isDigit(d)) { if (v || d !== 0x30) digits += 1; if (digits <= 15) v = v * 10 + d - 0x30; } else if (d === 0x2e && !dot) { dot = true; whole = false; } else if (d === 0x2d) whole = false;
+    else break;
+  }
+  T_END = j;
+  if (!whole) return REAL;
+  T_INT = digits > 15 ? Infinity : b[i] === 0x2d ? -v : v;
+  return INT;
+}
+
 function lex(b, i, to, keep) {
+  T_CUT = false;
+  T_WIDE = false;
   while (i < to && CLS[b[i]] === WS) i += 1;
   T_START = i;
   if (i >= to) { T_END = to; return EOF; }
@@ -183,27 +219,80 @@ function lex(b, i, to, keep) {
   if (c === 0x5b) { T_END = i + 1; return AOPEN; }
   if (c === 0x5d) { T_END = i + 1; return ACLOSE; }
   if (CLS[c] === DELIM) { T_END = i + 1; return OTHER; } // ) { }
+  if (isDigit(c) || c === 0x2b || c === 0x2d || c === 0x2e) return lexNumber(b, i, to);
   let j = i;
-  let digits = 0;
-  let dots = 0;
-  let others = 0;
-  let v = 0;
-  for (; j < to && CLS[b[j]] === 0; j += 1) {
-    const d = b[j];
-    if (d >= 0x30 && d <= 0x39) { digits += 1; if (digits <= 15) v = v * 10 + d - 0x30; } else if (d === 0x2e) dots += 1;
-    else if (!((d === 0x2b || d === 0x2d) && j === i)) others += 1;
-  }
+  while (j < to && CLS[b[j]] === 0) j += 1;
   T_END = j;
-  if (!others && digits && dots <= 1) {
-    if (dots) return REAL;
-    T_INT = digits > 15 ? Infinity : b[i] === 0x2d ? -v : v;
-    return INT;
-  }
   T_VAL = j - i <= 12 ? b.latin1Slice(i, j) : '';
   return KW;
 }
 
 const LINK_FOUND = { name: 'URI', what: 'opens' }; // a link to no web or email address
+
+// --- the shape of an object --------------------------------------------------------------------------------------------
+// The rule the scan's pass rests on: a reader and the scan take the same bytes the same way only where an object is written
+// plainly. Shape follows one object's tokens (after its "obj", a "trailer", or in an object stream) and says when it is not:
+// a closer of the other kind, a key that is no name, a key with no value, a word that is no value, an "R" without two whole
+// numbers before it, a /URI key with anything but a string (or the catalog's dictionary), a string with no end, or too many levels. Readers mend such an
+// object, each in its own way, so a PDF that holds one is not judged (ctx.odd, run): the scan still reads on, since what it
+// finds is refused.
+const NEST = 256;
+class Shape {
+  constructor() { this.kinds = new Uint8Array(NEST + 1); this.states = new Uint8Array(NEST + 1); this.level = 0; this.open = false; this.dict = false; }
+
+  // An object's value is next.
+  begin() { this.level = 0; this.open = true; this.dict = false; }
+
+  // Whether the bytes ended before the object did (`more`: a stream could still follow its dictionary).
+  unfinished(more) { return this.open || (more && this.dict); }
+
+  bad() { this.open = false; this.level = 0; return false; }
+
+  // The next token: false when the object is not plainly written.
+  step(kind) {
+    this.dict = false;
+    if (!this.open) return true;
+    if (T_CUT) return this.bad();
+    const whole = kind === INT && T_INT >= 0;
+    const n = this.level;
+    if (n) {
+      const st = this.states[n];
+      if (this.kinds[n] === AOPEN) { // st: how many whole numbers came last
+        if (kind === ACLOSE) return this.close();
+        if (kind === KW && T_VAL === 'R') { this.states[n] = 0; return st >= 2 || this.bad(); }
+        this.states[n] = whole ? Math.min(2, st + 1) : 0;
+      } else { // st: 0 a key is next, 1 its value, 2 after a whole number, 3 after two, 4 a link's address
+        if (st === 3) { this.states[n] = 0; return (kind === KW && T_VAL === 'R') || this.bad(); }
+        if (st === 2 && whole) { this.states[n] = 3; return true; }
+        if (st === 0 || st === 2) {
+          if (kind === DCLOSE) return this.close();
+          this.states[n] = T_VAL === 'URI' ? 4 : 1;
+          return kind === NAME || this.bad();
+        }
+        if (st === 4 && kind !== STR && kind !== DOPEN) return this.bad(); // a dictionary is the catalog's base address, never a link
+        this.states[n] = whole ? 2 : 0;
+      }
+      if (kind === KW && T_VAL !== 'true' && T_VAL !== 'false' && T_VAL !== 'null') return this.bad();
+    }
+    if (kind === DOPEN || kind === AOPEN) {
+      if (n >= NEST) return this.bad();
+      this.level = n + 1;
+      this.kinds[n + 1] = kind;
+      this.states[n + 1] = 0;
+      return true;
+    }
+    if (n) return kind !== DCLOSE && kind !== ACLOSE && kind !== OTHER ? true : this.bad();
+    this.open = false; // a value that is one token
+    return kind !== KW || T_VAL !== 'BI'; // the start of a picture inside a page: a stream, to a reader
+  }
+
+  close() {
+    this.dict = this.level === 1 && this.kinds[1] === DOPEN;
+    this.level -= 1;
+    if (!this.level) this.open = false;
+    return true;
+  }
+}
 
 // --- links -------------------------------------------------------------------------------------------------------------
 // A link's address (its first bytes, escapes read) is a web page or an email address, read the way a reader would:
@@ -228,27 +317,44 @@ function refusedName(ctx) {
   return ACTIVE_NAMES.has(T_VAL) ? { name: T_VAL, what: ACTIVE_NAMES.get(T_VAL) } : null;
 }
 
-// Reads `b` (from `from` to `to`) as PDF syntax for names and links only: the inside of an object stream. Answers null
-// or { name, what }; throws Unchecked.
-function namesIn(ctx, b, from, to) {
-  let i = from;
-  let link = false;
-  for (;;) {
-    const kind = lex(b, i, to, link);
-    if (kind === EOF) return null;
+// Reads what an object stream holds as a reader does: its first `n` pairs of whole numbers name each object and say where it
+// starts after `first`, and each is read by itself, to where the next one starts. Answers null or { name, what }. Notes
+// anything but plain objects, one after another, as not judged (ctx.odd): a header that does not end before `first`, an
+// object that starts before the one before it, is not whole (a name cut at the next one's start is another name) or has
+// something after it.
+const PACKED_MAX = 8 * 1000 * 1000; // object numbers noted (ctx.packed)
+function packedObjects(ctx, b, n, first) {
+  const odd = () => { ctx.odd = true; return null; };
+  if (!Number.isInteger(n) || !Number.isInteger(first) || n < 0 || first < 0 || first > b.length || n > b.length) return odd();
+  let i = 0;
+  // The next pair: where its object starts, or -1.
+  const pair = () => {
+    if (lex(b, i, first, false) !== INT || T_INT < 0 || T_INT > PACKED_MAX) return -1;
+    if (!ctx.packed) ctx.packed = new Uint8Array(PACKED_MAX / 8 + 1);
+    ctx.packed[T_INT >> 3] |= 1 << (T_INT & 7);
+    if (lex(b, T_END, first, false) !== INT || T_INT < 0) return -1;
     i = T_END;
-    if (kind === COMMENT) continue;
-    if (link) {
-      link = false;
-      if (kind === STR && !webLink(T_VAL)) return { name: 'URI', what: 'opens' };
-      if (kind === INT) unchecked(); // a link's address held elsewhere, by reference
+    return first + T_INT;
+  };
+  const shape = new Shape();
+  let next = n ? pair() : 0;
+  for (let k = 0; k < n; k += 1) {
+    const start = next;
+    next = k + 1 < n ? pair() : b.length;
+    const end = next;
+    if (start < 0 || end <= start || end > b.length) return odd();
+    shape.begin();
+    for (let at = start; ;) {
+      const kind = lex(b, at, end, false);
+      if (kind === EOF) break;
+      at = T_END;
+      if (kind === COMMENT) continue;
+      if (kind === NAME) { const refused = refusedName(ctx); if (refused) return refused; }
+      if (!shape.open || !shape.step(kind)) return odd();
     }
-    if (kind === NAME) {
-      const refused = refusedName(ctx);
-      if (refused) return refused;
-      if (T_VAL === 'URI') link = true;
-    }
+    if (shape.unfinished(false)) return odd();
   }
+  return null;
 }
 
 // Every name in `b` (from `from` to `to`) wherever it stands, inside a string or a comment too: each "/" read as the start
@@ -268,6 +374,7 @@ function anyNameIn(ctx, b, from, to) {
       while (kind === COMMENT) kind = lex(b, T_END, to, true);
       if (kind === STR && !webLink(T_VAL)) return { name: 'URI', what: 'opens' };
       if (kind === INT) unchecked();
+      if (kind === STR ? T_CUT || T_WIDE : kind !== NAME && kind !== DOPEN && kind !== DCLOSE && kind !== ACLOSE) ctx.odd = true;
     }
     at = b.indexOf(0x2f, next);
   }
@@ -405,6 +512,8 @@ function lzw(d, cap, early) {
   return o.done();
 }
 
+// Whether the predictor that ran last met a row cut short, which readers fill in and this one leaves out.
+let ROWS_CUT = false;
 const int = (v, fallback) => (typeof v === 'number' && Number.isInteger(v) ? v : fallback);
 function predict(d, parms, cap) {
   const p = int(parms.Predictor, 1);
@@ -424,6 +533,7 @@ function predict(d, parms, cap) {
   if (p < 10 || p > 15) unchecked();
   const rows = Math.floor(d.length / (rowLen + 1));
   if (rows * rowLen > cap) tooBig();
+  if (rows * (rowLen + 1) !== d.length) ROWS_CUT = true;
   const o = Buffer.alloc(rows * rowLen);
   for (let r = 0; r < rows; r += 1) {
     const t = d[r * (rowLen + 1)];
@@ -492,6 +602,30 @@ function oneValue(entries, key) {
   if (list.length !== 1 || list[0].length !== 1) unchecked();
   return list[0][0];
 }
+// Whether an object stream's filters are ones every reader undoes the same way: none, or Flate alone, with no predictor
+// or a PNG one over whole bytes, its settings beside it in the same form (a name with a dictionary, an array with an
+// array). The others are undone to look for what is refused, but what they give is not judged.
+function plainFilters(entries) {
+  const f = oneValue(entries, 'Filter');
+  let p = oneValue(entries, 'DecodeParms');
+  const none = (x) => x === undefined || x.k === 'null';
+  if (f === undefined) return none(p);
+  let name = f;
+  if (f.a) {
+    name = f.a[0];
+    if (f.a.length !== 1 || !(none(p) || (p.a && p.a.length === 1))) return false;
+    p = none(p) ? undefined : p.a[0];
+  }
+  if (FILTERS[name.n] !== 'flate') return false;
+  if (none(p)) return true;
+  if (!p.d) return false;
+  const m = pairs(p.d);
+  if (m.size * 2 !== p.d.length) return false;
+  const predictor = m.has('Predictor') ? m.get('Predictor') : 1;
+  if (predictor === 1) return true;
+  const is = (key, v) => !m.has(key) || m.get(key) === v;
+  return Number.isInteger(predictor) && predictor >= 10 && predictor <= 15 && is('Colors', 1) && is('BitsPerComponent', 8) && !m.has('BPC') && Number.isInteger(m.has('Columns') ? m.get('Columns') : 1);
+}
 function filterChain(entries) {
   // A reader takes /F and /DP for /Filter and /DecodeParms (the short names of a picture inside a page) here too.
   if (entries.has('F') || entries.has('DP')) unchecked();
@@ -525,7 +659,6 @@ const ENDSTREAM = Buffer.from('endstream', 'latin1');
 const ENDOBJ = Buffer.from('endobj', 'latin1');
 const OBJ = Buffer.from('obj', 'latin1');
 const TRAILER = Buffer.from('trailer', 'latin1');
-const isDigit = (c) => c >= 0x30 && c <= 0x39;
 
 // Where a scan's bytes come from: a Buffer (the checks), or an open file read with fs.readSync.
 function readInto(fd, buf, pos, len) {
@@ -552,49 +685,83 @@ function chunk(ctx, pos, len) {
   return readInto(ctx.src.fd, ctx.scratch, pos, len);
 }
 
-// The object id ("N G") just before the "obj" at `at`, looked back at most 48 bytes and never before `stop`:
-// { start, num, gen } or null.
-function idBefore(d, at, stop) {
-  stop = Math.max(stop, at - 48);
+// The object id ("N G") before the "obj" at `at` of `d`, whose first `lo` bytes are not looked at: { start, num, gen }; null
+// where no reader could see one; or ODD where one could and the scan can't say which: with a comment between its parts, a
+// number that is not only digits, or one that goes back past what is there to look at (`more`: `lo` is not where the
+// bytes start). Whitespace and zeros of any length are looked through.
+const ODD = 'odd';
+const HEAD_BACK = 4096;
+const isNumeric = (c) => isDigit(c) || c === 0x2b || c === 0x2d || c === 0x2e;
+function idBefore(d, at, lo, more) {
   let k = at - 1;
-  while (k >= stop && CLS[d[k]] === WS) k -= 1;
-  let gen = 0;
-  let scale = 1;
-  let n = 0;
-  while (k >= stop && isDigit(d[k])) { gen += (d[k] - 0x30) * scale; scale *= 10; k -= 1; n += 1; }
-  if (!n || n > 10 || k < stop || CLS[d[k]] !== WS) return null;
-  while (k >= stop && CLS[d[k]] === WS) k -= 1;
-  let num = 0;
-  scale = 1;
-  n = 0;
-  while (k >= stop && isDigit(d[k])) { num += (d[k] - 0x30) * scale; scale *= 10; k -= 1; n += 1; }
-  if (!n || n > 15) return null;
+  // Back over whitespace: false when a comment could end in it (a line end, with a "%" on the line before).
+  const gap = () => {
+    let line = false;
+    while (k >= lo && CLS[d[k]] === WS) { if (d[k] === 0x0a || d[k] === 0x0d) line = true; k -= 1; }
+    if (!line) return true;
+    for (let j = k; j >= lo; j -= 1) { if (d[j] === 0x25) return false; if (d[j] === 0x0a || d[j] === 0x0d || k - j > HEAD_BACK) return k - j <= HEAD_BACK; }
+    return !more;
+  };
+  const number = () => {
+    let v = 0;
+    let scale = 1;
+    let n = 0;
+    while (k >= lo && isNumeric(d[k])) { if (!isDigit(d[k])) v = NaN; else if (d[k] !== 0x30) v += (d[k] - 0x30) * scale; scale *= 10; k -= 1; n += 1; }
+    return n ? v : -1;
+  };
+  if (!gap()) return ODD;
+  if (k < lo) return more ? ODD : null;
+  const gen = number();
+  if (gen === -1) return null;
+  if (k < lo && more) return ODD;
+  const split = k >= lo && CLS[d[k]] === WS;
+  if (Number.isNaN(gen)) return split || at - k > 2 ? ODD : null; // "3+0", "3.0.0", "3 0.0"; a dash alone after a word is none
+  if (!split) return null;
+  if (!gap()) return ODD;
+  if (k < lo) return more ? ODD : null;
+  const num = number();
+  if (num === -1) return null;
+  if (Number.isNaN(num) || (k < lo && more)) return ODD;
   return { start: k + 1, num, gen };
 }
 
 // The first place in `d` (from `from` to `to`) where a reader could start reading an object ("N G obj") or a trailer:
-// its index, or -1.
-function objectStart(whole, from, to) {
-  if (to - from < 7) return -1;
+// its index, or -1. One that could be read in more than one way is noted as not judged (ctx.odd).
+function objectStart(ctx, whole, from, to, more = false) {
   const d = whole.subarray(from, to); // every search ends at `to`
   let first = d.indexOf(TRAILER);
   for (let at = d.indexOf(OBJ); at >= 0 && (first < 0 || at < first); at = d.indexOf(OBJ, at + 3)) {
     if (at + 3 < d.length && CLS[d[at + 3]] === 0) continue; // "object", not "obj"
-    const id = idBefore(d, at, 0);
-    if (id) { first = first < 0 ? id.start : Math.min(first, id.start); break; }
+    const id = idBefore(d, at, 0, more);
+    if (id === ODD) ctx.odd = true;
+    else if (id) { first = first < 0 ? id.start : Math.min(first, id.start); break; }
   }
   return first < 0 ? -1 : from + first;
 }
 // The same over the scan's bytes from `from` to `to`, a window at a time: an absolute position, or -1.
 function findObjectStart(ctx, from, to) {
-  if (ctx.src.buffer) return objectStart(ctx.src.buffer, from, to);
+  if (ctx.src.buffer) return objectStart(ctx, ctx.src.buffer, from, to);
   for (let p = from; p < to; p += WINDOW) {
-    const cs = Math.max(from, p - 64);
+    const cs = Math.max(from, p - HEAD_BACK);
     const d = chunk(ctx, cs, Math.min(to, p + WINDOW + 16) - cs);
-    const at = objectStart(d, 0, d.length);
+    const at = objectStart(ctx, d, 0, d.length, cs > from);
     if (at >= 0) return cs + at;
   }
   return -1;
+}
+// Every "N G obj" in the file's bytes, wherever it stands: fn(id, the bytes, where they start, where what it holds does).
+function eachHeader(ctx, fn) {
+  for (let p = 0; p < ctx.size; p += WINDOW) {
+    const cs = Math.max(0, p - HEAD_BACK);
+    const d = chunk(ctx, cs, Math.min(ctx.size, p + WINDOW + 128) - cs);
+    for (let at = d.indexOf(OBJ, p - cs); at >= 0 && at < p - cs + WINDOW; at = d.indexOf(OBJ, at + 3)) {
+      const word = at + 3 < d.length && CLS[d[at + 3]] === 0;
+      if (word && !isNumeric(d[at + 3])) continue;
+      const id = idBefore(d, at, 0, cs > 0);
+      if (word) { if (id) ctx.odd = true; continue; } // "5 0 obj123": the whole number 123, to the viewer
+      if (id === ODD) ctx.odd = true; else if (id) fn(id, d, cs, at + 3);
+    }
+  }
 }
 // The first `needle` from `from` to `to`: an absolute position, or -1.
 function findIn(ctx, needle, from, to) {
@@ -635,19 +802,11 @@ function endOfLong(ctx, first, from, to) {
 const idKey = (num, gen) => num * 65536 + gen;
 function integerObjects(ctx) {
   if (ctx.lengths) return ctx.lengths;
-  const found = new Map();
-  const each = (fn) => {
-    for (let p = 0; p < ctx.size; p += WINDOW) {
-      const cs = Math.max(0, p - 64);
-      const d = chunk(ctx, cs, Math.min(ctx.size, p + WINDOW + 128) - cs);
-      const from = p - cs;
-      for (let at = d.indexOf(OBJ, from); at >= 0 && at < from + WINDOW; at = d.indexOf(OBJ, at + 3)) {
-        if (at + 3 < d.length && CLS[d[at + 3]] === 0) continue;
-        const id = idBefore(d, at, 0);
-        if (id && id.gen <= 65535) fn(idKey(id.num, id.gen), d, at + 3);
-      }
-    }
-  };
+  const found = new Map(); // id -> its place in the three lists: the value (NaN: more than one), how often an integer, how often at all
+  const values = new Float64Array(LIMITS.integerObjects);
+  const ints = new Uint32Array(LIMITS.integerObjects);
+  const all = new Uint32Array(LIMITS.integerObjects);
+  const each = (fn) => eachHeader(ctx, (id, d, cs, k) => { if (id.gen <= 65535 && Number.isSafeInteger(id.num)) fn(idKey(id.num, id.gen), d, k); });
   // Every id given as an integer, and how many times.
   each((key, d, k) => {
     const stop = Math.min(d.length, k + 64);
@@ -658,16 +817,18 @@ function integerObjects(ctx) {
     if (!n || n > 15 || k >= stop || CLS[d[k]] !== WS) return;
     while (k < stop && CLS[d[k]] === WS) k += 1;
     if (k + 6 > d.length || !d.subarray(k, k + 6).equals(ENDOBJ) || (k + 6 < d.length && CLS[d[k + 6]] === 0)) return;
-    const had = found.get(key);
-    if (had === undefined) {
+    let at = found.get(key);
+    if (at === undefined) {
       if (found.size >= LIMITS.integerObjects) tooBig();
-      found.set(key, { value: v, ints: 1, all: 0 });
-    } else { had.ints += 1; if (had.value !== v) had.value = null; }
+      at = found.size;
+      found.set(key, at);
+      values[at] = v;
+    } else if (values[at] !== v) values[at] = NaN;
+    ints[at] += 1;
   });
   // Every time each of those ids is given at all.
-  if (found.size) each((key) => { const had = found.get(key); if (had) had.all += 1; });
-  ctx.lengths = new Map();
-  for (const [key, f] of found) ctx.lengths.set(key, f.all === f.ints ? f.value : null);
+  if (found.size) each((key) => { const at = found.get(key); if (at !== undefined) all[at] += 1; });
+  ctx.lengths = { get: (key) => { const at = found.get(key); return at === undefined || all[at] !== ints[at] || Number.isNaN(values[at]) ? null : values[at]; } };
   return ctx.lengths;
 }
 
@@ -721,7 +882,7 @@ function scanRange(ctx, from, to, depth) {
   };
   // A string's or a comment's bytes (lo to hi in the window), read again from the first object that starts in them.
   const inside = (lo, hi) => {
-    const at = objectStart(b, lo, hi);
+    const at = objectStart(ctx, b, lo, hi);
     return at >= 0 ? scanRange(ctx, w.base + at, w.base + hi, depth + 1) : null;
   };
   // Where the tokens are: how deep, whether the outermost is a dictionary, and in it whether a key was just read.
@@ -741,6 +902,7 @@ function scanRange(ctx, from, to, depth) {
   let v2 = 0; // the integers of the two tokens before
   let topAt = -1;
   let topRead = false;
+  const shape = new Shape();
   const reset = () => { level = 0; topDict = false; afterKey = false; entries = null; cap = null; };
   const keep = (item) => {
     if (!cap) return;
@@ -753,7 +915,9 @@ function scanRange(ctx, from, to, depth) {
   const endValue = () => {
     if (!cap) return;
     // A value too long to keep counts as two, so it is never taken as the one value of its key.
-    entries.get(cap.key).push(cap.over ? [{ over: true }, { over: true }] : cap.items);
+    // A third value of one key says no more than the second did, and is not kept.
+    const values = entries.get(cap.key);
+    if (values.length < 2) values.push(cap.over ? [{ over: true }, { over: true }] : cap.items);
     cap = null;
   };
 
@@ -787,10 +951,14 @@ function scanRange(ctx, from, to, depth) {
       if (r) return r;
       if (count.reread !== rereads) owner = null;
       if (longEnd >= 0) move(longEnd, true);
+      p1 = COMMENT; // not only whitespace between two parts of an object's header
       continue;
     }
     const wasClosed = closed;
     closed = null;
+    if (longEnd >= 0) T_CUT = longEnd === to;
+    if (!shape.step(kind)) ctx.odd = true;
+    if (link && (kind === STR ? T_CUT || T_WIDE : kind !== NAME && kind !== DOPEN && kind !== DCLOSE && kind !== ACLOSE)) ctx.odd = true;
     if (link) {
       link = false;
       // An address that is readable text and not a web or email address is found at once. One that is not readable
@@ -862,14 +1030,15 @@ function scanRange(ctx, from, to, depth) {
           if (count.objects > LIMITS.objects) tooBig();
           // One that starts inside another's dictionary: a reader could be in either.
           owner = level === 0 && v2 >= 0 && v1 >= 0 ? { num: v2, gen: v1 } : null;
-        } else owner = null;
+        } else { owner = null; ctx.odd = true; } // a header a reader could read in another way
         reset();
+        shape.begin();
       } else if (word === 'stream' && wasClosed) {
         const r = stream(ctx, b, w.base, i, wasClosed, to, depth, owner);
         if (r.found) return r.found;
         move(r.resume);
         reset();
-      } else if (word === 'endobj' || word === 'endstream' || word === 'trailer' || word === 'xref' || word === 'startxref') { reset(); if (word !== 'endstream') owner = null; }
+      } else if (word === 'endobj' || word === 'endstream' || word === 'trailer' || word === 'xref' || word === 'startxref') { reset(); if (word !== 'endstream') owner = null; if (word === 'trailer') shape.begin(); }
       else { keep({ k: word }); if (level === 1 && word !== 'R') afterKey = false; }
     }
     p2 = p1;
@@ -877,28 +1046,30 @@ function scanRange(ctx, from, to, depth) {
     v2 = v1;
     v1 = kind === INT ? T_INT : 0;
   }
-  // A link whose address is past the end of a part read again: a reader that started here would read on.
-  if (link && depth) unchecked();
+  // An object that goes on past the end of a part read again: a reader that started in it would read on, and see what the
+  // scan reads as something else. At the end of the file it is one with no end.
+  if (shape.unfinished(depth > 0)) ctx.odd = true;
   return null;
 }
 
-// Where a stream's data starts: on the line after its keyword, which ends at `i` of `b`.
+// Where a stream's data starts: on the line after its keyword, which ends at `i` of `b`; -1 where no line ends near it.
 function dataStart(b, i) {
   for (let k = i; k < Math.min(b.length, i + 256); k += 1) {
     if (b[k] === 0x0a) return k + 1;
     if (b[k] === 0x0d) return b[k + 1] === 0x0a ? k + 2 : k + 1;
   }
-  return i;
+  return -1;
 }
-// A stream's bytes through its filters, within the budget. With `whole`, the first filter must end inside them.
+// A stream's bytes through its filters, within the budget: what each filter gives counts, not only the last, so a chain
+// that unpacks a lot and then gives nothing is stopped too. With `whole`, the first filter must end inside them.
 function decodeChain(ctx, d, chain, whole) {
   const count = ctx.count;
   chain.forEach((step, k) => {
     const left = Math.min(LIMITS.streamOut, LIMITS.allOut - count.out);
     if (left <= 0) tooBig();
     d = decodeOne(d, step.filter, step.parms, left, whole && k === 0);
+    count.out += d.length;
   });
-  count.out += d.length;
   if (count.out > LIMITS.allOut) tooBig();
   return d;
 }
@@ -915,10 +1086,13 @@ function stream(ctx, b, base, i, entries, to, depth, owner) {
   const count = ctx.count;
   count.streams += 1;
   if (count.streams > LIMITS.streams) tooBig();
-  const s = base + dataStart(b, i);
+  const line = dataStart(b, i);
+  if (line < 0) ctx.odd = true;
+  const s = base + (line < 0 ? i : line);
   let end = -1;
   let resume = -1;
   let byLength = false; // ended by a /Length given in the dictionary itself, which a reader reads the same way
+  let byReference = -1; // or by one in that object
   const lengthItems = entries.get('Length');
   const L = lengthItems && lengthItems.length === 1 && lengthItems[0].length === 1 ? lengthItems[0][0] : null;
   if (typeof L === 'number' && Number.isInteger(L) && L >= 0 && s + L <= to) {
@@ -930,6 +1104,7 @@ function stream(ctx, b, base, i, entries, to, depth, owner) {
     if (at < 0) unchecked();
     end = s + v;
     resume = at;
+    byReference = L.r[1] === 0 ? L.r[0] : Infinity; // of another generation, a reader may take the one before it
   }
   if (end < 0) {
     const at = findIn(ctx, ENDSTREAM, s, to);
@@ -962,11 +1137,30 @@ function stream(ctx, b, base, i, entries, to, depth, owner) {
       if (!owner || (typeList.length && !(typeList.length === 1 && typeList[0].length === 1 && typeList[0][0].n === 'ObjStm'))) doubt();
       d = unlock(ctx.lock, owner.num, owner.gen, d) || unchecked();
     }
-    d = decodeChain(ctx, d, chain, !byLength);
-    const found = namesIn(ctx, d, 0, d.length);
-    if (found) return { found };
-    // A name that reading did not see as one (inside what it read as a string) is one a reader taking each object from
-    // its own offset could: found as well.
+    // Read through its whole filters where it can be; a part of it, only to look for what is refused.
+    const raw = d;
+    ROWS_CUT = false;
+    let whole = true;
+    try {
+      d = decodeChain(ctx, raw, chain, true);
+    } catch (err) {
+      if (!(err instanceof Unchecked) || err.why !== 'part') throw err;
+      whole = false;
+      d = decodeChain(ctx, raw, chain, !byLength);
+    }
+    const plain = whole && !ROWS_CUT && plainFilters(entries);
+    // Where it ends, as every reader finds it: at its own /Length, or at one in an object given once and never packed
+    // in an object stream (run), with "endstream" there as a word of its own.
+    // One with no /First (a colour profile, whose /N counts its colours) holds no objects to any reader.
+    if (entries.has('First')) {
+      if (byReference >= 0) { if (byReference > PACKED_MAX) ctx.odd = true; else ctx.lengthRefs.add(byReference); }
+      const after = ctx.src.read(resume + ENDSTREAM.length, 1);
+      if (!plain || (!byLength && byReference < 0) || (after.length && CLS[after[0]] === 0)) ctx.odd = true;
+      const found = packedObjects(ctx, d, oneValue(entries, 'N'), oneValue(entries, 'First'));
+      if (found) return { found };
+    }
+    // A name that reading did not see as one (inside what it read as a string, or where the objects are not plain) is
+    // found as well.
     const inString = anyNameIn(ctx, d, 0, d.length);
     if (inString) return { found: inString };
   }
@@ -1082,29 +1276,14 @@ function sameLock(lock, m) {
 }
 
 // Every "<num> G obj" in the file's bytes, wherever it stands: [{ gen, start, after }] (where its number starts and where
-// what it holds does). Digits and whitespace that go back further than it looks are doubt.
-const HEAD_BACK = 4096;
+// what it holds does).
 function headersOf(ctx, num) {
   const out = [];
-  for (let p = 0; p < ctx.size; p += WINDOW) {
-    const cs = Math.max(0, p - HEAD_BACK);
-    const d = chunk(ctx, cs, Math.min(ctx.size, p + WINDOW + 8) - cs);
-    for (let at = d.indexOf(OBJ, p - cs); at >= 0 && at < p - cs + WINDOW; at = d.indexOf(OBJ, at + 3)) {
-      let k = at - 1;
-      const digits = () => { let v = 0; let scale = 1; while (k >= 0 && isDigit(d[k])) { if (d[k] !== 0x30) v += (d[k] - 0x30) * scale; scale *= 10; k -= 1; } return v; }; // zeros in front, however many, count for nothing
-      const space = () => { const was = k; while (k >= 0 && CLS[d[k]] === WS) k -= 1; return was - k; };
-      space();
-      if (k >= 0 && !isDigit(d[k])) continue;
-      const gen = digits();
-      const gap = space();
-      if (k >= 0 && (!gap || !isDigit(d[k]))) continue;
-      const n = digits();
-      if (k < 0 && cs > 0) doubt();
-      if (n !== num) continue;
-      if (out.length >= 64) doubt();
-      out.push({ gen, start: cs + k + 1, after: cs + at + 3 });
-    }
-  }
+  eachHeader(ctx, (id, d, cs, after) => {
+    if (id.num !== num) return;
+    if (out.length >= 64) doubt();
+    out.push({ gen: id.gen, start: cs + id.start, after: cs + after });
+  });
   return out;
 }
 
@@ -1180,7 +1359,9 @@ function xrefStream(ctx, m, pos, row) {
   const size = w.a[0] + w.a[1] + w.a[2];
   const index = m.has('Index') ? m.get('Index').a : [0, m.get('Size')];
   if (!size || !index || index.length % 2 || !index.every((x) => Number.isInteger(x) && x >= 0)) doubt();
-  const start = dataStart(ctx.src.read(pos, 256), 0) + pos;
+  const line = dataStart(ctx.src.read(pos, 256), 0);
+  if (line < 0) doubt();
+  const start = pos + line;
   if (endstreamAt(ctx, start + length, ctx.size) < 0) doubt();
   const d = decodeChain(ctx, ctx.src.read(start, length), filterChain(new Map([...m].map(([k, v]) => [k, [[v]]]))), true);
   let at = 0;
@@ -1267,7 +1448,7 @@ function readLock(ctx, pos) {
 // address, so found, also when the scan then stopped at something it could not judge.
 function run(src) {
   if (src.size < 8 || src.read(0, 5).latin1Slice(0, 5) !== '%PDF-') return { refuse: 'damaged' };
-  const ctx = { src, size: src.size, count: { objects: 0, streams: 0, decoded: 0, out: 0, reread: 0, locks: 0, rows: 0 }, wins: [], lengths: null, scratch: null, sawObj: false, encrypted: false, unreadableLink: false, holdsFiles: false, lock: null, trailers: 0 };
+  const ctx = { src, size: src.size, count: { objects: 0, streams: 0, decoded: 0, out: 0, reread: 0, locks: 0, rows: 0 }, wins: [], lengths: null, scratch: null, sawObj: false, encrypted: false, unreadableLink: false, holdsFiles: false, lock: null, trailers: 0, odd: false, packed: null, lengthRefs: new Set() };
   const tail = src.read(Math.max(0, src.size - 1024), 1024);
   const cutShort = tail.indexOf('%%EOF') < 0 || (tail.indexOf('startxref') < 0 && tail.indexOf(TRAILER) < 0);
   const lockAt = lockEntryAt(ctx);
@@ -1287,6 +1468,9 @@ function run(src) {
   if (!ctx.sawObj || cutShort) return { refuse: 'damaged' };
   // Locked and not opened; or opened, and no trailer in the file says it is locked.
   if (ctx.lock ? !ctx.trailers : ctx.encrypted) return { refuse: 'unchecked', why: 'password' };
+  for (const n of ctx.lengthRefs) if (ctx.packed && ctx.packed[n >> 3] & (1 << (n & 7))) ctx.odd = true;
+  // Something a reader could take another way than the scan did: what the scan saw is not all there may be.
+  if (ctx.odd) return { refuse: 'unchecked', why: 'part' };
   return ctx.holdsFiles ? { holdsFiles: true } : null;
 }
 function answer(fn) {
