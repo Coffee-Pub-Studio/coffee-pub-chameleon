@@ -7,6 +7,9 @@
  *      for), still after it went invited-only or closed; someone else's key and a space you are not told of say nothing;
  *      the last owner stays an owner; `joined` and the calendar address end with the membership, so an owner's later add
  *      is not leavable, and so does the moderator tick; the open page is told (`removed`, 'left'), taken off the call and gone from the register.
+ *      Taken off by someone else (GitHub #2182: an owner's DELETE, an owner's PATCH of `members`, a set-up agent's approved
+ *      ask) the call service is asked too, whatever their pages said; never for an owner, whose access goes on. Those, a
+ *      kick and leaving all revoke the call tokens from before (`revokeTokenTs`), and a person's token opens for 10 minutes.
  *   2. a hosted server (BASE_DOMAIN=localhost) with two environments: a session of one does nothing at the other.
  * A small stand-in answers the call service (LiveKit); no network beyond localhost.
  */
@@ -80,11 +83,11 @@ function call(server, method, urlPath, { body, token, cookie, host = `127.0.0.1:
   });
 }
 // An open live stream, its events kept.
-function openLive(server, spaceId, token) {
+function openLive(server, spaceId, token) { // '' for Home's
   const events = [];
   const stream = { events, ended: false };
   stream.ready = new Promise((resolve, reject) => {
-    const req = http.request({ host: '127.0.0.1', port: server.port, path: `/api/live?space=${spaceId}`, headers: { authorization: `Bearer ${token}` } }, (res) => {
+    const req = http.request({ host: '127.0.0.1', port: server.port, path: spaceId ? `/api/live?space=${spaceId}` : '/api/live', headers: { authorization: `Bearer ${token}` } }, (res) => {
       if (res.statusCode !== 200) { res.resume(); return reject(new Error(`live answered ${res.statusCode}`)); }
       let text = '';
       res.on('data', (d) => {
@@ -386,6 +389,103 @@ try {
       assert.ok(removed()[0].body.includes(K.otto), `${how}: him, and only him`);
       o?.close();
     }
+  });
+
+  // --- taken off by someone else (GitHub #2182) ---------------------------------------------------------------------
+  // The one person the call service was asked to drop, and from when their tokens end: now, so one from joining again works.
+  const dropped = (who, spaceId, how) => {
+    const all = callAsked.filter((c) => c.method === 'RemoveParticipant').map((c) => JSON.parse(c.body));
+    assert.deepEqual(all.map((b) => [b[['ro', 'om'].join('')], b.identity]), [[spaceId, who]], `${how}: them, off this call, once`);
+    const ago = Date.now() / 1000 - Number(all[0].revokeTokenTs);
+    assert.ok(ago >= 0 && ago < 10, `${how}: their tokens until now are revoked (${all[0].revokeTokenTs})`);
+    return Number(all[0].revokeTokenTs);
+  };
+  const askedToDrop = () => callAsked.some((c) => c.method === 'RemoveParticipant');
+  const joinCall = async (login, id) => {
+    const r = await call(server, 'POST', '/api/call/join', { token: T[login], body: { space: id } });
+    assert.equal(r.status, 200, r.text);
+    return JSON.parse(Buffer.from(r.json.token.split('.')[1], 'base64url'));
+  };
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  assert.equal((await call(server, 'PATCH', '/api/settings', { token: admin, body: { agents: true, setupAgents: true } })).status, 200);
+  const setupKey = (await call(server, 'POST', '/api/users', { token: admin, body: { agent: true, kind: 'setup' } })).json.user.key;
+  const setupToken = (await call(server, 'POST', `/api/users/${setupKey}/token`, { token: admin })).json.token;
+  assert.equal((await call(server, 'PATCH', '/api/roles/setup', { token: admin, body: { agentMakeSpaces: true, agentAskPeople: true } })).status, 200);
+  const template = (await call(server, 'GET', '/api/agent/templates', { token: setupToken })).json.templates[0].id;
+  const madeSpace = await call(server, 'POST', '/api/agent/spaces', { token: setupToken, body: { name: 'Made', template } });
+  assert.equal(madeSpace.status, 200, madeSpace.text);
+  const made = madeSpace.json.space.id;
+  const routes = {
+    'an owner\'s DELETE': (key) => call(server, 'DELETE', `/api/spaces/${made}/members/${key}`, { token: T.olive }),
+    'an owner\'s PATCH of members': (key) => membersOf(made).then((m) => call(server, 'PATCH', `/api/spaces/${made}`, { token: T.olive, body: { members: m.filter((k) => k !== key) } })),
+    'a set-up agent\'s approved ask': async (key) => {
+      const asked = await call(server, 'POST', `/api/agent/spaces/${made}/asks`, { token: setupToken, body: { ask: 'remove', person: key } });
+      assert.equal(asked.status, 202, asked.text);
+      await pause(100);
+      assert.equal(askedToDrop(), false, 'an ask alone drops nobody');
+      return call(server, 'POST', `/api/users/${setupKey}/asks/${asked.json.ask.id}`, { token: T.olive, body: { decision: 'approve' } });
+    },
+  };
+  for (const [route, takeOff] of Object.entries(routes)) {
+    await test(`${route}: off the call too, whatever their pages said, and their tokens end`, async () => {
+      for (const how of ['on the call', 'Away on it from Home', 'onCall never said', 'the stream dropped', 'never opened']) {
+        await patch(made, { members: [setupKey, K.mia, K.zed] });
+        const token = await joinCall('zed', made);
+        assert.equal(token.exp - token.nbf, 600, 'the call token opens it for 10 minutes');
+        const home = how === 'Away on it from Home';
+        const z = how === 'never opened' ? null : openLive(server, home ? '' : made, T.zed);
+        if (z) {
+          const { stream } = await z.ready;
+          if (how !== 'onCall never said') assert.equal((await call(server, 'PATCH', `/api/spaces/${made}/presence`, { token: T.zed, body: { stream, onCall: true } })).status, 200);
+          if (how === 'the stream dropped') { z.close(); await pause(200); }
+        }
+        callAsked.length = 0;
+        const r = await takeOff(K.zed);
+        assert.equal(r.status, 200, r.text);
+        assert.deepEqual(await membersOf(made), [setupKey, K.mia], 'nobody else is touched');
+        await until(`${route}, ${how}: asked`, askedToDrop);
+        await pause(150);
+        const from = dropped(K.zed, made, `${route}, ${how}`);
+        if (how === 'on the call' || home) await until('the page is told', () => z.events.some((e) => e.type === 'call-ended' && e.spaceId === made && e.reason === 'access'));
+        if (z && !home && how !== 'the stream dropped') {
+          await until('its stream ends', () => z.ended);
+          assert.deepEqual(z.events.filter((e) => e.type === 'removed').map((e) => e.reason), ['access']);
+        }
+        if (home) assert.equal(z.ended, false, 'the page on Home stays');
+        assert.notEqual((await call(server, 'POST', '/api/call/join', { token: T.zed, body: { space: made } })).status, 200, 'and no new token');
+        await patch(made, { members: [setupKey, K.mia, K.zed] });
+        assert.ok((await joinCall('zed', made)).nbf >= from, 'added again: a new token is newer than the revocation');
+        z?.close();
+      }
+    });
+  }
+  await test('an owner taken off the members keeps the call, as their access; saving the same members drops nobody', async () => {
+    await patch(made, { members: [setupKey, K.mia, K.zed, K.olive] });
+    callAsked.length = 0;
+    await patch(made, { members: [setupKey, K.mia, K.zed] });
+    await patch(made, { members: [setupKey, K.zed, K.mia] });
+    await patch(made, { name: 'Made too' });
+    await pause(200);
+    assert.equal(askedToDrop(), false);
+    await joinCall('olive', made);
+  });
+  await test('a kick and leaving end the tokens from before too, and joining again gives a newer one', async () => {
+    await join('otto', open);
+    for (const how of ['a kick', 'leaving']) {
+      await joinCall('otto', open);
+      const o = openLive(server, open, T.otto);
+      const { stream } = await o.ready;
+      assert.equal((await call(server, 'PATCH', `/api/spaces/${open}/presence`, { token: T.otto, body: { stream, onCall: true } })).status, 200);
+      callAsked.length = 0;
+      const r = how === 'a kick' ? await call(server, 'POST', `/api/users/${K.otto}/kick`, { token: admin }) : await leave('otto', open);
+      assert.equal(r.status, 200, r.text);
+      await until(`${how}: asked`, askedToDrop);
+      const from = dropped(K.otto, open, how);
+      if (how === 'leaving') await join('otto', open);
+      assert.ok((await joinCall('otto', open)).nbf >= from, how);
+      o.close();
+    }
+    assert.equal((await leave('otto', open)).status, 200);
   });
 
   await test('nobody else is told how a person came in; owners are', async () => {
