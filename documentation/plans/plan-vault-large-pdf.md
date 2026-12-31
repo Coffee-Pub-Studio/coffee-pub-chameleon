@@ -2,7 +2,7 @@
 
 **Audience:** Thomas decides. server-development builds the scan, the record and the routes; experience-design builds the viewer's words, the file's row and the button; quality-assurance reviews the scan steps as a security change; content-manager documents.
 
-**Status:** Proposed, awaiting Thomas. 2026-12-31, nothing built. Issue #2163. Thomas, 2026-12-30: "Plan the large PDF check." It began with his question "What happened to viewing PDFs?" and a file that said "This PDF can't be opened here. Download it. Vault could not check this file, so it is kept for download only."
+**Status:** Decided by Thomas 2026-12-31; build waits for his go. Nothing built. Issue #2163. Thomas, 2026-12-30: "Plan the large PDF check." It began with his question "What happened to viewing PDFs?" and a file that said "This PDF can't be opened here. Download it. Vault could not check this file, so it is kept for download only."
 
 **Related plans:** [plan-attachments-vault](plan-attachments-vault.md) (decisions 9, 16 and 18: what a PDF may hold, and what happens to one the scan can't judge) stays the contract for everything not said here. [plan-vault-office-files](plan-vault-office-files.md) proposes a `checked: false` field; see The contract, 2.
 
@@ -12,8 +12,18 @@
 - **The handbook the issue names is locked, not slow.** It is locked against changes but opens without a password. The scan can't read a locked file, so it gives up within 3 thousandths of a second. More time or memory would change nothing.
 - **The handbook would meet two more limits after that:** it has 205 packed parts and the scan reads at most 200, and it carries a small file inside it, which today's rule refuses.
 - **Not confirmed:** that Thomas's file is this handbook. The issue guessed it from the size. Step 1 settles it.
+- **Evidence from Thomas, 2026-12-31:** he set `VAULT_SCAN_SECONDS` to 30 and the file still said "kept for download only" at once. That fits the measurement (locked, not slow): a longer clock changes nothing for a file the scan can't read.
 
-So the plan leans to: say why a file was kept, teach the scan to read this kind of lock, raise the limit of 200, and let an owner check a file again. Scaling the clock is planned, but held until the server's log shows a file that needs it.
+So the plan does: say why a file was kept, teach the scan to read this kind of lock, let a file with another file inside open, raise the limit of 200, let an owner check a file again, and scale the clock up to 30 seconds.
+
+## Decisions
+
+Thomas, 2026-12-31, on the four questions. They are decided; the suggestions and options below are kept as the reasoning.
+
+1. **A PDF locked against changes that opens without a password:** Vault reads it, runs the same check and opens it if it passes. A PDF that asks for a password stays download only. Reason: the empty password opens it for any reader, so reading it judges nothing the reader doesn't already see.
+2. **A PDF with another file inside it:** it opens if nothing else is wrong. The inner file is never opened, and the viewer says it is there. This changes decisions 9 and 16 of [plan-attachments-vault](plan-attachments-vault.md), which refused embedded files.
+3. **Check again:** owners and the admin may press it.
+4. **More time for bigger files:** yes, now. The clock scales up to 30 seconds (option A2). The planner's lean was "not yet"; Thomas knows the cost in Risks and chose it. Step 8 is in the build.
 
 ## What it is today
 
@@ -134,14 +144,14 @@ Everyone's uploads on the server wait in that line, pictures too, and a second b
 
 ## The contract
 
-Written to the suggestions. Nothing here is decided until Thomas answers.
+Written to Thomas's decisions above, which follow the suggestions on questions 1 to 3 and choose A2 on question 4.
 
 ### 1. Settings
 
 | Name | Default | Change |
 |---|---|---|
 | `VAULT_SCAN_SECONDS` | 5 | none |
-| `VAULT_SCAN_MAX_SECONDS` | 30 | new, only if A2 is built: the ceiling. The clock is `VAULT_SCAN_SECONDS` plus 0.25 s for each MB, never over this. A value below `VAULT_SCAN_SECONDS` counts as `VAULT_SCAN_SECONDS` |
+| `VAULT_SCAN_MAX_SECONDS` | 30 | new (decision 4): the ceiling. The clock is `VAULT_SCAN_SECONDS` plus 0.25 s for each MB, never over this. A value below `VAULT_SCAN_SECONDS` counts as `VAULT_SCAN_SECONDS` |
 | `MEMORY_MB` | 256 | none; it stays in the code |
 | `LIMITS.decodedStreams` | 200, becomes 5,000 | in the code, not a setting |
 
@@ -213,7 +223,7 @@ With the suggested answer, a file inside (`/EmbeddedFiles`, `/EmbeddedFile`, `/E
 - Still refused, as now: scripts, programs, forms that send, links to files, portfolios (`/Collection`), and film, sound and 3D parts.
 - The file inside is not checked. Someone who downloads the PDF has it, as they do today with a locked one.
 
-This changes decisions 9 and 16, so it is Thomas's alone to say.
+This changes decisions 9 and 16 of the Vault plan. Thomas decided it (decision 2).
 
 ## What changes for each role
 
@@ -229,17 +239,17 @@ This changes decisions 9 and 16, so it is Thomas's alone to say.
 
 | # | Step | Agent | Size |
 |---|---|---|---|
-| 1 | **Reproduce with Thomas's file.** The handbook is reproduced above. Thomas says which file it was, or adds it to a test space, and we compare. The server's log also tells: "A library PDF could not be checked" at the time it was added means time, memory or a failed check; no such line means the scan could not read it. Files made by the check itself cover each case in `tools/check-vault.mjs`: locked but opens, locked with a password, 205 object streams, a file inside, over the clock. No government file goes in the repository | server-development | S |
+| 1 | **Confirm Thomas's file.** It is not yet confirmed to be the handbook. Ask Thomas to upload it so we read the log line, or reproduce from the public handbook, and compare. The server's log also tells: "A library PDF could not be checked" at the time it was added means time, memory or a failed check; no such line means the scan could not read it. Files made by the check itself cover each case in `tools/check-vault.mjs`: locked but opens, locked with a password, 205 object streams, a file inside, over the clock. No government file goes in the repository | server-development | S |
 | 2 | **The reasons:** `uncheckedWhy` from the scan to the record, the lists and the share link; the log line | server-development | S |
 | 3 | **The words:** the viewer, the shared page, the mark on the row and card, the list of files being added, the Design System page; the Vault's version bump | experience-design | S |
 | 4 | **The limit of 200 becomes 5,000** (B1) | server-development | S |
-| 5 | **Files inside a PDF** (question 2), the scan and the line in **Properties** | server-development, then experience-design | M |
-| 6 | **Locked PDFs that open** (question 1). After step 5, or the handbook is refused | server-development | M |
-| 7 | **Check again** (question 3): the route, then the button and the menu entry | server-development, then experience-design | M |
-| 8 | **The clock that scales** (A2), only if question 4 or the log asks for it | server-development | S |
+| 5 | **Files inside a PDF** (decision 2), the scan and the line in **Properties** | server-development, then experience-design | M |
+| 6 | **Locked PDFs that open** (decision 1). After step 5, or the handbook is refused | server-development | M |
+| 7 | **Check again** (decision 3, owners and the admin): the route, then the button and the menu entry | server-development, then experience-design | M |
+| 8 | **The clock that scales** (A2, decision 4): in the build | server-development | S |
 | 9 | **Documentation:** the Vault user guide, api-modules, architecture-modules, the settings reference | content-manager | S |
 
-Steps 2 and 3 are worth having alone: they answer "why" for every file, and need none of the questions. Steps 4 to 6 change what the scan lets through, so a security read by quality-assurance before they reach people is advised.
+**Order:** steps 2 and 3 come first, so a person sees why a file was kept; they answer "why" for every file and need no decision. Steps 5 and 6 (the inner file, the lock) plus step 4 (the limit of 200) are what open the handbook, so all three must land for it to open. Steps 4 to 6 change what the scan lets through, so a security read by quality-assurance before they reach people is advised.
 
 ## Verify
 
@@ -252,7 +262,7 @@ Steps 2 and 3 are worth having alone: they answer "why" for every file, and need
 
 - **Reading locks is new security code.** A mistake could let the scan and the viewer read a file differently. The rule "any doubt means download only" and the hostile files under Verify are the guard, with the sandboxed viewer behind them.
 - **Reading more finds more.** Locked files with a script were kept for download only when the scan could not see it. Once it can, a new one is refused. That is the rule working, but it will look new.
-- **A longer clock slows everyone** (option A's table).
+- **A longer clock slows everyone** (option A's table). Worst case, if every file used its whole 30 seconds and one environment sent 8 uploads at once: about 90 seconds in the line on 4 processors, 4 minutes on 1 or 2, with everyone's uploads, pictures too, waiting behind. Worked out, not measured. Thomas knows this and chose it (decision 4); step 2's log line will show whether it ever happens.
 - **Only two real files were measured.** Other files may stop for other reasons; the log line from step 2 will show which.
 
 ## What is not decided
@@ -261,6 +271,8 @@ Steps 2 and 3 are worth having alone: they answer "why" for every file, and need
 - The reuse of `uncheckedWhy` by the Office files plan, which has its own questions waiting.
 
 ## Questions for Thomas
+
+Answered 2026-12-31: 1A, 2A, 3A and 4B (see Decisions). Kept as asked.
 
 1. **A PDF that is locked against changes but opens without a password, like the handbook?**
    A) Vault reads it, checks it, and opens it if it passes. *(suggested)*
