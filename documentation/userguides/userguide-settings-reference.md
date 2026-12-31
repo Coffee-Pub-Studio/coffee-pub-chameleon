@@ -83,7 +83,8 @@ the server's defaults; an owner may set lower ones. See [Vault](userguide-vault.
 | `VAULT_MIN_KB_PER_SECOND` | `16` | The slowest an upload may arrive, after its first minute. |
 | `VAULT_SLOW_CUTOFFS` | `3` | How many slow cut-offs, within `VAULT_SLOW_MINUTES`, make a person's new uploads wait. |
 | `VAULT_SLOW_MINUTES` | `10` | The window for the count above. |
-| `VAULT_SCAN_SECONDS` | `5` | The most the check of one file may take. |
+| `VAULT_SCAN_SECONDS` | `5` | The time the check of a file starts with. A quarter of a second is added for each MB of the file. |
+| `VAULT_SCAN_MAX_SECONDS` | `30` (a commented example in the file) | The most the check of one file may take, however large it is. A value below `VAULT_SCAN_SECONDS` counts as `VAULT_SCAN_SECONDS`. Raising it makes everyone's uploads wait longer behind a slow file. A PDF that runs out of time is kept for download only, and an owner can check it again. |
 | `VAULT_SWEEP_SECONDS` | `10` | The most the tidy-up on start may take (bytes with no record, leftovers). |
 
 ## Email
@@ -105,7 +106,7 @@ These settings are the server's, not an environment's. A value that is not a who
 |---|---|---|
 | `TERMS_FILE` | unset | The path of a text file (plain or Markdown, UTF-8, at most 256 KB) with the terms of service. Everyone, in every environment, must agree to it before entering, once for each version of the text. Changing the file asks everyone again. A file that is missing, empty or too big, or a setting left blank, stops the server from starting. A commented example is in the file. |
 | `NDA_FILE` | unset | The same for a beta NDA. With neither file set, nobody is asked. |
-| `ENABLE_GUEST_DOOR` | `false` | On a single-environment install, whether the guest door is offered. Owners then open individual spaces to guests (**Visiting guests** in a space's Set up); there is no owner switch for the door. On a server with environments this is the host console's checkbox for each environment. |
+| `ENABLE_GUEST_DOOR` | `false` | On a single-environment install, whether the guest door is offered. Owners then open individual spaces to guests (**Visiting guests** in a space's **Configuration**); there is no owner switch for the door. On a server with environments this is the host console's checkbox for each environment. |
 | `GUEST_SESSION_HOURS` | `24` | How long a guest from the door stays in. |
 | `GUEST_DOOR_PER_ADDRESS` | `5` | New guest sessions one address may open in 15 minutes. |
 | `GUESTS_PER_SPACE` | `10` | Guests from the door who may be in one space at once. |
@@ -174,7 +175,7 @@ A space stores only which installation and which repository it follows, never a 
 
 When an owner of a space wants to follow a repository, they do this themselves:
 
-1. Open **Set up**, then Planner - Projects' tab, then **Follows GitHub**, and choose **Connect to GitHub**.
+1. Open the space's **Configuration**, then Planner - Projects' tab, then **Follows GitHub**, and choose **Connect to GitHub**.
 2. Sign in to GitHub as themselves. GitHub asks them once to authorize the app.
 3. If the app is not yet installed on the account or organization that holds the repository, install it there on GitHub. The owner needs the right to install apps in that account or organization.
 4. Back in Chameleon, pick the repository and choose **Use this repository**.
@@ -270,9 +271,9 @@ Once installed, the app appears in the repository's **Settings**, then **Integra
 
 #### 6. Connect a space
 
-1. An owner opens the space's **Set up**, then Planner - Projects' tab, and finds **Follows GitHub**.
+1. An owner opens the space's **Configuration**, then Planner - Projects' tab, and finds **Follows GitHub**.
 2. Choose **Connect to GitHub**. GitHub opens in the same tab. Sign in if asked; this happens once, and later it sends you straight back.
-3. Back in **Set up**, a list shows the repositories the app is installed on that you can reach. Choose **Use this repository** next to the repository.
+3. Back in **Configuration**, a list shows the repositories the app is installed on that you can reach. Choose **Use this repository** next to the repository.
 
 The space must have an empty plan, or one that holds only this repository's own pulled work. If not, the page says "Clear the plan first (in Planner - Projects, Export and import, then Clear), or use a new space." (with the space word of your environment). Clear the plan or make a new space, then choose **Follow** again. More on this step is in [Planner - Projects](userguide-planner-projects.md), "Follow a GitHub repository".
 

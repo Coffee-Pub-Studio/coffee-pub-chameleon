@@ -50,11 +50,44 @@ Who can see what you add is your choice, below the drop area (see "Who can see a
 
 **Limits.** A space can hold a set amount and each person can add a set amount in all (an owner can lower either on the Vault's settings, **Most one space may hold, in GB** and **Most one person may add, in GB**, and the server has its own). When one is reached, the Vault says which and asks you to remove some files. It also asks you to wait when you have sent a lot in the last minute, or when other uploads are still running, and it cuts off an upload that stops moving for a minute.
 
-**PDFs.** A PDF that holds scripts, links that open programs or files, a form that sends what is typed in it, or files of its own is refused, with the reason ("That PDF holds scripts, so it can't be added."). Links to web pages and fillable forms are fine. A PDF the Vault could not check, such as an encrypted one, is kept, but only for download: it shows **This PDF can't be opened here. Download it.**
+**PDFs.** The Vault checks every PDF before it will open it. A PDF that holds scripts, links that open programs or files, a form that sends what is typed in it, or a portfolio, film, sound or 3D part is refused, with the reason ("That PDF holds scripts, so it can't be added."). So is a damaged PDF. Links to web pages and fillable forms are fine.
+
+- A PDF that is locked against changes but opens without a password is unlocked and checked like any other.
+- A PDF with another file inside it opens if nothing else is wrong. **Properties** says "This PDF has files inside it. Vault doesn't open them." That inner file is not checked, and someone who downloads the PDF has it too.
+- A PDF the Vault cannot check is kept, but only for download (see "A PDF kept for download only").
+
+## A PDF kept for download only
+
+The Vault never opens a PDF it has not checked to the end. Such a file is kept, with the words **Download only** on its row and card; hold the pointer over them to read why. While you add it, the list says **Added · 10.2 MB · Download only** (with the file's own size).
+
+Opening it shows **This PDF can't be opened here. Download it.**, the reason, and **Your own PDF reader opens it.** with **Download**. If your role cannot download, it says **This PDF can't be opened here, and your role can't download it.** and still gives the reason.
+
+| What it says | What happened |
+|---|---|
+| This PDF is locked with a password, so Vault could not check it. | It asks for a password to open, or it has a lock the Vault cannot read. |
+| Checking this PDF took too long, so Vault stopped. | The check ran out of time. |
+| This PDF has too much in it for Vault to check. | It is past what the check can take. |
+| Part of this PDF is damaged or made in a way Vault can't read. | A part of it cannot be read with certainty. |
+| Something went wrong while Vault checked this PDF. | The check itself failed. |
+| This PDF holds something Vault doesn't open, such as a script. | A check made again found something that is refused when adding. It adds **Download it only if you trust who added it.** |
+| Vault could not check this file, so it is kept for download only. | No reason was stored for this file. **Check again** finds one. |
+
+"Vault" in these sentences is the module's name in your environment.
+
+**Check again.** **Who can:** owners and the admin.
+
+1. Choose **More** on the file's row or card and then **Check again**, or open the file and choose **Check again**.
+2. The button reads **Checking** until the answer is back. A large file can take up to half a minute, longer when other files are waiting to be checked.
+3. Read the answer:
+   - **It opens now.** The file opens here from now on.
+   - **Vault still can't check it.** The reason follows, and the file stays download only.
+   - **This PDF holds something Vault doesn't open, such as a script.** The file stays download only. It is not removed; remove it yourself if you do not want it.
+
+One file can be checked again at a time; if another is being checked, you are asked to try again in a moment. Check again is worth a try after the server has been updated, or after the person running it allows the check more time.
 
 ## Rename or remove a file
 
-Choose the **More** button on a file's row or card. You see **Open**, **Download**, **Print** (pictures and PDFs only), **Rename**, **Properties** and **Remove**.
+Choose the **More** button on a file's row or card. You see **Open**, **Download**, **Print** (pictures and PDFs only), **Share**, **Rename**, **Properties**, **Check again** (owners and the admin, on a PDF kept for download only) and **Remove**, each if your role allows it.
 
 - **Rename** opens a small window. Keep the ending (such as `.pdf`) as it is; a name can be 120 characters.
 - **Remove** asks first. It says where the file is used, and that the places that link to it will show "File removed". The question ends: "It is removed from the Vault for everyone in this space, and from any share link it is in. A link left with no file ends. This can't be undone." (the Vault's and the space's names are your environment's words). After it is removed, the keyboard stays in the list, on the file next to it, or on the empty list's button, not at the top of the page.
@@ -74,7 +107,7 @@ Choose a file (or **Open** in its menu). It opens in a window of its own over th
 - **Audio and video** play with the browser's controls.
 - **Markdown** is drawn as text. Anything in it that looks like a web page is shown as plain text, never run.
 - **A PDF** opens in the Vault's own PDF viewer, with page buttons, a page number, **Fit width**, and **Search in the PDF**. The viewer runs apart from the rest of Coffee Pub Chameleon and has no network, so a PDF cannot reach anything.
-- **A download-only PDF** shows **This PDF can't be opened here. Download it.** with a **Download** button (or says your role can't download it).
+- **A download-only PDF** shows **This PDF can't be opened here. Download it.**, the reason, and a **Download** button (or says your role can't download it). See "A PDF kept for download only".
 
 You can have up to four windows open at once. Opening a file that already has a window brings that window forward. With four open, opening another says **Four windows are open**, "Close a window to open another."
 
@@ -162,7 +195,7 @@ A space can hold at most 200 links and a link at most 500 files. Links that have
 
 **See and change the links.** Choose **Share links** in the Vault's title bar menu. The list shows each link's name, when it ends, whether it has a password, whether download is allowed, how many times it was opened and who made it. **Turn off** is offered to the person who made the link, an owner and a moderator of the space, and asks first ("The link stops working at once. People who have it will read "This link has ended.""). **Edit** changes the name and removes files from the link (it keeps at least one; to stop the link, turn it off), and is for the person who made the link or an owner. An owner changing someone else's link cannot add a file the maker cannot see: the Vault says "The person who made this link can't see that file." **Choose files** starts selecting files in the Vault, to make another link. A link that has ended disappears from the list.
 
-**What the people with the link see.** The address opens a page headed with the link's own name (for example **Flight pack**; the browser tab shows the same name). Under it a line reads "Shared by <first name> · Ends <day> <month>", and the files show as a grid. Choose a file to open it in the page, with **Back**, **Previous file** and **Next file**. **Download** appears only where the link allows it; without it the page says "These files are for looking at. The person who shared them has not allowed downloads." A PDF the Vault could not check cannot be opened and, without download, cannot be had at all. A link with a password asks for it first: the page's heading is **This link has a password**, with a **Password** box and an **Open** button, and the browser tab reads **Password needed**. A wrong password is said under the box ("That password isn't right."); after too many wrong tries it says "Too many tries. Wait a few minutes." A link that is off, ended, or never existed reads **This link has ended.** with "Ask the person who sent it to make a new one.", and the page does not say which. The browser tab reads **Link ended**.
+**What the people with the link see.** The address opens a page headed with the link's own name (for example **Flight pack**; the browser tab shows the same name). Under it a line reads "Shared by <first name> · Ends <day> <month>", and the files show as a grid. Choose a file to open it in the page, with **Back**, **Previous file** and **Next file**. **Download** appears only where the link allows it; without it the page says "These files are for looking at. The person who shared them has not allowed downloads." A PDF the Vault could not check cannot be opened and, without download, cannot be had at all. The page gives the reason without the Vault's name or who added the file, and if a later check passes, the file opens on the link too. A link with a password asks for it first: the page's heading is **This link has a password**, with a **Password** box and an **Open** button, and the browser tab reads **Password needed**. A wrong password is said under the box ("That password isn't right."); after too many wrong tries it says "Too many tries. Wait a few minutes." A link that is off, ended, or never existed reads **This link has ended.** with "Ask the person who sent it to make a new one.", and the page does not say which. The browser tab reads **Link ended**.
 
 **When a link stops working.** It stops at its end, when you turn it off, when its last file is removed, when the Vault is turned off for the whole environment or uninstalled (for good: turn the Vault on again and its files return, but no old link does), when the Vault is off in that space (the link returns when it is turned on), and when the space is deleted. It also stops if the person who made it leaves the space, is removed, or no longer has **Make share links** (or **Download files**, for a link that allows download). A link is its maker's, so changing the roles changes what links work. A link also stops when its maker can no longer see any of its files; while they can see some, the link holds only those (see "Who can see a file", **Share links**).
 
