@@ -19,7 +19,7 @@ export const Track = {
 };
 export async function createLocalTracks() { return []; }
 class Local extends Emitter {
-  constructor() { super(); this.identity = ''; this.name = ''; this.attributes = {}; this.trackPublications = new Map(); this.isMicrophoneEnabled = false; this.isCameraEnabled = false; this.isScreenShareEnabled = false; }
+  constructor() { super(); this.isLocal = true; this.identity = ''; this.name = ''; this.attributes = {}; this.trackPublications = new Map(); this.isMicrophoneEnabled = false; this.isCameraEnabled = false; this.isScreenShareEnabled = false; }
   async setAttributes(a) { Object.assign(this.attributes, a); }
   async setName(n) { this.name = n; }
   async setMicrophoneEnabled(on) { if (this.mic) { this.isMicrophoneEnabled = Boolean(on); this.mic.isMuted = !on; } return this.mic; }

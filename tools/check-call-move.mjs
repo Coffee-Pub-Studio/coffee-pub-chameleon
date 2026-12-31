@@ -51,6 +51,7 @@ const STATE = `(() => { const c = window.shotsCall; const on = Boolean(document.
   on, call: on ? c.grant : '', mic: on ? (c.localParticipant.isMicrophoneEnabled ? 'on' : 'off') : '',
   away: Boolean(document.getElementById('away-toggle')?.classList.contains('off')),
   asking: Boolean(document.querySelector('${DIALOG}')),
+  marked: Boolean(c && document.querySelector('.tile[data-identity="' + c.localParticipant.identity + '"].tile-away')), // the Away mark on my own tile
   entry: (() => { const e = document.getElementById('call-away'); return e && e.getClientRects().length ? e.innerText.replace(/\\s+/g, ' ').trim() : ''; })(),
 }; })()`;
 
@@ -77,7 +78,7 @@ function hands(tab, S, size, label) {
     press: (text) => tab.click(`${DIALOG} button`, text),
     gone: (what) => waitForPage(tab, `!document.querySelector('${DIALOG}')`, { what: `${label}: the question to close (${what})`, timeoutMs: 8000 }),
     // Nothing moved: the same space, the same call.
-    kept: async (what, mic = 'on') => { await sleep(500); const s = await h.state(); check(s.on && !s.asking && s.call === h.home && s.mic === mic && await tab.eval(`window.__moved === 1`), `${what}: should still be on the first call, microphone ${mic}: ${JSON.stringify(s)}`); },
+    kept: async (what, mic = 'on') => { await sleep(500); const s = await h.state(); check(s.on && !s.asking && !s.marked && s.call === h.home && s.mic === mic && await tab.eval(`window.__moved === 1`), `${what}: should still be on the first call, microphone ${mic}: ${JSON.stringify(s)}`); },
     arrived: async (id, want, what) => {
       const word = await waitForPage(tab, `${inSpace} && sessionStorage.getItem('app.space') === ${JSON.stringify(id)}`, { soft: true, timeoutMs: 12000 });
       check(word, `${what}: never arrived: ${JSON.stringify(await h.state())}`);
