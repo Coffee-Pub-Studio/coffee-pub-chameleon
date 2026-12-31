@@ -55,7 +55,7 @@ const ACTIVE_NAMES = new Map([
 const LIMITS = {
   objects: 4 * 1000 * 1000,
   streams: 1000 * 1000,
-  decodedStreams: 200, // object streams decoded (the plan's 200)
+  decodedStreams: 5000, // object streams decoded (plan-vault-large-pdf.md, option B1); what they decode to is bounded by streamOut and allOut
   rawStream: 32 * 1024 * 1024, // an object stream's own bytes, held to decode it
   integerObjects: 500 * 1000, // integer objects kept to read a /Length given by reference
   streamOut: 16 * 1024 * 1024, // what one stream may decode to

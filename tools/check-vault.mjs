@@ -530,7 +530,7 @@ const memoryLines = [];
   }
   same(pdfScanFile(path.join(FIXTURES, 'import-data.pdf')), { name: 'ImportData', what: 'opens' }, 'the ImportData fixture is refused');
   same([pdfScan(pdfOf('/OpenAction << /S /GoTo /D [3 0 R /Fit] >>')), pdfScan(pdfOf('/OpenAction << /S /Named /N /NextPage >>'))], [null, null], 'going to a page and a named action pass');
-  same(PDF_LIMITS.decodedStreams, 200, 'at most 200 object streams are decoded, as the plan says');
+  same([PDF_LIMITS.decodedStreams, PDF_LIMITS.streamOut, PDF_LIMITS.allOut], [5000, 16 * 1024 * 1024, 64 * 1024 * 1024], 'at most 5,000 object streams are decoded, to 16 MB each and 64 MB together, as the plan says');
   // Step 3 (decision 18): an encrypted PDF can't be judged (its strings and streams are encrypted), so it is not refused
   // for that alone but answered unchecked, which the server keeps as download only. What the scan finds in one is still
   // found: names are never encrypted, and a link that is readable text was not encrypted either.
@@ -550,12 +550,26 @@ const memoryLines = [];
   // `unchecked`, from memory and from a file alike. What passes and what is refused does not change.
   {
     const why = (bytes) => { const a = pdfScan(bytes); same(pdfScanFile(file(bytes)), a, 'the reason is the same from a file'); return a && `${a.refuse}:${a.why}`; };
-    const small = zlib.deflateSync(Buffer.from('4 0 << /Type /Page >>', 'latin1'));
-    const streams = (count) => Buffer.concat([Buffer.from('%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\n', 'latin1'), ...Array.from({ length: count }, (_, k) => Buffer.concat([Buffer.from(`${k + 10} 0 obj << /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode /Length ${small.length} >> stream\n`, 'latin1'), small, Buffer.from('\nendstream endobj\n')])), Buffer.from('trailer << /Root 1 0 R >>\n%%EOF\n')]);
+    const streams = (count, small = zlib.deflateSync(Buffer.from('4 0 << /Type /Page >>', 'latin1'))) => Buffer.concat([Buffer.from('%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\n', 'latin1'), ...Array.from({ length: count }, (_, k) => Buffer.concat([Buffer.from(`${k + 10} 0 obj << /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode /Length ${small.length} >> stream\n`, 'latin1'), small, Buffer.from('\nendstream endobj\n')])), Buffer.from('trailer << /Root 1 0 R >>\n%%EOF\n')]);
     const lock = (bytes, entry = '/Encrypt 9 0 R') => Buffer.from(bytes.toString('latin1').replace('trailer << /Root 1 0 R', `trailer << /Root 1 0 R ${entry}`), 'latin1');
     const odd = objStm('', { data: Buffer.from('not compressed at all') });
-    same(why(streams(PDF_LIMITS.decodedStreams)), null, 'as many object streams as the limit pass');
-    same(why(streams(PDF_LIMITS.decodedStreams + 1)), 'unchecked:big', 'one more: big');
+    // The limit of 5,000 object streams (option B1), each run timed: once from memory and once from a file.
+    for (const [count, answer] of [[1000, null], [5000, null], [5001, 'unchecked:big']]) {
+      const t = Date.now();
+      same(why(streams(count)), answer, `${count} object streams: ${answer || 'pass'}`);
+      ok(Date.now() - t < 5000, `and two scans of ${count} take under 5 seconds: ${Date.now() - t} ms`);
+    }
+    same(pdfScan(Buffer.concat([streams(4999), objStm('6 0 << /S /JavaScript >>')])), { name: 'JavaScript', what: 'scripts' }, 'a script in the 5,000th is found');
+    // More of them does not mean more bytes: 5,000 that together unpack past 64 MB stop there, inside the default clock.
+    {
+      const pad = zlib.deflateSync(Buffer.alloc(16 * 1024, 0x20));
+      const heavy = streams(5000, pad);
+      same(why(heavy), 'unchecked:big', '5,000 object streams of 16 KB each (78 MB unpacked): big');
+      const a = await createScanner({ seconds: 5 }).scan({ file: file(heavy), type: 'application/pdf' });
+      same([a.refuse?.code, a.refuse?.why], ['pdf-unchecked', 'big'], 'and the worker answers so before its 5 seconds and its memory run out');
+      const full = await createScanner({ seconds: 5 }).scan({ file: file(streams(5000, zlib.deflateSync(Buffer.alloc(13 * 1024, 0x20)))), type: 'application/pdf' });
+      same(full, { ok: true }, '5,000 that unpack to 63 MB pass the worker inside its 5 seconds');
+    }
     same(why(objStm('', { data: zlib.deflateSync(Buffer.alloc(17 * 1024 * 1024, 0x20)) })), 'unchecked:big', 'an object stream that unpacks past its limit: big');
     same(why(objStm('', { filter: `[${'/FlateDecode '.repeat(9)}]` })), 'unchecked:big', 'more filters than the limit: big');
     same(why(objStm('', { filter: `[${'/FlateDecode '.repeat(300)}]` })), 'unchecked:big', 'and more than the scan keeps of a dictionary');
