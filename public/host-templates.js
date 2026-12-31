@@ -8,14 +8,13 @@ import { api, escapeHtml, word } from '/brand.js';
 import { basicsHtml, labelsHtml, readBasics, readLabels, wireFields } from '/template-fields.js';
 import { tabListHtml, tabListClick, readTabList, opensOnHtml, readOpensOn, syncSharedRows, syncModuleRows, sharedCards } from '/tab-list.js';
 import { workspacesOf } from './layout-ids.js';
-import { setFoldHtml, setReactionChips, setIconChips, problemPlaces } from '/template-pages.js';
+import { mountPhases, readPhases, setFoldHtml, setReactionChips, setIconChips, problemPlaces } from '/template-pages.js';
 import { mountTemplateWorkspaces, templateLayoutModules, usesNote } from '/template-layout.js';
 import { partsFor } from '/layout-picker.js';
 import { fileText } from '/file-text.js';
 import { confirmDialog } from '/confirm.js';
 import { promptDialog } from '/prompt.js';
 import { openHostMenu } from '/host-menu.js';
-import { colourFields } from '/colour-field.js';
 
 const $ = (id) => document.getElementById(id);
 const say = (el, text, error = false) => { el.textContent = text; el.classList.toggle('error', error); el.hidden = !text; };
@@ -354,8 +353,6 @@ async function loadModuleIds() {
 const iconField = (value, label, placeholder) => `<span class="icon-field"><i class="fa-solid fa-${escapeHtml(value || placeholder)} fa-fw" aria-hidden="true"></i><input type="text" data-icon maxlength="40" value="${escapeHtml(value || '')}" placeholder="${escapeHtml(placeholder)}" aria-label="${escapeHtml(label)}" autocapitalize="off" spellcheck="false"></span>`;
 const CALL_POSITIONS = [['top', 'Top'], ['bottom', 'Bottom'], ['left', 'Left'], ['right', 'Right'], ['float', 'Floating'], ['workspace', 'In the workspace'], ['window', 'In its own window']];
 const CALL_LAYOUTS = [['grid', 'Grid'], ['strip', 'Strip'], ['focus', 'Focus'], ['spotlight', 'Spotlight']];
-// `parallel` (plan-progress-tracks.md, step 4): the phases are bars side by side; the Main choice is hidden under it (a saved main stays).
-const MEASURES = [['dates', 'Its dates'], ['goals', 'Its goals'], ['progress', 'Progress'], ['parallel', 'Side by side']];
 const options = (list, value) => list.map(([v, l]) => `<option value="${escapeHtml(v)}"${v === value ? ' selected' : ''}>${escapeHtml(l)}</option>`).join('');
 
 // The editor's form emptied and locked while the next template loads: the last one's form stays in the page after a save, and
@@ -414,9 +411,7 @@ async function openEditor(t, cantOpen = {}) {
   $('te-join').checked = c.joinOnEntry === true;
   $('te-call-position').innerHTML = options(CALL_POSITIONS, c.position || 'top');
   $('te-call-layout').innerHTML = options(CALL_LAYOUTS, c.layout || 'grid');
-  renderPhases((t && t.phases) || []);
-  $('te-measure').innerHTML = options(MEASURES, (t && t.phaseMeasure) || 'dates');
-  showMeasure();
+  mountPhases($('te-phases'), t, { word, icons: () => (builtInLists ? builtInLists.icons : []), openMenu: openHostMenu });
   $('te-reactions').replaceChildren(...((t && t.reactions) || []).map(reactionRow));
   $('te-icon-set').value = ((t && t.iconSet) || []).join(' ');
   previewIconSet();
@@ -429,83 +424,6 @@ async function openEditor(t, cantOpen = {}) {
 }
 wireFields($('te-basics'));
 wireFields($('te-labels'));
-
-const MAX_PHASES = 12;
-// `i`: the row's place, for the colour a phase with none of its own starts on (Phases.colorOf; decision 32).
-function phaseRow(phase = {}, i = 0) {
-  const row = document.createElement('div');
-  row.className = 'phase-row';
-  row.innerHTML = `<input type="text" data-phase-id maxlength="32" value="${escapeHtml(phase.id || '')}" placeholder="planning" aria-label="Phase id" autocapitalize="off" spellcheck="false">`
-    + `<input type="text" data-phase-label maxlength="40" value="${escapeHtml(phase.label || '')}" placeholder="Planning" aria-label="Phase label">`
-    + `<input type="text" data-colour-field data-phase-color aria-label="Phase colour" value="${escapeHtml(window.Phases ? window.Phases.colorOf(phase, i) : '')}">`
-    + `<label class="sdk-choice-row te-phase-main"${$('te-measure').value === 'parallel' ? ' hidden' : ''}><input type="checkbox" data-phase-main${phase.main ? ' checked' : ''}><span class="sdk-choice-text">Main</span></label>`
-    + `<span class="list-tools"><button type="button" class="btn btn-small" data-phase="up" aria-label="Move up"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>`
-    + `<button type="button" class="btn btn-small" data-phase="down" aria-label="Move down"><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button>`
-    + `<button type="button" class="btn btn-small danger" data-phase="remove">Remove</button></span>`;
-  return row;
-}
-// With no phase rows there is no strip to measure, so the measure is hidden (its saved value stays) and a plain line says so.
-// Side by side (`parallel`) hides the Main choice and its sentence and shows its hint, following the select as it changes.
-function showMeasure() {
-  const none = $('te-phases').childElementCount === 0;
-  $('te-phases-none').hidden = !none;
-  $('te-measure-field').hidden = none;
-  const side = $('te-measure').value === 'parallel';
-  $('te-measure-side').hidden = none || !side;
-  $('te-measure-pace').hidden = none || side; // dates, goals and progress: work that names a phase shows its pace (plan-phase-pace.md)
-  $('te-phases-main').hidden = side;
-  for (const main of $('te-phases').querySelectorAll('.te-phase-main')) main.hidden = side;
-}
-$('te-measure').addEventListener('change', showMeasure);
-function renderPhases(phases) {
-  $('te-phases').replaceChildren(...(phases || []).slice(0, MAX_PHASES).map((p, i) => phaseRow(p, i)));
-  colourFields($('te-phases'));
-  $('te-phase-add').disabled = $('te-phases').childElementCount >= MAX_PHASES;
-  showMeasure();
-}
-function readPhases() {
-  return [...$('te-phases').children].flatMap((row) => {
-    const id = row.querySelector('[data-phase-id]').value.trim().toLowerCase();
-    const label = row.querySelector('[data-phase-label]').value.trim();
-    if (!id && !label) return [];
-    const main = row.querySelector('[data-phase-main]').checked;
-    const color = (row.querySelector('[data-phase-color]')?.value || '').trim().toLowerCase();
-    return [{ id, label, ...(main ? { main: true } : {}), ...(/^#[0-9a-f]{6}$/.test(color) ? { color } : {}) }];
-  });
-}
-function moveRow(row, dir) {
-  const sib = dir === 'up' ? row.previousElementSibling : row.nextElementSibling;
-  if (!sib) return;
-  if (dir === 'up') row.parentElement.insertBefore(row, sib);
-  else row.parentElement.insertBefore(sib, row);
-}
-$('te-phase-add').addEventListener('click', () => {
-  if ($('te-phases').childElementCount >= MAX_PHASES) return;
-  const row = phaseRow({}, $('te-phases').childElementCount);
-  $('te-phases').append(row);
-  colourFields(row);
-  $('te-phase-add').disabled = $('te-phases').childElementCount >= MAX_PHASES;
-  showMeasure();
-  row.querySelector('[data-phase-id]').focus();
-});
-$('te-phases').addEventListener('change', (e) => {
-  if (!e.target.matches('[data-phase-main]') || !e.target.checked) return;
-  for (const box of $('te-phases').querySelectorAll('[data-phase-main]')) if (box !== e.target) box.checked = false;
-});
-$('te-phases').addEventListener('click', (e) => {
-  const btn = e.target.closest('[data-phase]');
-  if (!btn) return;
-  const row = btn.closest('.phase-row');
-  if (btn.dataset.phase === 'remove') {
-    row.remove();
-    showMeasure();
-    $('te-phase-add').disabled = false;
-    $('te-phase-add').focus();
-    return;
-  }
-  moveRow(row, btn.dataset.phase);
-  btn.focus();
-});
 
 function selectedModules() {
   return [...$('te-modules').querySelectorAll('[data-module]:checked')].map((box) => box.dataset.module);
@@ -626,8 +544,7 @@ function fields() {
     workspace: Object.keys(workspace).length ? workspace : (editing ? null : {}),
     opensOn: opensOn || gone,
     call,
-    phases: readPhases(),
-    phaseMeasure: $('te-measure').value,
+    ...readPhases($('te-phases'), { editing: false }),
     reactions: reactions.length ? reactions : gone,
     iconSet: iconSet.length ? iconSet : gone,
     starterSpaces: starterSpaces.length ? starterSpaces : gone,

@@ -19,12 +19,21 @@ export function optionList({ choices = [] } = {}, current = NONE) {
 }
 
 // The question before a space's change of template: what changes now, and that no module turns on or off, since the modules on
-// are the environment's (plan-template-modules.md, decision 3).
-export const changeQuestion = (name, word) => ({
-  title: name ? `Change this ${word('space')} to ${name}?` : `Change this ${word('space')} to the ${word('environment')}'s template?`,
-  message: `Its words, phases and ${word('module')} names change now. The same ${word('module', { many: true })} stay on. Nothing is deleted.`,
-  action: 'Change',
-});
+// are the environment's (plan-template-modules.md, decision 3). `own`: the space has phases of its own (plan-space-phases.md,
+// decision 2), so it asks which phases to have: 'keep' or 'template' is the answer, false still Cancel.
+export const changeQuestion = (name, word, { own = false } = {}) => {
+  const title = name ? `Change this ${word('space')} to ${name}?` : `Change this ${word('space')} to the ${word('environment')}'s template?`;
+  if (own) return {
+    title,
+    message: `Its words and ${word('module')} names change now. Nothing is deleted. This ${word('space')} has its own phases.`,
+    choices: [{ id: 'keep', label: 'Keep our phases' }, { id: 'template', label: "Use the template's phases" }],
+  };
+  return {
+    title,
+    message: `Its words, phases and ${word('module')} names change now. The same ${word('module', { many: true })} stay on. Nothing is deleted.`,
+    action: 'Change',
+  };
+};
 
 // What this environment offers: { choices, environment: { id, name, description } | null }, or null when it cannot be read.
 export async function loadTemplateChoices(api) {

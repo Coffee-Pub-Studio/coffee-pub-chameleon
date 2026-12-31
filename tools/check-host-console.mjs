@@ -553,7 +553,7 @@ try {
       await tab.go('#templates/travel');
       await tab.waitFor(`${tab.visible('#template-editor-view')} && document.getElementById('template-editor-title').textContent.startsWith('Edit ')`, 'the editor');
       // The editor's parts hold the template's data (the new shape: words, Home page, modules, workspace, call, phases).
-      const got = await tab.evaluate(`({ name: document.querySelector('#te-basics [data-tf=name]').value, words: document.querySelectorAll('#te-labels [data-tf-word]').length, locked: document.querySelectorAll('#te-labels .tf-locked-list .tf-line').length, modules: document.querySelectorAll('#te-modules [data-module]:checked').length, call: document.getElementById('te-call-position').options.length, measure: document.getElementById('te-measure').value, phases: document.getElementById('te-phases').children.length, parts: [...document.querySelectorAll('#te-jump [data-part]')].map((b) => b.textContent) })`);
+      const got = await tab.evaluate(`({ name: document.querySelector('#te-basics [data-tf=name]').value, words: document.querySelectorAll('#te-labels [data-tf-word]').length, locked: document.querySelectorAll('#te-labels .tf-locked-list .tf-line').length, modules: document.querySelectorAll('#te-modules [data-module]:checked').length, call: document.getElementById('te-call-position').options.length, measure: document.querySelector('#te-phases [data-measure]').value, phases: document.getElementById('te-phases').children.length, parts: [...document.querySelectorAll('#te-jump [data-part]')].map((b) => b.textContent) })`);
       assert.equal(got.name, 'Travel');
       assert.deepEqual([got.words, got.locked], [3, 8], 'Space, Member and the Home page, and eight locked words');
       assert.ok(got.modules >= 3 && got.call === 7 && got.measure === 'dates' && got.phases > 0, JSON.stringify(got));
@@ -595,8 +595,8 @@ try {
       // A problem on a tab not shown: marked on its tab, counted in the status line, with Save from another tab.
       { const mk = await call(port, 'POST', 'admin', '/api/host/templates/travel/duplicate', { id: 'tabs-copy', name: 'Tabs copy' }, { cookie }); assert.ok(mk.status < 300, mk.text); }
       await tab.go('#templates/tabs-copy');
-      await tab.waitFor(`${tab.visible('#te-part-basics')} && document.querySelectorAll('#te-phases .phase-row').length > 0`, 'the editor on Basics');
-      await tab.evaluate("{ document.querySelector('#te-phases [data-phase-id]').value = 'Bad Id!'; const t = document.getElementById('te-icon-set'); t.value = Array.from({ length: 70 }, (_, i) => 'icon' + i).join(' '); }");
+      await tab.waitFor(`${tab.visible('#te-part-basics')} && document.querySelectorAll('#te-phases .sdk-phase-set-row').length > 0`, 'the editor on Basics');
+      await tab.evaluate("{ const n = document.querySelector('#te-phases [data-label]'); n.dataset.was = n.value; n.value = ''; n.dispatchEvent(new Event('input', { bubbles: true })); const t = document.getElementById('te-icon-set'); t.value = Array.from({ length: 70 }, (_, i) => 'icon' + i).join(' '); }");
       await tab.evaluate("document.getElementById('te-save').click()");
       await tab.waitFor("document.getElementById('te-status').classList.contains('error') && /problems/.test(document.getElementById('te-status').textContent)", 'the problems');
       assert.match(await tab.evaluate("document.getElementById('te-status').textContent"), /^2 parts have problems/);
@@ -606,13 +606,13 @@ try {
       assert.equal(await tab.evaluate("document.getElementById('te-part-phases').querySelectorAll('.problems li').length > 0"), true, 'the problem is in its part list');
       await tab.evaluate("document.querySelector('#te-jump [data-part=te-part-phases]').click()");
       await tab.waitFor(tab.visible('#te-part-phases .problems li'), 'the problem on its tab');
-      await tab.evaluate("{ document.querySelector('#te-phases [data-phase-id]').value = 'planning'; document.getElementById('te-icon-set').value = 'dice compass'; }");
+      await tab.evaluate("{ const n = document.querySelector('#te-phases [data-label]'); n.value = n.dataset.was; n.dispatchEvent(new Event('input', { bubbles: true })); document.getElementById('te-icon-set').value = 'dice compass'; }");
       await tab.evaluate("document.getElementById('te-save').click()");
       await tab.waitFor("/^Saved /.test(document.getElementById('templates-status').textContent)", 'a save from the Phases tab saves every part');
       await tab.go('#templates/tabs-copy/icons');
       await tab.waitFor(`${tab.visible('#te-part-icons')} && document.getElementById('te-icon-set').value === 'dice compass'`, 'the Icons part was saved from another tab');
       // Each phase row has the colour picker (decision 32), and a save stores each phase's colour: the default of its place while none was picked.
-      assert.equal(await tab.evaluate("[...document.querySelectorAll('#te-phases .phase-row')].every((r) => r.querySelector('.sdk-picker') && /^#[0-9a-f]{6}$/.test(r.querySelector('[data-phase-color]').value))"), true, 'every phase row has its colour field');
+      assert.equal(await tab.evaluate("[...document.querySelectorAll('#te-phases .sdk-phase-set-row')].every((r) => r.querySelector('.sdk-picker') && /^#[0-9a-f]{6}$/.test(r.querySelector('[data-colour]').value))"), true, 'every phase row has its colour field');
       { const got = await call(port, 'GET', 'admin', '/api/host/templates/tabs-copy', undefined, { cookie }); assert.deepEqual(got.json.template.phases.slice(0, 2).map((p) => p.color), ['#1e5fd0', '#2e9e3e'], got.text); }
       // Add a reaction in the editor: a new row is sent with an id the server accepts, and after the save the focus is on the saved template's link.
       await tab.go('#templates/tabs-copy/reactions');
@@ -750,25 +750,33 @@ try {
       await tab.shot('template-editor');
     } finally { await tab.close(); }
   });
+  // The Phases tab is the shared editor of a set (public/phase-set.js): a phase added by its name, the last one removed from its row's menu.
+  const addPhase = async (tab) => { await tab.evaluate("(() => { document.querySelector('#te-phases [data-new]').value = 'Extra'; document.querySelector('#te-phases [data-add]').click(); return true; })()"); await tab.waitFor("document.querySelector('#te-phases [data-new]').value === ''", 'the phase added'); await tab.evaluate('scrollTo(0, 0)'); };
+  const removePhase = async (tab) => {
+    await tab.evaluate("document.querySelector('#te-phases .sdk-phase-set-row:last-child [data-menu]').click()");
+    await tab.waitFor("[...document.querySelectorAll('.host-menu-item')].some((b) => b.textContent.trim() === 'Remove')", 'the row\'s menu');
+    await tab.evaluate("[...document.querySelectorAll('.host-menu-item')].find((b) => b.textContent.trim() === 'Remove').click()");
+    await tab.waitFor("!document.querySelector('.host-menu-item')", 'the phase removed');
+  };
   // The Phases tab with no phases (Thomas, 2026-12-06): no "A phase is done by" and a plain line instead; back with the first phase.
   await test('Template editor Phases tab: no phases hides the measure and says so, the first phase brings it back, at 1280 and 390', async () => {
     for (const [width, mode] of [[1280, 'dark'], [1280, 'light'], [390, 'dark'], [390, 'light']]) {
       const tab = await openTab(port, { cookie, width, mode });
       try {
-        const state = () => tab.evaluate("({ measure: document.getElementById('te-measure-field').getBoundingClientRect().height > 0, line: document.getElementById('te-phases-none').getBoundingClientRect().height > 0, rows: document.querySelectorAll('#te-phases .phase-row').length, add: document.getElementById('te-phase-add').getBoundingClientRect().height > 0 })");
+        const state = () => tab.evaluate("({ measure: document.querySelector('#te-phases [data-measure-box]').getBoundingClientRect().height > 0, line: document.querySelector('#te-phases [data-none]').getBoundingClientRect().height > 0, rows: document.querySelectorAll('#te-phases .sdk-phase-set-row').length, add: document.querySelector('#te-phases [data-add]').getBoundingClientRect().height > 0 })");
         await tab.go('#templates/travel/phases');
-        await tab.waitFor(`${tab.visible('#te-part-phases')} && document.querySelectorAll('#te-phases .phase-row').length > 0`, `Travel's phases at ${width}`);
+        await tab.waitFor(`${tab.visible('#te-part-phases')} && document.querySelectorAll('#te-phases .sdk-phase-set-row').length > 0`, `Travel's phases at ${width}`);
         assert.deepEqual(await state(), { measure: true, line: false, rows: 5, add: true }, `a template with phases keeps the measure at ${width}`);
         await tab.shot('template-editor-phases-travel');
         await tab.go('#templates/social/phases');
         await tab.waitFor(`${tab.visible('#te-part-phases')} && document.getElementById('template-editor-title').textContent === 'Edit Social'`, `Social's phases at ${width}`);
         assert.deepEqual(await state(), { measure: false, line: true, rows: 0, add: true }, `no phases: no measure, the line instead, at ${width}`);
-        assert.equal(await tab.evaluate("document.getElementById('te-phases-none').textContent"), 'No phases. A space of this template has no phase strip.');
-        await tab.evaluate("document.getElementById('te-phase-add').click()");
+        assert.equal(await tab.evaluate("document.querySelector('#te-phases [data-none]').textContent"), 'No phases, so a space of this template has no phase strip.');
+        await addPhase(tab);
         assert.deepEqual(await state(), { measure: true, line: false, rows: 1, add: true }, `the first phase brings the measure back at ${width}`);
         assert.deepEqual(await tab.layoutProblems(), [], `the Phases tab with a phase at ${width}`);
         await tab.shot('template-editor-phases-one');
-        await tab.evaluate("document.querySelector('#te-phases [data-phase=remove]').click()");
+        await removePhase(tab);
         assert.deepEqual(await state(), { measure: false, line: true, rows: 0, add: true }, `removing the last phase hides it again at ${width}`);
         assert.deepEqual(await tab.layoutProblems(), [], `the empty Phases tab at ${width}`);
         await tab.shot('template-editor-phases-none');
@@ -782,27 +790,27 @@ try {
       const tab = await openTab(port, { cookie, width, mode });
       try {
         const vis = "(e) => Boolean(e && e.getBoundingClientRect().height > 0)";
-        const state = () => tab.evaluate(`(() => { const vis = ${vis}; return { main: [...document.querySelectorAll('#te-phases .te-phase-main')].map(vis), mainWords: vis(document.getElementById('te-phases-main')), hint: vis(document.getElementById('te-measure-side')), options: [...document.getElementById('te-measure').options].map((o) => o.textContent) }; })()`);
-        const pick = (v) => tab.evaluate(`(() => { const m = document.getElementById('te-measure'); m.value = '${v}'; m.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+        const state = () => tab.evaluate(`(() => { const vis = ${vis}; return { main: [...document.querySelectorAll('#te-phases [data-phase-tag=main]')].map(vis), mainWords: vis(document.querySelector('#te-phases [data-tp-main-hint]')), hint: /own bar/.test(document.querySelector('#te-phases [data-measure-about]').textContent), options: [...document.querySelector('#te-phases [data-measure]').options].map((o) => o.textContent) }; })()`);
+        const pick = (v) => tab.evaluate(`(() => { const m = document.querySelector('#te-phases [data-measure]'); m.value = '${v}'; m.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
         await tab.go('#templates/travel/phases');
-        await tab.waitFor(`${tab.visible('#te-part-phases')} && document.querySelectorAll('#te-phases .phase-row').length > 0`, `Travel's phases at ${width}`);
+        await tab.waitFor(`${tab.visible('#te-part-phases')} && document.querySelectorAll('#te-phases .sdk-phase-set-row').length > 0`, `Travel's phases at ${width}`);
         let s = await state();
         assert.ok(s.options.includes('Side by side'), `the choice is offered (${s.options})`);
-        assert.deepEqual([s.main.every(Boolean), s.mainWords, s.hint], [true, true, false], `the dates: Main shown, no hint, at ${width}`);
+        assert.deepEqual([s.main.filter(Boolean).length === 1, s.mainWords, s.hint], [true, true, false], `the dates: Main shown, no hint, at ${width}`);
         await pick('parallel');
         s = await state();
         assert.deepEqual([s.main.some(Boolean), s.mainWords, s.hint], [false, false, true], `side by side: Main hidden, its hint shown, at ${width}`);
-        assert.equal(await tab.evaluate("document.getElementById('te-measure-side').textContent"), 'Each phase is its own bar, filled by work that names it.');
+        assert.equal(await tab.evaluate("document.querySelector('#te-phases [data-measure-about]').textContent"), 'Each phase is its own bar. Tasks and planner entries that name it fill it.');
         // The picked choice's text fits inside the select, not cut off (its text measured against the width inside its padding).
-        assert.deepEqual(await tab.evaluate("(() => { const s = document.getElementById('te-measure'); const c = getComputedStyle(s); const ctx = document.createElement('canvas').getContext('2d'); ctx.font = c.font; const text = s.options[s.selectedIndex].textContent; const inner = s.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight); const w = ctx.measureText(text).width; return w <= inner && s.scrollWidth <= s.clientWidth ? { text, fits: true } : { text, fits: false, w: Math.round(w), inner: Math.round(inner) }; })()"), { text: 'Side by side', fits: true }, `the picked choice is not clipped in its select at ${width}`);
-        await tab.evaluate("document.getElementById('te-phase-add').click()");
+        assert.deepEqual(await tab.evaluate("(() => { const s = document.querySelector('#te-phases [data-measure]'); const c = getComputedStyle(s); const ctx = document.createElement('canvas').getContext('2d'); ctx.font = c.font; const text = s.options[s.selectedIndex].textContent; const inner = s.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight); const w = ctx.measureText(text).width; return w <= inner && s.scrollWidth <= s.clientWidth ? { text, fits: true } : { text, fits: false, w: Math.round(w), inner: Math.round(inner) }; })()"), { text: 'Side by side', fits: true }, `the picked choice is not clipped in its select at ${width}`);
+        await addPhase(tab);
         assert.equal((await state()).main.some(Boolean), false, `a row added under it has no Main either, at ${width}`);
         assert.deepEqual(await tab.layoutProblems(), [], `the Phases tab side by side at ${width}`);
         await tab.shot('template-editor-phases-side');
-        await tab.evaluate("(() => { const rows = document.querySelectorAll('#te-phases [data-phase=remove]'); rows[rows.length - 1].click(); return true; })()");
+        await removePhase(tab);
         await pick('goals');
         s = await state();
-        assert.deepEqual([s.main.every(Boolean), s.mainWords, s.hint], [true, true, false], `another choice brings Main back at ${width}`);
+        assert.deepEqual([s.main.filter(Boolean).length === 1, s.mainWords, s.hint], [true, true, false], `another choice brings Main back at ${width}`);
       } finally { await tab.close(); }
     }
     // A template saved side by side opens with Main hidden.
@@ -813,8 +821,10 @@ try {
     const tab = await openTab(port, { cookie, width: 1280 });
     try {
       await tab.go('#templates/side-copy/phases');
-      await tab.waitFor(`${tab.visible('#te-part-phases')} && document.querySelectorAll('#te-phases .phase-row').length > 0 && document.getElementById('te-measure').value === 'parallel'`, 'the saved side by side template');
-      assert.deepEqual(await tab.evaluate("({ main: [...document.querySelectorAll('#te-phases .te-phase-main')].some((e) => e.getBoundingClientRect().height > 0), kept: [...document.querySelectorAll('#te-phases [data-phase-main]')].some((b) => b.checked), hint: document.getElementById('te-measure-side').getBoundingClientRect().height > 0 })"), { main: false, kept: true, hint: true }, 'opened side by side: Main hidden, the saved main kept, the hint shown');
+      await tab.waitFor(`${tab.visible('#te-part-phases')} && document.querySelectorAll('#te-phases .sdk-phase-set-row').length > 0 && document.querySelector('#te-phases [data-measure]').value === 'parallel'`, 'the saved side by side template');
+      assert.deepEqual(await tab.evaluate("({ main: [...document.querySelectorAll('#te-phases [data-phase-tag=main]')].some((e) => e.getBoundingClientRect().height > 0), hint: /own bar/.test(document.querySelector('#te-phases [data-measure-about]').textContent) })"), { main: false, hint: true }, 'opened side by side: Main hidden, the saved main kept, the hint shown');
+      await tab.evaluate("(() => { const m = document.querySelector('#te-phases [data-measure]'); m.value = 'dates'; m.dispatchEvent(new Event('change', { bubbles: true })); return true; })()");
+      assert.equal(await tab.evaluate("[...document.querySelectorAll('#te-phases [data-phase-tag=main]')].filter((e) => e.getBoundingClientRect().height > 0).length"), 1, 'the saved main was kept: it shows again under Dates');
     } finally { await tab.close(); }
     { const rm = await call(port, 'DELETE', 'admin', '/api/host/templates/side-copy', undefined, { cookie }); assert.ok(rm.status < 300, rm.text); }
   });

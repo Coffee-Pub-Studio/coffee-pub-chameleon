@@ -11,8 +11,10 @@
 //             Launch link (its address and icon)
 //   members   "People": the members, Agents in this space (who works here, Take off, and Let agents work here), Who can enter (with People can ask to come in), Waiting to come in, Guests can see
 //             costs, then Links (the invite link and the guest link: actions, at once)
-//   phases    "Phases": each phase's start and end, inline, through the rule in public/phases.js (a draft; the phase chip's
-//             sheet is its own surface and still saves as it is set there)
+//   phases    "Phases": Show phases (the switch that hides them for everybody), whose phases these are, and the space's own set
+//             (public/phase-set.js, the one editor of a set: how they are measured, name, icon, colour, order, add, remove, bring
+//             back), each phase with its start and end, inline, through the rule in public/phases.js. All of it a draft; the
+//             phase chip's sheet is its own surface and still saves as it is set there
 //   layout    "Layout": Tabs in the bar (each workspace's pin, pinned or not, and its order; the first one shown opens
 //             first), Shared workspaces, and for a moderator the open and close switch (an owner's is in Who can enter) and
 //             Let agents work here (an owner's is on People, with who works here, which a moderator is not told)
@@ -40,9 +42,9 @@
 // What is personal to a workspace (Open for you, Arrange, the layout picker) is not here: it is the menu on a workspace's
 // tab (canvas.js, space.js tabMenuItems), because it changes only this person's own canvas.
 // An owner and the admin see every section; a moderator sees Phases, Layout (with the template it reads), Tags, the module
-// places and You (the server lets a moderator PATCH exactly `phases`, `tabs`, `closed`, `budget`, `agentsOff` and the
-// call's settings, and set a space's module settings); a member has no Set up. Phases is left out when the template has
-// none, and AI shows once the environment's AI is known to be on and set up.
+// places and You (the server lets a moderator PATCH exactly `phases`, `phaseSet`, `phasesOff`, `tabs`, `closed`, `budget`, `agentsOff`
+// and the call's settings, and set a space's module settings); a member has no Set up. Phases is there with no phases too (a space can
+// add its own), and AI shows once the environment's AI is known to be on and set up.
 //
 // Every field is a draft until Save. Save sends, in order, and stops at the first refusal: PATCH /api/spaces/:id with
 // what changed (one body; a moderator's holds only their fields), the call's own PATCH, the picture (PUT or DELETE
@@ -65,7 +67,8 @@ import { previewWelcome } from './welcome-note.js';
 import { createSettingsPlace, moreHtml, segmentedHtml, pickSegment, writePreview } from './settings-place.js';
 import { mountSees, fullSees, sameSees } from './ai-sees.js';
 import { loadTemplateChoices, fillSelect, optionList, changeQuestion, NONE } from './template-choice.js';
-import { rowsOf, dayWords, plainDays, sameDates, rowIconHtml } from './phase-sheet.js';
+import { rowsOf, dayWords, plainDays, sameDates } from './phase-sheet.js';
+import { phaseSetEditor, phaseIcons, copySet, sameSet as samePhaseSet, setToSend, goneOf, withBack, brokenBy, templateSetOver, removeQuestion } from './phase-set.js';
 import { isSpaceTone, themeTones, drawSpaceCard, drawSpaceDeck } from './space-card.js';
 import { agentName } from './agent-name.js';
 import { agentsOn } from './agents-on.js';
@@ -92,13 +95,11 @@ export const MODERATOR_TABS = Object.freeze(['phases', 'layout', 'tags', ...YOU_
 export const moduleTab = (id) => `module-${id}`;
 export const moduleOfTab = (tab) => (/^module-[a-z0-9_-]+$/i.test(String(tab)) ? String(tab).slice(7) : null);
 // The fields a moderator's PATCH may hold (server/index.js, MODERATOR_SPACE_FIELDS; the call goes in its own PATCH).
-export const MODERATOR_FIELDS = Object.freeze(['phases', 'tabs', 'budget', 'closed', 'tone', 'agentsOff']);
-// `phases`: the template has phases; `ownTabs`: the person may keep tabs of their own here (the Manage tabs sheet, drawn in
-// Tabs; Tabs shows without it too, for Remember the last tab I used). AI is drawn
+export const MODERATOR_FIELDS = Object.freeze(['phases', 'phaseSet', 'phasesOff', 'tabs', 'budget', 'closed', 'tone', 'agentsOff']);
+// AI is drawn
 // for an owner and shown only once the environment's AI is known to be on (the panel hides its row until then).
-export function setupTabs({ owner = false, moderator = false, phases = true } = {}) {
-  const tabs = owner ? OWNER_TABS : moderator ? MODERATOR_TABS : [];
-  return tabs.filter((t) => t !== 'phases' || phases);
+export function setupTabs({ owner = false, moderator = false } = {}) {
+  return [...(owner ? OWNER_TABS : moderator ? MODERATOR_TABS : [])];
 }
 // The section an address fragment asks for, else the first the person may see (an unknown fragment is never an error). A
 // module's place is added once the server answers, so the panel asks again then (`#modules` is the Modules group's first).
@@ -122,7 +123,7 @@ export const tabLabelOf = (id) => ({
 export const FIELD_TAB = Object.freeze({
   name: 'details', description: 'details', welcomeNote: 'details', welcomeShow: 'details', welcomeEvery: 'details', template: 'details', opensOn: 'details', link: 'details', linkIcon: 'details', tone: 'details', image: 'details', imageRemoved: 'details',
   members: 'members', allowGuests: 'members', entry: 'members', requestAccess: 'members', closed: 'members', guestsSeeHidden: 'members', agentsOff: 'members',
-  phases: 'phases',
+  phases: 'phases', phaseSet: 'phases', phasesOff: 'phases',
   tabs: 'layout',
   aiOff: 'ai', aiSees: 'ai',
   // The space's fields that name a module live in that module's place (decision 2): the call and Faces under Conference, the
@@ -361,15 +362,16 @@ export function movedWords(draft = {}, id, name, available = null) {
 // (the order of the keys is no change). A name is trimmed, and an empty one is no change. The
 // members are a set (their order is no change). {} when nothing changed.
 const sameAiSees = (a, b) => (a ? (b ? sameSees(a, b) : false) : !b);
-// `phaseIds`, when given, are the phases the panel shows (the space's template's): the dates go only for those. A date the
-// space holds for a phase its template no longer has (the template was changed) is neither sent nor a change, so a save
-// never carries it and the server keeps it (plan-space-templates.md, "Phase dates after a change").
+// `phaseIds`, when given, are the phases the panel shows: the dates go only for those. A date the space holds for a phase its set
+// no longer has is neither sent nor a change, so a save never carries it and the server keeps it (plan-space-phases.md, "Ids").
+// `phaseSet` goes whole, or as null when it is the template's (`templateSet`; setToSend in phase-set.js). Phases that were hidden
+// and stay hidden can't be changed, so then neither the set nor the dates go.
 const datesFor = (dates, ids) => {
   const all = datesCopy(dates);
   return Array.isArray(ids) ? Object.fromEntries(Object.entries(all).filter(([id]) => ids.includes(id))) : all;
 };
 const noteText = (v) => (typeof v === 'string' ? v.replace(/\r\n?/g, '\n').trim() : '');
-export function setupPatch(before = {}, after = {}, { phaseIds = null } = {}) {
+export function setupPatch(before = {}, after = {}, { phaseIds = null, templateSet = null } = {}) {
   const patch = {};
   const name = typeof after.name === 'string' ? after.name.trim() : '';
   if (name && name !== (before.name || '')) patch.name = name;
@@ -400,7 +402,11 @@ export function setupPatch(before = {}, after = {}, { phaseIds = null } = {}) {
   if (typeof after.requestAccess === 'boolean' && after.requestAccess !== (before.requestAccess === true)) patch.requestAccess = after.requestAccess;
   if (typeof after.allowGuests === 'boolean' && after.allowGuests !== (before.allowGuests !== false)) patch.allowGuests = after.allowGuests;
   if (typeof after.guestsSeeHidden === 'boolean' && after.guestsSeeHidden !== (before.guestsSeeHidden === true)) patch.guestsSeeHidden = after.guestsSeeHidden;
-  if (after.phases && typeof after.phases === 'object' && !sameDates(datesFor(after.phases, phaseIds), datesFor(before.phases, phaseIds))) patch.phases = datesFor(after.phases, phaseIds);
+  if (typeof after.phasesOff === 'boolean' && after.phasesOff !== (before.phasesOff === true)) patch.phasesOff = after.phasesOff;
+  const stayHidden = before.phasesOff === true && after.phasesOff === true;
+  const set = stayHidden ? undefined : setToSend(before.phaseSet, after.phaseSet, templateSet);
+  if (set !== undefined) patch.phaseSet = set;
+  if (!stayHidden && after.phases && typeof after.phases === 'object' && !sameDates(datesFor(after.phases, phaseIds), datesFor(before.phases, phaseIds))) patch.phases = datesFor(after.phases, phaseIds);
   if (typeof after.agentsOff === 'boolean' && after.agentsOff !== (before.agentsOff === true)) patch.agentsOff = after.agentsOff;
   if (typeof after.aiOff === 'boolean' && after.aiOff !== (before.aiOff === true)) patch.aiOff = after.aiOff;
   // What AI may see: null follows the environment's choice; else the space's own, whole.
@@ -423,13 +429,14 @@ export function dirtyTabs(patch = {}, { image = false, modules = [], tabs: have 
 
 // Which field of a refused PATCH the server's sentence is about (store.updateSpace's sentences), else its first.
 const PROBLEM_FIELDS = [
+  [/^Phase \d|set of phases|phase id|main one|earlier phase|are measured by/i, 'phaseSet'],
   [/how many visits/i, 'welcomeEvery'],
   [/welcome note shows/i, 'welcomeShow'],
   [/welcome note/i, 'welcomeNote'],
   [/template/i, 'template'],
   [/or the Dashboard/i, 'opensOn'],
   [/budget|currenc/i, 'budget'], [/may see/i, 'aiSees'], [/\bAI\b/, 'aiOff'], [/agents/i, 'agentsOff'], [/icon/i, 'linkIcon'], [/colou?r/i, 'tone'], [/publish/i, 'publishCalendar'], [/link/i, 'link'], [/member/i, 'members'], [/guest/i, 'allowGuests'],
-  [/tabs|order|hide|always shown|listed twice|each layout once|at least one workspace|in the list|old workspace/i, 'tabs'], [/profile/i, 'profile'], [/phase|date|\b(starts?|ends?)\b/i, 'phases'],
+  [/tabs|order|hide|always shown|listed twice|each layout once|at least one workspace|in the list|old workspace/i, 'tabs'], [/profile/i, 'profile'], [/phase|date|\b(starts?|ends?)\b/i, 'phases'], [/phase|date|\b(starts?|ends?)\b/i, 'phaseSet'],
 ];
 export function problemField(patch = {}, problem = '') {
   const keys = Object.keys(patch);
@@ -443,7 +450,7 @@ export function problemField(patch = {}, problem = '') {
 // the members ("the players") and the guest link switch, which are role words, and each module's settings by its name.
 const FIELD_WORDS = {
   name: 'the name', description: 'the description', welcomeNote: 'the welcome note', welcomeShow: 'how often the welcome note shows', welcomeEvery: 'how often the welcome note shows', template: 'the template', opensOn: 'what it opens on', profile: 'the faces in the call', link: 'the launch link', linkIcon: 'the link icon', tone: 'the colour',
-  publishCalendar: 'the published calendar', phases: 'the phase dates', aiOff: 'Use AI', agentsOff: 'Let agents work here', aiSees: 'What AI may see',
+  publishCalendar: 'the published calendar', phases: 'the phase dates', phaseSet: 'the phases', phasesOff: 'whether phases show', aiOff: 'Use AI', agentsOff: 'Let agents work here', aiSees: 'What AI may see',
   tabs: 'the tabs in the bar', call: 'the call settings', image: 'the picture', imageRemoved: 'the picture', budget: 'the budget',
 };
 export function setupSaidWords({ saved = [], failed = null, problem = '' } = {}, { setUp = 'Set up', words = {} } = {}) {
@@ -453,7 +460,7 @@ export function setupSaidWords({ saved = [], failed = null, problem = '' } = {},
   if (failed) {
     const what = wordOf(failed);
     const why = problem ? ` ${problem[0].toUpperCase()}${problem.slice(1).replace(/\.?$/, '.')}` : '';
-    const many = ['members', 'phases', 'call'].includes(failed) || /^(module|person):/.test(String(failed)); // "the players", "the Maps settings"
+    const many = ['members', 'phases', 'phaseSet', 'call'].includes(failed) || /^(module|person):/.test(String(failed)); // "the players", "the Maps settings"
     return `${what[0].toUpperCase()}${what.slice(1)} ${many ? 'were' : 'was'} not saved.${why}${names.length ? ` ${list[0].toUpperCase()}${list.slice(1)} ${names.length > 1 ? 'were' : 'was'} saved.` : ''}${/open Set up again/i.test(problem) ? '' : ' Change it and press Save again, or Cancel.'}`; // a refusal that says what to do ends there: Save again would be refused the same
   }
   if (!names.length) return `Nothing changed. Press ${setUp} to change something.`;
@@ -492,7 +499,7 @@ function beforeOf(space = {}) {
     call: callOf(space.call), // the space's own; null for a key means the template's
   };
 }
-const copyOf = (b) => ({ ...b, tabs: tabsWhole(b.tabs), members: [...b.members], phases: datesCopy(b.phases), budget: { ...b.budget }, call: { ...b.call }, aiSees: b.aiSees ? { ...b.aiSees, modules: Array.isArray(b.aiSees.modules) ? [...b.aiSees.modules] : b.aiSees.modules } : null });
+const copyOf = (b) => ({ ...b, tabs: tabsWhole(b.tabs), members: [...b.members], phases: datesCopy(b.phases), phaseSet: b.phaseSet ? copySet(b.phaseSet) : null, budget: { ...b.budget }, call: { ...b.call }, aiSees: b.aiSees ? { ...b.aiSees, modules: Array.isArray(b.aiSees.modules) ? [...b.aiSees.modules] : b.aiSees.modules } : null });
 // After a step of the save went through: each field it sent is now what the server answered, in both `before` and the
 // draft, so a value the server normalized (a link stored as https://example.com/ for https://example.com) is no
 // change and leaves no dot. The fields it did not send stay as they were. Answers { before, draft }, new objects.
@@ -522,8 +529,8 @@ const sameValue = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // `deps`: { openMenu, api, word, verb, icons, switchListHtml, wireSwitchList, escapeHtml, doc,
 // renderModuleSettings, onLayouts }: `onLayouts(spaceId)` is told after Copy one of mine made a layout for everyone. Returns { open(opts), close(), done(), cancel(), isOpen(), select(tab), el }. `open({ space,
-// owner, moderator, phases, rule, today, tab, onDone, onSaved, onDeleted, onLinks, onTab, onLeave, nameInput })`:
-// `space` the space's record, `phases` the template's phases (a list) and `rule` the Phases object (public/phases.js),
+// owner, moderator, rule, today, tab, onDone, onSaved, onDeleted, onLinks, onTab, onLeave, nameInput })`:
+// `space` the space's record, `rule` the Phases object (public/phases.js),
 // `today` a day (YYYY-MM-DD), `tab` the address fragment asking for a tab, `nameInput` the bar's input (kept in step
 // with the Name), `onDone(space, said, saved)` is told once the whole save went through, `onSaved(space, saved)` after
 // a part of it did and a later request was refused, `onDeleted(space)` after Delete, `onLinks(space)` after an invite
@@ -725,31 +732,19 @@ export function createSpaceSetup(deps) {
     return parts.join('');
   }
 
-  // Phases (plan-setup-panel.md, step 4): the phase sheet's rows, inline, one per phase in the template's order: its
-  // name, a start and an end (native date inputs) and its length; an undated row reads "Not scheduled" with Add dates and Skip, a skipped one "Skipped" with Unskip.
-  // Every edit goes through the rule (public/phases.js: setPhaseDate, addDatesFor, skipPhase, as the sheet does), so the
-  // timeline stays contiguous; a refusal is one sentence by the row and the input snaps back. Nothing dated yet: the
-  // first step, "Start the first phase on". The dates are a draft: they go in Save's PATCH. Names and dates only: how a
-  // phase is measured is the measuring module's setting (plan-settings-cleanup.md, decision 2).
+  // Phases (plan-setup-panel.md, step 4; plan-space-phases.md, step 4): Show phases first, then whose phases these are, then the
+  // space's set in the shared editor (phase-set.js), each row with the phase sheet's dates under it: a start and an end (native date
+  // inputs) and its length, or "Not scheduled" with Add dates. Every edit of a date goes through the rule (public/phases.js:
+  // setPhaseDate, addDatesFor, skipPhase, as the sheet does), so the timeline has no gap and a refusal is one sentence by its row.
+  // With no dates at all, one first step, "Start the first phase on". All of it is a draft: it goes in Save's PATCH. With phases
+  // hidden only the switch and its line show. Drawn once the server has said the set (takePhaseSetup).
   function phasesTabHtml() {
-    const rows = state.phaseList.map((p) => `
-          <li class="phase-row" data-id="${esc(p.id)}" style="--tint: ${esc(p.color)}">
-            <div class="phase-row-name">
-              <span class="phase-swatch" aria-hidden="true"></span>
-              ${rowIconHtml(p)}<span class="phase-row-label">${esc(p.label)}</span>
-              <span class="sdk-chip-tag" data-phase-tag="now" data-tone="info" hidden>now</span>
-              <span class="sdk-chip-tag" data-phase-tag="main" hidden>main</span>
-            </div>
-            <label class="phase-row-field phase-row-start"><span class="phase-row-word">Start</span><input type="date" class="phase-date" data-edge="start" data-id="${esc(p.id)}" aria-label="${esc(p.label)} starts"></label>
-            <label class="phase-row-field phase-row-end"><span class="phase-row-word">End</span><input type="date" class="phase-date" data-edge="end" data-id="${esc(p.id)}" aria-label="${esc(p.label)} ends"></label>
-            <span class="phase-row-days"></span>
-            <div class="phase-row-tools"><button type="button" class="btn btn-small phase-skip" aria-label="Skip ${esc(p.label)}: clear its dates">Skip</button></div>
-            <div class="phase-row-off" hidden><span class="phase-row-off-word">Not scheduled</span><button type="button" class="btn btn-small phase-add" aria-label="Add dates for ${esc(p.label)}"><i class="fa-solid fa-plus fa-fw" aria-hidden="true"></i> Add dates</button><button type="button" class="btn btn-small phase-skip" data-in="off" aria-label="Skip ${esc(p.label)}">Skip</button><button type="button" class="btn btn-small phase-unskip" aria-label="Unskip ${esc(p.label)}">Unskip</button></div>
-            <div class="phase-row-done" data-done-for="${esc(p.id)}" hidden></div>
-            <p class="phase-row-problem" hidden></p>
-          </li>`).join('');
-    const side = state.measure === 'parallel';
-    return groupHtml('phases', 'Dates', `
+    return `${groupHtml('phases-show', 'In use', `
+        <label class="sdk-choice-row"><span class="sdk-choice-text"><span class="sdk-choice-label">Show phases</span></span><input type="checkbox" class="sdk-switch" role="switch" id="setup-phases-show" aria-describedby="setup-phases-show-line" disabled></label>
+        <p class="setup-phases-line" id="setup-phases-show-line">Off, nobody sees phases in this ${esc(spaceWord())}. They are kept for when you turn them on.</p>
+        <p class="setup-phases-line" id="setup-phases-loading" role="status">Loading the phases…</p>
+        <div class="setup-phases-whose" id="setup-phases-whose" hidden><p class="setup-phases-line" id="setup-phases-source"></p><button type="button" class="btn btn-small" id="setup-phases-template" hidden>Use the template's phases</button></div>`)}
+      ${groupHtml('phases', 'Phases', `
         <p class="setup-phases-now" id="setup-phases-now"></p>
         ${hintHtml('', 'setup-phases-measure')}
         <div class="phase-first setup-phase-first" id="setup-phase-first" hidden>
@@ -757,11 +752,19 @@ export function createSpaceSetup(deps) {
           <input type="date" class="phase-date" id="setup-phase-first-day">
           <button type="button" class="btn btn-small" id="setup-phase-first-go">Start</button>
         </div>
-        <ol class="phase-list setup-phase-list" id="setup-phase-list" aria-labelledby="setup-phases-heading"${side ? ' data-side' : ''}>${rows}</ol>
-        ${side ? hintHtml('Skip a phase to leave it out of the bars.', 'setup-phases-hint') : hintHtml('Skip a phase to leave it out of the bar.', 'setup-phases-hint')}
-        ${moreHtml(side ? '<p>Give a phase dates to see if it is on pace.</p>' : '<p>Each phase starts the day after the one before ends.</p>')}
-        <p class="setup-phases-status" id="setup-phases-status" role="status" aria-live="polite"></p>`, { titleId: 'setup-phases-heading' });
+        <div id="setup-phase-set"></div>
+        <div id="setup-phases-help" hidden>${hintHtml('', 'setup-phases-hint')}${moreHtml('<p id="setup-phases-more"></p>')}</div>
+        <p class="setup-phases-status sdk-error" id="setup-phases-broken" hidden></p>
+        <p class="setup-phases-status" id="setup-phases-status" role="status" aria-live="polite"></p>`, { hidden: true, titleId: 'setup-phases-heading' })}`;
   }
+  // What a phase's row has under its name: its dates, what is done and a refusal's sentence (paintPhases fills it).
+  const phaseBodyHtml = (p) => `
+            <label class="phase-row-field phase-row-start"><span class="phase-row-word">Start</span><input type="date" class="phase-date" data-edge="start" data-id="${esc(p.id)}" data-named="% starts"></label>
+            <label class="phase-row-field phase-row-end"><span class="phase-row-word">End</span><input type="date" class="phase-date" data-edge="end" data-id="${esc(p.id)}" data-named="% ends"></label>
+            <span class="phase-row-days"></span>
+            <div class="phase-row-off" hidden><span class="phase-row-off-word">Not scheduled</span><button type="button" class="btn btn-small phase-add" data-named="Add dates for %"><i class="fa-solid fa-plus fa-fw" aria-hidden="true"></i> Add dates</button></div>
+            <div class="phase-row-done" data-done-for="${esc(p.id)}" hidden></div>
+            <p class="phase-row-problem" hidden></p>`;
 
   // Tabs in the bar, the first group of Layout (plan-workspaces.md, decisions 4, 13, 22 and 38; plan-shared-workspaces.md,
   // step 3; plan-settings-cleanup.md, decisions 11 and 12): one row per workspace this space can show, shared and module ones
@@ -1023,7 +1026,7 @@ export function createSpaceSetup(deps) {
   const tabLede = (id) => ({
     details: `What this ${spaceWord()} is, and what people see first.`,
     members: `Who is in this ${spaceWord()}, and who else can come in.`,
-    phases: 'When each phase starts and ends.',
+    phases: 'The phases, their dates and how they are measured.',
     layout: 'The tabs everyone sees, first to last.',
     tags: `Shared by every ${word('module')} here, and changed at once.`,
     ai: `What AI may do and see in this ${spaceWord()}.`,
@@ -1272,7 +1275,6 @@ export function createSpaceSetup(deps) {
     paintCall();
     paintYouCall();
     paintPhases();
-    if (q('#setup-phase-list') && !state.phaseStatesAsked) { state.phaseStatesAsked = true; loadPhaseStates(); }
     if (opts.nameInput && state.owner) opts.nameInput.value = draft.name;
   }
 
@@ -1683,21 +1685,151 @@ export function createSpaceSetup(deps) {
     if (live) live.textContent = movedWords(state.draft, id, name, available);
   }
 
-  // --- the phases: the sheet's rows, inline, as a draft (phasesTabHtml) ---
+  // --- the phases: the space's set in the shared editor (phase-set.js), each row with its dates, all as a draft (phasesTabHtml) ---
+  // What the server says of the set (GET /api/spaces/:id, `phaseSetup`: { own, off, measure, phases, gone, taken, template }), kept as
+  // `state.phaseSetup`; the draft holds the set and the switch from then on. `force`: over a draft too (after a save that went part way).
+  function takePhaseSetup(setup, dates, { force = false } = {}) {
+    if (!q('#setup-phase-set')) return;
+    if (!setup || !state.rule) {
+      if (!state.phaseSetup) q('#setup-phases-loading').textContent = "Couldn't load the phases. Close this and open it again.";
+      return;
+    }
+    state.phaseSetup = setup;
+    const fresh = { phaseSet: copySet(setup), phasesOff: setup.off === true, phases: datesCopy(dates) };
+    for (const k of Object.keys(fresh)) {
+      if (!force && state.before[k] !== undefined && state.before[k] !== null && !sameValue(state.draft[k], state.before[k])) continue;
+      state.before[k] = fresh[k];
+      state.draft[k] = k === 'phaseSet' ? copySet(fresh[k]) : k === 'phases' ? datesCopy(fresh[k]) : fresh[k];
+    }
+    keepSet(state.draft.phaseSet);
+    state.phaseEditor = phaseSetEditor(freshPhaseBox(), {
+      set: state.draft.phaseSet, rule: state.rule, openMenu: openHostMenu, word, listId: 'setup-phase-list', rowClass: 'phase-row',
+      icons: () => phaseIcons(typeof deps.icons === 'function' ? deps.icons() : [], [state.draft.phaseSet, setup.template]),
+      taken: () => [...(setup.taken || []), ...setup.phases, ...setup.gone, ...((setup.template && setup.template.phases) || [])].map((p) => p.id || p),
+      gone: (set) => goneOf(setup.phases, setup.gone, set),
+      body: phaseBodyHtml,
+      menu: phaseMenu,
+      apply: applyPhaseEdit,
+      onChange: (set) => { keepSet(set); refresh(); },
+      onRows: (list) => list.querySelectorAll('input.phase-date').forEach(wirePhaseInput),
+      onPaint: paintPhases, // the dates, after every edit
+    });
+    if (!state.phaseStatesAsked) { state.phaseStatesAsked = true; loadPhaseStates(); }
+    // Opened on this section before the set was known: the keyboard waited on the section itself.
+    if (state.tab === 'phases' && [doc.body, state.place.section('phases')].includes(doc.activeElement)) focusFirst();
+  }
+  function freshPhaseBox() {
+    const box = doc.createElement('div');
+    box.id = 'setup-phase-set';
+    q('#setup-phase-set').replaceWith(box);
+    return box;
+  }
+  function keepSet(set) {
+    state.draft.phaseSet = set;
+    state.phaseList = state.rule.cleanPhases(set.phases);
+    state.measure = set.measure;
+  }
+  const phaseTemplate = () => (state.phaseSetup && state.phaseSetup.template) || null;
+  // Whether the draft's phases are the space's own: not its template's, or with no template, any at all.
+  const ownPhases = () => Boolean(state.phaseSetup) && (phaseTemplate() ? !samePhaseSet(state.draft.phaseSet, phaseTemplate()) : state.draft.phaseSet.phases.length > 0);
+  // An edit of the set, before it is kept: the dates that go with it, and the question before a phase goes. Answers the set, or null.
+  async function applyPhaseEdit({ kind, id, to, phase, set }) {
+    const R = state.rule;
+    const mine = state;
+    const created = state.space.createdAt;
+    if (['label', 'icon', 'color'].includes(kind)) return set;
+    if (kind === 'remove') {
+      const was = state.draft.phaseSet.phases.find((p) => p.id === id);
+      const { named = 0 } = [...state.phaseSetup.phases, ...state.phaseSetup.gone].find((p) => p.id === id) || {};
+      const ask = removeQuestion(was, { named, main: was.main === true && state.measure !== 'parallel' });
+      if (ask && !await confirmDialog(ask)) return null;
+      if (state !== mine) return null;
+    }
+    if (kind === 'back') {
+      const back = withBack(state.draft.phaseSet, state.draft.phases, phase, { rule: R, created, template: phaseTemplate() });
+      state.draft.phases = back.dates;
+      sayIn('#setup-phases-status', back.lost ? `${phase.label} is not scheduled: its dates no longer fit.` : ''); // the editor says it is back
+      return back.set;
+    }
+    if (kind === 'move') {
+      const moved = R.movePhase(state.draft.phaseSet.phases, state.draft.phases, id, to, { created, measure: state.measure });
+      if (moved.ok) { state.draft.phases = moved.dates; return { ...set, phases: moved.phases }; }
+    }
+    state.draft.phases = R.fitDates(set.phases, state.draft.phases, { measure: set.measure });
+    sayIn('#setup-phases-status', '');
+    return set;
+  }
+  // Skip and Unskip, in the row's menu: any phase but the first.
+  function phaseMenu(p, i) {
+    const skipped = Boolean((state.rule.cleanDates(state.draft.phases)[p.id] || {}).skipped);
+    if (skipped) return [{ label: 'Unskip', icon: 'rotate-left', onPick: () => phaseUnskip(p.id) }];
+    return i > 0 ? [{ label: 'Skip', icon: 'forward', onPick: () => phaseSkip(p.id) }] : [];
+  }
+  async function useTemplatePhases() {
+    const t = phaseTemplate();
+    const mine = state;
+    if (!t || !await confirmDialog({ title: `Use the ${t.name} template's phases?`, message: `This ${spaceWord()}'s own phases are replaced. Dates stay on the phases both have.`, action: 'Use them' }) || state !== mine) return;
+    const taken = templateSetOver(state.draft.phaseSet, state.draft.phases, t, { rule: state.rule, created: state.space.createdAt });
+    state.draft.phases = taken.dates;
+    keepSet(taken.set);
+    state.phaseEditor.set(taken.set);
+    refresh();
+    q('#setup-phases-show').focus();
+  }
+  // Show phases, off: the Itinerary's days came from the main phase, so where that module is on it asks first.
+  async function showPhases(box) {
+    const mine = state;
+    const off = !box.checked;
+    if (off) {
+      await state.optionsIn;
+      if (state !== mine) return;
+      const itinerary = (state.options.budgetModules || []).find((m) => m.id === 'travel');
+      if (itinerary && !await confirmDialog({ title: 'Hide phases?', message: `The ${itinerary.displayName || itinerary.name} then shows its own days, from its first entry to its last.`, action: 'Hide' })) { if (state === mine) box.checked = true; return; }
+      if (state !== mine) return;
+    }
+    state.draft.phasesOff = off;
+    paintPhases();
+    refresh();
+  }
+  // The switch, whose phases these are, and what shows with them.
+  function paintPhaseFrame() {
+    const { draft, phaseSetup } = state;
+    q('#setup-phases-show').disabled = false;
+    q('#setup-phases-show').checked = !draft.phasesOff;
+    q('#setup-phases-loading').hidden = true;
+    q('[data-section="phases"]').hidden = draft.phasesOff;
+    const own = ownPhases();
+    const t = phaseSetup.template;
+    const following = t && t.phases.length ? `These are the ${t.name} template's phases. Change them and this ${spaceWord()} has its own.` : '';
+    q('#setup-phases-source').textContent = own ? `This ${spaceWord()} has its own phases.` : following;
+    q('#setup-phases-template').hidden = !own || !t;
+    q('#setup-phases-whose').hidden = draft.phasesOff || !(own || following);
+    const side = state.measure === 'parallel';
+    q('#setup-phases-help').hidden = !state.phaseList.length;
+    q('#setup-phases-hint').textContent = side ? 'Skip a phase to leave it out of the bars.' : 'Skip a phase to leave it out of the bar.';
+    q('#setup-phases-more').textContent = side ? 'Give a phase dates to see if it is on pace.' : 'Each phase starts the day after the one before ends.';
+    // Dates that no longer fit the set (side by side bars that overlap, put back in order): Save would be refused, so it is said here.
+    const broken = brokenPhases();
+    q('#setup-phases-broken').hidden = !broken;
+    q('#setup-phases-broken').textContent = broken ? plainDays(broken, fmtDay) : '';
+  }
+  const brokenPhases = () => brokenBy(state.draft.phaseSet, state.draft.phases, { rule: state.rule, created: state.space.createdAt });
   const fmtDay = (d) => dayWords(d, { today: state.today });
   const phaseTimeline = () => state.rule.timelineOf(state.phaseList, state.draft.phases, { today: state.today, created: state.space.createdAt });
   const phaseRow = (id) => [...el.querySelectorAll('#setup-phase-list .phase-row')].find((li) => li.dataset.id === id) || null;
   const daysWord = (n) => `${n} ${n === 1 ? 'day' : 'days'}`;
   function paintPhases() {
     const list = q('#setup-phase-list');
-    if (!list || !state.rule) return;
+    if (!list || !state.phaseSetup) return;
+    paintPhaseFrame();
     const R = state.rule;
     const bands = phaseTimeline();
     const rows = rowsOf(bands, { rule: R });
     // Side by side (the parallel measure, plan-progress-tracks.md step 4; plan-phase-pace.md decision 4): no Main and no Done switches
     // (what is stored stays); a row is its name, its own start and end (bars may overlap: Phases.barSpansOf, checked by problemOf under
-    // parallel), what its bar says and, for the owner, Skip or Unskip (a skipped phase leaves the bars and has no dates).
+    // parallel) and what its bar says (a skipped phase leaves the bars and has no dates).
     const side = state.measure === 'parallel';
+    list.toggleAttribute('data-side', side);
     const own = side ? R.cleanDates(state.draft.phases) : null;
     q('#setup-phases-now').textContent = side ? '' : state.today ? `Today, ${fmtDay(state.today)}: ${R.chipWords(bands, state.today)}` : R.chipWords(bands, state.today);
     for (const r of rows) {
@@ -1707,8 +1839,7 @@ export function createSpaceSetup(deps) {
         row.classList.remove('off', 'current', 'main');
         row.classList.toggle('skipped', r.skipped);
         row.querySelector('[data-phase-tag="now"]').hidden = true;
-        row.querySelector('[data-phase-tag="main"]').hidden = true;
-        for (const sel of ['.phase-row-tools', '.phase-add']) row.querySelector(sel).hidden = true;
+        row.querySelector('.phase-add').hidden = true;
         const span = own[r.id] && !own[r.id].skipped ? own[r.id] : {};
         const start = row.querySelector('input[data-edge="start"]');
         const end = row.querySelector('input[data-edge="end"]');
@@ -1722,18 +1853,16 @@ export function createSpaceSetup(deps) {
         if (span.start) end.min = span.start; else end.removeAttribute('min');
         start.removeAttribute('min');
         row.querySelector('.phase-row-days').textContent = span.start && span.end && span.end >= span.start ? daysWord(R.daysBetween(span.start, span.end) + 1) : '';
-        row.querySelector('.phase-row-off').hidden = false;
-        row.querySelector('.phase-row-off .phase-skip').hidden = !r.canSkip;
-        row.querySelector('.phase-unskip').hidden = !r.skipped;
+        row.querySelector('.phase-row-off').hidden = !r.skipped;
         row.querySelector('.phase-row-off-word').textContent = r.skipped ? 'Skipped' : '';
         continue;
       }
+      for (const sel of ['.phase-row-start', '.phase-row-end']) row.querySelector(sel).hidden = false; // hidden side by side while skipped
       row.classList.toggle('off', !r.dated);
       row.classList.toggle('skipped', r.skipped);
       row.classList.toggle('current', r.current);
       row.classList.toggle('main', r.main);
       row.querySelector('[data-phase-tag="now"]').hidden = !r.current;
-      row.querySelector('[data-phase-tag="main"]').hidden = !r.main;
       const start = row.querySelector('input[data-edge="start"]');
       const end = row.querySelector('input[data-edge="end"]');
       start.value = r.start || '';
@@ -1744,21 +1873,18 @@ export function createSpaceSetup(deps) {
       if (r.maxStart) start.max = r.maxStart; else start.removeAttribute('max');
       if (r.minEnd) end.min = r.minEnd; else end.removeAttribute('min');
       row.querySelector('.phase-row-days').textContent = !r.dated ? '' : r.days !== null ? daysWord(r.days) : 'no end yet';
-      row.querySelector('.phase-row-tools').hidden = !r.canSkip || !r.dated;
       row.querySelector('.phase-row-off').hidden = r.dated;
       row.querySelector('.phase-add').hidden = r.skipped;
-      row.querySelector('.phase-row-off .phase-skip').hidden = !r.canSkip;
-      row.querySelector('.phase-unskip').hidden = !r.skipped;
       row.querySelector('.phase-row-off-word').textContent = r.skipped ? 'Skipped' : 'Not scheduled';
     }
-    const nothing = !side && !Object.values(R.cleanDates(state.draft.phases)).some((span) => !span.skipped);
+    const nothing = rows.length > 0 && !side && !Object.values(R.cleanDates(state.draft.phases)).some((span) => !span.skipped);
     const first = q('#setup-phase-first');
     first.hidden = !nothing;
-    if (side) paintDone();
+    paintDone();
     const firstDay = q('#setup-phase-first-day');
     if (nothing && !firstDay.value) firstDay.value = state.today || '';
   }
-  // How the template measures its phases (plan-templates-redesign.md, step 6): by dates as before, or by goals or progress, where
+  // How the phases are measured (plan-templates-redesign.md, step 6): by dates as before, or by goals or progress, where
   // each phase shows what the server counts (GET /api/spaces/:id/phases) and a Done switch for a phase no goal or task names. The switch
   // acts at once, as the server holds it (PUT .../done), for an owner and a moderator.
   async function loadPhaseStates() {
@@ -1773,8 +1899,15 @@ export function createSpaceSetup(deps) {
   function paintDone() {
     const note = q('#setup-phases-measure');
     const got = state && state.phaseStates;
-    if (note && state.measure === 'parallel' && (!got || got.measure === 'parallel')) { paintBarsDone(note, got); return; }
-    if (!note || !got) return;
+    if (!note) return;
+    if (state.measure === 'parallel') { paintBarsDone(note, got && got.measure === 'parallel' ? got : null); return; }
+    // The server counts by the measure it holds: with another one picked here, what is done shows again after Save.
+    if (!got || got.measure !== state.measure) {
+      note.hidden = !['goals', 'progress'].includes(state.measure);
+      note.textContent = note.hidden ? '' : state.rule.ruleWords(state.measure, { owner: word('owner'), moderator: word('moderator') });
+      for (const box of el.querySelectorAll('#setup-phase-list .phase-row-done')) { box.hidden = true; box.closest('.phase-row').classList.remove('done'); }
+      return;
+    }
     const goals = got.measure === 'goals';
     note.hidden = got.measure !== 'goals' && got.measure !== 'progress';
     // The strip's own line (Phases.ruleWords), then what the switch is for.
@@ -1865,8 +1998,23 @@ export function createSpaceSetup(deps) {
       return kept.start && kept.end ? `${labelOf(id)} runs ${fmtDay(kept.start)} to ${fmtDay(kept.end)}.` : `${labelOf(id)} ${edge === 'end' ? 'ends' : 'starts'} ${fmtDay(day)}.`;
     });
   }
+  // One date set while the dates as they stand break the rule (brokenPhases): the rule would refuse every edit, the one that puts it
+  // right too, so this day is taken as it is and what is still wrong stays said under the rows. An end that is not the phase's own is
+  // the next dated phase's start.
+  function looseSet(id, edge, day) {
+    const R = state.rule;
+    const dates = R.cleanDates(state.draft.phases);
+    const i = state.phaseList.findIndex((p) => p.id === id);
+    const own = edge === 'start' || state.phaseList[i].main || i === state.phaseList.length - 1;
+    const after = own ? null : state.phaseList.slice(i + 1).find((p) => dates[p.id] && dates[p.id].start);
+    const put = (key, change) => { const { skipped: _s, ...span } = { ...dates[key], ...change }; for (const k of Object.keys(span)) if (!span[k]) delete span[k]; if (Object.keys(span).length) dates[key] = span; else delete dates[key]; };
+    if (own) put(id, { [edge]: day || '' });
+    else if (after && day) put(after.id, { start: R.addDays(day, 1) });
+    return phaseAnswer(id, { ok: true, dates }, () => `${labelOf(id)} ${edge === 'end' ? 'ends' : 'starts'} ${day ? fmtDay(day) : 'on no day'}.`);
+  }
   function phaseSet(id, edge, day) {
     if (state.measure === 'parallel') return barSet(id, edge, day);
+    if (brokenPhases()) return looseSet(id, edge, day);
     const created = state.space.createdAt;
     return phaseAnswer(id, state.rule.setPhaseDate(state.phaseList, state.draft.phases, id, edge, day, { created }), (bands) => {
       const me = bands.find((b) => b.id === id);
@@ -1876,17 +2024,19 @@ export function createSpaceSetup(deps) {
     });
   }
   function phaseSkip(id) {
-    // Side by side the dates are not read, so a skip touches no other phase's: only this one is marked skipped.
-    const answer = state.measure === 'parallel'
+    // Side by side the dates are not read, so a skip touches no other phase's: only this one is marked skipped (and so while the dates
+    // don't fit: looseSet).
+    const answer = state.measure === 'parallel' || brokenPhases()
       ? { ok: true, dates: { ...state.rule.cleanDates(state.draft.phases), [id]: { skipped: true } } }
       : state.rule.skipPhase(state.phaseList, state.draft.phases, id, { created: state.space.createdAt });
     const ok = phaseAnswer(id, answer, () => `${labelOf(id)} is skipped.`);
-    if (ok) phaseRow(id)?.querySelector('.phase-unskip')?.focus();
+    if (ok) state.phaseEditor.focus(id, 'menu');
   }
   function phaseUnskip(id) {
     const side = state.measure === 'parallel';
     const ok = phaseAnswer(id, state.rule.unskipPhase(state.phaseList, state.draft.phases, id), () => (side ? `${labelOf(id)} is back.` : `${labelOf(id)} is back, not scheduled.`));
-    if (ok) phaseRow(id)?.querySelector(side ? '.phase-row-off .phase-skip' : '.phase-add')?.focus();
+    if (ok && side) state.phaseEditor.focus(id, 'menu');
+    else if (ok) phaseRow(id)?.querySelector('.phase-add')?.focus();
   }
   function phaseAdd(id) {
     const ok = phaseAnswer(id, state.rule.addDatesFor(state.phaseList, state.draft.phases, id, { created: state.space.createdAt, today: state.today }), (bands) => {
@@ -1904,6 +2054,7 @@ export function createSpaceSetup(deps) {
       return me && me.dated ? (input.dataset.edge === 'end' ? me.end || '' : me.start) : '';
     };
     const tryKeep = ({ typing = false } = {}) => {
+      if (!state) return; // the panel closed under it: its input leaves with it
       const v = input.value;
       if (!state.rule.isDay(v)) {
         // An emptied end gives the end up (open-ended again), on leaving or Enter only, as the sheet does.
@@ -2076,14 +2227,11 @@ export function createSpaceSetup(deps) {
       q('#setup-guest-link-copy').addEventListener('click', () => copyText(q('#setup-guest-link-value').textContent));
     }
 
-    const phaseList = q('#setup-phase-list');
-    if (phaseList) {
-      phaseList.querySelectorAll('input.phase-date').forEach(wirePhaseInput);
-      phaseList.addEventListener('click', (event) => {
-        const skip = event.target.closest('.phase-skip');
-        if (skip) { phaseSkip(skip.closest('.phase-row').dataset.id); return; }
-        const unskip = event.target.closest('.phase-unskip');
-        if (unskip) { phaseUnskip(unskip.closest('.phase-row').dataset.id); return; }
+    const show = q('#setup-phases-show');
+    if (show) {
+      show.addEventListener('change', () => showPhases(show));
+      q('#setup-phases-template').addEventListener('click', useTemplatePhases);
+      q('[data-section="phases"]').addEventListener('click', (event) => {
         const add = event.target.closest('.phase-add');
         if (add) phaseAdd(add.closest('.phase-row').dataset.id);
       });
@@ -2137,7 +2285,7 @@ export function createSpaceSetup(deps) {
   function patchNow() {
     const { draft, before, opts } = state;
     const name = opts.nameInput && state.owner ? opts.nameInput.value : draft.name;
-    const patch = setupPatch(before, { ...draft, name }, { phaseIds: state.phaseList.map((p) => p.id) });
+    const patch = setupPatch(before, { ...draft, name }, { phaseIds: state.phaseList.map((p) => p.id), templateSet: phaseTemplate() });
     if (!state.owner) for (const k of Object.keys(patch)) if (!MODERATOR_FIELDS.includes(k)) delete patch[k];
     return patch;
   }
@@ -2185,8 +2333,10 @@ export function createSpaceSetup(deps) {
   // nothing else of the record, so only the budget (and whether agents may work here) is taken from it; the module list they may use is loadOptions'.
   async function loadModeratorParts(space) {
     let lookCall = null;
-    const record = await api('GET', `/api/spaces/${encodeURIComponent(space.id)}`).then((r) => { lookCall = r.look && r.look.call ? r.look.call : null; return r.space; }).catch(() => null);
+    let phaseSetup = null;
+    const record = await api('GET', `/api/spaces/${encodeURIComponent(space.id)}`).then((r) => { lookCall = r.look && r.look.call ? r.look.call : null; phaseSetup = r.phaseSetup || null; return r.space; }).catch(() => null);
     if (!state || state.space.id !== space.id) return;
+    takePhaseSetup(phaseSetup, record && record.phases);
     if (!record) return;
     takeCall(record, lookCall); // the stored target is not known: the Budget section stays hidden rather than risk replacing it
     paintTemplateSeen(record);
@@ -2281,8 +2431,9 @@ export function createSpaceSetup(deps) {
   async function loadOwnerParts(space) {
     const id = encodeURIComponent(space.id);
     let lookCall = null; // the call as it is in force now (the template's, then this space's own): GET's `look.call`
+    let phaseSetup = null;
     const [record, users, installed, ai, templates] = await Promise.all([
-      api('GET', `/api/spaces/${id}`).then((r) => { lookCall = r.look && r.look.call ? r.look.call : null; return r.space; }).catch(() => null),
+      api('GET', `/api/spaces/${id}`).then((r) => { lookCall = r.look && r.look.call ? r.look.call : null; phaseSetup = r.phaseSetup || null; return r.space; }).catch(() => null),
       api('GET', '/api/users').then((r) => r.users || []).catch(() => []),
       api('GET', '/api/modules').then((r) => r.modules || []).catch(() => null),
       api('GET', '/api/ai').then((r) => r.ai || null).catch(() => null),
@@ -2290,6 +2441,7 @@ export function createSpaceSetup(deps) {
     ]);
     if (!state || state.space.id !== space.id) return;
     if (record) { takeServerSpace(record); takeCall(record, lookCall); }
+    takePhaseSetup(phaseSetup, record && record.phases);
     // Visiting guests does something only while the host's guest sign-in is on; the environment's name is in the second switch.
     const branding = await api('GET', '/api/branding').catch(() => ({}));
     if (!state || state.space.id !== space.id) return;
@@ -2428,17 +2580,17 @@ export function createSpaceSetup(deps) {
   function open(opts) {
     if (state) close();
     const space = opts.space;
-    // The template's phases (a list) and the rule (public/phases.js); without either, no phases tab.
-    const rule = opts.rule || null;
-    const phaseList = rule && Array.isArray(opts.phases) ? rule.cleanPhases(opts.phases) : [];
-    const tabs = setupTabs({ owner: opts.owner, moderator: opts.moderator, phases: phaseList.length > 0 });
+    const tabs = setupTabs({ owner: opts.owner, moderator: opts.moderator });
     if (!tabs.length) return false;
     const before = beforeOf(space);
     state = {
       space, tabs, tab: null, opts, owner: Boolean(opts.owner), before, draft: copyOf(before),
       options: { modules: [], builtin: [] }, layouts: { read: false, system: [], shared: [], canSetDefault: true }, templateOpens: new Map(), remember: null,
       image: { file: null, url: '', remove: false }, links: { guestToken: space.guestToken || null, allowGuests: space.allowGuests !== false },
-      users: null, agentsOn: false, saving: false, rule, phaseList, measure: opts.measure || 'dates', today: opts.today || null, installed: null, fixedRows: [], fixedDraft: {},
+      users: null, agentsOn: false, saving: false, today: opts.today || null,
+      // The phases: the rule (public/phases.js), what the server says of the set (takePhaseSetup), its editor, and the draft's set as the rule reads it.
+      rule: opts.rule || null, phaseSetup: null, phaseEditor: null, phaseList: [], measure: 'dates',
+      installed: null, fixedRows: [], fixedDraft: {},
       // The module places: their names by module id; each module's draft answer (module-settings.js) for the space's settings
       // and the person's own; where the budget and the published calendar were put (tabOfField's `homes`); the
       // environment's module settings (an owner's, for the links one level up); the address's ask, until a section is picked.
@@ -2469,13 +2621,12 @@ export function createSpaceSetup(deps) {
     if (state.tabs.includes('tags')) loadTags(space);
     return true;
   }
-  // The keyboard goes to the section's first field that shows: the name, the first member's switch, the first phase's start
-  // (or the first step's day), the first tab in the bar's pin, the first tag, Use AI,
+  // The keyboard goes to the section's first field that shows: the name, the first member's switch, Show phases, the first tab in the bar's pin, the first tag, Use AI,
   // Remember the last tab I used (else Manage tabs), the pictures' link; in a module's place its first field (the call's Join on entry in Conference's).
   const FIRST_FIELD = {
     details: '#setup-name',
     members: '#setup-members input, #setup-open',
-    phases: '#setup-phase-list input:not(:disabled), #setup-phase-list .phase-add:not([hidden]), #setup-phase-list .phase-unskip:not([hidden])',
+    phases: '#setup-phases-show',
     layout: '#setup-layout-rows [data-layout-show]:not(:disabled), #setup-open',
     tags: '#setup-tags input',
     ai: '#setup-ai-off, #setup-ai-sees-follow',
@@ -2486,8 +2637,7 @@ export function createSpaceSetup(deps) {
   const shownField = (sel, within = el) => [...(within || el).querySelectorAll(sel || ':not(*)')].find((f) => f.getClientRects().length > 0 && !f.disabled) || null;
   function focusFirst() {
     const content = state.place.section(state.tab);
-    const firstStep = state.tab === 'phases' && q('#setup-phase-first') && !q('#setup-phase-first').hidden ? q('#setup-phase-first-day') : null;
-    const first = firstStep || (moduleOfTab(state.tab) ? shownField(PLACE_FIELD, content) : shownField(FIRST_FIELD[state.tab]));
+    const first = moduleOfTab(state.tab) ? shownField(PLACE_FIELD, content) : shownField(FIRST_FIELD[state.tab]);
     if (first) first.focus();
     else if (content) content.focus();
   }
@@ -2516,7 +2666,7 @@ export function createSpaceSetup(deps) {
     name: '#setup-name', description: '#setup-description', welcomeNote: '#setup-welcome', welcomeShow: '#setup-welcome-how [aria-checked="true"]', welcomeEvery: '#setup-welcome-every', template: '#setup-template', opensOn: '#setup-opens-on', profile: '#setup-profile', link: '#setup-link', linkIcon: '#setup-link-icon [aria-checked="true"]', tone: '.setup-tone-field .sdk-picker',
     publishCalendar: '#setup-publish-calendar', members: '#setup-members input', allowGuests: '#setup-allow-guests', entry: '#setup-entry-accounts', closed: '#setup-open', requestAccess: '#setup-request-access', budget: '#setup-budget-amount',
     tabs: '#setup-layout-rows [data-layout-show]:not(:disabled)', image: '.setup-picture-pick input', imageRemoved: '.setup-picture-pick input',
-    phases: '#setup-phase-list input:not(:disabled)', aiOff: '#setup-ai-off', agentsOff: '#setup-agents-on', aiSees: '#setup-ai-sees-follow', call: '#setup-call-join',
+    phases: '#setup-phase-list .phase-date:not(:disabled)', phaseSet: '#setup-phase-set [aria-invalid="true"]', phasesOff: '#setup-phases-show', aiOff: '#setup-ai-off', agentsOff: '#setup-agents-on', aiSees: '#setup-ai-sees-follow', call: '#setup-call-join',
   };
   // The fields in this environment's words: the members, the guest link switch, and each module's settings by its name.
   function fieldWords() {
@@ -2526,7 +2676,12 @@ export function createSpaceSetup(deps) {
     return words;
   }
   function refused(saved, failed, problem) {
-    say(setupSaidWords({ saved, failed, problem }, { setUp: CONFIGURATION_LABEL, words: fieldWords() }));
+    if (state.phasesMoved) {
+      const { space } = state;
+      state.phasesMoved = false;
+      api('GET', `/api/spaces/${encodeURIComponent(space.id)}`).then((r) => { if (state && state.space.id === space.id) { takePhaseSetup(r.phaseSetup, r.space.phases, { force: true }); refresh(); } }).catch(() => {});
+    }
+    say(setupSaidWords({ saved, failed, problem: ['phases', 'phaseSet'].includes(failed) ? plainDays(problem, fmtDay) : problem }, { setUp: CONFIGURATION_LABEL, words: fieldWords() }));
     const tab = tabOfField(failed, state.tabs, state.homes);
     if (tab && state.tabs.includes(tab)) select(tab);
     const [, kind, moduleId] = String(failed).match(/^(module|person):(.+)$/) || [];
@@ -2534,7 +2689,7 @@ export function createSpaceSetup(deps) {
     const card = answer ? answer.sectionOf(moduleId) : null;
     const fixedId = String(failed).startsWith('fixed:') ? failed.slice(6) : null;
     const fixedInput = fixedId ? [...el.querySelectorAll('[data-fixed]')].find((f) => f.dataset.fixed === fixedId) : null;
-    const input = fixedInput || (card ? card.querySelector('input, select, textarea, button') : q(FIELD_INPUT[failed] || '') || (failed === 'name' && state.opts.nameInput));
+    const input = fixedInput || (card ? card.querySelector('input, select, textarea, button') : q(FIELD_INPUT[failed] || '') || (failed === 'name' && state.opts.nameInput) || (failed === 'phaseSet' && q('#setup-phase-set [data-measure]')));
     if (input) input.focus();
     if (card && typeof card.scrollIntoView === 'function') card.scrollIntoView({ block: 'nearest' });
     refresh();
@@ -2557,8 +2712,11 @@ export function createSpaceSetup(deps) {
     if ('template' in patch) {
       const chosen = optionList(state.templates || {}, patch.template).find((o) => o.value === patch.template);
       // A template change turns no module on or off (plan-template-modules.md, decision 3): the question says only what changes.
-      if (!await confirmDialog(changeQuestion(chosen ? chosen.label : '', word))) return false;
-      if (!state) return false;
+      // A space with phases of its own is asked which to have (plan-space-phases.md, decision 2). The template's: its set is not known
+      // here, so the dates edited for the old one are not sent; the stored ones stay on the phases both have.
+      const answer = await confirmDialog(changeQuestion(chosen ? chosen.label : '', word, { own: ownPhases() }));
+      if (!answer || !state) return false;
+      if (answer === 'template') { patch.phaseSet = null; delete patch.phases; }
     }
     const moduleChanged = moduleChanges();
     const saved = [];
@@ -2574,6 +2732,7 @@ export function createSpaceSetup(deps) {
           // What went through is now what was: a later refusal leaves only the rest to save.
           if (answered) {
             ({ before: state.before, draft: state.draft } = takeSaved(state.before, state.draft, Object.keys(patch), answered));
+            state.phasesMoved = ['phaseSet', 'phasesOff', 'template'].some((k) => k in patch); // read again if a later part is refused (refused)
             for (const [k, sel] of [['description', '#setup-description'], ['welcomeNote', '#setup-welcome'], ['link', '#setup-link']]) {
               const f = k in patch ? q(sel) : null;
               if (f && f.value !== state.draft[k]) f.value = state.draft[k];

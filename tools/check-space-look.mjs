@@ -652,7 +652,7 @@ try {
         const shown = (e) => Boolean(e && !e.hidden && e.getClientRects().length && getComputedStyle(e).display !== 'none');
         const rows = [...document.querySelectorAll('#setup-phase-list .phase-row')].map((row) => ({
           id: row.dataset.id, dates: [...row.querySelectorAll('input[type="date"]')].filter(shown).length, main: shown(row.querySelector('[data-phase-tag="main"]')),
-          buttons: [...row.querySelectorAll('button')].filter(shown).map((b) => b.textContent.trim()), switches: [...row.querySelectorAll('[role="switch"]')].filter(shown).length,
+          menu: shown(row.querySelector('[data-menu]')), switches: [...row.querySelectorAll('[role="switch"]')].filter(shown).length,
           count: shown(row.querySelector('.phase-row-count')) ? row.querySelector('.phase-row-count').textContent : null,
         }));
         const note = document.getElementById('setup-phases-measure');
@@ -660,14 +660,24 @@ try {
       })()`);
       assert.equal(seen.note, 'Fills as work is done.', 'the note is the rule line');
       assert.deepEqual(seen.rows.map((r) => [r.id, r.dates, r.main, r.switches]), [['design', 2, false, 0], ['dev', 2, false, 0], ['product', 2, false, 0]], 'a start and an end per bar (plan-phase-pace.md, decision 4), no Main, no switches');
-      assert.deepEqual(seen.rows.map((r) => r.buttons), [[], ['Skip'], ['Skip']], 'Skip kept for the owner (not on the first phase)');
+      // Skip is in the row's menu (plan-space-phases.md, step 4), for the owner, not on the first phase.
+      assert.deepEqual(seen.rows.map((r) => r.menu), [true, true, true]);
+      const offers = [];
+      for (const id of ['design', 'dev', 'product']) {
+        await tab.eval(`document.querySelector('#setup-phase-list .phase-row[data-id="${id}"] [data-menu]').click()`); await sleep(200);
+        offers.push(await tab.eval(`[...document.querySelectorAll('.host-menu .host-menu-item')].some((e) => e.textContent.trim() === 'Skip')`));
+        await tab.key('Escape'); await sleep(200);
+      }
+      assert.deepEqual(offers, [false, true, true], 'Skip kept for the owner (not on the first phase)');
       assert.deepEqual(seen.rows.map((r) => r.count), ['4 of 9', '2 of 10', 'No work yet'], 'each row says its bar');
       // The pace sentence is long help, so it sits behind More (plan-settings-cleanup.md, decision 5), under the one-line hint.
       assert.deepEqual([seen.first, seen.now, seen.hint, seen.more], [false, '', 'Skip a phase to leave it out of the bars.', 'Give a phase dates to see if it is on pace.']);
       assert.equal(seen.overflow, false);
       if (shotsDir) fs.writeFileSync(path.join(shotsDir, `side-setup-${width}.png`), await tab.shoot());
       // Skip Product: only it is marked skipped; Save sends it, and the strip draws two bars.
-      await tab.eval(`document.querySelector('#setup-phase-list .phase-row[data-id="product"] .phase-row-off .phase-skip').click()`); // the call's hint may sit over it
+      await tab.eval(`document.querySelector('#setup-phase-list .phase-row[data-id="product"] [data-menu]').click()`); // the call's hint may sit over it
+      await sleep(200);
+      await tab.eval(`[...document.querySelectorAll('.host-menu .host-menu-item')].find((e) => e.textContent.trim() === 'Skip').click()`);
       await sleep(200);
       assert.equal(await tab.eval(`document.querySelector('#setup-phase-list .phase-row[data-id="product"] .phase-row-off-word').textContent`), 'Skipped');
       await tab.eval(`document.querySelector('#setup .action-bar-save, .setup .action-bar-save, .action-bar-save').click()`);
