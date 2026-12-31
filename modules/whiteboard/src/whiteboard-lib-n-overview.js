@@ -83,6 +83,41 @@
   // moves the view). The page hands it the boxes (blocks(list), [{ x0, y0, x1, y1, z, frame }]) when the board changes and
   // the view's box (view(r)) when the view moves; it draws once a frame at most, and not at all while hidden. While the
   // view's rectangle is dragged the map keeps its scale, so the rectangle moves under the pointer and not the map.
+  // ---- the picture of a board in the list of boards (plan-organise-objects.md, decision 6) -----------------------------------
+  // The blocks as shapes in their own colours on the board's background, with no words and no pictures (a picture block is a plain
+  // box). Drawn from the blocks when the thumbnails are shown and never saved. The sums are the map's: the box round the blocks
+  // (wbOverviewBounds) and the fit into the picture (wbOverviewFit). An empty board is its background alone.
+  const WB_BOARDPIC = { w: 160, h: 112, pad: 8, cap: 400, textHeight: 56 };
+  // A block's colour as CSS, from its fill (a drawing, which has none, from its stroke): a theme token, a fixed colour, or a custom #rrggbb as it is. '' for none,
+  // 'auto' or anything else (the block is then drawn as an outline).
+  function wbPictureColour(b) {
+    for (const v of [b && b.fill !== undefined ? b.fill : b && b.stroke]) { // a drawing has a stroke only; a shape with no fill is an outline
+      if (typeof v !== 'string' || v === 'none' || v === 'auto') continue;
+      const f = WB_FIXED_BY_ID.get(v);
+      if (f) return `var(${f.css})`;
+      const c = WB_PALETTE_BY_ID.get(v);
+      if (c) return c.token;
+      const hex = wbHex(v);
+      if (hex) return hex;
+    }
+    return '';
+  }
+  // blocks: cleaned blocks (wbClean). -> { items: [{ x0, y0, x1, y1, z, frame, plain, fill }], bounds } where bounds is null for none.
+  function wbBoardPicture(blocks, measure = () => WB_BOARDPIC.textHeight) {
+    const items = [];
+    for (const b of Array.isArray(blocks) ? blocks : []) {
+      if (!b || typeof b !== 'object') continue;
+      const r = wbRect(b, measure);
+      if (!r || ![r.x0, r.y0, r.x1, r.y1].every(Number.isFinite)) continue;
+      const kind = b.type === 'image' || b.type === 'file';
+      items.push({ x0: r.x0, y0: r.y0, x1: r.x1, y1: r.y1, z: b.z || 0, frame: wbIsFrame(b), plain: kind, fill: kind ? '' : wbPictureColour(b) });
+    }
+    const picked = wbOverviewPick(items, WB_BOARDPIC.cap);
+    return { items: picked, bounds: wbOverviewBounds(picked, null) };
+  }
+  // The board's background as CSS (a colour of the theme, a fixed or a custom one), from its settings record's `background`.
+  const wbPictureGround = (background) => wbBackdrop(wbCleanBoard({ id: WB_BOARD_ID, background }).background, 'light').ground;
+
   function createOverview({ layer, centre }) {
     const NS = 'http://www.w3.org/2000/svg';
     const mapEl = document.createElement('div');

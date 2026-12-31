@@ -5284,7 +5284,8 @@
     try { tagPicker = host.tags.picker(a, { selected: shownTags(id), max: host.tags.max, create: true, onChange: (ids) => changeTags(id, ids) }); } catch { note('The tags could not be opened.'); }
   }
   if (tagsOn) host.on('tags', () => { loadTags().then(() => { if (tagPicker) closeTagPicker(); drawList(); }).catch(() => {}); }); // a tag added, renamed, recoloured or deleted in the space
-  const boardObjects = () => wbBoardObjects(session.records(), stats, Date.now(), policy.canEdit).map((o) => ({ ...o, tags: o.trashed ? null : (tagsOf.get(o.id) || []) }));
+  const boardPics = new Map(); // board id -> { items, bounds, ground }: the picture of a board (lib-n wbBoardPicture), read with the counts
+  const boardObjects = () => wbBoardObjects(session.records(), stats, Date.now(), policy.canEdit).map((o) => ({ ...o, tags: o.trashed ? null : (tagsOf.get(o.id) || []), picture: boardPics.get(o.id) || null }));
   function drawRow(b, box, at) {
     const words = b.trashed ? [`Deleted, ${wbDaysLeftWord(b.trashed.left)}`] : [wbBlocksWord(b.blocks), `Made by ${b.author}`, b.at ? `Changed ${whenWords(b.at)}` : ''];
     box.append(spanOf('meta', words.filter(Boolean).join(' · ')));
@@ -5299,6 +5300,36 @@
       at.end.append(back);
     }
   }
+  // A board's picture: its blocks as boxes in their own colours on its background, no words (the list's own tile around it).
+  const SVG = 'http://www.w3.org/2000/svg';
+  function drawThumb(b, box) {
+    const { w, h, pad } = WB_BOARDPIC;
+    const svg = document.createElementNS(SVG, 'svg');
+    svg.setAttribute('class', 'wb-thumb');
+    svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+    svg.setAttribute('aria-hidden', 'true');
+    const pic = b.picture;
+    const bg = document.createElementNS(SVG, 'rect');
+    bg.setAttribute('width', String(w)); bg.setAttribute('height', String(h));
+    bg.setAttribute('class', 'wb-thumb-ground');
+    bg.style.fill = pic && pic.ground ? pic.ground : 'var(--surface-page)';
+    svg.append(bg);
+    if (pic && pic.bounds) {
+      const fit = wbOverviewFit(pic.bounds, w, h, pad);
+      for (const r of pic.items) {
+        const el = document.createElementNS(SVG, 'rect');
+        const p0 = wbOverviewToMap(fit, { x: r.x0, y: r.y0 });
+        el.setAttribute('x', p0.x.toFixed(1)); el.setAttribute('y', p0.y.toFixed(1));
+        el.setAttribute('width', Math.max(1, (r.x1 - r.x0) * fit.s).toFixed(1)); el.setAttribute('height', Math.max(1, (r.y1 - r.y0) * fit.s).toFixed(1));
+        el.setAttribute('rx', '1');
+        el.setAttribute('class', r.frame ? 'wb-thumb-frame' : r.plain || !r.fill ? 'wb-thumb-plain' : 'wb-thumb-block');
+        if (!r.frame && !r.plain && r.fill) el.style.fill = r.fill;
+        svg.append(el);
+      }
+    }
+    box.append(svg);
+  }
   const boardMenu = (b) => (b.trashed || !policy.canEdit ? [] : [
     ...(tagsOn ? [{ id: 'tags', label: 'Tags…', icon: 'tags', onClick: () => { setTimeout(() => tagsMenu(b.id), 0); } }] : []),
     { id: 'rename', label: 'Rename…', icon: 'pen', onClick: () => { renameBoard(b.id).catch(() => {}); } },
@@ -5306,11 +5337,12 @@
   ]);
   const boardList = host.ui.objectList(boardsEl, {
     label: 'board',
-    looks: ['list'], // thumbnails come with step 5 of the plan
+    looks: ['list', 'thumbs'],
     groups: ['alpha', 'tag', 'author', 'date'],
     facts: (b) => ({ id: b.id, title: b.name, author: b.author, editedAt: b.at, tags: b.tags }),
     filters: () => (policy.canEdit ? [{ id: 'show', label: 'Show', single: true, value: 'live', options: SHOWS.map((o) => ({ id: o.id, label: o.label, ...(o.id === 'live' ? {} : { count: wbTrashedBoards(session.records(), Date.now()).length }) })), test: (b, show) => show === 'all' || (show === 'deleted') === Boolean(b.trashed) }] : []),
     row: drawRow,
+    thumb: drawThumb,
     menu: boardMenu,
     canOpen: (b) => !b.trashed,
     onOpen: (b) => { showBoard(b.id).catch(() => {}); },
@@ -5333,7 +5365,12 @@
   async function loadStats() {
     const ids = [...new Set([...session.visible(), ...wbTrashedBoards(session.records(), Date.now())].map((b) => b.id))];
     await Promise.all(ids.map(async (id) => {
-      try { stats.set(id, wbBoardStats(await host.storage.list(wbBlockPrefix(id)))); } catch { /* the board shows no count until the next read */ }
+      try {
+        const rows = await host.storage.list(wbBlockPrefix(id));
+        stats.set(id, wbBoardStats(rows));
+        const settings = (await host.storage.list(wbSettingsPrefix(id))).find((r) => r && r.key === `${wbSettingsPrefix(id)}settings`);
+        boardPics.set(id, { ...wbBoardPicture(rows.map((r) => wbClean(r.value)).filter(Boolean)), ground: wbPictureGround(settings && settings.value ? settings.value.background : 'default') });
+      } catch { /* the board shows no count and an empty picture until the next read */ }
     }));
     await loadTags();
     drawList();
