@@ -164,6 +164,7 @@
   {"kind":"route","method":"POST","path":"/api/asides/:id/leave","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/api/presence","name":null,"part":null},
   {"kind":"route","method":"POST","path":"/api/asides","name":null,"part":null},
+  {"kind":"route","method":"POST","path":"/api/asides/recall","name":null,"part":null},
   {"kind":"route","method":"POST","path":"/api/asides/return","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/api/status","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/api/pages/:path","name":null,"part":null},

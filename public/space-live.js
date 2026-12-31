@@ -62,7 +62,7 @@ export function peopleFromPresence(list, { you = null, youName = '', meOnCall = 
 // Open the stream. `url` is liveStreamUrl's; `onReady({ you, space, stream }, first)` on every opening (`first` true
 // only the first time, so the page catches up on the others), `onPresence(people)` on every presence event for this
 // space, `onChat(data)` on every chat event (`chat`, `chat-delete`, ... each with its `space`), `onAside(data)` on every
-// aside nudge (`aside-pull`, `aside-started`, `aside-return`, `aside-left`, each with its `spaceId`; `aside-return`'s is null when that space is gone), `onBring(data)` on
+// aside nudge (`aside-pull`, `aside-started`, `aside-recall`, `aside-return`, `aside-left`, each with its `spaceId`; `aside-return`'s is null when that space is gone), `onBring(data)` on
 // every Bring everyone here (`layout-bring`, `layout-bring-cancel`, each with its `spaceId` and `bring`), `onWorkspace(data)` on
 // each change to the shared workspaces or the tabs (`workspace-changed`, with its `spaceId`, `layout`, `change`, `by`, `at`;
 // plan-shared-workspaces.md, decision 6), `onState('live' |
@@ -71,7 +71,7 @@ export function peopleFromPresence(list, { you = null, youName = '', meOnCall = 
 // `probe(url)` answers the HTTP status of a fresh request (0 when the server was not reached), or { status, error }, asked
 // after a stream that never opened, to tell a refusal from a drop. Answers { close, ready }:
 // `ready` is the last `ready`'s data while the stream is open, else null.
-export const ASIDE_NUDGES = ['aside-pull', 'aside-started', 'aside-return', 'aside-left'];
+export const ASIDE_NUDGES = ['aside-pull', 'aside-started', 'aside-recall', 'aside-return', 'aside-left'];
 // Bring everyone here (plan-workspaces.md, decisions 36 and 48): `onBring(data)` on each, with its `spaceId` and `bring`.
 // Off a call this page is on (GitHub #1929): `onCallEnded(data)`, with the call's `spaceId` and `reason` ('kicked', 'left', 'access',
 // 'elsewhere': on a call on another device now; 'alone', with `minutes`: Away on it with nobody else there that long).

@@ -6410,7 +6410,7 @@ async function whereEveryone() {
 // Asides (plan-names step 3 moved these from /api/table/*; step 8 gave them their own record, store.asides): the call and a
 // chat of its own in memory (GitHub #2244), no modules, layout, portraits or settings. Who is where and on the call is the live register's
 // (server/live.js), and each nudge to a page goes on its live stream (GET /api/live, tellLive), with a type that names it:
-// aside-pull, aside-started and aside-return (plan-realtime-optional-livekit.md, step 4). None of it asks
+// aside-pull, aside-started, aside-recall and aside-return (plan-realtime-optional-livekit.md, step 4). None of it asks
 // the call service, except the calls cap.
 
 // An invitation to a conversation of two: a private aside (off the record) for the inviter and the person invited,
@@ -6659,6 +6659,23 @@ app.post('/api/asides', requireUser, async (req, res) => {
   // stepped out from GET /api/presence.
   tellLiveSpace(originId, priv ? { type: 'aside-started', spaceId: aside.id, private: true } : { type: 'aside-started', spaceId: aside.id, members: aside.members, private: false });
   res.json({ aside });
+});
+
+// Admin-only recall: every Private Conversation pulled out of the admin's own current space gets a warning on its
+// members' live streams (aside-recall) -- their own page runs a 10-second countdown, then moves them back here itself,
+// rather than being yanked back instantly. Doesn't touch ordinary asides: the admin is always already in those, so
+// there's nothing to recall them from that returning (POST /api/asides/return) doesn't already cover.
+app.post('/api/asides/recall', requireOwner, (req, res) => {
+  const admin = currentUser(req);
+  const mine = live.placeOf(admin.key);
+  if (!mine) return res.status(400).json({ error: `you need to be in ${word('space', { a: true })} yourself to recall anyone` });
+  const originId = mine.space;
+  const destSpace = store.spaceById(originId);
+  const privateAsides = store.asides.filter((a) => a.private && a.origin === originId);
+  if (!privateAsides.length) return res.status(400).json({ error: 'nobody is off in a private conversation from here right now' });
+  const payload = { type: 'aside-recall', spaceId: originId, spaceName: destSpace?.name || 'the call' };
+  for (const aside of privateAsides) for (const key of aside.members) tellLive(key, aside.id, payload);
+  res.json({ recalled: privateAsides.length });
 });
 
 // Whoever leaves an aside returns to the space it was pulled from, and takes the aside's other member(s) with them the
@@ -10698,7 +10715,7 @@ function tellLivePresence(spaceIds) {
   }
 }
 
-// A nudge for one person in a space or an aside (an aside's aside-pull or aside-return, a kick's `removed`),
+// A nudge for one person in a space or an aside (an aside's aside-pull, aside-recall or aside-return, a kick's `removed`),
 // on their live streams there, and on a stream of theirs elsewhere that is on its call. Someone whose stream there is
 // reconnecting (the register's grace) gets it when they open one again, within 30 seconds (server/live.js, hold; not with
 // `hold: false`). A `removed` ends the streams it reaches: only those in the space.
@@ -10729,9 +10746,9 @@ function tellLiveSpace(space, data) {
 //             says, each with `space`, for this stream's space only (none on Home), and only while the reader may
 //             read that chat (chatAccess with chatRead, asked at every event; an aside's, to its own people alone). A private message is never sent;
 //             nothing is replayed, so a page catches up from GET /api/spaces/:id/chat after a reconnect.
-//   aside-pull { spaceId, byOwner, private, from }, aside-started { spaceId, private, members? },
-//             aside-return { spaceId } (null: Home), aside-left { spaceId, by, name, declined }: the asides' nudges
-//             (POST /api/asides, /return, /:id/leave, an invitation declined), only to the people they are for; one for a stream that was reconnecting comes when it opens again, within 30 seconds.
+//   aside-pull { spaceId, byOwner, private, from }, aside-started { spaceId, private, members? }, aside-recall { spaceId,
+//             spaceName }, aside-return { spaceId } (null: Home), aside-left { spaceId, by, name, declined }: the asides' nudges
+//             (POST /api/asides, /recall, /return, /:id/leave, an invitation declined), only to the people they are for; one for a stream that was reconnecting comes when it opens again, within 30 seconds.
 //   layout-bring { spaceId, bring, layout, by, seconds }, layout-bring-cancel { spaceId, bring, by }: Bring everyone
 //             here (POST and DELETE /api/spaces/:id/bring-everyone), to the others with a stream open; never held.
 //   workspace-changed { spaceId, layout, change, by, at }: a shared workspace was saved, added or removed, or the tabs
