@@ -39,7 +39,7 @@ const { conferenceAllowed } = await import(pathToFileURL(opensCopy).href);
 // The primary nav's pure parts (plan-primary-nav.md, step 2): the profile menu by role, the switcher, the bell, the breadcrumb.
 const primaryCopy = path.join(tmp, 'primary-nav.mjs');
 fs.copyFileSync(path.join(ROOT, 'public/primary-nav.js'), primaryCopy);
-const { profileEntries, seesUpdates, mayMakeSpace, hostConsoleUrl, switcherEntries, switchPick, bellState, crumbSegments, anchorSegments, pageOpens, isHere, steppedOut, asidePlaceholder, whereWords, destinationTools, layoutTabs, moduleRows, tabOverflow, layoutIconChoices, iconMatches, gridStep, openAddress, readOpenAddress, tileRefTarget, hashPanel } = await import(pathToFileURL(primaryCopy).href);
+const { profileEntries, seesUpdates, mayMakeSpace, hostConsoleUrl, switcherEntries, switchPick, bellState, crumbSegments, anchorSegments, pageOpens, isHere, steppedOut, asidePlaceholder, whereWords, destinationTools, layoutTabs, moduleRows, tabOverflow, layoutIconChoices, gridStep, openAddress, readOpenAddress, tileRefTarget, hashPanel } = await import(pathToFileURL(primaryCopy).href);
 // The left nav's pure parts (plan-left-nav-layout.md, step 4): its name and the module rows it draws.
 const spaceNavCopy = path.join(tmp, 'space-nav.mjs');
 fs.copyFileSync(path.join(ROOT, 'public/space-nav.js'), spaceNavCopy);
@@ -872,13 +872,10 @@ test('Rename and Change icon (plan-layout-views.md, step 4; plan-workspaces.md, 
   const icon = space.slice(space.indexOf('function openIconSheet('), space.indexOf('function startChangeIcon('));
   assert.match(icon, /dlg\.className = 'layout-sheet layout-icon-sheet';/);
   assert.match(icon, /const choices = layoutIconChoices\(\{ icons: getIcons\(\), system: layoutList\.system, current \}\);/, 'the set the server takes');
-  assert.match(icon, /<div class="icon-grid layout-icon-grid" id="layout-icon-grid" role="radiogroup" aria-label="Icon"><\/div>/);
-  assert.match(icon, /role="radio" aria-checked="false" tabindex="-1" data-icon-choice="\$\{escapeHtml\(c\.id\)\}" aria-label="\$\{escapeHtml\(c\.label\)\}"/, 'each icon a radio named by its words');
-  assert.match(icon, /<i class="fa-solid fa-\$\{escapeHtml\(c\.id\)\} fa-fw" aria-hidden="true"><\/i>/, 'drawn as the tabs draw an icon');
-  assert.match(icon, /b\.setAttribute\('aria-checked', on \? 'true' : 'false'\);\n\s*b\.classList\.toggle\('selected', on\);\n\s*b\.tabIndex = b === stop \? 0 : -1;/, 'the current one marked, one Tab stop');
-  assert.match(icon, /const next = gridStep\(at, event\.key, shown\.length, columns\);/);
-  assert.match(icon, /b\.hidden = !iconMatches\(c, search\.value\);/);
-  assert.match(icon, /id="layout-icon-search"/);
+  assert.match(icon, /<div class="layout-icon-picker" id="layout-icon-picker"><\/div>/, 'the grid is the shared icon picker\'s');
+  assert.match(icon, /const picker = iconPicker\(dlg\.querySelector\('#layout-icon-picker'\), \{\n\s*icons: choices,\n\s*value: chosen,\n\s*label: 'Icon',\n\s*search: true,\n\s*onPick: \(e\) => \{ chosen = e\.id; bar\.refresh\(\); \},/, 'every icon in it, the current one marked, a search, a pick is the choice');
+  assert.match(space, /import \{ iconPicker \} from '\/icon-picker\.js';/);
+  assert.ok(!/icon-grid|data-icon-choice|iconMatches|gridStep/.test(icon), 'no grid of its own');
   assert.match(icon, /\$\{defaultIcon \? '<button type="button" class="btn btn-small layout-icon-reset" id="layout-icon-reset">Reset to default<\/button>' : ''\}/);
   assert.match(icon, /ids: \{ save: 'layout-icon-save', cancel: 'layout-icon-cancel' \},\n\s*dirty: \(\) => chosen !== current,/);
   assert.match(icon, /dlg\.addEventListener\('cancel', \(event\) => \{ event\.preventDefault\(\); bar\.requestCancel\(\); \}\);/);
@@ -888,11 +885,10 @@ test('Rename and Change icon (plan-layout-views.md, step 4; plan-workspaces.md, 
   // The tabs redraw on a new icon or name (their key holds both).
   // (and whether this person may bring everyone here: a fixed tab's faces then wear a caret)
   assert.match(space, /const key = JSON\.stringify\(\[list\.map\(\(t\) => \[t\.id, t\.icon, t\.label, t\.pinned === true, hasMenu\(t\.layout\)\]\), mayBring\(\), dash\]\);/, "the rows are drawn again when the Dashboard row comes or goes (dashFor)");
-  assert.match(css, /\.layout-icon-grid \{[^}]*overflow-y: auto;/);
   assert.match(css, /\.layout-field-hint \{[^}]*color: var\(--text-dim\);/);
 });
 
-test('layoutIconChoices(), iconMatches() and gridStep() (plan-layout-views.md, step 4): the set, the search, the arrows', () => {
+test('layoutIconChoices() and gridStep() (plan-layout-views.md, step 4): the set, the arrows (the search is the icon picker\'s: check-icon-picker)', () => {
   const icons = [
     { id: 'couch', classes: 'fa-solid fa-couch', label: 'couch' },
     { id: 'github', classes: 'fa-brands fa-github', label: 'github' },
@@ -912,10 +908,6 @@ test('layoutIconChoices(), iconMatches() and gridStep() (plan-layout-views.md, s
   assert.ok(!list.some((c) => c.id === 'github' || c.id === 'star'), 'a brand or regular icon is not drawn as fa-solid, so not offered');
   assert.deepEqual(layoutIconChoices().map((c) => c.id), ['columns', 'object-group', 'calendar-days', 'map-location-dot'], 'nothing read yet: the defaults');
   assert.equal(layoutIconChoices({ current: 'Not<ok>' }).length, 4, 'a malformed current is left out');
-  assert.equal(iconMatches({ id: 'map-location-dot', label: 'map location dot' }, 'map dot'), true);
-  assert.equal(iconMatches({ id: 'map-location-dot', label: 'map location dot' }, 'MAP-loc'), true, 'the id with its hyphens too, any case');
-  assert.equal(iconMatches({ id: 'couch', label: 'couch' }, 'map'), false);
-  assert.equal(iconMatches({ id: 'couch', label: 'couch' }, '  '), true, 'an empty search shows everything');
   // 10 icons, 4 to a row: 0 1 2 3 / 4 5 6 7 / 8 9.
   assert.equal(gridStep(0, 'ArrowRight', 10, 4), 1);
   assert.equal(gridStep(9, 'ArrowRight', 10, 4), 0, 'Right wraps to the first');

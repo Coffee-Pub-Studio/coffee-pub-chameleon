@@ -2467,8 +2467,8 @@ html:has(> body > .page-bar) {
 }
 
 /* Rename on a system layout: the line under the name that says an empty name is its default (space.js,
-   openLayoutSheet's emptyName); Change icon's sheet (openIconSheet): the search field, the icon grid (the shared
-   .icon-grid look, a radiogroup) scrolling above the action bar, Reset to default under it. */
+   openLayoutSheet's emptyName); Change icon's sheet (openIconSheet): the shared icon picker (search and grid)
+   scrolling above the action bar, Reset to default under it. */
 .layout-field-hint {
   margin: 0;
   color: var(--text-dim);
@@ -2549,22 +2549,6 @@ html:has(> body > .page-bar) {
 
 .layout-shape-picker .layout-picker-body {
   overflow: visible;
-}
-
-.layout-icon-grid {
-  max-height: min(264px, 45dvh);
-  overflow-y: auto;
-  padding: 2px;
-  margin-top: 4px;
-}
-
-.layout-icon-grid button[hidden] {
-  display: none;
-}
-
-.layout-icon-grid button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
 }
 
 .layout-icon-reset {
@@ -2977,40 +2961,7 @@ button.whoami:focus-visible {
   margin-bottom: 6px;
 }
 
-/* A picker of buttons, not a <select> -- every choice is visible and one
-   click away instead of hidden behind a dropdown. */
-.icon-grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.icon-grid button {
-  width: 38px;
-  height: 38px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-small);
-  color: var(--text-dim);
-  font-size: var(--icon-16);
-  cursor: pointer;
-}
-
-.icon-grid button:hover {
-  border-color: var(--accent);
-  color: var(--text);
-}
-
-.icon-grid button.selected {
-  background: var(--fill-chosen);
-  border-color: var(--fill-chosen);
-  color: var(--text-on-chosen);
-}
-
-/* Same "every choice is one click away" idea as .icon-grid, but a row of
+/* Same "every choice is one click away" idea as the icon picker, but a row of
    equal-width labeled buttons instead of icon squares. */
 .layout-pick {
   display: flex;
@@ -6367,15 +6318,9 @@ body.chat-window {
 .module-display .field-label { margin: 0; }
 .module-display-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .module-display-row input[type="text"] { flex: 1 1 14rem; min-width: 0; max-width: 24rem; }
-.module-display .icon-pick summary { width: 38px; height: 34px; color: var(--accent); }
-.module-display .icon-pick .icon-grid { max-height: 260px; overflow-y: auto; }
-.module-display .icon-pick .icon-grid button.selected { background: var(--fill-chosen); color: var(--text-on-chosen); }
-/* the first choice, "Its own icon": marked apart from the icons that replace it */
-.module-display .icon-pick .icon-grid [data-display-icon=""] { border: 1px dashed var(--border); }
 .module-display .status:empty { display: none; }
 @media (max-width: 640px) {
   .module-display-row input[type="text"] { order: -1; flex-basis: 100%; max-width: none; }
-  .module-display .icon-pick .icon-grid { grid-template-columns: repeat(6, 36px); }
 }
 /* the filters at the top of the Modules tab */
 .module-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
@@ -7855,16 +7800,7 @@ body.chat-window {
 .list-rows { list-style: none; margin: 8px 0 8px; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 .list-row [data-f="label"] { flex: 1; min-width: 0; }
 .list-tools { display: flex; align-items: center; gap: 4px; flex: none; }
-.icon-pick { position: relative; flex: none; }
-.icon-pick summary { display: flex; align-items: center; justify-content: center; width: 34px; height: 30px; border: 1px solid var(--border); border-radius: var(--radius-small); background: var(--bg-input, var(--bg-card)); cursor: pointer; list-style: none; }
-.icon-pick summary::-webkit-details-marker { display: none; }
-/* the popover form of the grid, only inside a list row's icon picker; the plain .icon-grid above stays a static grid */
-/* A closed picker's grid takes no room: Chrome still counts an absolute grid in a closed <details>, so the page scrolled sideways. */
-.icon-pick:not([open]) .icon-grid { display: none; }
-.icon-pick .icon-grid { position: absolute; z-index: 20; top: 36px; left: 0; display: grid; grid-template-columns: repeat(8, 32px); gap: 2px; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius-large); background: var(--bg-section); box-shadow: 0 10px 28px var(--shadow-color); }
-.icon-pick .icon-grid button { width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--radius-small); background: none; color: var(--text); cursor: pointer; }
-.icon-pick .icon-grid button:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
-@media (max-width: 640px) { .list-row { flex-wrap: wrap; } .list-row [data-f="label"] { flex: 1 1 9em; } .icon-pick .icon-grid { grid-template-columns: repeat(6, 36px); } }
+@media (max-width: 640px) { .list-row { flex-wrap: wrap; } .list-row [data-f="label"] { flex: 1 1 9em; } }
 /* a list that declares extra fields (text, a web address, a tick): they fill a second line under the colour, icon and label, in columns that fit; the buttons under the list wrap */
 .list-row-fields { flex-wrap: wrap; }
 .list-row-fields > .list-fields { flex: 1 1 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(14em, 100%), 1fr)); gap: var(--space-2) var(--space-3); align-items: end; }
@@ -8143,7 +8079,6 @@ body.in-space .sdk-banner[data-page-banner="template"], body:not(.in-space) .sdk
 .tf-word label { display: grid; gap: 4px; min-width: 0; }
 .tf-word input[type="text"] { width: 100%; min-width: 0; box-sizing: border-box; }
 .tf-word-name { color: var(--text); font-size: var(--text-14); align-self: center; }
-.tf-icons .icon-grid { max-height: 14em; overflow-y: auto; }
 .tpl-list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
 .tpl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 0; border-top: 1px solid var(--border); }
 .tpl-row:first-child { border-top: none; }
@@ -8164,7 +8099,6 @@ body.in-space .sdk-banner[data-page-banner="template"], body:not(.in-space) .sdk
   .tf-line { grid-template-columns: minmax(0, 1fr); }
   .tpl-head .btn, .tpl-row-actions .btn, .tpl-own-words .btn, .tpl-copy .btn, .template-files .btn { --btn-h: 44px; }
   .tpl-pick { max-width: none; flex-basis: 100%; }
-  .tf-icons .icon-grid button { width: 44px; height: 44px; }
 }
 
 /* Manage > Template, the rest of the pages (plan-templates-redesign.md, step 11b; public/template-pages.js): the Default Workspace,
@@ -8261,7 +8195,7 @@ body.in-space .sdk-banner[data-page-banner="template"], body:not(.in-space) .sdk
   .tp-module-head { grid-template-columns: auto minmax(0, 1fr); }
   .tp-module-sum { grid-column: 2; text-align: left; }
   .tp-module-sum:empty { display: none; }
-  .tp-list .list-row .icon-pick summary, .tp-list .list-row input[type="text"], .tp-list .list-row .sdk-colour-pick, .tp-list .list-row input[type="color"] { min-height: 44px; min-width: 44px; box-sizing: border-box; }
+  .tp-list .list-row .sdk-icon-trigger, .tp-list .list-row input[type="text"], .tp-list .list-row .sdk-colour-pick, .tp-list .list-row input[type="color"] { min-height: 44px; min-width: 44px; box-sizing: border-box; }
   #words-panel .tf-word input[type="text"] { min-height: 44px; box-sizing: border-box; }
   .tp-list .list-row .btn, .tp-list > .list-setting > .btn { --btn-h: 44px; min-width: 44px; }
   .reaction-row .btn { min-width: 44px; }
@@ -8277,7 +8211,7 @@ body.in-space .sdk-banner[data-page-banner="template"], body:not(.in-space) .sdk
   #env-reactions-card .reaction-row input[type="text"] { min-height: 44px; box-sizing: border-box; }
   .tp-switch { min-height: 44px; min-width: 44px; }
   .module-display .btn { --btn-h: 44px; min-width: 44px; }
-  .module-display .icon-pick summary, .module-display .icon-pick .icon-grid button, .module-display input[type="text"] { min-width: 44px; min-height: 44px; box-sizing: border-box; }
+  .module-display .sdk-icon-trigger, .module-display input[type="text"] { min-width: 44px; min-height: 44px; box-sizing: border-box; }
   .tp-checks .sdk-choice-row, .template-offer .sdk-choice-row, .tp-module-body .sdk-choice-row, .tp-module-body .sdk-field input:not([type="checkbox"]), .tp-module-body .sdk-field select, .tp-module-body .tp-setting-value input:not([type="checkbox"]), .tp-module-body .tp-setting-value select, .tp-module-body .tf-word input, .tp-phase input[type="text"], #tpl-part-workspace select, #tpl-part-phases select, .tp-offer.sdk-choice-row, .reaction-row input[type="text"] { min-height: 44px; box-sizing: border-box; }
   .template-offer .offer-which, .template-offer .btn, #template-banner .btn, #tabs-banner .btn { --btn-h: 44px; min-width: 44px; }
 }
@@ -9984,11 +9918,6 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   outline-offset: 1px;
 }
 
-.setup-icon-grid button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
 /* The members: a switch row each, with the person's picture. */
 .setup-members {
   display: flex;
@@ -10355,11 +10284,6 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
     border-right: 0;
     box-shadow: none;
     padding-top: env(safe-area-inset-top, 0px);
-  }
-
-  .setup-icon-grid button {
-    width: 44px;
-    height: 44px;
   }
 
   .setup-picture-pick,

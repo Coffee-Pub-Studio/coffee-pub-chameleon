@@ -4601,6 +4601,113 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
   .sdk-emoji-picker .sdk-search > input { font-size: var(--text-16); min-height: 44px; }
 }
 
+/* ---- The icon picker (public/icon-picker.js): a grid of Font Awesome icons, on a page or a sheet (.sdk-icon-picker) or in a popover
+   under a button (.sdk-icon-pop, the dense popover), a search above it once the list is long ---- */
+.sdk-icon-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.sdk-icon-picker > .sdk-search { flex: none; }
+
+.sdk-icon-pop {
+  position: fixed;
+  z-index: var(--z-popover);
+  width: max-content;
+  max-width: calc(100vw - var(--space-3));
+  max-height: min(340px, 60dvh);
+}
+
+.sdk-icon-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 36px);
+  gap: var(--space-0);
+  min-height: 0;
+  max-height: min(264px, 45dvh);
+  padding: 2px;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.sdk-icon-pop .sdk-icon-grid {
+  grid-template-columns: repeat(8, 36px);
+  max-height: none;
+}
+
+.sdk-icon-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 36px;
+  height: 36px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--icon-16);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.sdk-icon-cell:hover { background: var(--menu-hover); }
+.sdk-icon-cell:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.sdk-icon-cell[aria-checked="true"] { background: var(--fill-chosen); color: var(--text-on-chosen); }
+/* "None of these" (its own icon, the usual one): a dashed edge sets it apart from the icons that replace it */
+.sdk-icon-cell-apart { border: 1px dashed var(--edge-hairline); }
+
+.sdk-icon-none { margin: 0; padding: var(--space-3); color: var(--text-muted); font-size: var(--text-13); }
+.sdk-icon-none[hidden] { display: none; }
+
+/* The button a popover opens from: the icon as it is now. */
+.sdk-icon-trigger {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 34px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--edge-hairline);
+  border-radius: var(--radius-small);
+  background: var(--surface-field);
+  color: var(--text-accent);
+  font: inherit;
+  font-size: var(--icon-16);
+  cursor: pointer;
+}
+
+.sdk-icon-trigger:hover { border-color: var(--accent-fill); }
+.sdk-icon-trigger:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+
+/* A touch screen: 44px to press. A phone: a sheet along the bottom, the grid as wide as the screen takes. */
+@media (pointer: coarse) {
+  .sdk-icon-grid { grid-template-columns: repeat(auto-fill, 44px); }
+  .sdk-icon-pop .sdk-icon-grid { grid-template-columns: repeat(6, 44px); }
+  .sdk-icon-cell { width: 44px; height: 44px; }
+  .sdk-icon-trigger { min-width: 44px; min-height: 44px; }
+}
+
+@media (max-width: 640px) {
+  .sdk-icon-pop {
+    inset: auto 0 0 0;
+    width: auto;
+    max-width: none;
+    max-height: 60dvh;
+    padding-bottom: calc(var(--pop-pad) + env(safe-area-inset-bottom, 0px));
+    border-radius: var(--radius-medium) var(--radius-medium) 0 0;
+  }
+  .sdk-icon-pop .sdk-icon-grid { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); }
+  .sdk-icon-pop .sdk-icon-cell { width: auto; height: 44px; }
+  .sdk-icon-picker .sdk-search > input { font-size: var(--text-16); min-height: 44px; }
+}
+
 :is(.sdk-menu, .host-menu, .chat-command-menu, .sdk-kind-list).narrow { --menu-item-h: 44px; }
 
 /* ---- The surface: a menu, a flyout, a dropdown list ---- */
@@ -4642,7 +4749,7 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
 .sdk-menu-flyout { margin-left: var(--space-0); }
 
 /* ---- A popover: the same surface, the padding of what it holds. 14px around controls (call popovers); 8px around a grid or a list ---- */
-:is(.sdk-popover, .popover, .bell-list, .who-here-list, .chat-help-popup, .sdk-emoji-picker, .sdk-dp) {
+:is(.sdk-popover, .popover, .bell-list, .who-here-list, .chat-help-popup, .sdk-emoji-picker, .sdk-icon-pop, .sdk-dp) {
   box-sizing: border-box;
   margin: 0;
   padding: var(--pop-pad);
@@ -4662,8 +4769,8 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
   max-width: calc(100vw - 16px);
 }
 
-:is(.sdk-popover-dense, .bell-list, .who-here-list, .sdk-emoji-picker, .sdk-dp) { --pop-pad: var(--pad-popover-dense); }
-:is(.sdk-menu, .host-menu, .chat-command-menu, .sdk-kind-list, .sdk-popover, .popover, .bell-list, .who-here-list, .chat-help-popup, .sdk-emoji-picker, .sdk-dp)[hidden] { display: none; }
+:is(.sdk-popover-dense, .bell-list, .who-here-list, .sdk-emoji-picker, .sdk-icon-pop, .sdk-dp) { --pop-pad: var(--pad-popover-dense); }
+:is(.sdk-menu, .host-menu, .chat-command-menu, .sdk-kind-list, .sdk-popover, .popover, .bell-list, .who-here-list, .chat-help-popup, .sdk-emoji-picker, .sdk-icon-pop, .sdk-dp)[hidden] { display: none; }
 :is(.sdk-popover, .popover) .sdk-popover-foot { display: flex; justify-content: flex-end; gap: var(--space-2); }
 :is(.sdk-popover, .popover) > :is(.sdk-popover-heading, h3) { padding: 0; }
 

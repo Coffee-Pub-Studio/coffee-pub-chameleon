@@ -180,13 +180,15 @@ await test('a list that declares no fields: the same rows come out, and a stray 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'check-list-fields-page-'));
 const escapeStand = "const escapeHtml = (s) => String(s ?? '').replace(/[&<>\"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' }[c]));";
 const src = fs.readFileSync(path.join(ROOT, 'public/list-rows.js'), 'utf8');
-for (const need of ["import { promptDialog } from '/prompt.js';", "import { confirmDialog } from '/confirm.js';", "import '/list-rule.js';"]) assert.ok(src.includes(need), `public/list-rows.js should have: ${need}`);
+for (const need of ["import { promptDialog } from '/prompt.js';", "import { confirmDialog } from '/confirm.js';", "import '/list-rule.js';", "import { iconTriggerHtml, setIconTrigger, openIconPicker } from '/icon-picker.js';"]) assert.ok(src.includes(need), `public/list-rows.js should have: ${need}`);
 const standIn = src
   .replace(/^import \{ escapeHtml \} from '\/brand\.js';/m, escapeStand)
   .replace(/^import \{ colourFields, newRowColours \} from '\/colour-field\.js';/m, 'const colourFields = () => {}; const newRowColours = () => [];')
   .replace(/^import \{ promptDialog \} from '\/prompt\.js';/m, 'const promptDialog = (o) => globalThis.__prompt(o);')
   .replace(/^import \{ confirmDialog \} from '\/confirm\.js';/m, 'const confirmDialog = (o) => globalThis.__confirm(o);')
+  .replace(/^import \{ iconTriggerHtml, setIconTrigger, openIconPicker \} from '\/icon-picker\.js';/m, "import { iconTriggerHtml, setIconTrigger, openIconPicker } from './icon-picker.js';") // the picker and its grid rules, copied beside it
   .replace(/^import '\/list-rule\.js';.*$/m, `globalThis.ListRule = (await import('node:module')).createRequire(import.meta.url)(${JSON.stringify(path.join(ROOT, 'public/list-rule.js'))});`);
+for (const f of ['icon-picker.js', 'picker-grid.js']) fs.copyFileSync(path.join(ROOT, 'public', f), path.join(tmp, f));
 fs.writeFileSync(path.join(tmp, 'list-rows.mjs'), standIn);
 const L = await import(pathToFileURL(path.join(tmp, 'list-rows.mjs')).href);
 

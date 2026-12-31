@@ -571,7 +571,7 @@ export async function renderModuleSettings(container, { scope, space = null, onl
       clearSecret.disabled = false;
       return;
     }
-    if (draft) { if (event.target.closest('[data-list], [data-icon-choice]')) told(); return; }
+    if (draft) { if (event.target.closest('[data-list]')) told(); return; }
     const button = event.target.closest('[data-save]');
     if (!button) return;
     const card = button.closest('.module-settings-card');

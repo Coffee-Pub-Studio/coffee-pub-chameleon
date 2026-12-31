@@ -157,7 +157,7 @@ test('the Set up panel: Save and Cancel are the panel\'s bar, not the top bar\'s
   assert.match(setup, /deps\.renderModuleSettings\(box, \{ scope, space: space\.id, draft: true, heading: false, modules: \[m\], onChange: \(\) => refresh\(\) \}\)/, 'each module\'s settings (the space\'s and the person\'s own) in its place, drafts saved with Save');
   const ms = read('public/module-settings.js');
   assert.match(ms, /\$\{draft \? '' : '<div class="row"><button class="btn btn-primary btn-small" data-save type="button">Save<\/button>/, 'no Save on a card in the draft mode');
-  assert.match(ms, /if \(draft\) \{ if \(event\.target\.closest\('\[data-list\], \[data-icon-choice\]'\)\) told\(\); return; \}/, 'a press in the draft mode sends nothing');
+  assert.match(ms, /if \(draft\) \{ if \(event\.target\.closest\('\[data-list\]'\)\) told\(\); return; \}/, 'a press in the draft mode sends nothing');
   assert.match(setup, /dirty: isDirty,/);
   assert.match(setup, /discardWords: 'Discard your changes\?',/, 'the panel asks host.ui.editor\'s question');
   assert.match(setup, /if \(event\.key !== 'Escape' \|\| event\.defaultPrevented \|\| !state\) return;\n\s*event\.preventDefault\(\);\n\s*event\.stopPropagation\(\);\n\s*state\.bar\.requestCancel\(\);/, 'Escape: the bar answers (Keep on the Delete question first, else Cancel, which asks when dirty)');

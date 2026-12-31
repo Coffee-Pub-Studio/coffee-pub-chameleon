@@ -13,8 +13,8 @@
 //   search-bare     type="search" not inside .sdk-search.
 //   find-bar        role="search" outside module-frame.js and public/sdk/host.js.
 //   native-date     type="date" / "time" in a file that never calls datePicker( or timeField(.
-//   icon-grid       the class icon-grid (a hand-made icon picker; one shared picker will replace them).
-//   radiogroup-bare role="radiogroup" on something that is not an mf-switch, sdk-choice-list or sdk-people.
+//   icon-grid       the class icon-grid (a hand-made icon picker; use iconPicker or openIconPicker, public/icon-picker.js).
+//   radiogroup-bare role="radiogroup" on something that is not an mf-switch, sdk-choice-list, sdk-people or the icon picker's sdk-icon-grid.
 //   tooltip-title   a title= attribute (or .title = / setAttribute('title')) on a drawn element; use data-tip.
 // Today's offenders are recorded per file in tools/check-shared-pieces-allow.json (counts that may only fall; `reasons` holds the
 // deliberate ones). The check passes while no count is higher, and fails on a higher count or a new file or key.
@@ -34,8 +34,8 @@ const USE = {
   'search-bare': 'use the shared search field, .sdk-search, not a bare type="search" input',
   'find-bar': 'use the shared search field (.sdk-search) or the module frame\'s find bar (public/module-frame.js), not your own role="search"',
   'native-date': 'use host.ui.datePicker (and host.ui.timeField for a time), not a native date or time input',
-  'icon-grid': 'use the one shared icon picker when it exists; do not draw a new icon grid',
-  'radiogroup-bare': 'use an mf-switch, sdk-choice-list or sdk-people (host.ui.viewSwitch, the shared choice list), not your own role="radiogroup"',
+  'icon-grid': 'use the one shared icon picker (iconPicker or openIconPicker, public/icon-picker.js); do not draw a new icon grid',
+  'radiogroup-bare': 'use an mf-switch, sdk-choice-list, sdk-people or the icon picker (host.ui.viewSwitch, the shared choice list, public/icon-picker.js), not your own role="radiogroup"',
   'tooltip-title': 'use data-tip for a tooltip, not title= (the browser\'s own tooltip)',
 };
 const RULE = 'CLAUDE.md, "Shared pieces are mandatory" (Thomas, 2026-12-23)';
@@ -133,7 +133,7 @@ export function scanFile({ rel, kind, text: raw }, ctx = {}) {
 
   // radiogroup-bare
   // public/sdk/ builds the shared pieces themselves (the colour picker's swatches are a radiogroup), so it is not held to this
-  const GROUP = /\b(?:mf-switch|sdk-choice-list|sdk-people)\b/;
+  const GROUP = /\b(?:mf-switch|sdk-choice-list|sdk-people|sdk-icon-grid)\b/;
   for (const t of rel.startsWith('public/sdk/') ? [] : tags(text)) {
     // the group class may sit on the element or on the child that holds the buttons
     if (hasAttr(t.attrs, 'role', 'radiogroup') && !GROUP.test(classOf(t.attrs)) && !GROUP.test(text.slice(t.at, t.at + t.attrs.length + 300).split('</div>')[0])) hit('radiogroup-bare', t.at);
@@ -193,6 +193,7 @@ function selfTest() {
     ['native-date', scanFile({ rel: 'modules/a/src/a.html', kind: 'html', text: '<input type="time">' }).map((h) => h.key), scanFile({ rel: 'modules/a/src/a.html', kind: 'html', text: '<input type="time">' }, { pickerModules: new Set(['a']) }).map((h) => h.key)],
     ['icon-grid', js(`el.className = 'icon-grid'`), js(`el.className = 'icon-grid-shared-picker-x'`)],
     ['radiogroup-bare', html(`<div role="radiogroup"></div>`), html(`<div class="mf-switch" role="radiogroup"></div>`)],
+    ['radiogroup-bare', js(`g.className = 'tiles'; g.setAttribute('role', 'radiogroup');`), js(`g.className = 'sdk-icon-grid'; g.setAttribute('role', 'radiogroup');`)],
     ['radiogroup-bare', html(`<div role="radiogroup"><div class="sdk-people"></div></div>`).concat(html(`<div role="radiogroup"></div>`)), html(`<div role="radiogroup"><div class="sdk-people"></div></div>`)],
     ['tooltip-title', html(`<button title="Close">x</button>`), html(`<iframe title="Map"></iframe><svg><title>x</title></svg><button data-tip="Close">x</button>`)],
     ['tooltip-title', js(`btn.title = 'Close';`), js(`document.title = 'x'; task.title = 'x'; const next = {}; next.title = 'x'; win.document.title = 'x'; const t = '<title>x</title>';`)],
