@@ -358,7 +358,10 @@ export async function reconnectDialog(ctx, { agent, wayIn, app = '' }) {
   let made = null;
   const asked = confirmDialog({
     title: `Reconnect ${name}?`, message: wayIn ? 'The old connection stops at once. You get a new token to paste.' : '', body, action: 'Make new token',
-    run: async () => { made = await ctx.api('POST', `/api/users/${encodeURIComponent(agent.key)}/token`, { expires: life.value() }); },
+    run: async () => {
+      const letGo = warnOnLeaving(() => true); // the old token may be gone already, and the new one is not shown yet
+      try { made = await ctx.api('POST', `/api/users/${encodeURIComponent(agent.key)}/token`, { expires: life.value() }); } finally { letGo(); }
+    },
   });
   const ok = body.closest('dialog').querySelector('[data-ok]');
   const paint = () => { const signin = pick.value === 'signin'; life.el.hidden = signin; inside.hidden = !signin; ok.hidden = signin; };

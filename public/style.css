@@ -12469,6 +12469,8 @@ a.guest-space:focus-visible { outline: 2px solid var(--focus-ring, var(--accent)
 .agents-head .sdk-section-title { flex: 1; }
 .agent-add, .agent-add-rest, .agent-reconnect { display: flex; flex-direction: column; gap: var(--space-3); }
 .agent-add:empty, .agent-add-rest:empty, .agent-reconnect > [hidden] { display: none; }
+.agent-head { flex-wrap: wrap; gap: var(--space-1) var(--space-3); } /* its state goes under a name that leaves it no space, never cut */
+.agent-head > .sdk-status { flex: none; }
 .agent-name-field { flex: 1 1 14em; max-width: 24em; min-width: 0; }
 .agent-works-in { margin: 0; padding: var(--space-1) 0; } /* a space it works in, for someone who can't tick it */
 .agent-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }

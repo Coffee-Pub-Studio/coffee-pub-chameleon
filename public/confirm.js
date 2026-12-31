@@ -23,10 +23,12 @@
 //            button and the backdrop still close it, and resolve false.
 //   run      optional function (a page's own, never a module's): the action runs it while the dialog stays open; if it throws,
 //            the dialog stays and shows the error's message under the question (so a refusal is read where it was asked), and
-//            the action can be pressed again; if it returns, the dialog closes and the promise resolves true.
+//            the action can be pressed again; if it returns, the dialog closes and the promise resolves true. While it runs nothing
+//            closes the dialog (Cancel, the close button, Escape, the backdrop, a phone's Back) and nothing in it can be changed:
+//            what it makes, like a new token, is always seen.
 //   choices  optional, a page's own, never a module's: a question with more than one yes, [{ id, label, kind, run }], in place of
 //            `action`, `kind`, `solid`, `typed` and `single`. Each is a button after Cancel, drawn by its `kind` as an action is, with its own `run`
-//            (as above; while one runs, only Cancel and the close button answer). The promise resolves the pressed choice's `id`; false is
+//            (as above). The promise resolves the pressed choice's `id`; false is
 //            still Cancel, Escape, the close button and the backdrop. Focus starts on Cancel. The buttons stack, full width, on a phone, and
 //            wherever they do not fit one line.
 //
@@ -72,6 +74,7 @@ export function confirmDialog(options, doc = document) {
     dlg.setAttribute('aria-modal', 'true');
     dlg.setAttribute('aria-labelledby', `${id}-t`);
     dlg.dataset.kind = o.kind;
+    dlg.tabIndex = -1;
     const head = make('div', 'sdk-dialog-head');
     const title = make('h2', 'sdk-dialog-title', o.title);
     title.id = `${id}-t`;
@@ -141,6 +144,7 @@ export function confirmDialog(options, doc = document) {
     const was = root.style.overflow;
     let settled = false;
     let asking = false;
+    let running = false; // the action is at work: nothing closes the dialog until it answers
     const done = async (value) => {
       if (settled || asking) return;
       if (typeof options.guard === 'function') {
@@ -158,18 +162,21 @@ export function confirmDialog(options, doc = document) {
       resolve(value);
     };
     // The action: straight away, or through `run`, which may refuse.
-    let running = false;
     let problem = null;
+    const leave = () => { if (!running) done(false); }; // every way of saying no
     const accept = async ({ button, run, value }) => {
       if (running) return;
       if (typeof run !== 'function') { done(value); return; }
       running = true;
-      for (const a of answers) a.button.disabled = true;
+      for (const b of [close, cancel, ...answers.map((a) => a.button)]) b.disabled = true;
+      body.inert = true;
       dlg.setAttribute('aria-busy', 'true');
+      dlg.focus(); // the pressed button is off now: the keyboard stays in the dialog
       try {
         await run();
         await done(value);
       } catch (err) {
+        body.inert = false;
         if (!problem) {
           problem = make('p', 'sdk-error');
           problem.setAttribute('role', 'alert');
@@ -182,14 +189,19 @@ export function confirmDialog(options, doc = document) {
         button.focus();
       } finally {
         running = false;
+        body.inert = false;
+        close.disabled = false;
+        cancel.disabled = false;
         dlg.removeAttribute('aria-busy');
       }
     };
     const focusables = () => [...dlg.querySelectorAll('button, input, select, summary, a[href], [tabindex]:not([tabindex="-1"])')].filter((e) => !e.disabled && !e.hidden && !e.closest('[hidden]'));
 
-    dlg.addEventListener('cancel', (e) => { e.preventDefault(); done(false); }); // Escape
+    dlg.addEventListener('cancel', (e) => { e.preventDefault(); leave(); }); // Escape
+    // A browser may close a dialog without asking (a phone's Back pressed twice): it is opened again, then asked as any other way out.
+    dlg.addEventListener('close', () => { if (!settled && dlg.isConnected) { dlg.showModal(); leave(); } });
     dlg.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') { e.preventDefault(); done(false); return; }
+      if (e.key === 'Escape') { e.preventDefault(); leave(); return; }
       if (e.key === 'Enter' && e.target === input) { e.preventDefault(); if (!ok.disabled) accept(answers[0]); return; }
       if (e.key !== 'Tab') return;
       const f = focusables();
@@ -198,8 +210,8 @@ export function confirmDialog(options, doc = document) {
       if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
     });
     dlg.addEventListener('click', (e) => {
-      if (e.target === dlg) { if (!own) done(false); return; } // the backdrop
-      if (e.target.closest('[data-close]')) { done(false); return; }
+      if (e.target === dlg) { if (!own) leave(); return; } // the backdrop
+      if (e.target.closest('[data-close]')) { leave(); return; }
       const answer = answers.find((a) => a.button.contains(e.target));
       if (answer && !answer.button.disabled) accept(answer);
     });

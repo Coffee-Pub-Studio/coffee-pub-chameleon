@@ -325,6 +325,8 @@ A time input (`host.ui.timeField`, [api-module-sdk](../api/api-module-sdk.md), "
 
 The question dialog (`public/confirm.js`, `dialog.sdk-dialog-confirm`) is 360px wide (`--dlg-w-confirm`), on a phone too, with Cancel and one action: `.btn-primary` (plain), `.btn-danger` (destructive) or `.btn-danger.solid` (final). A page may offer more than one yes (`choices`, never a module): each is a button after Cancel, coloured by its own kind. The buttons stack at full width where they do not fit one line (`data-choices="stacked"`), and always on a phone, 44px high. Focus starts on Cancel. A choice that is refused keeps the dialog open with the reason (`.sdk-error`) under the message.
 
+While the action works (`run`), nothing closes the dialog: Cancel and the close button are off with the action, and Escape, a click outside and a phone's Back do nothing. What is under the title can't be changed either. It closes when the work is done, or can be used again when it was refused.
+
 A page may put its own element under the message (`body`), such as a select or a box to copy. Focus then starts on what it marks `data-focus`, and a click outside the window does not close it. `guard` is asked before the window closes, by any way out: when its answer is no, the window stays. Both are a page's own; a module's `host.ui.confirm` does not have them.
 
 ## Agents
@@ -335,6 +337,7 @@ Manage > Agents and Profile > Connections use the same pieces.
 - **Add agent** (`mountAgentAdd` in `public/agent-add.js`, `.agent-add`). One question, **What are you connecting?**, then only what that choice needs. An app that signs in gets the address and the steps. Anything else gets the name, how long it should work and **Make token**.
 - **The token's window** (`showToken`, `.agent-token-dialog`) is a confirm with a `body`: the token once, whether it has been used yet, and the steps of the chosen way only. Closing it before the token is copied asks first.
 - **Reconnect** (`reconnectDialog`, `.agent-reconnect`) is a confirm too. An agent with a token gets a new one after a warning. An agent that signed in is connected again from inside its app, and the window says how.
+- **An agent's page** starts with its name and its status (`.agent-head`). The status goes under a name that leaves it no space, and is never cut.
 
 ## The Away entry and the Away mark
 
