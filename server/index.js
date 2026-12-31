@@ -2182,14 +2182,15 @@ function wayInView(key) {
 }
 // An agent and its person, for owners, the admin and that person only (plan-agent-owners.md, "The account"); never in a list
 // the access key reads (`link: false`). An ordinary agent's `onBehalfOf` is { key, name }; a person's `agents` are
-// [{ key, name, off, connected }], `name` as typed and `connected` whether an app's sign-in to it is live.
+// [{ key, name, off, connected }], `name` as typed and `connected` whether an app's sign-in to it is live, and `agentsOff` is true
+// while an owner's Off stops them making or connecting any (agentsHeld).
 function agentTies(req, u, opts) {
   if (opts.link === false || (u.agent && !u.onBehalfOf)) return {};
   const reads = isOwner(req) || opts.self === true || currentUser(req)?.key === (u.onBehalfOf || u.key);
   if (!reads) return {};
   if (u.agent) return { onBehalfOf: { key: u.onBehalfOf, name: store.userByKey(u.onBehalfOf)?.displayName ?? null } };
   const { tokens } = currentEnvironment();
-  return { agents: store.agentsOf(u.key).map((a) => { const c = tokens.of(a.key, 'connection'); return { key: a.key, name: a.displayName, off: a.off === true, ...(a.offByOwner ? { offByOwner: true } : {}), connected: Boolean(c && tokens.live(c)) }; }) };
+  return { ...(agentsHeld(u) ? { agentsOff: true } : {}), agents: store.agentsOf(u.key).map((a) => { const c = tokens.of(a.key, 'connection'); return { key: a.key, name: a.displayName, off: a.off === true, ...(a.offByOwner ? { offByOwner: true } : {}), connected: Boolean(c && tokens.live(c)) }; }) };
 }
 function publicUser(req, u, opts = {}) {
   // Every space this person actually belongs to right now, each with which of their own images override
@@ -7007,13 +7008,17 @@ app.post('/api/users', (req, res, next) => (makesOwnAgent(req) ? requirePerson(r
 const offByOwnerSay = (what) => `${word('owner', { a: true, cap: true })} turned this agent off. Only ${word('owner', { many: true })} and the admin can ${what}.`;
 // Why an agent that is off gets no token or connection, by what this person can do about it.
 const agentOffSay = (agent, user) => (agent.offByOwner && !hasOwnerRights(user) ? offByOwnerSay('turn it on again') : 'This agent is turned off. Turn it on first.');
-// Ends every token and connection of `person`'s agents, and what those asked for. `by` is who did it.
+// An owner's Off is the person's too (plan-agent-owners.md, decision 22): while it holds they make no agent, no token and no
+// connection. It holds nobody who could lift it themselves (an owner, the admin), and holds again if they stop being one.
+const agentsHeld = (person) => person?.agentsOff === true && !hasOwnerRights(person);
+const agentsHeldSay = () => `${word('owner', { a: true, cap: true })} turned off an agent of yours. Only ${word('owner', { many: true })} and the admin can let you connect one again.`;
+// Ends every token and connection of `person`'s agents and those they made for set-up agents, and what those asked for. `by` is who did it.
 function endWaysIn(person, by) {
   currentEnvironment().endAgentsWaysIn(person.key, by.key);
   endAgentAsks();
 }
 app.patch('/api/users/:key', requireManagerOf, (req, res) => {
-  const { login, displayName, role, password, player, off, limits } = req.body || {};
+  const { login, displayName, role, password, player, off, limits, agentsOff } = req.body || {};
   // The demo mark is set only when a demo load makes the account (POST /api/users), never changed afterwards.
   if ((req.body || {}).demo !== undefined) return res.status(400).json({ error: "demo can't be changed here" });
   // An agent belongs to the person who made it, for good (plan-agent-owners.md).
@@ -7031,6 +7036,12 @@ app.patch('/api/users/:key', requireManagerOf, (req, res) => {
     if (target && !target.agent) return res.status(400).json({ error: 'Only an agent can be turned off.' });
     if (typeof off !== 'boolean') return res.status(400).json({ error: 'off is true or false' });
     if (off === false && target?.offByOwner && !isOwner(req)) return res.status(403).json({ error: offByOwnerSay('turn it on again') });
+  }
+  // `agentsOff: false` lets a person make and connect agents again (agentsHeld), also when the agent that was turned off is gone.
+  // Turning one off is what sets it.
+  if (agentsOff !== undefined) {
+    if (store.userByKey(req.params.key)?.agent) return res.status(400).json({ error: 'agentsOff is for a person. Send off for an agent.' });
+    if (agentsOff !== false) return res.status(400).json({ error: "agentsOff can only be false. Turn an agent off to stop its person's agents." });
   }
   // `limits` sets an agent's own numbers (plan-agent-limits.md, "Setting it"): checked before anything changes. Needs neither
   // switch, as `off` doesn't, so an owner can always lower one. An agent's own token never gets here (the gate's 403).
@@ -7065,6 +7076,7 @@ app.patch('/api/users/:key', requireManagerOf, (req, res) => {
   if (password !== undefined && !user.agent) endWaysIn(user, self);
   if (role !== undefined) tellAdded(addedNotices.roleChanged({ person: user.key, space: null, from: roleBefore, to: user.role, by: self.key, byName: addedByName(self), environmentName: store.settings.environmentName, userByKey: addedUsers }));
   if (off !== undefined) user = store.setAgentOff(req.params.key, off, { byOwner: hasOwnerRights(self) && user.onBehalfOf !== self.key });
+  if (agentsOff === false) user = store.letAgentsAgain(req.params.key);
   if (limitsChange) {
     const before = JSON.stringify(store.agentLimitsOf(user));
     user = store.setAgentLimits(req.params.key, limitsChange.next);
@@ -7083,6 +7095,7 @@ app.delete('/api/users/:key', requireManagerOf, (req, res) => {
   if (store.userByKey(req.params.key)?.offByOwner && !isOwner(req)) return res.status(403).json({ error: offByOwnerSay('delete it') });
   const gone = [req.params.key, ...store.agentsOf(req.params.key).map((a) => a.key)]; // a person's agents go with them (plan-agent-owners.md)
   store.removeUser(req.params.key);
+  currentEnvironment().endSetupWaysIn(req.params.key, currentUser(req).key); // and the set-up agents' tokens and connections they made
   for (const key of gone) {
     bookingPages.forgetPerson(key); // their booking pages, and the bookings made on them, with the visitors' details
     bookings.forgetPerson(key);
@@ -7175,6 +7188,9 @@ function lifetimeProblem(user, lifetime) {
   if (typeof lifetime === 'string' && lifetimesFor(user).includes(lifetime)) return null;
   return hasOwnerRights(user) ? `expires is one of: ${lifetimesFor(user).join(', ')}.` : 'Choose 30, 60 or 90 days.';
 }
+// Who made a set-up agent's token or connection, kept on it so it ends with their sign-in (plan-agent-owners.md, decision 23). An
+// ordinary agent's ends with its person's, so it keeps none.
+const madeByOf = (agent, user) => (agent.kind === 'setup' ? { madeBy: user.key } : {});
 // The space `id` when `user` may add their agent to it, as { space }: one they are a member of and may enter now. Else
 // { status, error }; someone who is not an owner is told the same for a space they are not in and one that does not exist.
 function spaceForOwnAgent(user, id) {
@@ -7201,6 +7217,7 @@ function addAgent(req, res) {
 }
 function newAgent(person, displayName, kind) {
   if (kind === 'setup') return store.addAgent({ displayName, kind });
+  if (agentsHeld(person)) throw new StoreError(agentsHeldSay(), 409);
   // Deleting one makes no room here: only so many are made in an hour, so making and deleting in a loop goes nowhere.
   const { agentsMade } = currentEnvironment();
   if (agentsMade.blocked(person.key)) {
@@ -7302,6 +7319,7 @@ function approveConnection(req, user, body, appFacts) {
     if (agent && !agent.agent && hasOwnerRights(user)) return { status: 400, error: 'That account is not an agent.' };
     if (!mayManageAgent(user, agent, 'token')) return { status: 404, error: 'no such user' };
     if (agent.off) return { status: 409, error: agentOffSay(agent, user) };
+    if (agent.kind !== 'setup' && agentsHeld(user)) return { status: 409, error: agentsHeldSay() };
     if (agent.kind === 'setup') {
       const no = setupRefusal();
       if (no) return { status: 403, error: no };
@@ -7311,7 +7329,7 @@ function approveConnection(req, user, body, appFacts) {
   for (const space of spaces) if (!spaceAccess.isMember({ key: agent.key }, space)) store.updateSpace(space.id, { members: [...space.members, agent.key] });
   const env = currentEnvironment();
   const before = env.tokens.wayInOf(agent.key);
-  const connection = env.tokens.connect(agent.key, { client: appFacts.client, app: appFacts.name, returnsTo: appFacts.returnsTo, resource: appFacts.resource, scope: appFacts.scope, allowedBy: user.key, lifetime });
+  const connection = env.tokens.connect(agent.key, { client: appFacts.client, app: appFacts.name, returnsTo: appFacts.returnsTo, resource: appFacts.resource, scope: appFacts.scope, allowedBy: user.key, lifetime, ...madeByOf(agent, user) });
   if (before && before.kind === 'connection') connectionLine(env, before, 'ended', user.key);
   connectionLine(env, connection, 'connected', user.key);
   endAgentAsks(); // what the earlier token or connection asked for ends with it
@@ -7341,8 +7359,9 @@ app.post('/api/users/:key/token', requireManagerOf, (req, res) => {
   const refused = agent.kind === 'setup' ? setupRefusal() : agentsRefusal();
   if (refused) return res.status(403).json({ error: refused });
   if (agent.off) return res.status(409).json({ error: agentOffSay(agent, currentUser(req)) });
+  if (agent.kind !== 'setup' && agentsHeld(currentUser(req))) return res.status(409).json({ error: agentsHeldSay() });
   const ended = currentEnvironment().tokens.of(agent.key, 'connection'); // a pasted token ends its connection (one way in)
-  const { token, record } = currentEnvironment().tokens.make(agent.key, 'agent', lifetime);
+  const { token, record } = currentEnvironment().tokens.make(agent.key, 'agent', lifetime, madeByOf(agent, currentUser(req)));
   if (ended) connectionLine(currentEnvironment(), ended, 'ended', currentUser(req).key);
   endAgentAsks(); // what the earlier token asked for ends with it
   agentRecordsHere().expire((a) => a.agent === agent.key); // a set-up agent's waiting asks too

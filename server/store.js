@@ -1189,8 +1189,9 @@ class Store {
       // absent for the ordinary agent and for every person. `onBehalfOf`: the key of the ordinary agent's person.
       // `offByOwner`: an owner turned someone else's agent off, so only an owner turns it on. `limits`: a set-up agent's own
       // numbers (plan-agent-limits.md), only those set and each a whole number up to the code's bound; left off while it
-      // follows the server's default. An ordinary agent's are its person's `agentLimits`, for all their agents.
-      ...(agent ? { agent: true, ...(u.kind === 'setup' ? { kind: 'setup' } : { onBehalfOf: u.onBehalfOf }), ...(u.off === true ? { off: true } : {}), ...(u.off === true && u.offByOwner === true && u.kind !== 'setup' ? { offByOwner: true } : {}), ...(u.kind === 'setup' && cleanAgentLimits(u.limits) ? { limits: cleanAgentLimits(u.limits) } : {}) } : cleanAgentLimits(u.agentLimits) ? { agentLimits: cleanAgentLimits(u.agentLimits) } : {}),
+      // follows the server's default. An ordinary agent's are its person's `agentLimits`, for all their agents. `agentsOff`, on a
+      // person: an owner turned an agent of theirs off, so they make and connect none (plan-agent-owners.md, decision 22).
+      ...(agent ? { agent: true, ...(u.kind === 'setup' ? { kind: 'setup' } : { onBehalfOf: u.onBehalfOf }), ...(u.off === true ? { off: true } : {}), ...(u.off === true && u.offByOwner === true && u.kind !== 'setup' ? { offByOwner: true } : {}), ...(u.kind === 'setup' && cleanAgentLimits(u.limits) ? { limits: cleanAgentLimits(u.limits) } : {}) } : { ...(cleanAgentLimits(u.agentLimits) ? { agentLimits: cleanAgentLimits(u.agentLimits) } : {}), ...(u.agentsOff === true ? { agentsOff: true } : {}) }),
       images,
       spaces,
       player: {}, // borders and the plate are server-wide now; older per-user values are dropped
@@ -2389,15 +2390,32 @@ class Store {
   }
 
   // Turns an agent off (its token answers 401) or on again. Only an agent. `byOwner`: an owner did it to someone else's, which
-  // stays so (`offByOwner`) until it is turned on.
+  // stays so (`offByOwner`) until it is turned on, and stops its person making or connecting any (`agentsOff` on the person). That
+  // ends when the last of theirs an owner turned off is on again, or by letAgentsAgain; deleting the agent never ends it.
   setAgentOff(key, off, { byOwner = false } = {}) {
     const user = this.userByKey(key);
     if (!user) throw new StoreError('no such user', 404);
     if (!user.agent) throw new StoreError('Only an agent can be turned off.');
     if (typeof off !== 'boolean') throw new StoreError('off is true or false');
-    if (off) user.off = true;
-    else { delete user.off; delete user.offByOwner; }
-    if (off && byOwner && user.kind !== 'setup') user.offByOwner = true;
+    const person = user.kind === 'setup' ? null : this.userByKey(user.onBehalfOf);
+    if (off) {
+      user.off = true;
+      if (byOwner && person) { user.offByOwner = true; person.agentsOff = true; }
+    } else {
+      const held = user.offByOwner === true;
+      delete user.off;
+      delete user.offByOwner;
+      if (held && !this.agentsOf(person.key).some((a) => a.offByOwner)) delete person.agentsOff;
+    }
+    this.save();
+    return user;
+  }
+
+  // An owner lets a person make and connect agents again; what is off stays off.
+  letAgentsAgain(key) {
+    const user = this.userByKey(key);
+    if (!user) throw new StoreError('no such user', 404);
+    delete user.agentsOff;
     this.save();
     return user;
   }
