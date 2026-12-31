@@ -155,13 +155,63 @@ const same = (a, b, msg) => { assert.deepEqual(a, b, msg); n += 1; };
   ok(!reg.isThere('fa', 'keep') && reg.placeOf('fa') === null, 'leave(): out at once, no grace');
   ok(!reg.hold('fa', 'keep', { type: 'aside-pull', spaceId: 'x' }), 'and nothing is kept for them');
 
+  // Where a person is and which call they are on are two facts (GitHub #1929): Away on Keep's call from Tower, and from Home.
+  {
+    const both = (who) => { const p = reg.placeOf(who); return p ? [p.space, p.onCall, p.callSpace, p.away] : null; };
+    const row = (space, who) => reg.people(space).find((p) => p.key === who) || null;
+    const k = reg.open({ who: 'mo', name: 'Mo', space: 'keep' });
+    reg.set('mo', 'keep', { onCall: true, away: true, awayMessage: 'tea' }, k);
+    same(both('mo'), ['keep', true, 'keep', true], 'on the call where they are');
+    t += 10;
+    const w = reg.open({ who: 'mo', name: 'Mo', space: 'tower' }); // the page opens the next stream before it closes the last
+    same(reg.set('mo', 'keep', { onCall: true, away: true, awayMessage: 'tea' }, w), true, 'the new stream says it is on Keep\'s call');
+    same(reg.close(k), { who: 'mo', space: 'keep', until: 0 + t + 15000 }, 'then the old one closes');
+    t += 15001;
+    same(both('mo'), ['tower', false, 'keep', false], 'in Tower, on Keep\'s call; not Away in Tower');
+    same(row('keep', 'mo'), { key: 'mo', name: 'Mo', guest: false, onCall: true, away: true, awayMessage: 'tea', layout: null }, 'Keep still has them: on its call, Away, with the message');
+    same([row('tower', 'mo').onCall, row('tower', 'mo').away], [false, false], 'Tower\'s people read neither the call nor Away');
+    ok(!reg.isThere('mo', 'keep') && reg.streamsFor('mo', 'keep').length === 1, 'not in Keep, but a nudge about it finds their page');
+    same(reg.set('mo', 'keep', { away: false }, w), true, 'Away on Keep\'s call is said from Tower');
+    reg.set('mo', 'keep', { away: true }, w);
+    // That page's stream drops and comes back: no word of the call, still Away on it, never in Keep.
+    same(reg.close(w), { who: 'mo', space: 'tower', until: t + 15000, callSpace: 'keep', callUntil: t + 15000 }, 'the stream drops: both spaces to be told');
+    same([row('keep', 'mo').onCall, row('keep', 'mo').away, both('mo')[0]], [false, true, 'tower'], 'in the grace: still Away there, off the call, and in Tower');
+    ok(!reg.isThere('mo', 'keep') && reg.hold('mo', 'keep', { type: 'aside-pull', spaceId: 'x' }), 'a nudge about the call is kept');
+    const w2 = reg.open({ who: 'mo', name: 'Mo', space: 'tower' });
+    reg.set('mo', 'keep', { onCall: true, away: true }, w2);
+    same([row('keep', 'mo').onCall, row('keep', 'mo').away], [true, true], 'said again on the next stream');
+    // Home: on the call and in no space.
+    const h = reg.open({ who: 'mo', name: 'Mo', space: null });
+    reg.set('mo', 'keep', { onCall: true, away: true }, h);
+    reg.close(w2);
+    t += 15001;
+    same([reg.placeOf('mo'), reg.callOf('mo').space, reg.places().get('mo').space, reg.places().get('mo').callSpace], [null, 'keep', null, 'keep'], 'on Home: in no space, on Keep\'s call');
+    same(reg.people('keep').filter((p) => p.key === 'mo').length, 1, 'listed once');
+    same(reg.set('mo', 'keep', { onCall: false }, h), true, 'hung up from Home');
+    same([row('keep', 'mo'), reg.callOf('mo'), reg.away.has('mo\u0000keep')], [null, null, false], 'gone from Keep, and Away with it');
+    // One call a person: another call said on the same stream replaces it; on another stream both show until the server ends one.
+    reg.set('mo', 'keep', { onCall: true }, h);
+    const d2 = reg.open({ who: 'mo', name: 'Mo', space: 'tower' });
+    reg.set('mo', 'tower', { onCall: true }, d2);
+    same(reg.callsOf('mo').sort(), ['keep', 'tower'], 'two devices, two calls');
+    ok(reg.endCall('mo', 'keep') && !reg.endCall('mo', 'keep'), 'endCall takes them off one, once');
+    same([reg.callsOf('mo'), both('mo')], [['tower'], ['tower', true, 'tower', false]], 'the other stays');
+    same(reg.set('mo', 'keep', { onCall: true }, 'nosuch'), null, 'not on a stream that is not theirs');
+    reg.close(h); reg.close(d2);
+    t += 15001;
+  }
+
   // mergeCall: the register's place, the call service's media only for that call.
   const places = new Map([
     ['al', { space: 'keep', onCall: false, since: 5, name: 'Al' }],
-    ['bo', { space: 'keep', onCall: true, since: 6, name: 'Bo' }],
+    ['bo', { space: 'keep', onCall: true, callSpace: 'keep', since: 6, name: 'Bo' }],
     ['cy', { space: 'tower', onCall: false, since: 7, name: 'Cy' }],
+    ['fi', { space: 'tower', onCall: false, callSpace: 'keep', since: 8, name: 'Fi' }],
+    ['gu', { space: null, onCall: false, callSpace: 'keep', since: 9, name: 'Gu' }],
   ]);
   const call = [
+    { key: 'fi', name: 'Fi', space: 'tower', call: 'c-tower', joinedAt: 1, inCall: true, micOn: true, cameraOn: true },
+    { key: 'fi', name: 'Fi', space: 'keep', call: 'c-keep', joinedAt: 4, inCall: true, micOn: false, cameraOn: true },
     { key: 'al', name: 'Al', space: 'keep', call: 'c-keep', joinedAt: 1, inCall: true, micOn: true, cameraOn: true },
     { key: 'cy', name: 'Cy', space: 'keep', call: 'c-keep', joinedAt: 2, inCall: true, micOn: true, cameraOn: false },
     { key: 'ed', name: 'Ed', space: 'tower', call: 'c-tower', joinedAt: 3, inCall: false, micOn: false, cameraOn: false },
@@ -172,6 +222,10 @@ const same = (a, b, msg) => { assert.deepEqual(a, b, msg); n += 1; };
   same(of('bo'), ['keep', true, false, false, undefined], 'the page\'s word alone: on the call, no media');
   same(of('cy'), ['tower', false, false, false, undefined], 'the register\'s place wins; another space\'s call lends nothing');
   same(of('ed'), ['tower', false, false, false, 'c-tower'], 'someone only the call service has reads as it says');
+  const both = (k) => { const p = m.get(k); return [p.space, p.callSpace, p.inCall, p.micOn, p.cameraOn, p.call]; };
+  same(both('fi'), ['tower', 'keep', false, false, true, 'c-keep'], 'in one space, on another\'s call: two facts, and the media is that call\'s');
+  same(both('gu'), [null, 'keep', false, false, false, undefined], 'on Home, on a call');
+  same([both('al')[1], both('cy')[1], both('ed')[1]], ['keep', null, null], 'the call service\'s word is taken for the space they are in only');
   same(mergeCall(places, []).get('al').joinedAt, 5, 'no call service: joinedAt is when the stream opened');
 }
 
@@ -180,12 +234,15 @@ const same = (a, b, msg) => { assert.deepEqual(a, b, msg); n += 1; };
 // so a check can say the server did not ask it (plan-realtime-optional-livekit.md, step 5: entering, chatting, moving
 // and leaving need no call service). Nothing here is a LiveKit server: no call can be joined.
 const lkAsked = [];
+const lkDropped = []; // [call, identity] of every RemoveParticipant
 // Every answer is an empty one (no calls, nobody on them), but GetParticipant fails (503); a request is written down by
 // its method's name.
 const lk = http.createServer((req, res) => {
   lkAsked.push(req.url.split('/').pop());
-  req.resume();
+  let body = '';
+  req.on('data', (d) => { body += d; });
   req.on('end', () => {
+    if (req.url.endsWith('/RemoveParticipant')) { const b = JSON.parse(body || '{}'); lkDropped.push([b.room, b.identity]); }
     // Asked about one person (a mute), it fails as an unreachable call service would.
     if (req.url.endsWith('/GetParticipant')) {
       res.writeHead(503, { 'content-type': 'application/json' });
@@ -607,6 +664,11 @@ try {
   ownerX.close();
   await quiet();
 
+  // One call a person: on the aside's call, Sam's page still in the Keep was told, and is on the Keep's no longer.
+  same((await samS.until((e) => e.type === 'call-ended')).reason, 'elsewhere', 'a call joined on another page ends the first one');
+  ok(lkDropped.some(([c, who]) => c === keep.id && who === sam.key), 'and the call service drops them from it');
+  same((await say(samC, keep.id, { onCall: true, stream: samSt })).status, 200, 'Sam is on the Keep\'s call again');
+
   // A private conversation from the Keep; the owner there recalls it: only its members hear.
   same((await say(patC, keep.id, { onCall: true, stream: patASt })).status, 200);
   const priv = await pull(patC, { with: [sam.key], private: true });
@@ -626,6 +688,7 @@ try {
   same([nudges(ownerS, 'aside-recall').length, nudges(patA, 'aside-recall').length, nudges(samS, 'aside-recall').length], [0, 0, 0], 'and nobody outside it');
 
   // The kick: out of the call and the space; the stream ends. A member without Can Kick is refused.
+  same((await say(samC, keep.id, { onCall: false, stream: samSt })).status, 200); // Sam's page went to the aside: off the Keep's call
   const refusedKick = await call('POST', `/api/users/${sam.key}/kick`, { cookie: patC });
   same([refusedKick.status, refusedKick.json.error], [403, 'not allowed'], 'a member without Can Kick: 403');
   same((await call('POST', `/api/users/${lou.key}/kick`, { cookie: owner })).json, { error: 'they are not in a space right now' }, 'kicking someone in no space: 404');
@@ -674,6 +737,140 @@ try {
     same(['spaceId' in told, told.spaceId], [true, null], 'and tells the others the same');
     ownerA.close();
     louA.close();
+  }
+
+  // --- Away on a call from elsewhere (GitHub #1929): where a person is and which call they are on are two facts --------
+  // Ria is on the Den's call and goes to the Loft, Away. Moe (a moderator with Can Kick and Can Mute) and Ned are in the Den;
+  // Ned is in no other space; Tia is in the Loft only.
+  {
+    const [ria, moe, ned, tia] = [await mk('ria', 'Ria'), await mk('moe', 'Moe'), await mk('ned', 'Ned'), await mk('tia', 'Tia')];
+    const [riaC, moeC, nedC, tiaC] = [await login('ria', 'memberpass1234'), await login('moe', 'memberpass1234'), await login('ned', 'memberpass1234'), await login('tia', 'memberpass1234')];
+    const make = async (name, members) => {
+      const s = (await call('POST', '/api/spaces', { cookie: owner, body: { name, members } })).json.space;
+      await call('PATCH', `/api/spaces/${s.id}`, { cookie: owner, body: { members } });
+      return s;
+    };
+    const den = await make('Den', [ria.key, moe.key, ned.key]);
+    const loft = await make('Loft', [ria.key, tia.key]);
+    same((await call('PATCH', `/api/users/${moe.key}/spaces/${den.id}`, { cookie: owner, body: { permissions: { moderator: true } } })).status, 200, 'Moe may kick and mute in the Den');
+    const at = (id) => `/api/live?space=${id}`;
+    const moeS = await watch(at(den.id), moeC);
+    const nedS = await watch(at(den.id), nedC);
+    const tiaS = await watch(at(loft.id), tiaC);
+    await readyOf(moeS); await readyOf(nedS); await readyOf(tiaS);
+    const riaIn = (p) => (e) => e.type === 'presence' && e.people.some((x) => x.key === ria.key && Object.entries(p).every(([k, v]) => x[k] === v));
+    // On the Den's call, then off to the Loft: the next stream says it before the last one closes.
+    const go = async () => {
+      const first = await watch(at(den.id), riaC);
+      same((await say(riaC, den.id, { onCall: true, stream: await readyOf(first) })).status, 200);
+      const next = await watch(at(loft.id), riaC);
+      const stream = await readyOf(next);
+      same((await say(riaC, den.id, { onCall: true, away: true, awayMessage: 'packing', stream })).status, 200, 'the Den\'s call is said from the Loft');
+      const mark = moeS.events.length;
+      first.close();
+      await moeS.until((e) => moeS.events.indexOf(e) >= mark && e.type === 'presence');
+      await quiet(); // that event may be the call's: the server has seen the first stream close before the next one may
+      return { next, stream };
+    };
+    let r = await go();
+    await quiet();
+    const denSays = [...nedS.events].reverse().find((e) => e.type === 'presence').people.find((p) => p.key === ria.key);
+    same(denSays, { key: ria.key, name: 'Ria', guest: false, onCall: true, away: true, awayMessage: 'packing', layout: null }, 'the Den still has Ria: on its call, Away, with her message');
+    const loftSays = [...tiaS.events].reverse().find((e) => e.type === 'presence').people.find((p) => p.key === ria.key);
+    same([loftSays.onCall, loftSays.away, loftSays.awayMessage], [false, false, ''], 'the Loft reads her there and nothing of a call');
+    // What each reads: no name, no id and no word of a space or a call they do not belong to.
+    const reads = async (cookie) => { const a = await call('GET', '/api/presence', { cookie }); const u = a.json.users.find((x) => x.key === ria.key); return { u: u && [u.space, u.elsewhere, u.inCall, u.callSpace, u.online], text: a.text }; };
+    const forNed = await reads(nedC);
+    same(forNed.u, [null, true, false, den.id, true], 'Ned: elsewhere, on the Den\'s call');
+    ok(!forNed.text.includes(loft.id) && !forNed.text.includes('Loft'), 'the Loft is nowhere in his answer');
+    ok(!JSON.stringify(nedS.events).includes(loft.id), 'nor on his stream');
+    const forTia = await reads(tiaC);
+    same(forTia.u, [loft.id, false, false, null, true], 'Tia: in the Loft, and no call');
+    ok(!forTia.text.includes(den.id) && !forTia.text.includes('Den'), 'the Den is nowhere in her answer');
+    ok(!JSON.stringify(tiaS.events).includes(den.id), 'nor on her stream');
+    same((await reads(riaC)).u, [loft.id, false, false, den.id, true], 'Ria reads both of her own');
+    same((await say(riaC, den.id, { onCall: true, stream: 'someone-elses' })).status, 409, 'not with a stream that is not hers');
+    same((await say(nedC, loft.id, { onCall: true })).status, 404, 'a call of a space he is not in can\'t be said');
+    // Muted by the Den's moderator: found by her call, though she is in the Loft. Someone in the Loft has no hold on it.
+    const asked = lkAsked.length;
+    same((await call('POST', `/api/users/${ria.key}/mute`, { cookie: moeC })).status, 502, 'Moe mutes Ria: the call service is asked about her (and answers nobody here)');
+    ok(lkAsked.slice(asked).includes('GetParticipant'), 'asked');
+    same((await call('POST', `/api/users/${ria.key}/mute`, { cookie: tiaC })).status, 403, 'Tia may not');
+    same((await call('POST', `/api/users/${ria.key}/mute`, { cookie: owner })).status, 502, 'an owner who is in neither mutes her on her call too');
+    // Kicked from the Den: off its call, told so in the Loft, and still in the Loft.
+    let drops = lkDropped.length;
+    same((await call('POST', `/api/users/${ria.key}/kick`, { cookie: moeC })).json, { ok: true }, 'Moe kicks her from the Den');
+    const told = await r.next.until((e) => e.type === 'call-ended');
+    same([told.spaceId, told.reason], [den.id, 'kicked'], 'her page in the Loft is told');
+    same(lkDropped.slice(drops), [[den.id, ria.key]], 'the call service drops her from the Den\'s call');
+    await quiet();
+    ok(!r.next.events.some((e) => e.type === 'removed'), 'her stream in the Loft goes on');
+    same((await reads(riaC)).u, [loft.id, false, false, null, true], 'in the Loft, on no call');
+    ok(!nedS.events.at(-1).people.some((p) => p.key === ria.key), 'and gone from the Den');
+    r.next.close();
+    // An aside from the Den pulls her by her call, from the Loft.
+    r = await go();
+    same((await say(moeC, den.id, { onCall: true })).status, 200);
+    const pulledAway = await pull(moeC, { with: [ria.key], private: true });
+    same(pulledAway.status, 200, `Moe pulls Ria, Away in the Loft: ${pulledAway.text}`);
+    same((await r.next.until((e) => e.type === 'aside-pull')).spaceId, pulledAway.json.aside.id, 'the pull finds her page in the Loft');
+    // Another device joins another call: this one ends. One call a person.
+    const phone = await watch(at(loft.id), riaC);
+    drops = lkDropped.length;
+    same((await say(riaC, loft.id, { onCall: true, stream: await readyOf(phone) })).status, 200, 'on the Loft\'s call from another device');
+    const other = await r.next.until((e) => e.type === 'call-ended');
+    same([other.spaceId, other.reason], [den.id, 'elsewhere'], 'the first page is told');
+    await quiet();
+    same(lkDropped.slice(drops), [[den.id, ria.key]], 'and dropped from the Den\'s call');
+    same((await reads(riaC)).u, [loft.id, false, true, loft.id, true], 'on the Loft\'s only');
+    phone.close(); r.next.close();
+    // The page's stream in the Loft drops: the Den hears of it; hung up from Home: gone from it at once.
+    r = await go();
+    const from = nedS.events.length;
+    r.next.close();
+    const dropped = await nedS.until((e) => nedS.events.indexOf(e) >= from && riaIn({ onCall: false })(e));
+    same(dropped.people.find((p) => p.key === ria.key).away, true, 'while her page finds its way back she is still Away there');
+    const home = await watch('/api/live', riaC);
+    same((await say(riaC, den.id, { onCall: true, away: true, stream: await readyOf(home) })).status, 200, 'said again from Home');
+    await nedS.until(riaIn({ onCall: true, away: true }));
+    await quiet();
+    same((await reads(tiaC)).u.slice(2), [false, null, true], 'to Tia, no call'); // still in the Loft: her grace
+    same((await say(riaC, den.id, { onCall: false, away: false, stream: home.events.find((e) => e.type === 'ready').stream })).status, 200, 'hung up from Home');
+    await quiet();
+    ok(!nedS.events.filter((e) => e.type === 'presence').at(-1).people.some((p) => p.key === ria.key), 'gone from the Den');
+    home.close();
+    // Losing the call's space ends the call, from wherever: taken out, closed for set up, deleted.
+    const ends = async (what, lose, restore) => {
+      const x = await go();
+      drops = lkDropped.length;
+      const res = await lose();
+      same(res.status, 200, `${what}: ${res.text}`);
+      const e = await x.next.until((m) => m.type === 'call-ended');
+      same([e.spaceId, e.reason], [den.id, 'access'], `${what}: her page in the Loft is told the call is over`);
+      await quiet();
+      same(lkDropped.slice(drops).filter(([, who]) => who === ria.key), [[den.id, ria.key]], `${what}: the call service drops her`);
+      ok(!x.next.events.some((m) => m.type === 'removed'), `${what}: she stays in the Loft`);
+      same((await reads(riaC)).u.slice(0, 4), [loft.id, false, false, null], `${what}: on no call`);
+      x.next.close();
+      if (restore) same((await restore()).status, 200);
+      await quiet();
+    };
+    const patchDen = (body) => call('PATCH', `/api/spaces/${den.id}`, { cookie: owner, body });
+    // Taking herself out of the Den (Profile): off its call, and the page she is on, in the Loft, stays.
+    await patchDen({ members: [moe.key, ned.key], entry: 'accounts' });
+    same((await call('POST', `/api/spaces/${den.id}/join`, { cookie: riaC })).status < 300, true, 'Ria joins the open Den herself');
+    const mine = await go();
+    const out = await call('DELETE', `/api/spaces/${den.id}/members/${ria.key}`, { cookie: riaC });
+    same(out.status, 200, `Ria leaves the Den: ${out.text}`);
+    same((await mine.next.until((m) => m.type === 'call-ended')).spaceId, den.id, 'she is off its call');
+    await quiet();
+    ok(!mine.next.events.some((m) => m.type === 'removed'), 'and her page in the Loft stays');
+    mine.next.close();
+    await patchDen({ members: [ria.key, moe.key, ned.key], entry: 'invited' });
+    await ends('taken out of the Den', () => patchDen({ members: [moe.key, ned.key] }), () => patchDen({ members: [ria.key, moe.key, ned.key] }));
+    await ends('the Den closed for set up', () => patchDen({ closed: true }), () => patchDen({ closed: false }));
+    await ends('the Den deleted', () => call('DELETE', `/api/spaces/${den.id}`, { cookie: owner }));
+    for (const s of [moeS, nedS, tiaS]) s.close();
   }
 
   // --- the access no longer holding: removed, and the stream ends ------------------------------------------------

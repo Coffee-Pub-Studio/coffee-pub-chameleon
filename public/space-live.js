@@ -73,6 +73,8 @@ export function peopleFromPresence(list, { you = null, youName = '', meOnCall = 
 // `ready` is the last `ready`'s data while the stream is open, else null.
 export const ASIDE_NUDGES = ['aside-pull', 'aside-started', 'aside-recall', 'aside-return'];
 // Bring everyone here (plan-workspaces.md, decisions 36 and 48): `onBring(data)` on each, with its `spaceId` and `bring`.
+// Off a call this page is on (GitHub #1929): `onCallEnded(data)`, with the call's `spaceId` and `reason` ('kicked', 'left', 'access',
+// 'elsewhere': on a call on another device now).
 export const BRING_NUDGES = ['layout-bring', 'layout-bring-cancel'];
 // The notice (plan-shared-workspaces.md, decision 6): `change` is one of these, as the server sends it.
 export const WORKSPACE_CHANGES = ['saved', 'added', 'removed', 'tabs'];
@@ -126,7 +128,7 @@ export function stayedCount(people, layout) {
   return (Array.isArray(people) ? people : []).filter((p) => p && !p.you && typeof p.layout === 'string' && p.layout && p.layout !== layout).length;
 }
 
-export function openLiveStream({ url, onReady = () => {}, onPresence = () => {}, onChat = () => {}, onAside = () => {}, onBring = () => {}, onWorkspace = () => {}, onState = () => {}, onEnd = () => {}, probe = async () => 0, EventSourceImpl = globalThis.EventSource, schedule = (fn, ms) => setTimeout(fn, ms), cancel = (t) => clearTimeout(t) }) {
+export function openLiveStream({ url, onReady = () => {}, onPresence = () => {}, onChat = () => {}, onAside = () => {}, onBring = () => {}, onCallEnded = () => {}, onWorkspace = () => {}, onState = () => {}, onEnd = () => {}, probe = async () => 0, EventSourceImpl = globalThis.EventSource, schedule = (fn, ms) => setTimeout(fn, ms), cancel = (t) => clearTimeout(t) }) {
   let source = null;
   let timer = null;
   let tries = 0;
@@ -189,6 +191,8 @@ export function openLiveStream({ url, onReady = () => {}, onPresence = () => {},
         if (live && (home || (typeof data.spaceId === 'string' && data.spaceId))) onAside(data);
       } else if (BRING_NUDGES.includes(data.type)) {
         if (live && typeof data.spaceId === 'string' && data.spaceId && typeof data.bring === 'string') onBring(data);
+      } else if (data.type === 'call-ended') {
+        if (live && typeof data.spaceId === 'string' && data.spaceId) onCallEnded(data);
       } else if (data.type === 'workspace-changed') {
         if (live && typeof data.spaceId === 'string' && data.spaceId) onWorkspace(data);
       } else if (data.type === 'removed') {

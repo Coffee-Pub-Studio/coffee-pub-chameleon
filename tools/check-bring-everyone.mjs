@@ -52,7 +52,7 @@ const same = (got, want, label) => { assert.deepEqual(got, want, label); n += 1;
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   const live = fs.readFileSync(path.join(ROOT, 'public/space-live.js'), 'utf8');
   const brand = fs.readFileSync(path.join(ROOT, 'public/brand.js'), 'utf8');
-  ok(/onBring: bringNudge,/.test(space) && /else if \(BRING_NUDGES\.includes\(data\.type\)\)/.test(live), 'the live stream hands both events to bringNudge');
+  ok(/onBring: now\(bringNudge\),/.test(space) && /else if \(BRING_NUDGES\.includes\(data\.type\)\)/.test(live), 'the live stream hands both events to bringNudge');
   ok(/pressLayoutTab\(bring\.layout, null, \{ remember: false, leaveDashboard: true \}\)/.test(space), 'being moved writes no last layout (and leaves the Dashboard, which remember: false would otherwise keep)');
   ok(/actions: \[\{ id: 'stay', label: 'Stay here', primary: true \}\]/.test(space) && /actions: \[\{ id: 'back', label: 'Go back' \}\]/.test(space) && /actions: \[\{ id: 'cancel', label: 'Cancel' \}\]/.test(space), 'Stay here, Go back and Cancel');
   ok(/export function actionToast\(/.test(brand) && /pushToast\(\{/.test(brand.slice(brand.indexOf('export function actionToast('))), 'the warning is the shared toast stack\'s');

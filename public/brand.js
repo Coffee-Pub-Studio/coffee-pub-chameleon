@@ -1975,7 +1975,10 @@ export function wireOverlayBack() {
       // not actually framed by our own page for some reason; nothing to do
     }
   });
-  nav.register({ id: 'page-bar-back', bar: 'secondary', zone: 'right', group: 'page', order: 1, fold: false, element: back });
+  // Away on a call the space page's top bar has the way back (space.js, paintAway): this one shows only without it.
+  const spaceHasIt = () => { try { return Boolean(window.parent.callAwayShown?.()); } catch { return false; } };
+  nav.register({ id: 'page-bar-back', bar: 'secondary', zone: 'right', group: 'page', order: 1, fold: false, element: back, visible: () => !spaceHasIt() });
+  el.ownerDocument.addEventListener('app:call-away', () => nav.draw('secondary'));
 }
 
 // A password field is masked; a Show/Hide button beside it (the access key's pattern on the Manage page) reveals it:

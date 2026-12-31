@@ -137,7 +137,7 @@ const test = async (name, fn) => {
     assert.equal(activeSpaceFor({ key: 'bo' }, 'asd', find), null);
     assert.equal(activeSpaceFor({ guestSpace: 'spa' }, 'lobby', find), null);
     assert.equal(activeSpaceFor({ all: true }, 'asd', find), 'asd');
-    assert.deepEqual(placeFor({ key: 'al' }, 'al', undefined, find), { space: null, aside: false, asidePrivate: false, elsewhere: false, inCall: false }, 'in no call: no place, not elsewhere');
+    assert.deepEqual(placeFor({ key: 'al' }, 'al', undefined, find), { space: null, aside: false, asidePrivate: false, elsewhere: false, inCall: false, callSpace: null }, 'in no call: no place, not elsewhere');
   });
 
   await test('rules: the register is the source; the same rules apply to it', () => {
@@ -156,6 +156,42 @@ const test = async (name, fn) => {
       users, spaces, asides, online: mergeCall(reg.places(), []), present: (k) => reg.onSite(k), describeUser: (u) => ({ key: u.key }), describeSpace: (s) => s, activeSpace: 'lobby',
     });
     assert.deepEqual(where(toMember).cy, ['asd', true, false, true, true, true], 'the page\'s word: on the call, to the aside\'s member');
+  });
+
+  // Which call a person is on is a fact of its own (GitHub #1929): told only to those who belong to its space or aside.
+  await test('rules: Away on a call from another space: the call is told only to those who belong to it, the place only to those who belong there', () => {
+    const off = new Map([
+      ['cy', { key: 'cy', space: 'spb', callSpace: 'spa', inCall: false }], // in B, Away on A's call
+      ['di', { key: 'di', space: 'lobby', callSpace: 'asd', inCall: false }], // in the lobby, Away on the private aside's call
+      ['ev', { key: 'ev', space: null, callSpace: 'spa', inCall: false }], // on Home, Away on A's call
+    ]);
+    const seen = (viewer) => {
+      const a = presenceView(viewer, { users, spaces, asides, online: off, present: (k) => k === 'ev', describeUser: (u) => ({ key: u.key }), describeSpace: (s) => ({ id: s.id }), activeSpace: null });
+      return { of: (k) => { const u = a.users.find((x) => x.key === k); return u && [u.space, u.aside, u.elsewhere, u.inCall, u.callSpace, u.online, u.present]; }, people: JSON.stringify(a.users) };
+    };
+    const al = seen({ key: 'al' }); // of A and the lobby
+    assert.deepEqual(al.of('cy'), [null, false, true, false, 'spa', true, true], 'to A: elsewhere, on A\'s call');
+    assert.deepEqual(al.of('ev'), [null, false, false, false, 'spa', true, true], 'to A: on Home, on A\'s call');
+    assert.deepEqual(al.of('di'), ['lobby', false, false, false, null, true, true], 'in the lobby, and no word of the private call');
+    assert.ok(!al.people.includes('"spb"') && !al.people.includes('asd'), 'neither the other space nor the aside is named');
+    const bo = seen({ key: 'bo' }); // of B and the lobby
+    assert.deepEqual(bo.of('cy'), ['spb', false, false, false, null, true, true], 'to B: here, and no word of a call');
+    assert.deepEqual(bo.of('ev'), [null, false, false, false, null, false, true], 'to B: on Home, exactly as someone on no call');
+    assert.ok(!bo.people.includes('"spa"') && !bo.people.includes('asd'));
+    assert.deepEqual(seen({ key: 'cy' }).of('di'), ['lobby', false, false, false, 'asd', true, true], 'the aside\'s own member reads its call');
+    assert.deepEqual(seen({ key: 'cy' }).of('cy'), ['spb', false, false, false, 'spa', true, true], 'and a person both of their own');
+    const guest = seen({ guestSpace: 'spa' });
+    assert.deepEqual(guest.of('cy'), ['spa', false, false, true, 'spa', true, true], 'a guest of A: on its call, and nothing of elsewhere');
+    assert.deepEqual(seen({ guestSpace: 'spb' }).of('ev'), undefined, 'a guest of B is told nothing of A\'s call');
+  });
+
+  await test('rules: an aside with only Away people on its call is kept', () => {
+    const { Store } = require('../server/store.js');
+    const old = new Date(Date.now() - 60000).toISOString();
+    const swept = (online) => { const self = { data: { asides: [{ id: 'asd', members: ['cy', 'di'], createdAt: old }] }, save() {} }; Store.prototype.pruneAsides.call(self, new Map(online)); return self.data.asides.length; };
+    assert.equal(swept([['cy', { space: 'spb', callSpace: 'asd' }]]), 1, 'Away on its call from another space');
+    assert.equal(swept([['cy', { space: null, callSpace: 'asd' }]]), 1, 'and from Home');
+    assert.equal(swept([['cy', { space: 'spb', callSpace: 'spa' }]]), 0, 'nobody in it or on its call: swept');
   });
 }
 

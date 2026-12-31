@@ -1,7 +1,7 @@
 // The call page: players see and hear each other.
 import { Room, RoomEvent, Track, createLocalTracks } from '/lib/livekit-client.esm.mjs';
 import { callAddressProblem, callConnectProblem } from '/call-errors.js';
-import { loadBranding, api, noticeToast, showNote, actionToast, undoToast, renderTopbar, setTopbarLocation, setPresentSpace, setInSpace, closeNavMenu, openSwitcher as openSpaceSwitcher, openDestination, destinationsNow, refreshNotices, iconClasses, spaceCrumbIcon, hasOwnerRights, word, verb, applyWords, followTheme, getIcons, setSpaceLook, clearSpaceLook, openAsk } from '/brand.js';
+import { loadBranding, api, noticeToast, showNote, actionToast, undoToast, renderTopbar, setTopbarLocation, setPresentSpace, setInSpace, closeNavMenu, openSwitcher as openSpaceSwitcher, openDestination, destinationsNow, refreshNotices, iconClasses, spaceCrumbIcon, hasOwnerRights, word, envWord, verb, applyWords, followTheme, getIcons, setSpaceLook, clearSpaceLook, openAsk } from '/brand.js';
 import { anchorSegments, layoutTabs, layoutIconChoices, pageOpens, isHere, asidePlaceholder, mayMakeSpace, readOpenAddress } from '/primary-nav.js';
 import { createSpaceNav, menuCaretHtml } from '/space-nav.js';
 import { menuMoreHtml } from '/space-card.js';
@@ -41,6 +41,7 @@ import { welcomeOnArrival, spaceWelcomeOnEnter } from '/welcome-note.js';
 import { drawMadeMark } from '/made-mark.js';
 import { mountSpaceReview, reviewAddress } from '/agent-review.js';
 import { agentMark, agentName } from '/agent-name.js';
+import { moveQuestion, placeQuestion, hangUpQuestion, createAwayEntry } from '/call-away.js';
 import { foldCallToolbar, callTitle, callTime, callDuration } from '/call-toolbar.js';
 import '/locked-workspace.js'; // what a locked workspace holds, as `LockedWorkspace` (isLockedTab, hasMenu)
 
@@ -238,11 +239,16 @@ const rememberedSpace = () => { try { return sessionStorage.getItem(REMEMBERED_S
 // Join call (startCall, with the token POST /api/call/join answers) until hanging up, leaving or moving.
 let entered = false;
 let inCall = false;
+// Which call the page is connected to: its space as it was then, { id, name, aside }, or null. In that space it is `inCall`; Away it stays on
+// the call while the page goes to another space or Home (GitHub #1929), and then `callSpace` is set and `inCall` is false.
+let callSpace = null;
+const callElsewhere = () => Boolean(callSpace) && !inCall;
 // Left the call since entering (Hang up, the conference closed): the space's "Join on entry" does
 // not join them again until they enter a space again (GitHub #199). A pull keeps it; join() clears it.
 let leftCall = false;
 // Away (setAway, below): declared up here because what you hear (hearingOff) is set from page load on.
 let isAway = false;
+let awaySince = 0; // when it began (Date.now()), for the time in the top bar
 let awayRestoreMic = false;
 let awayRestoreCam = false;
 let awayMessage = ''; // the away message others read (the "awayMessage" attribute), '' for a plain Away
@@ -351,7 +357,7 @@ async function loadPresence() {
     // apart, so nothing that reads a space's members ever meets one.
     requestSpaces = (spaces || []).filter((r) => r && (r.request || r.closed));
     presenceSpaces = [...(spaces || []).filter((r) => !(r && (r.request || r.closed))), ...(asides || []).map(asideEntry)];
-    // The space I am in was closed for set up: said once, the call goes on (the server refuses what I ask next).
+    // The space I am in was closed for set up: said once (the server ends its call for those who may not be in it, call-ended).
     const closedNow = entered && currentSpace ? requestSpaces.find((r) => r.closed && r.id === currentSpace.id) : null;
     if (closedNow && toldClosed !== closedNow.id) { toldClosed = closedNow.id; noticeToast(`This ${word('space')} is closed for set up.`, { kind: 'danger' }); }
     else if (!closedNow) toldClosed = null;
@@ -1712,7 +1718,7 @@ const canvas = createCanvas({
   onBiggerScreen: (m, ref) => {
     const q = new URLSearchParams({ space: currentSpace?.id || '' });
     if (guestToken) q.set('guest', guestToken);
-    openOverlay(`/modules/${encodeURIComponent(m.id)}?${q}${ref ? `#ref=${encodeURIComponent(JSON.stringify(ref))}` : ''}`);
+    openOverlay(`/modules/${encodeURIComponent(m.id)}?${q}${ref ? `#ref=${encodeURIComponent(JSON.stringify(ref))}` : ''}`, m.name);
   },
   onChatAsk: (input) => {
     if (!askInChat) return Promise.reject(Object.assign(new Error('Chat is not ready.'), { status: 400 }));
@@ -1799,16 +1805,20 @@ let liveSaying = Promise.resolve(); // the PATCHes, in order
 let livePending = null; // the first `ready` an entry waits on (openLive's promise), until it comes or is refused
 // My state as the server should have it.
 function presenceState() {
-  return { onCall: inCall, away: isAway, awayMessage: isAway ? awayMessage : '' };
+  return { onCall: Boolean(callSpace), away: isAway, awayMessage: isAway ? awayMessage : '' };
 }
 // Say some of it (a PATCH on this stream). Before `ready` nothing is said: ready says all of it.
 function sayPresence(patch) {
   const ready = liveStream?.ready;
-  if (!ready || !liveSpaceId) return;
+  const of = callSpace?.id || liveSpaceId; // on a call it is about that call's space, wherever this page is
+  if (!ready || !of) return;
   const q = guestToken ? `?${new URLSearchParams({ guest: guestToken })}` : '';
-  const url = `/api/spaces/${encodeURIComponent(liveSpaceId)}/presence${q}`;
+  const url = `/api/spaces/${encodeURIComponent(of)}/presence${q}`;
   const body = { ...patch, stream: ready.stream };
-  liveSaying = liveSaying.then(() => api('PATCH', url, body)).catch((err) => console.debug('[app] presence:', err.message));
+  liveSaying = liveSaying.then(() => api('PATCH', url, body)).catch((err) => {
+    console.debug('[app] presence:', err.message);
+    if (patch.onCall && callSpace?.id === of && (err.status === 403 || err.status === 404)) callEnded({ spaceId: of, reason: 'access' }); // the call's space is no longer mine
+  });
 }
 // Asked after a stream that never opened: the status of a fresh request and the server's sentence, to tell a refusal
 // (and why) from a drop.
@@ -1831,32 +1841,37 @@ async function liveStreamStatus(url) {
 // status line and each `ready` after the first catches the chat up from the history (nothing is replayed); a refusal
 // later, or the server's `removed`, says once that live updates are paused. Posting still works meanwhile.
 function openLive(spaceId) {
-  closeLive();
+  closeLive({ hold: Boolean(callSpace) });
   if (typeof EventSource !== 'function') return Promise.resolve();
   liveSpaceId = spaceId;
   livePeopleList = [];
   const first = new Promise((resolve, reject) => { livePending = { resolve, reject }; });
   first.catch(() => {}); // a refusal is the entry's to say (liveOpened)
+  const mine = liveOpening;
+  const now = (fn) => (...args) => { if (mine === liveOpening) fn(...args); }; // a stream held open for the next one says nothing here
   liveStream = openLiveStream({
     url: liveStreamUrl({ space: spaceId, guest: guestToken, pass: guestPass }),
     probe: liveStreamStatus,
-    onReady: (_ready, isFirst) => {
+    onReady: now((_ready, isFirst) => {
       const state = presenceState();
       if (state.onCall || state.away) sayPresence(state);
+      if (heldStream) { const held = heldStream; liveSaying.then(() => { held.close(); if (heldStream === held) heldStream = null; }); }
       sayWhere(); // a new stream starts with no tab said
       if (!isFirst) catchUpLiveChat();
       livePending?.resolve();
       livePending = null;
-    },
-    onChat: liveChatNotice,
-    onAside: asideNudge,
-    onBring: bringNudge,
-    onWorkspace: workspaceNudge,
-    onState: (state) => {
+    }),
+    onChat: now(liveChatNotice),
+    onAside: now(asideNudge),
+    onBring: now(bringNudge),
+    onCallEnded: now(callEnded),
+    onWorkspace: now(workspaceNudge),
+    onState: now((state) => {
       chatStream = state;
       paintChatConn();
-    },
-    onPresence: (people) => {
+    }),
+    onPresence: now((people) => {
+      if (inCall) noteLeftAway(livePeopleList, people);
       livePeopleList = people;
       syncCallControl();
       spaceDash.people();
@@ -1864,8 +1879,8 @@ function openLive(spaceId) {
         const p = call.remoteParticipants.get(identity);
         if (p) showAway(p);
       }
-    },
-    onEnd: ({ reason, error }) => {
+    }),
+    onEnd: now(({ reason, error }) => {
       if (livePending) { // refused before it ever opened: entering failed, with the server's own sentence when it gave one
         livePending.reject(new Error(error || `Could not open this ${word('space')}. Try again in a moment.`));
         livePending = null;
@@ -1878,14 +1893,20 @@ function openLive(spaceId) {
       // bring it back, so they are told so rather than to reload.
       chatStream = guestToken ? 'link-off' : 'paused';
       paintChatConn();
-    },
+    }),
   });
   return first;
 }
-function closeLive() {
+// `hold`: moving while Away on a call. The stream stays open until the next one has said I am on it, so nobody there reads me gone between the two.
+let heldStream = null;
+let liveOpening = 0; // counted up as the stream changes, so a held one's events are left alone
+function closeLive({ hold = false } = {}) {
+  liveOpening += 1;
   livePending?.reject(Object.assign(new Error('closed'), { closed: true })); // an entry still waiting on it gives way
   livePending = null;
-  liveStream?.close();
+  if (hold && liveStream?.ready) { heldStream?.close(); heldStream = liveStream; }
+  else liveStream?.close();
+  if (!hold) { heldStream?.close(); heldStream = null; }
   liveStream = null;
   liveSpaceId = null;
   livePeopleList = [];
@@ -1927,6 +1948,7 @@ function syncCallControl() {
 function syncWhoIsInCall() {
   const list = $('no-call-list');
   if (!list || $('no-call').hidden) return;
+  $('no-call-said').textContent = callElsewhere() ? awayOnSaid() : 'Not in a call';
   const people = liveOthersOnCall().map((p) => ({ key: p.key, name: p.name }));
   list.replaceChildren(...people.map(({ key, name }) => {
     const li = document.createElement('li');
@@ -1995,7 +2017,7 @@ nav.register({ bar: 'secondary', zone: 'left', group: 'call', groupOrder: 1.5, i
 // (joinCallWanted), never in an aside, and not for a person who left the call since they entered. The join is the same
 // path as Join the call (startCall), with the microphone and camera off: nothing is asked of the person until they turn
 // one on. Where the browser wants a tap first (browserNeedsTap), the page shows Join the call instead and says why once.
-const autoJoinOnEntry = () => shouldAutoJoin({ setting: spaceCall?.joinOnEntry, inCall, canJoin: joinCallWanted(), aside: inAside(), left: leftCall });
+const autoJoinOnEntry = () => shouldAutoJoin({ setting: spaceCall?.joinOnEntry, inCall, elsewhere: callElsewhere(), canJoin: joinCallWanted(), aside: inAside(), left: leftCall });
 // A browser starts sound and media only after the person has pressed, tapped or typed on the page; a reloaded page on an
 // iPhone or iPad has had none. Unknown (no userActivation) counts as needing it: a button never hurts.
 const browserNeedsTap = () => !(navigator.userActivation && navigator.userActivation.hasBeenActive);
@@ -2614,7 +2636,7 @@ function syncCallPlace() {
     start.querySelector('#call-start-label').textContent = `${verb} call`;
     start.querySelector('#call-start').setAttribute('aria-label', `${verb} call`);
     const said = start.querySelector('#call-empty-note');
-    if (said) said.textContent = tapPending ? `${TAP_SAID} ${TAP_WHY}` : verb === 'Join' ? 'A call is running. You are not in it.' : 'You are not in a call.';
+    if (said) said.textContent = callElsewhere() ? awayOnSaid() : tapPending ? `${TAP_SAID} ${TAP_WHY}` : verb === 'Join' ? 'A call is running. You are not in it.' : 'You are not in a call.';
   }
   const away = canvas.columnMode() && outside;
   columnEl.classList.toggle('call-away', away);
@@ -5330,12 +5352,15 @@ syncSpaceNav();
 // A press on one of your places. Today: Home, over the space while present in one (the call kept); on Home itself, its top. A destination: while present in a space, its page in Home's row beside the column
 // (showPlace), so the call keeps running and the column stays; present nowhere, brand.js's openDestination (the page itself,
 // which draws the same column).
-function goToPlace(id, href) {
+function goToPlace(id, href, { title = 'Open Today?', then = () => {} } = {}) {
   if (id === 'today') {
-    if (currentSpace && entered && document.body.classList.contains('in-space')) showSpaceList();
-    if (!$('page-overlay-frame').hidden) closeOverlay();
-    hidePlace();
-    $('page-scroll')?.scrollTo({ top: 0 });
+    goingTo(title, () => {
+      if (currentSpace && entered && document.body.classList.contains('in-space')) showSpaceList();
+      if (!$('page-overlay-frame').hidden) closeOverlay();
+      hidePlace();
+      $('page-scroll')?.scrollTo({ top: 0 });
+      then();
+    });
     return true;
   }
   if (currentSpace && !guestMode) showPlace(id, href);
@@ -5346,6 +5371,9 @@ function goToPlace(id, href) {
 // #place-frame in place of Home's own, right of the one left column, which marks it. The page is told it is over the call
 // (?from=space), so a pick in it goes through this page; it draws no top bar or column of its own (destination.js).
 function showPlace(id, href) {
+  return goingTo(`Open ${destinationsNow().find((d) => d.id === id)?.name || 'this page'}?`, () => drawPlace(id, href));
+}
+function drawPlace(id, href) {
   if (document.body.classList.contains('in-space')) showSpaceList();
   if (!$('page-overlay-frame').hidden) closeOverlay();
   const [path] = String(href).split(/[?#]/);
@@ -5374,8 +5402,7 @@ const placeOfHref = (href) => {
 document.addEventListener('app:all-spaces', (event) => {
   if (guestMode || guestToken) return;
   event.preventDefault();
-  goToPlace('today', '/');
-  requestAnimationFrame(() => $('space-list-head')?.scrollIntoView({ block: 'start' }));
+  goToPlace('today', '/', { title: `Go to ${envWord('home')}?`, then: () => requestAnimationFrame(() => $('space-list-head')?.scrollIntoView({ block: 'start' })) });
 });
 // The shared workspaces a space may have (server/layouts.js LAYOUT_LIMITS.shared): the server keeps the limit; this only greys the entry.
 const SHARED_LIMIT = 10;
@@ -5714,7 +5741,7 @@ document.addEventListener('app:notification', (event) => {
     else closePageOver(); // so does a page over the space
   } else if (n.scope === 'environment' && currentSpace) { // Home over the space too: a navigation would end the call
     event.preventDefault();
-    openOverlay(`/modules/${encodeURIComponent(n.module)}`);
+    openOverlay(`/modules/${encodeURIComponent(n.module)}`, n.moduleName);
   }
 });
 
@@ -7436,7 +7463,7 @@ canvas.registerBuiltin({
     $('canvas').classList.toggle('conference-open', open && mode === 'dock'); // the narrow layout keys off this
     if (!moving) {
       if (open) { if (!inCall) setNoCall(true); syncWhoIsInCall(); } // shown (entering or switched on): out of the call until a click joins
-      else { if (inCall) leftCall = true; stopCall(); setNoCall(false); } // switched off: hang up (nothing to do out of the call); it starts fresh next time
+      else { if (inCall) leftCall = true; if (!callElsewhere()) stopCall(); setNoCall(false); } // switched off: hang up (nothing to do out of the call, nor to one I am Away on elsewhere); it starts fresh next time
     }
     // In a window of its own LiveKit must not think the videos unseen (keepPoppedVideoLive); back in the page it may.
     if (open && mode === 'window') keepPoppedVideosLive();
@@ -7704,11 +7731,11 @@ call
   .on(RoomEvent.TrackUnsubscribed, (track, _pub, participant) => detachTrack(participant, track))
   .on(RoomEvent.LocalTrackPublished, (pub) => { if (pub.track) attachTrack(call.localParticipant, pub.track); updateMuted(call.localParticipant); })
   .on(RoomEvent.LocalTrackUnpublished, (pub) => { if (pub.track) detachTrack(call.localParticipant, pub.track); updateMuted(call.localParticipant); })
-  .on(RoomEvent.ParticipantConnected, (p) => { if (shownInCall(p)) { tileFor(p); subscribeAll(p); updateMuted(p); updateCamera(p); } })
+  .on(RoomEvent.ParticipantConnected, (p) => { leftAway.delete(p.identity); if (shownInCall(p)) { tileFor(p); subscribeAll(p); updateMuted(p); updateCamera(p); } })
   // Nothing is received until I am in the conference; then everything published is taken.
   .on(RoomEvent.TrackPublished, (pub, p) => { if (shownInCall(p)) pub.setSubscribed(true); updateMuted(p); })
   .on(RoomEvent.TrackUnpublished, (_pub, p) => updateMuted(p))
-  .on(RoomEvent.ParticipantDisconnected, removeParticipant)
+  .on(RoomEvent.ParticipantDisconnected, (p) => { sayLeftAway(p); removeParticipant(p); })
   .on(RoomEvent.TrackMuted, (_pub, participant) => {
     updateMuted(participant);
     updateCamera(participant);
@@ -7746,8 +7773,11 @@ call
   // a kick, the call closed) it is a hang up the person did not choose, said in the status.
   .on(RoomEvent.Disconnected, () => {
     paintChatConn();
-    if (endingCall > 0 || unloading || !inCall) return;
+    if (endingCall > 0 || unloading || !callSpace) return;
+    const { name } = callSpace;
+    const here = inCall;
     stopCall(); // a join still publishing its microphone backs out
+    if (!here) { noticeToast(`The call in ${name} dropped.`, { kind: 'danger' }); return; }
     setNoCall(true);
     setStatus('the call dropped', true);
   });
@@ -7769,8 +7799,9 @@ async function disconnectCall() {
 
 // Leaving the space (Leave, a kick, the space deleted, a move to another space or an aside, an entry that failed): the
 // call ends if I am on it, the live stream closes (the server keeps me there for its grace), and the canvas, the chat,
-// who is here and the tiles are cleared; Home shows. `said` is the status line's.
-function leaveSpaceNow(said = `left the ${word('space')}`) {
+// who is here and the tiles are cleared; Home shows. `said` is the status line's. `keepCall`: Away, the call goes on without the
+// space (always so for another space's call). `moving`: another space is entered next, which opens the live stream; else Home does.
+function leaveSpaceNow(said = `left the ${word('space')}`, { keepCall = callElsewhere(), moving = false } = {}) {
   entered = false;
   viewingHome = false; // no space left to show home over
   hidePlace();
@@ -7786,8 +7817,8 @@ function leaveSpaceNow(said = `left the ${word('space')}`) {
   dropSpaceEntry(); // its history entry goes with it
   dropHomeEntry();
   canvas.suspend(); // tearing the space down must not become its remembered layout
-  stopCall(); // on the call: off it (the call service only), its tiles and microphone gone
-  closeLive(); // out of the space: the live stream goes with it (the server keeps me there for its grace)
+  if (keepCall && callSpace) carryCall(); else stopCall(); // on the call: off it (the call service only), its tiles and microphone gone
+  closeLive({ hold: Boolean(callSpace) }); // out of the space: the live stream goes with it (the server keeps me there for its grace)
   paintChatConn();
   stopCallTime();
   syncCallControl();
@@ -7820,31 +7851,22 @@ function leaveSpaceNow(said = `left the ${word('space')}`) {
   updateCrumb();
   asideSelection.clear();
   updateAsideConfirm();
-  // Not setAway(false): that would try to re-enable mic/camera on a
-  // participant that's already gone. Just drop the stale state so the
-  // next space starts clean, not still marked away from the last one.
-  $('away-overlay').hidden = true;
-  isAway = false;
-  awayMessage = '';
-  awayRestartCam = false;
-  $('away-toggle').classList.remove('off');
-  $('away-toggle').dataset.tip = 'Away: pauses your mic and camera, mutes what you hear, and lets everyone know';
-  for (const [, tile] of tiles) tile.remove();
-  tiles.clear();
-  for (const [, tile] of ghostTiles) tile.remove();
-  ghostTiles.clear();
-  canvasDoc().querySelectorAll('audio').forEach((el) => el.remove());
+  if (!callSpace) resetAway(); // away from no call: the next space starts clean
+  dropTiles();
   $('messages').textContent = '';
   closeHostMenu();
   if ($('chat-views')) $('chat-views').hidden = true;
   toggleChat(false);
   toggleTray(false);
+  if (callSpace && !moving) openLive(null); // Home, still on the call: the stream that says so
+  paintAway();
   loadPresence();
 }
 
 // An aside's nudge, from the live stream (openLive's onAside; the server's POST /api/asides, /recall and /return), with
 // its `spaceId`. Deferred a tick, so the stream's own event finishes first.
 function asideNudge(data) {
+  if (endedWithoutMe(data)) return;
   // Someone pulled me aside. An owner's word is final -- just go. A peer's "Privately" needs this end to actually agree
   // to it first.
   if (data.type === 'aside-pull') {
@@ -7860,7 +7882,7 @@ function asideNudge(data) {
   }
   // The other member of a pull-aside space clicked "Rejoin call"; follow them there instead of being left behind.
   else if (data.type === 'aside-return') {
-    setTimeout(() => reconnectTo(data.spaceId, 'back to the call...', { keepCall: true }), 0);
+    setTimeout(() => reconnectTo(data.spaceId, 'back to the call...', { keepCall: inCall }), 0);
   }
   // Someone just got pulled into an aside: prime the local data so their tile can turn into an "in an aside"
   // placeholder right away, without waiting for the next /api/presence poll. The server sends this to everyone in the
@@ -7889,12 +7911,32 @@ function asideNudge(data) {
     startRecallCountdown(data.spaceId, data.spaceName);
   }
 }
+// Away on an aside's call from somewhere else, and everyone goes back: its call is over for me too, and I stay where I am.
+function endedWithoutMe(data) {
+  if (!['aside-return', 'aside-recall'].includes(data.type) || !callElsewhere() || !callSpace.aside || currentSpace?.isAside) return false;
+  const { name } = callSpace;
+  stopCall();
+  noticeToast(`Everyone went back, so the call in ${name} ended.`);
+  return true;
+}
 // Kicked (the live stream's `removed { reason: 'kicked' }`): out of the space, as leaving it. The server also takes them
 // off the call, whose Disconnected may get here first (the call ends; the space is left here).
 function leaveKicked(said = `removed from the ${word('space')}`) {
   forgetSpace();
   if (entered) leaveSpaceNow(said);
   else loadPresence();
+}
+
+// The server took me off a call (space-live.js, call-ended): the media ends here, and I am told why where I am.
+function callEnded({ spaceId, reason }) {
+  if (callSpace?.id !== spaceId) return; // off it already
+  const { name } = callSpace;
+  const here = inCall;
+  stopCall();
+  if (here && entered) setNoCall(true);
+  if (reason === 'kicked') noticeToast(`You were taken off the call in ${name}.`, { kind: 'danger' });
+  else if (reason === 'access') noticeToast(`The call in ${name} ended for you: you can't be in it any more.`, { kind: 'danger' });
+  else if (reason === 'elsewhere') noticeToast(`The call in ${name} ended here: you're on a call on another device.`);
 }
 
 async function fillDevices() {
@@ -7938,16 +7980,24 @@ async function joinInvitedSpace(spaceId, place = '') {
   return moveToSpace(spaceId, answer);
 }
 
-// --- moving to another space while on a call (plan-call-on-move.md, phase 1; Thomas, 2026-12-27: "Ask each time") ---------------
+// --- on a call and going somewhere else (GitHub #1929; plan-call-on-move.md, phase 1: "Ask each time") ---------------
 // Every way a person moves to another space themselves (enterFromCard, joinInvitedSpace, openInSpace) asks here first, before
-// anything changes, and moves with moveToSpace. Answers 'move' (not on a call: no question), 'stay' (nothing happens), 'leave' (off
-// the call, and not joined there by the space's Join on entry) or 'join' (onto the call there). Pulls, Home, the pages over a space
-// and Leave never come through here. A join is asked of the server while still on the old call, so a refusal is said in the dialog
-// and nothing has moved. The answer is never remembered.
-let askingMove = false;
+// anything changes, and moves with moveToSpace. Answers 'move' (not on a call, or back to its space: no question), 'away' (the call goes
+// on without me: also when I am Away already, asked nothing), 'stay' (nothing happens), 'leave' (off the call, and not joined there by
+// the space's Join on entry) or 'join' (onto the call there). Pulls and Leave never come through here. A join is asked of the server
+// while still on the old call, so a refusal is said in the dialog and nothing has moved. The answer is never remembered.
+const callSpot = (space) => ({ id: space.id, aside: Boolean(space.isAside), name: !space.isAside ? spaceDisplayName(space) : space.private ? 'a private conversation' : word('aside', { a: true }) });
+const awayOnSaid = () => `You're Away on the call in ${callSpace.name}.`;
+// The server's yes to a join while the question is still open; its no is the dialog's.
+const askJoin = (spaceId) => async () => {
+  try { await api('POST', '/api/call/join', { space: spaceId }); } catch (err) { throw new Error(joinRefusal(err)); }
+};
+const runningIn = (spaceId) => [...presenceUsers.values()].some((u) => u.key !== me?.key && u.callSpace === spaceId);
+let askingMove = false; // one question at a time
 async function moveCallChoice(spaceId) {
-  if (guestMode || !inCall || currentSpace?.id === spaceId) return 'move';
-  if (askingMove) return 'stay'; // one question at a time
+  if (guestMode || !callSpace || callSpace.id === spaceId) return 'move';
+  if (isAway) return 'away';
+  if (askingMove) return 'stay';
   askingMove = true;
   try {
     const find = () => presenceSpaces.find((r) => r.id === spaceId);
@@ -7957,42 +8007,94 @@ async function moveCallChoice(spaceId) {
       inCall,
       same: currentSpace?.id === spaceId,
       mayJoin: conferenceAllowed({ callService: features.callService, conferenceEnabled: features.conferenceEnabled, permitted: canDoIn('conference', spaceId) }),
-      running: [...presenceUsers.values()].some((u) => u.key !== me?.key && u.inCall && isHere(u, spaceId, { aside: Boolean(target?.isAside) })),
+      running: runningIn(spaceId),
     });
     if (!offer) return 'move';
-    const choices = [{ id: 'leave', label: 'Leave the call', kind: 'destructive' }];
-    if (offer.join) {
-      choices.push({
-        id: 'join',
-        label: offer.join === 'join' ? 'Join the call there' : 'Start a call there',
-        run: async () => {
-          try { await api('POST', '/api/call/join', { space: spaceId }); } catch (err) { throw new Error(joinRefusal(err)); }
-        },
-      });
-    }
-    const here = !inAside() ? spaceName : currentSpace.private ? 'a private conversation' : word('aside', { a: true });
-    return await confirmDialog({
-      title: `Move to ${target ? spaceDisplayName(target) : `another ${word('space')}`}?`,
-      message: `You're on the call in ${here}.`,
-      cancel: 'Stay here',
-      choices,
-    }) || 'stay';
+    return await confirmDialog(moveQuestion({
+      to: target ? spaceDisplayName(target) : `another ${word('space')}`,
+      here: callSpace.name,
+      join: offer.join,
+      runJoin: askJoin(spaceId),
+    })) || 'stay';
   } finally {
     askingMove = false;
   }
 }
 function moveToSpace(spaceId, answer) {
   if (answer === 'leave') leftCall = true; // their own choice: the new space's Join on entry leaves them out
-  if (entered || answer !== 'move') return reconnectTo(spaceId, '', { joinCall: answer === 'join' });
+  if (entered || answer !== 'move') return reconnectTo(spaceId, '', { joinCall: answer === 'join', away: answer === 'away' });
   return join(spaceId);
 }
+// The same on the way to a place that is not a space (Home, your places, Profile, Manage, a module's page): `title` is the question, `go`
+// goes there. Asked only on a call and not Away already; a phone's or the browser's Back never comes through here.
+function goingTo(title, go) {
+  if (guestMode || !inCall || isAway) return go();
+  if (askingMove) return undefined;
+  askingMove = true;
+  return confirmDialog(placeQuestion({ title, here: callSpace.name })).then((answer) => {
+    askingMove = false;
+    if (!answer) return;
+    if (answer === 'leave' && inCall) hangUp();
+    go();
+  }, () => { askingMove = false; });
+}
+// Starting or joining a call here while I am on another one: hang that one up first, asked. One call per person, so the call may be on
+// another device of mine (what presence says of me; read again before asking, since it may have just ended). Answers true once I am free to join.
+let askingHangUp = false;
+async function freeToJoin(spaceId = currentSpace?.id, { here = true } = {}) {
+  if (guestMode || !spaceId || inCall) return true;
+  const elsewhere = () => { const id = presenceUsers.get(me?.key)?.callSpace; return id && id !== spaceId ? id : null; };
+  if (!callSpace) {
+    if (!elsewhere()) return true;
+    await liveSaying;
+    await loadPresence();
+    if (!elsewhere()) return true;
+  }
+  if (askingHangUp) return false;
+  askingHangUp = true;
+  try {
+    const other = callSpace ? null : presenceSpaces.find((r) => r.id === elsewhere());
+    const on = callSpace ? callSpace.name : other ? callSpot(other).name : `another ${word('space')}`;
+    if (!await confirmDialog(hangUpQuestion({ on, verb: runningIn(spaceId) || !here ? 'join' : 'start', here, device: !callSpace, run: askJoin(spaceId) }))) return false;
+    if (callSpace) stopCall(); // the others there are told as they see me go; on another device the server ends it as this one joins
+    return true;
+  } finally {
+    askingHangUp = false;
+  }
+}
+// --- the entry in the top bar while Away on a call I am not looking at: back to it, or hang up ---
+const pageOverShown = () => !$('page-overlay-frame').hidden;
+const awayEntry = createAwayEntry({
+  at: () => (callSpace && isAway && !guestMode && (!inCall || viewingHome || Boolean(placeShown) || pageOverShown()) ? { name: callSpace.name, since: awaySince } : null),
+  onBack: () => backToCall(),
+  onHangUp: () => { if (inCall) hangUp(); else stopCall(); },
+});
+nav.register({ id: 'call-away', bar: 'primary', zone: 'right', group: 'notices', groupOrder: 90, order: 88, phone: 'bar', element: awayEntry.el, visible: awayEntry.shown });
+function paintAway() {
+  awayEntry.paint();
+  nav.draw('primary');
+  // A page over the space drops its own way back while this one shows (brand.js, wireOverlayBack).
+  try { $('page-overlay-frame').contentDocument?.dispatchEvent(new CustomEvent('app:call-away')); } catch { /* not a page of ours */ }
+}
+window.callAwayShown = () => awayEntry.shown();
+function backToCall() {
+  if (!callSpace) return;
+  if (inCall) { returnToCanvas(); return; }
+  if (pageOverShown()) closeOverlay({ moving: true });
+  hidePlace();
+  reconnectTo(callSpace.id);
+}
 // Into a private conversation I started or accepted: a call and nothing else, so nothing is asked and a call I am on moves
-// with me; refused, I stay on the one I have.
+// with me; refused, I stay on the one I have. Away on it, hanging it up is asked.
 async function joinPrivate(spaceId) {
-  if (!inCall) return joinInvitedSpace(spaceId);
-  try { await api('POST', '/api/call/join', { space: spaceId }); } catch (err) {
-    noticeToast(joinRefusal(err), { kind: 'danger' });
-    return;
+  if (!callSpace) return joinInvitedSpace(spaceId);
+  if (isAway) { // on a call I am not on now: asked, as starting one here is
+    if (callSpace.id !== spaceId && !await freeToJoin(spaceId, { here: false })) return;
+  } else {
+    try { await askJoin(spaceId)(); } catch (err) {
+      noticeToast(err.message, { kind: 'danger' });
+      return;
+    }
   }
   if (!$('page-overlay-frame').hidden) closeOverlay({ moving: true });
   await reconnectTo(spaceId, '', { joinCall: true });
@@ -8031,11 +8133,18 @@ async function openInSpace(spaceId, moduleId, ref) {
 // (Thomas, 2026-12-27: "Arrive muted"); push to talk holds its own off anyway.
 // Moving is leaving this space (its live stream closes, the call here ends) and entering the next (its live stream opens).
 // With no `spaceId` (back from an aside whose space is gone) there is nowhere to go on to: the call ends and Home shows.
-async function reconnectTo(spaceId, statusText, { keepCall = false, joinCall = false } = {}) {
-  const stayOnCall = Boolean(keepCall) && inCall; // read before leaving, which ends the call here
-  const muted = inCall && !prefs.ptt && !call.localParticipant.isMicrophoneEnabled; // as is this
-  if (entered) leaveSpaceNow(statusText || `left the ${word('space')}`);
-  else if (statusText) setStatus(statusText);
+// `away`: the call stays on without me (setAway), as it does whenever I am Away on another space's call and only move on; in its own
+// space again, enterSpace takes it up.
+async function reconnectTo(spaceId, statusText, { keepCall = false, joinCall = false, away = false } = {}) {
+  const stayOnCall = Boolean(keepCall) && Boolean(callSpace); // read before leaving, which ends the call here
+  const carry = Boolean(spaceId) && (away || callSpace?.id === spaceId || (callElsewhere() && !stayOnCall && !joinCall));
+  if (carry) setAway(true);
+  const muted = Boolean(callSpace) && !prefs.ptt && !call.localParticipant.isMicrophoneEnabled; // as is this
+  if (entered) leaveSpaceNow(statusText || `left the ${word('space')}`, { keepCall: carry, moving: Boolean(spaceId) });
+  else {
+    if (callSpace && !carry) stopCall();
+    if (statusText) setStatus(statusText);
+  }
   if (!spaceId) return landOnHome();
   await join(spaceId, { joinCall: stayOnCall || joinCall, muted, pull: true });
 }
@@ -8094,7 +8203,7 @@ async function pullAside(identities, priv = false) {
 async function returnFromAside() {
   try {
     const { space: homeSpace } = await api('POST', '/api/asides/return');
-    await reconnectTo(homeSpace && homeSpace.id, 'back to the call...', { keepCall: true });
+    await reconnectTo(homeSpace && homeSpace.id, 'back to the call...', { keepCall: inCall });
   } catch (err) {
     setStatus(`rejoin call: ${err.message}`, true);
   }
@@ -8288,6 +8397,8 @@ async function joinAsGuest(joinedId, joinedName) {
 // space starts with opened. No call: that is Start or Join call (startCall).
 function enterSpace({ joinCall = false, muted = false } = {}) {
   entered = true;
+  const back = callElsewhere() && callSpace.id === currentSpace.id; // the space of the call I am Away on: on it again, before anything draws
+  if (back) inCall = true;
   console.debug('[app] in', currentSpace.id);
   if (!guestMode && currentSpace && !currentSpace.isAside) { rememberSpace(currentSpace.id); markEntered(currentSpace.id); } // an aside is gone once it ends, so it is not kept
   $('join').hidden = true;
@@ -8329,12 +8440,13 @@ function enterSpace({ joinCall = false, muted = false } = {}) {
   sayWhere();
   syncCallControl(); // who is in the call, for the conference's "Not in a call" note
   // An aside is the call only: its conference shows, "Not in a call" with Join the call until someone joins.
-  if (currentSpace.isAside && !joinCall) canvas.showBuiltin('conference');
+  if (currentSpace.isAside && !joinCall && !back) canvas.showBuiltin('conference');
   // A pull while I was on the call, or a move I said to join on (reconnectTo): straight onto this one, with the conference showing,
   // through the join check and the microphone rules a click goes through; muted before, muted here (quietJoin). Not awaited: the space is entered either way, and a
   // refusal is said in the "Not in a call" note as for a click. The space's "Join on entry"
   // (autoJoinOnEntry) joins the same way, once per entry, with the microphone and camera off; blocked or refused, the Join row stays.
-  if (joinCall) { quietJoin = muted; joinTheCall({ keepView }); }
+  if (back) comeBackToCall({ keepView });
+  else if (joinCall) { quietJoin = muted; joinTheCall({ keepView }); }
   else if (autoJoinOnEntry()) {
     if (browserNeedsTap()) askForTap();
     else { quietJoin = true; joinTheCall({ keepView }); }
@@ -8361,17 +8473,17 @@ let callGeneration = 0; // stopCall() counts it up, so a join still waiting sees
 let callJoining = null; // the join under way, until it is in the call or has backed out
 async function startCall() {
   if (callJoining) await callJoining; // a join stopped part-way backs out first: the two would share the microphone
-  if (inCall || callJoining || !entered || !currentSpace) return;
+  if (callSpace || callJoining || !entered || !currentSpace) return;
   const quiet = quietJoin; // joining on entry: the microphone and camera stay off, nothing is asked of the person yet
   quietJoin = false;
   const generation = callGeneration;
   // A stop came meanwhile (stopCall counts callGeneration up: a hang up, leaving, the call service dropping the join),
-  // or the conference closed.
-  const stopped = () => generation !== callGeneration || !entered || !canvas.builtinOpen('conference');
+  // or the conference closed. Once on the call, going Away to another space is not a stop.
+  const stopped = () => generation !== callGeneration || (!callSpace && (!entered || !canvas.builtinOpen('conference')));
   // Back out of a stopped join. If nothing has stopped the call yet (the call or the module went some other way),
   // stop it now, which disconnects and releases everything; else release what this join got after the stop.
   const backOut = async (published) => {
-    if (inCall && generation === callGeneration) { await stopCall(); return; }
+    if (callSpace && generation === callGeneration) { await stopCall(); return; }
     if (published && call.state === 'connected') await call.localParticipant.unpublishTrack(published, true).catch(() => {});
     await disconnectCall(); // what this join connected, if it got that far
     closeMic();
@@ -8409,6 +8521,7 @@ async function startCall() {
     }
     if (stopped()) return await backOut();
     console.debug('[app] on the call in', currentSpace.id);
+    callSpace = callSpot(currentSpace);
     inCall = true;
     startCallTime();
     if (tapPending) { tapPending = false; paintJoinCall(); syncCallPlace(); }
@@ -8418,16 +8531,7 @@ async function startCall() {
     canvas.updateMenu(); // the phone's Conference tab carries its in-call dot
     // "on", with away said in the same request when joining while away (or it was lost).
     sayPresence({ onCall: true, away: isAway, awayMessage: isAway ? awayMessage : '' });
-    tileFor(call.localParticipant);
-    applyMirror();
-    for (const p of call.remoteParticipants.values()) {
-      if (!shownInCall(p)) continue;
-      tileFor(p);
-      subscribeAll(p);
-      updateMuted(p);
-      updateCamera(p);
-    }
-    reconcileGhostTiles(); // anyone else in this space who's aside elsewhere, without waiting for the next poll
+    drawCall();
     // Only the microphone publishes on join. The camera stays off until
     // deliberately turned on -- a safety default, so nobody's video goes out
     // before they mean it to, and camera permission is only ever asked for
@@ -8462,7 +8566,7 @@ async function startCall() {
     reflectMic();
     $('cam').classList.remove('on');
     $('cam').classList.add('off');
-    setStatus(haveMic || quiet ? `in ${spaceName}` : `in ${spaceName} (no microphone)`);
+    if (inCall) setStatus(haveMic || quiet ? `in ${spaceName}` : `in ${spaceName} (no microphone)`);
     // Call position: Floating window, the person's own choice, floats it from the column as they join.
     if (columnPref.callFloat && callWhere() === 'column' && !conferenceShown()) canvas.liftBuiltin('conference', true, 'person'); // never on the Conference layout: the call is the page
     applyLayout();
@@ -8470,6 +8574,62 @@ async function startCall() {
     callJoining = null;
     settle();
   }
+}
+// Everyone on the call, as tiles with their media.
+function drawCall() {
+  tileFor(call.localParticipant);
+  applyMirror();
+  for (const p of call.remoteParticipants.values()) {
+    if (!shownInCall(p)) continue;
+    tileFor(p);
+    subscribeAll(p);
+    updateMuted(p);
+    updateCamera(p);
+    showAway(p);
+  }
+  reconcileGhostTiles(); // anyone else in this space who's aside elsewhere, without waiting for the next poll
+}
+function dropTiles() {
+  for (const [, tile] of tiles) tile.remove();
+  tiles.clear();
+  for (const [, tile] of ghostTiles) tile.remove();
+  ghostTiles.clear();
+  canvasDoc().querySelectorAll('audio').forEach((el) => el.remove());
+}
+// Away, and off to another space or Home without this one (leaveSpaceNow): connected to the call still, nothing sent, nothing
+// received, nothing drawn. comeBackToCall() takes it up when its space is entered again.
+function carryCall() {
+  inCall = false;
+  if (call.localParticipant.isScreenShareEnabled) call.localParticipant.setScreenShareEnabled(false).catch(() => {});
+  $('screen-share').classList.remove('on');
+  for (const p of call.remoteParticipants.values()) for (const pub of p.trackPublications.values()) pub.setSubscribed(false);
+  dropTiles();
+}
+function comeBackToCall({ keepView = false } = {}) {
+  if (phoneWidth() && !keepView) hideDashboard();
+  if (!canvas.showBuiltin('conference', { keepView })) { stopCall(); return; } // it may not open here any more
+  callSpace = callSpot(currentSpace);
+  startCallTime();
+  setNoCall(false);
+  drawCall();
+  syncCallControl();
+  canvas.updateMenu();
+  setAway(false);
+  applyLayout();
+}
+// Someone Away on the call who leaves it was not here to say goodbye, so the others are told (a person who was here is seen to go).
+// They may read as off the call (the live stream) a moment before the call service says they went.
+const leftAway = new Set();
+function noteLeftAway(before, people) {
+  const still = new Map(people.map((p) => [p.key, p]));
+  for (const p of before) if (p.onCall && p.away && !still.get(p.key)?.onCall) leftAway.add(p.key);
+  for (const p of people) if (p.onCall) leftAway.delete(p.key);
+}
+function sayLeftAway(participant) {
+  const key = participant.identity;
+  const wasAway = leftAway.delete(key) || Boolean(tiles.get(key)?.classList.contains('tile-away'));
+  if (!inCall || !wasAway || Date.now() - (startedAsides.get(key)?.at || 0) < STARTED_ASIDE_MS) return; // a pull into an aside says so on their tile
+  noticeToast(`${participant.name || presenceUsers.get(key)?.displayName || 'Someone'} left the call`);
 }
 // Why the server would not let me on: its own sentence when it gave one (the calls cap's refusal); anything else (no answer, a
 // 500 page, a proxy's 502) is said plainly, never as "HTTP 500".
@@ -8496,24 +8656,17 @@ function chatInSight() {
 async function stopCall() {
   callGeneration += 1; // a join still under way backs out (it may not be in the call yet)
   setJoinProblem('');
-  if (!inCall) return;
+  if (!callSpace) return;
+  sayPresence({ onCall: false, away: false, awayMessage: '' }); // away ends with the call (below)
+  callSpace = null;
+  leftAway.clear();
   inCall = false;
   stopCallTime();
-  sayPresence({ onCall: false, away: false, awayMessage: '' }); // away ends with the call (below)
   const ending = disconnectCall(); // the call service only: the page stays in the space
   closeMic();
   // Away is a conference state: going out of the call ends it without a word to anyone.
-  $('away-overlay').hidden = true;
-  isAway = false;
-  awayMessage = '';
-  awayRestartCam = false;
-  $('away-toggle').classList.remove('off');
-  $('away-toggle').dataset.tip = 'Away: pauses your mic and camera, mutes what you hear, and lets everyone know';
-  for (const [, tile] of tiles) tile.remove();
-  tiles.clear();
-  for (const [, tile] of ghostTiles) tile.remove();
-  ghostTiles.clear();
-  canvasDoc().querySelectorAll('audio').forEach((el) => el.remove());
+  resetAway();
+  dropTiles();
   asideSelection.clear();
   updateAsideConfirm();
   $('cam').classList.remove('on');
@@ -8525,6 +8678,7 @@ async function stopCall() {
   syncCallControl();
   syncShareLift(); // the tiles are gone: a lifted conference goes back into the column
   canvas.updateMenu(); // and loses it
+  if (!entered && liveStream && !liveSpaceId) { const home = liveStream; liveSaying.then(() => { if (liveStream === home && !callSpace) closeLive(); }); } // Home's stream was for the call
   await ending;
 }
 
@@ -8561,12 +8715,17 @@ function setNoCall(off) {
 // `keepView`: a phone that landed on a module (a moved-to object) keeps that module showing; the call still joins.
 function joinTheCall({ keepView = false } = {}) {
   if (!canvas.showBuiltin('conference', { keepView })) return;
-  startCall().catch((err) => setStatus(`call: ${err.message}`, true));
+  startHere().catch((err) => setStatus(`call: ${err.message}`, true));
+}
+// Off the call I am on somewhere else first, when I say so (freeToJoin); staying on it, nothing here changes.
+async function startHere() {
+  if (await freeToJoin()) await startCall();
+  else quietJoin = false;
 }
 // The toolbar's phone: red hangs up, green dials back in.
 function phoneButton() {
   if (inCall) hangUp();
-  else startCall().catch((err) => setStatus(`call: ${err.message}`, true));
+  else startHere().catch((err) => setStatus(`call: ${err.message}`, true));
 }
 
 // The microphone on: the one this page publishes (with its level and gate) when none is yet, as after joining on entry,
@@ -9684,7 +9843,7 @@ function setUpPopoutWindow(win) {
     event.preventDefault();
     const href = link.getAttribute('href');
     closePopout();
-    if (link.matches('#menu-home, .brand-home')) showSpaceList();
+    if (link.matches('#menu-home, .brand-home')) goingTo(`Go to ${envWord('home')}?`, () => showSpaceList());
     else if (link.matches('[data-overlay-link]')) openLinked(link);
   });
   win.addEventListener('resize', () => {
@@ -9779,7 +9938,17 @@ function dropOverlayEntry() {
   overlayEntry = null;
   if (entry) entry.close();
 }
-function openOverlay(path) {
+function openOverlay(path, name = pageNameOf(path)) {
+  return goingTo(`Open ${name}?`, () => showOverlay(path));
+}
+// What a page over the space is called, for the question.
+function pageNameOf(path) {
+  const [where] = String(path).split(/[?#]/);
+  if (where === '/profile') return 'Profile';
+  if (where === '/admin') return 'Manage';
+  return destinationsNow().find((d) => d.href === where)?.name || 'this page';
+}
+function showOverlay(path) {
   const params = overlayParams();
   // The query goes before any #section (Manage's #modules or #add-space), so the page reads both.
   const [where, section] = String(path).split('#');
@@ -9788,6 +9957,7 @@ function openOverlay(path) {
   $('page-overlay-frame').src = `${where}${where.includes('?') ? '&' : '?'}${params}${section ? `#${section}` : ''}`;
   $('page-overlay-frame').hidden = false;
   setAway(true);
+  paintAway(); // Away already: the way back shows over this page too
 }
 // The page over the space sits under this page's top bar, whatever its height is (a phone's holds the strip too).
 if ('ResizeObserver' in window) new ResizeObserver(() => { if (topbarEl.ownerDocument === document) document.documentElement.style.setProperty('--page-over-top', `${topbarEl.offsetHeight}px`); }).observe(topbarEl);
@@ -9809,6 +9979,7 @@ function closeOverlay({ moving = false } = {}) { // `moving`: into another space
   // Closed onto home over the space, you are still away from the call: Away clears only back on the space's canvas
   // (returnToCanvas, from the breadcrumb or Back to <space>).
   if (!viewingHome && !moving) setAway(false);
+  paintAway();
   refreshNotices(); // the page over the call may have read them (its bell): the counts here follow
   if (me && hasOwnerRights(me)) templateNotice();
 }
@@ -9967,6 +10138,7 @@ function showSpaceList({ byBack = false } = {}) {
   lookForHome(); // Home is the environment's words; the space's come back with it (returnToCanvas)
   updateCrumb();
   document.body.classList.remove('in-space');
+  paintAway();
   $('canvas').hidden = true;
   canvas.showFloating(false); // a floating module lives beside the canvas, not inside it
   if (guestToken) {
@@ -9995,6 +10167,7 @@ function returnToCanvas() {
   lookBack();
   updateCrumb();
   setAway(false);
+  paintAway();
 }
 // Spaces, the logo or the phone menu's home: home over the space while present in one, never a real navigation (that
 // would drop the call), also when home already shows; present nowhere, a real navigation is fine.
@@ -10002,9 +10175,11 @@ function goHome(event) {
   if (guestMode || !currentSpace) return false;
   if (!document.body.classList.contains('in-space') && !viewingHome) return false;
   event.preventDefault();
-  if (document.body.classList.contains('in-space')) showSpaceList(); // first, so closing a page over it keeps Away
-  if (!$('page-overlay-frame').hidden) closeOverlay();
-  hidePlace();
+  goingTo(`Go to ${envWord('home')}?`, () => {
+    if (document.body.classList.contains('in-space')) showSpaceList(); // first, so closing a page over it keeps Away
+    if (!$('page-overlay-frame').hidden) closeOverlay();
+    hidePlace();
+  });
   return true;
 }
 // --- landing on Home, and the chat of the space in sight ---------------------------------------------------------------
@@ -10151,9 +10326,12 @@ async function sendAway(on) {
 // not a join (startCall). The state itself is declared near inCall, at the top.
 async function setAway(on, message = '') {
   if (on === isAway) return;
+  if (!on && callElsewhere()) return; // Away on another space's call: only its own space, or hanging up, ends it
   isAway = on;
   applyHearing(); // straight away, before the waits for the microphone and camera
   awayMessage = on ? String(message || '').trim().slice(0, 200) : '';
+  awaySince = on ? Date.now() : 0;
+  paintAway();
   // The button follows at once too, not after the waits below: a second click during them (Back while the microphone
   // and camera are still going off) read a button that still said Away, and the first call's tail then put Away back
   // over the Back (it drew `on`, not what isAway had become), so the button said Away while isAway was false and the
@@ -10183,6 +10361,18 @@ async function setAway(on, message = '') {
   $('cam').classList.toggle('off', !camOn);
   updateCamera(call.localParticipant);
   await sendAway(isAway); // what it is now: a click during the waits may have turned it round
+}
+
+// Away is a state of the call: with the call gone (or the space, off a call) it goes too, without a word and with nothing turned back on.
+function resetAway() {
+  $('away-overlay').hidden = true;
+  isAway = false;
+  awaySince = 0;
+  awayMessage = '';
+  awayRestartCam = false;
+  $('away-toggle').classList.remove('off');
+  $('away-toggle').dataset.tip = 'Away: pauses your mic and camera, mutes what you hear, and lets everyone know';
+  paintAway();
 }
 
 // The away button asks for an optional message first; coming back is one click.

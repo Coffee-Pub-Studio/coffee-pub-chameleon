@@ -96,13 +96,13 @@ export function conferenceAllowed({ callService = true, conferenceEnabled = true
 // button would show to (`canJoin`: connected, the conference allowed here for them); never in an aside (an aside is the
 // call already, and a pull into one keeps the call on its own); and not for a person who left the call since they
 // entered (`left`): they stay out until they enter again. Asked once per entry, so a join never repeats.
-export function shouldAutoJoin({ setting = false, inCall = false, canJoin = false, aside = false, left = false } = {}) {
-  return setting === true && !inCall && Boolean(canJoin) && !aside && !left;
+export function shouldAutoJoin({ setting = false, inCall = false, elsewhere = false, canJoin = false, aside = false, left = false } = {}) {
+  return setting === true && !inCall && !elsewhere && Boolean(canJoin) && !aside && !left;
 }
 
 // What a person on a call is asked when they move to another space themselves (plan-call-on-move.md): null, no question (not on a
 // call, or already there: `same`), else { join }: 'join' when somebody is on that call, 'start' when nobody is, '' when they may
-// not join it (`mayJoin`), so only Leave the call and Stay here are offered.
+// not join it (`mayJoin`), so only Go and be Away, Leave the call and Stay here are offered.
 export function moveCallOffer({ inCall = false, same = false, mayJoin = false, running = false } = {}) {
   if (!inCall || same) return null;
   return { join: !mayJoin ? '' : running ? 'join' : 'start' };

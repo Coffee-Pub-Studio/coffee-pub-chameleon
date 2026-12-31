@@ -1202,7 +1202,7 @@ test('Join the call shows only out of the call, in the space, where the conferen
   // A press shows the conference as its switch does and joins through the one join path; the bar draws again when the
   // call state changes.
   assert.match(space, /joinCallButton\.addEventListener\('click', \(\) => joinTheCall\(\)\);/);
-  assert.match(space, /function joinTheCall\(\{ keepView = false \} = \{\}\) \{\n  if \(!canvas\.showBuiltin\('conference', \{ keepView \}\)\) return;\n  startCall\(\)\.catch\(\(err\) => setStatus\(`call: \$\{err\.message\}`, true\)\);\n\}/);
+  assert.match(space, /function joinTheCall\(\{ keepView = false \} = \{\}\) \{\n  if \(!canvas\.showBuiltin\('conference', \{ keepView \}\)\) return;\n  startHere\(\)\.catch\(\(err\) => setStatus\(`call: \$\{err\.message\}`, true\)\);\n\}/);
   const sync = space.slice(space.indexOf('function syncCallControl('), space.indexOf('\n}\n', space.indexOf('function syncCallControl(')));
   assert.match(sync, /nav\.draw\('secondary'\)/, 'syncCallControl() (called as the call starts and stops) draws the bar again');
   const canvasJs = fs.readFileSync(path.join(ROOT, 'public/canvas.js'), 'utf8');
@@ -1862,6 +1862,9 @@ function homeHarness({ present = true, inSpace = true, home = false, overlayOpen
     let overlayEntry = null; // no history entry held (check-call-kept.mjs drives the real one)
     ${fn('dropOverlayEntry')}
     function freshFrame() {}
+    function paintAway() {}
+    const envWord = () => 'Trips';
+    function goingTo(title, go) { state.asked = title; go(); } // the question itself: check-call-move.mjs
     function showSpaceList() { setAway(true); viewingHome = true; document.body.classList.remove('in-space'); }
     function refreshNotices() {}
     ${fn('closeOverlay')}
@@ -1949,9 +1952,9 @@ test('a panel\'s address: /calendar#panel=<id> survives the overlay, and opens t
 
   // The space page's overlay puts its ?from=space… before the hash.
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
-  const ov = space.slice(space.indexOf('function overlayParams() {'), space.indexOf('\n}\n', space.indexOf('function openOverlay(path) {'))) + '\n}';
+  const ov = space.slice(space.indexOf('function overlayParams() {'), space.indexOf('\n}\n', space.indexOf('function showOverlay(path) {'))) + '\n}';
   const frame = { hidden: true, src: '', cloneNode: () => ({ removeAttribute() {} }), replaceWith() {} }; // freshFrame() swaps it
-  new Function('$', 'document', 'spaceName', 'setAway', 'sheetHistory', `${ov}\nopenOverlay('/calendar#panel=todo');`)(() => frame, { querySelector: () => null }, 'Paris', () => {}, () => ({ open: () => ({ close() {} }) }));
+  new Function('$', 'document', 'spaceName', 'setAway', 'sheetHistory', `const goingTo = (title, go) => go(); const destinationsNow = () => []; function paintAway() {}\n${ov}\nopenOverlay('/calendar#panel=todo');`)(() => frame, { querySelector: () => null }, 'Paris', () => {}, () => ({ open: () => ({ close() {} }) }));
   assert.equal(frame.src, '/calendar?from=space&spaceName=Paris#panel=todo', 'over the space: the query, then the hash');
 
   // destination.js's takeHash, run against stand-ins.

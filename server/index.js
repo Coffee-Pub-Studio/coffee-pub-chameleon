@@ -1958,14 +1958,15 @@ function withoutCall(p) {
 
 // The space the stream currently hears: the first online owner's space (the
 // host admin's stand-in counts as one), or null when no owner is in one: the
-// stream then follows nothing (plan-lobby-retire.md, decision 4).
+// stream then follows nothing (plan-lobby-retire.md, decision 4). An owner Away on a call from elsewhere is still followed
+// to that call.
 // With the usual single GM this is exactly "wherever the GM is"; with more
 // than one online owner, whichever is earliest in the user list wins.
 function activeSpaceId(online) {
   for (const u of store.users) {
     if (!hasOwnerRights(u)) continue;
     const p = online.get(u.key);
-    if (p) return followableSpaceId(p.space);
+    if (p) return followableSpaceId(p.callSpace || p.space);
   }
   return null;
 }
@@ -6379,10 +6380,10 @@ app.post('/api/presence', requireUser, (req, res) => {
 // Who is where, for GET /api/presence and GET /api/status: the live register (server/live.js), with the call service's
 // list merged in for who is on a call and their microphone and camera (mergeCall). The call service is asked only while
 // the register has someone on a call (their page's word), so entering, leaving and moving never reach it.
-// key -> { key, name, space, call, joinedAt, inCall, micOn, cameraOn }.
+// key -> { key, name, space, callSpace, call, joinedAt, inCall, micOn, cameraOn }.
 async function whereEveryone() {
   const places = live.places();
-  const onCall = [...places.values()].some((p) => p.onCall);
+  const onCall = [...places.values()].some((p) => p.callSpace);
   return mergeCall(places, onCall ? await participants() : []);
 }
 
@@ -6509,7 +6510,7 @@ app.get('/api/presence', async (req, res) => {
 // admin's own browser gets the aside in this response and moves itself; everyone else pulled gets a nudge on their live
 // stream (aside-pull) telling their page which aside to move to, and everyone in the space the aside came from is told
 // it started (aside-started). The caller and the people pulled must be on the call as the register says (their page's
-// word, PATCH /api/spaces/:id/presence). An ordinary aside is a GM move -- pulling someone into an in-fiction private
+// word, PATCH /api/spaces/:id/presence); someone Away on it from elsewhere is on it, and is pulled too. An ordinary aside is a GM move -- pulling someone into an in-fiction private
 // moment, admin only. A Private Conversation is a real off-the-record word, which any two (or more) people in a call
 // should be able to step into together without needing the admin to broker it -- so this route allows any signed-in
 // user, but still requires admin for anything that isn't private.
@@ -6530,9 +6531,9 @@ app.post('/api/asides', requireUser, async (req, res) => {
   const perms = store.spacePermissions(initiator.key, originId);
   if (priv ? !perms.privateCall : !perms.startAside) return res.status(403).json({ error: priv ? 'you can\'t start a private conversation' : `you can't pull someone into ${word('aside', { a: true })}` });
   for (const target of targets) {
-    const there = live.placeOf(target.key);
-    if (!there || there.space !== originId) return res.status(404).json({ error: `${target.displayName} is not with you right now` });
-    if (!there.onCall) return res.status(409).json({ error: `${target.displayName} is not in the conference right now` });
+    const onIt = live.callOf(target.key)?.space === originId;
+    if (!onIt && live.placeOf(target.key)?.space !== originId) return res.status(404).json({ error: `${target.displayName} is not with you right now` });
+    if (!onIt) return res.status(409).json({ error: `${target.displayName} is not in the conference right now` });
   }
   // An aside is a call. Its members leave the call they are in for it: if nobody else stays on that call, the aside
   // takes its slot; if others stay, the aside is a new running call and the plan's limit is asked here, before
@@ -8927,15 +8928,24 @@ function leaveRefusal(req) {
   if (store.joinedOf(me.key, space.id)?.by !== 'self') return { status: 403, error: `You can only leave ${word('space', { a: true })} you joined yourself. Ask ${word('owner', { a: true })} to take you off this one.` };
   return null;
 }
+// Off the call of `spaceId`, whatever page they are on (GitHub #1929): the call service drops them, a page of theirs that is
+// on it from another space (or Home) is told `call-ended` with why ('kicked', 'left', 'access', or 'elsewhere': they joined
+// another call on another device), and the space's people are told. A page in the space itself is told by `removed`, or,
+// for 'elsewhere', this too. The call service is asked whatever the pages said: `onCall` is their own word, and a stream may
+// have dropped while the call goes on. A 404 is the call service saying they are not on the call.
+async function endCallOf(key, spaceId, reason) {
+  if (live.callOf(key)?.space === spaceId || reason === 'elsewhere') tellLive(key, spaceId, { type: 'call-ended', spaceId, reason }, { hold: false });
+  live.endCall(key, spaceId);
+  tellLivePresence([spaceId]);
+  if (callService) await callService.removeParticipant(callName(spaceId), key).catch((err) => { if (err.status !== 404) console.error(`Removing ${key} from the call failed: ${err.message}`); });
+}
 // Someone who left on their own is out of the space now: off its call, their open pages of it told (`removed`, 'left'), and
 // gone from the register at once, as a kick does. Only an open page is told: a held nudge would put them out again if they
 // came straight back.
 function endPresenceOf(key, spaceId) {
   const open = live.openFor(key, spaceId);
-  // Asked whatever the page said: `onCall` is its own word, and its stream may have dropped while the call goes on. A 404 is
-  // the call service saying they are not on the call.
-  if (callService) callService.removeParticipant(callName(spaceId), key).catch((err) => { if (err.status !== 404) console.error(`Removing ${key} from the call failed: ${err.message}`); });
-  if (open.length) tellLive(key, spaceId, { type: 'removed', reason: 'left' });
+  if (open.length) tellLive(key, spaceId, { type: 'removed', reason: 'left' }); // first: telling the space's people asks each stream's access again
+  endCallOf(key, spaceId, 'left');
   live.leave(key, spaceId);
   tellLivePresence([spaceId]);
 }
@@ -8968,35 +8978,40 @@ app.delete('/api/users/:key/spaces/:spaceId/images/:slot', requireOwner, (req, r
   res.json({ user: publicUser(req, store.userByKey(req.params.key)) });
 });
 
-// Admin, or a member the admin gave Can Kick / Can Mute for the space both of them are in right now (never against an
-// admin) -- see Permissions on a user's profile, Spaces tab. Where each is, and whether the target is on the call, comes
-// from the live register (server/live.js; a guest is there by the id on their pass, their identity on the call too).
-// Answers { space, onCall } or { error: [status, sentence] }.
+// Admin, or a member the admin gave Can Kick / Can Mute for the space they are in right now and the target is in, or is on
+// the call of from elsewhere (never against an admin) -- see Permissions on a user's profile, Spaces tab. Where each is, and
+// which call the target is on, comes from the live register (server/live.js; a guest is there by the id on their pass, their
+// identity on the call too). An owner who is with them acts there; from anywhere else, where they are, or for `canMute` the
+// call they are on. Answers { space, onCall } or { error: [status, sentence] }.
 function canModerate(req, targetKey, permission) {
   const actor = currentUser(req);
-  const place = live.placeOf(targetKey);
-  if (!place) return { error: [404, `they are not in ${word('space', { a: true })} right now`] };
-  const { space, onCall } = place;
+  const at = live.placeOf(targetKey)?.space || null;
+  const callAt = live.callOf(targetKey)?.space || null;
+  if (!at && !callAt) return { error: [404, `they are not in ${word('space', { a: true })} right now`] };
+  const mine = live.placeOf(actor.key)?.space || null;
+  const withThem = Boolean(mine) && (mine === at || mine === callAt);
+  const space = withThem ? mine : permission === 'canMute' ? callAt || at : at || callAt;
+  const onCall = callAt === space;
   if (hasOwnerRights(actor)) return { space, onCall };
   const target = store.userByKey(targetKey);
   if (!target || hasOwnerRights(target) || target.key === actor.key) return { error: [403, 'not allowed'] };
-  if (live.placeOf(actor.key)?.space !== space) return { error: [403, `you are not in their ${word('space')}`] };
+  if (!withThem) return { error: [403, `you are not in their ${word('space')}`] };
   if (!store.spacePermissions(actor.key, space)[permission]) return { error: [403, 'not allowed'] };
   return { space, onCall };
 }
 
 // A kick takes the person out of the call and the space, both (plan-realtime-optional-livekit.md, decided 5): their live
 // streams there get `removed { reason: 'kicked' }` and end, they leave the register at once (no grace), and the call
-// service drops them from the call when the register has them on it (only then is it asked). With no call service, or
-// it not answering, the space part still happens.
+// service drops them from the call when the register has them on it (only then is it asked), also when they are Away on it
+// from elsewhere: they stay where they are, told `call-ended`. With no call service, or it not answering, the space part
+// still happens.
 app.post('/api/users/:key/kick', requireUser, async (req, res) => {
   const key = req.params.key;
   const { space, onCall, error } = canModerate(req, key, 'canKick');
   if (error) return res.status(error[0]).json({ error: error[1] });
-  if (onCall && callService) {
-    await callService.removeParticipant(callName(space), key).catch((err) => console.error(`Removing ${key} from the call failed: ${err.message}`));
-  }
-  tellLive(key, space, { type: 'removed', reason: 'kicked' });
+  if (onCall) await endCallOf(key, space, 'kicked');
+  // Kept for a page of theirs that is reconnecting there; someone who went on to another space must not meet it on coming back.
+  tellLive(key, space, { type: 'removed', reason: 'kicked' }, { hold: live.placeOf(key)?.space === space });
   live.leave(key, space);
   tellLivePresence([space]);
   res.json({ ok: true });
@@ -10552,10 +10567,11 @@ function tellLivePresence(spaceIds) {
 }
 
 // A nudge for one person in a space or an aside (an aside's aside-pull, aside-recall or aside-return, a kick's `removed`),
-// on their live streams there. Someone whose stream there is reconnecting (the register's grace) gets it when they open
-// one again, within 30 seconds (server/live.js, hold). A `removed` ends the streams it reaches.
-function tellLive(who, space, data) {
-  if (!live.openFor(who, space).length) return live.hold(who, space, data);
+// on their live streams there, and on a stream of theirs elsewhere that is on its call. Someone whose stream there is
+// reconnecting (the register's grace) gets it when they open one again, within 30 seconds (server/live.js, hold; not with
+// `hold: false`). A `removed` ends the streams it reaches: only those in the space.
+function tellLive(who, space, data, { hold = true } = {}) {
+  if (!live.streamsFor(who, space).length) return hold ? live.hold(who, space, data) : false;
   try {
     liveEvents.emit('nudge', who, space, data);
   } catch (err) {
@@ -10589,6 +10605,9 @@ function tellLiveSpace(space, data) {
 //   workspace-changed { spaceId, layout, change, by, at }: a shared workspace was saved, added or removed, or the tabs
 //             changed (POST, PUT, DELETE /api/spaces/:id/layouts[/:id], PATCH /api/spaces/:id { tabs });
 //             to the others with a stream open there, never to a guest or an agent, never held (tellWorkspaceChanged).
+//   call-ended { spaceId, reason }: this person is off the call of a space they were on: kicked from it ('kicked'), the space
+//             left ('left') or no longer theirs, closed or deleted ('access'), while this page is elsewhere (Away on it); or
+//             they joined another call on another device ('elsewhere'): one call a person. The stream goes on.
 //   removed   { reason: 'access', error }: the access no longer holds (asked every STREAM_RECHECK_MS and at once on
 //             liveAccessChanged); { reason: 'kicked' }: a kick (POST /api/users/:key/kick); { reason: 'left' }: they
 //             left the space (DELETE /api/spaces/:id/members/:key, their own). Then the stream ends.
@@ -10625,15 +10644,19 @@ app.get('/api/live', (req, res) => {
       }],
       [liveEvents, 'access', (stream) => stream.check()],
       [liveEvents, 'nudge', (stream, who, space, data) => {
-        if (who !== you || space !== spaceId) return;
-        if (data.type === 'removed') stream.close(data);
+        if (who !== you || (space !== spaceId && live.stream(streamId)?.callSpace !== space)) return;
+        if (data.type === 'removed') { if (space === spaceId) stream.close(data); }
         else stream.send(data);
       }],
     ],
     recheck: () => {
       req._user = undefined;
+      const same = (found) => !found.error && (guest ? !found.who.user : found.who.user?.key === you);
+      // The call this page is on ends with the access to its space, also from another space (Away on it).
+      const onCallOf = live.stream(streamId)?.callSpace;
+      if (onCallOf && !same(liveAccess(req, onCallOf))) endCallOf(you, onCallOf, 'access');
       const now = liveAccess(req, spaceId);
-      if (!now.error && (guest ? !now.who.user : now.who.user?.key === you)) return null;
+      if (same(now)) return null;
       return { type: 'removed', reason: 'access', error: now.error || 'sign in first' };
     },
     start: (stream) => {
@@ -10655,10 +10678,11 @@ app.get('/api/live', (req, res) => {
       const before = live.placeOf(you)?.space;
       const closed = live.close(streamId);
       if (!closed) return;
-      tellLivePresence([before, closed.space, live.placeOf(you)?.space]);
-      // When the grace runs out, the person leaves the space: the streams there are told.
-      if (closed.until) {
-        setTimeout(() => envContext.run(env, () => tellLivePresence([closed.space])), Math.max(0, closed.until - Date.now()) + 50).unref();
+      tellLivePresence([before, closed.space, closed.callSpace, live.placeOf(you)?.space]);
+      // When the grace runs out, the person leaves the space (and the call they were Away on): the streams there are told.
+      const until = closed.until || closed.callUntil;
+      if (until) {
+        setTimeout(() => envContext.run(env, () => tellLivePresence([closed.space, closed.callSpace])), Math.max(0, until - Date.now()) + 50).unref();
       }
     },
   });
@@ -10689,8 +10713,10 @@ setInterval(() => {
 }, 60000).unref();
 // PATCH /api/spaces/:id/presence { away?, awayMessage?, onCall?, stream? }: the page's word about the person in a space
 // or an aside (the live stream's access). `awayMessage` is trimmed to 200 characters; turning away off clears it unless
-// one is sent. `onCall` goes on the stream named by `stream` (the id from `ready`), or on every live stream of theirs
-// there; it goes when that stream closes. A guest names their `stream` (?guest= as on the stream). Answers { ok: true }
+// one is sent. `onCall` is about this space's call and goes on the stream named by `stream` (the id from `ready`; theirs,
+// in this space or not: a page Away on this call may be in another space, or on Home), or on every live stream of theirs
+// there; it goes when that stream closes. A person is on one call: saying they are on this one takes them off any other, and
+// their page on another device is told `call-ended`. Away is about this space and its call, from wherever it is said. A guest names their `stream` (?guest= as on the stream). Answers { ok: true }
 // and sends presence to the space when something changed; 409 when they have no live stream open there; 429 past
 // PRESENCE_CHANGES_PER_MINUTE in this space (only the changes taken count).
 app.patch('/api/spaces/:id/presence', (req, res) => {
@@ -10720,10 +10746,16 @@ app.patch('/api/spaces/:id/presence', (req, res) => {
   }
   const wait = presenceWait(who, req.params.id);
   if (wait) return res.status(429).set('Retry-After', String(wait)).json({ error: 'too many away and call changes, wait a moment' });
+  const before = live.callOf(who)?.space;
   const changed = live.set(who, req.params.id, patch, body.stream || null);
   if (changed === null) return res.status(409).json({ error: `open the ${word('space')} first; there is no live stream of yours there` });
   countPresenceChange(who, req.params.id);
-  if (changed) tellLivePresence([req.params.id]);
+  if (patch.onCall === true) {
+    for (const other of live.callsOf(who)) if (other !== req.params.id) endCallOf(who, other, 'elsewhere');
+    // A nudge about this call kept while the page's stream was reconnecting (a pull into an aside).
+    for (const data of live.takeHeld(who, req.params.id)) tellLive(who, req.params.id, data, { hold: false });
+  }
+  if (changed) tellLivePresence([req.params.id, before]);
   res.json({ ok: true });
 });
 // --- presence on tabs and Bring everyone here (plan-workspaces.md, decisions 36, 47 and 48) ----------------------------

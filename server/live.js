@@ -5,19 +5,23 @@
 // /api/status) keep one register per environment and tell the open streams when something changed.
 //
 // Five things are held:
-//   - streams: one entry per open live stream, { id, who, name, guest, space, onCall, layout, openedAt }. `who` is a
+//   - streams: one entry per open live stream, { id, who, name, guest, space, callSpace, layout, openedAt }. `who` is a
 //     person's key or a guest's id; `space` is a space's or an aside's id, or null for a page in no space (Home).
+//     `callSpace` is the space (or aside) whose call that page is on, or null: a fact of its own, since a person who is Away
+//     on a call may be in another space, or in none (GitHub #1929).
 //     `layout` is the tab (workspace) that page shows, as it said with PUT /api/spaces/:id/where (plan-workspaces.md,
 //     decision 47), 'dashboard' for the space's Dashboard, or null until it says; the route checks the id, the register keeps what it is given.
 //   - left: a person whose last stream for a space closed, { who, name, guest, space, layout, openedAt, until }. They still read
 //     as in that space until `until` (the grace), so a reload or a short drop does not read as leaving. Never on the call.
-//   - away: per person and space, { away, awayMessage }, kept while they are there (a stream or the grace).
+//   - leftCall: the same for a stream that closed while on another space's call: they still read as Away on it, never as in
+//     that space.
+//   - away: per person and space, { away, awayMessage }, kept while they are there or on its call (a stream or the grace).
 //   - beats: the page heartbeat (POST /api/presence), per person: on the site for siteMs after the last.
 //   - held: nudges (an aside's, a kick's) for someone whose stream was reconnecting, kept for holdMs (30 seconds).
 //
 // A person is in the space of their most recently opened stream that is in a space; with none open, the space they
-// left last, while its grace runs. They are on the call while one of their open streams there says so; a stream's word goes
-// with it when it closes.
+// left last, while its grace runs. They are on a space's call while one of their open streams, wherever it is, says so; a
+// stream's word goes with it when it closes. Away belongs to the call's space, never to the space they went to.
 'use strict';
 
 const crypto = require('crypto');
@@ -40,6 +44,7 @@ class LiveRegister {
     this.makeId = makeId || (() => crypto.randomBytes(12).toString('base64url'));
     this.streams = new Map(); // id -> entry
     this.left = new Map(); // pairKey -> { who, name, guest, space, openedAt, until }
+    this.leftCall = new Map(); // pairKey -> { who, name, guest, space, openedAt, until }: `space` is the call's
     this.away = new Map(); // pairKey -> { away, awayMessage }
     this.beats = new Map(); // who -> time
     this.order = 0; // ties in openedAt are broken by the order of opening
@@ -51,22 +56,30 @@ class LiveRegister {
     const at = this.now();
     this.order += 1;
     if (space) this.left.delete(pairKey(who, space));
-    this.streams.set(id, { id, who, name, guest: Boolean(guest), space: space || null, onCall: false, layout: null, layoutSeq: 0, openedAt: at, seq: this.order });
+    this.streams.set(id, { id, who, name, guest: Boolean(guest), space: space || null, callSpace: null, layout: null, layoutSeq: 0, openedAt: at, seq: this.order });
     return id;
   }
 
   // A live stream closed: { who, space, until } (until: when its grace ends, or 0 when another stream still holds the
-  // person there), or null when no such stream was open. Its word about the call goes with it.
+  // person there), or null when no such stream was open. Its word about the call goes with it; `callSpace` is in the answer
+  // when that call was another space's, whose people are to be told, now and when the grace ends (`callUntil`).
   close(id) {
     const entry = this.streams.get(id);
     if (!entry) return null;
     this.streams.delete(id);
-    if (!entry.space) return { who: entry.who, space: null, until: 0 };
-    if (this.openFor(entry.who, entry.space).length) return { who: entry.who, space: entry.space, until: 0 };
     const until = this.now() + this.graceMs;
+    let call = {};
+    if (entry.callSpace && entry.callSpace !== entry.space) {
+      const key = pairKey(entry.who, entry.callSpace);
+      const held = this.streamsFor(entry.who, entry.callSpace).length > 0;
+      if (!held) this.leftCall.set(key, { who: entry.who, name: entry.name, guest: entry.guest, space: entry.callSpace, openedAt: entry.openedAt, until });
+      call = { callSpace: entry.callSpace, callUntil: held ? 0 : until };
+    }
+    if (!entry.space) return { who: entry.who, space: null, until: 0, ...call };
+    if (this.openFor(entry.who, entry.space).length) return { who: entry.who, space: entry.space, until: 0, ...call };
     this.order += 1; // among graces, the one left last is where they were
     this.left.set(pairKey(entry.who, entry.space), { who: entry.who, name: entry.name, guest: entry.guest, space: entry.space, layout: entry.layout, openedAt: entry.openedAt, seq: this.order, until });
-    return { who: entry.who, space: entry.space, until };
+    return { who: entry.who, space: entry.space, until, ...call };
   }
 
   // The page heartbeat (POST /api/presence).
@@ -82,25 +95,42 @@ class LiveRegister {
     return [...this.streams.values()].filter((e) => e.who === who && e.space === space);
   }
 
+  // Every space whose call a page of theirs says it is on: one, but for the moment they join another on another device.
+  callsOf(who) {
+    return [...new Set([...this.streams.values()].filter((e) => e.who === who && e.callSpace).map((e) => e.callSpace))];
+  }
+
+  // Their streams a nudge about `space` goes to: those in it, and those on its call from elsewhere.
+  streamsFor(who, space) {
+    return [...this.streams.values()].filter((e) => e.who === who && (e.space === space || e.callSpace === space));
+  }
+
   // Whether `who` is here at all (a stream open for `space`, or its grace still running).
   isThere(who, space) {
     this.sweep();
     return this.openFor(who, space).length > 0 || this.left.has(pairKey(who, space));
   }
 
-  // The page's word, for `who` in `space`: { away?, awayMessage?, onCall? }. `onCall` goes on the stream `streamId`
-  // when one is named (it must be theirs, in that space), else on every stream of theirs there. Answers whether
-  // anything changed, or null when they are not there (no open stream for that space, or not that stream).
+  // The page's word about `who` and `space`: { away?, awayMessage?, onCall? }. `onCall` is about that space's call and goes
+  // on the stream `streamId` when one is named (theirs, wherever it is: a page Away on this call may be in another space),
+  // else on every stream of theirs in that space. A stream is on one call: saying another replaces it. Away needs them in
+  // that space or on its call. Answers whether anything changed, or null when no such stream of theirs is.
   set(who, space, patch, streamId = null) {
-    let targets = this.openFor(who, space);
-    if (streamId) targets = targets.filter((e) => e.id === streamId);
+    let targets = patch.onCall === true && !streamId ? this.openFor(who, space) : this.streamsFor(who, space);
+    if (streamId) {
+      const e = this.streams.get(streamId);
+      targets = e && e.who === who && (patch.onCall === true || targets.includes(e)) ? [e] : [];
+    }
     if (!targets.length) return null;
     let changed = false;
     if (typeof patch.onCall === 'boolean') {
       for (const e of targets) {
-        if (e.onCall !== patch.onCall) changed = true;
-        e.onCall = patch.onCall;
+        if ((e.callSpace === space) !== patch.onCall) changed = true;
+        if (patch.onCall) e.callSpace = space;
+        else if (e.callSpace === space) e.callSpace = null;
       }
+      // Said by a page now, on or off: what a dropped stream left on that call is over.
+      this.leftCall.delete(pairKey(who, space));
     }
     if (typeof patch.away === 'boolean' || typeof patch.awayMessage === 'string') {
       const key = pairKey(who, space);
@@ -149,12 +179,22 @@ class LiveRegister {
     this.away.delete(pairKey(who, space));
   }
 
+  // Take `who` off the call of `space`, whichever pages said it (a kick, access gone, a call joined on another device): their
+  // away on it goes too. Where they are does not change. Answers whether anything said they were on it.
+  endCall(who, space) {
+    let was = false;
+    for (const e of this.streams.values()) if (e.who === who && e.callSpace === space) { e.callSpace = null; was = true; }
+    this.leftCall.delete(pairKey(who, space));
+    this.away.delete(pairKey(who, space));
+    return was;
+  }
+
   // A nudge (an aside's pull, return or recall, or a kick's `removed`) for `who` in `space` whose stream there is
   // reconnecting: kept for NUDGE_HOLD_MS and handed to the next stream they open there (takeHeld). Only while they are
   // still there (the grace); answers whether it was kept.
   hold(who, space, data) {
     this.sweep();
-    if (!this.left.has(pairKey(who, space))) return false;
+    if (!this.left.has(pairKey(who, space)) && !this.leftCall.has(pairKey(who, space))) return false;
     this.held.push({ who, space, data, until: this.now() + this.holdMs });
     return true;
   }
@@ -171,10 +211,10 @@ class LiveRegister {
   sweep() {
     const now = this.now();
     if (this.held.length) this.held = this.held.filter((h) => h.until > now);
-    for (const [key, l] of this.left) if (l.until <= now) this.left.delete(key);
+    for (const map of [this.left, this.leftCall]) for (const [key, l] of map) if (l.until <= now) map.delete(key);
     for (const key of this.away.keys()) {
       const [who, space] = key.split('\u0000');
-      if (!this.left.has(key) && !this.openFor(who, space).length) this.away.delete(key);
+      if (!this.left.has(key) && !this.leftCall.has(key) && !this.streamsFor(who, space).length) this.away.delete(key);
     }
     for (const [who, at] of this.beats) if (now - at >= this.siteMs) this.beats.delete(who);
   }
@@ -187,35 +227,58 @@ class LiveRegister {
     return this.beats.has(who);
   }
 
-  // Where `who` is: { space, onCall, away, awayMessage, layout, since, name, guest }, or null when in no space.
+  // The call `who` is on, wherever they are: { space, away, awayMessage, since, name, guest }, or null when on none.
+  callOf(who) {
+    this.sweep();
+    const from = [...this.streams.values()].filter((e) => e.who === who && e.callSpace).reduce((best, e) => (!best || e.seq > best.seq ? e : best), null);
+    if (!from) return null;
+    const away = this.away.get(pairKey(who, from.callSpace)) || { away: false, awayMessage: '' };
+    return { space: from.callSpace, away: away.away, awayMessage: away.awayMessage, since: from.openedAt, name: from.name, guest: from.guest };
+  }
+
+  // Where `who` is: { space, onCall, callSpace, away, awayMessage, layout, since, name, guest }, or null when in no space.
+  // `callSpace` is the call they are on, whichever space's it is; `onCall` that it is this space's.
   placeOf(who) {
     this.sweep();
     const latest = (list) => list.reduce((best, e) => (!best || e.seq > best.seq ? e : best), null);
     const open = latest([...this.streams.values()].filter((e) => e.who === who && e.space));
     const from = open || latest([...this.left.values()].filter((l) => l.who === who));
     if (!from) return null;
-    const onCall = this.openFor(who, from.space).some((e) => e.onCall);
+    const callSpace = this.callOf(who)?.space || null;
     const away = this.away.get(pairKey(who, from.space)) || { away: false, awayMessage: '' };
-    return { space: from.space, onCall, away: away.away, awayMessage: away.awayMessage, layout: this.layoutOf(who, from.space), since: from.openedAt, name: from.name, guest: from.guest };
+    return { space: from.space, onCall: callSpace === from.space, callSpace, away: away.away, awayMessage: away.awayMessage, layout: this.layoutOf(who, from.space), since: from.openedAt, name: from.name, guest: from.guest };
   }
 
-  // Everyone in a space: who -> placeOf(who).
+  // Everyone in a space or on a call: who -> placeOf(who), with `space` null for someone on a call and in no space (Away on it,
+  // on Home).
   places() {
     this.sweep();
-    const whos = new Set([...[...this.streams.values()].filter((e) => e.space).map((e) => e.who), ...[...this.left.values()].map((l) => l.who)]);
+    const whos = new Set([...[...this.streams.values()].filter((e) => e.space || e.callSpace).map((e) => e.who), ...[...this.left.values()].map((l) => l.who)]);
     const out = new Map();
     for (const who of whos) {
       const place = this.placeOf(who);
-      if (place) out.set(who, place);
+      if (place) { out.set(who, place); continue; }
+      const call = this.callOf(who);
+      if (call) out.set(who, { space: null, onCall: false, callSpace: call.space, away: false, awayMessage: '', layout: null, since: call.since, name: call.name, guest: call.guest });
     }
     return out;
   }
 
   // The people in `space`, as the live stream's presence event lists them: [{ key, name, guest, onCall, away,
-  // awayMessage, layout }], in the order they came.
+  // awayMessage, layout }], in the order they came. Someone on this space's call from elsewhere is among them, with the away
+  // they said for this call and nothing of where they are (`layout` null), also while their dropped stream's grace runs.
   people(space) {
-    return [...this.places()]
-      .filter(([, p]) => p.space === space)
+    const there = [];
+    const places = this.places();
+    for (const [key, p] of places) {
+      if (p.space === space) there.push([key, p]);
+      else if (p.callSpace === space) there.push([key, { ...p, onCall: true, ...(this.away.get(pairKey(key, space)) || { away: false, awayMessage: '' }), layout: null }]);
+    }
+    for (const l of this.leftCall.values()) {
+      if (l.space !== space || there.some(([key]) => key === l.who)) continue;
+      there.push([l.who, { name: l.name, guest: l.guest, since: l.openedAt, onCall: false, ...(this.away.get(pairKey(l.who, space)) || { away: false, awayMessage: '' }), layout: null }]);
+    }
+    return there
       .sort((a, b) => a[1].since - b[1].since)
       .map(([key, p]) => ({ key, name: p.name, guest: p.guest, onCall: p.onCall, away: p.away, awayMessage: p.awayMessage, layout: p.layout }));
   }
@@ -227,32 +290,34 @@ function cleanAwayMessage(text) {
 
 // Who is where, for GET /api/presence and GET /api/status: the register's places, with the call service's list merged
 // in. `places` is LiveRegister.places(); `call` is the call service's participants ([{ key, name, space, call, joinedAt,
-// inCall, micOn, cameraOn }], or [] with no call service). Answers key -> { key, name, space, call, joinedAt, inCall,
-// micOn, cameraOn }, the shape presenceView() and GET /api/status read.
-//   - The register says where a person is. They are on the call when their page says so, or when the call service has
-//     them on that space's call; the microphone and camera come from the call service only for that call.
+// inCall, micOn, cameraOn }], or [] with no call service). Answers key -> { key, name, space, callSpace, call, joinedAt,
+// inCall, micOn, cameraOn }, the shape presenceView() and GET /api/status read. `callSpace` is the space whose call they are
+// on, or null; `inCall` that it is the call of the space they are in.
+//   - The register says where a person is and which call they are on. They are on a call when their page says so, or when
+//     the call service has them on the call of the space they are in; the microphone and camera come from the call service
+//     only for that call.
 //   - Someone the call service has and the register does not (on the call, with their page's live stream gone past its
 //     grace) reads as the call service says.
 function mergeCall(places, call = []) {
-  const byKey = new Map();
-  for (const p of call) if (!byKey.has(p.key)) byKey.set(p.key, p);
+  const byKey = new Map(); // key -> theirs at the call service: more than one while they move from one call to another
+  for (const p of call) byKey.set(p.key, [...(byKey.get(p.key) || []), p]);
   const out = new Map();
   for (const [key, place] of places) {
-    const there = byKey.get(key);
-    const same = there && there.space === place.space ? there : null;
-    const inCall = Boolean(place.onCall || (same && same.inCall));
+    const same = (byKey.get(key) || []).find((p) => p.space === (place.callSpace || place.space)) || null;
+    const callSpace = place.callSpace || (same && same.inCall ? same.space : null);
     out.set(key, {
       key,
       name: (same && same.name) || place.name,
       space: place.space,
+      callSpace,
       call: same ? same.call : undefined,
       joinedAt: same ? same.joinedAt : place.since,
-      inCall,
-      micOn: Boolean(inCall && same && same.micOn),
-      cameraOn: Boolean(inCall && same && same.cameraOn),
+      inCall: Boolean(callSpace) && callSpace === place.space,
+      micOn: Boolean(callSpace && same && same.micOn),
+      cameraOn: Boolean(callSpace && same && same.cameraOn),
     });
   }
-  for (const [key, p] of byKey) if (!out.has(key)) out.set(key, p);
+  for (const [key, [p]] of byKey) if (!out.has(key)) out.set(key, { ...p, callSpace: p.inCall ? p.space : null });
   return out;
 }
 
