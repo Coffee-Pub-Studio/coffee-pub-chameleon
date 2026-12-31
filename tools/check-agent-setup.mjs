@@ -295,7 +295,7 @@ try {
   });
 
   await test('the gate: the set-up agent reads nothing in a space; the ordinary agent reaches none of the set-up routes; a person neither', async () => {
-    ok(await call(server, 'PATCH', `/api/spaces/${made.id}`, { cookie: admin, body: { members: [S.user.key, mia.key, O.user.key] } }), 'the ordinary agent joins');
+    ok(await call(server, 'PATCH', `/api/spaces/${made.id}`, { cookie: admin, body: { members: [S.user.key, mia.key, O.user.key, O.user.onBehalfOf.key] } }), 'the ordinary agent joins');
     for (const [method, url, body] of [
       ['GET', `/api/spaces/${made.id}/chat`], ['POST', `/api/spaces/${made.id}/chat`, { text: 'hi' }], ['GET', `/api/spaces/${made.id}/members`],
       ['GET', `/api/spaces/${made.id}/actions`], ['POST', `/api/spaces/${made.id}/action`, { action: 'x:y', input: {} }],

@@ -710,7 +710,7 @@ try {
       assert.deepEqual(tools.find((t) => t.name === 'ask_owner').inputSchema.properties.ask.enum, ['add', 'remove', 'moderator']);
       const init = await rpc(server, 'initialize', { protocolVersion: '2025-06-18' }, S.T);
       assert.match(init.json.result.instructions, /^You are a set-up agent/);
-      assert.match((await rpc(server, 'initialize', { protocolVersion: '2025-06-18' }, O.T)).json.result.instructions, /^You are an agent/);
+      assert.match((await rpc(server, 'initialize', { protocolVersion: '2025-06-18' }, O.T)).json.result.instructions, /^You act for admin\./);
       const theirTools = (await rpc(server, 'tools/list', {}, O.T)).json.result.tools.map((t) => t.name);
       assert.deepEqual(theirTools, TOOL_NAMES, 'the ordinary agent\'s tools are unchanged');
       for (const name of SETUP_TOOL_NAMES.filter((x) => x !== 'me' && x !== 'ask_status')) assert.ok(!theirTools.includes(name), `the ordinary agent is not listed ${name}`); // ask_status is both kinds'

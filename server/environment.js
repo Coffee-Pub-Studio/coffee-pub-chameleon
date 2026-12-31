@@ -139,7 +139,8 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
   // module's group (plan-agent-delete-and-roles.md, step 1).
   store.agentDeleteRows = () => modules.enabledAll().map(({ manifest }) => {
     const row = agentDeleteDirectRow(manifest);
-    return row ? { key: row.key, label: row.label, group: modules.permissionGroup(manifest), agentOnly: true, column: 'agent' } : null;
+    // `write`: the module's write row, which a person must hold for their agent to have this one (Store#agentPermissionsFor).
+    return row ? { ...(manifest.access?.write ? { write: `module.${manifest.id}.${manifest.access.write}` } : {}), key: row.key, label: row.label, group: modules.permissionGroup(manifest), agentOnly: true, column: 'agent' } : null;
   }).filter(Boolean);
   // A manifest's text in this environment's words, and a module's display name and icon (server/store.js).
   modules.wordsOf = () => store.sharedWords();

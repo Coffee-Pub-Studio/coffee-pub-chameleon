@@ -781,11 +781,16 @@ function cleanText(value, max = 60) {
     .slice(0, max);
 }
 
-// The users without any ordinary agent whose person is not a person here (a hand-edited file, a restored zip).
-function agentsWithTheirPerson(users) {
+// The users without any ordinary agent whose person is not a person here (a hand-edited file, a restored zip). `stored`: the
+// list as the file has it, for counting the ones left out.
+function agentsWithTheirPerson(users, stored) {
   const people = new Set(users.filter((u) => !u.agent).map((u) => u.key));
   const kept = users.filter((u) => !u.onBehalfOf || people.has(u.onBehalfOf));
-  if (kept.length < users.length) console.warn(`agents: ${users.length - kept.length} that belong to nobody here were left out`);
+  // Said once at start, as a count: an ordinary agent stored without a person (one made before agents belonged to people), or
+  // with one who is not here. The load then writes the file without them.
+  const here = new Set(kept.map((u) => u.key));
+  const gone = stored.filter((u) => u && typeof u === 'object' && u.agent === true && !u.hostAdmin && !here.has(u.key)).length;
+  if (gone) console.warn(`agents: ${gone} ${gone === 1 ? 'agent that belongs' : 'agents that belong'} to no person here ${gone === 1 ? 'was' : 'were'} dropped; people connect their own again.`);
   return kept;
 }
 
@@ -906,7 +911,7 @@ class Store {
       },
       // A deep copy: DEFAULT_SETTINGS is every store's, and its roles, themes, icons and reactions must not be shared.
       settings: { ...structuredClone(DEFAULT_SETTINGS), ...migrateMfaSettings(raw.settings) },
-      users: agentsWithTheirPerson(oneGithubEach(Array.isArray(raw.users) ? raw.users.map((u) => this.sanitizeUser(u)).filter(Boolean) : [])),
+      users: agentsWithTheirPerson(oneGithubEach(Array.isArray(raw.users) ? raw.users.map((u) => this.sanitizeUser(u)).filter(Boolean) : []), Array.isArray(raw.users) ? raw.users : []),
       spaces: Array.isArray(raw.spaces) ? raw.spaces.map((r) => this.sanitizeSpace(r)).filter(Boolean) : [],
       // Asides (plan-names step 8): their own record, never among the spaces. Each lives only while someone is in it
       // (pruneAsides), so a list from before a restart is swept on the first presence poll that finds it empty.
@@ -983,9 +988,14 @@ class Store {
       data.settings.homeIconChoiceSeeded = true;
       clearedHomeIcon = true;
     }
+    // Agents dropped for having no person here (agentsWithTheirPerson) leave the file, and their spaces' lists, now, so that is
+    // done and said once.
+    const droppedKeys = new Set((Array.isArray(raw.users) ? raw.users : []).filter((u) => u && typeof u === 'object' && u.agent === true && !u.hostAdmin && !data.users.some((x) => x.key === u.key)).map((u) => u.key));
+    const agentsDropped = droppedKeys.size > 0;
+    if (agentsDropped) for (const space of data.spaces) space.members = space.members.filter((k) => !droppedKeys.has(k));
     // A host admin's stand-in stored with a sign-in of its own (dropped by sanitizeUser) is written back without it.
     const standInSignIn = Array.isArray(raw.users) && raw.users.some((u) => u && typeof u === 'object' && u.hostAdmin && (u.passwordHash || u.linkToken || u.mfa));
-    if (data.secrets.session !== raw.secrets?.session || data.secrets.stream !== raw.secrets?.stream || standInSignIn || !Array.isArray(raw.spaces) || seededThemes || clearedHomeIcon || trimmedLists) {
+    if (data.secrets.session !== raw.secrets?.session || data.secrets.stream !== raw.secrets?.stream || standInSignIn || agentsDropped || !Array.isArray(raw.spaces) || seededThemes || clearedHomeIcon || trimmedLists) {
       this.data = data;
       this.save();
     }
@@ -1045,6 +1055,8 @@ class Store {
       ...(typeof r.tabsFrom === 'string' && FINGERPRINT_RE.test(r.tabsFrom) ? { tabsFrom: r.tabsFrom } : {}),
       // AI turned off in this space, whatever a role may do (updateSpace); absent while AI is allowed here.
       ...(r.aiOff === true ? { aiOff: true } : {}),
+      // No ordinary agent works in this space, whoever it belongs to (plan-agent-owners.md, choice 13); absent while they may.
+      ...(r.agentsOff === true ? { agentsOff: true } : {}),
       // What AI may see in this space, its owner's own choice (server/ai-policy.js); absent means the environment's choice.
       ...(r.aiSees && typeof r.aiSees === 'object' && !Array.isArray(r.aiSees) ? { aiSees: aiPolicy.readSees(r.aiSees) } : {}),
       // Left out of the environment's published calendar (plan-space-calendars.md, section 2); absent means in it.
@@ -3028,6 +3040,13 @@ class Store {
       if (patch.closed) draft.closed = true;
       else delete draft.closed;
     }
+    // Whether ordinary agents may work here (plan-agent-owners.md, choice 13): false is the default, stored as nothing. Their
+    // memberships stay, so turning it back on lets them in again.
+    if (patch.agentsOff !== undefined) {
+      if (typeof patch.agentsOff !== 'boolean') throw new StoreError('agentsOff must be true or false');
+      if (patch.agentsOff) draft.agentsOff = true;
+      else delete draft.agentsOff;
+    }
     if (patch.aiOff !== undefined) draft.aiOff = patch.aiOff === true; // this space does not use AI, whatever a role may do
     // What AI may see here (plan-ai-integration.md, "What AI may see"): an object of the setting's keys, or null to go back
     // to the environment's choice. A bad key or value is refused with the policy's sentence.
@@ -3204,6 +3223,7 @@ class Store {
     if (!('entry' in draft)) delete space.entry;
     if (!('requestAccess' in draft)) delete space.requestAccess;
     if (!('closed' in draft)) delete space.closed;
+    if (!('agentsOff' in draft)) delete space.agentsOff;
     if (!('aiSees' in draft)) delete space.aiSees;
     if (!('tone' in draft)) delete space.tone;
     if (!('opensOn' in draft)) delete space.opensOn;
@@ -3479,7 +3499,7 @@ class Store {
     if (this.agentColumn) {
       for (const row of this.agentDeleteRows()) {
         const last = extras.map((p) => p.group).lastIndexOf(row.group);
-        extras.splice(last < 0 ? extras.length : last + 1, 0, fill(row));
+        extras.splice(last < 0 ? extras.length : last + 1, 0, fill({ ...row, write: undefined }));
       }
     }
     return [...ROLE_PERMISSIONS.map(fill), ...agentRows.map(fill), ...extras];
@@ -3604,12 +3624,26 @@ class Store {
     const user = this.userByKey(key);
     if (!user) return this.roleSet('guest');
     if (hasOwnerRights(user)) return this.roleSet('owner');
-    // An agent reads its kind's column (the Agent column, or the set-up agent's), the same in every one of its spaces and
-    // never with a moderator's overlay.
-    if (user.agent) return this.roleSet(user.kind === 'setup' ? 'setup' : 'agent');
+    // The set-up agent reads its own column. An ordinary agent has what the Agent column ticks and its person has there too, their
+    // moderator's tick in that space included (plan-agent-owners.md, decision 2), worked out each time and never stored.
+    if (user.agent) return user.kind === 'setup' ? this.roleSet('setup') : this.agentPermissionsFor(user, spaceId);
     const set = this.roleSet(user.role);
     const flags = cleanSpacePermissions(user.spaces?.[spaceId]?.permissions);
     if (flags.moderator) Object.assign(set, Object.fromEntries(Object.entries(this.roleSet('moderator')).filter(([, v]) => v)));
+    return set;
+  }
+
+  // The Agent column AND the agent's person's own right in the same place. A row only an agent has follows the person's matching
+  // right: a module's "Delete without asking" its write row, "Add files to the Vault" the Vault's own. "See who is in the space"
+  // and "Ask to delete" have none: anyone in a space sees its members, and an ask changes nothing (the module's write row is asked
+  // when it is made). Nobody behind it: nothing.
+  agentPermissionsFor(agent, spaceId) {
+    const set = this.roleSet('agent');
+    const person = this.userByKey(agent.onBehalfOf);
+    const theirs = person && !person.agent ? this.spacePermissions(person.key, spaceId) : null;
+    const matching = new Map([['agentMembers', null], ['agentDelete', null], ['agentFiles', 'module.vault.add'], ...this.agentDeleteRows().map((p) => [p.key, p.write || null])]);
+    const held = (k) => { const right = matching.has(k) ? matching.get(k) : k; return right === null || theirs[right] === true; };
+    for (const k of Object.keys(set)) set[k] = set[k] && Boolean(theirs) && held(k);
     return set;
   }
 

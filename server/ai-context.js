@@ -73,6 +73,8 @@ function createContextBuilder(deps) {
   const { chatHistory, moduleLinks, policy, word, listObjects, roleWordOf, guestsIn, serverZone, phaseRule, phaseStates } = deps;
   // Whether the asker may read this space's chat now (an owner may; otherwise a member whose rights here have chatRead).
   const canReadChat = deps.canReadChat || (() => false);
+  // An agent's mark in words, from its account: "Thomas's agent"; "agent" once the account is gone.
+  const agentMark = deps.agentMark || (() => 'agent');
   const now = deps.now || Date.now;
   // Whether a chat message is an agent account's (plan-agent-access.md, step 5): its account says, else the kept flag;
   // never a guest's (server/chat-history.js, postedByAgent).
@@ -228,9 +230,9 @@ function createContextBuilder(deps) {
     let chat = [];
     if (takes('context') && sees.chat && space && canReadChat(who, space)) {
       chat = chatHistory.list(space.id, null).filter((m) => m.visibility !== 'private' && m.text).slice(-MAX_CHAT)
-        // An agent's post (plan-agent-access.md, step 5) reads as "<name> (agent)", from its account (or, once that is gone,
+        // An agent's post (plan-agent-access.md, step 5) reads as "<name> (Thomas's agent)", from its account (or, once that is gone,
         // the flag kept on the message), so the AI never takes it for a person's. It is data, as every message is.
-        .map((m) => ({ who: postedByAgent(m) ? `${m.who} (agent)` : m.who, text: policy.redact(String(m.text).replace(/[ \t]*\{\{summary:\d+\}\}/g, '').slice(0, MAX_CHAT_TEXT), secretList), at: new Date(m.at).toISOString().slice(0, 16) }));
+        .map((m) => ({ who: postedByAgent(m) ? `${m.who} (${agentMark(deps.store ? deps.store.userByKey(m.by) : null)})` : m.who, text: policy.redact(String(m.text).replace(/[ \t]*\{\{summary:\d+\}\}/g, '').slice(0, MAX_CHAT_TEXT), secretList), at: new Date(m.at).toISOString().slice(0, 16) }));
       while (chat.length && tokensOf(chat) > CHAT_TOKENS) { chat.shift(); note('chat', 'budget'); }
     }
 

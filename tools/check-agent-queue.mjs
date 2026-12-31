@@ -292,20 +292,20 @@ try {
     assert.equal(await offered(fort, there), true, 'Fort\'s is still offered');
     assert.equal((await claim(fort, there)).json.ok, true);
     assert.equal((await complete(fort, there)).json.ok, true);
-    ok(await call('PATCH', `/api/spaces/${camp}`, { cookie: admin, body: { members: [agent.key, mia.key] } }), 'back in Camp');
+    ok(await call('PATCH', `/api/spaces/${camp}`, { cookie: admin, body: { members: [agent.key, mia.key, agent.onBehalfOf.key] } }), 'back in Camp');
   });
 
   await test('taken off a space\'s members through Set up (PATCH members) ends that space\'s requests', async () => {
     const id = await ask(camp, 'Set up removal');
-    ok(await call('PATCH', `/api/spaces/${camp}`, { cookie: admin, body: { members: [mia.key] } }), 'members without the agent');
+    ok(await call('PATCH', `/api/spaces/${camp}`, { cookie: admin, body: { members: [mia.key, agent.onBehalfOf.key] } }), 'members without the agent');
     await refusedEverywhere(camp, id, 'Set up removal');
     endedInFile(id, 'Set up removal');
-    ok(await call('PATCH', `/api/spaces/${camp}`, { cookie: admin, body: { members: [agent.key, mia.key] } }), 'back in Camp');
+    ok(await call('PATCH', `/api/spaces/${camp}`, { cookie: admin, body: { members: [agent.key, mia.key, agent.onBehalfOf.key] } }), 'back in Camp');
   });
 
   await test('a space closed for set up hides the request until it opens, and ends nothing', async () => {
     const id = await ask(camp, 'While closed');
-    ok(await call('PATCH', `/api/spaces/${camp}`, { cookie: admin, body: { closed: true, members: [agent.key, mia.key] } }), 'closed');
+    ok(await call('PATCH', `/api/spaces/${camp}`, { cookie: admin, body: { closed: true, members: [agent.key, mia.key, agent.onBehalfOf.key] } }), 'closed');
     assert.equal(await offered(camp, id, admin), false, 'not offered while closed');
     assert.equal((await claim(camp, id, admin)).json.ok, false, 'not claimed while closed');
     assert.equal(busFile().actions.find((a) => a.id === id).cancelled, undefined, 'not ended');
@@ -360,7 +360,7 @@ try {
   await test('GET /api/presence marks an agent agent: true, and nobody else', async () => {
     const adminNow = await signIn('admin', 'admin-password-1');
     const other = (await call('POST', '/api/users', { cookie: adminNow, body: { agent: true, displayName: 'Helper' } })).json.user;
-    ok(await call('PATCH', `/api/spaces/${camp}`, { cookie: adminNow, body: { members: [other.key, mia.key] } }), 'in Camp');
+    ok(await call('PATCH', `/api/spaces/${camp}`, { cookie: adminNow, body: { members: [other.key, mia.key, agent.onBehalfOf.key] } }), 'in Camp');
     const miaNow = await signIn('mia', 'mia-password-1');
     const r = await call('GET', '/api/presence', { cookie: miaNow });
     ok(r, 'presence');

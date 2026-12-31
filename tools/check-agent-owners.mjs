@@ -13,6 +13,10 @@
  *   - who is told of the tie: `onBehalfOf` and `agents` to owners and the person, never to another member or the access key;
  *   - deleting a person deletes their agents, tokens and connections; no account can become a guest; a stored agent of nobody is
  *     left out at start;
+ *   - reach and rights (step 2): an agent has the Agent column AND its person's own right in the space, a moderator's tick only
+ *     where it is; it works only where its person is a member who may enter; `agentsOff` stops every ordinary agent in a space;
+ *     its person answers its asks and undoes its changes, only what they could do themselves, and sees nobody else's agent's;
+ *     Chat, `me` and the MCP text say whose agent it is; it waits for its person to agree to the terms;
  *   - hosted: a second environment knows nothing of the first's agents, tokens or people.
  */
 import fs from 'node:fs';
@@ -107,6 +111,15 @@ await test('AGENTS_PER_PERSON: 5 unless a whole number above 0, at most 100, wit
   assert.deepEqual([undefined, '', '3', '100', '101', '0', '-1', '2.5', 'many'].map(read), [[5, 0], [5, 0], [3, 0], [100, 0], [100, 1], [5, 1], [5, 1], [5, 1], [5, 1]]);
 });
 
+// An app's sign-in at another server, up to the approval page as `cookie` sees it: { id, view }.
+async function approvalOf(server, cookie) {
+  const app = ok(await call(server, 'POST', '/oauth/register', { body: { client_name: 'Claude', redirect_uris: ['https://app.example/cb'], token_endpoint_auth_method: 'none' } }), 'registered', 201);
+  const challenge = crypto.createHash('sha256').update(crypto.randomBytes(32).toString('base64url')).digest('base64url');
+  const r = await call(server, 'GET', `/oauth/authorize?${new URLSearchParams({ response_type: 'code', client_id: app.client_id, code_challenge: challenge, code_challenge_method: 'S256' })}`);
+  const id = new URL(r.headers.location, 'http://x').searchParams.get('request');
+  return { id, view: ok(await call(server, 'GET', `/api/oauth/requests/${id}`, { cookie }), 'the request') };
+}
+
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'check-agent-owners-'));
 try {
   const single = path.join(base, 'single');
@@ -167,6 +180,7 @@ try {
     ok(await as('mia', 'PATCH', `/api/users/${mine.key}`, { off: false }), 'on');
     const me = ok(await call(server, 'GET', '/api/agent/me', { token }), 'its own view');
     assert.equal(me.agent.name, "Claude (Mia's agent)");
+    assert.deepEqual(me.onBehalfOf, { key: K.mia, name: 'Mia' });
     assert.equal(setup.onBehalfOf, undefined, 'a set-up agent belongs to nobody');
   });
 
@@ -217,7 +231,7 @@ try {
     refused(await as('mia', 'PATCH', url, { limits: { reads: { perDay: 9000 } } }), 403, "Only owners and the admin set an agent's limits.", 'limits');
     for (const body of [{ role: 'owner' }, { role: 'member' }, { login: 'admin2' }, { password: 'abcdefgh1' }, { player: {} }, { displayName: 'Ok', role: 'owner' }]) refused(await as('mia', 'PATCH', url, body), 403, 'You can only rename your agent and turn it off or on.', JSON.stringify(body));
     refused(await as('mia', 'PATCH', url, { kind: 'setup' }), 403, null, 'its kind');
-    for (const [m, u, b] of [['GET', '/asks'], ['GET', '/changes'], ['POST', '/asks/abc', { decision: 'approve' }], ['POST', '/changes/abc/undo', {}]]) refused(await as('mia', m, `${url}${u}`, b), 403, 'owners only', `${m} ${u} waits for step 2`);
+    for (const [m, u, b] of [['GET', '/asks'], ['GET', '/changes'], ['POST', '/asks/abc', { decision: 'approve' }], ['POST', '/changes/abc/undo', {}]]) refused(await as('mia', m, `${url}${u}`, b), m === 'GET' ? 200 : 404, null, `${m} ${u}: her own agent's, with nothing in it`);
     refused(await as('mia', 'POST', `${url}/link`), 403, 'owners only', 'a personal link');
     refused(await as('mia', 'PATCH', `${url}/spaces/${camp}`, { permissions: { moderator: true } }), 403, 'owners only', 'a moderator tick');
     assert.equal(ok(await as('mia', 'GET', url), 'read').user.displayName, 'Claude', 'nothing changed');
@@ -280,7 +294,7 @@ try {
     const v = await look('mia', s.id);
     assert.deepEqual([v.mayApprove, v.kinds, v.lifetimes], [true, ['agent'], ['30d', '60d', '90d']]);
     assert.deepEqual(v.agents.map((a) => [a.key, a.name, a.label]), [[mine.key, 'Claude', "Claude (Mia's agent)"]]);
-    assert.deepEqual(v.spaces, [{ id: camp, name: 'Camp' }]);
+    assert.deepEqual(v.spaces, [{ id: camp, name: 'Camp', agentsOff: false }]);
     for (const [choice, status, error] of [
       [{ agent: theirs.key }, 404, NOT_THERE], [{ agent: setup.key }, 404, NOT_THERE], [{ agent: 'zzzz9999' }, 404, NOT_THERE], [{ agent: K.tom }, 404, NOT_THERE], [{ agent: K.mia }, 404, NOT_THERE],
       [{ agent: 'new', spaces: [cove] }, 403, NOT_IN], [{ agent: 'new', spaces: [camp, 'zzzz9999'] }, 403, NOT_IN], [{ agent: 'new', kind: 'setup' }, 403, 'owners only'],
@@ -393,12 +407,17 @@ try {
     plant('orphan01', 'gone1234'); plant('orphan02', theirs.key); plant('orphan03', 'orphan03'); plant('orphan04', undefined); plant('orphan05', { key: K.tom }); plant('orphan06', setup.key);
     app.users.find((u) => u.key === K.tom).onBehalfOf = K.olga;
     app.users.find((u) => u.key === setup.key).onBehalfOf = K.olga;
+    app.spaces[0].members.push('orphan01');
     fs.writeFileSync(file, JSON.stringify(app));
     const tokens = JSON.parse(fs.readFileSync(path.join(single, 'tokens.json'), 'utf8'));
     const secret = `agt_${crypto.randomBytes(32).toString('base64url')}`;
     tokens.tokens.push({ ...tokens.tokens.find((t) => t.user === theirs.key), id: 'planted0001', user: 'orphan01', hash: crypto.createHash('sha256').update(secret).digest('hex') });
     fs.writeFileSync(path.join(single, 'tokens.json'), JSON.stringify(tokens));
     server = await start();
+    const line = 'agents: 6 agents that belong to no person here were dropped; people connect their own again.';
+    assert.equal(server.out.split(line).length, 2, `said once at the start: ${server.out.slice(0, 600)}`);
+    assert.ok(!/orphan0/.test(server.out), 'a count, never a key');
+    assert.ok(!/orphan0/.test(fs.readFileSync(file, 'utf8')), 'gone from the file at once, a space\'s list too');
     C.admin = await signIn(server, 'admin', 'admin-password-1');
     const { users } = ok(await as('admin', 'GET', '/api/users'), 'users');
     assert.deepEqual(users.filter((u) => u.key.startsWith('orphan')).map((u) => u.key), []);
@@ -409,6 +428,270 @@ try {
     ok(await call(server, 'GET', '/api/agent/me', { token: tomsToken }), 'Tom\'s own survives the restart');
   });
   await server.stop();
+
+  const reach = path.join(base, 'reach');
+  const REACH = { ADMIN_PASSWORD: 'admin-password-1', AGENT_SETUP: 'true', AGENT_WRITES_PER_MINUTE: '500', AGENT_READS_PER_MINUTE: '1000' };
+  await test('step 2: reach and rights', async () => {
+    let srv = await startServer(reach, REACH);
+    const J = { admin: await signIn(srv, 'admin', 'admin-password-1') };
+    const P = {}; // people's keys
+    const A = {}; // each person's agent: { key, token }
+    const by = (who, method, url, body) => call(srv, method, url, { cookie: J[who], body });
+    const ag = (who, method, url, body) => call(srv, method, url, { token: A[who].token, body });
+    ok(await by('admin', 'PATCH', '/api/settings', { agents: true, setupAgents: true }), 'agents on');
+    for (const id of ['todo', 'polls', 'vault']) {
+      ok(await by('admin', 'POST', `/api/modules/bundled/${id}/install`, {}), `${id} installs`, 201);
+      ok(await by('admin', 'PATCH', `/api/modules/${id}`, { enabled: true, allSpaces: true }), `${id} on`);
+    }
+    for (const [login, name, role] of [['olga', 'Olga', 'owner'], ['mia', 'Mia', 'member'], ['max', 'Max', 'member'], ['tom', 'Tom', 'member'], ['ned', 'Ned', 'member']]) {
+      P[login] = ok(await by('admin', 'POST', '/api/users', { login, displayName: name, password: `${login}-password-1`, role }), login, 201).user.key;
+      J[login] = await signIn(srv, login, `${login}-password-1`);
+    }
+    const everyone = [P.olga, P.mia, P.max, P.tom, P.ned];
+    const make = async (name) => ok(await by('admin', 'POST', '/api/spaces', { name, members: everyone }), name).space.id;
+    const camp = await make('Camp');
+    const cove = await make('Cove');
+    ok(await by('admin', 'PATCH', `/api/users/${P.max}/spaces/${camp}`, { permissions: { moderator: true } }), 'Max moderates Camp');
+    const column = async (role, body) => ok(await by('admin', 'PATCH', `/api/roles/${role}`, body), `${role}'s column`);
+    const ALL = { chatRead: true, chat: true, agentMembers: true, agentDelete: true, comment: true, agentFiles: true, manageTags: true, 'module.todo.view': true, 'module.todo.edit': true, 'module.todo.agentDeleteDirect': true, 'module.polls.view': true, 'module.polls.vote': true, 'module.polls.create': true, 'module.vault.view': true, 'module.vault.add': true };
+    await column('agent', ALL);
+    for (const who of ['mia', 'max', 'olga', 'tom']) {
+      const key = ok(await by(who, 'POST', '/api/users', { agent: true }), `${who}'s agent`, 201).user.key;
+      A[who] = { key, token: ok(await by(who, 'POST', `/api/users/${key}/token`, {}), 'its token', 201).token };
+      for (const id of [camp, cove]) ok(await by(who, 'PATCH', `/api/users/${key}/spaces/${id}`, { member: true }), 'its spaces');
+    }
+    const post = (who, id = camp, text = 'hello') => ag(who, 'POST', `/api/spaces/${id}/chat`, { text });
+    const act = (who, action, input, id = camp) => ag(who, 'POST', `/api/spaces/${id}/action`, { action, input });
+    const me = async (who) => ok(await ag(who, 'GET', '/api/agent/me'), `${who}'s agent`);
+    const taskOf = async (who, title, id = camp) => { const r = ok(await act(who, 'todo:createTask', { title }, id), `${who}'s agent adds ${title}`); assert.equal(r.ok, true, JSON.stringify(r)); return r.ref; };
+    const put = (who, id, key, value, space = camp) => by(who, 'PUT', `/api/modules/${id}/data/${encodeURIComponent(key)}?scope=space&space=${space}`, { value });
+    const there = async (id, key, space = camp) => ok(await by('admin', 'GET', `/api/modules/${id}/data?scope=space&space=${space}`), 'data').items.find((i) => i.key === key);
+
+    await test('an agent never has more than its person in that space, nor more than the Agent column', async () => {
+      for (const who of ['mia', 'max', 'olga']) ok(await post(who), `${who}'s agent posts while members may`);
+      await column('member', { chat: false, manageTags: false, 'module.todo.edit': false, 'module.vault.add': false });
+      await column('moderator', { chat: true, manageTags: true, 'module.todo.edit': true, 'module.vault.add': true });
+      refused(await post('mia'), 403, CANT, 'a member who may not post: nor may their agent');
+      ok(await post('max'), 'a moderator\'s, where they moderate');
+      refused(await post('max', cove), 403, CANT, 'and not where they are a member');
+      ok(await post('olga', cove), 'an owner\'s');
+      const tag = (who, name, id = camp) => ag(who, 'POST', `/api/spaces/${id}/tags`, { name, from: 'todo' });
+      refused(await tag('mia', 'red'), 403, CANT, 'a tag');
+      refused(await tag('max', 'red', cove), 403, CANT, 'a moderator\'s, elsewhere');
+      refused(await act('mia', 'todo:createTask', { title: 'No' }), 403, null, 'a module\'s write');
+      refused(await act('max', 'todo:createTask', { title: 'No' }, cove), 403, null, 'a moderator\'s, elsewhere');
+      const t = await taskOf('max', 'Pitch the tent');
+      const input = { task: t };
+      refused(await ag('mia', 'POST', `/api/spaces/${camp}/delete-asks`, { object: t }), 403, null, 'an ask to delete where its person may not write');
+      refused(await ag('mia', 'POST', `/api/modules/vault/library?space=${camp}`, {}), 403, CANT, 'a file');
+      assert.notEqual((await ag('max', 'POST', `/api/modules/vault/library?space=${camp}`, {})).json?.error, CANT, 'a moderator\'s passes that check');
+      const mine = (await me('mia')).permissions;
+      assert.ok(!['chat', 'manageTags', 'agentFiles', 'module.todo.agentDeleteDirect'].some((k) => mine.includes(k)), `me says so: ${mine}`);
+      const maxs = (await me('max')).permissions;
+      assert.ok(['chat', 'manageTags', 'agentFiles', 'module.todo.agentDeleteDirect'].every((k) => maxs.includes(k)), `a moderator's has each in one of its spaces: ${maxs}`);
+      // The moderator's tick taken away counts at the next call.
+      ok(await by('admin', 'PATCH', `/api/users/${P.max}/spaces/${camp}`, { permissions: { moderator: false } }), 'no longer a moderator');
+      refused(await post('max'), 403, CANT, 'at once');
+      refused(await act('max', 'todo:deleteTask', input), 403, null, 'nor a delete of what it made');
+      ok(await by('admin', 'PATCH', `/api/users/${P.max}/spaces/${camp}`, { permissions: { moderator: true } }), 'a moderator again');
+      ok(await act('max', 'todo:deleteTask', input), 'deletes what it made');
+      // Reading, too.
+      await column('member', { chatRead: false });
+      refused(await ag('mia', 'GET', `/api/spaces/${camp}/chat`), 403, null, 'reading Chat');
+      await column('member', { chatRead: true, chat: true, 'module.todo.view': false, 'module.todo.edit': true });
+      refused(await ag('mia', 'GET', `/api/modules/todo/data?scope=space&space=${camp}`), 403, null, 'reading a module');
+      await column('member', { 'module.todo.view': true, 'module.vault.add': true });
+      ok(await post('mia'), 'and back');
+      // The column narrows an owner's agent.
+      await column('agent', { chat: false });
+      refused(await post('olga'), 403, CANT, 'an owner\'s agent has the column and no more');
+      await column('agent', { chat: true });
+      for (const [m, u] of [['GET', `/api/spaces/${camp}`], ['PATCH', '/api/settings'], ['GET', '/api/users'], ['DELETE', `/api/spaces/${camp}`], ['PATCH', `/api/spaces/${camp}`]]) refused(await ag('olga', m, u, m === 'GET' ? undefined : {}), 403, CANT, `an owner's agent: ${m} ${u}`);
+      // A person's role changing is followed at once.
+      ok(await by('admin', 'PATCH', `/api/users/${P.olga}`, { role: 'member' }), 'Olga is a member');
+      refused(await ag('olga', 'POST', `/api/spaces/${camp}/tags`, { name: 'blue', from: 'todo' }), 403, CANT, 'her agent is a member\'s');
+      ok(await by('admin', 'PATCH', `/api/users/${P.olga}`, { role: 'owner' }), 'an owner again');
+    });
+
+    await test('a space with agents off refuses every ordinary agent, says so, and gives them back', async () => {
+      const set = (who, agentsOff, id = camp) => by(who, 'PATCH', `/api/spaces/${id}`, { agentsOff });
+      refused(await set('mia', true), 403, 'owners only', 'a member');
+      refused(await set('max', true, cove), 403, 'owners only', 'a moderator of another space');
+      refused(await call(srv, 'PATCH', `/api/spaces/${camp}`, { token: A.max.token, body: { agentsOff: false } }), 403, CANT, 'an agent');
+      for (const bad of ['true', 1, null]) refused(await set('admin', bad), 400, 'agentsOff must be true or false', JSON.stringify(bad));
+      const builder = ok(await by('olga', 'POST', '/api/users', { agent: true, kind: 'setup' }), 'a set-up agent', 201).user.key;
+      const t = await taskOf('tom', 'Wait for it');
+      ok(await put('mia', 'todo', 'task:w1', { id: 'w1', title: 'Wash up', byKey: P.mia, by: 'Mia' }), 'a task');
+      const ask = ok(await ag('mia', 'POST', `/api/spaces/${camp}/delete-asks`, { object: { module: 'todo', kind: 'task', id: 'w1', scope: 'space', space: camp } }), 'an ask', 202).ask;
+      assert.equal(ok(await set('max', true), 'its moderator').space.agentsOff, true);
+      assert.equal(ok(await by('max', 'GET', `/api/spaces/${camp}`), 'Set up').space.agentsOff, true);
+      const OFF = 'Agents are off in this space.';
+      for (const who of ['mia', 'max', 'olga', 'tom']) {
+        for (const [m, u, b] of [['GET', `/api/spaces/${camp}/chat`], ['POST', `/api/spaces/${camp}/chat`, { text: 'x' }], ['GET', `/api/spaces/${camp}/members`], ['GET', `/api/spaces/${camp}/actions`], ['POST', `/api/spaces/${camp}/action`, { action: 'todo:createTask', input: { title: 'x' } }],
+          ['GET', `/api/modules/todo/data?scope=space&space=${camp}`], ['POST', `/api/spaces/${camp}/delete-asks`, {}], ['POST', `/api/modules/vault/library?space=${camp}`, {}], ['GET', `/api/spaces/${camp}/tags`],
+          ['GET', `/api/objects/links?ref=${encodeURIComponent(JSON.stringify(t))}`], ['POST', '/api/objects/resolve', { refs: [t] }]]) refused(await ag(who, m, u, b), 403, OFF, `${who}: ${m} ${u}`);
+        assert.deepEqual((await me(who)).spaces.map((s) => s.name), ['Cove'], `${who}'s agent is told of the other alone`);
+        ok(await post(who, cove), 'and works there');
+      }
+      refused(await act('mia', 'todo:linkTask', { task: t, to: t }, cove), 403, null, 'nor reached from another space');
+      assert.ok(ok(await by('admin', 'GET', `/api/spaces/${camp}`), 'Camp').space.members.includes(A.mia.key), 'its place there stays');
+      const s = await approvalOf(srv, J.mia);
+      assert.deepEqual(s.view.spaces.map((x) => [x.name, x.agentsOff]), [['Camp', true], ['Cove', false]]);
+      refused(await call(srv, 'POST', `/api/oauth/requests/${s.id}/allow`, { cookie: J.mia, body: { form: s.view.form, agent: 'new', spaces: [camp] } }), 403, 'Agents are off in Camp.', 'connecting into it');
+      refused(await by('mia', 'PATCH', `/api/users/${A.mia.key}/spaces/${camp}`, { member: true }), 403, 'Agents are off in Camp.', 'adding to it');
+      refused(await by('mia', 'POST', `/api/users/${A.mia.key}/asks/${ask.id}`, { decision: 'approve', version: 1 }), 409, `${OFF} Answer this when they are on again.`, 'a waiting ask waits');
+      // Someone whose agent is not there learns nothing of it.
+      ok(await by('admin', 'DELETE', `/api/spaces/${camp}/members/${P.ned}`), 'Ned is not in Camp');
+      const neds = ok(await by('ned', 'POST', '/api/users', { agent: true }), 'Ned\'s agent', 201).user.key;
+      A.ned = { key: neds, token: ok(await by('ned', 'POST', `/api/users/${neds}/token`, {}), 'its token', 201).token };
+      refused(await ag('ned', 'GET', `/api/spaces/${camp}/chat`), 404, 'no such space', 'an agent that is not in it');
+      ok(await by('admin', 'PATCH', `/api/spaces/${camp}`, { members: [...ok(await by('admin', 'GET', `/api/spaces/${camp}`), 'Camp').space.members, neds, builder] }), 'an owner adds it');
+      refused(await ag('ned', 'GET', `/api/spaces/${camp}/chat`), 404, 'no such space', 'nor one whose person is not');
+      ok(await set('olga', false), 'on again');
+      assert.ok(!('agentsOff' in ok(await by('admin', 'GET', `/api/spaces/${camp}`), 'Camp').space), 'stored as nothing');
+      ok(await post('mia'), 'and it works again, its place kept');
+      ok(await by('mia', 'POST', `/api/users/${A.mia.key}/asks/${ask.id}`, { decision: 'decline' }), 'and the ask can be answered');
+      refused(await ag('ned', 'GET', `/api/spaces/${camp}/chat`), 404, 'no such space', 'an owner adding it gives it nothing its person has not');
+    });
+
+    await test('a person who leaves a space takes their agent\'s reach, asks and titles with them', async () => {
+      ok(await put('mia', 'todo', 'task:l1', { id: 'l1', title: 'Secret plan', byKey: P.mia, by: 'Mia' }), 'a task');
+      const ref = await taskOf('mia', 'Pack the llama');
+      const ask = ok(await ag('mia', 'POST', `/api/spaces/${camp}/delete-asks`, { object: { module: 'todo', kind: 'task', id: 'l1', scope: 'space', space: camp } }), 'an ask', 202).ask;
+      const titles = async () => [...ok(await by('mia', 'GET', `/api/users/${A.mia.key}/changes`), 'changes').changes, ...ok(await by('mia', 'GET', `/api/users/${A.mia.key}/asks`), 'asks').asks].map((x) => x.title);
+      assert.ok((await titles()).includes('Pack the llama') && (await titles()).includes('Secret plan'), 'she reads them while she is in it');
+      ok(await by('admin', 'DELETE', `/api/spaces/${camp}/members/${P.mia}`), 'Mia is off Camp');
+      for (const u of [`/api/spaces/${camp}/chat`, `/api/spaces/${camp}/members`, `/api/modules/todo/data?scope=space&space=${camp}`]) refused(await ag('mia', 'GET', u), 404, 'no such space', u);
+      assert.deepEqual((await me('mia')).spaces.map((s) => s.name), ['Cove']);
+      assert.ok((await titles()).every((t) => !t), 'nothing of what is there now');
+      assert.equal(ok(await ag('mia', 'GET', `/api/agent/asks/${ask.id}`), 'the ask').ask.state, 'expired');
+      const c = ok(await by('mia', 'GET', `/api/users/${A.mia.key}/changes`), 'changes').changes.find((x) => x.object.id === ref.id);
+      refused(await by('mia', 'POST', `/api/users/${A.mia.key}/changes/${c.id}/undo`, {}), 403, null, 'she undoes nothing there');
+      refused(await by('mia', 'GET', `/api/spaces/${camp}/agent-review`), 403, null, 'nor reads the space\'s list');
+      // Open to every account: she may enter, and is still not in it.
+      ok(await by('admin', 'PATCH', `/api/spaces/${camp}`, { entry: 'accounts' }), 'open to accounts');
+      refused(await ag('mia', 'GET', `/api/spaces/${camp}/chat`), 404, 'no such space', 'a space she could walk into');
+      ok(await by('admin', 'PATCH', `/api/spaces/${camp}`, { entry: 'invited', members: [...ok(await by('admin', 'GET', `/api/spaces/${camp}`), 'Camp').space.members, P.mia] }), 'Mia is back');
+      ok(await post('mia'), 'and so is her agent');
+      ok(await by('admin', 'DELETE', `/api/spaces/${camp}/members/${P.olga}`), 'an owner taken off');
+      refused(await post('olga'), 404, 'no such space', 'an owner\'s agent goes with them too');
+      ok(await by('admin', 'PATCH', `/api/spaces/${camp}`, { members: [...ok(await by('admin', 'GET', `/api/spaces/${camp}`), 'Camp').space.members, P.olga] }), 'back');
+      ok(await by('admin', 'PATCH', `/api/spaces/${camp}`, { closed: true }), 'closed for set up');
+      for (const who of ['mia', 'max', 'olga']) refused(await post(who), 404, 'no such space', `${who}'s agent while it is closed`);
+      ok(await by('admin', 'PATCH', `/api/spaces/${camp}`, { closed: false }), 'open');
+    });
+
+    await test('a person answers their own agent\'s asks and undoes its changes, only what they could do themselves', async () => {
+      const ref = (module, kind, id) => ({ module, kind, id, scope: 'space', space: camp });
+      const ask = async (who, object) => ok(await ag(who, 'POST', `/api/spaces/${camp}/delete-asks`, { object }), `${who}'s agent asks`, 202).ask.id;
+      for (const id of ['a1', 'a2', 'a3']) ok(await put('mia', 'todo', `task:${id}`, { id, title: `Task ${id}`, byKey: P.mia, by: 'Mia' }), id);
+      ok(await put('max', 'polls', 'poll:p1', { id: 'p1', question: 'Lunch?', options: [{ id: 'a', label: 'Yes' }, { id: 'b', label: 'No' }], byKey: P.max, by: 'Max', multi: false, addable: false, closed: false, closesAt: null }), 'Max\'s poll');
+      const hers = await ask('mia', ref('todo', 'task', 'a1'));
+      const his = await ask('max', ref('todo', 'task', 'a2'));
+      const notices = async (who) => ok(await by(who, 'GET', '/api/notifications'), 'the bell');
+      assert.equal((await notices('mia')).asks, 1, 'her bell counts her own agent\'s alone');
+      assert.equal((await notices('mia')).notifications.filter((n) => /asks to delete/.test(n.title)).map((n) => n.href).filter((h) => h.endsWith(`#ask-${hers}`)).length, 1, 'one line');
+      assert.ok(!(await notices('mia')).notifications.some((n) => String(n.href).includes(his)), 'none of Max\'s');
+      assert.ok(!(await notices('tom')).notifications.some((n) => String(n.href).includes(hers)) && (await notices('tom')).asks === 0, 'nor Tom any');
+      const list = async (who) => ok(await by(who, 'GET', `/api/spaces/${camp}/agent-review`), `${who}'s list`);
+      assert.deepEqual((await list('mia')).waiting.map((a) => a.id), [hers]);
+      assert.ok((await list('mia')).done.every((c) => c.agent.key === A.mia.key) && (await list('mia')).done.length > 0);
+      assert.deepEqual((await list('tom')).waiting, []);
+      assert.deepEqual((await list('max')).waiting.map((a) => a.id).sort(), [hers, his].sort(), 'the moderator sees both');
+      ok(await by('admin', 'PATCH', `/api/spaces/${camp}`, { members: [...ok(await by('admin', 'GET', `/api/spaces/${camp}`), 'Camp').space.members, P.ned] }), 'Ned is in Camp');
+      ok(await by('ned', 'DELETE', `/api/users/${A.ned.key}`), 'with no agent');
+      refused(await by('ned', 'GET', `/api/spaces/${camp}/agent-review`), 403, null, 'someone with no agent');
+      const version = (await list('mia')).waiting[0].version;
+      const yes = { decision: 'approve', version };
+      for (const who of ['mia', 'tom']) refused(await by(who, 'POST', `/api/spaces/${camp}/asks/${who === 'mia' ? his : hers}`, yes), 404, 'No such ask.', `${who}, someone else's`);
+      refused(await by('mia', 'POST', `/api/users/${A.max.key}/asks/${his}`, yes), 404, NOT_THERE, 'by his agent');
+      refused(await by('mia', 'POST', `/api/users/${A.mia.key}/asks/${his}`, yes), 404, null, 'his ask by her agent');
+      refused(await ag('mia', 'POST', `/api/spaces/${camp}/asks/${hers}`, yes), 403, CANT, 'the agent answering itself');
+      const done = ok(await by('mia', 'POST', `/api/spaces/${camp}/asks/${hers}`, yes), 'she approves');
+      assert.equal(await there('todo', 'task:a1'), undefined, 'deleted');
+      refused(await by('max', 'POST', `/api/spaces/${camp}/asks/${hers}`, { decision: 'decline' }), 409, null, 'the first answer settles it');
+      refused(await by('tom', 'POST', `/api/spaces/${camp}/changes/${done.change.id}/undo`, {}), 404, null, 'Tom undoes nothing of hers');
+      ok(await by('mia', 'POST', `/api/spaces/${camp}/changes/${done.change.id}/undo`, {}), 'she undoes it');
+      assert.ok(await there('todo', 'task:a1'), 'it is back');
+      const again = await ask('mia', ref('todo', 'task', 'a3'));
+      ok(await by('mia', 'POST', `/api/users/${A.mia.key}/asks/${again}`, { decision: 'approve', version: (await there('todo', 'task:a3')).version }), 'and by the agent\'s own address');
+      // An object she could not delete herself.
+      const poll = await ask('mia', ref('polls', 'poll', 'p1'));
+      const shown = (await list('mia')).waiting.find((a) => a.id === poll);
+      assert.equal(shown.decidable, false, 'she is told she can\'t');
+      refused(await by('mia', 'POST', `/api/spaces/${camp}/asks/${poll}`, { decision: 'approve', version: shown.version }), 403, null, 'someone else\'s poll');
+      assert.ok(await there('polls', 'poll:p1'), 'still there');
+      assert.ok((await list('max')).waiting.some((a) => a.id === poll), 'and still waiting for who may');
+      // Undo of a change: hers, and not Max's.
+      const t = await taskOf('mia', 'Undo me');
+      const m = await taskOf('max', 'Not hers');
+      const change = async (id) => ok(await by('admin', 'GET', `/api/spaces/${camp}/agent-review`), 'all').done.find((c) => c.object.id === id).id;
+      const theirsId = await change(m.id);
+      refused(await by('mia', 'POST', `/api/spaces/${camp}/changes/${theirsId}/undo`, {}), 404, null, 'Max\'s agent\'s');
+      refused(await by('mia', 'POST', `/api/users/${A.mia.key}/changes/${theirsId}/undo`, {}), 404, null, 'the same by her own agent');
+      ok(await by('mia', 'POST', `/api/users/${A.mia.key}/changes/${await change(t.id)}/undo`, {}), 'her own');
+      assert.equal(await there('todo', `task:${t.id}`), undefined);
+      const made = await act('mia', 'polls:createPoll', { question: 'Tea?', options: 'Yes\nNo' });
+      if (made.json?.ok) {
+        refused(await by('mia', 'POST', `/api/users/${A.mia.key}/changes/${await change(made.json.ref.id)}/undo`, {}), 403, null, 'a poll she could not delete');
+        assert.ok(await there('polls', `poll:${made.json.ref.id}`), 'still there');
+      } else assert.fail(`the poll was not made: ${made.text}`);
+    });
+
+    await test('a file shown to an agent and not to its person is hidden from both', async () => {
+      const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+      const add = async (people) => {
+        const r = await fetch(`http://127.0.0.1:${srv.port}/api/modules/vault/library?space=${camp}&name=pic.png&visibility=people&people=${people.join(',')}`, { method: 'POST', headers: { cookie: J.max, 'content-type': 'image/png' }, body: png });
+        const text = await r.text();
+        assert.equal(r.status, 201, text);
+        return { module: 'vault', kind: 'file', id: JSON.parse(text).file.id, scope: 'space', space: camp };
+      };
+      const secret = await add([A.mia.key]);
+      const both = await add([A.mia.key, P.mia]);
+      const r = ok(await ag('mia', 'POST', '/api/objects/resolve', { from: 'todo', refs: [secret, both] }), 'resolved');
+      assert.deepEqual(r.summaries.map((x) => /pic\.png/.test(JSON.stringify(x))), [false, true], JSON.stringify(r));
+    });
+
+    await test('Chat, me and the MCP text say whose agent it is, by the name they have now', async () => {
+      const said = ok(await post('mia', camp, 'signed'), 'a post').message;
+      assert.deepEqual([said.who, said.agent, said.onBehalfOf], ['Claude', true, { key: P.mia, name: 'Mia' }]);
+      ok(await by('mia', 'POST', `/api/spaces/${camp}/chat`, { text: 'mine', onBehalfOf: { key: P.tom, name: 'Tom' }, agent: true }), 'a person\'s');
+      ok(await by('admin', 'PATCH', `/api/users/${P.mia}`, { displayName: 'Mimi' }), 'renamed');
+      ok(await by('mia', 'PATCH', `/api/users/${A.mia.key}`, { displayName: 'Helper' }), 'the agent too');
+      for (const [who, r] of [['Tom', await by('tom', 'GET', `/api/spaces/${camp}/chat`)], ['an agent', await ag('max', 'GET', `/api/spaces/${camp}/chat`)]]) {
+        const { messages } = ok(r, `${who} reads`);
+        const one = messages.find((m) => m.text === 'signed');
+        assert.deepEqual([one.who, one.onBehalfOf], ['Claude', { key: P.mia, name: 'Mimi' }], `${who}: as posted, and the person's name now`);
+        const own = messages.find((m) => m.text === 'mine');
+        assert.ok(!('onBehalfOf' in own) && !('agent' in own), 'never on a person\'s');
+      }
+      assert.deepEqual((await me('mia')).onBehalfOf, { key: P.mia, name: 'Mimi' });
+      const rpc = async (who, method, params = {}) => ok(await ag(who, 'POST', '/mcp', { jsonrpc: '2.0', id: 1, method, params }), method).result;
+      const init = { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'check', version: '1' } };
+      assert.match((await rpc('mia', 'initialize', init)).instructions, /^You act for Mimi\. /);
+      assert.match((await rpc('max', 'initialize', init)).instructions, /^You act for Max\. /);
+      assert.match((await rpc('mia', 'tools/list')).tools.find((x) => x.name === 'me').description, /^You act for Mimi \(onBehalfOf\)\./);
+      assert.ok(!JSON.stringify(await rpc('mia', 'tools/list')).includes('{person}'));
+    });
+
+    await test('an agent waits until its person has agreed to the terms; a set-up agent is as before', async () => {
+      const builder = ok(await by('admin', 'GET', '/api/users'), 'users').users.find((u) => u.kind === 'setup').key;
+      A.builder = { key: builder, token: ok(await by('olga', 'POST', `/api/users/${builder}/token`, {}), 'its token', 201).token };
+      await srv.stop();
+      assert.ok(!fs.readFileSync(path.join(reach, 'chat.json'), 'utf8').includes('onBehalfOf'), 'Chat never stores whose it is with the message');
+      const terms = path.join(base, 'terms.md');
+      fs.writeFileSync(terms, '# Terms\n\nBe kind.\n');
+      srv = await startServer(reach, { ...REACH, TERMS_FILE: terms });
+      const FIRST = 'The person this agent belongs to has to agree to the terms first.';
+      for (const who of ['mia', 'max', 'olga']) for (const [m, u, b] of [['GET', '/api/agent/me'], ['GET', `/api/spaces/${camp}/chat`], ['POST', '/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' }], ['POST', '/api/agreements/accept', {}]]) refused(await ag(who, m, u, b), 403, m === 'POST' && u.endsWith('accept') ? CANT : FIRST, `${who}: ${m} ${u}`);
+      ok(await ag('builder', 'GET', '/api/agent/me'), 'the set-up agent');
+      const { docs } = ok(await by('mia', 'GET', '/api/agreements'), 'the texts');
+      ok(await by('mia', 'POST', '/api/agreements/accept', { versions: Object.fromEntries(docs.map((d) => [d.id, d.version])) }), 'Mia agrees');
+      ok(await ag('mia', 'GET', '/api/agent/me'), 'her agent works');
+      refused(await ag('max', 'GET', '/api/agent/me'), 403, FIRST, 'Max\'s still waits');
+    });
+    await srv.stop();
+  });
 
   await test('hosted: another environment knows nothing of the agent, its token or its person', async () => {
     const hosted = await startServer(path.join(base, 'hosted'), { BASE_DOMAIN: 'localhost', ADMIN_LOGIN: 'boss', ADMIN_PASSWORD: 'host-password-1' });
