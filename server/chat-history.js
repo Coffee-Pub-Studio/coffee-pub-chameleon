@@ -42,6 +42,7 @@ const MAX_TEXT = 1000;
 const MAX_AI_TEXT = 8000;
 const MAX_SUMMARIES = 20;
 const ID_RE = /^[a-f0-9]{12}$/;
+const { cleanWhose } = require('./agent-whose');
 
 const newId = () => crypto.randomBytes(6).toString('hex');
 const cleanText = (text, max = Infinity) => String(text ?? '').replace(/\p{Cc}/gu, (c) => (c === '\n' || c === '\t' ? c : '')).trim().slice(0, max);
@@ -156,6 +157,7 @@ class ChatHistory {
       for (const m of Array.isArray(pub[spaceId]) ? pub[spaceId] : []) {
         if (!m || typeof m !== 'object') continue;
         if ('agent' in m && !postedByAgent(m, null)) delete m.agent; // only ever `true`, on an account's ordinary public message
+        if ('whose' in m) { const whose = m.agent === true ? cleanWhose(m.whose) : null; if (whose) m.whose = whose; else delete m.whose; }
         if (privateIds.has(m.id)) { split = true; continue; } // in both: a change cut short; private wins
         if (isPrivate(m)) { split = true; mine.push(m); privateIds.add(m.id); continue; }
         theirs.push(m);
@@ -296,7 +298,8 @@ class ChatHistory {
   //
   // `agent: true` (plan-agent-access.md, step 5) marks an ordinary public message an agent account posted, so every page
   // labels it "(agent)" whatever its `who` says. Only the chat route sets it, from the account, never from the request.
-  add(spaceId, { by, who, text, visibility, kind, command, module, summaries, replyTo, at, link, prompt, sent, used, numbered, leftOut, cut, attached, agent }) {
+  // `whose` (server/agent-whose.js) is kept with it, for once the account is gone.
+  add(spaceId, { by, who, text, visibility, kind, command, module, summaries, replyTo, at, link, prompt, sent, used, numbered, leftOut, cut, attached, agent, whose }) {
     const ai = kind === 'ai' || command === 'ai';
     const clean = cleanText(text, ai ? MAX_AI_TEXT : MAX_TEXT);
     if (!clean) return null;
@@ -304,7 +307,7 @@ class ChatHistory {
     const message = { id: newId(), at: when, by: String(by || 'guest').slice(0, 40), who: cleanWho(who), text: clean };
     if (visibility === 'private') message.visibility = 'private';
     if (kind === 'command' || kind === 'ai') message.kind = kind;
-    if (agent === true && !kind && visibility !== 'private') message.agent = true;
+    if (agent === true && !kind && visibility !== 'private') { message.agent = true; const kept = cleanWhose(whose); if (kept) message.whose = kept; }
     if (typeof command === 'string' && command) message.command = command.slice(0, 12);
     if (typeof module === 'string' && module) message.module = module.slice(0, 32);
     // The words a module attached to an /ai question, as sent (plan-ai-pictures.md decision 10): private with the question.

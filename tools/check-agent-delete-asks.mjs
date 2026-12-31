@@ -154,7 +154,7 @@ await test('records: one waiting ask an object, the caps, the cooldown after a d
   const add2 = (i, now) => r2.addDeleteAsk({ agent: 'agent001', space: 'camp01', object: object(i), version: 1 }, DELETE_ASK_LIMITS, now);
   for (let i = 0; i < DELETE_ASK_LIMITS.waiting; i += 1) add2(i, t0 + i);
   assert.throws(() => add2(99, t0 + 50), (e) => e.status === 429 && e.message === OVER && e.retrySeconds > 0, 'the eleventh waits');
-  assert.equal(r2.addDeleteAsk({ agent: 'agent002', space: 'camp01', object: object(98), version: 1 }, DELETE_ASK_LIMITS, t0 + 51).state, 'waiting', 'each agent its own cap');
+  assert.equal(r2.addDeleteAsk({ agent: 'agent002', space: 'camp01', object: object(98), version: 1 }, DELETE_ASK_LIMITS, t0 + 51).state, 'waiting', 'another\'s agent its own cap');
   // At most 30 in a day, answered or not.
   for (let i = 0; i < DELETE_ASK_LIMITS.waiting; i += 1) r2.decide(r2.waitingOf('agent001', t0 + 60)[0].id, 'agent001', 'decline', 'owner001', () => {}, t0 + 60);
   for (let i = DELETE_ASK_LIMITS.waiting; i < DELETE_ASK_LIMITS.perDay; i += 1) {
@@ -183,7 +183,7 @@ await test('records: deletes without asking and asks to delete share one count o
   }
   assert.throws(() => r.addDeleteAsk({ agent: 'agent001', space: 'camp01', object: object(200), version: 1 }, DELETE_ASK_LIMITS, t0 + 1000), (e) => e.status === 429 && e.message === OVER && e.retrySeconds > 0, 'no thirty-first ask');
   assert.throws(() => r.directDeletesLeft('agent001', DELETE_ASK_LIMITS, t0 + 1000), (e) => e.status === 429 && e.message === OVER && e.retrySeconds > 0, 'no thirty-first delete');
-  assert.doesNotThrow(() => r.directDeletesLeft('agent002', DELETE_ASK_LIMITS, t0 + 1000), 'each agent its own count');
+  assert.doesNotThrow(() => r.directDeletesLeft('agent002', DELETE_ASK_LIMITS, t0 + 1000), 'another\'s agent its own count');
   assert.doesNotThrow(() => r.directDeletesLeft('agent001', DELETE_ASK_LIMITS, t0 + DAY + 1000), 'a day later there is room');
 });
 
@@ -193,7 +193,7 @@ async function startServer(dataDir) {
   plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these checks always started
   const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, AGENTS_PER_PERSON: '100', TZ: 'UTC', ADMIN_PASSWORD: 'admin-password-1', AGENT_TOKENS: 'true' },
+    env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, AGENTS_PER_PERSON: '100', AGENTS_MADE_PER_HOUR: '100', TZ: 'UTC', ADMIN_PASSWORD: 'admin-password-1', AGENT_TOKENS: 'true' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const server = { child, out: '', port: 0 };

@@ -52,7 +52,7 @@ const { GuestAgreements } = require('./agreements');
 const accessRequestsLib = require('./access-requests');
 const guestDoorLib = require('./guest-door');
 const { Tokens } = require('./tokens');
-const { AgentLog } = require('./agent-log');
+const { AgentLog, readAgentsMadePerHour } = require('./agent-log');
 const { ServerLog } = require('./server-log');
 const { fill: fillWords } = require('./words');
 const { AgentRecords } = require('./agent-records');
@@ -197,9 +197,21 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
   // (the agent-log/ folder), so a token made here is never found in another environment.
   const tokens = new Tokens(dataDir);
   for (const key of store.droppedAgents || []) tokens.revoke(key); // an agent dropped at load leaves no token (store.js)
-  const agentLog = new AgentLog(dataDir, { group: (agent) => store.agentGroup(agent) });
+  const agentLog = new AgentLog(dataDir, { whoseAgent: (key) => store.whoseAgent(key) });
+  // How many agents each person made in the last hour.
+  const agentsMade = new guestDoorLib.NewSessionLimiter(readAgentsMadePerHour(), 3600000);
   // Agents' asks and the undo records of their changes, both kinds (plan-agent-edit-delete.md, "The contract", 4; agent-records.json).
-  const agentRecords = new AgentRecords(dataDir, { log });
+  const agentRecords = new AgentRecords(dataDir, { log, whoseAgent: (key) => store.whoseAgent(key) });
+  // Ends every token and connection of this person's agents, and what waits for an answer: with their own way in (a password, a
+  // personal link). The agents stay, and are connected again. `by`: the key of who did it, null for the server itself.
+  function endAgentsWaysIn(person, by = null) {
+    for (const agent of store.agentsOf(person)) {
+      const connection = tokens.of(agent.key, 'connection');
+      tokens.revoke(agent.key);
+      if (connection) agentLog.write({ agent: connection.user, token: connection.id, event: 'ended', app: connection.app, by, kind: null });
+      agentRecords.expire((a) => a.agent === agent.key);
+    }
+  }
 
   if (admin) {
     const login = admin.login || 'admin';
@@ -230,6 +242,7 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
       const samePassword = auth.checkPassword(password, existing.passwordHash);
       if (existing.role !== 'admin' || !samePassword) {
         store.setServerAdmin(existing.key, samePassword ? undefined : auth.hashPassword(password));
+        if (!samePassword) endAgentsWaysIn(existing.key);
         log(`Admin "${login}" updated from the environment.`);
       }
     } else {
@@ -384,7 +397,7 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
   }
   // `by` is who the line is about (the asker, for a request someone else's page carried out); `carriedBy` is that page's person.
   function noteActivity(module, what, by, scopeKey, carriedBy) {
-    moduleActivity.push({ at: Date.now(), module, what, by: by || null, scope: scopeKey || null, ...(carriedBy && carriedBy !== by ? { carriedBy } : {}) });
+    moduleActivity.push({ at: Date.now(), module, what, by: by || null, scope: scopeKey || null, ...(carriedBy && carriedBy !== by ? { carriedBy } : {}), ...(store.whoseAgent(by) ? { whose: store.whoseAgent(by) } : {}) });
     if (moduleActivity.length > 300) moduleActivity.shift();
     if (!activityTimer) { activityTimer = setTimeout(saveActivity, 5000); if (activityTimer.unref) activityTimer.unref(); }
   }
@@ -429,7 +442,7 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
     store, modules, moduleData, moduleHolds, moduleHooks, chatHistory, attention, facts, visits, tags, comments, moduleLinks, moduleBus, moduleSettings, ai, moduleUploads, vault, pageLinks, bookingPages, bookings,
     geocodeCache, regionCutJobs, moduleLimits, limiter, live, liveEvents, moduleLive, invites, inviteEvents, themeEvents, moduleEvents, chatPictures, chatPosts, chatPreviewsAsked, iconSvgs,
     moduleActivity, noteActivity, saveActivity, externalCalendars, guestAgreements, accessRequests, accessAddresses, guestRegister, guestLimits, newGuestSessions,
-    tokens, agentLog, agentRecords, issuePulls, serverLog,
+    tokens, agentLog, agentRecords, agentsMade, endAgentsWaysIn, issuePulls, serverLog,
   };
 }
 

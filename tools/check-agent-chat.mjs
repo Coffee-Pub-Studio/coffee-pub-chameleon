@@ -513,7 +513,7 @@ try {
     const builder = createContextBuilder({
       store: { userByKey: (k) => accounts[k] || null }, chatHistory: history, moduleLinks: { from: () => [], to: () => [] },
       policy: { sees: () => ({ chat: true }), secrets: () => [], redact: (t) => t, admit: () => ({ ok: false }) },
-      word: (w) => w, listObjects: () => [], agentMark: (key) => (key !== 'gone1234' ? 'Mia\'s agent' : 'agent'), roleWordOf: () => 'member', guestsIn: () => [], serverZone: () => 'UTC',
+      word: (w) => w, listObjects: () => [], agentMark: (m) => (m.by !== 'gone1234' ? 'Mia\'s agent' : 'agent'), roleWordOf: () => 'member', guestsIn: () => [], serverZone: () => 'UTC',
       phaseRule: require(path.join(ROOT, 'public', 'phases.js')), phaseStates: () => ({ measure: 'dates', phases: [] }), canReadChat: () => true,
     });
     const built = builder.build({ user: { key: 'askr1234', displayName: 'Asker' } }, { id: 'sp1', name: 'Camp', members: [], phases: [] }, {

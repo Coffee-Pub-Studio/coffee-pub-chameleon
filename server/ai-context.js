@@ -232,7 +232,7 @@ function createContextBuilder(deps) {
       chat = chatHistory.list(space.id, null).filter((m) => m.visibility !== 'private' && m.text).slice(-MAX_CHAT)
         // An agent's post (plan-agent-access.md, step 5) reads as "<name> (Thomas's agent)", from its account (or, once that is gone,
         // the flag kept on the message), so the AI never takes it for a person's. It is data, as every message is.
-        .map((m) => ({ who: postedByAgent(m) ? `${m.who} (${agentMark(m.by)})` : m.who, text: policy.redact(String(m.text).replace(/[ \t]*\{\{summary:\d+\}\}/g, '').slice(0, MAX_CHAT_TEXT), secretList), at: new Date(m.at).toISOString().slice(0, 16) }));
+        .map((m) => ({ who: postedByAgent(m) ? `${m.who} (${agentMark(m)})` : m.who, text: policy.redact(String(m.text).replace(/[ \t]*\{\{summary:\d+\}\}/g, '').slice(0, MAX_CHAT_TEXT), secretList), at: new Date(m.at).toISOString().slice(0, 16) }));
       while (chat.length && tokensOf(chat) > CHAT_TOKENS) { chat.shift(); note('chat', 'budget'); }
     }
 

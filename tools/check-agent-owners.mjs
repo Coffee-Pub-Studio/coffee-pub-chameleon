@@ -34,8 +34,9 @@ import { plainData } from './lib/plain-data.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
-const { endsWithAgentMark, endsWithPersonsAgentMark } = require(path.join(ROOT, 'server', 'guest-door.js'));
-const { readAgentsPerPerson } = require(path.join(ROOT, 'server', 'agent-log.js'));
+const { endsWithAgentMark, hasPersonsAgentMark } = require(path.join(ROOT, 'server', 'guest-door.js'));
+const { readAgentsPerPerson, readAgentsMadePerHour } = require(path.join(ROOT, 'server', 'agent-log.js'));
+const { AgentRecords } = require(path.join(ROOT, 'server', 'agent-records.js'));
 
 const NOT_THERE = 'no such user';
 const CANT = "An agent can't do that.";
@@ -100,13 +101,72 @@ const refused = (r, status, error, what) => {
   if (error) assert.equal(r.json?.error, error, `${what}: the sentence`);
 };
 
-await test('a name that ends in an agent\'s mark is told however it is written; a person\'s other brackets are not', () => {
+await test('an agent\'s mark in a name is told however it is written; other names are not', () => {
+  const people = () => ['Thomas', 'Bob', 'James Lee', 'bob'];
   for (const name of ["Claude (Thomas's agent)", 'Claude (Thomas’s agent)', 'Claude (Thomasʼs agent)', 'Claude (Thomas`s agent)', 'Claude (Thomas´s agent)', 'Claude (Thomas＇s agent)', "Claude (James' agent)",
-    "Claude (THOMAS'S AGENT)", "Claude（Thomas's agent）", "Claude (Thomas's  agent ) ", "Claude (Thomas's аgent)", "Claude (Thomas's aɡent)", "Claude (Thomas's ag\u00adent)", "Claude (Tho\u200bmas's\u2063 agent)", "Claude (Bob (x)'s agent)", "(Ana's agent)"]) {
-    assert.equal(endsWithPersonsAgentMark(name), true, JSON.stringify(name));
+    "Claude (THOMAS'S AGENT)", "Claude（Thomas's agent）", "Claude (Thomas's  agent ) ", "Claude (Thomas's аgent)", "Claude (Thomas's aɡent)", "Claude (Thomas's ag\u00adent)", "Claude (Tho\u200bmas's\u2063 agent)", "Claude (Bob (x)'s agent)", "(Ana's agent)",
+    // Text after it, no closing bracket, no brackets or others.
+    "X (Bob's agent) 2", "X (Bob's agent", "X - Bob's agent", "X |Bob's agent|", "X /Bob's agent/", "X: Bob's agent", "Bob's agent",
+    // Letters that pass for Latin ones: Greek, Cyrillic, with a stroke, squared.
+    "X (Bob's ag\u0395nt)", "X (Bob's age\u043ft)", "X (Bob's \u2c65gent)", "X (Bob's agen\u0167)", "X (Bob's \u{1f170}gent)", "X (Bob'\u0455 \u0430g\u0435nt)"]) {
+    assert.equal(hasPersonsAgentMark(name), true, JSON.stringify(name));
     assert.equal(endsWithAgentMark(name), true, JSON.stringify(name));
   }
-  for (const name of ['Ana (travel agent)', "Ana's agent", "Ana (Bob's friend)", 'Agent Ana', "Ana (Bob's agent) Lee", 'Ana (agency)']) assert.equal(endsWithAgentMark(name), false, name);
+  for (const name of ['X (Bobs agent)', 'X (Thomas agent)', 'X (Thomass agent)', 'X (James Lees agent)', 'X (the Bobs agent) 2']) assert.equal(hasPersonsAgentMark(name, people), true, `${name}: someone here`);
+  for (const name of ['X (agent)', 'X (agent) 2', 'X (agent', 'X [agent]', 'X (set-up agent) 2']) assert.equal(endsWithAgentMark(name), true, name);
+  for (const name of ['Ana (sales agent)', 'Ana (press agent)', 'Ana (Sports agent)', 'Ana (travel agent)', 'Ana (Zoes agent)', 'Bob (secret agent)', "Ana (Bob's friend)", "Ana (Bob's agency)", 'Agent Ana', 'Thomas Agent', 'Ana (agency)', 'Νίκος', 'Пётр']) {
+    assert.equal(hasPersonsAgentMark(name, people), false, name);
+    assert.equal(endsWithAgentMark(name), false, name);
+  }
+});
+await test('AGENTS_MADE_PER_HOUR: 10 unless a whole number above 0, at most 100', () => {
+  assert.deepEqual([undefined, '3', '101', '0', 'many'].map((v) => { const said = []; return [readAgentsMadePerHour({ AGENTS_MADE_PER_HOUR: v }, (l) => said.push(l)), said.length]; }), [[10, 0], [3, 0], [100, 1], [10, 1], [10, 1]]);
+});
+await test('records: one person\'s never push out another\'s, and an ended ask is kept only so far', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-agent-owners-records-'));
+  try {
+    const hex = (i) => i.toString(16).padStart(16, '0');
+    const now = Date.now();
+    const object = (i) => ({ module: 'todo', kind: 'task', id: `t${i}`, scope: 'space', key: `task:t${i}` });
+    const whose = { ana00001: { name: 'A', person: 'personana', personName: 'Ana' }, bob00001: { name: 'B', person: 'personbob', personName: 'Bob' } };
+    const open = (file) => { fs.writeFileSync(path.join(dir, 'agent-records.json'), JSON.stringify(file)); return new AgentRecords(dir, { log: () => {}, whoseAgent: (k) => whose[k] || null }); };
+    const ask = (i, agent, state, at) => ({ id: hex(i), ask: 'delete', agent, space: 'camp01', object: object(i), version: 1, at, state, ...(state === 'waiting' ? {} : { decidedAt: at }), whose: whose[agent] });
+    const change = (i, agent, at) => ({ id: hex(i), agent, space: 'camp01', change: 'added', object: object(i), versionAfter: 1, at, whose: whose[agent] });
+    // Bob's are the oldest of a full file; Ana, who has the rest, asks and changes once more.
+    const bobs = [0, 1, 2];
+    let r = open({ asks: [], changes: Array.from({ length: 5000 }, (_, i) => change(i, i < 3 ? 'bob00001' : 'ana00001', now - 86400000 + i)) });
+    assert.equal(r.changes.length, 5000, 'a full file is read');
+    r.noteObject({ agent: 'ana00001', space: 'camp01', change: 'added', object: object(9000), versionAfter: 1 }, now);
+    assert.equal(r.changes.length, 5000);
+    assert.deepEqual(bobs.filter((i) => r.changes.some((c) => c.id === hex(i))), bobs, 'Bob\'s changes stay');
+    assert.ok(!r.changes.some((c) => c.id === hex(3)), 'Ana\'s oldest went');
+    const limits = { waiting: 10, perDay: 30, cooldownDays: 7 };
+    r = open({ asks: Array.from({ length: 5000 }, (_, i) => ask(i, i < 3 ? 'bob00001' : 'ana00001', 'expired', now - 5 * 86400000 + i)), changes: [] });
+    r.addDeleteAsk({ agent: 'bob00001', space: 'camp01', object: object(9001), version: 1 }, limits, now);
+    assert.deepEqual([r.asks.length, bobs.every((i) => r.asks.some((a) => a.id === hex(i))), r.asks.some((a) => a.id === hex(3))], [5000, true, false], 'a full file still takes Bob\'s ask, at the cost of Ana\'s oldest ended one');
+    r.addDeleteAsk({ agent: 'ana00001', space: 'camp01', object: object(9002), version: 1 }, limits, now);
+    assert.equal(r.asks.filter((a) => a.agent === 'ana00001' && a.state !== 'waiting').length, 300, 'Ana keeps her newest 300 ended');
+    assert.ok(r.asks.some((a) => a.id === hex(4999)) && bobs.every((i) => r.asks.some((a) => a.id === hex(i))));
+    r = open({ asks: Array.from({ length: 5000 }, (_, i) => ask(i, 'ana00001', 'waiting', now - 1000)), changes: [] });
+    assert.throws(() => r.addDeleteAsk({ agent: 'bob00001', space: 'camp01', object: object(9001), version: 1 }, limits, now), (e) => e.status === 503, 'a waiting ask is never dropped');
+    // Every kind of record says whose it is, over a restart too.
+    whose.setup001 = { name: 'S', kind: 'setup' };
+    r = open({ asks: [], changes: [] });
+    r.noteChange({ agent: 'setup001', space: 'camp01', change: 'made' }, now);
+    r.addAsk({ agent: 'setup001', ask: 'add', space: 'camp01', person: 'personbob' }, 10, now);
+    r = new AgentRecords(dir, { log: () => {} });
+    assert.deepEqual([...r.changes, ...r.asks].map((x) => x.whose), [whose.setup001, whose.setup001]);
+    // One person's agents share the caps; a set-up agent and another person don't.
+    whose.ana00002 = { ...whose.ana00001 };
+    r = open({ asks: [], changes: [] });
+    for (let i = 0; i < 10; i += 1) r.addDeleteAsk({ agent: 'ana00001', space: 'camp01', object: object(i), version: 1 }, limits, now);
+    delete whose.ana00001; // the agent is deleted; what it wrote still says whose it was
+    assert.throws(() => r.addDeleteAsk({ agent: 'ana00002', space: 'camp01', object: object(50), version: 1 }, limits, now), (e) => e.status === 429, 'ten waiting, by any of hers');
+    r.expire((a) => a.agent === 'ana00001');
+    for (let i = 0; i < 20; i += 1) r.noteObject({ agent: 'ana00002', space: 'camp01', change: 'deleted', object: object(100 + i), versionAfter: 1, held: true }, now);
+    assert.throws(() => r.directDeletesLeft('ana00002', limits, now), (e) => e.status === 429, 'thirty a day, by any of hers');
+    assert.doesNotThrow(() => r.directDeletesLeft('bob00001', limits, now));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 await test('AGENTS_PER_PERSON: 5 unless a whole number above 0, at most 100, with one line for what is wrong', () => {
   const read = (v) => { const said = []; return [readAgentsPerPerson(v === undefined ? {} : { AGENTS_PER_PERSON: v }, (l) => said.push(l)), said.length]; };
@@ -127,7 +187,7 @@ async function approvalOf(server, cookie, whole = false, host = undefined) {
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'check-agent-owners-'));
 try {
   const single = path.join(base, 'single');
-  const start = () => startServer(single, { ADMIN_PASSWORD: 'admin-password-1', AGENT_SETUP: 'true', AGENTS_PER_PERSON: '3' });
+  const start = () => startServer(single, { ADMIN_PASSWORD: 'admin-password-1', AGENT_SETUP: 'true', AGENTS_PER_PERSON: '3', AGENTS_MADE_PER_HOUR: '100' });
   let server = await start();
   const C = { admin: await signIn(server, 'admin', 'admin-password-1') };
   const as = (who, method, url, body) => call(server, method, url, { cookie: C[who], body });
@@ -421,8 +481,7 @@ try {
     const line = 'agents: 6 agents that belong to no person here were dropped; people connect their own again.';
     assert.equal(server.out.split(line).length, 2, `said once at the start: ${server.out.slice(0, 600)}`);
     assert.ok(!/orphan0/.test(server.out), 'a count, never a key');
-    const { goneAgents, ...left } = JSON.parse(fs.readFileSync(file, 'utf8'));
-    assert.ok(!/orphan0/.test(JSON.stringify(left)), 'gone from the file at once, a space\'s list too');
+    assert.ok(!/orphan0/.test(fs.readFileSync(file, 'utf8')), 'gone from the file at once, a space\'s list too');
     assert.ok(!fs.readFileSync(path.join(single, 'tokens.json'), 'utf8').includes('orphan01'), 'and its token from tokens.json');
     C.admin = await signIn(server, 'admin', 'admin-password-1');
     const { users } = ok(await as('admin', 'GET', '/api/users'), 'users');
@@ -705,7 +764,7 @@ try {
 
   await test('the independent read: what an agent leaves, who sees it, its name and how long it lasts', async () => {
     const dir = path.join(base, 'review');
-    const env = { ADMIN_PASSWORD: 'admin-password-1', AGENT_SETUP: 'true', AGENT_WRITES_PER_MINUTE: '500', AGENTS_PER_PERSON: '20' };
+    const env = { ADMIN_PASSWORD: 'admin-password-1', AGENT_SETUP: 'true', AGENT_WRITES_PER_MINUTE: '500', AGENTS_PER_PERSON: '20', AGENTS_MADE_PER_HOUR: '100' };
     let srv = await startServer(dir, env);
     const J = { admin: await signIn(srv, 'admin', 'admin-password-1') };
     const P = {};
@@ -901,7 +960,8 @@ try {
         refused(await by('bob', 'PATCH', url, { off: false }), 403, NOT_ON, 'on');
         refused(await by('bob', 'PATCH', url, { off: false, displayName: 'Free' }), 403, NOT_ON, 'with another change');
         refused(await by('bob', 'DELETE', url), 403, NOT_GONE, 'deleted');
-        refused(await by('bob', 'POST', `${url}/token`, {}), 409, 'This agent is turned off. Turn it on first.', 'a new token');
+        refused(await by('bob', 'POST', `${url}/token`, {}), 409, NOT_ON, 'a new token');
+        refused(await by('admin', 'POST', `${url}/token`, {}), 403, NOT_YOUR_TOKEN, 'nor for anyone else');
         refused(await ag(a, 'GET', '/api/agent/me'), 401, INVALID, 'its token');
         await srv.stop(); srv = await startServer(dir, env);
         refused(await by('bob', 'PATCH', url, { off: false }), 403, NOT_ON, 'after a restart');
@@ -974,11 +1034,95 @@ try {
       const { token } = ok(await by('pat', 'POST', `/api/users/${a.key}/token`, {}), 'a new token', 201);
       ok(await ag({ token }, 'GET', '/api/agent/me'), 'works');
     });
+    await test('a personal link an owner makes new or takes away ends the agents\' ways in too; for someone with no password it is their own', async () => {
+      const made = ok(await by('admin', 'POST', '/api/users', { login: 'lin', displayName: 'Lin', passwordless: true }), 'Lin', 201).user;
+      const enter = async (link) => { const r = await call(srv, 'GET', new URL(link).pathname); J.lin = [r.headers['set-cookie'] || []].flat().map((c) => c.split(';')[0]).join('; '); };
+      await enter(made.link);
+      const other = await agentOf('bob', null, 'Bystander2');
+      const a = await agentOf('lin', null);
+      ok(await ag(a, 'GET', '/api/agent/me'), 'works');
+      const next = ok(await by('olga', 'POST', `/api/users/${made.key}/link`, {}), 'a new link').user;
+      refused(await ag(a, 'GET', '/api/agent/me'), 401, INVALID, 'after a new link');
+      await enter(next.link);
+      const { token } = ok(await by('lin', 'POST', `/api/users/${a.key}/token`, {}), 'a new token', 201);
+      ok(await ag({ token }, 'GET', '/api/agent/me'), 'works again');
+      ok(await by('olga', 'DELETE', `/api/users/${made.key}/link`), 'no link');
+      refused(await ag({ token }, 'GET', '/api/agent/me'), 401, INVALID, 'after none');
+      ok(await ag(other, 'GET', '/api/agent/me'), 'someone else\'s goes on');
+    });
+
+    await test('making and deleting agents over and over changes nothing of anyone else\'s, nor the maker\'s own day; deletes and asks are the person\'s', async () => {
+      const MANY = 'You have made as many agents as you may this hour. Try again later.';
+      ok(await by('admin', 'PATCH', '/api/roles/agent', { 'module.todo.agentDeleteDirect': true }), 'deletes without asking');
+      ok(await by('admin', 'PATCH', `/api/spaces/${camp}`, { members: [P.ana, P.mod, P.bob] }), 'Bob in Camp');
+      const v = await agentOf('bob', camp, 'Victim');
+      await task(v, 'BobEvidence');
+      assert.ok(!('whose' in ok(await ag(v, 'POST', `/api/spaces/${camp}/chat`, { text: 'from the victim' }), 'a message').message), 'what is kept is not sent');
+      ok(await by('bob', 'DELETE', `/api/users/${v.key}`), 'deleted');
+      const eve = ok(await by('admin', 'POST', '/api/users', { login: 'eve', displayName: 'Eve', password: 'eve-password-1' }), 'Eve', 201).user.key;
+      J.eve = await signIn(srv, 'eve', 'eve-password-1');
+      ok(await by('admin', 'PATCH', `/api/spaces/${camp}`, { members: [P.ana, P.mod, P.bob, eve] }), 'Eve in Camp');
+      // Thirty deletes a day, whichever of hers makes them.
+      const wipe = async (a) => { let done = 0; for (let i = 0; i < 31; i += 1) { const t = await task(a, `t${i}`); const r = await ag(a, 'POST', `/api/spaces/${camp}/action`, { action: 'todo:deleteTask', input: { task: t } }); if (r.status !== 200 || r.json.ok !== true) break; done += 1; } return done; };
+      const first = await agentOf('eve', camp, 'Culprit');
+      assert.equal(await wipe(first), 30);
+      ok(await by('eve', 'DELETE', `/api/users/${first.key}`), 'deleted');
+      const second = await agentOf('eve', camp, 'Again');
+      assert.equal(await wipe(second), 0, 'made again: none left');
+      const usedBy = async (a) => ok(await ag(a, 'GET', '/api/agent/me'), 'me').limits.writes.usedToday;
+      await srv.stop(); srv = await startServer(dir, env); // a restart reads the day from the log, which leaves out what was over a cap
+      const used = await usedBy(second);
+      assert.ok(used >= 60, String(used));
+      const same = async (what) => {
+        const line = (await review('mod')).done.find((c) => c.title === 'BobEvidence');
+        assert.ok(line && line.text.startsWith("Victim (Bob's agent)") && line.agent.name === 'Victim', `${what}: ${JSON.stringify(line)}`);
+        assert.ok((await review('bob')).done.some((c) => c.title === 'BobEvidence'), `${what}: Bob still sees it`);
+        const said = ok(await by('mod', 'GET', `/api/spaces/${camp}/chat`), 'Chat').messages.find((m) => m.text === 'from the victim');
+        assert.deepEqual([said.agent, said.onBehalfOf, 'whose' in said], [true, { key: P.bob, name: 'Bob' }, false], what);
+        assert.ok(ok(await by('admin', 'GET', `/api/users/${v.key}/agent-log`), `${what}: its log`).entries.length > 0);
+        assert.equal(await usedBy(second), used, `${what}: Eve's day`);
+      };
+      await same('before');
+      let made = 0;
+      for (let turn = 0; made < 501; turn += 1) {
+        assert.ok(turn < 7, `only ${made} made`);
+        await srv.stop(); srv = await startServer(dir, env); // the hour's count starts over with the server, so this is quicker than any hour
+        for (let i = 0; ; i += 1) {
+          assert.ok(i <= 100, 'no more than AGENTS_MADE_PER_HOUR');
+          const r = await by('eve', 'POST', '/api/users', { agent: true, displayName: 'f' });
+          if (r.status === 429) { refused(r, 429, MANY, 'the hour is full'); assert.ok(Number(r.headers['retry-after']) > 0, 'says when'); break; }
+          ok(r, 'made', 201); made += 1;
+          ok(await by('eve', 'DELETE', `/api/users/${r.json.user.key}`), 'deleted');
+        }
+      }
+      const s = await approvalOf(srv, J.eve);
+      refused(await by('eve', 'POST', `/api/oauth/requests/${s.id}/allow`, { form: s.view.form, agent: 'new', spaces: [] }), 429, MANY, 'by the approval page too');
+      ok(await by('bob', 'POST', '/api/users', { agent: true, displayName: 'Mine' }), 'Bob makes his', 201);
+      await same('after 501');
+      ok(await by('admin', 'PATCH', `/api/users/${P.bob}`, { displayName: 'Bobby' }), 'Bob renamed');
+      assert.ok((await review('mod')).done.find((c) => c.title === 'BobEvidence').text.startsWith("Victim (Bobby's agent)"), 'by the name he has now');
+      ok(await by('admin', 'PATCH', `/api/users/${P.bob}`, { displayName: 'Bob' }), 'and back');
+      ok(await by('admin', 'DELETE', `/api/users/${P.bob}`), 'Bob deleted');
+      assert.ok((await review('mod')).done.find((c) => c.title === 'BobEvidence').text.startsWith("Victim (Bob's agent)"), 'and once he is gone');
+    });
+
+    await test('a new ADMIN_PASSWORD ends the admin\'s agents\' tokens, the same one doesn\'t', async () => {
+      const a = await agentOf('admin', null, 'Admins');
+      const other = await agentOf('mod', null, 'Mods');
+      await srv.stop(); srv = await startServer(dir, env);
+      ok(await ag(a, 'GET', '/api/agent/me'), 'the same password');
+      await srv.stop(); srv = await startServer(dir, { ...env, ADMIN_PASSWORD: 'admin-password-2' });
+      refused(await ag(a, 'GET', '/api/agent/me'), 401, INVALID, 'a new one');
+      ok(await ag(other, 'GET', '/api/agent/me'), 'someone else\'s goes on');
+      await srv.stop(); srv = await startServer(dir, { ...env, ADMIN_LOGIN: 'mod', ADMIN_PASSWORD: 'mod-password-1' });
+      ok(await ag(other, 'GET', '/api/agent/me'), 'made the admin with the password they had');
+    });
     await srv.stop();
   });
 
   await test('hosted: another environment knows nothing of the agent, its token or its person', async () => {
-    const hosted = await startServer(path.join(base, 'hosted'), { BASE_DOMAIN: 'localhost', ADMIN_LOGIN: 'boss', ADMIN_PASSWORD: 'host-password-1', AGENT_SETUP: 'true' });
+    const hostEnv = { BASE_DOMAIN: 'localhost', ADMIN_LOGIN: 'boss', ADMIN_PASSWORD: 'host-password-1', AGENT_SETUP: 'true' };
+    let hosted = await startServer(path.join(base, 'hosted'), hostEnv);
     const boss = await signIn(hosted, 'boss', 'host-password-1', 'admin');
     const H = {};
     for (const slug of ['acme', 'beta']) {
@@ -996,7 +1140,7 @@ try {
     refused(await call(hosted, 'GET', `/api/users/${agent.key}`, { host: 'acme', cookie: H.beta.mia }), 401, null, 'beta\'s session at acme');
     // The host admin's stand-in is a person: its own agent, never another's token.
     const own = ok(await call(hosted, 'POST', '/api/users', { host: 'acme', cookie: H.acme.boss, body: { agent: true } }), 'the stand-in\'s', 201).user;
-    ok(await call(hosted, 'POST', `/api/users/${own.key}/token`, { host: 'acme', cookie: H.acme.boss, body: { expires: 'never' } }), 'its token', 201);
+    const bossToken = ok(await call(hosted, 'POST', `/api/users/${own.key}/token`, { host: 'acme', cookie: H.acme.boss, body: { expires: 'never' } }), 'its token', 201).token;
     refused(await call(hosted, 'POST', `/api/users/${agent.key}/token`, { host: 'acme', cookie: H.acme.boss, body: {} }), 403, NOT_YOUR_TOKEN, 'Mia\'s');
     // The default cap, 5.
     for (let i = 1; i < 5; i += 1) ok(await call(hosted, 'POST', '/api/users', { host: 'acme', cookie: H.acme.mia, body: { agent: true } }), `agent ${i + 1}`, 201);
@@ -1021,6 +1165,23 @@ try {
     await plan(seats + 2);
     ok(await beta('owner', 'POST', '/api/users', { agent: true, kind: 'setup' }), 'a seat for a set-up agent', 201);
     assert.equal(await used(), seats + 2, 'which counts');
+    // The host admin's password is ADMIN_PASSWORD: a new one ends the stand-in's agents' tokens, nobody else's.
+    for (const [password, status] of [['host-password-1', 200], ['host-password-2', 401]]) {
+      await hosted.stop();
+      hosted = await startServer(path.join(base, 'hosted'), { ...hostEnv, ADMIN_PASSWORD: password });
+      assert.equal((await call(hosted, 'GET', '/api/agent/me', { host: 'acme', token: bossToken })).status, status, password);
+      ok(await call(hosted, 'GET', '/api/agent/me', { host: 'acme', token: secret }), 'Mia\'s goes on');
+    }
+    // So does taking a host admin away.
+    const chief = await signIn(hosted, 'boss', 'host-password-2', 'admin');
+    const vice = ok(await call(hosted, 'POST', '/api/host/admins', { host: 'admin', cookie: chief, body: { login: 'vice', password: 'vice-password-1' } }), 'a second host admin', 201).admin;
+    const viceAt = await signIn(hosted, 'vice', 'vice-password-1', 'acme');
+    const vices = ok(await call(hosted, 'POST', '/api/users', { host: 'acme', cookie: viceAt, body: { agent: true } }), 'theirs', 201).user;
+    const viceToken = ok(await call(hosted, 'POST', `/api/users/${vices.key}/token`, { host: 'acme', cookie: viceAt, body: {} }), 'its token', 201).token;
+    ok(await call(hosted, 'GET', '/api/agent/me', { host: 'acme', token: viceToken }), 'works');
+    ok(await call(hosted, 'DELETE', `/api/host/admins/${vice.key}`, { host: 'admin', cookie: chief }), 'taken away');
+    refused(await call(hosted, 'GET', '/api/agent/me', { host: 'acme', token: viceToken }), 401, INVALID, 'ended');
+    ok(await call(hosted, 'GET', '/api/agent/me', { host: 'acme', token: secret }), 'Mia\'s still goes on');
     await hosted.stop();
   });
 } catch (err) {

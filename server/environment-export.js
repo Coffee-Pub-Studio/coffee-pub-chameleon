@@ -44,7 +44,7 @@ const LAYOUTS_FILE = 'layouts.json';
 // --- app.json ------------------------------------------------------------------------------------------------------
 
 // The top level of app.json that goes in the copy, and what is left out.
-const APP_FIELDS = ['version', 'migrations', 'template', 'templateHistory', 'templates', 'settings', 'users', 'spaces', 'asides', 'goneAgents'];
+const APP_FIELDS = ['version', 'migrations', 'template', 'templateHistory', 'templates', 'settings', 'users', 'spaces', 'asides'];
 const APP_LEFT_OUT = ['secrets', 'invites'];
 // A person (Store#sanitizeUser). `demo` marks a demo person (server/demo-loader.js): kept, so a demo load in the copy may
 // give them new passwords.

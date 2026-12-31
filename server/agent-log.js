@@ -35,6 +35,10 @@
 // longest lines the gate writes that is under the 8 MB a day's file is read back from (MAX_READ in server/server-log.js;
 // tools/check-agent-limits.mjs measures it). Each read of the log is of one agent's files only.
 //
+// Beside an agent's days, whose.json says whose they are ({ person } or { kind: 'setup' }: keys only), written with its first line
+// and gone with its last day. A person's agents share one day's count (plan-agent-owners.md), so after a restart it is read from
+// every one of theirs that has a day here, the deleted ones too; and an owner can still read a deleted agent's log.
+//
 // The limits, per agent (plan-agent-limits.md): its own numbers if an owner set them (`limits` on its user record), else
 // the server's defaults (AGENT_READS_PER_MINUTE, AGENT_READS_PER_DAY, AGENT_WRITES_PER_MINUTE, AGENT_WRITES_PER_DAY;
 // unset, 60 reads and 20 writes a minute, 3,000 reads and 300 writes a day), each held to the server's ceiling
@@ -55,6 +59,7 @@ const fs = require('fs');
 const path = require('path');
 const net = require('net');
 const { deepFreeze } = require('./deep-freeze');
+const { writePrivate } = require('./private-files');
 const { SETUP_CHANGES, SETUP_ASK_CHANGES, DELETE_ASK_CHANGE } = require('./agent-routes');
 // The day files (reading a file's last 8 MB, the newest-first page, the 30 days' pruning) are the server log's own piece, so
 // both logs keep a day log the same way.
@@ -129,14 +134,18 @@ function readAgentLimits(env = process.env, warn = () => {}) {
 // another whole number above 0, at most 100. `warn(line)` as readAgentLimits'.
 const AGENTS_PER_PERSON_DEFAULT = 5;
 const AGENTS_PER_PERSON_BOUND = 100;
-function readAgentsPerPerson(env = process.env, warn = () => {}) {
-  const given = String(env.AGENTS_PER_PERSON ?? '').trim();
-  if (!given) return AGENTS_PER_PERSON_DEFAULT;
+const readAgentsPerPerson = (env = process.env, warn = () => {}) => readCount('AGENTS_PER_PERSON', AGENTS_PER_PERSON_DEFAULT, AGENTS_PER_PERSON_BOUND, env, warn);
+// How many ordinary agents one person may make in an hour, the deleted ones too (AGENTS_MADE_PER_HOUR): 10 unless `env` says
+// another whole number above 0, at most 100. So deleting one and making it again is bounded.
+const readAgentsMadePerHour = (env = process.env, warn = () => {}) => readCount('AGENTS_MADE_PER_HOUR', 10, 100, env, warn);
+function readCount(name, unset, most, env, warn) {
+  const given = String(env[name] ?? '').trim();
+  if (!given) return unset;
   const n = whole(given, null);
-  if (n === null) { warn('AGENTS_PER_PERSON is not a whole number above 0, so it is ignored.'); return AGENTS_PER_PERSON_DEFAULT; }
-  if (n <= AGENTS_PER_PERSON_BOUND) return n;
-  warn(`AGENTS_PER_PERSON is above the most this server allows (${AGENTS_PER_PERSON_BOUND}), so ${AGENTS_PER_PERSON_BOUND} is used.`);
-  return AGENTS_PER_PERSON_BOUND;
+  if (n === null) { warn(`${name} is not a whole number above 0, so it is ignored.`); return unset; }
+  if (n <= most) return n;
+  warn(`${name} is above the most this server allows (${most}), so ${most} is used.`);
+  return most;
 }
 
 // An agent's own numbers as stored (`limits` on its user record): { reads?: { perMinute?, perDay? }, writes?: {...} },
@@ -298,12 +307,16 @@ function matchRoute(rawPath, patterns) {
 // `id` when it is a safe module id that `isInstalled(id)` says is installed, else null.
 const safeModule = (id, isInstalled) => (typeof id === 'string' && MODULE_RE.test(id) && isInstalled(id) ? id : null);
 
+const WHOSE_FILE = 'whose.json';
+const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
+const cleanFolderWhose = (w) => (w?.kind === 'setup' ? { kind: 'setup' } : typeof w?.person === 'string' && KEY_RE.test(w.person) ? { person: w.person } : null);
+
 class AgentLog {
-  // `group(agent)`: { key, agents } -- whose day an agent's calls count in, and every agent whose log is that day (a person's
-  // agents share one, the deleted ones too, plan-agent-owners.md). Left out: each agent has its own.
-  constructor(dataDir, { now = Date.now, group = (agent) => ({ key: agent, agents: [agent] }) } = {}) {
+  // `whoseAgent(agent key)`: whose it is now (Store#whoseAgent). Left out: each agent has a day of its own.
+  constructor(dataDir, { now = Date.now, whoseAgent = () => null } = {}) {
     this.dir = path.join(dataDir, 'agent-log');
-    this.group = group;
+    this.whoseAgent = whoseAgent;
+    this.whose = new Map(); // agent key -> its whose.json, for every agent with a folder here
     this.now = now;
     this.minute = new Map(); // "<agent or its person>|<kind>" -> call times in the last minute
     this.today = dayOf(this.now());
@@ -326,8 +339,34 @@ class AgentLog {
     try { agents = fs.readdirSync(this.dir); } catch { return; }
     for (const agent of agents) {
       const folder = this.folderOf(agent);
-      if (folder) folder.prune(now, { dropEmpty: true });
+      if (!folder) continue;
+      folder.prune(now, { dropEmpty: true });
+      if (!folder.days().length) { this.whose.delete(agent); fs.rmSync(folder.dir, { recursive: true, force: true }); } else if (!this.whose.has(agent)) {
+        const kept = cleanFolderWhose(readJson(path.join(folder.dir, WHOSE_FILE)));
+        if (kept) this.whose.set(agent, kept);
+      }
     }
+  }
+
+  // Whose day an agent's calls count in, and every agent with a log here whose day that is: its person's, or its own.
+  group(agent) {
+    const key = this.whoseAgent(agent)?.person || this.whose.get(agent)?.person || agent;
+    return { key, agents: key === agent ? [agent] : [...new Set([agent, ...[...this.whose].filter(([, w]) => w.person === key).map(([k]) => k)])] };
+  }
+
+  // Says whose the agent's folder is, once.
+  markWhose(agent) {
+    if (this.whose.has(agent)) return;
+    const kept = cleanFolderWhose(this.whoseAgent(agent));
+    if (!kept) return;
+    writePrivate(path.join(this.dir, agent, WHOSE_FILE), JSON.stringify(kept));
+    this.whose.set(agent, kept);
+  }
+
+  // A deleted agent whose log is still kept: { key, agent: true, kind? }, or null.
+  keptAgent(agent) {
+    const whose = this.whose.get(agent);
+    return whose ? { key: agent, agent: true, ...(whose.kind ? { kind: whose.kind } : {}) } : null;
   }
 
   roll(now) {
@@ -465,6 +504,7 @@ class AgentLog {
     if (!line.agent || !KEY_RE.test(line.agent)) return;
     try {
       this.folderOf(line.agent).append(dayOf(now), line);
+      this.markWhose(line.agent);
     } catch (err) {
       console.error(`The agents' log could not be written: ${err.message}`);
       storageLine({ file: this.folderOf(line.agent).dir, reason: writeReason(err), err, level: 'error', who: line.agent });
@@ -493,4 +533,4 @@ class AgentLog {
   }
 }
 
-module.exports = { AgentLog, AGENT_LIMITS, AGENT_LIMIT_BOUND, readAgentLimits, readAgentsPerPerson, cleanAgentLimits, agentLimitsOf, changeAgentLimits, EVENTS, routeTrie, refusedRoute, matchRoute, safeModule };
+module.exports = { AgentLog, AGENT_LIMITS, AGENT_LIMIT_BOUND, readAgentLimits, readAgentsPerPerson, readAgentsMadePerHour, cleanAgentLimits, agentLimitsOf, changeAgentLimits, EVENTS, routeTrie, refusedRoute, matchRoute, safeModule };
