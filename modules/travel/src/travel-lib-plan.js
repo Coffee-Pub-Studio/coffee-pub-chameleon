@@ -70,11 +70,17 @@
       try { return host.util.phaseTimeline({ today: ymd(new Date()), ...(phaseNow || {}) }) || []; } catch (err) { return []; }
     };
     const heldNow = typeof host.space === 'function' ? host.space() : null;
-    let phaseSeen = heldNow ? JSON.stringify([heldNow.phases || {}, heldNow.createdAt || null]) : null; // the hello's dates
+    // What a redraw depends on: the dates and the day the space began, and the set itself (ids, words, colours, the main phase, the measure).
+    // An empty set is a value too, so hiding the phases and showing them again each redraw the days.
+    const phaseSignature = (here) => JSON.stringify([
+      (here && here.phases) || {}, (here && here.createdAt) || null,
+      templatePhases().map((p) => [p.id, p.label, p.color || null, Boolean(p.main), Boolean(p.skipped)]), templatePhases().measure || 'dates',
+    ]);
+    let phaseSeen = heldNow ? phaseSignature(heldNow) : null; // the hello's
     function refreshPhases() {
       const here = typeof host.space === 'function' ? host.space() : null;
-      if (!here || !templatePhases().length) return false;
-      const next = JSON.stringify([here.phases || {}, here.createdAt || null]);
+      if (!here) return false;
+      const next = phaseSignature(here);
       if (next === phaseSeen) return false;
       phaseSeen = next;
       phaseNow = { dates: here.phases || {}, created: here.createdAt };

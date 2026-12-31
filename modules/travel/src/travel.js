@@ -2309,7 +2309,9 @@
       // "Unscheduled" is the default phase: first, for an object with no phase of its own. Not a phase of the plan. Its group has no
       // heading of its own, alone or beside phases: the area's own "Unscheduled" above it already says it, and the phases' groups
       // follow with theirs.
-      const groups = [{ id: null, label: 'Unscheduled' }, ...bands].map((p) => ({ p, mine: items.filter((item) => phaseOf(item, bands) === p.id) })).filter((g) => g.mine.length);
+      // A phase the entry names that has left the set keeps a group of its own, worded as the form words it ("Booking (removed)").
+      const gone = [...new Set(items.map((i) => i.phase).filter((id) => id && !bands.some((b) => b.id === id)))].map((id) => ({ id, label: ((host.util.phaseChoices(id) || []).find((c) => c.id === id) || {}).label || 'A phase that is gone' }));
+      const groups = [{ id: null, label: 'Unscheduled' }, ...bands, ...gone].map((p) => ({ p, mine: items.filter((item) => (phaseOf(item, bands) || (gone.some((g) => g.id === item.phase) ? item.phase : null)) === p.id) })).filter((g) => g.mine.length);
       for (const { p, mine } of groups) {
         const group = clone('tpl-undated-group');
         fill(group, { label: p.label });
@@ -3565,16 +3567,19 @@
   function fillPhaseSelect(item) {
     const select = $('f-phase');
     if (!select) return;
-    const phases = templatePhases();
+    const held = item && item.phase ? item.phase : '';
+    // The space's own set (host.util.phaseChoices): a phase the entry names always stays ("Booking (removed)" when it has left the set), so
+    // saving never drops it. null (no phases, or hidden): the field is hidden and the entry is saved with the phase it had.
+    const choices = (host.util && typeof host.util.phaseChoices === 'function' ? host.util.phaseChoices(held) : null) || [];
     select.replaceChildren();
     // "Unscheduled" (no phase) is the default choice, and the first.
-    for (const p of [{ id: '', label: 'Unscheduled' }, ...phases]) {
+    for (const p of [{ id: '', label: 'Unscheduled' }, ...choices]) {
       const o = document.createElement('option');
       o.value = p.id;
       o.textContent = p.label;
       select.append(o);
     }
-    select.value = item && item.phase && phases.some((p) => p.id === item.phase) ? item.phase : '';
+    select.value = held && choices.some((p) => p.id === held) ? held : '';
     syncPhaseField();
   }
   function syncPhaseField() {
@@ -3583,6 +3588,7 @@
     const place = parsePlace($('f-date').value);
     const undated = !(place && place.date) && !(place && place.after !== null && place.after !== undefined);
     hide(row, !undated || !templatePhases().length);
+    // An entry with a day still has its phase: it is left alone in the save (the field is hidden), never cleared.
   }
 
   // Either leg of a round trip opens the one editor with both legs; the outbound's fields are the main ones.
