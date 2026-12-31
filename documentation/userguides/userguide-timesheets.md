@@ -11,7 +11,7 @@ module under another name (see [Modules](userguide-modules.md)).
 
 1. On the Modules tab, choose **Install** beside Timesheets under **Available with this server**, then **Approve and
    enable**.
-2. Once enabled it is on in every space, but no template shows its tab yet. A space that has it hidden shows **Timesheets**
+2. Once enabled it is available in every space, but no template shows its tab yet. A space that has it hidden shows **Timesheets**
    in its tabs once someone sets the tabs up (see "Set up" in [Spaces](userguide-spaces.md)).
 3. On the Roles tab, under **Module: Timesheets**, choose who may **See hours**, **Log your own hours** and **Change
    anyone's hours**.

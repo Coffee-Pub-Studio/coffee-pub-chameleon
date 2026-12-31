@@ -2784,7 +2784,7 @@ test('Set up Layouts (plan-shared-workspaces.md, step 3): the owner\'s order and
   assert.match(setup, /return groupHtml\('layouts', 'Tabs in the bar', `/);
   assert.match(setup, /const parts = \[layoutsSectionHtml\(\), sharedSectionHtml\(\)\];/, 'in Layout, which a moderator has too; no First visit (decision 12)');
   // At least one stays on: the hint says so, the last pin on stays on and says why, in the server's words.
-  assert.match(setup, /hintHtml\('Everyone here sees these tabs; keep at least one on\.', 'setup-layouts-hint'\)/);
+  assert.match(setup, /hintHtml\('Everyone here sees these tabs; keep at least one on\. A tab shows here only when Manage has it on\.', 'setup-layouts-hint'\)/);
   assert.match(setup, /const KEEP_ONE = 'Keep at least one workspace on\.';/);
   assert.match(setup, /if \(!on && !rowsNow\(\)\.some\(\(r\) => r\.shown && r\.id !== id\)\) \{\n\s*if \(keep\) keep\.hidden = false;/);
   // Copy one of mine (plan-workspaces.md, decisions 39 and 49): only for those who may make a workspace for everyone, the

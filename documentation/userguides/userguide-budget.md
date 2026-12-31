@@ -5,7 +5,7 @@
 Budget keeps what a space spends: each cost with the amount you expect, the amount you paid, who paid and what it is
 for. It works in any space, not only a trip, so a shared house, a project or a small business can use it. The words here
 are the defaults; an environment may show the module under another name (see [Modules](userguide-modules.md)). Once an
-owner has installed and turned on Budget in Manage, it is on in every space.
+owner has installed and turned on Budget in Manage, it is available in every space.
 
 **Who can:** anyone whose role has **See the budget** reads it, and anyone with **Add and change costs** adds and
 changes costs. Members and moderators have both by default; guests have neither. Anyone with **Add and change costs**
