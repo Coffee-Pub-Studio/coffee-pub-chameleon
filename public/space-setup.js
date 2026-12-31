@@ -752,8 +752,8 @@ export function createSpaceSetup(deps) {
   // least one shown; its sentence is said where Save says what it refused.
   function layoutsSectionHtml() {
     return groupHtml('layouts', 'Tabs in the bar', `
-        ${hintHtml('Everyone here sees these tabs; keep at least one on. A tab shows here only when Manage has it on.', 'setup-layouts-hint')}
-        ${moreHtml(`<p>Pin a workspace to show it as a tab for everyone in this ${esc(spaceWord())}. ${esc(word('guest', { many: true, cap: true }))} open on the first shared one.</p><p>Nobody can hide a pinned tab for themselves.</p>`)}
+        ${hintHtml('Everyone here sees these tabs; keep at least one on.', 'setup-layouts-hint')}
+        ${moreHtml(`<p>Pin a workspace to show it as a tab for everyone in this ${esc(spaceWord())}. ${esc(word('guest', { many: true, cap: true }))} open on the first shared one.</p><p>Nobody can hide a pinned tab for themselves.</p><p>A tab shows here only when Manage has it on.</p>`)}
         <ul class="setup-layout-rows" id="setup-layout-rows" aria-labelledby="setup-layouts-heading" aria-describedby="setup-layouts-hint"></ul>
         ${hintHtml(KEEP_ONE, 'setup-layouts-keep', { hidden: true })}
         <p class="visually-hidden" id="setup-layouts-live" role="status" aria-live="polite"></p>
