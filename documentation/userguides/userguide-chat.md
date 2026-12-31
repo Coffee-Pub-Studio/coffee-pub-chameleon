@@ -19,7 +19,7 @@ Who can use it: anyone allowed to send messages in the space (set per role on th
 - **The time** is beside the name, on the first message of a run. The others show their own time when you hover over them. **More** has the full date and time at the top.
 - **Reply and More** appear when you hover over a message or move to it with the keyboard. On a touch screen, tap a message once to show them; each is 44px tall. Tap another message, and the first one's buttons go.
 - **Wide chat.** The messages keep to 680px, in the middle. In a narrow chat the face moves up beside the name and the words take the whole width.
-- **There are no reactions** on a message.
+- **React to a message.** Open **More** on a message, then **React**, and pick one. A reaction shows under the message with a count; press it to add yours or take it off. You can give a message 5 reactions at most.
 
 ## Commands
 
