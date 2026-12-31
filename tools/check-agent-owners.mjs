@@ -1182,6 +1182,15 @@ try {
       await ended(own, 'the link taken away');
       J.oz = await signIn(srv, 'oz', 'oz-password-2');
       own = await fresh();
+      // No longer an owner (Thomas, 2026-12-31): what they made ends the same way; a change that leaves them an owner does not.
+      ok(await by('olga', 'PATCH', `/api/users/${oz}`, { role: 'owner' }), 'still an owner');
+      for (const x of own) ok(await uses(x), 'owner to owner ends nothing');
+      ok(await by('olga', 'PATCH', `/api/users/${oz}`, { role: 'member' }), 'a member now');
+      await ended(own, 'changed to a member');
+      ok(await by('olga', 'PATCH', `/api/users/${oz}`, { role: 'owner' }), 'an owner again');
+      J.oz = await signIn(srv, 'oz', 'oz-password-2');
+      own = await fresh();
+      for (const x of own) ok(await uses(x), 'connected again by an owner');
       ok(await by('olga', 'DELETE', `/api/users/${oz}`), 'Oz goes');
       await ended(own, 'the account gone');
       // Any owner connects it again. A record from before this has no maker, and is left; one with a made-up maker is not read.

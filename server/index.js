@@ -7071,7 +7071,13 @@ app.patch('/api/users/:key', requireManagerOf, (req, res) => {
   const managed = hasOwnerRights(store.userByKey(req.params.key));
   let user = store.updateUser(req.params.key, patch);
   // Someone who stops being an owner keeps their agents, whose tokens and sign-ins then last no longer than a member's may.
-  if (managed && !hasOwnerRights(user)) for (const a of store.agentsOf(user.key)) currentEnvironment().tokens.capLife(a.key, MEMBER_LIFETIME);
+  if (managed && !hasOwnerRights(user)) {
+    for (const a of store.agentsOf(user.key)) currentEnvironment().tokens.capLife(a.key, MEMBER_LIFETIME);
+    // The set-up agents' tokens and connections they made end too (plan-agent-owners.md, decision 23; Thomas, 2026-12-31): the
+    // set-up agent stays, and any owner connects it again. Other makers' credentials go on.
+    currentEnvironment().endSetupWaysIn(user.key, self.key);
+    endAgentAsks();
+  }
   // A password set here ends the ways in of that person's agents too, as it signs the person out: they connect them again.
   if (password !== undefined && !user.agent) endWaysIn(user, self);
   if (role !== undefined) tellAdded(addedNotices.roleChanged({ person: user.key, space: null, from: roleBefore, to: user.role, by: self.key, byName: addedByName(self), environmentName: store.settings.environmentName, userByKey: addedUsers }));
