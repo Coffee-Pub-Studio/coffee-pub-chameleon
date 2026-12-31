@@ -2,11 +2,11 @@
 /*
  * check-leave-space.mjs -- leaving a space (documentation/plans/plan-access-bundle.md, step 8 and decision 7):
  * DELETE /api/spaces/:id/members/:key for a person's own key. Real servers on throwaway data folders:
- *   1. one environment, asked as an owner, members, an outsider, a door guest, a link guest, an agent, the access key and
+ *   1. one environment, asked as an owner, members, an outsider, a door guest, a link guest, an agent, a set-up agent, the access key and
  *      signed out: only yourself, only a space you joined on your own (never one an owner added you to or approved you
  *      for), still after it went invited-only or closed; someone else's key and a space you are not told of say nothing;
  *      the last owner stays an owner; `joined` and the calendar address end with the membership, so an owner's later add
- *      is not leavable; the open page is told (`removed`, 'left'), taken off the call and gone from the register.
+ *      is not leavable, and so does the moderator tick; the open page is told (`removed`, 'left'), taken off the call and gone from the register.
  *   2. a hosted server (BASE_DOMAIN=localhost) with two environments: a session of one does nothing at the other.
  * A small stand-in answers the call service (LiveKit); no network beyond localhost.
  */
@@ -115,7 +115,7 @@ const until = async (what, fn) => {
 let server = null;
 try {
   const dataDir = path.join(base, 'one');
-  const env = { ADMIN_PASSWORD: 'testpass1234', ENABLE_GUEST_DOOR: 'true', AGENT_TOKENS: 'true' };
+  const env = { ADMIN_PASSWORD: 'testpass1234', ENABLE_GUEST_DOOR: 'true', AGENT_TOKENS: 'true', AGENT_SETUP: 'true' };
   server = await startServer(dataDir, env);
   const signIn = async (login, password = 'memberpass1234') => {
     const r = await call(server, 'POST', '/api/login', { body: { login, password } });
@@ -232,6 +232,28 @@ try {
     assert.equal((await leave('otto', open)).status, 200);
   });
 
+  await test('a moderator who left or was taken off (either way) and joins again is not a moderator', async () => {
+    const id = await make('Ticked', 'accounts', []);
+    for (const [how, off] of [
+      ['left', () => leave('sam', id)],
+      ['an owner DELETE', () => call(server, 'DELETE', `/api/spaces/${id}/members/${K.sam}`, { token: T.olive })],
+      ['an owner PATCH', () => call(server, 'PATCH', `/api/spaces/${id}`, { token: T.olive, body: { members: [] } })],
+    ]) {
+      await join('sam', id);
+      assert.equal((await call(server, 'PATCH', `/api/users/${K.sam}/spaces/${id}`, { token: admin, body: { permissions: { moderator: true } } })).status, 200);
+      assert.equal((await call(server, 'GET', `/api/spaces/${id}`, { token: T.sam })).status, 200, `${how}: a moderator opens Set up`);
+      await patch(id, { members: [K.sam, K.mia] });
+      assert.equal((await mine('sam'))[id].permissions.moderator, true, `${how}: an owner's change to others leaves the tick`);
+      const gone = await off();
+      assert.equal(gone.status, 200, `${how}: ${gone.text}`);
+      assert.equal(stored().users.find((u) => u.key === K.sam).spaces[id].permissions.moderator, false, `${how}: not stored`);
+      await join('sam', id);
+      assert.equal((await mine('sam'))[id].permissions.moderator, false, `${how}: back in, not ticked`);
+      assert.equal((await call(server, 'GET', `/api/spaces/${id}`, { token: T.sam })).status, 403, `${how}: no Set up`);
+      await patch(id, { members: [] });
+    }
+  });
+
   await test('gone invited-only, or closed for set up: people stay, and may still leave; there is no way back in', async () => {
     const id = await make('Shuts', 'accounts', []);
     await join('otto', id);
@@ -294,21 +316,26 @@ try {
     assert.equal((await leave('zed', doors)).status, 200);
   });
 
-  await test('an agent cannot leave, nor take anyone off', async () => {
-    assert.equal((await call(server, 'PATCH', '/api/settings', { token: admin, body: { agents: true } })).status, 200);
-    const made = await call(server, 'POST', '/api/users', { token: admin, body: { agent: true } });
-    assert.equal(made.status, 201, made.text);
-    const agent = made.json.user.key;
-    const tok = await call(server, 'POST', `/api/users/${agent}/token`, { token: admin });
-    assert.equal(tok.status, 201, tok.text);
-    await patch(open, { members: [K.mia, agent] });
-    for (const key of [agent, K.mia]) {
-      const r = await call(server, 'DELETE', `/api/spaces/${open}/members/${key}`, { token: tok.json.token });
-      assert.equal(r.status, 403, r.text);
-      assert.equal(r.json.error, 'An agent can\'t do that.');
+  await test('an agent and a set-up agent cannot leave, nor take anyone off', async () => {
+    assert.equal((await call(server, 'PATCH', '/api/settings', { token: admin, body: { agents: true, setupAgents: true } })).status, 200);
+    for (const kind of [undefined, 'setup']) {
+      const made = await call(server, 'POST', '/api/users', { token: admin, body: { agent: true, ...(kind ? { kind } : {}) } });
+      assert.equal(made.status, 201, made.text);
+      assert.equal(made.json.user.kind, kind);
+      const agent = made.json.user.key;
+      const tok = await call(server, 'POST', `/api/users/${agent}/token`, { token: admin });
+      assert.equal(tok.status, 201, tok.text);
+      assert.equal((await call(server, 'GET', '/api/agent/me', { token: tok.json.token })).status, 200, 'the token works where an agent may go');
+      await patch(open, { members: [K.mia, agent] });
+      const before = await membersOf(open);
+      for (const key of [agent, K.mia]) {
+        const r = await call(server, 'DELETE', `/api/spaces/${open}/members/${key}`, { token: tok.json.token });
+        assert.equal(r.status, 403, r.text);
+        assert.match(r.json.error, /^An? (set-up )?agent can't do that\.$/);
+      }
+      assert.deepEqual(await membersOf(open), before);
+      await patch(open, { members: [K.mia] });
     }
-    assert.deepEqual((await membersOf(open)).sort(), [K.mia, agent].sort());
-    await patch(open, { members: [K.mia] });
   });
 
   await test('the open page: told `removed` (left), taken off the call, gone from the register; another person\'s stays', async () => {
@@ -339,6 +366,26 @@ try {
     assert.equal(back.events.some((e) => e.type === 'removed'), false);
     back.close();
     assert.equal((await leave('otto', open)).status, 200);
+  });
+
+  await test('the call service is asked to take them off whatever the page said: onCall false, the stream dropped, never opened', async () => {
+    const removed = () => callAsked.filter((c) => c.method === 'RemoveParticipant');
+    for (const how of ['onCall false', 'dropped', 'never opened']) {
+      await join('otto', open);
+      let o = null;
+      if (how !== 'never opened') {
+        o = openLive(server, open, T.otto);
+        const { stream } = await o.ready;
+        const said = await call(server, 'PATCH', `/api/spaces/${open}/presence`, { token: T.otto, body: { stream, onCall: how === 'dropped' } });
+        assert.equal(said.status, 200, said.text);
+        if (how === 'dropped') { o.close(); await new Promise((r) => setTimeout(r, 200)); }
+      }
+      callAsked.length = 0;
+      assert.equal((await leave('otto', open)).status, 200, how);
+      await until(`${how}: asked`, () => removed().length === 1);
+      assert.ok(removed()[0].body.includes(K.otto), `${how}: him, and only him`);
+      o?.close();
+    }
   });
 
   await test('nobody else is told how a person came in; owners are', async () => {

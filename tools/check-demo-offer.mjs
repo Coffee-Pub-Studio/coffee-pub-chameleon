@@ -192,10 +192,9 @@ try {
   assert.equal(fine.status, 200, fine.text);
   assert.ok(fine.json.turnedOn.some((m) => m.id === 'maps'), 'a demo space moderator may be loaded, and the ticked module came on');
 
-  // A tick left on a space the person was taken out of still counts: refused before any change.
+  // Taken out of the real space, her tick there ended with the membership: nothing is left to refuse, and the load goes through.
   const zOwner = await ownerOf('zeta');
   const zKey = (await call('GET', 'zeta', '/api/me', undefined, zOwner)).json.user.key;
-  const zBefore = await onIds('zeta');
   const zmia = await call('POST', 'zeta', '/api/users', { login: 'mia', displayName: 'Mia Alvarez', role: 'member', password: OWNER_PASSWORD, demo: true }, zOwner);
   assert.ok(zmia.status < 300, zmia.text);
   const open = await call('POST', 'zeta', '/api/spaces', { name: 'Open Trip', description: 'Mine.', members: [zmia.json.user.key, zKey], starter: false }, zOwner);
@@ -205,10 +204,11 @@ try {
   assert.equal((await call('PATCH', 'zeta', `/api/users/${zmia.json.user.key}/spaces/${openId}`, { permissions: { moderator: true } }, zOwner)).status, 200);
   assert.equal((await call('DELETE', 'zeta', `/api/spaces/${openId}/members/${zmia.json.user.key}`, undefined, zOwner)).status, 200, 'she is taken out of the space');
   const left = await ask('zeta', { demo: 'travel', modules: ['todo'] });
-  assert.equal(left.status, 409, left.text);
-  assert.equal(left.json.error, 'The demo person "mia" was a moderator of "Open Trip", a real trip, so the demo is not loaded. Take away their moderator tick there, or remove the account first.');
-  await unchanged('zeta', zBefore, 'a tick on a space she left');
-  assert.equal((await call('POST', 'zeta', '/api/login', { login: 'mia', password: OWNER_PASSWORD })).status, 200, 'her password was not changed');
+  assert.equal(left.status, 200, left.text);
+  assert.ok(left.json.turnedOn.some((m) => m.id === 'todo'), 'the ticked module came on');
+  const zAgain = (await call('PATCH', 'zeta', `/api/spaces/${openId}`, { members: [zmia.json.user.key, zKey] }, zOwner));
+  assert.equal(zAgain.status, 200, zAgain.text);
+  assert.equal((await call('GET', 'zeta', `/api/users/${zmia.json.user.key}`, undefined, zOwner)).json.user.spaces[openId].permissions.moderator, false, 'added again, she is not its moderator');
 
   // A member limit smaller than the demo needs: refused before a module comes on or an account is made.
   const tBefore = await onIds('theta');

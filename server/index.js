@@ -8562,9 +8562,9 @@ function leaveRefusal(req) {
 // came straight back.
 function endPresenceOf(key, spaceId) {
   const open = live.openFor(key, spaceId);
-  if (callService && open.some((e) => e.onCall)) {
-    callService.removeParticipant(callName(spaceId), key).catch((err) => console.error(`Removing ${key} from the call failed: ${err.message}`));
-  }
+  // Asked whatever the page said: `onCall` is its own word, and its stream may have dropped while the call goes on. A 404 is
+  // the call service saying they are not on the call.
+  if (callService) callService.removeParticipant(callName(spaceId), key).catch((err) => { if (err.status !== 404) console.error(`Removing ${key} from the call failed: ${err.message}`); });
   if (open.length) tellLive(key, spaceId, { type: 'removed', reason: 'left' });
   live.leave(key, spaceId);
   tellLivePresence([spaceId]);
