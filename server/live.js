@@ -107,10 +107,14 @@ class LiveRegister {
   // They join the call of `space` now (POST /api/call/join): newer than any call of theirs before it. A kick from it kept
   // for a page that was reconnecting is over with that.
   joined(who, space) {
+    this.noteJoin(who, space);
+    this.held = this.held.filter((h) => !(h.who === who && h.space === space && h.data.type === 'call-ended'));
+  }
+
+  noteJoin(who, space) {
     this.order += 1;
     if (!this.joins.has(who)) this.joins.set(who, new Map());
     this.joins.get(who).set(space, this.order);
-    this.held = this.held.filter((h) => !(h.who === who && h.space === space && h.data.type === 'call-ended'));
   }
 
   // Whether another call they are on was joined after the one of `space`.
@@ -151,7 +155,7 @@ class LiveRegister {
     let changed = false;
     if (typeof patch.onCall === 'boolean') {
       // The first word of a call nobody asked to join, or a page going straight from one call to another: a join.
-      if (patch.onCall && (!this.joins.get(who)?.has(space) || targets.some((e) => e.callSpace && e.callSpace !== space))) this.joined(who, space);
+      if (patch.onCall && (!this.joins.get(who)?.has(space) || targets.some((e) => e.callSpace && e.callSpace !== space))) this.noteJoin(who, space);
       for (const e of targets) {
         if ((e.callSpace === space) !== patch.onCall) changed = true;
         if (patch.onCall) e.callSpace = space;

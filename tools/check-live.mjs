@@ -220,6 +220,12 @@ const same = (a, b, msg) => { assert.deepEqual(a, b, msg); n += 1; };
     reg.set('mo', 'tower', { onCall: true }, woken);
     ok(!reg.joinedLaterElsewhere('mo', 'tower'), 'a page going straight from one call to another joins it');
     reg.close(woken); reg.close(phone);
+    reg.hold('mo', 'tower', { type: 'call-ended' });
+    reg.joins.clear(); // as when they were gone from the site a while
+    const late = reg.open({ who: 'mo', name: 'Mo', space: 'keep' });
+    reg.set('mo', 'tower', { onCall: true }, late);
+    same(reg.takeHeld('mo', 'tower').length, 1, 'only asking to join lets a kept kick go, not the page\'s word');
+    reg.close(late);
     t += 80000;
     reg.sweep();
     same([reg.joins.size, reg.droppedCalls('mo')], [0, []], 'off the site: nothing of it is kept');
