@@ -542,7 +542,7 @@
    (the Planner's "How you get there"). Source: public/design-system/proposed-tabs.css, without the .ds-proposed prefix.
    Wrappers: .sdk-tabs (a strip; scrolls sideways), + .sdk-tabs-bar (on the header bar: never scrolls, folds into the bar's
    "..."), + .sdk-tabs-small (30px). The product's own wrapper names are the same component: .tb-tabs (joined, small: the
-   Design System page's own switches), .layout-tabs (bar, small) and .subtabs (a strip; small in a page bar).
+   Design System page's own switches), .layout-tabs (bar, small) and .subtabs (a strip; small in a page's heading).
    Tabs: .sdk-tab, or the product's .tb-tab .subtab and, in a wrapper only, .core-link; parts .sdk-tab-glyph, .sdk-tab-word,
    .sdk-tab-badge, .sdk-tab-dot; .sdk-tab-icon is an icon-only square.
    Selected: aria-selected (a tab list), aria-pressed (a switch), aria-current="page" (a place), or .on / .active.
@@ -574,7 +574,7 @@
   :is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) { --tab-h: var(--tab-h-tap); --tab-icon-dy: 0px; }
 }
 
-/* On the header bar (the top bar, a page bar) the tabs wear the bar's text colours. */
+/* On the header bar (the top bar, the row under it) the tabs wear the bar's text colours. */
 :is(.sdk-tabs-bar, .topbar, .subnav) :is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs),
 :is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs):is(.sdk-tabs-bar, .layout-tabs) {
   --tab-ink: var(--text-bar);
@@ -673,8 +673,7 @@
 }
 
 /* The bar keeps the nav type (--nav-font-*), as the buttons in it do. */
-:is(.sdk-tabs-bar, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link),
-.page-bar :is(.sdk-tabs, .subtabs) > :is(.sdk-tab, .subtab) {
+:is(.sdk-tabs-bar, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link) {
   font-size: var(--nav-font-size, var(--text-13));
   font-weight: var(--nav-font-weight, var(--weight-strong));
   letter-spacing: var(--nav-letter-spacing, normal);
@@ -3507,7 +3506,7 @@ input[type="checkbox"].sdk-switch:checked::before {
   --place-list-w: clamp(168px, 30%, 200px); /* no section name is cut at desktop widths (Thomas, 2026-12-11) */
   --place-label-w: 160px;
   --place-row-h: 36px; /* a row of the side list; 44px on a phone */
-  --place-top: var(--topbar-h); /* the top bar's height; a page that is a place sets it (admin.js, profile.js, host.js) as the bar changes */
+  --place-top: var(--topbar-h); /* the top bar's height; a page that is a place sets it (brand.js renderPageBar, with the page's heading; host.js) as they change */
   --place-body-max: 880px; /* a page's section keeps a readable width, left next to the list (the journey bar's own measure) */
 }
 

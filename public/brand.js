@@ -3,7 +3,6 @@ import { openHostMenu, closeHostMenu } from '/host-menu.js';
 import { mountEnvironmentBanner } from '/environment-banner.js';
 import '/tooltip.js';
 import '/agreement-redirect.js';
-import { topBarTabs } from '/page-tabs.js';
 import { sameSiteNext } from '/next-address.js';
 import { validRef, withRef } from '/error-ref.js';
 import { word, envWord, setWords, setVerbs } from '/words.js';
@@ -11,7 +10,7 @@ import { themeButton, setEnvironmentMode, setAccountMode, themeChanged, watchThe
 import { loadWelcome, hasWelcome, showWelcome } from '/welcome-note.js';
 import { openSpaceAdd } from '/space-add.js';
 import { PLACES_KEY, placeOn, readPlaceChoice } from '/space-nav.js';
-import { profileEntries, seesUpdates, mayMakeSpace, hostConsoleUrl, switcherEntries, switchPick, bellState, destinationTools, pageAnchor, spaceStatusWords } from '/primary-nav.js';
+import { profileEntries, seesUpdates, mayMakeSpace, hostConsoleUrl, switcherEntries, switchPick, bellState, destinationTools, spaceStatusWords } from '/primary-nav.js';
 
 // The words a person reads for each level and role (public/words.js), for every page that already imports from here.
 export { word, envWord, words, fill, applyWords, setWords, setSpaceLook, clearSpaceLook, hasSpaceLook, verb, verbs, setVerbs } from '/words.js';
@@ -171,13 +170,9 @@ export async function loadBranding() {
   setWords(b.words); // every data-word and data-fill on the page, and word() from here on
   refreshWords();
   clockHour12 = b.clock !== '24'; // the times in the bell's list (modules read the setting through host.locale())
-  qsa('[data-brand="environmentName"]').forEach((el) => (el.textContent = b.environmentName));
-  qsa('[data-brand="home-icon"]').forEach((el) => {
-    el.className = `${iconClasses(b.homeIcon || 'couch')} fa-fw`;
-    el.dataset.iconId = b.homeIcon || 'couch';
-  });
-  // The top bar's logo box always holds the logo image: the environment's own when it set one, else the product's mark (the
-  // img[data-brand="icon"] pass below), in the variant for the mode showing (Thomas, 2026-11-19).
+  paintBrand(b);
+  // Within the space page the bar is that page's, so a new name or logo saved here (Manage) is painted there too.
+  if (withinSpacePage()) try { window.parent.appPaintBrand?.(b); } catch { /* another origin's frame */ }
   document.querySelectorAll('[data-brand="loginText"]').forEach((el) => (el.textContent = b.loginText));
   document.querySelectorAll('[data-brand="productName"]').forEach((el) => (el.textContent = product));
   document.querySelectorAll('[data-brand="version"]').forEach((el) => (el.textContent = b.version || ''));
@@ -192,18 +187,6 @@ export async function loadBranding() {
     document.head.appendChild(icon);
   }
   icon.href = `/img/site/icon?v=${Date.now()}`;
-  // The environment's own icon where it set one, for the mode showing (siteIconSrc); else the product's mark, likewise.
-  siteIcons = { dark: Boolean(b.hasIconDark), stamp: String(Date.now()) };
-  document.querySelectorAll('img[data-brand="icon"]').forEach((el) => {
-    if (b.hasIcon) {
-      delete el.dataset.productMark;
-      el.dataset.siteIcon = b.hasIconDark ? 'dark' : ''; // "dark": it has a dark one too (space.js hands that to an overlay)
-    } else {
-      delete el.dataset.siteIcon;
-      el.dataset.productMark = '';
-    }
-  });
-  paintProductMarks();
   paintStudio(b.studio);
   // The phone's home-screen icon (Safari reads a PNG only): the environment's own, else the mark on its cream square.
   document.querySelectorAll('link[rel="apple-touch-icon"]').forEach((link) => (link.href = b.hasIcon ? icon.href : APPLE_TOUCH_ICON));
@@ -223,6 +206,29 @@ export async function loadBranding() {
   }
   return b;
 }
+
+// The environment's name and logo, wherever this page draws them (the top bar's branding, the phone menu's heading).
+function paintBrand(b) {
+  qsa('[data-brand="environmentName"]').forEach((el) => (el.textContent = b.environmentName));
+  qsa('[data-brand="home-icon"]').forEach((el) => {
+    el.className = `${iconClasses(b.homeIcon || 'couch')} fa-fw`;
+    el.dataset.iconId = b.homeIcon || 'couch';
+  });
+  // The top bar's logo box always holds the logo image: the environment's own when it set one, else the product's mark, in the
+  // variant for the mode showing (Thomas, 2026-11-19; siteIconSrc).
+  siteIcons = { dark: Boolean(b.hasIconDark), stamp: String(Date.now()) };
+  document.querySelectorAll('img[data-brand="icon"]').forEach((el) => {
+    if (b.hasIcon) {
+      delete el.dataset.productMark;
+      el.dataset.siteIcon = b.hasIconDark ? 'dark' : ''; // "dark": it has a dark one too
+    } else {
+      delete el.dataset.siteIcon;
+      el.dataset.productMark = '';
+    }
+  });
+  paintProductMarks();
+}
+window.appPaintBrand = paintBrand;
 
 // The About page's studio card (#about-studio, public/admin.html) from /api/branding's `studio`: null hides it. Everything is
 // set as text or an attribute, never as markup. The logo follows the mode showing (data-mode-shown on <html>).
@@ -277,10 +283,7 @@ let approvalsWaiting = 0; // modules on with an update that waits for approval (
 let updatesWaiting = 0; // module updates available, for owners and the admin (GET /api/modules)
 let asksWaiting = 0; // the agents' delete asks waiting for this person's answer (GET /api/notifications' `asks`)
 let presentSpace = null; // the space this page is present in (an aside's parent in an aside); the space page says so
-let inSpace = false; // the space page showing a space (plan-one-bar.md, step 7): its one bar has the switcher in the Spaces slot's place
-// A page whose tabs are in the top bar (renderPageBar(), a control marked data-top-bar: Manage, #262): the bar is the
-// page's, so the Spaces slot leaves it, and the anchor names the page.
-let pageTabsInBar = false;
+let inSpace = false; // the space page showing a space (plan-one-bar.md, step 7): the environment's Calendar and Map leave the phone menu there
 // The left column as the phone menu's drawer (plan-left-nav-cards.md, "Phone"; setMenuNav): `menuDrawer` while the menu holds
 // it, and `menuNavName`, the open project's name ('' out of a project), which the menu button then carries. While the drawer is
 // in the menu, the menu's own places (home, the destinations, New <space>) leave it: the drawer's places, cards and New hold them.
@@ -315,18 +318,9 @@ export function setPresentSpace(id) {
   markDestinations();
 }
 window.appPresentSpace = () => presentSpace;
-// The space page says when it shows a space (not home over it): then the top bar's left zone is the space's name with
-// the switcher's caret (space.js's `space-switcher`), and the Spaces slot leaves the bar until home shows again.
+// The space page says when it shows a space (not home over it): the phone menu then leaves the environment's destinations out.
 export function setInSpace(on) {
   inSpace = Boolean(on);
-  nav.draw('primary');
-}
-// A page says when the one left column is drawn (Model 6: space.js, destination.js): its switcher is the column's then, so the
-// Spaces slot (the home word and its caret) leaves the top bar; the brand link still goes Home.
-let columnOn = false;
-export function setColumnOn(on) {
-  if (columnOn === Boolean(on)) return;
-  columnOn = Boolean(on);
   nav.draw('primary');
 }
 // A page says when its left column is the phone menu's drawer (plan-left-nav-cards.md, "Phone"; left-column.js columnDrawer):
@@ -446,26 +440,29 @@ export function renderTopbar({ location = '', adminHref = '/admin', themeSwitch:
   const header = document.querySelector('.topbar');
   if (!header) return;
   headerEl = header;
-  // Opened as an overlay iframe (see openOverlay() in space.js), the parent page already knows the environment's real
-  // name and logo -- passing them along means the very first paint gets it right, instead of flashing the generic
-  // default while this page's own loadBranding() fetch is in flight.
-  const handoff = new URLSearchParams(window.location.search);
-  const initialName = handoff.get('environmentName') || 'Coffee Pub';
-  const initialIcon = handoff.get('homeIcon') || 'couch';
-  const initialLogo = handoff.get('hasIcon') === '1';
-  if (initialLogo) siteIcons = { dark: handoff.get('hasIconDark') === '1', stamp: '' }; // the parent's dark icon, so a dark page starts with it
   const guest = isGuestPage();
   const hostConsole = document.body.classList.contains('host-console');
   bar = { adminHref, withThemeSwitch, guest, hostConsole };
+  // Within the space page (Manage, Profile or a module's page over it) the space page's bar is the one bar (GitHub #2191): this
+  // page draws none, and only reads what it needs itself (who is looking, light or dark, the unread notices).
+  if (withinSpacePage()) {
+    header.hidden = true;
+    loadAccount();
+    if (guest) useDefaultMode();
+    else loadAccountMode();
+    startNotifications();
+    mountEnvironmentBanner(loadMe);
+    return;
+  }
   // The left zone: the logo (the environment's own, else the product's mark) and the
-  // environment's name, one link home; for a guest, plain text. Modules, Spaces and the anchor are tools after them.
+  // environment's name, one link home; for a guest, plain text. The anchor is a tool after them.
   const tag = guest ? 'span' : 'a';
   const homeAttrs = guest ? '' : ` href="/" target="_top" data-tip="${escapeHtml(word('home'))}"`;
   header.innerHTML = `
     <div class="nav-left brand">
       <${tag} class="brand-home" id="brand-home-link"${homeAttrs}>
-        <span class="brand-logo"><img data-brand="icon" alt="" class="icon"${initialLogo ? ` src="${siteIconSrc()}" data-site-icon="${siteIcons.dark ? 'dark' : ''}"` : ` src="${productMarkSrc()}" data-product-mark`}></span><i data-icon-id="${escapeHtml(initialIcon)}" data-brand="home-icon" hidden></i>
-        <span class="brand-name" data-brand="environmentName">${escapeHtml(initialName)}</span>
+        <span class="brand-logo"><img data-brand="icon" alt="" class="icon" src="${productMarkSrc()}" data-product-mark></span><i data-icon-id="couch" data-brand="home-icon" hidden></i>
+        <span class="brand-name" data-brand="environmentName">Coffee Pub</span>
       </${tag}>
     </div>
     ${guest || hostConsole ? '' : SEARCH_BOX}
@@ -474,13 +471,9 @@ export function renderTopbar({ location = '', adminHref = '/admin', themeSwitch:
     <button class="icon-link nav-toggle" id="nav-toggle" type="button" data-tip="Menu" aria-label="Menu" aria-expanded="false"><i class="fa-solid fa-bars fa-fw" aria-hidden="true"></i></button>
   `;
   nav.attach('primary', header);
-  // Within the space page the home links are its own (goHome, space.js): they target the top window, and going there ends the call.
-  if (withinSpacePage()) {
-    try { window.parent.appHomeLinks?.(document); } catch { /* another origin's frame: real links */ }
-  }
   wireHeaderSearch(header);
   // Every page with the header has the search; the pages that draw the left column have claimed it (left-column.js), the popped-out module has no header.
-  if (!guest && !hostConsole && !searchClaimed && !overCall() && !document.body.classList.contains('module-popout')) import('./header-search.js').then((m) => m.wirePageSearch());
+  if (!guest && !hostConsole && !searchClaimed && !document.body.classList.contains('module-popout')) import('./header-search.js').then((m) => m.wirePageSearch());
   registerSystemTools(header);
   wireNavMenu(header);
   setTopbarLocation(location);
@@ -503,7 +496,7 @@ async function loadAccount() {
   const me = await loadMe();
   if (me === null) account = null;
   else if (me && me.user) account = { key: me.user.key, role: me.user.role, hostAdmin: Boolean(me.environment?.hostAdmin || me.user.hostAdmin), hosted: Boolean(me.environment?.hosted), slug: me.environment?.slug || '' };
-  nav.draw(); // both bars: a page bar's Manage link waits on the role too
+  nav.draw(); // both bars: a page's heading's Manage link waits on the role too
   if (account) loadWelcome().then((v) => { if (v) nav.draw(); }); // the Welcome entry waits on there being a note
   if (account && seesUpdates(account.role)) loadUpdateBadge();
   if (asksWaiting) paintManageBadge(); // the asks came before the role
@@ -514,22 +507,14 @@ async function loadAccount() {
 function refreshWords() {
   const home = byId('brand-home-link');
   if (home && home.tagName === 'A') home.dataset.tip = word('home');
-  const link = byId('spaces-link');
-  if (link) link.textContent = word('home');
-  const caret = byId('spaces-switch');
-  if (caret) {
-    const text = `Switch ${envWord('space')}`;
-    caret.dataset.tip = text;
-    caret.setAttribute('aria-label', text);
-  }
   if (nav.get('menu-home')) nav.register({ ...nav.get('menu-home'), label: word('home') });
   if (nav.get('menu-new-space')) nav.register({ ...nav.get('menu-new-space'), label: `New ${envWord('space')}` });
 }
 
 // The system's own tools. The left zone, after the branding (the logo and the name): the destinations (loadDestinations,
-// orders 1 to 8), Spaces (the home word and the switcher's caret) and the anchor (the breadcrumb, then the status line),
+// orders 1 to 8) and the anchor (the breadcrumb, then the status line),
 // one group, `where` (plan-two-zone-nav.md). The right zone: the bell, then you (your picture, which opens the profile
-// menu), a divider between; online people come before the bell in a later step. On a phone, the destinations and Spaces
+// menu), a divider between; online people come before the bell in a later step. On a phone, the destinations
 // leave the bar and the menu (the right zone) holds the environment's name, then the left column as a drawer where the page
 // draws one (setMenuNav), else home and the destinations, then you and the profile menu's entries; the bell stays (phone: 'bar').
 function registerSystemTools(header) {
@@ -538,20 +523,7 @@ function registerSystemTools(header) {
   const signedIn = () => !guest && account !== null; // still asking counts as signed in, so nothing jumps in
   const wide = () => !onPhone();
   const inMenuOnly = () => onPhone() && signedIn();
-  if (!guest && !hostConsole) {
-    // Spaces: the home word, a link home (the space page keeps it in the page, showSpaceList()), and a caret that opens
-    // the switcher.
-    const slot = doc.createElement('span');
-    slot.className = 'nav-slot-pair';
-    slot.innerHTML = '<a class="core-link nav-slot" id="spaces-link" href="/" target="_top"></a><button type="button" class="core-link nav-slot-caret" id="spaces-switch" aria-haspopup="menu" aria-expanded="false"><i class="fa-solid fa-caret-down fa-fw" aria-hidden="true"></i></button>';
-    slot.querySelector('#spaces-link').textContent = word('home');
-    const caret = slot.querySelector('#spaces-switch');
-    caret.dataset.tip = `Switch ${envWord('space')}`;
-    caret.setAttribute('aria-label', caret.dataset.tip);
-    caret.addEventListener('click', () => openSwitcher(caret));
-    nav.register({ id: 'spaces-slot', bar: 'primary', zone: 'left', group: 'where', groupOrder: 1, order: 9, element: slot, visible: () => wide() && signedIn() && !inSpace && !pageTabsInBar && !columnOn });
-  }
-  // The anchor: where you are, after the Spaces slot (setTopbarLocation; the space page's breadcrumb). On a phone only
+  // The anchor: where you are, after the name (setTopbarLocation; the space page's breadcrumb). On a phone only
   // its last segment shows (style.css).
   const crumb = doc.createElement('nav');
   crumb.className = 'crumb';
@@ -627,7 +599,7 @@ function registerSystemTools(header) {
 }
 
 // The destinations (Calendar, Map; plan-calendar-destination.md): from GET /api/destinations, on a phone an entry each in
-// the menu after the Spaces slot's (destinationTools() in primary-nav.js); wider, the left column's places (Model 6,
+// the menu after home's (destinationTools() in primary-nav.js); wider, the left column's places (Model 6,
 // public/left-column.js, which reads destinationsNow() and hears app:destinations). In a space Calendar and Map are layout tabs (space.js, layoutTabs()),
 // which show their composite on the canvas; the space page may still ask destinationsNow() or hear `app:destinations`. While this page is present in a space the
 // menu's entries carry data-overlay-link, so the space page opens them over the space as a page (Away while on the
@@ -813,8 +785,8 @@ function showAllSpaces() {
 }
 // The switcher (Model 6): every space of the person's by name, in Today's order (what needs them first, as Home's cards), each
 // with its status as a tag (spaceStatusWords: a call live, late, needs you) and who is there; then All <spaces>, New <space>
-// and, while present in one, Leave <space>. Opened only where no left column is drawn (plan-left-nav-cards.md): the Spaces
-// slot's caret on a page with no column (Manage, Profile), and an aside's switcher in the top bar (space.js), at any width.
+// and, while present in one, Leave <space>. Opened only where no left column is drawn (plan-left-nav-cards.md): an
+// aside's switcher in the top bar (space.js), at any width.
 export async function openSwitcher(trigger) {
   const [data, today] = await Promise.all([presenceNow(), todayNow()]);
   const rows = Array.isArray(today?.spaces) ? today.spaces : [];
@@ -935,8 +907,22 @@ function accountMenuItems() {
   ];
 }
 
-// Your picture and name, for a page that does not fill them itself (the pages that do fill them first, or after: the
-// same person). No account here (a guest's page): no picture, and so no account menu.
+// Your picture and name on the bar. A page that changed them (Profile) says so with showWhoami(user): on its own bar, or, within
+// the space page, on that page's.
+function paintWhoamiUser(user) {
+  const name = byId('whoami');
+  const img = byId('whoami-img');
+  if (!name || !img) return;
+  name.textContent = user.displayName || user.key || '';
+  img.src = `/img/${encodeURIComponent(user.key)}/profile?v=${Date.now()}`;
+  img.hidden = false;
+}
+window.appPaintWhoami = paintWhoamiUser;
+export function showWhoami(user) {
+  paintWhoamiUser(user);
+  if (withinSpacePage()) try { window.parent.appPaintWhoami?.(user); } catch { /* another origin's frame */ }
+}
+// Your picture and name, for a page that does not fill them itself. No account here (a guest's page): no picture, and so no account menu.
 async function fillWhoami() {
   if (document.body.classList.contains('host-console')) return;
   const me = await loadMe();
@@ -1166,7 +1152,7 @@ function addToOpenNotices(n) {
 
 // The counts again from the server (GET /api/notifications): after a page opened over the call read them, so the
 // bell, the Modules slot and the call's own counts underneath are not left stale. A page over the call asks its space
-// page to do it (window.appRefreshNotices), and the space page also asks when it closes that page.
+// page to do it (window.appRefreshNotices), whose bell is the one showing, and the space page also asks when it closes that page.
 export async function refreshNotices() {
   try {
     const res = await fetch('/api/notifications');
@@ -1180,15 +1166,15 @@ export async function refreshNotices() {
     // the next event or load brings them
   }
 }
-window.appRefreshNotices = refreshNotices;
 function refreshUnderneath() {
-  if (!overCall()) return;
+  if (!withinSpacePage()) return;
   try {
     window.parent.appRefreshNotices?.();
   } catch {
     // not our own page underneath
   }
 }
+window.appRefreshNotices = () => { refreshUnderneath(); return refreshNotices(); };
 
 async function toggleNotices(bell) {
   if (noticesOpen) {
@@ -1303,7 +1289,7 @@ async function toggleNotices(bell) {
   if (Object.values(unreadByModule).some((n) => n > 0)) {
     for (const key of Object.keys(unreadByModule)) unreadByModule[key] = 0;
     paintUnread();
-    api('POST', '/api/notifications/read', {}).then(refreshUnderneath, () => {});
+    api('POST', '/api/notifications/read', {}).catch(() => {});
   }
 }
 
@@ -1312,6 +1298,7 @@ export async function markModuleRead(moduleId) {
   paintUnread();
   try {
     await api('POST', '/api/notifications/read', { module: moduleId });
+    refreshUnderneath();
   } catch {
     // the count clears next load
   }
@@ -1764,7 +1751,7 @@ export function setUpdateBadge(count) {
   paintBell();
 }
 // What needs a look in Manage > Modules: updates plus new modules, as a green count on Manage (the top bar button, the
-// phone menu, a page bar's link) and on that tab. Nothing at zero. The words repeat the number for a screen reader.
+// phone menu, a page's heading's link) and on that tab. Nothing at zero. The words repeat the number for a screen reader.
 export function manageBadgeLabel(updates, fresh, asks = 0, approvals = 0) {
   return [updates ? `${updates} ${updates === 1 ? 'update' : 'updates'} available` : '', fresh ? `${fresh} available` : '', approvals ? `${approvals} ${approvals === 1 ? 'update needs' : 'updates need'} approval` : '', asks ? `${asks} ${asks === 1 ? 'ask' : 'asks'} waiting for you` : ''].filter(Boolean).join(', ');
 }
@@ -1823,113 +1810,65 @@ export function spaceCrumbIcon(space) {
   return iconClasses(spaceIconId(space));
 }
 
-// The anchor's segments after the Spaces slot. Only the space page sets them (updateCrumb() in space.js: "› <space>",
+// The anchor's segments after the name. Only the space page sets them (updateCrumb() in space.js: "› <space>",
 // and an aside's "› <space> › <Aside word>: <names>"): the top bar holds places, not a breadcrumb (plan-two-zone-nav.md,
-// decision 10). Every other page names itself in its page bar (renderPageBar() below), and on a phone in the anchor.
+// decision 10). Every other page names itself in its heading (renderPageBar() below).
 export function setTopbarLocation(html) {
   const crumb = byId('topbar-crumb');
   if (crumb) crumb.innerHTML = html ? `<span class="crumb-sep">&rsaquo;</span>${html}` : '';
 }
 
-// --- the page bar: the header's second row on every page but a space (plan-two-zone-nav.md, decision 10) ----------
-// The row Calendar and Map have, shared: a `.subnav.page-bar` attached to the registry as the secondary bar, so it has
-// the space bar's zones, look and fold. The left zone holds, in order: a Manage link (`manage`, the tab of Manage the
-// page belongs to; owners and the admin only), the page's name (`name`, `icon`; not on a phone, where the anchor has
-// it, and not when `showName` is false: Calendar and Map, whose top bar entry is marked current), then the page's own
-// controls (`controls`: elements placed as they are, ids kept: Manage's tabs, `#subtabs`). A page's own tools register
-// into it as any secondary tool does. On a phone the page's name is the anchor's plain label (pageAnchor() in
-// primary-nav.js), painted again as the window crosses 640px; a bar left with nothing to show there is not drawn
-// (style.css). Returns { el, setName(name, icon?) }; a second call on the same page only renames.
+// --- the page's heading: the row under the top bar on Manage, Profile and the configuration pages (GitHub #2191) ----------
+// The top bar is the same on every page and holds nothing of the page's; the page's own title is this row, on the page itself,
+// at every width: a `.page-bar` after the header, attached to the registry as the secondary bar (its two zones and its fold). The
+// left zone holds, in order: a Manage link (`manage`, the section of Manage the page belongs to; owners and the admin only), the
+// page's name (`name`, its h1) and what the page registers (Manage's Template pages, rowTabs() in page-tabs.js). The right zone holds
+// Back over a space (wireOverlayBack()). With nothing to show it is not drawn (style.css). Returns { el, setName(name) }; a second
+// call on the same page only renames.
 let pageBar = null;
-export function renderPageBar({ name = '', icon = '', showName = true, manage = '', controls = [], id = 'page-bar', className = '' } = {}) {
+export function renderPageBar({ name, manage = '' } = {}) {
   if (pageBar) {
-    pageBar.setName(name, icon || undefined);
+    if (name !== undefined) pageBar.setName(name);
     return pageBar;
   }
   const header = document.querySelector('.topbar');
   if (!header) return null;
   const doc = header.ownerDocument;
   const el = doc.createElement('div');
-  el.className = `subnav page-bar${className ? ` ${className}` : ''}`;
-  el.id = id;
-  el.setAttribute('role', 'navigation');
-  el.setAttribute('aria-label', 'This page');
-  el.innerHTML = '<div class="nav-left"></div><span class="nav-right"></span>';
-  header.appendChild(el);
+  el.className = 'page-bar';
+  el.id = 'page-bar';
+  el.innerHTML = '<div class="nav-left"></div><div class="nav-right"></div>';
+  header.after(el);
   nav.attach('secondary', el);
-  // A control marked data-top-bar (the page's tabs: Manage, #262) goes in the top bar instead (page-tabs.js), as a space's
-  // layout tabs do; the page's name is then the top bar's anchor at every width, and this row is left for navigation
-  // inside a tab (what the page registers into the secondary bar), not drawn while it has nothing.
-  const inBar = controls.filter((c) => c && c.hasAttribute('data-top-bar'));
-  const state = { name: String(name || ''), icon: String(icon || ''), tabsInBar: inBar.length > 0 };
-  if (state.tabsInBar) {
-    pageTabsInBar = true;
-    el.classList.add('page-bar-inside');
-  }
-  const iconHtml = (i) => (i ? `<i class="${i.includes(' ') ? escapeHtml(i) : `fa-solid fa-${escapeHtml(i)}`} fa-fw" aria-hidden="true"></i>` : '');
-  let nameEl = null;
-  if (showName) {
-    nameEl = doc.createElement('span');
-    nameEl.className = 'page-bar-name nav-text'; // the nav text; the current page's name, so in --header-text
-    nameEl.id = 'page-bar-name';
-    nav.register({ id: 'page-bar-name', bar: 'secondary', zone: 'left', group: 'page', groupOrder: 2, order: 1, fold: false, element: nameEl, visible: () => !onPhone() && Boolean(state.name) && !state.tabsInBar });
-  }
+  const title = doc.createElement('h1');
+  title.className = 'page-bar-name sdk-dash-head-name'; // the page title's type, as a project's Dashboard has it
+  title.id = 'page-bar-name';
+  nav.register({ id: 'page-bar-name', bar: 'secondary', zone: 'left', group: 'page', groupOrder: 2, order: 1, fold: false, element: title, visible: () => Boolean(title.textContent) });
   if (manage) {
     nav.register({ id: 'page-bar-manage', bar: 'secondary', zone: 'left', group: 'page-manage', groupOrder: 1, order: 1, fold: false, labelled: true, icon: 'gear', label: 'Manage', href: keepingQuery(manage), visible: () => seesUpdates(account?.role) });
     paintManageBadge();
   }
-  for (const c of inBar) topBarTabs({ strip: c, label: state.name });
-  controls.filter((c) => c && !inBar.includes(c)).forEach((c, i) => {
-    c.classList.add('page-bar-control');
-    nav.register({ id: c.id || `page-bar-control-${i + 1}`, bar: 'secondary', zone: 'left', group: 'page', order: 2 + i, fold: false, element: c });
-  });
-  const paint = () => {
-    if (nameEl) {
-      nameEl.innerHTML = `${iconHtml(state.icon)}<span class="page-bar-label"></span>`;
-      nameEl.querySelector('.page-bar-label').textContent = state.name;
-      nameEl.dataset.tip = state.name;
-    }
-    paintPageAnchor(state);
-    nav.draw('secondary');
-    if (state.tabsInBar) nav.draw('primary'); // the Spaces slot leaves, and the anchor's width changed
-  };
-  if (phoneQuery) phoneQuery.addEventListener('change', paint);
-  paint();
   pageBar = {
     el,
-    setName(next, nextIcon) {
-      state.name = String(next || '');
-      if (nextIcon !== undefined) state.icon = String(nextIcon || '');
-      paint();
+    setName(next) {
+      title.textContent = String(next || '');
+      nav.draw('secondary');
     },
   };
-  return pageBar;
-}
-
-// The anchor on a page with a page bar: nothing wider than a phone; on a phone the page's name, a plain label (not a
-// link, no separator), current, cut short with an ellipsis as the anchor is (style.css), the whole name as its title.
-// A page whose tabs are in the top bar has its name there at every width, before its tabs, as a space's name is.
-function paintPageAnchor({ name, icon, tabsInBar = false }) {
-  const crumb = byId('topbar-crumb');
-  if (!crumb) return;
-  const a = pageAnchor({ phone: onPhone(), name, icon }) || (tabsInBar ? pageAnchor({ phone: true, name, icon }) : null);
-  crumb.replaceChildren();
-  if (!a) return;
-  const label = document.createElement('span');
-  label.className = 'crumb-here'; // the nav text by the anchor's box (.crumb, style.css)
-  label.setAttribute('aria-current', a.current);
-  label.dataset.tip = a.title;
-  if (a.icon) {
-    const i = document.createElement('i');
-    i.className = `${a.icon.includes(' ') ? a.icon : `fa-solid fa-${a.icon}`} fa-fw`;
-    i.setAttribute('aria-hidden', 'true');
-    label.appendChild(i);
+  pageBar.setName(name);
+  // Wider than a phone the heading stays under the top bar as the page scrolls (style.css), so Back is always in view, and a settings
+  // place's side list stays under both (--place-top, system.css): their heights, as they change. On a phone it scrolls with the page.
+  const measure = () => {
+    const bar = header.offsetHeight;
+    el.style.setProperty('--page-bar-top', `${bar}px`);
+    doc.documentElement.style.setProperty('--place-top', `${bar + (onPhone() ? 0 : el.offsetHeight)}px`);
+  };
+  if ('ResizeObserver' in window) {
+    const watch = new ResizeObserver(measure);
+    watch.observe(header);
+    watch.observe(el);
   }
-  const text = document.createElement('span');
-  text.className = 'crumb-label';
-  text.textContent = a.label;
-  label.appendChild(text);
-  crumb.appendChild(label);
+  return pageBar;
 }
 
 // Chrome/Edge's "Install as an app" prompt -- a chromeless window (Settings
@@ -2016,23 +1955,19 @@ export async function api(method, url, body, contentType, signal) {
   return data;
 }
 
-// Your profile or Manage, opened from inside a call (space.js loads either
-// one in an iframe rather than navigating away, so the call underneath
-// keeps running). Adds a "Back to [space]" link to this page's own header,
-// which closes the overlay via the parent window -- same origin, so a
-// direct call, no postMessage plumbing needed. A page that isn't "about"
-// the space itself (Manage, say) can pass its own label instead of the
-// space's name.
-export function wireOverlayBack(label) {
-  const params = new URLSearchParams(location.search);
-  if (params.get('from') !== 'space' || window.parent === window) return;
-  const nav = document.querySelector('.topbar nav.links');
-  if (!nav) return;
-  const back = document.createElement('button');
+// Back, in the page's heading, on a page shown within the space page (Profile, Manage or a module's page over a space, or a page a
+// link led on to in the Calendar's or Map's frame): it closes the page through the parent window (same origin, a direct call), and
+// the call underneath kept running. It says where it goes: the space's name, handed over in the address (space.js, overlayParams).
+export function wireOverlayBack() {
+  if (!withinSpacePage()) return;
+  const el = renderPageBar()?.el;
+  if (!el) return;
+  const back = el.ownerDocument.createElement('button');
   back.type = 'button';
+  back.id = 'page-bar-back';
   back.className = 'btn btn-small';
-  const spaceName = params.get('spaceName');
-  back.textContent = label ? `← Back to ${label}` : spaceName ? `← Back to ${spaceName}` : '← Back';
+  const spaceName = new URLSearchParams(location.search).get('spaceName');
+  back.textContent = spaceName ? `← Back to ${spaceName}` : '← Back';
   back.addEventListener('click', () => {
     try {
       window.parent.closeProfileOverlay?.();
@@ -2040,7 +1975,7 @@ export function wireOverlayBack(label) {
       // not actually framed by our own page for some reason; nothing to do
     }
   });
-  nav.prepend(back);
+  nav.register({ id: 'page-bar-back', bar: 'secondary', zone: 'right', group: 'page', order: 1, fold: false, element: back });
 }
 
 // A password field is masked; a Show/Hide button beside it (the access key's pattern on the Manage page) reveals it:

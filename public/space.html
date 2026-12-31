@@ -157,10 +157,9 @@
   </div>
 
   <!-- Your profile or Manage, opened from inside a call: loads for real in
-       an iframe so the call underneath keeps running untouched. The page's
-       own header gets a "Back to [space]" link added to it (see brand.js'
-       wireOverlayBack, called from profile.js/admin.js) rather than
-       stacking a second bar of ours on top of it. -->
+       an iframe so the call underneath keeps running untouched. It sits
+       under this page's top bar, which stays the one bar (GitHub #2191);
+       the page's heading has "Back to [space]" (brand.js, wireOverlayBack). -->
   <iframe class="page-overlay" id="page-overlay-frame" title="Page" hidden></iframe>
 
   <!-- A space under the top bar (plan-left-nav-layout.md, decision 1 and step 4): the left nav (space.js puts the one drawn

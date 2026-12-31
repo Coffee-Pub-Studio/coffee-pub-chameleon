@@ -16,7 +16,7 @@
 //     space page and the destination page alike (columnDrawer), and the phone menu lists no spaces of its own;
 //   - the switcher's menu, opened only where no column is drawn (an aside, a page with none): every space with its status, All
 //     <spaces>, New, Leave;
-//   - the profile menu has no destination lines; the Spaces slot leaves the top bar while the column is drawn.
+//   - the profile menu has no destination lines; no page has a Spaces slot in the top bar.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -411,7 +411,7 @@ test('the switcher\'s menu (an aside\'s top bar and a page with no column still 
   assert.match(sw, /label: `All \$\{envWord\('space', \{ many: true \}\)\}`, onPick: showAllSpaces/);
   assert.ok(sw.indexOf('All ${envWord') < sw.indexOf('New ${envWord') && sw.indexOf('New ${envWord') < sw.indexOf('Leave ${word'), 'All, then New, then Leave');
   assert.ok(!/Global Calendar|profileDestinationLabel/.test(brand), 'no destination lines in the profile menu');
-  assert.match(brand, /visible: \(\) => wide\(\) && signedIn\(\) && !inSpace && !pageTabsInBar && !columnOn \}\);/, 'the Spaces slot leaves the bar beside the column');
+  assert.ok(!/spaces-slot|setColumnOn/.test(brand), 'no Spaces slot in the bar, on any page (GitHub #2191)');
   const profile = read('public/profile.js');
   assert.match(profile, /api\('GET', '\/api\/destinations'\)/, 'the profile offers only the places the person may open');
   assert.match(profile, /localStorage\.setItem\(PLACES_KEY, JSON\.stringify\(next\)\)/);

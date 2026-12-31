@@ -152,7 +152,7 @@ try {
     const tab = await open(`/#join=${ctx.second}`, 'admin', 1280);
     await inSpace(tab);
     assert.equal((await state(tab)).space, 'game');
-    await tab.eval(`document.getElementById('spaces-link').click()`);
+    await tab.eval(`document.getElementById('brand-home-link').click()`);
     await sleep(700);
     let s = await state(tab);
     assert.equal(s.inSpace, false, 'Home shows');
@@ -167,7 +167,7 @@ try {
     assert.equal(s.inSpace, true);
     assert.equal(s.space, 'game');
     // From Kyoto to Lisbon through Home: its own (the environment's) words, five phases, no game left over.
-    await tab.eval(`document.getElementById('spaces-link').click()`);
+    await tab.eval(`document.getElementById('brand-home-link').click()`);
     await sleep(600);
     await tab.eval(`document.querySelector('[data-space="${ctx.trip}"] [data-join]').click()`);
     await tab.waitFor('body.in-space');
@@ -194,7 +194,7 @@ try {
       await tab.eval(`document.querySelector('dialog.sdk-dialog-confirm [data-ok]').click()`);
       for (let i = 0; i < 25 && !(await tab.eval(`window.__held.length`)); i++) await sleep(200);
       assert.equal(await tab.eval(`window.__held.length`), 1, 'the save asked for the look and it is held');
-      await tab.eval(`document.getElementById('spaces-link').click()`);
+      await tab.eval(`document.getElementById('brand-home-link').click()`);
       await sleep(600);
       assert.equal((await state(tab)).inSpace, false, 'Home shows');
       await tab.eval(`window.__held.forEach((release) => release())`);

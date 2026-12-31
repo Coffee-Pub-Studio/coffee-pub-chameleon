@@ -242,7 +242,7 @@ export function bellState({ unread = 0, updates = 0, asks = 0, approvals = 0, ro
   return { count: u + m + a + p, updates: m, approvals: p, asks: a, title };
 }
 
-// The breadcrumb after the Spaces slot (decision 14): nothing on home; in a space, its name, current; in an aside, the
+// The breadcrumb after the environment's name (decision 14): nothing on home; in a space, its name, current; in an aside, the
 // parent's name (which does what Rejoin call does, decision 25), then "<Aside word>: <the other members' first names>",
 // current. Each segment is { label, current, action? }.
 export function crumbSegments({ space = null, parentName = '', asideWord = '', others = [] } = {}) {
@@ -254,16 +254,6 @@ export function crumbSegments({ space = null, parentName = '', asideWord = '', o
   if (parentName) out.push({ label: parentName, current: false, action: 'rejoin', title: `Rejoin call in ${parentName}` });
   out.push({ label: own, current: true });
   return out;
-}
-
-// What the anchor shows on any page but the space page (plan-two-zone-nav.md, decisions 7 and 10): the top bar holds
-// places, not a breadcrumb, so wider than a phone nothing (a destination's entry is marked current, and the page bar
-// names the rest); on a phone the page's name as a plain label (its icon and name, current, the whole name as its
-// title), since the phone's bar names where you are in that place. Null for nothing.
-export function pageAnchor({ phone = false, name = '', icon = '' } = {}) {
-  const label = String(name || '').trim();
-  if (!phone || !label) return null;
-  return { label, icon: String(icon || ''), title: label, current: 'page' };
 }
 
 // What the anchor shows on the space page, from where the page is: the breadcrumb of the space it is in (crumbSegments),
@@ -299,7 +289,7 @@ export function hashPanel(hash, panelKeys = []) {
 // environment shows them. The `bar` entry (`dest-<id>`, the core links' look, a left-zone tool in the
 // group `where`) is no longer drawn in the top bar: in a space Calendar and Map are layout tabs (layoutTabs() below), and wider than
 // a phone the environment's own are the left column's places (Model 6, public/left-column.js). On a phone an entry in the
-// menu after the Spaces slot's entries (`menu-dest-<id>`, in their group, before New <space>). `current`
+// menu after home (`menu-dest-<id>`, in their group, before New <space>). `current`
 // while that page is open (`path` is the page's own). `overlay` while present in a space, so the space page opens it
 // over the space as a page (data-overlay-link, Away while on the call). Anything malformed in the list is left out.
 export function destinationTools(list, { path = '', present = false } = {}) {

@@ -192,6 +192,17 @@ window.DS_NOT_MOUNTED = window.DS_NOT_MOUNTED || [];
     ],
   });
 
+  // ---- A page's heading (public/style.css .page-bar; brand.js renderPageBar) ----
+  F.push({
+    id: 'page-heading', group: 'Navigation', name: 'Page heading',
+    desc: 'The top bar is the same on every page and holds nothing of a page\'s own. A page\'s title is the row under it: <code>.page-bar</code>, drawn by <code>renderPageBar({ name, manage })</code> (public/brand.js) on Manage, Profile and a module\'s configuration. Left: the way to Manage where the page belongs to it, the name (<code>.page-bar-name.sdk-dash-head-name</code>, the page title\'s type), then the page\'s own tabs. Right: <b>Back to</b> the space, only while the page is open over one; the space\'s top bar stays above it. Wider than a phone the row stays in view as the page scrolls.',
+    variants: [
+      { n: 'The name .page-bar', ctx: 'app', sel: '.page-bar', wide: true, html: '<div class="page-bar" style="position:static"><div class="nav-left"><h1 class="page-bar-name sdk-dash-head-name">Profile</h1></div><div class="nav-right"></div></div>' },
+      { n: 'Over a space, with tabs', ctx: 'app', sel: '.page-bar', wide: true, html: '<div class="page-bar" style="position:static"><div class="nav-left"><h1 class="page-bar-name sdk-dash-head-name">Manage</h1><nav class="subtabs page-bar-control" aria-label="Template"><button type="button" class="subtab active" aria-current="page">Template</button><button type="button" class="subtab">Phases</button></nav></div><div class="nav-right"><button type="button" class="btn btn-small">&larr; Back to Lisbon in autumn</button></div></div>' },
+      { n: 'With the Manage link', ctx: 'app', sel: '.page-bar', wide: true, html: '<div class="page-bar" style="position:static"><div class="nav-left"><a class="btn btn-small nav-text" href="#">' + fa('gear', 'fa-fw') + ' Manage</a><h1 class="page-bar-name sdk-dash-head-name">Sam Okafor</h1></div><div class="nav-right"></div></div>' },
+    ],
+  });
+
   // ---- Call buttons (public/style.css) ----
   F.push({
     id: 'call-controls', group: 'Controls', name: 'Call buttons',

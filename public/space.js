@@ -1,7 +1,7 @@
 // The call page: players see and hear each other.
 import { Room, RoomEvent, Track, createLocalTracks } from '/lib/livekit-client.esm.mjs';
 import { callAddressProblem, callConnectProblem } from '/call-errors.js';
-import { loadBranding, api, noticeToast, showNote, actionToast, undoToast, renderTopbar, setTopbarLocation, setPresentSpace, setInSpace, closeNavMenu, openSwitcher as openSpaceSwitcher, openDestination, destinationsNow, setColumnOn, refreshNotices, iconClasses, spaceCrumbIcon, hasOwnerRights, word, verb, applyWords, followTheme, getIcons, setSpaceLook, clearSpaceLook, openAsk } from '/brand.js';
+import { loadBranding, api, noticeToast, showNote, actionToast, undoToast, renderTopbar, setTopbarLocation, setPresentSpace, setInSpace, closeNavMenu, openSwitcher as openSpaceSwitcher, openDestination, destinationsNow, refreshNotices, iconClasses, spaceCrumbIcon, hasOwnerRights, word, verb, applyWords, followTheme, getIcons, setSpaceLook, clearSpaceLook, openAsk } from '/brand.js';
 import { anchorSegments, layoutTabs, layoutIconChoices, iconMatches, gridStep, pageOpens, isHere, asidePlaceholder, mayMakeSpace, readOpenAddress } from '/primary-nav.js';
 import { createSpaceNav, menuCaretHtml } from '/space-nav.js';
 import { menuMoreHtml } from '/space-card.js';
@@ -1702,9 +1702,8 @@ const canvas = createCanvas({
   onOpening: () => { hideDashboard(); if (currentLayoutTab === 'conference') { const to = fallbackTab('conference'); if (to) pressLayoutTab(to); } },
   noteEl: menuNote,
   // A composite's page (the Calendar and Map tabs' too) gets the handoff a page over the call gets, and its links home
-  // stay in this page (overlayParams, homeLinksIn, below).
+  // stay in this page (overlayParams, below).
   frameParams: () => (guestMode ? new URLSearchParams() : overlayParams()),
-  onCompositeLoad: (frame) => homeLinksIn(frame),
   onTabs: () => paintCallTab(), // the phone's tabs are new: Online, the call item, says whether the call is the view
   // A module made for a bigger screen, reached on a phone (plan-phone-app.md, step 4): its own page over the space, which shows the
   // host's card (module.js) with its link, never the module squeezed; Back closes it onto the space.
@@ -3738,7 +3737,7 @@ placeStatusStrip(phoneWidth());
 // Set up's name input's place. Then the workspaces (the owner's, then the workspaces this person added: plan-layout-views.md,
 // plan-workspaces.md, further down) with the modules of the one shown under it, New workspace, and Set up at its foot; the
 // top bar is the logo and the environment's name at its left and the tools at its right, its middle empty (the breadcrumb
-// is not drawn beside the nav, and the Spaces slot leaves the bar, setInSpace); the phase chip is the status strip's, right
+// is not drawn beside the nav, and the phone menu leaves the environment's destinations out, setInSpace); the phase chip is the status strip's, right
 // of the nav (plan-space-status-strip.md). Calendar and Map are layouts: their composite on the canvas, beside the
 // always-on column, with no Away. No left nav for a guest (the bar is the name alone, the breadcrumb), in an aside (its bar
 // is the switcher, Rejoin call at the right and your picture). On a phone the one row is the menu button carrying the
@@ -3838,6 +3837,7 @@ function placeSetupSide() {
 // `tab`: the tab asked for (an address's fragment, or /?setup=<id>#<tab>'s); the address's own fragment when not given.
 function enterSetup({ tab = location.hash } = {}) {
   if (!canSetUp() || settingUp) return;
+  closePageOver(); // pressed in the top bar's menu: Set up shows in the space
   const space = phaseSpaceRecord() || currentSpace;
   settingUp = true;
   document.body.classList.add('setting-up');
@@ -5241,6 +5241,7 @@ function pressLayoutTab(id, from = null, { remember = true, fresh = false, leave
 }
 
 layoutTabsEl.addEventListener('click', (event) => {
+  if (event.target.closest('[data-dashboard], [data-layout-tab]')) closePageOver(); // from the phone's menu, over Manage or Profile
   // The Dashboard row: the Dashboard in the canvas's place; the keyboard stays on the row (in the phone drawer the pick closes it).
   if (event.target.closest('[data-dashboard]')) {
     goBackToast?.close();
@@ -5293,6 +5294,7 @@ function newWorkspaceItems(from) {
   return items;
 }
 function openNewWorkspaceMenu(from) {
+  closePageOver();
   tabMenuOpener = from;
   openHostMenu(from, () => newWorkspaceItems(from));
 }
@@ -5331,7 +5333,6 @@ syncSpaceNav = () => {
   const host = held || !homeBodyEl ? spaceBodyEl : homeBodyEl;
   if (!drawer && (spaceNav.el.parentNode !== host || host.firstElementChild !== spaceNav.el)) host.prepend(spaceNav.el);
   if (!drawer) spaceNav.el.hidden = !on;
-  setColumnOn(on);
   leftColumn?.paint();
   // The column holds the project's card and workspaces, so the switcher leaves the top bar; the column holds the switcher's
   // element only while Set up is open for someone who may rename the space, as the place of the name's input (placeSetupName).
@@ -5752,6 +5753,7 @@ document.addEventListener('app:notification', (event) => {
   if (canvas.handleNotification(n)) {
     event.preventDefault();
     if (viewingHome) returnToCanvas(); // Home covers the canvas: leave it (the call goes on) so the module shows
+    else closePageOver(); // so does a page over the space
   } else if (n.scope === 'environment' && currentSpace) { // Home over the space too: a navigation would end the call
     event.preventDefault();
     openOverlay(`/modules/${encodeURIComponent(n.module)}`);
@@ -8192,7 +8194,7 @@ function updateCrumb() {
   const segs = anchorSegments({ space, viewingHome, guestSpaceName: guestMode ? guestSpaceName : '', parentName, asideWord: word('aside', { cap: true }), others });
   const iconOf = (seg) => (!currentSpace ? spaceCrumbIcon(null) : currentSpace.isAside ? (seg.action ? spaceCrumbIcon(originSpace) : 'people-arrows') : spaceCrumbIcon(currentSpace));
   setTopbarLocation(segs.map((seg) => crumbSegmentHtml(seg, iconOf(seg))).join('<span class="crumb-sep" aria-hidden="true">&rsaquo;</span>'));
-  // The one bar (step 7): the switcher reads the last segment; the Spaces slot leaves.
+  // The one bar (step 7): the switcher reads the last segment.
   const last = segs[segs.length - 1] || null;
   paintSpaceSwitcher(last, last ? iconOf(last) : spaceCrumbIcon(null));
   setInSpace(oneBar());
@@ -9664,6 +9666,7 @@ function describeInstall() {
 // even then, some platforms still show a thin title bar of their own) and
 // won't stay above other windows the way picture-in-picture did.
 function openPopout() {
+  closePageOver(); // the space goes to its window, and the page over it does not cover what is left
   try {
     // Open small (or at the last size used) so it fits beside the game;
     // the tiles fit whatever size the window is dragged to. Pointed at a
@@ -9723,7 +9726,7 @@ function setUpPopoutWindow(win) {
     event.preventDefault();
     const href = link.getAttribute('href');
     closePopout();
-    if (link.matches('#spaces-link, #menu-home, .brand-home')) showSpaceList();
+    if (link.matches('#menu-home, .brand-home')) showSpaceList();
     else if (link.matches('[data-overlay-link]')) openLinked(link);
   });
   win.addEventListener('resize', () => {
@@ -9793,25 +9796,13 @@ $('bring-back').addEventListener('click', closePopout);
 // --- your profile / Manage, without leaving the call -------------------------
 // A real navigation would drop the WebRTC connection (it's tied to the page),
 // so these load in an iframe instead: the call keeps running underneath,
-// untouched. The loaded page (same origin) gets a "Back to [space]" link
-// added to its own header -- see wireOverlayBack in brand.js -- rather than
-// this page stacking a second bar of its own on top of it. Everyone else at
+// untouched. This page's top bar stays above it, the one bar (GitHub #2191): the loaded page (same origin) draws none of its own
+// (brand.js, renderTopbar) and has "Back to [space]" in its heading (wireOverlayBack there). Everyone else at
 // the call sees your own tile marked "Away" while you're in there; you
 // don't, since you already know.
-// What a page over the call (and a composite's page on the canvas: canvas.js, frameParams) is handed: the space's name for its Back, and the
-// environment's name and logo, already known here, so the overlay's own header renders right on its very first
-// paint instead of flashing the generic default. See the matching read in renderTopbar() (brand.js).
+// What a page over the call (and a composite's page on the canvas: canvas.js, frameParams) is handed: the space's name for its Back.
 function overlayParams() {
-  const params = new URLSearchParams({ from: 'space', spaceName });
-  const environmentName = document.querySelector('[data-brand="environmentName"]')?.textContent;
-  if (environmentName) params.set('environmentName', environmentName);
-  const homeIconEl = document.querySelector('[data-brand="home-icon"]');
-  const homeIcon = homeIconEl?.dataset.iconId;
-  if (homeIcon) params.set('homeIcon', homeIcon);
-  const logo = document.querySelector('.topbar .brand-logo img:not([data-product-mark])');
-  if (logo) params.set('hasIcon', '1'); // the logo box shows the environment's own logo, not the mark
-  if (logo?.dataset.siteIcon === 'dark') params.set('hasIconDark', '1'); // and it has a dark mode one (brand.js siteIconSrc)
-  return params;
+  return new URLSearchParams({ from: 'space', spaceName });
 }
 // An empty frame in place of one of this page's, before a page is shown in it and once it closes. The browser counts a frame's
 // pages as steps of Back, before this page's own, so in a used frame Back would blank the page over the space instead of
@@ -9840,6 +9831,8 @@ function openOverlay(path) {
   $('page-overlay-frame').hidden = false;
   setAway(true);
 }
+// The page over the space sits under this page's top bar, whatever its height is (a phone's holds the strip too).
+if ('ResizeObserver' in window) new ResizeObserver(() => { if (topbarEl.ownerDocument === document) document.documentElement.style.setProperty('--page-over-top', `${topbarEl.offsetHeight}px`); }).observe(topbarEl);
 // The owner's notice that the template changed (template-banner.js): drawn when Home loads and again when a page over it closes, since
 // Manage may have adopted it. Review opens Manage's Template tab over the page, as the top bar's Manage does (app:open-page).
 function templateNotice() {
@@ -10031,6 +10024,7 @@ function showSpaceList({ byBack = false } = {}) {
 function returnToCanvas() {
   if (!entered) return;
   hidePlace();
+  closePageOver();
   dropHomeEntry();
   if (viewingHome && currentSpace && !currentSpace.isAside) markEntered(currentSpace.id); // back from Home: entered again
   $('join').hidden = true;
@@ -10117,30 +10111,10 @@ function mergeChatHistory(history) {
 }
 // --- end landing on Home ---
 
-const HOME_LINKS = '#spaces-link, #menu-home, .brand-home';
+const HOME_LINKS = '#menu-home, .brand-home';
 document.addEventListener('click', (event) => {
   if (event.target.closest(HOME_LINKS)) goHome(event);
 });
-// The same links in the header of a page opened over the call (they target the top window): home in this page. A page
-// in a composite's frame gets the same (canvas.js, onCompositeLoad): a link inside the Calendar or Map that leads on to
-// a page with a header, whose home would otherwise navigate the top window away from the call.
-function homeLinksIn(frame) {
-  let doc = null;
-  try {
-    doc = frame.contentDocument;
-  } catch {
-    return; // not our own page
-  }
-  doc?.addEventListener('click', (event) => {
-    if (event.target.closest?.(HOME_LINKS)) goHome(event);
-  });
-}
-// The page open over the call hands its document over as it draws its header (brand.js, renderTopbar), not once it has loaded:
-// a press on the logo before that left the page, and the call with it.
-window.appHomeLinks = (doc) => doc.addEventListener('click', (event) => {
-  if (event.target.closest?.(HOME_LINKS)) goHome(event);
-});
-
 // `message` is the optional away message; without one the tile just says Away.
 function updateAwayOverlay(identity, on, message) {
   const tile = tiles.get(identity);

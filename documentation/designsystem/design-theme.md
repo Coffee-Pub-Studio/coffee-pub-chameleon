@@ -43,7 +43,7 @@ working. The rest are derived with `color-mix`.
 | `--nav-right-text` | text in the right zone, labeled Right side text; Auto is `--header-text` |
 | `--nav-primary-bg` | the top bar's left zone (Calendar, Map, the home word and where you are, up to the right zone); Auto is `--header-bg`. Not set by a theme |
 | `--nav-primary-edge-bg` | the shared Auto of the branding area and the right zone, a whisper darker than the header: `color-mix(in srgb, var(--header-bg) 97%, black)`, opaque so the editor's colour box shows it truthfully. Not set by a theme |
-| `--nav-secondary-bg` | the header's second row, in one colour: the status strip in a space, and the page bar on every other page; Auto is a 2% black overlay on the header colour. Not set by a theme |
+| `--nav-secondary-bg` | the header's second row, in one colour: the status strip in a space; Auto is a 2% black overlay on the header colour. Not set by a theme |
 | `--icon` | icons in the page, chat and header; Auto is dim text on the page and a softened header text in the header |
 | `--icon-hover` | icon hover; Auto is `--accent` |
 | `--primary-hover` | Primary buttons on hover; Auto is a lighter `--accent` |
@@ -78,6 +78,8 @@ A fixed dark background under theme-colored text is the classic failure: it look
 default theme and unreadable on a light one.
 
 **The top bar's three areas.** The branding area, the left zone and the right zone each have a background and a text colour; each area sets `--header-text` to its own text token for what is inside it, so names, carets and icons that fall back on the header text follow. Until a theme sets them, the branding area and the right zone are `--nav-primary-edge-bg` with the header text, which is how the bar always looked. In the narrow layout only the branding area keeps its colour. How the bar is built is in [architecture-navigation](../architecture/architecture-navigation.md).
+
+**One top bar, and the page's heading under it.** Every page wears the same top bar, with the same controls in the same places, and nothing of the page's own in it. Manage, Profile and a module's configuration name themselves in a heading on the page, right under the bar: `.page-bar`, on the page's own background with a hairline under it, the name in the page title's type (`.sdk-dash-head-name`), the page's tabs beside it, and **Back to** the space at the right while the page is open over one. Over a space the space's own top bar stays, and the page opens under it. Wider than the narrow layout the heading stays in view as the page scrolls. The Design System page shows it as **Page heading**. The host console keeps its own bar.
 
 ## Corner radii
 
@@ -241,7 +243,7 @@ Sizes and type that are not colours; no theme sets them, and they live in `:root
 | `--nav-letter-spacing` | the nav text's letter spacing: `normal` |
 | `--nav-line-height` | the nav text's line height: `normal` |
 
-**The nav text.** One type for every word in the top bar and the status strip (Thomas, 2026-10-14: "the correct one is the Workspace, Calendar, etc."). The layout tabs and links (`.core-link`) are the reference, and every other element in the bars that carries words wears the class `.nav-text` (the space switcher, Who is here, your name, **Join the call**, the phase chip, a band's name, a page bar's name and tabs, a labelled button the registry draws). `.nav-text` and `.core-link` read the four tokens above, with the page's own font family, and take the bar's link colour at rest (`--icon`, else the header text softened); what is current, such as the tab shown, the phase chip, today's band and the page's name, says `--header-text` in its own rule. `.btn.nav-text` outweighs the button's own type and keeps the button's colours. No element restates a size or weight of its own. The exceptions are the environment's name (the wordmark, larger), the "days to <phase>" caption under the countdown (a small caption) and the narrow layout's menu rows and tab bar. The class is for the app's own bars, not for a module.
+**The nav text.** One type for every word in the top bar and the status strip (Thomas, 2026-10-14: "the correct one is the Workspace, Calendar, etc."). The layout tabs and links (`.core-link`) are the reference, and every other element in the bars that carries words wears the class `.nav-text` (the space switcher, Who is here, your name, **Join the call**, the phase chip, a band's name, a labelled button the registry draws). `.nav-text` and `.core-link` read the four tokens above, with the page's own font family, and take the bar's link colour at rest (`--icon`, else the header text softened); what is current, such as the tab shown, the phase chip and today's band, says `--header-text` in its own rule. `.btn.nav-text` outweighs the button's own type and keeps the button's colours. No element restates a size or weight of its own. The exceptions are the environment's name (the wordmark, larger), the "days to <phase>" caption under the countdown (a small caption) and the narrow layout's menu rows and tab bar. The class is for the app's own bars, not for a module.
 
 ## The module frame
 

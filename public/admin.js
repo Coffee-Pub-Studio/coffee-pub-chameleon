@@ -45,7 +45,7 @@ let feeds = new Map(); // who has a calendar feed: key -> { on, made, readAt } (
 let madeFrom = null;
 let ownWords = {};
 let ownHomeIcon = null;
-// The Template tab's parts (plan-templates-redesign.md, step 11a), chosen in the page bar's row (#tpl-subtabs). The address names
+// The Template tab's parts (plan-templates-redesign.md, step 11a), chosen in the heading's row (#tpl-subtabs). The address names
 // the part: #template, #template/list, and #template/<id>/basics, /labels, /workspace, /phases, /reactions or /modules for one
 // template's pages (`tplId`, '' for the environment's own). Declared here: the first section is shown before the rest of the page has loaded.
 const TPL_PARTS = ['main', 'basics', 'labels', 'workspace', 'phases', 'reactions', 'modules', 'list'];
@@ -141,9 +141,6 @@ function fillSection(id, part = id) {
   return section;
 }
 $('manage').prepend(place.el);
-// The side list stays in view under the top bar as the page scrolls: the bar's height, as it changes (its row, a banner).
-const topbar = document.querySelector('.topbar');
-if (topbar && 'ResizeObserver' in window) new ResizeObserver(() => $('manage').style.setProperty('--place-top', `${topbar.offsetHeight}px`)).observe(topbar);
 for (const id of ['you', ...OWN_SECTIONS, ...LIST_SECTIONS, 'modules']) fillSection(id);
 // The words of a label or a lede may follow the environment's words (loadBranding): drawn again once they are in.
 function paintPlaceWords(envName = '') {
@@ -174,7 +171,7 @@ function rowBadge(id, count, label) {
 }
 
 let aiFormLoaded = false; // read by the first section shown, so it is declared before any code runs (a let read earlier throws and stops the page)
-// The Template section's pages (plan-templates-redesign.md, step 11a), chosen in the page bar's row (#tpl-subtabs) while the
+// The Template section's pages (plan-templates-redesign.md, step 11a), chosen in the heading's row (#tpl-subtabs) while the
 // section is shown.
 let current = '';
 // What an address asked of the section it opens (onSection reads it once): an agent's page, a template's page, a part to
@@ -275,7 +272,7 @@ function onSection(id) {
   modulePart = mod;
   if (mod && mod !== 'conference') place.section(id).append($('module-part-module')); // the one copy, in the place shown
   if (mod && modulesLoaded) drawModuleTab();
-  nav.draw('secondary'); // the page bar's row holds the Template section's pages only while it is shown
+  nav.draw('secondary'); // the heading's row holds the Template section's pages only while it is shown
   if (id === 'template') requestAnimationFrame(() => scrollToChosen($('tpl-subtabs')));
   const hash = sectionHash(id);
   if (location.hash !== `#${hash}`) history.replaceState(null, '', `#${hash}`);
@@ -2627,7 +2624,7 @@ function applyHosted() {
 }
 
 // --- the Template tab (plan-templates-redesign.md, step 11a; plan-environment-templates.md for switching and the offer) ---------
-// Short pages, one per setting, chosen in the page bar's row (#tpl-subtabs): the short Template page (the environment's
+// Short pages, one per setting, chosen in the heading's row (#tpl-subtabs): the short Template page (the environment's
 // template and the switch), Environment Basics and Experience Labels (the fields of one template, chosen at the top
 // of each; /template-fields.js), the list of templates, and, until their own pages come, the module names, reactions and icons.
 // The templates this environment may use (GET /api/environment/templates: [{ id, name, description, source, version,
@@ -3215,12 +3212,12 @@ let weatherTerms = null; // the Weather terms section, wired once the environmen
 
 async function init() {
   renderTopbar();
-  renderPageBar({ name: 'Manage', icon: 'gear' }); // the page bar (plan-two-zone-nav.md); its sections are the settings place's list
-  // The page bar's row: the Template section's pages, while that section is shown.
+  renderPageBar({ name: 'Manage' }); // the page's heading under the top bar; its sections are the settings place's list
+  // Beside it, the Template section's pages, while that section is shown.
   rowTabs({ strip: $('tpl-subtabs'), label: 'Template', visible: () => current === 'template' });
   requestAnimationFrame(() => scrollToChosen($('tpl-subtabs'))); // a link to a page: its tab in view in the row
   await loadBranding();
-  wireOverlayBack(word('space', { many: true, cap: true }));
+  wireOverlayBack();
   try {
     const info = await api('GET', '/api/me');
     me = info.user;
@@ -3228,9 +3225,6 @@ async function init() {
       location.href = '/';
       return;
     }
-    $('whoami').textContent = me.displayName;
-    $('whoami-img').src = imgUrl(me.key, 'profile');
-    $('whoami-img').hidden = false;
     streamKey = info.streamKey;
     environment = { ...environment, ...(info.environment || {}) };
     applyHosted();
