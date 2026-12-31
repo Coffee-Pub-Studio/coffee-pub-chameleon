@@ -215,10 +215,10 @@ do in it; in short:
 - **Discussion | Assistant.** The **Discussion** tab is the conversation everyone sees. The **Assistant** tab is yours
   alone: your commands, the AI's answers and what you bring in from another AI. Each tab marks what is new in it.
 - **Formatting.** The icons button to the left of the box opens a small layer above it with the
-  picture button, **bold**, *italic*, code, bullet lists and emoji, and a question mark that shows the
+  **bold**, *italic*, code, bullet lists and emoji, and a question mark that shows the
   shortcuts. It closes when you click elsewhere or press Escape, so the chat bar stays one row.
-- **Commands and the AI.** The box reads **Chat or type / for commands...** (shorter in a narrow chat): `/ai` asks the AI privately, and a module's command (`/t`, `/c`, `/r`, `/p`, `/v`) opens its add form. The formatting layer also has **Commands** and **Bring in research**.
-- **Pictures.** Paste, drop or pick a picture (the picture button is in that layer) to send it. Pictures larger than 1600 px or 1.5 MB are
+- **Commands and the AI.** The box reads **Chat or type / for commands...** (shorter in a narrow chat): `/ai` asks the AI privately, and a module's command (`/t`, `/c`, `/r`, `/p`, `/v`) opens its add form. The **+** beside the box lists the commands and **Add picture**. The formatting layer has **Bring in research** in the Assistant.
+- **Pictures.** Paste, drop or pick a picture (**+**, then **Add picture**): it shows above the box with an x, and sending the message sends it. Escape takes it off. Pictures larger than 1600 px or 1.5 MB are
   shrunk first.
 - **Reply, copy and save.** Hover a message (or tap it on a touch screen) for **Reply** (it quotes the message and puts your cursor
   on the next line) and **More**, which has **Copy** (the text, or the picture itself) and, on pictures, **Save**. The

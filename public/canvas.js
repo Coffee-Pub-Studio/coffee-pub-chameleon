@@ -2111,7 +2111,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
       win.document.addEventListener('click', (e) => {
         for (const id of ['chat-help-popup', 'chat-emoji-popup', 'chat-command-menu']) {
           const p = win.document.getElementById(id);
-          if (p && !p.hidden && !e.target.closest(`#${id}`) && !e.target.closest('#chat-help, #chat-emoji, #chat-command')) p.hidden = true;
+          if (p && !p.hidden && !e.target.closest(`#${id}`) && !e.target.closest('#chat-help, #chat-emoji, #chat-plus')) p.hidden = true;
         }
       });
       win.addEventListener('resize', () => {

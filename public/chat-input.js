@@ -1119,7 +1119,7 @@ export function keptNoticeTakes(entry, data) {
   return Boolean(cleanKept(data.kept));
 }
 
-export function attachChatInput({ $, api, word, openObject = null, getSpace, getMe, isGuest, keepStoredLink, canvas, resizeChatInput, renderMarkup, frameMessage, addStored, openMenu, isShown = () => true, onAssistantNew = null, isOwner = () => false, guestToken = '', pictureBlob = async (entry) => entry.blob }) {
+export function attachChatInput({ $, api, word, openObject = null, getSpace, getMe, isGuest, keepStoredLink, canvas, resizeChatInput, renderMarkup, frameMessage, addStored, openMenu, isShown = () => true, onAssistantNew = null, isOwner = () => false, guestToken = '', pictureBlob = async (entry) => entry.blob, addPicture = null, canAddPicture = () => false }) {
   const input = () => $('chat-input');
   // The field's hint when nothing is typed, on one line: the full one when it fits the field, else a shorter one
   // A command's own hint is left alone. In the Assistant, plain words go to the AI (routeLine), and its hint says so.
@@ -1215,54 +1215,76 @@ export function attachChatInput({ $, api, word, openObject = null, getSpace, get
   }
 
   function hidePicker() {
-    $('chat-command-wrap')?.querySelector('#chat-command-menu')?.remove();
+    $('chat-form')?.querySelector('#chat-command-menu')?.remove();
   }
 
-  function showPicker() {
-    const items = commandList();
+  // The commands to offer, in order: { name, forms, label, moduleName, icon, hint }. Chat's own /ai first (not for a guest).
+  // One list for the + menu and for the list a typed "/" opens.
+  function commandChoices() {
     const byName = new Map();
-    // /ai is Chat's own command, listed first (not for a guest).
     if (!isGuest() && !aiState.moduleOff) {
-      byName.set('ai', [{ name: 'ai', label: aiState.known && !aiState.available ? `Ask the AI (${aiLine().replace(/\.$/, '').toLowerCase()})` : 'Ask the AI', moduleName: '', word: '', hint: 'Ask the AI a question' }]);
+      byName.set('ai', [{ name: 'ai', label: aiState.known && !aiState.available ? `Ask the AI (${aiLine().replace(/\.$/, '').toLowerCase()})` : 'Ask the AI', moduleName: '', word: '', icon: '', hint: 'Ask the AI a question' }]);
     }
-    for (const c of items) {
-      const key = c.name;
-      if (!byName.has(key)) byName.set(key, []);
-      byName.get(key).push(c);
+    for (const c of commandList()) {
+      if (!byName.has(c.name)) byName.set(c.name, []);
+      byName.get(c.name).push(c);
     }
+    const out = [];
+    for (const [name, group] of byName) {
+      for (const c of group) {
+        const forms = commandForms(name, group[0].word);
+        out.push({ name, label: c.label, hint: c.hint, icon: c.icon, text: `${group.length > 1 && c.moduleName ? `${forms} (${c.moduleName})` : forms} \u2014 ${c.label}` });
+      }
+    }
+    return out;
+  }
+
+  // A command chosen: its word goes in the box, ready for the rest.
+  function useCommand(c) {
+    input().value = `/${c.name} `;
+    input().focus();
+    if (c.hint) input().placeholder = c.hint;
+    hidePicker();
+    resizeChatInput();
+  }
+
+  // The list a typed "/" opens, above the + (it never takes the typing's focus).
+  function showPicker() {
     const menu = document.createElement('div');
     menu.className = 'chat-command-menu';
     menu.id = 'chat-command-menu';
-    for (const [name, group] of byName) {
-      for (const c of group) {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'chat-command-item';
-        const forms = commandForms(name, group[0].word);
-        const label = group.length > 1 && c.moduleName ? `${forms} (${c.moduleName})` : forms;
-        b.textContent = `${label} — ${c.label}`;
-        b.addEventListener('click', () => {
-          input().value = `/${name} `;
-          input().focus();
-          if (c.hint) input().placeholder = c.hint;
-          hidePicker();
-          resizeChatInput();
-        });
-        menu.appendChild(b);
-      }
+    for (const c of commandChoices()) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chat-command-item';
+      b.textContent = c.text;
+      b.addEventListener('click', () => useCommand(c));
+      menu.appendChild(b);
     }
     hidePicker();
-    $('chat-command-wrap').appendChild(menu);
-    const command = $('chat-command');
-    const wrap = $('chat-command-wrap');
-    const more = $('chat-format-more');
-    placeAbove(menu, (wrap?.dataset.collapsed && more && !more.hidden) ? more : command);
+    $('chat-form').appendChild(menu);
+    placeAbove(menu, $('chat-plus'));
     const close = (ev) => {
-      if (ev.target.closest('#chat-command-wrap')) return;
+      if (ev.target.closest('#chat-command-menu')) return;
       hidePicker();
       document.removeEventListener('pointerdown', close, true);
     };
     document.addEventListener('pointerdown', close, true);
+  }
+
+  // The + beside the box: the commands and Add picture, in the shared menu (what the old commands button and picture button did).
+  function openPlusMenu(trigger) {
+    hidePicker();
+    const items = commandChoices().map((c) => ({
+      icon: c.icon || 'terminal',
+      label: c.text,
+      onPick: () => useCommand(c),
+    }));
+    if (view === 'discussion' && addPicture && canAddPicture()) {
+      items.push({ icon: 'image', label: 'Add picture', onPick: () => addPicture() });
+    }
+    if (!items.length) { setNote('Nothing to add here.'); return; }
+    openMenu(trigger, items);
   }
 
   // --- the views: Discussion | Assistant (GitHub #203) ---
@@ -2837,13 +2859,12 @@ export function attachChatInput({ $, api, word, openObject = null, getSpace, get
       setView(v);
     });
   }
-  $('chat-command').addEventListener('click', (e) => {
+  $('chat-plus').addEventListener('click', (e) => {
     e.preventDefault();
     e.stopPropagation();
     $('chat-help-popup').hidden = true;
     $('chat-emoji-popup').hidden = true;
-    if ($('chat-command-menu')) hidePicker();
-    else showPicker();
+    openPlusMenu(e.currentTarget);
   });
   // Bring in research: what is in the box, if it holds an answer; else it says where to paste one.
   $('chat-bring')?.addEventListener('click', async (e) => {

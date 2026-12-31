@@ -452,6 +452,14 @@ Chat is laid out as **Page** (Thomas, 2026-12-28): option B of the three on `pub
 - **Not sent** is a line under the bubble: the word, **Send again**, and why when it is known.
 - **Widths.** The list is a container (`chat-list`). Under 480px the face (28px, then 24px) joins the name's line and the words take the whole width; in a wide chat the talk keeps to 680px, centred. Your bubble is at most 82% of the column and 520px.
 
+## Chat box
+
+The box under the messages (`.chat-bar`, `chat-input.js`; Thomas, 2026-12-31).
+
+- **The +.** A quiet icon button (`.chat-plus`, `--field-h` square, 44px on a touch screen; tooltip and name **Add**) at the left of the text box. It opens the shared menu (`openHostMenu`) with the commands (`/ai`, and each module's) and **Add picture**. Typing `/` still opens the list of commands.
+- **Pictures waiting.** A picture added by the **+**, a paste or a drop is not sent: it shows in a row of 56px thumbnails (`.chat-pics`, `.chat-pic-thumb`; `--radius-small`, a hairline) above the text box, each with an **x** (the quiet small icon button, `.chat-pic-x`, 44px on a touch screen). Send sends them, in order, before the words; Escape in the box or an x takes them off.
+- **The row of tools** above the box keeps **Bold**, **Italic**, **Code**, **List**, **Emoji** and the help; it no longer has the picture or Commands buttons.
+
 ## Study Guide
 
 Study Guide is laid out as **Page** with the answer side of **Bold** (Thomas, 2026-12-30): options B and C of `public/design-system/options-study-guide.html`, which stays as the record of what was chosen from. The rules are the module's own, `modules/studyguide/src/studyguide.css`; the list is the shared Object list (`host.ui.objectList`, as in Documents); the choices, bars and buttons are the shared pieces. The Design System shows it under Content, "Study Guide: decks, flash cards and tests".

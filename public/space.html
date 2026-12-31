@@ -384,8 +384,7 @@
       <div class="chat-format-bar" id="chat-format-bar">
         <span class="chat-format-side">
           <button class="sdk-icon-btn btn-quiet btn-small" id="chat-format-more" type="button" data-more hidden data-tip="More" aria-label="More"><i class="fa-solid fa-ellipsis-vertical fa-fw" aria-hidden="true"></i></button>
-          <button class="sdk-icon-btn btn-quiet btn-small" id="chat-pic" type="button" data-collapse="1" data-for="discussion" data-tip="Send a picture" aria-label="Send a picture"><i class="fa-solid fa-image fa-fw" aria-hidden="true"></i></button>
-          <button class="sdk-icon-btn btn-quiet btn-small" id="chat-bold" type="button" data-collapse="2" data-for="discussion" data-tip="Bold" aria-label="Bold"><i class="fa-solid fa-bold fa-fw" aria-hidden="true"></i></button>
+          <button class="sdk-icon-btn btn-quiet btn-small" id="chat-bold" type="button" data-collapse="1" data-for="discussion" data-tip="Bold" aria-label="Bold"><i class="fa-solid fa-bold fa-fw" aria-hidden="true"></i></button>
           <button class="sdk-icon-btn btn-quiet btn-small" id="chat-italic" type="button" data-collapse="3" data-for="discussion" data-tip="Italic" aria-label="Italic"><i class="fa-solid fa-italic fa-fw" aria-hidden="true"></i></button>
           <button class="sdk-icon-btn btn-quiet btn-small" id="chat-code" type="button" data-collapse="4" data-for="discussion" data-tip="Code" aria-label="Code"><i class="fa-solid fa-code fa-fw" aria-hidden="true"></i></button>
           <button class="sdk-icon-btn btn-quiet btn-small" id="chat-list" type="button" data-collapse="5" data-for="discussion" data-tip="Bulleted list" aria-label="Bulleted list"><i class="fa-solid fa-list-ul fa-fw" aria-hidden="true"></i></button>
@@ -397,9 +396,6 @@
           <button class="sdk-icon-btn btn-quiet btn-small" id="chat-bring" type="button" data-collapse="8" data-for="assistant" data-tip="Bring in research" aria-label="Bring in research" hidden><i class="fa-solid fa-square-share-nodes fa-fw" aria-hidden="true"></i></button>
         </span>
         <span class="chat-format-side">
-          <span class="chat-format-item chat-command-wrap" id="chat-command-wrap" data-collapse="9">
-            <button class="sdk-icon-btn btn-quiet btn-small" id="chat-command" type="button" data-tip="Commands" aria-label="Commands" aria-haspopup="true"><i class="fa-solid fa-square-poll-horizontal fa-fw" aria-hidden="true"></i></button>
-          </span>
           <span class="chat-format-item" data-collapse="10" data-for="discussion">
             <button class="sdk-icon-btn btn-quiet btn-small" id="chat-help" type="button" data-tip="Formatting help" aria-label="Formatting help"><i class="fa-solid fa-square-pen fa-fw" aria-hidden="true"></i></button>
             <div class="chat-help-popup" id="chat-help-popup" hidden>
@@ -412,7 +408,10 @@
       <div class="mod-bar chat-bar" id="chat-bar">
       <p class="chat-ai-state" id="chat-ai-state" role="status" hidden></p>
       <div class="chat-ai-context" id="chat-ai-context" aria-label="Going with your next question" hidden></div>
+      <!-- Pictures added and not yet sent (space.js, the chat's pending pictures): a thumbnail each, with its x. Sending sends them. -->
+      <div class="chat-pics" id="chat-pics" aria-label="Pictures to send" hidden></div>
       <form id="chat-form">
+        <button class="sdk-icon-btn btn-quiet chat-plus" id="chat-plus" type="button" data-tip="Add" aria-label="Add" aria-haspopup="menu"><i class="fa-solid fa-plus fa-fw" aria-hidden="true"></i></button>
         <textarea id="chat-input" placeholder="Send a message or type / for commands" rows="1" enterkeyhint="send"></textarea>
         <input type="file" id="chat-file" accept="image/*" hidden>
       </form>
