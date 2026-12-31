@@ -10,8 +10,8 @@
  *   - a space whose template's call sets position left and layout strip starts so for a person with no choice, the start is never
  *     written to the browser's record, and a person's own stored choice wins
  *   - Manage no longer has "Join the call when someone enters": no element, no word, and /api/branding and /api/settings have no key
- *   - joining on entry: where the browser needs a tap the page shows Join the call and says why once, joins with no microphone asked
- *     for on that tap; where it does not, entering joins at once with no microphone asked for
+ *   - joining on entry: where the browser needs a tap the page shows Join call with the why under it (a notice only where no button is on
+ *     screen), joins with no microphone asked for on that tap; where it does not, entering joins at once with no microphone asked for
  * Not here: a real call. No LiveKit server runs here, so the call's client library is replaced by tools/shots-livekit-stub.mjs
  * (nothing is received or published); the browser's real tap rule (a reloaded page on an iPhone or iPad) is stood in for by a page
  * with no press yet (navigator.userActivation.hasBeenActive is false). With no Chromium it says SKIPPED; that is not a pass.
@@ -237,39 +237,54 @@ try {
 
   // Joining on entry (a stand-in call: no microphone is ever asked for; getUserMedia is counted).
   const gum = `window.__gum = 0; try { const md = navigator.mediaDevices; if (md) md.getUserMedia = async () => { window.__gum++; throw new DOMException('none here', 'NotFoundError'); }; } catch (e) {}`;
-  const inCall = (tab) => tab.eval(`(() => ({ gum: window.__gum, on: document.getElementById('hangup').classList.contains('danger'), micOff: document.getElementById('mic').classList.contains('off'), asked: /Tap to start the call\\./.test(document.body.textContent), toastBtn: (() => { const b = document.querySelector('.sdk-toast [data-toast-action="join"]'); return b ? b.textContent.trim() : ''; })(), toastFirst: (() => { const t = document.querySelector('.sdk-toast'); const f = t && t.querySelector('button'); return f ? f.dataset.toastAction || '' : ''; })(), toastWhy: /won't turn on sound or your microphone until you tap/.test(document.body.textContent), tapBtn: (() => { const b = ['join-call', 'call-start'].map((id) => document.getElementById(id)).find((x) => x && x.getClientRects().length); return b ? b.textContent.replace(/\\s+/g, ' ').trim() : ''; })() }))()`);
-  await test('joining on entry where the browser needs a tap: Join the call shows, the notice says why and has Tap to join, one tap joins with no microphone asked for', async () => {
-    const tab = await open(`/#join=${ctx.second}`, 'admin', 1280, { stub: true, init: gum });
+  const inCall = (tab) => tab.eval(`(() => ({ gum: window.__gum, on: document.getElementById('hangup').classList.contains('danger'), micOff: document.getElementById('mic').classList.contains('off'), asked: /won't turn on sound or your microphone until you tap/.test(document.body.textContent), noticed: !!document.querySelector('.sdk-toast [data-toast-action="join"]'), toastBtn: (() => { const b = document.querySelector('.sdk-toast [data-toast-action="join"]'); return b ? b.textContent.trim() : ''; })(), toastFirst: (() => { const t = document.querySelector('.sdk-toast'); const f = t && t.querySelector('button'); return f ? f.dataset.toastAction || '' : ''; })(), tapBtn: (() => { const b = ['join-call', 'call-start'].map((id) => document.getElementById(id)).find((x) => x && x.getClientRects().length); return b ? b.textContent.replace(/\\s+/g, ' ').trim() : ''; })() }))()`);
+  // Where a button is on screen, it and the line under it say it; the notice is only for where none is (the column folded).
+  await test('joining on entry where the browser needs a tap: Join call shows with the why under it, no notice, one tap joins with no microphone asked for', async () => {
+    for (const width of [1280, 390]) {
+      const tab = await open(`/#join=${ctx.second}`, 'admin', width, { stub: true, init: gum });
+      await inSpace(tab);
+      let s = await inCall(tab);
+      assert.equal(await tab.eval('navigator.userActivation.hasBeenActive'), false, 'a page nobody has pressed yet: the browser would not start sound');
+      assert.equal(s.on, false, 'not joined without a tap');
+      assert.match(s.tapBtn, /Join/, `${width}: ${JSON.stringify(s)}`);
+      assert.equal(s.noticed, false, `no notice beside the button at ${width}: ${JSON.stringify(s)}`);
+      assert.equal(s.asked, true, 'the line under the button says why: ' + JSON.stringify(s));
+      assert.equal(s.gum, 0);
+      await tab.click(width === 1280 ? '#call-start' : '#join-call'); // a Gaming space opens on the Conference: its large button; a phone's tab
+      await sleep(1500);
+      s = await inCall(tab);
+      assert.equal(s.on, true, `in the call after the tap: ${JSON.stringify(s)}`);
+      assert.equal(s.gum, 0, 'no microphone asked for');
+      assert.equal(s.micOff, true);
+      assert.equal(s.asked, false, 'the line goes once joined: ' + JSON.stringify(s));
+      await tab.close();
+    }
+  });
+  // The column folded to its rail on a workspace: no button on screen.
+  const folded = `${gum}; try { localStorage.setItem('app.column.${ctx.second}', JSON.stringify({ collapsed: true })); } catch (e) {}`;
+  await test('the column folded: no button on screen, so the notice has Tap to join, one tap joins, and it goes when a button shows', async () => {
+    assert.equal((await api('PATCH', `/api/spaces/${ctx.second}`, { opensOn: 'dashboard' })).status, 200);
+    let tab = await open(`/#join=${ctx.second}`, 'admin', 1280, { stub: true, init: folded });
     await inSpace(tab);
     let s = await inCall(tab);
-    assert.equal(await tab.eval('navigator.userActivation.hasBeenActive'), false, 'a page nobody has pressed yet: the browser would not start sound');
-    assert.equal(s.on, false, 'not joined without a tap');
-    assert.match(s.tapBtn, /Join call/, JSON.stringify(s));
-    assert.equal(s.asked, true, 'the reason is said: ' + JSON.stringify(s));
-    assert.equal(s.toastWhy, true, 'and why: ' + JSON.stringify(s));
+    assert.equal(s.tapBtn, '', JSON.stringify(s));
     assert.equal(s.toastBtn, 'Tap to join', 'the notice is a button: ' + JSON.stringify(s));
     assert.equal(s.toastFirst, 'join', 'the button comes before the close in the tab order');
-    assert.equal(s.gum, 0);
+    await tab.click('#side-column-toggle');
+    await sleep(600);
+    s = await inCall(tab);
+    assert.equal(s.noticed, false, 'the column opened, its button says it: ' + JSON.stringify(s));
+    await tab.close();
+    tab = await open(`/#join=${ctx.second}`, 'admin', 1280, { stub: true, init: folded });
+    await inSpace(tab);
     await tab.click('.sdk-toast [data-toast-action="join"]');
     await sleep(1500);
     s = await inCall(tab);
     assert.equal(s.on, true, 'in the call after the tap: ' + JSON.stringify(s));
     assert.equal(s.gum, 0, 'no microphone asked for');
-    assert.equal(s.micOff, true);
-    assert.equal(s.asked, false, 'the notice goes once joined: ' + JSON.stringify(s));
+    assert.equal(s.noticed, false, 'the notice goes once joined: ' + JSON.stringify(s));
     await tab.close();
-  });
-  await test('the tap notice goes when Join the call is tapped instead', async () => {
-    const tab = await open(`/#join=${ctx.second}`, 'admin', 1280, { stub: true, init: gum });
-    await inSpace(tab);
-    let s = await inCall(tab);
-    assert.equal(s.asked, true, JSON.stringify(s));
-    await tab.click('#call-start'); // a Gaming space opens on the Conference: its large button
-    await sleep(1500);
-    s = await inCall(tab);
-    assert.equal(s.on, true, JSON.stringify(s));
-    assert.equal(s.asked, false, 'the notice goes: ' + JSON.stringify(s));
-    await tab.close();
+    assert.equal((await api('PATCH', `/api/spaces/${ctx.second}`, { opensOn: null })).status, 200);
   });
   await test('joining on entry where no tap is needed: entering joins at once, microphone and camera off, nothing asked for', async () => {
     const tab = await open('/', 'admin', 1280, { stub: true, init: gum });
