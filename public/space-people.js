@@ -44,7 +44,8 @@ export function profilePortraitUrl(key, guest = '') {
 const plain = (url) => `${url}${url.includes('?') ? '&' : '?'}fallback=none`;
 // A portrait (the shared piece both who is here and the tabs draw): an .sdk-avatar of `size` px holding this space's
 // picture, else the profile picture, else the first letter. Decorative (aria-hidden): the name is said by what holds it.
-export function makePortrait(doc, person, size, { portraitUrl, profileUrl }) {
+// `online` adds the online dot (system.css, .sdk-avatar-dot): 'online' or 'call' filled, 'away' a ring; the state is said in words beside it.
+export function makePortrait(doc, person, size, { portraitUrl, profileUrl, online = '' }) {
   const circle = doc.createElement('span');
   circle.className = `sdk-avatar sdk-avatar-${size}`;
   circle.setAttribute('aria-hidden', 'true');
@@ -65,6 +66,12 @@ export function makePortrait(doc, person, size, { portraitUrl, profileUrl }) {
   };
   img.src = plain(portraitUrl(person.key));
   circle.append(img);
+  if (online) {
+    const dot = doc.createElement('span');
+    dot.className = 'sdk-avatar-dot';
+    if (online === 'away') dot.dataset.state = 'away';
+    circle.append(dot);
+  }
   return circle;
 }
 

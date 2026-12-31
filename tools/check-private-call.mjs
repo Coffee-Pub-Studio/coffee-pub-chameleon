@@ -358,7 +358,10 @@ try {
   for (const s of [...inA, miaPlain, look, olivePlain]) s.close();
 
   // Invitations: one open between two people, whoever asked, and 20 an hour from one person.
+  // Mona and Otto share no space, so they are friends first (plan-members.md; check-members.mjs has that rule).
   const ask = (from, toKey) => call('POST', '/api/asides/invite', { who: from, body: { to: toKey } });
+  await call('POST', `/api/members/${keys.other}/request`, { who: T.mod, body: {} });
+  await call('POST', `/api/members/${keys.mod}/friend`, { who: T.other, body: {} });
   await on(T.mod);
   await on(T.other);
   const first = await ask(T.mod, keys.other);

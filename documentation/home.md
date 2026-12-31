@@ -61,6 +61,7 @@ Known defects and their workarounds are in [Known issues](known-issues.md).
 - [Modules API](api/api-modules.md) -- the routes for installing, managing and running modules.
 - [Agents API](api/api-agents.md) -- what an agent's token may call, its limits, and the routes an owner uses to make and manage agents.
 - [Today API](api/api-today.md) -- `GET /api/today`, the next-step rules, and the manifest's `today` block that gives a kind of object to Today.
+- [Members API](api/api-members.md) -- `GET /api/members` and its actions: friends, requests and blocks, what a person may know of another, and who may start a private call.
 - [Pinned projects API](api/api-pinned-spaces.md) -- `GET /api/me/pinned-spaces`, `PUT` and `DELETE /api/me/spaces/:spaceId/pin`: a person's own pinned projects, the limit of three and the refusals.
 - [Search API](api/api-search.md) -- `GET /api/search`: what is matched, the order, the privacy rules and the limit.
 - [Dashboard API](api/api-dashboard.md) -- `GET /api/spaces/:id/dashboard` and its Activity page: every part of the answer and who sees what.

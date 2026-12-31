@@ -1441,6 +1441,12 @@ try {
       assert.deepEqual([second.status, second.json], [403, OVER('The Keep')]);
       // An invitation to a private conversation starts a call of its own (GitHub #2248): refused at the limit, unless the
       // only call running is the inviter's own, which they leave for it.
+      // The people here share no space by its member list, so whoever is called is a friend first (plan-members.md).
+      const befriend = async (key, cookie) => {
+        await call(server, 'acme', 'POST', `/api/members/${key}/request`, { cookie: patCookie, body: {} });
+        await call(server, 'acme', 'POST', `/api/members/${pat}/friend`, { cookie, body: {} });
+      };
+      await befriend(ownerKey, owner);
       const invite = () => call(server, 'acme', 'POST', '/api/asides/invite', { cookie: owner, body: { to: pat } });
       const uninvited = await invite();
       assert.deepEqual([uninvited.status, uninvited.json], [403, OVER('The Keep')]);
@@ -1476,6 +1482,7 @@ try {
         const key = (await call(server, 'acme', 'POST', '/api/users', { cookie: owner, body: { login, displayName: login, role: 'member', password: 'pat-password-1' } })).json.user.key;
         const cookie = [].concat((await call(server, 'acme', 'POST', '/api/login', { body: { login, password: 'pat-password-1' } })).headers['set-cookie'] || []).map((c) => c.split(';')[0]).join('; ');
         await call(server, 'acme', 'POST', '/api/presence', { cookie });
+        await befriend(key, cookie);
         others.push({ key, cookie });
       }
       const [quinn, rita, saul] = others;

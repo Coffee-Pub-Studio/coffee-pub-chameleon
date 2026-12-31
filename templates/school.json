@@ -2,7 +2,7 @@
   "id": "school",
   "name": "School",
   "description": "A class with a bar for each subject that fills as its homework is done.",
-  "version": 2,
+  "version": 3,
   "words": {
     "space": {
       "one": "class",
@@ -87,6 +87,7 @@
     "profile": "participants"
   },
   "settings": {
+    "showEveryone": false,
     "showCalendar": true
   },
   "call": {

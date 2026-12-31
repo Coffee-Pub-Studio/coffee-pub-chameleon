@@ -19,6 +19,9 @@
 //   - which call they are on is a fact of its own (they may be Away on it from another space, or from Home): `callSpace` is
 //     that space's or aside's id only when the viewer belongs to it, else null, and nothing else in the answer hints at it;
 //     `inCall` says it is the call of the `space` told;
+//   - online shows only for friends and people in a shared space (plan-members.md, decision 7): `tied(key)` says who those are
+//     (the route's; it marks them `tied: true` in the answer), and anyone else who is nowhere the viewer may see reads as not
+//     online. An owner, who runs the environment, is not held to it here; the Members page is (GET /api/members);
 //   - a guest is told nothing of people outside their own space: they are left out, or, for that space's members,
 //     shown as not online.
 'use strict';
@@ -91,7 +94,7 @@ function activeSpaceFor(viewer, id, { spaceById, asideById }) {
 //   users, spaces, asides: the store's records; online: key -> participant (LiveKit's, this request);
 //   present(key): the page heartbeat; describeUser(u) and describeSpace(space): what the answer carries of each;
 //   tones: the environment's eight colours (store.spaceTones()), for a closed space's own.
-function presenceView(viewer, { users, spaces, asides, online, present, describeUser, describeSpace, activeSpace, tones, asideView = () => ({}) }) {
+function presenceView(viewer, { users, spaces, asides, online, present, describeUser, describeSpace, activeSpace, tones, asideView = () => ({}), tied = null }) {
   const spaceById = (id) => spaces.find((s) => s.id === id) || null;
   const asideById = (id) => asides.find((a) => a.id === id) || null;
   const find = { spaceById, asideById };
@@ -113,7 +116,12 @@ function presenceView(viewer, { users, spaces, asides, online, present, describe
         continue;
       }
     }
-    shownUsers.push({ ...describeUser(u), online: isOnline, present: isOnline || present(u.key), ...place });
+    const known = tied && viewer.key && viewer.key !== u.key ? { tied: Boolean(tied(u.key)) } : {};
+    if (known.tied === false && !viewer.owner && !place.space && !place.callSpace) {
+      shownUsers.push({ ...describeUser(u), ...known, online: false, present: false, ...NOWHERE });
+      continue;
+    }
+    shownUsers.push({ ...describeUser(u), ...known, online: isOnline, present: isOnline || present(u.key), ...place });
   }
   return {
     users: shownUsers,

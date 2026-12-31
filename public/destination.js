@@ -22,8 +22,7 @@
 // window on the Workspace holds the parts' "+" and icons and the status bar; the toolbar row is this page's, the first
 // thing in it.
 import { loadBranding, api, wireOverlayBack, renderTopbar, word, withinSpacePage } from '/brand.js';
-import { createSpaceNav } from '/space-nav.js';
-import { wireLeftColumn, columnDrawer } from '/left-column.js';
+import { mountPageColumn } from '/left-column.js';
 import { guardStart, drawStartNote, noteHolder } from '/start-note.js';
 import { mountModule, createDestination, askCanvasToOpen, sameSiteOpener, createFrameBands, joinStream } from '/module-host.js';
 import { createModuleFrame } from '/module-frame.js';
@@ -173,20 +172,7 @@ let d = null; // the destination, as the server answered
 // menu's drawer (plan-left-nav-cards.md, "Phone"; left-column.js columnDrawer), and back beside the parts when the window widens.
 function mountColumn(me) {
   if (spaceId || embedded || guestMode) return;
-  const column = createSpaceNav({
-    onFold: () => window.dispatchEvent(new Event('resize')),
-  });
-  const setDrawer = columnDrawer(column);
-  const place = () => {
-    const drawer = phoneQuery.matches;
-    setDrawer(drawer, { visible: () => phoneQuery.matches });
-    if (!drawer && $('dest-body').firstElementChild !== column.el) $('dest-body').prepend(column.el);
-  };
-  $('dest-body').prepend(column.el);
-  column.el.hidden = false;
-  place();
-  phoneQuery.addEventListener('change', place);
-  wireLeftColumn(column, { current: () => destId, open: () => '', holds: () => false, callKeys: () => { const k = me?.callPrefs || {}; return [k.muteKey, k.camKey, k.pttKey]; } });
+  mountPageColumn({ body: $('dest-body'), id: destId, me, phoneQuery });
 }
 
 function missing(text) {

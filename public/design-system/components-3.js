@@ -182,10 +182,11 @@ window.DS_NOT_MOUNTED = window.DS_NOT_MOUNTED || [];
   const ava = (size, ini, extra = '') => `<span class="sdk-avatar sdk-avatar-${size} sdk-avatar-ini"${extra}>${ini}</span>`;
   F.push({
     id: 'avatars', group: 'Content', name: 'Avatars',
-    desc: 'A person\'s picture is <code>.sdk-avatar</code> holding an <code>img</code>, their first letter (<code>.sdk-avatar-ini</code>) or an icon. Sizes: 20, 24, 32 (the default), 40, 64, 96 (<code>.sdk-avatar-40</code> ...). Overlapping, <code>.sdk-avatar-stack</code>, with a <code>.sdk-badge-micro</code> for the rest.',
+    desc: 'A person\'s picture is <code>.sdk-avatar</code> holding an <code>img</code>, their first letter (<code>.sdk-avatar-ini</code>) or an icon. Sizes: 20, 24, 32 (the default), 40, 64, 96 (<code>.sdk-avatar-40</code> ...). Overlapping, <code>.sdk-avatar-stack</code>, with a <code>.sdk-badge-micro</code> for the rest. The online dot is <code>.sdk-avatar-dot</code> inside the circle (<code>makePortrait</code>\'s <code>online</code>); a ring for away. Say the state in words beside it.',
     variants: [
       { n: 'Sizes', ctx: 'app', sel: '.sdk-avatar', html: row(ava(20, 'A') + ava(24, 'B') + '<span class="sdk-avatar sdk-avatar-ini">C</span>' + ava(40, 'D') + ava(64, 'E') + ava(96, 'F'), 12) },
       { n: 'An icon', ctx: 'app', sel: '.sdk-avatar > i', html: row('<span class="sdk-avatar" aria-label="Guest">' + fa('user') + '</span><span class="sdk-avatar sdk-avatar-40" aria-label="The assistant">' + fa('robot') + '</span>', 12) },
+      { n: 'Online dot .sdk-avatar-dot', ctx: 'app', sel: '.sdk-avatar-dot', note: 'Online or in a call, then away.', html: row(['', ' data-state="away"'].map((state) => '<span class="sdk-avatar sdk-avatar-64" aria-hidden="true"><span class="sdk-avatar-ini">A</span><span class="sdk-avatar-dot"' + state + '></span></span>').join(''), 12) },
       { n: 'Stack .sdk-avatar-stack', ctx: 'app', sel: '.sdk-avatar-stack', html: '<span class="sdk-avatar-stack" aria-label="Ana, Ben, Mia and 3 more">' + ava(24, 'A') + ava(24, 'B') + ava(24, 'M') + '<span class="sdk-badge-micro">3</span></span>' },
       { n: 'In a module', ctx: 'host', sel: '.sdk-avatar', html: row(ava(24, 'A') + ava(40, 'B'), 12) },
     ],

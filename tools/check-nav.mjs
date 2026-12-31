@@ -3354,9 +3354,11 @@ test('the phone drawer (plan-left-nav-cards.md, "Phone", step 5; plan-left-nav-l
   assert.match(space, /openMenu: \(\) => \[\{ icon: 'right-from-bracket', label: `Leave \$\{word\('space'\)\}`, onPick: \(\) => leaveSpace\(\) \}\],/, 'Leave <space word> on the project card\'s menu, wide and in the drawer, with its question on a call');
   // The Calendar, To-do and Map pages: the same drawer on a phone, back beside the parts wider.
   const dest = fs.readFileSync(path.join(ROOT, 'public/destination.js'), 'utf8');
-  assert.match(dest, /const setDrawer = columnDrawer\(column\);/);
-  assert.match(dest, /setDrawer\(drawer, \{ visible: \(\) => phoneQuery\.matches \}\);/);
-  assert.match(dest, /phoneQuery\.addEventListener\('change', place\);/);
+  assert.match(dest, /mountPageColumn\(/);
+  const pageColumn = column.slice(column.indexOf('export function mountPageColumn('));
+  assert.match(pageColumn, /const setDrawer = columnDrawer\(column\);/);
+  assert.match(pageColumn, /setDrawer\(drawer, \{ visible: \(\) => phoneQuery\.matches \}\);/);
+  assert.match(pageColumn, /phoneQuery\.addEventListener\('change', place\);/);
   // A workspace picked in the drawer: shown (the press wider than a phone: pressLayoutTab, which writes the last layout), and
   // the drawer closes with the keyboard back on the menu button.
   assert.match(space, /pressLayoutTab\(button\.dataset\.layoutTab, button\);\n\s*\/\/[^\n]*\n\s*if \(spaceNav\.isDrawer\(\)\) closeNavMenu\(\{ focus: true \}\);\n\s*else if \(button\.isConnected\) button\.focus\(\);/);

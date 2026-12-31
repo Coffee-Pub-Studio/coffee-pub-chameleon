@@ -34,6 +34,7 @@ const phaseSets = require('./phase-set'); // a set of phases and its measure, a 
 const aiPolicy = require('./ai-policy');
 const { applyCallPatch, resolveCall } = require('./call-settings');
 const { cleanAgreed, hasAgreed } = require('./agreements');
+const { Friends, cleanFriends } = require('./friends'); // friends, requests and blocks (plan-members.md)
 const welcomeNoteLib = require('./welcome-note');
 const { pickedColor, tonesOf } = require('./tints');
 const { endsWithGuestMark, endsWithAgentMark, hasPersonsAgentMark, endsWithSetupMark, hasCarriedWords, nameSkeleton, stripHidden } = require('./guest-door');
@@ -353,6 +354,9 @@ const DEFAULT_SETTINGS = {
   allowScreenShare: true,
   allowAsides: true,
   allowPrivate: true,
+  // The Members page (plan-members.md, decision 6): whether it lists everyone here. Off, a person sees only the people of their
+  // spaces, their friends and those who asked them.
+  showEveryone: true,
   allowReactions: true,
   // The video and voice conference. Off, nobody (an admin included) has the "See and join the conference" permission, so joins carry
   // no media and the space page shows no conference; chat, presence and the modules carry on.
@@ -834,6 +838,7 @@ class Store {
     this.imagesDir = path.join(dir, 'images');
     makePrivateDir(this.imagesDir);
     this.data = this.load();
+    this.friends = new Friends({ read: () => this.data.friends, save: () => this.save() });
     this.goneAgents = new Map(); // agent key -> whose it was, for the agents deleted since the start (whoseAgent); never written
     // Saved layouts (plan-saved-layouts.md): their own file, kept in step when a space or a person is removed.
     this.layouts = new Layouts(dir);
@@ -921,9 +926,12 @@ class Store {
       // (server/aside-life.js); its chat is never in here, nor in any file.
       asides: Array.isArray(raw.asides) ? raw.asides.map((a) => this.sanitizeAside(a)).filter(Boolean) : [],
       invites: Array.isArray(raw.invites) ? raw.invites.map((i) => this.sanitizeInvite(i)).filter(Boolean) : [],
+      // Friends, friend requests and blocks (server/friends.js); set below, once the people are known.
+      friends: null,
       // The old Lobby's one-time write has run here (showOldLobby).
       ...(raw.lobbyShown === true ? { lobbyShown: true } : {}),
     };
+    data.friends = cleanFriends(raw.friends, (key) => data.users.some((u) => u.key === key && !u.agent));
     // Ships each of BUILTIN_THEMES exactly once -- a list of the ids already shipped rather than "seed whatever's missing by id"
     // every load, so deleting one (an admin decides they don't want it) sticks instead of it reappearing on the next restart,
     // and a built-in added later reaches an environment that was seeded before it existed.
@@ -1831,6 +1839,7 @@ class Store {
     if (patch.allowScreenShare !== undefined) s.allowScreenShare = Boolean(patch.allowScreenShare);
     if (patch.allowAsides !== undefined) s.allowAsides = Boolean(patch.allowAsides);
     if (patch.allowPrivate !== undefined) s.allowPrivate = Boolean(patch.allowPrivate);
+    if (patch.showEveryone !== undefined) s.showEveryone = Boolean(patch.showEveryone);
     if (patch.allowReactions !== undefined) s.allowReactions = Boolean(patch.allowReactions);
     if (patch.conferenceEnabled !== undefined) s.conferenceEnabled = Boolean(patch.conferenceEnabled);
     for (const { setting } of DESTINATIONS) if (setting && patch[setting] !== undefined) s[setting] = Boolean(patch[setting]);
@@ -2844,6 +2853,7 @@ class Store {
     this.data.users = this.data.users.filter((u) => u.key !== key);
     for (const space of this.data.spaces) space.members = space.members.filter((k) => k !== key);
     for (const aside of this.data.asides) aside.members = aside.members.filter((k) => k !== key);
+    this.data.friends = cleanFriends(this.data.friends, (k) => k !== key); // their friends, requests and blocks, both ways
     this.save();
     this.layouts.forgetPerson(key);
     this.workspaces.forgetPerson(key);

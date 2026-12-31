@@ -1,0 +1,70 @@
+# Members API
+
+**Audience:** a developer changing the Members page (`public/members.js`, `public/member-card.js`) or the server side of it (`server/friends.js`, `server/index.js`).
+
+The Members page lists the people of the environment, and lets two of them be friends. The plan is [plan-members](../plans/plan-members.md). This page is the routes, the stored record and the rule for private calls.
+
+Every error is `{ "error": "<sentence>" }`. The words for a member and a space are the environment's own.
+
+## A tie
+
+Two people have a tie when they are friends, or are both on the member list of one space (a closed space counts only when both may enter it). An owner has no tie by being an owner. A tie decides two things:
+
+- **Online.** Only a tie says whether someone is online. `GET /api/members` leaves `state` out for anyone else. In `GET /api/presence` each other person carries `tied`; someone with no tie reads as not online, unless they are in a place the viewer may see. Owners still see everyone in `GET /api/presence`.
+- **Private calls.** Only a tie may be called; see below.
+
+## GET /api/members
+
+Answers `{ showEveryone, members: [...] }`, sorted by name. It never lists the person asking, a guest or an agent.
+
+| Field | What it holds |
+|---|---|
+| `key`, `name` | Who it is. |
+| `friend` | `none`, `sent` (I asked), `asked` (they asked me), `friend`, or `blocked` (I blocked them). |
+| `mayCall` | Whether this person may start a private call with them. |
+| `spaces` | `{ id, name, here? }` for each space both are in; `here` when they are there now. |
+| `state` | `online`, `away`, `call` or `offline`. Only for a tie. |
+
+With the setting `showEveryone` off, the list holds only the people of my spaces, my friends, and whoever has a request or a block with me. The routes below then answer 404 for anyone else.
+
+## The actions
+
+Each answers `{ "friend": "<the new state>" }`.
+
+| Route | What it does |
+|---|---|
+| `POST /api/members/:key/request` | Asks to be friends. If they had asked already, you are friends at once. |
+| `DELETE /api/members/:key/request` | Takes back my request, or declines theirs. Nobody is told. |
+| `POST /api/members/:key/friend` | Accepts their request. |
+| `DELETE /api/members/:key/friend` | Ends the friendship, for both. |
+| `PUT /api/members/:key/block` | Blocks them; a friendship or a request between the two ends. |
+| `DELETE /api/members/:key/block` | Takes my block off. |
+
+### Refusals
+
+| Status | When |
+|---|---|
+| 401 | No session. |
+| 403 | A guest or an agent. |
+| 404 | Nobody by that key that I can see, myself, an agent; or no request or friendship of mine to act on. |
+| 409 | Already friends, already asked, or I blocked them. |
+| 429 | More than 20 requests an hour, or the same person more than three times a day. The counts are in memory and start again with the server. |
+
+A blocked person is told nothing: asking still reads as `sent`, and a call answers as if the other were offline.
+
+## Private calls
+
+`POST /api/asides/invite`, and `POST /api/asides` with `private: true`, are the two ways to start one. Both refuse with 403 when there is no tie, and 409 when I blocked the person.
+
+An invite to someone offline, or who blocked me, answers 409 with `"offline": true` and makes no call. Someone offline gets a "Missed call" notice in the bell, as does someone who never answered an invite.
+
+## Events and storage
+
+- The stream `GET /api/notifications/stream` sends `event: friends` when a friend, a request or a block of mine changes. The page hears it as `app:friends`.
+- The record is `friends` in `app.json`: `pairs`, `requests` and `blocks`. Removing an account removes it from all three. The owner's copy of the environment leaves it out; the host's backup has it.
+- `showEveryone` is an environment setting (`PATCH /api/settings`, owners only), on by default. The Education and School templates start with it off.
+- `GET /api/destinations` lists `members` last for everyone signed in who is not an agent.
+
+## Checks
+
+`tools/check-members.mjs` runs a real server through these rules. `tools/check-members-page.mjs` drives the page in a browser at 1280 and 390.

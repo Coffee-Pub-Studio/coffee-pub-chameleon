@@ -1124,6 +1124,8 @@ export function openAsk(href) {
   } else if (reviewHrefOf({ href })) openReviewHref(href);
   else window.location.href = href;
 }
+// A friend request, a new friend or a missed call (href "/members"): the notice opens the Members page.
+const placeHrefOf = (n) => (n.href === '/members' ? n.href : '');
 const manageTabOf = (n) => (typeof n.href === 'string' && n.href.startsWith('/admin#') ? n.href.slice(7) : '');
 function noticeHtml(n) {
   const icon = String(n.icon || 'bell');
@@ -1132,7 +1134,8 @@ function noticeHtml(n) {
   const tab = manageTabOf(n);
   const setup = setupHrefOf(n);
   const review = reviewHrefOf(n);
-  return `<li class="bell-notice"${tab ? ` data-manage="${escapeHtml(tab)}" role="link" tabindex="0"` : setup ? ` data-setup="${escapeHtml(setup)}" role="link" tabindex="0"` : review ? ` data-review="${escapeHtml(review)}" role="link" tabindex="0"` : ''}><i class="${escapeHtml(iconClass)} fa-fw bell-notice-icon" aria-hidden="true"></i><span class="bell-notice-text"><strong>${escapeHtml(n.title || '')}</strong>${n.body ? `<span class="bell-notice-body">${escapeHtml(n.body)}</span>` : ''}<span class="bell-notice-from">${escapeHtml(n.moduleName || n.module || '')}${when ? ` · ${escapeHtml(when)}` : ''}</span></span></li>`;
+  const place = placeHrefOf(n);
+  return `<li class="bell-notice"${tab ? ` data-manage="${escapeHtml(tab)}" role="link" tabindex="0"` : setup ? ` data-setup="${escapeHtml(setup)}" role="link" tabindex="0"` : review ? ` data-review="${escapeHtml(review)}" role="link" tabindex="0"` : place ? ` data-place-href="${escapeHtml(place)}" role="link" tabindex="0"` : ''}><i class="${escapeHtml(iconClass)} fa-fw bell-notice-icon" aria-hidden="true"></i><span class="bell-notice-text"><strong>${escapeHtml(n.title || '')}</strong>${n.body ? `<span class="bell-notice-body">${escapeHtml(n.body)}</span>` : ''}<span class="bell-notice-from">${escapeHtml(n.moduleName || n.module || '')}${when ? ` · ${escapeHtml(when)}` : ''}</span></span></li>`;
 }
 // A notice that arrives while the list is open goes to its top, read at once (the list is what reads them). True when
 // it was shown there.
@@ -1260,12 +1263,13 @@ async function toggleNotices(bell) {
   list.innerHTML = parts.join('');
   noticesOpen.loaded = true;
   const openNotice = (event) => {
-    const li = event.target.closest?.('.bell-notice[data-manage], .bell-notice[data-setup], .bell-notice[data-review]');
+    const li = event.target.closest?.('.bell-notice[data-manage], .bell-notice[data-setup], .bell-notice[data-review], .bell-notice[data-place-href]');
     if (!li || (event.type === 'keydown' && event.key !== 'Enter')) return;
     event.preventDefault();
     closeNotices();
     if (li.dataset.setup) openAsk(li.dataset.setup);
     else if (li.dataset.review) openReviewHref(li.dataset.review);
+    else if (li.dataset.placeHref) openDestination(li.dataset.placeHref);
     else openManage(li.dataset.manage);
   };
   list.addEventListener('click', openNotice);
@@ -1435,6 +1439,7 @@ function showToast(n) {
       if (manageTabOf(n)) return openManage(manageTabOf(n));
       if (setupHrefOf(n)) { openAsk(setupHrefOf(n)); return; }
       if (reviewHrefOf(n)) { openReviewHref(reviewHrefOf(n)); return; }
+      if (placeHrefOf(n)) { openDestination(placeHrefOf(n)); return; }
       // The call page handles opening a space module's panel; anything else goes to the module's page.
       const handled = !document.dispatchEvent(new CustomEvent('app:notification', { detail: n, cancelable: true }));
       if (!handled && n.scope === 'environment') window.location.href = `/modules/${encodeURIComponent(n.module)}`;
@@ -1669,6 +1674,8 @@ async function startNotifications() {
       if (presenceTimer || document.hidden) return;
       presenceTimer = setTimeout(() => { presenceTimer = 0; document.dispatchEvent(new CustomEvent('app:presence')); }, 400);
     });
+    // A friend, a request or a friendship of yours changed: the Members page reads itself again.
+    src.addEventListener('friends', () => document.dispatchEvent(new CustomEvent('app:friends')));
     // Someone asked you into a private conversation: join, or decline.
     src.addEventListener('invite', (ev) => {
       try {
@@ -1684,7 +1691,8 @@ async function startNotifications() {
         if (addToOpenNotices(n)) return; // the open list shows it, read
         unreadByModule[n.module] = (unreadByModule[n.module] || 0) + 1;
         paintUnread();
-        showToast(n);
+        if (n.about?.kind === 'friend' && n.about.step === 'asked') showFriendAsk(n);
+        else showToast(n);
       } catch {
         // ignore a malformed event
       }
@@ -1718,6 +1726,26 @@ function startPresence() {
   beat();
   setInterval(beat, 30000);
   document.addEventListener('visibilitychange', beat);
+}
+
+// The toast for a friend request: Accept or Decline, as on the Members page. The notice stays in the bell until it is answered.
+function showFriendAsk(n) {
+  actionToast({
+    icon: n.icon,
+    title: n.title,
+    text: 'Friends can call each other from anywhere.',
+    actions: [{ id: 'accept', label: 'Accept', primary: true }, { id: 'decline', label: 'Decline' }],
+    ms: 60000,
+    onAction: (id) => {
+      api(id === 'accept' ? 'POST' : 'DELETE', `/api/members/${encodeURIComponent(n.about.by)}/${id === 'accept' ? 'friend' : 'request'}`)
+        .catch((err) => noticeToast(err.message, { kind: 'danger' }))
+        .then(() => { document.dispatchEvent(new CustomEvent('app:friends')); refreshNotices(); });
+    },
+  });
+}
+// Into a private call just made: the space page takes it (over a call too) and joins in place; from any other page, by its address.
+export function openPrivateCall(id) {
+  if (askSpacePage('app:invite-accept', { spaceId: id })) window.top.location.href = `/#join=${encodeURIComponent(id)}`;
 }
 
 // The toast for an invitation: who asked, and Join or Decline. The page can take it (the space page joins in place);
@@ -1945,6 +1973,7 @@ export async function api(method, url, body, contentType, signal) {
     const err = new Error(withRef(data.error || `HTTP ${res.status}`, ref));
     if (ref) err.ref = ref; // the server's reference for this failure; the message already ends with it
     err.status = res.status;
+    if (data.offline === true) err.offline = true; // the person called can't be reached (POST /api/asides/invite)
     err.serverSaid = typeof data.error === 'string' && data.error !== ''; // the server's own sentence, not "HTTP 500"
     if (res.status === 429) err.retryAfter = Number(res.headers.get('Retry-After')) || 0; // seconds the server asks to wait
     err.current = data.current; // set on a 409 from the module data store

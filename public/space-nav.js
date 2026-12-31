@@ -78,11 +78,11 @@ export function foldWords(folded) {
 }
 
 // Your places (Model 6; Thomas, 2026-12-20): Today is always on (it is the person's dashboard, Home); of the environment's
-// destinations Calendar and To-do are on until the person turns them off, Map and any other are off until they turn it on.
+// destinations Calendar, To-do and Members are on until the person turns them off, Map and any other are off until they turn it on.
 // The person chooses on their profile (Look, "Left nav"), kept in this browser as the fold is: { <destination id>: true |
 // false }, written only by that choice. Pure, for check-left-column.
 export const PLACES_KEY = 'app.columnPlaces';
-export const PLACES_ON_FIRST = ['calendar', 'todo'];
+export const PLACES_ON_FIRST = ['calendar', 'todo', 'members'];
 export function readPlaceChoice(raw) {
   let v = raw;
   if (typeof v === 'string') { try { v = JSON.parse(v); } catch { return {}; } }
@@ -94,12 +94,12 @@ export function placeOn(id, choice = {}) {
   return typeof choice[id] === 'boolean' ? choice[id] : PLACES_ON_FIRST.includes(id);
 }
 
-// Your places, in their order (Model 6: Today, Calendar, To-do, Map): Today always, then each destination GET /api/destinations
+// Your places, in their order (Model 6: Today, Calendar, To-do, Members, Map): Today always, then each destination GET /api/destinations
 // lists for this person (`destinations`: [{ id, name, icon, href }], so only places they may read) that is on (`choice`,
 // placeOn), the known ones in this order and any other after them. `needs`: how many rows of Today's read need the person
 // (Today's count; null while it is not read). `current`: the place whose page shows ('today', a destination's id, or '').
 // Pure, for check-left-column.
-const PLACE_ORDER = ['today', 'calendar', 'todo', 'map'];
+const PLACE_ORDER = ['today', 'calendar', 'todo', 'members', 'map'];
 export function columnPlaces({ destinations = [], needs = null, current = '', choice = {} } = {}) {
   const out = [{ id: 'today', icon: 'sun', label: 'Today', href: '/', count: Number.isInteger(needs) && needs > 0 ? needs : 0 }];
   for (const d of Array.isArray(destinations) ? destinations : []) {

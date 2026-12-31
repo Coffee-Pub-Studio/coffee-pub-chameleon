@@ -955,6 +955,7 @@ $('save-features').addEventListener('click', () => saveSettings({
   allowScreenShare: $('set-allow-screen-share').checked,
   allowAsides: $('set-allow-asides').checked,
   allowPrivate: $('set-allow-private').checked,
+  showEveryone: $('set-show-everyone').checked,
   allowReactions: $('set-allow-reactions').checked,
 }, $('features-status')));
 // The welcome note (#870): GET/PUT /api/environment/welcome. The box shows what the server kept (its cleaned text).
@@ -3270,6 +3271,7 @@ async function init() {
     $('set-allow-screen-share').checked = settings.allowScreenShare !== false;
     $('set-allow-asides').checked = settings.allowAsides !== false;
     $('set-allow-private').checked = settings.allowPrivate !== false;
+    $('set-show-everyone').checked = settings.showEveryone !== false;
     $('set-allow-reactions').checked = settings.allowReactions !== false;
     $('set-login-text').value = settings.loginText;
     $('set-mfa-required').checked = Boolean(settings.mfaRequired);

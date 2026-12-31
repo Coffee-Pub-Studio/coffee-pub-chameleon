@@ -55,7 +55,8 @@ const DESTS = [
 
 test('your places: Today always, Calendar and To-do on at first, Map off at first, in the order Today, Calendar, To-do, Map', () => {
   const { columnPlaces, placeOn, PLACES_ON_FIRST } = nav;
-  assert.deepEqual(PLACES_ON_FIRST, ['calendar', 'todo']);
+  assert.deepEqual(PLACES_ON_FIRST, ['calendar', 'todo', 'members']);
+  assert.deepEqual(columnPlaces({ destinations: [{ id: 'members', name: 'Members', icon: 'user-group', href: '/members' }, ...DESTS] }).map((p) => p.id), ['today', 'calendar', 'todo', 'members'], 'Members is on until turned off, under To-do');
   assert.equal(placeOn('today', { today: false }), true, 'Today cannot be turned off');
   assert.equal(placeOn('calendar', {}), true);
   assert.equal(placeOn('todo', {}), true);
@@ -247,12 +248,17 @@ test('the wiring: one piece, drawn on Home and in a space by space.js and on the
   assert.match(space, /document\.addEventListener\('app:all-spaces'/, 'All <spaces> shows Home\'s cards without dropping a call');
   const dest = read('public/destination.js');
   assert.match(dest, /if \(spaceId \|\| embedded \|\| guestMode\) return;/, 'the destination page draws it only opened on its own, never a space\'s view or a guest\'s');
-  assert.match(dest, /wireLeftColumn\(column, \{ current: \(\) => destId, open: \(\) => '', holds: \(\) => false, callKeys: \(\) => \{ const k = me\?\.callPrefs \|\| \{\}; return \[k\.muteKey, k\.camKey, k\.pttKey\]; \} \}\);/);
-  assert.ok(!/onPick|openSwitcher/.test(dest), 'the destination page opens no switcher');
+  // The column of a place's own page is one piece (left-column.js, mountPageColumn): the destination pages and Members use it.
+  const members = read('public/members.js');
+  assert.match(dest, /mountPageColumn\(\{ body: \$\('dest-body'\), id: destId, me, phoneQuery \}\);/);
+  assert.match(members, /if \(!embedded && [^\n]*mountPageColumn\(\{ body: \$\('dest-body'\), id: 'members', me, phoneQuery \}\);/, 'Members too, only opened on its own');
+  const pageColumn = column.slice(column.indexOf('export function mountPageColumn('));
+  assert.match(pageColumn, /wireLeftColumn\(column, \{ current: \(\) => id, open: \(\) => '', holds: \(\) => false, callKeys: \(\) => \{ const k = me\?\.callPrefs \|\| \{\}; return \[k\.muteKey, k\.camKey, k\.pttKey\]; \} \}\);/);
+  assert.ok(!/onPick|openSwitcher/.test(dest + members), 'the destination page opens no switcher');
   // The phone (plan-left-nav-cards.md, "Phone"): one drawer for both pages, the same column; the phone menu's spaces are gone.
   assert.match(column, /export function columnDrawer\(spaceNav\) \{/);
   assert.match(space, /const setColumnDrawer = columnDrawer\(spaceNav\);/);
-  assert.match(dest, /const setDrawer = columnDrawer\(column\);/, 'the Calendar, To-do and Map pages draw the drawer too, so a phone reaches the projects from them');
+  assert.match(pageColumn, /const setDrawer = columnDrawer\(column\);/, 'the Calendar, To-do and Map pages draw the drawer too, so a phone reaches the projects from them');
   assert.ok(!/refreshMenuSpaces|menu-space-/.test(read('public/brand.js')), 'the phone menu lists no spaces of its own: the drawer\'s cards replace them');
   assert.match(read('public/destination.html'), /<div class="dest-body" id="dest-body"><\/div>/);
 });
