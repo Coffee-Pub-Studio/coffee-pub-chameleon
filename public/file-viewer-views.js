@@ -393,9 +393,13 @@ function pdfView(file, source, api) {
   };
 }
 
+// Why a PDF was kept (the sentences are one table, `keptWhy` in public/sdk/host.js, so the Vault's row says the same). `share` words it for a link.
+export const keptWhy = (why, o) => window.keptWhy(why, o);
+const keptTail = (why) => (why === 'holds' ? ' Download it only if you trust who added it.' : ' Your own PDF reader opens it.');
 export function downloadOnlyView(file, source) {
-  if (!source.download) return viewState({ icon: 'file-circle-exclamation', tone: 'warn', title: DOWNLOAD_ONLY_NO, text: `${source.module} could not check this file, so it is kept for download only.` });
-  return viewState({ icon: 'file-circle-exclamation', tone: 'warn', title: DOWNLOAD_ONLY, text: `${source.module} could not check this file, so it is kept for download only. Your own PDF reader opens it.`, actions: downloadButton(file, source) });
+  const why = keptWhy(file.uncheckedWhy, { module: source.module });
+  if (!source.download) return viewState({ icon: 'file-circle-exclamation', tone: 'warn', title: DOWNLOAD_ONLY_NO, text: why });
+  return viewState({ icon: 'file-circle-exclamation', tone: 'warn', title: DOWNLOAD_ONLY, text: why + keptTail(file.uncheckedWhy), actions: downloadButton(file, source) });
 }
 
 // The view for a file. `api`: { win, replace(view) puts a state in its place (an error found while loading), fullscreen(), escape() }.
