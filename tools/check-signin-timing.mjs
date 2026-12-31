@@ -47,11 +47,11 @@ function once(name, fn, check) {
 // An environment with every kind of account a sign-in can meet: a member with a password, an owner with none yet, an
 // agent, and two with a stored hash that is not a well-formed one.
 function seed(store) {
-  store.addUser({ login: 'sam', displayName: 'Sam', role: 'member', passwordHash: auth.hashPassword(SAM_PASSWORD) });
+  const sam = store.addUser({ login: 'sam', displayName: 'Sam', role: 'member', passwordHash: auth.hashPassword(SAM_PASSWORD) });
   store.addUser({ login: 'olive', displayName: 'Olive', role: 'owner', passwordHash: null });
   store.addUser({ login: 'broken', displayName: 'Broken', role: 'member', passwordHash: 'not-a-hash' });
   store.addUser({ login: 'halfway', displayName: 'Halfway', role: 'member', passwordHash: 'scrypt$abcd' });
-  return store.addAgent({ displayName: 'Claude' });
+  return store.addAgent({ displayName: 'Claude', onBehalfOf: sam.key });
 }
 
 // What a JSON body can carry for a password or a login that is not text. An object with its own toString is the one

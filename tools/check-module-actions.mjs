@@ -308,7 +308,7 @@ fs.cpSync(variant('shared', (m) => {
 fs.cpSync(variant('tagged', (m) => { m.id = 'fixture-tagged'; m.name = 'Fixture tagged'; delete m.hooks; m.refs.consumes = []; m.tags = true; m.guards.keys.push({ key: 'tags:{id}' }); for (const a of m.actions.provides) delete a.phaseEnd; }), path.join(app, 'modules', 'fixture-tagged'), { recursive: true });
 
 const dir = path.join(base, 'data');
-const ENV = { ADMIN_PASSWORD: 'admin-password-1', AGENT_TOKENS: 'true' };
+const ENV = { ADMIN_PASSWORD: 'admin-password-1', AGENT_TOKENS: 'true', AGENTS_PER_PERSON: '100' };
 const busFile = () => JSON.parse(fs.readFileSync(path.join(dir, 'modules', 'bus.json'), 'utf8'));
 const busIds = () => busFile().actions.map((a) => a.id);
 
@@ -703,9 +703,9 @@ try {
     assert.equal(seen.fort, null, 'no other space');
     assert.ok(seen.keys.length > 0 && seen.keys.every((k) => k.startsWith('note:') || k.startsWith('probe:')), 'only its own keys');
     assert.ok(!seen.keys.includes('note:fortsecret'));
-    assert.deepEqual(seen.credit, { name: 'Claude', key: as.key }, 'credit is the agent');
+    assert.deepEqual(seen.credit, { name: as.displayName, key: as.key }, 'credit is the agent');
     assert.equal(seen.byKey, as.key);
-    assert.equal(seen.by, 'Claude');
+    assert.equal(seen.by, as.displayName);
   });
 
   await test('faults write nothing, say one sentence, and the server lives', async () => {
@@ -1030,7 +1030,7 @@ try {
     assert.deepEqual([v.kind, v.mode, v.operator, v.number, v.fromCode, v.from, v.toCode, v.to, v.date, v.time, v.arrives, v.terminal, v.gate, v.seat, v.travelClass, v.confirm, v.estimate, v.owners],
       ['journey', 'flight', 'United', 'UA945', 'LIS', 'Lisbon', 'EWR', 'Newark', '2026-10-03', '11:05', '2026-10-03T14:20', '1', '14', '22C, 22D', 'Economy', 'QX7Y2', 412.8, [mia.key]]);
     assert.equal(v.notes, 'Travellers: Cy', 'a traveller who is not one of the people is a notes line');
-    assert.equal(v.by, 'Claude', 'credited to the agent');
+    assert.equal(v.by, as.displayName, 'credited to the agent');
     assert.equal(item.by, as.key, 'the write is the agent\'s');
     flight = r.json.ref;
   });
@@ -1083,7 +1083,7 @@ try {
     assert.deepEqual([event.module, event.kind, event.space], ['calendar', 'event', camp]);
     const v = (await calData())[`event:${event.id}`].value;
     // The module test's expectations (modules/calendar/test/check-calendar-actions.mjs), read in the server's zone (UTC here).
-    assert.deepEqual(v, { id: event.id, title: 'Car', allDay: false, start: `${calDay}T10:00:00.000Z`, end: `${calDay}T11:30:00.000Z`, desc: 'Pick up at the airport', remind: 90, repeat: null, by: 'Claude' });
+    assert.deepEqual(v, { id: event.id, title: 'Car', allDay: false, start: `${calDay}T10:00:00.000Z`, end: `${calDay}T11:30:00.000Z`, desc: 'Pick up at the airport', remind: 90, repeat: null, by: as.displayName });
     const s = calRemind();
     assert.ok(s, 'the server set the reminder at once');
     assert.deepEqual([s.at, s.notify.title, s.notify.body, s.payload, s.ref.id], [Date.parse(`${calDay}T08:30:00Z`), 'Car', 'Starts in 1 hour 30 minutes', { id: event.id }, event.id]);
@@ -1210,7 +1210,7 @@ try {
     assert.deepEqual([task.module, task.kind, task.space], ['todo', 'task', camp]);
     const item = (await todoData())[`task:${task.id}`];
     // The module test's expectations (modules/todo/test/check-todo-actions.mjs).
-    assert.deepEqual({ ...item.value, createdAt: typeof item.value.createdAt }, { id: task.id, title: 'Pack the car', notes: 'Roof box', due: soon, remind: true, done: false, doneAt: null, createdAt: 'number', by: 'Claude', links: [], autoDone: false });
+    assert.deepEqual({ ...item.value, createdAt: typeof item.value.createdAt }, { id: task.id, title: 'Pack the car', notes: 'Roof box', due: soon, remind: true, done: false, doneAt: null, createdAt: 'number', by: todoAgent.displayName, links: [], autoDone: false });
     assert.equal(item.by, todoAgent.key, 'the write is the agent\'s');
     // 9:00 on the due date, in the server's zone (UTC here), as todo.js applyReminder sets it.
     const s = todoRemind();
@@ -1271,7 +1271,7 @@ try {
     assert.deepEqual([note.module, note.kind, note.space], ['research', 'note', camp]);
     const items = (await call('GET', `/api/modules/research/data?scope=space&space=${camp}`, { cookie: admin })).json.items;
     const v = items.find((i) => i.key === `note:${note.id}`).value;
-    assert.deepEqual([v.title, v.body, v.by, v.ref], ['Tram 28 tips', 'Board at Martim Moniz', 'Claude', undefined], 'the note, credited to the agent, keeping no pointer');
+    assert.deepEqual([v.title, v.body, v.by, v.ref], ['Tram 28 tips', 'Board at Martim Moniz', as.displayName, undefined], 'the note, credited to the agent, keeping no pointer');
     const seen = await linksFrom('research', note);
     assert.equal(JSON.stringify(seen).includes(ev.json.ref.id), true, 'linked to the event');
     const l = await askIn('research:saveLink', { url: 'HTTPS://Example.org/tram 28', excerpt: 'Times' });

@@ -72,7 +72,7 @@ async function startServer(dataDir, env = {}) {
   if (!env.BASE_DOMAIN) plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these checks always started
   const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, ...LIVEKIT, ...env },
+    env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, AGENTS_PER_PERSON: '100', ...LIVEKIT, ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const server = { child, out: '', port: 0 };
@@ -258,7 +258,7 @@ try {
     assert.deepEqual(out.json, direct.json);
     assert.deepEqual(Object.keys(out.json), ['members']);
     for (const m of out.json.members) assert.deepEqual(Object.keys(m).sort(), ['key', 'name']);
-    assert.ok(out.json.members.some((m) => m.key === A.key && m.name === 'Claude (agent)'), 'the agent as Name (agent)');
+    assert.ok(out.json.members.some((m) => m.key === A.key && m.name === "Claude (admin's agent)"), 'the agent with its person');
     assert.ok(out.json.members.some((m) => m.key === mia.key && m.name === 'Mia'), 'a person');
     const after = await used();
     assert.equal(after.reads.usedToday, before.reads.usedToday + 3, 'the tool read, the direct read and the me');

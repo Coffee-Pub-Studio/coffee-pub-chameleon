@@ -203,18 +203,18 @@ try {
     assert.equal(r.text, NO_SUCH.text);
   });
 
-  await test('someone else\'s key: the same 403 for every space, in it or not, and nobody is removed', async () => {
+  await test('someone else\'s key: the same 403 for every space, in it or not (404 for an account that is not there), and nobody is removed', async () => {
     await join('otto', open);
     await join('sam', open);
     const said = new Set();
     for (const [who, key] of [['sam', K.otto], ['sam', K.mia], ['sam', K.olive], ['mia', K.otto], ['otto', 'nobody'], ['otto', '__proto__'], ['otto', K.otto.toUpperCase() === K.otto ? `${K.otto}x` : K.otto.toUpperCase()], ['otto', `${K.otto}%20`], ['otto', `${K.otto}%00`]]) {
       for (const id of [open, closed, 'zzzz9999']) {
         const r = await leave(who, id, key);
-        assert.equal(r.status, 403, `${who} ${key} ${id}: ${r.text}`);
-        said.add(r.text);
+        assert.equal(r.status, Object.values(K).includes(key) ? 403 : 404, `${who} ${key} ${id}: ${r.text}`);
+        said.add(`${r.status} ${r.text}`);
       }
     }
-    assert.equal(said.size, 1, 'one sentence');
+    assert.deepEqual([...said].sort(), ['403 {"error":"owners only"}', '404 {"error":"no such user"}'], 'one sentence each, whatever the space');
     // a body or a query naming someone else changes nothing: only the path is read, and only the caller's own key
     const r = await call(server, 'DELETE', `/api/spaces/${open}/members/${K.sam}?key=${K.otto}`, { token: T.sam, body: { key: K.otto, members: [] } });
     assert.equal(r.status, 200, r.text);

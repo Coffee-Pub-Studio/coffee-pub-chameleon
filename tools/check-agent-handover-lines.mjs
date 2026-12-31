@@ -266,7 +266,7 @@ try {
     assert.equal(line.undoable, false, JSON.stringify(line));
     assert.equal(line.why, WHY);
     assert.equal(line.title, 'Plan');
-    assert.ok(line.text.startsWith(`${line.agent.name} (agent) changed the document "Plan" (applied in the open document) in Fixture hand-over`), line.text);
+    assert.ok(line.text.startsWith(`${line.agent.name} (admin's agent) changed the document "Plan" (applied in the open document) in Fixture hand-over`), line.text);
     assert.doesNotMatch(line.text, /Mia/, 'not the page\'s person');
     const own = (await call('GET', `/api/users/${agent.key}/changes`, { cookie: admin })).json.changes.find((c) => c.id === line.id);
     assert.ok(own, 'on the agent\'s own page too');

@@ -102,7 +102,7 @@ const nameKey = (value) => String(value || '').normalize('NFKC').toLowerCase().r
 // Letters that pass for Latin ones, from Cyrillic, Greek and full-width forms, folded to the Latin letter.
 const LOOKALIKES = Object.fromEntries([
   ...'а:a в:b е:e к:k м:m н:h о:o р:p с:c т:t у:y х:x і:i ј:j ѕ:s ү:y һ:h ԁ:d ԛ:q ԝ:w ο:o ν:v α:a ρ:p ι:i κ:k τ:t υ:u χ:x ϲ:c'.split(' ').map((p) => [...p]).map((a) => [a[0], a[2]]),
-].concat([['ı', 'i'], ['ɑ', 'a']]));
+].concat([['ı', 'i'], ['ɑ', 'a'], ['ɡ', 'g'], ['ո', 'n']]));
 // A name compared with another for lookalikes: NFKC (full-width becomes plain), lowercase, lookalikes folded.
 const nameSkeleton = (value) => [...nameKey(value)].map((c) => LOOKALIKES[c] || c).join('');
 // True when a name has Latin letters and also letters of a script that has Latin lookalikes (a single script is fine).
@@ -127,11 +127,16 @@ const endsWithGuestMark = (name, word) => markPattern(word).test(seen(name).trim
 // (plan-agent-access.md): the agent mark "(agent)" on its end, and ", carried out by". Read as a person sees it, with
 // lookalike letters folded (Cyrillic 'а' for 'a') and any whitespace as one space.
 // "(set-up agent)" too, the set-up agent's mark (plan-admin-agent.md, decision 2).
+// "(Thomas's agent)" too, an ordinary agent's mark, whoever it names (plan-agent-owners.md, choice 20).
 const agentMarkAtEnd = /\(\s*(?:set\s*-?\s*up\s+)?agent\s*\)\s*$/u;
+const personsAgentAtEnd = /\(.*'\s*s?\s*agent\s*\)\s*$/u;
 const setupMarkAtEnd = /\(\s*set\s*-?\s*up\s+agent\s*\)\s*$/u;
 const carriedWords = /carried\s+out\s+by/u;
-const sees = (name) => nameSkeleton(seen(name).replace(/\s+/gu, ' '));
-const endsWithAgentMark = (name) => agentMarkAtEnd.test(sees(name).trim());
+// Every mark that reads as an apostrophe, as a plain one: before NFKC, which would take some of them apart.
+const APOSTROPHES = /[\u0060\u00B4\u02B9\u02BB-\u02BD\u02C8\u02CA\u02CB\u2018-\u201B\u2032\u2035\uA78B\uA78C\uFF07\uFF40]/gu;
+const sees = (name) => nameSkeleton(seen(String(name || '').replace(/\p{Default_Ignorable_Code_Point}/gu, '').replace(APOSTROPHES, "'")).replace(/\s+/gu, ' '));
+const endsWithPersonsAgentMark = (name) => personsAgentAtEnd.test(sees(name).trim());
+const endsWithAgentMark = (name) => agentMarkAtEnd.test(sees(name).trim()) || endsWithPersonsAgentMark(name);
 const endsWithSetupMark = (name) => setupMarkAtEnd.test(sees(name).trim());
 const hasCarriedWords = (name) => carriedWords.test(sees(name));
 // The typed name without any guest mark on its end (in any bracket form: the mark holds no other bracket, so the last
@@ -148,4 +153,4 @@ function stripGuestMark(typed, word) {
 // The name as kept and shown everywhere: the typed name and the mark once.
 const markedGuestName = (typed, word) => `${stripGuestMark(typed, word)} ${guestMark(word)}`;
 
-module.exports = { endsWithAgentMark, endsWithSetupMark, hasCarriedWords, endsWithGuestMark, stripGuestMark, markedGuestName, guestMark, nameSkeleton, mixesScripts, COOKIE, ACTIVE_MS, WINDOW_MS, GUEST_ID_RE, whole, readLimits, issue, read, GuestRegister, NewSessionLimiter, nameKey };
+module.exports = { endsWithAgentMark, endsWithPersonsAgentMark, endsWithSetupMark, hasCarriedWords, endsWithGuestMark, stripGuestMark, markedGuestName, guestMark, nameSkeleton, mixesScripts, COOKIE, ACTIVE_MS, WINDOW_MS, GUEST_ID_RE, whole, readLimits, issue, read, GuestRegister, NewSessionLimiter, nameKey };

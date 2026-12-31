@@ -36,7 +36,7 @@ const { applyCallPatch, resolveCall } = require('./call-settings');
 const { cleanAgreed, hasAgreed } = require('./agreements');
 const welcomeNoteLib = require('./welcome-note');
 const { pickedColor, tonesOf } = require('./tints');
-const { endsWithGuestMark, endsWithAgentMark, endsWithSetupMark, hasCarriedWords } = require('./guest-door');
+const { endsWithGuestMark, endsWithAgentMark, endsWithPersonsAgentMark, endsWithSetupMark, hasCarriedWords, nameSkeleton } = require('./guest-door');
 const { AGENT_ONLY_PERMISSIONS, AGENT_BUILT_IN, AGENT_DEFAULTS, SETUP_BUILT_IN, SETUP_DEFAULTS } = require('./agent-routes');
 const { cleanAgentLimits } = require('./agent-log');
 const { cleanAddress: cleanEmailAddress } = require('./mail');
@@ -781,9 +781,18 @@ function cleanText(value, max = 60) {
     .slice(0, max);
 }
 
+// The users without any ordinary agent whose person is not a person here (a hand-edited file, a restored zip).
+function agentsWithTheirPerson(users) {
+  const people = new Set(users.filter((u) => !u.agent).map((u) => u.key));
+  const kept = users.filter((u) => !u.onBehalfOf || people.has(u.onBehalfOf));
+  if (kept.length < users.length) console.warn(`agents: ${users.length - kept.length} that belong to nobody here were left out`);
+  return kept;
+}
+
+const DISPLAY_NAME_MAX = 40;
 // A person's display name as kept: hidden zero-width and text-direction characters removed, then cleaned and cut to 40.
 function cleanDisplayName(value) {
-  return cleanText(String(value ?? '').replace(/[\u200B-\u200F\u2060\uFEFF\u202A-\u202E\u2066-\u2069\u061C]/g, ''), 40);
+  return cleanText(String(value ?? '').replace(/[\u200B-\u200F\u2060\uFEFF\u202A-\u202E\u2066-\u2069\u061C]/g, ''), DISPLAY_NAME_MAX);
 }
 
 function cleanLogin(value) {
@@ -897,7 +906,7 @@ class Store {
       },
       // A deep copy: DEFAULT_SETTINGS is every store's, and its roles, themes, icons and reactions must not be shared.
       settings: { ...structuredClone(DEFAULT_SETTINGS), ...migrateMfaSettings(raw.settings) },
-      users: oneGithubEach(Array.isArray(raw.users) ? raw.users.map((u) => this.sanitizeUser(u)).filter(Boolean) : []),
+      users: agentsWithTheirPerson(oneGithubEach(Array.isArray(raw.users) ? raw.users.map((u) => this.sanitizeUser(u)).filter(Boolean) : [])),
       spaces: Array.isArray(raw.spaces) ? raw.spaces.map((r) => this.sanitizeSpace(r)).filter(Boolean) : [],
       // Asides (plan-names step 8): their own record, never among the spaces. Each lives only while someone is in it
       // (pruneAsides), so a list from before a restart is swept on the first presence poll that finds it empty.
@@ -1106,6 +1115,10 @@ class Store {
     // An agent account (plan-agent-access.md): never the host admin's stand-in, always a member, and never anything a person
     // signs in or is reached with, whatever the stored record says (a restored zip, a hand-edited file).
     const agent = u.agent === true && !u.hostAdmin;
+    // An ordinary agent belongs to a person (`onBehalfOf`, plan-agent-owners.md): one that names nobody is no account at all.
+    // Whether the key is a person's here is asked of the whole list (agentsWithTheirPerson). Kept on nobody else's record.
+    const ordinary = agent && u.kind !== 'setup';
+    if (ordinary && !(typeof u.onBehalfOf === 'string' && /^[a-z0-9]{4,16}$/.test(u.onBehalfOf) && u.onBehalfOf !== key)) return null;
     const images = {};
     for (const [legacy, slot] of Object.entries(LEGACY_SLOTS)) {
       if (typeof u.images?.[legacy] === 'string') images[slot] = u.images[legacy];
@@ -1157,10 +1170,10 @@ class Store {
       mfa: u.hostAdmin || agent ? null : sanitizeMfa(u.mfa),
       // An agent account, and whether its owner turned it off (its token answers 401 while it is); left off for a person.
       // `kind: "setup"` marks a set-up agent (plan-admin-agent.md, decision 1), chosen when it is made and never changed;
-      // absent for the ordinary agent and for every person.
+      // absent for the ordinary agent and for every person. `onBehalfOf`: the key of the ordinary agent's person.
       // `limits`: the agent's own numbers (plan-agent-limits.md), only those set and each a whole number up to the code's
       // bound; left off while it follows the server's default, and never on a person's record.
-      ...(agent ? { agent: true, ...(u.kind === 'setup' ? { kind: 'setup' } : {}), ...(u.off === true ? { off: true } : {}), ...(cleanAgentLimits(u.limits) ? { limits: cleanAgentLimits(u.limits) } : {}) } : {}),
+      ...(agent ? { agent: true, ...(u.kind === 'setup' ? { kind: 'setup' } : { onBehalfOf: u.onBehalfOf }), ...(u.off === true ? { off: true } : {}), ...(cleanAgentLimits(u.limits) ? { limits: cleanAgentLimits(u.limits) } : {}) } : {}),
       images,
       spaces,
       player: {}, // borders and the plate are server-wide now; older per-user values are dropped
@@ -2253,6 +2266,7 @@ class Store {
     if (typeof displayName === 'string' && endsWithGuestMark(cleanDisplayName(displayName), this.word('guest'))) throw new StoreError(`A name can't end in (${this.word('guest')}).`);
     // Nor in "(agent)", which only an agent's account is shown with, nor with the activity list's own words in it.
     if (typeof displayName === 'string' && endsWithSetupMark(cleanDisplayName(displayName))) throw new StoreError("A name can't end in (set-up agent).");
+    if (typeof displayName === 'string' && endsWithPersonsAgentMark(cleanDisplayName(displayName))) throw new StoreError("A name can't end in (someone's agent).");
     if (typeof displayName === 'string' && endsWithAgentMark(cleanDisplayName(displayName))) throw new StoreError("A name can't end in (agent).");
     if (typeof displayName === 'string' && hasCarriedWords(cleanDisplayName(displayName))) throw new StoreError("A name can't have \"carried out by\" in it.");
   }
@@ -2262,7 +2276,7 @@ class Store {
     if (!cleaned) throw new StoreError('username is required');
     if (role !== undefined && !hostAdmin && !ASSIGNABLE_ROLES.includes(role)) throw new StoreError('role must be owner or member');
     if (this.userByLogin(cleaned)) throw new StoreError('that username is taken');
-    this.checkDisplayName(displayName);
+    this.checkDisplayName(cleanDisplayName(displayName) || cleaned); // the name as it will be kept, the login when none is sent
     const user = this.sanitizeUser({
       key: this.newKey(),
       login: cleaned,
@@ -2282,19 +2296,45 @@ class Store {
 
   // A new agent account (plan-agent-access.md, decision 1): a member with no password, personal link or second factor, named
   // `displayName` (default "Claude"). Its login is made here and is never one anybody can sign in with: no door accepts
-  // an agent. It is in no space until an owner adds it to one. `kind: 'setup'` makes a set-up agent (plan-admin-agent.md),
-  // which is in no space until it makes one; the kind never changes.
-  addAgent({ displayName, kind } = {}) {
+  // an agent. It is in no space until it is added to one. `onBehalfOf`: the key of the person it belongs to
+  // (plan-agent-owners.md), who has at most `max` of them; the name gets the next free number when they have one of that
+  // name. `kind: 'setup'` makes a set-up agent (plan-admin-agent.md), which belongs to nobody and is in no space until it
+  // makes one. Neither the kind nor the person ever changes.
+  addAgent({ displayName, kind, onBehalfOf, max = Infinity } = {}) {
     if (displayName !== undefined && displayName !== null && typeof displayName !== 'string') throw new StoreError("An agent's name is text.");
     if (kind !== undefined && kind !== 'setup') throw new StoreError(`kind is setup, or left out for an agent that works in ${this.word('space', { many: true })}.`);
     const name = cleanDisplayName(displayName || '') || 'Claude';
     this.checkDisplayName(name);
+    if (kind === 'setup' && onBehalfOf !== undefined) throw new StoreError('A set-up agent belongs to nobody.');
+    if (kind !== 'setup') {
+      const person = this.userByKey(onBehalfOf);
+      if (!person || person.agent) throw new StoreError('An agent belongs to a person here.');
+      if (this.agentsOf(onBehalfOf).length >= max) throw new StoreError('You have connected as many agents as you can. Delete one first.', 409);
+    }
     const key = this.newKey();
-    const user = this.sanitizeUser({ key, login: `agent-${key}`, displayName: name, role: 'member', agent: true, ...(kind === 'setup' ? { kind } : {}), images: {}, createdAt: new Date().toISOString() });
+    const user = this.sanitizeUser({ key, login: `agent-${key}`, displayName: kind === 'setup' ? name : this.freeAgentName(onBehalfOf, name), role: 'member', agent: true, ...(kind === 'setup' ? { kind } : { onBehalfOf }), images: {}, createdAt: new Date().toISOString() });
     if (this.userByLogin(user.login)) throw new StoreError('that username is taken');
     this.data.users.push(user);
     this.save();
     return user;
+  }
+
+  // The ordinary agents that belong to this person.
+  agentsOf(key) {
+    return key ? this.data.users.filter((u) => u.agent && u.onBehalfOf === key) : [];
+  }
+
+  // `name` for an agent of `person`, with the next free number when another of their agents (never `except`, the one being
+  // renamed) is called that already, however it is spelled: "Claude", "Claude 2", "Claude 3" (plan-agent-owners.md, choice 20).
+  freeAgentName(person, name, except = null) {
+    const taken = new Set(this.agentsOf(person).filter((a) => a.key !== except).map((a) => nameSkeleton(a.displayName)));
+    if (!taken.has(nameSkeleton(name))) return name;
+    const numbered = /^(.*\S)\s+(\d{1,3})$/u.exec(name);
+    const base = numbered ? numbered[1] : name;
+    for (let n = numbered ? Number(numbered[2]) + 1 : 2; ; n += 1) {
+      const next = `${base.slice(0, DISPLAY_NAME_MAX - String(n).length - 1).trim()} ${n}`;
+      if (!taken.has(nameSkeleton(next))) return next;
+    }
   }
 
   // Turns an agent off (its token answers 401) or on again. Only an agent.
@@ -2345,8 +2385,11 @@ class Store {
       if (other && other.key !== key) throw new StoreError('that username is taken');
       draft.login = cleaned;
     }
-    if (patch.displayName !== undefined) this.checkDisplayName(patch.displayName);
-    if (patch.displayName !== undefined) draft.displayName = cleanDisplayName(patch.displayName) || draft.login;
+    if (patch.displayName !== undefined) {
+      const name = cleanDisplayName(patch.displayName) || draft.login;
+      this.checkDisplayName(name);
+      draft.displayName = user.onBehalfOf ? this.freeAgentName(user.onBehalfOf, name, key) : name;
+    }
     if (patch.role !== undefined && patch.role !== user.role) {
       if (!ASSIGNABLE_ROLES.includes(patch.role)) throw new StoreError('role must be owner or member');
       draft.role = patch.role;
@@ -2676,6 +2719,7 @@ class Store {
     const user = this.userByKey(key);
     if (!user) throw new StoreError('no such user', 404);
     if (user.role === 'admin' && !user.hostAdmin) throw new StoreError("this account is the server's admin, so it can't be removed here");
+    for (const agent of this.agentsOf(key)) this.removeUser(agent.key); // a person's agents go with them (plan-agent-owners.md)
     this.data.users = this.data.users.filter((u) => u.key !== key);
     for (const space of this.data.spaces) space.members = space.members.filter((k) => k !== key);
     for (const aside of this.data.asides) aside.members = aside.members.filter((k) => k !== key);

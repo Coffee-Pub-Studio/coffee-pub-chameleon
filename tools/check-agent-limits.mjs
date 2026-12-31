@@ -300,8 +300,8 @@ try {
     const before = JSON.stringify([storedUser(single, one.key), storedUser(single, two.key)]);
     refused(await call(server, 'PATCH', `/api/users/${two.key}`, { token: two.token, body: { limits: { writes: { perMinute: 20 } } } }), 403, CANT, 'its own');
     refused(await call(server, 'PATCH', `/api/users/${one.key}`, { token: two.token, body: { limits: { writes: { perMinute: 1 } } } }), 403, CANT, 'another agent\'s');
-    refused(await call(server, 'PATCH', `/api/users/${two.key}`, { cookie: miaCookie, body: { limits: null } }), 403, null, 'a member');
-    refused(await call(server, 'PATCH', `/api/users/${two.key}`, { cookie: maxCookie, body: { limits: null } }), 403, null, 'a moderator');
+    refused(await call(server, 'PATCH', `/api/users/${two.key}`, { cookie: miaCookie, body: { limits: null } }), 404, 'no such user', 'a member, someone else\'s agent');
+    refused(await call(server, 'PATCH', `/api/users/${two.key}`, { cookie: maxCookie, body: { limits: null } }), 404, 'no such user', 'a moderator, someone else\'s agent');
     assert.equal(JSON.stringify([storedUser(single, one.key), storedUser(single, two.key)]), before, 'nothing changed');
   });
 

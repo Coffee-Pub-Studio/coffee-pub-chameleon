@@ -6,7 +6,7 @@ This is what is built of [plan-agent-access](../plans/plan-agent-access.md): its
 
 ## What it is
 
-An **agent** is an account that is not a person: Claude, or another assistant, working in the spaces it is added to. It never signs in through a page. Its only way in is a **token**, sent as `Authorization: Bearer agt_...`. The server treats a request with that token as the agent's, and only the agent's: it lets through a short list of routes (the **gate**), counts every call against limits, and writes every call to a log with no content. An owner makes the agent, makes and revokes its token, turns it off and reads its log; nothing the agent holds can do any of that.
+An **agent** is an account that is not a person: Claude, or another assistant, working in the spaces it is added to. It never signs in through a page. Its only way in is a **token**, sent as `Authorization: Bearer agt_...`. The server treats a request with that token as the agent's, and only the agent's: it lets through a short list of routes (the **gate**), counts every call against limits, and writes every call to a log with no content. An ordinary agent belongs to the person who made it (`onBehalfOf`). They make and revoke its token, turn it off and read its log; an owner may do all of that but make its token. Nothing the agent holds can do any of it.
 
 An agent has at most a member's rights, in the spaces it is a member of, narrowed further by the gate. It can read what a member reads there, read the space's public Chat, ask a module for a change (the server carries it out at once for a bundled module), when its owner has allowed it post in Chat, add a file to a space's Vault or ask a person to delete one object, and nothing else. It cannot delete itself, clear, restore, change a setting, role or member, join a call, or make another token.
 
@@ -15,7 +15,17 @@ An agent has at most a member's rights, in the spaces it is a member of, narrowe
 - **`AGENT_TOKENS`** (the server, default off): `true` turns agents on for the server. Any other value is off, and a value that is neither `true` nor `false` logs a warning. With it off, nothing in the gate runs: an `agt_` token is read as any unknown bearer value, and a server without the variable behaves exactly as before. It is in the compose file as a commented line. See the [Settings reference](../userguides/userguide-settings-reference.md).
 - **Agents** (each environment, `settings.agents`, default off): the owner's switch on Manage > Users. `PATCH /api/settings` takes `{ agents: true | false }`; turning it on while the server's variable is off is refused (403 `Agents are off on this server.`), and turning it off always goes through. `GET /api/settings` for owners carries `agentTokens` (the server's variable) and `agents`.
 
-Both must be on to make an agent or a token, and for a token to work. Reading an agent, revoking its token, turning it off and deleting it never need either, so an owner can always stop one.
+Both must be on to make an agent or a token, and for a token to work. Reading an agent, revoking its token, turning it off and deleting it never need either, so an agent can always be stopped.
+
+## Whose agent it is
+
+Built as step 1 of [plan-agent-owners](../plans/plan-agent-owners.md). An agent's rights are not yet held to its person's, and its spaces do not yet follow theirs: that is step 2.
+
+- **`onBehalfOf`** on an ordinary agent's record is its person's key, set when it is made and never changed. `sanitizeUser` drops an ordinary agent that names nobody, and the field on any other record; loading leaves out an agent whose person is not a person here (`agentsWithTheirPerson`, `server/store.js`). A set-up agent has none.
+- **`mayManageAgent(user, agent, what)`** (`server/index.js`) is the one rule of who may act on an agent. `requireManagerOf` asks it ahead of every `/api/users/:key` agent route, so someone else's agent is the unknown account's 404; `agentNamed(req, res, what)` asks for the narrower acts (its token, a space, its asks and changes).
+- **The cap.** `AGENTS_PER_PERSON` (default 5, at most 100) bounds a person's ordinary agents, in `store.addAgent`, for both ways in (`POST /api/users` and the approval page).
+- **The name.** `agentLabel` (`server/index.js`) is the one place the server writes an agent's name in words: "Claude (Thomas's agent)", from the person's name now, or "Claude (set-up agent)". Only the typed name is stored; `store.freeAgentName` adds the next free number.
+- **Going with the person.** `store.removeUser` deletes a person's agents, and the delete route ends their tokens, connections, asks and records. No account can become a guest (a role is owner or member), so there is nothing to end there.
 
 ## The agent account
 
@@ -23,9 +33,9 @@ Both must be on to make an agent or a token, and for a token to work. Reading an
 
 - **No door signs it in.** `signInWithPassword` (`server/signin.js`) refuses an agent (after one dummy scrypt run, like any refusal), the personal-link lookup (`server/store.js`) never finds one, and `currentUser` never returns an agent from a cookie session (`req._user` is set to null for it). It is never online, never in the call and never sent a notification (the notification recipients in `server/environment.js` leave agents out).
 - **What it can't be or have** is refused with 400 `An agent can't be that.` (`AGENT_CANT_BE`): a role other than `member`, a password, a personal link, a change of login, being made the server's admin, starting two-step enrolment, and the moderator tick in any space.
-- **Names.** `store.checkDisplayName` refuses, for every person and agent, a name that ends in `(agent)` (400 `A name can't end in (agent).`) or has `carried out by` in it (400 `A name can't have "carried out by" in it.`). Both are compared as a person reads them, with lookalike letters folded and any white space as one space (`endsWithAgentMark`, `hasCarriedWords` in `server/guest-door.js`). A name stored before the rule is shown plain in the activity list, and one that still reads so is shown as "someone". The "(agent)" mark on a page comes from the account's `agent` flag, never from the name.
-- **Spaces.** It is a member of a space only when an owner adds it in Set up, as any member, where it shows as `<name> (agent)` with no moderator tick. `agentWorksIn` is the one test of where an agent works: a member of the space who may enter it (so not while the space is closed for set up, which lets in no ordinary member).
-- **Deleting** the agent deletes its token. What it added keeps its `by` key.
+- **Names.** `store.checkDisplayName` refuses, for every person and agent, a name that ends in `(agent)` (400 `A name can't end in (agent).`) or in someone's agent mark, as `(Ana's agent)` (400 `A name can't end in (someone's agent).`), or has `carried out by` in it (400 `A name can't have "carried out by" in it.`). They are compared as a person reads them, with lookalike letters folded and any white space as one space (`endsWithAgentMark`, `hasCarriedWords` in `server/guest-door.js`). A name stored before the rule is shown plain in the activity list, and one that still reads so is shown as "someone". The "(agent)" mark on a page comes from the account's `agent` flag, never from the name.
+- **Spaces.** It is a member of a space when its person adds it (on the approval page, or `PATCH /api/users/:key/spaces/:spaceId`), only to a space they are in, or when an owner adds it in Set up, where it has no moderator tick. `agentWorksIn` is the one test of where an agent works: a member of the space who may enter it (so not while the space is closed for set up, which lets in no ordinary member).
+- **Deleting** the agent, or its person, deletes its token. What it added keeps its `by` key.
 - `publicUser` carries `agent: true`, `off` and `chatPost` for an agent. Its profile page redirects to its page in Manage (`public/profile.js`).
 
 ## The token

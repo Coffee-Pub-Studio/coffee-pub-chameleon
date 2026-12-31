@@ -36,7 +36,7 @@ For an agent's token only (a person's session answers 403 `This is for an agent'
 
 ```json
 {
-  "agent": { "key": "k3m9x2", "name": "Claude" },
+  "agent": { "key": "k3m9x2", "name": "Claude (Thomas's agent)" },
   "chatPost": false,
   "expiresAt": "2026-12-16T10:00:00.000Z",
   "spaces": [{ "id": "a1b2c3d4", "name": "Moving house" }],
@@ -48,7 +48,7 @@ For an agent's token only (a person's session answers 403 `This is for an agent'
 }
 ```
 
-`spaces` are the spaces the agent is a member of and may enter. `GET /api/spaces/:id` is not on the list (it answers a member "owners only"); this is how an agent learns its spaces. `name` is the agent's display name as typed, without "(agent)". `chatPost` is whether its owner's **Post in Chat** is on (false for a new agent); see "Chat" below. `limits.files` is on an ordinary agent's answer only (a set-up agent has none): the most one file may be (`fileBytes`), the files and bytes it may add in a day (`perDay`, `bytesPerDay`) and what it has used today (`usedToday` files, `bytesToday` bytes); see "Adding a file to the Vault". The key `agentFiles` is in `permissions` while its row is ticked.
+`spaces` are the spaces the agent is a member of and may enter. `GET /api/spaces/:id` is not on the list (it answers a member "owners only"); this is how an agent learns its spaces. `name` is the agent as people read it: its typed name and its person's name now, or `<name> (set-up agent)` for a set-up agent. `chatPost` is whether its owner's **Post in Chat** is on (false for a new agent); see "Chat" below. `limits.files` is on an ordinary agent's answer only (a set-up agent has none): the most one file may be (`fileBytes`), the files and bytes it may add in a day (`perDay`, `bytesPerDay`) and what it has used today (`usedToday` files, `bytesToday` bytes); see "Adding a file to the Vault". The key `agentFiles` is in `permissions` while its row is ticked.
 
 ### Reading
 
@@ -207,29 +207,42 @@ Planner - Projects (`schedule`), version 0.1.7, provides:
 
 Both new actions are checked as the editor checks, run under the rights of the page that carries them, and refuse with the editor's sentences (for example `The end is before the start.`, `Give it a title.`, `Say what to change: a title, a day, notes.`, `That is not on the <plan word>.`, `Someone else changed it just now. Try again.`). They are in the AI's catalog ([AI architecture](../architecture/architecture-ai.md)).
 
-## Part 2. What an owner calls
+## Part 2. What a person calls
 
-These routes are for owners and the admin (a person's session; an agent's own token is refused by the gate). Not signed in: 401 `sign in first`. A member or moderator: 403 `<Owners> only`, in the environment's word.
+An ordinary agent belongs to the person who made it ([plan-agent-owners](../plans/plan-agent-owners.md)). These routes take a person's session; an agent's own token is refused by the gate. Not signed in: 401 `sign in first`. On the routes with an agent's `:key`:
+
+| Who | What they may do |
+|---|---|
+| The agent's person (a member, moderator, owner or the admin) | Read it, rename it, turn it off and on, make and revoke its token, read its log, add it to a space they are in, take it off, delete it. |
+| Owners and the admin, for anyone's agent | The same, except making its token (403 `Only the person this agent belongs to can make a token for it.`) and adding it to a space with the route below (403 `Only the person this agent belongs to can add it to a space.`). Also its limits, its asks and its changes with their Undo. |
+| Owners and the admin, for a set-up agent | Everything. It belongs to nobody. |
+| Anyone else | 404 `no such user`, as for a key that is no account. For a person's key: 403 `<Owners> only`. |
+
+A person who is not an owner gets 403 on their own agent's asks, changes and Undo (`<Owners> only`) for now.
 
 ### The agent
 
-- **`POST /api/users`** with `{ "agent": true, "displayName": "Claude" }` makes an agent. `displayName` is optional and defaults to "Claude"; nothing else may be sent. Answers 201 `{ user }` (a member in no space). `user` is the same as for a person, with `agent: true`, `off: false`, `hasPassword: false`.
+- **`POST /api/users`** with `{ "agent": true, "displayName": "Claude" }` makes an agent. Any person may, always for themselves. `displayName` is optional and defaults to "Claude"; when the person has an agent of that name, the next free number is added ("Claude 2"). `kind: "setup"` makes a set-up agent (owners and the admin). Nothing else may be sent. Answers 201 `{ user }` (a member in no space). `user` is the same as for a person, with `agent: true`, `off: false`, `hasPassword: false`.
 
   | Status | Error | When |
   |---|---|---|
   | 400 | `agent must be true.` | `agent` is present and is not `true`. |
   | 403 | `Agents are off on this server.` | `AGENT_TOKENS` is not on. |
   | 403 | `Agents are off in this <environment word>. Turn on Agents in Manage first.` | The environment's **Agents** switch is off. |
-  | 400 | `An agent can't be that.` | The body has a field other than `agent` and `displayName`. |
+  | 403 | `<Guests> can't connect an app to <environment>.` | A guest. |
+  | 409 | `You have connected as many agents as you can. Delete one first.` | The person has `AGENTS_PER_PERSON` ordinary agents (default 5, at most 100). |
+  | 400 | `An agent can't be that.` | The body has a field other than `agent`, `displayName` and `kind`. |
   | 403 | `This <environment word> is at its limit of <n> <member word>.` | The plan's member cap; an agent counts as a member. |
   | 400 | `An agent's name is text.` | `displayName` is not text. |
-  | 400 | `A name can't end in (agent).` or `A name can't have "carried out by" in it.` | The name rules, which hold for every account. Other name errors are as for a person. |
+  | 400 | `A name can't end in (agent).`, `A name can't end in (someone's agent).` or `A name can't have "carried out by" in it.` | The name rules, which hold for every account. Other name errors are as for a person. |
 
-- **`GET /api/users`** and **`GET /api/users/:key`** list agents as people, with `agent: true` and `off`.
-- **`PATCH /api/users/:key`** renames an agent (`displayName`) and turns it off or on with `{ "off": true | false }`. `off` on a person: 400 `Only an agent can be turned off.`; not a boolean: 400 `off is true or false`. A role other than `member`, a password or a change of login: 400 `An agent can't be that.`
+- **`GET /api/users`** (owners and the admin) and **`GET /api/users/:key`** give agents as people, with `agent: true`, `off` and, for an ordinary agent, `onBehalfOf: { key, name }`. A person's record carries `agents: [{ key, name, off, connected }]`: `name` as typed, `connected` whether an app's sign-in to it is live. Both fields go to owners, the admin and the person only; `GET /api/me` has the signed-in person's own in `user.agents`.
+- **`PATCH /api/users/:key`** renames an agent (`displayName`) and turns it off or on with `{ "off": true | false }`. `off` on a person: 400 `Only an agent can be turned off.`; not a boolean: 400 `off is true or false`. A role other than `member`, a password or a change of login: 400 `An agent can't be that.` From a person who is not an owner, `limits` is 403 `Only <owners> and the admin set an agent's limits.` and any other field 403 `You can only rename your agent and turn it off or on.` `onBehalfOf` is 400 `An agent belongs to the person who connected it, and that can't change.`
+- **`PATCH /api/users/:key/spaces/:spaceId`** with `{ "member": true }` adds the person's own agent to a space they are in and may enter; 200 `{ user }`. 403 `You can only add your agent to <spaces> you are in.` (the same for a space that does not exist, except to an owner, who gets 404); 400 `This only adds an agent. Send nothing else with it.`
+- **`DELETE /api/spaces/:id/members/:key`** takes an agent off a space: its person, an owner or the admin (200 `{ user }`), or that space's moderator for an ordinary agent (200 `{ ok: true }`). Anyone else: 404 `no such user`.
 - **`PATCH /api/users/:key`** with `{ "chatPost": true | false }` is the agent's **Post in Chat**. It is off for a new agent, and `chatPost` is in `user` (as `publicUser` shows an agent: `agent`, `off`, `chatPost`) and in the answer. On a person: 400 `Only an agent can have that.`; not a boolean: 400 `chatPost is true or false`. Turning it **on** needs agents on, as making a token does: 403 `Agents are off on this server.` or `Agents are off in this <environment word>. Turn on Agents in Manage first.`; turning it off always goes through. It changes posting only.
 - **`POST /api/users/:key/link`** for an agent: 400 `An agent can't be that.` An agent has no personal link, password or two-step sign-in, and can't be an owner, the admin or a space's moderator: each of those answers 400 `An agent can't be that.`
-- **`DELETE /api/users/:key`** deletes the agent and its token. What it added keeps its `by` key.
+- **`DELETE /api/users/:key`** deletes the agent and its token or connection. What it added keeps its `by` key. Deleting a person deletes their agents the same way.
 - **`PATCH /api/settings`** with `{ "agents": true | false }` is the environment's **Agents** switch. On, while the server's variable is off: 403 `Agents are off on this server.`; off always works. `GET /api/settings` carries `agentTokens` (the server's variable) and `agents`.
 
 ### The token
@@ -237,7 +250,7 @@ These routes are for owners and the admin (a person's session; an agent's own to
 All three answer 404 `no such user` for an unknown key and 400 `That account is not an agent.` for a person, and are `Cache-Control: no-store`.
 
 - **`GET /api/users/:key/token`** answers `{ "token": { "id", "createdAt", "expiresAt", "lastUsedAt", "lastAddress" } }`, or `{ "token": null }`. Never the token or its hash. `lastAddress` is an IP address or null.
-- **`POST /api/users/:key/token`** makes a new token and ends any earlier one. 201 `{ "token": "agt_...", "expiresAt": "<ISO time>" }`: **the only time the token is ever sent.** It lives 30 days. 403 as for `POST /api/users` when agents are off; 409 `This agent is turned off. Turn it on first.`
+- **`POST /api/users/:key/token`** makes a new token and ends any earlier one. 201 `{ "token": "agt_...", "expiresAt": "<ISO time>" }`: **the only time the token is ever sent.** It lives as long as `expires` says: `30d` (the default), `60d`, `90d`, `1y` or `never`; a person who is not an owner may choose 90 days at most (400 `Choose 30, 60 or 90 days.`). 403 as for `POST /api/users` when agents are off; 409 `This agent is turned off. Turn it on first.`
 - **`DELETE /api/users/:key/token`** revokes it at once: `{ "ok": true, "revoked": true | false }` (`false` when there was none). It works while agents are off.
 
 **The end of a way in.** `GET /api/users` gives each agent `wayIn`: `{ kind: "token" | "connection", expiresAt }` (`expiresAt` null when it never ends), or `null` with neither; never the token or its id. The Users list reads "Token ends in N days" or "Token ended" from it. Owners and the admin also get a bell notice (`about.kind` `token`, with the agent and the way in's id) when a way in is within 7 days of its end (`point: "soon"`) and again when it has ended (`"ended"`): once per way in per point, at most one a day per agent, and settled (it leaves the bell) once the agent's way in is gone or replaced, or, for a `soon` notice, once it has ended. What was told is kept in `DATA_DIR/modules/token-ends.json`, written before the notices are made, so a failure loses a notice and never repeats one (`planTokenEnds` in `server/module-notices.js`). Read as code only; no check was run for this section.
@@ -356,6 +369,8 @@ A tool's answer is `result.content[0].text`: the route's JSON on success. A rout
 A tool call costs one read or one write, as its tool column says, counted and logged by the gate as the wrapped route (so a log line reads `/api/spaces/:id/chat`, not `/mcp`). The `tools/call` message itself is let on uncounted, so a call is never counted twice. Every other message on `/mcp` costs one read and is logged with route `/mcp`: `initialize`, `ping`, `tools/list`, a notification, an unknown tool, arguments that don't fit, bad JSON and `GET /mcp`. The limits are those of Part 1.
 
 ## Checked
+
+The rules of who may do what to an agent, its name and the cap are checked by `tools/check-agent-owners.mjs`.
 
 `tools/check-agent-tokens.mjs`, `tools/check-agent-asker.mjs`, `tools/check-agent-pages.mjs`, `tools/check-agent-chat.mjs` and `tools/check-agent-chat-page.mjs`, and for Part 4 `tools/check-mcp.mjs` (see [the architecture](../architecture/architecture-agent-access.md), "Checks"). The Chat section was written from `server/index.js`, `server/chat-history.js` and `server/agent-log.js` on `4fb7b467`, read as code; the Chat checks did not run in the container used (the server would not start there: a template names Font Awesome icons that the installed set lacks), so none of it is seen to pass here. The earlier parts were checked on `67998604` (`check-agent-tokens`, 33 passed; `check-agent-asker`, 12 passed); `check-agent-pages` did not run to the end then either. A real call from a cloud session through a proxy to a hosted server was not tried, and the plan says so too.
 

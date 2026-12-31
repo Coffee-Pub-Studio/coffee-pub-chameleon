@@ -78,7 +78,7 @@ async function startServer(dataDir, env = {}, nodeArgs = []) {
   if (!env.BASE_DOMAIN) plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these checks always started
   const child = spawn(process.execPath, [...nodeArgs, path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, ...env },
+    env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, AGENTS_PER_PERSON: '100', ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const server = { child, out: '', port: 0 };
@@ -393,7 +393,7 @@ try {
   await test('the gate\'s list answers in the agent\'s space', async () => {
     const me = await call(server, 'GET', '/api/agent/me', A());
     ok(me, '/api/agent/me');
-    assert.deepEqual(me.json.agent, { key: agent.key, name: 'Claude' });
+    assert.deepEqual(me.json.agent, { key: agent.key, name: "Claude (admin's agent)" });
     assert.deepEqual(me.json.spaces, [{ id: S1, name: 'Camp' }], 'only its own spaces');
     assert.deepEqual([me.json.limits.reads.perMinute, me.json.limits.reads.perDay, me.json.limits.writes.perMinute, me.json.limits.writes.perDay], [60, 3000, 20, 300]);
     assert.ok(me.json.limits.reads.usedToday >= 1);
@@ -429,7 +429,7 @@ try {
     const space = (await call(server, 'GET', `/api/spaces/${S1}`, { cookie: admin })).json.space;
     const nameOf = async (key) => {
       const u = (await call(server, 'GET', `/api/users/${key}`, { cookie: admin })).json.user;
-      return u.agent ? `${u.displayName} (agent)` : u.displayName;
+      return u.agent ? `${u.displayName} (${u.onBehalfOf.name}'s agent)` : u.displayName;
     };
     const expected = [];
     for (const key of space.members) expected.push({ key, name: await nameOf(key) });
@@ -440,7 +440,7 @@ try {
     assert.deepEqual(got.json.members, expected, 'the space\'s own order, key and name');
     for (const m of got.json.members) assert.deepEqual(Object.keys(m).sort(), ['key', 'name'], 'exactly key and name');
     assert.ok(got.json.members.some((m) => m.key === mia.key && m.name === 'mia'), 'a person by their name');
-    assert.ok(got.json.members.some((m) => m.key === counter.key && m.name === 'Counter (agent)'), 'an agent as Name (agent)');
+    assert.ok(got.json.members.some((m) => m.key === counter.key && m.name === "Counter (admin's agent)"), 'an agent by its label');
     const after = (await call(server, 'GET', '/api/agent/me', { token: counter.token })).json.limits;
     assert.equal(after.reads.usedToday, before.reads.usedToday + 2, 'one read for members, one for the second me');
     assert.equal(after.writes.usedToday, before.writes.usedToday);

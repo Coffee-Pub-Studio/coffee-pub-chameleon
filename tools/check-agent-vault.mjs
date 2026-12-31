@@ -379,7 +379,7 @@ try {
     const line = review.done.find((l) => l.object.id === first.id);
     assert.ok(line, 'the moderator sees the line');
     assert.deepEqual([line.change, line.title, line.moduleName, line.undoable, line.agent.key], ['added', 'sketch.png', 'Vault', true, A.key]);
-    assert.equal(line.text, 'Claude (agent) added a file "sketch.png" in Vault');
+    assert.equal(line.text, `Claude (admin's agent) added a file "sketch.png" in Vault`);
     assert.ok(!review.done.some((l) => l.object.id === hidden.id), 'a file hidden from the moderator is not listed for them');
     const hiddenLine = (await call(server, 'GET', `/api/spaces/${S1}/agent-review`, { cookie: people.olga.cookie })).json.done.find((l) => l.object.id === hidden.id);
     assert.ok(hiddenLine && hiddenLine.undoable, 'an owner sees it');

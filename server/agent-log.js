@@ -125,6 +125,20 @@ function readAgentLimits(env = process.env, warn = () => {}) {
   return deepFreeze(out);
 }
 
+// How many ordinary agents one person may have (AGENTS_PER_PERSON; plan-agent-owners.md, choice 11): 5 unless `env` says
+// another whole number above 0, at most 100. `warn(line)` as readAgentLimits'.
+const AGENTS_PER_PERSON_DEFAULT = 5;
+const AGENTS_PER_PERSON_BOUND = 100;
+function readAgentsPerPerson(env = process.env, warn = () => {}) {
+  const given = String(env.AGENTS_PER_PERSON ?? '').trim();
+  if (!given) return AGENTS_PER_PERSON_DEFAULT;
+  const n = whole(given, null);
+  if (n === null) { warn('AGENTS_PER_PERSON is not a whole number above 0, so it is ignored.'); return AGENTS_PER_PERSON_DEFAULT; }
+  if (n <= AGENTS_PER_PERSON_BOUND) return n;
+  warn(`AGENTS_PER_PERSON is above the most this server allows (${AGENTS_PER_PERSON_BOUND}), so ${AGENTS_PER_PERSON_BOUND} is used.`);
+  return AGENTS_PER_PERSON_BOUND;
+}
+
 // An agent's own numbers as stored (`limits` on its user record): { reads?: { perMinute?, perDay? }, writes?: {...} },
 // keeping only whole numbers from 1 to the code's bound; null when none is left (the record then has no `limits` key).
 function cleanAgentLimits(v) {
@@ -476,4 +490,4 @@ class AgentLog {
   }
 }
 
-module.exports = { AgentLog, AGENT_LIMITS, AGENT_LIMIT_BOUND, readAgentLimits, cleanAgentLimits, agentLimitsOf, changeAgentLimits, EVENTS, routeTrie, refusedRoute, matchRoute, safeModule };
+module.exports = { AgentLog, AGENT_LIMITS, AGENT_LIMIT_BOUND, readAgentLimits, readAgentsPerPerson, cleanAgentLimits, agentLimitsOf, changeAgentLimits, EVENTS, routeTrie, refusedRoute, matchRoute, safeModule };
