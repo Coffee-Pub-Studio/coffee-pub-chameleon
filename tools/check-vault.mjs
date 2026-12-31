@@ -32,6 +32,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
+import { createCipheriv, createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -336,6 +337,94 @@ const objStm = (objects, { filter = '/FlateDecode', eol = '\n', data } = {}) => 
   const packed = data || zlib.deflateSync(Buffer.from(objects, 'latin1'));
   return Buffer.concat([Buffer.from(`%PDF-1.7\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n5 0 obj << /Type /ObjStm /N 1 /First 4 /Filter ${filter} /Length ${packed.length} >> stream${eol}`, 'latin1'), packed, Buffer.from('\nendstream\nendobj\ntrailer << /Root 1 0 R >>\n%%EOF\n', 'latin1')]);
 };
+// A locked PDF, locked here with code of this check's own (the scan's is server/pdf-lock.js): `kind` is the lock, `password`
+// what opens it (empty: any reader does). `objects` is [[number, body], ...]; a body is text, or made by a function given
+// { str(text), stream(dict, data) }, which lock a string or a stream with that object's number. `lock` changes the lock's
+// own dictionary, `trailer` what the trailer holds, `extra` is put before the cross-reference (`extras(offsets)` too), `rows` changes the
+// cross-reference's rows, `xref: 'stream'` writes it as a stream, and `end` replaces the last lines.
+const LOCK_KINDS = ['rc4-40', 'rc4-128', 'rc4-v4', 'aes-128', 'aes-256-r5', 'aes-256'];
+const lockedPdf = ({ kind = 'aes-256', password = '', objects = [], lock = (d) => d, trailer = (t) => t, extra = '', rows = (r) => r, xref = 'table', end, direct = false, first = '' } = {}) => {
+  const hash = (name, ...parts) => { const h = createHash(name); for (const x of parts) h.update(x); return h.digest(); };
+  const pad = Buffer.concat([Buffer.from(password, 'latin1'), Buffer.from('28BF4E5E4E758A4164004E56FFFA01082E2E00B6D0683E802F0CA9FE6453697A', 'hex')]).subarray(0, 32);
+  const rc4 = (key, data) => {
+    const t = Array.from({ length: 256 }, (_, k) => k);
+    let j = 0;
+    for (let i = 0; i < 256; i += 1) { j = (j + t[i] + key[i % key.length]) % 256; [t[i], t[j]] = [t[j], t[i]]; }
+    let i = 0;
+    j = 0;
+    return Buffer.from(data.map((c) => { i = (i + 1) % 256; j = (j + t[i]) % 256; [t[i], t[j]] = [t[j], t[i]]; return c ^ t[(t[i] + t[j]) % 256]; }));
+  };
+  const aes = (name, key, iv, data, padded = true) => { const c = createCipheriv(name, key, iv); c.setAutoPadding(padded); return Buffer.concat([c.update(data), c.final()]); };
+  const id = Buffer.from('00112233445566778899aabbccddeeff', 'hex');
+  const O = Buffer.alloc(32, 0x4f);
+  const P = -1052;
+  const p4 = Buffer.alloc(4);
+  p4.writeInt32LE(P);
+  let key;
+  let dict;
+  if (kind.startsWith('aes-256')) {
+    const R = kind === 'aes-256' ? 6 : 5;
+    const word = Buffer.from(password, 'latin1');
+    const hashed = (salt) => {
+      let k = hash('sha256', word, salt);
+      if (R === 5) return k;
+      for (let n2 = 1; ; n2 += 1) {
+        const e = aes('aes-128-cbc', k.subarray(0, 16), k.subarray(16, 32), Buffer.concat(Array(64).fill(Buffer.concat([word, k]))), false);
+        k = hash(['sha256', 'sha384', 'sha512'][Number(BigInt(`0x${e.subarray(0, 16).toString('hex')}`) % 3n)], e);
+        if (n2 >= 64 && e[e.length - 1] <= n2 - 32) return k.subarray(0, 32);
+      }
+    };
+    key = Buffer.alloc(32, 0x6b);
+    const salts = [Buffer.from('validate'), Buffer.from('keysalt!')];
+    const U = Buffer.concat([hashed(salts[0]), ...salts]);
+    const UE = aes('aes-256-cbc', hashed(salts[1]), Buffer.alloc(16), key, false);
+    dict = `<< /Filter /Standard /V 5 /R ${R} /Length 256 /P ${P} /O <${Buffer.alloc(48, 0x4f).toString('hex')}> /U <${U.toString('hex')}> /OE <${Buffer.alloc(32, 1).toString('hex')}> /UE <${UE.toString('hex')}> /Perms <${Buffer.alloc(16, 2).toString('hex')}> /CF << /StdCF << /AuthEvent /DocOpen /CFM /AESV3 /Length 32 >> >> /StmF /StdCF /StrF /StdCF >>`;
+  } else {
+    const [V, R, size] = { 'rc4-40': [1, 2, 5], 'rc4-128': [2, 3, 16], 'rc4-v4': [4, 4, 16], 'aes-128': [4, 4, 16] }[kind];
+    key = hash('md5', pad, O, p4, id);
+    if (R > 2) for (let k = 0; k < 50; k += 1) key = hash('md5', key.subarray(0, size));
+    key = key.subarray(0, size);
+    const PAD = Buffer.from('28BF4E5E4E758A4164004E56FFFA01082E2E00B6D0683E802F0CA9FE6453697A', 'hex');
+    let U = R === 2 ? rc4(key, PAD) : hash('md5', PAD, id);
+    if (R > 2) { for (let k = 0; k < 20; k += 1) U = rc4(key.map((c) => c ^ k), U); U = Buffer.concat([U, Buffer.alloc(16)]); }
+    dict = `<< /Filter /Standard /V ${V} /R ${R} ${V === 1 ? '' : '/Length 128'} /P ${P} /O <${O.toString('hex')}> /U <${U.toString('hex')}>${V === 4 ? ` /CF << /StdCF << /AuthEvent /DocOpen /CFM /${kind === 'aes-128' ? 'AESV2' : 'V2'} /Length 16 >> >> /StmF /StdCF /StrF /StdCF` : ''} >>`;
+  }
+  dict = lock(dict);
+  const shut = (num, data) => {
+    const iv = Buffer.alloc(16, 0x31);
+    if (kind.startsWith('aes-256')) return Buffer.concat([iv, aes('aes-256-cbc', key, iv, data)]);
+    const own = hash('md5', key, Buffer.from([num & 255, num >> 8, 0, 0, 0]), kind === 'aes-128' ? Buffer.from('sAlT') : Buffer.alloc(0)).subarray(0, Math.min(16, key.length + 5));
+    return kind === 'aes-128' ? Buffer.concat([iv, aes('aes-128-cbc', own, iv, data)]) : rc4(own, data);
+  };
+  const parts = [Buffer.from(`%PDF-1.7\n${first}`, 'latin1')];
+  let at = parts[0].length;
+  const offsets = new Map();
+  const put = (b) => { const x = Buffer.isBuffer(b) ? b : Buffer.from(b, 'latin1'); parts.push(x); at += x.length; };
+  const all = [[1, '<< /Type /Catalog /Pages 2 0 R >>'], [2, '<< /Type /Pages /Count 1 /Kids [3 0 R] >>'], [3, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Annots 4 0 R >>'], ...objects, ...(direct ? [] : [[9, dict]])];
+  for (const [num, body] of new Map(all)) {
+    offsets.set(num, at);
+    put(`${num} 0 obj\n`);
+    put(typeof body !== 'function' ? body : body({
+      str: (text) => `<${shut(num, Buffer.from(text, 'latin1')).toString('hex')}>`,
+      stream: (d, data) => { const x = shut(num, Buffer.isBuffer(data) ? data : zlib.deflateSync(Buffer.from(data, 'latin1'))); return Buffer.concat([Buffer.from(`<< ${d} /Length ${x.length} >> stream\n`, 'latin1'), x, Buffer.from('\nendstream')]); },
+    }));
+    put('\nendobj\n');
+  }
+  put(typeof extra === 'function' ? extra({ dict, offsets, at }) : extra);
+  const start = at;
+  const entry = trailer(`/Root 1 0 R /Encrypt ${direct ? dict : '9 0 R'} /ID [<${id.toString('hex')}> <00>]`);
+  let refs = rows([[0, 0, 65535, 'f'], ...[...offsets].map(([num, offset]) => [num, offset, 0, 'n'])]);
+  if (xref === 'stream') {
+    refs = [...refs, [20, start, 0, 'n']];
+    const packed = zlib.deflateSync(Buffer.concat(refs.map(([, offset, gen, how]) => { const r = Buffer.alloc(7); r[0] = { f: 0, n: 1, c: 2 }[how]; r.writeUInt32BE(offset, 1); r.writeUInt16BE(gen, 5); return r; })));
+    put(`20 0 obj << /Type /XRef /W [1 4 2] /Index [${refs.map((r) => `${r[0]} 1`).join(' ')}] /Size 21 ${entry} /Filter /FlateDecode /Length ${packed.length} >> stream\n`);
+    put(packed);
+    put('\nendstream endobj\n');
+  } else put(`xref\n${refs.map(([num, offset, gen, how]) => `${num} 1\n${String(offset).padStart(10, '0')} ${String(gen).padStart(5, '0')} ${how} \n`).join('')}trailer << /Size 21 ${entry} >>\n`);
+  put(end ? end(start) : `startxref\n${start}\n%%EOF\n`);
+  return Buffer.concat(parts);
+};
+const LINK = (address) => `[<< /Type /Annot /Subtype /Link /Rect [0 0 9 9] /A << /S /URI /URI ${address} >> >>]`;
 const OTHERS_ARRIVING = 'Other files are still arriving; try again in a minute.';
 // Real files (tools/fixtures/vault/) and the type each is.
 const FIXTURES = path.join(ROOT, 'tools', 'fixtures', 'vault');
@@ -629,6 +718,129 @@ const memoryLines = [];
     same(await answered(scanner, job(lock(odd))), ['pdf-unchecked', 'password'], 'the worker passes the reason on');
     same(await answered(createScanner({ seconds: 0.001 }), job(pdfOf())), ['unsafe', 'time'], 'out of time: time');
     same(await answered(scanner, { file: path.join(dir, 'not-there'), type: 'application/pdf' }), ['unsafe', 'stopped'], 'a check that fails: stopped');
+  }
+  // Locked PDFs that open without a password (plan-vault-large-pdf.md, decision 1 and The contract, 5): the lock is opened,
+  // the file judged as any other, and any doubt about the lock leaves it download only, as 'password'.
+  {
+    const both = (bytes) => { const a = pdfScan(bytes); same(pdfScanFile(file(bytes)), a, 'the same from a file'); return a && (a.holdsFiles ? 'holds' : a.name || `${a.refuse}:${a.why}`); };
+    const PASSWORD = 'unchecked:password';
+    const plainLink = (address) => [4, (e) => LINK(e.str(address))];
+    const inStream = (text, dict = '/Type /ObjStm /N 1 /First 4 /Filter /FlateDecode') => [5, (e) => e.stream(dict, `6 0 ${text}`)];
+    const good = [plainLink('https://example.com/'), inStream(LINK('(https://example.com/a)'))];
+    for (const kind of LOCK_KINDS) {
+      for (const xref of ['table', 'stream']) {
+        same(both(lockedPdf({ kind, xref, objects: good })), null, `${kind}, ${xref}: locked and open to anyone, with web links: passes`);
+      }
+      same(both(lockedPdf({ kind, objects: [...good, [7, (e) => e.stream('/Type /EmbeddedFile /Filter /FlateDecode', 'a report')], [8, '<< /EF << /F 7 0 R >> >>']] })), 'holds', `${kind}: a file inside is said`);
+      // Each refused thing, in a plain object and packed in an object stream.
+      for (const [name, text, address] of [['JavaScript', '<< /S /JavaScript >>'], ['Launch', '<< /S /Launch /F (calc) >>'], ['URI', null, 'file:///C:/Windows/System32/calc.exe'], ['URI', null, 'javascript:alert(1)'], ['URI', null, '\xfe\xff\0f\0i\0l\0e\0:\0/\0/']]) {
+        same(both(lockedPdf({ kind, objects: [address ? plainLink(address) : [4, text]] })), name, `${kind}: ${JSON.stringify(address || text)} in a plain object is refused`);
+        same(both(lockedPdf({ kind, objects: [inStream(text || LINK(`<${Buffer.from(address, 'latin1').toString('hex')}>`))] })), name, `${kind}: ${JSON.stringify(address || text)} in an object stream is refused`);
+      }
+      // A real password: never opened, so never judged; and an address locked in it is not taken for a bad link.
+      same(both(lockedPdf({ kind, password: 'secret', objects: good })), PASSWORD, `${kind}: with a real password: download only`);
+      same(both(lockedPdf({ kind, password: 'secret' })), PASSWORD, `${kind}: also with nothing in it that would show the password was wrong`);
+      same(both(lockedPdf({ kind, password: 'secret', objects: [[4, `<< /X ${LINK('<9f3a01c7e2>')} >>`], [5, '<< /Length 77 0 R >> stream\nabc\nendstream']] })), PASSWORD, `${kind}: also where the scan meets a locked address and stops before the lock's entry`);
+      same(both(lockedPdf({ kind, password: 'secret', objects: [[4, '<< /S /JavaScript >>']] })), 'JavaScript', `${kind}: a script that shows through a real password is refused, as before`);
+    }
+    same(both(lockedPdf({ direct: true, objects: good })), null, 'a lock written in the trailer itself is read too');
+    same(both(lockedPdf({ lock: (d) => d.replace(/\/U <(\w+)>/, `/U <$1${'00'.repeat(79)}>`), objects: good })), null, 'and one with zeros after its /U, as Acrobat writes');
+    // Opened, and then stopped by something else: that reason, since no password is asked.
+    same(both(lockedPdf({ objects: [inStream('<< >>', '/Type /ObjStm /N 1 /First 4 /Filter /DCTDecode')] })), 'unchecked:part', 'opened, with a part it can\'t unpack: part');
+    same(both(lockedPdf({ objects: [[5, (e) => e.stream('/Type /ObjStm /N 1 /First 4 /Filter /FlateDecode', zlib.deflateSync(Buffer.alloc(17 * 1024 * 1024, 0x20)))]] })), 'unchecked:big', 'opened, and too big: big');
+    same(both(lockedPdf({ objects: [[5, '<< /Type /ObjStm /N 1 /First 4 /Length 9 >> stream\n6 0 <<  >>\nendstream']] })), 'unchecked:part', 'an object stream that was never locked, in a locked file: not whole blocks: part');
+
+    // Two locks, or one that a reader could miss: what is behind the other one was never seen. Each holds a script as a
+    // reader taking the other way would see it, in an object stream not locked, or locked otherwise.
+    const RAW = [5, `<< /Type /ObjStm /N 1 /First 4 /Length 32 >> stream\n6 0 << /S /Java#53cript /JS (x)>>\nendstream`];
+    const inUpdate = (keys) => ({ offsets, at }) => `10 0 obj << /Filter /Standard /V 1 /R 2 /P -4 /O <${'4f'.repeat(32)}> /U <${'00'.repeat(32)}> >> endobj\ntrailer << /Size 21 ${keys} >>\n${offsets && at ? '' : ''}`;
+    same(both(lockedPdf({ objects: good, extra: inUpdate('/Root 1 0 R /Encrypt 10 0 R /ID [<00112233445566778899aabbccddeeff> <00>]') })), PASSWORD, 'two different lock entries');
+    same(both(lockedPdf({ objects: good, extra: inUpdate('/Encrypt 10 0 R') })), PASSWORD, 'also where the other one stands in a dictionary that is no trailer');
+    same(both(lockedPdf({ objects: good, extra: inUpdate('/Encry#70t 10 0 R') })), PASSWORD, 'or is written with escapes');
+    same(both(lockedPdf({ objects: good, extra: inUpdate('/Root 1 0 R') })), PASSWORD, 'a trailer that names no lock');
+    same(both(lockedPdf({ objects: good, extra: inUpdate('/Root 1 0 R /X /Encrypt 9 0 R') })), PASSWORD, 'or only seems to: /Encrypt there is another key\'s value');
+    same(both(lockedPdf({ objects: good, extra: inUpdate('/Root 1 0 R /X << ] /Encrypt 9 0 R >>') })), PASSWORD, 'or has it in a dictionary inside');
+    same(both(lockedPdf({ objects: good, extra: inUpdate('/Root 1 0 R /Encrypt 9 0 R /Encrypt null') })), PASSWORD, 'or takes it back');
+    same(both(lockedPdf({ kind: 'aes-128', objects: good, extra: inUpdate('/Root 1 0 R /Encrypt 9 0 R /ID [<ff> <00>]') })), PASSWORD, 'or has another /ID, which the key is made from');
+    same(both(lockedPdf({ objects: good, extra: inUpdate('/Root 1 0 R /Encrypt 9 0 R') })), null, 'an older trailer that names the same lock is no doubt');
+    same(both(lockedPdf({ objects: good, extra: ({ dict }) => `9 0 obj\n${dict}\nendobj\n` })), null, 'nor is the lock\'s object given twice the same');
+    same(both(lockedPdf({ objects: good, extra: ({ dict }) => `9 0 obj\n${dict.replace('/P -1052', '/P -1053')}\nendobj\n` })), PASSWORD, 'but given twice with a difference it is');
+    same(both(lockedPdf({ objects: [...good, [7, '(9 0 obj << /Filter /Standard >> endobj)']] })), PASSWORD, 'also hidden in a string');
+    for (const xref of ['table', 'stream']) {
+      const row = (change) => (r) => r.map((x) => (x[0] === 9 ? change(x) : x));
+      same(both(lockedPdf({ xref, objects: good, rows: row((x) => [9, x[1], 0, 'f']) })), PASSWORD, `${xref}: the lock's object marked as not there: a reader finds no lock`);
+      same(both(lockedPdf({ xref, objects: good, rows: (r) => r.filter((x) => x[0] !== 9) })), PASSWORD, `${xref}: or left out`);
+      same(both(lockedPdf({ xref, objects: good, rows: row((x) => [9, x[1] + 40, 0, 'n']) })), PASSWORD, `${xref}: or said to be elsewhere`);
+      same(both(lockedPdf({ xref, objects: good, rows: row((x) => [9, x[1], 1, 'n']) })), PASSWORD, `${xref}: or of another generation`);
+      same(both(lockedPdf({ xref, objects: good, rows: (r) => r.map((x) => (x[0] === 0 ? [0, 12, 0, 'n'] : x)) })), PASSWORD, `${xref}: object 0 in use, where a reader gives the section up`);
+    }
+    same(both(lockedPdf({ xref: 'stream', objects: [...good, RAW], rows: (r) => r.map((x) => (x[0] === 9 ? [9, 5, 0, 'c'] : x)) })), PASSWORD, 'or packed in an object stream');
+    for (const [label, end] of [['no startxref a reader can follow', () => 'startxref\n1\n%%EOF\n'], ['a comment before its number', (at) => `startxref\n%\n${at}\n%%EOF\n`], ['an older section that does not read', (at) => `startxref\n${at + 1}\n%%EOF\n`]]) {
+      same(both(lockedPdf({ objects: good, end })), PASSWORD, `${label}: password`);
+    }
+    same(both(lockedPdf({ objects: good, trailer: (t) => `${t} /Prev 12` })), PASSWORD, 'a /Prev that leads nowhere');
+    const FIRST = '19 0 obj << /Linearized 1 /L 1 >> endobj\n';
+    same(both(lockedPdf({ objects: good, first: FIRST })), PASSWORD, 'a file laid out to open page by page, whose first cross-reference is not there');
+
+    // A lock of a kind not known, or whose parts say different things. Nothing else is in these files, so only the lock
+    // itself can stop them.
+    for (const [label, kind, from, to] of [
+      ['another handler', 'aes-256', '/Filter /Standard', '/Filter /Adobe.PubSec'], ['a version not known', 'rc4-128', '/V 2', '/V 3'], ['a revision not known', 'aes-256', '/R 6', '/R 7'],
+      ['a version twice', 'aes-256', '/V 5', '/V 4 /V 5'], ['a version by reference', 'aes-256', '/V 5', '/V 3 0 R'], ['a method not known', 'aes-256', '/AESV3', '/AESV4'],
+      ['AES-256\'s method in an AES-128 lock', 'aes-128', '/AESV2', '/AESV3'], ['streams not locked', 'aes-256', '/StmF /StdCF', '/StmF /Identity'], ['strings not locked', 'aes-256', '/StrF /StdCF', '/StrF /Identity'],
+      ['strings locked another way', 'aes-256', '/StrF /StdCF', '/StrF /Other'], ['files inside locked another way', 'aes-256', '/StmF /StdCF', '/StmF /StdCF /EFF /Identity'], ['no named filter', 'aes-256', '/StmF /StdCF', ''],
+      ['a lock that is only for files inside', 'aes-256', '/DocOpen', '/EFOpen'], ['a key length that does not fit', 'aes-128', '/Length 128', '/Length 40'], ['a cut /U', 'rc4-128', '/U <', '/U <00'], ['another /P', 'rc4-128', '/P -1052', '/P -1'],
+      ['metadata said not to be locked, which changes the key', 'aes-128', '/V 4', '/V 4 /EncryptMetadata false'],
+    ]) {
+      same(both(lockedPdf({ kind, lock: (d) => { ok(d.includes(from), `${label}: the lock has ${from}`); return d.replace(from, to); } })), PASSWORD, `${label}: password`);
+    }
+    // A part with a lock of its own, or that a reader could leave locked or read with another object's key.
+    same(both(lockedPdf({ objects: [...good, [7, (e) => e.stream('/Type /Metadata /Filter [/Crypt] /DecodeParms << /Name /Identity >>', 'x')]] })), PASSWORD, 'a stream with a lock of its own (/Crypt)');
+    same(both(lockedPdf({ objects: [plainLink('https://example.com/'), inStream('<< >>', '/Type /ObjStm /N 1 /First 4 /Filter [/Crypt /FlateDecode]')] })), PASSWORD, 'also an object stream');
+    for (const type of ['/XRef', '/EmbeddedFile', '/Metadata']) same(both(lockedPdf({ objects: [inStream('<< >>', `/Type ${type} /N 1 /First 4 /Filter /FlateDecode`)] })), PASSWORD, `an object stream that says it is ${type}`);
+    same(both(lockedPdf({ objects: [[4, (e) => `<< /X 8 0 obj << /A ${LINK(e.str('https://example.com/'))} >> >>`]] })), PASSWORD, 'an address in an object that starts inside another');
+    same(both(lockedPdf({ objects: [[4, (e) => `<< /X (7 0 obj x) /A ${LINK(e.str('https://example.com/'))} >>`]] })), PASSWORD, 'or after a string that holds the start of one');
+    same(both(lockedPdf({ objects: [[4, (e) => `<< /X 1 >> endobj << /A ${LINK(e.str('https://example.com/'))} >>`]] })), PASSWORD, 'or after its end');
+    same(both(lockedPdf({ objects: [[4, LINK('(https://example.com/not-locked-at-all)')]] })), PASSWORD, 'an address that was never locked, which a reader would unlock into something else');
+    same(both(lockedPdf({ kind: 'rc4-128', objects: [[4, LINK(`<${'9f3a01c7e2'.repeat(3)}>`)]] })), PASSWORD, 'or that unlocks into no text');
+    same(pdfScan(lockedPdf({ objects: good }).subarray(0, -7)), { refuse: 'damaged' }, 'a locked one cut short is damaged');
+    same(both(pdfOf(`/Title (/Encrypt 9 0 R) /X ${LINK('(https://example.com/)')}`)), null, 'a PDF that only speaks of a lock, in a string, is not locked');
+
+    // What the scan answers never holds the key or anything it unlocked, and nothing is written or logged.
+    {
+      const src = ['pdf-lock.js', 'pdf-scan.js', 'vault-scan-worker.js'].map((f) => fs.readFileSync(path.join(ROOT, 'server', f), 'utf8'));
+      ok(src.slice(0, 2).every((t) => !/console\.|process\.std|writeFile|writePrivate|appendFile|createWriteStream|writeSync/.test(t)), 'the scan and the lock write and log nothing');
+      const got = await createScanner({ seconds: 10 }).scan({ file: file(lockedPdf({ objects: [inStream('<< /X (a secret line) >>')] })), type: 'application/pdf' });
+      same(got, { ok: true }, 'a locked PDF passes the worker, and its answer says no more than that');
+    }
+    // Slow ones, each inside the default clock.
+    {
+      const scanner = createScanner({ seconds: 5 });
+      const many = Array.from({ length: 4990 }, (_, k) => [k + 100, (e) => e.stream('/Type /ObjStm /N 1 /First 4 /Filter /FlateDecode', '6 0 << /Type /Page >>')]);
+      const slow = {
+        '4,990 locked object streams, AES-256': [lockedPdf({ objects: many }), 'ok'],
+        'the same, RC4': [lockedPdf({ kind: 'rc4-128', objects: many }), 'ok'],
+        'a megabyte of lock entries': [lockedPdf({ objects: good, extra: `<< ${'/Encrypt 9 0 R '.repeat(70000)} >>` }), 'password'],
+        'a megabyte of trailers': [lockedPdf({ objects: good, extra: 'trailer << /Root 1 0 R /Encrypt 9 0 R >>\n'.repeat(25000) }), 'password'],
+        'a megabyte of the lock\'s object': [lockedPdf({ objects: good, extra: '9 0 obj << >> endobj\n'.repeat(50000) }), 'password'],
+        'the lock\'s object again, a megabyte of zeros before its number': [lockedPdf({ objects: good, extra: `${'0'.repeat(1000000)}9 0 obj << >> endobj\n` }), 'password'],
+        'a trailer of dictionaries in dictionaries': [lockedPdf({ objects: good, extra: `trailer ${'<< /Root '.repeat(100000)}` }), 'password'],
+        '300,000 rows of cross-reference': [lockedPdf({ objects: good, rows: (r) => [...r, ...Array.from({ length: 300000 }, (_, k) => [k + 100, 0, 65535, 'f'])] }), 'ok'],
+      };
+      for (const [label, [bytes, want]] of Object.entries(slow)) {
+        const t = Date.now();
+        const a = await scanner.scan({ file: file(bytes), type: 'application/pdf' });
+        same(a.ok ? 'ok' : a.refuse.why || a.refuse.code, want, `${label} (${Math.round(bytes.length / 1024)} KB): ${JSON.stringify(a)}`);
+        ok(Date.now() - t < 4000, `${label}: judged in ${Date.now() - t} ms`);
+        memoryLines.push(`${label}: ${Date.now() - t} ms`);
+      }
+    }
+  }
+  // Holes a reader and the scan would have read differently in any PDF, locked or not, closed with the lock's work.
+  {
+    const packed = zlib.deflateSync(Buffer.from('6 0 << /S /JavaScript >>', 'latin1'));
+    same(await scan(Buffer.from(objStm('', { data: packed }).toString('latin1').replace('/Filter ', '/F '), 'latin1')), 'refused:unchecked', 'an object stream whose filter is given as /F, which a reader takes and the scan did not');
+    same(await scan(pdfOf('/Title (x 7 0 obj << /S /URI /URI % )\n (file:///etc/passwd) /Y (>>)')), 'refused:unchecked', 'a link that starts in a string and has its address past the string\'s end');
   }
   // Read in windows (the plan's 1 MB, with an overlap), from the file: never read whole.
   {
@@ -1132,7 +1344,16 @@ try {
     same(JSON.parse(fs.readFileSync(path.join(A.dataDir, 'modules', 'shelf', 'library', `space-${trip.id}.json`), 'utf8'))[holding.json.file.id].holdsFiles, true, 'so does its record');
     same((await send(A, 'GET', lib(), { cookie: people.sam.token })).json.files.filter((f) => 'holdsFiles' in f).map((f) => [f.id, f.holdsFiles]), [[holding.json.file.id, true]], 'and the list, on that file only');
     same((await send(A, 'GET', `/api/modules/shelf/library/${holding.json.file.id}/content?space=${trip.id}`, { cookie: people.sam.token })).status, 200, 'its bytes are sent to the viewer');
-    for (const f of [holding, plain]) same((await send(A, 'DELETE', `/api/modules/shelf/library/${f.json.file.id}?space=${trip.id}`, { cookie: people.kit.token })).status, 200, 'it is removed again');
+    const logged = A.out().length;
+    const open = await add('kit', 'open-lock.pdf', lockedPdf({ objects: [[4, (e) => LINK(e.str('https://example.com/'))], [7, '<< /EF << /F 5 0 R >> >>']] }), { type: 'application/pdf' });
+    same([open.status, open.json?.file?.viewable, open.json?.file?.uncheckedWhy, open.json?.file?.holdsFiles], [201, undefined, undefined, true], `a locked PDF that opens without a password is kept and opens: ${open.text}`);
+    const shut = await add('kit', 'shut-lock.pdf', lockedPdf({ password: 'secret' }), { type: 'application/pdf' });
+    same([shut.status, shut.json?.file?.viewable, shut.json?.file?.uncheckedWhy], [201, false, 'password'], `one that asks for a password is download only: ${shut.text}`);
+    const bad = await add('kit', 'bad-lock.pdf', lockedPdf({ objects: [[4, (e) => LINK(e.str('file:///etc/passwd'))]] }), { type: 'application/pdf' });
+    same([bad.status, bad.json?.error], [400, 'That PDF holds links that open programs or files, so it can\'t be added.'], 'and one with a link to a file is refused');
+    await quiet(50);
+    ok(!/passwd|example\.com|6b6b6b/.test(A.out().slice(logged)), 'the log holds nothing of what was unlocked');
+    for (const f of [holding, plain, open, shut]) same((await send(A, 'DELETE', `/api/modules/shelf/library/${f.json.file.id}?space=${trip.id}`, { cookie: people.kit.token })).status, 200, 'it is removed again');
   }
   same((await add('rae', '', pdfOf())).json?.error, 'Name the file in ?name=.', 'no name: 400');
   same((await add('rae', 'empty.pdf', Buffer.alloc(0))).status, 400, 'an empty body: 400');

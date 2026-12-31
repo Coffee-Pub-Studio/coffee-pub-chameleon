@@ -24,17 +24,24 @@
 // - Every other stream's bytes (pictures, fonts, page contents) are not read as names, since compressed bytes would
 //   match by chance.
 // - The end: %%EOF and startxref (or a trailer) in the last kilobyte, and at least one object.
-// - Whether it is encrypted (an /Encrypt name): its strings and streams can't be read, so it is not judged.
+// - Its lock (an /Encrypt entry), first, from the end of the file (plan-vault-large-pdf.md, The contract, 5). One that opens
+//   with the empty password (server/pdf-lock.js) is opened: object streams and link addresses are read through it, and
+//   the file is judged as any other. Finding the lock never makes a file pass: the forward pass still reads all of it,
+//   and any doubt leaves it unchecked as 'password': an entry that differs from the one read, a trailer without it, a
+//   lock object given twice with different words or not where the file's own cross-reference leads a reader, a part with
+//   a lock of its own, a kind of lock not known, or the empty password not opening it. A locked file that is not opened
+//   is read as it stands, and its strings and streams can't be judged.
 // A file inside the PDF (HELD_NAMES) does not stop it (plan-vault-large-pdf.md, decision 2): the scan reads on to the end
 // and says so. The file inside is not judged, and the app never lists, opens or saves it.
 // Answers null, { holdsFiles: true } when nothing stops it and a file is inside, { name, what } for what it holds,
 // { refuse: 'damaged' } or { refuse: 'unchecked', why }. What it holds and a damaged file are refused; a PDF it could not judge is kept as download only (decision 18; server/index.js). `why`
-// (documentation/plans/plan-vault-large-pdf.md, The contract, 2) is 'password' (it is encrypted, wherever the scan
-// stopped), 'big' (over one of the scan's limits) or 'part' (a part it can't unpack or follow).
+// (documentation/plans/plan-vault-large-pdf.md, The contract, 2) is 'password' (its lock was not opened, wherever the scan
+// stopped, or there is doubt about it), 'big' (over one of the scan's limits) or 'part' (a part it can't unpack or follow).
 'use strict';
 
 const fs = require('fs');
 const zlib = require('zlib');
+const { openLock, unlock } = require('./pdf-lock');
 
 // The names that make a PDF act, and what kind of thing each is, for the sentence. /URI and /AcroForm are not here: a
 // link's address is looked at instead, and a form that does not send itself anywhere or run a script is a form. A
@@ -65,11 +72,15 @@ const LIMITS = {
   filters: 8, // filters in one chain
   captured: 256, // tokens kept of one dictionary's /Filter, /DecodeParms, /Length, /N, /First, /Type, /Extends
   linkKept: 2048, // bytes of a link's address looked at
+  lockTokens: 20000, // tokens of one dictionary read whole (a trailer, a lock)
+  lockChecks: 4096, // trailers and lock entries looked at in one locked file
+  sections: 1024, // cross-reference sections followed in a locked file
 };
 
 class Unchecked extends Error { constructor(why) { super('unchecked'); this.why = why; } }
 const unchecked = () => { throw new Unchecked('part'); }; // a part it can't unpack or follow
 const tooBig = () => { throw new Unchecked('big'); }; // over one of the scan's limits
+const doubt = () => { throw new Unchecked('password'); }; // a locked PDF whose lock is not certain
 
 const WS = 1;
 const DELIM = 2;
@@ -192,6 +203,8 @@ function lex(b, i, to, keep) {
   return KW;
 }
 
+const LINK_FOUND = { name: 'URI', what: 'opens' }; // a link to no web or email address
+
 // --- links -------------------------------------------------------------------------------------------------------------
 // A link's address (its first bytes, escapes read) is a web page or an email address, read the way a reader would:
 // UTF-16 with its mark, or bytes; spaces and control characters around and inside it do not count.
@@ -267,6 +280,9 @@ function readableText(bytes) {
   for (const c of bytes) if ((c < 0x20 && c !== 0x09 && c !== 0x0a && c !== 0x0d) || c > 0x7e) return false;
   return true;
 }
+
+// Whether it says itself that it is text (UTF-16's or UTF-8's mark), so an address read through a lock is no accident.
+const marked = (b) => (b[0] === 0xfe && b[1] === 0xff) || (b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf);
 
 // --- filters -----------------------------------------------------------------------------------------------------------
 // A growing output that never passes `cap` bytes (past it: Unchecked).
@@ -458,7 +474,7 @@ function decodeOne(d, filter, parms, cap, whole = false) {
 // --- a stream's dictionary -----------------------------------------------------------------------------------------------
 // What is kept of the keys below: each value as a small tree ({ n } a name, a number, { r } a reference, { s } a string,
 // { k } a keyword, { a: [...] } an array, { d: [...] } a dictionary as its tokens in order).
-const KEPT_KEYS = new Set(['Length', 'Filter', 'DecodeParms', 'N', 'First', 'Extends', 'Type']);
+const KEPT_KEYS = new Set(['Length', 'Filter', 'F', 'DecodeParms', 'DP', 'N', 'First', 'Extends', 'Type']);
 const pairs = (items) => {
   if (items.length % 2) unchecked();
   const m = new Map();
@@ -477,6 +493,8 @@ function oneValue(entries, key) {
   return list[0][0];
 }
 function filterChain(entries) {
+  // A reader takes /F and /DP for /Filter and /DecodeParms (the short names of a picture inside a page) here too.
+  if (entries.has('F') || entries.has('DP')) unchecked();
   const f = oneValue(entries, 'Filter');
   const p = oneValue(entries, 'DecodeParms');
   if (f === undefined) return [];
@@ -674,12 +692,22 @@ function windowAt(ctx, depth, pos, to) {
   return w;
 }
 
+// Runs `fn`, which reads other tokens, and puts the token just read back.
+function keepingToken(fn) {
+  const kept = [T_START, T_END, T_VAL, T_INT];
+  const r = fn();
+  [T_START, T_END, T_VAL, T_INT] = kept;
+  return r;
+}
+
 // Reads the bytes from `from` to `to` as PDF syntax, token by token: null or { name, what }; throws Unchecked. A part it
 // does not read as syntax (a string, a comment, a stream's bytes) that holds the start of an object is read again from
 // that start, one level deeper.
 function scanRange(ctx, from, to, depth) {
   if (depth > MAX_DEPTH) tooBig();
   const count = ctx.count;
+  const lock = ctx.lock;
+  if (depth) count.reread += 1;
   let w = windowAt(ctx, depth, from, to);
   let b = w.b;
   let i = 0;
@@ -706,6 +734,13 @@ function scanRange(ctx, from, to, depth) {
   let p1 = 0;
   let p2 = 0; // the kinds of the two tokens before
   let link = false;
+  // For a locked PDF: the object being read, whose number its strings and streams are locked with; null where that is not
+  // certain. And the outermost dictionary: where it starts, and whether it was read as a trailer.
+  let owner = null;
+  let v1 = 0;
+  let v2 = 0; // the integers of the two tokens before
+  let topAt = -1;
+  let topRead = false;
   const reset = () => { level = 0; topDict = false; afterKey = false; entries = null; cap = null; };
   const keep = (item) => {
     if (!cap) return;
@@ -746,9 +781,11 @@ function scanRange(ctx, from, to, depth) {
       const at = findObjectStart(ctx, startAbs + 1, longEnd);
       return at >= 0 ? scanRange(ctx, at, longEnd, depth + 1) : null;
     };
+    const rereads = count.reread;
     if (kind === COMMENT) {
       const r = body();
       if (r) return r;
+      if (count.reread !== rereads) owner = null;
       if (longEnd >= 0) move(longEnd, true);
       continue;
     }
@@ -758,15 +795,28 @@ function scanRange(ctx, from, to, depth) {
       link = false;
       // An address that is readable text and not a web or email address is found at once. One that is not readable
       // text is what an encrypted PDF's strings look like: whether the file is encrypted is known only once its
-      // trailer is read, so it is noted and judged at the end (run, below).
-      if (kind === STR && !webLink(T_VAL)) { if (readableText(T_VAL)) return { name: 'URI', what: 'opens' }; ctx.unreadableLink = true; }
+      // trailer is read, so it is noted and judged at the end (run, below). With the lock open, the address is read
+      // through it, and one that is no text there is doubt.
+      if (kind === STR && lock) {
+        const address = owner && unlock(lock, owner.num, owner.gen, Buffer.from(T_VAL), T_VAL.length >= LIMITS.linkKept);
+        if (!address) doubt();
+        if (!webLink(address)) return readableText(address) || marked(address) ? LINK_FOUND : doubt();
+      } else if (kind === STR && !webLink(T_VAL)) { if (readableText(T_VAL)) return { name: 'URI', what: 'opens' }; ctx.unreadableLink = true; }
       if (kind === INT) unchecked();
     }
     if (kind === NAME) {
       const refused = refusedName(ctx);
       if (refused) return refused;
       if (T_VAL === 'URI') link = true;
-      if (T_VAL === 'Encrypt') ctx.encrypted = true;
+      if (T_VAL === 'Encrypt') { ctx.encrypted = true; if (lock && said(keepingToken(() => lockValueAt(ctx, w.base + i))) !== lock.said) doubt(); }
+      if (lock && T_VAL === 'Crypt') doubt(); // a part with its own lock
+      if (lock && T_VAL === 'Root' && !topRead) {
+        if (!topDict) doubt();
+        topRead = true;
+        const m = keepingToken(() => strictDictAt(ctx, topAt));
+        sameLock(lock, m);
+        if (m.has('Root')) ctx.trailers += 1;
+      }
       if (level === 1 && topDict) {
         if (afterKey) { keep({ n: T_VAL }); afterKey = false; } else {
           endValue();
@@ -784,11 +834,12 @@ function scanRange(ctx, from, to, depth) {
     } else if (kind === STR) {
       const r = body();
       if (r) return r;
+      if (count.reread !== rereads) owner = null;
       keep({ s: true });
       if (level === 1) afterKey = false;
       if (longEnd >= 0) move(longEnd, true);
     } else if (kind === DOPEN || kind === AOPEN) {
-      if (level === 0) { reset(); topDict = kind === DOPEN; if (topDict) entries = new Map(); } else {
+      if (level === 0) { reset(); topDict = kind === DOPEN; topAt = startAbs; topRead = false; if (topDict) entries = new Map(); } else {
         if (cap) { const box = []; keep(kind === DOPEN ? { d: box } : { a: box }); if (!cap.over) cap.stack.push(box); }
         if (level === 1) afterKey = false;
       }
@@ -809,20 +860,47 @@ function scanRange(ctx, from, to, depth) {
           ctx.sawObj = true;
           count.objects += 1;
           if (count.objects > LIMITS.objects) tooBig();
-        }
+          // One that starts inside another's dictionary: a reader could be in either.
+          owner = level === 0 && v2 >= 0 && v1 >= 0 ? { num: v2, gen: v1 } : null;
+        } else owner = null;
         reset();
       } else if (word === 'stream' && wasClosed) {
-        const r = stream(ctx, b, w.base, i, wasClosed, to, depth);
+        const r = stream(ctx, b, w.base, i, wasClosed, to, depth, owner);
         if (r.found) return r.found;
         move(r.resume);
         reset();
-      } else if (word === 'endobj' || word === 'endstream' || word === 'trailer' || word === 'xref' || word === 'startxref') reset();
+      } else if (word === 'endobj' || word === 'endstream' || word === 'trailer' || word === 'xref' || word === 'startxref') { reset(); if (word !== 'endstream') owner = null; }
       else { keep({ k: word }); if (level === 1 && word !== 'R') afterKey = false; }
     }
     p2 = p1;
     p1 = kind;
+    v2 = v1;
+    v1 = kind === INT ? T_INT : 0;
   }
+  // A link whose address is past the end of a part read again: a reader that started here would read on.
+  if (link && depth) unchecked();
   return null;
+}
+
+// Where a stream's data starts: on the line after its keyword, which ends at `i` of `b`.
+function dataStart(b, i) {
+  for (let k = i; k < Math.min(b.length, i + 256); k += 1) {
+    if (b[k] === 0x0a) return k + 1;
+    if (b[k] === 0x0d) return b[k + 1] === 0x0a ? k + 2 : k + 1;
+  }
+  return i;
+}
+// A stream's bytes through its filters, within the budget. With `whole`, the first filter must end inside them.
+function decodeChain(ctx, d, chain, whole) {
+  const count = ctx.count;
+  chain.forEach((step, k) => {
+    const left = Math.min(LIMITS.streamOut, LIMITS.allOut - count.out);
+    if (left <= 0) tooBig();
+    d = decodeOne(d, step.filter, step.parms, left, whole && k === 0);
+  });
+  count.out += d.length;
+  if (count.out > LIMITS.allOut) tooBig();
+  return d;
 }
 
 // The stream whose keyword ends at `i` of the window `b` (which starts at `base`), with the dictionary before it. Where
@@ -831,18 +909,13 @@ function scanRange(ctx, from, to, depth) {
 // round 2, round 2: a reader uses the referenced length while the first "endstream" stood inside the data); with no
 // /Length, or a direct one that does not end there, at the first "endstream". Its bytes, where they hold the start of
 // an object, are read again as syntax from there; an object stream is also decoded and read. Answers { resume } (where
-// its "endstream" is) or { found }.
-function stream(ctx, b, base, i, entries, to, depth) {
+// its "endstream" is) or { found }. `owner` is the object it stands in ({ num, gen }, or null), which a locked one is
+// opened with.
+function stream(ctx, b, base, i, entries, to, depth, owner) {
   const count = ctx.count;
   count.streams += 1;
   if (count.streams > LIMITS.streams) tooBig();
-  // The data starts on the next line.
-  let s = i;
-  for (let k = i; k < Math.min(b.length, i + 256); k += 1) {
-    if (b[k] === 0x0a) { s = k + 1; break; }
-    if (b[k] === 0x0d) { s = b[k + 1] === 0x0a ? k + 2 : k + 1; break; }
-  }
-  s += base;
+  const s = base + dataStart(b, i);
   let end = -1;
   let resume = -1;
   let byLength = false; // ended by a /Length given in the dictionary itself, which a reader reads the same way
@@ -884,13 +957,12 @@ function stream(ctx, b, base, i, entries, to, depth) {
     const chain = filterChain(entries);
     // Not ended by its own /Length, a reader may take more of it: its first filter must end inside what the scan took.
     if (!byLength && !chain.length) unchecked();
-    chain.forEach((step, k) => {
-      const left = Math.min(LIMITS.streamOut, LIMITS.allOut - count.out);
-      if (left <= 0) tooBig();
-      d = decodeOne(d, step.filter, step.parms, left, !byLength && k === 0);
-    });
-    count.out += d.length;
-    if (count.out > LIMITS.allOut) tooBig();
+    if (ctx.lock) {
+      // Locked with its own object's number. One that is not plainly an object stream could be left unlocked by a reader.
+      if (!owner || (typeList.length && !(typeList.length === 1 && typeList[0].length === 1 && typeList[0][0].n === 'ObjStm'))) doubt();
+      d = unlock(ctx.lock, owner.num, owner.gen, d) || unchecked();
+    }
+    d = decodeChain(ctx, d, chain, !byLength);
     const found = namesIn(ctx, d, 0, d.length);
     if (found) return { found };
     // A name that reading did not see as one (inside what it read as a string) is one a reader taking each object from
@@ -901,11 +973,12 @@ function stream(ctx, b, base, i, entries, to, depth) {
   return { resume };
 }
 
-// Whether the file names a lock (/Encrypt with a reference or a dictionary after it), looked for from the end of the file,
-// where a reader finds it. Only for a scan that stopped before it read that far, and only to say why (`why`): it never
-// changes whether a PDF passes, so it does not touch ctx.encrypted.
+// --- the lock ------------------------------------------------------------------------------------------------------------
+// Where the file's lock entry (/Encrypt with a reference or a dictionary after it) has its value, looked for from the end
+// of the file, where a reader finds it: a position, or -1. It says why a scan stopped, and which lock to open; it never
+// makes a PDF pass.
 const ENCRYPT = Buffer.from('/Encrypt', 'latin1');
-function namesLock(ctx) {
+function lockEntryAt(ctx) {
   for (let stop = ctx.size; stop > 0; stop -= WINDOW) {
     const from = Math.max(0, stop - WINDOW);
     const d = chunk(ctx, from, stop - from + 64); // the name and what follows it, across the window's edge
@@ -913,36 +986,307 @@ function namesLock(ctx) {
       let k = at + ENCRYPT.length;
       if (CLS[d[k]] === 0) continue; // a longer name (/EncryptMetadata)
       while (k < Math.min(d.length, at + 48) && CLS[d[k]] === WS) k += 1;
-      if (isDigit(d[k]) || (d[k] === 0x3c && d[k + 1] === 0x3c)) return true;
+      if (isDigit(d[k]) || (d[k] === 0x3c && d[k + 1] === 0x3c)) return from + k;
     }
   }
-  return false;
+  return -1;
+}
+
+// Reads tokens from `pos` on, comments left out, with a small window of its own. A token it can't hold whole is doubt.
+const CURSOR = 64 * 1024;
+class Cursor {
+  constructor(ctx, pos) { this.ctx = ctx; this.fill(pos); }
+  fill(pos) { this.base = pos; this.i = 0; this.b = Buffer.from(this.ctx.src.read(pos, CURSOR)); this.last = pos + this.b.length >= this.ctx.size; }
+  get pos() { return this.base + this.i; }
+  // The next token's kind (see lex); T_START and T_END are in this.b.
+  next() {
+    for (;;) {
+      const kind = lex(this.b, this.i, this.b.length, true);
+      if (!this.last && T_END >= this.b.length) {
+        if (kind !== EOF && T_START === 0) doubt();
+        this.fill(this.base + (kind === EOF ? this.b.length : T_START));
+        continue;
+      }
+      this.i = T_END;
+      if (kind !== COMMENT) return kind;
+    }
+  }
+}
+
+// One value read strictly, its first token already read (`kind`): the small tree of a kept key (above), with a string's
+// bytes, and a dictionary as { d, m }: its tokens in order and a Map of its keys. A key that is not a name or is given
+// twice, a word that is not a value, a string longer than the scan keeps or a value that does not end is doubt, since
+// two readers could take it differently.
+function strictValue(c, kind, budget = { left: LIMITS.lockTokens }, depth = 0) {
+  budget.left -= 1;
+  if (budget.left < 0 || depth > 8) doubt();
+  if (kind === NAME) return T_VAL === null ? doubt() : { n: T_VAL };
+  if (kind === INT) return Number.isSafeInteger(T_INT) ? T_INT : doubt();
+  if (kind === REAL) return 0.5;
+  if (kind === STR) return T_VAL.length < LIMITS.linkKept ? { s: Buffer.from(T_VAL) } : doubt();
+  if (kind === KW) return ['true', 'false', 'null'].includes(T_VAL) ? { k: T_VAL } : doubt();
+  if (kind !== DOPEN && kind !== AOPEN) doubt();
+  const close = kind === DOPEN ? DCLOSE : ACLOSE;
+  const list = [];
+  for (let k = c.next(); k !== close; k = c.next()) {
+    if (k === KW && T_VAL === 'R') {
+      const gen = list.pop();
+      const num = list.pop();
+      if (!Number.isInteger(num) || !Number.isInteger(gen) || num < 0 || gen < 0) doubt();
+      list.push({ r: [num, gen] });
+    } else list.push(strictValue(c, k, budget, depth + 1));
+  }
+  if (kind === AOPEN) return { a: list };
+  if (list.length % 2) doubt();
+  const m = new Map();
+  for (let k = 0; k < list.length; k += 2) {
+    if (list[k].n === undefined || m.has(list[k].n)) doubt();
+    m.set(list[k].n, list[k + 1]);
+  }
+  return { d: list, m };
+}
+// What a value says, for comparing two.
+const said = (v) => (typeof v === 'number' ? String(v) : v.s ? `<${v.s.toString('hex')}>` : v.n !== undefined ? `/${JSON.stringify(v.n)}` : v.r ? `${v.r.join(' ')} R` : v.k ? v.k : `[${v.d ? 'd' : 'a'} ${(v.d || v.a).map(said).join(' ')}]`);
+
+// The value of a lock entry at `pos`: a reference or a dictionary.
+function lockValueAt(ctx, pos) {
+  if ((ctx.count.locks += 1) > LIMITS.lockChecks) doubt();
+  const c = new Cursor(ctx, pos);
+  const kind = c.next();
+  if (kind === DOPEN) return strictValue(c, kind);
+  if (kind !== INT || !Number.isSafeInteger(T_INT) || T_INT < 0) doubt();
+  const num = T_INT;
+  if (c.next() !== INT || !Number.isSafeInteger(T_INT) || T_INT < 0) doubt();
+  const gen = T_INT;
+  if (c.next() !== KW || T_VAL !== 'R') doubt();
+  return { r: [num, gen] };
+}
+function strictDictAt(ctx, pos) {
+  if ((ctx.count.locks += 1) > LIMITS.lockChecks) doubt();
+  const c = new Cursor(ctx, pos);
+  return c.next() === DOPEN ? strictValue(c, DOPEN).m : doubt();
+}
+// The first part of a trailer's /ID, empty with none.
+function firstId(m) {
+  const id = m.get('ID');
+  if (id === undefined) return Buffer.alloc(0);
+  return id.a && id.a.length && id.a[0].s ? id.a[0].s : doubt();
+}
+// A dictionary a reader could take for the file's trailer (it has a /Root) names the same lock, and the same /ID where the
+// key is made from it: a reader that took one without it would read the file as not locked, and see other things.
+function sameLock(lock, m) {
+  if (!m.has('Root')) return;
+  const e = m.get('Encrypt');
+  if (e === undefined || said(e) !== lock.said) doubt();
+  if (lock.method !== 'aes256' && !firstId(m).equals(lock.id)) doubt();
+}
+
+// Every "<num> G obj" in the file's bytes, wherever it stands: [{ gen, start, after }] (where its number starts and where
+// what it holds does). Digits and whitespace that go back further than it looks are doubt.
+const HEAD_BACK = 4096;
+function headersOf(ctx, num) {
+  const out = [];
+  for (let p = 0; p < ctx.size; p += WINDOW) {
+    const cs = Math.max(0, p - HEAD_BACK);
+    const d = chunk(ctx, cs, Math.min(ctx.size, p + WINDOW + 8) - cs);
+    for (let at = d.indexOf(OBJ, p - cs); at >= 0 && at < p - cs + WINDOW; at = d.indexOf(OBJ, at + 3)) {
+      let k = at - 1;
+      const digits = () => { let v = 0; let scale = 1; while (k >= 0 && isDigit(d[k])) { if (d[k] !== 0x30) v += (d[k] - 0x30) * scale; scale *= 10; k -= 1; } return v; }; // zeros in front, however many, count for nothing
+      const space = () => { const was = k; while (k >= 0 && CLS[d[k]] === WS) k -= 1; return was - k; };
+      space();
+      if (k >= 0 && !isDigit(d[k])) continue;
+      const gen = digits();
+      const gap = space();
+      if (k >= 0 && (!gap || !isDigit(d[k]))) continue;
+      const n = digits();
+      if (k < 0 && cs > 0) doubt();
+      if (n !== num) continue;
+      if (out.length >= 64) doubt();
+      out.push({ gen, start: cs + k + 1, after: cs + at + 3 });
+    }
+  }
+  return out;
+}
+
+// Follows the file's own cross-reference from `start`, as a reader does, strictly: every section reads to its end, the first
+// trailer names the lock, and each section that has the lock's object leads to one of `heads` (null when the lock is
+// written in the trailer itself). Answers the first trailer. Anything else is doubt: a reader that did not find the lock's
+// object would read the file as not locked.
+function followXref(ctx, start, num, heads) {
+  const queue = [start];
+  const seen = new Set();
+  let first = null;
+  let led = heads === null;
+  const row = (n, used, offset, gen) => {
+    if (n === 0 && used !== 0) doubt(); // object 0 is always free; a reader gives the section up where it is not
+    if (heads === null || n !== num) return;
+    if (used !== 1) doubt();
+    let at = offset;
+    const d = ctx.src.read(offset, 64);
+    while (at - offset < d.length && CLS[d[at - offset]] === WS) at += 1;
+    if (!heads.some((h) => h.start === at && h.gen === gen)) doubt();
+    led = true;
+  };
+  while (queue.length) {
+    const pos = queue.shift();
+    if (seen.has(pos)) continue;
+    seen.add(pos);
+    if (seen.size > LIMITS.sections || !Number.isInteger(pos) || pos <= 0 || pos >= ctx.size) doubt();
+    const c = new Cursor(ctx, pos);
+    const kind = c.next();
+    let m;
+    if (kind === KW && T_VAL === 'xref') {
+      for (;;) {
+        const k = c.next();
+        if (k === KW && T_VAL === 'trailer') break;
+        if (k !== INT) doubt();
+        const from = T_INT;
+        if (c.next() !== INT) doubt();
+        const count = T_INT;
+        if (!(from >= 0) || !(count >= 0)) doubt();
+        for (let i = 0; i < count; i += 1) {
+          if ((ctx.count.rows += 1) > LIMITS.objects) tooBig();
+          if (c.next() !== INT) doubt();
+          const offset = T_INT;
+          if (c.next() !== INT) doubt();
+          const gen = T_INT;
+          if (c.next() !== KW || (T_VAL !== 'n' && T_VAL !== 'f')) doubt();
+          const used = T_VAL === 'n' ? 1 : 0;
+          if (i === 0 && !used && from === 1) doubt(); // a table that starts one late: readers mend it in their own ways
+          row(from + i, used, offset, gen);
+        }
+      }
+      if (c.next() !== DOPEN) doubt();
+      m = strictValue(c, DOPEN).m;
+      if (m.has('XRefStm')) queue.push(m.get('XRefStm'));
+    } else if (kind === INT) {
+      if (c.next() !== INT || c.next() !== KW || T_VAL !== 'obj' || c.next() !== DOPEN) doubt();
+      m = strictValue(c, DOPEN).m;
+      if (c.next() !== KW || T_VAL !== 'stream') doubt();
+      xrefStream(ctx, m, c.pos, row);
+    } else doubt();
+    if (!first) first = m;
+    if (m.has('Prev')) queue.push(m.get('Prev'));
+  }
+  return led && first.has('Root') ? first : doubt();
+}
+// A cross-reference stream's rows, its data after `pos` (the end of its "stream"), each given to `row`.
+function xrefStream(ctx, m, pos, row) {
+  const type = m.get('Type');
+  const length = m.get('Length');
+  const w = m.get('W');
+  if (!type || type.n !== 'XRef' || !Number.isInteger(length) || length < 0 || length > LIMITS.rawStream) doubt();
+  if (!w || !w.a || w.a.length !== 3 || !w.a.every((x) => Number.isInteger(x) && x >= 0 && x <= 8)) doubt();
+  const size = w.a[0] + w.a[1] + w.a[2];
+  const index = m.has('Index') ? m.get('Index').a : [0, m.get('Size')];
+  if (!size || !index || index.length % 2 || !index.every((x) => Number.isInteger(x) && x >= 0)) doubt();
+  const start = dataStart(ctx.src.read(pos, 256), 0) + pos;
+  if (endstreamAt(ctx, start + length, ctx.size) < 0) doubt();
+  const d = decodeChain(ctx, ctx.src.read(start, length), filterChain(new Map([...m].map(([k, v]) => [k, [[v]]]))), true);
+  let at = 0;
+  const field = (n, none) => { if (!n) return none; let v = 0; for (let k = 0; k < n; k += 1) v = v * 256 + d[at + k]; at += n; return v; };
+  for (let k = 0; k < index.length; k += 2) {
+    if (at + index[k + 1] * size > d.length) doubt();
+    for (let i = 0; i < index[k + 1]; i += 1) {
+      if ((ctx.count.rows += 1) > LIMITS.objects) tooBig();
+      const used = field(w.a[0], 1);
+      const offset = field(w.a[1], 0);
+      const gen = field(w.a[2], 0);
+      if (used > 2) doubt();
+      row(index[k] + i, used, offset, gen);
+    }
+  }
+}
+// Where a reader starts on the cross-reference: what the last "startxref" says, and, for a file laid out to open page by
+// page (/Linearized in its first object), also right after its first object. Both must hold.
+const STARTXREF = Buffer.from('startxref', 'latin1');
+function xrefStarts(ctx) {
+  const base = Math.max(0, ctx.size - 1024);
+  const tail = ctx.src.read(base, 1024);
+  const at = tail.lastIndexOf(STARTXREF);
+  if (at < 0) doubt();
+  // Its number right after it: a reader that met anything else there would not follow the cross-reference at all.
+  let k = at + STARTXREF.length;
+  while (CLS[tail[k]] === WS) k += 1;
+  let start = 0;
+  let digits = 0;
+  while (isDigit(tail[k])) { start = start * 10 + tail[k] - 0x30; k += 1; digits += 1; }
+  if (!digits || digits > 15 || CLS[tail[k]] !== WS) doubt();
+  const starts = [start];
+  const head = new Cursor(ctx, 0);
+  for (let t = 0; t < 64; t += 1) {
+    const kind = head.next();
+    if (kind === EOF || (kind === KW && T_VAL === 'endobj')) break;
+    if (kind === NAME && T_VAL === 'Linearized') {
+      const end = findIn(ctx, ENDOBJ, 0, Math.min(ctx.size, 1024)); // as far as the viewer looks for it
+      if (end < 0) doubt();
+      starts.push(end + ENDOBJ.length);
+      break;
+    }
+  }
+  return starts;
+}
+
+// The file's lock, opened with the empty password: { method, key, said, id }, or null when there is any doubt. `pos` is where
+// its entry's value stands.
+function readLock(ctx, pos) {
+  try {
+    const entry = lockValueAt(ctx, pos);
+    let heads = null;
+    let m = entry.m;
+    if (entry.r) {
+      heads = headersOf(ctx, entry.r[0]);
+      if (!heads.length || heads.some((h) => h.gen !== entry.r[1])) doubt();
+      const all = heads.map((h) => {
+        const c = new Cursor(ctx, h.after);
+        if (c.next() !== DOPEN) doubt();
+        const v = strictValue(c, DOPEN);
+        return c.next() === KW && T_VAL === 'endobj' ? v : doubt();
+      });
+      if (all.some((v) => said(v) !== said(all[0]))) doubt(); // the same object given twice, with different locks
+      m = all[0].m;
+    }
+    const tops = xrefStarts(ctx).map((at) => followXref(ctx, at, entry.r ? entry.r[0] : -1, heads));
+    const id = firstId(tops[0]);
+    const opened = openLock(m, id);
+    if (!opened) return null;
+    const lock = { ...opened, said: said(entry), id };
+    for (const top of tops) sameLock(lock, top);
+    return lock;
+  } catch (err) {
+    if (err instanceof Unchecked) return null;
+    throw err;
+  }
 }
 
 // What the scan answers (decision 18, step 3): a refused name or link it finds, first; then a damaged file (no %%EOF and
 // startxref or trailer in its last kilobyte, or no object); then what it could not judge, { refuse: 'unchecked', why }:
-// a part it could not read within its bounds, or an encrypted PDF (its /Encrypt), whose strings and streams the scan
-// can't read. A link whose address is not readable text in a PDF that is not encrypted is a link to no web or email
+// a part it could not read within its bounds, or a locked PDF (its /Encrypt) whose lock did not open with the empty
+// password, whose strings and streams the scan can't read. The lock is read before anything else, so what a scan meets on
+// its way (a link's locked address) is never taken for what it is not. A link whose address is not readable text in a PDF that is not encrypted is a link to no web or email
 // address, so found, also when the scan then stopped at something it could not judge.
-const LINK_FOUND = { name: 'URI', what: 'opens' };
 function run(src) {
   if (src.size < 8 || src.read(0, 5).latin1Slice(0, 5) !== '%PDF-') return { refuse: 'damaged' };
-  const ctx = { src, size: src.size, count: { objects: 0, streams: 0, decoded: 0, out: 0 }, wins: [], lengths: null, scratch: null, sawObj: false, encrypted: false, unreadableLink: false, holdsFiles: false };
+  const ctx = { src, size: src.size, count: { objects: 0, streams: 0, decoded: 0, out: 0, reread: 0, locks: 0, rows: 0 }, wins: [], lengths: null, scratch: null, sawObj: false, encrypted: false, unreadableLink: false, holdsFiles: false, lock: null, trailers: 0 };
   const tail = src.read(Math.max(0, src.size - 1024), 1024);
   const cutShort = tail.indexOf('%%EOF') < 0 || (tail.indexOf('startxref') < 0 && tail.indexOf(TRAILER) < 0);
+  const lockAt = lockEntryAt(ctx);
+  if (lockAt >= 0) ctx.lock = readLock(ctx, lockAt);
   let found;
   try {
     found = scanRange(ctx, 0, src.size, 0);
   } catch (err) {
     if (!(err instanceof Unchecked)) throw err;
-    if (ctx.unreadableLink && !ctx.encrypted) return LINK_FOUND;
+    const shut = (ctx.encrypted || lockAt >= 0) && !ctx.lock;
+    if (ctx.unreadableLink && !shut) return LINK_FOUND;
     if (cutShort) return { refuse: 'damaged' };
-    return { refuse: 'unchecked', why: ctx.encrypted || namesLock(ctx) ? 'password' : err.why };
+    return { refuse: 'unchecked', why: shut ? 'password' : err.why };
   }
   if (found) return found;
   if (ctx.unreadableLink && !ctx.encrypted) return LINK_FOUND;
   if (!ctx.sawObj || cutShort) return { refuse: 'damaged' };
-  if (ctx.encrypted) return { refuse: 'unchecked', why: 'password' };
+  // Locked and not opened; or opened, and no trailer in the file says it is locked.
+  if (ctx.lock ? !ctx.trailers : ctx.encrypted) return { refuse: 'unchecked', why: 'password' };
   return ctx.holdsFiles ? { holdsFiles: true } : null;
 }
 function answer(fn) {
