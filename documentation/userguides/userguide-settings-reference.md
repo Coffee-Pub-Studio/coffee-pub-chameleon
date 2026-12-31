@@ -174,7 +174,7 @@ A space stores only which installation and which repository it follows, never a 
 
 When an owner of a space wants to follow a repository, they do this themselves:
 
-1. Open **Set up**, then **Modules**, then **Follows GitHub**, and choose **Connect to GitHub**.
+1. Open **Set up**, then Planner - Projects' tab, then **Follows GitHub**, and choose **Connect to GitHub**.
 2. Sign in to GitHub as themselves. GitHub asks them once to authorize the app.
 3. If the app is not yet installed on the account or organization that holds the repository, install it there on GitHub. The owner needs the right to install apps in that account or organization.
 4. Back in Chameleon, pick the repository and choose **Use this repository**.
@@ -270,7 +270,7 @@ Once installed, the app appears in the repository's **Settings**, then **Integra
 
 #### 6. Connect a space
 
-1. An owner opens the space's **Set up**, then **Modules**, and finds **Follows GitHub** in Planner - Projects' section.
+1. An owner opens the space's **Set up**, then Planner - Projects' tab, and finds **Follows GitHub**.
 2. Choose **Connect to GitHub**. GitHub opens in the same tab. Sign in if asked; this happens once, and later it sends you straight back.
 3. Back in **Set up**, a list shows the repositories the app is installed on that you can reach. Choose **Use this repository** next to the repository.
 

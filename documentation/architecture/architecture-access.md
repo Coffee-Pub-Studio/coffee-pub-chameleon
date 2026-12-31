@@ -62,7 +62,7 @@ A space's `entry` is `invited` (the default when absent), `accounts` or `guests`
 - **Approval.** An account becomes a member of the space (`store.joinSpace(key, id, 'request')`) in the same step as the answer. A guest gets a grant for that space until the session ends.
 - **Deny.** A denied person cannot ask again for 24 hours; during that time the space's row carries `answer: 'denied'` and the page shows **Declined**. A withdrawn request does not count against the limits.
 - **Limits** (`readLimits`): `ACCESS_REQUESTS_PER_DAY` for one person in 24 hours, `ACCESS_REQUESTS_PER_ADDRESS` for one address in 24 hours, `ACCESS_REQUESTS_PENDING_PER_SPACE` waiting accounts and `ACCESS_REQUESTS_PENDING_GUESTS_PER_SPACE` waiting door guests (counted apart) for a space, and `ACCESS_REQUEST_DAYS` before a pending request ends.
-- **Notices.** A new request tells the owners through the bell (`moduleHooks.announce`), with a link to Set up, **Members** (`/?setup=<space>#members`). An answer tells an account who asked.
+- **Notices.** A new request tells the owners through the bell (`moduleHooks.announce`), with a link to Set up, **People** (`/?setup=<space>#members`). An answer tells an account who asked.
 - **The owner's copy.** `access.json` is left out of an owner's copy of an environment and kept in the host's backup.
 
 ## The routes

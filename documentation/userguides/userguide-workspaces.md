@@ -22,7 +22,7 @@ You can have 10 workspaces of your own in a space. A new one starts empty, and e
 
 On the **Workspace** and on any workspace you added, press the small arrow on the tab, right-click it, press Shift and F10, or press and hold on a touch screen. The menu has:
 
-- **Open for you**: the owner's tabs that are on in this space.
+- **Open for you**: a switch for each module on in the space, to show or hide it on your own canvas (not on a fixed tab).
 - **Layouts**: the layouts everyone shares.
 - **Edit layout**: change the shape and the modules. Before it places anything it asks "Place this layout?" and lists each module that will close, move or open.
 - **Rename** and **Delete**, for a workspace you added.
@@ -53,9 +53,9 @@ Owners, the admin and moderators can send everyone to one of the fixed tabs, for
 
 A person who chooses **Stay here** stays. Nothing is saved: the tab is not their next visit's tab. An agent can't do this.
 
-## Layouts for everyone
+## Shared workspaces
 
-Owners, the admin and moderators make these in **Set up**, on the **Layout** tab, under **Layouts for everyone**. A layout is a shape and the module for each area; up to 10 in a space.
+Owners, the admin and moderators make these in **Set up**, on the **Layout** tab, under **Shared workspaces**. A layout is a shape and the module for each area; up to 10 in a space.
 
 To share one of your own workspaces: choose **Copy one of mine**, pick the workspace from the list, and it becomes a layout for everyone with the same name. A workspace with no shape, or whose name is taken, is greyed with the reason.
 

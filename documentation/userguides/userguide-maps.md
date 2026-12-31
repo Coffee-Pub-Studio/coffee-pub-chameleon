@@ -118,7 +118,7 @@ with write(out) as writer:
 
 ## Map in a space and Global Map
 
-In a space, the **Map** tab in the top bar shows the map and Places together for that space. It fills the Workspace, loads as saved each time you press its tab, and does not set you Away on the call. The filter at its left chooses whose places show: this space's, **Mine**, and the environment's own. Maps is also a module on Set up's **Modules** tab, as **Maps**, with Places inside it.
+In a space, the **Map** tab in the top bar shows the map and Places together for that space. It fills the Workspace, loads as saved each time you press its tab, and does not set you Away on the call. The filter at its left chooses whose places show: this space's, **Mine**, and the environment's own. Maps is also a module under **Open for you**, as **Maps**, with Places inside it.
 
 When an owner switches on Maps under **Left nav** in Manage (see [Manage](userguide-environment-settings.md), "Left nav") and you have not hidden it under **Left nav** in your profile, Maps is one of your places in the left nav, with the Maps icon and the name your environment gives it. It puts the map and the list of [Places](userguide-places.md) on one page, across the whole environment and every space you are in. On a phone it is in the menu. This page is what older text calls Global Map. It shows only while Maps is on, a map file or a picture map is set (see "Set it up" above), and you may see Maps for the whole environment. Guests never see it.
 

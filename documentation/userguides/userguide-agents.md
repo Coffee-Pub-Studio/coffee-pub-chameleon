@@ -69,7 +69,7 @@ It never deletes or erases a space, clears or restores one, changes a space's te
 
 An agent works only in the spaces it is a member of, and it is a member of none until you add it.
 
-1. Enter the space and open its **Set up**, then **Members**.
+1. Enter the space and open its **Set up**, then **People**.
 2. Switch on "Claude (agent)", as for any member. It has no moderator tick.
 3. Save.
 

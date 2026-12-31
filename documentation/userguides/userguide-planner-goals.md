@@ -9,7 +9,7 @@ Who can: anyone who may **See the goals** (members, guests and moderators by def
 ## Set it up (owner)
 
 1. On the Modules tab, choose **Install** beside **Planner - Goals**, then **Approve and enable**. A space has it only if its template offers it (see [Modules](userguide-modules.md), "Which modules a space has"); to give a space a different planner, choose another template for it.
-2. Its settings are in the module's section on the space's **Set up**, **Settings** tab. Two are set by the template and show "Set by the <template> template.", read-only; to change one, copy the template and edit your copy (see [Templates](userguide-templates.md)).
+2. Its settings are on the module's tab in the space's **Set up**. Two are set by the template and show "Set by the <template> template.", read-only; to change one, copy the template and edit your copy (see [Templates](userguide-templates.md)).
 
 | Setting | What it does | Set by the template |
 |---|---|---|
@@ -53,7 +53,7 @@ The title bar's count reads, for example, "1 of 3 goals done".
 
 ## Phases
 
-Under the Education and Mentoring templates the phases are measured by goals: a phase is done when every goal that names it is done, and the status strip says how far ("Practice · 2 of 4"). A phase no goal names has a **Done** switch in Set up instead (see [Spaces](userguide-spaces.md), "Phases"). A goal names a phase in its **Phase** field.
+Under the Education and Mentoring templates the phases are measured by goals: a phase is done when every goal that names it is done, and the status strip says how far ("Practice · 2 of 4"). A phase no goal names has a **Done** switch in Set up instead (see [Spaces](userguide-spaces.md), "Phases"). A goal names a phase in its **Phase** field, which offers the space's phases (see "Phases" in [Spaces](userguide-spaces.md)). A goal whose phase was removed keeps it, shown as "Booking (removed)", and saving does not drop it. With phases hidden there is no field.
 
 ## Who sees what
 

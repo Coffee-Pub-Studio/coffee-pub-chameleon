@@ -9,7 +9,7 @@ new planner modules; each existing module's change is its own module-lane build 
 format or a manifest's permissions, uploads or refs, and are held for an independent read. quality-assurance reads and
 walks the result; content-manager documents it after.
 
-**Status:** Approved for build as a production build (Thomas, 2026-11-15, decision 48); decisions complete, none open.
+**Status:** Approved for build as a production build (Thomas, 2026-11-15, decision 48); decisions complete, none open. Decision 11's "the template defines the set" is replaced for a space by [plan-space-phases](plan-space-phases.md) (built 2026-12-31): the template's set is where a space starts.
 Amended 2026-11-15 (decision 50): the pages come first. Step 11 is split into 11a and 11b, and the planners wait for 11a.
 Built, as of 2026-11-15 (read from `git log origin/main` and the code): steps 1 to 10 (#838 to #847, #836, #837), 11a and
 11b (#838, #851), 12 (#850), 13 (#858), 14 (#859), 15 (#853) and 15b (#860) are merged. Step 16, QA, is closed (updated 2026-11-16). The

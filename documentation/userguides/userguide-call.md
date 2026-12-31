@@ -233,20 +233,13 @@ do in it; in short:
 Who may send messages or pictures is set per role on the Roles tab; if a permission is off the
 chat box is hidden.
 
-## The Modules tab
+## Showing and hiding modules
 
-**Set up**, in the top bar (its tooltip reads "<space> Configuration", with the template's word for a space), opens a panel whose first tab is **Modules**. Everyone in a space has it, a guest too; a person who may not set the space up sees only this tab, titled **Modules**, with **Close**. It has three parts:
+Open the small arrow on the **Workspace** tab, or on a workspace you added (see [Tabs and workspaces](userguide-workspaces.md)). Under **Open for you** is a switch for each module on in the space, on while you have it on that workspace. It changes only your own canvas, so everyone, a guest too, has it. A count shows what is unread. The Calendar and the To-do show as one switch, **Calendar**, and Maps and Places as one, **Maps** (when the main one is off, the module beside it is listed on its own). The call and the chat are not in the list; they are in the column. Below the switches, **Arrange** chooses **Panels** or **Windows** and has **Clean up**, **Unstack all** and **Snap to grid**.
 
-- **Show**: a switch for each module on in the space, on while the module is shown on the Workspace. A count shows
-  what is unread. The Calendar and the To-do show as one switch, **Calendar**, and Maps and Places as one, **Maps**
-  (when the main one is off, the module beside it is listed on its own). The call and the chat are not in the list;
-  they are in the column.
-- **Arrange** and **Layouts** are no longer here. The Layout button, favorites and your own saved layouts are gone. Arrange is in the menu on a workspace's tab (**Arrange last**: **Panels**, **Windows**, **Clean up**, **Unstack all**, **Snap to grid**, **Grid size**, **Undo**), and the layouts are tabs. See [Tabs and workspaces](userguide-workspaces.md).
+On a fixed tab, such as **Calendar** or **Map**, nothing is added or closed. The menu has no switches. A setting that goes with such a tab is on a module's tab in Set up: today only **Show in the Calendar**, on the **To-do** tab, changed by owners and the admin.
 
-**In a Fixed Workspace.** Calendar, Map, Conference, Whiteboards, Documents, Projects and To-do are fixed: nobody arranges them, so the **Modules** tab does not offer the arrangement controls there (**Arrange**, **Layouts**, **Open for you**, adding or taking away a module). It shows only the switches that layout has, or says "There is nothing to configure here." Today only Calendar has one, **Show in the Calendar**, the To-do module's own setting, shown while the To-do module and the Calendar are on, and changed by owners and the admin. The Workspace and the saved layouts are Customizable Workspaces and keep the full tab.
-
-The panel stays open while you flip switches; close it with **Cancel** (or **Close**) or Escape. For owners and the admin, a line at the foot says "Modules are turned on for the whole <environment> in Manage." With
-the keyboard, Tab and the arrow keys move through it, and Space or Enter flips a switch or presses a button. In the narrow layout there is no **Modules** tab: the modules are tabs along the bottom.
+On a phone there is no menu: the modules are tabs along the bottom.
 
 ## Modules on the Workspace
 
@@ -287,7 +280,7 @@ In a stack:
 - The bar between two modules is a divider. Drag it, or focus it and press the Up and Down arrow keys (hold Shift for larger steps), Home or End. Each module keeps at least 156 pixels, so the divider stops there.
 - The button at the start of a titlebar collapses that module to its titlebar. The last module open in a stack cannot be collapsed. When the window is too short, the lowest module collapses by itself.
 - A new stack starts with equal heights. **Equal heights** puts them back.
-- **Unstack all** under **Arrange** on Set up's **Modules** tab gives every module in every stack its own column again.
+- **Unstack all** under **Arrange**, in the menu on the workspace's tab, gives every module in every stack its own column again.
 - **Window Mode** floats the modules and puts the stacks away; **Panel Mode** docks them and brings the stacks back, with the same heights and collapses, for those modules still open.
 
 The Workspace tells you what happened: "Polls was stacked under To-do.", "Polls has its own column again." It also says why it cannot: "A stack holds three modules at most.", "The canvas is too short to stack here." or "The window is too narrow for another column."
@@ -308,9 +301,9 @@ more. Installed modules give way from the right.
   when the window is wide enough".
 - On another floating module, **Dock as a panel** says "The window is too narrow for another column" while the columns
   are full.
-- The **Modules** tab says why, at the end of **Arrange**: for example "The window is too narrow for another column, so
+- The menu on the workspace's tab says why, on its last line: for example "The window is too narrow for another column, so
   Calendar is floating. It docks when the window is wide enough.", or after choosing **Panel Mode**, "2 docked. 1 stays
-  floating until the window is wide enough." The note goes after a few seconds, or when you close the panel.
+  floating until the window is wide enough." The note goes after a few seconds.
 - Drag or resize a waiting module and it stays floating for good.
 
 ## In the narrow layout

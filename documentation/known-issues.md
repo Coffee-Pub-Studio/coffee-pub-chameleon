@@ -458,14 +458,12 @@ kind picker (Planner 0.15.1) and are noise to ignore when reading the console.
 
 Workaround: none needed.
 
-## Phases can look stale for up to 30 seconds, and for an admin who is not a member
+## Using the template's phases on a change of template drops date edits made in the same Save
 
-The Calendar asks for a space's phases every 30 seconds to notice an edit, because modules are not told when a phase
-changes. A phase edited in Set up can take up to 30 seconds to show on the Calendar. An admin who is not a member of
-the space does not get the update at all and sees the old phases until the page is reloaded. GitHub #283 (a
-phase-change event for modules).
+In Set up, choosing **Use the template's phases** while changing a space's template does not keep phase dates edited
+before that Save: the page does not yet know the new template's phases.
 
-Workaround: reload the page.
+Workaround: save the dates first, then change the template.
 
 ## The Calendar's Day view can scroll by itself at narrow width
 

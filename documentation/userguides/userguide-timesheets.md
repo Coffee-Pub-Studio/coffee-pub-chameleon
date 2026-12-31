@@ -30,7 +30,7 @@ none of these. Owners and the admin may do all three.
 3. Check the **Day**. It starts as today, or as the first day of the week you are looking at.
 4. In **Note**, say what you did. It is optional.
 5. To say what the time was spent on, choose **Pick a task** and pick a task or a plan from the list, or choose a
-   **Phase**. A phase can be chosen only in a space that has phases. Both are optional.
+   **Phase**. A phase can be chosen only in a space that shows phases. Both are optional.
 6. Choose **Save**.
 
 An entry is at least 1 minute and at most 24 hours. A typed entry belongs to one day, so to log work that runs past
@@ -121,7 +121,8 @@ Members see everyone's hours in Timesheets. They do not see rates or amounts: Ti
 
 An entry that points at a task keeps a pointer, not a copy. If the task is renamed, the entry shows the new name. If you
 may not see the task, the entry says "A task you can't see". If the phase is later removed from the space, the entry
-says "A phase that is gone".
+keeps it, shown as "Booking (removed)", or "A phase that is gone" when its name is no longer known. With phases hidden
+no phase name shows; the entry keeps it.
 
 An entry with a note shows its note as its title, and the task's name beside it. An entry with no note shows the task's
 name, else the length.

@@ -54,7 +54,7 @@ In a space, three icons in the To-do's titlebar, before the module's own buttons
 
 ## Phase
 
-In a space whose template has phases, a task's form has a **Phase** choice: none, or one of the template's phases, in their order (a phase skipped on purpose is left out). It shows under every way the template measures its phases, so a task that names a phase counts as that phase's work and the status strip can say whether the phase is on pace (see [Spaces](userguide-spaces.md), "Phases"). The choice is not on the To-do's page of every space's tasks, where there is no one list of phases.
+In a space with phases, a task's form has a **Phase** choice: none, or one of the space's phases, in their order (a phase skipped on purpose is left out). A task keeps the phase it names when that phase is skipped or removed, shown as "Booking (removed)", and saving does not drop it. With phases hidden there is no choice. It shows under every way the template measures its phases, so a task that names a phase counts as that phase's work and the status strip can say whether the phase is on pace (see [Spaces](userguide-spaces.md), "Phases"). The choice is not on the To-do's page of every space's tasks, where there is no one list of phases.
 
 ## Link a task to an event or a poll
 
@@ -72,7 +72,7 @@ An admin approves what the To-do may hear from other modules when enabling it (a
 
 ## In a space
 
-In a space the To-do is part of the **Calendar**: with the Calendar on, the two are one module, so the **Calendar** tab in the top bar and the **Calendar** switch on Set up's **Modules** tab show the tasks on its **To-do** panel (see [Calendar](userguide-calendar.md), "A space's calendar"). Only when the Calendar is off does **To-do** have a switch of its own, opening as a column on the Workspace, floating over it, or in a window of its own, from the buttons on its titlebar. It shows that space's list; the environment's list is on the To-do page. An owner, the admin or a moderator can also show a **To-do** tab in the space's top bar (it is hidden by default), which fills the work area with the To-do; see [Spaces](userguide-spaces.md), "Layout tabs".
+In a space the To-do is part of the **Calendar**: with the Calendar on, the two are one module, so the **Calendar** tab in the top bar and the **Calendar** switch under **Open for you** show the tasks on its **To-do** panel (see [Calendar](userguide-calendar.md), "A space's calendar"). Only when the Calendar is off does **To-do** have a switch of its own, opening as a column on the Workspace, floating over it, or in a window of its own, from the buttons on its titlebar. It shows that space's list; the environment's list is on the To-do page. An owner, the admin or a moderator can also show a **To-do** tab in the space's top bar (it is hidden by default), which fills the work area with the To-do; see [Spaces](userguide-spaces.md), "Layout tabs".
 
 ## On the Calendar
 
@@ -80,4 +80,4 @@ When the Calendar is on, a task with a due date shows on the Calendar on its due
 
 ## Reminders
 
-Set **Remind people at 9:00 that day** on a task with a due date to send a notification at 9:00 on that day. Everyone in that space (or everyone in the environment, for one of its tasks) who is allowed to see the list gets a toast, a count on the bell in the top bar, and a number on the **Due soon** card's heading and on To-do's switch on Set up's **Modules** tab until they open it or the bell. A space's task set from the environment's list, or from Calendar, reminds that space's people. Ticking a task done, changing its date or deleting it cancels the reminder. A due date whose 9:00 has already passed sends no reminder.
+Set **Remind people at 9:00 that day** on a task with a due date to send a notification at 9:00 on that day. Everyone in that space (or everyone in the environment, for one of its tasks) who is allowed to see the list gets a toast, a count on the bell in the top bar, and a number on the **Due soon** card's heading and on To-do's switch under **Open for you** until they open it or the bell. A space's task set from the environment's list, or from Calendar, reminds that space's people. Ticking a task done, changing its date or deleting it cancels the reminder. A due date whose 9:00 has already passed sends no reminder.

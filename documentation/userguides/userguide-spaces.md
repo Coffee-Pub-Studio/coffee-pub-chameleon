@@ -34,10 +34,8 @@ The bar at the top of every page takes you around the environment. What is in it
   does: everyone goes back to that space's call. A long name is cut short with "…"; hover over it for the whole name.
 - **The layout tabs**: **Workspace**, the owner's other tabs and the workspaces you added, with small pictures of who is on each (see "Layout tabs" below and [Tabs and workspaces](userguide-workspaces.md)).
 - **Who is here**: the people in the space, on guests' and asides' bars and the phone's Online list; on a wide screen their pictures are on the tabs (see [The call](userguide-call.md), "Who is here").
-- On the right, the bell, your picture, then, for owners and the admin, **Manage** (a gear button), then **Set up**
-  (see "Set up" below) and last **Full screen** and **Pop out**. **Set up** is there for every member of the space,
-  not only those who may change it: its first tab, **Modules**, shows and hides modules and arranges them (see
-  [The call](userguide-call.md), "The Modules tab").
+- On the right, the bell and your picture, then, for owners and the admin, **Manage** (a gear button), and last
+  **Full screen** and **Pop out**. Set up is at the foot of the left column, not in the top bar (see "Set up" below).
 
 When the window is too narrow for everything, Who is here shrinks first (the names become a count, then the pictures
 go); then the layout tabs go into a **…** after them, one at a time from the right; then the tools on the right fold
@@ -54,8 +52,7 @@ Every view of a space is a layout, and each layout is a tab. They sit right afte
 - **Customizable Workspaces**: the **Workspace** and the workspaces you add. A person arranges any
   number of modules in them.
 - **Fixed Workspaces**: **Calendar**, **Map**, **Conference**, **Whiteboards**, **Documents**, **Projects** and **To-do**. Nobody arranges them;
-  each shows what it is. Their **Modules** tab in Set up offers only the switches that layout has (see
-  [The call](userguide-call.md), "The Modules tab").
+  each shows what it is.
 
 The tabs, in the order the owner chose (by default this one):
 
@@ -68,14 +65,14 @@ The tabs, in the order the owner chose (by default this one):
 - **Conference** is there for anyone who may see and join the call (the server has a call service, the environment has
   the conference on, and your role allows it). The call and the chat fill the page; see [The call](userguide-call.md),
   "Call position". Nobody joins by pressing it.
-- **Whiteboards**, **Documents**, **Projects** and **To-do** are there while that module is on in the space and you may read it. **To-do** is hidden by default in every shipped template: an owner, the admin or a moderator shows it under **Layouts** on Set up's **Settings** tab (the **To-do** row, **Show in the bar**, then **Save**), and can move it. To make a space open on it, they (or the admin) set **Opens on** in Configuration (see "What opens when you enter" below). It opens the To-do alone in the work area.
+- **Whiteboards**, **Documents**, **Projects** and **To-do** are there while that module is on in the space and you may read it. **To-do** is hidden by default in every shipped template: an owner, the admin or a moderator pins it under **Tabs in the bar** on Set up's **Layout** tab, then chooses **Save**, and can move it. To make a space open on it, they (or the admin) set **Opens on** in Configuration (see "What opens when you enter" below). It opens the To-do alone in the work area.
 - After them, the workspaces you added, in your order (see [Tabs and workspaces](userguide-workspaces.md)).
 
 Press a tab to show it. Except on the Conference layout, the call and the chat stay where they are, in the column beside the work area (see
 [The call](userguide-call.md)), whichever tab is shown. The small arrow on the Workspace and on a workspace you added opens its menu. A guest has no
 tabs (only a menu arrow on the Workspace), and neither has an aside.
 
-**The owner sets the bar.** Owners, the admin and the space's moderators choose, under **Layouts** on Set up's **Settings** tab, which layouts show in the bar for everyone in the space, and in what order (see "Set up" below). What a space opens on is a separate choice, **Opens on** in Configuration. A person can't hide, rename or reorder the owner's tabs; they can reorder and remove the workspaces they added (see **Manage tabs** in [Tabs and workspaces](userguide-workspaces.md)).
+**The owner sets the bar.** Owners, the admin and the space's moderators choose, under **Tabs in the bar** on Set up's **Layout** tab, which layouts show in the bar for everyone in the space, and in what order (see "Set up" below). What a space opens on is a separate choice, **Opens on** in Configuration. A person can't hide, rename or reorder the owner's tabs; they can reorder and remove the workspaces they added (see **Manage tabs** in [Tabs and workspaces](userguide-workspaces.md)).
 
 ### The profile menu
 
@@ -87,17 +84,19 @@ The environment's own pages (the Calendar and the To-do, the map and Places, or 
 [Manage](userguide-environment-settings.md)), and you can hide one under **Left nav** in your profile. Opened while you are in a space, they open over it and you are marked
 Away on the call until you go back. See [Calendar](userguide-calendar.md) and [Maps](userguide-maps.md).
 
-### The page bar
+### The page heading
 
-Every page but a space has a second bar under the top bar. It starts with the page's name, then the page's own
-controls:
+Every page but a space has its name as a heading under the top bar, with the page's own controls:
 
-- **Manage** and **Profile**: the name, then the page's tabs.
+- **Manage** and **Profile**: the name, then the page's tabs beside it.
 - Someone's profile opened from Manage: **Manage** (owners and the admin only) to go back to Manage, then the
   person's name, then the tabs.
 - **AI configuration** and a module's configuration: **Manage**, then the page's name.
 - The module settings page and a module's own page: the name only.
 - The Calendar, Map and To-do pages (your places) have their own controls there and no name.
+
+Opened over a space, such a page sits under the space's own top bar, and **Back to** with the space's name is beside the
+heading. The heading stays in view as you scroll, except on a phone.
 
 In a space the row under the top bar is the status strip (see below).
 
@@ -345,46 +344,38 @@ step-aside or private word is not remembered.
 Set up is where a space is named, pictured and arranged. It is one panel on the space's own screen, with tabs and one
 **Save**. The panel is 460 pixels wide, with a stronger shadow so that it reads as floating above the page.
 
-**Who can:** owners and the admin see every tab. A space's moderators see **Modules**, **Phases** and **Settings**
-(the read-only line for what opens, **Layouts**, the call and the module settings). A member or a guest sees the **Modules** tab alone, which has
-nothing to save: the panel is then titled **Modules** and has **Close**. In the narrow layout there is no **Modules**
-tab (the modules are tabs along the bottom).
+The button and the panel read **Configuration**; this guide and others also call it Set up. The tabs are a list down
+the side of the panel (on a phone, a choice at its head).
+
+**Who can:** owners and the admin see **Basics**, **People**, **Phases**, **Layout**, **Tags**, **AI**, a tab for each
+module that has settings here, and **You**'s **Tabs**, **Call** and **Profile**. A space's moderators see all of these
+except **Basics**, **People** and **AI**. A member or a guest has no Set up.
 
 To open it:
 
-1. In the space, press **Set up** in the top bar (it shows pressed while the panel is open). Its tooltip and the
-   panel's title read "<space> Configuration", with the environment's word for a space (**Trip Configuration**); in an
-   aside they use the aside's word. The button opens on **Modules**. Home's **Add space**
-   opens it for the space it makes. Manage's **Edit** button on a space (with your environment's word for it, such as **Edit trip**) does the same.
-2. The space's name in the top bar becomes a box you can type in. The panel opens at the side (the whole screen in the narrow layout) with the tabs along its head.
-   When the tabs do not all fit, the last ones go into a **...** button (**More tabs**) at the end of the row.
+1. In the space, choose **Configuration** at the foot of the left column (on a phone, in the menu of the top bar). Home's
+   **Add space** opens it for the space it makes. Manage's **Edit** button on a space (with your environment's word for
+   it, such as **Edit trip**) does the same.
+2. The space's name becomes a box you can type in (for owners and the admin). The panel opens at the side (the whole
+   screen on a phone).
 3. Change what you need, on any tabs. A small dot on a tab means it has changes not yet saved.
 4. Choose **Save** in the bar locked to the foot of the panel. It sends everything at once and closes the panel, with
    a line saying what was saved. **Cancel** drops every change. Escape does the same, and asks "Discard your changes?"
    first if you changed something. A click outside the panel does nothing.
 
-While nothing is changed, the button that closes the panel reads **Done**, not **Cancel**: some controls in Set up act the moment you press them (the module switches, tags, and what a module setting such as **Follows GitHub** does), and **Done** says you are finished with them. Once you change a field that waits for **Save**, it reads **Cancel** again.
+While nothing is changed, the button that closes the panel reads **Done**, not **Cancel**: some controls in Set up act the moment you press them (tags, and what a module setting such as **Follows GitHub** does), and **Done** says you are finished with them. Once you change a field that waits for **Save**, it reads **Cancel** again.
 
 If the server refuses something, the panel stays open on the tab it belongs to with the server's sentence, and says
 what did save. Change it and press **Save** again.
 
-The tabs, in this order, with your environment's words for them:
+The tabs:
 
-- **Modules** (named for the environment's word for modules): a switch for each module on in the space, **Arrange** and
-  **Layouts**, as described in [The call](userguide-call.md), "The Modules tab". The switches act at once; they are
-  not part of **Save**. For owners and the admin, a line at the foot says "Modules are turned on for the whole
-  <environment> in Manage."
-- **Space** (named for the environment's word, such as **Trip**): the space's **Picture** (square; anything else is
-  cropped to the middle), **Name**, **Description**, **Faces in the call** (what each person's tile shows while their
-  camera is off: their own pictures, or their character pictures; see
-  [Participant and Character images](userguide-images.md)), **Template** (owners and the admin; see
-  "A space's own template" below), **Opens on** (owners and the admin: **Same as the template**,
+- **Basics** (owners and the admin): the space's **Picture** (square; anything else is cropped to the middle), **Name**,
+  **Description**, **Template** (see "A space's own template" below), **Opens on** (**Same as the template**,
   **Dashboard**, or one of the workspaces in the bar; while it follows the template a line says what that is, such as
-  "Now: Conference."; see "What opens when you enter" above), **Launch link** and its **Link icon**, **In the published
-  calendar** (shown only while an owner has the published calendar on; see "The published calendar (owner)" in
-  [Calendar](userguide-calendar.md)), and last the section **Delete this <space>** (with the
-  environment's word).
-  - **Colour** (owners and the admin, in the Basics tab; a moderator, who has no Basics, finds it in the **Layout** tab):
+  "Now: Conference."; see "What opens when you enter" above), the **Welcome note** and **How often** it shows, and the
+  **Launch link** with its **Address** and **Icon**.
+  - **Colour** (on **Basics** for owners and the admin; a moderator, who has no Basics, finds it on **Layout**):
     press the colour square to open the colour picker. A space can be any colour: pick it in the area, type a hex such as
     `#00796b`, use the eyedropper where your browser has one, or take one of the eight quick picks under it, which are
     the environment's theme colours (gold, blue, green, teal, purple, red, orange and pink, as the theme draws them).
@@ -393,53 +384,113 @@ The tabs, in this order, with your environment's words for them:
     **Use the default** goes back to the colour Chameleon gave the space: one of the theme's eight, the same every
     time, which does follow a change of theme. Words laid over the colour stay readable whatever you pick. Everyone sees
     the colour in the left column, on Home and on the Dashboard.
-- **Members** (named for the environment's word for members, such as **Planners**): who belongs to the space,
-  **Allow guests**, then **Generate invite link** and the guest link (**Turn on**, **Copy**, **New link**, **Turn
-  off**). Members and **Allow guests** are saved with **Save**. The links work at once and are not part of it.
-  Under **Guests**, **Guests can see costs and booking codes** is off unless an owner turns it on. Off, a guest of
-  this space never receives the amounts of Budget's costs or the Itinerary's booking codes, whatever the guest link
-  shows. Only owners and the admin can change it. It is saved with **Save**.
-  Owners and the admin also see **Who can enter**, **People can ask to come in** and **Waiting to come in** here
-  (see "Who can enter" below).
-- **Phases**: each phase's **Start** and **End** in rows, as in the phase sheet, then the **Budget** field. Saved with
-  **Save**. Left out when the environment has no phases; then the **Budget** field is on the tab named for the space
-  (an owner's), or on **Settings** (a moderator's).
-- **Budget** (a field, not a tab): the space's budget, an amount and a currency, shown while a module that uses it (such
-  as Budget) is on in the space, or when one is already set. Leave the amount empty and choose a currency to give the
-  space a currency with no target; empty both to clear it. Owners, the admin and the space's moderators can set it
-  (see [Budget](userguide-budget.md)).
-- **Settings**: five kinds of section.
-  - **Template** (a moderator sees this; owners and the admin choose it on the **Space** tab): a line naming the template the space reads, "This <space> reads the <template> template.", with "Only the <owner> can change it." Until the template's name is read, the line shows the template's id.
-  - **Layouts** (owners, the admin and moderators): one row for each layout the space can show, in the order the bar shows them. Each row has its name, a **pin** and two arrow buttons that carry only their icons (**Move up** and **Move down** are their names for a screen reader; no dragging, and a line announces "<name> moved to position N."). The pin has two states and is the one control for showing a tab: pinned is in the bar for everyone and nobody can hide it for themselves (a person who tries is told "The <owner> keeps this one in the bar."); not pinned is left to each person. The Workspace's stays pinned. The order is only the order; what opens is **Opens on**. It is part of **Save**. Everyone in the space sees the bar this makes; each person can hide more for themselves but cannot bring back what you hid.
-  - **What a new person sees**: under **In the Workspace, a new person sees these open** is one line, read-only: what the space's template says the Workspace opens with (for example, "Whiteboard opens on the left, with Goals above Documents on the right."), and "This comes from the <space>'s template." To change it, give the space another template, or edit your own template's **Default Workspace** in Manage. **Stop using it** returns to the Workspace. After a first visit each person's own arrangement is remembered.
-  - **Tabs** (everyone in the space, under **You**): **Remember the last tab I used**, one switch for you alone in this space. Off, every entry opens what the space opens on (see "What opens when you enter" below); on, entry opens the tab you last used. It is also in the tabs sheet a member opens from the tab bar, since a member has no Set up. A guest has no remembered tab.
-  - **Call** (owners, the admin and moderators; on the **Space** tab, or **Settings** if there is none): **Join on entry** (**Join the call on entry** or **Do not join on entry**), **Position** (**Top of the column**, **Bottom of the column**, **Left of the chat**, **Right of the chat**, **Floating window**, **In the workspace**, **Its own window**) and **Layout** (**Grid**, **Strip**, **Focus**, **Spotlight**). Each starts at **Same as the template**, with a line under it saying what that is now ("Now: joins on entry."). Saved with **Save**. Joining on entry starts with the microphone and camera off. A person's own position and layout, picked in the call, win once they pick them.
-  - **AI** (while the AI Assistant is on and the space's template offers it; owners and the admin): **Use AI in this space** and **What AI may see**
-    (tick **Same as the environment's choice** off to set what goes to the AI for this space alone, as described in
-    [Modules](userguide-modules.md), "The AI Assistant"; **Let AI look things up** can be turned off for one space, but not
-    on when the environment has it off). The switches under **What AI may see** sit at the right, with their words at
-    the left.
-  - **Tags**: the space's shared tags, which every module that has tags uses (Documents, for one).
-    Each row has the tag's name (type a new one to rename it), a colour list (**Plain**, **Gold**, **Blue**, **Green**,
-    **Teal**, **Purple**, **Red**, **Orange**, **Pink**) and **Delete**. These happen at once and do not wait for **Save**; a new name or colour shows on everything tagged, and deleting a tag takes it off everything.
-    Only people with the **Rename, recolour and delete tags** right see the controls (moderators and owners by default;
-    the admin always; change it on the Roles tab). Everyone else sees the list of tags. Tags are made from a module's tag
-    picker, not here.
-  - A section for each module with its settings for this space. The modules a space has are the environment's; an owner turns one on or off for the whole environment on the **Modules** tab of Manage (see [Modules](userguide-modules.md)). A setting the template drives shows "Set by the <template> template." and is read-only; one it seeds shows "From the template" with **Reset**. A moderator sees the
-    module settings only. A file a module holds is deleted at once, not on **Save**. There is no longer a read-only
-    list of modules on this tab: the switches are on the **Modules** tab.
+- **People** (owners and the admin): who belongs to the space, **Let agents work here** and the agents that do (while
+  agents are on; see [Agents](userguide-agents.md)), **Who can enter**, **People can ask to come in** and **Waiting to
+  come in** (see "Who can enter" below), then under the guests' heading **can see costs and booking codes** (with your
+  environment's word for guests, such as **Guests can see costs and booking codes**), and under **Links**, **Generate
+  invite link** and the guest link (**Turn on**, **Copy**, **New link**, **Turn off**). The links work at once and are
+  not part of **Save**. Unless **Guests can see costs and booking codes** is on, a guest of this space never receives
+  the amounts of Budget's costs or the Itinerary's booking codes, whatever the guest link shows.
+- **Phases**: see "Phases" below.
+- **Layout**: **Tabs in the bar** and **Shared workspaces**. A moderator also finds here the template the space reads
+  ("Only the <owner> can change it."), the switch that closes the space while it is set up, and **Let agents work
+  here**.
+  - **Tabs in the bar**: one row for each layout the space can show, in the order the bar shows them. Each row has its name, a **pin** and two arrow buttons that carry only their icons (**Move up** and **Move down** are their names for a screen reader; no dragging, and a line announces "<name> moved to position N."). The pin has two states and is the one control for showing a tab: pinned is in the bar for everyone and nobody can hide it for themselves (a person who tries is told "The <owner> keeps this one in the bar."); not pinned is left to each person. The Workspace's stays pinned. The order is only the order; what opens is **Opens on**. It is part of **Save**. Everyone in the space sees the bar this makes; each person can hide more for themselves but cannot bring back what you hid.
+  - **Shared workspaces**: **Copy one of mine** offers one of your own workspaces to everyone, at once (see
+    [Tabs and workspaces](userguide-workspaces.md)).
+- **Tags**: the space's shared tags, which every module that has tags uses (Documents, for one).
+  Each row has the tag's name (type a new one to rename it), a colour list (**Plain**, **Gold**, **Blue**, **Green**,
+  **Teal**, **Purple**, **Red**, **Orange**, **Pink**) and **Delete**. These happen at once and do not wait for **Save**;
+  a new name or colour shows on everything tagged, and deleting a tag takes it off everything. Only people with the
+  **Rename, recolour and delete tags** right see the controls (moderators and owners by default; the admin always; change
+  it on the Roles tab). Everyone else sees the list of tags. Tags are made from a module's tag picker, not here.
+- **AI** (owners and the admin, while the AI Assistant is on and set up): **Use AI in this space** and **What AI may
+  see** (turn **Same as the environment's choice** off to set what goes to the AI for this space alone, as described in
+  [Modules](userguide-modules.md), "The AI Assistant"; **Let AI look things up** can be turned off for one space, but
+  not on when the environment has it off).
+- **A tab for each module** that has settings in this space, named after it: what applies to everyone here, your own
+  settings of it (**Just for you**), and, for owners, a button **Open in Manage** for what is kept for the whole
+  environment. A setting the template drives shows "Set by the <template> template." and is read-only; one it seeds
+  shows "From the template" with **Reset**. A file a module holds is deleted at once, not on **Save**. The modules a
+  space has are the environment's; see [Modules](userguide-modules.md). These things also live on a module's tab:
+  - **Conference**: **Join on entry** (**Join the call on entry** or **Do not join on entry**), **Position** (**Top of
+    the column**, **Bottom of the column**, **Left of the chat**, **Right of the chat**, **Floating window**, **In the
+    workspace**, **Its own window**) and **Layout** (**Grid**, **Strip**, **Focus**, **Spotlight**), each starting at
+    **Same as the template** with a line saying what that is now ("Now: joins on entry."). Joining on entry starts with
+    the microphone and camera off; a person's own position and layout, picked in the call, win once they pick them.
+    Owners also choose **Faces in the call**: what a person's tile shows while their camera is off (see
+    [Participant and Character images](userguide-images.md)).
+  - The space's budget, an amount and a currency, on the tab of the module that reads it (**Budget**), while that module
+    is on or a budget is already set. Leave the amount empty and choose a currency for a currency with no target; empty
+    both to clear it. Owners, the admin and the space's moderators can set it (see [Budget](userguide-budget.md)).
+  - **In the published calendar**, on the calendar's tab, while an owner has the published calendar on (see "The
+    published calendar (owner)" in [Calendar](userguide-calendar.md)).
+- **You**: **Tabs** has **Remember the last tab I used**, one switch for you alone in this space (off, every entry opens
+  what the space opens on; on, entry opens the tab you last used) and **Manage tabs**. A member finds the same switch in
+  **Manage tabs** on the tab bar. **Call** shows the position and layout you picked in the call. **Profile** links to
+  your pictures for this space and to your profile.
 
-**Delete** (the last section of the **Space** tab) asks first, inside the panel: "Delete <name>? Its members keep their accounts." Choose
+**Delete <space>** (in the bar at the foot, for owners and the admin) asks first: "Delete <name>? Its members keep their accounts." Choose
 **Delete** or **Keep**. It does not wait for **Save**. Afterwards you are on Home.
 
-Older settings addresses still work: `/spaces/<id>` (with `#space`, `#members` or `#modules`; `#modules` opens **Settings**, and `#show` opens **Modules**) and
-`/module-settings?space=<id>` take you to Set up on the same tab. The separate settings pages are gone.
+Older settings addresses (`/spaces/<id>` and `/module-settings?space=<id>`) take you to Set up. The separate settings
+pages are gone.
+
+## Phases
+
+Phases are the stages a space goes through, such as planning, booking and the trip itself. They show in the status
+strip, on Home and on the Dashboard, and modules use them: a goal, a task or an entry can name one. A space starts with
+its template's phases. Owners, the admin and the space's moderators can change them for that one space. A space holds
+up to 12.
+
+To open them: **Configuration** (Set up), then **Phases**. Every change on this tab waits for **Save**, except a
+**Done** switch, which acts at once.
+
+**Change the set**
+
+1. Under **Measured by**, choose what tells a phase is done: **Dates**, **Goals** (every goal and task that names it is
+   done), **Progress** (a **Done** switch on each) or **Side by side** (each phase is its own bar, filled by its work).
+2. On a phase's row, change its icon, colour or name in place. Use **Move up** and **Move down** to reorder.
+3. In the row's **...** menu, choose **Make this the main phase**, **Skip** or **Unskip** (not on the first phase), or
+   **Remove**. Side by side has no main phase.
+4. To add one, type its name under **New phase** and choose **Add a phase**.
+5. Choose **Save**.
+
+A space that changes anything has its own phases ("This space has its own phases.") and no longer follows edits to the
+template's. **Use the template's phases** puts the template's back; dates stay on the phases both have.
+
+Moving a phase keeps each dated phase's length and lays them out again in the new order. Under **Side by side** the
+dates stay where they are. A new phase is **Not scheduled** until you give it dates (**Add dates**).
+
+**Remove and bring back**
+
+Removing a phase deletes nothing else. Work that named it keeps it, shown as "Booking (removed)", and stops counting
+toward any phase. Chameleon asks first when goals or tasks name it, or when it is the main phase (the count covers
+goals, Project's work and tasks, not Itinerary entries or time entries). To get it back, open **Removed** and choose
+**Bring back**: its dates, its **Done** switch and its work come back with it. If its old dates no longer fit, it comes
+back not scheduled and the page says so.
+
+**Hide phases**
+
+1. Turn **Show phases** off. If the Itinerary is on, it asks "Hide phases?": the Itinerary then shows its own days, from
+   its first entry to its last (or the dates typed in its plan).
+2. Choose **Save**.
+
+With phases hidden the space behaves like one with none: no track or pace in the status strip or on Home, no **Phase**
+field or filter in modules, no phase colours on the Calendar and no phase bands on Budget's chart. The phases, their
+dates and the work that names them are kept. Turn **Show phases** on to get them back.
+
+**When the space's template changes** and the space has its own phases, the question offers **Keep our phases** or
+**Use the template's phases**. Choosing the template's phases drops date changes you made in the same Save; save those
+first.
+
+Others in the space see a change within a few seconds, without reloading.
 
 ## Who can enter
 
-By default a space is for its members only. **Who can enter**, on the **Members** tab of Set up, is four switches. Only owners and the admin set them; they are saved with **Save**.
+By default a space is for its members only. **Who can enter**, on the **People** tab of Set up, is four switches. Only owners and the admin set them; they are saved with **Save**.
 
-- **Members of <the space's name>**: on, the space is open as the other switches say. Off, the space is **closed for set up**: only owners, the admin and the space's moderators can enter it, and everyone else, its members included, is refused (the person who would be let in if it were open is told "This <space> is closed for set up."; anyone else is told nothing, as for a space that does not exist). The other three switches keep what they were, dimmed, so turning this back on restores them. A moderator sees only this switch, on the **Settings** tab, and may turn it off to close the space while setting it up.
+- **Members of <the space's name>**: on, the space is open as the other switches say. Off, the space is **closed for set up**: only owners, the admin and the space's moderators can enter it, and everyone else, its members included, is refused (the person who would be let in if it were open is told "This <space> is closed for set up."; anyone else is told nothing, as for a space that does not exist). The other three switches keep what they were, dimmed, so turning this back on restores them. A moderator sees only this switch, on the **Layout** tab, and may turn it off to close the space while setting it up.
 - **All <environment> members**: everyone with an account in the environment sees the space on Home with **Join**. Choosing it makes them a member.
 - **Invited guests**: guests who come in by the space's guest link. On by default; off, the space's guest link is turned off and none can be made.
 - **Visiting guests**: guests who came in by the guest door ([Accounts](userguide-accounts.md), "Guests"). It needs **All <environment> members** (turning it on turns that on; turning that off turns this off) and works only while the host has the guest door on. While it is off at the host, the switch is dimmed with a line saying "The host has not turned guest sign-in on, so this does nothing yet."
@@ -452,7 +503,7 @@ To ask (anyone who cannot enter, signed in or a guest from the door):
 2. Wait. A request ends after 7 days. If an owner denies it, the row reads **Declined** and you cannot ask again for 24 hours.
 3. When approved, a notice in the bell says "You can enter <space>", and the space is yours to enter. A guest's approval lasts until their session ends.
 
-To answer (owner or admin): a notice in the bell, "Request to enter <space>", opens Set up on **Members**. Under **Waiting to come in**, choose **Approve** or **Deny** beside the name. Someone approved becomes a member. There are limits on how many requests a person, an address and a space can have at once; they are the server's, in the [Settings reference](userguide-settings-reference.md), "Agreements, guests and entering".
+To answer (owner or admin): a notice in the bell, "Request to enter <space>", opens Set up on **People**. Under **Waiting to come in**, choose **Approve** or **Deny** beside the name. Someone approved becomes a member. There are limits on how many requests a person, an address and a space can have at once; they are the server's, in the [Settings reference](userguide-settings-reference.md), "Agreements, guests and entering".
 
 ## A space's own template
 
@@ -462,11 +513,11 @@ To choose when adding a space: on Home, choose **Add space** (with your environm
 
 To change it later:
 
-1. Open Set up on the **Space** tab.
+1. Open Set up on the **Basics** tab.
 2. In **Template**, choose another template.
-3. Choose **Save**. It first asks "Change this <space> to <template>?" and says "Its words, phases and <module> names change now. The same <modules> stay on. Nothing is deleted." Choose **Change**.
+3. Choose **Save**. It first asks "Change this <space> to <template>?" and says "Its words, phases and <module> names change now. The same <modules> stay on. Nothing is deleted." Choose **Change**. A space with its own phases is asked which to have instead (see "Phases" above).
 
-What a space's template changes, inside that space only: the words for a space and a member; the phases and how they are measured; the names, icons, words and settings of its modules; what the Workspace opens with and which workspaces a new space shows; how the call starts (**Join on entry**, **Position** and **Layout**, until the space's own **Call** section says otherwise); and the reactions and icons it adds. Anything an owner set by hand in Manage still wins where it is theirs to set. What stays the environment's everywhere: the words that never change (environment, aside, canvas, module, object, owner, moderator, guest, host, admin and the entering button's word), the home page's word, and every list that spans spaces (Home, the **Spaces** menu, the bell). A space made with a template starts with that template's picture profile, workspaces and, if it has any, starter content (once: see below); a later change of template does not touch what is already there.
+What a space's template changes, inside that space only: the words for a space and a member; the phases and how they are measured; the names, icons, words and settings of its modules; what the Workspace opens with and which workspaces a new space shows; how the call starts (**Join on entry**, **Position** and **Layout**, until the space's own choice on the **Conference** tab says otherwise); and the reactions and icons it adds. Anything an owner set by hand in Manage still wins where it is theirs to set. What stays the environment's everywhere: the words that never change (environment, aside, canvas, module, object, owner, moderator, guest, host, admin and the entering button's word), the home page's word, and every list that spans spaces (Home, the **Spaces** menu, the bell). A space made with a template starts with that template's picture profile, workspaces and, if it has any, starter content (once: see below); a later change of template does not touch what is already there.
 
 When you change a space's template, no module turns on or off: the modules on are the environment's. If the planner changes, the old planner keeps its plan and the new one starts empty; nothing is copied or deleted, and changing back shows the old plan as it was.
 
