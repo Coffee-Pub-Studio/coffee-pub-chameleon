@@ -16,8 +16,10 @@
  *   - Manage > Users: a person's agents are chips on their row with their state, never a row, and open the same page, which for
  *     someone else's agent has no Make token, lifetime, guide or ticks;
  *   - Set up: no agent among the members; who works in the space with Take off at once; Let agents work here saved with Save, which
- *     keeps the agents' places; a moderator has the switch on Layout and no list;
+ *     keeps the agents' places; a moderator has the switch on Layout and the list of who works here, without Take off;
  *   - the space's Agents view opens for a member with an agent, and not for one without;
+ *   - an owner's Off holds the person: Profile > Connections, the agent's page and the approval page say so instead of offering a
+ *     token or a connection; Manage > Users says it on the row and lets the person connect again;
  *   - New link, and on a person's Profile a new password and a new or removed link, say the person's agents are disconnected too.
  * `--shots=<dir>`: also writes pictures (1280 and 390, light and dark).
  * Run it under the browser lock: flock /tmp/browser-checks.lock node tools/check-agent-owners-pages.mjs
@@ -300,12 +302,46 @@ async function main() {
     for (const [size, mode] of [[1280, 'dark'], [390, 'light']]) {
       const t = await profile(size, mode, 'lou', `#connections&agent=${own.key}`);
       expect(!(await seen(t, '[data-agent="off"]')) && !(await seen(t, '[data-agent="delete"]')), `an owner's Off at ${size}: Turn on or Delete is still there`);
-      same(await text(t, '[data-agent-off-hint]'), 'An owner turned this agent off. Only owners and the admin can turn it on again or delete it.', `an owner's Off at ${size}`);
+      same(await text(t, '[data-agent-off-hint]'), "An owner turned this agent off. Only owners and the admin can turn it on again or delete it. You can't connect another until then.", `an owner's Off at ${size}`);
       await shot(t, `own-agent-held-${size}-${mode}`);
-      await press(t, '[data-agent="make"]');
-      expect(await waitText(t, '[data-agent-status]', 'An owner turned this agent off. Only owners and the admin can turn it on again.'), `a token while it is off says ${JSON.stringify(await text(t, '[data-agent-status]'))}`);
-      expect(await t.eval(`(() => { const b = document.querySelector('[data-agent-status]').getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; })()`), `the refusal is out of sight at ${size}`);
+      // The person is held: no Make token and no Connect an app block, the server's sentence in their place (decision 22).
+      const HELD = "An owner turned off an agent of yours. Only owners and the admin can let you connect one again.";
+      expect(!(await seen(t, '[data-agent="make"]')) && !(await seen(t, '[data-agent-connect] [data-agent-guide], [data-agent-connect] .agent-connect')), `a held person at ${size} is still offered Make token or Connect an app`);
+      same(await text(t, '[data-agent-make-hint]'), HELD, `the held hint at ${size}`);
+      expect(await t.eval(`document.querySelector('[data-agent-connect]').parentElement.hidden`), `the Connect an app block shows at ${size} while the person is held`);
+      await t.eval(`document.querySelector('[data-agent-make-hint]').scrollIntoView({ block: 'center' })`);
+      await shot(t, `own-agent-held-token-${size}-${mode}`);
+      const list = await profile(size, mode, 'lou', '#connections');
+      same(await text(list, '#own-agents-held'), HELD, `the held line on Connections at ${size}`);
+      expect(!(await seen(list, '#own-agent-add')), `Add an agent is offered to a held person at ${size}`);
+      await shot(list, `own-agents-held-${size}-${mode}`);
+      await close(list, `held Connections ${size}`);
       await close(t, `an owner's Off ${size}`);
+    }
+    // The approval page for a held person, and the Users row that lets them connect again.
+    {
+      const HELD = "An owner turned off an agent of yours. Only owners and the admin can let you connect one again.";
+      for (const [size, mode] of [[1280, 'light'], [1280, 'dark'], [390, 'light'], [390, 'dark']]) {
+        const c = await open(size, mode, 'lou', await authorizeUrl('Claude'));
+        await c.waitFor('#connect-back-row:not([hidden])', '', 20000);
+        same(await text(c, '#connect-lead'), HELD, `connect ${size} ${mode}: a held person`);
+        expect(!(await seen(c, '#connect-form')), `connect ${size} ${mode}: a held person still has the form`);
+        expect(await wide(c) <= 1, `connect ${size} ${mode} held scrolls sideways`);
+        await shot(c, `connect-held-${size}-${mode}`);
+        await close(c, `connect held ${size} ${mode}`);
+      }
+      for (const [size, mode] of [[1280, 'light'], [1280, 'dark'], [390, 'light'], [390, 'dark']]) {
+        const u = await open(size, mode, 'admin', `${server.base}/admin#users`);
+        await until(u, `document.querySelector('[data-key="${lou.key}"] [data-held]') && !document.querySelector('[data-key="${lou.key}"] [data-held]').hidden`, `the Users row does not say ${size} ${mode} that Lou can't connect agents`);
+        expect(await wide(u) <= 1, `Users held ${size} ${mode} scrolls sideways`);
+        await shot(u, `users-held-${size}-${mode}`);
+        if (size === 390 && mode === 'dark') {
+          await press(u, `[data-key="${lou.key}"] [data-action="allow-agents"]`);
+          await until(u, `document.querySelector('[data-key="${lou.key}"] [data-held]').hidden`, 'Let them connect agents left the row held');
+          expect((await must(200, 'admin', 'GET', `/api/users/${lou.key}`)).user.agentsOff !== true, 'Let them connect agents did not lift the hold');
+        }
+        await close(u, `Users held ${size} ${mode}`);
+      }
     }
     await must(200, 'admin', 'PATCH', `/api/users/${own.key}`, { off: false });
 
@@ -322,7 +358,7 @@ async function main() {
       await shot(u, `users-owners-${size}-${mode}`);
       await press(u, `[data-key="${mia.key}"] [data-action="link"]`);
       await u.waitFor('dialog[open]');
-      expect((await text(u, 'dialog[open]')).includes('Any link they had stops working, and they are signed out everywhere. Their agents are disconnected too.'), `New link ${size} ${mode} asks ${JSON.stringify(await text(u, 'dialog[open]'))}`);
+      expect((await text(u, 'dialog[open]')).includes('Any link they had stops working, and they are signed out everywhere. Their agents, and the set-up agents they connected, are disconnected too.'), `New link ${size} ${mode} asks ${JSON.stringify(await text(u, 'dialog[open]'))}`);
       await u.click('dialog[open] .sdk-dialog-foot .btn:not([data-ok])');
       await until(u, `!document.querySelector('dialog[open]')`, 'the New link question did not close');
       await press(u, `[data-agent-chip="${own.key}"]`);
@@ -371,11 +407,13 @@ async function main() {
       const now = await membersOf(camp.id);
       expect(!now.includes(own.key) && now.includes(lou.key), 'Take off did not take the agent, and only the agent, off');
       await close(s, 'Take off');
-      // A moderator: the switch, on Layout; no list, since the server does not tell them who works there.
+      // A moderator: the switch, on Layout, and the list of who works here from the space itself, without Take off.
       await must(200, 'admin', 'PATCH', `/api/users/${mia.key}/spaces/${camp.id}`, { permissions: { moderator: true } });
       const m = await open(1280, 'light', 'mia', `${server.base}/?setup=${encodeURIComponent(camp.id)}#layout`);
       await until(m, `document.querySelector('#setup-agents-on') && document.querySelector('#setup-agents-on').getClientRects().length > 0`, 'a moderator has no Let agents work here');
-      expect(await m.eval(`!document.getElementById('setup-agents')`), 'a moderator is shown a list nobody gave the page');
+      await until(m, `document.querySelectorAll('#setup-agents [data-agent]').length > 0`, 'a moderator is not shown who works here');
+      same(await m.eval(`[...document.querySelectorAll('#setup-agents strong')].map((e) => e.textContent).join('|')`), agentName({ displayName: 'Claude', onBehalfOf: { key: mia.key, name: 'Mia' } }), 'a moderator sees who works here');
+      expect(await m.eval(`!document.querySelector('#setup-agents button')`), 'a moderator is offered Take off');
       await press(m, '#setup-agents-on');
       await shot(m, 'setup-moderator-1280-light');
       await m.click('#setup-save');

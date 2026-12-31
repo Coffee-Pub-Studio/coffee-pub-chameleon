@@ -468,7 +468,7 @@ function showAgent() {
       viewer: 'manager',
       back: { href: '#users', label: 'Users' },
       rolesHref: '#roles',
-      onChanged: (changed) => { users = users.map((u) => (u.key === changed.key ? { ...u, ...changed } : u)); renderUsers(); },
+      onChanged: (changed) => { users = users.map((u) => (u.key === changed.key ? { ...u, ...changed } : u)); renderUsers(); loadOwnList().then(renderUsers); }, // the person's hold follows an agent turned off or on
       onDeleted: (key) => { users = users.filter((u) => u.key !== key); renderUsers(); agentShown = ''; location.hash = '#users'; },
     });
   }
@@ -499,6 +499,10 @@ function fill(card, user) {
   // your own row (it would sign you out here; your profile has it).
   card.querySelector('[data-action="link"]').hidden = agent || user.role === 'admin' || (me && me.key === user.key);
   card.querySelector('[data-off]').hidden = !(agent && user.off === true);
+  // An owner turned off one of their agents (plan-agent-owners.md, decision 22): they can't connect another until an owner lets them.
+  const held = !agent && user.agentsOff === true;
+  card.querySelector('[data-held]').hidden = !held;
+  card.querySelector('[data-action="allow-agents"]').hidden = !held;
   // An agent whose token or sign-in ends within 7 days, or has ended: "Token ends in 3 days", "Token ended" (agent-page.js).
   const ends = agent ? wayInStatus(user.wayIn) : { text: '', tone: '' };
   const endChip = card.querySelector('[data-token-end]');
@@ -552,10 +556,24 @@ function wire(card) {
       api('DELETE', `/api/users/${user.key}/feed`)
         .then(() => { feeds.delete(user.key); fill(card, user); say($('party-status'), 'calendar feed turned off'); })
         .catch((err) => say($('party-status'), err.message, true));
+    } else if (action === 'allow-agents') {
+      // Lifts the hold; the agents that are off stay off (PATCH /api/users/:key { agentsOff: false }).
+      button.disabled = true;
+      try {
+        const { user: changed } = await api('PATCH', `/api/users/${encodeURIComponent(user.key)}`, { agentsOff: false });
+        users = users.map((u) => (u.key === user.key ? { ...u, ...changed, agentsOff: changed.agentsOff === true } : u));
+        ties.set(user.key, { ...ties.get(user.key), agentsOff: false });
+        renderUsers();
+        say($('party-status'), `${user.displayName} can connect agents again`);
+      } catch (err) {
+        say($('party-status'), err.message, true);
+      } finally {
+        button.disabled = false;
+      }
     } else if (action === 'link') {
       // Their personal link (POST /api/users/:key/link, the same one their profile's Regenerate makes), shown on the row to copy.
       const row = card.querySelector('[data-link-row]');
-      if (!await confirmDialog({ title: `Make a new link for ${user.displayName}?`, message: 'Any link they had stops working, and they are signed out everywhere. Their agents are disconnected too.', action: 'New link', kind: 'destructive' })) return;
+      if (!await confirmDialog({ title: `Make a new link for ${user.displayName}?`, message: 'Any link they had stops working, and they are signed out everywhere. Their agents, and the set-up agents they connected, are disconnected too.', action: 'New link', kind: 'destructive' })) return;
       row.hidden = true;
       card.querySelector('[data-link]').textContent = '';
       api('POST', `/api/users/${encodeURIComponent(user.key)}/link`)
@@ -615,7 +633,7 @@ async function loadOwnList() {
   try {
     const own = (await api('GET', '/api/users')).users;
     feeds = new Map(own.filter((u) => u.calendarFeed?.on).map((u) => [u.key, u.calendarFeed]));
-    ties = new Map(own.map((u) => [u.key, { ...(u.onBehalfOf ? { onBehalfOf: u.onBehalfOf } : {}), ...(u.agents ? { agents: u.agents } : {}) }]));
+    ties = new Map(own.map((u) => [u.key, { ...(u.onBehalfOf ? { onBehalfOf: u.onBehalfOf } : {}), ...(u.agents ? { agents: u.agents } : {}), agentsOff: u.agentsOff === true }]));
     users = withTies(users);
   } catch {
     // keeps what it knew

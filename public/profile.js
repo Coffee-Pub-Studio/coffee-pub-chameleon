@@ -15,7 +15,7 @@ import { createSettingsPlace, pickSegment } from '/settings-place.js';
 import { PLACES_KEY, placeOn, readPlaceChoice } from '/space-nav.js';
 import { mountAgentPage, agentState } from '/agent-page.js';
 import { agentName, showsAsText } from '/agent-name.js';
-import { agentsOn } from '/agents-on.js';
+import { agentsOn, heldSentence, capSentence } from '/agents-on.js';
 
 const $ = (id) => document.getElementById(id);
 const editingKey = decodeURIComponent(location.pathname.split('/')[2] || '') || null;
@@ -1156,11 +1156,16 @@ async function run(fn, statusEl) {
   }
 }
 
-// What a new password or link ends besides the old one (the server's rule, api-agents.md): everywhere they are signed in, and their
-// agents' connections. Said only of someone with agents, who has more to lose than a sign-in; '' for anyone else.
+// What a new password or link ends besides the old one (the server's rule, api-agents.md): everywhere they are signed in, their
+// agents' connections, and the set-up agents they connected (an owner's). Said only of someone with agents or owner rights, who
+// has more to lose than a sign-in; '' for anyone else.
 const signInEnds = () => {
-  if (!(user.agents || []).length) return '';
-  return me && user.key === me.key ? 'You are signed out everywhere. Your agents are disconnected too.' : 'They are signed out everywhere. Their agents are disconnected too.';
+  const agents = (user.agents || []).length > 0;
+  const setups = hasOwnerRights(user);
+  if (!agents && !setups) return '';
+  const own = me && user.key === me.key;
+  const lost = agents && setups ? 'Their agents and the set-up agents they connected are' : agents ? 'Their agents are' : 'The set-up agents they connected are';
+  return `${own ? 'You are' : 'They are'} signed out everywhere. ${own ? lost.replace('Their', 'Your').replace('they connected', 'you connected') : lost} disconnected too.`;
 };
 $('account-save').addEventListener('click', () => run(async () => {
   const patch = { displayName: $('e-name').value };
@@ -1235,7 +1240,7 @@ $('kick-btn').addEventListener('click', () => run(async () => {
   say('kicked');
 }));
 $('delete-btn').addEventListener('click', () => run(async () => {
-  if (!await confirmDialog({ title: `Delete ${user.displayName}?`, message: (user.agents || []).length ? 'Their images, links and agents go with them.' : 'Their images and links go with them.', action: 'Delete', kind: 'final' })) return;
+  if (!await confirmDialog({ title: `Delete ${user.displayName}?`, message: `${(user.agents || []).length ? 'Their images, links and agents go with them.' : 'Their images and links go with them.'}${hasOwnerRights(user) ? ' The set-up agents they connected are disconnected too.' : ''}`, action: 'Delete', kind: 'final' })) return;
   await api('DELETE', `/api/users/${user.key}`);
   location.href = '/admin';
 }));
@@ -1367,16 +1372,19 @@ window.addEventListener('hashchange', () => openAddress(location.hash.slice(1)))
 const agentHash = (key) => `#connections&agent=${encodeURIComponent(key)}`;
 let ownAgents = []; // each of user.agents as its own account (GET /api/users/:key), so a row can say how it stands
 let agentPage = null;
+let agentsCap = 0; // GET /api/me's agentsPerPerson: how many agents one person may have
 let connectionsAsk = 0;
 const meNow = () => ({ key: user.key, displayName: user.displayName });
 
 async function loadConnections() {
   if (editingKey) return;
-  if (await agentsOn(api, hasOwnerRights(user))) showSection('connections', true);
+  if (await agentsOn(api)) showSection('connections', true);
 }
 async function readOwnAgents() {
   const [mine, list] = await Promise.all([api('GET', '/api/me'), api('GET', '/api/spaces')]);
   user.agents = mine.user.agents || [];
+  user.agentsOff = mine.user.agentsOff === true; // an owner turned one of your agents off: you can't connect another until an owner or the admin lets you
+  agentsCap = mine.agentsPerPerson;
   spacesById = new Map(list.spaces.map((r) => [r.id, r]));
   // One that went while the list was read is left out; the rest still show.
   ownAgents = (await Promise.all(user.agents.map((a) => api('GET', `/api/users/${encodeURIComponent(a.key)}`).then((r) => r.user).catch(() => null)))).filter(Boolean);
@@ -1405,6 +1413,14 @@ function drawOwnAgents() {
   }));
   $('own-agents-empty').hidden = ownAgents.length > 0;
   $('own-agent-add').textContent = ownAgents.length ? 'Add an agent' : 'Connect an app';
+  // The cap before the attempt; while an owner's Off holds you, the sentence the server would answer with, and no way to add one.
+  const held = user.agentsOff === true;
+  $('own-agents-cap').textContent = held ? '' : capSentence(agentsCap);
+  $('own-agents-cap').hidden = held || !$('own-agents-cap').textContent;
+  $('own-agents-held').textContent = held ? heldSentence(word) : '';
+  $('own-agents-held').hidden = !held;
+  $('own-agent-add').hidden = held || !$('own-agent-form').hidden;
+  if (held) $('own-agent-form').hidden = true;
 }
 function openOwnAgent(agent) {
   if (!agentPage) {
@@ -1425,6 +1441,7 @@ function openOwnAgent(agent) {
         ownAgents = ownAgents.map((a) => (a.key === changed.key ? { ...a, ...changed } : a));
         user.agents = (user.agents || []).map((a) => (a.key === changed.key ? { ...a, name: changed.displayName, off: changed.off === true } : a));
       },
+      held: () => user.agentsOff === true,
       onDeleted: () => { location.hash = '#connections'; },
     });
   }
@@ -1461,7 +1478,7 @@ async function showConnections(key) {
 }
 function showOwnAgentForm(on) {
   $('own-agent-form').hidden = !on;
-  $('own-agent-add').hidden = on;
+  $('own-agent-add').hidden = on || user.agentsOff === true;
   $('own-agent-add').setAttribute('aria-expanded', String(on));
   $('own-agent-error').hidden = true;
   if (on) paintOwnAgentShows();

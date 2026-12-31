@@ -9,6 +9,7 @@ import { confirmDialog } from '/confirm.js';
 import { createReview, UNDO_HINT } from '/agent-review.js';
 import { agentName, showsAsText } from '/agent-name.js';
 import { applyWords } from '/brand.js';
+import { heldSentence } from '/agents-on.js';
 import { size as sizeText } from '/file-viewer-views.js';
 
 const MAX_NAME = 40;
@@ -630,6 +631,7 @@ const PAGE_HTML = `
     <button class="btn btn-danger btn-small" type="button" data-agent="revoke" hidden>Revoke</button>
   </div>
   <p class="sdk-hint" data-agent-make-hint></p>
+  <p class="sdk-hint" data-agent-setup data-agent-made-by hidden></p>
 </div>
 <div class="panel" data-agent-works>
   <h2>Works in</h2>
@@ -723,6 +725,9 @@ export function mountAgentPage(ctx) {
   const personName = () => (agent.onBehalfOf && agent.onBehalfOf.name) || 'its person';
   // Turned off by an owner: its person can't turn it on or delete it (the server's rule).
   const held = () => agent.offByOwner === true && !ctx.owner();
+  // The person's own hold (plan-agent-owners.md, decision 22): an owner turned off one of their agents, so they can't make a token or
+  // connect an app until an owner or the admin lets them. ctx.held() is the viewer's own record; only their own page is drawn this way.
+  const personHeld = () => mine() && agent.kind !== 'setup' && typeof ctx.held === 'function' && ctx.held() === true;
   const spaceHint = () => { const first = ctx.spaces()[0]; return { mayRoles: ctx.owner(), spaceWord: ctx.word('space'), spaceName: first ? first.name : '', spaceWords: (n) => ctx.word('space', { many: n !== 1 }), agentLabel: agentName(agent), setup: agent.kind === 'setup', word: ctx.word }; };
   // The names of the spaces the agent is a member of, from the spaces list, which also draws Works in.
   const memberOf = async () => {
@@ -815,7 +820,7 @@ export function mountAgentPage(ctx) {
     for (const part of document.querySelectorAll('#agent-page [data-agent-ordinary]')) part.hidden = setup;
     const own = mine();
     for (const part of document.querySelectorAll('#agent-page [data-agent-mine]')) part.hidden = !own;
-    $('[data-agent="make"]').hidden = !own;
+    $('[data-agent="make"]').hidden = !own || personHeld();
     $('[data-agent-works]').hidden = setup;
     $('[data-agent-roles-on]').hidden = !ctx.owner();
     $('[data-agent-roles-off]').hidden = ctx.owner();
@@ -832,9 +837,11 @@ export function mountAgentPage(ctx) {
     $('[data-agent="off"]').hidden = held();
     $('[data-agent="delete"]').hidden = held();
     $('[data-agent-off-hint]').textContent = held()
-      ? `${ctx.word('owner', { a: true, cap: true })} turned this agent off. Only ${ctx.word('owner', { many: true })} and the admin can turn it on again or delete it.`
+      ? `${ctx.word('owner', { a: true, cap: true })} turned this agent off. Only ${ctx.word('owner', { many: true })} and the admin can turn it on again or delete it. You can't connect another until then.`
       : off
       ? 'It is off. Its token does nothing until you turn it on.'
+      : ctx.viewer === 'manager' && agent.kind !== 'setup'
+      ? `Turning it off stops its token working at once, and stops ${personName()} connecting new agents until you let them. You can turn it on again.`
       : 'Turning it off stops its token working at once. You can turn it on again.';
     const wayIn = connection || token;
     const ending = connection ? connectionEndingText(connection.expiresAt) : token ? endingText(token.expiresAt) : '';
@@ -857,13 +864,16 @@ export function mountAgentPage(ctx) {
     $('[data-agent="make"]').textContent = token ? 'Make a new token' : 'Make token';
     $('[data-agent="make"]').classList.toggle('btn-primary', !wayIn);
     const connect = $('[data-agent-connect]');
-    guide = !own ? null : connectGuide({ token: PLACEHOLDER_TOKEN, note: `Your token goes where it says ${PLACEHOLDER_TOKEN}. It is shown once, when you make it. To get one, use "${token ? 'Make a new token' : 'Make token'}" above.`, hasToken: Boolean(token), ...spaceHint() });
+    guide = !own || personHeld() ? null : connectGuide({ token: PLACEHOLDER_TOKEN, note: `Your token goes where it says ${PLACEHOLDER_TOKEN}. It is shown once, when you make it. To get one, use "${token ? 'Make a new token' : 'Make token'}" above.`, hasToken: Boolean(token), ...spaceHint() });
     connect.replaceChildren(...(guide ? [guide.el] : []));
+    connect.closest('.panel').hidden = !own || personHeld(); // the sentence is under Make token, said once
     if (guide) guide.setUsed(wayIn ? wayIn.lastUsedAt || null : null, endedKind());
     memberOf().then((names) => { if (guide && agent) guide.setSpaces(names); }).catch(() => {});
     $('[data-agent="revoke"]').hidden = !wayIn;
     $('[data-agent="revoke"]').textContent = connection ? 'End connection' : 'Revoke';
-    $('[data-agent-make-hint]').textContent = !own ? `Only ${personName()} can make a token for it or connect it.` : connection ? 'A token ends the connection.' : token ? 'A new token ends the old one.' : `The app uses the token to work in the ${ctx.word('space', { many: true })} ${setup ? 'it makes' : 'you tick'}.`;
+    const madeBy = $('[data-agent-made-by]');
+    madeBy.textContent = setup ? `Its token or connection ends when the person who made it changes their password or link, is removed or stops being ${ctx.word('owner', { a: true })}.` : '';
+    $('[data-agent-make-hint]').textContent = personHeld() ? heldSentence(ctx.word) : !own ? `Only ${personName()} can make a token for it or connect it.` : connection ? 'A token ends the connection.' : token ? 'A new token ends the old one.' : `The app uses the token to work in the ${ctx.word('space', { many: true })} ${setup ? 'it makes' : 'you tick'}.`;
   }
 
   async function loadToken() {
