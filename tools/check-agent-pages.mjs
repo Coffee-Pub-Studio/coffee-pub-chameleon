@@ -408,7 +408,7 @@ async function main() {
     expect(await tab.eval(`location.hash`) === `#agent/${agent.key}`, 'Open did not go to the agent page');
 
     // Seed the log: a space it works in, and older lines (a previous day), some of them hostile.
-    expect((await call('admin', 'PATCH', `/api/spaces/${space.id}`, { members: ['mia', agent.key] })).status === 200, 'could not add the agent to the space');
+    expect((await call('admin', 'PATCH', `/api/spaces/${space.id}`, { members: ['mia', agent.onBehalfOf.key, agent.key] })).status === 200, 'could not add the agent to the space');
     const logDir = path.join(dataDir, 'agent-log', agent.key);
     fs.mkdirSync(logDir, { recursive: true });
     // The module's name as this environment shows it (the page reads it from GET /api/modules, installed first, then bundled).
@@ -455,7 +455,7 @@ async function main() {
       await tab.waitFor('[data-agent="make"]');
       expect(await waitText(tab, '[data-agent-spaces]', "Not in any space yet. Add it under a space's Set up, then Members."), `the page says "${await text(tab, '[data-agent-spaces]')}" for an agent in no space`);
       await shot(tab, 'agent-page-no-space-1280-dark');
-      await call('admin', 'PATCH', `/api/spaces/${space.id}`, { members: ['mia', agent.key] });
+      await call('admin', 'PATCH', `/api/spaces/${space.id}`, { members: ['mia', agent.onBehalfOf.key, agent.key] });
       expect(await waitText(tab, '[data-agent-spaces]', `In 1 space: ${SPACE_NAME}`), 'the page did not follow the agent being added to a space');
     }
     await shot(tab, 'agent-page-empty-1280-dark');

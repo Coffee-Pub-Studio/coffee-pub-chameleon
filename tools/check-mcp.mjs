@@ -168,13 +168,22 @@ try {
   ok(await call(server, 'POST', '/api/modules', { cookie: admin, raw: buildModule(UPLOAD_FIXTURE).zip, headers: { 'content-type': 'application/zip' } }), 'an uploaded module with server actions installs', 201);
   ok(await call(server, 'PATCH', '/api/modules/fixture-upload', { cookie: admin, body: { enabled: true } }), 'and is on');
   const mia = (await call(server, 'POST', '/api/users', { cookie: admin, body: { login: 'mia', displayName: 'Mia', password: 'mia-password-1', role: 'member' } })).json.user;
+  // Each agent is an owner's of its own (`cookie`): a person's agents share their limits. The first is the admin's.
+  let people = 0;
   const makeAgent = async (name, spaces) => {
-    const agent = (await call(server, 'POST', '/api/users', { cookie: admin, body: { agent: true, displayName: name } })).json.user;
+    let cookie = admin;
+    if (people > 0) {
+      const login = `person${people}`;
+      ok(await call(server, 'POST', '/api/users', { cookie: admin, body: { login, password: `${login}-password-1`, role: 'owner' } }), login, 201);
+      cookie = await signIn(server, login, `${login}-password-1`);
+    }
+    people += 1;
+    const agent = (await call(server, 'POST', '/api/users', { cookie, body: { agent: true, displayName: name } })).json.user;
     for (const id of spaces) {
       const sp = (await call(server, 'GET', `/api/spaces/${id}`, { cookie: admin })).json.space;
-      ok(await call(server, 'PATCH', `/api/spaces/${id}`, { cookie: admin, body: { members: [...sp.members, agent.key] } }), `${name} joins`);
+      ok(await call(server, 'PATCH', `/api/spaces/${id}`, { cookie: admin, body: { members: [...sp.members, agent.onBehalfOf.key, agent.key] } }), `${name} joins`);
     }
-    const token = (await call(server, 'POST', `/api/users/${agent.key}/token`, { cookie: admin })).json.token;
+    const token = (await call(server, 'POST', `/api/users/${agent.key}/token`, { cookie })).json.token;
     return { key: agent.key, token };
   };
   const S1 = (await call(server, 'POST', '/api/spaces', { cookie: admin, body: { name: 'Camp', members: [mia.key] } })).json.space.id;

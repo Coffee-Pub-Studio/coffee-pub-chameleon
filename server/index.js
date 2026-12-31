@@ -440,7 +440,7 @@ if (mail.on) { console.log(`Email is on (${mailConfig.host}).`); startLine('info
 const AGENT_SERVER_LIMITS = readAgentLimits(process.env, (line) => { console.warn(line); startLine('warn', line); });
 // How many ordinary agents one person may have (plan-agent-owners.md, choice 11): AGENTS_PER_PERSON, 5 unless set.
 const AGENTS_PER_PERSON = readAgentsPerPerson(process.env, (line) => { console.warn(line); startLine('warn', line); });
-const limitsOfAgent = (agent) => agentLimitsOf(agent, AGENT_SERVER_LIMITS);
+const limitsOfAgent = (agent) => agentLimitsOf({ limits: store.agentLimitsOf(agent) }, AGENT_SERVER_LIMITS);
 const adminMfaLockoutBypass = ADMIN_MFA_LOCKOUT_BYPASS === 'true';
 const hostMfaRequired = HOST_MFA_REQUIRED === 'true' || HOST_MFA === 'required';
 // BILLING_CHECKOUT_<PLAN ID>, e.g. BILLING_CHECKOUT_PRO for the plan "pro"; none set means that plan is not
@@ -2182,7 +2182,7 @@ function agentTies(req, u, opts) {
   if (!reads) return {};
   if (u.agent) return { onBehalfOf: { key: u.onBehalfOf, name: store.userByKey(u.onBehalfOf)?.displayName ?? null } };
   const { tokens } = currentEnvironment();
-  return { agents: store.agentsOf(u.key).map((a) => { const c = tokens.of(a.key, 'connection'); return { key: a.key, name: a.displayName, off: a.off === true, connected: Boolean(c && tokens.live(c)) }; }) };
+  return { agents: store.agentsOf(u.key).map((a) => { const c = tokens.of(a.key, 'connection'); return { key: a.key, name: a.displayName, off: a.off === true, ...(a.offByOwner ? { offByOwner: true } : {}), connected: Boolean(c && tokens.live(c)) }; }) };
 }
 function publicUser(req, u, opts = {}) {
   // Every space this person actually belongs to right now, each with which of their own images override
@@ -2215,7 +2215,7 @@ function publicUser(req, u, opts = {}) {
     // `limits`: its own numbers exactly as stored, only those set (plan-agent-limits.md), so its page tells "set" from the default.
     // `wayIn`: how its token or sign-in ends, { kind: 'token' | 'connection', expiresAt } (null for never), or null with
     // neither, so the Users list can say "Token ends in 3 days" or "Token ended" (never the token or its id).
-    ...(u.agent ? { agent: true, off: u.off === true, ...(u.kind === 'setup' ? { kind: 'setup' } : {}), ...(u.limits ? { limits: u.limits } : {}), wayIn: wayInView(u.key) } : {}),
+    ...(u.agent ? { agent: true, off: u.off === true, ...(u.offByOwner ? { offByOwner: true } : {}), ...(u.kind === 'setup' ? { kind: 'setup' } : {}), ...(store.agentLimitsOf(u) ? { limits: store.agentLimitsOf(u) } : {}), wayIn: wayInView(u.key) } : {}),
     ...agentTies(req, u, opts),
     mfaEnrolled: Boolean(u.mfa), // the only mfa field a person other than the account itself ever sees
     // The personal link only for those maySeeLink allows; left out entirely for anyone else.
@@ -3006,7 +3006,7 @@ function environmentUsage(slug) {
     logRefusalOnce(slug);
     return { members: null, storageBytes: null, aiCallsThisMonth: null, spaces: null };
   }
-  return { members: env.store.users.length, storageBytes: null, aiCallsThisMonth: hostRegistry.aiCallsThisMonth(slug), spaces: env.store.spaces.length };
+  return { members: env.store.memberCount(), storageBytes: null, aiCallsThisMonth: hostRegistry.aiCallsThisMonth(slug), spaces: env.store.spaces.length };
 }
 // The logins of an environment's owners who have no password yet: whom the console's "New first-password link" is for
 // (the route below refuses everyone else). None for an environment that does not open.
@@ -3587,7 +3587,7 @@ function loadDemoRun(env, slug, envWord, { usedTemplate, turnOn, updatePeople, d
     // A plan's member limit, checked before any module is turned on or account made (the stand-in is already counted).
     beforeChanges: ({ newLogins }) => {
       const cap = hostRegistry.findEnvironment(slug)?.plan.members ?? null;
-      if (cap !== null && newLogins.length && env.store.users.length + newLogins.length > cap) throw new demoLoader.DemoError(`This ${envWord('environment')} is at its limit of ${cap} ${envWord('member', { many: true })}, and the demo adds ${newLogins.length}.`);
+      if (cap !== null && newLogins.length && env.store.memberCount() + newLogins.length > cap) throw new demoLoader.DemoError(`This ${envWord('environment')} is at its limit of ${cap} ${envWord('member', { many: true })}, and the demo adds ${newLogins.length}.`);
     },
   }), { doing });
 }
@@ -3805,9 +3805,10 @@ const sizeText = (bytes) => {
 };
 // Each refuses the one thing at its cap with a 403 and a plain sentence, leaving everything else running;
 // returns true (having already answered) when refused, so a caller just does `if (refuseX(res)) return;`.
+// Ordinary agents take no member's seat (store.memberCount).
 function refuseOverMembers(res) {
   const cap = planCap('members');
-  if (cap === null || store.users.length < cap) return false;
+  if (cap === null || store.memberCount() < cap) return false;
   res.status(403).json({ error: `This ${word('environment')} is at its limit of ${cap} ${word('member', { many: true })}.` });
   return true;
 }
@@ -4481,13 +4482,20 @@ const ACCESS_TOKEN_PREFIX = 'oat_';
 // An agent as people read it, the one place the server writes its name in words (plan-agent-owners.md, "The name"): "Claude
 // (Thomas's agent)", from its person's name now, or "Claude (set-up agent)" for the set-up kind (plan-admin-agent.md,
 // decision 2). An agent that is gone is "An agent".
+// Once it is deleted it still reads as it did (store.agentByKey).
 function agentLabel(agent) {
   return agent ? `${plainName(agent.displayName)} (${agentMark(agent)})` : 'An agent';
 }
-// The label's last part alone: "Thomas's agent" or "set-up agent". An account that is gone is "agent".
-const agentMark = (agent) => (!agent ? 'agent' : agent.kind === 'setup' ? 'set-up agent' : `${plainName(personOf(agent)?.displayName)}'s agent`);
+// The label's last part alone: "Thomas's agent" or "set-up agent". One nothing is known of is "agent".
+const agentMark = (agent) => { if (agent?.kind === 'setup') return 'set-up agent'; const whose = whoseAgent(agent); return whose ? `${plainName(whose.name)}'s agent` : 'agent'; };
+// The person an ordinary agent belongs to, by the name they have now, or had when they went: { key, name }, or null.
+function whoseAgent(agent) {
+  const person = personOf(agent);
+  if (person) return { key: person.key, name: person.displayName };
+  return agent?.gone && agent.onBehalfOf ? { key: agent.onBehalfOf, name: agent.personName } : null;
+}
 // Whose agent it is, as its own answers and Chat's say it: { onBehalfOf: { key, name } }, or {} for any other account.
-const onBehalfOfOut = (agent) => { const person = personOf(agent); return person ? { onBehalfOf: { key: person.key, name: person.displayName } } : {}; };
+const onBehalfOfOut = (agent) => { const whose = whoseAgent(agent); return whose ? { onBehalfOf: whose } : {}; };
 // Anyone's name in a sentence: a person's own, or an agent's label.
 const nameInWords = (user) => (user && user.agent ? agentLabel(user) : plainName(user?.displayName || 'someone'));
 const AGENT_TOKEN_INVALID = 'That agent token is not valid.';
@@ -6446,7 +6454,8 @@ app.get('/api/presence', async (req, res) => {
   const byKey = await whereEveryone();
   store.pruneAsides(byKey);
   const view = presenceView(viewer, {
-    users: store.users,
+    // An ordinary agent only to someone who shares a space with it.
+    users: store.users.filter((u) => !isOrdinaryAgent(u) || store.spaces.some((r) => spaceAccess.isMember(u, r) && belongsToSpace(viewer, r))),
     spaces: store.spaces,
     asides: store.asides,
     online: byKey,
@@ -6977,6 +6986,19 @@ app.post('/api/users', (req, res, next) => (makesOwnAgent(req) ? requirePerson(r
   res.status(201).json({ user: publicUser(req, store.userByKey(user.key)) });
 });
 
+// What an owner turned off stays off for the agent's person (Thomas, 2026-12-31): not turned on, and not deleted to be made again.
+const offByOwnerSay = (what) => `${word('owner', { a: true, cap: true })} turned this agent off. Only ${word('owner', { many: true })} and the admin can ${what}.`;
+// Ends every token and connection of `person`'s agents, and what those asked for. `by` is who did it.
+function endWaysIn(person, by) {
+  const env = currentEnvironment();
+  for (const agent of store.agentsOf(person.key)) {
+    const connection = env.tokens.of(agent.key, 'connection');
+    env.tokens.revoke(agent.key);
+    if (connection) connectionLine(env, connection, 'ended', by.key);
+    env.agentRecords.expire((a) => a.agent === agent.key);
+  }
+  endAgentAsks();
+}
 app.patch('/api/users/:key', requireManagerOf, (req, res) => {
   const { login, displayName, role, password, player, off, limits } = req.body || {};
   // The demo mark is set only when a demo load makes the account (POST /api/users), never changed afterwards.
@@ -6995,6 +7017,7 @@ app.patch('/api/users/:key', requireManagerOf, (req, res) => {
     const target = store.userByKey(req.params.key);
     if (target && !target.agent) return res.status(400).json({ error: 'Only an agent can be turned off.' });
     if (typeof off !== 'boolean') return res.status(400).json({ error: 'off is true or false' });
+    if (off === false && target?.offByOwner && !isOwner(req)) return res.status(403).json({ error: offByOwnerSay('turn it on again') });
   }
   // `limits` sets an agent's own numbers (plan-agent-limits.md, "Setting it"): checked before anything changes. Needs neither
   // switch, as `off` doesn't, so an owner can always lower one. An agent's own token never gets here (the gate's 403).
@@ -7003,7 +7026,7 @@ app.patch('/api/users/:key', requireManagerOf, (req, res) => {
     const target = store.userByKey(req.params.key);
     if (target && !target.agent) return res.status(400).json({ error: 'Only an agent has limits.' });
     if (target) {
-      limitsChange = changeAgentLimits(target.limits, limits, AGENT_SERVER_LIMITS);
+      limitsChange = changeAgentLimits(store.agentLimitsOf(target), limits, AGENT_SERVER_LIMITS);
       if (limitsChange.error) return res.status(400).json({ error: limitsChange.error });
     }
   }
@@ -7021,14 +7044,19 @@ app.patch('/api/users/:key', requireManagerOf, (req, res) => {
     return res.status(400).json({ error: 'you cannot demote yourself' });
   }
   const roleBefore = store.userByKey(req.params.key)?.role;
+  const managed = hasOwnerRights(store.userByKey(req.params.key));
   let user = store.updateUser(req.params.key, patch);
+  // Someone who stops being an owner keeps their agents, whose tokens and sign-ins then last no longer than a member's may.
+  if (managed && !hasOwnerRights(user)) for (const a of store.agentsOf(user.key)) currentEnvironment().tokens.capLife(a.key, MEMBER_LIFETIME);
+  // A password set here ends the ways in of that person's agents too, as it signs the person out: they connect them again.
+  if (password !== undefined && !user.agent) endWaysIn(user, self);
   if (role !== undefined) tellAdded(addedNotices.roleChanged({ person: user.key, space: null, from: roleBefore, to: user.role, by: self.key, byName: addedByName(self), environmentName: store.settings.environmentName, userByKey: addedUsers }));
-  if (off !== undefined) user = store.setAgentOff(req.params.key, off);
+  if (off !== undefined) user = store.setAgentOff(req.params.key, off, { byOwner: hasOwnerRights(self) && user.onBehalfOf !== self.key });
   if (limitsChange) {
-    const before = JSON.stringify(user.limits || null);
+    const before = JSON.stringify(store.agentLimitsOf(user));
     user = store.setAgentLimits(req.params.key, limitsChange.next);
     // One line a change: the agent's key and who changed it, nothing else (no numbers, no name; decision 7).
-    if (JSON.stringify(user.limits || null) !== before) {
+    if (JSON.stringify(store.agentLimitsOf(user)) !== before) {
       environmentLine({ area: 'server', level: 'info', reason: "An agent's limits were changed.", detail: `Agent ${user.key}.`, fold: false, ...requestPersonOf(req, currentEnvironment()) });
     }
   }
@@ -7039,13 +7067,14 @@ app.patch('/api/users/:key', requireManagerOf, (req, res) => {
 
 app.delete('/api/users/:key', requireManagerOf, (req, res) => {
   if (currentUser(req).key === req.params.key) return res.status(400).json({ error: 'you cannot delete yourself' });
+  if (store.userByKey(req.params.key)?.offByOwner && !isOwner(req)) return res.status(403).json({ error: offByOwnerSay('delete it') });
   const gone = [req.params.key, ...store.agentsOf(req.params.key).map((a) => a.key)]; // a person's agents go with them (plan-agent-owners.md)
   store.removeUser(req.params.key);
   for (const key of gone) {
     bookingPages.forgetPerson(key); // their booking pages, and the bookings made on them, with the visitors' details
     bookings.forgetPerson(key);
     currentEnvironment().tokens.revoke(key); // an agent's token goes with it; its objects and messages keep their `by`
-    currentEnvironment().agentRecords.forgetAgent(key); // an agent's asks and undo records go with it
+    currentEnvironment().agentRecords.forgetAgent(key); // an agent's waiting asks end; what it changed stays for its days
     attention.forgetPerson(key);
     visits.forgetPerson(key); // when they last saw Home and each space (Today)
   }
@@ -7123,7 +7152,8 @@ function agentNamed(req, res, what) {
 }
 // How long `user` may let a token or a connection last: any of LIFETIMES for an owner or the admin, at most 90 days for anyone
 // else (plan-agent-owners.md, choice 14).
-const MEMBER_LIFETIME_DAYS = 90;
+const MEMBER_LIFETIME = '90d';
+const MEMBER_LIFETIME_DAYS = LIFETIMES[MEMBER_LIFETIME];
 const lifetimesFor = (user) => Object.keys(LIFETIMES).filter((k) => hasOwnerRights(user) || (LIFETIMES[k] !== null && LIFETIMES[k] <= MEMBER_LIFETIME_DAYS));
 // Why `lifetime` is refused to `user`, one sentence, or null.
 function lifetimeProblem(user, lifetime) {
@@ -7149,7 +7179,7 @@ function addAgent(req, res) {
   const refused = body.kind === 'setup' ? setupRefusal() : agentsRefusal();
   if (refused) return res.status(403).json({ error: refused });
   if (Object.keys(body).some((k) => k !== 'agent' && k !== 'displayName' && k !== 'kind')) return res.status(400).json({ error: AGENT_CANT_BE });
-  if (refuseOverMembers(res)) return undefined;
+  if (body.kind === 'setup' && refuseOverMembers(res)) return undefined;
   const user = newAgent(currentUser(req), body.displayName, body.kind);
   return res.status(201).json({ user: publicUser(req, user) });
 }
@@ -7230,7 +7260,7 @@ function approveConnection(req, user, body, appFacts) {
     if (body.name !== undefined && typeof body.name !== 'string') return { status: 400, error: "An agent's name is text." };
     if (kind === 'setup' && spaces.length) return { status: 400, error: `A set-up agent works only in the ${word('space', { many: true })} it makes, so it takes none.` };
     const cap = planCap('members');
-    if (cap !== null && store.users.length >= cap) return { status: 403, error: `This ${word('environment')} is at its limit of ${cap} ${word('member', { many: true })}.` };
+    if (kind === 'setup' && cap !== null && store.memberCount() >= cap) return { status: 403, error: `This ${word('environment')} is at its limit of ${cap} ${word('member', { many: true })}.` };
     try {
       agent = newAgent(user, (typeof body.name === 'string' && body.name.trim()) || appFacts.name, kind);
     } catch (err) {
@@ -7336,8 +7366,10 @@ app.get('/api/server-log', (req, res) => {
 // What the agent did: the last 100 lines of its log, newest first, before `before` (a time) when given:
 // { entries: [{ at, token, method, route, space, action, request, message, status, address, kind, change, event, app, by }],
 // more }; `event` (connected, ended, reused), `app` and `by` ({ key, name }) only on a sign-in connection's lines.
+// A deleted agent's log stays readable to owners and the admin for the days it is kept.
 app.get('/api/users/:key/agent-log', requireManagerOf, (req, res) => {
-  const agent = agentNamed(req, res);
+  const gone = isOwner(req) && !store.userByKey(req.params.key) ? store.agentByKey(req.params.key) : null;
+  const agent = gone || agentNamed(req, res);
   if (!agent) return;
   let before = null;
   if (req.query.before !== undefined && req.query.before !== '') {
@@ -7529,17 +7561,16 @@ function agentChangeTitle(c, found) {
   try { return String(objectSummary({ manifest: found.manifest, produce, ref }, c.object.id, value)?.title || '').slice(0, 120); } catch { return ''; }
 }
 // An ordinary agent's object change in words ("Claude (agent) changed the task "Book the taxi" in To-do, in Lisbon 2027").
-// `count`: how many objects the line is about, when more than one ("Claude (agent) added 3 tasks in To-do"; of several kinds,
+// `space`: the name of its space to say, or null. `count`: how many objects the line is about, when more than one ("Claude (agent) added 3 tasks in To-do"; of several kinds,
 // "changed 4 objects").
-function agentChangeText(c, found, title, withSpace, { count = 1, kinds = [c.object.kind], handedOver = false } = {}) {
-  const agent = store.userByKey(c.agent);
+function agentChangeText(c, found, title, space, { count = 1, kinds = [c.object.kind], handedOver = false } = {}) {
+  const agent = store.agentByKey(c.agent);
   const nameOf = (k) => String((found ? found.manifest.refs.produces.find((p) => p.kind === k) : null)?.name || k).toLowerCase();
   const kind = nameOf(c.object.kind);
   const many = (w) => (/[^aeiou]y$/.test(w) ? `${w.slice(0, -1)}ies` : /(s|x|z|ch|sh)$/.test(w) ? `${w}es` : `${w}s`);
   const thing = count > 1 ? `${count} ${kinds.length === 1 ? many(kind) : word('object', { many: true })}` : c.change === 'added' ? `${/^[aeiou]/.test(kind) ? 'an' : 'a'} ${kind}` : `the ${kind}`;
   const verb = { added: 'added', edited: 'changed', deleted: 'deleted', commented: 'commented on' }[c.change];
   const where = found ? modules.shownName(found.manifest) : `a ${word('module')}`;
-  const space = withSpace ? store.spaceById(c.space)?.name : null;
   // A change the open page applied itself (a kind's `handedOver` parts): said so, after the title.
   return `${agentLabel(agent)} ${verb} ${thing}${title && count === 1 ? ` "${title}"` : ''}${handedOver ? ' (applied in the open document)' : ''} in ${where}${space ? `, in ${String(space).slice(0, 80)}` : ''}`;
 }
@@ -7582,14 +7613,14 @@ function agentChangeOut(given, who, { withSpace = false } = {}) {
   const undoer = c.undoneBy ? store.userByKey(c.undoneBy) : null;
   const kinds = [...new Set(objects.map((x) => x.object.kind))];
   return {
-    id: c.id, change, agent: { key: c.agent, name: store.userByKey(c.agent)?.displayName ?? null },
+    id: c.id, change, agent: { key: c.agent, name: store.agentByKey(c.agent)?.displayName ?? null },
     // A delete made without asking (no person approved it; plan-agent-delete-and-roles.md, A4).
     ...(group.length === 1 && directDelete(c) ? { direct: true } : {}),
-    space: { id: c.space, name: space?.name ?? null },
+    space: { id: c.space, name: spaceNameFor(who, space) },
     object: { module: c.object.module, kind: c.object.kind, id: c.object.id, scope: 'space', space: c.space },
     ...(objects.length > 1 ? { count: objects.length } : {}),
     moduleName: found ? modules.shownName(found.manifest) : null, title, at: isoOf(group[group.length - 1].at),
-    text: agentChangeText({ ...c, change }, found, title, withSpace, { count: objects.length, kinds, handedOver: problem === 'handedOver' }),
+    text: agentChangeText({ ...c, change }, found, title, withSpace ? spaceNameFor(who, space) : null, { count: objects.length, kinds, handedOver: problem === 'handedOver' }),
     undone: Boolean(c.undoneAt), ...(c.undoneAt ? { undoneAt: isoOf(c.undoneAt) } : {}),
     ...(c.undoneBy ? { undoneBy: { key: c.undoneBy, name: undoer?.displayName ?? null } } : {}),
     undoable: !why, ...(why ? { why } : {}),
@@ -7646,7 +7677,7 @@ async function undoAgentObject(req, res, given, match) {
         if (at.error) throw new RecordsError(at.error, at.status);
         const refused = commentsForAgents.agentTakeBack(c.space, c.thread, c.comment, c.agent);
         if (refused) throw new RecordsError(refused.error, refused.status);
-        noteActivity(found.manifest.id, `undid ${agentLabel(store.userByKey(c.agent))}'s comment`, at.ctx.by, at.ctx.scopeKey);
+        noteActivity(found.manifest.id, `undid ${agentLabel(store.agentByKey(c.agent))}'s comment`, at.ctx.by, at.ctx.scopeKey);
       });
       return void res.json({ ok: true, change: done.change, object: { module: done.object.module, kind: done.object.kind, id: done.object.id, scope: 'space', space: done.space } });
     } catch (err) {
@@ -7672,7 +7703,7 @@ async function undoAgentObject(req, res, given, match) {
     if (out.error) return void res.status(out.status).json({ error: out.error });
     try {
       const done = agentRecordsHere().undo(found.id, match, user.key, () => {});
-      noteActivity(found.object.module, `undid ${agentLabel(store.userByKey(found.agent))}'s change`, out.by, `space:${found.space}`);
+      noteActivity(found.object.module, `undid ${agentLabel(store.agentByKey(found.agent))}'s change`, out.by, `space:${found.space}`);
       return void res.json({ ok: true, change: done.change, object: { module: done.object.module, kind: done.object.kind, id: done.object.id, scope: 'space', space: done.space } });
     } catch (err) {
       if (!(err instanceof RecordsError)) throw err;
@@ -7697,7 +7728,7 @@ async function undoAgentObject(req, res, given, match) {
         throw new RecordsError(err.status === 409 ? UNDO_WHY.changed : err.message, err.status);
       }
       if (refused) throw new RecordsError(refused.error, refused.status);
-      noteActivity(found.manifest.id, `undid ${agentLabel(store.userByKey(c.agent))}'s change`, at.ctx.by, at.ctx.scopeKey);
+      noteActivity(found.manifest.id, `undid ${agentLabel(store.agentByKey(c.agent))}'s change`, at.ctx.by, at.ctx.scopeKey);
     });
     if (done.ask) agentRecordsHere().markUndone(done.ask); // an approved delete put back: its ask reads undone
     res.json({ ok: true, change: done.change, object: { module: done.object.module, kind: done.object.kind, id: done.object.id, scope: 'space', space: done.space } });
@@ -7834,11 +7865,11 @@ function agentFileChangeOut(c, who, { withSpace = false } = {}) {
   const why = agentFileUndoWhy(who, c)?.error || null;
   const undoer = c.undoneBy ? store.userByKey(c.undoneBy) : null;
   return {
-    id: c.id, change: c.change, agent: { key: c.agent, name: store.userByKey(c.agent)?.displayName ?? null },
-    space: { id: c.space, name: space?.name ?? null },
+    id: c.id, change: c.change, agent: { key: c.agent, name: store.agentByKey(c.agent)?.displayName ?? null },
+    space: { id: c.space, name: spaceNameFor(who, space) },
     object: { module: c.object.module, kind: c.object.kind, id: c.object.id, scope: 'space', space: c.space },
     moduleName: found ? modules.shownName(found.manifest) : null, title, at: isoOf(c.at),
-    text: agentChangeText(c, found, title, withSpace),
+    text: agentChangeText(c, found, title, withSpace ? spaceNameFor(who, space) : null),
     undone: Boolean(c.undoneAt), ...(c.undoneAt ? { undoneAt: isoOf(c.undoneAt) } : {}),
     ...(c.undoneBy ? { undoneBy: { key: c.undoneBy, name: undoer?.displayName ?? null } } : {}),
     undoable: !why, ...(why ? { why } : {}),
@@ -7855,7 +7886,7 @@ function undoAgentFile(req, res, given, match) {
       if (why) throw new RecordsError(why.error, why.status);
       const { r } = agentFileFor(who, c);
       takeOutLibraryFile(c.object.module, c.space, r);
-      if (visibilityOf(r) === 'everyone') noteActivity(c.object.module, `undid ${agentLabel(store.userByKey(c.agent))}'s change`, who.user.key, `space:${c.space}`);
+      if (visibilityOf(r) === 'everyone') noteActivity(c.object.module, `undid ${agentLabel(store.agentByKey(c.agent))}'s change`, who.user.key, `space:${c.space}`);
     });
     res.json({ ok: true, change: done.change, object: { module: done.object.module, kind: done.object.kind, id: done.object.id, scope: 'space', space: done.space } });
   } catch (err) {
@@ -7874,7 +7905,10 @@ function agentReviewer(user, spaceId) {
 function agentReviewReach(user, space) {
   if (agentReviewer(user, space.id)) return () => true;
   if (!user || user.agent || !userIsIn(user, space)) return null;
-  const own = new Set(store.agentsOf(user.key).map((a) => a.key));
+  // Their deleted agents' too, while a change of theirs here can be undone.
+  const gone = store.goneAgentsOf(user.key);
+  const left = gone.length ? agentRecordsHere().changesIn(space.id).map((c) => c.agent).filter((k) => gone.includes(k)) : [];
+  const own = new Set([...store.agentsOf(user.key).map((a) => a.key), ...left]);
   return own.size ? (key) => own.has(key) : null;
 }
 const AGENT_ASKS_ONLY = `Only ${word('owner', { many: true })}, the admin and this ${word('space')}'s ${word('moderator', { many: true })} answer what agents ask here.`;
@@ -8389,10 +8423,9 @@ function deleteAskTitle(a, found, who) {
   try { return String(objectSummary({ manifest: found.manifest, produce, ref }, a.object.id, value)?.title || '').slice(0, 120); } catch { return ''; }
 }
 // The ask as a person reads it: 'Claude (agent) asks to delete the task "Book the taxi" in To-do, in Lisbon 2027.'
-function deleteAskText(a, found, title, withSpace) {
+function deleteAskText(a, found, title, space) {
   const where = found ? modules.shownName(found.manifest) : `a ${word('module')}`;
-  const space = withSpace ? store.spaceById(a.space)?.name : null;
-  return `${agentLabel(store.userByKey(a.agent))} asks to delete the ${kindWord(found, a.object.kind)}${title ? ` "${title}"` : ''} in ${where}${space ? `, in ${String(space).slice(0, 80)}` : ''}.`;
+  return `${agentLabel(store.agentByKey(a.agent))} asks to delete the ${kindWord(found, a.object.kind)}${title ? ` "${title}"` : ''} in ${where}${space ? `, in ${String(space).slice(0, 80)}` : ''}.`;
 }
 // The ask on the agent's log, with no content: "Asked to delete a task in To-do".
 function deleteAskLogText(a) {
@@ -8442,12 +8475,12 @@ function deleteAskOut(a, who, { withSpace = false } = {}) {
       }
     }
   }
-  const maker = reads && stored && typeof stored.by === 'string' ? store.userByKey(stored.by) : null;
+  const maker = reads && stored && typeof stored.by === 'string' ? store.userByKey(stored.by) || store.agentByKey(stored.by) : null;
   const ref = { module: a.object.module, kind: a.object.kind, id: a.object.id, scope: 'space', space: a.space };
   const decider = a.decidedBy ? store.userByKey(a.decidedBy) : null;
   return {
-    id: a.id, ask: 'delete', agent: { key: a.agent, name: store.userByKey(a.agent)?.displayName ?? null },
-    space: { id: a.space, name: space?.name ?? null }, object: ref,
+    id: a.id, ask: 'delete', agent: { key: a.agent, name: store.agentByKey(a.agent)?.displayName ?? null },
+    space: { id: a.space, name: spaceNameFor(who, space) }, object: ref,
     moduleName: found ? modules.shownName(found.manifest) : null, kind: kindWord(found, a.object.kind), title,
     ...(maker ? { madeBy: { key: maker.key, name: maker.agent ? agentLabel(maker) : maker.displayName } } : {}),
     version: a.version, ...(a.reason ? { reason: a.reason } : {}),
@@ -8455,9 +8488,16 @@ function deleteAskOut(a, who, { withSpace = false } = {}) {
     state: a.state, at: isoOf(a.at), expiresAt: isoOf(agentRecordsHere().endsAt(a)),
     ...(a.decidedAt ? { decidedAt: isoOf(a.decidedAt) } : {}),
     ...(a.decidedBy ? { decidedBy: { key: a.decidedBy, name: decider?.displayName ?? null } } : {}),
-    text: deleteAskText(a, found, title, withSpace),
+    text: deleteAskText(a, found, title, withSpace ? spaceNameFor(who, space) : null),
     decidable: a.state === 'waiting' && !why, ...(why ? { why } : {}),
   };
+}
+// A space's name in a list an agent's person reads: its name now to someone who is in it, an owner or the admin; to anyone else, who
+// has left it, only that. Null for a space that is gone.
+function spaceNameFor(who, space) {
+  if (!space) return null;
+  const user = who?.user;
+  return user && !hasOwnerRights(user) && !spaceAccess.isMember({ key: user.key }, space) ? `${word('space', { a: true })} you left` : space.name;
 }
 const deleteAskStale = (a) => `That changed since ${plainName(store.userByKey(a.agent)?.displayName || 'the agent')} asked. Nothing was deleted.`;
 // Who may approve a delete ask of the agent `key` in `space` at all: the people with owner rights, that space's moderators
@@ -8480,7 +8520,7 @@ function tellApproversOfDeleteAsk(a, found, space) {
   try {
     const all = agentReviewersOf(space, a.agent).filter((u) => !moduleAccessAt(found, { user: u, guestSpace: null }, 'space', space, 'own').error);
     for (const u of all) {
-      const title = deleteAskText(a, found, deleteAskTitle(a, found, { user: u, guestSpace: null }), true);
+      const title = deleteAskText(a, found, deleteAskTitle(a, found, { user: u, guestSpace: null }), space.name);
       moduleHooks.announce([u.key], { title, body: 'Approve or decline it. Nothing is deleted until someone does.', href: `/?agents=${encodeURIComponent(space.id)}#ask-${encodeURIComponent(a.id)}` });
     }
   } catch (err) { console.warn('could not tell the approvers of an agent\'s delete ask:', err.message); }
@@ -8699,7 +8739,7 @@ function tellApproversOfDirectDelete(c, found, space) {
       const who = { user: u, guestSpace: null };
       if (moduleAccessAt(found, who, 'space', space, 'own').error) continue;
       const title = moduleAccessAt(found, who, 'space', space, 'read').error ? '' : agentChangeTitle(c, found);
-      moduleHooks.announce([u.key], { title: `${agentChangeText(c, found, title, true)}.`, body: `It was deleted without asking. Undo it within ${AGENT_UNDO_DAYS} days if it should stay.`, href: `/?agents=${encodeURIComponent(space.id)}#change-${encodeURIComponent(c.id)}` });
+      moduleHooks.announce([u.key], { title: `${agentChangeText(c, found, title, space.name)}.`, body: `It was deleted without asking. Undo it within ${AGENT_UNDO_DAYS} days if it should stay.`, href: `/?agents=${encodeURIComponent(space.id)}#change-${encodeURIComponent(c.id)}` });
     }
   } catch (err) { console.warn('could not tell the approvers of an agent\'s delete:', err.message); }
 }
@@ -10193,10 +10233,10 @@ function readerCanOpen(who) {
 // stays as posted.
 function chatLabelled(m) {
   if (!m || typeof m !== 'object') return m;
-  const agent = postedByAgent(m, typeof m.by === 'string' ? store.userByKey(m.by) : null); // never a guest's
+  const agent = postedByAgent(m, typeof m.by === 'string' ? store.userByKey(m.by) || store.agentByKey(m.by) : null); // never a guest's
   if (!agent && !('agent' in m) && !('onBehalfOf' in m)) return m;
   const { agent: _agent, onBehalfOf: _onBehalfOf, ...out } = m;
-  return agent ? { ...out, agent: true, ...onBehalfOfOut(store.userByKey(m.by)) } : out;
+  return agent ? { ...out, agent: true, ...onBehalfOfOut(store.agentByKey(m.by)) } : out;
 }
 // What an agent reads of a space's chat in one reply (plan-agent-access.md, "Reading Chat"): never the live stream.
 const AGENT_CHAT_PAGE = 100;
@@ -11358,7 +11398,7 @@ function aiObjectsIn(who, where) {
   return pool.filter((s) => !(s.copy && seen.has(objectKey(s.twinOf))));
 }
 const aiContext = createContextBuilder({
-  store, chatHistory, moduleLinks, policy: aiPolicy, word, agentMark, listObjects: aiObjectsIn, roleWordOf: aiRoleWord,
+  store, chatHistory, moduleLinks, policy: aiPolicy, word, agentMark: (key) => agentMark(store.agentByKey(key)), listObjects: aiObjectsIn, roleWordOf: aiRoleWord,
   guestsIn: (space) => live.people(space.id).filter((p) => p.guest).map((p) => p.name),
   // The chat part goes only to an asker who may read this chat now (chatAccess's rule: an owner, or a member with chatRead).
   canReadChat: (who, space) => Boolean(who && who.user && (hasOwnerRights(who.user) || (userIsIn(who.user, space) && store.spacePermissions(who.user.key, space.id).chatRead))),
@@ -14641,14 +14681,14 @@ function plainName(name) {
 }
 function activityNames(a) {
   const named = (key) => {
-    const u = store.userByKey(key);
+    const u = store.userByKey(key) || store.agentByKey(key);
     if (u) return nameInWords(u);
     return key === 'guest' ? word('guest', { a: true }) : 'someone';
   };
   const askerName = named(a.by);
   const carrierName = a.carriedBy ? named(a.carriedBy) : ''; // always a person: no agent has a page
   // `askerAgent` comes from the account's agent flag, never from what a name says; the names are plain text for a page to escape.
-  return { askerName, askerAgent: Boolean(store.userByKey(a.by)?.agent), ...(carrierName ? { carrierName } : {}), byName: carrierName ? `${askerName}, carried out by ${carrierName}'s page` : askerName };
+  return { askerName, askerAgent: Boolean(store.agentByKey(a.by)), ...(carrierName ? { carrierName } : {}), byName: carrierName ? `${askerName}, carried out by ${carrierName}'s page` : askerName };
 }
 app.get('/api/modules/activity', requireOwner, (_req, res) => {
   res.json({
@@ -18951,7 +18991,7 @@ const bellList = (userKey) => {
   return moduleHooks.list(userKey).filter((n) => (n.module === HOST_SOURCE || modules.enabled(n.module)) && !noticeIsSettled(n, userKey))
     .map((n) => ({ ...n, ...sourceOf(n.module, n.about) }));
 };
-// The bell's notice to the people who manage the environment (owners and the admin) when an agent's token or sign-in ends
+// The bell's notice to the people who manage the environment (owners and the admin) and to an ordinary agent's person when an agent's token or sign-in ends
 // within 7 days, and again once it has (Thomas, 2026-12-20): so the app is not found broken first. The rule and its record are
 // in module-notices.js (planTokenEnds): once per way in per point, at most once a day per agent. Looked at when a bell or Today
 // is read, at most once an hour per environment; never throws (the read it rides on goes on).
@@ -18976,7 +19016,10 @@ function noticeTokenEnds(env) {
     const people = env.store.users.filter((u) => hasOwnerRights(u)).map((u) => u.key);
     for (const n of notices) {
       const agent = agents.find((a) => a.key === n.agent);
-      hooks.announce(people, { ...moduleNotices.tokenEndText(n, agentLabel(agent)), href: `/admin#agent/${encodeURIComponent(n.agent)}`, about: { kind: 'token', agent: n.agent, wayIn: n.wayIn, point: n.point } });
+      const about = { kind: 'token', agent: n.agent, wayIn: n.wayIn, point: n.point };
+      hooks.announce(people, { ...moduleNotices.tokenEndText(n, agentLabel(agent)), href: `/admin#agent/${encodeURIComponent(n.agent)}`, about });
+      const person = personOf(agent);
+      if (person && !people.includes(person.key)) hooks.announce([person.key], { ...moduleNotices.tokenEndText(n, agentLabel(agent), { own: true }), href: '/profile', about });
     }
   } catch (err) {
     console.error(`Could not tell about an agent's token ending: ${err.message}`);
@@ -19947,7 +19990,7 @@ app.get('/api/environment', requireOwner, async (req, res) => {
     template: templateView(store, currentEnvironment()),
     plan: { name: environment.plan.name || null, modules: environment.plan.modules, members: environment.plan.members, storageBytes: environment.plan.storageBytes, aiCallsPerMonth: environment.plan.aiCallsPerMonth, calls: environment.plan.calls },
     usage: {
-      members: store.users.length,
+      members: store.memberCount(),
       storageBytes: environmentStorageBytes(env.slug, env.dataDir),
       aiCallsThisMonth: hostRegistry.aiCallsThisMonth(env.slug),
       callsNow: await liveCallCount(),

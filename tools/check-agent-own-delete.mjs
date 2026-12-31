@@ -178,17 +178,24 @@ try {
   const admin = await signIn('admin', 'admin-password-1');
   ok(await call('PATCH', '/api/settings', { cookie: admin, body: { agents: true } }), 'Agents on');
   const mia = (await call('POST', '/api/users', { cookie: admin, body: { login: 'mia', password: 'mia-password-1', displayName: 'Mia', role: 'member' } })).json.user;
-  const agentA = (await call('POST', '/api/users', { cookie: admin, body: { agent: true } })).json.user;
-  const agentB = (await call('POST', '/api/users', { cookie: admin, body: { agent: true } })).json.user;
+  // Each agent is one person's: a person's agents share their limits.
+  const agentOf = async (login) => {
+    const of = (await call('POST', '/api/users', { cookie: admin, body: { login, password: `${login}-password-1`, role: 'member' } })).json.user.key;
+    const cookie = await signIn(login, `${login}-password-1`);
+    const { key } = (await call('POST', '/api/users', { cookie, body: { agent: true } })).json.user;
+    return { key, of, token: (await call('POST', `/api/users/${key}/token`, { cookie })).json.token };
+  };
+  const agentA = await agentOf('ann');
+  const agentB = await agentOf('ben');
   // A third, for the last checks: each agent may ask for 20 changes a minute (server/agent-log.js AGENT_LIMITS).
-  const agentC = (await call('POST', '/api/users', { cookie: admin, body: { agent: true } })).json.user;
-  const camp = (await call('POST', '/api/spaces', { cookie: admin, body: { name: 'Camp', members: [agentA.key, agentB.key, agentC.key, mia.key] } })).json.space.id;
+  const agentC = await agentOf('cat');
+  const camp = (await call('POST', '/api/spaces', { cookie: admin, body: { name: 'Camp', members: [...[agentA, agentB, agentC].flatMap((a) => [a.of, a.key]), mia.key] } })).json.space.id;
   ok(await call('POST', '/api/modules/bundled/fixture-parts/install', { cookie: admin, body: {} }), 'the fixture installs', 201);
   ok(await call('PATCH', '/api/modules/fixture-parts', { cookie: admin, body: { enabled: true, allSpaces: true } }), 'the fixture on');
   const miaC = await signIn('mia', 'mia-password-1');
-  const tokenA = (await call('POST', `/api/users/${agentA.key}/token`, { cookie: admin })).json.token;
-  const tokenB = (await call('POST', `/api/users/${agentB.key}/token`, { cookie: admin })).json.token;
-  const tokenC = (await call('POST', `/api/users/${agentC.key}/token`, { cookie: admin })).json.token;
+  const tokenA = agentA.token;
+  const tokenB = agentB.token;
+  const tokenC = agentC.token;
   const ask = (action, input, token = tokenA) => call('POST', `/api/spaces/${camp}/action`, { token, body: { action: `fixture-parts:${action}`, input } });
   const data = async () => Object.fromEntries((await call('GET', `/api/modules/fixture-parts/data?scope=space&space=${camp}`, { cookie: miaC })).json.items.map((i) => [i.key, i]));
   const dataUrl = (key) => `/api/modules/fixture-parts/data/${encodeURIComponent(key)}?scope=space&space=${camp}`;

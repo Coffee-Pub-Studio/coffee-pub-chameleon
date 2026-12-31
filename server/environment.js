@@ -196,7 +196,8 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
   // Agents (plan-agent-access.md): this environment's own tokens (tokens.json) and its agents' log and limits
   // (the agent-log/ folder), so a token made here is never found in another environment.
   const tokens = new Tokens(dataDir);
-  const agentLog = new AgentLog(dataDir);
+  for (const key of store.droppedAgents || []) tokens.revoke(key); // an agent dropped at load leaves no token (store.js)
+  const agentLog = new AgentLog(dataDir, { group: (agent) => store.agentGroup(agent) });
   // Agents' asks and the undo records of their changes, both kinds (plan-agent-edit-delete.md, "The contract", 4; agent-records.json).
   const agentRecords = new AgentRecords(dataDir, { log });
 

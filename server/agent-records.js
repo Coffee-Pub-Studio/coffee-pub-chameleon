@@ -496,14 +496,10 @@ class AgentRecords {
     return count;
   }
 
-  // A deleted agent takes its asks and changes with it.
+  // A deleted agent's waiting asks end. What it changed stays for its days, to be seen and undone (plan-agent-owners.md: deleting an
+  // agent is no way to hide what it did).
   forgetAgent(agent) {
-    const n = this.asks.length + this.changes.length;
-    const gone = this.changes.filter((c) => c.agent === agent);
-    this.asks = this.asks.filter((a) => a.agent !== agent);
-    this.changes = this.changes.filter((c) => c.agent !== agent);
-    if (n !== this.asks.length + this.changes.length) this.save();
-    this.dropped(gone);
+    this.expire((a) => a.agent === agent);
   }
 }
 

@@ -17,6 +17,8 @@
  *     where it is; it works only where its person is a member who may enter; `agentsOff` stops every ordinary agent in a space;
  *     its person answers its asks and undoes its changes, only what they could do themselves, and sees nobody else's agent's;
  *     Chat, `me` and the MCP text say whose agent it is; it waits for its person to agree to the terms;
+ *   - what an owner turned off stays off; an owner's limits and the day's count are the person's; a password reset ends the tokens;
+ *   - the independent read: deleting an agent hides nothing it did; presence, names, an ex-owner's tokens, a space left, the bell;
  *   - hosted: a second environment knows nothing of the first's agents, tokens or people.
  */
 import fs from 'node:fs';
@@ -112,12 +114,14 @@ await test('AGENTS_PER_PERSON: 5 unless a whole number above 0, at most 100, wit
 });
 
 // An app's sign-in at another server, up to the approval page as `cookie` sees it: { id, view }.
-async function approvalOf(server, cookie) {
-  const app = ok(await call(server, 'POST', '/oauth/register', { body: { client_name: 'Claude', redirect_uris: ['https://app.example/cb'], token_endpoint_auth_method: 'none' } }), 'registered', 201);
-  const challenge = crypto.createHash('sha256').update(crypto.randomBytes(32).toString('base64url')).digest('base64url');
-  const r = await call(server, 'GET', `/oauth/authorize?${new URLSearchParams({ response_type: 'code', client_id: app.client_id, code_challenge: challenge, code_challenge_method: 'S256' })}`);
+async function approvalOf(server, cookie, whole = false, host = undefined) {
+  const app = ok(await call(server, 'POST', '/oauth/register', { host, body: { client_name: 'Claude', redirect_uris: ['https://app.example/cb'], token_endpoint_auth_method: 'none' } }), 'registered', 201);
+  const verifier = crypto.randomBytes(32).toString('base64url');
+  const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
+  const r = await call(server, 'GET', `/oauth/authorize?${new URLSearchParams({ response_type: 'code', client_id: app.client_id, code_challenge: challenge, code_challenge_method: 'S256' })}`, { host });
   const id = new URL(r.headers.location, 'http://x').searchParams.get('request');
-  return { id, view: ok(await call(server, 'GET', `/api/oauth/requests/${id}`, { cookie }), 'the request') };
+  const view = ok(await call(server, 'GET', `/api/oauth/requests/${id}`, { host, cookie }), 'the request');
+  return { id, view, ...(whole ? { app, verifier } : {}) };
 }
 
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'check-agent-owners-'));
@@ -335,7 +339,7 @@ try {
       refused(await as('mia', 'PATCH', `/api/users/${mine.key}`, { displayName: name }), 400, PERSON_MARK, `renamed ${name}`);
       refused(await as('admin', 'POST', '/api/users', { login: 'liar', displayName: name, password: 'liar-password-1' }), 400, PERSON_MARK, `a person named ${name}`);
       refused(await as('admin', 'PATCH', `/api/users/${K.tom}`, { displayName: name }), 400, PERSON_MARK, `a person renamed ${name}`);
-      refused(await as('admin', 'PATCH', `/api/users/${K.tom}`, { displayName: [name] }), 400, PERSON_MARK, `sent as a list: ${name}`);
+      refused(await as('admin', 'PATCH', `/api/users/${K.tom}`, { displayName: [name] }), 400, 'A name is text.', `sent as a list: ${name}`);
     }
     refused(await as('admin', 'POST', '/api/users', { login: "x(mia'sagent)", password: 'liar-password-1' }), 400, PERSON_MARK, 'by a login that would be shown');
     ok(await as('admin', 'PATCH', `/api/users/${K.mia}`, { displayName: 'James' }), 'the person renamed');
@@ -417,7 +421,9 @@ try {
     const line = 'agents: 6 agents that belong to no person here were dropped; people connect their own again.';
     assert.equal(server.out.split(line).length, 2, `said once at the start: ${server.out.slice(0, 600)}`);
     assert.ok(!/orphan0/.test(server.out), 'a count, never a key');
-    assert.ok(!/orphan0/.test(fs.readFileSync(file, 'utf8')), 'gone from the file at once, a space\'s list too');
+    const { goneAgents, ...left } = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.ok(!/orphan0/.test(JSON.stringify(left)), 'gone from the file at once, a space\'s list too');
+    assert.ok(!fs.readFileSync(path.join(single, 'tokens.json'), 'utf8').includes('orphan01'), 'and its token from tokens.json');
     C.admin = await signIn(server, 'admin', 'admin-password-1');
     const { users } = ok(await as('admin', 'GET', '/api/users'), 'users');
     assert.deepEqual(users.filter((u) => u.key.startsWith('orphan')).map((u) => u.key), []);
@@ -572,10 +578,14 @@ try {
       ok(await by('admin', 'PATCH', `/api/spaces/${camp}`, { entry: 'accounts' }), 'open to accounts');
       refused(await ag('mia', 'GET', `/api/spaces/${camp}/chat`), 404, 'no such space', 'a space she could walk into');
       ok(await by('admin', 'PATCH', `/api/spaces/${camp}`, { entry: 'invited', members: [...ok(await by('admin', 'GET', `/api/spaces/${camp}`), 'Camp').space.members, P.mia] }), 'Mia is back');
-      ok(await post('mia'), 'and so is her agent');
+      refused(await post('mia'), 404, 'no such space', 'and her agent waits for her to add it again (choice 12)');
+      ok(await by('mia', 'PATCH', `/api/users/${A.mia.key}/spaces/${camp}`, { member: true }), 'she adds it');
+      ok(await post('mia'), 'and it works again');
       ok(await by('admin', 'DELETE', `/api/spaces/${camp}/members/${P.olga}`), 'an owner taken off');
       refused(await post('olga'), 404, 'no such space', 'an owner\'s agent goes with them too');
       ok(await by('admin', 'PATCH', `/api/spaces/${camp}`, { members: [...ok(await by('admin', 'GET', `/api/spaces/${camp}`), 'Camp').space.members, P.olga] }), 'back');
+      refused(await post('olga'), 404, 'no such space', 'hers too waits to be added');
+      ok(await by('olga', 'PATCH', `/api/users/${A.olga.key}/spaces/${camp}`, { member: true }), 'added');
       ok(await by('admin', 'PATCH', `/api/spaces/${camp}`, { closed: true }), 'closed for set up');
       for (const who of ['mia', 'max', 'olga']) refused(await post(who), 404, 'no such space', `${who}'s agent while it is closed`);
       ok(await by('admin', 'PATCH', `/api/spaces/${camp}`, { closed: false }), 'open');
@@ -693,8 +703,282 @@ try {
     await srv.stop();
   });
 
+  await test('the independent read: what an agent leaves, who sees it, its name and how long it lasts', async () => {
+    const dir = path.join(base, 'review');
+    const env = { ADMIN_PASSWORD: 'admin-password-1', AGENT_SETUP: 'true', AGENT_WRITES_PER_MINUTE: '500', AGENTS_PER_PERSON: '20' };
+    let srv = await startServer(dir, env);
+    const J = { admin: await signIn(srv, 'admin', 'admin-password-1') };
+    const P = {};
+    const by = (who, method, url, body) => call(srv, method, url, { cookie: J[who], body });
+    ok(await by('admin', 'PATCH', '/api/settings', { agents: true, setupAgents: true }), 'agents on');
+    ok(await by('admin', 'POST', '/api/modules/bundled/todo/install', {}), 'To-do', 201);
+    ok(await by('admin', 'PATCH', '/api/modules/todo', { enabled: true, allSpaces: true }), 'on');
+    ok(await by('admin', 'PATCH', '/api/roles/agent', { chatRead: true, chat: true, agentDelete: true, 'module.todo.view': true, 'module.todo.edit': true }), 'the column');
+    for (const [login, name, role] of [['olga', 'Olga', 'owner'], ['ana', 'Ana', 'member'], ['bob', 'Bob', 'member'], ['mod', 'Mod', 'member']]) {
+      P[login] = ok(await by('admin', 'POST', '/api/users', { login, displayName: name, password: `${login}-password-1`, role }), login, 201).user.key;
+      J[login] = await signIn(srv, login, `${login}-password-1`);
+    }
+    const make = async (name, members) => ok(await by('admin', 'POST', '/api/spaces', { name, members }), name).space.id;
+    const camp = await make('Camp', [P.ana, P.mod]);
+    const den = await make('Den', [P.bob]);
+    ok(await by('admin', 'PATCH', `/api/users/${P.mod}/spaces/${camp}`, { permissions: { moderator: true } }), 'Mod moderates');
+    const agentOf = async (who, id, displayName) => {
+      const { key } = ok(await by(who, 'POST', '/api/users', { agent: true, ...(displayName ? { displayName } : {}) }), 'an agent', 201).user;
+      const { token } = ok(await by(who, 'POST', `/api/users/${key}/token`, {}), 'its token', 201);
+      if (id) ok(await by(who, 'PATCH', `/api/users/${key}/spaces/${id}`, { member: true }), 'added');
+      return { key, token };
+    };
+    const ag = (a, method, url, body) => call(srv, method, url, { token: a.token, body });
+    const task = async (a, title) => { const r = ok(await ag(a, 'POST', `/api/spaces/${camp}/action`, { action: 'todo:createTask', input: { title } }), title); assert.equal(r.ok, true, JSON.stringify(r)); return r.ref; };
+    const review = async (who) => ok(await by(who, 'GET', `/api/spaces/${camp}/agent-review`), `${who}'s list`);
+    const isThere = async (id) => ok(await by('admin', 'GET', `/api/modules/todo/data?scope=space&space=${camp}`), 'data').items.some((i) => i.key === `task:${id}`);
+
+    await test('deleting an agent hides nothing it did: the list, Undo, its log and its messages stay, and its asks end', async () => {
+      const a = await agentOf('ana', camp);
+      const one = await task(a, 'Evidence one');
+      const two = await task(a, 'Evidence two');
+      const three = await task(a, 'Evidence three');
+      ok(await ag(a, 'POST', `/api/spaces/${camp}/chat`, { text: 'from the agent' }), 'a message');
+      ok(await ag(a, 'POST', `/api/spaces/${camp}/delete-asks`, { object: { module: 'todo', kind: 'task', id: three.id, scope: 'space', space: camp } }), 'an ask', 202);
+      ok(await by('ana', 'DELETE', `/api/users/${a.key}`), 'Ana deletes it');
+      assert.ok(!JSON.parse(fs.readFileSync(path.join(dir, 'agent-records.json'), 'utf8')).asks.some((x) => x.agent === a.key && x.state === 'waiting'), 'its ask is not kept waiting');
+      refused(await ag(a, 'GET', '/api/agent/me'), 401, INVALID, 'its token is gone');
+      const LABEL = "Claude (Ana's agent)";
+      for (const who of ['mod', 'olga', 'ana']) {
+        const l = await review(who);
+        assert.deepEqual(l.waiting, [], 'the ask ended');
+        assert.deepEqual(l.done.filter((c) => c.agent.key === a.key).map((c) => c.title).sort(), ['Evidence one', 'Evidence three', 'Evidence two'], who);
+        assert.ok(l.done.every((c) => c.agent.name === 'Claude' && c.text.startsWith(LABEL) && c.undoable), JSON.stringify(l.done[0]));
+      }
+      const idOf = async (id) => (await review('mod')).done.find((c) => c.object.id === id).id;
+      ok(await by('mod', 'POST', `/api/spaces/${camp}/changes/${await idOf(one.id)}/undo`, {}), 'the moderator undoes one');
+      ok(await by('ana', 'POST', `/api/spaces/${camp}/changes/${await idOf(two.id)}/undo`, {}), 'Ana one');
+      assert.deepEqual([await isThere(one.id), await isThere(two.id), await isThere(three.id)], [false, false, true]);
+      const log = ok(await by('olga', 'GET', `/api/users/${a.key}/agent-log`), 'its log, for an owner');
+      assert.ok(log.entries.some((e) => e.action === 'todo:createTask'));
+      for (const who of ['ana', 'mod']) refused(await by(who, 'GET', `/api/users/${a.key}/agent-log`), 404, NOT_THERE, who);
+      for (const [m, u, b] of [['GET', ''], ['PATCH', '', { off: false }], ['POST', '/token', {}], ['GET', '/changes'], ['GET', '/asks']]) refused(await by('olga', m, `/api/users/${a.key}${u}`, b), 404, NOT_THERE, `${m} ${u}: nothing else comes back`);
+      const said = async () => ok(await by('mod', 'GET', `/api/spaces/${camp}/chat`), 'Chat').messages.find((m) => m.text === 'from the agent');
+      assert.deepEqual([(await said()).agent, (await said()).onBehalfOf], [true, { key: P.ana, name: 'Ana' }]);
+      ok(await by('admin', 'PATCH', `/api/users/${P.ana}`, { displayName: 'Anna' }), 'Ana renamed');
+      assert.equal((await said()).onBehalfOf.name, 'Anna', 'by the name she has now');
+      ok(await by('admin', 'PATCH', `/api/users/${P.ana}`, { displayName: 'Ana' }), 'and back');
+      // Over a restart, and once the person is gone too.
+      await srv.stop();
+      srv = await startServer(dir, env);
+      assert.equal((await said()).onBehalfOf.name, 'Ana', 'after a restart');
+      const zed = ok(await by('admin', 'POST', '/api/users', { login: 'zed', displayName: 'Zed', password: 'zed-password-1' }), 'Zed', 201).user.key;
+      J.zed = await signIn(srv, 'zed', 'zed-password-1');
+      ok(await by('admin', 'PATCH', `/api/spaces/${camp}`, { members: [P.ana, P.mod, zed] }), 'in Camp');
+      const z = await agentOf('zed', camp);
+      const t = await task(z, 'From Zed');
+      ok(await by('admin', 'DELETE', `/api/users/${zed}`), 'Zed deleted, his agent with him');
+      const line = (await review('mod')).done.find((c) => c.object.id === t.id);
+      assert.ok(line && line.text.startsWith("Claude (Zed's agent)"), JSON.stringify(line));
+      ok(await by('mod', 'POST', `/api/spaces/${camp}/changes/${line.id}/undo`, {}), 'undone');
+    });
+
+    await test('who is here: an ordinary agent only to someone who shares a space with it', async () => {
+      const b = await agentOf('bob', den, 'Sidekick');
+      const nowhere = await agentOf('bob', null, 'Idle');
+      const sees = async (who) => ok(await by(who, 'GET', '/api/presence'), 'presence').users.map((u) => u.key);
+      for (const who of ['ana', 'mod']) assert.ok(!(await sees(who)).some((k) => k === b.key || k === nowhere.key), who);
+      assert.ok((await sees('ana')).includes(P.bob), 'people as before');
+      assert.ok((await sees('bob')).includes(b.key), 'Bob shares Den with it');
+      assert.ok((await sees('olga')).includes(b.key), 'an owner');
+      ok(await by('admin', 'PATCH', `/api/spaces/${den}`, { members: [P.bob, b.key, P.ana] }), 'Ana joins Den');
+      assert.ok((await sees('ana')).includes(b.key), 'and sees it');
+    });
+
+    await test('names: hidden characters go, an agent mark is refused however it is written, and a name is text', async () => {
+      const rename = (displayName) => by('admin', 'PATCH', `/api/users/${P.ana}`, { displayName });
+      const bobs = (x) => `Claude ${x}`;
+      for (const name of ["(Bob's agent)\u0000", "(Bob's agent)\u2800", "(Bob's agent)\u3164", "(Bob's\u0007 agent)", "[Bob's agent]", "{Bob's agent}", "\u2768Bob's agent\u2769", "\u27eeBob's agent\u27ef", "<Bob's agent>", '(Bob\u05f3s agent)', '(Bob\u02ccs agent)', '(Bob\u055as agent)', '(Bob\u1fbds agent)', '(Bob\u201fs agent)', '(Bobs agent)', "(Bob's agent).", "(Bob's agent) \u00b7", "(Bob's agent\u0301)", "(Bob's \u00e1ge\u0301nt)", "(Bob's a\u0581ent)"].map(bobs)) {
+        refused(await rename(name), 400, PERSON_MARK, JSON.stringify(name));
+        refused(await by('ana', 'POST', '/api/users', { agent: true, displayName: name }), 400, PERSON_MARK, `an agent: ${JSON.stringify(name)}`);
+      }
+      const kept = async (name) => ok(await rename(name), JSON.stringify(name)).user.displayName;
+      assert.equal(await kept('A\u0000n\u2800a\u00ad\u{e0041} \u0007Lee'), 'Ana Lee');
+      assert.equal(await kept('Ana\nLee'), 'Ana Lee', 'a line break is a space');
+      assert.equal(await kept('Ana \u2764\ufe0f'), 'Ana \u2764\ufe0f', 'an emoji is whole');
+      assert.equal(await kept(`${'a'.repeat(39)}\u{1f600}`), 'a'.repeat(39), 'no half of a character');
+      assert.equal(await kept('\u2800\u3164'), 'ana', 'nothing to see is no name');
+      for (const bad of [{ a: 1 }, ['Ana'], 5, true]) {
+        refused(await rename(bad), 400, 'A name is text.', JSON.stringify(bad));
+        refused(await by('admin', 'PATCH', `/api/users/${P.bob}`, { displayName: bad }), 400, 'A name is text.', `by an owner: ${JSON.stringify(bad)}`);
+        refused(await by('admin', 'POST', '/api/users', { login: 'odd', displayName: bad, password: 'odd-password-1' }), 400, 'A name is text.', `a new person: ${JSON.stringify(bad)}`);
+      }
+      assert.equal(await kept('Ana'), 'Ana');
+    });
+
+    await test('an owner who becomes a member: their agents\' tokens and sign-ins last at most 90 days from then', async () => {
+      const long = await agentOf('olga', null, 'Long');
+      const year = await agentOf('olga', null, 'Year');
+      const short = await agentOf('olga', null, 'Short');
+      const life = async (who, a, expires) => { a.token = ok(await by(who, 'POST', `/api/users/${a.key}/token`, { expires }), expires, 201).token; };
+      await life('olga', long, 'never'); await life('olga', year, '1y'); await life('olga', short, '30d');
+      const s = await approvalOf(srv, J.olga, true);
+      const yes = ok(await call(srv, 'POST', `/api/oauth/requests/${s.id}/allow`, { cookie: J.olga, body: { form: s.view.form, agent: 'new', name: 'App', spaces: [], expires: 'never' } }), 'an app, for good');
+      const code = new URL(Object.values(yes).find((v) => typeof v === 'string' && v.includes('code='))).searchParams.get('code');
+      const trade = (fields) => call(srv, 'POST', '/oauth/token', { form: { client_id: s.app.client_id, ...fields } });
+      const pair = ok(await trade({ grant_type: 'authorization_code', code, redirect_uri: 'https://app.example/cb', code_verifier: s.verifier }), 'its tokens');
+      const adm = await agentOf('admin', null, 'Adm');
+      await life('admin', adm, 'never');
+      const ends = () => Object.fromEntries(JSON.parse(fs.readFileSync(path.join(dir, 'tokens.json'), 'utf8')).tokens.filter((t) => t.kind !== 'access' && !t.endedAt).map((t) => [`${t.kind === 'refresh' ? 'refresh ' : ''}${t.user}`, t.expiresAt]));
+      const before = ends();
+      ok(await by('admin', 'PATCH', `/api/users/${P.olga}`, { displayName: 'Olga' }), 'a change that is not the role');
+      assert.deepEqual(ends(), before, 'cuts nothing');
+      ok(await by('admin', 'PATCH', `/api/users/${P.olga}`, { role: 'member' }), 'Olga is a member');
+      const cut = (e) => Math.abs(Date.parse(e) - Date.now() - 90 * 86400000) < 120000;
+      const app = ok(await by('olga', 'GET', '/api/me'), 'me').user.agents.find((a) => a.name === 'App').key;
+      const check = () => {
+        const now = ends();
+        for (const k of [long.key, year.key, app, `refresh ${app}`]) assert.ok(cut(now[k]), `${k}: ${now[k]}`);
+        assert.equal(now[short.key], before[short.key], 'a shorter one is as it was');
+        assert.equal(now[adm.key], null, 'nobody else\'s');
+      };
+      check();
+      await srv.stop();
+      // Made long ago and cut now: still read at the next start.
+      const file = path.join(dir, 'tokens.json');
+      const kept = JSON.parse(fs.readFileSync(file, 'utf8'));
+      kept.tokens.find((t) => t.user === year.key).createdAt = new Date(Date.now() - 300 * 86400000).toISOString();
+      fs.writeFileSync(file, JSON.stringify(kept));
+      srv = await startServer(dir, env);
+      for (const a of [long, year, short]) ok(await ag(a, 'GET', '/api/agent/me'), 'works still, over a restart');
+      const next = ok(await trade({ grant_type: 'refresh_token', refresh_token: pair.refresh_token }), 'the app renews');
+      check();
+      assert.ok(next.access_token);
+      ok(await by('admin', 'PATCH', `/api/users/${P.olga}`, { role: 'owner' }), 'an owner again');
+      check();
+    });
+
+    await test('someone who left a space is told its old changes, never its name now', async () => {
+      const a = await agentOf('ana', camp, 'Packer');
+      const t = await task(a, 'Left behind');
+      ok(await ag(a, 'POST', `/api/spaces/${camp}/delete-asks`, { object: { module: 'todo', kind: 'task', id: t.id, scope: 'space', space: camp } }), 'an ask', 202);
+      const text = async (who) => { const all = [ok(await by(who, 'GET', `/api/users/${a.key}/changes`), 'changes').changes, ok(await by(who, 'GET', `/api/users/${a.key}/asks`), 'asks').asks]; assert.ok(all[0].length && all[1].length); return JSON.stringify(all); };
+      assert.match(await text('ana'), /in Camp/);
+      ok(await by('admin', 'DELETE', `/api/spaces/${camp}/members/${P.ana}`), 'Ana is off Camp');
+      assert.ok(!ok(await by('admin', 'GET', `/api/spaces/${camp}`), 'Camp').space.members.includes(a.key), 'and her agent with her');
+      const left = ok(await by('admin', 'PATCH', `/api/spaces/${camp}`, { members: [P.mod, a.key] }), 'a list with the agent and not Ana').space.members;
+      assert.deepEqual(left, [P.mod], 'the agent is not on it');
+      ok(await by('admin', 'PATCH', `/api/spaces/${camp}`, { name: 'Hideout' }), 'renamed');
+      const hers = await text('ana');
+      assert.ok(!/Hideout|Camp|Left behind/.test(hers) && /in a space you left/.test(hers) && /"name":"a space you left"/.test(hers), hers);
+      assert.match(await text('admin'), /in Hideout/, 'an owner reads it');
+    });
+
+    await test('the bell says a token ends soon to the agent\'s person and to owners, once each', async () => {
+      const a = await agentOf('bob', null, 'Expiring');
+      const own = await agentOf('olga', null, 'Hers');
+      await srv.stop();
+      const file = path.join(dir, 'tokens.json');
+      const kept = JSON.parse(fs.readFileSync(file, 'utf8'));
+      for (const x of [a, own]) kept.tokens.find((t) => t.user === x.key).expiresAt = new Date(Date.now() + 3 * 86400000 - 3600000).toISOString();
+      fs.writeFileSync(file, JSON.stringify(kept));
+      srv = await startServer(dir, env);
+      const told = async (who, key = a.key) => ok(await by(who, 'GET', '/api/notifications'), 'the bell').notifications.filter((x) => x.about?.kind === 'token' && x.about.agent === key);
+      for (const who of ['bob', 'olga', 'admin']) assert.deepEqual((await told(who)).map((x) => x.title), ["Expiring (Bob's agent): its token ends in 3 days"], who);
+      assert.deepEqual((await told('bob')).map((x) => [x.href, x.body]), [['/profile', 'Make a new token for it and put it in the app before then.']]);
+      assert.match((await told('olga'))[0].href, /^\/admin#agent\//);
+      for (const who of ['ana', 'mod']) assert.deepEqual(await told(who), [], who);
+      assert.deepEqual((await told('olga', own.key)).map((x) => x.href), [`/admin#agent/${own.key}`], 'an owner\'s own agent: the owners\' line, once');
+      ok(await by('bob', 'POST', `/api/users/${a.key}/token`, {}), 'a new token', 201);
+      assert.deepEqual(await told('bob'), [], 'settles it');
+    });
+    await test('what an owner turned off, only an owner turns on: its person can\'t, nor delete it to make it again', async () => {
+      const a = await agentOf('bob', den, 'Stopped');
+      const url = `/api/users/${a.key}`;
+      const off = async (who, value) => ok(await by(who, 'PATCH', url, { off: value }), `${who}: off ${value}`).user;
+      const NOT_ON = 'An owner turned this agent off. Only owners and the admin can turn it on again.';
+      const NOT_GONE = 'An owner turned this agent off. Only owners and the admin can delete it.';
+      assert.equal((await off('bob', true)).offByOwner, undefined, 'his own off');
+      await off('bob', false);
+      for (const who of ['olga', 'admin']) {
+        assert.equal((await off(who, true)).offByOwner, true);
+        assert.equal((await off('bob', true)).offByOwner, true, 'his own off on top changes nothing');
+        refused(await by('bob', 'PATCH', url, { off: false }), 403, NOT_ON, 'on');
+        refused(await by('bob', 'PATCH', url, { off: false, displayName: 'Free' }), 403, NOT_ON, 'with another change');
+        refused(await by('bob', 'DELETE', url), 403, NOT_GONE, 'deleted');
+        refused(await by('bob', 'POST', `${url}/token`, {}), 409, 'This agent is turned off. Turn it on first.', 'a new token');
+        refused(await ag(a, 'GET', '/api/agent/me'), 401, INVALID, 'its token');
+        await srv.stop(); srv = await startServer(dir, env);
+        refused(await by('bob', 'PATCH', url, { off: false }), 403, NOT_ON, 'after a restart');
+        assert.ok(ok(await by('bob', 'GET', '/api/me'), 'me').user.agents.find((x) => x.key === a.key).offByOwner, 'his page can say so');
+        assert.equal((await off(who, false)).offByOwner, undefined, 'an owner turns it on');
+        ok(await ag(a, 'GET', '/api/agent/me'), 'and it works');
+      }
+      await off('bob', true);
+      await off('bob', false);
+      const own = await agentOf('olga', null, 'Own');
+      assert.equal(ok(await by('olga', 'PATCH', `/api/users/${own.key}`, { off: true }), 'an owner\'s own').user.offByOwner, undefined);
+      await off('olga', true);
+      ok(await by('olga', 'DELETE', url), 'an owner deletes it');
+    });
+
+    await test('an owner\'s limits and the day\'s count are the person\'s: a second agent shares them, a remade one starts under them', async () => {
+      const zoe = ok(await by('admin', 'POST', '/api/users', { login: 'zoe', displayName: 'Zoe', password: 'zoe-password-1' }), 'Zoe', 201).user.key;
+      J.zoe = await signIn(srv, 'zoe', 'zoe-password-1');
+      const one = await agentOf('zoe', null);
+      const me = (a) => ag(a, 'GET', '/api/agent/me');
+      const reads = async (a) => ok(await me(a), 'me').limits.reads;
+      for (let i = 0; i < 4; i += 1) ok(await me(one), 'a read');
+      const limits = { reads: { perMinute: 9, perDay: 9 }, writes: { perMinute: 7, perDay: 7 } };
+      assert.deepEqual(ok(await by('olga', 'PATCH', `/api/users/${one.key}`, { limits }), 'an owner\'s limits').user.limits, limits);
+      const two = await agentOf('zoe', null);
+      assert.deepEqual(ok(await by('olga', 'GET', `/api/users/${two.key}`), 'the second').user.limits, limits, 'the same limits');
+      assert.deepEqual(await reads(two).then((r) => [r.perDay, r.usedToday]), [9, 5], 'and the same day');
+      await srv.stop(); srv = await startServer(dir, env);
+      assert.deepEqual(await reads(two).then((r) => [r.perDay, r.usedToday]), [9, 6], 'read back from both agents\' logs');
+      for (const a of [one, two]) ok(await by('zoe', 'DELETE', `/api/users/${a.key}`), 'both deleted');
+      const three = await agentOf('zoe', null);
+      assert.deepEqual(await reads(three).then((r) => [r.perDay, r.usedToday]), [9, 7], 'made again: nothing starts over');
+      await srv.stop(); srv = await startServer(dir, env);
+      assert.deepEqual(await reads(three).then((r) => [r.perDay, r.usedToday]), [9, 8], 'nor over a restart');
+      ok(await me(three), 'the last');
+      const over = 'The agent has done as much as it may for now.';
+      refused(await me(three), 429, over, 'the day is used up');
+      ok(await by('zoe', 'DELETE', `/api/users/${three.key}`), 'deleted');
+      const four = await agentOf('zoe', null);
+      refused(await me(four), 429, over, 'and still, by one more agent');
+      assert.equal(ok(await by('olga', 'GET', `/api/users/${four.key}/agent-log`), 'its page').usedToday.reads, 9);
+      assert.equal(ok(await by('olga', 'PATCH', `/api/users/${four.key}`, { limits: null }), 'an owner clears them').user.limits, undefined);
+      assert.equal((await reads(four)).usedToday, 10);
+      const other = await agentOf('bob', null, 'Other');
+      assert.equal((await reads(other)).perDay, 3000, 'nobody else\'s limits');
+      ok(await by('admin', 'DELETE', `/api/users/${zoe}`), 'Zoe goes');
+    });
+
+    await test('a password an owner sets for someone ends their agents\' tokens and connections, and nobody else\'s', async () => {
+      const pat = ok(await by('admin', 'POST', '/api/users', { login: 'pat', displayName: 'Pat', password: 'pat-password-1' }), 'Pat', 201).user.key;
+      J.pat = await signIn(srv, 'pat', 'pat-password-1');
+      const a = await agentOf('pat', null);
+      const other = await agentOf('bob', null, 'Bystander');
+      const s = await approvalOf(srv, J.pat, true);
+      const yes = ok(await call(srv, 'POST', `/api/oauth/requests/${s.id}/allow`, { cookie: J.pat, body: { form: s.view.form, agent: 'new', name: 'App', spaces: [] } }), 'an app');
+      const code = new URL(Object.values(yes).find((v) => typeof v === 'string' && v.includes('code='))).searchParams.get('code');
+      const trade = (fields) => call(srv, 'POST', '/oauth/token', { form: { client_id: s.app.client_id, ...fields } });
+      const pair = ok(await trade({ grant_type: 'authorization_code', code, redirect_uri: 'https://app.example/cb', code_verifier: s.verifier }), 'its tokens');
+      const app = { token: pair.access_token };
+      const uses = (x) => (x === app ? ag(x, 'POST', '/mcp', { jsonrpc: '2.0', id: 1, method: 'ping' }) : ag(x, 'GET', '/api/agent/me'));
+      ok(await by('olga', 'PATCH', `/api/users/${pat}`, { displayName: 'Patty' }), 'a change that is not the password');
+      for (const x of [a, app]) ok(await uses(x), 'ends nothing');
+      ok(await by('olga', 'PATCH', `/api/users/${pat}`, { password: 'pat-password-2' }), 'a new password');
+      for (const x of [a, app]) assert.equal((await uses(x)).status, 401, 'ended');
+      assert.equal((await trade({ grant_type: 'refresh_token', refresh_token: pair.refresh_token })).status, 400, 'nor does the app renew');
+      ok(await ag(other, 'GET', '/api/agent/me'), 'someone else\'s goes on');
+      J.pat = await signIn(srv, 'pat', 'pat-password-2');
+      const mine = ok(await by('pat', 'GET', '/api/me'), 'me').user.agents;
+      assert.deepEqual(mine.map((x) => [x.name, x.off, x.connected]), [['Claude', false, false], ['App', false, false]], 'the agents are there, not connected');
+      const { token } = ok(await by('pat', 'POST', `/api/users/${a.key}/token`, {}), 'a new token', 201);
+      ok(await ag({ token }, 'GET', '/api/agent/me'), 'works');
+    });
+    await srv.stop();
+  });
+
   await test('hosted: another environment knows nothing of the agent, its token or its person', async () => {
-    const hosted = await startServer(path.join(base, 'hosted'), { BASE_DOMAIN: 'localhost', ADMIN_LOGIN: 'boss', ADMIN_PASSWORD: 'host-password-1' });
+    const hosted = await startServer(path.join(base, 'hosted'), { BASE_DOMAIN: 'localhost', ADMIN_LOGIN: 'boss', ADMIN_PASSWORD: 'host-password-1', AGENT_SETUP: 'true' });
     const boss = await signIn(hosted, 'boss', 'host-password-1', 'admin');
     const H = {};
     for (const slug of ['acme', 'beta']) {
@@ -718,6 +1002,25 @@ try {
     for (let i = 1; i < 5; i += 1) ok(await call(hosted, 'POST', '/api/users', { host: 'acme', cookie: H.acme.mia, body: { agent: true } }), `agent ${i + 1}`, 201);
     refused(await call(hosted, 'POST', '/api/users', { host: 'acme', cookie: H.acme.mia, body: { agent: true } }), 409, TOO_MANY, 'a sixth');
     ok(await call(hosted, 'POST', '/api/users', { host: 'beta', cookie: H.beta.mia, body: { agent: true } }), 'beta counts its own', 201);
+    // The plan's limit on members: an ordinary agent takes no seat, a set-up agent does.
+    const plan = async (seats) => ok(await call(hosted, 'PATCH', '/api/host/environments/beta', { host: 'admin', cookie: boss, body: { plan: { members: seats } } }), 'the plan');
+    const used = async () => ok(await call(hosted, 'GET', '/api/environment', { host: 'beta', cookie: H.beta.owner }), 'usage').usage.members;
+    const seats = await used();
+    await plan(seats);
+    const beta = (who, method, url, body) => call(hosted, method, url, { host: 'beta', cookie: H.beta[who], body });
+    ok(await beta('mia', 'POST', '/api/users', { agent: true }), 'an agent at the limit', 201);
+    const s = await approvalOf(hosted, H.beta.mia, true, 'beta');
+    ok(await beta('mia', 'POST', `/api/oauth/requests/${s.id}/allow`, { form: s.view.form, agent: 'new', spaces: [] }), 'and by the approval page');
+    assert.equal(await used(), seats, 'not counted');
+    const full = `This environment is at its limit of ${seats} members.`;
+    refused(await beta('owner', 'POST', '/api/users', { login: 'late', password: 'late-password-1' }), 403, full, 'one more person');
+    ok(await call(hosted, 'PATCH', '/api/settings', { host: 'beta', cookie: H.beta.owner, body: { setupAgents: true } }), 'set-up agents');
+    refused(await beta('owner', 'POST', '/api/users', { agent: true, kind: 'setup' }), 403, full, 'a set-up agent');
+    await plan(seats + 1);
+    ok(await beta('owner', 'POST', '/api/users', { login: 'late', password: 'late-password-1' }), 'a seat for a person', 201);
+    await plan(seats + 2);
+    ok(await beta('owner', 'POST', '/api/users', { agent: true, kind: 'setup' }), 'a seat for a set-up agent', 201);
+    assert.equal(await used(), seats + 2, 'which counts');
     await hosted.stop();
   });
 } catch (err) {

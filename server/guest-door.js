@@ -101,7 +101,7 @@ const nameKey = (value) => String(value || '').normalize('NFKC').toLowerCase().r
 
 // Letters that pass for Latin ones, from Cyrillic, Greek and full-width forms, folded to the Latin letter.
 const LOOKALIKES = Object.fromEntries([
-  ...'а:a в:b е:e к:k м:m н:h о:o р:p с:c т:t у:y х:x і:i ј:j ѕ:s ү:y һ:h ԁ:d ԛ:q ԝ:w ο:o ν:v α:a ρ:p ι:i κ:k τ:t υ:u χ:x ϲ:c'.split(' ').map((p) => [...p]).map((a) => [a[0], a[2]]),
+  ...'ց:g ᴀ:a ɢ:g ᴇ:e ɴ:n ᴛ:t ꜱ:s а:a в:b е:e к:k м:m н:h о:o р:p с:c т:t у:y х:x і:i ј:j ѕ:s ү:y һ:h ԁ:d ԛ:q ԝ:w ο:o ν:v α:a ρ:p ι:i κ:k τ:t υ:u χ:x ϲ:c'.split(' ').map((p) => [...p]).map((a) => [a[0], a[2]]),
 ].concat([['ı', 'i'], ['ɑ', 'a'], ['ɡ', 'g'], ['ո', 'n']]));
 // A name compared with another for lookalikes: NFKC (full-width becomes plain), lowercase, lookalikes folded.
 const nameSkeleton = (value) => [...nameKey(value)].map((c) => LOOKALIKES[c] || c).join('');
@@ -115,12 +115,16 @@ const mixesScripts = (value) => {
 // round brackets. A typed name that already ends in the mark (the word or "guest", any case) is taken without it, so the
 // mark is never doubled.
 const escapeRe = (text) => String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const INVISIBLE = /[\u200B-\u200F\u2060\uFEFF\u202A-\u202E\u2066-\u2069\u061C]/g;
+// Text as a name may hold it: a line break or a tab is a space; control, format, private and lone half characters, and every one
+// that draws nothing (zero-width marks, the blank Braille cell, the Hangul fillers) are taken out. An emoji keeps the mark that
+// makes it one (U+FE0F after it).
+const HIDDEN = /(?!\uFE0F)[\p{Cc}\p{Cf}\p{Co}\p{Cs}\p{Default_Ignorable_Code_Point}\u2800\uFFFC]|(?<![\p{Extended_Pictographic}#*0-9])\uFE0F/gu;
+const stripHidden = (value) => String(value ?? '').replace(/[\t\r\n\u2028\u2029]+/gu, ' ').replace(HIDDEN, '');
 const markPattern = (word) => new RegExp(`\\(\\s*(?:guest|${escapeRe(word || 'guest')})\\s*\\)\\s*$`, 'iu');
 const guestMark = (word) => { const w = String(word || 'guest'); return `(${w.charAt(0).toUpperCase()}${w.slice(1)})`; };
 // A name read the way a person sees it: invisible and direction characters gone, full-width forms made plain
 // (NFKC: "（Ｇｕｅｓｔ）" reads as "(Guest)").
-const seen = (name) => String(name || '').replace(INVISIBLE, '').normalize('NFKC');
+const seen = (name) => stripHidden(name || '').normalize('NFKC');
 // True when `name` ends in the guest mark, as a person may not be called (a member's display name).
 const endsWithGuestMark = (name, word) => markPattern(word).test(seen(name).trim());
 // The words a person's name may not carry, so nobody's name reads as an agent's or as the activity list's own sentence
@@ -128,13 +132,16 @@ const endsWithGuestMark = (name, word) => markPattern(word).test(seen(name).trim
 // lookalike letters folded (Cyrillic 'а' for 'a') and any whitespace as one space.
 // "(set-up agent)" too, the set-up agent's mark (plan-admin-agent.md, decision 2).
 // "(Thomas's agent)" too, an ordinary agent's mark, whoever it names (plan-agent-owners.md, choice 20).
-const agentMarkAtEnd = /\(\s*(?:set\s*-?\s*up\s+)?agent\s*\)\s*$/u;
-const personsAgentAtEnd = /\(.*'\s*s?\s*agent\s*\)\s*$/u;
-const setupMarkAtEnd = /\(\s*set\s*-?\s*up\s+agent\s*\)\s*$/u;
+// A mark reads as one in any brackets, with any accents, and with dots, dashes or signs after it. A person's agent mark reads the
+// same without its apostrophe ("(Bobs agent)"), so a word that ends in s before "agent" is refused too ("(sales agent)").
+const agentMarkAtEnd = /\(\s*(?:set[^\p{L}\p{N}]*up[^\p{L}\p{N}]+)?agent[^\p{L}\p{N}]*\)[^\p{L}\p{N}]*$/u;
+const personsAgentAtEnd = /\(.*[s'][^\p{L}\p{N}]*agent[^\p{L}\p{N}]*\)[^\p{L}\p{N}]*$/u;
+const setupMarkAtEnd = /\(\s*set[^\p{L}\p{N}]*up[^\p{L}\p{N}]+agent[^\p{L}\p{N}]*\)[^\p{L}\p{N}]*$/u;
 const carriedWords = /carried\s+out\s+by/u;
 // Every mark that reads as an apostrophe, as a plain one: before NFKC, which would take some of them apart.
-const APOSTROPHES = /[\u0060\u00B4\u02B9\u02BB-\u02BD\u02C8\u02CA\u02CB\u2018-\u201B\u2032\u2035\uA78B\uA78C\uFF07\uFF40]/gu;
-const sees = (name) => nameSkeleton(seen(String(name || '').replace(/\p{Default_Ignorable_Code_Point}/gu, '').replace(APOSTROPHES, "'")).replace(/\s+/gu, ' '));
+const APOSTROPHES = /[\u0060\u00B4\u02B9\u02BB-\u02BF\u02C8\u02CA-\u02CC\u02EE\u0384\u055A\u05F3\u07F4\u07F5\u1FBD\u1FBF\u1FEF\u1FFD\u1FFE\u2018-\u201B\u2032\u2035\u275B\u275C\uA78B\uA78C\uFF07\uFF40]/gu;
+const plainMarks = (text) => text.normalize('NFD').replace(/\p{M}+/gu, '').replace(/[<\p{Ps}\p{Pi}]/gu, '(').replace(/[>\p{Pe}\p{Pf}]/gu, ')');
+const sees = (name) => nameSkeleton(plainMarks(seen(stripHidden(name || '').replace(APOSTROPHES, "'"))).replace(/\s+/gu, ' '));
 const endsWithPersonsAgentMark = (name) => personsAgentAtEnd.test(sees(name).trim());
 const endsWithAgentMark = (name) => agentMarkAtEnd.test(sees(name).trim()) || endsWithPersonsAgentMark(name);
 const endsWithSetupMark = (name) => setupMarkAtEnd.test(sees(name).trim());
@@ -142,7 +149,7 @@ const hasCarriedWords = (name) => carriedWords.test(sees(name));
 // The typed name without any guest mark on its end (in any bracket form: the mark holds no other bracket, so the last
 // opening one starts it).
 function stripGuestMark(typed, word) {
-  let out = String(typed || '').replace(INVISIBLE, '').trim();
+  let out = stripHidden(typed || '').trim();
   for (let i = 0; i < 5 && endsWithGuestMark(out, word); i += 1) {
     const open = Math.max(out.lastIndexOf('('), out.lastIndexOf('\uFF08'), out.lastIndexOf('\uFE59'));
     if (open < 0) break;
@@ -153,4 +160,4 @@ function stripGuestMark(typed, word) {
 // The name as kept and shown everywhere: the typed name and the mark once.
 const markedGuestName = (typed, word) => `${stripGuestMark(typed, word)} ${guestMark(word)}`;
 
-module.exports = { endsWithAgentMark, endsWithPersonsAgentMark, endsWithSetupMark, hasCarriedWords, endsWithGuestMark, stripGuestMark, markedGuestName, guestMark, nameSkeleton, mixesScripts, COOKIE, ACTIVE_MS, WINDOW_MS, GUEST_ID_RE, whole, readLimits, issue, read, GuestRegister, NewSessionLimiter, nameKey };
+module.exports = { endsWithAgentMark, endsWithPersonsAgentMark, endsWithSetupMark, hasCarriedWords, endsWithGuestMark, stripGuestMark, markedGuestName, guestMark, nameSkeleton, stripHidden, mixesScripts, COOKIE, ACTIVE_MS, WINDOW_MS, GUEST_ID_RE, whole, readLimits, issue, read, GuestRegister, NewSessionLimiter, nameKey };

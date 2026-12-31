@@ -253,15 +253,17 @@ try {
   const person = async (login, displayName) => (await call('POST', '/api/users', { cookie: admin, body: { login, password: `${login}-password-1`, displayName, role: 'member' } })).json.user;
   const mia = await person('mia', 'Mia');
   const max = await person('max', 'Max');
-  const newAgent = async () => (await call('POST', '/api/users', { cookie: admin, body: { agent: true } })).json.user;
+  const newAgent = async (cookie = admin) => ({ ...(await call('POST', '/api/users', { cookie, body: { agent: true } })).json.user, cookie });
+  // An agent of someone else's (`of`): a person's agents share their limits, and each of these spends its own.
+  const agentOfTheirs = async (login) => { const { key: of } = await person(login, login); return { ...(await newAgent(await signIn(login, `${login}-password-1`))), of }; };
   const agent = await newAgent();
-  const other = await newAgent();
-  const hammer = await newAgent();
-  const probe = await newAgent();
-  const late = await newAgent();
-  const agents = [agent.key, other.key, hammer.key, late.key, probe.key];
+  const other = await agentOfTheirs('oth');
+  const hammer = await agentOfTheirs('ham');
+  const probe = await agentOfTheirs('pro');
+  const late = await agentOfTheirs('lat');
+  const agents = [agent.key, ...[other, hammer, late, probe].flatMap((a) => [a.of, a.key])];
   const camp = (await call('POST', '/api/spaces', { cookie: admin, body: { name: 'Camp', members: [...agents, mia.key, max.key] } })).json.space.id;
-  const fort = (await call('POST', '/api/spaces', { cookie: admin, body: { name: 'Fort', members: [agent.key, probe.key, mia.key, max.key] } })).json.space.id;
+  const fort = (await call('POST', '/api/spaces', { cookie: admin, body: { name: 'Fort', members: [agent.key, probe.of, probe.key, mia.key, max.key] } })).json.space.id;
   const away = (await call('POST', '/api/spaces', { cookie: admin, body: { name: 'Away', members: [mia.key] } })).json.space.id;
   // The bundled modules, then each with a delete action as an upload of the next version (step 8 declares them for real).
   const DELETES = {
@@ -285,7 +287,7 @@ try {
     assert.equal(up.json.module.enabled, true, `${id} stays on`);
   }
   ok(await call('PATCH', `/api/users/${max.key}/spaces/${camp}`, { cookie: admin, body: { permissions: { moderator: true } } }), 'Max moderates Camp');
-  const tokenOf = async (a) => ({ token: (await call('POST', `/api/users/${a.key}/token`, { cookie: admin })).json.token });
+  const tokenOf = async (a) => ({ token: (await call('POST', `/api/users/${a.key}/token`, { cookie: a.cookie })).json.token });
   const T = await tokenOf(agent);
   const T2 = await tokenOf(other);
   const T3 = await tokenOf(hammer);
@@ -544,13 +546,13 @@ try {
     ok(a, 'an ask', 202);
     const list = (await call('GET', `/api/users/${other.key}/asks`, { cookie: admin })).json.asks;
     const mine = list.find((x) => x.id === a.json.ask.id);
-    assert.equal(mine.text, `Claude 2 (admin's agent) asks to delete the task "Mend the fence" in To-do, in Camp.`);
+    assert.equal(mine.text, `Claude (oth's agent) asks to delete the task "Mend the fence" in To-do, in Camp.`);
     assert.equal(mine.ask, 'delete');
     assert.ok(list.some((x) => x.state === 'declined'), 'answered ones stay on the list');
     const r = await answer(maxC, a.json.ask.id, { decision: 'approve', version: mine.version });
     ok(r, 'Max approves');
     assert.equal((await data('todo'))['task:t4'], undefined, 'deleted');
-    assert.equal((await review(maxC)).json.done[0].text, `Claude 2 (admin's agent) deleted the task "Mend the fence" in To-do`);
+    assert.equal((await review(maxC)).json.done[0].text, `Claude (oth's agent) deleted the task "Mend the fence" in To-do`);
   });
 
   await test('a space closed for set up: no ask, and an approval waits until it is open again', async () => {
@@ -577,7 +579,7 @@ try {
     ok(b, 'another', 202);
     const version = (await data('todo'))['task:t6'].version;
     ok(await column({ agentDelete: false }), 'the row is unticked');
-    refused(await answer(admin, a.json.ask.id, { decision: 'approve', version }), 409, "Claude 5 (admin's agent) may no longer ask to delete that.", 'approving without the agent\'s right');
+    refused(await answer(admin, a.json.ask.id, { decision: 'approve', version }), 409, "Claude (lat's agent) may no longer ask to delete that.", 'approving without the agent\'s right');
     assert.ok((await data('todo'))['task:t6'], 'nothing was deleted');
     ok(await column({ agentDelete: true }), 'ticked again');
     refused(await answer(admin, a.json.ask.id, { decision: 'approve', version }), 409, 'That ask has run out.', 'it ended');

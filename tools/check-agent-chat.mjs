@@ -168,12 +168,15 @@ try {
   const miaC = await signIn(server, 'mia', 'mia-password-1');
   const claudeC = await signIn(server, 'claude', 'claude-password-1');
   const chat = (id = S1) => `/api/spaces/${id}/chat`;
-  // Another agent in Camp, with its own token (Send chat messages is the Agent column's, the same for every agent).
+  // Another agent in Camp, with its own token and a person of its own, as a person's agents share their limits (Send chat messages is the Agent column's, the same for every agent).
   const poster = async (name) => {
-    const w = (await call(server, 'POST', '/api/users', { cookie: admin, body: { agent: true, displayName: name } })).json.user;
+    const login = name.toLowerCase();
+    const person = (await call(server, 'POST', '/api/users', { cookie: admin, body: { login, password: `${login}-password-1`, role: 'owner' } })).json.user;
+    const cookie = await signIn(server, login, `${login}-password-1`);
+    const w = (await call(server, 'POST', '/api/users', { cookie, body: { agent: true, displayName: name } })).json.user;
     const sp = (await call(server, 'GET', `/api/spaces/${S1}`, { cookie: admin })).json.space;
-    ok(await call(server, 'PATCH', `/api/spaces/${S1}`, { cookie: admin, body: { members: [...sp.members, w.key] } }), `${name} joins`);
-    return { key: w.key, token: (await call(server, 'POST', `/api/users/${w.key}/token`, { cookie: admin })).json.token };
+    ok(await call(server, 'PATCH', `/api/spaces/${S1}`, { cookie: admin, body: { members: [...sp.members, person.key, w.key] } }), `${name} joins`);
+    return { key: w.key, token: (await call(server, 'POST', `/api/users/${w.key}/token`, { cookie })).json.token };
   };
   const agentColumn = (body, cookie = admin) => call(server, 'PATCH', '/api/roles/agent', { cookie, body });
 
@@ -510,7 +513,7 @@ try {
     const builder = createContextBuilder({
       store: { userByKey: (k) => accounts[k] || null }, chatHistory: history, moduleLinks: { from: () => [], to: () => [] },
       policy: { sees: () => ({ chat: true }), secrets: () => [], redact: (t) => t, admit: () => ({ ok: false }) },
-      word: (w) => w, listObjects: () => [], agentMark: (a) => (a ? 'Mia\'s agent' : 'agent'), roleWordOf: () => 'member', guestsIn: () => [], serverZone: () => 'UTC',
+      word: (w) => w, listObjects: () => [], agentMark: (key) => (key !== 'gone1234' ? 'Mia\'s agent' : 'agent'), roleWordOf: () => 'member', guestsIn: () => [], serverZone: () => 'UTC',
       phaseRule: require(path.join(ROOT, 'public', 'phases.js')), phaseStates: () => ({ measure: 'dates', phases: [] }), canReadChat: () => true,
     });
     const built = builder.build({ user: { key: 'askr1234', displayName: 'Asker' } }, { id: 'sp1', name: 'Camp', members: [], phases: [] }, {

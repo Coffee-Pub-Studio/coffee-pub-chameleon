@@ -36,7 +36,7 @@ const { applyCallPatch, resolveCall } = require('./call-settings');
 const { cleanAgreed, hasAgreed } = require('./agreements');
 const welcomeNoteLib = require('./welcome-note');
 const { pickedColor, tonesOf } = require('./tints');
-const { endsWithGuestMark, endsWithAgentMark, endsWithPersonsAgentMark, endsWithSetupMark, hasCarriedWords, nameSkeleton } = require('./guest-door');
+const { endsWithGuestMark, endsWithAgentMark, endsWithPersonsAgentMark, endsWithSetupMark, hasCarriedWords, nameSkeleton, stripHidden } = require('./guest-door');
 const { AGENT_ONLY_PERMISSIONS, AGENT_BUILT_IN, AGENT_DEFAULTS, SETUP_BUILT_IN, SETUP_DEFAULTS } = require('./agent-routes');
 const { cleanAgentLimits } = require('./agent-log');
 const { cleanAddress: cleanEmailAddress } = require('./mail');
@@ -795,9 +795,19 @@ function agentsWithTheirPerson(users, stored) {
 }
 
 const DISPLAY_NAME_MAX = 40;
-// A person's display name as kept: hidden zero-width and text-direction characters removed, then cleaned and cut to 40.
+// A person's display name as kept: control characters and those that draw nothing removed (stripHidden), then cleaned and cut
+// to 40, never through the middle of a character.
 function cleanDisplayName(value) {
-  return cleanText(String(value ?? '').replace(/[\u200B-\u200F\u2060\uFEFF\u202A-\u202E\u2066-\u2069\u061C]/g, ''), DISPLAY_NAME_MAX);
+  return cleanText(stripHidden(value), DISPLAY_NAME_MAX).replace(/\p{Cs}/gu, '').trim();
+}
+// The agents that are gone, newest last (Store#removeUser): { key, name, kind?, onBehalfOf?, personName?, at }, so what an agent
+// changed and wrote in Chat still says whose it was. The newest GONE_AGENTS_MAX are kept.
+const GONE_AGENTS_MAX = 500;
+function cleanGoneAgent(g) {
+  const name = g && typeof g === 'object' ? cleanDisplayName(g.name) : '';
+  if (!name || typeof g.key !== 'string' || !/^[a-z0-9]{4,16}$/.test(g.key) || !Number.isFinite(Date.parse(g.at))) return null;
+  const person = typeof g.onBehalfOf === 'string' && /^[a-z0-9]{4,16}$/.test(g.onBehalfOf) ? { onBehalfOf: g.onBehalfOf, personName: cleanDisplayName(g.personName) || 'someone' } : {};
+  return { key: g.key, name, ...(g.kind === 'setup' ? { kind: 'setup' } : person), at: new Date(g.at).toISOString() };
 }
 
 function cleanLogin(value) {
@@ -917,6 +927,7 @@ class Store {
       // (pruneAsides), so a list from before a restart is swept on the first presence poll that finds it empty.
       asides: Array.isArray(raw.asides) ? raw.asides.map((a) => this.sanitizeAside(a)).filter(Boolean) : [],
       invites: Array.isArray(raw.invites) ? raw.invites.map((i) => this.sanitizeInvite(i)).filter(Boolean) : [],
+      goneAgents: (Array.isArray(raw.goneAgents) ? raw.goneAgents.map(cleanGoneAgent).filter(Boolean) : []).slice(-GONE_AGENTS_MAX),
       // The old Lobby's one-time write has run here (showOldLobby).
       ...(raw.lobbyShown === true ? { lobbyShown: true } : {}),
     };
@@ -992,6 +1003,7 @@ class Store {
     // done and said once.
     const droppedKeys = new Set((Array.isArray(raw.users) ? raw.users : []).filter((u) => u && typeof u === 'object' && u.agent === true && !u.hostAdmin && !data.users.some((x) => x.key === u.key)).map((u) => u.key));
     const agentsDropped = droppedKeys.size > 0;
+    this.droppedAgents = [...droppedKeys]; // their tokens are ended by the environment's build (environment.js)
     if (agentsDropped) for (const space of data.spaces) space.members = space.members.filter((k) => !droppedKeys.has(k));
     // A host admin's stand-in stored with a sign-in of its own (dropped by sanitizeUser) is written back without it.
     const standInSignIn = Array.isArray(raw.users) && raw.users.some((u) => u && typeof u === 'object' && u.hostAdmin && (u.passwordHash || u.linkToken || u.mfa));
@@ -1183,9 +1195,10 @@ class Store {
       // An agent account, and whether its owner turned it off (its token answers 401 while it is); left off for a person.
       // `kind: "setup"` marks a set-up agent (plan-admin-agent.md, decision 1), chosen when it is made and never changed;
       // absent for the ordinary agent and for every person. `onBehalfOf`: the key of the ordinary agent's person.
-      // `limits`: the agent's own numbers (plan-agent-limits.md), only those set and each a whole number up to the code's
-      // bound; left off while it follows the server's default, and never on a person's record.
-      ...(agent ? { agent: true, ...(u.kind === 'setup' ? { kind: 'setup' } : { onBehalfOf: u.onBehalfOf }), ...(u.off === true ? { off: true } : {}), ...(cleanAgentLimits(u.limits) ? { limits: cleanAgentLimits(u.limits) } : {}) } : {}),
+      // `offByOwner`: an owner turned someone else's agent off, so only an owner turns it on. `limits`: a set-up agent's own
+      // numbers (plan-agent-limits.md), only those set and each a whole number up to the code's bound; left off while it
+      // follows the server's default. An ordinary agent's are its person's `agentLimits`, for all their agents.
+      ...(agent ? { agent: true, ...(u.kind === 'setup' ? { kind: 'setup' } : { onBehalfOf: u.onBehalfOf }), ...(u.off === true ? { off: true } : {}), ...(u.off === true && u.offByOwner === true && u.kind !== 'setup' ? { offByOwner: true } : {}), ...(u.kind === 'setup' && cleanAgentLimits(u.limits) ? { limits: cleanAgentLimits(u.limits) } : {}) } : cleanAgentLimits(u.agentLimits) ? { agentLimits: cleanAgentLimits(u.agentLimits) } : {}),
       images,
       spaces,
       player: {}, // borders and the plate are server-wide now; older per-user values are dropped
@@ -2275,6 +2288,7 @@ class Store {
   // A member is never called by the guest mark ("Anna (Guest)"), so no one can pass as a guest, or a guest as them.
   // Checked on the name as it will be kept (cleaned and cut to 40 first), so a long name or a hidden character can't hide the mark.
   checkDisplayName(displayName) {
+    if (displayName !== undefined && displayName !== null && typeof displayName !== 'string') throw new StoreError('A name is text.');
     if (typeof displayName === 'string' && endsWithGuestMark(cleanDisplayName(displayName), this.word('guest'))) throw new StoreError(`A name can't end in (${this.word('guest')}).`);
     // Nor in "(agent)", which only an agent's account is shown with, nor with the activity list's own words in it.
     if (typeof displayName === 'string' && endsWithSetupMark(cleanDisplayName(displayName))) throw new StoreError("A name can't end in (set-up agent).");
@@ -2288,6 +2302,7 @@ class Store {
     if (!cleaned) throw new StoreError('username is required');
     if (role !== undefined && !hostAdmin && !ASSIGNABLE_ROLES.includes(role)) throw new StoreError('role must be owner or member');
     if (this.userByLogin(cleaned)) throw new StoreError('that username is taken');
+    this.checkDisplayName(displayName);
     this.checkDisplayName(cleanDisplayName(displayName) || cleaned); // the name as it will be kept, the login when none is sent
     const user = this.sanitizeUser({
       key: this.newKey(),
@@ -2336,6 +2351,31 @@ class Store {
     return key ? this.data.users.filter((u) => u.agent && u.onBehalfOf === key) : [];
   }
 
+  // The accounts that take a member's seat in the environment's plan: everyone but the ordinary agents, who come with their person.
+  memberCount() {
+    return this.data.users.filter((u) => !u.agent || u.kind === 'setup').length;
+  }
+
+  // The agent with `key`, as { key, displayName, agent: true, kind?, onBehalfOf?, personName? }: its account, or once that is gone
+  // what is kept of it (`gone: true`); null for anyone else.
+  agentByKey(key) {
+    const user = typeof key === 'string' ? this.userByKey(key) : null;
+    if (user) return user.agent ? user : null;
+    const g = this.data.goneAgents.find((x) => x.key === key);
+    return g ? { ...g, displayName: g.name, agent: true, gone: true } : null;
+  }
+
+  // The keys of `person`'s deleted agents.
+  goneAgentsOf(person) {
+    return this.data.goneAgents.filter((g) => g.onBehalfOf === person).map((g) => g.key);
+  }
+
+  // The members a space may have, of `keys`: an ordinary agent only while its person is one (plan-agent-owners.md, choice 12), so
+  // an agent goes with its person and is added again by them.
+  withAgentsPeople(keys) {
+    return keys.filter((k) => { const person = this.userByKey(k)?.onBehalfOf; return !person || keys.includes(person); });
+  }
+
   // `name` for an agent of `person`, with the next free number when another of their agents (never `except`, the one being
   // renamed) is called that already, however it is spelled: "Claude", "Claude 2", "Claude 3" (plan-agent-owners.md, choice 20).
   freeAgentName(person, name, except = null) {
@@ -2349,26 +2389,42 @@ class Store {
     }
   }
 
-  // Turns an agent off (its token answers 401) or on again. Only an agent.
-  setAgentOff(key, off) {
+  // Turns an agent off (its token answers 401) or on again. Only an agent. `byOwner`: an owner did it to someone else's, which
+  // stays so (`offByOwner`) until it is turned on.
+  setAgentOff(key, off, { byOwner = false } = {}) {
     const user = this.userByKey(key);
     if (!user) throw new StoreError('no such user', 404);
     if (!user.agent) throw new StoreError('Only an agent can be turned off.');
     if (typeof off !== 'boolean') throw new StoreError('off is true or false');
     if (off) user.off = true;
-    else delete user.off;
+    else { delete user.off; delete user.offByOwner; }
+    if (off && byOwner && user.kind !== 'setup') user.offByOwner = true;
     this.save();
     return user;
   }
 
-  // An agent's own limits (plan-agent-limits.md): `limits` as changeAgentLimits worked it out (null: back to the default).
+  // Whose limits and day an agent's calls count in, { key, agents }: its person's, with every agent of theirs, the deleted ones
+  // too, so a new agent never starts afresh; a set-up agent's its own.
+  agentGroup(key) {
+    const person = this.agentByKey(key)?.onBehalfOf;
+    return person ? { key: person, agents: [...new Set([key, ...this.agentsOf(person).map((a) => a.key), ...this.goneAgentsOf(person)])] } : { key, agents: [key] };
+  }
+
+  // The limits an owner set that hold for this agent, or null: its person's, or a set-up agent's own.
+  agentLimitsOf(agent) {
+    return (agent?.kind === 'setup' ? agent.limits : this.userByKey(agent?.onBehalfOf)?.agentLimits) || null;
+  }
+
+  // An agent's limits (plan-agent-limits.md), kept with its person for all their agents: `limits` as changeAgentLimits worked it out (null: back to the default).
   setAgentLimits(key, limits) {
     const user = this.userByKey(key);
     if (!user) throw new StoreError('no such user', 404);
     if (!user.agent) throw new StoreError('Only an agent has limits.');
     const kept = cleanAgentLimits(limits);
-    if (kept) user.limits = kept;
-    else delete user.limits;
+    const holder = user.kind === 'setup' ? user : this.userByKey(user.onBehalfOf);
+    const field = user.kind === 'setup' ? 'limits' : 'agentLimits';
+    if (kept) holder[field] = kept;
+    else delete holder[field];
     this.save();
     return user;
   }
@@ -2398,6 +2454,7 @@ class Store {
       draft.login = cleaned;
     }
     if (patch.displayName !== undefined) {
+      this.checkDisplayName(patch.displayName);
       const name = cleanDisplayName(patch.displayName) || draft.login;
       this.checkDisplayName(name);
       draft.displayName = user.onBehalfOf ? this.freeAgentName(user.onBehalfOf, name, key) : name;
@@ -2732,6 +2789,11 @@ class Store {
     if (!user) throw new StoreError('no such user', 404);
     if (user.role === 'admin' && !user.hostAdmin) throw new StoreError("this account is the server's admin, so it can't be removed here");
     for (const agent of this.agentsOf(key)) this.removeUser(agent.key); // a person's agents go with them (plan-agent-owners.md)
+    if (user.agent) {
+      const person = this.userByKey(user.onBehalfOf);
+      const gone = cleanGoneAgent({ key, name: user.displayName, kind: user.kind, onBehalfOf: person?.key, personName: person?.displayName, at: new Date().toISOString() });
+      if (gone) this.data.goneAgents = [...this.data.goneAgents, gone].slice(-GONE_AGENTS_MAX);
+    } else for (const g of this.data.goneAgents) if (g.onBehalfOf === key) g.personName = user.displayName; // agents gone before them
     this.data.users = this.data.users.filter((u) => u.key !== key);
     for (const space of this.data.spaces) space.members = space.members.filter((k) => k !== key);
     for (const aside of this.data.asides) aside.members = aside.members.filter((k) => k !== key);
@@ -2845,6 +2907,7 @@ class Store {
     if (own) space.tabsFrom = workspaceFingerprint(own.workspace); // what it was set from, to tell when its template's workspace changes
     space.members = space.members.filter((k) => this.userByKey(k));
     if (creator && this.userByKey(creator) && !this.userByKey(creator).hostAdmin && !space.members.includes(creator)) space.members.push(creator);
+    space.members = this.withAgentsPeople(space.members);
     this.data.spaces.push(space);
     this.save();
     return this.spaceById(id);
@@ -3023,7 +3086,7 @@ class Store {
     }
     if (patch.members !== undefined) {
       if (!Array.isArray(patch.members)) throw new StoreError('members must be a list of user keys');
-      draft.members = [...new Set(patch.members.filter((k) => typeof k === 'string' && this.userByKey(k)))];
+      draft.members = this.withAgentsPeople([...new Set(patch.members.filter((k) => typeof k === 'string' && this.userByKey(k)))]);
     }
     if (patch.entry !== undefined) {
       if (!['invited', 'accounts', 'guests'].includes(patch.entry)) throw new StoreError('that is not a choice for who can enter');
@@ -3676,10 +3739,10 @@ class Store {
     const space = this.data.spaces.find((r) => r.id === spaceId);
     if (!space) throw new StoreError(`no such ${this.word('space')}`, 404);
     if (!space.members.includes(key)) throw new StoreError(`not in that ${this.word('space')}`, 404);
-    space.members = space.members.filter((k) => k !== key);
+    const before = space.members;
+    space.members = this.withAgentsPeople(space.members.filter((k) => k !== key)); // their agents there go with them
     // Their address for this space and how they came in and their ticks there end with their membership; their pictures there stay.
-    const user = this.userByKey(key);
-    if (user) this.endMembership(user, spaceId);
+    for (const k of before) if (!space.members.includes(k) && this.userByKey(k)) this.endMembership(this.userByKey(k), spaceId);
     this.save();
     return this.spaceById(spaceId);
   }

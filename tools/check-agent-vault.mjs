@@ -212,12 +212,16 @@ try {
   const S3 = await space('Shut', [K('mia')]);
   ok(await call(server, 'PATCH', `/api/users/${K('mod')}/spaces/${S1}`, { cookie: admin, body: { permissions: { moderator: true } } }), 'mod moderates Bug Squash');
   const makeAgent = async (name, spaces) => {
-    const agent = (await call(server, 'POST', '/api/users', { cookie: admin, body: { agent: true, displayName: name } })).json.user;
+    // Each agent is one person's: a person's agents share their limits.
+    const mine = `of${name.toLowerCase()}`;
+    const of = (await call(server, 'POST', '/api/users', { cookie: admin, body: { login: mine, password: 'member-password-1', role: 'member' } })).json.user.key;
+    const cookie = await login(mine, 'member-password-1');
+    const agent = (await call(server, 'POST', '/api/users', { cookie, body: { agent: true, displayName: name } })).json.user;
     for (const id of spaces) {
       const sp = (await call(server, 'GET', `/api/spaces/${id}`, { cookie: admin })).json.space;
-      ok(await call(server, 'PATCH', `/api/spaces/${id}`, { cookie: admin, body: { members: [...sp.members, agent.key] } }), `${name} joins`);
+      ok(await call(server, 'PATCH', `/api/spaces/${id}`, { cookie: admin, body: { members: [...sp.members, of, agent.key] } }), `${name} joins`);
     }
-    const token = (await call(server, 'POST', `/api/users/${agent.key}/token`, { cookie: admin })).json.token;
+    const token = (await call(server, 'POST', `/api/users/${agent.key}/token`, { cookie })).json.token;
     return { key: agent.key, token };
   };
   const A = await makeAgent('Claude', [S1, S3]);
@@ -379,7 +383,7 @@ try {
     const line = review.done.find((l) => l.object.id === first.id);
     assert.ok(line, 'the moderator sees the line');
     assert.deepEqual([line.change, line.title, line.moduleName, line.undoable, line.agent.key], ['added', 'sketch.png', 'Vault', true, A.key]);
-    assert.equal(line.text, `Claude (admin's agent) added a file "sketch.png" in Vault`);
+    assert.equal(line.text, `Claude (ofclaude's agent) added a file "sketch.png" in Vault`);
     assert.ok(!review.done.some((l) => l.object.id === hidden.id), 'a file hidden from the moderator is not listed for them');
     const hiddenLine = (await call(server, 'GET', `/api/spaces/${S1}/agent-review`, { cookie: people.olga.cookie })).json.done.find((l) => l.object.id === hidden.id);
     assert.ok(hiddenLine && hiddenLine.undoable, 'an owner sees it');

@@ -299,12 +299,15 @@ function matchRoute(rawPath, patterns) {
 const safeModule = (id, isInstalled) => (typeof id === 'string' && MODULE_RE.test(id) && isInstalled(id) ? id : null);
 
 class AgentLog {
-  constructor(dataDir, { now = Date.now } = {}) {
+  // `group(agent)`: { key, agents } -- whose day an agent's calls count in, and every agent whose log is that day (a person's
+  // agents share one, the deleted ones too, plan-agent-owners.md). Left out: each agent has its own.
+  constructor(dataDir, { now = Date.now, group = (agent) => ({ key: agent, agents: [agent] }) } = {}) {
     this.dir = path.join(dataDir, 'agent-log');
+    this.group = group;
     this.now = now;
-    this.minute = new Map(); // "<agent>|<kind>" -> call times in the last minute
+    this.minute = new Map(); // "<agent or its person>|<kind>" -> call times in the last minute
     this.today = dayOf(this.now());
-    this.counts = new Map(); // agent key -> { read, write } today, read from its file the first time it is asked
+    this.counts = new Map(); // an agent's key, or its person's -> { read, write } today, read from the files the first time it is asked
     this.noted = new Map(); // "<agent>|<status>" -> when its last note was written
     this.lastAt = 0;
     this.prune();
@@ -338,11 +341,11 @@ class AgentLog {
 
   // What `agent` has used today, read from its file the first time it is asked for today.
   countsOf(agent) {
-    let c = this.counts.get(agent);
+    const { key, agents } = this.group(agent);
+    let c = this.counts.get(key);
     if (c) return c;
     c = { read: 0, write: 0, made: 0, changes: 0, files: 0, fileBytes: 0 };
-    const folder = this.folderOf(agent);
-    if (folder) {
+    for (const folder of agents.map((a) => this.folderOf(a)).filter(Boolean)) {
       for (const l of folder.read(this.today)) {
         if (dayOf(Date.parse(l.at)) !== this.today) continue;
         if (KINDS.includes(l.kind) && l.status !== 429) c[l.kind] += 1;
@@ -352,7 +355,7 @@ class AgentLog {
         if (change && l.status === 200 && !SETUP_ASK_CHANGES.includes(change) && change !== DELETE_ASK_CHANGE) c[change === 'made' ? 'made' : 'changes'] += 1;
       }
     }
-    this.counts.set(agent, c);
+    this.counts.set(key, c);
     return c;
   }
 
@@ -367,7 +370,7 @@ class AgentLog {
       const midnight = Date.parse(`${this.today}T00:00:00.000Z`) + 86400000;
       return { ok: false, retrySeconds: Math.max(1, Math.ceil((midnight - now) / 1000)) };
     }
-    const key = `${agent}|${kind}`;
+    const key = `${this.group(agent).key}|${kind}`;
     const recent = (this.minute.get(key) || []).filter((t) => now - t < 60000);
     if (recent.length >= limit.perMinute) {
       this.minute.set(key, recent);
@@ -406,7 +409,7 @@ class AgentLog {
       done: (kept) => {
         if (settled) return;
         settled = true;
-        if (this.counts.get(agent) !== c) return; // the day rolled over: today's counts are read afresh
+        if (this.countsOf(agent) !== c) return; // the day rolled over: today's counts are read afresh
         if (Number.isSafeInteger(kept) && kept >= 0) c.fileBytes += kept - bytes;
         else { c.files -= 1; c.fileBytes -= bytes; }
       },
