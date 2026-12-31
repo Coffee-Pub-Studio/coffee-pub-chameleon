@@ -322,11 +322,12 @@ export function createReview({ api = brandApi, say = null, hour12 = () => true, 
 
 // --- a space's Agents view ----------------------------------------------------------------------------------------------------------
 // One entry in the top bar's right zone, beside Set up (the nav registry; no bar of its own): "Agents", with the count of asks
-// waiting here on it. It shows to this space's approvers while an agent has asked something here or changed something here in the
+// waiting here on it. It shows to this space's approvers, and to a person with agents of
+// their own (the server gives them only those), while an agent has asked something here or changed something here in the
 // last days (GET /api/spaces/:id/agent-review), and opens the view: Waiting for you, then What it changed, in one dialog (the
 // object picker's shell: 560px, full screen on a phone). Closed with Close or Escape; a click outside does nothing.
 // `space()` is the space the page is in (or null); `mayReview()` whether this person approves there (owners, the admin, its
-// moderators). Returns { refresh(), open(askId?, changeId?), forget() }.
+// moderators, and anyone for their own agents). Returns { refresh(), open(askId?, changeId?), forget() }.
 export function mountSpaceReview({ nav, api = brandApi, word = brandWord, hour12 = () => true, space, mayReview, doc = document }) {
   let state = null; // { space, waiting, done, days } for the space shown
   let view = null; // { dlg, waitingList, doneList, ... } while open

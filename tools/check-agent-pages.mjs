@@ -30,7 +30,8 @@
  *     rewritten, the panel on a set-up agent's page too, none for a member or a space's moderator (the server's 403); 1280 and 390 wide;
  *   - a member has no Manage page and the server refuses them the agent's token and log (403);
  *   - a script-looking name, route, action, address, message and space name is drawn as text: no element is made, nothing runs;
- *   - a space's Set up, Members: the agent is there as "<name> (<person>'s agent)" with no moderator tick, and adds like a member;
+ *   - a space's Set up, People: the agent is not among the members but under Agents in this space, as "<name> (<person>'s agent)", with no
+ *     moderator tick, and Take off takes it out of the space;
  *   - at 390 wide: nothing scrolls sideways and the buttons on the agent's page and in the token dialog are at least 44 px tall
  *     (by their box or a hit area), and the page reads the same way.
  * `--shots=<dir>`: also writes pictures (the Users tab, the agent's page, the token dialog; dark, and light for the page and the dialog).
@@ -160,7 +161,7 @@ async function main() {
     const waitDialog = (tab, on, ms) => waitForPage(tab, async () => (await dialogOpen(tab)) === on, { timeoutMs: ms, soft: true }).then(Boolean); // tools/lib/page-wait.mjs, 30 s
     const wide = (tab) => tab.eval(`document.documentElement.scrollWidth - document.documentElement.clientWidth`);
     // The tallest of a control's box and its enlarged hit area (a transparent ::after), as check-phone-targets measures it.
-    const hit = (tab, sel) => tab.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return 0; const b = e.getBoundingClientRect(); const a = getComputedStyle(e, '::after'); const h = a.content !== 'none' && a.position === 'absolute' ? parseFloat(a.height) || 0 : 0; return Math.max(b.height, h); })()`);
+    const hit = (tab, sel) => tab.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return 0; const b = e.getBoundingClientRect(); const cut = getComputedStyle(e).overflow !== 'visible'; const grown = ['::before', '::after'].map((w) => { const a = getComputedStyle(e, w); return !cut && a.content !== 'none' && a.position === 'absolute' ? parseFloat(a.height) || 0 : 0; }); return Math.max(b.height, ...grown); })()`);
     // A click after the control is brought to the middle of the window: nearest would leave it under the top bar's tabs.
     const press = async (tab, sel) => { await tab.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (e) e.scrollIntoView({ block: 'center' }); })()`); await sleep(100); await tab.click(sel); };
     const pwn = (tab) => tab.eval(`window.__pwn === undefined ? 0 : 1`);
@@ -393,19 +394,19 @@ async function main() {
     expect(await waitText(tab, '[data-agent-title]', "Claude (admin's agent)"), 'Save name did not change the title');
     expect((await call('admin', 'GET', `/api/users/${agent.key}`)).json.user.displayName === 'Claude', 'Save name did not save on the server');
 
-    // The row in the list.
+    // The chip on its person's row (an ordinary agent has no row of its own).
     await press(tab, '[data-agent="back"]');
     await tab.waitFor('#users-main:not([hidden])');
-    const row = await tab.eval(`(() => { const c = document.querySelector('#users .user-card[data-key="${agent.key}"]'); if (!c) return null; const vis = (s) => { const e = c.querySelector(s); return !!e && !e.hidden && e.getClientRects().length > 0; }; const open = c.querySelector('[data-action="edit"]'); return { name: c.querySelector('[data-name]').textContent, mute: vis('[data-action="mute"]'), kick: vis('[data-action="kick"]'), mfa: vis('[data-mfa]'), feed: vis('[data-feed]'), feedOff: vis('[data-action="feed-off"]'), open: open.textContent, href: open.getAttribute('href'), text: c.textContent }; })()`);
-    expect(row && row.name === "Claude (admin's agent)", `the agent's row reads "${row && row.name}"`);
-    expect(row && !row.mute && !row.kick && !row.mfa && !row.feed && !row.feedOff, 'the agent row has a call, two-step or feed control');
-    expect(row && row.open === 'Open' && row.href === `#agent/${agent.key}`, `the agent row's link is "${row && row.open}" to ${row && row.href}, not Open to its page`);
-    expect(row && !/password|personal link|moderator/i.test(row.text), 'the agent row mentions a password, a personal link or a moderator');
-    expect(await tab.eval(`document.querySelectorAll('#users .user-card:not([data-key="${agent.key}"]) [data-action="edit"]')[0].textContent`) === 'Edit profile', 'a person\'s row no longer says Edit profile');
+    const chip = await tab.eval(`(() => { const c = document.querySelector('[data-agent-chip="${agent.key}"]'); if (!c) return null; return { words: c.textContent.trim(), href: c.getAttribute('href'), tag: c.tagName, holder: c.closest('.user-card').dataset.key, tip: c.dataset.tip, buttons: c.querySelectorAll('button').length }; })()`);
+    expect(chip && chip.words === 'Claude, not connected', `the agent's chip reads "${chip && chip.words}"`);
+    expect(chip && chip.holder === agent.onBehalfOf.key, "the agent's chip is not on its person's row");
+    expect(chip && chip.tag === 'A' && chip.href === `#agent/${agent.key}` && chip.tip === "Open Claude (admin's agent)", `the agent's chip goes to ${chip && chip.href} and says ${chip && chip.tip}, not its page`);
+    expect(chip && !chip.buttons && await tab.eval(`!document.querySelector('#users .user-card[data-key="${agent.key}"]')`), 'the agent still has a row, or its chip has a control (a call, two-step, a feed)');
+    expect(await tab.eval(`[...document.querySelectorAll('#users .user-card [data-action="edit"]')].every((e) => e.textContent === 'Edit profile')`), 'a person\'s row no longer says Edit profile');
     await shot(tab, 'users-1280-dark');
-    await tab.click(`#users .user-card[data-key="${agent.key}"] [data-action="edit"]`);
+    await tab.click(`[data-agent-chip="${agent.key}"]`);
     await tab.waitFor('#agent-page:not([hidden])');
-    expect(await tab.eval(`location.hash`) === `#agent/${agent.key}`, 'Open did not go to the agent page');
+    expect(await tab.eval(`location.hash`) === `#agent/${agent.key}`, 'the chip did not go to the agent page');
 
     // Seed the log: a space it works in, and older lines (a previous day), some of them hostile.
     expect((await call('admin', 'PATCH', `/api/spaces/${space.id}`, { members: ['mia', agent.onBehalfOf.key, agent.key] })).status === 200, 'could not add the agent to the space');
@@ -453,7 +454,7 @@ async function main() {
       await call('admin', 'PATCH', `/api/spaces/${space.id}`, { members: ['mia'] });
       await go(tab, `/admin#agent/${agent.key}`);
       await tab.waitFor('[data-agent="make"]');
-      expect(await waitText(tab, '[data-agent-spaces]', "Not in any space yet. Add it under a space's Set up, then Members."), `the page says "${await text(tab, '[data-agent-spaces]')}" for an agent in no space`);
+      expect(await waitText(tab, '[data-agent-spaces]', "Not in any space yet. Tick one under Works in on this agent's page."), `the page says "${await text(tab, '[data-agent-spaces]')}" for an agent in no space`);
       await shot(tab, 'agent-page-no-space-1280-dark');
       await call('admin', 'PATCH', `/api/spaces/${space.id}`, { members: ['mia', agent.onBehalfOf.key, agent.key] });
       expect(await waitText(tab, '[data-agent-spaces]', `In 1 space: ${SPACE_NAME}`), 'the page did not follow the agent being added to a space');
@@ -597,7 +598,7 @@ async function main() {
       const roles = (await call('admin', 'GET', '/api/roles')).json;
       expect(roles.columns.join() === 'owner,moderator,member,guest,agent', `the server's columns are ${roles.columns}`);
       const neverAgent = new Set(roles.never.agent);
-      const SENTENCE = "For objects, an agent deletes only where you tick Delete without asking, and only what it made; anything else waits for a person's approval. With Ask to delete ticked it may ask, and nothing goes until an owner, the admin or that space's moderator approves each one. Tags are separate. With \"Rename, recolour and delete a space's tags\" ticked, an agent changes and deletes tags at once, and a deleted tag can't be brought back. It never clears a module, changes roles, makes tokens or other agents, changes this environment's settings or billing, uses the host console, works outside its own spaces, or becomes a moderator, owner or admin.";
+      const SENTENCE = "For objects, an agent deletes only where you tick Delete without asking, and only what it made; anything else waits for a person's approval. With Ask to delete ticked it may ask, and nothing goes until an owner, the admin or that space's moderator approves each one. Tags are separate. With \"Rename, recolour and delete a space's tags\" ticked, an agent changes and deletes tags at once, and a deleted tag can't be brought back. It never clears a module, changes roles, makes tokens or other agents, changes this environment's settings or billing, uses the host console, works outside its own spaces, or becomes a moderator, owner or admin. An agent also can't do what the person it belongs to can't.";
       for (const [width, mode] of [[1280, 'dark'], [390, 'dark']]) {
         const t = await open(width, mode, 'admin');
         await go(t, '/admin#roles');
@@ -684,26 +685,27 @@ async function main() {
     expect(!(await dialogOpen(tab)), 'a dialog opened while the agent is off');
     await press(tab, '[data-agent="back"]');
     await tab.waitFor('#users-main:not([hidden])');
-    expect(!(await hiddenOf(tab, `#users .user-card[data-key="${agent.key}"] [data-off]`)), 'the row does not say the agent is off');
-    await tab.click(`#users .user-card[data-key="${agent.key}"] [data-action="edit"]`);
+    expect(await waitText(tab, `[data-agent-chip="${agent.key}"] .sdk-chip-label`, 'Claude, off'), 'the chip does not say the agent is off');
+    await tab.click(`[data-agent-chip="${agent.key}"]`);
     await tab.waitFor('#agent-page:not([hidden])');
     await press(tab, '[data-agent="off"]');
     expect(await waitText(tab, '[data-agent="off"]', 'Turn off') && await text(tab, '[data-agent-state]') === 'On', 'Turn on did not turn it on');
     expect((await call('admin', 'GET', `/api/users/${agent.key}`)).json.user.off === false, 'Turn on did not turn the agent on on the server');
 
-    // Set up, Members (before the delete): whose agent it is, no moderator tick, adds like a member.
+    // Set up, People (before the delete): whose agent it is, no moderator tick, and Take off.
     {
       const t = await open(1280, 'dark', 'admin');
       await go(t, `/?setup=${encodeURIComponent(space.id)}#members`);
-      await t.waitFor(`[data-member="${agent.key}"]`);
-      const m = await t.eval(`(() => { const sw = document.querySelector('[data-member="${agent.key}"]'); const row = sw.closest('label'); return { label: row.querySelector('.sdk-choice-label').textContent, on: sw.checked, moderator: /moderator/i.test(document.querySelector('#setup-members').textContent), ticks: document.querySelectorAll('#setup-members input:not([data-member])').length }; })()`);
-      expect(m.label === "Claude (admin's agent)", `the member row reads "${m.label}"`);
-      expect(m.on && !m.moderator && m.ticks === 0, 'the agent row has a moderator tick, or is not on as the server has it');
-      await t.click(`[data-member="${agent.key}"]`);
-      await t.click('#setup-save');
+      await t.waitFor(`#setup-agents [data-agent="${agent.key}"]`);
+      const m = await t.eval(`(() => { const row = document.querySelector('#setup-agents [data-agent="${agent.key}"]'); return { label: row.querySelector('strong').textContent, among: Boolean(document.querySelector('[data-member="${agent.key}"]')), moderator: /moderator/i.test(document.querySelector('#setup-members').textContent + row.textContent), ticks: row.querySelectorAll('input').length }; })()`);
+      expect(m.label === "Claude (admin's agent)", `the agent's line reads "${m.label}"`);
+      expect(!m.among && !m.moderator && m.ticks === 0, 'the agent is among the members, or has a moderator tick');
+      await t.click(`#setup-agents [data-agent="${agent.key}"] button`);
+      await t.waitFor('dialog[open] [data-ok]');
+      await t.click('dialog[open] [data-ok]');
       await sleep(1200);
       const members = (await call('admin', 'GET', `/api/spaces/${space.id}`)).json.space.members || [];
-      expect(!members.includes(agent.key), 'switching the agent off in Set up and saving did not take it out of the space');
+      expect(!members.includes(agent.key), 'Take off in Set up did not take it out of the space');
       await shot(t, 'setup-members-1280-dark', false);
       expect(t.problems.length === 0, `Set up: ${t.problems.join('; ')}`);
       await t.close();
@@ -787,9 +789,9 @@ async function main() {
       await t.key('Escape');
       expect(await waitDialog(t, false), '390: Escape did not close the token dialog');
       await go(t, '/admin#users');
-      await t.waitFor(`#users .user-card[data-key="${agent.key}"]`);
+      await t.waitFor(`[data-agent-chip="${agent.key}"]`);
       expect(await wide(t) <= 1, '390: the Users tab scrolls sideways');
-      expect(await hit(t, `#users .user-card[data-key="${agent.key}"] [data-action="edit"]`) >= 43.5, '390: the agent row\'s Open is under 44 px tall');
+      expect(await hit(t, `[data-agent-chip="${agent.key}"]`) >= 43.5, '390: the agent\'s chip is under 44 px tall');
       expect(await hit(t, '#add-agent-toggle') >= 43.5, '390: Add an agent is under 44 px tall');
       await shot(t, 'users-390-dark');
       expect(t.problems.length === 0, `390: ${t.problems.join('; ')}`);
@@ -807,7 +809,7 @@ async function main() {
     expect(await waitDialog(tab, false), 'the Delete question did not close');
     await tab.waitFor('#users-main:not([hidden])');
     expect(await tab.eval(`location.hash`) === '#users', `after Delete the address is ${await tab.eval('location.hash')}`);
-    expect(await tab.eval(`!document.querySelector('#users .user-card[data-key="${agent.key}"]')`), 'the deleted agent is still in the list');
+    expect(await tab.eval(`!document.querySelector('[data-agent-chip="${agent.key}"], #users .user-card[data-key="${agent.key}"]')`), 'the deleted agent is still in the list');
     expect((await call('admin', 'GET', `/api/users/${agent.key}`)).status === 404, 'Delete did not delete the agent on the server');
     expect(tab.problems.length === 0, `Manage: ${tab.problems.join('; ')}`);
     await tab.close();
@@ -924,8 +926,9 @@ async function main() {
       expect(new RegExp(`^Works for 30 days, until ${DATE}\\.$`).test(st.line) && st.warnHidden && !/NaN|Invalid/.test(st.line), `a 30-day token reads ${JSON.stringify(st)}`);
       expect(st.nextHidden && st.next.length === 0 && /^Not connected yet$/.test(st.live), `a 30-day token shows steps or a wrong live line: ${JSON.stringify(st)}`);
       await go(t, '/admin#users');
-      await waitText(t, `[data-key="${ag.key}"] [data-name]`, "'s agent)");
-      expect(await hiddenOf(t, `[data-key="${ag.key}"] [data-token-end]`), 'a 30-day token\'s Users row shows a token status');
+      await t.waitFor(`[data-agent-chip="${ag.key}"]`);
+      const chipOf = () => t.eval(`(() => { const c = document.querySelector('[data-agent-chip="${ag.key}"]'); return { words: c.querySelector('.sdk-chip-label').textContent, tone: c.dataset.tone || '' }; })()`);
+      expect(/, has a token$/.test((await chipOf()).words), `a 30-day token's chip shows a token status: ${JSON.stringify(await chipOf())}`);
       await t.close();
       // Stored tokens with an end in 3 days, then one that has passed.
       const restartWith = async (createdAt, expiresAt) => {
@@ -950,8 +953,9 @@ async function main() {
       expect(await t.eval(`(() => { const w = document.querySelector('[data-agent-ending]'); const b = document.querySelector('[data-agent="make"]'); return w.closest('.panel') === b.closest('.panel') && !!(w.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING); })()`), 'the warning is not in the Token section above the Make a new token button');
       await shot(t, 'agent-page-token-ends-soon-1280-dark');
       await go(t, '/admin#users');
-      expect(await waitText(t, `[data-key="${ag.key}"] [data-token-end]`, 'Token ends in 3 days'), 'the Users row does not say "Token ends in 3 days"');
-      expect(await t.eval(`document.querySelector('[data-key="${ag.key}"] [data-token-end]').dataset.tone`) === 'warn', 'the "Token ends in 3 days" status is not in the warn tone');
+      await t.waitFor(`[data-agent-chip="${ag.key}"]`);
+      let ends = await t.eval(`(() => { const c = document.querySelector('[data-agent-chip="${ag.key}"]'); return { words: c.querySelector('.sdk-chip-label').textContent, tone: c.dataset.tone || '' }; })()`);
+      expect(ends.words.endsWith(', token ends in 3 days') && ends.tone === 'warn', `the chip does not say "token ends in 3 days" in the warn tone: ${JSON.stringify(ends)}`);
       await t.close();
       await restartWith(new Date(NOW - 30 * DAY).toISOString(), new Date(NOW - 3600000).toISOString());
       t = await open(1280, 'dark', 'admin', exp);
@@ -963,8 +967,9 @@ async function main() {
       // The live line never says Connected once the token has ended (Thomas, 2026-12-20: it said "Connected, 2 hours ago").
       expect(st.live === 'Not connected: the token ended', `an ended token's live line reads "${st.live}"`);
       await go(t, '/admin#users');
-      expect(await waitText(t, `[data-key="${ag.key}"] [data-token-end]`, 'Token ended'), 'the Users row does not say "Token ended"');
-      expect(await t.eval(`document.querySelector('[data-key="${ag.key}"] [data-token-end]').dataset.tone`) === 'danger', 'the "Token ended" status is not in the danger tone');
+      await t.waitFor(`[data-agent-chip="${ag.key}"]`);
+      ends = await t.eval(`(() => { const c = document.querySelector('[data-agent-chip="${ag.key}"]'); return { words: c.querySelector('.sdk-chip-label').textContent, tone: c.dataset.tone || '' }; })()`);
+      expect(ends.words.endsWith(', token ended') && ends.tone === 'danger', `the chip does not say "token ended" in the danger tone: ${JSON.stringify(ends)}`);
       await shot(t, 'agent-page-token-ended-1280-dark');
       expect(t.problems.length === 0, `lifetime block: ${t.problems.join('; ')}`);
       await t.close();
@@ -1008,7 +1013,7 @@ async function main() {
         const panel = (title) => [...document.querySelectorAll('#agent-page .panel')].find((p) => (p.querySelector('h2') || {}).textContent === title);
         const shown = (title) => { const p = panel(title); return !!p && !p.hidden && p.getClientRects().length > 0; };
         return {
-          waiting: shown('Waiting for you'), undo: shown('What it changed'), can: shown('What it can do'), chat: shown('Chat'),
+          waiting: shown('Waiting for you'), undo: shown('What it changed'), can: vis('#agent-page [data-agent-setup]'), ordinary: vis('#agent-page [data-agent-ordinary]'),
           asks: [...document.querySelectorAll('[data-agent-ask]')].map((li) => ({ text: li.querySelector('.agent-ask-what > span').textContent, buttons: [...li.querySelectorAll('button')].map((b) => b.textContent) })),
           changes: [...document.querySelectorAll('[data-agent-change]')].map((li) => ({ text: li.querySelector('.agent-change-text').textContent, undo: !!li.querySelector('[data-agent-undo]') && !li.querySelector('[data-agent-undo]').disabled })),
           limits: [...document.querySelectorAll('[data-agent-limits] li')].map((l) => l.textContent),
@@ -1017,7 +1022,7 @@ async function main() {
           steps: document.querySelectorAll('[data-agent-connect] .agent-steps')[0].children.length,
         };
       })()`);
-      expect(view.waiting && view.undo && view.can && !view.chat, `the set-up agent's panels are ${JSON.stringify({ w: view.waiting, u: view.undo, c: view.can, chat: view.chat })}`);
+      expect(view.waiting && view.undo && view.can && !view.ordinary, `the set-up agent's panels are ${JSON.stringify({ w: view.waiting, u: view.undo, c: view.can, ordinary: view.ordinary })}`);
       expect(view.asks.length === 1 && view.asks[0].buttons.join() === 'Approve,Decline', `waiting reads ${JSON.stringify(view.asks)}`);
       expect(view.asks[0].text === (await listed())[0].text && /asks to add Mia to Lisbon 2027\./.test(view.asks[0].text), `the ask reads "${view.asks[0].text}"`);
       expect(view.changes.length === 5 && view.changes.every((c) => c.undo), `the changes are ${JSON.stringify(view.changes)}`);

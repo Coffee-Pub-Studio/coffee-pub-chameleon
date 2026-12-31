@@ -162,11 +162,12 @@ test('the Set up panel: Save and Cancel are the panel\'s bar, not the top bar\'s
   assert.match(setup, /discardWords: 'Discard your changes\?',/, 'the panel asks host.ui.editor\'s question');
   assert.match(setup, /if \(event\.key !== 'Escape' \|\| event\.defaultPrevented \|\| !state\) return;\n\s*event\.preventDefault\(\);\n\s*event\.stopPropagation\(\);\n\s*state\.bar\.requestCancel\(\);/, 'Escape: the bar answers (Keep on the Delete question first, else Cancel, which asks when dirty)');
   assert.match(space, /setupTool\.addEventListener\('click', \(\) => \(settingUp \? spaceSetup\.cancel\(\) : enterSetup\(\{ tab: '' \}\)\)\);/, 'the pressed Set up button is Cancel too, asking when dirty');
-  // Every field is a draft: the panel sends nothing but from Save, Delete, and the invite, guest link, Approve or Deny and Copy one of mine actions.
+  // Every field is a draft: the panel sends nothing but from Save, Delete, and the invite, guest link, Approve or Deny, Copy one of mine and an agent's Take off.
   const sends = [...setup.matchAll(/api\('(PATCH|PUT|POST|DELETE)', `([^`]*)`/g)].map((m) => `${m[1]} ${m[2]}`);
   assert.deepEqual(sends.sort(), [
     'DELETE /api/spaces/${encodeURIComponent(space.id)}',
     'DELETE /api/spaces/${encodeURIComponent(space.id)}/image',
+    'DELETE /api/spaces/${encodeURIComponent(space.id)}/members/${encodeURIComponent(a.key)}',
     'DELETE /api/spaces/${id}/guest-link',
     'PATCH /api/spaces/${encodeURIComponent(space.id)}',
     'PATCH /api/spaces/${encodeURIComponent(space.id)}',
@@ -179,7 +180,7 @@ test('the Set up panel: Save and Cancel are the panel\'s bar, not the top bar\'s
     'PUT /api/modules/${encodeURIComponent(row.module)}/settings/${row.scope}',
     'PUT /api/spaces/${encodeURIComponent(space.id)}/image',
     'PUT /api/spaces/${encodeURIComponent(state.space.id)}/phases/${encodeURIComponent(box.dataset.phaseDone)}/done',
-  ].sort(), 'the requests: Save\'s two PATCHes (the space, then the call), picture, module settings and a Fixed Workspace switch (a draft, sent by Save through its module\'s own route), a phase\'s Done switch (at once), Delete, the guest link, an answer to a request to come in, Copy one of mine (at once)');
+  ].sort(), 'the requests: Save\'s two PATCHes (the space, then the call), picture, module settings and a Fixed Workspace switch (a draft, sent by Save through its module\'s own route), a phase\'s Done switch (at once), Delete, the guest link, an answer to a request to come in, Copy one of mine (at once), an agent\'s Take off (at once, after its question)');
   // Remember the last tab I used is the person's own and acts at once: one shared piece (tab-row.js) sends it, drawn here and in Manage tabs.
   assert.match(read('public/tab-row.js'), /request\('PUT', `\/api\/spaces\/\$\{encodeURIComponent\(spaceId\)\}\/remember-last`, \{ remember: want \}\)/, 'the shared switch sends the PUT at once');
   assert.match(setup, /wireRemember\(\{/, 'the panel draws the shared switch');

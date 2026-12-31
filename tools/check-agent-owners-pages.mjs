@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /*
  * check-agent-owners-pages.mjs -- an agent belongs to a person, as the pages show it (documentation/plans/plan-agent-owners.md, steps 3
- * and 4), live in headless Chromium against a throwaway server (AGENT_TOKENS, 4 agents a person an hour):
+ * to 6), live in headless Chromium against a throwaway server (AGENT_TOKENS, 2 agents a person, 4 made an hour):
  *   - the pages' one helper (public/agent-name.js) says the label as the server does, for an ordinary agent, a set-up agent and one
  *     nothing is known of; no other page writes "(agent)" of its own;
  *   - the approval page as a member: Connect as lists only their own agents by label; "Shows as" is the name as it will read, follows
@@ -9,7 +9,16 @@
  *     says why; a refused name and the hourly limit show the server's sentence, and the form stays usable;
  *   - Chat's chip says whose agent it is, by the name the person has now; a reply quotes the agent by its label; a long name neither
  *     widens the page nor pushes the time out;
- *   - Set up's member row and Manage's Users row read the label; New link says the person's agents are disconnected too.
+ *   - Profile > Connections as a member: in the list only on their own Profile while agents are on; Add an agent with its "Shows as"
+ *     line, the cap's and the hourly limit's sentences; the agent's page there (one markup, agent-page.js): rename, the spaces ticked at
+ *     once with a refusing space's two lines, a token of 90 days at most, no limits; an owner's Off (no Turn on, no Delete, the token's
+ *     409 sentence); Delete;
+ *   - Manage > Users: a person's agents are chips on their row with their state, never a row, and open the same page, which for
+ *     someone else's agent has no Make token, lifetime, guide or ticks;
+ *   - Set up: no agent among the members; who works in the space with Take off at once; Let agents work here saved with Save, which
+ *     keeps the agents' places; a moderator has the switch on Layout and no list;
+ *   - the space's Agents view opens for a member with an agent, and not for one without;
+ *   - New link, and on a person's Profile a new password and a new or removed link, say the person's agents are disconnected too.
  * `--shots=<dir>`: also writes pictures (1280 and 390, light and dark).
  * Run it under the browser lock: flock /tmp/browser-checks.lock node tools/check-agent-owners-pages.mjs
  * With no Chromium the live half says SKIPPED (not a pass).
@@ -50,8 +59,11 @@ same(numberedAgentName('Claude 2', ['Claude 2']), 'Claude 3', 'a taken numbered 
 expect(numberedAgentName('x'.repeat(40), ['x'.repeat(40)]).length === 40, 'a numbered long name is over 40 characters');
 for (const f of fs.readdirSync(path.join(ROOT, 'public')).filter((n) => n.endsWith('.js') && n !== 'agent-name.js')) {
   const code = fs.readFileSync(path.join(ROOT, 'public', f), 'utf8').split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
-  expect(!/ \(agent\)/.test(code), `public/${f} writes "(agent)" itself instead of agentName`);
+  // `if (agent)` is code, not a name.
+  expect(!/ \(agent\)/.test(code.replace(/\bif \(agent\)/g, 'if')), `public/${f} writes "(agent)" itself instead of agentName`);
 }
+
+expect(fs.readdirSync(path.join(ROOT, 'public')).filter((f) => /\.(js|html)$/.test(f) && /data-agent-asks-section/.test(fs.readFileSync(path.join(ROOT, 'public', f), 'utf8'))).join() === 'agent-page.js', "the agent's page has a second copy of its markup");
 
 async function main() {
   const bin = findBrowser();
@@ -60,7 +72,7 @@ async function main() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-owners-pages-'));
   let server = null; let browser = null;
   try {
-    server = await startServer(dir, await freePort(), 'first', { AGENT_TOKENS: 'true', AGENTS_MADE_PER_HOUR: String(LIMIT) });
+    server = await startServer(dir, await freePort(), 'first', { AGENT_TOKENS: 'true', AGENTS_MADE_PER_HOUR: String(LIMIT), AGENTS_PER_PERSON: '2' });
     const jars = {};
     const call = async (as, method, url, body, bearer = null) => {
       const headers = { 'content-type': 'application/json', accept: 'application/json', origin: server.base };
@@ -203,26 +215,248 @@ async function main() {
     }
     await must(200, 'admin', 'PATCH', `/api/users/${mia.key}`, { displayName: 'Mia' });
 
-    // ---- Set up's members, Manage's Users and New link ----
+    // ---- Profile > Connections, as Lou: a member of Camp and Quiet (which refuses agents), with no agent yet ----
+    const lou = (await must(201, 'admin', 'POST', '/api/users', { login: 'lou', displayName: 'Lou', role: 'member', password: PASSWORD })).user;
+    await signIn('lou');
+    const add = async (id, key) => { const m = (await must(200, 'admin', 'GET', `/api/spaces/${id}`)).space.members; await must(200, 'admin', 'PATCH', `/api/spaces/${id}`, { members: [...m, key] }); };
+    await add(camp.id, lou.key); await add(quiet.id, lou.key);
+    const membersOf = async (id) => (await must(200, 'admin', 'GET', `/api/spaces/${id}`)).space.members;
+    const seen = (tab, sel) => tab.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); return Boolean(e) && e.getClientRects().length > 0; })()`);
+    const until = async (tab, expression, what) => expect(await waitForPage(tab, expression, { soft: true }), what);
+    const put = (tab, sel, value) => tab.eval(`(() => { const n = document.querySelector(${JSON.stringify(sel)}); n.value = ${JSON.stringify(value)}; n.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    const profile = async (size, mode, as, hash = '#connections') => { const tab = await open(size, mode, as, `${server.base}/profile${hash}`); await until(tab, `document.querySelector('#own-agents-empty:not([hidden]), #own-agents .sdk-row, #agent-page:not([hidden]) [data-agent-space]')`, `Connections did not open for ${as} at ${size}`); await tab.settle(); return tab; };
+    let own = null;
+    {
+      const t = await profile(1280, 'light', 'lou');
+      expect(await seen(t, '#own-agents-empty') && await text(t, '#own-agent-add') === 'Connect an app', 'with no agent, Connections does not say so with Connect an app');
+      same(await t.eval(`document.querySelector('#profile-tabs [data-tab="connections"]').textContent.trim()`), 'Connections', 'the section');
+      await shot(t, 'connections-empty-1280-light');
+      await press(t, '#own-agent-add');
+      same(await text(t, '#own-agent-shows'), "Shows as Claude (Lou's agent).", 'the line under the new name');
+      await shot(t, 'connections-add-1280-light');
+      await press(t, '#own-agent-make');
+      await until(t, `document.querySelector('#agent-page:not([hidden]) [data-agent-space]')`, "Add did not open the agent's page");
+      own = (await must(200, 'lou', 'GET', '/api/me')).user.agents[0];
+      same(await text(t, '[data-agent-title]'), "Claude (Lou's agent)", "the agent's page");
+      same(await t.eval('location.hash'), `#connections&agent=${own.key}`, 'the address of the page');
+      same(await t.eval(`[...document.querySelectorAll('[data-agent-lifetime] option')].map((o) => o.value).join()`), '30d,60d,90d', "a member's lifetimes");
+      expect(!(await seen(t, '[data-agent-own-limits]')), 'a person sees the limits of their own agent on Profile');
+      expect(await seen(t, '[data-agent="make"]') && await seen(t, '[data-agent-route]'), 'a person has no Make token or guide for their own agent');
+      const ticks = () => t.eval(`[...document.querySelectorAll('[data-agent-works-list] .sdk-choice-row')].map((r) => [r.querySelector('.sdk-choice-label').textContent, r.querySelector('input').checked, r.querySelector('input').disabled, (r.querySelector('.sdk-choice-desc') || {}).textContent || ''].join('/')).sort().join('|')`);
+      same(await ticks(), 'Camp/false/false/|Quiet/false/true/Agents are off in Quiet.', 'Works in');
+      await press(t, `[data-agent-space="${camp.id}"]`);
+      await until(t, `document.querySelector('[data-agent-space="${camp.id}"]').checked && !document.querySelector('[data-agent-space="${camp.id}"]').disabled && document.querySelector('[data-agent-works-status]').textContent === 'Saved'`, 'ticking a space did not save');
+      expect((await membersOf(camp.id)).includes(own.key), 'ticking a space did not add the agent to it');
+      // A name: the line leaves the agent's own name out of what is taken, and the server stores what it said.
+      same(await text(t, '[data-agent-shows]'), "Shows as Claude (Lou's agent).", "the line under the agent's own name");
+      await put(t, '[data-agent-name]', 'Codex');
+      same(await text(t, '[data-agent-shows]'), "Shows as Codex (Lou's agent).", 'the line while renaming');
+      await press(t, '[data-agent="rename"]');
+      expect(await waitText(t, '[data-agent-title]', "Codex (Lou's agent)"), 'Save name did not rename');
+      await press(t, '[data-agent="make"]');
+      await t.waitFor('dialog.agent-token-dialog[open]');
+      await t.click('[data-agent="token-done"]');
+      await press(t, '[data-agent="back"]');
+      await until(t, `document.querySelector('#own-agents .sdk-row .sdk-status') && !document.getElementById('agents-main').hidden && document.querySelector('#own-agents .sdk-row .sdk-status').textContent === 'Has a token'`, `the list does not say Has a token (${await text(t, '#own-agents')})`);
+      same(await text(t, '#own-agents .sdk-row-title'), "Codex (Lou's agent)", 'the row');
+      same(await text(t, '#own-agents .sdk-row-sub'), 'Works in Camp', 'the row\'s line');
+      // The cap (2 here): the second goes through, the third is refused with the server's sentence and the form stays.
+      await must(201, 'lou', 'POST', '/api/users', { agent: true, displayName: 'Codex' });
+      await press(t, '#own-agent-add');
+      await press(t, '#own-agent-make');
+      expect(await waitText(t, '#own-agent-error', 'You have connected as many agents as you can. Delete one first.'), `the cap says ${JSON.stringify(await text(t, '#own-agent-error'))}`);
+      expect(!(await t.eval(`document.getElementById('own-agent-make').disabled`)), 'after the cap Add stays off');
+      await shot(t, 'connections-cap-1280-light');
+      await close(t, 'Connections, a new agent');
+    }
+    {
+      const t = await profile(390, 'dark', 'mia'); // Mia has used her hour
+      await press(t, '#own-agent-add');
+      await press(t, '#own-agent-make');
+      expect(await waitText(t, '#own-agent-error', 'You have made as many agents as you may this hour. Try again later.'), `the hourly limit on Profile says ${JSON.stringify(await text(t, '#own-agent-error'))}`);
+      await shot(t, 'connections-hourly-390-dark');
+      await close(t, 'Connections, the hourly limit');
+    }
+    // A space it works in turns agents off: the tick stays and says so, and with nowhere else the list says it can't work.
+    await must(200, 'admin', 'PATCH', `/api/spaces/${camp.id}`, { agentsOff: true });
     for (const [size, mode] of [[1280, 'light'], [1280, 'dark'], [390, 'light'], [390, 'dark']]) {
-      const s = await open(size, mode, 'admin', `${server.base}/?setup=${encodeURIComponent(camp.id)}#members`);
-      await s.waitFor(`[data-member="${claude.key}"]`);
-      same(await s.eval(`document.querySelector('[data-member="${claude.key}"]').closest('label').querySelector('.sdk-choice-label').textContent`), "Claude (Mia's agent)", `Set up ${size} ${mode}: the member row`);
-      await s.eval(`document.querySelector('[data-member="${claude.key}"]').scrollIntoView({ block: 'center' })`);
-      expect(await wide(s) <= 1, `Set up ${size} ${mode} scrolls sideways`);
-      await shot(s, `setup-members-owners-${size}-${mode}`);
-      await close(s, `Set up ${size} ${mode}`);
+      const t = await profile(size, mode, 'lou');
+      same(await text(t, `[data-own-agent="${own.key}"] .sdk-row-sub`), "Can't work anywhere now.", `Connections ${size} ${mode}: the row`);
+      expect(await wide(t) <= 1, `Connections ${size} ${mode} scrolls sideways`);
+      await shot(t, `connections-${size}-${mode}`);
+      await press(t, `[data-own-agent="${own.key}"]`);
+      await until(t, `document.querySelector('#agent-page:not([hidden]) [data-agent-space="${camp.id}"]')`, `the agent's page did not open at ${size}`);
+      const c = await t.eval(`(() => { const i = document.querySelector('[data-agent-space="${camp.id}"]'); return [i.checked, i.disabled, i.closest('label').querySelector('.sdk-choice-desc').textContent].join('/'); })()`);
+      same(c, "true/false/Off here for now: Camp doesn't let agents work in it.", `Connections ${size} ${mode}: the ticked space`);
+      expect(await wide(t) <= 1, `the agent's page ${size} ${mode} scrolls sideways`);
+      await shot(t, `own-agent-${size}-${mode}`);
+      await t.eval(`document.querySelector('[data-agent-works]').scrollIntoView({ block: 'start' })`);
+      await shot(t, `own-agent-works-${size}-${mode}`);
+      await close(t, `Connections ${size} ${mode}`);
+    }
+    await must(200, 'admin', 'PATCH', `/api/spaces/${camp.id}`, { agentsOff: false });
+    // An owner's Off: its person can't turn it on or delete it, and a token is refused with the server's sentence.
+    await must(200, 'admin', 'PATCH', `/api/users/${own.key}`, { off: true });
+    for (const [size, mode] of [[1280, 'dark'], [390, 'light']]) {
+      const t = await profile(size, mode, 'lou', `#connections&agent=${own.key}`);
+      expect(!(await seen(t, '[data-agent="off"]')) && !(await seen(t, '[data-agent="delete"]')), `an owner's Off at ${size}: Turn on or Delete is still there`);
+      same(await text(t, '[data-agent-off-hint]'), 'An owner turned this agent off. Only owners and the admin can turn it on again or delete it.', `an owner's Off at ${size}`);
+      await shot(t, `own-agent-held-${size}-${mode}`);
+      await press(t, '[data-agent="make"]');
+      expect(await waitText(t, '[data-agent-status]', 'An owner turned this agent off. Only owners and the admin can turn it on again.'), `a token while it is off says ${JSON.stringify(await text(t, '[data-agent-status]'))}`);
+      expect(await t.eval(`(() => { const b = document.querySelector('[data-agent-status]').getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; })()`), `the refusal is out of sight at ${size}`);
+      await close(t, `an owner's Off ${size}`);
+    }
+    await must(200, 'admin', 'PATCH', `/api/users/${own.key}`, { off: false });
+
+    // ---- Manage > Users: chips on the person's row, and the same page as a manager ----
+    for (const [size, mode] of [[1280, 'light'], [1280, 'dark'], [390, 'light'], [390, 'dark']]) {
       const u = await open(size, mode, 'admin', `${server.base}/admin#users`);
-      await u.waitFor(`[data-key="${claude.key}"] [data-name]:not(:empty)`);
-      await waitForPage(u, `document.querySelector('[data-key="${mia.key}"] [data-action="link"]').getClientRects().length > 0`, { what: 'the Users list to show' }); // the page opens on the address once it has loaded
+      await u.waitFor(`[data-key="${lou.key}"] [data-agent-chip]`);
+      await until(u, `document.querySelector('[data-key="${mia.key}"] [data-action="link"]').getClientRects().length > 0`, 'the Users list did not show'); // the page opens on the address once it has loaded
       await u.settle();
-      same(await text(u, `[data-key="${claude.key}"] [data-name]`), "Claude (Mia's agent)", `Users ${size} ${mode}: the agent's row`);
+      same(await u.eval(`[...document.querySelectorAll('[data-key="${lou.key}"] [data-agent-chip]')].map((c) => c.textContent.trim()).sort().join('|')`), 'Codex 2, not connected|Codex, has a token', `Users ${size} ${mode}: Lou's chips`);
+      expect(await u.eval(`!document.querySelector('#users .user-card[data-key="${claude.key}"], #users .user-card[data-key="${own.key}"]')`), `Users ${size} ${mode}: an ordinary agent still has a row`);
+      expect(await wide(u) <= 1, `Users ${size} ${mode} scrolls sideways`);
+      expect(await u.eval(`[...document.querySelectorAll('[data-agent-chip] .sdk-chip-label')].every((l) => l.scrollWidth <= l.clientWidth + 1)`), `Users ${size} ${mode}: a chip's words are cut`);
       await shot(u, `users-owners-${size}-${mode}`);
       await press(u, `[data-key="${mia.key}"] [data-action="link"]`);
       await u.waitFor('dialog[open]');
       expect((await text(u, 'dialog[open]')).includes('Any link they had stops working, and they are signed out everywhere. Their agents are disconnected too.'), `New link ${size} ${mode} asks ${JSON.stringify(await text(u, 'dialog[open]'))}`);
-      await shot(u, `new-link-${size}-${mode}`);
+      await u.click('dialog[open] .sdk-dialog-foot .btn:not([data-ok])');
+      await until(u, `!document.querySelector('dialog[open]')`, 'the New link question did not close');
+      await press(u, `[data-agent-chip="${own.key}"]`);
+      await until(u, `document.querySelector('#agent-page:not([hidden]) .agent-works-in')`, `the chip did not open the agent's page at ${size}`);
+      same(await text(u, '[data-agent-title]'), "Codex (Lou's agent)", `the manager's page ${size}`);
+      const has = {};
+      for (const [k, sel] of Object.entries({ make: '[data-agent="make"]', life: '[data-agent-lifetime]', guide: '[data-agent-route]', tick: '[data-agent-space]', revoke: '[data-agent="revoke"]', off: '[data-agent="off"]', del: '[data-agent="delete"]', limits: '[data-agent-own-limits]' })) { if (k === 'limits') await until(u, `document.querySelector('[data-agent-own-limits]').getClientRects().length > 0`, 'no Limits for a manager'); has[k] = await seen(u, sel); }
+      expect(!has.make && !has.life && !has.guide && !has.tick && has.revoke && has.off && has.del && has.limits, `the manager's page ${size} shows ${JSON.stringify(has)}`);
+      same(await text(u, '[data-agent-make-hint]'), 'Only Lou can make a token for it or connect it.', `the manager's page ${size}: the line`);
+      await shot(u, `manager-agent-${size}-${mode}`);
       await close(u, `Users ${size} ${mode}`);
+    }
+
+    // ---- Set up: who works in the space, and the switch ----
+    for (const [size, mode] of [[1280, 'light'], [1280, 'dark'], [390, 'light'], [390, 'dark']]) {
+      const s = await open(size, mode, 'admin', `${server.base}/?setup=${encodeURIComponent(camp.id)}#members`);
+      await s.waitFor(`#setup-agents [data-agent="${own.key}"]`);
+      expect(await s.eval(`!document.querySelector('[data-member="${claude.key}"], [data-member="${own.key}"]') && Boolean(document.querySelector('[data-member="${mia.key}"]'))`), `Set up ${size} ${mode}: an ordinary agent is among the members`);
+      same(await s.eval(`[...document.querySelectorAll('#setup-agents strong')].map((e) => e.textContent).sort().join('|')`), "Claude (Mia's agent)|Codex (Lou's agent)", `Set up ${size} ${mode}: who works here`);
+      await s.eval(`document.querySelector('[data-section="agents"]').scrollIntoView({ block: 'center' })`);
+      expect(await wide(s) <= 1, `Set up ${size} ${mode} scrolls sideways`);
+      await shot(s, `setup-agents-${size}-${mode}`);
+      if (size === 1280 && mode === 'light') {
+        // The switch waits for Save; saving it with a change to the members keeps the agents' places.
+        await press(s, '#setup-agents-on');
+        await press(s, `[data-member="${lou.key}"]`); await press(s, `[data-member="${lou.key}"]`); // off and on again: the list is worked out from the rows
+        expect((await must(200, 'admin', 'GET', `/api/spaces/${camp.id}`)).space.agentsOff !== true, 'the switch did not wait for Save');
+        await s.click('#setup-save');
+        let after = null;
+        for (let i = 0; i < 50 && !(after && after.agentsOff); i += 1) { await sleep(100); after = (await must(200, 'admin', 'GET', `/api/spaces/${camp.id}`)).space; }
+        expect(after.agentsOff === true, 'Let agents work here off was not saved');
+        expect(after.members.includes(own.key) && after.members.includes(claude.key), 'saving took the agents out of the space');
+      }
+      await close(s, `Set up ${size} ${mode}`);
+      if (size === 1280 && mode === 'light') await must(200, 'admin', 'PATCH', `/api/spaces/${camp.id}`, { agentsOff: false });
+    }
+    {
+      const s = await open(1280, 'light', 'admin', `${server.base}/?setup=${encodeURIComponent(camp.id)}#members`);
+      await s.waitFor(`#setup-agents [data-agent="${own.key}"] button`);
+      await press(s, `#setup-agents [data-agent="${own.key}"] button`);
+      await s.waitFor('dialog[open]');
+      expect((await text(s, 'dialog[open]')).includes('Only Lou can add it again.'), `Take off asks ${JSON.stringify(await text(s, 'dialog[open]'))}`);
+      await shot(s, 'setup-take-off-1280-light');
+      await s.click('dialog[open] [data-ok]');
+      await until(s, `!document.querySelector('#setup-agents [data-agent="${own.key}"]')`, 'Take off left the agent in the list');
+      const now = await membersOf(camp.id);
+      expect(!now.includes(own.key) && now.includes(lou.key), 'Take off did not take the agent, and only the agent, off');
+      await close(s, 'Take off');
+      // A moderator: the switch, on Layout; no list, since the server does not tell them who works there.
+      await must(200, 'admin', 'PATCH', `/api/users/${mia.key}/spaces/${camp.id}`, { permissions: { moderator: true } });
+      const m = await open(1280, 'light', 'mia', `${server.base}/?setup=${encodeURIComponent(camp.id)}#layout`);
+      await until(m, `document.querySelector('#setup-agents-on') && document.querySelector('#setup-agents-on').getClientRects().length > 0`, 'a moderator has no Let agents work here');
+      expect(await m.eval(`!document.getElementById('setup-agents')`), 'a moderator is shown a list nobody gave the page');
+      await press(m, '#setup-agents-on');
+      await shot(m, 'setup-moderator-1280-light');
+      await m.click('#setup-save');
+      let off = false;
+      for (let i = 0; i < 50 && !off; i += 1) { await sleep(100); off = (await must(200, 'admin', 'GET', `/api/spaces/${camp.id}`)).space.agentsOff === true; }
+      expect(off, "a moderator's switch was not saved");
+      await close(m, 'Set up, a moderator');
+      await must(200, 'admin', 'PATCH', `/api/spaces/${camp.id}`, { agentsOff: false });
+    }
+
+    // ---- the space's Agents view, where a bell line about an ask opens: for a person with an agent, and not for one without ----
+    const ned = (await must(201, 'admin', 'POST', '/api/users', { login: 'ned', displayName: 'Ned', role: 'member', password: PASSWORD })).user;
+    await signIn('ned');
+    await add(camp.id, ned.key);
+    for (const [who, shows] of [['lou', true], ['ned', false]]) {
+      const t = await open(1280, 'light', who, `${server.base}/?agents=${encodeURIComponent(camp.id)}`);
+      if (shows) { await until(t, `document.querySelector('dialog.agent-review-sheet[open]')`, `the Agents view did not open for ${who}`); await shot(t, 'agents-view-member-1280-light'); }
+      else { await sleep(4000); expect(!(await seen(t, 'dialog.agent-review-sheet')), 'the Agents view opened for a member with no agent'); }
+      await close(t, `the Agents view, ${who}`);
+    }
+
+    // ---- someone else's Profile: no Connections, and what a new sign-in ends is said before it does ----
+    {
+      const t = await open(1280, 'light', 'admin', `${server.base}/profile/${lou.key}#signin`);
+      await until(t, `document.getElementById('link-new').getClientRects().length > 0`, "Lou's Profile did not open");
+      expect(await t.eval(`document.querySelector('#profile-tabs [data-tab="connections"]').hidden`), "Connections shows on someone else's Profile");
+      const asks = async (sel, what) => {
+        await press(t, sel);
+        await until(t, `document.querySelector('dialog[open]')`, `${what} asked nothing`);
+        expect((await text(t, 'dialog[open]')).includes('They are signed out everywhere. Their agents are disconnected too.'), `${what} asks ${JSON.stringify(await text(t, 'dialog[open]'))}`);
+      };
+      const no = async () => { await t.click('dialog[open] .sdk-dialog-foot .btn:not([data-ok])'); await until(t, `!document.querySelector('dialog[open]')`, 'the question did not close'); };
+      await asks('#link-new', 'a first link'); await no();
+      await must(200, 'admin', 'POST', `/api/users/${lou.key}/link`);
+      await t.eval('location.reload()'); await sleep(600);
+      await until(t, `document.getElementById('link-off') && document.getElementById('link-off').getClientRects().length > 0`, 'the link did not show');
+      await asks('#link-new', 'Regenerate'); await shot(t, 'profile-regenerate-1280-light'); await no();
+      await asks('#link-off', 'Turn off'); await no();
+      await t.eval(`document.querySelector('#profile-tabs [data-tab="account"]').click()`);
+      await asks('#account-clear-password', 'Remove password'); await no();
+      await put(t, '#e-password', 'another-pass-1234');
+      await asks('#account-save', 'a new password'); await no();
+      expect((await call('__none', 'POST', '/api/login', { login: 'lou', password: PASSWORD })).status === 200, 'Cancel still changed the password');
+      await close(t, "someone else's Profile");
+    }
+    // Delete, by its person: the page goes back to the list.
+    {
+      await signIn('lou'); // the new link signed Lou out
+      const t = await profile(1280, 'light', 'lou', `#connections&agent=${own.key}`);
+      await press(t, '[data-agent="delete"]');
+      await t.waitFor('dialog[open]');
+      await put(t, 'dialog[open] input', 'Codex');
+      await t.click('dialog[open] [data-ok]');
+      await until(t, `!document.getElementById('agents-main').hidden && !document.querySelector('[data-own-agent="${own.key}"]') && document.querySelectorAll('#own-agents .sdk-row').length === 1`, 'Delete did not go back to the list without it');
+      expect((await call('lou', 'GET', `/api/users/${own.key}`)).status === 404, 'the agent was not deleted');
+      await close(t, 'Delete');
+    }
+    // Agents off here: an owner's Profile has no Connections, and Set up no agents part where there is nothing to see.
+    await must(200, 'admin', 'PATCH', '/api/settings', { agents: false });
+    {
+      const t = await open(1280, 'light', 'admin', `${server.base}/profile#connections`);
+      await until(t, `document.getElementById('f-name').textContent !== ''`, 'Profile did not load');
+      await t.settle(); await sleep(600);
+      expect(await t.eval(`document.querySelector('#profile-tabs [data-tab="connections"]').hidden`), 'Connections shows while agents are off');
+      await close(t, 'agents off');
+      const s = await open(1280, 'light', 'admin', `${server.base}/?setup=${encodeURIComponent((await must(200, 'admin', 'POST', '/api/spaces', { name: 'Bare', description: '', members: [] })).space.id)}#members`);
+      await s.waitFor(`[data-member="${mia.key}"]`); await sleep(600);
+      expect(!(await seen(s, '[data-section="agents"]')), 'Set up offers agents while they are off here');
+      await close(s, 'Set up, agents off');
+    }
+    await stopServer(server); server = null;
+    server = await startServer(fs.mkdtempSync(path.join(dir, 'plain-')), await freePort(), 'first', { AGENT_TOKENS: '' });
+    await signIn('admin');
+    await must(201, 'admin', 'POST', '/api/users', { login: 'zoe', displayName: 'Zoe', role: 'member', password: PASSWORD });
+    await signIn('zoe');
+    {
+      const t = await open(1280, 'light', 'zoe', `${server.base}/profile`);
+      await until(t, `document.getElementById('f-name').textContent === 'Zoe'`, 'Profile did not load without agents');
+      await t.settle(); await sleep(600);
+      expect(await t.eval(`document.querySelector('#profile-tabs [data-tab="connections"]').hidden`), 'a member sees Connections on a server without agents');
+      await close(t, 'no agents on the server');
     }
   } catch (err) {
     for (const f of failures) console.error('check-agent-owners-pages: ' + f);

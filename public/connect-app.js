@@ -4,7 +4,7 @@
 // Text only: the app's name, an agent's name and a space's name go in through textContent and value, never as markup.
 import { loadBranding, api, word } from '/brand.js';
 import { sameSiteNext } from '/next-address.js';
-import { agentName, numberedAgentName } from '/agent-name.js';
+import { showsAsText } from '/agent-name.js';
 
 const $ = (id) => document.getElementById(id);
 const LIFETIME_LABELS = { '30d': '30 days', '60d': '60 days', '90d': '90 days', '1y': '1 year', never: 'Never expires' };
@@ -38,13 +38,10 @@ const kindWord = (k) => (k === 'setup' ? `Makes and names ${word('space', { many
 // Whether the one it becomes is a set-up agent: a new one of that kind, or an existing one.
 const isSetup = () => (chosen() === NEW_AGENT ? ($('connect-kind-field').hidden ? false : $('connect-kind').value === 'setup') : (agentOf(chosen()) || {}).kind === 'setup');
 
-// Under the name box: the whole name as people will read it. Only the app's part is typed; the rest is the person's, and is not in
-// the box. An empty box takes the app's own name, as Allow does.
+// Under the name box: the whole name as people will read it (agent-name.js). An empty box takes the app's own name, as Allow does.
 const typedName = () => $('connect-name').value.trim() || view.app.name.slice(0, NAME_MAX);
 function paintShows() {
-  const setup = isSetup();
-  const displayName = setup ? typedName() : numberedAgentName(typedName(), (me.agents || []).map((a) => a.name));
-  $('connect-shows').textContent = `Shows as ${agentName(setup ? { displayName, kind: 'setup' } : { displayName, onBehalfOf: { key: me.key, name: me.displayName } })}.`;
+  $('connect-shows').textContent = showsAsText(typedName(), { person: { key: me.key, name: me.displayName }, taken: (me.agents || []).map((a) => a.name), kind: isSetup() ? 'setup' : '' });
 }
 
 // Draws what depends on who it becomes: the name box, the kind, the spaces, what it can do and the note about what ends.

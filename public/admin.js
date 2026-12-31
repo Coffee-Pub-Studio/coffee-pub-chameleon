@@ -17,8 +17,8 @@ import { fileText } from '/file-text.js';
 import { rowTabs } from '/page-tabs.js';
 import { createSettingsPlace, writePreview, moreHtml } from '/settings-place.js';
 import { previewWelcome } from '/welcome-note.js';
-import { mountAgentPage, wayInStatus } from '/agent-page.js';
-import { agentName } from '/agent-name.js';
+import { mountAgentPage, wayInStatus, agentState } from '/agent-page.js';
+import { agentName, showsAsText } from '/agent-name.js';
 import { drawMadeMark } from '/made-mark.js';
 import { moduleConfigMarkup, drawModuleConfig, drawPlaceSwitches } from '/module-config.js';
 import { nav } from '/nav-bar.js';
@@ -412,6 +412,30 @@ $('add-cancel').addEventListener('click', () => {
   $('new-link').checked = true;
 });
 
+// An ordinary agent belongs to a person and is drawn on their row, not on one of its own (plan-agent-owners.md, decision 1). A set-up
+// agent belongs to nobody and keeps its row; so does one whose person is not in the list, so none is ever out of sight.
+const ownedAgent = (u) => u.agent === true && u.kind !== 'setup' && Boolean(u.onBehalfOf) && users.some((p) => p.key === u.onBehalfOf.key);
+const agentsOfPerson = (key) => users.filter((u) => ownedAgent(u) && u.onBehalfOf.key === key).map((u) => ({ ...u, name: u.displayName }));
+// A person's agents on their row: a chip each with its state, opening that agent's page.
+function fillAgents(card, user) {
+  const box = card.querySelector('[data-agents]');
+  const list = user.agent === true ? [] : agentsOfPerson(user.key);
+  box.hidden = !list.length;
+  box.setAttribute('aria-label', `${user.displayName}'s agents`);
+  box.replaceChildren(...list.map((a) => {
+    const state = agentState(a);
+    const chip = document.createElement('a');
+    chip.className = 'sdk-chip-tag';
+    chip.href = `#agent/${encodeURIComponent(a.key)}`;
+    chip.dataset.agentChip = a.key;
+    if (state.tone) chip.dataset.tone = state.tone;
+    chip.dataset.tip = `Open ${agentName(a)}`;
+    chip.innerHTML = '<i class="fa-solid fa-robot" aria-hidden="true"></i><span class="sdk-chip-label"></span>';
+    chip.querySelector('.sdk-chip-label').textContent = `${a.displayName}, ${state.text.toLowerCase()}`;
+    return chip;
+  }));
+}
+
 // The agent's page, or the list. Called as Users is shown, and again once the users are in (init) when the address named an agent.
 function showAgent() {
   $('users-main').hidden = Boolean(agentKey);
@@ -438,6 +462,12 @@ function showAgent() {
       moduleName: (id) => shownName(installedModules.find((m) => m.id === id) || bundledModules.find((b) => b.id === id)), // this environment's name for it, '' when unknown
       hour12: () => hour12,
       word,
+      me: () => me,
+      owner: () => true, // Manage is theirs alone
+      agentsOf: agentsOfPerson,
+      viewer: 'manager',
+      back: { href: '#users', label: 'Users' },
+      rolesHref: '#roles',
       onChanged: (changed) => { users = users.map((u) => (u.key === changed.key ? { ...u, ...changed } : u)); renderUsers(); },
       onDeleted: (key) => { users = users.filter((u) => u.key !== key); renderUsers(); agentShown = ''; location.hash = '#users'; },
     });
@@ -480,6 +510,7 @@ function fill(card, user) {
   const feedOn = !agent && Boolean(feeds.get(user.key)?.on);
   card.querySelector('[data-feed]').hidden = !feedOn;
   card.querySelector('[data-action="feed-off"]').hidden = !feedOn;
+  fillAgents(card, user);
   renderLive(card, agent ? null : user.online);
 }
 
@@ -546,15 +577,22 @@ function wire(card) {
 }
 
 function renderUsers() {
-  for (const user of users) fill(cardFor(user), user);
+  const rows = users.filter((u) => !ownedAgent(u));
+  for (const user of rows) fill(cardFor(user), user);
   for (const [key, card] of userCards) {
-    if (!users.some((u) => u.key === key)) {
+    if (!rows.some((u) => u.key === key)) {
       card.remove();
       userCards.delete(key);
     }
   }
-  $('party-status').textContent = `${users.filter((u) => u.online).length} of ${users.length} in a call`;
+  sayInCall();
   renderSpaces(); // the member lists follow the users
+}
+
+// How many people are in a call: an agent is never in one, so it is not counted.
+function sayInCall() {
+  const people = users.filter((u) => u.agent !== true);
+  $('party-status').textContent = `${people.filter((u) => u.online).length} of ${people.length} in a call`;
 }
 
 async function refreshLive() {
@@ -562,8 +600,8 @@ async function refreshLive() {
     const status = await api('GET', '/api/status');
     const byKey = new Map(status.users.map((u) => [u.key, u]));
     users = users.map((u) => ({ ...u, online: byKey.get(u.key)?.online || null }));
-    for (const user of users) renderLive(cardFor(user), user.online);
-    $('party-status').textContent = `${users.filter((u) => u.online).length} of ${users.length} in a call`;
+    for (const user of users) if (!ownedAgent(user)) renderLive(cardFor(user), user.online);
+    sayInCall();
   } catch (err) {
     // leave the last known state
   }
@@ -842,8 +880,15 @@ $('set-agents').addEventListener('change', async (e) => {
 });
 $('add-agent-toggle').addEventListener('click', () => {
   $('add-agent').hidden = !$('add-agent').hidden;
+  paintNewAgentShows();
   if (!$('add-agent').hidden) { $('add-user').hidden = true; $('new-agent-name').focus(); $('new-agent-name').select(); }
 });
+// The name as it will read: the owner's own agent (nobody makes one for someone else), or a set-up agent, which is nobody's.
+function paintNewAgentShows() {
+  $('new-agent-shows').textContent = showsAsText($('new-agent-name').value.trim() || 'Claude', { person: { key: me.key, name: me.displayName }, taken: agentsOfPerson(me.key).map((a) => a.name), kind: setupOn ? $('new-agent-kind').value : '' });
+}
+$('new-agent-name').addEventListener('input', paintNewAgentShows);
+$('new-agent-kind').addEventListener('change', paintNewAgentShows);
 $('add-toggle').addEventListener('click', () => { $('add-agent').hidden = true; });
 $('add-agent-cancel').addEventListener('click', () => {
   $('add-agent').hidden = true;

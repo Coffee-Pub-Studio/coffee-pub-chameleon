@@ -4000,24 +4000,26 @@ paintSetupTool();
 // --- end Set up ---
 
 // --- the space's Agents view (plan-agent-edit-delete.md, step 7) --------------------------------------------------------------
-// For this space's approvers (those who may set it up: owners, the admin and its moderators), never in an aside or for a guest:
+// For this space's approvers (those who may set it up: owners, the admin and its moderators) and for a person with agents of their own,
+// whom the server gives only what those did (plan-agent-owners.md, decision 4); never in an aside or for a guest:
 // an "Agents" entry beside Set up while agents asked or changed something here, its count the asks waiting (agent-review.js).
 // A bell line about an ask opens it at that ask (or at a delete made without asking, #change-<id>): app:open-agent-review from
 // brand.js, or /?agents=<space>#ask-<id> by address.
-const agentReview = mountSpaceReview({ nav, api, word, hour12: () => undefined, space: () => (entered && !viewingHome ? currentSpace : null), mayReview: () => canSetUp() });
+const agentReview = mountSpaceReview({ nav, api, word, hour12: () => undefined, space: () => (entered && !viewingHome ? currentSpace : null), mayReview: () => mayReviewAgents() });
+const mayReviewAgents = () => canSetUp() || (Boolean(currentSpace) && !inAside() && !viewingHome && !guestToken && (me?.agents || []).length > 0);
 const closePageOver = () => { if (!$('page-overlay-frame').hidden) closeOverlay(); };
 async function openReviewFor(spaceId, ask = '', change = '') {
   if (!spaceId || currentSpace?.id !== spaceId || !entered) {
     if (!spaceId) return;
     await joinInvitedSpace(spaceId);
   }
-  if (entered && currentSpace?.id === spaceId && canSetUp()) agentReview.open(ask, change);
+  if (entered && currentSpace?.id === spaceId && mayReviewAgents()) agentReview.open(ask, change);
 }
 document.addEventListener('app:open-agent-review', (event) => {
   const { space, ask, change } = event.detail || {};
   if (!space) {
     // The bell's own line: this space's view when something waits here, else the bell does its own thing.
-    if (entered && canSetUp() && nav.isVisible(nav.get('agent-review'))) { event.preventDefault(); closePageOver(); agentReview.open(); }
+    if (entered && mayReviewAgents() && nav.isVisible(nav.get('agent-review'))) { event.preventDefault(); closePageOver(); agentReview.open(); }
     return;
   }
   event.preventDefault();
