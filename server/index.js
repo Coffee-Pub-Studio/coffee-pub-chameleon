@@ -2183,6 +2183,8 @@ function publicUser(req, u, opts = {}) {
       // Whether they hold an address for this space (plan-space-calendars.md, section 1), for the same people who see
       // the personal one: never its hash.
       ...(maySeeLink(req, u, opts) ? { calendarFeed: feedView(u.spaces[space.id]?.calendarFeed) } : {}),
+      // How they came in, when they came in on their own ({ by, at }), for the same people: `by: 'self'` may leave.
+      ...(maySeeLink(req, u, opts) && store.joinedOf(u.key, space.id) ? { joined: store.joinedOf(u.key, space.id) } : {}),
     };
   }
   return {
@@ -8539,12 +8541,46 @@ app.patch('/api/users/:key/spaces/:spaceId', requireOwner, (req, res) => {
   liveAccessChanged(); // the moderator tick, say: what they may read there is asked again now
   res.json({ user: publicUser(req, store.userByKey(req.params.key)) });
 });
-app.delete('/api/spaces/:id/members/:key', requireOwner, (req, res) => {
+// DELETE /api/spaces/:id/members/:key: an owner takes anyone off a space. Anyone else only themselves, and only off a space
+// they entered on their own through its "anyone" setting (plan-access-bundle.md, decision 7), closed or invited-only since or
+// not. Someone else's key gets the same 403 whatever the space, and a space the person is not in and may not enter answers as
+// an unknown id does. An owner who leaves is still an owner, so no owner is ever lost here.
+function leaveRefusal(req) {
+  const me = currentUser(req);
+  if (isOwner(req)) return null;
+  if (req.params.key !== me.key) return { status: 403, error: `${word('owner', { many: true })} only` };
+  const space = store.spaceById(req.params.id);
+  if (!space || !spaceAccess.isMember({ key: me.key }, space)) {
+    if (space && spaceAccess.mayEnter(accountViewer(req), space)) return { status: 404, error: `not in that ${word('space')}` };
+    return { status: entryStatus(req, space), ...entryBody(req, space, `no such ${word('space')}`) };
+  }
+  if (store.joinedOf(me.key, space.id)?.by !== 'self') return { status: 403, error: `You can only leave ${word('space', { a: true })} you joined yourself. Ask ${word('owner', { a: true })} to take you off this one.` };
+  return null;
+}
+// Someone who left on their own is out of the space now: off its call, their open pages of it told (`removed`, 'left'), and
+// gone from the register at once, as a kick does. Only an open page is told: a held nudge would put them out again if they
+// came straight back.
+function endPresenceOf(key, spaceId) {
+  const open = live.openFor(key, spaceId);
+  if (callService && open.some((e) => e.onCall)) {
+    callService.removeParticipant(callName(spaceId), key).catch((err) => console.error(`Removing ${key} from the call failed: ${err.message}`));
+  }
+  if (open.length) tellLive(key, spaceId, { type: 'removed', reason: 'left' });
+  live.leave(key, spaceId);
+  tellLivePresence([spaceId]);
+}
+app.delete('/api/spaces/:id/members/:key', requireUser, (req, res) => {
+  const refused = leaveRefusal(req);
+  if (refused) {
+    const { status, ...body } = refused;
+    return res.status(status).json(body);
+  }
   const membersBefore = [...(store.spaceById(req.params.id)?.members || [])];
   const left = store.removeMember(req.params.id, req.params.key);
   tellAdded(addedNotices.membersChanged({ space: left, before: membersBefore, after: left.members, by: currentUser(req).key, byName: addedByName(currentUser(req)), userByKey: addedUsers }));
   endAgentAsks(); // an agent's waiting requests in this space end with its membership
   tidySetupAsks(); // a set-up agent's asks there too
+  if (req.params.key === currentUser(req).key) endPresenceOf(req.params.key, left.id);
   liveAccessChanged(); // their streams there end now
   res.json({ user: publicUser(req, store.userByKey(req.params.key)) });
 });
@@ -10180,7 +10216,8 @@ function tellLiveSpace(space, data) {
 //             changed (POST, PUT, DELETE /api/spaces/:id/layouts[/:id], PATCH /api/spaces/:id { tabs });
 //             to the others with a stream open there, never to a guest or an agent, never held (tellWorkspaceChanged).
 //   removed   { reason: 'access', error }: the access no longer holds (asked every STREAM_RECHECK_MS and at once on
-//             liveAccessChanged); { reason: 'kicked' }: a kick (POST /api/users/:key/kick). Then the stream ends.
+//             liveAccessChanged); { reason: 'kicked' }: a kick (POST /api/users/:key/kick); { reason: 'left' }: they
+//             left the space (DELETE /api/spaces/:id/members/:key, their own). Then the stream ends.
 // The person is in the space while the stream is open and for the register's grace after (server/live.js). Too many open
 // at once (liveStreamKeys: LIVE_STREAMS_PER_PERSON, LIVE_STREAMS_PER_GUEST_LINK) answers 429.
 app.get('/api/live', (req, res) => {
