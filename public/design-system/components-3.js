@@ -279,6 +279,54 @@ window.DS_NOT_MOUNTED = window.DS_NOT_MOUNTED || [];
     ],
   });
 
+  // ---- Whiteboard (modules/whiteboard, drawn with its own stylesheet; design-theme.md, "Whiteboard") ----
+  // The list of boards is the shared Object list (the olRow/olHead/olList/olTools pieces above). A board's picture is the module's SVG (.wb-thumb, rules in
+  // modules/whiteboard/src/whiteboard.css): the background, then a box for each block, a frame an outline, a picture or file block a plain box. The boxes here are
+  // placed by hand, as the page places them from the blocks; the classes are the module's. [x, y, width, height, kind, fill]: kind 'box' is a block in its own colour,
+  // 'plain' a picture or file, 'frame' a frame. Same viewBox as the page's (160 by 112).
+  const wbPic = (ground, boxes = []) => `<svg class="wb-thumb" viewBox="0 0 160 112" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><rect width="160" height="112" style="fill:${ground}"/>${boxes.map(([x, y, w, h, kind, fill]) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1" class="wb-thumb-${kind === 'box' ? 'block' : kind}"${kind === 'box' ? ` style="fill:${fill}"` : ''}/>`).join('')}</svg>`;
+  const wbWash = (tint) => `color-mix(in srgb, var(--tint-${tint}) 18%, var(--surface-page))`;
+  const wbPics = {
+    plain: wbPic('var(--surface-page)', [[10, 10, 86, 62, 'frame'], [16, 18, 30, 24, 'box', 'var(--tint-gold)'], [52, 18, 30, 24, 'box', 'var(--tint-blue)'], [16, 48, 30, 18, 'box', 'var(--tint-pink)'], [106, 14, 44, 32, 'plain'], [106, 56, 44, 14, 'box', 'var(--tint-green)'], [20, 84, 120, 8, 'box', 'var(--tint-purple)']]),
+    teal: wbPic(wbWash('teal'), [[14, 14, 60, 36, 'box', 'var(--tint-teal)'], [86, 14, 60, 36, 'plain'], [14, 62, 40, 36, 'box', 'var(--tint-orange)'], [64, 62, 40, 36, 'box', 'var(--tint-red)'], [114, 62, 32, 36, 'box', 'var(--tint-gold)']]),
+    dark: wbPic('#2b3440', [[12, 12, 136, 88, 'frame'], [20, 22, 44, 30, 'box', 'var(--tint-gold)'], [72, 22, 30, 30, 'box', 'var(--tint-green)'], [110, 22, 30, 30, 'plain'], [20, 62, 120, 28, 'box', 'var(--tint-blue)']]),
+    empty: wbPic('var(--surface-page)'),
+  };
+  const wbMeta = (blocks, author, when) => `<span>${blocks} · Made by ${author} · Changed ${when}</span>`;
+  const wbTag = (name, tint) => tint ? sgTag(name, tint) : sgTag(name);
+  const wbChips = (inner) => `<span>${inner}</span>`;
+  const wbBoards = [
+    ['Market stall layout', '14 blocks', 'Mia', 'today, 9:40 AM', wbPics.plain, wbTag('stall', 'teal') + wbTag('plan')],
+    ['Rain plan', '6 blocks', 'Sam', 'Dec 28, 4:15 PM', wbPics.teal, wbTag('rain-plan', 'gold')],
+    ['Night walk', '9 blocks', 'Mia', 'Dec 21, 8:02 PM', wbPics.dark, ''],
+    ['Ideas', 'No blocks', 'Claude (agent)', 'Dec 12, 11:30 AM', wbPics.empty, ''],
+  ];
+  const wbRow = (b, end = '') => `<li class="sdk-object sdk-row"><div class="sdk-row-main"><button type="button" class="sdk-open"><span class="sdk-row-title">${b[0]}</span></button><div class="sdk-object-body">${wbMeta(b[1], b[2], b[3])}${b[5] ? wbChips(b[5]) : ''}</div></div><div class="sdk-object-end">${end}</div>${olMore(b[0])}</li>`;
+  const wbDeadRow = (name, left) => `<li class="sdk-object sdk-row"><div class="sdk-row-main"><span class="sdk-row-title">${name}</span><div class="sdk-object-body"><span>Deleted, ${left}</span></div></div><div class="sdk-object-end"><button type="button" class="btn btn-small">Restore</button></div></li>`;
+  const wbCard = (b) => `<li class="sdk-object sdk-card sdk-object-thumb"><div class="sdk-object-picture">${b[4]}</div><div class="sdk-row-main"><button type="button" class="sdk-open"><span class="sdk-card-title">${b[0]}</span></button><div class="sdk-object-body">${wbMeta(b[1], b[2], b[3])}${b[5] ? wbChips(b[5]) : ''}</div></div><div class="sdk-object-end"></div><div class="sdk-card-menu">${olMore(b[0])}</div></li>`;
+  const wbTools = (phone, look = 'List', organise = 0) => {
+    let t = olTools(phone, { search: 'Search boards' });
+    if (look !== 'List') t = t.replace('aria-checked="true" tabindex="0" aria-label="List"', 'aria-checked="false" tabindex="-1" aria-label="List"').replace('aria-checked="false" tabindex="-1" aria-label="Thumbnails"', 'aria-checked="true" tabindex="0" aria-label="Thumbnails"');
+    return t;
+  };
+  // No fixed-width frame and no sheet: the list fills the window (plan-organise-objects.md, decision 11), as Study Guide's does.
+  const wbWindow = (phone, body, look = 'List') => `<section class="mf" aria-label="Whiteboard">${wbTools(phone, look)}<div class="mf-content" style="padding:0"><div class="wb-boards" style="overflow:visible">${body}</div></div></section>`;
+  const wbGroup = (name, count, inner, look) => `<section class="sdk-list-group">${olHead(name, count)}<ul class="${look || 'sdk-list'}" role="list">${inner}</ul></section>`;
+  const wbListBody = olList(wbGroup('Boards', 4, wbBoards.map((b) => wbRow(b)).join('')), '4 boards. 12 boards at most in a space.');
+  const wbThumbBody = olList(wbGroup('Boards', 4, wbBoards.map(wbCard).join(''), 'sdk-object-thumbs'), '4 boards. 12 boards at most in a space.');
+  F.push({
+    id: 'whiteboard', group: 'Content', name: 'Whiteboard: the list of boards',
+    desc: 'The Whiteboard\'s list of boards is the shared Object list (<code>host.ui.objectList</code>; see "Object list"), shown when you press <b>Back to all boards</b> in the title bar (the shared leading Back, as in Documents). It fills the window: no sheet, no width limit. A board\'s row says how many blocks it holds, who made it and when it last changed, with its tags under; the picture in Thumbnails is the module\'s own (<code>.wb-thumb</code>, <code>modules/whiteboard/src/whiteboard.css</code>). <b>Filters</b> also holds <b>Show</b> (Boards, Deleted boards, All) for someone who may edit.',
+    variants: [
+      { n: 'The list of boards, a row', ctx: 'mod:whiteboard', sel: '.sdk-row', wide: true, note: 'The shared Object list. <b>Organise</b> is None, A to Z, Tag, Author and Edit date. A row is the name over what it holds (the count of blocks), who made it and when it last changed, then its tags in the shared chip (<code>.sdk-chip-tag</code>). The "..." holds Tags, Rename and Delete.', html: wbWindow(false, wbListBody) },
+      { n: 'Thumbnails, a board\'s picture .wb-thumb', ctx: 'mod:whiteboard', sel: '.wb-thumb', wide: true, note: 'A small drawing with no words, made from the blocks when Thumbnails is shown and never saved. Each block is a box in its own colour on the board\'s background; a picture or file block is a plain box (<code>.wb-thumb-plain</code>), a frame an outline (<code>.wb-thumb-frame</code>), and an empty board is its background alone. It is 160 by 112 and keeps its shape inside the shared card. No new token: the colours are the blocks\' own, the theme\'s tints and the page\'s edges.', html: wbWindow(false, wbThumbBody, 'Thumbnails'), },
+      { n: 'Deleted boards, Restore .btn', ctx: 'mod:whiteboard', sel: '.sdk-object-end .btn', wide: true, note: 'Show: Deleted boards (or All) lists the boards in the trash with the days left and a <b>Restore</b> button at the row\'s end; a deleted board has no tags or "..." and does not open. Someone who may only look does not see Show.', html: wbWindow(false, olList(wbGroup('Deleted boards', 2, wbDeadRow('Old stall plan', '5 days left') + wbDeadRow('Test', 'last day')), '2 deleted boards. 12 boards at most in a space.')) },
+      { n: 'Filters: Show and Tags', ctx: 'app', sel: '.host-menu', static: true, note: 'The shared Filters menu (see "Object list"): Sort by, then Tags with a count, then <b>Show</b>.', html: `<div class="host-menu" role="menu" style="position:static"><div class="host-menu-heading">Sort by</div>${olPick('Newest edit', true)}${olPick('Oldest edit', false)}${olPick('A to Z', false)}<div class="host-menu-heading">Tags</div>${olTick('stall', 1)}${olTick('plan', 1)}${olTick('rain-plan', 1)}<div class="host-menu-heading">Show</div>${olPick('Boards', true)}${olPick('Deleted boards', false)}${olPick('All', false)}</div>` },
+      { n: 'On a phone', ctx: 'mod:whiteboard', sel: '.sdk-objects', note: 'One column of cards; Organise folds into More. The picture keeps its shape across the card.', html: wbWindow(true, wbThumbBody, 'Thumbnails') },
+    ],
+    notMounted: 'the live list (the board behind it, Back and the menus); the real Whiteboard draws it.',
+  });
+
   // ---- The journey (status strip and phases) ----
   const band = (state, tint, name, dates, x, w, fill = 0) => `<span class="sdk-band" data-state="${state}" data-tint="${tint}" data-label="full" tabindex="0" aria-label="${name}, ${dates}" style="--x:${x}px;--w:${w}px">${fill ? `<span class="sdk-band-progress" aria-hidden="true" style="--p:${fill}px"></span>` : ''}<span class="sdk-band-name">${name}</span><span class="sdk-band-dates">${dates}</span></span>`;
   // A side by side bar (the parallel measure): public/space.js draws it with host.ui.progress's pieces in the phase's colour.
