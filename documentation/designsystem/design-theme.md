@@ -325,6 +325,17 @@ A time input (`host.ui.timeField`, [api-module-sdk](../api/api-module-sdk.md), "
 
 The question dialog (`public/confirm.js`, `dialog.sdk-dialog-confirm`) is 360px wide (`--dlg-w-confirm`), on a phone too, with Cancel and one action: `.btn-primary` (plain), `.btn-danger` (destructive) or `.btn-danger.solid` (final). A page may offer more than one yes (`choices`, never a module): each is a button after Cancel, coloured by its own kind. The buttons stack at full width where they do not fit one line (`data-choices="stacked"`), and always on a phone, 44px high. Focus starts on Cancel. A choice that is refused keeps the dialog open with the reason (`.sdk-error`) under the message.
 
+A page may put its own element under the message (`body`), such as a select or a box to copy. Focus then starts on what it marks `data-focus`, and a click outside the window does not close it. `guard` is asked before the window closes, by any way out: when its answer is no, the window stays. Both are a page's own; a module's `host.ui.confirm` does not have them.
+
+## Agents
+
+Manage > Agents and Profile > Connections use the same pieces.
+
+- **The list.** Each agent is a shared row (`agentRow` in `public/agent-page.js`): its name, a line about it and one status. The status is **Active** (it has been used and can get in), **Not used yet**, **Off** or **Disconnected** (its token or sign-in ended, or it has none). The line also says when a token or sign-in is about to end.
+- **Add agent** (`mountAgentAdd` in `public/agent-add.js`, `.agent-add`). One question, **What are you connecting?**, then only what that choice needs. An app that signs in gets the address and the steps. Anything else gets the name, how long it should work and **Make token**.
+- **The token's window** (`showToken`, `.agent-token-dialog`) is a confirm with a `body`: the token once, whether it has been used yet, and the steps of the chosen way only. Closing it before the token is copied asks first.
+- **Reconnect** (`reconnectDialog`, `.agent-reconnect`) is a confirm too. An agent with a token gets a new one after a warning. An agent that signed in is connected again from inside its app, and the window says how.
+
 ## The object picker
 
 The window that chooses another module's object (`host.objects.pick`, [api-module-sdk](../api/api-module-sdk.md), "Picking an object") is a dialog in the Dialogs family: 560px wide (`--dlg-w-form`), at most 640px tall, `--surface-panel` on a hairline, `--radius-large`, `--shadow-3`, with the Dialogs head, title and foot. Under the head is a search box and a status line (`.sdk-pick-status`, 12px `--text-muted`: searching, nothing found, could not search), then the results in a scrolling list of shared rows (`.sdk-row`, the kind's icon in a disc, the title, the subtitle and the module). The row the keys are on is `--fill-selected`; a ticked row (when several may be chosen) shows a check. At 640px and below it is a full-height sheet with 44px rows and a 16px search box, and rows are 44px on any touch screen. The block is `objectpick` in `public/sdk/system.css`. The window itself, its rows and its keyboard are `public/pick-window.js`, which the search window draws too.
@@ -352,7 +363,7 @@ The states are before typing, searching (the last results stay), nothing found a
 
 A file a module's object is linked to (`host.ui.fileChips`, [api-module-sdk](../api/api-module-sdk.md), "Linking files from your objects") is the Chips block's tag (`.sdk-chip-tag`) with a type icon, the name, truncated with an ellipsis, and the size in `--text-muted` (`.sdk-file-chip`). The chips wrap in a row with `--space-2` between them (`.sdk-file-chips`). A file that was removed or whose bytes are gone is a muted tag that is not pressed ("File removed", "File missing"); a missing one has its name struck through and its icon and word in `--status-warn-text`. A file this person may not see reads "Not available to you" with a lock. **Remove link** and **Unlink** are small quiet buttons beside the chip (`.sdk-file-chip-remove`). The block is in `public/sdk/host.css`.
 
-A tag that is a link (`a.sdk-chip-tag`) opens what it names: a person's agents on their row in Manage > Users, each with its robot icon, name and state. It has the same 44px hit area on a phone as a button tag.
+A tag that is a link (`a.sdk-chip-tag`) opens what it names. It has the same 44px hit area on a phone as a button tag.
 
 A tag that is a button can be pressed (`button.sdk-chip-tag[aria-pressed="true"]`): the same selected fill and text as a choice chip (`--fill-selected`, `--text-selected`, a step darker on hover and press), never an edge. It holds an emoji, `.sdk-chip-glyph` (text in the device's own emoji font, `aria-hidden`; the size of the tag's text), and the shared count, `.sdk-badge`; the button's name says both ("Thumbs up, 3"). It is how a reaction under a message is drawn (the Chat design approved 2026-10-21; [plan-chat-reactions](../plans/plan-chat-reactions.md)). On a touch screen its hit area is 44px, as a choice chip's. The Design System's **Chips, badges and counts** page shows it as **Pressed tag, a reaction**.
 
