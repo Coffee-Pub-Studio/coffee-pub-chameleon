@@ -312,14 +312,13 @@ test('the space bar folds by band, each from its end: secondary, a module\'s, co
     { id: 'snap-size', order: 3, element: {} },
     { id: 'fullscreen-toggle', order: 11, onClick: click },
     { id: 'popout', order: 12, onClick: click },
-    { id: 'recall-button', order: 51, onClick: click },
     { id: 'rejoin-call', order: 52, onClick: click },
     { id: 'm:a', order: 101 },
     { id: 'm:b', order: 102 },
     { id: 'subnav-more', order: 998, element: {}, fold: false },
     { id: 'leave-space', order: 999, onClick: click },
   ];
-  assert.deepEqual(foldSteps(right), [['popout'], ['fullscreen-toggle'], ['m:b'], ['m:a'], ['snap-all', 'snap-size'], ['dock-all'], ['rejoin-call'], ['recall-button']]);
+  assert.deepEqual(foldSteps(right), [['popout'], ['fullscreen-toggle'], ['m:b'], ['m:a'], ['snap-all', 'snap-size'], ['dock-all'], ['rejoin-call']]);
   assert.deepEqual(foldSteps([{ id: 'x', order: 20, fold: false }, { id: 'y', order: 21, onClick: click }]), [['y']], 'fold: false keeps a tool in the bar');
   assert.deepEqual(foldSteps([{ id: 'e', order: 5, element: {} }]), [['e']], 'an element with nothing before it folds on its own');
 });
@@ -390,15 +389,14 @@ test('the phone\'s fold of the space bar\'s right zone: every tool but Leave and
   const right = [
     { id: 'fullscreen-toggle', order: 11, phone: 'popout', onClick: click },
     { id: 'popout', order: 12, phone: 'popout', onClick: click },
-    { id: 'recall-button', order: 51, onClick: click },
     { id: 'rejoin-call', order: 52, phone: 'bar', onClick: click },
     { id: 'm:a', order: 101 },
     { id: 'm:b', order: 102 },
     { id: 'subnav-more', order: 998, element: {}, fold: false },
     { id: 'leave-space', order: 999, phone: 'bar', onClick: click },
   ];
-  assert.deepEqual(phoneFold(right), ['recall-button', 'm:a', 'm:b'], 'a phone or a narrow main window: Pull participants back and the module tools');
-  assert.deepEqual(phoneFold(right, { popped: true }), ['fullscreen-toggle', 'popout', 'recall-button', 'm:a', 'm:b'], 'a narrow pop-out: Full screen and Pop out too, in the bar\'s order');
+  assert.deepEqual(phoneFold(right), ['m:a', 'm:b'], 'a phone or a narrow main window: the module tools');
+  assert.deepEqual(phoneFold(right, { popped: true }), ['fullscreen-toggle', 'popout', 'm:a', 'm:b'], 'a narrow pop-out: Full screen and Pop out too, in the bar\'s order');
   // The page marks them so; a module can set none of it.
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   assert.match(space, /id: 'leave-space', order: 999, phone: 'bar',/);
@@ -507,7 +505,7 @@ test('Online gets the width the rest of the left zone and the right zone leave, 
     assert.equal(foldCount({ width, gap: 12, left: rest + w, right, more: 30, steps }), 0, `${width}: nothing folds at that width`);
     assert.ok(foldCount({ width, gap: 12, left: rest + w + 2, right, more: 30, steps }) > 0, `${width}: a little more folds the right zone`);
   }
-  // At 641 with the right zone wide (Rejoin call and Pull participants back showing), the portraits go first.
+  // At 641 with the right zone wide (Rejoin call and a module's tools showing), the portraits go first.
   const sizes = { base: 60, first: 26, step: 17, plus: 24 };
   assert.equal(facesThatFit({ avail: fitWidth({ width: 641, gap: 12, left: 140, right: 420 }), count: 9, ...sizes }), 0, 'the count alone');
   // The fold gives it that width, measured from the rest of the left zone (the tool itself left out, a gap before it).
@@ -1477,17 +1475,17 @@ test('the Workspace\'s controls in the top bar (Thomas, 2026-10-13): Workspace t
   const t = (id, zone, extra = {}) => ({ id, bar: 'primary', zone, ...extra });
   const byZone = {
     left: [t('space-switcher', 'left', { group: 'where', order: 9.5 }), t('layout-tabs', 'left', { group: 'views', groupOrder: 12, order: 10 })],
-    right: [t('setup', 'right', { group: 'space', groupOrder: 85, order: 1, place: 'end' }), t('notifications-bell', 'right', { group: 'notices', groupOrder: 90, order: 90 }), t('fullscreen-toggle', 'right', { group: 'space', groupOrder: 1, order: 11, workspace: 'only', place: 'end' }), t('todo:mine', 'right', { group: 'todo:own', groupOrder: 500, order: 500, workspace: 'only' }), t('topbar-more', 'right', { group: 'more', groupOrder: 999, order: 998, workspace: 'every', more: 'primary' }), t('whoami-link', 'right', { group: 'you', groupOrder: 999, order: 999 }), t('recall-button', 'right', { group: 'space', groupOrder: 1, order: 51, workspace: 'every' }), t('popout', 'right', { group: 'space', groupOrder: 1, order: 12, workspace: 'only', place: 'end' })],
+    right: [t('setup', 'right', { group: 'space', groupOrder: 85, order: 1, place: 'end' }), t('notifications-bell', 'right', { group: 'notices', groupOrder: 90, order: 90 }), t('fullscreen-toggle', 'right', { group: 'space', groupOrder: 1, order: 11, workspace: 'only', place: 'end' }), t('todo:mine', 'right', { group: 'todo:own', groupOrder: 500, order: 500, workspace: 'only' }), t('topbar-more', 'right', { group: 'more', groupOrder: 999, order: 998, workspace: 'every', more: 'primary' }), t('whoami-link', 'right', { group: 'you', groupOrder: 999, order: 999 }), t('popout', 'right', { group: 'space', groupOrder: 1, order: 12, workspace: 'only', place: 'end' })],
   };
   const w = wideZones(byZone);
   assert.deepEqual(w.left.map((run) => run.map((x) => x.id)), [['space-switcher', 'layout-tabs'], []], 'the left zone: the bar\'s own (the layout tabs after the switcher; the chip is the status strip\'s), then the Workspace\'s (none now)');
-  assert.deepEqual(w.right.map((run) => run.map((x) => x.id)), [['todo:mine', 'topbar-more', 'recall-button'], ['notifications-bell', 'whoami-link'], ['setup', 'fullscreen-toggle', 'popout']], 'the right zone: the Workspace\'s tools and the "..." first, then the bar\'s own with Layout (no favorites: they are tabs now), then Set up, Full screen and Pop out');
+  assert.deepEqual(w.right.map((run) => run.map((x) => x.id)), [['todo:mine', 'topbar-more'], ['notifications-bell', 'whoami-link'], ['setup', 'fullscreen-toggle', 'popout']], 'the right zone: the Workspace\'s tools and the "..." first, then the bar\'s own with Layout (no favorites: they are tabs now), then Set up, Full screen and Pop out');
   assert.deepEqual(w.bar, [], 'nothing in the phone\'s place');
-  assert.deepEqual(ids(arrange(w.right[0])), [['recall-button'], ['todo:mine'], ['topbar-more']], 'within the run: the space\'s group, a module\'s groups, then the "..."');
+  assert.deepEqual(ids(arrange(w.right[0])), [['todo:mine'], ['topbar-more']], 'within the run: a module\'s groups, then the "..."');
   assert.deepEqual(ids(arrange(w.right[1])), [['notifications-bell'], ['whoami-link']], 'the bar\'s own run: Layout and the bell together (no divider), then you (Thomas, 2026-10-13)');
   assert.deepEqual(ids(arrange(w.right[2])), [['setup', 'fullscreen-toggle', 'popout']], 'the last run, one group: Set up, Full screen, then Pop out');
   // The whole right end as drawn, left to right.
-  assert.deepEqual(w.right.flatMap((run) => arrange(run).flat()).map((x) => x.id).slice(3), ['notifications-bell', 'whoami-link', 'setup', 'fullscreen-toggle', 'popout'], 'the bell, you, Set up, Full screen, Pop out');
+  assert.deepEqual(w.right.flatMap((run) => arrange(run).flat()).map((x) => x.id).slice(2), ['notifications-bell', 'whoami-link', 'setup', 'fullscreen-toggle', 'popout'], 'the bell, you, Set up, Full screen, Pop out');
   // On a phone `place` is not read: Set up keeps its place, before the bell and you (these test tools name no `phone`).
   const ph = navApi.phoneZones({ left: [], right: byZone.right.filter((x) => !x.workspace) });
   assert.deepEqual(ph.right[1].length ? arrange(ph.right[1]).flat().map((x) => x.id) : [], ['setup', 'notifications-bell', 'whoami-link'], 'the phone\'s order: Set up, the bell, you, as before');
@@ -1528,14 +1526,12 @@ test('the Workspace\'s controls in the top bar (Thomas, 2026-10-13): Workspace t
   assert.match(src, /register\(\{ bar, zone: 'right', group: 'more', groupOrder: 999, id: 'topbar-more', order: 998, fold: false, workspace: 'every', more: bar, icon: 'ellipsis-vertical', label: 'More', element: more, visible: \(\) => fold\.showMore \}\);/);
   assert.match(src, /register\(\{ bar, zone: 'right', group: 'leave', id: 'subnav-more', order: 998, afterTabs: true, fold: false, icon: 'ellipsis-vertical', label: 'More', element: more, visible: \(\) => fold\.showMore \}\);/, 'the space bar\'s "..." as before');
   assert.match(src, /attachFold\(bar, el\);\n\s*draw\(bar\);/, 'both bars get a "..."');
-  // The space page: Layout, Full screen and Pop out show on every layout tab, not in an aside; Pull participants back
-  // in every view; Rejoin call only where the bar is the tab bar (the top bar's aside-rejoin is the other); the view and the
+  // The space page: Layout, Full screen and Pop out show on every layout tab, not in an aside; Rejoin call only where the bar is the tab bar (the top bar's aside-rejoin is the other); the view and the
   // phone's width decide where they go and whether they show.
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   assert.match(space, /id: 'module-chooser', order: 1, fold: false, icon: 'object-group', label: word\('module', \{ many: true, cap: true \}\), element: moduleChooser, visible: \(\) => phoneWidth\(\), workspace: 'only' \}\);/);
   assert.match(space, /id: 'fullscreen-toggle',[^\n]*phone: 'popout', workspace: 'only', place: 'end',/);
   assert.match(space, /id: 'popout',[^\n]*phone: 'popout', workspace: 'only', place: 'end',/);
-  assert.match(space, /id: 'recall-button', order: 51,[^\n]*labelled: true, workspace: 'every', visible: \(\) => recallWanted\(\),/);
   assert.match(space, /id: 'rejoin-call', order: 52, phone: 'bar', short: 'Rejoin',[^\n]*visible: \(\) => Boolean\(currentSpace && currentSpace\.isAside && currentSpace\.origin\) && phoneWidth\(\),/);
   assert.match(space, /const workspaceShown = \(\) => true;\nnav\.setWorkspace\(\{ shown: workspaceShown \}\);/, 'the Layout menu, Full screen and Pop out on every layout tab, and in an aside (plan-layout-views.md, decision 5: "the layout menu stays where it is and as it is")');
   assert.ok(!/workspaceShown = [^\n]*currentLayoutTab/.test(space), 'which tab is shown never hides the Workspace\'s tools');
@@ -1544,7 +1540,6 @@ test('the Workspace\'s controls in the top bar (Thomas, 2026-10-13): Workspace t
   assert.match(placeSub, /nav\.setWorkspace\(\{ bar: tabs \? 'secondary' : 'primary' \}\);/, 'placeSubnav() names the bar by the header\'s own window');
   const pressed = space.slice(space.indexOf('function pressLayoutTab('), space.indexOf("layoutTabsEl.addEventListener('click'"));
   assert.equal((pressed.match(/renderLayoutTabs\(\);[^\n]*\n\s*nav\.draw\(\);/g) || []).length, 1, 'a tab change draws the bars again (one path for every tab)');
-  assert.match(space, /function updateRecallButton\(\) \{\n\s*nav\.draw\(\);/, 'Pull participants back is drawn in whichever bar it is in');
   assert.ok(!/nav\.setWorkspace/.test(fs.readFileSync(path.join(ROOT, 'public/brand.js'), 'utf8')), 'only the space page moves the Workspace\'s tools');
   // The stylesheet: the empty second row is not drawn wider than a phone; the top bar's fold and "..." are styled; the
   // Layout panel may hang out of the top bar's clipped left zone.
@@ -1641,8 +1636,8 @@ test('presence by membership: the "In an aside" placeholder tiles come from the 
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   const reconcile = space.slice(space.indexOf('function reconcileGhostTiles('), space.indexOf('\n}\n', space.indexOf('function reconcileGhostTiles(')));
   assert.match(reconcile, /asidePlaceholder\(user, currentSpace, presenceSpaces, startedAsides\.get\(key\)\)/, 'the tiles come from asidePlaceholder');
-  const started = space.slice(space.indexOf("data.type === 'aside-started'"), space.indexOf("data.type === 'aside-recall'"));
-  assert.ok(started, 'asideNudge() reads aside-started before aside-recall');
+  const started = space.slice(space.indexOf("data.type === 'aside-started'"), space.indexOf("data.type === 'aside-left'"));
+  assert.ok(started, 'asideNudge() reads aside-started before aside-left');
   assert.match(started, /data\.private/, 'the aside-started message is read for private');
   assert.match(started, /pending: true/, 'the pulled member\'s join still finds the pending entry');
   assert.ok(!/Array\.isArray\(data\.members\)\)\s*\{/.test(started), 'a private message with no members is still read');
