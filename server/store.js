@@ -3046,7 +3046,7 @@ class Store {
     const before = this.data.asides.length;
     this.data.asides = this.data.asides.filter((a) => {
       if (now - new Date(a.createdAt).getTime() < GRACE_MS) return true;
-      return a.members.some((k) => online.get(k)?.space === a.id);
+      return a.members.some((k) => online.get(k)?.space === a.id || online.get(k)?.callSpace === a.id); // in it, or Away on its call
     });
     if (this.data.asides.length !== before) this.save();
   }

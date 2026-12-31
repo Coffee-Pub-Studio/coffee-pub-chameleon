@@ -15,6 +15,9 @@
 //     on the call there;
 //   - either way `asidePrivate` says whether that aside is a private conversation (never who else is in it);
 //   - anywhere else: `space: null`, `elsewhere: true`, never on the call (online, with no place);
+//   - which call they are on is a fact of its own (they may be Away on it from another space, or from Home): `callSpace` is
+//     that space's or aside's id only when the viewer belongs to it, else null, and nothing else in the answer hints at it;
+//     `inCall` says it is the call of the `space` told;
 //   - a guest is told nothing of people outside their own space: they are left out, or, for that space's members,
 //     shown as not online.
 'use strict';
@@ -38,12 +41,24 @@ function belongsToAside(viewer, aside) {
 }
 
 
-const NOWHERE = Object.freeze({ space: null, aside: false, asidePrivate: false, elsewhere: false, inCall: false });
-const ELSEWHERE = Object.freeze({ space: null, aside: false, asidePrivate: false, elsewhere: true, inCall: false });
+const NOWHERE = Object.freeze({ space: null, aside: false, asidePrivate: false, elsewhere: false, inCall: false, callSpace: null });
+const ELSEWHERE = Object.freeze({ space: null, aside: false, asidePrivate: false, elsewhere: true, inCall: false, callSpace: null });
 
 // Where the person with `key`, in the call `p` (a participant from LiveKit, or undefined when in none), is to
 // `viewer`. `spaceById` and `asideById` find the records.
-function placeFor(viewer, key, p, { spaceById, asideById }) {
+function placeFor(viewer, key, p, find) {
+  return { ...spaceFor(viewer, key, p, find), callSpace: callFor(viewer, key, p, find) };
+}
+// The call they are on, to someone who belongs to its space or aside; null to anyone else.
+function callFor(viewer, key, p, { spaceById, asideById }) {
+  const id = p && p.callSpace;
+  if (!id) return null;
+  const aside = asideById(id);
+  if (aside) return viewer.key === key || belongsToAside(viewer, aside) ? id : null;
+  const space = spaceById(id);
+  return space && (viewer.key === key || belongsToSpace(viewer, space)) ? id : null;
+}
+function spaceFor(viewer, key, p, { spaceById, asideById }) {
   if (!p || !p.space) return NOWHERE;
   const inCall = Boolean(p.inCall);
   const aside = asideById(p.space);
@@ -84,8 +99,12 @@ function presenceView(viewer, { users, spaces, asides, online, present, describe
   const shownUsers = [];
   for (const u of users) {
     const p = online.get(u.key);
-    const place = placeFor(viewer, u.key, p, find);
+    let place = placeFor(viewer, u.key, p, find);
+    // On a call and in no space (Home): online only to those who may know of the call; to the rest they are on Home.
+    const isOnline = Boolean(p && (p.space || place.callSpace));
     if (viewer.guestSpace) {
+      // A guest is told nothing of elsewhere: someone Away on their space's call reads as in it.
+      if (place.callSpace && place.callSpace === viewer.guestSpace) place = { ...NOWHERE, space: place.callSpace, inCall: true, callSpace: place.callSpace };
       const here = place.space === viewer.guestSpace;
       const member = Boolean(guestSpace && (guestSpace.members || []).includes(u.key));
       if (!here && !member) continue;
@@ -94,7 +113,7 @@ function presenceView(viewer, { users, spaces, asides, online, present, describe
         continue;
       }
     }
-    shownUsers.push({ ...describeUser(u), online: Boolean(p), present: Boolean(p) || present(u.key), ...place });
+    shownUsers.push({ ...describeUser(u), online: isOnline, present: isOnline || present(u.key), ...place });
   }
   return {
     users: shownUsers,
