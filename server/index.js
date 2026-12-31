@@ -73,7 +73,7 @@ const { mountWorkspaces } = require('./workspaces');
 const { watchArrival, slowSenders } = require('./arrival');
 const { Ai, AiError, listModelsFor, managedOffer, MANAGED_PROVIDERS } = require('./ai');
 const objectFormat = require('./object-format');
-const { presenceView, placeFor, belongsToSpace } = require('./presence-view');
+const { endablePrivate, presenceView, placeFor, belongsToSpace } = require('./presence-view');
 const spaceAccess = require('./space-access');
 const { isTint, spaceTone: toneIn } = require('./tints');
 const { mergeCall, cleanAwayMessage, AWAY_ALONE_MS } = require('./live');
@@ -1886,12 +1886,13 @@ const callService = HAS_CALL_SERVICE ? new RoomServiceClient(livekitApiUrl(), LI
 
 // A token for the call service. A person's (`publisher`) is minted only by POST /api/call/join, as they join the call,
 // so being at the call service is being on the call: no attribute says it. An OBS viewer's (POST /api/token) is hidden
-// and only watches. `call` is the call's name at the call service (callName). `brief` is for an aside's call: the token opens it
-// for ASIDE_TOKEN_TTL only, so nobody goes back on it once they left or it ended (the call service hands whoever is on a
-// call a fresh one as they go, so this ends nobody's call).
-const ASIDE_TOKEN_TTL = '10m';
-async function mintToken({ identity, name, call, publisher, brief = false }) {
-  const token = new AccessToken(LIVEKIT_API_KEY, LIVEKIT_API_SECRET, { identity, name, ttl: !publisher ? '12h' : brief ? ASIDE_TOKEN_TTL : '24h' });
+// and only watches. `call` is the call's name at the call service (callName). A person's token opens the call for
+// CALL_TOKEN_TTL only, so nobody goes back on it long after they left, were taken off or it ended (the call service hands
+// whoever is on a call a fresh one as they go, so this ends nobody's call). endCallOf ends it at once where the call
+// service has `token_revocation` on.
+const CALL_TOKEN_TTL = '10m';
+async function mintToken({ identity, name, call, publisher }) {
+  const token = new AccessToken(LIVEKIT_API_KEY, LIVEKIT_API_SECRET, { identity, name, ttl: publisher ? CALL_TOKEN_TTL : '12h' });
   token.addGrant({
     room: call,
     roomJoin: true,
@@ -6042,7 +6043,7 @@ app.post('/api/call/join', async (req, res) => {
   if (toAside && !(store.asideById(spaceId) && !asideLife.hasLeft(spaceId, user.key))) return res.status(404).json({ error: `no such ${word('space')}` });
   const call = callName(spaceId);
   warnCallScheme(req);
-  const token = await mintToken({ identity: caller.identity, name: caller.name, call, publisher: true, brief: toAside });
+  const token = await mintToken({ identity: caller.identity, name: caller.name, call, publisher: true });
   live.joined(caller.identity, spaceId);
   res.json({ ok: true, token, livekitUrl: livekitWsUrl(req), call });
 });
@@ -6838,6 +6839,8 @@ app.post('/api/asides', requireUser, async (req, res) => {
   const mine = live.placeOf(initiator.key);
   if (!mine || !mine.onCall) return res.status(400).json({ error: 'you need to be in a call yourself to pull someone aside' });
   const originId = mine.space;
+  // Pull participants back reaches what came from a space: a conversation started from inside a private one would not.
+  if (store.asideById(originId)?.private) return res.status(403).json({ error: "you can't start one from inside a private conversation" });
   const perms = store.spacePermissions(initiator.key, originId);
   if (priv ? !perms.privateCall : !perms.startAside) return res.status(403).json({ error: priv ? 'you can\'t start a private conversation' : `you can't pull someone into ${word('aside', { a: true })}` });
   for (const target of targets) {
@@ -6865,28 +6868,48 @@ app.post('/api/asides', requireUser, async (req, res) => {
   for (const target of targets) tellLive(target.key, originId, { type: 'aside-pull', spaceId: aside.id, byOwner: hasOwnerRights(initiator), private: priv, from: initiator.displayName });
   // Everyone in the space it came from, those pulled too: a private word is private from the others, not invisible to
   // them -- this is what lets their tiles turn into "in an aside" placeholders right away instead of just looking like
-  // they hung up. A private conversation's carries no members: who is with whom stays off the record (presence by
-  // membership gives the parent's members only `aside: true, asidePrivate: true` for each), and the page learns who
-  // stepped out from GET /api/presence.
-  tellLiveSpace(originId, priv ? { type: 'aside-started', spaceId: aside.id, private: true } : { type: 'aside-started', spaceId: aside.id, members: aside.members, private: false });
+  // they hung up. A private conversation's carries no members, and its id only to its own people: who is with whom stays
+  // off the record (presence by membership gives the parent's members only `aside: true, asidePrivate: true` for each),
+  // and the page learns who stepped out from GET /api/presence.
+  for (const { key } of live.people(originId)) {
+    if (!priv) tellLive(key, originId, { type: 'aside-started', spaceId: aside.id, members: aside.members, private: false });
+    else tellLive(key, originId, { type: 'aside-started', ...(aside.members.includes(key) ? { spaceId: aside.id } : {}), private: true });
+  }
   res.json({ aside });
 });
 
-// Admin-only recall: every Private Conversation pulled out of the admin's own current space gets a warning on its
-// members' live streams (aside-recall) -- their own page runs a 10-second countdown, then moves them back here itself,
-// rather than being yanked back instantly. Doesn't touch ordinary asides: the admin is always already in those, so
-// there's nothing to recall them from that returning (POST /api/asides/return) doesn't already cover.
+// An owner ends private conversations they are not in (Thomas, 2026-12-31: they are told one exists and can end it, but
+// can't open or hear it): those pulled out of the space they are in (Pull participants back), or with `{ invited: true }`
+// those with no space to go back to, started by invitation (End private calls). Its people get a warning on their
+// live streams (aside-recall): their own page counts 10 seconds down, then moves them back (to the space, else Home) and
+// leaves the conversation, which takes them off its call at the call service. Whoever is still in it RECALL_MS later (a
+// page that dropped, or did not go) is put out of it by the server, so it ends either way. Doesn't touch ordinary asides:
+// POST /api/asides/return covers those.
+const RECALL_MS = 15000;
+const recalls = new Map(); // `${slug}|${aside id}` -> the timer: a second recall starts the pages' countdown, and this, again
 app.post('/api/asides/recall', requireOwner, (req, res) => {
   const admin = currentUser(req);
-  const mine = live.placeOf(admin.key);
-  if (!mine) return res.status(400).json({ error: `you need to be in ${word('space', { a: true })} yourself to recall anyone` });
-  const originId = mine.space;
-  const destSpace = store.spaceById(originId);
-  const privateAsides = store.asides.filter((a) => a.private && a.origin === originId);
-  if (!privateAsides.length) return res.status(400).json({ error: 'nobody is off in a private conversation from here right now' });
-  const payload = { type: 'aside-recall', spaceId: originId, spaceName: destSpace?.name || 'the call' };
-  for (const aside of privateAsides) for (const key of aside.members) tellLive(key, aside.id, payload);
-  res.json({ recalled: privateAsides.length });
+  const invited = req.body?.invited === true;
+  const originId = invited ? null : live.placeOf(admin.key)?.space;
+  if (!invited && !originId) return res.status(400).json({ error: `you need to be in ${word('space', { a: true })} yourself to recall anyone` });
+  const found = endablePrivate({ asides: store.asides, spaces: store.spaces, asideView: (id) => asideLife.view(id) }, admin.key).filter((a) => a.origin === originId);
+  if (!found.length) return res.status(400).json({ error: invited ? 'no private conversation started by invitation is going on' : 'nobody is off in a private conversation from here right now' });
+  const payload = originId ? { type: 'aside-recall', spaceId: originId, spaceName: store.spaceById(originId)?.name || 'the call' } : { type: 'aside-recall', spaceId: null };
+  const env = currentEnvironment();
+  for (const { id, members } of found) {
+    for (const key of members) tellLive(key, id, payload);
+    const recall = `${env.slug || ''}|${id}`;
+    clearTimeout(recalls.get(recall));
+    recalls.set(recall, setTimeout(() => envContext.run(env, () => {
+      recalls.delete(recall);
+      for (const key of members) {
+        const aside = store.asideById(id);
+        const who = store.userByKey(key);
+        if (aside && who && isInAside(key, aside)) outOfAside(aside, who);
+      }
+    }), RECALL_MS).unref());
+  }
+  res.json({ recalled: found.length });
 });
 
 // Whoever leaves an aside returns to the space it was pulled from, and takes the aside's other member(s) with them the
@@ -7140,6 +7163,7 @@ app.patch('/api/spaces/:id', requireUser, (req, res) => {
   }
   if (body.welcomeShow !== undefined || body.welcomeEvery !== undefined) console.log(`[welcome] ${currentUser(req).key} set how often the welcome note of ${space.id} shows`);
   if (body.members !== undefined) endAgentAsks(); // an agent taken off the members: its waiting requests here end
+  if (body.members !== undefined) endCallsOfRemoved(space, membersBefore);
   if (body.members !== undefined || body.madeBy !== undefined) tidySetupAsks(); // a set-up agent's asks end with its reach (Keep, taken off)
   liveAccessChanged(); // guests turned off, say: their live streams end now
   res.json({ space: answeredSpace(req, space) });
@@ -7891,6 +7915,7 @@ app.post('/api/users/:key/asks/:id', requireManagerOf, (req, res) => {
       else store.setSpacePrefs(a.person, space.id, { permissions: { moderator: a.on } });
       // Told after the answer is kept; the approving owner made the change, the agent is named as who asked.
       const now = store.spaceById(space.id);
+      if (a.ask === 'remove') endCallsOfRemoved(now, membersBefore);
       if (a.ask === 'moderator') told.push(...addedNotices.roleChanged({ person: a.person, space: now, from: tickBefore, to: store.spaceFlags(a.person, space.id).moderator === true, by: owner.key, byName: asker, userByKey: addedUsers }));
       else told.push(...addedNotices.membersChanged({ space: now, before: membersBefore, after: now.members, by: owner.key, byName: asker, userByKey: addedUsers }));
     });
@@ -9256,12 +9281,21 @@ function leaveRefusal(req) {
 // for 'elsewhere', this too. The call service is asked whatever the pages said: `onCall` is their own word, and a stream may
 // have dropped while the call goes on. A kick is kept for a page elsewhere whose stream is reconnecting, which would say it is
 // on that call again. A 404 is the call service saying they are not on the call.
+// Their tokens for it from before now are revoked; one from joining again is newer and works.
 async function endCallOf(key, spaceId, reason, more = {}) {
   const hold = reason === 'kicked' && live.placeOf(key)?.space !== spaceId;
   if (hold || live.callOf(key)?.space === spaceId || reason === 'elsewhere') tellLive(key, spaceId, { type: 'call-ended', spaceId, reason, ...more }, { hold });
   live.endCall(key, spaceId);
   tellLivePresence([spaceId]);
-  if (callService) await callService.removeParticipant(callName(spaceId), key).catch((err) => { if (err.status !== 404) console.error(`Removing ${key} from the call failed: ${err.message}`); });
+  if (callService) await callService.removeParticipant(callName(spaceId), key, { revokeTokenTs: BigInt(Math.floor(Date.now() / 1000)) }).catch((err) => { if (err.status !== 404) console.error(`Removing ${key} from the call failed: ${err.message}`); });
+}
+// Whoever is in `before` and no longer in `space.members` was taken off the space: off its call too, whatever their pages said.
+// Not an owner, who may still enter and join, nor an agent, which is on no call. Asked once the store has the change.
+function endCallsOfRemoved(space, before) {
+  for (const key of before) {
+    const person = store.userByKey(key);
+    if (person && !space.members.includes(key) && !person.agent && !hasOwnerRights(person)) endCallOf(key, space.id, 'access');
+  }
 }
 // A person Away on a call with nobody else on it would hold one of the plan's calls for as long as they liked: they are
 // taken off it after AWAY_ALONE_MS (server/live.js; GitHub #2250) and told, `call-ended { reason: 'alone', minutes }`.
@@ -9300,6 +9334,7 @@ app.delete('/api/spaces/:id/members/:key', requireUser, (req, res) => {
   endAgentAsks(); // an agent's waiting requests in this space end with its membership
   tidySetupAsks(); // a set-up agent's asks there too
   if (req.params.key === currentUser(req).key) endPresenceOf(req.params.key, left.id);
+  else endCallsOfRemoved(left, membersBefore);
   liveAccessChanged(); // their streams there end now
   const gone = store.userByKey(req.params.key);
   // A moderator is told no more of someone else's agent: not its other spaces, its limits or its way in.
@@ -10944,10 +10979,6 @@ function tellLive(who, space, data, { hold = true } = {}) {
   }
   return true;
 }
-// The same for everyone the register has in `space` (an aside's aside-started).
-function tellLiveSpace(space, data) {
-  for (const p of live.people(space)) tellLive(p.key, space, data);
-}
 
 // GET /api/live: the live stream (server-sent events), one per space page: being in a space is this being open. ?space=
 // is a space's or an aside's id (left out on Home); a guest adds ?guest=<their link's token> and ?pass=<their guest pass>
@@ -10961,8 +10992,8 @@ function tellLiveSpace(space, data) {
 //             says, each with `space`, for this stream's space only (none on Home), and only while the reader may
 //             read that chat (chatAccess with chatRead, asked at every event; an aside's, to its own people alone). A private message is never sent;
 //             nothing is replayed, so a page catches up from GET /api/spaces/:id/chat after a reconnect.
-//   aside-pull { spaceId, byOwner, private, from }, aside-started { spaceId, private, members? }, aside-recall { spaceId,
-//             spaceName }, aside-return { spaceId } (null: Home), aside-left { spaceId, by, name, declined }: the asides' nudges
+//   aside-pull { spaceId, byOwner, private, from }, aside-started { spaceId?, private, members? } (a private one's spaceId
+//             only to its own people), aside-recall { spaceId, spaceName? } (null: Home), aside-return { spaceId } (null: Home), aside-left { spaceId, by, name, declined }: the asides' nudges
 //             (POST /api/asides, /recall, /return, /:id/leave, an invitation declined), only to the people they are for; one for a stream that was reconnecting comes when it opens again, within 30 seconds.
 //   layout-bring { spaceId, bring, layout, by, seconds }, layout-bring-cancel { spaceId, bring, by }: Bring everyone
 //             here (POST and DELETE /api/spaces/:id/bring-everyone), to the others with a stream open; never held.

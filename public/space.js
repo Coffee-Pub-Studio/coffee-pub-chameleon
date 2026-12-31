@@ -364,7 +364,7 @@ function followAside() {
 async function loadPresence() {
   try {
     const url = guestToken ? `/api/presence?guest=${encodeURIComponent(guestToken)}` : doorGuest ? `/api/presence?space=${encodeURIComponent(doorGuest.space.id)}` : '/api/presence';
-    const { users, spaces, asides } = await api('GET', url, undefined, undefined, AbortSignal.timeout(PRESENCE_GIVE_UP_MS));
+    const { users, spaces, asides, privateAsides: told } = await api('GET', url, undefined, undefined, AbortSignal.timeout(PRESENCE_GIVE_UP_MS));
     presenceUsers.clear();
     for (const u of users) presenceUsers.set(u.key, u);
     // The asides are their own record (plan-names step 8); the page lists them after the spaces, marked isAside, so
@@ -384,6 +384,7 @@ async function loadPresence() {
       const portrait = tile.querySelector('.placeholder');
       if (portrait) showConferencePortrait(portrait, key);
     }
+    privateAsides = told || [];
     presenceRead = true;
     renderSpaces();
     paintColumn(); // the column's projects, in the order and with the people of this read
@@ -403,51 +404,54 @@ async function loadPresence() {
   }
 }
 
-// Admin only: shows "Pull participants back" whenever a Private
-// Conversation was pulled out of the space I'm currently in -- the admin
-// is never part of those (see /api/asides), so without this
-// there'd be no way to know one is even happening, let alone end it.
-let recallButtonTimer = 0;
-let recallButtonCountingDown = false;
+// Owners only, who are never part of those (see /api/asides) and would otherwise not know one is going on: the two tools
+// that end private conversations. Pull participants back ends those pulled out of the space I'm in; End private
+// conversations ends those with no space (started by invitation), from any space and from Home.
+let privateAsides = []; // all an owner is told of them: [{ origin?, members }]
+const RECALLS = {
+  'recall-button': { label: 'Pull participants back', counting: 'Rejoining in...', failed: 'pull participants back', reaches: (r) => Boolean(currentSpace) && r.origin === currentSpace.id },
+  'end-private-button': { label: 'End private calls', counting: 'Ending in...', failed: 'end private conversations', body: { invited: true }, reaches: (r) => !r.origin },
+};
+const recallTimers = new Map(); // the tool's id -> its countdown
 
-// The tool's `visible` (see its registration above): shown while the countdown runs, whatever else changes.
-function recallWanted() {
-  return recallButtonCountingDown || Boolean(hasOwnerRights(me) && currentSpace && presenceSpaces.some((r) => r.isAside && r.private && r.origin === currentSpace.id));
+// The tool's `visible` (see its registration above): shown while its countdown runs, whatever else changes.
+function recallWanted(id) {
+  return recallTimers.has(id) || Boolean(hasOwnerRights(me) && privateAsides.some(RECALLS[id].reaches));
 }
 
 function updateRecallButton() {
   nav.draw(); // the tool is in the top bar wider than a phone, the tab bar's "..." on a phone
 }
 
-function resetRecallButton() {
-  clearInterval(recallButtonTimer);
-  recallButtonCountingDown = false;
-  const btn = $('recall-button');
+function resetRecallButton(id) {
+  clearInterval(recallTimers.get(id));
+  recallTimers.delete(id);
+  const btn = $(id);
   if (!btn) return;
   btn.disabled = false;
-  btn.innerHTML = '<i class="fa-solid fa-people-arrows fa-fw" aria-hidden="true"></i> Pull participants back';
+  btn.innerHTML = `<i class="fa-solid fa-people-arrows fa-fw" aria-hidden="true"></i> ${RECALLS[id].label}`;
 }
 
-async function recallParticipants() {
-  const btn = $('recall-button');
+async function recallParticipants(id) {
+  const btn = $(id);
+  const { counting, failed, body } = RECALLS[id];
   try {
-    await api('POST', '/api/asides/recall');
-    recallButtonCountingDown = true;
+    await api('POST', '/api/asides/recall', body);
     btn.disabled = true;
     let n = 10;
-    btn.textContent = `Rejoining in... ${n}`;
-    clearInterval(recallButtonTimer);
-    recallButtonTimer = setInterval(() => {
+    btn.textContent = `${counting} ${n}`;
+    clearInterval(recallTimers.get(id));
+    recallTimers.set(id, setInterval(() => {
       n -= 1;
       if (n <= 0) {
-        resetRecallButton();
+        resetRecallButton(id);
         updateRecallButton();
         return;
       }
-      btn.textContent = `Rejoining in... ${n}`;
-    }, 1000);
+      btn.textContent = `${counting} ${n}`;
+    }, 1000));
   } catch (err) {
-    setStatus(`pull participants back: ${err.message}`, true);
+    setStatus(`${failed}: ${err.message}`, true);
   }
 }
 
@@ -468,6 +472,9 @@ $('recall-go-now').addEventListener('click', () => { if (recallGo) recallGo(); }
 function startRecallCountdown(spaceId, name) {
   clearInterval(recallTimer);
   recallGo = () => goBackFromRecall(spaceId);
+  // No space to go back to (started by invitation): it ends, and I go Home.
+  $('recall-back').hidden = !spaceId;
+  $('recall-end').hidden = Boolean(spaceId);
   $('recall-space-name').textContent = name || 'the call';
   $('recall-overlay').hidden = false;
   let n = 10;
@@ -1772,7 +1779,8 @@ nav.register({ ...SPACE_TOOL, id: 'popout', order: 12, icon: 'up-right-from-squa
 function registerWordTools() {
   nameModuleChooser();
   if (nav.get('module-chooser')) nav.register({ ...nav.get('module-chooser'), label: word('module', { many: true, cap: true }) });
-  nav.register({ ...SPACE_TOOL, id: 'recall-button', order: 51, icon: 'people-arrows', label: 'Pull participants back', title: `Give everyone in a Private Conversation from this ${word('space')} a 10 second warning, then pull them back`, labelled: true, workspace: 'every', visible: () => recallWanted(), onClick: recallParticipants });
+  nav.register({ ...SPACE_TOOL, id: 'recall-button', order: 51, icon: 'people-arrows', label: 'Pull participants back', title: `Give everyone in a Private Conversation from this ${word('space')} a 10 second warning, then pull them back`, labelled: true, workspace: 'every', visible: () => recallWanted('recall-button'), onClick: () => recallParticipants('recall-button') });
+  nav.register({ ...SPACE_TOOL, id: 'end-private-button', order: 53, icon: 'people-arrows', label: 'End private calls', title: 'Give everyone in a private conversation started by invitation a 10 second warning, then end it', labelled: true, workspace: 'every', visible: () => recallWanted('end-private-button'), onClick: () => recallParticipants('end-private-button') });
   // Leave is in the space bar only where the bar is the phone's tab bar (plan-one-bar.md, step 5 and decision 3) and the
   // phone drawer is not drawn (a guest, Set up open for an owner), and in an aside (Call, Chat, Leave); where it is, Leave is the project's cover card's
   // menu in the drawer (plan-left-nav-cards.md, "Phone"), as it is in the wide column. An aside's switcher has it as its last
@@ -1961,6 +1969,8 @@ function syncCallControl() {
 function syncWhoIsInCall() {
   const list = $('no-call-list');
   if (!list || $('no-call').hidden) return;
+  noCallHintSaid ??= $('call-hint-said').textContent;
+  $('call-hint-said').textContent = tapPending ? TAP_WHY : noCallHintSaid; // joining on entry waits for a tap: no microphone is asked then
   $('no-call-said').textContent = callElsewhere() ? awayOnSaid() : 'Not in a call';
   const people = liveOthersOnCall().map((p) => ({ key: p.key, name: p.name }));
   list.replaceChildren(...people.map(({ key, name }) => {
@@ -1989,6 +1999,7 @@ function syncWhoIsInCall() {
   $('no-call-empty').textContent = talk && inTalk() ? privateWords(asideSaid(talk)).onCall(whoIsOut(talk)) : noCallEmptySaid;
 }
 let noCallEmptySaid = null; // the note's own line, from the page
+let noCallHintSaid = null; // the line under its Join the call, as space.html has it
 const whoIsOut = (a) => ({ came: a.came || [], left: a.left || [], keys: othersIn(a, me?.key, nameOfKey).map((p) => p.key) });
 function initialOf(name) {
   const el = document.createElement('span');
@@ -2034,7 +2045,7 @@ nav.register({ bar: 'secondary', zone: 'left', group: 'call', groupOrder: 1.5, i
 // check-canvas), asked once by enterSpace() on each entry, and it joins only where Join the call would show
 // (joinCallWanted), never in an aside, and not for a person who left the call since they entered. The join is the same
 // path as Join the call (startCall), with the microphone and camera off: nothing is asked of the person until they turn
-// one on. Where the browser wants a tap first (browserNeedsTap), the page shows Join the call instead and says why once.
+// one on. Where the browser wants a tap first (browserNeedsTap), the page shows Join the call instead, with the why under it.
 const autoJoinOnEntry = () => shouldAutoJoin({ setting: spaceCall?.joinOnEntry, inCall, elsewhere: callElsewhere(), canJoin: joinCallWanted(), aside: inAside(), left: leftCall });
 // A browser starts sound and media only after the person has pressed, tapped or typed on the page; a reloaded page on an
 // iPhone or iPad has had none. Unknown (no userActivation) counts as needing it: a button never hurts.
@@ -2043,20 +2054,24 @@ const TAP_SAID = 'Tap to start the call.';
 const TAP_WHY = "Your browser won't turn on sound or your microphone until you tap.";
 let tapToast = null; // the notice with Tap to join, while it shows
 let tapPending = false; // joining on entry waits for a tap: Join the call shows, and the next join is quiet
-let tapSaid = false; // the sentence is said once for the page, not on every entry
+let tapSaid = false; // the notice is shown once for the page, not on every entry
 let quietJoin = false; // the next join leaves the microphone and camera off (joining on entry)
 function askForTap() {
   tapPending = true;
   quietJoin = true;
   paintJoinCall();
   syncCallPlace();
-  // One notice with one button: Tap to join is the join the Join the call button does (joinTheCall). It stays until tapped or
-  // closed (an hour is "stays"), and goes by itself when the call starts another way or the person leaves the space.
-  if (!tapSaid) {
+  syncWhoIsInCall(); // the "Not in a call" note's line (a phone's Conference)
+  // Where a Start/Join call button is on screen, it and the line under it say it all: no notice. Where none is (the column
+  // folded to its rail), one notice with one button, the same join (joinTheCall). Asked once the entry is drawn. It stays
+  // until tapped or closed (an hour is "stays"), and goes when the call starts, the space is left or a button shows.
+  requestAnimationFrame(() => {
+    if (!tapPending || tapSaid || tapButtonShows()) return;
     tapSaid = true;
     tapToast = actionToast({ title: TAP_SAID, text: TAP_WHY, ms: 3600000, actions: [{ id: 'join', label: 'Tap to join', primary: true }], onAction: () => { joinTheCall(); }, onClose: () => { tapToast = null; } });
-  }
+  });
 }
+const tapButtonShows = () => [joinCallButton, $('call-start')].some((b) => b?.checkVisibility({ visibilityProperty: true }));
 // --- end Join the call ---
 
 // --- who is here (space-people.js) ------------------------------------------------------------------
@@ -2655,10 +2670,11 @@ function syncCallPlace() {
     start.querySelector('#call-start-label').textContent = `${verb} call`;
     start.querySelector('#call-start').setAttribute('aria-label', `${verb} call`);
     const said = start.querySelector('#call-empty-note');
-    if (said) said.textContent = callElsewhere() ? awayOnSaid() : tapPending ? `${TAP_SAID} ${TAP_WHY}` : verb === 'Join' ? 'A call is running. You are not in it.' : 'You are not in a call.';
+    if (said) said.textContent = callElsewhere() ? awayOnSaid() : tapPending ? TAP_WHY : verb === 'Join' ? 'A call is running. You are not in it.' : 'You are not in a call.';
   }
   const away = canvas.columnMode() && outside;
   columnEl.classList.toggle('call-away', away);
+  if (tapToast && tapButtonShows()) tapToast.close(); // a button came on screen: it says it
   if (callOutEl) {
     callOutEl.hidden = !away;
     if (away) columnEl.querySelector('#call-out-note').textContent = CALL_OUT_NOTES[where];
@@ -7893,7 +7909,7 @@ function leaveSpaceNow(said = `left the ${word('space')}`, { keepCall = callElse
   refreshLayouts(); // no space, no layouts
   document.body.classList.remove('in-space');
   $('canvas').hidden = true;
-  resetRecallButton();
+  resetRecallButton('recall-button'); // the other's countdown goes on: it is not of this space
   updateRecallButton(); // no room, so the tool's own `visible` hides it
   clearInterval(recallTimer);
   $('recall-overlay').hidden = true;
@@ -7952,7 +7968,7 @@ function asideNudge(data) {
   else if (data.type === 'aside-started') {
     const priv = data.private !== false; // not said reads as private: never name who it is with by mistake
     const said = Array.isArray(data.members) ? data.members.filter((k) => typeof k === 'string') : [];
-    if (!presenceSpaces.some((r) => r.id === data.spaceId)) presenceSpaces.push(asideEntry({ id: data.spaceId, members: priv ? [] : said, private: priv, pending: true }));
+    if (data.spaceId && !presenceSpaces.some((r) => r.id === data.spaceId)) presenceSpaces.push(asideEntry({ id: data.spaceId, members: priv ? [] : said, private: priv, pending: true }));
     for (const key of said) {
       startedAsides.set(key, { private: priv, members: priv ? [] : said, at: Date.now() });
       const user = presenceUsers.get(key);

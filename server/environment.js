@@ -31,6 +31,7 @@ const { Facts } = require('./facts');
 const { Visits } = require('./visits');
 const { Tags } = require('./tags');
 const { Comments, objectAlive } = require('./comments');
+const { dropFromMost } = require('./drop-most');
 const { ModuleLinks } = require('./module-links');
 const { ModuleBus } = require('./module-bus');
 const { ModuleSettings } = require('./module-settings');
@@ -410,7 +411,8 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
   // `by` is who the line is about (the asker, for a request someone else's page carried out); `carriedBy` is that page's person.
   function noteActivity(module, what, by, scopeKey, carriedBy) {
     moduleActivity.push({ at: Date.now(), module, what, by: by || null, scope: scopeKey || null, ...(carriedBy && carriedBy !== by ? { carriedBy } : {}), ...(store.whoseAgent(by) ? { whose: store.whoseAgent(by) } : {}) });
-    if (moduleActivity.length > 300) moduleActivity.shift();
+    // A full list gives up the oldest line of whoever has the most (a person's agents count as them), so no one's push out another's.
+    if (moduleActivity.length > 300) { const { oldest } = dropFromMost(moduleActivity, (a) => a.whose?.person || a.by); moduleActivity.splice(moduleActivity.indexOf(oldest), 1); }
     if (!activityTimer) { activityTimer = setTimeout(saveActivity, 5000); if (activityTimer.unref) activityTimer.unref(); }
   }
   moduleData.on('change', (c) => noteActivity(c.module, `${c.deleted ? 'deleted' : 'saved'} ${c.key}`, c.asker || c.by, c.scopeKey, c.asker ? c.by : null));

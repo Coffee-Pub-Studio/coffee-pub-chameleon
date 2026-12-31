@@ -66,7 +66,12 @@ and never offer or recommend a production build: only Thomas calls one (Thomas, 
 - **Production build**: only when Thomas says so. The full flow below: a plan where one is needed,
   quality-assurance with its security review, documentation, version bumps.
 
-Report in a few lines, not a page. One agent at a time for a try build; no fan-out.
+Report in a few lines, not a page. One builder per try build; no fan-out inside one piece of work.
+
+**Separate pieces of work run at the same time** (Thomas, 2026-12-31: "unless there is a good reason, we should be
+able to do more than one thing at a time"). Start independent work at once, within the limits under Models. Hold
+something back only for a real reason (the same code would collide badly, a decision of his is missing, the limit is
+reached), and tell him the reason when you do.
 
 ## Decisions stick, and when to ask
 

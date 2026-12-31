@@ -158,6 +158,11 @@ try {
     assert.equal(r.status, 200, r.text);
     return { id: r.json.aside.id, invite: r.json.invite.id };
   };
+  // Some here share no space, so they are friends first (plan-members.md; check-members.mjs has that rule).
+  for (const [from, to, fromKey, toKey] of [[T.mod, T.other, keys.mod, keys.other], [T.owner, T.member, keys.owner, keys.member]]) {
+    await call('POST', `/api/members/${toKey}/request`, { who: from, body: {} });
+    same((await call('POST', `/api/members/${fromKey}/friend`, { who: to, body: {} })).status, 200);
+  }
   const secret = 'saffronwindmill';
   const { id } = await invite(T.member, T.member2, keys.member2);
   const at = `/api/spaces/${id}/chat`;
@@ -357,11 +362,66 @@ try {
   await miaPlain.until((e) => e.type === 'aside-return');
   for (const s of [...inA, miaPlain, look, olivePlain]) s.close();
 
+  // Pull participants back: an owner ends a private conversation from the space it came from, told only that it is there and
+  // who is in it. Its people hear it, and whoever has not gone by themselves is out of it, and off its call, soon after.
+  const from = [];
+  for (const who of [T.owner, T.member, T.member2]) {
+    from.push(await openStream(`/api/live?space=${A}`, who));
+    same((await call('PATCH', `/api/spaces/${A}/presence`, { who, body: { onCall: true } })).status, 200);
+  }
+  const hush = (await call('POST', '/api/asides', { who: T.member, body: { with: [keys.member2], private: true } })).json.aside.id;
+  const [miaHush, samHush] = [await openStream(`/api/live?space=${hush}`, T.member), await openStream(`/api/live?space=${hush}`, T.member2)];
+  // Its id goes to nobody outside it, and nothing can be pulled from inside it, where Pull participants back would not reach.
+  same((await miaHush.until((e) => e.type === 'ready')).you, keys.member);
+  await quiet();
+  same(from[0].events.filter((e) => e.type === 'aside-started' && e.private).map(({ type, spaceId, private: p, members }) => [type, spaceId, p, members]), [['aside-started', undefined, true, undefined]], 'the owner in the space hears one started, with no id');
+  same(from[1].events.filter((e) => e.type === 'aside-started' && e.private).map((e) => e.spaceId), [hush], 'its own people are told which');
+  same((await call('PATCH', `/api/spaces/${hush}/presence`, { who: T.member, body: { onCall: true } })).status, 200);
+  for (const priv of [true, false]) {
+    const r = await call('POST', '/api/asides', { who: T.member, body: { with: [keys.member2], private: priv } });
+    same([r.status, r.json.error], [403, "you can't start one from inside a private conversation"], 'nothing is started from inside a private one');
+  }
+  // One started by invitation has no space: an owner is told of it too, and ends it apart from Pull participants back.
+  const loose = await invite(T.other, T.mod, keys.mod);
+  const looseStreams = [await openStream(`/api/live?space=${loose.id}`, T.other), await openStream(`/api/live?space=${loose.id}`, T.mod)];
+  for (const who of [T.owner, T.admin]) {
+    const r = await call('GET', '/api/presence', { who });
+    same([r.json.privateAsides, r.text.includes(hush), r.text.includes(loose.id)], [[{ origin: A, members: [keys.member, keys.member2] }, { members: [keys.other, keys.mod] }], false, false], 'told both exist and who is in them, never an id');
+  }
+  for (const who of [T.mod, T.member, T.other]) {
+    same('privateAsides' in (await call('GET', '/api/presence', { who })).json, false, 'nobody else is told that');
+    same((await call('POST', '/api/asides/recall', { who, body: {} })).status, 403, 'nor pulls anyone back');
+  }
+  same([(await opens(hush, T.owner)).status, (await joins(hush, T.owner)).status, (await watches(hush, T.owner)).status, (await call('GET', `/api/spaces/${hush}/chat`, { who: T.owner })).status], [404, 404, 404, 404], 'being told of it opens nothing');
+  asked.length = 0;
+  same((await call('POST', '/api/asides/recall', { who: T.owner, body: {} })).json, { recalled: 1 });
+  for (const s of [miaHush, samHush]) await s.until((e) => e.type === 'aside-recall');
+  same((await call('POST', `/api/asides/${hush}/leave`, { who: T.member, body: {} })).json, { ended: false }, 'Mia\'s page goes as the countdown ends');
+  same((await samHush.until((e) => e.type === 'removed', 17000)).reason, 'left', 'Sam\'s did not: the server puts him out');
+  await quiet();
+  same([asked.map(([what, name, who]) => [what, name === `aside-${hush}`, who]).sort(), (await opens(hush, T.member2)).status], [[['DeleteRoom', true, undefined], ['RemoveParticipant', true, keys.member], ['RemoveParticipant', true, keys.member2]].sort(), 404], 'both are off its call at the call service, and it is over');
+  same((await call('GET', '/api/presence', { who: T.owner })).json.privateAsides, [{ members: [keys.other, keys.mod] }], 'the one by invitation goes on: it came from no space');
+  for (const s of [...from, miaHush]) s.close();
+
+  same((await call('POST', '/api/asides/recall', { who: T.owner, body: {} })).status, 400, 'Pull participants back never reaches it');
+  same((await call('POST', '/api/asides/recall', { who: T.other, body: { invited: true } })).status, 403, 'a member ends nothing this way');
+  same([(await opens(loose.id, T.owner)).status, (await joins(loose.id, T.owner)).status, (await watches(loose.id, T.owner)).status, (await call('GET', `/api/spaces/${loose.id}/chat`, { who: T.owner })).status], [404, 404, 404, 404], 'being told of it opens nothing');
+  asked.length = 0;
+  same((await call('POST', '/api/asides/recall', { who: T.admin, body: { invited: true } })).json, { recalled: 1 }, 'the admin ends it, in no space at all');
+  for (const s of looseStreams) same((await s.until((e) => e.type === 'aside-recall')).spaceId, null, 'its people are warned, with no space to go back to');
+  same((await opens(loose.id, T.mod)).status, 200, 'and it goes on through the countdown');
+  for (const s of looseStreams) same((await s.until((e) => e.type === 'removed', 17000)).reason, 'left', 'still there after it: the server puts them out');
+  await quiet();
+  same([asked.some(([what, name]) => what === 'DeleteRoom' && name === `aside-${loose.id}`), (await opens(loose.id, T.mod)).status], [true, 404], 'its call is ended and it is over');
+  same((await call('GET', '/api/presence', { who: T.owner })).json.privateAsides, []);
+  // An owner's own is not one to end from outside: they leave it.
+  const own = await invite(T.owner, T.member, keys.member);
+  same([(await call('GET', '/api/presence', { who: T.owner })).json.privateAsides, (await call('POST', '/api/asides/recall', { who: T.owner, body: { invited: true } })).status], [[], 400]);
+  same((await call('GET', '/api/presence', { who: T.admin })).json.privateAsides, [{ members: [keys.owner, keys.member] }], 'the admin, not in it, may');
+  for (const who of [T.owner, T.member]) await call('POST', `/api/asides/${own.id}/leave`, { who, body: {} });
+
   // Invitations: one open between two people, whoever asked, and 20 an hour from one person.
-  // Mona and Otto share no space, so they are friends first (plan-members.md; check-members.mjs has that rule).
   const ask = (from, toKey) => call('POST', '/api/asides/invite', { who: from, body: { to: toKey } });
-  await call('POST', `/api/members/${keys.other}/request`, { who: T.mod, body: {} });
-  await call('POST', `/api/members/${keys.mod}/friend`, { who: T.other, body: {} });
   await on(T.mod);
   await on(T.other);
   const first = await ask(T.mod, keys.other);

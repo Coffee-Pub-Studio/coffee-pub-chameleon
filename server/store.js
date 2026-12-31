@@ -2310,6 +2310,7 @@ class Store {
     if (this.userByLogin(cleaned)) throw new StoreError('that username is taken');
     this.checkDisplayName(displayName);
     this.checkDisplayName(cleanDisplayName(displayName) || cleaned); // the name as it will be kept, the login when none is sent
+    if (!hostAdmin) this.checkDisplayName(cleaned); // a login is shown, and is a name when the name is cleared
     const user = this.sanitizeUser({
       key: this.newKey(),
       login: cleaned,
@@ -2508,6 +2509,7 @@ class Store {
       if (!cleaned) throw new StoreError('username is required');
       const other = this.userByLogin(cleaned);
       if (other && other.key !== key) throw new StoreError('that username is taken');
+      if (cleaned !== user.login) this.checkDisplayName(cleaned); // as addUser: a login is shown, and is a name when the name is cleared
       draft.login = cleaned;
     }
     if (patch.displayName !== undefined) {

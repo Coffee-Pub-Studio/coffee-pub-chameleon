@@ -1335,7 +1335,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   // Which moves are pulls: in and out of an aside, never going somewhere myself (an invitation, the dashboard, a pop-out).
   // Pulled from (true), my call moves wherever I am; going back out of an aside moves it only when I am on it there, not Away on another.
   const keepers = [...spaceJs.matchAll(/^.*reconnectTo\(.*\{ keepCall: (?:true|inCall) \}.*$/gm)].length;
-  if (keepers !== 6) fail('public/space.js', `a pull keeps the call: the aside's pull (an owner's, a peer's), following back, the recall's countdown, pullAside and Rejoin call (found ${keepers})`);
+  if (keepers !== 7) fail('public/space.js', `a pull keeps the call: the aside's pull (an owner's, a peer's), following back, the recall's countdown, pullAside and Rejoin call (its own way, and an owner's who only looked in) (found ${keepers})`);
   // Going somewhere myself never joins by itself: the three movers ask moveCallChoice() before they change anything, stop on
   // 'stay', and move with moveToSpace() alone, which joins only on the answer 'join'.
   const bodyOf = (fn) => { const at = spaceJs.indexOf(fn); return at < 0 ? '' : spaceJs.slice(at, spaceJs.indexOf('\n}\n', at)); };
@@ -2372,7 +2372,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   }
   if ((spaceJs.match(/currentLayoutTab = null; \/\/[^\n]*\n  syncConferenceView\(\);/g) || []).length !== 2) fail(F, 'leaving a space and entering one drop the Conference layout with the tab');
   if (!/beside: \{ \.\.\.pick, checked: on\('beside'\), icon: 'table-columns', label: 'Beside the chat'/.test(spaceJs) || !/const from = conference \? conferenceItems : columnItems;/.test(spaceJs)) fail(F, 'on the Conference layout Call position offers its own choices (Beside the chat first) and Its own window; nothing floats there');
-  if (!/id="call-empty-note"/.test(emptyHtml) || !/said\.textContent = callElsewhere\(\) \? awayOnSaid\(\) : tapPending \? `\$\{TAP_SAID\} \$\{TAP_WHY\}` : verb === 'Join' \? 'A call is running\. You are not in it\.' : 'You are not in a call\.';/.test(spaceJs)) fail(F, 'under the large Start call a plain line says there is no call, that one is running, or where I am Away on one');
+  if (!/id="call-empty-note"/.test(emptyHtml) || !/said\.textContent = callElsewhere\(\) \? awayOnSaid\(\) : tapPending \? TAP_WHY : verb === 'Join' \? 'A call is running\. You are not in it\.' : 'You are not in a call\.';/.test(spaceJs)) fail(F, 'under the large Start call a plain line says there is no call, that one is running, or where I am Away on one');
   {
     const from = css.indexOf('/* The Conference layout (plan-workspaces.md, step 4');
     const block = from < 0 ? '' : css.slice(from, css.indexOf('/* side-column:end */', from));
@@ -2868,10 +2868,13 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
     sources[6].say({ type: 'ready', you: 'me', space: 's4', stream: 'st-4' });
     for (const type of ['aside-pull', 'aside-started', 'aside-recall', 'aside-return']) sources[6].say({ type, spaceId: 'a9' });
     sources[6].say({ type: 'aside-pull' }); // no spaceId: not one
-    sources[6].say({ type: 'aside-pull', spaceId: null }); // nor null, for any but a return
+    sources[6].say({ type: 'aside-pull', spaceId: null }); // nor null, for any but a return or a recall
     sources[6].say({ type: 'aside-return' });
     sources[6].say({ type: 'aside-return', spaceId: null }); // the space the aside came from is gone: Home
-    assert.deepEqual(env.nudges.map((d) => [d.type, d.spaceId]), [['aside-pull', 'a9'], ['aside-started', 'a9'], ['aside-recall', 'a9'], ['aside-return', 'a9'], ['aside-return', null]], 'each aside nudge reaches asideNudge, once the stream is live');
+    sources[6].say({ type: 'aside-recall', spaceId: null }); // ended by an owner, with no space to go back to: Home
+    sources[6].say({ type: 'aside-started', private: true }); // a private one, to someone not in it
+    sources[6].say({ type: 'aside-started', private: false }); // an ordinary one always names itself
+    assert.deepEqual(env.nudges.map((d) => [d.type, d.spaceId]), [['aside-pull', 'a9'], ['aside-started', 'a9'], ['aside-recall', 'a9'], ['aside-return', 'a9'], ['aside-return', null], ['aside-recall', null], ['aside-started', undefined]], 'each aside nudge reaches asideNudge, once the stream is live');
     sources[6].say({ type: 'removed', reason: 'kicked' });
     assert.deepEqual([sources[6].closed, env.kicked, timers.length], [true, 1, 0], 'a kick ends the stream for good and leaves the space (leaveKicked)');
     // Home: a stream in no space, for Home's chat.

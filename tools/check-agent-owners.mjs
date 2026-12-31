@@ -45,6 +45,7 @@ import { plainData } from './lib/plain-data.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const { endsWithAgentMark, hasPersonsAgentMark } = require(path.join(ROOT, 'server', 'guest-door.js'));
+const { dropFromMost } = require(path.join(ROOT, 'server', 'drop-most.js'));
 const { readAgentsPerPerson, readAgentsMadePerHour } = require(path.join(ROOT, 'server', 'agent-log.js'));
 const { AgentRecords } = require(path.join(ROOT, 'server', 'agent-records.js'));
 
@@ -119,6 +120,8 @@ await test('an agent\'s mark in a name is told however it is written; other name
     // Text after it, no closing bracket, no brackets or others.
     "X (Bob's agent) 2", "X (Bob's agent", "X - Bob's agent", "X |Bob's agent|", "X /Bob's agent/", "X: Bob's agent", "Bob's agent",
     // Letters that pass for Latin ones: Greek, Cyrillic, with a stroke, squared.
+    // A lone accent as the apostrophe, and a dash inside "agent".
+    'X Bob\u0301s agent', "X (Bob's ag-ent)", "X (Bob's a\u2010g-ent)",
     "X (Bob's ag\u0395nt)", "X (Bob's age\u043ft)", "X (Bob's \u2c65gent)", "X (Bob's agen\u0167)", "X (Bob's \u{1f170}gent)", "X (Bob'\u0455 \u0430g\u0435nt)"]) {
     assert.equal(hasPersonsAgentMark(name), true, JSON.stringify(name));
     assert.equal(endsWithAgentMark(name), true, JSON.stringify(name));
@@ -129,7 +132,7 @@ await test('an agent\'s mark in a name is told however it is written; other name
   for (const name of ['Ana (upset agent)', "Ana (Bob's set-up)", "Ana's setup"]) assert.equal(hasPersonsAgentMark(name, people), false, name);
   for (const name of ['X (Bobs agent)', 'X (Thomas agent)', 'X (Thomass agent)', 'X (James Lees agent)', 'X (the Bobs agent) 2']) assert.equal(hasPersonsAgentMark(name, people), true, `${name}: someone here`);
   for (const name of ['X (agent)', 'X (agent) 2', 'X (agent', 'X [agent]', 'X (set-up agent) 2']) assert.equal(endsWithAgentMark(name), true, name);
-  for (const name of ['Ana (sales agent)', 'Ana (press agent)', 'Ana (Sports agent)', 'Ana (travel agent)', 'Ana (Zoes agent)', 'Bob (secret agent)', "Ana (Bob's friend)", "Ana (Bob's agency)", 'Agent Ana', 'Thomas Agent', 'Ana (agency)', 'Νίκος', 'Пётр']) {
+  for (const name of ['Ana (sales agent)', 'Ana (press agent)', 'Ana (Sports agent)', 'Ana (travel agent)', 'Ana (Zoes agent)', 'Bob (secret agent)', "Ana (Bob's friend)", "Ana (Bob's agency)", 'Agent Ana', 'Thomas Agent', 'Ana (agency)', "It's Agent Ana", "He's Agent 7", "Here's agent Lee", 'Νίκος', 'Пётр']) {
     assert.equal(hasPersonsAgentMark(name, people), false, name);
     assert.equal(endsWithAgentMark(name), false, name);
   }
@@ -155,6 +158,10 @@ await test('records: one person\'s never push out another\'s, and an ended ask i
     assert.equal(r.changes.length, 5000);
     assert.deepEqual(bobs.filter((i) => r.changes.some((c) => c.id === hex(i))), bobs, 'Bob\'s changes stay');
     assert.ok(!r.changes.some((c) => c.id === hex(3)), 'Ana\'s oldest went');
+    // A delete without asking from the last day outlasts Ana's other, newer changes: the day's count is read from it.
+    r = open({ asks: [], changes: Array.from({ length: 5000 }, (_, i) => ({ ...change(i, 'ana00001', now - 3600000 + i), ...(i === 0 ? { change: 'deleted', held: true } : {}) })) });
+    r.noteObject({ agent: 'ana00001', space: 'camp01', change: 'added', object: object(9000), versionAfter: 1 }, now);
+    assert.deepEqual([0, 1].map((i) => r.changes.some((c) => c.id === hex(i))), [true, false], 'the delete stays, the oldest other change goes');
     const limits = { waiting: 10, perDay: 30, cooldownDays: 7 };
     r = open({ asks: Array.from({ length: 5000 }, (_, i) => ask(i, i < 3 ? 'bob00001' : 'ana00001', 'expired', now - 5 * 86400000 + i)), changes: [] });
     r.addDeleteAsk({ agent: 'bob00001', space: 'camp01', object: object(9001), version: 1 }, limits, now);
@@ -182,6 +189,11 @@ await test('records: one person\'s never push out another\'s, and an ended ask i
     assert.throws(() => r.directDeletesLeft('ana00002', limits, now), (e) => e.status === 429, 'thirty a day, by any of hers');
     assert.doesNotThrow(() => r.directDeletesLeft('bob00001', limits, now));
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+await test('a full list gives up the oldest of whoever has the most, never a quiet one\'s', () => {
+  const list = [{ by: 'bob', at: 1 }, { by: 'ana', at: 2 }, { by: 'ana', at: 3 }];
+  assert.deepEqual(dropFromMost(list, (a) => a.by), { list: [list[0], list[2]], oldest: list[1] });
+  assert.equal(dropFromMost(list, (a) => a.by, () => false), null);
 });
 await test('AGENTS_PER_PERSON: 5 unless a whole number above 0, at most 100, with one line for what is wrong', () => {
   const read = (v) => { const said = []; return [readAgentsPerPerson(v === undefined ? {} : { AGENTS_PER_PERSON: v }, (l) => said.push(l)), said.length]; };
@@ -618,6 +630,8 @@ try {
       refused(await as('admin', 'PATCH', `/api/users/${K.tom}`, { displayName: [name] }), 400, 'A name is text.', `sent as a list: ${name}`);
     }
     refused(await as('admin', 'POST', '/api/users', { login: "x(mia'sagent)", password: 'liar-password-1' }), 400, PERSON_MARK, 'by a login that would be shown');
+    refused(await as('admin', 'POST', '/api/users', { login: "x(mia'sagent)", displayName: 'Liar', password: 'liar-password-1' }), 400, PERSON_MARK, 'by a login beside a name');
+    refused(await as('admin', 'PATCH', `/api/users/${K.tom}`, { login: "claude(mia'sagent)" }), 400, PERSON_MARK, 'by a changed login');
     ok(await as('admin', 'PATCH', `/api/users/${K.mia}`, { displayName: 'James' }), 'the person renamed');
     const fresh = await tokenOf('mia', mine.key);
     assert.equal(ok(await call(server, 'GET', '/api/agent/me', { token: fresh }), 'me').agent.name, "Claude (James's agent)");

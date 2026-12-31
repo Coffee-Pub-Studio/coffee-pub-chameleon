@@ -302,9 +302,10 @@ the chat beside it, and no workspaces, modules or Configuration (`inAside()` in 
 - `POST /api/asides/:id/leave` takes the caller out for good and answers `{ ended }`, true when nobody is left in it: the aside
   and its chat are then gone. 404 for anyone who is not one of its members. Entering again before it ended undoes it. In
   `GET /api/presence` an aside's own members also read `came` and `left`, the keys of who entered it and who left.
-- `POST /api/asides/recall` (an owner) tells every private conversation pulled out of the owner's space to come
-  back, and answers `{ recalled }`, the number of them; 400 "you need to be in a space yourself to recall anyone"
-  or "nobody is off in a private conversation from here right now".
+- `POST /api/asides/recall` (an owner) ends private conversations the owner is not in: those pulled out of the owner's
+  space, or with `{ invited: true }` those with no space (started by invitation). It answers `{ recalled }`, the number
+  of them; 400 "you need to be in a space yourself to recall anyone", "nobody is off in a private conversation from here
+  right now" or "no private conversation started by invitation is going on".
 - `POST /api/asides/return` takes the caller, and the aside's other members, back to the space the aside came
   from and answers `{ space }`; 400 "you are not
   in an aside". When that space is gone, `space` is `null`, `aside-return` carries `spaceId: null`, and everyone in the aside
@@ -318,7 +319,8 @@ aside was pulled out of, the people pulled included, `aside-recall` `{ type, spa
 
 `aside-started` is what lets the people left behind turn the tiles of those who stepped out into placeholders at
 once, before the next presence poll. An ordinary aside's is `{ type, spaceId, members, private: false }`. A private
-conversation's is `{ type, spaceId, private: true }`, with no members: who is in it stays off the record, and the
+conversation's is `{ type, spaceId, private: true }` to its own people and `{ type, private: true }` to the others, with
+no members: who is in it stays off the record, and the
 page learns who stepped out from `GET /api/presence` (`aside: true`, `asidePrivate: true`), which it asks at once.
 The space page reads a message without `private` as private, so it never names anyone by mistake, and keeps what
 an ordinary aside's message said (`startedAsides` in `public/space.js`) for the placeholders, since presence tells

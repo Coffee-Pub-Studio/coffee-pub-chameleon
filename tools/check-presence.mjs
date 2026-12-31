@@ -94,6 +94,8 @@ const test = async (name, fn) => {
     const ad = view({ key: 'ad', owner: true });
     assert.deepEqual(where(ad).cy.slice(0, 4), ['spa', true, false, false], 'stepped out, as A\'s members read it');
     assert.ok(!JSON.stringify(ad).includes('asd'), 'its id is nowhere in the admin\'s answer');
+    assert.deepEqual(ad.privateAsides, [{ origin: 'spa', members: ['cy', 'di'] }], 'only that there is one from A, and who is in it');
+    for (const other of [{ key: 'al', owner: false }, { key: 'di', owner: false }, { guestSpace: 'spa' }, { all: true }]) assert.ok(!('privateAsides' in view(other)), 'nobody but an owner is told that');
     assert.deepEqual(where(ad).bo.slice(0, 4), ['spb', false, false, true]);
     assert.deepEqual(ad.asides.map((x) => x.id), ['lone'], 'only the private one they are in');
     const open = presenceView({ key: 'ad', owner: true }, { users, spaces, asides: asides.map((a) => ({ ...a, private: false })), online, present: () => false, describeUser: (u) => ({ key: u.key }), describeSpace: (s) => s, activeSpace: null });
@@ -422,6 +424,8 @@ try {
     }
     assert.deepEqual([person(a, carol), kind(a, carol), a.json.asides], [[spaceA, true, false, false, true], true, []], 'as a Keep member reads it');
     assert.ok(!a.text.includes(aside), 'its id is nowhere in the admin\'s answer');
+    assert.deepEqual(a.json.privateAsides.map((x) => [x.origin, x.members.toSorted(), Object.keys(x).length]), [[spaceA, [carol, dana].sort(), 2]], 'that it exists and who is in it, no more');
+    assert.ok(!('privateAsides' in (await presence({ token: aliceT })).json), 'a member of the Keep is not told');
     assert.deepEqual(person(k, carol), [aside, true, false, true, true]);
     assert.deepEqual(k.json.asides.map((x) => [x.id, x.mine]), [[aside, true]], 'the stream has to know whom to leave out');
   });
@@ -435,7 +439,7 @@ try {
   });
 
   await test('live: a private conversation\'s aside-started tells the call no members; an ordinary aside\'s does', async () => {
-    assert.deepEqual(startedIn(aliceIn), [{ type: 'aside-started', spaceId: aside, private: true }], 'the private pull: no members, on the live stream of everyone in the Keep');
+    assert.deepEqual(startedIn(aliceIn), [{ type: 'aside-started', spaceId: undefined, private: true }], 'the private pull: no members, and no id to someone not in it, on the live stream of everyone in the Keep');
     // The admin pulls Alice into an ordinary aside from the Keep (an owner's move); both on the Keep's call first.
     setCalls({ [spaceA]: [adminKey, alice, 'guest-wanderer'], [`aside-${aside}`]: [carol, dana], [spaceB]: [bob] });
     const adminIn = await enter(admin, spaceA, { onCall: true });

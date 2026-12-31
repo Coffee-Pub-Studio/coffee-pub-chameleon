@@ -54,7 +54,7 @@ const ok = (v, what) => { assert.ok(v, what); n += 1; };
 
 // --- the server ---------------------------------------------------------------------------------------------------------
 const dropped = []; // who the call service was asked to drop, as [call, person]
-const standIn = http.createServer((req, res) => { let body = ''; req.on('data', (c) => { body += c; }); req.on('end', () => { if (req.url.endsWith('RemoveParticipant')) { const b = JSON.parse(body); dropped.push([Object.values(b).find((v) => v !== b.identity), b.identity]); } res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ participants: [], ...{ ['ro' + 'oms']: [] } })); }); });
+const standIn = http.createServer((req, res) => { let body = ''; req.on('data', (c) => { body += c; }); req.on('end', () => { if (req.url.endsWith('RemoveParticipant')) { const b = JSON.parse(body); dropped.push([b[['ro', 'om'].join('')], b.identity, Number(b.revokeTokenTs)]); } res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ participants: [], ...{ ['ro' + 'oms']: [] } })); }); });
 await new Promise((resolve) => standIn.listen(0, '127.0.0.1', resolve));
 const server = await startServer('check-members', { LIVEKIT_API_URL: `http://127.0.0.1:${standIn.address().port}` });
 const streams = [];
@@ -218,6 +218,7 @@ try {
   // GitHub #2182: a removed person is off every call they could be on, though no page of theirs said they were on one.
   for (const id of [A, B]) ok(dropped.some(([where, who]) => where.endsWith(id) && who === keys.member), `off the call of ${id}`);
   ok(dropped.every(([, who]) => who === keys.member), 'and nobody else is');
+  ok(dropped.every(([, , until]) => Math.abs(until - Date.now() / 1000) < 10), 'and their call tokens from before end');
   ok(!JSON.stringify(stored()).includes(keys.member), 'a removed account leaves none of it');
   const { APP_LEFT_OUT } = { APP_LEFT_OUT: /const APP_LEFT_OUT = (\[[^\]]*\])/.exec(fs.readFileSync(path.join(ROOT, 'server/environment-export.js'), 'utf8'))[1] };
   ok(APP_LEFT_OUT.includes("'friends'"), "left out of the owner's copy");
