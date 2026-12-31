@@ -36,6 +36,8 @@
  * presence, away, chat, a guest, Home's stream and a kick work; joining the call (a person's and a guest's), an OBS
  * viewer's token, onCall, a mute, an aside and an invitation answer 503 "voice and video are not set up on this server";
  * the call service is never asked. tools/check-startup.mjs holds the start itself and the Conference card.
+ * Away alone on a call (GitHub #2250): the register's time for it and, on a server with a short one (AWAY_ALONE_TEST_MS), the
+ * person told `call-ended { reason: 'alone' }` and dropped; not with someone else on the call, nor once back.
  * One call a person (GitHub #2241): the call joined last wins over a page that only says its own again; a kick and a mute act on
  * the space whose people the moderator sees, also while a page reconnects; a refusal and GET /api/status tell of no hidden call.
  * What can't be checked here: anything that needs a real LiveKit server (the call itself, the microphone and camera merged
@@ -231,6 +233,63 @@ const same = (a, b, msg) => { assert.deepEqual(a, b, msg); n += 1; };
     same([reg.joins.size, reg.droppedCalls('mo')], [0, []], 'off the site: nothing of it is kept');
   }
 
+  // Away on a call with nobody else on it (GitHub #2250): who, after aloneMs.
+  {
+    let at = 0;
+    const r = new LiveRegister({ now: () => at, aloneMs: 1000 });
+    const lone = () => r.loneAway().map((l) => `${l.who}:${l.space}`);
+    const al = r.open({ who: 'al', space: 'keep' });
+    r.set('al', 'keep', { onCall: true }, al);
+    at = 5000;
+    same(lone(), [], 'alone but not away: left alone');
+    r.set('al', 'keep', { away: true });
+    at = 5999;
+    same(lone(), [], 'not yet');
+    at = 6000;
+    same(lone(), ['al:keep'], 'Away and alone for aloneMs');
+    r.set('al', 'keep', { away: false });
+    same(lone(), [], 'back');
+    r.set('al', 'keep', { away: true });
+    at = 6500;
+    same(lone(), [], 'and the time starts again');
+    const bo = r.open({ who: 'bo', space: 'tower' });
+    r.set('bo', 'keep', { onCall: true }, bo); // from another space: still on it
+    at = 9000;
+    same(lone(), [], 'someone else on it');
+    r.set('bo', 'keep', { onCall: false }, bo);
+    at = 9999;
+    same(lone(), [], 'from when they left');
+    r.set('bo', 'keep', { onCall: true }, bo);
+    r.set('bo', 'keep', { onCall: false }, bo);
+    at = 10500;
+    same(lone(), [], 'someone who came and went between two looks starts it again');
+    r.joined('bo', 'keep'); // asking for the call
+    at = 11500;
+    same(lone(), [], 'and so does someone asking to join');
+    at = 12500;
+    same(lone(), ['al:keep'], 'until it runs out');
+    r.notAlone('al', 'keep');
+    same(lone(), [], 'the call service saw someone: again from now');
+    r.set('bo', 'keep', { onCall: true }, bo);
+    r.close(bo);
+    at = 20000;
+    same(lone(), [], 'a dropped stream counts until its grace has run');
+    at = 28000;
+    same(lone(), [], 'the time runs from the first look after it');
+    at = 29000;
+    same(lone(), ['al:keep'], 'and runs out');
+    r.set('al', 'keep', { onCall: false, away: false });
+    same(lone(), [], 'off the call: nothing to end');
+    r.set('al', 'keep', { onCall: true, away: true });
+    at = 29500;
+    r.close(al);
+    at = 50000;
+    same(lone(), [], 'gone altogether: nothing to end');
+    r.set('al', 'keep', { onCall: true }, r.open({ who: 'al', space: 'keep' }));
+    r.set('al', 'keep', { away: true });
+    same(lone(), [], 'and a return starts afresh');
+  }
+
   // mergeCall: the register's place, the call service's media only for that call.
   const places = new Map([
     ['al', { space: 'keep', onCall: false, since: 5, name: 'Al' }],
@@ -394,7 +453,7 @@ const lastPeople = (s) => {
 };
 const hasPeople = (keys) => (e) => e.type === 'presence' && JSON.stringify(e.people.map((p) => p.key).sort()) === JSON.stringify([...keys].sort());
 
-await startServer({ LIVE_STREAMS_PER_PERSON: '4', LIVE_STREAMS_PER_GUEST_LINK: '5', TRUST_PROXY_HOPS: '0' });
+await startServer({ LIVE_STREAMS_PER_PERSON: '4', LIVE_STREAMS_PER_GUEST_LINK: '5', TRUST_PROXY_HOPS: '0', AGENT_TOKENS: 'true' });
 const open = [];
 let failed = false;
 try {
@@ -1084,6 +1143,11 @@ try {
   same(await Promise.race([samS.ended, quiet(2000).then(() => false)]), true, 'and the stream ends');
 
   // --- an aside: its members only ----------------------------------------------------------------------------------
+  same((await call('PATCH', '/api/settings', { cookie: owner, body: { agents: true } })).status, 200, 'agents on');
+  const bot = await call('POST', '/api/users', { cookie: owner, body: { agent: true, displayName: 'Bot' } });
+  same(bot.status, 201, `an agent is made: ${bot.text}`);
+  const asBot = await call('POST', '/api/asides/invite', { cookie: samC, body: { to: bot.json.user.key } });
+  same([asBot.status, asBot.json.error], [400, "an agent can't join a private conversation"], 'an agent is not invited to a private conversation');
   const patH = await watch('/api/live', patC); // on the site, so an invitation reaches them
   await patH.until((e) => e.type === 'ready');
   const inv = await call('POST', '/api/asides/invite', { cookie: samC, body: { to: pat.key } });
@@ -1674,6 +1738,52 @@ if (!failed) {
     ok(jonS.events.some((e) => e.type === 'removed' && e.reason === 'kicked'), 'with removed { kicked }');
     same(lkAsked.length, from, `the call service was never asked (asked: ${lkAsked.slice(from).join(', ')})`);
     ok(!/listener failed|access check failed|TypeError|ReferenceError/.test(serverOut), `nothing failed:\n${serverOut}`);
+  } catch (err) {
+    failed = true;
+    console.error(`FAIL ${err.stack || err}`);
+  } finally {
+    for (const s of open.splice(0)) s.close();
+    await stopServer();
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+}
+// --- Away alone on a call (GitHub #2250), on a server whose time for it is short -----------------------------------------
+if (!failed) {
+  await startServer({ AWAY_ALONE_TEST_MS: '1500' });
+  try {
+    const login = async (name, password) => (await call('POST', '/api/login', { body: { login: name, password } })).json.token;
+    const owner = await login('admin', 'testpass1234');
+    const mk = async (loginName, displayName) => (await call('POST', '/api/users', { cookie: owner, body: { login: loginName, displayName, role: 'member', password: 'memberpass1234' } })).json.user;
+    const ann = await mk('ann', 'Ann');
+    const ben = await mk('ben', 'Ben');
+    const annC = await login('ann', 'memberpass1234');
+    const benC = await login('ben', 'memberpass1234');
+    const den = (await call('POST', '/api/spaces', { cookie: owner, body: { name: 'Den', members: [ann.key, ben.key] } })).json.space;
+    await call('PATCH', `/api/spaces/${den.id}`, { cookie: owner, body: { members: [ann.key, ben.key] } });
+    const D = `/api/live?space=${den.id}`;
+    const say = (cookie, body) => call('PATCH', `/api/spaces/${den.id}/presence`, { cookie, body });
+    const enter = async (cookie) => { const s = await openStream(D, cookie); open.push(s); s.stream = (await s.until((e) => e.type === 'ready')).stream; return s; };
+    const ended = (s) => s.events.filter((e) => e.type === 'call-ended').map((e) => [e.spaceId, e.reason]);
+    const a = await enter(annC);
+    const b = await enter(benC);
+    same((await say(annC, { onCall: true, away: true, stream: a.stream })).status, 200);
+    same((await say(benC, { onCall: true, stream: b.stream })).status, 200);
+    await quiet(2500);
+    same(ended(a), [], 'Away with someone else on the call: it goes on');
+    same((await say(benC, { onCall: false, stream: b.stream })).status, 200);
+    await quiet(700);
+    same((await say(annC, { away: false, stream: a.stream })).status, 200, 'back before the time is up');
+    await quiet(2000);
+    same(ended(a), [], 'nothing ended');
+    const drops = lkDropped.length;
+    same((await say(annC, { away: true, stream: a.stream })).status, 200);
+    const told = await a.until((e) => e.type === 'call-ended', 6000);
+    same([told.spaceId, told.reason, typeof told.minutes], [den.id, 'alone', 'number'], 'her page, in the space, is told why');
+    await quiet();
+    same(lkDropped.slice(drops), [[den.id, ann.key]], 'the call service drops her');
+    await b.until((e) => e.type === 'presence' && e.people.some((p) => p.key === ann.key && !p.onCall && !p.away));
+    same(ended(b), [], 'nobody else is told');
+    ok(!/TypeError|ReferenceError|Ending an Away call failed/.test(serverOut), `nothing failed:\n${serverOut}`);
   } catch (err) {
     failed = true;
     console.error(`FAIL ${err.stack || err}`);

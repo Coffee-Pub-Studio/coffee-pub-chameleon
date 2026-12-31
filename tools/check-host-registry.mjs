@@ -1439,6 +1439,15 @@ try {
       setCalls({ [`acme.${keep}`]: [ownerKey, pat, 'm1'] });
       const second = await call(server, 'acme', 'POST', '/api/asides', { cookie: owner, body: { with: [pat] } });
       assert.deepEqual([second.status, second.json], [403, OVER('The Keep')]);
+      // An invitation to a private conversation starts a call of its own (GitHub #2248): refused at the limit, unless the
+      // only call running is the inviter's own, which they leave for it.
+      const invite = () => call(server, 'acme', 'POST', '/api/asides/invite', { cookie: owner, body: { to: pat } });
+      const uninvited = await invite();
+      assert.deepEqual([uninvited.status, uninvited.json], [403, OVER('The Keep')]);
+      setCalls({ [`acme.${keep}`]: [ownerKey] });
+      const invited = await invite();
+      assert.equal(invited.status, 200, invited.text);
+      assert.equal((await join(invited.json.aside.id)).status, 200, 'and its call is theirs to start');
       setCalls({ [`acme.${keep}`]: ['m1'], [`acme.${pulled.json.aside.id}`]: [ownerKey, pat] });
       assert.equal(await callsNow(), 2, 'an aside running beside its origin is a running call');
 
@@ -1446,7 +1455,15 @@ try {
       assert.equal((await call(server, 'admin', 'PATCH', '/api/host/environments/acme', { cookie: hostCookie, body: { plan: { calls: null } } })).status, 200);
       assert.deepEqual(await join(hall).then((r) => [r.status, r.json.ok]), [200, true], 'no cap: starting a third call is allowed');
       assert.equal((await guestCallJoin(guestLink)).status, 200);
-      assert.equal((await call(server, 'acme', 'POST', '/api/asides', { cookie: owner, body: { with: [pat] } })).status, 200, 'and an aside beside them');
+      const beside = await call(server, 'acme', 'POST', '/api/asides', { cookie: owner, body: { with: [pat] } });
+      assert.equal(beside.status, 200, 'and an aside beside them');
+      // An aside nobody is on is no running call: joining it at the limit is refused (it was made with no limit, so it
+      // holds no slot).
+      assert.equal((await call(server, 'admin', 'PATCH', '/api/host/environments/acme', { cookie: hostCookie, body: { plan: { calls: 1 } } })).status, 200);
+      setCalls({ [`acme.${keep}`]: ['m1'] });
+      assert.equal((await join(beside.json.aside.id)).status, 403, 'an aside\'s call starts under the limit too');
+      setCalls({ [`acme.${beside.json.aside.id}`]: ['m1'] });
+      assert.equal((await join(beside.json.aside.id)).status, 200, 'and a running one is joined');
       for (const close of leaveLive) close();
       await server.stop();
       server = null;
