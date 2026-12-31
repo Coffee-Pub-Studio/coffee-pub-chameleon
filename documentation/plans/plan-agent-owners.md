@@ -189,9 +189,13 @@ Thomas, 2026-12-31, answering two questions by clickable options; each took the 
     that exist.
 23. **Set-up agents end with their maker's sign-in.** Each set-up token and each set-up connection records the person who made
     it, on the token or connection itself, in one new stored key, `madeBy`. When that person's password or personal link changes,
-    or they are removed, the set-up tokens and connections they made end. The set-up agent itself stays and belongs to nobody
-    (decision 18 stands); any owner connects it again. Reason: a credential should not outlive the sign-in that made it. Not
-    chosen: leaving the set-up credentials alive when their maker's sign-in changes.
+    they are changed from owner to member, or they are removed, the set-up tokens and connections they made end. The set-up agent itself stays and belongs to nobody
+    (decision 18 stands); any owner connects it again. Changing an owner to a member ends them too (Thomas, 2026-12-31).
+    Reason: a credential should not outlive the sign-in that made it. Not chosen: leaving the set-up credentials alive when
+    their maker's sign-in changes.
+
+    A held person (an owner turned off one of their agents, decision 22) cannot renew tokens until an owner or the admin
+    lifts it (Thomas, 2026-12-31). A token that runs out while the person is held stays out until the lift.
 
 ## The contract
 
@@ -208,10 +212,10 @@ Thomas, 2026-12-31, answering two questions by clickable options; each took the 
   ([architecture-agent-access](../architecture/architecture-agent-access.md), "Deleting"). Making a guest of a person does the
   same.
 - Off on a person's agents (decision 22): while it is set, `POST /api/users { agent: true }`, `POST /api/users/:key/token` and
-  `approveConnection` for that person are refused 403 "Your agents are off. Ask an owner to turn them on." Turning them on lifts
+  `approveConnection` for that person, and renewing any of their tokens, are refused 403 "Your agents are off. Ask an owner to turn them on." Turning them on lifts
   it. It is a stored mark on the person, set and lifted only by an owner or the admin.
 - `madeBy` (decision 23): the key of the person who made a set-up token or connection, stored on the token or connection record
-  (`server/tokens.js`, `server/oauth.js`). A password change, a personal-link change or removing a person ends every set-up token
+  (`server/tokens.js`, `server/oauth.js`). A password change, a personal-link change, changing an owner to a member or removing a person ends every set-up token
   and connection whose `madeBy` is that person, in the same step that ends their own sessions. The set-up agent's record is not
   touched and has no maker; any owner or the admin connects it again.
 - `AGENTS_PER_PERSON` (default 5) bounds how many ordinary agents one person has. Making one more is refused 409 "You have
