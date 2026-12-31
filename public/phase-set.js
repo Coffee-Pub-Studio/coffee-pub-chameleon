@@ -33,9 +33,9 @@ const LABEL_MAX = 40;
 // How the phases are measured, in the words of the template page: [value, name, what it means].
 const PACE = 'Work that names a phase shows whether it is on pace for its dates.';
 export const MEASURES = Object.freeze([
-  ['dates', 'Dates', `Each phase has dates, set in Set up. ${PACE}`],
-  ['goals', 'Goals', `A phase is done when every planner entry and task that names it is done. One nothing names has a Done switch in Set up. ${PACE}`],
-  ['progress', 'Progress', `Each phase has a Done switch in Set up. ${PACE}`],
+  ['dates', 'Dates', `Each phase has dates, set in Configuration. ${PACE}`],
+  ['goals', 'Goals', `A phase is done when every planner entry and task that names it is done. One nothing names has a Done switch in Configuration. ${PACE}`],
+  ['progress', 'Progress', `Each phase has a Done switch in Configuration. ${PACE}`],
   ['parallel', 'Side by side', 'Each phase is its own bar. Tasks and planner entries that name it fill it.'],
 ]);
 

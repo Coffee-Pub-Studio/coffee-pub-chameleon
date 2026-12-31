@@ -7522,7 +7522,7 @@ function setupUndoProblem(c) {
   if (!space) return `That ${word('space')} is gone.`;
   if (c.change === 'made') {
     if (space.madeBy !== c.agent) return `${word('owner', { a: true, cap: true })} chose Keep for this ${word('space')}, so it stays.`;
-    if (writtenByOthers(currentEnvironment(), space.id, c.agent)) return `Someone has written in this ${word('space')}, so undo would lose their work. Delete it in Set up if it should go.`;
+    if (writtenByOthers(currentEnvironment(), space.id, c.agent)) return `Someone has written in this ${word('space')}, so undo would lose their work. Delete it in Configuration if it should go.`;
     return null;
   }
   return Object.keys(c.after).some((k) => (space[k] ?? '') === c.after[k]) ? null : 'That has been changed again since, so there is nothing to undo.';

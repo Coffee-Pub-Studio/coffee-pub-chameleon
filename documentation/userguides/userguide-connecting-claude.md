@@ -10,7 +10,7 @@ All of this is in [Agents](userguide-agents.md). Check each one before you conne
 
 1. The person who runs the server has set `AGENT_TOKENS` to `true` and recreated the container.
 2. **Agents** is switched on for your environment (**Manage**, **Users**).
-3. You have added an agent, and added it to the spaces it should work in (the space's **Set up**, then **People**).
+3. You have added an agent, and added it to the spaces it should work in (the space's **Configuration**, then **People**).
 4. You have made a token on the agent's page. It is shown once. Keep it where you can paste it.
 
 Claude must also be able to reach the server's address. For Claude Code on your own computer, any address your computer can open will do. The Claude apps need a server that is public on port 443.
