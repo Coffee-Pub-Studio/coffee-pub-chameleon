@@ -1886,12 +1886,13 @@ const callService = HAS_CALL_SERVICE ? new RoomServiceClient(livekitApiUrl(), LI
 
 // A token for the call service. A person's (`publisher`) is minted only by POST /api/call/join, as they join the call,
 // so being at the call service is being on the call: no attribute says it. An OBS viewer's (POST /api/token) is hidden
-// and only watches. `call` is the call's name at the call service (callName). `brief` is for an aside's call: the token opens it
-// for ASIDE_TOKEN_TTL only, so nobody goes back on it once they left or it ended (the call service hands whoever is on a
-// call a fresh one as they go, so this ends nobody's call).
-const ASIDE_TOKEN_TTL = '10m';
-async function mintToken({ identity, name, call, publisher, brief = false }) {
-  const token = new AccessToken(LIVEKIT_API_KEY, LIVEKIT_API_SECRET, { identity, name, ttl: !publisher ? '12h' : brief ? ASIDE_TOKEN_TTL : '24h' });
+// and only watches. `call` is the call's name at the call service (callName). A person's token opens the call for
+// CALL_TOKEN_TTL only, so nobody goes back on it long after they left, were taken off or it ended (the call service hands
+// whoever is on a call a fresh one as they go, so this ends nobody's call). endCallOf ends it at once where the call
+// service has `token_revocation` on.
+const CALL_TOKEN_TTL = '10m';
+async function mintToken({ identity, name, call, publisher }) {
+  const token = new AccessToken(LIVEKIT_API_KEY, LIVEKIT_API_SECRET, { identity, name, ttl: publisher ? CALL_TOKEN_TTL : '12h' });
   token.addGrant({
     room: call,
     roomJoin: true,
@@ -6042,7 +6043,7 @@ app.post('/api/call/join', async (req, res) => {
   if (toAside && !(store.asideById(spaceId) && !asideLife.hasLeft(spaceId, user.key))) return res.status(404).json({ error: `no such ${word('space')}` });
   const call = callName(spaceId);
   warnCallScheme(req);
-  const token = await mintToken({ identity: caller.identity, name: caller.name, call, publisher: true, brief: toAside });
+  const token = await mintToken({ identity: caller.identity, name: caller.name, call, publisher: true });
   live.joined(caller.identity, spaceId);
   res.json({ ok: true, token, livekitUrl: livekitWsUrl(req), call });
 });
@@ -6945,6 +6946,7 @@ app.patch('/api/spaces/:id', requireUser, (req, res) => {
   }
   if (body.welcomeShow !== undefined || body.welcomeEvery !== undefined) console.log(`[welcome] ${currentUser(req).key} set how often the welcome note of ${space.id} shows`);
   if (body.members !== undefined) endAgentAsks(); // an agent taken off the members: its waiting requests here end
+  if (body.members !== undefined) endCallsOfRemoved(space, membersBefore);
   if (body.members !== undefined || body.madeBy !== undefined) tidySetupAsks(); // a set-up agent's asks end with its reach (Keep, taken off)
   liveAccessChanged(); // guests turned off, say: their live streams end now
   res.json({ space: answeredSpace(req, space) });
@@ -7692,6 +7694,7 @@ app.post('/api/users/:key/asks/:id', requireManagerOf, (req, res) => {
       else store.setSpacePrefs(a.person, space.id, { permissions: { moderator: a.on } });
       // Told after the answer is kept; the approving owner made the change, the agent is named as who asked.
       const now = store.spaceById(space.id);
+      if (a.ask === 'remove') endCallsOfRemoved(now, membersBefore);
       if (a.ask === 'moderator') told.push(...addedNotices.roleChanged({ person: a.person, space: now, from: tickBefore, to: store.spaceFlags(a.person, space.id).moderator === true, by: owner.key, byName: asker, userByKey: addedUsers }));
       else told.push(...addedNotices.membersChanged({ space: now, before: membersBefore, after: now.members, by: owner.key, byName: asker, userByKey: addedUsers }));
     });
@@ -9057,12 +9060,21 @@ function leaveRefusal(req) {
 // for 'elsewhere', this too. The call service is asked whatever the pages said: `onCall` is their own word, and a stream may
 // have dropped while the call goes on. A kick is kept for a page elsewhere whose stream is reconnecting, which would say it is
 // on that call again. A 404 is the call service saying they are not on the call.
+// Their tokens for it from before now are revoked; one from joining again is newer and works.
 async function endCallOf(key, spaceId, reason, more = {}) {
   const hold = reason === 'kicked' && live.placeOf(key)?.space !== spaceId;
   if (hold || live.callOf(key)?.space === spaceId || reason === 'elsewhere') tellLive(key, spaceId, { type: 'call-ended', spaceId, reason, ...more }, { hold });
   live.endCall(key, spaceId);
   tellLivePresence([spaceId]);
-  if (callService) await callService.removeParticipant(callName(spaceId), key).catch((err) => { if (err.status !== 404) console.error(`Removing ${key} from the call failed: ${err.message}`); });
+  if (callService) await callService.removeParticipant(callName(spaceId), key, { revokeTokenTs: BigInt(Math.floor(Date.now() / 1000)) }).catch((err) => { if (err.status !== 404) console.error(`Removing ${key} from the call failed: ${err.message}`); });
+}
+// Whoever is in `before` and no longer in `space.members` was taken off the space: off its call too, whatever their pages said.
+// Not an owner, who may still enter and join, nor an agent, which is on no call. Asked once the store has the change.
+function endCallsOfRemoved(space, before) {
+  for (const key of before) {
+    const person = store.userByKey(key);
+    if (person && !space.members.includes(key) && !person.agent && !hasOwnerRights(person)) endCallOf(key, space.id, 'access');
+  }
 }
 // A person Away on a call with nobody else on it would hold one of the plan's calls for as long as they liked: they are
 // taken off it after AWAY_ALONE_MS (server/live.js; GitHub #2250) and told, `call-ended { reason: 'alone', minutes }`.
@@ -9101,6 +9113,7 @@ app.delete('/api/spaces/:id/members/:key', requireUser, (req, res) => {
   endAgentAsks(); // an agent's waiting requests in this space end with its membership
   tidySetupAsks(); // a set-up agent's asks there too
   if (req.params.key === currentUser(req).key) endPresenceOf(req.params.key, left.id);
+  else endCallsOfRemoved(left, membersBefore);
   liveAccessChanged(); // their streams there end now
   const gone = store.userByKey(req.params.key);
   // A moderator is told no more of someone else's agent: not its other spaces, its limits or its way in.
