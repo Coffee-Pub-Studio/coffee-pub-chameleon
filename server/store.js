@@ -2353,15 +2353,16 @@ class Store {
   }
 
   // The app (its client id) that signed in as this agent; null when a pasted token took its place. An app is one agent's at a time
-  // among those `person` may connect: their own and the set-up agents.
-  setAgentClient(key, client, person) {
+  // among those `person` may connect: their own, and the set-up agents when they have an owner's rights (`owner`). It only says where the
+  // approval page starts, so a write that fails leaves the sign-in alone, and the next save has it.
+  setAgentClient(key, client, { person = null, owner = false } = {}) {
     const agent = this.userByKey(key);
     if (!agent?.agent) throw new StoreError('Only an agent has an app.');
     if (client === null && !agent.client) return;
-    if (client !== null) for (const a of this.data.users) if (a.agent && a.client === client && (a.onBehalfOf === person || a.kind === 'setup')) delete a.client;
+    if (client !== null) for (const a of this.data.users) if (a.agent && a.client === client && (a.kind === 'setup' ? owner : a.onBehalfOf === person)) delete a.client;
     if (client === null) delete agent.client;
     else agent.client = client;
-    this.save();
+    try { this.save(); } catch (err) { console.error(`The app an agent signed in with could not be written: ${err.message}`); }
   }
 
   // The ordinary agents that belong to this person.

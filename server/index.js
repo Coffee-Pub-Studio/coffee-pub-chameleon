@@ -7359,7 +7359,6 @@ function approveConnection(req, user, body, appFacts) {
   const env = currentEnvironment();
   const connect = (a) => {
     for (const space of spaces) store.addAgentToSpace(space.id, a.key);
-    store.setAgentClient(a.key, appFacts.client, user.key);
     return env.tokens.connect(a.key, { client: appFacts.client, app: appFacts.name, returnsTo: appFacts.returnsTo, resource: appFacts.resource, scope: appFacts.scope, allowedBy: user.key, lifetime, ...madeByOf(a, user) });
   };
   let agent;
@@ -7404,6 +7403,7 @@ function approveConnection(req, user, body, appFacts) {
       if (gone.length) liveAccessChanged();
     }
   }
+  store.setAgentClient(agent.key, appFacts.client, { person: user.key, owner: hasOwnerRights(user) }); // last: an Allow that failed changes no agent's app
   if (before && before.kind === 'connection') connectionLine(env, before, 'ended', user.key);
   connectionLine(env, connection, 'connected', user.key);
   endAgentAsks(); // what the earlier token or connection asked for ends with it
@@ -7435,8 +7435,8 @@ app.post('/api/users/:key/token', requireManagerOf, (req, res) => {
   if (agent.off) return res.status(409).json({ error: agentOffSay(agent, currentUser(req)) });
   if (agent.kind !== 'setup' && agentsHeld(currentUser(req))) return res.status(409).json({ error: agentsHeldSay() });
   const ended = currentEnvironment().tokens.of(agent.key, 'connection'); // a pasted token ends its connection (one way in)
-  store.setAgentClient(agent.key, null);
   const { token, record } = currentEnvironment().tokens.make(agent.key, 'agent', lifetime, madeByOf(agent, currentUser(req)));
+  store.setAgentClient(agent.key, null); // after: a token that could not be made leaves its app
   if (ended) connectionLine(currentEnvironment(), ended, 'ended', currentUser(req).key);
   endAgentAsks(); // what the earlier token asked for ends with it
   agentRecordsHere().expire((a) => a.agent === agent.key); // a set-up agent's waiting asks too

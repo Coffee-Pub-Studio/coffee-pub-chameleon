@@ -262,7 +262,7 @@ export function limitsHint(server) {
 const PAGE_HTML = `
 <div class="panel">
   <p class="manage-back"><a data-agent="back"></a></p>
-  <div class="section-head">
+  <div class="section-head agent-head">
     <h1 data-agent-title></h1>
     <span class="sdk-status" data-agent-state></span>
   </div>

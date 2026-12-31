@@ -60,6 +60,14 @@ function tickSpaces() {
   }
 }
 
+// An app that registers itself again is a new app to the server (no `again`): when exactly one of the person's own agents has the name it
+// gives itself, that one is where the form starts, and the note says why. Never a set-up agent: a name is not enough for that.
+function namesakeOf(v) {
+  if (v.again) return null;
+  const same = (v.agents || []).filter((a) => a.kind === 'agent' && sameName(a.name, v.app.name.slice(0, NAME_MAX)));
+  return same.length === 1 ? same[0].key : null;
+}
+
 // Draws what depends on who it becomes: the name box, the kind, the spaces, what it can do and the note about what ends.
 function paintChoice() {
   const fresh = chosen() === NEW_AGENT;
@@ -74,7 +82,9 @@ function paintChoice() {
   $('connect-spaces-field').hidden = setup;
   const note = $('connect-agent-note');
   const again = existing && existing.key === view.again;
-  const ends = [again ? 'This app was connected as this agent.' : '', existing && existing.connected ? 'Its old connection stops.' : existing && existing.hasToken ? 'Its token stops working.' : ''].filter(Boolean).join(' ');
+  const named = existing && existing.key === namesakeOf(view);
+  const why = again ? 'This app was connected as this agent.' : named ? 'Chosen because it has the same name as this app.' : '';
+  const ends = [why, existing && existing.connected ? 'Its old connection stops.' : existing && existing.hasToken ? 'Its token stops working.' : '', named && !view.full ? 'If this is another app, choose A new agent.' : ''].filter(Boolean).join(' ');
   note.textContent = ends;
   note.hidden = !ends;
   const spaces = word('space', { many: true });
@@ -96,8 +106,9 @@ function drawForm(v) {
   const agent = $('connect-agent');
   agent.replaceChildren();
   const kinds = v.kinds || [];
-  // The agent this same app was is chosen already. At the limit a new one can't be made, so the person chooses.
-  const first = v.again ? [] : v.full ? [['', 'Choose one']] : [];
+  // The agent this same app was, or the one with its name, is chosen already. At the limit a new one can't be made, so the person chooses.
+  const start = v.again || namesakeOf(v);
+  const first = start ? [] : v.full ? [['', 'Choose one']] : [];
   if (kinds.length) first.push([NEW_AGENT, v.full ? 'A new set-up agent' : 'A new agent']);
   for (const [value, text] of first) { const o = el('option', text); o.value = value; agent.append(o); }
   for (const a of v.agents || []) {
@@ -105,7 +116,7 @@ function drawForm(v) {
     o.value = a.key;
     agent.append(o);
   }
-  agent.value = v.again || first[0][0];
+  agent.value = start || first[0][0];
   $('connect-agent-field').hidden = !(v.agents || []).length && !v.full; // nothing to choose from
   $('connect-full').textContent = v.full || '';
   $('connect-full').hidden = !v.full;

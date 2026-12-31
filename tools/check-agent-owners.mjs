@@ -336,6 +336,42 @@ try {
     await srv.stop();
   });
 
+  await test('which app an agent signed in with: a member never changes an owner\'s set-up agent, and an Allow that fails changes nobody\'s', async () => {
+    const dir = path.join(base, 'apps');
+    const srv = await startServer(dir, { ADMIN_PASSWORD: 'admin-password-1', AGENT_SETUP: 'true', AGENTS_PER_PERSON: '5', AGENTS_MADE_PER_HOUR: '50' });
+    const J = { admin: await signIn(srv, 'admin', 'admin-password-1') };
+    const by = (who, method, url, body) => call(srv, method, url, { cookie: J[who], body });
+    ok(await by('admin', 'PATCH', '/api/settings', { agents: true, setupAgents: true }), 'agents on');
+    ok(await by('admin', 'POST', '/api/users', { login: 'ana', displayName: 'Ana', password: 'ana-password-12', role: 'member' }), 'Ana', 201);
+    J.ana = await signIn(srv, 'ana', 'ana-password-12');
+    const make = async (who, displayName, extra = {}) => ok(await by(who, 'POST', '/api/users', { agent: true, displayName, ...extra }), displayName, 201).user.key;
+    const su = await make('admin', 'Builder', { kind: 'setup' });
+    const [one, two] = [await make('ana', 'One'), await make('ana', 'Two')];
+    const { app } = await approvalOf(srv, J.ana, true);
+    const again = async (who) => (await approvalOf(srv, J[who], false, undefined, app)).view.again;
+    const allowAs = async (who, agent) => { const r = await approvalOf(srv, J[who], false, undefined, app); return by(who, 'POST', `/api/oauth/requests/${r.id}/allow`, { form: r.view.form, agent }); };
+    ok(await allowAs('admin', su), 'the set-up agent signs in');
+    ok(await allowAs('ana', one), 'Ana signs in from the same app');
+    assert.deepEqual([await again('admin'), await again('ana')], [su, one], 'each keeps their own');
+    // The disk refuses the connection: the app is still One's, whether for another agent or a new one; so is it when a token can't be made.
+    fs.renameSync(path.join(dir, 'tokens.json'), path.join(dir, 'kept.json'));
+    fs.mkdirSync(path.join(dir, 'tokens.json', 'x'), { recursive: true });
+    assert.equal((await allowAs('ana', two)).status, 500, 'Allow for Two fails');
+    assert.equal(await again('ana'), one, 'after a failed Allow for another agent');
+    assert.equal((await allowAs('ana', 'new')).status, 500, 'Allow for a new one fails');
+    assert.equal(await again('ana'), one, 'after a failed Allow for a new agent');
+    assert.equal((await by('ana', 'POST', `/api/users/${one}/token`, {})).status, 500, 'a token fails');
+    assert.equal(await again('ana'), one, 'after a token that could not be made');
+    fs.rmSync(path.join(dir, 'tokens.json'), { recursive: true });
+    ok(await allowAs('ana', two), 'then it works');
+    assert.equal(await again('ana'), two, 'one agent of hers at a time');
+    // An owner moves it off the set-up agent, and off nobody else's.
+    const own = await make('admin', 'Own');
+    ok(await allowAs('admin', own), 'the owner chooses another');
+    assert.deepEqual([await again('admin'), await again('ana')], [own, two], 'the owner\'s moved');
+    await srv.stop();
+  });
+
   await test('a member\'s own agent: made for them, with their name, and theirs to run', async () => {
     assert.deepEqual([mine.displayName, mine.onBehalfOf, mine.role], ['Claude', { key: K.mia, name: 'Mia' }, 'member']);
     ok(await as('mia', 'GET', `/api/users/${mine.key}`), 'read');

@@ -81,7 +81,7 @@ async function main() {
     expect((await call('admin', 'POST', `/api/users/${existing.key}/token`, { expires: '30d' })).status === 200 || true, 'token');
 
     // The app: registered like an app registers (loopback return address, no secret).
-    const register = async (name) => (await (await fetch(`${server.base}/oauth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client_name: name, redirect_uris: [CALLBACK], token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'] }) })).json()).client_id;
+    const register = async (name, ip) => (await (await fetch(`${server.base}/oauth/register`, { method: 'POST', headers: { 'content-type': 'application/json', ...(ip ? { 'x-forwarded-for': ip } : {}) }, body: JSON.stringify({ client_name: name, redirect_uris: [CALLBACK], token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'] }) })).json()).client_id;
     const authorizeUrl = (clientId, pk, state) => `${server.base}/oauth/authorize?${new URLSearchParams({ response_type: 'code', client_id: clientId, redirect_uri: CALLBACK, code_challenge: pk.challenge, code_challenge_method: 'S256', state, resource: `${server.base}/mcp` })}`;
 
     browser = await launch(bin);
@@ -359,6 +359,43 @@ async function main() {
       await sleep(400);
       expect(await wide(phone) <= 1, 'the agent page scrolls sideways at 390');
       await phone.close();
+    }
+
+    // ---- the app registers itself again (a new app to the server): the one agent with its name is where the form starts ----
+    {
+      const token = async (displayName, extra = {}) => (await call('mia', 'POST', '/api/users', { agent: true, displayName, expires: '30d', ...extra })).json.user;
+      const claude = await token('Claude');
+      await call('mia', 'PATCH', `/api/users/${claude.key}/spaces/${space.id}`, { member: true });
+      const twin = await register('claude', '10.9.0.1'); // an address may register 10 apps an hour
+      const m = await open(390, 'light', 'mia');
+      const read = async (state) => { await nav(m, authorizeUrl(twin, pkce(), state)); await pageReady(m, '#connect-form:not([hidden])'); return m.eval(`({ agent: document.getElementById('connect-agent').value, note: document.getElementById('connect-agent-note').textContent, on: [...document.querySelectorAll('#connect-spaces input:checked')].map((i) => i.value).join(), news: [...document.querySelectorAll('#connect-agent option')].some((o) => o.value === 'new') })`); };
+      const WHY = 'Chosen because it has the same name as this app.';
+      const one = await read('twin-1');
+      expect(one.agent === claude.key && one.on === space.id && one.news && one.note === `${WHY} Its token stops working. If this is another app, choose A new agent.`, `an app with the name of one agent starts on ${JSON.stringify(one)}`);
+      expect(await wide(m) <= 1, 'the note of the chosen agent makes the form scroll sideways at 390');
+      await shot(m, 'connect-namesake-390-light');
+      await m.switchMode('dark'); await shot(m, 'connect-namesake-390-dark'); await m.switchMode('light');
+      await setValue(m, '#connect-agent', 'new');
+      expect(await hiddenOf(m, '#connect-agent-note') && await m.eval(`document.querySelectorAll('#connect-spaces input:checked').length`) === 0 && /^You already have Claude/.test(await text(m, '#connect-twin')), 'a new agent can no longer be chosen over the one with the name');
+      // At the limit it still starts there, and no new one is spoken of.
+      const spare = [];
+      for (;;) { const r = await call('mia', 'POST', '/api/users', { agent: true, displayName: 'Spare' }); if (r.status !== 201) break; spare.push(r.json.user.key); }
+      const full = await read('twin-2');
+      expect(full.agent === claude.key && !full.news && full.note === `${WHY} Its token stops working.`, `at the limit it starts on ${JSON.stringify(full)}`);
+      for (const k of spare) await call('mia', 'DELETE', `/api/users/${k}`);
+      // Off, it is not offered, so the form starts on a new one.
+      await call('mia', 'PATCH', `/api/users/${claude.key}`, { off: true });
+      expect((await read('twin-3')).agent === 'new', 'an agent that is off is chosen');
+      await call('mia', 'DELETE', `/api/users/${claude.key}`);
+      await m.close();
+      // A set-up agent is never chosen by its name alone.
+      const su = (await call('admin', 'POST', '/api/users', { agent: true, displayName: 'claude', kind: 'setup', expires: '30d' })).json.user;
+      const o = await open(1280, 'light', 'admin');
+      await nav(o, authorizeUrl(twin, pkce(), 'twin-4'));
+      await pageReady(o, '#connect-form:not([hidden])');
+      expect(await o.eval(`document.getElementById('connect-agent').value === 'new' && [...document.querySelectorAll('#connect-agent option')].some((x) => x.value === '${su.key}')`), 'a set-up agent is chosen by its name');
+      await o.close();
+      await call('admin', 'DELETE', `/api/users/${su.key}`);
     }
 
     // ---- at the limit (5 a person here): said before the form ----

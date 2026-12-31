@@ -137,6 +137,10 @@ async function main() {
       const tab = await open(size, mode, 'mia', await authorizeUrl('Claude'));
       await tab.waitFor('#connect-form:not([hidden])', '', 20000);
       same(await tab.eval(`[...document.querySelectorAll('#connect-agent option')].map((o) => o.textContent).join('|')`), "A new agent|Claude (Mia's agent)", `${at}: Connect as`);
+      // The app calls itself what her one "Claude" is called, so that one is chosen; she can still make a new one.
+      same(await tab.eval(`document.getElementById('connect-agent').value`), claude.key, `${at}: the agent chosen first`);
+      same(await text(tab, '#connect-agent-note'), 'Chosen because it has the same name as this app. Its token stops working. If this is another app, choose A new agent.', `${at}: why it is chosen`);
+      await tab.eval(`(() => { const s = document.getElementById('connect-agent'); s.value = 'new'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
       same(await tab.eval(`document.getElementById('connect-name').value`), 'Claude', `${at}: the name box`);
       same(await text(tab, '#connect-shows'), "Shows as Claude 2 (Mia's agent).", `${at}: the line under the name`);
       const spaces = await tab.eval(`[...document.querySelectorAll('#connect-spaces .sdk-choice-row')].map((r) => ({ name: r.querySelector('.sdk-choice-label').textContent, off: r.querySelector('input').disabled, on: r.querySelector('input').checked, why: (r.querySelector('.sdk-choice-desc') || {}).textContent || '' }))`);

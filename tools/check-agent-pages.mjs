@@ -179,6 +179,8 @@ async function main() {
       await press(tab, 'dialog [data-ok]');
       await tab.waitFor('dialog.agent-token-dialog[open]');
     };
+    // Holds the answer of the next token made (`url`, a pattern) until window.__answer(): the server has done it, the page does not know yet.
+    const holdAnswer = (tab, url) => tab.eval(`(() => { const real = window.fetch; window.__held = false; window.fetch = async (u, o) => { const r = await real(u, o); if (o && o.method === 'POST' && ${url}.test(u)) { window.fetch = real; window.__held = true; await new Promise((go) => { window.__answer = go; }); } return r; }; })()`);
     const connectionOf = (tab) => tab.eval(`(() => { const g = (s) => { const e = document.querySelector('#agent-page ' + s); return !e || e.hidden || !e.getClientRects().length ? '' : e.textContent; }; return { state: g('[data-agent-state]'), owner: g('[data-agent-owner]'), way: g('[data-agent-way]'), ended: g('[data-agent-ended]'), used: g('[data-agent-used]'), life: g('[data-agent-life]'), ending: g('[data-agent-ending]'), hint: g('[data-agent-reconnect-hint]'), reconnect: g('[data-agent="reconnect"]'), del: g('[data-agent="delete-ended"]'), primary: document.querySelector('[data-agent="reconnect"]').classList.contains('btn-primary') }; })()`);
     const pwn = (tab) => tab.eval(`window.__pwn === undefined ? 0 : 1`);
 
@@ -424,9 +426,13 @@ async function main() {
     await press(tab, '#agent-add [data-agent="make"]');
     await tab.waitFor('[data-agent-add-error]:not([hidden])');
     expect((await text(tab, '[data-agent-add-error]')).length > 10 && (await agentsNow()).length === 0 && !(await dialogOpen(tab)), 'a refused name is not said in place, or left an agent');
-    // Two presses at once make one agent, with its token.
+    // Two presses at once make one agent, with its token. Escape while it is made does not lose the token.
     await choose(tab, '#agent-add [data-agent-new-name]', HOSTILE);
+    await holdAnswer(tab, '/\\/api\\/users$/');
     await tab.eval(`(() => { const b = document.querySelector('#agent-add [data-agent="make"]'); b.click(); b.click(); b.form.requestSubmit(); })()`);
+    expect(await waitForPage(tab, () => tab.eval('window.__held'), { soft: true }) && await warns(tab), 'leaving while the agent is made does not warn');
+    await tab.key('Escape');
+    await tab.eval('(window.__answer(), 1)');
     await tab.waitFor('dialog.agent-token-dialog[open]');
     const firstToken = await tokenWindow(tab, { route: 'code', title: `${HOSTILE} (admin's agent) is added`, label: 'the first token' });
     const agents = await agentsNow();
@@ -536,7 +542,25 @@ async function main() {
     await shot(tab, 'reconnect-1280-dark', false);
     await tab.click('dialog[open] button', 'Cancel');
     expect(await waitDialog(tab, false) && (await call('x', 'GET', '/api/agent/me', undefined, server, firstToken)).status === 200, 'Cancel on Reconnect ended the token');
-    await reconnect(tab, { route: 'form', life: '1y' });
+    // While it makes the new token nothing closes Reconnect: the old one is gone, so the new one is always shown.
+    await holdAnswer(tab, '/\\/token$/');
+    await tab.eval(`(location.hash = '#agents', 1)`); await tab.waitFor(`[data-agent-row="${agent.key}"]`);
+    await tab.eval(`(location.hash = '#agent/${agent.key}', 1)`);
+    await tab.waitFor('[data-agent="reconnect"]:not([hidden])');
+    await press(tab, '[data-agent="reconnect"]');
+    await tab.waitFor('dialog[open] .agent-reconnect');
+    await choose(tab, 'dialog [data-agent-route]', 'form');
+    await choose(tab, 'dialog [data-agent-lifetime]', '1y');
+    await press(tab, 'dialog [data-ok]');
+    expect(await waitForPage(tab, () => tab.eval('window.__held'), { soft: true }), 'Reconnect sent nothing');
+    await shot(tab, 'reconnect-working-1280-dark', false);
+    expect(await warns(tab), 'leaving while the new token is made does not warn');
+    await tab.key('Escape'); await tab.key('Escape');
+    await tab.eval(`document.querySelectorAll('dialog[open] [data-close]').forEach((b) => b.click())`);
+    await tab.eval('history.back()'); await sleep(400);
+    expect(await tab.eval(`location.hash === '#agents' && !!document.querySelector('dialog[open] .agent-reconnect')`), 'Escape, the x, Cancel or Back closed Reconnect while it was working');
+    await tab.eval(`(location.hash = '#agent/${agent.key}', window.__answer(), 1)`);
+    await tab.waitFor('dialog.agent-token-dialog[open]');
     const token = await tokenWindow(tab, { route: 'form', title: "New token for Claude (admin's agent)", label: '1280 token window' });
     expect((await call('admin', 'GET', `/api/users/${agent.key}/token`)).json.token.lifetime === '1y', 'the page did not send the chosen lifetime (expires) with the request');
     expect((await call('x', 'GET', '/api/agent/me', undefined, server, firstToken)).status === 401, 'the old token still works after Reconnect');
@@ -821,6 +845,21 @@ async function main() {
       await sleep(400);
       expect(await wide(t) <= 1, '390: the agent page scrolls sideways');
       for (const sel of ['[data-agent="reconnect"]', '[data-agent="off"]', '[data-agent="delete"]', '[data-agent="rename"]']) expect(await hit(t, sel) >= 43.5, `390: ${sel} is ${await hit(t, sel)} px tall (44 is the least)`);
+      // The state is whole beside a short name, and goes under one that leaves it no space.
+      const head = () => t.eval(`(() => { const c = document.querySelector('[data-agent-state]'); const h = document.querySelector('[data-agent-title]'); const words = document.createRange(); words.selectNodeContents(c); const w = words.getBoundingClientRect(); const b = c.getBoundingClientRect(); const n = h.getBoundingClientRect(); return { text: c.textContent, whole: w.left >= b.left && w.right <= b.right && b.right <= innerWidth, under: b.top >= n.bottom - 1, left: Math.round(b.left - n.left) }; })()`);
+      for (const [name, under] of [['Bo', false], ['Claude', null], ['Planning helper for trips', true]]) {
+        const other = (await call('admin', 'POST', '/api/users', { agent: true, displayName: name, expires: '30d' })).json.user;
+        await go(t, `/admin#agent/${other.key}`);
+        const at = await head();
+        expect(at.text === 'Not used yet' && at.whole && (under === null || at.under === under) && (!at.under || at.left === 0), `390: the state of "${name}" reads ${JSON.stringify(at)}`);
+        const file = `agent-head-${name.split(' ')[0].toLowerCase()}-390`;
+        await shot(t, `${file}-dark`);
+        await t.switchMode('light'); await t.settle();
+        await shot(t, `${file}-light`);
+        await t.switchMode('dark'); await t.settle();
+        await call('admin', 'DELETE', `/api/users/${other.key}`);
+      }
+      await go(t, `/admin#agent/${agent.key}`);
       await shot(t, 'agent-page-390-dark');
       await t.switchMode('light'); await t.settle();
       await shot(t, 'agent-page-390-light');
@@ -833,7 +872,13 @@ async function main() {
       await choose(t, '#agent-add [data-agent-route]', 'script');
       expect(await wide(t) <= 1 && await hit(t, '#agent-add [data-agent="make"]') >= 43.5, '390: Add agent scrolls sideways, or Make token is under 44 px tall');
       await shot(t, 'add-token-390-dark');
+      // Cancel while the token is made: it is made, so its window still opens.
+      await holdAnswer(t, '/\\/api\\/users$/');
       await press(t, '#agent-add [data-agent="make"]');
+      expect(await waitForPage(t, () => t.eval('window.__held'), { soft: true }), '390: Make token sent nothing');
+      await press(t, '#agent-add .agent-add-rest a.btn'); await sleep(300);
+      expect(await t.eval('location.hash') === '#agents', '390: Cancel on Add agent did not go back to the list');
+      await t.eval('(window.__answer(), 1)');
       await t.waitFor('dialog.agent-token-dialog[open]');
       await tokenWindow(t, { route: 'script', title: "Script (admin's agent) is added", label: '390 token window' });
       expect(await wide(t) <= 1, '390: the token dialog makes the page scroll sideways');

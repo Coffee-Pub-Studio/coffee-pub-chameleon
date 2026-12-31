@@ -17,7 +17,9 @@
  *      presses the focused button; a typed final confirm keeps its action off until the name matches; focus goes back to the control that
  *      opened it; the page's scroll lock is set and cleared; nothing is left in the page after any answer. A question with `choices`
  *      starts on Cancel, resolves the pressed choice's id, false for every no, keeps the dialog open with the reason when a choice's
- *      `run` refuses, and stacks its buttons where they do not fit one line, always on a phone (44px high there).
+ *      `run` refuses, and stacks its buttons where they do not fit one line, always on a phone (44px high there). While a `run` works
+ *      nothing closes the dialog (Escape, the close button, Cancel, the backdrop, a close the browser forces) and its body is inert;
+ *      it closes when the run answers, and can be left again when the run refuses.
  */
 import fs from 'node:fs';
 import http from 'node:http';
@@ -317,6 +319,36 @@ else {
       f = await foot();
       ok(width === 390 ? f[0].y < f[1].y : new Set(f.map((b) => b.y)).size === 1, `${label}: choices that fit one line ${width === 390 ? 'still stack on a phone' : 'stay on it'} (${JSON.stringify(f)})`);
       await key('Escape'); await result();
+
+      // A run at work: no way out until it answers, for one action and for a choice.
+      for (const [what, extra, press, want] of [['one action', {}, '[data-ok]', 'true'], ['a choice', { choices: [{ id: 'a', label: 'Join' }] }, '[data-choice="a"]', 'a']]) {
+        await ev(`(() => { window.__r = 'pending'; document.getElementById('opener').focus(); const run = () => new Promise((res, rej) => { window.__go = res; window.__no = rej; }); const o = { title: 'Reconnect?', message: 'The old one stops.', action: 'Make new', ...${JSON.stringify(extra)}, run }; if (o.choices) o.choices[0].run = run; window.__cd(o).then((v) => { window.__r = 'resolved:' + v; }); return true; })()`);
+        await wait(120);
+        const at = `${label} working (${what})`;
+        const D = "document.querySelector('dialog.sdk-dialog-confirm')";
+        await ev(`document.querySelector('${press}').click()`);
+        ok(await ev(`${D}.getAttribute('aria-busy') === 'true' && [...${D}.querySelectorAll('button')].every((b) => b.disabled) && ${D}.querySelector('.sdk-dialog-body').inert && document.activeElement === ${D}`), `${at}: a button can still be pressed, the body changed, or the keyboard left the dialog`);
+        const held = async (how) => { ok((await result()) === 'pending' && (await state()).open, `${at}: ${how} closed the dialog`); };
+        await key('Escape'); await key('Escape'); await held('Escape');
+        await ev("document.querySelector('.sdk-dialog-close').click()"); await held('the close button');
+        await ev("document.querySelector('.sdk-dialog-foot [data-close]').click()"); await held('Cancel');
+        await ev(`(() => { for (const b of ${D}.querySelectorAll('[data-close]')) { b.disabled = false; b.click(); b.disabled = true; } })()`); await held('a close button that is on');
+        await click(2, 2); await held('the backdrop');
+        await ev(`${D}.requestClose ? ${D}.requestClose() : ${D}.dispatchEvent(new Event('cancel', { cancelable: true }))`); await held('a close request');
+        await ev(`${D}.close()`); await held('a forced close');
+        await ev("window.__no(new Error('Not now.'))"); await wait(60);
+        ok((await result()) === 'pending' && await ev(`${D}.querySelector('[role=alert]').textContent === 'Not now.' && ![...${D}.querySelectorAll('button')].some((b) => b.disabled) && !${D}.querySelector('.sdk-dialog-body').inert`), `${at}: after a refusal the dialog can't be used`);
+        await ev(`document.querySelector('${press}').click()`);
+        await ev('window.__go()');
+        await afterAnswer(`${at}, answered`, `resolved:${want}`);
+      }
+      // A close the browser forces with nothing at work is a no, asked of the guard first.
+      await ask(destructive); await ev("document.querySelector('dialog.sdk-dialog-confirm').close()"); await afterAnswer(`${label} forced close`, 'resolved:false');
+      await ev(`(() => { window.__r = 'pending'; window.__leave = false; document.getElementById('opener').focus(); window.__cd({ title: 'Copied?', guard: () => window.__leave }).then((v) => { window.__r = 'resolved:' + v; }); return true; })()`);
+      await wait(120);
+      await ev("document.querySelector('dialog.sdk-dialog-confirm').close()");
+      ok((await result()) === 'pending' && (await state()).open, `${label}: a forced close went past the guard`);
+      await ev('window.__leave = true'); await key('Escape'); await afterAnswer(`${label} the guard lets go`, 'resolved:false');
 
       // Bad input rejects; a "no" never does.
       await ask({ message: 'no title' });
