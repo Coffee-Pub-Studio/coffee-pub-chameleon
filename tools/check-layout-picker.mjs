@@ -360,7 +360,7 @@ else {
     const save = async (ids) => { await ev("document.querySelector('.action-bar-save').click()"); await wait(80); const r = await ev('JSON.stringify(window.__saved[window.__saved.length - 1] || null)').then(JSON.parse); records.push({ r, ids }); return r; };
 
     for (const mode of ['dark', 'light']) {
-      // --- the nine shapes, at 1280 ---
+      // --- the ten shapes, at 1280 ---
       await open({ width: 1280, mode, opts: {} });
       const drawn = await ev(`[...document.querySelectorAll('.layout-picker-shape')].map((b) => { const r = b.getBoundingClientRect(); const view = b.querySelector('.layout-picker-view').getBoundingClientRect();
         const cols = [...b.querySelectorAll('.layout-picker-col')]; const gaps = (cols.length - 1) * parseFloat(getComputedStyle(b.querySelector('.layout-picker-view')).columnGap || 0);
@@ -368,7 +368,7 @@ else {
           band: b.querySelector('.layout-picker-band').getBoundingClientRect().width / b.querySelector('.layout-picker-drawing').getBoundingClientRect().width,
           shares: cols.map((c) => 100 * c.getBoundingClientRect().width / (view.width - gaps)), stacked: cols.map((c) => c.querySelectorAll('.layout-picker-cell').length) }; })`);
       ok(drawn.length === SHAPES.length, `${mode}: ${drawn.length} shapes drawn, wanted ${SHAPES.length}`);
-      ok(new Set(drawn.map((d) => d.top)).size === SHAPES.length / 3 && [0, 3, 6].every((r) => drawn.slice(r, r + 3).every((d) => d.top === drawn[r].top)), `${mode}: the shapes are not rows of three`);
+      ok(new Set(drawn.map((d) => d.top)).size === Math.ceil(SHAPES.length / 3) && [0, 3, 6, 9].every((r) => drawn.slice(r, r + 3).every((d) => d.top === drawn[r].top)), `${mode}: the shapes are not rows of three`);
       ok(await ev("document.querySelector('.layout-picker-shapes').getAttribute('role') === 'radiogroup' && Boolean(document.querySelector('.layout-picker-shapes').getAttribute('aria-labelledby'))"), `${mode}: the shapes are not a named radio group`);
       ok(drawn.every((d) => d.role === 'radio' && d.checked === 'false') && drawn.filter((d) => d.tab === 0).length === 1, `${mode}: a new layout should have a radio per shape, none checked, one Tab stop`);
       for (const d of drawn) {
@@ -378,7 +378,7 @@ else {
         ok(d.stacked.reduce((a, x) => a + x, 0) === def.areas && d.stacked.filter((x) => x === 2).length === def.stacked.length / 2, `${mode} ${d.id}: the stacked areas are not drawn two to a column`);
         ok(d.band > 0.08 && d.band < 0.2, `${mode} ${d.id}: the chat and call band is ${(d.band * 100).toFixed(0)}% of the drawing; it should be a narrow band`);
       }
-      eq((await ax('radio')).map((r) => r.name), ['One', 'Two equal', 'Large and narrow', 'Three equal', 'Two, right split', 'Large, right split', 'Two large, right split', 'Two large, left split', 'Quarters'], `${mode}: each shape's name is its label alone`);
+      eq((await ax('radio')).map((r) => r.name), ['One', 'Two equal', 'Large and narrow', 'Three equal', 'Two, right split', 'Large, right split', 'Two large, right split', 'Two large, left split', 'Quarters', 'Large, two splits'], `${mode}: each shape's name is its label alone`);
       ok((await ax('radio')).every((r) => /^(One|Two|A|Three|Four)\b.*\.$/.test(r.description)), `${mode}: a shape's description is missing`);
       ok(await ev("document.querySelector('[data-step=\"2\"]').disabled"), `${mode}: step 2 is reachable before a shape is picked`);
       ok(await ev("document.querySelector('.action-bar-save').disabled"), `${mode}: Save is on before anything is picked`);
@@ -391,11 +391,12 @@ else {
       await key('ArrowDown');
       eq((await value()).shape, 'tall-split', `${mode}: ArrowDown picks the shape below`);
       await key('End');
-      eq((await value()).shape, 'quarters', `${mode}: End picks the last shape`);
+      eq((await value()).shape, 'large-two-splits', `${mode}: End picks the last shape`);
       await key('Home');
       eq((await value()).shape, 'one', `${mode}: Home picks the first shape`);
       await key('ArrowLeft');
-      eq((await value()).shape, 'quarters', `${mode}: ArrowLeft wraps round`);
+      eq((await value()).shape, 'large-two-splits', `${mode}: ArrowLeft wraps round`);
+      await key('ArrowLeft');
       await key('ArrowUp');
       eq((await value()).shape, 'wide-split', `${mode}: ArrowUp picks the shape above`);
       ok(await ev("document.querySelectorAll('.layout-picker-shape[aria-checked=\"true\"]').length === 1 && document.querySelector('.layout-picker-shape[aria-checked=\"true\"]').tabIndex === 0"), `${mode}: one shape checked and it is the Tab stop`);
@@ -544,7 +545,7 @@ else {
       eq(await save(MODS.map((m) => m.id)), { shape: 'wide-split', areas: ['calendar', 'goals', 'whiteboard'] }, `${mode} 390: a row's pick is saved`);
       await ev("document.querySelector('.layout-picker-nav').click()");
       const shapes = await ev("[...document.querySelectorAll('.layout-picker-shape')].map((b) => { const r = b.getBoundingClientRect(); return { top: Math.round(r.top), h: r.height, right: r.right }; })");
-      ok(new Set(shapes.map((x) => x.top)).size === SHAPES.length / 3 && shapes.every((x) => x.h >= 44 && x.right <= 390), `${mode} 390: the shapes are not rows of three inside the screen: ${JSON.stringify(shapes)}`);
+      ok(new Set(shapes.map((x) => x.top)).size === Math.ceil(SHAPES.length / 3) && shapes.every((x) => x.h >= 44 && x.right <= 390), `${mode} 390: the shapes are not rows of three inside the screen: ${JSON.stringify(shapes)}`);
     }
     // The Design System page shows each notice form: its layout-picker entries, run here as the page runs them.
     {
