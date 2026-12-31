@@ -77,7 +77,7 @@
 .words { max-width: 24ch; margin-block: auto; font-family: var(--font-display); font-size: var(--text-28); line-height: var(--leading-section); white-space: pre-line; overflow-wrap: anywhere; }
 .hint { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--text-muted); font-size: var(--text-13); }
 .flip:hover .hint { color: var(--text-primary); }
-.face[data-side="back"] { align-items: flex-start; border-radius: var(--radius-large); background: color-mix(in srgb, var(--tint-teal) 14%, var(--surface-panel)); box-shadow: none; justify-content: space-between; text-align: left; }
+.face[data-side="back"] { border-radius: var(--radius-large); background: color-mix(in srgb, var(--tint-teal) 14%, var(--surface-panel)); box-shadow: none; justify-content: space-between; }
 .face[data-side="back"] .words { max-width: 22ch; margin-block: 0; font-family: inherit; font-size: var(--text-40); font-weight: var(--weight-strong); line-height: var(--leading-display); }
 .face[data-side="back"] :is(.side, .hint) { color: color-mix(in srgb, var(--text-muted) 60%, var(--text-primary)); font-size: var(--text-16); }
 .face[data-side="back"] .words[data-long] { max-width: 48ch; font-size: var(--text-22); line-height: var(--leading-section); }
