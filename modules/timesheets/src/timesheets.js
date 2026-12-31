@@ -85,8 +85,9 @@
   const personWords = (e) => nameOf(e.byKey) || e.by || 'Someone who left';
   const all = () => [...state.entries.values()].map((x) => x.entry);
   const billableOn = () => state.readers.length > 0;
-  const phaseList = () => (typeof host.phases === 'function' ? (host.phases() || []) : []);
-  const phaseLabel = (id) => { const p = phaseList().find((x) => x.id === id); return p ? p.label : id ? 'A phase that is gone' : ''; };
+  // The SDK's list of what a Phase field offers (null: no phases here, or hidden), and the label of a phase an entry names, "Booking (removed)" style.
+  const phaseChoices = (held) => host.util.phaseChoices(held);
+  const phaseLabel = (id) => { if (!id) return ''; const p = (phaseChoices(id) || []).find((x) => x.id === id); return p ? p.label : ''; };
   const mayChange = (e) => canEdit && (e.byKey === me || canManage);
 
   // --- small helpers ---------------------------------------------------------------------------------------------------
@@ -357,7 +358,7 @@
     box.replaceChildren(...byWork(list, host.util.objectKey).map((g) => {
       const el = clone('tpl-group');
       setIcon(el.querySelector('[data-icon]'), g.ref ? 'list-check' : g.phase ? 'flag' : 'circle-question');
-      const title = g.ref ? taskWords(g.ref) : g.phase ? phaseLabel(g.phase) : 'No task or phase';
+      const title = g.ref ? taskWords(g.ref) : g.phase ? phaseLabel(g.phase) || 'A phase' : 'No task or phase';
       fill(el, { title, total: durationWords(g.minutes) });
       el.querySelector('.rows').replaceChildren(...g.entries.map((e) => entryRow(e, { person: true, day: true, task: g.ref ? false : undefined, phase: g.ref ? undefined : false })));
       return el;
@@ -565,15 +566,24 @@
   });
   $('f-task-clear').addEventListener('click', () => { if (state.editing && !state.editing.readOnly) { state.editing.ref = null; state.editing.refTitle = ''; showTask(); $('f-task-pick').focus(); } });
 
-  function fillPhase(e) {
-    const list = phaseList();
-    $('f-phase-wrap').hidden = !list.length;
-    if (!list.length) return;
-    const options = [{ id: '', label: 'None' }, ...list.filter((p) => !p.skipped)];
-    if (e.phase && !options.some((p) => p.id === e.phase)) options.push({ id: e.phase, label: phaseLabel(e.phase) });
+  // The SDK's list (host.util.phaseChoices): the space's set in force, the entry's own phase always kept. null hides the field; a save keeps the stored phase.
+  function fillPhase(held) {
+    const list = phaseChoices(held);
+    $('f-phase-wrap').hidden = !list;
+    if (!list) return;
+    const options = [{ id: '', label: 'None' }, ...list];
     $('f-phase').replaceChildren(...options.map((p) => Object.assign(document.createElement('option'), { value: p.id, textContent: p.label })));
-    $('f-phase').value = e.phase || '';
+    $('f-phase').value = held || '';
   }
+  // The space's phases changed: the rows and groups say the new names, and an open form draws its choice again, keeping what is chosen.
+  function phasesChanged() {
+    if (!state.loaded) return;
+    const ed = state.editing;
+    if (ed && !ed.readOnly) fillPhase($('f-phase-wrap').hidden ? ed.phase : $('f-phase').value);
+    render();
+  }
+  host.on('phases', phasesChanged);
+  host.on('phaseStates', phasesChanged);
   function fillPeople(shown, isNew) {
     const offer = isNew && canManage;
     hide($('f-person-wrap'), !offer);
@@ -604,7 +614,8 @@
     $('f-minutes').value = shown.minutes ? durationField(shown.minutes) : '';
     readMinutes();
     $('f-note').value = shown.note;
-    fillPhase(shown);
+    state.editing.phase = shown.phase || '';
+    fillPhase(state.editing.phase);
     hide($('f-billable-wrap'), !billableOn());
     $('f-billable').checked = shown.billable;
     const who = id ? personWords(shown) : '';
