@@ -268,6 +268,18 @@ const GoalsLib = (() => {
     return '';
   }
 
+  // What the form saves as a goal's phase. `choices` is host.util.phaseChoices(held): null when there is no Phase field (no phases,
+  // hidden, not in a space), then the phase the goal had stays as it was; else what the field says (its choices always hold `held`).
+  function phaseToSave(choices, held, chosen) {
+    if (!Array.isArray(choices)) return typeof held === 'string' ? held : '';
+    return typeof chosen === 'string' ? chosen : '';
+  }
+  // The label of a phase for a row: "Booking (removed)" and the like come from the choices; '' when there is none to show.
+  function phaseLabel(choices, id) {
+    const c = (Array.isArray(choices) ? choices : []).find((p) => p.id === id);
+    return c && c.label ? c.label : '';
+  }
+
   // The fields addGoal, addStep or addNote would be given, from an object: { title, why | text, date, done, phase, parent, under }; a step with no parent is refused by the caller (a step goes under a goal).
   // `o`: { entries, phases }; `parent` is the goal `details.under` names (the caller's own `goal` pointer wins over it).
   function fromObject(kind, object, o) {
@@ -314,5 +326,5 @@ const GoalsLib = (() => {
     return { owners: owners.slice(0, MAX_OWNERS), problem: '' };
   }
 
-  return { KINDS, doneAtOf, ownersFor, goalFor, phaseFor, fromObject, cleanLinks, MAX_LINKS, readEntry, compare, treeOf, goalState, goalPatch, entryPatch, isOwnRef, childIndex, outlineEntries, moveProblem, valueOf, stored };
+  return { KINDS, doneAtOf, ownersFor, goalFor, phaseFor, phaseToSave, phaseLabel, fromObject, cleanLinks, MAX_LINKS, readEntry, compare, treeOf, goalState, goalPatch, entryPatch, isOwnRef, childIndex, outlineEntries, moveProblem, valueOf, stored };
 })();

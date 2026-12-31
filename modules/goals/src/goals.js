@@ -382,6 +382,18 @@
     for (const c of changes) { if (c.deleted) { entries.delete(String(c.key).slice(PREFIX.length)); made = null; } else keep(c.key, c.value, c.version); }
     queueRender();
   });
+  // The space's phases changed (renamed, removed, hidden, shown): draw the list again and the open form's Phase field, keeping what was picked.
+  const phasesChanged = () => {
+    if (form.snapshot !== null || form.id !== null || form.kind) {
+      const pick = $('f-phase-row').hidden ? form.phase : $('f-phase').value;
+      const clean = form.snapshot !== null && snapshot() === form.snapshot;
+      fillPhase(pick);
+      if (clean) form.snapshot = snapshot();
+    }
+    queueRender();
+  };
+  host.on('phases', phasesChanged);
+  host.on('phaseStates', phasesChanged);
   host.on('reconnected', () => { load().then(render).catch(() => {}); });
   host.settings.onChange((v) => {
     const was = [prefs.progressBy, prefs.dates];
@@ -449,6 +461,7 @@
   }
 
   // ---- drawing ---------------------------------------------------------------------------------------------------------
+  const phaseChoices = (held) => (host.util && typeof host.util.phaseChoices === 'function' ? host.util.phaseChoices(held) : null);
   const phaseOf = (id) => phases().find((x) => x.id === id) || null;
   function dayWords(day) {
     if (!day) return '';
@@ -545,8 +558,8 @@
     const body = make('div', 'goal-body');
     outer.append(body);
     const meta = make('div', 'goal-meta');
-    const ph = goal.phase ? phaseOf(goal.phase) : null;
-    if (ph && ph.label) { meta.append(chipOf(ph.icon || 'flag', ph.label)); } // the phase's own icon
+    const phLabel = goal.phase ? L.phaseLabel(phaseChoices(goal.phase), goal.phase) : ''; // "Booking (removed)" for a phase that left; '' while hidden
+    if (phLabel) { const ph = phaseOf(goal.phase); meta.append(chipOf((ph && ph.icon) || 'flag', phLabel)); } // the phase's own icon
     if (goal.date && datesOn()) { meta.append(chipOf('calendar', dayWords(goal.date))); }
     const owners = (goal.owners || []).map(personName).filter(Boolean);
     if (owners.length) { meta.append(chipOf('user', `${cap(label('owner', { many: owners.length !== 1 }))}: ${owners.join(', ')}`)); }
@@ -670,13 +683,20 @@
     isDirty: () => form.snapshot !== null && snapshot() !== form.snapshot,
     onClose: () => { form.id = null; form.kind = null; form.snapshot = null; form.links = []; armedDelete = false; },
   });
-  const form = { id: null, kind: null, snapshot: null, links: [] };
+  const form = { id: null, kind: null, snapshot: null, links: [], phase: '' }; // `phase`: the one the goal had when the form opened
   let armedDelete = false;
   const datePicker = host.ui.datePicker($('f-date'), { clearable: true });
   const owners = host.ui.peoplePicker($('f-owners'), { people, value: [], name: cap(label('owner', { many: true })) });
   function snapshot() {
-    return JSON.stringify([form.links, $('f-title').value, $('f-parent').value, $('f-why').value, $('f-text').value, owners.get(), $('f-date').value, $('f-phase').value, $('f-done').checked]);
+    return JSON.stringify([form.links, $('f-title').value, $('f-parent').value, $('f-why').value, $('f-text').value, owners.get(), $('f-date').value, phaseValue(), $('f-done').checked]);
   }
+  // The Phase field: choices from the host (the held phase always among them), hidden when there are none. `pick` is what to show.
+  function fillPhase(pick) {
+    const ch = form.kind === 'goal' ? phaseChoices(form.phase) : null;
+    $('f-phase-row').hidden = !ch;
+    if (ch) fillSelect($('f-phase'), [['', 'None'], ...ch.map((p) => [p.id, p.label])], pick);
+  }
+  const phaseValue = () => L.phaseToSave(form.kind === 'goal' ? phaseChoices(form.phase) : null, form.phase, $('f-phase').value);
   function fillSelect(sel, options, value) {
     sel.replaceChildren(...options.map(([v, t]) => { const o = make('option', '', t); o.value = v; return o; }));
     sel.value = value;
@@ -709,9 +729,8 @@
     $('f-date-row').hidden = k === 'note' || !datesOn();
     $('f-date-label').firstChild.textContent = k === 'goal' ? 'Target date ' : 'Date ';
     $('f-date').value = e.date || '';
-    const ph = phases();
-    $('f-phase-row').hidden = k !== 'goal' || !ph.length;
-    fillSelect($('f-phase'), [['', 'None'], ...ph.map((p) => [p.id, p.label])], e.phase || '');
+    form.phase = e.phase || '';
+    fillPhase(form.phase);
     const state = k === 'goal' && x ? L.goalState(e, childrenOf(e.id), prefs.progressBy) : null;
     $('f-done-row').hidden = k === 'note' || Boolean(state && state.derived);
     $('f-done').checked = Boolean(state ? state.done : e.done);
@@ -740,7 +759,7 @@
       text: $('f-text').value,
       owners: owners.get(),
       date: $('f-date').value,
-      phase: $('f-phase').value,
+      phase: phaseValue(),
       done: $('f-done').checked,
       links: form.links,
     };
