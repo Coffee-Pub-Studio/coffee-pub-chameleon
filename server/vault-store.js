@@ -558,4 +558,9 @@ function folderBytes(dir) {
   return total;
 }
 
-module.exports = { VaultStore, VaultError, cleanName, extensionOf, nameForType, folderBytes, FILE_ID_RE, PART_PREFIX, NAME_MAX, VISIBILITIES, PEOPLE_MAX };
+// What a record says about a PDF kept as download only, for every answer that describes a file (the list, a summary, a
+// share link): `viewable: false` and, when it is known, why the check could not judge it (`uncheckedWhy`: 'password',
+// 'time', 'big', 'part' or 'stopped'; documentation/plans/plan-vault-large-pdf.md). Nothing for any other file.
+const downloadOnly = (r) => (r && r.viewable === false ? { viewable: false, ...(r.uncheckedWhy ? { uncheckedWhy: r.uncheckedWhy } : {}) } : {});
+
+module.exports = { VaultStore, downloadOnly, VaultError, cleanName, extensionOf, nameForType, folderBytes, FILE_ID_RE, PART_PREFIX, NAME_MAX, VISIBILITIES, PEOPLE_MAX };

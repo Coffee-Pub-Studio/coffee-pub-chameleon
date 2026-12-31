@@ -305,6 +305,17 @@ try {
     assert.equal((await as(people.pat.cookie, 'POST', '/api/objects/links', { module: 'holder', from: other3, to: [ref(miss.id)], kind: 'file' })).json.links, 0);
   });
 
+  await test('a PDF kept as download only resolves with viewable: false and why (plan-vault-large-pdf.md)', async () => {
+    const start = patStream.of('library').length;
+    const locked = Buffer.from('%PDF-1.7\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\ntrailer << /Root 1 0 R /Encrypt 9 0 R >>\n%%EOF\n', 'latin1');
+    const kept = (await add(people.pat.cookie, 'locked.pdf', locked, 'application/pdf')).json.file;
+    const [s, plain] = (await resolve(people.pat.cookie, [ref(kept.id), ref(doc.id)])).json.summaries;
+    assert.deepEqual([s.viewable, s.uncheckedWhy], [false, 'password']);
+    assert.ok(!('viewable' in plain) && !('uncheckedWhy' in plain), 'a PDF that opens has neither');
+    assert.equal((await as(people.pat.cookie, 'DELETE', `/api/modules/shelf/library/${kept.id}?space=${space.id}`)).status, 200);
+    await patStream.waitForEvents('library', start + 2); // both its events are in before the next test counts
+  });
+
   await test('rename, thumbnail and removal each send a library event, in order', async () => {
     const start = patStream.of('library').length;
     const thumb = await as(people.pat.cookie, 'PUT', `/api/modules/shelf/library/${pic.id}/thumb?space=${space.id}`, fixture('pic.png'), 'image/png');

@@ -135,6 +135,7 @@ try {
   const pdf = await add('mo', trip.id, 'ticket.pdf', fs.readFileSync(path.join(FIX, 'plain.pdf')), 'application/pdf');
   const lockedPdf = await add('mo', trip.id, 'locked.pdf', Buffer.from('%PDF-1.7\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\ntrailer << /Root 1 0 R /Encrypt 9 0 R /ID [<00> <00>] >>\n%%EOF\n', 'latin1'), 'application/pdf');
   same(lockedPdf.viewable, false, 'an encrypted PDF is kept as download only');
+  same(lockedPdf.uncheckedWhy, 'password', 'and says why');
   const video = await add('pat', trip.id, 'walk.mp4', fs.readFileSync(path.join(FIX, 'clip.mp4')), 'video/mp4');
   const notShared = await add('pat', trip.id, 'private.md', Buffer.from('# not in any link\n'), 'text/markdown');
   const oslo = await add('lou', other.id, 'oslo.md', Buffer.from('# Oslo\n'), 'text/markdown');
@@ -258,6 +259,7 @@ try {
   same([fp.content, fp.thumb], [`/api/shared/${T}/files/${pic.id}/content`, `/api/shared/${T}/files/${pic.id}/thumb`], 'its addresses under the link');
   ok(pl.json.files.every((f) => !('download' in f)), 'no download address on a view-only link');
   same(pl.json.files.find((f) => f.id === lockedPdf.id).viewable, false, 'a PDF kept as download only says so');
+  same(pl.json.files.filter((f) => 'uncheckedWhy' in f).map((f) => [f.name, f.uncheckedWhy]), [['locked.pdf', 'password']], 'and why, on that file only');
   for (const secret of [trip.name, trip.id, people.mo.key, people.pat.key, 'Ray', 'Pat', 'sha256', 'by":"', 'tokenHash', 'Oslo']) ok(!pl.text.includes(secret) || (secret === 'by":"' && pl.json.by === 'Morgan'), `the public list does not hold "${secret}"`);
   ok(!JSON.stringify(pl.json).includes(people.mo.key) && !JSON.stringify(pl.json).includes('"at"') && !JSON.stringify(pl.json).includes('taken'), 'nor a person\'s key, when files were added, or when pictures were taken');
   ok(hasHeaders(pl, API_HEADERS), 'its headers: no referrer, noindex, not kept, nosniff');
