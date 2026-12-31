@@ -5297,6 +5297,25 @@ img.message-portrait {
   line-height: 22px;
 }
 
+/* Reactions (plan-chat-reactions.md): under the words, tag chips that wrap, in the order they were first given; your own message's row sits at
+   the right with its bubble. A chip you pressed has the selected fill (system.css, the pressed tag chip); where reacting is not allowed
+   the chips are plain tags. A message with none has no row. */
+.message-reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  max-width: 100%;
+  margin-top: var(--space-1);
+}
+
+.message.own > .message-main > .message-reactions {
+  justify-content: flex-end;
+}
+
+@media (max-width: 640px), (pointer: coarse) {
+  .message-reactions { row-gap: var(--space-3); }
+}
+
 /* An import and what was read are rows to go through: the whole width. */
 .message:is(.chat-import-msg, .chat-read-msg) > .message-main > .message-body {
   width: 100%;

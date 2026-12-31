@@ -6193,6 +6193,11 @@ function storedEntry(m, { local = false } = {}) {
     const kept = preview ? cleanKept(m.kept) : null;
     if (kept) entry.kept = kept;
   }
+  // Reactions (plan-chat-reactions.md): only a message everyone sees carries them.
+  if (entry.visibility === 'public') {
+    const reactions = cleanReactions(m.reactions);
+    if (reactions.length) entry.reactions = reactions;
+  }
   return entry;
 }
 // Tell the server what was just said: it keeps it and tells everyone on the live stream. Returns the stored message;
@@ -6598,7 +6603,7 @@ function frameMessage({ name, at, visibility = 'public', kind, icon, by, body, e
     shared.hidden = !(kind === 'ai' && state === 'public');
   };
   paintVis();
-  el.repaintVis = (v) => { state = v === 'private' ? 'private' : 'public'; paintVis(); };
+  el.repaintVis = (v) => { state = v === 'private' ? 'private' : 'public'; paintVis(); if (entry) paintReactionsOn(el, entry); };
   // Who sees it is the author's to flip, and nothing else (decision 3): PATCH, then repaint here. On a refusal nothing
   // changes and Chat's status line says why.
   const flipTo = async (next) => {
@@ -6612,6 +6617,8 @@ function frameMessage({ name, at, visibility = 'public', kind, icon, by, body, e
       { icon: 'copy', label: 'Copy', onPick: () => copyEntry(entry) },
       { icon: 'reply', label: 'Reply', onPick: () => replyToEntry(entry) },
     ];
+    // React (plan-chat-reactions.md): the environment's first six, then More reactions... in the shared picker.
+    if (canReactTo(entry, state)) items.push(reactMenuItem(entry, more));
     // Share (GitHub #203): the author's private message, made public, shows in everyone's Discussion; an Assistant
     // one stays in their Assistant too. Make private takes a public one back.
     if (canChange && state === 'private') {
@@ -6693,6 +6700,7 @@ function applyVisibilityNotice(data) {
   if (data.visibility !== 'public' || !data.message || data.message.id !== data.id) return;
   if (have) {
     have.visibility = 'public';
+    have.reactions = cleanReactions(data.message.reactions);
     chatMessageNode(data.id)?.repaintVis?.('public');
     return;
   }
@@ -6710,6 +6718,154 @@ function applyVisibilityNotice(data) {
   const entry = storedEntry({ ...data.message, visibility: undefined });
   addEntry(entry, entry.by === me?.key);
 }
+
+// --- reactions on a message (plan-chat-reactions.md, GitHub #2197) ---------------------------------------------------------
+// A reaction is the emoji and its label, kept on the message with who gave it (entry.reactions: [{ glyph, label, by: [{ key, who }] }]).
+// Only a message everyone sees has them. React is in More: the environment's first six (chatEmojiList, the call's tray list), then
+// More reactions... in the shared picker. The chips sit under the words; one press adds yours or takes it off. The server counts and
+// tells every page (chat-reactions, the message's whole list), and this page draws from that, so two people pressing at once leave no
+// old row; with the stream down it draws from the server's answer.
+const REACTION_MENU_SHOWN = 6;
+const REACTION_WHO_NAMED = 10;
+function cleanReactions(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (const r of list.slice(0, 20)) {
+    if (!r || typeof r.glyph !== 'string' || !r.glyph || r.glyph.length > 32 || !Array.isArray(r.by)) continue;
+    const by = r.by.slice(0, 200).filter((p) => p && typeof p.key === 'string' && p.key).map((p) => ({ key: p.key.slice(0, 120), who: String(p.who || 'someone').slice(0, 80) }));
+    if (by.length) out.push({ glyph: r.glyph, label: String(r.label || '').slice(0, 60) || r.glyph, by });
+  }
+  return out;
+}
+// My key on a message's reactions: the account's, or `guest:` and the id the stream's ready gave a guest.
+function reactionKey() {
+  if (!guestMode) return me?.key || '';
+  const you = liveStream?.ready?.you;
+  return you ? `guest:${you}` : '';
+}
+// Whether this person may add or take off a reaction here: Use reactions (the role) and Allow reactions (the switch).
+function mayReact() {
+  return Boolean(features.allowReactions && canDo('react') && canDo('chatRead') && currentSpace && !currentSpace.isAside);
+}
+function canReactTo(entry, state = entry?.visibility) {
+  return Boolean(entry && state !== 'private' && entry.kind !== 'command' && entry.chat && chatIdOk(entry.id) && !entry.local && mayReact() && chatEmojiList.length);
+}
+function reactionGiven(entry, glyph) {
+  const key = reactionKey();
+  return Boolean(key && (entry.reactions || []).some((r) => r.glyph === glyph && r.by.some((p) => p.key === key)));
+}
+// "Ana, Ben and you": the people who gave it, others in the order they gave it, you last and always named; over ten, "and 4 more".
+function reactionWho(r, key) {
+  const mine = Boolean(key && r.by.some((p) => p.key === key));
+  const others = r.by.filter((p) => p.key !== key).map((p) => p.who);
+  const shown = others.slice(0, mine ? REACTION_WHO_NAMED - 1 : REACTION_WHO_NAMED);
+  const more = others.length - shown.length;
+  const names = mine ? [...shown, 'you'] : shown;
+  if (more > 0) return `${names.join(', ')} and ${more} more`;
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names.join('');
+}
+function reactMenuItem(entry, anchor) {
+  const toggle = (glyph) => setReaction(entry, glyph, !reactionGiven(entry, glyph));
+  return {
+    icon: 'face-smile',
+    label: 'React',
+    items: () => {
+      const rows = chatEmojiList.slice(0, REACTION_MENU_SHOWN).map((r) => ({ glyph: r.glyph, label: r.label, checked: reactionGiven(entry, r.glyph), onPick: () => toggle(r.glyph) }));
+      if (chatEmojiList.length > REACTION_MENU_SHOWN) {
+        rows.push({
+          icon: 'ellipsis',
+          label: 'More reactions...',
+          onPick: () => setTimeout(() => openEmojiPicker({ anchor, list: chatEmojiList, label: 'React', onPick: (r) => toggle(r.glyph) }), 0), // after the menu's close gives its button the keyboard
+        });
+      }
+      return rows;
+    },
+  };
+}
+async function setReaction(entry, glyph, on) {
+  if (!currentSpace || !chatIdOk(entry.id) || !mayReact()) return;
+  const q = guestToken ? `?${new URLSearchParams({ guest: guestToken, pass: guestPass })}` : '';
+  const spaceId = currentSpace.id;
+  try {
+    const out = await api('PUT', `/api/spaces/${encodeURIComponent(spaceId)}/chat/${entry.id}/reaction${q}`, { glyph, on });
+    if (chatStream !== 'live' && currentSpace?.id === spaceId && Array.isArray(out?.reactions)) setEntryReactions(entry, out.reactions);
+  } catch (err) {
+    chatNotice(err.serverSaid ? err.message : 'Could not change that reaction. Try again.', true);
+  }
+}
+// The server's word on a message's reactions (the chat-reactions notice): the whole list, drawn again.
+function applyReactionsNotice(data) {
+  if (!canDo('chatRead') || !currentSpace || currentSpace.isAside) return;
+  const entry = chatLog.find((e) => e.id === data.id);
+  if (!entry || entry.visibility === 'private') return;
+  setEntryReactions(entry, data.reactions);
+}
+function setEntryReactions(entry, list) {
+  const next = cleanReactions(list);
+  if (JSON.stringify(next) === JSON.stringify(entry.reactions || [])) return;
+  entry.reactions = next;
+  const node = chatMessageNode(entry.id);
+  if (node) paintReactionsOn(node, entry);
+}
+// The row of chips under the words (public messages only; none when there are no reactions). A pressed chip is yours. Where this
+// person may not react, a plain tag: the same words and tooltip, nothing to press. After a press focus stays on the chip, or goes
+// to More when the chip went.
+function paintReactionsOn(el, entry) {
+  const main = el.querySelector(':scope > .message-main');
+  if (!main) return;
+  const had = main.querySelector(':scope > .message-reactions');
+  const list = entry.visibility === 'private' ? [] : (entry.reactions || []);
+  const focused = had && had.contains(document.activeElement) ? document.activeElement.dataset.glyph : null;
+  if (!list.length) {
+    had?.remove();
+    if (focused !== null) main.querySelector(':scope > .message-acts > [aria-haspopup]')?.focus();
+    return;
+  }
+  const key = reactionKey();
+  const may = canReactTo(entry);
+  const row = document.createElement('div');
+  row.className = 'message-reactions';
+  row.setAttribute('role', 'group');
+  row.setAttribute('aria-label', 'Reactions');
+  for (const r of list) {
+    const count = r.by.length;
+    const mine = Boolean(key && r.by.some((p) => p.key === key));
+    // The chip names the reaction by its label, and the count: "Thumbs up, 3". Someone else's reaction is not read out apart from it.
+    const chip = document.createElement(may || mine ? 'button' : 'span');
+    chip.className = 'sdk-chip-tag';
+    chip.dataset.glyph = r.glyph;
+    chip.setAttribute('aria-label', `${r.label}, ${count}`);
+    chip.dataset.tip = `${r.label}: ${reactionWho(r, key)}`;
+    if (chip.tagName === 'BUTTON') {
+      chip.type = 'button';
+      chip.setAttribute('aria-pressed', String(mine));
+      // A hold shows who and must not press: a touch held as long as the tooltip waits is not a press.
+      let down = 0;
+      chip.addEventListener('pointerdown', (e) => { down = e.pointerType === 'touch' ? performance.now() : 0; });
+      chip.addEventListener('click', (e) => {
+        if (down && performance.now() - down > 450) { e.preventDefault(); down = 0; return; }
+        setReaction(entry, r.glyph, !mine);
+      });
+    } else {
+      chip.tabIndex = 0; // the keyboard still reaches the tooltip
+      chip.setAttribute('role', 'img');
+    }
+    const g = document.createElement('span');
+    g.className = 'sdk-chip-glyph';
+    g.setAttribute('aria-hidden', 'true');
+    g.textContent = r.glyph;
+    const n = document.createElement('span');
+    n.className = 'sdk-badge';
+    n.setAttribute('aria-hidden', 'true');
+    n.textContent = String(count);
+    chip.append(g, n);
+    row.append(chip);
+  }
+  if (had) had.replaceWith(row);
+  else main.insertBefore(row, main.querySelector(':scope > .message-acts'));
+  if (focused !== null) (row.querySelector(`[data-glyph="${CSS.escape(focused)}"]`) || main.querySelector(':scope > .message-acts > [aria-haspopup]'))?.focus();
+}
+// --- end reactions on a message ---
 
 // --- links in Chat (plan-chat-links.md, GitHub #158) ------------------------------------------------------------------
 // An ordinary message's first link, kept as the message's `preview`. Once read (the keeper's Fetch link previews on),
@@ -6970,6 +7126,7 @@ function messageEl(entry, own) {
   if (entry.kind === 'command' && own) el.classList.add('own');
   el.classList.add('is-chat');
   if (chatIdOk(entry.id)) el.dataset.chatId = entry.id;
+  paintReactionsOn(el, entry);
   return el;
 }
 
@@ -9886,6 +10043,7 @@ function applyChatNotice(data) {
     if (entry) addEntry(entry, Boolean(me?.key && !guestMode && entry.by === me.key));
   } else if (data.type === 'chat-delete' && chatIdOk(data.id)) applyDeleteNotice(data);
   else if (data.type === 'chat-visibility') applyVisibilityNotice(data);
+  else if (data.type === 'chat-reactions' && chatIdOk(data.id)) applyReactionsNotice(data);
   else if (data.type === 'chat-clear-some') applyClearNotice(data);
   else if ((data.type === 'chat-preview' || data.type === 'chat-kept') && chatIdOk(data.id)) applyLinkNotice(data);
   else if (data.type === 'chat-clear') dropSharedChat();
@@ -9910,7 +10068,13 @@ function mergeChatHistory(history) {
   const gone = chatLog.filter((e) => e.stored && chatIdOk(e.id) && !have.has(e.id) && e.at.getTime() >= oldest);
   if (gone.length) dropChatEntries(gone);
   for (const entry of history) {
-    if (!chatIdOk(entry.id) || chatMessageNode(entry.id)) continue;
+    if (!chatIdOk(entry.id)) continue;
+    if (chatMessageNode(entry.id)) {
+      // Already shown: its reactions may have changed while this page was away.
+      const shown = chatLog.find((e) => e.id === entry.id);
+      if (shown && shown.visibility !== 'private') setEntryReactions(shown, entry.reactions || []);
+      continue;
+    }
     addEntry(entry, ownEntry(entry));
   }
 }

@@ -260,7 +260,7 @@ test('Clear… in the ⋮ menu: after Save the chat, before Delete the chat; nev
   assert.match(cm, /catch \(err\) \{ openHostMenu\(trigger, \[\{ label: err\.message \|\| fail, disabled: true \}\]\); \}/);
   assert.match(cm, /\[\.\.\.doing, \{ icon: 'xmark', label: 'Keep it'/);
   // The notice beside chat-delete; only someone else's clear of everyone's leaves a line.
-  assert.match(fnBody(space, 'function applyChatNotice(data) {'), /data\.type === 'chat-visibility'\) applyVisibilityNotice\(data\);\n\s*else if \(data\.type === 'chat-clear-some'\) applyClearNotice\(data\);/);
+  assert.match(fnBody(space, 'function applyChatNotice(data) {'), /data\.type === 'chat-visibility'\) applyVisibilityNotice\(data\);\n\s*else if \(data\.type === 'chat-reactions' && chatIdOk\(data\.id\)\) applyReactionsNotice\(data\);\n\s*else if \(data\.type === 'chat-clear-some'\) applyClearNotice\(data\);/);
   const notice = fnBody(space, 'function applyClearNotice(data) {');
   assert.match(notice, /clearNoticeTakes\(e, \{ ids, type, scope, by \}\)/, 'what a notice takes');
   assert.match(notice, /if \(scope !== 'everyone' \|\| by === me\?\.key\) return;/, "only someone else's clear of everyone's adds the line");
@@ -1270,4 +1270,49 @@ test('the composer hint: plain defaults for Chat and the Assistant, back to them
     if (!fs.existsSync(mf)) continue;
     for (const c of JSON.parse(fs.readFileSync(mf, 'utf8')).commands || []) assert.ok(!c.hint || /^(the|what) /.test(c.hint), `${m} /${c.name}: a command's example names what to type`);
   }
+});
+
+test('reactions on a message (plan-chat-reactions.md, step 3): the rules the page keeps', () => {
+  // The pure parts, run as they are written in space.js.
+  const run = new Function(`const REACTION_WHO_NAMED = 10; ${fnBody(space, 'function cleanReactions(list) {')} ${fnBody(space, 'function reactionWho(r, key) {')} return { cleanReactions, reactionWho };`)();
+  const by = (...names) => names.map((who) => ({ key: `k-${who}`, who }));
+  // A reaction with no one on it, no emoji or a bad shape is dropped; text is cut, not trusted.
+  assert.deepEqual(run.cleanReactions('x'), []);
+  assert.deepEqual(run.cleanReactions([{ glyph: '', by: by('Ana') }, { glyph: '\u{1F44D}', by: [] }, { glyph: '\u{1F44D}' }, null]), []);
+  assert.equal(run.cleanReactions([{ glyph: '\u{1F44D}', label: 'Thumbs up', by: by('Ana') }])[0].label, 'Thumbs up');
+  assert.equal(run.cleanReactions([{ glyph: '\u{1F44D}', by: by('Ana') }])[0].label, '\u{1F44D}', 'no label: the emoji stands in');
+  assert.equal(run.cleanReactions(Array.from({ length: 30 }, (_, i) => ({ glyph: `g${i}`, by: by('Ana') }))).length, 20, 'at most 20 different ones');
+  // Who: others in the order they gave it, you last and always named, "and N more" over ten.
+  const r = (...names) => ({ glyph: 'g', label: 'Thumbs up', by: by(...names) });
+  assert.equal(run.reactionWho(r('Ana'), 'k-Zed'), 'Ana');
+  assert.equal(run.reactionWho(r('Ana', 'Ben'), 'k-Zed'), 'Ana and Ben');
+  assert.equal(run.reactionWho(r('Ana', 'Zed', 'Ben'), 'k-Zed'), 'Ana, Ben and you');
+  assert.equal(run.reactionWho(r('Zed'), 'k-Zed'), 'you');
+  const many = Array.from({ length: 14 }, (_, i) => `P${i}`);
+  assert.equal(run.reactionWho(r(...many), 'k-Zed'), `${many.slice(0, 10).join(', ')} and 4 more`);
+  assert.equal(run.reactionWho(r(...many, 'Zed'), 'k-Zed'), `${many.slice(0, 9).join(', ')}, you and 5 more`, 'you are always named: nine others and you');
+  // The wiring.
+  const react = fnBody(space, 'function reactMenuItem(entry, anchor) {');
+  assert.match(react, /chatEmojiList\.slice\(0, REACTION_MENU_SHOWN\)/, 'the first six of the environment\'s list');
+  assert.match(react, /glyph: r\.glyph, label: r\.label, checked: reactionGiven\(entry, r\.glyph\)/, 'each a row with its emoji, ticked when yours');
+  assert.match(react, /label: 'More reactions\.\.\.'[\s\S]*openEmojiPicker\(\{ anchor, list: chatEmojiList/, 'the rest in the shared picker');
+  assert.match(space, /\{ icon: 'reply', label: 'Reply', onPick: \(\) => replyToEntry\(entry\) \},\n\s*\];\n[^\n]*\n\s*if \(canReactTo\(entry, state\)\) items\.push\(reactMenuItem\(entry, more\)\);/, 'React comes after Reply');
+  assert.match(fnBody(space, 'function mayReact() {'), /features\.allowReactions && canDo\('react'\) && canDo\('chatRead'\)/, 'both the role and the switch');
+  assert.match(fnBody(space, 'function canReactTo(entry, state = entry?.visibility) {'), /state !== 'private'/, 'none on a private message');
+  const set = fnBody(space, 'async function setReaction(entry, glyph, on) {');
+  assert.match(set, /api\('PUT', `\/api\/spaces\/\$\{encodeURIComponent\(spaceId\)\}\/chat\/\$\{entry\.id\}\/reaction\$\{q\}`, \{ glyph, on \}\)/, 'the route, saying what should be so');
+  assert.match(set, /guest: guestToken, pass: guestPass/, 'a guest sends their link and pass');
+  assert.match(set, /chatStream !== 'live'[\s\S]*setEntryReactions/, 'drawn from the event; from the answer only with the stream down');
+  assert.match(set, /chatNotice\(err\.serverSaid \? err\.message : 'Could not change that reaction\. Try again\.', true\)/, 'the server\'s sentence, else the plain one');
+  const paint = fnBody(space, 'function paintReactionsOn(el, entry) {');
+  assert.match(paint, /entry\.visibility === 'private' \? \[\]/, 'chips are not drawn on a private message');
+  assert.match(paint, /aria-pressed/, 'a pressed chip is yours');
+  assert.match(paint, /\$\{r\.label\}, \$\{count\}/, 'named "Thumbs up, 3"');
+  assert.match(paint, /performance\.now\(\) - down > 450/, 'a hold shows who and does not press');
+  assert.match(paint, /createElement\(may \|\| mine \? 'button' : 'span'\)/, 'where reacting is not allowed the chip is a plain tag');
+  assert.match(fnBody(space, 'function mergeChatHistory(history) {'), /setEntryReactions\(shown, entry\.reactions \|\| \[\]\)/, 'a page that was away catches up');
+  assert.match(fnBody(space, 'function applyVisibilityNotice(data) {'), /have\.reactions = cleanReactions\(data\.message\.reactions\)/, 'made public: its reactions come with it');
+  assert.match(fnBody(space, 'function storedEntry(m, { local = false } = {}) {'), /entry\.visibility === 'public'[\s\S]*cleanReactions\(m\.reactions\)/, 'only a public message keeps them');
+  assert.match(sys, /\.message-reactions \{\n\s*display: flex;\n\s*flex-wrap: wrap;/, 'a row that wraps');
+  assert.match(sys, /\.message\.own > \.message-main > \.message-reactions \{\n\s*justify-content: flex-end;/, 'at the right under your own');
 });
