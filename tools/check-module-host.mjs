@@ -870,9 +870,11 @@ test('the phases event: the page tells every mounted module and pop-out, the SDK
   assert.match(page, /if \(sig === phasesSaid\) return;/, 'said only when different');
   const src = fs.readFileSync(new URL('../public/module-host.js', import.meta.url), 'utf8');
   assert.match(src, /window\.addEventListener\('app:phases', onPhasesEvent\)/, 'a mount hears the page');
-  assert.match(src, /phasesChannel\.onmessage = /, 'and the channel');
-  assert.match(src, /if \(key === toldPhases\) return;\n\s+toldPhases = key;[\s\S]*?send\('phases', /, 'told only when they differ');
-  assert.match(src, /toldPhases = answer\.space \? phasesKey/, 'the hello is what it was last told');
+  assert.match(src, /phasesChannel\.onmessage = \(event\) => phases\.heard\(event\.data\);/, 'and the channel');
+  // What a mount is told, and only when it differs, is phaseEars: run in tools/check-space-phases-sdk.mjs.
+  assert.match(src, /const phases = phaseEars\(\{ space: spaceId, read: \(\) => api\('GET', url\('\/context', scope\)\), send \}\);/, 'one set of ears for each mount');
+  assert.match(src, /phases\.hello\(scope === 'space' && !keyed \? answer : null\);/, 'the hello is what it was last told');
+  assert.match(src, /phases\.stop\(\);/, 'and no read is owed after destroy');
   assert.match(src, /window\.removeEventListener\('app:phases', onPhasesEvent\)/, 'let go on destroy');
   const sdk = fs.readFileSync(new URL('../public/sdk/host.js', import.meta.url), 'utf8');
   const at = sdk.indexOf("host.on('phases', (e) => {");
@@ -930,14 +932,14 @@ test('the budget target (#216): the hello carries host.space().budget, the page 
   const page = fs.readFileSync(new URL('../public/space.js', import.meta.url), 'utf8');
   // The space's record on the page no longer carries the budget (the presence list leaves it out): the phases' detail
   // has none, so a member's modules never hear it cleared; an owner's save says it at once.
-  assert.match(page, /const detail = \{ space: space\.id, phases: space\.phases \|\| \{\}, created: space\.createdAt \|\| null \};/, 'the phases go without the budget');
+  assert.match(page, /const detail = \{ space: space\.id, phases: R\.shownDates\(shown, space\.phases\), created: space\.createdAt \|\| null, set: \{ phases: shown, measure: seen\.look\.phaseMeasure \|\| 'dates' \}, stamp: seen\.stamp \|\| null \};/, 'the phases go without the budget');
   assert.match(page, /if \(saved\.includes\('budget'\)\) announceBudget\(space\.id, space\.budget \|\| null\);/, 'an owner\'s save says the budget');
   assert.match(page, /function announceBudget\(spaceId, budget\) \{\n\s*const detail = \{ space: spaceId, budget: budget && typeof budget === 'object' \? budget : null \};/);
   const src = fs.readFileSync(new URL('../public/module-host.js', import.meta.url), 'utf8');
-  assert.match(src, /if \(JSON\.stringify\(b\) === JSON\.stringify\(contextInfo\.space\.budget \|\| null\)\) return;\n\s*contextInfo\.space = \{ \.\.\.contextInfo\.space, budget: b \};\n\s*send\('space', \{ budget: b \}\);/, 'a mount says \'space\' only when the budget changed');
-  assert.match(src, /if \('budget' in d\) tellSpace\(d\.budget\);/, 'heard from the page and the channel');
-  assert.match(src, /tellSpace\(a\.space\.budget\); \} \}\)\.catch/, 'and a module page alone reads it again');
-  assert.match(src, /if \(list\.some\(\(f\) => f\.budget\)\) \{\n\s*api\('GET', url\('\/context', scope\)\)\.then\(\(a\) => \{ if \(a && a\.space\) tellSpace\(a\.space\.budget\); \}\)/, 'a module reporting a budget fact reads the target again, so its next report is against the current one');
+  assert.match(src, /if \(JSON\.stringify\(b\) === JSON\.stringify\(known\.space\.budget \|\| null\)\) return;\n\s*known\.space = \{ \.\.\.known\.space, budget: b \};\n\s*send\('space', \{ budget: b \}\);/, 'a mount says \'space\' only when the budget changed');
+  assert.match(src, /if \('budget' in d\) budget\(d\.budget\);/, 'heard from the page and the channel');
+  assert.match(src, /tellDates\(a\.space\.phases, a\.space\.createdAt, moved\);\n\s*budget\(a\.space\.budget\);/, 'and a module page alone reads it again');
+  assert.match(src, /if \(list\.some\(\(f\) => f\.budget\)\) \{\n\s*api\('GET', url\('\/context', scope\)\)\.then\(\(a\) => \{ if \(a && a\.space\) phases\.budget\(a\.space\.budget\); \}\)/, 'a module reporting a budget fact reads the target again, so its next report is against the current one');
   const sdk = fs.readFileSync(new URL('../public/sdk/host.js', import.meta.url), 'utf8');
   const at = sdk.indexOf("host.on('space', (e) => {");
   assert.ok(at > 0 && at < sdk.indexOf("host.on('moved'"), 'the SDK keeps its own listener on space, before any module\'s');

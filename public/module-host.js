@@ -458,6 +458,94 @@ export function forThisPage(input, pageId, now) {
 }
 // --- end of pageInput
 
+// What one module mount in a space is told of its phases (plan-space-phases.md, step 2). It keeps what the module last knew (the
+// hello, then each event) and tells it only what differs:
+//   'phaseStates' ({ phases, measure, gone, dates, created })  the set, its measure, a Done switch or a count changed
+//   'phases' ({ phases, created })                             the dates changed; also right after 'phaseStates' whenever the SET
+//                                                              changed (added, removed, renamed, moved, a colour, the measure, hidden,
+//                                                              shown), even if no date did, so a module that draws the bands draws again
+//   'space' ({ budget })                                       the space's budget target changed (#216; it rides with the phases)
+// `heard(d)` takes what the space page says: { space, phases, created, set: { phases, measure }, stamp } or { space, budget }.
+// `phases` there is the dates of the phases the space shows. A set or a stamp (the presence record's `phaseStamp`) other than the
+// one this module knows is not taken from the page: the module's own context is read again, which has the set, its state, what is
+// gone and the dates of one moment. That read is owed: one that fails is asked again, unless the server refuses it.
+// `look()` reads the context now. Pure, for tools/check-space-phases-sdk.mjs: `read` and `send` are the mount's.
+export function phaseEars({ space, read, send, wait = 10000 }) {
+  const listOf = (v) => (Array.isArray(v) ? v : []);
+  const datesKey = (dates, created) => JSON.stringify([dates || {}, created || null]);
+  const setKey = (list, measure) => JSON.stringify([listOf(list).map((p) => [p.id, p.label, p.main === true, p.icon || '', p.color || '']), measure || 'dates']);
+  const statesKey = (a) => JSON.stringify([listOf(a.phases), a.phaseMeasure || 'dates', listOf(a.gone)]);
+  let known = null; // the module's context, kept as it was last told; null until the hello, and outside a space
+  let stamp = null; // the page's stamp of the set the module knows, once heard
+  let owed = null; // a read that must happen: { stamp } the page said
+  let early = false; // something was said before the hello was answered
+  let ticket = 0;
+  let timer = 0;
+  let stopped = false;
+  const tellDates = (dates, created, always) => {
+    const was = datesKey(known.space.phases, known.space.createdAt);
+    const from = created || known.space.createdAt;
+    if (!always && datesKey(dates, from) === was) return;
+    known.space = { ...known.space, phases: dates || {}, createdAt: from };
+    send('phases', { phases: dates || {}, created: from || null });
+  };
+  const budget = (target) => {
+    if (!known) return;
+    const b = target && typeof target === 'object' ? target : null;
+    if (JSON.stringify(b) === JSON.stringify(known.space.budget || null)) return;
+    known.space = { ...known.space, budget: b };
+    send('space', { budget: b });
+  };
+  const take = (a) => {
+    if (!a || !a.space) return;
+    const moved = setKey(a.phases, a.phaseMeasure) !== setKey(known.phases, known.phaseMeasure) || JSON.stringify(listOf(a.gone)) !== JSON.stringify(listOf(known.gone));
+    if (statesKey(a) !== statesKey(known)) {
+      Object.assign(known, { phases: listOf(a.phases), phaseMeasure: a.phaseMeasure || 'dates', gone: listOf(a.gone) });
+      send('phaseStates', { phases: known.phases, measure: known.phaseMeasure, gone: known.gone, dates: a.space.phases || {}, created: a.space.createdAt || null });
+    }
+    tellDates(a.space.phases, a.space.createdAt, moved);
+    budget(a.space.budget);
+  };
+  const look = () => {
+    if (!known || stopped) return;
+    clearTimeout(timer);
+    ticket += 1;
+    const mine = ticket;
+    read().then((a) => {
+      if (mine !== ticket || stopped) return; // a newer read, a new page in the frame, or the module is gone
+      if (owed) { stamp = owed.stamp || stamp; owed = null; }
+      take(a);
+    }, (err) => {
+      if (mine !== ticket || stopped || !owed) return; // the next look asks again
+      if (err && [401, 403, 404].includes(err.status)) { owed = null; return; }
+      timer = setTimeout(look, wait);
+    });
+  };
+  return {
+    // The hello was answered with `context` (null where a module has no space's phases to hear).
+    hello(context) {
+      known = context && context.space ? context : null;
+      ticket += 1; // a read begun for the page before this one says nothing to this one
+      if (known && (owed || early)) look();
+      early = false;
+    },
+    heard(d) {
+      if (!d || d.space !== space || stopped) return;
+      if (!known) { early = true; return; }
+      if ('budget' in d) budget(d.budget);
+      if (!d.phases || typeof d.phases !== 'object') return;
+      const other = Boolean(d.set) && setKey(d.set.phases, d.set.measure) !== setKey(known.phases, known.phaseMeasure);
+      if (owed || other || (stamp && d.stamp && d.stamp !== stamp)) { owed = { stamp: d.stamp || null }; look(); return; }
+      stamp = d.stamp || stamp;
+      ticket += 1; // these dates are newer than a look on its way
+      tellDates(d.phases, d.created, false);
+    },
+    look,
+    budget,
+    stop() { stopped = true; clearTimeout(timer); },
+  };
+}
+
 // The environment's facts a module is told (host.environment), from its context: the picture map, { file, minZoom, maxZoom,
 // tileType }, or null.
 export function environmentFacts(answer) {
@@ -1865,50 +1953,12 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
       }).catch(() => { /* the next change asks again */ });
     }, 300);
   };
-  // The space's phases, as the module was last told them (the hello, then the 'phases' event): { phases, created } as one
-  // text. The space page says when they change (space.js: a window event for the modules in its page, a BroadcastChannel
-  // for pop-outs and module pages of the same browser); a page without it (a module opened alone) reads this mount's
-  // context again now and then and on focus. The module hears 'phases' ({ phases }; the SDK adds the timeline) only when
-  // they differ, and the SDK keeps host.space().phases current.
-  const phasesKey = (dates, created) => JSON.stringify([dates || {}, created || null]);
-  let toldPhases = null;
-  const tellPhases = (dates, created) => {
-    if (!ready || keyed || scope !== 'space' || !contextInfo || !contextInfo.space) return;
-    const key = phasesKey(dates, created || contextInfo.space.createdAt);
-    if (key === toldPhases) return;
-    toldPhases = key;
-    contextInfo.space = { ...contextInfo.space, phases: dates || {}, ...(created ? { createdAt: created } : {}) };
-    send('phases', { phases: dates || {}, created: contextInfo.space.createdAt || null });
-  };
-  // The space's budget target (#216) rides with the phases: the module hears 'space' ({ budget }) only when it changed,
-  // and the SDK keeps host.space().budget current.
-  const tellSpace = (budget) => {
-    if (!ready || keyed || scope !== 'space' || !contextInfo || !contextInfo.space) return;
-    const b = budget && typeof budget === 'object' ? budget : null;
-    if (JSON.stringify(b) === JSON.stringify(contextInfo.space.budget || null)) return;
-    contextInfo.space = { ...contextInfo.space, budget: b };
-    send('space', { budget: b });
-  };
-  // The phases' state under the template's measure (Done switches and counts) as the module was last told it: it hears
-  // 'phaseStates' ({ phases, measure }) only when it differs, and the SDK keeps host.phases() current.
-  let toldStates = null;
-  const tellStates = (list, measure) => {
-    if (!ready || keyed || scope !== 'space' || !contextInfo || !Array.isArray(list)) return;
-    const key = JSON.stringify([list, measure || 'dates']);
-    if (toldStates === null) toldStates = JSON.stringify([contextInfo.phases || [], contextInfo.phaseMeasure || 'dates']);
-    if (key === toldStates) return;
-    toldStates = key;
-    contextInfo.phases = list;
-    contextInfo.phaseMeasure = measure || 'dates';
-    send('phaseStates', { phases: list, measure: contextInfo.phaseMeasure });
-  };
-  const hearPhases = (d) => {
-    if (!d || d.space !== spaceId) return;
-    if (d.phases && typeof d.phases === 'object') tellPhases(d.phases, d.created);
-    if (Array.isArray(d.states)) tellStates(d.states, d.measure);
-    if ('budget' in d) tellSpace(d.budget);
-  };
-  const onPhasesEvent = (event) => hearPhases(event.detail);
+  // The space's phases (the set in force, their state, the dates) and its budget target, as this module is told them: phaseEars.
+  // The space page says when they change (space.js: a window event for the modules in its page, a BroadcastChannel for pop-outs
+  // and module pages of the same browser); a page without it (a module opened alone) also reads this mount's context again
+  // now and then and on focus, in every space: one whose phases are hidden may turn them back on.
+  const phases = phaseEars({ space: spaceId, read: () => api('GET', url('/context', scope)), send });
+  const onPhasesEvent = (event) => phases.heard(event.detail);
   let phasesChannel = null;
   let phasesTimer = 0;
   let phasesLook = null;
@@ -1916,13 +1966,10 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
     window.addEventListener('app:phases', onPhasesEvent);
     if (typeof BroadcastChannel === 'function') {
       phasesChannel = new BroadcastChannel('app-phases');
-      phasesChannel.onmessage = (event) => hearPhases(event.data);
+      phasesChannel.onmessage = (event) => phases.heard(event.data);
     }
     if (!window.__phasesHost) {
-      phasesLook = () => {
-        if (!ready || document.hidden || !contextInfo || !(contextInfo.phases || []).length) return;
-        api('GET', url('/context', scope)).then((a) => { if (a) tellStates(a.phases, a.phaseMeasure); return a; }).then((a) => { if (a && a.space) { tellPhases(a.space.phases, a.space.createdAt); tellSpace(a.space.budget); } }).catch(() => { /* the next look asks again */ });
-      };
+      phasesLook = () => { if (!document.hidden) phases.look(); };
       phasesTimer = setInterval(phasesLook, 60000);
       window.addEventListener('focus', phasesLook);
       document.addEventListener('visibilitychange', phasesLook);
@@ -1980,8 +2027,7 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
       const [answer, envName] = await Promise.all([api('GET', url('/context', scope)), environmentName()]);
       contextInfo = answer;
       ready = true;
-      toldPhases = answer.space ? phasesKey(answer.space.phases, answer.space.createdAt) : null;
-      toldStates = null;
+      phases.hello(scope === 'space' && !keyed ? answer : null);
       setTimeout(() => { for (const [event, data] of queued.splice(0)) send(event, data); }, 50);
       return {
         user: contextInfo.user,
@@ -1994,6 +2040,7 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
         space: contextInfo.space || null,
         phases: Array.isArray(contextInfo.phases) ? contextInfo.phases : [],
         phaseMeasure: contextInfo.phaseMeasure || 'dates',
+        gone: Array.isArray(contextInfo.gone) ? contextInfo.gone : [], // the phases that left the space's set, [{ id, label }]: host.phases().gone
         // Facts about the environment (host.environment): the picture map, { file, minZoom, maxZoom, tileType }, or null.
         environment: (toldFacts = environmentFacts(contextInfo)),
         theme: readTheme(),
@@ -2324,7 +2371,7 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
       const detail = { space: spaceId, budget: kept };
       try { window.dispatchEvent(new CustomEvent('app:phases', { detail })); } catch (err) { /* no window to tell */ }
       try { if (phasesChannel) phasesChannel.postMessage(detail); } catch (err) { /* nobody to hear */ }
-      tellSpace(kept);
+      phases.budget(kept);
       return kept;
     },
     // The space's shared tags (host.tags; plan-tags.md). Only a module whose manifest says `"tags": true` (the host's own
@@ -2904,7 +2951,7 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
       });
       const kept = await (list.length ? sendFacts('PUT', place, { facts: list }) : sendFacts('DELETE', place));
       if (list.some((f) => f.budget)) {
-        api('GET', url('/context', scope)).then((a) => { if (a && a.space) tellSpace(a.space.budget); }).catch(() => { /* the next report asks again */ });
+        api('GET', url('/context', scope)).then((a) => { if (a && a.space) phases.budget(a.space.budget); }).catch(() => { /* the next report asks again */ });
       }
       return kept;
     },
@@ -3433,6 +3480,7 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
       clearTimeout(factsTimer);
       window.removeEventListener('app:phases', onPhasesEvent);
       if (phasesChannel) phasesChannel.close();
+      phases.stop();
       if (phasesTimer) { clearInterval(phasesTimer); window.removeEventListener('focus', phasesLook); document.removeEventListener('visibilitychange', phasesLook); }
       leaveStream();
       linksHeard.stop();

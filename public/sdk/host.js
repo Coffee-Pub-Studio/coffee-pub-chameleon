@@ -6487,11 +6487,11 @@
       // Dates as "2026-09-24" (a local day): text from a Date, and back.
       ymd: utilYmd,
       // The phase timeline of the space this module is in (public/phases.js timelineOf, the rule the server runs; see
-      // plan-one-bar.md): one band per template phase in order, [{ id, label, main, color, start, end, dated, current, skipped? }]
+      // plan-one-bar.md): one band per phase of the space's set in force, in order (host.phases(); [] while the space hides them), [{ id, label, main, color, start, end, dated, current, skipped? }]
       // (`color` the phase's own '#rrggbb', or its place's default; words on it take host.util.readableOn(color)),
       // from host.phases() and host.space().phases, the first phase starting on the day the space was created. `o`
       // may give `dates` and `created` (another space's, on an environment page: what host.spaces() lists) and
-      // `today` (a day; today by default). [] with no phases. Throws when the rule did not load. Under the template's `parallel`
+      // `today` (a day; today by default). [] with no phases. Throws when the rule did not load. Under the `parallel`
       // measure (host.phases().measure) the phases are bars side by side, not a timeline: every band is undated and none current.
       // Each band carries `pace` (public/phases.js paceOf, plan-phase-pace.md): { state: 'ahead' | 'on' | 'behind' | 'late' | 'done',
       // days, left, words, said, tone: 'ok' | 'warn' | 'danger' | 'neutral' } for a phase with a start, an end and work
@@ -6525,6 +6525,22 @@
           ? rule.barSpansOf(phases, dates)[id]
           : rule.timelineOf(phases, dates, { today, created: here ? here.createdAt : null }).find((b) => b.id === id);
         return span && span.start ? rule.paceOf(span, phase.work, today) : null;
+      },
+      // What a Phase field offers (plan-space-phases.md): [{ id, label }] in the space's order, skipped phases left out, for a module to
+      // put its own None before. `held` is the phase the object names: it is always kept, so a save never drops it, as "Booking
+      // (skipped)" in its place, or last as "Booking (removed)" (host.phases().gone names it) or "A phase that is gone" (no name is
+      // left). null when there is no field to draw (the space has no phases or hides them, or the page is not in a space): the module
+      // then hides the field and saves the object with the phase it had. The label of a phase work names, for a row or a chip:
+      // `(host.util.phaseChoices(id) || []).find((p) => p.id === id)`.
+      phaseChoices: (held) => {
+        const phases = host.space() ? host.phases() : [];
+        if (!phases.length) return null;
+        const out = phases.filter((p) => !p.skipped || p.id === held).map((p) => ({ id: p.id, label: p.skipped ? `${p.label} (skipped)` : p.label }));
+        if (typeof held === 'string' && held && !out.some((p) => p.id === held)) {
+          const was = phases.gone.find((g) => g.id === held);
+          out.push({ id: held, label: was ? `${was.label} (removed)` : 'A phase that is gone' });
+        }
+        return out;
       },
       // The words for a timeline on a day (chipWords, the bar's chip and the Planner's phase line): "Booking · day 2
       // of 3", "Planning · 12 days to go", or the label alone. '' with no bands.
@@ -7408,8 +7424,8 @@
     // which returns each item with its `spaceId`; 'change' events for those spaces carry `spaceId` too.
     spaces: () => call('spaces'),
     // The space this module is open in: { id, name, createdAt, phases }, or null on an environment page or a keyed page.
-    // `phases` is the dates set on the space's timeline, { <id>: { start?, end? } } ({} while none; the template's phases
-    // themselves are host.phases(), the rule public/phases.js). Answered from the hello, so it is there once host.ready()
+    // `phases` is the dates set on the space's timeline, { <id>: { start?, end? } } ({} while none; only those of
+    // phases the space shows; the phases themselves are host.phases(), the rule public/phases.js). Answered from the hello, so it is there once host.ready()
     // has resolved. `budget` is the space's budget target, { amount, currency? } (set by an owner in Set up; `currency`
     // absent means the module's own currency), or null while none is set (always null for a guest); kept current, and
     // host.on('space', fn) hears ({ budget }) when it changes. A module that reads it says `"budget": true` in its
@@ -7424,22 +7440,25 @@
     // when the owner sets, replaces or clears the picture map, this answers the new value and host.on('environment', fn)
     // hears it ({ pictureMap }), so a module redraws what depends on it without a reload.
     get environment() { return { pictureMap: (info && info.environment && info.environment.pictureMap) || null }; },
-    // The environment's template's phases, [{ id, label, main?, icon?, color }], or [] when it has none (`color` the phase's own
+    // The phases this space reads, [{ id, label, main?, icon?, color }]: its own set, else its template's; [] when there are none or the
+    // space hides them (outside a space, the environment's template's). The list has a `gone` property: the phases that left the
+    // space's set, [{ id, label }], to name one an object still names (host.util.phaseChoices does). (`color` is the phase's own
     // '#rrggbb', or its place's default, public/phases.js colorOf), with their state under the
-    // template's measure. Under every measure a phase that work names (a goal, a planner entry, a task: an object whose refs summary
+    // set's measure. Under every measure a phase that work names (a goal, a planner entry, a task: an object whose refs summary
     // gives `phase` and `done`) has `work: { done, total }` (plan-phase-pace.md); host.util.phasePace(id) reads its pace from it. The
     // list has a `measure` property: 'dates' (the default; no other state), 'progress' (each phase has `done`, the owner's Done
     // switch), 'goals' (`done` too: a phase with work is done when all of it is; else the switch) or 'parallel' (the phases side by
     // side: each has `done` and `work` ({ done: 0, total: 0 } with none), done when total > 0 and done === total, with no Done switch
     // and none `current`; host.util.phaseTimeline()
     // then gives undated bands). Under progress and goals the first phase not done (and not skipped) has `current: true`.
-    // A phase the owner skipped on purpose has `skipped: true` (and no dates; the timeline's band has it too). Live: a template edit is in the next hello, a switch or an entry in the next look; host.on('phaseStates', ({ phases,
-    // measure })) says when it changed. Answered from the hello, so it is there once host.ready() has resolved.
+    // A phase the owner skipped on purpose has `skipped: true` (and no dates; the timeline's band has it too). Live: when the
+    // set changes (a phase added, removed, renamed, moved or recoloured, the measure, hidden, shown) the module hears host.on('phaseStates',
+    // ({ phases, measure, gone })) and then host.on('phases'), even if no date changed; a switch or a count alone is 'phaseStates' only. Answered from the hello, so it is there once host.ready() has resolved.
     phases: () => {
       // `skipped: true` on a phase skipped on purpose (not scheduled yet is not that: no `skipped`), read from the space's dates, which
       // are live (an edit is heard at once); a module that lists phases with no dates leaves these out.
       const held = global.Phases ? global.Phases.cleanDates(info && info.space ? info.space.phases : null) : {};
-      return Object.assign((info && Array.isArray(info.phases) ? info.phases : []).map(({ skipped, ...p }, i) => (global.Phases ? { ...p, color: global.Phases.colorOf(p, i), ...(i > 0 && held[p.id] && held[p.id].skipped ? { skipped: true } : {}) } : { ...p, ...(skipped === true ? { skipped } : {}) })), { measure: (info && info.phaseMeasure) || 'dates' });
+      return Object.assign((info && Array.isArray(info.phases) ? info.phases : []).map(({ skipped, ...p }, i) => (global.Phases ? { ...p, color: global.Phases.colorOf(p, i), ...(i > 0 && held[p.id] && held[p.id].skipped ? { skipped: true } : {}) } : { ...p, ...(skipped === true ? { skipped } : {}) })), { measure: (info && info.phaseMeasure) || 'dates', gone: (info && Array.isArray(info.gone) ? info.gone : []).map((g) => ({ ...g })) });
     },
     // The main phase's end moved later to cover `day` (YYYY-MM-DD), every later boundary shifted with it (POST
     // /api/spaces/:id/phases/cover; plan-one-bar.md step 2), for anyone with write in a module on in this space.
@@ -7447,7 +7466,8 @@
     // main phase, or the main phase has no start). host.space().phases is kept current.
     phasesCover: async (day) => {
       const result = await call('phases.cover', { day });
-      const phases = result && result.phases && typeof result.phases === 'object' ? result.phases : null;
+      const kept = result && result.phases && typeof result.phases === 'object' ? result.phases : null;
+      const phases = kept && global.Phases ? global.Phases.shownDates(host.phases(), kept) : kept; // the answer has every date the space keeps
       if (phases && info && info.space) info.space.phases = phases;
       return phases;
     },
@@ -8713,7 +8733,7 @@
     // 'moved' ({ mode }) after the host moved the module between docked and floating (the SDK reopens an open editor window itself),
     // 'environment' ({ pictureMap }) when the environment's facts changed (host.environment already answers the new ones),
     // 'phases' ({ phases, timeline }) when the dates on the space's timeline changed (a save in the sheet or Set up, or
-    // someone else's): `phases` is { <id>: { start?, end? } }, `timeline` the bands host.util.phaseTimeline() returns, and
+    // someone else's), or its phases did (then 'phaseStates' comes first, and this follows even if no date changed; [] bands when hidden): `phases` is { <id>: { start?, end? } }, `timeline` the bands host.util.phaseTimeline() returns, and
     // host.space().phases and host.util.phaseTimeline() already answer the new ones. Only in a space.
     // 'space' ({ budget }) when the space's budget target changed (an owner's Set up): host.space().budget already answers
     // the new one. Only in a space.
@@ -9332,9 +9352,14 @@
     }
     try { e.timeline = host.util.phaseTimeline(); } catch (err) { e.timeline = []; }
   });
-  // The phases' state changed (a Done switch, or a goal that names a phase): keep host.phases() current. Registered first.
+  // The phases or their state changed (the set, a Done switch, or a goal that names a phase): keep host.phases() current. Registered first.
   host.on('phaseStates', (e) => {
-    if (info && e && Array.isArray(e.phases)) { info.phases = e.phases; info.phaseMeasure = e.measure || 'dates'; }
+    if (!info || !e || !Array.isArray(e.phases)) return;
+    info.phases = e.phases;
+    info.phaseMeasure = e.measure || 'dates';
+    info.gone = Array.isArray(e.gone) ? e.gone : [];
+    // The dates of the same moment, so a module that draws on this event alone never puts the new phases on the old dates.
+    if (info.space && e.dates) info.space.phases = e.dates;
   });
   // The space's budget target changed: keep host.space().budget current. Registered first, so it runs before the module's.
   host.on('space', (e) => {

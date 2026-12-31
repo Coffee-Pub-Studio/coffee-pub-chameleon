@@ -497,14 +497,14 @@ const slice = (name, until) => {
   assert.ok(start > 0 && end > start, `${name} is in public/module-host.js`);
   return hostText.slice(start, end);
 };
-const handlers = (ctx) => new Function('ctx', 'api', 'word', 'window', 'CustomEvent', `const { module, scope, spaceId, keyed, guestToken, phasesChannel, tellSpace } = ctx;\nreturn { ${slice('budget.can', '    // Save the target')}${slice('budget.set', "    // The address of a file")} };`);
+const handlers = (ctx) => new Function('ctx', 'api', 'word', 'window', 'CustomEvent', `const { module, scope, spaceId, keyed, guestToken, phasesChannel, phases } = ctx;\nreturn { ${slice('budget.can', '    // Save the target')}${slice('budget.set', "    // The address of a file")} };`);
 
 await atest('who may change the target: the owner, the admin, a moderator of this space; the host asks the server again on every save', async () => {
   const run = (user, over = {}) => {
     const calls = [];
     const api = async (method, url, body) => { calls.push([method, url, body]); if (url === '/api/me') { if (user === 401) throw Object.assign(new Error('sign in'), { status: 401 }); return { user }; } return { space: { id: 'S1', budget: body && body.budget } }; };
     const told = [];
-    const ctx = { module: { id: 'budget', budget: true }, scope: 'space', spaceId: 'S1', keyed: false, guestToken: '', phasesChannel: null, tellSpace: (b) => told.push(b), ...over };
+    const ctx = { module: { id: 'budget', budget: true }, scope: 'space', spaceId: 'S1', keyed: false, guestToken: '', phasesChannel: null, phases: { budget: (b) => told.push(b) }, ...over };
     const h = handlers(ctx)(ctx, api, (k) => k, { dispatchEvent: () => {} }, class { constructor(t, d) { this.detail = d; } });
     return { h, calls, told };
   };

@@ -362,6 +362,13 @@
     return problem ? { ok: false, problem } : { ok: true, dates: next };
   }
 
+  // The dates of the phases in `phases` only, in their order. A record keeps every date it was given; a phase that was removed, or
+  // is hidden, is not shown, and no reader is told its dates.
+  function shownDates(phases, dates) {
+    const held = dates && typeof dates === 'object' ? dates : {};
+    return Object.fromEntries((Array.isArray(phases) ? phases : []).filter((p) => p && Object.hasOwn(held, p.id)).map((p) => [p.id, held[p.id]]));
+  }
+
   // Phase `id` skipped: its dates cleared (if it had any) and `{ skipped: true }` kept in their place, so it reads as skipped
   // and not as one not scheduled yet. Its neighbours join (the main phase's end stays; the next dated phase starts the day
   // after it). The first phase can't be skipped: it starts on the day the space was made.
@@ -794,5 +801,5 @@
     return out;
   }
 
-  return { COLORS, colorOf, isDay, addDays, daysBetween, dayOf, cleanPhases, cleanDates, problemOf, timelineOf, moveBoundary, setPhaseDate, addDatesFor, skipPhase, unskipPhase, newPhaseId, fitDates, movePhase, coverMain, chipWords, spanWords, ruleWords, tallyWords, skippedWorkWords, paceOf, barSpansOf, phaseTrack, phaseBars, countdown, whenWords, factsToday };
+  return { COLORS, colorOf, isDay, addDays, daysBetween, dayOf, cleanPhases, cleanDates, shownDates, problemOf, timelineOf, moveBoundary, setPhaseDate, addDatesFor, skipPhase, unskipPhase, newPhaseId, fitDates, movePhase, coverMain, chipWords, spanWords, ruleWords, tallyWords, skippedWorkWords, paceOf, barSpansOf, phaseTrack, phaseBars, countdown, whenWords, factsToday };
 }));
