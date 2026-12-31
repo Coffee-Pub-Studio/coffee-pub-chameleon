@@ -2868,10 +2868,13 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
     sources[6].say({ type: 'ready', you: 'me', space: 's4', stream: 'st-4' });
     for (const type of ['aside-pull', 'aside-started', 'aside-recall', 'aside-return']) sources[6].say({ type, spaceId: 'a9' });
     sources[6].say({ type: 'aside-pull' }); // no spaceId: not one
-    sources[6].say({ type: 'aside-pull', spaceId: null }); // nor null, for any but a return
+    sources[6].say({ type: 'aside-pull', spaceId: null }); // nor null, for any but a return or a recall
     sources[6].say({ type: 'aside-return' });
     sources[6].say({ type: 'aside-return', spaceId: null }); // the space the aside came from is gone: Home
-    assert.deepEqual(env.nudges.map((d) => [d.type, d.spaceId]), [['aside-pull', 'a9'], ['aside-started', 'a9'], ['aside-recall', 'a9'], ['aside-return', 'a9'], ['aside-return', null]], 'each aside nudge reaches asideNudge, once the stream is live');
+    sources[6].say({ type: 'aside-recall', spaceId: null }); // ended by an owner, with no space to go back to: Home
+    sources[6].say({ type: 'aside-started', private: true }); // a private one, to someone not in it
+    sources[6].say({ type: 'aside-started', private: false }); // an ordinary one always names itself
+    assert.deepEqual(env.nudges.map((d) => [d.type, d.spaceId]), [['aside-pull', 'a9'], ['aside-started', 'a9'], ['aside-recall', 'a9'], ['aside-return', 'a9'], ['aside-return', null], ['aside-recall', null], ['aside-started', undefined]], 'each aside nudge reaches asideNudge, once the stream is live');
     sources[6].say({ type: 'removed', reason: 'kicked' });
     assert.deepEqual([sources[6].closed, env.kicked, timers.length], [true, 1, 0], 'a kick ends the stream for good and leaves the space (leaveKicked)');
     // Home: a stream in no space, for Home's chat.

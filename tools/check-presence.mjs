@@ -426,7 +426,7 @@ try {
   });
 
   await test('live: a private conversation\'s aside-started tells the call no members; an ordinary aside\'s does', async () => {
-    assert.deepEqual(startedIn(aliceIn), [{ type: 'aside-started', spaceId: aside, private: true }], 'the private pull: no members, on the live stream of everyone in the Keep');
+    assert.deepEqual(startedIn(aliceIn), [{ type: 'aside-started', spaceId: undefined, private: true }], 'the private pull: no members, and no id to someone not in it, on the live stream of everyone in the Keep');
     // The admin pulls Alice into an ordinary aside from the Keep (an owner's move); both on the Keep's call first.
     setCalls({ [spaceA]: [adminKey, alice, 'guest-wanderer'], [`aside-${aside}`]: [carol, dana], [spaceB]: [bob] });
     const adminIn = await enter(admin, spaceA, { onCall: true });
