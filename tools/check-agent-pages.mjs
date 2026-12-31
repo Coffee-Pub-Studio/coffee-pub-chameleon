@@ -405,7 +405,7 @@ async function main() {
     await choose(tab, '#agent-add [data-agent-route]', 'signin');
     f = await formNow();
     const ORIGIN = await tab.eval('location.origin');
-    expect(f.labels.join() === 'What are you connecting?' && !f.buttons.length && f.steps.join('|') === 'Copy this address.|In the app, add a connector and paste it. Leave any token empty.|Press Allow on the page that opens. You name the agent and choose its spaces there.|Then ask it:' && f.boxes[0] === `Address=${ORIGIN}/mcp` && f.hints.join() === 'Nothing is added until you press Allow.', `an app that signs in reads ${JSON.stringify(f)}`);
+    expect(f.labels.join() === 'What are you connecting?' && !f.buttons.length && f.steps.join('|') === 'Copy this address.|In the app, add a connector and paste it. Leave any token empty.|Press Allow on the page that opens. You name the agent and choose its spaces there.|Then ask it:' && new RegExp(`^Address=${ORIGIN}/mcp/[a-z2-9]{6}$`).test(f.boxes[0]) && f.hints.join() === 'Nothing is added until you press Allow.', `an app that signs in reads ${JSON.stringify(f)}`);
     expect((await agentsNow()).length === 0, 'choosing an app that signs in added an agent');
     await choose(tab, '#agent-add [data-agent-route]', 'form');
     expect(await tab.eval(`document.querySelector('[data-agent-new-name]').value`) === 'Codex', "the name does not start as the app's");

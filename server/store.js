@@ -175,6 +175,7 @@ const SPACE_PERMISSIONS = ['moderator'];
 // can't be (an owner, the admin, a moderator) or have (a password, a personal link, two-step sign-in) is refused with this.
 const AGENT_CANT_BE = "An agent can't be that.";
 const AGENT_CLIENT = /^[A-Za-z0-9_-]{8,64}$/; // an app's client id (server/tokens.js, CLIENT_RE)
+const AGENT_ADDRESS = /^[a-z2-9]{6}$/; // the id of an agent's own connector address (server/oauth.js)
 // The four roles (Settings > Roles): no custom roles yet. Owner always has
 // every permission and can't be edited; the other three are a grid of
 // on/off per permission, defaults below. The last group are enforced by
@@ -1195,7 +1196,7 @@ class Store {
       // person: an owner turned an agent of theirs off, so they make and connect none (plan-agent-owners.md, decision 22).
       // `used`: it has made a call at least once, whatever way in it had then (its status reads Active). `client`: the id of the app
       // that last signed in as it, so the approval page offers this agent when that app asks again.
-      ...(agent ? { agent: true, ...(u.kind === 'setup' ? { kind: 'setup', ...(typeof u.madeBy === 'string' && /^[a-z0-9]{4,16}$/.test(u.madeBy) && u.madeBy !== key ? { madeBy: u.madeBy } : {}) } : { onBehalfOf: u.onBehalfOf }), ...(u.off === true ? { off: true } : {}), ...(u.off === true && u.offByOwner === true && u.kind !== 'setup' ? { offByOwner: true } : {}), ...(u.kind === 'setup' && cleanAgentLimits(u.limits) ? { limits: cleanAgentLimits(u.limits) } : {}), ...(u.used === true ? { used: true } : {}), ...(typeof u.client === 'string' && AGENT_CLIENT.test(u.client) ? { client: u.client } : {}) } : { ...(cleanAgentLimits(u.agentLimits) ? { agentLimits: cleanAgentLimits(u.agentLimits) } : {}), ...(u.agentsOff === true ? { agentsOff: true } : {}) }),
+      ...(agent ? { agent: true, ...(u.kind === 'setup' ? { kind: 'setup', ...(typeof u.madeBy === 'string' && /^[a-z0-9]{4,16}$/.test(u.madeBy) && u.madeBy !== key ? { madeBy: u.madeBy } : {}) } : { onBehalfOf: u.onBehalfOf }), ...(u.off === true ? { off: true } : {}), ...(u.off === true && u.offByOwner === true && u.kind !== 'setup' ? { offByOwner: true } : {}), ...(u.kind === 'setup' && cleanAgentLimits(u.limits) ? { limits: cleanAgentLimits(u.limits) } : {}), ...(u.used === true ? { used: true } : {}), ...(typeof u.client === 'string' && AGENT_CLIENT.test(u.client) ? { client: u.client } : {}), ...(typeof u.address === 'string' && AGENT_ADDRESS.test(u.address) ? { address: u.address } : {}) } : { ...(cleanAgentLimits(u.agentLimits) ? { agentLimits: cleanAgentLimits(u.agentLimits) } : {}), ...(u.agentsOff === true ? { agentsOff: true } : {}) }),
       images,
       spaces,
       player: {}, // borders and the plate are server-wide now; older per-user values are dropped
@@ -2356,13 +2357,18 @@ class Store {
   // The app (its client id) that signed in as this agent; null when a pasted token took its place. An app is one agent's at a time
   // among those `person` may connect: their own, and the set-up agents when they have an owner's rights (`owner`). It only says where the
   // approval page starts, so a write that fails leaves the sign-in alone, and the next save has it.
-  setAgentClient(key, client, { person = null, owner = false } = {}) {
+  setAgentClient(key, client, { person = null, owner = false, address = null, mine = () => false } = {}) {
     const agent = this.userByKey(key);
     if (!agent?.agent) throw new StoreError('Only an agent has an app.');
     if (client === null && !agent.client) return;
     if (client !== null) for (const a of this.data.users) if (a.agent && a.client === client && (a.kind === 'setup' ? owner : a.onBehalfOf === person)) delete a.client;
     if (client === null) delete agent.client;
     else agent.client = client;
+    // The connector address it was signed in on (/mcp/<id>, issue #2269) is its own from now, among the same person's agents.
+    if (address) {
+      for (const a of this.data.users) if (a.agent && a.address === address && mine(a)) delete a.address;
+      agent.address = address;
+    }
     try { this.save(); } catch (err) { console.error(`The app an agent signed in with could not be written: ${err.message}`); }
   }
 

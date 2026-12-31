@@ -10,7 +10,7 @@ import { createReview, UNDO_HINT } from '/agent-review.js';
 import { agentName, showsAsText } from '/agent-name.js';
 import { applyWords } from '/brand.js';
 import { heldSentence } from '/agents-on.js';
-import { make, dayText, lifetimeText, createWorks, reconnectDialog } from '/agent-add.js';
+import { make, dayText, lifetimeText, createWorks, reconnectDialog, copyBlock, mcpAddress } from '/agent-add.js';
 import { size as sizeText } from '/file-viewer-views.js';
 
 const MAX_NAME = 40;
@@ -283,6 +283,7 @@ const PAGE_HTML = `
 <div class="panel" data-agent-connection>
   <h2>Connection</h2>
   <p data-agent-way></p>
+  <div data-agent-address></div>
   <p class="status error" data-agent-ended role="status" hidden></p>
   <p class="sdk-hint" data-agent-used></p>
   <p class="sdk-hint" data-agent-life></p>
@@ -371,6 +372,7 @@ export function mountAgentPage(ctx) {
   let oldest = null; // the `at` of the oldest line shown, for the next page
   let token = null; // GET /api/users/:key/token's answer: the pasted token
   let connection = null; // and its sign-in connection (one way in per agent: at most one of the two)
+  let address = null; // and the id of its own connector address, /mcp/<id>
   let lastRun = null; // the last run of lines shown (see foldLines)
   let timer = null;
   let changeLimits = null; // the daily limits the changes route carries
@@ -453,6 +455,10 @@ export function mountAgentPage(ctx) {
     put('[data-agent-way]', !wayIn ? 'Not connected.'
       : ended ? `The ${connection ? 'sign-in' : 'token'} ended ${dayText(wayIn.expiresAt)}.`
         : connection ? `Signed in from ${connection.app} on ${dayText(connection.allowedAt)}.` : `Has a token, made ${dayText(token.createdAt)}.`);
+    // Its own connector address, redrawn only when it changes (the poll would take the keyboard off Copy).
+    const at = $('[data-agent-address]');
+    const url = address ? mcpAddress(address) : '';
+    if (at.dataset.url !== url) { at.dataset.url = url; at.replaceChildren(...(url ? [copyBlock('Its connector address', url)] : [])); }
     put('[data-agent-ended]', out ? `${agent.displayName || agent.key} can't get in.` : '');
     put('[data-agent-used]', !wayIn || !wayIn.lastUsedAt ? '' : `Last used ${whenText(wayIn.lastUsedAt, ctx.hour12())}${wayIn.lastAddress ? ` from ${wayIn.lastAddress}` : ''}.`);
     put('[data-agent-life]', out ? '' : `${lifetimeText(wayIn.lifetime, wayIn.expiresAt)}${connection ? ` Goes back to ${connection.returnsTo}.` : ''}`);
@@ -476,8 +482,9 @@ export function mountAgentPage(ctx) {
       const got = await ctx.api('GET', `/api/users/${encodeURIComponent(agent.key)}/token`);
       token = got.token;
       connection = got.connection || null;
+      address = got.address;
       tellWayIn();
-    } catch (err) { token = null; connection = null; speak(err.message, true); }
+    } catch (err) { token = null; connection = null; address = null; speak(err.message, true); }
   }
   // The list's row says how the agent stands (its `wayIn` and `used`): kept in step with what this page just read or did.
   function tellWayIn() {
@@ -500,6 +507,7 @@ export function mountAgentPage(ctx) {
       if (!agent || agent.key !== key) return;
       token = got.token;
       connection = got.connection || null;
+      address = got.address;
       tellWayIn();
       paintConnection();
       loadWorks();
@@ -675,7 +683,7 @@ export function mountAgentPage(ctx) {
   }
 
   async function reconnect() {
-    const made = await reconnectDialog(ctx, { agent, wayIn: connection ? 'connection' : token ? 'token' : '', app: connection ? connection.app : '' });
+    const made = await reconnectDialog(ctx, { agent, wayIn: connection ? 'connection' : token ? 'token' : '', app: connection ? connection.app : '', address });
     if (!agent) return;
     await loadToken();
     paint();
@@ -727,6 +735,7 @@ export function mountAgentPage(ctx) {
       agent = { ...user };
       token = null;
       connection = null;
+      address = null;
       oldest = null;
       works.reset();
       $('[data-agent-name]').value = '';
@@ -749,6 +758,6 @@ export function mountAgentPage(ctx) {
       startPolling();
       await Promise.all([loadLog(false), loadAsks(), loadChanges(), loadServerLimits()]);
     },
-    close() { stopPolling(); agent = null; token = null; connection = null; changeLimits = null; serverLimits = null; usedToday = null; },
+    close() { stopPolling(); agent = null; token = null; connection = null; address = null; changeLimits = null; serverLimits = null; usedToday = null; },
   };
 }

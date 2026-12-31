@@ -627,6 +627,114 @@ try {
     assert.ok(logLines(single, key).some((l) => l.event === 'ended' && typeof l.by === 'string'), 'the ended line');
   });
 
+  // Each agent's own connector address, /mcp/<id> (issue #2269).
+  const at = (srv, id, method, params, opts = {}) => call(srv, 'POST', `/mcp/${id}`, { ...opts, body: { jsonrpc: '2.0', id: nextId++, method, ...(params === undefined ? {} : { params }) } });
+  // A sign-in on the address `id` up to the approval page: { requestId, pk, view }.
+  async function onAddress(srv, cookie, client, id) {
+    const s = await startSignIn(srv, client, { resource: `${origin(srv)}/mcp/${id}` });
+    const view = (await call(srv, 'GET', `/api/oauth/requests/${s.requestId}`, { cookie })).json;
+    return { ...s, view };
+  }
+  async function finish(srv, cookie, client, s, choice) {
+    const r = await call(srv, 'POST', `/api/oauth/requests/${s.requestId}/allow`, { cookie, body: { form: s.view.form, spaces: [], ...choice } });
+    ok(r, 'allowed');
+    const code = new URL(r.json.redirect).searchParams.get('code');
+    keep(code);
+    return code;
+  }
+  const addressOf = async (srv, cookie, key) => (await call(srv, 'GET', `/api/users/${key}/token`, { cookie })).json.address;
+  const meOf = async (token, id) => toolJson(await at(server, id, 'tools/call', { name: 'me', arguments: {} }, { token }));
+
+  await test('an agent\'s own address: its metadata and 401 name it, a token for one works on no other', async () => {
+    const meta = (await call(server, 'GET', '/.well-known/oauth-protected-resource/mcp/abc234')).json;
+    assert.equal(meta.resource, `${O}/mcp/abc234`);
+    assert.deepEqual(meta.authorization_servers, [O]);
+    for (const bad of ['abc', 'ABC234', 'abc2345', 'abc10l', 'abc234/x', '%2e%2e']) assert.equal((await call(server, 'GET', `/.well-known/oauth-protected-resource/mcp/${bad}`)).status, 404, `no metadata for ${bad}`);
+    for (const opts of [{}, { token: `oat_${'x'.repeat(43)}` }]) {
+      const r = await at(server, 'abc234', 'ping', undefined, opts);
+      assert.equal(r.status, 401);
+      assert.equal(r.headers['www-authenticate'], `Bearer resource_metadata="${O}/.well-known/oauth-protected-resource/mcp/abc234", scope="agent"`);
+    }
+    const client = await newClient(server);
+    for (const resource of [`${O}/mcp/abc`, `${O}/mcp/ABC234`, `${O}/mcp/abc234/x`, `${O}/mcp/abc234?x=1`, `${O}/mcp/abc234/..%2f`, `${O}/other/abc234`, 'https://elsewhere.example/mcp/abc234']) {
+      const a = await authorize(server, { response_type: 'code', client_id: client.client_id, redirect_uri: client.redirect_uris[0], code_challenge: pkce().challenge, code_challenge_method: 'S256', resource });
+      assert.equal(a.loc?.searchParams.get('error'), 'invalid_target', resource);
+    }
+
+    const s = await onAddress(server, miaC, client, 'abc234');
+    assert.deepEqual([s.view.ownAddress, s.view.here, s.view.offHere, s.view.again], [true, null, null, null]);
+    const code = await finish(server, miaC, client, s, { agent: 'new', name: 'First' });
+    assert.equal((await exchange(server, client, code, s.pk.verifier, { resource: `${O}/mcp/xyz789` })).json.error, 'invalid_target', 'traded for another address');
+    const s1 = await onAddress(server, miaC, client, 'abc234');
+    const t = await exchange(server, client, await finish(server, miaC, client, s1, { agent: 'new', name: 'Home' }), s1.pk.verifier, { resource: `${O}/mcp/abc234` });
+    ok(t, 'traded');
+    const token = t.json.access_token;
+    const me = await meOf(token, 'abc234'); // the tool call goes back through the gate at the route's own path
+    assert.equal(me.agent.name, "Home (Mia's agent)");
+    assert.equal((await at(server, 'abc234/', 'ping', undefined, { token })).status, 200, 'a trailing slash');
+    assert.equal((await at(server, 'abc234?x=1', 'ping', undefined, { token })).status, 200, 'a query');
+    for (const p of ['/mcp', '/mcp/xyz789', '/mcp/abc234/x', '/mcp/abc234//', '/MCP/abc234', '/mcp/ABC234', '/mcp//abc234', '//mcp/abc234', '/mcp/abc234%2f', '/mcp/xyz789/../abc234', '/mcp/abc234/../../api/agent/me', '/api/agent/me', `/api/spaces/${S1}/chat`]) {
+      const r = await call(server, p.startsWith('/api/') ? 'GET' : 'POST', p, { token, body: p.startsWith('/api/') ? undefined : { jsonrpc: '2.0', id: 1, method: 'ping' } });
+      assert.notEqual(r.status, 200, `${p}: ${r.text.slice(0, 120)}`);
+      assert.ok(!r.json?.result, p);
+    }
+    const r1 = await refresh(server, client, t.json.refresh_token, { resource: `${O}/mcp/abc234` });
+    ok(r1, 'refreshed at its own address');
+    assert.equal((await refresh(server, client, r1.json.refresh_token, { resource: `${O}/mcp` })).json.error, 'invalid_target', 'refresh for another address');
+    assert.equal(await addressOf(server, miaC, me.agent.key), 'abc234', 'the agent keeps its address');
+    assert.equal((await at(server, 'abc234', 'tools/list', { pad: 'x'.repeat(100 * 1024) }, { token: r1.json.access_token })).status, 413, 'the body limit is that of /mcp');
+    assert.ok(logLines(single, me.agent.key).some((l) => l.route === '/mcp'), 'logged as /mcp');
+    // A pasted token is not tied to an address.
+    const made = await call(server, 'POST', '/api/users', { cookie: miaC, body: { agent: true, displayName: 'Pasted', expires: '30d' } });
+    ok(made, 'a token agent', 201);
+    keep(made.json.token);
+    for (const p of ['/mcp', '/mcp/abc234']) ok(await call(server, 'POST', p, { token: made.json.token, body: { jsonrpc: '2.0', id: 1, method: 'ping' } }), p);
+    assert.equal(await addressOf(server, miaC, made.json.user.key), null);
+  });
+
+  await test('signing in again on an address reconnects its agent, for its own person only', async () => {
+    const client = await newClient(server);
+    let s = await onAddress(server, miaC, client, 'pqr456');
+    await finish(server, miaC, client, s, { agent: 'new', name: 'Mine' });
+    s = await onAddress(server, miaC, client, 'pqr456');
+    const mine = s.view.here;
+    assert.equal(s.view.agents.find((a) => a.key === mine)?.name, 'Mine', 'preselected');
+    s = await onAddress(server, miaC, client, 'stu567');
+    assert.deepEqual([s.view.here, s.view.again], [null, null], 'a new address is a new agent, whatever the app signed in as before');
+    // Another person on the same address: as an unknown one.
+    for (const cookie of [maxC, admin]) {
+      const theirs = await onAddress(server, cookie, client, 'pqr456');
+      const unknown = await onAddress(server, cookie, client, 'vwx678');
+      assert.deepEqual([theirs.view.here, theirs.view.offHere, theirs.view.again, theirs.view.ownAddress], [null, null, null, true]);
+      assert.deepEqual({ ...theirs.view, form: 0 }, { ...unknown.view, form: 0 }, 'nothing tells a taken address from an unknown one');
+      const took = await call(server, 'POST', `/api/oauth/requests/${theirs.requestId}/allow`, { cookie, body: { form: theirs.view.form, agent: mine, spaces: [] } });
+      assert.equal(took.status, 404, 'no taking it over');
+    }
+    const c = await onAddress(server, maxC, client, 'pqr456');
+    await finish(server, maxC, client, c, { agent: 'new', name: 'Maxes' });
+    assert.equal((await onAddress(server, miaC, client, 'pqr456')).view.here, mine, 'the first person still has theirs');
+    assert.equal(await addressOf(server, miaC, mine), 'pqr456');
+    // Off: said, and not offered.
+    ok(await call(server, 'PATCH', `/api/users/${mine}`, { cookie: miaC, body: { off: true } }), 'off');
+    s = await onAddress(server, miaC, client, 'pqr456');
+    assert.deepEqual([s.view.here, s.view.offHere], [null, 'Mine']);
+    assert.equal((await onAddress(server, maxC, client, 'pqr456')).view.offHere, null, 'nobody else is told');
+    ok(await call(server, 'PATCH', `/api/users/${mine}`, { cookie: miaC, body: { off: false } }), 'on');
+    // Choosing another agent on the address moves it.
+    s = await onAddress(server, miaC, client, 'pqr456');
+    await finish(server, miaC, client, s, { agent: 'new', name: 'Instead' });
+    const now = (await onAddress(server, miaC, client, 'pqr456')).view;
+    assert.equal(now.agents.find((a) => a.key === now.here)?.name, 'Instead');
+    assert.equal(await addressOf(server, miaC, mine), null);
+    // The plain address still signs in, and goes by the app as before.
+    const plain = await connect(server, miaC, { agent: 'new', name: 'Plain', spaces: [] }, { client });
+    ok(await rpc(server, 'ping', undefined, { token: plain.tokens.access_token }), 'plain /mcp');
+    assert.equal((await at(server, 'pqr456', 'ping', undefined, { token: plain.tokens.access_token })).status, 401, 'a /mcp token at an address');
+    const back = await startSignIn(server, client);
+    const v = (await call(server, 'GET', `/api/oauth/requests/${back.requestId}`, { cookie: miaC })).json;
+    assert.deepEqual([v.ownAddress, v.here, v.agents.find((a) => a.key === v.again)?.name], [false, null, 'Plain']);
+  });
+
   await test('one way in per agent: allowing ends a pasted token; making a token ends the connection', async () => {
     const agent = (await call(server, 'POST', '/api/users', { cookie: admin, body: { agent: true, displayName: 'Both' } })).json.user;
     const pasted = keep((await call(server, 'POST', `/api/users/${agent.key}/token`, { cookie: admin })).json.token);
@@ -772,6 +880,19 @@ try {
     assert.equal(toolJson(await tool(sv, 'me', {}, { token: t.json.access_token })).kind, 'setup');
     ok(await call(sv, 'PATCH', '/api/settings', { cookie: sAdmin, body: { setupAgents: false } }), 'Set-up agents off');
     assert.equal((await tool(sv, 'me', {}, { token: t.json.access_token })).status, 401, 'stops it');
+    // A set-up agent's address preselects it for who connected it, not for another owner.
+    ok(await call(sv, 'PATCH', '/api/settings', { cookie: sAdmin, body: { setupAgents: true } }), 'on again');
+    ok(await call(sv, 'POST', '/api/users', { cookie: sAdmin, body: { login: 'olga', displayName: 'Olga', password: 'olga-password-1', role: 'owner' } }), 'an owner', 201);
+    const sOlga = await signIn(sv, 'olga', 'olga-password-1');
+    s = await onAddress(sv, sAdmin, client, 'set234');
+    await finish(sv, sAdmin, client, s, { agent: 'new', kind: 'setup', name: 'Maker' });
+    const own = (await onAddress(sv, sAdmin, client, 'set234')).view;
+    assert.equal(own.agents.find((a) => a.key === own.here)?.name, 'Maker');
+    s = await onAddress(sv, sOlga, client, 'set234');
+    assert.deepEqual([s.view.here, s.view.offHere], [null, null], 'another owner');
+    await finish(sv, sOlga, client, s, { agent: 'new', kind: 'setup', name: 'Other' });
+    assert.equal((await onAddress(sv, sAdmin, client, 'set234')).view.here, own.here, 'the maker keeps it');
+    ok(await call(sv, 'PATCH', '/api/settings', { cookie: sAdmin, body: { setupAgents: false } }), 'off again');
     s = await startSignIn(sv, client);
     view = (await call(sv, 'GET', `/api/oauth/requests/${s.requestId}`, { cookie: sAdmin })).json;
     assert.ok(!view.agents.some((a) => a.kind === 'setup'), 'no set-up agent to pick while they are off');
