@@ -200,6 +200,7 @@
           <p class="sdk-empty-line" id="no-call-empty">No one is on the call yet. Be the first to join.</p>
         </section>
         <button class="btn btn-primary no-call-join" id="no-call-join" type="button" aria-describedby="call-hint"><i class="fa-solid fa-phone fa-fw" aria-hidden="true"></i> Join the call</button>
+        <button class="btn no-call-back" id="no-call-back" type="button" hidden><i class="fa-solid fa-circle-left fa-fw" aria-hidden="true"></i><span></span></button>
         <p class="no-call-hint" id="call-hint"><span id="call-hint-said">Your browser will ask for your microphone. You join with your camera off; turn it on whenever you're ready.</span> <span class="install-hint" id="install-hint" hidden></span></p>
       </div>
 
@@ -282,6 +283,8 @@
         <button class="fbtn" id="away-toggle" type="button" aria-label="Away" data-tip="Away: pauses your mic and camera, mutes what you hear, and lets everyone know" data-collapse="5"><span class="glyph"><i class="fa-solid fa-moon fa-fw" aria-hidden="true"></i></span></button>
       <button class="fbtn" id="react-toggle" type="button" aria-label="Reactions" data-tip="Reactions (R, or keys 1 to 6)" data-collapse="3"><span class="glyph"><i class="fa-solid fa-heart fa-fw" aria-hidden="true"></i></span></button>
         <button class="fbtn" id="floatbar-more" type="button" data-tip="More" aria-label="More" hidden><span class="glyph"><i class="fa-solid fa-ellipsis-vertical fa-fw" aria-hidden="true"></i></span></button>
+        <!-- In an aside pulled from a space, on the call: back to it (space.js, paintBackToCall). Never folds. -->
+        <button class="fbtn fbtn-label" id="back-to-call" type="button" hidden><i class="fa-solid fa-circle-left fa-fw" aria-hidden="true"></i><span></span></button>
         <button class="fbtn danger" id="hangup" type="button" aria-label="Leave the call" data-tip="Leave the call (you stay in the {space})" data-fill><span class="glyph"><i class="fa-solid fa-phone-slash fa-fw" aria-hidden="true"></i></span></button>
       </div>
       <div class="popover floatbar-overflow" id="floatbar-overflow" hidden></div>
