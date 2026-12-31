@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 /*
- * check-schedule-skipped-phases.mjs -- a phase the space has skipped is not offered (#1612), run in Node:
- *   - scPhaseOptions leaves a skipped phase out of the choices;
- *   - a skipped phase the work (or the filter) already holds stays, as "<label> (skipped)", so a save never drops it;
- *   - the page uses it in the editor, the Filters and the card, and the card still names a skipped phase.
+ * check-schedule-skipped-phases.mjs -- Project reads the space's own phases through host.util.phaseChoices (plan-space-phases step 6):
+ *   - the editor and the Filters take their choices from phaseChoices, keeping the phase the work (or the filter) holds;
+ *   - with no choices (none, or hidden) the Phase field is hidden and a save keeps the phase the work had;
+ *   - a row names the held phase from phaseChoices ("Booking (skipped)", "Booking (removed)"), nothing when hidden;
+ *   - the page listens to `phaseStates` and to `phases` (a skip alone);
+ *   - scPhaseOptions is gone.
  * Usage: node modules/schedule/test/check-schedule-skipped-phases.mjs. Exits 1 on any failure.
  */
 import fs from 'node:fs';
@@ -13,32 +15,36 @@ import { fileURLToPath } from 'node:url';
 
 const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (...p) => fs.readFileSync(path.join(dir, ...p), 'utf8');
-const { scPhaseOptions } = new Function(`${read('src', 'schedule-lib.js')}\nreturn { scPhaseOptions };`)();
 const page = read('src', 'schedule.js');
+const lib = read('src', 'schedule-lib.js');
 
 let n = 0;
 const fails = [];
 const test = (name, fn) => { try { fn(); n += 1; } catch (err) { fails.push(`${name}: ${err.message}`); } };
-const phases = [{ id: 'plan', label: 'Plan' }, { id: 'design', label: 'Design', skipped: true }, { id: 'build', label: 'Build' }];
 
-test('a skipped phase is left out of the choices', () => {
-  assert.deepEqual(scPhaseOptions(phases, ''), [{ id: 'plan', label: 'Plan' }, { id: 'build', label: 'Build' }]);
-  assert.deepEqual(scPhaseOptions(phases, 'plan'), [{ id: 'plan', label: 'Plan' }, { id: 'build', label: 'Build' }], 'work in another phase does not bring it back');
+test('the editor takes its choices from phaseChoices with the held phase', () => {
+  assert.match(page, /const phases = host\.util\.phaseChoices\(shown\.phase\);/);
+  assert.match(page, /hide\(\$\('f-phase-field'\), !phases\);/, 'null choices hide the field');
+  assert.match(page, /state\.editing\.phaseField = Boolean\(phases\);/);
 });
-test('a skipped phase the work already holds stays, marked, in its place', () => {
-  assert.deepEqual(scPhaseOptions(phases, 'design'), [{ id: 'plan', label: 'Plan' }, { id: 'design', label: 'Design (skipped)' }, { id: 'build', label: 'Build' }]);
+test('a save keeps the stored phase when the field is not there', () => {
+  assert.match(page, /phase: ed\.phaseField \? \$\('f-phase'\)\.value : \(ed\.phase \|\| ''\)/);
+  assert.match(page, /order: shown\.order, phase: shown\.phase,/, 'the editing state holds the phase the work had');
 });
-test('no phases, or odd input, gives no choices and never throws', () => {
-  assert.deepEqual(scPhaseOptions([], ''), []);
-  assert.deepEqual(scPhaseOptions(null, 'x'), []);
-  assert.deepEqual(scPhaseOptions([null, { label: 'no id' }, { id: 'a', label: 'A' }], ''), [{ id: 'a', label: 'A' }]);
-  assert.deepEqual(scPhaseOptions([{ id: 'a', label: 'A', skipped: true }], ''), [], 'every phase skipped: nothing to pick');
+test('the Filters take phaseChoices, and none means no filter', () => {
+  assert.match(page, /const phaseChoices = host\.util\.phaseChoices\(f\.phase\);\s*(\/\/[^\n]*)?\n\s*if \(phaseChoices\) \{/);
 });
-test('the page: the editor, the Filters and the card', () => {
-  assert.match(page, /const phases = scPhaseOptions\(state\.phases, shown\.phase\);/, 'the editor offers the options, keeping the one the work holds');
-  assert.match(page, /const phaseChoices = scPhaseOptions\(state\.phases, f\.phase\);/, 'the Filters offer them, keeping the one chosen');
-  assert.match(page, /if \(ph\) parts\.push\(ph\.skipped \? `\$\{ph\.label\} \(skipped\)` : ph\.label\);/, 'a card still names a skipped phase');
-  assert.doesNotMatch(page, /\.\.\.state\.phases\.map\(\(p\) => \(\{ id: p\.id, label: p\.label, count:/, 'the Filters no longer list every phase');
+test('a row names the held phase from phaseChoices', () => {
+  assert.match(page, /const phaseWord = \(id\) => \{ const p = \(host\.util\.phaseChoices\(id\) \|\| \[\]\)\.find\(\(c\) => c\.id === id\);/);
+  assert.match(page, /const ph = e\.phase && phaseWord\(e\.phase\);/);
+});
+test('the page listens to phaseStates and to phases', () => {
+  assert.match(page, /host\.on\('phaseStates', \(\) => \{ takePhases\(\); redraw\(\); \}\);/);
+  assert.match(page, /host\.on\('phases', \(\) => \{ takePhases\(\); redraw\(\); \}\);/);
+});
+test('scPhaseOptions is gone', () => {
+  assert.doesNotMatch(lib, /scPhaseOptions/);
+  assert.doesNotMatch(page, /scPhaseOptions/);
 });
 
 if (fails.length) { console.error(`check-schedule-skipped-phases: ${fails.length} failed\n  ${fails.join('\n  ')}`); process.exit(1); }

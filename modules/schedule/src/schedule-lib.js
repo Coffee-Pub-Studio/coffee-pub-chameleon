@@ -1346,12 +1346,6 @@ function scFilterView(all, f, byId) {
   }
   return { shown: all.filter((e) => keep.has(e.id)), hits, on: true };
 }
-// The phases a person may pick from: a phase the space has skipped (`skipped: true` from host.phases()) is left out, unless the work, or the filter,
-// already holds it: then it stays, as "<label> (skipped)", so a save never drops it. Answers [{ id, label }] in the template's order.
-function scPhaseOptions(phases, held) {
-  const list = Array.isArray(phases) ? phases : [];
-  return list.filter((p) => p && typeof p.id === 'string' && (!p.skipped || p.id === held)).map((p) => ({ id: p.id, label: p.skipped ? `${p.label} (skipped)` : p.label }));
-}
 // --- search: the words typed in the toolbar's search --------------------------------------------------------------------------------
 // Every word must be in the work's title, its issue number (`377`, or exactly `#377`), a person's name, a tag's name, or the choice of a field
 // (case does not matter). `ctx`: { nameOf(key), tagLabel(id), fieldWords(e) } (the page's own lookups). The words come from the text
