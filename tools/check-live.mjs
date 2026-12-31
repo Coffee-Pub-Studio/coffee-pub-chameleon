@@ -769,6 +769,7 @@ try {
       const mark = moeS.events.length;
       first.close();
       await moeS.until((e) => moeS.events.indexOf(e) >= mark && e.type === 'presence');
+      await quiet(); // that event may be the call's: the server has seen the first stream close before the next one may
       return { next, stream };
     };
     let r = await go();
