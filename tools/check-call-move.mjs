@@ -20,12 +20,14 @@ const say = (...a) => console.log('check-call-move:', ...a);
 const failures = [];
 const DIALOG = 'dialog.sdk-dialog-confirm[open]';
 const FRAME = `document.getElementById('page-overlay-frame')`;
+const MEANS = 'Away, you stay on it: your microphone and camera are off and you hear nothing.';
 const REFUSED = "This environment's plan allows 1 call at once; one is running in Lisbon.";
 // Before the page's own scripts: a silent microphone, a mark that a reload loses, the joins asked of the server, and a refusal or a
 // changed permission when the check asks for one.
 const PRELUDE = `
   window.__joins = []; window.__refuse = '';
   if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = async () => { window.__micOpened = (window.__micOpened || 0) + 1; const c = new AudioContext(); return c.createMediaStreamDestination().stream; };
+  if (window.EventSource && Object.getPrototypeOf(window.EventSource) !== EventTarget) window.EventSource = Object.getPrototypeOf(window.EventSource); // everyone on the live stream, not the pictures' one person
   const real = window.fetch;
   window.fetch = async (url, o) => {
     if (String(url).endsWith('/api/call/join')) {
@@ -44,6 +46,7 @@ const STATE = `(() => { const c = window.shotsCall; const on = Boolean(document.
   on, call: on ? c.grant : '', mic: on ? (c.localParticipant.isMicrophoneEnabled ? 'on' : 'off') : '',
   away: Boolean(document.getElementById('away-toggle')?.classList.contains('off')),
   asking: Boolean(document.querySelector('${DIALOG}')),
+  entry: (() => { const e = document.getElementById('call-away'); return e && e.getClientRects().length ? e.innerText.replace(/\\s+/g, ' ').trim() : ''; })(),
 }; })()`;
 
 async function pageOn(browser, S, { size, mode = 'light', as = 'admin', space = '{trip}', call = true, barred = '', mic = 'on' }) {
@@ -80,8 +83,24 @@ function hands(tab, S, size, label) {
       const s = await h.state();
       check(fits(s) && !s.asking && await tab.eval(`window.__moved === 1`), `${what}: arrived as ${JSON.stringify(s)}, wanted ${JSON.stringify(want)}`);
     },
+    // Away, the entry in the bar saying so (a phone's has no name); `asking`: the hang-up question is open over it.
+    away: (s, what, asking = false) => check(s.away && s.asking === asking && (size > 640 ? new RegExp(`^Away · ${S.tripName} · \\d+:\\d\\d$`) : /^Away \d+:\d\d$/).test(s.entry) && !(s.mic === 'on'), `${what}: should be Away on the first call: ${JSON.stringify(s)}`),
+    // In another space, Away on the first call: nothing asked, not on its call.
+    elsewhere: async (id, what) => {
+      await waitForPage(tab, `${inSpace} && sessionStorage.getItem('app.space') === ${JSON.stringify(id)}`, { what: `${label}, ${what}: to arrive`, timeoutMs: 12000 });
+      await sleep(1500);
+      const s = await h.state();
+      h.away(s, what); check(!s.on && await tab.eval(`window.__moved === 1 && window.shotsCall.state === 'connected' && window.shotsCall.localParticipant.isMicrophoneEnabled === false && window.shotsCall.grant === ${JSON.stringify(h.home)}`), `${what}: the first call should go on, silent: ${JSON.stringify(s)}`);
+    },
+    hangUpAway: async () => { await tab.click('#call-away'); await tab.click('.host-menu [role="menuitem"]', 'Hang up'); await waitForPage(tab, `!${STATE}.entry && !${STATE}.away && window.shotsCall.state === 'disconnected'`, { what: `${label}: Hang up in the entry` }); },
+    // Nothing in the bar runs into the entry, nor past the bar's own edge.
+    fits: async (what) => {
+      const bad = await tab.eval(`(() => { const bar = document.getElementById('topbar') || document.querySelector('.topbar'); const e = document.getElementById('call-away').getBoundingClientRect(); const out = []; if (bar.scrollWidth > bar.clientWidth + 1) out.push('the bar is wider than the page'); for (const n of bar.querySelectorAll('button, a, input, .topbar-search')) { if (n.closest('#call-away') || !n.getClientRects().length) continue; const r = n.getBoundingClientRect(); if (r.width && r.left < e.right - 1 && e.left < r.right - 1 && r.top < e.bottom - 1 && e.top < r.bottom - 1) out.push(n.id || n.className); } return out.join(', '); })()`);
+      check(!bad, `${what}: runs into the entry in the bar: ${bad}`);
+    },
     // Home over the space and back to a fresh start on the first call.
     again: async () => {
+      if ((await h.state()).entry) await h.hangUpAway();
       if ((await h.state()).on) { await tab.eval(`(document.getElementById('hangup').click(), 0)`); await waitForPage(tab, `!${STATE}.on`, { what: 'the call to end' }); }
       await h.enter(S.ctx.trip);
       await waitForPage(tab, `${inSpace} && sessionStorage.getItem('app.space') === ${JSON.stringify(S.ctx.trip)} && document.querySelector('#join-call')?.getClientRects().length > 0`, { what: `${label}: back in the first space` });
@@ -105,7 +124,7 @@ function hands(tab, S, size, label) {
 async function run(browser, S, size) {
   const other = S.ctx.second;
   const seen = (q) => JSON.stringify([q.title, q.text, q.buttons, q.focus]);
-  const wants = (offer) => JSON.stringify(['Move to Kyoto in spring?', `You're on the call in ${S.tripName}.`, ['Stay here', 'Leave the call', ...(offer ? [offer] : [])], 'Stay here']);
+  const wants = (offer) => JSON.stringify(['Move to Kyoto in spring?', `You're on the call in ${S.tripName}. ${MEANS}${offer ? ' Joining a call there hangs this one up.' : ''}`, ['Stay here', 'Go and be Away', ...(offer ? [offer] : []), 'Leave the call'], 'Stay here']);
   let mia = null; let tab = null;
   const guard = async (label, what) => { try { await what(); say(size, label, 'ok'); } catch (err) { failures.push(`${size}, ${label}: ${err.message}`); say(size, label, 'FAILED', err.message); } };
   const nobodyThere = () => waitForPage({ eval: async () => { const p = await S.api('GET', '/api/presence'); return !p.users.some((u) => u.space === other && u.inCall); } }, 'true', { what: 'the other call to be empty' });
@@ -132,24 +151,94 @@ async function run(browser, S, size) {
       await ask('Start a call there', 'a third time'); await tab.click(`${DIALOG} .sdk-dialog-close`); await h.gone('the close button'); await h.kept('the close button');
       h.check(await tab.eval(`window.__joins.length === 1`), 'asking is not joining: no other call was asked of the server');
     });
-    await guard('Home, Profile and coming back ask nothing; Stay here keeps an open page', async () => {
-      await tab.eval(`(document.querySelector('.brand-home').click(), 0)`);
-      await waitForPage(tab, `!document.body.classList.contains('in-space')`, { what: 'Home' }); await sleep(400);
-      h.check(!(await h.state()).asking && (await h.state()).on, 'Home asked, or ended the call');
-      await ask('Start a call there', 'a card on Home', () => tab.eval(`(document.querySelector('.space-choice[data-space="${other}"] a.sdk-open[data-go]').click(), 0)`));
-      await h.press('Stay here'); await h.gone('a card');
-      h.check(await tab.eval(`!document.body.classList.contains('in-space')`) && (await h.state()).on, 'Stay here on Home leaves Home and the call');
-      await h.enter(S.ctx.trip, { action: 'back' });
-      await waitForPage(tab, `document.body.classList.contains('in-space') && !${STATE}.away && ${STATE}.mic === 'on'`, { what: 'back in the space with no question' });
+    await guard('Home, Today, Profile, Manage and Calendar ask; Stay here stays; Leave the call leaves and goes', async () => {
+      const place = (title) => JSON.stringify([title, `You're on the call in ${S.tripName}. ${MEANS}`, ['Stay here', 'Go and be Away', 'Leave the call'], 'Stay here']);
+      const page = (type, detail = {}) => () => tab.eval(`(document.dispatchEvent(new CustomEvent(${JSON.stringify(type)}, { detail: ${JSON.stringify(detail)}, cancelable: true })), 0)`);
+      const home = () => tab.eval(`(document.querySelector('.brand-home').click(), 0)`);
+      const ways = [['Go to Trips?', home], ['Open Profile?', page('app:open-profile')], ['Open Manage?', page('app:open-page', { href: '/admin', kind: 'manage' })], ['Open Calendar?', page('app:open-page', { href: '/calendar', kind: 'destination' })]];
+      if (size > 640) ways.push(['Open Today?', () => tab.eval(`([...document.querySelectorAll('button, a')].find((b) => b.getClientRects().length && b.textContent.trim().startsWith('Today')).click(), 0)`)]);
+      for (const [title, go] of ways) {
+        await go(); const q = await h.asking(title); h.check(seen(q) === place(title), `${title} it reads ${seen(q)}, wanted ${place(title)}`);
+        if (title.startsWith('Go to')) await h.shot(`home-${size}-light`);
+        await h.press('Stay here'); await h.gone(title); await h.kept(title);
+        h.check(await tab.eval(`document.body.classList.contains('in-space') && ${FRAME}.hidden && document.getElementById('place-frame').hidden`), `${title} Stay here went there anyway`);
+      }
+      await home(); await h.asking('Leave, to Home'); await h.press('Leave the call');
+      await waitForPage(tab, `!document.body.classList.contains('in-space') && !${STATE}.on`, { what: 'Home, off the call' });
+      h.check(!(await h.state()).entry, 'off the call, the entry in the bar shows');
+      await h.again();
+    });
+    await guard('Away: Home, then another space with nothing asked, the entry in the bar, and Back', async () => {
+      await tab.eval('(window.__joins = [], 0)');
+      await tab.eval(`(document.querySelector('.brand-home').click(), 0)`); await h.asking('Home'); await h.press('Go and be Away');
+      await waitForPage(tab, `!document.body.classList.contains('in-space') && ${STATE}.away && Boolean(${STATE}.entry)`, { what: 'Home, Away' });
+      h.away(await h.state(), 'on Home');
+      await h.shot(`entry-home-${size}-light`); await h.fits('Home');
+      await tab.eval(`(document.querySelector('.space-choice[data-space="${other}"] a.sdk-open[data-go]').click(), 0)`);
+      await h.elsewhere(other, 'a card on Home');
+      h.check(await tab.eval('window.__joins.length === 0'), 'Join on entry joined while Away on another call');
+      const mine = (await S.api('GET', '/api/presence')).users.find((u) => u.key === S.me);
+      h.check(mine.space === other && mine.callSpace === S.ctx.trip && mine.inCall === false, `the server has ${JSON.stringify([mine.space, mine.callSpace, mine.inCall])}`);
+      await h.shot(`entry-space-${size}-light`); await h.fits('another space');
+      if (size > 640) h.check(await tab.eval(`[...document.querySelectorAll('#no-call-said, #call-empty-note')].some((n) => n.textContent === "You're Away on the call in ${S.tripName}.")`), 'the call area says where I am Away');
+      // A page over it, and moving on: nothing asked, still Away; the page's own Back link gives way to the entry.
       await tab.eval(`(document.dispatchEvent(new CustomEvent('app:open-profile', { cancelable: true })), 0)`);
-      await waitForPage(tab, `!${FRAME}.hidden && ${FRAME}.contentDocument?.readyState === 'complete'`, { what: 'Profile' });
-      h.check(!(await h.state()).asking && (await h.state()).on, 'Profile asked, or ended the call');
-      await ask('Start a call there', 'a space picked from Profile');
-      await h.press('Stay here'); await h.gone('from Profile');
-      h.check(await tab.eval(`!${FRAME}.hidden`) && (await h.state()).away, 'Stay here leaves Profile open, and me Away');
-      await tab.eval('(window.closeProfileOverlay(), 0)');
-      await waitForPage(tab, `!${STATE}.away && ${STATE}.mic === 'on'`, { what: 'Profile closed' });
-      await h.kept('after Profile');
+      await waitForPage(tab, `!${FRAME}.hidden && ${FRAME}.contentDocument?.readyState === 'complete' && Boolean(${FRAME}.contentDocument.querySelector('.page-bar'))`, { what: 'Profile' }); await sleep(600);
+      h.away(await h.state(), 'with Profile open');
+      h.check(await tab.eval(`![...${FRAME}.contentDocument.querySelectorAll('#page-bar-back')].some((b) => b.getClientRects().length)`), 'the page over the space still has its own Back link');
+      await tab.click('#call-away');
+      const menu = await tab.eval(`JSON.stringify([...document.querySelectorAll('.host-menu [role="menuitem"]')].map((b) => b.textContent.trim()))`);
+      h.check(menu === JSON.stringify([`Back to ${S.tripName}`, 'Hang up']), `the entry's menu is ${menu}`);
+      await h.shot(`entry-menu-${size}-light`);
+      await tab.click('.host-menu [role="menuitem"]', 'Back to');
+      await waitForPage(tab, `document.body.classList.contains('in-space') && sessionStorage.getItem('app.space') === '${S.ctx.trip}' && ${STATE}.on && !${STATE}.away && ${STATE}.mic === 'on'`, { what: 'back on the call', timeoutMs: 12000 });
+      await h.kept('Back to the call'); h.check(!(await h.state()).entry, 'back on the call, the entry still shows');
+      h.check(await tab.eval('window.__joins.length === 0'), 'Back joined the call again; it had never left it');
+      const back = (await S.api('GET', '/api/presence')).users.find((u) => u.key === S.me);
+      h.check(back.space === S.ctx.trip && back.callSpace === S.ctx.trip && back.inCall === true, `back, the server has ${JSON.stringify([back.space, back.callSpace, back.inCall])}`);
+    });
+    await guard('Go and be Away to a space; the space\'s own card is Back too; a muted microphone stays off', async () => {
+      await h.mute();
+      await ask('Start a call there', 'before going Away'); await h.press('Go and be Away'); await h.elsewhere(other, 'Go and be Away');
+      await h.enter(S.ctx.trip);
+      await waitForPage(tab, `document.body.classList.contains('in-space') && sessionStorage.getItem('app.space') === '${S.ctx.trip}' && ${STATE}.on && !${STATE}.away`, { what: 'the first space entered again' });
+      await h.kept('entered again', 'off');
+      await h.again();
+    });
+    await guard('Leaving the other space goes Home, still Away; Hang up in the entry ends the call', async () => {
+      await ask('Start a call there', 'before Leave'); await h.press('Go and be Away'); await h.elsewhere(other, 'before Leave');
+      await h.enter(other, { action: 'leave' });
+      await waitForPage(tab, `!document.body.classList.contains('in-space')`, { what: 'Home after Leave' }); await sleep(1200);
+      h.away(await h.state(), 'after Leave');
+      const mine = async () => { const u = (await S.api('GET', '/api/presence')).users.find((x) => x.key === S.me); return JSON.stringify([u.space, u.callSpace]); };
+      const home = JSON.stringify([null, S.ctx.trip]); // the space left keeps me for its grace, as any does
+      h.check(await waitForPage(tab, mine, { test: (v) => v === home, soft: true, timeoutMs: 60000 }) === home, `on Home the server has ${await mine()}, wanted ${home}`);
+      await h.hangUpAway();
+      await waitForPage(tab, `fetch('/api/presence').then((r) => r.json()).then((p) => !p.users.find((u) => u.key === '${S.me}').callSpace)`, { what: 'the server to have me off the call' });
+      await h.again();
+    });
+    await guard('Starting a call while Away on another: Stay Away, a refusal, Hang up and start here', async () => {
+      await ask('Start a call there', 'before the hang-up question'); await h.press('Go and be Away'); await h.elsewhere(other, 'before the hang-up question');
+      const start = () => tab.eval(`(document.getElementById('join-call').click(), 0)`);
+      const reads = JSON.stringify([`Hang up the call in ${S.tripName}?`, "You're Away on it, and you can be on only one call. The others there are told you left.", ['Stay Away', 'Hang up and start here'], 'Stay Away']);
+      await start(); const q = await h.asking('hang up'); h.check(seen(q) === reads, `it reads ${seen(q)}, wanted ${reads}`); await h.shot(`hangup-${size}-light`);
+      await h.press('Stay Away'); await h.gone('Stay Away'); await sleep(500); h.away(await h.state(), 'after Stay Away');
+      await tab.eval(`(window.__refuse = ${JSON.stringify(REFUSED)}, 0)`);
+      await start(); await h.asking('hang up, refused'); await h.press('Hang up and start here');
+      await waitForPage(tab, `Boolean(document.querySelector('${DIALOG} [role="alert"]')?.textContent)`, { what: 'the reason' }); h.away(await h.state(), 'refused', true);
+      await tab.eval(`(window.__refuse = '', 0)`);
+      await h.press('Hang up and start here'); await h.gone('Hang up and start here'); await h.arrived(other, { on: true, mic: 'on' }, 'Hang up and start here');
+      h.check(!(await h.state()).entry && !(await h.state()).away, 'on the new call, still Away on the old one');
+      const mine = (await S.api('GET', '/api/presence')).users.find((u) => u.key === S.me);
+      h.check(mine.callSpace === other && mine.inCall === true, `the server has ${JSON.stringify([mine.callSpace, mine.inCall])}`);
+      await h.again();
+    });
+    if (size <= 640) await guard('the phone\'s Back to Home asks nothing: just Away', async () => {
+      await tab.eval('(history.back(), 0)');
+      await waitForPage(tab, `!document.body.classList.contains('in-space')`, { what: 'Home by Back' }); await sleep(400);
+      h.away(await h.state(), 'Back to Home');
+      await tab.click('#call-away'); await tab.click('.host-menu [role="menuitem"]', 'Back to');
+      await waitForPage(tab, `document.body.classList.contains('in-space') && !${STATE}.away && ${STATE}.mic === 'on'`, { what: 'back in the space' }); await h.kept('after the phone\'s Back');
     });
     await guard('an object, a Set up, a request and an agent\'s ask in another space', async () => {
       await tab.eval(`(import('/dashboard.js').then((m) => m.openRef({ module: 'todo', kind: 'task', id: 'x', scope: 'space', space: '${other}' })), 0)`);
@@ -214,7 +303,7 @@ async function run(browser, S, size) {
       await waitForPage(tab, async () => { const s = await h.state(); h.check(!s.asking, 'a private conversation asked'); return s.on && s.call !== h.home; }, { what: 'on the private conversation\'s call', timeoutMs: 12000 });
       await sleep(500); h.check((await h.state()).mic === 'off', 'muted, a private conversation opened the microphone');
       await h.enter(S.ctx.trip); await h.asking('out of a private conversation');
-      const q = await h.asking('its words'); h.check(q.text === "You're on the call in a private conversation.", `from a private conversation it reads ${JSON.stringify(q.text)}`);
+      const q = await h.asking('its words'); h.check(q.text.startsWith("You're on the call in a private conversation. Away,"), `from a private conversation it reads ${JSON.stringify(q.text)}`);
       await h.press('Leave the call'); await waitForPage(tab, `sessionStorage.getItem('app.space') === '${S.ctx.trip}' && document.body.classList.contains('in-space')`, { what: 'back in the first space' });
       await h.again();
     });
@@ -243,6 +332,56 @@ async function run(browser, S, size) {
         await sleep(500); p.check((await p.state()).mic === 'off', 'muted, a pull opened the microphone');
       } finally { await puller.close(); if (tab) await tab.close(); tab = null; }
     });
+    await guard('what the others see: the Away mark whole on any tile, a word when an Away person leaves, none for others; a kick', async () => {
+      tab = await pageOn(browser, S, { size });
+      const her = await pageOn(browser, S, { size: 1280, as: 'mia' });
+      try {
+        const a = hands(tab, S, size, 'others'); const m = hands(her, S, 1280, 'Mia'); m.home = (await m.state()).call;
+        // No call service here, so her coming and going there is said to the first page by hand; that she is Away is the live stream's.
+        const lk = (event) => tab.eval(`(async () => { const { RemoteParticipant } = await import('/lib/livekit-client.esm.mjs'); const c = window.shotsCall; let p = c.remoteParticipants.get('${S.ctx.mia}'); if ('${event}' === 'ParticipantConnected') { p = new RemoteParticipant('${S.ctx.mia}', 'Mia'); c.remoteParticipants.set(p.identity, p); } else c.remoteParticipants.delete(p.identity); c.emit('${event}', p); return 0; })()`);
+        const toasts = `[...document.querySelectorAll('.toast, [class*="toast"]')].map((t) => t.textContent).join('|')`;
+        const TILE = `document.querySelector('.tile[data-identity="${S.ctx.mia}"]')`;
+        await lk('ParticipantConnected');
+        await m.enter(other); await m.asking('Mia moves'); await m.press('Go and be Away'); await m.elsewhere(other, 'Mia, Away');
+        await waitForPage(tab, `Boolean(${TILE}?.classList.contains('tile-away'))`, { what: 'the Away mark on her tile' });
+        const cut = await tab.eval(`(() => { const t = ${TILE}; const o = t.querySelector('.tile-away-overlay'); const was = t.getAttribute('style'); const out = []; const msg = document.createElement('div'); msg.className = 'away-msg'; msg.textContent = 'Back in a bit, packing the car and the dog'; o.querySelector('.away-bubble').append(msg);
+          for (const [w, h] of [[320, 180], [240, 135], [200, 112], [160, 90], [106, 60], [80, 45]]) { t.style.cssText = 'position:fixed;left:0;top:0;flex:none;max-width:none;max-height:none;min-width:0;min-height:0;width:' + w + 'px;height:' + h + 'px'; const r = t.getBoundingClientRect(); const head = o.querySelector('.away-head'); const range = document.createRange(); range.selectNodeContents(head); for (const n of [o.querySelector('.away-bubble'), range]) { const b = n.getBoundingClientRect(); if (b.left < r.left - 0.5 || b.right > r.right + 0.5 || b.top < r.top - 0.5 || b.bottom > r.bottom + 0.5) out.push(w + 'x' + h); } if (head.scrollWidth > head.clientWidth + 1) out.push(w + 'x' + h + ' (the word)'); }
+          msg.remove(); if (was === null) t.removeAttribute('style'); else t.setAttribute('style', was); return out.join(', '); })()`);
+        a.check(!cut, `the Away mark is cut off on a tile of ${cut}`);
+        await a.shot(`others-away-${size}-light`);
+        await m.hangUpAway();
+        await waitForPage(tab, `!${TILE}?.classList.contains('tile-away')`, { what: 'the stream to have her off the call' });
+        await lk('ParticipantDisconnected'); await sleep(300);
+        a.check(/Mia left the call/.test(await tab.eval(toasts)), `nothing says Mia left: ${JSON.stringify(await tab.eval(toasts))}`);
+        a.check(!/Kyoto/.test(await tab.eval(toasts)), 'where she went is said'); await a.shot(`others-left-${size}-light`);
+        await tab.eval(`([...document.querySelectorAll('[data-toast-close]')].forEach((b) => b.click()), 0)`); await sleep(400);
+        await lk('ParticipantConnected'); await sleep(200); await lk('ParticipantDisconnected'); await sleep(300);
+        a.check(!/left the call/.test(await tab.eval(toasts)), 'someone not Away who leaves is announced');
+        // Kicked from the call she is Away on: off it, told so, and still where she is.
+        await m.again(); await m.enter(other); await m.asking('Mia moves again'); await m.press('Go and be Away'); await m.elsewhere(other, 'Mia, Away again');
+        await S.api('POST', `/api/users/${S.ctx.mia}/kick`, { space: S.ctx.trip }).catch(() => {}); // no call service answers here
+        await waitForPage(her, `!${STATE}.entry && !${STATE}.away && window.shotsCall.state === 'disconnected'`, { what: 'the kick to end her call' });
+        m.check(await her.eval(`sessionStorage.getItem('app.space') === '${other}' && document.body.classList.contains('in-space')`), 'a kick from the call took her out of the space she is in');
+        m.check((await her.eval(toasts)).includes(`You were taken off the call in ${S.tripName}.`), `she is not told: ${await her.eval(toasts)}`);
+      } finally { await her.close(); await tab.close(); tab = null; }
+    });
+    await guard('one call for a person: starting one here while on another on another device', async () => {
+      const first = await pageOn(browser, S, { size: 1280 });
+      try {
+        tab = await pageOn(browser, S, { size, call: false }); // the second device: another page of the same person
+        const h = hands(tab, S, size, 'two devices');
+        await sleep(5500); // its presence has me on that call
+        await tab.mouse('mousePressed', 2, 2); await tab.mouse('mouseReleased', 2, 2);
+        await S.api('PATCH', `/api/spaces/${other}`, { call: { joinOnEntry: false } });
+        await h.enter(other); await waitForPage(tab, `document.body.classList.contains('in-space') && sessionStorage.getItem('app.space') === '${other}'`, { what: 'the other space' }); await sleep(1500);
+        await tab.eval(`(document.getElementById('join-call').click(), 0)`);
+        const q = await h.asking('on another device');
+        h.check(seen(q) === JSON.stringify([`Hang up the call in ${S.tripName}?`, "You're on it on another device, and you can be on only one call.", ['Cancel', 'Hang up and start here'], 'Cancel']), `it reads ${seen(q)}`);
+        await h.press('Hang up and start here'); await waitForPage(tab, `${STATE}.on`, { what: 'the call here' });
+        await waitForPage(first, `!${STATE}.on && window.shotsCall.state === 'disconnected'`, { what: 'the first device to be off its call' });
+        await sleep(500); h.check((await h.state()).on, 'the new call ended too');
+      } finally { await S.api('PATCH', `/api/spaces/${other}`, { call: { joinOnEntry: true } }); await first.close(); if (tab) await tab.close(); tab = null; }
+    });
     await guard('a person who may not join the call there', async () => {
       tab = await pageOn(browser, S, { size, as: 'mia', barred: other });
       const b = hands(tab, S, size, 'barred'); b.home = (await b.state()).call;
@@ -265,6 +404,7 @@ async function main() {
     const cookie = boot.cookies.admin.map((c) => `${c.name}=${c.value}`).join('; ');
     const api = async (method, url, body) => { const r = await fetch(S.base + url, { method, headers: { cookie, 'content-type': 'application/json' }, body: body && JSON.stringify(body) }); if (!r.ok) throw new Error(`${method} ${url}: ${r.status}`); return r.json(); };
     S.api = api;
+    S.me = (await api('GET', '/api/me')).user.key;
     S.tripName = (await api('GET', `/api/spaces/${S.ctx.trip}`)).space.name;
     await api('PATCH', `/api/spaces/${S.ctx.second}`, { call: { joinOnEntry: true } });
     browser = await launch(bin);

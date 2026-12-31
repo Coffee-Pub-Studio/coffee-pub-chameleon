@@ -837,6 +837,56 @@ a:hover {
   }
 }
 
+/* Away on a call you are not looking at (public/call-away.js, GitHub #1929): the entry beside your picture. The right zone takes
+   the room it needs and the search field gives way, so the two never meet; the space's name is cut short first. */
+.call-away-moon {
+  color: var(--accent);
+}
+
+.call-away-name {
+  max-width: 18ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.call-away-time {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 641px) {
+  .topbar:has(> .topbar-search:not([hidden])):has(.call-away-entry:not([hidden])) {
+    grid-template-columns: minmax(calc(var(--space-9) * 1.5), 1fr) minmax(calc(var(--space-9) * 3), calc(var(--space-9) * 9)) auto;
+  }
+}
+
+@media (max-width: 900px) {
+  .call-away-name {
+    max-width: 8ch;
+  }
+}
+
+/* A phone: "Away 4:12". No moon (the light or dark button beside it is one); its menu names the space. */
+@media (max-width: 640px) {
+  .call-away-moon,
+  .call-away-dot,
+  .call-away-name {
+    display: none;
+  }
+
+  .topbar .call-away-entry {
+    position: relative;
+    flex: none;
+  }
+
+  .topbar .call-away-entry::after {
+    content: "";
+    position: absolute;
+    inset: 50% 0 auto;
+    height: var(--mf-hit);
+    transform: translateY(-50%);
+  }
+}
+
 @media (max-width: 640px) {
   .topbar-search {
     display: none;
@@ -4962,6 +5012,49 @@ body:has(> .page-overlay:not([hidden])) > .topbar {
   letter-spacing: var(--tracking-normal);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* The mark fits the tile it is on (.tile is the container), never cut off: smaller on a small tile, and on a very small one the
+   message waits for a larger. */
+@container (max-width: 260px) or (max-height: 150px) {
+  .tile-away-overlay.custom {
+    padding: 4px;
+  }
+
+  .away-bubble {
+    padding: 6px 10px;
+    gap: 2px;
+    max-height: 100%;
+    overflow: hidden;
+  }
+
+  .away-head {
+    font-size: var(--text-14);
+    white-space: nowrap;
+  }
+
+  .away-msg {
+    font-size: var(--text-12);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+}
+
+@container (max-width: 110px) or (max-height: 64px) {
+  .away-bubble {
+    padding: 2px 6px;
+  }
+
+  .away-head {
+    font-size: var(--text-12);
+    letter-spacing: var(--tracking-normal);
+  }
+
+  .away-msg {
+    display: none;
+  }
 }
 
 #away-form {
