@@ -1,11 +1,12 @@
-// The layout shapes (documentation/plans/plan-layout-picker.md, step 1; plan-workspaces.md, decision 42): the nine
+// The layout shapes (documentation/plans/plan-layout-picker.md, step 1; plan-workspaces.md, decision 42): the ten
 // arrangements a template's Workspace, a layout shared with everyone in a space or a person's own workspace can take,
 // the one check of a stored shape, and the pure answer to "who can't open this module".
 //
 // A shape is { id, areas, columns, stacked }. `columns` are the widths of the columns beside the chat and call column,
-// left to right, as percentages of the view and on the grid of full, halves and thirds (decision 11). `stacked` lists
+// left to right, as percentages of the view and on the grid of full, halves, thirds and quarters (decision 11; quarters for
+// Large, two splits). `stacked` lists
 // the area numbers (counted from 1, left to right, then top to bottom) that share a column, in pairs: each two in turn
-// are one column, each half its height (a stack is two areas; Quarters has two such columns). Every area outside
+// are one column, each half its height (a stack is two areas; Quarters and Large, two splits have two such columns). Every area outside
 // `stacked` is a column of its own, so columns.length is areas - stacked.length / 2. The shares are fixed here and
 // nowhere else (decision 7): a stored shape holds no widths.
 //
@@ -20,8 +21,9 @@ const words = require('./words');
 
 const THIRD = 100 / 3;
 const TWO_THIRDS = 200 / 3;
-// The grid every share is on: full, halves and thirds.
-const GRID = Object.freeze([100, 50, TWO_THIRDS, THIRD]);
+const QUARTER = 25;
+// The grid every share is on: full, halves, thirds and quarters.
+const GRID = Object.freeze([100, 50, TWO_THIRDS, THIRD, QUARTER]);
 
 const SHAPES = Object.freeze([
   Object.freeze({ id: 'one', areas: 1, columns: Object.freeze([100]), stacked: Object.freeze([]) }),
@@ -35,6 +37,8 @@ const SHAPES = Object.freeze([
   Object.freeze({ id: 'two-large-right-split', areas: 4, columns: Object.freeze([THIRD, THIRD, THIRD]), stacked: Object.freeze([3, 4]) }),
   Object.freeze({ id: 'two-large-left-split', areas: 4, columns: Object.freeze([THIRD, THIRD, THIRD]), stacked: Object.freeze([1, 2]) }),
   Object.freeze({ id: 'quarters', areas: 4, columns: Object.freeze([50, 50]), stacked: Object.freeze([1, 2, 3, 4]) }),
+  // One large area, half the view, beside two stacks of two, a quarter each (Thomas, 2026-12-31).
+  Object.freeze({ id: 'large-two-splits', areas: 5, columns: Object.freeze([50, QUARTER, QUARTER]), stacked: Object.freeze([2, 3, 4, 5]) }),
 ]);
 const SHAPE_IDS = Object.freeze(SHAPES.map((s) => s.id));
 const shapeById = (id) => SHAPES.find((s) => s.id === id) || null;

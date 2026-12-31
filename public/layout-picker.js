@@ -1,6 +1,6 @@
 // The layout picker (documentation/plans/plan-layout-picker.md, step 4; "The picker"): one page piece, drawn the same
 // wherever a layout is set (a template's Default Workspace, step 5; a space's Layouts, step 6). Two steps:
-//   1. Pick a shape: the nine shapes of public/layout-shapes.js drawn small, three rows of three, each beside the narrow
+//   1. Pick a shape: the ten shapes of public/layout-shapes.js drawn small, rows of three, each beside the narrow
 //      chat and call column (a tinted band, decision 1), its areas numbered at the shape's own percentages. A radio
 //      group: one Tab stop, the arrow keys move and pick (primary-nav.js's gridStep), Home and End; Enter or a click
 //      picks and goes on to step 2.
@@ -61,6 +61,7 @@ export const SHAPE_LABELS = Object.freeze({
   'two-large-right-split': 'Two large, right split',
   'two-large-left-split': 'Two large, left split',
   quarters: 'Quarters',
+  'large-two-splits': 'Large, two splits',
 });
 // What a screen reader hears after a shape's label.
 export const SHAPE_ABOUT = Object.freeze({
@@ -73,6 +74,7 @@ export const SHAPE_ABOUT = Object.freeze({
   'two-large-right-split': 'Two areas side by side; two above each other on the right. All the same width.',
   'two-large-left-split': 'Two above each other on the left; two areas side by side beside them. All the same width.',
   quarters: 'Four areas, two above two, the same size.',
+  'large-two-splits': 'A large area, half the width; two narrow columns beside it, each two areas above each other.',
 });
 
 // --- the pure parts (tools/check-layout-picker.mjs runs them in node) ----------------------------------------------------

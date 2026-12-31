@@ -142,7 +142,7 @@ const SHAPE_WORDS = {
     if (!a && !(b && c)) return `${b || c} opens narrow on the right, at the ${b ? 'top' : 'bottom'}. The other two areas are empty.`;
     return `${or(a)} opens wide, with ${or(b)} above ${or(c)} narrow beside it.`;
   },
-  // The shapes for wide monitors (plan-workspaces.md, decision 42), all four areas the same width.
+  // The shapes for wide monitors (plan-workspaces.md, decision 42): four areas of one width, then five with a large one.
   'two-large-right-split': ([a, b, c, d]) => {
     if (!a && !b && !c && !d) return 'Four empty areas open: two side by side, and two above each other on the right.';
     return `${or(a)} and ${or(b)} open side by side, with ${or(c)} above ${or(d)} on the right.`;
@@ -154,6 +154,10 @@ const SHAPE_WORDS = {
   quarters: ([a, b, c, d]) => {
     if (!a && !b && !c && !d) return 'Four empty areas open, two above two.';
     return `${or(a)} above ${or(b)} open on the left, and ${or(c)} above ${or(d)} on the right.`;
+  },
+  'large-two-splits': ([a, b, c, d, e]) => {
+    if (!a && !b && !c && !d && !e) return 'Five empty areas open: one large, and two pairs, each one above the other, beside it.';
+    return `${or(a)} opens large, with ${or(b)} above ${or(c)} beside it, and ${or(d)} above ${or(e)} on the right.`;
   },
 };
 const andList = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] || '');
