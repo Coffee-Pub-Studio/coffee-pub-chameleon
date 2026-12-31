@@ -103,6 +103,9 @@ decide those.
   plan for a feature, this file or `.claude/agents/project-manager.md` for a process rule. Before asking
   him anything, look there for an earlier decision, and never ask a variation of one he has made. Ask only
   when blocked; for a small choice take the planner's lean, write it down and say so (Thomas, 2026-11-19).
+- Unfinished work is never dropped (Thomas, 2026-12-31). The project manager keeps a ledger of started-and-not-finished
+  work, reads it first, carries a plan he says "go" on through every step, and tells him what is open; see "Never drop
+  unfinished work" in `.claude/agents/project-manager.md`.
 - Every pull request links its issue (Thomas, 2026-12-10). The description says `Fixes #N` for each issue the
   pull request finishes, so the merge closes the issue and its card moves to Done on the board; a step of a larger
   issue says `Part of #N` instead and leaves it open. Work with no issue says `No issue:` and why. If a change
