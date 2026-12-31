@@ -6,7 +6,7 @@ paste sheet, its preview and the Assistant view's paste; quality-assurance revie
 content-manager documents.
 
 **Status:** approved by Thomas, 2026-11-21: "Yes, take the leans". Steps 1 to 5 are approved for build; steps 6 and 7
-are planned and not yet approved. Nothing is built. Eight decisions, below; what he has not supplied yet is under "What
+are planned and not yet approved. Built (status corrected 2026-12-31 by content-manager from the code on `main`; decisions unchanged): steps 1 to 6 as read in the code, the format fields (`server/object-format.js`), `extract@1` and `POST /api/spaces/:id/ai/extract` (`server/prompts/extract.js`, `server/ai-extract.js`), the golden set and its checks (`tools/golden/`, `tools/check-eval-extract.mjs`, `tools/check-ai-extract.mjs`), the Itinerary's **Paste a booking** sheet, the box offering to read long pasted text, and the `object_format` tool (`server/mcp.js`). Not shown built: step 7 (Update). Eight decisions, below; what he has not supplied yet is under "What
 is not decided". Drafted the same day by product-planner. The request, from Thomas, 2026-11-21: "the other
 route we need to work on is our internal assistant. It needs a reboot. We need to be able to say: here is the text from
 my flight confirmation email, please pull this into the trip. Or here are my hotel details, add it to the trip. We have a

@@ -2,7 +2,7 @@
 
 **Audience:** Thomas, who decides; experience-design, which adds colour to the shared `host.ui.board` piece; the Planner - Projects module agent, which stores the colour and opens the picker in its own lane.
 
-**Status:** Decided in part, 2026-11-28; nothing is built. Thomas: "we should consider letting the user set a colour when they define boards." He decided the colour is per column (decision 1). The two smaller questions were not asked; the planner's leans stand and are recorded as taken (decision 2). The decisions are the contract; the options are kept as the reasons.
+**Status:** Decided in part, 2026-11-28. Built (status corrected 2026-12-31 by content-manager from the code on `main`; decisions unchanged): both steps: the `color` key of `host.ui.board` columns (`public/sdk/host.js`) and the column **Colour** in Planner - Projects 0.1.29, offered on a followed plan too from 0.1.36 (a colour is never sent to GitHub). Thomas: "we should consider letting the user set a colour when they define boards." He decided the colour is per column (decision 1). The two smaller questions were not asked; the planner's leans stand and are recorded as taken (decision 2). The decisions are the contract; the options are kept as the reasons.
 
 ## Decisions
 

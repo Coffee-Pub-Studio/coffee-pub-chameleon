@@ -4,7 +4,7 @@
 experience-design (the SDK, the module host and the Whiteboard's pointers), quality-assurance (an independent security
 read) and content-manager (the documents).
 
-**Status:** Approved by Thomas, 2026-11-09, relayed by the project manager. Nothing built. The request, in Thomas's
+**Status:** Approved by Thomas, 2026-11-09, relayed by the project manager. Built (status corrected 2026-12-31 by content-manager from the code on `main`, as TODO.md has said; decisions unchanged): the server half (`server/live.js`, `tools/check-module-live.mjs`), the SDK half (`tools/check-sdk-live.mjs`) and the Whiteboard's live pointers (`modules/whiteboard/src/whiteboard-lib-p-pointers.js`; GitHub #496, closed). The steps held for an independent security read are listed below, and this line does not say that read has happened. The request, in Thomas's
 words: "it sounds like we might need a socketmanager api for use by modules to facilitate clients communicating. we did
 something like that for my blacksmith module" (the Blacksmith wiki's `api-sockets.md` and
 `architecture-socketmanager.md`). His condition on the approval: "I want to ensure this is not part of livekit". The
