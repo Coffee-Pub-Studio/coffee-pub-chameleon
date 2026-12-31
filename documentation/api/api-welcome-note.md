@@ -51,7 +51,7 @@ Marks the note read for the person who calls it (`welcomeSeen`, set once and kep
 ## The pages
 
 - Manage > Environment > Welcome note (`#welcome`, `public/admin.js`): the box, the count, **Save** and **Remove**; the box shows the cleaned text the server sent back.
-- `welcomeOnArrival()` in `public/welcome-note.js`, called by `public/space.js` once, after the join or Set up the page started has settled: loads the note and shows it in the SDK's one dialog (`confirmDialog` in `public/confirm.js`) when there is one this person has not read. A guest by link sends `?guest=<token>&pass=<pass>` so the server knows who is asking. **Got it**, **Escape**, the close button and the backdrop all mark it read.
+- `welcomeOnArrival()` in `public/welcome-note.js`, called by `public/space.js` once, after the join or Configuration the page started has settled: loads the note and shows it in the SDK's one dialog (`confirmDialog` in `public/confirm.js`) when there is one this person has not read. A guest by link sends `?guest=<token>&pass=<pass>` so the server knows who is asking. **Got it**, **Escape**, the close button and the backdrop all mark it read.
 - The account menu's **Welcome** entry (`public/brand.js`, `account-welcome`): shown while a note exists and for a signed-in person only.
 - `confirmDialog` gained two options for the pages' own use, never a module's: `html` (markup already made safe, `hostText.markdown`'s output, set into one `div`) and `single` (only the action button, no Cancel). `hostText.markdown` now links `mailto:` addresses as well as `http` and `https`, in every place it is used.
 

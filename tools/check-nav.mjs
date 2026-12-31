@@ -2848,7 +2848,7 @@ test('Set up: the budget (#216) goes in the one PATCH only when it changed, as n
   assert.equal(problemField({ name: 'P', budget: { amount: 0 } }, 'The budget must be an amount above zero.'), 'budget');
   assert.equal(problemField({ link: 'x', budget: { amount: 5, currency: 'QQQ' } }, 'QQQ is not a currency this server knows. Choose one from the list, such as USD.'), 'budget');
   assert.ok(MODERATOR_FIELDS.includes('budget'), 'a moderator\'s field (plan-budget-module.md, decision 5)');
-  assert.equal(setupSaidWords({ saved: ['budget'] }), 'Saved the budget. Everyone sees it now; press Set up to change more.');
+  assert.equal(setupSaidWords({ saved: ['budget'] }), 'Saved the budget. Everyone sees it now; press Configuration to change more.');
   const setup = fs.readFileSync(path.join(ROOT, 'public/space-setup.js'), 'utf8');
   assert.match(setup, /return `<div class="setup-module-field" data-section="budget" hidden>[\s\S]*?hintHtml\('Leave it empty for no budget\.', 'setup-budget-hint'\)[\s\S]*?<\/div><\/div>`;/, 'drawn hidden, shown once it is known a module reads it or one is set');
   assert.match(setup, /if \(show && state\.ownerPartsIn && !section\.closest\('#setup-parked'\)\) section\.hidden = false;/, 'shown only after the space\'s own record (the stored budget) has come, in its module\'s place');
@@ -2950,25 +2950,25 @@ test('Set up: the new fields go in the one PATCH only when changed; the dots nam
   assert.deepEqual([...dirtyTabs({}, { modules: ['polls'] })], ['module-polls'], 'a module\'s settings changed: its place\'s dot');
   assert.equal(problemField({ name: 'P', aiOff: true }, 'AI is turned off'), 'aiOff');
   assert.equal(problemField({ name: 'P', phases: {} }, 'Stay must start after Arrive starts, 2026-10-01.'), 'phases');
-  assert.equal(setupSaidWords({ saved: ['phases', 'module:todo'] }, { words: { 'module:todo': 'the To-do settings' } }), 'Saved the phase dates and the To-do settings. Everyone sees it now; press Set up to change more.');
+  assert.equal(setupSaidWords({ saved: ['phases', 'module:todo'] }, { words: { 'module:todo': 'the To-do settings' } }), 'Saved the phase dates and the To-do settings. Everyone sees it now; press Configuration to change more.');
   assert.equal(setupSaidWords({ saved: ['name'], failed: 'module:maps', problem: 'Map files: there is no file called x' }, { words: { 'module:maps': 'the Maps settings' } }), 'The Maps settings were not saved. Map files: there is no file called x. The name was saved. Change it and press Save again, or Cancel.', 'a module refused after the space saved');
 });
 
 test('Set up: the line after Save says what was saved and what to do next', () => {
-  assert.equal(setupSaidWords({ saved: [] }), 'Nothing changed. Press Set up to change something.');
-  assert.equal(setupSaidWords({ saved: ['name'] }), 'Saved the name. Everyone sees it now; press Set up to change more.');
-  assert.equal(setupSaidWords({ saved: ['name', 'tabs', 'image'] }), 'Saved the name, the tabs in the bar and the picture. Everyone sees it now; press Set up to change more.');
-  assert.equal(setupSaidWords({ saved: ['image', 'imageRemoved'] }), 'Saved the picture. Everyone sees it now; press Set up to change more.', 'one field named once');
+  assert.equal(setupSaidWords({ saved: [] }), 'Nothing changed. Press Configuration to change something.');
+  assert.equal(setupSaidWords({ saved: ['name'] }), 'Saved the name. Everyone sees it now; press Configuration to change more.');
+  assert.equal(setupSaidWords({ saved: ['name', 'tabs', 'image'] }), 'Saved the name, the tabs in the bar and the picture. Everyone sees it now; press Configuration to change more.');
+  assert.equal(setupSaidWords({ saved: ['image', 'imageRemoved'] }), 'Saved the picture. Everyone sees it now; press Configuration to change more.', 'one field named once');
   assert.equal(setupSaidWords({ saved: [], failed: 'name', problem: 'owners only' }), 'The name was not saved. Owners only. Change it and press Save again, or Cancel.');
   // A refusal that says what to do ends there: "Change it and press Save again" would be refused the same (a workspace in the list is gone).
-  const GONE = 'A workspace in the list ("lgone001") is not here any more. Cancel and open Set up again to see the current list.';
+  const GONE = 'A workspace in the list ("lgone001") is not here any more. Cancel and open Configuration again to see the current list.';
   assert.equal(setupSaidWords({ saved: [], failed: 'tabs', problem: GONE }), `The tabs in the bar was not saved. ${GONE}`, 'no second instruction after one');
   assert.equal(setupSaidWords({ saved: ['name'], failed: 'tabs', problem: GONE }), `The tabs in the bar was not saved. ${GONE} The name was saved.`);
   assert.equal(problemField({ name: 'x', tabs: { order: [] } }, GONE), 'tabs', 'the sentence is about the tabs, whatever else was sent');
-  assert.equal(problemField({ name: 'x', tabs: { order: [] } }, 'The old Workspace is not here any more. Cancel and open Set up again to see the current list.'), 'tabs');
+  assert.equal(problemField({ name: 'x', tabs: { order: [] } }, 'The old Workspace is not here any more. Cancel and open Configuration again to see the current list.'), 'tabs');
   assert.equal(setupSaidWords({ saved: ['name'], failed: 'image', problem: 'too big.' }), 'The picture was not saved. Too big. The name was saved. Change it and press Save again, or Cancel.', 'what went through before stays said');
   assert.equal(setupSaidWords({ saved: [] }, { setUp: 'Einrichten' }), 'Nothing changed. Press Einrichten to change something.', 'the tool\'s own word');
-  assert.equal(setupSaidWords({ saved: ['name', 'members'] }, { words: { members: 'the players' } }), 'Saved the name and the players. Everyone sees it now; press Set up to change more.', 'the environment\'s words');
+  assert.equal(setupSaidWords({ saved: ['name', 'members'] }, { words: { members: 'the players' } }), 'Saved the name and the players. Everyone sees it now; press Configuration to change more.', 'the environment\'s words');
   assert.equal(setupSaidWords({ saved: ['name', 'allowGuests'], failed: 'image', problem: 'not an image' }, { words: { allowGuests: 'Allow Guests' } }), 'The picture was not saved. Not an image. The name and Allow Guests were saved. Change it and press Save again, or Cancel.', 'a refusal after two tabs saved');
 });
 

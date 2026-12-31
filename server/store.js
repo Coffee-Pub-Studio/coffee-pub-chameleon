@@ -1598,7 +1598,7 @@ class Store {
   }
 
   phasesOffSentence() {
-    return `Phases are off in this ${this.word('space')}. Turn them on in Set up.`;
+    return `Phases are off in this ${this.word('space')}. Turn them on in Configuration.`;
   }
 
   // The words in force for the current request: the space's when the request is about one (currentSpace), else the environment's.

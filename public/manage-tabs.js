@@ -36,7 +36,7 @@ export function openManageTabs({ doc = document, owners = [], own = [], ownerWor
         <h2 class="layout-sheet-title" id="manage-tabs-title">Manage tabs</h2>
         <section class="manage-tabs-section" aria-labelledby="manage-tabs-owner">
           <h3 class="setup-heading" id="manage-tabs-owner">From the ${escapeHtml(ownerWord)}</h3>
-          <p class="manage-tabs-line">The ${escapeHtml(ownerWord)} chooses these and their order, for everyone in this ${escapeHtml(spaceWord)}.${canSetUp ? ' Change them in Set up, on the Layout tab.' : ''}</p>
+          <p class="manage-tabs-line">The ${escapeHtml(ownerWord)} chooses these and their order, for everyone in this ${escapeHtml(spaceWord)}.${canSetUp ? ' Change them in Configuration, on the Layout tab.' : ''}</p>
           <ul class="setup-layout-rows" id="manage-tabs-owner-rows">${owners.map((t) => `<li class="setup-layout-row"><div class="setup-layout-head">${glyph(t.icon, 'object-group')}<span class="setup-layout-name">${escapeHtml(t.label)}</span><span class="manage-tabs-locked"><i class="fa-solid fa-lock fa-fw" aria-hidden="true"></i> Set by the ${escapeHtml(ownerWord)}</span></div></li>`).join('')}</ul>
         </section>
         <section class="manage-tabs-section" aria-labelledby="manage-tabs-yours">

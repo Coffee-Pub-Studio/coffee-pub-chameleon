@@ -112,13 +112,13 @@ the owners run the server and there is no admin.
 
 After you sign in you are on Home. Wider than 1200 pixels it has three columns: the environment's **Chat** on the left,
 the **Spaces** in the middle (with **Who's around** above them), and the **Modules** on the right. Owners and the admin
-also have **Add space** there, the dashed card at the end of the spaces, which makes a space and opens it with **Set up** so it can be named at once. See
+also have **Add space** there, the dashed card at the end of the spaces, which makes a space and opens it with **Configuration** so it can be named at once. See
 [Spaces](userguide-spaces.md), "Home".
 
 Press **Enter** on a space. You are in the space, not yet on the call:
 
 - The **top bar** names the space, with an arrow to switch to another. Next to it are the layout tabs (**Workspace**,
-  **Calendar**, **Map** and the workspaces you added), who is here, then the bell, your picture, **Manage** (the gear; owners and the admin), **Set up**
+  **Calendar**, **Map** and the workspaces you added), who is here, then the bell, your picture, **Manage** (the gear; owners and the admin), **Configuration**
   (its first tab, **Modules**, shows and hides modules), **Full screen** and **Pop out**.
 - Under the bar, a thin **status strip** shows the phase the space is in, if the environment has phases.
 - Down the left, the **column** holds the chat and, once you join, the call. Press **Start call**, at the right end
@@ -126,8 +126,8 @@ Press **Enter** on a space. You are in the space, not yet on the call:
   your browser asks for the microphone then.
 - Everything else is the **Workspace**, where modules open.
 
-To set the space up, press **Set up** in the top bar. See [Spaces](userguide-spaces.md), "The top bar", "The status
-strip" and "Set up", and [The call](userguide-call.md), "The column: the call and the chat, always on".
+To set the space up, press **Configuration** in the top bar. See [Spaces](userguide-spaces.md), "The top bar", "The status
+strip" and "Configuration", and [The call](userguide-call.md), "The column: the call and the chat, always on".
 
 ## Try it with demo data
 

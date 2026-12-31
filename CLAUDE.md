@@ -115,7 +115,7 @@ decide those.
 - Start every GitHub issue title with its area and a colon, then the title (`Settings: Profile photo won't save`).
   An area is a module (Chat, Call, Phases, Goals, Itinerary, Project, Calendar, Places, Maps, Budget, Research, To-do, Polls, Forms,
   Whiteboard, Documents and the like), **Settings**, **Core** or **Admin**. Settings covers anything about configuring
-  things: Set up, Manage, Profile, module and template settings, overridable words, permissions settings
+  things: Configuration, Manage, Profile, module and template settings, overridable words, permissions settings
   and the Modules page. Core is the platform: the server, the API, the SDK, layout, the design system and Home (the
   environment's page of spaces). Admin is the host console. The old prefixes Server, Layout, Design, Home, Docs,
   Verify, Ideas and Demo are not areas (Thomas, 2026-11-30): the title takes the real area, and the kind is a label
@@ -138,6 +138,8 @@ nothing a person saved breaks, the migration that reads old stored keys, and com
 those. New code and new words use the new names, and nobody argues for the old ones; `check-names`
 fails on any new use. Never use room, table, stage, pane, tenant or item for these things, in code
 or in words.
+
+The space's settings panel is **Configuration** in every word a person reads; code keeps `setup` (Thomas, 2026-12-31).
 
 The three planner modules are shown as **Goals**, **Itinerary** and **Project**; "Planner" is not a word for a person to read in the product or the templates (Thomas, 2026-12-07).
 

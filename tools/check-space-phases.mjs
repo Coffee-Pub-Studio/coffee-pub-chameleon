@@ -336,7 +336,7 @@ await test('hidden: no phases for anyone, nothing lost, dates and Done switches 
   const lookBefore = JSON.stringify(s.look());
   s.save({ phasesOff: true });
   assert.deepEqual([s.look().phases, s.look().phaseMeasure, s.store.phasesInForce(s.id)], [[], 'dates', { measure: 'dates', phases: [], gone: [] }]);
-  const off = 'Phases are off in this space. Turn them on in Set up.';
+  const off = 'Phases are off in this space. Turn them on in Configuration.';
   s.refused({ phases: { trip: { start: '2099-03-01' } } }, 409, off);
   s.refused({ phases: null }, 409, off);
   s.refused({ phases: {}, phaseSet: null }, 409, off);
@@ -599,7 +599,7 @@ try {
     const here = await presence(mia.as);
     assert.notEqual(here.phaseStamp, stamp);
     for (const k of ['phaseSet', 'phasesOff', 'phasesGone']) assert.equal(k in here, false, k);
-    const off = [409, 'Phases are off in this trip. Turn them on in Set up.'];
+    const off = [409, 'Phases are off in this trip. Turn them on in Configuration.'];
     assert.deepEqual(refusal(await mo.as('PATCH', url, { phases: { trip: { start: '2099-03-01' } } })), off);
     assert.deepEqual(refusal(await mo.as('PUT', `${url}/phases/planning/done`, { done: false })), off);
     assert.deepEqual(refusal(await mo.as('PUT', `${url}/phases/nope/done`, { done: false })), off);

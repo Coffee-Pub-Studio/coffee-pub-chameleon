@@ -51,9 +51,9 @@ const shownOn = (id, here) => templateTabs(id).filter((t) => t.show && here.incl
 // The workspaces a written order does not name: appended to it in id order (and shown).
 const LEFT_OUT = ['budget', 'goals', 'invoices', 'polls', 'research', 'studyguide', 'timesheets', 'travel', 'vault'];
 // What a refused tab id is told: which one, and what to do (the list the person holds is out of date; saving it again cannot work).
-const NOT_HERE = /^(A workspace in the list \(".*"\)|The old Workspace) is not here any more\. Cancel and open Set up again to see the current list\.$/;
-const noHere = (id) => `A workspace in the list ("${id}") is not here any more. Cancel and open Set up again to see the current list.`;
-const OLD_WORKSPACE = 'The old Workspace is not here any more. Cancel and open Set up again to see the current list.';
+const NOT_HERE = /^(A workspace in the list \(".*"\)|The old Workspace) is not here any more\. Cancel and open Configuration again to see the current list\.$/;
+const noHere = (id) => `A workspace in the list ("${id}") is not here any more. Cancel and open Configuration again to see the current list.`;
+const OLD_WORKSPACE = 'The old Workspace is not here any more. Cancel and open Configuration again to see the current list.';
 // A shared workspace's id, as the tabs read it (`l` and six characters).
 const SH1 = 'lqa2b3c';
 const SH2 = 'lzz9x8y';

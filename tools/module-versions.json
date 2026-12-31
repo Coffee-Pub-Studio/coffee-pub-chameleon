@@ -36,8 +36,8 @@
     "hash": "d59dff88013f2d7f"
   },
   "schedule": {
-    "version": "0.1.72",
-    "hash": "4521e7ed5b70c26b"
+    "version": "0.1.73",
+    "hash": "cde26b0070ad7f13"
   },
   "stream": {
     "version": "0.1.19",
@@ -56,8 +56,8 @@
     "hash": "cd68da16b6fc83a5"
   },
   "travel": {
-    "version": "0.16.62",
-    "hash": "20ac158ea4addd58"
+    "version": "0.16.63",
+    "hash": "b460c0e4868d085c"
   },
   "vault": {
     "version": "0.4.15",

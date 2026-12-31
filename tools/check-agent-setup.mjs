@@ -587,9 +587,9 @@ try {
     // The template's own shared workspace (seeded by the agent) is the agent's; one a person saved is theirs.
     assert.ok((await call(server, 'GET', `/api/spaces/${quiet.id}/layouts`, { cookie: admin })).json.shared.length > 0, 'a new space holds its template\'s shared workspace');
     ok(await call(server, 'POST', `/api/spaces/${shared.id}/layouts`, { cookie: admin, body: { name: 'Our board', shape: 'one', areas: [null], shared: true } }), 'someone saves a shared workspace in Shared one', 201);
-    refused(await call(server, 'POST', `/api/users/${U.user.key}/changes/${of(shared.id).id}/undo`, { cookie: olga }), 409, 'Someone has written in this space, so undo would lose their work. Delete it in Set up if it should go.', 'a person\'s shared workspace');
+    refused(await call(server, 'POST', `/api/users/${U.user.key}/changes/${of(shared.id).id}/undo`, { cookie: olga }), 409, 'Someone has written in this space, so undo would lose their work. Delete it in Configuration if it should go.', 'a person\'s shared workspace');
     assert.ok(await spaceOf(shared.id), 'Shared one is still there');
-    refused(await call(server, 'POST', `/api/users/${U.user.key}/changes/${of(busy.id).id}/undo`, { cookie: olga }), 409, 'Someone has written in this space, so undo would lose their work. Delete it in Set up if it should go.', 'written in');
+    refused(await call(server, 'POST', `/api/users/${U.user.key}/changes/${of(busy.id).id}/undo`, { cookie: olga }), 409, 'Someone has written in this space, so undo would lose their work. Delete it in Configuration if it should go.', 'written in');
     assert.ok(await spaceOf(busy.id), 'Busy is still there');
     refused(await call(server, 'POST', `/api/users/${U.user.key}/changes/${of(kept.id).id}/undo`, { cookie: olga }), 409, 'An owner chose Keep for this space, so it stays.', 'after Keep');
     const r = await call(server, 'POST', `/api/users/${U.user.key}/changes/${of(quiet.id).id}/undo`, { cookie: olga });

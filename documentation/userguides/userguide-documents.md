@@ -9,7 +9,7 @@ Documents holds written notes for a space. Each space has its own list. Several 
 - **See the documents** lists and reads them. It starts on for members, moderators and guests.
 - **Write and change documents** makes, edits, renames and deletes them. It starts on for members and moderators and off for guests.
 
-An owner always can do both. Tags follow the same rights: reading them needs the first, making one needs the second. Renaming, recolouring and deleting a tag is a separate right ([Spaces](userguide-spaces.md), "Set up").
+An owner always can do both. Tags follow the same rights: reading them needs the first, making one needs the second. Renaming, recolouring and deleting a tag is a separate right ([Spaces](userguide-spaces.md), "Configuration").
 
 ## Starter documents
 
@@ -77,7 +77,7 @@ Good to know:
 
 ## Tags
 
-Choose **Tags** (the tag icon) on an open document to tick the tags it has, or type to find one or to create it with **Create "x"**. A document holds at most 8 tags. A tag name is up to 24 characters, lower case, with letters, digits and dashes. The tags are the space's shared list; the same ones are offered to every module that has tags. Tagging does not need the edit lock. Rename, recolour and delete tags in Set up ([Spaces](userguide-spaces.md)).
+Choose **Tags** (the tag icon) on an open document to tick the tags it has, or type to find one or to create it with **Create "x"**. A document holds at most 8 tags. A tag name is up to 24 characters, lower case, with letters, digits and dashes. The tags are the space's shared list; the same ones are offered to every module that has tags. Tagging does not need the edit lock. Rename, recolour and delete tags in Configuration ([Spaces](userguide-spaces.md)).
 
 ## Trash
 

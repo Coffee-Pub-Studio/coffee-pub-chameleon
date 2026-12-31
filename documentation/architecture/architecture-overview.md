@@ -64,7 +64,7 @@ framework: the pages are plain HTML, CSS and JavaScript served as they are.
 | `public/space.html` | The space list (Home) and the call. Until step 5b of the Names plan these were `room.html`, `room.js`, `roomconfig.*` and `room-modules.js`; `/room.html` answers 301 to the new page, keeping the query |
 | `public/profile.html` | A player's profile: photo, call settings, default images, a section per space |
 | `public/admin.html` | The Manage page |
-| `public/space-setup.js` | Set up: every setting of a space in one side panel on the space's own screen (it replaced the separate settings page at `/spaces/<id>`; the old addresses redirect to it) |
+| `public/space-setup.js` | Configuration: every setting of a space in one side panel on the space's own screen (it replaced the separate settings page at `/spaces/<id>`; the old addresses redirect to it) |
 | `public/phases.js` | The phase timeline rule, run by the server and the pages |
 | `public/phase-sheet.js` | The timeline sheet behind the phase chip |
 | `public/action-bar.js` | The Save and Cancel bar every settings or edit surface has |
@@ -206,11 +206,11 @@ branding every page reads, `/api/me` and `/api/settings`, including `PATCH`). `P
 is now only an OBS viewer's token (see below); a guest's join answers `spaceId`, `spaceName`, `permissions` and the guest's `guest` `{ id, name, pass }`, and no token. The
 old `/api/rooms...` paths answer 404. Saved links redirect (`server/old-links.js`). For good (301, the rest of the
 query kept): `/img/room/:id` to `/img/space/:id`, `/img/:key/:slot?room=&roomOnly=1` to `?space=&spaceOnly=1`,
-`/modules/:id?moduleRoom=` to `?space=`, and `/room.html` to `/space.html`. The pages that Set up replaced answer a
-302, and the browser keeps the address's fragment, which names Set up's tab: `/spaces/:id` and `/rooms/:id` go to
+`/modules/:id?moduleRoom=` to `?space=`, and `/room.html` to `/space.html`. The pages that Configuration replaced answer a
+302, and the browser keeps the address's fragment, which names Configuration's tab: `/spaces/:id` and `/rooms/:id` go to
 `/?setup=<id>`, `/module-settings?space=<id>` (or `?room=<id>`) goes to `/?setup=<id>#modules`, and
 `/space-settings.html`, `/roomconfig.html`, `/module-settings.html` and `/module-settings` with no id go to `/`.
-`/?setup=<id>#<tab>` is the Set up panel's own address ([architecture-canvas](architecture-canvas.md), "Set up").
+`/?setup=<id>#<tab>` is the Configuration panel's own address ([architecture-canvas](architecture-canvas.md), "Configuration").
 
 Each space has one call, a LiveKit room (LiveKit's own word for a call) named from the space's id (`aside-<id>` for an
 aside, each prefixed `<slug>.` on a hosted server; see "Call names" in
@@ -487,7 +487,7 @@ What is built of [plan-phone-app](../plans/plan-phone-app.md), read as code and 
 ## Design rules
 
 - **A list is not an editor.** A list shows what exists and lets you pick one; editing happens on a page about
-  that one thing. People (`/profile/<key>`) and spaces (Set up, `/?setup=<id>`) work this way: their Manage tabs are a
+  that one thing. People (`/profile/<key>`) and spaces (Configuration, `/?setup=<id>`) work this way: their Manage tabs are a
   roster of a picture, a name, a status line and a link. Keep new admin surfaces to this shape rather than growing
   an inline editor on a list; the two earlier ones scaled badly enough to need rebuilding.
 - **Picture slots.** A picture a person sets is a `.slot` holding `.slot-pick-wrap > label.slot-pick >

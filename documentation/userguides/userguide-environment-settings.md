@@ -2,14 +2,14 @@
 
 **Audience:** an owner or the admin running a Coffee Pub Chameleon environment, working through the Manage page.
 
-Open the Manage page with the gear button in the top bar, beside **Set up** (owners and the admin; in the narrow layout it is in the menu under your picture). Only owners and the admin (on a hosted server, the host admin) see it; anyone else asking for it is told "Owners only."
+Open the Manage page with the gear button in the top bar, beside **Configuration** (owners and the admin; in the narrow layout it is in the menu under your picture). Only owners and the admin (on a hosted server, the host admin) see it; anyone else asking for it is told "Owners only."
 
 Manage is a list of sections down the left, in four groups, with one section shown at a time. On a phone the list is a selector at the top. Each section has its own address (`/admin#look`, `#users`, `#modules`), so you can link to it. The list ends with **Design System**, which opens that page in a new tab. The groups:
 
 - **You.** Your own place in this environment, and the way to your profile.
 - **The environment's own** (headed with the environment's word): **Basics** (plan and use, name and icon, the welcome note), **Sign-in** (the sign-in page, two-step sign-in), **Joining** (sign-up, the invite link, guests), **Language** (language, time and money), **Look** (theme, reactions and icons, default pictures), **Left nav** (see below), **Roles**, **Agents**, **Template** and **AI** (only while the AI Assistant module is installed).
 - **Lists:** **Users** (an agent's page opens here in place of the list), **Spaces** (the environment's word), **About** and **Log**.
-- **Modules** (the environment's word): which modules are on and new ones to add, then a section for each module that is on, by its name. Each module has a switch, **Available in every space** (with your environment's word): it says whether a module is available to spaces at all. Each space's **Set up** says which tabs that space shows, and the template only sets what a new space shows first.
+- **Modules** (the environment's word): which modules are on and new ones to add, then a section for each module that is on, by its name. Each module has a switch, **Available in every space** (with your environment's word): it says whether a module is available to spaces at all. Each space's **Configuration** says which tabs that space shows, and the template only sets what a new space shows first.
 
 The headings further down this page still use the older names of these places (Environment, Theme, Spaces and Users, and so on). Read them as the section that holds the same thing; the older addresses `#server`, `#settings`, `#rooms`, `#words` and `#home-icon` still open the nearest section. The pages reached from here (a person's profile, a module's configuration, the AI configuration) have **Manage** at the start of the bar under the top bar, to come back.
 ## Environment
@@ -112,7 +112,7 @@ The tab has no reactions or icons of its own: yours are under **Environment**, *
 ## Spaces and Users
 
 Both are rosters: a thumbnail, a name and a link to that one thing's own page. A space's button, **Edit** with your environment's word for space (such as **Edit trip**), enters the
-space and opens its **Set up** panel; the old settings page is gone (see "Set up" in [Spaces](userguide-spaces.md)). See also
+space and opens its **Configuration** panel; the old settings page is gone (see "Configuration" in [Spaces](userguide-spaces.md)). See also
 [Accounts, roles and permissions](userguide-accounts.md).
 
 The Users tab also has the **Agents** switch and **Add an agent**, for accounts that work through a token instead of signing in; an agent's row reads "<name> (agent)" and **Open** goes to its own page. See [Agents](userguide-agents.md).
