@@ -4715,6 +4715,10 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
   .sdk-icon-grid { grid-template-columns: repeat(auto-fill, 44px); }
   .sdk-icon-pop .sdk-icon-grid { grid-template-columns: repeat(6, 44px); }
   .sdk-icon-cell { width: 44px; height: 44px; }
+}
+
+/* The button is 44px on a phone too, as .btn-small's hit area is. */
+@media (max-width: 640px), (pointer: coarse) {
   .sdk-icon-trigger { min-width: 44px; min-height: 44px; }
 }
 

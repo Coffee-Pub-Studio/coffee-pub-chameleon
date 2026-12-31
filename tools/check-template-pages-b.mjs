@@ -42,13 +42,14 @@ const say = (...a) => console.log('check-template-pages-b:', ...a);
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'check-template-pages-b-'));
 const stand = path.join(tmp, 'template-pages.mjs');
 const escapeStand = "const escapeHtml = (s) => String(s ?? '').replace(/[&<>\"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' }[c]));";
-fs.writeFileSync(path.join(tmp, 'list-rows.mjs'), read('public/list-rows.js').replace(/^import \{ escapeHtml \} from '\/brand\.js';/m, escapeStand).replace(/^import \{ colourFields, newRowColours \} from '\/colour-field\.js';/m, 'const colourFields = () => {}; const newRowColours = () => [];').replace(/^import \{ promptDialog \} from '\/prompt\.js';/m, 'const promptDialog = async () => null;').replace(/^import \{ confirmDialog \} from '\/confirm\.js';/m, 'const confirmDialog = async () => false;').replace(/^import '\/list-rule\.js';.*$/m, "globalThis.ListRule = (await import('node:module')).createRequire(import.meta.url)(%s);".replace('%s', JSON.stringify(path.join(ROOT, 'public/list-rule.js')))));
+fs.writeFileSync(path.join(tmp, 'list-rows.mjs'), read('public/list-rows.js').replace("from '/icon-picker.js'", "from './icon-picker.js'").replace(/^import \{ escapeHtml \} from '\/brand\.js';/m, escapeStand).replace(/^import \{ colourFields, newRowColours \} from '\/colour-field\.js';/m, 'const colourFields = () => {}; const newRowColours = () => [];').replace(/^import \{ promptDialog \} from '\/prompt\.js';/m, 'const promptDialog = async () => null;').replace(/^import \{ confirmDialog \} from '\/confirm\.js';/m, 'const confirmDialog = async () => false;').replace(/^import '\/list-rule\.js';.*$/m, "globalThis.ListRule = (await import('node:module')).createRequire(import.meta.url)(%s);".replace('%s', JSON.stringify(path.join(ROOT, 'public/list-rule.js')))));
 fs.writeFileSync(path.join(tmp, 'opens-with.mjs'), read('public/opens-with.js'));
 fs.writeFileSync(path.join(tmp, 'layout-ids.js'), read('public/layout-ids.js')); // the one list of fixed layouts, imported by opens-with.js and tab-list.js
 fs.writeFileSync(path.join(tmp, 'tab-row.js'), read('public/tab-row.js')); // the pin and the arrows, imported by tab-list.js (it imports nothing)
 fs.writeFileSync(path.join(tmp, 'tab-list.mjs'), read('public/tab-list.js').replace(/^import \{ escapeHtml \} from '\/brand\.js';/m, escapeStand));
+for (const f of ['phase-set.js', 'icon-picker.js', 'picker-grid.js', 'settings-place.js']) fs.writeFileSync(path.join(tmp, f), read(`public/${f}`)); // the shared editor of a set of phases and what it is made of
 fs.writeFileSync(path.join(tmp, 'settings-place.mjs'), read('public/settings-place.js')); // moreHtml, the shared More (it imports nothing)
-fs.writeFileSync(stand, read('public/template-pages.js').replace("from '/settings-place.js'", "from './settings-place.mjs'").replace("from '/opens-with.js'", "from './opens-with.mjs'").replace("from '/tab-list.js'", "from './tab-list.mjs'").replace(/^import \{ escapeHtml \} from '\/brand\.js';/m, escapeStand).replace(/^import \{ colourFields \} from '\/colour-field\.js';/m, 'const colourFields = () => {};').replace("from '/list-rows.js'", "from './list-rows.mjs'"));
+fs.writeFileSync(stand, read('public/template-pages.js').replace("from '/settings-place.js'", "from './settings-place.mjs'").replace("from '/phase-set.js'", "from './phase-set.js'").replace("from '/opens-with.js'", "from './opens-with.mjs'").replace("from '/tab-list.js'", "from './tab-list.mjs'").replace(/^import \{ escapeHtml \} from '\/brand\.js';/m, escapeStand).replace(/^import \{ colourFields \} from '\/colour-field\.js';/m, 'const colourFields = () => {};').replace("from '/list-rows.js'", "from './list-rows.mjs'"));
 const P = await import(pathToFileURL(stand).href);
 const word = (key, o = {}) => { const w = ({ space: 'space', module: o.many ? 'modules' : 'module', environment: 'environment' }[key] || key); return o.a ? `${o.cap ? 'A' : 'a'} ${w}` : w; };
 const catalog = [
@@ -179,29 +180,15 @@ await test('Workspace, Phases, Additions: fields when editable, lines when not, 
   assert.match(read('public/host-templates.js'), /syncModuleRows\(\$\('te-tabs'\), workspacesOf\(shipped\), selectedModules\(\)\)/, 'the host console\'s editor adds and takes away a row as a module is ticked');
   assert.doesNotMatch(read('public/tab-list.js') + read('public/template-pages.js') + read('public/host-templates.js') + read('public/admin.js'), /readTabList\([^)]*listed|readWorkspace\([^)]*listed/, 'no row is left to drop on save: the editors draw only listed rows');
   const ph = P.phasesHtml(tpl, { editable: true, word });
-  assert.equal((ph.match(/data-tp-phase=/g) || []).length, 2);
-  assert.equal((ph.match(/<input type="text" data-colour-field data-tp-color aria-label="Colour"/g) || []).length, 2, 'each phase row has its colour field (decision 32)');
-  assert.match(ph, /<option value="goals" selected>/);
+  // An editable template's phases are the shared editor (public/phase-set.js), mounted into the place this draws; the browser part uses it.
+  assert.match(ph, /<div data-tp-phases><\/div>/);
+  assert.doesNotMatch(ph, /<input|<select/, 'no row of its own');
+  for (const file of ['public/template-pages.js', 'public/host-templates.js']) assert.doesNotMatch(read(file), /phaseRow|data-phase-label|data-tp-label/, `${file}: no hand-built phase row`);
+  assert.match(read('public/admin.js'), /mountPhases\(box\.querySelector\('\[data-tp-phases\]'\), t, \{/);
+  assert.match(read('public/host-templates.js'), /mountPhases\(\$\('te-phases'\), t, \{/);
   assert.match(P.phasesHtml(tpl, { editable: false, word }), /Measured by[^]*Goals/);
-  // No phases (Thomas, 2026-12-06; the host console's editor does the same): the editor draws the measure hidden and the plain line shown,
-  // the read-only view says "No phases." and no "Measured by"; the saved measure still reads back from the hidden select.
+  // No phases (Thomas, 2026-12-06): the read-only view says "No phases." and no "Measured by".
   const none = { ...tpl, phases: [] };
-  const drawn = P.phasesHtml(none, { editable: true, word });
-  assert.match(drawn, /<section class="sdk-section" data-tp-measure-box hidden>[^]*data-tp-measure[^]*<\/section>/, 'no phases: the measure is drawn hidden');
-  assert.match(drawn, /<span class="sdk-hint" data-tp-none>No phases, so an? \w+ of this template has no phase strip\.<\/span>/, 'no phases: the plain line is shown');
-  assert.match(drawn, /<option value="goals" selected>/, 'the hidden select still holds the saved measure');
-  assert.doesNotMatch(ph, /data-tp-measure-box hidden|data-tp-none>/, 'with phases: the measure is shown and the line is hidden');
-  assert.match(ph, /data-tp-none hidden>/);
-  // Side by side (plan-progress-tracks.md, step 4): the choice is offered; under it the Main choice and its sentence are drawn hidden
-  // (a saved main stays checked) and the hint says what fills a bar; under any other measure Main is shown.
-  assert.match(ph, /<option value="parallel">Side by side<\/option>/, 'the side by side choice is offered');
-  assert.doesNotMatch(ph, /class="sdk-choice-row tp-main" hidden|data-tp-main-hint hidden/, 'goals: Main is shown');
-  const sideBy = P.phasesHtml({ ...tpl, phaseMeasure: 'parallel', phases: [{ id: 'a', label: 'A', main: true }, { id: 'b', label: 'B' }] }, { editable: true, word });
-  assert.match(sideBy, /<option value="parallel" selected>/);
-  assert.equal((sideBy.match(/<label class="sdk-choice-row tp-main" hidden><input type="checkbox" data-tp-main/g) || []).length, 2, 'parallel: every Main choice drawn hidden');
-  assert.match(sideBy, /data-tp-main checked/, 'the saved main is kept');
-  assert.match(sideBy, /<span class="sdk-hint" data-tp-main-hint hidden>The main one/, 'and its sentence hidden');
-  assert.match(sideBy, /<details class="sdk-more">[^]*?<p data-tp-measure-about>Each phase is its own bar\. Tasks and planner entries that name it fill it\.<\/p>/, 'the hint, behind More');
   assert.doesNotMatch(P.phasesHtml({ ...tpl, phaseMeasure: 'parallel', phases: [{ id: 'a', label: 'A', main: true }] }, { editable: false, word }), /Main/, 'read only: no Main tag under parallel');
   assert.match(P.phasesHtml({ ...tpl, phaseMeasure: 'parallel' }, { editable: false, word }), /Measured by[^]*Side by side/);
   const readNone = P.phasesHtml(none, { editable: false, word });
@@ -226,9 +213,9 @@ await test('the pages, the strip, the 44 px rules and the marks are in the files
   assert.doesNotMatch(html, /data-tpl-part="more"/, 'the stop-gap page is gone');
   assert.match(read('public/admin.js'), /TPL_PARTS = \['main', 'basics', 'labels', 'workspace', 'phases', 'reactions', 'modules', 'list'\]/);
   const css = read('public/style.css');
-  const phone = css.slice(css.indexOf('.tp-phase { grid-template-columns: minmax(0, 1fr) auto; }') - 60);
-  assert.match(phone, /\.tp-actions \.btn[^{]*\{ --btn-h: 44px; \}/);
-  assert.match(phone, /\.tp-phase \.tp-main, \.tp-module-head \{ min-height: 44px; \}/);
+  const phone = css.slice(css.indexOf('  .tp-setting { grid-template-columns: minmax(0, 1fr); }') - 60);
+  assert.match(phone, /\.reaction-row \.btn, #manage-content-template[^{]*\{ --btn-h: 44px; \}/);
+  assert.match(phone, /\.tp-module-head \{ min-height: 44px; \}/);
   const form = read('public/module-settings.js');
   assert.match(form, /function markLine/);
   assert.match(form, /if \(def\.locked\) continue/, 'a driven setting is never sent');
@@ -397,19 +384,27 @@ async function live() {
           await open('template/list', 'true', 'the list');
           await open('template/mine/workspace', `${count('#tpl-workspace-box [data-tw-key]')} === 0 && ${count('#tpl-workspace-box [data-tw-add]:not([hidden])')} === 1 && ${count('#tpl-workspace-box [data-tab-id^="shared:"]')} === 0`, 'no shared workspace, with Add a shared workspace');
         });
+        // A phase added by its name, and one removed from its row's menu, as a person does.
+        const addPhase = async (name) => { await tab.eval(`(() => { document.querySelector('#tpl-phases-box [data-new]').value = '${name}'; document.querySelector('#tpl-phases-box [data-add]').click(); return true; })()`); await sleep(50); };
+        const removePhase = async (which) => {
+          await tab.eval(`document.querySelector('#tpl-phases-box .sdk-phase-set-row:${which}-child [data-menu]').click()`);
+          await tab.waitFor('.host-menu-item', 'Remove');
+          await tab.eval(`[...document.querySelectorAll('.host-menu-item')].find((b) => b.textContent.trim() === 'Remove').click()`);
+          await sleep(50);
+        };
         await test(at('Phases: the list and the measure; an edit saves'), async () => {
-          await open('template/mine/phases', `${count('#tpl-phases-box [data-tp-phase]')} === 3 && document.querySelector('#tpl-phases-box [data-tp-measure]').value === 'dates' && document.querySelector('#tpl-phases-box [data-tp-main]:checked') !== null`, 'the Phases page');
+          await open('template/mine/phases', `${count('#tpl-phases-box .sdk-phase-set-row')} === 3 && document.querySelector('#tpl-phases-box [data-measure]').value === 'dates' && document.querySelector('#tpl-phases-box [data-phase-tag="main"]:not([hidden])') !== null`, 'the Phases page');
           await shot(tab, `${size}-phases`);
           // Each phase's colour field is a colour chip on the row's line (not stretched across a column): a square button whose swatch
           // computes to exactly the phase's colour, with nothing on it or round it fading it (opacity, filter, blend).
-          const chips = await tab.eval(`[...document.querySelectorAll('#tpl-phases-box [data-tp-phase]')].map((row) => { const t = row.querySelector('.sdk-picker'); const i = row.querySelector('[data-tp-color]'); if (!t) return { missing: true }; const sw = t.querySelector('.sdk-picker-sw'); const r = t.getBoundingClientRect(); const n = parseInt(i.value.slice(1), 16); const fade = []; for (let e = sw; e; e = e.parentElement) { const c = getComputedStyle(e); if (c.opacity !== '1' || c.filter !== 'none' || c.mixBlendMode !== 'normal') fade.push(e.tagName + '.' + e.className); } const name = row.querySelector('[data-tp-label]').getBoundingClientRect(); return { drawn: getComputedStyle(sw).backgroundColor, want: 'rgb(' + (n >> 16) + ', ' + ((n >> 8) & 255) + ', ' + (n & 255) + ')', square: Math.abs(r.width - r.height) < 0.5, words: t.textContent.trim(), title: t.title === i.value, fade, sameLine: r.top < name.bottom && r.bottom > name.top }; })`);
+          const chips = await tab.eval(`[...document.querySelectorAll('#tpl-phases-box .sdk-phase-set-row')].map((row) => { const t = row.querySelector('.sdk-picker'); const i = row.querySelector('[data-colour]'); if (!t) return { missing: true }; const sw = t.querySelector('.sdk-picker-sw'); const r = t.getBoundingClientRect(); const n = parseInt(i.value.slice(1), 16); const fade = []; for (let e = sw; e; e = e.parentElement) { const c = getComputedStyle(e); if (c.opacity !== '1' || c.filter !== 'none' || c.mixBlendMode !== 'normal') fade.push(e.tagName + '.' + e.className); } const name = row.querySelector('[data-label]').getBoundingClientRect(); return { drawn: getComputedStyle(sw).backgroundColor, want: 'rgb(' + (n >> 16) + ', ' + ((n >> 8) & 255) + ', ' + (n & 255) + ')', square: Math.abs(r.width - r.height) < 0.5, words: t.textContent.trim(), title: t.dataset.tip === i.value, fade, sameLine: r.top < name.bottom && r.bottom > name.top }; })`);
           assert.equal(chips.length, 3, 'three phase rows');
           for (const c of chips) {
             assert.ok(!c.missing, 'each phase row has its colour chip');
             assert.equal(c.drawn, c.want, `a phase's colour chip draws exactly its colour (${JSON.stringify(c)})`);
             assert.deepEqual([c.square, c.words, c.title, c.fade, c.sameLine], [true, '', true, [], true], `a phase's colour chip is a square with no words, the hex its tooltip, nothing fading it, on the name's line (${JSON.stringify(c)})`);
           }
-          await tab.eval(`(() => { const m = document.querySelector('#tpl-phases-box [data-tp-measure]'); m.value = 'goals'; m.dispatchEvent(new Event('change', { bubbles: true })); document.querySelector('#tpl-phases-box [data-tp-add]').click(); const rows = document.querySelectorAll('#tpl-phases-box [data-tp-label]'); rows[rows.length - 1].value = 'Review'; document.querySelector('#tpl-phases-card [data-tpl-save-button]').click(); return true; })()`);
+          await tab.eval(`(() => { const m = document.querySelector('#tpl-phases-box [data-measure]'); m.value = 'goals'; m.dispatchEvent(new Event('change', { bubbles: true })); document.querySelector('#tpl-phases-box [data-new]').value = 'Review'; document.querySelector('#tpl-phases-box [data-add]').click(); document.querySelector('#tpl-phases-card [data-tpl-save-button]').click(); return true; })()`);
           await sleep(1300);
           const t = (await api('GET', '/api/environment/templates/mine')).json.template;
           assert.equal(t.phaseMeasure, 'goals');
@@ -420,26 +415,26 @@ async function live() {
           await open('template/project/phases', `${count('#tpl-phases-box input')} === 0 && /Dates/.test(document.querySelector('#tpl-phases-box').textContent)`, 'the Phases of a shipped template');
         });
         await test(at('Phases side by side: the choice hides Main and shows its hint as it is picked, a new row too; another choice brings Main back; a save keeps the main'), async () => {
-          await open('template/mine/phases', `${count('#tpl-phases-box [data-tp-phase]')} > 0`, 'the Phases page');
-          const seen = () => tab.eval(`(() => { const box = document.querySelector('#tpl-phases-box'); const vis = (e) => Boolean(e && e.getBoundingClientRect().height > 0); return { main: [...box.querySelectorAll('.tp-main')].map(vis), hint: vis(box.querySelector('[data-tp-main-hint]')), about: box.querySelector('[data-tp-measure-about]').textContent, options: [...box.querySelectorAll('[data-tp-measure] option')].map((o) => o.textContent), sideways: document.documentElement.scrollWidth > innerWidth + 1 }; })()`);
-          const pick = (v) => tab.eval(`(() => { const m = document.querySelector('#tpl-phases-box [data-tp-measure]'); m.value = '${v}'; m.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+          await open('template/mine/phases', `${count('#tpl-phases-box .sdk-phase-set-row')} > 0`, 'the Phases page');
+          const seen = () => tab.eval(`(() => { const box = document.querySelector('#tpl-phases-box'); const vis = (e) => Boolean(e && e.getBoundingClientRect().height > 0); return { main: [...box.querySelectorAll('[data-phase-tag="main"]')].map(vis), hint: vis(box.querySelector('[data-tp-main-hint]')), about: box.querySelector('[data-measure-about]').textContent, options: [...box.querySelectorAll('[data-measure] option')].map((o) => o.textContent), sideways: document.documentElement.scrollWidth > innerWidth + 1 }; })()`);
+          const pick = (v) => tab.eval(`(() => { const m = document.querySelector('#tpl-phases-box [data-measure]'); m.value = '${v}'; m.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
           let s = await seen();
           assert.ok(s.options.includes('Side by side'), at(`the choice is offered (${s.options})`));
-          assert.ok(s.main.every(Boolean) && s.hint, at('Main shows under the dates or goals'));
+          assert.ok(s.main.filter(Boolean).length === 1 && s.hint, at('Main shows under the dates or goals'));
           await pick('parallel');
           s = await seen();
           assert.deepEqual([s.main.some(Boolean), s.hint, s.about], [false, false, 'Each phase is its own bar. Tasks and planner entries that name it fill it.'], at('side by side: Main and its sentence hidden at once, the hint shown'));
           assert.equal(s.sideways, false);
           // The picked choice's text fits inside the select, not cut off (its text measured against the width inside its padding).
-          const fit = await tab.eval(`(() => { const s = document.querySelector('#tpl-phases-box [data-tp-measure]'); const c = getComputedStyle(s); const ctx = document.createElement('canvas').getContext('2d'); ctx.font = c.font; const text = s.options[s.selectedIndex].textContent; const inner = s.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight); const w = ctx.measureText(text).width; return w <= inner && s.scrollWidth <= s.clientWidth ? { text, fits: true } : { text, fits: false, w: Math.round(w), inner: Math.round(inner) }; })()`);
+          const fit = await tab.eval(`(() => { const s = document.querySelector('#tpl-phases-box [data-measure]'); const c = getComputedStyle(s); const ctx = document.createElement('canvas').getContext('2d'); ctx.font = c.font; const text = s.options[s.selectedIndex].textContent; const inner = s.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight); const w = ctx.measureText(text).width; return w <= inner && s.scrollWidth <= s.clientWidth ? { text, fits: true } : { text, fits: false, w: Math.round(w), inner: Math.round(inner) }; })()`);
           assert.deepEqual(fit, { text: 'Side by side', fits: true }, at('the picked choice is not clipped in its select'));
-          await tab.eval(`document.querySelector('#tpl-phases-box [data-tp-add]').click()`);
+          await addPhase('Extra');
           assert.equal((await seen()).main.some(Boolean), false, at('a row added under side by side has no Main either'));
-          await tab.eval(`(() => { const rows = document.querySelectorAll('#tpl-phases-box [data-tp-phase]'); rows[rows.length - 1].querySelector('[data-tp-remove]').click(); return true; })()`);
+          await removePhase('last');
           await shot(tab, `${size}-phases-side`);
           await pick('dates');
           s = await seen();
-          assert.ok(s.main.every(Boolean) && s.hint, at('another choice brings Main back'));
+          assert.ok(s.main.filter(Boolean).length === 1 && s.hint, at('another choice brings Main back'));
           assert.equal(s.about, 'Each phase has dates, set in Set up. Work that names a phase shows whether it is on pace for its dates.');
           await pick('parallel');
           await tab.eval(`document.querySelector('#tpl-phases-card [data-tpl-save-button]').click()`);
@@ -450,45 +445,46 @@ async function live() {
           assert.equal((await api('PATCH', '/api/environment/templates/mine', { phaseMeasure: 'goals' })).status, 200);
         });
         await test(at('Phases with none: the measure is hidden and a plain line says so; the first phase brings it back; the last removed hides it; a save of none removes the phases and keeps the measure'), async () => {
-          const rows = `${count('#tpl-phases-box [data-tp-phase]')}`;
+          const rows = `${count('#tpl-phases-box .sdk-phase-set-row')}`;
           // What a person sees: the measure's box and the line are drawn (a height) or not, and the Add button always is.
-          const state = () => tab.eval(`({ measure: document.querySelector('#tpl-phases-box [data-tp-measure-box]').getBoundingClientRect().height > 0, select: document.querySelector('#tpl-phases-box [data-tp-measure]').getBoundingClientRect().height > 0, about: document.querySelector('#tpl-phases-box [data-tp-measure-about]').closest('.sdk-more').querySelector('summary').getBoundingClientRect().height > 0, line: document.querySelector('#tpl-phases-box [data-tp-none]').getBoundingClientRect().height > 0, text: document.querySelector('#tpl-phases-box [data-tp-none]').textContent, rows: ${rows}, add: document.querySelector('#tpl-phases-box [data-tp-add]').getBoundingClientRect().height > 0 })`);
+          const state = () => tab.eval(`({ measure: document.querySelector('#tpl-phases-box [data-measure-box]').getBoundingClientRect().height > 0, select: document.querySelector('#tpl-phases-box [data-measure]').getBoundingClientRect().height > 0, about: document.querySelector('#tpl-phases-box [data-measure-about]').closest('.sdk-more').querySelector('summary').getBoundingClientRect().height > 0, line: document.querySelector('#tpl-phases-box [data-none]').getBoundingClientRect().height > 0, text: document.querySelector('#tpl-phases-box [data-none]').textContent, rows: ${rows}, add: document.querySelector('#tpl-phases-box [data-add]').getBoundingClientRect().height > 0 })`);
           const LINE = 'No phases, so a game of this template has no phase strip.'; // this environment's word for a space is "game"
           const shots = async (name) => { await shot(tab, `${size}-${name}-dark`); await tab.switchMode('light'); await shot(tab, `${size}-${name}-light`); await tab.switchMode('dark'); };
           await open('template/mine/phases', `${rows} > 0`, 'the Phases page with phases');
           assert.deepEqual(await state(), { measure: true, select: true, about: true, line: false, text: LINE, rows: 4, add: true }, at('with phases: the measure shows, the line does not'));
           await shots('phases-with');
           // Pick Progress, so the saved measure is one a default would not give, then take every phase away.
-          await tab.eval(`(() => { const m = document.querySelector('#tpl-phases-box [data-tp-measure]'); m.value = 'progress'; m.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+          await tab.eval(`(() => { const m = document.querySelector('#tpl-phases-box [data-measure]'); m.value = 'progress'; m.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
           for (let left = 4; left > 0; left -= 1) {
             assert.equal((await state()).measure, true, at(`${left} left: the measure stays`));
-            await tab.eval(`document.querySelector('#tpl-phases-box [data-tp-remove]').click()`);
+            await removePhase('first');
           }
           assert.deepEqual(await state(), { measure: false, select: false, about: false, line: true, text: LINE, rows: 0, add: true }, at('removing the last phase hides the measure and shows the line'));
-          assert.equal(await tab.eval(`document.querySelector('#tpl-phases-box [data-tp-measure]').value`), 'progress', at('the hidden select keeps the measure'));
+          assert.equal(await tab.eval(`document.querySelector('#tpl-phases-box [data-measure]').value`), 'progress', at('the hidden select keeps the measure'));
           assert.ok(await sideways() <= 1, at('the empty Phases page scrolls sideways'));
           await shots('phases-none');
           // The first phase brings it back, with the measure as it was.
-          await tab.eval(`document.querySelector('#tpl-phases-box [data-tp-add]').click()`);
+          await addPhase('Extra');
           assert.deepEqual(await state(), { measure: true, select: true, about: true, line: false, text: LINE, rows: 1, add: true }, at('the first phase brings the measure back'));
-          assert.equal(await tab.eval(`document.querySelector('#tpl-phases-box [data-tp-measure]').value`), 'progress');
-          assert.equal(await tab.eval(`document.activeElement === document.querySelector('#tpl-phases-box [data-tp-label]')`), true, at('and the new row has the focus'));
+          assert.equal(await tab.eval(`document.querySelector('#tpl-phases-box [data-measure]').value`), 'progress');
+          assert.equal(await tab.eval(`document.activeElement === document.querySelector('#tpl-phases-box [data-new]')`), true, at('and the new phase\'s name is ready for the next one'));
           assert.ok(await sideways() <= 1, at('the Phases page with one phase scrolls sideways'));
           await shots('phases-one');
           // The owner edits an existing template and saves "no phases": the server removes the field (a field sent as null is removed), the
           // phases do not come back, and the measure is kept.
-          await tab.eval(`(() => { document.querySelector('#tpl-phases-box [data-tp-remove]').click(); document.querySelector('#tpl-phases-card [data-tpl-save-button]').click(); return true; })()`);
+          await removePhase('first');
+          await tab.eval(`document.querySelector('#tpl-phases-card [data-tpl-save-button]').click()`);
           await sleep(1300);
           const saved = (await api('GET', '/api/environment/templates/mine')).json.template;
           assert.deepEqual(saved.phases || [], [], at('saving no phases removes them: they do not come back'));
           assert.equal(saved.phaseMeasure, 'progress', at('and the saved measure stays'));
           await open('template/list', 'true', 'the list');
-          await open('template/mine/phases', `${rows} === 0 && !!document.querySelector('#tpl-phases-box [data-tp-none]:not([hidden])')`, 'the Phases page after the save');
+          await open('template/mine/phases', `${rows} === 0 && !!document.querySelector('#tpl-phases-box [data-none]:not([hidden])')`, 'the Phases page after the save');
           assert.equal((await state()).measure, false, at('the saved template opens with the measure hidden'));
           // A shipped template with no phases reads without the measure; one with phases reads with it.
           await open('template/social/phases', `/No phases\./.test(document.querySelector('#tpl-phases-box').textContent)`, 'the Phases of Social');
           assert.equal(await tab.eval(`document.querySelector('#tpl-phases-box').textContent.includes('Measured by')`), false, at('no phases, read only: no "Measured by"'));
-          assert.equal(await tab.eval(`${count('#tpl-phases-box [data-tp-measure]')} + ${count('#tpl-phases-box input')}`), 0, at('read only: no field'));
+          assert.equal(await tab.eval(`${count('#tpl-phases-box [data-measure]')} + ${count('#tpl-phases-box input')}`), 0, at('read only: no field'));
           await shots('phases-social');
           await open('template/project/phases', `/Measured by/.test(document.querySelector('#tpl-phases-box').textContent)`, 'the Phases of a shipped template with phases');
           // Put the template back as the later tests read it.

@@ -8124,11 +8124,6 @@ body.in-space .sdk-banner[data-page-banner="template"], body:not(.in-space) .sdk
 /* Manage > Template, the rest of the pages (plan-templates-redesign.md, step 11b; public/template-pages.js): the Default Workspace,
    Phases, Additional Reactions and Icons and Modules, and how a module setting's mark reads in every form (module-settings.js). */
 .tp-checks { display: grid; gap: 2px; margin: 4px 0 8px; }
-.tp-phases { display: grid; gap: 8px; margin: 8px 0; }
-.tp-phase { display: grid; grid-template-columns: minmax(0, 2fr) auto minmax(0, 1.4fr) auto auto; gap: 8px 12px; align-items: end; padding: 8px 0; border-top: 1px solid var(--border); min-width: 0; }
-.tp-phase:first-child { border-top: none; }
-.tp-phase .sdk-field input { width: 100%; min-width: 0; box-sizing: border-box; }
-.tp-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .tp-phase-list { margin: 4px 0 0; padding-left: 1.4em; }
 .tp-phase-list li { padding: 2px 0; overflow-wrap: anywhere; }
 .tp-phase-swatch { display: inline-block; width: 10px; height: 10px; margin-right: var(--space-2); border-radius: var(--radius-min); background: var(--tint, var(--accent)); vertical-align: baseline; } /* the phase's own colour (--tint, decision 32) */
@@ -8209,8 +8204,6 @@ body.in-space .sdk-banner[data-page-banner="template"], body:not(.in-space) .sdk
 }
 .module-setting[data-locked] input:disabled, .module-setting[data-locked] select:disabled { opacity: 1; cursor: default; }
 @media (max-width: 640px) {
-  .tp-phase { grid-template-columns: minmax(0, 1fr) auto; } /* name and colour, then icon and Main, then the buttons */
-  .tp-phase .tp-actions { grid-column: 1 / -1; }
   .tp-setting { grid-template-columns: minmax(0, 1fr); }
   .tp-module-head { grid-template-columns: auto minmax(0, 1fr); }
   .tp-module-sum { grid-column: 2; text-align: left; }
@@ -8219,8 +8212,9 @@ body.in-space .sdk-banner[data-page-banner="template"], body:not(.in-space) .sdk
   #words-panel .tf-word input[type="text"] { min-height: 44px; box-sizing: border-box; }
   .tp-list .list-row .btn, .tp-list > .list-setting > .btn { --btn-h: 44px; min-width: 44px; }
   .reaction-row .btn { min-width: 44px; }
-  .tp-actions .btn, .reaction-row .btn, #manage-content-template .row .btn, .module-setting .setting-mark .btn { --btn-h: 44px; }
-  .tp-phase .tp-main, .tp-module-head { min-height: 44px; }
+  .reaction-row .btn, #manage-content-template .row .btn, .module-setting .setting-mark .btn { --btn-h: 44px; }
+  .tp-module-head { min-height: 44px; }
+  #tpl-part-phases .sdk-phase-set .btn { min-width: 44px; min-height: 44px; }
   .tp-chip { min-width: 44px; height: 44px; }
   /* The Environment tab's Reactions and Icons: a reaction is one line (emoji, label, three buttons); an icon is two (its HTML, then label and buttons). */
   #env-reactions-card .reaction-row .btn { --btn-h: 44px; min-width: 44px; }
@@ -8232,7 +8226,7 @@ body.in-space .sdk-banner[data-page-banner="template"], body:not(.in-space) .sdk
   .tp-switch { min-height: 44px; min-width: 44px; }
   .module-display .btn { --btn-h: 44px; min-width: 44px; }
   .module-display .sdk-icon-trigger, .module-display input[type="text"] { min-width: 44px; min-height: 44px; box-sizing: border-box; }
-  .tp-checks .sdk-choice-row, .template-offer .sdk-choice-row, .tp-module-body .sdk-choice-row, .tp-module-body .sdk-field input:not([type="checkbox"]), .tp-module-body .sdk-field select, .tp-module-body .tp-setting-value input:not([type="checkbox"]), .tp-module-body .tp-setting-value select, .tp-module-body .tf-word input, .tp-phase input[type="text"], #tpl-part-workspace select, #tpl-part-phases select, .tp-offer.sdk-choice-row, .reaction-row input[type="text"] { min-height: 44px; box-sizing: border-box; }
+  .tp-checks .sdk-choice-row, .template-offer .sdk-choice-row, .tp-module-body .sdk-choice-row, .tp-module-body .sdk-field input:not([type="checkbox"]), .tp-module-body .sdk-field select, .tp-module-body .tp-setting-value input:not([type="checkbox"]), .tp-module-body .tp-setting-value select, .tp-module-body .tf-word input, #tpl-part-workspace select, #tpl-part-phases select, .tp-offer.sdk-choice-row, .reaction-row input[type="text"] { min-height: 44px; box-sizing: border-box; }
   .template-offer .offer-which, .template-offer .btn, #template-banner .btn, #tabs-banner .btn { --btn-h: 44px; min-width: 44px; }
 }
 

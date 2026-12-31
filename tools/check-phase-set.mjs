@@ -143,6 +143,10 @@ test('the icons offered: none, the ones in use, then the environment\'s solid on
   const list = S.phaseIcons([{ id: 'l', classes: 'fa-solid fa-link', label: 'Link' }, { id: 'gh', classes: 'fa-brands fa-github' }, { id: 'm', classes: 'fa-solid fa-map' }], [TRAVEL]);
   assert.deepEqual(list.map((i) => i.id), ['', 'map', 'link']);
 });
+test('both template editors draw a template\'s set with the same editor', () => {
+  assert.match(read('public/template-pages.js'), /phaseEditors\.set\(box, phaseSetEditor\(/);
+  for (const page of ['public/admin.js', 'public/host-templates.js']) assert.match(read(page), /mountPhases\(/, page);
+});
 test('the editor and the tab are made of the shared pieces', () => {
   const src = read('public/phase-set.js');
   const setup = read('public/space-setup.js');

@@ -1,7 +1,7 @@
 // The page's one editor of a set of phases, { measure, phases: [{ id, label, main?, icon?, color }] } (plan-space-phases.md, step 4):
 // how the phases are measured, one row each (icon, colour, name, Move up, Move down and a menu with Make this the main phase and
 // Remove), Add a phase, and Removed with Bring back. Set up's Phases tab draws a space's own set with it (space-setup.js, which adds
-// each row's dates and what is done); a template's editor can draw its set with it and give none of that.
+// each row's dates and what is done); both template editors draw a template's set with it (template-pages.js mountPhases).
 //
 //   const editor = phaseSetEditor(root, { set, rule, icons, openMenu, word, onChange, ... });  -> { set(next), get(), focus(id, part), row(id), repaint() }
 //     set         the set drawn; every edit answers a new one, never changes the one given
@@ -18,6 +18,7 @@
 //     body        optional, (phase, index) => markup under a row's own line. An element there with data-named="% starts" gets that as
 //                 its accessible name, with the phase's name in place of %
 //     menu        optional, (phase, index) => more menu entries, before Remove
+//     none        optional, the line said while there are no phases
 //     listId, rowClass      the list's id and a class for each row
 //     onRows, onPaint       called after the rows are drawn afresh, and after every paint (an edit kept, a new set)
 //
@@ -167,7 +168,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const NO_ICON = { id: 'icons' }; // what the icon button shows while the phase has none
 let made = 0;
 
-export function phaseSetEditor(root, { set: first, rule, icons, openMenu, word, taken = () => [], apply = null, onChange = () => {}, gone = null, body = () => '', menu = () => [], listId = '', rowClass = '', onRows = () => {}, onPaint = () => {} }) {
+export function phaseSetEditor(root, { set: first, rule, icons, openMenu, word, taken = () => [], apply = null, onChange = () => {}, gone = null, body = () => '', menu = () => [], none = 'No phases yet.', listId = '', rowClass = '', onRows = () => {}, onPaint = () => {} }) {
   const doc = root.ownerDocument;
   const key = `phase-set-${++made}`;
   let set = copySet(first);
@@ -177,7 +178,7 @@ export function phaseSetEditor(root, { set: first, rule, icons, openMenu, word, 
   root.classList.add('sdk-phase-set');
   root.innerHTML = `
     <div class="sdk-field" data-measure-box><label class="sdk-label" for="${key}-measure">Measured by</label><select id="${key}-measure" data-measure>${MEASURES.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>${moreHtml('<p data-measure-about></p>')}</div>
-    <p class="sdk-phase-set-none" data-none>No phases yet.</p>
+    <p class="sdk-phase-set-none" data-none>${esc(none)}</p>
     <ol class="sdk-phase-set-list"${listId ? ` id="${esc(listId)}"` : ''} aria-label="Phases, in order"></ol>
     <div class="sdk-field"><label class="sdk-label" for="${key}-new">New phase</label>
       <div class="sdk-phase-set-add"><input type="text" id="${key}-new" data-new maxlength="${LABEL_MAX}" autocomplete="off"><button type="button" class="btn" data-add><i class="fa-solid fa-plus fa-fw" aria-hidden="true"></i> Add a phase</button></div>
@@ -207,13 +208,14 @@ export function phaseSetEditor(root, { set: first, rule, icons, openMenu, word, 
     li.querySelector('[data-menu]').setAttribute('aria-label', `More for ${name}`);
     for (const b of li.querySelectorAll('[data-move]')) b.setAttribute('aria-label', `Move ${name} ${b.dataset.move}`);
     for (const e of li.querySelectorAll('[data-named]')) e.setAttribute('aria-label', e.dataset.named.replace('%', () => name));
-    li.querySelector('.sdk-phase-set-colour > button')?.setAttribute('aria-label', `${name}: colour`);
+    const colour = li.querySelector('.sdk-phase-set-colour > button'); // the picker says the colour after its label; only the name is ours
+    if (colour) colour.setAttribute('aria-label', colour.getAttribute('aria-label').replace(/^.*: colour/, () => `${name}: colour`));
   }
   function drawRows() {
     for (const c of colours) c.destroy();
     list.innerHTML = set.phases.map(rowHtml).join('');
     const page = doc.defaultView.hostColour; // the shared colour picker (/sdk/host.js); without it the hex is typed
-    colours = !page ? [] : [...list.children].map((li) => page.field(li.querySelector('[data-colour]'), { opacity: false, label: `${nameOf(li.dataset.id)}: colour`, onChange: ({ color }) => edit({ kind: 'color', id: li.dataset.id, set: withPhase(set, li.dataset.id, { color }) }) }));
+    colours = !page ? [] : [...list.children].map((li) => page.field(li.querySelector('[data-colour]'), { opacity: false, label: `${nameOf(li.dataset.id)}: colour`, onChange: async ({ color }) => { if (await edit({ kind: 'color', id: li.dataset.id, set: withPhase(set, li.dataset.id, { color }) })) nameRow(li); } }));
     for (const li of list.children) nameRow(li);
     onRows(list);
   }

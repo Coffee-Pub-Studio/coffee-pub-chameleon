@@ -6,7 +6,7 @@ import { iconTriggerHtml, setIconTrigger, openIconPicker } from '/icon-picker.js
 import { wireFlightSchedule } from '/flight-schedule.js';
 import { wireServiceTerms } from '/service-terms.js';
 import '/slot-paste.js'; // paste a picture into any image slot
-import { workspaceHtml, readWorkspace, phasesHtml, readPhases, additionsHtml, readAdditions, markAllDups, modulesHtml, readModules, moduleLabelsHtml, readModuleLabels, upgradeLists, wirePages } from '/template-pages.js';
+import { workspaceHtml, readWorkspace, phasesHtml, mountPhases, readPhases, additionsHtml, readAdditions, markAllDups, modulesHtml, readModules, moduleLabelsHtml, readModuleLabels, upgradeLists, wirePages } from '/template-pages.js';
 import { renderOffer, switchConfirm, madeSentence, adoptedSentence, templateUpdated } from '/template-offer.js';
 import { showTemplateBanner } from '/template-banner.js';
 import { mountTemplateWorkspaces, templateLayoutModules } from '/template-layout.js';
@@ -2917,7 +2917,7 @@ async function drawTplPage(kind) {
     drawTplLayout(box, t, editable);
   } else if (kind === 'phases') {
     box.innerHTML = phasesHtml(t, { editable, word });
-    upgradeLists(box); // the colour picker on each phase's colour
+    if (editable) mountPhases(box.querySelector('[data-tp-phases]'), t, { word, icons: getIcons, openMenu: openHostMenu });
   } else if (kind === 'reactions') {
     let settings = null;
     try { settings = (await api('GET', '/api/settings')).settings; } catch { /* the page reads without the environment's set */ }
@@ -3025,7 +3025,7 @@ for (const id of ['tpl-basics-card', 'words-panel', 'tpl-workspace-card', 'tpl-p
     const id = currentTplId();
     const fields = panel === $('words-panel') ? { ...readLabels(box), ...readModuleLabels(box, tplFull.get(id) || {}) }
       : panel === $('tpl-workspace-card') ? readWorkspace(box)
-      : panel === $('tpl-phases-card') ? readPhases(box)
+      : panel === $('tpl-phases-card') ? readPhases(box.querySelector('[data-tp-phases]'))
       : panel === $('tpl-reactions-card') ? readAdditions(box)
       : panel === $('tpl-modules-card') ? readModules(box, tplFull.get(id) || {})
       : readBasics(box);
