@@ -153,7 +153,7 @@ The choice is fixed when you pick a file. It goes back to everyone in the space 
 
 ## Files an agent adds
 
-An agent such as Claude (shown as "Claude (agent)") can add a file to a space's Vault when an owner has ticked **Add files to the Vault** in the **Agent** column of the **Roles** tab (it is off to begin with) and the Vault's **Add files** row is ticked there too ([Agents](userguide-agents.md), "Let it add files"). Nothing changes for what you do.
+An agent such as Claude (shown as "Claude (Thomas's agent)") can add a file to a space's Vault when an owner has ticked **Add files to the Vault** in the **Agent** column of the **Roles** tab (it is off to begin with) and the Vault's **Add files** row is ticked there too ([Agents](userguide-agents.md), "Let it add files"). Nothing changes for what you do.
 
 - **How it looks.** The file is in the list like any other, with the agent's name as who added it. It takes the Vault's room in the space, and counts against the agent's own share of room as a person's files count against theirs.
 - **Who sees it.** Everyone in the space, unless the agent chose only itself or some people (an owner and the admin always see it). A file you may not see is not listed for you.

@@ -161,26 +161,40 @@ The page says why, once, in the chat or as a note. Each message begins "Call not
 | A line under it starting "Detail:" | The facts the call library gave (the reason, the status, a short message; never the key or a link's query), so the two of you can tell causes apart | Copy it to whoever runs the server; the browser console has the full error |
 | Anything else | The call service's own short reason is shown | Read it, and see the browser console for the full error |
 
-## Moving to another project while on the call
+## Moving to another space while on the call
 
-When you are on a call and pick another project, Chameleon asks what should happen to the call. The question is in the middle of the window, over what you pressed:
+When you are on a call and pick another space, Chameleon asks what should happen to the call. The question is in the middle of the window, over what you pressed:
 
 > **Move to Paris?**
-> You're on the call in Kyoto.
+> You're on the call in Kyoto. Away, you stay on it: your microphone and camera are off and you hear nothing. Joining a call there hangs this one up.
 
-1. Press another project in the left column, a Home card, a card's module button, or an object or search result that lives in another project.
+1. Press another space in the left column, a Home card, a card's module button, or an object or search result that lives in another space.
 2. Choose one of the answers:
-   - **Stay here** changes nothing. You stay in the project you are in, on its call, and any page open over it stays open. It is the choice that has focus, so pressing Enter never ends a call by accident. Escape, the close button and a click outside mean the same.
-   - **Leave the call** moves you to the other project and off the call. The other project's **Join on entry** does not put you on its call, because you just said no.
-   - **Join the call there** moves you to the other project and onto its call. It reads **Start a call there** when nobody is on that call yet. Chameleon asks first, while you are still on the old call; if you may not join, the dialog says why and nothing moves.
+   - **Stay here** changes nothing. It has focus, so pressing Enter never ends a call by accident. Escape, the close button and a click outside mean the same.
+   - **Go and be Away** moves you to the other space and keeps you on the call, Away (see "Away").
+   - **Join the call there** moves you and puts you on that space's call. It reads **Start a call there** when nobody is on it yet. Chameleon asks first, while you are still on the old call; if you may not join, the dialog says why and nothing moves.
+   - **Leave the call** moves you and takes you off the call. The other space's **Join on entry** does not put you on its call.
 
-**Join the call there** is left out when you may not use the call in the other project (voice and video are off there, or your role does not allow it). Nothing remembers your answer: it asks each time. Not on a call, nothing asks.
+**Join the call there** is left out when you may not use the call in the other space. Nothing remembers your answer: it asks each time. Not on a call, nothing asks. Already Away on the call, you move without a question and stay Away.
 
-If you were muted or Away before the move, you arrive with your microphone off. The same goes when an owner pulls you into an aside or back out of one.
+If you were muted or Away before you join a call somewhere else, you arrive with your microphone off. The same goes when an owner pulls you into an aside or back out of one.
 
-Some moves are not asked. Going Home, opening the Calendar, the Map, the To-do, your profile or Manage keeps the call and marks you Away (see "Away"). A pull by an owner, **Leave space**, and a private conversation you start or accept (your call moves with you) do not ask either.
+Going Home, or opening one of your places in the left column, your profile or Manage, asks too: **Stay here**, **Go and be Away** or **Leave the call**. The browser's or phone's Back to Home asks nothing and marks you Away. A pull by an owner and **Leave space** do not ask. A private conversation you start or accept takes your call with you without asking, unless you are Away on another call (see "One call at a time").
 
-Staying on the call while you look at another project is not built yet. Today **Stay here** is the way to keep the call, and the other project waits.
+### Away from the call you are on
+
+While you are Away on a call you are not looking at (in another space, on Home, or on a page over the space), the top bar shows **Away**, the call's space and how long you have been away (on a narrow screen, just **Away** and the time). Press it:
+
+- **Back to <space>** returns you to that space and its call. Your microphone and camera that were on before come back on.
+- **Hang up** leaves the call. You stay where you are.
+
+The others on the call see you as Away, not where you went. If you leave the call while Away they are told "<name> left the call". The space's **Join on entry** does not join you to another call while you are Away on one.
+
+The call can end for you while you are elsewhere: someone who may take people off calls removes you, you lose access to the space, or everyone in an aside goes back. Chameleon tells you with a message.
+
+### One call at a time
+
+You can be on only one call, on one device or several. Starting or joining a call while you are Away on another asks **Hang up the call in <space>?**: **Stay Away** keeps the old one, **Hang up and join here** (or **start here**) moves you. If you are on a call on another device, the question says so and the buttons are **Cancel** and **Hang up and join here**. Joining a call on a new device ends it on the old one.
 
 ## Leaving the call, staying in the space
 
@@ -361,11 +375,7 @@ microphone and camera that were on before come back on. If you joined the call w
 when you come back, unless you use push to talk. Leaving the call while away ends it: nobody sees you as away any
 more.
 
-Opening your profile, the Manage page, Global Calendar or Global Map from inside a call, or going Home, also marks you
-as "Away" without asking for a message. This is intended, and it has the same effect as the moon button: your
-microphone and camera pause, you hear nobody, and everyone sees you as away. When you close the page or go back to
-the space, you come back as if you had clicked **Back**. Showing the Calendar or Map tab of the space itself does not
-set you away.
+You can also go Away by moving somewhere while on a call: see "Moving to another space while on the call". Opening your profile, Manage, your places or Home from inside a call asks first, and **Go and be Away** marks you Away without asking for a message. When you close the page or go back to the space, you come back as if you had clicked the button again. Showing the Calendar or Map tab of the space itself does not set you Away.
 
 ## Settings in the call
 

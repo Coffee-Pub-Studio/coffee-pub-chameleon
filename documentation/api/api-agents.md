@@ -42,7 +42,8 @@ For an agent's token only (a person's session answers 403 `This is for an agent'
 {
   "agent": { "key": "k3m9x2", "name": "Claude (Thomas's agent)" },
   "onBehalfOf": { "key": "p7f2c1", "name": "Thomas" },
-  "chatPost": false,
+  "kind": "agent",
+  "permissions": ["chatRead", "agentMembers"],
   "expiresAt": "2026-12-16T10:00:00.000Z",
   "spaces": [{ "id": "a1b2c3d4", "name": "Moving house" }],
   "limits": {
@@ -53,7 +54,7 @@ For an agent's token only (a person's session answers 403 `This is for an agent'
 }
 ```
 
-`spaces` are the spaces the agent works in: it and its person are both members who may enter, and the space has not turned agents off. `onBehalfOf` is the person it belongs to, by the name they have now (never on a set-up agent's answer). `permissions` lists each right it has in at least one of those spaces; a call is held to the space it names. `GET /api/spaces/:id` is not on the list (it answers a member "owners only"); this is how an agent learns its spaces. `name` is the agent as people read it: its typed name and its person's name now, or `<name> (Thomas's set-up agent)` for a set-up agent, from the name now of the person who made it (`<name> (set-up agent)` when that person is gone or was never kept). `chatPost` is whether its owner's **Post in Chat** is on (false for a new agent); see "Chat" below. `limits.files` is on an ordinary agent's answer only (a set-up agent has none): the most one file may be (`fileBytes`), the files and bytes it may add in a day (`perDay`, `bytesPerDay`) and what it has used today (`usedToday` files, `bytesToday` bytes); see "Adding a file to the Vault". The key `agentFiles` is in `permissions` while its row is ticked.
+`spaces` are the spaces the agent works in: it and its person are both members who may enter, and the space has not turned agents off. `onBehalfOf` is the person it belongs to, by the name they have now (never on a set-up agent's answer). `permissions` lists each right it has in at least one of those spaces; a call is held to the space it names. `GET /api/spaces/:id` is not on the list (it answers a member "owners only"); this is how an agent learns its spaces. `name` is the agent as people read it: its typed name and its person's name now, or `<name> (Thomas's set-up agent)` for a set-up agent, from the name now of the person who made it (`<name> (set-up agent)` when that person is gone or was never kept). Whether it may post in Chat is `chat` in `permissions` (not there for a new agent); see "Chat" below. `limits.files` is on an ordinary agent's answer only (a set-up agent has none): the most one file may be (`fileBytes`), the files and bytes it may add in a day (`perDay`, `bytesPerDay`) and what it has used today (`usedToday` files, `bytesToday` bytes); see "Adding a file to the Vault". The key `agentFiles` is in `permissions` while its row is ticked.
 
 ### Reading
 
@@ -70,7 +71,7 @@ All of these are `GET` and `POST` routes that exist for modules, with the same a
 | `GET /api/modules/:id/weather` | `scope=space&space=<id>` required, a space of the agent's; the module's own `read` permission (403 when the Agent column's view row for it is off). Answers as it does a member ([Weather](api-modules.md#weather)); `{ configured: false }` means weather is not set up. Counts as one read, and only an ask that reaches an outside service counts against the `weather` limit, on the agent's key. A space the agent is not in, or a closed one, is 404 as for every agent read. |
 | `GET /api/spaces/:id/weather` | `from` and `to` optional (both or neither); a space of the agent's. The weather of the space's own place, found as the agent ([Weather](api-modules.md#weather)): a place the agent may not read is `place: null`. Counts as one read, and only an ask that reaches an outside service counts against the `weather` limit. A space the agent is not in, or a closed one, is 404. |
 | `POST /api/objects/resolve` | Every pointer in `refs` (the first 50 are read) must be into one of its spaces. |
-| `GET /api/spaces/:id/actions` | Lists only the actions an agent may ask for (below). Needs the member role's `chatRead` (403 `your role cannot do that` without it). |
+| `GET /api/spaces/:id/actions` | Lists only the actions an agent may ask for (below). An agent needs no Chat right for it (a person needs `chatRead`). |
 
 A scope of `environment`, `spaces` or `person`, or none, is 403 `An agent can't do that.`. Other modules' data, a person's own data, the environment's, and any space the agent is not in, are out of reach. There is no `PUT`, `DELETE`, Clear, restore or module upload. The one way an agent sends bytes is one file into a space's Vault ("Adding a file to the Vault", below).
 
@@ -78,18 +79,17 @@ A scope of `environment`, `spaces` or `person`, or none, is 403 `An agent can't 
 
 Chat is the one place an agent may read what people wrote and write in the space's own voice. It reaches the public messages of the agent's own spaces and nothing else: not the live stream, not a private message, not deleting, hiding or changing a message, pictures, **Keep**, link previews, commands or `/ai`. Every other chat route answers 403 `An agent can't do that.`, `OPTIONS` included.
 
-**`GET /api/spaces/:id/chat`** (a `HEAD` is a read too). Needs the member role's `chatRead` in the space (403 `your role cannot do that` without it). A space the agent is not in is 404 as everywhere. It works whether **Post in Chat** is on or not.
+**`GET /api/spaces/:id/chat`** (a `HEAD` is a read too). Needs `chatRead` (**Open and read the chat**) in the Agent column and for the agent's person in the space (403 `your role cannot do that` without it). A space the agent is not in is 404 as everywhere. It works whether the agent may post or not.
 
 - `?before=<message id>` gives the messages older than that one. A message id is 12 hex characters; anything else is 400 `before is a message id.`; an id that is not in the space's public messages is 404 `no such message`.
 - The answer is `{ "messages": [...], "more": true | false }`: at most 100 messages, **newest first**, public ones only (an agent has no private message and never reads anyone's). `more` is true when older ones remain; ask again with `before` set to the id of the last message you were given.
 - A message is as a member reads it, with `agent: true` and `onBehalfOf: { key, name }` on an agent's message, and neither on anyone else's. `onBehalfOf` is read from the account each time, so it has the person's name now while `who` stays as posted; a deleted agent's messages still have it, from what each message keeps of whose agent wrote it (the person's name now, or as it was once they are gone too). A shared AI answer keeps only the pointers the agent may open, in its own spaces.
 - Each reply is **one read** in the agent's limits, however many messages it carries. The log line keeps how many messages came back, never their text.
 
-**`POST /api/spaces/:id/chat`** with `{ "text": "..." }` as JSON. Needs the member role's `chat` permission (403 `your role cannot do that` without it) and the owner's **Post in Chat** on. It is a write. It checks, in this order, after the space and the role:
+**`POST /api/spaces/:id/chat`** with `{ "text": "..." }` as JSON. Needs `chat` (**Send chat messages**) in the Agent column, off by default, and for the agent's person in the space (403 `your role cannot do that` without it). It is a write. It checks, in this order, after the space and the role:
 
 | Status | Error | When |
 |---|---|---|
-| 403 | `This agent can't post in Chat.` | **Post in Chat** is off for this agent (the default). |
 | 400 | `An agent sends { text } as JSON.` | There is no JSON body, or it is another type (a form, say). |
 | 400 | `An agent sends { text } and nothing else.` | The body is not an object, or has a field other than `text`. |
 | 400 | `text is the message, as text.` | `text` is not a string. |
@@ -99,7 +99,7 @@ Chat is the one place an agent may read what people wrote and write in the space
 
 It answers `{ "message": { "id", "at", "by", "who", "text", "agent": true, "preview"? } }`: `by` is the agent's key, `who` its display name as typed, and `preview` is the first link's `{ url }` when the text has one (nothing is fetched). The message is an ordinary public message: the space's live streams carry it at once, and nobody is mentioned or notified. `agent: true` is set by the server from the account, never from the name or the request; a person's message, and a guest's (`by: "guest"`), never carry it, whatever a stored file says. A message of an agent that was deleted afterwards keeps its label.
 
-**Turning posting on or off** is the owner's: `PATCH /api/users/:key` with `{ "chatPost": true | false }` (below). Turning it off stops posting and nothing else; reading Chat and asking for changes go on.
+**Turning posting on or off** is the owner's: the `chat` row of the Agent column, one setting for every ordinary agent. There is no switch per agent. Turning it off stops posting and nothing else; reading Chat and asking for changes go on.
 
 **What this opens.** Everything people write in Chat, guests included, can reach whatever reads it for the agent, which is Claude's context. No check on the server closes that: text in a message can try to steer the assistant (a prompt injection). What the server holds is what the agent can then do: its writes go only through the gated routes above (an action a module's own rules allow, or a labelled post), within its limits, and every call is in the log. Make an agent a member only of spaces whose Chat you are happy for it to read.
 
@@ -128,7 +128,7 @@ What is different for an agent:
 | 429 | `The agent has added as many files as it may today.` (with `Retry-After`, to the next UTC midnight) | 20 files, or 200 MB, are used for the day. |
 | 400, 413, 429, 404, 500 | the Vault's own sentence | The type is not taken (an SVG, a web page, a program, Office files), the name and the contents disagree, a PDF holds scripts, a type's size is over, a quota is full, the person's minute or uploads at once are over, or the file could not be kept. The same sentences a person gets. |
 
-It answers 201 `{ "file": { "id", "name", "type", "group", "size", "by", "at", "hasThumb", "uses", ... }, "pointer": { "module": "vault", "kind": "file", "id", "scope": "space", "space" } }`. `pointer` is what a module's action takes (`ref:vault:file`): Documents' `addFile` and the Whiteboard's `addFile` put the file in a document or on a board. `file.by` is the agent's key, so the Vault shows "Claude (agent)" as who added it.
+It answers 201 `{ "file": { "id", "name", "type", "group", "size", "by", "at", "hasThumb", "uses", "visibility", "people"?, "taken"?, "viewable"?, "uncheckedWhy"?, "holdsFiles"? }, "pointer": { "module": "vault", "kind": "file", "id", "scope": "space", "space" } }`. `pointer` is what a module's action takes (`ref:vault:file`): Documents' `addFile` and the Whiteboard's `addFile` put the file in a document or on a board. `file.by` is the agent's key, so the Vault shows the agent's name, such as "Claude (Thomas's agent)", as who added it. The file is the shape of the Vault's own list ([Modules API](api-modules.md), the library routes): `visibility` is there because the agent added the file, and `people` with `visibility: "people"`; `viewable` is `false` only on a PDF kept as download only, with `uncheckedWhy` saying why; `holdsFiles` is `true` on a PDF that has a file inside it. `hasThumb` is `false`, since an agent can't add a thumbnail.
 
 **Log.** The call's line carries `file` (the file's id, 24 hex characters) and `size` (bytes) on a 201, and never the name or the bytes. A refused add is a line with its status. **Undo.** The add is kept in the agents' records as an `added` change whose object is the file (`library: true`), for 7 days. It shows in **What it changed** and an owner, the admin or a moderator who may see the file and may remove other people's files can undo it, which removes the file from the Vault for good ("What it changed and Undo", below).
 
@@ -152,8 +152,7 @@ What an agent may ask for is an action that is `effect: "write"` in its module's
 | 409 | `This server doesn't run uploaded modules' actions for agents.` | An uploaded module, on a server without the network wall. |
 | 409 | `<Module> can't do this for an agent until it is updated.` or `<Module> has no actions that run on the server, so it can't do this for an agent.` | A module whose installed version has no usable server library. |
 | 413 | `That request is too large for <Module> to carry out.` | The input is over 64 KB as JSON. |
-| 403 | the module's own refusal | The agent's member role may not change that module in this space. |
-| 403 | `your role cannot do that` | The member role lacks **Send chat messages** (`chat`) in this space: the action route checks it, so taking it from members stops an agent's requests too. |
+| 403 | the module's own refusal | The agent may not change that module in this space (the Agent column, or its person's rights). |
 | 400, 403 | the module's sentence | `input` fails the action's declared shape (a field missing, an object of the wrong kind). |
 | 429 | `too many requests in a minute, slow down` | The action route's own limit. |
 
@@ -258,7 +257,6 @@ An agent made before agents belonged to a person is dropped the first time this 
 - **`PATCH /api/users/:key`** renames an agent (`displayName`) and turns it off or on with `{ "off": true | false }`. `off` on a person: 400 `Only an agent can be turned off.`; not a boolean: 400 `off is true or false`. A role other than `member`, a password or a change of login: 400 `An agent can't be that.` From a person who is not an owner, `limits` is 403 `Only <owners> and the admin set an agent's limits.` and any other field 403 `You can only rename your agent and turn it off or on.` `onBehalfOf` is 400 `An agent belongs to the person who connected it, and that can't change.`
 - **`PATCH /api/users/:key/spaces/:spaceId`** with `{ "member": true }` adds the person's own agent to a space they are in and may enter; 200 `{ user }`. 403 `You can only add your agent to <spaces> you are in.` (the same for a space that does not exist, except to an owner, who gets 404); 400 `This only adds an agent. Send nothing else with it.`
 - **`DELETE /api/spaces/:id/members/:key`** takes an agent off a space: its person, an owner or the admin (200 `{ user }`), or that space's moderator for an ordinary agent (200 `{ ok: true }`). Anyone else: 404 `no such user`. Taking a **person** off a space, or their leaving it, takes their agents off it too: when the person comes back they add the agent again. A `members` list (`PATCH /api/spaces/:id`, `POST /api/spaces`) sent with an ordinary agent and not its person is kept without the agent. A list also puts no ordinary agent in a space: one that is not in it already is left out, whoever sends it, and the answer's `members` shows who is in. So an older list saved again brings back none that was taken off; only the agent's person adds it, with the route above. The one exception is a new space, which takes the agents of the owner who makes it. A set-up agent is listed as anyone is. (A member taking someone else off answers as it did before: 403 for a person, 404 for an agent, whose existence is not told.)
-- **`PATCH /api/users/:key`** with `{ "chatPost": true | false }` is the agent's **Post in Chat**. It is off for a new agent, and `chatPost` is in `user` (as `publicUser` shows an agent: `agent`, `off`, `chatPost`) and in the answer. On a person: 400 `Only an agent can have that.`; not a boolean: 400 `chatPost is true or false`. Turning it **on** needs agents on, as making a token does: 403 `Agents are off on this server.` or `Agents are off in this <environment word>. Turn on Agents in Manage first.`; turning it off always goes through. It changes posting only.
 - **`POST /api/users/:key/link`** for an agent: 400 `An agent can't be that.` An agent has no personal link, password or two-step sign-in, and can't be an owner, the admin or a space's moderator: each of those answers 400 `An agent can't be that.`
 - **`DELETE /api/users/:key`** deletes the agent and its token or connection, and ends its waiting asks. What it did is not hidden: what it added keeps its `by` key; its changes stay in each space's `agent-review` for their 7 days, still "Claude (Ana's agent)", to be undone by those who could before (its person by the space's route); its Chat messages keep `onBehalfOf`; and `GET /api/users/:key/agent-log` still answers owners and the admin for the 30 days the log is kept. Every other route with its key is 404. What a request of its own that was still waiting then leaves (a comment on an issue, a file that was arriving) is named in the same way. Deleting a person deletes their agents the same way.
 - **A new password or personal link ends the person's agents' ways in.** `password` on `PATCH /api/users/:key`, and `POST` or `DELETE /api/users/:key/link`, sign the person out everywhere, as before, and end every token and connection of their agents, refresh tokens too, and what those had asked for. The agents stay, not connected; the person connects them again. So does a start with a new `ADMIN_PASSWORD`, for the agents of the admin it names (in a hosted install, in every environment), and removing a host admin. A two-step reset does not.
@@ -350,7 +348,7 @@ All arguments are strict: an argument the tool doesn't list is an error. `space`
 | `ask_to_delete` | `space`, `object` (a pointer), `reason?` | `POST /api/spaces/:id/delete-asks` | write; needs **Ask to delete** (`agentDelete`) |
 | `ask_status` | `id` | `GET /api/agent/asks/:id` | read |
 | `read_chat` | `space`, `before?` | `GET /api/spaces/:id/chat` | read |
-| `post_chat` | `space`, `text` | `POST /api/spaces/:id/chat` | write; needs **Post in Chat** |
+| `post_chat` | `space`, `text` | `POST /api/spaces/:id/chat` | write; needs **Send chat messages** in the Agent column |
 | `read_comments` | `space`, `module`, `object?` | `GET /api/spaces/:id/comments` | read; needs `comment` |
 | `reply_comment` | `space`, `module`, `thread`, `text`, `mentions?` | `POST /api/spaces/:id/comments/:threadId` | write; needs `comment` |
 | `resolve_comment` | `space`, `module`, `thread`, `resolved` | `PATCH /api/spaces/:id/comments/:threadId` | write; needs `comment`; only a thread the agent started |

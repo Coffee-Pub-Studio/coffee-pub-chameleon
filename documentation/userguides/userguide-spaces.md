@@ -81,8 +81,7 @@ host admin signed in to an environment on a hosted server), **Install as an app*
 **Sign out**. Manage is not in this menu: owners and the admin have it as the gear button in the top bar, next to **Configuration**. In the narrow layout the top bar has no such button, and **Manage** is in this menu again.
 
 The environment's own pages (the Calendar and the To-do, the map and Places, or every task, gathered across your spaces; older text calls them **Global Calendar**, **Global Map** and **Global To-do**) are not in this menu. They are your places in the left column, under **Today** (see "The left column" below). They are separate from a space's own Calendar, Map and To-do tabs. An owner turns each on under **Left nav** in Manage (see "Left nav" in
-[Manage](userguide-environment-settings.md)), and you can hide one under **Left nav** in your profile. Opened while you are in a space, they open over it and you are marked
-Away on the call until you go back. See [Calendar](userguide-calendar.md) and [Maps](userguide-maps.md).
+[Manage](userguide-environment-settings.md)), and you can hide one under **Left nav** in your profile. Opened while you are in a space, they open over it. If you are on a call, Chameleon asks first, and **Go and be Away** marks you Away until you go back. See [Calendar](userguide-calendar.md) and [Maps](userguide-maps.md).
 
 ### The page heading
 
@@ -235,10 +234,9 @@ link off, or delete it in **Configuration**. Accounts made later are not in it u
 
 A space you are not a member of can still appear on Home: one open to anyone with an account shows a **Join** button, and one you may only ask to enter shows its picture, name and description with **Request access** (see "Who can enter" below).
 
-Going Home from inside a space, with the logo, **Spaces** or the narrow-layout , does not leave the space or the call. You
-stay in the call, set to Away, and the space's card reads **Back to <space>**, which brings the space back as you left it.
+Going Home from inside a space, with the logo, **Spaces** or the phone menu's home, does not leave the space. On a call, Chameleon asks first: **Stay here**, **Go and be Away** or **Leave the call**. The space's card reads **Back to <space>**, which brings the space back as you left it.
 
-Picking another space while you are on a call asks what happens to the call: **Stay here**, **Leave the call** or **Join the call there** (see [The call](userguide-call.md), "Moving to another project while on the call"). Going Home does not ask.
+Picking another space while you are on a call asks what happens to the call: **Stay here**, **Go and be Away**, **Join the call there** or **Leave the call** (see [The call](userguide-call.md), "Moving to another space while on the call").
 
 ### Today
 
