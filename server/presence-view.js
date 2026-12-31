@@ -5,7 +5,8 @@
 // A viewer is one of:
 //   { all: true }                     the access key (OBS, Studio): everything, as before;
 //   { key, owner }                    a signed-in person; `owner` for owners and the admin, who belong to every
-//                                     space and every aside (as `mine` and POST /api/call/join already treat them);
+//                                     space and every aside (as `mine` and POST /api/call/join already treat them) but
+//                                     a private conversation, which is its own people's (Thomas, 2026-12-31);
 //   { guestSpace }                    a guest, by their guest link's space.
 //
 // Where a person is, to a viewer:
@@ -37,9 +38,8 @@ function belongsToAside(viewer, aside) {
   if (!aside) return false;
   if (viewer.all) return true;
   if (viewer.guestSpace) return false;
-  return Boolean(viewer.owner) || (aside.members || []).includes(viewer.key);
+  return (Boolean(viewer.owner) && !aside.private) || (aside.members || []).includes(viewer.key);
 }
-
 
 const NOWHERE = Object.freeze({ space: null, aside: false, asidePrivate: false, elsewhere: false, inCall: false, callSpace: null });
 const ELSEWHERE = Object.freeze({ space: null, aside: false, asidePrivate: false, elsewhere: true, inCall: false, callSpace: null });
@@ -122,6 +122,12 @@ function presenceView(viewer, { users, spaces, asides, online, present, describe
       .map((s) => ({ ...describeSpace(s), mine: belongsToSpace(viewer, s) }))
       .concat(spaces.filter((s) => closedFor(viewer, s)).map((s) => closedView(s, tones))),
     asides: asides.filter((a) => belongsToAside(viewer, a)).map((a) => ({ ...a, mine: true, ...((a.members || []).includes(viewer.key) ? asideView(a.id) : {}) })),
+    // An owner is told a private conversation of others exists and who is in it, for each space it was pulled from, so they can
+    // pull its people back (POST /api/asides/recall; Thomas, 2026-12-31). Not its id, nor anything else of it.
+    ...(viewer.owner ? { privateAsides: asides.map((a) => ({ a, left: asideView(a.id).left || [] }))
+      .filter(({ a, left }) => a.private && a.origin && !((a.members || []).includes(viewer.key) && !left.includes(viewer.key)))
+      .map(({ a, left }) => ({ origin: a.origin, members: (a.members || []).filter((k) => !left.includes(k)) }))
+      .filter((a) => a.members.length) } : {}),
     activeSpace: activeSpaceFor(viewer, activeSpace, find),
   };
 }

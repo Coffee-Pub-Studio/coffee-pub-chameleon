@@ -7,9 +7,13 @@
  * and nobody else's (a third member, the owner, the admin, a moderator, an agent, a guest and the access key are all
  * answered as for an id that does not exist, and none of them is sent a chat event on the live stream); what is not offered
  * there answers the same; leaving, declining and coming back; and that no word or picture of it is in any file.
+ * With a stand-in call service (GitHub #2259): a private call is its own people's (nobody else opens it, joins it, watches
+ * it, kicks or mutes in it, or sends its people out), who left or declined is out of all of it until they open it again,
+ * leaving takes a person off the call on every page and ending an aside ends the call, and invitations have their limits.
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { startServer, client, seedSpace, quiet } from './presence-harness.mjs';
@@ -113,9 +117,10 @@ const ok = (v, what) => { assert.ok(v, what); n += 1; };
   same(privateName({ private: false, others: ['Mia Reyes'], word: 'Aside' }), 'Aside with Mia');
   same(privateName({ private: true, others: [] }), 'Private conversation');
   const w = privateWords(two);
-  same([w.read, w.gone, w.hint], ['Only you and Mia can read this. It is deleted when you both leave.', 'Temporary. Gone when you both leave.', 'Message Mia']);
+  same(privateWords({ private: false, others: ['Mia'] }).read, 'Only you and Mia can read this. It is deleted when you both leave.', 'an ordinary one\'s line is as it was');
+  same([w.read, w.gone, w.hint], ['Only you and Mia can read this. It is deleted when you both leave. A copy you save stays yours.', 'Temporary. Gone when you both leave.', 'Message Mia']);
   const three = privateWords({ private: true, others: ['Mia', 'Sam'] });
-  same([three.read, three.gone, three.hint], ['Only you, Mia and Sam can read this. It is deleted when you all leave.', 'Temporary. Gone when you all leave.', 'Message Mia and Sam']);
+  same([three.read, three.gone, three.hint], ['Only you, Mia and Sam can read this. It is deleted when you all leave. A copy you save stays yours.', 'Temporary. Gone when you all leave.', 'Message Mia and Sam']);
   same(w.onCall({ came: [], left: [], keys: ['mia'] }), 'Mia has been asked. No one is on the call yet.');
   same(w.onCall({ came: ['mia'], left: [], keys: ['mia'] }), 'No one is on the call yet. Be the first to join.');
   same(w.gonePeople({ came: ['mia'], left: ['mia'], keys: ['mia'] }), 'Mia left. This closes when you leave too.');
@@ -126,10 +131,26 @@ const ok = (v, what) => { assert.ok(v, what); n += 1; };
 }
 
 // --- the server -----------------------------------------------------------------------------------------------------
-const server = await startServer('check-private-call', { STREAM_KEY: 'streamkeystreamkey' });
+// A stand-in call service: `asked` is every request that changes a call, [what, call, who].
+const asked = [];
+const standIn = http.createServer((req, res) => {
+  let body = '';
+  req.on('data', (d) => { body += d; });
+  req.on('end', () => {
+    const what = req.url.split('/').pop();
+    const ask = body ? JSON.parse(body) : {};
+    if (!what.startsWith('List')) asked.push([what, ask.room, ...(ask.identity ? [ask.identity] : [])]);
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify(what === 'ListRooms' ? { rooms: [] } : what === 'ListParticipants' ? { participants: [] } : {}));
+  });
+});
+await new Promise((resolve) => standIn.listen(0, '127.0.0.1', resolve));
+const server = await startServer('check-private-call', { LIVEKIT_API_URL: `http://127.0.0.1:${standIn.address().port}` });
 try {
   const { call, openStream } = client(server.port);
-  const { T, keys, link, pass } = await seedSpace(call, () => { n += 1; });
+  const { T, keys, A, link, pass } = await seedSpace(call, () => { n += 1; });
+  await quiet(2600); // the server's own key is written
+  const key = encodeURIComponent(JSON.parse(fs.readFileSync(path.join(server.dir, 'app.json'), 'utf8')).secrets.stream);
   const on = (who) => call('POST', '/api/presence', { who });
   const invite = async (from, to, toKey) => {
     await on(to);
@@ -142,8 +163,6 @@ try {
   const at = `/api/spaces/${id}/chat`;
   const mia = await openStream(`/api/live?space=${id}`, T.member);
   const sam = await openStream(`/api/live?space=${id}`, T.member2);
-  // The owner may still open an aside (as before); its chat is not the owner's.
-  const olive = await openStream(`/api/live?space=${id}`, T.owner);
 
   // The two of them: the whole chat.
   const said = await call('POST', at, { who: T.member, body: { text: `**${secret}** https://example.com/a` } });
@@ -192,7 +211,7 @@ try {
     }
     same((await call('POST', `/api/asides/${id}/leave`, { who, body: {} })).status, who === null ? 401 : who === T.agent ? 403 : 404, `${name} cannot leave it`);
   }
-  for (const [name, q] of [['a guest', `guest=${encodeURIComponent(link)}&pass=${encodeURIComponent(pass)}`], ['the access key', 'key=streamkeystreamkey']]) {
+  for (const [name, q] of [['a guest', `guest=${encodeURIComponent(link)}&pass=${encodeURIComponent(pass)}`], ['the access key', `s=${key}`]]) {
     const r = await call('GET', `${at}?${q}`);
     ok([401, 403, 404].includes(r.status) && !r.text.includes(secret), `${name} is refused (${r.status})`);
   }
@@ -201,8 +220,40 @@ try {
     same((await call(method, url, { who: T.member, body })).status, 404, `not offered here: ${method} ${url}`);
   }
   same((await call('DELETE', `${at}/messages?type=all&scope=everyone`, { who: T.member })).status, 403, 'nor clearing the other\'s');
+  // Its call: as an unknown id too, whoever asks, by any way in; and nobody else ends it for its people.
+  const gone = async (what, make, who) => {
+    const [a, b] = [await make(id, who), await make(nowhere, who)];
+    same([a.status, a.text], [b.status, b.text], `${what} is answered as an unknown id`);
+    ok(a.status >= 400, `${what} is refused (${a.status})`);
+  };
+  const opens = (where, who) => openStream(`/api/live?space=${where}`, who);
+  const says = (where, who) => call('PATCH', `/api/spaces/${where}/presence`, { who, body: { onCall: true } });
+  const joins = (where, who) => call('POST', '/api/call/join', { who, body: { space: where } });
+  const watches = (where, who) => call('POST', '/api/token', { who, body: { role: 'viewer', space: where } });
+  for (const [name, who] of Object.entries(others)) {
+    await gone(`${name}: opening it`, opens, who);
+    await gone(`${name}: saying they are on its call`, says, who);
+    await gone(`${name}: joining its call`, joins, who);
+    await gone(`${name}: watching its call hidden`, watches, who);
+  }
+  await gone('one of its own people: watching its call hidden', watches, T.member);
+  await gone('the access key: watching its call hidden', (where) => call('POST', `/api/token?s=${key}`, { body: { role: 'viewer', space: where } }));
+  same((await call('POST', `/api/token?s=${key}`, { body: { role: 'viewer', space: A } })).status, 200, 'a space\'s call is still watched');
+  for (const [name, who] of [['the owner', T.owner], ['the admin', T.admin], ['a moderator', T.mod]]) {
+    ok((await call('POST', '/api/asides/return', { who, body: {} })).status === 400, `${name} sends nobody back from it`);
+    for (const act of ['kick', 'mute']) same((await call('POST', `/api/users/${keys.member}/${act}`, { who, body: {} })).status, 404, `${name} can't ${act} someone in it`);
+  }
+  const oliveIn = await openStream(`/api/live?space=${A}`, T.owner);
+  same((await call('PATCH', `/api/spaces/${A}/presence`, { who: T.owner, body: { onCall: true } })).status, 200);
+  same((await call('POST', '/api/asides', { who: T.owner, body: { with: [keys.member], private: true } })).status, 404, 'an owner pulls nobody out of it');
+  for (const act of ['kick', 'mute']) same((await call('POST', `/api/users/${keys.member}/${act}`, { who: T.owner, body: {} })).status, 404, `nor can they ${act} from a call of their own`);
   await quiet();
-  same(olive.events.filter((e) => String(e.type).startsWith('chat')), [], 'the owner looking in is sent none of the chat');
+  same([mia, sam].map((s) => s.events.filter((e) => ['aside-return', 'removed', 'call-ended'].includes(e.type)).length), [0, 0], 'and its people heard nothing of it');
+  oliveIn.close();
+  // Its own people get on it, with a token that opens the call for a few minutes only.
+  const ticket = (await joins(id, T.member)).json;
+  const told = JSON.parse(Buffer.from(ticket.token.split('.')[1], 'base64url'));
+  ok(told.video.room === `aside-${id}` && told.exp - Date.now() / 1000 <= 600, 'the token is for this call and short');
   // The commands and the AI, by its own person.
   for (const url of [`/api/spaces/${id}/ai`, `/api/spaces/${id}/modules`]) ok(!(await call('GET', url, { who: T.member })).text.includes(secret), `${url} holds none of it`);
 
@@ -214,20 +265,35 @@ try {
   // Who came and who is gone is told to its own people alone.
   const row = async (who) => ((await call('GET', '/api/presence', { who })).json.asides || []).find((a) => a.id === id);
   same([(await row(T.member)).came.sort(), (await row(T.member)).left], [[keys.member, keys.member2].sort(), []]);
-  same('came' in (await row(T.owner)), false, 'not to an owner, who is only told there is one');
-  same(await row(T.mod), undefined, 'and nobody else is told there is one');
+  for (const who of [T.owner, T.admin, T.mod]) same(await row(who), undefined, 'nobody else is told there is one, an owner neither');
 
-  // One leaves: the other is told, it goes on, and the chat with it.
+  // One leaves: the other is told, it goes on, and the chat with it. They are off its call on every page: Sam is Away on it on Home.
+  const home = await openStream('/api/live', T.member2);
+  same((await call('PATCH', `/api/spaces/${id}/presence`, { who: T.member2, body: { onCall: true, away: true, stream: home.ready.stream } })).status, 200);
+  asked.length = 0;
   const left = await call('POST', `/api/asides/${id}/leave`, { who: T.member2, body: {} });
   same([left.status, left.json], [200, { ended: false }], 'one left: it goes on');
-  const told = await mia.until((e) => e.type === 'aside-left');
-  same([told.spaceId, told.by, told.name, told.declined], [id, keys.member2, 'Sam', false], 'and the other is told');
+  const leftNote = await mia.until((e) => e.type === 'aside-left');
+  same([leftNote.spaceId, leftNote.by, leftNote.name, leftNote.declined], [id, keys.member2, 'Sam', false], 'and the other is told');
   same((await sam.until((e) => e.type === 'removed')).reason, 'left', 'their page still there is ended');
   same((await row(T.member)).left, [keys.member2]);
   same((await call('GET', at, { who: T.member })).json.messages.length, 1, 'the chat goes on');
+  const ended = await home.until((e) => e.type === 'call-ended');
+  same([ended.spaceId, ended.reason], [id, 'left'], 'a page of theirs Away on its call is told');
+  await quiet();
+  same(asked, [['RemoveParticipant', `aside-${id}`, keys.member2]], 'and the call service takes them, and only them, off it');
+  // Out is out, until they open it again: the chat, the call, and saying so from another page.
+  const outOf = async (where, who, stream, name) => {
+    for (const [method, url, body] of requests(where).filter(([m, u]) => m !== 'PATCH' && !/\/(preview|image|keep|private)$/.test(u))) same((await call(method, url, { who, body })).status, 404, `${name}: ${method} ${url}`);
+    same((await joins(where, who)).status, 404, `${name}: joining its call`);
+    same((await call('PATCH', `/api/spaces/${where}/presence`, { who, body: { onCall: true, stream } })).status, 404, `${name}: saying they are on it`);
+  };
+  await outOf(id, T.member2, home.ready.stream, 'someone who left');
+  home.close();
   // They come back while the other is there; the connection drops for a while; it is all still there.
   const again = await openStream(`/api/live?space=${id}`, T.member2);
   same((await row(T.member)).left, [], 'back again');
+  same((await call('GET', at, { who: T.member2 })).status, 200, 'and they read again');
   mia.close();
   await quiet();
   same((await call('GET', at, { who: T.member })).json.messages.length, 1, 'a dropped connection ends nothing');
@@ -241,9 +307,20 @@ try {
 
   // Both gone: the record, the chat and its pictures.
   same((await call('POST', `/api/asides/${id}/leave`, { who: T.member, body: {} })).json, { ended: false }, 'the first leaves');
+  // A slow picture of the second's: begun while it was on, and done after it ended.
+  const slow = new Promise((resolve) => {
+    const req = http.request({ host: '127.0.0.1', port: server.port, method: 'POST', path: `${at}/pictures?file=late.png`, headers: { cookie: `app_session=${T.member2}`, 'content-type': 'image/png', 'content-length': png.length } }, (res) => { res.resume(); resolve(res.statusCode); });
+    req.on('error', () => resolve(0));
+    req.write(png.subarray(0, 20));
+    setTimeout(() => req.end(png.subarray(20)), 700);
+  });
+  await quiet();
+  asked.length = 0;
   same((await call('POST', `/api/asides/${id}/leave`, { who: T.member2, body: {} })).json, { ended: true }, 'and the second: it ended');
+  await quiet(150);
+  ok(asked.some(([what, name]) => what === 'DeleteRoom' && name === `aside-${id}`), 'its call is ended at the call service, by its own name');
+  same(await slow, 404, 'a picture that comes in after the end is not kept');
   again.close();
-  olive.close();
   for (const url of [at, picture]) same((await call('GET', url, { who: T.member })).status, 404, `gone: ${url}`);
   same(await row(T.member), undefined, 'and off the list');
   same(inFiles(), [], 'and in no file');
@@ -255,9 +332,76 @@ try {
   same((await wait.until((e) => e.type === 'aside-left')).declined, true, 'told they can\'t');
   const after = ((await call('GET', '/api/presence', { who: T.member })).json.asides || []).find((a) => a.id === no.id);
   same([after.came, after.left], [[keys.member], [keys.member2]]);
+  await call('POST', `/api/spaces/${no.id}/chat`, { who: T.member, body: { text: 'never mind' } });
+  await outOf(no.id, T.member2, null, 'someone who said no');
   same((await call('POST', `/api/asides/${no.id}/leave`, { who: T.member, body: {} })).json, { ended: true }, 'and it ends when they leave');
   wait.close();
+
+  // An ordinary aside is as it was: an owner may look in and be on its call, and the stream may watch; but only its people
+  // send the others back.
+  const inA = [];
+  for (const who of [T.owner, T.member]) {
+    inA.push(await openStream(`/api/live?space=${A}`, who));
+    same((await call('PATCH', `/api/spaces/${A}/presence`, { who, body: { onCall: true } })).status, 200);
+  }
+  const plain = (await call('POST', '/api/asides', { who: T.owner, body: { with: [keys.member] } })).json.aside.id;
+  const miaPlain = await openStream(`/api/live?space=${plain}`, T.member);
+  const look = await openStream(`/api/live?space=${plain}`, T.admin);
+  same([look.status, (await joins(plain, T.admin)).status], [200, 200], 'the admin looks in, and may join its call');
+  same((await call('POST', `/api/token?s=${key}`, { body: { role: 'viewer', space: plain } })).status, 200, 'the stream may watch it');
+  same((await call('POST', '/api/asides/return', { who: T.admin, body: {} })).status, 400, 'someone looking in sends nobody back');
+  await quiet();
+  same(miaPlain.events.filter((e) => e.type === 'aside-return'), [], 'and nobody was told to go');
+  const olivePlain = await openStream(`/api/live?space=${plain}`, T.owner);
+  same((await call('POST', '/api/asides/return', { who: T.owner, body: {} })).json.space.id, A, 'one of its people does');
+  await miaPlain.until((e) => e.type === 'aside-return');
+  for (const s of [...inA, miaPlain, look, olivePlain]) s.close();
+
+  // Pull participants back: an owner ends a private conversation from the space it came from, told only that it is there and
+  // who is in it. Its people hear it, and whoever has not gone by themselves is out of it, and off its call, soon after.
+  const from = [];
+  for (const who of [T.owner, T.member, T.member2]) {
+    from.push(await openStream(`/api/live?space=${A}`, who));
+    same((await call('PATCH', `/api/spaces/${A}/presence`, { who, body: { onCall: true } })).status, 200);
+  }
+  const hush = (await call('POST', '/api/asides', { who: T.member, body: { with: [keys.member2], private: true } })).json.aside.id;
+  const [miaHush, samHush] = [await openStream(`/api/live?space=${hush}`, T.member), await openStream(`/api/live?space=${hush}`, T.member2)];
+  const seen = (await call('GET', '/api/presence', { who: T.owner }));
+  same([seen.json.privateAsides, seen.text.includes(hush)], [[{ origin: A, members: [keys.member, keys.member2] }], false], 'the owner is told it exists and who is in it, never its id');
+  for (const who of [T.mod, T.member, T.other]) {
+    same('privateAsides' in (await call('GET', '/api/presence', { who })).json, false, 'nobody else is told that');
+    same((await call('POST', '/api/asides/recall', { who, body: {} })).status, 403, 'nor pulls anyone back');
+  }
+  same([(await opens(hush, T.owner)).status, (await joins(hush, T.owner)).status, (await watches(hush, T.owner)).status, (await call('GET', `/api/spaces/${hush}/chat`, { who: T.owner })).status], [404, 404, 404, 404], 'being told of it opens nothing');
+  asked.length = 0;
+  same((await call('POST', '/api/asides/recall', { who: T.owner, body: {} })).json, { recalled: 1 });
+  for (const s of [miaHush, samHush]) await s.until((e) => e.type === 'aside-recall');
+  same((await call('POST', `/api/asides/${hush}/leave`, { who: T.member, body: {} })).json, { ended: false }, 'Mia\'s page goes as the countdown ends');
+  same((await samHush.until((e) => e.type === 'removed', 17000)).reason, 'left', 'Sam\'s did not: the server puts him out');
+  await quiet();
+  same([asked.map(([what, name, who]) => [what, name === `aside-${hush}`, who]).sort(), (await opens(hush, T.member2)).status], [[['DeleteRoom', true, undefined], ['RemoveParticipant', true, keys.member], ['RemoveParticipant', true, keys.member2]].sort(), 404], 'both are off its call at the call service, and it is over');
+  same((await call('GET', '/api/presence', { who: T.owner })).json.privateAsides, [], 'and the owner is told of none');
+  for (const s of [...from, miaHush]) s.close();
+
+  // Invitations: one open between two people, whoever asked, and 20 an hour from one person.
+  const ask = (from, toKey) => call('POST', '/api/asides/invite', { who: from, body: { to: toKey } });
+  await on(T.mod);
+  await on(T.other);
+  const first = await ask(T.mod, keys.other);
+  same(first.status, 200);
+  same([await ask(T.mod, keys.other), await ask(T.other, keys.mod)].map((r) => [r.status, r.json.error]), [[409, 'You have already asked Otto.'], [409, 'Mona has already asked you.']], 'one open invitation a pair');
+  let last = first;
+  for (let i = 1; i < 20; i += 1) {
+    await call('POST', `/api/asides/invite/${last.json.invite.id}/decline`, { who: T.other, body: {} });
+    last = await ask(T.mod, keys.other);
+    assert.equal(last.status, 200, `asking again after a no (${i}): ${last.text}`);
+  }
+  await call('POST', `/api/asides/invite/${last.json.invite.id}/decline`, { who: T.other, body: {} });
+  const over = await ask(T.mod, keys.other);
+  same([over.status, over.json.error], [429, 'You can ask 20 times an hour. Try again later.'], 'and no more than 20 an hour');
+  same((await ask(T.other, keys.mod)).status, 200, 'counted a person');
 } finally {
   await server.stop();
+  standIn.close();
 }
 console.log(`check-private-call: ${n} checks passed`);

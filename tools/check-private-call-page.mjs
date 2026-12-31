@@ -112,7 +112,7 @@ async function main() {
       if (phone) await tabBar('Chat');
       await until(`words('#messages').join().includes('Have you got a minute?')`, 'her message is there');
       expect((await read(`words('#chat [data-module-name]').join()`)) === 'Private chat', at('it is called Private chat'));
-      expect((await read(`words('#chat-private-note').join()`)) === 'Only you and Mia can read this. It is deleted when you both leave.', at('who can read it is said'));
+      expect((await read(`words('#chat-private-note').join()`)) === 'Only you and Mia can read this. It is deleted when you both leave. A copy you save stays yours.', at('who can read it is said'));
       expect((await read(`document.querySelector('#chat-input').placeholder`)) === 'Message Mia', at('the box says Message Mia'));
       expect((await read(`all('#chat-views').length`)) === 0, at('no Assistant to switch to'));
       await read(`(() => { const i = document.querySelector('#chat-input'); i.value = '/ask is a word here'; i.dispatchEvent(new Event('input', { bubbles: true })); return 0; })()`);

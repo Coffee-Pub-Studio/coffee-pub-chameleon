@@ -28,7 +28,7 @@ export function privateWords({ private: priv = true, others = [] } = {}) {
   const list = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] || '');
   return {
     title: priv ? 'Private chat' : 'Chat',
-    read: `${said} can read this. It is deleted when ${both}.`,
+    read: `${said} can read this. It is deleted when ${both}.${priv ? ' A copy you save stays yours.' : ''}`,
     gone: `Temporary. Gone when ${both}.`,
     hint: others.length ? `Message ${who}` : 'Send a message',
     ended: `Your ${priv ? 'private ' : ''}chat${others.length ? ` with ${who}` : ''} ended`,

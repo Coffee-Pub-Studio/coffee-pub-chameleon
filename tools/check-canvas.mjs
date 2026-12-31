@@ -1335,7 +1335,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   // Which moves are pulls: in and out of an aside, never going somewhere myself (an invitation, the dashboard, a pop-out).
   // Pulled from (true), my call moves wherever I am; going back out of an aside moves it only when I am on it there, not Away on another.
   const keepers = [...spaceJs.matchAll(/^.*reconnectTo\(.*\{ keepCall: (?:true|inCall) \}.*$/gm)].length;
-  if (keepers !== 6) fail('public/space.js', `a pull keeps the call: the aside's pull (an owner's, a peer's), following back, the recall's countdown, pullAside and Rejoin call (found ${keepers})`);
+  if (keepers !== 7) fail('public/space.js', `a pull keeps the call: the aside's pull (an owner's, a peer's), following back, the recall's countdown, pullAside and Rejoin call (its own way, and an owner's who only looked in) (found ${keepers})`);
   // Going somewhere myself never joins by itself: the three movers ask moveCallChoice() before they change anything, stop on
   // 'stay', and move with moveToSpace() alone, which joins only on the answer 'join'.
   const bodyOf = (fn) => { const at = spaceJs.indexOf(fn); return at < 0 ? '' : spaceJs.slice(at, spaceJs.indexOf('\n}\n', at)); };

@@ -771,10 +771,29 @@ try {
   const samY = await watch(`/api/live?space=${a2}`, samC);
   await readyOf(samY);
   same((await call('POST', '/api/asides/recall', { cookie: patC })).status, 403, 'recall is the owners\'');
+  same((await call('POST', '/api/asides/recall', { cookie: louC })).status, 403, 'and no other member\'s');
   same((await call('POST', '/api/asides/recall', { cookie: owner })).json, { recalled: 1 }, 'the owner in the Keep recalls');
   for (const s of [patY, samY]) same((await s.until((e) => e.type === 'aside-recall')).spaceId, keep.id, 'aside-recall reaches the conversation\'s members');
   await quiet();
   same([nudges(ownerS, 'aside-recall').length, nudges(patA, 'aside-recall').length, nudges(samS, 'aside-recall').length], [0, 0, 0], 'and nobody outside it');
+  await call('POST', `/api/asides/${a2}/leave`, { cookie: owner }).then((r) => same(r.status, 404, 'the owner is not in it for that'));
+
+  same((await say(samC, keep.id, { onCall: false, stream: samSt })).status, 200); // Sam's page went to the aside: off the Keep's call
+  // A private conversation is its people's: the owner sends nobody out of it (GitHub #2259). An ordinary aside is the owner's too.
+  same((await call('POST', `/api/users/${sam.key}/kick`, { cookie: owner })).json, { error: 'they are not in a space right now' }, 'kicking someone out of a private conversation: as in no space');
+  await quiet();
+  same(nudges(samY, 'removed'), [], 'and Sam stays in it');
+  for (const [who, s] of [[patC, patY], [samC, samY]]) {
+    same((await call('POST', `/api/asides/${a2}/leave`, { cookie: who })).status, 200);
+    same((await s.until((e) => e.type === 'removed')).reason, 'left');
+  }
+  for (const [who, stream] of [[owner, ownerSt], [patC, patASt], [samC, samSt]]) same((await say(who, keep.id, { onCall: true, stream })).status, 200);
+  const both = await pull(owner, { with: [pat.key, sam.key] });
+  same(both.status, 200, both.text);
+  const patZ = await watch(`/api/live?space=${both.json.aside.id}`, patC);
+  await readyOf(patZ);
+  const samZ = await watch(`/api/live?space=${both.json.aside.id}`, samC);
+  await readyOf(samZ);
 
   // The kick: out of the call and the space; the stream ends. A member without Can Kick is refused.
   same((await say(samC, keep.id, { onCall: false, stream: samSt })).status, 200); // Sam's page went to the aside: off the Keep's call
@@ -782,14 +801,15 @@ try {
   same([refusedKick.status, refusedKick.json.error], [403, 'not allowed'], 'a member without Can Kick: 403');
   same((await call('POST', `/api/users/${lou.key}/kick`, { cookie: owner })).json, { error: 'they are not in a space right now' }, 'kicking someone in no space: 404');
   same((await call('POST', `/api/users/${sam.key}/kick`, { cookie: owner })).json, { ok: true }, 'the owner kicks Sam, with no call service');
-  same((await samY.until((e) => e.type === 'removed')).reason, 'kicked', 'Sam\'s stream there gets removed { reason: kicked }');
-  same(await within(samY.ended, 2000), true, 'and ends');
-  same((await patY.until((e) => e.type === 'presence' && !e.people.some((p) => p.key === sam.key))).people.map((p) => p.key), [pat.key], 'Sam is out of it at once, with no grace');
+  same((await samZ.until((e) => e.type === 'removed')).reason, 'kicked', 'Sam\'s stream there gets removed { reason: kicked }');
+  same(await within(samZ.ended, 2000), true, 'and ends');
+  same((await patZ.until((e) => e.type === 'presence' && !e.people.some((p) => p.key === sam.key))).people.map((p) => p.key), [pat.key], 'Sam is out of it at once, with no grace');
   ok(!samS.ended || samS.events.at(-1).type !== 'removed', 'the stream of another space of theirs stays');
   // A kick for someone whose stream is reconnecting comes when it opens again. Pat's aside stream closes, so the Keep's
   // (on the call) is where Pat is; then that one closes too.
+  await quiet(); // what the pull and the kick said in the Keep has come
   const patMark = ownerS.events.length;
-  patY.close();
+  patZ.close();
   await closeSeen(patA, ownerS, pat.key, patMark);
   same((await call('POST', `/api/users/${pat.key}/kick`, { cookie: owner })).json, { ok: true }, 'kicking Pat in the grace');
   const patBack = await watch(K, patC);

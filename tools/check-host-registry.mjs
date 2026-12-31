@@ -1464,7 +1464,28 @@ try {
       assert.equal((await join(beside.json.aside.id)).status, 403, 'an aside\'s call starts under the limit too');
       setCalls({ [`acme.${beside.json.aside.id}`]: ['m1'] });
       assert.equal((await join(beside.json.aside.id)).status, 200, 'and a running one is joined');
+      // One person asking several people in a row starts one call, not one each (GitHub #2259): each ask moves their hold on, so
+      // an earlier one can't be joined too; and once someone has joined, the next ask is refused though the call service
+      // does not show them yet.
       for (const close of leaveLive) close();
+      for (const id of [pulled.json.aside.id, beside.json.aside.id, invited.json.aside.id]) for (const cookie of [owner, patCookie]) await call(server, 'acme', 'POST', `/api/asides/${id}/leave`, { cookie, body: {} });
+      setCalls({});
+      await new Promise((r) => setTimeout(r, 15500)); // every hold above has run out
+      const others = [];
+      for (const login of ['quinn', 'rita', 'saul']) {
+        const key = (await call(server, 'acme', 'POST', '/api/users', { cookie: owner, body: { login, displayName: login, role: 'member', password: 'pat-password-1' } })).json.user.key;
+        const cookie = [].concat((await call(server, 'acme', 'POST', '/api/login', { body: { login, password: 'pat-password-1' } })).headers['set-cookie'] || []).map((c) => c.split(';')[0]).join('; ');
+        await call(server, 'acme', 'POST', '/api/presence', { cookie });
+        others.push({ key, cookie });
+      }
+      const [quinn, rita, saul] = others;
+      const askTo = (to) => call(server, 'acme', 'POST', '/api/asides/invite', { cookie: patCookie, body: { to: to.key } });
+      const accept = (who, asked) => call(server, 'acme', 'POST', '/api/call/join', { cookie: who.cookie, body: { space: asked.json.aside.id } }).then((r) => r.status);
+      const toQuinn = await askTo(quinn);
+      const toRita = await askTo(rita);
+      assert.deepEqual([toQuinn.status, toRita.status], [200, 200], 'asking another instead is allowed: the asker is on neither yet');
+      assert.deepEqual([await accept(rita, toRita), await accept(quinn, toQuinn)], [200, 403], 'one of the two calls can be joined, not both');
+      assert.equal((await askTo(saul)).status, 403, 'and with someone on it, no third is started');
       await server.stop();
       server = null;
     });
