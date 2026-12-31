@@ -13,6 +13,9 @@ import { goToIssueService } from '/issue-service.js';
 import { mountEnrolment, mountDisable } from '/mfa-enrol.js';
 import { createSettingsPlace, pickSegment } from '/settings-place.js';
 import { PLACES_KEY, placeOn, readPlaceChoice } from '/space-nav.js';
+import { mountAgentPage, agentState } from '/agent-page.js';
+import { agentName, showsAsText } from '/agent-name.js';
+import { agentsOn } from '/agents-on.js';
 
 const $ = (id) => document.getElementById(id);
 const editingKey = decodeURIComponent(location.pathname.split('/')[2] || '') || null;
@@ -40,6 +43,7 @@ let conferenceOn = true; // the conference is on in this environment (branding.c
 // The modules with settings of your own, each { id, name, icon }: only modules that are on in this environment (the
 // server lists only those, GET /api/module-settings/person). Each has a tab (#263); the Calendar's is Calendars.
 let personModules = [];
+let clock12 = true; // the environment's clock (branding.clock): an agent's times
 
 // If this page is open as the overlay on top of an active call (same
 // pattern as closeProfileOverlay -- see brand.js/space.js), and it's my own
@@ -1152,11 +1156,18 @@ async function run(fn, statusEl) {
   }
 }
 
+// What a new password or link ends besides the old one (the server's rule, api-agents.md): everywhere they are signed in, and their
+// agents' connections. Said only of someone with agents, who has more to lose than a sign-in; '' for anyone else.
+const signInEnds = () => {
+  if (!(user.agents || []).length) return '';
+  return me && user.key === me.key ? 'You are signed out everywhere. Your agents are disconnected too.' : 'They are signed out everywhere. Their agents are disconnected too.';
+};
 $('account-save').addEventListener('click', () => run(async () => {
   const patch = { displayName: $('e-name').value };
   if (!$('e-login').disabled) patch.login = $('e-login').value; // the admin's sign-in is not changed here
   if (!$('e-role').disabled) patch.role = $('e-role').value;
   const password = $('e-password').value;
+  if (password && signInEnds() && !await confirmDialog({ title: `Change the password of ${user.displayName}?`, message: signInEnds(), action: 'Change', kind: 'destructive' })) return;
   if (password) patch.password = password;
   user = (await api('PATCH', `/api/users/${user.key}`, patch)).user;
   $('e-password').value = '';
@@ -1166,7 +1177,8 @@ $('account-save').addEventListener('click', () => run(async () => {
 }, $('account-status')));
 
 $('account-clear-password').addEventListener('click', () => run(async () => {
-  if (!user.link && !await confirmDialog({ title: `${user.displayName} has no personal link. Remove the password anyway?`, message: 'Without a password they cannot sign in.', action: 'Remove', kind: 'destructive' })) return;
+  if (!user.link && !await confirmDialog({ title: `${user.displayName} has no personal link. Remove the password anyway?`, message: `Without a password they cannot sign in. ${signInEnds()}`, action: 'Remove', kind: 'destructive' })) return;
+  if (user.link && signInEnds() && !await confirmDialog({ title: `Remove the password of ${user.displayName}?`, message: signInEnds(), action: 'Remove', kind: 'destructive' })) return;
   user = (await api('PATCH', `/api/users/${user.key}`, { password: '' })).user;
   render();
   sayField($('account-status'), 'password removed');
@@ -1174,12 +1186,14 @@ $('account-clear-password').addEventListener('click', () => run(async () => {
 
 $('link-copy').addEventListener('click', () => copy(user.link, $('account-status')));
 $('link-new').addEventListener('click', () => run(async () => {
-  if (user.link && !await confirmDialog({ title: 'Regenerate the link?', message: 'The old one stops working.', action: 'Regenerate', kind: 'destructive' })) return;
+  if (user.link && !await confirmDialog({ title: 'Regenerate the link?', message: `The old one stops working. ${signInEnds()}`, action: 'Regenerate', kind: 'destructive' })) return;
+  if (!user.link && signInEnds() && !await confirmDialog({ title: `Create a personal link for ${user.displayName}?`, message: signInEnds(), action: 'Create', kind: 'destructive' })) return;
   user = (await api('POST', `/api/users/${user.key}/link`)).user;
   render();
   sayField($('account-status'), user.link ? 'new link made' : 'link created');
 }, $('account-status')));
 $('link-off').addEventListener('click', () => run(async () => {
+  if (signInEnds() && !await confirmDialog({ title: `Turn off the link of ${user.displayName}?`, message: signInEnds(), action: 'Turn off', kind: 'destructive' })) return;
   user = (await api('DELETE', `/api/users/${user.key}/link`)).user;
   render();
   sayField($('account-status'), 'link turned off');
@@ -1221,7 +1235,7 @@ $('kick-btn').addEventListener('click', () => run(async () => {
   say('kicked');
 }));
 $('delete-btn').addEventListener('click', () => run(async () => {
-  if (!await confirmDialog({ title: `Delete ${user.displayName}?`, message: 'Their images and links go with them.', action: 'Delete', kind: 'final' })) return;
+  if (!await confirmDialog({ title: `Delete ${user.displayName}?`, message: (user.agents || []).length ? 'Their images, links and agents go with them.' : 'Their images and links go with them.', action: 'Delete', kind: 'final' })) return;
   await api('DELETE', `/api/users/${user.key}`);
   location.href = '/admin';
 }));
@@ -1230,7 +1244,7 @@ $('delete-btn').addEventListener('click', () => run(async () => {
 // Each module that is on here and has settings of your own gets a section in the Modules group: the Calendar's are in its
 // Calendars section, any other module's in a section of its own after it, named as this environment shows the module. Its
 // address is the module's id (#research), or module-<id> when that is one of the page's own sections.
-const OWN_TABS = ['account', 'signin', 'look', 'pictures', 'spaces', 'conference', 'calendars'];
+const OWN_TABS = ['account', 'signin', 'look', 'pictures', 'spaces', 'connections', 'conference', 'calendars'];
 const calendarModule = () => personModules.find((m) => m.id === ((feed && feed.module && feed.module.id) || 'calendar')) || null;
 const moduleTabName = (id) => (OWN_TABS.includes(id) ? `module-${id}` : id);
 
@@ -1258,8 +1272,9 @@ function buildModuleTabs() {
 // --- the settings place (plan-settings-cleanup.md, step 5) ----------------------------------------------------------
 // Profile is a settings place (public/settings-place.js): the person's own sections, then the Modules group. Each part's
 // markup is in profile.html (#profile-parts) and moves into its section once, so every element keeps its id and listener.
-// The address names the section: #account, #signin, #look, #pictures, #spaces, #conference, #calendars (with &space=<id>,
-// the Calendar's menu in a space, plan-space-calendars.md decision 10, on that space's row) and a module's id. An address
+// The address names the section: #account, #signin, #look, #pictures, #spaces, #connections (with &agent=<key>, that agent's
+// page), #conference, #calendars (with &space=<id>, the Calendar's menu in a space, plan-space-calendars.md decision 10, on that
+// space's row) and a module's id. An address
 // that names no section shown (an old one, a module that is off, the conference off) opens the first section.
 const SECTIONS = {
   account: { label: 'Account', icon: 'user', lede: () => (editingKey ? 'Their picture, name and role.' : 'Your picture, name and role.') },
@@ -1267,6 +1282,7 @@ const SECTIONS = {
   look: { label: 'Look', icon: 'palette', lede: () => 'The colours you see, and your left nav.' },
   pictures: { label: 'Pictures', icon: 'image', lede: () => (editingKey ? 'What OBS and the call show for them.' : 'What OBS and the call show for you.') },
   spaces: { label: () => word('space', { many: true, cap: true }), icon: 'door-open', lede: () => (editingKey ? `Their role and pictures in each ${word('space')}.` : `Your role and pictures in each ${word('space')}.`) },
+  connections: { label: 'Connections', icon: 'robot', lede: () => `Let your own AI app work in your ${word('space', { many: true })}.` },
   conference: { label: 'Conference', icon: 'video', lede: () => (editingKey ? 'Their call background.' : 'Your mic and camera, wherever you join.') },
   calendars: { label: 'Calendars', icon: 'calendar-days', lede: () => 'Calendars coming in, and addresses going out.' },
 };
@@ -1277,7 +1293,7 @@ const place = createSettingsPlace({
   page: true,
   label: 'Profile',
   groups: [
-    { id: 'own', heading: 'Profile', items: ['account', 'signin', 'look', 'pictures', 'spaces'].map((id) => itemOf(id, { hidden: id === 'look' || id === 'spaces' })) },
+    { id: 'own', heading: 'Profile', items: ['account', 'signin', 'look', 'pictures', 'spaces', 'connections'].map((id) => itemOf(id, { hidden: ['look', 'spaces', 'connections'].includes(id) })) },
     { id: 'modules', heading: '', items: [itemOf('conference', { hidden: true }), itemOf('calendars', { hidden: true })] },
   ],
   onSelect: (id) => onSection(id),
@@ -1303,33 +1319,175 @@ function paintPlaceWords() {
 
 // What showing a section does: the address follows (#calendars&space=<id> keeps its space while Calendars is shown).
 let spaceAsked = null;
+let agentAsked = '';
+let lateAgent = ''; // the agent an address named before Connections could show
 function onSection(id) {
   lateAsk = null; // a section picked (or the fallback) ends the wait for one asked before it could show
   const spaceId = id === 'calendars' ? spaceAsked : null;
   spaceAsked = null;
-  const hash = spaceId ? `#calendars&space=${encodeURIComponent(spaceId)}` : `#${id}`;
+  const agentKey = id === 'connections' ? agentAsked : '';
+  agentAsked = '';
+  const hash = spaceId ? `#calendars&space=${encodeURIComponent(spaceId)}` : agentKey ? agentHash(agentKey) : `#${id}`;
   if (location.hash !== hash) history.replaceState(null, '', hash);
   if (spaceId) {
     const row = $('address-list').querySelector(`[data-space="${CSS.escape(spaceId)}"]`);
     row?.scrollIntoView({ block: 'center' });
     (row?.querySelector('.row button:not([hidden])') || row)?.focus?.();
   }
+  if (id === 'connections') showConnections(agentKey);
+  else leaveConnections();
 }
 function openAddress(hash) {
   const [asked, ...rest] = String(hash || '').split('&');
-  spaceAsked = asked === 'calendars' ? new URLSearchParams(rest.join('&')).get('space') : null;
+  const extra = new URLSearchParams(rest.join('&'));
+  spaceAsked = asked === 'calendars' ? extra.get('space') : null;
+  agentAsked = asked === 'connections' ? extra.get('agent') || '' : '';
   lateAsk = null;
+  const wanted = agentAsked;
   if (!place.select(asked)) {
+    agentAsked = '';
     place.select(place.shownIds()[0]);
+    lateAgent = wanted;
     lateAsk = asked; // a section that shows once its data is in (Look, Calendars, the spaces) opens then, unless one is picked first
   }
 }
 // Shows or hides a section; the one the address asked for before it could show opens as it appears.
 function showSection(id, on) {
   place.setShown(id, on);
-  if (on && lateAsk === id) place.select(id);
+  if (on && lateAsk === id) {
+    if (id === 'connections') agentAsked = lateAgent;
+    place.select(id);
+  }
 }
 window.addEventListener('hashchange', () => openAddress(location.hash.slice(1)));
+
+// --- Connections: your own agents (plan-agent-owners.md, step 5; plan-connect-ai.md, decision 1) ------------------------------------
+// A list of your agents, each a row with its state that opens its page in place (agent-page.js, the piece Manage > Users mounts too),
+// and Add an agent. Your own profile only, and only while agents are on (agents-on.js). #connections&agent=<key> is one agent's page.
+const agentHash = (key) => `#connections&agent=${encodeURIComponent(key)}`;
+let ownAgents = []; // each of user.agents as its own account (GET /api/users/:key), so a row can say how it stands
+let agentPage = null;
+let connectionsAsk = 0;
+const meNow = () => ({ key: user.key, displayName: user.displayName });
+
+async function loadConnections() {
+  if (editingKey) return;
+  if (await agentsOn(api, hasOwnerRights(user))) showSection('connections', true);
+}
+async function readOwnAgents() {
+  const [mine, list] = await Promise.all([api('GET', '/api/me'), api('GET', '/api/spaces')]);
+  user.agents = mine.user.agents || [];
+  spacesById = new Map(list.spaces.map((r) => [r.id, r]));
+  // One that went while the list was read is left out; the rest still show.
+  ownAgents = (await Promise.all(user.agents.map((a) => api('GET', `/api/users/${encodeURIComponent(a.key)}`).then((r) => r.user).catch(() => null)))).filter(Boolean);
+}
+// Where an agent works, in a line: the spaces' names, or why it can't work anywhere.
+function worksText(a) {
+  const at = [...spacesById.values()].filter((r) => Array.isArray(r.members) && r.members.includes(a.key));
+  if (!at.length) return `Not in any ${word('space')} yet.`;
+  if (at.every((r) => r.agentsOff === true)) return "Can't work anywhere now.";
+  return `Works in ${at.map((r) => r.name).join(', ')}`;
+}
+function drawOwnAgents() {
+  $('own-agents').replaceChildren(...ownAgents.map((a) => {
+    const row = document.createElement('a');
+    row.className = 'sdk-row';
+    row.href = agentHash(a.key);
+    row.dataset.ownAgent = a.key;
+    row.innerHTML = '<span class="sdk-row-main"><span class="sdk-row-title"></span><span class="sdk-row-sub"></span></span><span class="sdk-status"></span>';
+    row.querySelector('.sdk-row-title').textContent = agentName(a);
+    row.querySelector('.sdk-row-sub').textContent = worksText(a);
+    const state = agentState(a);
+    const chip = row.querySelector('.sdk-status');
+    chip.textContent = state.text;
+    if (state.tone) chip.dataset.tone = state.tone;
+    return row;
+  }));
+  $('own-agents-empty').hidden = ownAgents.length > 0;
+  $('own-agent-add').textContent = ownAgents.length ? 'Add an agent' : 'Connect an app';
+}
+function openOwnAgent(agent) {
+  if (!agentPage) {
+    agentPage = mountAgentPage({
+      api,
+      say: sayField,
+      spaces: () => [...spacesById.values()].filter((r) => Array.isArray(r.members) && r.members.includes(user.key)),
+      moduleName: (id) => (personModules.find((m) => m.id === id) || {}).name || '',
+      hour12: () => clock12,
+      word,
+      me: meNow,
+      owner: () => hasOwnerRights(user),
+      agentsOf: () => user.agents || [],
+      viewer: 'own',
+      back: { href: '#connections', label: 'Connections' },
+      rolesHref: '/admin#roles',
+      onChanged: (changed) => {
+        ownAgents = ownAgents.map((a) => (a.key === changed.key ? { ...a, ...changed } : a));
+        user.agents = (user.agents || []).map((a) => (a.key === changed.key ? { ...a, name: changed.displayName, off: changed.off === true } : a));
+      },
+      onDeleted: () => { location.hash = '#connections'; },
+    });
+  }
+  $('agents-main').hidden = true;
+  $('agent-page').hidden = false;
+  window.scrollTo(0, 0);
+  agentPage.open(agent);
+}
+function leaveConnections() {
+  connectionsAsk += 1;
+  if (agentPage) agentPage.close();
+}
+async function showConnections(key) {
+  leaveConnections();
+  const asked = connectionsAsk;
+  $('agent-page').hidden = true;
+  $('agents-main').hidden = Boolean(key);
+  showOwnAgentForm(false);
+  sayField($('own-agents-status'), '');
+  try {
+    await readOwnAgents();
+  } catch (err) {
+    if (asked !== connectionsAsk) return;
+    $('agents-main').hidden = false;
+    sayField($('own-agents-status'), failure(err), true);
+    return;
+  }
+  if (asked !== connectionsAsk) return; // another section or agent was opened while this one was read
+  drawOwnAgents();
+  const agent = key ? ownAgents.find((a) => a.key === key) : null;
+  if (agent) { openOwnAgent(agent); return; }
+  $('agents-main').hidden = false;
+  if (key) history.replaceState(null, '', '#connections'); // gone, or not yours: the list
+}
+function showOwnAgentForm(on) {
+  $('own-agent-form').hidden = !on;
+  $('own-agent-add').hidden = on;
+  $('own-agent-add').setAttribute('aria-expanded', String(on));
+  $('own-agent-error').hidden = true;
+  if (on) paintOwnAgentShows();
+}
+const typedAgentName = () => $('own-agent-name').value.trim() || 'Claude';
+function paintOwnAgentShows() {
+  $('own-agent-shows').textContent = showsAsText(typedAgentName(), { person: { key: user.key, name: user.displayName }, taken: (user.agents || []).map((a) => a.name) });
+}
+$('own-agent-name').addEventListener('input', paintOwnAgentShows);
+$('own-agent-add').addEventListener('click', () => { showOwnAgentForm(true); $('own-agent-name').focus(); $('own-agent-name').select(); });
+$('own-agent-cancel').addEventListener('click', () => { showOwnAgentForm(false); $('own-agent-add').focus(); });
+$('own-agent-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  $('own-agent-error').hidden = true;
+  $('own-agent-make').disabled = true;
+  try {
+    const { user: made } = await api('POST', '/api/users', { agent: true, displayName: typedAgentName() });
+    $('own-agent-form').reset();
+    location.hash = agentHash(made.key); // its page, to tick its spaces and connect it
+  } catch (err) { // as many as one person may have, too many this hour, a name that is refused: the server's sentence
+    $('own-agent-error').textContent = failure(err);
+    $('own-agent-error').hidden = false;
+  } finally {
+    $('own-agent-make').disabled = false;
+  }
+});
 
 async function init() {
   renderTopbar();
@@ -1339,6 +1497,7 @@ async function init() {
   renderPageBar({ name: editingKey ? '' : 'Profile', manage: editingKey ? '/admin#users' : '' });
   const branding = await loadBranding();
   environmentName = branding.environmentName || '';
+  clock12 = branding.clock !== '24';
   conferenceOn = branding.conferenceEnabled !== false && branding.callService !== false;
   // The stored value is already clamped server-side (see sanitizeCallPrefs)
   // -- this just keeps the picker from offering an option that would get
@@ -1368,6 +1527,7 @@ async function init() {
   openAddress(location.hash.slice(1));
   loadThemeChoice();
   loadColumnPlaces();
+  loadConnections();
 }
 
 // Your own theme (decision 13): one of the environment's themes, or the environment's own ("" in the list). Own profile only;

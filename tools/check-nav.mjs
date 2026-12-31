@@ -2527,7 +2527,11 @@ test('Set up: a right-zone tool after your picture, before the window controls, 
   for (const bad of ['teal', '', '#fff', '#00796b80', 'red;}', 7]) assert.deepEqual(setupPatch({ tone: '#00796b' }, { tone: bad }), {}, 'anything that is not #rrggbb is never sent');
   assert.equal(tabOfField('tone', setupTabs({ owner: true })), 'details', 'an owner picks it in Basics');
   assert.equal(tabOfField('tone', setupTabs({ moderator: true })), 'layout', 'a moderator, who has no Basics, in Layout');
-  assert.deepEqual([...MODERATOR_FIELDS], ['phases', 'tabs', 'budget', 'closed', 'tone'], 'the server\'s MODERATOR_SPACE_FIELDS');
+  assert.deepEqual([...MODERATOR_FIELDS], ['phases', 'tabs', 'budget', 'closed', 'tone', 'agentsOff'], 'the server\'s MODERATOR_SPACE_FIELDS');
+  assert.deepEqual(setupPatch({ agentsOff: false }, { agentsOff: true }), { agentsOff: true }, 'Let agents work here, off, is sent');
+  assert.deepEqual(setupPatch({}, { agentsOff: false }), {}, 'and is not when it was never off');
+  assert.equal(tabOfField('agentsOff', setupTabs({ owner: true })), 'members', 'an owner has it on People, by who works here');
+  assert.equal(tabOfField('agentsOff', setupTabs({ moderator: true })), 'layout', 'a moderator, who has no People, in Layout');
   const reachable = (tabs) => (t) => tabs.includes(t) || Boolean(moduleOfTab(t));
   for (const f of MODERATOR_FIELDS) assert.ok(reachable(setupTabs({ moderator: true }))(tabOfField(f, setupTabs({ moderator: true }))), `a moderator's field ${f} is in a section they have, or a module's place`);
   for (const f of Object.keys(FIELD_TAB)) assert.ok(reachable(setupTabs({ owner: true }))(tabOfField(f, setupTabs({ owner: true }))), `every field (${f}) is in a section an owner has, or a module's place`);

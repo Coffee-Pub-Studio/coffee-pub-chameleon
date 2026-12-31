@@ -9,12 +9,13 @@
 //   The space's own (the list's first group, headed with the space's name):
 //   details   "Basics": About (the picture, name, description, template, Opens on), Welcome note (Write | Preview, How often), Template and
 //             Launch link (its address and icon)
-//   members   "People": the members, Who can enter (with People can ask to come in), Waiting to come in, Guests can see
+//   members   "People": the members, Agents in this space (who works here, Take off, and Let agents work here), Who can enter (with People can ask to come in), Waiting to come in, Guests can see
 //             costs, then Links (the invite link and the guest link: actions, at once)
 //   phases    "Phases": each phase's start and end, inline, through the rule in public/phases.js (a draft; the phase chip's
 //             sheet is its own surface and still saves as it is set there)
 //   layout    "Layout": Tabs in the bar (each workspace's pin, pinned or not, and its order; the first one shown opens
-//             first), Shared workspaces, and for a moderator the open and close switch (an owner's is in Who can enter)
+//             first), Shared workspaces, and for a moderator the open and close switch (an owner's is in Who can enter) and
+//             Let agents work here (an owner's is on People, with who works here, which a moderator is not told)
 //   tags      "Tags": the space's shared tags (each change at once, so the bar hides here while nothing waits for Save)
 //   ai        "AI": Use AI in this space and What AI may see (an owner's, while AI Assistant is on and set up)
 //   The Modules group (plan-settings-cleanup.md, decision 1 and step 2): one place per module that has settings here, named
@@ -39,7 +40,7 @@
 // What is personal to a workspace (Open for you, Arrange, the layout picker) is not here: it is the menu on a workspace's
 // tab (canvas.js, space.js tabMenuItems), because it changes only this person's own canvas.
 // An owner and the admin see every section; a moderator sees Phases, Layout (with the template it reads), Tags, the module
-// places and You (the server lets a moderator PATCH exactly `phases`, `tabs`, `closed`, `budget` and the
+// places and You (the server lets a moderator PATCH exactly `phases`, `tabs`, `closed`, `budget`, `agentsOff` and the
 // call's settings, and set a space's module settings); a member has no Set up. Phases is left out when the template has
 // none, and AI shows once the environment's AI is known to be on and set up.
 //
@@ -67,6 +68,7 @@ import { loadTemplateChoices, fillSelect, optionList, changeQuestion, NONE } fro
 import { rowsOf, dayWords, plainDays, sameDates, rowIconHtml } from './phase-sheet.js';
 import { isSpaceTone, themeTones, drawSpaceCard, drawSpaceDeck } from './space-card.js';
 import { agentName } from './agent-name.js';
+import { agentsOn } from './agents-on.js';
 import { pinButtonHtml, moveButtonsHtml, isPinned, rememberHtml, wireRemember } from './tab-row.js';
 
 // The name of the Set up button and of the panel's title, for every space word (the panel names the space beside it).
@@ -90,7 +92,7 @@ export const MODERATOR_TABS = Object.freeze(['phases', 'layout', 'tags', ...YOU_
 export const moduleTab = (id) => `module-${id}`;
 export const moduleOfTab = (tab) => (/^module-[a-z0-9_-]+$/i.test(String(tab)) ? String(tab).slice(7) : null);
 // The fields a moderator's PATCH may hold (server/index.js, MODERATOR_SPACE_FIELDS; the call goes in its own PATCH).
-export const MODERATOR_FIELDS = Object.freeze(['phases', 'tabs', 'budget', 'closed', 'tone']);
+export const MODERATOR_FIELDS = Object.freeze(['phases', 'tabs', 'budget', 'closed', 'tone', 'agentsOff']);
 // `phases`: the template has phases; `ownTabs`: the person may keep tabs of their own here (the Manage tabs sheet, drawn in
 // Tabs; Tabs shows without it too, for Remember the last tab I used). AI is drawn
 // for an owner and shown only once the environment's AI is known to be on (the panel hides its row until then).
@@ -119,7 +121,7 @@ export const tabLabelOf = (id) => ({
 // Which section each saved field lives on (the dirty dots, and the section a refusal opens).
 export const FIELD_TAB = Object.freeze({
   name: 'details', description: 'details', welcomeNote: 'details', welcomeShow: 'details', welcomeEvery: 'details', template: 'details', opensOn: 'details', link: 'details', linkIcon: 'details', tone: 'details', image: 'details', imageRemoved: 'details',
-  members: 'members', allowGuests: 'members', entry: 'members', requestAccess: 'members', closed: 'members', guestsSeeHidden: 'members',
+  members: 'members', allowGuests: 'members', entry: 'members', requestAccess: 'members', closed: 'members', guestsSeeHidden: 'members', agentsOff: 'members',
   phases: 'phases',
   tabs: 'layout',
   aiOff: 'ai', aiSees: 'ai',
@@ -132,6 +134,8 @@ export const FIELD_TAB = Object.freeze({
 // `person:<id>`, and a Fixed Workspace switch `fixed:<module>:<key>`: each lives in its module's place.
 // Closing a space is an owner's in Who can enter on People, and a moderator's on Layout (a moderator has no People).
 export const closedTabOf = (tabs) => (tabs.includes('members') ? 'members' : 'layout');
+// Whether agents may work here goes the same way: beside who works here on People, and on Layout for a moderator.
+export const agentsTabOf = closedTabOf;
 // The space's colour is an owner's on Basics, and a moderator's (who has no Basics) on Layout, beside the other things they set.
 export const toneTabOf = (tabs) => (tabs.includes('details') ? 'details' : 'layout');
 
@@ -194,6 +198,7 @@ export function callPatch(before = {}, after = {}) {
 }
 export function tabOfField(f, tabs = null, homes = {}) {
   if (f === 'closed' && tabs) return closedTabOf(tabs);
+  if (f === 'agentsOff' && tabs) return agentsTabOf(tabs);
   if (f === 'tone' && tabs) return toneTabOf(tabs);
   if (homes && homes[f]) return homes[f];
   if (FIELD_TAB[f]) return FIELD_TAB[f];
@@ -220,6 +225,8 @@ export function withEntrySwitch(draft = {}, which, on) {
   return next;
 }
 
+// An ordinary agent, which belongs to a person (plan-agent-owners.md). A set-up agent belongs to nobody and stays a member's row.
+const isOwnedAgent = (u) => u.agent === true && u.kind !== 'setup' && Boolean(u.onBehalfOf);
 const sameSet = (a = [], b = []) => a.length === b.length && a.every((k) => b.includes(k));
 const text = (v) => (typeof v === 'string' ? v.trim() : '');
 // A space's phase dates as stored ({ <phase id>: { start?, end? } }), copied; anything else is none.
@@ -394,6 +401,7 @@ export function setupPatch(before = {}, after = {}, { phaseIds = null } = {}) {
   if (typeof after.allowGuests === 'boolean' && after.allowGuests !== (before.allowGuests !== false)) patch.allowGuests = after.allowGuests;
   if (typeof after.guestsSeeHidden === 'boolean' && after.guestsSeeHidden !== (before.guestsSeeHidden === true)) patch.guestsSeeHidden = after.guestsSeeHidden;
   if (after.phases && typeof after.phases === 'object' && !sameDates(datesFor(after.phases, phaseIds), datesFor(before.phases, phaseIds))) patch.phases = datesFor(after.phases, phaseIds);
+  if (typeof after.agentsOff === 'boolean' && after.agentsOff !== (before.agentsOff === true)) patch.agentsOff = after.agentsOff;
   if (typeof after.aiOff === 'boolean' && after.aiOff !== (before.aiOff === true)) patch.aiOff = after.aiOff;
   // What AI may see: null follows the environment's choice; else the space's own, whole.
   if (after.aiSees !== undefined && !sameAiSees(after.aiSees, before.aiSees)) patch.aiSees = after.aiSees ? fullSees(after.aiSees) : null;
@@ -420,7 +428,7 @@ const PROBLEM_FIELDS = [
   [/welcome note/i, 'welcomeNote'],
   [/template/i, 'template'],
   [/or the Dashboard/i, 'opensOn'],
-  [/budget|currenc/i, 'budget'], [/may see/i, 'aiSees'], [/\bAI\b/, 'aiOff'], [/icon/i, 'linkIcon'], [/colou?r/i, 'tone'], [/publish/i, 'publishCalendar'], [/link/i, 'link'], [/member/i, 'members'], [/guest/i, 'allowGuests'],
+  [/budget|currenc/i, 'budget'], [/may see/i, 'aiSees'], [/\bAI\b/, 'aiOff'], [/agents/i, 'agentsOff'], [/icon/i, 'linkIcon'], [/colou?r/i, 'tone'], [/publish/i, 'publishCalendar'], [/link/i, 'link'], [/member/i, 'members'], [/guest/i, 'allowGuests'],
   [/tabs|order|hide|always shown|listed twice|each layout once|at least one workspace|in the list|old workspace/i, 'tabs'], [/profile/i, 'profile'], [/phase|date|\b(starts?|ends?)\b/i, 'phases'],
 ];
 export function problemField(patch = {}, problem = '') {
@@ -435,7 +443,7 @@ export function problemField(patch = {}, problem = '') {
 // the members ("the players") and the guest link switch, which are role words, and each module's settings by its name.
 const FIELD_WORDS = {
   name: 'the name', description: 'the description', welcomeNote: 'the welcome note', welcomeShow: 'how often the welcome note shows', welcomeEvery: 'how often the welcome note shows', template: 'the template', opensOn: 'what it opens on', profile: 'the faces in the call', link: 'the launch link', linkIcon: 'the link icon', tone: 'the colour',
-  publishCalendar: 'the published calendar', phases: 'the phase dates', aiOff: 'Use AI', aiSees: 'What AI may see',
+  publishCalendar: 'the published calendar', phases: 'the phase dates', aiOff: 'Use AI', agentsOff: 'Let agents work here', aiSees: 'What AI may see',
   tabs: 'the tabs in the bar', call: 'the call settings', image: 'the picture', imageRemoved: 'the picture', budget: 'the budget',
 };
 export function setupSaidWords({ saved = [], failed = null, problem = '' } = {}, { setUp = 'Set up', words = {} } = {}) {
@@ -478,6 +486,7 @@ function beforeOf(space = {}) {
     tabs: tabsWhole(space.tabs),
     phases: datesCopy(space.phases),
     aiOff: space.aiOff === true,
+    agentsOff: space.agentsOff === true,
     aiSees: space.aiSees && typeof space.aiSees === 'object' ? fullSees(space.aiSees) : null,
     budget: budgetText(space.budget),
     call: callOf(space.call), // the space's own; null for a key means the template's
@@ -662,13 +671,20 @@ export function createSpaceSetup(deps) {
   // The call's own body now, or {} (nothing changed, or the section is not here for this space).
   const callPatchNow = () => (state && callAsked() && state.callIn ? callPatch(state.before, state.draft) : {});
 
-  // People: the members, Who can enter, Waiting to come in (an owner's), what guests see, and the links (actions, at once).
+  // Agents in this space (plan-agent-owners.md, step 6): Let agents work here (stored as agentsOff, shown inverted; saved with Save)
+  // and, for an owner, the ordinary agents that work here, each with Take off (at once). Hidden until agents are known to be on here.
+  const agentsGroupHtml = () => groupHtml('agents', `Agents in this ${esc(spaceWord())}`, `${switchRow('setup-agents-on', 'Let agents work here', "Off stops every agent here; they keep their places.")}
+        ${state.owner ? '<div id="setup-agents"></div><p class="setup-links-status" id="setup-agents-status" role="status" aria-live="polite"></p>' : ''}
+        ${hintHtml('People add their own agents, from their Profile.')}`, { hidden: true });
+
+  // People: the members, Agents in this space, Who can enter, Waiting to come in (an owner's), what guests see, and the links (actions, at once).
   function membersTabHtml() {
     const { space } = state;
     const guests = word('guest', { many: true, cap: true });
     const guestsMany = word('guest', { many: true });
     const parts = [];
     parts.push(groupHtml('members', esc(membersWord(true)), '<div class="setup-members" id="setup-members" role="group" aria-labelledby="setup-members-heading"></div>', { titleId: 'setup-members-heading' }));
+    parts.push(agentsGroupHtml());
     if (state.owner) {
       parts.push(groupHtml('entry', 'Who can enter', `<div class="setup-switches" id="setup-entry" role="group" aria-labelledby="setup-entry-heading">
           ${switchRow('setup-open', '<span id="setup-open-label"></span>')}
@@ -788,6 +804,7 @@ export function createSpaceSetup(deps) {
     if (!state.owner) parts.unshift(groupHtml('template-seen', 'Template', `<p id="setup-template-seen"></p>${hintHtml(`Only the ${esc(word('owner'))} can change it.`)}`, { hidden: true }));
     if (!state.owner) {
       parts.push(groupHtml('open', 'Who can enter', `${switchRow('setup-open', '<span id="setup-open-label"></span>', `Off closes the ${esc(spaceWord())} while you set it up.`)}${hintHtml(`Closed: only ${esc(word('owner', { many: true }))}, ${esc(word('moderator', { many: true }))} and the ${esc(word('admin'))} can enter.`, 'setup-closed-note', { hidden: true })}`, { titleId: 'setup-open-heading' }));
+      parts.push(agentsGroupHtml());
     }
     return parts.join('');
   }
@@ -1246,6 +1263,7 @@ export function createSpaceSetup(deps) {
     paintMembers();
     paintGuestLink();
     if (q('#setup-layout-rows')) paintLayouts();
+    paintAgents();
     const ai = q('#setup-ai-off');
     if (ai) ai.checked = !draft.aiOff; // the stored flag is 'off'; the switch says 'Use AI'
     paintAiSees();
@@ -1400,14 +1418,75 @@ export function createSpaceSetup(deps) {
     refresh();
   }
 
-  // The members: a switch for each account, its picture and name; on while it is in the draft.
+  // The members: a switch for each account, its picture and name; on while it is in the draft. An ordinary agent has no row: it is its
+  // person's, and shows under Agents in this space.
   function paintMembers() {
     const list = q('#setup-members');
     if (!list) return;
     const chosen = new Set(state.draft.members);
     if (!state.users) { list.innerHTML = '<span class="sdk-hint">Loading…</span>'; return; }
-    list.innerHTML = state.users.map((u) => `<label class="sdk-choice-row setup-member"><img class="setup-member-face" alt="" src="/img/${encodeURIComponent(u.key)}/profile"><span class="sdk-choice-text"><span class="sdk-choice-label">${esc(u.agent === true ? agentName(u) : u.displayName || u.key)}</span></span><input type="checkbox" class="sdk-switch" role="switch" data-member="${esc(u.key)}"${chosen.has(u.key) ? ' checked' : ''}></label>`).join('');
+    list.innerHTML = state.users.filter((u) => !isOwnedAgent(u)).map((u) => `<label class="sdk-choice-row setup-member"><img class="setup-member-face" alt="" src="/img/${encodeURIComponent(u.key)}/profile"><span class="sdk-choice-text"><span class="sdk-choice-label">${esc(u.agent === true ? agentName(u) : u.displayName || u.key)}</span></span><input type="checkbox" class="sdk-switch" role="switch" data-member="${esc(u.key)}"${chosen.has(u.key) ? ' checked' : ''}></label>`).join('');
     wireSwitchList(list);
+  }
+
+  // Agents in this space: the switch from the draft, then who works here, from the owner's list of accounts and the space's members.
+  function paintAgents() {
+    const on = q('#setup-agents-on');
+    if (!on) return;
+    on.checked = !state.draft.agentsOff;
+    const here = (state.users || []).filter((u) => isOwnedAgent(u) && state.before.members.includes(u.key));
+    // Not offered where agents are off, unless there is something here to see or undo.
+    q('[data-section="agents"]').hidden = !(state.agentsOn || here.length || state.before.agentsOff);
+    const box = q('#setup-agents');
+    if (!box) return;
+    const make = (tag, cls, words) => { const n = doc.createElement(tag); if (cls) n.className = cls; if (words !== undefined) n.textContent = words; return n; };
+    if (!here.length) { box.replaceChildren(make('p', 'sdk-empty-line', state.users ? 'No agents work here.' : 'Loading\u2026')); return; }
+    const ul = make('ul', 'setup-waiting');
+    for (const a of here) {
+      const label = agentName(a);
+      const li = make('li', 'setup-waiting-row');
+      li.dataset.agent = a.key;
+      const who = make('span', 'setup-waiting-who');
+      who.append(make('strong', '', label));
+      const why = state.before.agentsOff ? 'Off here for now' : a.off === true ? 'Turned off' : '';
+      if (why) who.append(make('span', 'sdk-hint', why));
+      const actions = make('span', 'setup-waiting-actions');
+      const button = make('button', 'btn btn-small', 'Take off');
+      button.type = 'button';
+      button.setAttribute('aria-label', `Take ${label} off`);
+      button.addEventListener('click', () => takeAgentOff(a, label));
+      actions.append(button);
+      li.append(who, actions);
+      ul.append(li);
+    }
+    box.replaceChildren(ul);
+  }
+  // Take off happens at once, apart from Save, so it leaves the draft and what was alike: a later Save doesn't put it back.
+  async function takeAgentOff(a, label) {
+    const { space } = state;
+    const taken = await confirmDialog({
+      title: `Take ${label} off?`,
+      message: `It stops working in this ${spaceWord()} at once. Only ${a.onBehalfOf.name} can add it again.`,
+      action: 'Take off',
+      kind: 'destructive',
+      run: () => api('DELETE', `/api/spaces/${encodeURIComponent(space.id)}/members/${encodeURIComponent(a.key)}`), // a refusal is read in the dialog
+    });
+    if (!taken || !state || state.space.id !== space.id) return;
+    const without = (list) => (Array.isArray(list) ? list.filter((k) => k !== a.key) : list);
+    state.draft.members = without(state.draft.members);
+    state.before.members = without(state.before.members);
+    state.space = { ...state.space, members: without(state.space.members) };
+    paintAgents();
+    q('#setup-agents-status').textContent = `${label} no longer works here.`;
+    q('#setup-agents-on').focus();
+    refresh();
+  }
+  // Whether the group shows at all: agents on for this environment (agents-on.js).
+  async function loadAgentsOn(space) {
+    const on = await agentsOn(api, state.owner);
+    if (!state || state.space.id !== space.id) return;
+    state.agentsOn = on;
+    paintAgents();
   }
 
   // The four switches of Who can enter from the draft (entrySwitches). Closed for set up dims the other three, which keep
@@ -1949,7 +2028,9 @@ export function createSpaceSetup(deps) {
     const members = q('#setup-members');
     if (members) members.addEventListener('change', (event) => {
       if (event.target.type !== 'checkbox') return;
-      state.draft.members = [...members.querySelectorAll('input:checked')].map((i) => i.dataset.member);
+      // Save sends the whole list, so the agents, which have no row, stay in it (the server drops one whose person is taken off).
+      const agents = (state.users || []).filter((u) => isOwnedAgent(u) && state.draft.members.includes(u.key)).map((u) => u.key);
+      state.draft.members = [...[...members.querySelectorAll('input:checked')].map((i) => i.dataset.member), ...agents];
     });
 
     const tones = q('#setup-tone');
@@ -2030,6 +2111,8 @@ export function createSpaceSetup(deps) {
     if (reset) reset.addEventListener('click', () => resetTabs());
     const ai = q('#setup-ai-off');
     if (ai) ai.addEventListener('change', () => { state.draft.aiOff = !ai.checked; });
+    const agents = q('#setup-agents-on');
+    if (agents) agents.addEventListener('change', () => { state.draft.agentsOff = !agents.checked; });
     wireAiSees();
     wireCall();
     const content = q('#setup-content-layout');
@@ -2099,7 +2182,7 @@ export function createSpaceSetup(deps) {
     paintCall();
   }
   // A moderator's own answer for the space ({ id, phases, budget }) holds the stored budget and
-  // nothing else of the record, so only the budget is taken from it; the module list they may use is loadOptions'.
+  // nothing else of the record, so only the budget (and whether agents may work here) is taken from it; the module list they may use is loadOptions'.
   async function loadModeratorParts(space) {
     let lookCall = null;
     const record = await api('GET', `/api/spaces/${encodeURIComponent(space.id)}`).then((r) => { lookCall = r.look && r.look.call ? r.look.call : null; return r.space; }).catch(() => null);
@@ -2110,6 +2193,9 @@ export function createSpaceSetup(deps) {
     if (!state || state.space.id !== space.id) return;
     const fresh = budgetText(record.budget);
     if (sameValue(state.draft.budget, state.before.budget)) { state.draft.budget = { ...fresh }; state.before.budget = fresh; }
+    const refuses = record.agentsOff === true;
+    if (state.draft.agentsOff === state.before.agentsOff) state.draft.agentsOff = refuses;
+    state.before.agentsOff = refuses;
     if (q('#setup-budget-currency')) state.currencies = await api('GET', '/api/currencies').then((r) => r.currencies || null).catch(() => null);
     if (!state || state.space.id !== space.id) return;
     state.ownerPartsIn = true;
@@ -2352,7 +2438,7 @@ export function createSpaceSetup(deps) {
       space, tabs, tab: null, opts, owner: Boolean(opts.owner), before, draft: copyOf(before),
       options: { modules: [], builtin: [] }, layouts: { read: false, system: [], shared: [], canSetDefault: true }, templateOpens: new Map(), remember: null,
       image: { file: null, url: '', remove: false }, links: { guestToken: space.guestToken || null, allowGuests: space.allowGuests !== false },
-      users: null, saving: false, rule, phaseList, measure: opts.measure || 'dates', today: opts.today || null, installed: null, fixedRows: [], fixedDraft: {},
+      users: null, agentsOn: false, saving: false, rule, phaseList, measure: opts.measure || 'dates', today: opts.today || null, installed: null, fixedRows: [], fixedDraft: {},
       // The module places: their names by module id; each module's draft answer (module-settings.js) for the space's settings
       // and the person's own; where the budget and the published calendar were put (tabOfField's `homes`); the
       // environment's module settings (an owner's, for the links one level up); the address's ask, until a section is picked.
@@ -2378,6 +2464,7 @@ export function createSpaceSetup(deps) {
     state.optionsIn = loadOptions().then(() => { if (state && state.space.id === space.id) { if (q('#setup-layout-rows')) paintLayouts(); paintFixed(); paintBudgetSection(); refresh(); } });
     if (state.owner) { loadOwnerParts(space); loadEnvironmentSettings(space); }
     else if (opts.moderator) loadModeratorParts(space);
+    if (state.owner || opts.moderator) loadAgentsOn(space);
     loadModuleSettings(space);
     if (state.tabs.includes('tags')) loadTags(space);
     return true;
@@ -2429,7 +2516,7 @@ export function createSpaceSetup(deps) {
     name: '#setup-name', description: '#setup-description', welcomeNote: '#setup-welcome', welcomeShow: '#setup-welcome-how [aria-checked="true"]', welcomeEvery: '#setup-welcome-every', template: '#setup-template', opensOn: '#setup-opens-on', profile: '#setup-profile', link: '#setup-link', linkIcon: '#setup-link-icon [aria-checked="true"]', tone: '.setup-tone-field .sdk-picker',
     publishCalendar: '#setup-publish-calendar', members: '#setup-members input', allowGuests: '#setup-allow-guests', entry: '#setup-entry-accounts', closed: '#setup-open', requestAccess: '#setup-request-access', budget: '#setup-budget-amount',
     tabs: '#setup-layout-rows [data-layout-show]:not(:disabled)', image: '.setup-picture-pick input', imageRemoved: '.setup-picture-pick input',
-    phases: '#setup-phase-list input:not(:disabled)', aiOff: '#setup-ai-off', aiSees: '#setup-ai-sees-follow', call: '#setup-call-join',
+    phases: '#setup-phase-list input:not(:disabled)', aiOff: '#setup-ai-off', agentsOff: '#setup-agents-on', aiSees: '#setup-ai-sees-follow', call: '#setup-call-join',
   };
   // The fields in this environment's words: the members, the guest link switch, and each module's settings by its name.
   function fieldWords() {
