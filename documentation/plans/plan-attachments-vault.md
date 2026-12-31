@@ -590,6 +590,8 @@ Thomas decided these on 2026-10-30, answering the open questions. Numbers contin
 9. **Types and limits as in section 1.** 25 MB pictures, 200 MB audio, 2 GB video, 100 MB PDF, 1 MB Markdown. The PDF
    active-content refusal is on, as decision 16 sets it and decision 18 refines it. `.mov` is accepted as `video/quicktime`, with a note that some browsers can't play it.
    HEIC is refused with "Save it as a JPEG."
+   **Amended by [plan-vault-large-pdf](plan-vault-large-pdf.md), 2026-12-31:** the PDF limits and the embedded-file
+   refusal change there; see its decisions 1 to 4.
 10. **Metadata is the choice of the person adding files**, not a fixed rule. Under Add files, an option **Remove where it
     was taken** for pictures and a plain notice for video (section 10, "Adding").
 11. **Thumbnails** for pictures and video, made in the page; none for PDF.
@@ -609,6 +611,8 @@ Thomas decided these on 2026-10-30, answering the open questions. Numbers contin
     builder reads `/ObjStm` with a limit of 16 MB per stream and a cap on the number of streams; a file whose stream
     can't be read within the limit is refused in plain words. This replaces the earlier list of refused names.
     Decision 18 changes the last part: a file the scanner cannot judge is kept as download only, not refused.
+    **Amended by [plan-vault-large-pdf](plan-vault-large-pdf.md), 2026-12-31:** a PDF with a file inside it is no
+    longer refused for that; it opens if nothing else is wrong and the inner file is never opened.
 17. **Hosted servers (2026-10-31).** A brief overshoot of the server-wide total is accepted. Uploads still arriving in
     other environments don't count against it, and the total is checked again as each file finishes (413).
 
