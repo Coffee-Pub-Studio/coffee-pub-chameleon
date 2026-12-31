@@ -2490,8 +2490,8 @@ test('Set up: a right-zone tool after your picture, before the window controls, 
   assert.deepEqual(setupTabs({ owner: true }), [...OWN_TABS, ...YOU_TABS], 'an owner and the admin: every section');
   assert.deepEqual(setupTabs({ owner: true, moderator: true }), setupTabs({ owner: true }), 'an owner who is also ticked moderator sees everything');
   assert.deepEqual(setupTabs({ moderator: true }), ['phases', 'layout', 'tags', ...YOU_TABS], 'what the server lets a moderator PATCH (phases, tabs, closed, budget, the call), the tags; the module settings are the module places');
-  assert.deepEqual(setupTabs({ owner: true, phases: false }), ['details', 'members', 'layout', 'tags', 'ai', ...YOU_TABS], 'no phases in the template: no Phases');
-  assert.deepEqual(setupTabs({ moderator: true, phases: false }), ['layout', 'tags', ...YOU_TABS]);
+  assert.deepEqual(setupTabs({ owner: true, phases: false }), [...OWN_TABS, ...YOU_TABS], 'no phases in the template: Phases stays, for the space to add its own (plan-space-phases.md, step 4)');
+  assert.deepEqual(setupTabs({ moderator: true, phases: false }), ['phases', 'layout', 'tags', ...YOU_TABS]);
   assert.deepEqual(setupTabs({ owner: true, ownTabs: false }), [...OWN_TABS, ...YOU_TABS], 'no Manage tabs sheet: Tabs stays, for Remember the last tab I used (decision 13)');
   assert.deepEqual(setupTabs({}), [], 'a member (and a guest) has no panel');
   assert.deepEqual(setupTabs({ owner: true, show: true }), setupTabs({ owner: true }), 'no section of personal controls (the old `show`): it is the Layout menu now');
@@ -2527,7 +2527,7 @@ test('Set up: a right-zone tool after your picture, before the window controls, 
   for (const bad of ['teal', '', '#fff', '#00796b80', 'red;}', 7]) assert.deepEqual(setupPatch({ tone: '#00796b' }, { tone: bad }), {}, 'anything that is not #rrggbb is never sent');
   assert.equal(tabOfField('tone', setupTabs({ owner: true })), 'details', 'an owner picks it in Basics');
   assert.equal(tabOfField('tone', setupTabs({ moderator: true })), 'layout', 'a moderator, who has no Basics, in Layout');
-  assert.deepEqual([...MODERATOR_FIELDS], ['phases', 'tabs', 'budget', 'closed', 'tone'], 'the server\'s MODERATOR_SPACE_FIELDS');
+  assert.deepEqual([...MODERATOR_FIELDS], ['phases', 'phaseSet', 'phasesOff', 'tabs', 'budget', 'closed', 'tone'], 'the server\'s MODERATOR_SPACE_FIELDS');
   const reachable = (tabs) => (t) => tabs.includes(t) || Boolean(moduleOfTab(t));
   for (const f of MODERATOR_FIELDS) assert.ok(reachable(setupTabs({ moderator: true }))(tabOfField(f, setupTabs({ moderator: true }))), `a moderator's field ${f} is in a section they have, or a module's place`);
   for (const f of Object.keys(FIELD_TAB)) assert.ok(reachable(setupTabs({ owner: true }))(tabOfField(f, setupTabs({ owner: true }))), `every field (${f}) is in a section an owner has, or a module's place`);
@@ -2540,7 +2540,7 @@ test('Set up: a right-zone tool after your picture, before the window controls, 
   assert.equal(pickTab(owner, '#show'), 'details', 'the old #show is no section: the first, no alias');
   assert.equal(pickTab(owner, '#space'), 'details', 'nor the old #space');
   assert.equal(pickTab(owner, '#call'), 'details', 'nor the old #call: the call is in Conference\'s place');
-  assert.equal(pickTab(setupTabs({ owner: true, phases: false }), '#phases'), 'details', 'a section left out: the first');
+  assert.equal(pickTab(setupTabs({ moderator: true }), '#ai'), 'phases', 'a section left out: the first');
   assert.equal(pickTab(owner, '#join=abcd'), 'details', 'an unknown fragment: the first, never an error');
   assert.equal(pickTab(owner, ''), 'details');
   assert.equal(pickTab(setupTabs({ moderator: true }), '#members'), 'phases', 'a section the person may not see: their first');
@@ -2624,7 +2624,7 @@ test('Set up: a right-zone tool after your picture, before the window controls, 
   for (const id of ['setup-picture-file', 'setup-name', 'setup-description', 'setup-template', 'setup-welcome', 'setup-link', 'setup-link-icon']) assert.match(detailsTab, idRe(id), `#${id} is in Basics`);
   assert.match(detailsTab, /segmentedHtml\(\{ id: 'setup-welcome-how', labelledBy: 'setup-welcome-how-label', choices: WELCOME_HOW \}\)/, 'How often is the segmented switch');
   assert.ok(!/setup-profile|setup-publish-calendar/.test(detailsTab), 'Faces and the calendar switch are not in Basics');
-  const membersTab = setup.slice(setup.indexOf('  function membersTabHtml() {'), setup.indexOf('  // Phases (plan-setup-panel.md, step 4)'));
+  const membersTab = setup.slice(setup.indexOf('  function membersTabHtml() {'), setup.indexOf('  // Phases (plan-setup-panel.md, step 4;'));
   for (const id of ['setup-members', 'setup-entry', 'setup-request-access', 'setup-waiting', 'setup-guests-see-hidden', 'setup-make-invite', 'setup-guest-link-value']) assert.match(membersTab, idRe(id), `#${id} is in People`);
   const layoutTab = setup.slice(setup.indexOf('  function layoutTabHtml() {'), setup.indexOf('  // AI (an owner\'s'));
   assert.match(layoutTab, /const parts = \[layoutsSectionHtml\(\), sharedSectionHtml\(\)\];/, 'Layout: Tabs in the bar, then Shared workspaces (Copy one of mine)');
@@ -2646,7 +2646,9 @@ test('Set up: a right-zone tool after your picture, before the window controls, 
   assert.ok(!/conference character/i.test(setup), 'the panel never says "conference character"');
   assert.ok(!/switchRowHtml\([^)]*'module'\)|data-module-switch|\{ spaces \}/.test(setup), 'no module switches: availability per space was removed (an enabled module is on in every space)');
   // Phases inline (step 4): the sheet's rows, every edit through the rule, a draft in the one PATCH.
-  for (const id of ['setup-phase-list', 'setup-phase-first', 'setup-phase-first-day', 'setup-phase-first-go', 'setup-phases-status', 'setup-layouts-keep', 'setup-ai-off', 'setup-parked']) {
+  assert.match(setup, /listId: 'setup-phase-list'/, 'the panel has #setup-phase-list, drawn by the shared editor (public/phase-set.js)');
+  assert.match(fs.readFileSync(path.join(ROOT, 'public/phase-set.js'), 'utf8'), /<ol class="sdk-phase-set-list"\$\{listId \? ` id="\$\{esc\(listId\)\}"` : ''\}/);
+  for (const id of ['setup-phase-first', 'setup-phase-first-day', 'setup-phase-first-go', 'setup-phases-status', 'setup-layouts-keep', 'setup-ai-off', 'setup-parked']) {
     assert.match(setup, idRe(id), `the panel has #${id}`);
   }
   assert.match(setup, /state\.rule\.setPhaseDate\(state\.phaseList, state\.draft\.phases, id, edge, day, \{ created \}\)/);
@@ -2655,12 +2657,12 @@ test('Set up: a right-zone tool after your picture, before the window controls, 
   assert.match(setup, /state\.rule\.addDatesFor\(state\.phaseList, state\.draft\.phases, id,/);
   assert.match(setup, /const rows = rowsOf\(bands, \{ rule: R \}\);/, 'the sheet\'s rows');
   assert.match(setup, /state\.draft\.phases = answer\.dates;/, 'an edit kept is the draft, sent by Save');
-  assert.match(space, /phases: templatePhases, \/\/ drawn inline/);
+  assert.match(space, /rule: phaseRule\(\), \/\/ the Phases section reads the space's own set itself/);
   assert.match(space, /phaseChip\.addEventListener\('click', \(\) => openPhaseSheetFrom\(phaseChip\)\);/, 'the chip\'s sheet is unchanged');
   // No Opens with line and no Stop using it (plan-shared-workspaces.md, step 3).
   assert.ok(!/Opens with the layout|function stopUsingLayout\(/.test(setup), 'no Opens with line');
   // AI (step 5): Use AI in this space (an owner's space field) and What AI may see, shown only while AI is on and set up.
-  assert.ok(!/dropTab/.test(setup), 'no section is dropped but Phases');
+  assert.ok(!/dropTab/.test(setup), 'no section is dropped');
   assert.match(setup, /const aiOn = Boolean\(ai\) && ai\.moduleOn !== false && Boolean\(ai\.active\) && ai\.active\.provider !== 'none';/, 'AI only while the AI Assistant module is on and set up');
   assert.match(setup, /if \(aiSection\) aiSection\.hidden = !aiOn;\n\s*const seesSection = q\('\[data-section="ai-sees"\]'\);\n\s*if \(seesSection\) seesSection\.hidden = !aiOn;/, 'Use AI and What AI may see hide together');
   assert.match(setup, /state\.place\.setShown\('ai', aiOn\);/, 'and so does the AI row in the list');

@@ -88,7 +88,7 @@ await test('An environment\'s switch says what is true: the words change, the sp
   assert.doesNotMatch(asked.message, /turns? (off|on)/);
   assert.match(C.changeQuestion('', word).title, /the environment's template\?$/);
   const setup = read('public/space-setup.js');
-  assert.match(setup, /changeQuestion\([^)]*, word\)\)/, 'Set up asks the plain question');
+  assert.match(setup, /changeQuestion\([^)]*, word, \{ own: ownPhases\(\) \}\)\)/, 'Set up asks the plain question');
   // The picker has no "same as" choice: it starts on a template, or on "Pick a template" when the space has none to read.
   assert.deepEqual(C.optionList({ choices: [{ id: 'a', name: 'A' }] }, 'a').map((o) => o.value), ['a']);
   assert.deepEqual(C.optionList({ choices: [{ id: 'a', name: 'A' }] }, '').map((o) => o.label), ['Pick a template', 'A']);

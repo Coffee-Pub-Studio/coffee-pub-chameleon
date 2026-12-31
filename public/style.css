@@ -10043,8 +10043,30 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   -webkit-text-stroke: 1.5px var(--icon-default);
 }
 
-/* Phases: the phase sheet's rows (phase-sheet:start above), inline, each a card as on a phone: the name, then Start and
-   End side by side, the length and Skip under them. */
+/* Phases: the switch and whose phases these are; then the shared editor of a set (system.css, .sdk-phase-set), each row with the
+   phase sheet's dates (phase-sheet:start above) under its own line as on a phone: Start and End side by side, the length under them. */
+.setup-phases-line {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: var(--text-13);
+}
+
+.setup-phases-line[hidden],
+.setup-phases-whose[hidden] {
+  display: none;
+}
+
+.setup-phases-whose {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.space-setup .sdk-phase-set-head {
+  grid-area: name;
+}
+
 .setup-phases-now {
   margin: 0 0 8px;
   font-weight: var(--weight-strong);
@@ -10066,32 +10088,31 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   padding: 8px 2px;
 }
 
-/* Side by side (the parallel measure, space-setup.js): each phase its name and Skip, its own start and end (bars may overlap), then what
+/* Side by side (the parallel measure, space-setup.js): each phase its name, its own start and end (bars may overlap), then what
    its bar says (its pace when judged) and its length. A skipped phase has no dates. */
-.space-setup .phase-list[data-side] .phase-row {
+.space-setup .sdk-phase-set-list[data-side] .phase-row {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  grid-template-areas: "name tools" "start end" "done days" "problem problem";
+  grid-template-areas: "name name" "start end" "done days" "problem problem";
   min-height: 44px;
 }
 
-.space-setup .phase-list[data-side] .phase-row.skipped {
-  grid-template-areas: "name tools" "problem problem";
+.space-setup .sdk-phase-set-list[data-side] .phase-row.skipped {
+  grid-template-areas: "name name" "tools tools" "problem problem";
 }
 
 .space-setup .phase-row-field[hidden] {
   display: none;
 }
 
-.space-setup .phase-list[data-side] .phase-row-done {
+.space-setup .sdk-phase-set-list[data-side] .phase-row-done {
   grid-area: done;
   color: var(--text-dim);
   font-size: var(--text-13);
   white-space: nowrap;
 }
 
-.space-setup .phase-list[data-side] .phase-row-off {
+.space-setup .sdk-phase-set-list[data-side] .phase-row-off {
   grid-area: tools;
-  justify-content: flex-end;
   min-height: 0;
 }
 

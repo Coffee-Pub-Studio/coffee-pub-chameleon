@@ -4496,6 +4496,30 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
 @media (prefers-reduced-motion: reduce) {
   .sdk-strip-chip { transition: none; }
 }
+
+/* ---- The set of phases, edited (public/phase-set.js: Set up's Phases tab, plan-space-phases.md step 4) ----
+     .sdk-phase-set            the editor: Measured by, the list, Add a phase and Removed, one under the other
+     .sdk-phase-set-row        a phase: .sdk-phase-set-head (its icon, colour and name, then its tags and its tools; the tools go under the
+                               name where the line is short), then what the page puts under it (a space's dates)
+     .sdk-phase-set-gone-list  the phases that left, each with Bring back */
+.sdk-phase-set { display: grid; gap: var(--space-4); min-width: 0; }
+.sdk-phase-set [hidden] { display: none; }
+.sdk-phase-set-none { margin: 0; color: var(--text-muted); }
+.sdk-phase-set-list { margin: 0; padding: 0; list-style: none; }
+.sdk-phase-set-row { min-width: 0; padding: var(--space-3) 0; border-top: 1px solid var(--edge-hairline); }
+.sdk-phase-set-row:first-child { border-top: 0; }
+.sdk-phase-set-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
+.sdk-phase-set-colour { display: inline-flex; flex: none; }
+.sdk-phase-set-head > .sdk-phase-set-label { flex: 1 1 9rem; width: auto; min-width: 0; }
+.sdk-phase-set-tags { display: inline-flex; gap: var(--space-1); }
+.sdk-phase-set-tags:not(:has(> :not([hidden]))) { display: none; }
+.sdk-phase-set-tools { display: inline-flex; flex: none; gap: var(--space-1); margin-left: auto; }
+.sdk-phase-set-add { display: flex; gap: var(--space-2); }
+.sdk-phase-set-add > input { flex: 1 1 auto; min-width: 0; }
+.sdk-phase-set-add > .btn { flex: none; }
+.sdk-phase-set-gone-list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.sdk-phase-set-gone-list > li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-width: 0; }
+.sdk-phase-set-gone-name { min-width: 0; overflow-wrap: anywhere; }
 /* journey:end */
 
 /* ================= Menus and popovers (design system step 17) =================

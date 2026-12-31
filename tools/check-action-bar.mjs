@@ -149,7 +149,8 @@ test('the Set up panel: Save and Cancel are the panel\'s bar, not the top bar\'s
   assert.match(setup, /\.\.\.\(mayDelete \? \{ onDelete: \(\) => deleteSpace\(\),/);
   assert.ok(!/dangerSectionHtml|setup-delete-confirm/.test(setup), 'no Delete section or its own confirm');
   // The phase dates are drawn in the panel and saved with its Save (plan-setup-panel.md, step 4); the chip's sheet keeps its own.
-  assert.match(setup, /hintHtml\('Skip a phase to leave it out of the bar\.', 'setup-phases-hint'\)/);
+  assert.match(setup, /hintHtml\('', 'setup-phases-hint'\)/);
+  assert.match(setup, /q\('#setup-phases-hint'\)\.textContent = side \? 'Skip a phase to leave it out of the bars\.' : 'Skip a phase to leave it out of the bar\.';/);
   assert.ok(!/saveCue|Saved with Save/.test(setup), 'no save cue in a section: the bar is the cue (plan-settings-cleanup.md)');
   assert.ok(!/save as you set them|The dates have their own Save in the sheet/.test(setup), 'the old lines are gone');
   assert.ok(!/openPhases/.test(setup), 'the panel no longer opens the sheet');

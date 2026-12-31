@@ -56,7 +56,7 @@ export function todayPercent(band, days, today, { rule } = {}) {
 }
 
 // A phase's icon before its name in a row: small, fixed width, hidden from a screen reader (the name says it); nothing
-// when the template gives the phase none. Also used by the Set up Phases tab.
+// when the template gives the phase none.
 export function rowIconHtml(p) {
   const icon = p && typeof p.icon === 'string' && /^[a-z0-9-]{1,40}$/.test(p.icon) ? p.icon : '';
   return icon ? `<i class="fa-solid fa-${icon} fa-fw phase-row-icon" aria-hidden="true"></i>` : '';

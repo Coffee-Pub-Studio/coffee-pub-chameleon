@@ -768,7 +768,7 @@ try {
     await openSetup(sam, { places: false });
     await sleep(2000);
     const samTabs = await tabsOf(sam);
-    const own = (list) => list.filter((t) => t !== 'phases' && !t.startsWith('module-'));
+    const own = (list) => list.filter((t) => !t.startsWith('module-'));
     assert.deepEqual(own(samTabs), own(MODERATOR), `the maker's sections: ${JSON.stringify(samTabs)}`);
     // A guest: no Set up.
     const link = await fetch(`${server.base}/api/spaces/${ctx.trip}/guest-link`, { method: 'POST', headers: { cookie: cookieOf('admin'), 'content-type': 'application/json', origin: server.base }, body: '{}' }).then((r) => r.json());
