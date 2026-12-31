@@ -4,17 +4,20 @@
 // routes in server/index.js (GET /api/live, PATCH /api/spaces/:id/presence, POST and GET /api/presence, GET
 // /api/status) keep one register per environment and tell the open streams when something changed.
 //
-// Five things are held:
+// Seven things are held:
 //   - streams: one entry per open live stream, { id, who, name, guest, space, callSpace, layout, openedAt }. `who` is a
 //     person's key or a guest's id; `space` is a space's or an aside's id, or null for a page in no space (Home).
 //     `callSpace` is the space (or aside) whose call that page is on, or null: a fact of its own, since a person who is Away
 //     on a call may be in another space, or in none (GitHub #1929).
 //     `layout` is the tab (workspace) that page shows, as it said with PUT /api/spaces/:id/where (plan-workspaces.md,
 //     decision 47), 'dashboard' for the space's Dashboard, or null until it says; the route checks the id, the register keeps what it is given.
-//   - left: a person whose last stream for a space closed, { who, name, guest, space, layout, openedAt, until }. They still read
-//     as in that space until `until` (the grace), so a reload or a short drop does not read as leaving. Never on the call.
+//   - left: a person whose last stream for a space closed, { who, name, guest, space, layout, openedAt, until, onCall }. They still read
+//     as in that space until `until` (the grace), so a reload or a short drop does not read as leaving. Never on the call;
+//     `onCall` says the closed stream was on that space's (droppedCalls).
 //   - leftCall: the same for a stream that closed while on another space's call: they still read as Away on it, never as in
 //     that space.
+//   - joins: per person, the order they joined each call in (POST /api/call/join, else the first word of it), so a page that
+//     says its call again after a reconnect is not taken for a newer join than the one made meanwhile on another device.
 //   - away: per person and space, { away, awayMessage }, kept while they are there or on its call (a stream or the grace).
 //   - beats: the page heartbeat (POST /api/presence), per person: on the site for siteMs after the last.
 //   - held: nudges (an aside's, a kick's) for someone whose stream was reconnecting, kept for holdMs (30 seconds).
@@ -46,6 +49,7 @@ class LiveRegister {
     this.left = new Map(); // pairKey -> { who, name, guest, space, openedAt, until }
     this.leftCall = new Map(); // pairKey -> { who, name, guest, space, openedAt, until }: `space` is the call's
     this.away = new Map(); // pairKey -> { away, awayMessage }
+    this.joins = new Map(); // who -> Map(call's space -> order)
     this.beats = new Map(); // who -> time
     this.order = 0; // ties in openedAt are broken by the order of opening
   }
@@ -78,7 +82,7 @@ class LiveRegister {
     if (!entry.space) return { who: entry.who, space: null, until: 0, ...call };
     if (this.openFor(entry.who, entry.space).length) return { who: entry.who, space: entry.space, until: 0, ...call };
     this.order += 1; // among graces, the one left last is where they were
-    this.left.set(pairKey(entry.who, entry.space), { who: entry.who, name: entry.name, guest: entry.guest, space: entry.space, layout: entry.layout, openedAt: entry.openedAt, seq: this.order, until });
+    this.left.set(pairKey(entry.who, entry.space), { who: entry.who, name: entry.name, guest: entry.guest, space: entry.space, layout: entry.layout, openedAt: entry.openedAt, seq: this.order, until, onCall: entry.callSpace === entry.space });
     return { who: entry.who, space: entry.space, until, ...call };
   }
 
@@ -98,6 +102,28 @@ class LiveRegister {
   // Every space whose call a page of theirs says it is on: one, but for the moment they join another on another device.
   callsOf(who) {
     return [...new Set([...this.streams.values()].filter((e) => e.who === who && e.callSpace).map((e) => e.callSpace))];
+  }
+
+  // They join the call of `space` now (POST /api/call/join): newer than any call of theirs before it. A kick from it kept
+  // for a page that was reconnecting is over with that.
+  joined(who, space) {
+    this.order += 1;
+    if (!this.joins.has(who)) this.joins.set(who, new Map());
+    this.joins.get(who).set(space, this.order);
+    this.held = this.held.filter((h) => !(h.who === who && h.space === space && h.data.type === 'call-ended'));
+  }
+
+  // Whether another call they are on was joined after the one of `space`.
+  joinedLaterElsewhere(who, space) {
+    const order = (of) => this.joins.get(who)?.get(of) || 0;
+    return this.callsOf(who).some((other) => other !== space && order(other) > order(space));
+  }
+
+  // The spaces whose call they were on when a stream closed, while its grace runs: the page finds its way back, and the
+  // call itself may never have stopped. The latest first.
+  droppedCalls(who) {
+    this.sweep();
+    return [...this.leftCall.values(), ...[...this.left.values()].filter((l) => l.onCall)].filter((l) => l.who === who).sort((a, b) => b.until - a.until).map((l) => l.space);
   }
 
   // Their streams a nudge about `space` goes to: those in it, and those on its call from elsewhere.
@@ -124,13 +150,15 @@ class LiveRegister {
     if (!targets.length) return null;
     let changed = false;
     if (typeof patch.onCall === 'boolean') {
+      // The first word of a call nobody asked to join, or a page going straight from one call to another: a join.
+      if (patch.onCall && (!this.joins.get(who)?.has(space) || targets.some((e) => e.callSpace && e.callSpace !== space))) this.joined(who, space);
       for (const e of targets) {
         if ((e.callSpace === space) !== patch.onCall) changed = true;
         if (patch.onCall) e.callSpace = space;
         else if (e.callSpace === space) e.callSpace = null;
       }
       // Said by a page now, on or off: what a dropped stream left on that call is over.
-      this.leftCall.delete(pairKey(who, space));
+      this.dropCall(who, space);
     }
     if (typeof patch.away === 'boolean' || typeof patch.awayMessage === 'string') {
       const key = pairKey(who, space);
@@ -184,9 +212,16 @@ class LiveRegister {
   endCall(who, space) {
     let was = false;
     for (const e of this.streams.values()) if (e.who === who && e.callSpace === space) { e.callSpace = null; was = true; }
-    this.leftCall.delete(pairKey(who, space));
+    this.dropCall(who, space);
     this.away.delete(pairKey(who, space));
     return was;
+  }
+
+  // What a closed stream of theirs left on the call of `space` is over.
+  dropCall(who, space) {
+    this.leftCall.delete(pairKey(who, space));
+    const left = this.left.get(pairKey(who, space));
+    if (left) left.onCall = false;
   }
 
   // A nudge (an aside's pull, return or recall, or a kick's `removed`) for `who` in `space` whose stream there is
@@ -217,6 +252,10 @@ class LiveRegister {
       if (!this.left.has(key) && !this.leftCall.has(key) && !this.streamsFor(who, space).length) this.away.delete(key);
     }
     for (const [who, at] of this.beats) if (now - at >= this.siteMs) this.beats.delete(who);
+    if (this.joins.size) {
+      const here = new Set([...this.streams.values(), ...this.left.values(), ...this.leftCall.values()].map((e) => e.who));
+      for (const who of this.joins.keys()) if (!here.has(who) && !this.beats.has(who)) this.joins.delete(who);
+    }
   }
 
   // On the site: a live stream open (in a space or not), a grace running, or a heartbeat within siteMs.

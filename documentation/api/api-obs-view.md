@@ -55,8 +55,9 @@ nothing), as above.
 
 `GET /api/status` (with the stream key) answers `activeSpace`, the space or aside the stream follows: where the first
 owner online is. It is `null` when no owner is in a space, and `ownerOnline` is then `false`. There is no default
-space, so a caller must take `null` as "follow nothing". For an owner in a private conversation it is the space they
-stepped out of.
+space, so a caller must take `null` as "follow nothing". A private conversation is never named: for an owner
+on one it is the space they are in, or, when they are in the conversation itself, the space it was pulled from; `null` when it
+began with an invitation and so came from no space.
 
 ## Pictures over HTTP
 

@@ -392,6 +392,24 @@ async function run(browser, S, size) {
         await sleep(500); h.check((await h.state()).on, 'the new call ended too');
       } finally { await S.api('PATCH', `/api/spaces/${other}`, { call: { joinOnEntry: true } }); await first.close(); if (tab) await tab.close(); tab = null; }
     });
+    await guard('one call for a person: a page that slept through a join on another device ends its own call', async () => {
+      const slept = await pageOn(browser, S, { size: 1280 });
+      try {
+        await slept.eval(`(window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })), 0)`); // its live stream closes; the call goes on
+        tab = await pageOn(browser, S, { size, space: other, call: false });
+        const h = hands(tab, S, size, 'slept');
+        if (!(await h.state()).on) await tab.eval(`(document.getElementById('join-call').click(), 0)`);
+        await waitForPage(tab, `${STATE}.on || ${STATE}.asking`, { what: 'the call on the second device' });
+        if ((await h.state()).asking) await h.press('Hang up and start here');
+        await waitForPage(tab, `${STATE}.on`, { what: 'the call on the second device' }); await sleep(500);
+        h.check(await slept.eval(`${STATE}.on`), 'the sleeping page heard of it (nothing is tested)');
+        await slept.eval(`(window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })), 0)`);
+        await waitForPage(slept, `!${STATE}.on && window.shotsCall.state === 'disconnected'`, { what: 'the page that woke to be off its call' });
+        const toasts = await slept.eval(`[...document.querySelectorAll('.toast, [class*="toast"]')].map((t) => t.textContent).join('|')`);
+        h.check(toasts.includes(`The call in ${S.tripName} ended here: you're on a call on another device.`), `the page that woke is not told: ${toasts}`);
+        await sleep(1000); h.check((await h.state()).on, 'the newer call was ended by the page that woke');
+      } finally { await slept.close(); if (tab) await tab.close(); tab = null; }
+    });
     await guard('a person who may not join the call there', async () => {
       tab = await pageOn(browser, S, { size, as: 'mia', barred: other });
       const b = hands(tab, S, size, 'barred'); b.home = (await b.state()).call;
