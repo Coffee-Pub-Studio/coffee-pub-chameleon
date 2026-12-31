@@ -51,6 +51,7 @@ const crypto = require('crypto');
 const { moduleFolders } = require('./module-data');
 const { SETUP_ASKS, AGENT_ASK_DAYS, AGENT_UNDO_DAYS } = require('./agent-routes');
 const { cleanWhose } = require('./agent-whose');
+const { dropFromMost } = require('./drop-most');
 
 const DAY = 24 * 3600000;
 const KEPT_MS = 30 * DAY; // an answered ask is kept this long, for the agent's page
@@ -248,13 +249,8 @@ class AgentRecords {
   ownerNow(agent) { return ownerOf({ agent, ...this.whoseOut(agent) }); }
 
   // `list` without one record: the oldest of those `may` picks, of the owner who has the most of them. Null when there is none.
-  dropOne(list, may = () => true) {
-    const mine = new Map();
-    for (const r of list) if (may(r)) { if (!mine.has(ownerOf(r))) mine.set(ownerOf(r), []); mine.get(ownerOf(r)).push(r); }
-    const most = [...mine.values()].sort((a, b) => b.length - a.length)[0];
-    if (!most) return null;
-    const oldest = most.reduce((a, b) => (b.at < a.at ? b : a));
-    return { list: list.filter((r) => r !== oldest), oldest };
+  dropOne(list, may) {
+    return dropFromMost(list, ownerOf, may);
   }
 
   // Adds an ask: its owner's oldest ended ones past KEPT_ASKS go, and one more when the file is full (503 when every ask waits).
@@ -464,10 +460,12 @@ class AgentRecords {
   }
 
   // Adds a change. When the list is full the owner with the most gives up their oldest, so the newest can still be undone and
-  // nobody loses one to someone else's.
+  // nobody loses one to someone else's. A delete without asking from the last day goes only when nothing else can: it is what
+  // the day's count of deletes is read from (deletesToday).
   keep(c) {
     const before = this.changes;
-    const freed = before.length >= MAX_CHANGES ? this.dropOne(before) : null;
+    const counted = (r) => directDelete(r) && c.at - r.at < DAY;
+    const freed = before.length >= MAX_CHANGES ? this.dropOne(before, (r) => !counted(r)) || this.dropOne(before) : null;
     this.changes = [...(freed ? freed.list : before), c];
     this.commit(() => { this.changes = before; });
     if (freed) this.dropped([freed.oldest]);
