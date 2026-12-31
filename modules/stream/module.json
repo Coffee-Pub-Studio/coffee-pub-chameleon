@@ -1,7 +1,7 @@
 {
   "id": "stream",
   "name": "Stream",
-  "version": "0.1.19",
+  "version": "0.1.20",
   "icon": "clapperboard",
   "description": "Every player as a browser source for a streaming program, on a transparent background: their camera or picture, the talking and muted borders, the name plate. The links, the access key, and how the boxes look.",
   "author": "Coffee Pub",
@@ -75,7 +75,7 @@
     { "key": "asideDim", "label": "{Aside}: dim (%)", "type": "number", "scope": "environment", "default": 0, "min": 0, "max": 100, "help": "While they are online but not in the {space} the stream is following." },
     { "key": "asideTint", "label": "{Aside}: tint colour", "type": "color", "scope": "environment", "default": "#000000" },
     { "key": "asideTintOpacity", "label": "{Aside}: tint opacity (%)", "type": "number", "scope": "environment", "default": 0, "min": 0, "max": 100 },
-    { "key": "privateDim", "label": "Private conversation: dim (%)", "type": "number", "scope": "environment", "default": 0, "min": 0, "max": 100, "help": "A private conversation also keeps the camera off the stream regardless." },
+    { "key": "privateDim", "label": "Private conversation: dim (%)", "type": "number", "scope": "environment", "default": 0, "min": 0, "max": 100, "help": "A private conversation is never seen or heard on the stream, whatever is set here." },
     { "key": "privateTint", "label": "Private conversation: tint colour", "type": "color", "scope": "environment", "default": "#000000" },
     { "key": "privateTintOpacity", "label": "Private conversation: tint opacity (%)", "type": "number", "scope": "environment", "default": 0, "min": 0, "max": 100 }
   ]

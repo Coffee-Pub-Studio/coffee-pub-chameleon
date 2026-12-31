@@ -1284,7 +1284,7 @@ const t = await host.ready();
 
 A keyed page can read its settings and what the SDK offers a page that follows people, nothing else: no storage, no refs, no uploads. `host.settings.onChange` still fires (the host asks after the settings every 10 seconds there, having no session for the event stream).
 
-**Presence.** Who is online and in which call right now, from any page (a keyed page, a dashboard). It is `GET /api/presence` as the viewer may read it ([architecture-overview](../architecture/architecture-overview.md), "Spaces and calls"): a signed-in person sees where people are only in the spaces and asides they belong to (owners and the admin belong to all of them), a guest only their own space, and a keyed page, carrying the access key, everyone.
+**Presence.** Who is online and in which call right now, from any page (a keyed page, a dashboard). It is `GET /api/presence` as the viewer may read it ([architecture-overview](../architecture/architecture-overview.md), "Spaces and calls"): a signed-in person sees where people are only in the spaces and asides they belong to (owners and the admin belong to all of them but a private conversation of others), a guest only their own space, and a keyed page, carrying the access key, everyone.
 
 ```js
 const p = await host.presence.get();             // or host.presence.get({ space }) for that space's reactions

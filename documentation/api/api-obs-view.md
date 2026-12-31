@@ -51,6 +51,11 @@ from the space they were pulled out of.
 While the player is in no space, the view follows none: it is on no call, and shows their own Offline picture (or
 nothing), as above.
 
+While the player is in a private conversation, the view is not on its call: no camera, sound, talking border or reactions
+(`POST /api/token` answers 404 for one, whatever key asks). The box draws them online and muted, with their
+**Private** picture and the Private dim and tint. `GET /api/status` still lists the conversation in `asides`
+(`private: true`), so a caller can leave its people out.
+
 ## Which space the stream follows
 
 `GET /api/status` (with the stream key) answers `activeSpace`, the space or aside the stream follows: where the first

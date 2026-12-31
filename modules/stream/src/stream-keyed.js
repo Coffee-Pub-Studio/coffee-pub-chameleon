@@ -4,7 +4,7 @@
 // player:    the camera when it is on, the Online picture when it is off, the Offline picture (or nothing)
 //            away from the call; the talking or muted border and the name plate, plus the Talking / Muted /
 //            Aside / Private pictures laid on top (Aside and Private also dim and tint per the module's
-//            settings, and a private conversation always keeps the live camera off). Audio plays unless
+//            settings, and a private conversation is never watched or heard). Audio plays unless
 //            audio=0; whether it reaches the mixer is the streaming program's own option on the source.
 // character: the Character picture (Offline away from the call, nothing when unset) with Talking on top
 //            while they speak and Muted while muted. Made to sit over a character bar. No audio.
@@ -66,6 +66,8 @@
   let isAside = false; // online, but not in the space the stream is following: for the dim and tint
   let inAside = false; // stepped away into an aside themselves: for the Aside overlay picture
   let isPrivate = false; // in a private conversation: its own dim and tint, and never the live camera
+  // The space whose call the box is on: none for a private conversation, which the server lets nobody watch or hear.
+  const watched = () => (isPrivate ? null : playerSpace);
   // What the host's viewer connection says about them right now.
   let live = { online: false, cameraOn: false, micOn: false, speaking: false, name: null };
   let mediaOff = null; // the reason, when the server has no call service and the box draws from presence alone
@@ -149,7 +151,7 @@
       lastImageSpace = imageSpace;
       loadImages();
     }
-    if (watcher) watcher.follow(playerSpace);
+    if (watcher) watcher.follow(watched());
     loadReactions();
     render();
   }
@@ -180,9 +182,9 @@
   }
 
   function render() {
-    const online = mediaOff ? onlineNow : live.online;
-    // A private conversation: never the live camera (the one genuinely sensitive thing), and shown as muted
-    // regardless of the real microphone, since Studio mutes their audio input. Everything else draws as usual.
+    // A private conversation: the box is not on its call, so no camera, sound, talking or reactions. It draws from presence
+    // alone, as online and muted.
+    const online = mediaOff || isPrivate ? onlineNow : live.online;
     // With no call service there is no microphone to read: never muted for that.
     const muted = (online && !mediaOff && !live.micOn) || isPrivate;
     const talking = online && live.speaking && live.micOn && !isPrivate;
@@ -245,7 +247,7 @@
   let watcher = null;
   const first = await host.presence.get().catch(() => null);
   if (first) applyPresence(first);
-  watcher = await host.media.watch(wanted, { video: kind === 'player', audio: withAudio, space: playerSpace }, {
+  watcher = await host.media.watch(wanted, { video: kind === 'player', audio: withAudio, space: watched() }, {
     state: (s) => { live = s; mediaOff = s.unavailable ? s.reason || 'Voice and video are not set up on this server.' : null; render(); },
     video: (el) => {
       if (videoEl && videoEl !== el) videoEl.remove();
@@ -255,7 +257,7 @@
     },
     audio: (el) => { if (el) box.appendChild(el); },
     reaction: showReaction,
-    connection: (c) => { if (!c.unavailable) msg(c.connected ? '' : c.error || (playerSpace ? 'disconnected' : 'waiting for player')); },
+    connection: (c) => { if (!c.unavailable) msg(c.connected ? '' : c.error || (isPrivate ? '' : playerSpace ? 'disconnected' : 'waiting for player')); },
   });
   host.presence.onChange(applyPresence);
   setInterval(loadImages, 5 * 60000); // a replaced picture shows without a reload of the source
