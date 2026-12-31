@@ -112,7 +112,7 @@
   const nameOf = (key) => (state.people.find((p) => p.key === key) || {}).name || '';
   const today = () => host.util.ymd(new Date());
   const tagOf = (id) => state.settings.tags.find((t) => t.id === id) || null;
-  const phaseOf = (id) => state.phases.find((p) => p.id === id) || null;
+  const phaseWord = (id) => { const p = (host.util.phaseChoices(id) || []).find((c) => c.id === id); return p ? p.label : ''; };
   const fieldOf = (id) => state.fields.find((f) => f.id === id) || null;
   const kindWord = (kind, o) => label(kind, o);
 
@@ -549,8 +549,8 @@
     const col = columnName(e);
     if (col) parts.push(col);
     if (e.owners.length) parts.push(e.owners.map((k) => nameOf(k) || 'Someone who left').join(', '));
-    const ph = e.phase && phaseOf(e.phase);
-    if (ph) parts.push(ph.skipped ? `${ph.label} (skipped)` : ph.label); // a skipped phase is still shown where work names it
+    const ph = e.phase && phaseWord(e.phase);
+    if (ph) parts.push(ph); // the held phase keeps its row label: "Booking (skipped)", "Booking (removed)"; none when the space hides phases
     if (narrow) for (const w of scFieldWords(e, state.fields)) parts.push(w.label); // the List's field columns are for a wide window
     if (state.settings.dependencies && e.waitsOn.length) {
       const names = e.waitsOn.map(entry).filter(Boolean).map((w) => w.title);
@@ -810,8 +810,8 @@
     if (tags.length) {
       items.push({ type: 'chips', id: 'f-tags', label: cap(label('tag', { many: true })), options: tags.map((t) => ({ id: t.id, label: t.label, count: count((e) => e.tags.includes(t.id)), on: f.tags.includes(t.id), default: false, ...(/^#[0-9a-f]{6}$/.test(t.color || '') ? { tint: t.color } : {}) })) });
     }
-    const phaseChoices = scPhaseOptions(state.phases, f.phase); // a skipped phase is not offered, unless it is the one chosen
-    if (phaseChoices.length) {
+    const phaseChoices = host.util.phaseChoices(f.phase); // the space's own set (null: none, or hidden: no filter); a skipped phase only while chosen
+    if (phaseChoices) {
       items.push({ type: 'chips', id: 'f-phase', label: 'Phase', single: true, value: f.phase || 'all', options: [
         { id: 'all', label: 'Every phase', count: works.length },
         ...phaseChoices.map((p) => ({ id: p.id, label: p.label, count: count((e) => e.phase === p.id) })),
@@ -1676,7 +1676,7 @@
     // A pulled issue gets its own view, not the whole form greyed: its number and a link, the title, the description (read only), Done, tags
     // and the plan's fields. Kind, days, who is doing it, Part of, Waits on and Phase are not an issue's and are not shown.
     const issueView = fresh || (pulled(shown) && isIssue(shown));
-    state.editing = { partly, fieldsOnly, id: id || null, version: found ? found.version : undefined, readOnly, ref: shown.ref, by: shown.by, byName: shown.by ? nameOf(shown.by) : '', order: shown.order, parent: shown.parent, column: shown.column, wasDone: shown.done, done: shown.kind === 'milestone' ? Boolean(shown.ticked) : Boolean(shown.done), newIssue: fresh };
+    state.editing = { partly, fieldsOnly, id: id || null, version: found ? found.version : undefined, readOnly, ref: shown.ref, by: shown.by, byName: shown.by ? nameOf(shown.by) : '', order: shown.order, phase: shown.phase, parent: shown.parent, column: shown.column, wasDone: shown.done, done: shown.kind === 'milestone' ? Boolean(shown.ticked) : Boolean(shown.done), newIssue: fresh };
     const titleText = fresh ? 'New issue' : issueView ? `Issue ${sourceNumber(shown)}` : id ? (readOnly ? shown.title : `Change this ${kindWord(shown.kind)}`) : cap(`Add ${kindWord(shown.kind, { a: true })}`);
     // The heading: the title, and the sentence that used to sit on the form (what changes on GitHub, what stays here) as the tooltip of an information icon
     // beside the close button.
@@ -1709,11 +1709,13 @@
     const others = scOrdered(list()).map((x) => x.entry).filter((x) => x.kind !== 'note' && x.id !== id && x.id !== shown.parent && (!id || !scMakesLoop(list(), id, x.id)));
     setupWaits(others, shown.waitsOn);
     // phase
-    // A phase the space skipped is not offered, unless this work already names it (then it stays, marked "(skipped)", so a save keeps it).
-    const phases = scPhaseOptions(state.phases, shown.phase);
-    $('f-phase').replaceChildren(...[{ id: '', label: 'No phase' }, ...phases].map((p) => Object.assign(document.createElement('option'), { value: p.id, textContent: p.label })));
-    $('f-phase').value = shown.phase && phases.some((p) => p.id === shown.phase) ? shown.phase : '';
-    hide($('f-phase-field'), !phases.length);
+    // The space's own set, and the phase this work holds always stays in it ("(skipped)", "(removed)"), so a save keeps it. null (no phases, or
+    // hidden): no field, and a save keeps the phase the work had.
+    const phases = host.util.phaseChoices(shown.phase);
+    state.editing.phaseField = Boolean(phases);
+    $('f-phase').replaceChildren(...[{ id: '', label: 'No phase' }, ...(phases || [])].map((p) => Object.assign(document.createElement('option'), { value: p.id, textContent: p.label })));
+    $('f-phase').value = shown.phase && (phases || []).some((p) => p.id === shown.phase) ? shown.phase : '';
+    hide($('f-phase-field'), !phases);
     // fields: one choice each
     $('f-fields').replaceChildren(...state.fields.map((fd) => {
       const wrap = document.createElement('label');
@@ -1779,7 +1781,7 @@
       column: kind === 'work' ? ed.column : undefined,
       done: kind === 'work' ? Boolean(ed.wasDone) : kind === 'milestone' ? (ed.id ? (entry(ed.id) || {}).done : false) : undefined,
       progress: ed.id ? (entry(ed.id) || {}).progress : null,
-      phase: $('f-phase').value,
+      phase: ed.phaseField ? $('f-phase').value : (ed.phase || ''), // no Phase field (none, or hidden): the work keeps its phase
       tags: checked($('f-tags')),
       fields: kind === 'work' ? fieldsFromForm(ed.id ? (entry(ed.id) || {}).fields : {}) : {},
       notes: $('f-notes').value,
@@ -2469,7 +2471,9 @@
     };
   }
   const takePhases = () => { try { state.phases = (host.phases() || []).filter((p) => p && typeof p.id === 'string'); } catch (err) { state.phases = []; } };
+  // `phaseStates` is any change of the set; `phases` alone is a skip or a date change, which `phaseStates` does not carry.
   host.on('phaseStates', () => { takePhases(); redraw(); });
+  host.on('phases', () => { takePhases(); redraw(); });
 
   // --- start -----------------------------------------------------------------------------------------------------------------
   const fit = () => {
