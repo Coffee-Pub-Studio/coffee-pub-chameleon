@@ -312,7 +312,7 @@ const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8
 const cleanFolderWhose = (w) => (w?.kind === 'setup' ? { kind: 'setup' } : typeof w?.person === 'string' && KEY_RE.test(w.person) ? { person: w.person } : null);
 
 class AgentLog {
-  // `whoseAgent(agent key)`: whose it is now (Store#whoseAgent). Left out: each agent has a day of its own.
+  // `whoseAgent(agent key)`: whose it is, or was when it was deleted (Store#whoseAgent). Left out: each agent has a day of its own.
   constructor(dataDir, { now = Date.now, whoseAgent = () => null } = {}) {
     this.dir = path.join(dataDir, 'agent-log');
     this.whoseAgent = whoseAgent;

@@ -245,6 +245,7 @@ try {
     ok(s, 'settings');
     assert.equal(s.json.settings.agentTokens, false);
     assert.equal(s.json.settings.agents, false);
+    assert.equal((await call(server, 'GET', '/api/me', { cookie: admin })).json.agentsOn, false, 'GET /api/me says so');
     refused(await call(server, 'POST', '/api/users', { cookie: admin, body: { agent: true } }), 403, 'Agents are off on this server.', 'an agent');
     refused(await call(server, 'PATCH', '/api/settings', { cookie: admin, body: { agents: true } }), 403, 'Agents are off on this server.', 'the switch');
     assert.ok(!(await call(server, 'GET', '/api/users', { cookie: admin })).json.users.some((u) => u.agent), 'no agent');
@@ -1024,6 +1025,7 @@ try {
     refused(await call(server, 'POST', `/api/spaces/${S1}/action`, { token: writer.token, body: { action: 'todo:createTask', input: { title: 'x' } } }), 401, null, 'an action');
     refused(await call(server, 'POST', `/api/users/${writer.key}/token`, { cookie: writer.cookie }), 403, 'Agents are off on this server.', 'a token');
     ok(await call(server, 'DELETE', `/api/users/${writer.key}/token`, { cookie: admin }), 'revoking still works');
+    assert.equal((await call(server, 'GET', '/api/me', { cookie: admin })).json.agentsOn, false, 'off for the server, whatever the environment\'s own switch says');
     const users = (await call(server, 'GET', '/api/users', { cookie: admin })).json.users;
     assert.ok(users.find((u) => u.key === writer.key).agent, 'the agents are still listed');
     ok(await call(server, 'DELETE', `/api/users/${reader.key}`, { cookie: admin }), 'an agent can be deleted');
