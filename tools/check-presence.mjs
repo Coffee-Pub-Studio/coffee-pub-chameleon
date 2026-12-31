@@ -186,9 +186,15 @@ const test = async (name, fn) => {
   });
 
   await test('rules: an aside with only Away people on its call is kept', () => {
-    const { Store } = require('../server/store.js');
+    // server/aside-life.js decides; tools/check-private-call.mjs has the rest of how long one lasts.
+    const { AsideLife } = require('../server/aside-life.js');
     const old = new Date(Date.now() - 60000).toISOString();
-    const swept = (online) => { const self = { data: { asides: [{ id: 'asd', members: ['cy', 'di'], createdAt: old }] }, save() {} }; Store.prototype.pruneAsides.call(self, new Map(online)); return self.data.asides.length; };
+    const swept = (online) => {
+      const life = new AsideLife();
+      life.startedAt = 0; // running since before it was made
+      const on = new Map(online);
+      return life.over({ id: 'asd', members: ['cy', 'di'], createdAt: old }, (key) => on.get(key)?.space === 'asd' || on.get(key)?.callSpace === 'asd') ? 0 : 1;
+    };
     assert.equal(swept([['cy', { space: 'spb', callSpace: 'asd' }]]), 1, 'Away on its call from another space');
     assert.equal(swept([['cy', { space: null, callSpace: 'asd' }]]), 1, 'and from Home');
     assert.equal(swept([['cy', { space: 'spb', callSpace: 'spa' }]]), 0, 'nobody in it or on its call: swept');

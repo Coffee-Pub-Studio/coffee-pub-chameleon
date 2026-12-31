@@ -1407,6 +1407,8 @@
   --space-ghost: color-mix(in oklab, var(--space-cover) var(--space-ghost-share), var(--text-primary)); /* the faint icon: the header's own colour a step toward the text colour, so it never clashes and never disappears */
 }
 .sdk-dash-card[data-kind="you"] { --space-tone: var(--accent-fill); }
+/* A conversation's card (an aside: temporary, no space): one quiet colour of its own. */
+.sdk-space-card.is-temporary { --space-tone: color-mix(in srgb, var(--tint-blue) 45%, var(--text-muted)); }
 
 .sdk-space-mark {
   --mk: 28px;

@@ -158,6 +158,7 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
     <div class="space-nav-body">
       <button type="button" class="core-link space-nav-row space-nav-all" id="space-nav-all" hidden><i class="fa-solid fa-layer-group fa-fw" aria-hidden="true"></i><span class="core-label"></span><span class="space-nav-mark" hidden></span><span class="space-nav-count" aria-hidden="true" hidden></span></button>
       <div class="space-nav-rename"></div>
+      <div class="space-nav-temporary" hidden></div>
       <div class="space-nav-current" hidden></div>
       <div class="space-nav-spaces" id="space-nav-spaces" hidden>
         <div class="space-nav-find" hidden><span class="sdk-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" id="space-nav-find" autocomplete="off" spellcheck="false" maxlength="60"></span></div>
@@ -223,6 +224,7 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
   const allButton = todayCard.querySelector('#space-nav-all');
   const rename = body.querySelector('.space-nav-rename');
   const current = body.querySelector('.space-nav-current');
+  const temporaryEl = body.querySelector('.space-nav-temporary');
   const spacesEl = body.querySelector('.space-nav-spaces');
   const deckLabel = spacesEl.querySelector('.space-nav-deck-label');
   const deckCount = deckLabel.querySelector('.space-nav-group-count');
@@ -269,6 +271,7 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
   let inProject = false;
   let allOpen = false;
   let listed = false; // showSpaces has run: All projects is drawn
+  let temporaryOpen = ''; // the conversation open on the page, in the open project's place
   let allSelected = false; // out of a project, on the page where Today would be selected
   function setAllOpen(on, { focus = false } = {}) {
     allOpen = Boolean(on) && inProject;
@@ -296,7 +299,7 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
       allButton.removeAttribute('aria-controls');
       if (allSelected) allButton.setAttribute('aria-current', 'page'); else allButton.removeAttribute('aria-current');
     }
-    current.hidden = !inProject || allOpen;
+    current.hidden = !inProject || allOpen || Boolean(temporaryOpen);
     spacesEl.hidden = inProject && !allOpen;
     // "+ New <space>": out of a project in the foot, after the fold button; with All projects open, after the deck. Moved only
     // when out of place, so focus stays on it.
@@ -474,8 +477,10 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
   //              order (public/space-card.js's data)
   //   now        the person just pinned or unpinned one: the order changes at once, though the pointer or focus is on a card
   //   current    the open project's card data (inProject)
+  //   temporary  the conversations the person is in (an aside): a big card each under All projects, wherever the person is, until it
+  //              ends (public/left-column.js); temporaryOpen, the id of the one open on the page: it stands for the project's card
   //   joins      the "You can join" rows; mayMake: "+ New <space>" is drawn; loaded: the list has been read (no empty card before)
-  function showSpaces({ inProject: inside = false, many = '', one = '', aOne = '', mark = '', selected = false, pinned = [], cover = [], deck: quiet = [], current: here = null, joins = [], mayMake = false, loaded = false, now = false } = {}) {
+  function showSpaces({ inProject: inside = false, many = '', one = '', aOne = '', mark = '', selected = false, pinned = [], cover = [], deck: quiet = [], current: here = null, temporary = [], temporaryOpen: talking = '', joins = [], mayMake = false, loaded = false, now = false } = {}) {
     if (inProject !== Boolean(inside)) { inProject = Boolean(inside); if (!inProject) setAllOpen(false); }
     listed = true;
     allSelected = Boolean(selected);
@@ -499,10 +504,26 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
     newButton.hidden = !mayMake;
     newButton.querySelector('.core-label').textContent = `New ${one}`;
     paintJoins(joins);
-    if (inProject) paintCurrent(here || { id: '', name: nameNow() });
+    paintTemporary(temporary, talking);
+    if (inProject && !temporaryOpen) paintCurrent(here || { id: '', name: nameNow() });
     paintParts();
     pending = { pinned, cover, deck: quiet };
     if (now || !heldNow() || !lastList) applyOrder(pending);
+  }
+  // A conversation's card, drawn again only when something about it changed, the keyboard staying on it.
+  let temporaryDrawn = '';
+  function paintTemporary(list, talking) {
+    temporaryOpen = list.some((p) => p.id === talking) ? talking : '';
+    temporaryEl.hidden = !list.length;
+    const sig = JSON.stringify([list, temporaryOpen]);
+    if (sig === temporaryDrawn) return;
+    temporaryDrawn = sig;
+    const had = temporaryEl.contains(doc.activeElement) ? doc.activeElement.closest('.sdk-space-card')?.dataset.spaceId : '';
+    const ul = drawSpaceCovers(list, { onOpen: open, onMenu: (p, from) => acts.onCardMenu?.(p, from), label: 'Temporary' });
+    ul?.classList.toggle('is-folded', foldedNow());
+    for (const card of ul ? ul.children : []) if (card.dataset.spaceId === temporaryOpen) card.querySelector('.sdk-space-card-link').setAttribute('aria-current', 'true');
+    temporaryEl.replaceChildren(...(ul ? [ul] : []));
+    if (had) [...temporaryEl.querySelectorAll('.sdk-space-card')].find((c) => c.dataset.spaceId === had)?.querySelector('.sdk-space-card-link').focus();
   }
   let joinsDrawn = '';
   function paintJoins(rows = []) {
@@ -644,7 +665,7 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
   // The look for the state now: folded only wider than a phone (a drawer is never folded).
   function paintNow() {
     el.classList.toggle('space-nav-folded', foldedNow());
-    for (const ul of [...lists, current.firstElementChild].filter(Boolean)) ul.classList.toggle('is-folded', foldedNow());
+    for (const ul of [...lists, current.firstElementChild, temporaryEl.firstElementChild].filter(Boolean)) ul.classList.toggle('is-folded', foldedNow());
     el.classList.toggle('space-nav-drawer', drawer);
     paintFold();
     paintFind();

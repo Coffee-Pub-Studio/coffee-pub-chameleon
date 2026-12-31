@@ -25,6 +25,7 @@ const { ModuleData } = require('./module-data');
 const { ModuleHolds, HOLD_SECONDS } = require('./module-holds');
 const { ModuleHooks } = require('./module-hooks');
 const { ChatHistory } = require('./chat-history');
+const { AsideLife } = require('./aside-life');
 const { Attention } = require('./attention');
 const { Facts } = require('./facts');
 const { Visits } = require('./visits');
@@ -290,6 +291,10 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
   // private messages, and ai-threads.json is renamed to ai-threads.moved.json. A later start does nothing.
   const movedThreads = chatHistory.moveThreads((key) => store.userByKey(key)?.displayName || null);
   if (movedThreads) log(`Moved ${movedThreads} private AI ${movedThreads === 1 ? 'message' : 'messages'} into the chat.`);
+  // An aside's own chat (GitHub #2244): held in memory only, never written, so it is in no file, export or backup, and gone
+  // when the aside is (server/index.js, endAside) or the server stops. How long an aside lasts: server/aside-life.js.
+  const asideChat = new ChatHistory(null);
+  const asideLife = new AsideLife();
   const chatPosts = new Map(); // who -> recent post times, to keep one person from flooding a space's history
   // "<space id>:<message id>" -> when its link's preview was asked for (plan-chat-links.md): one read per message, never
   // retried after a failure, and never two at once. Only a message's first five minutes count, so older ones are dropped.
@@ -446,7 +451,7 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
 
   return {
     slug, dataDir,
-    store, modules, moduleData, moduleHolds, moduleHooks, chatHistory, attention, facts, visits, tags, comments, moduleLinks, moduleBus, moduleSettings, ai, moduleUploads, vault, pageLinks, bookingPages, bookings,
+    store, modules, moduleData, moduleHolds, moduleHooks, chatHistory, asideChat, asideLife, attention, facts, visits, tags, comments, moduleLinks, moduleBus, moduleSettings, ai, moduleUploads, vault, pageLinks, bookingPages, bookings,
     geocodeCache, regionCutJobs, moduleLimits, limiter, live, liveEvents, moduleLive, invites, inviteEvents, themeEvents, moduleEvents, chatPictures, chatPosts, chatPreviewsAsked, iconSvgs,
     moduleActivity, noteActivity, saveActivity, externalCalendars, guestAgreements, accessRequests, accessAddresses, guestRegister, guestLimits, newGuestSessions,
     tokens, agentLog, agentRecords, agentsMade, endAgentsWaysIn, endSetupWaysIn, issuePulls, serverLog,
@@ -477,6 +482,7 @@ function setAsideEnvironment(env) {
   flushEnvironment(env);
   env.moduleHolds.stop();
   env.comments.stop();
+  env.asideLife.stop();
 }
 
 module.exports = { buildEnvironment, flushEnvironment, setAsideEnvironment };

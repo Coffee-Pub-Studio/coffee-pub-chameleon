@@ -91,7 +91,7 @@ function activeSpaceFor(viewer, id, { spaceById, asideById }) {
 //   users, spaces, asides: the store's records; online: key -> participant (LiveKit's, this request);
 //   present(key): the page heartbeat; describeUser(u) and describeSpace(space): what the answer carries of each;
 //   tones: the environment's eight colours (store.spaceTones()), for a closed space's own.
-function presenceView(viewer, { users, spaces, asides, online, present, describeUser, describeSpace, activeSpace, tones }) {
+function presenceView(viewer, { users, spaces, asides, online, present, describeUser, describeSpace, activeSpace, tones, asideView = () => ({}) }) {
   const spaceById = (id) => spaces.find((s) => s.id === id) || null;
   const asideById = (id) => asides.find((a) => a.id === id) || null;
   const find = { spaceById, asideById };
@@ -121,7 +121,7 @@ function presenceView(viewer, { users, spaces, asides, online, present, describe
       .filter((s) => mayEnter(viewer, s))
       .map((s) => ({ ...describeSpace(s), mine: belongsToSpace(viewer, s) }))
       .concat(spaces.filter((s) => closedFor(viewer, s)).map((s) => closedView(s, tones))),
-    asides: asides.filter((a) => belongsToAside(viewer, a)).map((a) => ({ ...a, mine: true })),
+    asides: asides.filter((a) => belongsToAside(viewer, a)).map((a) => ({ ...a, mine: true, ...((a.members || []).includes(viewer.key) ? asideView(a.id) : {}) })),
     activeSpace: activeSpaceFor(viewer, activeSpace, find),
   };
 }

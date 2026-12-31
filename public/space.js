@@ -5,7 +5,8 @@ import { loadBranding, api, noticeToast, showNote, actionToast, undoToast, rende
 import { anchorSegments, layoutTabs, layoutIconChoices, pageOpens, isHere, asidePlaceholder, mayMakeSpace, readOpenAddress } from '/primary-nav.js';
 import { createSpaceNav, menuCaretHtml } from '/space-nav.js';
 import { menuMoreHtml } from '/space-card.js';
-import { wireLeftColumn, columnDrawer } from '/left-column.js';
+import { wireLeftColumn, columnDrawer, leaveConversation } from '/left-column.js';
+import { privateName, privateWords, othersIn } from '/private-call.js';
 import { drawSpaceMark, needsWords, paintSpaceTone } from '/space-card.js';
 import { createCardHead } from '/space-dashboard-pieces.js';
 import { openPhaseSheet, FACT_CHIPS_HIDDEN_AT } from '/phase-sheet.js';
@@ -326,8 +327,14 @@ function showConferencePortrait(img, key) {
 
 // An aside as the page lists it beside the spaces: its record, the environment's word for it, and the mark.
 const asideEntry = (a) => ({ ...a, name: word('aside', { cap: true }), isAside: true });
-// Whether I am in an aside right now: the call only, no modules, chat or chat pictures (plan-names decision 5).
+// Whether I am in an aside right now: the call and a chat of its own (GitHub #2244), no modules or workspaces.
 const inAside = () => Boolean(currentSpace?.isAside);
+// The aside I am in as presence last told it (who came, who left), and its words (private-call.js). An owner may open an aside of others:
+// its chat is its own people's, so they get none.
+const asideNow = () => (inAside() ? presenceSpaces.find((r) => r.id === currentSpace.id) || currentSpace : null);
+const nameOfKey = (key) => presenceUsers.get(key)?.displayName || '';
+const asideSaid = (a) => ({ private: a.private, others: othersIn(a, me?.key, nameOfKey).map((p) => p.name), word: word('aside', { cap: true }) });
+const inTalk = () => Boolean(inAside() && me?.key && (asideNow().members || []).includes(me.key));
 
 // Who is where comes from GET /api/presence, which asks the call service only for who is on a call. When that does not
 // answer, the page gives up and keeps what it already has: the space list and the call do not wait on it (GitHub #71). A
@@ -343,6 +350,15 @@ function adoptPendingSpace() {
   applyPermissions();
   updateRecallButton();
   updateCrumb();
+}
+
+// The aside I am in, as presence tells it now: its name (the others' names may only just have come), its chat's lines and the note.
+function followAside() {
+  if (!entered || !inAside()) return;
+  const name = spaceDisplayName(asideNow());
+  if (name !== spaceName) { spaceName = name; updateCrumb(); }
+  paintAsideChat();
+  syncWhoIsInCall();
 }
 
 async function loadPresence() {
@@ -380,6 +396,7 @@ async function loadPresence() {
     reconcileGhostTiles();
     renderGuestLink();
     updateRecallButton();
+    if (inAside()) followAside();
     adoptPendingSpace();
   } catch (err) {
     // default colour stands; the next poll tries again
@@ -573,12 +590,8 @@ function reconcileGhostTiles() {
 // stored name, so build one from whoever else is in it.
 function spaceDisplayName(r) {
   if (!r?.isAside) return r?.name || spaceName;
-  const others = r.members.filter((k) => k !== me?.key).map((k) => presenceUsers.get(k)?.displayName).filter(Boolean);
-  // Says "Private" rather than "Aside" whenever it is one -- whoever's in
-  // here should be able to tell at a glance that this one is genuinely off
-  // the record, not just infer it from which button someone clicked earlier.
-  const label = r.private ? 'Private' : word('aside', { cap: true });
-  return others.length ? `${label} with ${others.join(' & ')}` : label;
+  // Says "Private" rather than "Aside" whenever it is one, so whoever is in it can tell at a glance that it is off the record.
+  return privateName(asideSaid(r));
 }
 
 // Home's space cards (plan-home-vision.md, decision 8 and the 5b picture): one card a space I belong to, in the order Today's read
@@ -1035,7 +1048,7 @@ function renderSpaces() {
   const quietOf = (r) => (spaceRows && (!spaceRows.has(r.id) || quietSpace(spaceRows.get(r.id))) ? 1 : 0);
   const mine = presenceSpaces.filter((x) => x.mine && !x.isAside).map((r, i) => ({ r, i }))
     .sort((a, b) => (quietOf(a.r) - quietOf(b.r)) || (rank(a.r) - rank(b.r)) || a.i - b.i).map((x) => x.r);
-  const order = [...mine, ...presenceSpaces.filter((x) => !x.mine && x.entry && !x.isAside), ...presenceSpaces.filter((x) => x.mine && x.isAside)];
+  const order = [...mine, ...presenceSpaces.filter((x) => !x.mine && x.entry && !x.isAside), ...presenceSpaces.filter((x) => x.mine && x.isAside && !(x.left || []).includes(me?.key))];
   let large = false; // the first card that needs me is the large one
   for (const r of order) {
     keep.add(r.id);
@@ -1425,7 +1438,7 @@ function updateBackgroundPlaceholder(tile, key) {
 // outside a space the server has no per-space entry for (an aside, a guest).
 const CHAT_PERMISSIONS = ['chatRead', 'chat', 'sendPictures'];
 function canDo(permission) {
-  if (inAside() && CHAT_PERMISSIONS.includes(permission)) return false; // an aside has no chat and no chat pictures, for anyone
+  if (inAside() && CHAT_PERMISSIONS.includes(permission) && !inTalk()) return false; // an aside's chat is its own people's
   return canDoIn(permission, currentSpace?.id);
 }
 // The same for a space this person may not be in now (the call there: moveCallChoice).
@@ -1744,7 +1757,7 @@ window.hostModules = canvas; // for debugging and tests
 // (nav-bar.js, `workspace`): wider than a phone the registry draws them in the top bar's right zone, Full screen and
 // Pop out last of all, right of your picture (`place: 'end'`; Thomas, 2026-10-13: as in his drawing), Pull
 // participants back before Set up; they fold into the top bar's "..." (Pop out, then Full screen first),
-// the first two on every layout tab, not in an aside; on a phone (plan-phone-space-bar.md) they are the tab bar's: Leave and
+// the first two on every layout tab and in an aside; on a phone (plan-phone-space-bar.md) they are the tab bar's: Leave and
 // Rejoin call stay in it (`phone: 'bar'`), Full screen and Pop out are in its "..." only in a narrow popped-out window
 // (`phone: 'popout'`), and the rest goes into the "...".
 const SPACE_TOOL = { bar: 'secondary', zone: 'right', group: 'space', groupOrder: 1 };
@@ -1761,10 +1774,10 @@ function registerWordTools() {
   if (nav.get('module-chooser')) nav.register({ ...nav.get('module-chooser'), label: word('module', { many: true, cap: true }) });
   nav.register({ ...SPACE_TOOL, id: 'recall-button', order: 51, icon: 'people-arrows', label: 'Pull participants back', title: `Give everyone in a Private Conversation from this ${word('space')} a 10 second warning, then pull them back`, labelled: true, workspace: 'every', visible: () => recallWanted(), onClick: recallParticipants });
   // Leave is in the space bar only where the bar is the phone's tab bar (plan-one-bar.md, step 5 and decision 3) and the
-  // phone drawer is not drawn (a guest, an aside, Set up open for an owner); where it is, Leave is the project's cover card's
+  // phone drawer is not drawn (a guest, Set up open for an owner), and in an aside (Call, Chat, Leave); where it is, Leave is the project's cover card's
   // menu in the drawer (plan-left-nav-cards.md, "Phone"), as it is in the wide column. An aside's switcher has it as its last
   // entry (brand.js, through app:enter-space { action: 'leave' } below).
-  nav.register({ bar: 'secondary', zone: 'right', group: 'leave', groupOrder: 999, id: 'leave-space', order: 999, phone: 'bar', short: 'Leave', icon: 'right-from-bracket', label: `Leave ${word('space')}`, visible: () => phoneWidth() && !spaceDrawerShown(), onClick: () => leaveSpace() });
+  nav.register({ bar: 'secondary', zone: 'right', group: 'leave', groupOrder: 999, id: 'leave-space', order: 999, phone: 'bar', short: 'Leave', icon: 'right-from-bracket', label: `Leave ${word('space')}`, visible: () => phoneWidth() && (inAside() || !spaceDrawerShown()), onClick: () => leaveSpace() });
   tabRole('leave-space', 'leave'); // the readable red in the tab bar
 }
 registerWordTools();
@@ -1971,7 +1984,12 @@ function syncWhoIsInCall() {
   }));
   list.hidden = people.length === 0;
   $('no-call-empty').hidden = people.length > 0;
+  noCallEmptySaid ??= $('no-call-empty').textContent;
+  const talk = asideNow();
+  $('no-call-empty').textContent = talk && inTalk() ? privateWords(asideSaid(talk)).onCall(whoIsOut(talk)) : noCallEmptySaid;
 }
+let noCallEmptySaid = null; // the note's own line, from the page
+const whoIsOut = (a) => ({ came: a.came || [], left: a.left || [], keys: othersIn(a, me?.key, nameOfKey).map((p) => p.key) });
 function initialOf(name) {
   const el = document.createElement('span');
   el.className = 'sdk-avatar-ini';
@@ -2010,7 +2028,7 @@ const joinCallWanted = () => Boolean(currentSpace) && entered && !inCall
 // The call's own area (its title bar, and out of the call the large Start call, plan-workspaces.md decisions 15 and 28)
 // is there all the time wherever the call could be joined, and while on it.
 const callAreaWanted = () => inCall || joinCallWanted();
-nav.register({ bar: 'secondary', zone: 'left', group: 'call', groupOrder: 1.5, id: 'join-call', order: 1, icon: 'phone', label: 'Start call', element: joinCallButton, visible: joinCallWanted });
+nav.register({ bar: 'secondary', zone: 'left', group: 'call', groupOrder: 1.5, id: 'join-call', order: 1, icon: 'phone', label: 'Start call', element: joinCallButton, visible: () => joinCallWanted() && !inAside() }); // in an aside the call is a tab of its own (primary-nav.js moduleRows)
 // Entering joins by itself where the space says so (plan-templates-redesign.md, step 4: `call.joinOnEntry`, from the space's
 // look, GET /api/spaces/:id/look; the space's own, else its template's): the rule is shouldAutoJoin (opens-with.js, held by
 // check-canvas), asked once by enterSpace() on each entry, and it joins only where Join the call would show
@@ -2047,10 +2065,10 @@ function askForTap() {
 // the call (Thomas, 2026-10-14: "the 'in the room' widget has the context of the space, not the conf window"), so wider
 // than a phone it is the top bar's (`whoHereTop`; plan-left-nav-layout.md, decision 1: back in the top bar, at its right):
 // an element tool of its right zone, after the Workspace's tools and before the bell and your picture, in a space call or
-// no call, never in an aside (the aside's tools leave the top bar too) nor while Home is shown (Home's own Who's around
+// no call, in an aside too, but not while Home is shown (Home's own Who's around
 // says it there). Short of room it gives way first (its `fit`, nav-bar.js's fitRight), before any of the Workspace's tools
 // fold: the names become the count, portraits drop, then it shows only the icon and the short count. On a phone it is the
-// count in the tab bar, before Leave (plan-phone-space-bar.md), in an aside too; its list opens above it there.
+// count in the tab bar, before Leave (plan-phone-space-bar.md), not in an aside (Call, Chat, Leave); its list opens above it there.
 const whoHere = createWhoHere({
   people: livePeople,
   where: () => (inAside() ? word('aside') : word('space')),
@@ -2062,7 +2080,7 @@ const whoHere = createWhoHere({
     redraw: () => nav.draw(nav.get('who-here')?.bar || 'secondary'),
   },
 });
-nav.register({ bar: 'secondary', zone: 'left', group: 'people', groupOrder: 2, id: 'who-here', order: 1, fold: false, icon: 'user-group', label: 'Who is here', element: whoHere.el, fit: whoHere.fit, visible: () => Boolean(currentSpace) && entered });
+nav.register({ bar: 'secondary', zone: 'left', group: 'people', groupOrder: 2, id: 'who-here', order: 1, fold: false, icon: 'user-group', label: 'Who is here', element: whoHere.el, fit: whoHere.fit, visible: () => Boolean(currentSpace) && entered && !inAside() });
 const whoHereBar = nav.get('who-here'); // the phone's, in the tab bar
 // On a phone the conference is not a tab: the call is the tab bar's pinned call item (the Tab bar family; Thomas,
 // 2026-10-21): Join out of the call, then Online. On the call Online is the call itself: its icon in the call's ok colour
@@ -2088,7 +2106,7 @@ whoHere.el.addEventListener('click', (event) => {
 }, true);
 // With the workspaces in the left nav (their faces say who is where) Who is here is back in the top bar all the same
 // (plan-left-nav-layout.md, decision 1, which changes plan-workspaces.md decision 47); a phone keeps its Online tab.
-const whoHereTopWanted = () => Boolean(currentSpace) && !viewingHome && !inAside() && entered && !phoneWidth();
+const whoHereTopWanted = () => Boolean(currentSpace) && !viewingHome && entered && !phoneWidth();
 const whoHereTop = { id: 'who-here', bar: 'primary', zone: 'right', group: 'people', groupOrder: 89, order: 1, icon: 'user-group', label: 'Who is here', element: whoHere.el, fit: whoHere.fit, visible: whoHereTopWanted };
 // --- end who is here ---
 
@@ -2099,7 +2117,7 @@ const whoHereTop = { id: 'who-here', bar: 'primary', zone: 'right', group: 'peop
 // and placed here; then the chat (in .side-column-chat). Who is here is the top bar's there (whoHereTop, above). A
 // handle collapses the column to a 44px rail (the faces on the call and the chat's unread count), remembered per space
 // (localStorage `app.column.<space>`); it never closes. At 640px and below the column is not drawn and both go back to
-// the tab bar (decision 3). In an aside the column is the whole screen (decision 10, style.css). A screen share lifts
+// the tab bar (decision 3). An aside is the Conference layout (conferenceShown). A screen share lifts
 // the conference into the Workspace as a floating module and back (syncShareLift).
 const joinCallTool = nav.get('join-call'); // the registration above, to put back
 let columnToolsIn = null; // 'column' or 'bar', where Join the call and Who is here are now
@@ -2124,7 +2142,7 @@ placeColumnTools = () => {
 // rail.
 function syncColumn() {
   paintJoinCall();
-  if (currentLayoutTab === 'conference' || conferenceWas) syncConferenceView(); // the Conference layout follows its tab, whatever changed
+  if (currentLayoutTab === 'conference' || inAside() || conferenceWas) syncConferenceView(); // the Conference layout follows its tab, whatever changed
   if (!columnEl || columnToolsIn !== 'column') return;
   joinCallButton.hidden = !joinCallWanted();
   columnEl.classList.toggle('in-call', inCall);
@@ -2220,16 +2238,16 @@ function callPositionsOffered({ conference, column } = {}) {
 function callFillsArea(place) { return place === 'workspace' || place === 'conference'; }
 // Where the call shows: 'conference' on the Conference layout (the call fills the page beside the chat); 'workspace'
 // where that is the position chosen (In the workspace: the same call area in the canvas's area, the column folded or
-// not), except in an aside, on a phone (neither has a workspace to put it in), while the call is away from the
+// not), except on a phone (it has no workspace to put it in), while the call is away from the
 // column (`away`: floating or in its own window, when the column keeps its slim strip at the top), where there is no
 // call area at all (`area` false: no call may be joined here) and in a work area under CALL_WORK_MIN wide (`workWidth`:
 // no room for the chat, the call and the canvas at their least; the call sits at the top of the column until the window
-// is wide again, the choice kept, as Left does); else in the column: 'top', 'bottom', 'left' or 'right'. An aside is
-// never the Conference layout (the column is the call there), and a folded column shows the call at its top or bottom.
-function callPlaceIn({ conference, collapsed, aside, position, columnWidth, phone = false, away = false, area = true, workWidth = Infinity }) {
-  if (conference && !aside) return 'conference';
-  if (position === 'workspace' && area && !aside && !phone && !away && Number(workWidth) >= CALL_WORK_MIN) return 'workspace';
-  if (collapsed || aside) return position === 'bottom' ? 'bottom' : 'top';
+// is wide again, the choice kept, as Left does); else in the column: 'top', 'bottom', 'left' or 'right'. A folded column shows
+// the call at its top or bottom.
+function callPlaceIn({ conference, collapsed, position, columnWidth, phone = false, away = false, area = true, workWidth = Infinity }) {
+  if (conference) return 'conference';
+  if (position === 'workspace' && area && !phone && !away && Number(workWidth) >= CALL_WORK_MIN) return 'workspace';
+  if (collapsed) return position === 'bottom' ? 'bottom' : 'top';
   return callPlaceFor(position, columnWidth);
 }
 // In the workspace (plan-workspaces.md, decisions 17 and 30; step 9): three share the work area, each with a least: the
@@ -2260,17 +2278,16 @@ function columnEdgeFlipped(classes) {
   return true;
 }
 const columnWin = () => columnEl.ownerDocument.defaultView || window;
-// The Conference layout is shown (plan-workspaces.md, step 4): its tab is the one pressed, wider than a phone (a phone has
-// no column: the call is its tab there) and never in an aside. The canvas is hidden and the column is the page.
-const conferenceShown = () => currentLayoutTab === 'conference' && !dashShown && Boolean(columnEl) && !inAside() && !phoneWidth() && canvas.columnMode();
+// The Conference layout is shown (plan-workspaces.md, step 4): its tab is the one pressed, or this is an aside, which is always it
+// (GitHub #2244), wider than a phone (a phone has no column: the call is its tab there). The canvas is hidden and the column is the page.
+const conferenceShown = () => (currentLayoutTab === 'conference' || inAside()) && !dashShown && Boolean(columnEl) && !phoneWidth() && canvas.columnMode();
 const conferencePageWidth = () => columnEl.parentElement?.clientWidth || columnWin().innerWidth;
 // The room the column may take: the work area's width (the window's, less the left nav's beside it; plan-left-nav-layout.md,
 // step 4), so its drag stops where the work area ends, never under the nav.
 const columnBound = () => conferencePageWidth();
-// Where the call shows now: 'top', 'bottom', 'left' or 'right' in the column (only open, never in an aside: the column
-// is the call there), 'workspace' in the canvas's area, or 'conference' on the Conference layout, where it fills the
+// Where the call shows now: 'top', 'bottom', 'left' or 'right' in the column (only open), 'workspace' in the canvas's area, or 'conference' on the Conference layout, where it fills the
 // page beside the chat (callPlaceIn).
-const callPlaceNow = () => callPlaceIn({ conference: conferenceShown(), collapsed: columnCollapsed(), aside: inAside(), position: columnPref.callPosition, columnWidth: columnWidthNow(), phone: phoneWidth(), away: ['window', 'float', 'share'].includes(callWhere()), area: callAreaWanted(), workWidth: conferencePageWidth() });
+const callPlaceNow = () => callPlaceIn({ conference: conferenceShown(), collapsed: columnCollapsed(), position: columnPref.callPosition, columnWidth: columnWidthNow(), phone: phoneWidth(), away: ['window', 'float', 'share'].includes(callWhere()), area: callAreaWanted(), workWidth: conferencePageWidth() });
 // The call fills an area of its own now: the Conference layout, or In the workspace.
 const callFillsNow = () => callFillsArea(callPlaceNow());
 // The chat's width for a wanted one, where the call is now: the column's own; on the Conference layout held so the call
@@ -2469,12 +2486,13 @@ function saveColumnPref() {
   if (ownCallLayout) record.callLayout = ownCallLayout;
   try { localStorage.setItem(columnKey(id), JSON.stringify(record)); } catch { /* private mode: not remembered */ }
 }
-// On entering a space: as it was left in this browser (the fold, and where the call sits); an aside starts open, with
-// the call where it always is there, and remembers nothing.
+// On entering a space: as it was left in this browser (the fold, and where the call sits); an aside starts open, the chat beside
+// the call, and remembers nothing.
 function applyColumnPref() {
   loadColumnPref();
+  if (inAside() && !canDo('chatRead')) columnPref.conferenceCallOnly = true; // no chat for this person here: the call alone
   startCallFromTemplate();
-  setColumnCollapsed(columnPref.collapsed, { remember: false });
+  setColumnCollapsed(inAside() ? columnPref.conferenceCallOnly : columnPref.collapsed, { remember: false });
 }
 // The space's call settings are the START for a person with no choice of their own in this space (decision 37): Position
 // where the call sits beside the work, Layout how its tiles are laid out. What the person picked, and the browser kept
@@ -2628,7 +2646,8 @@ function syncCallPlace() {
   // The large Start call belongs only where the call fills an area of its own: on the Conference layout (step 4) or In
   // the workspace (step 9) (plan-workspaces.md, decision 32; callFillsArea). In the side column (Top, Bottom, Left, Right) the
   // title bar's Start call is enough. Join call while a call runs, and a plain line under it saying which it is.
-  const empty = callFillsArea(place) && callArea && idle && where !== 'dock' && joinCallWanted();
+  // In an aside the "Not in a call" note fills that area instead (style.css): who was asked, who is on it, and Join the call.
+  const empty = callFillsArea(place) && callArea && idle && where !== 'dock' && joinCallWanted() && !inAside();
   const start = columnEl.querySelector('#call-empty');
   if (start) {
     start.hidden = !empty;
@@ -3757,23 +3776,22 @@ placeStatusStrip(phoneWidth());
 // plan-left-nav-cards.md, step 3) --
 // In a space wider than a phone the left nav (public/space-nav.js) holds All projects and the space's cover card (its menu:
 // Leave), with the workspaces in it; on a phone the same column is the menu's drawer (step 5, syncSpaceNav). The switcher
-// (`space-switcher`, the space's name and a caret, its menu the shared one) is an aside's top bar's alone, at any width, and
-// Set up's name input's place. Then the workspaces (the owner's, then the workspaces this person added: plan-layout-views.md,
+// (`space-switcher`, the space's name and a caret, its menu the shared one) is only Set up's name input's place. Then the workspaces (the owner's, then the workspaces this person added: plan-layout-views.md,
 // plan-workspaces.md, further down) with the modules of the one shown under it, New workspace, and Set up at its foot; the
 // top bar is the logo and the environment's name at its left and the tools at its right, its middle empty (the breadcrumb
 // is not drawn beside the nav, and the phone menu leaves the environment's destinations out, setInSpace); the phase chip is the status strip's, right
 // of the nav (plan-space-status-strip.md). Calendar and Map are layouts: their composite on the canvas, beside the
-// always-on column, with no Away. No left nav for a guest (the bar is the name alone, the breadcrumb), in an aside (its bar
-// is the switcher, Rejoin call at the right and your picture). On a phone the one row is the menu button carrying the
+// always-on column, with no Away. In an aside the nav holds its temporary card (left-column.js) in the project's place, with no
+// workspaces and no Set up. No left nav for a guest (the bar is the name alone, the breadcrumb). On a phone the one row is the menu button carrying the
 // project's name, the bell (the chip is the status strip's line under it); the tab bar holds a tab per module open, Calendar
 // and Map as their composites' tabs (canvas.js), and the column is the menu's drawer. The switcher and Set up are the
 // registry's where the nav is not drawn, and the nav's where it is (syncSpaceNav, below).
 const oneBar = () => Boolean(currentSpace) && !viewingHome && !guestToken && me?.role !== 'guest';
 // The Workspace's tools (Full screen, Pop out, a module's: nav-bar.js, `workspace: 'only'`) show on every layout tab
-// alike (plan-layout-views.md, decision 5, step 3). Only an aside hides them (an aside has no layouts); on a phone the tab
+// alike (plan-layout-views.md, decision 5, step 3), and in an aside; on a phone the tab
 // bar keeps them (decision 3). A module's own tools come and go with the module focused: on the Calendar and Map tabs
 // the composite is the only module, so only its own show. Read by the registry on every draw.
-const workspaceShown = () => phoneWidth() || !inAside();
+const workspaceShown = () => true;
 nav.setWorkspace({ shown: workspaceShown });
 const spaceSwitcher = document.createElement('span');
 spaceSwitcher.id = 'space-switcher'; // an element tool keeps its own id
@@ -3799,8 +3817,7 @@ function paintSpaceSwitcher(seg, icon) {
   spaceSwitcherButton.title = text;
   spaceSwitcherButton.setAttribute('aria-label', text);
 }
-// An aside's bar (decision 10): Rejoin call beside your picture; the space bar (the Workspace's toolbar) is not drawn
-// there (style.css), so the tool is here too. The phone keeps it in the tab bar.
+// In an aside pulled out of a space (decision 10): Rejoin call beside your picture. The phone keeps it in the tab bar.
 nav.register({ id: 'aside-rejoin', bar: 'primary', zone: 'right', group: 'aside', groupOrder: 80, order: 1, icon: 'circle-left', label: 'Rejoin call', labelled: true, visible: () => oneBar() && inAside() && Boolean(currentSpace.origin) && !phoneWidth(), onClick: () => returnFromAside() });
 // --- end the one bar ---
 
@@ -5278,29 +5295,29 @@ function openNewWorkspaceMenu(from) {
   tabMenuOpener = from;
   openHostMenu(from, () => newWorkspaceItems(from));
 }
-// The left nav is drawn in a space wider than a phone, never for a guest, in an aside or while Home is shown
+// The left nav is drawn in a space and in an aside wider than a phone, never for a guest or while Home is shown
 // (plan-left-nav-layout.md, "Asides, guests, agents and Home"). Where it is drawn it holds the switcher, the workspaces and
 // Set up, and the top bar does not (they leave its registry: its middle is empty, and the breadcrumb is not drawn,
 // body.space-nav-on in style.css); where it is not, the switcher and Set up are the registry's again (the top bar's, the
 // phone's menu). Run as the window crosses a phone's width (placeSubnav), as the space, Home or an aside comes and goes
 // (updateCrumb), and as the workspaces change (renderLayoutTabs).
 // Model 6 (plan-top-level-models.md; Thomas, 2026-12-20): the nav is the one left column, on Home too. Wider than a phone it is
-// drawn for everyone signed in who is not a guest, on Home and in a space, never in an aside's canvas (whose bar is the call's).
+// drawn for everyone signed in who is not a guest, on Home, in a space and in an aside (GitHub #2244), whose temporary card then stands in the project's place.
 // In a space it holds the project's cover card, workspaces and Set up (columnHolds); on Home no space is open, so it shows the
 // cover cards and the deck (left-column.js). Your places sit above either. On a phone it is the menu's drawer (below).
 const columnPerson = () => Boolean(me) && me.role !== 'guest' && !guestToken && !guestMode;
-const columnHolds = () => oneBar() && !inAside();
+const columnHolds = () => oneBar();
 function spaceNavShown() {
-  return columnPerson() && !phoneWidth() && !(oneBar() && inAside());
+  return columnPerson() && !phoneWidth();
 }
 // The phone drawer (plan-left-nav-cards.md, "Phone", step 5): the same column, in the top bar's menu (left-column.js
 // columnDrawer), on a phone wherever the column would be drawn wider: on Home (the cover cards and the deck) and in a project
-// (All projects and the project's card, whose menu holds Leave; the menu button carries the project's name). Never for a guest
-// or in an aside, whose phone bar keeps the switcher and the tab bar's Leave. Set up stays the menu's own entry. While Set up is
+// (All projects and the project's card, whose menu holds Leave; the menu button carries the project's name); in an aside its temporary
+// card, with the tab bar's Leave too. Never for a guest. Set up stays the menu's own entry. While Set up is
 // open for someone who may rename the space, the phone is as before the drawer: the switcher in the top bar holds the name's
 // input (placeSetupName), so the name is edited where it is read, and the drawer is back once Set up closes (both run updateCrumb).
 function spaceDrawerShown() {
-  return columnPerson() && phoneWidth() && !(oneBar() && inAside()) && !(settingUp && hasOwnerRights(me));
+  return columnPerson() && phoneWidth() && !(settingUp && hasOwnerRights(me));
 }
 const setColumnDrawer = columnDrawer(spaceNav);
 syncSpaceNav = () => {
@@ -5341,11 +5358,21 @@ leftColumn = wireLeftColumn(spaceNav, {
   current: () => placeShown || (!columnHolds() ? 'today' : ''),
   open: () => (entered && currentSpace && !currentSpace.isAside ? currentSpace.id : ''),
   holds: () => columnHolds(),
-  presence: () => (presenceRead ? { spaces: [...presenceSpaces, ...requestSpaces], users: [...presenceUsers.values()] } : null), // the page's own read (loadPresence)
+  presence: () => (presenceRead ? { spaces: [...presenceSpaces, ...requestSpaces], users: [...presenceUsers.values()], asides: presenceSpaces.filter((r) => r.isAside) } : null), // the page's own read (loadPresence)
   callKeys: () => [prefs.muteKey, prefs.camKey, prefs.pttKey],
   // The open project's menu, after Pin or Unpin (plan-left-nav-cards.md, "In a project"): Leave <space>, what the switcher's last entry
   // did, wide and in the phone drawer (its question on a call is leaveSpace's).
   openMenu: () => [{ icon: 'right-from-bracket', label: `Leave ${word('space')}`, onPick: () => leaveSpace() }],
+  // A conversation's card: the one open here, the one whose call I am Away on, and its menu (Rejoin call for one pulled out of a space).
+  talking: () => (columnHolds() && entered && inAside() ? currentSpace.id : ''),
+  awayOn: () => (isAway && callSpace?.aside ? callSpace.id : ''),
+  talkMenu: (aside) => {
+    const here = entered && currentSpace?.id === aside.id;
+    return [
+      ...(here && !viewingHome && aside.origin ? [{ icon: 'circle-left', label: 'Rejoin call', onPick: () => returnFromAside() }] : []),
+      { icon: 'right-from-bracket', label: 'Leave', onPick: () => (here ? leaveSpace() : leaveTalk(aside)) },
+    ];
+  },
 });
 paintColumn = () => leftColumn.paint();
 syncSpaceNav();
@@ -5926,6 +5953,7 @@ function fitTiles(grid, portrait) {
   let h = 0;
   let sw = 0;
   let sh = 0;
+  let across = 1;
   if (prefs.layout === 'strip') {
     if (portrait) {
       w = Math.min(W, ((H - gapY * (n - 1)) / n) * RATIO);
@@ -5954,7 +5982,14 @@ function fitTiles(grid, portrait) {
       if (tw > w) {
         w = tw;
         h = th;
+        across = cols;
       }
+    }
+    // An aside is the call and nothing else, so its tiles take the whole area, not only what 16:9 leaves of it (GitHub #2244).
+    if (inAside()) {
+      const rows = Math.ceil(n / across);
+      w = (W - gapX * (across - 1)) / across;
+      h = (H - gapY * (rows - 1)) / rows;
     }
   }
   grid.style.setProperty('--tw', `${Math.floor(w)}px`);
@@ -6129,8 +6164,8 @@ function canvasDoc() {
 
 // Text and pictures are posted to the server, which tells everyone on the live stream (GET /api/live, liveChatNotice).
 // It keeps a text message in a rolling window per space (see server/chat-history.js), and everyone who joins reads it
-// back, so a late joiner or a new browser sees what was said. Pictures are live only. An aside/private space keeps nothing,
-// staying as off-the-record as everything else about it. The log here is what Save writes out and goes when you
+// back, so a late joiner or a new browser sees what was said. Pictures are live only. An aside's chat is held in the
+// server's memory alone, for its own people, and goes with it (GitHub #2244). The log here is what Save writes out and goes when you
 // leave. Deleting the chat removes it for everyone. Deleting one message removes that message for everyone, and
 // only the person who sent it can.
 const chatLog = []; // { id, who, by, at, text } or { id, who, by, at, blob, name }
@@ -6223,7 +6258,7 @@ function storedEntry(m, { local = false } = {}) {
 // Tell the server what was just said: it keeps it and tells everyone on the live stream. Returns the stored message;
 // throws when it was not taken (the server's sentence, or the network's).
 async function postChatMessage(text) {
-  if (!currentSpace || currentSpace.isAside) throw new Error('');
+  if (!currentSpace) throw new Error('');
   // A guest is shown by the name on their pass (the server reads it from there).
   const q = guestToken ? `?${new URLSearchParams({ guest: guestToken, pass: guestPass })}` : '';
   const { message } = await api('POST', `/api/spaces/${encodeURIComponent(currentSpace.id)}/chat${q}`, { text });
@@ -6309,9 +6344,9 @@ function dropChatEntries(gone) {
     }
   }
 }
-// Whether this person may clear at all: signed in, not a guest, in a space (an aside keeps no chat).
+// Whether this person may clear at all: signed in, not a guest, in a space or an aside (their own there: nobody runs its chat).
 function canClearChat() {
-  return Boolean(me?.key && me.role !== 'guest' && !guestToken && currentSpace && !currentSpace.isAside);
+  return Boolean(me?.key && me.role !== 'guest' && !guestToken && currentSpace);
 }
 // How a type reads: its line in Clear… (name, icon, colour) and the word in its sentences ("the AI messages").
 // A module reads as its shown name; one this space no longer has reads as its command ("/t").
@@ -6380,7 +6415,7 @@ function confirmClearChat(button, choice, moderator) {
 // not stored and not counted (decision 9), once.
 const heardClears = new Map();
 function applyClearNotice(data) {
-  if (!canDo('chatRead') || !currentSpace || currentSpace.isAside) return;
+  if (!canDo('chatRead') || !currentSpace) return;
   const by = typeof data.by === 'string' ? data.by : '';
   if (!by) return;
   const scope = data.scope === 'everyone' ? 'everyone' : data.scope === 'mine' ? 'mine' : '';
@@ -6768,7 +6803,7 @@ function reactionKey() {
 }
 // Whether this person may add or take off a reaction here: Use reactions (the role) and Allow reactions (the switch).
 function mayReact() {
-  return Boolean(features.allowReactions && canDo('react') && canDo('chatRead') && currentSpace && !currentSpace.isAside);
+  return Boolean(features.allowReactions && canDo('react') && canDo('chatRead') && currentSpace);
 }
 function canReactTo(entry, state = entry?.visibility) {
   return Boolean(entry && state !== 'private' && entry.kind !== 'command' && entry.chat && chatIdOk(entry.id) && !entry.local && mayReact() && chatEmojiList.length);
@@ -6818,7 +6853,7 @@ async function setReaction(entry, glyph, on) {
 }
 // The server's word on a message's reactions (the chat-reactions notice): the whole list, drawn again.
 function applyReactionsNotice(data) {
-  if (!canDo('chatRead') || !currentSpace || currentSpace.isAside) return;
+  if (!canDo('chatRead') || !currentSpace) return;
   const entry = chatLog.find((e) => e.id === data.id);
   if (!entry || entry.visibility === 'private') return;
   setEntryReactions(entry, data.reactions);
@@ -7045,7 +7080,7 @@ async function askLinkPreview(entry) {
 // chat-preview and chat-kept (the server's word on the live stream): the first copy only (previewNoticeTakes,
 // keptNoticeTakes in chat-input.js).
 function applyLinkNotice(data) {
-  if (!canDo('chatRead') || !currentSpace || currentSpace.isAside) return;
+  if (!canDo('chatRead') || !currentSpace) return;
   const entry = chatLog.find((e) => e.id === data.id && !e.picture);
   if (!entry) return;
   if (data.type === 'chat-preview') {
@@ -7227,7 +7262,7 @@ async function shrinkImage(file) {
 const CHAT_PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 async function sendImage(file) {
   const space = currentSpace;
-  if (!file || !file.type.startsWith('image/') || !space || space.isAside || !canDo('sendPictures')) return;
+  if (!file || !file.type.startsWith('image/') || !space || !canDo('sendPictures')) return;
   let entry = null;
   try {
     let out = await shrinkImage(file);
@@ -7409,9 +7444,11 @@ function openSettings(group) {
 
 // A built-in module's own header, with the name and icon this environment shows it by (canvas.js hands them over once the
 // space's modules are loaded).
+let chatShownName = 'Chat'; // Chat as the environment names it
+let conferenceDef = { id: 'conference', name: 'Conference', icon: 'video', el: $('conference') }; // the conference, the same
 function showBuiltinName(def) {
   const name = def.el.querySelector('[data-module-name]');
-  if (name) name.textContent = def.name;
+  if (name) name.textContent = def.id === 'conference' && inAside() ? callTitle(def.name) : def.name; // an aside's is Call, as its tab is
   const icon = def.el.querySelector('[data-module-icon]');
   if (icon) icon.className = `fa-solid fa-${def.icon} fa-fw`;
 }
@@ -7430,7 +7467,7 @@ canvas.registerBuiltin({
   shareLift: () => !callFillsNow() && screenShared(), // back in the column (canvas.js placeBuiltins): lifted again while a screen is shared, never where the call has an area of its own
   icon: 'video',
   el: $('conference'),
-  onShown: (def) => { showBuiltinName(def); setCallHead(def); }, // and the column's titlebar for the call
+  onShown: (def) => { conferenceDef = def; showBuiltinName(def); setCallHead(def); }, // and the column's titlebar for the call
   order: -1,
   flex: true,
   modes: ['dock', 'float', 'window'],
@@ -7474,7 +7511,7 @@ canvas.registerBuiltin({
   },
 });
 // The titlebar's x closes the module (and with it the call); Hang up on the toolbar only leaves the call.
-$('conf-close').addEventListener('click', () => { if (pipWindow) closePopout(); canvas.closeBuiltin('conference'); });
+$('conf-close').addEventListener('click', () => { if (inAside()) { hangUp(); return; } if (pipWindow) closePopout(); canvas.closeBuiltin('conference'); });
 $('no-call-join').addEventListener('click', () => phoneButton());
 
 
@@ -7487,7 +7524,7 @@ canvas.registerBuiltin({
   icon: 'message',
   el: $('chat'),
   // The Discussion's word follows the environment's name for Chat, else "Discussion" (GitHub #203).
-  onShown: (def) => { showBuiltinName(def); setDiscussionWordFrom(def.name); },
+  onShown: (def) => { showBuiltinName(def); chatShownName = def.name; paintAsideChat(); setDiscussionWordFrom(def.name); },
   allowed: () => canDo('chatRead'),
   slot: '#side-column-chat', // its place in the always-on column, under the call (plan-one-bar.md, step 6)
   onShow: () => { if (columnCollapsed()) setColumnCollapsed(false); }, // brought into view: the rail opens
@@ -7508,6 +7545,24 @@ canvas.registerBuiltin({
   },
 });
 
+// An aside's chat (GitHub #2244): the same chat, called Private chat, with who can read it said over the messages and who has left
+// under them. Drawn on entering, as presence is read and as the live stream says someone left; anywhere else it is the chat as ever.
+function paintAsideChat() {
+  const talk = inTalk() ? asideNow() : null;
+  const said = talk ? privateWords(asideSaid(talk)) : null;
+  const title = $('chat')?.querySelector('[data-module-name]');
+  if (title) title.textContent = said ? said.title : chatShownName;
+  showBuiltinName(conferenceDef); // Call here, its own name elsewhere
+  const note = $('chat-private-note');
+  note.hidden = !said;
+  if (said) note.querySelector('span').textContent = said.read;
+  const gone = $('chat-private-gone');
+  const text = said ? said.gonePeople(whoIsOut(talk)) : '';
+  gone.hidden = !text;
+  if (gone.textContent !== text) gone.textContent = text;
+  chatViews?.resetHint();
+}
+
 // The Discussion's word on the first choice of Chat's view switch: the environment's name for Chat, else "Discussion" (GitHub #203).
 function setDiscussionWordFrom(name) {
   const b = $('chat-view-discussion');
@@ -7520,6 +7575,7 @@ function setDiscussionWordFrom(name) {
 
 function toggleChat(open = !canvas.builtinOpen('chat')) {
   if (open) { canvas.openBuiltin('chat'); if (canvas.columnMode()) setColumnCollapsed(false); }
+  else if (inAside() && phoneWidth()) canvas.showBuiltin('conference'); // an aside is its call and its chat: never a blank page
   else canvas.closeBuiltin('chat');
 }
 
@@ -7856,6 +7912,7 @@ function leaveSpaceNow(said = `left the ${word('space')}`, { keepCall = callElse
   $('messages').textContent = '';
   closeHostMenu();
   if ($('chat-views')) $('chat-views').hidden = true;
+  paintAsideChat();
   toggleChat(false);
   toggleTray(false);
   if (callSpace && !moving) openLive(null); // Home, still on the call: the stream that says so
@@ -7905,6 +7962,16 @@ function asideNudge(data) {
     // A private one names nobody, so who stepped out comes from presence (asidePrivate): ask now, not at the next poll.
     if (priv || !said.length) loadPresence();
   }
+  // Someone left it for good, or said no to it: said under the chat, and it goes on until I leave too.
+  else if (data.type === 'aside-left') {
+    const talk = presenceSpaces.find((r) => r.id === data.spaceId);
+    if (talk) {
+      talk.left = [...new Set([...(talk.left || []), data.by])];
+      if (!data.declined) talk.came = [...new Set([...(talk.came || []), data.by])];
+    }
+    followAside();
+    loadPresence();
+  }
   // The admin clicked "Pull participants back" in the space this Private Conversation came from: warn, don't yank -- a
   // countdown, then go.
   else if (data.type === 'aside-recall') {
@@ -7915,6 +7982,7 @@ function asideNudge(data) {
 function endedWithoutMe(data) {
   if (!['aside-return', 'aside-recall'].includes(data.type) || !callElsewhere() || !callSpace.aside || currentSpace?.isAside) return false;
   const { name } = callSpace;
+  leaveTalk(presenceSpaces.find((r) => r.id === callSpace.id));
   stopCall();
   noticeToast(`Everyone went back, so the call in ${name} ended.`);
   return true;
@@ -7988,7 +8056,8 @@ async function joinInvitedSpace(spaceId, place = '') {
 // on without me: also when I am Away already, asked nothing), 'stay' (nothing happens), 'leave' (off the call, and not joined there by
 // the space's Join on entry) or 'join' (onto the call there). Pulls and Leave never come through here. A join is asked of the server
 // while still on the old call, so a refusal is said in the dialog and nothing has moved. The answer is never remembered.
-const callSpot = (space) => ({ id: space.id, aside: Boolean(space.isAside), name: !space.isAside ? spaceDisplayName(space) : space.private ? 'a private conversation' : word('aside', { a: true }) });
+// `short`: the name alone, for the Away entry ("Away · Private with Mia"), where `name` is what a sentence says.
+const callSpot = (space) => ({ id: space.id, short: spaceDisplayName(space), aside: Boolean(space.isAside), name: !space.isAside ? spaceDisplayName(space) : space.private ? 'a private conversation' : word('aside', { a: true }) });
 const awayOnSaid = () => `You're Away on the call in ${callSpace.name}.`;
 // The server's yes to a join while the question is still open; its no is the dialog's.
 const askJoin = (spaceId) => async () => {
@@ -8067,13 +8136,14 @@ async function freeToJoin(spaceId = currentSpace?.id, { here = true } = {}) {
 // --- the entry in the top bar while Away on a call I am not looking at: back to it, or hang up ---
 const pageOverShown = () => !$('page-overlay-frame').hidden;
 const awayEntry = createAwayEntry({
-  at: () => (callSpace && isAway && !guestMode && (!inCall || viewingHome || Boolean(placeShown) || pageOverShown()) ? { name: callSpace.name, since: awaySince } : null),
+  at: () => (callSpace && isAway && !guestMode && (!inCall || viewingHome || Boolean(placeShown) || pageOverShown()) ? { name: callSpace.name, short: callSpace.short, since: awaySince } : null),
   onBack: () => backToCall(),
   onHangUp: () => { if (inCall) hangUp(); else stopCall(); },
 });
 nav.register({ id: 'call-away', bar: 'primary', zone: 'right', group: 'notices', groupOrder: 90, order: 88, phone: 'bar', element: awayEntry.el, visible: awayEntry.shown });
 function paintAway() {
   awayEntry.paint();
+  paintColumn(); // a conversation's card says Away
   nav.draw('primary');
   // A page over the space drops its own way back while this one shows (brand.js, wireOverlayBack).
   try { $('page-overlay-frame').contentDocument?.dispatchEvent(new CustomEvent('app:call-away')); } catch { /* not a page of ours */ }
@@ -8101,10 +8171,16 @@ async function joinPrivate(spaceId) {
   if (!$('page-overlay-frame').hidden) closeOverlay({ moving: true });
   await reconnectTo(spaceId, '', { joinCall: true });
 }
+// Whoever asked may have left meanwhile, and then it is over: said here, and I stay where I am.
+async function acceptInvite({ spaceId, fromName }) {
+  await loadPresence();
+  if (presenceRead && !presenceSpaces.some((r) => r.id === spaceId)) { noticeToast(`${fromName || 'They'} left, so the private conversation is over.`); return; }
+  joinPrivate(spaceId);
+}
 // An invitation accepted on this page (the toast in brand.js asks; a page that handles it says so).
 document.addEventListener('app:invite-accept', (event) => {
   event.preventDefault();
-  joinPrivate(event.detail.spaceId);
+  acceptInvite(event.detail);
 });
 
 // What the link behind the entry under way names, { space, place }: 'module' (openInSpace), 'dashboard' (Home's Dashboard link and More),
@@ -8142,11 +8218,14 @@ async function reconnectTo(spaceId, statusText, { keepCall = false, joinCall = f
   const carry = Boolean(spaceId) && (away || callSpace?.id === spaceId || (callElsewhere() && !stayOnCall && !joinCall));
   if (carry) setAway(true);
   const muted = Boolean(callSpace) && !prefs.ptt && !call.localParticipant.isMicrophoneEnabled; // as is this
+  // Out of an aside to where it came from is leaving it (to anywhere else it stays, on its card in the left nav).
+  const out = entered && inAside() && !carry && (spaceId || null) === (currentSpace.origin || null) ? asideNow() : null;
   if (entered) leaveSpaceNow(statusText || `left the ${word('space')}`, { keepCall: carry, moving: Boolean(spaceId) });
   else {
     if (callSpace && !carry) stopCall();
     if (statusText) setStatus(statusText);
   }
+  if (out) leaveTalk(out);
   if (!spaceId) return landOnHome();
   await join(spaceId, { joinCall: stayOnCall || joinCall, muted, pull: true });
 }
@@ -8211,23 +8290,28 @@ async function returnFromAside() {
   }
 }
 
-// Leaving entirely (not "Rejoin call" -- I'm not going anywhere
-// myself). If I'm in a pulled-aside space, regular or private, whoever's
-// still in there with me would otherwise be stranded -- an aside/private
-// space is normally just the two (or few) of us, so without me there's no
-// reason for them to still be off in a space by themselves. Applies to
-// anyone, not just an admin: a Private Conversation doesn't need one.
-// Same nudge /api/asides/return already sends the others in
-// returnFromAside() above; I just never reconnect anywhere myself afterward.
+// Out of an aside for good: its card goes at once, the server is told (left-column.js leaveConversation), and with the last of us it ends.
+async function leaveTalk(aside) {
+  if (!aside || !me?.key || !(aside.members || []).includes(me.key)) return; // an owner who looked in was never one of them
+  const mark = presenceSpaces.find((r) => r.id === aside.id);
+  if (mark) mark.left = [...new Set([...(mark.left || []), me.key])];
+  if (callElsewhere() && callSpace.id === aside.id) stopCall();
+  paintColumn();
+  await leaveConversation(aside, nameOfKey);
+  loadPresence();
+}
+
+// Leaving entirely (not "Rejoin call": I'm not going anywhere myself). A private conversation goes on without me until the others leave
+// too (GitHub #2244). An ordinary aside is a moment out of a space: whoever is still in it goes back there, as Rejoin call sends them.
 async function leaveSpace() {
   // On a call, Leave drops it, and sits beside the Online tab: ask first (Thomas, 2026-11-01). Off a call it is one tap.
   // A kick or the space ending does not come through here (leaveKicked, leaveSpaceNow), so they never ask.
-  if (inCall && !await confirmDialog({ title: `Leave and end your call?`, message: `You leave this ${word('space')} and the call.`, action: 'Leave', cancel: 'Stay', kind: 'destructive' })) return;
+  if (inCall && !await confirmDialog({ title: `Leave and end your call?`, message: `You leave ${inAside() ? spaceName : `this ${word('space')}`} and the call.`, action: 'Leave', cancel: 'Stay', kind: 'destructive' })) return;
   if (!entered) return; // the space ended while the question was open
-  if (currentSpace?.isAside) {
-    await api('POST', '/api/asides/return').catch(() => {});
-  }
-  if (entered) leaveSpaceNow();
+  const talk = asideNow();
+  if (talk && !talk.private) await api('POST', '/api/asides/return').catch(() => {});
+  if (entered) leaveSpaceNow(talk ? `left ${spaceName}` : undefined);
+  if (talk) leaveTalk(talk);
 }
 
 // The breadcrumb in the top bar's anchor (plan-primary-nav.md, decision 14): nothing on home; in a space, its name,
@@ -8245,7 +8329,7 @@ function crumbSegmentHtml(seg, icon) {
 function updateCrumb() {
   const connected = entered && currentSpace;
   setPresentSpace(connected ? (currentSpace.isAside ? currentSpace.origin || null : currentSpace.id) : null);
-  document.body.classList.toggle('in-aside', Boolean(connected) && inAside()); // an aside's column is the whole screen (style.css)
+  document.body.classList.toggle('in-aside', Boolean(connected) && inAside()); // its call area holds the note with Join the call (style.css)
   // What the anchor shows is anchorSegments() (primary-nav.js, held by check-nav): the space's breadcrumb, nothing while
   // home is shown over it, or a guest link's space before the guest enters.
   let space = null;
@@ -8417,7 +8501,11 @@ function enterSpace({ joinCall = false, muted = false } = {}) {
     renderChatHistory(currentSpace.id);
     if (chatInput) chatInput.loadThread();
     loadLinkKeeper(currentSpace.id); // who keeps links here, and whether this person may (plan-chat-links.md)
+  } else {
+    if (canDo('chatRead')) renderChatHistory(currentSpace.id);
+    chatInput?.loadThread(); // its one view: no Assistant here
   }
+  paintAsideChat();
   canvas.updateMenu();
   agentReview.refresh(); // the Agents entry, for this space's approvers
   // A fresh request, else the workspace this visit opens on (firstTabFor: the person's last, else the space's first visit) as
@@ -8441,7 +8529,7 @@ function enterSpace({ joinCall = false, muted = false } = {}) {
   refreshLayouts(); // drawn again: the tab shown marked, the faces
   sayWhere();
   syncCallControl(); // who is in the call, for the conference's "Not in a call" note
-  // An aside is the call only: its conference shows, "Not in a call" with Join the call until someone joins.
+  // An aside opens on its call: its conference shows, "Not in a call" with Join the call until someone joins.
   if (currentSpace.isAside && !joinCall && !back) canvas.showBuiltin('conference');
   // A pull while I was on the call, or a move I said to join on (reconnectTo): straight onto this one, with the conference showing,
   // through the join check and the microphone rules a click goes through; muted before, muted here (quietJoin). Not awaited: the space is entered either way, and a
@@ -9078,7 +9166,7 @@ function paintPendingPics() {
 }
 function addPendingPics(files) {
   const space = currentSpace;
-  if (!space || space.isAside || !canDo('sendPictures')) return;
+  if (!space || !canDo('sendPictures')) return;
   for (const file of files) pendingPics.push({ file, url: URL.createObjectURL(file) });
   paintPendingPics();
 }
@@ -9138,7 +9226,8 @@ const chatInput = attachChatInput({
   openObject: (ref) => openAttentionTarget(ref.module, ref),
   pictureBlob: (entry) => pictureBlob(entry),
   addPicture: () => $('chat-file').click(),
-  canAddPicture: () => canDo('sendPictures') && !currentSpace?.isAside,
+  canAddPicture: () => canDo('sendPictures'),
+  conversation: () => (inAside() ? { hint: privateWords(asideSaid(asideNow())).hint } : null),
   // Chat in sight: open, and not behind the column's collapsed rail.
   isShown: () => canvas.builtinOpen('chat') && !(canvas.columnMode() && columnCollapsed()),
   // The Assistant's new results count on the rail and Chat's switch too (GitHub #203).
@@ -9168,7 +9257,7 @@ $('chat-form').addEventListener('submit', async (event) => {
   // message for everyone.
   // The box no longer cuts a long paste; a message over the limit says so and stays in the box.
   const long = [...text].length;
-  if (long > 1000 && chatInput.view() === 'discussion' && !text.startsWith('/')) { chatNotice(`A message is at most 1,000 characters; this one is ${long.toLocaleString('en-US')}.`, true); return; }
+  if (long > 1000 && chatInput.view() === 'discussion' && (inAside() || !text.startsWith('/'))) { chatNotice(`A message is at most 1,000 characters; this one is ${long.toLocaleString('en-US')}.`, true); return; }
   const route = chatInput.routeLine(text);
   if (route.run === 'import') {
     if (await chatInput.importText(route.line)) {
@@ -10217,7 +10306,7 @@ function applyChatNotice(data) {
 // Back after the live stream dropped (the server restarted, the network went): the history again, for the space's chat.
 async function catchUpLiveChat() {
   const id = liveSpaceId;
-  if (!id || inAside() || !canDo('chatRead')) return;
+  if (!id || !canDo('chatRead')) return;
   let got = null;
   try {
     got = await fetchChatHistory(id);

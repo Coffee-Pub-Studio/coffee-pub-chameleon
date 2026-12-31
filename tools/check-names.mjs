@@ -1946,15 +1946,13 @@ function migrationCheck() {
       assert.deepEqual(onDisk.asides.map((a) => a.id), [aside.id], 'stored under asides');
       assert.equal(onDisk.spaces.some((r) => r.id === aside.id || 'ephemeral' in r || 'origin' in r || 'private' in r), false, 'and the spaces carry no aside keys');
       assert.deepEqual(new Store(dir).asideById(aside.id), aside, 'read back the same');
-      store.pruneAsides(new Map());
-      assert.ok(store.asideById(aside.id), 'a new aside is spared while its members reconnect');
-      store.data.asides[0].createdAt = '2026-01-01T00:00:00.000Z';
-      store.pruneAsides(new Map([['memberkey1', { space: aside.id }]]));
-      assert.ok(store.asideById(aside.id), 'kept while someone is in it');
+      // When one is over is server/aside-life.js's to say (tools/check-private-call.mjs); the store drops what it is told.
+      store.dropAsides(['nothere1']);
+      assert.ok(store.asideById(aside.id), 'kept while it is not over');
       store.removeUser('memberkey1');
       assert.deepEqual(store.asideById(aside.id).members, ['ownerkey01'], 'a removed account leaves it');
-      store.pruneAsides(new Map([['ownerkey01', { space: 'keep01' }]]));
-      assert.equal(store.asideById(aside.id), null, 'swept once nobody is in it');
+      store.dropAsides([aside.id]);
+      assert.equal(store.asideById(aside.id), null, 'dropped once it is over');
       assert.deepEqual(appOf(dir).asides, []);
       assert.throws(() => store.updateSpace(aside.id, { name: 'x' }), (err) => err.status === 404, 'no settings');
     });

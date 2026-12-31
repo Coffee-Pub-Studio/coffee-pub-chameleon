@@ -182,7 +182,8 @@ test('pinned projects: in pin order, each once and in no other group, big or sho
   assert.deepEqual(row(pinEntry('p', ['k', 'q', 's'], () => {})), { icon: 'thumbtack', label: 'Pin', disabled: true, hint: 'Unpin one first.', picks: false }, 'at three Pin is shown but off, with why');
   assert.match(column, /api\('GET', '\/api\/me\/pinned-spaces'\)/);
   assert.match(column, /api\(on \? 'PUT' : 'DELETE', `\/api\/me\/spaces\/\$\{encodeURIComponent\(p\.id\)\}\/pin`\)/);
-  assert.equal((column.match(/'(?:PUT|POST|PATCH|DELETE)'/g) || []).length, 4, 'the column writes a pin and an ask to enter, nothing else');
+  assert.equal((column.match(/'(?:PUT|POST|PATCH|DELETE)'/g) || []).length, 5, 'the column writes a pin, an ask to enter and leaving a conversation, nothing else');
+  assert.match(column, /api\('POST', `\/api\/asides\/\$\{encodeURIComponent\(aside\.id\)\}\/leave`\)/);
   assert.match(column, /&& saves === pinSaves\) pinned = pins\.pinnedSpaces;/, 'a read that began before a pick does not undo it');
   const piece = read('public/space-nav.js');
   assert.match(piece, /space-nav-pin-label" hidden><span>Pinned<\/span><span class="space-nav-group-count" aria-hidden="true"><\/span><\/p>\n\s*<p class="space-nav-label space-nav-group-label space-nav-need-label"/, 'over Needs you');
@@ -217,7 +218,7 @@ test('the wiring: one piece, drawn on Home and in a space by space.js and on the
   const column = read('public/left-column.js');
   assert.match(column, /api\('GET', `\/api\/today/, 'the counts, the mark and the order come from the person\'s own Today read');
   assert.match(column, /api\('GET', '\/api\/presence'\)/, 'and presence, where the page keeps no copy of it');
-  assert.ok(!/\/api\/(?!today|presence|me\/pinned-spaces\b|me\/spaces\/\$\{encodeURIComponent\(p\.id\)\}\/pin`)[a-z]/.test(column.replace(/^\s*\/\/.*$/gm, '').replace(/\/api\/destinations/g, '').replace("search: (q, { signal, ...params } = {}) => api('GET', `/api/search?", '')), 'no other read, but the person\'s pins and the search window\'s own, asked only as someone types in it');
+  assert.ok(!/\/api\/(?!today|presence|me\/pinned-spaces\b|me\/spaces\/\$\{encodeURIComponent\(p\.id\)\}\/pin`|asides\/\$\{encodeURIComponent\(aside\.id\)\}\/leave`)[a-z]/.test(column.replace(/^\s*\/\/.*$/gm, '').replace(/\/api\/destinations/g, '').replace("search: (q, { signal, ...params } = {}) => api('GET', `/api/search?", '')), 'no other read, but the person\'s pins and the search window\'s own, asked only as someone types in it');
   // Search (plan-global-search.md, step 2): the header's box (brand.js) hands over to the window; the Today card has no Search row.
   assert.ok(!/searchButton|space-nav-search|showSearchKeys|onSearch/.test(piece), 'no Search row in the column: Search is the header\'s box');
   const search = read('public/header-search.js'); // the search itself, shared with the pages that have no column
@@ -238,7 +239,7 @@ test('the wiring: one piece, drawn on Home and in a space by space.js and on the
   assert.ok(!/localStorage\.setItem/.test(column), 'the column keeps nothing in the browser');
   const space = read('public/space.js');
   assert.match(space, /leftColumn = wireLeftColumn\(spaceNav, \{/);
-  assert.match(space, /presence: \(\) => \(presenceRead \? \{ spaces: \[\.\.\.presenceSpaces, \.\.\.requestSpaces\], users: \[\.\.\.presenceUsers\.values\(\)\] \} : null\),/, 'the space page hands its own presence read over (no second read)');
+  assert.match(space, /presence: \(\) => \(presenceRead \? \{ spaces: \[\.\.\.presenceSpaces, \.\.\.requestSpaces\], users: \[\.\.\.presenceUsers\.values\(\)\], asides: presenceSpaces\.filter\(\(r\) => r\.isAside\) \} : null\),/, 'the space page hands its own presence read over (no second read)');
   assert.match(space, /callKeys: \(\) => \[prefs\.muteKey, prefs\.camKey, prefs\.pttKey\],/, 'and the call keys the person set');
   assert.match(space, /presenceRead = true;\n\s*renderSpaces\(\);\n\s*paintColumn\(\);/, 'and the column follows each read');
   assert.match(space, /const homeBodyEl = document\.getElementById\('home-body'\);/);
@@ -327,7 +328,7 @@ test('in a project: All projects (opens the view out of a project in place; agai
   assert.match(piece, /\} else \{\n\s*allButton\.removeAttribute\('aria-expanded'\);\n\s*allButton\.removeAttribute\('aria-controls'\);/, 'out of a project it opens nothing in place');
   assert.match(piece, /if \(inProject\) setAllOpen\(!allOpen\);/);
   assert.match(piece, /if \(event\.key !== 'Escape'[\s\S]*?setAllOpen\(false, \{ focus: true \}\);/, 'Escape closes it, the keyboard back on All projects');
-  assert.match(piece, /current\.hidden = !inProject \|\| allOpen;\n\s*spacesEl\.hidden = inProject && !allOpen;/, 'in a project: the card and no deck, until All projects opens them');
+  assert.match(piece, /current\.hidden = !inProject \|\| allOpen \|\| Boolean\(temporaryOpen\);\n\s*spacesEl\.hidden = inProject && !allOpen;/, 'in a project: the card and no deck, until All projects opens them');
   assert.match(piece, /if \(inProject && allOpen\) setAllOpen\(false\);/, 'choosing a project closes it');
   assert.match(piece, /link\.setAttribute\('aria-current', 'true'\);/, 'the project\'s card link is current');
   assert.match(piece, /cardMenu = drawSpaceCardMenu\(currentCard, p\.name, \(from\) => acts\.onCardMenu\?\.\(currentP, from\)\);\n\s*cardMenu\.id = 'space-nav-card-menu';\n\s*currentCard\.append\(list\);/, 'its menu button and its workspaces are inside the card');
@@ -344,7 +345,7 @@ test('in a project: All projects (opens the view out of a project in place; agai
 
 test('folded (56px): the cards, the deck and the project\'s card follow the fold', () => {
   const piece = read('public/space-nav.js');
-  assert.match(piece, /for \(const ul of \[\.\.\.lists, current\.firstElementChild\]\.filter\(Boolean\)\) ul\.classList\.toggle\('is-folded', foldedNow\(\)\);/, 'marks and initials folded (system.css .is-folded)');
+  assert.match(piece, /for \(const ul of \[\.\.\.lists, current\.firstElementChild, temporaryEl\.firstElementChild\]\.filter\(Boolean\)\) ul\.classList\.toggle\('is-folded', foldedNow\(\)\);/, 'marks and initials folded (system.css .is-folded)');
   const css = read('public/style.css');
   assert.match(css, /\.space-nav\.space-nav-folded :is\(\.space-nav-label, \.space-nav-empty, \.space-nav-find, \.space-nav-nomatch, \.space-nav-nothing, \.space-nav-join-words, \.space-nav-rename\) \{\n\s*display: none;/, 'no labels or words folded');
   assert.match(css, /\.space-nav:not\(\.space-nav-folded\) \.space-nav-all > \.space-nav-count,\n\.space-nav\.space-nav-folded \.space-nav-all > \.space-nav-mark \{\n\s*display: none;/, 'All projects folded: its icon and a count, not the words');

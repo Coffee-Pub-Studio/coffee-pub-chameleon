@@ -379,7 +379,10 @@
         <span id="chat-view-assistant-new" hidden></span>
       </div>
       <p class="visually-hidden" id="chat-view-news" role="status" aria-live="polite"></p>
+      <!-- An aside's chat (space.js, paintAsideChat): who can read it, over the messages; under them, who has left. -->
+      <p class="chat-private-note" id="chat-private-note" hidden><i class="fa-solid fa-lock fa-fw" aria-hidden="true"></i><span></span></p>
       <div class="messages" id="messages" data-view="discussion"></div>
+      <p class="chat-private-gone" id="chat-private-gone" role="status" aria-live="polite" hidden></p>
       <div class="chat-format-bar" id="chat-format-bar">
         <span class="chat-format-side">
           <button class="sdk-icon-btn btn-quiet btn-small" id="chat-format-more" type="button" data-more hidden data-tip="More" aria-label="More"><i class="fa-solid fa-ellipsis-vertical fa-fw" aria-hidden="true"></i></button>

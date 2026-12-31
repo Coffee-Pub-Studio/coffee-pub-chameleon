@@ -578,6 +578,8 @@ const moduleData = proxyFor('moduleData');
 const moduleHolds = proxyFor('moduleHolds');
 const moduleHooks = proxyFor('moduleHooks');
 const chatHistory = proxyFor('chatHistory');
+const asideChat = proxyFor('asideChat');
+const asideLife = proxyFor('asideLife');
 const attention = proxyFor('attention');
 const facts = proxyFor('facts');
 const visits = proxyFor('visits');
@@ -6386,15 +6388,15 @@ async function whereEveryone() {
   return mergeCall(places, onCall ? await participants() : []);
 }
 
-// Asides (plan-names step 3 moved these from /api/table/*; step 8 gave them their own record, store.asides, and made
-// them the call only: no modules, chat, layout, pictures or settings). Who is where and on the call is the live register's
+// Asides (plan-names step 3 moved these from /api/table/*; step 8 gave them their own record, store.asides): the call and a
+// chat of its own in memory (GitHub #2244), no modules, layout, portraits or settings. Who is where and on the call is the live register's
 // (server/live.js), and each nudge to a page goes on its live stream (GET /api/live, tellLive), with a type that names it:
 // aside-pull, aside-started, aside-recall and aside-return (plan-realtime-optional-livekit.md, step 4). None of it asks
 // the call service, except the calls cap.
 
 // An invitation to a conversation of two: a private aside (off the record) for the inviter and the person invited,
 // who is told wherever they have the app open (the notification stream) and can join or decline. It lives a couple
-// of minutes; the aside is swept away when nobody is in it, as any aside is.
+// of minutes; the aside goes when everyone in it has left, as any aside does (server/aside-life.js).
 const INVITE_MS = 2 * 60 * 1000;
 // An aside is a call, so none is made without one: [status, sentence] with no call service (503) or the Conference
 // switched off (403), else null.
@@ -6402,6 +6404,42 @@ function callOffRefusal() {
   if (!HAS_CALL_SERVICE) return [503, NO_CALL_SERVICE];
   if (store.settings.conferenceEnabled === false) return [403, 'voice and video are off'];
   return null;
+}
+// Asides that are over go (server/aside-life.js): the record, the chat and its pictures (memory only, so then they are
+// nowhere), and an invitation still open to it. Asked when anyone reads who is where, when someone leaves, and once a
+// minute while there is an aside, so one nobody looks at goes too. `byKey`: whereEveryone's, when the caller has it.
+const ASIDE_SWEEP_MS = 60 * 1000;
+function sweepAsides(byKey = null) {
+  const over = store.asides.filter((aside) => asideLife.over(aside, (key, came) => {
+    const p = byKey?.get(key);
+    if (p && (p.space === aside.id || p.callSpace === aside.id)) return true;
+    return live.isThere(key, aside.id) || live.callOf(key)?.space === aside.id || (came && live.onSite(key));
+  }));
+  if (over.length) store.dropAsides(over.map((a) => a.id));
+  for (const { id } of over) endAside(id);
+  if (store.asides.length && !asideLife.timer) {
+    const env = currentEnvironment();
+    asideLife.timer = setTimeout(() => envContext.run(env, () => { env.asideLife.timer = null; sweepAsides(); }), ASIDE_SWEEP_MS);
+    asideLife.timer.unref();
+  }
+  return over.map((a) => a.id);
+}
+function endAside(id) {
+  asideChat.forgetSpace(id);
+  forgetChatPictures(id, () => true);
+  asideLife.forget(id);
+  for (const [inviteId, invite] of invites) if (invite.spaceId === id) invites.delete(inviteId);
+}
+// Someone is out of an aside for good (they left, or said no to the invitation): their pages still in it are ended, the
+// others are told (aside-left), and it ends with the last of them. Answers whether it ended.
+function outOfAside(aside, who, { declined = false } = {}) {
+  const news = asideLife.left(aside.id, who.key);
+  tellLive(who.key, aside.id, { type: 'removed', reason: 'left' }, { hold: false });
+  live.endCall(who.key, aside.id);
+  live.leave(who.key, aside.id);
+  if (news) for (const key of aside.members) if (key !== who.key && !asideLife.hasLeft(aside.id, key)) tellLive(key, aside.id, { type: 'aside-left', spaceId: aside.id, by: who.key, name: who.displayName, declined });
+  tellLivePresence([aside.id]);
+  return sweepAsides().includes(aside.id);
 }
 app.post('/api/asides/invite', requireUser, async (req, res) => {
   const off = callOffRefusal();
@@ -6424,11 +6462,27 @@ app.post('/api/asides/invite', requireUser, async (req, res) => {
   inviteEvents.emit('invite', { ...invite, fromName: me.displayName });
   res.json({ aside, invite: { id: invite.id } });
 });
-// Declining just ends the invitation; the inviter is not told anything unfriendly, the aside simply stays empty.
+// Declining ends the invitation and takes the person asked out of the aside at once; the page of whoever asked says only
+// that they can't talk now.
 app.post('/api/asides/invite/:id/decline', requireUser, (req, res) => {
+  const me = currentUser(req);
   const invite = invites.get(req.params.id);
-  if (invite && invite.to === currentUser(req).key) invites.delete(invite.id);
+  if (invite && invite.to === me.key) {
+    invites.delete(invite.id);
+    const aside = store.asideById(invite.spaceId);
+    if (aside) outOfAside(aside, me, { declined: true });
+  }
   res.json({ ok: true });
+});
+// Leaving an aside for good (GitHub #2244): it lasts until everyone in it has, and then its record and its chat go. Only
+// its own people; anyone else gets what an unknown id gets (an owner who only looked in is not one of them). Going to
+// another space, Away and a dropped connection are not this. Opening it again undoes it, while someone is still there.
+// Answers { ended }.
+app.post('/api/asides/:id/leave', requireUser, (req, res) => {
+  const me = currentUser(req);
+  const aside = store.asideById(req.params.id);
+  if (!aside || !aside.members.includes(me.key)) return res.status(404).json({ error: `no such ${word('space')}` });
+  res.json({ ended: outOfAside(aside, me) });
 });
 
 // Presence by membership (plan-primary-nav.md, decision 6; server/presence-view.js has the rules): a signed-in person
@@ -6488,12 +6542,13 @@ app.get('/api/presence', async (req, res) => {
   const viewer = presenceViewer(req);
   if (!viewer) return res.status(401).json({ error: 'sign in first' });
   const byKey = await whereEveryone();
-  store.pruneAsides(byKey);
+  sweepAsides(byKey);
   const view = presenceView(viewer, {
     // An ordinary agent only to someone who shares a space with it.
     users: store.users.filter((u) => !isOrdinaryAgent(u) || store.spaces.some((r) => spaceAccess.isMember(u, r) && belongsToSpace(viewer, r))),
     spaces: store.spaces,
     asides: store.asides,
+    asideView: (id) => asideLife.view(id),
     online: byKey,
     present: isPresent,
     describeUser: presenceUser,
@@ -6592,12 +6647,12 @@ app.post('/api/asides/return', requireUser, (req, res) => {
 
 app.get('/api/status', requireStream, async (req, res) => {
   const byKey = await whereEveryone();
-  store.pruneAsides(byKey);
+  sweepAsides(byKey);
   res.json({
     ...branding(),
     users: store.users.map((u) => ({ ...publicUser(req, u, { link: false }), online: withoutCall(byKey.get(u.key)) })),
     spaces: store.spaces.map((r) => { const { template: _t, ...rest } = shownSpace(req, r); return rest; }), // the access key reads no template
-    asides: store.asides,
+    asides: store.asides.map((a) => ({ ...a, members: a.members.filter((key) => !asideLife.hasLeft(a.id, key)) })), // someone back from one that goes on is not in it
     activeSpace: activeSpaceId(byKey),
     ownerOnline: hasOnlineOwner(byKey),
     pages: modules.keyedPaths(), // every keyed path an enabled module claims, e.g. ["view"] (Coffee Pub Studio asks for this)
@@ -10256,8 +10311,9 @@ mountWorkspaces(app, { store: () => store, spaceFor: layoutSpaceFor, shapeOption
 
 // --- chat history --------------------------------------------------------------------------------
 // A message is posted here, kept (see server/chat-history.js for what is kept and for how long) and told live on the
-// live stream (tellChat), so whoever is in the space sees it at once and someone who comes later reads what was said. Only a space has a chat: an aside is not
-// a space (plan-names step 8), so its id answers 404 here, reading or posting. Reading needs the "open and read the chat" permission, posting "send chat messages", and the person
+// live stream (tellChat), so whoever is in the space sees it at once and someone who comes later reads what was said. An aside has a chat
+// of its own (GitHub #2244), for the routes that say so with `aside: true`: asideChatAccess below. To every other route its id
+// is one that does not exist. Reading needs the "open and read the chat" permission, posting "send chat messages", and the person
 // must be in the space (or an owner, or a guest of that space).
 // The rule itself, apart from answering: { who, space }, or { status, error }. The live stream asks it again at every
 // chat event and while it is open, so a guest link turned off or regenerated, a session that no longer reads (expired, the
@@ -10265,10 +10321,15 @@ mountWorkspaces(app, { store: () => store, spaceFor: layoutSpaceFor, shapeOption
 // out does not: it only clears the cookie in the browser, and an open stream already sent its session, so the page that
 // signs out closes its own stream by leaving, and the browser's other open tabs keep theirs until they are closed.
 // `permission` left out asks only whether they are in the space (the live stream: being there is the test).
-function chatAccess(req, spaceId, permission) {
+// `aside: true` also takes an aside's id. The answer's `chat` is the store its messages are in.
+function chatAccess(req, spaceId, permission, { aside = false } = {}) {
   const found = streamViewer(req);
   if (found.error) return found;
   const { who } = found;
+  if (aside) {
+    const theAside = store.asideById(spaceId);
+    if (theAside) return asideChatAccess(req, who, theAside, permission);
+  }
   const space = store.spaceById(spaceId);
   if (!space || closedToWho(who, space)) {
     const refusal = entryRefusalWho(who, space, `no such ${word('space')}`);
@@ -10276,10 +10337,22 @@ function chatAccess(req, spaceId, permission) {
   }
   const allowed = who.user ? hasOwnerRights(who.user) || userIsIn(who.user, space) : who.guestSpace.id === space.id;
   if (!allowed) return { status: 403, error: `you are not in that ${word('space')}` };
-  if (!permission) return { who, space };
+  if (!permission) return { who, space, chat: chatHistory };
   const perms = who.user ? store.spacePermissions(who.user.key, space.id) : store.roleSet('guest');
   if (!perms[permission]) return { status: 403, error: 'your role cannot do that' };
-  return { who, space };
+  return { who, space, chat: chatHistory };
+}
+// An aside's chat: its own people only, by its own list. Not an owner, the admin or a moderator who is not one of them
+// (they may still open the aside itself, liveAccess), never an agent, a guest or the access key: each gets exactly what an
+// unknown id gets. `space` here is only the id its messages and pictures are held under, marked `aside`. In memory only
+// (asideChat), and gone with the aside (endAside).
+function asideChatAccess(req, who, aside, permission) {
+  if (!who.user || req.agent || who.user.agent || !aside.members.includes(who.user.key)) {
+    const refusal = entryRefusalWho(who, null, `no such ${word('space')}`);
+    return { status: refusal.status, error: refusal.body.error };
+  }
+  if (permission && !store.spacePermissions(who.user.key, aside.id)[permission]) return { status: 403, error: 'your role cannot do that' };
+  return { who, space: { id: aside.id, aside: true }, chat: asideChat };
 }
 // Who reads a stream (the chat's, the live one): { who } (moduleViewer's), or { status: 401, error }. The access key
 // is for a module's keyed page, never the chat or the live stream: it answers as signed out (layoutSpaceFor does the same).
@@ -10292,9 +10365,10 @@ function streamViewer(req) {
   }
   return { who };
 }
-function chatSpaceFor(req, res, permission) {
-  const found = chatAccess(req, req.params.id, permission);
+function chatSpaceFor(req, res, permission, options) {
+  const found = chatAccess(req, req.params.id, permission, options);
   if (found.error) return void res.status(found.status).json({ error: found.error });
+  if (found.space.aside) res.set('Cache-Control', 'no-store'); // no browser keeps it either
   return found;
 }
 
@@ -10399,15 +10473,15 @@ function chatLabelled(m) {
 const AGENT_CHAT_PAGE = 100;
 
 app.get('/api/spaces/:id/chat', (req, res) => {
-  const found = chatSpaceFor(req, res, 'chatRead');
+  const found = chatSpaceFor(req, res, 'chatRead', { aside: true });
   if (!found) return;
   if (req.agent) return agentReadsChat(req, res, found);
   // Public messages, and the caller's own private ones (plan-chat-model.md); a guest reads public messages only.
   const me = found.who.user ? found.who.user.key : null;
   const canOpen = readerCanOpen(found.who);
   // A shared AI answer keeps the pointers of the objects it used; someone other than its asker gets those they can open.
-  const messages = chatHistory.list(found.space.id, me).map((m) => chatLabelled(m.kind === 'ai' && m.by !== me ? aiAnswerForReader(m, canOpen) : m));
-  res.json({ messages, clearedAt: chatHistory.clearedAt(found.space.id) });
+  const messages = found.chat.list(found.space.id, me).map((m) => chatLabelled(m.kind === 'ai' && m.by !== me ? aiAnswerForReader(m, canOpen) : m));
+  res.json({ messages, clearedAt: found.chat.clearedAt(found.space.id) });
 });
 // An agent's read (GET /api/spaces/:id/chat with its token; the gate has already checked the space is one of its own):
 // public messages only, never a private one (an agent has none, and reads no one else's), newest first, at most
@@ -10619,11 +10693,11 @@ function tellLiveSpace(space, data) {
 //             and on every change (server/live.js). `layout` is the tab each is on (PUT /api/spaces/:id/where; sharedWhere).
 //   chat, chat-delete, chat-clear, chat-clear-some, chat-visibility, chat-preview, chat-kept, chat-reactions, chat-picture: what tellChat
 //             says, each with `space`, for this stream's space only (none on Home), and only while the reader may
-//             read that chat (chatAccess with chatRead, asked at every event). A private message is never sent;
+//             read that chat (chatAccess with chatRead, asked at every event; an aside's, to its own people alone). A private message is never sent;
 //             nothing is replayed, so a page catches up from GET /api/spaces/:id/chat after a reconnect.
 //   aside-pull { spaceId, byOwner, private, from }, aside-started { spaceId, private, members? }, aside-recall { spaceId,
-//             spaceName }, aside-return { spaceId } (null: Home): the asides' nudges (POST /api/asides, /recall,
-//             /return), only to the people they are for; one for a stream that was reconnecting comes when it opens again, within 30 seconds.
+//             spaceName }, aside-return { spaceId } (null: Home), aside-left { spaceId, by, name, declined }: the asides' nudges
+//             (POST /api/asides, /recall, /return, /:id/leave, an invitation declined), only to the people they are for; one for a stream that was reconnecting comes when it opens again, within 30 seconds.
 //   layout-bring { spaceId, bring, layout, by, seconds }, layout-bring-cancel { spaceId, bring, by }: Bring everyone
 //             here (POST and DELETE /api/spaces/:id/bring-everyone), to the others with a stream open; never held.
 //   workspace-changed { spaceId, layout, change, by, at }: a shared workspace was saved, added or removed, or the tabs
@@ -10664,7 +10738,7 @@ app.get('/api/live', (req, res) => {
       // The chat of this space, to a reader of it. check() drops the cached person first.
       [liveEvents, 'chat', (stream, id, data) => {
         if (id !== spaceId) return;
-        if (!stream.check() || chatAccess(req, id, 'chatRead').error) return;
+        if (!stream.check() || chatAccess(req, id, 'chatRead', { aside: true }).error) return;
         stream.send(data); // one object for every reader (tellChat), so its bytes are made once and shared
       }],
       [liveEvents, 'access', (stream) => stream.check()],
@@ -10687,6 +10761,7 @@ app.get('/api/live', (req, res) => {
     start: (stream) => {
       const before = live.placeOf(you)?.space;
       streamId = live.open({ who: you, name, guest, space: spaceId });
+      if (found.aside?.members.includes(you)) asideLife.entered(spaceId, you);
       stream.send({ type: 'ready', you, space: spaceId, stream: streamId });
       tellLivePresence([before, spaceId]);
       // What came while this person's stream was reconnecting. A kick kept for them ends this one too.
@@ -10946,7 +11021,7 @@ function liveAccessChanged() {
 
 // An owner, or a member ticked as moderator in this space. Guests are neither.
 function chatModerator(who, space) {
-  if (!who.user) return false;
+  if (!who.user || space.aside) return false; // nobody runs an aside's chat: each deletes their own
   if (hasOwnerRights(who.user)) return true;
   return Boolean(store.spaceFlags(who.user.key, space.id).moderator);
 }
@@ -10991,7 +11066,7 @@ app.delete('/api/spaces/:id/chat/private', (req, res) => {
 const CLEAR_TYPES = ['chat', 'ai', 'module', 'all'];
 const CLEAR_TYPES_SAID = `type is ${CLEAR_TYPES.slice(0, -1).join(', ')} or ${CLEAR_TYPES.at(-1)}`; // the values, as sent
 app.delete('/api/spaces/:id/chat/messages', (req, res) => {
-  const found = chatSpaceFor(req, res, 'chatRead');
+  const found = chatSpaceFor(req, res, 'chatRead', { aside: true });
   if (!found) return;
   const { type, scope, module: moduleId } = req.query;
   if (typeof type !== 'string' || !CLEAR_TYPES.includes(type)) return res.status(400).json({ error: CLEAR_TYPES_SAID });
@@ -11002,7 +11077,7 @@ app.delete('/api/spaces/:id/chat/messages', (req, res) => {
     return res.status(403).json({ error: `Only ${word('owner', { a: true })} or ${word('moderator', { a: true })} can clear everyone's messages` });
   }
   const me = found.who.user.key;
-  const removed = chatHistory.clearByType(found.space.id, { type, module: type === 'module' ? moduleId.trim() : undefined, scope, by: me });
+  const removed = found.chat.clearByType(found.space.id, { type, module: type === 'module' ? moduleId.trim() : undefined, scope, by: me });
   // Only public ids are told: a private message was only ever on its author's page. Clearing chat (or all) takes the
   // pictures too, the caller's or everyone's; the pages drop those by the same rule (clearTakesPicture), so a clear of
   // pictures alone is told as well.
@@ -11018,7 +11093,7 @@ app.delete('/api/spaces/:id/chat/messages', (req, res) => {
 });
 
 app.delete('/api/spaces/:id/chat/:messageId', (req, res) => {
-  const found = chatSpaceFor(req, res, 'chat');
+  const found = chatSpaceFor(req, res, 'chat', { aside: true });
   if (!found) return;
   if (!found.who.user) return res.status(403).json({ error: 'you can only delete a message you sent' });
   if (!/^[a-f0-9]{12}$/.test(req.params.messageId)) return res.status(404).json({ error: 'no such message' });
@@ -11033,7 +11108,7 @@ app.delete('/api/spaces/:id/chat/:messageId', (req, res) => {
     tellChat(found.space.id, { type: 'chat-delete', id: req.params.messageId });
     return res.json({ ok: true });
   }
-  const gone = chatHistory.remove(found.space.id, req.params.messageId, moderator ? null : me, me);
+  const gone = found.chat.remove(found.space.id, req.params.messageId, moderator ? null : me, me);
   if (gone === false) return res.status(403).json({ error: 'you can only delete a message you sent' });
   if (!gone) return res.status(404).json({ error: 'no such message' });
   // Only a public message was ever on anyone else's page; a private one's id is not told to the call.
@@ -11070,7 +11145,7 @@ app.patch('/api/spaces/:id/chat/:messageId', (req, res) => {
 // one that is gone). The name and key are the account's, or the guest's pass's, never the request's. A picture's sit on
 // its record in memory. An agent never gets here: the route is not on its list (server/agent-routes.js).
 app.put('/api/spaces/:id/chat/:messageId/reaction', (req, res) => {
-  const found = chatSpaceFor(req, res, 'chatRead');
+  const found = chatSpaceFor(req, res, 'chatRead', { aside: true });
   if (!found) return;
   const { who, space } = found;
   const perms = who.user ? store.spacePermissions(who.user.key, space.id) : store.roleSet('guest');
@@ -11087,7 +11162,7 @@ app.put('/api/spaces/:id/chat/:messageId/reaction', (req, res) => {
   const reaction = { glyph, label: listed?.label, key: who.user ? who.user.key : `guest:${pass.id}`, who: who.user ? who.user.displayName : pass.name, on };
   const id = req.params.messageId;
   const picture = CHAT_MESSAGE_ID.test(id) ? chatPictureOf(space.id, id) : null;
-  const out = picture ? react(picture, reaction) : chatHistory.setReaction(space.id, id, reaction);
+  const out = picture ? react(picture, reaction) : found.chat.setReaction(space.id, id, reaction);
   if (!out) return res.status(404).json({ error: 'That message is gone.' });
   if (out.full) {
     return res.status(409).json({ error: out.full === 'mine' ? `You can give a message ${CHAT_LIMITS.MAX_REACTIONS_EACH} reactions at most.` : "This message can't take any more reactions." });
@@ -11135,7 +11210,7 @@ function agentChatText(req, res) {
 }
 
 app.post('/api/spaces/:id/chat', (req, res) => {
-  const found = chatSpaceFor(req, res, 'chat');
+  const found = chatSpaceFor(req, res, 'chat', { aside: true });
   if (!found) return;
   const { who, space } = found;
   let agentText;
@@ -11163,11 +11238,11 @@ app.post('/api/spaces/:id/chat', (req, res) => {
   // An agent's message carries `agent: true` from its account (never from its name or the request), so every page labels
   // it; nothing else about it differs: no mention, no notification (Chat sends none), the live streams of the space only.
   const text = req.agent ? agentText : req.body?.text;
-  const message = chatLabelled(chatHistory.add(space.id, {
+  const message = chatLabelled(found.chat.add(space.id, {
     by: who.user ? who.user.key : 'guest',
     who: who.user ? who.user.displayName : pass.name,
     text,
-    link: findLink(typeof text === 'string' ? text : ''),
+    link: space.aside ? undefined : findLink(typeof text === 'string' ? text : ''), // an aside has nothing that could keep it
     agent: Boolean(req.agent) && who.user?.agent === true,
     whose: req.agent ? store.whoseAgent(who.user?.key) : null,
   }));
@@ -11339,7 +11414,7 @@ const tooManyPictures = (res, wait) => res.status(429).set('Retry-After', String
 // A guest is shown by the name on their pass (403 without a valid one). Who may send, the
 // pass, the size the request says (Content-Length, 413) and the picture limit are all asked before the body is read.
 function chatPictureFirst(req, res, next) {
-  const found = chatSpaceFor(req, res, 'sendPictures');
+  const found = chatSpaceFor(req, res, 'sendPictures', { aside: true });
   if (!found) return;
   const declared = Number(req.get('content-length'));
   if (Number.isFinite(declared) && declared > chatPictureMaxBytes) return res.status(413).json({ error: `that picture is over ${chatPictureMaxSaid}` });
@@ -11385,13 +11460,13 @@ app.post('/api/spaces/:id/chat/pictures', chatPictureFirst, rawChatPicture, (req
 // whoever may read this chat now (chatRead; a guest with a valid pass, else 403). 404 once it has expired
 // (CHAT_PICTURE_KEEP_MINUTES), been pushed out or deleted, or never was. Cache-Control private, for its time left.
 app.get('/api/spaces/:id/chat/pictures/:pictureId', (req, res) => {
-  const found = chatSpaceFor(req, res, 'chatRead');
+  const found = chatSpaceFor(req, res, 'chatRead', { aside: true });
   if (!found) return;
   if (!found.who.user && !chatGuestPass(req)) return res.status(403).json({ error: `that ${word('guest')} pass is not valid; enter again` });
   const held = CHAT_MESSAGE_ID.test(req.params.pictureId) ? heldChatPicture(found.space.id, req.params.pictureId) : null;
   if (!held) return res.status(404).json({ error: 'that picture is no longer available' });
   const left = Math.max(1, Math.floor((held.at + chatPictureKeepMs - Date.now()) / 1000));
-  res.set({ 'Content-Type': held.mime, 'Content-Length': String(held.bytes.length), 'Cache-Control': `private, max-age=${left}`, 'X-Content-Type-Options': 'nosniff' });
+  res.set({ 'Content-Type': held.mime, 'Content-Length': String(held.bytes.length), 'Cache-Control': found.space.aside ? 'no-store' : `private, max-age=${left}`, 'X-Content-Type-Options': 'nosniff' });
   res.end(held.bytes);
 });
 

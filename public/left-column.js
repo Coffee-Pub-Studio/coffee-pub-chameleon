@@ -8,18 +8,21 @@
 //     you" on All <spaces> (selected out of a project, in Today's place); the spaces they may join or ask to enter; in a project, that project's cover card (`holds`).
 //   - the pins (plan-left-nav-cards.md, "Pinning a project"; documentation/api/api-pinned-spaces.md): the projects the person pinned, from
 //     GET /api/me/pinned-spaces, shown first (splitSpaces); Pin and Unpin are in every card's "..." menu, opened here, saved one by one;
+//   - the conversations the person is in (an aside: presence's `asides`; private-call.js has their words), a temporary card each, whose
+//     menu is Leave, until it ends;
 //   - Search (plan-global-search.md, step 2): the header's box (brand.js, setHeaderSearch) and Ctrl+K (Cmd+K on a Mac) open the search window (search-window.js), which
 //     asks the server's search (server/search.js) and finds the projects above by name; a result opens as one of Today's rows does (dashboard.js openRef).
 // What a press does is brand.js's (the switcher's menu did the same: pickSpace, joinFromMenu, askFromMenu, newSpace,
 // showAllSpaces). The Today read is GET /api/today, the one Home draws; it is read as the column starts, when asked (refresh),
 // and when the window comes back into view; the order then changes live (space-nav.js keeps the card under the pointer or focus).
-import { api, closeNavMenu, setHeaderSearch, claimHeaderSearch, destinationsNow, word, noticeToast, pickSpace, joinFromMenu, askFromMenu, newSpace, showAllSpaces, mayMakeSpaceNow, setMenuNav } from '/brand.js';
+import { api, closeNavMenu, setHeaderSearch, claimHeaderSearch, destinationsNow, word, noticeToast, pickSpace, joinFromMenu, askFromMenu, newSpace, showAllSpaces, mayMakeSpaceNow, setMenuNav, actionToast, myKey } from '/brand.js';
 import { nav } from '/nav-bar.js';
 import { columnPlaces, needWords, readPlaceChoice, PLACES_KEY } from '/space-nav.js';
 import { columnSpaces } from '/primary-nav.js';
 import { splitSpaces, isBigCard } from '/space-card.js';
 import { openHostMenu } from '/host-menu.js';
 import { createPageSearch } from '/header-search.js';
+import { temporaryCards, privateWords, othersIn } from '/private-call.js';
 
 claimHeaderSearch(); // this page draws the column, so the column's search is the header's (header-search.js, wirePageSearch is for pages without one)
 
@@ -57,12 +60,23 @@ export function placeChoiceNow(doc = document) {
   try { return readPlaceChoice(doc.defaultView?.localStorage?.getItem(PLACES_KEY) ?? null); } catch { return {}; }
 }
 
+// Leaving a conversation for good, from its card or its page (POST /api/asides/:id/leave). When that ended it, one notice says its
+// messages are gone. `aside` is presence's record, `names(key)` a person's name.
+export async function leaveConversation(aside, nameOf) {
+  let ended = false;
+  try { ({ ended } = await api('POST', `/api/asides/${encodeURIComponent(aside.id)}/leave`)); } catch { return; } // over already
+  if (!ended || !aside.private) return;
+  const said = privateWords({ private: true, others: othersIn(aside, myKey(), nameOf).map((p) => p.name) });
+  actionToast({ icon: 'lock', title: said.ended, text: said.endedText });
+}
+
 // `current()`: the place whose page shows ('today', a destination's id, or ''); `open()`: the id of the space open on this
 // page, or ''; `holds()`: whether the page shows that space's own card and workspaces in the column. `presence()`: the page's own
 // copy of GET /api/presence ({ spaces, users }, or null while it has none); without it the column reads presence itself. `callKeys()`: the keys the person set for their calls (hotkeys.js's
 // form); one of them set to Search's own keys wins, so the shortcut and its hint are not there. `openMenu()`: the page's own rows of the
-// open project's menu (Leave <space>), after Pin or Unpin.
-export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', holds = () => false, presence = null, callKeys = () => [], openMenu = () => [] } = {}) {
+// open project's menu (Leave <space>), after Pin or Unpin. `talking()`: the id of the conversation open on this page, or ''; `awayOn()`: the id
+// of the call the person is Away on, or ''; `talkMenu(aside)`: the page's own rows of a conversation's menu (without it, Leave).
+export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', holds = () => false, presence = null, callKeys = () => [], openMenu = () => [], talking = () => '', awayOn = () => '', talkMenu = null } = {}) {
   let today = null; // { needs, spaces } from GET /api/today, or null until read (or when refused)
   let ownPresence = null; // GET /api/presence, read here when the page keeps no copy
   let pinned = []; // the ids the person pinned, in pin order (GET /api/me/pinned-spaces)
@@ -99,6 +113,9 @@ export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', 
     const { list, joins } = columnSpaces({ spaces: seen?.spaces, users: seen?.users, rows: today?.spaces, needs: today?.needs });
     spacesNow = list;
     const { pinned: pins, cover, deck } = splitSpaces(list, pinned);
+    asides = seen?.asides || [];
+    const awayAt = awayOn();
+    const temporary = temporaryCards({ asides, users: seen?.users, me: myKey(), awayOn: awayAt, word: word('aside', { cap: true }) });
     spaceNav.showSpaces({
       inProject: held,
       many: word('space', { many: true }),
@@ -110,6 +127,8 @@ export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', 
       cover: cover.map(cardOf),
       deck: deck.map(rowOf),
       current: held ? cardOf(list.find((p) => p.id === openId)) : null,
+      temporary,
+      temporaryOpen: talking(),
       joins,
       mayMake: mayMakeSpaceNow(),
       loaded: Boolean(seen),
@@ -120,6 +139,7 @@ export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', 
   // A project's data as a big card (its line what is going on) and as a row (its line when it was seen).
   const cardOf = (p) => (p ? (({ status, seen: s, ...rest }) => ({ ...rest, line: status }))(p) : null);
   const rowOf = ({ status, seen: s, ...rest }) => ({ ...rest, line: s });
+  let asides = []; // the conversations as last painted (presence's records)
   let spacesNow = []; // the projects as last painted, for the ones found by name
   let asking = 0;
   async function refresh() {
@@ -134,7 +154,7 @@ export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', 
     if (n !== asking) return;
     // No counts and no mark when Today is refused: the column still leads everywhere.
     today = got ? { needs: Array.isArray(got.needs) ? got.needs : [], spaces: Array.isArray(got.spaces) ? got.spaces : [] } : null;
-    if (pres) ownPresence = { spaces: Array.isArray(pres.spaces) ? pres.spaces : [], users: Array.isArray(pres.users) ? pres.users : [] };
+    if (pres) ownPresence = { spaces: Array.isArray(pres.spaces) ? pres.spaces : [], users: Array.isArray(pres.users) ? pres.users : [], asides: Array.isArray(pres.asides) ? pres.asides : [] };
     if (Array.isArray(pins?.pinnedSpaces) && saves === pinSaves) pinned = pins.pinnedSpaces;
     paint();
   }
@@ -158,10 +178,16 @@ export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', 
   }
   // A card's or row's menu, on every page with the column: Pin or Unpin, then, on the open project's, the page's own rows (Leave <space>).
   function openCardMenu(p, from) {
+    const aside = p.temporary ? asides.find((a) => a.id === p.id) : null;
+    if (aside) {
+      openHostMenu(from, talkMenu ? talkMenu(aside) : [{ icon: 'right-from-bracket', label: 'Leave', onPick: () => leaveConversation(aside, nameOf).then(refresh) }]);
+      return;
+    }
     const entry = p.id ? pinEntry(p.id, pinned, (on) => pin(p, on)) : null;
     if (entry?.disabled) spaceNav.say(`${entry.label}: ${entry.hint}`); // a row that is off takes no keyboard focus, so it is said
     openHostMenu(from, [entry, ...(holds() && (!p.id || p.id === open()) ? openMenu() : [])].filter(Boolean));
   }
+  const nameOf = (key) => (presenceNow()?.users || []).find((u) => u.key === key)?.displayName || '';
   // A "You can join" row: join and enter, ask, or withdraw the ask; the rows are read again after.
   async function joinRow(row) {
     if (row.kind === 'join') return joinFromMenu(row.id);

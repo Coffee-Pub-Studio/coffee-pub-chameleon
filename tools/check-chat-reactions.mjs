@@ -283,7 +283,7 @@ try {
     refused(await call('PUT', url(id, S2), { cookie: cookies.out, body: { glyph: G[0], on: true } }), 404, GONE, 'this message through their own space');
     refused(await call('PUT', url(own), { cookie: cookies.ana, body: { glyph: G[0], on: true } }), 404, GONE, 'and the other way round');
     assert.equal((await call('PUT', url(id), { body: { glyph: G[0], on: true } })).status, 401, 'signed out');
-    assert.equal((await call('PUT', url(id, 'nowhere'), { cookie: admin, body: { glyph: G[0], on: true } })).status, 404, 'no such space (an aside has no chat either)');
+    assert.equal((await call('PUT', url(id, 'nowhere'), { cookie: admin, body: { glyph: G[0], on: true } })).status, 404, 'no such space');
     assert.equal(await stored(id), undefined);
   });
 
