@@ -84,7 +84,7 @@ const same = (got, want, label) => { assert.deepEqual(got, want, label); n += 1;
   ok(/onReady: [^\n]*\n(?:[^\n]*\n){0,3}\s*sayWhere\(\); \/\/ a new stream starts with no tab said/.test(space), 'said again on every ready');
   ok(/api\('PUT', `\/api\/spaces\/\$\{encodeURIComponent\(space\)\}\/where`, \{ layout, stream: ready\.stream \}\)/.test(space), 'PUT .../where, naming the stream');
   ok(/err\.status === 429\) \{ clearTimeout\(whereTimer\); whereTimer = setTimeout\(sendWhere/.test(space), 'a 429 is said again when the server allows');
-  ok(/const whoHereTopWanted = \(\) => Boolean\(currentSpace\) && !viewingHome && !inAside\(\) && entered && !phoneWidth\(\);/.test(space) && !/tabFacesShown/.test(space), 'Who is here stays in the top bar\'s right zone beside the left nav\'s faces (plan-left-nav-layout.md, decision 1)');
+  ok(/const whoHereTopWanted = \(\) => Boolean\(currentSpace\) && !viewingHome && entered && !phoneWidth\(\);/.test(space) && !/tabFacesShown/.test(space), 'Who is here stays in the top bar\'s right zone beside the left nav\'s faces (plan-left-nav-layout.md, decision 1)');
   ok(/const whoHereBar = nav\.get\('who-here'\);/.test(space) && /const people = wide \? whoHereTop : whoHereBar;/.test(space), 'a phone keeps its Online tab');
   ok(/createFaceStack\(\{ doc, portraitUrl: spacePortraitUrl/.test(space) && /facesOnTab\(people, id, TAB_FACES\)/.test(space), 'the tabs draw the shared face stack, three and +N');
   ok(/export const TAB_FACES = 3;/.test(peopleJs) && /export function makePortrait\(/.test(peopleJs) && /const entry = \{ src, node: makePortrait\(/.test(peopleJs), 'one portrait piece for Who is here and the tabs');

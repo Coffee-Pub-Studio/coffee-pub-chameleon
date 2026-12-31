@@ -1928,12 +1928,12 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
     );
     // The Conference layout (plan-workspaces.md, step 4; decision 12): the chat keeps the width it has, the call takes all
     // the rest, and there is no percentage. The chat gives way only to leave the call its least (240px), never below its
-    // own (220px). The call's place is 'conference' only there: never in an aside, and the column's places are unchanged.
+    // own (220px). The call's place is 'conference' only there: always in an aside, and the column's places are unchanged.
     if (!conferenceChatWidth || !callPlaceIn) fail(F, 'the Conference layout needs conferenceChatWidth() and callPlaceIn() after COLUMN_MIN');
     else {
       const fills = placement.callFillsArea || (() => null); // space.js's own rule (decision 32)
       if (!placement.callFillsArea) fail(F, 'the large Start call\'s rule is callFillsArea(place), after COLUMN_MIN');
-      const col = { collapsed: false, aside: false, position: 'top', columnWidth: 320 };
+      const col = { collapsed: false, position: 'top', columnWidth: 320 };
       cases.push(
         ['Conference: the chat keeps its 320px on a 1280px page', conferenceChatWidth(320, 1280), 320],
         ['Conference: the call takes the rest (960px of 1280px)', 1280 - conferenceChatWidth(320, 1280), 960],
@@ -1947,19 +1947,17 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
         ['the call\'s place on the Conference layout', callPlaceIn({ ...col, conference: true }), 'conference'],
         ['the Conference layout whatever the position chosen for the column', callPlaceIn({ ...col, conference: true, position: 'bottom', columnWidth: 900 }), 'conference'],
         ['the Conference layout with the column folded', callPlaceIn({ ...col, conference: true, collapsed: true }), 'conference'],
-        ['an aside is never the Conference layout', callPlaceIn({ ...col, conference: true, aside: true }), 'top'],
+        ['an aside is always the Conference layout (conferenceShown), wherever the call sits beside the work', callPlaceIn({ ...col, conference: true, position: 'left', columnWidth: 900 }), 'conference'],
         ['the Workspace: Top', callPlaceIn({ ...col, conference: false }), 'top'],
         ['the Workspace: Bottom', callPlaceIn({ ...col, conference: false, position: 'bottom' }), 'bottom'],
         ['the Workspace: Left in a wide column', callPlaceIn({ ...col, conference: false, position: 'left', columnWidth: 600 }), 'left'],
         ['the Workspace: Left in a narrow column falls back to the top', callPlaceIn({ ...col, conference: false, position: 'left' }), 'top'],
         ['the Workspace: a folded column, Left chosen, is the top', callPlaceIn({ ...col, conference: false, collapsed: true, position: 'left', columnWidth: 900 }), 'top'],
         ['the Workspace: a folded column, Bottom chosen, is the bottom', callPlaceIn({ ...col, conference: false, collapsed: true, position: 'bottom' }), 'bottom'],
-        ['an aside: the top', callPlaceIn({ ...col, conference: false, aside: true, position: 'left', columnWidth: 900 }), 'top'],
         ['the call fills an area of its own on the Conference layout', fills(callPlaceIn({ ...col, conference: true })), true],
         ['the call does not fill an area of its own at the top of the column', fills(callPlaceIn({ ...col, conference: false })), false],
         ['nor at the bottom', fills(callPlaceIn({ ...col, conference: false, position: 'bottom' })), false],
         ['nor left of the chat', fills(callPlaceIn({ ...col, conference: false, position: 'left', columnWidth: 600 })), false],
-        ['nor in an aside', fills(callPlaceIn({ ...col, conference: true, aside: true })), false],
       );
     }
     // Call position on the Conference layout (plan-workspaces.md, step 5): its own choice, kept per space apart from the
@@ -2013,7 +2011,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
         // window: the column keeps its slim strip), and never instead of the Conference layout. Folding the column folds
         // the chat alone there. The large Start call shows only where the call fills an area of its own (decision 32).
         const { callWorkWidth, workChatWidth, CALL_WORK_MIN } = placement;
-        const col = { conference: false, collapsed: false, aside: false, position: 'top', columnWidth: 320 };
+        const col = { conference: false, collapsed: false, position: 'top', columnWidth: 320 };
         const offered = callPositionsOffered({ conference: false, column: true });
         if (!callWorkWidth || !workChatWidth || CALL_WORK_MIN !== 780) fail(F, 'In the workspace needs callWorkWidth(), workChatWidth() and CALL_WORK_MIN (780: the chat\'s, the call\'s and the canvas\'s least) after COLUMN_MIN');
         else cases.push(
@@ -2049,8 +2047,6 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
           ['In the workspace whatever the column\'s width', callPlaceIn({ ...col, position: 'workspace', columnWidth: 220 }), 'workspace'],
           ['In the workspace with the column folded: the chat folds, the call stays', callPlaceIn({ ...col, position: 'workspace', collapsed: true }), 'workspace'],
           ['In the workspace on the Conference layout is the page itself', callPlaceIn({ ...col, position: 'workspace', conference: true }), 'conference'],
-          ['In the workspace in an aside: the top (an aside is unchanged)', callPlaceIn({ ...col, position: 'workspace', aside: true }), 'top'],
-          ['Right of the chat in an aside: the top', callPlaceIn({ ...col, position: 'right', columnWidth: 900, aside: true }), 'top'],
           ['In the workspace on a phone: the top (there is no workspace to put it in)', callPlaceIn({ ...col, position: 'workspace', phone: true }), 'top'],
           ['In the workspace while the call floats or has its own window: the column keeps its strip at the top', callPlaceIn({ ...col, position: 'workspace', away: true }), 'top'],
           ['Top while the call is away is still the top', callPlaceIn({ ...col, away: true }), 'top'],
@@ -2058,7 +2054,6 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
           ['the call fills an area of its own In the workspace', callFillsArea(callPlaceIn({ ...col, position: 'workspace' })), true],
           ['not right of the chat', callFillsArea(callPlaceIn({ ...col, position: 'right', columnWidth: 600 })), false],
           ['not In the workspace on a phone', callFillsArea(callPlaceIn({ ...col, position: 'workspace', phone: true })), false],
-          ['not In the workspace in an aside', callFillsArea(callPlaceIn({ ...col, position: 'workspace', aside: true })), false],
           ['not In the workspace while the call is in its own window', callFillsArea(callPlaceIn({ ...col, position: 'workspace', away: true })), false],
           ['beside the work Call position offers the column\'s four, floating, In the workspace and the window', offered.join(','), 'top,bottom,left,right,float,workspace,window'],
           ['a phone is never offered Right of the chat', callPositionsOffered({ conference: false, column: false }).includes('right'), false],
@@ -2118,10 +2113,10 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   if (!/else if \(which === 'side'\) prefs\.callSideWidth = clampCallSide\(value, columnWidthNow\(\)\);/.test(spaceJs)) fail(F, 'the call\'s width beside the chat is remembered (prefs.callSideWidth), held to the column');
   if (!/\n  callSideWidth: 320,/.test(spaceJs)) fail(F, 'the call beside the chat is 320px wide by default (DEFAULT_PREFS.callSideWidth)');
   if (!/\.side-column\.call-left \{\s*display: grid;\s*grid-template-columns: var\(--side-column-call-w, 320px\) minmax\(0, 1fr\);/.test(css)) fail('public/style.css', 'Left: the call and the chat side by side (.side-column.call-left, a grid of two columns)');
-  if (!/body:not\(\.in-aside\) \.side-column\.call-left > \.side-column-chat \{\s*grid-area: chat;/.test(css)) fail('public/style.css', 'Left: the chat on the right, the column\'s full height');
+  if (!/^\.side-column\.call-left > \.side-column-chat \{\s*grid-area: chat;/m.test(css)) fail('public/style.css', 'Left: the chat on the right, the column\'s full height');
   if (!/--side-column-w: 320px;/.test(css) || !/grid-template-rows: minmax\(0, var\(--side-column-strip-h, 168px\)\) auto;/.test(css)) fail('public/style.css', 'the column\'s width and the height of the strip\'s tiles (the toolbar under them, the tiles giving way first) come from --side-column-w and --side-column-strip-h');
   // The chat's guaranteed share: the strip gives way (it shrinks), the chat never under 45% of the column.
-  if (!/body:not\(\.in-aside\) \.side-column-chat \{\s*min-height: 45%;/.test(css)) fail('public/style.css', 'the chat keeps at least 45% of the column (body:not(.in-aside) .side-column-chat { min-height: 45% })');
+  if (!/^\.side-column-chat \{\s*min-height: 45%;/m.test(css)) fail('public/style.css', 'the chat keeps at least 45% of the column (.side-column-chat { min-height: 45% })');
   if (!/\.side-column-strip \{\s*flex: 0 1 auto;[^}]*min-height: 0;/.test(css)) fail('public/style.css', 'the call\'s strip gives way before the chat (flex: 0 1 auto; min-height: 0)');
   if (!/else prefs\.stripHeight = clampStripHeight\(value, columnHeight\(\), callChrome\(\)\)/.test(spaceJs)) fail(F, 'a dragged call height is held to the call area\'s share, its toolbar and row counted (clampStripHeight with callChrome())');
   if (!/\.side-column-splitter:hover,\s*\.side-column-splitter:focus-visible,\s*\.side-column-splitter\.dragging \{\s*background: color-mix\(in srgb, var\(--accent\)/.test(css)) fail('public/style.css', 'a splitter shows the accent on hover, focus and while dragged');
@@ -2213,7 +2208,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   for (const label of ['Top of the column', 'Bottom of the column', 'Left of the chat', 'Right of the chat', 'Floating window', 'In the workspace', 'Its own window']) if (!spaceJs.includes(`label: '${label}'`)) fail(F, `Call position offers "${label}"`);
   // Left is offered only in a column wide enough, and says why otherwise; the position marked is the one chosen.
   if (!/label: 'Left of the chat', hint: wide \? undefined : 'Needs a wider column', disabled: !wide, onPick: \(\) => setCallPosition\('left'\)/.test(spaceJs) || !/const wide = columnWidthNow\(\) >= CALL_LEFT_MIN;/.test(spaceJs)) fail(F, 'Left of the chat is offered in a column at least CALL_LEFT_MIN wide, else disabled with "Needs a wider column"');
-  if (!/const callPlaceNow = \(\) => callPlaceIn\(\{ conference: conferenceShown\(\), collapsed: columnCollapsed\(\), aside: inAside\(\), position: columnPref\.callPosition, columnWidth: columnWidthNow\(\), phone: phoneWidth\(\), away: \['window', 'float', 'share'\]\.includes\(callWhere\(\)\), area: callAreaWanted\(\), workWidth: conferencePageWidth\(\) \}\);/.test(spaceJs) || !/const callFillsNow = \(\) => callFillsArea\(callPlaceNow\(\)\);/.test(spaceJs)) fail(F, 'where the call shows follows the chosen position and the column\'s width now (callPlaceNow, callPlaceFor), never rewriting the choice');
+  if (!/const callPlaceNow = \(\) => callPlaceIn\(\{ conference: conferenceShown\(\), collapsed: columnCollapsed\(\), position: columnPref\.callPosition, columnWidth: columnWidthNow\(\), phone: phoneWidth\(\), away: \['window', 'float', 'share'\]\.includes\(callWhere\(\)\), area: callAreaWanted\(\), workWidth: conferencePageWidth\(\) \}\);/.test(spaceJs) || !/const callFillsNow = \(\) => callFillsArea\(callPlaceNow\(\)\);/.test(spaceJs)) fail(F, 'where the call shows follows the chosen position and the column\'s width now (callPlaceNow, callPlaceFor), never rewriting the choice');
   if (!/columnEl\.classList\.toggle\('call-left', left\);/.test(spaceJs)) fail(F, 'Left draws as .call-left on the column');
   // Step 9 (plan-workspaces.md, decisions 17, 29, 30 and 32). Right of the chat: offered as Left is, drawn as .call-right,
   // the same line between the two. In the workspace: the same call area (its title bar, menu and controls: nothing is
@@ -2269,7 +2264,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   if (!/openHostMenu\(event\.currentTarget, callMenuItems\)/.test(spaceJs)) fail(F, 'the call\'s "..." opens on the shared menu (openHostMenu, callMenuItems)');
   const callMenu = spaceJs.slice(spaceJs.indexOf('function callMenuItems() {'), spaceJs.indexOf('\n}\n', spaceJs.indexOf('function callMenuItems() {')));
   for (const [re, what] of [[/label: 'Bring the call back', onPick: bringCallBack/, 'Bring the call back'], [/label: 'Pop out the call', onPick: popOutCall/, 'Pop out the call'], [/label: 'Call position', items: \(\) => callPlaceItems\(\)\.filter\(\(it\) => !it\.heading\)/, 'Call position (a flyout)'], [/label: 'Settings', onPick: \(\) => setTimeout\(\(\) => openSettings\('more'\), 0\)/, 'Settings (the toolbar\'s gear)'], [/label: 'Leave the call', danger: true, onPick: \(\) => \$\('hangup'\)\.click\(\)/, 'Leave the call (Hang up)']]) if (!re.test(callMenu)) fail(F, `the call's "..." offers ${what}`);
-  if (!/onShown: \(def\) => \{ showBuiltinName\(def\); setCallHead\(def\); \}/.test(spaceJs) || !/name\.textContent = callTitle\(def\.name\);/.test(spaceJs)) fail(F, 'the call\'s titlebar follows the environment\'s name for the conference (setCallHead, callTitle)');
+  if (!/onShown: \(def\) => \{ conferenceDef = def; showBuiltinName\(def\); setCallHead\(def\); \}/.test(spaceJs) || !/name\.textContent = callTitle\(def\.name\);/.test(spaceJs)) fail(F, 'the call\'s titlebar follows the environment\'s name for the conference (setCallHead, callTitle)');
   if (!/<header class="mf-titlebar chat-head">/.test(html)) fail('public/space.html', 'the chat\'s title bar is the frame\'s band too');
   const callHeadCss = /\n\.side-column-call-head \{([^}]*)\}/.exec(css);
   if (!callHeadCss || /height|border|background/.test(callHeadCss[1])) fail('public/style.css', 'the call\'s title bar is drawn as the chat\'s (the frame\'s band: its height, edge and surface are the moduleframe block\'s alone)');
@@ -2294,7 +2289,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   if (!/const columnKey = \(id\) => `app\.column\.\$\{id\}`;/.test(spaceJs)) fail(F, 'the record is kept per space (app.column.<space id>)');
   if (!/function loadColumnPref\(\) \{\n  const id = layoutSpaceId\(\);\n  let raw = null;\n  if \(id\) \{\n    try \{ raw = JSON\.parse\(localStorage\.getItem\(columnKey\(id\)\) \|\| 'null'\); \} catch \{ raw = null; \}\n  \}\n  columnPref = readColumnPref\(raw\);\n\}/.test(spaceJs)) fail(F, 'entering reads the space\'s own record whole (loadColumnPref, readColumnPref); an aside gets the defaults');
   if (!/function saveColumnPref\(\) \{\n  const id = layoutSpaceId\(\);\n  if \(!id\) return;\n  const record = \{ \.\.\.columnPref \};\n  if \(!callPicked\) \{ delete record\.callPosition; delete record\.callFloat; \}\n  if \(ownCallLayout\) record\.callLayout = ownCallLayout;\n  try \{ localStorage\.setItem\(columnKey\(id\), JSON\.stringify\(record\)\); \}/.test(spaceJs)) fail(F, 'a choice writes the space\'s record whole (saveColumnPref), and nothing in an aside');
-  if (!/function applyColumnPref\(\) \{\n  loadColumnPref\(\);\n  startCallFromTemplate\(\);\n  setColumnCollapsed\(columnPref\.collapsed, \{ remember: false \}\);\n\}/.test(spaceJs)) fail(F, 'entering a space applies its record: where the call sits and the fold');
+  if (!/function applyColumnPref\(\) \{\n  loadColumnPref\(\);\n  if \(inAside\(\) && !canDo\('chatRead'\)\) columnPref\.conferenceCallOnly = true;[^\n]*\n  startCallFromTemplate\(\);\n  setColumnCollapsed\(inAside\(\) \? columnPref\.conferenceCallOnly : columnPref\.collapsed, \{ remember: false \}\);\n\}/.test(spaceJs)) fail(F, 'entering a space applies its record: where the call sits and the fold');
   if (!/columnPref\.callFloat = pos === 'float';\n  if \(pos !== 'float'\) columnPref\.callPosition = pos;\n  callPicked = true;[^\n]*\n  saveColumnPref\(\);/.test(spaceJs)) fail(F, 'a Call position picked beside the work is kept for this space (setCallPosition)');
   if (!/if \(remember\) \{\n    if \(conferenceShown\(\)\) columnPref\.conferenceCallOnly = on; else columnPref\.collapsed = on;\n    saveColumnPref\(\);\n  \}/.test(spaceJs)) fail(F, 'the fold is kept in the space\'s record without dropping the rest of it; on the Conference layout it is Call only, never the column\'s own fold');
   // The Conference layout's own Call position (step 5): kept apart from the one beside the work, and Call only apart
@@ -2334,15 +2329,15 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   if (!emptyHtml || !/id="call-start" type="button" aria-label="Start call"/.test(emptyHtml) || !/btn btn-primary/.test(emptyHtml)) fail('public/space.html', 'the call\'s own area has the large Start call (#call-start in #call-empty, the accent button)');
   if (emptyAt < html.indexOf('id="call-head"') || emptyAt > html.indexOf('id="side-column-strip"')) fail('public/space.html', '#call-empty sits between the call\'s title bar and the call (#side-column-strip)');
   if (!/\$\('call-start'\)\.addEventListener\('click', \(\) => joinCallButton\.click\(\)\)/.test(spaceJs)) fail(F, 'the large Start call presses the title bar\'s (one way into joinTheCall)');
-  if (!/function callFillsArea\(place\) \{ return place === 'workspace' \|\| place === 'conference'; \}/.test(spaceJs) || !/const empty = callFillsArea\(place\) && callArea && idle && where !== 'dock' && joinCallWanted\(\);/.test(spaceJs) || !/start\.hidden = !empty;/.test(spaceJs)) fail(F, 'the large Start call shows only where the call fills an area of its own (In the workspace, the Conference layout), never in the side column (Top, Bottom, Left) and never on a call');
+  if (!/function callFillsArea\(place\) \{ return place === 'workspace' \|\| place === 'conference'; \}/.test(spaceJs) || !/const empty = callFillsArea\(place\) && callArea && idle && where !== 'dock' && joinCallWanted\(\) && !inAside\(\);/.test(spaceJs) || !/start\.hidden = !empty;/.test(spaceJs)) fail(F, 'the large Start call shows only where the call fills an area of its own (In the workspace, the Conference layout), never in the side column (Top, Bottom, Left), never on a call and never in an aside (its own note fills that area)');
   if (!/const verb = liveOthersOnCall\(\)\.length > 0 \|\| tapPending \? 'Join' : 'Start';\n    start\.querySelector\('#call-start-label'\)\.textContent = `\$\{verb\} call`;/.test(spaceJs)) fail(F, 'the large button reads Join call while a call runs, Start call while none does, as the title bar\'s');
   if (!/if \(headPop\) headPop\.hidden = noPop \|\| idle;/.test(spaceJs)) fail(F, 'out of the call the title bar shows Start call and the menu, not Pop out (the menu still has it)');
-  if (!/\.side-column-call-empty \{[^}]*display: flex;/.test(css) || !/\.side-column-call-empty\[hidden\] \{\s*display: none;/.test(css) || !/body\.in-aside \.side-column-call-empty \{\s*display: none;/.test(css)) fail('public/style.css', 'the large Start call is a block of the column, hidden when hidden and in an aside (the aside has its own)');
+  if (!/\.side-column-call-empty \{[^}]*display: flex;/.test(css) || !/\.side-column-call-empty\[hidden\] \{\s*display: none;/.test(css)) fail('public/style.css', 'the large Start call is a block of the column, hidden when hidden');
   if (!/\.side-column\.call-bottom \.side-column-call-empty,/.test(css) || !/\.side-column\.call-left > \.side-column-call-empty \{\s*grid-column: 1;\s*grid-row: 2 \/ 6;/.test(css)) fail('public/style.css', 'the large Start call follows the call: at the bottom of the column after its title bar, Left in the call\'s column');
   // The Conference layout (plan-workspaces.md, step 4). Its tab hides the canvas and the column is the page: the chat at
   // the width it had, the call in all the rest, no 55% rule (the tiles take the height there is), no fold handle. Only
   // there is the call's place 'conference', so only there does the large Start call show. Wider than a phone only.
-  if (!/const conferenceShown = \(\) => currentLayoutTab === 'conference' && !dashShown && Boolean\(columnEl\) && !inAside\(\) && !phoneWidth\(\) && canvas\.columnMode\(\);/.test(spaceJs)) fail(F, 'the Conference layout is shown for its tab only (not while the Dashboard is in the canvas\'s place), wider than a phone and never in an aside (conferenceShown)');
+  if (!/const conferenceShown = \(\) => \(currentLayoutTab === 'conference' \|\| inAside\(\)\) && !dashShown && Boolean\(columnEl\) && !phoneWidth\(\) && canvas\.columnMode\(\);/.test(spaceJs)) fail(F, 'the Conference layout is shown for its tab and in an aside only (not while the Dashboard is in the canvas\'s place), wider than a phone (conferenceShown)');
   if (!/document\.body\.classList\.toggle\('view-conference', on\);\n  columnEl\?\.parentElement\?\.classList\.toggle\('view-conference', on\);/.test(spaceJs)) fail(F, 'the Conference layout marks the page and the work area (view-conference)');
   if (!/columnEl\.classList\.toggle\('call-page', place === 'conference'\);/.test(spaceJs)) fail(F, 'on the Conference layout the column is the page (.call-page)');
   if (!/const w = chatWidthShown\(\);\n  columnEl\.style\.setProperty\('--side-column-w', `\$\{w\}px`\);/.test(spaceJs) || !/const chatWidthShown = \(\) => chatWidthFor\(prefs\.chatWidth\);/.test(spaceJs)) fail(F, 'on the Conference layout the chat keeps the column\'s own width (prefs.chatWidth), held only so the call keeps its least');
@@ -2350,7 +2345,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   if (!/if \(\['float', 'share'\]\.includes\(callWhere\(\)\)\) canvas\.returnBuiltin\('conference'\);\n    if \(columnCollapsed\(\) !== columnPref\.conferenceCallOnly\) setColumnCollapsed\(columnPref\.conferenceCallOnly, \{ remember: false \}\);/.test(spaceJs)) fail(F, 'coming to the Conference layout a floating call goes into the page and the column is open, or folded for Call only, neither remembered');
   if (!/const fold = inCall && callPlaceNow\(\) !== 'workspace' \? false : columnPref\.collapsed;\n    if \(columnCollapsed\(\) !== fold\) setColumnCollapsed\(fold, \{ remember: false \}\);\n    if \(currentLayoutTab === 'conference' && phoneWidth\(\)\) canvas\.showBuiltin\('conference'\);\n    else if \(inCall && columnPref\.callFloat && callWhere\(\) === 'column'\) canvas\.liftBuiltin\('conference', true, 'person'\);\n    syncShareLift\(\);/.test(spaceJs)) fail(F, 'leaving the Conference layout puts the call back in the column: open while on a call (else the fold as saved), floating again where that is the choice or a screen is shared; on a phone the call\'s tab');
   // Every way out goes through the same place, and a layout pass asks again, so the page is never left half in the layout.
-  if (!/function syncColumn\(\) \{\n  paintJoinCall\(\);\n  if \(currentLayoutTab === 'conference' \|\| conferenceWas\) syncConferenceView\(\);/.test(spaceJs)) fail(F, 'every layout pass asks whether the Conference layout is still the one shown (syncColumn), so it cannot stay half shown');
+  if (!/function syncColumn\(\) \{\n  paintJoinCall\(\);\n  if \(currentLayoutTab === 'conference' \|\| inAside\(\) \|\| conferenceWas\) syncConferenceView\(\);/.test(spaceJs)) fail(F, 'every layout pass asks whether the Conference layout is still the one shown (syncColumn), so it cannot stay half shown');
   if (spaceJs.indexOf('let conferenceWas = false;') < 0 || spaceJs.indexOf('let conferenceWas = false;') > spaceJs.indexOf('const prefs = loadPrefs();')) fail(F, 'conferenceWas is declared with the tab shown, before anything can ask for it');
   {
     const sync = spaceJs.slice(spaceJs.indexOf('function syncConferenceView()'), spaceJs.indexOf('const POPUP_BLOCKED'));
@@ -2407,7 +2402,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
       if (/#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(/.test(block)) fail('public/style.css', 'the Conference layout uses the theme\'s tokens only');
       if (/call-page|view-conference/.test(css.slice(0, from))) fail('public/style.css', 'the Conference layout\'s rules live in one block (nothing of it leaks into the column\'s own rules, so the 55% rule holds everywhere else)');
     }
-    if (!/function stripMaxHeight\(columnHeight, chrome = 0\) \{ return Math\.round\(columnHeight \* CALL_MAX_SHARE\) - Math\.round\(chrome\); \}/.test(spaceJs) || !/body:not\(\.in-aside\) \.side-column-chat \{\s*min-height: 45%;/.test(css)) fail(F, 'the 55% rule holds in the column (stripMaxHeight, the chat\'s 45%): it is lifted on the Conference layout only');
+    if (!/function stripMaxHeight\(columnHeight, chrome = 0\) \{ return Math\.round\(columnHeight \* CALL_MAX_SHARE\) - Math\.round\(chrome\); \}/.test(spaceJs) || !/^\.side-column-chat \{\s*min-height: 45%;/m.test(css)) fail(F, 'the 55% rule holds in the column (stripMaxHeight, the chat\'s 45%): it is lifted on the Conference layout only');
   }
   if (!/\n\.side-column > \.side-column-call-head \{\s*padding-left: 40px;/.test(css)) fail('public/style.css', 'the call title bar clears the column\'s handle (at its top left) past system.css\'s own title bar padding (else the icon sits under the handle)');
   if (!/\.side-column-call-head \.join-call \{[^}]*color: var\(--text-on-accent\);/.test(css) || !/@container \(max-width: \d+px\) \{\s*\.side-column-call-head \.join-call-label \{\s*display: none;/.test(css) || !/\.side-column-call-head \{\s*container-type: inline-size;/.test(css)) fail('public/style.css', 'Start call in the title bar: the accent ink, and in a narrow column its phone alone (its name stays in aria-label)');

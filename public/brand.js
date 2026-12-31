@@ -278,6 +278,7 @@ const byId = (id) => document.getElementById(id) || headerEl?.querySelector(`#${
 // What the bar knows about who is looking: undefined until /api/me answers, null with no account (a guest, a keyed
 // page), else { role, hostAdmin, hosted, slug }. The slots that need an account wait for it only to hide.
 let account;
+export const myKey = () => account?.key || ''; // the signed-in person's own key, or ''
 let freshModules = 0; // modules this server ships that are not installed yet: Manage > Modules lists them as Available
 let approvalsWaiting = 0; // modules on with an update that waits for approval (GET /api/modules `needsApproval`), for owners and the admin
 let updatesWaiting = 0; // module updates available, for owners and the admin (GET /api/modules)

@@ -161,6 +161,7 @@
   {"kind":"route","method":"POST","path":"/api/presence","name":null,"part":null},
   {"kind":"route","method":"POST","path":"/api/asides/invite","name":null,"part":null},
   {"kind":"route","method":"POST","path":"/api/asides/invite/:id/decline","name":null,"part":null},
+  {"kind":"route","method":"POST","path":"/api/asides/:id/leave","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/api/presence","name":null,"part":null},
   {"kind":"route","method":"POST","path":"/api/asides","name":null,"part":null},
   {"kind":"route","method":"POST","path":"/api/asides/recall","name":null,"part":null},

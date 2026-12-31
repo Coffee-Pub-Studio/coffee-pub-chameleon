@@ -124,14 +124,17 @@ const MAX_NUMBERED = 200; // attached (12), the rollup's relevant and linked (30
 const MAX_LINK = 500; // a message's link, as Research keeps one (plan-chat-links.md)
 
 class ChatHistory {
+  // `dataDir` null: held in memory only, never read from a file or written to one (an aside's chat, GitHub #2244).
   constructor(dataDir) {
     this.dir = dataDir;
-    this.file = path.join(dataDir, 'chat.json');
-    this.privateFile = path.join(dataDir, 'chat-private.json');
+    this.memoryOnly = dataDir === null;
+    this.file = this.memoryOnly ? null : path.join(dataDir, 'chat.json');
+    this.privateFile = this.memoryOnly ? null : path.join(dataDir, 'chat-private.json');
     this.spaces = {}; // spaceId -> [message], public and private together in memory, oldest first
     this.cleared = {}; // spaceId -> ms when the chat was deleted for everyone
     this.threadsMoved = 0; // ms when ai-threads.json was moved in, 0 before
     this.timer = null;
+    if (this.memoryOnly) return;
     let pub = {};
     let priv = {};
     let split = false; // private entries found in chat.json: written apart at once
@@ -176,7 +179,7 @@ class ChatHistory {
 
   // Written soon after a change, not on every message, and once more when the server stops.
   save() {
-    if (this.timer) return;
+    if (this.memoryOnly || this.timer) return;
     this.timer = setTimeout(() => this.flush(), 2000);
     if (this.timer.unref) this.timer.unref();
   }
@@ -205,6 +208,7 @@ class ChatHistory {
   // Otherwise chat-private.json goes first, so a message just made private is never only in chat.json. chat-private.json
   // is not made until there is something to put in it.
   flush({ publicFirst = false } = {}) {
+    if (this.memoryOnly) return true;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     const { publicOut, privateOut } = this.split();
@@ -483,7 +487,7 @@ class ChatHistory {
   // nothing. `nameOf(userKey)` gives the person's display name, or null when the account is gone. Returns how many
   // messages were moved, or 0 when there was nothing to do.
   moveThreads(nameOf = () => null) {
-    if (this.threadsMoved) return 0;
+    if (this.memoryOnly || this.threadsMoved) return 0;
     const oldFile = path.join(this.dir, 'ai-threads.json');
     let raw;
     try {

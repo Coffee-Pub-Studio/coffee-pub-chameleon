@@ -1119,7 +1119,7 @@ export function keptNoticeTakes(entry, data) {
   return Boolean(cleanKept(data.kept));
 }
 
-export function attachChatInput({ $, api, word, openObject = null, getSpace, getMe, isGuest, keepStoredLink, canvas, resizeChatInput, renderMarkup, frameMessage, addStored, openMenu, isShown = () => true, onAssistantNew = null, isOwner = () => false, guestToken = '', pictureBlob = async (entry) => entry.blob, addPicture = null, canAddPicture = () => false }) {
+export function attachChatInput({ $, api, word, openObject = null, getSpace, getMe, isGuest, keepStoredLink, canvas, resizeChatInput, renderMarkup, frameMessage, addStored, openMenu, isShown = () => true, conversation = () => null, onAssistantNew = null, isOwner = () => false, guestToken = '', pictureBlob = async (entry) => entry.blob, addPicture = null, canAddPicture = () => false }) {
   const input = () => $('chat-input');
   // The field's hint when nothing is typed, on one line: the full one when it fits the field, else a shorter one
   // A command's own hint is left alone. In the Assistant, plain words go to the AI (routeLine), and its hint says so.
@@ -1132,7 +1132,11 @@ export function attachChatInput({ $, api, word, openObject = null, getSpace, get
   let view = 'discussion';
   let importOk = false;
   let hintCtx = null;
+  // `conversation()`: in an aside, what its box says ({ hint }), else null. An aside's chat is words and pictures between its people:
+  // no commands, no Assistant and nothing to send a message to, so a typed slash is a word like any other.
   function defaultHint() {
+    const talk = conversation();
+    if (talk) return talk.hint;
     const list = view === 'assistant' ? (aiState.known && !aiState.available ? NO_AI_HINTS : ASK_HINTS) : HINTS;
     const el = input();
     const cs = el && getComputedStyle(el);
@@ -1145,7 +1149,7 @@ export function attachChatInput({ $, api, word, openObject = null, getSpace, get
   }
   function fitHint() {
     const el = input();
-    if (el && (!el.placeholder || HINTS.includes(el.placeholder) || ASK_HINTS.includes(el.placeholder) || NO_AI_HINTS.includes(el.placeholder))) el.placeholder = defaultHint();
+    if (el && (conversation() || !el.placeholder || HINTS.includes(el.placeholder) || ASK_HINTS.includes(el.placeholder) || NO_AI_HINTS.includes(el.placeholder))) el.placeholder = defaultHint();
   }
   // Back to the view's own hint unless a command is being typed (its example shows only then): after a send, a cancel
   // or a switch of view.
@@ -1184,6 +1188,7 @@ export function attachChatInput({ $, api, word, openObject = null, getSpace, get
 
   // The commands run in a space's modules. A typed /word that is none says there is no such command.
   function commandList() {
+    if (conversation()) return [];
     const list = [];
     for (const m of canvas.list()) {
       for (const c of m.commands || []) {
@@ -1203,6 +1208,7 @@ export function attachChatInput({ $, api, word, openObject = null, getSpace, get
   }
 
   function parseCommand(raw) {
+    if (conversation()) return null;
     const text = String(raw || '');
     const m = /^\/([a-z0-9]{1,12})(?:\s+([\s\S]*))?$/.exec(text.trim());
     if (!m) return null;
@@ -1221,6 +1227,7 @@ export function attachChatInput({ $, api, word, openObject = null, getSpace, get
   // The commands to offer, in order: { name, forms, label, moduleName, icon, hint }. Chat's own /ai first (not for a guest).
   // One list for the + menu and for the list a typed "/" opens.
   function commandChoices() {
+    if (conversation()) return [];
     const byName = new Map();
     if (!isGuest() && !aiState.moduleOff) {
       byName.set('ai', [{ name: 'ai', label: aiState.known && !aiState.available ? `Ask the AI (${aiLine().replace(/\.$/, '').toLowerCase()})` : 'Ask the AI', moduleName: '', word: '', icon: '', hint: 'Ask the AI a question' }]);
@@ -2893,7 +2900,7 @@ export function attachChatInput({ $, api, word, openObject = null, getSpace, get
   });
   input().addEventListener('input', () => {
     const parsed = parseCommand(input().value);
-    if (input().value.trim() === '/') showPicker();
+    if (input().value.trim() === '/' && !conversation()) showPicker();
     if (!parsed) input().placeholder = defaultHint();
     else if (parsed.name === 'ai') input().placeholder = 'Ask the AI a question';
     else {
@@ -2945,7 +2952,7 @@ export function attachChatInput({ $, api, word, openObject = null, getSpace, get
     // The views (GitHub #203): which is showing, where a typed line goes, a message placed, Chat come into sight.
     view: () => view,
     setView,
-    routeLine: (text) => (!String(text || '').trim() && view === 'assistant' && (aiContext.length || aiWords) ? { run: 'ai', view, line: '' } : routeLine(text, view)),
+    routeLine: (text) => (conversation() ? { run: String(text || '').trim() ? 'message' : 'none', view: 'discussion', line: String(text || '').trim() } : !String(text || '').trim() && view === 'assistant' && (aiContext.length || aiWords) ? { run: 'ai', view, line: '' } : routeLine(text, view)),
     arrived,
     seen,
     refreshActions,
@@ -2965,7 +2972,7 @@ export function attachChatInput({ $, api, word, openObject = null, getSpace, get
     attach,
     attachBusy,
     // Send to... (plan-object-handoff.md): whether a message's menu offers it, from the actions held now; and the menu.
-    canSendTo: (entry) => Boolean(sendPlan(entry)),
+    canSendTo: (entry) => !conversation() && Boolean(sendPlan(entry)),
     sendTo,
   };
 }

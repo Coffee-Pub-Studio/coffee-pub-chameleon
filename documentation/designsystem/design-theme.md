@@ -183,6 +183,8 @@ A card with no words and no one here has no line. On a big or medium card, who i
 
 **Keyboard and screen reader.** Each cover and row is one link with the name above as its label. The lists are named by the `label` option ("Pinned" for the pinned list, "Needs you" for the big cards, "Everything else" for the deck). The focus ring is `--focus-ring`, inside the link.
 
+**A temporary card.** A conversation (an aside) is drawn as a big card with `temporary: true` (`.is-temporary`): a lock for its icon, one quiet colour of its own made in the `spacecard` block (45% `--tint-blue` in `--text-muted`), no count, and the line "Temporary. Gone when you both leave.". While the person is Away on its call the line starts with a small moon and **Away** (`leadIcon`, `lead`).
+
 **Colour.** A project's colour is any colour, `#rrggbb` with no opacity, picked in Configuration (Thomas, 2026-12-23). It is set on the card or mark by one helper, `paintSpaceTone(el, hex)` in `public/space-card.js`, and nowhere else; it takes only a six-digit hex and clears itself for anything else. One recipe, in the `spacecard` block of `public/sdk/system.css`, makes the rest, for every place that draws a project: the left column, Today, the Dashboard and Configuration's preview. Colour is a cover or a filled mark, never a coloured edge, border or ring (rule 8). A project with no colour is neutral.
 
 | Token | Dark | Light | For |

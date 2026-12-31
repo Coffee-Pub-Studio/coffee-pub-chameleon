@@ -35,7 +35,7 @@ export function hangUpQuestion({ on, verb, here = true, device = false, run }) {
   };
 }
 
-// The entry: "Away · <space> · 4:12", on a phone "Away 4:12" (its menu names the space). `at()` answers { name, since } while it is
+// The entry: "Away · <space> · 4:12", on a phone "Away 4:12" (its menu names the space). `at()` answers { name, short, since } (`short`: the name alone, where `name` is a sentence's) while it is
 // to show, else null. paint() draws it again; the time ticks by itself while it shows.
 export function createAwayEntry({ at, onBack, onHangUp, doc = document }) {
   const el = doc.createElement('button');
@@ -60,7 +60,7 @@ export function createAwayEntry({ at, onBack, onHangUp, doc = document }) {
     if (!now) return;
     openHostMenu(el, [
       { heading: `Away on the call in ${now.name}` },
-      { icon: 'circle-left', label: `Back to ${now.name}`, onPick: onBack },
+      { icon: 'circle-left', label: `Back to ${now.short || now.name}`, onPick: onBack },
       { icon: 'phone-slash', label: 'Hang up', danger: true, onPick: onHangUp },
     ]);
   });
@@ -70,7 +70,7 @@ export function createAwayEntry({ at, onBack, onHangUp, doc = document }) {
     paint() {
       const now = at();
       if (now) {
-        name.textContent = now.name;
+        name.textContent = now.short || now.name;
         el.setAttribute('aria-label', `Away on the call in ${now.name}`); // the time is not read out every second
         tick();
         if (!timer) timer = setInterval(tick, 1000);

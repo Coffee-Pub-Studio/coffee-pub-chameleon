@@ -811,8 +811,8 @@ test('the layout tabs (plan-layout-views.md, steps 2 and 3; plan-left-nav-layout
   assert.ok(!/id: 'phase-chip', bar: 'primary'/.test(space), 'the chip is not in the top bar');
   assert.ok(!/nav\.register\(\{ [^\n]*bar: 'primary'[^\n]*element: (phaseChip|statusStrip)/.test(space), 'nor is the strip');
   assert.ok(!/id: 'view-workspace'|`dest-\$\{|spaceViews/.test(space), 'no view tools beside the tabs (plan-layout-views.md, step 3)');
-  assert.match(space, /const columnHolds = \(\) => oneBar\(\) && !inAside\(\);/, 'the column holds the tabs only in a space: never in an aside or Home over the space; a guest has no tabs');
-  assert.match(space, /function spaceNavShown\(\) \{\n\s*return columnPerson\(\) && !phoneWidth\(\) && !\(oneBar\(\) && inAside\(\)\);/, 'the column is never on a phone (the drawer is) nor in an aside');
+  assert.match(space, /const columnHolds = \(\) => oneBar\(\);/, 'the column holds the tabs only in a space, never on Home over it (an aside has none to hold); a guest has no tabs');
+  assert.match(space, /function spaceNavShown\(\) \{\n\s*return columnPerson\(\) && !phoneWidth\(\);/, 'the column is never on a phone (the drawer is); in an aside it is, with its temporary card');
   assert.match(space, /spaceNav\.hold\(\{ workspaces: layoutTabsEl, rename: [^\n]*\}\);/, 'the nav holds the tabs, in the project\'s cover card (plan-left-nav-cards.md), wide and in the phone drawer');
   assert.match(space, /spaceNav\.hold\(\{ setup: setupTool \}\);/, 'and Set up wider than a phone');
   assert.ok(!/\.topbar > \.nav-left > \.layout-tabs/.test(css), 'no top-bar rules for the tabs');
@@ -1135,7 +1135,7 @@ test('Who is here in the top bar (Thomas, 2026-10-14; plan-left-nav-layout.md, s
   assert.match(space, /const whoHereTop = \{ id: 'who-here', bar: 'primary', zone: 'right', group: 'people', groupOrder: 89, order: 1, icon: 'user-group', label: 'Who is here', element: whoHere\.el, fit: whoHere\.fit, visible: whoHereTopWanted \};/);
   // In a space, call or no call; not while Home shows, not in an aside, not on a phone (the tab bar has it there). The
   // tabs' faces in the left nav no longer hide it (plan-left-nav-layout.md, decision 1, over plan-workspaces.md decision 47).
-  assert.match(space, /const whoHereTopWanted = \(\) => Boolean\(currentSpace\) && !viewingHome && !inAside\(\) && entered && !phoneWidth\(\);/);
+  assert.match(space, /const whoHereTopWanted = \(\) => Boolean\(currentSpace\) && !viewingHome && entered && !phoneWidth\(\);/);
   assert.ok(!/tabFacesShown/.test(space), 'nothing hides it for the faces');
   assert.ok(!/inCall/.test(space.match(/const whoHereTopWanted = [^\n]*/)[0]), 'it does not wait for the call');
   // The top bar wider than a phone, the tab bar on a phone: the same element, registered where it goes.
@@ -1171,7 +1171,7 @@ test('Join the call (GitHub #165): in the space bar\'s left zone, Layout, then J
   assert.match(space, /joinCallButton\.innerHTML = '<i class="fa-solid fa-phone fa-fw" aria-hidden="true"><\/i> <span class="join-call-label sdk-tabbar-label"><span class="join-call-verb">Start<\/span><span class="join-call-more"> call<\/span><\/span>';/);
   assert.match(space, /const verb = running \? 'Join' : 'Start';/, 'Join call while a call runs, Start call while none does');
   assert.match(space, /\$\('call-head-tools'\)\?\.prepend\(joinCallButton\)/, 'wider than a phone it is in the call\'s title bar (plan-workspaces.md, decision 28)');
-  assert.match(space, /id: 'join-call', order: 1, icon: 'phone', label: 'Start call', element: joinCallButton, visible: joinCallWanted \}\);/);
+  assert.match(space, /id: 'join-call', order: 1, icon: 'phone', label: 'Start call', element: joinCallButton, visible: \(\) => joinCallWanted\(\) && !inAside\(\) \}\);/);
   const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
   assert.match(css, /\n\.join-call\[hidden\] \{\s*display: none;/, 'hidden means hidden, whatever its display');
   const own = [...css.matchAll(/([^{}]*\.join-call[^{}]*)\{([^{}]*)\}/g)].map((m) => m[2]).join('');
@@ -1458,7 +1458,7 @@ test('Leave in the switcher (plan-one-bar.md, step 5): the top bar draws it last
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   const handler = space.slice(space.indexOf("document.addEventListener('app:enter-space'"), space.indexOf('window.appApplyCallPrefs'));
   assert.match(handler, /if \(action === 'leave'\) \{\n\s*if \(connected\) leaveSpace\(\);\n\s*return;\n\s*\}/, 'the space page leaves on it, as its Leave button did');
-  assert.match(space, /id: 'leave-space', order: 999, phone: 'bar',[^\n]*visible: \(\) => phoneWidth\(\) && !spaceDrawerShown\(\),/, 'the bar\'s Leave shows only where the bar is the phone\'s tab bar and the phone drawer is not drawn (a guest, an aside): there it is the project card\'s menu (plan-left-nav-cards.md, "Phone")');
+  assert.match(space, /id: 'leave-space', order: 999, phone: 'bar',[^\n]*visible: \(\) => phoneWidth\(\) && \(inAside\(\) \|\| !spaceDrawerShown\(\)\),/, 'the bar\'s Leave shows only where the bar is the phone\'s tab bar, in an aside or where the phone drawer is not drawn (a guest): there it is the project card\'s menu (plan-left-nav-cards.md, "Phone")');
   // The views became layout tabs (plan-layout-views.md, step 3): no body.view-<id>; the page starts on the Workspace tab,
   // and wider than a phone the second row hides itself when empty (the Workspace's tools are the top bar's).
   assert.ok(!/showSpaceView|classList\.add\(`view-/.test(space), 'no body.view-<id> any more');
@@ -1537,7 +1537,7 @@ test('the Workspace\'s controls in the top bar (Thomas, 2026-10-13): Workspace t
   assert.match(space, /id: 'popout',[^\n]*phone: 'popout', workspace: 'only', place: 'end',/);
   assert.match(space, /id: 'recall-button', order: 51,[^\n]*labelled: true, workspace: 'every', visible: \(\) => recallWanted\(\),/);
   assert.match(space, /id: 'rejoin-call', order: 52, phone: 'bar', short: 'Rejoin',[^\n]*visible: \(\) => Boolean\(currentSpace && currentSpace\.isAside && currentSpace\.origin\) && phoneWidth\(\),/);
-  assert.match(space, /const workspaceShown = \(\) => phoneWidth\(\) \|\| !inAside\(\);\nnav\.setWorkspace\(\{ shown: workspaceShown \}\);/, 'the Layout menu, Full screen and Pop out on every layout tab, hidden only in an aside (plan-layout-views.md, decision 5: "the layout menu stays where it is and as it is")');
+  assert.match(space, /const workspaceShown = \(\) => true;\nnav\.setWorkspace\(\{ shown: workspaceShown \}\);/, 'the Layout menu, Full screen and Pop out on every layout tab, and in an aside (plan-layout-views.md, decision 5: "the layout menu stays where it is and as it is")');
   assert.ok(!/workspaceShown = [^\n]*currentLayoutTab/.test(space), 'which tab is shown never hides the Workspace\'s tools');
   assert.ok(!/modules-toggle/.test(space), 'the Layout button is gone: Set up\'s Show tab holds the menu');
   const placeSub = space.slice(space.indexOf('function placeSubnav()'), space.indexOf('\nplaceSubnav();'));
@@ -3161,7 +3161,7 @@ test('no Modified, no Update (layout menu): no temporary tab, and nothing of eit
   assert.ok(!/layout-tab-pin/.test(space), 'no heart to pin a temporary tab');
 });
 
-test('the left nav (plan-left-nav-layout.md, step 4; Model 6; plan-left-nav-cards.md, step 3): one drawn piece holding your places, the projects\' card (the project\'s cover card and its workspaces in one) and, in the foot, the fold, the plus (New workspace\'s menu) and Set up, no module rows; on Home too, never in an aside, for a guest or on a phone', () => {
+test('the left nav (plan-left-nav-layout.md, step 4; Model 6; plan-left-nav-cards.md, step 3): one drawn piece holding your places, the projects\' card (the project\'s cover card and its workspaces in one) and, in the foot, the fold, the plus (New workspace\'s menu) and Set up, no module rows; on Home and in an aside too, never for a guest or on a phone', () => {
   const piece = fs.readFileSync(path.join(ROOT, 'public/space-nav.js'), 'utf8');
   assert.match(piece, /el\.className = 'space-nav';\n\s*el\.id = 'space-nav';/);
   assert.match(piece, /el\.setAttribute\('aria-label', 'Your places'\);/, 'one nav, named by the column (left-column.js: "Your places and <spaces>")');
@@ -3180,7 +3180,7 @@ test('the left nav (plan-left-nav-layout.md, step 4; Model 6; plan-left-nav-card
   // Where it shows (Model 6, Thomas 2026-12-20): for everyone signed in who is not a guest, on Home and in a space, never in an
   // aside's canvas, never a phone; it holds the space's switcher and workspaces only in a space (not Home over it).
   assert.match(space, /const columnPerson = \(\) => Boolean\(me\) && me\.role !== 'guest' && !guestToken && !guestMode;/);
-  assert.match(space, /function spaceNavShown\(\) \{\n\s*return columnPerson\(\) && !phoneWidth\(\) && !\(oneBar\(\) && inAside\(\)\);/);
+  assert.match(space, /function spaceNavShown\(\) \{\n\s*return columnPerson\(\) && !phoneWidth\(\);/);
   assert.match(space, /const oneBar = \(\) => Boolean\(currentSpace\) && !viewingHome && !guestToken && me\?\.role !== 'guest';/);
   // It sits in #space-body, before #space-area (the strip's row over the work area); a pop-out takes the whole body along.
   assert.match(space, /spaceBodyEl\.prepend\(spaceNav\.el\);/);
@@ -3288,7 +3288,7 @@ test('the left nav folds (plan-left-nav-layout.md, step 5; decisions 2 and 9): t
   assert.match(fs.readFileSync(path.join(ROOT, 'public/sdk/system.css'), 'utf8'), /\.is-folded \.sdk-space-card-menu \{ display: none; \}/, 'nor a card\'s menu button');
   assert.match(css, /\.space-nav\.space-nav-folded \.space-nav-list > \.layout-tabs > \.layout-tab-side > \.tab-faces \{\n\s*display: none;/, 'no faces folded');
   assert.match(css, /\.space-nav\.space-nav-folded \.space-nav-list > \.layout-tabs > \.layout-tab-side::after \{\n\s*content: attr\(data-count\);/, 'a count instead');
-  assert.match(piece, /for \(const ul of \[\.\.\.lists, current\.firstElementChild\]\.filter\(Boolean\)\) ul\.classList\.toggle\('is-folded', foldedNow\(\)\);/, 'the cover cards, the deck and the project\'s card fold with it (marks and initials)');
+  assert.match(piece, /for \(const ul of \[\.\.\.lists, current\.firstElementChild, temporaryEl\.firstElementChild\]\.filter\(Boolean\)\) ul\.classList\.toggle\('is-folded', foldedNow\(\)\);/, 'the cover cards, the deck and the project\'s card fold with it (marks and initials)');
   const block = css.slice(css.indexOf('/* space-nav:start'), css.indexOf('/* space-nav:end */'));
   assert.ok(!/#[0-9a-f]{3,8}\b|rgba?\(/i.test(block), 'the left nav\'s colours are the theme\'s tokens');
   assert.ok(!/@media[^{]*max-width: 640px[^{]*\{[^}]*space-nav-folded/.test(css), 'no fold rule at a phone\'s width');
@@ -3345,7 +3345,7 @@ test('the phone drawer (plan-left-nav-cards.md, "Phone", step 5; plan-left-nav-l
   // The space page: on a phone wherever the column would be drawn wider (Home and a project), never a guest or an aside, and not
   // while Set up's name input is the top bar's.
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
-  assert.match(space, /function spaceDrawerShown\(\) \{\n\s*return columnPerson\(\) && phoneWidth\(\) && !\(oneBar\(\) && inAside\(\)\) && !\(settingUp && hasOwnerRights\(me\)\);/, 'on a phone where the column would be drawn wider: Home and a project; never a guest or an aside; and not while Set up\'s name input is the top bar\'s');
+  assert.match(space, /function spaceDrawerShown\(\) \{\n\s*return columnPerson\(\) && phoneWidth\(\) && !\(settingUp && hasOwnerRights\(me\)\);/, 'on a phone where the column would be drawn wider: Home, a project and an aside; never a guest; and not while Set up\'s name input is the top bar\'s');
   const sync = space.slice(space.indexOf('\nsyncSpaceNav = () => {'), space.indexOf('\nsyncSpaceNav();'));
   assert.match(sync, /setColumnDrawer\(drawer, \{ name: held \? spaceName : '', visible: \(\) => spaceDrawerShown\(\) \}\);/, 'the menu button carries the project\'s name in a project, nothing out of one');
   assert.match(sync, /const host = held \|\| !homeBodyEl \? spaceBodyEl : homeBodyEl;/, 'wider: in #space-body in a space, beside Home in #home-body otherwise (Model 6)');

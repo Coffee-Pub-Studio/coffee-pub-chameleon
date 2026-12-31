@@ -917,8 +917,8 @@ class Store {
       settings: { ...structuredClone(DEFAULT_SETTINGS), ...migrateMfaSettings(raw.settings) },
       users: agentsWithTheirPerson(oneGithubEach(Array.isArray(raw.users) ? raw.users.map((u) => this.sanitizeUser(u)).filter(Boolean) : []), Array.isArray(raw.users) ? raw.users : []),
       spaces: Array.isArray(raw.spaces) ? raw.spaces.map((r) => this.sanitizeSpace(r)).filter(Boolean) : [],
-      // Asides (plan-names step 8): their own record, never among the spaces. Each lives only while someone is in it
-      // (pruneAsides), so a list from before a restart is swept on the first presence poll that finds it empty.
+      // Asides (plan-names step 8): their own record, never among the spaces. Each lives until everyone in it has left
+      // (server/aside-life.js); its chat is never in here, nor in any file.
       asides: Array.isArray(raw.asides) ? raw.asides.map((a) => this.sanitizeAside(a)).filter(Boolean) : [],
       invites: Array.isArray(raw.invites) ? raw.invites.map((i) => this.sanitizeInvite(i)).filter(Boolean) : [],
       // The old Lobby's one-time write has run here (showOldLobby).
@@ -3057,22 +3057,10 @@ class Store {
     return this.asideById(id);
   }
 
-  // Sweep asides nobody is actually in any more. `online` is the
-  // key -> { space, ... } map this request already built from LiveKit, so
-  // this costs nothing extra to call on every /api/presence and /api/status.
-  // An aside this young is spared even if it looks empty: the members who are
-  // meant to be in it were only just told to reconnect there (a disconnect,
-  // a fresh token and a new WebRTC connect all take a moment), and the very
-  // first poll after creation would otherwise see nobody there yet and
-  // delete it before anyone arrives.
-  pruneAsides(online) {
-    const GRACE_MS = 20000;
-    const now = Date.now();
+  // Asides that are over (server/aside-life.js says when): their records go.
+  dropAsides(ids) {
     const before = this.data.asides.length;
-    this.data.asides = this.data.asides.filter((a) => {
-      if (now - new Date(a.createdAt).getTime() < GRACE_MS) return true;
-      return a.members.some((k) => online.get(k)?.space === a.id || online.get(k)?.callSpace === a.id); // in it, or Away on its call
-    });
+    this.data.asides = this.data.asides.filter((a) => !ids.includes(a.id));
     if (this.data.asides.length !== before) this.save();
   }
 

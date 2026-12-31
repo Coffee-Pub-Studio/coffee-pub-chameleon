@@ -8,7 +8,9 @@ import { FACE_MAX, createFaceStack, profilePortraitUrl } from './space-people.js
 //   mark    the space's picture URL (a path or a URL), else a letter, else the name's first letter
 //   icon    the space's icon id ("hammer"), faint in a cover card; optional. An id is a name in the admin's icon list, not always a
 //           solid Font Awesome name (the list holds brand and regular icons), so the caller says what draws it: `iconClasses` in the options
-//   line    the words under the name ("Behind by 4 days", "Seen yesterday"); optional
+//   line    the words under the name ("Behind by 4 days", "Seen yesterday"); optional. `lead`: a word in bold before it ("Away"), after
+//           an icon of its own with `leadIcon`
+//   temporary  a conversation, not a space (an aside): its own quiet colour, no count, gone when it ends
 //   needs   how many things need the person (0 or missing: none); count is the badge, `needs` by default
 //   here    how many people are here now; faces are [{ key, name }] (up to five are drawn, as Today's card head does, by the shared face stack: the
 //           person's portrait, else their first letter; then "+N" for the rest)
@@ -71,6 +73,7 @@ export function splitSpaces(list, pinned = []) {
 // The accessible name: "Linden Bakery, 1 needs you, 2 here". Counts, dots and faces are hidden from a screen reader.
 export function cardName(p) {
   const parts = [p.name];
+  if (p.temporary && p.lead) parts.push(`${p.lead}${p.line}`);
   const n = needCount(p);
   if (n > 0) parts.push(needsWords(n));
   if (p.inCall) parts.push('call live');
@@ -163,7 +166,7 @@ export function spaceMenuTrigger(card) {
 // needs the person (Thomas, 2026-12-22): big (a 64px cover) here; as a deck row (drawSpaceDeckRow) medium when it shows, else short.
 export function drawSpaceCard(p, opts = {}) {
   const row = Boolean(opts.row);
-  const li = el('li', `sdk-space-card${row ? ' sdk-space-deck-row' : ''}${row && opts.pinned ? ' is-pinned' : ''}`);
+  const li = el('li', `sdk-space-card${row ? ' sdk-space-deck-row' : ''}${row && opts.pinned ? ' is-pinned' : ''}${p.temporary ? ' is-temporary' : ''}`);
   paintSpaceTone(li, p.tone);
   li.dataset.spaceId = p.id;
   const a = link('sdk-space-card-link', p, opts);
@@ -181,6 +184,8 @@ export function drawSpaceCard(p, opts = {}) {
   const line = el('span', 'sdk-space-card-line');
   const need = needCount(p);
   if (need > 0) line.append(el('b', '', needsWords(need)));
+  if (p.lead && p.leadIcon) line.append(hidden(el('i', `fa-solid fa-${p.leadIcon} fa-fw`)), ' ');
+  if (p.lead) line.append(el('b', '', p.lead));
   if (p.line) line.append(document.createTextNode(need > 0 ? ` · ${p.line}` : p.line));
   body.append(line);
   if (p.here > 0) body.append(hereNow(p, 'sdk-space-here', (p.faces || []).slice(0, FACE_MAX), opts.portraitUrl));

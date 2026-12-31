@@ -3271,6 +3271,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
       builtin: columnMode() ? [] : [...builtins.values()].map((def) => ({ id: def.id, name: def.name, icon: def.icon, order: def.order, allowed: !def.allowed || def.allowed() })),
       modules: offered().map((m) => ({ id: m.id, name: m.name, icon: m.icon })),
       open: [...opened.keys()],
+      call: !spaceId, // an aside: the call and its chat, nothing else
       current: isNarrow() && !covered ? view : null,
       locked,
       unread: Object.fromEntries([...builtins.keys()].map((id) => [id, builtinUnread[id] || 0]).concat(offered().map((m) => [m.id, unreadOf(m.id)]))),

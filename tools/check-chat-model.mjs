@@ -888,7 +888,7 @@ try {
   const miaLeft = (await everything()).filter((m) => m.by === mia.key);
   assert.ok(miaLeft.length > 0 && miaLeft.every((m) => m.visibility === 'private'), "Mia's private chat message outlived everyone's clears");
   assert.deepEqual((await call('DELETE', `/api/spaces/${C}/chat/private`, { cookie: cookies.mia })).json, { ok: true, deleted: miaLeft.length });
-  // After a restart, what was cleared is gone from both files; an aside has no chat.
+  // After a restart, what was cleared is gone from both files; an aside's chat is its own, in no file.
   const leftBefore = (await everything()).map((m) => m.id).sort();
   await stopServer();
   const app = readJson(path.join(dataDir, 'app.json'));
@@ -902,7 +902,7 @@ try {
   for (const who of Object.keys(cookies)) cookies[who] = await login(who === 'admin' ? 'admin' : who, who === 'admin' ? 'testpass1234' : 'memberpass1234');
   assert.deepEqual((await everything()).map((m) => m.id).sort(), leftBefore, 'read back the same after a restart');
   const asideClear = await call('DELETE', '/api/spaces/asideclear1/chat/messages?type=all&scope=mine', { cookie: cookies.mod });
-  assert.deepEqual([asideClear.status, asideClear.json.error], [404, 'no such space'], 'an aside has no chat');
+  assert.deepEqual([asideClear.status, asideClear.json.error], [200, undefined], 'an aside has a chat of its own (tools/check-private-call.mjs): one of its people clears theirs, in memory');
   // Delete the chat still empties everything, private messages included, and marks `cleared`.
   await seedC();
   assert.ok((await everything()).some((m) => m.visibility === 'private'));
