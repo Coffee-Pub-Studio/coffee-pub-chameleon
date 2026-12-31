@@ -14,6 +14,11 @@
 //   solid    optional, a page's own: the action is the solid Danger button even when the kind is 'destructive' (focus still on Cancel).
 //   html     optional, a page's own, never a module's: markup already made safe (hostText.markdown's output) drawn in the body
 //            (the welcome note). Set into one div; nothing else here uses innerHTML.
+//   body     optional, a page's own, never a module's: an element of the page's drawn under the message (an agent's token and its steps, the
+//            choices before a new one). Focus starts on what it marks with data-focus. Such a question is not answered by a click
+//            outside it, which would lose what was typed or shown.
+//   guard    optional function (a page's own, never a module's): asked with the answer before the dialog closes, however it is
+//            closed; it stays open when that answers (or resolves) false.
 //   single   optional, a page's own: no Cancel button, only the action (the welcome note's "Got it"). Escape, the close
 //            button and the backdrop still close it, and resolve false.
 //   run      optional function (a page's own, never a module's): the action runs it while the dialog stays open; if it throws,
@@ -110,7 +115,9 @@ export function confirmDialog(options, doc = document) {
       body.appendChild(rich);
       if (!paras.length && !rows.length) { body.id = `${id}-d`; dlg.setAttribute('aria-describedby', body.id); }
     }
-    if (!paras.length && !rows.length && !input && !(typeof options.html === 'string' && options.html)) body.hidden = true;
+    const own = options.body && options.body.nodeType === 1 ? options.body : null;
+    if (own) body.appendChild(own);
+    if (!paras.length && !rows.length && !input && !own && !(typeof options.html === 'string' && options.html)) body.hidden = true;
     const foot = make('div', 'sdk-dialog-foot');
     const cancel = make('button', 'btn', o.cancel);
     cancel.type = 'button';
@@ -133,8 +140,15 @@ export function confirmDialog(options, doc = document) {
     const root = doc.documentElement;
     const was = root.style.overflow;
     let settled = false;
-    const done = (value) => {
-      if (settled) return;
+    let asking = false;
+    const done = async (value) => {
+      if (settled || asking) return;
+      if (typeof options.guard === 'function') {
+        asking = true;
+        const leave = await Promise.resolve().then(() => options.guard(value)).catch(() => true);
+        asking = false;
+        if (leave === false || settled) return;
+      }
       settled = true;
       dlg.dataset.result = value ? 'ok' : 'cancel';
       if (typeof dlg.close === 'function' && dlg.open) dlg.close(value ? 'ok' : 'cancel');
@@ -154,7 +168,7 @@ export function confirmDialog(options, doc = document) {
       dlg.setAttribute('aria-busy', 'true');
       try {
         await run();
-        done(value);
+        await done(value);
       } catch (err) {
         if (!problem) {
           problem = make('p', 'sdk-error');
@@ -171,7 +185,7 @@ export function confirmDialog(options, doc = document) {
         dlg.removeAttribute('aria-busy');
       }
     };
-    const focusables = () => [...dlg.querySelectorAll('button, input, [tabindex]:not([tabindex="-1"])')].filter((e) => !e.disabled && !e.hidden && !e.closest('[hidden]'));
+    const focusables = () => [...dlg.querySelectorAll('button, input, select, summary, a[href], [tabindex]:not([tabindex="-1"])')].filter((e) => !e.disabled && !e.hidden && !e.closest('[hidden]'));
 
     dlg.addEventListener('cancel', (e) => { e.preventDefault(); done(false); }); // Escape
     dlg.addEventListener('keydown', (e) => {
@@ -184,7 +198,7 @@ export function confirmDialog(options, doc = document) {
       if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
     });
     dlg.addEventListener('click', (e) => {
-      if (e.target === dlg) { done(false); return; } // the backdrop
+      if (e.target === dlg) { if (!own) done(false); return; } // the backdrop
       if (e.target.closest('[data-close]')) { done(false); return; }
       const answer = answers.find((a) => a.button.contains(e.target));
       if (answer && !answer.button.disabled) accept(answer);
@@ -197,6 +211,6 @@ export function confirmDialog(options, doc = document) {
     // Choices that do not fit one line stack (on a phone they always do: system.css, the confirm block).
     if (choices && [...foot.children].some((b) => b.offsetTop !== foot.firstChild.offsetTop)) dlg.dataset.choices = 'stacked';
     // Focus: Cancel for anything that removes (so Enter does not delete), the action for a plain question, the name field for a typed one.
-    (input || (!choices && (o.kind === 'plain' || options.single === true) ? ok : cancel)).focus();
+    (input || (own && own.querySelector('[data-focus]')) || (!choices && (o.kind === 'plain' || options.single === true) ? ok : cancel)).focus();
   });
 }

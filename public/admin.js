@@ -17,8 +17,9 @@ import { fileText } from '/file-text.js';
 import { rowTabs } from '/page-tabs.js';
 import { createSettingsPlace, writePreview, moreHtml } from '/settings-place.js';
 import { previewWelcome } from '/welcome-note.js';
-import { mountAgentPage, wayInStatus, agentState } from '/agent-page.js';
-import { agentName, showsAsText } from '/agent-name.js';
+import { mountAgentPage, agentRow, worksText } from '/agent-page.js';
+import { mountAgentAdd } from '/agent-add.js';
+import { agentName } from '/agent-name.js';
 import { drawMadeMark } from '/made-mark.js';
 import { moduleConfigMarkup, drawModuleConfig, drawPlaceSwitches } from '/module-config.js';
 import { nav } from '/nav-bar.js';
@@ -81,15 +82,15 @@ function imgUrl(key, slot) {
 // --- the settings place (plan-settings-cleanup.md, step 3) ------------------------------------------------------------------
 // Manage is a settings place (public/settings-place.js): a side list of sections in four groups, one section shown at a time.
 //   You                    first: the person's own here, and the way to their profile (Thomas, 2026-12-20: it leads);
-//   the environment's own  Basics, Sign-in, Joining, Language, Look (theme, reactions and icons, the pictures), Roles, Agents,
-//                          Template and AI (shown while AI Assistant is installed);
-//   Lists                  Users (an agent's page in place of the list while one is open), the spaces, About, Log;
+//   the environment's own  Basics, Sign-in, Joining, Language, Look (theme, reactions and icons, the pictures), Roles, Agents
+//                          (the switches and every agent; Add agent or an agent's page in their place while one is open), Template and AI (shown while AI Assistant is installed);
+//   Lists                  Users (the people), the spaces, About, Log;
 //   Modules                Turn on (which modules are on, the ones to add), then a place per module that is on, by name
 //                          (Conference's call features first; each module's card, the name it is shown as, its settings drawn
 //                          by core from its manifest where it has any, its permissions, versions and Uninstall).
 // Each section's markup is in admin.html (#manage-parts, one [data-part] per section), moved into its section once, so every
 // element keeps its id and its listeners. Saving is each part's own, as before: only where things are drawn moved.
-// The address names the section: #basics, #signin, ..., #users, #agent/<key>, #modules (Turn on), #modules/<id> (a module's
+// The address names the section: #basics, #signin, ..., #users, #agents, #agents/add, #agent/<key>, #modules (Turn on), #modules/<id> (a module's
 // place, or its card under Turn on while it is off), #you, #template and #template/<id>/<part>. With no address it opens
 // Basics, as it did before You led the list.
 const OWN_SECTIONS = ['basics', 'signin', 'joining', 'language', 'look', 'leftnav', 'roles', 'agents', 'template', 'ai'];
@@ -104,7 +105,7 @@ const sectionLede = (id) => ({
   look: 'Colours, reactions, and the pictures people show as.',
   leftnav: 'The places in everyone\'s left nav.',
   roles: 'What each kind of person can do.',
-  agents: 'AI helpers that work here through a token.',
+  agents: 'AI helpers that work here, each for the person who added it.',
   template: `What this ${word('environment')} starts from: its words, tabs and ${word('module', { many: true })}.`,
   ai: 'The AI service, its key, and what AI may see.',
   users: 'Everyone who can sign in here.',
@@ -191,9 +192,11 @@ function scrollToChosen(strip) {
     else if (t.right > s.right) strip.scrollLeft += t.right - s.right;
   }
 }
-// An agent's page (agent-page.js) is open in Users while the address is #agent/<key>. Declared here: the first section is shown
-// before the rest of the page has loaded.
+// In Agents, an agent's page (agent-page.js) is open while the address is #agent/<key>, and Add agent (agent-add.js) while it is
+// #agents/add. Declared here: the first section is shown before the rest of the page has loaded.
 let agentKey = '';
+let agentAdding = false;
+let agentAdd = null;
 let agentShown = ''; // the agent the page was last opened for
 let agentPage = null;
 let agentsServer = false; // settings.agentTokens: the server's variable AGENT_TOKENS
@@ -222,12 +225,13 @@ function sectionOfModule(id) {
 let wantedModule = '';
 function openAddress(hash) {
   let name = String(hash || '');
-  const want = { agent: '', tpl: null, scrollTo: null, module: '' };
+  const want = { agent: '', agentAdd: false, tpl: null, scrollTo: null, module: '' };
   const tm = /^template\/(?:([a-z][a-z0-9-]{0,31})\/)?(basics|labels|workspace|phases|reactions|modules|list)$/.exec(name);
   if (tm) { want.tpl = { part: tm[2], id: tm[1] || '' }; name = 'template'; }
   else if (name === 'template') want.tpl = { part: 'main', id: '' }; // the address of Template's own page
   const am = /^agent\/([A-Za-z0-9_-]{1,40})$/.exec(name);
-  if (am) { want.agent = am[1]; name = 'users'; }
+  if (am) { want.agent = am[1]; name = 'agents'; }
+  if (name === 'agents/add') { want.agentAdd = true; name = 'agents'; }
   if (name.startsWith('modules/')) {
     const id = decodeURIComponent(name.slice('modules/'.length));
     if (id === 'conference') name = moduleSection('conference');
@@ -261,7 +265,8 @@ function onSection(id) {
   current = id;
   const want = asked || { agent: '', tpl: null, scrollTo: null };
   asked = null;
-  agentKey = id === 'users' ? want.agent : '';
+  agentKey = id === 'agents' ? want.agent : '';
+  agentAdding = id === 'agents' && want.agentAdd === true;
   showAgent();
   if (was === 'ai' && id !== 'ai') leaveAiTab();
   if (id === 'ai') showAi();
@@ -279,6 +284,7 @@ function onSection(id) {
   if (location.hash !== `#${hash}`) history.replaceState(null, '', `#${hash}`);
   // Who has a calendar feed changes on their own Profile, so Users asks again each time it opens.
   if (id === 'users' && users.length) loadOwnList().then(renderUsers);
+  if (id === 'agents') readAgents();
   if (want.scrollTo) {
     requestAnimationFrame(() => {
       const at = want.scrollTo();
@@ -302,7 +308,7 @@ async function showLeftNav() {
   const count = await drawPlaceSwitches($('leftnav-places'), { modules: installedModules, status: $('leftnav-status'), live });
   if (live()) $('leftnav-none').hidden = count > 0;
 }
-const sectionHash = (id) => (id === 'template' ? tplHash() : id === 'users' && agentKey ? `agent/${encodeURIComponent(agentKey)}` : moduleOfSection(id) ? `modules/${encodeURIComponent(moduleOfSection(id))}` : id);
+const sectionHash = (id) => (id === 'template' ? tplHash() : id === 'agents' && agentKey ? `agent/${encodeURIComponent(agentKey)}` : id === 'agents' && agentAdding ? 'agents/add' : moduleOfSection(id) ? `modules/${encodeURIComponent(moduleOfSection(id))}` : id);
 // The About tab's Open-source software list (#773): public/credits.json, drawn once, as text and never as markup. A group
 // is a heading and a list; each line is the name, what it is for, its licence and link, and a "Licence text" disclosure
 // (a native <details>, so the keyboard and screen readers have it) with the notice the licence asks us to show. An entry of
@@ -412,64 +418,76 @@ $('add-cancel').addEventListener('click', () => {
   $('new-link').checked = true;
 });
 
-// An ordinary agent belongs to a person and is drawn on their row, not on one of its own (plan-agent-owners.md, decision 1). A set-up
-// agent belongs to nobody and keeps its row; so does one whose person is not in the list, so none is ever out of sight.
-const ownedAgent = (u) => u.agent === true && u.kind !== 'setup' && Boolean(u.onBehalfOf) && users.some((p) => p.key === u.onBehalfOf.key);
-const agentsOfPerson = (key) => users.filter((u) => ownedAgent(u) && u.onBehalfOf.key === key).map((u) => ({ ...u, name: u.displayName }));
-// A person's agents on their row: a chip each with its state, opening that agent's page.
-function fillAgents(card, user) {
-  const box = card.querySelector('[data-agents]');
-  const list = user.agent === true ? [] : agentsOfPerson(user.key);
-  box.hidden = !list.length;
-  box.setAttribute('aria-label', `${user.displayName}'s agents`);
-  box.replaceChildren(...list.map((a) => {
-    const state = agentState(a);
-    const chip = document.createElement('a');
-    chip.className = 'sdk-chip-tag';
-    chip.href = `#agent/${encodeURIComponent(a.key)}`;
-    chip.dataset.agentChip = a.key;
-    if (state.tone) chip.dataset.tone = state.tone;
-    chip.dataset.tip = `Open ${agentName(a)}`;
-    chip.innerHTML = '<i class="fa-solid fa-robot" aria-hidden="true"></i><span class="sdk-chip-label"></span>';
-    chip.querySelector('.sdk-chip-label').textContent = `${a.displayName}, ${state.text.toLowerCase()}`;
-    return chip;
-  }));
+// --- Agents: every agent here, Add agent and an agent's page (Thomas, 2026-12-31, issue #2109) ----------------------------------------
+// Users lists the people; every agent, a person's own or a set-up agent, is here, with whose it is and how it stands.
+const whoseAgent = (u) => (u.kind === 'setup' ? u.madeBy : u.onBehalfOf) || null;
+const agentsOfPerson = (key) => users.filter((u) => u.agent === true && u.kind !== 'setup' && u.onBehalfOf && u.onBehalfOf.key === key).map((u) => ({ key: u.key, name: u.displayName }));
+function renderAgents() {
+  const list = users.filter((u) => u.agent === true);
+  const rows = list.map((a) => agentRow(a, { href: `#agent/${encodeURIComponent(a.key)}`, about: [whoseAgent(a) && whoseAgent(a).name ? `Owner: ${whoseAgent(a).name}` : '', worksText(a, spaces, word)] }));
+  const drawn = $('agents-list').contains(document.activeElement) ? document.activeElement.dataset.agentRow : '';
+  $('agents-list').replaceChildren(...rows);
+  if (drawn) rows.find((row) => row.dataset.agentRow === drawn)?.focus(); // drawn again under the keyboard
+  $('agents-list-section').hidden = !agentsServer;
+  $('agents-empty').hidden = !agentsOn || list.length > 0;
+  $('agents-off-line').hidden = agentsOn || !list.length;
+  $('add-agent-toggle').hidden = !agentsOn;
 }
+// Read again whenever the section shows or this tab comes back: an app may have signed in, or another tab may have added one.
+async function readAgents() {
+  if (!users.length) return; // the first read is on its way (init)
+  try { await loadUsers(); } catch { /* the list keeps what it knew */ }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && current === 'agents') readAgents(); });
 
-// The agent's page, or the list. Called as Users is shown, and again once the users are in (init) when the address named an agent.
+// The agent's page, Add agent, or the list. Called as Agents is shown, and again once the users are in (init).
 function showAgent() {
-  $('users-main').hidden = Boolean(agentKey);
+  $('agents-main').hidden = Boolean(agentKey) || agentAdding;
+  $('agent-add').hidden = !agentAdding;
+  if (!agentAdding && agentAdd) agentAdd.close();
   if (!agentKey) {
     $('agent-page').hidden = true;
     agentShown = '';
     if (agentPage) agentPage.close();
+  }
+  if ((!agentKey && !agentAdding) || !users.length) return; // drawn again once the users are in
+  const shared = {
+    api, say, word,
+    me: () => me,
+    owner: () => true, // Manage is theirs alone
+    back: { href: '#agents', label: 'Agents' },
+    onChanged: (changed) => { users = users.map((u) => (u.key === changed.key ? { ...u, ...changed } : u)); renderUsers(); },
+  };
+  if (agentAdding) {
+    agentAdd ||= mountAgentAdd($('agent-add'), {
+      ...shared,
+      setup: () => setupOn,
+      onMade: (user) => { users = [...users.filter((u) => u.key !== user.key), { ...user, online: null }]; renderUsers(); },
+      onDone: (user) => { history.replaceState(null, '', `#agent/${encodeURIComponent(user.key)}`); openAddress(location.hash.slice(1)); }, // in place of the form, so Back is the list
+    });
+    window.scrollTo(0, 0);
+    agentAdd.open();
     return;
   }
-  if (!users.length) return; // drawn again once the users are in
   const user = users.find((u) => u.key === agentKey && u.agent === true);
   if (!user) { // gone, or not an agent: the list
     agentKey = '';
-    history.replaceState(null, '', '#users');
+    history.replaceState(null, '', '#agents');
     showAgent();
     return;
   }
   $('agent-page').hidden = false;
   if (!agentPage) {
     agentPage = mountAgentPage({
-      api,
-      say,
+      ...shared,
       spaces: () => spaces,
       moduleName: (id) => shownName(installedModules.find((m) => m.id === id) || bundledModules.find((b) => b.id === id)), // this environment's name for it, '' when unknown
       hour12: () => hour12,
-      word,
-      me: () => me,
-      owner: () => true, // Manage is theirs alone
       agentsOf: agentsOfPerson,
       viewer: 'manager',
-      back: { href: '#users', label: 'Users' },
       rolesHref: '#roles',
-      onChanged: (changed) => { users = users.map((u) => (u.key === changed.key ? { ...u, ...changed } : u)); renderUsers(); loadOwnList().then(renderUsers); }, // the person's hold follows an agent turned off or on
-      onDeleted: (key) => { users = users.filter((u) => u.key !== key); renderUsers(); agentShown = ''; location.hash = '#users'; },
+      onChanged: (changed) => { shared.onChanged(changed); loadOwnList().then(renderUsers); }, // the person's hold follows an agent turned off or on
+      onDeleted: (key) => { users = users.filter((u) => u.key !== key); renderUsers(); agentShown = ''; location.hash = '#agents'; },
     });
   }
   if (agentShown !== agentKey) {
@@ -484,38 +502,25 @@ function showAgent() {
 // any of a user's own settings actually get edited (see profile.js).
 function fill(card, user) {
   card.dataset.key = user.key;
-  // An agent (plan-agent-access.md): whose agent it is after its name (agent-name.js), no sign-in, personal link, two-step or feed to show, and its row
-  // opens its own page (agent-page.js) instead of a profile.
-  const agent = user.agent === true;
-  card.querySelector('[data-name]').textContent = agent ? agentName(user) : user.displayName;
-  card.querySelector('[data-login]').textContent = agent ? 'no sign-in' : user.login;
+  card.querySelector('[data-name]').textContent = user.displayName;
+  card.querySelector('[data-login]').textContent = user.login;
   card.querySelector('[data-role]').textContent = roleLabel(user);
   card.querySelector('[data-key]').textContent = user.key;
   card.querySelector('[data-thumb]').src = imgUrl(user.key, 'profile');
-  const edit = card.querySelector('[data-action="edit"]');
-  edit.href = agent ? `#agent/${encodeURIComponent(user.key)}` : `/profile/${encodeURIComponent(user.key)}`;
-  edit.textContent = agent ? 'Open' : 'Edit profile';
-  // New link: not for an agent (no sign-in), the admin (its sign-in is not an owner's to change; the server refuses it) or
-  // your own row (it would sign you out here; your profile has it).
-  card.querySelector('[data-action="link"]').hidden = agent || user.role === 'admin' || (me && me.key === user.key);
-  card.querySelector('[data-off]').hidden = !(agent && user.off === true);
+  card.querySelector('[data-action="edit"]').href = `/profile/${encodeURIComponent(user.key)}`;
+  // New link: not for the admin (its sign-in is not an owner's to change; the server refuses it) or your own row (it would sign
+  // you out here; your profile has it).
+  card.querySelector('[data-action="link"]').hidden = user.role === 'admin' || (me && me.key === user.key);
   // An owner turned off one of their agents (plan-agent-owners.md, decision 22): they can't connect another until an owner lets them.
-  const held = !agent && user.agentsOff === true;
+  const held = user.agentsOff === true;
   card.querySelector('[data-held]').hidden = !held;
   card.querySelector('[data-action="allow-agents"]').hidden = !held;
-  // An agent whose token or sign-in ends within 7 days, or has ended: "Token ends in 3 days", "Token ended" (agent-page.js).
-  const ends = agent ? wayInStatus(user.wayIn) : { text: '', tone: '' };
-  const endChip = card.querySelector('[data-token-end]');
-  endChip.textContent = ends.text;
-  endChip.dataset.tone = ends.tone;
-  endChip.hidden = !ends.text;
-  card.querySelector('[data-mfa]').hidden = agent || !user.mfaEnrolled;
+  card.querySelector('[data-mfa]').hidden = !user.mfaEnrolled;
   // Whether they have a calendar feed (plan-google-calendar.md): never the address, only on or off, with Turn off.
-  const feedOn = !agent && Boolean(feeds.get(user.key)?.on);
+  const feedOn = Boolean(feeds.get(user.key)?.on);
   card.querySelector('[data-feed]').hidden = !feedOn;
   card.querySelector('[data-action="feed-off"]').hidden = !feedOn;
-  fillAgents(card, user);
-  renderLive(card, agent ? null : user.online);
+  renderLive(card, user.online);
 }
 
 function renderLive(card, online) {
@@ -579,7 +584,7 @@ function wire(card) {
       api('POST', `/api/users/${encodeURIComponent(user.key)}/link`)
         .then(({ user: changed }) => {
           card.querySelector('[data-link]').textContent = changed.link || '';
-          card.querySelector('[data-link-hint]').textContent = 'Signs them in without a password. Works until you make a new one.'; // written here, so a row with no link (an agent's) never carries the words
+          card.querySelector('[data-link-hint]').textContent = 'Signs them in without a password. Works until you make a new one.';
           row.hidden = !changed.link;
           say($('party-status'), 'link made');
           card.querySelector('[data-action="link-copy"]').focus();
@@ -595,7 +600,7 @@ function wire(card) {
 }
 
 function renderUsers() {
-  const rows = users.filter((u) => !ownedAgent(u));
+  const rows = users.filter((u) => u.agent !== true); // the agents are in Agents
   for (const user of rows) fill(cardFor(user), user);
   for (const [key, card] of userCards) {
     if (!rows.some((u) => u.key === key)) {
@@ -604,6 +609,7 @@ function renderUsers() {
     }
   }
   sayInCall();
+  renderAgents();
   renderSpaces(); // the member lists follow the users
 }
 
@@ -869,14 +875,10 @@ function paintAgents(settings) {
   $('agents-off-server').hidden = agentsServer;
   $('agents-on-server').hidden = !agentsServer;
   $('set-agents').checked = agentsOn;
-  $('add-agent-toggle').hidden = !agentsOn;
-  $('agents-users-line').hidden = !agentsOn; // the way to add one, only while agents are on
-  if (!agentsOn) $('add-agent').hidden = true;
-  // Set-up agents (plan-admin-agent.md): the switch while the server has them; the kind to choose while they are on here.
+  // Set-up agents (plan-admin-agent.md): the switch while the server has them.
   $('setup-agents-on-server').hidden = !setupServer;
   $('set-setup-agents').checked = setupOn;
-  $('new-agent-kind-field').hidden = !setupOn;
-  if (!setupOn) $('new-agent-kind').value = '';
+  renderAgents();
 }
 let setupServer = false; // settings.agentSetup: the server's AGENT_SETUP (with AGENT_TOKENS)
 let setupOn = false; // settings.setupAgents: this environment's own switch
@@ -896,40 +898,6 @@ $('set-agents').addEventListener('change', async (e) => {
   box.disabled = false;
   box.focus();
 });
-$('add-agent-toggle').addEventListener('click', () => {
-  $('add-agent').hidden = !$('add-agent').hidden;
-  paintNewAgentShows();
-  if (!$('add-agent').hidden) { $('add-user').hidden = true; $('new-agent-name').focus(); $('new-agent-name').select(); }
-});
-// The name as it will read: the owner's own agent (nobody makes one for someone else), or a set-up agent, which is nobody's.
-function paintNewAgentShows() {
-  $('new-agent-shows').textContent = showsAsText($('new-agent-name').value.trim() || 'Claude', { person: { key: me.key, name: me.displayName }, taken: agentsOfPerson(me.key).map((a) => a.name), kind: setupOn ? $('new-agent-kind').value : '' });
-}
-$('new-agent-name').addEventListener('input', paintNewAgentShows);
-$('new-agent-kind').addEventListener('change', paintNewAgentShows);
-$('add-toggle').addEventListener('click', () => { $('add-agent').hidden = true; });
-$('add-agent-cancel').addEventListener('click', () => {
-  $('add-agent').hidden = true;
-  $('add-agent').reset();
-  $('add-agent-error').hidden = true;
-});
-$('add-agent').addEventListener('submit', async (event) => {
-  event.preventDefault();
-  $('add-agent-error').hidden = true;
-  try {
-    const kind = setupOn && $('new-agent-kind').value === 'setup' ? { kind: 'setup' } : {};
-    const { user } = await api('POST', '/api/users', { agent: true, displayName: $('new-agent-name').value.trim() || 'Claude', ...kind });
-    users.push({ ...user, online: null });
-    renderUsers();
-    $('add-agent').reset();
-    $('add-agent').hidden = true;
-    location.hash = `#agent/${encodeURIComponent(user.key)}`; // its page, to make the token
-  } catch (err) {
-    $('add-agent-error').textContent = err.message;
-    $('add-agent-error').hidden = false;
-  }
-});
-
 // The Guests section: the host's switch makes the door available; each space opens itself (Who can enter). With the host's
 // switch off, one plain line. There is no owner switch.
 function paintGuestDoor(settings) {

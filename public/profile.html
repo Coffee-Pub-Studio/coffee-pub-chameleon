@@ -94,28 +94,22 @@
       </div>
 
       <!-- Connections (plan-agent-owners.md, step 5; the name and place are plan-connect-ai.md, decision 1): your own agents, each opening
-           its page in place of the list (agent-page.js draws it, the same piece as Manage > Users). -->
+           its page in place of the list (agent-page.js draws it, the same piece as Manage > Agents), or Add agent
+           (agent-add.js). -->
       <div data-part="connections">
         <div class="manage-list" id="agent-page" hidden></div>
+        <div class="manage-list" id="agent-add" hidden></div>
         <section class="sdk-section" id="agents-main" aria-labelledby="own-agents-title">
           <h4 class="sdk-section-title" id="own-agents-title">Your agents</h4>
           <span class="sdk-hint">An agent works for you and can't do what you can't.</span>
           <div class="sdk-card-list" id="own-agents"></div>
-          <p class="sdk-empty-line" id="own-agents-empty" hidden>You have not connected an app yet.</p>
+          <p class="sdk-empty-line" id="own-agents-empty" hidden>No agents yet.</p>
           <p class="sdk-hint" id="own-agents-cap"></p>
           <p class="sdk-hint" id="own-agents-held" role="status" hidden></p>
           <div class="row">
-            <button class="btn btn-small" id="own-agent-add" type="button" aria-expanded="false" aria-controls="own-agent-form">Add an agent</button>
+            <a class="btn btn-primary btn-small" id="own-agent-add" href="#connections&amp;add">Add agent</a>
             <span class="status" id="own-agents-status" role="status"></span>
           </div>
-          <form id="own-agent-form" class="own-agent-form" hidden>
-            <label class="sdk-field"><span class="sdk-label">Name</span><input id="own-agent-name" type="text" maxlength="40" value="Claude" autocomplete="off" aria-describedby="own-agent-shows"><span class="sdk-hint" id="own-agent-shows"></span></label>
-            <div class="row">
-              <button class="btn btn-primary btn-small" id="own-agent-make" type="submit">Add</button>
-              <button class="btn btn-quiet btn-small" id="own-agent-cancel" type="button">Cancel</button>
-            </div>
-            <p class="status error" id="own-agent-error" role="alert" hidden></p>
-          </form>
         </section>
       </div>
 

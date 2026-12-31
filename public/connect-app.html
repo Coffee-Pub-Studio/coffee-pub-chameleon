@@ -24,10 +24,12 @@
     <p id="connect-lead"></p>
     <p class="hint" id="connect-fact"></p>
     <form id="connect-form" class="connect-form" hidden>
-      <label>Connect as<select id="connect-agent"></select></label>
+      <p id="connect-full" hidden></p>
+      <label id="connect-agent-field">Connect as<select id="connect-agent"></select></label>
       <p class="hint" id="connect-agent-note" hidden></p>
       <label id="connect-name-field">Name<input id="connect-name" type="text" maxlength="40" autocomplete="off" aria-describedby="connect-shows"></label>
       <p class="hint" id="connect-shows"></p>
+      <p class="hint" id="connect-twin" role="status" hidden></p>
       <label id="connect-kind-field" hidden>What it does<select id="connect-kind"></select></label>
       <fieldset class="connect-spaces" id="connect-spaces-field">
         <legend>Works in</legend>
@@ -35,7 +37,7 @@
         <p class="hint" id="connect-spaces-note"></p>
       </fieldset>
       <label>How long should it work?<select id="connect-lifetime"></select></label>
-      <p class="hint" id="connect-never" hidden>A connection that never expires works until you end it. End it on the agent's page if you no longer need it.</p>
+      <p class="hint" id="connect-never" hidden>A connection that never expires works until you turn the agent off or delete it.</p>
       <p class="hint" id="connect-can"></p>
       <div class="row connect-buttons">
         <button class="btn btn-primary" type="submit" id="connect-allow">Allow</button>
