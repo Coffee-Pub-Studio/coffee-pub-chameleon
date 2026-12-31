@@ -274,6 +274,37 @@ test('host admins: add, find, remove, never the last one', () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('host admins: the one ADMIN_LOGIN named is switched off when it names another, kept, and comes back; the others stay', () => {
+  const dir = freshDir();
+  let r = new HostRegistry(dir);
+  const [a, vice, b] = ['boss', 'vice', 'chief'].map((login) => r.addAdmin({ login, passwordHash: `hash-${login}` }));
+  r.hostAdminMfaStart(a.key, 'cipher');
+  r.hostAdminMfaEnable(a.key, ['code']);
+  assert.deepEqual(r.setEnvAdmin(a.key), { old: null, back: false }, 'the first record switches nobody off');
+  r = new HostRegistry(dir);
+  assert.deepEqual(r.setEnvAdmin(a.key), { old: null, back: false }, 'the same again, read back');
+  const before = Date.now();
+  assert.equal(r.setEnvAdmin(b.key).old.key, a.key);
+  r = new HostRegistry(dir);
+  assert.deepEqual(r.listAdmins().map((x) => [x.login, x.off === true]), [['boss', true], ['vice', false], ['chief', false]]);
+  assert.deepEqual([r.findAdminByLogin('boss'), r.findAdminByKey(a.key)], [null, null], 'no sign-in or session finds it');
+  const kept = r.adminRecord('boss');
+  assert.deepEqual([kept.passwordHash, kept.mfa.secret, kept.mfa.recovery], ['hash-boss', 'cipher', ['code']], 'its password and two-step sign-in are kept');
+  assert.throws(() => r.hostAdminMfaDisable(a.key), (e) => e instanceof HostError && e.status === 404, 'no path changes them while it is off');
+  assert.throws(() => r.addAdmin({ login: 'boss', passwordHash: 'y' }), /switched-off host admin/);
+  const back = r.setEnvAdmin(a.key);
+  assert.deepEqual([back.old.key, back.back], [b.key, true]);
+  assert.equal(r.findAdminByLogin('boss').mfa.secret, 'cipher');
+  assert.equal(r.findAdminByKey(a.key, before - 1), null, 'a session from before it was switched off stays over');
+  assert.equal(r.findAdminByKey(a.key, Date.now()).key, a.key, 'a new one works');
+  assert.equal(r.findAdminByKey(vice.key, 0).key, vice.key, 'an account never switched off');
+  r.removeAdmin(b.key); // a switched-off one is really removed
+  assert.equal(r.adminRecord('chief'), null);
+  r.setEnvAdmin(vice.key);
+  assert.throws(() => r.removeAdmin(vice.key), /last host admin/, 'a switched-off one does not count');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('previousBaseDomains: set from a comma-separated string or an array, deduplicated', () => {
   const dir = freshDir();
   const r = new HostRegistry(dir);
@@ -1546,7 +1577,7 @@ try {
     assert.deepEqual(readJson(path.join(hosted, 'host.json')).hostAdmins.find((a) => a.login === 'second'), before, 'and is exactly as it was');
     assert.equal(readJson(path.join(hosted, 'host.json')).hostAdmins.length, 2);
     await server.stop();
-    // The same again: nothing to do. A new login: another host admin made beside the others.
+    // The same again: nothing to do. A new login: that one made, the one named before switched off, the console's kept.
     server = await startServer(hosted, { BASE_DOMAIN: 'localhost', ADMIN_LOGIN: 'boss', ADMIN_PASSWORD: 'host-password-2', TAVERN_ADMIN_USER: 'x', TAVERN_ADMIN_PASSWORD: 'y', TAVERN_ADMIN_KEY: 'z', ADMIN_KEY: 'w', ADMIN_MFA_LOCKOUT_BYPASS: 'true' });
     assert.ok(!/Host admin "boss" (created|password reset)/.test(server.output()), server.output());
     assert.ok(server.output().includes(GONE_LINE('TAVERN_ADMIN_USER', 'ADMIN_LOGIN')), server.output());
@@ -1558,8 +1589,11 @@ try {
     server = await startServer(hosted, { BASE_DOMAIN: 'localhost', ADMIN_LOGIN: 'chief', ADMIN_PASSWORD: 'chief-password-1', ADMIN_USER: 'ignored-here' });
     assert.ok(server.output().includes('Host admin "chief" created from the environment.'));
     assert.ok(server.output().includes(GONE_LINE('ADMIN_USER', 'ADMIN_LOGIN')), 'ADMIN_USER is read nowhere now, and says so');
-    assert.deepEqual(readJson(path.join(hosted, 'host.json')).hostAdmins.map((a) => a.login), ['boss', 'second', 'chief']);
-    assert.equal(await hostIn('boss', 'host-password-2'), 200);
+    assert.ok(server.output().includes('"boss" is switched off as a host admin: ADMIN_LOGIN names "chief".'), server.output());
+    assert.deepEqual(readJson(path.join(hosted, 'host.json')).hostAdmins.map((a) => [a.login, a.off === true]), [['boss', true], ['second', false], ['chief', false]]);
+    assert.equal(await hostIn('boss', 'host-password-2'), 401);
+    assert.equal((await call(server, 'admin', 'GET', '/api/host/environments', { cookie: bossCookie })).status, 401, 'its console session ends');
+    assert.equal(await hostIn('second', 'second-password-1'), 200);
     await server.stop();
     server = null;
   });
@@ -1731,6 +1765,65 @@ try {
     assert.ok(server.output().includes('Admin "gm" updated from the environment.'), server.output());
     assert.equal(await signInSingle('gm', 'admin-password-1'), 401);
     assert.equal((await signInSingle('gm', 'admin-password-2')).role, 'admin');
+    await server.stop();
+    server = null;
+  });
+
+  await liveTest('live: hosted: a host admin ADMIN_LOGIN moved away from can do nothing, by any way in; named again, it is back with its two-step sign-in', async () => {
+    const hosted = path.join(liveDir, 'switched-off');
+    const env = (login) => ({ BASE_DOMAIN: 'localhost', ADMIN_LOGIN: login, ADMIN_PASSWORD: 'host-password-1' });
+    const at = (where, method, url, opts) => call(server, where, method, url, opts);
+    const cookieNamed = (res, name) => [].concat(res.headers['set-cookie'] || []).map((c) => c.split(';')[0]).find((c) => c.startsWith(`${name}=`) && c.length > name.length + 1) || null;
+    const consoleIn = (login, extra = {}) => at('admin', 'POST', '/api/host/login', { body: { login, password: 'host-password-1' }, ...extra });
+    const envIn = (extra = {}) => at('step', 'POST', '/api/login', { body: { login: 'boss', password: 'host-password-1' }, ...extra });
+    server = await startServer(hosted, env('boss'));
+    const first = cookieOf(await consoleIn('boss'));
+    assert.equal((await at('admin', 'POST', '/api/host/environments', { cookie: first, body: { slug: 'step', name: 'Step', template: 'project', owner: { login: 'owner', password: 'owner-password-1' } } })).status, 201);
+    await waitForOutput(server, '[step] Applied the "project" template');
+    const started = await at('admin', 'POST', '/api/host/me/mfa/start', { cookie: first });
+    const enabled = await at('admin', 'POST', '/api/host/me/mfa/enable', { cookie: first, body: { code: auth.totpCode(started.json.secret) } });
+    assert.equal(enabled.status, 200, enabled.text);
+    const consoleSession = cookieNamed(enabled, auth.HOST_COOKIE);
+    const owed = await envIn();
+    const passed = await at('step', 'POST', '/api/login/verify', { body: { pending: owed.json.pending, code: auth.totpCode(started.json.secret, Date.now() + 30000), remember: true } });
+    assert.equal(passed.status, 200, passed.text);
+    const [envSession, trust] = [cookieNamed(passed, auth.COOKIE), cookieNamed(passed, auth.TRUST_COOKIE)];
+    const factor = () => readJson(path.join(hosted, 'host.json')).hostAdmins.find((a) => a.login === 'boss').mfa;
+    const kept = factor();
+    await server.stop();
+
+    server = await startServer(hosted, env('head'));
+    assert.equal((await consoleIn('boss')).status, 401, 'the console');
+    assert.equal((await envIn()).status, 401, 'an environment');
+    assert.equal((await envIn({ cookie: trust })).status, 401, 'a trusted browser');
+    assert.equal((await at('admin', 'GET', '/api/host/environments', { cookie: consoleSession })).status, 401, 'its console session');
+    assert.equal((await at('step', 'GET', '/api/me', { cookie: envSession })).status, 401, 'its session in an environment');
+    for (const url of ['/api/host/me/mfa/reset', '/api/host/me/mfa/disable', '/api/host/me/mfa/start']) assert.equal((await at('admin', 'POST', url, { cookie: consoleSession, body: { password: 'host-password-1' } })).status, 401, url);
+    const head = cookieOf(await consoleIn('head'));
+    const listed = (await at('admin', 'GET', '/api/host/settings', { cookie: head })).json.hostAdmins;
+    assert.deepEqual(listed.map((a) => [a.login, a.off === true, a.mfaEnrolled]), [['boss', true, true], ['head', false, false]]);
+    const again = await at('admin', 'POST', '/api/host/admins', { cookie: head, body: { login: 'boss', password: 'another-password-1' } });
+    assert.equal(again.status, 409, 'the console cannot make it anew over the record');
+    assert.equal((await at('admin', 'DELETE', `/api/host/admins/${listed[1].key}`, { cookie: head })).status, 400, 'the last one that is on stays');
+    assert.deepEqual(factor(), kept, 'two-step sign-in as it was');
+    await server.stop();
+
+    server = await startServer(hosted, env('boss'));
+    assert.ok(server.output().includes('Host admin "boss" is switched on again.'), server.output());
+    assert.equal((await at('admin', 'GET', '/api/host/environments', { cookie: consoleSession })).status, 401, 'the old console session stays over');
+    assert.equal((await at('step', 'GET', '/api/me', { cookie: envSession })).status, 401, 'the old environment session stays over');
+    const asked = await envIn({ cookie: trust });
+    assert.equal(asked.json.mfaRequired, true, `the old trusted browser is asked for the code again: ${asked.text}`);
+    const back = await consoleIn('boss');
+    assert.equal(back.json.mfaRequired, true, `its two-step sign-in is back: ${back.text}`);
+    const through = await at('admin', 'POST', '/api/host/login/verify', { body: { pending: back.json.pending, code: enabled.json.recoveryCodes[0] } });
+    assert.equal(through.status, 200, through.text);
+    // Remove on the console is a real removal.
+    const now = cookieNamed(through, auth.HOST_COOKIE);
+    const off = (await at('admin', 'GET', '/api/host/settings', { cookie: now })).json.hostAdmins.find((a) => a.login === 'head');
+    assert.equal(off.off, true, 'and the one named in between is off now');
+    assert.equal((await at('admin', 'DELETE', `/api/host/admins/${off.key}`, { cookie: now })).status, 200);
+    assert.deepEqual(readJson(path.join(hosted, 'host.json')).hostAdmins.map((a) => a.login), ['boss']);
     await server.stop();
     server = null;
   });

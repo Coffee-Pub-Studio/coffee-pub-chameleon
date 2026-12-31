@@ -2872,6 +2872,16 @@ class Store {
     return user;
   }
 
+  // ADMIN_LOGIN names another account now (buildEnvironment): this one is an ordinary member from here on, with its
+  // password, spaces and objects as they were.
+  demoteServerAdmin(key) {
+    const user = this.userByKey(key);
+    if (!user || user.hostAdmin || user.role !== 'admin') throw new StoreError('not the server\'s admin', 404);
+    user.role = 'member';
+    this.save();
+    return user;
+  }
+
   // The server's own admin on a single-environment install: role admin, not the host's stand-in.
   serverAdmins() {
     return this.data.users.filter((u) => u.role === 'admin' && !u.hostAdmin);
