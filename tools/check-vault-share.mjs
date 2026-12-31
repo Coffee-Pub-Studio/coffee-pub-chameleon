@@ -495,6 +495,8 @@ try {
   same((await pub(kimLink.json.token, '', { ip: '10.0.10.1' })).json, ENDED, 'a maker no longer in the space: the link has ended');
   same((await pub(kimLink.json.token, `/files/${md.id}/content`, { ip: '10.0.10.1' })).json, ENDED, 'and its files');
   await json('PATCH', `/api/spaces/${trip.id}`, admin, { members: [...members, kim.key] });
+  // Taking a person off a space ends their moderator tick there (the security read of the leave-a-space step), so the owner ticks it again.
+  same((await json('PATCH', `/api/users/${kim.key}/spaces/${trip.id}`, admin, { permissions: { moderator: true } })).status, 200, 'kim is ticked as moderator again after being added back');
   same((await pub(kimLink.json.token, '', { ip: '10.0.10.1' })).status, 200, 'back in the space, it opens again');
   same((await send(S, 'DELETE', `/api/users/${kim.key}`, { cookie: admin })).status, 200, 'kim is deleted');
   same((await pub(kimLink.json.token, '', { ip: '10.0.10.1' })).json, ENDED, 'a maker who no longer exists: the link has ended');
