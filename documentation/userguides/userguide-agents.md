@@ -69,7 +69,7 @@ It never deletes or erases a space, clears or restores one, changes a space's te
 
 An agent works only in the spaces it is a member of, and it is a member of none until you add it.
 
-1. Enter the space and open its **Set up**, then **People**.
+1. Enter the space and open its **Configuration**, then **People**.
 2. Switch on "Claude (agent)", as for any member. It has no moderator tick.
 3. Save.
 
@@ -159,7 +159,7 @@ With it on, the agent can ask a person to delete one object, for example one pol
 
 ### Answer an ask
 
-You are told in three places: the bell shows "N asks from agents wait for you" (and one line for each ask), a space shows an **Agents** entry beside **Set up** with a badge, and the agent's page shows **Waiting for you**. The **Agents** entry is shown only to that space's owners, the admin and its moderators, and only while something waits or changed in the last 7 days.
+You are told in three places: the bell shows "N asks from agents wait for you" (and one line for each ask), a space shows an **Agents** entry beside **Configuration** with a badge, and the agent's page shows **Waiting for you**. The **Agents** entry is shown only to that space's owners, the admin and its moderators, and only while something waits or changed in the last 7 days.
 
 1. Open the bell line, or choose **Agents** in the space.
 2. Under **Waiting for you**, choose **Approve** or **Decline** on an ask.

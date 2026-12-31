@@ -31,7 +31,7 @@ Once you are in the call, its tiles appear under the call's title bar, with the 
 
 ### Joining on entry
 
-A space can be set to put you in the call when you enter it. It is the **Join on entry** choice under **Call** in the space's Set up (see [Spaces](userguide-spaces.md), "Set up"), which starts at what the space's template says; it is off unless a template or an owner, the admin or a moderator turns it on. There is no longer a switch for it in Manage.
+A space can be set to put you in the call when you enter it. It is the **Join on entry** choice under **Call** in the space's Configuration (see [Spaces](userguide-spaces.md), "Configuration"), which starts at what the space's template says; it is off unless a template or an owner, the admin or a moderator turns it on. There is no longer a switch for it in Manage.
 
 - You join with your **microphone and camera off**. Nothing asks for them until you turn one on.
 - It joins only where **Join the call** would show: not in an aside, and not if you left the call since you entered.
@@ -78,7 +78,7 @@ Once you are in the call, the area at the top of the column has:
   (below), and, while you are in the call, **Leave the call**. Chat's own **⋮** menu has only **Save the chat** and
   **Delete the chat**.
   For people who can manage the space it also has **Settings** (under **Call position**), which holds the switch that
-  turns the space's guest link on and off (**Members** under "Set up" in [Spaces](userguide-spaces.md)). The call's own titlebar, when the call floats or has a window,
+  turns the space's guest link on and off (**Members** under "Configuration" in [Spaces](userguide-spaces.md)). The call's own titlebar, when the call floats or has a window,
   shows the same time and the same **Pop out** icon.
 - **The tiles.** Everyone on the call as a tile (see "Tiles" below).
 - **The toolbar.** Round, quiet buttons of one size. Left to right: the microphone (with a live level meter inside the
@@ -91,7 +91,7 @@ Once you are in the call, the area at the top of the column has:
 
 ### Call position
 
-**Call position** chooses where the call sits. It is in the call's **⋮** menu (Chat's **⋮** menu no longer has it). Where it starts for a person who has not picked one is the space's **Position** under **Call** in Set up, which follows the space's template (and the call's **Layout**, its tile layout, starts the same way); once you pick one yourself, yours wins and is kept in your browser, for each space. What it offers depends on the layout tab shown.
+**Call position** chooses where the call sits. It is in the call's **⋮** menu (Chat's **⋮** menu no longer has it). Where it starts for a person who has not picked one is the space's **Position** under **Call** in Configuration, which follows the space's template (and the call's **Layout**, its tile layout, starts the same way); once you pick one yourself, yours wins and is kept in your browser, for each space. What it offers depends on the layout tab shown.
 
 **Beside the work**, in every layout except **Conference**, seven choices:
 
@@ -144,7 +144,7 @@ only an icon and the count ("5 here").
 
 Each space remembers the modules you had open in the Workspace when you last used it, in which mode (docked, floating or in a window),
 and how big, and opens them again when you enter. It also remembers which layout you last used (the Workspace, the **Conference** layout and so on) and opens on that. The first time, the space's **First visit** setting decides (see
-"What opens when you enter" and "Set up" in [Spaces](userguide-spaces.md)). The call is joined by entering only where the space says so (see "Joining on entry" above).
+"What opens when you enter" and "Configuration" in [Spaces](userguide-spaces.md)). The call is joined by entering only where the space says so (see "Joining on entry" above).
 
 ## If the call does not start
 
@@ -237,7 +237,7 @@ chat box is hidden.
 
 Open the small arrow on the **Workspace** tab, or on a workspace you added (see [Tabs and workspaces](userguide-workspaces.md)). Under **Open for you** is a switch for each module on in the space, on while you have it on that workspace. It changes only your own canvas, so everyone, a guest too, has it. A count shows what is unread. The Calendar and the To-do show as one switch, **Calendar**, and Maps and Places as one, **Maps** (when the main one is off, the module beside it is listed on its own). The call and the chat are not in the list; they are in the column. Below the switches, **Arrange** chooses **Panels** or **Windows** and has **Clean up**, **Unstack all** and **Snap to grid**.
 
-On a fixed tab, such as **Calendar** or **Map**, nothing is added or closed. The menu has no switches. A setting that goes with such a tab is on a module's tab in Set up: today only **Show in the Calendar**, on the **To-do** tab, changed by owners and the admin.
+On a fixed tab, such as **Calendar** or **Map**, nothing is added or closed. The menu has no switches. A setting that goes with such a tab is on a module's tab in Configuration: today only **Show in the Calendar**, on the **To-do** tab, changed by owners and the admin.
 
 On a phone there is no menu: the modules are tabs along the bottom.
 

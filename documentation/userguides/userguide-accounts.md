@@ -57,7 +57,7 @@ A guest has no account, for someone dropping in once. While in a call, open the 
 menu, choose **Settings** (shown to people who can manage the space) and, under **Guests**, turn on that space's link. Anyone with it
 lands on a page headed "Enter <space>" that asks only for a name; **Enter** (a door) takes them into that space.
 The heading and the button read **Enter**: the word for entering a space no longer changes with a template or an owner (see "Words" in [Manage](userguide-environment-settings.md)). A guest's first visit shows the chat and the call's column,
-unless the space's **First visit** setting in **Set up** says otherwise. Entering does
+unless the space's **First visit** setting in **Configuration** says otherwise. Entering does
 not put a guest in the call: the guest joins with **Start call** (or **Join call**), and the browser asks for the
 microphone then (see [The call](userguide-call.md)).
 
@@ -66,7 +66,7 @@ standing door rather than single-use: it works for as many guests as show up unt
 off or generates a new one. Nothing about a guest is kept once they leave. A guest with their camera
 off shows the shared **Guest images** picture set (see
 [Manage](userguide-environment-settings.md)). A space can turn guests off entirely with **Allow
-Guests** on the **People** tab of its **Set up** panel, which also turns off any link already in use there.
+Guests** on the **People** tab of its **Configuration** panel, which also turns off any link already in use there.
 
 A guest who comes in on a space's guest link reads that space's chat live and can post in it, but has
 no Assistant. To keep one link from flooding the chat, a guest link may post 20 messages a minute (one address, half of
@@ -84,7 +84,7 @@ A guest can also come in from the sign-in page, with no link. One switch makes i
 
 **To make the door available (the host):** set `ENABLE_GUEST_DOOR` on a single-environment install, or tick **Allow guest sign-in on this environment** in the host console for the environment (the words follow the template). With it off, **Continue as guest** is not shown, and a guest already in is signed out.
 
-**To let guests into a space (owner):** open that space's Set up, and on the **People** tab, under **Who can enter**, turn on **Visiting guests** (see [Spaces](userguide-spaces.md), "Who can enter"). A guest can enter only the spaces that allow it. With the door available and no space open to guests, **Continue as guest** still shows, and the guest lands on a Home that says "No spaces are open to guests at this time."
+**To let guests into a space (owner):** open that space's Configuration, and on the **People** tab, under **Who can enter**, turn on **Visiting guests** (see [Spaces](userguide-spaces.md), "Who can enter"). A guest can enter only the spaces that allow it. With the door available and no space open to guests, **Continue as guest** still shows, and the guest lands on a Home that says "No spaces are open to guests at this time."
 
 **In Manage:** the **Users** tab has its own **Guests** section (the word follows the template), separate from **Sign-up** and from the invite link. With the door available it says that guests come in from the sign-in page with a name and no account, for 24 hours (the server's setting), and only into spaces set to **Anyone, including guests**, and it tells you the next step: open a space and set **Who can enter** to that. **End all guest sessions now** is in it. With the door not available, the section says guests cannot come in from the sign-in page here and that the host turns that on.
 

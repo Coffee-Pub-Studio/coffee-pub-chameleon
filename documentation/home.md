@@ -24,7 +24,7 @@ Known defects and their workarounds are in [Known issues](known-issues.md).
   invites, and personal links.
 - [The Dashboard](userguides/userguide-dashboard.md) -- the page a project opens on: where it stands, what changed since you left, what to do next, who is here and what happened.
 - [Search](userguides/userguide-search.md) -- finding objects across your spaces from the header, the dropdown and the full search window.
-- [Spaces](userguides/userguide-spaces.md) -- Home and Today, the left column, the project colour, the top bar, the status strip, phases, Set up, and stepping aside.
+- [Spaces](userguides/userguide-spaces.md) -- Home and Today, the left column, the project colour, the top bar, the status strip, phases, Configuration, and stepping aside.
 - [Participant and Character images](userguides/userguide-images.md) -- the pictures OBS shows for
   each player.
 - [Chameleon in OBS](userguides/userguide-obs.md) -- adding a player to OBS by hand.

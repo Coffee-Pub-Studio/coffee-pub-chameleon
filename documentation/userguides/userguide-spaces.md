@@ -35,7 +35,7 @@ The bar at the top of every page takes you around the environment. What is in it
 - **The layout tabs**: **Workspace**, the owner's other tabs and the workspaces you added, with small pictures of who is on each (see "Layout tabs" below and [Tabs and workspaces](userguide-workspaces.md)).
 - **Who is here**: the people in the space, on guests' and asides' bars and the phone's Online list; on a wide screen their pictures are on the tabs (see [The call](userguide-call.md), "Who is here").
 - On the right, the bell and your picture, then, for owners and the admin, **Manage** (a gear button), and last
-  **Full screen** and **Pop out**. Set up is at the foot of the left column, not in the top bar (see "Set up" below).
+  **Full screen** and **Pop out**. Configuration is at the foot of the left column, not in the top bar (see "Configuration" below).
 
 When the window is too narrow for everything, Who is here shrinks first (the names become a count, then the pictures
 go); then the layout tabs go into a **…** after them, one at a time from the right; then the tools on the right fold
@@ -65,20 +65,20 @@ The tabs, in the order the owner chose (by default this one):
 - **Conference** is there for anyone who may see and join the call (the server has a call service, the environment has
   the conference on, and your role allows it). The call and the chat fill the page; see [The call](userguide-call.md),
   "Call position". Nobody joins by pressing it.
-- **Whiteboards**, **Documents**, **Projects** and **To-do** are there while that module is on in the space and you may read it. **To-do** is hidden by default in every shipped template: an owner, the admin or a moderator pins it under **Tabs in the bar** on Set up's **Layout** tab, then chooses **Save**, and can move it. To make a space open on it, they (or the admin) set **Opens on** in Configuration (see "What opens when you enter" below). It opens the To-do alone in the work area.
+- **Whiteboards**, **Documents**, **Projects** and **To-do** are there while that module is on in the space and you may read it. **To-do** is hidden by default in every shipped template: an owner, the admin or a moderator pins it under **Tabs in the bar** on Configuration's **Layout** tab, then chooses **Save**, and can move it. To make a space open on it, they (or the admin) set **Opens on** in Configuration (see "What opens when you enter" below). It opens the To-do alone in the work area.
 - After them, the workspaces you added, in your order (see [Tabs and workspaces](userguide-workspaces.md)).
 
 Press a tab to show it. Except on the Conference layout, the call and the chat stay where they are, in the column beside the work area (see
 [The call](userguide-call.md)), whichever tab is shown. The small arrow on the Workspace and on a workspace you added opens its menu. A guest has no
 tabs (only a menu arrow on the Workspace), and neither has an aside.
 
-**The owner sets the bar.** Owners, the admin and the space's moderators choose, under **Tabs in the bar** on Set up's **Layout** tab, which layouts show in the bar for everyone in the space, and in what order (see "Set up" below). What a space opens on is a separate choice, **Opens on** in Configuration. A person can't hide, rename or reorder the owner's tabs; they can reorder and remove the workspaces they added (see **Manage tabs** in [Tabs and workspaces](userguide-workspaces.md)).
+**The owner sets the bar.** Owners, the admin and the space's moderators choose, under **Tabs in the bar** on Configuration's **Layout** tab, which layouts show in the bar for everyone in the space, and in what order (see "Configuration" below). What a space opens on is a separate choice, **Opens on** in Configuration. A person can't hide, rename or reorder the owner's tabs; they can reorder and remove the workspaces they added (see **Manage tabs** in [Tabs and workspaces](userguide-workspaces.md)).
 
 ### The profile menu
 
 Click your picture at the right of the top bar. The menu has **View profile**, **Dark mode**, **Host console** (a
 host admin signed in to an environment on a hosted server), **Install as an app** (while the browser offers it) and
-**Sign out**. Manage is not in this menu: owners and the admin have it as the gear button in the top bar, next to **Set up**. In the narrow layout the top bar has no such button, and **Manage** is in this menu again.
+**Sign out**. Manage is not in this menu: owners and the admin have it as the gear button in the top bar, next to **Configuration**. In the narrow layout the top bar has no such button, and **Manage** is in this menu again.
 
 The environment's own pages (the Calendar and the To-do, the map and Places, or every task, gathered across your spaces; older text calls them **Global Calendar**, **Global Map** and **Global To-do**) are not in this menu. They are your places in the left column, under **Today** (see "The left column" below). They are separate from a space's own Calendar, Map and To-do tabs. An owner turns each on under **Left nav** in Manage (see "Left nav" in
 [Manage](userguide-environment-settings.md)), and you can hide one under **Left nav** in your profile. Opened while you are in a space, they open over it and you are marked
@@ -104,7 +104,7 @@ To add a space from the top bar (owners and the admin only):
 
 1. Click the arrow beside **Spaces**, or the space's name when you are in one.
 2. Choose **New space**. Manage opens on its **Spaces** tab, over the space if you are in one.
-3. **Add space** already has the focus: press Enter or click it. See "Set up" below.
+3. **Add space** already has the focus: press Enter or click it. See "Configuration" below.
 
 An owner can rename the home page on Manage > **Template** > **Words** (see [Manage](userguide-environment-settings.md)).
 Unless they do, it is called after the spaces: "Trips" where a space is called a trip.
@@ -120,7 +120,7 @@ admin, how many module updates are waiting.
 3. With nothing waiting, the list says "Nothing new."
 
 Opening the list marks every notice read. A notice that arrives while it is open appears at the top, already read.
-Press Escape or click elsewhere to close it. A notice that opens something (Manage, or a space's Set up, such as "Request to enter <space>") shows a pointer and a highlight when you hover over it or reach it with the keyboard; a notice that does nothing has neither. Most notices do not yet take you to what they are about.
+Press Escape or click elsewhere to close it. A notice that opens something (Manage, or a space's Configuration, such as "Request to enter <space>") shows a pointer and a highlight when you hover over it or reach it with the keyboard; a notice that does nothing has neither. Most notices do not yet take you to what they are about.
 
 ### Toasts and notices
 
@@ -216,14 +216,14 @@ longer has a list of spaces of its own.
 
 **Search** is in the middle of the top bar, not in the column (see [Search](userguide-search.md)).
 
-A space's colour is chosen in Configuration (see "Set up" below, **Colour**).
+A space's colour is chosen in Configuration (see "Configuration" below, **Colour**).
 
 ## Home
 
 Home is the page you land on after signing in, and what the logo, **Spaces** and the narrow-layout 's home entry show.
 It is one column: **Today** first (see "Today" below), then the heading with the home word and one
 card for each space (see "The space cards" below), then **Who's around**, quieter, at the bottom. For owners and the admin the last card is **Add space**, a dashed
-empty card: it makes a space, makes you one of its members, and opens it with Set up so it can be named at once.
+empty card: it makes a space, makes you one of its members, and opens it with Configuration so it can be named at once.
 
 Home has no chat and no column of module cards any more. Chat is in each space, and a module's own page is one click
 from a space's card (the module buttons on it).
@@ -231,7 +231,7 @@ from a space's card (the module buttons on it).
 **The old Lobby.** Environments made before this version had a Lobby that everyone was in, hidden behind Home. If yours
 has one, it is now a space like any other: a card on Home and a row on Manage's **Spaces** tab. Everyone who had an account at the update is a
 member, and its bar shows Calendar and Chat; an owner can show the other modules, change its members, turn its guest
-link off, or delete it in **Set up**. Accounts made later are not in it until they are added. New environments have none.
+link off, or delete it in **Configuration**. Accounts made later are not in it until they are added. New environments have none.
 
 A space you are not a member of can still appear on Home: one open to anyone with an account shows a **Join** button, and one you may only ask to enter shows its picture, name and description with **Request access** (see "Who can enter" below).
 
@@ -255,7 +255,7 @@ There are no separate lists of what needs you, what is on today or what is new o
 
 **What counts as needing you.** A task in To-do that is not done and whose day has come. A task has no person on it, so it needs everyone who can change To-do in that space. A poll in Polls that is open and that you have not voted in, if you may vote. An event on today in Calendar. Work in Project that is past its end and not done, and a goal in Goals that is past its date and not done, for the people named as its owners. An entry on today in Itinerary. Other modules add nothing yet. Only what you may see in a space you may enter is counted.
 
-**Asks.** If you are an owner of a space, or the admin, a request from someone to enter it shows in the list that **All N that need you** opens, as "Mia asks to enter", with the space's name. Pressing it opens that space's Set up, where you answer. When you have nothing else to do first, the next step can be an ask. An agent's request to delete something is not listed here; it stays on the bell.
+**Asks.** If you are an owner of a space, or the admin, a request from someone to enter it shows in the list that **All N that need you** opens, as "Mia asks to enter", with the space's name. Pressing it opens that space's Configuration, where you answer. When you have nothing else to do first, the next step can be an ask. An agent's request to delete something is not listed here; it stays on the bell.
 
 **Brief me.** If your environment has an AI service and you may use AI, a **Brief me** button sits under the next step. Press it and Chameleon writes a short paragraph about your day from what Today already shows: what needs you, what is on and what is new. It uses only titles, the names of spaces and modules, dates and counts. It never reads chat messages, what is inside an object or people's names, and it skips any space where AI is off for you or the owner has not let AI see that module. The paragraph has **Close**. You can ask for one brief every 30 seconds, and each one counts against the environment's AI limits. If it can't be written, it says "Couldn't write the brief. Try again." with **Try again**. Without an AI service there is no button.
 
@@ -284,7 +284,7 @@ Each space is one card, in the order Chameleon works out: spaces with something 
 
 A space with nothing for you, nothing new and no late or behind pace is one quiet line, "Nothing needs you here", after the others. With two or more spaces, a quiet line under the heading says "What needs you comes first." Under the cards one quiet line says "Hours and invoices are not on <Home word> yet." (in your environment's word). Chameleon shows only what it knows, so a card has no made-up figures.
 
-If you are still connected to a space, its card says **You're here** and pressing it takes you back (**Back to <space>**). A space's launch link, if it has one, is a small link button on its card. There is no pop-out button and no **Set up** on the card: open **Set up** from the top bar once you are in the space (see "Set up" below). The card's tooltip uses your environment's word for entering, then the space's name (see "Words" in [Manage](userguide-environment-settings.md)).
+If you are still connected to a space, its card says **You're here** and pressing it takes you back (**Back to <space>**). A space's launch link, if it has one, is a small link button on its card. There is no pop-out button and no **Configuration** on the card: open **Configuration** from the top bar once you are in the space (see "Configuration" below). The card's tooltip uses your environment's word for entering, then the space's name (see "Words" in [Manage](userguide-environment-settings.md)).
 
 On a phone the cards are one column. If Today cannot be read, every card shows only its name, and you can still enter every space.
 
@@ -323,7 +323,7 @@ cannot be invited, and you need the permission to start a private conversation (
 A space opens where it says it opens. Most open on the Dashboard (see [The Dashboard](userguide-dashboard.md)), and the workspace you last used waits behind it: **Continue in <workspace>** goes there. The place you land is the first of these that applies:
 
 1. **A link or a notice** that opens one object or one module goes straight there. A link that names the Dashboard, such as the Dashboard link on a space's card on Home, gives you the Dashboard.
-2. **Your own last place in this space**, only if you turned on **Remember the last tab I used** for this space (it is off until you do; see "Set up" below) and it is still there. The Dashboard counts as a place. The server keeps it for each person and space, so it follows you to another browser. Choosing a workspace, the Dashboard row or the space's card writes it; landing does not.
+2. **Your own last place in this space**, only if you turned on **Remember the last tab I used** for this space (it is off until you do; see "Configuration" below) and it is still there. The Dashboard counts as a place. The server keeps it for each person and space, so it follows you to another browser. Choosing a workspace, the Dashboard row or the space's card writes it; landing does not.
 3. **What the space opens on.** An owner or the admin sets it in Configuration, in **Basics** under **Template**, in **Opens on**; while it says **Same as the template**, it is the template's choice. The shipped templates **Gaming**, **Mentoring** and **Social** open on the Conference, and **Projects**, **Travel**, **Education** and **School** open on the Dashboard.
 4. **The Dashboard**, also when the workspace named in 3 is gone, hidden or not yours to open.
 
@@ -331,7 +331,7 @@ On a phone, a space that opens on a workspace shows that workspace's module (or 
 
 **The Workspace.** laid out as the space's template says (its **Default Workspace** layout: how many areas, how wide, and which module goes in each), else the chat and every module on in the space. On a first visit this is what opens. On a later visit your own arrangement opens instead, once you have put a module of your own on the canvas. Until then, a space on the **Default** template opens one empty area with the module chooser in it each time you come back. A guest always gets the template's layout. On a phone, a space on the **Default** template shows the chat until you pick a module.
 
-A guest has no layout kept: a guest always gets the first tab in the bar, and the Workspace when that tab is one a guest cannot use (Calendar, Map, Conference, Whiteboards, Documents, To-do), with the chat and the call's tiles when nothing else is set. A layout that has gone, is switched off, or has been hidden by the owner is skipped, and the next rule applies. The call shows **Start call** (or **Join call**) and entering joins it only where the space says so with **Join on entry** in Set up (off unless the template or the space turns it on); a join on entry starts with your microphone and camera off (see [The call](userguide-call.md)).
+A guest has no layout kept: a guest always gets the first tab in the bar, and the Workspace when that tab is one a guest cannot use (Calendar, Map, Conference, Whiteboards, Documents, To-do), with the chat and the call's tiles when nothing else is set. A layout that has gone, is switched off, or has been hidden by the owner is skipped, and the next rule applies. The call shows **Start call** (or **Join call**) and entering joins it only where the space says so with **Join on entry** in Configuration (off unless the template or the space turns it on); a join on entry starts with your microphone and camera off (see [The call](userguide-call.md)).
 
 After that, each person's own arrangement of the Workspace is remembered for each space: the modules open, how, and how big. In the narrow layout, the first thing opened is the workspace the space opens on, as above.
 
@@ -339,17 +339,17 @@ If you reload the page while you are in a space, you are put back in that space 
 for that browser tab only; leaving the space, being removed from it, or a space that cannot be joined clears it, and a
 step-aside or private word is not remembered.
 
-## Set up
+## Configuration
 
-Set up is where a space is named, pictured and arranged. It is one panel on the space's own screen, with tabs and one
+Configuration is where a space is named, pictured and arranged. It is one panel on the space's own screen, with tabs and one
 **Save**. The panel is 460 pixels wide, with a stronger shadow so that it reads as floating above the page.
 
-The button and the panel read **Configuration**; this guide and others also call it Set up. The tabs are a list down
+The button and the panel read **Configuration**. The tabs are a list down
 the side of the panel (on a phone, a choice at its head).
 
 **Who can:** owners and the admin see **Basics**, **People**, **Phases**, **Layout**, **Tags**, **AI**, a tab for each
 module that has settings here, and **You**'s **Tabs**, **Call** and **Profile**. A space's moderators see all of these
-except **Basics**, **People** and **AI**. A member or a guest has no Set up.
+except **Basics**, **People** and **AI**. A member or a guest has no Configuration.
 
 To open it:
 
@@ -363,7 +363,7 @@ To open it:
    a line saying what was saved. **Cancel** drops every change. Escape does the same, and asks "Discard your changes?"
    first if you changed something. A click outside the panel does nothing.
 
-While nothing is changed, the button that closes the panel reads **Done**, not **Cancel**: some controls in Set up act the moment you press them (tags, and what a module setting such as **Follows GitHub** does), and **Done** says you are finished with them. Once you change a field that waits for **Save**, it reads **Cancel** again.
+While nothing is changed, the button that closes the panel reads **Done**, not **Cancel**: some controls in Configuration act the moment you press them (tags, and what a module setting such as **Follows GitHub** does), and **Done** says you are finished with them. Once you change a field that waits for **Save**, it reads **Cancel** again.
 
 If the server refuses something, the panel stays open on the tab it belongs to with the server's sentence, and says
 what did save. Change it and press **Save** again.
@@ -433,7 +433,7 @@ The tabs:
 **Delete <space>** (in the bar at the foot, for owners and the admin) asks first: "Delete <name>? Its members keep their accounts." Choose
 **Delete** or **Keep**. It does not wait for **Save**. Afterwards you are on Home.
 
-Older settings addresses (`/spaces/<id>` and `/module-settings?space=<id>`) take you to Set up. The separate settings
+Older settings addresses (`/spaces/<id>` and `/module-settings?space=<id>`) take you to Configuration. The separate settings
 pages are gone.
 
 ## Phases
@@ -443,7 +443,7 @@ strip, on Home and on the Dashboard, and modules use them: a goal, a task or an 
 its template's phases. Owners, the admin and the space's moderators can change them for that one space. A space holds
 up to 12.
 
-To open them: **Configuration** (Set up), then **Phases**. Every change on this tab waits for **Save**, except a
+To open them: **Configuration**, then **Phases**. Every change on this tab waits for **Save**, except a
 **Done** switch, which acts at once.
 
 **Change the set**
@@ -488,7 +488,7 @@ Others in the space see a change within a few seconds, without reloading.
 
 ## Who can enter
 
-By default a space is for its members only. **Who can enter**, on the **People** tab of Set up, is four switches. Only owners and the admin set them; they are saved with **Save**.
+By default a space is for its members only. **Who can enter**, on the **People** tab of Configuration, is four switches. Only owners and the admin set them; they are saved with **Save**.
 
 - **Members of <the space's name>**: on, the space is open as the other switches say. Off, the space is **closed for set up**: only owners, the admin and the space's moderators can enter it, and everyone else, its members included, is refused (the person who would be let in if it were open is told "This <space> is closed for set up."; anyone else is told nothing, as for a space that does not exist). The other three switches keep what they were, dimmed, so turning this back on restores them. A moderator sees only this switch, on the **Layout** tab, and may turn it off to close the space while setting it up.
 - **All <environment> members**: everyone with an account in the environment sees the space on Home with **Join**. Choosing it makes them a member.
@@ -503,7 +503,7 @@ To ask (anyone who cannot enter, signed in or a guest from the door):
 2. Wait. A request ends after 7 days. If an owner denies it, the row reads **Declined** and you cannot ask again for 24 hours.
 3. When approved, a notice in the bell says "You can enter <space>", and the space is yours to enter. A guest's approval lasts until their session ends.
 
-To answer (owner or admin): a notice in the bell, "Request to enter <space>", opens Set up on **People**. Under **Waiting to come in**, choose **Approve** or **Deny** beside the name. Someone approved becomes a member. There are limits on how many requests a person, an address and a space can have at once; they are the server's, in the [Settings reference](userguide-settings-reference.md), "Agreements, guests and entering".
+To answer (owner or admin): a notice in the bell, "Request to enter <space>", opens Configuration on **People**. Under **Waiting to come in**, choose **Approve** or **Deny** beside the name. Someone approved becomes a member. There are limits on how many requests a person, an address and a space can have at once; they are the server's, in the [Settings reference](userguide-settings-reference.md), "Agreements, guests and entering".
 
 ## A space's own template
 
@@ -513,7 +513,7 @@ To choose when adding a space: on Home, choose **Add space** (with your environm
 
 To change it later:
 
-1. Open Set up on the **Basics** tab.
+1. Open Configuration on the **Basics** tab.
 2. In **Template**, choose another template.
 3. Choose **Save**. It first asks "Change this <space> to <template>?" and says "Its words, phases and <module> names change now. The same <modules> stay on. Nothing is deleted." Choose **Change**. A space with its own phases is asked which to have instead (see "Phases" above).
 

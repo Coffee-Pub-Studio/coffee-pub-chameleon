@@ -1079,8 +1079,8 @@ try {
     const after = (await call('GET', `${C}/layouts`, { cookie: owner4 })).json.tabs;
     assert.deepEqual(after.order, drawn.order, 'read back whole');
     const refusedNow = await expect('an id the record does not hold is still refused', 400, 'PATCH', C, { cookie: owner4, body: { tabs: { order: ['nosuch'] } } });
-    assert.equal(refusedNow.json.error, 'A workspace in the list ("nosuch") is not here any more. Cancel and open Set up again to see the current list.', 'with its own sentence, which says what to do');
-    assert.equal((await expect('and so is one dropped by the save', 400, 'PATCH', C, { cookie: owner4, body: { tabs: { hide: ['map'] } } })).json.error, 'A workspace in the list ("map") is not here any more. Cancel and open Set up again to see the current list.');
+    assert.equal(refusedNow.json.error, 'A workspace in the list ("nosuch") is not here any more. Cancel and open Configuration again to see the current list.', 'with its own sentence, which says what to do');
+    assert.equal((await expect('and so is one dropped by the save', 400, 'PATCH', C, { cookie: owner4, body: { tabs: { hide: ['map'] } } })).json.error, 'A workspace in the list ("map") is not here any more. Cancel and open Configuration again to see the current list.');
     await expect('put Conference back', 200, 'PATCH', C, { cookie: owner4, body: { tabs: { hide: (after.hide || []).filter((id) => id !== 'conference') } } });
     n += 1;
   }
@@ -1177,7 +1177,7 @@ try {
 
     // The old Workspace is no workspace: refused in tabs, in a plain sentence.
     for (const tabs of [{ order: ['workspace'] }, { hide: ['workspace'] }, { order: ['workspace', 'calendar', first.id] }]) {
-      assert.equal((await patchTabs(`tabs with the old Workspace ${JSON.stringify(tabs)}`, 400, tabs)).json.error, 'The old Workspace is not here any more. Cancel and open Set up again to see the current list.');
+      assert.equal((await patchTabs(`tabs with the old Workspace ${JSON.stringify(tabs)}`, 400, tabs)).json.error, 'The old Workspace is not here any more. Cancel and open Configuration again to see the current list.');
     }
     await patchTabs("another space's shared id in tabs", 400, { order: [sharedIds[0]] });
     await patchTabs('a shared id listed twice', 400, { order: [first.id, first.id] });

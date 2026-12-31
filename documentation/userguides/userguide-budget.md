@@ -57,8 +57,8 @@ it. Guests do not see it.
 
 1. In Budget's **Overview**, choose **Set a target** (**Edit target** once one is set). A small editor opens in the
    module.
-2. Enter the **Amount** and choose the **Currency**, then **Save**. Or open **Set up** and use the **Budget** field on the
-   **Phases** tab (see "Set up" in [Spaces](userguide-spaces.md)).
+2. Enter the **Amount** and choose the **Currency**, then **Save**. Or open **Configuration** and use the **Budget** field on the
+   **Phases** tab (see "Configuration" in [Spaces](userguide-spaces.md)).
 
 You can choose a currency and leave the amount empty. The space then has no target but still words its costs in that
 currency. Empty both to clear the target.

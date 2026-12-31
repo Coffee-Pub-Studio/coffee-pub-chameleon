@@ -186,7 +186,7 @@ const TABS_MAX = 40; // the most ids a list may hold when the workspaces here ar
 const KEEP_ONE = 'Keep at least one workspace on.';
 // An id in a request that is no workspace here: say which and what to do (the list the person holds is out of date, and saving it
 // again cannot work). The old Workspace is named as the person knew it.
-const noLayout = (id) => `${RETIRED_IDS.includes(id) ? 'The old Workspace' : `A workspace in the list ("${plainId(id)}")`} is not here any more. Cancel and open Set up again to see the current list.`;
+const noLayout = (id) => `${RETIRED_IDS.includes(id) ? 'The old Workspace' : `A workspace in the list ("${plainId(id)}")`} is not here any more. Cancel and open Configuration again to see the current list.`;
 function cleanTabs(input, { strict = false, known = null, keep = null, held = null } = {}) {
   if (input === null || input === undefined) return { tabs: null };
   if (!isObject(input)) return strict ? { error: 'Send the tabs as { order, hide }, each a list of layout ids.' } : { tabs: null };

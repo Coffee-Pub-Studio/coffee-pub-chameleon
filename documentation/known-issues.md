@@ -14,7 +14,7 @@ The left column draws a space's cards, the deck, Find and the phone menu ([archi
 - **Not tried in a real call.** "Call live", its count and who is in the call need a LiveKit call, which there is not here. "Here now" was seen with two browsers signed in.
 - **Not tried with a screen reader.** The accessible names, the deck spreading on focus, the live line for a space that rises to need you and the menu's focus are read as code, not heard.
 - **Thirty real spaces.** How the deck and Find feel with that many was seen with made-up spaces only.
-- **A check fails on `main`:** the Set up tabs "What AI may see, Only these" switch position fails in its own check on `main`. It is not from the left column and was not changed there.
+- **A check fails on `main`:** the Configuration tabs "What AI may see, Only these" switch position fails in its own check on `main`. It is not from the left column and was not changed there.
 
 ## Search, the Dashboard and Today's cards: open edges (2026-12-23)
 
@@ -155,7 +155,7 @@ Written on `fa5ea4bd` from the builders' reports of the pull requests #1065 to #
 
 - **Not verified:** a person moved by Bring everyone here during a real call (no LiveKit), pop-out windows, long press on a touch tablet, a screen reader, and widths 641 to 1000 px.
 - **The larger shape "Large, two splits"** (one big area and two stacks) is not built.
-- **`check-setup-tabs` is flaky on a clean `main`** (the case "What AI may see, Only these": the Set up tab did not appear).
+- **`check-setup-tabs` is flaky on a clean `main`** (the case "What AI may see, Only these": the Configuration tab did not appear).
 - Items 9, 11 and 12 of issue #1091 stay open as known limits.
 
 ## Checks
@@ -460,7 +460,7 @@ Workaround: none needed.
 
 ## Using the template's phases on a change of template drops date edits made in the same Save
 
-In Set up, choosing **Use the template's phases** while changing a space's template does not keep phase dates edited
+In Configuration, choosing **Use the template's phases** while changing a space's template does not keep phase dates edited
 before that Save: the page does not yet know the new template's phases.
 
 Workaround: save the dates first, then change the template.

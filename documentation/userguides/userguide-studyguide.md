@@ -29,7 +29,7 @@ Owners can always do all four.
 
 ## Choose whether its work waits for approval
 
-**Approve what an agent makes first** is on to begin with. An owner, or a moderator of the space, can change it for each space, on the **Study Guide** tab of the space's **Set up** panel.
+**Approve what an agent makes first** is on to begin with. An owner, or a moderator of the space, can change it for each space, on the **Study Guide** tab of the space's **Configuration** panel.
 
 - **On:** what an agent makes waits until someone who may approve has read it.
 - **Off:** what an agent makes can be studied at once. Anything already waiting still waits.

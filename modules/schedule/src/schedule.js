@@ -524,7 +524,7 @@
       f.type = 'button';
       f.className = canAdd() ? 'btn' : 'btn btn-primary';
       f.append(icon('link'), ' Follow a GitHub repository');
-      f.addEventListener('click', () => { host.setup.open('modules').catch((err) => say(err && err.message ? err.message : 'Set up could not be opened.', 'danger')); });
+      f.addEventListener('click', () => { host.setup.open('modules').catch((err) => say(err && err.message ? err.message : 'Configuration could not be opened.', 'danger')); });
       actions.append(f);
     }
     if (!actions.childNodes.length) actions.hidden = true;

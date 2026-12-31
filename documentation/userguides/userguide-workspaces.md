@@ -55,7 +55,7 @@ A person who chooses **Stay here** stays. Nothing is saved: the tab is not their
 
 ## Shared workspaces
 
-Owners, the admin and moderators make these in **Set up**, on the **Layout** tab, under **Shared workspaces**. A layout is a shape and the module for each area; up to 10 in a space.
+Owners, the admin and moderators make these in **Configuration**, on the **Layout** tab, under **Shared workspaces**. A layout is a shape and the module for each area; up to 10 in a space.
 
 To share one of your own workspaces: choose **Copy one of mine**, pick the workspace from the list, and it becomes a layout for everyone with the same name. A workspace with no shape, or whose name is taken, is greyed with the reason.
 
@@ -63,5 +63,5 @@ To share one of your own workspaces: choose **Copy one of mine**, pick the works
 
 - The Layout button, favorites and the layouts you used to save for yourself are gone. A workspace you add takes their place.
 - A change is saved a moment after you make it, and again when you close the page.
-- The owner decides which fixed tabs show and in what order (see [Spaces](userguide-spaces.md), "Set up").
+- The owner decides which fixed tabs show and in what order (see [Spaces](userguide-spaces.md), "Configuration").
 - Stacking, windows and the other ways to arrange modules are in [The call](userguide-call.md).

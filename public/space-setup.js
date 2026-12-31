@@ -453,7 +453,7 @@ const FIELD_WORDS = {
   publishCalendar: 'the published calendar', phases: 'the phase dates', phaseSet: 'the phases', phasesOff: 'whether phases show', aiOff: 'Use AI', agentsOff: 'Let agents work here', aiSees: 'What AI may see',
   tabs: 'the tabs in the bar', call: 'the call settings', image: 'the picture', imageRemoved: 'the picture', budget: 'the budget',
 };
-export function setupSaidWords({ saved = [], failed = null, problem = '' } = {}, { setUp = 'Set up', words = {} } = {}) {
+export function setupSaidWords({ saved = [], failed = null, problem = '' } = {}, { setUp = CONFIGURATION_LABEL, words = {} } = {}) {
   const wordOf = (f) => words[f] || FIELD_WORDS[f] || f;
   const names = [...new Set(saved.map(wordOf))];
   const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] || '';
@@ -461,7 +461,7 @@ export function setupSaidWords({ saved = [], failed = null, problem = '' } = {},
     const what = wordOf(failed);
     const why = problem ? ` ${problem[0].toUpperCase()}${problem.slice(1).replace(/\.?$/, '.')}` : '';
     const many = ['members', 'phases', 'phaseSet', 'call'].includes(failed) || /^(module|person):/.test(String(failed)); // "the players", "the Maps settings"
-    return `${what[0].toUpperCase()}${what.slice(1)} ${many ? 'were' : 'was'} not saved.${why}${names.length ? ` ${list[0].toUpperCase()}${list.slice(1)} ${names.length > 1 ? 'were' : 'was'} saved.` : ''}${/open Set up again/i.test(problem) ? '' : ' Change it and press Save again, or Cancel.'}`; // a refusal that says what to do ends there: Save again would be refused the same
+    return `${what[0].toUpperCase()}${what.slice(1)} ${many ? 'were' : 'was'} not saved.${why}${names.length ? ` ${list[0].toUpperCase()}${list.slice(1)} ${names.length > 1 ? 'were' : 'was'} saved.` : ''}${/open Configuration again/i.test(problem) ? '' : ' Change it and press Save again, or Cancel.'}`; // a refusal that says what to do ends there: Save again would be refused the same
   }
   if (!names.length) return `Nothing changed. Press ${setUp} to change something.`;
   return `Saved ${list}. Everyone sees it now; press ${setUp} to change more.`;
@@ -1093,7 +1093,7 @@ export function createSpaceSetup(deps) {
     // Delete is the bar's (plan-settings-cleanup.md, decision 2): an owner's, with its own question there.
     const mayDelete = state.owner;
     state.bar = actionBar({
-      label: 'Save the set up',
+      label: 'Save Configuration',
       doc,
       ids: { save: 'setup-save', cancel: 'setup-cancel-button', delete: 'setup-delete', deleteYes: 'setup-delete-yes', deleteKeep: 'setup-delete-keep' },
       discardWords: 'Discard your changes?',
