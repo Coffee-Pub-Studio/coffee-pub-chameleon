@@ -25,6 +25,10 @@ could not be read from this session (GitHub's API refused this repository here);
 plans that quote them: [plan-ai-integration](plan-ai-integration.md), [plan-research-import](plan-research-import.md)
 (part 3, "a direct connection") and [plan-google-calendar](plan-google-calendar.md).
 
+**2026-12-31:** every agent is in Manage > Agents, not Manage > Users, adding and reconnecting is one flow, and there is no
+**Revoke** button ([plan-agent-owners](plan-agent-owners.md) decisions 25 to 27, built in #2240). Where the pages below differ,
+those hold.
+
 ## What it is today
 
 File and line numbers are at `275f11a9` (origin/main, 2026-11-15).

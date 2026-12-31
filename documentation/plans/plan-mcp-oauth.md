@@ -15,6 +15,9 @@ sign-in or none, and no token header as far as he knows (unverified). This reope
 apps and stays unbuilt", and step 18 of [plan-ai-integration](plan-ai-integration.md) (OAuth for connectors), which
 assumed a person's own token rather than an agent.
 
+**2026-12-31:** agents are managed in Manage > Agents, adding and reconnecting is one flow, and there is no **Revoke** button
+([plan-agent-owners](plan-agent-owners.md) decisions 25 to 27, built in #2240). Where the pages below differ, those hold.
+
 **Build kind:** a try build (Thomas, 2026-11-21) for step 1, the sign-in server: one builder, one pass, its own checks,
 no independent review, no QA, docs or CHANGELOG. The kind of build for the other steps is not named.
 

@@ -12,6 +12,10 @@ what the AI can then answer, headed **Example**, and one row for each AI app (Ch
 planner had that description only, not the picture. Thomas answered the six questions on 2026-12-29 by clickable options, taking
 the planner's lean on each; they are the Decisions below.
 
+**2026-12-31:** adding and reconnecting an agent is one flow, the same for members and for Manage > Agents
+([plan-agent-owners](plan-agent-owners.md) decisions 25 to 27, built in #2240). Where this plan differs from those decisions,
+they hold; decision 5 below is changed.
+
 **Why a plan of its own.** [plan-mcp-oauth](plan-mcp-oauth.md) is the approved contract for how an app signs in, and its server
 and page are built. [plan-agent-owners](plan-agent-owners.md) decides who an agent belongs to. This plan is what a person sees
 before and around both, and changes neither's decisions.
@@ -30,8 +34,8 @@ alternatives he did not choose.
 3. **Rows: Claude, ChatGPT, Codex and Another app.** Each does the most its app allows.
 4. **A written example, marked "Example", with nothing real read.** The same for everyone, so it says nothing false about a
    person's own spaces.
-5. **No space ticked on the approval page, at least one needed, and a person's only space ticked for them.** This changes
-   "Reach starts empty" (plan-agent-owners, choice 12) for that one case.
+5. **A person's only space ticked for them on the approval page.** Ticking a space is not required (Thomas, 2026-12-31; this
+   replaces "at least one needed"). The pre-tick changes "Reach starts empty" (plan-agent-owners, choice 12) for that one case.
 6. **When agents are off, only owners see the page,** with one sentence and a link to the switch. Members see nothing. The switch
    stays a deliberate act in Manage (plan-mcp-oauth, decision 8).
 
@@ -166,8 +170,7 @@ What the agent may then do is not changed: the Agent column, and never more than
   connected agent there also carries `returnsTo` (the host the app goes back to), `lastUsedAt` and `expiresAt`.
 - The Home line's close is kept on the person's account, so it stays closed on their other devices. The builder names the field;
   `welcomeSeen` (`server/store.js`) is the pattern.
-- `POST /api/oauth/requests/:id/allow` refuses an ordinary agent that would be in no space: 400 "Tick at least one space."
-  A set-up agent takes none, as today.
+- `POST /api/oauth/requests/:id/allow` takes an agent with no space ticked. A set-up agent takes none.
 - No new right, token or way in. Who may allow is plan-agent-owners step 1.
 
 ### Pages (experience-design)
@@ -187,7 +190,7 @@ What the agent may then do is not changed: the Agent column, and never more than
 - **A server the apps can't reach.** When the page's own address is plain `http`, a local or private one, or on another port, the
   Claude and ChatGPT rows say "Needs a server on the internet." in place of **Connect**. The page can't catch every such case.
 - **The apps' links and steps** live in one shared list, used by this page and by the owner's guide, so a change is made once.
-- **The approval page:** at least one space ticked, and a single space ticked already.
+- **The approval page:** a single space ticked already; none is required.
 - **The Home line** in the start slot, with **Connect** opening `#connections` and a close.
 - The Design System pages get the app row and its states in the same pull request.
 
@@ -217,8 +220,8 @@ No module is touched, so every step is core.
    public server, as an owner. It works on today's code, and what it shows may change the rows.
 2. **Members may connect their own** (plan-agent-owners steps 1 to 3). Nothing here helps a member before this. That plan's step 2
    holds the cap on rights and a space's refusal, so it comes before members are invited to connect.
-3. **The fields and the space rule (server-development, S).** `agentsOn`, the facts on `agents`, the Home line's close, the refusal
-   with no space, and the approval page's tick.
+3. **The fields and the space rule (server-development, S).** `agentsOn`, the facts on `agents`, the Home line's close and the
+   approval page's tick.
 4. **Profile > Connections (experience-design, M).** Built as part of plan-agent-owners step 5 (its step 4 first), with the example,
    the rows and the shared list.
 5. **The line on Home (experience-design, S).** After step 4, so that it leads somewhere that works.
@@ -227,8 +230,8 @@ No module is touched, so every step is core.
 ## Verify
 
 - **Checked by a tool:** the page shown and hidden by switch, role and whose Profile it is; Claude's link with a name and address
-  that need encoding; the row matched by host; a made-up app name that says "Claude" but goes elsewhere is not shown as Claude; the
-  refusal with no space; the Home line's conditions, and that it stays closed; wide and phone. `check-oauth`, `check-oauth-page` and
+  that need encoding; the row matched by host; a made-up app name that says "Claude" but goes elsewhere is not shown as Claude; an
+  allow with no space; the Home line's conditions, and that it stays closed; wide and phone. `check-oauth`, `check-oauth-page` and
   `check-agent-pages` are updated.
 - **Only against a public server, by a person:** each app's own form, the link, whether a phone opens Claude's app or its website,
   and which plans are allowed.

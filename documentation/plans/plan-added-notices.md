@@ -83,7 +83,7 @@ Recorded so they are not asked again; Thomas may overturn any of them.
 
 ### Wording
 
-Words come from `word(...)` (space, moderator, owner, member) and the names in `CLAUDE.md`. `<by>` is the display name of the person who did it, with the agent mark when a set-up agent's ask was approved ("Claude (set-up agent)"); the approving owner is `by`.
+Words come from `word(...)` (space, moderator, owner, member) and the names in `CLAUDE.md`. `<by>` is the display name of the person who did it, with the agent mark when a set-up agent's ask was approved ("Claude (Thomas's set-up agent)"); the approving owner is `by`.
 
 | Kind | Title | Body | Opens |
 | --- | --- | --- | --- |
