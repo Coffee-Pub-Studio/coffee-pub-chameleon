@@ -4388,6 +4388,7 @@
   const look = () => { if (state.loaded) { plan.refreshSummaries().catch(() => {}); } };
   // The host says when the phases change (host.on('phases'), host.space().phases already the new ones): redraw at once.
   host.on('phases', () => { if (state.loaded) plan.refreshPhases(); });
+  host.on('phaseStates', () => { if (state.loaded) plan.refreshPhases(); }); // a Done switch or a count moves which phase is now
   // The summaries can change where they live without telling this page, so look now and then; the phases only as a slow fallback.
   const lookTimer = setInterval(() => { if (!host.rootElement.isConnected) clearInterval(lookTimer); else look(); }, 20000);
   const phaseTimer = setInterval(() => { if (!host.rootElement.isConnected) clearInterval(phaseTimer); else if (state.loaded) plan.refreshPhases(); }, 300000);

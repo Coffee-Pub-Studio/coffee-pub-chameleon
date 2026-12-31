@@ -143,7 +143,8 @@ function createContextBuilder(deps) {
       const { measure, phases } = phaseStates(space);
       const work = new Map(phases.map((p) => [p.id, p.work]));
       const spans = measure === 'parallel' ? phaseRule.barSpansOf(phases, space.phases) : null;
-      const bands = phaseRule.timelineOf(phases, space.phases, { today: today.date, created: space.createdAt, measure }).filter((b) => !b.skipped).slice(0, MAX_PHASES);
+      const timeline = phaseRule.timelineOf(phases, space.phases, { today: today.date, created: space.createdAt, measure });
+      const bands = phaseRule.statedBands(timeline, today.date, { measure, phases }).filter((b) => !b.skipped).slice(0, MAX_PHASES);
       context.phases = bands.map((b) => {
         const span = spans ? spans[b.id] : b.dated ? b : null;
         const w = work.get(b.id);

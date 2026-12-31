@@ -63,18 +63,17 @@
     const templatePhases = () => (typeof host.phases === 'function' ? host.phases() : []) || [];
     // The space's phase timeline (plan-one-bar.md step 2), [] without phases or on a host without the rule.
     // The space's dates come from the hello and then from the host's 'phases' event (host.on('phases'), host.space().phases
-    // kept current), so refreshPhases reads host.util.phaseTimeline() again and, when the dates differ, the plan uses them.
-    let phaseNow = null; // { dates, created } once asked and different from the hello's
+    // kept current), so host.util.phaseTimeline() reads them itself (with the measure's `current`); refreshPhases redraws when they differ.
     const bands = () => {
       if (!templatePhases().length || !host.util || typeof host.util.phaseTimeline !== 'function') return [];
-      try { return host.util.phaseTimeline({ today: ymd(new Date()), ...(phaseNow || {}) }) || []; } catch (err) { return []; }
+      try { return host.util.phaseTimeline({ today: ymd(new Date()) }) || []; } catch (err) { return []; }
     };
     const heldNow = typeof host.space === 'function' ? host.space() : null;
     // What a redraw depends on: the dates and the day the space began, and the set itself (ids, words, colours, the main phase, the measure).
     // An empty set is a value too, so hiding the phases and showing them again each redraw the days.
     const phaseSignature = (here) => JSON.stringify([
       (here && here.phases) || {}, (here && here.createdAt) || null,
-      templatePhases().map((p) => [p.id, p.label, p.color || null, Boolean(p.main), Boolean(p.skipped)]), templatePhases().measure || 'dates',
+      templatePhases().map((p) => [p.id, p.label, p.color || null, Boolean(p.main), Boolean(p.skipped), Boolean(p.done)]), templatePhases().measure || 'dates',
     ]);
     let phaseSeen = heldNow ? phaseSignature(heldNow) : null; // the hello's
     function refreshPhases() {
@@ -83,7 +82,6 @@
       const next = phaseSignature(here);
       if (next === phaseSeen) return false;
       phaseSeen = next;
-      phaseNow = { dates: here.phases || {}, created: here.createdAt };
       changed();
       return true;
     }

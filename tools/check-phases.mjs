@@ -525,6 +525,26 @@ await test('chipWords: day N of M in a band with an end, days to go before the n
   assert.equal(P.chipWords(P.timelineOf(TRAVEL, dates, { created: CREATED }), null), 'Trip', 'no today: the last dated band');
 });
 
+await test('statedBands: the one rule of which phase is now (issue 2256): the measure says it under goals and progress, the dates under dates', () => {
+  const dates = { booking: { start: '2026-09-10' }, trip: { start: '2026-10-01', end: '2026-10-07' } };
+  const bands = P.timelineOf(TRAVEL, dates, { today: '2026-09-12', created: CREATED });
+  const now = (b) => b.filter((x) => x.current).map((x) => x.id);
+  assert.deepEqual(now(P.statedBands(bands, '2026-09-12', null)), ['booking']);
+  assert.deepEqual(now(P.statedBands(bands, '2026-09-12', { measure: 'dates', phases: [{ id: 'planning' }] })), ['booking'], 'dates: unchanged');
+  for (const measure of ['goals', 'progress']) {
+    const measured = { measure, phases: TRAVEL.map((p) => ({ id: p.id, done: false })) };
+    const ruled = P.statedBands(bands, '2026-09-12', measured);
+    assert.deepEqual(now(ruled), ['planning'], 'the first phase not done, whatever the dates');
+    assert.equal(P.chipWords(bands, '2026-09-12', measured), 'Planning', 'no day count where today is not');
+    assert.equal(P.chipWords(ruled, '2026-09-12'), 'Planning', 'stated bands say it without the states');
+    assert.equal(P.phaseTrack(bands, '2026-09-12', measured).label.name, 'Planning', 'as the strip');
+    const all = { measure, phases: TRAVEL.map((p) => ({ id: p.id, done: true })) };
+    assert.equal(P.chipWords(bands, '2026-09-12', all), 'Trip finished');
+  }
+  assert.deepEqual(now(P.statedBands(bands, '2026-09-12', { measure: 'progress', phases: [] })), ['booking'], 'before the states arrive, the dates');
+  assert.deepEqual(now(P.statedBands(bands, '2026-09-12', { measure: 'parallel', phases: [] })), []);
+});
+
 await test('phaseTrack: "Phase N of M", each segment\'s words, the tally and what is next, under the dates, goals and progress (plan-left-nav-layout.md, decision 7)', () => {
   // Planning from the created day (09-01), Booking 09-10, Buffer 09-25, Pre-trip 09-28, Trip 10-05 to 10-14, Post-trip 10-15.
   const dates = { booking: { start: '2026-09-10' }, buffer: { start: '2026-09-25' }, 'pre-trip': { start: '2026-09-28' }, trip: { start: '2026-10-05', end: '2026-10-14' }, 'post-trip': { start: '2026-10-15' } };

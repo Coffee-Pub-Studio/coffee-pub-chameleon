@@ -350,7 +350,7 @@ export function openPhaseSheet({ phases, dates, created, today, canEdit = false,
 
   function update() {
     if (side) return; // the bars are drawn once, above
-    const bands = timeline();
+    const bands = R.statedBands(timeline(), today, states); // which is now: the measure's, as the strip says it
     const shares = bandShares(bands, { today, rule: R });
     const rows = rowsOf(bands, { rule: R });
     nowEl.textContent = today ? `Today, ${fmt(today)}: ${R.chipWords(bands, today)}` : R.chipWords(bands, today);
@@ -359,7 +359,7 @@ export function openPhaseSheet({ phases, dates, created, today, canEdit = false,
       const share = shares[i];
       // Its state is a fill (system.css): past, current, ahead, or off for a phase with no dates.
       band.hidden = Boolean(b.skipped); // a skipped phase is not drawn
-      band.dataset.state = !b.dated ? 'off' : b.current ? 'current' : b.end && today && today > b.end ? 'past' : 'ahead';
+      band.dataset.state = !b.dated ? 'off' : R.bandState(b, today);
       if (b.main) band.dataset.main = '1'; else delete band.dataset.main;
       band.style.flexGrow = b.dated ? String(share.grow) : '0';
       const span = !b.dated ? 'not scheduled' : b.end ? `${fmt(b.start)} to ${fmt(b.end)}, ${daysWord(share.days)}` : `from ${fmt(b.start)}`;

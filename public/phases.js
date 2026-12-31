@@ -499,17 +499,54 @@
     return { moved: true, dates: next };
   }
 
+  // --- which phase is now: the one rule (the strip, the phases sheet, Configuration, the SDK's bands and the server's) ---------
+  // `bands` (timelineOf's) with `current` set as the measure says. `measured` is the server's phase states ({ measure, phases:
+  // [{ id, done? }] }) or null. Under goals and progress each band gains `done` and the current one is the first, in order, that
+  // is not done and not skipped: the dates do not say. Under dates (and before any state has arrived) the band `today` falls in is
+  // current. Under parallel none is.
+  function statedBands(bands, today, measured) {
+    const list = Array.isArray(bands) ? bands.filter(Boolean) : [];
+    const measure = measured && measured.measure;
+    if (measure === 'parallel') return list.map((b) => ({ ...b, current: false }));
+    const states = (measure === 'goals' || measure === 'progress') && Array.isArray(measured.phases) && measured.phases.length
+      ? new Map(measured.phases.filter(Boolean).map((p) => [p.id, p])) : null;
+    if (!states) return list.map((b) => ({ ...b, current: Boolean(b.current || holdsDay(b, today)) }));
+    let taken = false;
+    return list.map((b) => {
+      const done = !b.skipped && Boolean(states.get(b.id) && states.get(b.id).done);
+      const current = !taken && !done && !b.skipped;
+      if (current) taken = true;
+      return { ...b, done, current };
+    });
+  }
+  const holdsDay = (b, day) => Boolean(b.dated && isDay(day) && day >= b.start && (!b.end || day <= b.end));
+  // A stated band's state: 'current', 'past' or 'ahead' ('past' is done under a measure, over under the dates).
+  function bandState(b, today) {
+    if (b.current) return 'current';
+    const past = typeof b.done === 'boolean' ? b.done : Boolean(b.dated && b.end && isDay(today) && today > b.end);
+    return past ? 'past' : 'ahead';
+  }
+
   // The chip's words for `today`: "Booking · day 2 of 3" in a band with an end, "Planning · 12 days to go" before the
   // next dated band, else the label (the open-ended band today is in, the last band once everything has passed, the
-  // first phase when nothing is dated). '' with no phases.
-  function chipWords(bands, today) {
-    const list = Array.isArray(bands) ? bands.filter(Boolean) : [];
+  // first phase when nothing is dated). '' with no phases. With `measured` (statedBands), or bands already stated under goals or
+  // progress (`done` on them), the measure's current phase is the one named (its day only when today is in its dates), and with
+  // every phase done it is "<the main phase, else the last> finished".
+  function chipWords(bands, today, measured) {
+    const given = Array.isArray(bands) ? bands.filter(Boolean) : [];
+    const list = measured ? statedBands(given, today, measured) : given;
     if (!list.length) return '';
     const day = isDay(today) ? today : null;
-    const current = day ? list.find((b) => b.current || (b.dated && day >= b.start && (!b.end || day <= b.end))) : null;
+    const ruled = list.some((b) => typeof b.done === 'boolean');
+    const current = ruled ? list.find((b) => b.current) : day ? list.find((b) => b.current || holdsDay(b, day)) : null;
     if (current) {
-      if (current.end) return `${current.label} · day ${daysBetween(current.start, day) + 1} of ${daysBetween(current.start, current.end) + 1}`;
+      if (current.end && holdsDay(current, day)) return `${current.label} · day ${daysBetween(current.start, day) + 1} of ${daysBetween(current.start, current.end) + 1}`;
       return current.label;
+    }
+    if (ruled) {
+      const counted = list.filter((b) => !b.skipped);
+      const last = counted.find((b) => b.main) || counted[counted.length - 1];
+      return last ? `${last.label} finished` : '';
     }
     const next = day ? list.find((b) => b.dated && b.start > day) : null;
     if (next) {
@@ -617,14 +654,8 @@
     // only carry the work (plan-phase-pace.md, decision 2).
     const byId = states0 && (measured.measure === 'goals' || measured.measure === 'progress') ? states0 : null;
     const workOf = (b) => { const m = states0 && states0.get(b.id); return m && m.work && m.work.total > 0 ? m.work : null; };
-    const holds = (b) => Boolean(b.dated && (b.current || (day && day >= b.start && (!b.end || day <= b.end))));
-    const stateOf = (b) => {
-      const m = byId && byId.get(b.id);
-      if (m) return m.done ? 'past' : m.current ? 'current' : 'ahead';
-      if (holds(b)) return 'current';
-      return b.dated && day && b.end && day > b.end ? 'past' : 'ahead';
-    };
-    const states = list.map(stateOf);
+    const holds = (b) => holdsDay(b, day);
+    const states = statedBands(list, day, measured).map((b) => bandState(b, day));
     const segments = [];
     list.forEach((b, i) => {
       const state = states[i];
@@ -801,5 +832,5 @@
     return out;
   }
 
-  return { COLORS, colorOf, isDay, addDays, daysBetween, dayOf, cleanPhases, cleanDates, shownDates, problemOf, timelineOf, moveBoundary, setPhaseDate, addDatesFor, skipPhase, unskipPhase, newPhaseId, fitDates, movePhase, coverMain, chipWords, spanWords, ruleWords, tallyWords, skippedWorkWords, paceOf, barSpansOf, phaseTrack, phaseBars, countdown, whenWords, factsToday };
+  return { COLORS, colorOf, isDay, addDays, daysBetween, dayOf, cleanPhases, cleanDates, shownDates, problemOf, timelineOf, moveBoundary, setPhaseDate, addDatesFor, skipPhase, unskipPhase, newPhaseId, fitDates, movePhase, coverMain, chipWords, spanWords, ruleWords, tallyWords, skippedWorkWords, paceOf, barSpansOf, statedBands, bandState, phaseTrack, phaseBars, countdown, whenWords, factsToday };
 }));

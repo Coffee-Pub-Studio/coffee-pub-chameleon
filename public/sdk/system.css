@@ -4152,6 +4152,8 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
   --jr-line-foot: 3px; /* the phone's line above the strip's foot */
   --jr-past: 12%;
   --jr-ahead: 22%;
+  --jr-current: 34%; /* the phase now, in its own colour; with --jr-done over it the words still read 4.5:1 with any picked colour */
+  --jr-done: 14%; /* over it: the days gone, or the work done */
   --jr-count: 22%;
   --jr-fact: 8%;
   --jr-now: color-mix(in srgb, var(--ink-chosen) 55%, var(--text-bar));
@@ -4319,27 +4321,30 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
 }
 .sdk-band[data-label="none"] { padding: 0; }
 .sdk-band[data-state="past"] { background: color-mix(in srgb, var(--tint, var(--accent-fill)) var(--jr-past), transparent); }
-/* The one we are in: the neutral selected fill, its name in the accent mix and ", now"; a stronger fill from the left as far as today (.sdk-band-progress). */
-.sdk-band[data-state="current"] { background: var(--fill-selected); color: var(--jr-now); font-weight: var(--weight-strong); }
+/* The one we are in keeps its own colour (not the theme's highlight): a stronger mix of its tint, its name in bold with ", now"; a fill
+   from the left as far as today (.sdk-band-progress). --jr-own is the tint held between two lightnesses (hue and chroma kept), so that a
+   near white or near black pick still reads in either mode. */
+:is(.sdk-band, .sdk-phase-band)[data-state="current"] { --jr-own: oklch(from var(--tint, var(--accent-fill)) clamp(0.45, l, 0.78) c h); }
+.sdk-band[data-state="current"] { background: color-mix(in srgb, var(--jr-own) var(--jr-current), transparent); color: var(--text-bar); font-weight: var(--weight-strong); }
 /* A phase with no dates: a dashed neutral hairline, not coloured. */
 .sdk-band[data-kind="off"] { border-style: dashed; background: none; }
 .sdk-band:is(.lit, :hover):not([data-kind="off"]) { background: color-mix(in srgb, var(--tint, var(--accent-fill)) 32%, transparent); }
-.sdk-band[data-state="current"]:is(.lit, :hover) { background: color-mix(in srgb, var(--fill-chosen) 38%, transparent); }
+.sdk-band[data-state="current"]:is(.lit, :hover) { background: color-mix(in srgb, var(--jr-own) 38%, transparent); }
 .sdk-band:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 
 .sdk-band-name { position: relative; display: flex; align-items: center; gap: var(--jr-chip-gap); min-width: 0; overflow: hidden; color: inherit; }
 .sdk-band-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .sdk-band-icon { flex: none; font-size: var(--icon-12); color: inherit; }
 .sdk-band-dates { position: relative; min-width: 0; overflow: hidden; color: var(--jr-muted); font-size: var(--text-12); font-weight: var(--weight-medium); line-height: var(--jr-seg-line-2); text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
-.sdk-band[data-state="current"] .sdk-band-dates { color: color-mix(in srgb, var(--jr-now) 85%, var(--surface-bar-top)); }
+.sdk-band[data-state="current"] .sdk-band-dates { color: var(--text-bar); }
 /* How far through the phase today is, as wide as the days gone (--p): on the one we are in a fill of its tint from the left, and on whichever segment
    holds today a thin line at the fill's edge, 2px, with no number (the day is said in words in the segment). The words sit over it. */
 .sdk-band-progress { position: absolute; top: 0; bottom: 0; left: 0; width: max(0px, var(--p)); pointer-events: none; }
-.sdk-band[data-state="current"] > .sdk-band-progress { background: color-mix(in srgb, var(--tint, var(--accent-fill)) 38%, transparent); }
+.sdk-band[data-state="current"] > .sdk-band-progress { background: color-mix(in srgb, var(--jr-own) var(--jr-done), transparent); }
 .sdk-band-progress::after { content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: var(--jr-line); background: var(--jr-pin-fill); }
 /* A phase with work (plan-phase-pace.md, small choice 3): the fill is the work's share (.sdk-band-work, --f) in its tint, and the thin line
    stays at today with no fill of its own; a fill short of the line reads as behind. */
-.sdk-band-work { position: absolute; top: 0; bottom: 0; left: 0; width: max(0px, var(--f)); background: color-mix(in srgb, var(--tint, var(--accent-fill)) 38%, transparent); pointer-events: none; }
+.sdk-band-work { position: absolute; top: 0; bottom: 0; left: 0; width: max(0px, var(--f)); background: color-mix(in srgb, var(--jr-own, var(--tint, var(--accent-fill))) var(--jr-done), transparent); pointer-events: none; }
 .sdk-band[data-work] > .sdk-band-progress { background: none; }
 
 /* Days no phase covers: a thin empty slice, a dashed neutral hairline (today's line stands in it when today falls there). */
@@ -4386,21 +4391,21 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
 /* ---- the thin track (data-thin): the phone's 2px line anywhere it is wanted, at any width (Home's space rows, plan-today.md phase 3) ----
    The same pieces as the strip's track (journeyLayout, journeyBands; a least of 6px), on the page's own surface: a 2px line in each
    phase's tint, the one we are in strong, a 7px dot at today, no names, dates or gaps. Not a stop: what holds it says the phase. */
-.sdk-journey[data-thin] { --jr-now: color-mix(in srgb, var(--ink-chosen) 55%, var(--text-primary)); display: block; flex: none; align-self: stretch; min-width: 0; max-width: none; height: var(--jr-line); cursor: inherit; pointer-events: none; }
+.sdk-journey[data-thin] { display: block; flex: none; align-self: stretch; min-width: 0; max-width: none; height: var(--jr-line); cursor: inherit; pointer-events: none; }
 .sdk-journey[data-thin][hidden] { display: none; }
 .sdk-journey[data-thin] .sdk-band { top: 0; height: var(--jr-line); padding: 0; border: 0; border-radius: var(--radius-min); background: color-mix(in srgb, var(--tint, var(--accent-fill)) 55%, transparent); overflow: visible; }
 .sdk-journey[data-thin] .sdk-band > :not(.sdk-band-progress, .sdk-band-work) { display: none; }
 .sdk-journey[data-thin] .sdk-band > .sdk-band-progress { top: 0; bottom: auto; height: var(--jr-line); background: none; }
 .sdk-journey[data-thin] .sdk-band > .sdk-band-progress::after { top: var(--jr-dot-top); bottom: auto; width: var(--jr-dot); height: var(--jr-dot); margin-right: calc(var(--jr-dot) / -2); border-radius: var(--radius-round); }
 .sdk-journey[data-thin] .sdk-band[data-state="past"] { background: color-mix(in srgb, var(--tint, var(--accent-fill)) 28%, transparent); }
-.sdk-journey[data-thin] .sdk-band[data-state="current"] { background: var(--jr-now); }
+.sdk-journey[data-thin] .sdk-band[data-state="current"] { background: var(--jr-own); }
 .sdk-journey[data-thin] .sdk-band[data-state="current"][data-work] { background: color-mix(in srgb, var(--tint, var(--accent-fill)) 40%, transparent); }
-.sdk-journey[data-thin] .sdk-band > .sdk-band-work { height: var(--jr-line); background: var(--jr-now); border-radius: var(--radius-min); }
+.sdk-journey[data-thin] .sdk-band > .sdk-band-work { height: var(--jr-line); background: var(--jr-own, var(--accent-fill)); border-radius: var(--radius-min); }
 .sdk-journey[data-thin] .sdk-band[data-kind="off"] { background: color-mix(in srgb, var(--text-primary) 22%, transparent); }
 .sdk-journey[data-thin] > .sdk-gap { display: none; }
 
 /* ---- the phases sheet's band (the Set up phase band, phase-sheet.js): 58px, the same fills as the journey bar ----
-   Each band a fill of its phase's tint by state (past 12%, ahead 22%, current the selected fill with its name in the accent mix
+   Each band a fill of its phase's tint by state (past 12%, ahead 22%, current 34% of the same tint with its name in bold
    and "Now"), the neutral hairline, the medium corner; no coloured top edge and no ring. Today is a 2px dashed neutral line
    drawn as a block (not an edge), with the word "Today" above it. Its width is its share of the days (phase-sheet.js). */
 .sdk-phase-strip { margin: 0; padding: var(--space-5) 0 0; overflow-x: auto; overscroll-behavior-x: contain; }
@@ -4424,9 +4429,10 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
   transition: background var(--motion-fast);
 }
 .sdk-phase-band[data-state="past"] { background: color-mix(in srgb, var(--tint, var(--accent-fill)) var(--jr-past), var(--s)); }
-.sdk-phase-band[data-state="current"] { background: color-mix(in srgb, var(--fill-selected), var(--s)); }
+.sdk-phase-band[data-state="current"] { background: color-mix(in srgb, var(--jr-own) var(--jr-current), var(--s)); }
 .sdk-phase-band.lit:not([data-state="off"]),
 .sdk-phase-band:hover:not([data-state="off"], [data-state="current"]) { background: color-mix(in srgb, var(--tint, var(--accent-fill)) 32%, var(--s)); }
+.sdk-phase-band[data-state="current"]:is(.lit, :hover) { background: color-mix(in srgb, var(--jr-own) 38%, var(--s)); }
 .sdk-phase-band:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .sdk-phase-band[data-state="off"] { flex: none; width: 14px; min-width: 14px; padding: 0; border-style: dashed; background: none; }
 .sdk-phase-band[data-state="off"].lit { border-color: var(--text-primary); }
@@ -4434,8 +4440,9 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
 .sdk-phase-band-label { display: block; max-width: 100%; overflow: hidden; font-size: var(--text-13); font-weight: var(--weight-medium); line-height: var(--jr-phase-label-h); text-overflow: ellipsis; white-space: nowrap; }
 .sdk-phase-band[data-main] .sdk-phase-band-label { font-weight: var(--weight-strong); }
 .sdk-phase-band-span { display: block; max-width: 100%; overflow: hidden; color: color-mix(in srgb, var(--text-primary) 78%, var(--text-muted)); font-size: var(--text-11); line-height: var(--jr-phase-span-h); text-overflow: ellipsis; white-space: nowrap; }
-.sdk-phase-band[data-state="current"] .sdk-phase-band-label { color: color-mix(in srgb, var(--ink-chosen) 55%, var(--text-primary)); font-weight: var(--weight-strong); }
-.sdk-phase-band-now { font-size: var(--text-11); font-weight: var(--weight-strong); line-height: var(--jr-phase-span-h); color: color-mix(in srgb, var(--ink-chosen) 55%, var(--text-primary)); }
+.sdk-phase-band[data-state="current"] .sdk-phase-band-label { font-weight: var(--weight-strong); }
+.sdk-phase-band[data-state="current"] .sdk-phase-band-span { color: var(--text-primary); }
+.sdk-phase-band-now { font-size: var(--text-11); font-weight: var(--weight-strong); line-height: var(--jr-phase-span-h); color: var(--text-primary); }
 .sdk-phase-band-now[hidden] { display: none; }
 /* Today in the band: a dashed neutral line (a block, not an edge) and its word above the bar, in the strip's top room. */
 .sdk-phase-today { position: absolute; top: 0; bottom: 0; left: var(--at); width: 2px; margin-left: -1px; background: linear-gradient(var(--text-primary) 50%, transparent 50%) 0 0 / 2px 6px repeat-y; pointer-events: none; }
@@ -4468,10 +4475,10 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
   .sdk-strip .sdk-band > .sdk-band-progress { top: 0; bottom: auto; height: var(--jr-line); background: none; }
   .sdk-strip .sdk-band > .sdk-band-progress::after { top: var(--jr-dot-top); bottom: auto; width: var(--jr-dot); height: var(--jr-dot); margin-right: calc(var(--jr-dot) / -2); border-radius: var(--radius-round); }
   .sdk-strip .sdk-band[data-state="past"] { background: color-mix(in srgb, var(--tint, var(--accent-fill)) 28%, transparent); }
-  .sdk-strip .sdk-band[data-state="current"] { background: var(--jr-now); }
+  .sdk-strip .sdk-band[data-state="current"] { background: var(--jr-own); }
   /* With work: the line's track is the tint, the work's share the strong fill; the dot stays at today. */
   .sdk-strip .sdk-band[data-state="current"][data-work] { background: color-mix(in srgb, var(--tint, var(--accent-fill)) 40%, transparent); }
-  .sdk-strip .sdk-band > .sdk-band-work { height: var(--jr-line); background: var(--jr-now); border-radius: var(--radius-min); }
+  .sdk-strip .sdk-band > .sdk-band-work { height: var(--jr-line); background: var(--jr-own, var(--accent-fill)); border-radius: var(--radius-min); }
   .sdk-strip .sdk-band[data-kind="off"] { background: color-mix(in srgb, var(--text-bar) 22%, transparent); }
   /* A segment is reached by a taller invisible area; a long press shows its name and dates (the shared tooltip). */
   .sdk-strip .sdk-band::after { content: ""; position: absolute; left: 0; right: 0; top: -6px; bottom: -3px; } /* under the chip's middle: a tap there is the chip's */
