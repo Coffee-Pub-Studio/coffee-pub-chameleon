@@ -1542,6 +1542,25 @@ try {
       ok(await ag(other, 'GET', '/api/agent/me'), 'someone else\'s goes on');
       await srv.stop(); srv = await startServer(dir, { ...env, ADMIN_LOGIN: 'mod', ADMIN_PASSWORD: 'mod-password-1' });
       ok(await ag(other, 'GET', '/api/agent/me'), 'made the admin with the password they had');
+      // ADMIN_LOGIN moved, so the old admin is a member: what it keeps is what a member may have.
+      const old = await signIn(srv, 'admin', 'admin-password-2');
+      assert.equal(ok(await call(srv, 'GET', '/api/me', { cookie: old }), 'it still signs in').user.role, 'member');
+      refused(await call(srv, 'GET', '/api/users', { cookie: old }), 403, null, 'and runs nothing');
+      // Back, to make what moving it again has to cut: a token that never ends, and a set-up agent's.
+      await srv.stop(); srv = await startServer(dir, { ...env, ADMIN_PASSWORD: 'admin-password-2' });
+      const back = await signIn(srv, 'admin', 'admin-password-2');
+      const as = (method, url, body) => call(srv, method, url, { cookie: back, body });
+      const mine = ok(await as('POST', '/api/users', { agent: true, displayName: 'Longer' }), 'its agent', 201).user.key;
+      const long = { token: ok(await as('POST', `/api/users/${mine}/token`, { expires: 'never' }), 'for good', 201).token };
+      const built = { token: ok(await as('POST', `/api/users/${maker}/token`, {}), 'the set-up agent\'s again', 201).token };
+      ok(await ag(built, 'GET', '/api/agent/me'), 'works');
+      await srv.stop(); srv = await startServer(dir, { ...env, ADMIN_LOGIN: 'mod', ADMIN_PASSWORD: 'mod-password-1' });
+      refused(await ag(built, 'GET', '/api/agent/me'), 401, INVALID, 'the set-up agent\'s token the old admin made ends');
+      ok(await ag(long, 'GET', '/api/agent/me'), 'its own agent goes on, as a member\'s');
+      const kept = JSON.parse(fs.readFileSync(path.join(dir, 'tokens.json'), 'utf8'));
+      const record = (kept.tokens || kept).find((t) => t.user === mine);
+      assert.equal(record.lifetime === 'never' && record.expiresAt === null, false, 'no longer for good');
+      assert.ok(Date.parse(record.expiresAt) <= Date.now() + 90 * 86400000, `at most 90 days: ${record.expiresAt}`);
     });
     await srv.stop();
   });
@@ -1613,6 +1632,7 @@ try {
     ok(await call(hosted, 'GET', '/api/agent/me', { host: 'acme', token: viceToken }), 'works');
     const [viceSetup, ownerSetup] = [await setupOf(viceAt), await setupOf(H.acme.owner)];
     ok(await call(hosted, 'DELETE', `/api/host/admins/${vice.key}`, { host: 'admin', cookie: chief }), 'taken away');
+    refused(await call(hosted, 'GET', '/api/me', { host: 'acme', cookie: viceAt }), 401, null, 'their session in an environment ends');
     refused(await call(hosted, 'GET', '/api/agent/me', { host: 'acme', token: viceToken }), 401, INVALID, 'ended');
     refused(await call(hosted, 'GET', '/api/agent/me', { host: 'acme', token: viceSetup }), 401, INVALID, 'the set-up agent\'s they made too');
     ok(await call(hosted, 'GET', '/api/agent/me', { host: 'acme', token: ownerSetup }), 'the owner\'s goes on');
@@ -1625,6 +1645,23 @@ try {
     await hosted.stop();
     hosted = await startServer(path.join(base, 'hosted'), { ...hostEnv, ADMIN_PASSWORD: 'host-password-2' });
     assert.deepEqual([await works(bossToken), await works(bossSetup), await works(secret), await works(keptSetup)], [401, 401, 200, 200], 'after a restart too');
+    // ADMIN_LOGIN moved (Thomas, 2026-12-31): the host admin it named before is none, anywhere.
+    const oldAt = await signIn(hosted, 'boss', 'host-password-2', 'acme');
+    const its = ok(await call(hosted, 'POST', '/api/users', { host: 'acme', cookie: oldAt, body: { agent: true } }), 'the old one\'s agent', 201).user.key;
+    const itsToken = ok(await call(hosted, 'POST', `/api/users/${its}/token`, { host: 'acme', cookie: oldAt, body: {} }), 'its token', 201).token;
+    const itsSetup = await setupOf(oldAt);
+    assert.deepEqual([await works(itsToken), await works(itsSetup)], [200, 200], 'both work');
+    await hosted.stop();
+    hosted = await startServer(path.join(base, 'hosted'), { ...hostEnv, ADMIN_LOGIN: 'head', ADMIN_PASSWORD: 'host-password-3' });
+    refused(await call(hosted, 'GET', '/api/me', { host: 'acme', cookie: oldAt }), 401, null, 'its session ends');
+    refused(await call(hosted, 'POST', '/api/login', { host: 'acme', body: { login: 'boss', password: 'host-password-2' } }), 401, null, 'it signs in no more');
+    assert.deepEqual([await works(itsToken), await works(itsSetup), await works(secret), await works(keptSetup)], [401, 401, 200, 200], 'its agents\' tokens end, nobody else\'s');
+    // Named again, it is back; what was ended stays ended.
+    await hosted.stop();
+    hosted = await startServer(path.join(base, 'hosted'), { ...hostEnv, ADMIN_PASSWORD: 'host-password-2' });
+    refused(await call(hosted, 'GET', '/api/me', { host: 'acme', cookie: oldAt }), 401, null, 'the old session');
+    await signIn(hosted, 'boss', 'host-password-2', 'acme');
+    assert.deepEqual([await works(itsToken), await works(itsSetup), await works(secret)], [401, 401, 200], 'the old tokens');
     await hosted.stop();
   });
 } catch (err) {

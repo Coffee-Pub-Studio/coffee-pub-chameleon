@@ -38,6 +38,7 @@ const copy = (name) => { const to = path.join(work, name.replace(/\.js$/, '.mjs'
 copy('template-choice.js');
 copy('action-bar.js');
 copy('layout-ids.js'); // primary-nav.js imports it
+copy('space-people.js'); // and this
 const { mayMakeSpace } = await import(pathToFileURL(copy('primary-nav.js')).href);
 const { addBody } = await import(pathToFileURL(copy('space-add.js')).href);
 

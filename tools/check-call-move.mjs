@@ -259,6 +259,30 @@ async function run(browser, S, size) {
       await tab.eval(`(document.dispatchEvent(new CustomEvent('app:open-agent-review', { detail: { space: '${other}', ask: '' }, cancelable: true })), 0)`);
       await h.asking('an agent\'s ask'); await h.press('Stay here'); await h.gone('an agent\'s ask'); await h.kept('an agent\'s ask');
     });
+    // #2267: the Dashboard is in the canvas's place, so a call In the workspace goes back to the column there, on it and off it.
+    if (size > 640) await guard('the Dashboard shows with the call In the workspace, on a call and after hanging up from Conference', async () => {
+      const press = (sel) => tab.eval(`(document.querySelector('${sel}').click(), 0)`);
+      const dashboard = async (what) => {
+        await press('[data-dashboard]'); await sleep(800);
+        const got = await tab.eval(`(() => { const d = document.getElementById('space-dashboard').getBoundingClientRect(); const c = document.getElementById('side-column'); return { dash: Math.round(d.width), column: Math.round(c.getBoundingClientRect().width), seen: Boolean(d.width && document.getElementById('space-dashboard').contains(document.elementFromPoint(d.left + d.width / 2, d.top + d.height / 2))), inWork: c.classList.contains('call-work') }; })()`);
+        h.check(got.seen && !got.inWork && got.dash > got.column, `${what}: the Dashboard is not what shows: ${JSON.stringify(got)}`);
+      };
+      await press('[data-layout-tab="travel"]'); await sleep(500);
+      await press('#call-more'); await tab.click('.host-menu [role="menuitem"]', 'Call position'); await tab.click('.host-menu button', 'In the workspace');
+      await waitForPage(tab, `document.getElementById('side-column').classList.contains('call-work')`, { what: 'the call In the workspace' });
+      await dashboard('on a call, from a workspace');
+      await press('[data-layout-tab="conference"]'); await sleep(500);
+      await dashboard('on a call, from Conference');
+      await press('[data-layout-tab="conference"]'); await sleep(500);
+      await press('#hangup'); await waitForPage(tab, `!${STATE}.on`, { what: 'the call to end' });
+      await dashboard('after hanging up on Conference');
+      await press('[data-layout-tab="travel"]');
+      await waitForPage(tab, `document.getElementById('side-column').classList.contains('call-work')`, { what: 'the call In the workspace again off the Dashboard' });
+      await tab.eval(`(Object.keys(localStorage).filter((k) => k.startsWith('app.column.')).forEach((k) => localStorage.removeItem(k)), 0)`);
+      await tab.close();
+      tab = await pageOn(browser, S, { size });
+      Object.assign(h, hands(tab, S, size, 'on a call')); h.home = (await h.state()).call;
+    });
     await guard('Leave the call, where Join on entry is on', async () => {
       await ask('Start a call there', 'before leaving'); await h.press('Leave the call'); await h.arrived(other, { on: false }, 'Leave the call');
       await h.again();

@@ -13,7 +13,8 @@
  *     module stylesheets, host.css and the UI_CSS string may lay a button out (margin, flex, position) and may set the role's
  *     custom properties (--b-*, --btn-h), nothing more;
  *   - the call's round buttons (.fbtn) are sized outside their base rule (a smaller one sets --action-btn-h), or stop being buttons of
- *     the call bar, or the chat form gets a Send button again, or the host draws a module action bar again.
+ *     the call bar, or the chat form gets a Send button again (its one button is the +, #2255, which never sends), or the host draws
+ *     a module action bar again.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -148,7 +149,11 @@ for (const r of rules(style)) {
 }
 const chatForm = /<form id="chat-form">[\s\S]*?<\/form>/.exec(space);
 if (!chatForm) fail('public/space.html: the chat form is missing');
-else if (/type="submit"|<button\b/.test(chatForm[0])) fail('public/space.html: the chat form must have no Send button (Enter sends)');
+else {
+  // The one button inside the form is the + at the box's left edge (Thomas, #2255), and it is not one that sends.
+  const others = (chatForm[0].match(/<button\b[^>]*>/g) || []).filter((b) => !(/\bid="chat-plus"/.test(b) && /\btype="button"/.test(b)));
+  if (others.length || /type="(submit|image)"/.test(chatForm[0])) fail('public/space.html: the chat form must have no Send button (Enter sends)');
+}
 const host = read('public/module-host.js');
 if (/drawModuleBar|quick-add-go|className = 'quick-add'/.test(host)) fail('public/module-host.js: the host draws a module action bar again; host.bar.set folds into the titlebar\'s "+"');
 if (!/async 'bar\.set'\(\{ items \}\) \{[\s\S]{0,1400}drawAddSlot\(\);/.test(host)) fail('public/module-host.js: host.bar.set must fold its buttons into the "+" (drawAddSlot)');

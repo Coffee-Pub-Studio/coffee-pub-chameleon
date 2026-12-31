@@ -2301,8 +2301,8 @@ const conferencePageWidth = () => columnEl.parentElement?.clientWidth || columnW
 // step 4), so its drag stops where the work area ends, never under the nav.
 const columnBound = () => conferencePageWidth();
 // Where the call shows now: 'top', 'bottom', 'left' or 'right' in the column (only open), 'workspace' in the canvas's area, or 'conference' on the Conference layout, where it fills the
-// page beside the chat (callPlaceIn).
-const callPlaceNow = () => callPlaceIn({ conference: conferenceShown(), collapsed: columnCollapsed(), position: columnPref.callPosition, columnWidth: columnWidthNow(), phone: phoneWidth(), away: ['window', 'float', 'share'].includes(callWhere()), area: callAreaWanted(), workWidth: conferencePageWidth() });
+// page beside the chat (callPlaceIn). Under the Dashboard the canvas's area is the Dashboard's, so the call is in the column (#2267).
+const callPlaceNow = () => callPlaceIn({ conference: conferenceShown(), collapsed: columnCollapsed(), position: columnPref.callPosition, columnWidth: columnWidthNow(), phone: phoneWidth(), away: ['window', 'float', 'share'].includes(callWhere()), area: callAreaWanted() && !dashShown, workWidth: conferencePageWidth() });
 // The call fills an area of its own now: the Conference layout, or In the workspace.
 const callFillsNow = () => callFillsArea(callPlaceNow());
 // The chat's width for a wanted one, where the call is now: the column's own; on the Conference layout held so the call
@@ -5167,14 +5167,14 @@ function hideDashboard({ draw = true } = {}) {
   sayWhere();
 }
 // The page follows: the canvas is not drawn under the Dashboard (style.css, .work.view-dashboard), a floating module waits beside it,
-// and the Conference layout gives way while the Dashboard shows (conferenceShown).
+// and the Conference layout gives way while the Dashboard shows (conferenceShown), as does the call In the workspace (callPlaceNow).
 function syncDashboardView() {
   document.body.classList.toggle('view-dashboard', dashShown);
   $('work')?.classList.toggle('view-dashboard', dashShown);
   canvas.showFloating(!dashShown);
   canvas.setCovered(dashShown);
   syncConferenceView();
-  if (!dashShown) applyLayout();
+  if (dashShown) syncColumn(); else applyLayout();
 }
 // A press on the Dashboard (space-dashboard-pieces.js's targets): an object opens in its module (openRef, as Today opens one), a door
 // or a ready group its module, an ask where it is answered (Set up's People here, as the bell's link says), Continue the last workspace,
