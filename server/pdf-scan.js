@@ -1,4 +1,4 @@
-// Whether a library PDF holds what makes it run, open something outside it, send something or carry files
+// Whether a library PDF holds what makes it run, open something outside it, send something or play something
 // (documentation/plans/plan-attachments-vault.md, decision 9, and Thomas's rule of 2026-10-30: links to web pages and
 // fillable forms are taken, scripts and launches are not). It runs in a worker (server/vault-scan.js), never on the
 // server's main thread, and it is linear: a forward pass over the file with a tokenizer, read in 1 MB windows (never
@@ -25,8 +25,10 @@
 //   match by chance.
 // - The end: %%EOF and startxref (or a trailer) in the last kilobyte, and at least one object.
 // - Whether it is encrypted (an /Encrypt name): its strings and streams can't be read, so it is not judged.
-// Answers null, { name, what } for what it holds, { refuse: 'damaged' } or { refuse: 'unchecked', why }. What it holds and
-// a damaged file are refused; a PDF it could not judge is kept as download only (decision 18; server/index.js). `why`
+// A file inside the PDF (HELD_NAMES) does not stop it (plan-vault-large-pdf.md, decision 2): the scan reads on to the end
+// and says so. The file inside is not judged, and the app never lists, opens or saves it.
+// Answers null, { holdsFiles: true } when nothing stops it and a file is inside, { name, what } for what it holds,
+// { refuse: 'damaged' } or { refuse: 'unchecked', why }. What it holds and a damaged file are refused; a PDF it could not judge is kept as download only (decision 18; server/index.js). `why`
 // (documentation/plans/plan-vault-large-pdf.md, The contract, 2) is 'password' (it is encrypted, wherever the scan
 // stopped), 'big' (over one of the scan's limits) or 'part' (a part it can't unpack or follow).
 'use strict';
@@ -35,10 +37,8 @@ const fs = require('fs');
 const zlib = require('zlib');
 
 // The names that make a PDF act, and what kind of thing each is, for the sentence. /URI and /AcroForm are not here: a
-// link's address is looked at instead, and a form that does not send itself anywhere or run a script is a form. A file
-// carried inside is found by the key that points at its bytes (/EF, in a file specification), by associated files
-// (/AF) and by a portfolio (/Collection), not only by /Type /EmbeddedFile, which a reader does not need (security QA
-// round 2, round 2).
+// link's address is looked at instead, and a form that does not send itself anywhere or run a script is a form. A
+// portfolio (/Collection) is refused: it is a PDF whose point is the files inside it.
 // Actions decided conservatively while Thomas was away (2026-11-03): reading a file in (/ImportData) opens one, a form
 // reset (/ResetForm) acts like a script, and media and 3D actions or annotations (/Rendition, /Movie, /Sound, /3D) carry
 // files of their own. Not refused: plain links (/URI with a web or email address), going to a page (/GoTo), named
@@ -47,9 +47,11 @@ const ACTIVE_NAMES = new Map([
   ['JavaScript', 'scripts'], ['JS', 'scripts'], ['AA', 'scripts'], ['XFA', 'scripts'], ['ResetForm', 'scripts'],
   ['Launch', 'opens'], ['GoToR', 'opens'], ['GoToE', 'opens'], ['ImportData', 'opens'],
   ['SubmitForm', 'sends'],
-  ['EmbeddedFile', 'files'], ['EmbeddedFiles', 'files'], ['RichMedia', 'files'], ['EF', 'files'], ['AF', 'files'], ['Collection', 'files'],
-  ['Rendition', 'files'], ['Movie', 'files'], ['Sound', 'files'], ['3D', 'files'],
+  ['RichMedia', 'files'], ['Collection', 'files'], ['Rendition', 'files'], ['Movie', 'files'], ['Sound', 'files'], ['3D', 'files'],
 ]);
+// The names that say a file is inside: the key that points at its bytes (/EF, in a file specification), associated files
+// (/AF) and the names a writer gives them, which a reader does not need.
+const HELD_NAMES = new Set(['EmbeddedFile', 'EmbeddedFiles', 'EF', 'AF']);
 
 // The budget. Past any of it the PDF is not checked, so it is kept as download only.
 const LIMITS = {
@@ -206,9 +208,16 @@ function webLink(bytes) {
   return a.startsWith('http://') || a.startsWith('https://') || a.startsWith('mailto:');
 }
 
+// What the name just read stops: { name, what }, or null. A file inside is only noted.
+function refusedName(ctx) {
+  if (T_VAL === null) return null;
+  if (HELD_NAMES.has(T_VAL)) ctx.holdsFiles = true;
+  return ACTIVE_NAMES.has(T_VAL) ? { name: T_VAL, what: ACTIVE_NAMES.get(T_VAL) } : null;
+}
+
 // Reads `b` (from `from` to `to`) as PDF syntax for names and links only: the inside of an object stream. Answers null
 // or { name, what }; throws Unchecked.
-function namesIn(b, from, to) {
+function namesIn(ctx, b, from, to) {
   let i = from;
   let link = false;
   for (;;) {
@@ -221,8 +230,9 @@ function namesIn(b, from, to) {
       if (kind === STR && !webLink(T_VAL)) return { name: 'URI', what: 'opens' };
       if (kind === INT) unchecked(); // a link's address held elsewhere, by reference
     }
-    if (kind === NAME && T_VAL !== null) {
-      if (ACTIVE_NAMES.has(T_VAL)) return { name: T_VAL, what: ACTIVE_NAMES.get(T_VAL) };
+    if (kind === NAME) {
+      const refused = refusedName(ctx);
+      if (refused) return refused;
       if (T_VAL === 'URI') link = true;
     }
   }
@@ -234,11 +244,12 @@ function namesIn(b, from, to) {
 // /URI that is not a web or email address, found this way is found (step 3, decision 18: what the scan positively finds
 // is refused, never kept as download only): null or { name, what }. A /URI whose address is held elsewhere, by
 // reference, can't be judged: Unchecked.
-function anyNameIn(b, from, to) {
+function anyNameIn(ctx, b, from, to) {
   for (let at = b.indexOf(0x2f, from); at >= 0 && at < to;) {
     lexName(b, at, to);
     const next = Math.max(T_END, at + 1);
-    if (T_VAL !== null && ACTIVE_NAMES.has(T_VAL)) return { name: T_VAL, what: ACTIVE_NAMES.get(T_VAL) };
+    const refused = refusedName(ctx);
+    if (refused) return refused;
     if (T_VAL === 'URI') {
       let kind = lex(b, next, to, true);
       while (kind === COMMENT) kind = lex(b, T_END, to, true);
@@ -752,7 +763,8 @@ function scanRange(ctx, from, to, depth) {
       if (kind === INT) unchecked();
     }
     if (kind === NAME) {
-      if (T_VAL !== null && ACTIVE_NAMES.has(T_VAL)) return { name: T_VAL, what: ACTIVE_NAMES.get(T_VAL) };
+      const refused = refusedName(ctx);
+      if (refused) return refused;
       if (T_VAL === 'URI') link = true;
       if (T_VAL === 'Encrypt') ctx.encrypted = true;
       if (level === 1 && topDict) {
@@ -879,11 +891,11 @@ function stream(ctx, b, base, i, entries, to, depth) {
     });
     count.out += d.length;
     if (count.out > LIMITS.allOut) tooBig();
-    const found = namesIn(d, 0, d.length);
+    const found = namesIn(ctx, d, 0, d.length);
     if (found) return { found };
     // A name that reading did not see as one (inside what it read as a string) is one a reader taking each object from
     // its own offset could: found as well.
-    const inString = anyNameIn(d, 0, d.length);
+    const inString = anyNameIn(ctx, d, 0, d.length);
     if (inString) return { found: inString };
   }
   return { resume };
@@ -915,7 +927,7 @@ function namesLock(ctx) {
 const LINK_FOUND = { name: 'URI', what: 'opens' };
 function run(src) {
   if (src.size < 8 || src.read(0, 5).latin1Slice(0, 5) !== '%PDF-') return { refuse: 'damaged' };
-  const ctx = { src, size: src.size, count: { objects: 0, streams: 0, decoded: 0, out: 0 }, wins: [], lengths: null, scratch: null, sawObj: false, encrypted: false, unreadableLink: false };
+  const ctx = { src, size: src.size, count: { objects: 0, streams: 0, decoded: 0, out: 0 }, wins: [], lengths: null, scratch: null, sawObj: false, encrypted: false, unreadableLink: false, holdsFiles: false };
   const tail = src.read(Math.max(0, src.size - 1024), 1024);
   const cutShort = tail.indexOf('%%EOF') < 0 || (tail.indexOf('startxref') < 0 && tail.indexOf(TRAILER) < 0);
   let found;
@@ -931,7 +943,7 @@ function run(src) {
   if (ctx.unreadableLink && !ctx.encrypted) return LINK_FOUND;
   if (!ctx.sawObj || cutShort) return { refuse: 'damaged' };
   if (ctx.encrypted) return { refuse: 'unchecked', why: 'password' };
-  return null;
+  return ctx.holdsFiles ? { holdsFiles: true } : null;
 }
 function answer(fn) {
   try {
@@ -942,7 +954,7 @@ function answer(fn) {
   }
 }
 
-// The scan of a whole PDF held in a Buffer: null, { name, what }, { refuse: 'damaged' } or
+// The scan of a whole PDF held in a Buffer: null, { holdsFiles: true }, { name, what }, { refuse: 'damaged' } or
 // { refuse: 'unchecked', why }.
 function pdfScan(b) {
   return answer(() => run(bufferSource(b)));

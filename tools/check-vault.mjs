@@ -413,9 +413,9 @@ const memoryLines = [];
   // PDF active content (server/pdf-scan.js): read token by token, and in every stream objects can be taken out of.
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-vault-pdf-'));
   const file = (bytes) => { const f = path.join(dir, `p${n}-${Math.random()}`); fs.writeFileSync(f, bytes); return f; };
-  const scan = async (bytes) => { const r = pdfScan(Buffer.from(bytes)); return r ? r.name || `refused:${r.refuse}` : null; };
+  const scan = async (bytes) => { const r = pdfScan(Buffer.from(bytes)); return r ? r.name || (r.holdsFiles === true && Object.keys(r).length === 1 ? 'holds' : `refused:${r.refuse}`) : null; };
   same(await scan(pdfOf()), null, 'a plain PDF passes');
-  for (const name of ['JavaScript', 'JS', 'Launch', 'EmbeddedFile', 'RichMedia', 'XFA', 'AA', 'SubmitForm', 'GoToR']) same(await scan(pdfOf(`/OpenAction << /S /${name} (x) >>`)), name, `/${name} is refused`);
+  for (const name of ['JavaScript', 'JS', 'Launch', 'Collection', 'RichMedia', 'XFA', 'AA', 'SubmitForm', 'GoToR']) same(await scan(pdfOf(`/OpenAction << /S /${name} (x) >>`)), name, `/${name} is refused`);
   // Links to web pages and fillable forms are taken (Thomas, 2026-10-30); a link to a program or a file is not.
   same(await scan(pdfOf(PDF_WEB_LINK)), null, 'a link to a web page, as LibreOffice writes one, passes');
   same(await scan(pdfOf(PDF_FORM)), null, 'a fillable form with no script passes');
@@ -440,7 +440,8 @@ const memoryLines = [];
   same(await scan(objStm('6 0 << /Type /Page /Contents 7 0 R >>')), null, 'a compressed object stream with nothing active passes');
   same(await scan(objStm('6 0 << /Type /Action /S /JavaScript /JS (app.alert(1)) >>')), 'JavaScript', 'JavaScript in a compressed object stream is found');
   same(await scan(objStm('6 0 << /S /Launch /F (calc.exe) >>', { eol: '\r\n' })), 'Launch', 'after a CRLF too');
-  same(await scan(objStm('6 0 << /Type /Filespec /EF << /F 7 0 R >> /EmbeddedFile 1 >>', { filter: '[/FlateDecode]' })), 'EF', 'and with the filter in an array (/EF, the key that points at a carried file, comes first)');
+  same(await scan(objStm('6 0 << /Type /Filespec /EF << /F 7 0 R >> /EmbeddedFile 1 >>', { filter: '[/FlateDecode]' })), 'holds', 'a file inside named in one (/EF) does not refuse it, and the scan says it is there');
+  same(await scan(objStm('6 0 << /Type /Filespec /EF << /F 7 0 R >> >> 7 0 << /S /Launch /F (x) >>', { filter: '[/FlateDecode]' })), 'Launch', 'and with the filter in an array, what comes after the file inside is still found');
   same(await scan(objStm(`6 0 ${'x'.repeat(2 * 1024 * 1024)} /J#53 1`)), 'JS', 'deep in a large one, escaped');
   const hidden = (dict) => Buffer.concat([Buffer.from(`%PDF-1.7\n1 0 obj << /Type /Catalog /Pages 2 0 R /OpenAction 4 0 R >> endobj\n6 0 obj\n<< ${dict} >>\nstream\n`, 'latin1'), zlib.deflateSync(Buffer.from('4 0 << /S /JavaScript /JS (app.alert\\(1\\)) >>', 'latin1')), Buffer.from('\nendstream\nendobj\nstartxref\n9\n%%EOF\n', 'latin1')]);
   same(await scan(hidden('/Type /ObjStm /N 1 /First 4 /Filter /FlateDecode /Xobj 1')), 'JavaScript', 'with a later key named like "obj" (/Xobj)');
@@ -518,11 +519,34 @@ const memoryLines = [];
     same(await scan(pdfOf('% 7 0 obj << /S /JavaScript >>\n')), 'JavaScript', 'and inside a comment');
     same(await scan(pdfOf('/Title (Chapter 1 0 obj a word) % 2 0 obj said here\n')), null, 'an object start with nothing active there passes');
   }
-  // Files carried inside (security QA round 2, round 2): the key that points at the bytes, associated files, portfolios.
-  same(await scan(pdfOf('/Annots [<< /Type /Annot /Subtype /FileAttachment /FS << /Type /Filespec /F (run.bat) /EF << /F 5 0 R >> >> >>]')), 'EF', 'a FileAttachment whose stream has no /Type /EmbeddedFile is refused by its /EF');
-  same(await scan(pdfOf('/AF [4 0 R]')), 'AF', 'associated files (/AF) are refused');
-  same(await scan(pdfOf('/Collection << /View /D >>')), 'Collection', 'and a portfolio');
-  same(['EF', 'AF', 'Collection'].map((k) => ACTIVE_NAMES.get(k)), ['files', 'files', 'files'], 'each as files of its own');
+  // A file inside (plan-vault-large-pdf.md, decision 2) no longer refuses a PDF: the scan reads on to the end, says it is
+  // there, and refuses everything it refused before. A portfolio is still refused.
+  {
+    const FILE = '/Names << /EmbeddedFiles << /Names [(report.html) 4 0 R] >> >>';
+    // A PDF with an 8 KB report inside it, as Acrobat leaves one behind; `extra` goes in its catalog, `after` behind the file.
+    const report = zlib.deflateSync(Buffer.from('<html><script>alert(1)</script> /JavaScript /Launch</html>'.repeat(140)));
+    const holding = ({ extra = '', after = '', inner = report } = {}) => Buffer.concat([
+      Buffer.from(`%PDF-1.7\n1 0 obj << /Type /Catalog /Pages 2 0 R ${FILE} ${extra} >> endobj\n4 0 obj << /Type /Filespec /F (report.html) /EF << /F 5 0 R >> >> endobj\n5 0 obj << /Type /EmbeddedFile /Filter /FlateDecode /Length ${inner.length} >> stream\n`, 'latin1'),
+      inner, Buffer.from(`\nendstream endobj\n${after}\ntrailer << /Root 1 0 R >>\n%%EOF\n`, 'latin1')]);
+    same([pdfScan(holding()), pdfScanFile(file(holding()))], [{ holdsFiles: true }, { holdsFiles: true }], 'a PDF with a file inside passes, and says so; the packed file inside is not judged');
+    for (const [label, body] of [['/EmbeddedFiles', FILE], ['/EmbeddedFile', '/X << /Type /EmbeddedFile >>'], ['/EF', '/Annots [<< /Type /Annot /Subtype /FileAttachment /FS << /Type /Filespec /F (run.bat) /EF << /F 5 0 R >> >> >>]'], ['/AF', '/AF [4 0 R]'], ['/E#46, an escaped one', '/X << /E#46 << /F 5 0 R >> >>']]) {
+      same(pdfScan(pdfOf(body)), { holdsFiles: true }, `${label} alone: passes, with a file inside`);
+      // What is refused stays refused, before the file inside and after it.
+      for (const [name, bad] of [['JavaScript', '/OpenAction << /S /JavaScript >>'], ['JS', '/X << /JS (x) >>'], ['Launch', '/OpenAction << /S /Launch /F (calc) >>'], ['SubmitForm', '/X << /S /SubmitForm >>'], ['URI', '/X << /S /URI /URI (file:///etc/passwd) >>'], ['GoToE', '/X << /S /GoToE /T << /R /C >> >>'], ['GoToR', '/X << /S /GoToR >>'], ['Collection', '/Collection << /View /D >>'], ['RichMedia', '/X << /Subtype /RichMedia >>'], ['Movie', '/X << /Subtype /Movie >>'], ['Sound', '/X << /Subtype /Sound >>'], ['Rendition', '/X << /S /Rendition >>'], ['3D', '/X << /Subtype /3D >>']]) {
+        same([pdfScan(pdfOf(`${body} ${bad}`)).name, pdfScan(pdfOf(`${bad} ${body}`)).name], [name, name], `${label} with /${name}: refused`);
+      }
+    }
+    same(await scan(holding({ after: '6 0 obj << /S /Launch /F (calc) >> endobj' })), 'Launch', 'the scan reads on past the file inside to the end');
+    same(await scan(holding({ inner: Buffer.from('%PDF-1.4\n1 0 obj << /S /JavaScript >> endobj', 'latin1') })), 'JavaScript', 'bytes of an unpacked file inside that a reader could take as this PDF\'s own object are still read');
+    same(await scan(Buffer.concat([holding(), Buffer.alloc(2048, 0x20)])), 'refused:damaged', 'and a damaged one is still damaged');
+    same(await scan(objStm('6 0 << /EF 1 >>', { filter: '/DCTDecode' })), 'refused:unchecked', 'one it can\'t judge is download only, and does not say it holds files');
+    same(['EF', 'AF', 'EmbeddedFile', 'EmbeddedFiles', 'Collection'].map((k) => ACTIVE_NAMES.get(k)), [undefined, undefined, undefined, undefined, 'files'], 'a portfolio is files of its own; a file inside is not refused');
+    same(await createScanner({ seconds: 10 }).scan({ file: file(holding()), type: 'application/pdf' }), { ok: true, holdsFiles: true }, 'the worker passes it on');
+    // The viewer never lists, opens or saves the file inside: it asks pdf.js for none and draws only links.
+    const viewer = fs.readFileSync(path.join(ROOT, 'public', 'sdk', 'pdf-viewer.mjs'), 'utf8');
+    ok(!/getAttachment|\.attachment|FileAttachment|\.content\b|saveDocument|createObjectURL|\.download\b/.test(viewer), 'the viewer never asks for a file inside a PDF');
+    ok(/if \(a\.subtype !== 'Link' /.test(viewer), 'and of what lies on a page it makes only links pressable');
+  }
   // Every action that runs, opens, sends, carries or plays something is refused (decided conservatively, 2026-11-03);
   // going to a page and named actions are not.
   for (const [action, what] of [['JavaScript', 'scripts'], ['ResetForm', 'scripts'], ['SubmitForm', 'sends'], ['ImportData', 'opens'], ['Launch', 'opens'], ['GoToR', 'opens'], ['GoToE', 'opens'], ['Rendition', 'files'], ['Movie', 'files'], ['Sound', 'files'], ['RichMedia', 'files'], ['3D', 'files']]) {
@@ -538,7 +562,7 @@ const memoryLines = [];
     const encrypted = (body = '') => Buffer.from(pdfOf(body).toString('latin1').replace('trailer << /Root 1 0 R >>', 'trailer << /Root 1 0 R /Encrypt 9 0 R /ID [<00> <00>] >>'), 'latin1');
     same(await scan(encrypted()), 'refused:unchecked', 'an encrypted PDF is not judged');
     same(await scan(encrypted('/OpenAction << /S /JavaScript /JS <a1b2c3> >>')), 'JavaScript', 'a script in an encrypted PDF is still found');
-    same(await scan(encrypted('/Names << /EmbeddedFiles 9 0 R >>')), 'EmbeddedFiles', 'and a file in it');
+    same(await scan(encrypted('/Names << /EmbeddedFiles 9 0 R >>')), 'refused:unchecked', 'a file in it does not refuse it');
     same(await scan(encrypted('/OpenAction << /S /URI /URI (javascript:alert\\(1\\)) >>')), 'URI', 'and a link that is readable text and not a web address');
     same(await scan(encrypted('/OpenAction << /S /URI /URI <9f3a01c7e2> >>')), 'refused:unchecked', 'a link that is not readable text, as encrypted strings are: not judged');
     same(await scan(pdfOf('/OpenAction << /S /URI /URI <9f3a01c7e2> >>')), 'URI', 'the same link in a PDF that is not encrypted is refused');
@@ -1032,7 +1056,7 @@ try {
     ['a PDF that launches', 'evil.pdf', pdfOf('/OpenAction << /S /Launch /F (calc.exe) >>'), 'application/pdf', 400, /^That PDF holds links that open programs or files, so it can't be added\.$/],
     ['a PDF that sends its form', 'form.pdf', pdfOf(`${PDF_FORM} /OpenAction << /S /SubmitForm /F (https://example.com) >>`), 'application/pdf', 400, /^That PDF holds a form that sends what is typed in it, so it can't be added\.$/],
     ['a PDF that links to a program', 'run.pdf', pdfOf('/OpenAction << /S /URI /URI (file:///C:/calc.exe) >>'), 'application/pdf', 400, /^That PDF holds links that open programs or files, so it can't be added\.$/],
-    ['a PDF with a file in it', 'carry.pdf', pdfOf('/Names << /EmbeddedFiles 9 0 R >>'), 'application/pdf', 400, /^That PDF holds files of its own, so it can't be added\.$/],
+    ['a portfolio', 'carry.pdf', pdfOf('/Collection << /View /D >>'), 'application/pdf', 400, /^That PDF holds files of its own, so it can't be added\.$/],
     ['a PDF with JavaScript in an object stream', 'hidden.pdf', objStm('6 0 << /S /JavaScript /JS (app.alert(1)) >>'), 'application/pdf', 400, /^That PDF holds scripts, so it can't be added\.$/],
     ['a PDF that is cut short', 'cut.pdf', pdfOf().subarray(0, 40), 'application/pdf', 400, /^That PDF is damaged or cut short\.$/],
     ['a PDF with a script in an object stream\'s string', 'hidden2.pdf', objStm('6 0 (a) (see /JS here)'), 'application/pdf', 400, /^That PDF holds scripts, so it can't be added\.$/],
@@ -1097,6 +1121,18 @@ try {
     await json('PATCH', '/api/roles/member', admin, { 'module.shelf.download': true });
     same((await send(A, 'GET', fileUrl(added[0]), { cookie: people.lou.token })).json?.error, 'There is no such file.', 'someone outside the space reads only "There is no such file.", not the note');
     for (const f of added) same((await send(A, 'DELETE', `/api/modules/shelf/library/${f.id}?space=${trip.id}`, { cookie: people.kit.token })).status, 200, `${f.name} is removed again`);
+  }
+  // A PDF with a file inside (plan-vault-large-pdf.md, The contract, 6): kept, opens, and `holdsFiles: true` on its record
+  // and in the list; never on a file that holds none.
+  {
+    const holding = await add('kit', 'holding.pdf', pdfOf('/AF [4 0 R]'), { type: 'application/pdf' });
+    const plain = await add('kit', 'plain.pdf', pdfOf('/X 1'), { type: 'application/pdf' });
+    same([holding.status, holding.json?.file?.holdsFiles, holding.json?.file?.viewable, holding.json?.file?.uncheckedWhy], [201, true, undefined, undefined], `a PDF with a file inside is kept and opens: ${holding.text}`);
+    same([plain.status, 'holdsFiles' in (plain.json?.file || {})], [201, false], 'and one without says nothing');
+    same(JSON.parse(fs.readFileSync(path.join(A.dataDir, 'modules', 'shelf', 'library', `space-${trip.id}.json`), 'utf8'))[holding.json.file.id].holdsFiles, true, 'so does its record');
+    same((await send(A, 'GET', lib(), { cookie: people.sam.token })).json.files.filter((f) => 'holdsFiles' in f).map((f) => [f.id, f.holdsFiles]), [[holding.json.file.id, true]], 'and the list, on that file only');
+    same((await send(A, 'GET', `/api/modules/shelf/library/${holding.json.file.id}/content?space=${trip.id}`, { cookie: people.sam.token })).status, 200, 'its bytes are sent to the viewer');
+    for (const f of [holding, plain]) same((await send(A, 'DELETE', `/api/modules/shelf/library/${f.json.file.id}?space=${trip.id}`, { cookie: people.kit.token })).status, 200, 'it is removed again');
   }
   same((await add('rae', '', pdfOf())).json?.error, 'Name the file in ?name=.', 'no name: 400');
   same((await add('rae', 'empty.pdf', Buffer.alloc(0))).status, 400, 'an empty body: 400');

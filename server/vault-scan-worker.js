@@ -3,6 +3,7 @@
 // a small picture), which answers { ok: true, clean: { type, bytes, taken, camera, hasPosition, position }, pixels } or
 // { refuse: { code: 'picture', message } }. For a file it answers (postMessage) one of:
 //   { ok: true }                                         nothing stops the file
+//   { ok: true, holdsFiles: true }                       nothing stops the PDF, and it has files inside it
 //   { ok: true, size, sha256, taken, camera }            a picture, checked and cleaned into <file>.clean
 //   { refuse: { code } }                                 'picture-damaged', 'picture-large', 'kind', 'damaged',
 //                                                        'pdf-damaged'
@@ -48,6 +49,7 @@ function check({ file, type, keepPosition, picture, allowed }) {
   if (type === 'application/pdf') {
     const r = pdfScanFile(file); // read a window at a time, never the whole file at once
     if (!r) return { ok: true };
+    if (r.holdsFiles === true) return { ok: true, holdsFiles: true };
     if (r.refuse) return { refuse: r.refuse === 'damaged' ? { code: 'pdf-damaged' } : { code: 'pdf-unchecked', why: r.why } };
     return { refuse: { code: 'pdf-active', name: r.name, what: r.what } };
   }

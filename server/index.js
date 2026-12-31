@@ -15361,9 +15361,10 @@ function shareMakerHolds(userKey, spaceId, moduleId, keys) {
 }
 const fileRef = (ctx, fid) => ({ module: ctx.manifest.id, kind: 'file', id: fid, scope: 'space', space: ctx.spaceId });
 // `viewable: false`, with `uncheckedWhy`, only on a PDF kept as download only (decision 18): the app never opens it, only
-// downloads it.
+// downloads it. `holdsFiles: true` only on a PDF that opens and has files inside it, which the app never lists, opens or
+// saves (documentation/plans/plan-vault-large-pdf.md, The contract, 6).
 // `visibility` and `people` only for someone who may change them (fileManageable): nobody else learns who else sees a file.
-const fileView = (ctx, r, present = null) => ({ id: r.id, name: r.name, type: r.type, group: r.group, size: r.size, by: r.by, at: r.at, ...(r.taken ? { taken: r.taken } : {}), hasThumb: Boolean(r.thumb), uses: moduleLinks.to(fileRef(ctx, r.id)).length, ...downloadOnly(r), ...((present ? !present.has(`${r.id}.bin`) : vault.isMissing(ctx.spaceId, r.id)) ? { missing: true } : {}), ...(fileManageable(ctx.who, r) ? { visibility: visibilityOf(r), ...(visibilityOf(r) === 'people' ? { people: [...(r.people || [])] } : {}) } : {}) });
+const fileView = (ctx, r, present = null) => ({ id: r.id, name: r.name, type: r.type, group: r.group, size: r.size, by: r.by, at: r.at, ...(r.taken ? { taken: r.taken } : {}), hasThumb: Boolean(r.thumb), uses: moduleLinks.to(fileRef(ctx, r.id)).length, ...downloadOnly(r), ...(r.holdsFiles ? { holdsFiles: true } : {}), ...((present ? !present.has(`${r.id}.bin`) : vault.isMissing(ctx.spaceId, r.id)) ? { missing: true } : {}), ...(fileManageable(ctx.who, r) ? { visibility: visibilityOf(r), ...(visibilityOf(r) === 'people' ? { people: [...(r.people || [])] } : {}) } : {}) });
 // The owner's lower quotas, when the module declares them as `number` settings for the environment: spaceMaxGb and
 // personMaxGb, in GB; 0 or unset leaves the server's.
 function libraryQuotas(manifest) {
@@ -15649,6 +15650,7 @@ app.post('/api/modules/:id/library', async (req, res) => {
     if (got.failed) { dropPart(); console.error(`A library upload could not be written: ${got.failed}`); return refuse(500, LIBRARY_NOT_SAVED); }
     const group = vaultTypes.TYPES[type].group;
     let kept = { size: got.size, sha256: got.sha256, taken: null, camera: '' };
+    let holdsFiles = false; // a PDF that opens, with files inside it
     let unjudged = null; // the check's answer about a PDF it could not judge: { why, ms, reason? }
     // The whole file's check, in a worker (server/vault-scan.js): the main thread only waits for it.
     if (group === 'image' || type === 'application/pdf' || vaultTypes.STRUCTURED.includes(type)) {
@@ -15664,6 +15666,7 @@ app.post('/api/modules/:id/library', async (req, res) => {
         if (checked.refuse.code === 'unsafe') console.error(`A library file could not be checked: ${checked.refuse.reason}`);
         return refuse(400, scanSentence(checked.refuse, type));
       }
+      holdsFiles = checked.holdsFiles === true;
       if (group === 'image') {
         try {
           await fs.promises.rename(`${part}.clean`, part);
@@ -15680,7 +15683,7 @@ app.post('/api/modules/:id/library', async (req, res) => {
     // (Thomas, 2026-10-30: that overshoot is accepted).
     const fullNow = vaultFullOnDisk(ctx, keys, kept.size);
     if (fullNow) { dropPart(); return refuse(413, fullNow.error); }
-    const record = { id: vault.newId(), name: nameForType(name, vaultTypes.TYPES[type].exts), type, group, size: kept.size, sha256: kept.sha256, by: ctx.by, at: new Date().toISOString(), ...(kept.taken ? { taken: kept.taken } : {}), ...(kept.camera ? { camera: kept.camera } : {}), ...(unjudged ? { viewable: false, uncheckedWhy: unjudged.why } : {}), thumb: null, ...(sight.visibility !== 'everyone' ? { visibility: sight.visibility } : {}), ...(sight.visibility === 'people' ? { people: sight.people } : {}) };
+    const record = { id: vault.newId(), name: nameForType(name, vaultTypes.TYPES[type].exts), type, group, size: kept.size, sha256: kept.sha256, by: ctx.by, at: new Date().toISOString(), ...(kept.taken ? { taken: kept.taken } : {}), ...(kept.camera ? { camera: kept.camera } : {}), ...(unjudged ? { viewable: false, uncheckedWhy: unjudged.why } : {}), ...(holdsFiles ? { holdsFiles: true } : {}), thumb: null, ...(sight.visibility !== 'everyone' ? { visibility: sight.visibility } : {}), ...(sight.visibility === 'people' ? { people: sight.people } : {}) };
     if (flight.stopped) { dropPart(); return refuse(404, removedWhileArriving); }
     try {
       vault.commit(ctx.manifest.id, ctx.spaceId, part, record);
