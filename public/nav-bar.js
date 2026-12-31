@@ -13,9 +13,9 @@
 // icon where the space bar is the phone's tab bar: Rejoin call's "Rejoin"), `activeLabel` (what a toggle's entry in the
 // "..." reads while it is on: Pop out's "Pop it back in"),
 // `element` (an element the registry places and orders but does not draw: the snap slider, the clock, your picture),
-// `labelled` (drawn as a small text button with its icon, not an icon alone) and `activeIcon`
+// `labelled` (drawn as a small text button with its icon, not an icon alone: Pull participants back) and `activeIcon`
 // (the icon a toggle shows while it is on: full screen's compress), and `workspace` (a tool of the Workspace's toolbar:
-// Layout, Full screen, Pop out and every module tool. It lives in whichever bar the
+// Layout, Full screen, Pop out, Pull participants back and every module tool. It lives in whichever bar the
 // page names with setWorkspace(): the top bar wider than a phone, where it sits nearest the middle (last in the left zone,
 // first in the right) and folds into the top bar's own "..."; the space bar where that is the phone's tab bar. 'only'
 // shows while the page's setWorkspace({ shown }) says so (the space page: not in an aside), 'every' always). A tool of either
@@ -301,7 +301,7 @@ export function tabBarZones(byZone) {
 
 // The top bar wider than a phone (plan-one-bar.md, step 7, Thomas 2026-10-13: the space bar's controls in the top bar):
 // the Workspace's tools (`workspace`, and the bar's own "...", which folds them) sit nearest the middle of the bar,
-// after the bar's own in the left zone and before them in the right (a module's tools and the
+// after the bar's own in the left zone and before them in the right (Pull participants back, a module's tools and the
 // "..." before Layout, the bell and your picture). Each a run of its own, so a module's orders never interleave with
 // the bar's; a divider separates two runs when both show something. A Workspace tool may name a `place` in the right
 // zone instead (Thomas, 2026-10-13, the one bar's feedback): 'own' puts it among the bar's own tools, by its group and
@@ -551,7 +551,7 @@ function place(container, list) {
 // (#topbar-more) after the Workspace's tools, before Layout, the bell and your picture, and in the top bar only the
 // Workspace's tools (`workspace`) fold: the bar's own never do. Which fold first is by band, each band from its
 // end: the secondary tools (Pop out, then Full screen), then a module's own, then the core ones (the snap switch with
-// its grid slider, then Dock all), then the utility ones (Rejoin call). Leave (the last
+// its grid slider, then Dock all), then the utility ones (Rejoin call, then Pull participants back). Leave (the last
 // band) never folds, a tool that says `fold: false` never does, and nothing in the left zone does: a tool there that can
 // shrink (`fit`: Online, the layout tabs) gives way first, before anything here folds. An `element` tool with no
 // click of its own (the grid slider) folds with the tool before it, the one it belongs to. On a phone the space bar is the
