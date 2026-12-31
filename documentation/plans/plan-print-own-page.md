@@ -6,7 +6,7 @@ builders: experience-design builds the print flow in `public/sdk/host.js`, `publ
 `Content-Security-Policy` in `server/index.js` and writes the check in `tools/`; each module's own agent (Invoices
 first) makes its own print page use what this opens up; content-manager documents once Thomas calls for it.
 
-**Status:** decided 2026-12-11; nothing built yet. From GitHub #1657 ("Print cuts a module off; rows sliced across page
+**Status:** decided 2026-12-11. Steps 1 to 3 are built (status corrected 2026-12-31 by content-manager from the code on `main`; decisions unchanged): the page-mode `@page` and the frame printing its own page (`print.begin` and `print.end` in `public/sdk/host.js`, `allow-modals` in `public/module-host.js`, `tools/check-module-print.mjs`) and Invoices' page breaks (`modules/invoices/src/invoices.css`). Not shown done: step 4 (the other modules' print check) and step 5 (documentation). From GitHub #1657 ("Print cuts a module off; rows sliced across page
 breaks; blank trailing pages"). Thomas reported that Documents prints cut "mid-sentence, with the top half on one page
 and the bottom half on the next", and Invoices stopped after the "Billed to" label. PR #1658 (merged) fixed the
 150 px frame and the space page that printed only its first sheet. Two things stay open on #1657: a row cut across a

@@ -4,7 +4,7 @@
 `tools/`); experience-design builds the Roles grid's new columns and the change to the agent's page; quality-assurance
 reads the server half as a security change; content-manager documents.
 
-**Status:** approved, 2026-11-20. Nothing is built. Thomas, 2026-11-20: the Roles matrix gets an Agent column, "a far more
+**Status:** approved, 2026-11-20. Built (status corrected 2026-12-31 by content-manager from the code on `main`; decisions unchanged): steps 1 to 3, the route list with `needs` (`server/agent-routes.js`) and the Agent column and the set-up agent's column in the Roles grid (`public/admin.js`, `tools/check-agent-matrix.mjs`); [architecture-agent-access](../architecture/architecture-agent-access.md) describes the Agent column, and the rest of step 4 was not checked. Thomas, 2026-11-20: the Roles matrix gets an Agent column, "a far more
 transparent way to see access rights", and he asked: "Is there any way the matrix could drive the fixed list? Would
 that be better?" This plan answers that. He then answered the four open questions by clickable options and said "take
 the leans", so each is recorded below as a decision. Thomas names the kind of build. It changes decisions 4, 13 and 17 of

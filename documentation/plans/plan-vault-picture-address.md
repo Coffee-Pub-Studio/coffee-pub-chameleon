@@ -7,7 +7,7 @@ documents it. The Documents module agent then uses it in Documents, which is its
 
 **Status:** decided by Thomas, 2026-12-07: option C (the host fetches, the module gets a `blob:` address) and a link
 first (decisions 1 to 3). The guest difference and the other points were taken on the planner's leans as small choices.
-Ready to build when Thomas says go and names the build kind. Nothing built. GitHub #1600 ("Core: Show a picked Vault picture in
+Steps 1 and 2 are built (status corrected 2026-12-31 by content-manager from the code on `main`; the decisions are unchanged): a file's summary carries `hasThumb` and `linked` (`server/index.js`), and `host.files.src` is in the SDK and the module host (`public/sdk/host.js`, `public/module-host.js`, `tools/check-sdk-file-src.mjs`; GitHub #1618, closed). Step 3, the documentation in api-module-sdk, is not there yet, and Documents' own Vault pick is outside this plan. GitHub #1600 ("Core: Show a picked Vault picture in
 another module"), filed by the Documents module agent; Thomas "said this is likely core". The need, in the issue's words:
 "A core call for any module that consumes `vault:file` ... that resolves an address an `<img>` can load for a picked
 picture, for the signed-in person only, honouring who may see the file ... It should work in a page and in a sandboxed

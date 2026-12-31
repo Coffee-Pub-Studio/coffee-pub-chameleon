@@ -6,8 +6,8 @@ security); experience-design builds the approval page and the agent page changes
 half as a security change; content-manager documents.
 
 **Status:** approved, 2026-11-21. Thomas, 2026-11-21, answered by clickable options: "Yes, take the leans on all eight
-questions" (the eight decisions below), and chose a try build for the sign-in server. Nothing else is decided. Not
-built. The request came from Thomas, 2026-11-21, after setting up the Codex app (a form with the address, "Bearer token
+questions" (the eight decisions below), and chose a try build for the sign-in server. Nothing else is decided. Built
+(status corrected 2026-12-31 by content-manager from the code on `main`; decisions unchanged): steps 1 and 2, `server/oauth.js`, `public/connect-app.js` and their checks `tools/check-oauth.mjs` and `tools/check-oauth-page.mjs`. Not shown done: step 3 (Thomas's live trial with the apps) and step 4 (the documentation; [userguide-connecting-claude](../userguides/userguide-connecting-claude.md) still says OAuth sign-in is not built). The request came from Thomas, 2026-11-21, after setting up the Codex app (a form with the address, "Bearer token
 env var" and Headers) and ChatGPT: a pasted token is too hard for most users ("the variable route will not work for most
 users"; earlier, "this is going to be too hard for users"). ChatGPT's own custom servers (Settings, Plugins) offer
 sign-in or none, and no token header as far as he knows (unverified). This reopens
