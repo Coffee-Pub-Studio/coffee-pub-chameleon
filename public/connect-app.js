@@ -5,6 +5,7 @@
 import { loadBranding, api, word } from '/brand.js';
 import { sameSiteNext } from '/next-address.js';
 import { showsAsText } from '/agent-name.js';
+import { heldSentence } from '/agents-on.js';
 
 const $ = (id) => document.getElementById(id);
 const LIFETIME_LABELS = { '30d': '30 days', '60d': '60 days', '90d': '90 days', '1y': '1 year', never: 'Never expires' };
@@ -128,6 +129,7 @@ async function load() {
   const env = view.environment;
   if (!view.mayApprove) { plainState(`Connect ${view.app.name}`, `${word('guest', { many: true, cap: true })} can't connect an app to ${env}.`, true); return; }
   if (!view.agentsOn) { plainState(`Connect ${view.app.name}`, `Agents are off for ${env}. ${word('owner', { a: true, cap: true })} can turn them on in Manage, Users.`, true); return; }
+  if (me.agentsOff === true) { plainState(`Connect ${view.app.name}`, heldSentence(word), true); return; } // an owner's Off holds this person
   drawForm(view);
 }
 

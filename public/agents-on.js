@@ -1,17 +1,19 @@
 // Whether agents can work in this environment, as far as this person's page can tell: what shows Profile > Connections and the
 // agents part of a space's Set up. Both switches count: the server's AGENT_TOKENS and the environment's own Agents switch.
 //
-// An owner and the admin read both (GET /api/settings). Nobody else is told of the environment's own switch, so for them this is
-// the server's half: the sign-in server's public description is there only while AGENT_TOKENS is on. With only the environment's
-// switch off they see the page, and the server's own sentence says why when they try to add one.
-export async function agentsOn(api, owner) {
+// GET /api/me says it to everyone signed in: `agentsOn` is true while the server's AGENT_TOKENS and the environment's own Agents
+// switch are both on.
+export async function agentsOn(api) {
   try {
-    if (owner) {
-      const { settings } = await api('GET', '/api/settings');
-      return settings.agentTokens === true && settings.agents === true;
-    }
-    return (await fetch('/.well-known/oauth-protected-resource', { cache: 'no-store' })).ok;
+    return (await api('GET', '/api/me')).agentsOn === true;
   } catch {
     return false;
   }
 }
+
+// What a person whose agents an owner turned off reads where they would make or connect one (plan-agent-owners.md, decision 22): the
+// same sentence the server answers with (409). `word` is brand.js's.
+export const heldSentence = (word) => `${word('owner', { a: true, cap: true })} turned off an agent of yours. Only ${word('owner', { many: true })} and the admin can let you connect one again.`;
+
+// The cap, said before the attempt (GET /api/me's agentsPerPerson): "You can have 3 agents." / "You can have 1 agent."
+export const capSentence = (n) => (Number.isInteger(n) && n > 0 ? `You can have ${n} ${n === 1 ? 'agent' : 'agents'}.` : '');

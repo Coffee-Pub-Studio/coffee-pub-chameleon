@@ -17,7 +17,7 @@
 //             phase chip's sheet is its own surface and still saves as it is set there
 //   layout    "Layout": Tabs in the bar (each workspace's pin, pinned or not, and its order; the first one shown opens
 //             first), Shared workspaces, and for a moderator the open and close switch (an owner's is in Who can enter) and
-//             Let agents work here (an owner's is on People, with who works here, which a moderator is not told)
+//             Let agents work here (an owner's is on People; both see who works here)
 //   tags      "Tags": the space's shared tags (each change at once, so the bar hides here while nothing waits for Save)
 //   ai        "AI": Use AI in this space and What AI may see (an owner's, while AI Assistant is on and set up)
 //   The Modules group (plan-settings-cleanup.md, decision 1 and step 2): one place per module that has settings here, named
@@ -681,7 +681,7 @@ export function createSpaceSetup(deps) {
   // Agents in this space (plan-agent-owners.md, step 6): Let agents work here (stored as agentsOff, shown inverted; saved with Save)
   // and, for an owner, the ordinary agents that work here, each with Take off (at once). Hidden until agents are known to be on here.
   const agentsGroupHtml = () => groupHtml('agents', `Agents in this ${esc(spaceWord())}`, `${switchRow('setup-agents-on', 'Let agents work here', "Off stops every agent here; they keep their places.")}
-        ${state.owner ? '<div id="setup-agents"></div><p class="setup-links-status" id="setup-agents-status" role="status" aria-live="polite"></p>' : ''}
+        <div id="setup-agents"></div><p class="setup-links-status" id="setup-agents-status" role="status" aria-live="polite"></p>
         ${hintHtml('People add their own agents, from their Profile.')}`, { hidden: true });
 
   // People: the members, Agents in this space, Who can enter, Waiting to come in (an owner's), what guests see, and the links (actions, at once).
@@ -1436,13 +1436,15 @@ export function createSpaceSetup(deps) {
     const on = q('#setup-agents-on');
     if (!on) return;
     on.checked = !state.draft.agentsOff;
-    const here = (state.users || []).filter((u) => isOwnedAgent(u) && state.before.members.includes(u.key));
+    // An owner's list is worked out from the accounts and the members; a moderator is told who works here by the space (`agents`).
+    const known = state.owner ? state.users : state.spaceAgents;
+    const here = state.owner ? (state.users || []).filter((u) => isOwnedAgent(u) && state.before.members.includes(u.key)) : state.spaceAgents || [];
     // Not offered where agents are off, unless there is something here to see or undo.
     q('[data-section="agents"]').hidden = !(state.agentsOn || here.length || state.before.agentsOff);
     const box = q('#setup-agents');
     if (!box) return;
     const make = (tag, cls, words) => { const n = doc.createElement(tag); if (cls) n.className = cls; if (words !== undefined) n.textContent = words; return n; };
-    if (!here.length) { box.replaceChildren(make('p', 'sdk-empty-line', state.users ? 'No agents work here.' : 'Loading\u2026')); return; }
+    if (!here.length) { box.replaceChildren(make('p', 'sdk-empty-line', known ? 'No agents work here.' : 'Loading\u2026')); return; }
     const ul = make('ul', 'setup-waiting');
     for (const a of here) {
       const label = agentName(a);
@@ -1453,11 +1455,13 @@ export function createSpaceSetup(deps) {
       const why = state.before.agentsOff ? 'Off here for now' : a.off === true ? 'Turned off' : '';
       if (why) who.append(make('span', 'sdk-hint', why));
       const actions = make('span', 'setup-waiting-actions');
-      const button = make('button', 'btn btn-small', 'Take off');
-      button.type = 'button';
-      button.setAttribute('aria-label', `Take ${label} off`);
-      button.addEventListener('click', () => takeAgentOff(a, label));
-      actions.append(button);
+      if (state.owner) { // Take off stays an owner's
+        const button = make('button', 'btn btn-small', 'Take off');
+        button.type = 'button';
+        button.setAttribute('aria-label', `Take ${label} off`);
+        button.addEventListener('click', () => takeAgentOff(a, label));
+        actions.append(button);
+      }
       li.append(who, actions);
       ul.append(li);
     }
@@ -1485,7 +1489,7 @@ export function createSpaceSetup(deps) {
   }
   // Whether the group shows at all: agents on for this environment (agents-on.js).
   async function loadAgentsOn(space) {
-    const on = await agentsOn(api, state.owner);
+    const on = await agentsOn(api);
     if (!state || state.space.id !== space.id) return;
     state.agentsOn = on;
     paintAgents();
@@ -2334,7 +2338,8 @@ export function createSpaceSetup(deps) {
   async function loadModeratorParts(space) {
     let lookCall = null;
     let phaseSetup = null;
-    const record = await api('GET', `/api/spaces/${encodeURIComponent(space.id)}`).then((r) => { lookCall = r.look && r.look.call ? r.look.call : null; phaseSetup = r.phaseSetup || null; return r.space; }).catch(() => null);
+    let placed = null; // `agents` beside the space: who works here
+    const record = await api('GET', `/api/spaces/${encodeURIComponent(space.id)}`).then((r) => { lookCall = r.look && r.look.call ? r.look.call : null; phaseSetup = r.phaseSetup || null; placed = Array.isArray(r.agents) ? r.agents : []; return r.space; }).catch(() => null);
     if (!state || state.space.id !== space.id) return;
     takePhaseSetup(phaseSetup, record && record.phases);
     if (!record) return;
@@ -2343,12 +2348,14 @@ export function createSpaceSetup(deps) {
     if (!state || state.space.id !== space.id) return;
     const fresh = budgetText(record.budget);
     if (sameValue(state.draft.budget, state.before.budget)) { state.draft.budget = { ...fresh }; state.before.budget = fresh; }
+    state.spaceAgents = placed || [];
     const refuses = record.agentsOff === true;
     if (state.draft.agentsOff === state.before.agentsOff) state.draft.agentsOff = refuses;
     state.before.agentsOff = refuses;
     if (q('#setup-budget-currency')) state.currencies = await api('GET', '/api/currencies').then((r) => r.currencies || null).catch(() => null);
     if (!state || state.space.id !== space.id) return;
     state.ownerPartsIn = true;
+    paintAgents();
     fillFields();
     refresh();
   }
