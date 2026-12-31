@@ -239,7 +239,17 @@ test('both menus put the tip and the name on the row', () => {
   assert.ok(page.includes("if (item.tip) b.dataset.tip = item.tip;\n    const spoken = menuItemName(item);\n    if (spoken) b.setAttribute('aria-label', spoken);"));
   const show = sdkSrc.slice(sdkSrc.indexOf('  function showMenu('), sdkSrc.indexOf('  const host = {\n'));
   assert.ok(show.includes("if (item.tip) b.dataset.tip = item.tip;\n      const spoken = menuItemName(item);\n      if (spoken) b.setAttribute('aria-label', spoken);"), 'host.menu.show honours `tip` and the name');
-  assert.ok(sdkSrc.includes('regular?, hint?, tip?, ariaLabel?, disabled?'), 'the contract says so');
+  assert.ok(sdkSrc.includes('regular?, glyph?, hint?, tip?, ariaLabel?, disabled?'), 'the contract says so');
+});
+test('both menus draw a row\'s emoji (`glyph`) in the icon\'s place, as text, hidden from a screen reader', () => {
+  const page = read('public/host-menu.js');
+  assert.ok(page.includes("if (item.icon) b.appendChild(iconEl(doc, item.icon, item.regular, item.tint));\n    else if (item.glyph) b.appendChild(glyphEl(doc, item.glyph));"), 'the page\'s menu: an icon wins, else the emoji');
+  const fn = page.slice(page.indexOf('function glyphEl('), page.indexOf('function iconEl('));
+  assert.ok(fn.includes("g.className = 'sdk-menu-glyph';") && fn.includes("g.setAttribute('aria-hidden', 'true');") && fn.includes('g.textContent = String(glyph);'), 'a span of text, aria-hidden, never markup');
+  const show = sdkSrc.slice(sdkSrc.indexOf('  function showMenu('), sdkSrc.indexOf('  const host = {\n'));
+  assert.ok(show.includes("} else if (item.glyph) {") && show.includes("g.className = 'sdk-menu-glyph';") && show.includes("g.setAttribute('aria-hidden', 'true');") && show.includes('g.textContent = String(item.glyph);'), 'host.menu.show: the same');
+  assert.ok(!show.slice(show.indexOf("} else if (item.glyph) {"), show.indexOf("const label = document.createElement('span');")).includes('innerHTML'), 'no markup');
+  assert.ok(read('public/sdk/system.css').includes('.sdk-menu-glyph {'), 'the glyph has a style');
 });
 test('a menu row that is a link sends no referrer', () => {
   const show = sdkSrc.slice(sdkSrc.indexOf('  function showMenu('), sdkSrc.indexOf('  const host = {\n'));

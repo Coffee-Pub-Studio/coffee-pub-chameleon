@@ -33,6 +33,7 @@ import { attachChatInput, viewOf, discussionWord, placeAbove, stripSummaryMarker
 import { openHostMenu, openConfirmMenu, closeHostMenu, setGuestPass, joinStream } from '/module-host.js';
 import { confirmDialog } from '/confirm.js';
 import { sheetHistory } from '/sheet-history.js';
+import { openEmojiPicker, closeEmojiPicker } from '/emoji-picker.js';
 import { copyOrShow } from '/prompt.js';
 import { refreshTemplateBanner } from '/template-banner.js';
 import { welcomeOnArrival, spaceWelcomeOnEnter } from '/welcome-note.js';
@@ -8941,13 +8942,13 @@ $('chat-list').addEventListener('click', () => {
 $('chat-format-bar').addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   $('chat-help-popup').hidden = true;
-  $('chat-emoji-popup').hidden = true;
+  closeEmojiPicker();
   if (chatInput) { chatInput.hidePicker(); }
   $('chat-input').focus();
 });
 $('chat-help').addEventListener('click', (e) => {
   e.stopPropagation();
-  $('chat-emoji-popup').hidden = true;
+  closeEmojiPicker();
   if (chatInput) chatInput.hidePicker();
   const help = $('chat-help-popup');
   help.hidden = !help.hidden;
@@ -8955,23 +8956,26 @@ $('chat-help').addEventListener('click', (e) => {
 });
 document.addEventListener('click', (e) => {
   if (!$('chat-help-popup').hidden && !e.target.closest('#chat-help-popup')) $('chat-help-popup').hidden = true;
-  if (!$('chat-emoji-popup').hidden && !e.target.closest('#chat-emoji-popup')) $('chat-emoji-popup').hidden = true;
   if (chatInput && !e.target.closest('#chat-plus, #chat-command-menu')) chatInput.hidePicker();
 });
 
-// The chat's emoji picker offers the same list as the reaction tray (the admin
-// sets it under Manage > Theme), rebuilt whenever that list is loaded.
+// The chat's Emoji button opens the shared emoji picker (public/emoji-picker.js) on the same list as the reaction tray (the
+// owner sets it under Manage > Environment > Reactions and Icons), kept whenever that list is loaded. A pick goes into the
+// message at the cursor.
+let chatEmojiList = [];
 function renderChatEmoji(reactions) {
-  const popup = $('chat-emoji-popup');
-  popup.textContent = '';
-  for (const r of reactions) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'chat-emoji-btn';
-    b.textContent = r.glyph;
-    b.dataset.tip = r.label;
-    b.setAttribute('aria-label', b.dataset.tip);
-    b.addEventListener('click', () => {
+  chatEmojiList = reactions;
+  $('chat-emoji').hidden = reactions.length === 0;
+}
+$('chat-emoji').addEventListener('click', (e) => {
+  e.stopPropagation();
+  $('chat-help-popup').hidden = true;
+  if (chatInput) chatInput.hidePicker();
+  openEmojiPicker({
+    anchor: visibleAnchor($('chat-emoji')),
+    list: chatEmojiList,
+    label: 'Emoji',
+    onPick: (r) => {
       const el = $('chat-input');
       const { selectionStart: start, selectionEnd: end, value } = el;
       el.value = value.slice(0, start) + r.glyph + value.slice(end);
@@ -8979,18 +8983,8 @@ function renderChatEmoji(reactions) {
       const at = start + r.glyph.length;
       el.setSelectionRange(at, at);
       resizeChatInput();
-    });
-    popup.appendChild(b);
-  }
-  $('chat-emoji').hidden = reactions.length === 0;
-}
-$('chat-emoji').addEventListener('click', (e) => {
-  e.stopPropagation();
-  $('chat-help-popup').hidden = true;
-  if (chatInput) chatInput.hidePicker();
-  const emoji = $('chat-emoji-popup');
-  emoji.hidden = !emoji.hidden;
-  if (!emoji.hidden) placeAbove(emoji, visibleAnchor($('chat-emoji')));
+    },
+  });
 });
 
 $('layout').addEventListener('click', cycleView);

@@ -5316,6 +5316,13 @@
         if (item.iconColor) ic.style.color = item.iconColor;
         b.appendChild(ic);
         menuIcon(item.icon, item.regular ? 'regular' : 'solid').then((svg) => { if (svg) ic.innerHTML = svg; });
+      } else if (item.glyph) {
+        // An emoji in the icon's place: text in the device's emoji font, hidden from a screen reader (the label says it).
+        const g = document.createElement('span');
+        g.className = 'sdk-menu-glyph';
+        g.setAttribute('aria-hidden', 'true');
+        g.textContent = String(item.glyph);
+        b.appendChild(g);
       }
       const label = document.createElement('span');
       label.className = 'sdk-menu-label';
@@ -8652,7 +8659,7 @@
     // nothing more to say afterward (see host.actions.pick for that).
     //
     // show({ id, items, at, anchor, className, maxWidth }): items are [{ id?, label, icon?, iconColor?,
-    // regular?, hint?, tip?, ariaLabel?, disabled?, danger?, separator?, href?, target?, onClick? }] (`tip` is the
+    // regular?, glyph?, hint?, tip?, ariaLabel?, disabled?, danger?, separator?, href?, target?, onClick? }] (`tip` is the
     // row's tooltip and, when it holds the label ("Add a flight" for "Flight"), what a screen reader hears; `ariaLabel`
     // names the row for a screen reader outright; separator: true
     // ignores every other field and draws a divider; iconColor is a CSS color for that item's own icon,
