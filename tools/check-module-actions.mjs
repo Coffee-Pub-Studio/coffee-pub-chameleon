@@ -1620,9 +1620,11 @@ try {
     }
   });
 
-  await test('tags: an agent has no way to make a tag, and a person\'s own write at the same key is as it was', async () => {
+  await test('tags: an agent without manageTags has no way to make a tag, and a person\'s own write at the same key is as it was', async () => {
     as = tgAgents[0];
-    for (const [method, route, body] of [['POST', `/api/spaces/${camp}/tags`, { from: TG, name: 'sneaky' }], ['GET', `/api/spaces/${camp}/tags`, undefined], ['PATCH', `/api/spaces/${camp}/tags/${tagRed.id}`, { name: 'crimson' }], ['DELETE', `/api/spaces/${camp}/tags/${tagRed.id}`, undefined]]) {
+    // Any agent reads the list of a space it works in; making and changing take the Agent column's manageTags (Thomas, 2026-12-20).
+    ok(await call('GET', `/api/spaces/${camp}/tags`, { ...T() }), 'the agent reads the list');
+    for (const [method, route, body] of [['POST', `/api/spaces/${camp}/tags`, { from: TG, name: 'sneaky' }], ['PATCH', `/api/spaces/${camp}/tags/${tagRed.id}`, { name: 'crimson' }], ['DELETE', `/api/spaces/${camp}/tags/${tagRed.id}`, undefined]]) {
       const r = await call(method, route, { ...T(), ...(body ? { body } : {}) });
       assert.equal(r.status, 403, `${method} ${route}: ${r.status}`);
       assert.equal(r.json.error, "An agent can't do that.");

@@ -107,7 +107,7 @@ await test('closing changes only closed; the other three keep their values; reop
 await test('the label: the space name is set as text, truncated, whole in the title', () => {
   const src = fs.readFileSync(path.join(ROOT, 'public', 'space-setup.js'), 'utf8');
   assert.match(src, /open\.textContent = `\$\{membersWord\(true\)\} of /);
-  assert.match(src, /open\.title = /);
+  assert.match(src, /open\.dataset\.tip = /); // the shared tooltip (#2062), not a native title
   assert.match(src, /chars\.length > 30 \? `\$\{chars\.slice\(0, 29\)\.join\(''\)\}…`/);
   assert.doesNotMatch(src.slice(src.indexOf('const open = q'), src.indexOf("const name = q('#setup-environment-name')")), /innerHTML/);
   assert.match(src, /id="setup-environment-name"/);
