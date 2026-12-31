@@ -21,6 +21,9 @@
 // at }) and `kept` ({ by, who, at }) (plan-chat-links.md). Both are optional fields on the message, in whichever file it
 // lives; an earlier release reads past them, and a message without them reads as before.
 //
+// A message may also carry `reactions` ([{ glyph, label, by: [{ key, who }] }], plan-chat-reactions.md), in the order they
+// were first given; absent when there are none. They go with the message, and are never sent while it is private.
+//
 // Once, on the first start after the upgrade, the old private AI threads (DATA_DIR/ai-threads.json) are moved in as
 // private messages (moveThreads); chat-private.json is marked `threadsMoved` and the old file is renamed, never
 // deleted.
@@ -55,8 +58,57 @@ function postedByAgent(m, account) {
   if (!m || typeof m !== 'object' || m.kind || isPrivate(m) || !byAccount(m)) return false;
   return account ? account.agent === true : m.agent === true;
 }
+// Reactions (plan-chat-reactions.md). `holder` is a stored message, or a picture's record in memory: the same field and
+// the same limits on both. The emoji tells two reactions apart; `label` stays what it was when the emoji was first given.
+const MAX_REACTIONS_EACH = 5; // one person on one message
+const MAX_REACTIONS_KINDS = 20; // different ones on a message
+const MAX_REACTIONS = 200; // in all on a message
+const copyReactions = (list) => list.map((r) => ({ glyph: r.glyph, label: r.label, by: r.by.map((b) => ({ key: b.key, who: b.who })) }));
+// Adds `key`'s reaction or takes it off: { reactions, changed }, or { full: 'mine' | 'message' } when a limit refuses it.
+// Asking for what is already so changes nothing. Whether the emoji may be added is the route's to ask.
+function react(holder, { glyph, label, key, who, on }) {
+  const list = Array.isArray(holder.reactions) ? holder.reactions : [];
+  const same = list.find((r) => r.glyph === glyph);
+  const has = Boolean(same) && same.by.some((b) => b.key === key);
+  if (has === on) return { reactions: copyReactions(list), changed: false };
+  if (on) {
+    if (list.filter((r) => r.by.some((b) => b.key === key)).length >= MAX_REACTIONS_EACH) return { full: 'mine' };
+    if (!same && list.length >= MAX_REACTIONS_KINDS) return { full: 'message' };
+    if (list.reduce((sum, r) => sum + r.by.length, 0) >= MAX_REACTIONS) return { full: 'message' };
+    const given = { key, who: cleanWho(who) };
+    if (same) same.by.push(given);
+    else list.push({ glyph, label, by: [given] });
+    holder.reactions = list;
+  } else {
+    same.by = same.by.filter((b) => b.key !== key);
+    const left = list.filter((r) => r.by.length);
+    if (left.length) holder.reactions = left;
+    else delete holder.reactions;
+  }
+  return { reactions: copyReactions(holder.reactions || []), changed: true };
+}
+// The reactions of a message read from disk (a restored copy may be hand-made): only ones of the right shape, within the
+// limits above, no emoji twice and no one twice on one.
+function storedReactions(value) {
+  const out = [];
+  let total = 0;
+  for (const r of Array.isArray(value) ? value : []) {
+    if (out.length >= MAX_REACTIONS_KINDS) break;
+    if (!r || typeof r.glyph !== 'string' || !r.glyph || r.glyph.length > 40 || !Array.isArray(r.by) || out.some((o) => o.glyph === r.glyph)) continue;
+    const by = [];
+    for (const b of r.by) {
+      if (total >= MAX_REACTIONS) break;
+      if (!b || typeof b.key !== 'string' || !b.key || b.key.length > 80 || by.some((o) => o.key === b.key)) continue;
+      by.push({ key: b.key, who: cleanWho(b.who) });
+      total += 1;
+    }
+    if (by.length) out.push({ glyph: r.glyph, label: (typeof r.label === 'string' && cleanText(r.label, 40)) || r.glyph, by });
+  }
+  return out;
+}
 const copy = (m) => ({
   ...m,
+  ...(Array.isArray(m.reactions) ? { reactions: copyReactions(m.reactions) } : {}),
   ...(Array.isArray(m.summaries) ? { summaries: m.summaries.map((s) => ({ ...s })) } : {}),
   ...(m.preview && typeof m.preview === 'object' ? { preview: { ...m.preview } } : {}),
   ...(m.kept && typeof m.kept === 'object' ? { kept: { ...m.kept } } : {}),
@@ -109,6 +161,12 @@ class ChatHistory {
         theirs.push(m);
       }
       const list = [...theirs, ...mine].sort((a, b) => a.at - b.at);
+      for (const m of list) {
+        if (!('reactions' in m)) continue;
+        const reactions = storedReactions(m.reactions);
+        if (reactions.length) m.reactions = reactions;
+        else delete m.reactions;
+      }
       if (list.length) this.spaces[spaceId] = list;
     }
     if (split) this.flush();
@@ -215,6 +273,7 @@ class ChatHistory {
   // does an answer whose question is gone or someone else's.
   shown(spaceId, m) {
     const out = copy(m);
+    if (isPrivate(m)) delete out.reactions; // kept, and back when it is shared again (plan-chat-reactions.md)
     if (m.kind !== 'ai' || isPrivate(m) || !m.replyTo) return out;
     const q = (this.spaces[spaceId] || []).find((x) => x.id === m.replyTo);
     if (!q || q.by !== m.by) return out;
@@ -316,6 +375,17 @@ class ChatHistory {
     m.kept = { by: String(by || 'guest').slice(0, 40), who: cleanWho(who), at: Number.isFinite(at) ? Math.floor(at) : Date.now() };
     this.flush();
     return { message: this.shown(spaceId, m), changed: true };
+  }
+
+  // One person's reaction on a public message, on or off (react, above): null when there is no such message (gone, past 30
+  // days, or anyone's private one). `key` is an account's key, or `guest:<id on their pass>`.
+  setReaction(spaceId, messageId, reaction) {
+    this.prune(spaceId);
+    const m = this.find(spaceId, messageId, null);
+    if (!m) return null;
+    const out = react(m, reaction);
+    if (out.changed) this.save();
+    return out;
   }
 
   clearedAt(spaceId) {
@@ -473,4 +543,4 @@ class ChatHistory {
   }
 }
 
-module.exports = { ChatHistory, cleanChatText: cleanText, postedByAgent, CHAT_LIMITS: { MAX_PUBLIC, MAX_PRIVATE, MAX_AGE_MS, MAX_TEXT, MAX_AI_TEXT, MAX_SUMMARIES, MAX_PER_SPACE: MAX_PUBLIC } };
+module.exports = { ChatHistory, cleanChatText: cleanText, postedByAgent, react, CHAT_LIMITS: { MAX_PUBLIC, MAX_PRIVATE, MAX_AGE_MS, MAX_TEXT, MAX_AI_TEXT, MAX_SUMMARIES, MAX_REACTIONS_EACH, MAX_REACTIONS_KINDS, MAX_REACTIONS, MAX_PER_SPACE: MAX_PUBLIC } };

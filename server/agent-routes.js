@@ -22,7 +22,7 @@
 //   needs:  a permission key, `module` or `always`. An entry without one stops the server at start.
 //
 // Not on it: GET /api/spaces/:id (Set up's read, which answers a member "owners only"), every other chat route (the
-// live stream, deleting, hiding or changing a message, pictures, Keep, link previews, private messages, commands and /ai), and
+// live stream, deleting, hiding or changing a message, reactions, pictures, Keep, link previews, private messages, commands and /ai), and
 // every other comment route (starting a thread, deleting a comment or a thread).
 
 const AGENT_ROUTES = Object.freeze([

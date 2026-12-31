@@ -29,7 +29,7 @@ const { ModuleBus, BUS_LIMITS } = require('./module-bus');
 const { createModuleActions, outcomeOf: moduleActionOutcome, faultWords: moduleActionFault, MODULE_ACTION_LIMITS } = require('./module-actions');
 const { createActionEffects } = require('./action-effects');
 const { liveLimits, effectiveLiveLimits, readSend, dataBytes } = require('./module-live');
-const { ChatHistory, cleanChatText, postedByAgent, CHAT_LIMITS } = require('./chat-history');
+const { ChatHistory, cleanChatText, postedByAgent, react, CHAT_LIMITS } = require('./chat-history');
 const { cleanReport: cleanAttention } = require('./attention');
 const { cleanFacts, iconKnown } = require('./facts');
 const { TagError, runnerTags, agentTagsRefusal, tagNotHere } = require('./tags');
@@ -10018,7 +10018,8 @@ function agentReadsChat(req, res, found) {
   const opens = readerCanOpen(found.who);
   const canOpen = (ref) => agentSeesRef(agent, ref) && opens(ref);
   const page = all.slice(Math.max(0, end - AGENT_CHAT_PAGE), end).reverse()
-    .map((m) => chatLabelled(m.kind === 'ai' ? aiAnswerForReader(m, canOpen) : m));
+    .map((m) => chatLabelled(m.kind === 'ai' ? aiAnswerForReader(m, canOpen) : m))
+    .map(({ reactions, ...m }) => m); // an agent is not told of reactions, so none is ever taken for an approval
   res.locals.agentLog = { message: page.length };
   res.json({ messages: page, more: end > AGENT_CHAT_PAGE });
 }
@@ -10203,7 +10204,7 @@ function tellLiveSpace(space, data) {
 //             pass (their identity on the call too); `stream` names this stream to PATCH /api/spaces/:id/presence.
 //   presence  { space, people: [{ key, name, guest, onCall, away, awayMessage, layout }] }: everyone there, on connect
 //             and on every change (server/live.js). `layout` is the tab each is on (PUT /api/spaces/:id/where; sharedWhere).
-//   chat, chat-delete, chat-clear, chat-clear-some, chat-visibility, chat-preview, chat-kept, chat-picture: what tellChat
+//   chat, chat-delete, chat-clear, chat-clear-some, chat-visibility, chat-preview, chat-kept, chat-reactions, chat-picture: what tellChat
 //             says, each with `space`, for this stream's space only (none on Home), and only while the reader may
 //             read that chat (chatAccess with chatRead, asked at every event). A private message is never sent;
 //             nothing is replayed, so a page catches up from GET /api/spaces/:id/chat after a reconnect.
@@ -10515,7 +10516,7 @@ function chatModerator(who, space) {
 }
 
 // What happens to a space's chat, told at once to the live streams that may read it (GET /api/live): a new public
-// message, a delete, a clear, who sees a message, a link's preview or Keep, a picture. The stored history is what a later
+// message, a delete, a clear, who sees a message, a link's preview or Keep, its reactions, a picture. The stored history is what a later
 // visit reads. Never told for a private message.
 function tellChat(spaceId, data) {
   try {
@@ -10625,6 +10626,45 @@ app.patch('/api/spaces/:id/chat/:messageId', (req, res) => {
   }
   res.json({ message: out.message });
 });
+
+// A reaction on a message (plan-chat-reactions.md): { glyph, on } says what should be so for the caller, so sending it
+// twice does no harm. Whoever may read the chat (chatRead) and use reactions (react, and the environment's
+// allowReactions) may react, even when they can't post. Only an emoji on this space's list (store.lookOf) can be added,
+// with the list's own label; taking yours off works for one no longer on it. Never on a private message (404, as for
+// one that is gone). The name and key are the account's, or the guest's pass's, never the request's. A picture's sit on
+// its record in memory. An agent never gets here: the route is not on its list (server/agent-routes.js).
+app.put('/api/spaces/:id/chat/:messageId/reaction', (req, res) => {
+  const found = chatSpaceFor(req, res, 'chatRead');
+  if (!found) return;
+  const { who, space } = found;
+  const perms = who.user ? store.spacePermissions(who.user.key, space.id) : store.roleSet('guest');
+  if (!perms.react) return res.status(403).json({ error: "Your role can't use reactions." });
+  if (store.settings.allowReactions === false) return res.status(403).json({ error: 'Reactions are turned off here.' });
+  const pass = who.user ? null : chatGuestPass(req);
+  if (!who.user && !pass) return res.status(403).json({ error: `that ${word('guest')} pass is not valid; enter again` });
+  const glyph = req.body?.glyph;
+  const on = req.body?.on;
+  if (typeof glyph !== 'string' || !glyph || typeof on !== 'boolean') return res.status(400).json({ error: 'Send glyph (the emoji) and on (true or false).' });
+  if (chatReactionLimited(req, who)) return res.status(429).json({ error: 'Too many reactions. Wait a moment and try again.' });
+  const listed = on ? store.lookOf(space.id).reactions.find((r) => r.glyph === glyph) : null;
+  if (on && !listed) return res.status(400).json({ error: 'That reaction is no longer on the list.' });
+  const reaction = { glyph, label: listed?.label, key: who.user ? who.user.key : `guest:${pass.id}`, who: who.user ? who.user.displayName : pass.name, on };
+  const id = req.params.messageId;
+  const picture = CHAT_MESSAGE_ID.test(id) ? chatPictureOf(space.id, id) : null;
+  const out = picture ? react(picture, reaction) : chatHistory.setReaction(space.id, id, reaction);
+  if (!out) return res.status(404).json({ error: 'That message is gone.' });
+  if (out.full) {
+    return res.status(409).json({ error: out.full === 'mine' ? `You can give a message ${CHAT_LIMITS.MAX_REACTIONS_EACH} reactions at most.` : "This message can't take any more reactions." });
+  }
+  if (out.changed) tellChat(space.id, { type: 'chat-reactions', id, reactions: out.reactions });
+  res.json({ reactions: out.reactions });
+});
+// Reactions are counted apart from messages: 30 in ten seconds for a person, the guest post limits for guests.
+function chatReactionLimited(req, who) {
+  if (who.user) return chatPostLimited(`reaction:${who.user.key}`);
+  const slug = chatSlug();
+  return guestPostWait([[`${slug}|reaction|${guestLimitKey(req)}`, guestChatPostsPerMinute], [`${slug}|reaction|ip|${req.ip || 'unknown'}`, guestChatPostsPerAddress]]).wait > 0;
+}
 
 // A guest's pass on a chat request (?guest=<token>&pass=<pass>): { id, name }, or null when there is no valid one.
 function chatGuestPass(req) {

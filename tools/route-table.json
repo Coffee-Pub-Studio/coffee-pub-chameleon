@@ -279,6 +279,7 @@
   {"kind":"route","method":"DELETE","path":"/api/spaces/:id/chat/messages","name":null,"part":null},
   {"kind":"route","method":"DELETE","path":"/api/spaces/:id/chat/:messageId","name":null,"part":null},
   {"kind":"route","method":"PATCH","path":"/api/spaces/:id/chat/:messageId","name":null,"part":null},
+  {"kind":"route","method":"PUT","path":"/api/spaces/:id/chat/:messageId/reaction","name":null,"part":null},
   {"kind":"route","method":"POST","path":"/api/spaces/:id/chat","name":null,"part":null},
   {"kind":"route","method":"POST","path":"/api/spaces/:id/chat/pictures","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/api/spaces/:id/chat/pictures/:pictureId","name":null,"part":null},

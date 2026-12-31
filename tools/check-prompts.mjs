@@ -404,7 +404,7 @@ await test('the rollup per role and per What AI may see setting (golden), never 
   for (const [kase, c] of Object.entries(cases)) {
     const w = world({ sees: c.sees || {}, spaceSees: c.spaceSees || null });
     w.turn('s1', 'pat', 'earlier question', 'earlier answer');
-    w.say('s1', { by: 'sam', who: 'Sam', text: 'Public: dinner after eight.' });
+    w.say('s1', { by: 'sam', who: 'Sam', text: 'Public: dinner after eight.', reactions: [{ glyph: '👍', label: 'Thumbs up', by: [{ key: 'nell', who: 'Nell' }] }] });
     w.say('s1', { by: 'sam', who: 'Sam', text: 'Private to Sam', visibility: 'private' });
     w.say('s2', { by: 'pat', who: 'Pat', text: 'Porto chat' });
     const asker = c.asker || 'pat';
