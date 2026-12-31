@@ -39,7 +39,7 @@ const { conferenceAllowed } = await import(pathToFileURL(opensCopy).href);
 // The primary nav's pure parts (plan-primary-nav.md, step 2): the profile menu by role, the switcher, the bell, the breadcrumb.
 const primaryCopy = path.join(tmp, 'primary-nav.mjs');
 fs.copyFileSync(path.join(ROOT, 'public/primary-nav.js'), primaryCopy);
-const { pageAnchor, profileEntries, seesUpdates, mayMakeSpace, hostConsoleUrl, switcherEntries, switchPick, bellState, crumbSegments, anchorSegments, pageOpens, isHere, steppedOut, asidePlaceholder, whereWords, destinationTools, layoutTabs, moduleRows, tabOverflow, layoutIconChoices, iconMatches, gridStep, openAddress, readOpenAddress, tileRefTarget, hashPanel } = await import(pathToFileURL(primaryCopy).href);
+const { profileEntries, seesUpdates, mayMakeSpace, hostConsoleUrl, switcherEntries, switchPick, bellState, crumbSegments, anchorSegments, pageOpens, isHere, steppedOut, asidePlaceholder, whereWords, destinationTools, layoutTabs, moduleRows, tabOverflow, layoutIconChoices, iconMatches, gridStep, openAddress, readOpenAddress, tileRefTarget, hashPanel } = await import(pathToFileURL(primaryCopy).href);
 // The left nav's pure parts (plan-left-nav-layout.md, step 4): its name and the module rows it draws.
 const spaceNavCopy = path.join(tmp, 'space-nav.mjs');
 fs.copyFileSync(path.join(ROOT, 'public/space-nav.js'), spaceNavCopy);
@@ -221,11 +221,11 @@ test('a module never chooses a bar: bar: \'primary\' and system: true are ignore
 test('on a phone the primary bar folds: the left stays, the bell stays (phone: \'bar\'), and everything else goes into the menu, your picture too', () => {
   const t = (id, zone, extra = {}) => ({ id, bar: 'primary', zone, ...extra });
   const byZone = {
-    left: [t('spaces-slot', 'left', { order: 1 }), t('topbar-crumb', 'left', { order: 2 })],
+    left: [t('topbar-crumb', 'left', { order: 2 })],
     right: [t('menu-home', 'right', { order: 2 }), t('notifications-bell', 'right', { order: 90, phone: 'bar' }), t('whoami-link', 'right', { group: 'you', order: 999 }), t('account-profile', 'right', { group: 'you', order: 999 })],
   };
   const z = phoneZones(byZone);
-  assert.deepEqual(z.left.map((run) => run.map((x) => x.id)), [['spaces-slot', 'topbar-crumb']], 'the left zone stays (Spaces hides itself there)');
+  assert.deepEqual(z.left.map((run) => run.map((x) => x.id)), [['topbar-crumb']], 'the left zone stays');
   assert.deepEqual(z.bar.map((run) => run.map((x) => x.id)), [['notifications-bell']], 'only the bell stays in the bar, in the phone\'s place (#core-nav)');
   assert.deepEqual(z.right.map((run) => run.map((x) => x.id)), [[], ['menu-home', 'whoami-link', 'account-profile']], 'everything else from the right, without the bell, in the menu (the first run, a left tool that says phone: \'menu\', is empty here)');
   assert.ok(!('middle' in z), 'no middle zone (plan-two-zone-nav.md)');
@@ -246,7 +246,7 @@ test('on a phone the primary bar folds: the left stays, the bell stays (phone: \
   assert.match(navSrc, /place: el\.querySelector\(':scope > \.nav-middle'\)/, 'the top bar\'s #core-nav is where the phone\'s bell is drawn');
   const brand = fs.readFileSync(path.join(ROOT, 'public/brand.js'), 'utf8');
   assert.match(brand, /id: 'notifications-bell'[^\n]*phone: 'bar'/, 'the bell says phone: \'bar\'');
-  for (const id of ['spaces-slot']) assert.match(brand, new RegExp(`id: '${id}'[^\\n]*visible: \\(\\) => wide\\(\\) && signedIn\\(\\) && !inSpace`), `${id} leaves the bar on a phone, and in a space (the switcher takes its place)`);
+  assert.ok(!/spaces-slot|spaces-link|spaces-switch/.test(brand), 'no page has the Spaces slot (GitHub #2191): the bar is the same everywhere, the left column is the switcher');
   assert.match(brand, /for \(const \[t, visible\] of \[\[menu, \(\) => inMenuOnly\(\) && !inSpace && !menuDrawer && placeOn\(id, placeChoice\(\)\)\]\]\)/, 'the environment\'s Calendar and Map leave the phone menu in a space (the tab bar holds the space\'s Calendar and Map as their composites) and while the menu holds the left column\'s drawer (its places are the column\'s: plan-left-nav-cards.md, "Phone"), and show only while the person keeps them on (Model 6)');
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   assert.ok(!/phone: 'menu'/.test(space), 'the space page registers no views for the phone\'s menu (plan-layout-views.md, step 3): the tab bar reaches Calendar and Map');
@@ -1078,21 +1078,20 @@ test('tabOverflow() (plan-layout-views.md, decisions 14 and 17; plan-shared-work
   assert.match(natural, /w \+= c\.getBoundingClientRect\(\)\.width \+ px\(cs\.marginLeft\) \+ px\(cs\.marginRight\);/, 'each child counts with its margins');
 });
 
-test('the top bar\'s space segment and the Spaces slot wear the top bar\'s link look (core-link), and nothing restyles them on a wider screen', () => {
+test('the top bar\'s space segment wears the top bar\'s link look (core-link), and nothing restyles it on a wider screen', () => {
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
   const seg = space.slice(space.indexOf('function crumbSegmentHtml('), space.indexOf('function updateCrumb()'));
   assert.match(seg, /<button type="button" class="crumb-here core-link crumb-link"/, 'an aside\'s parent segment');
   assert.match(seg, /<div class="crumb-here core-link"/, 'the space\'s segment, a div so .brand span does not size it');
   const brand = fs.readFileSync(path.join(ROOT, 'public/brand.js'), 'utf8');
-  for (const cls of ['core-link nav-slot', 'core-link nav-slot-caret']) assert.ok(brand.includes(cls), `the Spaces slot\'s ${cls}`);
   // Outside the phone's block, no rule on a segment, its label or its icon sets a size, weight or colour of its own
   // (the separator, the .crumb box and the hover reset of the current space excepted).
   const phone = css.indexOf('@media (max-width: 640px) {');
   const wide = css.slice(0, phone) + css.slice(css.indexOf('\n}\n', phone));
   for (const m of wide.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     const sel = m[1].trim();
-    if (!/crumb-here|crumb-label|crumb-link|\.crumb span|\.crumb i\b|nav-slot(?!-pair)/.test(sel) || /:hover|:not\(\.core-link\)|aria-expanded/.test(sel)) continue;
+    if (!/crumb-here|crumb-label|crumb-link|\.crumb span|\.crumb i\b/.test(sel) || /:hover|:not\(\.core-link\)|aria-expanded/.test(sel)) continue;
     const own = m[2].split(';').map((d) => d.trim()).filter((d) => /^(font-size|font-weight|font|color)\s*:/.test(d) && !/:\s*inherit$/.test(d));
     assert.deepEqual(own, [], `${sel} restyles the segment`);
   }
@@ -1252,10 +1251,10 @@ test('who is here reads the live stream: you first, then by name, with who is on
   assert.equal(liveStreamUrl({ space: 's1', guest: 'tok', pass: 'p.q' }), '/api/live?space=s1&guest=tok&pass=p.q');
 });
 
-test('the space bar\'s lists draw above the modules and under a page opened over the call', () => {
+test('the space bar\'s lists draw above the modules, and above a page opened over the call while it is open', () => {
   // The header (.topbar) is its own stacking layer, under the floating modules' layer, so a list inside it can't rise
   // above a module by its own z-index: the header rises to the menus' level while one is open, and the lists and the
-  // page's shared menu sit at that level (above .module-layer, under .page-overlay).
+  // page's shared menu sit at that level (above .module-layer).
   const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
   const block = (sel) => {
     const at = css.search(new RegExp(`(^|\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{`));
@@ -1268,15 +1267,19 @@ test('the space bar\'s lists draw above the modules and under a page opened over
   const sys = fs.readFileSync(path.join(ROOT, 'public/sdk/system.css'), 'utf8');
   const zNum = (v) => { const t = /^var\(--z-([a-z]+)\)$/.exec(v || ''); return t ? Number((sys.match(new RegExp(`--z-${t[1]}:\\s*(\\d+);`)) || [])[1]) : Number(v); };
   assert.ok(menu > zNum(z('.module-layer')), '--z-menu is above the floating modules\' layer');
-  assert.ok(menu < Number(z('.page-overlay')), '--z-menu is under a page opened over the call');
+  // A page over the space sits under the bar, which stays the one bar: while it is open the menus' level and the header rise above it.
+  assert.ok(menu < zNum(z('.page-overlay')), '--z-menu is under a page opened over the call, until one is open');
+  assert.match(css, /body:has\(> \.page-overlay:not\(\[hidden\]\)\) \{\n\s*--z-menu: calc\(var\(--z-page\) \+ 1\);/, 'then the menus\' level is one above the page');
+  assert.match(css, /body:has\(> \.page-overlay:not\(\[hidden\]\)\) > \.topbar \{\n\s*z-index: var\(--z-menu\);/, 'and the header with it');
+  assert.match(block('.page-overlay'), /inset: var\(--page-over-top, var\(--topbar-h\)\) 0 0;/, 'the page starts under the bar');
   assert.ok(zNum(z('.topbar')) < zNum(z('.module-layer')), 'the header stays under a module dragged over it when nothing is open');
-  // The space bar's own lists sit at the menus' level (under a page opened over the call). The page's shared menu is also opened from
+  // The space bar's own lists sit at the menus' level (above). The page's shared menu is also opened from
   // inside a page, a dialog and a popover, and an Undo toast must never hide a long one, so while it is open it is the topmost thing:
   // one above the toast layer, and so above the floating modules (--z-menu), a page over the call and a dialog.
   for (const sel of ['.module-chooser-list', '.who-here-list']) assert.equal(z(sel), 'var(--z-menu)', `${sel} is at the menus' level`);
   assert.match(z('.host-menu'), /^calc\(var\(--z-toast\) \+ 1\)$/, '.host-menu is one above the toast layer');
   const toast = zNum('var(--z-toast)');
-  for (const [name, v] of [['the floating modules\' layer', zNum(z('.module-layer'))], ['a page opened over the call', Number(z('.page-overlay'))], ['the menus\' level', menu], ['a dialog', zNum('var(--z-dialog)')], ['a popover', zNum('var(--z-popover)')]]) {
+  for (const [name, v] of [['the floating modules\' layer', zNum(z('.module-layer'))], ['a page opened over the call', zNum(z('.page-overlay'))], ['the menus\' level', menu], ['a dialog', zNum('var(--z-dialog)')], ['a popover', zNum('var(--z-popover)')]]) {
     assert.ok(toast + 1 > v, `.host-menu (${toast + 1}) is above ${name} (${v})`);
   }
   const lift = css.match(/\n\.topbar:has\(([^)]*\)[^{]*)\)\s*\{([^}]*)\}/);
@@ -1310,7 +1313,7 @@ test('nothing around the space bar\'s lists cuts them off: no overflow but visib
   assert.match(css, /\n\.topbar > \.nav-left \{\s*overflow: hidden;/, 'the top bar\'s own left zone still cuts a long breadcrumb');
 });
 
-test('the top bar\'s slots, left to right: logo, environment, the destinations, Spaces, the anchor, then online people, the bell and the profile', () => {
+test('the top bar\'s slots, left to right: logo, environment, the destinations, the anchor, then online people, the bell and the profile', () => {
   // The order is the registrations' in brand.js (primary-nav.js's SLOTS list, read by nothing else, is gone). No Modules
   // slot: Thomas removed it on 2026-10-02 (a module page is reached from its tile on home, or at /modules/<id>).
   const brand = fs.readFileSync(path.join(ROOT, 'public/brand.js'), 'utf8');
@@ -1319,12 +1322,11 @@ test('the top bar\'s slots, left to right: logo, environment, the destinations, 
     assert.ok(m, `brand.js registers ${id}`);
     return { zone: m[1], order: Number(m[2]) };
   };
-  const left = ['spaces-slot', 'topbar-crumb', 'topbar-status'].map(reg);
-  assert.ok(left.every((t) => t.zone === 'left'), 'Spaces and the anchor are the left zone');
-  assert.deepEqual(left.map((t) => t.order), [9, 10, 11], 'Spaces, then the anchor, after the destinations (orders 1 to 8)');
-  assert.match(brand, /id: 'spaces-slot', bar: 'primary', zone: 'left', group: 'where'/, 'Spaces in the group `where`, with the destinations');
+  const left = ['topbar-crumb', 'topbar-status'].map(reg);
+  assert.ok(left.every((t) => t.zone === 'left'), 'the anchor is the left zone\'s');
+  assert.deepEqual(left.map((t) => t.order), [10, 11], 'the anchor, after the destinations (orders 1 to 8)');
   const dests = destinationTools(Array.from({ length: 9 }, (_, i) => ({ id: `d${'abcdefghi'[i]}x`, name: `D${i}`, href: `/d${i}` })));
-  assert.ok(dests.every((d) => d.bar.zone === 'left' && d.bar.group === 'where' && d.bar.order < 9), 'every destination ahead of Spaces (at most 8)');
+  assert.ok(dests.every((d) => d.bar.zone === 'left' && d.bar.group === 'where' && d.bar.order < 9), 'every destination ahead of the anchor (at most 8)');
   const html = brand.slice(brand.indexOf('header.innerHTML = `'), brand.indexOf('nav.attach(\'primary\', header)'));
   assert.ok(html.indexOf('brand-logo') > -1 && html.indexOf('brand-logo') < html.indexOf('data-brand="environmentName"'), 'the logo box, then the environment\'s name, in the left zone\'s markup ahead of the tools');
   assert.ok(reg('notifications-bell').zone === 'right' && reg('whoami-link').zone === 'right', 'the bell and the profile are the right zone');
@@ -1349,7 +1351,7 @@ test('no Modules slot in the top bar (Thomas, 2026-10-02): no modules-nav, no mo
 test('gone from the top bar: the clock, the lock or luggage icon beside the logo, the theme switch, the module page links', () => {
   const brand = fs.readFileSync(path.join(ROOT, 'public/brand.js'), 'utf8');
   assert.ok(!/topbar-clock|startClock/.test(brand), 'no clock');
-  assert.ok(!/id: 'spaces-link'|spacesTool/.test(brand), 'the Spaces slot replaced the spaces-link tool');
+  assert.ok(!/id: 'spaces-link'|spacesTool|spaces-slot/.test(brand), 'no Spaces tool or slot');
   assert.ok(!/zone: 'middle'/.test(brand), 'nothing of the system\'s in the middle zone');
   assert.ok(!/zone: 'middle'/.test(fs.readFileSync(path.join(ROOT, 'public/primary-nav.js'), 'utf8')), 'the destinations are not in the middle zone either (plan-two-zone-nav.md)');
   assert.match(brand, /id: 'theme-mode-button'[^\n]*phone: 'bar', element: themeButton\(doc\), visible: signedIn/, 'light or dark is an icon in the bar beside the bell, on a phone too (GitHub #2190)');
@@ -1878,7 +1880,7 @@ function homeHarness({ present = true, inSpace = true, home = false, overlayOpen
     return { closeOverlay, viewingHome: () => viewingHome };
   `)(doc, $, (on) => state.away.push(on), state, present ? { id: 'hall' } : null, null, null, null, () => false, () => {});
   const click = () => {
-    const event = { target: { closest: (sel) => (sel.includes('#spaces-link') ? {} : null) }, preventDefault() { state.navigated = false; } };
+    const event = { target: { closest: (sel) => (sel.includes('.brand-home') ? {} : null) }, preventDefault() { state.navigated = false; } };
     for (const f of listeners) f(event);
   };
   return { state, click, ...api };
@@ -1901,11 +1903,11 @@ test('Spaces or the logo on home while present stays in the page (the call keeps
   h = homeHarness({ present: false, inSpace: false, home: false });
   h.click();
   assert.equal(h.state.navigated, true, 'present nowhere: a real navigation');
-  // The same links in the header of a page opened over the call (target _top) go the same way.
+  // A page over the space draws no bar, so it has no home links of its own: the space page's bar is the one bar (GitHub #2191).
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
-  // They are handed over as the page draws its header, not once it has loaded.
-  assert.match(space, /window\.appHomeLinks = \(doc\) => doc\.addEventListener\('click', \(event\) => \{\n\s*if \(event\.target\.closest\?\.\(HOME_LINKS\)\) goHome\(event\);/);
-  assert.match(fs.readFileSync(path.join(ROOT, 'public/brand.js'), 'utf8'), /if \(withinSpacePage\(\)\) \{\n\s*try \{ window\.parent\.appHomeLinks\?\.\(document\); \}/);
+  const draw = fs.readFileSync(path.join(ROOT, 'public/brand.js'), 'utf8');
+  const top = draw.slice(draw.indexOf('export function renderTopbar('), draw.indexOf('header.innerHTML'));
+  assert.match(top, /if \(withinSpacePage\(\)\) \{\n\s*header\.hidden = true;[\s\S]*?\n\s*return;\n\s*\}/, 'within the space page: no top bar, before anything is drawn');
   // An ask (the bell's, its toast's, Today's, the Dashboard's) opens through openAsk, which asks the space page first; going to
   // its address would load the page again and end the call.
   assert.match(fs.readFileSync(path.join(ROOT, 'public/today.js'), 'utf8'), /if \(askHref\(r\)\) \{ openAsk\(askHref\(r\)\); return; \}/);
@@ -1927,7 +1929,7 @@ test('closing a page opened from home keeps Away; Away clears only back on the s
 
 // The top bar's destinations (plan-calendar-destination.md, step 5; plan-two-zone-nav.md, decision 2): a left-zone entry
 // per destination the server lists for this viewer, ahead of Spaces, none when it lists none; on a phone an entry in the
-// menu after the Spaces slot's entries.
+// menu after home.
 test('destinations: an entry each in the left zone, in the server\'s order, ahead of Spaces, current on its own page', () => {
   const list = [{ id: 'calendar', name: 'Calendar', icon: 'calendar-days', href: '/calendar' }, { id: 'map', name: 'Maps', icon: 'map', href: '/map' }];
   const t = destinationTools(list, { path: '/calendar' });
@@ -1996,7 +1998,7 @@ test('destinations: none listed (the option off, the Calendar off or unreadable,
   assert.deepEqual(destinationTools(bad), []);
   assert.equal(destinationTools([{ id: 'calendar', name: 'Calendar', icon: '<b>', href: '/calendar' }])[0].bar.icon, 'puzzle-piece');
 });
-test('destinations: on a phone the entry is in the menu after the Spaces slot\'s entries, before New <space>', () => {
+test('destinations: on a phone the entry is in the menu after home, before New <space>', () => {
   const [d] = destinationTools([{ id: 'calendar', name: 'Calendar', icon: 'calendar-days', href: '/calendar' }]);
   const tools = [
     { id: 'menu-environment', zone: 'right', group: 'menu-where', groupOrder: 1, order: 1, seq: 1 },
@@ -2035,11 +2037,8 @@ test('the top bar is two zones: no middle centred from 1001px, the phone\'s plac
 });
 
 // The top bar holds places, not a breadcrumb (plan-two-zone-nav.md, decisions 7 and 10): only the space page adds
-// segments; every other page names itself in its page bar, and on a phone in the anchor, as a plain label.
-test('the anchor: nothing wider than a phone, the page\'s name as a plain label on one; only space.js sets segments', () => {
-  assert.equal(pageAnchor({ phone: false, name: 'Calendar', icon: 'calendar-days' }), null, 'wider: nothing (the entry is current, or the page bar names it)');
-  assert.deepEqual(pageAnchor({ phone: true, name: ' Calendar ', icon: 'calendar-days' }), { label: 'Calendar', icon: 'calendar-days', title: 'Calendar', current: 'page' });
-  assert.equal(pageAnchor({ phone: true, name: '' }), null, 'no name yet: nothing');
+// segments; every other page names itself in its heading under the bar, at every width (GitHub #2191).
+test('the anchor: only space.js sets segments; no other page puts its name in the bar', () => {
   const read = (f) => fs.readFileSync(path.join(ROOT, 'public', f), 'utf8');
   for (const f of ['destination.js', 'admin.js', 'profile.js', 'space-setup.js', 'module-config.js', 'module.js', 'host.js']) {
     const src = read(f);
@@ -2050,35 +2049,34 @@ test('the anchor: nothing wider than a phone, the page\'s name as a plain label 
   assert.match(read('space.js'), /setTopbarLocation\(segs\.map/, 'the space page keeps its breadcrumb');
   const brand = read('brand.js');
   assert.ok(!/export function crumbLink/.test(brand), 'crumbLink() is gone with its last caller');
-  const paint = brand.slice(brand.indexOf('function paintPageAnchor('), brand.indexOf('\n}\n', brand.indexOf('function paintPageAnchor(')));
-  assert.match(paint, /pageAnchor\(\{ phone: onPhone\(\), name, icon \}\)/);
-  assert.ok(!/crumb-sep|<a /.test(paint), 'no separator, not a link');
-  assert.match(paint, /setAttribute\('aria-current', a\.current\)/);
-  const bar = brand.slice(brand.indexOf('export function renderPageBar('), brand.indexOf('function paintPageAnchor('));
-  assert.match(bar, /phoneQuery\.addEventListener\('change', paint\)/, 'painted again as the window crosses 640px');
+  assert.ok(!/paintPageAnchor|pageAnchor/.test(brand + read('primary-nav.js')), 'no page name in the anchor, on a phone either');
   const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
-  assert.match(css, /\.topbar \.crumb \[aria-current="location"\],\s*\.topbar \.crumb \[aria-current="page"\] \{/, 'the label reads as the current place');
+  assert.match(css, /\.topbar \.crumb \[aria-current="location"\],\s*\.topbar \.crumb \[aria-current="page"\] \{/, 'the segment reads as the current place');
 });
 
-test('the page bar: one shared builder, its name first, a Manage link for owners and the admin, the page\'s tabs inside it', () => {
+test('the page\'s heading: one shared builder, on the page under the bar, a Manage link for owners and the admin, its name, Back over a space', () => {
   const read = (f) => fs.readFileSync(path.join(ROOT, 'public', f), 'utf8');
   const brand = read('brand.js');
-  const bar = brand.slice(brand.indexOf('export function renderPageBar('), brand.indexOf('function paintPageAnchor('));
+  const bar = brand.slice(brand.indexOf('export function renderPageBar('), brand.indexOf('let installPromptEvent'));
   assert.ok(bar.length > 0, 'brand.js exports renderPageBar()');
-  assert.match(bar, /el\.className = `subnav page-bar\$\{/, 'a .subnav.page-bar row');
+  assert.match(bar, /el\.className = 'page-bar';/, 'a .page-bar row, not the bar\'s second row (.subnav)');
+  assert.match(bar, /header\.after\(el\);/, 'after the header, on the page: the top bar holds nothing of the page\'s');
   assert.match(bar, /nav\.attach\('secondary', el\)/, 'attached as the secondary bar, so it folds as the space bar does');
-  assert.match(bar, /'<div class="nav-left"><\/div><span class="nav-right"><\/span>'/, 'two zones');
-  assert.match(bar, /id: 'page-bar-name', bar: 'secondary', zone: 'left'[^\n]*visible: \(\) => !onPhone\(\) && Boolean\(state\.name\)/, 'the name in the left zone, not on a phone (the anchor has it)');
+  assert.match(bar, /'<div class="nav-left"><\/div><div class="nav-right"><\/div>'/, 'two zones');
+  assert.match(bar, /id: 'page-bar-name', bar: 'secondary', zone: 'left'[^\n]*visible: \(\) => Boolean\(title\.textContent\)/, 'the name in the left zone, at every width');
+  assert.match(bar, /createElement\('h1'\)/, 'the page\'s own heading');
+  const back = brand.slice(brand.indexOf('export function wireOverlayBack('), brand.indexOf('\n}\n', brand.indexOf('export function wireOverlayBack(')));
+  assert.match(back, /if \(!withinSpacePage\(\)\) return;/, 'Back only within the space page');
+  assert.match(back, /id: 'page-bar-back', bar: 'secondary', zone: 'right'/, 'in the heading\'s right zone, not the top bar');
   assert.match(bar, /id: 'page-bar-manage', bar: 'secondary', zone: 'left', group: 'page-manage', groupOrder: 1[^\n]*visible: \(\) => seesUpdates\(account\?\.role\)/, 'the Manage link first, owners and the admin only');
   assert.match(bar, /href: keepingQuery\(manage\)/, 'keeping ?from=space');
-  assert.match(bar, /zone: 'left', group: 'page', order: 2 \+ i, fold: false, element: c/, 'the page\'s controls after the name, never folding');
   assert.match(brand, /nav\.draw\(\); \/\/ both bars/, 'the Manage link appears once the role is known');
   // Each page in the plan's table.
   // Manage's sections are a settings place (plan-settings-cleanup.md, step 3): the bar names the page and holds no row of tabs.
-  assert.match(read('admin.js'), /renderPageBar\(\{ name: 'Manage', icon: 'gear' \}\)/);
+  assert.match(read('admin.js'), /renderPageBar\(\{ name: 'Manage' \}\)/);
   assert.match(read('admin.js'), /createSettingsPlace\(\{\s*\n?\s*idPrefix: 'manage'/, 'Manage is drawn on the settings place');
   // Profile's sections are a settings place too (plan-settings-cleanup.md, step 5): the bar names the page and holds no tabs.
-  assert.match(read('profile.js'), /renderPageBar\(\{ name: editingKey \? '' : 'Profile', icon: 'user', manage: editingKey \? '\/admin#users' : '' \}\)/);
+  assert.match(read('profile.js'), /renderPageBar\(\{ name: editingKey \? '' : 'Profile', manage: editingKey \? '\/admin#users' : '' \}\)/);
   assert.match(read('profile.js'), /createSettingsPlace\(\{\s*\n?\s*idPrefix: 'profile'/, 'Profile is drawn on the settings place');
   assert.match(read('profile.js'), /if \(editingKey\) renderPageBar\(\{ name: user\.displayName/);
   // The space-settings page bar is gone on purpose: the Set up panel opens inside the space page, under its bar, so it
@@ -2103,9 +2101,9 @@ test('the page bar: one shared builder, its name first, a Manage link for owners
   assert.doesNotMatch(read('admin.html'), /MIT licen[sc]e/i, 'About does not call the product MIT-licensed');
   assert.match(read('admin.html'), /<p>Proprietary software\. All rights reserved\.<\/p>/, 'About says the product is proprietary');
   const css = read('style.css');
-  assert.match(css, /\.subnav\.page-bar \.nav-left > \.subtabs \{\s*flex: 0 1 auto;\s*min-width: 0;/, 'the tabs give way inside the bar and scroll sideways');
+  assert.match(css, /\n\.page-bar \.nav-left > \.subtabs \{\s*flex: 0 1 auto;\s*min-width: 0;/, 'the tabs give way inside the bar and scroll sideways');
   assert.match(read('sdk/system.css'), /:is\(\[hidden\], \.layout-tab-out\) \{ display: none; \}/, 'a hidden tab stays hidden (space settings\' Modules), in the Tabs component');
-  assert.match(css, /@media \(max-width: 640px\) \{\s*\.topbar > \.page-bar:not\(:has\(/, 'on a phone a bar with nothing to show is not drawn');
+  assert.match(css, /\n\.page-bar:not\(:has\([^{]*\{\s*display: none;/, 'a heading with nothing to show is not drawn');
 });
 
 test('the top bar\'s colour areas: the branding and the right zone, with defaults that look as before, by child selectors', () => {
@@ -2119,7 +2117,7 @@ test('the top bar\'s colour areas: the branding and the right zone, with default
   assert.match(css, /\n\.topbar > \.nav-left > \.brand-home \{\s*--header-text: var\(--nav-brand-text\);[^}]*background: var\(--nav-brand-bg\);/, 'the branding area, its text through --header-text');
   assert.match(css, /@media \(min-width: 641px\) \{\s*\.topbar > \.nav-right \{\s*--header-text: var\(--nav-right-text\);\s*color: var\(--header-text\);\s*background: var\(--nav-right-bg\);/, 'the right zone, wider than a phone');
   assert.ok(!/\.topbar \.nav-left,\s*\.topbar \.nav-right \{[^}]*background/.test(css), 'no descendant rule paints the zones (it reached the space bar)');
-  assert.ok(!/(^|\n)\.page-bar[^{]*\.nav-(left|right)[^{]*\{[^}]*background/.test(css), 'a page bar is one colour');
+  assert.ok(!/(^|\n)\.page-bar[^{]*\.nav-(left|right)[^{]*\{[^}]*background/.test(css), 'the heading\'s zones have no colour of their own');
   assert.match(css, /\.theme-preview-header > \.theme-preview-brand,\s*\.theme-preview-header > span:last-child \{/, 'Manage > Theme\'s sample header shows the two areas');
 });
 
@@ -2981,11 +2979,11 @@ test('Set up: the line after Save says what was saved and what to do next', () =
 // their composite on the canvas), then the chip; the right zone Set up, the bell and your picture. The environment's
 // Calendar and Map are in the profile menu. A guest's bar is the name alone; an aside's the switcher, Rejoin call and
 // your picture.
-test('the one bar: the switcher out of the top bar wider than a phone (the left nav\'s project card says where you are), in the Spaces slot\'s place on a phone; no view frame, the composite\'s frame keeps the links a view\'s page had', () => {
+test('the one bar: the switcher out of the top bar wider than a phone (the left nav\'s project card says where you are), in its left zone on a phone; no view frame, the composite\'s frame keeps the links a view\'s page had', () => {
   const primary = fs.readFileSync(path.join(ROOT, 'public/primary-nav.js'), 'utf8');
   assert.ok(!/export function spaceViews\(/.test(primary), 'spaceViews() is gone (plan-layout-views.md, step 3)');
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
-  assert.match(space, /const SWITCHER_TOOL = \{ id: 'space-switcher', bar: 'primary', zone: 'left', group: 'where', order: 9\.5, [^\n]*element: spaceSwitcher, visible: \(\) => oneBar\(\) \};\nnav\.register\(SWITCHER_TOOL\);/, 'on a phone the switcher after the Spaces slot (9), before the breadcrumb (10) (step 8: the phone\'s row)');
+  assert.match(space, /const SWITCHER_TOOL = \{ id: 'space-switcher', bar: 'primary', zone: 'left', group: 'where', order: 9\.5, [^\n]*element: spaceSwitcher, visible: \(\) => oneBar\(\) \};\nnav\.register\(SWITCHER_TOOL\);/, 'on a phone the switcher before the breadcrumb (10) (step 8: the phone\'s row)');
   // Wider than a phone it leaves the top bar (plan-left-nav-layout.md, step 4; the column's cover card, plan-left-nav-cards.md): out of the registry, back on a phone.
   const sync = space.slice(space.indexOf('\nsyncSpaceNav = () => {'), space.indexOf('\nsyncSpaceNav();'));
   assert.match(sync, /if \(nav\.get\('space-switcher'\)\) nav\.unregister\('space-switcher'\);/, 'wider than a phone the switcher leaves the top bar');
@@ -2994,20 +2992,16 @@ test('the one bar: the switcher out of the top bar wider than a phone (the left 
   assert.match(space, /spaceSwitcherButton\.setAttribute\('aria-haspopup', 'menu'\)/);
   assert.match(space, /spaceSwitcherButton\.addEventListener\('click', \(\) => openSpaceSwitcher\(spaceSwitcherButton\)\)/, 'one control: the name and the caret open the switcher');
   assert.match(space, /const text = `\$\{label\}\. Switch \$\{word\('space'\)\}`;/, 'named for a screen reader');
-  assert.match(space, /setInSpace\(oneBar\(\)\);/, 'the Spaces slot leaves the bar');
+  assert.match(space, /setInSpace\(oneBar\(\)\);/, 'the bar knows a space shows');
   assert.ok(!/drawViews|app:destinations', \(\) => draw/.test(space), 'no views drawn from the destinations');
   assert.ok(!/view-frame|viewFrame/.test(space), 'nothing reads a view frame');
   assert.equal((space.match(/canvas\.showFloating\(false\)/g) || []).length, 1, 'floating modules hide only for home over the space, never for a tab');
   assert.match(space, /currentLayoutTab = null; \/\/ entering a space opens on its own first workspace \(firstTabFor\), never the last space's/, 'entering a space shows its own first workspace');
   // The links inside the Calendar's or Map's page, which the view frame handled, are the composite frame's now: the page
-  // gets the handoff a page over the call gets (?from=space, the names: a page a link leads on to keeps its way back and
-  // the switcher's picks reach this page), its home links stay in this page, and its Back returns the frame to the page.
-  assert.match(space, /frameParams: \(\) => \(guestMode \? new URLSearchParams\(\) : overlayParams\(\)\),\n\s*onCompositeLoad: \(frame\) => homeLinksIn\(frame\),/);
+  // gets the handoff a page over the call gets (?from=space, the space's name: a page a link leads on to keeps its way back), and its Back returns the frame to the page.
+  assert.match(space, /frameParams: \(\) => \(guestMode \? new URLSearchParams\(\) : overlayParams\(\)\),/);
   const canvasJs = fs.readFileSync(path.join(ROOT, 'public/canvas.js'), 'utf8');
   assert.match(canvasJs, /if \(guestToken\) q\.set\('guest', guestToken\);\n\s*else if \(typeof frameParams === 'function'\) for \(const \[k, v\] of frameParams\(\)\) if \(!q\.has\(k\)\) q\.set\(k, v\);/, 'the composite\'s page gets the handoff, its space kept');
-  assert.match(canvasJs, /post\(\{ type: 'app:compositehello' \}\);\n\s*if \(typeof onCompositeLoad === 'function'\) \{ try \{ onCompositeLoad\(frame\); \}/, 'every page that loads in the frame is handed to the space page');
-  const homeIn = space.slice(space.indexOf('function homeLinksIn(frame) {'), space.indexOf('window.appHomeLinks = '));
-  assert.match(homeIn, /doc = frame\.contentDocument;[\s\S]*if \(event\.target\.closest\?\.\(HOME_LINKS\)\) goHome\(event\);/, 'home inside the frame is home over the space, the call kept');
   assert.match(space, /window\.closeProfileOverlay = \(\) => \{\n\s*if \(!\$\('page-overlay-frame'\)\.hidden\) closeOverlay\(\);\n\s*else backInComposite\(document\.activeElement\);/, 'a Back inside a composite\'s frame goes back to its page');
   assert.match(space, /function backInComposite\(frame\) \{\n\s*if \(!frame \|\| !frame\.matches\?\.\('iframe\[data-composite\]'\)\) return;[^\n]*\n\s*const own = frame\.getAttribute\('src'\);\n\s*if \(own\) frame\.src = own;/);
   assert.match(space, /nav\.register\(\{ id: 'aside-rejoin', bar: 'primary', zone: 'right', group: 'aside', groupOrder: 80, order: 1, [^\n]*labelled: true, visible: \(\) => oneBar\(\) && inAside\(\) && Boolean\(currentSpace\.origin\) && !phoneWidth\(\), onClick: \(\) => returnFromAside\(\) \}\)/, 'an aside\'s bar: Rejoin call before Set up (85), the bell (90) and you');
@@ -3030,7 +3024,7 @@ test('the one bar: the switcher out of the top bar wider than a phone (the left 
   assert.match(css, /\.topbar\.nav-measuring > \.nav-left \{\n\s*max-width: none;\n\s*width: max-content;/, 'the top bar is measured at its full width as the space bar is');
   const brand = fs.readFileSync(path.join(ROOT, 'public/brand.js'), 'utf8');
   assert.match(brand, /export function setInSpace\(on\) \{\n\s*inSpace = Boolean\(on\);\n\s*nav\.draw\('primary'\);/);
-  assert.match(brand, /export async function openSwitcher\(trigger\)/, 'the switcher\'s menu is the one the Spaces slot opens');
+  assert.match(brand, /export async function openSwitcher\(trigger\)/, 'the switcher\'s menu is one shared list');
   assert.match(brand, /frame\.id === 'page-overlay-frame' \|\| frame\.hasAttribute\('data-composite'\)/, 'a page in a composite\'s frame is within the space page (no other calendars shown over a call), as the view frame\'s was');
 });
 
@@ -3088,13 +3082,12 @@ test('one nav text: the tokens set once, one rule, every element tool with words
   assert.ok(!/(phaseChip|statusToGo)\.className = '[^']*nav-text/.test(space), 'the strip\'s chips are header chips');
   assert.match(people, /<button class="who-here-toggle nav-text" id="who-here-toggle"/, 'Who is here');
   assert.match(brand, /whoami\.className = 'whoami nav-text';/, 'your name');
-  assert.match(brand, /nameEl\.className = 'page-bar-name nav-text';/, 'a page bar\'s name');
-  assert.match(css, /\n\.crumb \{[^}]*font-size: var\(--nav-font-size\);[^}]*font-weight: var\(--nav-font-weight\);/, 'a page\'s anchor on a phone and the separators, by the crumb\'s box');
+  assert.match(css, /\n\.crumb \{[^}]*font-size: var\(--nav-font-size\);[^}]*font-weight: var\(--nav-font-weight\);/, 'the anchor and the separators, by the crumb\'s box');
   assert.match(navSrc, /const LOOK_CLASSES = \{ core: \['core-link'\], labelled: \['btn', 'btn-small', 'nav-text'\], icon: \['icon-link'\] \};/, 'a labelled tool the registry draws, as the core links');
   // No rule on those elements sets a size or weight of its own (the phone's tab bar, inside body.in-space .subnav, and
   // the phone menu's rows are not the bar; the portraits' letters, the caption and icons are not words of the nav).
   const own = /^(font-size|font-weight|font)\s*:/;
-  const subject = /(\.core-link|\.nav-text|\.space-switcher-button|\.who-here-toggle|\.who-here-count|button\.whoami|\.whoami\b(?![-\w])|\.join-call|\.page-bar-name|\.page-bar \.subtab|\.crumb-here|\.crumb-label|\.topbar-status)\s*$/;
+  const subject = /(\.core-link|\.nav-text|\.space-switcher-button|\.who-here-toggle|\.who-here-count|button\.whoami|\.whoami\b(?![-\w])|\.join-call|\.crumb-here|\.crumb-label|\.topbar-status)\s*$/;
   const skip = /menu-open|body\.in-space (\.subnav|\.who-here)/;
   for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     for (const sel of m[1].split(',').map((s) => s.trim().replace(/^\/\*[\s\S]*?\*\/\s*/, ''))) {

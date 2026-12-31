@@ -7,7 +7,7 @@ import { pickBackground } from '/background-picker.js';
 import '/slot-paste.js'; // paste a picture into any image slot
 import { confirmDialog } from '/confirm.js';
 import { copyOrShow } from '/prompt.js';
-import { loadBranding, api, wireOverlayBack, renderTopbar, renderPageBar, hasOwnerRights, isAdminAccount, roleLabel, word, applyWords, maskPassword, spaceIconId, noticeToast } from '/brand.js';
+import { loadBranding, api, wireOverlayBack, renderTopbar, renderPageBar, showWhoami, hasOwnerRights, isAdminAccount, roleLabel, word, applyWords, maskPassword, spaceIconId, noticeToast } from '/brand.js';
 import { formatHotkey, comboFromEvent } from '/hotkeys.js';
 import { goToIssueService } from '/issue-service.js';
 import { mountEnrolment, mountDisable } from '/mfa-enrol.js';
@@ -103,9 +103,7 @@ function render() {
   $('portrait-slot').classList.toggle('set', has);
   $('portrait-clear').hidden = !has || !canImg('profile'); // nothing on an account is off-limits to an admin, this included
   document.querySelector('#portrait-slot .unset').hidden = true;
-  $('whoami-img').src = `/img/${encodeURIComponent(me ? me.key : user.key)}/profile?v=${Date.now()}`;
-  $('whoami-img').hidden = false;
-  $('whoami').textContent = me ? me.displayName : user.displayName;
+  showWhoami(me || user);
   $('name').textContent = user.displayName;
 
   const hasBg = !!user.images.background;
@@ -1290,9 +1288,6 @@ for (const id of Object.keys(SECTIONS)) {
 }
 $('profile-parts').remove();
 $('profile').prepend(place.el);
-// The side list stays in view under the top bar as the page scrolls (as Manage's): the bar's height, as it changes.
-const topbar = document.querySelector('.topbar');
-if (topbar && 'ResizeObserver' in window) new ResizeObserver(() => $('profile').style.setProperty('--place-top', `${topbar.offsetHeight}px`)).observe(topbar);
 
 // The words of the labels and ledes follow the environment's words and whose profile it is: drawn again once they are in.
 function paintPlaceWords() {
@@ -1338,10 +1333,10 @@ window.addEventListener('hashchange', () => openAddress(location.hash.slice(1)))
 
 async function init() {
   renderTopbar();
-  // The page bar (plan-two-zone-nav.md): "Profile"; its sections are the settings place's list (plan-settings-cleanup.md,
+  // The page's heading under the top bar: "Profile"; its sections are the settings place's list (plan-settings-cleanup.md,
   // step 5), so it holds no row of tabs. Someone else's profile, opened from Manage > Users, is named once loaded, with a
   // Manage link in the row.
-  renderPageBar({ name: editingKey ? '' : 'Profile', icon: 'user', manage: editingKey ? '/admin#users' : '' });
+  renderPageBar({ name: editingKey ? '' : 'Profile', manage: editingKey ? '/admin#users' : '' });
   const branding = await loadBranding();
   environmentName = branding.environmentName || '';
   conferenceOn = branding.conferenceEnabled !== false && branding.callService !== false;
@@ -1364,8 +1359,8 @@ async function init() {
     return;
   }
   document.title = `${document.title.split(' - ')[0]} - ${user.displayName}`;
-  // An owner editing someone: the page bar names them (its Manage link is the way back).
-  if (editingKey) renderPageBar({ name: user.displayName, icon: 'user' });
+  // An owner editing someone: the heading names them (its Manage link is the way back).
+  if (editingKey) renderPageBar({ name: user.displayName });
   paintPlaceWords();
   // Your own modules' sections (not when an owner is editing someone else's profile), before the address picks one.
   buildModuleTabs();

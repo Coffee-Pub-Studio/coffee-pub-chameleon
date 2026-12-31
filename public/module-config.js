@@ -66,7 +66,7 @@ function failure(err) {
 // page (moduleConfigMarkup) and draws it with drawModuleConfig(). The page's own code runs only on this page.
 if (document.body && document.body.dataset.page === 'module-config') {
   renderTopbar();
-  renderPageBar({ manage: '/admin#modules' }); // named once the module is known (plan-two-zone-nav.md)
+  renderPageBar({ manage: '/admin#modules' }); // named once the module is known
   await loadBranding();
   wireOverlayBack();
 
@@ -94,7 +94,7 @@ if (document.body && document.body.dataset.page === 'module-config') {
     // when the two differ, as its card on the Modules tab shows.
     const name = m.displayName || m.name;
     document.title = `${document.title.split(' - ')[0]} - ${name} configuration`; // the environment's name is in front once branding has loaded
-    renderPageBar({ name, icon: m.displayIcon || m.icon });
+    renderPageBar({ name });
     await drawModuleConfig(m);
   }
 }

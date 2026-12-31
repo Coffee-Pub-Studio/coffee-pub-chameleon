@@ -111,10 +111,9 @@ const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', 
 // `onNote(text)`: a short line for the tab menu's note (#modules-menu-note), '' to clear it. `onMenu(open)`: the
 // tab menu opened (space.js reads its layouts again as it opens). `noteEl`: the page's note
 // element, drawn as the menu's last row. `frameParams()`: what a composite's page is handed besides its space (the same
-// handoff a page over the call gets: from=space and the names for its header), so a link inside it that leads on to
-// another page keeps its way back. `onCompositeLoad(frame)`: each page that loads in a composite's frame, so the page
-// can take the header links inside it (home, which must not navigate the top window away from the call).
-export function createCanvas({ guestToken = null, guest = Boolean(guestToken), onChatAsk = null, onChatAttach = null, onNote = null, onMenu = null, noteEl = null, frameParams = null, onCompositeLoad = null, onTabs = null, onPopBlocked = null, onOpening = null, onBiggerScreen = null } = {}) {
+// handoff a page over the call gets: from=space and the space's name), so a link inside it that leads on to
+// another page keeps its way back.
+export function createCanvas({ guestToken = null, guest = Boolean(guestToken), onChatAsk = null, onChatAttach = null, onNote = null, onMenu = null, noteEl = null, frameParams = null, onTabs = null, onPopBlocked = null, onOpening = null, onBiggerScreen = null } = {}) {
   // The phone's tab bar (#modules-menu, `sdk-tabbar-tabs` while the window is a phone's width: space.js's placeSubnav):
   // a tab per module, Chat first; the conference is not a tab there (the call is the bar's pinned call item, space.js).
   // Wider than a phone the tab menu (openMenu, below) is the one place to show and hide modules: the page's shared menu
@@ -1843,7 +1842,6 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
       bands.header([]);
       bands.status([]);
       post({ type: 'app:compositehello' });
-      if (typeof onCompositeLoad === 'function') { try { onCompositeLoad(frame); } catch { /* the page's links stay its own */ } }
     });
     // Whether the destination's page is in the frame (not the blank it starts as): a pointer that arrives before it is
     // (the composite opened for that pointer: a place card's, a task's) waits for the page's load.

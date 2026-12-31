@@ -21,7 +21,7 @@
 // no top bar of its own; in a composite's frame its own frame has no title bar and no status bar either: the composite's
 // window on the Workspace holds the parts' "+" and icons and the status bar; the toolbar row is this page's, the first
 // thing in it.
-import { loadBranding, api, wireOverlayBack, renderTopbar, word, withinSpacePage, setColumnOn } from '/brand.js';
+import { loadBranding, api, wireOverlayBack, renderTopbar, word, withinSpacePage } from '/brand.js';
 import { createSpaceNav } from '/space-nav.js';
 import { wireLeftColumn, columnDrawer } from '/left-column.js';
 import { guardStart, drawStartNote, noteHolder } from '/start-note.js';
@@ -184,7 +184,6 @@ function mountColumn(me) {
   };
   $('dest-body').prepend(column.el);
   column.el.hidden = false;
-  setColumnOn(true);
   place();
   phoneQuery.addEventListener('change', place);
   wireLeftColumn(column, { current: () => destId, open: () => '', holds: () => false, callKeys: () => { const k = me?.callPrefs || {}; return [k.muteKey, k.camKey, k.pttKey]; } });
@@ -218,11 +217,6 @@ async function start() {
         location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`;
         return;
       }
-    }
-    if (me && $('whoami')) {
-      $('whoami').textContent = me.displayName;
-      $('whoami-img').src = `/img/${encodeURIComponent(me.key)}/profile`;
-      $('whoami-img').hidden = false;
     }
   }
 

@@ -417,7 +417,7 @@ another modifier while holding it. Switching to another window or tab, or leavin
 Your profile, the Manage page and a module's own page open in an overlay from inside a space rather than navigating
 away, because leaving the page would drop the call. To open your profile, click your picture at the right end of the
 top bar and choose **View profile**; **Manage** is in the same menu, for owners and the admin. A module's page opens from
-its card's heading on Home. A **Back to** button in that page's header returns you, and it stays there if
+its card's heading on Home. The top bar stays as it is in the space; the page opens under it. A **Back to** button beside that page's title returns you, and it stays there if
 you go on from your profile to Manage, or from Manage to your profile.
 The browser's Back button does the same as **Back to**: it closes the page and puts you back on the call. From Home or from the Calendar, Map or To-do, Back returns you to the project. It works at any width. Pressing Back from the project itself, on a computer, reloading the page, or closing the tab still ends the call. A request to enter a project, from the bell, its notice or Today, opens in place and keeps the call.
 

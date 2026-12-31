@@ -100,7 +100,7 @@ try {
     let s = await read(kyoto);
     assert.deepEqual(s.tray, kyotoList.map((r) => r.id), 'Kyoto: the resolved list, in order (the first six are keys 1 to 6)');
     assert.equal(s.emoji, kyotoList.length);
-    await kyoto.eval(`document.getElementById('spaces-link').click()`);
+    await kyoto.eval(`document.getElementById('brand-home-link').click()`);
     await sleep(700);
     await kyoto.eval(`document.querySelector('[data-space="${ctx.trip}"] [data-join]').click()`);
     await kyoto.waitFor('body.in-space');

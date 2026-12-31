@@ -77,7 +77,7 @@
   --topbar-gap: 4px;
   /* The nav text (Thomas, 2026-10-14: "the correct one is the Workspace, Calendar, etc."): the one type every word in
      the top bar and its second row wears -- the layout tabs and destinations (.core-link), the space switcher, Who is
-     here, your name, Join the call, the phase chip, the names in the status strip's bands, a page bar's name and tabs.
+     here, your name, Join the call, the phase chip, the names in the status strip's bands.
      Set once here; .nav-text (top-bar block) reads them, with the page's own family and the header's text colour (both
      set there: a custom property cannot carry `inherit`, and each colour area of the bar sets its own --header-text).
      Layout tokens: no theme sets them. */
@@ -259,6 +259,11 @@ a:hover {
    Map, Spaces and, in a space, its breadcrumb); right, people and you (the bell, your picture). The right zone takes
    what it needs and the left the rest, so a long breadcrumb is cut, never the bell. The middle element (#core-nav) is
    only the phone's place for the bell, not drawn from 641px. */
+/* Within the space page a page draws no top bar: that page's is the one bar (brand.js, renderTopbar). */
+.topbar[hidden] {
+  display: none;
+}
+
 .topbar {
   position: sticky; /* stays at the top while the page scrolls */
   top: 0;
@@ -313,7 +318,7 @@ a:hover {
     background: var(--nav-right-bg);
   }
 
-  /* The zones hold the first row at the bar's height (less its 1px rule) when a page bar is a second row under it. */
+  /* The zones hold the first row at the bar's height (less its 1px rule) when the space bar is a second row under it. */
   .topbar > .nav-left,
   .topbar > .nav-right {
     min-height: calc(var(--topbar-h) - 1px);
@@ -362,47 +367,6 @@ a:hover {
   object-fit: contain;
 }
 
-/* Spaces in the left zone: two controls side by side as one slot, the word (home) and the caret (the switcher). Their
-   type, colour and icon size are the top bar's link look (.core-link), as Calendar, Map and the space's segment. */
-.topbar .nav-slot,
-.topbar .nav-slot-caret {
-  position: relative;
-  flex: none;
-  border: 0;
-  background: none;
-  font-family: inherit;
-  cursor: pointer;
-}
-
-.topbar .nav-slot {
-  gap: 4px;
-  padding: 0 8px;
-}
-
-.topbar .nav-slot-pair {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-}
-
-.topbar .nav-slot-pair .nav-slot {
-  padding-right: 4px;
-  border-radius: var(--radius-small) 0 0 var(--radius-small);
-}
-
-.topbar .nav-slot-caret {
-  padding: 0 4px;
-  border-radius: 0 var(--radius-small) var(--radius-small) 0;
-}
-
-.topbar .nav-slot[aria-expanded="true"],
-.topbar .nav-slot-caret[aria-expanded="true"] {
-  color: var(--icon-hover);
-  background: color-mix(in srgb, var(--icon-hover) 14%, transparent);
-}
-
-.topbar .nav-slot:focus-visible,
-.topbar .nav-slot-caret:focus-visible,
 .topbar .crumb-link:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
@@ -545,7 +509,7 @@ a:hover {
   margin-right: 6px;
 }
 
-/* The destinations (Calendar, Map) and the Spaces slot never shrink; the breadcrumb gives way instead. */
+/* The destinations (Calendar, Map) never shrink; the breadcrumb gives way instead. */
 .topbar > .nav-left > .core-link[data-destination] {
   flex: none;
 }
@@ -889,10 +853,10 @@ a:hover {
 /* The nav text: ONE type for every word in the top bar and its second row (the --nav-* tokens in :root). The layout
    tabs and destinations (.core-link) are the reference and wear it by their own class; every other element tool with
    words carries .nav-text (the space switcher, Who is here, your name, Join the call, the phase chip, a band's name, a
-   page bar's name and tabs, a labelled button the registry draws: Pull participants back, Manage). No element restates
+   labelled button the registry draws: Pull participants back). No element restates
    a size or weight of its own. `.btn.nav-text` outweighs the button's own type (.btn, .btn-small come later) and keeps
    the button's colours. Anything else wears the bar's link colour at rest; what is current (the tab shown, the chip's
-   phase, today's band, the page's name) says --header-text in its own rule. The exceptions, each for a reason: the
+   phase, today's band) says --header-text in its own rule. The exceptions, each for a reason: the
    environment's name (the wordmark, larger: Thomas, 2026-10-14, "for now"), the countdown's number (a quarter larger, bold), and the phone's menu rows and tab bar (a menu list and an icon over a word, not the bar). */
 .nav-text,
 .btn.nav-text,
@@ -2154,75 +2118,89 @@ body.in-space .subnav {
   justify-self: end;
 }
 
-/* A page's bar (renderPageBar() in brand.js; plan-two-zone-nav.md, decision 10): the header's second row on Manage,
-   Profile, a space's settings, the configuration pages, module pages, Calendar and Map. Two zones, one colour (the
-   space bar's, .subnav), the page's name and its own controls on the left. */
-.topbar:has(> .page-bar) {
-  flex-wrap: wrap;
-  row-gap: 0;
-}
-
-/* Low specificity (:where), so the destination page's own grid for its bar (destination.css) still wins there. */
-.topbar > :where(.subnav.page-bar) {
+/* The page's heading, the row under the top bar on Manage, Profile and the configuration pages (renderPageBar() in brand.js;
+   GitHub #2191): on the page itself, never part of the bar. The page's name (the page title's type, .sdk-dash-head-name) and what
+   the page registers on the left (Manage's Template pages), Back on the right. */
+.page-bar {
   display: grid;
-  grid-column: 1 / -1;
+  flex: none;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  min-height: 34px;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--edge-hairline);
+  background: var(--bg);
+}
+
+@media (min-width: 641px) {
+  .page-bar {
+    position: sticky;
+    top: var(--page-bar-top, var(--topbar-h));
+    z-index: calc(var(--z-bar) - 1); /* over the page as it scrolls, under the top bar and what hangs from it */
+  }
+}
+
+/* A link to a part of the page lands under the bar and the heading, not behind them. */
+html:has(> body > .page-bar) {
+  scroll-padding-top: var(--place-top);
 }
 
 .page-bar .nav-left {
-  gap: 10px;
-  padding-top: 3px;
-  padding-bottom: 3px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  min-width: 0;
+}
+
+.page-bar .nav-right {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .page-bar-name {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 24em;
-  white-space: nowrap;
-  color: var(--header-text); /* the nav text (.nav-text, brand.js), in the current place's colour */
+  min-width: 0;
+}
+
+/* The Manage link's count follows its word, instead of covering it. */
+.page-bar .btn > .sdk-badge-micro {
+  position: static;
+}
+
+/* A long space name in Back is cut short, so the page's name keeps its place on a phone. */
+#page-bar-back {
+  display: block;
+  max-width: min(24em, 56vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .page-bar-name[hidden] {
   display: none;
 }
 
-.page-bar-name i {
-  color: var(--icon, color-mix(in srgb, var(--header-text) 75%, transparent));
-}
-
-.page-bar-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* A page's tabs (#subtabs: Profile) in its bar: the Tabs component (public/sdk/system.css), small and in the
-   bar's colours. They scroll sideways in their own strip when they do not fit, on a phone too, and never fold. */
-.subnav.page-bar .nav-left > .subtabs {
+/* A page's row of tabs (#tpl-subtabs) scrolls sideways in its own strip when it does not fit, and never folds. */
+.page-bar .nav-left > .subtabs {
   flex: 0 1 auto;
   min-width: 0;
 }
 
-/* On a phone a page's row of tabs (#tpl-subtabs: rowTabs() in page-tabs.js) wraps onto as many lines as it
+/* On a phone the row (rowTabs() in page-tabs.js) wraps onto as many lines as it
    needs, so every tab is on the screen and none hides past the edge. Each line is 44px: the strip's 7px above and below the 30px tab, and
    14px between lines, the hit area (system.css, 44px) fills it. Wider than a phone it is one strip that scrolls sideways. */
 @media (max-width: 640px) {
-  .subnav.page-bar .nav-left > .subtabs.page-bar-control {
+  .page-bar .nav-left > .subtabs.page-bar-control {
     flex-wrap: wrap;
     row-gap: calc(2 * var(--tab-phone-pad));
     overflow: visible;
   }
 }
 
-/* On a phone the anchor names the page, so the bar holds only its controls; a bar with none shown is not drawn. */
-@media (max-width: 640px) {
-  .topbar > .page-bar:not(:has(> .nav-left > :not([hidden], [data-nav-divider]))):not(:has(> .nav-right > :not([hidden]))) {
-    display: none;
-  }
+/* With nothing to show it is not drawn. */
+.page-bar:not(:has(> .nav-left > :not([hidden], [data-nav-divider]))):not(:has(> .nav-right > :not([hidden]))) {
+  display: none;
 }
 
 /* A bar never lets its zones run into each other (nav-bar.js, "the bars' ..."): what can give way does (Online, the
@@ -2456,16 +2434,6 @@ body.in-space .subnav {
 }
 
 .layout-favorites-note[hidden] {
-  display: none;
-}
-
-/* A page's tabs in the top bar (page-tabs.js, #262: Profile's #subtabs) are the layout tabs' component (.layout-tabs and .core-link
-   in public/sdk/system.css). Not a strip that scrolls: what does not fit goes into its "...". On a phone they are entries in the
-   header's menu. */
-
-/* With its tabs in the top bar, a page's second row is for navigation inside a tab only: not drawn while it has nothing
-   to show, at any width. */
-.topbar > .page-bar.page-bar-inside:not(:has(> .nav-left > :not([hidden], [data-nav-divider]))):not(:has(> .nav-right > :not([hidden]))) {
   display: none;
 }
 
@@ -2906,7 +2874,7 @@ button.whoami:focus-visible {
 
 /* Manage and Profile are settings places that fill the page (plan-settings-cleanup.md, steps 3 and 5; public/settings-place.js,
    the Settings place block of public/sdk/system.css, .sdk-place-page): the page scrolls, and the side list stays in view under
-   the top bar (--place-top, the bar's height, set by admin.js and profile.js). Their parts keep their own markup: lists of cards
+   the top bar (--place-top, the bar's height with the page's heading, set by brand.js's renderPageBar). Their parts keep their own markup: lists of cards
    (.manage-list) and the form standard's groups. */
 .admin:is(.manage, .profile-page) {
   max-width: none;
@@ -3440,14 +3408,23 @@ a.crumb-here:hover {
   color: var(--text-dim);
 }
 
-/* Your profile or Manage, over the call: just the real page in an iframe.
-   Its own header gets the way back (see wireOverlayBack in brand.js). */
+/* Your profile or Manage, over the call: just the real page in an iframe, under the space page's own top bar
+   (--page-over-top, its height, set by space.js), which stays the one bar. Its heading has the way back (wireOverlayBack in
+   brand.js). While it is open the bar and the menus it opens rise above it. */
+body:has(> .page-overlay:not([hidden])) {
+  --z-menu: calc(var(--z-page) + 1);
+}
+
+body:has(> .page-overlay:not([hidden])) > .topbar {
+  z-index: var(--z-menu);
+}
+
 .page-overlay {
   position: fixed;
-  inset: 0;
-  z-index: 30;
+  inset: var(--page-over-top, var(--topbar-h)) 0 0;
+  z-index: var(--z-page);
   width: 100%;
-  height: 100%;
+  height: calc(100% - var(--page-over-top, var(--topbar-h)));
   border: 0;
   background: var(--bg);
 }

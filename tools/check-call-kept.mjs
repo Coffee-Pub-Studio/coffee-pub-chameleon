@@ -4,7 +4,7 @@
 // tools/shots-livekit-stub.mjs (no call service, so sound and the microphone are not measured).
 // On a call in a space, at 1280 and 390: Profile (from the account menu), Manage, Home and the Calendar mark me Away and keep the
 // call; the browser's Back from each returns to the space with Away cleared, never out of the page; opening and closing a page
-// leaves no step of Back behind; the logo in a page over the call works before that page has loaded; a request in the bell for the
+// leaves no step of Back behind; the logo in the bar works before the page over the call has loaded; a request in the bell for the
 // space I am in, and an environment module's notice while Home shows, open without a page load.
 // Usage: node tools/check-call-kept.mjs. With no Chromium it says SKIPPED and exits 0 (a skip, never a pass).
 import fs from 'node:fs';
@@ -16,7 +16,7 @@ import { waitForPage } from './lib/page-wait.mjs';
 const say = (...a) => console.log('check-call-kept:', ...a);
 const failures = [];
 const FRAME = `document.getElementById('page-overlay-frame')`;
-const LOADED = `!${FRAME}.hidden && ${FRAME}.contentDocument?.readyState === 'complete' && Boolean(${FRAME}.contentDocument.querySelector('.brand-home'))`;
+const LOADED = `!${FRAME}.hidden && ${FRAME}.contentDocument?.readyState === 'complete' && Boolean(${FRAME}.contentDocument.getElementById('page-bar-back') || ${FRAME}.contentDocument.querySelector('.page-bar button'))`;
 // `same`: the page was never loaded again (a mark set once on the call); `call`: still on it (the phone reads Leave, a tile shows).
 const STATE = `(() => ({
   same: window.__callKept === 1,
@@ -57,22 +57,22 @@ async function run(browser, S, size) {
 
     await profile(); await step('Profile', PAGE_OVER);
     await back(); await step('the browser\'s Back from Profile', IN_SPACE);
-    // An agent's ask pressed in the bell inside Profile (the shared openAsk, run in the frame): the space page opens it and the
-    // page over the call gives way; the frame is never sent to the project page, which the server refuses to frame (GitHub #2052).
+    // An agent's ask pressed in the bell while Profile is open: the space page's bar is the one bar (GitHub #2191), pressed above the
+    // page with the mouse; the space page opens the ask and the page over the call gives way (GitHub #2052).
     await profile(); await step('Profile for an ask', PAGE_OVER);
     const note = { id: 'n2', module: 'host', moduleName: 'Host', icon: 'bell', title: 'An ask waits', body: '', at: new Date().toISOString(), href: `/?agents=${S.ctx.trip}#ask-abc`, scope: 'environment', read: false };
-    await tab.eval(`(() => { const w = ${FRAME}.contentWindow, f = w.fetch; w.fetch = (u, o) => (String(u).endsWith('/api/notifications') ? Promise.resolve(new w.Response(${JSON.stringify(JSON.stringify({ notifications: [note], byModule: {}, unread: 1, asks: 0 }))}, { headers: { 'content-type': 'application/json' } })) : f(u, o)); return 0; })()`);
-    await waitForPage(tab, `Boolean(${FRAME}.contentDocument.querySelector('[aria-label^="Notifications"]'))`, { what: 'the bell in Profile' });
-    await tab.eval(`(${FRAME}.contentDocument.querySelector('[aria-label^="Notifications"]').click(), 0)`);
-    await waitForPage(tab, `Boolean(${FRAME}.contentDocument.querySelector('.bell-notice[data-review]'))`, { what: 'the ask in the bell' });
-    await tab.eval(`(${FRAME}.contentDocument.querySelector('.bell-notice[data-review]').click(), 0)`);
+    await tab.eval(`(() => { const w = window, f = w.fetch; w.__fetchWas = f; w.fetch = (u, o) => (String(u).endsWith('/api/notifications') ? Promise.resolve(new w.Response(${JSON.stringify(JSON.stringify({ notifications: [note], byModule: {}, unread: 1, asks: 0 }))}, { headers: { 'content-type': 'application/json' } })) : f(u, o)); return 0; })()`);
+    if (await tab.eval(`${FRAME}.contentDocument.querySelector('.topbar').getClientRects().length`)) throw new Error('Profile over the call draws a top bar of its own');
+    await tab.click('[aria-label^="Notifications"]');
+    await tab.waitFor('.bell-notice[data-review]'); await tab.click('.bell-notice[data-review]');
+    await tab.eval('(window.fetch = window.__fetchWas, 0)');
     await step('an ask pressed in Profile', IN_SPACE);
     await waitForPage(tab, `Boolean(document.querySelector('dialog[open] .sdk-dialog-close'))`, { what: 'the Agents view, opened by the ask' });
     await tab.eval(`(document.querySelector('dialog[open] .sdk-dialog-close').click(), 0)`);
     // Opened and closed by its own Back, twice: Back is where it was, not a step further each time.
     for (const n of [1, 2]) {
       await profile(); await step(`Profile again (${n})`, PAGE_OVER);
-      await tab.eval(`([...${FRAME}.contentDocument.querySelectorAll('.topbar button')].find((b) => /Back to/.test(b.textContent)).click(), 0)`);
+      await tab.eval(`([...${FRAME}.contentDocument.querySelectorAll('.page-bar button')].find((b) => /Back to/.test(b.textContent)).click(), 0)`);
       await step(`Profile's own Back (${n})`, IN_SPACE);
     }
     await waitForPage(tab, async () => (await history()).currentIndex, { test: (i) => i === depth, timeoutMs: 5000, what: `Back to be at step ${depth} again after closing Profile` });
@@ -93,9 +93,9 @@ async function run(browser, S, size) {
     await ask('app:open-page', { href: '/calendar', kind: 'destination' }); await step('the Calendar', PLACE);
     await back(); await step('the browser\'s Back from the Calendar', IN_SPACE);
 
-    // The logo the moment the framed page draws it, before that page has loaded.
+    // The logo in the bar the moment a page opens over the space, before that page has loaded.
     await ask('app:open-profile');
-    await tab.eval(`new Promise((ok) => { const t = setInterval(() => { const a = ${FRAME}.contentDocument?.querySelector('.brand-home'); if (a) { clearInterval(t); a.click(); ok(0); } }, 1); })`);
+    await tab.click('.brand-home');
     await step('the logo in a page still loading', HOME);
     await back(); await step('and Back from there', IN_SPACE);
 

@@ -31,16 +31,12 @@ async function start() {
     shellReady = true;
   }
   if (!guestToken) {
-    let me;
     try {
-      me = (await api('GET', '/api/me')).user;
+      await api('GET', '/api/me');
     } catch {
       location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`;
       return;
     }
-    $('whoami').textContent = me.displayName;
-    $('whoami-img').src = `/img/${encodeURIComponent(me.key)}/profile`;
-    $('whoami-img').hidden = false;
   }
 
   // Which module, and how it is shown: its own page (the environment's scope), or on a space's canvas.
