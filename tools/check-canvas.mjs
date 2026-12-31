@@ -2372,7 +2372,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   }
   if ((spaceJs.match(/currentLayoutTab = null; \/\/[^\n]*\n  syncConferenceView\(\);/g) || []).length !== 2) fail(F, 'leaving a space and entering one drop the Conference layout with the tab');
   if (!/beside: \{ \.\.\.pick, checked: on\('beside'\), icon: 'table-columns', label: 'Beside the chat'/.test(spaceJs) || !/const from = conference \? conferenceItems : columnItems;/.test(spaceJs)) fail(F, 'on the Conference layout Call position offers its own choices (Beside the chat first) and Its own window; nothing floats there');
-  if (!/id="call-empty-note"/.test(emptyHtml) || !/said\.textContent = callElsewhere\(\) \? awayOnSaid\(\) : tapPending \? `\$\{TAP_SAID\} \$\{TAP_WHY\}` : verb === 'Join' \? 'A call is running\. You are not in it\.' : 'You are not in a call\.';/.test(spaceJs)) fail(F, 'under the large Start call a plain line says there is no call, that one is running, or where I am Away on one');
+  if (!/id="call-empty-note"/.test(emptyHtml) || !/said\.textContent = callElsewhere\(\) \? awayOnSaid\(\) : tapPending \? TAP_WHY : verb === 'Join' \? 'A call is running\. You are not in it\.' : 'You are not in a call\.';/.test(spaceJs)) fail(F, 'under the large Start call a plain line says there is no call, that one is running, or where I am Away on one');
   {
     const from = css.indexOf('/* The Conference layout (plan-workspaces.md, step 4');
     const block = from < 0 ? '' : css.slice(from, css.indexOf('/* side-column:end */', from));

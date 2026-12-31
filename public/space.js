@@ -1961,6 +1961,8 @@ function syncCallControl() {
 function syncWhoIsInCall() {
   const list = $('no-call-list');
   if (!list || $('no-call').hidden) return;
+  noCallHintSaid ??= $('call-hint-said').textContent;
+  $('call-hint-said').textContent = tapPending ? TAP_WHY : noCallHintSaid; // joining on entry waits for a tap: no microphone is asked then
   $('no-call-said').textContent = callElsewhere() ? awayOnSaid() : 'Not in a call';
   const people = liveOthersOnCall().map((p) => ({ key: p.key, name: p.name }));
   list.replaceChildren(...people.map(({ key, name }) => {
@@ -1989,6 +1991,7 @@ function syncWhoIsInCall() {
   $('no-call-empty').textContent = talk && inTalk() ? privateWords(asideSaid(talk)).onCall(whoIsOut(talk)) : noCallEmptySaid;
 }
 let noCallEmptySaid = null; // the note's own line, from the page
+let noCallHintSaid = null; // the line under its Join the call, as space.html has it
 const whoIsOut = (a) => ({ came: a.came || [], left: a.left || [], keys: othersIn(a, me?.key, nameOfKey).map((p) => p.key) });
 function initialOf(name) {
   const el = document.createElement('span');
@@ -2034,7 +2037,7 @@ nav.register({ bar: 'secondary', zone: 'left', group: 'call', groupOrder: 1.5, i
 // check-canvas), asked once by enterSpace() on each entry, and it joins only where Join the call would show
 // (joinCallWanted), never in an aside, and not for a person who left the call since they entered. The join is the same
 // path as Join the call (startCall), with the microphone and camera off: nothing is asked of the person until they turn
-// one on. Where the browser wants a tap first (browserNeedsTap), the page shows Join the call instead and says why once.
+// one on. Where the browser wants a tap first (browserNeedsTap), the page shows Join the call instead, with the why under it.
 const autoJoinOnEntry = () => shouldAutoJoin({ setting: spaceCall?.joinOnEntry, inCall, elsewhere: callElsewhere(), canJoin: joinCallWanted(), aside: inAside(), left: leftCall });
 // A browser starts sound and media only after the person has pressed, tapped or typed on the page; a reloaded page on an
 // iPhone or iPad has had none. Unknown (no userActivation) counts as needing it: a button never hurts.
@@ -2043,20 +2046,24 @@ const TAP_SAID = 'Tap to start the call.';
 const TAP_WHY = "Your browser won't turn on sound or your microphone until you tap.";
 let tapToast = null; // the notice with Tap to join, while it shows
 let tapPending = false; // joining on entry waits for a tap: Join the call shows, and the next join is quiet
-let tapSaid = false; // the sentence is said once for the page, not on every entry
+let tapSaid = false; // the notice is shown once for the page, not on every entry
 let quietJoin = false; // the next join leaves the microphone and camera off (joining on entry)
 function askForTap() {
   tapPending = true;
   quietJoin = true;
   paintJoinCall();
   syncCallPlace();
-  // One notice with one button: Tap to join is the join the Join the call button does (joinTheCall). It stays until tapped or
-  // closed (an hour is "stays"), and goes by itself when the call starts another way or the person leaves the space.
-  if (!tapSaid) {
+  syncWhoIsInCall(); // the "Not in a call" note's line (a phone's Conference)
+  // Where a Start/Join call button is on screen, it and the line under it say it all: no notice. Where none is (the column
+  // folded to its rail), one notice with one button, the same join (joinTheCall). Asked once the entry is drawn. It stays
+  // until tapped or closed (an hour is "stays"), and goes when the call starts, the space is left or a button shows.
+  requestAnimationFrame(() => {
+    if (!tapPending || tapSaid || tapButtonShows()) return;
     tapSaid = true;
     tapToast = actionToast({ title: TAP_SAID, text: TAP_WHY, ms: 3600000, actions: [{ id: 'join', label: 'Tap to join', primary: true }], onAction: () => { joinTheCall(); }, onClose: () => { tapToast = null; } });
-  }
+  });
 }
+const tapButtonShows = () => [joinCallButton, $('call-start')].some((b) => b?.checkVisibility({ visibilityProperty: true }));
 // --- end Join the call ---
 
 // --- who is here (space-people.js) ------------------------------------------------------------------
@@ -2655,10 +2662,11 @@ function syncCallPlace() {
     start.querySelector('#call-start-label').textContent = `${verb} call`;
     start.querySelector('#call-start').setAttribute('aria-label', `${verb} call`);
     const said = start.querySelector('#call-empty-note');
-    if (said) said.textContent = callElsewhere() ? awayOnSaid() : tapPending ? `${TAP_SAID} ${TAP_WHY}` : verb === 'Join' ? 'A call is running. You are not in it.' : 'You are not in a call.';
+    if (said) said.textContent = callElsewhere() ? awayOnSaid() : tapPending ? TAP_WHY : verb === 'Join' ? 'A call is running. You are not in it.' : 'You are not in a call.';
   }
   const away = canvas.columnMode() && outside;
   columnEl.classList.toggle('call-away', away);
+  if (tapToast && tapButtonShows()) tapToast.close(); // a button came on screen: it says it
   if (callOutEl) {
     callOutEl.hidden = !away;
     if (away) columnEl.querySelector('#call-out-note').textContent = CALL_OUT_NOTES[where];
