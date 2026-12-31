@@ -238,7 +238,7 @@ test("Clear…'s notice (the server's): what it lists, and the pictures by the r
 });
 
 test('Clear… in the ⋮ menu: after Save the chat, before Delete the chat; never for a guest; the route; the notice', () => {
-  const more = space.slice(space.indexOf("$('chat-more').addEventListener('click'"), space.indexOf("$('chat-pic').addEventListener"));
+  const more = space.slice(space.indexOf("$('chat-more').addEventListener('click'"), space.indexOf('const pendingPics = [];'));
   const at = (label) => more.indexOf(label);
   assert.ok(at("label: 'Save the chat'") > -1 && at("label: 'Save the chat'") < at("label: 'Clear…'") && at("label: 'Clear…'") < at("label: 'Delete the chat'"), 'Save, Clear…, Delete');
   assert.match(more, /if \(canClearChat\(\) && clearChoices\(chatLog, \{ by: me\.key, moderator: canModerateChat\(\) \}\)\.length\)/, 'offered only with something to clear');
@@ -1148,7 +1148,7 @@ console.log(`check-chat-page: OK (${n} tests)`);
 test('the composer: no Send button, Enter sends, Shift+Enter makes a new line, a phone keyboard\'s Enter sends', () => {
   const html = read('public/space.html');
   const form = /<form id="chat-form">[\s\S]*?<\/form>/.exec(html)[0];
-  assert.ok(!/<button|type="submit"/.test(form), 'no Send button in the form');
+  assert.ok(!/type="submit"/.test(form) && [...form.matchAll(/<button[^>]*>/g)].every((b) => /id="chat-plus"/.test(b[0]) && /type="button"/.test(b[0])), 'no Send button in the form: its one button is the + (type button)');
   assert.match(form, /<textarea id="chat-input"[^>]*enterkeyhint="send"/, 'the phone keyboard says Send');
   const keys = space.slice(space.indexOf('// Enter sends, as in any chat'), space.indexOf('// Grows with the text'));
   assert.match(keys, /if \(event\.key !== 'Enter' \|\| event\.shiftKey \|\| event\.isComposing\) return;\n\s*event\.preventDefault\(\);\n\s*\$\('chat-form'\)\.requestSubmit\(\);/, 'Enter sends, Shift+Enter is left to make a line');
@@ -1203,12 +1203,14 @@ test('the composer: the Discussion has no paste box; the Assistant has no format
   const html = read('public/space.html');
   for (const gone of ['chat-import-text', 'chat-import-show', 'Paste the whole answer here', 'id="chat-import"']) assert.ok(!html.includes(gone), `${gone} is gone`);
   const tag = (id) => new RegExp(`<[a-z]+ [^>]*id="${id}"[^>]*>`).exec(html)?.[0] || '';
-  for (const id of ['chat-pic', 'chat-bold', 'chat-italic', 'chat-code', 'chat-list']) assert.match(tag(id), /data-for="discussion"/, `${id} is the Discussion's`);
+  for (const id of ['chat-bold', 'chat-italic', 'chat-code', 'chat-list']) assert.match(tag(id), /data-for="discussion"/, `${id} is the Discussion's`);
   assert.match(html, /data-for="discussion">\s*<button class="sdk-icon-btn btn-quiet btn-small" id="chat-emoji"/);
   assert.match(html, /data-for="discussion">\s*<button class="sdk-icon-btn btn-quiet btn-small" id="chat-help"/, 'formatting help is the Discussion\'s');
   assert.match(tag('chat-import-copy'), /data-for="assistant"[^>]*data-tip="Copy prompt"/);
   assert.match(tag('chat-bring'), /data-for="assistant"[^>]*data-tip="Bring in research"/);
-  assert.ok(!/data-for/.test(tag('chat-command')), 'the commands button is in both');
+  assert.ok(!/data-for/.test(tag('chat-plus')), 'the + (commands, Add picture) is in both');
+  for (const gone of ['id="chat-pic"', 'id="chat-command"']) assert.ok(!html.includes(gone), `${gone} moved into the +`);
+  assert.match(html, /<div class="chat-pics" id="chat-pics"[^>]*hidden><\/div>\s*<form id="chat-form">\s*<button[^>]*id="chat-plus"[^>]*aria-label="Add"/, 'the + is first in the box row, pictures waiting above it');
   const paint = fnBody(chat.replace(/^ {2}/gm, ''), 'function paintModeTools() {');
   assert.match(paint, /const off = mine \? !\(assistant && importOk\) : assistant;/, 'in the Assistant the formatting tools go; its two tools show where objects can be kept');
   assert.match(css, /\.chat\[data-view="assistant"\] #chat-input \{\n\s*min-height: calc\(var\(--composer-lines\) \* var\(--composer-lh\)/, 'five lines tall');

@@ -1428,7 +1428,6 @@ function applyPermissions() {
   applyFeatureFlags();
   syncCallControl();
   $('chat-form').hidden = !canDo('chat');
-  $('chat-pic').hidden = !canDo('sendPictures');
 }
 
 function adminToolsFor(participant) {
@@ -8737,16 +8736,62 @@ $('chat-more').addEventListener('click', (event) => {
   // Only the chat's items; the call's own are on the call's title bar menu (callMenuItems).
   openHostMenu(button, items);
 });
-$('chat-pic').addEventListener('click', () => { $('chat-file').click(); });
+// Pictures added to the box and not yet sent: a thumbnail each above the text, with an x. Send sends them; Escape or the x takes them off.
+const pendingPics = []; // { file, url }
+function paintPendingPics() {
+  const row = $('chat-pics');
+  row.replaceChildren();
+  for (const p of pendingPics) {
+    const tile = document.createElement('span');
+    tile.className = 'chat-pic-thumb';
+    const img = document.createElement('img');
+    img.src = p.url;
+    img.alt = p.file.name || 'Picture';
+    const x = document.createElement('button');
+    x.type = 'button';
+    x.className = 'sdk-icon-btn btn-quiet btn-small chat-pic-x';
+    x.setAttribute('aria-label', `Remove ${p.file.name || 'picture'}`);
+    x.dataset.tip = 'Remove';
+    x.innerHTML = '<i class="fa-solid fa-xmark fa-fw" aria-hidden="true"></i>';
+    x.addEventListener('click', () => { removePendingPic(p); $('chat-input').focus(); });
+    tile.append(img, x);
+    row.appendChild(tile);
+  }
+  row.hidden = pendingPics.length === 0;
+  resizeChatInput();
+}
+function addPendingPics(files) {
+  const space = currentSpace;
+  if (!space || space.isAside || !canDo('sendPictures')) return;
+  for (const file of files) pendingPics.push({ file, url: URL.createObjectURL(file) });
+  paintPendingPics();
+}
+function removePendingPic(p) {
+  const at = pendingPics.indexOf(p);
+  if (at < 0) return;
+  pendingPics.splice(at, 1);
+  URL.revokeObjectURL(p.url);
+  paintPendingPics();
+}
+function clearPendingPics() {
+  for (const p of pendingPics.splice(0)) URL.revokeObjectURL(p.url);
+  paintPendingPics();
+}
+// Sends what is held, in the order added; the box is emptied first, so a second Send never sends them twice.
+async function sendPendingPics() {
+  const files = pendingPics.map((p) => p.file);
+  clearPendingPics();
+  for (const f of files) await sendImage(f);
+}
 $('chat-file').addEventListener('change', () => {
-  for (const f of imageFiles($('chat-file').files)) sendImage(f);
+  addPendingPics(imageFiles($('chat-file').files));
   $('chat-file').value = '';
 });
 $('chat').addEventListener('paste', (event) => {
   const files = imageFiles(event.clipboardData?.files);
   if (!files.length) return;
   event.preventDefault();
-  for (const f of files) sendImage(f);
+  addPendingPics(files);
 });
 $('chat').addEventListener('dragover', (event) => {
   event.preventDefault();
@@ -8756,7 +8801,7 @@ $('chat').addEventListener('dragleave', () => $('chat').classList.remove('drop')
 $('chat').addEventListener('drop', (event) => {
   event.preventDefault();
   $('chat').classList.remove('drop');
-  for (const f of imageFiles(event.dataTransfer?.files)) sendImage(f);
+  addPendingPics(imageFiles(event.dataTransfer?.files));
 });
 const chatInput = attachChatInput({
   $,
@@ -8776,6 +8821,8 @@ const chatInput = attachChatInput({
   openMenu: openHostMenu,
   openObject: (ref) => openAttentionTarget(ref.module, ref),
   pictureBlob: (entry) => pictureBlob(entry),
+  addPicture: () => $('chat-file').click(),
+  canAddPicture: () => canDo('sendPictures') && !currentSpace?.isAside,
   // Chat in sight: open, and not behind the column's collapsed rail.
   isShown: () => canvas.builtinOpen('chat') && !(canvas.columnMode() && columnCollapsed()),
   // The Assistant's new results count on the rail and Chat's switch too (GitHub #203).
@@ -8797,7 +8844,9 @@ $('chat-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   const text = $('chat-input').value.trim();
   // A dropped object stands in for the words in the Assistant: the server then asks its usual question about it.
-  if (!canDo('chat') || (!text && !chatInput.canAskEmpty())) return;
+  if (!canDo('chat')) return;
+  if (!text && pendingPics.length && chatInput.view() === 'discussion') { await sendPendingPics(); return; }
+  if (!text && !chatInput.canAskEmpty()) return;
   // Where the line goes: a command runs in the Assistant, switching there from the Discussion, in either view; in the
   // Assistant a pasted import answer is brought in and any other words ask the AI; in the Discussion words are a
   // message for everyone.
@@ -8825,6 +8874,7 @@ $('chat-form').addEventListener('submit', async (event) => {
   $('chat-input').value = '';
   resizeChatInput();
   chatInput.resetHint();
+  if (pendingPics.length) await sendPendingPics();
   await sendChatText(text);
 });
 // Enter sends, as in any chat; Shift+Enter makes a new line. There is no Send button. A phone keyboard's Enter or Send
@@ -8833,6 +8883,7 @@ $('chat-form').addEventListener('submit', async (event) => {
 let chatShift = false;
 $('chat-input').addEventListener('keydown', (event) => {
   chatShift = event.shiftKey;
+  if (event.key === 'Escape' && pendingPics.length) { event.preventDefault(); clearPendingPics(); return; }
   if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
   event.preventDefault();
   $('chat-form').requestSubmit();
@@ -8905,7 +8956,7 @@ $('chat-help').addEventListener('click', (e) => {
 document.addEventListener('click', (e) => {
   if (!$('chat-help-popup').hidden && !e.target.closest('#chat-help-popup')) $('chat-help-popup').hidden = true;
   if (!$('chat-emoji-popup').hidden && !e.target.closest('#chat-emoji-popup')) $('chat-emoji-popup').hidden = true;
-  if (chatInput && !e.target.closest('#chat-command-wrap')) chatInput.hidePicker();
+  if (chatInput && !e.target.closest('#chat-plus, #chat-command-menu')) chatInput.hidePicker();
 });
 
 // The chat's emoji picker offers the same list as the reaction tray (the admin

@@ -2258,7 +2258,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   if (!/label: 'Pop out the call', onPick: popOutCall/.test(spaceJs) || !/label: 'Bring the call back', onPick: bringCallBack/.test(spaceJs)) fail(F, 'the call\'s "..." pops the call out and brings it back');
   // Plan-workspaces.md, decision 16: the call's items are on the call's own menu; Chat's "..." keeps the chat's: Save the
   // chat (and Clear, for whoever can) and Delete the chat. Nothing of the call there.
-  const chatMore = spaceJs.slice(spaceJs.indexOf("$('chat-more').addEventListener('click'"), spaceJs.indexOf("$('chat-pic').addEventListener('click'"));
+  const chatMore = spaceJs.slice(spaceJs.indexOf("$('chat-more').addEventListener('click'"), spaceJs.indexOf('const pendingPics = [];'));
   if (!/label: 'Save the chat'/.test(chatMore) || !/label: 'Delete the chat'/.test(chatMore)) fail(F, 'Chat\'s "..." keeps Save the chat and Delete the chat');
   if (/callPlaceItems|callWhere|popOutCall|bringCallBack|Call position|Pop out the call|Bring the call back/.test(chatMore)) fail(F, 'Chat\'s "..." has nothing of the call (Pop out, Call position and the rest are on the call\'s own menu)');
   if (!/function popOutCall\(\) \{\n  if \(canvas\.columnMode\(\)\) \{\n    if \(!canvas\.popBuiltin\('conference'\)\)/.test(spaceJs)) fail(F, 'Pop out moves the conference into its own window (canvas.popBuiltin), never a second join');

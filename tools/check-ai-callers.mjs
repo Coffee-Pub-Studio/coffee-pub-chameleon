@@ -59,9 +59,9 @@ async function main() {
     const chat = (as) => ({ as, url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Working view,"]', call: true });
     const pickerHas = async (t) => {
       await t.eval(`(() => { const i = document.getElementById('chat-input'); i.focus(); })()`);
-      await t.click('#chat-command');
+      await t.click('#chat-plus');
       await sleep(400);
-      return t.eval(`[...document.querySelectorAll('#chat-command-wrap button')].map((b) => b.textContent)`);
+      return t.eval(`[...document.querySelectorAll('.host-menu-item')].map((b) => b.textContent)`);
     };
 
     const sizes = process.env.AI_CALLERS_SIZE ? [Number(process.env.AI_CALLERS_SIZE)] : [1280, 390];
