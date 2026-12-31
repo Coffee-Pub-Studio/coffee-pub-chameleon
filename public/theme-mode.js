@@ -1,4 +1,4 @@
-// Light and dark (GitHub #62): the header's switch, and keeping every open page on the right mode and theme without a
+// Light and dark (GitHub #62): the bar's button, and keeping every open page on the right mode and theme without a
 // reload.
 //
 // /theme.css carries both of the live theme's sets, each under its own <html data-theme-mode> (server/theme-css.js);
@@ -19,7 +19,7 @@ const KEY = 'app.themeMode';
 const isMode = (m) => m === 'light' || m === 'dark';
 
 const docs = new Set([document]); // every document that shows this page's look
-const switches = new Set(); // every header switch drawn
+const switches = new Set(); // every switch and button drawn
 let signedIn = null; // null until known
 let envMode = null; // the environment's default mode (Manage > Theme), from /api/branding
 let envVersion = null; // the fingerprint of the environment's /theme.css, from /api/branding
@@ -188,8 +188,8 @@ window.addEventListener('storage', (event) => {
   applyMode(isMode(event.newValue) ? event.newValue : null);
 });
 
-// The person flips the switch: at once here, then kept (the account, or this browser). The profile menu's Dark mode
-// entry calls it too (brand.js).
+// The person flips the switch: at once here, then kept (the account, or this browser). The bar's button and the shared
+// page's switch call it.
 export async function toggleThemeMode() {
   if (fixedToDefault) return;
   const next = themeMode() === 'dark' ? 'light' : 'dark';
@@ -204,18 +204,32 @@ export async function toggleThemeMode() {
   }
 }
 
-// The header's switch: the same sun, track and moon as Manage > Theme's (.theme-mode in style.css), a button with the
-// switch role, on meaning dark. Its name shows beside it in the phone menu.
+// The shared page's switch: the same sun, track and moon as Manage > Theme's (.theme-mode in style.css), a button with
+// the switch role, on meaning dark.
 export function themeSwitch(doc = document) {
   const button = doc.createElement('button');
   button.type = 'button';
-  button.className = 'theme-mode topbar-theme-mode';
+  button.className = 'theme-mode';
   button.id = 'theme-mode-switch';
   button.setAttribute('role', 'switch');
   button.setAttribute('aria-label', 'Dark mode');
-  button.innerHTML = '<i class="fa-solid fa-sun fa-fw" aria-hidden="true"></i><span class="theme-mode-track" aria-hidden="true"><span class="theme-mode-knob"></span></span><i class="fa-solid fa-moon fa-fw" aria-hidden="true"></i><span class="theme-mode-label" aria-hidden="true">Dark mode</span>';
+  button.innerHTML = '<i class="fa-solid fa-sun fa-fw" aria-hidden="true"></i><span class="theme-mode-track" aria-hidden="true"><span class="theme-mode-knob"></span></span><i class="fa-solid fa-moon fa-fw" aria-hidden="true"></i>';
+  button.addEventListener('click', () => toggleThemeMode());
+  switches.add(button);
+  paintSwitch(button, themeMode());
+  return button;
+}
+
+// The main bar's button (GitHub #2190): an icon alone, an .icon-link like the bell beside it. It shows the mode a click
+// goes to: a moon in light mode (to dark), a sun in dark mode (to light), and its name says the same.
+export function themeButton(doc = document) {
+  const button = doc.createElement('button');
+  button.type = 'button';
+  button.className = 'icon-link nav-theme-mode';
+  button.id = 'theme-mode-button';
+  button.innerHTML = '<i class="fa-solid fa-fw" aria-hidden="true"></i>';
   button.addEventListener('click', (event) => {
-    event.stopPropagation(); // the phone menu stays open, so the change can be seen and undone
+    event.stopPropagation(); // not a click "elsewhere" for the phone menu
     toggleThemeMode();
   });
   switches.add(button);
@@ -223,6 +237,15 @@ export function themeSwitch(doc = document) {
   return button;
 }
 function paintSwitch(button, mode) {
+  if (button.classList.contains('nav-theme-mode')) {
+    const next = mode === 'dark' ? 'Light mode' : 'Dark mode';
+    button.dataset.tip = next;
+    button.setAttribute('aria-label', next);
+    const icon = button.querySelector('i');
+    icon.classList.toggle('fa-sun', mode === 'dark');
+    icon.classList.toggle('fa-moon', mode !== 'dark');
+    return;
+  }
   button.setAttribute('aria-checked', String(mode === 'dark'));
   button.dataset.tip = mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
 }

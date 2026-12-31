@@ -151,7 +151,6 @@ const ROUND_OK = [
   { file: 'public/style.css', sel: '.tile-pip', why: 'a 26px round button on a call tile' },
   { file: 'public/style.css', sel: '.theme-mode-track', why: 'the light and dark toggle switch' },
   { file: 'public/style.css', sel: '.theme-mode-knob', why: 'its knob' },
-  { file: 'public/style.css', sel: '.topbar .topbar-theme-mode .theme-mode-track', why: 'the toggle switch in the top bar' },
   { file: 'public/style.css', sel: '.slot-remove', why: 'a 22px round remove button' },
   { file: 'public/style.css', sel: '.module-editor-close', why: 'a 36px round close button' },
   { file: 'public/style.css', sel: '.whos-around .dashboard-person-where::before', why: 'a 7px dot' },

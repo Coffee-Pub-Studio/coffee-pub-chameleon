@@ -39,7 +39,7 @@ working. The rest are derived with `color-mix`.
 | `--header-text` | header text, the server name, breadcrumb and signed-in name; Auto is `--text` |
 | `--nav-brand-bg` | the top bar's branding area (the logo and the environment's name), labeled Branding area background; Auto is `--nav-primary-edge-bg` |
 | `--nav-brand-text` | text in the branding area, labeled Branding area text; Auto is `--header-text` |
-| `--nav-right-bg` | the top bar's right zone (the bell and your picture), labeled Right side background; Auto is `--nav-primary-edge-bg` |
+| `--nav-right-bg` | the top bar's right zone (the light or dark button, the bell and your picture), labeled Right side background; Auto is `--nav-primary-edge-bg` |
 | `--nav-right-text` | text in the right zone, labeled Right side text; Auto is `--header-text` |
 | `--nav-primary-bg` | the top bar's left zone (Calendar, Map, the home word and where you are, up to the right zone); Auto is `--header-bg`. Not set by a theme |
 | `--nav-primary-edge-bg` | the shared Auto of the branding area and the right zone, a whisper darker than the header: `color-mix(in srgb, var(--header-bg) 97%, black)`, opaque so the editor's colour box shows it truthfully. Not set by a theme |
