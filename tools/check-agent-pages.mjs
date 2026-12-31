@@ -1167,6 +1167,7 @@ async function main() {
       await shot(ph, 'setup-agent-page-390-dark');
       await go(ph, '/admin#spaces');
       await ph.waitFor(`#spaces [data-space="${faro.id}"] [data-made-keep]`);
+      expect(await ph.eval(`(() => { const c = document.querySelector('#spaces [data-space="${faro.id}"] .made-mark'); return c.scrollWidth <= c.clientWidth && c.scrollHeight <= c.clientHeight; })()`), 'at 390 the mark on Manage\'s list is cut');
       expect(await wide(ph) <= 0 && await hit(ph, `[data-made-keep="${faro.id}"]`) >= 44, `Manage's list at 390: ${await wide(ph)} wide, Keep ${await hit(ph, `[data-made-keep="${faro.id}"]`)} px`);
       await shot(ph, 'setup-agent-mark-manage-390-dark');
       expect(ph.problems.length === 0, `390: ${ph.problems.join('; ')}`);

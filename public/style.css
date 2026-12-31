@@ -12485,6 +12485,8 @@ dialog.sdk-dialog-pick.agent-review-sheet { height: fit-content; }
 /* The mark on a space a set-up agent made, with its Keep button (made-mark.js): on Manage's list and on Home. */
 .made-mark-box { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
 .made-mark-box[hidden] { display: none; }
+/* The agent's whole name with its maker's: it wraps where the row is narrow, never cut. */
+.made-mark-box > .made-mark { flex: 0 1 auto; min-width: 0; height: auto; min-height: var(--chip-h); padding-block: var(--space-1); white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 640px) {
   .agent-name-field { max-width: none; flex-basis: 100%; }
   .agent-token-dialog .row .btn, .agent-copy-line .btn { --btn-h: 44px; }
