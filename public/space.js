@@ -364,7 +364,7 @@ function followAside() {
 async function loadPresence() {
   try {
     const url = guestToken ? `/api/presence?guest=${encodeURIComponent(guestToken)}` : doorGuest ? `/api/presence?space=${encodeURIComponent(doorGuest.space.id)}` : '/api/presence';
-    const { users, spaces, asides } = await api('GET', url, undefined, undefined, AbortSignal.timeout(PRESENCE_GIVE_UP_MS));
+    const { users, spaces, asides, privateAsides: told } = await api('GET', url, undefined, undefined, AbortSignal.timeout(PRESENCE_GIVE_UP_MS));
     presenceUsers.clear();
     for (const u of users) presenceUsers.set(u.key, u);
     // The asides are their own record (plan-names step 8); the page lists them after the spaces, marked isAside, so
@@ -384,6 +384,7 @@ async function loadPresence() {
       const portrait = tile.querySelector('.placeholder');
       if (portrait) showConferencePortrait(portrait, key);
     }
+    privateAsides = told || [];
     presenceRead = true;
     renderSpaces();
     paintColumn(); // the column's projects, in the order and with the people of this read
@@ -407,12 +408,13 @@ async function loadPresence() {
 // Conversation was pulled out of the space I'm currently in -- the admin
 // is never part of those (see /api/asides), so without this
 // there'd be no way to know one is even happening, let alone end it.
+let privateAsides = []; // all an owner is told of them: [{ origin, members }]
 let recallButtonTimer = 0;
 let recallButtonCountingDown = false;
 
 // The tool's `visible` (see its registration above): shown while the countdown runs, whatever else changes.
 function recallWanted() {
-  return recallButtonCountingDown || Boolean(hasOwnerRights(me) && currentSpace && presenceSpaces.some((r) => r.isAside && r.private && r.origin === currentSpace.id));
+  return recallButtonCountingDown || Boolean(hasOwnerRights(me) && currentSpace && privateAsides.some((r) => r.origin === currentSpace.id));
 }
 
 function updateRecallButton() {

@@ -771,10 +771,12 @@ try {
   const samY = await watch(`/api/live?space=${a2}`, samC);
   await readyOf(samY);
   same((await call('POST', '/api/asides/recall', { cookie: patC })).status, 403, 'recall is the owners\'');
+  same((await call('POST', '/api/asides/recall', { cookie: louC })).status, 403, 'and no other member\'s');
   same((await call('POST', '/api/asides/recall', { cookie: owner })).json, { recalled: 1 }, 'the owner in the Keep recalls');
   for (const s of [patY, samY]) same((await s.until((e) => e.type === 'aside-recall')).spaceId, keep.id, 'aside-recall reaches the conversation\'s members');
   await quiet();
   same([nudges(ownerS, 'aside-recall').length, nudges(patA, 'aside-recall').length, nudges(samS, 'aside-recall').length], [0, 0, 0], 'and nobody outside it');
+  await call('POST', `/api/asides/${a2}/leave`, { cookie: owner }).then((r) => same(r.status, 404, 'the owner is not in it for that'));
 
   same((await say(samC, keep.id, { onCall: false, stream: samSt })).status, 200); // Sam's page went to the aside: off the Keep's call
   // A private conversation is its people's: the owner sends nobody out of it (GitHub #2259). An ordinary aside is the owner's too.

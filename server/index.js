@@ -6661,10 +6661,13 @@ app.post('/api/asides', requireUser, async (req, res) => {
   res.json({ aside });
 });
 
-// Admin-only recall: every Private Conversation pulled out of the admin's own current space gets a warning on its
-// members' live streams (aside-recall) -- their own page runs a 10-second countdown, then moves them back here itself,
-// rather than being yanked back instantly. Doesn't touch ordinary asides: the admin is always already in those, so
-// there's nothing to recall them from that returning (POST /api/asides/return) doesn't already cover.
+// An owner ends every private conversation pulled out of the space they are in (Pull participants back; Thomas, 2026-12-31:
+// they are told it exists and can end it, but can't open or hear it). Its people get a warning on their live streams
+// (aside-recall): their own page counts 10 seconds down, then moves them back here and leaves the conversation, which
+// takes them off its call at the call service. Whoever is still in it RECALL_MS later (a page that dropped, or did not go) is put
+// out of it by the server, so it ends either way. Doesn't touch ordinary asides: POST /api/asides/return covers those.
+const RECALL_MS = 15000;
+const recalls = new Map(); // `${slug}|${aside id}` -> the timer: a second recall starts the pages' countdown, and this, again
 app.post('/api/asides/recall', requireOwner, (req, res) => {
   const admin = currentUser(req);
   const mine = live.placeOf(admin.key);
@@ -6674,7 +6677,20 @@ app.post('/api/asides/recall', requireOwner, (req, res) => {
   const privateAsides = store.asides.filter((a) => a.private && a.origin === originId);
   if (!privateAsides.length) return res.status(400).json({ error: 'nobody is off in a private conversation from here right now' });
   const payload = { type: 'aside-recall', spaceId: originId, spaceName: destSpace?.name || 'the call' };
-  for (const aside of privateAsides) for (const key of aside.members) tellLive(key, aside.id, payload);
+  const env = currentEnvironment();
+  for (const { id, members } of privateAsides) {
+    for (const key of members) if (!asideLife.hasLeft(id, key)) tellLive(key, id, payload);
+    const recall = `${env.slug || ''}|${id}`;
+    clearTimeout(recalls.get(recall));
+    recalls.set(recall, setTimeout(() => envContext.run(env, () => {
+      recalls.delete(recall);
+      for (const key of members) {
+        const aside = store.asideById(id);
+        const who = store.userByKey(key);
+        if (aside && who && isInAside(key, aside)) outOfAside(aside, who);
+      }
+    }), RECALL_MS).unref());
+  }
   res.json({ recalled: privateAsides.length });
 });
 

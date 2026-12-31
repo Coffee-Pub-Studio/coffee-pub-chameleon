@@ -122,6 +122,12 @@ function presenceView(viewer, { users, spaces, asides, online, present, describe
       .map((s) => ({ ...describeSpace(s), mine: belongsToSpace(viewer, s) }))
       .concat(spaces.filter((s) => closedFor(viewer, s)).map((s) => closedView(s, tones))),
     asides: asides.filter((a) => belongsToAside(viewer, a)).map((a) => ({ ...a, mine: true, ...((a.members || []).includes(viewer.key) ? asideView(a.id) : {}) })),
+    // An owner is told a private conversation of others exists and who is in it, for each space it was pulled from, so they can
+    // pull its people back (POST /api/asides/recall; Thomas, 2026-12-31). Not its id, nor anything else of it.
+    ...(viewer.owner ? { privateAsides: asides.map((a) => ({ a, left: asideView(a.id).left || [] }))
+      .filter(({ a, left }) => a.private && a.origin && !((a.members || []).includes(viewer.key) && !left.includes(viewer.key)))
+      .map(({ a, left }) => ({ origin: a.origin, members: (a.members || []).filter((k) => !left.includes(k)) }))
+      .filter((a) => a.members.length) } : {}),
     activeSpace: activeSpaceFor(viewer, activeSpace, find),
   };
 }

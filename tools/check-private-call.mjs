@@ -357,6 +357,32 @@ try {
   await miaPlain.until((e) => e.type === 'aside-return');
   for (const s of [...inA, miaPlain, look, olivePlain]) s.close();
 
+  // Pull participants back: an owner ends a private conversation from the space it came from, told only that it is there and
+  // who is in it. Its people hear it, and whoever has not gone by themselves is out of it, and off its call, soon after.
+  const from = [];
+  for (const who of [T.owner, T.member, T.member2]) {
+    from.push(await openStream(`/api/live?space=${A}`, who));
+    same((await call('PATCH', `/api/spaces/${A}/presence`, { who, body: { onCall: true } })).status, 200);
+  }
+  const hush = (await call('POST', '/api/asides', { who: T.member, body: { with: [keys.member2], private: true } })).json.aside.id;
+  const [miaHush, samHush] = [await openStream(`/api/live?space=${hush}`, T.member), await openStream(`/api/live?space=${hush}`, T.member2)];
+  const seen = (await call('GET', '/api/presence', { who: T.owner }));
+  same([seen.json.privateAsides, seen.text.includes(hush)], [[{ origin: A, members: [keys.member, keys.member2] }], false], 'the owner is told it exists and who is in it, never its id');
+  for (const who of [T.mod, T.member, T.other]) {
+    same('privateAsides' in (await call('GET', '/api/presence', { who })).json, false, 'nobody else is told that');
+    same((await call('POST', '/api/asides/recall', { who, body: {} })).status, 403, 'nor pulls anyone back');
+  }
+  same([(await opens(hush, T.owner)).status, (await joins(hush, T.owner)).status, (await watches(hush, T.owner)).status, (await call('GET', `/api/spaces/${hush}/chat`, { who: T.owner })).status], [404, 404, 404, 404], 'being told of it opens nothing');
+  asked.length = 0;
+  same((await call('POST', '/api/asides/recall', { who: T.owner, body: {} })).json, { recalled: 1 });
+  for (const s of [miaHush, samHush]) await s.until((e) => e.type === 'aside-recall');
+  same((await call('POST', `/api/asides/${hush}/leave`, { who: T.member, body: {} })).json, { ended: false }, 'Mia\'s page goes as the countdown ends');
+  same((await samHush.until((e) => e.type === 'removed', 17000)).reason, 'left', 'Sam\'s did not: the server puts him out');
+  await quiet();
+  same([asked.map(([what, name, who]) => [what, name === `aside-${hush}`, who]).sort(), (await opens(hush, T.member2)).status], [[['DeleteRoom', true, undefined], ['RemoveParticipant', true, keys.member], ['RemoveParticipant', true, keys.member2]].sort(), 404], 'both are off its call at the call service, and it is over');
+  same((await call('GET', '/api/presence', { who: T.owner })).json.privateAsides, [], 'and the owner is told of none');
+  for (const s of [...from, miaHush]) s.close();
+
   // Invitations: one open between two people, whoever asked, and 20 an hour from one person.
   const ask = (from, toKey) => call('POST', '/api/asides/invite', { who: from, body: { to: toKey } });
   await on(T.mod);
