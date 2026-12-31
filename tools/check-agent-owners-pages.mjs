@@ -308,7 +308,7 @@ async function main() {
       const HELD = "An owner turned off an agent of yours. Only owners and the admin can let you connect one again.";
       expect(!(await seen(t, '[data-agent="make"]')) && !(await seen(t, '[data-agent-connect] [data-agent-guide], [data-agent-connect] .agent-connect')), `a held person at ${size} is still offered Make token or Connect an app`);
       same(await text(t, '[data-agent-make-hint]'), HELD, `the held hint at ${size}`);
-      expect(await t.eval(`document.querySelector('[data-agent-connect]').closest('.panel').hidden`), `the Connect an app block shows at ${size} while the person is held`);
+      expect(await t.eval(`document.querySelector('[data-agent-connect]').parentElement.hidden`), `the Connect an app block shows at ${size} while the person is held`);
       await t.eval(`document.querySelector('[data-agent-make-hint]').scrollIntoView({ block: 'center' })`);
       await shot(t, `own-agent-held-token-${size}-${mode}`);
       const list = await profile(size, mode, 'lou', '#connections');
