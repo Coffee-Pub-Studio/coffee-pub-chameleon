@@ -585,7 +585,7 @@ host.on('tags', ({ op, tag }) => { ... }); // op: 'added', 'changed' or 'removed
 - **In an actions library** the same rules are `ctx.util.tags`, where `known`, `apply`, `counts` and `matches` take the space's list, `ctx.tags`, as the last argument. It also has `named(typed, ctx.tags, what)`, which turns tag names into ids ([api-modules](api-modules.md), "Actions the server carries"). There is no `commit` there: a handler answers its write, and the server saves it with the version the handler read.
 - A deleted tag leaves a dead id on objects; `chip()` returns `null` for it, so skip it. The SDK has already updated `list()` when `tags` is heard.
 - **The rules** (server, `server/tags.js`): a name is 1 to 24 characters, lower case, letters of any language, digits and dashes (spaces become dashes; invisible characters are taken out) and unique in the list; a colour is one of eight tones (`gold`, `blue`, `green`, `teal`, `purple`, `red`, `orange`, `pink`) or plain; at most 8 tags on one object and 200 in a list.
-- Renaming, recolouring and deleting are not in the SDK: people do them in Set up, **Settings** tab, under **Tags**, with the **Rename, recolour and delete tags** permission (`manageTags`).
+- Renaming, recolouring and deleting are not in the SDK: people do them on Set up's **Tags** tab, with the **Rename, recolour and delete tags** permission (`manageTags`).
 - **Limits of the pieces.** The picker must be given an element to open under, so a module that wants it at a point draws its own invisible 1-pixel anchor; there is no shared "tag this" control on a row.
 
 ### Files (`host.library`, `host.files`, `host.ui.fileChips`)

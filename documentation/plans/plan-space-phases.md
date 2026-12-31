@@ -4,10 +4,10 @@
 routes; experience-design builds Set up, the strip's live update and the shared pieces; the module agents of Goals, Project,
 Itinerary, To-do, Timesheets, Calendar and Budget each build their own step.
 
-**Status:** Decided by Thomas 2026-12-31 (four decisions); build waits for his go. The plan's two open questions were taken at the
-planner's lean by the project manager, 2026-12-31 (small choices 6 and 7); Thomas may change them. Nothing is built and the build kind is not named.
+**Status:** Built, steps 1 to 10, as try builds (2026-12-31); see "Progress". Decided by Thomas 2026-12-31 (four decisions). The plan's two open questions were taken at the
+planner's lean by the project manager, 2026-12-31 (small choices 6 and 7); Thomas may change them.
 Issue #2192, "Settings: a space sets its own phases, and can hide them". Thomas, 2026-12-31: "a space should be able to set its own
-phases. is there a reason it can't?" and "Add a question about if it should be able to be not showed." Every fact below was read as
+phases. is there a reason it can't?" and "Add a question about if it should be able to be not showed." The facts below, written before the build, were read as
 code on `main` at `3b65baaf`; nothing was run.
 
 ## The idea in one paragraph
@@ -309,7 +309,7 @@ Say so if any is wrong; none blocks the build.
 - **A module that keeps its own copy of the list.** Each module step checks a rename while the module is open.
 - **Five icon grids moving at once** touches Manage, Set up, layouts and template pages. It is its own step, so it can be undone alone.
 
-## Left to build, in order
+## Steps
 
 | Step | What | Who | Size | Lane |
 |---|---|---|---|---|
@@ -323,6 +323,27 @@ Say so if any is wrong; none blocks the build.
 | 8 | **To-do** and **Timesheets**: onto `phaseChoices` | each one's module agent | S each | Module |
 | 9 | **Budget** redraws; **Calendar** is checked and changed only if it must be | each one's module agent | S each | Module |
 | 10 | **Documentation**: userguide-spaces, userguide-templates, api-modules, api-module-sdk, architecture-canvas; status lines in plan-templates-redesign and plan-progress-tracks | content-manager | S | Docs |
+
+## Progress
+
+| Step | State | Pull request |
+|---|---|---|
+| 1 The set on the space | Built and merged | #2206 |
+| 2 Modules hear it | Built and merged | #2213 |
+| 3 The icon picker | Built and merged | #2220 |
+| 4 Set up > Phases | Built and merged | #2229 |
+| 5 Goals | Built and merged (0.1.21) | #2215 |
+| 6 Project | Built and merged (0.1.72) | #2217 |
+| 7 Itinerary | Built and merged (0.16.62) | #2216 |
+| 8 To-do and Timesheets | Built and merged (0.1.5, 1.15.49) | #2218 |
+| 9 Budget and Calendar | Built and merged (Budget 0.1.40; Calendar unchanged, a test added) | #2219 |
+| 10 Documentation | Written | this change |
+
+Verification, as the pull requests report it, not repeated here: steps 1 to 4 were checked by tool, and steps 2 and 4 were also
+seen in headless Chromium; the module steps (5 to 9) were checked by tool and not opened in a browser. No real call was tried, and
+Set up's layout, which this plan calls a proposal, has not been looked at by Thomas as far as these records say.
+
+## Order
 
 Step 1 comes first, then 2. Steps 3 and 5 to 9 can then run side by side. Every module step bumps that module's patch version.
 

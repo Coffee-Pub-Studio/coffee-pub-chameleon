@@ -18,7 +18,7 @@ Every space has one plan from the start; there is nothing to create. Open the Pl
 
 The plan takes its name from the space.
 
-- **With phases** (the environment's template lists them; Travel does), the trip's dates are the space's, not the Planner's own, and so is its currency: there is no form and no pen in the titlebar. Set the dates in the status strip's phase sheet or on the **Phases** tab of **Set up** (see "Phases" in [Spaces](userguide-spaces.md)). The main phase's dates (Trip, in Travel) are the trip's first and last day. The currency is the one chosen with the budget in **Set up**.
+- **With phases** (the space has them and shows them; Travel's template lists them), the trip's dates are the space's, not the Planner's own, and so is its currency: there is no form and no pen in the titlebar. Set the dates in the status strip's phase sheet or on the **Phases** tab of **Set up** (see "Phases" in [Spaces](userguide-spaces.md)). The main phase's dates (Trip, in Travel) are the trip's first and last day. The currency is the one chosen with the budget in **Set up**.
 - **Without phases:** **Edit dates** (the pen in the titlebar) opens a form with **First day** and **Last day**, both optional, and the **Currency**. A currency set on the budget in **Set up** is used instead of this one. A name, a place and notes saved on a plan earlier are kept but can no longer be edited.
 
 The days appear once the trip has a first day or anything on it has a date: one list from top to bottom, from the earliest date to the latest, with a strip of days at the top to jump to one and each day's heading staying in view as you scroll.
@@ -35,7 +35,7 @@ The days appear once the trip has a first day or anything on it has a date: one 
 
 ## Phases
 
-When the environment's template has phases, the dates live on the space and every module reads the same ones: the Planner, the Calendar and the status strip (see "The status strip" and "Phases" in [Spaces](userguide-spaces.md)). The line under the plan's name says which phase the trip is in:
+When a space has phases, the dates live on the space and every module reads the same ones: the Planner, the Calendar and the status strip (see "Phases" in [Spaces](userguide-spaces.md), which also covers changing and hiding them). The line under the plan's name says which phase the trip is in:
 
 - "Planning · 12 days to go" before the main phase, counting down to its start once that is set.
 - "Trip · day 3 of 9" during the main phase, once it has a start and an end.
@@ -49,7 +49,7 @@ A plan made before the dates moved to the space keeps its objects. The dates it 
 
 ## Unscheduled
 
-Something added with no date goes under **Unscheduled**, above the days. With phases, **Unscheduled** is a default phase of its own: an **Unscheduled** group comes first, for an object with no phase, one whose phase is no longer in the list, and, unless it has a phase of its own that is listed, one dated outside the plan, and the real phases follow in order. Without phases the list is flat. A new object starts in the **Unscheduled** group: in the form, **When** has an **Unscheduled** button, and **Phase** (shown only then) lists **Unscheduled** first and starts on it; choose a phase there to move the object into it. **Unscheduled** is not a bar of the status strip, not in the date strip and not in the phase settings. Give it a date and it moves to that day. Opening its form and saving leaves it here; it does not move to "Before the first day".
+Something added with no date goes under **Unscheduled**, above the days. With phases, **Unscheduled** is a default phase of its own: an **Unscheduled** group comes first, for an object with no phase, and, unless it has a phase of its own that is listed, one dated outside the plan, and the real phases follow in order. An object whose phase was removed from the space keeps it, in a group of its own after them, such as "Booking (removed)". Without phases the list is flat. A new object starts in the **Unscheduled** group: in the form, **When** has an **Unscheduled** button, and **Phase** (shown only then) lists **Unscheduled** first and starts on it; choose a phase there to move the object into it. **Unscheduled** is not a bar of the status strip, not in the date strip and not in the phase settings. Give it a date and it moves to that day. Opening its form and saving leaves it here; it does not move to "Before the first day".
 
 A plan can be at most 60 days long, so an object dated further than that from the rest of the plan can't go on its day. When one arrives from somewhere else (kept from Chat, or added by another module), it goes here instead, with "Dated <day>, outside the plan" at the top of its notes, and the Planner says so: "<title> is dated <day>, outside the plan's 60 days, so it is under Unscheduled." Its row reads "Dated <day>, outside the plan", and in its form **When** keeps that day as a choice of its own ("<day>, outside the plan"), so saving doesn't lose it. To put it on the plan, give it a day within the 60, or change the trip's dates under **Edit trip**.
 

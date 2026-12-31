@@ -7,7 +7,7 @@ Study Guide helps someone learn with decks of flash cards and tests. You can wri
 ## Set it up (owner)
 
 1. Open **Manage**, then the **Modules** tab. Beside Study Guide, under **Available with this server**, choose **Install**, then **Approve and enable** (see [Modules](userguide-modules.md)).
-2. Study Guide is then in every space. To hide it in a space, use its switch on the **Modules** tab of that space's **Set up** panel.
+2. Study Guide is then in every space. To show or hide it on your own Workspace, use its switch under **Open for you**, in the menu on the tab. It can't be turned off for one space.
 3. Open the **Roles** tab and look at Study Guide's rows. They start like this:
 
 | Permission | Members | Moderators | Guests |
@@ -29,7 +29,7 @@ Owners can always do all four.
 
 ## Choose whether its work waits for approval
 
-**Approve what an agent makes first** is on to begin with. An owner, or a moderator of the space, can change it for each space, on the **Modules** tab of the space's **Set up** panel.
+**Approve what an agent makes first** is on to begin with. An owner, or a moderator of the space, can change it for each space, on the **Study Guide** tab of the space's **Set up** panel.
 
 - **On:** what an agent makes waits until someone who may approve has read it.
 - **Off:** what an agent makes can be studied at once. Anything already waiting still waits.
