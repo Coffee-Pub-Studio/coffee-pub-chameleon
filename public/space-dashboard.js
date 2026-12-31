@@ -251,6 +251,8 @@ export function createSpaceDashboard({ box, space, onOpen, workspaceName, iconCl
     if (nudge.pending) nudge.wake();
     else if (readDue(readAt, Date.now(), BACK_MS)) read();
   });
+  // What the page says changed without a change in a module (the space's phases): read again now, or when it is next shown.
+  function again() { readAt = 0; if (shown && data) read(); }
   // A press on Retry reads again (space.js routes { retry } here).
   function retry() {
     data = null;
@@ -274,5 +276,5 @@ export function createSpaceDashboard({ box, space, onOpen, workspaceName, iconCl
     stale = false;
     sayNew = 0;
   }
-  return { show, hide, retry, forget, people, shown: () => shown };
+  return { show, hide, retry, again, forget, people, shown: () => shown };
 }

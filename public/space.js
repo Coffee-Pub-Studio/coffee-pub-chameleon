@@ -364,6 +364,7 @@ async function loadPresence() {
     renderSpaces();
     paintColumn(); // the column's projects, in the order and with the people of this read
     updatePhaseChip(); // the space's dates ride on its presence record: a change by someone else reaches the chip here
+    followPhaseSet(); // and a change of the phases themselves
     // The invitation to a private conversation (an aside, so a call) is offered only where there can be one.
     const canInvite = features.callService && features.conferenceEnabled && features.allowPrivate;
     if (!guestMode) initDashboard({ users, spaces: presenceSpaces, me: me?.key }, { openInSpace, joinSpace: canInvite ? joinPrivate : null });
@@ -2993,10 +2994,11 @@ function useEnvironmentLook() {
   if (envReactions) renderReactionTray(envReactions);
   if (had) paintLook();
 }
-// The words and phases of `look` for space `id`: the page takes them and draws again what names a level.
-function adoptLook(id, look) {
+// The words and phases of `look` for space `id`: the page takes them and draws again what names a level. `stamp`: the space's
+// `phaseStamp` as its presence record said it when the look was asked for (followPhaseSet reads the look again when it moves on).
+function adoptLook(id, look, stamp = null) {
   if (!look || typeof look !== 'object') { useEnvironmentLook(); return; }
-  spaceLook = { id, look };
+  spaceLook = { id, look, stamp };
   spaceCall = look.call && typeof look.call === 'object' ? look.call : null;
   templatePhases = phasesOf(look.phases);
   phaseIcons = iconsOf(look.phases);
@@ -3016,7 +3018,7 @@ function paintLook() {
 }
 // Home is the environment's: its words while Home shows over a space, the space's again on Back.
 function lookForHome() { heldLook = spaceLook; useEnvironmentLook(); }
-function lookBack() { if (heldLook && currentSpace && lookSpaceOf(currentSpace, currentSpace.id) === heldLook.id) adoptLook(heldLook.id, heldLook.look); heldLook = null; }
+function lookBack() { if (heldLook && currentSpace && lookSpaceOf(currentSpace, currentSpace.id) === heldLook.id) adoptLook(heldLook.id, heldLook.look, heldLook.stamp); heldLook = null; }
 let heldLook = null;
 // The look the server holds for a space (GET /api/spaces/:id/look), for anyone who may enter it: a member, a moderator, an
 // owner, the admin, a link guest (the link's token rides on the read) and a door guest (the cookie). Any refusal is a 404
@@ -3033,15 +3035,32 @@ async function fetchSpaceLook(id) {
 }
 // The space a record reads: an aside reads the space it was pulled out of.
 const lookSpaceOf = (record, id) => (record && record.isAside ? record.origin || null : id);
-// Read again for the space I am in (a change of its template in Set up).
+// Read again for the space I am in (a change of its template or its phases, by me or by someone else). A read that fails keeps
+// what the page has, and followPhaseSet asks again.
+let lookAsked = 0;
+let lookAgainAt = 0;
 async function refreshSpaceLook() {
   const here = currentSpace;
   if (!here || here.pending) return;
+  const ticket = ++lookAsked;
   const id = lookSpaceOf(here, here.id);
+  const stamp = phaseSpaceRecord()?.phaseStamp || null;
   const look = await fetchSpaceLook(id);
-  if (currentSpace !== here) return;
-  if (viewingHome) heldLook = look ? { id, look } : null; // Home shows the environment's words: the new look waits for Back
-  else adoptLook(id, look);
+  if (currentSpace !== here || ticket !== lookAsked) return;
+  if (!look) { lookAgainAt = Date.now() + 15000; return; }
+  if (viewingHome) { heldLook = { id, look, stamp }; announcePhases(); } // Home shows the environment's words: the new look waits for Back
+  else adoptLook(id, look, stamp);
+  spaceDash.again(); // its phase words and track
+}
+// Someone changed the space's phases (added, removed, renamed, moved, hid or showed them, or took another template): its presence
+// record's `phaseStamp` is not the one of the look this page reads, so the look is read again, once for each stamp.
+let lookFor = null;
+function followPhaseSet() {
+  const now = entered ? phaseSpaceRecord()?.phaseStamp : null;
+  const seen = viewingHome ? heldLook : spaceLook;
+  if (!now || (seen && seen.stamp === now) || lookFor === now || Date.now() < lookAgainAt) return;
+  lookFor = now;
+  refreshSpaceLook().finally(() => { if (lookFor === now) lookFor = null; });
 }
 const phaseSpaceRecord = () => (currentSpace && !currentSpace.isAside ? presenceSpaces.find((r) => r.id === currentSpace.id) || currentSpace : null);
 const phasesWanted = () => templatePhases.length > 0 && Boolean(phaseRule());
@@ -3542,7 +3561,10 @@ function factMenuItems(moduleId) {
 // Modules hear the space's phases when they change (the 'phases' event, host.on('phases')): this page reads them from the
 // space's record (the presence poll, my own save from the sheet or Set up), so a window event tells the modules mounted
 // here and a BroadcastChannel tells the pop-outs and module pages of the same browser. Said only when they differ from
-// what was last said for that space. The record is the presence list's, which an admin who is not a member reads too.
+// what was last said for that space. The record is the presence list's, which an admin who is not a member reads too. It holds
+// every date the space keeps, so only those of the phases the look shows are said, with the set itself and the record's stamp: a
+// module that knows another set reads its own context again (module-host.js phaseEars). While the look is behind the record (the
+// phases changed and are being read) nothing is said: the new look says it all at once.
 window.__phasesHost = true; // module-host.js: this page tells the modules, so they need not look themselves
 const phasesChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('app-phases') : null;
 let phasesSaid = '';
@@ -3551,7 +3573,11 @@ function announcePhases() {
   if (!space || !space.id || currentSpace?.isAside) return;
   // The budget target (#216) is not on this record (the presence list leaves it out): the modules read it from their
   // own context, and a save here by an owner, the admin or a moderator says it (announceBudget).
-  const detail = { space: space.id, phases: space.phases || {}, created: space.createdAt || null };
+  const R = phaseRule();
+  const seen = viewingHome ? heldLook : spaceLook;
+  if (!R || !seen || seen.id !== space.id || (space.phaseStamp && seen.stamp !== space.phaseStamp)) return;
+  const shown = Array.isArray(seen.look.phases) ? seen.look.phases : [];
+  const detail = { space: space.id, phases: R.shownDates(shown, space.phases), created: space.createdAt || null, set: { phases: shown, measure: seen.look.phaseMeasure || 'dates' }, stamp: seen.stamp || null };
   const sig = JSON.stringify(detail);
   if (sig === phasesSaid) return;
   phasesSaid = sig;
@@ -3638,9 +3664,8 @@ function barsContext() {
   return { phases: templatePhases, dates: (space && space.phases) || {}, today: phaseToday() };
 }
 async function savePhases(dates) {
-  // Only the phases this space shows: dates held for a phase its template no longer has are not sent (the server keeps them).
-  const shown = templatePhases.map((p) => p.id);
-  const sent = Object.fromEntries(Object.entries(dates && typeof dates === 'object' ? dates : {}).filter(([id]) => shown.includes(id)));
+  // Only the phases this space shows: dates held for a phase that left its set are not sent (the server keeps them).
+  const sent = phaseRule().shownDates(templatePhases, dates);
   const { space } = await api('PATCH', `/api/spaces/${encodeURIComponent(currentSpace.id)}`, { phases: sent });
   const record = presenceSpaces.find((r) => r.id === currentSpace.id);
   if (record) record.phases = space.phases || {};
@@ -3886,6 +3911,7 @@ async function openSetupFor(id, tab = '') {
 // After Save: the space the server answered goes into this page's records (the name in the bar and on the card, the
 // picture), presence is read again so everyone's copy follows, and the line says what happened.
 function setupSaved(space, said, saved = []) {
+  const setMoved = ['template', 'phaseSet', 'phasesOff'].some((k) => saved.includes(k));
   if (space && currentSpace && space.id === currentSpace.id) {
     const record = presenceSpaces.find((r) => r.id === space.id);
     if (record) Object.assign(record, space);
@@ -3897,6 +3923,7 @@ function setupSaved(space, said, saved = []) {
     spaceName = spaceDisplayName(currentSpace);
     renderSpaces();
     if (saved.includes('phases')) loadPhaseStates(); // a phase skipped or brought back moves what the measure counts
+    if (setMoved && spaceLook) spaceLook.stamp = null; // the phases changed too: said once their look is in (refreshSpaceLook below)
     announcePhases();
     if (saved.includes('image') || saved.includes('imageRemoved')) {
       const img = $('spaces')?.querySelector(`[data-space="${CSS.escape(space.id)}"] .sdk-space-mark > img`);
@@ -3905,7 +3932,7 @@ function setupSaved(space, said, saved = []) {
   }
   loadPresence();
   updateCrumb();
-  if (saved.includes('template') || saved.includes('call')) refreshSpaceLook(); // a change of the space's template: its words and phases follow at once
+  if (setMoved || saved.includes('call')) refreshSpaceLook(); // a change of the space's template or phases: its words and phases follow at once
   if (saved.includes('tabs')) refreshLayouts(); // the bar follows the owner's tabs
   if (said) saySetup(said);
 }
@@ -8198,6 +8225,7 @@ async function join(spaceId, { joinCall = false, muted = false, pull = false } =
     if (!currentSpace.pending) spaceName = spaceDisplayName(currentSpace);
     placed = true;
     const lookTarget = known ? lookSpaceOf(known, spaceId) : undefined;
+    let lookStamp = known ? known.phaseStamp : null; // read before the look, so a change in between is read again
     let lookRead = lookTarget === undefined ? null : fetchSpaceLook(lookTarget); // alongside the live stream
     await liveOpened(openLive(spaceId));
     if (entry !== entries) return;
@@ -8208,10 +8236,10 @@ async function join(spaceId, { joinCall = false, muted = false, pull = false } =
     if (entry !== entries) return;
     // This space's words and phases are in before the canvas and the chat draw text that names a level.
     const lookId = lookSpaceOf(currentSpace, spaceId);
-    if (lookTarget === undefined) lookRead = fetchSpaceLook(lookId);
+    if (lookTarget === undefined) { lookStamp = currentSpace.phaseStamp; lookRead = fetchSpaceLook(lookId); }
     const lookIn = await lookRead;
     if (entry !== entries) return;
-    adoptLook(lookId, lookIn);
+    adoptLook(lookId, lookIn, lookStamp);
     await canvas.refresh(currentSpace.isAside ? null : currentSpace.id); // asides have no modules
     if (entry !== entries) return;
     if (!currentSpace.isAside) await refreshLayouts(); // the workspaces, and the person's last one, are known before the canvas opens
@@ -8268,7 +8296,7 @@ async function joinAsGuest(joinedId, joinedName) {
     await liveOpened(openLive(joinedId));
     if (entry !== entries) return;
     loadPresence();
-    adoptLook(joinedId, await fetchSpaceLook(joinedId)); // a link guest's token or a door guest's cookie rides on the read
+    adoptLook(joinedId, await fetchSpaceLook(joinedId), known ? known.phaseStamp : null); // a link guest's token or a door guest's cookie rides on the read
     if (entry !== entries) return;
     await canvas.refresh(currentSpace.isAside ? null : currentSpace.id);
     if (entry !== entries) return;
