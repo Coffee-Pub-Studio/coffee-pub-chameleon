@@ -51,6 +51,9 @@ await test('tallyOf counts only entries that name a known phase and say done or 
     { phase: 'wrap', done: true },
   ]);
   assert.deepEqual({ ...t }, { build: { done: 1, total: 2 }, wrap: { done: 1, total: 1 } });
+  // Work of a phase the space no longer has counts in no phase, and is reported apart (plan-space-phases.md).
+  assert.deepEqual({ ...M.tallyAll([{ phase: 'build', done: true }, { phase: 'nope', done: true }, { phase: 'nope', done: false }, { phase: 'nope' }, { phase: 5, done: true }, null]) }, { build: { done: 1, total: 1 }, nope: { done: 1, total: 2 } });
+  assert.deepEqual({ ...M.tallyAll(null) }, {});
   assert.deepEqual({ ...M.tallyOf(PHASES, null) }, {});
   assert.deepEqual({ ...M.tallyOf(null, [{ phase: 'build', done: true }]) }, {});
 });
@@ -477,7 +480,7 @@ try {
     assert.deepEqual(ctx.phases.map((p) => [p.id, p.done, p.work]), got.phases.map((p) => [p.id, p.done, p.work]), 'the same in the context (host.phases())');
     // no Done switch, for anyone allowed to use one: 400 with the plan's sentence, and nothing stored
     for (const id of ['design', 'product']) {
-      assert.deepEqual(answer(await asAdmin('PUT', `${phasesUrl}/${id}/done`, { done: true })), [400, { error: "This template's phases fill from their work; there is no Done switch." }], id);
+      assert.deepEqual(answer(await asAdmin('PUT', `${phasesUrl}/${id}/done`, { done: true })), [400, { error: "Phases here fill from their work, so there is no Done switch." }], id);
     }
     assert.equal((await as(mo)('PUT', `${phasesUrl}/design/done`, { done: true })).status, 400, 'a moderator');
     assert.equal((await as(mia)('PUT', `${phasesUrl}/design/done`, { done: true })).status, 403, 'a member is still refused first');
@@ -502,7 +505,7 @@ try {
     await setTemplate({ phases: [WORK[0]] });
     assert.deepEqual((await states(as(mia))).phases.map((p) => [p.id, p.work]), [['design', { done: 3, total: 5 }]]);
     await setTemplate({ phases: [] });
-    assert.deepEqual(answer(await as(mia)('GET', phasesUrl)), [200, { measure: 'parallel', phases: [] }]);
+    assert.deepEqual(answer(await as(mia)('GET', phasesUrl)), [200, { measure: 'parallel', phases: [], gone: [] }]);
     // side by side bars may have their own start and end, overlapping allowed (plan-phase-pace.md, decision 4); the sequence's
     // rules do not apply, an end before its start is refused with the rule's sentence, and nothing of a refusal is stored
     await setTemplate({ phases: WORK, phaseMeasure: 'parallel' });

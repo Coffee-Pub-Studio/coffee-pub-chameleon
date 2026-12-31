@@ -92,7 +92,7 @@ function seededApp(secrets = strong) {
       {
         id: 'trip01', name: 'Trip', description: 'A trip', members: ['ownerkey'], createdAt: '2026-01-01T00:00:00.000Z', profile: 'characters',
         link: 'https://example.com/', linkIcon: 'link', guestToken: token(20), allowGuests: true, entry: 'accounts', requestAccess: true, closed: true, welcomeNote: { text: 'Welcome to the **space**.', updatedAt: '2026-01-03T00:00:00.000Z', by: 'ownerkey' }, welcomeShow: 'every', welcomeEvery: 7, defaultLayout: 'lay01', tabsFrom: '0123456789abcdef', tabs: { order: ['conference', 'workspace', 'calendar', 'maps', 'whiteboard', 'documents'], hide: ['maps'] },
-        aiOff: true, template: 'games', aiSees: { chat: true }, publishCalendar: false, guestsSeeHidden: true, call: { position: 'left' }, phases: { main: { start: '2026-02-01', end: '2026-02-05' } }, phaseDone: { main: true },
+        aiOff: true, template: 'games', aiSees: { chat: true }, publishCalendar: false, guestsSeeHidden: true, call: { position: 'left' }, phases: { main: { start: '2026-02-01', end: '2026-02-05' } }, phaseDone: { main: true }, phaseSet: { measure: 'goals', phases: [{ id: 'main', label: 'Main', main: true, color: '#1e5fd0' }] }, phasesOff: true, phasesGone: [{ id: 'old', label: 'Old' }],
         budget: { amount: 1200, currency: 'EUR' }, starterDone: true, tone: '#00796b', opensOn: 'conference', madeBy: 'agentkey', // the set-up agent's mark (plan-admin-agent.md)
       },
     ],

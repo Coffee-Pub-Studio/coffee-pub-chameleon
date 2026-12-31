@@ -1,6 +1,6 @@
 // How a space's phases are measured (documentation/plans/plan-templates-redesign.md, "Phases and their measure", decisions 37 and 38).
 //
-// A template's `phaseMeasure` says what a phase is measured by:
+// The measure of the set a space reads (its own `phaseSet.measure`, else its template's `phaseMeasure`) says what a phase is measured by:
 //   dates    -- the dates on the space's timeline (public/phases.js). No Done switch, no counts.
 //   progress -- the Done switch the owner or a moderator flips per phase (`space.phaseDone`, { <phase id>: true }).
 //   goals    -- every object that names the phase (a goal, a planner entry, a task: the `phase` of its refs summary, with a
@@ -26,17 +26,25 @@ function cleanDone(raw) {
   return out;
 }
 
-// What the work says, { <phase id>: { done, total } } (an object with no prototype; read it with Object.hasOwn), from object summaries (server/index.js objectSummary): only an
-// object that names one of `phases` and says done or not done counts (a goal, a task; a note with no done is not work to finish).
-function tallyOf(phases, summaries) {
-  const known = new Set((Array.isArray(phases) ? phases : []).map((p) => p.id));
+// What the work says for every phase id it names, { <phase id>: { done, total } } (an object with no prototype; read it with
+// Object.hasOwn), from object summaries (server/index.js objectSummary): only an object that names a phase and says done or not done
+// counts (a goal, a task; a note with no done is not work to finish). Phases a space no longer has are in it too, for Set up's counts.
+function tallyAll(summaries) {
   const out = Object.create(null); // no prototype: a phase called `constructor` or `toString` must not land on Object's own members
   for (const s of Array.isArray(summaries) ? summaries : []) {
-    if (!s || typeof s.phase !== 'string' || !known.has(s.phase) || typeof s.done !== 'boolean') continue;
+    if (!s || typeof s.phase !== 'string' || typeof s.done !== 'boolean') continue;
     const t = out[s.phase] || (out[s.phase] = { done: 0, total: 0 });
     t.total += 1;
     if (s.done) t.done += 1;
   }
+  return out;
+}
+
+// The same, only for `phases`: the work of a phase that is gone counts toward none.
+function tallyOf(phases, summaries) {
+  const all = tallyAll(summaries);
+  const out = Object.create(null);
+  for (const p of Array.isArray(phases) ? phases : []) if (Object.hasOwn(all, p.id)) out[p.id] = all[p.id];
   return out;
 }
 
@@ -98,4 +106,4 @@ function skippedWorkOf(tally, skipped) {
   return n;
 }
 
-module.exports = { cleanDone, tallyOf, statesOf, skippedOf, skippedWorkOf, PHASE_ID };
+module.exports = { cleanDone, tallyAll, tallyOf, statesOf, skippedOf, skippedWorkOf, PHASE_ID };

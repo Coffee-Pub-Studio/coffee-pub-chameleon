@@ -227,11 +227,15 @@ await test('a new space starts from its template, else the environment; later ch
   assert.deepEqual(store.layouts.sharedOf(plain.id).map((l) => [l.name, l.shape, l.areas]), [['Working view', 'wide-split', ['travel', 'budget', 'todo']]], 'no template of its own: the environment\'s');
   const picked = store.addSpace({ name: 'Q', template: 'travel', profile: 'roleplaying' });
   assert.equal(picked.profile, 'roleplaying', 'a profile given wins');
-  // A change of template touches only the key.
+  // A change of template touches only the key, and remembers by name the phases that left (plan-space-phases.md).
   store.updateSpace(g.id, { phases: null, description: 'd' });
   const before = JSON.stringify({ ...store.spaceById(g.id), template: undefined });
+  const had = store.lookOf(g.id).phases;
   store.updateSpace(g.id, { template: 'travel' });
-  assert.equal(JSON.stringify({ ...store.spaceById(g.id), template: undefined }), before);
+  const { phasesGone, ...rest } = store.spaceById(g.id);
+  assert.equal(JSON.stringify({ ...rest, template: undefined }), before);
+  const now = store.lookOf(g.id).phases.map((p) => p.id);
+  assert.deepEqual(phasesGone, had.filter((p) => !now.includes(p.id)).map((p) => ({ id: p.id, label: p.label })));
 });
 
 await test('phase dates after a change of template: stale ids stay on the record and never fail a save', () => {

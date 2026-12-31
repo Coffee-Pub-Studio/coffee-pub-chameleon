@@ -38,6 +38,9 @@ const TEMPLATES_DIR = path.join(ROOT, 'templates');
 const MODULES_DIR = path.join(ROOT, 'modules');
 // Font Awesome Free's own solid icons (server/fa-solid.js): what a template's icons must be, so every page can draw them (fa-solid fa-<id>).
 const { FA_FREE_SOLID } = require('./fa-solid');
+const { plainText } = require('./plain-text');
+// The rule for a set of phases and its measure, the one a space's own set is checked by too.
+const { PHASE_MEASURES, phaseProblems, cleanPhases } = require('./phase-set');
 // The modules built into every environment: named like a bundled one, never installed.
 const BUILTIN_MODULE_IDS = ['conference', 'chat'];
 const ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
@@ -48,12 +51,6 @@ const MODULE_KEYS_SENTENCE = 'a template sets only name, icon, settings, labels 
 const MAX_MODULES = 60;
 // A template's version: a whole number, at most this.
 const MAX_VERSION = 1000000;
-const MAX_PHASES = 12;
-const PHASE_KEYS = ['id', 'label', 'main', 'icon', 'color'];
-// A phase's own colour, '#rrggbb' (decision 32): kept lowercased when it is one, else dropped (the pages give it its default).
-const PHASE_COLOR_RE = /^#[0-9a-f]{6}$/i;
-// `parallel`: the phases read side by side, each its own bar filled by its work (plan-progress-tracks.md); `main` is kept but ignored under it.
-const PHASE_MEASURES = ['dates', 'goals', 'progress', 'parallel'];
 // Additions only (decision 12, corrected 2026-11-16): added on top of the environment's own lists, which a template
 // never sees. A repeat of an entry already in an environment's list is dropped where the lists are joined
 // (Store#lookOf, Store#allIcons), never refused here: a template does not know which environment will read it.
@@ -157,13 +154,6 @@ const SETTINGS = {
 
 const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 const drawable = (icon, faDir) => typeof icon === 'string' && /^[a-z0-9-]{1,40}$/.test(icon) && fs.existsSync(path.join(faDir, `${icon}.svg`));
-// Text a person reads, on one line: no control or text-direction characters and no < or >.
-// Plain text: no control characters, soft hyphen, text-direction marks or overrides, zero-width characters, < or >. A
-// reaction's glyph (`glyph`) may hold the zero-width joiner (U+200D), which emoji are built from, as an environment's
-// list keeps it (server/store.js cleanGlyph).
-const UNSAFE_TEXT = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff<>]/;
-const UNSAFE_GLYPH = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b\u200c\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff<>]/;
-const plainText = (v, max, { empty = false, glyph = false } = {}) => typeof v === 'string' && (empty || v.trim().length > 0) && v.length <= max && !(glyph ? UNSAFE_GLYPH : UNSAFE_TEXT).test(v);
 // What a sentence shows of a key someone typed: at most 40 characters, quoted by the caller.
 const shown = (key) => String(key).slice(0, 40);
 
@@ -409,27 +399,7 @@ function problemsOf(raw, { file = null, manifests = null, faDir = FA_FREE_SOLID 
       : isObject(raw.opensOn) && Object.keys(raw.opensOn).length === 1 && typeof raw.opensOn.shared === 'string' && rows.some((r) => r.shared === raw.opensOn.shared);
     if (!ok) say('"opensOn" must be "dashboard" or a workspace in this template.');
   }
-  if (raw.phases !== undefined) {
-    if (!Array.isArray(raw.phases) || raw.phases.length > MAX_PHASES) say(`"phases" must be a list of at most ${MAX_PHASES} phases.`);
-    else {
-      const seen = new Set();
-      let main = false;
-      raw.phases.forEach((phase, i) => {
-        if (!isObject(phase)) { say(`phases[${i}] must be an object with an id and a label.`); return; }
-        for (const key of Object.keys(phase)) if (!PHASE_KEYS.includes(key)) say(`phases[${i}]: "${shown(key)}" is not a phase field; a phase takes id, label, main, icon and color.`);
-        if (typeof phase.id !== 'string' || !ID_RE.test(phase.id)) say(`phases[${i}]: an id is lowercase letters, digits and dashes, starting with a letter.`);
-        else if (seen.has(phase.id)) say(`phases: "${phase.id}" is listed twice.`);
-        else seen.add(phase.id);
-        if (!plainText(phase.label, 40)) say(`phases[${i}]: a label is plain text of 1 to 40 characters.`);
-        if (phase.icon !== undefined && !drawable(phase.icon, faDir)) say(`phases[${i}]: icon "${shown(phase.icon)}" is not a Font Awesome Free solid icon.`);
-        if (phase.main !== undefined && phase.main !== true) say(`phases[${i}]: "main" is true or left out.`);
-        else if (phase.main === true) {
-          if (main) say('phases: only one phase can be the main one.');
-          main = true;
-        }
-      });
-    }
-  }
+  if (raw.phases !== undefined) for (const wrong of phaseProblems(raw.phases, { drawable: (icon) => drawable(icon, faDir) })) say(wrong.template);
   if (raw.phaseMeasure !== undefined && !PHASE_MEASURES.includes(raw.phaseMeasure)) say(`"phaseMeasure" must be one of ${PHASE_MEASURES.join(', ')}.`);
   if (raw.reactions !== undefined) {
     if (!Array.isArray(raw.reactions) || raw.reactions.length > MAX_REACTIONS) say(`"reactions" must be a list of at most ${MAX_REACTIONS} reactions to add.`);
@@ -518,11 +488,6 @@ function problemsOf(raw, { file = null, manifests = null, faDir = FA_FREE_SOLID 
   // `parts` rides on the answer without being part of it: the field each sentence is about, or null (see `say`).
   Object.defineProperty(out, 'parts', { value: parts, enumerable: false });
   return out;
-}
-
-function cleanPhases(raw) {
-  if (!Array.isArray(raw)) return [];
-  return raw.map((phase) => ({ id: phase.id, label: String(phase.label).trim(), ...(phase.main === true ? { main: true } : {}), ...(phase.icon ? { icon: phase.icon } : {}), ...(typeof phase.color === 'string' && PHASE_COLOR_RE.test(phase.color) ? { color: phase.color.toLowerCase() } : {}) }));
 }
 
 // One module entry as the server keeps it: only the five keys, each there only when given.
@@ -783,7 +748,7 @@ function changesOf(store, offer, name) {
   if (offer.spaceDefaults) out.push({ part: 'spaceDefaults', text: `What a new ${space} starts with changes.` });
   if (offer.workspace) out.push({ part: 'workspace', text: `Workspaces to add or replace: ${offer.workspace.rows.map((r) => r.name).join(', ')}.` });
   if (offer.tabs) out.push({ part: 'tabs', text: 'The tab order and which tabs show changed.' });
-  out.push({ part: 'live', text: `Words and phases already follow the template, in every ${space}.` });
+  out.push({ part: 'live', text: `Words already follow the template, in every ${space}. Phases do too, except where ${store.word('space', { a: true })} has its own.` });
   return out;
 }
 

@@ -107,7 +107,7 @@ The strip shows on every layout tab, whenever the space has phases or, in one wi
 
 ## Phases
 
-The template lists the phases and each space holds their dates, `{ <phase id>: { start?, end? } }` ([plan-one-bar](../plans/plan-one-bar.md), decisions 7 and 8). The rule is one file, `public/phases.js`, with no document, that the server (`server/store.js`) and the pages both run (`window.Phases`), and `tools/check-phases.mjs` holds it. Its decisions:
+The template lists the phases, or the space does once it has a set of its own ([plan-space-phases](../plans/plan-space-phases.md)), and each space holds their dates, `{ <phase id>: { start?, end? } }` ([plan-one-bar](../plans/plan-one-bar.md), decisions 7 and 8). The rule is one file, `public/phases.js`, with no document, that the server (`server/store.js`) and the pages both run (`window.Phases`), and `tools/check-phases.mjs` holds it. Its decisions:
 
 - **Contiguous.** A boundary is the first day of the next phase, and the phase before it ends the day before. There are no gaps and no overlaps, so N phases need N-1 boundary dates. The first phase starts on the day the space was made when it has no start of its own.
 - **Ends.** Only the main phase and the last phase in the template's order hold an `end`. Every other dated phase ends where the next dated one starts, and the last dated phase is open-ended unless it has an `end`.
