@@ -489,7 +489,7 @@ Chat is laid out as **Page** (Thomas, 2026-12-28): option B of the three on `pub
 
 The box under the messages (`.chat-bar`, `chat-input.js`; Thomas, 2026-12-31).
 
-- **The +.** A quiet icon button (`.chat-plus`, `--field-h` square, 44px on a touch screen; tooltip and name **Add**) at the left of the text box. It opens the shared menu (`openHostMenu`) with the commands (`/ai`, and each module's) and **Add picture**. Typing `/` still opens the list of commands.
+- **The +.** A quiet icon button (`.chat-plus`, `--field-h` square, 44px on a touch screen; tooltip and name **Add**) inside the text box, at its left. It stays on the box's bottom line as the text grows, the words start after it on every line, and the box's focus ring goes around both. It opens the shared menu (`openHostMenu`) with the commands (`/ai`, and each module's) and **Add picture**. Typing `/` still opens the list of commands.
 - **Pictures waiting.** A picture added by the **+**, a paste or a drop is not sent: it shows in a row of 56px thumbnails (`.chat-pics`, `.chat-pic-thumb`; `--radius-small`, a hairline) above the text box, each with an **x** (the quiet small icon button, `.chat-pic-x`, 44px on a touch screen). Send sends them, in order, before the words; Escape in the box or an x takes them off.
 - **The row of tools** above the box keeps **Bold**, **Italic**, **Code**, **List**, **Emoji** and the help; it no longer has the picture or Commands buttons.
 
