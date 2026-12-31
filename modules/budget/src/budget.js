@@ -752,6 +752,12 @@
     }
   });
   host.on('space', (e) => { state.target = e && e.budget ? e.budget : null; if (state.loaded) render(); });
+  // The space's own phases changed (one added, removed, renamed, moved or recoloured, a date set, the phases hidden or shown): the
+  // chart's range and bands come from them (host.space().phases and host.util.phaseTimeline() already answer the new set), so draw it again.
+  // Budget has no Phase field on a cost, so there is nothing else to keep. 'phaseStates' comes first, then 'phases'; either redraws.
+  const redrawForPhases = () => { if (state.loaded) drawChart(); };
+  host.on('phaseStates', redrawForPhases);
+  host.on('phases', redrawForPhases);
 
   // --- what other modules may ask of this one ----------------------------------------------------------------------------------
   // The actions library's handlers (ACTION_HANDLERS in budget-lib-actions.js: addCost and updateCost), carried out here by the
