@@ -5,7 +5,7 @@
 // The Dashboard (plan-project-dashboard.md, step 8) is measured at 360, 390 and 430, folded and with zone 3 open: every link, button and
 // fold is 44 px, a tap 21 px over or under a control's middle never lands on another control, nothing is wider than the page, the pace
 // chart is drawn, and no tab of the tab bar is current (the Dashboard is not a view of the canvas); a
-// workspace picked from it shows its module, not the chat. At 1000 on a touch screen the left
+// workspace picked from it shows its module, not the chat. The Conference, picked or continued to, shows the call. At 1000 on a touch screen the left
 // rail's rows are centred under the project's mark.
 // Usage: node tools/check-phone-targets.mjs. With no Chromium it says SKIPPED and exits 0 (a skip, never a pass).
 import fs from 'node:fs';
@@ -110,7 +110,17 @@ for (const width of [360, 390, 430]) {
 // From the Dashboard a pick of the workspace waiting behind it (its drawer row; Continue takes the same way) shows its module, not the chat.
 SCREENS.push({ id: 'a workspace picked from the Dashboard at 390', as: 'mia', url: '/#join={trip}', wait: '#space-dashboard .sdk-dash-fold-head', space: true, width: 390, pick: true,
   steps: [{ sleep: 800 }, { click: '#nav-toggle' }, { wait: '#space-nav-card-menu' }, { sleep: 600 }, { eval: "document.querySelector(`#layout-tabs > [data-layout-tab=\"${document.getElementById('canvas').dataset.workspace}\"]`).click()" }, { sleep: 1200 }], specs: [] });
+// The Conference is the call on a phone (plan-workspaces.md, step 7): picked from the drawer while the chat shows, and by
+// Continue on the Dashboard, the call shows and not the chat.
+const PICK_CONFERENCE = [{ click: '#nav-toggle' }, { wait: '#space-nav-card-menu' }, { sleep: 600 }, { click: '#layout-tabs > [data-layout-tab="conference"]' }, { sleep: 900 }];
+const TO_CHAT = [{ click: '.sdk-tabbar-tab', text: 'Chat' }, { sleep: 600 }];
+const AT_390 = { as: 'mia', url: '/#join={trip}', wait: '#space-dashboard .sdk-dash-fold-head', space: true, width: 390, call: true, specs: [] };
+SCREENS.push({ id: 'the Conference picked over the chat at 390', ...AT_390, steps: [{ sleep: 800 }, ...TO_CHAT, ...PICK_CONFERENCE] });
 SCREENS.push({ id: 'the left rail beside the Dashboard, a touch screen at 1000', as: 'mia', url: '/#join={trip}', wait: '#space-dashboard .sdk-dash-fold-head', space: true, width: 1000, rail: true, steps: [{ sleep: 800 }], specs: [] });
+// Last, since it changes what mia's next entry opens on: the Conference remembered as her last workspace, the Dashboard her last place.
+SCREENS.push({ id: 'Continue in Conference at 390', ...AT_390,
+  before: [['remember-last', { remember: true }], ['last-layout', { layout: 'conference' }], ['last-layout', { dashboard: true }]],
+  steps: [{ sleep: 800 }, { click: '#space-dashboard button', text: 'Continue in Conference' }, { sleep: 900 }] });
 
 // In the page: what is wrong with the Dashboard as drawn, a line each.
 const DASH = `(() => {
@@ -147,6 +157,14 @@ const PICK = `(() => {
   if (now.length !== 1 || !now[0].dataset.module) bad.push('the current tab is ' + (now.map((t) => t.textContent.trim()).join(', ') || 'none') + ', not a module of the workspace');
   return { bad, controls: 1 };
 })()`;
+const CALL = `(() => {
+  const shown = (id) => Boolean(document.getElementById(id)?.getClientRects().length);
+  const bad = [];
+  if (shown('space-dashboard')) bad.push('the Dashboard still shows');
+  if (!shown('no-call-said')) bad.push('the call does not show');
+  if (shown('messages')) bad.push('the chat shows');
+  return { bad, controls: 1 };
+})()`;
 const RAIL = `(() => {
   const mark = document.querySelector('#space-nav .space-nav-current .sdk-space-mark'); const rows = [...document.querySelectorAll('#layout-tabs > .layout-tab')].filter((e) => e.getClientRects().length);
   const mid = (e) => { const r = e.getBoundingClientRect(); return r.left + r.width / 2; };
@@ -165,11 +183,16 @@ async function measure(browser, S, screen) {
   await send('Emulation.setDeviceMetricsOverride', { width: WIDE, height: 800, deviceScaleFactor: 2, mobile: true });
   await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   try {
+    for (const [route, body] of screen.before || []) {
+      const cookie = S.cookies[screen.as].map((c) => `${c.name}=${c.value}`).join('; ');
+      const r = await fetch(`${S.base}/api/spaces/${S.ctx.trip}/${route}`, { method: 'PUT', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify(body) });
+      if (!r.ok) throw new Error(`PUT ${route} answered ${r.status}`);
+    }
     await driveScreen(tab, screen, S.base, S.cookies, S.ctx);
     await sleep(800);
     const got = await tab.eval(MEASURE(screen.specs));
     const brand = await tab.eval(`(() => { const a = document.getElementById('brand-home-link'); if (!a) return null; const r = a.getBoundingClientRect(); return { left: r.left, right: r.right, vw: innerWidth }; })()`);
-    const more = screen.dash ? await tab.eval(DASH) : screen.pick ? await tab.eval(PICK) : screen.rail ? await tab.eval(RAIL) : null;
+    const more = screen.dash ? await tab.eval(DASH) : screen.pick ? await tab.eval(PICK) : screen.call ? await tab.eval(CALL) : screen.rail ? await tab.eval(RAIL) : null;
     return { ...got, brand, more };
   } finally { await tab.close(); }
 }

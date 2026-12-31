@@ -4985,6 +4985,12 @@ function showFavoritesNote(text) {
   favoritesNote.style.left = `${Math.round(Math.max(8, Math.min(at.left, view.innerWidth - favoritesNote.offsetWidth - 8)))}px`;
   favoritesNoteTimer = setTimeout(() => showFavoritesNote(''), 6000);
 }
+// A workspace a person lands on or picks is what a phone shows (it starts on the chat): the Conference its call (plan-workspaces.md,
+// step 7), any other its module. Wider, everything shows already.
+function showPicked(id) {
+  if (id !== 'conference') canvas.showWork();
+  else if (phoneWidth()) canvas.showBuiltin('conference');
+}
 // The layout shown now: the canvas's tab.
 const shownLayoutTab = () => currentLayoutTab;
 // The workspace a visit opens on (plan-shared-workspaces.md, decisions 5, 13, 14 and 20; opens-with.js firstVisitLayout): this
@@ -5211,7 +5217,7 @@ function openFromDashboard(target, event) {
   if (target.retry) { spaceDash.retry(); return; }
   if (target.join) { if (phoneWidth()) hideDashboard(); joinTheCall(); return; } // a phone's call is the canvas's view
   if (target.continue) {
-    if (target.continue === currentLayoutTab) { hideDashboard(); canvas.showWork(); rememberLayout(currentLayoutTab); return; }
+    if (target.continue === currentLayoutTab) { hideDashboard(); showPicked(currentLayoutTab); rememberLayout(currentLayoutTab); return; }
     pressLayoutTab(target.continue);
     return;
   }
@@ -5273,7 +5279,7 @@ function pressLayoutTab(id, from = null, { remember = true, fresh = false, leave
     if (id === 'conference') syncConferenceView(); // whatever the load did: the tab shown and the page agree
   }
   if (id === 'conference') layoutNote('Conference layout.');
-  else if (leaveDashboard) canvas.showWork(); // a phone enters on the chat: a person's pick shows the workspace's module
+  if (leaveDashboard) showPicked(id);
   paintNoWorkspace();
   canvas.refreshMenu();
   if (remember) rememberLayout(id);
@@ -8568,8 +8574,7 @@ function enterSpace({ joinCall = false, muted = false } = {}) {
   canvas.restore({ tab: currentLayoutTab, ...startOf(currentLayoutTab) });
   const landed = place === DASHBOARD && showDashboard({ focus: true }); // the workspace (and its floating modules) wait behind it
   if (currentLayoutTab === 'conference' && !landed) { syncConferenceView(); layoutNote('Conference layout.'); }
-  // A phone starts on the chat: a workspace the entry lands on shows its module there, the Conference the call.
-  if (onWorkspace) { if (place !== 'conference') canvas.showWork(); else if (phoneWidth()) canvas.showBuiltin('conference'); }
+  if (onWorkspace) showPicked(place); // a workspace the entry lands on
   applyColumnPref(); // the always-on column, open or a rail, as this space was left
   const enteredId = currentSpace.id;
   refreshLayouts(); // drawn again: the tab shown marked, the faces
