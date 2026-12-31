@@ -4659,7 +4659,7 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
 .sdk-icon-cell:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .sdk-icon-cell[aria-checked="true"] { background: var(--fill-chosen); color: var(--text-on-chosen); }
 /* "None of these" (its own icon, the usual one): a dashed edge sets it apart from the icons that replace it */
-.sdk-icon-cell-apart { border: 1px dashed var(--border); }
+.sdk-icon-cell-apart { border: 1px dashed var(--edge-hairline); }
 
 .sdk-icon-none { margin: 0; padding: var(--space-3); color: var(--text-muted); font-size: var(--text-13); }
 .sdk-icon-none[hidden] { display: none; }
@@ -4674,16 +4674,16 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
   width: 34px;
   height: 30px;
   padding: 0;
-  border: 1px solid var(--border);
+  border: 1px solid var(--edge-hairline);
   border-radius: var(--radius-small);
-  background: var(--bg-input, var(--bg-card));
-  color: var(--accent);
+  background: var(--surface-field);
+  color: var(--text-accent);
   font: inherit;
   font-size: var(--icon-16);
   cursor: pointer;
 }
 
-.sdk-icon-trigger:hover { border-color: var(--accent); }
+.sdk-icon-trigger:hover { border-color: var(--accent-fill); }
 .sdk-icon-trigger:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 
 /* A touch screen: 44px to press. A phone: a sheet along the bottom, the grid as wide as the screen takes. */
