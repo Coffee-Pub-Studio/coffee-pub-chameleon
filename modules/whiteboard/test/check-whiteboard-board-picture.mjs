@@ -51,6 +51,9 @@ try {
   await put('block:main:b', blk('b', { type: 'note', x: 220, y: 40, w: 160, h: 160, fill: 'gold', text: 'more secret words' }));
   await put('block:main:c', blk('c', { type: 'rect', x: 60, y: 240, w: 100, h: 60, fill: '#336699', stroke: 'auto' }));
   await put('_board:main:settings', { id: 'settings', type: 'board', background: 'default', by: 'x', at: now });
+  await put('board:b3', { id: 'b3', type: 'board-record', name: 'Slate one', order: 2, by: 'x', at: now, madeBy: 'x', madeByName: 'Ana', deleted: false, trashedAt: '' });
+  await put('_board:b3:settings', { id: 'settings', type: 'board', background: 'dark-slate', by: 'x', at: now });
+  await put('block:b3:a', blk('a', { type: 'rect', x: 0, y: 0, w: 100, h: 60, fill: 'light-white', stroke: 'auto' }));
   await put('board:b2', { id: 'b2', type: 'board-record', name: 'Empty one', order: 1, by: 'x', at: now, madeBy: 'x', madeByName: 'Ana', deleted: false, trashedAt: '' });
   browser = await launch(bin);
   tab = new Tab(browser.cdp, {});
@@ -73,11 +76,14 @@ try {
   })()`));
   const mine = info.pics.find((p) => p.rects === 4); // the ground and three blocks
   const empty = info.pics.find((p) => p.rects === 1);
-  check(info.pics.length === 2, 'both boards have a picture');
+  check(info.pics.length === 3, 'every board has a picture');
   check(Boolean(mine) && mine.fills.length === 3 && mine.text === '', 'a board\'s blocks are boxes in its picture (one each) and the picture has no words');
   check(Boolean(mine) && mine.fills.some((f) => /336699|51, 102, 153/.test(f)), 'a custom colour is used as it is');
   check(Boolean(empty) && empty.text === '', 'an empty board is its background alone');
   check(info.grid >= info.boards - 40, `the grid fills the width of the window (${info.grid} of ${info.boards}, window ${info.win})`);
+  // a board on a fixed background colour, with a block in a fixed colour: both are drawn in their colours, not black
+  const slate = JSON.parse(await tab.eval(`(() => { for (let i = 1; i <= 3; i += 1) { const e = __q('#module-frame >>> #boards .sdk-object:nth-child(' + i + ') svg.wb-thumb'); if (e && e.querySelector('.wb-thumb-block') && e.querySelector('.wb-thumb-ground').style.fill.includes('wb-fixed')) { const g = getComputedStyle(e.querySelector('.wb-thumb-ground')).fill; const b = getComputedStyle(e.querySelector('.wb-thumb-block')).fill; return JSON.stringify({ g, b }); } } return JSON.stringify(null); })()`));
+  check(slate && slate.g === 'rgb(43, 52, 64)' && slate.b === 'rgb(255, 255, 255)', `a fixed background and a fixed block colour are drawn (${JSON.stringify(slate)})`);
   // a block heard from elsewhere changes the picture
   await put('block:main:d', blk('d', { type: 'rect', x: 400, y: 300, w: 60, h: 60, fill: 'gold', stroke: 'auto' }));
   await sleep(2500);
