@@ -15,7 +15,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { both, onRunner } from '../../../tools/module-actions-harness.mjs';
+import { both, onRunner, onPage } from '../../../tools/module-actions-harness.mjs';
 
 const require = createRequire(import.meta.url);
 const { libraryOf } = require('../../../server/module-build.js');
@@ -55,7 +55,7 @@ await test('the manifest declares the board kind with block parts, the actions a
   assert.deepEqual(manifest.refs.produces.map((p) => [p.kind, p.key, p.parts]), [['board', 'board:{id}', ['block']]]);
   assert.equal(manifest.comments, true, 'comments are on; the board\'s block parts make a board with blocks alive');
   assert.equal(manifest.actions.server, 'src/whiteboard-lib-actions.js');
-  assert.deepEqual(manifest.actions.provides.map((a) => a.name), ['addBlock', 'addFile', 'updateBlock', 'connect', 'addTable', 'setCells', 'arrange', 'addBoard', 'renameBoard', 'removeBlocks', 'comment']);
+  assert.deepEqual(manifest.actions.provides.map((a) => a.name), ['addBlock', 'addFile', 'updateBlock', 'connect', 'addTable', 'setCells', 'arrange', 'addBoard', 'setTags', 'renameBoard', 'removeBlocks', 'comment']);
   assert.equal(manifest.comments, true);
   assert.ok(manifest.actions.provides.every((a) => a.effect === 'write' && a.aiChat === false), 'every action is a write, kept out of the AI chat');
   assert.deepEqual(manifest.actions.provides.filter((a) => a.ownParts).map((a) => a.name), ['removeBlocks'], 'only removeBlocks takes parts off, and only its own');
@@ -175,6 +175,43 @@ await test('addBoard and renameBoard: the page\'s name rules and the limit', asy
   assert.equal(r.writes[0].value.name, 'Plan B');
   assert.equal(r.writes[0].value.id, id);
   await refuses('renameBoard', { board: 'zz', name: 'x' }, have, 'that board is not here');
+});
+
+await test('addBoard: the agent is the author of the board it makes', async () => {
+  const r = await onRunner('whiteboard', 'addBoard', { name: 'Plan' }, world(), { kinds: ['board'], now: NOW, carrier: 'server' });
+  assert.ok(!r.refused && !r.fault, r.refused || r.fault);
+  assert.equal(typeof r.writes[0].value.madeBy, 'string');
+  assert.ok(r.writes[0].value.madeBy.length > 0, 'madeBy is the agent\'s key');
+  assert.equal(typeof r.writes[0].value.madeByName, 'string');
+});
+
+await test('setTags: the space\'s own tags on and off a board, in the tags record only; a name it does not have, a missing board, the page without tags', async () => {
+  const tags = [{ id: 'aaaaaaaa1', name: 'food' }, { id: 'bbbbbbbb2', name: 'must-see' }, { id: 'cccccccc3', name: 'rain-plan' }];
+  const run = (input, rows = {}, o = {}) => onRunner('whiteboard', 'setTags', input, { ...world(rows), tags }, { kinds: ['board'], now: NOW, carrier: 'server', ...o });
+  const on = await run({ add: ' Must See, food ' });
+  assert.ok(!on.refused && !on.fault, on.refused || on.fault);
+  assert.deepEqual(on.writes.map((w) => w.key), ['tags:main'], 'only the tags record (the first board when none is named)');
+  assert.deepEqual(on.writes[0].value.tags, ['bbbbbbbb2', 'aaaaaaaa1']);
+  assert.equal(on.writes[0].value.type, 'tags'); assert.equal(on.writes[0].value.id, 'main');
+  assert.match(on.data.note, /^Its tags are now: must-see, food\.$/);
+  const had = { 'tags:main': { id: 'main', type: 'tags', tags: ['aaaaaaaa1', 'bbbbbbbb2'], by: 'ann', at: '2026-12-01T00:00:00.000Z' } };
+  const off = await run({ add: 'rain-plan', remove: 'food' }, had);
+  assert.deepEqual(off.writes[0].value.tags, ['bbbbbbbb2', 'cccccccc3'], 'the stored list is changed, not replaced');
+  const none = await run({ remove: 'food, must-see' }, had);
+  assert.deepEqual(none.writes[0].value.tags, []); assert.match(none.data.note, /Took all its tags off/);
+  const again = await run({ add: 'food' }, had);
+  assert.equal(again.writes.length, 0); assert.match(again.data.note, /nothing changed/);
+  assert.equal((await run({ add: 'beach' })).refused, "That tag isn't in this space. Tags here: food, must-see, rain-plan.", 'an agent never makes a tag, and is told which the space has');
+  assert.match((await run({})).refused, /at least one tag/);
+  assert.equal((await run({ board: 'zz', add: 'food' })).refused, 'that board is not here');
+  const gone = { 'board:b2': { id: 'b2', type: 'board-record', name: 'Old', order: 1, by: 'p', at: '2026-12-01T00:00:00.000Z', deleted: true, trashedAt: '2026-12-02T00:00:00.000Z' } };
+  assert.equal((await run({ board: 'b2', add: 'food' }, gone)).refused, 'that board is not here', 'a board in the trash');
+  const nine = Array.from({ length: 9 }, (_x, i) => ({ id: `tagid${String(i).padStart(4, '0')}`, name: `t${i}` }));
+  const r9 = await onRunner('whiteboard', 'setTags', { add: nine.map((t) => t.name).join(',') }, { ...world(), tags: nine }, { kinds: ['board'], now: NOW, carrier: 'server' });
+  assert.match(r9.refused, /at most 8 tags/);
+  const page = await onPage('whiteboard', 'setTags', { add: 'food' }, world(), { kinds: ['board'], now: NOW, carrier: 'server' });
+  assert.equal(page.refused, 'Tags are not available here.', 'the page path gives no tag list');
+  assert.match(manifest.actions.provides.find((a) => a.name === 'setTags').description, /^[^.!?]+\.$/);
 });
 
 // removeBlocks answers deletes, which only a server-carried request may do (the page's adapter refuses any delete): the runner's answer

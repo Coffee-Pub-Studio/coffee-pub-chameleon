@@ -126,6 +126,7 @@ function seedBoard(st, id, blocks, extra = {}) {
   for (let i = 0; i < blocks; i += 1) st.put(`block:${id}:k${i}`, { id: `k${i}`, type: 'note' });
   st.put(`_board:${id}:settings`, { id: 'settings', type: 'board' });
   st.put(`_present:${id}:state`, { id: 'state' });
+  st.put(`tags:${id}`, { id, type: 'tags', tags: ['t1'], by: 'u1', at: '2026-11-01T10:00:00.000Z' });
   st.put(`board:${id}`, trashed(id, 8 * DAY, extra));
 }
 const records = (st) => st.keys('board:').map((k) => st.data.get(k).value);
@@ -136,7 +137,7 @@ const records = (st) => st.keys('board:').map((k) => st.data.get(k).value);
   seedBoard(st, 'old', 250);
   st.put('block:main:keep', { id: 'keep', type: 'note' }); st.put('block:ol:other', { id: 'other' }); st.put('block:olda:other', { id: 'other' }); st.put('_board:main:settings', { id: 'settings' });
   st.put('board:main', rec('main', { name: 'Board 1', order: 0 }));
-  const other = st.keys().filter((k) => !/^(block:old:|_board:old:|_present:old:|board:old$)/.test(k));
+  const other = st.keys().filter((k) => !/^(block:old:|_board:old:|_present:old:|tags:old$|board:old$)/.test(k));
   const purge = L.createBoardPurge({ host: st.host, me: 'u1', now: () => T0, perTick: 25 });
   const perTick = [];
   let status = '';
@@ -148,12 +149,12 @@ const records = (st) => st.keys('board:').map((k) => st.data.get(k).value);
   }
   ok(status === 'done', `a 250-block board is purged in ticks (status ${status}, ${perTick.length} ticks)`);
   ok(Math.max(...perTick) <= 25, `no tick deletes more than 25 (largest ${Math.max(...perTick)})`);
-  ok(perTick.reduce((a, b) => a + b, 0) === 250 + 3, `253 deletes in all: 250 blocks, the settings, the presentation and the record (${perTick.reduce((a, b) => a + b, 0)})`);
-  ok(st.keys('block:old:').length === 0 && st.keys('_board:old:').length === 0 && !st.data.has('_present:old:state') && !st.data.has('board:old'), 'every key of that board is gone');
+  ok(perTick.reduce((a, b) => a + b, 0) === 250 + 4, `254 deletes in all: 250 blocks, the settings, the presentation, the tags and the record (${perTick.reduce((a, b) => a + b, 0)})`);
+  ok(st.keys('block:old:').length === 0 && st.keys('_board:old:').length === 0 && !st.data.has('_present:old:state') && !st.data.has('tags:old') && !st.data.has('board:old'), 'every key of that board is gone');
   ok(same(st.keys().filter((k) => !k.startsWith('_purge:')), other), 'no other key was touched (main, a board whose id starts the same, other prefixes)');
   const dels = st.log.filter((l) => l.startsWith('delete '));
   ok(dels[dels.length - 1] === 'delete board:old', 'the record is deleted last');
-  ok(dels.every((l) => /^delete (block:old:|_board:old:|_present:old:state|board:old$)/.test(l)), 'every delete is of that board\'s keys');
+  ok(dels.every((l) => /^delete (block:old:|_board:old:|_present:old:state|tags:old$|board:old$)/.test(l)), 'every delete is of that board\'s keys');
   ok(L.wbPurgeOwns('old', 'block:olda:x') === false && L.wbPurgeOwns('old', 'block:old:x') && L.wbPurgeOwns('old', 'board:old') && !L.wbPurgeOwns('old', 'board:olda') && !L.wbPurgeOwns('old', '_purge:lock') && !L.wbPurgeOwns('BAD:', 'block:BAD::x'), 'wbPurgeOwns is exact about the prefix');
   ok((await purge.tick(records(st), 'main')).status === 'idle', 'with nothing due, a tick is idle');
 }

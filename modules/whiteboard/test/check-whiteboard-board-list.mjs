@@ -20,7 +20,7 @@ const fails = [];
 const ok = (c, m) => { if (c) passed += 1; else fails.push(m); };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-const NAMES = ['wbCleanBoardRecord', 'wbBoardList', 'wbBoardStats', 'wbBoardAuthor', 'wbBoardObjects', 'wbBlocksWord', 'wbToolHold', 'WB_NO_AUTHOR', 'WB_BOARD_WHO_NAME_MAX'];
+const NAMES = ['wbCleanTags', 'wbTagsKey', 'wbTagsRecord', 'wbPurgeOwns', 'wbCleanBoardRecord', 'wbBoardList', 'wbBoardStats', 'wbBoardAuthor', 'wbBoardObjects', 'wbBlocksWord', 'wbToolHold', 'WB_NO_AUTHOR', 'WB_BOARD_WHO_NAME_MAX'];
 let L = {};
 let parts = [];
 try {
@@ -42,6 +42,14 @@ if (!fails.length) {
   const odd = L.wbCleanBoardRecord(rec('b5', { madeBy: 5, madeByName: { x: 1 } }));
   ok(odd.madeBy === '' && odd.madeByName === '', 'a field that is not text is dropped');
   ok(L.wbBoardList([]).every((r) => r.madeBy === '' && r.madeByName === ''), 'the implicit first board has no author');
+  // ---- tags
+  const clean = (ids) => (Array.isArray(ids) ? ids.filter((x) => typeof x === 'string').slice(0, 8) : []);
+  ok(L.wbTagsKey('b2') === 'tags:b2', 'a board\'s tags live at tags:<id>');
+  const tr = L.wbCleanTags({ id: 'b2', type: 'tags', tags: ['a', 'b'], by: 'u1', at: '2026-12-01T00:00:00.000Z' }, 'b2', clean);
+  ok(tr && tr.tags.join() === 'a,b' && tr.by === 'u1', 'a tags record is read');
+  ok(L.wbCleanTags({ id: 'b3', type: 'tags', tags: ['a'] }, 'b2', clean) === null && L.wbCleanTags({ id: 'b2', type: 'board-record' }, 'b2', clean) === null && L.wbCleanTags(null, 'b2', clean) === null, 'a record for another board, of another type or empty is not one');
+  ok(same(L.wbTagsRecord('b2', ['a'], 'u1', 'T'), { id: 'b2', type: 'tags', tags: ['a'], by: 'u1', at: 'T' }), 'a record is made');
+  ok(L.wbPurgeOwns('b2', 'tags:b2') && !L.wbPurgeOwns('b2', 'tags:b20') && !L.wbPurgeOwns('b2', 'tags:main'), 'a purge owns its board\'s tags record and no other');
   // ---- stats
   ok(same(L.wbBoardStats([]), { count: 0, last: '' }) && same(L.wbBoardStats(null), { count: 0, last: '' }), 'no blocks: count 0, no change');
   const st = L.wbBoardStats([{ key: 'k1', updatedAt: '2026-11-01T10:00:00.000Z' }, { key: 'k2', updatedAt: '2026-11-05T10:00:00.000Z' }, { key: 'k3', updatedAt: Date.parse('2026-11-03T10:00:00.000Z') }, null, { updatedAt: 'x' }]);
@@ -100,6 +108,7 @@ const page = fs.readFileSync(path.join(src, 'whiteboard.js'), 'utf8');
 const html = fs.readFileSync(path.join(src, 'whiteboard.html'), 'utf8');
 const actionsSrc = fs.readFileSync(path.join(src, 'whiteboard-lib-actions.js'), 'utf8');
 ok(/madeBy: who\.by/.test(actionsSrc) && /madeByName: ctx\.credit/.test(actionsSrc), 'an agent\'s addBoard writes the agent as the author');
+ok(/groups: \['alpha', 'tag', 'author', 'date'\]/.test(page) && /tags: b\.tags/.test(page), 'Organise offers Tag and a board\'s tag ids reach the list');
 ok(/host\.ui\.objectList\(boardsEl/.test(page) && !/createElement\('li'\)/.test(page.slice(page.indexOf('the list of boards'))), 'the list is host.ui.objectList, not drawn by hand');
 ok(/\n {2}showList\(\);\n {2}landingChance = true;/.test(page), 'the page starts on the list');
 ok(/host\.objects\.onOpen\([\s\S]{0,500}showBoard\(ref\.id\)/.test(page), 'a link or search result opens its board');

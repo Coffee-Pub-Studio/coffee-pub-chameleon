@@ -1,7 +1,7 @@
 {
   "id": "whiteboard",
   "name": "Whiteboard",
-  "version": "0.2.18",
+  "version": "0.2.19",
   "icon": "chalkboard",
   "color": "teal",
   "content": "flush",
@@ -257,6 +257,22 @@
         "aiChat": false,
         "input": {
           "name": "string"
+        }
+      },
+      {
+        "name": "setTags",
+        "label": "Tag this board",
+        "description": "Put tags from the {space}'s own list on a board, or take them off.",
+        "effect": "write",
+        "aiChat": false,
+        "input": {
+          "board": "string?",
+          "add": "string?",
+          "remove": "string?"
+        },
+        "inputHints": {
+          "add": "Tags to put on, by name, with commas between them. Only tags the {space} already has.",
+          "remove": "Tags to take off, by name, with commas between them."
         }
       },
       {

@@ -5227,10 +5227,69 @@
   const whenWords = (iso) => { try { return new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }); } catch { return ''; } };
   const boardsEl = $('boards');
   const spanOf = (cls, text) => { const s = document.createElement('span'); s.className = cls; s.textContent = text; return s; };
-  const boardObjects = () => wbBoardObjects(session.records(), stats, Date.now(), policy.canEdit);
+  // ---- tags: the space's shared tags (host.tags), a board's ids kept in tags:<id> apart from board:<id> -------------------------------
+  // A rename and a tag made at the same moment cannot write over each other, and two people tagging at once are merged
+  // (host.tags.commit). Only the ids of tags the space has now are shown or counted. Tagging is not an edit of the drawing: the
+  // board's edit date stays.
+  const tagsOn = Boolean(host.tags);
+  const tagsOf = new Map(); // board id -> its tag ids
+  const shownTags = (id) => host.tags.known(tagsOf.get(id) || []);
+  const hearTags = (key, value, deleted) => {
+    if (!tagsOn || typeof key !== 'string' || !key.startsWith('tags:')) return false;
+    const id = key.slice(5);
+    const rec = !deleted && value ? wbCleanTags(value, id, host.tags.clean) : null;
+    if (rec) tagsOf.set(id, rec.tags); else tagsOf.delete(id);
+    return true;
+  };
+  async function loadTags() {
+    if (!tagsOn) return;
+    try { await host.tags.list(); } catch { /* chips stay off */ }
+    try { tagsOf.clear(); for (const it of await host.storage.list('tags:')) hearTags(it.key, it.value, false); } catch { /* none until the next read */ }
+  }
+  function chipRow(id) {
+    const chips = shownTags(id).map((t) => host.tags.chip(t)).filter(Boolean);
+    if (!chips.length) return null;
+    const row = document.createElement('span');
+    row.className = 'chips';
+    row.append(...chips);
+    return row;
+  }
+  async function changeTags(id, ids) {
+    const delta = host.tags.delta(shownTags(id), host.tags.known(ids));
+    if (!delta.add.length && !delta.remove.length) return;
+    tagsOf.set(id, host.tags.known(ids));
+    const idsIn = (value) => { const rec = wbCleanTags(value, id, host.tags.clean); return rec ? rec.tags : []; };
+    try {
+      const out = await host.tags.commit(wbTagsKey(id), delta, { ids: idsIn, value: (now) => wbTagsRecord(id, now, me, new Date().toISOString()) });
+      if (out) { tagsOf.set(id, out.ids); if (out.full) note(`Up to ${host.tags.max} tags on one board.`); if (tagPicker) tagPicker.set(out.ids); }
+    } catch (err) {
+      note(err && err.status === 409 ? 'Someone else changed the tags at the same time. Try again.' : 'The tags could not be saved.');
+      const cur = await host.storage.get(wbTagsKey(id)).catch(() => null);
+      const rec = cur && wbCleanTags(cur.value, id, host.tags.clean);
+      if (rec) tagsOf.set(id, rec.tags); else tagsOf.delete(id);
+      if (tagPicker) tagPicker.set(shownTags(id));
+    }
+    drawList();
+  }
+  let tagPicker = null;
+  function closeTagPicker() { if (tagPicker) { try { tagPicker.close(); } catch { /* already closed */ } tagPicker = null; } }
+  // The picker opens under an invisible point at the top of the module (a row's menu entry has no element to open under).
+  function tagsMenu(id) {
+    if (!tagsOn || !policy.canEdit) return;
+    const box = host.rootElement.getBoundingClientRect();
+    const a = $('tag-anchor');
+    a.style.left = `${box.left + Math.min(box.width / 2, 240)}px`;
+    a.style.top = `${box.top + 40}px`;
+    closeTagPicker();
+    try { tagPicker = host.tags.picker(a, { selected: shownTags(id), max: host.tags.max, create: true, onChange: (ids) => changeTags(id, ids) }); } catch { note('The tags could not be opened.'); }
+  }
+  if (tagsOn) host.on('tags', () => { loadTags().then(() => { if (tagPicker) closeTagPicker(); drawList(); }).catch(() => {}); }); // a tag added, renamed, recoloured or deleted in the space
+  const boardObjects = () => wbBoardObjects(session.records(), stats, Date.now(), policy.canEdit).map((o) => ({ ...o, tags: o.trashed ? null : (tagsOf.get(o.id) || []) }));
   function drawRow(b, box, at) {
     const words = b.trashed ? [`Deleted, ${wbDaysLeftWord(b.trashed.left)}`] : [wbBlocksWord(b.blocks), `Made by ${b.author}`, b.at ? `Changed ${whenWords(b.at)}` : ''];
     box.append(spanOf('meta', words.filter(Boolean).join(' · ')));
+    const chips = !b.trashed && tagsOn && chipRow(b.id);
+    if (chips) box.append(chips);
     if (b.trashed && policy.canEdit) {
       const back = document.createElement('button');
       back.type = 'button';
@@ -5241,14 +5300,15 @@
     }
   }
   const boardMenu = (b) => (b.trashed || !policy.canEdit ? [] : [
+    ...(tagsOn ? [{ id: 'tags', label: 'Tags…', icon: 'tags', onClick: () => { setTimeout(() => tagsMenu(b.id), 0); } }] : []),
     { id: 'rename', label: 'Rename…', icon: 'pen', onClick: () => { renameBoard(b.id).catch(() => {}); } },
     { id: 'delete', label: 'Delete…', icon: 'trash', ...(session.visible().length <= 1 ? { disabled: true, hint: 'The last board stays' } : {}), onClick: () => { deleteBoard(b.id).catch(() => {}); } },
   ]);
   const boardList = host.ui.objectList(boardsEl, {
     label: 'board',
     looks: ['list'], // thumbnails come with step 5 of the plan
-    groups: ['alpha', 'author', 'date'],
-    facts: (b) => ({ id: b.id, title: b.name, author: b.author, editedAt: b.at }),
+    groups: ['alpha', 'tag', 'author', 'date'],
+    facts: (b) => ({ id: b.id, title: b.name, author: b.author, editedAt: b.at, tags: b.tags }),
     filters: () => (policy.canEdit ? [{ id: 'show', label: 'Show', single: true, value: 'live', options: SHOWS.map((o) => ({ id: o.id, label: o.label, ...(o.id === 'live' ? {} : { count: wbTrashedBoards(session.records(), Date.now()).length }) })), test: (b, show) => show === 'all' || (show === 'deleted') === Boolean(b.trashed) }] : []),
     row: drawRow,
     menu: boardMenu,
@@ -5275,6 +5335,7 @@
     await Promise.all(ids.map(async (id) => {
       try { stats.set(id, wbBoardStats(await host.storage.list(wbBlockPrefix(id)))); } catch { /* the board shows no count until the next read */ }
     }));
+    await loadTags();
     drawList();
   }
   const statsSoon = () => { if (!statsTimer) statsTimer = setTimeout(() => { statsTimer = 0; if (view === 'list') loadStats().catch(() => {}); }, 900); };
@@ -5323,10 +5384,12 @@
   }
 
   // ---- start ------------------------------------------------------------------------------------------------------------
-  host.on('change', (e) => { session.handle(e); hearShared(e); if (heardBlock(e)) statsSoon(); });
+  host.on('change', (e) => { session.handle(e); hearShared(e); if (heardBlock(e)) statsSoon(); if (hearTags(e && e.key, e && e.value, e && e.deleted)) { if (tagPicker && typeof e.key === 'string') tagPicker.set(shownTags(e.key.slice(5))); drawList(); } });
   host.on('changes', (e) => {
     keepBackground(e); session.handleMany(e);
     if (heardBlock(e)) statsSoon(); // the list's counts and change times follow what others do
+    if (e && e.cleared) { tagsOf.clear(); drawList(); } // a Clear takes the tags with the rest
+    else if (e && Array.isArray(e.changes) && e.changes.some((c) => c && hearTags(c.key, c.value, c.deleted))) drawList();
     if (e && (!e.scope || e.scope === 'space')) { // a Clear takes the record with the rest, a put-back may bring it
       if (e.cleared || e.restored) loadShared(); else for (const c of Array.isArray(e.changes) ? e.changes : []) hearShared({ ...c, scope: e.scope });
     }

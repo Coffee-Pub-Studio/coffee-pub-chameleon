@@ -72,6 +72,8 @@ The whiteboard opens on the **list of boards**, not on a board. Each row shows t
 
 The list has the same tools as the other lists: **Organise** groups the boards (None, A to Z, Author or Edit date), **Filters** has **Sort by** (Newest first, Oldest first, Name A to Z) and, for people who can change the board, **Show** (Boards, Deleted boards, All), and the search box finds a board by its name or its author. A board made before authors were kept shows "Someone". Only the List look is there for now.
 
+Boards can carry the space's **tags** (up to 8 each). A board's row menu has **Tags…** for people who can change the board: tick tags, or type a new one to add it. The tags show as chips under the board's name, **Organise** has **Tag** (a board with two tags is under both), and the **Tags** filter in **Filters** shows only boards that have every tag you pick. Tagging a board is not a change to its drawing, so its change date stays. A deleted board keeps its tags; they go with it when it is removed for good after 7 days, and **Clear** takes them with the rest. An agent can tag a board with **Tag this board** (it only uses tags the space already has).
+
 The board dropdown in the title bar, after the title, shows the name of the board you are on, and choosing another board switches to it. It lists at most ten boards; if more exist (the rest stay stored), a grey line says "n more boards exist". People who can change the board also find these in it, and **New board** is also the + at the end of the list's tools:
 
 - **New board…** asks for a name (up to 40 characters, not the same as another board's) and opens the new board. At ten boards it is off, with "10 boards at most".
