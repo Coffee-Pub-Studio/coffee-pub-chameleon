@@ -1886,9 +1886,12 @@ const callService = HAS_CALL_SERVICE ? new RoomServiceClient(livekitApiUrl(), LI
 
 // A token for the call service. A person's (`publisher`) is minted only by POST /api/call/join, as they join the call,
 // so being at the call service is being on the call: no attribute says it. An OBS viewer's (POST /api/token) is hidden
-// and only watches. `call` is the call's name at the call service (callName).
-async function mintToken({ identity, name, call, publisher }) {
-  const token = new AccessToken(LIVEKIT_API_KEY, LIVEKIT_API_SECRET, { identity, name, ttl: publisher ? '24h' : '12h' });
+// and only watches. `call` is the call's name at the call service (callName). `brief` is for an aside's call: the token opens it
+// for ASIDE_TOKEN_TTL only, so nobody goes back on it once they left or it ended (the call service hands whoever is on a
+// call a fresh one as they go, so this ends nobody's call).
+const ASIDE_TOKEN_TTL = '10m';
+async function mintToken({ identity, name, call, publisher, brief = false }) {
+  const token = new AccessToken(LIVEKIT_API_KEY, LIVEKIT_API_SECRET, { identity, name, ttl: !publisher ? '12h' : brief ? ASIDE_TOKEN_TTL : '24h' });
   token.addGrant({
     room: call,
     roomJoin: true,
@@ -3872,24 +3875,30 @@ function refuseModuleNotInPlan(res, id, name) {
 // concurrent-call limit is spent on other spaces is (POST /api/call/join, and the pull that makes an aside).
 // Two people starting calls in two spaces at the same moment would both see a free slot before either shows as on the
 // call, so a start that passes holds its space's slot for CALL_START_HOLD_MS (in memory, per environment) until the
-// person shows as on the call. A server restart drops the holds, which only reopens that same short window.
+// person shows as on the call. So does joining an aside's that is only held. A person is on one call, so they hold one: a new
+// hold of theirs lets go of the one before it (GitHub #2259). A server restart drops the holds, which only reopens that same
+// short window.
 const CALL_START_HOLD_MS = 15000;
-const callStartHolds = new Map(); // environment slug -> Map(spaceId -> { identity, until })
+const callStartHolds = new Map(); // environment slug -> Map(spaceId -> Map(identity -> until))
 function heldCalls(without = []) {
   const holds = callStartHolds.get(currentEnvironment().slug || '');
   const held = new Set();
   if (!holds) return held;
   const now = Date.now();
-  for (const [spaceId, hold] of holds) {
-    if (hold.until <= now) holds.delete(spaceId);
-    else if (!without.includes(hold.identity)) held.add(spaceId);
+  for (const [spaceId, people] of holds) {
+    for (const [identity, until] of people) if (until <= now) people.delete(identity);
+    if (!people.size) holds.delete(spaceId);
+    else if ([...people.keys()].some((identity) => !without.includes(identity))) held.add(spaceId);
   }
   return held;
 }
 function holdCallStart(spaceId, identity) {
   const slug = currentEnvironment().slug || '';
   if (!callStartHolds.has(slug)) callStartHolds.set(slug, new Map());
-  callStartHolds.get(slug).set(spaceId, { identity, until: Date.now() + CALL_START_HOLD_MS });
+  const holds = callStartHolds.get(slug);
+  for (const people of holds.values()) people.delete(identity);
+  if (!holds.has(spaceId)) holds.set(spaceId, new Map());
+  holds.get(spaceId).set(identity, Date.now() + CALL_START_HOLD_MS);
 }
 // Names the space a running call is in only to someone who belongs to it (presence by membership,
 // plan-primary-nav.md decision 6): a running call they can see is named first; otherwise "an aside" or "another
@@ -3911,8 +3920,12 @@ async function callsCapRefusal(spaceId, identity, { leaving = [], hold = true } 
   const without = [identity, ...leaving];
   const running = await runningCalls({ without });
   if (!running) return null;
+  if (running.has(spaceId)) return null; // already running: joining it
+  if (heldCalls().has(spaceId)) { // just allowed to start: joining it. An aside's is then held by whoever joined too: the one who asked may go on to ask another
+    if (hold && store.asideById(spaceId)) holdCallStart(spaceId, identity);
+    return null;
+  }
   for (const held of heldCalls(without)) running.add(held);
-  if (running.has(spaceId) || heldCalls().has(spaceId)) return null; // already running, or just allowed to start: joining it
   if (running.size < cap) {
     if (hold) holdCallStart(spaceId, identity);
     return null;
@@ -5943,7 +5956,8 @@ app.delete('/api/users/:key/mfa', requireOwner, (req, res) => {
 
 // An OBS viewer's token for the call service (`role: 'viewer'`, the stream key): hidden, watching one space's or
 // aside's call (`space`, 400 without it; host.media.watch, the Stream module's keyed page). `call` in the
-// answer is the call's own name there. Never refused by the calls cap. A person's token for the call is POST
+// answer is the call's own name there. Never refused by the calls cap. A private conversation's call is watched by nobody,
+// whatever key or session asks: 404, as an unknown id. A person's token for the call is POST
 // /api/call/join's, the only one there is (plan-realtime-optional-livekit.md, step 5): entering a space asks for none.
 app.post('/api/token', async (req, res) => {
   if (req.body?.role !== 'viewer') return res.status(400).json({ error: "only an OBS viewer's token is made here (role: 'viewer'); the call's is POST /api/call/join" });
@@ -5952,7 +5966,7 @@ app.post('/api/token', async (req, res) => {
   const spaceId = typeof req.body?.space === 'string' ? req.body.space : '';
   if (!spaceId) return res.status(400).json({ error: `say which ${word('space')}'s call to watch` });
   const theSpace = store.spaceById(spaceId) || store.asideById(spaceId);
-  if (!theSpace) return res.status(404).json({ error: `no such ${word('space')}` });
+  if (!theSpace || theSpace.private) return res.status(404).json({ error: `no such ${word('space')}` });
   const call = callName(spaceId);
   warnCallScheme(req);
   const identity = `obs-${Date.now().toString(36)}-${randomToken(4)}`;
@@ -5963,7 +5977,8 @@ app.post('/api/token', async (req, res) => {
 // nothing): the calls cap, counted from people actually on a call, then the call's token, the only way a person gets
 // one, so being at the call service is being on the call. Joining a call already running is never refused; starting a
 // new one (a space's or an aside's) is, once the plan's limit is spent elsewhere. A person signed in names the `space`
-// (its members, owners and the admin; 400 without one), and so does a guest from the guest door; a guest with a link
+// (its members, owners and the admin; an aside's by mayOpenAside, and someone who left it opens it again first; 400
+// without one), and so does a guest from the guest door; a guest with a link
 // sends its token as `guest` (in the body or the query, as the guest reads do) and their guest pass as `pass`, and joins that link's space as the id on the pass. Refused
 // (403) where the person may not join the call (Conference off, or no "See and join the conference"). Making an aside
 // (POST /api/asides, /invite) asks the cap too and holds its slot for a moment, so those it was made for get on it.
@@ -5980,8 +5995,9 @@ app.post('/api/call/join', async (req, res) => {
   if (user) {
     if (!asked) return res.status(400).json({ error: noSpaceNamed() });
     spaceId = asked;
-    const theSpace = store.spaceById(spaceId) || store.asideById(spaceId);
-    if (!theSpace) return res.status(404).json({ error: `no such ${word('space')}` });
+    const aside = store.asideById(spaceId);
+    const theSpace = store.spaceById(spaceId) || aside;
+    if (!theSpace || (aside?.private && !mayOpenAside(user, aside)) || asideLife.hasLeft(spaceId, user.key)) return res.status(404).json({ error: `no such ${word('space')}` });
     if (spaceAccess.closedFor(personViewer(user), theSpace)) return res.status(403).json({ error: closedSentence(), closed: true });
     if (!theSpace.members.includes(user.key) && !isOwner(req)) {
       // Someone who could not enter it even if it were open is answered as for an id that does not exist.
@@ -6019,11 +6035,14 @@ app.post('/api/call/join', async (req, res) => {
     return res.status(401).json({ error: 'sign in first' });
   }
   if (!caller.media) return res.status(403).json({ error: store.settings.conferenceEnabled === false ? 'voice and video are off' : `you can't join the call in this ${word('space')}` });
+  const toAside = Boolean(store.asideById(spaceId));
   const refusal = await callsCapRefusal(spaceId, identity);
   if (refusal) return res.status(403).json({ error: refusal });
+  // Asked again: they may have left the aside, or it ended, while the call service answered.
+  if (toAside && !(store.asideById(spaceId) && !asideLife.hasLeft(spaceId, user.key))) return res.status(404).json({ error: `no such ${word('space')}` });
   const call = callName(spaceId);
   warnCallScheme(req);
-  const token = await mintToken({ identity: caller.identity, name: caller.name, call, publisher: true });
+  const token = await mintToken({ identity: caller.identity, name: caller.name, call, publisher: true, brief: toAside });
   live.joined(caller.identity, spaceId);
   res.json({ ok: true, token, livekitUrl: livekitWsUrl(req), call });
 });
@@ -6405,9 +6424,29 @@ function callOffRefusal() {
   if (store.settings.conferenceEnabled === false) return [403, 'voice and video are off'];
   return null;
 }
+// Who may open an aside, be on its call and act in it: its own people. A private conversation is theirs alone (Thomas,
+// 2026-12-31): not an owner, the admin or a moderator who is not one of them. Any other aside is open to owners and the admin too.
+function mayOpenAside(user, aside) {
+  if (!user) return false;
+  if (aside.private) return aside.members.includes(user.key) && !user.agent;
+  return aside.members.includes(user.key) || hasOwnerRights(user);
+}
+// Someone in an aside now: one of its people who has not left it.
+const isInAside = (key, aside) => aside.members.includes(key) && !asideLife.hasLeft(aside.id, key);
+// At most one invitation open between two people, whoever asked, and INVITES_PER_HOUR from one person (GitHub #2259).
+const INVITES_PER_HOUR = 20;
+const inviteLimiter = new auth.LoginLimiter(INVITES_PER_HOUR, 3600000);
+const inviteLimitKey = (key) => `${currentEnvironment().slug || ''}|${key}`;
+// [status, sentence] when `me` may not ask `to` now, else null.
+function inviteRefusal(me, to) {
+  const open = [...invites.values()].find((i) => Date.now() - i.at <= INVITE_MS && ((i.from === me.key && i.to === to.key) || (i.from === to.key && i.to === me.key)));
+  if (open) return [409, open.from === me.key ? `You have already asked ${to.displayName}.` : `${to.displayName} has already asked you.`];
+  if (inviteLimiter.blocked(inviteLimitKey(me.key))) return [429, `You can ask ${INVITES_PER_HOUR} times an hour. Try again later.`];
+  return null;
+}
 // Asides that are over go (server/aside-life.js): the record, the chat and its pictures (memory only, so then they are
-// nowhere), and an invitation still open to it. Asked when anyone reads who is where, when someone leaves, and once a
-// minute while there is an aside, so one nobody looks at goes too. `byKey`: whereEveryone's, when the caller has it.
+// nowhere), an invitation still open to it, and its call at the call service. Asked when anyone reads who is where, when
+// someone leaves, and once a minute while there is an aside, so one nobody looks at goes too. `byKey`: whereEveryone's, when the caller has it.
 const ASIDE_SWEEP_MS = 60 * 1000;
 function sweepAsides(byKey = null) {
   const over = store.asides.filter((aside) => asideLife.over(aside, (key, came) => {
@@ -6415,8 +6454,9 @@ function sweepAsides(byKey = null) {
     if (p && (p.space === aside.id || p.callSpace === aside.id)) return true;
     return live.isThere(key, aside.id) || live.callOf(key)?.space === aside.id || (came && live.onSite(key));
   }));
+  const calls = new Map(over.map(({ id }) => [id, callName(id)])); // while the records are there to name them
   if (over.length) store.dropAsides(over.map((a) => a.id));
-  for (const { id } of over) endAside(id);
+  for (const [id, call] of calls) endAside(id, call);
   if (store.asides.length && !asideLife.timer) {
     const env = currentEnvironment();
     asideLife.timer = setTimeout(() => envContext.run(env, () => { env.asideLife.timer = null; sweepAsides(); }), ASIDE_SWEEP_MS);
@@ -6424,19 +6464,24 @@ function sweepAsides(byKey = null) {
   }
   return over.map((a) => a.id);
 }
-function endAside(id) {
+function endAside(id, call) {
   asideChat.forgetSpace(id);
   forgetChatPictures(id, () => true);
   asideLife.forget(id);
   for (const [inviteId, invite] of invites) if (invite.spaceId === id) invites.delete(inviteId);
+  callStartHolds.get(currentEnvironment().slug || '')?.delete(id);
+  // Whoever is still on its call is off it: with the record gone it would run on and count for nothing in the plan's limit.
+  if (callService) callService.deleteRoom(call).catch((err) => { if (err.status !== 404) console.error(`Ending the call ${call} failed: ${err.message}`); });
 }
 // Someone is out of an aside for good (they left, or said no to the invitation): their pages still in it are ended, the
-// others are told (aside-left), and it ends with the last of them. Answers whether it ended.
+// others are told (aside-left), they are off its call whatever page or device they were on it from (endCallOf), and it ends with
+// the last of them. Answers whether it ended.
 function outOfAside(aside, who, { declined = false } = {}) {
   const news = asideLife.left(aside.id, who.key);
   tellLive(who.key, aside.id, { type: 'removed', reason: 'left' }, { hold: false });
-  live.endCall(who.key, aside.id);
+  endCallOf(who.key, aside.id, 'left');
   live.leave(who.key, aside.id);
+  for (const [id, invite] of invites) if (invite.spaceId === aside.id && invite.to === who.key) invites.delete(id); // answered: they may be asked again
   if (news) for (const key of aside.members) if (key !== who.key && !asideLife.hasLeft(aside.id, key)) tellLive(key, aside.id, { type: 'aside-left', spaceId: aside.id, by: who.key, name: who.displayName, declined });
   tellLivePresence([aside.id]);
   return sweepAsides().includes(aside.id);
@@ -6454,6 +6499,9 @@ app.post('/api/asides/invite', requireUser, async (req, res) => {
   // A new call: the inviter's own is not counted (they leave it for this one), the invited person's is, until they accept.
   const refusal = await callsCapRefusal(null, me.key, { hold: false });
   if (refusal) return res.status(403).json({ error: refusal });
+  const no = inviteRefusal(me, to); // after the wait, so two asks at once can't both pass
+  if (no) return res.status(no[0]).json({ error: no[1] });
+  inviteLimiter.fail(inviteLimitKey(me.key));
   const aside = store.addAside([me.key, to.key], null, true);
   if (planCap('calls') !== null) holdCallStart(aside.id, me.key);
   const invite = { id: randomToken(), from: me.key, to: to.key, spaceId: aside.id, at: Date.now() };
@@ -6475,7 +6523,7 @@ app.post('/api/asides/invite/:id/decline', requireUser, (req, res) => {
   res.json({ ok: true });
 });
 // Leaving an aside for good (GitHub #2244): it lasts until everyone in it has, and then its record and its chat go. Only
-// its own people; anyone else gets what an unknown id gets (an owner who only looked in is not one of them). Going to
+// its own people; anyone else gets what an unknown id gets (an owner who only looked in to one that is not private is not one of them). Going to
 // another space, Away and a dropped connection are not this. Opening it again undoes it, while someone is still there.
 // Answers { ended }.
 app.post('/api/asides/:id/leave', requireUser, (req, res) => {
@@ -6487,7 +6535,7 @@ app.post('/api/asides/:id/leave', requireUser, (req, res) => {
 
 // Presence by membership (plan-primary-nav.md, decision 6; server/presence-view.js has the rules): a signed-in person
 // reads where someone is only for the spaces (and asides) they belong to -- owners and the admin belong to all of
-// them -- someone in an aside reads as its parent space with `aside: true` to the parent's members, and anyone else's
+// them but a private conversation of others -- someone in an aside reads as its parent space with `aside: true` to the parent's members, and anyone else's
 // place is `space: null, elsewhere: true`. A guest reads only their own space and its people. The access key (OBS,
 // Studio) reads everything, as before; GET /api/status is unchanged.
 // Someone who may not enter `space`: the routes that take a space id answer them exactly as for an id that does not
@@ -6632,12 +6680,12 @@ app.post('/api/asides/recall', requireOwner, (req, res) => {
 
 // Whoever leaves an aside returns to the space it was pulled from, and takes the aside's other member(s) with them the
 // same way a pull does: a nudge on their live stream (aside-return), since leaving would otherwise be as one-sided as
-// arriving used to be. With that space gone by now, `space` here and `spaceId` in the nudge are null: the pages go Home.
+// arriving used to be. Only someone in it may: an owner who looked in goes back alone, and sends nobody. With that space gone by now, `space` here and `spaceId` in the nudge are null: the pages go Home.
 app.post('/api/asides/return', requireUser, (req, res) => {
   const me = currentUser(req);
   const mine = live.placeOf(me.key);
   const current = mine ? store.asideById(mine.space) : null;
-  if (!current) return res.status(400).json({ error: `you are not in ${word('aside', { a: true })}` });
+  if (!current || !isInAside(me.key, current)) return res.status(400).json({ error: `you are not in ${word('aside', { a: true })}` });
   const dest = current.origin ? store.spaceById(current.origin) : null;
   for (const key of current.members) if (key !== me.key) tellLive(key, current.id, { type: 'aside-return', spaceId: dest ? dest.id : null });
   res.json({ space: dest ? shownSpace(req, dest) : null });
@@ -9060,11 +9108,13 @@ app.delete('/api/users/:key/spaces/:spaceId/images/:slot', requireOwner, (req, r
 // identity on the call too). Whoever is with them, as the space's own list of people shows it (also Away there while their
 // page reconnects), acts on that space and no other. An owner from anywhere else acts where they are, or for `canMute` on
 // the call they are on. Anyone else is told nothing of a call: someone in no space reads as in none, on a call or not.
+// A private conversation is its people's alone: to anyone else, an owner too, someone in one reads as in no space and on no call.
 // Answers { space, onCall } or { error: [status, sentence] }.
 function canModerate(req, targetKey, permission) {
   const actor = currentUser(req);
-  const at = live.placeOf(targetKey)?.space || null;
-  const calls = [live.callOf(targetKey)?.space, ...live.droppedCalls(targetKey)].filter(Boolean);
+  const told = (id) => { const aside = store.asideById(id); return !aside?.private || isInAside(actor.key, aside); };
+  const at = [live.placeOf(targetKey)?.space].filter(Boolean).find(told) || null;
+  const calls = [live.callOf(targetKey)?.space, ...live.droppedCalls(targetKey)].filter(Boolean).filter(told);
   const callAt = calls[0] || null;
   const mine = live.placeOf(actor.key)?.space || null;
   const withThem = Boolean(mine) && live.people(mine).some((p) => p.key === targetKey);
@@ -10342,12 +10392,13 @@ function chatAccess(req, spaceId, permission, { aside = false } = {}) {
   if (!perms[permission]) return { status: 403, error: 'your role cannot do that' };
   return { who, space, chat: chatHistory };
 }
-// An aside's chat: its own people only, by its own list. Not an owner, the admin or a moderator who is not one of them
-// (they may still open the aside itself, liveAccess), never an agent, a guest or the access key: each gets exactly what an
+// An aside's chat: its own people only, by its own list, and none who left it or said no, until they open it again
+// (GET /api/live?space=). Not an owner, the admin or a moderator who is not one of them (they may still open one that is
+// not private, liveAccess), never an agent, a guest or the access key: each gets exactly what an
 // unknown id gets. `space` here is only the id its messages and pictures are held under, marked `aside`. In memory only
 // (asideChat), and gone with the aside (endAside).
 function asideChatAccess(req, who, aside, permission) {
-  if (!who.user || req.agent || who.user.agent || !aside.members.includes(who.user.key)) {
+  if (!who.user || req.agent || who.user.agent || !isInAside(who.user.key, aside)) {
     const refusal = entryRefusalWho(who, null, `no such ${word('space')}`);
     return { status: refusal.status, error: refusal.body.error };
   }
@@ -10618,7 +10669,7 @@ function eventStream(req, res, { keys, what, on = [], recheck, start, end }) {
 // --- the live stream (plan-realtime-optional-livekit.md, steps 1 and 3: presence and chat) ---------------------------
 // Who may open GET /api/live (and say PATCH /api/spaces/:id/presence) for `spaceId`: { who, space, aside } or
 // { status, error }. A space: its members, owners and the admin, and its guests (chatAccess with no permission). An
-// aside: its members, owners and the admin; never a guest. No space (Home): anyone signed in. Anyone else asking for an
+// aside: whoever mayOpenAside (a private one: its own people alone); never a guest. No space (Home): anyone signed in. Anyone else asking for an
 // aside is answered exactly as for an id that does not exist, so it is not told the aside exists (GitHub #1741).
 function liveAccess(req, spaceId) {
   if (!spaceId) {
@@ -10635,7 +10686,7 @@ function liveAccess(req, spaceId) {
   const found = streamViewer(req);
   if (found.error) return found;
   const user = found.who.user;
-  if (!user || !(hasOwnerRights(user) || aside.members.includes(user.key))) {
+  if (!mayOpenAside(user, aside)) {
     const unknown = entryRefusalWho(found.who, null, `no such ${word('space')}`);
     return { status: unknown.status, error: unknown.body.error };
   }
@@ -10823,6 +10874,8 @@ setInterval(() => {
 app.patch('/api/spaces/:id/presence', (req, res) => {
   const found = liveAccess(req, req.params.id);
   if (found.error) return res.status(found.status).json({ error: found.error });
+  // Someone who left an aside is on its call again only by opening it, which the others see.
+  if (found.aside && asideLife.hasLeft(found.aside.id, found.who.user.key)) return res.status(404).json({ error: `no such ${word('space')}` });
   const body = req.body && typeof req.body === 'object' ? req.body : {};
   const patch = {};
   for (const field of ['away', 'onCall']) {
@@ -11412,7 +11465,8 @@ const tooManyPictures = (res, wait) => res.status(429).set('Retry-After', String
 // { id, url }. Needs "send pictures";
 // counted as a chat post (the same limits, a guest's too), and under CHAT_PICTURE_MB_PER_MINUTE (429).
 // A guest is shown by the name on their pass (403 without a valid one). Who may send, the
-// pass, the size the request says (Content-Length, 413) and the picture limit are all asked before the body is read.
+// pass, the size the request says (Content-Length, 413) and the picture limit are all asked before the body is read; who may
+// send is asked again after it, so a slow one is not kept once they left, or the aside ended.
 function chatPictureFirst(req, res, next) {
   const found = chatSpaceFor(req, res, 'sendPictures', { aside: true });
   if (!found) return;
@@ -11426,6 +11480,7 @@ function chatPictureFirst(req, res, next) {
   next();
 }
 app.post('/api/spaces/:id/chat/pictures', chatPictureFirst, rawChatPicture, (req, res) => {
+  if (!chatSpaceFor(req, res, 'sendPictures', { aside: true })) return;
   const { who, space, sender, pass } = req.chatPicture;
   if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(415).json({ error: 'send a PNG, JPEG, GIF or WebP picture' });
   const mime = chatPictureType(req.body);

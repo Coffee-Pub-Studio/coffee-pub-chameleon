@@ -5,7 +5,8 @@
 // A viewer is one of:
 //   { all: true }                     the access key (OBS, Studio): everything, as before;
 //   { key, owner }                    a signed-in person; `owner` for owners and the admin, who belong to every
-//                                     space and every aside (as `mine` and POST /api/call/join already treat them);
+//                                     space and every aside (as `mine` and POST /api/call/join already treat them) but
+//                                     a private conversation, which is its own people's (Thomas, 2026-12-31);
 //   { guestSpace }                    a guest, by their guest link's space.
 //
 // Where a person is, to a viewer:
@@ -37,9 +38,8 @@ function belongsToAside(viewer, aside) {
   if (!aside) return false;
   if (viewer.all) return true;
   if (viewer.guestSpace) return false;
-  return Boolean(viewer.owner) || (aside.members || []).includes(viewer.key);
+  return (Boolean(viewer.owner) && !aside.private) || (aside.members || []).includes(viewer.key);
 }
-
 
 const NOWHERE = Object.freeze({ space: null, aside: false, asidePrivate: false, elsewhere: false, inCall: false, callSpace: null });
 const ELSEWHERE = Object.freeze({ space: null, aside: false, asidePrivate: false, elsewhere: true, inCall: false, callSpace: null });

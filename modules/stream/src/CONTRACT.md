@@ -24,7 +24,7 @@ Nothing here reaches the server directly; a keyed page has no session, and its a
 
 ## Behaviour that must stay
 
-- A private conversation never shows the live camera and always reads as muted, whatever the settings.
+- A private conversation is never watched: the box is not on its call (`host.media.watch` with no space; the server gives no viewer's token for one), so no camera, sound, talking or reactions, and it always reads as online and muted, whatever the settings.
 - Aside dim and tint apply relative to the stream (`activeSpace`) only while an owner is online; the Aside overlay picture applies to whoever stepped away themselves.
 - Dim and tint are independent and are not gated on a picture being there.
 - The Character box never plays audio and never shows video; it subscribes to the microphone only to know who is talking.

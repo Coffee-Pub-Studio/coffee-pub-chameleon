@@ -7,7 +7,8 @@
  *     never on the call;
  *   - a private aside's members read as its parent space with `aside: true` to a member of the parent who is not in
  *     the aside, and as nowhere they can see (`elsewhere`) to anyone else; the aside's id and record go only to its
- *     own members, and to owners and the admin, who belong to every space and aside;
+ *     own members (Thomas, 2026-12-31: an owner and the admin read a private one as the parent's members do, and
+ *     belong to every other aside and every space);
  *   - a guest reads only their own space and its people;
  *   - the access key (OBS, Studio) reads everything, as before, and an OBS viewer is never listed.
  * Where people are comes from the live register (server/live.js, plan-realtime-optional-livekit.md step 1), with the
@@ -86,14 +87,17 @@ const test = async (name, fn) => {
     assert.deepEqual(b.asides.map((x) => x.id), ['lone'], 'only the aside they are in');
   });
 
-  await test('rules: an aside\'s own member reads its id; the admin reads everything', () => {
+  await test('rules: an aside\'s own member reads its id; the admin reads everything but a private one of others', () => {
     const d = view({ key: 'di', owner: false });
     assert.deepEqual(where(d).cy.slice(0, 4), ['asd', true, false, true]);
     assert.deepEqual(d.asides.map((x) => [x.id, x.mine]), [['asd', true]]);
     const ad = view({ key: 'ad', owner: true });
-    assert.deepEqual(where(ad).cy.slice(0, 4), ['asd', true, false, true]);
+    assert.deepEqual(where(ad).cy.slice(0, 4), ['spa', true, false, false], 'stepped out, as A\'s members read it');
+    assert.ok(!JSON.stringify(ad).includes('asd'), 'its id is nowhere in the admin\'s answer');
     assert.deepEqual(where(ad).bo.slice(0, 4), ['spb', false, false, true]);
-    assert.deepEqual(ad.asides.map((x) => x.id), ['asd', 'lone']);
+    assert.deepEqual(ad.asides.map((x) => x.id), ['lone'], 'only the private one they are in');
+    const open = presenceView({ key: 'ad', owner: true }, { users, spaces, asides: asides.map((a) => ({ ...a, private: false })), online, present: () => false, describeUser: (u) => ({ key: u.key }), describeSpace: (s) => s, activeSpace: null });
+    assert.deepEqual([where(open).cy.slice(0, 4), open.asides.map((x) => x.id)], [['asd', true, false, true], ['asd', 'lone']], 'one that is not private they read whole');
     assert.ok(ad.spaces.every((s) => s.mine));
   });
 
@@ -133,7 +137,7 @@ const test = async (name, fn) => {
     assert.equal(activeSpaceFor({ key: 'bo' }, 'spb', find), 'spb');
     assert.equal(activeSpaceFor({ key: 'al' }, 'asd', find), null, 'an aside the viewer is not in reads as null, even to its parent\'s members (they are off stream)');
     assert.equal(activeSpaceFor({ key: 'di' }, 'asd', find), 'asd', 'and as itself to its own members');
-    assert.equal(activeSpaceFor({ key: 'ad', owner: true }, 'asd', find), 'asd');
+    assert.equal(activeSpaceFor({ key: 'ad', owner: true }, 'asd', find), null);
     assert.equal(activeSpaceFor({ key: 'bo' }, 'asd', find), null);
     assert.equal(activeSpaceFor({ guestSpace: 'spa' }, 'lobby', find), null);
     assert.equal(activeSpaceFor({ all: true }, 'asd', find), 'asd');
@@ -396,13 +400,17 @@ try {
     assert.equal((await call('GET', '/api/presence?guest=wrong')).status, 401, 'a wrong guest link reads nothing');
   });
 
-  await test('live: the admin belongs everywhere and reads everything; so does the access key', async () => {
-    for (const r of [await presence({ token: admin }), await presence({}, `?s=${encodeURIComponent(streamKey)}`)]) {
+  await test('live: the admin belongs everywhere but in a private conversation of others; the access key reads that there is one', async () => {
+    const a = await presence({ token: admin });
+    const k = await presence({}, `?s=${encodeURIComponent(streamKey)}`);
+    for (const r of [a, k]) {
       assert.deepEqual(person(r, bob), [spaceB, false, false, true, true]);
-      assert.deepEqual(person(r, carol), [aside, true, false, true, true]);
-      assert.deepEqual(r.json.asides.map((a) => [a.id, a.mine]), [[aside, true]]);
       assert.ok(r.json.spaces.every((s) => s.mine));
     }
+    assert.deepEqual([person(a, carol), kind(a, carol), a.json.asides], [[spaceA, true, false, false, true], true, []], 'as a Keep member reads it');
+    assert.ok(!a.text.includes(aside), 'its id is nowhere in the admin\'s answer');
+    assert.deepEqual(person(k, carol), [aside, true, false, true, true]);
+    assert.deepEqual(k.json.asides.map((x) => [x.id, x.mine]), [[aside, true]], 'the stream has to know whom to leave out');
   });
 
   await test('live: the space the stream hears is named only to those who belong to it', async () => {
