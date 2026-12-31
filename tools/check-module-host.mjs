@@ -488,7 +488,8 @@ test('actions.list passes a valid ref on, cleaned, and drops a bad one; the drop
     const box = fs.readFileSync(new URL('../modules/stream/src/stream-keyed.js', import.meta.url), 'utf8');
     assert.doesNotMatch(box, /'lobby'/);
     assert.match(box, /playerSpace = \(me\.online && me\.space\) \|\| null;/);
-    assert.match(box, /if \(watcher\) watcher\.follow\(playerSpace\);/);
+    assert.match(box, /const watched = \(\) => \(isPrivate \? null : playerSpace\);/);
+    assert.match(box, /if \(watcher\) watcher\.follow\(watched\(\)\);/);
   });
 }
 
