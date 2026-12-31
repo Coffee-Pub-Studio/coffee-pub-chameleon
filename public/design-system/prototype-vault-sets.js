@@ -28,7 +28,7 @@ export function buildAddAndViewers({ set, state, pair }) {
     ] } }, h: 800 });
     state(p3, { name: 'Damaged PDFs: refused or download only (Q7)', note: 'Two rows, the two answers: refused with a plain sentence (the plan today), or kept for download only like a PDF the scanner cannot judge.', cfg: { role: 'member', state: { panel: true, queue: [
       up('Scan of the booking.pdf', 0.9, 'pdf', 'refused', { msg: 'This PDF looks damaged. Save it again and try once more.' }),
-      up('Insurance, encrypted.pdf', 3.4, 'pdf', 'done', { pct: 100, msg: "Added · 3.4 MB · Download only: this PDF can't be opened here." }),
+      up('Insurance, encrypted.pdf', 3.4, 'pdf', 'done', { pct: 100, msg: 'Added · 3.4 MB · Download only' }),
     ] } }, h: 800 });
     const p4 = pair(s);
     state(p4, { name: 'Full: the space, the person, the server', note: 'Each over-limit sentence is the plan\'s, with the template\'s word for the Vault (Q9). The drop zone turns off when the space is full.', cfg: { role: 'member', state: { panel: true, usedBytes: 5 * GB, notice: { kind: 'danger', text: "This trip's Vault is full (5 GB). Remove some files to add more." }, queue: [

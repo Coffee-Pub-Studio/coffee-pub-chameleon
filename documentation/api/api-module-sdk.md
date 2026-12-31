@@ -574,7 +574,7 @@ host.on('tags', ({ op, tag }) => { ... }); // op: 'added', 'changed' or 'removed
 A module that declares `"library": true` (the Vault) keeps the space's files, each checked from its own bytes; see [api-modules](api-modules.md), "Library routes". All of it is for the space the frame is in, and every call rejects with the server's sentence.
 
 ```js
-const { files, usage } = await host.library.list();          // [{ id, name, type, group, size, by, at, taken?, hasThumb, uses, viewable?, missing?, shared?, visibility?, people? }], { bytes, maxBytes }
+const { files, usage } = await host.library.list();          // [{ id, name, type, group, size, by, at, taken?, hasThumb, uses, viewable?, uncheckedWhy?, missing?, shared?, visibility?, people? }], { bytes, maxBytes }
 const job = host.library.add(blob, { name: 'ticket.pdf', keepPosition: false, visibility: 'people', people: [keyA, keyB], onProgress: ({ loaded, total }) => {} });
 const file = await job;                                       // job.cancel() stops it
 const keys = await host.library.pickPeople({ chosen: [keyA] }); // the page's people picker; the keys chosen, or null on Cancel
@@ -599,7 +599,7 @@ Any host call the server refuses for being too fast (429), a library call includ
 - `share(ids)` and `shares()` are drawn by the host in the page (so Copy works; a frame may not use the clipboard) and resolve when the sheet is up. Your module hears `sharechanged` when a link is made, changed or turned off (call `list()` again), and `sharechoose` when the person presses **Choose files** in the list of links (start choosing files). The sentences are the server's; see [api-modules](api-modules.md), "Share links".
 
 - `add` keeps where a picture was taken only when `keepPosition` is true. The promise has `.cancel()`, and rejects with a sentence when a type or a limit refuses the file.
-- `viewable: false` is only on a PDF the server could not check, which is kept for download only. Never open it: show "This PDF can't be opened here. Download it." with `download(id)`. `blob(id)` of one rejects with status 404.
+- `viewable: false` is only on a PDF the server could not check, which is kept for download only. Never open it: show "This PDF can't be opened here. Download it." with `download(id)`. `blob(id)` of one rejects with status 404. `uncheckedWhy` (`password`, `time`, `big`, `part`, `stopped` or `holds`) says why when it is known; `host.util.keptWhy(why, { module })` is the sentence (`share: true` for a share link, without the module's name).
 - A PDF is never shown from its address: it is always sent as a download. To show one, fetch `blob(id)` and hand its bytes to the app's PDF viewer (`GET /viewer/pdf` in a sandboxed frame; the protocol is the top comment of `public/sdk/pdf-viewer.mjs`). A file window already does this.
 
 `host.files.open(pointer, { list, name })` opens a library file in a file window over the page, drawn by the host. `pointer` is the file's pointer (`{ module, kind: 'file', id, scope: 'space', space }`); `list` is the ids of the files to walk with **Previous** and **Next**, in the order to walk them (the Vault passes its list as filtered); without it the window has no Previous and Next; `name` is a name to show while the file loads. It resolves to `true` when a window opened or came forward, and `false` at the cap of four windows (the person is told: "Close a window to open another."); opening a file that already has a window brings it forward. When the window closes, focus returns to your frame and your module hears the event `fileclosed` (`host.on('fileclosed', ({ id }) => ...)`), so it can put focus back on what opened the file. **Close all** on Set up's Modules tab, under **Open files**, closes every file window.
@@ -616,7 +616,7 @@ A module that wants to attach library files to its own objects consumes the file
 const picked = await host.files.pick({ multiple: true, title: 'Add a file' });  // pointers; [] when the person cancels
 await host.files.link(host.objects.make('stay', id), picked);     // adds them to what the object points at, whatever else it points at
 await host.files.unlink(host.objects.make('stay', id), [picked[0]]);
-const facts = await host.files.resolve(pointers);                  // [{ ref, name, group, type, size, icon, viewable?, state? }], in order
+const facts = await host.files.resolve(pointers);                  // [{ ref, name, group, type, size, icon, viewable?, uncheckedWhy?, state? }], in order
 const chips = host.ui.fileChips(container, pointers, { canEdit: true });  // { update(pointers), destroy() }
 ```
 

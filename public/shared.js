@@ -17,7 +17,7 @@ import { themeSwitch, setAccountMode } from '/theme-mode.js';
 import '/tooltip.js';
 import { drawDocument } from '/shared-document.js';
 import { bookingPage, visitorBooking } from '/booking-page.js';
-import { fileView, viewState, stopMedia, KINDS, kindOf, size, h, fa, btn, iconBtn, DOWNLOAD_ONLY } from '/file-viewer-views.js';
+import { fileView, viewState, stopMedia, KINDS, kindOf, size, h, fa, btn, iconBtn, DOWNLOAD_ONLY, keptWhy } from '/file-viewer-views.js';
 
 const root = document.getElementById('shared');
 const token = (location.pathname.split('/')[2] || '').trim();
@@ -261,7 +261,7 @@ function open(id, opener) {
   const swap = (v) => { if (at !== id) return; if (holder.v) holder.v.destroy(); holder.v = v; view = v; const old = body.querySelector('.fv-view'); if (old) old.replaceWith(v.el); else body.append(v.el); };
   let v;
   if (f.viewable === false) {
-    v = viewState({ icon: 'file-circle-exclamation', tone: 'warn', title: data.download ? DOWNLOAD_ONLY : 'This PDF can\'t be opened here.', text: data.download ? '' : 'The person who shared it has not allowed downloads.' });
+    v = viewState({ icon: 'file-circle-exclamation', tone: 'warn', title: data.download ? DOWNLOAD_ONLY : 'This PDF can\'t be opened here.', text: [keptWhy(f.uncheckedWhy, { share: true }), data.download ? (f.uncheckedWhy === 'holds' ? 'Download it only if you trust who shared it.' : 'Your own PDF reader opens it.') : 'The person who shared it has not allowed downloads.'].filter(Boolean).join(' ') });
   } else {
     v = fileView(f, src, {
       win: window,

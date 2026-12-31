@@ -588,6 +588,12 @@
     t.append(ic(icon), text);
     return t;
   }
+  // A PDF kept for download only: the words "Download only", its tooltip the reason (plan-vault-large-pdf.md).
+  function keptMark(f) {
+    const t = visEl('download', 'Download only', 'kept');
+    t.title = host.util.keptWhy(f.uncheckedWhy, { module: MODULE });
+    return t;
+  }
   function visMarks(f) {
     const out = [];
     if (f.by === me && f.visibility && f.visibility !== 'everyone') {
@@ -595,6 +601,7 @@
       out.push(f.visibility === 'people' && n ? visEl('user-group', peopleWord(n)) : visEl('lock', 'Only me'));
     }
     if (notShared(f)) out.push(visEl('eye', 'Not shared with you', 'rights'));
+    if (f.viewable === false) out.push(keptMark(f));
     return out;
   }
   function sub(f) {
@@ -890,7 +897,7 @@
     const main = el('span', 'sdk-row-main');
     main.append(el('span', 'vt-up-name', it.name));
     const line = el('span', `vt-up-line${it.status === 'refused' ? ' vt-up-bad' : ''}`);
-    line.textContent = it.status === 'uploading' ? `Adding · ${Math.round(it.pct)}% · ${size((it.size * it.pct) / 100)} of ${size(it.size)}` : it.status === 'queued' ? (it.waiting ? 'Waiting a moment' : 'Waiting') : it.status === 'done' ? `Added · ${size(it.size)}` : it.msg;
+    line.textContent = it.status === 'uploading' ? `Adding · ${Math.round(it.pct)}% · ${size((it.size * it.pct) / 100)} of ${size(it.size)}` : it.status === 'queued' ? (it.waiting ? 'Waiting a moment' : 'Waiting') : it.status === 'done' ? `Added · ${size(it.size)}${it.kept ? ' · Download only' : ''}` : it.msg;
     main.append(line);
     if (it.status === 'uploading') {
       const bar = el('div', 'sdk-progress sdk-progress-sm');
@@ -987,7 +994,7 @@
     try {
       it.job = host.library.add(it.file, { name: it.name, keepPosition: !state.removeWhere, visibility: it.sight.visibility, ...(it.sight.visibility === 'people' ? { people: it.sight.people } : {}), onProgress: ({ loaded, total }) => { it.pct = total ? Math.min(99, (loaded / total) * 100) : 0; paintProgress(it); } });
       const rec = await it.job;
-      it.status = 'done'; it.pct = 100;
+      it.status = 'done'; it.pct = 100; it.kept = rec.viewable === false;
       const named = state.files.some((x) => x.id === rec.id);
       if (!named) state.files.unshift(rec);
       state.usage = { ...state.usage, bytes: usedBytes() + (rec.size || 0) };

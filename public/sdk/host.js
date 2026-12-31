@@ -22,6 +22,26 @@
   // The drag data type a pointer to a module's object travels under (see host.objects).
   const OBJECT_MIME = 'application/x-host-object';
 
+  // Why a PDF is kept for download only (plan-vault-large-pdf.md, step 3): the one table of sentences, for the viewer, the share page and the
+  // Vault's row (a file's `uncheckedWhy`). `module` is the module's shown name ("Vault"); `share: true` words it for a share link, with
+  // no module name. A file with no reason (kept before the reason was stored) gets the plain old sentence, and on a share link nothing.
+  const KEPT_WHY = {
+    password: ['This PDF is locked with a password, so', ' could not check it.', 'This PDF is locked with a password, so it could not be checked.'],
+    time: ['Checking this PDF took too long, so', ' stopped.', 'Checking this PDF took too long, so the check stopped.'],
+    big: ['This PDF has too much in it for', ' to check.', 'This PDF has too much in it to be checked.'],
+    part: ['Part of this PDF is damaged or made in a way', " can't read.", "Part of this PDF is damaged or made in a way that can't be read."],
+    stopped: ['Something went wrong while', ' checked this PDF.', 'Something went wrong while this PDF was checked.'],
+    holds: ['This PDF holds something', " doesn't open, such as a script.", "This PDF holds something that isn't opened, such as a script."],
+  };
+  function keptWhy(why, o) {
+    const share = Boolean(o && o.share);
+    const name = String((o && o.module) || 'This app');
+    const row = Object.prototype.hasOwnProperty.call(KEPT_WHY, why) ? KEPT_WHY[why] : null;
+    if (!row) return share ? '' : `${name} could not check this file, so it is kept for download only.`;
+    return share ? row[2] : `${row[0]} ${name}${row[1]}`;
+  }
+  global.keptWhy = keptWhy;
+
   // The phase timeline rule, public/phases.js, as `Phases` (plan-one-bar.md, step 2): the one copy the server runs
   // too, loaded from the server this SDK came from, once per window (a frame's own, or the page that hosts modules in
   // it). host.ready() waits for it; host.util.phaseTimeline says so when it could not be loaded.
@@ -4978,7 +4998,7 @@
   function fileFacts(ref, s) {
     if (!s || s.error) return { ref, state: s && s.state === 'gone' ? 'removed' : 'hidden' };
     if (s.missing) return { ref, name: String(s.title || ''), state: 'missing' };
-    return { ref, name: String(s.title || ''), group: s.group || '', type: s.type || '', size: Number(s.size) || 0, icon: s.icon || 'file', ...(s.viewable === false ? { viewable: false } : {}) };
+    return { ref, name: String(s.title || ''), group: s.group || '', type: s.type || '', size: Number(s.size) || 0, icon: s.icon || 'file', ...(s.viewable === false ? { viewable: false, ...(s.uncheckedWhy ? { uncheckedWhy: String(s.uncheckedWhy) } : {}) } : {}) };
   }
   async function resolveFiles(pointers) {
     const list = (Array.isArray(pointers) ? pointers : [pointers]).map(cleanRef).filter((r) => r && r.kind === 'file');
@@ -6413,6 +6433,9 @@
       // nothing waits (or before ready), so show it only when it is not empty. { permission: "<key>" } says it only when that
       // permission is one of those waiting (info.module.pendingPermissions), so a module shows it where its own matters.
       // Plain text: set it with textContent.
+      // Why a PDF with `viewable: false` was kept for download only, in a sentence: keptWhy(file.uncheckedWhy, { module: "Vault" }).
+      // `share: true` words it for a share link (no module name). Plain text: set it with textContent.
+      keptWhy,
       approvalLine: (o) => {
         if (!info || !info.module || info.module.needsApproval !== true) return '';
         const key = o && o.permission;
@@ -7472,7 +7495,7 @@
       //   link(object, pointers)   Add files to what the object points at (`object` from host.objects.make()), whatever else it points at.
       //   unlink(object, pointers) Take them out. Both go through host.objects.setLinks, so "Where it is used" (the Vault's Remove
       //                            question, host.library.uses) comes from them. The module keeps its own list of the pointers it shows.
-      //   resolve(pointers) -> [{ ref, name, group, type, size, icon, viewable?, state? }]  in the same order. `state` is 'removed' (the file is
+      //   resolve(pointers) -> [{ ref, name, group, type, size, icon, viewable?, uncheckedWhy?, state? }]  in the same order. `state` is 'removed' (the file is
       //                            gone: its link stays and reads "File removed"), 'missing' (its bytes are gone: "File missing"),
       //                            'hidden' ("Not available to you"); without it the file is there. Only `ref` and `state` for the last two.
       //   open(pointer, { list })  (above) -- also what host.objects.open does for a file pointer.
@@ -7602,7 +7625,8 @@
     // server, each checked from its own bytes. All in the space the frame is in.
     //   list()                       -> { files: [{ id, name, type, group, size, by, at, taken?, hasThumb, uses, viewable? }], usage: { bytes, maxBytes } }
     //       `viewable: false` is only on a PDF kept as download only (the server could not check it): never open it in the
-    //       app, show "This PDF can't be opened here. Download it." with download(id). Every other file has no `viewable`.
+    //       app, show "This PDF can't be opened here. Download it." with download(id). Every other file has no `viewable`. Beside it,
+    //       `uncheckedWhy` ('password' | 'time' | 'big' | 'part' | 'stopped' | 'holds') says why when it is known: host.util.keptWhy(why, { module }) is the sentence.
     //   add(blob, { name, keepPosition, visibility, people, onProgress })  -> the file. `onProgress({ loaded, total })` while it is sent; the promise has `.cancel()`.
     //       A picture keeps where it was taken only when `keepPosition` is true. Rejects with the server's sentence (a type or limit refused).
     //       `visibility` is who may see it: 'everyone' (the default), 'only-me' or 'people' (with `people`, the user keys of
