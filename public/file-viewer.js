@@ -111,6 +111,7 @@ function createManager(doc) {
   let z = 10;
   let layer = null;
   const pending = new Set();
+  const checking = new Set(); // "<module>/<space>/<file id>" being checked again from a window here
   const listening = new Map(); // "<module>/<space>" -> stop(), while a window of that library is open
   const people = new Map();
   let peopleAsked = 0;
@@ -282,9 +283,36 @@ function createManager(doc) {
     url: (f) => libUrl(w.place, `/${enc(f.id)}/content`),
     blob: (f) => blobOf(w, f),
     download: can(w, 'download') ? (f) => download(w, f) : null,
+    check: isOwner(w) ? (f) => checkAgain(w, f) : null,
+    checking: (f) => checking.has(checkKey(w, f)),
     openLink: (u) => { if (/^(https?:\/\/|mailto:)/i.test(u)) win.open(u, '_blank', 'noopener,noreferrer'); },
     markdown: (t) => { const text = win.hostText || window.hostText; return text && text.markdown ? text.markdown(t) : ''; },
   });
+
+  // ---- Check again (plan-vault-large-pdf.md, step 7): the server scans the kept PDF once more; it opens here when it passes -----------
+  const checkKey = (w, f) => `${w.place.module}/${w.place.space}/${f.id}`;
+  const keptAs = (f) => (f && f.viewable === false ? `kept ${f.uncheckedWhy || ''}` : 'opens'); // what of a record decides the view drawn
+  async function checkAgain(w, f) {
+    const key = checkKey(w, f);
+    if (checking.has(key)) return;
+    checking.add(key);
+    let said = '';
+    try {
+      const { file } = await api('POST', libUrl(w.place, `/${enc(f.id)}/check`));
+      // The answer says all but `shared`, which only the list has.
+      const was = w.files.get(f.id) || f;
+      if (!w.dead) w.files.set(f.id, 'shared' in was ? { ...file, shared: was.shared } : file);
+      said = window.checkedSay(file, { module: moduleWord(w) });
+    } catch (err) { said = err.message; } finally { checking.delete(key); }
+    showNote(said);
+    if (w.dead || w.id !== f.id) return;
+    const now = w.files.get(f.id);
+    if (now && now.viewable !== false && w.drawn === 'opens') return; // the live change drew it already
+    const a = doc.activeElement;
+    const here = !a || a === doc.body || w.el.contains(a);
+    show(w, f.id);
+    if (here && w.view) { if (now && now.viewable === false) w.view.focus(); else w.frame.el.focus({ preventScroll: true }); }
+  }
 
   // ---- the toolbar and the title bar's menu ----------------------------------------------------------------------------------------
   const walk = (w) => (w.ids ? w.ids.filter((id) => w.files.has(id)) : []);
@@ -470,6 +498,7 @@ function createManager(doc) {
     w.main.classList.toggle('has-info', Boolean(w.info && f && !w.small));
     if (!w.info || !f || w.small) return;
     w.infoSide = infoView(f, {
+      module: moduleWord(w),
       privacy: privacyOf(w, f),
       who: whoIs(w),
       rename: mayChange(w, f) ? (name) => renameTo(w, f, name) : null,
@@ -535,6 +564,7 @@ function createManager(doc) {
       fullscreen: () => fullscreen(w),
       escape: () => { if (!doc.fullscreenElement) close(w); },
     };
+    w.drawn = keptAs(f);
     const view = fileView(f, source, apiFor);
     w.view = view;
     w.main.append(view.el);
@@ -590,7 +620,7 @@ function createManager(doc) {
   }
 
   // ---- following the library live (the push event, plan step 4) ---------------------------------------------------------------------
-  // A file of the library was renamed or removed: read the list again once (a burst of changes is one read) and bring each window of
+  // A file of the library was renamed, removed or checked again: read the list again once (a burst of changes is one read) and bring each window of
   // that library up to date. A window whose file is gone becomes "File removed"; a renamed one shows its new name.
   const refreshing = new Map();
   function refresh(place) {
@@ -608,6 +638,8 @@ function createManager(doc) {
         w.files = new Map(list.files.map((f) => [f.id, f]));
         const f = w.files.get(w.id);
         if (!f) { if (before) show(w, w.id); continue; }
+        // Checked again by someone: it opens now, or is kept for another reason.
+        if (before && keptAs(f) !== keptAs(before)) { show(w, w.id); continue; }
         if (before && f.name !== before.name) {
           w.frame.setTitle(f.name, KINDS[kindOf(f)].icon);
           const t = w.frame.el.querySelector('.mf-titlebar-title');
@@ -630,7 +662,7 @@ function createManager(doc) {
     if (listening.has(key) || typeof join !== 'function') return;
     try {
       listening.set(key, join((type, d) => {
-        if (type === 'library' && d && d.module === place.module && d.spaceId === place.space && (d.op === 'renamed' || d.op === 'removed' || d.op === 'visibility' || d.op === 'added')) refresh(place);
+        if (type === 'library' && d && d.module === place.module && d.spaceId === place.space && (d.op === 'renamed' || d.op === 'removed' || d.op === 'visibility' || d.op === 'checked' || d.op === 'added')) refresh(place);
       }));
     } catch { /* the Vault's poll is the fallback */ }
   }

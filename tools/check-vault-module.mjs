@@ -69,6 +69,19 @@ const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
   const views = read('public/file-viewer-views.js');
   if (/`The \$\{source\.module\}/.test(views)) fail('the download-only sentence says "The" before the module name');
   if (!/!w\.missing && f\.viewable !== false\) list\.push\(end\(\{ type: 'button', id: 'download'/.test(read('public/file-viewer.js'))) fail('a download-only PDF has two Download buttons');
+  // Check again (plan-vault-large-pdf.md, step 7): owners and the admin, on a PDF kept for download only, in the menu and in the window.
+  const win = read('public/file-viewer.js');
+  if (!/if \(mayCheck && f\.viewable === false && !f\.missing\)[^\n]*'Check again'/.test(js) || !/const mayCheck = Boolean\(info\.user && \(info\.user\.role === 'owner' \|\| info\.user\.role === 'admin'\)\)/.test(js)) fail('the file menu does not offer Check again to owners and the admin only, on a download-only PDF');
+  if (!/check: isOwner\(w\) \? /.test(win) || !/if \(!source\.check\) return \[\];/.test(views)) fail('the file window offers Check again to someone who may not');
+  if (!/f\.viewable === false \? `kept /.test(js)) fail('a PDF that was checked again does not change its row (signature)');
+  if (/\bcheck\b.*\/check/.test(read('public/shared.js')) || /infoView|holdsFiles/.test(read('public/shared.js'))) fail('the share page has Check again or the line about files inside');
+  if (!/file\.holdsFiles === true \? \[h\('p', 'fv-info-none', `This PDF has files inside it\. \$\{info\.module\} doesn't open them\.`\)\]/.test(views)) fail('Properties does not say that a PDF has files inside it');
+  {
+    const said = {};
+    new Function('window', `${/const KEPT_WHY = [\s\S]*?global\.checkedSay = checkedSay;/.exec(sdk)[0].replace(/global\./g, 'window.')}`)(said);
+    const say = (f) => said.checkedSay(f, { module: 'Vault' });
+    if (say({}) !== 'It opens now.' || say({ viewable: false, uncheckedWhy: 'part' }) !== "Vault still can't check it. Part of this PDF is damaged or made in a way Vault can't read." || say({ viewable: false, uncheckedWhy: 'holds' }) !== "This PDF holds something Vault doesn't open, such as a script.") fail('what Check again says is not the plan\'s');
+  }
   if (!/\.vt-up-line\.vt-up-bad \{[^}]*white-space: normal/.test(read('modules/vault/src/vault.css'))) fail('a long refusal line in the queue is not wrapped');
   if (!/\.fv-main\.has-info \.fv-zoombar \{ position: static/.test(read('public/file-viewer.css'))) fail('the zoom bar overlaps the picture when Info is open');
   if (/Too many files at once/.test(js) || !/waitMs\(err, /.test(js) || !/retryAfter/.test(js)) fail('the page does not wait the server\'s Retry-After and show its sentence');

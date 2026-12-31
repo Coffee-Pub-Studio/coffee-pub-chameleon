@@ -219,6 +219,16 @@ export function createCanvas() {
     return list;
   }
 
+  // Check again, for an owner: it reads "Checking" while the server looks, then says what it found.
+  function checkButton(ctx) {
+    const b = btn('btn btn-small', { label: 'Check again', icon: 'rotate-right' });
+    const word = b.querySelector('span') || b;
+    b.addEventListener('click', () => {
+      b.disabled = true; word.textContent = 'Checking';
+      setTimeout(() => { b.disabled = false; word.textContent = 'Check again'; toast(`${ctx.words.module} still can't check it.`, 'This PDF is locked with a password.', 'circle-exclamation'); }, 1500);
+    });
+    return b;
+  }
   function viewFor(w, f) {
     const { ctx } = w;
     const dl = (ff, primary = false) => { const b = btn(`btn btn-small${primary ? ' btn-primary' : ''}`, { label: 'Download', icon: 'download' }); b.addEventListener('click', () => toast('Download started', ff.name, 'download')); return b; };
@@ -232,7 +242,7 @@ export function createCanvas() {
     if (f.kind === 'audio') return audioView(f, api);
     if (f.kind === 'video') return videoView(f, api);
     if (f.kind === 'text') return markdownView(f, api);
-    if (f.viewable === false) return viewState({ icon: 'file-circle-exclamation', tone: 'warn', title: "This PDF can't be opened here. Download it.", text: `This PDF is locked with a password, so ${ctx.words.module} could not check it. Your own PDF reader opens it.`, actions: ctx.can('download') ? [dl(f, true)] : [] });
+    if (f.viewable === false) return viewState({ icon: 'file-circle-exclamation', tone: 'warn', title: "This PDF can't be opened here. Download it.", text: `This PDF is locked with a password, so ${ctx.words.module} could not check it. Your own PDF reader opens it.`, actions: [...(ctx.can('download') ? [dl(f, true)] : []), ...(ctx.canCheck ? [checkButton(ctx)] : [])] });
     return pdfView(f, api);
   }
 
@@ -240,7 +250,7 @@ export function createCanvas() {
     const old = w.main.querySelector('.vt-info');
     if (old) old.remove();
     w.main.classList.toggle('has-info', w.info);
-    if (w.info) w.main.append(infoView(cur(w), { info: (on) => { w.info = on; drawInfo(w); w.frame.setToolbar(toolbar(w)); } }));
+    if (w.info) w.main.append(infoView(cur(w), { module: w.ctx.words.module, info: (on) => { w.info = on; drawInfo(w); w.frame.setToolbar(toolbar(w)); } }));
   }
 
   function statusOf(w, f) {

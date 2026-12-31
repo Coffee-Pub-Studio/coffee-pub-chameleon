@@ -160,7 +160,7 @@ host.on('changes', (e) => {
 
 **After a dropped connection.** `host.on('reconnected', () => { ... })` fires, with no data, once each time the page's event stream dropped and came back. Changes may have been missed meanwhile, so read again what the module shows from stored data (the Whiteboard and Documents do this by reading the keys again and merging, without clearing what the person is doing). It is heard only in a space, also by a module in a sandboxed frame. Read from code (`public/module-stream.js`, `public/sdk/host.js`).
 
-**Library files.** `host.on('library', ({ op, id, module, spaceId }) => ...)` fires when a file of the space's library was added, renamed, removed, given a small picture or given a new setting for who may see it (`op` is `added`, `renamed`, `removed`, `thumb` or `visibility`). Only people who could see the file before the change, or can now, hear of it. The library module itself hears it, and so does a module approved to link to the library's files. It carries ids only; ask `host.library.list()` or `host.files.resolve` again for what to show. `host.ui.fileChips` already listens.
+**Library files.** `host.on('library', ({ op, id, module, spaceId }) => ...)` fires when a file of the space's library was added, renamed, removed, given a small picture, checked again or given a new setting for who may see it (`op` is `added`, `renamed`, `removed`, `thumb`, `checked` or `visibility`). Only people who could see the file before the change, or can now, hear of it. The library module itself hears it, and so does a module approved to link to the library's files. It carries ids only; ask `host.library.list()` or `host.files.resolve` again for what to show. `host.ui.fileChips` already listens.
 
 ### Reminders and notifications (hooks)
 
@@ -600,6 +600,7 @@ const keys = await host.library.pickPeople({ chosen: [keyA] }); // the page's pe
 await host.library.rename(file.id, 'Ticket, Lisbon.pdf');
 await host.library.remove(file.id);
 const { uses, hidden } = await host.library.uses(file.id);   // the objects that link to it, as summaries, and how many others
+const now = await host.library.check(file.id);                // a PDF kept as download only, checked once more; owners and the admin only
 await host.library.thumb(file.id, smallPicture);             // the small picture you made, at most 300 KB (pictures and videos)
 const address = await host.library.url(file.id, { thumb: false, download: false });
 const bytes = await host.library.blob(file.id);              // a Blob of the file (or { thumb: true } its small picture)
@@ -619,6 +620,7 @@ Any host call the server refuses for being too fast (429), a library call includ
 
 - `add` keeps where a picture was taken only when `keepPosition` is true. The promise has `.cancel()`, and rejects with a sentence when a type or a limit refuses the file.
 - `viewable: false` is only on a PDF the server could not check, which is kept for download only. Never open it: show "This PDF can't be opened here. Download it." with `download(id)`. `blob(id)` of one rejects with status 404. `uncheckedWhy` (`password`, `time`, `big`, `part`, `stopped` or `holds`) says why when it is known; `host.util.keptWhy(why, { module })` is the sentence (`share: true` for a share link, without the module's name).
+- `check(id)` resolves to the file as it is after the check, which can take half a minute: without `viewable` it opens now. `host.util.checkedSay(file, { module })` is what to say ("It opens now.", or why it still doesn't). The refusals are the server's; see [api-modules](api-modules.md), "Library routes".
 - A PDF is never shown from its address: it is always sent as a download. To show one, fetch `blob(id)` and hand its bytes to the app's PDF viewer (`GET /viewer/pdf` in a sandboxed frame; the protocol is the top comment of `public/sdk/pdf-viewer.mjs`). A file window already does this.
 
 `host.files.open(pointer, { list, name })` opens a library file in a file window over the page, drawn by the host. `pointer` is the file's pointer (`{ module, kind: 'file', id, scope: 'space', space }`); `list` is the ids of the files to walk with **Previous** and **Next**, in the order to walk them (the Vault passes its list as filtered); without it the window has no Previous and Next; `name` is a name to show while the file loads. It resolves to `true` when a window opened or came forward, and `false` at the cap of four windows (the person is told: "Close a window to open another."); opening a file that already has a window brings it forward. When the window closes, focus returns to your frame and your module hears the event `fileclosed` (`host.on('fileclosed', ({ id }) => ...)`), so it can put focus back on what opened the file. **Close all** on Set up's Modules tab, under **Open files**, closes every file window.

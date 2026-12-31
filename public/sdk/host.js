@@ -41,6 +41,13 @@
     return share ? row[2] : `${row[0]} ${name}${row[1]}`;
   }
   global.keptWhy = keptWhy;
+  // What Check again says when it is done (plan-vault-large-pdf.md, step 7), for the Vault's menu and the file window: `file` as it is now.
+  function checkedSay(file, o) {
+    if (!file || file.viewable !== false) return 'It opens now.';
+    const why = keptWhy(file.uncheckedWhy, o);
+    return file.uncheckedWhy === 'holds' ? why : `${String((o && o.module) || 'This app')} still can't check it. ${why}`;
+  }
+  global.checkedSay = checkedSay;
 
   // The phase timeline rule, public/phases.js, as `Phases` (plan-one-bar.md, step 2): the one copy the server runs
   // too, loaded from the server this SDK came from, once per window (a frame's own, or the page that hosts modules in
@@ -6443,6 +6450,8 @@
       // Why a PDF with `viewable: false` was kept for download only, in a sentence: keptWhy(file.uncheckedWhy, { module: "Vault" }).
       // `share: true` words it for a share link (no module name). Plain text: set it with textContent.
       keptWhy,
+      // What to say once host.library.check(id) answers: checkedSay(file, { module: "Vault" }) -> "It opens now." or why it still doesn't.
+      checkedSay,
       approvalLine: (o) => {
         if (!info || !info.module || info.module.needsApproval !== true) return '';
         const key = o && o.permission;
@@ -7667,6 +7676,8 @@
     //       the app's PDF viewer (GET /viewer/pdf in a sandboxed frame; its protocol is at the top of
     //       public/sdk/pdf-viewer.mjs) as { type: 'open', data: await blob.arrayBuffer() }. blob(id) of a download-only
     //       PDF rejects with status 404: check `viewable` first.
+    //   check(id)                    checks a PDF kept as download only once more (owners and the admin; anyone else is refused) -> the file as
+    //       it is now: without `viewable` it opens. It can take half a minute. host.util.checkedSay(file, { module }) is what to say.
     //   download(id)                 the host saves the file (a frame cannot start a download itself); needs `download`
     //   share([id])                  opens the share sheet over the page for these files (the person needs the `share` permission);
     //       Make link shows the address once, with Copy. Resolves when the sheet is up; the module hears 'sharechanged' when a link
@@ -7687,6 +7698,7 @@
       rename: (id, name) => call('library.rename', { id, name }),
       remove: (id) => call('library.remove', { id }),
       uses: (id) => call('library.uses', { id }),
+      check: (id) => call('library.check', { id }),
       thumb: (id, blob) => call('library.thumb', { id, file: blob }),
       url: (id, o) => call('library.url', { id, thumb: Boolean(o && o.thumb), download: Boolean(o && o.download) }),
       blob: (id, o) => call('library.blob', { id, thumb: Boolean(o && o.thumb) }),

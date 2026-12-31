@@ -393,13 +393,23 @@ function pdfView(file, source, api) {
   };
 }
 
+// Check again (plan-vault-large-pdf.md, step 7): `source.check(file)` for someone who may (owners and the admin), else null.
+function checkButton(file, source) {
+  if (!source.check) return [];
+  const busy = Boolean(source.checking && source.checking(file));
+  const b = btn('btn btn-small', { label: busy ? 'Checking' : 'Check again', icon: 'rotate-right' });
+  b.disabled = busy;
+  // The window draws the view again when the check is done, so the button only has to stop being pressable.
+  b.addEventListener('click', () => { b.disabled = true; b.querySelector('.fv-btn-word').textContent = 'Checking'; source.check(file); });
+  return [b];
+}
 // Why a PDF was kept (the sentences are one table, `keptWhy` in public/sdk/host.js, so the Vault's row says the same). `share` words it for a link.
 export const keptWhy = (why, o) => window.keptWhy(why, o);
 const keptTail = (why) => (why === 'holds' ? ' Download it only if you trust who added it.' : ' Your own PDF reader opens it.');
 export function downloadOnlyView(file, source) {
   const why = keptWhy(file.uncheckedWhy, { module: source.module });
-  if (!source.download) return viewState({ icon: 'file-circle-exclamation', tone: 'warn', title: DOWNLOAD_ONLY_NO, text: why });
-  return viewState({ icon: 'file-circle-exclamation', tone: 'warn', title: DOWNLOAD_ONLY, text: why + keptTail(file.uncheckedWhy), actions: downloadButton(file, source) });
+  if (!source.download) return viewState({ icon: 'file-circle-exclamation', tone: 'warn', title: DOWNLOAD_ONLY_NO, text: why, actions: checkButton(file, source) });
+  return viewState({ icon: 'file-circle-exclamation', tone: 'warn', title: DOWNLOAD_ONLY, text: why + keptTail(file.uncheckedWhy), actions: [...downloadButton(file, source), ...checkButton(file, source)] });
 }
 
 // The view for a file. `api`: { win, replace(view) puts a state in its place (an error found while loading), fullscreen(), escape() }.
@@ -414,7 +424,7 @@ export function fileView(file, source, api) {
 }
 
 // ---- Properties: what the record holds, and where the file is used ----------------------------------------------------------------------------------
-// info: { rename(name) -> Promise<file> | null (null: the name is text), who(file) -> name, uses(file) -> Promise<{ uses: [summary], hidden }> | null, open(summary) | null, onClose() }
+// info: { rename(name) -> Promise<file> | null (null: the name is text), who(file) -> name, uses(file) -> Promise<{ uses: [summary], hidden }> | null, open(summary) | null, onClose(), module: the module's shown name }
 export function infoView(file, info) {
   const box = h('aside', 'fv-info');
   box.setAttribute('aria-label', 'Properties of this file');
@@ -449,7 +459,7 @@ export function infoView(file, info) {
   if (file.taken) row('Taken', day(file.taken));
   // Who can see this (public/vault-privacy.js): the adder's and owners' control goes above the facts, a read-only line below them.
   const privacy = info.privacy || {};
-  box.append(head, ...(privacy.top ? [privacy.top] : []), dl, ...(privacy.after ? [privacy.after] : []));
+  box.append(head, ...(privacy.top ? [privacy.top] : []), dl, ...(file.holdsFiles === true ? [h('p', 'fv-info-none', `This PDF has files inside it. ${info.module} doesn't open them.`)] : []), ...(privacy.after ? [privacy.after] : []));
   const uses = h('div', 'fv-info-uses');
   uses.append(h('h4', 'fv-info-sub', 'Where it is used'));
   const body = h('div', 'fv-info-body');

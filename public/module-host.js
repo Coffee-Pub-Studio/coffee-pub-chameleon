@@ -2572,6 +2572,9 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
     async 'library.uses'({ id }) {
       return api('GET', libraryUrl(`/${encodeURIComponent(String(id ?? ''))}/uses`));
     },
+    async 'library.check'({ id }) {
+      return (await api('POST', libraryUrl(`/${encodeURIComponent(String(id ?? ''))}/check`))).file;
+    },
     async 'library.thumb'({ id, file }) {
       if (!(file instanceof Blob)) throw Object.assign(new Error('send a picture'), { status: 400 });
       return (await api('PUT', libraryUrl(`/${encodeURIComponent(String(id ?? ''))}/thumb`), file, file.type)).file;

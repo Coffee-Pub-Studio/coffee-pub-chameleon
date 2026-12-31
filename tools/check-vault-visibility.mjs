@@ -371,6 +371,7 @@ try {
       rename: (id) => ask(v, 'PATCH', `/api/modules/vault/library/${id}?space=${A.id}`, { name: Object.values(files).find((f) => f.id === id)?.name || 'x.jpg' }),
       'who-sees change': (id) => { const r = recs[id]; return ask(v, 'PATCH', `/api/modules/vault/library/${id}?space=${A.id}`, { visibility: r?.visibility || 'everyone', ...(r?.visibility === 'people' ? { people: [K('lis')] } : {}) }); },
       remove: (id) => ask(v, 'DELETE', `/api/modules/vault/library/${id}?space=${A.id}`),
+      'check again': (id) => ask(v, 'POST', `/api/modules/vault/library/${id}/check?space=${A.id}`),
       'share create': (id) => ask(v, 'POST', `/api/modules/vault/library/shares?space=${A.id}`, { name: 'One', files: [id] }),
     };
     for (const [route, go] of Object.entries(routes)) {
@@ -389,6 +390,7 @@ try {
         if (route === 'rename') want = (f.by === 'ada' && name === 'the adder') || v.mod || v.owner ? 200 : 403;
         if (route === 'who-sees change') want = managers(name, k) ? 200 : 403;
         if (route === 'remove') want = 403;
+        if (route === 'check again') want = v.owner ? 409 : 403; // these files all open, so there is nothing to check
         if (route === 'share create') want = shares.includes(name) ? 201 : 403;
         expect(r.status === want, `${name}: ${route} of the ${k} file answered ${brief(r)}, wanted ${want}`);
       }

@@ -362,6 +362,7 @@
   {"kind":"route","method":"DELETE","path":"/api/modules/:id/uploads/:fid","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/api/modules/:id/library","name":null,"part":null},
   {"kind":"route","method":"POST","path":"/api/modules/:id/library","name":null,"part":null},
+  {"kind":"route","method":"POST","path":"/api/modules/:id/library/:fid/check","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/api/modules/:id/library/:fid/content","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/api/modules/:id/library/:fid/thumb","name":null,"part":null},
   {"kind":"route","method":"PUT","path":"/api/modules/:id/library/:fid/thumb","name":null,"part":null},
