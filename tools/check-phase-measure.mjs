@@ -187,8 +187,8 @@ await test('the memo keeps an answer until a write, a different sig or its time;
     assert.equal(data.stampOf('m', 'space:abcd2'), 0, 'another scope does not move');
     ask('b', 0);
     assert.equal(runs, 3, 'a ttl that has passed reads again');
-    for (let i = 0; i < 700; i += 1) data.memo(`n${i}`, 's', 5000, () => i);
-    assert.ok(data.memos.size <= 500, `bounded: ${data.memos.size}`);
+    for (let i = 0; i < 5200; i += 1) data.memo(`n${i}`, 's', 5000, () => i);
+    assert.ok(data.memos.size <= 5000, `bounded: ${data.memos.size}`);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
