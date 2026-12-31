@@ -6831,7 +6831,7 @@ function paintReactionsOn(el, entry) {
     const count = r.by.length;
     const mine = Boolean(key && r.by.some((p) => p.key === key));
     // The chip names the reaction by its label, and the count: "Thumbs up, 3". Someone else's reaction is not read out apart from it.
-    const chip = document.createElement(may || mine ? 'button' : 'span');
+    const chip = document.createElement(may ? 'button' : 'span');
     chip.className = 'sdk-chip-tag';
     chip.dataset.glyph = r.glyph;
     chip.setAttribute('aria-label', `${r.label}, ${count}`);
