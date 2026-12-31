@@ -78,7 +78,7 @@ async function startServer(dataDir, env = {}, nodeArgs = []) {
   if (!env.BASE_DOMAIN) plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these checks always started
   const child = spawn(process.execPath, [...nodeArgs, path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, ...env },
+    env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, AGENTS_PER_PERSON: '100', AGENTS_MADE_PER_HOUR: '100', ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const server = { child, out: '', port: 0 };
@@ -373,14 +373,19 @@ try {
 
   // --- the gate --------------------------------------------------------------------------------------------------------
   const A = () => ({ token: tokenA });
-  // Another agent in the first space, with its own token.
+  // Another agent in the first space, with its own token, of an owner of its own (`cookie`): a person's agents share one day's
+  // and one minute's limits.
+  let people = 0;
   const agentOf = async (name) => {
-    const a = (await call(server, 'POST', '/api/users', { cookie: admin, body: { agent: true, displayName: name } })).json.user;
+    const login = `person${people += 1}`;
+    const person = (await call(server, 'POST', '/api/users', { cookie: admin, body: { login, password: `${login}-password-1`, role: 'owner' } })).json.user;
+    const cookie = await signIn(server, login, `${login}-password-1`);
+    const a = (await call(server, 'POST', '/api/users', { cookie, body: { agent: true, displayName: name } })).json.user;
     const space = (await call(server, 'GET', `/api/spaces/${S1}`, { cookie: admin })).json.space;
-    ok(await call(server, 'PATCH', `/api/spaces/${S1}`, { cookie: admin, body: { members: [...space.members, a.key] } }), `${name} joins`);
-    const t = (await call(server, 'POST', `/api/users/${a.key}/token`, { cookie: admin })).json.token;
+    ok(await call(server, 'PATCH', `/api/spaces/${S1}`, { cookie: admin, body: { members: [...space.members, person.key, a.key] } }), `${name} joins`);
+    const t = (await call(server, 'POST', `/api/users/${a.key}/token`, { cookie })).json.token;
     allTokens.push(t);
-    return { key: a.key, token: t };
+    return { key: a.key, token: t, cookie, login };
   };
   // For the long walks, a pool of such agents, each used 55 times at most, so none reaches its 60 reads a minute.
   const pool = { token: null, used: 0, n: 0 };
@@ -393,7 +398,7 @@ try {
   await test('the gate\'s list answers in the agent\'s space', async () => {
     const me = await call(server, 'GET', '/api/agent/me', A());
     ok(me, '/api/agent/me');
-    assert.deepEqual(me.json.agent, { key: agent.key, name: 'Claude' });
+    assert.deepEqual(me.json.agent, { key: agent.key, name: "Claude (admin's agent)" });
     assert.deepEqual(me.json.spaces, [{ id: S1, name: 'Camp' }], 'only its own spaces');
     assert.deepEqual([me.json.limits.reads.perMinute, me.json.limits.reads.perDay, me.json.limits.writes.perMinute, me.json.limits.writes.perDay], [60, 3000, 20, 300]);
     assert.ok(me.json.limits.reads.usedToday >= 1);
@@ -429,7 +434,7 @@ try {
     const space = (await call(server, 'GET', `/api/spaces/${S1}`, { cookie: admin })).json.space;
     const nameOf = async (key) => {
       const u = (await call(server, 'GET', `/api/users/${key}`, { cookie: admin })).json.user;
-      return u.agent ? `${u.displayName} (agent)` : u.displayName;
+      return u.agent ? `${u.displayName} (${u.onBehalfOf.name}'s agent)` : u.displayName;
     };
     const expected = [];
     for (const key of space.members) expected.push({ key, name: await nameOf(key) });
@@ -440,7 +445,7 @@ try {
     assert.deepEqual(got.json.members, expected, 'the space\'s own order, key and name');
     for (const m of got.json.members) assert.deepEqual(Object.keys(m).sort(), ['key', 'name'], 'exactly key and name');
     assert.ok(got.json.members.some((m) => m.key === mia.key && m.name === 'mia'), 'a person by their name');
-    assert.ok(got.json.members.some((m) => m.key === counter.key && m.name === 'Counter (agent)'), 'an agent as Name (agent)');
+    assert.ok(got.json.members.some((m) => m.key === counter.key && m.name === `Counter (${counter.login}'s agent)`), 'an agent by its label');
     const after = (await call(server, 'GET', '/api/agent/me', { token: counter.token })).json.limits;
     assert.equal(after.reads.usedToday, before.reads.usedToday + 2, 'one read for members, one for the second me');
     assert.equal(after.writes.usedToday, before.writes.usedToday);
@@ -639,18 +644,18 @@ try {
     const keys = (r) => Object.keys(r.json).sort();
     const aheadDays = (r) => (Date.parse(r.json.expiresAt) - Date.now()) / 86400000;
     const near = (d, want) => assert.ok(Math.abs(d - want) < 0.01, `${want} days (${d})`);
-    const plain = await call(server, 'POST', path_, { cookie: admin });
+    const plain = await call(server, 'POST', path_, { cookie: one.cookie });
     ok(plain, 'no body', 201);
     allTokens.push(plain.json.token);
     assert.deepEqual([plain.json.lifetime, keys(plain)], ['30d', ['expiresAt', 'lifetime', 'token']]);
     near(aheadDays(plain), 30);
     let lastGood = null;
-    const empty = await call(server, 'POST', path_, { cookie: admin, body: {} });
+    const empty = await call(server, 'POST', path_, { cookie: one.cookie, body: {} });
     ok(empty, 'an empty body', 201);
     allTokens.push(empty.json.token);
     assert.equal(empty.json.lifetime, '30d');
     for (const [word, days] of [['30d', 30], ['60d', 60], ['90d', 90], ['1y', 365]]) {
-      const r = await call(server, 'POST', path_, { cookie: admin, body: { expires: word } });
+      const r = await call(server, 'POST', path_, { cookie: one.cookie, body: { expires: word } });
       ok(r, word, 201);
       allTokens.push(r.json.token);
       lastGood = r.json.token;
@@ -663,14 +668,14 @@ try {
       assert.equal(me.json.expiresAt, r.json.expiresAt);
     }
     for (const bad of ['7d', '30D', '', 'forever', 30, null, true, ['30d'], {}]) {
-      refused(await call(server, 'POST', path_, { cookie: admin, body: { expires: bad } }), 400, sentence, `expires ${JSON.stringify(bad)}`);
+      refused(await call(server, 'POST', path_, { cookie: one.cookie, body: { expires: bad } }), 400, sentence, `expires ${JSON.stringify(bad)}`);
     }
-    refused(await call(server, 'POST', path_, { cookie: admin, body: { expires: '30d', extra: 1 } }), 400, 'Only expires can be sent.', 'another key');
-    refused(await call(server, 'POST', path_, { cookie: admin, body: { days: 30 } }), 400, 'Only expires can be sent.', 'another key alone');
-    refused(await call(server, 'POST', path_, { cookie: admin, body: ['30d'] }), 400, 'Send only expires, like { "expires": "90d" }.', 'an array');
-    refused(await call(server, 'POST', path_, { cookie: admin, raw: Buffer.from('"90d"') }), 400, null, 'a string');
+    refused(await call(server, 'POST', path_, { cookie: one.cookie, body: { expires: '30d', extra: 1 } }), 400, 'Only expires can be sent.', 'another key');
+    refused(await call(server, 'POST', path_, { cookie: one.cookie, body: { days: 30 } }), 400, 'Only expires can be sent.', 'another key alone');
+    refused(await call(server, 'POST', path_, { cookie: one.cookie, body: ['30d'] }), 400, 'Send only expires, like { "expires": "90d" }.', 'an array');
+    refused(await call(server, 'POST', path_, { cookie: one.cookie, raw: Buffer.from('"90d"') }), 400, null, 'a string');
     ok(await call(server, 'GET', '/api/agent/me', { token: lastGood }), 'the refusals ended nothing');
-    const never = await call(server, 'POST', path_, { cookie: admin, body: { expires: 'never' } });
+    const never = await call(server, 'POST', path_, { cookie: one.cookie, body: { expires: 'never' } });
     ok(never, 'never', 201);
     allTokens.push(never.json.token);
     assert.deepEqual([never.json.lifetime, never.json.expiresAt, keys(never)], ['never', null, ['expiresAt', 'lifetime', 'token']]);
@@ -685,12 +690,12 @@ try {
     const stored = JSON.parse(fs.readFileSync(path.join(single, 'tokens.json'), 'utf8')).tokens.find((t) => t.user === one.key);
     assert.deepEqual([stored.lifetime, stored.expiresAt, stored.hash], ['never', null, sha256(never.json.token)]);
     // Revoke ends it at once; Agents off and turned off end its use as for any token.
-    const second = await call(server, 'POST', path_, { cookie: admin, body: { expires: 'never' } });
+    const second = await call(server, 'POST', path_, { cookie: one.cookie, body: { expires: 'never' } });
     ok(second, 'never again', 201);
     allTokens.push(second.json.token);
     ok(await call(server, 'DELETE', path_, { cookie: admin }), 'revoke');
     refused(await call(server, 'GET', '/api/agent/me', { token: second.json.token }), 401, INVALID, 'a revoked never token');
-    const third = await call(server, 'POST', path_, { cookie: admin, body: { expires: 'never' } });
+    const third = await call(server, 'POST', path_, { cookie: one.cookie, body: { expires: 'never' } });
     allTokens.push(third.json.token);
     ok(await call(server, 'PATCH', `/api/users/${one.key}`, { cookie: admin, body: { off: true } }), 'turned off');
     refused(await call(server, 'GET', '/api/agent/me', { token: third.json.token }), 401, INVALID, 'a never token of an agent turned off');
@@ -994,7 +999,7 @@ try {
     assert.equal(users.find((u) => u.key === neverAgent).wayIn.expiresAt, null);
     assert.equal(users.find((u) => u.key === daily.key).wayIn, null, 'an unread record still shows a way in');
     // A new token settles the notice about the old one.
-    const remade = await call(server, 'POST', `/api/users/${writer.key}/token`, { cookie, body: {} });
+    const remade = await call(server, 'POST', `/api/users/${writer.key}/token`, { cookie: writer.cookie, body: {} });
     ok(remade, 'a new token for the writer', 201);
     writer.token = remade.json.token; // the later blocks use the writer's live token
     assert.ok(!(await told()).some((n) => n.about.agent === writer.key), 'the "ends in 3 days" notice is still in the bell after a new token');
@@ -1017,7 +1022,7 @@ try {
     refused(await call(server, 'GET', '/api/agent/me', { token: writer.token }), 401, 'sign in first', '/api/agent/me');
     refused(await call(server, 'GET', `/api/modules/todo/data?scope=space&space=${S1}`, { token: writer.token }), 401, 'sign in first', 'data');
     refused(await call(server, 'POST', `/api/spaces/${S1}/action`, { token: writer.token, body: { action: 'todo:createTask', input: { title: 'x' } } }), 401, null, 'an action');
-    refused(await call(server, 'POST', `/api/users/${writer.key}/token`, { cookie: admin }), 403, 'Agents are off on this server.', 'a token');
+    refused(await call(server, 'POST', `/api/users/${writer.key}/token`, { cookie: writer.cookie }), 403, 'Agents are off on this server.', 'a token');
     ok(await call(server, 'DELETE', `/api/users/${writer.key}/token`, { cookie: admin }), 'revoking still works');
     const users = (await call(server, 'GET', '/api/users', { cookie: admin })).json.users;
     assert.ok(users.find((u) => u.key === writer.key).agent, 'the agents are still listed');

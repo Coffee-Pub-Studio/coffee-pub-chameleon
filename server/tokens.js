@@ -97,16 +97,17 @@ class Tokens {
       const lifetime = t.lifetime === undefined ? DEFAULT_LIFETIME : t.lifetime;
       if (typeof lifetime !== 'string' || !Object.hasOwn(LIFETIMES, lifetime)) continue;
       const days = LIFETIMES[lifetime];
-      // A token lives its chosen lifetime at most from when it was made: a record that says otherwise was not written
-      // here (a hand-made file) and is not read. "never" has no end, so no expiresAt at all.
+      if (t.cutAt !== undefined && (!isTime(t.cutAt) || Date.parse(t.cutAt) < Date.parse(t.createdAt) || Date.parse(t.cutAt) > this.now() + 5 * 60000)) continue;
+      // A token lives its chosen lifetime at most from when it was made, or from when it was cut to it (capLife): a record
+      // that says otherwise was not written here (a hand-made file) and is not read. "never" has no end, so no expiresAt at all.
       if (days === null) {
         if (t.expiresAt !== null) continue;
       } else {
         if (!isTime(t.expiresAt)) continue;
-        const life = Date.parse(t.expiresAt) - Date.parse(t.createdAt);
+        const life = Date.parse(t.expiresAt) - Date.parse(t.cutAt || t.createdAt);
         if (!(life > 0 && life <= days * 86400000)) continue;
       }
-      const common = { id: t.id, kind: t.kind, user: t.user, createdAt: t.createdAt, lifetime, expiresAt: t.expiresAt, lastUsedAt: isTime(t.lastUsedAt) ? t.lastUsedAt : null, lastAddress: addressOf(t.lastAddress) };
+      const common = { id: t.id, kind: t.kind, user: t.user, createdAt: t.createdAt, ...(t.cutAt ? { cutAt: t.cutAt } : {}), lifetime, expiresAt: t.expiresAt, lastUsedAt: isTime(t.lastUsedAt) ? t.lastUsedAt : null, lastAddress: addressOf(t.lastAddress) };
       ways.push(t.kind === 'agent'
         ? { ...common, hash: t.hash }
         : { ...common, client: t.client, app: t.app, returnsTo: t.returnsTo, resource: t.resource, scope: t.scope, allowedBy: t.allowedBy });
@@ -285,6 +286,19 @@ class Tokens {
     if (this.list.length === before) return false;
     this.save();
     return had;
+  }
+
+  // Cuts every way in `user` has to at most `lifetime` from now, for an agent whose person may no longer have a longer one: one that
+  // ends sooner stays as it is. A cut record has `lifetime`, a new end and `cutAt`; its refresh token ends with it. True when one was cut.
+  capLife(user, lifetime) {
+    const at = this.now();
+    const end = at + LIFETIMES[lifetime] * 86400000;
+    const over = (t) => t.user === user && (t.expiresAt === null || Date.parse(t.expiresAt) > end);
+    if (!this.list.some(over)) return false;
+    const expiresAt = new Date(end).toISOString();
+    for (const t of this.list) if (over(t)) Object.assign(t, { expiresAt }, t.kind === 'agent' || t.kind === 'connection' ? { lifetime, cutAt: new Date(at).toISOString() } : {});
+    this.save();
+    return true;
   }
 
   // Notes a use: when and from which address (an IP address, else none). Kept at once in memory; written to the file at

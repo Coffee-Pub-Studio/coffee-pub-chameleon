@@ -32,8 +32,12 @@
 // it is on; nothing is held, and its Undo takes the comment out. `library: true` marks a file the agent added to a library module's
 // files (the Vault; plan-agent-vault.md, step 1): `added`, its `object` the file's pointer (kind `file`, key `file:<id>`), nothing
 // held, no request; its Undo removes the file (server/index.js undoAgentFile).
-// Keys and ids only, never a person's name or an object's content; the names a set-up change holds are the space's own, as
-// Set up shows them.
+// Every ask and change also keeps `whose` (server/agent-whose.js): whose agent made it, so it still says so once the agent is
+// deleted. Otherwise keys and ids only, never a person's name or an object's content; the names a set-up change holds are the
+// space's own, as Set up shows them.
+// What one person's agents do is counted together (`ownerOf`: the person, or a set-up agent itself), the deleted ones too: the
+// day's delete asks and deletes, and the asks waiting. No one's records push out another's: an ended ask is kept while its owner
+// has at most KEPT_ASKS of them, and when either list is full its owner with the most gives up their oldest (dropOne).
 // Every method is synchronous from its check to its write, so two answers to one ask cannot both win. Written whole each
 // time (a temporary file, then a rename), private to the server's own user; a file that is there and cannot be read is
 // set aside, said once, and a new one begun. Never in an owner's copy (server/environment-export.js).
@@ -46,10 +50,12 @@ const { storageLine, STORAGE_SAY } = require('./server-log');
 const crypto = require('crypto');
 const { moduleFolders } = require('./module-data');
 const { SETUP_ASKS, AGENT_ASK_DAYS, AGENT_UNDO_DAYS } = require('./agent-routes');
+const { cleanWhose } = require('./agent-whose');
 
 const DAY = 24 * 3600000;
 const KEPT_MS = 30 * DAY; // an answered ask is kept this long, for the agent's page
 const MAX_ASKS = 5000;
+const KEPT_ASKS = 300; // ended asks of one owner: more than a person's agents can ask in the days a declined one can't be asked again
 const MAX_CHANGES = 5000;
 const FILE = 'agent-records.json';
 const STATES = ['waiting', 'approved', 'declined', 'expired', 'undone'];
@@ -114,6 +120,8 @@ function cleanAsk(a) {
   out.state = a.state;
   if (typeof a.decidedBy === 'string' && KEY_RE.test(a.decidedBy)) out.decidedBy = a.decidedBy;
   if (when(a.decidedAt)) out.decidedAt = a.decidedAt;
+  const whose = cleanWhose(a.whose);
+  if (whose) out.whose = whose;
   return out;
 }
 function cleanChange(c) {
@@ -149,6 +157,8 @@ function cleanChange(c) {
   }
   if (typeof c.undoneBy === 'string' && KEY_RE.test(c.undoneBy)) out.undoneBy = c.undoneBy;
   if (when(c.undoneAt)) out.undoneAt = c.undoneAt;
+  const whose = cleanWhose(c.whose);
+  if (whose) out.whose = whose;
   return out;
 }
 // The group an object change is in: one request's adds, edits and removals of its own parts by one agent in one module and
@@ -159,11 +169,15 @@ const groupKeyOf = (c) => (c && c.object && c.request && grouped(c) ? `${c.agent
 // A direct delete: an agent's delete of a whole object it made itself, with its module's "Delete without asking" row ticked
 // (plan-agent-delete-and-roles.md, A4): `deleted` with no ask (no person approved it) and no part (not an own part's removal).
 const directDelete = (c) => c.change === 'deleted' && Boolean(c.object) && !c.ask && !c.part;
+// Whose record it is, for what is counted and kept: its agent's person, or the agent itself.
+const ownerOf = (r) => r.whose?.person || r.agent;
 const copyOf = (r) => (r.object ? { ...r, object: { ...r.object }, ...(r.fields ? { fields: [...r.fields] } : {}) } : { ...r });
 
 class AgentRecords {
-  constructor(dir, { log = console.warn } = {}) {
+  // `whoseAgent(agent key)` says whose it is now (Store#whoseAgent).
+  constructor(dir, { log = console.warn, whoseAgent = () => null } = {}) {
     this.dir = dir;
+    this.whoseAgent = whoseAgent;
     this.file = path.join(dir, FILE);
     this.log = log;
     this.asks = [];
@@ -224,6 +238,40 @@ class AgentRecords {
     }
   }
 
+  // { whose } for a new record of `agent`'s.
+  whoseOut(agent) {
+    const whose = cleanWhose(this.whoseAgent(agent));
+    return whose ? { whose } : {};
+  }
+
+  // Who a new record of `agent`'s counts for.
+  ownerNow(agent) { return ownerOf({ agent, ...this.whoseOut(agent) }); }
+
+  // `list` without one record: the oldest of those `may` picks, of the owner who has the most of them. Null when there is none.
+  dropOne(list, may = () => true) {
+    const mine = new Map();
+    for (const r of list) if (may(r)) { if (!mine.has(ownerOf(r))) mine.set(ownerOf(r), []); mine.get(ownerOf(r)).push(r); }
+    const most = [...mine.values()].sort((a, b) => b.length - a.length)[0];
+    if (!most) return null;
+    const oldest = most.reduce((a, b) => (b.at < a.at ? b : a));
+    return { list: list.filter((r) => r !== oldest), oldest };
+  }
+
+  // Adds an ask: its owner's oldest ended ones past KEPT_ASKS go, and one more when the file is full (503 when every ask waits).
+  addTo(ask) {
+    const before = this.asks;
+    const ended = this.asks.filter((a) => a.state !== 'waiting' && ownerOf(a) === ownerOf(ask)).sort((a, b) => a.at - b.at);
+    const over = new Set(ended.slice(0, Math.max(0, ended.length - KEPT_ASKS)));
+    let asks = over.size ? this.asks.filter((a) => !over.has(a)) : this.asks;
+    if (asks.length >= MAX_ASKS) {
+      const freed = this.dropOne(asks, (a) => a.state !== 'waiting');
+      if (!freed) throw new RecordsError('Asks cannot be taken right now. Tell whoever runs this server.', 503);
+      asks = freed.list;
+    }
+    this.asks = [...asks, ask];
+    this.commit(() => { this.asks = before; });
+  }
+
   // --- asks --------------------------------------------------------------------------------------------------------
 
   endsAt(a) { return a.at + AGENT_ASK_DAYS * DAY; }
@@ -271,20 +319,18 @@ class AgentRecords {
       err.retrySeconds = Math.max(1, Math.ceil((this.endsAt(waiting[0]) - now) / 1000));
       throw err;
     }
-    if (this.asks.length >= MAX_ASKS) throw new RecordsError('Asks cannot be taken right now. Tell whoever runs this server.', 503);
-    const a = { id: this.newId(), agent, space, ask, person, ...(ask === 'moderator' ? { on: on === true } : {}), at: now, state: 'waiting' };
-    this.asks.push(a);
-    this.commit(() => { this.asks.pop(); });
+    const a = { id: this.newId(), agent, space, ask, person, ...(ask === 'moderator' ? { on: on === true } : {}), at: now, state: 'waiting', ...this.whoseOut(agent) };
+    this.addTo(a);
     return { ...a };
   }
 
   // A new delete ask: { agent, space, object: { module, kind, id, scope: 'space', key }, version, reason? }. Throws
   // RecordsError 409 when an ask to delete that object is waiting (any agent's) or a person declined one in the last
-  // `cooldownDays` (with `until`, when it may be asked again), 429 when the agent has `waiting` waiting or has asked `perDay`
-  // times in 24 hours (with `retrySeconds`), 503 when the file is full. Returns a copy.
+  // `cooldownDays` (with `until`, when it may be asked again), 429 when its person's agents have `waiting` waiting
+  // or have asked `perDay` times in 24 hours (with `retrySeconds`), 503 when the file is full. Returns a copy.
   addDeleteAsk({ agent, space, object, version: at, reason }, { waiting: cap, perDay, cooldownDays }, now = Date.now()) {
     this.tidy(now);
-    const made = cleanAsk({ id: this.newId(), agent, space, ask: 'delete', object, version: at, reason, at: now, state: 'waiting' });
+    const made = cleanAsk({ id: this.newId(), agent, space, ask: 'delete', object, version: at, reason, at: now, state: 'waiting', ...this.whoseOut(agent) });
     if (!made) throw new RecordsError('No such ask.', 400);
     const same = (a) => a.ask === 'delete' && a.space === space && a.object.module === made.object.module && a.object.key === made.object.key;
     if (this.asks.some((a) => same(a) && this.stateOf(a, now) === 'waiting')) throw new RecordsError('There is already an ask to delete that.', 409);
@@ -294,7 +340,7 @@ class AgentRecords {
       err.until = (declined.decidedAt || declined.at) + cooldownDays * DAY;
       throw err;
     }
-    const mine = this.asks.filter((a) => a.ask === 'delete' && a.agent === agent);
+    const mine = this.asks.filter((a) => a.ask === 'delete' && ownerOf(a) === ownerOf(made));
     const waiting = mine.filter((a) => this.stateOf(a, now) === 'waiting').sort((a, b) => a.at - b.at);
     const today = this.deletesToday(agent, now);
     if (waiting.length >= cap || today.length >= perDay) {
@@ -303,17 +349,17 @@ class AgentRecords {
       err.retrySeconds = Math.max(1, Math.ceil((frees - now) / 1000));
       throw err;
     }
-    if (this.asks.length >= MAX_ASKS) throw new RecordsError('Asks cannot be taken right now. Tell whoever runs this server.', 503);
-    this.asks.push(made);
-    this.commit(() => { this.asks.pop(); });
+    this.addTo(made);
     return copyOf(made);
   }
 
-  // When `agent` asked to delete, or deleted without asking, in the last 24 hours, oldest first: one count for both, capped
+  // When `agent`, or any other of its person's (a deleted one too), asked to delete, or deleted without asking, in the
+  // last 24 hours, oldest first: one count for both, capped
   // at DELETE_ASK_LIMITS.perDay (plan-agent-delete-and-roles.md, decision 4).
   deletesToday(agent, now = Date.now()) {
-    const asked = this.asks.filter((a) => a.ask === 'delete' && a.agent === agent && now - a.at < DAY).map((a) => a.at);
-    const deleted = this.changes.filter((c) => c.agent === agent && directDelete(c) && now - c.at < DAY).map((c) => c.at);
+    const owner = this.ownerNow(agent);
+    const asked = this.asks.filter((a) => a.ask === 'delete' && ownerOf(a) === owner && now - a.at < DAY).map((a) => a.at);
+    const deleted = this.changes.filter((c) => ownerOf(c) === owner && directDelete(c) && now - c.at < DAY).map((c) => c.at);
     return [...asked, ...deleted].sort((a, b) => a - b);
   }
 
@@ -398,10 +444,8 @@ class AgentRecords {
   noteChange({ agent, space, change, before, after }, now = Date.now()) {
     if (!SETUP_CHANGE_KINDS.includes(change)) return null;
     this.tidy(now);
-    if (this.changes.length >= MAX_CHANGES) { this.log('A set-up agent\'s change could not be kept for an undo: too many are kept.'); return null; }
-    const c = { id: this.newId(), agent, space, change, at: now, ...(change === 'changed' ? { before: cleanFields(before) || {}, after: cleanFields(after) || {} } : {}) };
-    this.changes.push(c);
-    try { this.save(); } catch (err) { this.changes.pop(); this.log(`A set-up agent's change could not be kept for an undo: ${err.message}`); return null; }
+    const c = { id: this.newId(), agent, space, change, at: now, ...(change === 'changed' ? { before: cleanFields(before) || {}, after: cleanFields(after) || {} } : {}), ...this.whoseOut(agent) };
+    try { this.keep(c); } catch (err) { this.log(`A set-up agent's change could not be kept for an undo: ${err.message}`); return null; }
     return { ...c };
   }
 
@@ -413,17 +457,20 @@ class AgentRecords {
   noteObject(given, now = Date.now()) {
     this.tidy(now);
     const id = typeof given.id === 'string' && ID_RE.test(given.id) && !this.changes.some((c) => c.id === given.id) && !this.asks.some((a) => a.id === given.id) ? given.id : this.newId();
-    const c = cleanChange({ ...given, id, at: now });
+    const c = cleanChange({ ...given, ...this.whoseOut(given.agent), id, at: now });
     if (!c || !OBJECT_CHANGES.includes(c.change)) { this.log('An agent\'s change could not be kept for an undo: it was not one this server keeps.'); return null; }
-    if (this.changes.length >= MAX_CHANGES) {
-      // The oldest change goes first, so the newest can still be undone.
-      const oldest = [...this.changes].sort((a, b) => a.at - b.at)[0];
-      this.changes = this.changes.filter((x) => x !== oldest);
-      this.dropped([oldest]);
-    }
-    this.changes.push(c);
-    try { this.save(); } catch (err) { this.changes.pop(); this.log(`An agent's change could not be kept for an undo: ${err.message}`); return null; }
+    try { this.keep(c); } catch (err) { this.log(`An agent's change could not be kept for an undo: ${err.message}`); return null; }
     return copyOf(c);
+  }
+
+  // Adds a change. When the list is full the owner with the most gives up their oldest, so the newest can still be undone and
+  // nobody loses one to someone else's.
+  keep(c) {
+    const before = this.changes;
+    const freed = before.length >= MAX_CHANGES ? this.dropOne(before) : null;
+    this.changes = [...(freed ? freed.list : before), c];
+    this.commit(() => { this.changes = before; });
+    if (freed) this.dropped([freed.oldest]);
   }
 
   change(id, now = Date.now()) {
@@ -496,14 +543,10 @@ class AgentRecords {
     return count;
   }
 
-  // A deleted agent takes its asks and changes with it.
+  // A deleted agent's waiting asks end. What it changed stays for its days, to be seen and undone (plan-agent-owners.md: deleting an
+  // agent is no way to hide what it did).
   forgetAgent(agent) {
-    const n = this.asks.length + this.changes.length;
-    const gone = this.changes.filter((c) => c.agent === agent);
-    this.asks = this.asks.filter((a) => a.agent !== agent);
-    this.changes = this.changes.filter((c) => c.agent !== agent);
-    if (n !== this.asks.length + this.changes.length) this.save();
-    this.dropped(gone);
+    this.expire((a) => a.agent === agent);
   }
 }
 

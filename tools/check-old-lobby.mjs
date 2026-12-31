@@ -101,7 +101,7 @@ try {
     app.spaces.unshift(OLD({ guestToken: GUEST }));
     fs.writeFileSync(path.join(dataDir, 'app.json'), JSON.stringify(app));
     const env = buildEnvironment(dataDir, { log: () => {} });
-    agentKey = env.store.addAgent({ displayName: 'Claude' }).key;
+    agentKey = env.store.addAgent({ displayName: 'Claude', onBehalfOf: keys.mia }).key;
     env.chatHistory.add(ID, { by: keys.mia, who: 'mia', text: 'an old hello', visibility: 'public' });
     const at = new Date(Date.now() + 2 * 86400000);
     env.moduleData.put('calendar', `space:${ID}`, 'event:e1', { title: 'Hall night', allDay: false, start: at.toISOString(), end: null, desc: '', remind: 30, repeat: null }, { by: keys.mia });

@@ -335,7 +335,7 @@ async function main() {
         expect(await m.eval(`(() => { const p = document.querySelector('[data-agent-own-limits]'); return !p || p.hidden || p.getClientRects().length === 0; })()`) && /Owners only/.test(await m.eval(`document.body.innerText`)), `limits: ${who} is shown the Limits panel`);
         await m.close();
         expect((await call(who, 'GET', '/api/settings', undefined, lim)).status === 403, `limits: ${who} could read the server's numbers`);
-        expect((await call(who, 'PATCH', `/api/users/${ag.key}`, { limits: { reads: { perMinute: 5 } } }, lim)).status === 403, `limits: ${who} could set limits`);
+        expect((await call(who, 'PATCH', `/api/users/${ag.key}`, { limits: { reads: { perMinute: 5 } } }, lim)).status === 404, `limits: ${who} could set limits`);
       }
       expect((await userNow()).limits.reads.perMinute === 90, 'limits: a refused person changed the numbers');
 
@@ -408,7 +408,7 @@ async function main() {
     expect(await tab.eval(`location.hash`) === `#agent/${agent.key}`, 'Open did not go to the agent page');
 
     // Seed the log: a space it works in, and older lines (a previous day), some of them hostile.
-    expect((await call('admin', 'PATCH', `/api/spaces/${space.id}`, { members: ['mia', agent.key] })).status === 200, 'could not add the agent to the space');
+    expect((await call('admin', 'PATCH', `/api/spaces/${space.id}`, { members: ['mia', agent.onBehalfOf.key, agent.key] })).status === 200, 'could not add the agent to the space');
     const logDir = path.join(dataDir, 'agent-log', agent.key);
     fs.mkdirSync(logDir, { recursive: true });
     // The module's name as this environment shows it (the page reads it from GET /api/modules, installed first, then bundled).
@@ -455,7 +455,7 @@ async function main() {
       await tab.waitFor('[data-agent="make"]');
       expect(await waitText(tab, '[data-agent-spaces]', "Not in any space yet. Add it under a space's Set up, then Members."), `the page says "${await text(tab, '[data-agent-spaces]')}" for an agent in no space`);
       await shot(tab, 'agent-page-no-space-1280-dark');
-      await call('admin', 'PATCH', `/api/spaces/${space.id}`, { members: ['mia', agent.key] });
+      await call('admin', 'PATCH', `/api/spaces/${space.id}`, { members: ['mia', agent.onBehalfOf.key, agent.key] });
       expect(await waitText(tab, '[data-agent-spaces]', `In 1 space: ${SPACE_NAME}`), 'the page did not follow the agent being added to a space');
     }
     await shot(tab, 'agent-page-empty-1280-dark');
@@ -751,10 +751,12 @@ async function main() {
       await sleep(1500);
       expect(await t.eval(`document.getElementById('agents-section') === null || document.getElementById('agents-section').getClientRects().length === 0`) && /Owners only/.test(await t.eval(`document.body.innerText`)), 'a member is shown the Manage page, or its agent controls');
       await t.close();
-      expect((await call('mia', 'GET', `/api/users/${agent.key}/token`)).status === 403, 'a member could read the agent\'s token record');
-      expect((await call('mia', 'POST', `/api/users/${agent.key}/token`)).status === 403, 'a member could make a token');
-      expect((await call('mia', 'GET', `/api/users/${agent.key}/agent-log`)).status === 403, 'a member could read the agent\'s log');
-      expect((await call('mia', 'POST', '/api/users', { agent: true })).status === 403, 'a member could add an agent');
+      expect((await call('mia', 'GET', `/api/users/${agent.key}/token`)).status === 404, 'a member could read the agent\'s token record');
+      expect((await call('mia', 'POST', `/api/users/${agent.key}/token`)).status === 404, 'a member could make a token for someone else\'s agent');
+      expect((await call('mia', 'GET', `/api/users/${agent.key}/agent-log`)).status === 404, 'a member could read the agent\'s log');
+      const own = await call('mia', 'POST', '/api/users', { agent: true });
+      expect(own.status === 201 && own.json.user.onBehalfOf.name === 'Mia', 'a member could not add an agent of their own');
+      expect((await call('mia', 'DELETE', `/api/users/${own.json.user.key}`)).status === 200, 'a member could not delete their own agent');
       expect((await call('mia', 'PATCH', '/api/settings', { agents: false })).status === 403, 'a member could turn Agents off');
     }
 
@@ -1238,7 +1240,7 @@ async function main() {
         expect(!!v && v.title === 'Agents' && v.heads.join('|') === 'Waiting for you|What it changed', `review ${width} ${mode}: the view is ${JSON.stringify(v && [v.title, v.heads])}`);
         if (v) {
           expect(v.asks.length === 2 && v.asks.every((a) => a.buttons.join() === 'Approve,Decline'), `review ${width} ${mode}: the asks are ${JSON.stringify(v.asks)}`);
-          expect(v.asks.some((a) => a.id === a1.json.ask.id && a.asked && a.text === 'Claude (agent) asks to delete the poll "Lunch by the sea" in Polls.'), `review ${width} ${mode}: the bell's ask is not marked, or reads ${JSON.stringify(v.asks.map((a) => a.text))}`);
+          expect(v.asks.some((a) => a.id === a1.json.ask.id && a.asked && a.text === `Claude (admin's agent) asks to delete the poll "Lunch by the sea" in Polls.`), `review ${width} ${mode}: the bell's ask is not marked, or reads ${JSON.stringify(v.asks.map((a) => a.text))}`);
           const taxi = v.done.find((c) => /added a task "Book the taxi for six" in To-do/.test(c.text));
           const tent = v.done.find((c) => /added a task "Pack the tent" in To-do/.test(c.text));
           expect(taxi && !taxi.undo && taxi.why === 'That has been changed since, so undo would lose that change.' && tent && tent.undo, `review ${width} ${mode}: the changes are ${JSON.stringify(v.done)}`);
@@ -1301,7 +1303,7 @@ async function main() {
         expect(await waitText(t, 'dialog[data-agent-review]', 'Deleted'), 'review: the view did not say Deleted');
         for (let i = 0; i < 50 && !(await t.eval(`[...document.querySelectorAll('dialog[data-agent-review] .agent-change-text')].some((x) => /deleted the poll "Lunch by the sea"/.test(x.textContent))`)); i += 1) await sleep(100);
         const v = await view(t);
-        const gone = v && v.done.find((c) => /Claude \(agent\) deleted the poll "Lunch by the sea" in Polls/.test(c.text));
+        const gone = v && v.done.find((c) => /Claude \(admin's agent\) deleted the poll "Lunch by the sea" in Polls/.test(c.text));
         expect(gone && gone.undo && v.asks.length === 1, `review: after Delete the view is ${JSON.stringify(v)}`);
         await shot(t, 'review-done-1280-dark', false);
         await press(t, `dialog[data-agent-review] [data-agent-undo="${gone && gone.id}"]`);
@@ -1370,7 +1372,7 @@ async function main() {
           await t.waitFor(`dialog[data-agent-review][open] [data-agent-change="${lineOf.id}"]`, '', 30000).catch(() => {});
           await sleep(300);
           const v = await doneView(t);
-          expect(v && v.direct && v.undo && v.marked && /^Claude \(agent\) deleted the task "Pitch the tent" in To-do$/.test(v.text) && /Deleted without asking/.test(v.when) && !/approved by/i.test(v.all), `direct ${width}: the line reads ${JSON.stringify(v)}`);
+          expect(v && v.direct && v.undo && v.marked && /^Claude \(admin's agent\) deleted the task "Pitch the tent" in To-do$/.test(v.text) && /Deleted without asking/.test(v.when) && !/approved by/i.test(v.all), `direct ${width}: the line reads ${JSON.stringify(v)}`);
           expect(await t.eval(`(() => { const li = document.querySelector('dialog[data-agent-review] [data-agent-change="${lineOf.id}"]'); const r = li.getBoundingClientRect(); const d = li.closest('.sdk-dialog-body').getBoundingClientRect(); return r.top >= d.top - 1 && r.bottom <= d.bottom + 1; })()`), `direct ${width}: the line is not scrolled into sight`);
           if (width === 390) expect(await hit(t, `dialog[data-agent-review] [data-agent-change="${lineOf.id}"] [data-agent-undo]`) >= 44, 'direct 390: Undo is under 44 px');
           expect(await wide(t) <= 0, `direct ${width}: the page scrolls sideways`);
@@ -1398,7 +1400,7 @@ async function main() {
         expect(log.some((l) => /^Asked to delete a poll in Polls in Camp, undone by admin$/i.test(l)) && log.includes('Asked to delete a poll in Polls in Camp, declined'), `review: What it did reads ${JSON.stringify(log)}`);
         const changes = await t.eval(`[...document.querySelectorAll('[data-agent-change] .agent-change-text')].map((x) => x.textContent)`);
         expect(changes.some((c) => /deleted the poll "Lunch by the sea" in Polls, in Camp/.test(c)) && changes.some((c) => /added a task "Pack the tent" in To-do, in Camp/.test(c)), `review: the agent's page lists ${JSON.stringify(changes)}`);
-        expect(changes.some((c) => /^Claude \(agent\) deleted the task "Pitch the tent" in To-do, in Camp$/.test(c)), `direct: the agent's page lists ${JSON.stringify(changes)}`);
+        expect(changes.some((c) => /^Claude \(admin's agent\) deleted the task "Pitch the tent" in To-do, in Camp$/.test(c)), `direct: the agent's page lists ${JSON.stringify(changes)}`);
         const direct = await t.eval(`(() => { const li = document.querySelector('[data-agent-change][data-agent-direct]'); return li ? { when: li.querySelector('.agent-change-when').textContent, undo: !!li.querySelector('[data-agent-undo]'), all: li.textContent } : null; })()`);
         expect(direct && /Deleted without asking/.test(direct.when) && direct.undo && !/approved by/i.test(direct.all), `direct: the agent's page line reads ${JSON.stringify(direct)}`);
         expect(log.includes('Deleted a task in To-do in Camp'), `direct: What it did reads ${JSON.stringify(log)}`);

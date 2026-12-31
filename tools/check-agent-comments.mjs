@@ -20,7 +20,7 @@
  *     comment, resolves and reopens a thread it started;
  *   - refused with the sentence: editing someone else's comment, resolving someone else's thread, moving a thread's anchor,
  *     starting a thread by the route, deleting a comment or a thread, a space it is not in;
- *   - notices: a mention by an agent tells the person as "<name> (agent) mentioned you"; a reply tells the thread's earlier
+ *   - notices: a mention by an agent tells the person as "<name> (<person>'s agent) mentioned you"; a reply tells the thread's earlier
  *     writers; an agent is never told (a mention of one is dropped);
  *   - a guest sees no comment at all, the agent's included;
  *   - each new comment is one `commented` line in the space's review list, and its Undo takes the comment out (a thread's
@@ -203,7 +203,7 @@ try {
   const undo = (id) => call('POST', `/api/spaces/${camp}/changes/${id}/undo`, { cookie: admin, body: {} });
   const notices = async (cookie) => (await call('GET', '/api/notifications', { cookie })).json.notifications.filter((x) => x.about?.kind === 'comment');
   const data = async () => Object.fromEntries((await call('GET', `/api/modules/fixture-comments/data?scope=space&space=${camp}`, { cookie: miaC })).json.items.map((i) => [i.key, i.value]));
-  const agentName = `${agentA.displayName} (agent)`;
+  const agentName = `${agentA.displayName} (admin's agent)`;
 
   ok(await ask('addNote', { id: 'n1', title: 'Packing' }), 'a note');
   ok(await ask('addNote', { id: 'n2', title: 'Route' }), 'another');

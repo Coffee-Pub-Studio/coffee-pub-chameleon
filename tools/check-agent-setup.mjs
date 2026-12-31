@@ -73,7 +73,7 @@ async function startServer(dataDir, env = {}) {
   if (!env.BASE_DOMAIN) plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these checks always started
   const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, ...env },
+    env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, AGENTS_PER_PERSON: '100', AGENTS_MADE_PER_HOUR: '100', ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const server = { child, out: '', port: 0 };
@@ -295,7 +295,7 @@ try {
   });
 
   await test('the gate: the set-up agent reads nothing in a space; the ordinary agent reaches none of the set-up routes; a person neither', async () => {
-    ok(await call(server, 'PATCH', `/api/spaces/${made.id}`, { cookie: admin, body: { members: [S.user.key, mia.key, O.user.key] } }), 'the ordinary agent joins');
+    ok(await call(server, 'PATCH', `/api/spaces/${made.id}`, { cookie: admin, body: { members: [S.user.key, mia.key, O.user.key, O.user.onBehalfOf.key] } }), 'the ordinary agent joins');
     for (const [method, url, body] of [
       ['GET', `/api/spaces/${made.id}/chat`], ['POST', `/api/spaces/${made.id}/chat`, { text: 'hi' }], ['GET', `/api/spaces/${made.id}/members`],
       ['GET', `/api/spaces/${made.id}/actions`], ['POST', `/api/spaces/${made.id}/action`, { action: 'x:y', input: {} }],
@@ -457,7 +457,7 @@ try {
     const listed = (await call(server, 'GET', `/api/users/${A.user.key}/asks`, { cookie: olga })).json.asks;
     assert.deepEqual([listed[0].text, listed[0].person.name, listed[0].space.name, listed[0].state], [text, 'Mia', 'Porto', 'waiting']);
     // Who can't answer: a member, the agent itself, an ordinary agent, nobody.
-    refused(await answer(A, addId, 'approve', miaC), 403, null, 'a member');
+    refused(await answer(A, addId, 'approve', miaC), 404, 'no such user', 'a member');
     refused(await call(server, 'POST', `/api/users/${A.user.key}/asks/${addId}`, { ...A.T, body: { decision: 'approve' } }), 403, CANT, 'the agent itself');
     refused(await call(server, 'POST', `/api/users/${A.user.key}/asks/${addId}`, { ...O.T, body: { decision: 'approve' } }), 403, CANT, 'an ordinary agent');
     refused(await call(server, 'POST', `/api/users/${A.user.key}/asks/${addId}`, { body: { decision: 'approve' } }), 401, null, 'nobody');
@@ -554,7 +554,7 @@ try {
     assert.deepEqual(change.after, { name: 'Rome 2027', description: 'Spring', icon: icons[2] });
     assert.deepEqual([change.undoable, made.undoable], [true, true], 'both can be undone');
     // Who can't undo: a member, the agent itself (no route of its own does), an ordinary agent.
-    refused(await call(server, 'POST', `/api/users/${U.user.key}/changes/${change.id}/undo`, { cookie: miaC }), 403, null, 'a member');
+    refused(await call(server, 'POST', `/api/users/${U.user.key}/changes/${change.id}/undo`, { cookie: miaC }), 404, 'no such user', 'a member');
     refused(await call(server, 'POST', `/api/users/${U.user.key}/changes/${change.id}/undo`, U.T), 403, CANT, 'the agent itself');
     refused(await call(server, 'POST', `/api/users/${U.user.key}/changes/${made.id}/undo`, U.T), 403, CANT, 'the agent itself, its space');
     refused(await call(server, 'DELETE', `/api/spaces/${sp.id}`, U.T), 403, CANT, 'the agent deleting');

@@ -239,9 +239,9 @@ await test('the store keeps the address, its confirmation and the switches, and 
     assert.equal(cleanNotices('x'), null);
     store.removeEmail(ana.key);
     assert.equal(store.userByKey(ana.key).email, undefined);
-    const agent = store.addAgent({});
+    const agent = store.addAgent({ onBehalfOf: ana.key });
     assert.throws(() => store.setEmail(agent.key, 'bot@example.com'));
-    assert.equal(store.sanitizeUser({ key: 'abcd1', agent: true, email: 'bot@example.com', emailConfirmed: '2026-12-20T10:00:00.000Z' }).email, undefined);
+    assert.equal(store.sanitizeUser({ key: 'abcd1', agent: true, onBehalfOf: 'abcd2', email: 'bot@example.com', emailConfirmed: '2026-12-20T10:00:00.000Z' }).email, undefined);
     assert.equal(store.sanitizeUser({ key: 'abcd2', hostAdmin: true, email: 'h@example.com' }).email, undefined);
     assert.equal(store.sanitizeUser({ key: 'abcd3', email: 'bad\r\n@example.com' }).email, undefined);
     assert.equal(store.sanitizeUser({ key: 'abcd4', emailConfirmed: '2026-12-20T10:00:00.000Z' }).emailConfirmed, undefined, 'no confirmation without an address');

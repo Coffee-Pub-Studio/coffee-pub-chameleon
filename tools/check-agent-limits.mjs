@@ -109,6 +109,8 @@ const refused = (r, status, error, what) => {
   if (error) assert.equal(r.json?.error, error, `${what}: the sentence`);
 };
 const numbers = (limits) => [limits.reads.perMinute, limits.reads.perDay, limits.writes.perMinute, limits.writes.perDay];
+// An agent's limits as kept: with its person, for all their agents.
+const storedLimits = (dir, key) => storedUser(dir, storedUser(dir, key).onBehalfOf).agentLimits;
 const storedUser = (dir, key) => JSON.parse(fs.readFileSync(path.join(dir, 'app.json'), 'utf8')).users.find((u) => u.key === key);
 const serverLogLines = (dir) => {
   const folder = path.join(dir, 'server-log');
@@ -229,14 +231,19 @@ try {
   const mia = await person('mia', 'member');
   const max = await person('max', 'member');
   await person('olga', 'owner');
+  // An agent and a person of its own (`of`).
   const agentOf = async (name) => {
-    const a = (await call(server, 'POST', '/api/users', { cookie: admin, body: { agent: true, displayName: name } })).json.user;
-    const t = (await call(server, 'POST', `/api/users/${a.key}/token`, { cookie: admin })).json.token;
-    return { key: a.key, token: t };
+    const login = name.toLowerCase().replace(' ', '');
+    const boss = await signIn(server, 'admin', 'admin-password-1');
+    const { key: of } = (await call(server, 'POST', '/api/users', { cookie: boss, body: { login, password: `${login}-password-1`, role: 'member' } })).json.user;
+    const cookie = await signIn(server, login, `${login}-password-1`);
+    const a = (await call(server, 'POST', '/api/users', { cookie, body: { agent: true, displayName: name } })).json.user;
+    const t = (await call(server, 'POST', `/api/users/${a.key}/token`, { cookie })).json.token;
+    return { key: a.key, token: t, of };
   };
   const one = await agentOf('Busy One');
   const two = await agentOf('Small Two');
-  const camp = (await call(server, 'POST', '/api/spaces', { cookie: admin, body: { name: 'Camp', members: [one.key, two.key, mia.key, max.key] } })).json.space.id;
+  const camp = (await call(server, 'POST', '/api/spaces', { cookie: admin, body: { name: 'Camp', members: [one.of, one.key, two.of, two.key, mia.key, max.key] } })).json.space.id;
   ok(await call(server, 'PATCH', `/api/users/${max.key}/spaces/${camp}`, { cookie: admin, body: { permissions: { moderator: true } } }), 'Max moderates Camp');
   const miaCookie = await signIn(server, 'mia', 'mia-password-1');
   const maxCookie = await signIn(server, 'max', 'max-password-1');
@@ -248,7 +255,7 @@ try {
     const s = (await call(server, 'GET', '/api/settings', { cookie: admin })).json.settings;
     assert.deepEqual(s.agentLimits, { default: { reads: { perMinute: 60, perDay: 3000 }, writes: { perMinute: 20, perDay: 300 } }, most: { reads: { perMinute: 60, perDay: 3000 }, writes: { perMinute: 20, perDay: 300 } } });
     assert.ok(!/AGENT_(MAX_)?(READS|WRITES)_PER/.test(server.out), 'no start-up line about the limits');
-    assert.equal(storedUser(single, one.key).limits, undefined, 'no limits key');
+    assert.equal(storedLimits(single, one.key), undefined, 'no limits key');
     assert.equal((await call(server, 'GET', `/api/users/${one.key}`, { cookie: admin })).json.user.limits, undefined);
   });
 
@@ -256,7 +263,7 @@ try {
     const r = await call(server, 'PATCH', `/api/users/${two.key}`, { cookie: olga, body: { limits: { writes: { perMinute: 5 } } } });
     ok(r, 'an owner sets it');
     assert.deepEqual(r.json.user.limits, { writes: { perMinute: 5 } }, 'the answer carries the stored numbers only');
-    assert.deepEqual(storedUser(single, two.key).limits, { writes: { perMinute: 5 } });
+    assert.deepEqual(storedLimits(single, two.key), { writes: { perMinute: 5 } });
     assert.deepEqual(numbers(await me(two)), [60, 3000, 5, 300]);
     assert.deepEqual(numbers(await me(one)), [60, 3000, 20, 300], 'the other agent keeps the default');
     for (let i = 0; i < 5; i += 1) assert.notEqual((await write(server, camp, two.token)).status, 429, `write ${i + 1}`);
@@ -277,11 +284,12 @@ try {
   });
 
   await test('refusals: a person, not a whole number, above the ceiling, per minute above per day; nothing is stored', async () => {
-    const before = JSON.stringify(storedUser(single, two.key));
+    const kept = () => JSON.stringify([storedUser(single, two.key), storedUser(single, two.of)]);
+    const before = kept();
     const patch = (key, limits) => call(server, 'PATCH', `/api/users/${key}`, { cookie: admin, body: { limits } });
     refused(await patch(mia.key, { reads: { perDay: 10 } }), 400, PERSON, 'a person');
     refused(await patch(mia.key, null), 400, PERSON, 'a person, null');
-    assert.equal(storedUser(single, mia.key).limits, undefined, 'a person never carries it');
+    assert.equal(storedUser(single, mia.key).limits ?? storedUser(single, mia.key).agentLimits, undefined, 'a person never carries it');
     refused(await patch(two.key, { writes: { perMinute: 0 } }), 400, NOT_WHOLE, '0');
     refused(await patch(two.key, { writes: { perMinute: 2.5 } }), 400, NOT_WHOLE, 'a fraction');
     refused(await patch(two.key, { writes: { perMinute: -1 } }), 400, NOT_WHOLE, 'negative');
@@ -293,16 +301,17 @@ try {
     refused(await patch(two.key, { reads: { perDay: 30 } }), 400, "Reads a minute can't be more than reads a day.", 'per minute above per day');
     refused(await patch(two.key, { writes: { perDay: 4 } }), 400, "Writes a minute can't be more than writes a day.", 'per minute above per day, writes');
     refused(await call(server, 'PATCH', `/api/users/${two.key}`, { cookie: admin, body: { displayName: 'Renamed', limits: { reads: { perMinute: 0 } } } }), 400, NOT_WHOLE, 'with another field');
-    assert.equal(JSON.stringify(storedUser(single, two.key)), before, 'nothing changed');
+    assert.equal(kept(), before, 'nothing changed');
   });
 
   await test('an agent can\'t set its own or another\'s (403); a member and a moderator are refused', async () => {
-    const before = JSON.stringify([storedUser(single, one.key), storedUser(single, two.key)]);
+    const kept = () => JSON.stringify([one.key, one.of, two.key, two.of].map((k) => storedUser(single, k)));
+    const before = kept();
     refused(await call(server, 'PATCH', `/api/users/${two.key}`, { token: two.token, body: { limits: { writes: { perMinute: 20 } } } }), 403, CANT, 'its own');
     refused(await call(server, 'PATCH', `/api/users/${one.key}`, { token: two.token, body: { limits: { writes: { perMinute: 1 } } } }), 403, CANT, 'another agent\'s');
-    refused(await call(server, 'PATCH', `/api/users/${two.key}`, { cookie: miaCookie, body: { limits: null } }), 403, null, 'a member');
-    refused(await call(server, 'PATCH', `/api/users/${two.key}`, { cookie: maxCookie, body: { limits: null } }), 403, null, 'a moderator');
-    assert.equal(JSON.stringify([storedUser(single, one.key), storedUser(single, two.key)]), before, 'nothing changed');
+    refused(await call(server, 'PATCH', `/api/users/${two.key}`, { cookie: miaCookie, body: { limits: null } }), 404, 'no such user', 'a member, someone else\'s agent');
+    refused(await call(server, 'PATCH', `/api/users/${two.key}`, { cookie: maxCookie, body: { limits: null } }), 404, 'no such user', 'a moderator, someone else\'s agent');
+    assert.equal(kept(), before, 'nothing changed');
   });
 
   await test('null for a number, a kind and the whole puts each back to the default; no key is left', async () => {
@@ -312,8 +321,18 @@ try {
     assert.deepEqual(await patch({ reads: { perMinute: null } }), { reads: { perDay: 2000 }, writes: { perDay: 200 } });
     assert.deepEqual(await patch({ writes: null }), { reads: { perDay: 2000 } });
     assert.equal(await patch(null), undefined);
-    assert.equal(storedUser(single, one.key).limits, undefined, 'no limits key');
+    assert.equal(storedLimits(single, one.key), undefined, 'no limits key');
     assert.deepEqual(numbers(await me(one)), [60, 3000, 20, 300]);
+  });
+
+  await test('one person\'s agents share the limits and the day', async () => {
+    const cookie = await signIn(server, 'busyone', 'busyone-password-1');
+    const a = (await call(server, 'POST', '/api/users', { cookie, body: { agent: true, displayName: 'Second' } })).json.user;
+    const second = { key: a.key, token: (await call(server, 'POST', `/api/users/${a.key}/token`, { cookie })).json.token };
+    const used = (await me(one)).reads.usedToday;
+    assert.equal((await me(second)).reads.usedToday, used + 1);
+    ok(await call(server, 'DELETE', `/api/users/${a.key}`, { cookie }), 'deleted');
+    assert.equal((await me(one)).reads.usedToday, used + 2, 'its calls stay counted');
   });
 
   await test('one server-log line a change: the agent\'s key and who, never a name, a number or a token', async () => {
@@ -336,7 +355,7 @@ try {
   await test('setting limits works with the Agents switch off', async () => {
     ok(await call(server, 'PATCH', '/api/settings', { cookie: admin, body: { agents: false } }), 'Agents off');
     ok(await call(server, 'PATCH', `/api/users/${one.key}`, { cookie: admin, body: { limits: { reads: { perMinute: 10 } } } }), 'set with the switch off');
-    assert.deepEqual(storedUser(single, one.key).limits, { reads: { perMinute: 10 } });
+    assert.deepEqual(storedLimits(single, one.key), { reads: { perMinute: 10 } });
     ok(await call(server, 'PATCH', `/api/users/${one.key}`, { cookie: admin, body: { limits: null } }), 'back');
     ok(await call(server, 'PATCH', '/api/settings', { cookie: admin, body: { agents: true } }), 'Agents on');
   });
@@ -358,7 +377,7 @@ try {
     refused(await write(server, camp, one.token), 429, OVER, 'the 6th write at the default');
   });
   const three = await agentOf('Three');
-  ok(await call(server, 'PATCH', `/api/spaces/${camp}`, { cookie: owner, body: { members: [one.key, two.key, three.key, mia.key, max.key] } }), 'Three joins');
+  ok(await call(server, 'PATCH', `/api/spaces/${camp}`, { cookie: owner, body: { members: [one.of, one.key, two.of, two.key, three.of, three.key, mia.key, max.key] } }), 'Three joins');
   await test('an agent set to 30 under a ceiling of 40 is refused on the 31st write', async () => {
     refused(await call(server, 'PATCH', `/api/users/${three.key}`, { cookie: owner, body: { limits: { writes: { perMinute: 41 } } } }), 400, 'Writes a minute can be at most 40 on this server.', '41');
     ok(await call(server, 'PATCH', `/api/users/${three.key}`, { cookie: owner, body: { limits: { writes: { perMinute: 30 } } } }), '30');
@@ -371,14 +390,14 @@ try {
   server = await startServer(single, { ...onEnv, AGENT_MAX_WRITES_PER_MINUTE: '10' });
   owner = await signIn(server, 'admin', 'admin-password-1');
   await test('a lowered ceiling holds a stored number to it, without rewriting the record; the day\'s count survives the restart', async () => {
-    assert.deepEqual(storedUser(single, three.key).limits, { writes: { perMinute: 30 } }, 'kept as stored');
+    assert.deepEqual(storedLimits(single, three.key), { writes: { perMinute: 30 } }, 'kept as stored');
     const limits = await me(three);
     assert.equal(limits.writes.perMinute, 10, 'used as the ceiling');
     assert.equal(limits.writes.usedToday, 30, 'the day\'s writes were read back');
     assert.deepEqual((await call(server, 'GET', `/api/users/${three.key}`, { cookie: owner })).json.user.limits, { writes: { perMinute: 30 } }, 'the page sees what is stored');
     for (let i = 0; i < 10; i += 1) assert.notEqual((await write(server, camp, three.token)).status, 429, `write ${i + 1}`);
     refused(await write(server, camp, three.token), 429, OVER, 'the 11th write');
-    assert.deepEqual(storedUser(single, three.key).limits, { writes: { perMinute: 30 } }, 'still not rewritten');
+    assert.deepEqual(storedLimits(single, three.key), { writes: { perMinute: 30 } }, 'still not rewritten');
   });
   await test('lowering below what it used today refuses at once, until the next day', async () => {
     ok(await call(server, 'PATCH', `/api/users/${three.key}`, { cookie: owner, body: { limits: { writes: { perMinute: 5, perDay: 20 } } } }), 'lowered');

@@ -8,8 +8,8 @@
  *   - the page's words: title, first line, the host it goes back to, the name box, the kind (only while set-up agents are on),
  *     the spaces (none for a set-up agent), how long, what it can do, Allow and Don't allow; an existing agent with a token
  *     says "This ends its current token."; the app's name is drawn as text;
- *   - signed out goes to sign in and, once signed in, comes back to the page; a member is told only an owner can, with Back
- *     and no form; a stale form (the page opened again elsewhere) is refused with the server's sentence; Don't allow goes back
+ *   - signed out goes to sign in and, once signed in, comes back to the page; a member is offered their own
+ *     agents and spaces, 90 days at most and no set-up kind; an ended sign-in has Back and no form; a stale form (the page opened again elsewhere) is refused with the server's sentence; Don't allow goes back
  *     with access_denied; an ended sign-in says so; agents off says so; with AGENT_TOKENS off the page is an unknown path;
  *   - the page is never framed or cached;
  *   - the agent's page: the Connection line (app, who allowed it, when, goes back to, how long, last used and from where), End
@@ -72,8 +72,9 @@ async function main() {
     await signIn('admin');
     expect((await call('admin', 'POST', '/api/users', { login: 'mia', displayName: 'Mia', role: 'member', password: PASSWORD })).status === 201, 'could not make the member');
     await signIn('mia');
+    const miaKey = (await call('mia', 'GET', '/api/me')).json.user.key;
     expect((await call('admin', 'PATCH', '/api/settings', { agents: true, setupAgents: true })).status === 200, 'could not turn Agents and Set-up agents on');
-    const space = (await call('admin', 'POST', '/api/spaces', { name: 'Paris trip', description: '', members: [] })).json.space;
+    const space = (await call('admin', 'POST', '/api/spaces', { name: 'Paris trip', description: '', members: [miaKey] })).json.space;
     const space2 = (await call('admin', 'POST', '/api/spaces', { name: 'Rome <b>trip</b>', description: '', members: [] })).json.space;
     const existing = (await call('admin', 'POST', '/api/users', { agent: true, displayName: 'Old helper' })).json.user;
     expect((await call('admin', 'POST', `/api/users/${existing.key}/token`, { expires: '30d' })).status === 200 || true, 'token');
@@ -250,19 +251,22 @@ async function main() {
       await tab.close();
       const m = await open(390, 'light', 'mia');
       await nav(m, authorizeUrl(await register('Member App'), pkce(), 'mia'));
-      await pageReady(m, '#connect-back-row:not([hidden])');
-      const owner = (await text(m, '#connect-lead'));
-      expect(/^Only an owner can connect an app to .+\. Ask an owner to do it\.$/.test(owner), `a member reads "${owner}"`);
-      expect(await hiddenOf(m, '#connect-form') && !(await hiddenOf(m, '#connect-back')) && await text(m, '#connect-back') === 'Back', 'a member is offered the form or no Back');
-      expect(await wide(m) <= 1, 'the refusal scrolls sideways at 390');
-      expect((await targets(m, ['#connect-back']))[0][1] >= 44, 'Back is under 44px at 390');
+      await pageReady(m, '#connect-form:not([hidden])');
+      const offered = await m.eval(`({ agent: [...document.querySelectorAll('#connect-agent option')].map((o) => o.textContent), kind: !document.getElementById('connect-kind-field').hidden, spaces: [...document.querySelectorAll('#connect-spaces .sdk-choice-label')].map((e) => e.textContent), life: [...document.querySelectorAll('#connect-lifetime option')].map((o) => o.textContent) })`);
+      expect(offered.agent.join('|') === 'A new agent' && !offered.kind && offered.spaces.join('|') === 'Paris trip' && offered.life.join('|') === '30 days|60 days|90 days', `a member is offered ${JSON.stringify(offered)}, not only what is theirs`);
+      expect(await wide(m) <= 1, 'a member\'s form scrolls sideways at 390');
       await shot(m, 'connect-member-390-light');
       await m.switchMode('dark');
       await shot(m, 'connect-member-390-dark');
+      await nav(m, `${server.base}/connect-app?request=gone`);
+      await pageReady(m, '#connect-back-row:not([hidden])');
+      expect(await hiddenOf(m, '#connect-form') && !(await hiddenOf(m, '#connect-back')) && await text(m, '#connect-back') === 'Back', 'an ended sign-in is offered the form or no Back');
+      expect(await wide(m) <= 1, 'the refusal scrolls sideways at 390');
+      expect((await targets(m, ['#connect-back']))[0][1] >= 44, 'Back is under 44px at 390');
       await m.close();
       const w = await open(1280, 'light', 'mia');
       await nav(w, authorizeUrl(await register('Member App 2'), pkce(), 'mia2'));
-      await pageReady(w, '#connect-back-row:not([hidden])');
+      await pageReady(w, '#connect-form:not([hidden])');
       await shot(w, 'connect-member-1280-light');
       await w.switchMode('dark');
       await shot(w, 'connect-member-1280-dark');

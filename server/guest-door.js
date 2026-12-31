@@ -99,10 +99,16 @@ class NewSessionLimiter {
 // A typed name as compared with the members': case, accents and spacing do not make it another name.
 const nameKey = (value) => String(value || '').normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
 
-// Letters that pass for Latin ones, from Cyrillic, Greek and full-width forms, folded to the Latin letter.
+// Letters that pass for a Latin one, folded to it: "letter: its lookalikes" (Cyrillic, Greek, Armenian, Cherokee, Coptic, Lisu,
+// small capitals, phonetic letters and Latin ones with a stroke, which taking accents off leaves as they are). NFKC has made
+// full-width, circled and mathematical letters plain already; the white-on-black squared and circled ones and the flag letters
+// are added by their ranges.
 const LOOKALIKES = Object.fromEntries([
-  ...'а:a в:b е:e к:k м:m н:h о:o р:p с:c т:t у:y х:x і:i ј:j ѕ:s ү:y һ:h ԁ:d ԛ:q ԝ:w ο:o ν:v α:a ρ:p ι:i κ:k τ:t υ:u χ:x ϲ:c'.split(' ').map((p) => [...p]).map((a) => [a[0], a[2]]),
-].concat([['ı', 'i'], ['ɑ', 'a']]));
+  'a:аαɑᴀⱥɐⲁꭺꓮ', 'b:вƀɓʙꓐ', 'c:сϲȼᴄⲥꓚ', 'd:ԁđɖɗᴅꭰꓓ', 'e:еєεɛǝəɇᴇҽⲉꭼꓰ', 'f:ƒꞙꓝ', 'g:ɡցǥɠɢԍᶃꮐꓖ', 'h:һнħɦʜꓧ', 'i:іιıɨɩɪꭵꓲ', 'j:јɉʝᴊꓙ',
+  'k:кκƙⱪᴋⲕꓗ', 'l:łɫɭʟӏꓡ', 'm:мɱᴍⲙꓟ', 'n:пηոŋɲɳƞɴռⲛꓠ', 'o:оοօøɵөᴏⲟꓳ', 'p:рρᵽƥᴘⲣꓑ', 'q:ԛɋʠ', 'r:гɍɾʀꭱꓣ', 's:ѕʂꜱꓢ', 't:тτŧƭʈⱦᴛեⲧꭲꓔ',
+  'u:υսʉʋᴜꓴ', 'v:νѵᴠꓦ', 'w:ԝѡⱳᴡɯꓪ', 'x:хχⲭꓫ', 'y:уүγɏƴʏꓬ', 'z:ƶʐᴢꓜ',
+].flatMap((row) => [...row.slice(2)].map((c) => [c, row[0]]))
+  .concat([0x1F130, 0x1F150, 0x1F170, 0x1F1E6].flatMap((at) => Array.from({ length: 26 }, (_, n) => [String.fromCodePoint(at + n), String.fromCharCode(97 + n)]))));
 // A name compared with another for lookalikes: NFKC (full-width becomes plain), lowercase, lookalikes folded.
 const nameSkeleton = (value) => [...nameKey(value)].map((c) => LOOKALIKES[c] || c).join('');
 // True when a name has Latin letters and also letters of a script that has Latin lookalikes (a single script is fine).
@@ -115,29 +121,54 @@ const mixesScripts = (value) => {
 // round brackets. A typed name that already ends in the mark (the word or "guest", any case) is taken without it, so the
 // mark is never doubled.
 const escapeRe = (text) => String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const INVISIBLE = /[\u200B-\u200F\u2060\uFEFF\u202A-\u202E\u2066-\u2069\u061C]/g;
+// Text as a name may hold it: a line break or a tab is a space; control, format, private and lone half characters, and every one
+// that draws nothing (zero-width marks, the blank Braille cell, the Hangul fillers) are taken out. An emoji keeps the mark that
+// makes it one (U+FE0F after it).
+const HIDDEN = /(?!\uFE0F)[\p{Cc}\p{Cf}\p{Co}\p{Cs}\p{Default_Ignorable_Code_Point}\u2800\uFFFC]|(?<![\p{Extended_Pictographic}#*0-9])\uFE0F/gu;
+const stripHidden = (value) => String(value ?? '').replace(/[\t\r\n\u2028\u2029]+/gu, ' ').replace(HIDDEN, '');
 const markPattern = (word) => new RegExp(`\\(\\s*(?:guest|${escapeRe(word || 'guest')})\\s*\\)\\s*$`, 'iu');
 const guestMark = (word) => { const w = String(word || 'guest'); return `(${w.charAt(0).toUpperCase()}${w.slice(1)})`; };
 // A name read the way a person sees it: invisible and direction characters gone, full-width forms made plain
 // (NFKC: "（Ｇｕｅｓｔ）" reads as "(Guest)").
-const seen = (name) => String(name || '').replace(INVISIBLE, '').normalize('NFKC');
+const seen = (name) => stripHidden(name || '').normalize('NFKC');
 // True when `name` ends in the guest mark, as a person may not be called (a member's display name).
 const endsWithGuestMark = (name, word) => markPattern(word).test(seen(name).trim());
 // The words a person's name may not carry, so nobody's name reads as an agent's or as the activity list's own sentence
 // (plan-agent-access.md): the agent mark "(agent)" on its end, and ", carried out by". Read as a person sees it, with
 // lookalike letters folded (Cyrillic 'а' for 'a') and any whitespace as one space.
 // "(set-up agent)" too, the set-up agent's mark (plan-admin-agent.md, decision 2).
-const agentMarkAtEnd = /\(\s*(?:set\s*-?\s*up\s+)?agent\s*\)\s*$/u;
-const setupMarkAtEnd = /\(\s*set\s*-?\s*up\s+agent\s*\)\s*$/u;
+// "(Thomas's agent)" too, an ordinary agent's mark, whoever it names (plan-agent-owners.md, choice 20).
+// A mark reads as one in any brackets, closed or not, with any accents, and with anything written after it.
+const agentMarkIn = /\(\s*(?:set[^\p{L}\p{N}]*up[^\p{L}\p{N}]+)?agent[^\p{L}\p{N}]*(?:\)|$)/u;
+const setupMarkIn = /\(\s*set[^\p{L}\p{N}]*up[^\p{L}\p{N}]+agent[^\p{L}\p{N}]*(?:\)|$)/u;
+// A person's agent mark is the possessive before "agent", with or without brackets, anywhere in the name: "Bob's agent",
+// "James' agent"; a double quote in its place too (a curly one is a bracket by then).
+const personsAgentIn = /(?:'[^\p{L}\p{N}]*s|\p{L}["()]+s|s')[^\p{L}\p{N}]*agent(?!\p{L})/u;
 const carriedWords = /carried\s+out\s+by/u;
-const sees = (name) => nameSkeleton(seen(name).replace(/\s+/gu, ' '));
-const endsWithAgentMark = (name) => agentMarkAtEnd.test(sees(name).trim());
-const endsWithSetupMark = (name) => setupMarkAtEnd.test(sees(name).trim());
+// Every mark that reads as an apostrophe, as a plain one: before NFKC, which would take some of them apart.
+const APOSTROPHES = /[\u0060\u00B4\u02B9\u02BB-\u02BF\u02C8\u02CA-\u02CC\u02EE\u0384\u055A\u05F3\u07F4\u07F5\u1FBD\u1FBF\u1FEF\u1FFD\u1FFE\u2018-\u201B\u2032\u2035\u275B\u275C\uA78B\uA78C\uFF07\uFF40]/gu;
+const plainMarks = (text) => text.normalize('NFD').replace(/\p{M}+/gu, '').replace(/[<\p{Ps}\p{Pi}]/gu, '(').replace(/[>\p{Pe}\p{Pf}]/gu, ')');
+const sees = (name) => nameSkeleton(plainMarks(seen(stripHidden(name || '').replace(APOSTROPHES, "'"))).replace(/\s+/gu, ' '));
+// Written without its apostrophe, in brackets, it is one only when the words before "agent" are the name of someone here with an s
+// ("(Bobs agent)" where there is a Bob, "(James agent)" where there is a James), so "(sales agent)" and "(press agent)" are names.
+// `people()`: the names of the people here, asked for only then.
+function bareAgentMark(text, people) {
+  const found = /\((?<whose>.*\p{L})[^\p{L}\p{N}]+agent(?!\p{L})/u.exec(text);
+  if (!found) return false;
+  const before = ` ${found.groups.whose.replace(/[^\p{L}\p{N}]+/gu, ' ').trim()}`;
+  return people().some((name) => {
+    const plain = sees(name).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    return [plain, plain.split(' ')[0]].some((n) => n && (before.endsWith(` ${n}s`) || (n.endsWith('s') && before.endsWith(` ${n}`))));
+  });
+}
+const hasPersonsAgentMark = (name, people = () => []) => { const text = sees(name).trim(); return personsAgentIn.test(text) || bareAgentMark(text, people); };
+const endsWithAgentMark = (name) => agentMarkIn.test(sees(name).trim()) || hasPersonsAgentMark(name);
+const endsWithSetupMark = (name) => setupMarkIn.test(sees(name).trim());
 const hasCarriedWords = (name) => carriedWords.test(sees(name));
 // The typed name without any guest mark on its end (in any bracket form: the mark holds no other bracket, so the last
 // opening one starts it).
 function stripGuestMark(typed, word) {
-  let out = String(typed || '').replace(INVISIBLE, '').trim();
+  let out = stripHidden(typed || '').trim();
   for (let i = 0; i < 5 && endsWithGuestMark(out, word); i += 1) {
     const open = Math.max(out.lastIndexOf('('), out.lastIndexOf('\uFF08'), out.lastIndexOf('\uFE59'));
     if (open < 0) break;
@@ -148,4 +179,4 @@ function stripGuestMark(typed, word) {
 // The name as kept and shown everywhere: the typed name and the mark once.
 const markedGuestName = (typed, word) => `${stripGuestMark(typed, word)} ${guestMark(word)}`;
 
-module.exports = { endsWithAgentMark, endsWithSetupMark, hasCarriedWords, endsWithGuestMark, stripGuestMark, markedGuestName, guestMark, nameSkeleton, mixesScripts, COOKIE, ACTIVE_MS, WINDOW_MS, GUEST_ID_RE, whole, readLimits, issue, read, GuestRegister, NewSessionLimiter, nameKey };
+module.exports = { endsWithAgentMark, hasPersonsAgentMark, endsWithSetupMark, hasCarriedWords, endsWithGuestMark, stripGuestMark, markedGuestName, guestMark, nameSkeleton, stripHidden, mixesScripts, COOKIE, ACTIVE_MS, WINDOW_MS, GUEST_ID_RE, whole, readLimits, issue, read, GuestRegister, NewSessionLimiter, nameKey };

@@ -49,17 +49,18 @@ const APP_LEFT_OUT = ['secrets', 'invites'];
 // A person (Store#sanitizeUser). `demo` marks a demo person (server/demo-loader.js): kept, so a demo load in the copy may
 // give them new passwords.
 // `agent` and `off` mark an agent account and whether it is turned off
-// (plan-agent-access.md), `kind` a set-up agent (plan-admin-agent.md) and `limits` an agent's own numbers
-// (plan-agent-limits.md): kept, its token is not (tokens.json).
+// (plan-agent-access.md), `kind` a set-up agent (plan-admin-agent.md), `onBehalfOf` the
+// person an ordinary one belongs to (plan-agent-owners.md), `offByOwner` that an owner turned it off, `limits` a
+// set-up agent's own numbers and `agentLimits` those of a person's agents (plan-agent-limits.md): kept, its token is not (tokens.json).
 // `email`, `emailConfirmed` and `notices`: kept, like the rest of the account (plan-added-notices.md, "Small choices").
 // `pinnedSpaces` is left out: personal state, like visits.json and a person's last place (plan-left-nav-cards.md, "Pinning a project").
-const USER_FIELDS = ['key', 'login', 'displayName', 'role', 'hostAdmin', 'images', 'spaces', 'player', 'callPrefs', 'themeMode', 'theme', 'colorGrid', 'colorRecent', 'demo', 'agent', 'kind', 'off', 'limits', 'email', 'emailConfirmed', 'notices', 'createdAt'];
+const USER_FIELDS = ['key', 'login', 'displayName', 'role', 'hostAdmin', 'images', 'spaces', 'player', 'callPrefs', 'themeMode', 'theme', 'colorGrid', 'colorRecent', 'demo', 'agent', 'kind', 'onBehalfOf', 'off', 'offByOwner', 'limits', 'agentLimits', 'email', 'emailConfirmed', 'notices', 'createdAt'];
 const USER_LEFT_OUT = ['passwordHash', 'linkToken', 'mfa', 'externalCalendars', 'calendarFeed', 'firstPassword', 'agreed', 'welcomeSeen', 'welcomeSpaces', 'github', 'pinnedSpaces'];
 // A person's own record for one space (user.spaces[<space id>]).
 const USER_SPACE_FIELDS = ['images', 'useDefaultImages', 'permissions', 'joined'];
 const USER_SPACE_LEFT_OUT = ['calendarFeed'];
 // A space (Store#sanitizeSpace). `madeBy`: the set-up agent that made it, until an owner chose Keep (plan-admin-agent.md).
-const SPACE_FIELDS = ['id', 'name', 'description', 'members', 'createdAt', 'madeBy', 'profile', 'link', 'linkIcon', 'tone', 'allowGuests', 'entry', 'requestAccess', 'closed', 'welcomeNote', 'welcomeShow', 'welcomeEvery', 'tabs', 'tabsFrom', 'aiOff', 'aiSees', 'publishCalendar', 'guestsSeeHidden', 'call', 'opensOn', 'phases', 'phaseDone', 'phaseSet', 'phasesOff', 'phasesGone', 'budget', 'template', 'starterDone'];
+const SPACE_FIELDS = ['id', 'name', 'description', 'members', 'createdAt', 'madeBy', 'profile', 'link', 'linkIcon', 'tone', 'allowGuests', 'entry', 'requestAccess', 'closed', 'welcomeNote', 'welcomeShow', 'welcomeEvery', 'tabs', 'tabsFrom', 'aiOff', 'agentsOff', 'aiSees', 'publishCalendar', 'guestsSeeHidden', 'call', 'opensOn', 'phases', 'phaseDone', 'phaseSet', 'phasesOff', 'phasesGone', 'budget', 'template', 'starterDone'];
 const SPACE_LEFT_OUT = ['guestToken'];
 // An aside (Store#sanitizeAside).
 const ASIDE_FIELDS = ['id', 'members', 'origin', 'private', 'createdAt'];

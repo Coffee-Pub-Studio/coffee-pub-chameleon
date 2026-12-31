@@ -194,9 +194,10 @@ class Clients {
 //   origin(req)          this environment's origin as the request reached it (decision 3: no configured address)
 //   personOf(req)        the signed-in person, or null
 //   sessionOf(req)       the person's session value, to tie the page's one-time form value to it
-//   mayApprove(user)     whether they may connect an app (an owner, the admin, the host admin's stand-in)
+//   guestHere(req)       whether a guest is asking (someone with no account, let in by a guest link or the guest door)
+//   mayApprove(user)     whether they may connect an app (any person; never an agent)
 //   environmentName()    the environment's name, as people read it
-//   onlyOwners(name)     the refusal for someone who may not approve, in the environment's words
+//   notForGuests(name)   the refusal for someone who may not approve, in the environment's words
 //   facts(req, user)     what the approval page offers: { agentsOn, kinds, agents, spaces, lifetimes, defaultLifetime }
 //   approve(req, user, body, app)  makes or picks the agent, adds the spaces and makes the connection: { connection }, or
 //                        { status, error } (app: { client, name, returnsTo, redirectUri, resource, scope })
@@ -400,7 +401,9 @@ function createOauth(base) {
     return { r, client };
   }
   const endedAnswer = (res, found) => res.status(404).json({ error: found && found.app ? endedFor(found.app) : ENDED_UNNAMED, ended: true });
-  const onlyOwners = () => base.onlyOwners(environmentName());
+  const notForGuests = () => base.notForGuests(environmentName());
+  // Nobody is signed in: a guest is told why they can't, anyone else to sign in.
+  const signedOut = (req, res) => (base.guestHere(req) ? res.status(403).json({ error: notForGuests() }) : res.status(401).json({ error: 'sign in first' }));
   const sessionHash = (req) => { const v = sessionOf(req); return typeof v === 'string' && v ? sha256(v) : null; };
 
   function showRequest(req, res, next) {
@@ -408,7 +411,7 @@ function createOauth(base) {
     if (!h) return next();
     noFrames(res);
     const user = personOf(req);
-    if (!user) return res.status(401).json({ error: 'sign in first' });
+    if (!user) return signedOut(req, res);
     const found = requestOf(h.s, req.params.id);
     if (!found || found.ended) { line(req, { status: 404, reason: SAY.ended, user }); return endedAnswer(res, found); }
     const { r, client } = found;
@@ -427,13 +430,13 @@ function createOauth(base) {
   function decided(req, res, h) {
     noFrames(res);
     const user = personOf(req);
-    if (!user) return void res.status(401).json({ error: 'sign in first' });
+    if (!user) return void signedOut(req, res);
     const found = requestOf(h.s, req.params.id);
     if (!found || found.ended) { line(req, { status: 404, reason: SAY.ended, user }); return void endedAnswer(res, found); }
     const { r, client } = found;
     const form = req.body && typeof req.body === 'object' ? req.body.form : undefined;
     const session = sessionHash(req);
-    if (!mayApprove(user)) { line(req, { status: 403, reason: SAY.notOwner, user }); return void res.status(403).json({ error: onlyOwners() }); }
+    if (!mayApprove(user)) { line(req, { status: 403, reason: SAY.notOwner, user }); return void res.status(403).json({ error: notForGuests() }); }
     if (!r.form || !session || !sameText(String(form ?? ''), r.form) || !sameText(session, r.session) || r.person !== user.key) { line(req, { status: 403, reason: SAY.formWrong, user }); return void res.status(403).json({ error: FORM_WRONG }); }
     return { r, client, user };
   }

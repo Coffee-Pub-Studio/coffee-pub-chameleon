@@ -1287,7 +1287,7 @@ const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
   cwd: ROOT,
   env: {
     PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, LIVEKIT_API_KEY: 'devkey', LIVEKIT_API_SECRET: 'devsecretdevsecret',
-    ADMIN_PASSWORD: 'testpass1234', AGENT_TOKENS: 'true', LIVEKIT_API_URL: `http://127.0.0.1:${lk.address().port}`,
+    ADMIN_PASSWORD: 'testpass1234', AGENT_TOKENS: 'true', AGENT_READS_PER_MINUTE: '300', AGENT_WRITES_PER_MINUTE: '100', LIVEKIT_API_URL: `http://127.0.0.1:${lk.address().port}`,
     ISSUES_TEST_STANDIN: ORIGIN, ISSUES_GITHUB_APP_CLIENT_ID: CLIENT_ID, ISSUES_GITHUB_APP_CLIENT_SECRET: CLIENT_SECRET, ISSUES_GITHUB_APP_KEY: PEM.replace(/\n/g, '\\n'), ISSUES_TEST_GAP_MS: '1000', ISSUES_TEST_FULL_MS: String(FULL_MS), ISSUES_TEST_POLL_MS: String(3600 * 1000), ISSUES_TEST_TICK_MS: '300', ISSUES_TEST_LINK_MS: '5000',
   },
   stdio: ['ignore', 'pipe', 'pipe'],
@@ -1350,7 +1350,7 @@ await live('set up: Project on, a member, an agent and a guest link', async () =
   S.agent = ok(await call('POST', `/api/users/${agent.key}/token`, { token: S.admin }), 'its token', 201).json.token;
   const make = async (name) => {
     const id = ok(await call('POST', '/api/spaces', { token: S.admin, body: { name, members: [mia, agent.key] } }), name).json.space.id;
-    ok(await call('PATCH', `/api/spaces/${id}`, { token: S.admin, body: { members: [mia, agent.key], entry: 'guests' } }), `${name}'s members`);
+    ok(await call('PATCH', `/api/spaces/${id}`, { token: S.admin, body: { members: [mia, agent.key, agent.onBehalfOf.key], entry: 'guests' } }), `${name}'s members`);
     return id;
   };
   S.bugs = await make('Bug Squash');
@@ -1988,7 +1988,7 @@ const reviewOf = async (n) => (ok(await call('GET', `/api/spaces/${S.bugs}/agent
 await live('an agent: without write_out nothing is sent; with it setColumn, setDone and updateEntry go through as a person\'s do', async () => {
   const L = gh.label;
   const users = (await call('GET', '/api/users', { token: S.admin })).json.users;
-  ok(await call('PATCH', `/api/spaces/${S.bugs}`, { token: S.admin, body: { members: ['mia', 'mod'].map((l) => users.find((u) => u.login === l).key).concat(users.find((u) => u.agent).key) } }), 'the agent is in the space again');
+  ok(await call('PATCH', `/api/spaces/${S.bugs}`, { token: S.admin, body: { members: ['mia', 'mod'].map((l) => users.find((u) => u.login === l).key).concat(users.find((u) => u.agent).key, users.find((u) => u.agent).onBehalfOf.key) } }), 'the agent is in the space again');
   gh.issue(20, { title: 'Agent: twenty', labels: [L('priority: next')] });
   gh.issue(21, { title: 'Agent: twenty-one', labels: [] });
   gh.issue(22, { title: 'Agent: twenty-two', labels: [L('priority: later'), L('bug')] });
@@ -2455,7 +2455,7 @@ const freshAgent = async () => {
   const users = (await call('GET', '/api/users', { token: S.admin })).json.users;
   S.agent2 = ok(await call('POST', `/api/users/${made.key}/token`, { token: S.admin }), 'its token', 201).json.token;
   S.agent2Key = made.key;
-  ok(await call('PATCH', `/api/spaces/${S.bugs}`, { token: S.admin, body: { members: ['mia', 'mod'].map((l) => users.find((u) => u.login === l).key).concat(users.filter((u) => u.agent).map((u) => u.key)) } }), 'the agents in the space');
+  ok(await call('PATCH', `/api/spaces/${S.bugs}`, { token: S.admin, body: { members: ['mia', 'mod'].map((l) => users.find((u) => u.login === l).key).concat(users.filter((u) => u.agent).map((u) => u.key), users.find((u) => u.agent).onBehalfOf.key) } }), 'the agents in the space');
 };
 await live('an agent: updateEntry\'s description and parent, and addComment, go through as a person\'s do, with the same refusals', async () => {
   await freshAgent();
@@ -2536,7 +2536,7 @@ await live('an agent: Undo of a description, a milestone, Owners and a comment i
   // The comment: listed in words, undone by deleting it, by an owner only (decision 8: the agent made it, so not a moderator).
   const cc = await change(50);
   assert.equal(cc.change, 'commented');
-  assert.match(cc.text, /\(agent\) commented on the .+ "Agent: fifty" in /);
+  assert.match(cc.text, /\(admin's agent\) commented on the .+ "Agent: fifty" in /);
   const asMod = (ok(await call('GET', `/api/spaces/${S.bugs}/agent-review`, { token: S.mod }), 'the moderator\'s list').json.done).find((x) => x.id === cc.id);
   assert.deepEqual([asMod.undoable, asMod.why], [false, 'Only the person who wrote this comment, or an owner, can delete it.']);
   let at = gh.seen.length;

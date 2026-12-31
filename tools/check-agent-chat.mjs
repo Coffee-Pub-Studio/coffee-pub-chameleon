@@ -168,12 +168,15 @@ try {
   const miaC = await signIn(server, 'mia', 'mia-password-1');
   const claudeC = await signIn(server, 'claude', 'claude-password-1');
   const chat = (id = S1) => `/api/spaces/${id}/chat`;
-  // Another agent in Camp, with its own token (Send chat messages is the Agent column's, the same for every agent).
+  // Another agent in Camp, with its own token and a person of its own, as a person's agents share their limits (Send chat messages is the Agent column's, the same for every agent).
   const poster = async (name) => {
-    const w = (await call(server, 'POST', '/api/users', { cookie: admin, body: { agent: true, displayName: name } })).json.user;
+    const login = name.toLowerCase();
+    const person = (await call(server, 'POST', '/api/users', { cookie: admin, body: { login, password: `${login}-password-1`, role: 'owner' } })).json.user;
+    const cookie = await signIn(server, login, `${login}-password-1`);
+    const w = (await call(server, 'POST', '/api/users', { cookie, body: { agent: true, displayName: name } })).json.user;
     const sp = (await call(server, 'GET', `/api/spaces/${S1}`, { cookie: admin })).json.space;
-    ok(await call(server, 'PATCH', `/api/spaces/${S1}`, { cookie: admin, body: { members: [...sp.members, w.key] } }), `${name} joins`);
-    return { key: w.key, token: (await call(server, 'POST', `/api/users/${w.key}/token`, { cookie: admin })).json.token };
+    ok(await call(server, 'PATCH', `/api/spaces/${S1}`, { cookie: admin, body: { members: [...sp.members, person.key, w.key] } }), `${name} joins`);
+    return { key: w.key, token: (await call(server, 'POST', `/api/users/${w.key}/token`, { cookie })).json.token };
   };
   const agentColumn = (body, cookie = admin) => call(server, 'PATCH', '/api/roles/agent', { cookie, body });
 
@@ -214,7 +217,8 @@ try {
     const r = await call(server, 'POST', chat(), { ...A, body: { text: 'Milestone added: Pack the tent' } });
     ok(r, 'the post');
     posted = r.json.message;
-    assert.deepEqual(Object.keys(posted).sort(), ['agent', 'at', 'by', 'id', 'text', 'who'], 'the answer\'s shape');
+    assert.deepEqual(Object.keys(posted).sort(), ['agent', 'at', 'by', 'id', 'onBehalfOf', 'text', 'who'], 'the answer\'s shape');
+    assert.deepEqual(posted.onBehalfOf, { key: agent.onBehalfOf.key, name: 'admin' }, 'whose agent it is');
     assert.deepEqual([posted.agent, posted.by, posted.who, posted.text], [true, agent.key, 'Claude', 'Milestone added: Pack the tent']);
     assert.match(posted.id, /^[a-f0-9]{12}$/);
     const told = await waitFor(() => stream.events.find((e) => e.type === 'chat' && e.id === posted.id));
@@ -223,6 +227,7 @@ try {
     assert.equal(told.agent, true, 'with the flag');
     const seen = (await call(server, 'GET', chat(), { cookie: miaC })).json.messages.find((m) => m.id === posted.id);
     assert.equal(seen.agent, true, 'a person reads the flag');
+    for (const m of [told, seen]) assert.deepEqual(m.onBehalfOf, posted.onBehalfOf, 'and whose it is, live and read');
   });
 
   await test('the label comes from the account, never the name or the request', async () => {
@@ -489,7 +494,7 @@ try {
   await server.stop();
 
   // --- the in-app AI's context: an agent's post labelled, a person's and a guest's never ------------------------------------
-  await test('the AI context shows "<name> (agent)" for an agent\'s post, never for a person\'s or a guest\'s', async () => {
+  await test('the AI context shows "<name> (<person>\'s agent)" for an agent\'s post, never for a person\'s or a guest\'s', async () => {
     const { ChatHistory } = require(path.join(ROOT, 'server', 'chat-history.js'));
     const { createContextBuilder } = require(path.join(ROOT, 'server', 'ai-context.js'));
     const dir = path.join(base, 'ai-context');
@@ -508,7 +513,7 @@ try {
     const builder = createContextBuilder({
       store: { userByKey: (k) => accounts[k] || null }, chatHistory: history, moduleLinks: { from: () => [], to: () => [] },
       policy: { sees: () => ({ chat: true }), secrets: () => [], redact: (t) => t, admit: () => ({ ok: false }) },
-      word: (w) => w, listObjects: () => [], roleWordOf: () => 'member', guestsIn: () => [], serverZone: () => 'UTC',
+      word: (w) => w, listObjects: () => [], agentMark: (m) => (m.by !== 'gone1234' ? 'Mia\'s agent' : 'agent'), roleWordOf: () => 'member', guestsIn: () => [], serverZone: () => 'UTC',
       phaseRule: require(path.join(ROOT, 'public', 'phases.js')), phaseStates: () => ({ measure: 'dates', phases: [] }), canReadChat: () => true,
     });
     const built = builder.build({ user: { key: 'askr1234', displayName: 'Asker' } }, { id: 'sp1', name: 'Camp', members: [], phases: [] }, {
@@ -516,8 +521,8 @@ try {
     });
     const who = Object.fromEntries(built.context.chat.map((c) => [c.text, c.who]));
     assert.deepEqual(who, {
-      'agent words': 'Claude (agent)', 'person words': 'Claude', 'guest words': 'Visitor',
-      'gone agent words': 'Old helper (agent)', 'unflagged agent words': 'Claude (agent)',
+      'agent words': 'Claude (Mia\'s agent)', 'person words': 'Claude', 'guest words': 'Visitor',
+      'gone agent words': 'Old helper (agent)', 'unflagged agent words': 'Claude (Mia\'s agent)',
     });
   });
 } catch (err) {

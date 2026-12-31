@@ -1,12 +1,12 @@
 # Agent connection API (OAuth)
 
-**Audience:** a developer connecting an app (an AI client that speaks MCP) to an environment, or reading how an owner allows it.
+**Audience:** a developer connecting an app (an AI client that speaks MCP) to an environment, or reading how a person allows it.
 
 An app connects to the environment's MCP door (`/mcp`) by signing in with OAuth. The environment is its own issuer: every address below is on the environment's own host. The plan is [plan-mcp-oauth](../plans/plan-mcp-oauth.md); what an agent may do once connected is in [api-agents](api-agents.md).
 
 Each route was read from `server/oauth.js` and, for the approval page, `server/index.js`. None was called live for this page. These routes exist only where the sign-in server works: the environment variable `AGENT_TOKENS` is `true` and the request reaches an environment. Anywhere else each answers as a path that does not exist.
 
-An app registers once, sends a person to the authorize address, and trades the code it gets back for a token. The person is an owner or the admin, who allows or refuses on the approval page. No token value is shown in this document; a token is shown to the app once, in the token answer.
+An app registers once, sends a person to the authorize address, and trades the code it gets back for a token. The person is anyone with an account (never a guest or an agent), who allows or refuses on the approval page, for an agent of their own. No token value is shown in this document; a token is shown to the app once, in the token answer.
 
 ## Metadata
 
@@ -51,15 +51,15 @@ Answers 201 with `client_id`, `client_id_issued_at`, `client_name`, `redirect_ur
 
 **`GET /connect-app`** serves the approval page. A signed-out person is sent to `/login` and comes back here. The page is never framed and never cached.
 
-The page reads and answers a request with these routes. Each needs a signed-in person (401 `sign in first`) and answers 404 `{ error, ended: true }` once the request is used, refused, past its 10 minutes or its app is gone.
+The page reads and answers a request with these routes. Each needs a signed-in person (401 `sign in first`; a guest gets 403 `<Guests> can't connect an app to <environment>.`) and answers 404 `{ error, ended: true }` once the request is used, refused, past its 10 minutes or its app is gone.
 
 | Route | What it does |
 |---|---|
-| `GET /api/oauth/requests/:id` | 200 `{ app: { name, returnsTo }, environment, mayApprove, agentsOn }`. `returnsTo` is the host of the return address. For an owner or the admin, with agents on, it also holds `kinds`, `agents` (each `{ key, name, kind, hasToken, connected }`), `spaces` (`{ id, name }`), `lifetimes`, `defaultLifetime` and `form`, a one-time value made new each time the page is opened and tied to this session. |
-| `POST /api/oauth/requests/:id/allow` | Body `{ form, agent, name?, kind?, spaces?, expires? }`. `agent` is `new` or the key of an existing agent; `name` and `kind` (`agent` or `setup`) go only with `new`; `spaces` is a list of space ids (a set-up agent takes none); `expires` is one of `lifetimes`. It makes or picks the agent, adds it to the spaces and ends its other way in. 200 `{ redirect }`, the return address with `code`, `state` and `iss`. |
+| `GET /api/oauth/requests/:id` | 200 `{ app: { name, returnsTo }, environment, mayApprove, agentsOn }`. `returnsTo` is the host of the return address. With agents on, it also holds `kinds` (`setup` only for an owner or the admin), `agents` (the person's own, and the set-up agents for an owner or the admin, each `{ key, name, label, kind, hasToken, connected }`, `label` as people read it), `spaces` (the ones the person is in and may enter, `{ id, name, agentsOff }`; `agentsOff` true means it can't be chosen, and allowing with it is 403 `Agents are off in <space>.`), `lifetimes` (`1y` and `never` only for an owner or the admin), `defaultLifetime` and `form`, a one-time value made new each time the page is opened and tied to this session. |
+| `POST /api/oauth/requests/:id/allow` | Body `{ form, agent, name?, kind?, spaces?, expires? }`. `agent` is `new` or the key of an existing agent; `name` and `kind` (`agent` or `setup`) go only with `new`; `spaces` is a list of space ids (a set-up agent takes none); `expires` is one of `lifetimes`. It makes an agent that belongs to this person, or picks one of theirs, adds it to the spaces and ends its other way in. 200 `{ redirect }`, the return address with `code`, `state` and `iss`. |
 | `POST /api/oauth/requests/:id/deny` | Body `{ form }`. 200 `{ redirect }`, the return address with `error=access_denied`, `state` and `iss`. |
 
-Errors on `allow` and `deny`: 403 `Only an owner can connect an app to <environment>.` for anyone else; 403 when `form` is not the value this session was given. On `allow` also 400 for a body with other fields or a wrong value, 403 when agents (or set-up agents) are off, 403 when the environment is at its member limit, 404 `no such space`, 404 `no such user`, 409 `This agent is turned off. Turn it on first.`
+Errors on `allow` and `deny`: 403 when `form` is not the value this session was given. On `allow` also 400 for a body with other fields or a wrong value, 403 when agents (or set-up agents) are off, 403 when the environment is at its member limit, 403 `You can only add your agent to <spaces> you are in.`, 404 `no such user` (someone else's agent too), 400 `Choose 30, 60 or 90 days.` for a longer life from someone who is not an owner, 409 `You have connected as many agents as you can. Delete one first.`, 409 `This agent is turned off. Turn it on first.`
 
 ## Trade the code for a token
 

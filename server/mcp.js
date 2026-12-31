@@ -99,7 +99,7 @@ const TOOLS = [
   {
     name: 'me',
     title: 'Who I am',
-    description: 'Your agent account: your name, your spaces (id and name), your permissions (chatRead: read_chat may run; chat: post_chat may run; agentMembers: list_members may run; agentDelete: ask_to_delete may run; comment: read_comments, reply_comment, resolve_comment, edit_comment and a module\'s comment action may run; agentFiles: add_file may run; manageTags: add_tag, change_tag, delete_tag may run; module.<id>.agentDeleteDirect: that module deletes what you made without asking), when your token ends, your limits and what you have used today. Call this first: the other tools need a space id from here.',
+    description: 'You act for {person} (onBehalfOf). Your name, spaces (id and name), permissions in at least one of them (chatRead: read_chat may run; chat: post_chat may run; agentMembers: list_members may run; agentDelete: ask_to_delete may run; comment: the comment tools and a module\'s comment action may run; agentFiles: add_file may run; manageTags: add_tag, change_tag, delete_tag may run; module.<id>.agentDeleteDirect: that module deletes what you made without asking), when your token ends, your limits and use today. Call this first: other tools need a space id from here.',
     inputSchema: object({}),
     annotations: READ_ONLY,
     plan: () => ({ method: 'GET', path: '/api/agent/me' }),
@@ -464,7 +464,7 @@ const SETUP_TOOL_LIST = TOOLSETS.setup.list;
 
 // What initialize tells each kind.
 const INSTRUCTIONS = {
-  agent: 'You are an agent: an account a person made for you. Call me first to learn your spaces. You read what a member reads in your own spaces, ask modules for changes (made at once, or refused at once with the reason), and post in Chat only when allowed. Every call counts against your limits and is in your owner\'s log.',
+  agent: 'You act for {person}. Call me first to learn your spaces. You read what a member reads in your own spaces, ask modules for changes (made at once, or refused at once with the reason), and post in Chat only when allowed. Every call counts against your limits and is in your owner\'s log.',
   setup: 'You are a set-up agent: an account a person made for you. Call me first. You make spaces from a template, name them and change the ones you made, and ask an owner to add or take off a member or tick a moderator; nothing about people happens until an owner says yes. You read nothing in a space. Every call counts against your limits and is in your owner\'s log.',
 };
 
@@ -533,11 +533,13 @@ function toolResult(answer) {
 //   ownOrigin(req) this server's origin as the request reached it, to refuse a page of another site (DNS rebinding)
 //   personOf(req)  the signed-in person, to tell a person's refusal (403) from nobody's (401)
 //   serverInfo     { name, version }
+//   actsFor(req)   the name of the person an ordinary agent belongs to, or null
 //   kindOf(req)    the kind of the agent the gate let on: `agent` or `setup`, which picks its tool set
 //   envName()      the environment's slug for the console line, or 'single' (optional)
 //   challenge(req) the WWW-Authenticate value of a 401 here (the sign-in server's resource_metadata; optional, else Bearer)
 function createMcp(base) {
   const { app, enabled, ownOrigin, personOf, serverInfo, kindOf } = base;
+  const actsFor = base.actsFor || (() => null);
   const envName = base.envName || (() => 'single');
   const challenge = base.challenge || (() => 'Bearer');
 
@@ -605,6 +607,8 @@ function createMcp(base) {
     } catch { /* a log line never changes an answer */ }
   }
   const toolsOf = (req) => TOOLSETS[kindOf(req)] || TOOLSETS.agent;
+  // {person} in what an agent is told: whose agent it is, by the name they have now (plan-agent-owners.md, "Reach and rights").
+  const named = (req, text) => text.replaceAll('{person}', () => actsFor(req) || 'a person');
 
   // A refusal of the HTTP request itself, before any message is read: an Origin of another site, or a protocol version
   // it does not speak. null when there is none.
@@ -752,13 +756,13 @@ function createMcp(base) {
           protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: serverInfo.name, version: serverInfo.version },
-          instructions: INSTRUCTIONS[kindOf(req)] || INSTRUCTIONS.agent,
+          instructions: named(req, INSTRUCTIONS[kindOf(req)] || INSTRUCTIONS.agent),
         }));
       }
       case 'ping':
         return send(res, 200, rpcResult(msg.id, {}));
       case 'tools/list':
-        return send(res, 200, rpcResult(msg.id, { tools: toolsOf(req).list }));
+        return send(res, 200, rpcResult(msg.id, { tools: toolsOf(req).list.map((t) => (t.name === 'me' ? { ...t, description: named(req, t.description) } : t)) }));
       case 'tools/call': {
         // Another kind's tool is no tool of this token's.
         const tool = typeof params.name === 'string' ? toolsOf(req).byName.get(params.name) : null;

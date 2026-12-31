@@ -58,7 +58,7 @@ async function startServer(dataDir, env = {}) {
   if (!env.BASE_DOMAIN) plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these checks always started
   const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, ...LIVEKIT, ...env },
+    env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, AGENTS_PER_PERSON: '100', AGENTS_MADE_PER_HOUR: '100', ...LIVEKIT, ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const server = { child, out: '', port: 0, dataDir };
@@ -222,8 +222,10 @@ try {
   ok(await call(server, 'POST', '/api/users', { cookie: admin, body: { login: 'olga', displayName: 'Olga', password: 'olga-password-1', role: 'owner' } }), 'an owner', 201);
   const mia = (await call(server, 'POST', '/api/users', { cookie: admin, body: { login: 'mia', displayName: 'Mia', password: 'mia-password-1', role: 'member' } })).json.user;
   const max = (await call(server, 'POST', '/api/users', { cookie: admin, body: { login: 'max', displayName: 'Max', password: 'max-password-1', role: 'member' } })).json.user;
-  const S1 = (await call(server, 'POST', '/api/spaces', { cookie: admin, body: { name: 'Camp', members: [mia.key, max.key] } })).json.space.id;
-  const S2 = (await call(server, 'POST', '/api/spaces', { cookie: admin, body: { name: 'Elsewhere', members: [mia.key] } })).json.space.id;
+  // The owner and the admin are in both: a person ticks only spaces they are in.
+  const them = (await call(server, 'GET', '/api/users', { cookie: admin })).json.users.filter((u) => ['admin', 'olga'].includes(u.login)).map((u) => u.key);
+  const S1 = (await call(server, 'POST', '/api/spaces', { cookie: admin, body: { name: 'Camp', members: [...them, mia.key, max.key] } })).json.space.id;
+  const S2 = (await call(server, 'POST', '/api/spaces', { cookie: admin, body: { name: 'Elsewhere', members: [...them, mia.key] } })).json.space.id;
   // Max moderates Camp.
   ok(await call(server, 'PATCH', `/api/users/${max.key}/spaces/${S1}`, { cookie: admin, body: { permissions: { moderator: true } } }), 'Max moderates Camp');
   const olga = await signIn(server, 'olga', 'olga-password-1');
@@ -404,16 +406,16 @@ try {
     const { requestId } = await startSignIn(server, client);
     const out = await call(server, 'GET', `/api/oauth/requests/${requestId}`);
     assert.equal(out.status, 401, 'signed out');
-    for (const [cookie, who] of [[miaC, 'a member'], [maxC, 'a moderator']]) {
+    // Any person may allow, for themselves (plan-agent-owners.md, decision 7): their own spaces, and 90 days at most.
+    for (const [cookie, who, theirs] of [[miaC, 'a member', [S1, S2]], [maxC, 'a moderator', [S1]]]) {
       const v = await call(server, 'GET', `/api/oauth/requests/${requestId}`, { cookie });
       ok(v, who);
-      assert.equal(v.json.mayApprove, false, who);
-      assert.equal(v.json.form, undefined, `${who}: nothing to approve`);
-      assert.equal(v.json.agents, undefined);
-      const r = await call(server, 'POST', `/api/oauth/requests/${requestId}/allow`, { cookie, body: { form: 'x', agent: 'new', spaces: [] } });
-      assert.equal(r.status, 403, who);
-      assert.equal(r.json.error, `Only an owner can connect an app to ${envName}.`, who);
-      assert.equal((await call(server, 'POST', `/api/oauth/requests/${requestId}/deny`, { cookie, body: { form: 'x' } })).status, 403, `${who} can't deny either`);
+      assert.equal(v.json.mayApprove, true, who);
+      assert.equal(typeof v.json.form, 'string', who);
+      assert.deepEqual(v.json.kinds, ['agent'], who);
+      assert.deepEqual(v.json.agents, [], `${who}: no one else's agent`);
+      assert.deepEqual(v.json.spaces.map((s) => s.id).sort(), [...theirs].sort(), `${who}: the spaces they are in`);
+      assert.deepEqual(v.json.lifetimes, ['30d', '60d', '90d'], who);
     }
     for (const [cookie, who] of [[admin, 'the admin'], [olga, 'an owner']]) {
       const v = await call(server, 'GET', `/api/oauth/requests/${requestId}`, { cookie });
@@ -494,7 +496,7 @@ try {
     assert.match(t.json.refresh_token, /^ort_[A-Za-z0-9_-]{43}$/);
     assert.equal(t.json.scope, 'agent offline_access', 'offline_access echoed');
     const me = toolJson(await tool(server, 'me', {}, { token: t.json.access_token }));
-    assert.equal(me.agent.name, 'Planner bot');
+    assert.equal(me.agent.name, "Planner bot (Olga's agent)");
     assert.deepEqual(me.spaces, [{ id: S1, name: 'Camp' }], 'the ticked space');
     assert.ok(Date.parse(me.expiresAt) > Date.now() + 89 * 86400000, 'the connection\'s chosen life');
     toolJson(await tool(server, 'read_chat', { space: S1 }, { token: t.json.access_token }));
@@ -582,7 +584,7 @@ try {
   // Allowing an app into a space closed for set up (check-closed-space.mjs) makes the agent one of its members, once, and no
   // more: it is kept out of it, as a member is, until the space is reopened.
   await test('allowed into a space closed for set up: a member of it, kept out of it until it reopens', async () => {
-    const shut = (await call(server, 'POST', '/api/spaces', { cookie: admin, body: { name: 'Shut', members: [mia.key] } })).json.space.id;
+    const shut = (await call(server, 'POST', '/api/spaces', { cookie: admin, body: { name: 'Shut', members: [...them, mia.key] } })).json.space.id;
     ok(await call(server, 'PATCH', `/api/spaces/${shut}`, { cookie: admin, body: { closed: true } }), 'closed');
     const c = await connect(server, admin, { agent: 'new', name: 'Shut out', spaces: [shut] });
     const me = toolJson(await tool(server, 'me', {}, { token: c.tokens.access_token }));
@@ -632,7 +634,7 @@ try {
     const client = await newClient(server);
     const { requestId, pk } = await startSignIn(server, client);
     const v = (await call(server, 'GET', `/api/oauth/requests/${requestId}`, { cookie: admin })).json;
-    assert.deepEqual(v.agents.find((a) => a.key === agent.key), { key: agent.key, name: 'Both', kind: 'agent', hasToken: true, connected: false });
+    assert.deepEqual(v.agents.find((a) => a.key === agent.key), { key: agent.key, name: 'Both', label: "Both (admin's agent)", kind: 'agent', hasToken: true, connected: false });
     const bad = await call(server, 'POST', `/api/oauth/requests/${requestId}/allow`, { cookie: admin, body: { form: v.form, agent: agent.key, name: 'Renamed', spaces: [] } });
     assert.equal(bad.status, 400, 'an existing agent keeps its name');
     const nobody = await call(server, 'POST', `/api/oauth/requests/${requestId}/allow`, { cookie: admin, body: { form: v.form, agent: 'zzzz9999', spaces: [] } });

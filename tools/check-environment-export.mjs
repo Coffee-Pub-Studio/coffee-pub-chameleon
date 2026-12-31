@@ -61,7 +61,7 @@ function seededApp(secrets = strong) {
     users: [
       {
         key: 'ownerkey', login: 'owner', displayName: 'Owner', role: 'owner', passwordHash: `scrypt$${hex(16)}`, linkToken: token(24), mfa,
-        images: { profile: 'profile.png' }, player: {}, callPrefs: { gain: 120 }, themeMode: 'light', theme: 'strong-coffee', colorGrid: [{ color: '#d62828', opacity: 100 }], colorRecent: [{ color: '#d62828', opacity: 100 }], createdAt: '2026-01-01T00:00:00.000Z',
+        images: { profile: 'profile.png' }, player: {}, callPrefs: { gain: 120 }, agentLimits: { reads: { perDay: 500 } }, themeMode: 'light', theme: 'strong-coffee', colorGrid: [{ color: '#d62828', opacity: 100 }], colorRecent: [{ color: '#d62828', opacity: 100 }], createdAt: '2026-01-01T00:00:00.000Z',
         calendarFeed: feed(),
         externalCalendars: [{ id: 'cal1', name: 'Work', url: `aesgcm$${hex(24)}`, readAt: null, error: null }],
         // What they agreed to (server/agreements.js): left out of the copy, so everyone is asked again after a restore of it.
@@ -86,13 +86,15 @@ function seededApp(secrets = strong) {
       // `chatPost` left from before the Agent column (plan-agent-matrix.md) is dropped when the record is read.
       // A set-up agent (plan-admin-agent.md): its kind is kept in a copy too.
       { key: 'agentkey', login: 'agent-agentkey', displayName: 'Claude', role: 'member', passwordHash: null, agent: true, kind: 'setup', off: true, limits: { reads: { perMinute: 30 }, writes: { perDay: 100 } }, chatPost: true, createdAt: '2026-01-01T00:00:00.000Z' },
+      // An ordinary agent and the person it belongs to (plan-agent-owners.md): kept, or a restore would drop the agent.
+      { key: 'agentown', login: 'agent-agentown', displayName: 'ChatGPT', role: 'member', passwordHash: null, agent: true, onBehalfOf: 'ownerkey', off: true, offByOwner: true, createdAt: '2026-01-01T00:00:00.000Z' },
     ],
     spaces: [
       { id: 'lobby', name: 'Lobby', members: ['ownerkey'], createdAt: '2026-01-01T00:00:00.000Z' },
       {
         id: 'trip01', name: 'Trip', description: 'A trip', members: ['ownerkey'], createdAt: '2026-01-01T00:00:00.000Z', profile: 'characters',
         link: 'https://example.com/', linkIcon: 'link', guestToken: token(20), allowGuests: true, entry: 'accounts', requestAccess: true, closed: true, welcomeNote: { text: 'Welcome to the **space**.', updatedAt: '2026-01-03T00:00:00.000Z', by: 'ownerkey' }, welcomeShow: 'every', welcomeEvery: 7, defaultLayout: 'lay01', tabsFrom: '0123456789abcdef', tabs: { order: ['conference', 'workspace', 'calendar', 'maps', 'whiteboard', 'documents'], hide: ['maps'] },
-        aiOff: true, template: 'games', aiSees: { chat: true }, publishCalendar: false, guestsSeeHidden: true, call: { position: 'left' }, phases: { main: { start: '2026-02-01', end: '2026-02-05' } }, phaseDone: { main: true }, phaseSet: { measure: 'goals', phases: [{ id: 'main', label: 'Main', main: true, color: '#1e5fd0' }] }, phasesOff: true, phasesGone: [{ id: 'old', label: 'Old' }],
+        aiOff: true, agentsOff: true, template: 'games', aiSees: { chat: true }, publishCalendar: false, guestsSeeHidden: true, call: { position: 'left' }, phases: { main: { start: '2026-02-01', end: '2026-02-05' } }, phaseDone: { main: true }, phaseSet: { measure: 'goals', phases: [{ id: 'main', label: 'Main', main: true, color: '#1e5fd0' }] }, phasesOff: true, phasesGone: [{ id: 'old', label: 'Old' }],
         budget: { amount: 1200, currency: 'EUR' }, starterDone: true, tone: '#00796b', opensOn: 'conference', madeBy: 'agentkey', // the set-up agent's mark (plan-admin-agent.md)
       },
     ],
@@ -176,9 +178,11 @@ test('the copy carries only allowed fields, keeps each of them as it is, and non
   assert.ok(data.users[0].passwordHash && data.secrets.session && data.spaces[1].guestToken);
   // A restore of the copy reads back every person and space as they were, less what was left out.
   const back = loadStore(copy).store.data;
-  assert.deepEqual(back.users.map((u) => [u.key, u.login, u.role, u.themeMode, u.passwordHash, u.linkToken, u.mfa]), [['ownerkey', 'owner', 'owner', 'light', null, null, null], ['bosskey1', 'boss', 'admin', undefined, null, null, null], ['newowner', 'newowner', 'owner', undefined, null, null, null], ['demoper1', 'mia', 'member', undefined, null, null, null], ['agentkey', 'agent-agentkey', 'member', undefined, null, null, null]]);
+  assert.deepEqual(back.users.map((u) => [u.key, u.login, u.role, u.themeMode, u.passwordHash, u.linkToken, u.mfa]), [['ownerkey', 'owner', 'owner', 'light', null, null, null], ['bosskey1', 'boss', 'admin', undefined, null, null, null], ['newowner', 'newowner', 'owner', undefined, null, null, null], ['demoper1', 'mia', 'member', undefined, null, null, null], ['agentkey', 'agent-agentkey', 'member', undefined, null, null, null], ['agentown', 'agent-agentown', 'member', undefined, null, null, null]]);
   assert.equal(back.users.find((u) => u.key === 'demoper1').demo, true, 'a demo person stays marked in the copy');
   assert.deepEqual(['agent', 'kind', 'off', 'chatPost'].map((f) => back.users.find((u) => u.key === 'agentkey')[f]), [true, 'setup', true, undefined], 'an agent stays an agent of its kind and turned off in the copy, with no chatPost');
+  assert.deepEqual([back.users.find((u) => u.key === 'agentown').agent, back.users.find((u) => u.key === 'agentown').onBehalfOf], [true, 'ownerkey'], 'an ordinary agent stays its person\'s in the copy');
+  assert.deepEqual([back.users.find((u) => u.key === 'agentown').offByOwner, back.users[0].agentLimits], [true, { reads: { perDay: 500 } }], 'an owner\'s Off and the limits too');
   assert.equal(back.spaces.find((x) => x.id === 'trip01').madeBy, 'agentkey', 'the set-up agent\'s mark survives a copy');
   assert.ok(copy.users.every((u) => !('chatPost' in u)), 'no chatPost in the copy');
   assert.deepEqual(copy.settings.roles, { member: { chat: false }, agent: { chat: true, agentMembers: false }, setup: { agentMakeSpaces: true } }, 'the agent columns are in the copy');
@@ -295,7 +299,7 @@ test("a restore turns every admin that is not the host admin's stand-in into an 
     src.users.push({ key: 'madeadm1', login: 'madeadmin', displayName: 'Made', role: 'admin', createdAt: '2026-01-01T00:00:00.000Z' });
     const [[, out]] = ex.restoreEntries([[file, Buffer.from(JSON.stringify(src))]]);
     const back = loadStore(JSON.parse(out.toString('utf8'))).store;
-    assert.deepEqual(back.data.users.map((u) => [u.login, u.role, u.hostAdmin]), [['owner', 'owner', false], ['boss', 'admin', true], ['newowner', 'owner', false], ['mia', 'member', false], ['agent-agentkey', 'member', false], ['madeadmin', 'owner', false]], file);
+    assert.deepEqual(back.data.users.map((u) => [u.login, u.role, u.hostAdmin]), [['owner', 'owner', false], ['boss', 'admin', true], ['newowner', 'owner', false], ['mia', 'member', false], ['agent-agentkey', 'member', false], ['agent-agentown', 'member', false], ['madeadmin', 'owner', false]], file);
     assert.deepEqual(back.serverAdmins(), [], `${file}: no admin but the stand-in`);
   }
 });

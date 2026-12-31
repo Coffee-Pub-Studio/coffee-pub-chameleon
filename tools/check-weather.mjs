@@ -799,7 +799,7 @@ await live('the route: a trip, its places and the settings', async () => {
     ok(await call('PATCH', `/api/spaces/${id}`, { token: S.admin, body: { members, entry: 'guests' } }), `${name} takes its members`);
     return id;
   };
-  S.trip = await make('Portugal', [keys.mia, keys.lena, agent.key]);
+  S.trip = await make('Portugal', [keys.mia, keys.lena, agent.key, agent.onBehalfOf.key]);
   S.other = await make('Elsewhere', [keys.otto]);
   for (const who of ['mia', 'otto', 'lena']) S[who] = ok(await call('POST', '/api/login', { body: { login: who, password: 'memberpass1234' } }), `${who} signs in`).json.token;
   // The trip: its main place is "Lisbon"; day 1 has two stops at saved places (the earlier one in Porto), day 2 a stop with

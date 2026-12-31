@@ -72,7 +72,7 @@ async function startServer(dataDir, env = {}) {
   if (!env.BASE_DOMAIN) plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these checks always started
   const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, ...LIVEKIT, ...env },
+    env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, AGENTS_PER_PERSON: '100', AGENTS_MADE_PER_HOUR: '100', ...LIVEKIT, ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const server = { child, out: '', port: 0 };
@@ -168,13 +168,22 @@ try {
   ok(await call(server, 'POST', '/api/modules', { cookie: admin, raw: buildModule(UPLOAD_FIXTURE).zip, headers: { 'content-type': 'application/zip' } }), 'an uploaded module with server actions installs', 201);
   ok(await call(server, 'PATCH', '/api/modules/fixture-upload', { cookie: admin, body: { enabled: true } }), 'and is on');
   const mia = (await call(server, 'POST', '/api/users', { cookie: admin, body: { login: 'mia', displayName: 'Mia', password: 'mia-password-1', role: 'member' } })).json.user;
+  // Each agent is an owner's of its own (`cookie`): a person's agents share their limits. The first is the admin's.
+  let people = 0;
   const makeAgent = async (name, spaces) => {
-    const agent = (await call(server, 'POST', '/api/users', { cookie: admin, body: { agent: true, displayName: name } })).json.user;
+    let cookie = admin;
+    if (people > 0) {
+      const login = `person${people}`;
+      ok(await call(server, 'POST', '/api/users', { cookie: admin, body: { login, password: `${login}-password-1`, role: 'owner' } }), login, 201);
+      cookie = await signIn(server, login, `${login}-password-1`);
+    }
+    people += 1;
+    const agent = (await call(server, 'POST', '/api/users', { cookie, body: { agent: true, displayName: name } })).json.user;
     for (const id of spaces) {
       const sp = (await call(server, 'GET', `/api/spaces/${id}`, { cookie: admin })).json.space;
-      ok(await call(server, 'PATCH', `/api/spaces/${id}`, { cookie: admin, body: { members: [...sp.members, agent.key] } }), `${name} joins`);
+      ok(await call(server, 'PATCH', `/api/spaces/${id}`, { cookie: admin, body: { members: [...sp.members, agent.onBehalfOf.key, agent.key] } }), `${name} joins`);
     }
-    const token = (await call(server, 'POST', `/api/users/${agent.key}/token`, { cookie: admin })).json.token;
+    const token = (await call(server, 'POST', `/api/users/${agent.key}/token`, { cookie })).json.token;
     return { key: agent.key, token };
   };
   const S1 = (await call(server, 'POST', '/api/spaces', { cookie: admin, body: { name: 'Camp', members: [mia.key] } })).json.space.id;
@@ -258,7 +267,7 @@ try {
     assert.deepEqual(out.json, direct.json);
     assert.deepEqual(Object.keys(out.json), ['members']);
     for (const m of out.json.members) assert.deepEqual(Object.keys(m).sort(), ['key', 'name']);
-    assert.ok(out.json.members.some((m) => m.key === A.key && m.name === 'Claude (agent)'), 'the agent as Name (agent)');
+    assert.ok(out.json.members.some((m) => m.key === A.key && m.name === "Claude (admin's agent)"), 'the agent with its person');
     assert.ok(out.json.members.some((m) => m.key === mia.key && m.name === 'Mia'), 'a person');
     const after = await used();
     assert.equal(after.reads.usedToday, before.reads.usedToday + 3, 'the tool read, the direct read and the me');
@@ -710,7 +719,7 @@ try {
       assert.deepEqual(tools.find((t) => t.name === 'ask_owner').inputSchema.properties.ask.enum, ['add', 'remove', 'moderator']);
       const init = await rpc(server, 'initialize', { protocolVersion: '2025-06-18' }, S.T);
       assert.match(init.json.result.instructions, /^You are a set-up agent/);
-      assert.match((await rpc(server, 'initialize', { protocolVersion: '2025-06-18' }, O.T)).json.result.instructions, /^You are an agent/);
+      assert.match((await rpc(server, 'initialize', { protocolVersion: '2025-06-18' }, O.T)).json.result.instructions, /^You act for admin\./);
       const theirTools = (await rpc(server, 'tools/list', {}, O.T)).json.result.tools.map((t) => t.name);
       assert.deepEqual(theirTools, TOOL_NAMES, 'the ordinary agent\'s tools are unchanged');
       for (const name of SETUP_TOOL_NAMES.filter((x) => x !== 'me' && x !== 'ask_status')) assert.ok(!theirTools.includes(name), `the ordinary agent is not listed ${name}`); // ask_status is both kinds'

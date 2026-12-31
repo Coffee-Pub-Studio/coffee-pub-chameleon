@@ -250,7 +250,7 @@ await test('a restarted server keeps it; an aside is 403; a bad stored list is c
   assert.deepEqual(store.users.find((u) => u.login === 'ben').pinnedSpaces, [ids[0], 'lobby', 'aaaa'], 'a repeat, a bad id, a number and anything past three are dropped');
   assert.equal('pinnedSpaces' in store.sanitizeUser({ key: 'key1abc', login: 'x', pinnedSpaces: [] }), false);
   assert.equal('pinnedSpaces' in store.sanitizeUser({ key: 'key1abc', login: 'x', pinnedSpaces: 'abc' }), false);
-  assert.equal('pinnedSpaces' in store.sanitizeUser({ key: 'key1abc', login: 'x', agent: true, pinnedSpaces: ['aaaa'] }), false, 'never on an agent');
+  assert.equal('pinnedSpaces' in store.sanitizeUser({ key: 'key1abc', login: 'x', agent: true, onBehalfOf: 'key2abc', pinnedSpaces: ['aaaa'] }), false, 'never on an agent');
   assert.throws(() => store.setPinnedSpaces('nope', []), /no such user/);
 });
 
