@@ -47,8 +47,6 @@ const make = (doc, tag, cls, text) => {
 const button = (doc, cls, label) => { const b = make(doc, 'button', cls, label); b.type = 'button'; return b; };
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const timeZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined; } catch { return undefined; } };
-// The agent's name with its mark, as the lists name it.
-const agentWords = (ask) => `${(ask.agent && ask.agent.name) || 'An agent'} (agent)`;
 
 // What goes with a delete, one line each with its icon, for the dialog's list. Only what the server gave (a person who may not
 // read the module gets none of it).
@@ -91,7 +89,7 @@ export function approvalDialog(ask, { word = brandWord, run, doc = document } = 
     head.append(title, close);
     const body = make(doc, 'div', 'sdk-dialog-body');
     body.id = `${id}-d`;
-    body.append(make(doc, 'p', '', `${agentWords(ask)} asks to delete it. Nothing is deleted until you say so.`));
+    body.append(make(doc, 'p', '', `${String(ask.text || '')} Nothing is deleted until you say so.`));
     const lines = approvalLines(ask, word);
     if (lines.length) {
       const ul = make(doc, 'ul', 'sdk-confirm-effects');
@@ -106,7 +104,7 @@ export function approvalDialog(ask, { word = brandWord, run, doc = document } = 
     }
     if (ask.reason) {
       const said = make(doc, 'figure', 'agent-approve-said');
-      said.append(make(doc, 'figcaption', '', `${agentWords(ask)} says:`), make(doc, 'blockquote', '', String(ask.reason)));
+      said.append(make(doc, 'figcaption', '', 'Why, in its own words:'), make(doc, 'blockquote', '', String(ask.reason)));
       body.append(said);
     }
     body.append(make(doc, 'p', '', 'You can undo it for 7 days.'));

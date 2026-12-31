@@ -16,7 +16,8 @@ import { fileText } from '/file-text.js';
 import { rowTabs } from '/page-tabs.js';
 import { createSettingsPlace, writePreview, moreHtml } from '/settings-place.js';
 import { previewWelcome } from '/welcome-note.js';
-import { mountAgentPage, agentName, wayInStatus } from '/agent-page.js';
+import { mountAgentPage, wayInStatus } from '/agent-page.js';
+import { agentName } from '/agent-name.js';
 import { drawMadeMark } from '/made-mark.js';
 import { moduleConfigMarkup, drawModuleConfig, drawPlaceSwitches } from '/module-config.js';
 import { nav } from '/nav-bar.js';
@@ -37,7 +38,7 @@ let streamShown = false;
 let environment = { hosted: false, owner: false, hostAdmin: false, slug: '', name: '' };
 const hostOnlyHidden = () => environment.hosted && !environment.hostAdmin;
 let users = [];
-let feeds = new Map(); // who has a calendar feed: key -> { on, made, readAt } (loadFeeds)
+let feeds = new Map(); // who has a calendar feed: key -> { on, made, readAt } (loadOwnList)
 
 // The template this environment reads (GET /api/settings' `template`: { id, name, appliedAt, skipped, ... }), and the words and
 // home icon an owner set over it before templates changed (`ownWords`, `ownHomeIcon`, kept until the owner resets them).
@@ -279,7 +280,7 @@ function onSection(id) {
   const hash = sectionHash(id);
   if (location.hash !== `#${hash}`) history.replaceState(null, '', `#${hash}`);
   // Who has a calendar feed changes on their own Profile, so Users asks again each time it opens.
-  if (id === 'users' && users.length) loadFeeds().then(renderUsers);
+  if (id === 'users' && users.length) loadOwnList().then(renderUsers);
   if (want.scrollTo) {
     requestAnimationFrame(() => {
       const at = want.scrollTo();
@@ -378,7 +379,7 @@ function showLog() {
       api,
       url: '/api/server-log',
       word,
-      whoName: (key) => (users.find((u) => u.key === key) || {}).displayName || '', // the role is said under it
+      whoName: (key) => { const u = users.find((x) => x.key === key); return !u ? '' : u.agent === true ? agentName(u) : u.displayName || ''; }, // the role is said under it
       product: productName(),
       version: (document.querySelector('[data-brand="version"]') || {}).textContent || '',
       menu: (trigger, items) => openHostMenu(trigger, items),
@@ -455,7 +456,7 @@ function showAgent() {
 // any of a user's own settings actually get edited (see profile.js).
 function fill(card, user) {
   card.dataset.key = user.key;
-  // An agent (plan-agent-access.md): "(agent)" after its name, no sign-in, personal link, two-step or feed to show, and its row
+  // An agent (plan-agent-access.md): whose agent it is after its name (agent-name.js), no sign-in, personal link, two-step or feed to show, and its row
   // opens its own page (agent-page.js) instead of a profile.
   const agent = user.agent === true;
   card.querySelector('[data-name]').textContent = agent ? agentName(user) : user.displayName;
@@ -525,7 +526,7 @@ function wire(card) {
     } else if (action === 'link') {
       // Their personal link (POST /api/users/:key/link, the same one their profile's Regenerate makes), shown on the row to copy.
       const row = card.querySelector('[data-link-row]');
-      if (!await confirmDialog({ title: `Make a new link for ${user.displayName}?`, message: 'Any link they had stops working, and they are signed out everywhere.', action: 'New link', kind: 'destructive' })) return;
+      if (!await confirmDialog({ title: `Make a new link for ${user.displayName}?`, message: 'Any link they had stops working, and they are signed out everywhere. Their agents are disconnected too.', action: 'New link', kind: 'destructive' })) return;
       row.hidden = true;
       card.querySelector('[data-link]').textContent = '';
       api('POST', `/api/users/${encodeURIComponent(user.key)}/link`)
@@ -570,19 +571,24 @@ async function refreshLive() {
   }
 }
 
-// Who has a calendar feed (feeds, above): /api/status leaves it out (the access key reads that), so it comes from the
-// owners' own list of users.
-async function loadFeeds() {
+// Who has a calendar feed (feeds, above), and which agent is whose (an agent's `onBehalfOf`, a person's `agents`): /api/status
+// leaves them out (the access key reads that), so they come from the owners' own list of users.
+let ties = new Map(); // account key -> { onBehalfOf } or { agents }
+const withTies = (list) => list.map((u) => ({ ...u, ...ties.get(u.key) }));
+async function loadOwnList() {
   try {
-    feeds = new Map((await api('GET', '/api/users')).users.filter((u) => u.calendarFeed?.on).map((u) => [u.key, u.calendarFeed]));
+    const own = (await api('GET', '/api/users')).users;
+    feeds = new Map(own.filter((u) => u.calendarFeed?.on).map((u) => [u.key, u.calendarFeed]));
+    ties = new Map(own.map((u) => [u.key, { ...(u.onBehalfOf ? { onBehalfOf: u.onBehalfOf } : {}), ...(u.agents ? { agents: u.agents } : {}) }]));
+    users = withTies(users);
   } catch {
     // keeps what it knew
   }
 }
 
 async function loadUsers() {
-  const [status] = await Promise.all([api('GET', '/api/status'), loadFeeds()]);
-  users = status.users;
+  const [status] = await Promise.all([api('GET', '/api/status'), loadOwnList()]);
+  users = withTies(status.users);
   spaces = status.spaces || spaces;
   renderUsers();
 }
@@ -1935,9 +1941,9 @@ const activityWhen = (at) => {
 };
 // Something the server refused or slowed shows as a warning (no colour alone: a small icon too).
 const activityLevel = (what) => (/slowed|too many|over the limit|refused|denied|failed|error/i.test(what || '') ? 'warn' : 'info');
-// Who a line names, drawn from the fields as text: the asker (an agent's name without the server's " (agent)", then the agent mark,
-// only when askerAgent is true) and, when another page carried it out, ", carried out by <name>'s page". byName is only for a line
-// that has no askerName.
+// Who a line names, drawn from the fields as text: the asker (an agent's comes with whose it is, "Claude (Thomas's agent)", in the
+// server's words, so it takes no mark of its own) and, when another page carried it out, ", carried out by <name>'s page". byName is
+// only for a line that has no askerName.
 function activityBy(a) {
   const box = document.createElement('span');
   box.className = 'sdk-card-sub activity-by';
@@ -1946,15 +1952,7 @@ function activityBy(a) {
     if (a.byName) box.textContent = ` by ${a.byName}`;
     return box;
   }
-  const agent = a.askerAgent === true;
-  box.append(' by ', document.createTextNode(agent ? asker.replace(/ \(agent\)$/, '') : asker));
-  if (agent) {
-    const mark = document.createElement('span');
-    mark.className = 'sdk-status activity-agent';
-    mark.textContent = 'agent';
-    box.append(' ', mark);
-  }
-  if (a.carrierName) box.append(document.createTextNode(`, carried out by ${a.carrierName}'s page`));
+  box.textContent = ` by ${asker}${a.carrierName ? `, carried out by ${a.carrierName}'s page` : ''}`;
   return box;
 }
 let activityKey = '';

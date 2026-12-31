@@ -2,11 +2,11 @@
 /*
  * check-agent-chat-page.mjs -- an agent's post in Chat, as the page draws it (documentation/plans/plan-agent-access.md, step 5,
  * page half), live in headless Chromium against a throwaway server (AGENT_TOKENS=true):
- *   - a message the server marks `agent: true` shows the account's name and an "agent" mark (the history, and the live event);
+ *   - a message the server marks `agent: true` shows the account's name and a mark saying whose agent it is ("admin's agent") (the history, and the live event);
  *   - a person named like the agent shows no mark; a message whose `agent` is the string 'true' (a history reply rewritten in the
  *     browser: the server never sends one) shows none, so the page tests `=== true` and nothing else;
  *   - script-looking text is drawn as text (no element, nothing runs);
- *   - the mark is a word ("agent") a screen reader reads, not only a colour;
+ *   - the mark is words ("admin's agent") a screen reader reads, not only a colour;
  *   - at 390 wide Chat does not scroll the page sideways.
  * `--shots=<dir>`: also writes pictures (Chat with an agent message, 1280 and 390, dark and light).
  * Run it under the browser lock: flock /tmp/browser-checks.lock node tools/check-agent-chat-page.mjs
@@ -111,7 +111,7 @@ async function main() {
       const tab = await open(size, 'dark');
       const list = await rows(tab);
       const a = byText(list, 'Pack the tent');
-      expect(a && a.name === 'Claude' && a.marks.length === 1 && a.marks[0] === 'agent', `${size}: the agent's message (history) shows ${JSON.stringify(a)}, not "Claude" with one "agent" mark`);
+      expect(a && a.name === 'Claude' && a.marks.length === 1 && a.marks[0] === "admin's agent", `${size}: the agent's message (history) shows ${JSON.stringify(a)}, not "Claude" with one "admin's agent" mark`);
       expect(a && !a.own, `${size}: an agent named like the person is drawn as the person's own message`);
       const h = byText(list, 'window.__pwn');
       expect(h && h.marks.length === 1 && h.markup === 0, `${size}: the script-looking text is not drawn as text (${JSON.stringify(h)})`);
@@ -127,7 +127,7 @@ async function main() {
       await tab.waitFor('#messages .message', 'Live from the person');
       const live = await rows(tab);
       const la = byText(live, 'Live from the agent'); const lp = byText(live, 'Live from the person');
-      expect(la && la.name === 'Claude' && la.marks.join() === 'agent', `${size}: the live agent message shows ${JSON.stringify(la)}`);
+      expect(la && la.name === 'Claude' && la.marks.join() === "admin's agent", `${size}: the live agent message shows ${JSON.stringify(la)}`);
       expect(lp && lp.marks.length === 0, `${size}: the live message of a person named Claude shows a mark`);
       expect(await tab.eval(`document.documentElement.scrollWidth - document.documentElement.clientWidth`) <= 1, `${size}: Chat scrolls sideways`);
       if (SHOTS) {

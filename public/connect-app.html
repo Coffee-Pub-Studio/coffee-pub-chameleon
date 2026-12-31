@@ -26,7 +26,8 @@
     <form id="connect-form" class="connect-form" hidden>
       <label>Connect as<select id="connect-agent"></select></label>
       <p class="hint" id="connect-agent-note" hidden></p>
-      <label id="connect-name-field">Name<input id="connect-name" type="text" maxlength="40" autocomplete="off"></label>
+      <label id="connect-name-field">Name<input id="connect-name" type="text" maxlength="40" autocomplete="off" aria-describedby="connect-shows"></label>
+      <p class="hint" id="connect-shows"></p>
       <label id="connect-kind-field" hidden>What it does<select id="connect-kind"></select></label>
       <fieldset class="connect-spaces" id="connect-spaces-field">
         <legend>Works in</legend>

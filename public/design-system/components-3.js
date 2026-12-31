@@ -173,7 +173,7 @@ window.DS_NOT_MOUNTED = window.DS_NOT_MOUNTED || [];
   // ---- Chat ----
   // The markup public/space.js frameMessage writes. `first`: '' or 'top' starts a run (public/chat-list.js sets it); left out, the message
   // carries on the run above it. `open`: the buttons as a tap shows them.
-  const msg = (name, when, body, o = {}) => `<div class="message${o.own ? ' own' : ''}${o.open ? ' is-open' : ''}"${o.first === undefined ? '' : ` data-first="${o.first}"`}${o.tint ? ` data-tint="${o.tint}"` : ''}${o.pic ? ' data-pic' : ''}${o.unsent ? ' data-unsent' : ''}><span class="message-portrait" aria-hidden="true">${o.icon ? fa(o.icon, 'fa-fw') : name.charAt(0)}</span><div class="message-main"><div class="message-head"><span class="message-name">${name}</span>${o.agent ? '<span class="sdk-status message-agent">agent</span>' : ''}${o.command ? `<span class="message-command">${o.command}</span>` : ''}<span class="message-when">${when}</span>${o.shared ? `<span class="message-shared" role="img" aria-label="Shared with everyone">${fa('users', 'fa-fw')}</span>` : ''}</div><div class="message-body text">${body}</div>${o.reactions ? `<div class="message-reactions" role="group" aria-label="Reactions">${o.reactions}</div>` : ''}<div class="message-acts"><span class="message-when">${when}</span><button type="button" class="sdk-icon-btn btn-quiet btn-small" aria-label="Reply">${fa('reply', 'fa-fw')}</button><button type="button" class="sdk-icon-btn btn-quiet btn-small" aria-label="More" aria-haspopup="menu">${fa('ellipsis-vertical', 'fa-fw')}</button></div>${o.unsent ? '<div class="message-unsent"><span class="message-unsent-word">' + fa('circle-exclamation') + '<span>Not sent</span></span><button type="button" class="btn btn-small">' + fa('rotate-right') + '<span>Send again</span></button></div>' : ''}</div></div>`;
+  const msg = (name, when, body, o = {}) => `<div class="message${o.own ? ' own' : ''}${o.open ? ' is-open' : ''}"${o.first === undefined ? '' : ` data-first="${o.first}"`}${o.tint ? ` data-tint="${o.tint}"` : ''}${o.pic ? ' data-pic' : ''}${o.unsent ? ' data-unsent' : ''}><span class="message-portrait" aria-hidden="true">${o.icon ? fa(o.icon, 'fa-fw') : name.charAt(0)}</span><div class="message-main"><div class="message-head"><span class="message-name">${name}</span>${o.agent ? `<span class="sdk-status message-agent">${o.agent}</span>` : ''}${o.command ? `<span class="message-command">${o.command}</span>` : ''}<span class="message-when">${when}</span>${o.shared ? `<span class="message-shared" role="img" aria-label="Shared with everyone">${fa('users', 'fa-fw')}</span>` : ''}</div><div class="message-body text">${body}</div>${o.reactions ? `<div class="message-reactions" role="group" aria-label="Reactions">${o.reactions}</div>` : ''}<div class="message-acts"><span class="message-when">${when}</span><button type="button" class="sdk-icon-btn btn-quiet btn-small" aria-label="Reply">${fa('reply', 'fa-fw')}</button><button type="button" class="sdk-icon-btn btn-quiet btn-small" aria-label="More" aria-haspopup="menu">${fa('ellipsis-vertical', 'fa-fw')}</button></div>${o.unsent ? '<div class="message-unsent"><span class="message-unsent-word">' + fa('circle-exclamation') + '<span>Not sent</span></span><button type="button" class="btn btn-small">' + fa('rotate-right') + '<span>Send again</span></button></div>' : ''}</div></div>`;
   // A reaction chip under a message (frameMessage's paintReactionsOn): a button you can press (yours pressed), or a plain tag where reacting is not allowed.
   const chipR = (glyph, label, n, pressed, plain) => plain
     ? `<span class="sdk-chip-tag" tabindex="0" role="img" aria-label="${label}, ${n}" data-tip="${label}: Ana and Ben"><span class="sdk-chip-glyph" aria-hidden="true">${glyph}</span><span class="sdk-badge" aria-hidden="true">${n}</span></span>`
@@ -188,7 +188,7 @@ window.DS_NOT_MOUNTED = window.DS_NOT_MOUNTED || [];
     msg('Mia', '6:06 PM', '<p>Two seats by the <a href="#">window</a>.</p>', { own: true }),
     line('Today'),
     msg('Ben', '7:52 AM', '<blockquote><b>Ana</b>The early one is cheaper.</blockquote><p>I am in.</p>', { first: 'top' }),
-    msg('Claude', '8:20 AM', '<p>I put the train on the Itinerary for Friday.</p>', { agent: true, first: '' }),
+    msg('Claude', '8:20 AM', '<p>I put the train on the Itinerary for Friday.</p>', { agent: 'Ana\'s agent', first: '' }),
     line('You opened Chat'),
     msg('AI, for Ana', '8:40 AM', '<p class="message-quote">Which train is fastest?</p><p>The 9:00 Alfa Pendular takes 2 h 49 min.</p>', { tint: 'gold', icon: 'robot', shared: true, first: 'top' }),
   ];
@@ -239,7 +239,7 @@ window.DS_NOT_MOUNTED = window.DS_NOT_MOUNTED || [];
     none: '<span>Not started</span>',
   };
   const sgRows = {
-    wait: sgOpen('Alcohol and the law', sgAbout('clone', '3 flash cards, made by Claude (agent)', sgState.wait)),
+    wait: sgOpen('Alcohol and the law', sgAbout('clone', '3 flash cards, made by Claude (Ana\'s agent)', sgState.wait)),
     deck: sgOpen('Signs and signals', sgAbout('clone', '6 flash cards', sgState.part)),
     done: sgOpen('Right of way', sgAbout('clone', '12 flash cards', sgState.done)),
     test: sgOpen('Practice test 1', sgAbout('list-check', '5 questions', sgState.none)),
@@ -305,7 +305,7 @@ window.DS_NOT_MOUNTED = window.DS_NOT_MOUNTED || [];
     ['Market stall layout', '14 blocks', 'Mia', 'today, 9:40 AM', wbPics.plain, wbTag('stall', 'teal') + wbTag('plan')],
     ['Rain plan', '6 blocks', 'Sam', 'Dec 28, 4:15 PM', wbPics.teal, wbTag('rain-plan', 'gold')],
     ['Night walk', '9 blocks', 'Mia', 'Dec 21, 8:02 PM', wbPics.dark, ''],
-    ['Ideas', 'No blocks', 'Claude (agent)', 'Dec 12, 11:30 AM', wbPics.empty, ''],
+    ['Ideas', 'No blocks', 'Claude (Ana\'s agent)', 'Dec 12, 11:30 AM', wbPics.empty, ''],
   ];
   const wbRow = (b, end = '') => `<li class="sdk-object sdk-row"><div class="sdk-row-main"><button type="button" class="sdk-open"><span class="sdk-row-title">${b[0]}</span></button><div class="sdk-object-body">${wbMeta(b[1], b[2], b[3])}${b[5] ? wbChips(b[5]) : ''}</div></div><div class="sdk-object-end">${end}</div>${olMore(b[0])}</li>`;
   const wbDeadRow = (name, left) => `<li class="sdk-object sdk-row"><div class="sdk-row-main"><span class="sdk-row-title">${name}</span><div class="sdk-object-body"><span>Deleted, ${left}</span></div></div><div class="sdk-object-end"><button type="button" class="btn btn-small">Restore</button></div></li>`;

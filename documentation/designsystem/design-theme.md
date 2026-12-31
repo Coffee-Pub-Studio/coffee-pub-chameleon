@@ -451,6 +451,7 @@ A view or filter switch (**Month | Week | Day | Agenda**, **Open | Done | All**,
 Chat is laid out as **Page** (Thomas, 2026-12-28): option B of the three on `public/design-system/options-chat-layout.html`, which stays as the record of what was chosen from. The rules are the Chat block of `public/sdk/system.css`; `frameMessage` in `public/space.js` draws a message, and `public/chat-list.js` finds the runs and the days. The Design System shows it under Content, "Chat messages".
 
 - **Sides.** Your own messages are on the right in a quiet bubble (`--surface-chat-own`, 28% of the wash ink over the window; `--radius-large`), with no name or face drawn; the name stays for a screen reader. Everyone else's are on the left, plain words on the page with a face, a name and a time.
+- **Agents.** An agent's message has a status chip after its name that says whose agent it is (**Thomas's agent**; `.message-agent`, `agentMark` in `public/agent-name.js`). The name stays as it was when it was posted; the chip follows the person's name now. A long one is cut with an ellipsis.
 - **Runs.** Messages from one person at most 5 minutes apart are joined: the face and the name once, 8px between them, 24px before the next speaker. A command or an AI answer stands alone.
 - **Lines.** A day (**Today**, **Yesterday**, a date) and **You opened Chat** are a small word in the middle, with no rule.
 - **Reply and More** show on hover, on keyboard focus and after a tap, on the message's top edge with its time; each is 44px on a touch screen. Share and Make private are in More.
