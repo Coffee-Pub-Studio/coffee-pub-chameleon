@@ -8,6 +8,7 @@
 import { escapeHtml } from '/brand.js';
 import { moreHtml } from '/settings-place.js';
 import { DEFAULTS, homeDefault, LOCKED } from '/words.js';
+import { iconPicker } from '/icon-picker.js';
 
 const e = escapeHtml;
 const cap = (s) => (s ? s[0].toLocaleUpperCase('en') + s.slice(1) : s);
@@ -37,9 +38,7 @@ export function basicsHtml(t, { editable, icons = null, withName = true }) {
       + `${line('Home Icon', `${iconTag(home || DEFAULT_HOME_ICON)} ${home ? e(home) : 'The usual icon'}`)}${line('Default Profile Image', e(profileLabel(profile)))}</dl>`;
   }
   const iconField = icons
-    ? `<div class="tf-icons"><input type="hidden" data-tf="home" value="${e(home)}"><div class="icon-grid" role="group" aria-label="Home Icon">`
-      + `<button type="button" data-tf-icon="" aria-label="The usual icon" data-tip="The usual icon">${iconTag(DEFAULT_HOME_ICON)}</button>`
-      + `${icons.map((i) => `<button type="button" data-tf-icon="${e(i.id)}" aria-label="${e(i.label || i.id)}" data-tip="${e(i.label || i.id)}"><i class="${e(i.classes)} fa-fw" aria-hidden="true"></i></button>`).join('')}</div></div>`
+    ? `<div class="tf-icons"><input type="hidden" data-tf="home" value="${e(home)}"><div data-tf-icons></div></div>`
     : `<span class="icon-field"><i class="fa-solid fa-${e(home || DEFAULT_HOME_ICON)} fa-fw" data-tf-preview aria-hidden="true"></i><input type="text" data-tf="home" maxlength="40" value="${e(home)}" placeholder="${DEFAULT_HOME_ICON} (a Font Awesome name)" aria-label="Home Icon, a Font Awesome name" autocapitalize="off" spellcheck="false"></span>`;
   return `<div class="sdk-section">`
     + (withName ? `${field('Template Name', `<input type="text" data-tf="name" maxlength="40" autocomplete="off" value="${e(t ? t.name : '')}">`)}${field('Template Description', `<input type="text" data-tf="description" maxlength="200" autocomplete="off" value="${e(t ? t.description : '')}">`)}` : '')
@@ -102,7 +101,7 @@ export function readLabels(root, { editing = true } = {}) {
 }
 
 // Behaviour of the fields in `root` (call once; the fields can be drawn again inside it): the article's placeholder follows
-// the singular being typed, Home's follows the space plural, the picture grid and the icon preview follow the choice.
+// the singular being typed, Home's follows the space plural, the icon preview follows what is typed (the console's field).
 export function wireFields(root) {
   root.addEventListener('input', (ev) => {
     const row = ev.target.closest('[data-tf-word]');
@@ -119,20 +118,17 @@ export function wireFields(root) {
       if (preview) preview.className = `fa-solid fa-${ev.target.value.trim().replace(/^fa-/, '') || DEFAULT_HOME_ICON} fa-fw`;
     }
   });
-  root.addEventListener('click', (ev) => {
-    const b = ev.target.closest('[data-tf-icon]');
-    if (!b) return;
-    root.querySelector('[data-tf="home"]').value = b.dataset.tfIcon;
-    showChosenIcon(root);
-  });
 }
-// Marks the chosen picture in the grid (after drawing, and after a click).
-export function showChosenIcon(root) {
+// Draws the shared icon picker (/icon-picker.js) into the Home Icon field, after the Basics part is drawn: "The usual icon" first, then
+// Manage's picture list, the chosen one marked, a pick written to the hidden field that readBasics reads.
+export function mountHomeIcons(root, icons) {
   const input = root.querySelector('input[type="hidden"][data-tf="home"]');
-  if (!input) return;
-  for (const b of root.querySelectorAll('[data-tf-icon]')) {
-    const on = b.dataset.tfIcon === input.value;
-    b.classList.toggle('selected', on);
-    b.setAttribute('aria-pressed', String(on));
-  }
+  const host = root.querySelector('[data-tf-icons]');
+  if (!input || !host) return null;
+  return iconPicker(host, {
+    icons: [{ id: '', label: 'The usual icon', icon: DEFAULT_HOME_ICON }, ...icons],
+    value: input.value,
+    label: 'Home Icon',
+    onPick: (e) => { input.value = e.id; },
+  });
 }

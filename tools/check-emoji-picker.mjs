@@ -20,13 +20,15 @@ const failures = [];
 function test(name, fn) { try { fn(); passed += 1; } catch (err) { failures.push(`${name}: ${err.message}`); } }
 
 const src = read('public/emoji-picker.js');
+const shell = read('public/picker-popover.js'); // the popover's shell, shared with the icon picker
+const gridSrc = read('public/picker-grid.js');
 // The two pure rules, run on their own (the file imports absolute paths a node check cannot).
-const take = (name) => {
-  const a = src.indexOf(`export function ${name}(`);
-  const b = src.indexOf('\n}\n', a);
-  return src.slice(a, b + 2).replace('export ', '');
+const take = (name, from = src) => {
+  const a = from.indexOf(`export function ${name}(`);
+  const b = from.indexOf('\n}\n', a);
+  return from.slice(a, b + 2).replace('export ', '');
 };
-const rules = new Function(`const SEARCH_FROM = 30; ${take('filterEmoji')}\n${take('gridStep')}\nreturn { filterEmoji, gridStep };`)();
+const rules = new Function(`const SEARCH_FROM = 30; ${take('filterEmoji')}\n${take('gridStep', gridSrc)}\nreturn { filterEmoji, gridStep };`)();
 
 const LIST = [
   { id: 'up', glyph: 'A', label: 'Thumbs up' }, { id: 'down', glyph: 'B', label: 'Thumbs down' },
@@ -59,11 +61,12 @@ test('the picker draws text, names each emoji by its label and closes on Escape,
   assert.ok(src.includes('b.textContent = e.glyph;'), 'the emoji as text');
   assert.ok(!/innerHTML|insertAdjacentHTML/.test(src), 'no markup anywhere');
   assert.ok(src.includes("b.dataset.tip = name; b.setAttribute('aria-label', name);"), 'the label is its tooltip and its name');
-  assert.ok(src.includes("e.key === 'Escape'") && src.includes('close({ refocus: true })'), 'Escape closes and gives the focus back');
-  assert.ok(src.includes("e.key === 'Tab'"), 'Tab closes');
-  assert.ok(src.includes("addEventListener('pointerdown', onOutside, true)"), 'a press outside closes');
-  assert.ok(src.includes('closeHostMenu();'), 'opening it closes an open menu');
-  assert.ok(src.includes('sheetHistory(view).open'), 'on a phone Back closes it');
+  assert.ok(shell.includes("e.key === 'Escape'") && shell.includes('close({ refocus: true })'), 'Escape closes and gives the focus back');
+  assert.ok(shell.includes("e.key === 'Tab'"), 'Tab closes');
+  assert.ok(shell.includes("addEventListener('pointerdown', onOutside, true)"), 'a press outside closes');
+  assert.ok(shell.includes('closeHostMenu();'), 'opening it closes an open menu');
+  assert.ok(shell.includes('sheetHistory(view).open'), 'on a phone Back closes it');
+  assert.ok(src.includes("import { openPickerPopover, closePickerPopover } from '/picker-popover.js';") && src.includes('openPickerPopover({'), 'the emoji picker is on the shared shell');
   assert.ok(src.includes("className = 'sdk-search'") && src.includes('all.length > SEARCH_FROM'), 'the shared search field, when the list is long');
 });
 test('Chat\'s Emoji button uses the picker, not a grid of its own', () => {

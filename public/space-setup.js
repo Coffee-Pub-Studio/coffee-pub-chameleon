@@ -57,6 +57,7 @@
 // budgetEntryProblem, budgetWanted, fixedRows) touch no document, so tools/check-nav.mjs runs them in node; the page hands
 // the panel what it needs (createSpaceSetup's `deps`).
 import { actionBar } from './action-bar.js';
+import { iconPicker } from './icon-picker.js';
 import { WORKSPACE_ID, isSavedLayoutId } from './layout-ids.js';
 import { confirmDialog } from './confirm.js';
 import { previewWelcome } from './welcome-note.js';
@@ -596,7 +597,7 @@ export function createSpaceSetup(deps) {
     const icons = (typeof deps.icons === 'function' ? deps.icons() : []).length > 0;
     parts.push(groupHtml('link', 'Launch link', `
         <label class="sdk-field"><span class="sdk-label">Address <span class="sdk-optional">(optional)</span></span><input type="url" id="setup-link" maxlength="500" placeholder="https://your-game-or-site.example" autocomplete="off" inputmode="url">${hintHtml(`A button by ${esc(enter)} and in the call opens it.`)}</label>
-        ${icons ? '<div class="sdk-field" role="group" aria-labelledby="setup-link-icon-heading"><span class="sdk-label" id="setup-link-icon-heading">Icon</span><div class="icon-grid setup-icon-grid" id="setup-link-icon" role="radiogroup" aria-labelledby="setup-link-icon-heading"></div></div>' : ''}`));
+        ${icons ? '<div class="sdk-field" role="group" aria-labelledby="setup-link-icon-heading"><span class="sdk-label" id="setup-link-icon-heading">Icon</span><div id="setup-link-icon"></div></div>' : ''}`));
     return parts.join('');
   }
 
@@ -1327,23 +1328,24 @@ export function createSpaceSetup(deps) {
     currency.value = b.currency;
   }
 
-  // The link icon: a radio group of icon buttons (the page's .icon-grid), one tab stop, the arrows move the choice.
+  // The link icon: the shared icon picker (icon-picker.js) as a radio group on the page: one tab stop, the arrows move the choice.
+  let iconPick = null;
+  let iconMadeFor = null; // the element it was drawn in, and the icons it was drawn with
+  let iconsMade = '';
   function paintIcons() {
     const grid = q('#setup-link-icon');
     if (!grid) return;
     const icons = deps.icons();
     const picked = icons.some((i) => i.id === state.draft.linkIcon) ? state.draft.linkIcon : (icons[0] && icons[0].id);
-    grid.innerHTML = icons.map(({ id, classes, label }) => `<button type="button" role="radio" data-icon="${esc(id)}" data-tip="${esc(label || id)}" aria-label="${esc(label || id)}" aria-checked="${id === picked}" tabindex="${id === picked ? 0 : -1}"${id === picked ? ' class="selected"' : ''}><i class="${esc(classes)} fa-fw" aria-hidden="true"></i></button>`).join('');
+    const key = icons.map((i) => `${i.id}|${i.classes}|${i.label}`).join();
+    if (iconPick && iconMadeFor === grid && key === iconsMade) { iconPick.set(picked); return; }
+    if (iconPick) iconPick.destroy();
+    iconMadeFor = grid;
+    iconsMade = key;
+    iconPick = iconPicker(grid, { icons, value: picked, label: 'Icon', onPick: (e) => pickIcon(e.id) });
   }
-  function pickIcon(id, { focus = false } = {}) {
+  function pickIcon(id) {
     state.draft.linkIcon = id;
-    for (const b of el.querySelectorAll('#setup-link-icon [data-icon]')) {
-      const on = b.dataset.icon === id;
-      b.setAttribute('aria-checked', String(on));
-      b.tabIndex = on ? 0 : -1;
-      b.classList.toggle('selected', on);
-      if (on && focus) b.focus();
-    }
     refresh();
   }
 
@@ -1949,20 +1951,6 @@ export function createSpaceSetup(deps) {
       if (event.target.type !== 'checkbox') return;
       state.draft.members = [...members.querySelectorAll('input:checked')].map((i) => i.dataset.member);
     });
-
-    const grid = q('#setup-link-icon');
-    if (grid) {
-      grid.addEventListener('click', (event) => { const b = event.target.closest('[data-icon]'); if (b) pickIcon(b.dataset.icon); });
-      grid.addEventListener('keydown', (event) => {
-        const all = [...grid.querySelectorAll('[data-icon]')];
-        const at = all.indexOf(event.target.closest('[data-icon]'));
-        if (at < 0) return;
-        const to = { ArrowRight: at + 1, ArrowDown: at + 1, ArrowLeft: at - 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 }[event.key];
-        if (to === undefined) return;
-        event.preventDefault();
-        pickIcon(all[(to + all.length) % all.length].dataset.icon, { focus: true });
-      });
-    }
 
     const tones = q('#setup-tone');
     if (tones) {

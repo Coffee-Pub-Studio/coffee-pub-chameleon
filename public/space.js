@@ -2,7 +2,7 @@
 import { Room, RoomEvent, Track, createLocalTracks } from '/lib/livekit-client.esm.mjs';
 import { callAddressProblem, callConnectProblem } from '/call-errors.js';
 import { loadBranding, api, noticeToast, showNote, actionToast, undoToast, renderTopbar, setTopbarLocation, setPresentSpace, setInSpace, closeNavMenu, openSwitcher as openSpaceSwitcher, openDestination, destinationsNow, refreshNotices, iconClasses, spaceCrumbIcon, hasOwnerRights, word, verb, applyWords, followTheme, getIcons, setSpaceLook, clearSpaceLook, openAsk } from '/brand.js';
-import { anchorSegments, layoutTabs, layoutIconChoices, iconMatches, gridStep, pageOpens, isHere, asidePlaceholder, mayMakeSpace, readOpenAddress } from '/primary-nav.js';
+import { anchorSegments, layoutTabs, layoutIconChoices, pageOpens, isHere, asidePlaceholder, mayMakeSpace, readOpenAddress } from '/primary-nav.js';
 import { createSpaceNav, menuCaretHtml } from '/space-nav.js';
 import { menuMoreHtml } from '/space-card.js';
 import { wireLeftColumn, columnDrawer } from '/left-column.js';
@@ -34,6 +34,7 @@ import { openHostMenu, openConfirmMenu, closeHostMenu, setGuestPass, joinStream 
 import { confirmDialog } from '/confirm.js';
 import { sheetHistory } from '/sheet-history.js';
 import { openEmojiPicker, closeEmojiPicker } from '/emoji-picker.js';
+import { iconPicker } from '/icon-picker.js';
 import { copyOrShow } from '/prompt.js';
 import { refreshTemplateBanner } from '/template-banner.js';
 import { welcomeOnArrival, spaceWelcomeOnEnter } from '/welcome-note.js';
@@ -4760,9 +4761,8 @@ function backToLayouts({ more = '', label = '' } = {}) {
 
 // Change icon (plan-layout-views.md, decision 4, "Icons" and step 4): a small sheet like the layout sheet, on the shared
 // action bar (Save off until another icon is picked; Cancel and Escape ask when one was; a click outside does nothing),
-// with a search field over a grid of the icons a layout may wear (layoutIconChoices: the defaults, the environment's
-// icon list, the current one), the current one marked. The grid is a radiogroup: one stop for Tab, the arrows move and
-// pick (gridStep), Home and End; each icon is a radio named by its words. `defaultIcon` (a system layout's): a
+// with the shared icon picker (icon-picker.js): a search over a grid of the icons a layout may wear (layoutIconChoices: the
+// defaults, the environment's icon list, the current one), the current one marked; one stop for Tab, the arrows move and pick. `defaultIcon` (a system layout's): a
 // "Reset to default" button that picks it. `onSave(icon, sheet)` does the work and closes the sheet or shows why not.
 function openIconSheet({ title, current = '', defaultIcon = '', onSave }) {
   const doc = canvasDoc();
@@ -4775,69 +4775,27 @@ function openIconSheet({ title, current = '', defaultIcon = '', onSave }) {
     <form class="layout-form" novalidate>
       <div class="layout-form-body action-content">
       <h2 class="layout-sheet-title">${escapeHtml(title)}</h2>
-      <label class="layout-field"><span class="layout-field-label">Find an icon</span><span class="sdk-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" id="layout-icon-search" autocomplete="off" spellcheck="false" maxlength="40"></span></label>
-      <div class="icon-grid layout-icon-grid" id="layout-icon-grid" role="radiogroup" aria-label="Icon"></div>
-      <p class="layout-field-hint" id="layout-icon-none" role="status" hidden>No icon matches.</p>
+      <div class="layout-icon-picker" id="layout-icon-picker"></div>
       ${defaultIcon ? '<button type="button" class="btn btn-small layout-icon-reset" id="layout-icon-reset">Reset to default</button>' : ''}
       <p class="layout-form-error" id="layout-form-error" role="alert" hidden></p>
       </div>
     </form>`;
   const form = dlg.querySelector('form');
-  const search = dlg.querySelector('#layout-icon-search');
-  const grid = dlg.querySelector('#layout-icon-grid');
-  const none = dlg.querySelector('#layout-icon-none');
   const errorEl = dlg.querySelector('#layout-form-error');
-  grid.innerHTML = choices.map((c) => `<button type="button" role="radio" aria-checked="false" tabindex="-1" data-icon-choice="${escapeHtml(c.id)}" aria-label="${escapeHtml(c.label)}" data-tip="${escapeHtml(c.label)}"><i class="fa-solid fa-${escapeHtml(c.id)} fa-fw" aria-hidden="true"></i></button>`).join('');
-  const radios = () => [...grid.querySelectorAll('[data-icon-choice]')].filter((b) => !b.hidden);
-  // The one Tab stop: the icon picked while it shows, else the first that shows.
-  function mark() {
-    const shown = radios();
-    const stop = shown.find((b) => b.dataset.iconChoice === chosen) || shown[0] || null;
-    for (const b of grid.querySelectorAll('[data-icon-choice]')) {
-      const on = b.dataset.iconChoice === chosen;
-      b.setAttribute('aria-checked', on ? 'true' : 'false');
-      b.classList.toggle('selected', on);
-      b.tabIndex = b === stop ? 0 : -1;
-    }
-  }
-  function pick(button, focus = false) {
-    if (!button) return;
-    chosen = button.dataset.iconChoice;
-    mark();
-    if (focus) button.focus();
-    bar.refresh();
-  }
-  grid.addEventListener('click', (event) => pick(event.target.closest('[data-icon-choice]')));
-  grid.addEventListener('keydown', (event) => {
-    const shown = radios();
-    const at = shown.indexOf(event.target.closest('[data-icon-choice]'));
-    if (at < 0) return;
-    // Columns as drawn: the icons on the first row's line.
-    const columns = shown.filter((b) => b.offsetTop === shown[0].offsetTop).length || 1;
-    const next = gridStep(at, event.key, shown.length, columns);
-    if (next < 0) return;
-    event.preventDefault();
-    pick(shown[next], true);
-  });
-  search.addEventListener('input', () => {
-    let any = false;
-    for (const b of grid.querySelectorAll('[data-icon-choice]')) {
-      const c = choices.find((x) => x.id === b.dataset.iconChoice);
-      b.hidden = !iconMatches(c, search.value);
-      if (!b.hidden) any = true;
-    }
-    none.hidden = any;
-    mark();
-  });
-  // Enter in the search field picks nothing and saves nothing; it moves to the grid.
-  search.addEventListener('keydown', (event) => {
-    if (event.key !== 'Enter' && event.key !== 'ArrowDown') return;
-    event.preventDefault();
-    grid.querySelector('[data-icon-choice][tabindex="0"]')?.focus();
+  // The grid is the shared icon picker (icon-picker.js): a search, a radio group with one Tab stop, the arrows move and pick.
+  const picker = iconPicker(dlg.querySelector('#layout-icon-picker'), {
+    icons: choices,
+    value: chosen,
+    label: 'Icon',
+    search: true,
+    onPick: (e) => { chosen = e.id; bar.refresh(); },
   });
   dlg.querySelector('#layout-icon-reset')?.addEventListener('click', () => {
-    if (search.value) { search.value = ''; search.dispatchEvent(new Event('input')); }
-    pick(grid.querySelector(`[data-icon-choice="${CSS.escape(defaultIcon)}"]`), true);
+    if (picker.search && picker.search.value) { picker.search.value = ''; picker.search.dispatchEvent(new Event('input')); }
+    chosen = defaultIcon;
+    picker.set(defaultIcon);
+    picker.focus();
+    bar.refresh();
   });
   const opener = menuOpener(); // the sheet was opened from a tab's menu
   let failed = false;
@@ -4874,11 +4832,10 @@ function openIconSheet({ title, current = '', defaultIcon = '', onSave }) {
     event.preventDefault();
     bar.save();
   });
-  mark();
   bar.refresh();
   doc.body.appendChild(dlg);
   dlg.showModal();
-  (grid.querySelector('[data-icon-choice][tabindex="0"]') || search).focus();
+  picker.focus();
   return sheet;
 }
 // Change icon on a layout for everyone's row: PUT .../layouts/:id { icon }. Then the list again: the tab and the menu row

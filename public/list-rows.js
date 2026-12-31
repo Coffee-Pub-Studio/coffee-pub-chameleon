@@ -6,12 +6,13 @@ import { escapeHtml } from '/brand.js';
 import { colourFields, newRowColours } from '/colour-field.js';
 import { promptDialog } from '/prompt.js';
 import { confirmDialog } from '/confirm.js';
+import { iconTriggerHtml, setIconTrigger, openIconPicker } from '/icon-picker.js';
 import '/list-rule.js'; // the rule the server saves with, as `ListRule` (public/list-rule.js)
 const rule = () => globalThis.ListRule;
 
 // A list of things with a label, an icon and a colour each (Planner's marker types): rows to change, reorder, remove and add. The rows the
 // module says are fixed (def.fixed: ids) are always there; their label, icon and colour can change but they cannot be removed.
-// Icons are picked from a small set of Font Awesome names that suit a plan; the colour is a hex value.
+// Icons are picked from a small set of Font Awesome names that suit a plan, in the shared icon picker (/icon-picker.js); the colour is a hex value.
 const ICONS = ['flag', 'flag-checkered', 'plane-departure', 'plane-arrival', 'plane', 'train', 'car', 'ship', 'bus', 'bed', 'utensils', 'mug-hot', 'martini-glass', 'camera', 'mountain', 'umbrella-beach', 'person-walking', 'person-hiking', 'ticket', 'bell', 'clock', 'hourglass-half', 'moon', 'sun', 'face-smile', 'heart', 'star', 'users', 'shopping-bag', 'landmark', 'music', 'circle-exclamation', 'triangle-exclamation', 'location-dot', 'suitcase', 'gift', 'wine-glass', 'spa', 'bolt', 'note-sticky', 'city', 'dungeon', 'chess-rook', 'beer-mug-empty', 'skull', 'dragon', 'hat-wizard', 'compass', 'map', 'campground', 'church', 'house', 'store', 'tree', 'water', 'book', 'gem', 'shield-halved', 'fire', 'horse', 'anchor', 'monument', 'building', 'coins', 'scroll', 'khanda', 'tents'];
 // A row's colour is data (the `color` field of a row, a value a person picks, not styling), '#rrggbb'. A row without a valid colour
 // shows the grey the manifests store for "no colour chosen". A new row starts with the default palette's colours, one after another
@@ -45,7 +46,7 @@ export function listRow(def, r) {
   const icon = ICONS.includes(r.icon) || ICON_RE.test(r.icon || '') ? r.icon : ICONS[0]; // a saved icon outside the picker stays as it is
   return `<li class="sdk-row list-row${fieldsOf(def).length ? ' list-row-fields' : ''}" data-id="${escapeHtml(r.id || '')}" data-icon="${escapeHtml(icon)}">
     <input type="text" data-f="color" data-colour-field value="${escapeHtml(color)}" aria-label="Colour">
-    <details class="icon-pick"><summary aria-label="Icon" data-tip="Icon"><i class="fa-solid fa-${escapeHtml(icon)} fa-fw" aria-hidden="true"></i></summary><div class="icon-grid">${ICONS.map((n) => `<button type="button" data-icon-choice="${n}" data-tip="${n.replace(/-/g, ' ')}" aria-label="${n.replace(/-/g, ' ')}"><i class="fa-solid fa-${n} fa-fw" aria-hidden="true"></i></button>`).join('')}</div></details>
+    ${iconTriggerHtml({ id: icon }, { data: 'data-icon-open' })}
     <input type="text" data-f="label" value="${escapeHtml(r.label || '')}" maxlength="${def.maxLength || 30}" placeholder="Label" aria-label="Label">
     <span class="list-tools"><button type="button" class="btn btn-small" data-list="up" data-tip="Move up" aria-label="Move up"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button><button type="button" class="btn btn-small" data-list="down" data-tip="Move down" aria-label="Move down"><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button>${fixed ? '<span class="sdk-status">Built in</span>' : '<button type="button" class="btn btn-small btn-danger" data-list="remove" data-tip="Remove" aria-label="Remove"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>'}</span>
     ${fieldInputs(def, r)}
@@ -131,12 +132,19 @@ export function listClick(event) {
   if (!el) return;
   let def = {};
   try { def = JSON.parse(el.dataset.def || '{}'); } catch { def = {}; }
-  const choice = event.target.closest('[data-icon-choice]');
+  const opener = event.target.closest('[data-icon-open]');
   const li = event.target.closest('.list-row');
-  if (choice && li) {
-    li.dataset.icon = choice.dataset.iconChoice;
-    li.querySelector('summary i').className = `fa-solid fa-${choice.dataset.iconChoice} fa-fw`;
-    li.querySelector('details').open = false;
+  if (opener && li) {
+    openIconPicker({
+      anchor: opener,
+      icons: ICONS.map((id) => ({ id })),
+      value: li.dataset.icon,
+      onPick: (e) => {
+        li.dataset.icon = e.id;
+        setIconTrigger(opener, { id: e.id });
+        li.dispatchEvent(new Event('change', { bubbles: true })); // an edit, as the label's is (a draft form hears it)
+      },
+    });
     return;
   }
   const b = event.target.closest('[data-list]');

@@ -428,14 +428,6 @@ export function layoutIconChoices({ icons = [], system = [], current = '' } = {}
   return [...out].map(([id, label]) => ({ id, label }));
 }
 
-// Whether an icon answers a search in Change icon's grid: every word typed is in its label or its id. Pure.
-export function iconMatches(choice, query) {
-  const words = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
-  if (!words.length) return true;
-  const hay = `${choice?.label || ''} ${choice?.id || ''} ${String(choice?.id || '').replace(/-/g, ' ')}`.toLowerCase();
-  return words.every((w) => hay.includes(w));
-}
-
 // Where an arrow key moves in a grid of `count` icons drawn `columns` to a row (the radiogroup's keys, as a radio
 // group's): Left and Right one step, wrapping round the ends; Up and Down a row, staying put at the top or bottom
 // edge; Home and End the first and the last. Returns the new index, or -1 for a key that is not one of these. Pure.

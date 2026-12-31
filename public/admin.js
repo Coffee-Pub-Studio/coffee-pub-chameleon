@@ -1,7 +1,8 @@
 import { loadBranding, api, wireOverlayBack, renderTopbar, renderPageBar, escapeHtml, getIcons, setUpdateBadge, setManageBadge, manageBadgeLabel, waitsForApproval, hasOwnerRights, roleLabel, word, setWords, applyWords, themeMode, productName, overCall, showNote } from '/brand.js';
 import { pickBackground } from '/background-picker.js';
 import { promptDialog, copyOrShow } from '/prompt.js';
-import { basicsHtml, labelsHtml, readBasics, readLabels, wireFields, showChosenIcon } from '/template-fields.js';
+import { basicsHtml, labelsHtml, readBasics, readLabels, wireFields, mountHomeIcons } from '/template-fields.js';
+import { iconTriggerHtml, setIconTrigger, openIconPicker } from '/icon-picker.js';
 import { wireFlightSchedule } from '/flight-schedule.js';
 import { wireServiceTerms } from '/service-terms.js';
 import '/slot-paste.js'; // paste a picture into any image slot
@@ -1830,11 +1831,10 @@ function displayEditor(m) {
   const back = fromT ? "Back to the template's name and icon" : 'Back to its own name and icon';
   const note = !fromT ? '' : own ? (t.name ? `The template's: ${t.name}` : '') : 'From the template';
   const firstIcon = t.icon ? "The template's icon" : 'Its own icon';
-  const iconButton = (id, label, pressed) => `<button type="button" data-display-icon="${escapeHtml(id)}" data-tip="${escapeHtml(label)}" aria-label="${escapeHtml(label)}" aria-pressed="${pressed}"${pressed ? ' class="selected"' : ''}><i class="fa-solid fa-${escapeHtml(id || fallbackIcon)} fa-fw" aria-hidden="true"></i></button>`;
-  return `<div class="module-display" data-display-id="${escapeHtml(m.id)}" data-display-chosen="${escapeHtml(chosen)}" data-display-fallback="${escapeHtml(fallbackIcon)}" data-display-was-name="${escapeHtml(m.ownDisplayName || '')}" data-display-was-icon="${escapeHtml(chosen)}"${own ? ' data-display-own="1"' : ''} role="group" aria-label="What this ${escapeHtml(word('environment'))} calls it">
+  return `<div class="module-display" data-display-id="${escapeHtml(m.id)}" data-display-chosen="${escapeHtml(chosen)}" data-display-fallback="${escapeHtml(fallbackIcon)}" data-display-first="${escapeHtml(firstIcon)}" data-display-was-name="${escapeHtml(m.ownDisplayName || '')}" data-display-was-icon="${escapeHtml(chosen)}"${own ? ' data-display-own="1"' : ''} role="group" aria-label="What this ${escapeHtml(word('environment'))} calls it">
       <div class="module-display-head"><span class="field-label">Shown as</span>${note ? `<span class="from-template">${escapeHtml(note)}</span>` : ''}</div>
       <div class="module-display-row">
-        <details class="icon-pick"><summary title="Icon" aria-label="Icon: ${escapeHtml(chosen || (t.icon ? "the template's" : 'its own'))}"><i class="fa-solid fa-${escapeHtml(chosen || fallbackIcon)} fa-fw" aria-hidden="true"></i></summary><div class="icon-grid" role="group" aria-label="Icon">${iconButton('', firstIcon, !chosen)}${displayIconChoices().map(([id, label]) => iconButton(id, label, id === chosen)).join('')}</div></details>
+        ${iconTriggerHtml({ icon: chosen || fallbackIcon }, { label: `Icon: ${chosen || (t.icon ? "the template's" : 'its own')}`, data: 'data-display-icon-open' })}
         <input type="text" data-display-name maxlength="40" autocomplete="off" spellcheck="false" value="${escapeHtml(m.ownDisplayName || '')}" placeholder="${escapeHtml(fallbackName)}" aria-label="Display name (blank for ${escapeHtml(fallbackName)})">
         <button class="btn btn-small" type="button" data-display-save>Save</button>
         <button class="btn btn-small" type="button" data-display-reset ${own ? '' : 'disabled'} data-tip="${escapeHtml(back)}" data-display-back="${escapeHtml(back)}">Reset</button>
@@ -1875,29 +1875,25 @@ async function saveDisplay(box, patch, done) {
     say(box.querySelector('[data-display-status]'), err.message, true); // the server's own sentence; nothing was changed
   }
 }
-function closeIconPicks(except) {
-  for (const d of $('module-names').querySelectorAll('.module-display details[open]')) if (d !== except) d.open = false;
-}
 $('module-names').addEventListener('click', (event) => {
   const box = event.target.closest('.module-display');
-  if (!box) { closeIconPicks(); return; }
-  const choice = event.target.closest('[data-display-icon]');
-  if (choice) {
+  if (!box) return;
+  const opener = event.target.closest('[data-display-icon-open]');
+  if (opener) {
     // Picked, not saved yet: Save sends it with the name.
-    box.dataset.displayChosen = choice.dataset.displayIcon;
-    for (const b of box.querySelectorAll('[data-display-icon]')) {
-      const on = b === choice;
-      b.classList.toggle('selected', on);
-      b.setAttribute('aria-pressed', String(on));
-    }
-    const summary = box.querySelector('summary');
-    summary.querySelector('i').className = `fa-solid fa-${choice.dataset.displayIcon || box.dataset.displayFallback} fa-fw`;
-    summary.setAttribute('aria-label', `Icon: ${choice.dataset.displayIcon || choice.getAttribute('aria-label').replace(/ icon$/, '').toLowerCase()}`);
-    box.querySelector('details').open = false;
-    summary.focus();
+    const first = box.dataset.displayFirst || 'Its own icon';
+    openIconPicker({
+      anchor: opener,
+      icons: [{ id: '', label: first, icon: box.dataset.displayFallback, apart: true }, ...displayIconChoices().map(([id, label]) => ({ id, label }))],
+      value: box.dataset.displayChosen,
+      label: 'Icon',
+      onPick: (e) => {
+        box.dataset.displayChosen = e.id;
+        setIconTrigger(opener, { icon: e.id || box.dataset.displayFallback }, `Icon: ${e.id || first.replace(/ icon$/, '').toLowerCase()}`);
+      },
+    });
     return;
   }
-  if (event.target.closest('summary')) { closeIconPicks(box.querySelector('details')); return; }
   if (event.target.closest('[data-display-save]')) {
     // Only what the owner changed here, so a stored choice this page can't show (an icon it doesn't offer) is kept.
     const name = box.querySelector('[data-display-name]').value.trim().replace(/\s+/g, ' ');
@@ -1919,13 +1915,8 @@ $('module-names').addEventListener('keydown', (event) => {
   if (event.key === 'Enter' && event.target.matches('[data-display-name]')) {
     event.preventDefault();
     box.querySelector('[data-display-save]').click();
-  } else if (event.key === 'Escape' && box.querySelector('details[open]')) {
-    event.preventDefault();
-    box.querySelector('details').open = false;
-    box.querySelector('summary').focus();
   }
 });
-document.addEventListener('click', (event) => { if (!event.target.closest('#module-names')) closeIconPicks(); });
 
 // Recent activity, in the box at the top of the tab: one row per thing a module did (when, which module, what, by whom), newest
 // first. Redrawn in place when it changes, keeping the scroll position, and refreshed while the tab is open.
@@ -2872,7 +2863,7 @@ async function drawTplPage(kind) {
     + (editable ? '' : `<button class="btn btn-small" type="button" data-tpl-copy>Copy to change it</button>`);
   if (kind === 'basics') {
     box.innerHTML = basicsHtml(t, { editable, icons: getIcons() });
-    showChosenIcon(box);
+    mountHomeIcons(box, getIcons());
     drawOwnIcon(forEnvironment);
   } else if (kind === 'workspace') {
     await loadCatalog();

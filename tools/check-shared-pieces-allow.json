@@ -69,9 +69,6 @@
     "public/action-bar.js": {
       "popup-role": 2
     },
-    "public/admin.js": {
-      "icon-grid": 1
-    },
     "public/background-picker.js": {
       "popup-role": 1
     },
@@ -91,9 +88,6 @@
     "public/layout-picker.js": {
       "radiogroup-bare": 1
     },
-    "public/list-rows.js": {
-      "icon-grid": 1
-    },
     "public/manage-tabs.js": {
       "dialog-shell": 1
     },
@@ -108,19 +102,12 @@
       "tooltip-title": 1
     },
     "public/space-setup.js": {
-      "icon-grid": 1,
       "native-date": 3,
-      "popup-role": 1,
-      "radiogroup-bare": 1
+      "popup-role": 1
     },
     "public/space.js": {
       "dialog-shell": 3,
-      "icon-grid": 1,
-      "radiogroup-bare": 1,
       "tooltip-title": 6
-    },
-    "public/template-fields.js": {
-      "icon-grid": 1
     }
   },
   "reasons": {
