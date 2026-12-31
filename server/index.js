@@ -6425,15 +6425,17 @@ function callOffRefusal() {
   if (store.settings.conferenceEnabled === false) return [403, 'voice and video are off'];
   return null;
 }
+// One of an aside's own people. Asides are never closed, so the list is the whole test.
+const isAsidePerson = (aside, user) => aside.members.includes(user.key);
 // Who may open an aside, be on its call and act in it: its own people. A private conversation is theirs alone (Thomas,
 // 2026-12-31): not an owner, the admin or a moderator who is not one of them. Any other aside is open to owners and the admin too.
 function mayOpenAside(user, aside) {
   if (!user) return false;
-  if (aside.private) return aside.members.includes(user.key) && !user.agent;
-  return aside.members.includes(user.key) || hasOwnerRights(user);
+  if (aside.private) return isAsidePerson(aside, user) && !user.agent;
+  return isAsidePerson(aside, user) || hasOwnerRights(user);
 }
 // Someone in an aside now: one of its people who has not left it.
-const isInAside = (key, aside) => aside.members.includes(key) && !asideLife.hasLeft(aside.id, key);
+const isInAside = (key, aside) => isAsidePerson(aside, { key }) && !asideLife.hasLeft(aside.id, key);
 // At most one invitation open between two people, whoever asked, and INVITES_PER_HOUR from one person (GitHub #2259).
 const INVITES_PER_HOUR = 20;
 const inviteLimiter = new auth.LoginLimiter(INVITES_PER_HOUR, 3600000);
@@ -6530,7 +6532,7 @@ app.post('/api/asides/invite/:id/decline', requireUser, (req, res) => {
 app.post('/api/asides/:id/leave', requireUser, (req, res) => {
   const me = currentUser(req);
   const aside = store.asideById(req.params.id);
-  if (!aside || !aside.members.includes(me.key)) return res.status(404).json({ error: `no such ${word('space')}` });
+  if (!aside || !isAsidePerson(aside, me)) return res.status(404).json({ error: `no such ${word('space')}` });
   res.json({ ended: outOfAside(aside, me) });
 });
 
@@ -7454,7 +7456,7 @@ function connectFacts(_req, user, client) {
     kinds: [...(full ? [] : ['agent']), ...(setup ? ['setup'] : [])],
     full,
     again: theirs.find((u) => u.client && u.client === client)?.key || null,
-    agents: theirs.map((u) => ({ key: u.key, name: u.displayName, label: agentLabel(u), kind: agentKindOf(u), hasToken: Boolean(tokens.of(u.key, 'agent')), connected: Boolean(tokens.of(u.key, 'connection')), spaces: store.spaces.filter((r) => r.members.includes(u.key)).map((r) => r.id) })),
+    agents: theirs.map((u) => ({ key: u.key, name: u.displayName, label: agentLabel(u), kind: agentKindOf(u), hasToken: Boolean(tokens.of(u.key, 'agent')), connected: Boolean(tokens.of(u.key, 'connection')), spaces: store.spacesListing(u.key).map((r) => r.id) })),
     spaces: store.spaces.filter((r) => userIsIn(user, r)).map((r) => ({ id: r.id, name: r.name, agentsOff: r.agentsOff === true })),
     deletes: store.agentDeleteRows().some((p) => store.roleSet('agent')[p.key] === true),
     lifetimes: lifetimesFor(user),
@@ -7479,7 +7481,7 @@ function approveConnection(req, user, body, appFacts) {
   if (!Array.isArray(spaceIds) || spaceIds.length > 500 || spaceIds.some((id) => typeof id !== 'string')) return { status: 400, error: `${SPACES_FIELD} is a list of ${word('space')} ids.` };
   const spaces = [];
   const picked = typeof body.agent === 'string' && body.agent !== 'new' ? store.userByKey(body.agent) : null;
-  const already = (space) => Boolean(picked && space && mayManageAgent(user, picked, 'token') && space.members.includes(picked.key));
+  const already = (space) => Boolean(picked && space && mayManageAgent(user, picked, 'token') && store.spacesListing(picked.key).some((r) => r.id === space.id));
   for (const id of new Set(spaceIds)) {
     if (already(store.spaceById(id))) continue; // it is there: nothing to add, also where agents are off for now
     const found = spaceForOwnAgent(user, id);
@@ -7528,7 +7530,7 @@ function approveConnection(req, user, body, appFacts) {
     before = env.tokens.wayInOf(agent.key);
     connection = connect(agent);
     if (body.spaces !== undefined && agent.kind !== 'setup') {
-      const gone = store.spaces.filter((r) => userIsIn(user, r) && r.members.includes(agent.key) && !spaceIds.includes(r.id) && !spaces.includes(r));
+      const gone = store.spacesListing(agent.key).filter((r) => userIsIn(user, r) && !spaceIds.includes(r.id) && !spaces.includes(r));
       for (const space of gone) store.removeMember(space.id, agent.key);
       if (gone.length) liveAccessChanged();
     }
@@ -10843,7 +10845,7 @@ app.get('/api/live', (req, res) => {
     start: (stream) => {
       const before = live.placeOf(you)?.space;
       streamId = live.open({ who: you, name, guest, space: spaceId });
-      if (found.aside?.members.includes(you)) asideLife.entered(spaceId, you);
+      if (found.aside && isAsidePerson(found.aside, { key: you })) asideLife.entered(spaceId, you);
       stream.send({ type: 'ready', you, space: spaceId, stream: streamId });
       tellLivePresence([before, spaceId]);
       // What came while this person's stream was reconnecting. A kick kept for them ends this one too.

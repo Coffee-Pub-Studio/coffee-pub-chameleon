@@ -107,7 +107,7 @@ await test('closing changes only closed; the other three keep their values; reop
 await test('the label: the space name is set as text, truncated, whole in the title', () => {
   const src = fs.readFileSync(path.join(ROOT, 'public', 'space-setup.js'), 'utf8');
   assert.match(src, /open\.textContent = `\$\{membersWord\(true\)\} of /);
-  assert.match(src, /open\.title = /);
+  assert.match(src, /open\.dataset\.tip = /); // the shared tooltip (#2062), not a native title
   assert.match(src, /chars\.length > 30 \? `\$\{chars\.slice\(0, 29\)\.join\(''\)\}…`/);
   assert.doesNotMatch(src.slice(src.indexOf('const open = q'), src.indexOf("const name = q('#setup-environment-name')")), /innerHTML/);
   assert.match(src, /id="setup-environment-name"/);
@@ -145,6 +145,31 @@ await test('server/index.js: no bare members.includes gates a route unless it is
   });
   assert.deepEqual(bare, [], 'use userIsIn(user, space) or spaceAccess.mayEnter, or list it above with a reason');
   assert.deepEqual(ALLOWED.map((_, i) => i).filter((i) => !used.has(i)), [], 'an allowed line is gone: remove it from the list');
+});
+
+// The same guard for the two helpers that ask the member list: neither is the entry rule, so every line that names one is
+// listed here with why it is safe. An entry stands for exactly one line, so a copy of a listed line fails too.
+await test('server/index.js: every use of spacesListing and isAsidePerson is listed with a reason', () => {
+  const USES = [
+    ['spaces: store.spacesListing(u.key).map((r) => r.id) })),', 'the approval page\'s facts: which spaces each agent the person manages is listed in; a read'],
+    ["mayManageAgent(user, picked, 'token') && store.spacesListing(picked.key).some(", 'Allow: a ticked space the picked agent is already listed in needs no adding; it opens nothing'],
+    ['const gone = store.spacesListing(agent.key).filter((r) => userIsIn(user, r) &&', 'Allow: what to take the agent off; the person\'s own entry is asked with userIsIn'],
+    ['if (aside.private) return isAsidePerson(aside, user) && !user.agent;', 'mayOpenAside: asides cannot be closed (isClosed is for spaces)'],
+    ['return isAsidePerson(aside, user) || hasOwnerRights(user);', 'mayOpenAside, an aside that is not private'],
+    ['const isInAside = (key, aside) => isAsidePerson(aside, { key }) &&', 'one of the aside\'s people who has not left'],
+    ['if (!aside || !isAsidePerson(aside, me)) return res.status(404)', 'leaving an aside: its own people only, also after they left'],
+    ['if (found.aside && isAsidePerson(found.aside, { key: you })) asideLife.entered(', 'the event stream, after its own access test: notes that one of the aside\'s people came back'],
+  ];
+  const lines = fs.readFileSync(path.join(ROOT, 'server', 'index.js'), 'utf8').split('\n');
+  const used = new Set();
+  const unlisted = [];
+  lines.forEach((line, i) => {
+    if (!/\b(spacesListing|isAsidePerson)\b/.test(line) || /^\s*\/\/|^const isAsidePerson = /.test(line)) return;
+    const hit = USES.findIndex(([text], j) => !used.has(j) && line.includes(text));
+    if (hit >= 0) used.add(hit); else unlisted.push(`${i + 1}: ${line.trim()}`);
+  });
+  assert.deepEqual(unlisted, [], 'a member list is not the entry rule: use userIsIn or mayOpenAside, or list it above with a reason');
+  assert.deepEqual(USES.map((_, i) => i).filter((i) => !used.has(i)), [], 'a listed line is gone: remove it from the list');
 });
 
 // --- real servers ----------------------------------------------------------------------------------------------------

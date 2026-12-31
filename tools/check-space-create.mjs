@@ -31,7 +31,8 @@ assert.ok(!/joinInPopout/.test(js), 'the card pop-out handler is gone (#226)');
 // row is one stop and Enter on it is the link's own.
 assert.ok(/go\.classList\.toggle\('sdk-open', enterable\);\n\s*if \(enterable\) go\.href = `\/#join=\$\{encodeURIComponent\(r\.id\)\}`;/.test(js), 'a space row\'s name is its one link, covering the row (#225)');
 assert.ok(/const enterable = !r\.isAside && !joinable;/.test(js), 'an aside row, and a row to Join, has no link to enter (#225)');
-assert.ok(/const go = event\.target\.closest\('a\.sdk-open\[data-go\]'\);\n\s*if \(!go\) return;/.test(js), 'the link tool and the other buttons do not also enter (#225)');
+// The faces on a card head sit above the link's cover, so a click on them opens the card too (#2039); nothing else does.
+assert.ok(/const go = event\.target\.closest\('a\.sdk-open\[data-go\]'\) \|\| \(event\.target\.closest\('\.sdk-dash-card-who'\) && card\.querySelector\('a\.sdk-open\[data-go\]'\)\);[^\n]*\n\s*if \(!go\) return;/.test(js), 'the link tool and the other buttons do not also enter (#225)');
 assert.ok(!/\.space-choice\[role="button"\]/.test(js) && /event\.button !== 0 \|\| event\.metaKey \|\| event\.ctrlKey/.test(js.slice(js.indexOf("$('spaces').addEventListener('click'"))), 'Enter on the row\'s link enters; a click meant for a new tab is the browser\'s (#225)');
 const sysCss = read('public/sdk/system.css');
 assert.ok(/\.space-choice\):is\(:has\(\.sdk-open\), a, button:not\(:disabled\), \[role="button"\][^{]*\):hover/.test(sysCss) && /\.space-choice\):is\(a, button, \[role="button"\][^{]*\):focus-visible/.test(sysCss), 'the card has hover and focus states, the Cards family\'s in system.css (#225)');

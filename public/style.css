@@ -806,7 +806,7 @@ a:hover {
 
 @media (max-width: 640px), (pointer: coarse) {
   .search-cut .btn {
-    min-height: 44px;
+    --btn-h: 44px;
   }
 }
 
@@ -5031,7 +5031,7 @@ body:has(> .page-overlay:not([hidden])) > .topbar {
   }
 
   .away-bubble {
-    padding: 6px 10px;
+    padding: 4px 8px;
     gap: 2px;
     max-height: 100%;
     overflow: hidden;
@@ -8316,7 +8316,7 @@ body.in-space .sdk-banner[data-page-banner="template"], body:not(.in-space) .sdk
   .reaction-row .btn { min-width: 44px; }
   .reaction-row .btn, #manage-content-template .row .btn, .module-setting .setting-mark .btn { --btn-h: 44px; }
   .tp-module-head { min-height: 44px; }
-  #tpl-part-phases .sdk-phase-set .btn { min-width: 44px; min-height: 44px; }
+  #tpl-part-phases .sdk-phase-set .btn { --btn-h: 44px; min-width: 44px; }
   .tp-chip { min-width: 44px; height: 44px; }
   /* The Environment tab's Reactions and Icons: a reaction is one line (emoji, label, three buttons); an icon is two (its HTML, then label and buttons). */
   #env-reactions-card .reaction-row .btn { --btn-h: 44px; min-width: 44px; }

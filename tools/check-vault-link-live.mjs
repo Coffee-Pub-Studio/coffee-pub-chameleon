@@ -77,6 +77,8 @@ async function main() {
       await tab.cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => { const E = window.EventSource; window.__heard = []; window.EventSource = class extends E { constructor(u, o) { super(u, o); this.addEventListener('library', (e) => window.__heard.push(e.data)); } }; })()` }, tab.sid);
       const settle = tab.settle.bind(tab); tab.settle = () => Promise.race([settle(), sleep(3000)]);
       await driveScreen(tab, { id: 'workspace', as, url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Working view,"]', call: true, space: true }, S.base, S.cookies, S.ctx);
+      // A space opens on its Dashboard (Opens on, plan-today.md), so the Planner is on the canvas only once its view is chosen.
+      await tab.click('[data-layout-tab][aria-label^="Working view,"]');
       await sleep(1500);
       return tab;
     };

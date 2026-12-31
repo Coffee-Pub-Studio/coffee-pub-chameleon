@@ -2915,6 +2915,11 @@ class Store {
     return this.spaces.find((r) => r.id === id) || null;
   }
 
+  // The spaces whose member list holds this account. A list read, never the entry rule: a closed space lists people it shuts out.
+  spacesListing(key) {
+    return this.spaces.filter((r) => r.members.includes(key));
+  }
+
   // The Spaces tab's own order: reorder to
   // match `order`, a full or partial list of space ids -- anything named
   // that exists moves into that order, anything left out keeps its place
