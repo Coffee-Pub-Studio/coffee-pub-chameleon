@@ -53,9 +53,10 @@ const APP_LEFT_OUT = ['secrets', 'invites'];
 // person an ordinary one belongs to (plan-agent-owners.md), `madeBy` who made a set-up agent (its name says so), `offByOwner` that an owner turned it off, `limits` a
 // set-up agent's own numbers and `agentLimits` those of a person's agents (plan-agent-limits.md), `agentsOff` that an owner's Off stops a person connecting any: kept, its token is not (tokens.json).
 // `email`, `emailConfirmed` and `notices`: kept, like the rest of the account (plan-added-notices.md, "Small choices").
+// `used`: whether an agent has ever made a call; the app that signed in as it (`client`) is left out, as oauth-clients.json is.
 // `pinnedSpaces` is left out: personal state, like visits.json and a person's last place (plan-left-nav-cards.md, "Pinning a project").
-const USER_FIELDS = ['key', 'login', 'displayName', 'role', 'hostAdmin', 'images', 'spaces', 'player', 'callPrefs', 'themeMode', 'theme', 'colorGrid', 'colorRecent', 'demo', 'agent', 'kind', 'onBehalfOf', 'madeBy', 'off', 'offByOwner', 'limits', 'agentLimits', 'agentsOff', 'email', 'emailConfirmed', 'notices', 'createdAt'];
-const USER_LEFT_OUT = ['passwordHash', 'linkToken', 'mfa', 'externalCalendars', 'calendarFeed', 'firstPassword', 'agreed', 'welcomeSeen', 'welcomeSpaces', 'github', 'pinnedSpaces'];
+const USER_FIELDS = ['key', 'login', 'displayName', 'role', 'hostAdmin', 'images', 'spaces', 'player', 'callPrefs', 'themeMode', 'theme', 'colorGrid', 'colorRecent', 'demo', 'agent', 'kind', 'onBehalfOf', 'madeBy', 'off', 'offByOwner', 'used', 'limits', 'agentLimits', 'agentsOff', 'email', 'emailConfirmed', 'notices', 'createdAt'];
+const USER_LEFT_OUT = ['passwordHash', 'linkToken', 'mfa', 'externalCalendars', 'calendarFeed', 'firstPassword', 'agreed', 'welcomeSeen', 'welcomeSpaces', 'github', 'pinnedSpaces', 'client'];
 // A person's own record for one space (user.spaces[<space id>]).
 const USER_SPACE_FIELDS = ['images', 'useDefaultImages', 'permissions', 'joined'];
 const USER_SPACE_LEFT_OUT = ['calendarFeed'];

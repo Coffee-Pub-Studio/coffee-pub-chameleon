@@ -24,6 +24,10 @@
  *   - a members list (Set up's, or a new space's) puts nobody else's agent in a space, and an older list saved again brings back
  *     none that was taken off; the ones there stay, and a set-up agent is listed as anyone is;
  *   - the independent read: deleting an agent hides nothing it did; presence, names, an ex-owner's tokens, a space left, the bell;
+ *   - adding one (issue #2112): POST /api/users with `expires` makes the agent and its token together, by the caps, holds and
+ *     lifetimes of the two routes, and leaves nothing behind when either is refused or the disk refuses; `used` is true from the
+ *     first call on, whatever its way in is later and over a restart; the approval page says which agent this app was, where each is,
+ *     and that a limit is reached; Allow for an agent that is there leaves it in exactly the spaces ticked;
  *   - hosted: a second environment knows nothing of the first's agents, tokens or people; the host's backup put back brings back no
  *     token or connection of a host admin's agents.
  */
@@ -244,6 +248,93 @@ try {
   const theirs = ok(await add('tom', 'Helper'), 'another member too', 201).user;
   const token = await tokenOf('mia', mine.key);
   const setup = ok(await add('olga', 'Builder', { kind: 'setup' }), 'a set-up agent', 201).user;
+
+  await test('adding an agent: one call for it and its token, or nothing; used is remembered; the approval page knows the app and the limit', async () => {
+    const dir = path.join(base, 'adding');
+    const env = { ADMIN_PASSWORD: 'admin-password-1', AGENT_SETUP: 'true', AGENTS_PER_PERSON: '3', AGENTS_MADE_PER_HOUR: '9' };
+    let srv = await startServer(dir, env);
+    const J = { admin: await signIn(srv, 'admin', 'admin-password-1') };
+    const by = (who, method, url, body) => call(srv, method, url, { cookie: J[who], body });
+    ok(await by('admin', 'PATCH', '/api/settings', { agents: true }), 'agents on');
+    const ana = ok(await by('admin', 'POST', '/api/users', { login: 'ana', displayName: 'Ana', password: 'ana-password-12', role: 'member' }), 'Ana', 201).user.key;
+    J.ana = await signIn(srv, 'ana', 'ana-password-12');
+    const make = (who, expires, extra = {}) => by(who, 'POST', '/api/users', { agent: true, displayName: 'Claude', expires, ...extra });
+    const agents = async () => ok(await by('admin', 'GET', '/api/users'), 'the users').users.filter((u) => u.agent);
+    const stored = () => JSON.parse(fs.readFileSync(path.join(dir, 'app.json'), 'utf8')).users.filter((u) => u.agent);
+    const tokens = () => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'tokens.json'), 'utf8')).tokens; } catch { return []; } };
+    const none = async (what) => assert.deepEqual([(await agents()).length, stored().length, tokens().length], [0, 0, 0], `${what}: nothing is left behind`);
+    // Refused by any rule of the two routes: no agent and no token.
+    refused(await make('ana', '1y'), 400, SHORTER, 'a member\'s year'); await none('a year');
+    refused(await make('ana', 'soon'), 400, SHORTER, 'no lifetime'); await none('no lifetime');
+    assert.equal((await make('admin', null)).status, 400, 'null is no lifetime'); await none('null');
+    refused(await make('ana', '30d', { displayName: "X (Bob's agent)" }), 400, PERSON_MARK, 'a name that is refused'); await none('a refused name');
+    assert.equal((await make('ana', '30d', { kind: 'setup' })).status, 403, 'a member makes no set-up agent'); await none('a member\'s set-up agent');
+    assert.equal((await make('admin', '30d', { kind: 'setup' })).status, 403, 'set-up agents are off'); await none('set-up agents off');
+    ok(await by('admin', 'PATCH', '/api/settings', { agents: false }), 'agents off');
+    assert.equal((await make('ana', '30d')).status, 403, 'agents off part way'); await none('agents off');
+    ok(await by('admin', 'PATCH', '/api/settings', { agents: true, setupAgents: true }), 'on again');
+    // The token can't be written (a folder is in its file's place): the agent goes again, in memory and on disk.
+    fs.mkdirSync(path.join(dir, 'tokens.json', 'x'), { recursive: true });
+    assert.equal((await make('ana', '30d')).status, 500, 'the disk refuses');
+    assert.deepEqual([(await agents()).length, stored().length], [0, 0], 'a disk that refuses: nothing is left behind');
+    fs.rmSync(path.join(dir, 'tokens.json'), { recursive: true });
+    // Made: the token works, is in this answer only, and lasts as asked.
+    const made = await make('ana', '60d');
+    ok(made, 'made', 201);
+    assert.equal(made.headers['cache-control'], 'no-store');
+    assert.deepEqual([made.json.lifetime, made.json.user.wayIn.kind, made.json.user.used, made.json.user.onBehalfOf.key], ['60d', 'token', false, ana]);
+    const key = made.json.user.key;
+    const one = async () => ok(await by('ana', 'GET', `/api/users/${key}`), 'read').user;
+    // Used: false until the first call, then for good: a new token, a restart, an app's sign-in, and with no way in at all.
+    ok(await call(srv, 'GET', '/api/agent/me', { token: made.json.token }), 'the token works');
+    assert.equal((await one()).used, true, 'the first call marks it');
+    ok(await by('ana', 'POST', `/api/users/${key}/token`, {}), 'connected again', 201);
+    assert.equal((await one()).used, true, 'a new token keeps it');
+    await srv.stop(); srv = await startServer(dir, env);
+    assert.equal((await one()).used, true, 'a restart keeps it');
+    // The approval page: whose agent this app was, and where it is.
+    const [camp1, cove1] = [ok(await by('admin', 'POST', '/api/spaces', { name: 'Camp', members: [ana] }), 'Camp').space.id, ok(await by('admin', 'POST', '/api/spaces', { name: 'Cove', members: [ana] }), 'Cove').space.id];
+    const where = async () => ok(await by('admin', 'GET', '/api/spaces'), 'spaces').spaces.filter((r) => r.members.includes(key)).map((r) => r.id);
+    const first = await approvalOf(srv, J.ana, true);
+    assert.deepEqual([first.view.again, first.view.full, first.view.kinds, first.view.agents.map((a) => a.spaces)], [null, null, ['agent'], [[]]], 'an app not seen before');
+    const allowAs = async (r, body) => by('ana', 'POST', `/api/oauth/requests/${r.id}/allow`, { form: r.view.form, ...body });
+    ok(await allowAs(first, { agent: key, spaces: [camp1, cove1] }), 'allowed');
+    assert.deepEqual((await where()).sort(), [camp1, cove1].sort());
+    ok(await by('admin', 'PATCH', `/api/spaces/${cove1}`, { agentsOff: true }), 'Cove refuses agents');
+    let next = await approvalOf(srv, J.ana, false, undefined, first.app);
+    assert.deepEqual([next.view.again, next.view.agents[0].spaces.sort()], [key, [camp1, cove1].sort()], 'the same app again');
+    assert.equal((await approvalOf(srv, J.admin, false, undefined, first.app)).view.again, null, 'someone else is told nothing of it');
+    ok(await allowAs(next, { agent: key, spaces: [cove1] }), 'one kept where agents are off, one unticked');
+    assert.deepEqual(await where(), [cove1], 'exactly the spaces ticked');
+    next = await approvalOf(srv, J.ana, false, undefined, first.app);
+    ok(await allowAs(next, { agent: key }), 'spaces left out');
+    assert.deepEqual(await where(), [cove1], 'as it is');
+    assert.ok(!('client' in (await one())) && !JSON.stringify((await agents())).includes(first.app.client_id), 'the app\'s id is told to nobody');
+    // A pasted token takes the app's place, so the page no longer offers it as this app's.
+    ok(await by('ana', 'POST', `/api/users/${key}/token`, {}), 'a token', 201);
+    assert.equal((await approvalOf(srv, J.ana, false, undefined, first.app)).view.again, null);
+    // The limit, said before the form: their own can still be connected, a new one can't.
+    for (let i = 0; i < 2; i += 1) ok(await make('ana', '30d'), 'to the cap', 201);
+    refused(await make('ana', '30d'), 409, TOO_MANY, 'over the cap');
+    assert.equal(tokens().filter((t) => t.kind === 'agent').length, 3, 'a refused one leaves no token');
+    const full = await approvalOf(srv, J.ana, false, undefined, first.app);
+    assert.deepEqual([full.view.full, full.view.kinds, full.view.agents.length], [TOO_MANY, [], 3]);
+    refused(await allowAs(full, { agent: 'new' }), 409, TOO_MANY, 'Allow asks again');
+    // The hour's limit too, and an owner's hold.
+    let hour = null;
+    for (let i = 0; i < 12 && !hour; i += 1) { const r = await make('admin', '30d'); if (r.status === 429) hour = r; else ok(await by('admin', 'DELETE', `/api/users/${r.json.user.key}`), 'gone'); }
+    assert.ok(hour && Number(hour.headers['retry-after']) > 0, 'one call counts as one made');
+    assert.equal((await approvalOf(srv, J.admin, false, undefined, first.app)).view.full, hour.json.error);
+    assert.deepEqual((await approvalOf(srv, J.admin, false, undefined, first.app)).view.kinds, ['setup'], 'an owner may still make a set-up agent');
+    const su = ok(await make('admin', 'never', { kind: 'setup' }), 'a set-up agent and its token', 201);
+    assert.deepEqual([su.user.kind, su.expiresAt], ['setup', null]);
+    assert.equal(tokens().find((t) => t.user === su.user.key).madeBy, ok(await by('admin', 'GET', '/api/me'), 'me').user.key, 'its token ends with its maker\'s sign-in');
+    ok(await by('admin', 'PATCH', `/api/users/${key}`, { off: true }), 'an owner turns Ana\'s off');
+    const before = (await agents()).length;
+    assert.equal((await make('ana', '30d')).status, 409, 'a held person makes none');
+    assert.equal((await agents()).length, before);
+    await srv.stop();
+  });
 
   await test('a member\'s own agent: made for them, with their name, and theirs to run', async () => {
     assert.deepEqual([mine.displayName, mine.onBehalfOf, mine.role], ['Claude', { key: K.mia, name: 'Mia' }, 'member']);
@@ -1062,7 +1153,7 @@ try {
       srv = await startServer(dir, env);
       const told = async (who, key = a.key) => ok(await by(who, 'GET', '/api/notifications'), 'the bell').notifications.filter((x) => x.about?.kind === 'token' && x.about.agent === key);
       for (const who of ['bob', 'olga', 'admin']) assert.deepEqual((await told(who)).map((x) => x.title), ["Expiring (Bob's agent): its token ends in 3 days"], who);
-      assert.deepEqual((await told('bob')).map((x) => [x.href, x.body]), [['/profile#connections', 'Make a new token for it and put it in the app before then.']]);
+      assert.deepEqual((await told('bob')).map((x) => [x.href, x.body]), [['/profile#connections', 'Press Reconnect on its page and put the new token in the app before then.']]);
       assert.match((await told('olga'))[0].href, /^\/admin#agent\//);
       for (const who of ['ana', 'mod']) assert.deepEqual(await told(who), [], who);
       assert.deepEqual((await told('olga', own.key)).map((x) => x.href), [`/admin#agent/${own.key}`], 'an owner\'s own agent: the owners\' line, once');
