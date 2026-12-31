@@ -4,7 +4,7 @@
  * throwaway servers (AGENT_TOKENS=true, and one without it):
  *   - Manage > Users, the Agents section: with the server variable off it says so and offers no switch and no "Add an agent";
  *     with it on, the owner turns the switch on (saved on the server), and "Add an agent" appears;
- *   - Add an agent (name box, default Claude) opens the agent's page; its row in the list reads "<name> (agent)", has Open
+ *   - Add an agent (name box, default Claude) opens the agent's page; its row in the list reads "<name> (<person>'s agent)", has Open
  *     and none of Mute, Kick, two-step, calendar feed or an Edit profile link, and Open goes to the page;
  *   - the agent's page: rename, Make token (the token is in a dialog once, with the plain warning and Copy; after Done and after
  *     a reload it is on no page, and the server never tells it again), Revoke, Turn off and Turn on (a token can't be made while it
@@ -30,7 +30,7 @@
  *     rewritten, the panel on a set-up agent's page too, none for a member or a space's moderator (the server's 403); 1280 and 390 wide;
  *   - a member has no Manage page and the server refuses them the agent's token and log (403);
  *   - a script-looking name, route, action, address, message and space name is drawn as text: no element is made, nothing runs;
- *   - a space's Set up, Members: the agent is there as "<name> (agent)" with no moderator tick, and adds like a member;
+ *   - a space's Set up, Members: the agent is there as "<name> (<person>'s agent)" with no moderator tick, and adds like a member;
  *   - at 390 wide: nothing scrolls sideways and the buttons on the agent's page and in the token dialog are at least 44 px tall
  *     (by their box or a hit area), and the page reads the same way.
  * `--shots=<dir>`: also writes pictures (the Users tab, the agent's page, the token dialog; dark, and light for the page and the dialog).
@@ -68,7 +68,7 @@ async function guideChoice(t, root, token, origin, label, addStep = 1) {
     const r = document.querySelector(${JSON.stringify(root)}); const sel = r.querySelector('[data-agent-route]');
     if (!sel) return null;
     const out = { options: [...sel.options].map((o) => o.value + '=' + o.textContent), pickLabel: sel.closest('label').firstChild.textContent, routes: {}, claude: 0 };
-    const agentWords = /Claude \\((set-up )?agent\\)/g;
+    const agentWords = /Claude \\((set-up agent|admin's agent)\\)/g;
     for (const o of sel.options) {
       sel.value = o.value; sel.dispatchEvent(new Event('change', { bubbles: true }));
       const views = [...r.querySelectorAll('[data-agent-route-view]')];
@@ -383,21 +383,21 @@ async function main() {
     expect(agents.length === 1 && agents[0].displayName === HOSTILE, 'Add an agent did not make one agent with the typed name');
     const agent = agents[0];
     expect(await tab.eval(`location.hash`) === `#agent/${agent.key}`, `the address after Add is ${await tab.eval('location.hash')}`);
-    expect((await text(tab, '[data-agent-title]')) === `${HOSTILE} (agent)`, 'a script-looking name is not drawn as text in the title');
+    expect((await text(tab, '[data-agent-title]')) === `${HOSTILE} (admin's agent)`, 'a script-looking name is not drawn as text in the title');
     expect(await tab.eval(`document.querySelectorAll('#agent-page img, #agent-page script').length`) === 0 && !(await pwn(tab)), 'a script-looking name made an element or ran');
     expect(await tab.eval(`document.getElementById('users-main').hidden`), 'the list shows beside the agent page');
 
     // The name, renamed to Claude.
     await tab.eval(`(() => { const i = document.querySelector('[data-agent-name]'); i.value = 'Claude'; })()`);
     await press(tab, '[data-agent="rename"]');
-    expect(await waitText(tab, '[data-agent-title]', 'Claude (agent)'), 'Save name did not change the title');
+    expect(await waitText(tab, '[data-agent-title]', "Claude (admin's agent)"), 'Save name did not change the title');
     expect((await call('admin', 'GET', `/api/users/${agent.key}`)).json.user.displayName === 'Claude', 'Save name did not save on the server');
 
     // The row in the list.
     await press(tab, '[data-agent="back"]');
     await tab.waitFor('#users-main:not([hidden])');
     const row = await tab.eval(`(() => { const c = document.querySelector('#users .user-card[data-key="${agent.key}"]'); if (!c) return null; const vis = (s) => { const e = c.querySelector(s); return !!e && !e.hidden && e.getClientRects().length > 0; }; const open = c.querySelector('[data-action="edit"]'); return { name: c.querySelector('[data-name]').textContent, mute: vis('[data-action="mute"]'), kick: vis('[data-action="kick"]'), mfa: vis('[data-mfa]'), feed: vis('[data-feed]'), feedOff: vis('[data-action="feed-off"]'), open: open.textContent, href: open.getAttribute('href'), text: c.textContent }; })()`);
-    expect(row && row.name === 'Claude (agent)', `the agent's row reads "${row && row.name}"`);
+    expect(row && row.name === "Claude (admin's agent)", `the agent's row reads "${row && row.name}"`);
     expect(row && !row.mute && !row.kick && !row.mfa && !row.feed && !row.feedOff, 'the agent row has a call, two-step or feed control');
     expect(row && row.open === 'Open' && row.href === `#agent/${agent.key}`, `the agent row's link is "${row && row.open}" to ${row && row.href}, not Open to its page`);
     expect(row && !/password|personal link|moderator/i.test(row.text), 'the agent row mentions a password, a personal link or a moderator');
@@ -475,7 +475,7 @@ async function main() {
     const made = await tab.eval(`(() => { const d = document.querySelector('dialog.agent-token-dialog[open]'); if (!d) return null; return { token: d.querySelector('.agent-token-value').textContent, warning: d.querySelector('.agent-token-warning').textContent, copy: !!d.querySelector('[data-agent="copy"]'), title: d.querySelector('.sdk-dialog-title').textContent, focus: document.activeElement && document.activeElement.textContent }; })()`);
     expect(made && /^agt_[A-Za-z0-9_-]{43}$/.test(made.token), 'the dialog does not show a token');
     expect(made && made.warning === WARNING, `the warning reads "${made && made.warning}"`);
-    expect(made && made.copy && made.title === 'Token for Claude (agent)', `the dialog's title is "${made && made.title}" or Copy is missing`);
+    expect(made && made.copy && made.title === "Token for Claude (admin's agent)", `the dialog's title is "${made && made.title}" or Copy is missing`);
     const token = made ? made.token : '';
     expect(await tab.eval(`[...document.querySelectorAll('dialog.agent-token-dialog p.hint')].some((e) => /^Ends [A-Z][a-z]{2} \\d{1,2}, \\d{4}\\. Keep it secret, never in a chat\\.$/.test(e.textContent))`), 'the token window does not say "Ends <date>." (1 year)');
     expect(await tab.eval(`(() => { const d = document.querySelector('dialog.agent-token-dialog'); const end = [...d.querySelectorAll('p.hint')].find((e) => e.textContent.startsWith('Ends ')); return !!end && !!(end.compareDocumentPosition(d.querySelector('.agent-connect')) & Node.DOCUMENT_POSITION_FOLLOWING); })()`), 'the end is not above the Connect an app steps');
@@ -691,13 +691,13 @@ async function main() {
     expect(await waitText(tab, '[data-agent="off"]', 'Turn off') && await text(tab, '[data-agent-state]') === 'On', 'Turn on did not turn it on');
     expect((await call('admin', 'GET', `/api/users/${agent.key}`)).json.user.off === false, 'Turn on did not turn the agent on on the server');
 
-    // Set up, Members (before the delete): "(agent)", no moderator tick, adds like a member.
+    // Set up, Members (before the delete): whose agent it is, no moderator tick, adds like a member.
     {
       const t = await open(1280, 'dark', 'admin');
       await go(t, `/?setup=${encodeURIComponent(space.id)}#members`);
       await t.waitFor(`[data-member="${agent.key}"]`);
       const m = await t.eval(`(() => { const sw = document.querySelector('[data-member="${agent.key}"]'); const row = sw.closest('label'); return { label: row.querySelector('.sdk-choice-label').textContent, on: sw.checked, moderator: /moderator/i.test(document.querySelector('#setup-members').textContent), ticks: document.querySelectorAll('#setup-members input:not([data-member])').length }; })()`);
-      expect(m.label === 'Claude (agent)', `the member row reads "${m.label}"`);
+      expect(m.label === "Claude (admin's agent)", `the member row reads "${m.label}"`);
       expect(m.on && !m.moderator && m.ticks === 0, 'the agent row has a moderator tick, or is not on as the server has it');
       await t.click(`[data-member="${agent.key}"]`);
       await t.click('#setup-save');
@@ -713,8 +713,8 @@ async function main() {
     // lines are exact: the server's own are read by check-agent-asker).
     {
       const lines = [
-        { at: '2026-10-15T08:55:00.000Z', moduleName: 'Planner', what: 'saved a milestone', askerName: 'Claude (agent)', askerAgent: true, carrierName: 'Mia', byName: "Claude (agent), carried out by Mia's page" },
-        { at: '2026-10-15T08:50:00.000Z', moduleName: 'Planner', what: 'saved a note', askerName: HOSTILE, askerAgent: true, carrierName: HOSTILE, byName: 'x' },
+        { at: '2026-10-15T08:55:00.000Z', moduleName: 'Planner', what: 'saved a milestone', askerName: "Claude (Mia's agent)", askerAgent: true, carrierName: 'Mia', byName: "Claude (Mia's agent), carried out by Mia's page" },
+        { at: '2026-10-15T08:50:00.000Z', moduleName: 'Planner', what: 'saved a note', askerName: `${HOSTILE} (Mia's agent)`, askerAgent: true, carrierName: HOSTILE, byName: 'x' },
         { at: '2026-10-15T08:45:00.000Z', moduleName: 'Planner', what: 'saved work', askerName: '<b>Zed</b>', askerAgent: false, byName: '<b>Zed</b>' },
         { at: '2026-10-15T08:40:00.000Z', moduleName: 'Planner', what: 'saved an old line', byName: 'Old Name' },
         { at: '2026-10-15T08:35:00.000Z', moduleName: 'Planner', what: 'saved a person line named like an agent', askerName: 'Claude (agent)', askerAgent: false },
@@ -730,8 +730,8 @@ async function main() {
         await t.waitFor('#module-activity li');
         const rows = await t.eval(`[...document.querySelectorAll('#module-activity li .activity-event')].map((e) => ({ text: e.textContent, marks: e.querySelectorAll('.activity-agent').length, markup: e.querySelectorAll('img, b, script').length }))`);
         expect(rows.length === 5, `${size}: the activity list has ${rows.length} rows, not 5`);
-        expect(rows[0] && /^saved a milestone by Claude agent, carried out by Mia's page$/.test(rows[0].text) && rows[0].marks === 1, `${size}: an agent line with a carrier reads "${rows[0] && rows[0].text}" with ${rows[0] && rows[0].marks} marks`);
-        expect(rows[1] && rows[1].text.includes(`by ${HOSTILE} agent, carried out by ${HOSTILE}'s page`) && rows[1].markup === 0, `${size}: a script-looking asker or carrier is not drawn as text`);
+        expect(rows[0] && /^saved a milestone by Claude \(Mia's agent\), carried out by Mia's page$/.test(rows[0].text) && rows[0].marks === 0, `${size}: an agent line with a carrier reads "${rows[0] && rows[0].text}" with ${rows[0] && rows[0].marks} marks`);
+        expect(rows[1] && rows[1].text.includes(`by ${HOSTILE} (Mia's agent), carried out by ${HOSTILE}'s page`) && rows[1].markup === 0, `${size}: a script-looking asker or carrier is not drawn as text`);
         expect(rows[2] && rows[2].text === 'saved work by <b>Zed</b>' && rows[2].marks === 0 && rows[2].markup === 0, `${size}: a plain person line reads "${rows[2] && rows[2].text}"`);
         expect(rows[3] && rows[3].text === 'saved an old line by Old Name' && rows[3].marks === 0, `${size}: a line with only byName reads "${rows[3] && rows[3].text}"`);
         expect(rows[4] && rows[4].marks === 0, `${size}: the agent mark is drawn without askerAgent`);
@@ -924,7 +924,7 @@ async function main() {
       expect(new RegExp(`^Works for 30 days, until ${DATE}\\.$`).test(st.line) && st.warnHidden && !/NaN|Invalid/.test(st.line), `a 30-day token reads ${JSON.stringify(st)}`);
       expect(st.nextHidden && st.next.length === 0 && /^Not connected yet$/.test(st.live), `a 30-day token shows steps or a wrong live line: ${JSON.stringify(st)}`);
       await go(t, '/admin#users');
-      await waitText(t, `[data-key="${ag.key}"] [data-name]`, '(agent)');
+      await waitText(t, `[data-key="${ag.key}"] [data-name]`, "'s agent)");
       expect(await hiddenOf(t, `[data-key="${ag.key}"] [data-token-end]`), 'a 30-day token\'s Users row shows a token status');
       await t.close();
       // Stored tokens with an end in 3 days, then one that has passed.
@@ -1044,7 +1044,7 @@ async function main() {
       const ord = (await adm('POST', '/api/users', { agent: true, displayName: 'Reader' })).json.user;
       await go(t, `/admin#agent/${ord.key}`);
       // An ordinary agent's page has both lists too (plan-agent-edit-delete.md, step 7), empty, and none of the set-up limits.
-      expect(await waitText(t, '[data-agent-title]', 'Reader (agent)') && !(await hiddenOf(t, '[data-agent-asks-empty]')) && !(await hiddenOf(t, '[data-agent-changes-empty]')) && await hiddenOf(t, '[data-agent-limits]') && !(await hiddenOf(t, '[data-agent-connect]')), 'the ordinary agent\'s page does not show its two lists, or shows the set-up limits');
+      expect(await waitText(t, '[data-agent-title]', "Reader (admin's agent)") && !(await hiddenOf(t, '[data-agent-asks-empty]')) && !(await hiddenOf(t, '[data-agent-changes-empty]')) && await hiddenOf(t, '[data-agent-limits]') && !(await hiddenOf(t, '[data-agent-connect]')), 'the ordinary agent\'s page does not show its two lists, or shows the set-up limits');
       expect(/Add this agent to a space/.test(await t.eval(`document.querySelector('[data-agent-connect] [data-agent-route-view="code"]').textContent`)), 'the ordinary agent\'s guide lost its first step');
       // The set-up agent's guide has the environment-variable choice too: the placeholder on the page, the real token only in the window.
       await go(t, `/admin#agent/${other.key}`);
@@ -1251,8 +1251,8 @@ async function main() {
         // The approval dialog: what it is, where, who made it, what goes with it, the agent's words; Close answers nothing.
         await press(t, `dialog[data-agent-review] [data-agent-answer="approve"][data-ask="${a1.json.ask.id}"]`);
         await t.waitFor('dialog.agent-approve[open]').catch(() => {});
-        const q = await t.eval(`(() => { const d = document.querySelector('dialog.agent-approve[open]'); return d ? { title: d.querySelector('.sdk-dialog-title').textContent, lines: [...d.querySelectorAll('.sdk-confirm-effects li')].map((l) => l.textContent), said: (d.querySelector('blockquote') || {}).textContent || '', who: (d.querySelector('figcaption') || {}).textContent || '', buttons: [...d.querySelectorAll('.sdk-dialog-foot button')].map((b) => b.textContent), focus: document.activeElement.textContent } : null; })()`);
-        expect(q && q.title === 'Delete the poll "Lunch by the sea"?' && q.lines.join('|') === 'In Polls, in Camp|Made by Mia|1 thing that belongs to it goes too' && q.said === 'The lunch moved to Friday, so this poll is old.' && q.who === 'Claude (agent) says:' && q.buttons.join() === 'Decline,Delete' && q.focus === 'Decline', `review ${width} ${mode}: the approval reads ${JSON.stringify(q)}`);
+        const q = await t.eval(`(() => { const d = document.querySelector('dialog.agent-approve[open]'); return d ? { title: d.querySelector('.sdk-dialog-title').textContent, lines: [...d.querySelectorAll('.sdk-confirm-effects li')].map((l) => l.textContent), said: (d.querySelector('blockquote') || {}).textContent || '', who: (d.querySelector('figcaption') || {}).textContent || '', asks: d.querySelector('.sdk-dialog-body > p').textContent, buttons: [...d.querySelectorAll('.sdk-dialog-foot button')].map((b) => b.textContent), focus: document.activeElement.textContent } : null; })()`);
+        expect(q && q.title === 'Delete the poll "Lunch by the sea"?' && q.lines.join('|') === 'In Polls, in Camp|Made by Mia|1 thing that belongs to it goes too' && q.said === 'The lunch moved to Friday, so this poll is old.' && q.who === 'Why, in its own words:' && q.asks === `Claude (admin's agent) asks to delete the poll "Lunch by the sea" in Polls. Nothing is deleted until you say so.` && q.buttons.join() === 'Decline,Delete' && q.focus === 'Decline', `review ${width} ${mode}: the approval reads ${JSON.stringify(q)}`);
         if (width === 390) expect(await hit(t, 'dialog.agent-approve [data-approve-answer="approve"]') >= 44, 'review 390: Delete is under 44 px');
         await shot(t, `review-approve-${width}-${mode}`, false);
         await t.click('dialog.agent-approve .sdk-dialog-close');

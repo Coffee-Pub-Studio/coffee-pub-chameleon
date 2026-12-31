@@ -65,6 +65,7 @@ import { mountSees, fullSees, sameSees } from './ai-sees.js';
 import { loadTemplateChoices, fillSelect, optionList, changeQuestion, NONE } from './template-choice.js';
 import { rowsOf, dayWords, plainDays, sameDates, rowIconHtml } from './phase-sheet.js';
 import { isSpaceTone, themeTones, drawSpaceCard, drawSpaceDeck } from './space-card.js';
+import { agentName } from './agent-name.js';
 import { pinButtonHtml, moveButtonsHtml, isPinned, rememberHtml, wireRemember } from './tab-row.js';
 
 // The name of the Set up button and of the panel's title, for every space word (the panel names the space beside it).
@@ -1403,7 +1404,7 @@ export function createSpaceSetup(deps) {
     if (!list) return;
     const chosen = new Set(state.draft.members);
     if (!state.users) { list.innerHTML = '<span class="sdk-hint">Loading…</span>'; return; }
-    list.innerHTML = state.users.map((u) => `<label class="sdk-choice-row setup-member"><img class="setup-member-face" alt="" src="/img/${encodeURIComponent(u.key)}/profile"><span class="sdk-choice-text"><span class="sdk-choice-label">${esc(u.displayName || u.key)}${u.agent === true ? ' (agent)' : ''}</span></span><input type="checkbox" class="sdk-switch" role="switch" data-member="${esc(u.key)}"${chosen.has(u.key) ? ' checked' : ''}></label>`).join('');
+    list.innerHTML = state.users.map((u) => `<label class="sdk-choice-row setup-member"><img class="setup-member-face" alt="" src="/img/${encodeURIComponent(u.key)}/profile"><span class="sdk-choice-text"><span class="sdk-choice-label">${esc(u.agent === true ? agentName(u) : u.displayName || u.key)}</span></span><input type="checkbox" class="sdk-switch" role="switch" data-member="${esc(u.key)}"${chosen.has(u.key) ? ' checked' : ''}></label>`).join('');
     wireSwitchList(list);
   }
 

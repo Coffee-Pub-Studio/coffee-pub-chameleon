@@ -39,6 +39,7 @@ import { refreshTemplateBanner } from '/template-banner.js';
 import { welcomeOnArrival, spaceWelcomeOnEnter } from '/welcome-note.js';
 import { drawMadeMark } from '/made-mark.js';
 import { mountSpaceReview, reviewAddress } from '/agent-review.js';
+import { agentMark, agentName } from '/agent-name.js';
 import { foldCallToolbar, callTitle, callTime, callDuration } from '/call-toolbar.js';
 import '/locked-workspace.js'; // what a locked workspace holds, as `LockedWorkspace` (isLockedTab, hasMenu)
 
@@ -6199,7 +6200,12 @@ function storedEntry(m, { local = false } = {}) {
     kind,
     stored: !local && chatIdOk(m.id),
   };
-  if (m.agent === true) entry.agent = true; // strict: only the server's `agent: true` (an agent account's post) draws the mark
+  // Strict: only the server's `agent: true` (an agent account's post) draws the mark, which says whose agent it is by the name that
+  // person has now (`onBehalfOf`); `who` stays as posted.
+  if (m.agent === true) {
+    entry.agent = true;
+    if (m.onBehalfOf && typeof m.onBehalfOf.name === 'string' && m.onBehalfOf.name) entry.onBehalfOf = { key: String(m.onBehalfOf.key || ''), name: m.onBehalfOf.name };
+  }
   if (kind && typeof m.command === 'string' && m.command) entry.command = m.command;
   if (kind && typeof m.module === 'string' && m.module) entry.module = m.module;
   // The words a module attached to an /ai question: the page keeps only their label (the words stay with the server).
@@ -6517,14 +6523,17 @@ async function copyEntry(entry, btn) {
   }
 }
 
+// Who wrote a message, in a line of words (a reply's quote, the saved chat): an agent with whose it is.
+const whoInWords = (entry) => (entry.agent === true ? agentName({ displayName: entry.who, onBehalfOf: entry.onBehalfOf }) : entry.who);
+
 // Quotes the original message (markdown blockquote, so it renders as one
 // once sent -- see renderMarkup()) at the start of whatever's already
 // being typed, cursor landing right after so the reply continues below it.
 function replyToEntry(entry) {
   const el = $('chat-input');
   const quoted = entry.picture
-    ? `> ${entry.who} sent a picture`
-    : `> ${entry.who}: ${entry.text.split('\n').join('\n> ')}`;
+    ? `> ${whoInWords(entry)} sent a picture`
+    : `> ${whoInWords(entry)}: ${entry.text.split('\n').join('\n> ')}`;
   const prefix = `${quoted}\n`;
   el.value = prefix + el.value;
   el.focus();
@@ -6610,8 +6619,8 @@ function frameMessage({ name, at, visibility = 'public', kind, icon, by, body, e
   const head = document.createElement('div');
   head.className = 'message-head';
   head.append(say('message-name', name || 'someone'));
-  // An agent's post: the account's name, then the mark (the server says it; never read from the name).
-  if (entry && entry.agent === true) head.append(say('sdk-status activity-agent message-agent', 'agent'));
+  // An agent's post: the name it was posted under, then whose agent it is ("Thomas's agent"; the server says it, never the name).
+  if (entry && entry.agent === true) head.append(say('sdk-status activity-agent message-agent', agentMark(entry)));
   if (command) head.append(say('message-command', command));
   if (messageTime(at)) head.append(say('message-when', messageTime(at)));
   let state = visibility === 'private' ? 'private' : 'public';
@@ -7075,7 +7084,7 @@ function ownEntry(entry) {
 // A reply's quote ("> Sam Okafor: words", replyToEntry): the name on a line of its own over the words.
 function nameQuote(body) {
   const first = body.firstElementChild?.tagName === 'BLOCKQUOTE' ? body.firstElementChild.firstChild : null;
-  const said = first?.nodeType === Node.TEXT_NODE ? /^([^:]{1,60}): (?=\S)/.exec(first.data) : null;
+  const said = first?.nodeType === Node.TEXT_NODE ? /^([^:]{1,100}): (?=\S)/.exec(first.data) : null;
   if (!said) return;
   const who = document.createElement('b');
   who.textContent = said[1];
@@ -7203,7 +7212,7 @@ function addStoredMessage(m, { local = false } = {}) {
 
 function saveChat() {
   if (!chatLog.length) return;
-  const lines = chatLog.map((e) => `[${e.at.toLocaleTimeString()}] ${e.who}: ${e.picture ? `[picture${e.name ? ' ' + e.name : ''}]` : e.text}`);
+  const lines = chatLog.map((e) => `[${e.at.toLocaleTimeString()}] ${whoInWords(e)}: ${e.picture ? `[picture${e.name ? ' ' + e.name : ''}]` : e.text}`);
   saveBlob(new Blob([lines.join('\n') + '\n'], { type: 'text/plain' }), `${spaceName.replace(/[^\w-]+/g, '-').toLowerCase()}-chat-${new Date().toISOString().slice(0, 10)}.txt`);
 }
 

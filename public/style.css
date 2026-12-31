@@ -12491,8 +12491,10 @@ a.guest-space:focus-visible { outline: 2px solid var(--focus-ring, var(--accent)
   .slog-what-cell { min-width: 200px; max-width: 280px; }
   .slog-foot > .btn { width: 100%; }
 }
-/* An agent's message in Chat: the word "agent" beside the name (the chip itself is .sdk-status). */
-.message-head > .message-agent { flex: none; min-height: 0; height: 18px; padding: 0 var(--space-2); font-size: var(--text-11); line-height: 18px; }
+/* An agent's message in Chat: whose agent it is, beside the name (the chip itself is .sdk-status). The chip is cut first, with an
+   ellipsis; the agent's own name only past half the line. */
+.message-head:has(> .message-agent) > .message-name { flex: none; max-width: 50%; }
+.message-head > .message-agent { display: block; flex: 0 1 auto; text-overflow: ellipsis; min-height: 0; height: 18px; padding: 0 var(--space-2); font-size: var(--text-11); line-height: 18px; }
 .agent-token-dialog .agent-token-value { display: block; font-size: var(--text-13); padding: 12px; user-select: all; }
 .agent-token-dialog .agent-token-warning { color: var(--text); }
 .agent-connect { margin-top: 16px; }

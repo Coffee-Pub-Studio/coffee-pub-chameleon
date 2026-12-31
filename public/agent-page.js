@@ -6,13 +6,11 @@
 // textContent, never as markup (tools/check-agent-pages.mjs drives a script-looking name and address through it).
 import { confirmDialog } from '/confirm.js';
 import { createReview, UNDO_HINT } from '/agent-review.js';
+import { agentName } from '/agent-name.js';
 import { size as sizeText } from '/file-viewer-views.js';
 
 const MAX_NAME = 40;
 const POLL_MS = 10000; // how often the live "Connected" line asks while it is on screen
-// The agent's name as a person reads it, with the mark that it is not a person: "(set-up agent)" for the set-up kind
-// (plan-admin-agent.md, decision 2), else "(agent)".
-export const agentName = (user) => `${String((user && (user.displayName || user.key)) || 'Agent')} ${user && user.kind === 'setup' ? '(set-up agent)' : '(agent)'}`;
 
 // A time as the page shows it: "Nov 16, 3:40 PM", the year only when it is not this one.
 export function whenText(iso, hour12 = true) {
@@ -322,7 +320,7 @@ export const ROUTES = [
   { id: 'form', label: 'Codex or another app with a form' },
   { id: 'script', label: 'A script or other tool' },
 ];
-function connectGuide({ word = (w) => w, token, note, agentLabel = 'Claude (agent)', spaceWord = 'space', spaceName = '', spaceWords = (n) => (n === 1 ? 'space' : 'spaces'), setup = false, route = 'signin', hasToken = false }) {
+function connectGuide({ word = (w) => w, token, note, agentLabel = '', spaceWord = 'space', spaceName = '', spaceWords = (n) => (n === 1 ? 'space' : 'spaces'), setup = false, route = 'signin', hasToken = false }) {
   const el = make('div', 'agent-connect');
   const a = /^[aeiou]/i.test(spaceWord) ? 'an' : 'a';
   const address = `${location.origin}/mcp`;

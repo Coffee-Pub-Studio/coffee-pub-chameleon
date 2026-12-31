@@ -1,10 +1,10 @@
 // The approval page for an app asking to connect (public/connect-app.html; documentation/plans/plan-mcp-oauth.md).
-// Reads GET /api/oauth/requests/:id and draws one of its states: the form for someone who may allow, "only an owner can",
+// Reads GET /api/oauth/requests/:id and draws one of its states: the form for a person, "guests can't",
 // "agents are off", or "this sign-in has ended". Allow and Don't allow answer { redirect }, which the page then goes to.
 // Text only: the app's name, an agent's name and a space's name go in through textContent and value, never as markup.
 import { loadBranding, api, word } from '/brand.js';
 import { sameSiteNext } from '/next-address.js';
-import { agentName } from '/agent-page.js';
+import { agentName, numberedAgentName } from '/agent-name.js';
 
 const $ = (id) => document.getElementById(id);
 const LIFETIME_LABELS = { '30d': '30 days', '60d': '60 days', '90d': '90 days', '1y': '1 year', never: 'Never expires' };
@@ -12,6 +12,7 @@ const NAME_MAX = 40;
 const NEW_AGENT = 'new';
 
 let view = null; // the server's answer for it
+let me = null; // who is signed in: a new agent carries their name, and a number when they have one of that name
 
 const params = new URLSearchParams(location.search);
 const requestId = params.get('request') || '';
@@ -37,11 +38,22 @@ const kindWord = (k) => (k === 'setup' ? `Makes and names ${word('space', { many
 // Whether the one it becomes is a set-up agent: a new one of that kind, or an existing one.
 const isSetup = () => (chosen() === NEW_AGENT ? ($('connect-kind-field').hidden ? false : $('connect-kind').value === 'setup') : (agentOf(chosen()) || {}).kind === 'setup');
 
+// Under the name box: the whole name as people will read it. Only the app's part is typed; the rest is the person's, and is not in
+// the box. An empty box takes the app's own name, as Allow does.
+const typedName = () => $('connect-name').value.trim() || view.app.name.slice(0, NAME_MAX);
+function paintShows() {
+  const setup = isSetup();
+  const displayName = setup ? typedName() : numberedAgentName(typedName(), (me.agents || []).map((a) => a.name));
+  $('connect-shows').textContent = `Shows as ${agentName(setup ? { displayName, kind: 'setup' } : { displayName, onBehalfOf: { key: me.key, name: me.displayName } })}.`;
+}
+
 // Draws what depends on who it becomes: the name box, the kind, the spaces, what it can do and the note about what ends.
 function paintChoice() {
   const fresh = chosen() === NEW_AGENT;
   const existing = agentOf(chosen());
   $('connect-name-field').hidden = !fresh;
+  $('connect-shows').hidden = !fresh;
+  if (fresh) paintShows();
   $('connect-kind-field').hidden = !fresh || (view.kinds || []).length < 2;
   const setup = isSetup();
   $('connect-spaces-field').hidden = setup;
@@ -67,7 +79,7 @@ function drawForm(v) {
   fresh.value = NEW_AGENT;
   agent.append(fresh);
   for (const a of v.agents || []) {
-    const o = el('option', agentName({ displayName: a.name, kind: a.kind }));
+    const o = el('option', a.label);
     o.value = a.key;
     agent.append(o);
   }
@@ -85,10 +97,14 @@ function drawForm(v) {
     input.name = 'space';
     const text = el('span', undefined, 'sdk-choice-text');
     text.append(el('span', s.name, 'sdk-choice-label'));
+    if (s.agentsOff) { // a space that refuses agents can't be ticked, and says why
+      input.disabled = true;
+      text.append(el('span', `Agents are off in ${s.name}.`, 'sdk-choice-desc'));
+    }
     row.append(input, text);
     box.append(row);
   }
-  if (!(v.spaces || []).length) box.append(el('p', `There is no ${word('space')} yet.`, 'hint'));
+  if (!(v.spaces || []).length) box.append(el('p', `You are not in ${word('space', { a: true })} yet.`, 'hint'));
   const life = $('connect-lifetime');
   life.replaceChildren();
   for (const l of v.lifetimes || []) { const o = el('option', LIFETIME_LABELS[l] || l); o.value = l; life.append(o); }
@@ -106,13 +122,14 @@ async function load() {
   }
   try {
     view = await api('GET', `/api/oauth/requests/${encodeURIComponent(requestId)}`);
+    me = (await api('GET', '/api/me')).user;
   } catch (err) {
     if (err.status === 401) { location.href = `/login?next=${encodeURIComponent(sameSiteNext(`${location.pathname}${location.search}`))}`; return; }
     plainState('Connect an app', err.serverSaid ? err.message : 'This did not load. Try again.', true);
     return;
   }
   const env = view.environment;
-  if (!view.mayApprove) { plainState(`Connect ${view.app.name}`, `Only ${word('owner', { a: true })} can connect an app to ${env}. Ask ${word('owner', { a: true })} to do it.`, true); return; }
+  if (!view.mayApprove) { plainState(`Connect ${view.app.name}`, `${word('guest', { many: true, cap: true })} can't connect an app to ${env}.`, true); return; }
   if (!view.agentsOn) { plainState(`Connect ${view.app.name}`, `Agents are off for ${env}. ${word('owner', { a: true, cap: true })} can turn them on in Manage, Users.`, true); return; }
   drawForm(view);
 }
@@ -131,7 +148,7 @@ async function answer(what) {
       const fresh = chosen() === NEW_AGENT;
       body = { ...body, agent: chosen(), expires: $('connect-lifetime').value };
       if (fresh) {
-        body.name = $('connect-name').value.trim() || view.app.name;
+        body.name = typedName();
         if (!$('connect-kind-field').hidden) body.kind = $('connect-kind').value;
       }
       body.spaces = isSetup() ? [] : [...$('connect-spaces').querySelectorAll('input:checked')].map((i) => i.value);
@@ -147,6 +164,7 @@ async function answer(what) {
 
 $('connect-agent').addEventListener('change', paintChoice);
 $('connect-kind').addEventListener('change', paintChoice);
+$('connect-name').addEventListener('input', paintShows);
 $('connect-lifetime').addEventListener('change', (e) => { $('connect-never').hidden = e.target.value !== 'never'; });
 $('connect-form').addEventListener('submit', (e) => { e.preventDefault(); answer('allow'); });
 $('connect-deny').addEventListener('click', () => answer('deny'));
