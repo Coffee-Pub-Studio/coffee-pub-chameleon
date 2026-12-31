@@ -243,7 +243,7 @@ export function bellState({ unread = 0, updates = 0, asks = 0, approvals = 0, ro
 }
 
 // The breadcrumb after the environment's name (decision 14): nothing on home; in a space, its name, current; in an aside, the
-// parent's name (which does what Rejoin call does, decision 25), then "<Aside word>: <the other members' first names>",
+// parent's name (which goes back to it, decision 25), then "<Aside word>: <the other members' first names>",
 // current. Each segment is { label, current, action? }.
 export function crumbSegments({ space = null, parentName = '', asideWord = '', others = [] } = {}) {
   if (!space) return [];
@@ -251,7 +251,7 @@ export function crumbSegments({ space = null, parentName = '', asideWord = '', o
   const firsts = others.map((n) => String(n || '').trim().split(/\s+/)[0]).filter(Boolean);
   const own = firsts.length ? `${asideWord}: ${firsts.join(', ')}` : asideWord;
   const out = [];
-  if (parentName) out.push({ label: parentName, current: false, action: 'rejoin', title: `Rejoin call in ${parentName}` });
+  if (parentName) out.push({ label: parentName, current: false, action: 'rejoin', title: `Back to ${parentName}` });
   out.push({ label: own, current: true });
   return out;
 }
