@@ -204,8 +204,20 @@ Thomas, 2026-12-01: "you need to make it clear when there is a new build with th
   > **Nobody has seen on a real server or phone:** what is only checked by a tool or read as code.
 
 - **Facts, not memory:** read the merge commit from `git log origin/main`, the time with `TZ=America/Los_Angeles git log --date=format-local:...` (a plain `--date=format:` prints each commit in its own recorded zone), and the image status from the `image.yml` run for that commit (`gh api repos/<owner>/<repo>/actions/workflows/image.yml/runs?branch=main`). Never say "published" until that run says `success`; the tag is `sha-` plus the first 7 characters, and `latest` follows the default branch.
-- **When asked for status** (Thomas, 2026-12-02: "when I ask for status, please also include the latest build and what is in it"): the status answer always carries the same build block, with the latest build and what is in it, never status alone.
+- **When asked for status** (Thomas, 2026-12-02: "when I ask for status, please also include the latest build and what is in it"): the status answer always carries the same build block, with the latest build and what is in it, never status alone. It also says what is open, in plain words, from the open-work ledger (see "Never drop unfinished work"), including anything waiting on Thomas.
 - **When asked "what is the current build":** the same block, never a bare id. Name which build Thomas was last told about so he can see what is new.
+
+## Never drop unfinished work
+
+Thomas, 2026-12-31: "We need to ensure we no longer forget about unfinished work. That is a key part of being the project manager — to manage the project. I am a human and am easily distracted and forgetful, so I count on you." Work gets started and left on an early step; the project manager is the one who stops that.
+
+- **The ledger:** keep every piece of started-and-not-finished work in the Obsidian vault, `Projects/Chameleon/Open work.md` (outside this repository): what it is, its plan or issue, the step it is on, what comes next, and who or what it waits on.
+- **Read it first** in every session, before anything else.
+- **Update it** at every merge and every decision of Thomas's, in the same turn.
+- **Carry a plan through.** When Thomas says "go" on a plan, take it through every step to the end: merge on green and tag a build at each milestone. Stop only for a decision that is his, asked at once as options, or a real blocker, said plainly. Never leave a plan on step 1.
+- **Say what is open,** in plain words, at the start and the end of a session and whenever Thomas asks for status, including anything waiting on him.
+- **Before ending a session or going quiet,** check the ledger and the open pull requests and issues for anything started and not finished, and say so rather than letting it drop.
+- **When a module agent or builder goes idle,** read their last report and nudge the next step.
 
 ## Filing issues
 
