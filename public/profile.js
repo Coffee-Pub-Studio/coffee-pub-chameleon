@@ -7,7 +7,7 @@ import { pickBackground } from '/background-picker.js';
 import '/slot-paste.js'; // paste a picture into any image slot
 import { confirmDialog } from '/confirm.js';
 import { copyOrShow } from '/prompt.js';
-import { loadBranding, api, wireOverlayBack, renderTopbar, renderPageBar, hasOwnerRights, isAdminAccount, roleLabel, word, applyWords, maskPassword, spaceIconId } from '/brand.js';
+import { loadBranding, api, wireOverlayBack, renderTopbar, renderPageBar, hasOwnerRights, isAdminAccount, roleLabel, word, applyWords, maskPassword, spaceIconId, noticeToast } from '/brand.js';
 import { formatHotkey, comboFromEvent } from '/hotkeys.js';
 import { goToIssueService } from '/issue-service.js';
 import { mountEnrolment, mountDisable } from '/mfa-enrol.js';
@@ -256,7 +256,8 @@ function fillSpaceSection(section, space, spaceImages) {
     token.dataset.for = space.id;
     token.src = `/img/space/${encodeURIComponent(space.id)}?v=${Date.now()}`;
   }
-  section.querySelector('[data-action="space-remove"]').hidden = !editing;
+  // An owner takes anyone off; on your own profile, only a {space} you joined yourself (the server's rule too).
+  section.querySelector('[data-action="space-remove"]').hidden = !editing && spaceImages.joined?.by !== 'self';
 
   // Only an owner or the admin sets any of this, same as the images themselves.
   const perms = spaceImages.permissions || {};
@@ -336,9 +337,28 @@ $('space-sections').addEventListener('change', (event) => {
     say('image saved');
   });
 });
+// Yourself, off a {space} you joined on your own. Coming back is Join while it is open to accounts; else someone has to add you.
+async function leaveOwnSpace(spaceId) {
+  const space = spacesById.get(spaceId);
+  const open = !space.closed && (space.entry === 'accounts' || space.entry === 'guests');
+  const back = hasOwnerRights(user) ? 'You can join it again at any time.' : open ? `You can join it again while it is open to all ${word('member', { many: true })}.` : `It is not open now, so ${word('owner', { a: true })} would have to add you again.`;
+  const left = await confirmDialog({
+    title: `Remove yourself from ${space.name}?`,
+    message: `${back} If you are on its call, you leave that too.`,
+    action: 'Remove',
+    kind: 'destructive',
+    run: async () => { // a refusal is read in the dialog
+      user = (await api('DELETE', `/api/spaces/${encodeURIComponent(spaceId)}/members/${encodeURIComponent(user.key)}`)).user;
+      await loadFeed(); // its calendar address went with it
+      render();
+    },
+  });
+  if (left) noticeToast(`You left ${space.name}.`);
+}
 $('space-sections').addEventListener('click', async (event) => {
   const remove = event.target.closest('[data-action="space-remove"]');
-  if (remove && editingKey) {
+  if (remove && !editingKey) return leaveOwnSpace(remove.closest('.space-section').dataset.space);
+  if (remove) {
     const section = remove.closest('.space-section');
     const name = section.querySelector('.space-section-title').textContent;
     if (!await confirmDialog({ title: `Remove ${user.displayName} from ${name}?`, message: `They can be added back on the ${word('space')}'s ${word('member', { many: true, cap: true })} tab.`, action: 'Remove', kind: 'destructive' })) return;

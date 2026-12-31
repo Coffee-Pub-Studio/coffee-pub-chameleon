@@ -906,7 +906,7 @@ try {
     assert.equal((await call('DELETE', `/api/spaces/${spaceA}/members/${alice}`, { cookie: admin })).status, 200);
     await notHere(aliceA, 'after removal');
     const entry = stored().users.find((u) => u.key === alice).spaces[spaceA];
-    assert.ok(entry && !('calendarFeed' in entry), 'the token is gone from app.json; her pictures and ticks there stay');
+    assert.ok(entry && !('calendarFeed' in entry), 'the token is gone from app.json; her pictures there stay');
     assert.equal(rowOf(await calendars(aliceC), spaceA), undefined, 'no row for a space she is not in');
     assert.equal((await call('PATCH', `/api/spaces/${spaceA}`, { cookie: admin, body: { members: [alice, carol] } })).status, 200);
     aliceA = (await call('POST', `/api/me/spaces/${spaceA}/feed`, { cookie: aliceC, body: {} })).json.url;

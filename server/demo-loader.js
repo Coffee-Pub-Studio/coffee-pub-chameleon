@@ -257,8 +257,8 @@ function notDemoPerson(found, p, word) {
 // The real space a demo person is or was a moderator of ({ name, member }), or null. A space made by a demo load is one whose
 // description starts with MARKER; any other space is a real one. Read two ways: the moderator tick per space in GET /api/users
 // (users[].spaces[<space id>].permissions.moderator, the spaces a person belongs to now), and the stored ticks by the caller's
-// own `moderatesOf` (inside the server: the store's), since a tick stays when a person is taken out of a space and counts
-// again if they join it.
+// own `moderatesOf` (inside the server: the store's), which also has a tick on a
+// space they are not in now (data stored before a tick ended with the membership).
 async function realModeratorOf(p, found, allSpaces, isDemoSpace, moderatesOf) {
   if (found && isObject(found.spaces)) {
     for (const sp of allSpaces) {

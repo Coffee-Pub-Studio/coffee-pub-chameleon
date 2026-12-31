@@ -3093,8 +3093,8 @@ class Store {
     if (!('aiSees' in draft)) delete space.aiSees;
     if (!('tone' in draft)) delete space.tone;
     if (!('opensOn' in draft)) delete space.opensOn;
-    // Someone taken off the member list loses their address for this space, as removeMember does.
-    for (const u of this.data.users) if (!space.members.includes(u.key)) this.dropSpaceCalendarFeed(u, id);
+    // Someone taken off the member list loses their address for this space, how they came in and their ticks, as removeMember does.
+    for (const u of this.data.users) if (!space.members.includes(u.key)) this.endMembership(u, id);
     this.save();
     return this.spaceById(id);
   }
@@ -3528,11 +3528,27 @@ class Store {
     if (!space) throw new StoreError(`no such ${this.word('space')}`, 404);
     if (!space.members.includes(key)) throw new StoreError(`not in that ${this.word('space')}`, 404);
     space.members = space.members.filter((k) => k !== key);
-    // Their address for this space ends with their membership; their pictures and ticks there stay.
+    // Their address for this space and how they came in and their ticks there end with their membership; their pictures there stay.
     const user = this.userByKey(key);
-    if (user) this.dropSpaceCalendarFeed(user, spaceId);
+    if (user) this.endMembership(user, spaceId);
     this.save();
     return this.spaceById(spaceId);
+  }
+
+  // What ends with a person's membership of a space, without saving: their address for it, `joined` (so someone an owner
+  // adds later is not still marked as having come in on their own) and their ticks (so a moderator who left or was taken
+  // off is not one again by joining).
+  endMembership(user, spaceId) {
+    this.dropSpaceCalendarFeed(user, spaceId);
+    const entry = user.spaces?.[spaceId];
+    if (entry?.joined) delete entry.joined;
+    if (entry?.permissions) entry.permissions = cleanSpacePermissions();
+  }
+
+  // How a member came into a space on their own: { by: 'self' | 'request', at }, or null (an owner added them).
+  joinedOf(key, spaceId) {
+    const joined = this.userByKey(key)?.spaces?.[spaceId]?.joined;
+    return joined ? { by: joined.by, at: joined.at } : null;
   }
 
   // --- space addresses (plan-space-calendars.md, section 1) --------------------------------------------------------

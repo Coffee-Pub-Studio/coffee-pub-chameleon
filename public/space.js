@@ -1869,6 +1869,7 @@ function openLive(spaceId) {
         return;
       }
       if (reason === 'kicked') return leaveKicked();
+      if (reason === 'left') return leaveKicked(`left the ${word('space')}`); // they removed themselves (Profile)
       console.debug('[app] the live stream ended:', error || 'refused');
       // A guest who lost their access lost their link (turned off, made again, or guests turned off): a reload can't
       // bring it back, so they are told so rather than to reload.
@@ -7737,9 +7738,9 @@ function asideNudge(data) {
 }
 // Kicked (the live stream's `removed { reason: 'kicked' }`): out of the space, as leaving it. The server also takes them
 // off the call, whose Disconnected may get here first (the call ends; the space is left here).
-function leaveKicked() {
+function leaveKicked(said = `removed from the ${word('space')}`) {
   forgetSpace();
-  if (entered) leaveSpaceNow(`removed from the ${word('space')}`);
+  if (entered) leaveSpaceNow(said);
   else loadPresence();
 }
 
