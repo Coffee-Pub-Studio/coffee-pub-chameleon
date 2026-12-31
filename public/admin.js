@@ -625,15 +625,15 @@ async function refreshLive() {
   }
 }
 
-// Who has a calendar feed (feeds, above), and which agent is whose (an agent's `onBehalfOf`, a person's `agents`): /api/status
+// Who has a calendar feed (feeds, above), and which agent is whose (an agent's `onBehalfOf` or `madeBy`, a person's `agents`): /api/status
 // leaves them out (the access key reads that), so they come from the owners' own list of users.
-let ties = new Map(); // account key -> { onBehalfOf } or { agents }
+let ties = new Map(); // account key -> { onBehalfOf }, { madeBy } or { agents }
 const withTies = (list) => list.map((u) => ({ ...u, ...ties.get(u.key) }));
 async function loadOwnList() {
   try {
     const own = (await api('GET', '/api/users')).users;
     feeds = new Map(own.filter((u) => u.calendarFeed?.on).map((u) => [u.key, u.calendarFeed]));
-    ties = new Map(own.map((u) => [u.key, { ...(u.onBehalfOf ? { onBehalfOf: u.onBehalfOf } : {}), ...(u.agents ? { agents: u.agents } : {}), agentsOff: u.agentsOff === true }]));
+    ties = new Map(own.map((u) => [u.key, { ...(u.onBehalfOf ? { onBehalfOf: u.onBehalfOf } : {}), ...(u.madeBy ? { madeBy: u.madeBy } : {}), ...(u.agents ? { agents: u.agents } : {}), agentsOff: u.agentsOff === true }]));
     users = withTies(users);
   } catch {
     // keeps what it knew
@@ -754,7 +754,7 @@ function fillSpaceRow(row, space, index) {
   const who = `${count} ${word('member', { many: count !== 1 })}`;
   row.querySelector('[data-meta]').textContent = `${who} · ${PROFILE_LABELS[space.profile] || 'Roleplaying'}`;
   row.querySelector('[data-action="edit"]').href = setupHref(space.id);
-  // "Made by Claude (set-up agent)" and Keep, until an owner chooses Keep.
+  // "Made by Claude (Thomas's set-up agent)" and Keep, until an owner chooses Keep.
   drawMadeMark(row.querySelector('[data-made]'), space, {
     api, word,
     onKept: () => { delete space.madeBy; fillSpaceRow(row, space, index); say($('spaces-status'), 'Kept'); },

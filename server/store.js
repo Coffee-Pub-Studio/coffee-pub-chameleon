@@ -1187,11 +1187,12 @@ class Store {
       // An agent account, and whether its owner turned it off (its token answers 401 while it is); left off for a person.
       // `kind: "setup"` marks a set-up agent (plan-admin-agent.md, decision 1), chosen when it is made and never changed;
       // absent for the ordinary agent and for every person. `onBehalfOf`: the key of the ordinary agent's person.
+      // `madeBy`: the key of who made a set-up agent, for its name only (Thomas, 2026-12-31): it gives them no right over it.
       // `offByOwner`: an owner turned someone else's agent off, so only an owner turns it on. `limits`: a set-up agent's own
       // numbers (plan-agent-limits.md), only those set and each a whole number up to the code's bound; left off while it
       // follows the server's default. An ordinary agent's are its person's `agentLimits`, for all their agents. `agentsOff`, on a
       // person: an owner turned an agent of theirs off, so they make and connect none (plan-agent-owners.md, decision 22).
-      ...(agent ? { agent: true, ...(u.kind === 'setup' ? { kind: 'setup' } : { onBehalfOf: u.onBehalfOf }), ...(u.off === true ? { off: true } : {}), ...(u.off === true && u.offByOwner === true && u.kind !== 'setup' ? { offByOwner: true } : {}), ...(u.kind === 'setup' && cleanAgentLimits(u.limits) ? { limits: cleanAgentLimits(u.limits) } : {}) } : { ...(cleanAgentLimits(u.agentLimits) ? { agentLimits: cleanAgentLimits(u.agentLimits) } : {}), ...(u.agentsOff === true ? { agentsOff: true } : {}) }),
+      ...(agent ? { agent: true, ...(u.kind === 'setup' ? { kind: 'setup', ...(typeof u.madeBy === 'string' && /^[a-z0-9]{4,16}$/.test(u.madeBy) && u.madeBy !== key ? { madeBy: u.madeBy } : {}) } : { onBehalfOf: u.onBehalfOf }), ...(u.off === true ? { off: true } : {}), ...(u.off === true && u.offByOwner === true && u.kind !== 'setup' ? { offByOwner: true } : {}), ...(u.kind === 'setup' && cleanAgentLimits(u.limits) ? { limits: cleanAgentLimits(u.limits) } : {}) } : { ...(cleanAgentLimits(u.agentLimits) ? { agentLimits: cleanAgentLimits(u.agentLimits) } : {}), ...(u.agentsOff === true ? { agentsOff: true } : {}) }),
       images,
       spaces,
       player: {}, // borders and the plate are server-wide now; older per-user values are dropped
@@ -2320,7 +2321,7 @@ class Store {
   // (plan-agent-owners.md), who has at most `max` of them; the name gets the next free number when they have one of that
   // name. `kind: 'setup'` makes a set-up agent (plan-admin-agent.md), which belongs to nobody and is in no space until it
   // makes one. Neither the kind nor the person ever changes.
-  addAgent({ displayName, kind, onBehalfOf, max = Infinity } = {}) {
+  addAgent({ displayName, kind, onBehalfOf, madeBy, max = Infinity } = {}) {
     if (displayName !== undefined && displayName !== null && typeof displayName !== 'string') throw new StoreError("An agent's name is text.");
     if (kind !== undefined && kind !== 'setup') throw new StoreError(`kind is setup, or left out for an agent that works in ${this.word('space', { many: true })}.`);
     const name = cleanDisplayName(displayName || '') || 'Claude';
@@ -2332,7 +2333,7 @@ class Store {
       if (this.agentsOf(onBehalfOf).length >= max) throw new StoreError('You have connected as many agents as you can. Delete one first.', 409);
     }
     const key = this.newKey();
-    const user = this.sanitizeUser({ key, login: `agent-${key}`, displayName: kind === 'setup' ? name : this.freeAgentName(onBehalfOf, name), role: 'member', agent: true, ...(kind === 'setup' ? { kind } : { onBehalfOf }), images: {}, createdAt: new Date().toISOString() });
+    const user = this.sanitizeUser({ key, login: `agent-${key}`, displayName: kind === 'setup' ? name : this.freeAgentName(onBehalfOf, name), role: 'member', agent: true, ...(kind === 'setup' ? { kind, madeBy } : { onBehalfOf }), images: {}, createdAt: new Date().toISOString() });
     if (this.userByLogin(user.login)) throw new StoreError('that username is taken');
     this.data.users.push(user);
     this.save();
@@ -2350,7 +2351,7 @@ class Store {
   }
 
   // Whose an agent is, for a record of what it did to keep with it (server/agent-whose.js), so the record still says so once
-  // the account is gone: { name, person, personName }, or { name, kind: 'setup' }; null for anyone else. An agent deleted while a
+  // the account is gone: { name, person, personName }, or { name, kind: 'setup', madeBy }; null for anyone else. An agent deleted while a
   // request of its own still waited on something (a service's answer, a file arriving) is said as it was when it was deleted, so
   // what that request then writes is named too.
   whoseAgent(key) {
@@ -2358,16 +2359,16 @@ class Store {
     if (!agent) return this.goneAgents.get(key) || null;
     if (!agent.agent) return null;
     const person = agent.kind === 'setup' ? null : this.userByKey(agent.onBehalfOf);
-    return { name: agent.displayName, ...(agent.kind === 'setup' ? { kind: 'setup' } : person ? { person: person.key, personName: person.displayName } : {}) };
+    return { name: agent.displayName, ...(agent.kind === 'setup' ? { kind: 'setup', ...(agent.madeBy ? { madeBy: agent.madeBy } : {}) } : person ? { person: person.key, personName: person.displayName } : {}) };
   }
 
-  // The agent `key`, as { key, displayName, agent: true, kind?, onBehalfOf?, personName? }: its account, or once that is gone
+  // The agent `key`, as { key, displayName, agent: true, kind?, madeBy?, onBehalfOf?, personName? }: its account, or once that is gone
   // what the record it is asked for kept of it (`whose`; `gone: true`); null for anyone else.
   agentByKey(key, whose = null) {
     const user = typeof key === 'string' ? this.userByKey(key) : null;
     if (user) return user.agent ? user : null;
     if (!whose) return null;
-    return { key, displayName: whose.name, agent: true, gone: true, ...(whose.kind ? { kind: whose.kind } : {}), ...(whose.person ? { onBehalfOf: whose.person, personName: whose.personName } : {}) };
+    return { key, displayName: whose.name, agent: true, gone: true, ...(whose.kind ? { kind: whose.kind } : {}), ...(whose.madeBy ? { madeBy: whose.madeBy } : {}), ...(whose.person ? { onBehalfOf: whose.person, personName: whose.personName } : {}) };
   }
 
   // The members a space may have, of `keys`: an ordinary agent only while its person is one (plan-agent-owners.md, choice 12), so

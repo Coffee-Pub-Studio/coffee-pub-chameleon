@@ -227,7 +227,7 @@ export function withEntrySwitch(draft = {}, which, on) {
 }
 
 // An ordinary agent, which belongs to a person (plan-agent-owners.md). A set-up agent belongs to nobody and stays a member's row.
-const isOwnedAgent = (u) => u.agent === true && u.kind !== 'setup' && Boolean(u.onBehalfOf);
+const isAgent = (u) => u.agent === true;
 const sameSet = (a = [], b = []) => a.length === b.length && a.every((k) => b.includes(k));
 const text = (v) => (typeof v === 'string' ? v.trim() : '');
 // A space's phase dates as stored ({ <phase id>: { start?, end? } }), copied; anything else is none.
@@ -1420,14 +1420,14 @@ export function createSpaceSetup(deps) {
     refresh();
   }
 
-  // The members: a switch for each account, its picture and name; on while it is in the draft. An ordinary agent has no row: it is its
-  // person's, and shows under Agents in this space.
+  // The members: a switch for each person, their picture and name; on while they are in the draft. An agent has no row, the set-up
+  // kind neither (Thomas, 2026-12-31): the ones here show under Agents in this space.
   function paintMembers() {
     const list = q('#setup-members');
     if (!list) return;
     const chosen = new Set(state.draft.members);
     if (!state.users) { list.innerHTML = '<span class="sdk-hint">Loading…</span>'; return; }
-    list.innerHTML = state.users.filter((u) => !isOwnedAgent(u)).map((u) => `<label class="sdk-choice-row setup-member"><img class="setup-member-face" alt="" src="/img/${encodeURIComponent(u.key)}/profile"><span class="sdk-choice-text"><span class="sdk-choice-label">${esc(u.agent === true ? agentName(u) : u.displayName || u.key)}</span></span><input type="checkbox" class="sdk-switch" role="switch" data-member="${esc(u.key)}"${chosen.has(u.key) ? ' checked' : ''}></label>`).join('');
+    list.innerHTML = state.users.filter((u) => !isAgent(u)).map((u) => `<label class="sdk-choice-row setup-member"><img class="setup-member-face" alt="" src="/img/${encodeURIComponent(u.key)}/profile"><span class="sdk-choice-text"><span class="sdk-choice-label">${esc(u.displayName || u.key)}</span></span><input type="checkbox" class="sdk-switch" role="switch" data-member="${esc(u.key)}"${chosen.has(u.key) ? ' checked' : ''}></label>`).join('');
     wireSwitchList(list);
   }
 
@@ -1438,7 +1438,7 @@ export function createSpaceSetup(deps) {
     on.checked = !state.draft.agentsOff;
     // An owner's list is worked out from the accounts and the members; a moderator is told who works here by the space (`agents`).
     const known = state.owner ? state.users : state.spaceAgents;
-    const here = state.owner ? (state.users || []).filter((u) => isOwnedAgent(u) && state.before.members.includes(u.key)) : state.spaceAgents || [];
+    const here = state.owner ? (state.users || []).filter((u) => isAgent(u) && state.before.members.includes(u.key)) : state.spaceAgents || [];
     // Not offered where agents are off, unless there is something here to see or undo.
     q('[data-section="agents"]').hidden = !(state.agentsOn || here.length || state.before.agentsOff);
     const box = q('#setup-agents');
@@ -1452,7 +1452,7 @@ export function createSpaceSetup(deps) {
       li.dataset.agent = a.key;
       const who = make('span', 'setup-waiting-who');
       who.append(make('strong', '', label));
-      const why = state.before.agentsOff ? 'Off here for now' : a.off === true ? 'Turned off' : '';
+      const why = state.before.agentsOff && a.kind !== 'setup' ? 'Off here for now' : a.off === true ? 'Turned off' : '';
       if (why) who.append(make('span', 'sdk-hint', why));
       const actions = make('span', 'setup-waiting-actions');
       if (state.owner) { // Take off stays an owner's
@@ -1472,7 +1472,9 @@ export function createSpaceSetup(deps) {
     const { space } = state;
     const taken = await confirmDialog({
       title: `Take ${label} off?`,
-      message: `It stops working in this ${spaceWord()} at once. Only ${a.onBehalfOf.name} can add it again.`,
+      message: a.kind === 'setup'
+        ? `Without a place here it can't change this ${spaceWord()}, and it can't be added again.`
+        : `It stops working in this ${spaceWord()} at once. Only ${a.onBehalfOf ? a.onBehalfOf.name : 'its person'} can add it again.`,
       action: 'Take off',
       kind: 'destructive',
       run: () => api('DELETE', `/api/spaces/${encodeURIComponent(space.id)}/members/${encodeURIComponent(a.key)}`), // a refusal is read in the dialog
@@ -2183,9 +2185,10 @@ export function createSpaceSetup(deps) {
     const members = q('#setup-members');
     if (members) members.addEventListener('change', (event) => {
       if (event.target.type !== 'checkbox') return;
-      // Save sends the whole list, so the agents, which have no row, stay in it (the server drops one whose person is taken off).
-      const agents = (state.users || []).filter((u) => isOwnedAgent(u) && state.draft.members.includes(u.key)).map((u) => u.key);
-      state.draft.members = [...[...members.querySelectorAll('input:checked')].map((i) => i.dataset.member), ...agents];
+      // Save sends the whole list, so whoever has no row (the agents) stays in it (the server drops one whose person is taken off).
+      const rows = [...members.querySelectorAll('input[data-member]')];
+      const shown = new Set(rows.map((i) => i.dataset.member));
+      state.draft.members = [...rows.filter((i) => i.checked).map((i) => i.dataset.member), ...state.draft.members.filter((k) => !shown.has(k))];
     });
 
     const tones = q('#setup-tone');

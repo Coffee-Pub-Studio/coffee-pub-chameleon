@@ -775,7 +775,7 @@ try {
       assert.equal(asked.json.ask.state, 'waiting');
       assert.ok(!(await call(server, 'GET', `/api/spaces/${made.id}`, { cookie: admin })).json.space.members.includes(mia.key), 'nothing changes yet');
       const bell = (await call(server, 'GET', '/api/notifications', { cookie: olga })).json.notifications;
-      assert.equal(bell.filter((x) => x.title === 'Builder (set-up agent) asks to add Mia to Lisbon Secret 7732.').length, 1, `one bell line for an owner: ${JSON.stringify(bell.map((x) => x.title))}`);
+      assert.equal(bell.filter((x) => x.title === 'Builder (admin\'s set-up agent) asks to add Mia to Lisbon Secret 7732.').length, 1, `one bell line for an owner: ${JSON.stringify(bell.map((x) => x.title))}`);
       const status = result(await tool(server, 'ask_status', { id: asked.json.ask.id }, S.T), 'ask_status');
       assert.deepEqual(status.json, (await call(server, 'GET', `/api/agent/asks/${asked.json.ask.id}`, S.T)).json);
       assert.deepEqual([status.json.ask.state, status.json.ask.person, status.json.ask.space], ['waiting', mia.key, made.id]);

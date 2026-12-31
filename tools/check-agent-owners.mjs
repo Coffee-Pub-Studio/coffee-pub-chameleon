@@ -119,6 +119,10 @@ await test('an agent\'s mark in a name is told however it is written; other name
     assert.equal(hasPersonsAgentMark(name), true, JSON.stringify(name));
     assert.equal(endsWithAgentMark(name), true, JSON.stringify(name));
   }
+  // A set-up agent's mark names its maker the same way.
+  for (const name of ["Claude (Thomas's set-up agent)", "Claude (Thomas’s Set-Up  Agent)", "Claude (James' setup agent)", "X (Bob's set up agent) 2", "X Bob's set-up agent", "X (Bob's set-up agent", "X (Bob's sеt-up аgent)"]) assert.equal(hasPersonsAgentMark(name), true, JSON.stringify(name));
+  for (const name of ['X (Bobs set-up agent)', 'X (Thomas set-up agent)', 'X (James Lees setup agent)']) assert.equal(hasPersonsAgentMark(name, people), true, `${name}: someone here`);
+  for (const name of ['Ana (upset agent)', "Ana (Bob's set-up)", "Ana's setup"]) assert.equal(hasPersonsAgentMark(name, people), false, name);
   for (const name of ['X (Bobs agent)', 'X (Thomas agent)', 'X (Thomass agent)', 'X (James Lees agent)', 'X (the Bobs agent) 2']) assert.equal(hasPersonsAgentMark(name, people), true, `${name}: someone here`);
   for (const name of ['X (agent)', 'X (agent) 2', 'X (agent', 'X [agent]', 'X (set-up agent) 2']) assert.equal(endsWithAgentMark(name), true, name);
   for (const name of ['Ana (sales agent)', 'Ana (press agent)', 'Ana (Sports agent)', 'Ana (travel agent)', 'Ana (Zoes agent)', 'Bob (secret agent)', "Ana (Bob's friend)", "Ana (Bob's agency)", 'Agent Ana', 'Thomas Agent', 'Ana (agency)', 'Νίκος', 'Пётр']) {
@@ -428,9 +432,11 @@ try {
     assert.deepEqual(await list('max', camp), [row(mine.key, 'Claude', K.mia, 'Mia', true), both[1]]);
     ok(await as('olga', 'PATCH', `/api/users/${mine.key}`, { off: false }), 'on');
     ok(await as('max', 'PATCH', `/api/spaces/${camp}`, { agentsOff: false }), 'on in Camp');
-    // A set-up agent belongs to nobody and is not one of them.
+    // A set-up agent is one of them, by its kind and who made it (Thomas, 2026-12-31), and so to the moderator.
     ok(await as('admin', 'PATCH', `/api/spaces/${camp}`, { members: [...(await members(camp)), setup.key] }), 'a set-up agent among the members');
-    assert.deepEqual(await list('max', camp), both);
+    const setupRow = { key: setup.key, displayName: setup.displayName, off: false, kind: 'setup', madeBy: setup.madeBy };
+    assert.ok(setup.madeBy.key && setup.madeBy.name, 'which names its maker');
+    for (const who of ['max', 'olga']) assert.deepEqual(await list(who, camp), [...both, setupRow], `${who}: with the set-up agent`);
     for (const [key, id] of [[mine.key, camp], [theirs.key, camp], [setup.key, camp], [theirs.key, cove]]) ok(await as('olga', 'DELETE', `/api/spaces/${id}/members/${key}`), 'taken off');
     assert.deepEqual(await list('max', camp), []);
     ok(await as('tom', 'DELETE', `/api/users/${away.key}`), 'Tom\'s second goes');
