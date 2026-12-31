@@ -6506,6 +6506,8 @@
       // days, left, words, said, tone: 'ok' | 'warn' | 'danger' | 'neutral' } for a phase with a start, an end and work
       // (host.phases()'s `work`), on `today`; null when not judged. Under parallel the bands are undated, so it is null on each:
       // a bar's pace is host.util.phasePace(id)'s. Another space's bands (`o.dates`) have no pace: host.phases() is this space's work.
+      // `current` follows the measure, as the status strip says it (Phases.statedBands): under goals and progress the first phase not
+      // done (each band then has `done`), under dates the one today falls in. Another space's bands (`o.dates`) go by their dates.
       phaseTimeline: (o) => {
         const rule = phaseRule();
         const here = (info && info.space) || null;
@@ -6515,7 +6517,8 @@
         const today = (o && o.today) || host.util.ymd(new Date());
         const own = !(o && o.dates !== undefined);
         const work = new Map(phases.map((p) => [p.id, p.work]));
-        return rule.timelineOf(phases, dates, { today, created, measure: phases.measure })
+        const bands = rule.timelineOf(phases, dates, { today, created, measure: phases.measure });
+        return rule.statedBands(bands, today, own ? { measure: phases.measure, phases } : null)
           .map((b) => ({ ...b, pace: own && b.dated ? rule.paceOf(b, work.get(b.id), today) : null }));
       },
       // The pace of one phase of this space (public/phases.js paceOf, the one rule; plan-phase-pace.md), under any measure: its

@@ -12509,7 +12509,8 @@ function actionFacts(who, space, manifest, input) {
   const { measure, phases } = phaseStatesOf(space.id);
   let bands = [];
   if (phases.length) {
-    try { bands = phaseRule.timelineOf(phases, space.phases || {}, { today: todayIn(ACTION_TZ), created: space.createdAt, measure }) || []; } catch { bands = []; }
+    const today = todayIn(ACTION_TZ);
+    try { bands = phaseRule.statedBands(phaseRule.timelineOf(phases, space.phases || {}, { today, created: space.createdAt, measure }), today, { measure, phases }); } catch { bands = []; }
   }
   const people = [];
   for (const key of Array.isArray(space.members) ? space.members : []) {

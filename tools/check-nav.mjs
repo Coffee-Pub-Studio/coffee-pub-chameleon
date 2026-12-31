@@ -2306,13 +2306,14 @@ test('the status strip: the chip and its journey bar, a tool of the space bar\'s
   assert.match(look, /\.sdk-strip-sentence \{ min-width: 0; overflow: hidden; text-overflow: ellipsis; \}/, 'the phase\'s name is cut with an ellipsis');
   assert.match(look, /\.sdk-strip-phase, \.sdk-strip-close \{ flex-direction: column;[^}]*height: var\(--jr-seg-h\);[^}]*background: none; \}/, 'the label and closing blocks are two lines in one button, no fill at rest');
   assert.match(look, /\.sdk-band-dates \{[^}]*color: var\(--jr-muted\);[^}]*font-size: var\(--text-12\);/, 'the dates are muted, on the type scale');
-  assert.match(look, /\.sdk-band\[data-state="current"\] > \.sdk-band-progress \{ background: color-mix\(in srgb, var\(--tint, var\(--accent-fill\)\) 38%, transparent\); \}/, 'the one we are in is filled with its tint as far as today');
+  assert.match(look, /\.sdk-band\[data-state="current"\] > \.sdk-band-progress \{ background: color-mix\(in srgb, var\(--jr-own\) var\(--jr-done\), transparent\); \}/, 'the one we are in is filled with its tint as far as today');
   assert.match(look, /\.sdk-band-progress::after \{[^}]*width: var\(--jr-line\);/, 'and the thin line at today is the fill\'s edge: 2px, no number');
   // The phases' colours are fills (Thomas, 2026-10-14: "no colored borders"): past 12%, ahead 22%, the current band the
-  // selected fill with its name in the accent mix; the dot a fill of the tint; nothing coloured on an edge.
+  // same tint stronger with its name in bold; the dot a fill of the tint; nothing coloured on an edge.
   assert.match(look, /\.sdk-band \{[^}]*border: 1px solid var\(--edge-hairline\);[^}]*border-radius: var\(--radius-medium\);[^}]*background: color-mix\(in srgb, var\(--tint, var\(--accent-fill\)\) var\(--jr-ahead\), transparent\);/, 'a band ahead of today: a soft wash of its tint, in the neutral hairline');
   assert.match(look, /\.sdk-band\[data-state="past"\] \{ background: color-mix\(in srgb, var\(--tint, var\(--accent-fill\)\) var\(--jr-past\), transparent\); \}/, 'past bands paler');
-  assert.match(look, /\.sdk-band\[data-state="current"\] \{ background: var\(--fill-selected\); color: var\(--jr-now\); font-weight: var\(--weight-strong\); \}/, 'today\'s band the selected fill');
+  assert.match(look, /\.sdk-band\[data-state="current"\] \{ background: color-mix\(in srgb, var\(--jr-own\) var\(--jr-current\), transparent\); color: var\(--text-bar\); font-weight: var\(--weight-strong\); \}/, 'today\'s band a stronger mix of its own colour, not the theme highlight');
+  assert.match(look, /--jr-own: oklch\(from var\(--tint, var\(--accent-fill\)\) clamp\(0\.45, l, 0\.78\) c h\);/, 'its own hue, held between two lightnesses so the words read');
   assert.match(look, /--jr-past: 12%;\n\s*--jr-ahead: 22%;/);
   assert.match(look, /\.sdk-strip-dot \{[^}]*background: var\(--tint, var\(--accent-fill\)\);/, 'the chip\'s dot in the tint');
   for (const m of (look + stripCssOf(css)).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {

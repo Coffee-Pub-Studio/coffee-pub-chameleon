@@ -373,7 +373,7 @@ function makeWalk(deps) {
     const track = phaseRule.phaseTrack(bands, today, measured, icons, roleWords());
     if (!track) return null;
     return {
-      measure, words: phaseRule.chipWords(bands.filter((b) => !b.skipped), today), label: track.label, tally: track.close.tally, pace: track.close.pace,
+      measure, words: phaseRule.chipWords(bands.filter((b) => !b.skipped), today, measured), label: track.label, tally: track.close.tally, pace: track.close.pace,
       next: track.close.next, nextPhase: track.next ? { name: track.next.label, days: track.next.days } : null,
       countdown: phaseRule.countdown(bands, today), said: track.said, segments: track.segments,
     };

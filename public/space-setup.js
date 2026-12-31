@@ -1831,20 +1831,19 @@ export function createSpaceSetup(deps) {
     const R = state.rule;
     const bands = phaseTimeline();
     const rows = rowsOf(bands, { rule: R });
+    paintNow();
     // Side by side (the parallel measure, plan-progress-tracks.md step 4; plan-phase-pace.md decision 4): no Main and no Done switches
     // (what is stored stays); a row is its name, its own start and end (bars may overlap: Phases.barSpansOf, checked by problemOf under
     // parallel) and what its bar says (a skipped phase leaves the bars and has no dates).
     const side = state.measure === 'parallel';
     list.toggleAttribute('data-side', side);
     const own = side ? R.cleanDates(state.draft.phases) : null;
-    q('#setup-phases-now').textContent = side ? '' : state.today ? `Today, ${fmtDay(state.today)}: ${R.chipWords(bands, state.today)}` : R.chipWords(bands, state.today);
     for (const r of rows) {
       const row = phaseRow(r.id);
       if (!row) continue;
       if (side) {
-        row.classList.remove('off', 'current', 'main');
+        row.classList.remove('off', 'main');
         row.classList.toggle('skipped', r.skipped);
-        row.querySelector('[data-phase-tag="now"]').hidden = true;
         row.querySelector('.phase-add').hidden = true;
         const span = own[r.id] && !own[r.id].skipped ? own[r.id] : {};
         const start = row.querySelector('input[data-edge="start"]');
@@ -1866,9 +1865,7 @@ export function createSpaceSetup(deps) {
       for (const sel of ['.phase-row-start', '.phase-row-end']) row.querySelector(sel).hidden = false; // hidden side by side while skipped
       row.classList.toggle('off', !r.dated);
       row.classList.toggle('skipped', r.skipped);
-      row.classList.toggle('current', r.current);
       row.classList.toggle('main', r.main);
-      row.querySelector('[data-phase-tag="now"]').hidden = !r.current;
       const start = row.querySelector('input[data-edge="start"]');
       const end = row.querySelector('input[data-edge="end"]');
       start.value = r.start || '';
@@ -1890,6 +1887,23 @@ export function createSpaceSetup(deps) {
     const firstDay = q('#setup-phase-first-day');
     if (nothing && !firstDay.value) firstDay.value = state.today || '';
   }
+  // Which phase is now (Phases.statedBands, the strip's own rule): the rows' "now" and the "Today, ..." line. Painted apart from the
+  // rows' fields, so a count arriving or a Done switch moves it without touching a date being typed. The server's states count
+  // only under the measure it holds; side by side has no now.
+  function paintNow() {
+    const R = state.rule;
+    const side = state.measure === 'parallel';
+    const got = state.phaseStates && state.phaseStates.measure === state.measure ? state.phaseStates : null;
+    const bands = R.statedBands(phaseTimeline(), state.today, side ? { measure: 'parallel' } : got);
+    for (const b of bands) {
+      const row = phaseRow(b.id);
+      if (!row) continue;
+      row.classList.toggle('current', b.current);
+      row.querySelector('[data-phase-tag="now"]').hidden = !b.current;
+    }
+    const words = side ? '' : R.chipWords(bands, state.today);
+    q('#setup-phases-now').textContent = words && state.today ? `Today, ${fmtDay(state.today)}: ${words}` : words;
+  }
   // How the phases are measured (plan-templates-redesign.md, step 6): by dates as before, or by goals or progress, where
   // each phase shows what the server counts (GET /api/spaces/:id/phases) and a Done switch for a phase no goal or task names. The switch
   // acts at once, as the server holds it (PUT .../done), for an owner and a moderator.
@@ -1900,6 +1914,7 @@ export function createSpaceSetup(deps) {
       if (state !== mine) return;
       mine.phaseStates = answer;
       paintDone();
+      if (mine.phaseSetup) paintNow();
     } catch { /* the dates are still there */ }
   }
   function paintDone() {
@@ -1953,6 +1968,7 @@ export function createSpaceSetup(deps) {
       const answer = await api('PUT', `/api/spaces/${encodeURIComponent(state.space.id)}/phases/${encodeURIComponent(box.dataset.phaseDone)}/done`, { done: box.checked });
       state.phaseStates = answer;
       paintDone();
+      paintNow();
       sayIn('#setup-phases-status', box.checked ? 'Marked done.' : 'Marked not done.');
       if (typeof state.opts.onPhaseStates === 'function') state.opts.onPhaseStates(answer);
     } catch (err) {
