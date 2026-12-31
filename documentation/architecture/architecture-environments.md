@@ -923,6 +923,7 @@ Every bundled file is checked when the server starts, and an invalid one stops t
 
 `Store#lookOf(spaceId)` (`server/store.js`) answers everything a template gives a place: `{ template, words, verbs, phases, phaseMeasure, modules, names, labels, settings, call, workspace, reactions, icons, inUseIcons }`.
 
+- **Phases.** In a space, `phases` and `phaseMeasure` are its set in force (`Store#phasesInForce`): none while `phasesOff`, else its own `phaseSet`, else its template's ([api-modules](../api/api-modules.md), "A space's own phases"). `Store#phaseSetOf` answers the set even while hidden, for Set up and for checking a save; the rule for a set, a template's or a space's, is `server/phase-set.js`.
 - **Which template.** A space reads the one it records (`space.template`, from `Store#spaceTemplateFor`); there is no switch that turns this off and no fallback to the environment's. A space that records none, or an id this server no longer has (said once in the log), reads no template. Home (no space) reads the environment's (`Store#environmentTemplate`); an aside reads the template of the space it was pulled out of. Never two mixed.
 - **Words.** The owner's own words for `space` and `member`, then the template's, then the defaults. Every locked word and both verbs read the defaults whatever any template holds. `home` is the environment's.
 - **Modules.** A template names and sets up modules; it never decides which are on. `Store#lookOf` answers every module that is enabled for the environment (`enabledModuleIds`), in the catalog's order, whatever the template lists, and the template's `name`, `icon`, `settings` and `labels` for the ones it has an entry for. Whether one is **on in a space** is `ModuleManager#onInSpace(entry, manifest, spaceId)`, the one check every route asks: it is enabled in the catalog with what it requires running. A template never turns a module off in a space, and a space cannot turn one off on its own. A module that is off keeps its data. `store.lensStamp` (the module registry's revision, and the host's templates) is what the memo of templates by id (`templateNamed`) is thrown away on, so an edit is read on the very next ask. `problemsOf` (`server/templates.js`) also refuses a tab row that names a module the template does not list.
@@ -959,7 +960,7 @@ The server reads three additions to `module.json` ([api-modules](../api/api-modu
 
 ### The phases' measure
 
-`phaseMeasure` says what a phase is measured by (`server/phase-measure.js`, pure; `phaseStatesOf(spaceId)` and `phaseTallyOf` in `server/index.js` read the entries):
+`phaseMeasure` (in a space with phases of its own, `phaseSet.measure`) says what a phase is measured by (`server/phase-measure.js`, pure; `phaseStatesOf(spaceId)` and `phaseTallyOf` in `server/index.js` read the entries):
 
 - `dates`: the dates on the space's timeline, as before; no state.
 - `progress`: a **Done** switch per phase, stored on the space as `phaseDone: { <phase id>: true }` (`Store#setPhaseDone`; at most 50 ids, so stale ones are kept as the phase dates are). The first phase not done is the current one.

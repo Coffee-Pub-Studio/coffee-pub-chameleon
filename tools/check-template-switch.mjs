@@ -714,7 +714,7 @@ try {
     assert.equal(o.tabs.rows, 4, 'the tab list: the three rows and the Conference the template adds');
     assert.deepEqual(o.changes, [
       { part: 'tabs', text: 'The tab order and which tabs show changed.' },
-      { part: 'live', text: 'Words and phases already follow the template, in every trip.' },
+      { part: 'live', text: 'Words already follow the template, in every trip. Phases do too, except where a trip has its own.' },
     ], 'the list, in the environment\'s words, and the fixed line');
     assert.deepEqual(o.resettable, { count: 5, spaces: [['One', t1], ['Two', t2], ['Mine', mine], ['Nine', nine], ['Dark', dark]].map(([name, id]) => ({ id, name })), more: 0 }, 'the spaces that read it and are behind; Other reads Project');
     const before = [stored(everySpace), barsOf(tws2, everySpace), await whole(), JSON.stringify(behindIds.map(storedKey))];

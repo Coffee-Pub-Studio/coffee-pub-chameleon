@@ -387,6 +387,89 @@
     return { ok: true, dates: next };
   }
 
+  // --- a space's own set of phases (documentation/plans/plan-space-phases.md) -------------------------------------------------
+
+  // A new phase's id, from its name: lowercase letters, digits and dashes, at most 32, and never one of `taken` (every id the space
+  // has, had, its template has or its work names), so a new phase never picks up another's dates or work.
+  function newPhaseId(label, taken = []) {
+    const used = new Set(taken);
+    const base = String(label || '').normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+/, '').slice(0, 32).replace(/-+$/, '') || 'phase';
+    let id = base;
+    while (used.has(id)) id = `${base.slice(0, 28).replace(/-+$/, '')}-${Math.random().toString(36).slice(2, 5).padEnd(3, '0')}`;
+    return id;
+  }
+
+  // The dates a changed set can hold (a phase added, removed, moved, or another made the main one): a skip on the phase now first
+  // is left out, and so is an end on a phase that is no longer the main or the last one (it runs to the next start); under the
+  // parallel measure every bar keeps its end. The dates of a phase the set lacks stay as they are.
+  function fitDates(phases, dates, { measure } = {}) {
+    const list = cleanPhases(phases);
+    const next = cleanDates(dates);
+    list.forEach((p, i) => {
+      if (!Object.hasOwn(next, p.id)) return;
+      if (i === 0 && next[p.id].skipped) delete next[p.id];
+      else if (measure !== 'parallel' && next[p.id].end && !ownEnd(list, i)) {
+        if (next[p.id].start) next[p.id] = { start: next[p.id].start };
+        else delete next[p.id];
+      }
+    });
+    return next;
+  }
+
+  // Phase `id` moved to place `to` (from 0, held inside the list): { ok: true, phases, dates }, the list in its new order, each phase
+  // with the colour it was drawn in, and the dates that go with it; or { ok: false, problem }, one sentence.
+  // Side by side (`measure: 'parallel'`) the dates stay. Otherwise each phase keeps its length and the dated ones are laid end to end
+  // again from the same first day, in the new order; one with no end that is not the last dated one any more has no length to keep, so it
+  // loses its dates. When the dated phases keep their order (only an undated one moved among them) their dates stay. The first phase
+  // always has a start, so an undated one moved to the first place takes one day when no day is free before the others.
+  function movePhase(phases, dates, id, to, { created, measure } = {}) {
+    const raw = (Array.isArray(phases) ? phases : []).filter((p) => cleanPhases([p]).length);
+    const list = cleanPhases(raw);
+    const from = list.findIndex((p) => p.id === id);
+    if (from < 0) return { ok: false, problem: `There is no phase called "${id}".` };
+    const at = Math.min(list.length - 1, Math.max(0, Math.trunc(Number(to)) || 0));
+    const order = list.map((p, i) => i);
+    order.splice(at, 0, order.splice(from, 1)[0]);
+    const nextRaw = order.map((i) => ({ ...raw[i], color: list[i].color }));
+    const nextList = order.map((i) => list[i]);
+    let next = cleanDates(dates);
+    if (measure !== 'parallel' && at !== from) {
+      const bands = timelineOf(list, dates, { created });
+      const datedBefore = bands.filter((b) => b.dated).map((b) => b.id);
+      const datedNow = order.filter((i) => bands[i].dated).map((i) => list[i].id);
+      const newFirst = nextList[0].id !== list[0].id;
+      if (datedBefore.length && (newFirst || datedBefore.join() !== datedNow.join())) next = laidOut(nextList, next, bands, datedNow, dayOf(created));
+    }
+    next = fitDates(nextList, next, { measure });
+    const problem = problemOf(nextList, next, { created, held: Object.keys(next).filter((k) => !list.some((p) => p.id === k)), measure });
+    return problem ? { ok: false, problem } : { ok: true, phases: nextRaw, dates: next };
+  }
+  // movePhase's dates: `bands` the timeline before, `dated` the ids of the dated phases in their new order.
+  function laidOut(list, dates, bands, dated, created) {
+    const next = { ...dates };
+    const byId = new Map(bands.map((b) => [b.id, b]));
+    let day = bands.filter((b) => b.dated).map((b) => b.start).sort()[0];
+    if (!byId.get(list[0].id).dated) {
+      delete next[list[0].id];
+      if (created && created >= day) { next[list[0].id] = { start: day }; day = addDays(day, 1); }
+    }
+    const last = dated[dated.length - 1];
+    for (const id of dated) {
+      const band = byId.get(id);
+      if (!band.end && id !== last) {
+        delete next[id];
+        // The first phase has a start whatever happens, so it keeps one day.
+        if (id === list[0].id) { next[id] = { start: day }; day = addDays(day, 1); }
+        continue;
+      }
+      const end = band.end ? addDays(day, daysBetween(band.start, band.end)) : null;
+      const hadEnd = Boolean(dates[id] && dates[id].end);
+      next[id] = { start: day, ...(end && (hadEnd || id === last) && ownEnd(list, list.findIndex((p) => p.id === id)) ? { end } : {}) };
+      if (end) day = addDays(end, 1);
+    }
+    return next;
+  }
+
   // The main phase's end moved later to cover `day`, every later boundary shifted by the same number of days (their
   // lengths kept). Answers { moved: true, dates } with the new dates, or { moved: false, dates } when nothing moves:
   // the day is already covered, is before the main phase, or there is no dated main phase.
@@ -711,5 +794,5 @@
     return out;
   }
 
-  return { COLORS, colorOf, isDay, addDays, daysBetween, dayOf, cleanPhases, cleanDates, problemOf, timelineOf, moveBoundary, setPhaseDate, addDatesFor, skipPhase, unskipPhase, coverMain, chipWords, spanWords, ruleWords, tallyWords, skippedWorkWords, paceOf, barSpansOf, phaseTrack, phaseBars, countdown, whenWords, factsToday };
+  return { COLORS, colorOf, isDay, addDays, daysBetween, dayOf, cleanPhases, cleanDates, problemOf, timelineOf, moveBoundary, setPhaseDate, addDatesFor, skipPhase, unskipPhase, newPhaseId, fitDates, movePhase, coverMain, chipWords, spanWords, ruleWords, tallyWords, skippedWorkWords, paceOf, barSpansOf, phaseTrack, phaseBars, countdown, whenWords, factsToday };
 }));

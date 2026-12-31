@@ -120,6 +120,8 @@ const { createOauth } = require('./oauth');
 const { DEFAULT_THEME, Store, NOTICE_KINDS, NOTICE_WAYS, StoreError, AGENT_CANT_BE, SLOTS, PARTICIPANT_SLOTS, CHARACTER_SLOTS, SPACE_PROFILES, SPACE_PROFILE_SLOTS, LEGACY_SLOTS, SITE_IMAGES, ROLE_PERMISSIONS, hasOwnerRights, IMAGE_TYPES, MAX_IMAGE_BYTES, randomToken, cleanText, cleanLogin, UNNAMED_ENVIRONMENT, MAX_EXTERNAL_CALENDARS, displayNameProblem, MAX_PINNED } = require('./store');
 // The phase timeline rule (plan-one-bar.md, step 1), the one copy the pages use too.
 const phaseRule = require('../public/phases.js');
+const phaseSets = require('./phase-set'); // a set of phases and its measure, a template's or a space's own (plan-space-phases.md)
+const { fingerprint } = require('./fingerprint');
 const phaseMeasure = require('./phase-measure.js'); // a phase's Done switch and the count of the goals that name it (plan-templates-redesign.md, step 6)
 const auth = require('./auth');
 const { signInWithPassword, hostSignIn } = require('./signin');
@@ -2243,10 +2245,12 @@ function maySeeGuestLink(user, space) {
 // list, GET /api/spaces, the stream's status, an access key's or a guest's) leaves it out.
 // The space's welcome note is left out the same way: it is read through its own route (GET /api/spaces/:id/welcome), by
 // someone who may enter the space, and by its owners through Set up's read and their PATCH's answer.
+// So is the space's own set of phases with its switch and the ones it took out (plan-space-phases.md): anyone else reads the phases in
+// force (/look, GET /api/spaces/:id/phases, a module's context), and hidden ones are nobody's to be told but Set up's.
+const EDITORS_READ = ['budget', 'welcomeNote', 'welcomeShow', 'welcomeEvery', 'phaseSet', 'phasesOff', 'phasesGone'];
 function withoutBudget(space) {
-  if (!space || (!('budget' in space) && !('welcomeNote' in space) && !('welcomeShow' in space) && !('welcomeEvery' in space))) return space;
-  const { budget: _budget, welcomeNote: _note, welcomeShow: _show, welcomeEvery: _every, ...rest } = space;
-  return rest;
+  if (!space || !EDITORS_READ.some((k) => k in space)) return space;
+  return Object.fromEntries(Object.entries(space).filter(([k]) => !EDITORS_READ.includes(k)));
 }
 // The spaces `viewer` is told of (plan-access-bundle.md, step 3): only the ones spaceAccess.mayEnter lets them in. One
 // they may enter but are not in yet (open to accounts or guests) is told as its name, picture and description only. One
@@ -2323,6 +2327,10 @@ function branding() {
   return { environmentName: s.environmentName, productName: PRODUCT_NAME, productShortName: PRODUCT_SHORT_NAME, studio: studioView(STUDIO), hosted: Boolean(BASE_DOMAIN), words: store.resolvedWords(), verbs: store.resolvedVerbs(), phases, homeIcon: store.homeIcon, templateHomeIcon: store.templateHomeIcon || null, loginText: s.loginText, language: s.language || 'en', clock: s.clock === '24' ? '24' : '12', currency: s.currency || 'USD', allowRegistration: Boolean(s.allowRegistration), guestDoor: guestDoorOn(), mfaOffered, mfaRequired: Boolean(s.mfaRequired), maxQuality: s.maxQuality || 720, allowScreenShare: s.allowScreenShare !== false, allowAsides: s.allowAsides !== false, allowPrivate: s.allowPrivate !== false, allowReactions: s.allowReactions !== false, conferenceEnabled: s.conferenceEnabled !== false, callService: HAS_CALL_SERVICE, activeThemeId: s.activeThemeId || null, themeMode: environmentThemeMode(), themeVersion: environmentThemeVersion(), hasIcon: !!store.iconPath(), hasIconLight: !!store.siteImagePath('icon'), hasIconDark: !!store.siteImagePath('icon-dark'), hasBackground: !!store.siteImagePath('background'), version: VERSION, border: s.border, borderColor: s.borderColor, borderWidth: s.borderWidth || 6, mutedBorder: s.mutedBorder !== false, mutedColor: s.mutedColor || '#b8503f', plate: Boolean(s.plate), plateLayout: s.plateLayout || 'lower-left', plateColor: s.plateColor || '#000000', plateTextColor: s.plateTextColor || '#f1e6d8', plateFontSize: s.plateFontSize || 16, plateOpacity: s.plateOpacity ?? 60, plateTextCase: s.plateTextCase || 'default', charBorder: Boolean(s.charBorder), charBorderColor: s.charBorderColor || '#6fae6b', charMutedBorder: Boolean(s.charMutedBorder), charMutedColor: s.charMutedColor || '#b8503f', charBorderWidth: s.charBorderWidth || 6, pictureBackground: Boolean(s.pictureBackground), pictureColor: s.pictureColor || '#1a1410', pictureScale: s.pictureScale || 100, offlineDim: s.offlineDim ?? 0, offlineTint: s.offlineTint || '#000000', offlineTintOpacity: s.offlineTintOpacity ?? 0, asideDim: s.asideDim ?? 0, asideTint: s.asideTint || '#000000', asideTintOpacity: s.asideTintOpacity ?? 0, privateDim: s.privateDim ?? 0, privateTint: s.privateTint || '#000000', privateTintOpacity: s.privateTintOpacity ?? 0, reactions: look.reactions, icons: look.icons, inUseIcons: look.inUseIcons, guestImages: Object.fromEntries(PARTICIPANT_SLOTS.map((slot) => [slot, !!store.guestImagePath(slot)])), defaultImages: Object.fromEntries(PARTICIPANT_SLOTS.map((slot) => [slot, !!store.defaultImagePath(slot)])) };
 }
 
+// What changes when the phases a space shows do (its own set, its template's, the switch), for a page to know it must read the look
+// again: on the space's record in GET /api/presence (plan-space-phases.md, "Everyone else in the space").
+const phaseStampOf = (spaceId) => fingerprint(store.phasesInForce(spaceId));
+
 // What a space reads, as the pages and a guest's link paint it (lookOf): { words, verbs, phases, phaseMeasure, reactions,
 // icons }, the phases as branding() shows them; the reactions and icons are the environment's own lists and then the additions of
 // the template the space reads (plan-templates-redesign.md, decision 12). Never the template's id or name, and never its
@@ -2352,8 +2360,8 @@ const PHASE_ENTRIES_MAX = 5000;
 const PHASE_TALLY_TTL_MS = 5000; // a poll closing by its time makes an object done with no write, so the count is never older than this
 // The work's count for one space, { <phase id>: { done, total } }, kept per space while no counted module's data in it was written,
 // the modules on there and the phase ids are the same (ModuleData.memo, so per environment and bounded): the phases route, the
-// context and the frames' polls share one read. A write, a module switched on or off or a template change makes the next ask read again.
-// The same count serves every measure.
+// context and the frames' polls share one read. A write, a module switched on or off or another set of phases makes the next ask read
+// again. The same count serves every measure. `phases` null counts every phase id the work names, the space's or not (Set up).
 function phaseTallyOf(space, phases) {
   const scopeKey = scopeKeyOf('space', { spaceId: space.id });
   const counted = [];
@@ -2361,8 +2369,8 @@ function phaseTallyOf(space, phases) {
     if (!manifest.scope.includes('space') || !modules.onInSpace(entry, manifest, space.id)) continue;
     for (const produce of manifest.refs.produces) if (produce.summary.phase && produce.summary.done) counted.push({ manifest, produce });
   }
-  const sig = JSON.stringify([phases.map((p) => p.id), counted.map(({ manifest, produce }) => [manifest.id, manifest.version, produce.key, moduleData.stampOf(manifest.id, scopeKey)])]);
-  return moduleData.memo(`phase-goals:${space.id}`, sig, PHASE_TALLY_TTL_MS, () => {
+  const sig = JSON.stringify([phases && phases.map((p) => p.id), counted.map(({ manifest, produce }) => [manifest.id, manifest.version, produce.key, moduleData.stampOf(manifest.id, scopeKey)])]);
+  return moduleData.memo(`${phases ? 'phase-goals' : 'phase-named'}:${space.id}`, sig, PHASE_TALLY_TTL_MS, () => {
     const out = [];
     const read = new Map(); // objects read so far, by module
     for (const { manifest, produce } of counted) {
@@ -2376,7 +2384,7 @@ function phaseTallyOf(space, phases) {
         out.push(objectSummary({ manifest, produce, ref: { module: manifest.id, kind: produce.kind, scope: 'space', space: space.id } }, id, row.value));
       }
     }
-    return phaseMeasure.tallyOf(phases, out);
+    return phases ? phaseMeasure.tallyOf(phases, out) : phaseMeasure.tallyAll(out);
   });
 }
 // A space's phases with their state under its template's measure (server/phase-measure.js): { measure, tally, phases }. The work
@@ -2391,10 +2399,34 @@ function phaseStatesOf(spaceId, look = store.lookOf(spaceId)) {
   const skipped = phaseMeasure.skippedOf(phases, space.phases);
   return { measure, tally, skippedWork: phaseMeasure.skippedWorkOf(tally, skipped), phases: phaseMeasure.statesOf(phases, measure, space.phaseDone, tally, skipped) };
 }
-// What the phases routes answer: { measure, phases }, and `skippedWork` (how many objects name a phase skipped on purpose) when it is above 0.
+// What the phases routes answer: { measure, phases, gone }, `gone` the phases that left the space's set ([{ id, label }]; [] while phases
+// are hidden), and `skippedWork` (how many objects name a phase skipped on purpose) when it is above 0.
 function phaseAnswerOf(spaceId, look) {
   const { measure, phases, skippedWork } = phaseStatesOf(spaceId, look);
-  return { measure, phases, ...(skippedWork > 0 ? { skippedWork } : {}) };
+  return { measure, phases, gone: store.phasesInForce(spaceId).gone, ...(skippedWork > 0 ? { skippedWork } : {}) };
+}
+// What Set up's Phases tab edits (plan-space-phases.md, "The contract"), hidden or not, for those who may change it:
+//   { own, off, measure, phases: [{ id, label, main?, icon?, color, named }], gone: [{ id, label, named }], taken: [id],
+//     template: { name, measure, phases } | null }
+// `own`: the set is the space's, not its template's. `named`: how many objects name the phase, in the modules that report a phase and a
+// done state. `taken`: the other ids a new phase can't have (dates, a Done switch or work still name them). `template`: null when the
+// space reads none.
+const PHASE_TAKEN_MAX = 200;
+function phaseSetupOf(space) {
+  const { measure, phases } = store.phaseSetOf(space);
+  const tally = phaseTallyOf(space, null);
+  const named = (p) => ({ ...p, named: Object.hasOwn(tally, p.id) ? tally[p.id].total : 0 });
+  const gone = store.phasesGoneOf(space);
+  const t = store.spaceTemplateFor(space.id);
+  const theirs = store.templateSetOf(space);
+  const listed = new Set([...phases, ...gone, ...theirs.phases].map((p) => p.id));
+  return {
+    own: Boolean(space.phaseSet), off: space.phasesOff === true, measure,
+    phases: phaseView(phaseSets.drawnPhases(phases)).map(named),
+    gone: gone.map(named),
+    taken: [...new Set([...Object.keys(space.phases || {}), ...Object.keys(space.phaseDone || {}), ...Object.keys(tally)])].filter((id) => !listed.has(id)).slice(0, PHASE_TAKEN_MAX),
+    template: t ? { name: t.name, measure: theirs.measure, phases: phaseView(phaseSets.drawnPhases(theirs.phases)) } : null,
+  };
 }
 
 function initials(name) {
@@ -6368,7 +6400,7 @@ app.get('/api/presence', async (req, res) => {
     online: byKey,
     present: isPresent,
     describeUser: presenceUser,
-    describeSpace: (r) => ({ ...(viewer.all || viewer.owner || viewer.guestSpace || spaceAccess.isMember(viewer, r) ? shownSpace(req, r) : spaceAccess.openSpaceView(r, store.spaceTones())), icon: spaceIcon(r) }), // `icon`: the one rule for a space's icon (spaceIcon), for the space switcher
+    describeSpace: (r) => ({ ...(viewer.all || viewer.owner || viewer.guestSpace || spaceAccess.isMember(viewer, r) ? { ...shownSpace(req, r), phaseStamp: phaseStampOf(r.id) } : spaceAccess.openSpaceView(r, store.spaceTones())), icon: spaceIcon(r) }), // `icon`: the one rule for a space's icon (spaceIcon), for the space switcher; `phaseStamp`: phaseStampOf
     activeSpace: activeSpaceId(byKey),
     tones: store.spaceTones(),
   });
@@ -6647,26 +6679,28 @@ app.post('/api/spaces/order', requireOwner, (req, res) => {
   res.json({ spaces: store.reorderSpaces((req.body || {}).order) });
 });
 // Set up's read. Owners and the admin get the whole record; a moderator of that space gets its id and the fields a
-// moderator may change (MODERATOR_SPACE_FIELDS, the budget among them) as stored; anyone else is "owners only".
+// moderator may change (MODERATOR_SPACE_FIELDS, the budget among them) as stored; anyone else is "owners only". Both get the look and
+// `phaseSetup` (phaseSetupOf), what Set up's Phases tab edits.
 app.get('/api/spaces/:id', requireUser, (req, res) => {
   const space = store.spaceById(req.params.id);
   if (!space || closedTo(req, space)) return res.status(entryStatus(req, space)).json(entryBody(req, space, `no such ${word('space')}`));
-  if (isOwner(req)) return res.json({ space: withTone(withWelcomeChoice({ ...space, template: space.template || null })), look: lookView(space.id) });
+  if (isOwner(req)) return res.json({ space: withTone(withWelcomeChoice({ ...space, template: space.template || null })), look: lookView(space.id), phaseSetup: phaseSetupOf(space) });
   if (!moderates(currentUser(req), space)) return res.status(403).json({ error: `${word('owner', { many: true })} only` });
   const theirs = { id: space.id, template: space.template || null, tone: spaceTone(space) }; // a moderator reads the template and the colour and chooses neither
   // The name of that same template (the one the owner's list shows), so Set up can say it: never another template's, and none when the space has none or the server no longer has it.
   const own = space.template ? templateFor(currentEnvironment(), space.template) : null;
   if (own && own.name) theirs.templateName = own.name;
   for (const k of MODERATOR_SPACE_FIELDS) if (k in space) theirs[k] = space[k];
-  res.json({ space: theirs, look: lookView(space.id) });
+  res.json({ space: theirs, look: lookView(space.id), phaseSetup: phaseSetupOf(space) });
 });
 // Owners and the admin change anything; a member ticked as this space's moderator may send `phases` (the dates on
-// the timeline, plan-one-bar.md step 1) and `tabs` (the owner's tabs, plan-workspaces.md decision 22; the first shown tab opens first,
+// the timeline, plan-one-bar.md step 1), `phaseSet` and `phasesOff` (the space's own phases and hiding them, plan-space-phases.md, small
+// choice 6) and `tabs` (the owner's tabs, plan-workspaces.md decision 22; the first shown tab opens first,
 // plan-settings-cleanup.md decision 12, so there is no `defaultLayout`) and `budget` (the target,
 // plan-budget-module.md, decision 5) and `tone` (the space's colour, plan-left-nav-cards.md; Thomas, 2026-12-21: "Moderators too") and nothing else: any other field in a moderator's body is "owners only". The values go through store.updateSpace's rules, the same as
 // an owner's. Whether the page may offer Set up comes from /api/me: hasOwnerRights, or
 // user.spaces[<id>].permissions.moderator.
-const MODERATOR_SPACE_FIELDS = ['phases', 'tabs', 'budget', 'closed', 'call', 'tone'];
+const MODERATOR_SPACE_FIELDS = ['phases', 'phaseSet', 'phasesOff', 'tabs', 'budget', 'closed', 'call', 'tone'];
 app.patch('/api/spaces/:id', requireUser, (req, res) => {
   const body = req.body || {};
   if (!isOwner(req)) {
@@ -6678,7 +6712,7 @@ app.patch('/api/spaces/:id', requireUser, (req, res) => {
   const before = store.spaceById(req.params.id);
   const tabsBefore = JSON.stringify(before?.tabs ?? null);
   const membersBefore = [...(before?.members || [])];
-  const space = store.updateSpace(req.params.id, body, { by: currentUser(req).key });
+  const space = store.updateSpace(req.params.id, body, { by: currentUser(req).key, namedPhases: () => Object.keys(phaseTallyOf(before, null)) });
   if (body.members !== undefined) tellAdded(addedNotices.membersChanged({ space, before: membersBefore, after: space.members, by: currentUser(req).key, byName: addedByName(currentUser(req)), userByKey: addedUsers }));
   // The bar changed for everyone (the notice, plan-shared-workspaces.md decision 6).
   if (body.tabs !== undefined && JSON.stringify(space.tabs ?? null) !== tabsBefore) tellWorkspaceChanged(space.id, currentUser(req), null, 'tabs');
@@ -6743,7 +6777,7 @@ app.post('/api/spaces/:id/phases/cover', (req, res) => {
   if (!result.moved) return res.status(204).end();
   res.json({ phases: result.phases });
 });
-// GET /api/spaces/:id/phases: { measure, phases } -- the template's phases as this space reads them, with the state the measure gives
+// GET /api/spaces/:id/phases: { measure, phases, gone } -- the phases this space shows (its own, else its template's; [] while hidden), with the state the measure gives
 // (under every measure `work: { done, total }` on a phase that work names, counts only: the page computes the pace with
 // public/phases.js paceOf; dates: nothing more; progress: `done`; goals: `done`, decided by the work where there is some; under both
 // the first phase not done is `current: true`; parallel: `done` and `work` on each, { 0, 0 } with none, none current). For anyone who may enter the space, answered as /look answers (404 for anyone else).
@@ -6755,19 +6789,20 @@ app.get('/api/spaces/:id/phases', (req, res) => {
   res.json(phaseAnswerOf(space.id));
 });
 // PUT /api/spaces/:id/phases/:phase/done { done: true | false }: one phase's Done switch, for an owner, the admin or that space's
-// moderator. The template must measure by progress, or by goals for a phase no work names (409 with a sentence otherwise; 400 under
-// parallel, where a phase only fills from its work); an unknown phase is 404, a `done` that is not true or false 400. Answers { measure, phases } as the GET does.
+// moderator. 409 while phases are hidden. The space must measure by progress, or by goals for a phase no work names (409 with a sentence otherwise; 400 under
+// parallel, where a phase only fills from its work); an unknown phase is 404, a `done` that is not true or false 400. Answers as the GET does.
 app.put('/api/spaces/:id/phases/:phase/done', requireUser, (req, res) => {
   const space = store.spaceById(req.params.id);
   if (!space || (!isOwner(req) && closedTo(req, space))) return res.status(entryStatus(req, space)).json(entryBody(req, space, `no such ${word('space')}`));
   if (!isOwner(req) && !moderates(currentUser(req), space)) return res.status(403).json({ error: `${word('owner', { many: true })} only` });
   if (typeof req.body?.done !== 'boolean') return res.status(400).json({ error: 'Send done as true or false.' });
+  if (space.phasesOff) return res.status(409).json({ error: store.phasesOffSentence() });
   const look = store.lookOf(space.id);
   const phase = (Array.isArray(look.phases) ? look.phases : []).find((p) => p.id === req.params.phase);
   if (!phase) return res.status(404).json({ error: `There is no phase called "${String(req.params.phase).slice(0, 40)}".` });
   const measure = look.phaseMeasure || 'dates';
   if (measure === 'dates') return res.status(409).json({ error: `Phases here are measured by their dates, so ${phase.label} has no Done switch.` });
-  if (measure === 'parallel') return res.status(400).json({ error: "This template's phases fill from their work; there is no Done switch." });
+  if (measure === 'parallel') return res.status(400).json({ error: "Phases here fill from their work, so there is no Done switch." });
   if (measure === 'goals') {
     const tally = phaseStatesOf(space.id).tally;
     const counted = tally && Object.hasOwn(tally, phase.id) ? tally[phase.id] : null;
@@ -18041,6 +18076,8 @@ app.get('/api/modules/:id/context', (req, res) => {
   const here = ctx.scope === 'space' ? store.spaceById(ctx.spaceId) : null;
   const look = store.lookOf(here ? here.id : null); // this space's words and phases (moduleAccess has let this viewer into it)
   const phases = Array.isArray(look.phases) ? look.phases : [];
+  // Only the dates of phases the space shows: a removed or hidden phase's stay stored, and are no module's to draw.
+  const shownDates = here ? Object.fromEntries(phases.filter((p) => Object.hasOwn(here.phases, p.id)).map((p) => [p.id, here.phases[p.id]])) : {};
   res.json({
     user: who.keyed ? { key: 'viewer', name: 'Viewer', role: 'viewer' } : who.user ? { key: who.user.key, name: who.user.displayName, role: who.user.role } : { key: 'guest', name: word('guest', { cap: true }), role: 'guest' },
     // `permissions`: the module's own, as this person holds them here. A booking module's `booking` is also off while it
@@ -18061,18 +18098,20 @@ app.get('/api/modules/:id/context', (req, res) => {
     // `labels`: the module's renameable words (its manifest's `labels`) as this place reads them, the template's where it
     // renames one, else the manifest's; plain words only (server/module-labels.js), for host.locale().labels and host.util.label.
     locale: { language: store.settings.language || 'en', clock: store.settings.clock === '24' ? '24' : '12', currency: store.settings.currency || 'USD', currencies: currencyCodes(store.settings.currency), words: look.words, labels: effectiveLabels(manifest, look.labels[manifest.id]) },
-    // The space this read is in, or null outside one; its `phases` are the dates set on it ({} while none; plan-one-bar.md
-    // step 1). The top-level `phases` is the template's, live, or [] when there is none. `budget` is the space's budget
+    // The space this read is in, or null outside one; its `phases` are the dates set on the phases it shows ({} while none;
+    // plan-one-bar.md step 1). The top-level `phases` is the space's set in force (its own, else its template's, live; [] while hidden). `budget` is the space's budget
     // target, { amount?, currency? } (#216; set in Set up by an owner, the admin or a moderator of the space), or null
     // while none is set. This is how a member reads it (plan-budget-module.md, decision 3): through the module, never
     // the general space lists. Always null for a guest (moduleAccess has already refused anyone not in the space or
     // without the module's read permission). `guestsSeeHidden`: true while an owner lets this space's guests see the fields
     // modules keep from guests (costs and booking codes), so a page can say what a guest sees.
-    space: here ? { id: here.id, name: here.name, createdAt: here.createdAt, phases: here.phases, budget: (who.user && here.budget) || null, guestsSeeHidden: here.guestsSeeHidden === true } : null,
+    space: here ? { id: here.id, name: here.name, createdAt: here.createdAt, phases: shownDates, budget: (who.user && here.budget) || null, guestsSeeHidden: here.guestsSeeHidden === true } : null,
     // `phases` carry their state under the measure (host.phases(): `done`, `goals`, `work`, `current`; see server/phase-measure.js) and
-    // `phaseMeasure` is the template's: dates, goals, progress or parallel. Outside a space there is no state to carry.
+    // `phaseMeasure` is the set's: dates, goals, progress or parallel. Outside a space there is no state to carry. `gone`: the phases
+    // that left the space's set, [{ id, label }], to name one an object still names; [] while phases are hidden and outside a space.
     phases: here ? phaseStatesOf(here.id).phases : phaseView(phases),
     phaseMeasure: look.phaseMeasure || 'dates',
+    gone: here ? store.phasesInForce(here.id).gone : [],
     // Facts about the environment every module may need. `pictureMap`: { file, minZoom, maxZoom, tileType } while the
     // environment's map is a picture of an invented world (a module that declares `pictureMap` names the file), else null.
     environment: { pictureMap: pictureMapOf() },

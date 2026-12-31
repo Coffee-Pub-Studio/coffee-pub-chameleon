@@ -30,6 +30,7 @@ const OPENS_ON_RE = /^[a-z][a-z0-9-]{0,63}$/;
 // The phase timeline rule, the one copy the pages use too (plan-one-bar.md, step 1).
 const phaseRule = require('../public/phases.js');
 const phaseMeasure = require('./phase-measure.js'); // the Done switches (plan-templates-redesign.md, step 6)
+const phaseSets = require('./phase-set'); // a set of phases and its measure, a template's or a space's own (plan-space-phases.md)
 const aiPolicy = require('./ai-policy');
 const { applyCallPatch, resolveCall } = require('./call-settings');
 const { cleanAgreed, hasAgreed } = require('./agreements');
@@ -1057,6 +1058,13 @@ class Store {
       // The Done switches, { <phase id>: true } (the template's phase measure, progress or goals; setPhaseDone). Apart from the
       // dates, which a save of the dates replaces whole; absent while none is on.
       ...(Object.keys(phaseMeasure.cleanDone(r.phaseDone)).length ? { phaseDone: phaseMeasure.cleanDone(r.phaseDone) } : {}),
+      // The space's own set of phases (plan-space-phases.md), { measure, phases: [{ id, label, main?, icon?, color }] }; absent while it
+      // follows its template's, live. An empty list is a set too.
+      ...(phaseSets.readSet(r.phaseSet) ? { phaseSet: phaseSets.readSet(r.phaseSet) } : {}),
+      // Phases hidden here altogether; the set, its dates and the Done switches are kept. Absent while they show.
+      ...(r.phasesOff === true ? { phasesOff: true } : {}),
+      // The phases that left the set in force, [{ id, label }], newest first: work that names one can say which, and it can be brought back.
+      ...(phaseSets.readGone(r.phasesGone).length ? { phasesGone: phaseSets.readGone(r.phasesGone) } : {}),
       // The budget target (#216; budgetOf): { amount?, currency? }, absent while none is set.
       ...(budgetOf(r.budget) ? { budget: budgetOf(r.budget) } : {}),
       // Its template's starter content was written, or passed over, when it was made (server/starter.js): never again.
@@ -1416,7 +1424,8 @@ class Store {
   // page reads a template through this; no other code reads one for a space.
   //   template: the space's own template id, or null for a place that reads the environment's or none (never told to a page: /look)
   //   words, verbs: as wordsOf(); verbs are locked
-  //   phases, phaseMeasure: the template's, as stored; an aside has none of its own, so it reads the environment's
+  //   phases, phaseMeasure: the set in force (phasesInForce): the space's own, else the template's, as stored; none while the space
+  //          hides them; an aside has none of its own, so it reads the environment's
   //   modules: the module ids enabled for this environment, in the catalog's order (enabledModuleIds), whatever the template
   //            lists: the template names and sets up modules, it never decides which are on (plan-template-modules.md,
   //            decision 3). Whether one is on in this place is ModuleManager#onInSpace (enabled)
@@ -1455,10 +1464,9 @@ class Store {
       names[m] = { name: d.name, icon: d.icon };
     }
     // A copy: the template's own list is the catalog's, which no reader may change.
-    // A space reads its own template's phases, and none when it reads no template; Home and an aside read the environment's.
-    const inSpace = isSpace;
-    const phases = structuredClone(inSpace ? (Array.isArray(t?.phases) ? t.phases : []) : this.templatePhases);
-    const measureFrom = inSpace ? t : this.environmentTemplate();
+    // A space reads its set in force; Home and an aside read the environment's template's.
+    const inForce = isSpace ? this.phasesInForce(place) : { phases: this.templatePhases, measure: this.environmentTemplate()?.phaseMeasure };
+    const phases = structuredClone(inForce.phases);
     // The environment's whole list first, in its order, then the template's additions: a repeat of anything before it (by
     // id or by glyph) is left out, so no list has one twice and a template never changes or removes one of the environment's.
     const reactions = [];
@@ -1479,7 +1487,7 @@ class Store {
       words: this.wordsOf(place),
       verbs: this.resolvedVerbs(),
       phases,
-      phaseMeasure: (measureFrom && typeof measureFrom.phaseMeasure === 'string' && measureFrom.phaseMeasure) || 'dates',
+      phaseMeasure: (typeof inForce.measure === 'string' && inForce.measure) || 'dates',
       modules: enabled,
       names,
       labels: byModule('labels'),
@@ -1532,16 +1540,34 @@ class Store {
     };
   }
 
-  // The phases a space record reads, for a draft not saved yet: its template's (live), else none.
-  // The phase measure a space record reads (its template's, as lookOf reads it): 'dates' when it has none.
-  measureOfDraft(draft) {
-    const t = typeof draft.template === 'string' ? this.templateById(draft.template) : null;
-    return (t && typeof t.phaseMeasure === 'string' && t.phaseMeasure) || 'dates';
+  // The set a space record's template gives it, { measure, phases }, live; no phases when it reads no template.
+  templateSetOf(record) {
+    const t = this.templateNamed(record.template);
+    return { measure: (t && typeof t.phaseMeasure === 'string' && t.phaseMeasure) || 'dates', phases: t && Array.isArray(t.phases) ? t.phases : [] };
   }
 
-  phasesOfDraft(draft) {
-    const t = typeof draft.template === 'string' ? this.templateById(draft.template) : null;
-    return t && Array.isArray(t.phases) ? t.phases : [];
+  // The set a space record has, { measure, phases }: its own, else its template's. Hidden or not: this is what a save is checked
+  // against and what Set up edits; what anyone reads is phasesInForce. `record` may be a draft not saved yet.
+  phaseSetOf(record) {
+    return record.phaseSet || this.templateSetOf(record);
+  }
+
+  // The phases that left a space record's set, [{ id, label }] (`phasesGone`), without any the set has (a template edited since may).
+  phasesGoneOf(record) {
+    const has = new Set(this.phaseSetOf(record).phases.map((p) => p.id));
+    return (record.phasesGone || []).filter((p) => !has.has(p.id)).map((p) => ({ id: p.id, label: p.label }));
+  }
+
+  // What a space shows and counts now, { measure, phases, gone }: as a space whose template has no phases while they are hidden
+  // (plan-space-phases.md, "Hidden"). An id that is no space has none.
+  phasesInForce(id) {
+    const space = this.data.spaces.find((r) => r.id === id);
+    if (!space || space.phasesOff) return { measure: 'dates', phases: [], gone: [] };
+    return { ...this.phaseSetOf(space), gone: this.phasesGoneOf(space) };
+  }
+
+  phasesOffSentence() {
+    return `Phases are off in this ${this.word('space')}. Turn them on in Set up.`;
   }
 
   // The words in force for the current request: the space's when the request is about one (currentSpace), else the environment's.
@@ -2884,7 +2910,8 @@ class Store {
     if (this.data.asides.length !== before) this.save();
   }
 
-  updateSpace(id, patch, { by = null, tabsFrom } = {}) {
+  // `namedPhases`: answers the phase ids the space's work names (the route's to count), read only when a set with a new id is saved.
+  updateSpace(id, patch, { by = null, tabsFrom, namedPhases = () => [] } = {}) {
     const space = this.data.spaces.find((r) => r.id === id);
     if (!space) throw new StoreError(`no such ${this.word('space')}`, 404);
     // Checked into a draft, applied at the end: a refused field changes nothing.
@@ -3041,27 +3068,70 @@ class Store {
       if (typeof tabsFrom !== 'string' || !FINGERPRINT_RE.test(tabsFrom)) throw new StoreError("tabsFrom is the fingerprint of the template's workspace.");
       draft.tabsFrom = tabsFrom;
     }
+    // The space's phases (plan-space-phases.md, "The contract"): `phasesOff` hides or shows them, `phaseSet` is the whole set, or null for
+    // the template's. Who may send them is the route's to decide (owners, the admin and this space's moderators).
+    if (patch.phasesOff !== undefined) {
+      if (typeof patch.phasesOff !== 'boolean') throw new StoreError('phasesOff is true or false.', 400);
+      if (patch.phasesOff) draft.phasesOff = true;
+      else delete draft.phasesOff;
+    }
+    const setBefore = this.phaseSetOf(space);
+    if (patch.phaseSet === null) delete draft.phaseSet;
+    else if (patch.phaseSet !== undefined) {
+      const problem = phaseSets.setProblem(patch.phaseSet);
+      if (problem) throw new StoreError(problem, 400);
+      const set = phaseSets.cleanSet(patch.phaseSet, setBefore.phases);
+      const follows = this.templateSetOf(draft);
+      // An id is a phase for good: one the space has, had (that is Bring back) or its template has is that phase. A new phase takes an id
+      // nothing here still names, so it never picks up another's dates, Done switch or work.
+      const known = new Set([...setBefore.phases, ...(space.phasesGone || []), ...follows.phases].map((p) => p.id));
+      const fresh = set.phases.filter((p) => !known.has(p.id));
+      if (fresh.length) {
+        const used = new Set([...Object.keys(space.phases || {}), ...Object.keys(space.phaseDone || {}), ...namedPhases()]);
+        const again = fresh.find((p) => used.has(p.id));
+        if (again) throw new StoreError(`"${again.id}" is the id of an earlier phase here. Give ${again.label} another.`, 400);
+      }
+      // The same set as the template's is not stored: the space goes on following it.
+      if (phaseSets.sameSet(set, follows)) delete draft.phaseSet;
+      else draft.phaseSet = set;
+    }
     // The phases' dates (plan-one-bar.md, step 1): the whole set replaces what is stored; null or {} clears it. Refused,
     // with public/phases.js's sentence, when a date is not after the previous boundary or not before the next, names
-    // a phase the template does not have, or sets an end on a phase that is not main.
-    if (patch.phases !== undefined) {
-      if (patch.phases === null) {
-        delete draft.phases;
-      } else {
-        // The phases are the ones this space reads (its own template's, else the environment's). A whole-map save from a space
-        // whose template changed echoes dates for ids the template lacks: the rule leaves those out of the check (`held`) and they
-        // stay on the record as they are; an id the template lacks that the record does not hold is still refused.
-        const list = this.phasesOfDraft(draft);
-        const known = new Set(list.map((p) => p.id));
-        const stored = space.phases && typeof space.phases === 'object' ? space.phases : {};
-        const stale = (k) => !known.has(k) && Object.prototype.hasOwnProperty.call(stored, k);
-        // Under the template's parallel measure each bar has its own start and end, overlapping allowed (plan-phase-pace.md, decision 4).
-        const problem = phaseRule.problemOf(list, patch.phases, { created: draft.createdAt, held: Object.keys(stored).filter(stale), measure: this.measureOfDraft(draft) });
-        if (problem) throw new StoreError(problem);
+    // a phase the space's set does not have, or sets an end on a phase that is not main. Not taken while phases are hidden.
+    if (patch.phases !== undefined && space.phasesOff && draft.phasesOff) throw new StoreError(this.phasesOffSentence(), 409);
+    if (patch.phases === null) delete draft.phases;
+    else if (patch.phases !== undefined || patch.phaseSet) {
+      // The phases are the ones this save leaves the space with; a new set with no dates beside it is checked against the stored ones. A
+      // whole-map save from a space whose set changed echoes dates for ids it lacks: the rule leaves those out of the check (`held`)
+      // and they stay on the record as they are; an id the set lacks that the record does not hold is still refused.
+      const { phases: list, measure } = this.phaseSetOf(draft);
+      const known = new Set(list.map((p) => p.id));
+      const stored = space.phases && typeof space.phases === 'object' ? space.phases : {};
+      const stale = (k) => !known.has(k) && Object.prototype.hasOwnProperty.call(stored, k);
+      // Under the parallel measure each bar has its own start and end, overlapping allowed (plan-phase-pace.md, decision 4).
+      const problem = phaseRule.problemOf(list, patch.phases === undefined ? stored : patch.phases, { created: draft.createdAt, held: Object.keys(stored).filter(stale), measure });
+      if (problem) throw new StoreError(problem);
+      if (patch.phases !== undefined) {
         const dates = { ...phaseRule.cleanDates(patch.phases) };
         for (const k of Object.keys(stored)) if (stale(k)) dates[k] = stored[k];
         if (Object.keys(dates).length) draft.phases = dates;
         else delete draft.phases;
+      }
+    }
+    // The phases this save takes out of the set are remembered by name, newest first, and the ones it brings back are not any more.
+    // One pushed off the end of the list can't be brought back by name, so its dates and Done switch go with it: nothing piles up.
+    if (patch.phaseSet !== undefined || draft.template !== space.template) {
+      const has = new Set(this.phaseSetOf(draft).phases.map((p) => p.id));
+      const left = setBefore.phases.filter((p) => !has.has(p.id)).map((p) => ({ id: p.id, label: p.label }));
+      const all = [...left, ...(space.phasesGone || []).filter((p) => !has.has(p.id) && !left.some((l) => l.id === p.id))];
+      const gone = all.slice(0, phaseSets.MAX_GONE);
+      if (gone.length) draft.phasesGone = gone;
+      else delete draft.phasesGone;
+      for (const { id: old } of all.slice(phaseSets.MAX_GONE)) for (const key of ['phases', 'phaseDone']) {
+        if (!draft[key] || !Object.hasOwn(draft[key], old)) continue;
+        const { [old]: _dropped, ...rest } = draft[key];
+        if (Object.keys(rest).length) draft[key] = rest;
+        else delete draft[key];
       }
     }
     // The budget target (#216): { amount?, currency? }, or null to clear it. Who may send it is the route's to decide
@@ -3085,7 +3155,7 @@ class Store {
     if (!('publishCalendar' in draft)) delete space.publishCalendar;
     if (!('guestsSeeHidden' in draft)) delete space.guestsSeeHidden;
     if (!('call' in draft)) delete space.call;
-    if (!('phases' in draft)) delete space.phases;
+    for (const k of ['phases', 'phaseSet', 'phasesOff', 'phasesGone', 'phaseDone']) if (!(k in draft)) delete space[k];
     if (!('template' in draft)) delete space.template;
     if (!('entry' in draft)) delete space.entry;
     if (!('requestAccess' in draft)) delete space.requestAccess;
@@ -3099,13 +3169,14 @@ class Store {
     return this.spaceById(id);
   }
 
-  // One phase's Done switch (the template's phase measure, progress or goals): on or off. The phase must be one this space reads (its
-  // own template's, else the environment's); a switch left from a template that no longer has the phase stays as it is. Who may
-  // flip it, and whether the measure has one, is the route's to decide. Answers the space.
+  // One phase's Done switch (the measure's, progress or goals): on or off. The phase must be in the space's set (its own, else its
+  // template's); a switch left from a phase that is gone stays as it is, and none is flipped while phases are hidden. Who may flip it,
+  // and whether the measure has one, is the route's to decide. Answers the space.
   setPhaseDone(id, phaseId, done) {
     const space = this.data.spaces.find((r) => r.id === id);
     if (!space) throw new StoreError(`no such ${this.word('space')}`, 404);
-    const known = this.phasesOfDraft(space).some((p) => p.id === phaseId);
+    if (space.phasesOff) throw new StoreError(this.phasesOffSentence(), 409);
+    const known = this.phaseSetOf(space).phases.some((p) => p.id === phaseId);
     if (!known) throw new StoreError(`There is no phase called "${String(phaseId).slice(0, 40)}".`, 404);
     if (typeof done !== 'boolean') throw new StoreError('Send done as true or false.', 400);
     const on = phaseMeasure.cleanDone(space.phaseDone);
