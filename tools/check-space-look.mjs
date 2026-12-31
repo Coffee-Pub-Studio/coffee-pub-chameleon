@@ -346,8 +346,8 @@ try {
       const chip = document.getElementById('phase-chip');
       const close = document.querySelector('#status-strip .sdk-strip-close');
       return {
-        label: chip ? chip.getAttribute('aria-label') : null, title: chip ? chip.title : null,
-        close: close && !close.hidden ? close.getAttribute('aria-label') : null, closeTitle: close && !close.hidden ? close.title : null,
+        label: chip ? chip.getAttribute('aria-label') : null, title: chip ? chip.dataset.tip : null,
+        close: close && !close.hidden ? close.getAttribute('aria-label') : null, closeTitle: close && !close.hidden ? close.dataset.tip : null,
         overflow: document.documentElement.scrollWidth > innerWidth + 1,
         stripH: Math.round(document.getElementById('status-strip').getBoundingClientRect().height),
         closeH: close && !close.hidden ? Math.round(close.getBoundingClientRect().height) : 0,
